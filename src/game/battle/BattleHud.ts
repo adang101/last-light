@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ActionOption, ActionType, BattlePhase, BattleUnit } from '../../shared/battle';
 import { isTouchPrimary } from '../settings';
-import { COLORS, FONT_FAMILY, MIN_TAP } from '../ui/theme';
+import { DPR } from '../ui/display';
+import { HoloRect } from '../ui/holo';
+import { COLORS, FONT_MONO, FONT_STENCIL, MIN_TAP } from '../ui/theme';
 import { HudButton } from './HudButton';
 import { UNIT_COLORS } from './UnitSprite';
 
@@ -73,7 +75,7 @@ export class BattleHud {
   private touch: boolean;
   private model: HudModel | null = null;
 
-  private readonly topBg: Phaser.GameObjects.Rectangle;
+  private readonly topBg: HoloRect;
   private readonly turnText: Phaser.GameObjects.Text;
   private readonly objectiveText: Phaser.GameObjects.Text;
   private readonly backBtn: HudButton;
@@ -82,7 +84,7 @@ export class BattleHud {
   private readonly rotateBtn: HudButton;
   private readonly zoomBtn: HudButton;
 
-  private readonly panelBg: Phaser.GameObjects.Rectangle;
+  private readonly panelBg: HoloRect;
   private readonly panelGfx: Phaser.GameObjects.Graphics;
   private readonly nameText: Phaser.GameObjects.Text;
   private readonly hpText: Phaser.GameObjects.Text;
@@ -97,13 +99,13 @@ export class BattleHud {
   private readonly confirmBtn: HudButton;
   private readonly cancelBtn: HudButton;
 
-  private readonly detailBg: Phaser.GameObjects.Rectangle;
+  private readonly detailBg: HoloRect;
   private readonly detailText: Phaser.GameObjects.Text;
   private readonly toastText: Phaser.GameObjects.Text;
   private toastTimer?: Phaser.Time.TimerEvent;
   private readonly bannerText: Phaser.GameObjects.Text;
 
-  private readonly logBg: Phaser.GameObjects.Rectangle;
+  private readonly logBg: HoloRect;
   private readonly logTitle: Phaser.GameObjects.Text;
   private readonly logText: Phaser.GameObjects.Text;
   private logLines: string[] = [];
@@ -111,7 +113,7 @@ export class BattleHud {
   private logOpen = false;
 
   private readonly resultBg: Phaser.GameObjects.Rectangle;
-  private readonly resultPanel: Phaser.GameObjects.Rectangle;
+  private readonly resultPanel: HoloRect;
   private readonly resultTitle: Phaser.GameObjects.Text;
   private readonly resultStats: Phaser.GameObjects.Text;
   private readonly againBtn: HudButton;
@@ -124,19 +126,18 @@ export class BattleHud {
     private readonly cb: HudCallbacks,
   ) {
     this.touch = isTouchPrimary() || !scene.sys.game.device.os.desktop;
-    const dpr = Math.max(1, window.devicePixelRatio);
+    const dpr = DPR;
+    // Headings (bold = true) use the stencil face; everything else is monospace.
     const text = (size: number, color: string = COLORS.text, bold = false) =>
       scene.add
         .text(0, 0, '', {
-          fontFamily: FONT_FAMILY,
+          fontFamily: bold ? FONT_STENCIL : FONT_MONO,
           fontSize: `${size}px`,
           color,
-          fontStyle: bold ? 'bold' : 'normal',
         })
         .setResolution(dpr);
-    const swallow = (r: Phaser.GameObjects.Rectangle) => r.setInteractive();
 
-    this.topBg = swallow(scene.add.rectangle(0, 0, 10, 10, 0x0f1626, 0.92).setOrigin(0, 0));
+    this.topBg = new HoloRect(scene, 'bar', true);
     this.turnText = text(15, COLORS.text, true);
     this.objectiveText = text(12, COLORS.textDim);
     this.backBtn = new HudButton(scene, {
@@ -173,8 +174,7 @@ export class BattleHud {
       onClick: cb.onZoom,
     });
 
-    this.panelBg = swallow(scene.add.rectangle(0, 0, 10, 10, 0x121a2c, 0.94).setOrigin(0, 0));
-    this.panelBg.setStrokeStyle(1, 0x2f3d5c);
+    this.panelBg = new HoloRect(scene, 'panel', true);
     this.panelGfx = scene.add.graphics();
     this.nameText = text(14, COLORS.text, true);
     this.hpText = text(12);
@@ -232,16 +232,14 @@ export class BattleHud {
       onClick: cb.onCancel,
     });
 
-    this.detailBg = swallow(scene.add.rectangle(0, 0, 10, 10, 0x0b0f1a, 0.9).setOrigin(0, 0));
-    this.detailBg.setStrokeStyle(1, 0xf2b84b);
+    this.detailBg = new HoloRect(scene, 'alert', true);
     this.detailText = text(13);
     this.toastText = text(14, '#ffe1a6', true);
-    this.toastText.setBackgroundColor('#2a1d05').setPadding(8, 5, 8, 5).setVisible(false);
-    this.bannerText = text(26, '#f2b84b', true);
-    this.bannerText.setStroke('#05070c', 6).setVisible(false);
+    this.toastText.setBackgroundColor('#241703').setPadding(10, 6, 10, 6).setVisible(false);
+    this.bannerText = text(32, '#ffb23e', true);
+    this.bannerText.setStroke('#05070c', 7).setVisible(false);
 
-    this.logBg = swallow(scene.add.rectangle(0, 0, 10, 10, 0x0b0f1a, 0.88).setOrigin(0, 0));
-    this.logBg.setStrokeStyle(1, 0x2f3d5c);
+    this.logBg = new HoloRect(scene, 'panel', true);
     this.logTitle = text(12, COLORS.textDim, true);
     this.logText = text(12, '#cfd8ea');
     this.logText.setOrigin(0, 1);
@@ -250,8 +248,8 @@ export class BattleHud {
       .rectangle(0, 0, 10, 10, 0x000000, 0.65)
       .setOrigin(0, 0)
       .setInteractive();
-    this.resultPanel = scene.add.rectangle(0, 0, 320, 240, 0x121a2c, 1).setStrokeStyle(2, 0xf2b84b);
-    this.resultTitle = text(34, '#f2b84b', true).setOrigin(0.5);
+    this.resultPanel = new HoloRect(scene, 'alert', true);
+    this.resultTitle = text(38, '#ffb23e', true).setOrigin(0.5);
     this.resultStats = text(14).setOrigin(0.5).setAlign('center');
     this.againBtn = new HudButton(scene, {
       labelKey: 'battle.result.again',
@@ -401,7 +399,8 @@ export class BattleHud {
 
     this.resultBg.setSize(w, h);
     this.resultBg.input?.hitArea.setTo(0, 0, w, h);
-    this.resultPanel.setPosition(w / 2, h / 2).setSize(Math.min(340, w - 24), 330);
+    const rpw = Math.min(340, w - 24);
+    this.resultPanel.setPosition(w / 2 - rpw / 2, h / 2 - 165).setSize(rpw, 330);
     this.resultTitle.setPosition(w / 2, h / 2 - 115);
     this.resultStats.setPosition(w / 2, h / 2 - 50).setWordWrapWidth(Math.min(340, w - 24) - 30);
     this.againBtn.setPosition(w / 2 - 120, h / 2 + 10);

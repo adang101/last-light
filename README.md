@@ -13,6 +13,7 @@ npm install
 npm run dev        # dev server
 npm test           # vitest
 npm run typecheck && npm run lint
+npm run balance    # plays M1 battles with a crude and a tactical bot over 200 seeds, prints win/loss table
 npm run build && npm run preview
 ```
 

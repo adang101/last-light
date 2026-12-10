@@ -10,9 +10,12 @@
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "balance": "BALANCE_REPORT=1 vitest run tests/battle/balance.report.test.ts --reporter=dot"
   },
   "dependencies": {
+    "@fontsource/saira-stencil-one": "^5.3.1",
+    "@fontsource/share-tech-mono": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "intl-messageformat": "^12.2.1",
     "phaser": "^4.2.1"

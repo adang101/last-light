@@ -7,7 +7,11 @@ import { loadBattle } from '../battle/battleSave';
 import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
 import { BACKEND_KEY } from './BootScene';
-import { COLORS, FONT_FAMILY, cssColor } from '../ui/theme';
+import { renderTitleArt } from '../art/titleArt';
+import { putCanvas } from '../art/textures';
+import { Ambience } from '../battle/Ambience';
+import { DPR, setupCamera, viewSize } from '../ui/display';
+import { COLORS, FONT_MONO, FONT_STENCIL } from '../ui/theme';
 
 /** Title screen: game name, Start, and the runtime language switcher. */
 export class TitleScene extends Phaser.Scene {
@@ -21,23 +25,35 @@ export class TitleScene extends Phaser.Scene {
   private motionButton!: Button;
   private langButtons = new Map<Locale, Button>();
   private savedBattle: BattleState | null = null;
+  private art: Phaser.GameObjects.Image | null = null;
+  private artKey = '';
+  private artSize = { w: 0, h: 0 };
+  private ambience!: Ambience;
 
   constructor() {
     super('Title');
   }
 
   create(): void {
+    setupCamera(this);
     this.cameras.main.setBackgroundColor(COLORS.background);
-    const dpr = Math.max(1, window.devicePixelRatio);
+    const dpr = DPR;
     const text = (color: string) =>
       this.add
-        .text(0, 0, '', { fontFamily: FONT_FAMILY, color, align: 'center' })
+        .text(0, 0, '', { fontFamily: FONT_MONO, color, align: 'center' })
         .setOrigin(0.5)
         .setResolution(dpr);
 
-    this.title = text(cssColor(COLORS.accent));
-    this.title.setFontStyle('bold').setOrigin(0.5, 0);
-    this.tagline = text(COLORS.text).setOrigin(0.5, 0);
+    this.art = this.add.image(0, 0, '__DEFAULT').setOrigin(0, 0).setDepth(-10);
+    this.ambience = new Ambience(this, getReduceMotion(), 30);
+    this.title = text('#ffe2a8');
+    this.title.setFontFamily(FONT_STENCIL).setOrigin(0.5, 0);
+    this.title
+      .setStroke('#2a1206', 5)
+      .setShadow(0, 0, '#ff8a3a', 18, true, true)
+      .setPadding(30, 20, 30, 20);
+    this.tagline = text('#f2e6d2').setOrigin(0.5, 0);
+    this.tagline.setShadow(0, 2, '#05030a', 6, false, true);
     this.status = text(COLORS.textDim);
     this.footer = text(COLORS.textDim);
     this.languageLabel = text(COLORS.textDim);
@@ -95,6 +111,7 @@ export class TitleScene extends Phaser.Scene {
     }
 
     this.scale.on('resize', this.layout, this);
+    this.events.on(Phaser.Scenes.Events.UPDATE, () => this.ambience.update(this.time.now));
     const unsubscribe = onLocaleChange(() => {
       this.renderText();
       this.layout();
@@ -129,33 +146,49 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private layout(): void {
-    const { width: w, height: h } = this.scale;
+    const { w, h } = viewSize(this);
+    if (w !== this.artSize.w || h !== this.artSize.h) {
+      this.artSize = { w, h };
+      const sheet = (kind: string): HTMLCanvasElement | null => {
+        const key = `unit_${kind}`;
+        return this.textures.exists(key)
+          ? (this.textures.get(key).getSourceImage() as HTMLCanvasElement)
+          : null;
+      };
+      const key = `title_art_${w}x${h}`;
+      putCanvas(this, key, renderTitleArt(w, h, DPR, sheet));
+      this.art?.setTexture(key).setDisplaySize(w, h);
+      if (this.artKey) this.textures.remove(this.artKey);
+      this.artKey = key;
+    }
+    this.ambience.resize(w, h);
     const portrait = h > w;
     const unit = Math.min(w, h);
-    const wrap = Math.min(w * 0.88, 640);
+    const wrap = Math.min(w * 0.9, 680);
 
-    this.title.setFontSize(Math.round(Phaser.Math.Clamp(unit * 0.14, 32, 96)));
+    this.title.setFontSize(Math.round(Phaser.Math.Clamp(unit * 0.16, 40, 104)));
     this.title.setWordWrapWidth(wrap);
-    this.tagline.setFontSize(Math.round(Phaser.Math.Clamp(unit * 0.045, 16, 24)));
+    this.tagline.setFontSize(Math.round(Phaser.Math.Clamp(unit * 0.04, 14, 20)));
     this.tagline.setWordWrapWidth(wrap);
     this.status.setFontSize(16).setWordWrapWidth(wrap);
-    this.footer.setFontSize(13).setWordWrapWidth(w * 0.94);
-    this.languageLabel.setFontSize(14);
+    this.footer.setFontSize(12).setWordWrapWidth(w * 0.94);
+    this.languageLabel.setFontSize(12);
 
-    const top = portrait ? h * 0.14 : h * 0.1;
+    const top = portrait ? h * 0.07 : h * 0.06;
     this.title.setPosition(w / 2, top);
-    this.tagline.setPosition(w / 2, this.title.y + this.title.height + 16);
-    const startY = Math.max(h * (portrait ? 0.5 : 0.55), this.tagline.y + this.tagline.height + 60);
-    this.startButton.setPosition(w / 2, startY);
+    this.tagline.setPosition(w / 2, this.title.y + this.title.height - 14);
     const hasContinue = this.continueButton.visible;
-    this.continueButton.setPosition(w / 2, this.startButton.y + 70);
-    this.status.setPosition(w / 2, this.startButton.y + (hasContinue ? 130 : 64));
-    this.motionButton.setPosition(w / 2, this.startButton.y + (hasContinue ? 150 : 90) + 24);
+    const side = hasContinue && w >= 640;
+    const startY = h * (portrait ? 0.68 : 0.68);
+    this.startButton.setPosition(side ? w / 2 - 120 : w / 2, startY);
+    this.continueButton.setPosition(side ? w / 2 + 120 : w / 2, side ? startY : startY + 62);
+    const lastY = hasContinue && !side ? startY + 62 : startY;
+    this.status.setPosition(w / 2, lastY + 40);
+    this.motionButton.setPosition(w / 2, lastY + 68);
 
-    // Language switcher: a row of buttons, centered under a small label.
-    const rowY = Math.max(h * (portrait ? 0.76 : 0.8), this.motionButton.y + 90);
-    this.languageLabel.setPosition(w / 2, rowY - 38);
-    const gap = 12;
+    const rowY = Math.max(h * 0.89, this.motionButton.y + 70);
+    this.languageLabel.setPosition(w / 2, rowY - 32);
+    const gap = 10;
     const buttons = [...this.langButtons.values()];
     const total = buttons.reduce((sum, b) => sum + b.width, 0) + gap * (buttons.length - 1);
     let x = w / 2 - total / 2;
@@ -163,6 +196,6 @@ export class TitleScene extends Phaser.Scene {
       b.setPosition(x + b.width / 2, rowY);
       x += b.width + gap;
     }
-    this.footer.setPosition(w / 2, h - 24 - this.footer.height / 2);
+    this.footer.setPosition(w / 2, h - 12 - this.footer.height / 2);
   }
 }

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
-import { COLORS, FONT_FAMILY, MIN_TAP } from './theme';
+import { DPR } from './display';
+import { HoloRect } from './holo';
+import { COLORS, FONT_MONO, FONT_STENCIL, MIN_TAP } from './theme';
 
 export interface ButtonOptions {
   labelKey: string;
@@ -15,6 +17,7 @@ export interface ButtonOptions {
 /** Tappable button with a hit area of at least MIN_TAP x MIN_TAP. Text comes from a string key. */
 export class Button extends Phaser.GameObjects.Container {
   private readonly bg: Phaser.GameObjects.Rectangle;
+  private readonly box: HoloRect;
   private readonly label: Phaser.GameObjects.Text;
   private labelKey: string;
   private vars?: MessageVars;
@@ -26,21 +29,22 @@ export class Button extends Phaser.GameObjects.Container {
     this.opts = opts;
     this.labelKey = opts.labelKey;
     this.vars = opts.vars;
-    this.bg = scene.add.rectangle(0, 0, MIN_TAP, MIN_TAP, COLORS.panel);
+    this.box = new HoloRect(scene, 'button');
+    this.bg = scene.add.rectangle(0, 0, MIN_TAP, MIN_TAP, 0xffffff, 0.01);
     this.label = scene.add
       .text(0, 0, t(this.labelKey, this.vars), {
-        fontFamily: FONT_FAMILY,
+        fontFamily: opts.primary ? FONT_STENCIL : FONT_MONO,
         fontSize: `${opts.fontSize ?? 20}px`,
         color: opts.primary ? COLORS.textOnAccent : COLORS.text,
       })
       .setOrigin(0.5)
-      .setResolution(Math.max(1, window.devicePixelRatio));
-    this.add([this.bg, this.label]);
+      .setResolution(DPR);
+    this.add([this.box, this.label, this.bg]);
     this.bg.setInteractive({ useHandCursor: true });
-    this.bg.on('pointerdown', () => this.bg.setAlpha(0.7));
-    this.bg.on('pointerout', () => this.bg.setAlpha(1));
+    this.bg.on('pointerdown', () => this.box.setAlpha(0.7));
+    this.bg.on('pointerout', () => this.box.setAlpha(1));
     this.bg.on('pointerup', () => {
-      this.bg.setAlpha(1);
+      this.box.setAlpha(1);
       opts.onClick();
     });
     scene.add.existing(this);
@@ -66,9 +70,10 @@ export class Button extends Phaser.GameObjects.Container {
     const h = Math.max(this.opts.minHeight ?? MIN_TAP, MIN_TAP, this.label.height + pad);
     this.bg.setSize(w, h);
     this.bg.input?.hitArea.setTo(0, 0, w, h);
-    this.bg.setFillStyle(
-      this.opts.primary ? COLORS.accent : this.selected ? COLORS.panelActive : COLORS.panel,
-    );
+    this.box
+      .setVariant(this.opts.primary ? 'primary' : this.selected ? 'active' : 'button')
+      .setSize(w, h);
+    this.box.setPosition(-w / 2, -h / 2);
     this.setSize(w, h);
     return this;
   }

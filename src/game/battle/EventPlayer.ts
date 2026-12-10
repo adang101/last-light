@@ -158,6 +158,7 @@ export class EventPlayer {
         for (const p of e.path) {
           const z = standHeight(after.grid.tiles[p.y]?.[p.x] ?? 'open');
           if (enemy) s.setVisible(seen(p));
+          s.faceToward(p.x + 0.5, p.y + 0.5);
           if (anySeen) {
             if (!enemy || seen(p)) {
               const w = r.toWorld(p.x + 0.5, p.y + 0.5, z);
@@ -386,6 +387,7 @@ export class EventPlayer {
     // Attackers outside the fog are revealed for their shot so the player sees where it came from.
     a.setVisible(true);
     tg.setVisible(true);
+    a.faceToward(tg.gx, tg.gy);
     const from = { x: a.x, y: a.y + a.chestY };
     const to = { x: tg.x, y: tg.y + tg.chestY };
     const aim = e.hit

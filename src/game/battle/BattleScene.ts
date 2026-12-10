@@ -26,6 +26,9 @@ import {
 } from '../../shared/battle';
 import { BACKEND_KEY } from '../scenes/BootScene';
 import { getBattleSpeed, getReduceMotion, setBattleSpeed } from '../settings';
+import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
+import { Ambience } from './Ambience';
+import { TargetReadout } from './TargetReadout';
 import { BattleHud, ABILITY_ORDER, type HudModel, type SpeedMode } from './BattleHud';
 import { saveBattle } from './battleSave';
 import { EventPlayer } from './EventPlayer';
@@ -63,6 +66,8 @@ export class BattleScene extends Phaser.Scene {
   private player!: EventPlayer;
   private backend: Backend | null = null;
   private zone!: Phaser.GameObjects.Zone;
+  private ambience!: Ambience;
+  private readout!: TargetReadout;
 
   private selectedId: string | null = null;
   private inspectId: string | null = null;
@@ -110,9 +115,10 @@ export class BattleScene extends Phaser.Scene {
   // ------------------------------------------------------------------ setup
 
   create(): void {
-    this.cameras.main.setBackgroundColor('#0b0f1a');
+    setupCamera(this);
+    this.cameras.main.setBackgroundColor('#0a0d18');
     this.backend = (this.registry.get(BACKEND_KEY) as Backend | undefined) ?? null;
-    this.logOpen = this.scale.width >= 900;
+    this.logOpen = viewSize(this).w >= 900;
 
     const seedParam = Number(new URLSearchParams(location.search).get('seed'));
     const seed =
@@ -123,6 +129,8 @@ export class BattleScene extends Phaser.Scene {
 
     this.iso = new IsoRenderer(this);
     this.iso.reduceMotion = getReduceMotion();
+    this.ambience = new Ambience(this, getReduceMotion());
+    this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
     this.hud = new BattleHud(this, {
       onBack: () => this.goBack(),
@@ -160,7 +168,7 @@ export class BattleScene extends Phaser.Scene {
     this.pushLog(t('battle.log.turn_player', { turn: this.state.turn }));
     if (!this.startData.saved) void this.autosave();
     // Phones start zoomed in on the squad: a tile is only ~35 px wide when the whole board fits.
-    if (this.scale.width < 600) this.iso.setZoom(2);
+    if (viewSize(this).w < 600) this.iso.setZoom(2);
     this.selectFirst();
     this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
     this.refresh();
@@ -181,11 +189,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private layout(): void {
-    const { width: w, height: h } = this.scale;
+    const { w, h } = viewSize(this);
     const area = this.hud.layout(w, h);
+    this.iso.setBackdrop(w, h);
+    this.ambience.resize(w, h);
     this.zone.setPosition(0, 0).setSize(w, h);
     this.zone.input?.hitArea.setTo(0, 0, w, h);
     this.iso.setArea(area.x, area.y, area.w, area.h);
+    this.readout.setBounds(area.x, area.y, area.w, area.h);
     this.refresh();
   }
 
@@ -205,7 +216,7 @@ export class BattleScene extends Phaser.Scene {
         this.startPinch();
         return;
       }
-      this.dragStart = { x: p.x, y: p.y };
+      this.dragStart = pointerXY(p);
       this.dragging = false;
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
@@ -268,6 +279,8 @@ export class BattleScene extends Phaser.Scene {
 
   update(time: number): void {
     this.iso.update(time);
+    this.ambience.update(time);
+    this.readout.update(this.iso);
     this.hud.tick(this.time.now);
     if (this.iso.zoomLevel === 2 && this.keys) {
       const k = this.keys;
@@ -312,12 +325,13 @@ export class BattleScene extends Phaser.Scene {
       this.updatePinch();
       return;
     }
+    const pos = pointerXY(p);
     if (this.dragStart && p.isDown) {
-      const dx = p.x - this.dragStart.x;
-      const dy = p.y - this.dragStart.y;
+      const dx = pos.x - this.dragStart.x;
+      const dy = pos.y - this.dragStart.y;
       if (!this.dragging && Math.hypot(dx, dy) > DRAG_THRESHOLD) this.dragging = true;
       if (this.dragging) {
-        this.iso.panBy(p.x - p.prevPosition.x, p.y - p.prevPosition.y);
+        this.iso.panBy((p.x - p.prevPosition.x) / DPR, (p.y - p.prevPosition.y) / DPR);
       }
       return;
     }
@@ -329,8 +343,8 @@ export class BattleScene extends Phaser.Scene {
       this.setHover(null, null);
       return;
     }
-    const unit = this.iso.unitAtCanvas(p.x, p.y);
-    this.setHover(this.iso.tileAtCanvas(p.x, p.y), unit?.unitId ?? null);
+    const unit = this.iso.unitAtCanvas(pos.x, pos.y);
+    this.setHover(this.iso.tileAtCanvas(pos.x, pos.y), unit?.unitId ?? null);
   }
 
   private setHover(tile: Pos | null, unitId: string | null): void {
@@ -353,7 +367,8 @@ export class BattleScene extends Phaser.Scene {
     this.dragStart = null;
     this.dragging = false;
     if (!started || wasDrag || this.busy || this.hud.resultShown) return;
-    this.tap(p.x, p.y);
+    const at = pointerXY(p);
+    this.tap(at.x, at.y);
   }
 
   /** A tap or click on the board at canvas coordinates. */
@@ -877,6 +892,10 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.iso.drawOverlay(overlay);
+    const shootShown = sel && shown && shown.kind === 'shoot' ? shown : null;
+    const prevShot = sel && shootShown ? previewShot(state, sel.id, shootShown.targetId) : null;
+    if (shootShown && prevShot) this.readout.show(shootShown.targetId, prevShot);
+    else this.readout.hide();
     this.iso.setPulse(
       sel && !this.busy
         ? {

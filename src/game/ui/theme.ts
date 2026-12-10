@@ -1,18 +1,34 @@
 /** Minimum touch target in CSS pixels (WCAG / platform guidance). */
 export const MIN_TAP = 44;
 
-/** System font stack with CJK and Cyrillic fallbacks, so no font files are needed for M0. */
-export const FONT_FAMILY =
-  'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", "PingFang SC", "Hiragino Sans", "Malgun Gothic", sans-serif';
+const CJK_FALLBACK =
+  '"Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", "PingFang SC", "Hiragino Sans", "Malgun Gothic"';
+
+/** Monospace HUD text. Share Tech Mono first, then system monospace, then CJK / Cyrillic-capable system fonts. */
+export const FONT_MONO = `"Share Tech Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", "Noto Sans Mono", ${CJK_FALLBACK}, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif`;
+
+/** Stencil / condensed military headings. */
+export const FONT_STENCIL = `"Saira Stencil One", Impact, "Haettenschweiler", "Arial Narrow Bold", ${CJK_FALLBACK}, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif`;
+
+/** Default UI font (kept under its M0 name). */
+export const FONT_FAMILY = FONT_MONO;
 
 export const COLORS = {
-  background: 0x0b0f1a,
-  panel: 0x1b2438,
-  panelActive: 0x2f6f9f,
-  accent: 0xf2b84b,
-  text: '#e8eef8',
-  textDim: '#8fa0bd',
-  textOnAccent: '#14110a',
+  background: 0x0a0d18,
+  panel: 0x0c1824,
+  panelActive: 0x12485e,
+  accent: 0xffb23e,
+  text: '#dff3f7',
+  textDim: '#7fa3b0',
+  textOnAccent: '#1a1204',
+  // Holographic HUD palette
+  holo: 0x6fe9ff,
+  holoDim: 0x2f7f93,
+  holoCss: '#6fe9ff',
+  amber: 0xffb23e,
+  amberCss: '#ffb23e',
+  danger: 0xff4a3d,
+  dangerCss: '#ff6a5a',
 } as const;
 
 export function cssColor(hex: number): string {

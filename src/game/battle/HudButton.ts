@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
-import { COLORS, FONT_FAMILY, MIN_TAP } from '../ui/theme';
+import { DPR } from '../ui/display';
+import { HoloRect } from '../ui/holo';
+import { COLORS, FONT_MONO, FONT_STENCIL, MIN_TAP } from '../ui/theme';
 
 export interface HudButtonOptions {
   labelKey: string;
@@ -19,6 +21,7 @@ export interface HudButtonOptions {
 /** HUD button: a >=44px target, a slash across it when disabled (not colour alone), optional hold fill. */
 export class HudButton extends Phaser.GameObjects.Container {
   private readonly bg: Phaser.GameObjects.Rectangle;
+  private readonly box: HoloRect;
   private readonly fill: Phaser.GameObjects.Rectangle;
   private readonly label: Phaser.GameObjects.Text;
   private readonly subLabel: Phaser.GameObjects.Text;
@@ -37,14 +40,14 @@ export class HudButton extends Phaser.GameObjects.Container {
     this.opts = opts;
     this.labelKey = opts.labelKey;
     this.vars = opts.vars;
-    const dpr = Math.max(1, window.devicePixelRatio);
-    this.bg = scene.add.rectangle(0, 0, 10, 10, COLORS.panel).setOrigin(0, 0);
-    this.fill = scene.add.rectangle(0, 0, 0, 10, COLORS.accent, 0.55).setOrigin(0, 0);
+    const dpr = DPR;
+    this.box = new HoloRect(scene, 'button');
+    this.bg = scene.add.rectangle(0, 0, 10, 10, 0xffffff, 0.01).setOrigin(0, 0);
+    this.fill = scene.add.rectangle(0, 0, 0, 10, 0xffffff, 0.4).setOrigin(0, 0);
     this.label = scene.add
       .text(0, 0, '', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: FONT_STENCIL,
         fontSize: `${opts.fontSize ?? 15}px`,
-        fontStyle: 'bold',
         color: opts.primary ? COLORS.textOnAccent : COLORS.text,
         align: 'center',
       })
@@ -52,7 +55,7 @@ export class HudButton extends Phaser.GameObjects.Container {
       .setResolution(dpr);
     this.subLabel = scene.add
       .text(0, 0, '', {
-        fontFamily: FONT_FAMILY,
+        fontFamily: FONT_MONO,
         fontSize: '11px',
         color: opts.primary ? COLORS.textOnAccent : COLORS.textDim,
         align: 'center',
@@ -60,19 +63,19 @@ export class HudButton extends Phaser.GameObjects.Container {
       .setOrigin(0.5)
       .setResolution(dpr);
     this.slash = scene.add.graphics();
-    this.add([this.bg, this.fill, this.slash, this.label, this.subLabel]);
+    this.add([this.box, this.fill, this.slash, this.label, this.subLabel, this.bg]);
     this.bg.setInteractive({ useHandCursor: true });
     this.bg.on('pointerdown', () => {
       this.pressed = true;
       if (this.enabled) {
-        this.bg.setAlpha(0.75);
+        this.box.setAlpha(0.7);
         opts.onHoldStart?.();
       }
     });
     const release = (fire: boolean) => {
       const was = this.pressed;
       this.pressed = false;
-      this.bg.setAlpha(1);
+      this.box.setAlpha(1);
       if (!was) return;
       if (this.enabled) {
         opts.onHoldEnd?.();
@@ -90,6 +93,7 @@ export class HudButton extends Phaser.GameObjects.Container {
     const width = Math.max(MIN_TAP, w);
     const height = Math.max(MIN_TAP, h);
     this.bg.setSize(width, height);
+    this.box.setSize(width, height);
     this.bg.input?.hitArea.setTo(0, 0, width, height);
     this.setSize(width, height);
     this.label.setPosition(width / 2, this.opts.sub !== undefined ? height * 0.38 : height / 2);
@@ -104,7 +108,7 @@ export class HudButton extends Phaser.GameObjects.Container {
     if (this.enabled) return;
     const w = this.bg.width;
     const h = this.bg.height;
-    this.slash.lineStyle(2, 0x8fa0bd, 0.7).lineBetween(w - 10, 4, 10, h - 4);
+    this.slash.lineStyle(2, 0x8fa0bd, 0.8).lineBetween(w - 10, 4, 10, h - 4);
   }
 
   setLabel(key: string, vars?: MessageVars): this {
@@ -141,11 +145,8 @@ export class HudButton extends Phaser.GameObjects.Container {
     this.subLabel.setText(this.opts.sub ?? '');
     const w = this.bg.width;
     this.label.setWordWrapWidth(w - 8);
-    this.bg.setFillStyle(
-      this.opts.primary ? COLORS.accent : this.toggled ? COLORS.panelActive : COLORS.panel,
-    );
-    // An active button gets a thick outline (shape cue), a normal one a thin outline.
-    this.bg.setStrokeStyle(this.toggled ? 3 : 1, this.toggled ? 0xffffff : 0x4a5a7a, 1);
+    // An active button gets a bright thick outline (shape cue), a normal one a thin outline.
+    this.box.setVariant(this.opts.primary ? 'primary' : this.toggled ? 'active' : 'button');
     this.setAlpha(this.enabled ? 1 : 0.5);
     return this;
   }
