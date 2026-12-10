@@ -7,7 +7,9 @@ import { loadBattle } from '../battle/battleSave';
 import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
 import { BACKEND_KEY } from './BootScene';
+import { getArt } from '../art/provider';
 import { renderTitleArt } from '../art/titleArt';
+import { coverFit } from '../ui/backdrop';
 import { Ambience } from '../battle/Ambience';
 import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { DPR, setupCamera, viewSize } from '../ui/display';
@@ -151,7 +153,10 @@ export class TitleScene extends Phaser.Scene {
           ? (this.textures.get(key).getSourceImage() as HTMLCanvasElement)
           : null;
       };
-      setBackdropCanvas(renderTitleArt(w, h, backdropDpr(), sheet));
+      const key = getArt().title?.() ?? null;
+      setBackdropCanvas(
+        key ? coverFit(key, w, h, backdropDpr()) : renderTitleArt(w, h, backdropDpr(), sheet),
+      );
     }
     this.ambience.resize(w, h);
     const portrait = h > w;
@@ -171,7 +176,7 @@ export class TitleScene extends Phaser.Scene {
     this.tagline.setPosition(w / 2, this.title.y + this.title.height - 14);
     const hasContinue = this.continueButton.visible;
     const side = hasContinue && w >= 640;
-    const startY = h * (portrait ? 0.68 : 0.68);
+    const startY = h * (getArt().title?.() ? 0.4 : 0.68);
     this.startButton.setPosition(side ? w / 2 - 120 : w / 2, startY);
     this.continueButton.setPosition(side ? w / 2 + 120 : w / 2, side ? startY : startY + 62);
     const lastY = hasContinue && !side ? startY + 62 : startY;

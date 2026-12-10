@@ -1,0 +1,127 @@
+/**
+ * The single seam between the game and its art. Everything that shows a unit, a cover object or the
+ * ground asks the active ArtProvider: the pre-rendered 3D one (art3d, installed by BootScene after the
+ * bake) or the original procedural 2D one (fallback when WebGL is unavailable or the bake fails).
+ */
+import type { TileType } from '../../shared/battle';
+import { rotateVector, type GridDims, type Rotation } from '../battle/iso';
+import { renderBlock, renderGround, type BlockArt, type GroundArt } from './envArt';
+import {
+  ANCHOR_X,
+  ANCHOR_Y,
+  FRAME_H,
+  FRAME_W,
+  UNIT_SCALE,
+  facingFromScreen,
+  unitTextureKey,
+  type ArtKind,
+} from './unitArt';
+
+export type Pose = 'idle' | 'aim' | 'downed';
+
+/** How to draw a unit kind. */
+export interface UnitArt {
+  key: string;
+  /** Frame name for a pose and a facing given as a grid vector in the CURRENT camera rotation frame. */
+  frame(pose: Pose, vx: number, vy: number, rot: Rotation): string;
+  /** Normalised origin of the feet inside a frame. */
+  originX: number;
+  originY: number;
+  /** Display scale (1 / bake pixels per world pixel). */
+  scale: number;
+  /** 3D frames carry their own cast shadow and a downed pose; 2D needs a shadow image and a rotation. */
+  baked: boolean;
+}
+
+export interface ShieldArt {
+  key: string;
+  originX: number;
+  originY: number;
+  scale: number;
+}
+
+export interface ArtProvider {
+  readonly mode: '2d' | '3d';
+  /** Pre-rendered title key art, when the provider has one. */
+  title?(): HTMLCanvasElement | null;
+  unitArt(kind: ArtKind): UnitArt;
+  shieldArt(kind: ArtKind): ShieldArt | null;
+  /** Ground layer for a grid and rotation (sync; may bake on demand). */
+  ground(
+    tiles: TileType[][],
+    rot: Rotation,
+    dims: GridDims,
+    heightOf: (t: TileType) => number,
+  ): GroundArt;
+  /** Cover object sprite for a tile. */
+  block(
+    type: TileType,
+    variant: number,
+    x: number,
+    y: number,
+    rot: Rotation,
+    height: number,
+  ): BlockArt;
+}
+
+/** Index 0..7 of a facing: 0 = toward the camera, then clockwise on screen (SW, W, NW, ...). */
+export function facingIndex(vx: number, vy: number, rot: Rotation): number {
+  const u = rotateVector({ x: vx, y: vy }, rot);
+  const right = (u.x - u.y) / Math.SQRT2;
+  const toward = (u.x + u.y) / Math.SQRT2;
+  const theta = Math.atan2(toward, right); // 90 degrees = down the screen
+  const steps = Math.round((theta - Math.PI / 2) / (Math.PI / 4));
+  return ((steps % 8) + 8) % 8;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2D fallback
+// ---------------------------------------------------------------------------------------------
+
+export class Art2D implements ArtProvider {
+  readonly mode = '2d' as const;
+  unitArt(kind: ArtKind): UnitArt {
+    return {
+      key: unitTextureKey(kind),
+      frame: (_pose, vx, vy, rot) => {
+        const v = rotateVector({ x: vx, y: vy }, rot);
+        return `f${facingFromScreen((v.x - v.y) * 2, v.x + v.y)}`;
+      },
+      originX: ANCHOR_X / FRAME_W,
+      originY: ANCHOR_Y / FRAME_H,
+      scale: 1 / UNIT_SCALE,
+      baked: false,
+    };
+  }
+  shieldArt(): ShieldArt | null {
+    return null;
+  }
+  ground(
+    tiles: TileType[][],
+    rot: Rotation,
+    dims: GridDims,
+    heightOf: (t: TileType) => number,
+  ): GroundArt {
+    return renderGround(tiles, rot, dims, heightOf);
+  }
+  block(
+    type: TileType,
+    variant: number,
+    _x: number,
+    _y: number,
+    _rot: Rotation,
+    height: number,
+  ): BlockArt {
+    return renderBlock(type, variant, height);
+  }
+}
+
+let active: ArtProvider = new Art2D();
+
+export function getArt(): ArtProvider {
+  return active;
+}
+
+export function setArt(p: ArtProvider): void {
+  active = p;
+}

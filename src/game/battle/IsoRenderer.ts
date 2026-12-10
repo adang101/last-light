@@ -9,17 +9,13 @@ import {
   type ReachableTile,
   type TileType,
 } from '../../shared/battle';
-import {
-  drawFog,
-  renderBlock,
-  renderGround,
-  renderSkyVignette,
-  type GroundArt,
-} from '../art/envArt';
+import { drawFog, renderSkyVignette, type GroundArt } from '../art/envArt';
+import { getArt } from '../art/provider';
 import { ctx2d, makeCanvas } from '../art/draw';
 import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
+import { alongOf, variantFor } from '../art3d/shared';
 import { FONT_STENCIL } from '../ui/theme';
 import {
   boardBounds,
@@ -195,7 +191,7 @@ export class IsoRenderer {
     const rot = this.rotation;
     const dims = this.dims;
     const tiles = grid.tiles as TileType[][];
-    this.groundArt = renderGround(tiles, rot, dims, tileHeight);
+    this.groundArt = getArt().ground(tiles, rot, dims, tileHeight);
     this.fogSig = '';
     this.ground.setVisible(true);
 
@@ -213,9 +209,21 @@ export class IsoRenderer {
 
   private addBlock(x: number, y: number, type: TileType): void {
     const variant = (x * 7 + y * 13 + (x ^ y)) % 3;
-    const tkey = `blk_${type}_${variant}`;
+    const provider = getArt();
+    // 3D sprites depend on the camera rotation and on the tile (its long axis); 2D art on neither.
+    const tkey =
+      provider.mode === '3d'
+        ? `blk3_${type}_${variantFor(x, y)}_${alongOf(x, y) ? 1 : 0}_${this.rotation}`
+        : `blk_${type}_${variant}`;
     if (!this.scene.textures.exists(tkey)) {
-      const art = renderBlock(type, variant, tileHeight(type));
+      const art = provider.block(
+        type,
+        provider.mode === '3d' ? variantFor(x, y) : variant,
+        x,
+        y,
+        this.rotation,
+        tileHeight(type),
+      );
       putCanvas(this.scene, tkey, art.canvas);
       this.blockMeta.set(tkey, {
         ox: art.ox,

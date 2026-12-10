@@ -1,0 +1,127 @@
+/** Developer lab (art-lab.html): renders model turntables and contact sheets for visual review. */
+import { Foundry } from './foundry';
+import { MaterialLib } from './materials';
+import { SoldierModel, type SoldierClass } from './models/soldier';
+import { MoteModel, SkitterModel, WardenModel, buildShieldShell } from './models/vael';
+import { renderUnitFrame, UNIT_FRAME } from './stage';
+import { yawForGroundAngle } from './camera';
+
+const out = document.getElementById('out') as HTMLElement;
+const params = new URLSearchParams(location.search);
+
+function facings(n: number): number[] {
+  const ys: number[] = [];
+  for (let i = 0; i < n; i++) {
+    ys.push(yawForGroundAngle(Math.PI / 2 + (i / n) * Math.PI * 2)); // 0 = toward the camera
+  }
+  return ys;
+}
+
+type Posable = { root: import('three').Group; pose(p: 'idle' | 'aim' | 'downed'): void };
+function makeModel(k: string, lib: MaterialLib): Posable {
+  if (k === 'mote') return new MoteModel(lib);
+  if (k === 'skitter') return new SkitterModel(lib);
+  if (k === 'warden') return new WardenModel(lib);
+  if (k === 'shield') {
+    const g = buildShieldShell('tall');
+    return { root: g, pose: () => undefined };
+  }
+  return new SoldierModel(k as SoldierClass, lib);
+}
+
+async function board(): Promise<void> {
+  const { M1_SKIRMISH } = await import('../../data/maps/m1_skirmish');
+  const { bakeGround, bakeObject, alongOf, variantFor } = await import('./board');
+  const f = new Foundry();
+  const lib = new MaterialLib();
+  const scale = Number(params.get('scale') ?? 1.5);
+  const rots = (params.get('rots') ?? '0').split(',').map(Number) as (0 | 1 | 2 | 3)[];
+  const tiles = M1_SKIRMISH.rows.map((r) =>
+    [...r].map(
+      (c) =>
+        ({ '.': 'open', h: 'half', F: 'full', '^': 'high', '~': 'hazard', D: 'destructible' })[
+          c
+        ] as never,
+    ),
+  );
+  const dims = { w: 10, h: 10 };
+  const t0 = performance.now();
+  const sheet = document.createElement('canvas');
+  const imgs = rots.map((r) => bakeGround(f, lib, tiles, r, dims, scale));
+  const objs: HTMLCanvasElement[] = [];
+  for (const r of rots) {
+    for (let y = 0; y < 10; y++)
+      for (let x = 0; x < 10; x++) {
+        const t = tiles[y]![x] as string;
+        if (t === 'half' || t === 'full' || t === 'destructible')
+          objs.push(
+            bakeObject(f, lib, t as never, variantFor(x, y), alongOf(x, y), r, scale).canvas,
+          );
+      }
+  }
+  sheet.width = imgs.reduce((a, i) => a + i.canvas.width, 0);
+  sheet.height = imgs[0]!.canvas.height + (params.get('objs') === '1' ? 300 : 0);
+  const g = sheet.getContext('2d') as CanvasRenderingContext2D;
+  let x = 0;
+  for (const i of imgs) {
+    g.drawImage(i.canvas, x, 0);
+    x += i.canvas.width;
+  }
+  if (params.get('objs') === '1')
+    objs
+      .slice(0, 12)
+      .forEach((o, i) => g.drawImage(o, (i * 130 * scale) / 1.5, imgs[0]!.canvas.height));
+  out.appendChild(sheet);
+  (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+}
+
+async function title(): Promise<void> {
+  const { bakeTitle } = await import('./title3d');
+  const f = new Foundry();
+  const lib = new MaterialLib();
+  const t0 = performance.now();
+  const c = bakeTitle(f, lib, params.get('cls') ?? 'landscape-M');
+  out.appendChild(c);
+  (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+}
+
+async function main(): Promise<void> {
+  if (params.get('board')) return board();
+  if (params.get('title')) return title();
+  const f = new Foundry();
+  const lib = new MaterialLib();
+  const scale = Number(params.get('scale') ?? 3);
+  const kinds = (params.get('kinds') ?? 'rifleman,marksman,heavy,medic').split(',') as string[];
+  const poses = (params.get('poses') ?? 'idle,aim,downed').split(',') as (
+    'idle' | 'aim' | 'downed'
+  )[];
+  const nf = Number(params.get('facings') ?? 4);
+  const t0 = performance.now();
+  const tight = params.get('tight') === '1';
+  const frame = tight ? { x: -32, y: -78, w: 80, h: 100 } : UNIT_FRAME;
+  const sheet = document.createElement('canvas');
+  const fw = Math.ceil(frame.w * scale);
+  const fh = Math.ceil(frame.h * scale);
+  sheet.width = fw * nf;
+  sheet.height = fh * kinds.length * poses.length;
+  const g = sheet.getContext('2d') as CanvasRenderingContext2D;
+  g.fillStyle = params.get('bg') ?? '#5a4a58';
+  g.fillRect(0, 0, sheet.width, sheet.height);
+  let row = 0;
+  for (const k of kinds) {
+    const model = makeModel(k, lib);
+    for (const p of poses) {
+      model.pose(p);
+      const ys = facings(nf);
+      for (let i = 0; i < nf; i++) {
+        const c = renderUnitFrame(f, model.root, { scale, yaw: ys[i] as number, frame });
+        g.drawImage(c, i * fw, row * fh);
+      }
+      row++;
+    }
+  }
+  out.appendChild(sheet);
+  (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+}
+
+void main();

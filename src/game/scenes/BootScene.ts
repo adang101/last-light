@@ -1,14 +1,30 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { createBackend } from '../../services/backend';
-import { generateArt } from '../art/textures';
+import { DEFAULT_SQUAD, parseMap, type TileType } from '../../shared/battle';
+import { M1_SKIRMISH } from '../../data/maps/m1_skirmish';
+import { artKindFor, type ArtKind } from '../art/unitArt';
+import { setArt } from '../art/provider';
+import { generateFx, generateSheets } from '../art/textures';
 import { DPR, setupCamera, viewSize } from '../ui/display';
+import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_FAMILY } from '../ui/theme';
 
 export const BACKEND_KEY = 'backend';
 export const SESSION_KEY = 'session';
+/** Registry key: 3D bake report ({ ms, fromCache, baked, frames }) or null when the 2D art path is in use. */
+export const BAKE_KEY = 'bakeReport';
 
-/** Creates the backend, signs in a guest, then hands off to the title screen. */
+/** Unit kinds the default battle needs (the squad plus every enemy on the map). */
+export function battleKinds(): ArtKind[] {
+  const kinds = new Set<ArtKind>();
+  for (const m of DEFAULT_SQUAD) kinds.add(artKindFor(m.classId, 'player'));
+  for (const pod of M1_SKIRMISH.pods)
+    for (const u of pod.units) kinds.add(artKindFor(u.defId, 'enemy'));
+  return [...kinds];
+}
+
+/** Creates the backend, bakes (or restores) the 3D art behind a holographic loading bar, then hands off to the title. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
@@ -16,31 +32,88 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     setupCamera(this);
-    const loading = this.add
+    const label = this.add
       .text(0, 0, t('ui.boot.loading'), {
         fontFamily: FONT_FAMILY,
-        fontSize: '20px',
+        fontSize: '16px',
         color: COLORS.textDim,
       })
       .setOrigin(0.5)
       .setResolution(DPR);
+    const frame = new HoloRect(this, 'bar');
+    const fill = this.add.graphics();
+    let progress = 0;
+    const BAR_W = 260;
+    const BAR_H = 18;
     const center = () => {
       const v = viewSize(this);
-      loading.setPosition(v.w / 2, v.h / 2);
+      label.setPosition(v.w / 2, v.h / 2 - 22);
+      frame.setPosition(v.w / 2 - BAR_W / 2, v.h / 2 + 2);
+      frame.setSize(BAR_W, BAR_H);
+      draw();
+    };
+    const draw = () => {
+      const v = viewSize(this);
+      fill.clear();
+      fill.fillStyle(COLORS.holo, 0.85);
+      fill.fillRect(v.w / 2 - BAR_W / 2 + 4, v.h / 2 + 6, (BAR_W - 8) * progress, BAR_H - 8);
+      fill.fillStyle(0xffffff, 0.5);
+      fill.fillRect(v.w / 2 - BAR_W / 2 + 4, v.h / 2 + 6, (BAR_W - 8) * progress, 2);
     };
     center();
     this.scale.on('resize', center);
 
-    generateArt(this);
     const backend = createBackend();
     this.registry.set(BACKEND_KEY, backend);
-    backend
+    const guest = backend
       .signInGuest()
       .then((session) => this.registry.set(SESSION_KEY, session))
-      .catch((err: unknown) => console.warn('[boot] guest sign-in failed, continuing offline', err))
-      .finally(() => {
-        this.scale.off('resize', center);
-        this.scene.start('Title');
+      .catch((err: unknown) =>
+        console.warn('[boot] guest sign-in failed, continuing offline', err),
+      );
+
+    generateFx(this);
+    const q = new URLSearchParams(location.search);
+    const want3d = q.get('art') !== '2d';
+    const art = want3d
+      ? this.bake3d((f) => ((progress = f), draw()), label)
+      : Promise.resolve(false);
+    void Promise.all([guest, art]).then(([, ok]) => {
+      if (!ok) {
+        generateSheets(this);
+        this.registry.set(BAKE_KEY, null);
+      }
+      this.scale.off('resize', center);
+      this.scene.start('Title');
+    });
+  }
+
+  /** Lazy-load the 3D art chunk and bake; resolves false when WebGL or the bake is unavailable. */
+  private async bake3d(
+    onProgress: (f: number) => void,
+    label: Phaser.GameObjects.Text,
+  ): Promise<boolean> {
+    try {
+      const mod = await import('../art3d/provider3d');
+      label.setText(t('ui.boot.forging'));
+      const grid = parseMap(M1_SKIRMISH);
+      const res = await mod.init3d(this.game, {
+        mapId: M1_SKIRMISH.id,
+        tiles: grid.tiles as TileType[][],
+        dims: { w: grid.width, h: grid.height },
+        kinds: battleKinds(),
+        dpr: DPR,
+        viewport: { w: window.innerWidth, h: window.innerHeight },
+        onProgress,
       });
+      if (!res) return false;
+      setArt(res.provider);
+      this.registry.set(BAKE_KEY, res.report);
+      (window as unknown as Record<string, unknown>).__bake = res.report;
+      return true;
+    } catch (err) {
+      console.warn('[boot] 3D bake failed, using the 2D art', err);
+      return false;
+    }
   }
 }

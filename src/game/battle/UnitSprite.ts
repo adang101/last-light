@@ -1,20 +1,11 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { BattleUnit } from '../../shared/battle';
-import {
-  ANCHOR_X,
-  ANCHOR_Y,
-  FRAME_H,
-  FRAME_W,
-  UNIT_SCALE,
-  artKindFor,
-  facingFromScreen,
-  unitTextureKey,
-  type ArtKind,
-} from '../art/unitArt';
+import { artKindFor, type ArtKind } from '../art/unitArt';
+import { getArt, type Pose, type UnitArt, type ShieldArt } from '../art/provider';
 import { DPR } from '../ui/display';
 import { FONT_MONO } from '../ui/theme';
-import { depthOf, gridToScreen, rotateVector, type GridDims, type Rotation } from './iso';
+import { depthOf, gridToScreen, type GridDims, type Rotation } from './iso';
 
 /** Palette from the art direction: Corps olive and gunmetal, Vael pearl purple, silver and teal seams. */
 export const UNIT_COLORS = {
@@ -82,7 +73,11 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   facing = { x: 0, y: -1 };
   /** Shimmer on shield bubbles and Vael glow. Turned off by reduce motion. */
   animate = true;
-  private frame = -1;
+  private frame = '';
+  private readonly art: UnitArt;
+  private readonly shieldArt: ShieldArt | null;
+  /** Set by the event player while the unit fires (overwatch also holds the aim pose). */
+  aiming = false;
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly figure: Phaser.GameObjects.Image;
   private readonly bubble: Phaser.GameObjects.Image;
@@ -111,16 +106,29 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.bob = this.kind === 'mote';
     this.facing = unit.team === 'player' ? { x: 0, y: -1 } : { x: 0, y: 1 };
 
-    this.shadow = scene.add.image(0, 0, 'fx_shadow').setScale(this.kind === 'warden' ? 0.62 : 0.5);
+    const provider = getArt();
+    this.art = provider.unitArt(this.kind);
+    this.shieldArt = provider.shieldArt(this.kind);
+    this.shadow = scene.add
+      .image(0, 0, 'fx_shadow')
+      .setScale(this.kind === 'warden' ? 0.62 : 0.5)
+      .setVisible(!this.art.baked); // 3D frames carry their own cast and contact shadow
     this.figure = scene.add
-      .image(0, 0, unitTextureKey(this.kind), 'f0')
-      .setOrigin(ANCHOR_X / FRAME_W, ANCHOR_Y / FRAME_H)
-      .setScale(1 / UNIT_SCALE);
-    this.bubble = scene.add
-      .image(0, -CHEST[this.kind] + 2, 'fx_bubble')
-      .setScale((this.kind === 'warden' ? 58 : this.kind === 'skitter' ? 40 : 46) / 192)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setVisible(false);
+      .image(0, 0, this.art.key, this.art.frame('idle', this.facing.x, this.facing.y, 0))
+      .setOrigin(this.art.originX, this.art.originY)
+      .setScale(this.art.scale);
+    this.bubble = this.shieldArt
+      ? scene.add
+          .image(0, 0, this.shieldArt.key)
+          .setOrigin(this.shieldArt.originX, this.shieldArt.originY)
+          .setScale(this.shieldArt.scale)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setVisible(false)
+      : scene.add
+          .image(0, -CHEST[this.kind] + 2, 'fx_bubble')
+          .setScale((this.kind === 'warden' ? 58 : this.kind === 'skitter' ? 40 : 46) / 192)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setVisible(false);
     this.glow = scene.add
       .image(0, -CHEST[this.kind], 'fx_glow')
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -182,13 +190,17 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.updateFrame();
   }
 
+  /** Current pose: downed units lie down, units that are shooting or on overwatch hold their weapon up. */
+  get pose(): Pose {
+    if (this.status === 'downed') return 'downed';
+    return this.aiming || this.overwatch ? 'aim' : 'idle';
+  }
+
   private updateFrame(): void {
-    const v = rotateVector(this.facing, this.lastRot);
-    // Grid vector to screen: x' = (vx - vy) * 32, y' = (vx + vy) * 16.
-    const f = facingFromScreen((v.x - v.y) * 2, v.x + v.y);
+    const f = this.art.frame(this.pose, this.facing.x, this.facing.y, this.lastRot);
     if (f !== this.frame) {
       this.frame = f;
-      this.figure.setFrame(`f${f}`);
+      this.figure.setFrame(f);
     }
   }
 
@@ -203,6 +215,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       const b = Math.sin(timeMs / 300 + this.gx * 3) * 2.2;
       this.figure.y = b;
       this.glow.y = -CHEST[this.kind] + b;
+      if (this.shieldArt) this.bubble.y = b;
     } else {
       this.figure.y = 0;
       this.glow.y = -CHEST[this.kind];
@@ -211,7 +224,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       if (anim) {
         const k = 0.5 + 0.5 * Math.sin(timeMs / 420 + this.gx * 2);
         this.bubble.setAlpha(0.3 + k * 0.3);
-        this.bubble.setAngle(Math.sin(timeMs / 1400) * 3);
+        if (!this.shieldArt) this.bubble.setAngle(Math.sin(timeMs / 1400) * 3);
       } else {
         this.bubble.setAlpha(0.42).setAngle(0);
       }
@@ -223,9 +236,15 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   redraw(): void {
     const downed = this.status === 'downed';
-    this.figure.setAngle(downed ? 84 : 0).setAlpha(downed ? 0.88 : 1);
-    // A downed body lies on its side: centre it on the tile marker instead of pivoting about the feet.
-    this.figure.x = downed ? -HEAD_TOP[this.kind] * 0.45 : 0;
+    if (this.art.baked) {
+      this.figure.setAngle(0).setAlpha(downed ? 0.92 : 1);
+      this.figure.x = 0;
+      this.updateFrame();
+    } else {
+      this.figure.setAngle(downed ? 84 : 0).setAlpha(downed ? 0.88 : 1);
+      // A downed body lies on its side: centre it on the tile marker instead of pivoting about the feet.
+      this.figure.x = downed ? -HEAD_TOP[this.kind] * 0.45 : 0;
+    }
     this.glow.setVisible(this.team === 'enemy' && this.status === 'active');
     this.bubble.setVisible(this.maxShield > 0 && this.shield > 0 && this.status === 'active');
     this.drawStatus();

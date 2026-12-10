@@ -10,7 +10,7 @@
 export const TILE_W = 64;
 export const TILE_H = 32;
 /** Pixels per height level (1 level = a full-height wall). */
-export const TILE_Z = 30;
+export const TILE_Z = 40;
 
 export type Rotation = 0 | 1 | 2 | 3;
 

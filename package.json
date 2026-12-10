@@ -18,11 +18,13 @@
     "@fontsource/share-tech-mono": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "intl-messageformat": "^12.2.1",
-    "phaser": "^4.2.1"
+    "phaser": "^4.2.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.0",

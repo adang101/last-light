@@ -7,6 +7,8 @@
   "locale.en": "English",
   "locale.en-XA": "Pseudo-locale",
   "ui.boot.loading": "Loading…",
+  "ui.boot.forging": "Forging the battlefield…",
+  "ui.boot.cached": "Restoring the battlefield…",
   "ui.title.tagline": "The last colony on {cinder} stands against the {vael}.",
   "ui.title.start": "Start",
   "ui.title.language": "Language",

@@ -388,6 +388,7 @@ export class EventPlayer {
     a.setVisible(true);
     tg.setVisible(true);
     a.faceToward(tg.gx, tg.gy);
+    a.aiming = true;
     const from = { x: a.x, y: a.y + a.chestY };
     const to = { x: tg.x, y: tg.y + tg.chestY };
     const aim = e.hit
@@ -399,6 +400,7 @@ export class EventPlayer {
     if (!e.hit) {
       void r.floatText(tg.gx, tg.gy, tg.gz, t('battle.float.miss'), '#c8d2e6', { size: 17 });
       await this.wait(400);
+      a.aiming = false;
       return;
     }
     void r.burst({ x: to.x, y: to.y }, e.crit ? 0xffa23a : 0xffffff, e.crit ? 34 : 24, 300);
@@ -438,5 +440,6 @@ export class EventPlayer {
     }
     tg.redraw();
     await this.wait(450);
+    a.aiming = false;
   }
 }

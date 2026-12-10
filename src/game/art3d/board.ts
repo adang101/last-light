@@ -1,0 +1,158 @@
+/**
+ * The static board: one lit image of the whole ground per camera rotation (terrain, high ground,
+ * hazards, clutter, soft contact AO, and the real cast shadows of every cover object across tiles),
+ * plus one sprite per cover object (type x variant x rotation) lit by the same rig, so units can be
+ * depth-sorted against cover. The camera matches iso.ts exactly (see camera.ts).
+ */
+import { Group, Mesh, MeshBasicMaterial, Scene, type Texture } from 'three';
+import type { TileType } from '../../shared/battle';
+import { groundBounds } from '../art/envArt';
+import type { GridDims, Rotation } from '../battle/iso';
+import { boardTarget, type WorldRect } from './camera';
+import { createRig, makeIsoCamera, type Foundry } from './foundry';
+import { MaterialLib, blobTexture } from './materials';
+import { buildCover } from './models/props';
+import { alongOf, variantFor } from './shared';
+import {
+  buildAoBlob,
+  buildClutter,
+  buildGround,
+  buildHazard,
+  buildHighGround,
+} from './models/terrain';
+
+export interface GroundImage {
+  canvas: HTMLCanvasElement;
+  /** Canvas pixels per world pixel. */
+  scale: number;
+  /** World-pixel position of the canvas' top-left corner. */
+  x: number;
+  y: number;
+}
+
+export interface ObjectImage {
+  canvas: HTMLCanvasElement;
+  scale: number;
+  /** Footprint centre (tile centre at ground level), in canvas px. */
+  ox: number;
+  oy: number;
+}
+
+/** Frame of a cover-object sprite, in world px relative to the tile centre. */
+export const OBJECT_FRAME: WorldRect = { x: -58, y: -92, w: 116, h: 116 };
+
+export type Ground = ReturnType<typeof buildGround>;
+
+/** Render the ground layer of a grid for one camera rotation. */
+export function bakeGround(
+  f: Foundry,
+  lib: MaterialLib,
+  tiles: readonly (readonly TileType[])[],
+  rot: Rotation,
+  dims: GridDims,
+  scale: number,
+  opts: { texSize?: number } = {},
+): GroundImage {
+  const scene = new Scene();
+  const rig = createRig(rot);
+  scene.add(rig.group);
+  const cx = dims.w / 2;
+  const cz = dims.h / 2;
+  rig.fitShadow(cx, 0, cz, Math.hypot(dims.w, dims.h) / 2 + 1.5, 2048);
+  scene.add(buildGround(dims.w, dims.h, lib, opts.texSize ?? 512).translateY(0));
+  const blobTex = blobTexture();
+  const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const shadowOnly = new Group();
+  const open = new Group();
+  const hazards = new Group();
+  scene.add(open, shadowOnly, hazards);
+  for (let y = 0; y < dims.h; y++) {
+    for (let x = 0; x < dims.w; x++) {
+      const type = (tiles[y] as readonly TileType[])[x] as TileType;
+      const cxp = x + 0.5;
+      const czp = y + 0.5;
+      if (type === 'open') {
+        const c = buildClutter(lib, x, y);
+        c.position.set(cxp, 0, czp);
+        open.add(c);
+      } else if (type === 'high') {
+        const hgt = buildHighGround(lib);
+        hgt.position.set(cxp, 0, czp);
+        open.add(hgt);
+        const ao = buildAoBlob(blobTex, 1.5);
+        ao.position.set(cxp, 0.005, czp);
+        open.add(ao);
+      } else if (type === 'hazard') {
+        const hz = buildHazard(lib, x, y);
+        hz.position.set(cxp, 0, czp);
+        hazards.add(hz);
+      } else {
+        // Cover: only its shadow lands on the ground layer; the object itself is a separate sprite.
+        const obj = buildCover(type, variantFor(x, y), lib, alongOf(x, y));
+        obj.traverse((o) => {
+          const m = o as Mesh;
+          if (m.isMesh) {
+            m.material = ghost;
+            m.castShadow = true;
+            m.receiveShadow = false;
+          }
+        });
+        obj.position.set(cxp, 0, czp);
+        shadowOnly.add(obj);
+        const ao = buildAoBlob(blobTex, type === 'full' ? 1.7 : 1.45);
+        ao.position.set(cxp, 0.005, czp);
+        open.add(ao);
+      }
+    }
+  }
+  // The ground rect in world px, from the same helper the 2D art used, so layers line up.
+  const gb = groundBounds(rot, dims, 1);
+  const rect: WorldRect = { x: gb.minX, y: gb.minY, w: gb.maxX - gb.minX, h: gb.maxY - gb.minY };
+  const { camera, width, height } = makeIsoCamera(rot, rect, scale, boardTarget(dims));
+  const canvas = f.render(scene, camera, {
+    width,
+    height,
+    ss: 1,
+    bloom: { strength: 0.3, radius: 0.35, threshold: 0.45 },
+    exposure: 1.1,
+    grain: 0.02,
+    shadows: true,
+  });
+  ghost.dispose();
+  rig.key.shadow.map?.dispose();
+  return { canvas, scale: canvas.width / rect.w, x: rect.x, y: rect.y };
+}
+
+/** Render one cover object (lit like the board) as a sprite around its tile centre. */
+export function bakeObject(
+  f: Foundry,
+  lib: MaterialLib,
+  type: TileType,
+  variant: number,
+  along: boolean,
+  rot: Rotation,
+  scale: number,
+): ObjectImage {
+  const scene = new Scene();
+  const rig = createRig(rot);
+  scene.add(rig.group);
+  rig.fitShadow(0, 0.4, 0, 2.2, 1024);
+  const obj = buildCover(type, variant, lib, along);
+  scene.add(obj);
+  const { camera, width, height } = makeIsoCamera(rot, OBJECT_FRAME, scale, { x: 0, y: 0, z: 0 });
+  const canvas = f.render(scene, camera, {
+    width,
+    height,
+    ss: 2,
+    bloom: { strength: 0.5, radius: 0.5, threshold: 0.35 },
+    exposure: 1.1,
+    grain: 0.02,
+    shadows: true,
+  });
+  rig.key.shadow.map?.dispose();
+  const s = canvas.width / OBJECT_FRAME.w;
+  return { canvas, scale: s, ox: -OBJECT_FRAME.x * s, oy: -OBJECT_FRAME.y * s };
+}
+
+export { alongOf, variantFor };
+export type { Texture };

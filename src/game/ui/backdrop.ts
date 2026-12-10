@@ -27,3 +27,22 @@ export function setBackdropCanvas(src: HTMLCanvasElement): void {
   el.height = src.height;
   el.getContext('2d')?.drawImage(src, 0, 0);
 }
+
+/** Scale a pre-rendered image to cover a w*h CSS viewport (centred crop, bottom-weighted), at the given dpr. */
+export function coverFit(
+  src: HTMLCanvasElement,
+  w: number,
+  h: number,
+  dpr: number,
+): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = Math.round(w * dpr);
+  out.height = Math.round(h * dpr);
+  const k = Math.max(out.width / src.width, out.height / src.height);
+  const dw = src.width * k;
+  const dh = src.height * k;
+  const g = out.getContext('2d') as CanvasRenderingContext2D;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, (out.width - dw) / 2, (out.height - dh) * 0.7, dw, dh);
+  return out;
+}
