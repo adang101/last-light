@@ -413,6 +413,9 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in 2 
 - Walkers push forward and destroy cover.
 - Hierarchs stay back, buff allies and call reinforcements every 3 turns.
 - Higher difficulty makes enemies smarter, not just tougher.
+- Enemies focus-fire the soldier who is wounded, out of cover or already hit this phase. They weigh incoming fire and walk around overwatch lanes when they can (that caution fades after turn 5). Motes are expendable and care least.
+
+**Lethality and balance targets (tuned in M1).** Victories are hard fought: the player is expected to take losses for small gains. Soldiers are fragile (base HP 4 before armor: Rifleman 6, Marksman 6, Heavy 8, Medic 4) and accurate (Aim: Rifleman 82, Marksman 92, Heavy 77, Medic 72); Vael Aim is Mote 65, Skitter 75, Warden 80. Cover, flanking and overwatch decide fights. Automated bots check the targets: a careless squad wins under 10% of skirmishes, a competent one roughly 35–55%, and wins usually cost at least one downed or dead soldier. Maps may define reinforcement waves that drop in the environment phase.
 
 **Mobile pacing**
 
