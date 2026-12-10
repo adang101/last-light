@@ -1,0 +1,1171 @@
+# Last Light: Game Design Bible
+
+Dec 6, 2026 · @Alvin
+
+## Premise, tone and pillars
+
+*Last Light* (working title) is a colony-management game where every acre you claim pulls the enemy's attention closer to the ship that carries your species' future.
+
+Humanity is losing a war against the **Vael**, an enemy generations ahead in technology. Our last big project was the **flagship *Meridian***: not a battleship but an ark, packed with seed stock, fabricators, a command AI and 40,000 people in cold sleep. Its job is to reach a world beyond the Vael frontier and build a second backbone for the species.
+
+The pre-launch scans were wrong. The target world, **Cinder** in the Harrow system, already hosts a thin Vael presence: outposts, harvesters and patrol garrisons. It is far from their main fleets, so humanity has one chance: land, dig in, and take the planet before the Vael decide it matters.
+
+**Tone.** Grim but human. Halo's weary heroism and big silent architecture; XCOM's tension of losing named people; Fallout Shelter's warm, readable colony life. Victories are small and costly.
+
+**Design pillars**
+
+1. **Every success makes you louder.** Expansion, research and big battles raise a Threat meter. Growth is a bet, not a free reward.
+2. **Named people matter.** Colonists have faces, traits and histories. Losing a veteran should hurt in a three-minute session.
+3. **Two fronts, one clock.** Ground war below, ship defense above. Neither can be ignored for long.
+4. **Short sessions, long arcs.** Meaningful play in 3 minutes; strategic play across weeks.
+
+## World, the enemy and the factions
+
+**The Vael** do not talk, and they do not hate. They harvest. Their tech is a generation or more ahead: energy shields, drones, and grav-lances that cut a hab module in half. Their weakness on Cinder is *thinness*: scattered garrisons, no fleet, and a command structure that is slow to react until a threshold is crossed.
+
+| Vael unit tier | Role | Counter |
+| --- | --- | --- |
+| Drones | Scouts, harassment, resource raiding | Point-defense, cheap infantry |
+| Warden squads | Garrisons, shielded infantry | Shield-breakers, flanking |
+| Harvester walkers | Siege and strip-mining | Anti-armor, engineers' mines |
+| Hierarch cells | Elite commanders, buffs, summon reinforcements | Snipers, assassination missions |
+| Orbital hunters | Ship-killers, arrive in later acts | Flagship defense systems |
+
+**Human factions inside the colony.** Each has a leader, a research bias and a loyalty meter.
+
+- **Command (Admiral Okafor-Reyes):** military doctrine, discipline, ship systems.
+- **Founders (Dr. Imani Takeda):** agriculture, medicine, long-term settlement.
+- **Salvagers (Dax Moreau):** scavenging, black-market gear, risky tech.
+- **The Quiet (Chaplain Ilse Varga):** morale, faith, and the argument that some alien tech should never be touched.
+
+**The ship's AI, *Wren*,** guides the player as a calm voice with her own secret: she carries the war's last recorded intel on why the Vael attack in the first place.
+
+## Systems at a glance
+
+&#91;embedded content: core systems · the growth loop and Threat\]
+
+Read the left column top to bottom for the growth loop. Every mission and claimed sector also feeds the Threat meter, which sends raids at the colony and hunters at the ship.
+
+## Core loop and how a session plays
+
+The game runs in **real time with offline progress**, like Fallout Shelter: timers keep ticking while you are away, and you return to a report of what happened. The player acts as the colony's commander in three nested loops.
+
+**Micro loop (30 seconds to 3 minutes).** Open the game, read the colony report, collect finished production, tap idle colonists into jobs, answer one or two events, start new builds, close the game.
+
+**Meso loop (daily).** Choose a research target, queue a mission squad, set the colony's production priorities, repair damage from the last raid, and check the Threat meter.
+
+**Macro loop (weekly).** Push a territory campaign: scout a sector, assault its stronghold, build an outpost on the cleared land, then absorb the Threat spike that follows.
+
+1. **Produce.** Colonists work rooms and outposts to generate food, power, alloys, salvage and research.
+2. **Decide.** Spend resources on buildings, gear, research, squad deployments or ship upgrades.
+3. **Send.** Squads leave on scouting, gathering or assault missions that resolve over minutes to hours.
+4. **Resolve.** Missions return with loot, casualties, intel and sometimes a story choice.
+5. **Expand.** Cleared sectors become new building land and raise the Threat meter.
+6. **React.** Threat triggers raids on the colony or hunters in orbit, forcing a defensive turn.
+
+**Active play: tactical assaults.** Big missions can be played by hand as short XCOM-style turn-based fights (2 to 4 minutes on a small grid) or auto-resolved with worse results. This is the main skill ceiling and keeps the player from being just a timer clicker.
+
+## Perspective, camera and controls
+
+The player is the colony's commander and never controls one character directly. The game uses four views, each built for one job, and every action works with one finger or a mouse.
+
+| View | Used for | Camera |
+| --- | --- | --- |
+| Colony | Building rooms, assigning colonists, events, raids | Side-on cutaway of the canyon wall with a slight 3/4 tilt; drag to pan, 3 zoom levels |
+| Sector map | Scouting, missions, territory, Threat | Top-down hex map of Cinder shown as a holographic war table; zoom from sector to continent |
+| Tactical battle | Hand-played fights | Isometric 3/4 view, 4 fixed rotation angles, 2 zoom levels |
+| Orbit | Ship defense, ship upgrades | Side-on view of the *Meridian*, the moon and incoming Vael ships |
+
+**Controls**
+
+| Action | Touch | Mouse and keyboard |
+| --- | --- | --- |
+| Select | Tap | Left click |
+| Pan | Drag | Drag, or WASD |
+| Zoom | Pinch | Scroll wheel |
+| Context menu | Long-press | Right click |
+| Assign colonist | Drag onto a room, or tap colonist then tap room | Drag, or click then click |
+| Switch view | Bottom tab bar | Keys 1 to 5 |
+| Back or close | Swipe down, or back button | Esc |
+| Battle: move | Tap soldier, tap tile, tap Confirm | Click soldier, click tile, click again |
+| Battle: ability | Tap ability, tap target, tap Confirm | Hotkeys 1 to 6 |
+| Battle: rotate camera | Rotate button | Q and E |
+| Battle: end turn | Hold End Turn for half a second | Hold Space |
+
+**Control rules**
+
+- Every drag has a tap-tap alternative, so the game works one-handed in portrait.
+- Anything that spends a soldier's turn or a rare resource asks for confirmation.
+- Tap targets are at least 44 px, with the main actions in the bottom third of the phone screen.
+- Hovering on desktop shows the same detail a long-press shows on touch.
+
+## Screens, UI and onboarding
+
+Five tabs hold the whole game: **Colony, Map, Squads, Research and Ship**. On phones they sit in a bottom tab bar; on desktop they become a left rail, and detail opens in side panels instead of full-screen sheets.
+
+A top bar is always visible with resource counts, the Threat meter, a notification bell and the store. A **Wren button** opens the advisor: hints, the Codex and the current objectives.
+
+| Screen | What it shows | Reached from |
+| --- | --- | --- |
+| Colony | Cutaway, rooms, colonists, Build button, event bubbles | Colony tab (home) |
+| Sector map | Hexes, squads in transit, Threat overlay, mission launcher | Map tab |
+| Mission briefing | Intel, modifiers, success odds bar, doctrine, support, Launch | Tap a sector |
+| Squads | Roster, squad presets, readiness | Squads tab |
+| Soldier sheet | Class tree, rank, gear, traits, bonds, history, appearance | Tap any soldier |
+| Research | Four trees, queue, costs | Research tab |
+| Ship | Systems, Charge, fuel, Cryo bay, orbit position | Ship tab |
+| Battle HUD | Grid, ability bar, hit %, turn counter, objective | Launching a manual mission |
+| After-action report | Outcome, XP, loot, casualties, story beat | A mission returns |
+| Colony report | What happened while you were away | Opening the game after 10 minutes or more |
+| Memorial Wall | Every fallen colonist, with cause and date | Colony, Command Bunker |
+| Codex | Lore, enemy files, Wren's logs | Wren button |
+| Store | Cryo-stock, opt-in ad rewards, cosmetics | Top bar |
+
+**Onboarding: the first 30 minutes.** Each step teaches one thing, and nothing is locked behind reading text.
+
+1. **Prologue, The Last Burn (5 min):** watch the descent and pick which module to save. Teaches tapping and choices.
+2. **First room (3 min):** build hydroponics and drag in three colonists. Teaches building and assignment.
+3. **Power (2 min):** the lights flicker; build a reactor. Teaches resources and upkeep.
+4. **Night One (8 min):** a scripted three-soldier battle against drones. Teaches move, shoot, cover and overwatch.
+5. **Eyes Out (5 min):** send a scout across the map, with the timer shortened to one minute. Teaches the map and timers.
+6. **First research (2 min):** pick a Doctrine or Settlement node. Teaches research and choice.
+7. **Free play:** Act I objectives appear in the Wren panel.
+
+Later systems (Threat, factions, ship defense) are taught by a short Wren prompt the first time each one matters. XCOM veterans can skip the battle tutorial, and every tutorial can be replayed from the Codex.
+
+## Colony management systems
+
+The colony is a cutaway side view of the landing site that grows outward and downward as you build, in the Fallout Shelter style, but with a surface layer exposed to attack.
+
+**Resources**
+
+| Resource | Source | Used for |
+| --- | --- | --- |
+| Rations | Hydroponics, farms | Colonist upkeep, morale |
+| Power | Reactors, solar fields | Every room; shortages stop production |
+| Alloys | Mines, salvage | Buildings, armor, weapons |
+| Alien salvage | Missions, wrecks | Vael-tech research, advanced gear |
+| Data | Labs, scouting | Research points |
+| Cryo-stock | The ship | New colonists, 5 per standard wake, plus larger story wakes |
+
+**Colonists.** Each has a name, age, three traits (for example *Steady Hands*, *Haunted*, *Born Farmer*), a skill spread across Engineering, Combat, Medicine, Agriculture and Command, and a morale meter. Assign them to rooms or squads; the better the fit, the better the output. Colonists who survive missions gain ranks and scars. Dead soldiers are added to a Memorial Wall that has gameplay effects: morale bonuses for honoring them, grudges against commanders who waste lives.
+
+**Buildings**
+
+- **Habitat:** barracks, quarters, mess hall, medbay.
+- **Industry:** reactors, foundry, hydroponics, fabricator.
+- **Military:** armory, training range, drop-pad, command bunker.
+- **Science:** lab, Vael-tech vault, xeno-morgue.
+- **Defense:** walls, turrets, shield pylons, siege shelters.
+
+**Production policy.** The player sets colony-wide priorities (Food, Industry, War, Science, Morale). Each priority shifts how colonists default their idle time, which makes the 'dictate what the colonies produce' request a real strategic dial rather than a menu.
+
+**Colonies, plural.** After the first outpost, each settlement has its own specialty and supply line. Linking them with roads or beacons lets them share resources, but long lines are targets for Vael raids.
+
+## Base building and colonist control
+
+The main colony is a grid carved into the wall of Ashfall Canyon: one **surface row** exposed to attack and up to six **underground layers**, each 10 cells wide.
+
+**Placing rooms**
+
+1. Tap **Build** and pick a room; valid cells glow.
+2. Tap a cell to place it. Construction starts and needs at least one free colonist; Engineers build 50% faster.
+3. Rooms are 1 to 3 cells wide. Placing the same room next to itself merges them, up to 3 cells, for a 10% output bonus per merged cell.
+4. Tap a finished room to **Upgrade** it (3 tiers), **Move** it (only when empty) or **Demolish** it (50% refund).
+
+**Digging deeper.** A new layer costs Alloys and an Excavation timer. Deeper layers are safer from raids but each room there draws 1 extra Power.
+
+**Assigning colonists**
+
+- Tap a colonist to see skills, traits, morale and job. Drag them to a room, or tap **Assign** for a list of rooms sorted by fit.
+- **Auto-assign** fills every room by best skill match and skips anyone you have **locked** in place.
+- Each room holds 2 to 6 workers. Output scales with the sum of the matching skill, so a Born Farmer in hydroponics is worth two average workers.
+- Idle colonists follow the colony's production policy.
+
+**Collecting and overclocking.** Finished output floats above a room as an icon; tap to collect. A room can be **Overclocked** to finish its cycle at once, with a chance of an incident (fire, power surge, injured worker) that you must answer within a minute.
+
+**Colonist needs.** Each colonist eats 1 Ration per hour and needs a bed in Quarters. Morale comes from food, rest, victories and the Mess Hall. Below 40 morale a colonist works 25% slower; below 15 they may strike or desert to the Salvagers' camp.
+
+**Speech bubbles.** Colonists raise small requests and problems (a feud, an idea, an injury) as bubbles. Tapping one opens a short event with a choice. These are the colony's everyday stories.
+
+**Raids on the colony.** Raids hit the surface row first. Turrets and walls fight on their own, and colonists fight back with their Combat skill. You can drop a squad into the fight, or switch to a tactical defense battle. Damaged rooms stop working until repaired; fires spread one cell per minute until put out.
+
+**Outposts.** Each claimed sector can hold an outpost: a small 4-cell base with one specialty (Mine, Farm, Relay, Fortress or Lab). Outposts are managed from the map in a simplified view, and they connect to the main colony by supply lines that raids can cut.
+
+## Building catalog
+
+The colony has 27 building types across five categories. Costs are in Alloys (A) and Alien salvage (S); effects show tier 1 / 2 / 3.
+
+| Building | Category | Cells | Unlock | Cost | Effect by tier |
+| --- | --- | --- | --- | --- | --- |
+| Quarters | Habitat | 1–3 | Start | 100 A | Beds 8 / 12 / 16 per cell |
+| Mess Hall | Habitat | 2 | Start | 150 A | Colony morale +5 / +10 / +15 |
+| Medbay | Habitat | 1–3 | Start | 200 A | Heals 1 / 2 / 3 wounded at once; speed +0 / 25 / 50% |
+| Rec Deck | Habitat | 2 | Act II | 250 A | Morale +5 / 10 / 15; tier 3 clears one trauma per day |
+| Reactor | Industry | 1–3 | Start | 120 A | Power +40 / 90 / 150 per hour |
+| Solar Field | Industry, surface | 2 | Start | 80 A | Power +20 / 40 / 60 per hour; no workers; raid target |
+| Hydroponics | Industry | 1–3 | Start | 100 A | Rations +60 / 140 / 240 per hour |
+| Mine Shaft | Industry | 1–3 | Act I | 150 A | Alloys +40 / 100 / 180 per hour |
+| Foundry | Industry | 2 | Act I | 250 A | Crafts armor; turns 1 S into 5 A |
+| Fabricator | Industry | 2 | Act I | 300 A | Crafts weapons, gadgets, drones; 1 / 2 / 3 queues |
+| Storage Depot | Industry | 1 | Start | 80 A | Resource caps +500 / 1,200 / 2,500 |
+| Command Bunker | Military | 3 | Start, fixed | None | Squad slots 1 / 2 / 3; a Captain on staff adds a 4th |
+| Barracks | Military | 2 | Start | 150 A | Fatigue recovery +25 / 50 / 100% |
+| Armory | Military | 2 | Act I | 200 A | Attachment slots 1 / 2 / 3; Mk II and Mk III crafting |
+| Training Range | Military | 2 | Act I | 200 A | 10 / 20 / 30 XP per hour to assigned soldiers, up to Sergeant |
+| Garage | Military | 2 | Act II | 350 A | Holds 2 / 4 / 6 vehicles; repairs them |
+| Drop-Pad | Military, surface | 2 | Act II | 400 A | Skyfall launches; mission travel time −25% |
+| Vanguard Clinic | Military | 3 | Act III | 600 A + 100 S | Augments 1 / 2 / 3 Vanguard soldiers at a time |
+| Lab | Science | 1–3 | Start | 150 A | Data +20 / 45 / 80 per hour; tier 3 adds a second research queue |
+| Xeno-morgue | Science | 1 | Act I | 150 A | Autopsies unlock enemy files and +10% damage against that enemy |
+| Comms Relay | Science | 1 | Act I | 200 A | Mid-mission events arrive 5 min earlier; travel −10% |
+| Vael-tech Vault | Science | 2 | Act II | 400 A + 50 S | Unlocks Salvage research; small chance of a containment event |
+| Wall Segment | Defense, surface | 1 | Start | 60 A | Raid HP 100 / 250 / 500; cover for defenders |
+| Sensor Mast | Defense, surface | 1 | Act I | 120 A | Raid warning +10 / 20 / 30 min; wider map vision |
+| Turret Nest | Defense, surface | 1 | Act I | 150 A | Fires in raids for 4 / 7 / 11 damage per turn |
+| Siege Shelter | Defense | 2 | Act II | 200 A | Shelters non-combat colonists; raid deaths −50% |
+| Shield Pylon | Defense, surface | 1 | Act III | 300 A + 40 S | Absorbs the first 200 / 400 / 700 raid damage |
+
+**Build and upgrade rules**
+
+- Tier 1 takes 5 to 30 minutes, depending on size.
+- Tier 2 costs 2.5 times the base cost and takes 2 hours.
+- Tier 3 costs 6 times the base cost plus 20 S, takes 8 hours, and needs its research node.
+- Every room cell draws 3 Power per hour; surface defenses draw 5. A power shortage shuts rooms down from the lowest priority up.
+
+## Ground war, missions and territory
+
+The planet is a **hex map of sectors**. Each sector is fogged, then scouted, then contested, then claimed. Claimed sectors give building land, a resource yield and a Threat cost.
+
+| Mission | Duration | Risk | Reward |
+| --- | --- | --- | --- |
+| Scout | 5 to 30 min | Low | Reveals sector, finds targets, small data |
+| Gather | 30 min to 4 h | Medium | Alloys, salvage, rations |
+| Rescue | 1 to 2 h | Medium | New colonists or a hero unit |
+| Raid | 1 to 3 h | High | Alien tech, weakens a garrison |
+| Assault | Tactical battle or 2 to 6 h auto | Very high | Clears a stronghold, claims the sector |
+| Defense | Triggered | Forced | Protect the colony during a raid |
+
+**Squads.** Up to six colonists plus one vehicle or drone. The six classes and two elite branches are set out under Military structure, classes and customization. Classes level up on a branching tree, XCOM-style, and each mission has a permanent chance of injury, trauma or death. Injured soldiers heal slowly in the medbay.
+
+**Tactical battle (optional, hand-played).** A 10 by 10 grid, 4 to 6 turns, two actions per unit, cover and flanking, shield-break then damage. Mobile-friendly: tap a unit, tap a tile, tap an ability. Any mission can be auto-resolved from squad strength, scouting intel and chosen doctrine.
+
+**Scouting matters.** Intel reveals enemy composition, hidden objectives and reinforcement timers. A well-scouted assault is much safer than a blind one, which gives scouts and drones a real job.
+
+**Taking and holding land.** After an assault the sector becomes *Contested* for a countdown. Build an outpost and defenses, or the Vael retake it. Holding land generates the colony's growth, and also its Threat.
+
+## Military structure, classes and customization
+
+The colony's army is the **Colonial Defense Corps (CDC)**, organized like a modern space-faring military and leveled like XCOM: pick a class, earn ranks, branch into specializations, and make each soldier your own.
+
+**Chain of command.** Rank is earned by XP and unlocks both power and responsibility.
+
+| Rank | Squad role | Unlocks |
+| --- | --- | --- |
+| Recruit | Trainee, one ability | Basic class choice after first mission |
+| Private | Line soldier | Second ability, secondary weapon |
+| Corporal | Fireteam lead | Squad aura (small team buff) |
+| Sergeant | Squad lead | Specialization branch, leadership perk |
+| Lieutenant | Platoon lead | Command ability usable by the whole team |
+| Captain | Company lead | Can run a full operation from the command bunker |
+| Major and above | Staff | Only through story or Legacy; shapes colony policy |
+
+The Admiral and the three faction heads sit above this ladder. A promoted veteran can also be pulled from the field into a **staff post** (quartermaster, intel, training), which gives a permanent colony bonus but removes them from combat. That is the Fallout Shelter hook: everyone is useful somewhere.
+
+**Base classes (six, XCOM-style)**
+
+| Class | Role | Branches at Sergeant |
+| --- | --- | --- |
+| Rifleman | Reliable all-rounder, suppression | *Fireteam Lead* (support) or *Breacher* (close assault) |
+| Marksman | Long-range precision, overwatch | *Sentinel* (defensive) or *Reaper* (assassin) |
+| Heavy | Armor, heavy weapons, area control | *Bulwark* (shielded tank) or *Demolisher* (explosives) |
+| Engineer | Turrets, repairs, hacking Vael tech | *Fabricator* (gear) or *Saboteur* (traps, shield breaking) |
+| Medic | Healing, revive, buffs | *Field Surgeon* (sustain) or *Combat Chemist* (stim boosts) |
+| Scout | Mobility, recon, ambush | *Pathfinder* (map intel) or *Ghost* (stealth strikes) |
+
+Each class has a **skill tree of three tiers** with a choice at every rank, so two Marksmen rarely play alike. Respeccing costs Data and a rest cycle.
+
+**Elite branches.** Two special programs unlock through the story and research:
+
+- **Skyfall Troopers:** orbital drop infantry launched in pods from the *Meridian*. They can deploy anywhere on the map, ignoring supply lines, but arrive with limited ammo and no extraction. Unlocked in Act II.
+- **Vanguard Program:** a small corps of augmented super-soldiers, built with Vael tech at a morale cost. Only a few can exist at once. Each is a named hero with powerful armor, a personal story and a real chance of breaking down. Unlocked in Act III.
+
+**Customization**
+
+- **Appearance:** body, face, hair, voice, callsign, and flags for squad colors.
+- **Armor:** modular pieces (helmet, torso, arms, legs) with visual and stat effects; paint schemes and decals earned from missions.
+- **Loadout:** primary weapon, sidearm, grenade or gadget and a utility slot, each with attachments.
+- **Personality:** every soldier has two traits and a short backstory that affect morale, squad chemistry and mission dialogue.
+- **Bonds:** pair two soldiers for shared abilities, at the risk of grief if one falls.
+
+**Injury and trauma.** Wounds heal over real time in the medbay. A soldier who sees too many losses can gain a trauma trait (for example *Shaken* or *Reckless*), which can be treated or turned into a strength through certain upgrades.
+
+## Squad deployment and mission resolution
+
+Players run missions from the **Command Bunker**: pick a sector, pick a mission, build a squad, set orders, and launch. The squad then travels, fights and returns in real time.
+
+**Squad setup**
+
+- **Slots:** start with 1 active squad; unlock up to 4 through Command Bunker upgrades and Captain-rank leaders.
+- **Composition:** 2 to 4 soldiers at first (up to 6 after Doctrine research) plus 1 support unit (drone, light vehicle or turret kit). A squad needs a leader of Corporal rank or higher.
+- **Presets:** save named squads (for example *Night Owls*) and redeploy them in one tap.
+- **Synergy:** class mix gives bonuses, such as Medic plus Heavy for sustain, or Scout plus Marksman for ambush strikes.
+
+**Readiness.** A squad cannot launch unless it is ready.
+
+| Factor | Effect | Fix |
+| --- | --- | --- |
+| Fatigue | Lower accuracy and morale after back-to-back missions | Rest in barracks (30 to 120 min) |
+| Injuries | Soldier unavailable or deployed at reduced stats | Medbay, or speed up with Cryo-stock |
+| Supplies | Ammo, medkits and fuel must be stocked | Fabricator output, supply runs |
+| Morale | Low morale raises retreat and panic chance | Mess hall, leave, victories |
+| Vehicle repair | Damaged support units reduce options | Garage |
+
+**Orders and doctrine.** Before launch, choose one stance:
+
+- **Cautious:** slower, lower risk, smaller rewards.
+- **Standard:** balanced.
+- **Aggressive:** faster, higher risk, bonus loot.
+- **Silent:** avoids notice, adds no Threat, suited to scouting and rescues.
+- **Overwhelming force:** big Threat spike, big reward, higher chance of clean success.
+
+**Resolution.** Auto-resolve compares *squad power* (levels, gear, class synergy, morale) against *sector difficulty* (garrison, elites, terrain) modified by intel and doctrine, then rolls an outcome:
+
+| Outcome | Result |
+| --- | --- |
+| Decisive success | Full rewards, no casualties, bonus XP |
+| Success | Full rewards, minor injuries |
+| Costly success | Objective met, casualties or lost gear |
+| Retreat | Partial loot, squad returns wounded, sector unchanged |
+| Rout | No rewards, heavy casualties, possible captured soldier |
+
+Players can **take over any mission by hand** as a tactical battle, which usually beats the auto-resolve odds if they play well.
+
+**Mid-mission events.** About one in three missions sends a decision to the player while the squad is out: an ambush on the road, a stranded civilian, an unexpected cache, or a Hierarch signal. The player has a few minutes to respond, and if they do not, the squad uses its leader's judgment. These make the push notification worth opening.
+
+**Support options**
+
+- **Orbital strike:** the *Meridian* fires once, spending Charge and raising Threat.
+- **Skyfall reinforcements:** drop extra troops into a failing battle.
+- **Extraction:** pull out a doomed squad, abandoning loot.
+- **Medevac:** recover wounded and stop a Rout.
+
+**Mission modifiers.** Every mission rolls one or two of: *Night* (reduced vision, stealth bonus), *Storm* (no air support, slower travel), *Elite presence* (a Hierarch buffs the garrison), *Timed* (a countdown for a bonus), *Hostages*, *Contested* (another squad's rival claim), *Ambush site*, or *Vael relic* (extra salvage with a risk). This makes the same sector feel different on each visit.
+
+**Threat link.** Every deployment adds a small amount of Threat, scaled by size, doctrine and support used. Silent missions add none, so scouting and rescues can be done safely, while Overwhelming force plus orbital strikes should be saved for moments that matter.
+
+**Timers and F2P.** Mission timers, healing and fatigue can be shortened with Cryo-stock or an opt-in ad, but never skipped entirely, and nothing that affects combat strength is for sale.
+
+## Tactical battle rules
+
+Hand-played battles are turn-based squad fights on a grid, built to finish in 2 to 6 minutes on a phone and to pause at any turn.
+
+**The battlefield**
+
+- Grids run from 10 by 10 (skirmish) to 14 by 14 (assault and set-piece).
+- Tiles are open, half cover, full cover, high ground, hazard (fire, acid, Vael energy fields) or destructible.
+- Cover shows as shield icons on tile edges.
+- Soldiers see 8 tiles, Scouts 11. Enemies wait in groups (pods) that activate when first seen.
+
+**Turn flow**
+
+1. **Player phase:** each soldier has 2 action points (AP).
+2. **Actions:** Move (1 AP), Dash (2 AP, double distance), Shoot (ends the soldier's turn), Ability (1 or 2 AP), Overwatch (ends turn; fires at the first enemy that moves in view), Hunker (ends turn; cover doubled), Reload (1 AP), Use item (1 AP), Interact (1 AP: hack, carry, revive, objective).
+3. **Enemy phase:** every Vael unit acts, and overwatch fires as they move.
+4. **Environment phase:** fire spreads, reinforcements drop, timers tick.
+5. Repeat until the objective is met, the squad extracts, or everyone is down.
+
+**Hit chance.** Hit % = Aim + range modifier − target Defense − cover (half 20, full 40) + 10 for high ground, kept between 5% and 95%. Flanked targets lose cover and give +25% crit chance. Hit and crit chances always show before firing.
+
+**Grit.** Each miss on a shot of 60% or better gives that soldier +10 aim on their next shot, shown openly. This keeps the tension but cuts the run of frustrating misses.
+
+**Damage**
+
+- Weapons deal a range, such as 3–5. Crits deal 1.5 times damage.
+- Armor subtracts its value from each hit, to a minimum of 1.
+- Vael shields are a separate pool that takes damage first and recharges 3 per turn if the unit was not hit.
+- **Kinetic** (human guns): full damage to health, half to shields.
+- **Energy** (salvaged Vael weapons): double damage to shields, 0.75 times to health.
+- **Explosive:** ignores and destroys cover, and strips 1 armor.
+- The core tactic is **strip and drop**: break shields with energy, finish with kinetic.
+
+**Statuses**
+
+| Status | Effect | Ends when |
+| --- | --- | --- |
+| Suppressed | −30 aim, cannot overwatch | The soldier leaves the line of fire, or the suppressor dies |
+| Burning | 2 damage per turn, no abilities | After 2 turns, or a Medic treats it |
+| Stunned | Loses 1 AP next turn | It wears off |
+| Marked | Attacks against the target get +20 aim | After 1 turn |
+| Bleeding out | Downed; dies after 3 turns | An adjacent ally revives (1 AP), or a Medic at range |
+| Panicked | Acts on its own for 1 turn | Rally, or it wears off |
+| Shield-broken | Vael shield stays down for 2 turns | It wears off |
+
+**Will and panic.** When an ally dies or goes down, soldiers within 6 tiles roll Will; a failure means panic. A Sergeant or higher gives +10 Will to nearby soldiers. Bonded pairs give each other +15, or −30 if the partner falls.
+
+**Command abilities.** A Lieutenant or higher brings one squad-wide ability per battle: **Rally** (clears panic, +1 AP to one soldier), **Coordinated Fire** (+15 aim for everyone for one turn) or **Fall Back** (everyone moves 3 tiles for free).
+
+**Enemy behavior**
+
+- Drones and Skitters swarm the weakest or most exposed soldier.
+- Wardens advance in pairs between full cover and try to flank.
+- Sentries hold high ground and overwatch lanes.
+- Walkers push forward and destroy cover.
+- Hierarchs stay back, buff allies and call reinforcements every 3 turns.
+- Higher difficulty makes enemies smarter, not just tougher.
+
+**Mobile pacing**
+
+- The battle saves at the start of every player turn, so you can quit and resume at any time. There is no turn timer.
+- Lengths: skirmish 4–6 turns; assault 8–12 turns over 2 stages; set-pieces up to 3 stages, saved between stages.
+- Enemy turns can play at double speed or be skipped.
+- Random rolls are seeded when the battle starts, so reloading never rerolls a shot.
+
+## Auto-resolve and manual play
+
+Every mission can be fought by hand or auto-resolved. Auto-resolve is quick and fair, but a well-played manual battle always pays more.
+
+**Choosing a mode.** At launch the player picks Manual or Auto. A manual squad travels the map in real time; on contact the player gets a "Squad in contact" notification. The battle waits up to 60 minutes, then auto-resolves on Cautious if nobody opens it. An auto mission can be taken over when a mid-mission event offers **Take Command**.
+
+**The formula**
+
+- **Soldier power** = 10 × rank level (Recruit 1 to Captain 6) + 8 × weapon tier + 8 × armor tier + 5 per bonded pair. Wounded soldiers count half.
+- **Squad power (SP)** = total soldier power + support unit power, × class synergy (1.00 to 1.15) × morale (0.80 to 1.10).
+- **Sector difficulty (SD)** = garrison power × modifiers (Night +10%, Storm +10%, Elite presence +25%, Hostages +15%) × intel (unscouted 1.0, scouted 0.9, deep-scouted 0.8).
+- **Power ratio (R)** = SP ÷ SD. The briefing shows R as a green, amber or red odds bar.
+
+**Outcome odds by power ratio**
+
+| R | Decisive | Success | Costly | Retreat | Rout |
+| --- | --- | --- | --- | --- | --- |
+| 1.5 or more | 60% | 30% | 10% | 0% | 0% |
+| 1.2 to 1.5 | 30% | 45% | 20% | 5% | 0% |
+| 1.0 to 1.2 | 10% | 40% | 30% | 15% | 5% |
+| 0.8 to 1.0 | 0% | 20% | 35% | 30% | 15% |
+| Under 0.8 | 0% | 5% | 20% | 40% | 35% |
+
+**Doctrine effects.** Cautious counts R as 0.2 higher but cuts loot by 25% and adds 50% to duration. Aggressive adds 25% loot, cuts duration by 25% and adds 10 points to Rout. Silent adds no Threat but has a 20% chance of being detected, which turns it Standard. Overwhelming force counts R as 0.3 higher and triples the Threat.
+
+**Casualties.** Each soldier rolls once after the outcome.
+
+| Outcome | Injury | Death | Captured |
+| --- | --- | --- | --- |
+| Decisive success | 0% | 0% | 0% |
+| Success | 10% | 0% | 0% |
+| Costly success | 30% | 5% | 0% |
+| Retreat | 40% | 8% | 0% |
+| Rout | 60% | 20% | 10% |
+
+A Medic in the squad halves death chance, and each armor tier lowers it by 1 more point. A captured soldier can be saved with a Rescue mission within 72 hours. In Story mode, deaths become severe injuries.
+
+**Manual versus auto rewards**
+
+- Manual: full loot, +25% XP, and kills go on the soldier's service record.
+- Auto: 90% loot and 80% XP.
+- Set-piece and boss missions are manual by default. Story mode lets them auto-resolve at half rewards.
+
+**After-action report.** Both modes end with a short report: outcome, loot, XP, a kill feed, the squad's MVP, and one line naming the moment that decided the fight (for example, *Hale's overwatch shot saved Ortiz*). Auto battles generate this line from their rolls, so every fight leaves a story.
+
+## Enemy roster
+
+The ground war has 9 Vael units, 4 Hollow units and 5 bosses. Stats are listed as health / shield / armor; orbital ships are in the ship defense section.
+
+**The Vael**
+
+| Unit | Tier | First seen | HP / Sh / Ar | Attack | Behavior and counter |
+| --- | --- | --- | --- | --- | --- |
+| Mote | 1 | Act I | 3 / 0 / 0 | Arc zap 1–2 | Drone that swarms in threes and bursts for 1 on death. Overwatch and kinetic fire. |
+| Skitter | 1 | Act I | 4 / 2 / 0 | Needle pistol 2–3 | Light infantry that flees when its leader dies. Kill the Warden first. |
+| Warden | 2 | Act I | 8 / 6 / 0 | Arc rifle 3–5 | Shielded infantry in pairs that flank and recharge. Strip and drop. |
+| Sentry | 2 | Act I | 5 / 0 / 1 | Beam rifle 4–6 | Marksman with a frontal shield gauntlet; holds high ground. Flank it or use grenades. |
+| Stalker | 2 | Act II | 7 / 4 / 0 | Energy blade 5–7 | Cloaked until within 3 tiles or scanned. Pulse sensors and Scouts. |
+| Colossus pair | 3 | Act II | 20 / 0 / 3 each | Grav cannon 5–8, area | Always two; if one dies the other gains +1 AP. Its back takes double damage. Flank and explosives. |
+| Harvester Walker | 3 | Act II | 40 / 10 / 4 | Mortar 4–6 in 3×3 | Advances and destroys cover; legs can be disabled. Anti-armor and Engineers. |
+| Skiff | 3 | Act II | 30 / 10 / 2 | Turret 3–4 | Dropship that lands 3 units every 3 turns until shot down. Heavy weapons. |
+| Hierarch | 4 | Act III | 18 / 8 / 1 | Grav maul 6–9, knockback | Commander that gives allies +15 aim and calls reinforcements every 3 turns. Mark it and focus fire. |
+
+**The Hollow (Act V)**
+
+| Unit | HP / Sh / Ar | Attack | Behavior and counter |
+| --- | --- | --- | --- |
+| Husk | 6 / 0 / 0 | Claws 3–4 | Rises from any body left on the field for 2 turns, human or Vael. Burn or blast the bodies. |
+| Bloom | 15 / 0 / 1 | Spore burst, poisons 2×2 | Rooted spawner that makes a Husk every 2 turns. Fire and focus fire. |
+| Hollowed Warden | 10 / 6 / 0 | Arc rifle 3–5 | A taken Warden that keeps its shield and never panics. Strip and drop. |
+| Hollowed soldier | Varies | The soldier's own weapon | A fallen colonist who returns under their own name, with their old abilities. Killing them adds a line to the Memorial Wall. |
+
+**Escalation.** As Threat rises, the Vael adapt.
+
+| Threat | Change to Vael forces |
+| --- | --- |
+| 0–25 | Base units only |
+| 26–50 | Wardens gain +2 shield; Skiffs join raids |
+| 51–75 | Sentries start cloaked; a Stalker guards every stronghold |
+| 76–90 | A Hierarch commands every stronghold; Walkers join raids |
+| 91–100 | All Vael +20% HP; Ascendant elite versions of every unit appear |
+
+**Difficulty.** Recruit gives enemies 20% less HP. Veteran is standard. Legendary gives +25% HP, one extra enemy per pod and smarter target choice.
+
+**Bosses**
+
+| Boss | Act | Mechanic |
+| --- | --- | --- |
+| Kel-Vas, Warden Captain | I | An overshield that only energy or explosives break. At half health it cloaks and calls in 6 Motes. |
+| The Plough, a Harvester Walker | II | Three legs and a core. Destroy two legs to bring the core down; it erases cover each turn. |
+| The Triad, a Hierarch cell | III | Three linked Hierarchs; each one killed makes the rest stronger. They counter your most-used tactic from earlier battles, such as smoke against heavy overwatch. |
+| Vigil of Ash, a Vael capital ship | IV | An orbital duel while a ground squad destroys its anchor pylons. Each pylon destroyed drops its shields for one orbit round. |
+| The Herald | V | A Hollow giant that grows out of the battlefield and raises your fallen as Husks. It must be burned down in three stages. |
+
+## Weapons, armor, gadgets, vehicles and crafting
+
+Every soldier carries a primary weapon, a sidearm, one gadget, one utility item and armor. Squads can add one vehicle or drone. Gear is crafted, never rolled from random loot, so progress is always a choice.
+
+**Weapons**
+
+| Weapon | Classes | Damage | Range | Ammo | Type | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| CR-7 Service Rifle | Rifleman, Engineer | 3–5 | Medium | 4 | Kinetic | Can suppress |
+| BR-9 Burst Rifle | Rifleman, Scout | 4–6 | Medium to long | 3 | Kinetic | +10 aim at long range |
+| M-12 SMG | Scout, Medic | 2–4 | Short | 5 | Kinetic | +1 Mobility |
+| SG-4 Breacher | Rifleman (Breacher) | 5–8 | Short | 3 | Kinetic | +20 crit when adjacent |
+| DMR-11 Marksman Rifle | Marksman | 5–7 | Long | 3 | Kinetic | No aim penalty after moving |
+| AM-50 Longbow | Marksman | 7–10 | Very long | 1 | Kinetic | Cannot fire after moving; ignores 2 armor |
+| HMG-6 Saw | Heavy | 4–6 | Medium | 6 | Kinetic | Suppresses a 3-tile cone |
+| RL-3 Hammer | Heavy | 6–9 | Medium | 2 | Explosive | 3×3 blast |
+| P-9 Sidearm | All | 2–3 | Short | Unlimited | Kinetic | Swap costs no AP |
+| Arc Caster | Any, after Salvage research | 3–5 | Medium | 4 | Energy | Breaks shields fast |
+| Beam Lance | Marksman, after Salvage research | 6–9 | Long | 2 | Energy | Pierces Sentry gauntlets |
+| Grav Maul | Vanguard | 7–10 | Melee | None | Energy | Knocks the target back 2 tiles |
+
+Each weapon has three marks. Mk II and Mk III each add +1 damage and +5 aim, and need Ballistics I and II.
+
+**Attachments** (Armory, 1 to 3 slots): Scope (+10 aim), Extended magazine (+1 ammo), Stock (+10 crit), Laser sight (+5 aim, +5 crit), Suppressor (halves Silent-mission detection chance, −1 damage).
+
+**Armor**
+
+| Armor | Classes | Armor | Mobility | HP | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Light | Scout, Medic | 1 | +1 | +0 | Second utility slot |
+| Medium | Rifleman, Marksman, Engineer | 2 | 0 | +2 | None |
+| Heavy | Heavy | 3 | −1 | +4 | None |
+| Skyfall drop armor | Skyfall Troopers | 2 | 0 | +3 | Survives orbital drops; +1 AP on the landing turn |
+| Powered armor | Vanguard | 4 | +1 | +6 | Personal shield of 4 that recharges |
+
+Armor Mk II and Mk III each add +1 armor and +2 HP.
+
+**Gadgets** (one slot; Doctrine research adds a second)
+
+- **Frag grenade:** 4 damage in 3×3, destroys cover.
+- **EMP grenade:** removes up to 6 shield; disables drones and vehicles for 1 turn.
+- **Smoke grenade:** +20 Defense in 3×3 for 1 turn.
+- **Flashbang:** stuns in 3×3 and reveals Stalkers.
+- **Medkit:** heals 4 or stabilizes a downed soldier.
+- **Combat stim:** +1 AP now, −10 aim next turn.
+- **Drop wall:** full cover on one tile edge for 2 turns.
+- **Shield dome:** blocks all shots into a 3×3 area for 1 turn.
+- **Grapple line:** move up to 6 tiles to high ground, or pull a light enemy out of cover.
+- **Pulse sensor:** reveals cloaked units within 8 tiles for 2 turns.
+- **Repulsor:** pushes adjacent enemies back 3 tiles.
+- **Thruster pack:** a free 2-tile move, once per battle.
+
+**Utility items:** Ammo pouch (+1 ammo), Plating (+1 armor), Trauma kit (self-revive once), Comms unit (+5 Will to allies within 4 tiles).
+
+**Vehicles and drones** (one support slot per squad)
+
+| Support unit | Unlock | Stats | Role |
+| --- | --- | --- | --- |
+| Recon drone | Act I | HP 6 | Sees 12 tiles; marks targets |
+| Turret kit | Act I | Two turrets, 3–4 damage | Deployable fire support |
+| Mule light vehicle | Act I | HP 20, armor 1, gun 3–5 | Squad travel +20%; carries 2 soldiers across the grid |
+| Bulldog APC | Act II | HP 35, armor 3 | Mobile full cover; soldiers inside can be revived |
+| Walker suit | Act III | HP 30, armor 3, HMG and rockets | One-pilot exosuit for a Heavy or Engineer |
+| Ironclad tank | Act IV | HP 50, armor 5, cannon 8–12 area | Breaks strongholds; slow |
+
+**Crafting**
+
+- Weapons, gadgets, drones and turret kits come from the Fabricator; armor from the Foundry; vehicles from the Garage.
+- Mk I costs 50–150 A. Mk II costs 3 times that plus 10 S. Mk III costs 8 times that plus 40 S. Crafting takes 10 minutes to 4 hours.
+- Blueprints unlock through research.
+- Gear sits in a shared armory. It is only lost when a soldier dies in a Rout, and a Recovery mission can bring it back.
+
+**Unique items.** No random rarity and no loot boxes. Instead there are **Relics**, named Vael artifacts from bosses and Vael relic missions with one special effect each, and **Legacy weapons**: a fallen hero's weapon passed to a new soldier, carrying the hero's name and +5 aim.
+
+**Cosmetics.** Paint schemes, helmet variants, emblems and colony decor are earned in play, and some are sold in the store. They never change stats.
+
+## The flagship and the escalating orbital threat
+
+The *Meridian* sits in low orbit and is the player's strategic engine, and their biggest liability. It cannot flee at no cost, and it cannot be replaced.
+
+**What the ship provides**
+
+- **Orbital support:** one-shot strikes that break a stronghold or save a failing squad. Limited by Charge.
+- **Cryo wakes:** new colonists in batches, spent from Cryo-stock.
+- **Fabrication:** high-tier gear and buildings dropped to the surface.
+- **Scanning:** wider map vision and Vael movement forecasts.
+
+**Threat meter.** Rises with every claimed sector, big battle, reactor built and ship system fired. It decays slowly if you stay quiet. Thresholds change what the Vael do:
+
+| Threat level | What happens |
+| --- | --- |
+| 0 to 25 | Local garrisons only; raids are small and rare |
+| 26 to 50 | Drone swarms probe the colony and your supply lines |
+| 51 to 75 | Vael scouts enter the system; the ship must stay dark or risk being seen |
+| 76 to 90 | Orbital hunters arrive in waves; ship defense phases begin |
+| 91 to 100 | A Vael fleet is inbound with a countdown; the colony must evacuate, fight or flee |
+
+**Ship defense phases.** When hunters arrive, a short orbital minigame appears: assign power between Shields, Weapons and Engines, spend crew on repairs, and decide whether to *run dark* (cut power, hide, hold production) or *fight*. Failure damages ship systems, which weakens support on the ground.
+
+**Evasion.** The ship can burn to a different orbit, hide in Harrow's asteroid belt or behind Cinder's moon, or go silent. Each costs fuel, which is scarce and drives real choices about whether to push the war or sit tight and let Threat bleed off.
+
+## Ship defense and ship upgrades
+
+The *Meridian* fights in short orbital battles of 5 to 8 rounds, about 2 to 3 minutes each. Ship systems are upgraded through Starcraft research and Alloys, and every upgrade also improves support on the ground.
+
+**When orbital battles happen**
+
+- Threat 51–75: a detection check every 12 hours. A failed check starts a battle against scouts.
+- Threat 76–90: a wave of hunters every 12 hours.
+- Threat 91–100: the fleet countdown and the final defense.
+- Story: Act III chapter 9 and the Act IV boss.
+
+**Round flow**
+
+1. **Intent:** Wren shows what each enemy ship will do next round (fire at the hull, launch fighters, scan, charge a lance).
+2. **Power:** split 6 reactor points (up to 8 with upgrades) between Shields, Weapons, Engines and Repair crews.
+3. **Order:** pick one: Fire the rail cannon (if charged), Launch a volley, Evasive burn (1 fuel; doubles dodge), Run dark (no attacks; enemies must pass a scan to keep targeting you), Emergency repair (+20 hull), or Launch Skyfall (drops troops to a ground battle).
+4. **Resolve:** both sides act at once.
+
+**Win and loss.** Win by destroying or driving off every hunter, or by staying dark until they lose track. At 0 hull the ship must make an emergency burn (3 fuel) to escape. With no fuel left, the ship is lost and the campaign ends; outside Ironman the player can retry from the start of the act.
+
+**Persistent damage.** Every 15 hull damage has a 20% chance to break a system. A broken system also switches off its ground support (a broken strike array means no orbital strikes) until it is repaired in drydock for Alloys and 2 to 8 hours.
+
+**Ship systems**
+
+| System | What it does | Level 1 to 5 |
+| --- | --- | --- |
+| Hull | Ship health | 100 / 140 / 180 / 240 / 300 |
+| Shields | Absorb damage; recharge 25% per round | 20 / 30 / 40 / 55 / 70 |
+| Point defense | Shoots down missiles and fighters | 30 / 40 / 50 / 60 / 70% intercept |
+| Spinal rail cannon | One huge shot after 2 rounds of charging | 40 / 55 / 70 / 85 / 100 damage |
+| Volley pods | A missile salvo every round | 6 / 8 / 10 / 12 / 15 damage |
+| Engines | Dodge chance | 10 / 15 / 20 / 25 / 30% |
+| Stealth array | Lowers detection | −0 / 10 / 20 / 30 / 40% |
+| Strike array | Orbital strikes on the ground | Charge 3 / 3 / 4 / 4 / 5; unlocks precision, line and carpet strikes |
+| Cryo bay | Colonists per standard wake | 5 / 6 / 7 / 8 / 10 |
+| Fabrication deck | High-tier drops to the surface | Unlocks Mk III drops and faster vehicle builds |
+
+**Vael ships**
+
+| Ship | First seen | HP / Shield | Behavior |
+| --- | --- | --- | --- |
+| Seeker probe | Act III | 20 / 10 | Scans; if it survives 3 rounds, Threat +5 |
+| Lancer frigate | Act III | 60 / 30 | Charges a lance for 2 rounds, then hits for 30 |
+| Swarm carrier | Act IV | 80 / 20 | Launches fighters every round; point defense counters them |
+| Reaver corvette | Act IV | 50 / 40 | Fast; boards the ship if shields are down |
+| Vigil of Ash | Act IV boss | 400 / 150 | Capital ship with anchor pylons on the ground |
+
+**Boarding actions.** When a Reaver boards, the fight moves to a short tactical battle in the *Meridian*'s corridors with ship security and any soldiers aboard.
+
+**Running dark.** A switch on the Ship tab. While dark, Threat decays twice as fast and detection checks are halved, but colony production drops 30% and there are no orbital strikes, cryo wakes or fabrication drops.
+
+**Fuel and hiding.** The tank holds 10 fuel; a Fuel Refinery outpost adds 1 per day. Evasive burn costs 1. Hiding behind Cinder's moon costs 2 and cuts detection by 25% for 24 hours. Hiding in Harrow's asteroid belt costs 4 and cuts detection by 50%, but ground support arrives one turn late.
+
+**Auto option.** Wren can command any orbital battle at 80% efficiency, for players who prefer to stay on the ground.
+
+## Campaign in five acts
+
+The campaign is a **hidden-truth story told through play**: each act answers one question and raises a bigger one. Every act has four chapters, one set-piece mission, one irreversible choice, a boss and a cliffhanger. Roughly 6 to 10 hours of active play per act, spread over weeks.
+
+**The central secret.** The *Meridian* was never only an ark. Command launched it as **bait**: a loud, valuable target to draw Vael attention away from the real evacuation fleet. Wren knows. The Vael are not conquerors but **wardens**, guarding a sleeping weapon on Cinder built to stop something far worse. Humanity has been tripping their alarm for years without knowing.
+
+**Recurring cast**
+
+- **Wren**, the ship AI: calm, evasive, slowly breaking her own orders.
+- **Admiral Okafor-Reyes**: a hard realist who knew the plan and kept it quiet.
+- **Sgt. Kestrel Hale**: the player's first veteran; her fate varies with your choices.
+- **Dr. Imani Takeda**, **Dax Moreau**, **Chaplain Ilse Varga**: the three factions' voices.
+- **The Lantern**: a Vael warden who stops attacking after Act II and starts following your patrols. Ally, trap or witness?
+
+**Prologue: The Last Burn (tutorial, 15 minutes).** Play the descent. Choose which of three modules to save as the ship takes fire: farms, reactor or barracks. The loss sets your starting weakness for Act I and teaches that nothing is free.
+
+**Act I: Touchdown (Threat cap 25).** Night one: a drone pack finds the seed module. Build, wake the first 50 colonists, hold the canyon.
+
+- *Set-piece:* **Defend the Landing**, a timed tactical battle you can only win by sacrificing something.
+- *Choice:* wake the 50 you need, or the 50 who volunteered. Quality or loyalty.
+- *Boss:* the Warden captain at the canyon mouth.
+- *Cliffhanger:* a dying Vael unit sends a pulse. Wren hides what it said.
+
+**Act II: Roots (cap 50).** Claim the river basin and three outposts. The factions begin to pull apart.
+
+- *Set-piece:* **The Long Convoy**, escort supplies between outposts under raid.
+- *Choice:* recover a crashed Vael scout and unlock alien tech, at a morale and loyalty cost.
+- *Boss:* a Harvester walker strip-mining the basin.
+- *Cliffhanger:* the Lantern appears on the ridge and does not attack.
+
+**Act III: The Long Dark (cap 75).** Vael scouts enter the system and the ship must run dark. Mutiny risk rises.
+
+- *Set-piece:* **Silent Running**, a survival chapter in which the ship hides while the ground colony fights unsupported.
+- *Choice:* send scarce power to the Salvagers' black market or to the medbay during a plague.
+- *Boss:* a Hierarch cell that has learned your tactics.
+- *Cliffhanger:* Wren confesses the Meridian was bait. The Admiral confirms it.
+
+**Act IV: Cinder Burns (cap 90).** The Vael are guarding a dormant structure. Humans race to seize it. Factions split over whether to wake it, use it, or destroy it.
+
+- *Set-piece:* **The Vault Assault**, a multi-stage battle with persistent damage across several play sessions.
+- *Choice:* side with the Admiral (take the weapon), Varga (seal it) or the Lantern (ask the Vael).
+- *Boss:* the first Vael capital ship.
+- *Cliffhanger:* the structure's signal is answered from deep space.
+
+**Act V: Last Light (cap 100).** The thing the weapon was built for is arriving. Every system is a trade between saving the ship, the colony or the Vault. Your earlier choices decide who is still alive to fight beside you.
+
+- *Set-piece:* **Last Light**, a final multi-front battle across orbit and ground.
+- *Ending:* see Endings.
+
+**Between acts:** a short interlude from Wren's logs, a Memorial Wall tally, and a faction verdict screen showing who is loyal, restless or lost.
+
+**Consequences that carry forward.** Every major choice sets a flag: who lives, which faction rules the colony council, whether the Lantern trusts you. Act V checks about 20 of these, so two campaigns rarely end the same way.
+
+## Campaign chapters and the map of Cinder
+
+The full campaign is a prologue plus 20 chapters, four per act, played across 90 sectors in eight regions. Each chapter is one story mission, 2 to 4 colony goals and 1 to 3 side missions, about 2 hours of play over a day or two.
+
+**Regions of Cinder**
+
+| Region | Act | Sectors | Terrain | Focus |
+| --- | --- | --- | --- | --- |
+| Ashfall Canyon | I | 12 | Red canyons and wrecked landers | Alloys, salvage |
+| Silverrun Basin | II | 14 | River flats and farmland | Rations |
+| The Glass Flats | II | 10 | Desert of fused glass, frequent storms | Data from ancient sites |
+| Thornwood | III | 14 | Alien forest, short sight lines | Rations, Stalker ambushes |
+| Shardspine Mountains | III | 12 | Peaks, passes, high ground | Alloys, the Triad's fortress |
+| The Drowned Coast | IV | 12 | Flooded ruins and tides | Salvage |
+| The Spire and the Vault | IV–V | 6 | The precursor structure | Relics |
+| Pale Reach | Optional | 10 | Polar ice | Challenge sectors and unique gear |
+
+**Act I: Touchdown (Ashfall Canyon)**
+
+| # | Chapter | Story mission | Colony goal | Unlocks |
+| --- | --- | --- | --- | --- |
+| 1 | First Night | Survive the Night One drone raid | Build hydroponics, a reactor and quarters | Colony basics |
+| 2 | Eyes Out | Scout the canyon and rescue a downed escape pod | Fill every room | Missions, the map, Sgt. Kestrel Hale |
+| 3 | Scrap and Steel | Raid a wrecked lander under Vael guard | Build a Mine Shaft and a Lab | Research, the faction council |
+| 4 | The Canyon Mouth | Push to the Warden line | Story wake of 50: the ones you need or the volunteers | Defense buildings |
+
+Act finale: **Defend the Landing**, then **Kel-Vas**.
+
+**Act II: Roots (Silverrun Basin, the Glass Flats)**
+
+| # | Chapter | Story mission | Colony goal | Unlocks |
+| --- | --- | --- | --- | --- |
+| 5 | Across the River | Bridge assault to take the first outpost site | Build an outpost and a supply line | Outposts, supply lines |
+| 6 | The Wreck | Reach a crashed Vael scout before a Skiff does | Salvage it or destroy it | Vael-tech Vault, if salvaged |
+| 7 | Skyfall | First orbital drop behind enemy lines | Build a Drop-Pad | Skyfall Troopers |
+| 8 | Council of Three | Escort the faction leaders to a summit in the Glass Flats | Vote on the colony charter | Faction policies |
+
+Act finale: **The Long Convoy**, then **The Plough**.
+
+**Act III: The Long Dark (Thornwood, Shardspine Mountains)**
+
+| # | Chapter | Story mission | Colony goal | Unlocks |
+| --- | --- | --- | --- | --- |
+| 9 | Contact Above | First orbital battle against a Seeker probe | Build a Sensor Mast; run dark for 12 hours | Ship defense, running dark |
+| 10 | The Lantern | Track the Lantern through Thornwood | Capture it, follow it or kill it | Lantern trust |
+| 11 | Fever | Cross Stalker-held forest to reach a cure plant | Plague: power to the medbay or the black market | Vanguard Program |
+| 12 | Mutiny | Put down or negotiate with the least loyal faction | Restore order and morale | Faction leader replacement |
+
+Act finale: **Silent Running**, then **the Triad**.
+
+**Act IV: Cinder Burns (the Drowned Coast, the Spire)**
+
+| # | Chapter | Story mission | Colony goal | Unlocks |
+| --- | --- | --- | --- | --- |
+| 13 | The Truth | Recover the Admiral's sealed orders from a drowned relay | Tell the colony the truth, half of it, or a lie | Morale and loyalty shift |
+| 14 | The Spire | Break the Vael siege lines around the Spire | Build forward outposts on the coast | The Vault map |
+| 15 | Hunters | Hold the coast while Reavers board the *Meridian* | Repair and upgrade the ship | Boarding actions, the Ironclad tank |
+| 16 | Three Keys | Three squads take three Vault keys at the same time | Run three missions in parallel | The Vault |
+
+Act finale: **The Vault Assault**, then **Vigil of Ash**.
+
+**Act V: Last Light (all regions)**
+
+| # | Chapter | Story mission | Colony goal | Unlocks |
+| --- | --- | --- | --- | --- |
+| 17 | The Hollow | First Hollow landfall; the dead begin to rise | Build fire defenses and burn the fallen | Hollow enemies |
+| 18 | Unlikely Allies | A joint mission with Vael wardens, or a fight against both | Depends on Lantern trust | Vael allies, if trust is high |
+| 19 | Everything Burns | Evacuate outposts under Hollow attack | Choose which outposts and people to save | Final loadout |
+| 20 | Last Light | The final battle across orbit, colony and Vault | Survive the fleet countdown | The ending |
+
+Final boss: **the Herald**.
+
+**Hero arcs.** Five characters each have a three-mission personal story that unlocks a unique ability or Relic:
+
+- **Kestrel Hale:** find out what happened to her lost squad.
+- **Dax Moreau:** a heist on a Vael supply depot.
+- **Dr. Imani Takeda:** keep the first child born on Cinder alive through a raid.
+- **Chaplain Varga:** a pilgrimage to a precursor shrine in the Glass Flats.
+- **The Lantern:** if trusted, learn what the Vael are guarding against.
+
+**After the campaign**
+
+- **Endless Front:** keep the colony after the ending. Every two weeks a new Vael or Hollow offensive arrives with its own modifiers.
+- **Pale Reach:** ten optional challenge sectors with unique gear.
+- **New Game+:** start again with Legacy-marked heroes, unlocked commanders, and randomized sector layouts and garrisons.
+
+## Engagement systems
+
+These are layered on top of the core loop to give players reasons to come back, without gating the story behind payment.
+
+| Hook | How it works | Why it pulls |
+| --- | --- | --- |
+| Daily Dispatch | One short event with a choice, refreshed daily | Habit in under a minute |
+| Squad bonds | Colonists who survive together unlock paired abilities | Attachment to specific people |
+| Hero cards | Named veterans with personal missions and rival bonds | Stories you build yourself |
+| Weekly Operation | A themed multi-part sector push with a ranked score against ghost data | A goal beyond the campaign |
+| Memorial Wall | Fallen soldiers leave buffs and grudges | Loss matters |
+| Surprise events | Supply drops, distress signals, defectors | Variable reward on every visit |
+| Challenge sectors | Hard optional battles with unique gear | Skill ceiling for tactical players |
+| Codex and logs | Unlock Vael lore and Wren's logs by scouting | Mystery and collection |
+
+**F2P rules.** Premium Cryo-stock buys more colonists faster, and ads can grant bonus Cryo-stock or speed up a timer. To keep the game fair, the story, all acts and all endings stay reachable without paying, and ads are always opt-in. Never sell ground-war power directly.
+
+## Progression, research and endings
+
+**Research** has four trees, each with branching choices that lock out alternatives:
+
+- **Doctrine (Command):** weapons, armor, tactics, squad size.
+- **Settlement (Founders):** food, medicine, housing, morale.
+- **Salvage (Salvagers):** reverse-engineered Vael tech: shield-breakers, drones, grav tools.
+- **Starcraft (ship):** shields, stealth, fuel, point defense.
+
+Research costs Data and time. Vael-tech nodes need salvage from missions, and each one raises Threat and drops The Quiet's loyalty. That tension is the central trade-off of the mid-game.
+
+**Meta progression.** Veterans can be *Legacy-marked* so that a fallen hero's trait carries to a descendant or trainee. Between campaigns, the player unlocks new commanders, each with a starting doctrine (for example *Engineer-General*: stronger builds, weaker squads).
+
+**Failure is soft.** Losing a sector or colony does not end the run. Losing the *Meridian* does. This gives the player room to take risks on the ground while the ship stays the real stakes.
+
+**Endings**
+
+| Ending | How it is earned | Outcome |
+| --- | --- | --- |
+| Foothold | Hold Cinder, evade the fleet, keep the ship | Humanity has a permanent second world, at war |
+| Wake the Vault | Seize the structure, accept the cost | The war's balance shifts, but nobody knows what was woken |
+| Exodus | Abandon Cinder, run the ship deeper | Colonists survive in cold sleep, the settlement does not |
+| Last Stand | Sacrifice the ship to buy time | The colony lives on without a way home |
+| Wardens' Pact (hidden) | Seal the Vault with the Lantern's help, with high Lantern trust and The Quiet loyal | Humans and Vael guard Cinder together against the Hollow |
+
+## Research tree
+
+The four trees hold 47 nodes, counting both sides of each exclusive choice. Each tree has one exclusive choice at tier 2: picking one side locks out the other for that campaign.
+
+**Costs.** Tier 1: 50 Data and 30 minutes. Tier 2: 200 Data and 3 hours. Tier 3: 600 Data, 100 Alien salvage and 10 hours. There is one research queue; a tier 3 Lab adds a second. Every Salvage node also adds 2 Threat and costs 5 loyalty with The Quiet.
+
+**Doctrine (Command)**
+
+| Node | Tier | Effect |
+| --- | --- | --- |
+| Fireteam Doctrine | 1 | Squad size 4 to 5 |
+| Ballistics I | 1 | Mk II weapons |
+| Body Armor I | 1 | Mk II armor |
+| Combat Medicine | 1 | Revived soldiers return at half health; medkits heal +2 |
+| Ballistics II | 2 | Mk III weapons |
+| Body Armor II | 2 | Mk III armor |
+| Officer School | 2 | Squad size 5 to 6; command abilities usable twice |
+| Skyfall Program | 2 | Skyfall Troopers and drop armor (after chapter 7) |
+| Shock Doctrine or Attrition Doctrine | 2, exclusive | Shock: +1 AP on every battle's first turn. Attrition: +2 armor in full cover |
+| Combined Arms | 3 | Vehicles add 10% squad power; second gadget slot |
+| Powered Armor | 3 | Powered armor for Vanguard soldiers |
+
+**Settlement (Founders)**
+
+| Node | Tier | Effect |
+| --- | --- | --- |
+| Hydroponics II | 1 | Rations +10% colony-wide |
+| Field Hospital | 1 | Healing 25% faster |
+| Deep Excavation | 1 | Underground layers 4 to 6 |
+| Morale Programs | 1 | Mess Hall and Rec Deck effects +50% |
+| Outpost Charter | 2 | Outposts grow from 4 to 6 cells |
+| Family Units | 2 | +1 colonist per day while morale is 70 or more |
+| Fortress Colony or Open Frontier | 2, exclusive | Fortress: walls and turrets +50% HP. Frontier: outposts build 50% faster |
+| Terraforming Seeds | 3 | Every claimed sector yields +20 Rations per hour |
+| Gene Bank | 3 | Pick one trait for every cryo wake |
+| Civic Council | 3 | Faction loyalty falls half as fast |
+
+**Salvage (Salvagers)**
+
+| Node | Tier | Effect |
+| --- | --- | --- |
+| Shield Theory | 1 | EMP grenades |
+| Arc Caster | 1 | Arc Caster weapon |
+| Pulse Sensors | 1 | Pulse sensor gadget; Stalkers appear on scans |
+| Vael Alloys | 2 | All armor +1 |
+| Beam Lance | 2 | Beam Lance weapon |
+| Grav Tools | 2 | Grapple line and Repulsor; Engineers can move cover |
+| Drone Hijack or Drone Purge | 2, exclusive | Hijack: Engineers take control of Motes. Purge: any EMP destroys Motes, and drones stop raiding supply lines |
+| Shield Harness | 3 | A personal 3-point shield for every soldier |
+| Vanguard Program | 3 | Vanguard soldiers and the Vanguard Clinic (after chapter 11) |
+| Precursor Studies | 3 | Reveals the Vault; required for Act IV |
+
+**Starcraft (the ship)**
+
+| Node | Tier | Effect |
+| --- | --- | --- |
+| Hull Plating I | 1 | Hull levels 2 and 3 |
+| Shield Capacitors I | 1 | Shield levels 2 and 3 |
+| Point Defense Grid | 1 | Point defense levels 2 to 5 |
+| Stealth Array | 1 | Stealth levels 2 to 5 |
+| Cryo Efficiency | 1 | Cryo bay levels 2 to 5 |
+| Hull Plating II | 2 | Hull levels 4 and 5 |
+| Shield Capacitors II | 2 | Shield levels 4 and 5 |
+| Rail Capacitors | 2 | Rail cannon levels 2 to 5 |
+| Strike Doctrine | 2 | Precision, line and carpet strikes; +1 Charge |
+| Gunship Refit or Ghost Refit | 2, exclusive | Gunship: volley damage +50%. Ghost: running dark keeps 85% of production |
+| Fuel Refinery | 3 | Fuel Refinery outpost type |
+| Reactor Overhaul | 3 | Orbital battles start with 8 reactor points |
+
+Research only unlocks a ship level; each level is then bought with Alloys on the Ship tab.
+
+## Economy and balance
+
+These are first-pass numbers for playtesting. The aim is a campaign of 6 to 8 weeks at three short sessions a day, with Act I done in the first week.
+
+**Starting state after the prologue.** 20 colonists, 500 Alloys, 300 Rations, 100 Data, 0 Alien salvage, 25 Cryo-stock, 3 Charge, 6 fuel and 0 Threat. The colony has a Command Bunker, one Quarters and whatever survived the prologue.
+
+**Resources**
+
+| Resource | Main source | Typical Act I income | Main sinks | Base cap |
+| --- | --- | --- | --- | --- |
+| Rations | Hydroponics | 120 per hour | 1 per colonist per hour | 1,000 |
+| Power | Reactors, solar | 100 per hour | 3 per room cell per hour | None; must balance |
+| Alloys | Mine Shafts, missions | 80 per hour | Buildings, gear | 1,000 |
+| Data | Labs, scouting | 40 per hour | Research | 1,000 |
+| Alien salvage | Raids, wrecks, relic missions | 15–60 per mission | Vael tech, tier 3 builds | 300 |
+| Cryo-stock | 5 free per day, Rescue missions, store, ads | About 5 per day | 25 per standard wake of 5; speed-ups | 500 |
+| Charge | The ship, 1 per 6 hours | 4 per day | Orbital strikes | 3 to 5 |
+| Fuel | Fuel Refinery, 1 per day | 0 in Act I | Burns and hiding | 10 |
+
+**Population.** The main colony holds up to 200 colonists and each outpost up to 12, for about 300 by the end of the campaign.
+
+**XP and ranks**
+
+| Rank | Total XP | Missions to reach |
+| --- | --- | --- |
+| Recruit | 0 | Start |
+| Private | 100 | 2–3 |
+| Corporal | 300 | 6–8 |
+| Sergeant | 700 | 12–15 |
+| Lieutenant | 1,500 | About 25 |
+| Captain | 3,000 | About 45 |
+| Major | Story or Legacy only | None |
+
+Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, plus 10 per kill. Manual battles give 1.25 times XP and auto battles 0.8 times.
+
+**Threat**
+
+| Action | Threat |
+| --- | --- |
+| Claim a sector | +5 |
+| Assault mission | +3 |
+| Raid mission | +2 |
+| Gather mission | +1 |
+| Scout, Rescue or any Silent mission | 0 |
+| Overwhelming force | 3 times the mission's Threat |
+| Orbital strike | +4 |
+| Salvage research node | +2 |
+| A Seeker probe escapes | +5 |
+| Quiet period | −1 every 6 hours once 12 hours pass with no new Threat; twice as fast while dark |
+
+**Act caps and Pressure.** Threat cannot pass the current act's cap until that act's finale. Threat earned above the cap becomes **Pressure**: every 5 points triggers an extra raid. Players can push hard, but they cannot skip the story's pacing.
+
+**Raid cadence.** One small raid a day at Threat 0–25, two a day plus supply-line probes at 26–50, three a day from 51, plus hunter waves at 76 and above.
+
+**Offline protection.** Raids only start while the player is online or within 30 minutes of their last session. Otherwise at most one raid waits for their return, so nobody loses colonists overnight without a chance to respond.
+
+**Timers.** Missions take 5 minutes to 6 hours, builds 5 minutes to 8 hours, research 30 minutes to 10 hours, and healing 30 minutes to 24 hours.
+
+**Free-to-play economy**
+
+- Cryo-stock is the only premium currency. It buys colonists and speed-ups; prices are set during soft launch.
+- Rewarded ads: up to 5 a day, each giving 5 Cryo-stock or cutting one timer by 30 minutes (never more than half of it).
+- Options to test: a one-time starter pack and a monthly supply pass that gives Cryo-stock daily.
+- No paid weapons, soldiers or stats. The whole campaign can be finished without paying.
+
+## Web and mobile design notes, MVP scope
+
+**Platform.** A single responsive web app (HTML5 canvas or WebGL for the colony cutaway; DOM for menus), touch-first with mouse and keyboard parity. Save state to the cloud, with a server-side clock for offline progress so timers cannot be cheated by changing the device time.
+
+**UI rules**
+
+- Every core action reachable in two taps from the colony view.
+- Portrait layout on phones, wide layout on desktop; the same screens, rearranged.
+- Tactical battles use large tap targets and a confirm step, never drag-only.
+- Notifications for mission returns, raids and Threat thresholds, opt-in only.
+
+**Art and audio direction.** Clean, readable low-poly isometric look (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
+
+**MVP (first playable, milestone M3)**
+
+1. Colony cutaway with 8 building types and 5 resources.
+2. 20 colonists with traits, jobs and morale.
+3. Hex map with 15 sectors, scouting, gathering and auto-resolved assaults.
+4. Threat meter with drone raids at two thresholds.
+5. Act I story: 12 events, one boss, one ending screen.
+
+**Next after MVP:** tactical battles, ship defense phases, factions and research trees, then Acts II to V.
+
+**Open questions for you**
+
+- [ ] Free-to-play with timers, or a premium one-time purchase with no monetization pressure? Free to play. Players can purchase more cryo stock or watch ads to gain more.
+- [ ] Persistent single-player only, or a shared planet with other players' colonies? Persistent single player only
+- [ ] Is the Halo and XCOM influence a tone reference only, or should unit and enemy design stay clearly original? (This draft keeps everything original.) Unit and enemy design as well as campaign story are based on those games
+- [ ] Preferred art style: pixel, low-poly isometric or painterly 2D? Which fits Halo and Xcom styles best? Pixel/low poly isometric? Sci fi theme
+
+## Art direction, audio and accessibility
+
+*Last Light* uses **low-poly isometric 3D with flat shading** and a military sci-fi look. Pixel art is the fallback if the budget is tight.
+
+**Why low-poly over pixel**
+
+- It fits the hard-surface armor and vehicles of military sci-fi and the tactical camera of XCOM-style games.
+- Camera rotation and zoom cost almost nothing; pixel art needs every angle drawn by hand.
+- Armor customization works by swapping modular parts on one character rig.
+- It stays readable on a phone and runs well in a browser.
+
+**Visual language**
+
+| Element | Look |
+| --- | --- |
+| Colonial Defense Corps | Olive drab, gunmetal and worn white; chunky armor; stenciled numbers and unit emblems |
+| The *Meridian* | Cold blue interiors, a long brutalist hull, warning-orange accents |
+| Cinder | Rust-orange rock, black glass, pale alien plants that glow at night |
+| The Vael | Smooth pearlescent purple and silver shells with teal light seams; no hard edges |
+| The Hollow | Grey-green growths spreading over bodies and machines |
+| Interface | Holographic tactical HUD, monospace labels, stencil headings, amber alerts |
+
+**Silhouettes.** Each class reads at a glance: the Heavy is wide with a large weapon, the Marksman carries a long rifle and a cloak, the Scout is slim with a visor, the Engineer wears a tool rig, and the Medic has a green-banded shoulder and a medic pack. (A red cross emblem is avoided, as its use is legally restricted.)
+
+**Portraits and animation.** Soldier sheets and dialogue use painted 2D bust portraits built from each soldier's customization parts. Animation favors strong poses and snappy movement, with a short slow-motion camera on kill shots that can be turned off.
+
+**Audio**
+
+- **Music:** adaptive. A calm ambient score in the colony, percussion layers when a raid starts, full battle stems in tactical play, and a solemn original choral theme for the *Meridian* and story moments.
+- **Voice:** soldiers speak over the radio in personality voice packs (calm, cocky, rattled, veteran). Wren is fully voiced in story scenes.
+- **Sound cues:** every key event has its own sound (raid siren, mission-return chime, Vael sting, Hollow whisper), so players know what happened without looking.
+
+**Accessibility**
+
+- Three colorblind palettes, and no information carried by color alone.
+- Text size from 80% to 150%, and a dyslexia-friendly font option.
+- Subtitles for all voice with speaker names, and captions for key sounds.
+- Options to reduce motion and turn off screen shake and slow-motion.
+- One-handed portrait play, with a tap alternative for every drag.
+- **Relaxed timers:** mid-mission event windows doubled or switched off.
+- **Difficulty:** Recruit, Veteran or Legendary, plus two toggles. **Story mode** turns deaths into injuries and lets boss fights auto-resolve. **Ironman** keeps one autosave with no retries.
+
+## Technical architecture, saves and analytics
+
+One TypeScript codebase runs in any modern browser as an installable web app. A server owns time and the economy, so changing the device clock cannot cheat timers.
+
+**Client**
+
+- **Engine (decided):** Phaser 4 with TypeScript, set up with Vite from Phaser's official project template.
+- **Rendering:** WebGL, with Phaser's Canvas fallback for devices without it. Sprites are pre-rendered from the low-poly 3D models at four camera angles.
+- **Screen sizes:** Phaser's Scale Manager, with a portrait layout for phones and a wide layout for desktop.
+- **Interface:** menus, sheets and the store as an HTML layer in Svelte or React, both of which have official Phaser templates.
+- **Installable web app (PWA)** now; later, Capacitor wraps the same build for the App Store and Google Play. On iPhone, push only works once the player adds the game to the Home Screen, so onboarding should prompt for it.
+
+**Supported browsers and devices**
+
+| Platform | Browsers | Notes |
+| --- | --- | --- |
+| Windows, macOS, Linux | Chrome, Edge, Firefox, and Safari on Mac | The two latest major versions of each |
+| Android phones and tablets | Chrome, Firefox, Edge, Samsung Internet | Target 30 fps on mid-range phones |
+| iPhone and iPad | Safari, plus Chrome, Firefox and Edge | Outside the EU, all iPhone browsers run on Safari's engine, so Safari must be tested |
+
+Every milestone build is played on at least one real Android phone, one iPhone, and desktop Chrome, Firefox and Edge before its gate is passed.
+
+**Server**
+
+- **Backend (decided):** Supabase, so a solo developer runs no servers. It provides Postgres for saves, built-in sign-in (guest, email, Google, Apple) and edge functions for timers, offline progress and battle checks.
+- Game rules live in shared TypeScript that runs both in the game and in the edge functions.
+- **Offline progress:** every timer is stored as a server timestamp. On login the server simulates the time that passed, using rules that always give the same result.
+- **Battles** run on the device for speed. The server stores the random seed and checks the battle's action log before granting loot.
+
+**Saves and accounts**
+
+- A guest account is created on first launch. Linking email, Google or Apple keeps progress across phone and desktop.
+- The game saves after every action, and tactical battles save at each player turn.
+- Three campaign slots per account.
+
+**Payments and ads.** Web payments through a processor such as Stripe. If the game is later wrapped for the App Store or Google Play, purchases must move to their in-app billing. Rewarded video ads come from a web ad network that supports HTML5 games.
+
+**Performance budgets**
+
+| Target | Budget |
+| --- | --- |
+| Frame rate | 60 fps on desktop, 30 fps on a mid-range phone |
+| First load | Under 10 MB and 5 seconds on 4G |
+| Later assets | Streamed by region and act |
+| Memory | Under 300 MB on phones |
+
+**Analytics.** Log tutorial steps, session length, every mission (type, manual or auto, outcome), soldier deaths and causes, Threat over time, chapter completion times, research and faction choices, store views, purchases, ad views and the screen where each session ends.
+
+**Targets to validate in testing**
+
+| Metric | Target |
+| --- | --- |
+| Tutorial completion | 80% |
+| Day 1 retention | 40% |
+| Day 7 retention | 15% |
+| Day 30 retention | 6% |
+| Story missions played by hand | 30% or more |
+| Players who finish Act I | 50% |
+
+**Localization rules.** The game launches in English only, but is built so other languages can be added later and switched reliably.
+
+- Every visible word comes from a string key, including names, abilities and event text in the data files. No text is hard-coded.
+- The player can switch language at runtime without reloading.
+- Plurals and variables use ICU message format, for example `{count, plural, one {# colonist} other {# colonists}}`.
+- Layouts leave about 30% spare room for longer translations, and no text is baked into images.
+- Fonts include fallbacks for Cyrillic, Chinese, Japanese and Korean, loaded only when needed.
+- Numbers and dates are formatted with the browser's built-in Intl tools.
+- Placeholder names (*Last Light*, Vael, *Meridian*) live in the string table, so renaming any of them is one edit.
+
+## Production plan
+
+The game is built solo with Claude, so the plan is a ladder of milestones with no dates. Each milestone ends at a gate, and the next one starts only when the gate is passed.
+
+| # | Milestone | Scope | Gate: done when |
+| --- | --- | --- | --- |
+| M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
+| M1 | Battle prototype | One 10×10 map; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A 3-minute fight is fun in 4 of 5 playtests, played one-handed on a phone |
+| M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
+| M3 | First playable | The MVP list above: hex map, scouting, gathering, auto-resolved assaults, Threat and drone raids, Act I with 12 events and one boss | A new player finishes Act I without help and wants to come back the next day |
+| M4 | Core complete | All classes and ranks, research trees, ship defense, outposts, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |
+| M5 | Soft launch | Acts III and IV, analytics, balance pass, public web release to a small audience | 35% day 1 retention, 12% day 7 retention, stable economy |
+| M6 | Launch | Act V, all endings, final names after a trademark check, polish | Over 99.5% of sessions crash-free |
+| M7 | Live and app stores | Weekly Operations, Endless Front, Capacitor builds for the App Store and Google Play | New content ships without breaking anyone's save |
+
+**Working with Claude**
+
+- Claude writes code, data files, tests and in-game text from this document. You play each build, judge whether it is fun, make the calls and direct the art.
+- Build in thin slices: one feature playable end to end before starting the next.
+- This document stays the source of truth. When the design changes, change the doc first, then the code.
+- Rules with numbers (hit chance, auto-resolve odds, economy ticks, offline progress) get automated tests, so balance changes cannot quietly break them.
+
+**Art and audio for a solo build.** Use placeholder shapes or asset packs until M3. Commission or buy final low-poly art and audio only after the battle prototype has proved fun.
+
+**Cut list.** If time runs short, cut in this order:
+
+1. Endless Front and New Game+ (moved to after launch).
+2. The Walker suit and Ironclad tank.
+3. Boarding actions.
+4. Outpost cells (outposts become map icons with a single specialty).
+5. The Hollow as a full faction (the finale is fought against the Vael only).
+
+Never cut: tactical battles, named colonists, the Threat meter and the ship.
+
+**Open questions**
+
+- [ ] Team and budget: solo, a small team, or a studio? Solo, Claude. Milestones and roadmaps are not time based
+- [ ] Platforms: web only, or also wrapped for the App Store and Google Play later? We b primarily. Wrapped in the future
+- [ ] Launch languages beyond English? English for now. Design languages inputs to be dynamically changed and translated later for easy and reliable switching
+- [ ] Keep *Last Light* as the title? For now Last Light, Vael and Meridian are placeholder names
