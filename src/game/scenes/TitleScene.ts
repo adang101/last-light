@@ -1,7 +1,12 @@
 import Phaser from 'phaser';
+import type { BattleState } from '../../shared/battle';
 import { CLASSES, ENEMIES, WEAPONS } from '../../data';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type Locale } from '../../i18n';
+import type { Backend } from '../../services/backend';
+import { loadBattle } from '../battle/battleSave';
+import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
+import { BACKEND_KEY } from './BootScene';
 import { COLORS, FONT_FAMILY, cssColor } from '../ui/theme';
 
 /** Title screen: game name, Start, and the runtime language switcher. */
@@ -12,7 +17,10 @@ export class TitleScene extends Phaser.Scene {
   private footer!: Phaser.GameObjects.Text;
   private languageLabel!: Phaser.GameObjects.Text;
   private startButton!: Button;
+  private continueButton!: Button;
+  private motionButton!: Button;
   private langButtons = new Map<Locale, Button>();
+  private savedBattle: BattleState | null = null;
 
   constructor() {
     super('Title');
@@ -40,7 +48,26 @@ export class TitleScene extends Phaser.Scene {
       fontSize: 26,
       minWidth: 200,
       minHeight: 64,
-      onClick: () => this.status.setText(t('ui.title.startPending')),
+      onClick: () => this.scene.start('Battle', {}),
+    });
+    this.continueButton = new Button(this, 0, 0, {
+      labelKey: 'ui.title.continue',
+      fontSize: 20,
+      minWidth: 200,
+      minHeight: 52,
+      onClick: () => {
+        if (this.savedBattle) this.scene.start('Battle', { saved: this.savedBattle });
+      },
+    });
+    this.continueButton.setVisible(false);
+    this.motionButton = new Button(this, 0, 0, {
+      labelKey: getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off',
+      fontSize: 15,
+      onClick: () => {
+        setReduceMotion(!getReduceMotion());
+        this.renderText();
+        this.layout();
+      },
     });
 
     for (const locale of LOCALES) {
@@ -56,6 +83,16 @@ export class TitleScene extends Phaser.Scene {
 
     this.renderText();
     this.layout();
+
+    const backend = this.registry.get(BACKEND_KEY) as Backend | undefined;
+    if (backend) {
+      void loadBattle(backend).then((saved) => {
+        if (!this.sys.isActive()) return;
+        this.savedBattle = saved;
+        this.continueButton.setVisible(saved !== null);
+        this.layout();
+      });
+    }
 
     this.scale.on('resize', this.layout, this);
     const unsubscribe = onLocaleChange(() => {
@@ -82,6 +119,10 @@ export class TitleScene extends Phaser.Scene {
     );
     this.languageLabel.setText(t('ui.title.language'));
     this.startButton.refresh();
+    this.continueButton.refresh();
+    this.motionButton
+      .setLabel(getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off')
+      .setActive(getReduceMotion());
     for (const [locale, button] of this.langButtons) {
       button.refresh().setActive(locale === getLocale());
     }
@@ -106,10 +147,13 @@ export class TitleScene extends Phaser.Scene {
     this.tagline.setPosition(w / 2, this.title.y + this.title.height + 16);
     const startY = Math.max(h * (portrait ? 0.5 : 0.55), this.tagline.y + this.tagline.height + 60);
     this.startButton.setPosition(w / 2, startY);
-    this.status.setPosition(w / 2, this.startButton.y + 64);
+    const hasContinue = this.continueButton.visible;
+    this.continueButton.setPosition(w / 2, this.startButton.y + 70);
+    this.status.setPosition(w / 2, this.startButton.y + (hasContinue ? 130 : 64));
+    this.motionButton.setPosition(w / 2, this.startButton.y + (hasContinue ? 150 : 90) + 24);
 
     // Language switcher: a row of buttons, centered under a small label.
-    const rowY = Math.max(h * (portrait ? 0.72 : 0.76), startY + 130);
+    const rowY = Math.max(h * (portrait ? 0.76 : 0.8), this.motionButton.y + 90);
     this.languageLabel.setPosition(w / 2, rowY - 38);
     const gap = 12;
     const buttons = [...this.langButtons.values()];

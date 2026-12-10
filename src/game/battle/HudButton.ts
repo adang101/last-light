@@ -1,0 +1,156 @@
+import Phaser from 'phaser';
+import { t, type MessageVars } from '../../i18n';
+import { COLORS, FONT_FAMILY, MIN_TAP } from '../ui/theme';
+
+export interface HudButtonOptions {
+  labelKey: string;
+  vars?: MessageVars;
+  /** Small second line (already translated / formatted), e.g. hotkey and AP cost. */
+  sub?: string;
+  width: number;
+  height: number;
+  fontSize?: number;
+  primary?: boolean;
+  onClick?: () => void;
+  onHoldStart?: () => void;
+  onHoldEnd?: () => void;
+}
+
+/** HUD button: a >=44px target, a slash across it when disabled (not colour alone), optional hold fill. */
+export class HudButton extends Phaser.GameObjects.Container {
+  private readonly bg: Phaser.GameObjects.Rectangle;
+  private readonly fill: Phaser.GameObjects.Rectangle;
+  private readonly label: Phaser.GameObjects.Text;
+  private readonly subLabel: Phaser.GameObjects.Text;
+  private readonly slash: Phaser.GameObjects.Graphics;
+  private labelKey: string;
+  private vars?: MessageVars;
+  private enabled = true;
+  private toggled = false;
+  private pressed = false;
+  private readonly opts: HudButtonOptions;
+  /** Reason shown (by the scene) when a disabled button is tapped. */
+  disabledClick?: () => void;
+
+  constructor(scene: Phaser.Scene, opts: HudButtonOptions) {
+    super(scene, 0, 0);
+    this.opts = opts;
+    this.labelKey = opts.labelKey;
+    this.vars = opts.vars;
+    const dpr = Math.max(1, window.devicePixelRatio);
+    this.bg = scene.add.rectangle(0, 0, 10, 10, COLORS.panel).setOrigin(0, 0);
+    this.fill = scene.add.rectangle(0, 0, 0, 10, COLORS.accent, 0.55).setOrigin(0, 0);
+    this.label = scene.add
+      .text(0, 0, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: `${opts.fontSize ?? 15}px`,
+        fontStyle: 'bold',
+        color: opts.primary ? COLORS.textOnAccent : COLORS.text,
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setResolution(dpr);
+    this.subLabel = scene.add
+      .text(0, 0, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '11px',
+        color: opts.primary ? COLORS.textOnAccent : COLORS.textDim,
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setResolution(dpr);
+    this.slash = scene.add.graphics();
+    this.add([this.bg, this.fill, this.slash, this.label, this.subLabel]);
+    this.bg.setInteractive({ useHandCursor: true });
+    this.bg.on('pointerdown', () => {
+      this.pressed = true;
+      if (this.enabled) {
+        this.bg.setAlpha(0.75);
+        opts.onHoldStart?.();
+      }
+    });
+    const release = (fire: boolean) => {
+      const was = this.pressed;
+      this.pressed = false;
+      this.bg.setAlpha(1);
+      if (!was) return;
+      if (this.enabled) {
+        opts.onHoldEnd?.();
+        if (fire) opts.onClick?.();
+      } else if (fire) this.disabledClick?.();
+    };
+    this.bg.on('pointerup', () => release(true));
+    this.bg.on('pointerout', () => release(false));
+    scene.add.existing(this);
+    this.resize(opts.width, opts.height);
+    this.refresh();
+  }
+
+  resize(w: number, h: number): this {
+    const width = Math.max(MIN_TAP, w);
+    const height = Math.max(MIN_TAP, h);
+    this.bg.setSize(width, height);
+    this.bg.input?.hitArea.setTo(0, 0, width, height);
+    this.setSize(width, height);
+    this.label.setPosition(width / 2, this.opts.sub !== undefined ? height * 0.38 : height / 2);
+    this.subLabel.setPosition(width / 2, height * 0.74);
+    this.fill.setSize(0, height);
+    this.redrawSlash();
+    return this;
+  }
+
+  private redrawSlash(): void {
+    this.slash.clear();
+    if (this.enabled) return;
+    const w = this.bg.width;
+    const h = this.bg.height;
+    this.slash.lineStyle(2, 0x8fa0bd, 0.7).lineBetween(w - 10, 4, 10, h - 4);
+  }
+
+  setLabel(key: string, vars?: MessageVars): this {
+    this.labelKey = key;
+    this.vars = vars;
+    return this.refresh();
+  }
+
+  setSub(text: string): this {
+    this.opts.sub = text;
+    return this.refresh();
+  }
+
+  setEnabled(on: boolean): this {
+    if (on === this.enabled) return this;
+    this.enabled = on;
+    this.redrawSlash();
+    return this.refresh();
+  }
+
+  setOn(on: boolean): this {
+    this.toggled = on;
+    return this.refresh();
+  }
+
+  /** Hold progress 0..1 (fills the button from the left). */
+  setProgress(p: number): this {
+    this.fill.setSize(this.bg.width * Phaser.Math.Clamp(p, 0, 1), this.bg.height);
+    return this;
+  }
+
+  refresh(): this {
+    this.label.setText(t(this.labelKey, this.vars));
+    this.subLabel.setText(this.opts.sub ?? '');
+    const w = this.bg.width;
+    this.label.setWordWrapWidth(w - 8);
+    this.bg.setFillStyle(
+      this.opts.primary ? COLORS.accent : this.toggled ? COLORS.panelActive : COLORS.panel,
+    );
+    // An active button gets a thick outline (shape cue), a normal one a thin outline.
+    this.bg.setStrokeStyle(this.toggled ? 3 : 1, this.toggled ? 0xffffff : 0x4a5a7a, 1);
+    this.setAlpha(this.enabled ? 1 : 0.5);
+    return this;
+  }
+
+  isPressed(): boolean {
+    return this.pressed;
+  }
+}

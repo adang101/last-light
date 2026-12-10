@@ -91,6 +91,25 @@ describe('i18n', () => {
       health: 1,
       unit: 'Unit',
       target: 'Target',
+      // battle HUD
+      level: 1,
+      phase: 'Phase',
+      name: 'Name',
+      class: 'Class',
+      hp: 1,
+      max: 1,
+      cur: 1,
+      n: 1,
+      ap: 1,
+      value: '+1',
+      list: 'a, b',
+      hit: 1,
+      crit: 1,
+      min: 1,
+      turns: 1,
+      alive: 1,
+      total: 1,
+      killed: 1,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

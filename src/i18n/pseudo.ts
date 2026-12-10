@@ -79,6 +79,9 @@ export function pseudoLocalize(message: string): string {
 
 export function pseudoLocalizeTable(table: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(table)) out[key] = pseudoLocalize(value);
+  for (const [key, value] of Object.entries(table)) {
+    // Placeholder names (`name.*`) are injected into other messages; keep them raw and recognizable.
+    out[key] = key.startsWith('name.') ? value : pseudoLocalize(value);
+  }
   return out;
 }

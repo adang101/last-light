@@ -56,8 +56,9 @@ export function hasKey(key: string, locale: Locale = current): boolean {
 function globalVars(locale: Locale): MessageVars {
   const vars: MessageVars = {};
   for (const [name, key] of Object.entries(GLOBAL_VAR_KEYS)) {
-    // Names are substituted raw (not pseudo-localized) so they stay recognizable.
-    vars[name] = TABLES[DEFAULT_LOCALE][key] ?? TABLES[locale][key] ?? key;
+    // The current locale's table wins, so a real translation can rename a placeholder. The
+    // pseudo-locale leaves `name.*` values unaccented (see pseudo.ts) so they stay recognizable.
+    vars[name] = TABLES[locale][key] ?? TABLES[DEFAULT_LOCALE][key] ?? key;
   }
   return vars;
 }

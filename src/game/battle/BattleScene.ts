@@ -1,0 +1,921 @@
+import Phaser from 'phaser';
+import { M1_SKIRMISH } from '../../data/maps';
+import { t } from '../../i18n';
+import type { Backend } from '../../services/backend';
+import {
+  applyAction,
+  createBattle,
+  describeEvent,
+  getAvailableActions,
+  getCoverEdges,
+  getReachableTiles,
+  getUnit,
+  getVisibleEnemies,
+  getVisibleTiles,
+  livingEnemies,
+  previewShot,
+  findPath,
+  type Action,
+  type ActionOption,
+  type ActionType,
+  type BattleState,
+  type BattleUnit,
+  type Pos,
+  type ReachableTile,
+  type ShotPreview,
+} from '../../shared/battle';
+import { BACKEND_KEY } from '../scenes/BootScene';
+import { getReduceMotion } from '../settings';
+import { BattleHud, ABILITY_ORDER, type HudModel, type SpeedMode } from './BattleHud';
+import { saveBattle } from './battleSave';
+import { EventPlayer } from './EventPlayer';
+import { EMPTY_OVERLAY, IsoRenderer, standHeight, type OverlayModel } from './IsoRenderer';
+import { stepRotation, type Rotation } from './iso';
+
+export interface BattleSceneData {
+  seed?: number;
+  saved?: BattleState;
+}
+
+type AbilityType = Exclude<ActionType, 'endTurn'>;
+type Mode = 'move' | 'dash' | 'shoot' | 'useItem' | 'revive' | null;
+
+type Pending =
+  | { kind: 'move' | 'dash'; to: Pos; path: Pos[]; ap: number }
+  | { kind: 'shoot' | 'useItem' | 'revive'; targetId: string }
+  | { kind: 'overwatch' | 'hunker' | 'reload' };
+
+const SPEED_KEY = 'battleSpeed';
+const DRAG_THRESHOLD = 10;
+
+const samePos = (a: Pos | null | undefined, b: Pos | null | undefined) =>
+  !!a && !!b && a.x === b.x && a.y === b.y;
+
+/** The playable M1 battle: isometric board, HUD, input state machine and event playback. */
+export class BattleScene extends Phaser.Scene {
+  private state!: BattleState;
+  private visible: boolean[][] = [];
+  private iso!: IsoRenderer;
+  private hud!: BattleHud;
+  private player!: EventPlayer;
+  private backend: Backend | null = null;
+  private zone!: Phaser.GameObjects.Zone;
+
+  private selectedId: string | null = null;
+  private inspectId: string | null = null;
+  private hoverUnitId: string | null = null;
+  private hoverTile: Pos | null = null;
+  private mode: Mode = null;
+  private pending: Pending | null = null;
+  private busy = false;
+  private enemyPhase = false;
+  private rotation: Rotation = 0;
+  private logLines: string[] = [];
+  private logOpen = false;
+  private alive = true;
+  private startData: BattleSceneData = {};
+
+  private dragStart: { x: number; y: number } | null = null;
+  private dragging = false;
+  private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+
+  constructor() {
+    super('Battle');
+  }
+
+  init(data: BattleSceneData): void {
+    this.startData = data ?? {};
+    this.selectedId = null;
+    this.inspectId = null;
+    this.hoverUnitId = null;
+    this.hoverTile = null;
+    this.mode = null;
+    this.pending = null;
+    this.busy = false;
+    this.enemyPhase = false;
+    this.rotation = 0;
+    this.logLines = [];
+    this.alive = true;
+    this.dragStart = null;
+    this.dragging = false;
+  }
+
+  // ------------------------------------------------------------------ setup
+
+  create(): void {
+    this.cameras.main.setBackgroundColor('#0b0f1a');
+    this.backend = (this.registry.get(BACKEND_KEY) as Backend | undefined) ?? null;
+    this.logOpen = this.scale.width >= 900;
+
+    const seedParam = Number(new URLSearchParams(location.search).get('seed'));
+    const seed =
+      this.startData.seed ??
+      (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
+    this.state = this.startData.saved ?? createBattle({ seed, map: M1_SKIRMISH });
+    this.visible = getVisibleTiles(this.state);
+
+    this.iso = new IsoRenderer(this);
+    this.iso.reduceMotion = getReduceMotion();
+    this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
+    this.hud = new BattleHud(this, {
+      onBack: () => this.goBack(),
+      onRotate: () => this.rotate(1),
+      onZoom: () => this.toggleZoom(),
+      onLog: () => this.toggleLog(),
+      onSpeed: () => this.cycleSpeed(),
+      onNext: () => this.selectNext(),
+      onAction: (type) => this.pressAction(type),
+      onDisabledAction: (key) => this.hud.toast(t(key)),
+      onConfirm: () => void this.confirm(),
+      onCancel: () => this.cancel(),
+      onEndTurn: () => void this.endTurn(),
+      onPlayAgain: () => this.scene.restart({ seed: this.randomSeed() }),
+      onResultBack: () => this.scene.start('Title'),
+    });
+    this.player = new EventPlayer(this, this.iso, {
+      speed: () => this.speed,
+      reduceMotion: () => getReduceMotion(),
+      log: (line) => this.pushLog(line),
+      banner: (text) => this.hud.banner(text, getReduceMotion()),
+      alive: () => this.alive,
+    });
+
+    this.iso.build(this.state, this.visible);
+    this.layout();
+    this.bindInput();
+    this.scale.on('resize', this.layout, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.alive = false;
+      this.scale.off('resize', this.layout, this);
+      if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__battle;
+    });
+
+    this.pushLog(t('battle.log.turn_player', { turn: this.state.turn }));
+    if (!this.startData.saved) void this.autosave();
+    // Phones start zoomed in on the squad: a tile is only ~35 px wide when the whole board fits.
+    if (this.scale.width < 600) this.iso.setZoom(2);
+    this.selectFirst();
+    this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
+    this.refresh();
+    if (import.meta.env.DEV) this.installDebugHook();
+  }
+
+  private randomSeed(): number {
+    return (Math.floor(Math.random() * 0xfffffffe) + 1) >>> 0;
+  }
+
+  private get speed(): SpeedMode {
+    return (this.registry.get(SPEED_KEY) as SpeedMode | undefined) ?? 'x1';
+  }
+
+  private layout(): void {
+    const { width: w, height: h } = this.scale;
+    const area = this.hud.layout(w, h);
+    this.zone.setPosition(0, 0).setSize(w, h);
+    this.zone.input?.hitArea.setTo(0, 0, w, h);
+    this.iso.setArea(area.x, area.y, area.w, area.h);
+    this.refresh();
+  }
+
+  private bindInput(): void {
+    const kb = this.input.keyboard;
+    if (kb) {
+      kb.addCapture('TAB,SPACE');
+      this.keys = kb.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
+      kb.on('keydown', (e: KeyboardEvent) => this.onKey(e));
+      kb.on('keyup', (e: KeyboardEvent) => {
+        if (e.code === 'Space') this.hud.holdCancel();
+      });
+    }
+    this.zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      this.dragStart = { x: p.x, y: p.y };
+      this.dragging = false;
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      if (this.hud.resultShown) return;
+      if (dy < 0 && this.iso.zoomLevel === 1) this.setZoom(2);
+      else if (dy > 0 && this.iso.zoomLevel === 2) this.setZoom(1);
+    });
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.repeat && e.code !== 'Tab') return;
+    if (this.hud.resultShown) {
+      if (e.code === 'Escape') this.scene.start('Title');
+      return;
+    }
+    switch (e.code) {
+      case 'Escape':
+        if (
+          this.pending ||
+          this.mode === 'shoot' ||
+          this.mode === 'useItem' ||
+          this.mode === 'revive'
+        )
+          this.cancel();
+        else this.goBack();
+        return;
+      case 'KeyQ':
+        this.rotate(-1);
+        return;
+      case 'KeyE':
+        this.rotate(1);
+        return;
+      case 'KeyZ':
+        this.toggleZoom();
+        return;
+      case 'KeyL':
+        this.toggleLog();
+        return;
+      case 'Tab':
+        this.selectNext();
+        return;
+      case 'Space':
+        this.hud.holdStart();
+        return;
+      case 'Enter':
+      case 'NumpadEnter':
+        void this.confirm();
+        return;
+      default:
+        break;
+    }
+    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
+    if (digit) {
+      const type = ABILITY_ORDER[Number(digit[1]) - 1];
+      if (type) this.pressAction(type);
+    }
+  }
+
+  update(time: number): void {
+    this.iso.update(time);
+    this.hud.tick(this.time.now);
+    if (this.iso.zoomLevel === 2 && this.keys) {
+      const k = this.keys;
+      const dx = (k.A?.isDown ? 1 : 0) - (k.D?.isDown ? 1 : 0);
+      const dy = (k.W?.isDown ? 1 : 0) - (k.S?.isDown ? 1 : 0);
+      if (dx || dy) this.iso.panBy(dx * 8, dy * 8);
+    }
+  }
+
+  // ------------------------------------------------------------------ pointer
+
+  private onPointerMove(p: Phaser.Input.Pointer): void {
+    if (this.dragStart && p.isDown) {
+      const dx = p.x - this.dragStart.x;
+      const dy = p.y - this.dragStart.y;
+      if (!this.dragging && Math.hypot(dx, dy) > DRAG_THRESHOLD) this.dragging = true;
+      if (this.dragging) {
+        this.iso.panBy(p.x - p.prevPosition.x, p.y - p.prevPosition.y);
+      }
+      return;
+    }
+    // Hover (mouse only): same detail as tap-select.
+    if (p.wasTouch || this.busy || this.hud.resultShown) return;
+    const over = this.input.hitTestPointer(p);
+    const onMap = over.includes(this.zone) || over.length === 0;
+    if (!onMap) {
+      this.setHover(null, null);
+      return;
+    }
+    const unit = this.iso.unitAtCanvas(p.x, p.y);
+    this.setHover(this.iso.tileAtCanvas(p.x, p.y), unit?.unitId ?? null);
+  }
+
+  private setHover(tile: Pos | null, unitId: string | null): void {
+    if (samePos(tile, this.hoverTile) && unitId === this.hoverUnitId) return;
+    this.hoverTile = tile;
+    this.hoverUnitId = unitId;
+    this.refresh();
+  }
+
+  private onPointerUp(p: Phaser.Input.Pointer): void {
+    const started = this.dragStart;
+    const wasDrag = this.dragging;
+    this.dragStart = null;
+    this.dragging = false;
+    if (!started || wasDrag || this.busy || this.hud.resultShown) return;
+    this.tap(p.x, p.y);
+  }
+
+  /** A tap or click on the board at canvas coordinates. */
+  private tap(x: number, y: number): void {
+    const unitSprite = this.iso.unitAtCanvas(x, y);
+    if (unitSprite) {
+      const u = getUnit(this.state, unitSprite.unitId);
+      if (u) {
+        this.tapUnit(u);
+        return;
+      }
+    }
+    const tile = this.iso.tileAtCanvas(x, y);
+    if (tile) this.tapTile(tile);
+    else this.clearPending();
+  }
+
+  private tapUnit(u: BattleUnit): void {
+    const sel = this.selected();
+    if (u.team === 'player') {
+      const opts = this.selectedOptions();
+      const targeting = (this.mode === 'useItem' || this.mode === 'revive') && opts;
+      if (targeting && opts.find((o) => o.type === this.mode)?.targets.includes(u.id)) {
+        this.setPendingTarget(this.mode as 'useItem' | 'revive', u.id);
+        return;
+      }
+      if (u.status === 'active' && u.id !== this.selectedId) this.select(u.id);
+      else this.inspectId = u.id;
+      this.refresh();
+      return;
+    }
+    // Enemy: shoot it if the selected soldier can, else just inspect it.
+    this.inspectId = u.id;
+    const shoot = this.selectedOptions()?.find((o) => o.type === 'shoot');
+    if (sel && shoot?.available && shoot.targets.includes(u.id)) {
+      this.mode = 'shoot';
+      this.setPendingTarget('shoot', u.id);
+      return;
+    }
+    this.pending = null;
+    this.refresh();
+  }
+
+  private tapTile(tile: Pos): void {
+    const sel = this.selected();
+    if (!sel || (this.mode !== 'move' && this.mode !== 'dash')) {
+      this.inspectId = null;
+      this.clearPending();
+      return;
+    }
+    const reach = this.reachable().find((r) => r.x === tile.x && r.y === tile.y);
+    if (!reach) {
+      this.clearPending();
+      return;
+    }
+    const pend = this.pending;
+    if (pend && (pend.kind === 'move' || pend.kind === 'dash') && samePos(pend.to, tile)) {
+      void this.confirm();
+      return;
+    }
+    const ap = reach.apCost;
+    const path = findPath(this.state, sel.id, tile, ap);
+    if (!path) return;
+    this.pending = { kind: ap === 2 ? 'dash' : 'move', to: tile, path, ap };
+    this.refresh();
+  }
+
+  // ------------------------------------------------------------------ selection
+
+  private selected(): BattleUnit | null {
+    const u = this.selectedId ? getUnit(this.state, this.selectedId) : undefined;
+    return u && u.team === 'player' && u.status === 'active' ? u : null;
+  }
+
+  private selectedOptions(): ActionOption[] | null {
+    const u = this.selected();
+    return u ? getAvailableActions(this.state, u.id) : null;
+  }
+
+  private select(id: string): void {
+    this.selectedId = id;
+    this.inspectId = null;
+    this.pending = null;
+    const opts = this.selectedOptions();
+    const move = opts?.find((o) => o.type === 'move');
+    this.mode = move?.available ? 'move' : null;
+    if (this.iso.zoomLevel === 2) this.focusSelected();
+  }
+
+  private selectFirst(): void {
+    const soldiers = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    const first = soldiers.find((u) => u.ap > 0) ?? soldiers[0];
+    if (first) this.select(first.id);
+  }
+
+  private selectNext(): void {
+    if (this.busy || this.state.phase !== 'player') return;
+    const soldiers = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    if (soldiers.length === 0) return;
+    const withAp = soldiers.filter((u) => u.ap > 0);
+    const pool = withAp.length > 0 ? withAp : soldiers;
+    const idx = pool.findIndex((u) => u.id === this.selectedId);
+    const next = pool[(idx + 1) % pool.length] as BattleUnit;
+    this.select(next.id);
+    this.refresh();
+  }
+
+  private clearPending(): void {
+    this.pending = null;
+    this.refresh();
+  }
+
+  private cancel(): void {
+    if (this.pending) this.pending = null;
+    else if (this.mode === 'shoot' || this.mode === 'useItem' || this.mode === 'revive') {
+      this.mode = this.selectedOptions()?.find((o) => o.type === 'move')?.available ? 'move' : null;
+    }
+    this.refresh();
+  }
+
+  // ------------------------------------------------------------------ actions
+
+  private pressAction(type: AbilityType): void {
+    if (this.busy || this.state.phase !== 'player') return;
+    const opts = this.selectedOptions();
+    const opt = opts?.find((o) => o.type === type);
+    if (!opts || !opt) {
+      this.hud.toast(t('battle.hint.select'));
+      return;
+    }
+    // Pressing the hotkey of the pending action again confirms it.
+    if (this.pending && this.pending.kind === type && type !== 'move' && type !== 'dash') {
+      void this.confirm();
+      return;
+    }
+    if (!opt.available) {
+      this.hud.toast(t(opt.reasonKey ?? 'battle.error.no_targets'));
+      return;
+    }
+    this.pending = null;
+    switch (type) {
+      case 'move':
+      case 'dash':
+        this.mode = type;
+        break;
+      case 'overwatch':
+      case 'hunker':
+      case 'reload':
+        this.mode = null;
+        this.pending = { kind: type };
+        break;
+      case 'shoot':
+      case 'useItem':
+      case 'revive':
+        this.mode = type;
+        if (opt.targets.length === 1)
+          this.pending = { kind: type, targetId: opt.targets[0] as string };
+        break;
+    }
+    this.refresh();
+  }
+
+  private setPendingTarget(kind: 'shoot' | 'useItem' | 'revive', targetId: string): void {
+    this.pending = { kind, targetId };
+    this.refresh();
+  }
+
+  private pendingToAction(): Action | null {
+    const sel = this.selected();
+    const p = this.pending;
+    if (!sel || !p) return null;
+    switch (p.kind) {
+      case 'move':
+        return { type: 'move', unitId: sel.id, to: p.to };
+      case 'dash':
+        return { type: 'dash', unitId: sel.id, to: p.to };
+      case 'shoot':
+        return { type: 'shoot', unitId: sel.id, targetId: p.targetId };
+      case 'useItem':
+        return { type: 'useItem', unitId: sel.id, item: 'medkit', targetId: p.targetId };
+      case 'revive':
+        return { type: 'revive', unitId: sel.id, targetId: p.targetId };
+      case 'overwatch':
+      case 'hunker':
+      case 'reload':
+        return { type: p.kind, unitId: sel.id };
+    }
+  }
+
+  private async confirm(): Promise<void> {
+    if (this.busy || this.hud.resultShown) return;
+    const action = this.pendingToAction();
+    if (!action) return;
+    this.pending = null;
+    await this.perform(action);
+  }
+
+  private async endTurn(): Promise<void> {
+    if (this.busy || this.state.phase !== 'player') return;
+    this.pending = null;
+    await this.perform({ type: 'endTurn' });
+  }
+
+  /** Apply an action through the engine, play its events, then snap the view to the new state. */
+  private async perform(action: Action): Promise<void> {
+    const before = this.state;
+    const res = applyAction(before, action);
+    if (!res.ok) {
+      this.hud.toast(res.error ? t(res.error.key, res.error.vars) : '');
+      this.refresh();
+      return;
+    }
+    this.busy = true;
+    this.enemyPhase = action.type === 'endTurn';
+    this.hoverTile = null;
+    this.hoverUnitId = null;
+    this.refresh();
+    await this.player.play(before, res.state, res.events);
+    if (!this.alive) return;
+    this.state = res.state;
+    this.visible = getVisibleTiles(this.state);
+    this.iso.setVisibility(this.state, this.visible);
+    this.iso.syncUnits(this.state, this.visible);
+    this.busy = false;
+    this.enemyPhase = false;
+
+    if (this.state.outcome !== 'ongoing') {
+      void this.autosave();
+      this.selectedId = null;
+      this.mode = null;
+      this.refresh();
+      this.showResult();
+      return;
+    }
+    if (action.type === 'endTurn') {
+      void this.autosave();
+      this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
+      this.selectFirst();
+    } else {
+      this.afterAction();
+    }
+    this.refresh();
+  }
+
+  /** Keep the selection useful: if the soldier is spent, hop to the next one with AP. */
+  private afterAction(): void {
+    const sel = this.selected();
+    if (sel && sel.ap > 0) {
+      const opts = this.selectedOptions();
+      this.mode = opts?.find((o) => o.type === 'move')?.available ? 'move' : null;
+      this.pending = null;
+      return;
+    }
+    const next = this.state.units.find(
+      (u) => u.team === 'player' && u.status === 'active' && u.ap > 0,
+    );
+    if (next) this.select(next.id);
+    else {
+      this.mode = null;
+      this.pending = null;
+    }
+  }
+
+  private showResult(): void {
+    const s = this.state;
+    const soldiers = s.units.filter((u) => u.team === 'player');
+    const enemies = s.units.filter((u) => u.team === 'enemy');
+    this.hud.showResult({
+      outcome: s.outcome === 'victory' ? 'victory' : 'defeat',
+      stats: t('battle.result.stats', {
+        turns: s.turn,
+        alive: soldiers.filter((u) => u.status !== 'dead').length,
+        total: soldiers.length,
+        killed: enemies.filter((u) => u.status === 'dead').length,
+        enemies: enemies.length,
+      }),
+    });
+  }
+
+  private async autosave(): Promise<void> {
+    if (!this.backend) return;
+    try {
+      await saveBattle(this.backend, this.state);
+    } catch (err) {
+      console.warn('[battle] autosave failed', err);
+    }
+  }
+
+  private goBack(): void {
+    this.scene.start('Title');
+  }
+
+  // ------------------------------------------------------------------ camera / ui toggles
+
+  private rotate(dir: 1 | -1): void {
+    this.rotation = stepRotation(this.rotation, dir);
+    this.iso.setRotation(this.rotation, this.state, this.visible);
+    if (this.iso.zoomLevel === 2) this.focusSelected();
+    this.refresh();
+  }
+
+  private toggleZoom(): void {
+    this.setZoom(this.iso.zoomLevel === 1 ? 2 : 1);
+  }
+
+  private setZoom(level: 1 | 2): void {
+    this.iso.setZoom(level);
+    if (level === 2) this.focusSelected();
+    this.refresh();
+  }
+
+  private focusSelected(): void {
+    const sel = this.selected();
+    if (!sel) return;
+    this.iso.setZoom(
+      2,
+      this.iso.toWorld(
+        sel.pos.x + 0.5,
+        sel.pos.y + 0.5,
+        standHeight(this.state.grid.tiles[sel.pos.y]?.[sel.pos.x] ?? 'open'),
+      ),
+    );
+  }
+
+  private toggleLog(): void {
+    this.logOpen = !this.logOpen;
+    this.refresh();
+  }
+
+  private cycleSpeed(): void {
+    const order: SpeedMode[] = ['x1', 'x2', 'skip'];
+    const next = order[(order.indexOf(this.speed) + 1) % order.length] as SpeedMode;
+    this.registry.set(SPEED_KEY, next);
+    this.refresh();
+  }
+
+  private pushLog(line: string): void {
+    this.logLines.push(line);
+    this.hud?.appendLog(line);
+  }
+
+  // ------------------------------------------------------------------ derived view state
+
+  private reachable(): ReachableTile[] {
+    const sel = this.selected();
+    if (!sel || this.busy || this.state.phase !== 'player' || sel.ap < 1) return [];
+    if (this.mode !== 'move' && this.mode !== 'dash') return [];
+    const tiles = getReachableTiles(this.state, sel.id, sel.ap >= 2 ? 2 : 1);
+    return this.mode === 'dash' ? tiles.filter((r) => r.apCost === 2) : tiles;
+  }
+
+  /** What the current hover would do, shown like a tap-select preview but without a Confirm. */
+  private hoverPending(): Pending | null {
+    const sel = this.selected();
+    if (!sel || this.busy) return null;
+    if (this.hoverUnitId) {
+      const target = getUnit(this.state, this.hoverUnitId);
+      const shoot = this.selectedOptions()?.find((o) => o.type === 'shoot');
+      if (target?.team === 'enemy' && shoot?.available && shoot.targets.includes(target.id)) {
+        return { kind: 'shoot', targetId: target.id };
+      }
+    }
+    const tile = this.hoverTile;
+    if (tile && (this.mode === 'move' || this.mode === 'dash')) {
+      const reach = this.reachable().find((r) => r.x === tile.x && r.y === tile.y);
+      if (reach) {
+        const path = findPath(this.state, sel.id, tile, reach.apCost);
+        if (path)
+          return { kind: reach.apCost === 2 ? 'dash' : 'move', to: tile, path, ap: reach.apCost };
+      }
+    }
+    return null;
+  }
+
+  private coverCounts(pos: Pos): { full: number; half: number } {
+    const edges = getCoverEdges(this.state.grid, pos);
+    const vals = Object.values(edges);
+    return {
+      full: vals.filter((v) => v === 'full').length,
+      half: vals.filter((v) => v === 'half').length,
+    };
+  }
+
+  private describePending(p: Pending): string {
+    const sel = this.selected();
+    const lines: string[] = [];
+    switch (p.kind) {
+      case 'move':
+      case 'dash': {
+        lines.push(
+          t(p.kind === 'move' ? 'battle.confirm.move' : 'battle.confirm.dash', {
+            tiles: p.path.length,
+            ap: p.ap,
+          }),
+        );
+        const c = this.coverCounts(p.to);
+        if (c.full + c.half === 0) lines.push(t('battle.preview.cover_none'));
+        if (c.full > 0) lines.push(t('battle.preview.cover_full', { n: c.full }));
+        if (c.half > 0) lines.push(t('battle.preview.cover_half', { n: c.half }));
+        break;
+      }
+      case 'shoot': {
+        const target = getUnit(this.state, p.targetId);
+        if (!sel || !target) break;
+        const prev = previewShot(this.state, sel.id, target.id);
+        lines.push(
+          t('battle.preview.title', { unit: sel.callsign ?? '', target: t(target.nameKey) }),
+        );
+        if (prev) lines.push(...this.shotLines(prev));
+        lines.push(t('battle.confirm.ends_turn'));
+        break;
+      }
+      case 'overwatch':
+      case 'hunker':
+        lines.push(t(`battle.confirm.${p.kind}`));
+        break;
+      case 'reload':
+        lines.push(t('battle.confirm.reload'));
+        break;
+      case 'useItem':
+      case 'revive': {
+        const target = getUnit(this.state, p.targetId);
+        lines.push(t(`battle.confirm.${p.kind}`, { target: target?.callsign ?? '' }));
+        break;
+      }
+    }
+    return lines.join('\n');
+  }
+
+  private shotLines(p: ShotPreview): string[] {
+    const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+    const lines = [
+      t('battle.preview.chances', { hit: p.hit, crit: p.crit, min: p.damageMin, max: p.damageMax }),
+    ];
+    for (const m of p.breakdown)
+      lines.push(t('battle.preview.mod', { name: t(m.key), value: sign(m.value) }));
+    lines.push(
+      t('battle.preview.crit_mods', {
+        list: p.critBreakdown
+          .map((m) => t('battle.preview.mod', { name: t(m.key), value: sign(m.value) }))
+          .join(', '),
+      }),
+    );
+    return lines;
+  }
+
+  private hint(): string | null {
+    if (this.busy || this.state.phase !== 'player') return null;
+    if (!this.selected()) return t('battle.hint.select');
+    switch (this.mode) {
+      case 'move':
+      case 'dash':
+        return t('battle.hint.move');
+      case 'shoot':
+        return t('battle.hint.shoot');
+      case 'useItem':
+        return t('battle.hint.heal');
+      case 'revive':
+        return t('battle.hint.revive');
+      default:
+        return null;
+    }
+  }
+
+  // ------------------------------------------------------------------ refresh
+
+  private refresh(): void {
+    if (!this.hud || !this.iso) return;
+    const state = this.state;
+    const sel = this.selected();
+    const options = this.busy ? null : this.selectedOptions();
+    const hoverP = this.pending ? null : this.hoverPending();
+    const shown = this.pending ?? hoverP;
+
+    const overlay: OverlayModel = { ...EMPTY_OVERLAY, coverTiles: [], targets: [], reachable: [] };
+    if (sel && !this.busy) {
+      overlay.selected = sel.pos;
+      overlay.coverTiles.push(sel.pos);
+      overlay.reachable = this.reachable();
+      if (this.mode === 'shoot' || this.mode === 'useItem' || this.mode === 'revive') {
+        const opt = options?.find((o) => o.type === this.mode);
+        const pickedId =
+          this.pending && 'targetId' in this.pending
+            ? this.pending.targetId
+            : hoverP && 'targetId' in hoverP
+              ? hoverP.targetId
+              : null;
+        for (const id of opt?.targets ?? []) {
+          const u = getUnit(state, id);
+          if (u) {
+            overlay.targets.push({
+              pos: u.pos,
+              kind: this.mode === 'shoot' ? 'attack' : this.mode === 'useItem' ? 'heal' : 'revive',
+              picked: id === pickedId,
+            });
+          }
+        }
+      }
+      if (shown && (shown.kind === 'move' || shown.kind === 'dash')) {
+        overlay.path = [sel.pos, ...shown.path];
+        overlay.dest = shown.to;
+        overlay.coverTiles.push(shown.to);
+      }
+      if (shown && 'targetId' in shown) {
+        const tu = getUnit(state, shown.targetId);
+        if (tu && !overlay.targets.some((x) => samePos(x.pos, tu.pos))) {
+          overlay.targets.push({
+            pos: tu.pos,
+            kind: shown.kind === 'shoot' ? 'attack' : 'heal',
+            picked: true,
+          });
+        }
+      }
+      if (
+        this.hoverTile &&
+        !this.pending &&
+        overlay.reachable.some((r) => samePos(r, this.hoverTile))
+      ) {
+        overlay.hover = this.hoverTile;
+      }
+    }
+    this.iso.drawOverlay(overlay);
+    this.iso.setPulse(
+      sel && !this.busy
+        ? {
+            pos: sel.pos,
+            z: standHeight(state.grid.tiles[sel.pos.y]?.[sel.pos.x] ?? 'open'),
+            color: 0xf2b84b,
+          }
+        : null,
+    );
+
+    const inspect =
+      (this.hoverUnitId && getUnit(state, this.hoverUnitId)) ||
+      (this.inspectId && getUnit(state, this.inspectId)) ||
+      sel;
+    const visibleEnemy = (u: BattleUnit) =>
+      u.team === 'player' || getVisibleEnemies(state).some((e) => e.id === u.id);
+    const shownUnit = inspect && visibleEnemy(inspect) ? inspect : sel;
+    const model: HudModel = {
+      turn: state.turn,
+      phase: this.enemyPhase ? 'enemy' : state.phase,
+      enemiesLeft: livingEnemies(state).length,
+      unit: shownUnit ?? null,
+      unitIsSelected: !!shownUnit && shownUnit.id === this.selectedId,
+      options,
+      activeAction:
+        this.pending &&
+        'kind' in this.pending &&
+        this.pending.kind !== 'move' &&
+        this.pending.kind !== 'dash'
+          ? (this.pending.kind as ActionType)
+          : this.mode,
+      detail: shown ? this.describePending(shown) : this.hint(),
+      hasPending: !!this.pending && !this.busy,
+      busy: this.busy,
+      speed: this.speed,
+      zoom: this.iso.zoomLevel,
+      logOpen: this.logOpen,
+    };
+    this.hud.update(model);
+  }
+
+  // ------------------------------------------------------------------ dev hook
+
+  private installDebugHook(): void {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the dev hook getters need the scene
+    const scene = this;
+    (window as unknown as Record<string, unknown>).__battle = {
+      scene,
+      get state() {
+        return scene.state;
+      },
+      get busy() {
+        return scene.busy;
+      },
+      get mode() {
+        return scene.mode;
+      },
+      get pending() {
+        return scene.pending;
+      },
+      get selectedId() {
+        return scene.selectedId;
+      },
+      /** Canvas (page) coordinates of a tile's centre. */
+      tilePoint(x: number, y: number) {
+        const z = standHeight(scene.state.grid.tiles[y]?.[x] ?? 'open');
+        return scene.iso.toCanvas(x + 0.5, y + 0.5, z);
+      },
+      unitPoint(id: string) {
+        const s = scene.iso.sprites.get(id);
+        if (!s) return null;
+        const p = scene.iso.toCanvas(s.gx, s.gy, s.gz);
+        return { x: p.x, y: p.y - 18 * scene.iso.scale };
+      },
+      hud: () => scene.hud.debugRects(),
+      setSpeed(mode: SpeedMode) {
+        scene.registry.set(SPEED_KEY, mode);
+        scene.refresh();
+      },
+      /** Visual check of the result panel: mark one side as wiped out. */
+      finish(outcome: 'victory' | 'defeat') {
+        const st = structuredClone(scene.state);
+        for (const u of st.units)
+          if (u.team === (outcome === 'victory' ? 'enemy' : 'player')) u.status = 'dead';
+        st.outcome = outcome;
+        st.phase = 'ended';
+        scene.state = st;
+        scene.visible = getVisibleTiles(st);
+        scene.iso.setVisibility(st, scene.visible);
+        scene.iso.syncUnits(st, scene.visible);
+        scene.refresh();
+        scene.showResult();
+      },
+      visibleEnemies: () => getVisibleEnemies(scene.state).map((u) => u.id),
+      describe: (events: Parameters<typeof describeEvent>[1][]) =>
+        events.map((e) => describeEvent(scene.state, e, t)),
+    };
+  }
+}
