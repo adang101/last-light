@@ -8,8 +8,8 @@ import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
 import { BACKEND_KEY } from './BootScene';
 import { renderTitleArt } from '../art/titleArt';
-import { putCanvas } from '../art/textures';
 import { Ambience } from '../battle/Ambience';
+import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_MONO, FONT_STENCIL } from '../ui/theme';
 
@@ -25,8 +25,6 @@ export class TitleScene extends Phaser.Scene {
   private motionButton!: Button;
   private langButtons = new Map<Locale, Button>();
   private savedBattle: BattleState | null = null;
-  private art: Phaser.GameObjects.Image | null = null;
-  private artKey = '';
   private artSize = { w: 0, h: 0 };
   private ambience!: Ambience;
 
@@ -36,7 +34,6 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     setupCamera(this);
-    this.cameras.main.setBackgroundColor(COLORS.background);
     const dpr = DPR;
     const text = (color: string) =>
       this.add
@@ -44,7 +41,6 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setResolution(dpr);
 
-    this.art = this.add.image(0, 0, '__DEFAULT').setOrigin(0, 0).setDepth(-10);
     this.ambience = new Ambience(this, getReduceMotion(), 30);
     this.title = text('#ffe2a8');
     this.title.setFontFamily(FONT_STENCIL).setOrigin(0.5, 0);
@@ -155,11 +151,7 @@ export class TitleScene extends Phaser.Scene {
           ? (this.textures.get(key).getSourceImage() as HTMLCanvasElement)
           : null;
       };
-      const key = `title_art_${w}x${h}`;
-      putCanvas(this, key, renderTitleArt(w, h, DPR, sheet));
-      this.art?.setTexture(key).setDisplaySize(w, h);
-      if (this.artKey) this.textures.remove(this.artKey);
-      this.artKey = key;
+      setBackdropCanvas(renderTitleArt(w, h, backdropDpr(), sheet));
     }
     this.ambience.resize(w, h);
     const portrait = h > w;

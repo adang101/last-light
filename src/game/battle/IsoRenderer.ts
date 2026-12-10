@@ -9,7 +9,15 @@ import {
   type ReachableTile,
   type TileType,
 } from '../../shared/battle';
-import { renderBlock, renderFog, renderGround, renderSky, renderVignette } from '../art/envArt';
+import {
+  drawFog,
+  renderBlock,
+  renderGround,
+  renderSkyVignette,
+  type GroundArt,
+} from '../art/envArt';
+import { ctx2d, makeCanvas } from '../art/draw';
+import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
 import { FONT_STENCIL } from '../ui/theme';
@@ -76,14 +84,10 @@ export const EMPTY_OVERLAY: OverlayModel = {
   coverTiles: [],
 };
 
-const DEPTH_BACKDROP = -3000;
 const DEPTH_GROUND = -1000;
-const DEPTH_FOG = -990;
 const DEPTH_OVERLAY_LOW = -500;
 const DEPTH_OVERLAY = 9000;
 const DEPTH_FX = 20000;
-/** Depth of the full-screen vignette: above the world, below the HUD (depth 1000). */
-export const DEPTH_VIGNETTE = 900;
 
 const BLUE = 0x4cb4ff;
 const BLUE_LIGHT = 0xa8dcff;
@@ -110,15 +114,13 @@ export class IsoRenderer {
   private grid: Grid | null = null;
   private visible: boolean[][] = [];
   private readonly ground: Phaser.GameObjects.Image;
-  private readonly fog: Phaser.GameObjects.Image;
   private readonly overlay: Phaser.GameObjects.Graphics;
   private readonly overlayLow: Phaser.GameObjects.Graphics;
   private readonly pulse: Phaser.GameObjects.Graphics;
   private blocks: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
   private groundKey = '';
-  private fogKey = '';
-  private backdrop: Phaser.GameObjects.Image | null = null;
-  private vignette: Phaser.GameObjects.Image | null = null;
+  private groundArt: GroundArt | null = null;
+  private fogSig = '';
   private backdropSize = { w: 0, h: 0 };
   private area = { x: 0, y: 0, w: 100, h: 100 };
   /** World-pixel point shown at the centre of the board area. */
@@ -134,39 +136,20 @@ export class IsoRenderer {
       .setOrigin(0, 0)
       .setDepth(DEPTH_GROUND)
       .setVisible(false);
-    this.fog = scene.add
-      .image(0, 0, '__DEFAULT')
-      .setOrigin(0, 0)
-      .setDepth(DEPTH_FOG)
-      .setVisible(false);
     this.overlayLow = scene.add.graphics().setDepth(DEPTH_OVERLAY_LOW);
     this.overlay = scene.add.graphics().setDepth(DEPTH_OVERLAY);
     this.pulse = scene.add.graphics().setDepth(DEPTH_OVERLAY + 1);
-    this.world.add([this.ground, this.fog, this.overlayLow, this.overlay, this.pulse]);
+    this.world.add([this.ground, this.overlayLow, this.overlay, this.pulse]);
   }
 
   // ---------------------------------------------------------------- backdrop
 
-  /** (Re)build the sky behind the board and the vignette over it for a viewport size (CSS px). */
+  /** (Re)build the static sky layer (DOM canvas behind the transparent game canvas) for a viewport. */
   setBackdrop(w: number, h: number): void {
     if (w === this.backdropSize.w && h === this.backdropSize.h) return;
     this.backdropSize = { w, h };
-    const sky = putCanvas(this.scene, 'bg_sky', renderSky(w, h, DPR));
-    const vig = putCanvas(this.scene, 'bg_vignette', renderVignette(w, h, DPR));
-    void sky;
-    void vig;
-    if (!this.backdrop) {
-      this.backdrop = this.scene.add.image(0, 0, 'bg_sky').setOrigin(0, 0).setDepth(DEPTH_BACKDROP);
-      this.vignette = this.scene.add
-        .image(0, 0, 'bg_vignette')
-        .setOrigin(0, 0)
-        .setDepth(DEPTH_VIGNETTE);
-    } else {
-      this.backdrop.setTexture('bg_sky');
-      this.vignette?.setTexture('bg_vignette');
-    }
-    this.backdrop.setDisplaySize(w, h);
-    this.vignette?.setDisplaySize(w, h);
+    const dpr = backdropDpr();
+    setBackdropCanvas(renderSkyVignette(w, h, dpr));
   }
 
   // ---------------------------------------------------------------- board
@@ -212,16 +195,9 @@ export class IsoRenderer {
     const rot = this.rotation;
     const dims = this.dims;
     const tiles = grid.tiles as TileType[][];
-    const art = renderGround(tiles, rot, dims, tileHeight);
-    const gkey = `ground_${++this.seq}`;
-    putCanvas(this.scene, gkey, art.canvas);
-    this.ground
-      .setTexture(gkey)
-      .setScale(1 / art.scale)
-      .setPosition(art.x, art.y)
-      .setVisible(true);
-    if (this.groundKey) this.scene.textures.remove(this.groundKey);
-    this.groundKey = gkey;
+    this.groundArt = renderGround(tiles, rot, dims, tileHeight);
+    this.fogSig = '';
+    this.ground.setVisible(true);
 
     for (const b of this.blocks) b.img.destroy();
     this.blocks = [];
@@ -273,34 +249,37 @@ export class IsoRenderer {
 
   private redrawFog(): void {
     if (!this.grid) return;
-    const anyFog = this.visible.some((row) => row.some((v) => !v));
     for (const b of this.blocks) {
       const vis = this.visible[b.y]?.[b.x] ?? true;
       if (vis) b.img.clearTint();
       else b.img.setTint(0x7a82a8);
     }
-    if (!anyFog) {
-      this.fog.setVisible(false);
-      return;
-    }
-    const maxH = 0.4;
-    const art = renderFog(
-      this.visible,
-      this.rotation,
-      this.dims,
-      (x, y) =>
+    // Fog is baked into the single ground texture (no extra full-board quad per frame), and only
+    // rebuilt when what is visible (or the rotation) actually changed.
+    const art = this.groundArt;
+    if (!art) return;
+    const sig = `${this.rotation}|${this.visible.map((r) => r.map((v) => (v ? 1 : 0)).join('')).join('/')}`;
+    if (sig === this.fogSig) return;
+    this.fogSig = sig;
+    let canvas = art.canvas;
+    if (this.visible.some((row) => row.some((v) => !v))) {
+      canvas = makeCanvas(art.canvas.width, art.canvas.height);
+      const ctx = ctx2d(canvas);
+      ctx.drawImage(art.canvas, 0, 0);
+      ctx.scale(art.scale, art.scale);
+      ctx.translate(-art.x, -art.y);
+      drawFog(ctx, this.visible, this.rotation, this.dims, (x, y) =>
         this.heightAt(x, y) > 0 && this.grid?.tiles[y]?.[x] === 'high' ? this.heightAt(x, y) : 0,
-      maxH,
-    );
-    const fkey = `fog_${++this.seq}`;
-    putCanvas(this.scene, fkey, art.canvas);
-    this.fog
-      .setTexture(fkey)
+      );
+    }
+    const gkey = `ground_${++this.seq}`;
+    putCanvas(this.scene, gkey, canvas);
+    this.ground
+      .setTexture(gkey)
       .setScale(1 / art.scale)
-      .setPosition(art.x, art.y)
-      .setVisible(true);
-    if (this.fogKey) this.scene.textures.remove(this.fogKey);
-    this.fogKey = fkey;
+      .setPosition(art.x, art.y);
+    if (this.groundKey) this.scene.textures.remove(this.groundKey);
+    this.groundKey = gkey;
   }
 
   // ---------------------------------------------------------------- units
@@ -319,6 +298,48 @@ export class IsoRenderer {
       s.setAlpha(1);
     }
     this.placeAll();
+  }
+
+  private emphasis = new Set<string>();
+
+  /** Units whose overlay is always shown in full (selected, hovered, targeted). */
+  setEmphasis(ids: (string | null)[]): void {
+    this.emphasis = new Set(ids.filter((i): i is string => !!i));
+  }
+
+  /**
+   * Keep unit badges and health bars readable when units are close: front-most and emphasised units
+   * keep a full overlay at the default spot; a unit whose overlay would overlap an already placed one
+   * first shrinks to a compact pip, then steps upward until it is clear. Overlays live inside their
+   * unit's container, so they share its depth and its visibility exactly.
+   */
+  private declutter(): void {
+    const live: UnitSprite[] = [];
+    for (const s of this.sprites.values()) if (s.visible && s.status === 'active') live.push(s);
+    live.sort(
+      (a, b) =>
+        Number(this.emphasis.has(b.unitId)) - Number(this.emphasis.has(a.unitId)) ||
+        b.depth - a.depth,
+    );
+    const placed: { l: number; r: number; t: number; b: number }[] = [];
+    const hit = (q: { l: number; r: number; t: number; b: number }) =>
+      placed.some((p) => q.l < p.r && q.r > p.l && q.t < p.b && q.b > p.t);
+    for (const s of live) {
+      const full = this.emphasis.has(s.unitId);
+      let compact = false;
+      let dy = 0;
+      let q = s.overlayRect(compact, dy);
+      if (hit(q) && !full) {
+        compact = true;
+        q = s.overlayRect(compact, dy);
+        while (hit(q) && dy < 30) {
+          dy += 6;
+          q = s.overlayRect(compact, dy);
+        }
+      }
+      placed.push(q);
+      s.setOverlayLayout(compact, dy);
+    }
   }
 
   placeAll(): void {
@@ -775,6 +796,7 @@ export class IsoRenderer {
         .lineStyle(3, pt.color, 0.4 + 0.6 * k)
         .strokeEllipse(c.x, c.y, 40 + k * 8, 20 + k * 4);
     }
+    this.declutter();
     this.world.sort('depth');
   }
 

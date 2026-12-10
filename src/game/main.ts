@@ -5,7 +5,6 @@ import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { DPR } from './ui/display';
 import { loadFonts } from './ui/fonts';
-import { COLORS } from './ui/theme';
 
 const LOCALE_STORAGE_KEY = 'lastlight.locale';
 
@@ -48,7 +47,7 @@ async function start(): Promise<void> {
   const game = new Phaser.Game({
     type: forceCanvas ? Phaser.CANVAS : Phaser.AUTO, // WebGL, falling back to Canvas
     parent: 'game',
-    backgroundColor: COLORS.background,
+    transparent: true, // the sky is a static layer behind the canvas (ui/backdrop.ts)
     scale: {
       mode: Phaser.Scale.NONE, // sized by hand below: canvas = CSS size x DPR, shown at 1/DPR
       width: w * DPR,

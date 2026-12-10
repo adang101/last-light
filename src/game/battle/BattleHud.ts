@@ -384,7 +384,7 @@ export class BattleHud {
     this.zoomBtn.setPosition(pad, topH + 8 + 48 + 6);
 
     // Log panel
-    const logW = this.wide ? 320 : w - pad * 2;
+    const logW = this.wide ? 272 : w - pad * 2;
     const logH = this.wide ? 260 : Math.min(220, h * 0.28);
     this.logBg.setPosition(w - pad - logW, topH + 6).setSize(logW, logH);
     this.logBg.input?.hitArea.setTo(0, 0, logW, logH);
@@ -406,10 +406,32 @@ export class BattleHud {
     this.againBtn.setPosition(w / 2 - 120, h / 2 + 10);
     this.resultBackBtn.setPosition(w / 2 - 120, h / 2 + 80);
 
-    this.mapArea = { x: 0, y: topH, w: mapW, h: bottomTop - topH - 4 };
+    // On wide screens an open log takes its own column so it never covers the board.
+    const boardW = this.wide && this.logOpen ? this.logBg.x - 6 : mapW;
+    this.mapArea = { x: 0, y: topH, w: boardW, h: bottomTop - topH - 4 };
     this.applyLogVisibility();
     if (this.model) this.update(this.model);
     return this.mapArea;
+  }
+
+  /** Open or close the log column; the caller re-runs layout() to refit the board. */
+  setLogOpen(open: boolean): void {
+    this.logOpen = open;
+  }
+
+  /** Screen rectangles of HUD panels floating over the map (detail card, and the log when it overlays). */
+  avoidRects(): Rect[] {
+    const r: Rect[] = [];
+    if (this.detailBg.visible)
+      r.push({
+        x: this.detailBg.x,
+        y: this.detailBg.y,
+        w: this.detailBg.width,
+        h: this.detailBg.height,
+      });
+    if (this.logOpen)
+      r.push({ x: this.logBg.x, y: this.logBg.y, w: this.logBg.width, h: this.logBg.height });
+    return r;
   }
 
   private detailAnchor = { x: 8, bottom: 300, w: 300 };

@@ -25,8 +25,16 @@ import {
   type ShotPreview,
 } from '../../shared/battle';
 import { BACKEND_KEY } from '../scenes/BootScene';
-import { getBattleSpeed, getReduceMotion, setBattleSpeed } from '../settings';
-import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
+import { getBattleSpeed, getReduceMotion, setBattleSpeed, setQuality } from '../settings';
+import {
+  DPR,
+  DPR_FORCED,
+  DPR_STEPS,
+  applyDpr,
+  pointerXY,
+  setupCamera,
+  viewSize,
+} from '../ui/display';
 import { Ambience } from './Ambience';
 import { TargetReadout } from './TargetReadout';
 import { BattleHud, ABILITY_ORDER, type HudModel, type SpeedMode } from './BattleHud';
@@ -116,7 +124,6 @@ export class BattleScene extends Phaser.Scene {
 
   create(): void {
     setupCamera(this);
-    this.cameras.main.setBackgroundColor('#0a0d18');
     this.backend = (this.registry.get(BACKEND_KEY) as Backend | undefined) ?? null;
     this.logOpen = viewSize(this).w >= 900;
 
@@ -155,6 +162,8 @@ export class BattleScene extends Phaser.Scene {
       alive: () => this.alive,
     });
 
+    this.readout.setAvoid(() => this.hud.avoidRects());
+    this.hud.setLogOpen(this.logOpen);
     this.iso.build(this.state, this.visible);
     this.layout();
     this.bindInput();
@@ -277,9 +286,47 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  // Automatic quality fallback: sample FPS for ~3 s; under 28 fps step the backing-store scale down
+  // (2 -> 1.5 -> 1), drop ambience, remember the choice, and sample again at the new level.
+  private qSince = 0;
+  private qFrames = 0;
+  private qDone = DPR_FORCED || new URLSearchParams(location.search).get('autoquality') === '0';
+
+  private sampleQuality(time: number): void {
+    if (this.qDone) return;
+    if (document.hidden) {
+      this.qSince = 0;
+      return;
+    }
+    if (this.qSince === 0) {
+      this.qSince = time;
+      this.qFrames = 0;
+      return;
+    }
+    this.qFrames++;
+    const dt = time - this.qSince;
+    if (dt < 3000) return;
+    const fps = (this.qFrames * 1000) / dt;
+    this.qSince = 0;
+    if (fps >= 28) {
+      this.qDone = true;
+      return;
+    }
+    const lower = DPR_STEPS.find((s) => s < DPR - 0.01);
+    this.ambience.disable();
+    if (lower === undefined) {
+      setQuality({ dpr: DPR, ambience: false });
+      this.qDone = true;
+      return;
+    }
+    applyDpr(this.game, lower);
+    setQuality({ dpr: lower, ambience: false });
+  }
+
   update(time: number): void {
     this.iso.update(time);
     this.ambience.update(time);
+    this.sampleQuality(time);
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);
     if (this.iso.zoomLevel === 2 && this.keys) {
@@ -695,7 +742,8 @@ export class BattleScene extends Phaser.Scene {
 
   private toggleLog(): void {
     this.logOpen = !this.logOpen;
-    this.refresh();
+    this.hud.setLogOpen(this.logOpen);
+    this.layout();
   }
 
   private cycleSpeed(): void {
@@ -892,6 +940,15 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.iso.drawOverlay(overlay);
+    this.iso.setEmphasis([
+      this.selectedId,
+      this.hoverUnitId,
+      ...overlay.targets
+        .filter((x) => x.picked)
+        .map(
+          (x) => state.units.find((u) => u.status !== 'dead' && samePos(u.pos, x.pos))?.id ?? null,
+        ),
+    ]);
     const shootShown = sel && shown && shown.kind === 'shoot' ? shown : null;
     const prevShot = sel && shootShown ? previewShot(state, sel.id, shootShown.targetId) : null;
     if (shootShown && prevShot) this.readout.show(shootShown.targetId, prevShot);

@@ -49,3 +49,31 @@ export function setBattleSpeed(speed: BattleSpeed): void {
 export function isTouchPrimary(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }
+
+/** Render quality chosen by the automatic FPS fallback (persisted so the next visit starts there). */
+export interface QualitySetting {
+  dpr: number;
+  ambience: boolean;
+}
+const QUALITY_KEY = 'lastlight.quality';
+
+export function getQuality(): QualitySetting | null {
+  try {
+    const raw = localStorage.getItem(QUALITY_KEY);
+    if (!raw) return null;
+    const q = JSON.parse(raw) as Partial<QualitySetting>;
+    const dpr = Number(q.dpr);
+    if (!Number.isFinite(dpr) || dpr < 1 || dpr > 3) return null;
+    return { dpr, ambience: q.ambience !== false };
+  } catch {
+    return null;
+  }
+}
+
+export function setQuality(q: QualitySetting): void {
+  try {
+    localStorage.setItem(QUALITY_KEY, JSON.stringify(q));
+  } catch {
+    /* storage unavailable */
+  }
+}

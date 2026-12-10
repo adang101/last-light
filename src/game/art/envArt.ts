@@ -473,20 +473,14 @@ export function renderGround(
   return { canvas, scale: S, x: b.minX, y: b.minY };
 }
 
-/** Fog layer: dark tint plus a dot on every tile the squad cannot see. Drawn at a modest resolution. */
-export function renderFog(
+/** Draw the fog (dark tint plus a dot on every tile the squad cannot see) into a world-space context. */
+export function drawFog(
+  ctx: CanvasRenderingContext2D,
   visible: readonly (readonly boolean[])[],
   rot: Rotation,
   dims: GridDims,
   heightOf: (x: number, y: number) => number,
-  maxHeightLevels: number,
-): GroundArt {
-  const b = groundBounds(rot, dims, maxHeightLevels);
-  const S = 1.5;
-  const canvas = makeCanvas((b.maxX - b.minX) * S, (b.maxY - b.minY) * S);
-  const ctx = ctx2d(canvas);
-  ctx.scale(S, S);
-  ctx.translate(-b.minX, -b.minY);
+): void {
   for (let y = 0; y < dims.h; y++) {
     for (let x = 0; x < dims.w; x++) {
       if (visible[y]?.[x] ?? true) continue;
@@ -499,7 +493,6 @@ export function renderFog(
       ctx.fillRect(c[0] - 1, c[1] - 1, 2, 2);
     }
   }
-  return { canvas, scale: S, x: b.minX, y: b.minY };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -892,6 +885,13 @@ export function renderSky(w: number, h: number, dpr: number): HTMLCanvasElement 
   ctx.restore();
   ridge(ctx, w, h * 0.8, h * 0.07, 5, 'rgba(48,22,44,0.9)');
   ridge(ctx, w, h * 0.9, h * 0.06, 11, 'rgba(24,12,28,0.95)');
+  return c;
+}
+
+/** Sky with the vignette baked in (one static layer). */
+export function renderSkyVignette(w: number, h: number, dpr: number): HTMLCanvasElement {
+  const c = renderSky(w, h, dpr);
+  ctx2d(c).drawImage(renderVignette(w, h, dpr), 0, 0);
   return c;
 }
 

@@ -20,6 +20,7 @@ export class TargetReadout {
   private readonly sub: Phaser.GameObjects.Text;
   private targetId: string | null = null;
   private bounds = { x: 0, y: 0, w: 400, h: 400 };
+  private avoid: () => { x: number; y: number; w: number; h: number }[] = () => [];
 
   constructor(scene: Phaser.Scene) {
     const res = Math.max(2, DPR * 1.5);
@@ -66,6 +67,11 @@ export class TargetReadout {
     this.bounds = { x, y, w, h };
   }
 
+  /** Provide HUD panels the readout must not sit on. */
+  setAvoid(fn: () => { x: number; y: number; w: number; h: number }[]): void {
+    this.avoid = fn;
+  }
+
   show(targetId: string, p: ShotPreview): void {
     this.targetId = targetId;
     this.label.setText(t('battle.readout.hit'));
@@ -107,6 +113,16 @@ export class TargetReadout {
       this.bounds.y + 4,
       Math.max(this.bounds.y + 4, this.bounds.y + this.bounds.h - h - 4),
     );
-    this.root.setPosition(Math.round(x), Math.round(y));
+    // Slide clear of HUD panels (try above, then below, the panel; stay inside the board area).
+    let px = x;
+    for (const r of this.avoid()) {
+      if (px + w <= r.x || px >= r.x + r.w || y + h <= r.y || y >= r.y + r.h) continue;
+      const above = r.y - h - 4;
+      const below = r.y + r.h + 4;
+      if (above >= this.bounds.y + 4) y = above;
+      else if (below + h <= this.bounds.y + this.bounds.h) y = below;
+      else px = Math.max(this.bounds.x + 4, r.x - w - 4);
+    }
+    this.root.setPosition(Math.round(px), Math.round(y));
   }
 }

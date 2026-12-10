@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ambienceAllowed, ambienceCount } from '../ui/display';
 
 interface Mote {
   img: Phaser.GameObjects.Image;
@@ -20,11 +21,12 @@ export class Ambience {
   private w = 0;
   private h = 0;
   private last = 0;
-  private readonly enabled: boolean;
+  private enabled: boolean;
 
   constructor(scene: Phaser.Scene, reduceMotion: boolean, count = 26) {
-    this.enabled = !reduceMotion;
+    this.enabled = !reduceMotion && ambienceAllowed();
     if (!this.enabled) return;
+    count = ambienceCount(Math.min(count, 18));
     for (let i = 0; i < count; i++) {
       const ember = i % 5 === 0;
       const size = ember ? 0.05 + Math.random() * 0.04 : 0.07 + Math.random() * 0.12;
@@ -45,6 +47,13 @@ export class Ambience {
         ember,
       });
     }
+  }
+
+  /** Drop every mote (quality fallback). */
+  disable(): void {
+    this.enabled = false;
+    for (const m of this.motes) m.img.destroy();
+    this.motes.length = 0;
   }
 
   resize(w: number, h: number): void {

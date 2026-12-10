@@ -92,6 +92,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private readonly glyph: Phaser.GameObjects.Text;
   private readonly bob: boolean;
   private lastRot: Rotation = 0;
+  private compact = false;
+  private overlayDy = 0;
 
   constructor(scene: Phaser.Scene, unit: BattleUnit) {
     super(scene, 0, 0);
@@ -222,17 +224,35 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   redraw(): void {
     const downed = this.status === 'downed';
     this.figure.setAngle(downed ? 84 : 0).setAlpha(downed ? 0.88 : 1);
+    // A downed body lies on its side: centre it on the tile marker instead of pivoting about the feet.
+    this.figure.x = downed ? -HEAD_TOP[this.kind] * 0.45 : 0;
     this.glow.setVisible(this.team === 'enemy' && this.status === 'active');
     this.bubble.setVisible(this.maxShield > 0 && this.shield > 0 && this.status === 'active');
     this.drawStatus();
     this.drawBars();
     this.glyph.setText(this.status === 'active' ? t(`battle.glyph.${this.defId}`) : '');
-    const y = this.barY();
-    this.glyph.setPosition(-16 - 8, y + 2);
   }
 
   private barY(): number {
-    return -(HEAD_TOP[this.kind] + 9);
+    return -(HEAD_TOP[this.kind] + 9) - this.overlayDy;
+  }
+
+  /** Container-local bounds of the badge and bars for a layout (used by the declutter pass). */
+  overlayRect(compact: boolean, dy: number): { l: number; r: number; t: number; b: number } {
+    const y = -(HEAD_TOP[this.kind] + 9) - dy + this.y;
+    const x = this.x;
+    return compact
+      ? { l: x - 18, r: x + 12, t: y - 2, b: y + 7 }
+      : { l: x - 27, r: x + 23, t: y - (this.maxShield > 0 ? 6 : 3), b: y + 9 };
+  }
+
+  /** Switch between the full overlay and compact pips, and lift it clear of neighbours. */
+  setOverlayLayout(compact: boolean, dy: number): void {
+    if (compact === this.compact && dy === this.overlayDy) return;
+    this.compact = compact;
+    this.overlayDy = dy;
+    this.drawBars();
+    this.glyph.setFontSize(compact ? '8px' : '10px');
   }
 
   private drawStatus(): void {
@@ -271,22 +291,35 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private drawBars(): void {
     const g = this.bars;
     g.clear();
-    if (this.status === 'dead') return;
-    const w = 32;
-    const x = -w / 2 + 6;
-    const y = this.barY();
-    // Class-letter badge.
-    g.fillStyle(0x05101a, 0.92).fillRect(x - 17, y - 3, 12, 12);
-    g.lineStyle(1, this.team === 'player' ? 0x6fe9ff : 0x2fe0cc, 0.9).strokeRect(
-      x - 17,
-      y - 3,
-      12,
-      12,
-    );
-    g.fillStyle(0x05101a, 0.88).fillRect(x - 1, y - 1, w + 2, 7);
+    // Only living, standing units carry a badge and bar (downed units show the marker instead).
+    if (this.status !== 'active') return;
     const frac = this.maxHp > 0 ? Phaser.Math.Clamp(this.hp / this.maxHp, 0, 1) : 0;
     const color =
       frac > 0.6 ? UNIT_COLORS.hpGood : frac > 0.3 ? UNIT_COLORS.hpMid : UNIT_COLORS.hpLow;
+    const y = this.barY();
+    const edge = this.team === 'player' ? 0x6fe9ff : 0x2fe0cc;
+    if (this.compact) {
+      const x = -8;
+      g.fillStyle(0x05101a, 0.92).fillRect(x - 10, y - 1, 9, 9);
+      g.lineStyle(1, edge, 0.9).strokeRect(x - 10, y - 1, 9, 9);
+      g.fillStyle(0x05101a, 0.88).fillRect(x, y + 1, 22, 4);
+      g.fillStyle(color).fillRect(x + 0.5, y + 1.5, 21 * frac, 3);
+      if (this.maxShield > 0 && this.shield > 0)
+        g.fillStyle(UNIT_COLORS.teal).fillRect(
+          x,
+          y - 1,
+          22 * Phaser.Math.Clamp(this.shield / this.maxShield, 0, 1),
+          1.5,
+        );
+      this.glyph.setPosition(x - 5.5, y + 3.5);
+      return;
+    }
+    const w = 32;
+    const x = -w / 2 + 6;
+    // Class-letter badge.
+    g.fillStyle(0x05101a, 0.92).fillRect(x - 17, y - 3, 12, 12);
+    g.lineStyle(1, edge, 0.9).strokeRect(x - 17, y - 3, 12, 12);
+    g.fillStyle(0x05101a, 0.88).fillRect(x - 1, y - 1, w + 2, 7);
     g.fillStyle(color).fillRect(x, y, w * frac, 5);
     // One notch per 2 HP so the number of hits left is countable without colour.
     g.fillStyle(0x05101a, 0.95);
