@@ -20,3 +20,32 @@ export function setReduceMotion(on: boolean): void {
     /* storage unavailable */
   }
 }
+
+export type BattleSpeed = 'x1' | 'x2' | 'skip';
+const SPEED_STORAGE_KEY = 'lastlight.battleSpeed';
+
+export function parseBattleSpeed(raw: string | null): BattleSpeed {
+  return raw === 'x2' || raw === 'skip' ? raw : 'x1';
+}
+
+/** Playback speed (1x, 2x, Skip): persisted so it survives reloads. */
+export function getBattleSpeed(): BattleSpeed {
+  try {
+    return parseBattleSpeed(localStorage.getItem(SPEED_STORAGE_KEY));
+  } catch {
+    return 'x1';
+  }
+}
+
+export function setBattleSpeed(speed: BattleSpeed): void {
+  try {
+    localStorage.setItem(SPEED_STORAGE_KEY, speed);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** True when the primary pointer is a finger: keyboard hotkey hints are hidden then. */
+export function isTouchPrimary(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+}

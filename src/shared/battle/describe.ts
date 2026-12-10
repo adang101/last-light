@@ -14,12 +14,16 @@ export function describeEvent(
   state: BattleState,
   e: BattleEvent,
   translate: Translate,
+  /** Optional name override per unit id (the client uses it to hide units in the fog). */
+  nameOf?: (id: string) => string,
 ): string | null {
-  const name = (id: string) =>
-    unitLabel(
-      state.units.find((u) => u.id === id),
-      translate,
-    );
+  const name =
+    nameOf ??
+    ((id: string) =>
+      unitLabel(
+        state.units.find((u) => u.id === id),
+        translate,
+      ));
   switch (e.type) {
     case 'turn_started':
       return translate(`battle.log.turn_${e.phase}`, { turn: e.turn });

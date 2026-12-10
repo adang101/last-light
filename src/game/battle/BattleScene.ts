@@ -25,7 +25,7 @@ import {
   type ShotPreview,
 } from '../../shared/battle';
 import { BACKEND_KEY } from '../scenes/BootScene';
-import { getReduceMotion } from '../settings';
+import { getBattleSpeed, getReduceMotion, setBattleSpeed } from '../settings';
 import { BattleHud, ABILITY_ORDER, type HudModel, type SpeedMode } from './BattleHud';
 import { saveBattle } from './battleSave';
 import { EventPlayer } from './EventPlayer';
@@ -46,6 +46,9 @@ type Pending =
   | { kind: 'overwatch' | 'hunker' | 'reload' };
 
 const SPEED_KEY = 'battleSpeed';
+/** Two-finger pinch: finger distance ratio past which the zoom level flips (once per gesture). */
+const PINCH_IN = 1.25;
+const PINCH_OUT = 0.8;
 const DRAG_THRESHOLD = 10;
 
 const samePos = (a: Pos | null | undefined, b: Pos | null | undefined) =>
@@ -77,6 +80,8 @@ export class BattleScene extends Phaser.Scene {
 
   private dragStart: { x: number; y: number } | null = null;
   private dragging = false;
+  private pinchStartDist = 0;
+  private pinching = false;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
 
   constructor() {
@@ -98,6 +103,8 @@ export class BattleScene extends Phaser.Scene {
     this.alive = true;
     this.dragStart = null;
     this.dragging = false;
+    this.pinchStartDist = 0;
+    this.pinching = false;
   }
 
   // ------------------------------------------------------------------ setup
@@ -165,7 +172,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private get speed(): SpeedMode {
-    return (this.registry.get(SPEED_KEY) as SpeedMode | undefined) ?? 'x1';
+    let speed = this.registry.get(SPEED_KEY) as SpeedMode | undefined;
+    if (!speed) {
+      speed = getBattleSpeed();
+      this.registry.set(SPEED_KEY, speed);
+    }
+    return speed;
   }
 
   private layout(): void {
@@ -187,7 +199,12 @@ export class BattleScene extends Phaser.Scene {
         if (e.code === 'Space') this.hud.holdCancel();
       });
     }
+    this.input.addPointer(1); // second touch pointer for pinch-to-zoom
     this.zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.twoFingersDown()) {
+        this.startPinch();
+        return;
+      }
       this.dragStart = { x: p.x, y: p.y };
       this.dragging = false;
     });
@@ -262,7 +279,39 @@ export class BattleScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ pointer
 
+  private twoFingersDown(): boolean {
+    return this.input.pointer1.isDown && this.input.pointer2.isDown;
+  }
+
+  private fingerDistance(): number {
+    const { pointer1: a, pointer2: b } = this.input;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  /** A second finger landed: cancel any one-finger drag/tap and start tracking the pinch. */
+  private startPinch(): void {
+    this.pinching = true;
+    this.dragStart = null;
+    this.dragging = false;
+    this.pinchStartDist = Math.max(1, this.fingerDistance());
+  }
+
+  /** Threshold-based pinch: spreading zooms in, pinching zooms out, once per gesture. */
+  private updatePinch(): void {
+    if (!this.pinching || this.pinchStartDist <= 0 || this.hud.resultShown) return;
+    const ratio = this.fingerDistance() / this.pinchStartDist;
+    if (ratio > PINCH_IN || ratio < PINCH_OUT) {
+      const level = ratio > PINCH_IN ? 2 : 1;
+      if (this.iso.zoomLevel !== level) this.setZoom(level);
+      this.pinchStartDist = 0; // done until the fingers lift and land again
+    }
+  }
+
   private onPointerMove(p: Phaser.Input.Pointer): void {
+    if (this.pinching) {
+      this.updatePinch();
+      return;
+    }
     if (this.dragStart && p.isDown) {
       const dx = p.x - this.dragStart.x;
       const dy = p.y - this.dragStart.y;
@@ -292,6 +341,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private onPointerUp(p: Phaser.Input.Pointer): void {
+    if (this.pinching) {
+      // The gesture ends only when all fingers are up; a leftover finger must not pan or tap.
+      if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinching = false;
+      this.dragStart = null;
+      this.dragging = false;
+      return;
+    }
     const started = this.dragStart;
     const wasDrag = this.dragging;
     this.dragStart = null;
@@ -631,6 +687,7 @@ export class BattleScene extends Phaser.Scene {
     const order: SpeedMode[] = ['x1', 'x2', 'skip'];
     const next = order[(order.indexOf(this.speed) + 1) % order.length] as SpeedMode;
     this.registry.set(SPEED_KEY, next);
+    setBattleSpeed(next);
     this.refresh();
   }
 
@@ -897,6 +954,7 @@ export class BattleScene extends Phaser.Scene {
       hud: () => scene.hud.debugRects(),
       setSpeed(mode: SpeedMode) {
         scene.registry.set(SPEED_KEY, mode);
+        setBattleSpeed(mode);
         scene.refresh();
       },
       /** Visual check of the result panel: mark one side as wiped out. */

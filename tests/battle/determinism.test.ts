@@ -157,4 +157,16 @@ describe('string keys', () => {
     }
     expect(seen.size).toBeGreaterThan(10);
   });
+
+  it('describeEvent uses an optional name resolver (default behavior unchanged)', () => {
+    const { state, events } = playBotBattle(createBattle(setup(1)));
+    const shot = events.find((e) => e.type === 'shot');
+    expect(shot).toBeDefined();
+    if (!shot) return;
+    const plain = describeEvent(state, shot, t) as string;
+    expect(describeEvent(state, shot, t, undefined)).toBe(plain);
+    const masked = describeEvent(state, shot, t, () => 'Unknown contact') as string;
+    expect(masked).toContain('Unknown contact');
+    expect(masked).not.toBe(plain);
+  });
 });

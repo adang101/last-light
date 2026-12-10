@@ -8,6 +8,7 @@ import {
   type BattleState,
   type Pos,
   type ShotEvent,
+  unitLabel,
 } from '../../shared/battle';
 import type { SpeedMode } from './BattleHud';
 import { IsoRenderer, standHeight } from './IsoRenderer';
@@ -67,14 +68,66 @@ export class EventPlayer {
     const seen = (p: Pos) => isTileVisible(before, p) || isTileVisible(after, p);
     for (const e of events) {
       if (!this.hooks.alive()) return;
-      const line = describeEvent(after, e, t);
+      const line = describeEvent(after, e, t, (id) => this.nameFor(id, before, after, seen));
       const hideLine =
         e.type === 'moved' &&
         getUnit(after, e.unitId)?.team === 'enemy' &&
         !e.path.some((p) => seen(p));
       if (line && !hideLine) this.hooks.log(line);
-      await this.handle(e, after, seen);
+      await this.handle(e, before, after, seen);
     }
+  }
+
+  /** A unit the squad can currently see (or is part of). Fog-hidden enemies are not. */
+  private isSeen(id: string, before: BattleState, after: BattleState, seen: (p: Pos) => boolean) {
+    const u = getUnit(after, id) ?? getUnit(before, id);
+    if (!u) return false;
+    if (u.team === 'player') return true;
+    const b = getUnit(before, id);
+    return seen(u.pos) || (!!b && seen(b.pos));
+  }
+
+  /** Log name: fog-hidden enemies are an unknown contact, so the log never leaks them. */
+  private nameFor(
+    id: string,
+    before: BattleState,
+    after: BattleState,
+    seen: (p: Pos) => boolean,
+  ): string {
+    const u = getUnit(after, id) ?? getUnit(before, id);
+    if (u && !this.isSeen(id, before, after, seen)) return t('battle.unit.unknown_contact');
+    return unitLabel(u, t);
+  }
+
+  /**
+   * Smoothly pan the camera so a world point is on screen (instant under reduce-motion or Skip).
+   * Only used for things the player can see; at zoom 1 the whole board is already in view.
+   */
+  private async panIntoView(
+    target: { x: number; y: number },
+    ms = 300,
+    force = false,
+  ): Promise<void> {
+    const r = this.renderer;
+    if (r.zoomLevel !== 2 || (!force && r.isInView(target, 70))) return;
+    const prev = r.getView();
+    await this.tween(
+      {
+        targets: { k: 0 },
+        k: 1,
+        ease: 'Sine.easeInOut',
+        onUpdate: (tw: Phaser.Tweens.Tween) => {
+          const k = tw.getValue() ?? 0;
+          r.panTo({
+            x: prev.x + (target.x - prev.x) * k,
+            y: prev.y + (target.y - prev.y) * k,
+          });
+        },
+      },
+      ms,
+      () => r.panTo(target),
+    );
+    r.panTo(target);
   }
 
   private sprite(id: string): UnitSprite | undefined {
@@ -83,6 +136,7 @@ export class EventPlayer {
 
   private async handle(
     e: BattleEvent,
+    before: BattleState,
     after: BattleState,
     seen: (p: Pos) => boolean,
   ): Promise<void> {
@@ -105,6 +159,10 @@ export class EventPlayer {
           const z = standHeight(after.grid.tiles[p.y]?.[p.x] ?? 'open');
           if (enemy) s.setVisible(seen(p));
           if (anySeen) {
+            if (!enemy || seen(p)) {
+              const w = r.toWorld(p.x + 0.5, p.y + 0.5, z);
+              await this.panIntoView({ x: w.x, y: w.y - 20 }, 220);
+            }
             await this.tween(
               { targets: s, gx: p.x + 0.5, gy: p.y + 0.5, gz: z, ease: 'Linear' },
               stepMs,
@@ -125,49 +183,18 @@ export class EventPlayer {
       case 'pod_activated': {
         const sprites = e.unitIds.map((id) => this.sprite(id)).filter((s): s is UnitSprite => !!s);
         for (const s of sprites) s.setVisible(true);
-        const first = sprites[0];
-        if (first) {
-          if (r.zoomLevel === 2 && !this.hooks.reduceMotion() && this.dur(1) > 0) {
-            const prev = r.getView();
-            const target = { x: first.x, y: first.y - 20 };
-            await this.tween(
-              {
-                targets: { k: 0 },
-                k: 1,
-                ease: 'Sine.easeInOut',
-                onUpdate: (tw: Phaser.Tweens.Tween) => {
-                  const k = tw.getValue() ?? 0;
-                  r.panTo({
-                    x: prev.x + (target.x - prev.x) * k,
-                    y: prev.y + (target.y - prev.y) * k,
-                  });
-                },
-              },
-              350,
-              () => r.panTo(target),
-            );
-            this.flashPod(sprites);
-            await this.wait(600);
-            await this.tween(
-              {
-                targets: { k: 0 },
-                k: 1,
-                ease: 'Sine.easeInOut',
-                onUpdate: (tw: Phaser.Tweens.Tween) => {
-                  const k = tw.getValue() ?? 0;
-                  r.panTo({
-                    x: target.x + (prev.x - target.x) * k,
-                    y: target.y + (prev.y - target.y) * k,
-                  });
-                },
-              },
-              350,
-              () => r.panTo(prev),
-            );
-          } else {
-            this.flashPod(sprites);
-            await this.wait(700);
-          }
+        const first = e.unitIds
+          .filter((id) => this.isSeen(id, before, after, seen))
+          .map((id) => this.sprite(id))
+          .find((x): x is UnitSprite => !!x);
+        if (sprites.length) {
+          const prev = r.getView();
+          const target = first ? { x: first.x, y: first.y - 20 } : null;
+          const pan = !!target && r.zoomLevel === 2 && !r.isInView(target, 70);
+          if (pan && target) await this.panIntoView(target, 350);
+          this.flashPod(sprites);
+          await this.wait(pan ? 600 : 700);
+          if (pan) await this.panIntoView(prev, 350, true);
         }
         return;
       }
@@ -184,6 +211,9 @@ export class EventPlayer {
       case 'overwatch_triggered': {
         const s = this.sprite(e.unitId);
         const target = this.sprite(e.targetId);
+        const focus = [e.unitId, e.targetId].find((id) => this.isSeen(id, before, after, seen));
+        const fs = focus ? this.sprite(focus) : undefined;
+        if (fs) await this.panIntoView({ x: fs.x, y: fs.y - 20 });
         if (target) target.setVisible(true);
         if (s) {
           s.overwatch = false;
@@ -195,7 +225,7 @@ export class EventPlayer {
         return;
       }
       case 'shot':
-        await this.shot(e);
+        await this.shot(e, before, after, seen);
         return;
       case 'shield_broken': {
         const s = this.sprite(e.unitId);
@@ -212,6 +242,9 @@ export class EventPlayer {
       }
       case 'unit_downed': {
         const s = this.sprite(e.unitId);
+        if (s && this.isSeen(e.unitId, before, after, seen)) {
+          await this.panIntoView({ x: s.x, y: s.y - 20 });
+        }
         if (s) {
           s.status = 'downed';
           s.redraw();
@@ -222,6 +255,9 @@ export class EventPlayer {
       }
       case 'unit_died': {
         const s = this.sprite(e.unitId);
+        if (s && this.isSeen(e.unitId, before, after, seen)) {
+          await this.panIntoView({ x: s.x, y: s.y - 20 });
+        }
         if (s) {
           s.status = 'dead';
           s.redraw();
@@ -327,11 +363,26 @@ export class EventPlayer {
     }
   }
 
-  private async shot(e: ShotEvent): Promise<void> {
+  private async shot(
+    e: ShotEvent,
+    before: BattleState,
+    after: BattleState,
+    seen: (p: Pos) => boolean,
+  ): Promise<void> {
     const r = this.renderer;
     const a = this.sprite(e.attackerId);
     const tg = this.sprite(e.targetId);
     if (!a || !tg) return;
+    // Keep the shot in view, but only count units the squad can actually see.
+    const pts = [
+      this.isSeen(e.attackerId, before, after, seen) ? a : null,
+      this.isSeen(e.targetId, before, after, seen) ? tg : null,
+    ].filter((x): x is UnitSprite => !!x);
+    if (pts.length && pts.some((u) => !r.isInView({ x: u.x, y: u.y - 20 }, 70))) {
+      const cx = pts.reduce((n, u) => n + u.x, 0) / pts.length;
+      const cy = pts.reduce((n, u) => n + u.y - 20, 0) / pts.length;
+      await this.panIntoView({ x: cx, y: cy }, 300, true);
+    }
     // Attackers outside the fog are revealed for their shot so the player sees where it came from.
     a.setVisible(true);
     tg.setVisible(true);

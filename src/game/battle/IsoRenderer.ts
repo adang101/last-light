@@ -400,6 +400,18 @@ export class IsoRenderer {
     this.applyView();
   }
 
+  /** True when a world point is inside the board area on screen, `margin` px from its edges. */
+  isInView(p: Vec2, margin = 0): boolean {
+    const x = this.world.x + p.x * this.world.scaleX;
+    const y = this.world.y + p.y * this.world.scaleY;
+    return (
+      x >= this.area.x + margin &&
+      x <= this.area.x + this.area.w - margin &&
+      y >= this.area.y + margin &&
+      y <= this.area.y + this.area.h - margin
+    );
+  }
+
   getView(): Vec2 {
     return { ...this.view };
   }

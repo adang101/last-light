@@ -11,6 +11,13 @@ export interface Backend {
   loadSave(slot: number): Promise<SaveGame | null>;
   writeSave(slot: number, data: unknown): Promise<SaveGame>;
   signInGuest(): Promise<UserSession>;
+  /**
+   * In-progress battle for a campaign slot. A separate keyed store: it never occupies one of the
+   * SAVE_SLOTS campaign saves, so a battle autosave cannot overwrite campaign data.
+   */
+  loadBattle(slot: number): Promise<SaveGame | null>;
+  writeBattle(slot: number, data: unknown): Promise<SaveGame>;
+  clearBattle(slot: number): Promise<void>;
 }
 
 function assertSlot(slot: number): void {
@@ -22,7 +29,7 @@ function assertSlot(slot: number): void {
 /** Offline/dev backend. The "server" time is the device clock, so it is NOT cheat-proof. */
 export class LocalBackend implements Backend {
   constructor(
-    private readonly storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
+    private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage,
     private readonly prefix = 'lastlight.',
   ) {}
 
@@ -43,6 +50,24 @@ export class LocalBackend implements Backend {
     return save;
   }
 
+  async loadBattle(slot: number): Promise<SaveGame | null> {
+    assertSlot(slot);
+    const raw = this.storage.getItem(`${this.prefix}battle.${slot}`);
+    return raw ? (JSON.parse(raw) as SaveGame) : null;
+  }
+
+  async writeBattle(slot: number, data: unknown): Promise<SaveGame> {
+    assertSlot(slot);
+    const save: SaveGame = { slot, version: SAVE_VERSION, updatedAt: Date.now(), data };
+    this.storage.setItem(`${this.prefix}battle.${slot}`, JSON.stringify(save));
+    return save;
+  }
+
+  async clearBattle(slot: number): Promise<void> {
+    assertSlot(slot);
+    this.storage.removeItem(`${this.prefix}battle.${slot}`);
+  }
+
   async signInGuest(): Promise<UserSession> {
     const key = `${this.prefix}guestId`;
     let userId = this.storage.getItem(key);
@@ -57,7 +82,9 @@ export class LocalBackend implements Backend {
 /**
  * Supabase skeleton. Assumes (not yet created) an RPC `server_time() returns timestamptz` and a
  * table `saves(user_id uuid, slot int, version int, data jsonb, updated_at timestamptz)` with RLS
- * and a unique (user_id, slot).
+ * and a unique (user_id, slot). In-progress battles live in a second table, also not yet created:
+ * `battles(user_id uuid, slot int, version int, data jsonb, updated_at timestamptz)` with RLS and a
+ * unique (user_id, slot), so they never consume a campaign slot.
  */
 export class SupabaseBackend implements Backend {
   private readonly client: SupabaseClient;
@@ -103,6 +130,45 @@ export class SupabaseBackend implements Backend {
       updatedAt: new Date(row.updated_at as string).getTime(),
       data: row.data,
     };
+  }
+
+  async loadBattle(slot: number): Promise<SaveGame | null> {
+    assertSlot(slot);
+    const { data, error } = await this.client
+      .from('battles')
+      .select('slot, version, data, updated_at')
+      .eq('slot', slot)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return {
+      slot: data.slot as number,
+      version: data.version as number,
+      updatedAt: new Date(data.updated_at as string).getTime(),
+      data: data.data,
+    };
+  }
+
+  async writeBattle(slot: number, data: unknown): Promise<SaveGame> {
+    assertSlot(slot);
+    const { data: row, error } = await this.client
+      .from('battles')
+      .upsert({ slot, version: SAVE_VERSION, data }, { onConflict: 'user_id,slot' })
+      .select('slot, version, data, updated_at')
+      .single();
+    if (error) throw error;
+    return {
+      slot: row.slot as number,
+      version: row.version as number,
+      updatedAt: new Date(row.updated_at as string).getTime(),
+      data: row.data,
+    };
+  }
+
+  async clearBattle(slot: number): Promise<void> {
+    assertSlot(slot);
+    const { error } = await this.client.from('battles').delete().eq('slot', slot);
+    if (error) throw error;
   }
 
   async signInGuest(): Promise<UserSession> {

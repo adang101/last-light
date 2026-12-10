@@ -32,4 +32,4 @@ export {
   deserializeBattle,
 } from './engine';
 export type { BattleSetup } from './engine';
-export { describeEvent } from './describe';
+export { describeEvent, unitLabel } from './describe';

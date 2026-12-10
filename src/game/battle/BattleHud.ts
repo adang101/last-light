@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ActionOption, ActionType, BattlePhase, BattleUnit } from '../../shared/battle';
+import { isTouchPrimary } from '../settings';
 import { COLORS, FONT_FAMILY, MIN_TAP } from '../ui/theme';
 import { HudButton } from './HudButton';
 import { UNIT_COLORS } from './UnitSprite';
@@ -122,7 +123,7 @@ export class BattleHud {
     private readonly scene: Phaser.Scene,
     private readonly cb: HudCallbacks,
   ) {
-    this.touch = !scene.sys.game.device.os.desktop;
+    this.touch = isTouchPrimary() || !scene.sys.game.device.os.desktop;
     const dpr = Math.max(1, window.devicePixelRatio);
     const text = (size: number, color: string = COLORS.text, bold = false) =>
       scene.add

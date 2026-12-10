@@ -226,6 +226,7 @@
   "ui.title.continue": "Continue battle",
   "ui.title.reduce_motion_off": "Reduce motion: Off",
   "ui.title.reduce_motion_on": "Reduce motion: On",
+  "battle.unit.unknown_contact": "Unknown contact",
   "battle.hud.back": "Back",
   "battle.hud.log": "Log",
   "battle.hud.log_title": "Combat log",
