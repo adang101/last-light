@@ -92,14 +92,15 @@ describe('bleeding out', () => {
 describe('medkit', () => {
   it('heals 4 (capped), costs a charge and 1 AP', () => {
     const s = squadScenario();
-    unit(s, 's1').hp = 2; // max 10
+    const max = unit(s, 's1').maxHp;
+    unit(s, 's1').hp = 2;
     const r = act(s, { type: 'useItem', unitId: 's2', item: 'medkit', targetId: 's1' });
     expect(unit(r.state, 's1').hp).toBe(6);
     expect(unit(r.state, 's2')).toMatchObject({ medkits: 1, ap: 1 });
     expect(eventsOfType(r.events, 'healed')[0]).toMatchObject({ amount: 4 });
-    unit(r.state, 's1').hp = 8;
+    unit(r.state, 's1').hp = max - 2;
     const r2 = act(r.state, { type: 'useItem', unitId: 's2', item: 'medkit', targetId: 's1' });
-    expect(unit(r2.state, 's1').hp).toBe(10);
+    expect(unit(r2.state, 's1').hp).toBe(max);
   });
 
   it('stabilizes a downed soldier at range', () => {

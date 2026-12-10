@@ -126,6 +126,8 @@ export interface BattleState {
   grid: Grid;
   units: BattleUnit[];
   pods: Pod[];
+  /** Present only when the map drops reinforcements. */
+  reinforce?: { def: ReinforcementDef; waves: number };
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
   actionLog: LoggedAction[];
 }
@@ -147,6 +149,20 @@ export interface MapPodDef {
  * Hand-authored map. `rows[y][x]` characters: `.` open, `h` half cover, `F` full cover, `^` high ground,
  * `~` hazard, `D` destructible.
  */
+export interface ReinforcementDef {
+  /** First environment phase (turn number) a wave can drop. */
+  firstTurn: number;
+  /** Turns between waves. */
+  every: number;
+  /** Total waves for the battle. */
+  maxWaves: number;
+  defId: string;
+  /** Units per wave (Motes swarm in threes). */
+  count: number;
+  /** Drop tiles, tried in order; occupied or blocked ones are skipped. */
+  spawns: readonly Pos[];
+}
+
 export interface MapDef {
   id: string;
   nameKey: StringKey;
@@ -155,6 +171,8 @@ export interface MapDef {
   rows: readonly string[];
   soldierSpawns: readonly Pos[];
   pods: readonly MapPodDef[];
+  /** Optional environment-phase reinforcement drops (bible: "reinforcements drop"). */
+  reinforcements?: ReinforcementDef;
 }
 
 export interface SquadMember {

@@ -1,0 +1,168 @@
+/**
+ * Balance harness: plays whole M1 battles with a bot over a range of seeds and summarises the
+ * outcomes. Used by tests/battle/balance.test.ts (regression bands) and `npm run balance` (table).
+ */
+import { M1_SKIRMISH } from '../../src/data';
+import { applyAction, createBattle } from '../../src/shared/battle';
+import type { Action, BattleEvent, BattleState } from '../../src/shared/battle';
+import { nextBotAction } from './bot';
+import { nextTacticalAction } from './tacticalBot';
+
+export type Bot = (state: BattleState) => Action | null;
+
+export const BOTS: Record<'crude' | 'tactical', Bot> = {
+  crude: nextBotAction,
+  tactical: nextTacticalAction,
+};
+
+export interface BattleResult {
+  seed: number;
+  won: boolean;
+  /** True when the battle was still going at the turn cap (counts as a loss). */
+  timedOut: boolean;
+  turns: number;
+  /** Soldiers dead at the end. */
+  killed: number;
+  /** Soldiers that went down at some point but were alive at the end. */
+  downedSurvived: number;
+}
+
+export function playOne(bot: Bot, seed: number, maxTurns = 30): BattleResult {
+  let state = createBattle({ seed, map: M1_SKIRMISH });
+  const downed = new Set<string>();
+  let guard = 0;
+  while (state.outcome === 'ongoing' && state.turn <= maxTurns && guard++ < 2000) {
+    const action = bot(state) ?? { type: 'endTurn' };
+    const r = applyAction(state, action);
+    if (!r.ok) throw new Error(`bot made illegal move ${JSON.stringify(action)}: ${r.error?.key}`);
+    state = r.state;
+    for (const e of r.events as BattleEvent[]) if (e.type === 'unit_downed') downed.add(e.unitId);
+  }
+  const soldiers = state.units.filter((u) => u.team === 'player');
+  const killed = soldiers.filter((u) => u.status === 'dead').length;
+  const downedSurvived = [...downed].filter(
+    (id) => state.units.find((u) => u.id === id)?.status !== 'dead',
+  ).length;
+  return {
+    seed,
+    won: state.outcome === 'victory',
+    timedOut: state.outcome === 'ongoing',
+    turns: state.turn,
+    killed,
+    downedSurvived,
+  };
+}
+
+export interface BalanceSummary {
+  battles: number;
+  winRate: number;
+  timeoutRate: number;
+  meanKilled: number;
+  meanDownedSurvived: number;
+  /** Over wins only. */
+  win: {
+    count: number;
+    meanKilled: number;
+    meanDowned: number;
+    /** Mean of killed + downedSurvived. */
+    meanHurt: number;
+    /** Fraction of wins with at least one soldier killed. */
+    anyKilled: number;
+  };
+  turns: {
+    median: number;
+    p10: number;
+    p90: number;
+    mean: number;
+    winMedian: number;
+    /** Fraction of battles that ended within 5 to 12 turns. */
+    inBand: number;
+  };
+}
+
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const quantile = (xs: number[], q: number) => {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(q * s.length))] as number;
+};
+
+export function summarize(results: BattleResult[]): BalanceSummary {
+  const wins = results.filter((r) => r.won);
+  const turns = results.map((r) => r.turns);
+  return {
+    battles: results.length,
+    winRate: wins.length / Math.max(1, results.length),
+    timeoutRate: results.filter((r) => r.timedOut).length / Math.max(1, results.length),
+    meanKilled: mean(results.map((r) => r.killed)),
+    meanDownedSurvived: mean(results.map((r) => r.downedSurvived)),
+    win: {
+      count: wins.length,
+      meanKilled: mean(wins.map((r) => r.killed)),
+      meanDowned: mean(wins.map((r) => r.downedSurvived)),
+      meanHurt: mean(wins.map((r) => r.killed + r.downedSurvived)),
+      anyKilled: wins.length ? wins.filter((r) => r.killed > 0).length / wins.length : 0,
+    },
+    turns: {
+      median: quantile(turns, 0.5),
+      p10: quantile(turns, 0.1),
+      p90: quantile(turns, 0.9),
+      mean: mean(turns),
+      inBand: turns.filter((t) => t >= 5 && t <= 12).length / Math.max(1, turns.length),
+      winMedian: quantile(
+        wins.map((r) => r.turns),
+        0.5,
+      ),
+    },
+  };
+}
+
+export function runBalance(bot: Bot, seeds: number[]): BalanceSummary {
+  return summarize(seeds.map((s) => playOne(bot, s)));
+}
+
+export function seedRange(from: number, count: number): number[] {
+  return Array.from({ length: count }, (_, i) => from + i);
+}
+
+export function formatTable(rows: { name: string; summary: BalanceSummary }[]): string {
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const f = (x: number) => x.toFixed(2);
+  const head = [
+    'bot',
+    'n',
+    'win%',
+    'timeout%',
+    'killed',
+    'downed',
+    'wins:killed',
+    'wins:downed',
+    'wins:hurt',
+    'wins:>=1 dead',
+    'turns med',
+    'p10-p90',
+    'win med',
+    '5-12t',
+  ];
+  const lines = rows.map(({ name, summary: s }) => [
+    name,
+    String(s.battles),
+    pct(s.winRate),
+    pct(s.timeoutRate),
+    f(s.meanKilled),
+    f(s.meanDownedSurvived),
+    f(s.win.meanKilled),
+    f(s.win.meanDowned),
+    f(s.win.meanHurt),
+    pct(s.win.anyKilled),
+    String(s.turns.median),
+    `${s.turns.p10}-${s.turns.p90}`,
+    String(s.turns.winMedian),
+    pct(s.turns.inBand),
+  ]);
+  const widths = head.map((h, i) =>
+    Math.max(h.length, ...lines.map((l) => (l[i] as string).length)),
+  );
+  const fmt = (cells: string[]) => cells.map((c, i) => c.padEnd(widths[i] as number)).join('  ');
+  return [fmt(head), fmt(widths.map((w) => '-'.repeat(w))), ...lines.map(fmt)].join('\n');
+}

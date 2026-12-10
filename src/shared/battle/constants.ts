@@ -61,8 +61,8 @@ export const MOTE_BURST_DAMAGE = 1;
 export const HAZARD_DAMAGE = 1;
 
 // ---- Soldiers ----
-/** Soldier HP = base + armor HP bonus (Rifleman 10, Marksman 10, Heavy 12, Medic 8). */
-export const SOLDIER_BASE_HP = 8;
+/** Soldier HP = base + armor HP bonus (Rifleman 6, Marksman 6, Heavy 8, Medic 4). Deliberately low: battles are lost by attrition. */
+export const SOLDIER_BASE_HP = 4;
 export const SOLDIER_BASE_DEFENSE = 0;
 export const SOLDIER_BASE_CRIT = 5;
 
@@ -77,10 +77,10 @@ export interface ClassStats {
 }
 
 export const CLASS_STATS: Partial<Record<ClassId, ClassStats>> = {
-  rifleman: { aim: 70, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: 'cr7', medkits: 0 },
-  marksman: { aim: 80, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: 'dmr11', medkits: 0 },
-  heavy: { aim: 65, will: 75, crit: 5, mobilityMod: 0, defaultWeaponId: 'hmg6', medkits: 0 },
-  medic: { aim: 60, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: 'smg12', medkits: 2 },
+  rifleman: { aim: 82, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: 'cr7', medkits: 0 },
+  marksman: { aim: 92, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: 'dmr11', medkits: 0 },
+  heavy: { aim: 77, will: 75, crit: 5, mobilityMod: 0, defaultWeaponId: 'hmg6', medkits: 0 },
+  medic: { aim: 72, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: 'smg12', medkits: 2 },
 };
 
 // ---- Enemies (hp/shield/armor/damage come from src/data/enemies.ts) ----
@@ -94,9 +94,9 @@ export interface EnemyStats {
 }
 
 export const ENEMY_STATS: Record<string, EnemyStats> = {
-  mote: { aim: 60, defense: 10, mobility: 7, crit: 0, range: 'short', damageType: 'energy' },
-  skitter: { aim: 65, defense: 5, mobility: 6, crit: 5, range: 'medium', damageType: 'energy' },
-  warden: { aim: 70, defense: 0, mobility: 4, crit: 5, range: 'medium', damageType: 'energy' },
+  mote: { aim: 65, defense: 10, mobility: 7, crit: 0, range: 'short', damageType: 'energy' },
+  skitter: { aim: 75, defense: 5, mobility: 6, crit: 5, range: 'medium', damageType: 'energy' },
+  warden: { aim: 80, defense: 0, mobility: 4, crit: 5, range: 'medium', damageType: 'energy' },
 };
 
 // ---- Statuses ----
@@ -110,17 +110,34 @@ export const PANIC_RADIUS = 6;
 // ---- Enemy AI weights ----
 export const AI = {
   /** Points per missing soldier HP when choosing a target. */
-  weakPerMissingHp: 4,
+  weakPerMissingHp: 6,
   /** Bonus when the shot could kill (or down) the target. */
   killBonus: 25,
-  flankedBonus: 15,
+  flankedBonus: 30,
+  /** Target stands with no cover against the shooter's tile. */
+  exposedBonus: 30,
+  /** Target was already hit this enemy phase: finish the job (focus fire). */
+  focusBonus: 35,
   /** Warden positional terms. */
   wardenFullCover: 30,
   wardenHalfCover: 15,
   wardenFlank: 30,
   wardenPartnerPerTile: 3,
+  /** Self-preservation for every enemy: cover at the firing tile (Wardens use the larger terms above). */
+  selfFullCover: 12,
+  selfHalfCover: 6,
+  /** Points per point of expected soldier damage aimed at a tile (incoming fire). */
+  exposurePerDamage: 9,
+  /** Points per overwatching soldier that would see the move, scaled by its hit chance (0..1). */
+  overwatchPenalty: 55,
+  /** Motes are expendable swarmers and fear overwatch less. */
+  moteOverwatchScale: 0.4,
+  /** Turn after which the overwatch fear starts to fade, so a stand-off cannot last forever. */
+  overwatchFadeTurn: 5,
   /** Advance scoring (no shot available). */
   advancePerTile: 6,
   advanceFullCover: 14,
   advanceHalfCover: 7,
+  /** Advance: bonus for a tile that flanks a soldier it cannot yet shoot. */
+  advanceFlank: 16,
 } as const;

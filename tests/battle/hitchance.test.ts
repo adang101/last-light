@@ -5,13 +5,22 @@ import { previewShot, rangeModifier } from '../../src/shared/battle';
 const mod = (p: ReturnType<typeof previewShot>, key: string) =>
   p?.breakdown.find((m) => m.key === key)?.value;
 
+/** Class aim is a tuning knob; these tests pin the formula, so they pin aim explicitly. */
+const pin = <T extends ReturnType<typeof scenario>>(s: T, aim: number): T => {
+  unit(s, 's1').aim = aim;
+  return s;
+};
+
 /** Rifleman (aim 70, CR-7 medium band 2..7) at (2,5) shooting a skitter (defense 5) at (5,5), distance 3. */
 function duel(put: Record<string, string> = {}) {
-  return scenario({
-    rows: rowsWith(put),
-    soldiers: [{ classId: 'rifleman', pos: { x: 2, y: 5 } }],
-    enemies: [{ defId: 'skitter', pos: { x: 5, y: 5 } }],
-  });
+  return pin(
+    scenario({
+      rows: rowsWith(put),
+      soldiers: [{ classId: 'rifleman', pos: { x: 2, y: 5 } }],
+      enemies: [{ defId: 'skitter', pos: { x: 5, y: 5 } }],
+    }),
+    70,
+  );
 }
 
 describe('hit chance (bible: aim + range - defense - cover + high ground, clamped 5..95)', () => {
@@ -66,11 +75,14 @@ describe('hit chance (bible: aim + range - defense - cover + high ground, clampe
   });
 
   it('clamps to 5 and 95', () => {
-    const s = scenario({
-      rows: rowsWith({ '2,5': '^' }),
-      soldiers: [{ classId: 'marksman', pos: { x: 2, y: 5 } }],
-      enemies: [{ defId: 'warden', pos: { x: 8, y: 5 } }],
-    });
+    const s = pin(
+      scenario({
+        rows: rowsWith({ '2,5': '^' }),
+        soldiers: [{ classId: 'marksman', pos: { x: 2, y: 5 } }],
+        enemies: [{ defId: 'warden', pos: { x: 8, y: 5 } }],
+      }),
+      80,
+    );
     unit(s, 's1').grit = true;
     const p = previewShot(s, 's1', 'e1')!;
     expect(p.rawHit).toBe(100); // 80 + 10 high ground + 10 grit
@@ -92,10 +104,13 @@ describe('hit chance (bible: aim + range - defense - cover + high ground, clampe
     expect(rangeModifier('medium', 1)).toBe(-4);
     expect(rangeModifier('medium', 9)).toBe(-10);
     expect(rangeModifier('long', 2)).toBe(-8);
-    const s = scenario({
-      soldiers: [{ classId: 'medic', pos: { x: 0, y: 5 } }],
-      enemies: [{ defId: 'mote', pos: { x: 8, y: 5 } }],
-    });
+    const s = pin(
+      scenario({
+        soldiers: [{ classId: 'medic', pos: { x: 0, y: 5 } }],
+        enemies: [{ defId: 'mote', pos: { x: 8, y: 5 } }],
+      }),
+      60,
+    );
     const p = previewShot(s, 's1', 'e1')!; // SMG (short, max 4) at 8 tiles: -20; mote defense 10
     expect(mod(p, 'battle.mod.range')).toBe(-20);
     expect(p.hit).toBe(60 - 20 - 10);
@@ -104,11 +119,14 @@ describe('hit chance (bible: aim + range - defense - cover + high ground, clampe
   it('grit: a miss at >=60% gives +10 on the next shot, which consumes it', () => {
     let found = false;
     for (let seed = 1; seed < 200 && !found; seed++) {
-      const s = scenario({
-        soldiers: [{ classId: 'rifleman', pos: { x: 2, y: 5 } }],
-        enemies: [{ defId: 'skitter', pos: { x: 5, y: 5 } }],
-        seed,
-      });
+      const s = pin(
+        scenario({
+          soldiers: [{ classId: 'rifleman', pos: { x: 2, y: 5 } }],
+          enemies: [{ defId: 'skitter', pos: { x: 5, y: 5 } }],
+          seed,
+        }),
+        70,
+      );
       const r = act(s, { type: 'shoot', unitId: 's1', targetId: 'e1' });
       const shot = eventsOfType(r.events, 'shot')[0]!;
       if (shot.hit) continue;
@@ -130,12 +148,15 @@ describe('hit chance (bible: aim + range - defense - cover + high ground, clampe
 
   it('no grit for a miss below 60%', () => {
     for (let seed = 1; seed < 100; seed++) {
-      const s = scenario({
-        rows: rowsWith({ '4,5': 'F' }), // 25%
-        soldiers: [{ classId: 'rifleman', pos: { x: 2, y: 5 } }],
-        enemies: [{ defId: 'skitter', pos: { x: 5, y: 5 } }],
-        seed,
-      });
+      const s = pin(
+        scenario({
+          rows: rowsWith({ '4,5': 'F' }), // 25%
+          soldiers: [{ classId: 'rifleman', pos: { x: 2, y: 5 } }],
+          enemies: [{ defId: 'skitter', pos: { x: 5, y: 5 } }],
+          seed,
+        }),
+        70,
+      );
       const r = act(s, { type: 'shoot', unitId: 's1', targetId: 'e1' });
       if (!eventsOfType(r.events, 'shot')[0]!.hit) {
         expect(unit(r.state, 's1').grit).toBe(false);

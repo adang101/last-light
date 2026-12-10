@@ -83,6 +83,7 @@ export function createBattle(setup: BattleSetup): BattleState {
     grid: parseMap(map),
     units,
     pods,
+    ...(map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {}),
     actionLog: [],
   };
 }
@@ -620,11 +621,36 @@ function runEndTurn(ctx: Ctx): void {
     }
   }
   for (const u of state.units) u.hitThisRound = false;
+  dropReinforcements(ctx);
   checkOutcome(ctx);
   if (state.outcome !== 'ongoing') return;
 
   state.turn += 1;
   startPlayerPhase(ctx);
+}
+
+/** Environment phase: on schedule, a wave drops at the far edge and goes straight for the squad. */
+function dropReinforcements(ctx: Ctx): void {
+  const { state } = ctx;
+  const r = state.reinforce;
+  if (!r || r.waves >= r.def.maxWaves || state.turn < r.def.firstTurn) return;
+  if ((state.turn - r.def.firstTurn) % r.def.every !== 0) return;
+  const taken = (p: Pos) =>
+    state.units.some((u) => u.status !== 'dead' && u.pos.x === p.x && u.pos.y === p.y);
+  const free = r.def.spawns.filter((p) => !taken(p) && tileAt(state.grid, p) !== null);
+  const wave = r.waves + 1;
+  const pod: Pod = { id: `reinforce_${wave}`, active: true, unitIds: [], leaderId: null };
+  let n = state.units.filter((u) => u.team === 'enemy').length + 1;
+  for (const pos of free.slice(0, r.def.count)) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, r.def.defId, pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  if (pod.unitIds.length === 0) return;
+  r.waves = wave;
+  state.pods.push(pod);
+  emit(ctx, { type: 'pod_activated', podId: pod.id, unitIds: [...pod.unitIds] });
 }
 
 function startPlayerPhase(ctx: Ctx): void {
