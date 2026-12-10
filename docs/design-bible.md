@@ -1002,7 +1002,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 - Tactical battles use large tap targets and a confirm step, never drag-only.
 - Notifications for mission returns, raids and Threat thresholds, opt-in only.
 
-**Art and audio direction.** Clean, readable low-poly isometric look (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
+**Art and audio direction.** Lit, hard-surface 3D military sci-fi in the tradition of Halo: Reach and Infinite, on an XCOM-style tactical board (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
 
 **MVP (first playable, milestone M3)**
 
@@ -1023,25 +1023,35 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 ## Art direction, audio and accessibility
 
-*Last Light* uses **low-poly isometric 3D with flat shading** and a military sci-fi look. Pixel art is the fallback if the budget is tight.
+*Last Light* is **lit, hard-surface 3D military sci-fi seen from an XCOM-style tactical camera**. The look sits squarely in the tradition of **Halo: Reach and Halo Infinite** (grounded, worn, heavy military hardware; a dying-world palette; alien tech that glows) and **XCOM: Enemy Unknown and XCOM 2** (a readable 3/4 tactical board, dramatic per-map lighting, chunky cover, and a clean holographic tactical UI). Those games set the quality bar and the mood. Every character, armor set, alien, emblem and screen layout is still our own design: no recreations of their characters, species, insignia, logos or fonts.
 
-**Why low-poly over pixel**
+**Rendering approach**
 
-- It fits the hard-surface armor and vehicles of military sci-fi and the tactical camera of XCOM-style games.
-- Camera rotation and zoom cost almost nothing; pixel art needs every angle drawn by hand.
-- Armor customization works by swapping modular parts on one character rig.
-- It stays readable on a phone and runs well in a browser.
+- Units, cover and props are real 3D models (built in code or as glTF), lit with physically based materials: painted and chipped metal, rubberized undersuits, emissive visors and Vael light seams.
+- Each map has one strong key light (low sun, sodium floodlight or a burning wreck), a cool fill and a hard rim light, with soft contact shadows and ambient occlusion so units sit in the world.
+- Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
+- Pixel art is no longer the fallback; the low-res fallback is the same renders at a lower resolution.
+
+**Reference pillars**
+
+| Pillar | Taken from the tradition of | What it means on screen |
+| --- | --- | --- |
+| Grounded military hardware | Halo: Reach, Halo Infinite | Bulky layered plate over a dark undersuit, a large single-piece reflective visor, pouches, antennas and weathering; a soldier looks heavy and dangerous, never cartoony |
+| A world already lost | Halo: Reach | Overcast dusk skies, smoke columns, embers, rust and ash; colour mostly desaturated, with saturated light reserved for fire, visors and alien tech |
+| Elegant, hostile aliens | Halo's alien designs | The Vael are smooth, curved and beautiful, with glowing seams and energy shields that flare and shimmer when hit; always alien, never armored humans |
+| Tactical clarity | XCOM, XCOM 2 | Blue move range and yellow dash range, cover shields on tile edges, big hit-percentage readouts, red target outlines, cinematic action cameras that cut back to the board |
+| Holographic command UI | XCOM 2, Halo Infinite | Dark translucent panels, thin cyan lines and corner brackets, condensed military type, amber warnings |
 
 **Visual language**
 
 | Element | Look |
 | --- | --- |
-| Colonial Defense Corps | Olive drab, gunmetal and worn white; chunky armor; stenciled numbers and unit emblems |
+| Colonial Defense Corps | Olive drab and gunmetal plate with worn white markings; chunky layered armor over a black undersuit; large gold or bronze reflective visors; stenciled numbers and our own CDC chevron emblem; visible wear, scratches and dust |
 | The *Meridian* | Cold blue interiors, a long brutalist hull, warning-orange accents |
-| Cinder | Rust-orange rock, black glass, pale alien plants that glow at night |
-| The Vael | Smooth pearlescent purple and silver shells with teal light seams; no hard edges |
+| Cinder | Rust-orange rock and ash dunes, black volcanic glass, burnt-out colony prefabs, pale alien plants that glow at night |
+| The Vael | Smooth pearlescent purple and silver shells with teal light seams; no hard edges; energy shields that ripple hexagonally and flash when broken |
 | The Hollow | Grey-green growths spreading over bodies and machines |
-| Interface | Holographic tactical HUD, monospace labels, stencil headings, amber alerts |
+| Interface | Holographic tactical HUD, condensed military headings, monospace data, amber alerts |
 
 **Silhouettes.** Each class reads at a glance: the Heavy is wide with a large weapon, the Marksman carries a long rifle and a cloak, the Scout is slim with a visor, the Engineer wears a tool rig, and the Medic has a green-banded shoulder and a medic pack. (A red cross emblem is avoided, as its use is legally restricted.)
 
@@ -1070,7 +1080,7 @@ One TypeScript codebase runs in any modern browser as an installable web app. A 
 **Client**
 
 - **Engine (decided):** Phaser 4 with TypeScript, set up with Vite from Phaser's official project template.
-- **Rendering:** WebGL, with Phaser's Canvas fallback for devices without it. Sprites are pre-rendered from the low-poly 3D models at four camera angles.
+- **Rendering:** WebGL, with Phaser's Canvas fallback for devices without it. Sprites are pre-rendered from the 3D models at four camera angles, with physically based lighting, shadows and bloom baked in; Three.js renders them on the device at first launch and caches them.
 - **Screen sizes:** Phaser's Scale Manager, with a portrait layout for phones and a wide layout for desktop.
 - **Interface:** menus, sheets and the store as an HTML layer in Svelte or React, both of which have official Phaser templates.
 - **Installable web app (PWA)** now; later, Capacitor wraps the same build for the App Store and Google Play. On iPhone, push only works once the player adds the game to the Home Screen, so onboarding should prompt for it.
