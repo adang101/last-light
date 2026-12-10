@@ -1,0 +1,273 @@
+/**
+ * Battle engine types. Everything in `BattleState` is plain JSON (no Map/Set/undefined/classes) so a
+ * save is just `JSON.stringify(state)` and a reload is an exact round trip.
+ */
+import type { ClassId, DamageType, Range2, StringKey, WeaponRange } from '../types';
+
+export interface Pos {
+  x: number;
+  y: number;
+}
+
+/**
+ * Tile kinds. Cover is modelled XCOM-style: `half`, `full` and `destructible` tiles are cover OBJECTS
+ * (walls, crates). They block movement; `full` and `destructible` also block line of sight (except
+ * for a unit hugging them: it shoots over, which is what makes them cover). A unit
+ * standing next to (4-neighbour) such an object is covered against attackers on that side.
+ * The UI derives the "shield icons on tile edges" from `getCoverEdges`.
+ */
+export type TileType = 'open' | 'half' | 'full' | 'high' | 'hazard' | 'destructible';
+export type CoverLevel = 'none' | 'half' | 'full';
+export type Direction = 'n' | 'e' | 's' | 'w';
+
+export interface Grid {
+  width: number;
+  height: number;
+  /** tiles[y][x] */
+  tiles: TileType[][];
+}
+
+export type Team = 'player' | 'enemy';
+export type UnitStatus = 'active' | 'downed' | 'dead';
+
+export interface UnitWeapon {
+  id: string;
+  nameKey: StringKey;
+  damage: Range2;
+  range: WeaponRange;
+  type: DamageType;
+}
+
+export interface BattleUnit {
+  id: string;
+  team: Team;
+  /** ClassId for soldiers, enemy id for enemies. */
+  defId: string;
+  /** Soldiers only: ClassId (also in defId). */
+  classId: ClassId | null;
+  nameKey: StringKey;
+  /** Soldiers only (user-entered name, not a string key). */
+  callsign: string | null;
+  pos: Pos;
+  status: UnitStatus;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  maxShield: number;
+  /** Current armor (explosives strip it for the rest of the battle). */
+  armor: number;
+  aim: number;
+  defense: number;
+  /** Tiles per Move action. */
+  mobility: number;
+  will: number;
+  /** Base crit chance in percent. */
+  crit: number;
+  weapon: UnitWeapon;
+  /** Shots in the magazine; null = unlimited. */
+  ammo: number | null;
+  maxAmmo: number | null;
+  ap: number;
+  hunkered: boolean;
+  overwatch: boolean;
+  panicked: boolean;
+  /** Grit: +aim on the next shot after a miss at >=60%. */
+  grit: boolean;
+  /** Turns of bleed-out left while downed, else null. */
+  bleedTurns: number | null;
+  /** Rounds the Vael shield stays down after being broken (0 = not broken). */
+  shieldBroken: number;
+  /** Took damage this round (blocks shield recharge). */
+  hitThisRound: boolean;
+  medkits: number;
+  /** Enemies only. */
+  podId: string | null;
+  fleeing: boolean;
+}
+
+export interface Pod {
+  id: string;
+  active: boolean;
+  unitIds: string[];
+  /** Skitters of this pod flee when the leader dies. */
+  leaderId: string | null;
+}
+
+export type Action =
+  | { type: 'move'; unitId: string; to: Pos }
+  | { type: 'dash'; unitId: string; to: Pos }
+  | { type: 'shoot'; unitId: string; targetId: string }
+  | { type: 'overwatch'; unitId: string }
+  | { type: 'hunker'; unitId: string }
+  | { type: 'reload'; unitId: string }
+  | { type: 'useItem'; unitId: string; item: 'medkit'; targetId: string }
+  | { type: 'revive'; unitId: string; targetId: string }
+  | { type: 'endTurn' };
+
+export type ActionType = Action['type'];
+
+export interface LoggedAction {
+  turn: number;
+  action: Action;
+}
+
+export type BattlePhase = 'player' | 'enemy' | 'environment' | 'ended';
+export type BattleOutcome = 'ongoing' | 'victory' | 'defeat';
+
+export interface BattleState {
+  version: 1;
+  seed: number;
+  /** Rng state, advanced by every roll; saved so reloading never rerolls a shot. */
+  rngState: number;
+  mapId: string;
+  turn: number;
+  phase: BattlePhase;
+  outcome: BattleOutcome;
+  grid: Grid;
+  units: BattleUnit[];
+  pods: Pod[];
+  /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
+  actionLog: LoggedAction[];
+}
+
+// ---------- Map data ----------
+
+export interface MapPodUnit {
+  defId: string;
+  pos: Pos;
+  leader?: boolean;
+}
+
+export interface MapPodDef {
+  id: string;
+  units: MapPodUnit[];
+}
+
+/**
+ * Hand-authored map. `rows[y][x]` characters: `.` open, `h` half cover, `F` full cover, `^` high ground,
+ * `~` hazard, `D` destructible.
+ */
+export interface MapDef {
+  id: string;
+  nameKey: StringKey;
+  width: number;
+  height: number;
+  rows: readonly string[];
+  soldierSpawns: readonly Pos[];
+  pods: readonly MapPodDef[];
+}
+
+export interface SquadMember {
+  id: string;
+  callsign: string;
+  classId: ClassId;
+  /** Defaults to the class loadout. */
+  weaponId?: string;
+}
+
+// ---------- Shot preview ----------
+
+export interface Modifier {
+  /** String key (battle.mod.*) the UI translates. */
+  key: StringKey;
+  value: number;
+}
+
+export interface ShotPreview {
+  /** Final hit chance, percent, clamped 5..95. */
+  hit: number;
+  /** Final crit chance, percent, 0..100. */
+  crit: number;
+  /** Unclamped hit sum. */
+  rawHit: number;
+  breakdown: Modifier[];
+  critBreakdown: Modifier[];
+  cover: CoverLevel;
+  hunkered: boolean;
+  flanked: boolean;
+  highGround: boolean;
+  distance: number;
+  visible: boolean;
+  damageMin: number;
+  damageMax: number;
+}
+
+// ---------- Events ----------
+
+export interface ShotEvent {
+  type: 'shot';
+  attackerId: string;
+  targetId: string;
+  hitChance: number;
+  critChance: number;
+  /** d100 rolled against hitChance (hit if roll <= hitChance). */
+  roll: number;
+  hit: boolean;
+  crit: boolean;
+  damage: number;
+  shieldDamage: number;
+  healthDamage: number;
+  armorStripped: number;
+  overwatch: boolean;
+  ammoLeft: number | null;
+}
+
+export type BattleEvent =
+  | { type: 'turn_started'; turn: number; phase: BattlePhase }
+  | { type: 'moved'; unitId: string; from: Pos; path: Pos[]; dash: boolean }
+  | { type: 'pod_activated'; podId: string; unitIds: string[] }
+  | { type: 'overwatch_set'; unitId: string }
+  | { type: 'overwatch_triggered'; unitId: string; targetId: string }
+  | ShotEvent
+  | { type: 'cover_destroyed'; tiles: Pos[] }
+  | { type: 'grit_gained'; unitId: string }
+  | { type: 'shield_broken'; unitId: string }
+  | { type: 'shield_recharged'; unitId: string; amount: number }
+  | { type: 'hunkered'; unitId: string }
+  | { type: 'reloaded'; unitId: string }
+  | { type: 'healed'; unitId: string; targetId: string; amount: number }
+  | { type: 'revived'; unitId: string; targetId: string; hp: number }
+  | { type: 'hazard_damage'; unitId: string; amount: number }
+  | { type: 'burst'; unitId: string; targetIds: string[] }
+  | { type: 'unit_downed'; unitId: string }
+  | { type: 'unit_died'; unitId: string; cause: 'damage' | 'bleed_out' | 'hazard' | 'burst' }
+  | { type: 'bleed_tick'; unitId: string; remaining: number }
+  | { type: 'will_check'; unitId: string; success: boolean }
+  | { type: 'panicked'; unitId: string }
+  | { type: 'panic_acted'; unitId: string }
+  | { type: 'enemy_fleeing'; unitId: string }
+  | { type: 'battle_ended'; outcome: 'victory' | 'defeat' };
+
+export interface ErrorInfo {
+  key: StringKey;
+  vars?: Record<string, string | number>;
+}
+
+export interface ActionResult {
+  ok: boolean;
+  /** New state on success; the UNCHANGED input state on failure. */
+  state: BattleState;
+  events: BattleEvent[];
+  error: ErrorInfo | null;
+}
+
+export type CanPerform = { ok: true } | { ok: false; error: ErrorInfo };
+
+export interface ActionOption {
+  type: Exclude<ActionType, 'endTurn'>;
+  available: boolean;
+  /** Why it is unavailable (string key), else null. */
+  reasonKey: StringKey | null;
+  apCost: number;
+  /** For shoot / useItem / revive: valid target ids. */
+  targets: string[];
+}
+
+export interface ReachableTile {
+  x: number;
+  y: number;
+  /** Movement spent, in tiles (diagonals count 1.5). */
+  cost: number;
+  /** AP this move costs: 1 within normal range, 2 for a dash. */
+  apCost: 1 | 2;
+}

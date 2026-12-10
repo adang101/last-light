@@ -77,8 +77,23 @@ describe('i18n', () => {
   });
 
   it('every english message compiles as ICU', () => {
+    const VARS = {
+      count: 1,
+      enemies: 1,
+      weapons: 1,
+      turn: 1,
+      tiles: 1,
+      amount: 1,
+      remaining: 1,
+      damage: 1,
+      chance: 1,
+      shield: 1,
+      health: 1,
+      unit: 'Unit',
+      target: 'Target',
+    };
     for (const key of Object.keys(tables.en)) {
-      expect(() => t(key, { count: 1, enemies: 1, weapons: 1 }), key).not.toThrow();
+      expect(() => t(key, VARS), key).not.toThrow();
     }
   });
 });

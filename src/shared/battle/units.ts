@@ -1,0 +1,147 @@
+/** Build battle units from game data (class + weapon + armor, enemy defs) and query helpers. */
+import { ARMOR, CLASSES, ENEMIES, WEAPONS } from '../../data';
+import {
+  AP_PER_TURN,
+  CLASS_STATS,
+  ENEMY_STATS,
+  MOBILITY_BASE,
+  SMG_MOBILITY_BONUS,
+  SOLDIER_BASE_DEFENSE,
+  SOLDIER_BASE_HP,
+} from './constants';
+import type { BattleState, BattleUnit, Pos, SquadMember, UnitWeapon } from './types';
+
+function weaponOf(id: string): UnitWeapon {
+  const w = WEAPONS.find((x) => x.id === id);
+  if (!w) throw new Error(`unknown weapon ${id}`);
+  return {
+    id: w.id,
+    nameKey: w.nameKey,
+    damage: [w.damage[0], w.damage[1]],
+    range: w.range,
+    type: w.type,
+  };
+}
+
+export function createSoldier(member: SquadMember, pos: Pos): BattleUnit {
+  const stats = CLASS_STATS[member.classId];
+  const cls = CLASSES.find((c) => c.id === member.classId);
+  if (!stats || !cls) throw new Error(`class ${member.classId} is not available in M1`);
+  const armor = ARMOR.find((a) => a.id === cls.armorId);
+  if (!armor) throw new Error(`unknown armor ${cls.armorId}`);
+  const weaponId = member.weaponId ?? stats.defaultWeaponId;
+  const def = WEAPONS.find((w) => w.id === weaponId);
+  if (!def) throw new Error(`unknown weapon ${weaponId}`);
+  const hp = SOLDIER_BASE_HP + armor.hp;
+  const mobility =
+    MOBILITY_BASE +
+    armor.mobility +
+    stats.mobilityMod +
+    (weaponId === 'smg12' ? SMG_MOBILITY_BONUS : 0);
+  return {
+    id: member.id,
+    team: 'player',
+    defId: member.classId,
+    classId: member.classId,
+    nameKey: cls.nameKey,
+    callsign: member.callsign,
+    pos: { ...pos },
+    status: 'active',
+    hp,
+    maxHp: hp,
+    shield: 0,
+    maxShield: 0,
+    armor: armor.armor,
+    aim: stats.aim,
+    defense: SOLDIER_BASE_DEFENSE,
+    mobility,
+    will: stats.will,
+    crit: stats.crit,
+    weapon: weaponOf(weaponId),
+    ammo: def.ammo,
+    maxAmmo: def.ammo,
+    ap: AP_PER_TURN,
+    hunkered: false,
+    overwatch: false,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits: stats.medkits,
+    podId: null,
+    fleeing: false,
+  };
+}
+
+export function createEnemy(id: string, defId: string, pos: Pos, podId: string): BattleUnit {
+  const def = ENEMIES.find((e) => e.id === defId);
+  const stats = ENEMY_STATS[defId];
+  if (!def || !stats || def.hp === null || !def.attack.damage) {
+    throw new Error(`enemy ${defId} is not available in M1`);
+  }
+  return {
+    id,
+    team: 'enemy',
+    defId,
+    classId: null,
+    nameKey: def.nameKey,
+    callsign: null,
+    pos: { ...pos },
+    status: 'active',
+    hp: def.hp,
+    maxHp: def.hp,
+    shield: def.shield ?? 0,
+    maxShield: def.shield ?? 0,
+    armor: def.armor ?? 0,
+    aim: stats.aim,
+    defense: stats.defense,
+    mobility: stats.mobility,
+    will: 100,
+    crit: stats.crit,
+    weapon: {
+      id: `${defId}_attack`,
+      nameKey: def.attack.nameKey,
+      damage: [def.attack.damage[0], def.attack.damage[1]],
+      range: stats.range,
+      type: stats.damageType,
+    },
+    ammo: null,
+    maxAmmo: null,
+    ap: AP_PER_TURN,
+    hunkered: false,
+    overwatch: false,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits: 0,
+    podId,
+    fleeing: false,
+  };
+}
+
+// ---------- queries ----------
+
+export function getUnit(state: BattleState, id: string): BattleUnit | undefined {
+  return state.units.find((u) => u.id === id);
+}
+
+export function isAlive(u: BattleUnit): boolean {
+  return u.status !== 'dead';
+}
+
+/** Soldiers that can act (not downed, not dead). */
+export function activeSoldiers(state: BattleState): BattleUnit[] {
+  return state.units.filter((u) => u.team === 'player' && u.status === 'active');
+}
+
+export function livingEnemies(state: BattleState): BattleUnit[] {
+  return state.units.filter((u) => u.team === 'enemy' && u.status !== 'dead');
+}
+
+/** Living unit standing on a tile (downed soldiers still occupy their tile). */
+export function unitAt(state: BattleState, p: Pos): BattleUnit | undefined {
+  return state.units.find((u) => u.status !== 'dead' && u.pos.x === p.x && u.pos.y === p.y);
+}

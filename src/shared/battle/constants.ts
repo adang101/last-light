@@ -1,0 +1,126 @@
+/**
+ * Every number the battle rules use. Tuned against docs/design-bible.md ("Tactical battle rules").
+ *
+ * Rounding rules (all deterministic, integer-safe):
+ *  - Multipliers (crit x1.5, kinetic x0.5 vs shields, energy x2 vs shields / x0.75 vs health) are
+ *    applied with "round half up": floor(x + 0.5).
+ *  - Armor is subtracted BEFORE type multipliers, with a floor of 1.
+ *  - Damage that spills over a shield is converted back to raw points before it hits health.
+ */
+import type { ClassId, DamageType, WeaponRange } from '../types';
+
+export const GRID_SIZE = 10;
+export const AP_PER_TURN = 2;
+export const VISION_RANGE = 8;
+
+// ---- Movement ----
+/** Movement costs are stored doubled so a diagonal (1.5) stays an integer. */
+export const COST_ORTHOGONAL = 2;
+export const COST_DIAGONAL = 3;
+export const DASH_MULTIPLIER = 2;
+export const MOBILITY_BASE = 5;
+export const SMG_MOBILITY_BONUS = 1;
+
+// ---- Hit chance ----
+export const HIT_MIN = 5;
+export const HIT_MAX = 95;
+export const COVER_HALF = 20;
+export const COVER_FULL = 40;
+export const HUNKER_COVER_MULTIPLIER = 2;
+export const HIGH_GROUND_BONUS = 10;
+export const FLANK_CRIT_BONUS = 25;
+export const GRIT_THRESHOLD = 60;
+export const GRIT_BONUS = 10;
+
+/**
+ * Range modifier. Each weapon range class has an ideal band in tiles (inside it: 0). Closer than the
+ * band costs RANGE_CLOSE_PENALTY per tile, farther costs RANGE_FAR_PENALTY per tile.
+ */
+export const RANGE_BANDS: Record<WeaponRange, { min: number; max: number }> = {
+  short: { min: 1, max: 4 },
+  medium: { min: 2, max: 7 },
+  medium_long: { min: 3, max: 9 },
+  long: { min: 4, max: 12 },
+  very_long: { min: 5, max: 14 },
+  melee: { min: 1, max: 1 },
+};
+export const RANGE_CLOSE_PENALTY = 4;
+export const RANGE_FAR_PENALTY = 5;
+
+// ---- Damage ----
+export const CRIT_MULTIPLIER = 1.5;
+export const MIN_DAMAGE = 1;
+export const KINETIC_SHIELD_MULT = 0.5;
+export const ENERGY_SHIELD_MULT = 2;
+export const ENERGY_HEALTH_MULT = 0.75;
+export const EXPLOSIVE_ARMOR_STRIP = 1;
+export const SHIELD_RECHARGE = 3;
+/** Rounds a broken Vael shield stays down (bible: Shield-broken). */
+export const SHIELD_BROKEN_TURNS = 2;
+export const MOTE_BURST_DAMAGE = 1;
+export const HAZARD_DAMAGE = 1;
+
+// ---- Soldiers ----
+/** Soldier HP = base + armor HP bonus (Rifleman 10, Marksman 10, Heavy 12, Medic 8). */
+export const SOLDIER_BASE_HP = 8;
+export const SOLDIER_BASE_DEFENSE = 0;
+export const SOLDIER_BASE_CRIT = 5;
+
+export interface ClassStats {
+  aim: number;
+  will: number;
+  crit: number;
+  /** Added to MOBILITY_BASE on top of armor and weapon bonuses. */
+  mobilityMod: number;
+  defaultWeaponId: string;
+  medkits: number;
+}
+
+export const CLASS_STATS: Partial<Record<ClassId, ClassStats>> = {
+  rifleman: { aim: 70, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: 'cr7', medkits: 0 },
+  marksman: { aim: 80, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: 'dmr11', medkits: 0 },
+  heavy: { aim: 65, will: 75, crit: 5, mobilityMod: 0, defaultWeaponId: 'hmg6', medkits: 0 },
+  medic: { aim: 60, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: 'smg12', medkits: 2 },
+};
+
+// ---- Enemies (hp/shield/armor/damage come from src/data/enemies.ts) ----
+export interface EnemyStats {
+  aim: number;
+  defense: number;
+  mobility: number;
+  crit: number;
+  range: WeaponRange;
+  damageType: DamageType;
+}
+
+export const ENEMY_STATS: Record<string, EnemyStats> = {
+  mote: { aim: 60, defense: 10, mobility: 7, crit: 0, range: 'short', damageType: 'energy' },
+  skitter: { aim: 65, defense: 5, mobility: 6, crit: 5, range: 'medium', damageType: 'energy' },
+  warden: { aim: 70, defense: 0, mobility: 4, crit: 5, range: 'medium', damageType: 'energy' },
+};
+
+// ---- Statuses ----
+export const BLEED_OUT_TURNS = 3;
+export const REVIVE_HP = 1;
+export const STABILIZE_HP = 2;
+export const MEDKIT_HEAL = 4;
+export const MEDKIT_RANGE = 3;
+export const PANIC_RADIUS = 6;
+
+// ---- Enemy AI weights ----
+export const AI = {
+  /** Points per missing soldier HP when choosing a target. */
+  weakPerMissingHp: 4,
+  /** Bonus when the shot could kill (or down) the target. */
+  killBonus: 25,
+  flankedBonus: 15,
+  /** Warden positional terms. */
+  wardenFullCover: 30,
+  wardenHalfCover: 15,
+  wardenFlank: 30,
+  wardenPartnerPerTile: 3,
+  /** Advance scoring (no shot available). */
+  advancePerTile: 6,
+  advanceFullCover: 14,
+  advanceHalfCover: 7,
+} as const;

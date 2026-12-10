@@ -22,15 +22,16 @@ GitHub Pages; override with `VITE_BASE`.
 
 ## Structure
 
-| Path            | Purpose                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------- |
-| `src/game/`     | Phaser client: `main.ts`, `scenes/` (Boot, Title), `ui/` (Button, theme)                          |
-| `src/shared/`   | Pure TypeScript rules and types, no Phaser or DOM (will also run in edge functions); seeded `Rng` |
-| `src/data/`     | Typed game data (classes, ranks, weapons, armor, enemies, bosses); text is string keys only       |
-| `src/i18n/`     | `t()`, `setLocale()`, `onLocaleChange()`, `en.json`, runtime pseudo-locale `en-XA`                |
-| `src/services/` | `Backend` interface, `LocalBackend`, `SupabaseBackend` skeleton                                   |
-| `public/`       | PWA manifest, icons, minimal service worker                                                       |
-| `tests/`        | Rng, i18n, data integrity, backend, and a hard-coded-text scan of `src/game`                      |
+| Path                 | Purpose                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `src/game/`          | Phaser client: `main.ts`, `scenes/` (Boot, Title), `ui/` (Button, theme)                          |
+| `src/shared/`        | Pure TypeScript rules and types, no Phaser or DOM (will also run in edge functions); seeded `Rng` |
+| `src/shared/battle/` | M1 battle rules engine: `createBattle`, `applyAction`, `previewShot`, events, saves (no Phaser)   |
+| `src/data/`          | Typed game data (classes, ranks, weapons, armor, enemies, bosses); text is string keys only       |
+| `src/i18n/`          | `t()`, `setLocale()`, `onLocaleChange()`, `en.json`, runtime pseudo-locale `en-XA`                |
+| `src/services/`      | `Backend` interface, `LocalBackend`, `SupabaseBackend` skeleton                                   |
+| `public/`            | PWA manifest, icons, minimal service worker                                                       |
+| `tests/`             | Rng, i18n, data integrity, backend, and a hard-coded-text scan of `src/game`                      |
 
 Rule: every word on screen comes from a string key. Add text to `src/i18n/locales/en.json`.
 
