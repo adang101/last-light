@@ -362,10 +362,12 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in 2 
 
 **The battlefield**
 
-- Grids run from 10 by 10 (skirmish) to 14 by 14 (assault and set-piece).
+- Maps are large and unexplored: 24 by 24 (skirmish) to about 40 by 40 (assault and set-piece), often with several areas joined by chokepoints. The squad starts in a small cleared landing zone and everything else is under fog of war.
+- **Exploration.** The player does not know the layout, the objective's exact position or where the enemy is. The squad pushes into the fog, clearing ground area by area, and runs into pods it did not know were there. Explored ground stays revealed but dimmed; only what the squad can see right now shows live enemies.
+- Pods are placed out of sight of the landing zone and spread across the map (typically 4 to 7 on a skirmish map), some guarding objectives, some patrolling, some dormant until a noise or a seen soldier wakes them. Their number and composition are never shown before contact.
 - Tiles are open, half cover, full cover, high ground, hazard (fire, acid, Vael energy fields) or destructible.
 - Cover shows as shield icons on tile edges.
-- Soldiers see 8 tiles, Scouts 11. Enemies wait in groups (pods) that activate when first seen.
+- Soldiers see 8 tiles, Scouts 11. Enemies wait in groups (pods) that activate when first seen; on activation a pod scrambles to cover instead of taking a free shot (the XCOM "pod reveal").
 
 **Turn flow**
 
@@ -420,7 +422,7 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in 2 
 **Mobile pacing**
 
 - The battle saves at the start of every player turn, so you can quit and resume at any time. There is no turn timer.
-- Lengths: skirmish 4–6 turns; assault 8–12 turns over 2 stages; set-pieces up to 3 stages, saved between stages.
+- Lengths: skirmish 12–20 turns (about 10–15 minutes); assault 20–30 turns over 2 stages; set-pieces up to 3 stages, saved between stages. Because every player turn is saved, a fight can be split across several short sessions.
 - Enemy turns can play at double speed or be skipped.
 - Random rolls are seeded when the battle starts, so reloading never rerolls a shot.
 
@@ -1027,7 +1029,8 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 **Rendering approach**
 
-- Units, cover and props are real 3D models (built in code or as glTF), lit with physically based materials: painted and chipped metal, rubberized undersuits, emissive visors and Vael light seams.
+- Units, cover and props are real 3D models (built in code or as glTF), lit with physically based materials. Human gear is **matte and dirty**: faded fabric, scuffed paint, dust, mud, soot and oil. Only Vael shells and the occasional visor or lens have any sheen.
+- **Gritty, not shiny.** Nothing human looks new or clean. The colony is a resistance fighting with what it brought and what it scavenged.
 - Each map has one strong key light (low sun, sodium floodlight or a burning wreck), a cool fill and a hard rim light, with soft contact shadows and ambient occlusion so units sit in the world.
 - Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
 - Pixel art is no longer the fallback; the low-res fallback is the same renders at a lower resolution.
@@ -1036,7 +1039,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 | Pillar | Taken from the tradition of | What it means on screen |
 | --- | --- | --- |
-| Grounded military hardware | Halo: Reach, Halo Infinite | Bulky layered plate over a dark undersuit, a large single-piece reflective visor, pouches, antennas and weathering; a soldier looks heavy and dangerous, never cartoony |
+| Resistance fighters, not super-soldiers | XCOM 2 resistance soldiers, Halo Infinite marines and ODST-style shock troopers, Halo: Reach squad grit, Star Wars rebel troopers | Human-proportioned soldiers in fatigues and fabric, plate carriers and partial hard armor (chest, shoulders, shins), mismatched scavenged pieces, scarves, hoods, packs, pouches and tape; helmets with goggles, visors or open faces; everything worn, dusty and patched; a soldier looks tired, capable and dangerous, never cartoony or robotic |
 | A world already lost | Halo: Reach | Overcast dusk skies, smoke columns, embers, rust and ash; colour mostly desaturated, with saturated light reserved for fire, visors and alien tech |
 | Elegant, hostile aliens | Halo's alien designs | The Vael are smooth, curved and beautiful, with glowing seams and energy shields that flare and shimmer when hit; always alien, never armored humans |
 | Tactical clarity | XCOM, XCOM 2 | Blue move range and yellow dash range, cover shields on tile edges, big hit-percentage readouts, red target outlines, cinematic action cameras that cut back to the board |
@@ -1046,7 +1049,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 | Element | Look |
 | --- | --- |
-| Colonial Defense Corps | Olive drab and gunmetal plate with worn white markings; chunky layered armor over a black undersuit; large gold or bronze reflective visors; stenciled numbers and our own CDC chevron emblem; visible wear, scratches and dust |
+| Colonial Defense Corps | Faded olive, khaki and grey fatigues; scuffed olive or sand-painted armor plates over a plate carrier; helmets with goggles, half-visors or full ODST-style faceplates on some troopers; hand-painted stencil numbers, unit patches and our own CDC chevron; dust, mud, soot, tape and patches; nothing glossy |
 | The *Meridian* | Cold blue interiors, a long brutalist hull, warning-orange accents |
 | Cinder | Rust-orange rock and ash dunes, black volcanic glass, burnt-out colony prefabs, pale alien plants that glow at night |
 | The Vael | Smooth pearlescent purple and silver shells with teal light seams; no hard edges; energy shields that ripple hexagonally and flash when broken |
@@ -1149,7 +1152,7 @@ The game is built solo with Claude, so the plan is a ladder of milestones with n
 | # | Milestone | Scope | Gate: done when |
 | --- | --- | --- | --- |
 | M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
-| M1 | Battle prototype | One 10×10 map; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A 3-minute fight is fun in 4 of 5 playtests, played one-handed on a phone |
+| M1 | Battle prototype | One large fogged skirmish map (about 24×24) with hidden pods; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
 | M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
 | M3 | First playable | The MVP list above: hex map, scouting, gathering, auto-resolved assaults, Threat and drone raids, Act I with 12 events and one boss | A new player finishes Act I without help and wants to come back the next day |
 | M4 | Core complete | All classes and ranks, research trees, ship defense, outposts, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |
