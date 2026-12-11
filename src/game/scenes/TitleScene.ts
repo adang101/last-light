@@ -220,14 +220,27 @@ export class TitleScene extends Phaser.Scene {
     if (portrait) {
       const ph = h * 0.62;
       for (let i = 0; i < steps; i++) {
-        const a = 0.82 * (1 - i / steps) ** 1.6;
-        g.fillStyle(0x07060d, a).fillRect(0, (ph * i) / steps, w, ph / steps + 1);
+        // Exactly adjacent bands (no overlap, so no stacked-alpha seams), each a smooth gradient.
+        const a0 = 0.82 * (1 - i / steps) ** 1.6;
+        const a1 = 0.82 * (1 - (i + 1) / steps) ** 1.6;
+        g.fillGradientStyle(0x07060d, 0x07060d, 0x07060d, 0x07060d, a0, a0, a1, a1).fillRect(
+          0,
+          (ph * i) / steps,
+          w,
+          ph / steps,
+        );
       }
     } else {
       const pw = panelW + w * 0.16;
       for (let i = 0; i < steps; i++) {
-        const a = 0.8 * (1 - i / steps) ** 1.5;
-        g.fillStyle(0x07060d, a).fillRect((pw * i) / steps, 0, pw / steps + 1, h);
+        const a0 = 0.8 * (1 - i / steps) ** 1.5;
+        const a1 = 0.8 * (1 - (i + 1) / steps) ** 1.5;
+        g.fillGradientStyle(0x07060d, 0x07060d, 0x07060d, 0x07060d, a0, a1, a0, a1).fillRect(
+          (pw * i) / steps,
+          0,
+          pw / steps,
+          h,
+        );
       }
       const x0 = w * 0.02;
       const y0 = h * 0.08;

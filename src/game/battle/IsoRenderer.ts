@@ -85,7 +85,8 @@ export const EMPTY_OVERLAY: OverlayModel = {
 
 export type ZoomLevel = 1 | 2 | 3;
 /** Zoom multipliers over the fit-to-board scale are derived per board size (see zoomScale). */
-const ZOOM_TILE_PX: Record<2 | 3, number> = { 2: 40, 3: 66 };
+const ZOOM_TILE_PX: Record<2 | 3, number> = { 2: 74, 3: 100 };
+// Standard: a soldier (~62 world px tall) is ~72 CSS px on screen; Close: ~97 px.
 
 const DEPTH_GROUND = -1000;
 const DEPTH_FOG = -900;
@@ -561,7 +562,7 @@ export class IsoRenderer {
   /** Scale for a zoom level: overview fits the board; closer levels show a fixed tile size. */
   private zoomScale(level: ZoomLevel): number {
     if (level === 1) return this.baseScale;
-    const px = ZOOM_TILE_PX[level] * (this.area.w < 600 ? 1.1 : 1);
+    const px = ZOOM_TILE_PX[level];
     // Never zoom out past the fit scale (small boards), always at least a visible step above it.
     return Math.max(this.baseScale * (level === 2 ? 1.15 : 1.9), px / 64);
   }

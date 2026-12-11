@@ -143,6 +143,8 @@ export class SoldierModel {
     this.buildTorso();
     this.buildArms();
     this.buildHead();
+    // The scout carries a short, cut-down carbine (smaller than everyone else's long guns).
+    if (cls === 'scout') this.weapon.scale.setScalar(0.8);
     this.body.scale.setScalar(this.spec.tall);
     this.chest.add(this.weapon);
     this.root.traverse((o) => {
@@ -393,6 +395,21 @@ export class SoldierModel {
       ant.rotation.set(-0.1, 0, 0.12);
       c.add(ant);
     }
+    if (cls === 'scout') {
+      // Antenna rig: two tall whips, a folded dish and a cable run, so the scout reads at a glance.
+      for (const [x, tilt] of [
+        [-0.09, 0.14],
+        [0.1, -0.1],
+      ] as const) {
+        const whip = at(cyl(0.004, 0.006, 0.55, m.blackMetal(), 4), x * b, 0.55, -0.3 * b);
+        whip.rotation.set(-0.08, 0, tilt);
+        c.add(whip);
+      }
+      const dish = edged(at(cyl(0.09, 0.02, 0.03, m.gunmetal(), 6), 0.02 * b, 0.46, -0.3 * b));
+      dish.rotation.x = 1.2;
+      c.add(dish);
+      c.add(edged(at(box(0.07, 0.07, 0.05, 0.01, m.gunDark()), 0.1 * b, 0.22, -0.3 * b)));
+    }
     if (cls === 'medic') {
       // Boxy med pack: faded white shell with green bands (no cross emblem).
       c.add(
@@ -495,6 +512,11 @@ export class SoldierModel {
       }
       band(up ? 0.165 : 0.1);
     };
+    // Balaclava / face wrap: a fabric shell over the whole head block so only a dark eye slit shows.
+    const wrap = (col: Cloth): void => {
+      h.add(edged(at(tbox(0.158, 0.178, 0.138, 0.158, 0.176, m.fabric(col)), 0, 0.085, 0.004)));
+      h.add(at(box(0.11, 0.026, 0.01, 0.002, m.skin()), 0, 0.105, 0.083)); // shadowed eye slit
+    };
     const mask = (col: Cloth): void => {
       h.add(at(wedge(0.15, 0.08, 0.06, m.fabric(col)), 0, 0.025, 0.09).rotateX(Math.PI));
     };
@@ -512,8 +534,9 @@ export class SoldierModel {
       helmet(cls === 'rifleman' ? 'olive' : 'khaki', 'dark');
       // Scrim net and a primer patch on the cover.
       h.add(at(box(0.09, 0.012, 0.1, 0.002, m.paint('rust')), 0.05, 0.272, -0.02));
+      wrap(cls === 'rifleman' ? 'black' : 'grey');
       goggles(cls === 'rifleman' ? 'amber' : 'blue', cls === 'engineer');
-      mask(cls === 'rifleman' ? 'khaki' : 'grey');
+      mask('black');
     } else if (cls === 'heavy') {
       // Full faceplate: armoured shell, an angular plate over the whole face with a visor slit.
       helmet('drab', 'dark');
@@ -546,7 +569,8 @@ export class SoldierModel {
       peak.rotation.x = Math.PI;
       h.add(peak);
       h.add(at(tbox(0.14, 0.2, 0.2, 0.26, 0.2, drab), 0, 0.12, -0.12));
-      mask('tan');
+      wrap('drab');
+      mask('drab');
       h.add(at(cyl(0.025, 0.028, 0.08, m.gunDark(), 6).rotateX(Math.PI / 2), -0.05, 0.1, 0.13));
       h.add(at(box(0.026, 0.026, 0.01, 0.002, m.lens('red')), -0.05, 0.1, 0.173));
       band(0.12);
@@ -614,19 +638,26 @@ export class SoldierModel {
       const g = m.fabric('green');
       h.add(edged(at(tbox(0.15, 0.19, 0.2, 0.225, 0.075, g), 0, 0.185, -0.012)));
       h.add(edged(at(box(0.14, 0.014, 0.07, 0.004, g), 0, 0.165, 0.125)).rotateX(0.2));
+      wrap('grey'); // pulled-up neck gaiter and a dark smear across the eyes keep the face in shadow
       band(0.14);
       for (const s of this.sides)
         h.add(at(box(0.03, 0.06, 0.05, 0.008, m.gunDark()), s * 0.098, 0.075, 0.0));
       h.add(at(box(0.006, 0.006, 0.1, 0.002, m.gunDark()), 0.085, 0.03, 0.05));
-      mask('khaki');
+      mask('grey');
       for (const sx of [-1, 1])
         h.add(at(box(0.016, 0.016, 0.01, 0.002, m.rubber()), sx * 0.032, 0.1, 0.087));
     } else {
-      // Scout: close hood cap, slim half-visor band and a face wrap.
-      h.add(edged(at(tbox(0.16, 0.21, 0.22, 0.24, 0.1, m.fabric('olive')), 0, 0.17, -0.015)));
+      // Scout: deep hood with a long cowl down the back, face wrap, slim half-visor and a headset boom.
+      const olive = m.fabric('olive');
+      h.add(edged(at(tbox(0.17, 0.22, 0.24, 0.26, 0.11, olive), 0, 0.17, -0.02)));
+      h.add(edged(at(tbox(0.15, 0.2, 0.2, 0.26, 0.2, olive), 0, 0.1, -0.12)));
+      const cowl = edged(at(wedge(0.2, 0.1, 0.12, olive), 0, 0.17, 0.112));
+      cowl.rotation.x = Math.PI;
+      h.add(cowl);
+      wrap('black');
       h.add(at(box(0.19, 0.03, 0.02, 0.004, m.lens('blue')), 0, 0.1, 0.1));
-      mask('grey');
-      band(0.14);
+      mask('black');
+      h.add(at(box(0.006, 0.006, 0.1, 0.002, m.gunDark()), 0.09, 0.05, 0.05));
     }
   }
 

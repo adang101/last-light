@@ -67,6 +67,25 @@ export interface Rect {
 }
 
 const LOG_LINE_H = 15;
+/** Height of the top bar; the camera buttons and the minimap sit below it. */
+const TOP_H = 56;
+
+const clip = (full: string, n: number): string => `${full.slice(0, n).trimEnd()}\u2026`;
+
+/** Set single-line text, ellipsised so it never exceeds `maxW` (no wrapping under neighbouring controls). */
+function fitLine(obj: Phaser.GameObjects.Text, full: string, maxW: number): void {
+  obj.setText(full);
+  if (obj.width <= maxW) return;
+  let lo = 0;
+  let hi = full.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    obj.setText(clip(full, mid));
+    if (obj.width <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  obj.setText(clip(full, lo));
+}
 
 /** All the on-screen controls of the battle. Text is always t(key). Positions come from layout(). */
 export class BattleHud {
@@ -75,6 +94,7 @@ export class BattleHud {
   private w = 0;
   private h = 0;
   private wide = false;
+  private textW = 200;
   private touch: boolean;
   private model: HudModel | null = null;
 
@@ -171,8 +191,7 @@ export class BattleHud {
       onClick: cb.onRotate,
     });
     this.zoomBtn = new HudButton(scene, {
-      labelKey: 'battle.hud.zoom',
-      vars: { level: 1 },
+      labelKey: 'battle.hud.zoom_1',
       width: 76,
       height: 48,
       onClick: cb.onZoom,
@@ -338,7 +357,7 @@ export class BattleHud {
     this.h = h;
     this.wide = w >= 900 && w > h * 1.15;
     const pad = 8;
-    const topH = 56;
+    const topH = TOP_H;
     this.topBg.setPosition(0, 0).setSize(w, topH);
     this.topBg.input?.hitArea.setTo(0, 0, w, topH);
     this.backBtn.setPosition(pad, 6);
@@ -346,8 +365,9 @@ export class BattleHud {
     this.logBtn.setPosition(w - pad - 72 - 6 - 52, 6);
     const textX = pad + 64 + 10;
     const textW = this.logBtn.x - 8 - textX;
-    this.turnText.setPosition(textX, 6).setWordWrapWidth(textW);
-    this.objectiveText.setPosition(textX, 28).setWordWrapWidth(textW);
+    this.textW = textW;
+    this.turnText.setPosition(textX, 6).setWordWrapWidth(0);
+    this.objectiveText.setPosition(textX, 28).setWordWrapWidth(0);
 
     let bottomTop: number;
     const mapW = w;
@@ -481,14 +501,21 @@ export class BattleHud {
 
   update(m: HudModel): void {
     this.model = m;
-    this.turnText.setText(
+    fitLine(
+      this.turnText,
       t('battle.hud.turn_line', { turn: m.turn, phase: t(`battle.hud.phase_${m.phase}`) }),
+      this.textW,
     );
-    this.objectiveText.setText(
+    const short = this.w < 600;
+    const objKey =
       m.enemiesLeft === null
-        ? t('battle.objective_unknown')
-        : t('battle.objective', { count: m.enemiesLeft }),
-    );
+        ? short
+          ? 'battle.objective_short_unknown'
+          : 'battle.objective_unknown'
+        : short
+          ? 'battle.objective_short'
+          : 'battle.objective';
+    fitLine(this.objectiveText, t(objKey, { count: m.enemiesLeft ?? 0 }), this.textW);
     this.objectiveText.setY(this.turnText.y + this.turnText.height + 1);
     this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
     this.zoomBtn.setLabel(`battle.hud.zoom_${m.zoom}`);
