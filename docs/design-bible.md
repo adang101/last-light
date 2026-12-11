@@ -1004,7 +1004,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 - Tactical battles use large tap targets and a confirm step, never drag-only.
 - Notifications for mission returns, raids and Threat thresholds, opt-in only.
 
-**Art and audio direction.** Grounded, human "used future" military sci-fi in the tradition of XCOM and Star Wars, on an XCOM-style tactical board (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
+**Art and audio direction.** Human military sci-fi at the look and quality bar of XCOM 2 and Halo: Reach / Infinite, on an XCOM-style tactical board (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
 
 **MVP (first playable, milestone M3)**
 
@@ -1025,14 +1025,15 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 ## Art direction, audio and accessibility
 
-*Last Light* is **grounded, human military science fiction seen from an XCOM-style tactical camera**: the "used future" of **XCOM: Enemy Unknown / XCOM 2** and **Star Wars** (the Rebel Alliance and the original trilogy's worn, practical hardware). It is only slightly sci-fi and still very human: soldiers and equipment are built from recognizable past and present military technology (steel and composite helmets, canvas webbing, field radios, rifles and machine guns with real-world silhouettes, trucks, generators, fuel drums, sandbags, chain-link and concrete), with a few futuristic touches on top (optics, compact energy cells, the odd salvaged Vael part). It must never look generic, procedural or "AI-made": every shape and colour has a design reason, palettes are restrained, and grime is placed where wear really happens, not sprayed as noise. Every character, emblem and screen layout is our own design: no recreations of other games' or films' characters, species, insignia, logos or fonts.
+*Last Light* aims for the look and quality bar of **XCOM 2** (the tactical board, chunky readable soldiers with visible faces, saturated-but-grounded colour, strong sun and shadow) and **Halo: Reach / Infinite** (heavy layered armour, reflective visors, elegant glowing alien technology, cinematic dusk key art). The squad is human and military: plated body armour over fatigues, helmets and headsets, pouches and straps, rifles and machine guns with real-world silhouettes. The colony is built from familiar objects: prefab buildings, trucks, fences, crates, barriers and street lamps. The Vael are smooth, pearlescent, digitigrade shells with teal emissive seams and hexagonal energy shields. It must never look generic, procedural or "AI-made": every shape and colour has a design reason. Every character, emblem and screen layout is our own design: no recreations of other games' or films' characters, armour (for example Spartans or ODSTs), species (for example Covenant or ADVENT), insignia, logos or fonts.
 
 **Rendering approach**
 
-- Units, cover and props are real 3D models (built in code or as glTF), lit with physically based materials. Human gear is **matte and dirty**: faded fabric, scuffed paint, dust, mud, soot and oil. Only Vael shells and the occasional visor or lens have any sheen.
-- **Placeholder style (until final art is commissioned).** Code-built models use a clean low-poly look with hard edges, chamfers and flat or lightly smoothed shading, at realistic human proportions. Shapes follow real objects (helmet, webbing, rifle, truck), so a silhouette is recognizable at game zoom. No blobby shapes, no noise-splotch textures.
+- Units, cover and props are detailed 3D models built in code (or later glTF), with physically based materials. They are made from designed 2D profiles that are extruded with multi-segment bevels, high-segment lathes and vertex deformation, and given procedural albedo, roughness and normal maps (panel lines, edge wear, fabric weave). Human gear is matte and worn. Visors, Vael shells and energy effects have sheen.
+- **Squad:** XCOM-style tactical soldiers (one look per class, with seeded face and hair variants). Heavy armoured troopers are available for elite or late-game units.
+- **Vael:** Warden (tall, with a shield gauntlet), Mote (floating drone), Skitter (low, multi-legged).
 - **Gritty, not shiny.** Nothing human looks new or clean. The colony is a resistance fighting with what it brought and what it scavenged.
-- Each map has one strong key light (low sun, sodium floodlight or a burning wreck), a cool fill and a hard rim light, with soft contact shadows and ambient occlusion so units sit in the world.
+- Each map has one strong key light (an XCOM-style sun, a sodium floodlight or a burning wreck), a cool fill and a rim light, with soft shadows, ambient occlusion and a shared colour grade so that units and ground sit in one world. The title screen uses cinematic dusk key art.
 - Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
 - Pixel art is no longer the fallback; the low-res fallback is the same renders at a lower resolution.
 
