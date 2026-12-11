@@ -1,14 +1,16 @@
 // Dev harness: studio light rig + RoomEnvironment PMREM + ACES, driven from Playwright via window.show().
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import {
-  buildArmoredTrooper,
-  buildTacticalSoldier,
-  buildAlienWarden,
-  buildAlienDrone,
-  setPose,
-  type TrooperVariant,
-} from '../../game/art3d/hero/index';
+import { makeUnit } from '../../game/art3d/units';
+import type { ArtKind } from '../../game/art/unitArt';
+
+type TrooperVariant = 'assault' | 'heavy' | 'marksman' | 'medic';
+const KIND_OF: Record<TrooperVariant, ArtKind> = {
+  assault: 'rifleman',
+  heavy: 'heavy',
+  marksman: 'marksman',
+  medic: 'medic',
+};
 
 interface Item {
   kind: 'trooper' | 'tactical' | 'warden' | 'drone';
@@ -83,13 +85,15 @@ window.show = (o: Opts) => {
   scene.add(stage);
   let tris = 0;
   for (const it of o.items) {
-    let g: THREE.Group;
-    if (it.kind === 'trooper') g = buildArmoredTrooper(it.variant ?? 'assault', { seed: it.seed });
-    else if (it.kind === 'tactical')
-      g = buildTacticalSoldier(it.variant ?? 'assault', { seed: it.seed });
-    else if (it.kind === 'warden') g = buildAlienWarden();
-    else g = buildAlienDrone();
-    setPose(g, it.pose ?? 'idle');
+    const kind: ArtKind =
+      it.kind === 'warden'
+        ? 'warden'
+        : it.kind === 'drone'
+          ? 'mote'
+          : KIND_OF[it.variant ?? 'assault'];
+    const unit = makeUnit(kind);
+    const g = unit.root;
+    unit.pose(it.pose === 'aim' ? 'aim' : 'idle');
     g.position.set(it.x ?? 0, 0, it.z ?? 0);
     g.rotation.y = it.yaw ?? 0;
     stage.add(g);

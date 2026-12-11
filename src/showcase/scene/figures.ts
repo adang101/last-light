@@ -11,10 +11,31 @@ export interface CharAPI {
   setPose(g: THREE.Group, pose: Pose): void;
 }
 
-const mods = import.meta.glob('../../game/art3d/hero/index.ts', { eager: true }) as Record<
-  string,
-  Partial<CharAPI>
->;
+import { makeUnit } from '../../game/art3d/units';
+import type { ArtKind } from '../../game/art/unitArt';
+
+type Unit = ReturnType<typeof makeUnit>;
+const unitOf = new WeakMap<THREE.Group, Unit>();
+const VARIANT_KIND: Record<TrooperVariant, ArtKind> = {
+  assault: 'rifleman',
+  heavy: 'heavy',
+  marksman: 'marksman',
+  medic: 'medic',
+};
+function fromUnit(kind: ArtKind): THREE.Group {
+  const u = makeUnit(kind);
+  unitOf.set(u.root, u);
+  return u.root;
+}
+const mods: Record<string, Partial<CharAPI>> = {
+  squad: {
+    buildArmoredTrooper: (v) => fromUnit(VARIANT_KIND[v]),
+    buildTacticalSoldier: (v) => fromUnit(VARIANT_KIND[v]),
+    buildAlienWarden: () => fromUnit('warden'),
+    buildAlienDrone: () => fromUnit('mote'),
+    setPose: (g, p) => unitOf.get(g)?.pose(p === 'aim' ? 'aim' : 'idle'),
+  },
+};
 
 function capsule(h: number, r: number, color: number, emissive = 0x000000): THREE.Group {
   const g = new THREE.Group();

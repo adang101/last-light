@@ -18,7 +18,7 @@ export function buildShieldShell(kind: 'small' | 'tall'): Group {
   hex ??= hexTexture();
   const g = new Group();
   const mat = new ShaderMaterial({
-    uniforms: { tHex: { value: hex }, uColor: { value: [0.25, 0.95, 0.85] } },
+    uniforms: { tHex: { value: hex }, uColor: { value: [0.12, 0.85, 0.78] } },
     vertexShader: `
       varying vec3 vN; varying vec3 vV; varying vec2 vUv;
       void main(){ vUv = uv; vec4 mv = modelViewMatrix*vec4(position,1.0);
@@ -26,10 +26,11 @@ export function buildShieldShell(kind: 'small' | 'tall'): Group {
     fragmentShader: `
       uniform sampler2D tHex; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
       void main(){
-        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
-        float h = texture2D(tHex, vUv*vec2(10.0,6.0)).r;
-        float a = clamp(f*0.9 + h*(0.10+0.35*f) + 0.03, 0.0, 0.9);
-        gl_FragColor = vec4(uColor*(0.6+1.6*f+0.6*h), a);
+        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.6);
+        float h = texture2D(tHex, vUv*vec2(2.4,1.5)).r;
+        float a = clamp(f*0.6 + h*(0.28+0.4*f) + 0.03, 0.0, 0.8);
+        vec3 c = mix(uColor*0.5, uColor*1.15, clamp(f*1.0 + h*0.5, 0.0, 1.0));
+        gl_FragColor = vec4(c, a);
       }`,
     transparent: true,
     depthWrite: false,
@@ -41,12 +42,12 @@ export function buildShieldShell(kind: 'small' | 'tall'): Group {
   front.side = FrontSide;
   front.userData.glow = true;
   const geo = new SphereGeometry(1, 48, 32);
-  const sx = kind === 'tall' ? 0.5 : 0.52;
-  const sy = kind === 'tall' ? 0.98 : 0.55;
+  const sx = kind === 'tall' ? 0.88 : 0.95;
+  const sy = kind === 'tall' ? 1.2 : 0.92;
   for (const mm of [mat, front]) {
     const mesh = new Mesh(geo, mm);
     mesh.scale.set(sx, sy, sx);
-    mesh.position.y = kind === 'tall' ? 0.85 : 0.45;
+    mesh.position.y = kind === 'tall' ? 1.2 : 0.82;
     g.add(mesh);
   }
   return g;

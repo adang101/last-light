@@ -35,7 +35,7 @@ import {
 } from 'three';
 import type { Foundry } from './foundry';
 import { fbm, groundTextures, type MaterialLib } from './materials';
-import { makeHeroUnit } from './hero/units';
+import { makeUnit } from './units';
 import { at, box, cyl, lathe, rock, shell, sphere } from './models/prims';
 import { KS, gameMats, kitDecor, kitFull, kitHalf } from './kit/gameKit';
 import { decalMaterial, wornTexture } from './kit/decals';
@@ -763,7 +763,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   ];
   const poses: ('idle' | 'aim')[] = ['idle', 'idle', 'aim', 'idle'];
   classes.forEach((c, i) => {
-    const m = makeHeroUnit(c);
+    const m = makeUnit(c);
     m.pose(poses[i] as 'idle' | 'aim');
     const g = new Group();
     g.add(m.root);

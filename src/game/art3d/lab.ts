@@ -2,7 +2,7 @@
 import { Foundry } from './foundry';
 import { MaterialLib } from './materials';
 import { buildShieldShell } from './hero/shield';
-import { makeHeroUnit } from './hero/units';
+import { makeUnit } from './units';
 import { renderUnitFrame, UNIT_FRAME } from './stage';
 import { yawForGroundAngle } from './camera';
 import type { ArtKind } from '../art/unitArt';
@@ -25,7 +25,7 @@ function makeModel(k: string, lib: MaterialLib): Posable {
     return { root: g, pose: () => undefined };
   }
   void lib;
-  return makeHeroUnit(k as ArtKind);
+  return makeUnit(k as ArtKind);
 }
 
 async function board(): Promise<void> {
@@ -113,6 +113,8 @@ async function title(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  if (params.get('units')) return (await import('./units/squad/lab')).squadLab(out, params);
+  if (params.get('vael')) return (await import('./units/vael/lab')).vaelLab(out, params);
   if (params.get('board')) return board();
   if (params.get('title')) return title();
   if (params.get('props')) return props();
