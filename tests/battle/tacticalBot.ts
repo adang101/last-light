@@ -23,7 +23,7 @@ const EXPLORE_W = 1.0;
 const COHESION_W = 2.5;
 const DASH_WHEN_EXPLORING = true;
 /** Dashing blind gives up overwatch and cover; it must beat two hops by this much. */
-const DASH_COST = 1.5;
+const DASH_COST = 1.0;
 /** Soldiers may stray this far from the squad's middle before cohesion pulls them back. */
 const COHESION_SLACK = 4;
 /** A known awake enemy this close (tiles) that is out of sight is hunted instead of exploring. */
@@ -104,12 +104,11 @@ function enemyReach(state: BattleState, m: BattleUnit) {
 function exposureAt(
   state: BattleState,
   template: BattleUnit,
-  from: Pos,
   t: Pos,
 ): { open: number; hunker: number; woken: number } {
   let open = 0;
   let hunker = 0;
-  let woken = 0;
+  const woken = 0;
   for (const pod of state.pods) {
     // Only pods the squad has found count: a sleeping pod it has not seen is unknown to it.
     if (!pod.active) continue;
@@ -170,7 +169,6 @@ export function nextTacticalAction(state: BattleState): Action | null {
   const engaged = enemies.some((e) => soldiers.some((s) => canSeeFrom(state, s.pos, e.pos)));
   let best: Candidate | null = null;
   const consider = (score: number, action: Action) => {
-    if (process.env.DBGBOT) console.log(score.toFixed(2), JSON.stringify(action));
     if (!best || score > best.score) best = { score, action };
   };
 
@@ -224,7 +222,7 @@ export function nextTacticalAction(state: BattleState): Action | null {
 
     for (const { pos, moved } of tiles) {
       const apAfter = s.ap - (moved ? 1 : 0);
-      const ex = exposureAt(state, template, s.pos, pos);
+      const ex = exposureAt(state, template, pos);
       const wakeCost = ex.woken * (awake.length > 0 ? 16 : 3);
       const danger = (e: number) => e + Math.max(0, e - s.hp * 0.6) * 1.5;
       // Positional terms.

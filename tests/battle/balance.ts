@@ -75,7 +75,7 @@ export interface BalanceSummary {
     p90: number;
     mean: number;
     winMedian: number;
-    /** Fraction of battles that ended within 5 to 12 turns. */
+    /** Fraction of battles that ended within 12 to 25 turns. */
     inBand: number;
   };
 }
@@ -108,7 +108,7 @@ export function summarize(results: BattleResult[]): BalanceSummary {
       p10: quantile(turns, 0.1),
       p90: quantile(turns, 0.9),
       mean: mean(turns),
-      inBand: turns.filter((t) => t >= 5 && t <= 12).length / Math.max(1, turns.length),
+      inBand: turns.filter((t) => t >= 12 && t <= 25).length / Math.max(1, turns.length),
       winMedian: quantile(
         wins.map((r) => r.turns),
         0.5,
@@ -142,7 +142,7 @@ export function formatTable(rows: { name: string; summary: BalanceSummary }[]): 
     'turns med',
     'p10-p90',
     'win med',
-    '5-12t',
+    '12-25t',
   ];
   const lines = rows.map(({ name, summary: s }) => [
     name,

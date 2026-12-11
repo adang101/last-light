@@ -40,12 +40,8 @@ describe('explored tiles', () => {
   });
 
   it('grows as soldiers move and never shrinks when they leave', () => {
-    let s = scenario({
-      soldiers: [{ classId: 'rifleman', pos: { x: 0, y: 9 } }],
-      enemies: [{ defId: 'mote', pos: { x: 9, y: 0 }, active: true }],
-    });
     // Narrow the view: a tall wall hides the top of the board from the start tile.
-    s = scenario({
+    const s = scenario({
       rows: rowsWith({ ...wall(6, 0, 7) }),
       soldiers: [{ classId: 'rifleman', pos: { x: 1, y: 9 } }],
       enemies: [{ defId: 'mote', pos: { x: 9, y: 0 }, active: true }],

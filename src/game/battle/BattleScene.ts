@@ -7,12 +7,14 @@ import {
   createBattle,
   describeEvent,
   getAvailableActions,
-  getCoverEdges,
+  getKnownCoverEdges,
+  isExplored,
+  knownEnemyCount,
+  allPodsRevealed,
   getReachableTiles,
   getUnit,
   getVisibleEnemies,
   getVisibleTiles,
-  livingEnemies,
   previewShot,
   findPath,
   type Action,
@@ -40,7 +42,14 @@ import { TargetReadout } from './TargetReadout';
 import { BattleHud, ABILITY_ORDER, type HudModel, type SpeedMode } from './BattleHud';
 import { saveBattle } from './battleSave';
 import { EventPlayer } from './EventPlayer';
-import { EMPTY_OVERLAY, IsoRenderer, standHeight, type OverlayModel } from './IsoRenderer';
+import {
+  EMPTY_OVERLAY,
+  IsoRenderer,
+  standHeight,
+  type OverlayModel,
+  type ZoomLevel,
+} from './IsoRenderer';
+import { Minimap } from './Minimap';
 import { stepRotation, type Rotation } from './iso';
 
 export interface BattleSceneData {
@@ -69,6 +78,8 @@ const samePos = (a: Pos | null | undefined, b: Pos | null | undefined) =>
 export class BattleScene extends Phaser.Scene {
   private state!: BattleState;
   private visible: boolean[][] = [];
+  private minimap!: Minimap;
+  private mapShown = true;
   private iso!: IsoRenderer;
   private hud!: BattleHud;
   private player!: EventPlayer;
@@ -143,6 +154,7 @@ export class BattleScene extends Phaser.Scene {
       onBack: () => this.goBack(),
       onRotate: () => this.rotate(1),
       onZoom: () => this.toggleZoom(),
+      onMap: () => this.toggleMap(),
       onLog: () => this.toggleLog(),
       onSpeed: () => this.cycleSpeed(),
       onNext: () => this.selectNext(),
@@ -162,7 +174,16 @@ export class BattleScene extends Phaser.Scene {
       alive: () => this.alive,
     });
 
-    this.readout.setAvoid(() => this.hud.avoidRects());
+    this.minimap = new Minimap(this, {
+      onJump: (gx, gy) => {
+        this.iso.panTo(this.iso.worldOfTile(gx, gy));
+        this.refresh();
+      },
+    });
+    this.readout.setAvoid(() => {
+      const m = this.minimap.rect();
+      return m ? [...this.hud.avoidRects(), m] : this.hud.avoidRects();
+    });
     this.hud.setLogOpen(this.logOpen);
     this.iso.build(this.state, this.visible);
     this.layout();
@@ -177,7 +198,10 @@ export class BattleScene extends Phaser.Scene {
     this.pushLog(t('battle.log.turn_player', { turn: this.state.turn }));
     if (!this.startData.saved) void this.autosave();
     // Phones start zoomed in on the squad: a tile is only ~35 px wide when the whole board fits.
-    if (viewSize(this).w < 600) this.iso.setZoom(2);
+    // Big boards always start close, centred on the landing zone; so do phones.
+    const big = Math.max(this.state.grid.width, this.state.grid.height) > 14;
+    if (big || viewSize(this).w < 600) this.iso.setZoom(2);
+    this.mapShown = true;
     this.selectFirst();
     this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
     this.refresh();
@@ -232,8 +256,9 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
       if (this.hud.resultShown) return;
-      if (dy < 0 && this.iso.zoomLevel === 1) this.setZoom(2);
-      else if (dy > 0 && this.iso.zoomLevel === 2) this.setZoom(1);
+      if (dy < 0 && this.iso.zoomLevel < 3) this.setZoom((this.iso.zoomLevel + 1) as ZoomLevel);
+      else if (dy > 0 && this.iso.zoomLevel > 1)
+        this.setZoom((this.iso.zoomLevel - 1) as ZoomLevel);
     });
   }
 
@@ -329,7 +354,8 @@ export class BattleScene extends Phaser.Scene {
     this.sampleQuality(time);
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);
-    if (this.iso.zoomLevel === 2 && this.keys) {
+    this.updateMinimap(false);
+    if (this.iso.zoomLevel !== 1 && this.keys) {
       const k = this.keys;
       const dx = (k.A?.isDown ? 1 : 0) - (k.D?.isDown ? 1 : 0);
       const dy = (k.W?.isDown ? 1 : 0) - (k.S?.isDown ? 1 : 0);
@@ -361,7 +387,11 @@ export class BattleScene extends Phaser.Scene {
     if (!this.pinching || this.pinchStartDist <= 0 || this.hud.resultShown) return;
     const ratio = this.fingerDistance() / this.pinchStartDist;
     if (ratio > PINCH_IN || ratio < PINCH_OUT) {
-      const level = ratio > PINCH_IN ? 2 : 1;
+      const level = Phaser.Math.Clamp(
+        this.iso.zoomLevel + (ratio > PINCH_IN ? 1 : -1),
+        1,
+        3,
+      ) as ZoomLevel;
       if (this.iso.zoomLevel !== level) this.setZoom(level);
       this.pinchStartDist = 0; // done until the fingers lift and land again
     }
@@ -502,7 +532,7 @@ export class BattleScene extends Phaser.Scene {
     const opts = this.selectedOptions();
     const move = opts?.find((o) => o.type === 'move');
     this.mode = move?.available ? 'move' : null;
-    if (this.iso.zoomLevel === 2) this.focusSelected();
+    if (this.iso.zoomLevel !== 1) this.focusSelected();
   }
 
   private selectFirst(): void {
@@ -685,13 +715,21 @@ export class BattleScene extends Phaser.Scene {
     const enemies = s.units.filter((u) => u.team === 'enemy');
     this.hud.showResult({
       outcome: s.outcome === 'victory' ? 'victory' : 'defeat',
-      stats: t('battle.result.stats', {
-        turns: s.turn,
-        alive: soldiers.filter((u) => u.status !== 'dead').length,
-        total: soldiers.length,
-        killed: enemies.filter((u) => u.status === 'dead').length,
-        enemies: enemies.length,
-      }),
+      stats:
+        s.outcome === 'victory' || allPodsRevealed(s)
+          ? t('battle.result.stats', {
+              turns: s.turn,
+              alive: soldiers.filter((u) => u.status !== 'dead').length,
+              total: soldiers.length,
+              killed: enemies.filter((u) => u.status === 'dead').length,
+              enemies: enemies.length,
+            })
+          : t('battle.result.stats_unknown', {
+              turns: s.turn,
+              alive: soldiers.filter((u) => u.status !== 'dead').length,
+              total: soldiers.length,
+              killed: enemies.filter((u) => u.status === 'dead').length,
+            }),
     });
   }
 
@@ -713,17 +751,24 @@ export class BattleScene extends Phaser.Scene {
   private rotate(dir: 1 | -1): void {
     this.rotation = stepRotation(this.rotation, dir);
     this.iso.setRotation(this.rotation, this.state, this.visible);
-    if (this.iso.zoomLevel === 2) this.focusSelected();
     this.refresh();
   }
 
+  /** Zoom button cycles standard, close, overview. */
   private toggleZoom(): void {
-    this.setZoom(this.iso.zoomLevel === 1 ? 2 : 1);
+    const next: Record<ZoomLevel, ZoomLevel> = { 1: 2, 2: 3, 3: 1 };
+    this.setZoom(next[this.iso.zoomLevel]);
   }
 
-  private setZoom(level: 1 | 2): void {
+  private toggleMap(): void {
+    this.mapShown = !this.mapShown;
+    this.minimap.setShown(this.mapShown);
+    this.refresh();
+  }
+
+  private setZoom(level: ZoomLevel): void {
     this.iso.setZoom(level);
-    if (level === 2) this.focusSelected();
+    if (level !== 1) this.focusSelected();
     this.refresh();
   }
 
@@ -731,7 +776,7 @@ export class BattleScene extends Phaser.Scene {
     const sel = this.selected();
     if (!sel) return;
     this.iso.setZoom(
-      2,
+      this.iso.zoomLevel,
       this.iso.toWorld(
         sel.pos.x + 0.5,
         sel.pos.y + 0.5,
@@ -793,7 +838,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private coverCounts(pos: Pos): { full: number; half: number } {
-    const edges = getCoverEdges(this.state.grid, pos);
+    const edges = getKnownCoverEdges(this.state, pos);
     const vals = Object.values(edges);
     return {
       full: vals.filter((v) => v === 'full').length,
@@ -813,6 +858,10 @@ export class BattleScene extends Phaser.Scene {
             ap: p.ap,
           }),
         );
+        if (!isExplored(this.state, p.to.x, p.to.y)) {
+          lines.push(t('battle.preview.cover_unknown'));
+          break;
+        }
         const c = this.coverCounts(p.to);
         if (c.full + c.half === 0) lines.push(t('battle.preview.cover_none'));
         if (c.full > 0) lines.push(t('battle.preview.cover_full', { n: c.full }));
@@ -973,7 +1022,8 @@ export class BattleScene extends Phaser.Scene {
     const model: HudModel = {
       turn: state.turn,
       phase: this.enemyPhase ? 'enemy' : state.phase,
-      enemiesLeft: livingEnemies(state).length,
+      enemiesLeft: knownEnemyCount(state),
+      mapShown: this.mapShown,
       unit: shownUnit ?? null,
       unitIsSelected: !!shownUnit && shownUnit.id === this.selectedId,
       options,
@@ -992,6 +1042,26 @@ export class BattleScene extends Phaser.Scene {
       logOpen: this.logOpen,
     };
     this.hud.update(model);
+    this.updateMinimap();
+  }
+
+  private camSig = '';
+
+  private updateMinimap(force = true): void {
+    const iso = this.iso;
+    const v = iso.getView();
+    const sig = `${v.x | 0},${v.y | 0},${iso.scale.toFixed(3)},${iso.zoomLevel}`;
+    if (!force && sig === this.camSig) return;
+    this.camSig = sig;
+    const a = this.hud.minimapAnchor();
+    this.minimap.layout(a.x, a.y, viewSize(this).w < 600 ? 96 : 136);
+    this.minimap.update(
+      this.state,
+      this.rotation,
+      iso.viewCornersGrid(),
+      this.visible,
+      this.selectedId,
+    );
   }
 
   // ------------------------------------------------------------------ dev hook

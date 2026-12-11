@@ -28,6 +28,7 @@ export interface HudCallbacks {
   onBack(): void;
   onRotate(): void;
   onZoom(): void;
+  onMap(): void;
   onLog(): void;
   onSpeed(): void;
   onNext(): void;
@@ -43,7 +44,8 @@ export interface HudCallbacks {
 export interface HudModel {
   turn: number;
   phase: BattlePhase;
-  enemiesLeft: number;
+  /** Null until every pod has been revealed: the count is not known before that. */
+  enemiesLeft: number | null;
   unit: BattleUnit | null;
   unitIsSelected: boolean;
   options: ActionOption[] | null;
@@ -52,7 +54,8 @@ export interface HudModel {
   hasPending: boolean;
   busy: boolean;
   speed: SpeedMode;
-  zoom: 1 | 2;
+  zoom: 1 | 2 | 3;
+  mapShown: boolean;
   logOpen: boolean;
 }
 
@@ -83,6 +86,7 @@ export class BattleHud {
   private readonly speedBtn: HudButton;
   private readonly rotateBtn: HudButton;
   private readonly zoomBtn: HudButton;
+  private readonly mapBtn: HudButton;
 
   private readonly panelBg: HoloRect;
   private readonly panelGfx: Phaser.GameObjects.Graphics;
@@ -172,6 +176,12 @@ export class BattleHud {
       width: 76,
       height: 48,
       onClick: cb.onZoom,
+    });
+    this.mapBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.map_hide',
+      width: 76,
+      height: 48,
+      onClick: cb.onMap,
     });
 
     this.panelBg = new HoloRect(scene, 'panel', true);
@@ -276,6 +286,7 @@ export class BattleHud {
       this.speedBtn,
       this.rotateBtn,
       this.zoomBtn,
+      this.mapBtn,
       this.panelBg,
       this.panelGfx,
       this.nameText,
@@ -382,6 +393,7 @@ export class BattleHud {
     // Camera buttons sit at the top-left of the map, out of the way of the detail card.
     this.rotateBtn.setPosition(pad, topH + 8);
     this.zoomBtn.setPosition(pad, topH + 8 + 48 + 6);
+    this.mapBtn.setPosition(pad + 76 + 6, topH + 8);
 
     // Log panel
     const logW = this.wide ? 272 : w - pad * 2;
@@ -420,6 +432,11 @@ export class BattleHud {
   }
 
   /** Screen rectangles of HUD panels floating over the map (detail card, and the log when it overlays). */
+  /** Top-left of the free map corner under the camera buttons (where the minimap sits). */
+  minimapAnchor(): { x: number; y: number } {
+    return { x: this.zoomBtn.x, y: this.zoomBtn.y + 48 + 6 };
+  }
+
   avoidRects(): Rect[] {
     const r: Rect[] = [];
     if (this.detailBg.visible)
@@ -467,10 +484,17 @@ export class BattleHud {
     this.turnText.setText(
       t('battle.hud.turn_line', { turn: m.turn, phase: t(`battle.hud.phase_${m.phase}`) }),
     );
-    this.objectiveText.setText(t('battle.objective', { count: m.enemiesLeft }));
+    this.objectiveText.setText(
+      m.enemiesLeft === null
+        ? t('battle.objective_unknown')
+        : t('battle.objective', { count: m.enemiesLeft }),
+    );
     this.objectiveText.setY(this.turnText.y + this.turnText.height + 1);
     this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
-    this.zoomBtn.setLabel('battle.hud.zoom', { level: m.zoom });
+    this.zoomBtn.setLabel(`battle.hud.zoom_${m.zoom}`);
+    this.mapBtn
+      .setLabel(m.mapShown ? 'battle.hud.map_hide' : 'battle.hud.map_show')
+      .setOn(m.mapShown);
     this.logBtn.setOn(m.logOpen);
     this.logOpen = m.logOpen;
     this.applyLogVisibility();
@@ -714,6 +738,7 @@ export class BattleHud {
       speed: rect(this.speedBtn),
       rotate: rect(this.rotateBtn),
       zoom: rect(this.zoomBtn),
+      map: rect(this.mapBtn),
       next: rect(this.nextBtn),
       endTurn: rect(this.endBtn),
       confirm: rect(this.confirmBtn),

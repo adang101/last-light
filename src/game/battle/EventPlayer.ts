@@ -109,7 +109,7 @@ export class EventPlayer {
     force = false,
   ): Promise<void> {
     const r = this.renderer;
-    if (r.zoomLevel !== 2 || (!force && r.isInView(target, 70))) return;
+    if (r.zoomLevel === 1 || (!force && r.isInView(target, 110))) return;
     const prev = r.getView();
     await this.tween(
       {
@@ -183,17 +183,17 @@ export class EventPlayer {
       }
       case 'pod_activated': {
         const sprites = e.unitIds.map((id) => this.sprite(id)).filter((s): s is UnitSprite => !!s);
-        for (const s of sprites) s.setVisible(true);
-        const first = e.unitIds
-          .filter((id) => this.isSeen(id, before, after, seen))
-          .map((id) => this.sprite(id))
-          .find((x): x is UnitSprite => !!x);
-        if (sprites.length) {
+        // Only members the squad can actually see are shown: a noise wake in the fog reveals nothing.
+        const shown = sprites.filter((s) => this.isSeen(s.unitId, before, after, seen));
+        for (const s of shown) s.setVisible(true);
+        const first = shown[0];
+        if (shown.length) this.hooks.banner(t('battle.banner.contact'));
+        if (shown.length) {
           const prev = r.getView();
           const target = first ? { x: first.x, y: first.y - 20 } : null;
-          const pan = !!target && r.zoomLevel === 2 && !r.isInView(target, 70);
+          const pan = !!target && r.zoomLevel !== 1 && !r.isInView(target, 110);
           if (pan && target) await this.panIntoView(target, 350);
-          this.flashPod(sprites);
+          this.flashPod(shown);
           await this.wait(pan ? 600 : 700);
           if (pan) await this.panIntoView(prev, 350, true);
         }

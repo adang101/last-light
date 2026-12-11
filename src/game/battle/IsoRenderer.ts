@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import {
-  getCoverEdges,
+  getKnownCoverEdges,
+  getExploredTiles,
   type BattleState,
   type CoverLevel,
   type Direction,
@@ -24,6 +25,7 @@ import {
   fitScale,
   gridToScreen,
   pickTile,
+  screenToGrid,
   tileDiamond,
   TILE_Z,
   type Bounds,
@@ -81,7 +83,13 @@ export const EMPTY_OVERLAY: OverlayModel = {
   coverTiles: [],
 };
 
+export type ZoomLevel = 1 | 2 | 3;
+/** Zoom multipliers over the fit-to-board scale are derived per board size (see zoomScale). */
+const ZOOM_TILE_PX: Record<2 | 3, number> = { 2: 40, 3: 66 };
+
 const DEPTH_GROUND = -1000;
+const DEPTH_FOG = -900;
+const FOG_BLACK = 0x03050b;
 const DEPTH_OVERLAY_LOW = -500;
 const DEPTH_OVERLAY = 9000;
 const DEPTH_FX = 20000;
@@ -106,11 +114,17 @@ export class IsoRenderer {
   readonly sprites = new Map<string, UnitSprite>();
   rotation: Rotation = 0;
   dims: GridDims = { w: 10, h: 10 };
-  zoomLevel: 1 | 2 = 1;
+  /** 1 overview (whole board), 2 standard, 3 close. */
+  zoomLevel: ZoomLevel = 1;
   reduceMotion = false;
 
   private grid: Grid | null = null;
   private visible: boolean[][] = [];
+  /** Tiles the squad has ever seen; everything else is drawn black and its blocks are hidden. */
+  private explored: boolean[][] = [];
+  private fogGfx: Phaser.GameObjects.Graphics | null = null;
+  private exploredSig = '';
+  private state: BattleState | null = null;
   private readonly overlay: Phaser.GameObjects.Graphics;
   private readonly overlayLow: Phaser.GameObjects.Graphics;
   private readonly pulse: Phaser.GameObjects.Graphics;
@@ -165,6 +179,7 @@ export class IsoRenderer {
   /** Create sprites and draw the board for a battle state. */
   build(state: BattleState, visible: boolean[][]): void {
     this.grid = state.grid;
+    this.state = state;
     this.dims = { w: state.grid.width, h: state.grid.height };
     for (const s of this.sprites.values()) s.destroy();
     this.sprites.clear();
@@ -182,7 +197,9 @@ export class IsoRenderer {
   setVisibility(state: BattleState, visible: boolean[][]): void {
     const rebuild = this.grid !== state.grid || !this.groundSet;
     this.grid = state.grid;
+    this.state = state;
     this.visible = visible;
+    this.explored = getExploredTiles(state);
     if (rebuild) this.redrawBoard();
     else this.redrawFog();
   }
@@ -225,6 +242,7 @@ export class IsoRenderer {
     this.groundOff = set.onReady(() => this.redrawFog(true));
     set.want(this.view);
     this.fogSig = '';
+    this.exploredSig = '';
 
     for (const b of this.blocks) b.img.destroy();
     this.blocks = [];
@@ -286,13 +304,61 @@ export class IsoRenderer {
     { ox: number; oy: number; w: number; h: number; s: number }
   >();
 
+  private isExp(x: number, y: number): boolean {
+    return this.explored[y]?.[x] ?? true;
+  }
+
+  /** Black over every tile the squad has not explored (high ground drawn as a black prism, so no relief leaks). */
+  private redrawUnexplored(): void {
+    if (!this.grid) return;
+    const sig = `${this.rotation}|${this.explored.map((r) => r.map((v) => (v ? 1 : 0)).join('')).join('/')}`;
+    if (sig === this.exploredSig && this.fogGfx) return;
+    this.exploredSig = sig;
+    if (!this.fogGfx) {
+      this.fogGfx = this.scene.add.graphics().setDepth(DEPTH_FOG);
+      this.world.add(this.fogGfx);
+      this.world.sendToBack(this.fogGfx);
+    }
+    const g = this.fogGfx;
+    g.clear();
+    g.fillStyle(FOG_BLACK, 1);
+    const rot = this.rotation;
+    const dims = this.dims;
+    for (let y = 0; y < dims.h; y++) {
+      for (let x = 0; x < dims.w; x++) {
+        if (this.isExp(x, y)) continue;
+        const raised = this.grid.tiles[y]?.[x] === 'high' ? tileHeight('high') : 0;
+        g.fillPoints(
+          tileDiamond(x, y, raised, rot, dims).map((q) => new Phaser.Math.Vector2(q.x, q.y)),
+          true,
+        );
+        if (raised > 0) {
+          // Side walls of the prism: the strip between the base and the top diamond.
+          const base = tileDiamond(x, y, 0, rot, dims);
+          const top = tileDiamond(x, y, raised, rot, dims);
+          for (let i = 0; i < 4; i++) {
+            const j = (i + 1) % 4;
+            g.fillPoints(
+              [base[i], base[j], top[j], top[i]].map(
+                (q) => new Phaser.Math.Vector2((q as Vec2).x, (q as Vec2).y),
+              ),
+              true,
+            );
+          }
+        }
+      }
+    }
+  }
+
   private redrawFog(chunkLanded = false): void {
     if (!this.grid) return;
+    this.redrawUnexplored();
     for (const b of this.blocks) {
       const vis = this.visible[b.y]?.[b.x] ?? true;
       if (vis) b.img.clearTint();
       else b.img.setTint(0x7a82a8);
     }
+    this.cull();
     // Fog is baked into each ground chunk's texture (no extra full-board quad per frame); a chunk is
     // recomposed only when the visibility of its own tiles (or the rotation) changed, or it just landed.
     const set = this.groundSet;
@@ -452,15 +518,55 @@ export class IsoRenderer {
   }
 
   setRotation(rot: Rotation, state: BattleState, visible: boolean[][]): void {
+    // Keep looking at the same ground tile across the turn.
+    const focus = screenToGrid(this.view.x, this.view.y, 0, this.rotation, this.dims);
     this.rotation = rot;
     this.visible = visible;
     this.grid = state.grid;
+    this.state = state;
+    this.explored = getExploredTiles(state);
+    this.view = gridToScreen(focus.x, focus.y, 0, rot, this.dims);
     this.redrawBoard();
     this.placeAll();
-    this.resetView();
+    this.applyView();
   }
 
-  setZoom(level: 1 | 2, focus?: Vec2): void {
+  /** World point of the middle of a tile (or a continuous grid point). */
+  worldOfTile(gx: number, gy: number): Vec2 {
+    return this.toWorld(gx, gy, 0);
+  }
+
+  /** The grid point under the middle of the board area. */
+  focusTile(): Vec2 {
+    return screenToGrid(this.view.x, this.view.y, 0, this.rotation, this.dims);
+  }
+
+  /** World-pixel corners of the visible board area, as grid points (for the minimap). */
+  viewCornersGrid(): Vec2[] {
+    const s = this.scale;
+    const pts: Vec2[] = [];
+    for (const [cx, cy] of [
+      [this.area.x, this.area.y],
+      [this.area.x + this.area.w, this.area.y],
+      [this.area.x + this.area.w, this.area.y + this.area.h],
+      [this.area.x, this.area.y + this.area.h],
+    ] as const) {
+      pts.push(
+        screenToGrid((cx - this.world.x) / s, (cy - this.world.y) / s, 0, this.rotation, this.dims),
+      );
+    }
+    return pts;
+  }
+
+  /** Scale for a zoom level: overview fits the board; closer levels show a fixed tile size. */
+  private zoomScale(level: ZoomLevel): number {
+    if (level === 1) return this.baseScale;
+    const px = ZOOM_TILE_PX[level] * (this.area.w < 600 ? 1.1 : 1);
+    // Never zoom out past the fit scale (small boards), always at least a visible step above it.
+    return Math.max(this.baseScale * (level === 2 ? 1.15 : 1.9), px / 64);
+  }
+
+  setZoom(level: ZoomLevel, focus?: Vec2): void {
     this.zoomLevel = level;
     if (focus) this.view = { ...focus };
     else if (level === 1) this.resetView();
@@ -496,7 +602,7 @@ export class IsoRenderer {
   applyView(): void {
     const b = this.bounds();
     this.baseScale = fitScale(b, this.area.w, this.area.h);
-    const s = this.baseScale * (this.zoomLevel === 2 ? 1.9 : 1);
+    const s = this.zoomScale(this.zoomLevel);
     // Keep the board on screen: the view centre may not leave the board bounds.
     this.view.x = Phaser.Math.Clamp(this.view.x, b.minX, b.maxX);
     this.view.y = Phaser.Math.Clamp(this.view.y, b.minY, b.maxY);
@@ -509,6 +615,22 @@ export class IsoRenderer {
       this.area.x + this.area.w / 2 - this.view.x * s,
       this.area.y + this.area.h / 2 - this.view.y * s,
     );
+    this.cull();
+  }
+
+  /** Hide blocks and unit sprites that are off screen (large boards). */
+  cull(): void {
+    const s = this.world.scaleX;
+    const m = 90;
+    const x0 = (this.area.x - m - this.world.x) / s;
+    const x1 = (this.area.x + this.area.w + m - this.world.x) / s;
+    const y0 = (this.area.y - m - this.world.y) / s;
+    const y1 = (this.area.y + this.area.h + m * 1.6 - this.world.y) / s;
+    for (const b of this.blocks) {
+      const w = b.img;
+      const on = this.isExp(b.x, b.y) && w.x > x0 && w.x < x1 && w.y > y0 && w.y < y1 + 60;
+      if (w.visible !== on) w.setVisible(on);
+    }
   }
 
   /** Canvas point to tile, honouring raised tiles. Null if off the board. */
@@ -626,7 +748,8 @@ export class IsoRenderer {
       const z = this.tileTopZ({ x, y });
       const P = (gx: number, gy: number) => this.toWorld(gx, gy, z);
       // Range boundary only: an edge against a cover block is not a boundary (no outline round every crate).
-      const edge = (nx: number, ny: number) => !set.has(key(nx, ny)) && !this.isCoverTile(nx, ny);
+      const edge = (nx: number, ny: number) =>
+        !set.has(key(nx, ny)) && !this.isCoverTile(nx, ny) && this.isExp(nx, ny);
       if (edge(x, y - 1)) segs.push([P(x, y), P(x + 1, y)]);
       if (edge(x + 1, y)) segs.push([P(x + 1, y), P(x + 1, y + 1)]);
       if (edge(x, y + 1)) segs.push([P(x, y + 1), P(x + 1, y + 1)]);
@@ -774,7 +897,8 @@ export class IsoRenderer {
   /** Shield icons on the tile edges that have cover. Full = solid shield with a bar; half = hollow, lower half filled. */
   private drawCover(g: Phaser.GameObjects.Graphics, p: Pos): void {
     if (!this.grid) return;
-    const edges = getCoverEdges(this.grid, p);
+    if (!this.state) return;
+    const edges = getKnownCoverEdges(this.state, p);
     const vec: Record<Direction, Vec2> = {
       n: { x: 0, y: -1 },
       e: { x: 1, y: 0 },
