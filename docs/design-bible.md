@@ -1030,6 +1030,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 **Rendering approach**
 
 - Units, cover and props are real 3D models (built in code or as glTF), lit with physically based materials. Human gear is **matte and dirty**: faded fabric, scuffed paint, dust, mud, soot and oil. Only Vael shells and the occasional visor or lens have any sheen.
+- **Placeholder style (until final art is commissioned).** Code-built models use a faceted, blocky low-poly look: hard edges, chamfers and flat-shaded planes, no smooth spheres or blobby shapes. Shapes read as cut plate, folded cloth and welded scrap. Sci-fi military, with the focus on resistance and dirt.
 - **Gritty, not shiny.** Nothing human looks new or clean. The colony is a resistance fighting with what it brought and what it scavenged.
 - Each map has one strong key light (low sun, sodium floodlight or a burning wreck), a cool fill and a hard rim light, with soft contact shadows and ambient occlusion so units sit in the world.
 - Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
