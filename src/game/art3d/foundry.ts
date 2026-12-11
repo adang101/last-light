@@ -287,7 +287,14 @@ export class Foundry {
     const bloom = o.bloom;
     if (bloom && bloom.strength > 0) {
       const swapped: [Mesh, Material | Material[]][] = [];
+      const hidden: Object3D[] = [];
       scene.traverse((obj) => {
+        if ((obj as unknown as { isLine?: boolean }).isLine && obj.visible) {
+          // Edge-highlight lines must not feed the bloom buffer.
+          obj.visible = false;
+          hidden.push(obj);
+          return;
+        }
         const mesh = obj as Mesh;
         if (mesh.isMesh) {
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -308,6 +315,7 @@ export class Foundry {
       r.shadowMap.autoUpdate = autoUpdate;
       scene.environment = envBackup;
       for (const [m, mat] of swapped) m.material = mat;
+      for (const o of hidden) o.visible = true;
       this.blurEmissive(bloomRT, bloom.threshold, 1 + bloom.radius * 3);
     }
 

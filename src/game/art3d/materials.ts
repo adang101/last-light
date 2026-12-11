@@ -127,7 +127,7 @@ interface PlateMaps {
 }
 
 function makePlate(o: PlateOptions): PlateMaps {
-  const S = o.size ?? 256;
+  const S = o.size ?? 128;
   const seed = o.seed ?? 1;
   const wear = o.wear ?? 0.5;
   const grime = o.grime ?? 0.4;
@@ -156,7 +156,7 @@ function makePlate(o: PlateOptions): PlateMaps {
       const wornAmt = Math.max(worn, speck * 0.9);
       let col = mixRgb(base, [base[0] * 0.78, base[1] * 0.78, base[2] * 0.78], n1 * 0.9);
       let rough = rough0 + (n2 - 0.5) * 0.2;
-      let metal = o.weave ? 0 : 0.12;
+      let metal = o.weave ? 0 : 0.08;
       let h = 0.5 + (n2 - 0.5) * 0.12;
       if (o.weave) {
         const wv = (Math.sin(x * 1.9) * Math.sin(y * 1.9) + 1) * 0.5;
@@ -178,7 +178,7 @@ function makePlate(o: PlateOptions): PlateMaps {
           const bn = 0.75 + 0.5 * fbm(u, v, 30, 2, seed + 19);
           col = [bare[0] * bn, bare[1] * bn, bare[2] * bn];
           metal = 1;
-          rough = 0.32 + n2 * 0.2;
+          rough = 0.62 + n2 * 0.2;
           h = 0.3;
         } else if (wornAmt > 0.15) {
           col = mixRgb(col, bare, 0.25);
@@ -189,6 +189,14 @@ function makePlate(o: PlateOptions): PlateMaps {
         grime * (0.25 + 0.75 * smooth(0.35, 1.05, v)) * (0.6 + 0.8 * fbm(u, v, 8, 3, seed + 23));
       col = mixRgb(col, dirt, Math.min(0.75, gr * 0.65));
       rough = Math.min(1, rough + gr * 0.25);
+      // Soot blooms and dark oil stains.
+      const soot = smooth(0.58, 0.76, fbm(u, v, 5, 3, seed + 41));
+      col = mixRgb(col, [24, 21, 18], soot * 0.5 * (0.4 + grime));
+      const oil = smooth(0.7, 0.8, fbm(u, v, 9, 2, seed + 53));
+      if (oil > 0) {
+        col = mixRgb(col, [14, 12, 10], oil * 0.7);
+        rough = rough * (1 - oil * 0.3);
+      }
       mi.data[i] = col[0];
       mi.data[i + 1] = col[1];
       mi.data[i + 2] = col[2];
@@ -500,6 +508,32 @@ export function hexTexture(): CanvasTexture {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Grit: world-height dust gradient (mud and dust climbing from the ground) + soot streaks
+// ---------------------------------------------------------------------------------------------
+
+/** Dirt creeps up from y = 0 in world space: heavy near the boots, fading by ~0.6 world units. */
+function addGrit(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGw;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvGw = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGw;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float gn = fract(sin(dot(floor(vGw.xz * 90.0 + vGw.y * 40.0), vec2(12.9898, 78.233))) * 43758.5453);
+        float gd = smoothstep(0.62 + gn * 0.12, 0.0, vGw.y) * smoothstep(-0.2, 0.2, vGw.y + 0.25);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.28, 0.2) * (0.7 + gn * 0.5), gd * 0.62);`,
+      );
+  };
+  m.customProgramCacheKey = () => 'grit1';
+}
+
+// ---------------------------------------------------------------------------------------------
 // The library
 // ---------------------------------------------------------------------------------------------
 
@@ -530,6 +564,10 @@ export class MaterialLib {
     let m = this.cache.get(name);
     if (!m) {
       m = make();
+      const mm = m as MeshStandardMaterial;
+      if ('flatShading' in mm) mm.flatShading = true;
+      if (m.type === 'MeshStandardMaterial' && !m.userData.glow && !name.startsWith('decal_'))
+        addGrit(mm);
       this.cache.set(name, m);
     }
     return m;
@@ -583,26 +621,31 @@ export class MaterialLib {
     );
   }
   /** Matte hand-painted armour plate: scuffed, dusty, no sheen. */
-  paint(kind: 'olive' | 'sand' | 'grey' | 'white' | 'dark'): MeshStandardMaterial {
+  paint(
+    kind: 'olive' | 'sand' | 'grey' | 'white' | 'dark' | 'rust' | 'khaki' | 'blue',
+  ): MeshStandardMaterial {
     const base = {
       olive: 0x7d8458,
       sand: 0xb4a278,
       grey: 0x80857f,
       white: 0xc4bfae,
       dark: 0x4f5446,
+      rust: 0x7e4a32,
+      khaki: 0x9a8e68,
+      blue: 0x4e6068,
     }[kind];
     return this.plate(
       `paint_${kind}`,
       {
         base,
         bare: 0x9d9a8c,
-        wear: 0.7,
-        grime: 0.55,
+        wear: 0.85,
+        grime: 0.7,
         seams: false,
         seed: 40 + (base % 50),
-        rough: 0.9,
+        rough: 0.93,
       },
-      { metalness: 0.5, env: 0.3, bumpScale: 0.9 },
+      { metalness: 0.25, env: 0.3, bumpScale: 0.9 },
     );
   }
 
@@ -646,11 +689,11 @@ export class MaterialLib {
       const col = { amber: 0xc98a2a, red: 0xd04630, blue: 0x4a90d0 }[tint];
       const m = new MeshPhysicalMaterial({
         color: col,
-        metalness: 0.55,
-        roughness: 0.14,
-        clearcoat: 1,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.6,
+        metalness: 0.2,
+        roughness: 0.42,
+        clearcoat: 0.2,
+        clearcoatRoughness: 0.5,
+        envMapIntensity: 0.8,
         emissive: new Color(col),
         emissiveIntensity: 0.22,
       });
@@ -849,16 +892,16 @@ export class MaterialLib {
       const t = this.keep(tex(c, true));
       const sm = new MeshPhysicalMaterial({
         map: t,
-        metalness: 0.35,
-        roughness: 0.2,
-        clearcoat: 1,
-        clearcoatRoughness: 0.12,
-        iridescence: 1,
-        iridescenceIOR: 1.8,
-        sheen: 1,
+        metalness: 0.45,
+        roughness: 0.36,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.4,
+        iridescence: 0.7,
+        iridescenceIOR: 1.6,
+        sheen: 0.6,
         sheenColor: new Color(0xc8a6ff),
-        sheenRoughness: 0.35,
-        envMapIntensity: 1.5,
+        sheenRoughness: 0.5,
+        envMapIntensity: 1.3,
       });
       sm.iridescenceThicknessMinimum = 120;
       sm.iridescenceThicknessMaximum = 620;
