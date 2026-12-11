@@ -93,7 +93,8 @@ export function resolveSurfaces(
   const h = tiles.length;
   const w = tiles[0]?.length ?? 0;
   const ov = (x: number, y: number): string => overlay?.[y]?.charAt(x) || '.';
-  const isRoad = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && ov(x, y) === '=';
+  const isRoad = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < w && y < h && ov(x, y) === '=';
   const isBuilding = (x: number, y: number): boolean =>
     x >= 0 && y >= 0 && x < w && y < h && tiles[y]?.[x] === 'full';
   const out: Surface[][] = [];
@@ -124,7 +125,11 @@ export function resolveSurfaces(
 }
 
 /** Road direction at a tile: 'h' runs along x, 'v' along z, 'x' crossing / blob. */
-export function roadAxis(surf: readonly (readonly Surface[])[], x: number, y: number): 'h' | 'v' | 'x' {
+export function roadAxis(
+  surf: readonly (readonly Surface[])[],
+  x: number,
+  y: number,
+): 'h' | 'v' | 'x' {
   const r = (xx: number, yy: number) => surf[yy]?.[xx] === 'road';
   const hz = r(x - 1, y) || r(x + 1, y);
   const vt = r(x, y - 1) || r(x, y + 1);
