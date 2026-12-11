@@ -188,6 +188,7 @@ export class IsoRenderer {
       const s = new UnitSprite(this.scene, u);
       s.animate = !this.reduceMotion;
       this.world.add(s);
+      this.world.add(s.overlay);
       this.sprites.set(u.id, s);
     }
     this.setVisibility(state, visible);
@@ -440,10 +441,10 @@ export class IsoRenderer {
   }
 
   /**
-   * Keep unit badges and health bars readable when units are close: front-most and emphasised units
-   * keep a full overlay at the default spot; a unit whose overlay would overlap an already placed one
-   * first shrinks to a compact pip, then steps upward until it is clear. Overlays live inside their
-   * unit's container, so they share its depth and its visibility exactly.
+   * Keep the health strips readable when units are close. Emphasised units (selected, hovered, targeted)
+   * are placed first at full size with their class letter; every other unit, front-most first, tries the
+   * normal strip, then a shrunken one, then lifts a little, and never climbs into a tower. Overlays live
+   * inside their unit's container, so they share its depth and its visibility.
    */
   private declutter(): void {
     const live: UnitSprite[] = [];
@@ -453,24 +454,26 @@ export class IsoRenderer {
         Number(this.emphasis.has(b.unitId)) - Number(this.emphasis.has(a.unitId)) ||
         b.depth - a.depth,
     );
+    // Keep strips readable when zoomed out: grow them as the board shrinks on screen.
+    const base = Math.min(1.7, Math.max(1, 1 / this.scale));
     const placed: { l: number; r: number; t: number; b: number }[] = [];
     const hit = (q: { l: number; r: number; t: number; b: number }) =>
       placed.some((p) => q.l < p.r && q.r > p.l && q.t < p.b && q.b > p.t);
+    const tries = [
+      [1, 0],
+      [0.7, 0],
+      [0.7, 7],
+      [0.7, 14],
+    ] as const;
     for (const s of live) {
-      const full = this.emphasis.has(s.unitId);
-      let compact = false;
-      let dy = 0;
-      let q = s.overlayRect(compact, dy);
-      if (hit(q) && !full) {
-        compact = true;
-        q = s.overlayRect(compact, dy);
-        while (hit(q) && dy < 30) {
-          dy += 6;
-          q = s.overlayRect(compact, dy);
-        }
+      const label = this.emphasis.has(s.unitId);
+      let choice: readonly [number, number] = label ? [1, 0] : [0.7, 14];
+      if (!label) {
+        const ok = tries.find(([f, dy]) => !hit(s.overlayRect(false, base * f, dy)));
+        if (ok) choice = ok;
       }
-      placed.push(q);
-      s.setOverlayLayout(compact, dy);
+      placed.push(s.overlayRect(label, base * choice[0], choice[1]));
+      s.setOverlayLayout(label, base * choice[0], choice[1]);
     }
   }
 

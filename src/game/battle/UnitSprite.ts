@@ -16,6 +16,10 @@ export const UNIT_COLORS = {
   hpGood: 0x7bd36b,
   hpMid: 0xffb23e,
   hpLow: 0xff4a3d,
+  /** Strip colours: squad blue (flag cap) vs Vael red (diamond cap), plus a pale-teal shield. */
+  stripSquad: 0x5cc8ff,
+  stripVael: 0xff5a4d,
+  stripShield: 0xaaf2e8,
 } as const;
 
 /** Height of the head above the feet in px, per art kind (bars and hit tests sit above it). */
@@ -30,6 +34,13 @@ const HEAD_TOP: Record<ArtKind, number> = {
   skitter: 30,
   warden: 68,
 };
+
+/** Strip height and caps in px at 1x. The strip is at most about 0.8 of a tile wide. */
+/** Added to a unit's depth so its overlay sorts above every unit and block. */
+const OVERLAY_DEPTH = 9500;
+const STRIP_H = 5;
+const CAP_W = 5;
+const STRIP_MAX_HP_W = 38;
 
 /** Chest height used for tracers and floating numbers. */
 const CHEST: Record<ArtKind, number> = {
@@ -85,10 +96,19 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private readonly statusGfx: Phaser.GameObjects.Graphics;
   private readonly bars: Phaser.GameObjects.Graphics;
   private readonly glyph: Phaser.GameObjects.Text;
+  private readonly bleedText: Phaser.GameObjects.Text;
+  /**
+   * Strips, class letter and bleed counter live in their own container (added to the world by the
+   * renderer) that sorts above every unit, so a nearer unit never hides a strip behind its body.
+   */
+  readonly overlay: Phaser.GameObjects.Container;
   private readonly bob: boolean;
   private lastRot: Rotation = 0;
-  private compact = false;
+  /** Overlay layout: class letter shown (selected / hovered), size factor and lift set by the declutter pass. */
+  private labelled = false;
   private overlayDy = 0;
+  private overlayK = 1;
+  bleedTurns: number | null;
 
   constructor(scene: Phaser.Scene, unit: BattleUnit) {
     super(scene, 0, 0);
@@ -103,6 +123,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.shield = unit.shield;
     this.maxShield = unit.maxShield;
     this.status = unit.status;
+    this.bleedTurns = unit.bleedTurns;
     this.bob = this.kind === 'mote';
     this.facing = unit.team === 'player' ? { x: 0, y: -1 } : { x: 0, y: 1 };
 
@@ -140,18 +161,28 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.glyph = scene.add
       .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '10px', color: '#e8f6fa' })
       .setOrigin(0.5)
-      .setResolution(Math.max(2, DPR * 1.5));
-    this.add([
-      this.shadow,
-      this.figure,
-      this.glow,
-      this.bubble,
-      this.statusGfx,
-      this.bars,
-      this.glyph,
-    ]);
+      .setResolution(Math.max(2, DPR * 1.5))
+      .setStroke('#05101a', 3);
+    this.bleedText = scene.add
+      .text(0, -14, '', { fontFamily: FONT_MONO, fontSize: '11px', color: '#ffd6d0' })
+      .setOrigin(0.5)
+      .setResolution(Math.max(2, DPR * 1.5))
+      .setStroke('#05101a', 3);
+    this.add([this.shadow, this.figure, this.glow, this.bubble, this.statusGfx]);
+    this.overlay = scene.add.container(0, 0, [this.bars, this.glyph, this.bleedText]);
     scene.add.existing(this);
     this.redraw();
+  }
+
+  override setVisible(value: boolean): this {
+    super.setVisible(value);
+    this.overlay?.setVisible(value);
+    return this;
+  }
+
+  override destroy(fromScene?: boolean): void {
+    this.overlay.destroy(fromScene);
+    super.destroy(fromScene);
   }
 
   /** Top of the head in px above the feet (for hit tests). */
@@ -166,6 +197,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.shield = u.shield;
     this.maxShield = u.maxShield;
     this.status = u.status;
+    this.bleedTurns = u.bleedTurns;
     this.overwatch = u.overwatch;
     this.hunkered = u.hunkered;
     this.panicked = u.panicked;
@@ -186,6 +218,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.setPosition(p.x + this.fxX, p.y);
     // Slightly above blocks on the same tile so a unit never hides behind its own tile's object.
     this.setDepth(depthOf(this.gx, this.gy, rot, dims) + 0.02);
+    this.overlay
+      .setPosition(this.x, this.y)
+      .setDepth(OVERLAY_DEPTH + this.depth)
+      .setAlpha(this.alpha);
     this.lastRot = rot;
     this.updateFrame();
   }
@@ -250,108 +286,141 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.drawStatus();
     this.drawBars();
     this.glyph.setText(this.status === 'active' ? t(`battle.glyph.${this.defId}`) : '');
+    this.bleedText.setText(downed && this.bleedTurns !== null ? String(this.bleedTurns) : '');
   }
 
-  private barY(): number {
-    return -(HEAD_TOP[this.kind] + 9) - this.overlayDy;
+  /** Strip metrics in overlay units (before the size factor). */
+  private stripMetrics(): { hpW: number; pipW: number; gap: number; shW: number; total: number } {
+    const n = Math.max(1, this.maxHp);
+    const gap = 1;
+    const pipW = Math.min(4.5, (STRIP_MAX_HP_W - (n - 1) * gap) / n);
+    const hpW = n * pipW + (n - 1) * gap;
+    const shW = this.maxShield > 0 && this.shield > 0 ? 10 : 0;
+    const total = CAP_W + 2 + hpW + (shW > 0 ? 3 + shW : 0);
+    return { hpW, pipW, gap, shW, total };
   }
 
-  /** Container-local bounds of the badge and bars for a layout (used by the declutter pass). */
-  overlayRect(compact: boolean, dy: number): { l: number; r: number; t: number; b: number } {
-    const y = -(HEAD_TOP[this.kind] + 9) - dy + this.y;
-    const x = this.x;
-    return compact
-      ? { l: x - 18, r: x + 12, t: y - 2, b: y + 7 }
-      : { l: x - 27, r: x + 23, t: y - (this.maxShield > 0 ? 6 : 3), b: y + 9 };
+  private statusIcons(): number {
+    return Number(this.overwatch) + Number(this.hunkered) + Number(this.panicked);
   }
 
-  /** Switch between the full overlay and compact pips, and lift it clear of neighbours. */
-  setOverlayLayout(compact: boolean, dy: number): void {
-    if (compact === this.compact && dy === this.overlayDy) return;
-    this.compact = compact;
+  /** Container-local bounds of the strip, label and status glyphs for a layout (declutter pass). */
+  overlayRect(
+    labelled: boolean,
+    k: number,
+    dy: number,
+  ): { l: number; r: number; t: number; b: number } {
+    const m = this.stripMetrics();
+    const y = -(HEAD_TOP[this.kind] + 8) * 1 - dy + this.y;
+    const half = (m.total * k) / 2;
+    const left = this.x - half - (labelled ? 9 * k : 0);
+    const right = this.x + half + this.statusIcons() * 9 * k;
+    return { l: left - 1, r: right + 1, t: y - 3 * k, b: y + (STRIP_H + 2) * k };
+  }
+
+  /** Set the strip size factor, label visibility and lift (the declutter pass decides). */
+  setOverlayLayout(labelled: boolean, k: number, dy: number): void {
+    if (labelled === this.labelled && k === this.overlayK && dy === this.overlayDy) return;
+    this.labelled = labelled;
+    this.overlayK = k;
     this.overlayDy = dy;
     this.drawBars();
-    this.glyph.setFontSize(compact ? '8px' : '10px');
   }
 
   private drawStatus(): void {
     const g = this.statusGfx;
     g.clear();
-    if (this.status === 'dead') return;
-    const top = -HEAD_TOP[this.kind];
-    if (this.status === 'downed') {
-      g.lineStyle(2, UNIT_COLORS.hpLow, 1).strokeEllipse(0, 0, 44, 20);
-      g.lineBetween(-6, -4, 6, 4).lineBetween(-6, 4, 6, -4);
-      return;
-    }
-    const ix = this.kind === 'heavy' ? 24 : 18;
-    if (this.overwatch) {
-      // Eye icon: amber almond with a pupil.
-      g.fillStyle(0x05070c, 0.8).fillRoundedRect(ix - 9, top + 2 - 7, 22, 14, 3);
-      g.lineStyle(1.5, 0xffb23e, 1).strokeEllipse(ix + 2, top + 2, 14, 7);
-      g.fillStyle(0xffb23e, 1).fillCircle(ix + 2, top + 2, 2.4);
-    }
-    if (this.hunkered) {
-      g.lineStyle(3, 0x9ecbff);
-      g.beginPath().moveTo(-17, -6).lineTo(-21, -6).lineTo(-21, -34).lineTo(-17, -34).strokePath();
-      g.beginPath().moveTo(17, -6).lineTo(21, -6).lineTo(21, -34).lineTo(17, -34).strokePath();
-    }
-    if (this.panicked) {
-      g.lineStyle(2, 0xff9a3c);
-      g.beginPath()
-        .moveTo(-16, top - 2)
-        .lineTo(-12, top + 5)
-        .lineTo(-16, top + 5)
-        .lineTo(-12, top + 12)
-        .strokePath();
-    }
+    if (this.status !== 'downed') return;
+    g.lineStyle(2, UNIT_COLORS.hpLow, 1).strokeEllipse(0, 0, 44, 20);
+    g.lineBetween(-6, -4, 6, 4).lineBetween(-6, 4, 6, -4);
   }
 
   private drawBars(): void {
     const g = this.bars;
     g.clear();
-    // Only living, standing units carry a badge and bar (downed units show the marker instead).
+    this.glyph.setVisible(false);
+    // Only living, standing units carry a strip (downed units show the marker and bleed counter).
     if (this.status !== 'active') return;
-    const frac = this.maxHp > 0 ? Phaser.Math.Clamp(this.hp / this.maxHp, 0, 1) : 0;
-    const color =
-      frac > 0.6 ? UNIT_COLORS.hpGood : frac > 0.3 ? UNIT_COLORS.hpMid : UNIT_COLORS.hpLow;
-    const y = this.barY();
-    const edge = this.team === 'player' ? 0x6fe9ff : 0x2fe0cc;
-    if (this.compact) {
-      const x = -8;
-      g.fillStyle(0x05101a, 0.92).fillRect(x - 10, y - 1, 9, 9);
-      g.lineStyle(1, edge, 0.9).strokeRect(x - 10, y - 1, 9, 9);
-      g.fillStyle(0x05101a, 0.88).fillRect(x, y + 1, 22, 4);
-      g.fillStyle(color).fillRect(x + 0.5, y + 1.5, 21 * frac, 3);
-      if (this.maxShield > 0 && this.shield > 0)
-        g.fillStyle(UNIT_COLORS.teal).fillRect(
-          x,
-          y - 1,
-          22 * Phaser.Math.Clamp(this.shield / this.maxShield, 0, 1),
-          1.5,
-        );
-      this.glyph.setPosition(x - 5.5, y + 3.5);
-      return;
-    }
-    const w = 32;
-    const x = -w / 2 + 6;
-    // Class-letter badge.
-    g.fillStyle(0x05101a, 0.92).fillRect(x - 17, y - 3, 12, 12);
-    g.lineStyle(1, edge, 0.9).strokeRect(x - 17, y - 3, 12, 12);
-    g.fillStyle(0x05101a, 0.88).fillRect(x - 1, y - 1, w + 2, 7);
-    g.fillStyle(color).fillRect(x, y, w * frac, 5);
-    // One notch per 2 HP so the number of hits left is countable without colour.
-    g.fillStyle(0x05101a, 0.95);
-    for (let hp = 2; hp < this.maxHp; hp += 2) g.fillRect(x + (w * hp) / this.maxHp - 0.5, y, 1, 5);
-    if (this.maxShield > 0) {
-      g.fillStyle(0x05101a, 0.88).fillRect(x - 1, y - 5, w + 2, 5);
-      g.fillStyle(UNIT_COLORS.teal).fillRect(
-        x,
-        y - 4,
-        w * Phaser.Math.Clamp(this.shield / this.maxShield, 0, 1),
-        3,
+    const k = this.overlayK;
+    const m = this.stripMetrics();
+    const h = STRIP_H * k;
+    const y = -(HEAD_TOP[this.kind] + 8) - this.overlayDy;
+    const x0 = (-m.total * k) / 2;
+    const side = this.team === 'player' ? UNIT_COLORS.stripSquad : UNIT_COLORS.stripVael;
+    const lostCol = 0x1b2530;
+    // Dark outline so the strip reads over bright ground.
+    g.fillStyle(0x05080d, 0.82).fillRoundedRect(
+      x0 - 1.5 * k,
+      y - 1.5 * k,
+      m.total * k + 3 * k,
+      h + 3 * k,
+      1.5,
+    );
+    // Side cap: squad = flag pointing right, Vael = diamond (shape, not only colour).
+    g.fillStyle(side, 1);
+    const cw = CAP_W * k;
+    if (this.team === 'player') g.fillTriangle(x0, y, x0, y + h, x0 + cw, y + h / 2);
+    else
+      g.fillTriangle(x0, y + h / 2, x0 + cw / 2, y, x0 + cw, y + h / 2).fillTriangle(
+        x0,
+        y + h / 2,
+        x0 + cw / 2,
+        y + h,
+        x0 + cw,
+        y + h / 2,
       );
+    // HP pips.
+    const px = x0 + (CAP_W + 2) * k;
+    for (let i = 0; i < this.maxHp; i++) {
+      g.fillStyle(i < this.hp ? side : lostCol, i < this.hp ? 1 : 0.9);
+      g.fillRect(px + i * (m.pipW + m.gap) * k, y, m.pipW * k, h);
     }
-    this.glyph.setPosition(x - 11, y + 3);
+    // Shield segment after the HP pips.
+    if (m.shW > 0) {
+      const sx = px + (m.hpW + 3) * k;
+      const f = Phaser.Math.Clamp(this.shield / this.maxShield, 0, 1);
+      g.fillStyle(lostCol, 0.9).fillRect(sx, y, m.shW * k, h);
+      g.fillStyle(UNIT_COLORS.stripShield, 1).fillRect(sx, y, m.shW * k * f, h);
+    }
+    // Status glyphs beside the strip.
+    let ix = x0 + m.total * k + 5 * k;
+    const cy = y + h / 2;
+    const dark = (x: number) => g.fillStyle(0x05080d, 0.82).fillCircle(x, cy, 4.2 * k);
+    if (this.overwatch) {
+      dark(ix);
+      g.lineStyle(1.2 * k, 0xffb23e, 1).strokeEllipse(ix, cy, 6.4 * k, 3.4 * k);
+      g.fillStyle(0xffb23e, 1).fillCircle(ix, cy, 1.2 * k);
+      ix += 9 * k;
+    }
+    if (this.hunkered) {
+      dark(ix);
+      g.lineStyle(1.3 * k, 0x9ecbff, 1);
+      g.beginPath()
+        .moveTo(ix - 2.6 * k, cy - 2.4 * k)
+        .lineTo(ix + 2.6 * k, cy - 2.4 * k)
+        .lineTo(ix + 2.6 * k, cy + 0.6 * k)
+        .lineTo(ix, cy + 3 * k)
+        .lineTo(ix - 2.6 * k, cy + 0.6 * k)
+        .closePath()
+        .strokePath();
+      ix += 9 * k;
+    }
+    if (this.panicked) {
+      dark(ix);
+      g.lineStyle(1.4 * k, 0xff9a3c, 1);
+      g.beginPath()
+        .moveTo(ix - 1 * k, cy - 3 * k)
+        .lineTo(ix + 1.6 * k, cy - 0.4 * k)
+        .lineTo(ix - 1.6 * k, cy + 0.4 * k)
+        .lineTo(ix + 1 * k, cy + 3 * k)
+        .strokePath();
+    }
+    // Class letter: only for the selected or hovered unit, attached to the strip's left.
+    if (this.labelled) {
+      this.glyph
+        .setFontSize(`${Math.round(9 * k)}px`)
+        .setPosition(x0 - 4 * k, cy)
+        .setVisible(true);
+    }
   }
 }

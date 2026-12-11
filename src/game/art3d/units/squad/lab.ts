@@ -2,7 +2,6 @@
  * ?units=1 in art-lab.html: the squad beside kit cover at real in-game size (74 and 100 px per tile)
  * and enlarged. Params: kinds, poses, face (0..7 sprite facing), big=1 (3x sheet), z=std|close.
  */
-import type * as THREE from 'three';
 import { bakeObject } from '../../board';
 import { yawForGroundAngle } from '../../camera';
 import { Foundry } from '../../foundry';
@@ -10,7 +9,8 @@ import { MaterialLib } from '../../materials';
 import { UNIT_ANCHOR, UNIT_FRAME, UnitStage } from '../../stage';
 import type { ArtKind } from '../../../art/unitArt';
 import { makeSquadUnit } from './index';
-import { lastMiss } from './pose';
+import { borderAlpha } from '../labUtil';
+import { triCount } from '../toy';
 
 type Pose = 'idle' | 'aim' | 'downed';
 
@@ -118,23 +118,25 @@ export function squadLab(out: HTMLElement, params: URLSearchParams): void {
           : [74 / 64, 100 / 64];
     for (const z of zs) out.appendChild(gameSheet(z));
   }
-  const report = kinds.flatMap((k, i) =>
-    (['idle', 'aim'] as const).map((p) => {
-      models[i]!.pose(p);
-      return `${k} ${p} reach miss ${models[i]!.reach().toFixed(3)} m (L ${lastMiss[0]!.toFixed(2)} R ${lastMiss[1]!.toFixed(2)})`;
-    }),
-  );
+  const report: string[] = [];
   for (const [i, m] of models.entries()) {
-    let tris = 0;
-    let meshes = 0;
-    m.root.traverse((o) => {
-      const me = o as THREE.Mesh;
-      if (me.isMesh) {
-        meshes++;
-        tris += me.geometry.getAttribute('position').count / 3;
-      }
-    });
+    const { tris, meshes } = triCount(m.root);
     report.push(`${kinds[i]}: ${tris} tris, ${meshes} meshes`);
+  }
+  if (params.get('clip')) {
+    const clipped: string[] = [];
+    kinds.forEach((k, i) => {
+      const stage = new UnitStage(f, models[i]!.root, { scale: 2, bloom: false, ss: 1 });
+      for (const p of poses) {
+        models[i]!.pose(p);
+        for (let n = 0; n < (p === 'downed' ? 4 : 8); n++) {
+          const e = borderAlpha(stage.render(yawOf(p === 'downed' ? n * 2 : n)));
+          if (e) clipped.push(`${k}:${p}:${n}:${e}`);
+        }
+      }
+      stage.dispose();
+    });
+    report.push(`clipped: ${clipped.length ? clipped.join(' ') : 'none'}`);
   }
   (window as unknown as Record<string, unknown>).labReport = report;
   (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;

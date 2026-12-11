@@ -1,37 +1,15 @@
 /** Lab view for the Vael: art-lab.html?vael=1 (strip beside kit props) | vael=big (3x lineup) | vael=shield. */
-import { Box3, type Mesh } from 'three';
+import { Box3 } from 'three';
 import { Foundry } from '../../foundry';
 import { MaterialLib } from '../../materials';
 import { renderUnitFrame, UNIT_FRAME } from '../../stage';
 import { yawForGroundAngle } from '../../camera';
 import { bakeObject, OBJECT_FRAME } from '../../board';
+import { borderAlpha } from '../labUtil';
+import { triCount } from '../toy';
 import { makeVaelUnit, VAEL_KINDS } from './index';
 
 const facing = (i: number, n = 8): number => yawForGroundAngle(Math.PI / 2 + (i * Math.PI * 2) / n);
-
-/** Number of visible pixels on the outer border of a rendered frame (non-zero means the model is clipped). */
-function borderAlpha(im: HTMLCanvasElement): string {
-  const t = document.createElement('canvas');
-  t.width = im.width;
-  t.height = im.height;
-  const g = t.getContext('2d') as CanvasRenderingContext2D;
-  g.drawImage(im, 0, 0);
-  const px = g.getImageData(0, 0, im.width, im.height).data;
-  const at = (x: number, y: number) => px[(y * im.width + x) * 4 + 3]! > 160;
-  let top = 0;
-  let bot = 0;
-  let left = 0;
-  let right = 0;
-  for (let x = 0; x < im.width; x++) {
-    if (at(x, 0)) top++;
-    if (at(x, im.height - 1)) bot++;
-  }
-  for (let y = 0; y < im.height; y++) {
-    if (at(0, y)) left++;
-    if (at(im.width - 1, y)) right++;
-  }
-  return top + bot + left + right > 0 ? `T${top}B${bot}L${left}R${right}` : '';
-}
 
 export async function vaelLab(out: HTMLElement, params: URLSearchParams): Promise<void> {
   const f = new Foundry();
@@ -54,15 +32,7 @@ export async function vaelLab(out: HTMLElement, params: URLSearchParams): Promis
     for (const p of poses) {
       u.pose(p);
       const b = new Box3().setFromObject(u.root, true);
-      let tris = 0;
-      u.root.traverse((o) => {
-        const m = o as Mesh;
-        if (m.isMesh)
-          tris +=
-            (m.geometry.index
-              ? m.geometry.index.count
-              : m.geometry.getAttribute('position').count) / 3;
-      });
+      const { tris } = triCount(u.root);
       info[k + ':' + p] = {
         min: b.min.toArray().map((v) => +v.toFixed(2)),
         max: b.max.toArray().map((v) => +v.toFixed(2)),
