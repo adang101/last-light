@@ -114,6 +114,7 @@ export class BootScene extends Phaser.Scene {
         cancelled: () => cancelled,
         mapId: M1_SKIRMISH.id,
         tiles: grid.tiles as TileType[][],
+        ...(M1_SKIRMISH.surfaces ? { surfaces: M1_SKIRMISH.surfaces } : {}),
         dims: { w: grid.width, h: grid.height },
         kinds: battleKinds(),
         focus: spawnCentre(M1_SKIRMISH.soldierSpawns),

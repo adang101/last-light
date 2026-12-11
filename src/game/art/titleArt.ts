@@ -116,7 +116,7 @@ export function renderTitleArt(
   dpr: number,
   sheet: SheetLookup,
 ): HTMLCanvasElement {
-  const c = renderSky(w, h, dpr);
+  const c = renderSky(w, h, dpr, 'dusk');
   const ctx = ctx2d(c);
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -844,7 +844,61 @@ function ridge(
   ctx.fill();
 }
 
-export function renderSky(w: number, h: number, dpr: number): HTMLCanvasElement {
+/** The page sky: warm golden-hour daylight for the battle, or the dark dusk of the title. */
+export function renderSky(
+  w: number,
+  h: number,
+  dpr: number,
+  mood: 'day' | 'dusk' = 'day',
+): HTMLCanvasElement {
+  return mood === 'dusk' ? renderDuskSky(w, h, dpr) : renderDaySky(w, h, dpr);
+}
+
+/** Golden-hour daylight matching the baked board's sun: blue overhead, warm haze low, soft clouds, hazy ridges. */
+function renderDaySky(w: number, h: number, dpr: number): HTMLCanvasElement {
+  const c = makeCanvas(w * dpr, h * dpr);
+  const ctx = ctx2d(c);
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = lin(ctx, 0, 0, 0, h, [
+    [0, '#2f62ac'],
+    [0.3, '#5f91d2'],
+    [0.55, '#9dbfe4'],
+    [0.78, '#e6dcc9'],
+    [1, '#f0d8b4'],
+  ]);
+  ctx.fillRect(0, 0, w, h);
+  const r = rng(41);
+  // Sun glow from the upper left, where the board's key light comes from.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glowDot(ctx, w * 0.1, h * 0.22, h * 0.9, 0xffe2b0, 0.32);
+  glowDot(ctx, w * 0.1, h * 0.22, h * 0.25, 0xfff4dc, 0.35);
+  ctx.restore();
+  // Soft cloud banks.
+  for (let i = 0; i < 9; i++) {
+    const cx = r() * w;
+    const cy = h * (0.12 + r() * 0.5);
+    const cw = w * (0.16 + r() * 0.2);
+    const ch = cw * (0.1 + r() * 0.07);
+    ctx.fillStyle = rad(ctx, cx, cy, 0, cw, [
+      [0, `rgba(255,252,246,${0.38 + r() * 0.2})`],
+      [0.6, 'rgba(255,248,238,0.12)'],
+      [1, 'rgba(255,248,238,0)'],
+    ]);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ch / cw);
+    ctx.translate(-cx, -cy);
+    ctx.fillRect(cx - cw, cy - cw, cw * 2, cw * 2);
+    ctx.restore();
+  }
+  ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(120,138,160,0.6)');
+  ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(96,106,120,0.72)');
+  ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(74,76,80,0.85)');
+  return c;
+}
+
+function renderDuskSky(w: number, h: number, dpr: number): HTMLCanvasElement {
   const c = makeCanvas(w * dpr, h * dpr);
   const ctx = ctx2d(c);
   ctx.scale(dpr, dpr);
@@ -910,8 +964,8 @@ export function renderVignette(w: number, h: number, dpr: number): HTMLCanvasEle
   const R = Math.hypot(cx, cy);
   ctx.fillStyle = rad(ctx, cx, cy, R * 0.45, R * 1.02, [
     [0, 'rgba(6,8,12,0)'],
-    [0.6, 'rgba(6,8,12,0.28)'],
-    [1, 'rgba(4,6,9,0.7)'],
+    [0.6, 'rgba(6,8,12,0.16)'],
+    [1, 'rgba(4,6,9,0.5)'],
   ]);
   ctx.fillRect(0, 0, w, h);
   // Light haze near the ground.

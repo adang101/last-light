@@ -49,28 +49,38 @@ export interface Mats {
   red: THREE.Material;
 }
 
-export function makeMats(): Mats {
+/**
+ * The kit's material set. `q` scales every procedural texture's resolution (1 = showcase quality,
+ * 0.25 = the game's bake budget); sets are memoised per name, so the first call decides the size.
+ */
+export function makeMats(q = 1): Mats {
+  const sz = (n: number) => Math.max(128, Math.round(n * q));
   const white = (c: number, n = 1) =>
-    pbr(plasterSet(1024), { color: c, rough: 1, metal: 1, normal: n });
+    pbr(plasterSet(sz(1024)), { color: c, rough: 1, metal: 1, normal: n });
   return {
     plasterCream: white(0xe9d6b4),
     plasterSage: white(0xa9b79c),
-    plasterTeal: pbr(panelSet(1024), { color: 0x4d8d96, rough: 1, metal: 1 }),
-    brick: pbr(brickSet(1024), { color: 0xffffff, rough: 1, metal: 1, normal: 1.1 }),
-    concrete: pbr(concreteSet(), { color: 0xcfc9bd, rough: 1, metal: 1, normal: 1.2 }),
-    sidewalk: pbr(concreteSet(), { color: 0xe4ddd0, rough: 1, metal: 1, normal: 1.0 }),
-    asphalt: pbr(asphaltSet(), { color: 0xbcc2cc, rough: 1, metal: 1, normal: 1.0 }),
-    panelDark: pbr(panelSet(1024), { color: 0x4a5560, rough: 1, metal: 1 }),
-    panelWhite: pbr(panelSet(1024), { color: 0xe6e8ea, rough: 1, metal: 1 }),
-    panelOrange: pbr(panelSet(1024), { color: 0xe07a28, rough: 1, metal: 1 }),
-    steel: pbr(panelSet(1024), { color: 0x9aa2aa, rough: 1, metal: 1 }),
-    corrugated: pbr(corrugatedSet(), { color: 0x9eaa98, rough: 1, metal: 1, normal: 1.2 }),
-    corrugatedBlue: pbr(corrugatedSet(), { color: 0x4c7fa8, rough: 1, metal: 1, normal: 1.2 }),
-    rust: pbr(rustSet(1024), { color: 0xd0b8a8, rough: 1, metal: 1 }),
-    wood: pbr(woodSet(), { color: 0xdac0a0, rough: 1, metal: 1 }),
-    woodDark: pbr(woodSet(), { color: 0x8a6a50, rough: 1, metal: 1 }),
-    roof: pbr(panelSet(1024), { color: 0xa24a34, rough: 1, metal: 1, normal: 1.4 }),
-    grass: pbr(dustSet(1024), { color: 0x6a7f3a, rough: 1, metal: 1 }),
+    plasterTeal: pbr(panelSet(sz(1024)), { color: 0x4d8d96, rough: 1, metal: 1 }),
+    brick: pbr(brickSet(sz(1024)), { color: 0xffffff, rough: 1, metal: 1, normal: 1.1 }),
+    concrete: pbr(concreteSet(sz(2048)), { color: 0xcfc9bd, rough: 1, metal: 1, normal: 1.2 }),
+    sidewalk: pbr(concreteSet(sz(2048)), { color: 0xe4ddd0, rough: 1, metal: 1, normal: 1.0 }),
+    asphalt: pbr(asphaltSet(sz(2048)), { color: 0xbcc2cc, rough: 1, metal: 1, normal: 1.0 }),
+    panelDark: pbr(panelSet(sz(1024)), { color: 0x4a5560, rough: 1, metal: 1 }),
+    panelWhite: pbr(panelSet(sz(1024)), { color: 0xe6e8ea, rough: 1, metal: 1 }),
+    panelOrange: pbr(panelSet(sz(1024)), { color: 0xe07a28, rough: 1, metal: 1 }),
+    steel: pbr(panelSet(sz(1024)), { color: 0x9aa2aa, rough: 1, metal: 1 }),
+    corrugated: pbr(corrugatedSet(sz(1024)), { color: 0x9eaa98, rough: 1, metal: 1, normal: 1.2 }),
+    corrugatedBlue: pbr(corrugatedSet(sz(1024)), {
+      color: 0x4c7fa8,
+      rough: 1,
+      metal: 1,
+      normal: 1.2,
+    }),
+    rust: pbr(rustSet(sz(1024)), { color: 0xd0b8a8, rough: 1, metal: 1 }),
+    wood: pbr(woodSet(sz(1024)), { color: 0xdac0a0, rough: 1, metal: 1 }),
+    woodDark: pbr(woodSet(sz(1024)), { color: 0x8a6a50, rough: 1, metal: 1 }),
+    roof: pbr(panelSet(sz(1024)), { color: 0xa24a34, rough: 1, metal: 1, normal: 1.4 }),
+    grass: pbr(dustSet(sz(1024)), { color: 0x6a7f3a, rough: 1, metal: 1 }),
     glass: glass(0x16313f, 0.35),
     frame: plain(0x23282e, 0.4, 0.6),
     trim: plain(0xf0ece4, 0.7),

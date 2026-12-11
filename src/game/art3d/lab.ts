@@ -80,17 +80,15 @@ async function props(): Promise<void> {
   const lib = new MaterialLib();
   const scale = Number(params.get('scale') ?? 2.5);
   const t0 = performance.now();
-  const items: [string, number][] = [
-    ['half', 0],
-    ['half', 1],
-    ['half', 2],
-    ['full', 0],
-    ['full', 1],
-    ['full', 2],
-    ['destructible', 0],
-  ];
-  const imgs = items.map(([t, v]) => bakeObject(f, lib, t as never, v, true, 0, scale).canvas);
-  const cols = 4;
+  const items: [string, number, boolean][] = [];
+  for (const road of [false, true])
+    for (const t of ['half', 'full']) for (const v of [0, 1, 2]) items.push([t, v, road]);
+  items.push(['destructible', 0, false], ['destructible', 1, false]);
+  const rot = Number(params.get('rot') ?? 0) as 0 | 1 | 2 | 3;
+  const imgs = items.map(
+    ([t, v, road]) => bakeObject(f, lib, t as never, v, v === 1, rot, scale, road).canvas,
+  );
+  const cols = 6;
   const cw = Math.max(...imgs.map((i) => i.width));
   const ch = Math.max(...imgs.map((i) => i.height));
   const sheet = document.createElement('canvas');

@@ -160,7 +160,7 @@ export class TitleScene extends Phaser.Scene {
       if (key) {
         // Key art renders on a transparent background: composite it over the plain dusk sky.
         const dpr = backdropDpr();
-        const out = renderSky(w, h, dpr);
+        const out = renderSky(w, h, dpr, 'dusk');
         const octx = out.getContext('2d');
         if (octx) {
           // coverFit output is already in device pixels; renderSky leaves a dpr scale applied.

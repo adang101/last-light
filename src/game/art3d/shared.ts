@@ -115,7 +115,7 @@ export function resolveSurfaces(
               near = true;
               break;
             }
-        s = near ? 'walk' : tileHash(x >> 1, y >> 1, 61) < 0.38 ? 'dust' : 'lot';
+        s = near ? 'walk' : 'lot';
       }
       row.push(s);
     }

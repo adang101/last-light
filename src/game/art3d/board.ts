@@ -10,19 +10,18 @@ import { groundBounds } from '../art/envArt';
 import type { GridDims, Rotation } from '../battle/iso';
 import { chunkFootprint, maskToFootprint } from '../art/chunks';
 import { PX_PER_UNIT_V, boardTarget, type WorldRect } from './camera';
-import { createRig, makeIsoCamera, type Foundry } from './foundry';
+import { BOARD_LIGHT, createRig, makeIsoCamera, type Foundry } from './foundry';
 import { MaterialLib, blobTexture } from './materials';
 import { buildCover } from './models/props';
 import { CHUNK_MARGIN, alongOf, variantFor, type ChunkRect } from './shared';
 import {
   SLAB_DEPTH,
   buildAoBlob,
-  buildClutter,
-  buildGround,
-  buildGroundChunk,
+  buildGroundTiles,
   buildHazard,
   buildHighGround,
 } from './models/terrain';
+import { resolveSurfaces, type Surface } from './shared';
 
 export interface GroundImage {
   canvas: HTMLCanvasElement;
@@ -44,7 +43,10 @@ export interface ObjectImage {
 /** Frame of a cover-object sprite, in world px relative to the tile centre. */
 export const OBJECT_FRAME: WorldRect = { x: -58, y: -92, w: 116, h: 116 };
 
-export type Ground = ReturnType<typeof buildGround>;
+/** Ambient occlusion for the baked ground: tight enough for contact shadows under props and kerbs. */
+/** Sky-light strength for the board (the sun does the rest). */
+const BOARD_ENV = 0.85;
+const AO_GROUND = { radius: 0.45, intensity: 0.9 };
 
 /** Render the ground layer of a grid for one camera rotation. */
 export function bakeGround(
@@ -54,15 +56,20 @@ export function bakeGround(
   rot: Rotation,
   dims: GridDims,
   scale: number,
-  opts: { texSize?: number } = {},
+  surf: readonly (readonly Surface[])[] = resolveSurfaces(tiles),
 ): GroundImage {
   const scene = new Scene();
-  const rig = createRig(rot);
+  const rig = createRig(rot, BOARD_LIGHT);
   scene.add(rig.group);
   const cx = dims.w / 2;
   const cz = dims.h / 2;
   rig.fitShadow(cx, 0, cz, Math.hypot(dims.w, dims.h) / 2 + 1.5, 2048);
-  scene.add(buildGround(dims.w, dims.h, lib, opts.texSize ?? 512).translateY(0));
+  scene.add(
+    buildGroundTiles(
+      { tiles: tiles as TileType[][], surf, dims },
+      { cx: 0, cy: 0, x0: 0, y0: 0, x1: dims.w, y1: dims.h },
+    ),
+  );
   const blobTex = blobTexture();
   const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const shadowOnly = new Group();
@@ -75,9 +82,7 @@ export function bakeGround(
       const cxp = x + 0.5;
       const czp = y + 0.5;
       if (type === 'open') {
-        const c = buildClutter(lib, x, y);
-        c.position.set(cxp, 0, czp);
-        open.add(c);
+        // Dressing (furniture, decals) is part of the ground meshes.
       } else if (type === 'high') {
         const hgt = buildHighGround(lib);
         hgt.position.set(cxp, 0, czp);
@@ -91,7 +96,7 @@ export function bakeGround(
         hazards.add(hz);
       } else {
         // Cover: only its shadow lands on the ground layer; the object itself is a separate sprite.
-        const obj = buildCover(type, variantFor(x, y), lib, alongOf(x, y));
+        const obj = buildCover(type, variantFor(x, y), lib, alongOf(x, y), surf[y]?.[x] === 'road');
         obj.traverse((o) => {
           const m = o as Mesh;
           if (m.isMesh) {
@@ -116,10 +121,12 @@ export function bakeGround(
     width,
     height,
     ss: 1,
-    bloom: { strength: 0.22, radius: 0.35, threshold: 0.5 },
+    bloom: { strength: 0.3, radius: 0.4, threshold: 0.6 },
     exposure: 1.0,
     grain: 0.012,
     shadows: true,
+    envIntensity: BOARD_ENV,
+    ao: AO_GROUND,
   });
   ghost.dispose();
   rig.key.shadow.map?.dispose();
@@ -140,14 +147,15 @@ export function bakeGroundChunk(
   dims: GridDims,
   scale: number,
   c: ChunkRect,
+  surf: readonly (readonly Surface[])[] = resolveSurfaces(tiles),
 ): GroundImage {
   const scene = new Scene();
-  const rig = createRig(rot);
+  const rig = createRig(rot, BOARD_LIGHT);
   scene.add(rig.group);
   const cw = c.x1 - c.x0;
   const ch = c.y1 - c.y0;
   rig.fitShadow(c.x0 + cw / 2, 0, c.y0 + ch / 2, Math.hypot(cw, ch) / 2 + CHUNK_MARGIN, 1024);
-  scene.add(buildGroundChunk(dims, c, lib));
+  scene.add(buildGroundTiles({ tiles: tiles as TileType[][], surf, dims }, c));
   const blobTex = blobTexture();
   const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const shadowOnly = new Group();
@@ -166,7 +174,7 @@ export function bakeGroundChunk(
       const cxp = x + 0.5;
       const czp = y + 0.5;
       if (type === 'half' || type === 'full' || type === 'destructible') {
-        const obj = buildCover(type, variantFor(x, y), lib, alongOf(x, y));
+        const obj = buildCover(type, variantFor(x, y), lib, alongOf(x, y), surf[y]?.[x] === 'road');
         obj.traverse((o) => {
           const m = o as Mesh;
           if (m.isMesh) {
@@ -186,9 +194,7 @@ export function bakeGroundChunk(
       }
       if (!near) continue;
       if (type === 'open') {
-        const cl = buildClutter(lib, x, y);
-        cl.position.set(cxp, 0, czp);
-        open.add(cl);
+        // Dressing is part of the ground meshes.
       } else if (type === 'high') {
         const hgt = buildHighGround(lib);
         hgt.position.set(cxp, 0, czp);
@@ -211,10 +217,12 @@ export function bakeGroundChunk(
     width,
     height,
     ss: 1,
-    bloom: { strength: 0.22, radius: 0.35, threshold: 0.5 },
+    bloom: { strength: 0.3, radius: 0.4, threshold: 0.6 },
     exposure: 1.0,
     grain: 0.012,
     shadows: true,
+    envIntensity: BOARD_ENV,
+    ao: AO_GROUND,
     seed: c.cx * 7 + c.cy * 13 + rot,
   });
   ghost.dispose();
@@ -233,26 +241,26 @@ export function bakeObject(
   along: boolean,
   rot: Rotation,
   scale: number,
+  road = false,
 ): ObjectImage {
   const scene = new Scene();
-  const rig = createRig(rot);
+  const rig = createRig(rot, BOARD_LIGHT);
   scene.add(rig.group);
   rig.fitShadow(0, 0.4, 0, 2.2, 1024);
-  const obj = buildCover(type, variant, lib, along);
+  const obj = buildCover(type, variant, lib, along, road);
   scene.add(obj);
   const { camera, width, height } = makeIsoCamera(rot, OBJECT_FRAME, scale, { x: 0, y: 0, z: 0 });
   const canvas = f.render(scene, camera, {
     width,
     height,
     ss: 1,
-    // Only the Vael monolith glows; skip the bloom passes for everything else.
-    bloom:
-      type === 'full' && variant === 2
-        ? { strength: 0.5, radius: 0.5, threshold: 0.35 }
-        : undefined,
+    // Warm windows and tail lights glow a little.
+    bloom: { strength: 0.3, radius: 0.4, threshold: 0.6 },
     exposure: 1.0,
     grain: 0.012,
     shadows: true,
+    envIntensity: BOARD_ENV,
+    ao: { radius: 0.25, intensity: 0.7 },
   });
   rig.key.shadow.map?.dispose();
   const s = canvas.width / OBJECT_FRAME.w;

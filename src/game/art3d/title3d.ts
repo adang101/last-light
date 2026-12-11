@@ -19,6 +19,7 @@ import {
   Group,
   HemisphereLight,
   Mesh,
+  PointLight,
   MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -36,8 +37,8 @@ import type { Foundry } from './foundry';
 import { fbm, groundTextures, type MaterialLib } from './materials';
 import { makeHeroUnit } from './hero/units';
 import { at, box, cyl, lathe, rock, shell, sphere } from './models/prims';
-import { buildCover } from './models/props';
-import { buildClutter } from './models/terrain';
+import { KS, gameMats, kitDecor, kitFull, kitHalf } from './kit/gameKit';
+import { decalMaterial, wornTexture } from './kit/decals';
 
 /** Canonical render size per class label (the backdrop uses object-fit: cover to fit any aspect). */
 export function titleSize(cls: string): { w: number; h: number } {
@@ -622,52 +623,135 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   P(t2, 19, 0, 30);
   t2.rotation.y = 0.2;
   scene.add(t2);
-  const hutG = buildCover('full', 1, lib, true);
-  P(hutG, portrait ? -4 : -12, 0, 24);
-  hutG.scale.setScalar(3.2);
+  // The street the squad holds: a concrete sidewalk under their feet, asphalt with lane paint behind
+  // them, burning wrecks and a collapsed prefab down the road (the kit's textures, at the game's scale).
+  const km = gameMats();
+  const slab = (mat: Material, u0: number, u1: number, d0: number, d1: number, y: number): void => {
+    const tile = (mat.userData.tile as number | undefined) ?? 4;
+    const geo = new PlaneGeometry(Math.abs(u1 - u0), d1 - d0);
+    geo.rotateX(-Math.PI / 2);
+    const uv = geo.attributes.uv!;
+    const k = 1 / KS / tile;
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, uv.getX(i) * Math.abs(u1 - u0) * k, uv.getY(i) * (d1 - d0) * k);
+    const m = new Mesh(geo, mat);
+    m.position.set(X((u0 + u1) / 2), y, (d0 + d1) / 2);
+    m.receiveShadow = true;
+    scene.add(m);
+  };
+  const walk = portrait ? [-26, 30] : [-30, 40];
+  slab(km.sidewalk, walk[0]!, walk[1]!, -8, 9.2, 0.05);
+  slab(km.concrete, walk[0]!, walk[1]!, 9.2, 9.5, 0.07);
+  slab(km.asphalt, -120, 140, 9.5, 17.5, 0.0);
+  slab(km.sidewalk, walk[0]!, walk[1]!, 17.5, 21, 0.05);
+  const paint = (mat: Material, u: number, d: number, w: number, dd: number): void => {
+    const m = new Mesh(new PlaneGeometry(w, dd), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(X(u), 0.012, d);
+    scene.add(m);
+  };
+  const worn = wornTexture();
+  const yellow = decalMaterial(worn, 0xe0b020, 0.95, 0.6);
+  const white = decalMaterial(worn, 0xe8e6dc, 0.95, 0.6);
+  for (let i = -20; i < 24; i++) paint(yellow, i * 1.6, 13.5, 0.7, 0.07);
+  for (let i = -8; i < 30; i++) paint(white, i * 1.4 - 10, 9.9, 1.0, 0.07);
+  for (const d of [-4, 0, 3, 6])
+    for (let k = 0; k < 6; k++) paint(white, 20 + d * 0.6 + k * 0.0, 10 + k * 1.2, 0.5, 0.7);
+  // Cracks and oil on the road; street furniture along the sidewalk edge.
+  const oil = decalMaterial(wornTexture(), 0x07080a, 0.4, 0.4);
+  for (let i = 0; i < 7; i++) paint(oil, -8 + i * 6.5, 11 + (i % 3) * 2.2, 1.8, 1.0);
+  const furniture: [string, number, number][] = [
+    ['hydrant', 7.2, 8.4],
+    ['trash', -3.8, 8.6],
+    ['bench', 12.5, 19.2],
+    ['bollards', -9, 9.0],
+    ['planter', 15, 8.4],
+  ];
+  furniture.forEach(([k, u, d], i) => {
+    const o = kitDecor(k as never, i + 3, true);
+    o.scale.setScalar(1.25);
+    P(o, u, 0.05, d);
+    o.rotation.y = i * 0.7;
+    scene.add(o);
+  });
+  // Street lamps, lit: the warm pool they throw is the key detail of the dusk.
+  for (const [u, d] of [
+    [portrait ? -2 : -6, 17.8],
+    [portrait ? 12 : 18, 17.8],
+  ] as const) {
+    const l = kitDecor('lamp', 9, true);
+    l.scale.setScalar(1.5);
+    P(l, u, 0.05, d);
+    l.rotation.y = Math.PI;
+    scene.add(l);
+    const pl = new PointLight(0xffc27a, 90, 22, 2);
+    pl.position.set(X(u) - 1.4, 7.4, d - 1.9);
+    scene.add(pl);
+  }
+  // Colony buildings along the far side, one of them torn open and burning.
+  const hutG = kitFull(1, 'other', true);
+  P(hutG, portrait ? -4 : -12, 0.05, 24);
+  hutG.scale.setScalar(2.6);
   hutG.rotation.y = 0.9;
   scene.add(hutG);
-  const cont = buildCover('full', 0, lib, true);
-  P(cont, 14.5, 0, 17);
-  cont.scale.setScalar(3.4);
+  const burning = kitFull(2, 'other', true);
+  P(burning, portrait ? 8 : 24, 0.05, 25);
+  burning.scale.setScalar(2.6);
+  burning.rotation.y = -0.4;
+  scene.add(burning);
+  const fireGlow = new PointLight(0xff7a2a, 160, 26, 2);
+  fireGlow.position.set(X(portrait ? 8 : 24), 2.2, 22);
+  scene.add(fireGlow);
+  scene.add(buildSmoke(X(portrait ? 8 : 24), 24.5, 38, 9, 7));
+  const cont = kitFull(0, 'other', true);
+  P(cont, 14.5, 0.05, 22);
+  cont.scale.setScalar(2.4);
   cont.rotation.y = -0.4;
   scene.add(cont);
-  const cont2 = buildCover('full', 0, lib, true);
-  P(cont2, 17.5, 0, 18.5);
-  cont2.scale.setScalar(3.4);
+  const cont2 = kitFull(0, 'other', false);
+  P(cont2, 17.4, 0.05, 23.5);
+  cont2.scale.setScalar(2.4);
   cont2.rotation.y = -0.55;
   scene.add(cont2);
   const dishG = dish(lib);
-  P(dishG, portrait ? 7 : 13, 0, 13.5);
+  P(dishG, portrait ? 7 : 13, 0, 24.5);
   dishG.rotation.y = 0.5;
   scene.add(dishG);
-  // The truck behind the squad.
-  const truckG = buildCover('full', 2, lib, true);
-  P(truckG, portrait ? 4.6 : 9.2, 0, 14.4);
-  truckG.scale.setScalar(3.1);
-  truckG.rotation.y = 2.5;
+  // Vehicles on the road behind the squad: a box truck, and a wrecked car still burning.
+  const truckG = kitFull(2, 'road', true);
+  P(truckG, portrait ? 4.6 : 9.2, 0, 14.8);
+  truckG.scale.setScalar(2.0);
+  truckG.rotation.y = 0.18;
   scene.add(truckG);
+  const wreck = kitHalf(2, 'road', true);
+  P(wreck, portrait ? -4 : -3.5, 0, 15.2);
+  wreck.scale.setScalar(2.6);
+  wreck.rotation.y = 0.6;
+  scene.add(wreck);
+  const carFire = new PointLight(0xff8a30, 60, 14, 2);
+  carFire.position.set(X(portrait ? -4 : -3.5), 1.4, 14.4);
+  scene.add(carFire);
   // Fuel drums and crates by the truck.
-  const stash = buildCover('half', 2, lib, true);
-  P(stash, portrait ? 2.2 : 6.3, 0, 12.2);
-  stash.scale.setScalar(2.0);
+  const stash = kitHalf(1, 'other', true);
+  P(stash, portrait ? 2.2 : 6.3, 0.05, 8.2);
+  stash.scale.setScalar(1.5);
   stash.rotation.y = 0.7;
   scene.add(stash);
 
   // Sandbag emplacement: flank walls and a back wall around the squad, open toward the camera.
-  const bagWall = (u: number, d: number, ry: number, sc = 1.6): void => {
-    const c = buildCover('half', 1, lib, true);
-    P(c, u, 0, d);
+  const bagWall = (u: number, d: number, ry: number, sc = 1.5): void => {
+    const c = kitHalf(0, 'other', true);
+    P(c, u, 0.05, d);
     c.scale.setScalar(sc);
     c.rotation.y = ry;
     scene.add(c);
   };
   const su = portrait ? -3.1 : 0;
-  bagWall(0.55 + su, 5.6, -0.1); // left flank, long axis toward the camera
-  bagWall(0.75 + su, 7.0, -0.2);
-  bagWall(2.5 + su, 8.0, Math.PI / 2 + 0.08); // back wall
-  bagWall(4.1 + su, 8.2, Math.PI / 2 - 0.06);
-  bagWall(5.5 + su, 7.4, 0.35);
+  bagWall(0.55 + su, 5.6, -0.1 + Math.PI / 2); // left flank
+  bagWall(0.75 + su, 7.0, -0.2 + Math.PI / 2);
+  bagWall(2.5 + su, 8.0, 0.08); // back wall
+  bagWall(4.1 + su, 8.2, -0.06);
+  bagWall(5.5 + su, 7.4, 0.35 + Math.PI / 2);
 
   // The squad: four soldiers in front of the emplacement, turned three-quarter to the camera.
   const classes = ['heavy', 'rifleman', 'marksman', 'medic'] as const;
@@ -686,19 +770,11 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     m.root.scale.setScalar(1.18);
     const [u, d, yaw] = spots[i] as [number, number, number];
     // Portrait: pull the squad together so all four fit a phone-width crop.
-    P(g, portrait ? (u - su) * 0.72 + su + 0.45 : u, 0.02, d);
+    P(g, portrait ? (u - su) * 0.72 + su + 0.45 : u, 0.05, d);
     g.rotation.y = Math.PI - 0.55 - yaw;
     scene.add(g);
   });
 
-  // Ground clutter (rocks, pale plants, loose debris) from the same generator as the battlefield.
-  for (let gx = -2; gx < 9; gx++)
-    for (let gz = 0; gz < 6; gz++) {
-      const cl = buildClutter(lib, gx + 40, gz + 40);
-      cl.position.set(X(gx * 2.0 - 3), 0, 6.5 + gz * 2.6);
-      cl.scale.setScalar(1.4);
-      scene.add(cl);
-    }
   const rm = lib.rock();
   for (let i = 0; i < 18; i++) {
     const a = Math.sin(i * 12.9898) * 43758.5453;
@@ -706,7 +782,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     const b2 = Math.sin(i * 78.233) * 12345.6789;
     const f2 = b2 - Math.floor(b2);
     const r = rock(0.2 + f1 * 0.5, rm, i);
-    P(r, (f1 - 0.2) * 40, 0.05, 11 + f2 * 40);
+    P(r, (f1 - 0.2) * 40, 0.05, 23 + f2 * 35);
     r.scale.y = 0.55;
     r.rotation.y = f2 * 6;
     scene.add(r);

@@ -41,11 +41,22 @@ import { bakeTitle } from './title3d';
 import { Foundry, webglAvailable } from './foundry';
 import { MaterialLib } from './materials';
 import { UNIT_FRAME } from './stage';
-import { alongOf, chunkSignature, planChunks, variantFor, type ChunkRect } from './shared';
+import {
+  alongOf,
+  chunkSignature,
+  planChunks,
+  resolveSurfaces,
+  surfaceSignature,
+  variantFor,
+  type ChunkRect,
+  type Surface,
+} from './shared';
 
 export interface InitOptions {
   mapId: string;
   tiles: TileType[][];
+  /** The map's art-only ground overlay (`MapDef.surfaces`). */
+  surfaces?: readonly string[];
   dims: GridDims;
   kinds: ArtKind[];
   dpr: number;
@@ -119,6 +130,8 @@ export class Provider3D implements ArtProvider {
   private chunkArt = new Map<string, GroundArt>();
   private focusTile: { x: number; y: number } | null = null;
   private chunkSets: ChunkSet[] = [];
+  /** Ground surface of every tile, resolved once so the look is stable when cover is destroyed. */
+  surf: Surface[][] = [];
 
   constructor(
     private readonly game: Phaser.Game,
@@ -157,13 +170,20 @@ export class Provider3D implements ArtProvider {
     return this.shields.get(shieldSize(kind)) ?? null;
   }
 
+  /** The resolved surface grid for a tile grid of the map's size (falls back to resolving it). */
+  surfFor(tiles: readonly (readonly TileType[])[]): Surface[][] {
+    if (this.surf.length === tiles.length && this.surf[0]?.length === tiles[0]?.length)
+      return this.surf;
+    return resolveSurfaces(tiles);
+  }
+
   ground(tiles: TileType[][], rot: Rotation, dims: GridDims): GroundArt {
     const sig = gridSignature(tiles);
     const k = `${sig}|${rot}`;
     let g = this.grounds.get(k);
     if (!g) {
       const { f, lib } = this.shop.get();
-      const img = bakeGround(f, lib, tiles, rot, dims, this.scale);
+      const img = bakeGround(f, lib, tiles, rot, dims, this.scale, this.surfFor(tiles));
       g = img;
       this.grounds.set(k, g);
       this.shop.releaseSoon();
@@ -219,7 +239,7 @@ export class Provider3D implements ArtProvider {
     key: string,
   ): GroundArt {
     const { f, lib } = this.shop.get();
-    const img = bakeGroundChunk(f, lib, tiles, rot, dims, this.scale, c);
+    const img = bakeGroundChunk(f, lib, tiles, rot, dims, this.scale, c, this.surfFor(tiles));
     this.chunkPut(key, img);
     this.report.chunks = (this.report.chunks ?? 0) + 1;
     void cachePut(artKey({ map: this.mapId, dpr: this.dpr, what: `gchunk:${key}` }), img.canvas);
@@ -245,11 +265,12 @@ export class Provider3D implements ArtProvider {
 
   block(type: TileType, variant: number, x: number, y: number, rot: Rotation): BlockArt {
     const along = alongOf(x, y);
-    const k = `${type}|${variant}|${along}|${rot}`;
+    const road = this.surf[y]?.[x] === 'road';
+    const k = `${type}|${variant}|${along}|${road}|${rot}`;
     let b = this.objects.get(k);
     if (!b) {
       const { f, lib } = this.shop.get();
-      b = toBlock(bakeObject(f, lib, type, variant, along, rot, this.scale));
+      b = toBlock(bakeObject(f, lib, type, variant, along, rot, this.scale, road));
       this.objects.set(k, b);
       this.shop.releaseSoon();
     }
@@ -272,9 +293,14 @@ export class Provider3D implements ArtProvider {
     const shieldKeys = new Map(
       sizes.map((s) => [s, artKey({ map: opts.mapId, dpr: opts.dpr, what: `shield:${s}` })]),
     );
-    const covers = coverCombos(opts.tiles, 0);
+    this.surf = resolveSurfaces(opts.tiles, opts.surfaces);
+    const covers = coverCombos(opts.tiles, 0, this.surf);
     const objKeys = covers.map((c) =>
-      artKey({ map: opts.mapId, dpr: opts.dpr, what: `obj:${c.type}:${c.variant}:${c.along}:r0` }),
+      artKey({
+        map: opts.mapId,
+        dpr: opts.dpr,
+        what: `obj:${c.type}:${c.variant}:${c.along}:${c.road}:r0`,
+      }),
     );
     const [unitHits, shieldHits, objHits] = await Promise.all([
       Promise.all(kinds.map((k) => cacheGet(unitKeys.get(k) as string))),
@@ -339,7 +365,7 @@ export class Provider3D implements ArtProvider {
     for (let i = 0; i < covers.length; i++) {
       const c = covers[i] as CoverCombo;
       const hit = objHits[i];
-      const k = `${c.type}|${c.variant}|${c.along}|0`;
+      const k = `${c.type}|${c.variant}|${c.along}|${c.road}|0`;
       if (hit) {
         this.report.fromCache++;
         this.objects.set(
@@ -353,7 +379,7 @@ export class Provider3D implements ArtProvider {
         );
       } else {
         const { f, lib } = this.shop.get();
-        const img = bakeObject(f, lib, c.type, c.variant, c.along, 0, this.scale);
+        const img = bakeObject(f, lib, c.type, c.variant, c.along, 0, this.scale, c.road);
         this.objects.set(k, toBlock(img));
         stores.push(cachePut(objKeys[i] as string, img.canvas));
         this.report.baked++;
@@ -410,7 +436,7 @@ export class Provider3D implements ArtProvider {
         const set = this.groundChunks(tiles, rot, dims) as ChunkSet;
         await set.whenDone();
       }
-      for (const c of coverCombos(tiles, rot)) {
+      for (const c of coverCombos(tiles, rot, this.surf)) {
         await tick();
         this.block(c.type, c.variant, c.x, c.y, rot);
       }
@@ -481,12 +507,17 @@ interface CoverCombo {
   type: TileType;
   variant: number;
   along: boolean;
+  road: boolean;
   x: number;
   y: number;
 }
 
 /** Distinct cover sprites a grid needs at one rotation. */
-export function coverCombos(tiles: readonly (readonly TileType[])[], rot: number): CoverCombo[] {
+export function coverCombos(
+  tiles: readonly (readonly TileType[])[],
+  rot: number,
+  surf: readonly (readonly Surface[])[] = [],
+): CoverCombo[] {
   const seen = new Set<string>();
   const out: CoverCombo[] = [];
   void rot;
@@ -497,10 +528,11 @@ export function coverCombos(tiles: readonly (readonly TileType[])[], rot: number
       if (type !== 'half' && type !== 'full' && type !== 'destructible') continue;
       const variant = variantFor(x, y);
       const along = alongOf(x, y);
-      const k = `${type}|${variant}|${along}`;
+      const road = surf[y]?.[x] === 'road';
+      const k = `${type}|${variant}|${along}|${road}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push({ type, variant, along, x, y });
+      out.push({ type, variant, along, road, x, y });
     }
   }
   return out;
@@ -572,7 +604,8 @@ class ChunkSet implements GroundChunkSet {
   ) {
     this.plan = plan;
     this.chunks = plan.map((c) => ({ ...c, id: `${c.cx},${c.cy}`, art: null }));
-    this.keys = plan.map((c) => `${rot}|${chunkSignature(tiles, c)}`);
+    const surf = p.surfFor(tiles);
+    this.keys = plan.map((c) => `${rot}|${chunkSignature(tiles, c)}|${surfaceSignature(surf, c)}`);
   }
 
   focus(pt: { x: number; y: number }): void {

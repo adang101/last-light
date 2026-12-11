@@ -12,11 +12,9 @@
 import {
   ACESFilmicToneMapping,
   AmbientLight,
-  BackSide,
-  BufferAttribute,
-  BufferGeometry,
   Color,
   DirectionalLight,
+  FloatType,
   Group,
   HalfFloatType,
   HemisphereLight,
@@ -31,15 +29,16 @@ import {
   PerspectiveCamera,
   Scene,
   ShaderMaterial,
-  SphereGeometry,
   Texture,
   Vector2,
+  Vector3,
   WebGLRenderTarget,
   WebGLRenderer,
   type Object3D,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { isoView, type WorldRect } from './camera';
+import { bakeEnv, makeSky } from './kit/sky';
 import { cameraHorizontal, cameraRight, ELEVATION } from './camera';
 import type { Rotation } from '../battle/iso';
 
@@ -61,6 +60,8 @@ export interface RenderOptions {
   seed?: number;
   /** Image-based light strength (default 1.5). */
   envIntensity?: number;
+  /** Screen-space ambient occlusion from a world-position pass (opt-in: it costs a second scene pass). */
+  ao?: { radius: number; intensity: number };
 }
 
 /** True when this browser can create a WebGL2 context (the bake needs it). */
@@ -92,7 +93,42 @@ uniform float uGrain;
 uniform float uSeed;
 uniform vec3 uBg;
 uniform float uBgOn;
+uniform sampler2D tPos;
+uniform float uAO;
+uniform float uAORadius;
+uniform float uAOPx;
+uniform vec2 uTexel;
+uniform vec3 uToCam;
 varying vec2 vUv;
+float aoAt(vec2 uv, vec2 fc) {
+  vec4 p0 = texture2D(tPos, uv);
+  if (p0.a < 0.5) return 1.0;
+  vec3 P = p0.xyz;
+  vec4 a = texture2D(tPos, uv + vec2(uTexel.x, 0.0));
+  vec4 b = texture2D(tPos, uv - vec2(uTexel.x, 0.0));
+  vec4 c = texture2D(tPos, uv + vec2(0.0, uTexel.y));
+  vec4 d = texture2D(tPos, uv - vec2(0.0, uTexel.y));
+  vec3 dx = (a.a > 0.5 && (b.a < 0.5 || length(a.xyz - P) < length(P - b.xyz))) ? a.xyz - P : (b.a > 0.5 ? P - b.xyz : vec3(1.0, 0.0, 0.0));
+  vec3 dy = (c.a > 0.5 && (d.a < 0.5 || length(c.xyz - P) < length(P - d.xyz))) ? c.xyz - P : (d.a > 0.5 ? P - d.xyz : vec3(0.0, 0.0, 1.0));
+  vec3 N = normalize(cross(dx, dy));
+  if (dot(N, uToCam) < 0.0) N = -N;
+  float rot = fract(52.9829189 * fract(dot(fc, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+  float occ = 0.0;
+  for (int i = 0; i < 20; i++) {
+    float fi = float(i) + 0.5;
+    float r = sqrt(fi / 20.0);
+    float ang = rot + fi * 2.3999632;
+    vec2 off = vec2(cos(ang), sin(ang)) * r * uAOPx;
+    vec4 s = texture2D(tPos, uv + off * uTexel);
+    if (s.a < 0.5) continue;
+    vec3 V = s.xyz - P;
+    float dist = length(V);
+    if (dist < 0.0001 || dist > uAORadius * 1.7) continue;
+    float h = dot(N, V) / dist;
+    occ += max(h - 0.12, 0.0) * (1.0 - dist / (uAORadius * 1.7));
+  }
+  return clamp(1.0 - occ / 20.0 * 2.6 * uAO, 0.0, 1.0);
+}
 vec3 toSRGB(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
@@ -103,6 +139,7 @@ float hash12(vec2 p) {
 }
 void main() {
   vec4 m = texture2D(tMain, vUv);
+  if (uAO > 0.0) m.rgb *= aoAt(vUv, gl_FragCoord.xy);
   vec3 b = min((texture2D(tBloom, vUv).rgb * 0.55 + texture2D(tBloom2, vUv).rgb * 0.9) * uBloom, vec3(1.1));
   vec3 hdr = m.rgb + b;
   float a = max(m.a, clamp(dot(b, vec3(0.3, 0.55, 0.15)) * 1.1, 0.0, 0.85));
@@ -133,6 +170,8 @@ export class Foundry {
   private blur: WebGLRenderTarget[] = [];
   private readonly blurMat: ShaderMaterial;
   private rtSize = new Vector2();
+  private posRT: WebGLRenderTarget | null = null;
+  private readonly posMat: ShaderMaterial;
   private readonly quad: FullScreenQuad;
   private readonly composite: ShaderMaterial;
   private readonly black = new MeshBasicMaterial({ color: 0x000000 });
@@ -169,6 +208,12 @@ export class Foundry {
         uBg: { value: new Color(0, 0, 0) },
         uBgOn: { value: 0 },
         toneMappingExposure: { value: 1 },
+        tPos: { value: null },
+        uAO: { value: 0 },
+        uAORadius: { value: 0.4 },
+        uAOPx: { value: 10 },
+        uTexel: { value: new Vector2(1, 1) },
+        uToCam: { value: new Vector3(0, 1, 0) },
       },
       defines: { ACES_FILMIC_TONE_MAPPING: '' },
       depthTest: false,
@@ -194,15 +239,20 @@ export class Foundry {
       depthTest: false,
       depthWrite: false,
     });
+    this.posMat = new ShaderMaterial({
+      vertexShader: `varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
+      fragmentShader: `varying vec3 vP; void main() { gl_FragColor = vec4(vP, 1.0); }`,
+      depthTest: true,
+      depthWrite: true,
+    });
     this.quad = new FullScreenQuad(this.composite);
     // ACESFilmicToneMapping() is defined by the chunk; make sure it is the filmic curve.
     this.composite.toneMapped = false;
   }
 
-  /** Image-based lighting: a natural low-sun sky (pale blue zenith, dusty warm horizon) with a few softboxes. */
+  /** Image-based lighting: the showcase's golden-hour daylight sky (blue zenith, warm hazy horizon), prefiltered once. */
   get environment(): Texture {
-    if (!this.envTexture)
-      this.envTexture = this.pmrem.fromScene(makeSkyEnvironment(), 0.02).texture;
+    if (!this.envTexture) this.envTexture = bakeEnv(this.renderer, makeSky(DAY_SKY), 0.04);
     return this.envTexture;
   }
 
@@ -210,6 +260,8 @@ export class Foundry {
     if (this.mainRT && this.rtSize.x === w && this.rtSize.y === h) return;
     this.mainRT?.dispose();
     this.bloomRT?.dispose();
+    this.posRT?.dispose();
+    this.posRT = null;
     for (const t of this.blur) t.dispose();
     this.mainRT = new WebGLRenderTarget(w, h, {
       type: HalfFloatType,
@@ -289,6 +341,42 @@ export class Foundry {
     r.clear();
     r.render(scene, camera);
 
+    // 1b. World-position pass for ambient occlusion.
+    let aoOn = false;
+    if (o.ao && r.extensions.has('EXT_color_buffer_float')) {
+      aoOn = true;
+      if (!this.posRT || this.posRT.width !== W || this.posRT.height !== H) {
+        this.posRT?.dispose();
+        this.posRT = new WebGLRenderTarget(W, H, { type: FloatType, depthBuffer: true });
+      }
+      const hidden: Object3D[] = [];
+      scene.traverse((obj) => {
+        const mesh = obj as Mesh;
+        const mat = mesh.material as Material | undefined;
+        const skip =
+          (obj as unknown as { isLine?: boolean }).isLine ||
+          (obj as unknown as { isSprite?: boolean }).isSprite ||
+          (mesh.isMesh && mat && (mat.transparent || mat.alphaTest > 0 || mat.userData.noAO));
+        if (skip && obj.visible) {
+          obj.visible = false;
+          hidden.push(obj);
+        }
+      });
+      const autoUpdate = r.shadowMap.autoUpdate;
+      r.shadowMap.autoUpdate = false;
+      const env = scene.environment;
+      scene.environment = null;
+      scene.overrideMaterial = this.posMat;
+      r.setRenderTarget(this.posRT);
+      r.setClearColor(0x000000, 0);
+      r.clear();
+      r.render(scene, camera);
+      scene.overrideMaterial = null;
+      scene.environment = env;
+      r.shadowMap.autoUpdate = autoUpdate;
+      for (const ob of hidden) ob.visible = true;
+    }
+
     // 2. Emissive-only pass for the glow.
     const bloom = o.bloom;
     if (bloom && bloom.strength > 0) {
@@ -328,6 +416,18 @@ export class Foundry {
     // 3. Composite to the canvas.
     const u = this.composite.uniforms;
     u.tMain!.value = main.texture;
+    u.uAO!.value = aoOn && o.ao ? o.ao.intensity : 0;
+    if (aoOn && o.ao) {
+      u.tPos!.value = this.posRT?.texture;
+      u.uAORadius!.value = o.ao.radius;
+      const ortho = camera as OrthographicCamera;
+      const worldW = (ortho.right - ortho.left) / (ortho.zoom || 1);
+      u.uAOPx!.value = (o.ao.radius * W) / worldW;
+      (u.uTexel!.value as Vector2).set(1 / W, 1 / H);
+      const camDir = new Vector3();
+      camera.getWorldDirection(camDir);
+      (u.uToCam!.value as Vector3).copy(camDir).negate();
+    }
     u.tBloom!.value = this.blur[1]?.texture;
     u.tBloom2!.value = this.blur[3]?.texture;
     u.uBloom!.value = bloom && bloom.strength > 0 ? bloom.strength : 0;
@@ -360,6 +460,8 @@ export class Foundry {
   dispose(): void {
     this.mainRT?.dispose();
     this.bloomRT?.dispose();
+    this.posRT?.dispose();
+    this.posMat.dispose();
     for (const t of this.blur) t.dispose();
     this.blurMat.dispose();
     this.envTexture?.dispose();
@@ -385,61 +487,21 @@ export function disposeTree(root: Object3D): void {
 // Environment
 // ---------------------------------------------------------------------------------------------
 
-function makeSkyEnvironment(): Scene {
-  const scene = new Scene();
-  const geo = new SphereGeometry(50, 48, 24);
-  const pos = geo.attributes.position as BufferAttribute;
-  const col = new Float32Array(pos.count * 3);
-  const zenith = new Color(0x6a84a6);
-  const mid = new Color(0xa4b0bc);
-  const horizon = new Color(0xd9ccb4);
-  const ground = new Color(0x6a5b4a);
-  const c = new Color();
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i) / 50; // -1 .. 1
-    if (y > 0.25) c.copy(mid).lerp(zenith, Math.min(1, (y - 0.25) / 0.7));
-    else if (y > -0.02) c.copy(horizon).lerp(mid, (y + 0.02) / 0.27);
-    else c.copy(ground).lerp(horizon, Math.max(0, 1 + y * 8) * 0.3);
-    col[i * 3] = c.r;
-    col[i * 3 + 1] = c.g;
-    col[i * 3 + 2] = c.b;
-  }
-  geo.setAttribute('color', new BufferAttribute(col, 3));
-  scene.add(new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide })));
-  // Softboxes: low sun (warm but near white), big cool sky panel, a thin rim strip, so metal and lenses get shapes.
-  const box = (
-    w: number,
-    h: number,
-    color: number,
-    intensity: number,
-    x: number,
-    y: number,
-    z: number,
-  ) => {
-    const g = new BufferGeometry();
-    const hw = w / 2;
-    const hh = h / 2;
-    g.setAttribute(
-      'position',
-      new BufferAttribute(
-        new Float32Array([-hw, -hh, 0, hw, -hh, 0, hw, hh, 0, -hw, -hh, 0, hw, hh, 0, -hw, hh, 0]),
-        3,
-      ),
-    );
-    const m = new Mesh(
-      g,
-      new MeshBasicMaterial({ color: new Color(color).multiplyScalar(intensity), side: 2 }),
-    );
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    scene.add(m);
-  };
-  box(14, 10, 0xffe0b8, 10, -34, 16, 12);
-  box(26, 8, 0xbcd0ea, 2.4, 8, 34, -10);
-  box(3, 28, 0xe4eefa, 3.5, 32, 10, -22);
-  box(18, 6, 0xe8dcc8, 1.6, 0, 6, 40);
-  return scene;
-}
+const DAY_SKY = {
+  zenith: 0x2f67b8,
+  mid: 0x6fa0dc,
+  horizon: 0xf2dcc0,
+  ground: 0xa89a86,
+  sunDir: new Vector3(-0.62, 0.62, 0.48),
+  sunColor: 0xfff0d6,
+  sunIntensity: 90,
+  glow: 0.8,
+  cloudLit: 0xffffff,
+  cloudShade: 0xb4c4dc,
+  cloudCover: 0.3,
+  cloudScale: 1.6,
+  cloudOpacity: 0.8,
+};
 
 // ---------------------------------------------------------------------------------------------
 // Rigs
@@ -459,7 +521,13 @@ export interface Rig {
  */
 export function createRig(
   rot: Rotation,
-  opts: { keyIntensity?: number; ambient?: number; rim?: number; neutral?: boolean } = {},
+  opts: {
+    keyIntensity?: number;
+    ambient?: number;
+    rim?: number;
+    fill?: number;
+    neutral?: boolean;
+  } = {},
 ): Rig {
   const group = new Group();
   const c = cameraHorizontal(rot);
@@ -477,7 +545,7 @@ export function createRig(
   const el = Math.tan((42 * Math.PI) / 180);
   const keyV = dir(-1, -0.18, 0);
   keyV.y = el * Math.hypot(keyV.x, keyV.z);
-  const key = new DirectionalLight(0xffd9ac, opts.keyIntensity ?? 7.0);
+  const key = new DirectionalLight(0xffe2bc, opts.keyIntensity ?? 5.6);
   place(key, keyV);
   key.castShadow = true;
   key.shadow.bias = -0.0004;
@@ -487,7 +555,10 @@ export function createRig(
   group.add(key);
   group.add(key.target);
 
-  const fill = new DirectionalLight(opts.neutral ? 0xc4cbd6 : 0xa6bad6, opts.neutral ? 1.5 : 1.6);
+  const fill = new DirectionalLight(
+    opts.neutral ? 0xc4cbd6 : 0xa6bad6,
+    opts.fill ?? (opts.neutral ? 1.5 : 1.6),
+  );
   place(fill, dir(0.9, 0.55, 0.55));
   group.add(fill);
 
@@ -520,6 +591,15 @@ export function createRig(
   };
   return rig;
 }
+
+/**
+ * The battlefield's sun: strong, warm and low from the upper left, with a weak cool sky fill so the
+ * shadows stay deep, and a small rim. Used by every ground chunk and cover sprite (and so lit the
+ * same way regardless of the board rotation).
+ */
+export const BOARD_LIGHT = { keyIntensity: 6.3, fill: 0.85, rim: 0.9, ambient: 0.55 };
+/** Units share the sun but get more fill and rim so they never sink into the ground. */
+export const UNIT_LIGHT = { keyIntensity: 6.0, fill: 2.6, rim: 3.6, ambient: 1.2, neutral: true };
 
 /** Orthographic camera for an iso view of a world-pixel rectangle, looking at `target`. */
 export function makeIsoCamera(

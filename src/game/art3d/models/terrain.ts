@@ -1,156 +1,44 @@
 /** Ground, platforms, hazards and ground clutter for the board. */
 import {
-  BoxGeometry,
-  BufferAttribute,
   Color,
   ConeGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   PlaneGeometry,
-  RepeatWrapping,
   type Texture,
 } from 'three';
 import type { TileType } from '../../../shared/battle';
 import { LEVEL_H } from '../camera';
-import { groundTextures, hexTexture, type MaterialLib } from '../materials';
+import { hexTexture, type MaterialLib } from '../materials';
+import { Builder, cyl } from '../kit/builder';
+import { KS, gameMats } from '../kit/gameKit';
+import { xform as M } from '../kit/xcomProps';
 import { at, box, mesh, rock, sphere, torus, tube } from './prims';
 import { tileHash } from './props';
 
-export const SLAB_DEPTH = 0.65;
+export { SLAB_DEPTH, buildGroundTiles } from './ground';
 
-const GROUND_REPEAT = 3.4;
-const groundCache = new WeakMap<object, ReturnType<typeof groundTextures>>();
-
-/**
- * One chunk of the terrain slab: the top surface for tiles [x0,x1) x [y0,y1) with UVs taken from
- * whole-map coordinates (so the rock texture is continuous across chunks), plus strata walls only
- * on the edges that are the edge of the map. `grow` overlaps interior edges by a hair to hide seams.
- */
-export function buildGroundChunk(
-  dims: { w: number; h: number },
-  c: { x0: number; y0: number; x1: number; y1: number },
-  lib: MaterialLib,
-  texSize = 256,
-  grow = 0.04,
-): Group {
-  const g = new Group();
-  let t = groundCache.get(lib);
-  if (!t) {
-    t = groundTextures(texSize, 11);
-    for (const tx of [t.map, t.bump, t.rough] as Texture[]) tx.wrapS = tx.wrapT = RepeatWrapping;
-    groundCache.set(lib, t);
-  }
-  const gx0 = c.x0 === 0 ? 0 : c.x0 - grow;
-  const gz0 = c.y0 === 0 ? 0 : c.y0 - grow;
-  const gx1 = c.x1 >= dims.w ? dims.w : c.x1 + grow;
-  const gz1 = c.y1 >= dims.h ? dims.h : c.y1 + grow;
-  const geo = new PlaneGeometry(gx1 - gx0, gz1 - gz0, 1, 1);
-  const pos = geo.attributes.position as BufferAttribute;
-  const uv = geo.attributes.uv as BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const wx = (gx0 + gx1) / 2 + pos.getX(i);
-    const wz = (gz0 + gz1) / 2 - pos.getY(i);
-    uv.setXY(i, wx / GROUND_REPEAT, (dims.h - wz) / GROUND_REPEAT);
-  }
-  const top = new Mesh(
-    geo,
-    new MeshStandardMaterial({
-      map: t.map,
-      bumpMap: t.bump,
-      bumpScale: 5,
-      roughnessMap: t.rough,
-      roughness: 1,
-      metalness: 0,
-      envMapIntensity: 0.45,
-    }),
-  );
-  top.rotation.x = -Math.PI / 2;
-  top.position.set((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2);
-  top.receiveShadow = true;
-  g.add(top);
-  const side = new MeshStandardMaterial({
-    color: 0x5a3322,
-    roughness: 1,
-    metalness: 0,
-    map: t.map,
-    bumpMap: t.bump,
-    bumpScale: 4,
-  });
-  // Walls on the map's outer edges only (facing outward), hanging SLAB_DEPTH below the surface.
-  const wall = (len: number, cx: number, cz: number, ry: number, u0: number): void => {
-    const wg = new PlaneGeometry(len, SLAB_DEPTH);
-    const wuv = wg.attributes.uv as BufferAttribute;
-    for (let i = 0; i < wuv.count; i++)
-      wuv.setXY(i, u0 + wuv.getX(i) * (len / GROUND_REPEAT), wuv.getY(i) * 0.2);
-    const m = new Mesh(wg, side);
-    m.position.set(cx, -SLAB_DEPTH / 2 - 0.004, cz);
-    m.rotation.y = ry;
-    m.receiveShadow = true;
-    g.add(m);
-  };
-  if (c.y1 >= dims.h) wall(gx1 - gx0, (gx0 + gx1) / 2, dims.h, 0, gx0 / GROUND_REPEAT); // south, faces +z
-  if (c.x1 >= dims.w) wall(gz1 - gz0, dims.w, (gz0 + gz1) / 2, Math.PI / 2, gz0 / GROUND_REPEAT); // east, faces +x
-  if (c.y0 === 0) wall(gx1 - gx0, (gx0 + gx1) / 2, 0, Math.PI, gx0 / GROUND_REPEAT); // north
-  if (c.x0 === 0) wall(gz1 - gz0, 0, (gz0 + gz1) / 2, -Math.PI / 2, gz0 / GROUND_REPEAT); // west
-  return g;
-}
-
-/** The terrain slab (top surface rock and ash with relief, strata sides) for a w x h grid. */
-export function buildGround(w: number, h: number, lib: MaterialLib, texSize = 512): Group {
-  const g = new Group();
-  const t = groundTextures(texSize, 11);
-  for (const tx of [t.map, t.bump, t.rough] as Texture[]) {
-    tx.wrapS = tx.wrapT = RepeatWrapping;
-    tx.repeat.set(w / 3.4, h / 3.4);
-  }
-  const top = new Mesh(
-    new PlaneGeometry(w, h),
-    new MeshStandardMaterial({
-      map: t.map,
-      bumpMap: t.bump,
-      bumpScale: 5,
-      roughnessMap: t.rough,
-      roughness: 1,
-      metalness: 0,
-      envMapIntensity: 0.55,
-    }),
-  );
-  top.rotation.x = -Math.PI / 2;
-  top.position.set(w / 2, 0, h / 2);
-  top.receiveShadow = true;
-  g.add(top);
-  const side = new MeshStandardMaterial({
-    color: 0x5a3322,
-    roughness: 1,
-    metalness: 0,
-    map: t.map,
-    bumpMap: t.bump,
-    bumpScale: 4,
-  });
-  const slab = new Mesh(new BoxGeometry(w, SLAB_DEPTH, h), side);
-  slab.position.set(w / 2, -SLAB_DEPTH / 2 - 0.004, h / 2);
-  slab.receiveShadow = true;
-  g.add(slab);
-  void lib;
-  return g;
-}
-
-/** Raised platform for high ground: a rocky footing under a poured concrete pad with a steel kerb. */
+/** Raised platform for high ground: a poured concrete plinth with a hazard-striped kerb and steel posts. */
 export function buildHighGround(m: MaterialLib): Group {
-  const g = new Group();
-  const H = 0.4 * LEVEL_H;
-  const rock = box(1.0, H * 0.75, 1.0, 0.07, m.rock(), 4);
-  rock.position.y = (H * 0.75) / 2;
-  g.add(rock);
-  const pad = box(0.94, H * 0.3, 0.94, 0.02, m.concrete());
-  pad.position.y = H * 0.75 + (H * 0.3) / 2 - 0.01;
-  g.add(pad);
-  for (const s of [-1, 1]) {
-    g.add(at(box(0.94, 0.03, 0.03, 0.004, m.blackMetal()), 0, H + 0.0, s * 0.455));
-    g.add(at(box(0.03, 0.03, 0.88, 0.004, m.blackMetal()), s * 0.455, H + 0.0, 0));
+  void m;
+  const k = gameMats();
+  const b = new Builder();
+  const H = (0.4 * LEVEL_H) / KS;
+  b.box(k.concrete, 1.55, H, 1.55, M(0, H / 2, 0), 0.03);
+  b.box(k.sidewalk, 1.52, 0.08, 1.52, M(0, H + 0.0, 0), 0.02);
+  for (let i = 0; i < 6; i++) {
+    const c = i % 2 ? k.frame : k.yellowPaint;
+    b.box(c, 0.25, 0.1, 0.03, M(-0.62 + i * 0.25, H + 0.04, 0.77), 0.002);
+    b.box(c, 0.03, 0.1, 0.25, M(0.77, H + 0.04, -0.62 + i * 0.25), 0.002);
   }
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      b.add(k.frame, cyl(0.04, 0.04, 0.5, 8), M(sx * 0.7, H + 0.3, sz * 0.7));
+  const g = new Group();
+  const inner = b.build();
+  inner.scale.setScalar(KS);
+  g.add(inner);
   return g;
 }
 

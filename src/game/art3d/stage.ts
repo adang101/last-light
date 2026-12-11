@@ -10,7 +10,7 @@ import {
   type Texture,
 } from 'three';
 import type { Rotation } from '../battle/iso';
-import { makeIsoCamera, createRig, type Foundry, type RenderOptions } from './foundry';
+import { makeIsoCamera, createRig, UNIT_LIGHT, type Foundry, type RenderOptions } from './foundry';
 import { blobTexture } from './materials';
 import type { WorldRect } from './camera';
 
@@ -44,7 +44,7 @@ export const UNIT_MODEL_SCALE = 1.18;
 export class UnitStage {
   private readonly scene = new Scene();
   private readonly holder = new Group();
-  private readonly rig = createRig(0, { rim: 7, ambient: 0.9, neutral: true });
+  private readonly rig = createRig(0, UNIT_LIGHT);
   private readonly catcher: Mesh;
   private readonly contact: Mesh;
   private readonly camera: ReturnType<typeof makeIsoCamera>;

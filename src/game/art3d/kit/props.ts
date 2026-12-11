@@ -136,7 +136,7 @@ export function tree(seed: number, h = 5, leaf: THREE.ColorRepresentation = 0x4f
     }
     ic.setAttribute('color', new THREE.BufferAttribute(col, 3));
     ic.deleteAttribute('uv');
-    geos.push(ic.toNonIndexed());
+    geos.push(ic.index ? ic.toNonIndexed() : ic);
   }
   const merged = mergeSimple(geos);
   const leafMat = new THREE.MeshStandardMaterial({
@@ -226,7 +226,7 @@ export function bush(
     }
     ic.setAttribute('color', new THREE.BufferAttribute(col, 3));
     ic.deleteAttribute('uv');
-    geos.push(ic.toNonIndexed());
+    geos.push(ic.index ? ic.toNonIndexed() : ic);
   }
   const mesh = new THREE.Mesh(
     mergeSimple(geos),
