@@ -1004,7 +1004,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 - Tactical battles use large tap targets and a confirm step, never drag-only.
 - Notifications for mission returns, raids and Threat thresholds, opt-in only.
 
-**Art and audio direction.** Lit, hard-surface 3D military sci-fi in the tradition of Halo: Reach and Infinite, on an XCOM-style tactical board (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
+**Art and audio direction.** Grounded, human "used future" military sci-fi in the tradition of XCOM and Star Wars, on an XCOM-style tactical board (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
 
 **MVP (first playable, milestone M3)**
 
@@ -1025,12 +1025,12 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 ## Art direction, audio and accessibility
 
-*Last Light* is **lit, hard-surface 3D military sci-fi seen from an XCOM-style tactical camera**. The look sits squarely in the tradition of **Halo: Reach and Halo Infinite** (grounded, worn, heavy military hardware; a dying-world palette; alien tech that glows) and **XCOM: Enemy Unknown and XCOM 2** (a readable 3/4 tactical board, dramatic per-map lighting, chunky cover, and a clean holographic tactical UI). Those games set the quality bar and the mood. Every character, armor set, alien, emblem and screen layout is still our own design: no recreations of their characters, species, insignia, logos or fonts.
+*Last Light* is **grounded, human military science fiction seen from an XCOM-style tactical camera**: the "used future" of **XCOM: Enemy Unknown / XCOM 2** and **Star Wars** (the Rebel Alliance and the original trilogy's worn, practical hardware). It is only slightly sci-fi and still very human: soldiers and equipment are built from recognizable past and present military technology (steel and composite helmets, canvas webbing, field radios, rifles and machine guns with real-world silhouettes, trucks, generators, fuel drums, sandbags, chain-link and concrete), with a few futuristic touches on top (optics, compact energy cells, the odd salvaged Vael part). It must never look generic, procedural or "AI-made": every shape and colour has a design reason, palettes are restrained, and grime is placed where wear really happens, not sprayed as noise. Every character, emblem and screen layout is our own design: no recreations of other games' or films' characters, species, insignia, logos or fonts.
 
 **Rendering approach**
 
 - Units, cover and props are real 3D models (built in code or as glTF), lit with physically based materials. Human gear is **matte and dirty**: faded fabric, scuffed paint, dust, mud, soot and oil. Only Vael shells and the occasional visor or lens have any sheen.
-- **Placeholder style (until final art is commissioned).** Code-built models use a faceted, blocky low-poly look: hard edges, chamfers and flat-shaded planes, no smooth spheres or blobby shapes. Shapes read as cut plate, folded cloth and welded scrap. Sci-fi military, with the focus on resistance and dirt.
+- **Placeholder style (until final art is commissioned).** Code-built models use a clean low-poly look with hard edges, chamfers and flat or lightly smoothed shading, at realistic human proportions. Shapes follow real objects (helmet, webbing, rifle, truck), so a silhouette is recognizable at game zoom. No blobby shapes, no noise-splotch textures.
 - **Gritty, not shiny.** Nothing human looks new or clean. The colony is a resistance fighting with what it brought and what it scavenged.
 - Each map has one strong key light (low sun, sodium floodlight or a burning wreck), a cool fill and a hard rim light, with soft contact shadows and ambient occlusion so units sit in the world.
 - Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
@@ -1040,22 +1040,22 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 | Pillar | Taken from the tradition of | What it means on screen |
 | --- | --- | --- |
-| Resistance fighters, not super-soldiers | XCOM 2 resistance soldiers, Halo Infinite marines and ODST-style shock troopers, Halo: Reach squad grit, Star Wars rebel troopers | Human-proportioned soldiers in fatigues and fabric, plate carriers and partial hard armor (chest, shoulders, shins), mismatched scavenged pieces, scarves, hoods, packs, pouches and tape; helmets with goggles, visors or open faces; everything worn, dusty and patched; a soldier looks tired, capable and dangerous, never cartoony or robotic |
-| A world already lost | Halo: Reach | Overcast dusk skies, smoke columns, embers, rust and ash; colour mostly desaturated, with saturated light reserved for fire, visors and alien tech |
-| Elegant, hostile aliens | Halo's alien designs | The Vael are smooth, curved and beautiful, with glowing seams and energy shields that flare and shimmer when hit; always alien, never armored humans |
+| Resistance fighters, not super-soldiers | XCOM and XCOM 2 soldiers, Star Wars rebel troopers, real 20th- and 21st-century infantry | Human-proportioned soldiers in fatigues and fabric, plate carriers and partial hard armor (chest, shoulders, shins), mismatched scavenged pieces, scarves, hoods, packs, pouches and tape; helmets with goggles, visors or open faces; everything worn, dusty and patched; a soldier looks tired, capable and dangerous, never cartoony or robotic |
+| A world already lost | XCOM 2, Star Wars | Natural overcast or low-sun skies (no neon or synthwave gradients), smoke columns, rust and ash; colour mostly desaturated earth tones, with saturated light reserved for fire, warning lights and alien tech |
+| Elegant, hostile aliens | The alien contrast in XCOM and classic sci-fi | The Vael are smooth, curved and beautiful, with glowing seams and energy shields that flare and shimmer when hit; always alien, never armored humans |
 | Tactical clarity | XCOM, XCOM 2 | Blue move range and yellow dash range, cover shields on tile edges, big hit-percentage readouts, red target outlines, cinematic action cameras that cut back to the board |
-| Holographic command UI | XCOM 2, Halo Infinite | Dark translucent panels, thin cyan lines and corner brackets, condensed military type, amber warnings |
+| Practical command UI | XCOM, XCOM 2, Star Wars cockpit and briefing displays | Clean, flat, dark panels with crisp edges; a plain condensed sans-serif and a simple monospace for data; a little cyan for selection and amber for warnings; no glows, scanlines or neon outlines |
 
 **Visual language**
 
 | Element | Look |
 | --- | --- |
-| Colonial Defense Corps | Faded olive, khaki and grey fatigues; scuffed olive or sand-painted armor plates over a plate carrier; helmets with goggles, half-visors or full ODST-style faceplates on some troopers; hand-painted stencil numbers, unit patches and our own CDC chevron; dust, mud, soot, tape and patches; nothing glossy |
+| Colonial Defense Corps | Solid-coloured fatigues in a few related tones (olive drab, khaki, field grey) rather than noisy camo; real-world infantry kit: steel or composite helmets with covers, bands and goggles, load-bearing webbing or plate carriers with magazine pouches, canteens, field radios with whip antennas, ponchos and scarves; rifles with real-world silhouettes (wood or polymer furniture, box magazines, iron sights plus a simple optic); white stenciled numbers, unit patches and our own CDC chevron; wear at knees, elbows, boots and edges; nothing glossy |
 | The *Meridian* | Cold blue interiors, a long brutalist hull, warning-orange accents |
-| Cinder | Rust-orange rock and ash dunes, black volcanic glass, burnt-out colony prefabs, pale alien plants that glow at night |
+| Cinder | Rust-orange rock and ash dunes, black volcanic glass, pale alien plants; a human colony built from familiar things: prefab huts, tents, shipping containers, utility poles and cables, fuel drums, generators, flatbed trucks and jeeps, concrete barriers, chain-link fences, sandbag emplacements, crates and pallets |
 | The Vael | Smooth pearlescent purple and silver shells with teal light seams; no hard edges; energy shields that ripple hexagonally and flash when broken |
 | The Hollow | Grey-green growths spreading over bodies and machines |
-| Interface | Holographic tactical HUD, condensed military headings, monospace data, amber alerts |
+| Interface | Flat, practical tactical HUD in the XCOM tradition; condensed sans-serif headings, monospace data, amber alerts |
 
 **Silhouettes.** Each class reads at a glance: the Heavy is wide with a large weapon, the Marksman carries a long rifle and a cloak, the Scout is slim with a visor, the Engineer wears a tool rig, and the Medic has a green-banded shoulder and a medic pack. (A red cross emblem is avoided, as its use is legally restricted.)
 
