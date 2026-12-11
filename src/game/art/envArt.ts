@@ -473,6 +473,29 @@ export function renderGround(
   return { canvas, scale: S, x: b.minX, y: b.minY };
 }
 
+/** Fog for the tiles of one ground chunk only (the chunk's canvas already holds nothing else). */
+export function drawFogRange(
+  ctx: CanvasRenderingContext2D,
+  visible: readonly (readonly boolean[])[],
+  rot: Rotation,
+  dims: GridDims,
+  c: { x0: number; y0: number; x1: number; y1: number },
+  heightOf: (x: number, y: number) => number,
+): void {
+  for (let y = c.y0; y < c.y1; y++) {
+    for (let x = c.x0; x < c.x1; x++) {
+      if (visible[y]?.[x] ?? true) continue;
+      const q = tileQuad(x, y, heightOf(x, y), rot, dims);
+      tracePath(ctx, q);
+      ctx.fillStyle = 'rgba(6,10,26,0.58)';
+      ctx.fill();
+      const p = qp(q, 0.5, 0.5);
+      ctx.fillStyle = 'rgba(150,190,220,0.35)';
+      ctx.fillRect(p[0] - 1, p[1] - 1, 2, 2);
+    }
+  }
+}
+
 /** Draw the fog (dark tint plus a dot on every tile the squad cannot see) into a world-space context. */
 export function drawFog(
   ctx: CanvasRenderingContext2D,

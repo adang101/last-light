@@ -417,15 +417,22 @@ export function groundTextures(
       let c = mixRgb(rock2, rock1, big);
       c = mixRgb(c, sand, smooth(0.45, 0.8, mid) * 0.55);
       c = mixRgb(c, ash, ashAmt * 0.6);
+      // Large-scale variation: broad dark ash patches and a few long, deep fissures.
+      const patch = smooth(0.5, 0.68, fbm(u, v, 2, 3, seed + 31));
+      c = mixRgb(c, rgb(0x2a211d), patch * 0.62);
+      const cr2 = Math.abs(fbm(u, v, 4, 3, seed + 41) - 0.5);
+      const fissure = 1 - smooth(0.0, 0.011, cr2);
+      // Dust: everything is a little greyer and paler than fresh rock.
+      c = mixRgb(c, rgb(0x9a7c68), 0.16);
       const k = 0.78 + fine * 0.4;
       c = [c[0] * k, c[1] * k, c[2] * k];
-      c = mixRgb(c, dark, crack * 0.85);
+      c = mixRgb(c, dark, Math.max(crack * 0.85, fissure * 0.95));
       const i = (y * S + x) * 4;
       mi.data[i] = c[0];
       mi.data[i + 1] = c[1];
       mi.data[i + 2] = c[2];
       mi.data[i + 3] = 255;
-      const h = 0.35 + mid * 0.35 + fine * 0.22 - crack * 0.3 + big * 0.1;
+      const h = 0.35 + mid * 0.35 + fine * 0.22 - crack * 0.3 - fissure * 0.35 + big * 0.1;
       bi.data[i] = bi.data[i + 1] = bi.data[i + 2] = Math.max(0, Math.min(255, h * 255));
       bi.data[i + 3] = 255;
       ri.data[i] = 255;
@@ -497,12 +504,12 @@ export function hexTexture(): CanvasTexture {
 // ---------------------------------------------------------------------------------------------
 
 export const PALETTE = {
-  olive: 0x626d36,
-  oliveDark: 0x474f29,
-  gunmetal: 0x4e5864,
+  olive: 0x76844a,
+  oliveDark: 0x566236,
+  gunmetal: 0x7a8794,
   gunDark: 0x23282e,
   tan: 0x8c7b55,
-  suit: 0x2a2f36,
+  suit: 0x505a55,
   white: 0xd8d4c2,
   medic: 0x3cbf6a,
   engineer: 0xe0742a,
@@ -552,10 +559,114 @@ export class MaterialLib {
   }
 
   oliveArmor(): MeshStandardMaterial {
-    return this.plate('olive', { base: PALETTE.olive, wear: 0.65, grime: 0.45, seed: 3 });
+    return this.plate('olive', {
+      base: PALETTE.olive,
+      bare: 0xd2d6c0,
+      wear: 0.8,
+      grime: 0.32,
+      seed: 3,
+    });
   }
+  /** Plate for domes and curved shells: little edge wear (UV poles would turn it into blotches). */
+  oliveCurved(dark = false): MeshStandardMaterial {
+    return this.plate(
+      dark ? 'oliveCurvedD' : 'oliveCurved',
+      {
+        base: dark ? PALETTE.oliveDark : PALETTE.olive,
+        bare: 0xb8bca8,
+        wear: 0.12,
+        grime: 0.25,
+        seams: false,
+        seed: dark ? 14 : 6,
+      },
+      { metalness: 0.6 },
+    );
+  }
+  /** Matte hand-painted armour plate: scuffed, dusty, no sheen. */
+  paint(kind: 'olive' | 'sand' | 'grey' | 'white' | 'dark'): MeshStandardMaterial {
+    const base = {
+      olive: 0x7d8458,
+      sand: 0xb4a278,
+      grey: 0x80857f,
+      white: 0xc4bfae,
+      dark: 0x4f5446,
+    }[kind];
+    return this.plate(
+      `paint_${kind}`,
+      {
+        base,
+        bare: 0x9d9a8c,
+        wear: 0.7,
+        grime: 0.55,
+        seams: false,
+        seed: 40 + (base % 50),
+        rough: 0.9,
+      },
+      { metalness: 0.5, env: 0.3, bumpScale: 0.9 },
+    );
+  }
+
+  /** Faded, dirty fatigue cloth (matte). */
+  fabric(
+    kind: 'olive' | 'khaki' | 'grey' | 'black' | 'tan' | 'green' | 'brown' | 'drab',
+  ): MeshStandardMaterial {
+    const color = {
+      olive: 0x777d56,
+      khaki: 0x9a9678,
+      grey: 0x82857c,
+      black: 0x3a3c36,
+      tan: 0xa7a381,
+      green: 0x4f7040,
+      brown: 0x6e5a3c,
+      drab: 0x5c6049,
+    }[kind];
+    const m = this.cloth(`fab_${kind}`, color, 90 + (color % 40));
+    m.roughness = 0.96;
+    m.envMapIntensity = 0.3;
+    return m;
+  }
+
+  /** Skin: matte. */
+  skin(): MeshStandardMaterial {
+    return this.std(
+      'skin',
+      () =>
+        new MeshStandardMaterial({
+          color: 0x9b7556,
+          roughness: 0.85,
+          metalness: 0,
+          envMapIntensity: 0.3,
+        }),
+    ) as MeshStandardMaterial;
+  }
+
+  /** Small goggle lenses, visors and scopes: the only glossy human gear. */
+  lens(tint: 'amber' | 'red' | 'blue' = 'amber'): MeshPhysicalMaterial {
+    return this.std(`lens_${tint}`, () => {
+      const col = { amber: 0xc98a2a, red: 0xd04630, blue: 0x4a90d0 }[tint];
+      const m = new MeshPhysicalMaterial({
+        color: col,
+        metalness: 0.55,
+        roughness: 0.14,
+        clearcoat: 1,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 1.6,
+        emissive: new Color(col),
+        emissiveIntensity: 0.22,
+      });
+      m.userData.glow = false;
+      return m;
+    }) as MeshPhysicalMaterial;
+  }
+
   oliveDark(): MeshStandardMaterial {
-    return this.plate('oliveDark', { base: PALETTE.oliveDark, wear: 0.7, grime: 0.55, seed: 8 });
+    return this.plate('oliveDark', {
+      base: PALETTE.oliveDark,
+      bare: 0xc4c8b4,
+      wear: 0.75,
+      grime: 0.4,
+      seed: 8,
+    });
   }
   gunmetal(): MeshStandardMaterial {
     return this.plate('gun', {
@@ -564,7 +675,7 @@ export class MaterialLib {
       wear: 0.6,
       grime: 0.35,
       seed: 5,
-      rough: 0.5,
+      rough: 0.72,
     });
   }
   gunDark(): MeshStandardMaterial {
@@ -574,7 +685,7 @@ export class MaterialLib {
       wear: 0.5,
       grime: 0.3,
       seed: 12,
-      rough: 0.45,
+      rough: 0.7,
     });
   }
   tanPlate(): MeshStandardMaterial {
@@ -646,8 +757,8 @@ export class MaterialLib {
       'rubber',
       () =>
         new MeshStandardMaterial({
-          color: 0x0e0f11,
-          roughness: 0.82,
+          color: 0x1a1b1a,
+          roughness: 0.92,
           metalness: 0,
           envMapIntensity: 0.4,
         }),
@@ -657,7 +768,7 @@ export class MaterialLib {
   blackMetal(): MeshStandardMaterial {
     return this.std(
       'blackMetal',
-      () => new MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.38, metalness: 0.9 }),
+      () => new MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.6, metalness: 0.7 }),
     ) as MeshStandardMaterial;
   }
 
@@ -666,29 +777,38 @@ export class MaterialLib {
     return this.std('visor', () => {
       const c = makeCanvas(128, 128);
       const g = c.getContext('2d')!;
+      // Bronze-gold sky/ground reflection, split at a horizon line, with a bright sun glint.
       const grad = g.createLinearGradient(0, 0, 0, 128);
-      grad.addColorStop(0, '#ffd27a');
-      grad.addColorStop(0.45, '#d89a2c');
-      grad.addColorStop(1, '#7a4a16');
+      grad.addColorStop(0, '#f0d9a0');
+      grad.addColorStop(0.46, '#b48a3c');
+      grad.addColorStop(0.5, '#4a3414');
+      grad.addColorStop(1, '#6e4c1c');
       g.fillStyle = grad;
       g.fillRect(0, 0, 128, 128);
+      g.fillStyle = 'rgba(255,246,214,0.85)';
+      g.beginPath();
+      g.moveTo(20, 0);
+      g.lineTo(46, 0);
+      g.lineTo(26, 128);
+      g.lineTo(6, 128);
+      g.fill();
       const t = this.keep(tex(c, true));
       const m = new MeshPhysicalMaterial({
         map: t,
         color: 0xffffff,
-        metalness: 1,
-        roughness: 0.07,
+        metalness: 0.9,
+        roughness: 0.12,
         clearcoat: 1,
         clearcoatRoughness: 0.03,
-        iridescence: 0.55,
-        iridescenceIOR: 1.7,
-        envMapIntensity: 1.7,
-        emissive: new Color(0x8a5a16),
-        emissiveIntensity: 0.7,
+        iridescence: 0.45,
+        iridescenceIOR: 1.6,
+        envMapIntensity: 2.2,
+        emissive: new Color(0xffffff),
+        emissiveMap: t,
+        emissiveIntensity: 0.42,
       });
       m.userData.glow = false;
-      m.iridescenceThicknessMinimum = 180;
-      m.iridescenceThicknessMaximum = 520;
+      m.iridescenceThicknessRange = [180, 480];
       return m;
     }) as MeshPhysicalMaterial;
   }
@@ -708,13 +828,13 @@ export class MaterialLib {
   }
 
   /** Vael pearlescent shell: purple-silver with a strong iridescent sheen. */
-  vaelShell(tone: 'purple' | 'silver' = 'purple'): MeshPhysicalMaterial {
+  vaelShell(tone: 'purple' | 'silver' | 'deep' = 'purple'): MeshPhysicalMaterial {
     return this.std(`vael_${tone}`, () => {
       const c = makeCanvas(256, 256);
       const g = c.getContext('2d')!;
       const id = g.createImageData(256, 256);
-      const a = tone === 'purple' ? rgb(0x7b5bc4) : rgb(0xc9cfe6);
-      const b = tone === 'purple' ? rgb(0xb59ae8) : rgb(0xe9ecfa);
+      const a = tone === 'purple' ? rgb(0x6a4cb8) : tone === 'deep' ? rgb(0x2c1f5e) : rgb(0xc9cfe6);
+      const b = tone === 'purple' ? rgb(0xa58ae0) : tone === 'deep' ? rgb(0x4a3a8c) : rgb(0xe9ecfa);
       for (let y = 0; y < 256; y++)
         for (let x = 0; x < 256; x++) {
           const n = fbm(x / 256, y / 256, 3, 4, 77);

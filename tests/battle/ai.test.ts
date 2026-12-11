@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, eventsOfType, rowsWith, scenario, unit } from './helpers';
 import { createBattle, DEFAULT_SQUAD } from '../../src/shared/battle';
 import { decideEnemy } from '../../src/shared/battle/ai';
-import { M1_SKIRMISH } from '../../src/data';
+import { M1_SKIRMISH_SMALL as M1_SKIRMISH } from '../../src/data';
 import type { MapDef } from '../../src/shared/battle';
 
 describe('enemy AI', () => {

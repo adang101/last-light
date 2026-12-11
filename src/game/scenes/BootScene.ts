@@ -102,6 +102,7 @@ export class BootScene extends Phaser.Scene {
         tiles: grid.tiles as TileType[][],
         dims: { w: grid.width, h: grid.height },
         kinds: battleKinds(),
+        focus: spawnCentre(M1_SKIRMISH.soldierSpawns),
         dpr: DPR,
         viewport: { w: window.innerWidth, h: window.innerHeight },
         onProgress,
@@ -116,4 +117,13 @@ export class BootScene extends Phaser.Scene {
       return false;
     }
   }
+}
+
+/** Mean of the squad's spawn tiles: the 3D bake renders the ground chunks around it first. */
+function spawnCentre(spawns: readonly { x: number; y: number }[]): { x: number; y: number } {
+  const n = Math.max(1, spawns.length);
+  return {
+    x: spawns.reduce((a, p) => a + p.x, 0) / n,
+    y: spawns.reduce((a, p) => a + p.y, 0) / n,
+  };
 }

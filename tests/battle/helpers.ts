@@ -62,7 +62,10 @@ export function scenario(opts: {
     })),
   };
   const state = createBattle({ seed: opts.seed ?? 1, map, squad });
-  state.pods.forEach((p, i) => (p.active = opts.enemies[i]?.active ?? true));
+  state.pods.forEach((p, i) => {
+    p.active = opts.enemies[i]?.active ?? true;
+    p.revealed = p.active;
+  });
   opts.enemies.forEach((e, i) => {
     if (e.id) {
       const u = state.units.find((x) => x.id === `e${i + 1}`) as BattleUnit;

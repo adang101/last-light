@@ -8,10 +8,27 @@ export {
   lineTiles,
   tileAt,
   inBounds,
+  isWalkable,
+  neighbors8,
+  stepNeighbors,
+  chebyshev,
 } from './grid';
 export { getReachableTiles, findPath, moveApCost, moveBudget } from './movement';
 export { computeShot, previewShot, calculateDamage, rangeModifier, canSeeFrom } from './combat';
 export type { DamageInput, DamageResult } from './combat';
+export {
+  createExplored,
+  isExplored,
+  markExploredFrom,
+  refreshExplored,
+  getExploredTiles,
+  exploredCount,
+  knownTile,
+  knownGrid,
+  getKnownCoverEdges,
+  allPodsRevealed,
+  knownEnemyCount,
+} from './explore';
 export { getVisibleTiles, getVisibleEnemies, getShootTargets, isTileVisible } from './visibility';
 export {
   createSoldier,
@@ -33,3 +50,4 @@ export {
 } from './engine';
 export type { BattleSetup } from './engine';
 export { describeEvent, unitLabel } from './describe';
+export { validateMap } from './mapcheck';

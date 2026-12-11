@@ -30,7 +30,9 @@ export function describeEvent(
     case 'moved':
       return translate('battle.log.moved', { unit: name(e.unitId), tiles: e.path.length });
     case 'pod_activated':
-      return translate('battle.log.pod_activated', { count: e.unitIds.length });
+      return e.cause === 'noise'
+        ? translate('battle.log.pod_noise')
+        : translate('battle.log.pod_activated', { count: e.unitIds.length });
     case 'overwatch_set':
       return translate('battle.log.overwatch_set', { unit: name(e.unitId) });
     case 'overwatch_triggered':

@@ -154,11 +154,33 @@ export function lineTiles(a: Pos, b: Pos): Pos[] {
 }
 
 function clearLine(grid: Grid, a: Pos, b: Pos): boolean {
-  const line = lineTiles(a, b);
   // Tall cover hugged by either end (the first/last tile on the line) is shot over, not through:
-  // that is what makes it cover. Anything farther out is a wall and blocks the line.
-  for (let i = 2; i < line.length - 2; i++) {
-    if (blocksSight(tileAt(grid, line[i] as Pos))) return false;
+  // that is what makes it cover. Anything farther out is a wall and blocks the line. Walks the same
+  // Bresenham line as lineTiles() without allocating (this runs thousands of times per AI turn).
+  const dx = Math.abs(b.x - a.x);
+  const dy = Math.abs(b.y - a.y);
+  const len = Math.max(dx, dy) + 1;
+  if (len <= 4) return true;
+  const sx = a.x < b.x ? 1 : -1;
+  const sy = a.y < b.y ? 1 : -1;
+  let x = a.x;
+  let y = a.y;
+  let err = dx - dy;
+  for (let i = 0; i < len - 2; i++) {
+    if (i >= 2) {
+      const row = grid.tiles[y];
+      const tile = row ? row[x] : undefined;
+      if (tile === 'full' || tile === 'destructible') return false;
+    }
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      x += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y += sy;
+    }
   }
   return true;
 }
@@ -183,6 +205,33 @@ export function neighbors8(grid: Grid, p: Pos): Pos[] {
       if (dx === 0 && dy === 0) continue;
       const q = { x: p.x + dx, y: p.y + dy };
       if (inBounds(grid, q)) out.push(q);
+    }
+  }
+  return out;
+}
+
+/**
+ * Walkable steps from `p` the way units actually move: 8-connected, but a diagonal may not cut the
+ * corner of a cover object. `passable` decides what counts as walkable (default: real terrain).
+ */
+export function stepNeighbors(
+  grid: Grid,
+  p: Pos,
+  passable: (q: Pos) => boolean = (q) => isWalkable(grid, q),
+): Pos[] {
+  const out: Pos[] = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const q = { x: p.x + dx, y: p.y + dy };
+      if (!inBounds(grid, q) || !passable(q)) continue;
+      if (
+        dx !== 0 &&
+        dy !== 0 &&
+        (!passable({ x: p.x + dx, y: p.y }) || !passable({ x: p.x, y: p.y + dy }))
+      )
+        continue;
+      out.push(q);
     }
   }
   return out;

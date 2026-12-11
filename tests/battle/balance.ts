@@ -27,7 +27,7 @@ export interface BattleResult {
   downedSurvived: number;
 }
 
-export function playOne(bot: Bot, seed: number, maxTurns = 30): BattleResult {
+export function playOne(bot: Bot, seed: number, maxTurns = 40): BattleResult {
   let state = createBattle({ seed, map: M1_SKIRMISH });
   const downed = new Set<string>();
   let guard = 0;

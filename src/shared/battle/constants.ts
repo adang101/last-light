@@ -13,6 +13,14 @@ export const GRID_SIZE = 10;
 export const AP_PER_TURN = 2;
 export const VISION_RANGE = 8;
 
+// ---- Pods, noise and exploration ----
+/** How far a Vael unit sees a soldier (tiles); a pod that sees one wakes up. */
+export const ENEMY_VISION_RANGE = 8;
+/** A soldier's shot wakes every sleeping or patrolling pod with a unit within this many tiles. */
+export const POD_NOISE_RADIUS = 6;
+/** Enemy decisions only consider soldiers within this many tiles (Chebyshev); farther ones are approached cheaply. */
+export const AI_SEARCH_RADIUS = 14;
+
 // ---- Movement ----
 /** Movement costs are stored doubled so a diagonal (1.5) stays an integer. */
 export const COST_ORTHOGONAL = 2;
@@ -140,4 +148,9 @@ export const AI = {
   advanceHalfCover: 7,
   /** Advance: bonus for a tile that flanks a soldier it cannot yet shoot. */
   advanceFlank: 16,
+  /** Scamper (free move on waking): points for full / half cover against the soldiers, per tile of ground given up, per damage of incoming fire. */
+  scamperFullCover: 16,
+  scamperHalfCover: 8,
+  scamperGroundPenalty: 1.2,
+  scamperExposure: 4,
 } as const;

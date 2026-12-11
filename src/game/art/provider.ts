@@ -6,6 +6,7 @@
 import type { TileType } from '../../shared/battle';
 import { rotateVector, type GridDims, type Rotation } from '../battle/iso';
 import { renderBlock, renderGround, type BlockArt, type GroundArt } from './envArt';
+import { sliceGround, type GroundChunkSet } from './chunks';
 import {
   ANCHOR_X,
   ANCHOR_Y,
@@ -53,6 +54,16 @@ export interface ArtProvider {
     dims: GridDims,
     heightOf: (t: TileType) => number,
   ): GroundArt;
+  /**
+   * Ground as chunks (at most ~8x8 tiles each, lazily baked, near the camera first). Optional: the
+   * renderer uses `groundChunks()` below, which falls back to slicing `ground()`.
+   */
+  groundChunks?(
+    tiles: TileType[][],
+    rot: Rotation,
+    dims: GridDims,
+    heightOf: (t: TileType) => number,
+  ): GroundChunkSet;
   /** Cover object sprite for a tile. */
   block(
     type: TileType,
@@ -114,6 +125,18 @@ export class Art2D implements ArtProvider {
   ): BlockArt {
     return renderBlock(type, variant, height);
   }
+}
+
+/** The ground of a grid as chunks, whichever provider is active. */
+export function groundChunks(
+  tiles: TileType[][],
+  rot: Rotation,
+  dims: GridDims,
+  heightOf: (t: TileType) => number,
+): GroundChunkSet {
+  const p = getArt();
+  if (p.groundChunks) return p.groundChunks(tiles, rot, dims, heightOf);
+  return sliceGround(p.ground(tiles, rot, dims, heightOf), rot, dims, 26);
 }
 
 let active: ArtProvider = new Art2D();

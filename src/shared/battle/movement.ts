@@ -1,6 +1,6 @@
 /** Movement: Dijkstra over the 8-connected grid with diagonals costing 1.5 tiles. */
 import { COST_DIAGONAL, COST_ORTHOGONAL, DASH_MULTIPLIER } from './constants';
-import { inBounds, isWalkable, samePos } from './grid';
+import { inBounds, isBlockingTile, samePos } from './grid';
 import type { BattleState, BattleUnit, Pos, ReachableTile } from './types';
 
 interface Node {
@@ -13,55 +13,91 @@ const key = (state: BattleState, p: Pos) => p.y * state.grid.width + p.x;
 /**
  * Cost-limited search from the unit's tile. Cover objects and every living unit (allies included)
  * block movement, and diagonal steps may not cut the corner of a cover object. Costs are doubled
- * integers internally. Ties are broken by scan order, so results are deterministic.
+ * integers internally. Nodes are settled in (cost, tile index) order, so ties are broken by scan
+ * order and results are deterministic. A binary heap keeps this fast on large maps.
  */
 function search(state: BattleState, unit: BattleUnit, budget: number): Map<number, Node> {
   const { grid } = state;
-  const blocked = new Set<number>();
+  const W = grid.width;
+  const size = W * grid.height;
+  const blocked = new Uint8Array(size);
   for (const u of state.units) {
-    if (u.status !== 'dead' && u.id !== unit.id) blocked.add(key(state, u.pos));
+    if (u.status !== 'dead' && u.id !== unit.id) blocked[u.pos.y * W + u.pos.x] = 1;
   }
-  const best = new Map<number, Node>();
-  best.set(key(state, unit.pos), { cost: 0, prev: -1 });
-  const open: number[] = [key(state, unit.pos)];
-  while (open.length > 0) {
-    // Pick lowest cost, then lowest index (tiny graph, a linear scan is fine).
-    let bi = 0;
-    for (let i = 1; i < open.length; i++) {
-      const a = best.get(open[i] as number) as Node;
-      const b = best.get(open[bi] as number) as Node;
-      if (a.cost < b.cost || (a.cost === b.cost && (open[i] as number) < (open[bi] as number)))
-        bi = i;
+  const walk = (x: number, y: number) => {
+    const row = grid.tiles[y];
+    const tile = row ? row[x] : undefined;
+    return tile !== undefined && !isBlockingTile(tile);
+  };
+  const costs = new Int32Array(size).fill(-1);
+  const prevs = new Int32Array(size).fill(-1);
+  const startKey = unit.pos.y * W + unit.pos.x;
+  costs[startKey] = 0;
+  // Heap entries: cost * SHIFT + index (index < SHIFT), so numeric order is (cost, index) order.
+  const SHIFT = 1 << 14;
+  const heap: number[] = [startKey];
+  const push = (v: number) => {
+    let i = heap.length;
+    heap.push(v);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if ((heap[p] as number) <= v) break;
+      heap[i] = heap[p] as number;
+      i = p;
     }
-    const cur = open.splice(bi, 1)[0] as number;
-    const curNode = best.get(cur) as Node;
-    const cx = cur % grid.width;
-    const cy = Math.floor(cur / grid.width);
+    heap[i] = v;
+  };
+  const pop = (): number => {
+    const top = heap[0] as number;
+    const last = heap.pop() as number;
+    if (heap.length > 0) {
+      let i = 0;
+      const n = heap.length;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && (heap[c + 1] as number) < (heap[c] as number)) c++;
+        if ((heap[c] as number) >= last) break;
+        heap[i] = heap[c] as number;
+        i = c;
+      }
+      heap[i] = last;
+    }
+    return top;
+  };
+  const settled = new Uint8Array(size);
+  const out = new Map<number, Node>();
+  while (heap.length > 0) {
+    const top = pop();
+    const cur = top % SHIFT;
+    const curCost = (top - cur) / SHIFT;
+    if (settled[cur] || costs[cur] !== curCost) continue;
+    settled[cur] = 1;
+    out.set(cur, { cost: curCost, prev: prevs[cur] as number });
+    const cx = cur % W;
+    const cy = (cur - cx) / W;
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
-        const np = { x: cx + dx, y: cy + dy };
-        if (!inBounds(grid, np) || !isWalkable(grid, np)) continue;
-        const nk = key(state, np);
-        if (blocked.has(nk)) continue;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= grid.height || !walk(nx, ny)) continue;
+        const nk = ny * W + nx;
+        if (blocked[nk] || settled[nk]) continue;
         const diagonal = dx !== 0 && dy !== 0;
-        if (
-          diagonal &&
-          (!isWalkable(grid, { x: cx + dx, y: cy }) || !isWalkable(grid, { x: cx, y: cy + dy }))
-        ) {
-          continue;
-        }
-        const cost = curNode.cost + (diagonal ? COST_DIAGONAL : COST_ORTHOGONAL);
+        if (diagonal && (!walk(cx + dx, cy) || !walk(cx, cy + dy))) continue;
+        const cost = curCost + (diagonal ? COST_DIAGONAL : COST_ORTHOGONAL);
         if (cost > budget) continue;
-        const known = best.get(nk);
-        if (!known || cost < known.cost) {
-          best.set(nk, { cost, prev: cur });
-          if (!open.includes(nk)) open.push(nk);
+        const known = costs[nk] as number;
+        if (known === -1 || cost < known) {
+          costs[nk] = cost;
+          prevs[nk] = cur;
+          push(cost * SHIFT + nk);
         }
       }
     }
   }
-  return best;
+  return out;
 }
 
 /** Movement budget in tiles for a given AP: 1 AP = mobility, 2+ AP (dash) = double. */

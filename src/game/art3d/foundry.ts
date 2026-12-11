@@ -59,6 +59,8 @@ export interface RenderOptions {
   /** Cast and receive shadows from the key light. */
   shadows?: boolean;
   seed?: number;
+  /** Image-based light strength (default 1.5). */
+  envIntensity?: number;
 }
 
 /** True when this browser can create a WebGL2 context (the bake needs it). */
@@ -272,7 +274,7 @@ export class Foundry {
     const main = this.mainRT as WebGLRenderTarget;
     const bloomRT = this.bloomRT as WebGLRenderTarget;
     scene.environment = this.environment;
-    scene.environmentIntensity = 1.5;
+    scene.environmentIntensity = o.envIntensity ?? 1.5;
     r.shadowMap.enabled = o.shadows !== false;
 
     // 1. Beauty pass.
@@ -374,8 +376,8 @@ function makeDuskEnvironment(): Scene {
   const geo = new SphereGeometry(50, 48, 24);
   const pos = geo.attributes.position as BufferAttribute;
   const col = new Float32Array(pos.count * 3);
-  const zenith = new Color(0x2a3470);
-  const mid = new Color(0x8a5a78);
+  const zenith = new Color(0x34406a);
+  const mid = new Color(0x8a6c60);
   const horizon = new Color(0xff9a52);
   const ground = new Color(0x2a1a16);
   const c = new Color();
@@ -444,7 +446,7 @@ export interface Rig {
  */
 export function createRig(
   rot: Rotation,
-  opts: { keyIntensity?: number; ambient?: number } = {},
+  opts: { keyIntensity?: number; ambient?: number; rim?: number; neutral?: boolean } = {},
 ): Rig {
   const group = new Group();
   const c = cameraHorizontal(rot);
@@ -472,16 +474,16 @@ export function createRig(
   group.add(key);
   group.add(key.target);
 
-  const fill = new DirectionalLight(0x7fa0ff, 1.7);
+  const fill = new DirectionalLight(opts.neutral ? 0xb8c2d0 : 0x7fa0ff, opts.neutral ? 1.5 : 1.7);
   place(fill, dir(0.9, 0.55, 0.55));
   group.add(fill);
 
-  const rim = new DirectionalLight(0xcfe8ff, 4.2);
+  const rim = new DirectionalLight(0xcfe8ff, opts.rim ?? 4.2);
   place(rim, dir(0.55, -0.85, 0.5));
   group.add(rim);
 
   group.add(new HemisphereLight(0xffd2a8, 0x3a2a32, (opts.ambient ?? 0.55) * 0.6));
-  group.add(new AmbientLight(0x6a6a88, (opts.ambient ?? 0.55) * 0.25));
+  group.add(new AmbientLight(opts.neutral ? 0x8a8a80 : 0x6a6a88, (opts.ambient ?? 0.55) * 0.25));
 
   const rig: Rig = {
     group,

@@ -8,20 +8,23 @@ import { Rng } from '../rng';
 import {
   AP_PER_TURN,
   BLEED_OUT_TURNS,
+  ENEMY_VISION_RANGE,
   GRIT_THRESHOLD,
   HAZARD_DAMAGE,
   MEDKIT_HEAL,
   MEDKIT_RANGE,
   MOTE_BURST_DAMAGE,
   PANIC_RADIUS,
+  POD_NOISE_RADIUS,
   REVIVE_HP,
   SHIELD_BROKEN_TURNS,
   SHIELD_RECHARGE,
   STABILIZE_HP,
 } from './constants';
 import { calculateDamage, canSeeFrom, computeShot } from './combat';
-import { decideEnemy, pickFleeTile } from './ai';
-import { chebyshev, distSq, getCoverAgainst, parseMap, tileAt } from './grid';
+import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai';
+import { createExplored, markExploredFrom, refreshExplored } from './explore';
+import { chebyshev, distSq, getCoverAgainst, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
 import { activeSoldiers, createEnemy, createSoldier, getUnit, livingEnemies } from './units';
 import { getShootTargets } from './visibility';
@@ -36,6 +39,7 @@ import type {
   ErrorInfo,
   MapDef,
   Pod,
+  PodWakeCause,
   Pos,
   SquadMember,
   TileType,
@@ -63,29 +67,53 @@ export function createBattle(setup: BattleSetup): BattleState {
   const pods: Pod[] = [];
   let n = 1;
   for (const podDef of map.pods) {
-    const pod: Pod = { id: podDef.id, active: false, unitIds: [], leaderId: null };
+    const pod: Pod = { id: podDef.id, active: false, unitIds: [], leaderId: null, revealed: false };
     for (const pu of podDef.units) {
       const id = `e${n++}`;
       units.push(createEnemy(id, pu.defId, pu.pos, pod.id));
       pod.unitIds.push(id);
       if (pu.leader) pod.leaderId = id;
     }
+    if (podDef.patrol && podDef.patrol.length > 0) {
+      pod.leaderId ??= pod.unitIds[0] ?? null;
+      pod.patrol = { waypoints: podDef.patrol.map((p) => ({ ...p })), next: 0 };
+    }
     pods.push(pod);
   }
-  return {
-    version: 1,
+  const grid = parseMap(map);
+  const explored = createExplored(grid.width, grid.height);
+  const state: BattleState = {
+    version: 2,
     seed: setup.seed >>> 0,
     rngState: setup.seed >>> 0,
     mapId: map.id,
     turn: 1,
     phase: 'player',
     outcome: 'ongoing',
-    grid: parseMap(map),
+    grid,
     units,
     pods,
+    explored,
     ...(map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {}),
     actionLog: [],
   };
+  // The landing zone starts cleared, and the squad sees what is around it.
+  for (const p of map.landingZone ?? []) markExploredFrom(state, p, 0);
+  refreshKnowledge(state);
+  return state;
+}
+
+/** Fold what the squad can see right now into the explored set and the pods' revealed flags. */
+function refreshKnowledge(state: BattleState): void {
+  refreshExplored(state);
+  const soldiers = activeSoldiers(state);
+  for (const pod of state.pods) {
+    if (pod.revealed) continue;
+    pod.revealed = pod.unitIds.some((id) => {
+      const u = getUnit(state, id) as BattleUnit;
+      return u.status !== 'dead' && soldiers.some((s) => canSeeFrom(state, s.pos, u.pos));
+    });
+  }
 }
 
 /** Rebuild a battle by replaying an action log (the server's anti-cheat check). */
@@ -105,7 +133,8 @@ export function serializeBattle(state: BattleState): string {
 
 export function deserializeBattle(json: string): BattleState {
   const parsed = JSON.parse(json) as BattleState;
-  if (parsed.version !== 1)
+  // v1 saves (10x10 map, no fog of war) cannot be upgraded: callers discard them.
+  if (parsed.version !== 2)
     throw new Error(`unsupported battle save version ${String(parsed.version)}`);
   return parsed;
 }
@@ -283,6 +312,7 @@ export function applyAction(state: BattleState, action: Action): ActionResult {
   const ctx: Ctx = { state: next, rng, events: [] };
   next.actionLog.push({ turn: next.turn, action: structuredClone(action) });
   perform(ctx, action);
+  refreshKnowledge(next);
   next.rngState = rng.getState();
   return { ok: true, state: next, events: ctx.events, error: null };
 }
@@ -355,49 +385,110 @@ function standUp(ctx: Ctx, healer: BattleUnit, target: BattleUnit, hp: number): 
   emit(ctx, { type: 'revived', unitId: healer.id, targetId: target.id, hp });
 }
 
-/** Which sleeping pods does a soldier standing on `pos` see? */
-function podsSeenFrom(state: BattleState, pos: Pos): string[] {
+/** Which sleeping or patrolling pods see (or are seen by) a soldier standing on `pos`? */
+function podsSightedFrom(state: BattleState, pos: Pos): string[] {
   return state.pods
     .filter(
       (pod) =>
         !pod.active &&
         pod.unitIds.some((id) => {
           const u = getUnit(state, id) as BattleUnit;
-          return u.status !== 'dead' && canSeeFrom(state, pos, u.pos);
+          return (
+            u.status !== 'dead' &&
+            (canSeeFrom(state, pos, u.pos) || canSeeFrom(state, u.pos, pos, ENEMY_VISION_RANGE))
+          );
         }),
     )
     .map((p) => p.id);
 }
 
-function activatePods(ctx: Ctx, podIds: Iterable<string>): void {
-  for (const pod of ctx.state.pods) {
-    if (pod.active || ![...podIds].includes(pod.id)) continue;
+/** Pods that did not wake yet with a unit within the noise radius of `pos`. */
+function podsHearing(state: BattleState, pos: Pos): string[] {
+  const r2 = POD_NOISE_RADIUS * POD_NOISE_RADIUS;
+  return state.pods
+    .filter(
+      (pod) =>
+        !pod.active &&
+        pod.unitIds.some((id) => {
+          const u = getUnit(state, id) as BattleUnit;
+          return u.status !== 'dead' && distSq(u.pos, pos) <= r2;
+        }),
+    )
+    .map((p) => p.id);
+}
+
+/**
+ * Wake pods (once): they are revealed, the UI gets a pod_activated event, and every member takes a
+ * free scamper to the best nearby cover instead of shooting. Woken during the enemy phase, members
+ * have spent their action doing so.
+ */
+function activatePods(ctx: Ctx, podIds: readonly string[], cause: PodWakeCause): void {
+  const { state } = ctx;
+  for (const pod of state.pods) {
+    if (pod.active || !podIds.includes(pod.id)) continue;
     pod.active = true;
+    pod.revealed = true;
     emit(ctx, {
       type: 'pod_activated',
       podId: pod.id,
-      unitIds: pod.unitIds.filter((id) => (getUnit(ctx.state, id) as BattleUnit).status !== 'dead'),
+      unitIds: pod.unitIds.filter((id) => (getUnit(state, id) as BattleUnit).status !== 'dead'),
+      cause,
     });
+    for (const id of pod.unitIds) {
+      const u = getUnit(state, id) as BattleUnit;
+      if (u.status === 'dead') continue;
+      const soldiers = activeSoldiers(state);
+      const to = pickScamperTile(state, u, soldiers);
+      if (to) {
+        const path = findPath(state, u.id, to, 1);
+        if (path) performMove(ctx, u, path, false, true);
+      }
+      if (state.phase === 'enemy') u.ap = 0;
+    }
   }
 }
 
+/** A soldier fired: every pod within earshot wakes. */
+function makeNoise(ctx: Ctx, from: Pos): void {
+  const heard = podsHearing(ctx.state, from);
+  if (heard.length > 0) activatePods(ctx, heard, 'noise');
+}
+
 /** Walk a unit along a path, triggering overwatch (enemy movers), pod reveals (soldiers) and hazards. */
-function performMove(ctx: Ctx, unit: BattleUnit, path: Pos[], dash: boolean): void {
+function performMove(
+  ctx: Ctx,
+  unit: BattleUnit,
+  path: Pos[],
+  dash: boolean,
+  scamper = false,
+): void {
   const { state } = ctx;
   let from: Pos = { ...unit.pos };
   let segment: Pos[] = [];
   const flush = () => {
     if (segment.length === 0) return;
-    emit(ctx, { type: 'moved', unitId: unit.id, from, path: segment, dash });
+    emit(ctx, {
+      type: 'moved',
+      unitId: unit.id,
+      from,
+      path: segment,
+      dash,
+      ...(scamper ? { scamper: true } : {}),
+    });
     from = { ...unit.pos };
     segment = [];
   };
-  const revealed = new Set<string>();
+  const ownPod = unit.team === 'enemy' ? state.pods.find((p) => p.id === unit.podId) : undefined;
+  const wasSleeping = !!ownPod && !ownPod.active;
+  let revealed: string[] = [];
   for (const step of path) {
     unit.pos = { ...step };
     segment.push({ ...step });
     if (unit.team === 'player') {
-      for (const id of podsSeenFrom(state, unit.pos)) revealed.add(id);
+      markExploredFrom(state, unit.pos);
+      // The squad halts the moment it spots (or is spotted by) a sleeping pod.
+      revealed = podsSightedFrom(state, unit.pos);
+      if (revealed.length > 0) break;
       continue;
     }
     for (const s of state.units) {
@@ -410,11 +501,12 @@ function performMove(ctx: Ctx, unit: BattleUnit, path: Pos[], dash: boolean): vo
       emit(ctx, { type: 'overwatch_triggered', unitId: s.id, targetId: unit.id });
       resolveShot(ctx, s, unit, true);
     }
-    if (unit.status === 'dead') break;
+    // A sleeping pod shot at mid-patrol woke up and scampered: its walk is over.
+    if (unit.status === 'dead' || (wasSleeping && ownPod?.active)) break;
   }
   flush();
   if (unit.status !== 'dead') {
-    if (unit.team === 'player') activatePods(ctx, revealed);
+    if (unit.team === 'player' && revealed.length > 0) activatePods(ctx, revealed, 'sight');
     if (tileAt(state.grid, unit.pos) === 'hazard')
       applyDirectDamage(ctx, unit, HAZARD_DAMAGE, 'hazard');
   }
@@ -484,6 +576,7 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
     emit(ctx, { type: 'shield_broken', unitId: target.id });
   }
   if (hit && target.hp <= 0) loseUnit(ctx, target, 'damage');
+  if (attacker.team === 'player') makeNoise(ctx, attacker.pos);
 }
 
 /** Damage that ignores shields and armor (hazards, mote bursts). */
@@ -594,6 +687,9 @@ function runEndTurn(ctx: Ctx): void {
   state.phase = 'enemy';
   emit(ctx, { type: 'turn_started', turn: state.turn, phase: 'enemy' });
   for (const u of state.units) if (u.team === 'enemy') u.ap = AP_PER_TURN;
+  runPatrols(ctx);
+  checkOutcome(ctx);
+  if (state.outcome !== 'ongoing') return;
   for (const enemy of state.units.filter((u) => u.team === 'enemy')) {
     if (enemy.status === 'dead') continue;
     const pod = state.pods.find((p) => p.id === enemy.podId);
@@ -639,7 +735,13 @@ function dropReinforcements(ctx: Ctx): void {
     state.units.some((u) => u.status !== 'dead' && u.pos.x === p.x && u.pos.y === p.y);
   const free = r.def.spawns.filter((p) => !taken(p) && tileAt(state.grid, p) !== null);
   const wave = r.waves + 1;
-  const pod: Pod = { id: `reinforce_${wave}`, active: true, unitIds: [], leaderId: null };
+  const pod: Pod = {
+    id: `reinforce_${wave}`,
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true,
+  };
   let n = state.units.filter((u) => u.team === 'enemy').length + 1;
   for (const pos of free.slice(0, r.def.count)) {
     while (getUnit(state, `e${n}`)) n++;
@@ -650,7 +752,12 @@ function dropReinforcements(ctx: Ctx): void {
   if (pod.unitIds.length === 0) return;
   r.waves = wave;
   state.pods.push(pod);
-  emit(ctx, { type: 'pod_activated', podId: pod.id, unitIds: [...pod.unitIds] });
+  emit(ctx, {
+    type: 'pod_activated',
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: 'reinforce',
+  });
 }
 
 function startPlayerPhase(ctx: Ctx): void {
@@ -677,6 +784,64 @@ function startPlayerPhase(ctx: Ctx): void {
     u.ap = 0;
   }
   checkOutcome(ctx);
+}
+
+/**
+ * Unaware patrol pods walk their loop: the leader heads for the next waypoint, the rest close in on
+ * the leader. A pod that ends up seeing a soldier wakes (and scampers, which spends its action).
+ * No randomness: the same state always patrols the same way.
+ */
+function runPatrols(ctx: Ctx): void {
+  const { state } = ctx;
+  for (const pod of state.pods) {
+    if (pod.active || !pod.patrol) continue;
+    const members = pod.unitIds
+      .map((id) => getUnit(state, id) as BattleUnit)
+      .filter((u) => u.status !== 'dead');
+    if (members.length === 0) continue;
+    const leader = members.find((u) => u.id === pod.leaderId) ?? (members[0] as BattleUnit);
+    const { waypoints } = pod.patrol;
+    if (samePos(leader.pos, waypoints[pod.patrol.next] as Pos))
+      pod.patrol.next = (pod.patrol.next + 1) % waypoints.length;
+    walkToward(ctx, leader, waypoints[pod.patrol.next] as Pos);
+    if (pod.active) continue;
+    if (samePos(leader.pos, waypoints[pod.patrol.next] as Pos))
+      pod.patrol.next = (pod.patrol.next + 1) % waypoints.length;
+    for (const m of members) {
+      if (m.id === leader.id || m.status === 'dead') continue;
+      walkToward(ctx, m, leader.pos);
+      if (pod.active) break;
+    }
+    if (pod.active) continue;
+    const seen = state.units.some(
+      (s) =>
+        s.team === 'player' &&
+        s.status === 'active' &&
+        members.some(
+          (m) => m.status !== 'dead' && canSeeFrom(state, m.pos, s.pos, ENEMY_VISION_RANGE),
+        ),
+    );
+    if (seen) activatePods(ctx, [pod.id], 'seen');
+  }
+}
+
+/** One walking move (1 AP) that gets `unit` closest to `goal` by path distance; stays put if nothing helps. */
+function walkToward(ctx: Ctx, unit: BattleUnit, goal: Pos): void {
+  const { state } = ctx;
+  const field = distanceField(state, goal);
+  const at = (p: Pos) => (field[p.y] as number[])[p.x] as number;
+  let best: Pos | null = null;
+  let bestD = at(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, 1)) {
+    const d = at(t);
+    if (d < bestD) {
+      bestD = d;
+      best = { x: t.x, y: t.y };
+    }
+  }
+  if (!best) return;
+  const path = findPath(state, unit.id, best, 1);
+  if (path) performMove(ctx, unit, path, false);
 }
 
 function runEnemyTurn(ctx: Ctx, unit: BattleUnit): void {

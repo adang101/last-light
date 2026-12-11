@@ -7,13 +7,17 @@ import {
   previewShot,
 } from '../../src/shared/battle';
 import type { Action, BattleEvent, BattleState } from '../../src/shared/battle';
+import { awakeEnemies, frontierField, knownEnemies } from './knowledge';
 
 /** Next greedy player action, or null when nothing useful is left (caller should end the turn). */
 export function nextBotAction(state: BattleState): Action | null {
   const soldiers = state.units.filter(
     (u) => u.team === 'player' && u.status === 'active' && u.ap > 0,
   );
-  const enemies = state.units.filter((u) => u.team === 'enemy' && u.status !== 'dead');
+  // Only enemies the squad has found: a bot knows no more than a player.
+  const enemies = knownEnemies(state);
+  const awake = awakeEnemies(state);
+  let frontier: number[][] | null = null;
   for (const s of soldiers) {
     const opts = getAvailableActions(state, s.id);
     const get = (t: string) => opts.find((o) => o.type === t && o.available);
@@ -28,7 +32,6 @@ export function nextBotAction(state: BattleState): Action | null {
         return { type: 'useItem', unitId: s.id, item: 'medkit', targetId: target.id };
     }
     // Fight from the best tile: hit chance, plus cover against the enemies that are awake.
-    const awake = enemies.filter((e) => state.pods.find((p) => p.id === e.podId)?.active);
     const coverScore = (p: { x: number; y: number }) =>
       awake.reduce((n, e) => {
         const c = getCoverAgainst(state.grid, p, e.pos).level;
@@ -60,7 +63,10 @@ export function nextBotAction(state: BattleState): Action | null {
     }
     if (s.ammo !== null && s.ammo === 0 && get('reload')) return { type: 'reload', unitId: s.id };
     // Enemies awake but out of sight: hold a covered position on overwatch. Otherwise scout forward.
-    if (awake.length > 0 && get('overwatch')) {
+    if (
+      awake.some((e) => Math.hypot(e.pos.x - s.pos.x, e.pos.y - s.pos.y) < 9) &&
+      get('overwatch')
+    ) {
       const tiles = [{ x: s.pos.x, y: s.pos.y }, ...getReachableTiles(state, s.id, 1)];
       const spot = tiles.sort(
         (a, b) => coverScore(b) - coverScore(a) || a.y - b.y || a.x - b.x,
@@ -68,17 +74,21 @@ export function nextBotAction(state: BattleState): Action | null {
       if (spot.x !== s.pos.x || spot.y !== s.pos.y) return { type: 'move', unitId: s.id, to: spot };
       return { type: 'overwatch', unitId: s.id };
     }
-    if (enemies.length > 0 && s.ap >= 1) {
-      const nearest = (p: { x: number; y: number }) =>
-        Math.min(...enemies.map((e) => (e.pos.x - p.x) ** 2 + (e.pos.y - p.y) ** 2));
-      const here = nearest(s.pos);
-      const tiles = getReachableTiles(state, s.id, 1);
+    if (s.ap >= 1) {
+      // Nothing known to fight: rush the nearest unexplored ground (no regard for cover or pods).
+      frontier ??= frontierField(state);
+      const at = (p: { x: number; y: number }) => (frontier as number[][])[p.y]![p.x] as number;
+      const here = at(s.pos);
+      const tiles = getReachableTiles(state, s.id, s.ap >= 2 ? 2 : 1);
       const best = tiles.sort(
-        (a, b) =>
-          nearest(a) - nearest(b) || coverScore(b) - coverScore(a) || a.y - b.y || a.x - b.x,
+        (a, b) => at(a) - at(b) || coverScore(b) - coverScore(a) || a.y - b.y || a.x - b.x,
       )[0];
-      if (best && nearest(best) < here)
-        return { type: 'move', unitId: s.id, to: { x: best.x, y: best.y } };
+      if (best && at(best) < here)
+        return {
+          type: best.apCost === 2 ? 'dash' : 'move',
+          unitId: s.id,
+          to: { x: best.x, y: best.y },
+        };
     }
     if (get('hunker')) return { type: 'hunker', unitId: s.id };
   }

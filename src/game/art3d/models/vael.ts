@@ -6,7 +6,6 @@
 import {
   AdditiveBlending,
   BackSide,
-  DoubleSide,
   FrontSide,
   Group,
   Mesh,
@@ -17,7 +16,7 @@ import {
 } from 'three';
 import type { MaterialLib } from '../materials';
 import { hexTexture } from '../materials';
-import { at, capsule, cyl, lathe, shell, sphere, torus, tube } from './prims';
+import { at, capsule, cyl, lathe, shell, sphere, taper, torus, tube } from './prims';
 
 export type VaelKind = 'mote' | 'skitter' | 'warden';
 export type VaelPose = 'idle' | 'aim' | 'downed';
@@ -62,6 +61,7 @@ export class MoteModel extends VaelBase {
     const purple = m.vaelShell('purple');
     const silver = m.vaelShell('silver');
     this.body.add(this.orb);
+    this.orb.scale.setScalar(1.35);
     this.orb.add(sphere(0.2, purple, 1, 0.94, 1, 40));
     // Equatorial seam, a raised silver collar either side of it.
     const eq = this.seam(torus(0.201, 0.0075, m.glow('vael_seam', 0x2fe0cc, 2.0)));
@@ -84,7 +84,7 @@ export class MoteModel extends VaelBase {
     this.orb.add(eye);
     // Fins: smooth blades swept back on each side.
     for (const s of [-1, 1]) {
-      const fin = sphere(0.1, silver, 0.2, 0.7, 1.1, 20);
+      const fin = sphere(0.13, silver, 0.2, 0.8, 1.3, 20);
       fin.position.set(s * 0.215, 0.02, -0.04);
       fin.rotation.set(0, s * 0.35, s * 0.35);
       this.orb.add(fin);
@@ -118,10 +118,10 @@ export class MoteModel extends VaelBase {
   pose(p: VaelPose): void {
     this.setGlow(p !== 'downed');
     if (p === 'downed') {
-      this.orb.position.set(0.0, 0.19, 0);
+      this.orb.position.set(0.0, 0.26, 0);
       this.orb.rotation.set(0.5, 0.3, 0.45);
     } else {
-      this.orb.position.set(0, 0.58, 0);
+      this.orb.position.set(0, 0.66, 0);
       this.orb.rotation.set(p === 'aim' ? 0.18 : 0.0, 0, 0);
     }
     this.root.updateMatrixWorld(true);
@@ -160,21 +160,52 @@ abstract class Walker extends VaelBase {
     const { m } = this;
     const purple = m.vaelShell('purple');
     const silver = m.vaelShell('silver');
+    const deep = m.vaelShell('deep');
+    const glow = m.glow('vael_seam', 0x2fe0cc, 2.0);
     this.hips.position.y = sp.hipY;
     this.body.add(this.hips);
-    this.hips.add(sphere(sp.torsoR * 1.2, purple, 1.05, 0.85, 1.1));
+    this.hips.add(sphere(sp.torsoR * 1.25, purple, 1.15, 0.8, 1.2));
     for (const s of [-1, 1]) {
       const u = new Group();
       u.position.set(s * width, 0, 0);
       u.rotation.x = sp.angles[0];
-      u.add(at(capsule(sp.torsoR * 0.52, sp.thigh - sp.torsoR, purple), 0, -sp.thigh / 2, 0));
+      // Heavy thigh haunch that tapers into the knee, with a swept armour plate on the outside.
+      u.add(
+        at(
+          taper(sp.torsoR * 0.72, sp.torsoR * 0.44, sp.thigh + 0.05, purple, { sz: 0.9 }),
+          0,
+          -sp.thigh / 2 + 0.02,
+          0,
+        ),
+      );
+      const outer = sphere(
+        sp.torsoR * 0.6,
+        silver,
+        0.34,
+        1.45 * (sp.thigh / (sp.torsoR * 2.6)),
+        0.8,
+      );
+      outer.position.set(s * sp.torsoR * 0.5, -sp.thigh * 0.4, 0.0);
+      outer.rotation.z = s * 0.22;
+      u.add(outer);
       const l = new Group();
       l.position.y = -sp.thigh;
       l.rotation.x = sp.angles[1] - sp.angles[0];
       u.add(l);
-      l.add(sphere(sp.torsoR * 0.5, silver));
-      l.add(at(capsule(sp.torsoR * 0.36, sp.shin - sp.torsoR * 0.7, silver), 0, -sp.shin / 2, 0));
-      const knee = this.seam(torus(sp.torsoR * 0.5, 0.006, m.glow('vael_seam', 0x2fe0cc, 2.0)));
+      l.add(sphere(sp.torsoR * 0.5, deep, 1, 1, 1));
+      l.add(
+        at(
+          taper(sp.torsoR * 0.56, sp.torsoR * 0.3, sp.shin + 0.04, silver, { sz: 0.9 }),
+          0,
+          -sp.shin / 2,
+          0,
+        ),
+      );
+      // Spur blade at the hock.
+      const spur = taper(0.002, sp.torsoR * 0.14, sp.torsoR * 0.9, silver);
+      spur.rotation.x = -2.2;
+      l.add(at(spur, 0, -sp.shin * 0.96, -sp.torsoR * 0.22));
+      const knee = this.seam(torus(sp.torsoR * 0.47, 0.007, glow));
       knee.rotation.y = Math.PI / 2;
       l.add(knee);
       const mt = new Group();
@@ -182,10 +213,20 @@ abstract class Walker extends VaelBase {
       mt.rotation.x = sp.angles[2] - sp.angles[1];
       l.add(mt);
       mt.add(sphere(sp.torsoR * 0.36, purple));
-      mt.add(at(capsule(sp.torsoR * 0.24, sp.meta - sp.torsoR * 0.5, silver), 0, -sp.meta / 2, 0));
-      const toe = at(capsule(sp.torsoR * 0.22, sp.meta * 0.35, silver), 0, -sp.meta, sp.meta * 0.2);
-      toe.rotation.x = -1.35;
-      mt.add(toe);
+      mt.add(
+        at(
+          taper(sp.torsoR * 0.3, sp.torsoR * 0.2, sp.meta + 0.02, silver, { sz: 0.9 }),
+          0,
+          -sp.meta / 2,
+          0,
+        ),
+      );
+      for (const tx of [-1, 1]) {
+        const toe = taper(sp.torsoR * 0.14, sp.torsoR * 0.04, sp.meta * 0.55, deep);
+        toe.rotation.x = -1.55;
+        toe.rotation.z = tx * 0.22;
+        mt.add(at(toe, tx * sp.torsoR * 0.13, -sp.meta, sp.meta * 0.22));
+      }
       this.hips.add(u);
       this.legs.push({ u, l, mt });
     }
@@ -195,26 +236,46 @@ abstract class Walker extends VaelBase {
     const { m } = this;
     const silver = m.vaelShell('silver');
     const purple = m.vaelShell('purple');
+    const deep = m.vaelShell('deep');
     for (const s of [-1, 1]) {
       const u = new Group();
       u.position.set(s * spread, shoulderY, 0);
-      u.add(sphere(sp.torsoR * 0.62, purple, 1, 0.9, 1));
-      u.add(at(capsule(sp.torsoR * 0.27, sp.armUp - sp.torsoR * 0.5, silver), 0, -sp.armUp / 2, 0));
+      // Swept shoulder carapace: a curved shell, not a human pauldron.
+      const cap = shell(sp.torsoR * 0.78, purple, {
+        thetaLen: Math.PI * 0.58,
+        sx: 1.0,
+        sy: 0.8,
+        sz: 1.25,
+      });
+      cap.rotation.z = -s * 0.5;
+      cap.position.set(s * 0.01, 0.01, -0.01);
+      u.add(cap);
+      u.add(sphere(sp.torsoR * 0.5, deep));
+      u.add(
+        at(
+          taper(sp.torsoR * 0.42, sp.torsoR * 0.3, sp.armUp + 0.04, silver, { sz: 0.95 }),
+          0,
+          -sp.armUp / 2,
+          0,
+        ),
+      );
       const l = new Group();
       l.position.y = -sp.armUp;
       u.add(l);
-      l.add(sphere(sp.torsoR * 0.3, purple));
+      l.add(sphere(sp.torsoR * 0.32, purple));
       l.add(
-        at(capsule(sp.torsoR * 0.23, sp.armLow - sp.torsoR * 0.4, silver), 0, -sp.armLow / 2, 0),
+        at(
+          taper(sp.torsoR * 0.34, sp.torsoR * 0.2, sp.armLow + 0.03, purple, { sz: 0.9 }),
+          0,
+          -sp.armLow / 2,
+          0,
+        ),
       );
+      // Long three-fingered hand.
       for (let f = -1; f <= 1; f++) {
-        const fing = at(
-          capsule(sp.torsoR * 0.07, sp.torsoR * 0.5, silver, 6),
-          f * sp.torsoR * 0.16,
-          -sp.armLow - sp.torsoR * 0.3,
-          0.0,
-        );
-        l.add(fing);
+        const fing = taper(sp.torsoR * 0.09, sp.torsoR * 0.03, sp.torsoR * 0.95, silver);
+        fing.rotation.z = f * 0.22;
+        l.add(at(fing, f * sp.torsoR * 0.14, -sp.armLow - sp.torsoR * 0.35, 0.0));
       }
       this.torso.add(u);
       this.arms.push({ u, l });
@@ -247,95 +308,118 @@ export class SkitterModel extends Walker {
     super(m);
     const sp: WalkerSpec = {
       scale: 1,
-      thigh: 0.18,
-      shin: 0.22,
-      meta: 0.17,
+      thigh: 0.22,
+      shin: 0.27,
+      meta: 0.2,
       angles: [-0.9, 0.95, -0.7],
-      hipY: 0.4,
-      torsoLen: 0.26,
-      torsoR: 0.085,
+      hipY: 0.5,
+      torsoLen: 0.3,
+      torsoR: 0.125,
       lean: 1.0,
       neck: 0.1,
-      armUp: 0.16,
-      armLow: 0.17,
+      armUp: 0.2,
+      armLow: 0.2,
     };
     const purple = m.vaelShell('purple');
     const silver = m.vaelShell('silver');
+    const deep = m.vaelShell('deep');
     const glow = m.glow('vael_seam', 0x2fe0cc, 2.0);
-    this.buildLegs(sp, 0.075);
+    this.buildLegs(sp, 0.09);
     this.torso.position.set(0, 0.02, 0.02);
     this.torso.rotation.x = sp.lean;
     this.hips.add(this.torso);
-    this.torso.add(at(capsule(sp.torsoR, sp.torsoLen, purple), 0, sp.torsoLen / 2 + 0.03, 0));
-    // Spine seam along the back.
+    // Barrel chest narrowing to the waist, a ribbed carapace and a ridge of back blades.
+    this.torso.add(
+      at(
+        taper(sp.torsoR * 1.15, sp.torsoR * 0.8, sp.torsoLen + 0.12, purple, { sz: 0.92 }),
+        0,
+        sp.torsoLen / 2 + 0.06,
+        0,
+      ),
+    );
+    for (let i = 0; i < 4; i++) {
+      const y = 0.06 + i * 0.085;
+      const rib = sphere(sp.torsoR * (1.05 + i * 0.03), silver, 1.02, 0.17, 0.96);
+      rib.position.y = y;
+      this.torso.add(rib);
+      const blade = taper(0.001, sp.torsoR * 0.22, 0.12 - i * 0.012, deep);
+      blade.rotation.x = 2.5;
+      this.torso.add(at(blade, 0, y + 0.01, -sp.torsoR * 1.0));
+    }
     const spine = this.seam(
       tube(
         [
-          [0, 0.02, -0.088],
-          [0, 0.18, -0.092],
-          [0, 0.34, -0.085],
+          [0, 0.02, -0.11],
+          [0, 0.18, -0.118],
+          [0, 0.37, -0.105],
         ],
-        0.0065,
+        0.0075,
         glow,
         16,
       ),
     );
     this.torso.add(spine);
-    for (const y of [0.08, 0.2]) {
-      const r = this.seam(torus(sp.torsoR * 1.03, 0.005, glow));
+    for (const y of [0.09, 0.21]) {
+      const r = this.seam(torus(sp.torsoR * 1.08, 0.006, glow));
       r.rotation.x = Math.PI / 2;
       r.position.y = y;
       this.torso.add(r);
     }
-    this.buildArms(sp, 0.3, 0.1);
-    // Head: long smooth ellipsoid with a swept-back crest and a teal slit.
-    this.head.position.set(0, 0.42, 0.0);
+    this.buildArms(sp, 0.37, 0.12);
+    // Head: long smooth wedge with a swept-back crest, twin side mandible plates and a teal slit.
+    this.head.position.set(0, 0.5, 0.0);
     this.head.rotation.x = -0.75;
     this.torso.add(this.head);
-    this.head.add(at(capsule(0.032, 0.05, silver), 0, -0.02, 0.0));
-    const skull = sphere(0.065, purple, 0.82, 0.85, 1.55, 24);
-    skull.position.set(0, 0.07, 0.04);
+    this.head.add(at(taper(0.04, 0.05, 0.09, silver), 0, -0.01, 0.0));
+    const skull = sphere(0.08, purple, 0.78, 0.8, 1.7, 26);
+    skull.position.set(0, 0.07, 0.05);
     this.head.add(skull);
+    for (const s of [-1, 1]) {
+      const mand = sphere(0.05, silver, 0.22, 0.6, 1.25, 14);
+      mand.position.set(s * 0.058, 0.05, 0.1);
+      mand.rotation.y = s * 0.25;
+      this.head.add(mand);
+    }
     const crest = lathe(
       [
         [0.0, 0.0],
-        [0.034, 0.012],
-        [0.03, 0.09],
-        [0.0, 0.17],
+        [0.04, 0.012],
+        [0.036, 0.1],
+        [0.0, 0.21],
       ],
       silver,
       14,
     );
     crest.rotation.x = -1.35;
-    crest.position.set(0, 0.1, -0.03);
+    crest.position.set(0, 0.11, -0.04);
     this.head.add(crest);
-    const slit = this.seam(sphere(0.048, glow, 0.9, 0.16, 0.85, 14));
-    slit.position.set(0, 0.075, 0.1);
+    const slit = this.seam(sphere(0.052, glow, 0.9, 0.16, 0.85, 14));
+    slit.position.set(0, 0.085, 0.125);
     this.head.add(slit);
     // Tail with a glowing tip.
     const tail = tube(
       [
-        [0, 0.02, -0.08],
-        [0, -0.04, -0.2],
-        [0, -0.02, -0.33],
-        [0, 0.08, -0.42],
+        [0, 0.02, -0.1],
+        [0, -0.05, -0.24],
+        [0, -0.02, -0.4],
+        [0, 0.1, -0.5],
       ],
-      0.032,
+      0.04,
       purple,
       18,
       true,
     );
     this.hips.add(tail);
-    const tip = this.seam(sphere(0.026, glow));
-    tip.position.set(0, 0.08, -0.43);
+    const tip = this.seam(sphere(0.03, glow));
+    tip.position.set(0, 0.1, -0.51);
     this.hips.add(tip);
     // Needle pistol: a pearl crescent with a teal needle.
-    this.gun.add(at(capsule(0.017, 0.15, silver, 8), 0, 0, 0.08));
+    this.gun.add(at(capsule(0.02, 0.17, silver, 8), 0, 0, 0.09));
     this.gun.children[0]!.rotation.x = Math.PI / 2;
-    this.gun.add(at(cyl(0.004, 0.004, 0.13, glow, 6), 0, 0.012, 0.22));
+    this.gun.add(at(cyl(0.005, 0.005, 0.15, glow, 6), 0, 0.012, 0.25));
     this.gun.children[1]!.rotation.x = Math.PI / 2;
     this.seam(this.gun.children[1] as Mesh);
-    this.gun.add(at(capsule(0.014, 0.05, purple, 8), 0, -0.04, 0.0));
+    this.gun.add(at(capsule(0.016, 0.055, purple, 8), 0, -0.04, 0.0));
     this.torso.add(this.gun);
     this.finish();
   }
@@ -343,9 +427,8 @@ export class SkitterModel extends Walker {
     if (p === 'aim') {
       this.torso.rotation.set(0.85, 0.0, 0);
       this.head.rotation.x = -0.55;
-      this.gun.position.set(-0.03, 0.28, 0.2);
+      this.gun.position.set(-0.03, 0.34, 0.24);
       this.gun.rotation.set(-0.75, 0, 0);
-      this.setArm(0, -0.2, -0.0);
       this.arms[0]!.u.rotation.set(-1.3, 0, -0.3);
       this.arms[0]!.l.rotation.set(-0.3, 0, 0);
       this.arms[1]!.u.rotation.set(-1.45, 0, 0.15);
@@ -353,7 +436,7 @@ export class SkitterModel extends Walker {
     } else {
       this.torso.rotation.set(1.0, 0.0, 0);
       this.head.rotation.x = -0.75;
-      this.gun.position.set(-0.05, 0.17, 0.2);
+      this.gun.position.set(-0.05, 0.22, 0.24);
       this.gun.rotation.set(-0.5, 0.2, 0);
       this.arms[0]!.u.rotation.set(-0.9, 0, -0.15);
       this.arms[0]!.l.rotation.set(-0.5, 0, 0);
@@ -374,144 +457,170 @@ export class WardenModel extends Walker {
     super(m);
     const sp: WalkerSpec = {
       scale: 1,
-      thigh: 0.3,
-      shin: 0.36,
-      meta: 0.22,
-      angles: [-0.5, 0.6, -0.5],
-      hipY: 0.8,
-      torsoLen: 0.44,
-      torsoR: 0.12,
-      lean: 0.12,
-      neck: 0.2,
-      armUp: 0.3,
-      armLow: 0.32,
+      thigh: 0.4,
+      shin: 0.44,
+      meta: 0.26,
+      angles: [-0.55, 0.65, -0.5],
+      hipY: 0.98,
+      torsoLen: 0.46,
+      torsoR: 0.2,
+      lean: 0.22,
+      neck: 0.1,
+      armUp: 0.34,
+      armLow: 0.36,
     };
     const purple = m.vaelShell('purple');
     const silver = m.vaelShell('silver');
+    const deep = m.vaelShell('deep');
     const glow = m.glow('vael_seam', 0x2fe0cc, 2.0);
-    this.buildLegs(sp, 0.1);
+    this.buildLegs(sp, 0.15);
     this.torso.position.set(0, 0.04, 0);
     this.torso.rotation.x = sp.lean;
     this.hips.add(this.torso);
-    this.torso.add(at(capsule(sp.torsoR, sp.torsoLen, purple), 0, sp.torsoLen / 2 + 0.05, 0));
-    // Chest: a smooth breastplate with a teal seam down the centre.
-    const chest = shell(0.13, silver, {
-      thetaLen: Math.PI * 0.7,
-      phiStart: Math.PI / 2 - 0.9,
-      phiLen: 1.8,
-      sx: 0.95,
-      sy: 1.5,
-      sz: 0.8,
+    // Powerful tapering torso: broad chest, narrow waist, a flared pearl breastplate and a fluted spine.
+    this.torso.add(
+      at(
+        taper(sp.torsoR * 1.28, sp.torsoR * 0.85, sp.torsoLen + 0.2, purple, { sz: 0.82 }),
+        0,
+        sp.torsoLen / 2 + 0.1,
+        0,
+      ),
+    );
+    for (const sx of [-1, 1]) {
+      const flare = sphere(0.2, silver, 0.3, 1.0, 0.55, 18);
+      flare.position.set(sx * 0.2, 0.52, 0.02);
+      flare.rotation.z = -sx * 0.55;
+      this.torso.add(flare);
+    }
+    const chest = shell(0.2, silver, {
+      thetaLen: Math.PI * 0.72,
+      phiStart: Math.PI / 2 - 0.95,
+      phiLen: 1.9,
+      sx: 1.05,
+      sy: 1.35,
+      sz: 0.7,
     });
-    chest.position.set(0, 0.36, 0.0);
-    chest.rotation.x = Math.PI * 0.5 - 0.0;
+    chest.position.set(0, 0.4, 0.0);
+    chest.scale.multiplyScalar(1.15);
+    chest.rotation.x = Math.PI * 0.5;
     this.torso.add(chest);
     this.torso.add(
       this.seam(
         tube(
           [
-            [0, 0.1, 0.098],
-            [0, 0.3, 0.115],
-            [0, 0.5, 0.098],
+            [0, 0.12, 0.17],
+            [0, 0.36, 0.2],
+            [0, 0.62, 0.17],
           ],
-          0.007,
+          0.009,
           glow,
           14,
         ),
       ),
     );
-    for (const y of [0.12, 0.34]) {
-      const r = this.seam(torus(sp.torsoR * 1.04, 0.005, glow));
+    for (const y of [0.14, 0.4]) {
+      const r = this.seam(torus(sp.torsoR * 1.22, 0.006, glow));
       r.rotation.x = Math.PI / 2;
+      r.scale.set(1.0, 0.85, 1);
       r.position.y = y;
       this.torso.add(r);
     }
-    this.buildArms(sp, 0.52, 0.2);
-    // Neck and tall swept-back crested head.
-    this.torso.add(at(cyl(0.035, 0.05, sp.neck, silver, 14), 0, 0.57 + sp.neck / 2 - 0.02, 0.01));
-    this.head.position.set(0, 0.57 + sp.neck, 0.02);
+    // Dorsal fan: a crest of swept pearl blades down the back.
+    for (let i = 0; i < 5; i++) {
+      const blade = sphere(0.14, silver, 0.2, 1.5 - i * 0.12, 0.4, 14);
+      blade.position.set(0, 0.62 - i * 0.1, -sp.torsoR * 1.0 - i * 0.012);
+      blade.rotation.x = 0.25 + i * 0.08;
+      this.torso.add(blade);
+    }
+    this.buildArms(sp, 0.62, 0.34);
+    this.torso.add(at(taper(0.08, 0.1, sp.neck + 0.1, silver), 0, 0.68 + sp.neck / 2, 0.01));
+    this.head.position.set(0, 0.7 + sp.neck, 0.04);
     this.torso.add(this.head);
-    const skull = sphere(0.075, purple, 0.82, 1.12, 1.25, 28);
-    skull.position.set(0, 0.07, 0);
+    const skull = sphere(0.13, purple, 0.82, 1.0, 1.3, 28);
+    skull.position.set(0, 0.09, 0);
     this.head.add(skull);
+    for (const s of [-1, 1]) {
+      const horn = taper(0.002, 0.035, 0.34, silver);
+      horn.rotation.set(-1.25, 0, s * 0.55);
+      this.head.add(at(horn, s * 0.06, 0.2, -0.1));
+      const cheek = sphere(0.06, silver, 0.22, 0.75, 1.0, 14);
+      cheek.position.set(s * 0.085, 0.06, 0.05);
+      this.head.add(cheek);
+    }
     const crest = lathe(
       [
         [0.0, 0.0],
-        [0.05, 0.02],
-        [0.04, 0.16],
-        [0.012, 0.3],
-        [0.0, 0.34],
+        [0.06, 0.02],
+        [0.048, 0.18],
+        [0.014, 0.34],
+        [0.0, 0.4],
       ],
       silver,
       16,
     );
-    crest.rotation.x = -1.05;
-    crest.position.set(0, 0.11, -0.05);
-    crest.scale.set(1.0, 1, 0.6);
+    crest.rotation.x = -1.5;
+    crest.position.set(0, 0.15, -0.06);
+    crest.scale.set(1.0, 0.5, 0.5);
     this.head.add(crest);
-    const visor = this.seam(sphere(0.052, glow, 0.95, 0.2, 0.7, 14));
-    visor.position.set(0, 0.075, 0.075);
+    const visor = this.seam(sphere(0.09, glow, 0.95, 0.2, 0.7, 14));
+    visor.position.set(0, 0.1, 0.12);
     this.head.add(visor);
-    // Flared fluted skirt: elegant pearl petals hanging from the waist.
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
-      const petal = sphere(0.11, silver, 0.45, 1.9, 0.18, 14);
-      petal.position.set(Math.sin(a) * 0.12, -0.04, Math.cos(a) * 0.12);
-      petal.rotation.set(Math.cos(a) * 0.4, a, 0);
+    // Flowing skirt: overlapping pearl fins from the waist, longer at the back.
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const back = Math.max(0, -Math.cos(a));
+      const petal = sphere(0.16, i % 2 ? silver : deep, 0.42, 2.0 + back * 1.1, 0.16, 14);
+      petal.position.set(Math.sin(a) * 0.21, -0.2 - back * 0.1, Math.cos(a) * 0.21);
+      petal.rotation.set(Math.cos(a) * 0.35, a, 0);
       this.hips.add(petal);
     }
-    this.hips.add(this.seam(torus(0.1, 0.007, glow)));
+    this.hips.add(this.seam(torus(0.15, 0.009, glow)));
     (this.hips.children.at(-1) as Mesh).rotation.x = Math.PI / 2;
-    // Shield gauntlet on the character's left forearm: a curved crescent with a lit rim.
+    // Shield gauntlet: a big convex pearl plate strapped over the front of the forearm, lit rim.
     const arm = this.arms[0] as { l: Group };
-    const cres = shell(0.14, purple, {
-      phiStart: -0.9,
-      phiLen: 1.8,
-      thetaStart: Math.PI * 0.12,
-      thetaLen: Math.PI * 0.76,
-      sx: 0.5,
-      sy: 1.0,
-      sz: 1.0,
-    });
-    cres.rotation.y = Math.PI / 2 + Math.PI;
-    cres.position.set(0.045, -0.18, 0.02);
-    cres.material = purple;
-    (cres.material as Material).side = DoubleSide;
-    this.shieldArm.add(cres);
-    const rim = this.seam(torus(0.1, 0.008, glow, Math.PI * 1.5));
-    rim.rotation.set(0, Math.PI / 2, 0);
-    rim.position.set(0.075, -0.18, 0.02);
+    const plateMesh = sphere(0.3, purple, 0.62, 1.15, 0.2, 28);
+    plateMesh.position.set(0, -0.2, 0.1);
+    this.shieldArm.add(plateMesh);
+    const inner = sphere(0.27, deep, 0.58, 1.1, 0.19, 24);
+    inner.position.set(0, -0.2, 0.075);
+    this.shieldArm.add(inner);
+    const rim = this.seam(torus(0.3, 0.013, glow));
+    rim.scale.set(0.62, 1.15, 1);
+    rim.position.set(0, -0.2, 0.15);
     this.shieldArm.add(rim);
+    const boss = this.seam(sphere(0.05, glow, 1, 1, 0.5, 14));
+    boss.position.set(0, -0.2, 0.205);
+    this.shieldArm.add(boss);
     arm.l.add(this.shieldArm);
     // Lance-pistol, long and slender.
-    this.gun.add(at(capsule(0.018, 0.34, silver, 8), 0, 0, 0.17)).children[0]!.rotation.x =
+    this.gun.add(at(capsule(0.024, 0.4, silver, 8), 0, 0, 0.2)).children[0]!.rotation.x =
       Math.PI / 2;
-    this.gun.add(at(cyl(0.005, 0.005, 0.22, glow, 6), 0, 0.012, 0.42)).children[1]!.rotation.x =
+    this.gun.add(at(cyl(0.006, 0.006, 0.26, glow, 6), 0, 0.014, 0.5)).children[1]!.rotation.x =
       Math.PI / 2;
     this.seam(this.gun.children[1] as Mesh);
-    this.gun.add(at(capsule(0.015, 0.06, purple, 8), 0, -0.04, 0.0));
+    this.gun.add(at(capsule(0.02, 0.07, purple, 8), 0, -0.05, 0.0));
     this.torso.add(this.gun);
     this.finish();
   }
   protected hold(p: VaelPose): void {
     if (p === 'aim') {
-      this.torso.rotation.set(0.12, 0.3, 0);
+      this.torso.rotation.set(0.1, 0.3, 0);
       this.head.rotation.y = -0.3;
-      this.gun.position.set(-0.17, 0.5, 0.22);
+      this.gun.position.set(-0.22, 0.64, 0.28);
       this.gun.rotation.set(-0.02, 0, 0);
       this.arms[1]!.u.rotation.set(-1.45, 0, -0.1);
       this.arms[1]!.l.rotation.set(-0.15, 0, 0);
-      this.arms[0]!.u.rotation.set(-0.5, 0, -0.35);
-      this.arms[0]!.l.rotation.set(-1.4, 0, 0);
+      this.arms[0]!.u.rotation.set(-0.7, 0, 0.05);
+      this.arms[0]!.l.rotation.set(-0.7, 0, 0);
     } else {
-      this.torso.rotation.set(0.1, 0.0, 0);
+      this.torso.rotation.set(0.08, 0.0, 0);
       this.head.rotation.y = 0;
-      this.gun.position.set(-0.17, 0.3, 0.2);
+      this.gun.position.set(-0.22, 0.4, 0.26);
       this.gun.rotation.set(0.5, 0, 0);
       this.arms[1]!.u.rotation.set(-0.6, 0, -0.05);
       this.arms[1]!.l.rotation.set(-0.6, 0, 0);
-      this.arms[0]!.u.rotation.set(-0.35, 0, 0.2);
-      this.arms[0]!.l.rotation.set(-1.1, 0, 0);
+      this.arms[0]!.u.rotation.set(-0.5, 0, 0.1);
+      this.arms[0]!.l.rotation.set(-0.55, 0, 0);
     }
     if (p === 'downed') {
       this.gun.position.set(0.2, 0.05, 0.1);

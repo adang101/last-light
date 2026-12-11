@@ -1,14 +1,27 @@
 /** Fog of war and targeting helpers for the UI and the rules. */
+import { VISION_RANGE } from './constants';
 import { canSeeFrom } from './combat';
 import { activeSoldiers, getUnit } from './units';
 import type { BattleState, BattleUnit, Pos } from './types';
 
 /** visible[y][x]: tile is within vision range and line of sight of an active soldier. */
 export function getVisibleTiles(state: BattleState): boolean[][] {
-  const soldiers = activeSoldiers(state);
-  return state.grid.tiles.map((row, y) =>
-    row.map((_, x) => soldiers.some((s) => canSeeFrom(state, s.pos, { x, y }))),
-  );
+  const { width, height } = state.grid;
+  const out: boolean[][] = [];
+  for (let y = 0; y < height; y++) out.push(new Array<boolean>(width).fill(false));
+  for (const s of activeSoldiers(state)) {
+    const x0 = Math.max(0, s.pos.x - VISION_RANGE);
+    const x1 = Math.min(width - 1, s.pos.x + VISION_RANGE);
+    const y0 = Math.max(0, s.pos.y - VISION_RANGE);
+    const y1 = Math.min(height - 1, s.pos.y + VISION_RANGE);
+    for (let y = y0; y <= y1; y++) {
+      const row = out[y] as boolean[];
+      for (let x = x0; x <= x1; x++) {
+        if (!row[x] && canSeeFrom(state, s.pos, { x, y })) row[x] = true;
+      }
+    }
+  }
+  return out;
 }
 
 export function isTileVisible(state: BattleState, p: Pos): boolean {

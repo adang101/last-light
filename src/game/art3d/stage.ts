@@ -44,7 +44,7 @@ export const UNIT_MODEL_SCALE = 1.18;
 export class UnitStage {
   private readonly scene = new Scene();
   private readonly holder = new Group();
-  private readonly rig = createRig(0);
+  private readonly rig = createRig(0, { rim: 7, ambient: 0.9, neutral: true });
   private readonly catcher: Mesh;
   private readonly contact: Mesh;
   private readonly camera: ReturnType<typeof makeIsoCamera>;
@@ -96,6 +96,7 @@ export class UnitStage {
       bloom: this.o.bloom ? { strength: 0.5, radius: 0.5, threshold: 0.35 } : undefined,
       exposure: 1.05,
       shadows: true,
+      envIntensity: 1.1,
       seed,
     };
     return this.f.render(this.scene, camera, opts);

@@ -10,7 +10,7 @@
  *  - A fleeing Skitter runs from the squad and only shoots when cornered.
  * No randomness here: ties are broken by tile scan order and unit id.
  */
-import { AI } from './constants';
+import { AI, AI_SEARCH_RADIUS } from './constants';
 import { canSeeFrom, computeShot, averageDamage } from './combat';
 import {
   chebyshev,
@@ -20,7 +20,8 @@ import {
   inBounds,
   isWalkable,
   lineTiles,
-  neighbors8,
+  tileAt,
+  stepNeighbors,
 } from './grid';
 import { getReachableTiles } from './movement';
 import { activeSoldiers, livingEnemies } from './units';
@@ -38,8 +39,7 @@ export function distanceField(state: BattleState, from: Pos): number[][] {
   for (let i = 0; i < queue.length; i++) {
     const cur = queue[i] as Pos;
     const d = (field[cur.y] as number[])[cur.x] as number;
-    for (const n of neighbors8(grid, cur)) {
-      if (!inBounds(grid, n) || !isWalkable(grid, n)) continue;
+    for (const n of stepNeighbors(grid, cur)) {
       if ((field[n.y] as number[])[n.x] !== Infinity) continue;
       (field[n.y] as number[])[n.x] = d + 1;
       queue.push(n);
@@ -168,8 +168,8 @@ function distanceFromGoals(state: BattleState, goals: Pos[]): number[][] {
   for (let i = 0; i < queue.length; i++) {
     const cur = queue[i] as Pos;
     const d = (field[cur.y] as number[])[cur.x] as number;
-    for (const n of neighbors8(grid, cur)) {
-      if (!isWalkable(grid, n) || (field[n.y] as number[])[n.x] !== Infinity) continue;
+    for (const n of stepNeighbors(grid, cur)) {
+      if ((field[n.y] as number[])[n.x] !== Infinity) continue;
       (field[n.y] as number[])[n.x] = d + 1;
       queue.push(n);
     }
@@ -217,9 +217,82 @@ export function pickFleeTile(
   return best;
 }
 
+/**
+ * Free move a pod gets the moment it wakes: the reachable tile with the best cover against the squad
+ * (and the least incoming fire), giving up as little ground as possible. Null = staying is best.
+ * Deterministic: ties go to the first tile in scan order.
+ */
+export function pickScamperTile(
+  state: BattleState,
+  unit: BattleUnit,
+  soldiers: BattleUnit[],
+): Pos | null {
+  const near = soldiers.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
+  if (near.length === 0) return null;
+  const nearestDist = (p: Pos) =>
+    Math.min(...near.map((s) => Math.hypot(s.pos.x - p.x, s.pos.y - p.y)));
+  const startDist = nearestDist(unit.pos);
+  const score = (p: Pos) => {
+    let cover = 0;
+    for (const s of near) {
+      if (!canSeeFrom(state, s.pos, p)) {
+        cover += AI.scamperHalfCover * 0.75;
+        continue;
+      }
+      const c = getCoverAgainst(state.grid, p, s.pos).level;
+      cover += c === 'full' ? AI.scamperFullCover : c === 'half' ? AI.scamperHalfCover : 0;
+    }
+    let v = cover / near.length;
+    if (unit.defId === 'warden') v *= 1.4;
+    v -= AI.scamperGroundPenalty * Math.max(0, startDist - nearestDist(p));
+    v -= AI.scamperExposure * incomingFire(state, unit, p, near);
+    if (tileAt(state.grid, p) === 'hazard') v -= 50;
+    return v;
+  };
+  let best: Pos | null = null;
+  let bestScore = score(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, 1)) {
+    const sc = score(t);
+    if (sc > bestScore + 0.01) {
+      bestScore = sc;
+      best = { x: t.x, y: t.y };
+    }
+  }
+  return best;
+}
+
+/** Cheap advance used when no soldier is within the search radius: shortest walk toward the nearest one. */
+function approachDecision(
+  state: BattleState,
+  unit: BattleUnit,
+  soldiers: BattleUnit[],
+): EnemyDecision {
+  let nearest = soldiers[0] as BattleUnit;
+  for (const s of soldiers) {
+    if (distSq(s.pos, unit.pos) < distSq(nearest.pos, unit.pos)) nearest = s;
+  }
+  const field = distanceField(state, nearest.pos);
+  const at = (p: Pos) => (field[p.y] as number[])[p.x] as number;
+  let best: { to: Pos; dash: boolean } | null = null;
+  let bestD = at(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, unit.ap)) {
+    const d = at(t);
+    if (d < bestD) {
+      bestD = d;
+      best = { to: { x: t.x, y: t.y }, dash: t.apCost === 2 };
+    }
+  }
+  return best ? { kind: 'move', ...best } : { kind: 'hold' };
+}
+
 export function decideEnemy(state: BattleState, unit: BattleUnit): EnemyDecision {
-  const soldiers = activeSoldiers(state);
-  if (soldiers.length === 0 || unit.ap <= 0) return { kind: 'hold' };
+  const all = activeSoldiers(state);
+  if (all.length === 0 || unit.ap <= 0) return { kind: 'hold' };
+  // Only soldiers within the search radius are weighed in detail; a unit with none close just closes in.
+  const soldiers = all.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
+  if (soldiers.length === 0) {
+    return unit.fleeing ? { kind: 'hold' } : approachDecision(state, unit, all);
+  }
 
   if (unit.fleeing) {
     const flee = pickFleeTile(state, unit, soldiers, unit.ap);

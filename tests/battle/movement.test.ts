@@ -18,6 +18,11 @@ describe('movement', () => {
     soldiers: [{ classId: 'rifleman', pos: { x: 5, y: 5 } }],
     enemies: [{ defId: 'mote', pos: { x: 0, y: 0 }, active: false }],
   });
+  // Same board, but the enemy is already awake so walking toward it is not cut short by a reveal.
+  const s0 = scenario({
+    soldiers: [{ classId: 'rifleman', pos: { x: 5, y: 5 } }],
+    enemies: [{ defId: 'mote', pos: { x: 0, y: 0 } }],
+  });
 
   it('mobility 5 per move; diagonals cost 1.5; dash doubles the range', () => {
     const one = getReachableTiles(s, 's1', 1);
@@ -88,17 +93,17 @@ describe('movement', () => {
   });
 
   it('move costs 1 AP, dash 2; actions are validated, not thrown', () => {
-    const r = act(s, { type: 'move', unitId: 's1', to: { x: 5, y: 2 } });
+    const r = act(s0, { type: 'move', unitId: 's1', to: { x: 5, y: 2 } });
     expect(unit(r.state, 's1').pos).toEqual({ x: 5, y: 2 });
     expect(unit(r.state, 's1').ap).toBe(1);
     expect(eventsOfType(r.events, 'moved')[0]).toMatchObject({ from: { x: 5, y: 5 }, dash: false });
     // The input state is never mutated.
-    expect(unit(s, 's1').pos).toEqual({ x: 5, y: 5 });
+    expect(unit(s0, 's1').pos).toEqual({ x: 5, y: 5 });
     // A dash-only tile is rejected as a move.
-    const bad = applyAction(s, { type: 'move', unitId: 's1', to: { x: 9, y: 9 } });
+    const bad = applyAction(s0, { type: 'move', unitId: 's1', to: { x: 9, y: 9 } });
     expect(bad.ok).toBe(false);
     expect(bad.error?.key).toBe('battle.error.unreachable');
-    expect(bad.state).toBe(s);
+    expect(bad.state).toBe(s0);
     const d = act(s, { type: 'dash', unitId: 's1', to: { x: 9, y: 9 } });
     expect(unit(d.state, 's1').ap).toBe(0);
     expect(canPerform(d.state, { type: 'move', unitId: 's1', to: { x: 9, y: 8 } })).toMatchObject({

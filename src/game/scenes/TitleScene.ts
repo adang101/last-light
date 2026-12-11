@@ -29,6 +29,7 @@ export class TitleScene extends Phaser.Scene {
   private savedBattle: BattleState | null = null;
   private artSize = { w: 0, h: 0 };
   private ambience!: Ambience;
+  private scrim!: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('Title');
@@ -44,6 +45,8 @@ export class TitleScene extends Phaser.Scene {
         .setResolution(dpr);
 
     this.ambience = new Ambience(this, getReduceMotion(), 30);
+    // Dark holographic scrim behind the UI so the key art's squad stays clear of text.
+    this.scrim = this.add.graphics().setDepth(-1);
     this.title = text('#ffe2a8');
     this.title.setFontFamily(FONT_STENCIL).setOrigin(0.5, 0);
     this.title
@@ -161,9 +164,14 @@ export class TitleScene extends Phaser.Scene {
     this.ambience.resize(w, h);
     const portrait = h > w;
     const unit = Math.min(w, h);
-    const wrap = Math.min(w * 0.9, 680);
+    const hasArt = !!getArt().title?.();
+    // With 3D key art the UI lives in a panel (left on landscape, upper on portrait); the squad owns the rest.
+    const panelW = hasArt && !portrait ? Phaser.Math.Clamp(w * 0.4, 340, 640) : w;
+    const cx = hasArt && !portrait ? panelW / 2 + Math.max(16, w * 0.02) : w / 2;
+    const wrap = Math.min(panelW * 0.92, 680);
+    this.drawScrim(w, h, portrait, hasArt, panelW);
 
-    this.title.setFontSize(Math.round(Phaser.Math.Clamp(unit * 0.16, 40, 104)));
+    this.title.setFontSize(Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.16 : 0.13), 40, 104)));
     this.title.setWordWrapWidth(wrap);
     this.tagline.setFontSize(Math.round(Phaser.Math.Clamp(unit * 0.04, 14, 20)));
     this.tagline.setWordWrapWidth(wrap);
@@ -171,28 +179,74 @@ export class TitleScene extends Phaser.Scene {
     this.footer.setFontSize(12).setWordWrapWidth(w * 0.94);
     this.languageLabel.setFontSize(12);
 
-    const top = portrait ? h * 0.07 : h * 0.06;
-    this.title.setPosition(w / 2, top);
-    this.tagline.setPosition(w / 2, this.title.y + this.title.height - 14);
+    const top = portrait ? h * 0.05 : h * (hasArt ? 0.14 : 0.06);
+    this.title.setPosition(cx, top);
+    this.tagline.setPosition(cx, this.title.y + this.title.height - 14);
     const hasContinue = this.continueButton.visible;
-    const side = hasContinue && w >= 640;
-    const startY = h * (getArt().title?.() ? 0.4 : 0.68);
-    this.startButton.setPosition(side ? w / 2 - 120 : w / 2, startY);
-    this.continueButton.setPosition(side ? w / 2 + 120 : w / 2, side ? startY : startY + 62);
+    const side = hasContinue && panelW >= 560;
+    const startY = hasArt ? this.tagline.y + this.tagline.height + (portrait ? 56 : 70) : h * 0.68;
+    this.startButton.setPosition(side ? cx - 120 : cx, startY);
+    this.continueButton.setPosition(side ? cx + 120 : cx, side ? startY : startY + 62);
     const lastY = hasContinue && !side ? startY + 62 : startY;
-    this.status.setPosition(w / 2, lastY + 40);
-    this.motionButton.setPosition(w / 2, lastY + 68);
+    this.status.setPosition(cx, lastY + 40);
+    this.motionButton.setPosition(cx, lastY + 68);
 
-    const rowY = Math.max(h * 0.89, this.motionButton.y + 70);
-    this.languageLabel.setPosition(w / 2, rowY - 32);
+    const rowY = hasArt ? this.motionButton.y + 76 : Math.max(h * 0.89, this.motionButton.y + 70);
+    this.languageLabel.setPosition(cx, rowY - 32);
     const gap = 10;
     const buttons = [...this.langButtons.values()];
     const total = buttons.reduce((sum, b) => sum + b.width, 0) + gap * (buttons.length - 1);
-    let x = w / 2 - total / 2;
+    let x = cx - total / 2;
     for (const b of buttons) {
       b.setPosition(x + b.width / 2, rowY);
       x += b.width + gap;
     }
-    this.footer.setPosition(w / 2, h - 12 - this.footer.height / 2);
+    this.footer.setPosition(cx, h - 12 - this.footer.height / 2);
+    if (hasArt && portrait) this.footer.setVisible(false);
+    else this.footer.setVisible(true);
+  }
+
+  /** Left (landscape) or top (portrait) dark gradient with thin cyan corner brackets. */
+  private drawScrim(
+    w: number,
+    h: number,
+    portrait: boolean,
+    hasArt: boolean,
+    panelW: number,
+  ): void {
+    const g = this.scrim.clear();
+    if (!hasArt) return;
+    const steps = 40;
+    if (portrait) {
+      const ph = h * 0.62;
+      for (let i = 0; i < steps; i++) {
+        const a = 0.82 * (1 - i / steps) ** 1.6;
+        g.fillStyle(0x07060d, a).fillRect(0, (ph * i) / steps, w, ph / steps + 1);
+      }
+    } else {
+      const pw = panelW + w * 0.16;
+      for (let i = 0; i < steps; i++) {
+        const a = 0.8 * (1 - i / steps) ** 1.5;
+        g.fillStyle(0x07060d, a).fillRect((pw * i) / steps, 0, pw / steps + 1, h);
+      }
+      const x0 = w * 0.02;
+      const y0 = h * 0.08;
+      const x1 = panelW + x0 - 8;
+      const y1 = h * 0.92;
+      const L = 26;
+      g.lineStyle(2, 0x5fe8ff, 0.7);
+      for (const [x, y, sx, sy] of [
+        [x0, y0, 1, 1],
+        [x1, y0, -1, 1],
+        [x0, y1, 1, -1],
+        [x1, y1, -1, -1],
+      ] as const) {
+        g.beginPath()
+          .moveTo(x + sx * L, y)
+          .lineTo(x, y)
+          .lineTo(x, y + sy * L)
+          .strokePath();
+      }
+    }
   }
 }

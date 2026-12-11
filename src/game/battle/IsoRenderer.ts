@@ -9,8 +9,9 @@ import {
   type ReachableTile,
   type TileType,
 } from '../../shared/battle';
-import { drawFog, renderSkyVignette, type GroundArt } from '../art/envArt';
-import { getArt } from '../art/provider';
+import { drawFogRange, renderSkyVignette } from '../art/envArt';
+import { chunkCentre, type GroundChunkSet } from '../art/chunks';
+import { getArt, groundChunks } from '../art/provider';
 import { ctx2d, makeCanvas } from '../art/draw';
 import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
@@ -88,6 +89,7 @@ const DEPTH_FX = 20000;
 const BLUE = 0x4cb4ff;
 const BLUE_LIGHT = 0xa8dcff;
 const AMBER = 0xffb23e;
+const YELLOW = 0xffd83a;
 const RED = 0xff4a3d;
 const GREEN = 0x4ade80;
 
@@ -109,13 +111,19 @@ export class IsoRenderer {
 
   private grid: Grid | null = null;
   private visible: boolean[][] = [];
-  private readonly ground: Phaser.GameObjects.Image;
   private readonly overlay: Phaser.GameObjects.Graphics;
   private readonly overlayLow: Phaser.GameObjects.Graphics;
   private readonly pulse: Phaser.GameObjects.Graphics;
   private blocks: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
-  private groundKey = '';
-  private groundArt: GroundArt | null = null;
+  /** Ground chunks (see art/chunks.ts): one image each, with the fog of its own tiles baked in. */
+  private groundSet: GroundChunkSet | null = null;
+  private groundOff: (() => void) | null = null;
+  /** Flat dusty stand-in under the chunks, so tiles whose chunk is not baked yet never show sky. */
+  private groundHold: Phaser.GameObjects.Graphics | null = null;
+  private readonly groundImgs = new Map<
+    string,
+    { img: Phaser.GameObjects.Image; key: string; sig: string }
+  >();
   private fogSig = '';
   private backdropSize = { w: 0, h: 0 };
   private area = { x: 0, y: 0, w: 100, h: 100 };
@@ -127,15 +135,10 @@ export class IsoRenderer {
 
   constructor(private readonly scene: Phaser.Scene) {
     this.world = scene.add.container(0, 0);
-    this.ground = scene.add
-      .image(0, 0, '__DEFAULT')
-      .setOrigin(0, 0)
-      .setDepth(DEPTH_GROUND)
-      .setVisible(false);
     this.overlayLow = scene.add.graphics().setDepth(DEPTH_OVERLAY_LOW);
     this.overlay = scene.add.graphics().setDepth(DEPTH_OVERLAY);
     this.pulse = scene.add.graphics().setDepth(DEPTH_OVERLAY + 1);
-    this.world.add([this.ground, this.overlayLow, this.overlay, this.pulse]);
+    this.world.add([this.overlayLow, this.overlay, this.pulse]);
   }
 
   // ---------------------------------------------------------------- backdrop
@@ -177,7 +180,7 @@ export class IsoRenderer {
   }
 
   setVisibility(state: BattleState, visible: boolean[][]): void {
-    const rebuild = this.grid !== state.grid || this.groundKey === '';
+    const rebuild = this.grid !== state.grid || !this.groundSet;
     this.grid = state.grid;
     this.visible = visible;
     if (rebuild) this.redrawBoard();
@@ -191,9 +194,37 @@ export class IsoRenderer {
     const rot = this.rotation;
     const dims = this.dims;
     const tiles = grid.tiles as TileType[][];
-    this.groundArt = getArt().ground(tiles, rot, dims, tileHeight);
+    this.groundOff?.();
+    this.groundSet?.dispose();
+    for (const g of this.groundImgs.values()) {
+      g.img.destroy();
+      this.scene.textures.remove(g.key);
+    }
+    this.groundImgs.clear();
+    this.groundHold?.destroy();
+    {
+      const P = (x: number, y: number) => gridToScreen(x, y, 0, rot, dims);
+      const c = [P(0, 0), P(dims.w, 0), P(dims.w, dims.h), P(0, dims.h)];
+      const hold = this.scene.add.graphics().setDepth(DEPTH_GROUND - 1);
+      hold.fillStyle(0x2a1d1a, 1);
+      hold.fillPoints(
+        [c[0], c[1], c[2], c[3]].map((p) => new Phaser.Math.Vector2(p?.x, (p?.y ?? 0) + 26)),
+        true,
+      );
+      hold.fillStyle(0x6b4a3a, 1);
+      hold.fillPoints(
+        c.map((p) => new Phaser.Math.Vector2(p.x, p.y)),
+        true,
+      );
+      this.world.add(hold);
+      this.world.sendToBack(hold);
+      this.groundHold = hold;
+    }
+    const set = groundChunks(tiles, rot, dims, tileHeight);
+    this.groundSet = set;
+    this.groundOff = set.onReady(() => this.redrawFog(true));
+    set.want(this.view);
     this.fogSig = '';
-    this.ground.setVisible(true);
 
     for (const b of this.blocks) b.img.destroy();
     this.blocks = [];
@@ -255,39 +286,65 @@ export class IsoRenderer {
     { ox: number; oy: number; w: number; h: number; s: number }
   >();
 
-  private redrawFog(): void {
+  private redrawFog(chunkLanded = false): void {
     if (!this.grid) return;
     for (const b of this.blocks) {
       const vis = this.visible[b.y]?.[b.x] ?? true;
       if (vis) b.img.clearTint();
       else b.img.setTint(0x7a82a8);
     }
-    // Fog is baked into the single ground texture (no extra full-board quad per frame), and only
-    // rebuilt when what is visible (or the rotation) actually changed.
-    const art = this.groundArt;
-    if (!art) return;
+    // Fog is baked into each ground chunk's texture (no extra full-board quad per frame); a chunk is
+    // recomposed only when the visibility of its own tiles (or the rotation) changed, or it just landed.
+    const set = this.groundSet;
+    if (!set) return;
     const sig = `${this.rotation}|${this.visible.map((r) => r.map((v) => (v ? 1 : 0)).join('')).join('/')}`;
-    if (sig === this.fogSig) return;
+    if (sig === this.fogSig && !chunkLanded) return;
     this.fogSig = sig;
-    let canvas = art.canvas;
-    if (this.visible.some((row) => row.some((v) => !v))) {
-      canvas = makeCanvas(art.canvas.width, art.canvas.height);
-      const ctx = ctx2d(canvas);
-      ctx.drawImage(art.canvas, 0, 0);
-      ctx.scale(art.scale, art.scale);
-      ctx.translate(-art.x, -art.y);
-      drawFog(ctx, this.visible, this.rotation, this.dims, (x, y) =>
-        this.heightAt(x, y) > 0 && this.grid?.tiles[y]?.[x] === 'high' ? this.heightAt(x, y) : 0,
-      );
+    const anyHidden = this.visible.some((row) => row.some((v) => !v));
+    for (const c of set.chunks) {
+      const art = c.art;
+      if (!art) continue;
+      let bits = '';
+      if (anyHidden)
+        for (let y = c.y0; y < c.y1; y++)
+          for (let x = c.x0; x < c.x1; x++) bits += (this.visible[y]?.[x] ?? true) ? '1' : '0';
+      const csig = `${this.rotation}|${bits}`;
+      const have = this.groundImgs.get(c.id);
+      if (have && have.sig === csig) continue;
+      let canvas = art.canvas;
+      if (bits.includes('0')) {
+        canvas = makeCanvas(art.canvas.width, art.canvas.height);
+        const ctx = ctx2d(canvas);
+        ctx.drawImage(art.canvas, 0, 0);
+        ctx.scale(art.scale, art.scale);
+        ctx.translate(-art.x, -art.y);
+        drawFogRange(ctx, this.visible, this.rotation, this.dims, c, (x, y) =>
+          this.heightAt(x, y) > 0 && this.grid?.tiles[y]?.[x] === 'high' ? this.heightAt(x, y) : 0,
+        );
+      }
+      const gkey = `ground_${++this.seq}`;
+      putCanvas(this.scene, gkey, canvas);
+      // Far chunks draw first so a near chunk's raised clutter is never covered by a far one's ground.
+      const order = chunkCentre(this.rotation, this.dims, c).y * 1e-4;
+      if (have) {
+        have.img
+          .setTexture(gkey)
+          .setScale(1 / art.scale)
+          .setPosition(art.x, art.y);
+        this.scene.textures.remove(have.key);
+        have.key = gkey;
+        have.sig = csig;
+      } else {
+        const img = this.scene.add
+          .image(art.x, art.y, gkey)
+          .setOrigin(0, 0)
+          .setScale(1 / art.scale)
+          .setDepth(DEPTH_GROUND + order);
+        this.world.add(img);
+        this.world.sendToBack(img);
+        this.groundImgs.set(c.id, { img, key: gkey, sig: csig });
+      }
     }
-    const gkey = `ground_${++this.seq}`;
-    putCanvas(this.scene, gkey, canvas);
-    this.ground
-      .setTexture(gkey)
-      .setScale(1 / art.scale)
-      .setPosition(art.x, art.y);
-    if (this.groundKey) this.scene.textures.remove(this.groundKey);
-    this.groundKey = gkey;
   }
 
   // ---------------------------------------------------------------- units
@@ -446,6 +503,7 @@ export class IsoRenderer {
     if (this.zoomLevel === 1) {
       this.view = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
     }
+    this.groundSet?.want(this.view);
     this.world.setScale(s);
     this.world.setPosition(
       this.area.x + this.area.w / 2 - this.view.x * s,
@@ -511,9 +569,9 @@ export class IsoRenderer {
       const d = diamondAt(r, 0.04);
       if (r.apCost === 1) this.fillPoly(low, d, BLUE, 0.2);
       else {
-        this.fillPoly(low, d, AMBER, 0.14);
-        // Diagonal hatch so dash tiles differ from move tiles by more than colour.
-        low.lineStyle(1, AMBER, 0.4);
+        this.fillPoly(low, d, YELLOW, 0.11);
+        // Fine hatch so dash tiles differ from move tiles by more than colour.
+        low.lineStyle(1, YELLOW, 0.3);
         for (const f of [0.34, 0.67]) {
           const a = lerp(d[0] as Vec2, d[3] as Vec2, f);
           const b = lerp(d[1] as Vec2, d[2] as Vec2, f);
@@ -521,7 +579,7 @@ export class IsoRenderer {
         }
       }
     }
-    if (dash.size > 0) this.regionOutline(low, either, AMBER, true);
+    if (dash.size > 0) this.regionOutline(low, either, YELLOW, false);
     if (move.size > 0) this.regionOutline(low, move, BLUE, false);
 
     if (m.path && m.path.length > 0) this.drawPath(g, m.path);
@@ -549,6 +607,11 @@ export class IsoRenderer {
   }
 
   /** Edges of a tile set that border tiles outside the set, stroked with a soft glow. */
+  private isCoverTile(x: number, y: number): boolean {
+    const t = this.grid?.tiles[y]?.[x];
+    return t === 'half' || t === 'full' || t === 'destructible';
+  }
+
   private regionOutline(
     g: Phaser.GameObjects.Graphics,
     set: Set<string>,
@@ -562,10 +625,12 @@ export class IsoRenderer {
       const y = Number(ys);
       const z = this.tileTopZ({ x, y });
       const P = (gx: number, gy: number) => this.toWorld(gx, gy, z);
-      if (!set.has(key(x, y - 1))) segs.push([P(x, y), P(x + 1, y)]);
-      if (!set.has(key(x + 1, y))) segs.push([P(x + 1, y), P(x + 1, y + 1)]);
-      if (!set.has(key(x, y + 1))) segs.push([P(x, y + 1), P(x + 1, y + 1)]);
-      if (!set.has(key(x - 1, y))) segs.push([P(x, y), P(x, y + 1)]);
+      // Range boundary only: an edge against a cover block is not a boundary (no outline round every crate).
+      const edge = (nx: number, ny: number) => !set.has(key(nx, ny)) && !this.isCoverTile(nx, ny);
+      if (edge(x, y - 1)) segs.push([P(x, y), P(x + 1, y)]);
+      if (edge(x + 1, y)) segs.push([P(x + 1, y), P(x + 1, y + 1)]);
+      if (edge(x, y + 1)) segs.push([P(x, y + 1), P(x + 1, y + 1)]);
+      if (edge(x - 1, y)) segs.push([P(x, y), P(x, y + 1)]);
     }
     const stroke = (w: number, a: number, c: number) => {
       g.lineStyle(w, c, a);
@@ -574,9 +639,9 @@ export class IsoRenderer {
         else g.lineBetween(p.x, p.y, q.x, q.y);
       }
     };
-    stroke(7, 0.16, color);
-    stroke(3.6, 0.4, color);
-    stroke(1.8, 1, color === BLUE ? BLUE_LIGHT : 0xffe2a8);
+    stroke(6, 0.12, color);
+    stroke(2.8, 0.34, color);
+    stroke(1.2, 1, color === BLUE ? BLUE_LIGHT : 0xfff0a8);
   }
 
   private drawPath(g: Phaser.GameObjects.Graphics, path: Pos[]): void {

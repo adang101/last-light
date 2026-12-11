@@ -12,11 +12,25 @@ import {
   canSeeFrom,
   getAvailableActions,
   getReachableTiles,
-  lineTiles,
 } from '../../src/shared/battle';
+import { getKnownCoverEdges } from '../../src/shared/battle';
 import type { Action, BattleState, BattleUnit, Pos } from '../../src/shared/battle';
+import { awakeEnemies, fieldFrom, knownEnemies, squadFrontierField } from './knowledge';
 
 const SHOT_W = 4;
+// Exploration (nothing known to fight): pull toward the frontier and prefer ending a hop in cover.
+const EXPLORE_W = 1.0;
+const COHESION_W = 2.5;
+const DASH_WHEN_EXPLORING = true;
+/** Dashing blind gives up overwatch and cover; it must beat two hops by this much. */
+const DASH_COST = 1.5;
+/** Soldiers may stray this far from the squad's middle before cohesion pulls them back. */
+const COHESION_SLACK = 4;
+/** A known awake enemy this close (tiles) that is out of sight is hunted instead of exploring. */
+const HUNT_RADIUS = 16;
+const EXPLORE_COVER = 2.2;
+/** Value of covering the squad with overwatch after a soldier's hop (bounding overwatch). */
+const EXPLORE_OVERWATCH = 1.0;
 const W_EXPO = 0.6;
 const THREAT: Record<string, number> = { mote: 0.8, skitter: 1, warden: 1.6 };
 const key = (p: Pos) => `${p.x},${p.y}`;
@@ -96,17 +110,9 @@ function exposureAt(
   let open = 0;
   let hunker = 0;
   let woken = 0;
-  const path = lineTiles(from, t);
   for (const pod of state.pods) {
-    if (!pod.active) {
-      // Moving here would wake it if any member is in sight anywhere along the way.
-      const wakes = pod.unitIds.some((id) => {
-        const u = state.units.find((x) => x.id === id)!;
-        return u.status !== 'dead' && path.some((p) => canSeeFrom(state, p, u.pos));
-      });
-      if (!wakes) continue;
-      woken++;
-    }
+    // Only pods the squad has found count: a sleeping pod it has not seen is unknown to it.
+    if (!pod.active) continue;
     const e = podExposure(state, pod.id, template, t);
     open += e.open;
     hunker += e.hunker;
@@ -148,12 +154,23 @@ export function nextTacticalAction(state: BattleState): Action | null {
   const soldiers = state.units.filter((u) => u.team === 'player' && u.status === 'active');
   const acting = soldiers.filter((s) => s.ap > 0);
   if (acting.length === 0) return null;
-  const enemies = state.units.filter((u) => u.team === 'enemy' && u.status !== 'dead');
-  const awakeEnemies = enemies.filter((e) => state.pods.find((p) => p.id === e.podId)?.active);
+  const enemies = knownEnemies(state);
+  const awake = awakeEnemies(state);
+  let frontier: number[][] | null = null;
+  let huntField: number[][] | null = null;
+  const frontierAt = (p: Pos) => {
+    frontier ??= squadFrontierField(state);
+    return (frontier[p.y] as number[])[p.x] as number;
+  };
+  const coverAt = (p: Pos) => {
+    const e = Object.values(getKnownCoverEdges(state, p));
+    return e.includes('full') ? 1 : e.includes('half') ? 0.6 : 0;
+  };
   const template = soldiers[0] as BattleUnit;
   const engaged = enemies.some((e) => soldiers.some((s) => canSeeFrom(state, s.pos, e.pos)));
   let best: Candidate | null = null;
   const consider = (score: number, action: Action) => {
+    if (process.env.DBGBOT) console.log(score.toFixed(2), JSON.stringify(action));
     if (!best || score > best.score) best = { score, action };
   };
 
@@ -196,23 +213,32 @@ export function nextTacticalAction(state: BattleState): Action | null {
       for (const t of getReachableTiles(state, s.id, 1)) tiles.push({ pos: t, moved: true });
     }
     // nearest enemy pod member (for the advance term)
-    const nearestEnemy = (p: Pos) =>
-      enemies.length
-        ? Math.min(...enemies.map((e) => Math.hypot(e.pos.x - p.x, e.pos.y - p.y)))
-        : 0;
+    // Walking distance (around walls) to the nearest awake enemy.
+    huntField ??= fieldFrom(
+      state,
+      awake.map((e) => e.pos),
+    );
+    const nearestEnemy = (p: Pos) => (huntField as number[][])[p.y]![p.x] as number;
+    const hunting = awake.length > 0 && nearestEnemy(s.pos) <= HUNT_RADIUS;
     const allies = soldiers.filter((a) => a.id !== s.id);
 
     for (const { pos, moved } of tiles) {
       const apAfter = s.ap - (moved ? 1 : 0);
       const ex = exposureAt(state, template, s.pos, pos);
-      const wakeCost = ex.woken * (awakeEnemies.length > 0 ? 16 : 3);
+      const wakeCost = ex.woken * (awake.length > 0 ? 16 : 3);
       const danger = (e: number) => e + Math.max(0, e - s.hp * 0.6) * 1.5;
       // Positional terms.
       let positional = 0;
-      if (!engaged) positional -= 0.9 * nearestEnemy(pos);
+      if (!engaged) {
+        if (hunting) positional -= EXPLORE_W * nearestEnemy(pos);
+        else positional -= EXPLORE_W * frontierAt(pos);
+        // Creep cover to cover, bounding forward one hop at a time.
+        positional += EXPLORE_COVER * coverAt(pos);
+      }
       if (allies.length) {
-        const far = Math.min(...allies.map((a) => Math.hypot(a.pos.x - pos.x, a.pos.y - pos.y)));
-        positional -= 1.2 * Math.max(0, far - 3);
+        const mx = allies.reduce((n, a) => n + a.pos.x, 0) / allies.length;
+        const my = allies.reduce((n, a) => n + a.pos.y, 0) / allies.length;
+        positional -= COHESION_W * Math.max(0, Math.hypot(mx - pos.x, my - pos.y) - COHESION_SLACK);
       }
       const finish = (finalValue: number, exposure: number, first: Action | null, w = 1) => {
         const wExpo = engaged ? W_EXPO : W_EXPO * 0.4;
@@ -231,7 +257,11 @@ export function nextTacticalAction(state: BattleState): Action | null {
           consider(9 - 0.3 * danger(ex.open), { type: 'reload', unitId: s.id });
         }
         // Overwatch: worth more the more awake enemies could walk into view.
-        const owValue = engaged ? 3 + Math.min(2, awakeEnemies.length * 0.4) : 0.8;
+        const owValue = engaged
+          ? 3 + Math.min(2, awake.length * 0.4)
+          : !hunting && s.ap === 1
+            ? EXPLORE_OVERWATCH
+            : 0.8;
         if (canShoot) finish(owValue, ex.open, { type: 'overwatch', unitId: s.id });
         if (engaged) finish(0.8, ex.hunker, { type: 'hunker', unitId: s.id });
         if (moved && apAfter >= 1) {
@@ -246,7 +276,24 @@ export function nextTacticalAction(state: BattleState): Action | null {
         });
       }
     }
-    if (s.ammo !== null && s.ammo <= 1 && get('reload') && awakeEnemies.length === 0)
+    // Nothing known nearby: cross open ground quickly with a dash (the squad stays together).
+    if (!engaged && s.ap >= 2) {
+      const hunting2 = awake.length > 0;
+      if (!hunting2 && DASH_WHEN_EXPLORING) {
+        for (const t of getReachableTiles(state, s.id, 2)) {
+          if (t.apCost !== 2) continue;
+          const mx = allies.length ? allies.reduce((n, a) => n + a.pos.x, 0) / allies.length : t.x;
+          const my = allies.length ? allies.reduce((n, a) => n + a.pos.y, 0) / allies.length : t.y;
+          const score =
+            -EXPLORE_W * frontierAt(t) +
+            EXPLORE_COVER * coverAt(t) -
+            COHESION_W * Math.max(0, Math.hypot(mx - t.x, my - t.y) - COHESION_SLACK) -
+            DASH_COST;
+          consider(score, { type: 'dash', unitId: s.id, to: { x: t.x, y: t.y } });
+        }
+      }
+    }
+    if (s.ammo !== null && s.ammo <= 1 && get('reload') && awake.length === 0)
       consider(4, { type: 'reload', unitId: s.id });
   }
   return (best as Candidate | null)?.action ?? null;

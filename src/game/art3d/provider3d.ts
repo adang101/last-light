@@ -5,12 +5,16 @@
  */
 import type Phaser from 'phaser';
 import type { TileType } from '../../shared/battle';
-import { groundBounds, type BlockArt, type GroundArt } from '../art/envArt';
+import type { BlockArt, GroundArt } from '../art/envArt';
 import type { ArtProvider, Pose, ShieldArt, UnitArt } from '../art/provider';
 import { facingIndex } from '../art/provider';
 import { ART_KINDS, type ArtKind } from '../art/unitArt';
 import type { GridDims, Rotation } from '../battle/iso';
-import { OBJECT_FRAME, bakeGround, bakeObject, type ObjectImage } from './board';
+import { OBJECT_FRAME, bakeGround, bakeGroundChunk, bakeObject, type ObjectImage } from './board';
+import { chunkCentre, chunkFootprint, type GroundChunk, type GroundChunkSet } from '../art/chunks';
+import { gridToScreen } from '../battle/iso';
+import { PX_PER_UNIT_V } from './camera';
+import { SLAB_DEPTH } from './models/terrain';
 import {
   FACINGS,
   DOWNED_FACINGS,
@@ -37,7 +41,7 @@ import { bakeTitle } from './title3d';
 import { Foundry, webglAvailable } from './foundry';
 import { MaterialLib } from './materials';
 import { UNIT_FRAME } from './stage';
-import { alongOf, variantFor } from './shared';
+import { alongOf, chunkSignature, planChunks, variantFor, type ChunkRect } from './shared';
 
 export interface InitOptions {
   mapId: string;
@@ -45,6 +49,8 @@ export interface InitOptions {
   dims: GridDims;
   kinds: ArtKind[];
   dpr: number;
+  /** Tile the squad starts near: chunks around it bake first. */
+  focus?: { x: number; y: number };
   /** Viewport in CSS px, used to pick the title key-art size class. */
   viewport?: { w: number; h: number };
   /** 0..1 */
@@ -58,6 +64,8 @@ export interface BakeReport {
   frames: number;
   /** Milliseconds per phase: units, shields, board, cover. */
   parts: Record<string, number>;
+  /** Ground chunks baked (not read from the cache) so far. */
+  chunks?: number;
 }
 
 /** A foundry + material library that is created on demand and torn down after a quiet period. */
@@ -90,6 +98,9 @@ class Workshop {
   }
 }
 
+/** Chunks baked before the game opens, however big the map. */
+const BOOT_CHUNKS = 4;
+
 export class Provider3D implements ArtProvider {
   readonly mode = '3d' as const;
   readonly report: BakeReport = { ms: 0, fromCache: 0, baked: 0, frames: 0, parts: {} };
@@ -102,6 +113,10 @@ export class Provider3D implements ArtProvider {
   private mapId: string;
   private pendingAim: { kind: ArtKind; build: AtlasBuild; key: string }[] = [];
   private aimReady = new Set<ArtKind>();
+  /** Baked ground chunks by `rot|chunk signature`, least recently used first. */
+  private chunkArt = new Map<string, GroundArt>();
+  private focusTile: { x: number; y: number } | null = null;
+  private chunkSets: ChunkSet[] = [];
 
   constructor(
     private readonly game: Phaser.Game,
@@ -158,6 +173,74 @@ export class Provider3D implements ArtProvider {
     return g;
   }
 
+  /**
+   * The ground as chunks of at most 8x8 tiles. Each chunk is looked up in memory, then the persistent
+   * cache, then baked, one per tick, nearest the camera first; the renderer shows each as it lands.
+   */
+  groundChunks(tiles: TileType[][], rot: Rotation, dims: GridDims): GroundChunkSet {
+    const plan = planChunks(dims.w, dims.h);
+    // Large maps keep only the current rotation's chunks in memory.
+    if (plan.length > 12) {
+      for (const old of this.chunkSets) if (old.rot !== rot) old.dispose();
+      this.chunkSets = this.chunkSets.filter((c) => c.rot === rot);
+    }
+    const set = new ChunkSet(this, tiles, rot, dims, plan);
+    this.chunkSets.push(set);
+    const f = this.focusTile ?? { x: dims.w / 2, y: dims.h / 2 };
+    set.focus(chunkCentreOfTile(rot, dims, f));
+    set.start();
+    return set;
+  }
+
+  /** Internal: chunk image lookup / insert with an LRU cap. */
+  chunkGet(key: string): GroundArt | null {
+    const a = this.chunkArt.get(key);
+    if (a) {
+      this.chunkArt.delete(key);
+      this.chunkArt.set(key, a);
+    }
+    return a ?? null;
+  }
+  chunkPut(key: string, art: GroundArt): void {
+    this.chunkArt.set(key, art);
+    while (this.chunkArt.size > 40) {
+      const first = this.chunkArt.keys().next().value as string;
+      this.chunkArt.delete(first);
+    }
+  }
+  /** Bake one chunk synchronously (cache first is async, so callers try `chunkFromCache` before). */
+  bakeChunk(
+    tiles: TileType[][],
+    rot: Rotation,
+    dims: GridDims,
+    c: ChunkRect,
+    key: string,
+  ): GroundArt {
+    const { f, lib } = this.shop.get();
+    const img = bakeGroundChunk(f, lib, tiles, rot, dims, this.scale, c);
+    this.chunkPut(key, img);
+    this.report.chunks = (this.report.chunks ?? 0) + 1;
+    void cachePut(artKey({ map: this.mapId, dpr: this.dpr, what: `gchunk:${key}` }), img.canvas);
+    return img;
+  }
+  async chunkFromCache(
+    rot: Rotation,
+    dims: GridDims,
+    c: ChunkRect,
+    key: string,
+  ): Promise<GroundArt | null> {
+    const hit = await cacheGet(artKey({ map: this.mapId, dpr: this.dpr, what: `gchunk:${key}` }));
+    if (!hit) return null;
+    const fp = chunkFootprint(rot, dims, c, SLAB_DEPTH * PX_PER_UNIT_V + 2);
+    const art = { canvas: hit, scale: hit.width / fp.rect.w, x: fp.rect.x, y: fp.rect.y };
+    this.chunkPut(key, art);
+    this.report.fromCache++;
+    return art;
+  }
+  get workshop(): Workshop {
+    return this.shop;
+  }
+
   block(type: TileType, variant: number, x: number, y: number, rot: Rotation): BlockArt {
     const along = alongOf(x, y);
     const k = `${type}|${variant}|${along}|${rot}`;
@@ -178,7 +261,6 @@ export class Provider3D implements ArtProvider {
     void cachePrune();
     const kinds = opts.kinds;
     const progress = new Progress(opts.onProgress);
-    const sig = gridSignature(opts.tiles);
 
     // 1. Look in the cache for everything first (parallel).
     const unitKeys = new Map(
@@ -188,22 +270,20 @@ export class Provider3D implements ArtProvider {
     const shieldKeys = new Map(
       sizes.map((s) => [s, artKey({ map: opts.mapId, dpr: opts.dpr, what: `shield:${s}` })]),
     );
-    const groundKey = artKey({ map: opts.mapId, dpr: opts.dpr, what: `ground:${sig}:r0` });
     const covers = coverCombos(opts.tiles, 0);
     const objKeys = covers.map((c) =>
       artKey({ map: opts.mapId, dpr: opts.dpr, what: `obj:${c.type}:${c.variant}:${c.along}:r0` }),
     );
-    const [unitHits, shieldHits, groundHit, objHits] = await Promise.all([
+    const [unitHits, shieldHits, objHits] = await Promise.all([
       Promise.all(kinds.map((k) => cacheGet(unitKeys.get(k) as string))),
       Promise.all(sizes.map((s) => cacheGet(shieldKeys.get(s) as string))),
-      cacheGet(groundKey),
       Promise.all(objKeys.map((k) => cacheGet(k))),
     ]);
 
     const todoFrames =
       kinds.filter((_, i) => !unitHits[i]).length * FRAMES_PER_KIND +
       sizes.filter((_, i) => !shieldHits[i]).length +
-      (groundHit ? 0 : 1) +
+      Math.min(BOOT_CHUNKS, planChunks(opts.dims.w, opts.dims.h).length) +
       objHits.filter((h) => !h).length;
     progress.total = Math.max(1, todoFrames);
     progress.report();
@@ -246,18 +326,12 @@ export class Provider3D implements ArtProvider {
       this.registerShield(size, c);
     }
     lap('shields');
-    // 4. Board rotation 0 + its cover sprites; other rotations are prebaked in the background.
-    if (groundHit) {
-      this.report.fromCache++;
-      this.grounds.set(`${sig}|0`, groundFromCanvas(groundHit, opts.dims, 0));
-    } else {
-      const { f, lib } = this.shop.get();
-      const img = bakeGround(f, lib, opts.tiles, 0, opts.dims, this.scale);
-      this.grounds.set(`${sig}|0`, img);
-      this.report.baked++;
-      stores.push(cachePut(groundKey, img.canvas));
-      await progress.step();
-    }
+    // 4. Board: only the chunks around the squad's start bake before the game opens (bounded by
+    //    BOOT_CHUNKS whatever the map size); the rest follow in the background, nearest first.
+    this.focusTile = opts.focus ?? { x: opts.dims.w / 2, y: opts.dims.h / 2 };
+    const bootSet = this.groundChunks(opts.tiles, 0, opts.dims) as ChunkSet;
+    await bootSet.bakeNearest(BOOT_CHUNKS, () => progress.step());
+    this.report.baked += Math.min(BOOT_CHUNKS, bootSet.chunks.length);
     lap('ground');
     for (let i = 0; i < covers.length; i++) {
       const c = covers[i] as CoverCombo;
@@ -321,11 +395,18 @@ export class Provider3D implements ArtProvider {
     this.shop.releaseSoon(800);
   }
 
-  /** Bake the other three rotations (board + cover) one item per tick while the player is busy. */
+  /**
+   * Small boards bake the other three rotations (chunks, then cover) while the player is busy; big
+   * boards bake a rotation's chunks only when the camera turns to it (nearest the view first).
+   */
   private async prebake(tiles: TileType[][], dims: GridDims): Promise<void> {
+    const small = planChunks(dims.w, dims.h).length <= 4;
     for (const rot of [1, 2, 3] as Rotation[]) {
       await tick();
-      this.ground(tiles, rot, dims);
+      if (small) {
+        const set = this.groundChunks(tiles, rot, dims) as ChunkSet;
+        await set.whenDone();
+      }
       for (const c of coverCombos(tiles, rot)) {
         await tick();
         this.block(c.type, c.variant, c.x, c.y, rot);
@@ -385,6 +466,8 @@ export class Provider3D implements ArtProvider {
   }
 
   dispose(): void {
+    for (const c of this.chunkSets) c.dispose();
+    this.chunkSets = [];
     this.shop.dispose();
   }
 }
@@ -423,12 +506,6 @@ function toBlock(o: ObjectImage): BlockArt {
   return { canvas: o.canvas, scale: s, ox: o.ox / o.scale, oy: o.oy / o.scale };
 }
 
-function groundFromCanvas(canvas: HTMLCanvasElement, dims: GridDims, rot: Rotation): GroundArt {
-  // Rebuild the world-px origin exactly as the baker computed it.
-  const gb = groundBounds(rot, dims, 1);
-  return { canvas, scale: canvas.width / (gb.maxX - gb.minX), x: gb.minX, y: gb.minY };
-}
-
 class Progress {
   done = 0;
   total = 1;
@@ -458,3 +535,124 @@ export async function init3d(
 }
 
 export { ART_KINDS };
+
+function chunkCentreOfTile(
+  rot: Rotation,
+  dims: GridDims,
+  t: { x: number; y: number },
+): { x: number; y: number } {
+  return gridToScreen(t.x + 0.5, t.y + 0.5, 0, rot, dims);
+}
+
+/** One rotation's chunk images for one grid; fills in lazily, nearest the camera first. */
+class ChunkSet implements GroundChunkSet {
+  readonly chunks: GroundChunk[];
+  private readonly keys: string[];
+  private readonly plan: ChunkRect[];
+  private readonly listeners = new Set<(c: GroundChunk) => void>();
+  private centre = { x: 0, y: 0 };
+  private timer = 0;
+  private running = false;
+  private disposed = false;
+  private waiters: (() => void)[] = [];
+
+  constructor(
+    private readonly p: Provider3D,
+    private readonly tiles: TileType[][],
+    readonly rot: Rotation,
+    private readonly dims: GridDims,
+    plan: ChunkRect[],
+  ) {
+    this.plan = plan;
+    this.chunks = plan.map((c) => ({ ...c, id: `${c.cx},${c.cy}`, art: null }));
+    this.keys = plan.map((c) => `${rot}|${chunkSignature(tiles, c)}`);
+  }
+
+  focus(pt: { x: number; y: number }): void {
+    this.centre = pt;
+  }
+  want(pt: { x: number; y: number }): void {
+    this.centre = pt;
+    if (this.pending().length > 0) this.schedule();
+  }
+  onReady(cb: (c: GroundChunk) => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+  dispose(): void {
+    this.disposed = true;
+    clearTimeout(this.timer);
+    this.listeners.clear();
+    this.finish();
+  }
+
+  /** Hand over everything already in memory; queue the rest. */
+  start(): void {
+    for (let i = 0; i < this.chunks.length; i++) {
+      const art = this.p.chunkGet(this.keys[i] as string);
+      if (art) (this.chunks[i] as GroundChunk).art = art;
+    }
+    if (this.pending().length > 0) this.schedule();
+  }
+
+  private pending(): number[] {
+    const out: number[] = [];
+    this.chunks.forEach((c, i) => {
+      if (!c.art) out.push(i);
+    });
+    const d = (i: number) => {
+      const q = chunkCentre(this.rot, this.dims, this.plan[i] as ChunkRect);
+      return Math.hypot(q.x - this.centre.x, q.y - this.centre.y);
+    };
+    return out.sort((a, b) => d(a) - d(b));
+  }
+
+  /** Bake the nearest `n` chunks now (boot): memory, then cache, then render. */
+  async bakeNearest(n: number, step?: () => Promise<void>): Promise<void> {
+    for (const i of this.pending().slice(0, n)) {
+      await this.resolve(i, true);
+      await step?.();
+    }
+  }
+
+  private async resolve(i: number, emit: boolean): Promise<void> {
+    const c = this.chunks[i] as GroundChunk;
+    if (c.art || this.disposed) return;
+    const key = this.keys[i] as string;
+    const plan = this.plan[i] as ChunkRect;
+    let art = this.p.chunkGet(key) ?? (await this.p.chunkFromCache(this.rot, this.dims, plan, key));
+    if (!art) art = this.p.bakeChunk(this.tiles, this.rot, this.dims, plan, key);
+    c.art = art;
+    if (emit) for (const cb of this.listeners) cb(c);
+  }
+
+  private schedule(): void {
+    if (this.running || this.disposed) return;
+    this.running = true;
+    this.p.workshop.holds++;
+    const tickOnce = async (): Promise<void> => {
+      const next = this.pending()[0];
+      if (next === undefined || this.disposed) {
+        this.running = false;
+        this.p.workshop.holds--;
+        this.p.workshop.releaseSoon(800);
+        this.finish();
+        return;
+      }
+      await this.resolve(next, true);
+      this.timer = window.setTimeout(() => void tickOnce(), 0);
+    };
+    this.timer = window.setTimeout(() => void tickOnce(), 0);
+  }
+
+  whenDone(): Promise<void> {
+    if (this.pending().length === 0 || this.disposed) return Promise.resolve();
+    this.schedule();
+    return new Promise((r) => this.waiters.push(r));
+  }
+  private finish(): void {
+    const w = this.waiters;
+    this.waiters = [];
+    for (const r of w) r();
+  }
+}

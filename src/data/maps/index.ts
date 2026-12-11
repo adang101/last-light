@@ -1,5 +1,6 @@
 import type { MapDef } from '../../shared/battle/types';
 import { M1_SKIRMISH } from './m1_skirmish';
+import { M1_SKIRMISH_SMALL } from './m1_skirmish_small';
 
-export const MAPS: readonly MapDef[] = [M1_SKIRMISH];
-export { M1_SKIRMISH };
+export const MAPS: readonly MapDef[] = [M1_SKIRMISH, M1_SKIRMISH_SMALL];
+export { M1_SKIRMISH, M1_SKIRMISH_SMALL };

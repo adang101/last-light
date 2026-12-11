@@ -1,55 +1,55 @@
 import type { MapDef } from '../../shared/battle/types';
+import { defineMap } from './ascii';
 
 /**
- * M1 skirmish, 10x10. Legend: `.` open, `h` half cover, `F` full cover, `^` high ground,
- * `~` hazard, `D` destructible. y grows downward; the squad starts on the bottom row.
- * Pods start beyond vision range (8) of every spawn so they wake only when scouted.
+ * M1 skirmish, 24x24 (legend in src/data/maps/ascii.ts). The squad drops into a walled landing pocket
+ * in the south-west corner; everything else is fog. Six pods, none visible from the pocket:
+ *
+ *  - Wrecked colony (west-centre): two prefab blocks and a crate-lined street. Dormant Motes inside the west block.
+ *  - Graveyard (north-west): wrecked vehicles, a hazard seep. Dormant Motes among the wrecks.
+ *  - Ash flat (south-east): open, sparse crates, dangerous to cross. A Mote patrol loops across it.
+ *  - Ridge (east-centre): high-ground plateau with ramps on the south face; a Warden and Skitter hold the top.
+ *  - Monolith field (north-east): Vael pillars, energy pools, high-ground daises. A Warden and Skitter guard the
+ *    middle, a swarm of Motes sits at the far north edge.
  */
-export const M1_SKIRMISH: MapDef = {
+export const M1_SKIRMISH: MapDef = defineMap({
   id: 'm1_skirmish',
   nameKey: 'map.m1_skirmish.name',
-  width: 10,
-  height: 10,
   rows: [
-    '..~.......',
-    '....h..F..',
-    '.h....^...',
-    '...F....h.',
-    '.....h....',
-    '.h..D..F..',
-    '....F....~',
-    '..h...h...',
-    '..........',
-    '..........',
+    '..........F.M.Mh.^^^....',
+    '..h....F..h..FM....F.h..',
+    '...F.h...hF.h.h.F..K...h',
+    'h...h.h.F....h...WF.~F..',
+    '.F.M.M.h~..h..F.~~.h~.^.',
+    '...hMF..~.F..~.h.F...^^.',
+    '..F...h.h.F.F...h.~.F...',
+    'hFFhF..FFhF..FhF..hFhFhF',
+    '............Fh..........',
+    '.FFFF.h.FFFFh..F^^hh^F.F',
+    '.FMMF..DF..FF.h^F^^^^^F.',
+    '.F.M......hF.h.^^hWh^h.F',
+    '.F.hFh..Fh.FF.h^^^^KF^F.',
+    '.F.FF..hF..Fhh.^^^^^^F.F',
+    '.....D..FF.FF.FhF..hFhF.',
+    '.h..F.h....h............',
+    '.D.h.h..Fh.....h..~.h...',
+    '..h.......h..h......D...',
+    'FhF..FhFF.....D......h..',
+    '.______.h..h...F.h......',
+    '._h__h_.....F......F.Mh.',
+    '._SSSS_.......h.....MM..',
+    '.__h__h.h.h.~......h.F..',
+    '........F.......h.......',
   ],
-  soldierSpawns: [
-    { x: 3, y: 9 },
-    { x: 4, y: 9 },
-    { x: 5, y: 9 },
-    { x: 6, y: 9 },
-  ],
-  pods: [
+  patrols: [
     {
-      id: 'motes',
-      units: [
-        { defId: 'mote', pos: { x: 1, y: 0 } },
-        { defId: 'mote', pos: { x: 1, y: 1 } },
-        { defId: 'mote', pos: { x: 2, y: 1 } },
-      ],
-    },
-    {
-      id: 'skitter_warden',
-      units: [
-        { defId: 'warden', pos: { x: 6, y: 0 }, leader: true },
-        { defId: 'skitter', pos: { x: 5, y: 0 } },
-      ],
-    },
-    {
-      id: 'warden_pair',
-      units: [
-        { defId: 'warden', pos: { x: 8, y: 0 } },
-        { defId: 'warden', pos: { x: 9, y: 1 } },
+      at: { x: 21, y: 20 },
+      waypoints: [
+        { x: 21, y: 19 },
+        { x: 16, y: 21 },
+        { x: 15, y: 17 },
+        { x: 21, y: 16 },
       ],
     },
   ],
-};
+});

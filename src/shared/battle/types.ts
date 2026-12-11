@@ -85,12 +85,27 @@ export interface BattleUnit {
   fleeing: boolean;
 }
 
+/** A patrolling pod walks its leader along `waypoints` (looping) while it is unaware of the squad. */
+export interface PodPatrol {
+  waypoints: Pos[];
+  /** Index of the waypoint the leader is walking to. */
+  next: number;
+}
+
+/**
+ * Pod states: dormant (`!active`, no patrol: never acts), patrolling (`!active` with `patrol`: walks
+ * its loop each enemy phase) and active (acts like normal enemies). Waking happens once, with a
+ * free scamper to cover, and is never undone.
+ */
 export interface Pod {
   id: string;
   active: boolean;
   unitIds: string[];
   /** Skitters of this pod flee when the leader dies. */
   leaderId: string | null;
+  /** True once the squad has ever seen one of its units (or it woke); drives the objective text. */
+  revealed: boolean;
+  patrol?: PodPatrol;
 }
 
 export type Action =
@@ -115,7 +130,7 @@ export type BattlePhase = 'player' | 'enemy' | 'environment' | 'ended';
 export type BattleOutcome = 'ongoing' | 'victory' | 'defeat';
 
 export interface BattleState {
-  version: 1;
+  version: 2;
   seed: number;
   /** Rng state, advanced by every roll; saved so reloading never rerolls a shot. */
   rngState: number;
@@ -126,6 +141,11 @@ export interface BattleState {
   grid: Grid;
   units: BattleUnit[];
   pods: Pod[];
+  /**
+   * Fog of war: bitset (32 tiles per word, index y * width + x) of tiles a soldier has ever seen.
+   * Use the helpers in explore.ts; the renderer hides unexplored terrain entirely.
+   */
+  explored: number[];
   /** Present only when the map drops reinforcements. */
   reinforce?: { def: ReinforcementDef; waves: number };
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
@@ -143,12 +163,10 @@ export interface MapPodUnit {
 export interface MapPodDef {
   id: string;
   units: MapPodUnit[];
+  /** Waypoint loop for the leader (first unit if none is marked). Absent = dormant until woken. */
+  patrol?: readonly Pos[];
 }
 
-/**
- * Hand-authored map. `rows[y][x]` characters: `.` open, `h` half cover, `F` full cover, `^` high ground,
- * `~` hazard, `D` destructible.
- */
 export interface ReinforcementDef {
   /** First environment phase (turn number) a wave can drop. */
   firstTurn: number;
@@ -163,6 +181,11 @@ export interface ReinforcementDef {
   spawns: readonly Pos[];
 }
 
+/**
+ * A map of any size (width and height may differ). `rows[y][x]` terrain characters: `.` open,
+ * `h` half cover, `F` full cover, `^` high ground, `~` hazard, `D` destructible. Authoring helpers in
+ * src/data/maps/ascii.ts turn a richer legend (landing pad, spawns, pod units) into this shape.
+ */
 export interface MapDef {
   id: string;
   nameKey: StringKey;
@@ -170,6 +193,8 @@ export interface MapDef {
   height: number;
   rows: readonly string[];
   soldierSpawns: readonly Pos[];
+  /** Landing-zone tiles: always explored at the start, and no pod may be able to see any of them. */
+  landingZone?: readonly Pos[];
   pods: readonly MapPodDef[];
   /** Optional environment-phase reinforcement drops (bible: "reinforcements drop"). */
   reinforcements?: ReinforcementDef;
@@ -230,10 +255,13 @@ export interface ShotEvent {
   ammoLeft: number | null;
 }
 
+/** Why a pod woke: soldier saw it, it saw a soldier, a shot was heard, or it dropped in as reinforcement. */
+export type PodWakeCause = 'sight' | 'seen' | 'noise' | 'reinforce';
+
 export type BattleEvent =
   | { type: 'turn_started'; turn: number; phase: BattlePhase }
-  | { type: 'moved'; unitId: string; from: Pos; path: Pos[]; dash: boolean }
-  | { type: 'pod_activated'; podId: string; unitIds: string[] }
+  | { type: 'moved'; unitId: string; from: Pos; path: Pos[]; dash: boolean; scamper?: boolean }
+  | { type: 'pod_activated'; podId: string; unitIds: string[]; cause: PodWakeCause }
   | { type: 'overwatch_set'; unitId: string }
   | { type: 'overwatch_triggered'; unitId: string; targetId: string }
   | ShotEvent

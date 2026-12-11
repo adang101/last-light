@@ -94,7 +94,7 @@ describe('pods', () => {
     expect(s.pods[0]!.active).toBe(false);
     const r = act(s, { type: 'move', unitId: 's1', to: { x: 5, y: 8 } });
     expect(eventsOfType(r.events, 'pod_activated')).toEqual([
-      { type: 'pod_activated', podId: 'p1', unitIds: ['e1'] },
+      { type: 'pod_activated', podId: 'p1', unitIds: ['e1'], cause: 'sight' },
     ]);
     expect(r.state.pods[0]!.active).toBe(true);
     // Awake: it now acts in the enemy phase.

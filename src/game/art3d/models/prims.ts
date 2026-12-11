@@ -171,3 +171,39 @@ export function solveLimb(
   lower.quaternion.copy(q1.clone().invert().multiply(q2));
   return wrist;
 }
+
+/**
+ * A tapered, rounded-ended limb or garment (a lathe about y, centred, elliptical via `sz`), with
+ * optional cloth folds. `rTop` is the radius at +y.
+ */
+export function taper(
+  rTop: number,
+  rBot: number,
+  len: number,
+  mat: Material,
+  o: { folds?: number; seg?: number; sz?: number; phase?: number } = {},
+): Mesh {
+  const n = 9;
+  const folds = o.folds ?? 0;
+  const phase = o.phase ?? 0;
+  const pts: [number, number][] = [
+    [0.0001, -len / 2],
+    [rBot * 0.62, -len / 2 + rBot * 0.12],
+    [rBot * 0.93, -len / 2 + rBot * 0.42],
+  ];
+  const y0 = -len / 2 + rBot * 0.42;
+  const y1 = len / 2 - rTop * 0.42;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const r = (rBot + (rTop - rBot) * t) * (1 + folds * Math.sin(t * 11 + phase));
+    pts.push([r, y0 + (y1 - y0) * t]);
+  }
+  pts.push(
+    [rTop * 0.93, len / 2 - rTop * 0.42],
+    [rTop * 0.62, len / 2 - rTop * 0.12],
+    [0.0001, len / 2],
+  );
+  const m = lathe(pts, mat, o.seg ?? 14);
+  if (o.sz) m.scale.z = o.sz;
+  return m;
+}

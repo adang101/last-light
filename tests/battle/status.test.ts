@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { act, eventsOfType, scenario, unit } from './helpers';
-import { M1_SKIRMISH } from '../../src/data';
+import { M1_SKIRMISH_SMALL as M1_SKIRMISH } from '../../src/data';
 import {
   applyAction,
   canPerform,
