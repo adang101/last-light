@@ -19,6 +19,7 @@ import {
   OctahedronGeometry,
   Quaternion,
   Shape,
+  SphereGeometry,
   TorusGeometry,
   TubeGeometry,
   Vector2,
@@ -215,7 +216,8 @@ export function rock(r: number, mat: Material, seed = 1, detail = 0): Mesh {
     const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
     let k = cache.get(key);
     if (k === undefined) {
-      k = 0.72 + 0.5 * Math.abs(Math.sin(i * 12.9898 + seed * 78.233 + p.getX(i) * 43.7) * 0.5 + 0.5);
+      k =
+        0.72 + 0.5 * Math.abs(Math.sin(i * 12.9898 + seed * 78.233 + p.getX(i) * 43.7) * 0.5 + 0.5);
       cache.set(key, k);
     }
     p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
@@ -243,15 +245,15 @@ export function lathe(points: [number, number][], mat: Material, seg = 8): Mesh 
 const edgeMat = new LineBasicMaterial({
   color: 0xd8cfb8,
   transparent: true,
-  opacity: 0.32,
+  opacity: 0.3,
   depthWrite: false,
 });
 edgeMat.userData.shared = true;
 
 /** Add a dusty light edge-highlight outline (EdgesGeometry) to a mesh so plate breaks read at game zoom. */
-export function edged<T extends Mesh>(m: T, opacity = 0.32, threshold = 28): T {
+export function edged<T extends Mesh>(m: T, opacity = 0.3, threshold = 28): T {
   const line = new LineSegments(new EdgesGeometry(m.geometry, threshold), edgeMat);
-  if (opacity !== 0.32) {
+  if (opacity !== 0.3) {
     const lm = edgeMat.clone();
     lm.opacity = opacity;
     line.material = lm;
@@ -348,5 +350,35 @@ export function taper(
   if ((o.sides ?? 4) <= 4) return tbox(rTop * 2, rTop * 2 * sz, rBot * 2, rBot * 2 * sz, len, mat);
   const m = mesh(new CylinderGeometry(rTop, rBot, len, o.sides, 1), mat);
   m.scale.z = sz;
+  return m;
+}
+
+/** Faceted dome / partial shell (legacy callers): a 8-sided, 2-ring cap, thetaLen of a hemisphere = PI/2. */
+export function shell(
+  r: number,
+  mat: Material,
+  o: {
+    phiStart?: number;
+    phiLen?: number;
+    thetaStart?: number;
+    thetaLen?: number;
+    sx?: number;
+    sy?: number;
+    sz?: number;
+  },
+): Mesh {
+  const m = mesh(
+    new SphereGeometry(
+      r,
+      8,
+      3,
+      o.phiStart ?? 0,
+      o.phiLen ?? Math.PI * 2,
+      o.thetaStart ?? 0,
+      o.thetaLen ?? Math.PI,
+    ),
+    mat,
+  );
+  m.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
   return m;
 }

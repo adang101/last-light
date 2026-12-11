@@ -15,7 +15,7 @@ import { blobTexture } from './materials';
 import type { WorldRect } from './camera';
 
 /** One sprite frame, in game world pixels relative to the unit's feet. */
-export const UNIT_FRAME: WorldRect = { x: -62, y: -110, w: 156, h: 150 };
+export const UNIT_FRAME: WorldRect = { x: -56, y: -108, w: 140, h: 132 };
 /** Feet anchor inside a frame, in world px from the frame's top-left. */
 export const UNIT_ANCHOR = { x: -UNIT_FRAME.x, y: -UNIT_FRAME.y };
 

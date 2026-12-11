@@ -55,7 +55,7 @@ export interface AtlasInfo {
 export const ATLAS_ROWS = { idle: 0, aim: 1, downed: 2 } as const;
 
 /** Frames of one atlas, for progress accounting. */
-export const FRAMES_PER_KIND = FACINGS + DOWNED_FACINGS;
+export const FRAMES_PER_KIND = FACINGS;
 
 export function atlasLayout(scale: number): {
   frameW: number;
@@ -70,12 +70,12 @@ export function atlasLayout(scale: number): {
 
 export interface AtlasBuild {
   info: AtlasInfo;
-  /** Render the aim row (8 facings). Called after boot so the loading bar only waits for idle + downed. */
+  /** Render the downed and aim rows. Called after boot so the loading bar only waits for idle. */
   bakeAim(onFrame?: () => Promise<void> | void): Promise<void>;
   dispose(): void;
 }
 
-/** Render the idle and downed rows of a unit atlas now; the aim row follows via `bakeAim`. */
+/** Render the idle row of a unit atlas now; the downed and aim rows follow via `bakeAim`. */
 export async function bakeUnitAtlas(
   f: Foundry,
   lib: MaterialLib,
@@ -92,7 +92,7 @@ export async function bakeUnitAtlas(
   const stage = new UnitStage(f, model.root, {
     scale,
     bloom: hasGlow(kind),
-    ss: scale >= 2 ? 1 : 1.5,
+    ss: 1,
   });
   const draw = async (col: number, row: number, yaw: number, cb?: () => Promise<void> | void) => {
     g.drawImage(stage.render(yaw), col * frameW, row * frameH, frameW, frameH);
@@ -101,12 +101,13 @@ export async function bakeUnitAtlas(
   model.pose('idle');
   for (let i = 0; i < FACINGS; i++)
     await draw(i, ATLAS_ROWS.idle, yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 4), onFrame);
-  model.pose('downed');
-  for (let i = 0; i < DOWNED_FACINGS; i++)
-    await draw(i, ATLAS_ROWS.downed, yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 2), onFrame);
   return {
     info: { canvas, frameW, frameH, scale },
     async bakeAim(cb) {
+      // Boot only needs the idle row; the downed and aim rows follow in the background.
+      model.pose('downed');
+      for (let i = 0; i < DOWNED_FACINGS; i++)
+        await draw(i, ATLAS_ROWS.downed, yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 2), cb);
       model.pose('aim');
       for (let i = 0; i < FACINGS; i++)
         await draw(i, ATLAS_ROWS.aim, yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 4), cb);
@@ -143,7 +144,7 @@ export function bakeUnitAtlasSync(
   const stage = new UnitStage(f, model.root, {
     scale,
     bloom: hasGlow(kind),
-    ss: scale >= 2 ? 1 : 1.5,
+    ss: 1,
   });
   for (const pose of ['idle', 'aim'] as const) {
     model.pose(pose);

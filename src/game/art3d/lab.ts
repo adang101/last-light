@@ -75,6 +75,36 @@ async function board(): Promise<void> {
   (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
 }
 
+async function props(): Promise<void> {
+  const { bakeObject } = await import('./board');
+  const f = new Foundry();
+  const lib = new MaterialLib();
+  const scale = Number(params.get('scale') ?? 2.5);
+  const t0 = performance.now();
+  const items: [string, number][] = [
+    ['half', 0],
+    ['half', 1],
+    ['half', 2],
+    ['full', 0],
+    ['full', 1],
+    ['full', 2],
+    ['destructible', 0],
+  ];
+  const imgs = items.map(([t, v]) => bakeObject(f, lib, t as never, v, true, 0, scale).canvas);
+  const cols = 4;
+  const cw = Math.max(...imgs.map((i) => i.width));
+  const ch = Math.max(...imgs.map((i) => i.height));
+  const sheet = document.createElement('canvas');
+  sheet.width = cw * cols;
+  sheet.height = ch * Math.ceil(imgs.length / cols);
+  const g = sheet.getContext('2d') as CanvasRenderingContext2D;
+  g.fillStyle = '#7a5a48';
+  g.fillRect(0, 0, sheet.width, sheet.height);
+  imgs.forEach((im, i) => g.drawImage(im, (i % cols) * cw, Math.floor(i / cols) * ch));
+  out.appendChild(sheet);
+  (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+}
+
 async function title(): Promise<void> {
   const { bakeTitle } = await import('./title3d');
   const f = new Foundry();
@@ -88,6 +118,7 @@ async function title(): Promise<void> {
 async function main(): Promise<void> {
   if (params.get('board')) return board();
   if (params.get('title')) return title();
+  if (params.get('props')) return props();
   const f = new Foundry();
   const lib = new MaterialLib();
   const scale = Number(params.get('scale') ?? 3);

@@ -12,6 +12,9 @@ import { COLORS, FONT_FAMILY } from '../ui/theme';
 
 export const BACKEND_KEY = 'backend';
 export const SESSION_KEY = 'session';
+/** Longest the loading bar may wait for the 3D bake before the 2D art is used instead. */
+const BAKE_TIMEOUT_MS = 90_000;
+
 /** Registry key: 3D bake report ({ ms, fromCache, baked, frames }) or null when the 2D art path is in use. */
 export const BAKE_KEY = 'bakeReport';
 
@@ -94,10 +97,21 @@ export class BootScene extends Phaser.Scene {
     label: Phaser.GameObjects.Text,
   ): Promise<boolean> {
     try {
+      let cancelled = false;
       const mod = await import('../art3d/provider3d');
       label.setText(t('ui.boot.forging'));
       const grid = parseMap(M1_SKIRMISH);
-      const res = await mod.init3d(this.game, {
+      // A bake that hangs or crawls must never trap the player on the loading bar: after the budget
+      // the 2D art takes over and the late bake result (if any) is discarded.
+      const timeout = new Promise<null>((resolve) =>
+        window.setTimeout(() => {
+          cancelled = true;
+          console.warn('[boot] 3D bake timed out, using the 2D art');
+          resolve(null);
+        }, BAKE_TIMEOUT_MS),
+      );
+      const bake = mod.init3d(this.game, {
+        cancelled: () => cancelled,
         mapId: M1_SKIRMISH.id,
         tiles: grid.tiles as TileType[][],
         dims: { w: grid.width, h: grid.height },
@@ -107,7 +121,9 @@ export class BootScene extends Phaser.Scene {
         viewport: { w: window.innerWidth, h: window.innerHeight },
         onProgress,
       });
-      if (!res) return false;
+      bake.catch(() => undefined);
+      const res = await Promise.race([bake, timeout]);
+      if (!res || cancelled) return false;
       setArt(res.provider);
       this.registry.set(BAKE_KEY, res.report);
       (window as unknown as Record<string, unknown>).__bake = res.report;

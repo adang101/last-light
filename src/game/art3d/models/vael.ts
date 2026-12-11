@@ -16,7 +16,24 @@ import {
 } from 'three';
 import type { MaterialLib } from '../materials';
 import { hexTexture } from '../materials';
-import { at, capsule, cyl, lathe, shell, sphere, taper, torus, tube } from './prims';
+import {
+  at,
+  capsule,
+  crystal,
+  cyl,
+  edged,
+  lathe,
+  plate,
+  sphere,
+  taper as taperBase,
+  tbox,
+  torus,
+  tube,
+} from './prims';
+
+/** Vael limbs are hex prisms: crystalline, not boxy. */
+const taper = (a: number, b: number, len: number, mat: Material, o: { sz?: number } = {}) =>
+  taperBase(a, b, len, mat, { ...o, sides: 6 });
 
 export type VaelKind = 'mote' | 'skitter' | 'warden';
 export type VaelPose = 'idle' | 'aim' | 'downed';
@@ -60,57 +77,48 @@ export class MoteModel extends VaelBase {
     super(m);
     const purple = m.vaelShell('purple');
     const silver = m.vaelShell('silver');
+    const deep = m.vaelShell('deep');
+    const teal = m.glow('vael_seam', 0x2fe0cc, 2.0);
     this.body.add(this.orb);
     this.orb.scale.setScalar(1.35);
-    this.orb.add(sphere(0.2, purple, 1, 0.94, 1, 40));
-    // Equatorial seam, a raised silver collar either side of it.
-    const eq = this.seam(torus(0.201, 0.0075, m.glow('vael_seam', 0x2fe0cc, 2.0)));
+    // Core: a cut-crystal octahedron body (upper and lower pyramids) with a raised silver spine ridge.
+    this.orb.add(edged(crystal(0.24, purple, 1.0, 0.95, 1.15)));
+    this.orb.add(edged(at(crystal(0.15, silver, 0.55, 1.0, 1.55), 0, 0.12, -0.04)));
+    // Equatorial seam: a glowing hex ring split from the plates.
+    const eq = this.seam(torus(0.245, 0.009, teal));
     eq.rotation.x = Math.PI / 2;
-    eq.scale.set(1, 1, 1);
+    eq.scale.set(1, 1.15, 1);
     this.orb.add(eq);
-    for (const y of [0.05, -0.05]) {
-      const c = torus(Math.sqrt(0.2 * 0.2 - y * y) * 0.99, 0.009, silver);
-      c.rotation.x = Math.PI / 2;
-      c.position.y = y;
-      this.orb.add(c);
-    }
-    // Eye: a recessed lens in a black glass ring, facing +z.
-    const ring = torus(0.07, 0.014, m.blackGlass());
-    ring.position.set(0, 0.03, 0.19);
-    ring.rotation.x = 0.1;
-    this.orb.add(ring);
-    const eye = this.seam(sphere(0.062, m.glow('vael_seam', 0x2fe0cc, 2.0), 1, 1, 0.45, 20));
-    eye.position.set(0, 0.03, 0.188);
-    this.orb.add(eye);
-    // Fins: smooth blades swept back on each side.
+    // Eye: an angular black-glass brow with a glowing teal slit.
+    const brow = edged(at(tbox(0.17, 0.05, 0.2, 0.08, 0.075, m.blackGlass()), 0, 0.035, 0.205));
+    this.orb.add(brow);
+    const slit = this.seam(at(tbox(0.15, 0.012, 0.15, 0.018, 0.03, teal), 0, 0.035, 0.235));
+    this.orb.add(slit);
+    // Fins: swept, sharp blade crystals on each side plus a small rear pair.
     for (const s of [-1, 1]) {
-      const fin = sphere(0.13, silver, 0.2, 0.8, 1.3, 20);
-      fin.position.set(s * 0.215, 0.02, -0.04);
-      fin.rotation.set(0, s * 0.35, s * 0.35);
+      const fin = edged(crystal(0.16, silver, 0.1, 0.62, 1.7));
+      fin.position.set(s * 0.25, 0.02, -0.07);
+      fin.rotation.set(0, s * 0.45, s * 0.4);
       this.orb.add(fin);
-      const tip = this.seam(sphere(0.012, m.glow('vael_seam', 0x2fe0cc, 2.0)));
-      tip.position.set(s * 0.255, 0.04, -0.14);
+      const tip = this.seam(crystal(0.016, teal));
+      tip.position.set(s * 0.33, 0.06, -0.2);
       this.orb.add(tip);
+      const rear = crystal(0.1, deep, 0.12, 0.7, 1.3);
+      rear.position.set(s * 0.11, -0.04, -0.25);
+      rear.rotation.set(0.2, s * 0.3, s * 0.2);
+      this.orb.add(rear);
     }
-    // Underside emitter.
-    const cone = lathe(
-      [
-        [0.0, -0.215],
-        [0.045, -0.2],
-        [0.08, -0.15],
-      ],
-      silver,
-      24,
-    );
-    this.orb.add(cone);
-    const glowDisc = this.seam(sphere(0.04, m.glow('vael_seam', 0x2fe0cc, 2.0), 1, 0.4, 1));
-    glowDisc.position.y = -0.21;
-    this.orb.add(glowDisc);
-    // Orbiting beads.
+    // Underside emitter: an inverted spike with a glowing tip.
+    this.orb.add(edged(at(cyl(0.001, 0.09, 0.2, silver, 4), 0, -0.3, 0)));
+    const gl = this.seam(crystal(0.035, teal, 1, 0.8, 1));
+    gl.position.y = -0.41;
+    this.orb.add(gl);
+    // Orbiting shards.
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.4;
-      const bead = sphere(0.022, silver);
-      bead.position.set(Math.cos(a) * 0.3, 0.12 - i * 0.08, Math.sin(a) * 0.3);
+      const bead = crystal(0.03, silver, 0.6, 1.5, 0.6);
+      bead.position.set(Math.cos(a) * 0.34, 0.12 - i * 0.08, Math.sin(a) * 0.34);
+      bead.rotation.y = a;
       this.orb.add(bead);
     }
     this.finish();
@@ -121,7 +129,7 @@ export class MoteModel extends VaelBase {
       this.orb.position.set(0.0, 0.26, 0);
       this.orb.rotation.set(0.5, 0.3, 0.45);
     } else {
-      this.orb.position.set(0, 0.66, 0);
+      this.orb.position.set(0, 0.7, 0);
       this.orb.rotation.set(p === 'aim' ? 0.18 : 0.0, 0, 0);
     }
     this.root.updateMatrixWorld(true);
@@ -241,12 +249,7 @@ abstract class Walker extends VaelBase {
       const u = new Group();
       u.position.set(s * spread, shoulderY, 0);
       // Swept shoulder carapace: a curved shell, not a human pauldron.
-      const cap = shell(sp.torsoR * 0.78, purple, {
-        thetaLen: Math.PI * 0.58,
-        sx: 1.0,
-        sy: 0.8,
-        sz: 1.25,
-      });
+      const cap = edged(crystal(sp.torsoR * 0.78, purple, 1.1, 0.5, 1.35));
       cap.rotation.z = -s * 0.5;
       cap.position.set(s * 0.01, 0.01, -0.01);
       u.add(cap);
@@ -492,17 +495,23 @@ export class WardenModel extends Walker {
       flare.rotation.z = -sx * 0.55;
       this.torso.add(flare);
     }
-    const chest = shell(0.2, silver, {
-      thetaLen: Math.PI * 0.72,
-      phiStart: Math.PI / 2 - 0.95,
-      phiLen: 1.9,
-      sx: 1.05,
-      sy: 1.35,
-      sz: 0.7,
-    });
-    chest.position.set(0, 0.4, 0.0);
-    chest.scale.multiplyScalar(1.15);
-    chest.rotation.x = Math.PI * 0.5;
+    const chest = edged(
+      plate(
+        [
+          [-0.17, -0.08],
+          [0.17, -0.08],
+          [0.26, 0.16],
+          [0.12, 0.3],
+          [-0.12, 0.3],
+          [-0.26, 0.16],
+        ],
+        0.07,
+        0.012,
+        silver,
+      ),
+    );
+    chest.position.set(0, 0.35, 0.17);
+    chest.rotation.x = -0.12;
     this.torso.add(chest);
     this.torso.add(
       this.seam(
@@ -578,17 +587,30 @@ export class WardenModel extends Walker {
     (this.hips.children.at(-1) as Mesh).rotation.x = Math.PI / 2;
     // Shield gauntlet: a big convex pearl plate strapped over the front of the forearm, lit rim.
     const arm = this.arms[0] as { l: Group };
-    const plateMesh = sphere(0.3, purple, 0.62, 1.15, 0.2, 28);
+    const hexPts: [number, number][] = [
+      [0, 0.36],
+      [0.2, 0.22],
+      [0.2, -0.2],
+      [0, -0.4],
+      [-0.2, -0.2],
+      [-0.2, 0.22],
+    ];
+    const plateMesh = edged(plate(hexPts, 0.06, 0.012, purple));
     plateMesh.position.set(0, -0.2, 0.1);
     this.shieldArm.add(plateMesh);
-    const inner = sphere(0.27, deep, 0.58, 1.1, 0.19, 24);
-    inner.position.set(0, -0.2, 0.075);
+    const inner = plate(
+      hexPts.map(([x, y]) => [x * 0.8, y * 0.8] as [number, number]),
+      0.03,
+      0.006,
+      deep,
+    );
+    inner.position.set(0, -0.2, 0.14);
     this.shieldArm.add(inner);
     const rim = this.seam(torus(0.3, 0.013, glow));
-    rim.scale.set(0.62, 1.15, 1);
-    rim.position.set(0, -0.2, 0.15);
+    rim.scale.set(0.7, 1.25, 1);
+    rim.position.set(0, -0.2, 0.17);
     this.shieldArm.add(rim);
-    const boss = this.seam(sphere(0.05, glow, 1, 1, 0.5, 14));
+    const boss = this.seam(crystal(0.06, glow, 1, 1.4, 0.5));
     boss.position.set(0, -0.2, 0.205);
     this.shieldArm.add(boss);
     arm.l.add(this.shieldArm);

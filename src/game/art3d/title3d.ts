@@ -30,12 +30,13 @@ import {
 import type { Foundry } from './foundry';
 import { fbm, groundTextures, type MaterialLib } from './materials';
 import { SoldierModel, type SoldierClass } from './models/soldier';
-import { at, box, cyl, lathe, sphere } from './models/prims';
+import { at, box, cyl, lathe, rock, sphere } from './models/prims';
+import { buildCover } from './models/props';
 
 /** Canonical render size per class label (the backdrop uses object-fit: cover to fit any aspect). */
 export function titleSize(cls: string): { w: number; h: number } {
   const [orient, bucket] = cls.split('-');
-  const long = bucket === 'S' ? 960 : bucket === 'M' ? 1440 : 1920;
+  const long = bucket === 'S' ? 900 : bucket === 'M' ? 1152 : 1760;
   const short = Math.round((long * 9) / 16);
   return orient === 'portrait' ? { w: short, h: long } : { w: long, h: short };
 }
@@ -258,7 +259,7 @@ function buildArk(lib: MaterialLib): Group {
       [0, 19],
     ],
     hull,
-    8,
+    4,
   );
   prow.rotation.z = -Math.PI / 2;
   prow.position.set(41, 0.3, 0);
@@ -270,7 +271,7 @@ function buildArk(lib: MaterialLib): Group {
   g.add(at(cyl(0.12, 0.12, 6, hullDark, 6), 23, 15, 0));
   // Hab rings: wide torus rings around the middle sections, studded with lit portholes.
   for (const x of [16, 2, -14]) {
-    const ring = new Mesh(new TorusGeometry(8.2, 0.9, 10, 40), hull);
+    const ring = new Mesh(new TorusGeometry(8.2, 0.9, 4, 12), hull);
     ring.rotation.y = Math.PI / 2;
     ring.position.set(x, 0, 0);
     ring.castShadow = true;
@@ -290,7 +291,7 @@ function buildArk(lib: MaterialLib): Group {
   }
   // Aft ribbing: stacked thin ribs round the engine neck.
   for (let k = 0; k < 7; k++) {
-    const rib = new Mesh(new TorusGeometry(5.2 - k * 0.1, 0.45, 6, 24), hullDark);
+    const rib = new Mesh(new TorusGeometry(5.2 - k * 0.1, 0.45, 4, 8), hullDark);
     rib.rotation.y = Math.PI / 2;
     rib.position.set(-34 - k * 1.5, 0, 0);
     g.add(rib);
@@ -358,13 +359,13 @@ function buildSpires(lib: MaterialLib): Group {
         [0, h],
       ],
       mat,
-      7,
+      5,
     );
     s.position.x = x;
     g.add(s);
     for (const y of [0.25, 0.5, 0.75]) {
-      const ring = new Mesh(new SphereGeometry(1, 12, 6), glow);
-      ring.scale.set(r * (1 - y * 0.6) * 1.02, 0.07, r * (1 - y * 0.6) * 1.02);
+      const ring = cyl(1, 1, 1, glow, 5);
+      ring.scale.set(r * (1 - y * 0.6) * 1.06, 0.07, r * (1 - y * 0.6) * 1.06);
       ring.position.set(x, h * y, 0);
       g.add(ring);
     }
@@ -392,7 +393,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   const sun = new DirectionalLight(0xffb070, 6.5);
   sun.position.set(-34, 14, 40);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -14;
   sun.shadow.camera.right = 14;
   sun.shadow.camera.top = 10;
@@ -416,12 +417,12 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   scene.add(new AmbientLight(0x5a5070, 0.4));
 
   // Ground: a ridge rising behind the squad, with plains and mesas beyond.
-  const tex = groundTextures(512, 31);
+  const tex = groundTextures(256, 31);
   for (const t of [tex.map, tex.bump]) {
     t.wrapS = t.wrapT = RepeatWrapping;
     t.repeat.set(10, 10);
   }
-  const terrain = new PlaneGeometry(260, 240, 130, 120);
+  const terrain = new PlaneGeometry(260, 240, 64, 60);
   terrain.rotateX(-Math.PI / 2);
   const pos = terrain.attributes.position!;
   for (let i = 0; i < pos.count; i++) {
@@ -447,6 +448,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
       roughness: 1,
       metalness: 0,
       color: new Color(0xdba98a),
+      flatShading: true,
     }),
   );
   ground.position.set(0, 0, -100);
@@ -505,10 +507,34 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   });
   scene.add(squad);
 
+  // Foreground debris: wrecked barriers and sandbags flank the squad, faceted rocks and scrap strew the ridge.
+  const cover = (type: 'half', v: number, x: number, z: number, ry: number, sc = 1.7): void => {
+    const c = buildCover(type, v, lib, true);
+    c.position.set(x, 0.05, z);
+    c.rotation.y = ry;
+    c.scale.setScalar(sc);
+    scene.add(c);
+  };
+  cover('half', 2, portrait ? -2.3 : -4.2, 8.8, 0.5);
+  cover('half', 1, portrait ? 2.1 : 3.1, 9.6, -0.3);
+  cover('half', 0, portrait ? 3.4 : 5.0, 12, 0.9, 2.1);
+  const rm = lib.rock();
+  for (let i = 0; i < 26; i++) {
+    const a = Math.sin(i * 12.9898) * 43758.5453;
+    const f1 = a - Math.floor(a);
+    const b2 = Math.sin(i * 78.233) * 12345.6789;
+    const f2 = b2 - Math.floor(b2);
+    const r = rock(0.12 + f1 * 0.4, rm, i);
+    r.position.set((f1 - 0.5) * 14 + 0.4, 0.04, 3.2 + f2 * 9);
+    r.scale.y = 0.55;
+    r.rotation.y = f2 * 6;
+    scene.add(r);
+  }
+
   // Camera: low, looking up slightly, so the squad towers against the dusk sky.
   const cam = new PerspectiveCamera(portrait ? 48 : 44, w / h, 0.1, 800);
-  cam.position.set(portrait ? 0.4 : 2.0, 0.3, portrait ? -1.5 : 1.2);
-  cam.lookAt(portrait ? 0.0 : 2.4, portrait ? 3.4 : 2.9, 8);
+  cam.position.set(portrait ? 0.4 : 0.9, 0.3, portrait ? -1.5 : 1.2);
+  cam.lookAt(portrait ? 0.0 : 0.7, portrait ? 3.4 : 2.9, 8);
 
   return f.render(scene, cam, {
     width: w,

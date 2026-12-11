@@ -55,6 +55,8 @@ export interface InitOptions {
   viewport?: { w: number; h: number };
   /** 0..1 */
   onProgress?: (frac: number) => void;
+  /** Polled between bake steps; when it returns true the bake throws so the caller can fall back. */
+  cancelled?: () => boolean;
 }
 
 export interface BakeReport {
@@ -99,7 +101,7 @@ class Workshop {
 }
 
 /** Chunks baked before the game opens, however big the map. */
-const BOOT_CHUNKS = 4;
+const BOOT_CHUNKS = 2;
 
 export class Provider3D implements ArtProvider {
   readonly mode = '3d' as const;
@@ -297,6 +299,7 @@ export class Provider3D implements ArtProvider {
     };
     // 2. Units.
     for (let i = 0; i < kinds.length; i++) {
+      if (opts.cancelled?.()) throw new Error('3D bake cancelled');
       const kind = kinds[i] as ArtKind;
       let atlas = unitHits[i] ?? null;
       if (atlas) this.report.fromCache++;
@@ -436,6 +439,8 @@ export class Provider3D implements ArtProvider {
       key,
       frame: (pose: Pose, vx, vy, rot) => {
         const idx = facingIndex(vx, vy, rot);
+        // Until the background bake has filled the downed and aim rows, show the idle frame.
+        if (pose !== 'idle' && !this.aimReady.has(kind)) return `idle_${idx}`;
         return pose === 'downed'
           ? `downed_${Math.round(idx / 2) % DOWNED_FACINGS}`
           : `${pose}_${idx}`;
@@ -554,6 +559,8 @@ class ChunkSet implements GroundChunkSet {
   private timer = 0;
   private running = false;
   private disposed = false;
+  /** Chunks whose bake threw: skipped so one bad chunk can never stall the queue or hang waiters. */
+  private failed = new Set<number>();
   private waiters: (() => void)[] = [];
 
   constructor(
@@ -598,7 +605,7 @@ class ChunkSet implements GroundChunkSet {
   private pending(): number[] {
     const out: number[] = [];
     this.chunks.forEach((c, i) => {
-      if (!c.art) out.push(i);
+      if (!c.art && !this.failed.has(i)) out.push(i);
     });
     const d = (i: number) => {
       const q = chunkCentre(this.rot, this.dims, this.plan[i] as ChunkRect);
@@ -620,8 +627,15 @@ class ChunkSet implements GroundChunkSet {
     if (c.art || this.disposed) return;
     const key = this.keys[i] as string;
     const plan = this.plan[i] as ChunkRect;
-    let art = this.p.chunkGet(key) ?? (await this.p.chunkFromCache(this.rot, this.dims, plan, key));
-    if (!art) art = this.p.bakeChunk(this.tiles, this.rot, this.dims, plan, key);
+    let art: GroundArt | null;
+    try {
+      art = this.p.chunkGet(key) ?? (await this.p.chunkFromCache(this.rot, this.dims, plan, key));
+      if (!art) art = this.p.bakeChunk(this.tiles, this.rot, this.dims, plan, key);
+    } catch (err) {
+      console.warn('[art3d] ground chunk bake failed', err);
+      this.failed.add(i);
+      return;
+    }
     c.art = art;
     if (emit) for (const cb of this.listeners) cb(c);
   }

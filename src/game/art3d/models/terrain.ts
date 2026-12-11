@@ -4,7 +4,6 @@ import {
   BufferAttribute,
   Color,
   ConeGeometry,
-  DodecahedronGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -16,7 +15,7 @@ import {
 import type { TileType } from '../../../shared/battle';
 import { LEVEL_H } from '../camera';
 import { groundTextures, hexTexture, type MaterialLib } from '../materials';
-import { at, box, cyl, mesh, sphere, torus, tube } from './prims';
+import { at, box, cyl, edged, mesh, rock, sphere, torus, tube } from './prims';
 import { tileHash } from './props';
 
 export const SLAB_DEPTH = 0.65;
@@ -33,7 +32,7 @@ export function buildGroundChunk(
   dims: { w: number; h: number },
   c: { x0: number; y0: number; x1: number; y1: number },
   lib: MaterialLib,
-  texSize = 512,
+  texSize = 256,
   grow = 0.04,
 ): Group {
   const g = new Group();
@@ -254,7 +253,7 @@ export function buildClutter(m: MaterialLib, x: number, y: number): Group {
   for (let i = 0; i < rocks; i++) {
     const p = place(i);
     const s = 0.04 + p.r * 0.09;
-    const r = new Mesh(new DodecahedronGeometry(s, 0), m.rock());
+    const r = edged(rock(s, m.rock(), i + x * 3 + y * 7), 0.25, 35);
     r.scale.set(1, 0.6 + p.r * 0.4, 1.1);
     r.position.set(p.px, s * 0.4, p.pz);
     r.rotation.set(p.r * 5, p.r * 9, 0);
@@ -265,7 +264,7 @@ export function buildClutter(m: MaterialLib, x: number, y: number): Group {
     // A larger rock outcrop.
     const p = place(9);
     const s = 0.16 + p.r * 0.1;
-    const r = new Mesh(new DodecahedronGeometry(s, 1), m.rock());
+    const r = edged(rock(s, m.rock(), x + y * 5, 0), 0.3, 35);
     r.scale.set(1.1, 0.7, 0.9);
     r.position.set(p.px * 0.8, s * 0.5, p.pz * 0.8);
     r.rotation.y = p.r * 6;

@@ -146,7 +146,7 @@ export function bakeGroundChunk(
   scene.add(rig.group);
   const cw = c.x1 - c.x0;
   const ch = c.y1 - c.y0;
-  rig.fitShadow(c.x0 + cw / 2, 0, c.y0 + ch / 2, Math.hypot(cw, ch) / 2 + CHUNK_MARGIN, 2048);
+  rig.fitShadow(c.x0 + cw / 2, 0, c.y0 + ch / 2, Math.hypot(cw, ch) / 2 + CHUNK_MARGIN, 1024);
   scene.add(buildGroundChunk(dims, c, lib));
   const blobTex = blobTexture();
   const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -244,8 +244,12 @@ export function bakeObject(
   const canvas = f.render(scene, camera, {
     width,
     height,
-    ss: 2,
-    bloom: { strength: 0.5, radius: 0.5, threshold: 0.35 },
+    ss: 1,
+    // Only the Vael monolith glows; skip the bloom passes for everything else.
+    bloom:
+      type === 'full' && variant === 2
+        ? { strength: 0.5, radius: 0.5, threshold: 0.35 }
+        : undefined,
     exposure: 1.1,
     grain: 0.02,
     shadows: true,

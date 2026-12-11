@@ -7,7 +7,20 @@ import type { TileType } from '../../../shared/battle';
 import { LEVEL_H } from '../camera';
 import type { MaterialLib } from '../materials';
 import { numberDecal, decalTexture, drawChevron } from '../materials';
-import { at, box, cyl, lathe, mesh, plate, shell, sphere, torus } from './prims';
+import {
+  at,
+  box,
+  crystal,
+  cyl,
+  edged,
+  lathe,
+  mesh,
+  plate,
+  sphere,
+  tbox,
+  torus,
+  wedge,
+} from './prims';
 import { PlaneGeometry } from 'three';
 
 export { tileHash, variantFor, VARIANTS } from '../shared';
@@ -21,6 +34,39 @@ function decalQuad(
   h: number,
 ): Mesh {
   return new Mesh(new PlaneGeometry(w, h), m.decal(name, tex));
+}
+
+/** Dark scorch mark and a few bits of debris on the ground around a cover piece. */
+function grime(m: MaterialLib, g: Group, seed: number, r = 0.5): void {
+  const tex = decalTexture(
+    (c, w, h) => {
+      const grad = c.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+      grad.addColorStop(0, 'rgba(8,6,5,0.85)');
+      grad.addColorStop(0.55, 'rgba(14,10,8,0.5)');
+      grad.addColorStop(1, 'rgba(14,10,8,0)');
+      c.fillStyle = grad;
+      c.fillRect(0, 0, w, h);
+    },
+    64,
+    64,
+  );
+  const sc = new Mesh(new PlaneGeometry(r * 2.1, r * 1.7), m.decal('scorch', tex));
+  sc.rotation.x = -Math.PI / 2;
+  sc.rotation.z = seed * 2.1;
+  sc.position.set((tileHash(seed, 1, 2) - 0.5) * 0.2, 0.006, (tileHash(seed, 2, 3) - 0.5) * 0.2);
+  g.add(sc);
+  for (let i = 0; i < 3; i++) {
+    const d = box(
+      0.07 + tileHash(seed, i, 5) * 0.08,
+      0.025,
+      0.05 + tileHash(seed, i, 6) * 0.06,
+      0.006,
+      i % 2 ? m.rustySteel() : m.gunDark(),
+    );
+    d.position.set((tileHash(seed, i, 7) - 0.5) * 1.0, 0.014, (tileHash(seed, i, 8) - 0.5) * 1.0);
+    d.rotation.set(0.15, tileHash(seed, i, 9) * 6, 0.1);
+    g.add(d);
+  }
 }
 
 /** Half-height barricade, sandbags or crate stack. */
@@ -91,19 +137,38 @@ function halfCover(m: MaterialLib, v: number, along: boolean): Group {
     // Dust-sand spill at the base.
     g.add(at(sphere(0.35, mat, 1.4, 0.06, 0.5), 0, 0.01, 0));
   } else {
-    // Crate stack: two ammo crates and a lid-open one on top.
-    g.add(at(box(0.5, 0.26, 0.4, 0.025, m.oliveDark()), -0.12, 0.13, 0.12));
-    g.add(at(box(0.52, 0.04, 0.42, 0.012, m.gunmetal()), -0.12, 0.27, 0.12));
-    g.add(at(box(0.4, 0.28, 0.36, 0.025, m.tanPlate()), 0.2, 0.14, -0.15));
-    const top = at(box(0.36, 0.2, 0.3, 0.02, m.oliveArmor()), 0.15, 0.38, -0.12);
-    top.rotation.y = 0.35;
-    g.add(top);
-    g.add(at(box(0.5, 0.045, 0.1, 0.01, m.hazard()), -0.12, 0.2, 0.33));
-    const stencil = decalQuad(m, 'crate', numberDecal('AMMO'), 0.3, 0.12);
-    stencil.position.set(-0.12, 0.14, 0.325);
-    g.add(stencil);
+    // Scrap-metal barricade: welded plates and sheet at angles, a bent girder, one ammo crate.
+    const rust = m.rustySteel();
+    const sheet = m.corrugated('scrap', 0x5a5048, 14);
+    const pl = (
+      w: number,
+      h: number,
+      x: number,
+      z: number,
+      ry: number,
+      rz: number,
+      mat = rust,
+      d = 0.035,
+    ) => {
+      const p = edged(box(w, h, d, 0.01, mat));
+      p.position.set(x, h / 2 + 0.02, z);
+      p.rotation.set(0, ry, rz);
+      g.add(p);
+    };
+    pl(0.5, 0.34, -0.2, 0.05, 0.15, 0.05, sheet);
+    pl(0.42, 0.28, 0.17, -0.02, -0.25, -0.07, rust);
+    pl(0.34, 0.4, 0.0, 0.16, 0.6, 0.1, m.gunDark());
+    pl(0.3, 0.22, -0.3, -0.15, -0.5, 0.0, m.paint('olive'));
+    const girder = edged(box(0.07, 0.07, 0.8, 0.012, m.gunmetal()));
+    girder.position.set(0, 0.42, 0.0);
+    girder.rotation.set(0, 1.2, 0.15);
+    g.add(girder);
+    g.add(edged(at(box(0.26, 0.2, 0.22, 0.014, m.oliveDark()), 0.25, 0.1, 0.22)));
+    g.add(at(box(0.27, 0.04, 0.22, 0.004, m.hazard()), 0.25, 0.14, 0.22));
+    g.add(at(wedge(0.18, 0.14, 0.2, rust), -0.28, 0.07, 0.25));
     g.rotation.y = along ? 0.1 : -0.12;
   }
+  grime(m, g, v + 3, 0.55);
   return g;
 }
 
@@ -136,6 +201,21 @@ function fullCover(m: MaterialLib, v: number, along: boolean): Group {
     chev.position.set(-0.256, H * 0.55, 0.15);
     chev.rotation.y = -Math.PI / 2;
     g.add(chev);
+    // Dents: skewed wedge panels pushed into the flanks, and a buckled top corner.
+    for (const [x, y, z, ry] of [
+      [0.257, H * 0.35, 0.2, 0.0],
+      [-0.257, H * 0.8, -0.25, Math.PI],
+    ] as const) {
+      const d = edged(wedge(0.14, 0.26, 0.2, m.rustySteel()));
+      d.position.set(x, y, z);
+      d.rotation.set(0.0, ry + Math.PI / 2, 0.0);
+      g.add(d);
+    }
+    const bent = edged(wedge(0.4, 0.12, 0.25, m.gunDark()));
+    bent.position.set(0, H + 0.04, 0.4);
+    bent.rotation.set(0.1, 0, 0.12);
+    g.add(bent);
+    grime(m, g, 7, 0.6);
     g.rotation.y = along ? 0 : Math.PI / 2;
   } else if (v === 1) {
     // Burnt-out prefab wall chunks: two leaning panels with a broken, charred top edge.
@@ -187,6 +267,7 @@ function fullCover(m: MaterialLib, v: number, along: boolean): Group {
     g.add(at(box(0.3, 0.34, 0.17, 0.01, m.gunDark()), -0.08, H * 0.55, -0.001))
       .children.at(-1)!
       .scale.set(1, 1, 0.98);
+    grime(m, g, 11, 0.6);
     g.rotation.y = along ? 0.05 : Math.PI / 2 + 0.05;
   } else {
     // Vael monolith: smooth tapered obelisk of dark glass with teal light seams.
@@ -203,7 +284,13 @@ function fullCover(m: MaterialLib, v: number, along: boolean): Group {
       6,
     );
     mono.rotation.y = 0.5;
-    g.add(mono);
+    g.add(edged(mono, 0.3));
+    for (let i = 0; i < 3; i++) {
+      const gs = edged(crystal(0.08, m.glassShard(), 0.5, 1.8, 0.5), 0.3);
+      gs.position.set(0.28 * Math.cos(i * 2.2 + 1), 0.1, 0.28 * Math.sin(i * 2.2 + 1));
+      gs.rotation.set(0.3 * (i - 1), i, 0.3);
+      g.add(gs);
+    }
     const glow = m.glow('vael_seam', 0x2fe0cc, 2.0);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.5 + Math.PI / 6;
@@ -218,16 +305,16 @@ function fullCover(m: MaterialLib, v: number, along: boolean): Group {
       g.add(at(torus(r * 0.86, 0.008, glow), 0, H * y, 0)).children.at(-1)!.rotation.x =
         Math.PI / 2;
     }
-    g.add(at(sphere(0.05, glow), 0, H * 1.2, 0));
+    g.add(at(crystal(0.06, glow, 1, 1.6, 1), 0, H * 1.2, 0));
     // Floating shards.
     for (let i = 0; i < 3; i++) {
       const a = i * 2.1;
-      const sh = sphere(0.05, m.vaelShell('purple'), 0.5, 1.4, 0.5);
+      const sh = edged(crystal(0.07, m.vaelShell('purple'), 0.45, 1.8, 0.45));
       sh.position.set(Math.cos(a) * 0.3, H * (0.35 + i * 0.22), Math.sin(a) * 0.3);
       sh.rotation.z = 0.3;
       g.add(sh);
     }
-    g.add(at(shell(0.34, m.vaelShell('silver'), { thetaLen: Math.PI / 2, sy: 0.1 }), 0, 0.0, 0));
+    g.add(at(tbox(0.3, 0.3, 0.64, 0.64, 0.06, m.monolith()), 0, 0.03, 0));
   }
   return g;
 }

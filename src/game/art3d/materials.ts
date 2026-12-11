@@ -526,8 +526,8 @@ function addGrit(m: MeshStandardMaterial): void {
         '#include <map_fragment>',
         `#include <map_fragment>
         float gn = fract(sin(dot(floor(vGw.xz * 90.0 + vGw.y * 40.0), vec2(12.9898, 78.233))) * 43758.5453);
-        float gd = smoothstep(0.62 + gn * 0.12, 0.0, vGw.y) * smoothstep(-0.2, 0.2, vGw.y + 0.25);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.28, 0.2) * (0.7 + gn * 0.5), gd * 0.62);`,
+        float gd = smoothstep(0.5 + gn * 0.14, 0.0, vGw.y) * smoothstep(-0.2, 0.2, vGw.y + 0.25);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.082, 0.065) * (0.7 + gn * 0.6), gd * 0.7);`,
       );
   };
   m.customProgramCacheKey = () => 'grit1';
@@ -675,7 +675,7 @@ export class MaterialLib {
       'skin',
       () =>
         new MeshStandardMaterial({
-          color: 0x9b7556,
+          color: 0x7a5d46,
           roughness: 0.85,
           metalness: 0,
           envMapIntensity: 0.3,
@@ -896,8 +896,8 @@ export class MaterialLib {
         roughness: 0.36,
         clearcoat: 0.25,
         clearcoatRoughness: 0.4,
-        iridescence: 0.7,
-        iridescenceIOR: 1.6,
+        iridescence: 0.4,
+        iridescenceIOR: 1.5,
         sheen: 0.6,
         sheenColor: new Color(0xc8a6ff),
         sheenRoughness: 0.5,
