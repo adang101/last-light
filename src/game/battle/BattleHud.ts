@@ -4,7 +4,7 @@ import type { ActionOption, ActionType, BattlePhase, BattleUnit } from '../../sh
 import { isTouchPrimary } from '../settings';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_MONO, FONT_STENCIL, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
 import { HudButton } from './HudButton';
 import { UNIT_COLORS } from './UnitSprite';
 
@@ -151,12 +151,14 @@ export class BattleHud {
   ) {
     this.touch = isTouchPrimary() || !scene.sys.game.device.os.desktop;
     const dpr = DPR;
-    // Headings (bold = true) use the stencil face; everything else is monospace.
+    // Headings (bold = true) use the condensed sans; everything else is monospace.
     const text = (size: number, color: string = COLORS.text, bold = false) =>
       scene.add
         .text(0, 0, '', {
-          fontFamily: bold ? FONT_STENCIL : FONT_MONO,
-          fontSize: `${size}px`,
+          fontFamily: bold ? FONT_DISPLAY : FONT_MONO,
+          fontStyle: bold ? 'bold' : 'normal',
+          fontSize: `${bold ? Math.round(size * 1.15) : size}px`,
+          letterSpacing: bold ? 1 : 0,
           color,
         })
         .setResolution(dpr);
@@ -374,7 +376,7 @@ export class BattleHud {
     if (this.wide) {
       const barH = 88;
       bottomTop = h - barH;
-      const panelW = 330;
+      const panelW = 372;
       this.placePanel(pad, bottomTop + 8, panelW, barH - 16);
       const endW = 210;
       const abilX = pad + panelW + pad;
@@ -548,18 +550,21 @@ export class BattleHud {
       const frac = u.maxHp > 0 ? u.hp / u.maxHp : 0;
       const col =
         frac > 0.6 ? UNIT_COLORS.hpGood : frac > 0.3 ? UNIT_COLORS.hpMid : UNIT_COLORS.hpLow;
-      this.panelGfx.fillStyle(0x05070c, 1).fillRect(x + 8, y + 26, 90, 10);
-      this.panelGfx
-        .fillStyle(col, 1)
-        .fillRect(x + 9, y + 27, 88 * Phaser.Math.Clamp(frac, 0, 1), 8);
-      this.panelGfx.fillStyle(0x05070c, 0.9);
-      for (let hp = 2; hp < u.maxHp; hp += 2)
-        this.panelGfx.fillRect(x + 9 + (88 * hp) / u.maxHp, y + 27, 1, 8);
+      // Segmented HP pips (one per hit point, grouped when there are many): filled vs. empty outline.
+      const pips = Math.min(Math.max(1, u.maxHp), 16);
+      const gap = 2;
+      const pw = (90 - gap * (pips - 1)) / pips;
+      const lit = frac > 0 ? Math.max(1, Math.ceil(frac * pips)) : 0;
+      for (let i = 0; i < pips; i++) {
+        const px = x + 8 + i * (pw + gap);
+        if (i < lit) this.panelGfx.fillStyle(col, 1).fillRect(px, y + 27, pw, 8);
+        else this.panelGfx.fillStyle(0x2a323a, 1).fillRect(px, y + 27, pw, 8);
+      }
       if (u.maxShield > 0) {
-        this.panelGfx.fillStyle(0x05070c, 1).fillRect(x + 8, y + 44, 90, 8);
+        this.panelGfx.fillStyle(0x2a323a, 1).fillRect(x + 8, y + 44, 90, 8);
         this.panelGfx
           .fillStyle(UNIT_COLORS.teal, 1)
-          .fillRect(x + 9, y + 45, 88 * Phaser.Math.Clamp(u.shield / u.maxShield, 0, 1), 6);
+          .fillRect(x + 8, y + 44, 90 * Phaser.Math.Clamp(u.shield / u.maxShield, 0, 1), 8);
         this.shieldText
           .setText(t('battle.hud.shield', { n: u.shield, max: u.maxShield }))
           .setPosition(x + 8 + 96, y + 42);
@@ -574,8 +579,8 @@ export class BattleHud {
         for (let i = 0; i < 2; i++) {
           const cx = c2 + this.apLabel.width + 14 + i * 20;
           const cy = y + 14;
-          if (i < u.ap) this.panelGfx.fillStyle(0xf2b84b, 1).fillCircle(cx, cy, 7);
-          else this.panelGfx.lineStyle(2, 0xf2b84b, 1).strokeCircle(cx, cy, 7);
+          if (i < u.ap) this.panelGfx.fillStyle(0xd89a3c, 1).fillCircle(cx, cy, 7);
+          else this.panelGfx.lineStyle(2, 0xd89a3c, 1).strokeCircle(cx, cy, 7);
         }
       }
       const ammo =

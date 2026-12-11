@@ -193,10 +193,10 @@ export class Foundry {
     this.composite.toneMapped = false;
   }
 
-  /** Image-based lighting: a dusk sky dome (warm horizon, violet zenith) with a few hard softboxes. */
+  /** Image-based lighting: a natural low-sun sky (pale blue zenith, dusty warm horizon) with a few softboxes. */
   get environment(): Texture {
     if (!this.envTexture)
-      this.envTexture = this.pmrem.fromScene(makeDuskEnvironment(), 0.02).texture;
+      this.envTexture = this.pmrem.fromScene(makeSkyEnvironment(), 0.02).texture;
     return this.envTexture;
   }
 
@@ -379,29 +379,28 @@ export function disposeTree(root: Object3D): void {
 // Environment
 // ---------------------------------------------------------------------------------------------
 
-function makeDuskEnvironment(): Scene {
+function makeSkyEnvironment(): Scene {
   const scene = new Scene();
   const geo = new SphereGeometry(50, 48, 24);
   const pos = geo.attributes.position as BufferAttribute;
   const col = new Float32Array(pos.count * 3);
-  const zenith = new Color(0x34406a);
-  const mid = new Color(0x8a6c60);
-  const horizon = new Color(0xff9a52);
-  const ground = new Color(0x2a1a16);
+  const zenith = new Color(0x6a84a6);
+  const mid = new Color(0xa4b0bc);
+  const horizon = new Color(0xd9ccb4);
+  const ground = new Color(0x6a5b4a);
   const c = new Color();
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / 50; // -1 .. 1
     if (y > 0.25) c.copy(mid).lerp(zenith, Math.min(1, (y - 0.25) / 0.7));
     else if (y > -0.02) c.copy(horizon).lerp(mid, (y + 0.02) / 0.27);
     else c.copy(ground).lerp(horizon, Math.max(0, 1 + y * 8) * 0.3);
-    c.multiplyScalar(1.1 + (y > 0 ? 0.0 : 0.0));
     col[i * 3] = c.r;
     col[i * 3 + 1] = c.g;
     col[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new BufferAttribute(col, 3));
   scene.add(new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide })));
-  // Hard softboxes: low sun (warm), big cool sky panel, a thin rim strip, so metal and visors get shapes.
+  // Softboxes: low sun (warm but near white), big cool sky panel, a thin rim strip, so metal and lenses get shapes.
   const box = (
     w: number,
     h: number,
@@ -429,10 +428,10 @@ function makeDuskEnvironment(): Scene {
     m.lookAt(0, 0, 0);
     scene.add(m);
   };
-  box(14, 10, 0xffb070, 14, -34, 16, 12);
-  box(26, 8, 0x9ab8ff, 3.2, 8, 34, -10);
-  box(3, 28, 0xcfe6ff, 5, 32, 10, -22);
-  box(18, 6, 0xffd0a0, 2.4, 0, 6, 40);
+  box(14, 10, 0xffe0b8, 10, -34, 16, 12);
+  box(26, 8, 0xbcd0ea, 2.4, 8, 34, -10);
+  box(3, 28, 0xe4eefa, 3.5, 32, 10, -22);
+  box(18, 6, 0xe8dcc8, 1.6, 0, 6, 40);
   return scene;
 }
 
@@ -449,8 +448,8 @@ export interface Rig {
 
 /**
  * The lighting rig, attached to the CAMERA (so every sprite and every board rotation is lit the
- * same way on screen): a low warm key from the left, a cool fill from the right-front, a hard rim from
- * behind-right, plus a hemisphere bounce. Intensities are tuned for ACES + the dusk environment.
+ * same way on screen): a low sun from the left (warm, near-neutral white balance), a cool sky fill from
+ * the right-front, a rim from behind-right, plus a hemisphere bounce. Tuned for ACES + the sky environment.
  */
 export function createRig(
   rot: Rotation,
@@ -472,7 +471,7 @@ export function createRig(
   const el = Math.tan((42 * Math.PI) / 180);
   const keyV = dir(-1, -0.18, 0);
   keyV.y = el * Math.hypot(keyV.x, keyV.z);
-  const key = new DirectionalLight(0xffc48a, opts.keyIntensity ?? 7.5);
+  const key = new DirectionalLight(0xffe3c2, opts.keyIntensity ?? 6.2);
   place(key, keyV);
   key.castShadow = true;
   key.shadow.bias = -0.0004;
@@ -482,16 +481,16 @@ export function createRig(
   group.add(key);
   group.add(key.target);
 
-  const fill = new DirectionalLight(opts.neutral ? 0xb8c2d0 : 0x7fa0ff, opts.neutral ? 1.5 : 1.7);
+  const fill = new DirectionalLight(opts.neutral ? 0xc4cbd6 : 0xa6bad6, opts.neutral ? 1.5 : 1.6);
   place(fill, dir(0.9, 0.55, 0.55));
   group.add(fill);
 
-  const rim = new DirectionalLight(0xcfe8ff, opts.rim ?? 4.2);
+  const rim = new DirectionalLight(0xe6eefa, opts.rim ?? 3.4);
   place(rim, dir(0.55, -0.85, 0.5));
   group.add(rim);
 
-  group.add(new HemisphereLight(0xffd2a8, 0x3a2a32, (opts.ambient ?? 0.55) * 0.6));
-  group.add(new AmbientLight(opts.neutral ? 0x8a8a80 : 0x6a6a88, (opts.ambient ?? 0.55) * 0.25));
+  group.add(new HemisphereLight(0xc6d2e2, 0x86745e, (opts.ambient ?? 0.55) * 0.6));
+  group.add(new AmbientLight(0x8c8c88, (opts.ambient ?? 0.55) * 0.25));
 
   const rig: Rig = {
     group,

@@ -7,13 +7,10 @@ import {
   BufferAttribute,
   BufferGeometry,
   CylinderGeometry,
-  EdgesGeometry,
   ExtrudeGeometry,
   Group,
   IcosahedronGeometry,
   LatheGeometry,
-  LineBasicMaterial,
-  LineSegments,
   Material,
   Mesh,
   OctahedronGeometry,
@@ -231,37 +228,15 @@ export function torus(r: number, tube: number, mat: Material, arc = Math.PI * 2)
   return mesh(new TorusGeometry(r, tube, 4, 8, arc), mat);
 }
 
-/** Lathe around y from (radius, y) points, cut to at most 8 facets. */
+/** Lathe around y from (radius, y) points, cut to at most 12 facets. */
 export function lathe(points: [number, number][], mat: Material, seg = 8): Mesh {
   return mesh(
     new LatheGeometry(
       points.map(([x, y]) => new Vector2(x, y)),
-      Math.min(seg, 8),
+      Math.min(seg, 12),
     ),
     mat,
   );
-}
-
-const edgeMat = new LineBasicMaterial({
-  color: 0xd8cfb8,
-  transparent: true,
-  opacity: 0.3,
-  depthWrite: false,
-});
-edgeMat.userData.shared = true;
-
-/** Add a dusty light edge-highlight outline (EdgesGeometry) to a mesh so plate breaks read at game zoom. */
-export function edged<T extends Mesh>(m: T, opacity = 0.3, threshold = 28): T {
-  const line = new LineSegments(new EdgesGeometry(m.geometry, threshold), edgeMat);
-  if (opacity !== 0.3) {
-    const lm = edgeMat.clone();
-    lm.opacity = opacity;
-    line.material = lm;
-  }
-  line.userData.edge = true;
-  line.castShadow = false;
-  m.add(line);
-  return m;
 }
 
 /** Extruded polygon (in the xy plane, extruded along +z by `depth`, centred in z) with a bevel. */
@@ -381,4 +356,71 @@ export function shell(
   );
   m.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
   return m;
+}
+
+export interface Ring {
+  /** Height of the ring along y. */
+  y: number;
+  /** Half-width (x) and half-depth (z). */
+  rx: number;
+  rz: number;
+  /** Centre offset of the ring. */
+  cx?: number;
+  cz?: number;
+}
+
+/**
+ * Lofted faceted solid through a stack of elliptical rings (bottom to top), with flat per-face
+ * normals: the building block for torsos, limbs, heads and boots so the body is shaped like a person
+ * rather than a stack of boxes. `sides` is the facet count around the ring; capped ends.
+ */
+export function loft(rings: Ring[], mat: Material, sides = 8, o: { rot?: number } = {}): Mesh {
+  const rot = o.rot ?? Math.PI / sides;
+  const pts = rings.map((r) => {
+    const row: Vector3[] = [];
+    for (let k = 0; k < sides; k++) {
+      const a = rot + (k / sides) * Math.PI * 2;
+      row.push(
+        new Vector3((r.cx ?? 0) + Math.sin(a) * r.rx, r.y, (r.cz ?? 0) + Math.cos(a) * r.rz),
+      );
+    }
+    return row;
+  });
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const tri = (a: Vector3, b: Vector3, c: Vector3) => {
+    for (const p of [a, b, c]) {
+      pos.push(p.x, p.y, p.z);
+      uv.push(p.x + p.z, p.y);
+    }
+  };
+  for (let i = 0; i < pts.length - 1; i++) {
+    const A = pts[i] as Vector3[];
+    const B = pts[i + 1] as Vector3[];
+    for (let k = 0; k < sides; k++) {
+      const k2 = (k + 1) % sides;
+      tri(A[k] as Vector3, A[k2] as Vector3, B[k] as Vector3);
+      tri(A[k2] as Vector3, B[k2] as Vector3, B[k] as Vector3);
+    }
+  }
+  const cap = (row: Vector3[], y: number, up: boolean) => {
+    const c = new Vector3(0, y, 0);
+    for (const p of row) {
+      c.x += p.x / sides;
+      c.z += p.z / sides;
+    }
+    for (let k = 0; k < sides; k++) {
+      const a = row[k] as Vector3;
+      const b = row[(k + 1) % sides] as Vector3;
+      if (up) tri(c, a, b);
+      else tri(c, b, a);
+    }
+  };
+  cap(pts[0] as Vector3[], (rings[0] as Ring).y, false);
+  cap(pts[pts.length - 1] as Vector3[], (rings[rings.length - 1] as Ring).y, true);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.computeVertexNormals();
+  return mesh(g, mat);
 }

@@ -129,7 +129,12 @@ async function main(): Promise<void> {
   const nf = Number(params.get('facings') ?? 4);
   const t0 = performance.now();
   const tight = params.get('tight') === '1';
-  const frame = tight ? { x: -32, y: -78, w: 80, h: 100 } : UNIT_FRAME;
+  const fp = params.get('frame')?.split(',').map(Number);
+  const frame = fp
+    ? { x: fp[0] as number, y: fp[1] as number, w: fp[2] as number, h: fp[3] as number }
+    : tight
+      ? { x: -32, y: -78, w: 80, h: 100 }
+      : UNIT_FRAME;
   const sheet = document.createElement('canvas');
   const fw = Math.ceil(frame.w * scale);
   const fh = Math.ceil(frame.h * scale);

@@ -139,7 +139,7 @@ export class Minimap {
       this.lastRot = rot;
       const g = this.base;
       g.clear();
-      g.fillStyle(0x070b14, 0.88);
+      g.fillStyle(0x0e1217, 0.9);
       g.fillRect(this.x, this.y, this.size, this.size);
       for (let y = 0; y < dims.h; y++) {
         for (let x = 0; x < dims.w; x++) {
@@ -150,7 +150,7 @@ export class Minimap {
           g.fillRect(Math.min(p.x, q.x), Math.min(p.y, q.y), this.cell, this.cell);
         }
       }
-      g.lineStyle(1, 0x4cb4ff, 0.6);
+      g.lineStyle(1, 0x96a2ac, 0.55);
       g.strokeRect(this.x + 0.5, this.y + 0.5, this.size - 1, this.size - 1);
     }
     const d = this.dyn;
@@ -160,7 +160,7 @@ export class Minimap {
       if (u.status === 'dead') continue;
       if (u.team === 'enemy' && !(visible[u.pos.y]?.[u.pos.x] ?? false)) continue;
       const c = this.toMini(u.pos.x + 0.5, u.pos.y + 0.5);
-      const col = u.team === 'player' ? (u.id === selectedId ? 0xffd83a : 0x4cb4ff) : 0xff4a3d;
+      const col = u.team === 'player' ? (u.id === selectedId ? 0x6fd6ff : 0x6a8aa0) : 0xd8473b;
       d.fillStyle(0x000000, 0.7);
       d.fillRect(c.x - dot / 2 - 1, c.y - dot / 2 - 1, dot + 2, dot + 2);
       d.fillStyle(col, 1);

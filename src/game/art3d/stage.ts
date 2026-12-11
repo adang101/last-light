@@ -69,7 +69,7 @@ export class UnitStage {
     this.scene.add(this.holder);
     this.catcher = new Mesh(
       new PlaneGeometry(10, 10),
-      new ShadowMaterial({ opacity: o.shadowOpacity ?? 0.5, color: new Color(0x0a0618) }),
+      new ShadowMaterial({ opacity: o.shadowOpacity ?? 0.5, color: new Color(0x120f0c) }),
     );
     this.catcher.rotation.x = -Math.PI / 2;
     this.catcher.position.y = 0.002;
@@ -93,7 +93,7 @@ export class UnitStage {
       width,
       height,
       ss: this.o.ss ?? 1.5,
-      bloom: this.o.bloom ? { strength: 0.5, radius: 0.5, threshold: 0.35 } : undefined,
+      bloom: this.o.bloom ? { strength: 0.3, radius: 0.4, threshold: 0.4 } : undefined,
       exposure: 1.05,
       shadows: true,
       envIntensity: 1.1,

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
 import { DPR } from './display';
 import { HoloRect } from './holo';
-import { COLORS, FONT_MONO, FONT_STENCIL, MIN_TAP } from './theme';
+import { COLORS, FONT_DISPLAY, MIN_TAP } from './theme';
 
 export interface ButtonOptions {
   labelKey: string;
@@ -33,8 +33,10 @@ export class Button extends Phaser.GameObjects.Container {
     this.bg = scene.add.rectangle(0, 0, MIN_TAP, MIN_TAP, 0xffffff, 0.01);
     this.label = scene.add
       .text(0, 0, t(this.labelKey, this.vars), {
-        fontFamily: opts.primary ? FONT_STENCIL : FONT_MONO,
-        fontSize: `${opts.fontSize ?? 20}px`,
+        fontFamily: FONT_DISPLAY,
+        fontStyle: 'bold',
+        fontSize: `${Math.round((opts.fontSize ?? 20) * 1.12)}px`,
+        letterSpacing: 1.5,
         color: opts.primary ? COLORS.textOnAccent : COLORS.text,
       })
       .setOrigin(0.5)

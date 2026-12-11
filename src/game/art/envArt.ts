@@ -848,66 +848,49 @@ export function renderSky(w: number, h: number, dpr: number): HTMLCanvasElement 
   const c = makeCanvas(w * dpr, h * dpr);
   const ctx = ctx2d(c);
   ctx.scale(dpr, dpr);
+  // Natural, desaturated dusk: deep steel-blue overhead, dusty warm haze at the horizon.
   ctx.fillStyle = lin(ctx, 0, 0, 0, h, [
-    [0, '#070a1c'],
-    [0.28, '#1b1840'],
-    [0.5, '#4a2a4e'],
-    [0.7, '#9a4a46'],
-    [0.86, '#dc7a46'],
-    [1, '#f5a95a'],
+    [0, '#141c27'],
+    [0.3, '#26364a'],
+    [0.55, '#4a5a6c'],
+    [0.75, '#7d8088'],
+    [0.9, '#a58f7d'],
+    [1, '#b99c80'],
   ]);
   ctx.fillRect(0, 0, w, h);
   const r = rng(99);
-  for (let i = 0; i < 90; i++) {
-    const y = r() * h * 0.55;
-    ctx.fillStyle = `rgba(230,236,255,${0.1 + r() * 0.55 * (1 - y / (h * 0.6))})`;
-    const s = r() > 0.92 ? 1.6 : 0.9;
-    ctx.fillRect(r() * w, y, s, s);
+  // A few faint stars in the upper sky only.
+  for (let i = 0; i < 40; i++) {
+    const y = r() * h * 0.3;
+    ctx.fillStyle = `rgba(225,232,240,${0.08 + r() * 0.3 * (1 - y / (h * 0.32))})`;
+    ctx.fillRect(r() * w, y, 1, 1);
   }
-  // A huge pale moon with a terminator, low contrast.
-  const mr = Math.min(w, h) * 0.26;
-  const mx = w * 0.84;
-  const my = h * 0.2;
-  ctx.save();
+  // A small, pale, distant moon.
+  const mr = Math.min(w, h) * 0.035;
+  const mx = w * 0.82;
+  const my = h * 0.17;
+  glowDot(ctx, mx, my, mr * 4, 0xc8d2de, 0.07);
+  ctx.fillStyle = 'rgba(205,212,222,0.4)';
   ctx.beginPath();
   ctx.arc(mx, my, mr, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = rad(
-    ctx,
-    mx,
-    my,
-    0,
-    mr * 1.1,
-    [
-      [0, 'rgba(210,200,230,0.55)'],
-      [0.6, 'rgba(120,100,160,0.45)'],
-      [1, 'rgba(30,24,60,0.7)'],
-    ],
-    mx - mr * 0.35,
-    my - mr * 0.3,
-  );
-  ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
-  for (let i = 0; i < 9; i++) {
-    ctx.fillStyle = 'rgba(40,30,70,0.18)';
-    ctx.beginPath();
-    ctx.arc(
-      mx + (r() - 0.5) * mr * 1.5,
-      my + (r() - 0.5) * mr * 1.5,
-      mr * (0.05 + r() * 0.1),
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-  }
-  ctx.restore();
-  // Setting sun glow on the left horizon.
+  ctx.fill();
+  // Low sun haze on the left horizon: broad and dusty, not a bright disc.
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  glowDot(ctx, w * 0.1, h * 0.9, h * 0.75, 0xff8a3a, 0.5);
-  glowDot(ctx, w * 0.1, h * 0.9, h * 0.28, 0xffd08a, 0.55);
+  glowDot(ctx, w * 0.12, h * 0.9, h * 0.7, 0xb08460, 0.22);
   ctx.restore();
-  ridge(ctx, w, h * 0.8, h * 0.07, 5, 'rgba(48,22,44,0.9)');
-  ridge(ctx, w, h * 0.9, h * 0.06, 11, 'rgba(24,12,28,0.95)');
+  // Layers of thin cloud banks.
+  for (let i = 0; i < 5; i++) {
+    const y = h * (0.3 + r() * 0.4);
+    ctx.fillStyle = lin(ctx, 0, y - 12, 0, y + 12, [
+      [0, 'rgba(150,160,170,0)'],
+      [0.5, `rgba(150,160,170,${0.05 + r() * 0.05})`],
+      [1, 'rgba(150,160,170,0)'],
+    ]);
+    ctx.fillRect(0, y - 12, w, 24);
+  }
+  ridge(ctx, w, h * 0.8, h * 0.06, 5, 'rgba(58,58,64,0.88)');
+  ridge(ctx, w, h * 0.9, h * 0.05, 11, 'rgba(30,30,34,0.94)');
   return c;
 }
 
@@ -926,20 +909,15 @@ export function renderVignette(w: number, h: number, dpr: number): HTMLCanvasEle
   const cy = h * 0.5;
   const R = Math.hypot(cx, cy);
   ctx.fillStyle = rad(ctx, cx, cy, R * 0.45, R * 1.02, [
-    [0, 'rgba(3,4,12,0)'],
-    [0.6, 'rgba(3,4,12,0.32)'],
-    [1, 'rgba(2,3,9,0.78)'],
+    [0, 'rgba(6,8,12,0)'],
+    [0.6, 'rgba(6,8,12,0.28)'],
+    [1, 'rgba(4,6,9,0.7)'],
   ]);
   ctx.fillRect(0, 0, w, h);
-  // Haze: warm low light and a cool drift near the top.
+  // Light haze near the ground.
   ctx.fillStyle = lin(ctx, 0, h * 0.55, 0, h, [
-    [0, 'rgba(255,140,70,0)'],
-    [1, 'rgba(255,120,60,0.1)'],
-  ]);
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = lin(ctx, 0, 0, 0, h * 0.25, [
-    [0, 'rgba(60,90,160,0.12)'],
-    [1, 'rgba(60,90,160,0)'],
+    [0, 'rgba(190,170,150,0)'],
+    [1, 'rgba(190,170,150,0.07)'],
   ]);
   ctx.fillRect(0, 0, w, h);
   return c;

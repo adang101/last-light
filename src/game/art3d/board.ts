@@ -116,9 +116,9 @@ export function bakeGround(
     width,
     height,
     ss: 1,
-    bloom: { strength: 0.3, radius: 0.35, threshold: 0.45 },
-    exposure: 1.1,
-    grain: 0.02,
+    bloom: { strength: 0.22, radius: 0.35, threshold: 0.5 },
+    exposure: 1.0,
+    grain: 0.012,
     shadows: true,
   });
   ghost.dispose();
@@ -211,9 +211,9 @@ export function bakeGroundChunk(
     width,
     height,
     ss: 1,
-    bloom: { strength: 0.3, radius: 0.35, threshold: 0.45 },
-    exposure: 1.1,
-    grain: 0.02,
+    bloom: { strength: 0.22, radius: 0.35, threshold: 0.5 },
+    exposure: 1.0,
+    grain: 0.012,
     shadows: true,
     seed: c.cx * 7 + c.cy * 13 + rot,
   });
@@ -250,8 +250,8 @@ export function bakeObject(
       type === 'full' && variant === 2
         ? { strength: 0.5, radius: 0.5, threshold: 0.35 }
         : undefined,
-    exposure: 1.1,
-    grain: 0.02,
+    exposure: 1.0,
+    grain: 0.012,
     shadows: true,
   });
   rig.key.shadow.map?.dispose();

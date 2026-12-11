@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_MONO, FONT_STENCIL, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_MONO, FONT_DISPLAY, MIN_TAP } from '../ui/theme';
 
 export interface HudButtonOptions {
   labelKey: string;
@@ -43,11 +43,13 @@ export class HudButton extends Phaser.GameObjects.Container {
     const dpr = DPR;
     this.box = new HoloRect(scene, 'button');
     this.bg = scene.add.rectangle(0, 0, 10, 10, 0xffffff, 0.01).setOrigin(0, 0);
-    this.fill = scene.add.rectangle(0, 0, 0, 10, 0xffffff, 0.4).setOrigin(0, 0);
+    this.fill = scene.add.rectangle(0, 0, 0, 10, 0x4fb4e0, 0.35).setOrigin(0, 0);
     this.label = scene.add
       .text(0, 0, '', {
-        fontFamily: FONT_STENCIL,
-        fontSize: `${opts.fontSize ?? 15}px`,
+        fontFamily: FONT_DISPLAY,
+        fontStyle: 'bold',
+        fontSize: `${Math.round((opts.fontSize ?? 15) * 1.05)}px`,
+        letterSpacing: 0.5,
         color: opts.primary ? COLORS.textOnAccent : COLORS.text,
         align: 'center',
       })
@@ -108,7 +110,7 @@ export class HudButton extends Phaser.GameObjects.Container {
     if (this.enabled) return;
     const w = this.bg.width;
     const h = this.bg.height;
-    this.slash.lineStyle(2, 0x8fa0bd, 0.8).lineBetween(w - 10, 4, 10, h - 4);
+    this.slash.lineStyle(2, 0xaab4bc, 0.9).lineBetween(w - 10, 4, 10, h - 4);
   }
 
   setLabel(key: string, vars?: MessageVars): this {

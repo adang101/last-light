@@ -1,16 +1,19 @@
 /**
- * Title key art, rendered in 3D: a low-angle hero shot of a four-soldier CDC squad on a ridge at dusk,
- * smoke columns, the Meridian ark hanging in the sky and a distant Vael structure glowing teal.
+ * Title key art, rendered in 3D on a TRANSPARENT background (the page sky is drawn behind it): a grounded
+ * scene at a colony perimeter at dusk. The squad of four stands by a sandbag emplacement with a canvas-top
+ * truck behind them; utility poles and sagging cables, chain-link fence, tents, a satellite dish and a
+ * container stack recede into dusty haze. The Meridian hangs far off as a small, long industrial ship and a
+ * Vael spire glows teal on the horizon. The left ~40% of the frame is kept calm for the UI. The far
+ * ground fades out to transparent so it melts into the sky behind it.
  * Baked once per viewport size class (see cache.viewportClass) and used as the page backdrop.
  */
 import {
   AdditiveBlending,
   DoubleSide,
   AmbientLight,
-  BackSide,
   CanvasTexture,
+  CatmullRomCurve3,
   Color,
-  ConeGeometry,
   DirectionalLight,
   Fog,
   Group,
@@ -25,13 +28,16 @@ import {
   SphereGeometry,
   SRGBColorSpace,
   TorusGeometry,
+  TubeGeometry,
+  Vector3,
   type Material,
 } from 'three';
 import type { Foundry } from './foundry';
 import { fbm, groundTextures, type MaterialLib } from './materials';
 import { SoldierModel, type SoldierClass } from './models/soldier';
-import { at, box, cyl, lathe, rock, sphere } from './models/prims';
+import { at, box, cyl, lathe, rock, shell, sphere } from './models/prims';
 import { buildCover } from './models/props';
+import { buildClutter } from './models/terrain';
 
 /** Canonical render size per class label (the backdrop uses object-fit: cover to fit any aspect). */
 export function titleSize(cls: string): { w: number; h: number } {
@@ -39,52 +45,6 @@ export function titleSize(cls: string): { w: number; h: number } {
   const long = bucket === 'S' ? 900 : bucket === 'M' ? 1152 : 1760;
   const short = Math.round((long * 9) / 16);
   return orient === 'portrait' ? { w: short, h: long } : { w: long, h: short };
-}
-
-function skyTexture(w: number, h: number): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 512;
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  const grad = g.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#0a0c24');
-  grad.addColorStop(0.3, '#2b1f4e');
-  grad.addColorStop(0.5, '#6a3560');
-  grad.addColorStop(0.62, '#c0584a');
-  grad.addColorStop(0.72, '#f08a4a');
-  grad.addColorStop(0.78, '#ffc27a');
-  grad.addColorStop(1, '#3a1e2a');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 1024, 512);
-  // Stars in the upper sky.
-  for (let i = 0; i < 160; i++) {
-    const y = Math.pow(Math.random(), 1.6) * 230;
-    g.fillStyle = `rgba(230,236,255,${0.2 + Math.random() * 0.6 * (1 - y / 260)})`;
-    g.fillRect(Math.random() * 1024, y, 1.2, 1.2);
-  }
-  // Sun glow on the horizon, left of centre.
-  const sun = g.createRadialGradient(300, 370, 0, 300, 370, 260);
-  sun.addColorStop(0, 'rgba(255,230,170,0.95)');
-  sun.addColorStop(0.15, 'rgba(255,170,90,0.6)');
-  sun.addColorStop(1, 'rgba(255,120,60,0)');
-  g.fillStyle = sun;
-  g.fillRect(0, 100, 1024, 412);
-  // Streaky high cloud bands, warm underlit.
-  for (let i = 0; i < 26; i++) {
-    const y = 180 + Math.random() * 190;
-    const x = Math.random() * 1024;
-    const len = 120 + Math.random() * 300;
-    const a = 0.05 + Math.random() * 0.1;
-    g.fillStyle = y > 300 ? `rgba(255,170,120,${a})` : `rgba(90,60,120,${a})`;
-    g.beginPath();
-    g.ellipse(x, y, len, 3 + Math.random() * 7, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  void w;
-  void h;
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
 }
 
 /** A soft smoke puff: dark soot with a warm underlit edge and a noisy, rolling outline. */
@@ -102,7 +62,7 @@ function puffTexture(seed: number): CanvasTexture {
       const r = Math.hypot(dx, dy);
       const n = fbm(x / S, y / S, 3, 4, seed);
       const a = Math.max(0, 1 - r * (0.85 + n * 0.5)) ** 0.7;
-      const warm = Math.max(0, dx * -0.4 + 0.1) * (1 - r);
+      const warm = Math.max(0, dx * -0.4 + 0.1) * (1 - r) * 0.5;
       const i = (y * S + x) * 4;
       id.data[i] = 34 + n * 30 + warm * 70;
       id.data[i + 1] = 24 + n * 20 + warm * 34;
@@ -191,7 +151,7 @@ function buildSmoke(x: number, z: number, height: number, width: number, seed: n
 function buildArk(lib: MaterialLib): Group {
   const g = new Group();
   const hull = lib.plate('ark_hull', {
-    base: 0x6a7280,
+    base: 0x555c68,
     bare: 0xaab0b8,
     wear: 0.5,
     grime: 0.5,
@@ -199,7 +159,7 @@ function buildArk(lib: MaterialLib): Group {
     rough: 0.8,
   });
   const hullDark = lib.plate('ark_hull_dark', {
-    base: 0x3c424c,
+    base: 0x30353e,
     bare: 0x7a828c,
     wear: 0.5,
     grime: 0.5,
@@ -217,7 +177,7 @@ function buildArk(lib: MaterialLib): Group {
   const red = lib.glow('ark_red', 0xff3030, 3.4);
   const green = lib.glow('ark_green', 0x40ff80, 3.0);
   const white = lib.glow('ark_white', 0xffffff, 4);
-  const engine = lib.glow('ark_engine', 0xbfe4ff, 4.2);
+  const engine = lib.glow('ark_engine', 0xbfe4ff, 2.2);
   // Spine.
   g.add(at(box(92, 2.6, 2.6, 0.5, hullDark, 3), 0, 0, 0));
   // Layered hull sections, staggered in size so the silhouette steps like poured concrete.
@@ -269,26 +229,6 @@ function buildArk(lib: MaterialLib): Group {
   g.add(at(box(7.4, 1.2, 6.2, 0.3, hull, 2), 24, 11.4, 0));
   for (let k = 0; k < 4; k++) g.add(at(box(1.2, 0.5, 0.1, 0.05, win), 22.6 + k * 1.4, 8.4, 2.55));
   g.add(at(cyl(0.12, 0.12, 6, hullDark, 6), 23, 15, 0));
-  // Hab rings: wide torus rings around the middle sections, studded with lit portholes.
-  for (const x of [16, 2, -14]) {
-    const ring = new Mesh(new TorusGeometry(8.2, 0.9, 4, 12), hull);
-    ring.rotation.y = Math.PI / 2;
-    ring.position.set(x, 0, 0);
-    ring.castShadow = true;
-    g.add(ring);
-    for (let k = 0; k < 28; k++) {
-      const a = (k / 28) * Math.PI * 2;
-      g.add(at(box(0.5, 0.35, 0.5, 0.08, win), x, Math.sin(a) * 8.2, Math.cos(a) * 8.2));
-    }
-    // Struts joining the ring to the hull.
-    for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * Math.PI * 2 + 0.4;
-      const strut = box(1.0, 1.0, 6.4, 0.2, hullDark, 2);
-      strut.position.set(x, Math.sin(a) * 4.6, Math.cos(a) * 4.6);
-      strut.rotation.x = -a + Math.PI / 2;
-      g.add(strut);
-    }
-  }
   // Aft ribbing: stacked thin ribs round the engine neck.
   for (let k = 0; k < 7; k++) {
     const rib = new Mesh(new TorusGeometry(5.2 - k * 0.1, 0.45, 4, 8), hullDark);
@@ -374,175 +314,415 @@ function buildSpires(lib: MaterialLib): Group {
   return g;
 }
 
+/** Chain-link mesh texture: a fine diamond lattice on transparent. */
+function linkTexture(): CanvasTexture {
+  const S = 64;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.strokeStyle = 'rgba(150,154,150,0.95)';
+  g.lineWidth = 3;
+  for (let i = -1; i <= 1; i++) {
+    g.beginPath();
+    g.moveTo(0, i * S);
+    g.lineTo(S, i * S + S);
+    g.moveTo(0, i * S + S);
+    g.lineTo(S, i * S);
+    g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(S / 2, 0);
+  g.lineTo(S, S / 2);
+  g.lineTo(S / 2, S);
+  g.lineTo(0, S / 2);
+  g.closePath();
+  g.stroke();
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+
+/** A sagging cable between two points. */
+function cable(a: Vector3, b: Vector3, sag: number, mat: Material): Mesh {
+  const mid = a.clone().lerp(b, 0.5);
+  mid.y -= sag;
+  const curve = new CatmullRomCurve3([a, mid, b]);
+  const m = new Mesh(new TubeGeometry(curve, 14, 0.018, 4, false), mat);
+  m.castShadow = false;
+  return m;
+}
+
+/** Wooden utility pole with two crossarms, insulators and (optionally) a pole transformer. */
+function utilityPole(
+  lib: MaterialLib,
+  h: number,
+  transformer = false,
+): { g: Group; tips: Vector3[] } {
+  const g = new Group();
+  const wood = lib.wood(0x4f3d2b, 13);
+  g.add(at(cyl(0.1, 0.14, h, wood, 8), 0, h / 2, 0));
+  const tips: Vector3[] = [];
+  for (const [dy, w] of [
+    [0.35, 2.0],
+    [1.15, 1.4],
+  ] as const) {
+    g.add(at(box(w, 0.12, 0.12, 0.01, wood), 0, h - dy, 0));
+    for (const sx of [-1, -0.35, 0.35, 1]) {
+      if (w < 1.5 && Math.abs(sx) < 0.5) continue;
+      const x = (sx * w) / 2 - sx * 0.08;
+      g.add(
+        at(cyl(0.035, 0.05, 0.14, lib.solid(0x8f9a98, { rough: 0.5 }), 6), x, h - dy + 0.12, 0),
+      );
+      tips.push(new Vector3(x, h - dy + 0.2, 0));
+    }
+  }
+  g.add(at(box(0.05, 0.9, 0.05, 0.005, lib.steel()), 0.2, h - 1.2, 0.13).rotateZ(0.0)); // brace
+  if (transformer) {
+    g.add(
+      at(
+        cyl(0.24, 0.24, 0.55, lib.paint(0x6b7068, { seed: 9, streaks: 2 }), 8),
+        0.0,
+        h - 1.9,
+        0.38,
+      ),
+    );
+    g.add(at(cyl(0.05, 0.05, 0.1, lib.blackMetal(), 6), 0.0, h - 1.55, 0.38));
+  }
+  return { g, tips };
+}
+
+/** A chain-link fence run with posts, a top rail and mesh. */
+function fence(lib: MaterialLib, len: number, h: number, link: CanvasTexture): Group {
+  const g = new Group();
+  const steel = lib.solid(0x7a7f7c, { rough: 0.5, metal: 0.7, env: 0.8 });
+  const n = Math.max(2, Math.round(len / 2.4));
+  for (let i = 0; i <= n; i++)
+    g.add(at(cyl(0.045, 0.045, h + 0.1, steel, 6), (i / n - 0.5) * len, h / 2, 0));
+  g.add(at(box(len, 0.05, 0.05, 0.005, steel), 0, h, 0));
+  g.add(at(box(len, 0.04, 0.04, 0.005, steel), 0, 0.12, 0));
+  link.repeat.set(len * 1.6, h * 1.6);
+  const mesh = new Mesh(
+    new PlaneGeometry(len, h * 0.92),
+    new MeshStandardMaterial({
+      map: link,
+      transparent: true,
+      alphaTest: 0.35,
+      side: DoubleSide,
+      roughness: 0.6,
+      metalness: 0.6,
+    }),
+  );
+  mesh.position.y = h * 0.5 + 0.04;
+  g.add(mesh);
+  return g;
+}
+
+/** A canvas tent: gable cloth over a ridge pole, door flap and guy lines on stakes. */
+function tent(lib: MaterialLib, color: number): Group {
+  const g = new Group();
+  const cloth = lib.cloth(`tent${color.toString(16)}`, color, 33);
+  const W = 3.2;
+  const L = 4.4;
+  const Hh = 2.2;
+  const sideL = new Mesh(new PlaneGeometry(L, Math.hypot(W / 2, Hh)), cloth);
+  const ang = Math.atan2(Hh, W / 2);
+  sideL.rotation.set(0, Math.PI / 2, 0);
+  const left = new Group();
+  left.add(sideL);
+  sideL.position.set(0, Math.hypot(W / 2, Hh) / 2, 0);
+  sideL.rotation.set(0, Math.PI / 2, 0);
+  const wrapL = new Group();
+  wrapL.add(left);
+  wrapL.rotation.z = -ang + Math.PI / 2;
+  wrapL.position.set(-W / 2, 0, 0);
+  const wrapR = new Group();
+  const sideR = sideL.clone();
+  wrapR.add(sideR);
+  wrapR.rotation.z = ang - Math.PI / 2;
+  wrapR.position.set(W / 2, 0, 0);
+  g.add(wrapL, wrapR);
+  // Gable end walls (triangles) in a slightly darker cloth.
+  const end = lib.cloth(
+    `tentend${color.toString(16)}`,
+    (Math.round(((color >> 16) & 255) * 0.86) << 16) |
+      (Math.round(((color >> 8) & 255) * 0.86) << 8) |
+      Math.round((color & 255) * 0.86),
+    35,
+  );
+  for (const sz of [-1, 1]) {
+    const tri = new Mesh(new PlaneGeometry(W, Hh), end);
+    tri.position.set(0, Hh / 2, (sz * L) / 2);
+    tri.scale.set(1, 1, 1);
+    g.add(tri);
+  }
+  g.add(at(cyl(0.05, 0.05, L + 0.6, lib.wood(0x5a4630, 8), 6), 0, Hh, 0).rotateX(Math.PI / 2));
+  return g;
+}
+
+/** A satellite dish on a mast: faceted offset dish, feed arm and a concrete base. */
+function dish(lib: MaterialLib): Group {
+  const g = new Group();
+  const white = lib.paint(0xc9c6b8, { seed: 41, streaks: 3, wear: 0.7 });
+  g.add(at(box(1.1, 0.35, 1.1, 0.04, lib.concrete()), 0, 0.17, 0));
+  g.add(at(cyl(0.11, 0.14, 3.4, lib.paint(0x6c7068, { seed: 5 }), 8), 0, 1.9, 0));
+  const bowl = shell(1.35, white, { thetaLen: 0.62, sx: 1, sy: 0.55, sz: 1 });
+  bowl.rotation.set(-2.1, 0.5, 0);
+  bowl.position.set(0, 3.7, 0.0);
+  g.add(bowl);
+  const arm = at(cyl(0.025, 0.025, 1.25, lib.blackMetal(), 5), 0, 3.95, 0.5);
+  arm.rotation.set(-0.35, 0.5, 0);
+  g.add(arm);
+  g.add(at(box(0.12, 0.12, 0.2, 0.02, lib.blackMetal()), 0.3, 4.4, 0.94));
+  g.add(at(box(0.5, 0.4, 0.3, 0.03, lib.paint(0x555b4a, { seed: 3 })), 0.0, 0.5, 0.8)); // equipment box
+  return g;
+}
+
 export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvasElement {
   const { w, h } = titleSize(cls);
   const portrait = h > w;
   const scene = new Scene();
-  scene.fog = new Fog(0x9a5a60, 60, 520);
+  const haze = new Color(0xa8998a);
+  scene.fog = new Fog(haze, 90, 1500);
+  // Stage coordinates: u = screen right, d = depth away from the camera. World x = -u.
+  const X = (u: number) => -u;
+  const P = (o: { position: Vector3 }, u: number, y: number, d: number) =>
+    o.position.set(X(u), y, d);
 
-  // Sky dome.
-  const sky = new Mesh(
-    new SphereGeometry(400, 32, 16),
-    new MeshBasicMaterial({ map: skyTexture(w, h), side: BackSide, fog: false }),
-  );
-  sky.position.y = 0;
-  sky.rotation.y = portrait ? 0.9 : 0.0;
-  scene.add(sky);
-
-  // Light: low warm sun behind-left, cool fill, bounce.
-  const sun = new DirectionalLight(0xffb070, 6.5);
-  sun.position.set(-34, 14, 40);
+  // Light: low sun from the left (warm, near white balance), cool sky fill, a faint rim from behind.
+  const sun = new DirectionalLight(0xffdcb4, 5.2);
+  sun.position.set(X(-13), 8.5, -4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -14;
-  sun.shadow.camera.right = 14;
-  sun.shadow.camera.top = 10;
-  sun.shadow.camera.bottom = -10;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 120;
+  sun.shadow.mapSize.set(1536, 1536);
+  const sc = sun.shadow.camera;
+  sc.left = -16;
+  sc.right = 16;
+  sc.top = 12;
+  sc.bottom = -12;
+  sc.near = 1;
+  sc.far = 90;
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 4;
-  sun.target.position.set(0, 0, 9);
+  sun.target.position.set(X(4), 1, 9);
   scene.add(sun, sun.target);
-  const fill = new DirectionalLight(0x7f9cff, 1.4);
-  fill.position.set(14, 8, -6);
+  const fill = new DirectionalLight(0xa9bddb, 1.5);
+  fill.position.set(X(10), 6, -6);
   scene.add(fill);
-  // A warm key from the camera side so faces and visors catch the sunset.
-  const front = new DirectionalLight(0xffb878, 3.2);
-  front.position.set(10, 6, -18);
-  front.target.position.set(0, 1.4, 8);
-  scene.add(front, front.target);
-  scene.add(new HemisphereLight(0xffc9a0, 0x3a2430, 0.7));
-  scene.add(new AmbientLight(0x5a5070, 0.4));
+  const rimL = new DirectionalLight(0xe6eefa, 2.2);
+  rimL.position.set(X(8), 5, 30);
+  scene.add(rimL);
+  scene.add(new HemisphereLight(0xbdcbe0, 0x7d6a56, 0.65));
+  scene.add(new AmbientLight(0x8c8c88, 0.2));
 
-  // Ground: a ridge rising behind the squad, with plains and mesas beyond.
+  // Ground: dusty rust-tan earth with low ridges; fades to transparent with distance.
   const tex = groundTextures(256, 31);
   for (const t of [tex.map, tex.bump]) {
     t.wrapS = t.wrapT = RepeatWrapping;
-    t.repeat.set(10, 10);
+    t.repeat.set(26, 26);
   }
-  const terrain = new PlaneGeometry(260, 240, 64, 60);
+  const terrain = new PlaneGeometry(520, 520, 90, 90);
   terrain.rotateX(-Math.PI / 2);
   const pos = terrain.attributes.position!;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
-    const z = pos.getZ(i) + 100; // world z: terrain spans -20..220
-    const near = Math.max(0, 1 - Math.abs(z - 8) / 6);
-    let y = fbm((x + 130) / 260, z / 240, 5, 4, 3) * 5 - 2.4;
-    // A flat shelf for the squad; ridges fall away behind and to the sides.
-    y =
-      y * (0.15 + 0.85 * Math.min(1, Math.abs(z - 8) / 10)) * (0.4 + Math.min(1, Math.abs(x) / 25));
-    y += near * 0.0;
-    if (z > 14) y -= (z - 14) * 0.045;
-    y += Math.max(0, (Math.abs(x) - 18) * 0.12);
+    const z = pos.getZ(i) + 240; // world z: -20..500
+    const near = Math.max(0, 1 - Math.abs(z - 9) / 22);
+    let y = (fbm((x + 260) / 520, z / 520, 6, 4, 3) - 0.45) * 5.5;
+    y *= 1 - near * 0.9; // flat shelf where the squad stands
     pos.setY(i, y);
   }
   terrain.computeVertexNormals();
-  const ground = new Mesh(
-    terrain,
-    new MeshStandardMaterial({
-      map: tex.map,
-      bumpMap: tex.bump,
-      bumpScale: 6,
-      roughness: 1,
-      metalness: 0,
-      color: new Color(0xdba98a),
-      flatShading: true,
-    }),
-  );
-  ground.position.set(0, 0, -100);
+  const groundMat = new MeshStandardMaterial({
+    map: tex.map,
+    bumpMap: tex.bump,
+    bumpScale: 1.5,
+    roughness: 1,
+    metalness: 0,
+    color: new Color(0xc2b8a4),
+    flatShading: true,
+    transparent: true,
+  });
+  groundMat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <fog_fragment>',
+      `#ifdef USE_FOG
+        float fa = smoothstep(60.0, 520.0, vFogDepth);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fa * 0.7);
+        gl_FragColor.a *= 1.0 - smoothstep(210.0, 540.0, vFogDepth);
+      #endif`,
+    );
+  };
+  groundMat.customProgramCacheKey = () => 'titleground';
+  const ground = new Mesh(terrain, groundMat);
+  ground.position.set(0, 0, -240);
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Far mesas (dark silhouettes in the haze).
-  const rockDark = new MeshStandardMaterial({ color: 0x40262e, roughness: 1 });
-  for (let i = 0; i < 9; i++) {
-    const m = new Mesh(new ConeGeometry(10 + (i % 3) * 5, 14 + (i % 4) * 4, 5), rockDark);
-    m.position.set(-120 + i * 30 + (i % 2) * 8, 3, 150 + (i % 3) * 14);
-    m.scale.set(3.2, 0.55, 0.8);
-    scene.add(m);
-  }
-
-  // Smoke columns rising from burning wrecks on the horizon.
+  // Smoke columns from burning wrecks far away.
   const smokes: [number, number, number, number][] = portrait
-    ? [
-        [-34, 105, 70, 26],
-        [34, 140, 90, 32],
-      ]
-    : [
-        [-90, 120, 70, 26],
-        [-30, 165, 90, 34],
-        [20, 130, 60, 22],
-        [92, 150, 80, 30],
-      ];
+    ? [[-40, 170, 50, 16]]
+    : [[-80, 250, 60, 18]];
   smokes.forEach(([x, z, ht, wd], i) => scene.add(buildSmoke(x, z, ht, wd, i + 2)));
 
-  // The Meridian in the sky, bow swung toward the camera so the hull foreshortens dramatically.
+  // The Meridian: a small, long industrial ship far off and high, bow turned slightly toward us.
   const ark = buildArk(lib);
-  ark.position.set(portrait ? 10 : -22, portrait ? 84 : 70, portrait ? 170 : 175);
-  ark.rotation.set(0.08, portrait ? 0.85 : 0.72, portrait ? 0.12 : 0.1);
-  ark.scale.setScalar(portrait ? 1.1 : 1.9);
+  const ad = 520;
+  ark.position.set(X(portrait ? 40 : 96), portrait ? 160 : 150, ad);
+  ark.rotation.set(0.04, portrait ? 0.7 : 0.3, 0.07);
+  ark.scale.setScalar(portrait ? 1.6 : 1.7);
   scene.add(ark);
+  // A Vael spire cluster glowing on the far horizon.
   const spires = buildSpires(lib);
-  spires.position.set(portrait ? 20 : 62, -3, portrait ? 110 : 120);
-  spires.scale.setScalar(portrait ? 1.2 : 1.5);
+  P(spires, portrait ? -14 : -34, -2, portrait ? 220 : 260);
+  spires.scale.setScalar(portrait ? 1.6 : 2.0);
   scene.add(spires);
 
-  // The squad.
+  // Colony perimeter. Utility poles recede along a diagonal with cables strung between them.
+  const cableMat = lib.solid(0x1c1d1c, { rough: 0.6, dust: false });
+  const link = linkTexture();
+  const poleA = { u: -3, d: 14 };
+  const poleB = { u: 30, d: 120 };
+  const poles: { g: Group; tips: Vector3[] }[] = [];
+  const PN = 7;
+  for (let i = 0; i < PN; i++) {
+    const t = Math.pow(i / (PN - 1), 1.35);
+    const pole = utilityPole(lib, 6.6, i === 2);
+    P(pole.g, poleA.u + (poleB.u - poleA.u) * t, 0, poleA.d + (poleB.d - poleA.d) * t);
+    pole.g.rotation.y = -0.2 + (i % 2) * 0.06;
+    pole.g.updateMatrixWorld(true);
+    scene.add(pole.g);
+    poles.push(pole);
+  }
+  for (let i = 0; i < PN - 1; i++) {
+    const a = poles[i]!;
+    const b = poles[i + 1]!;
+    for (let k = 0; k < Math.min(a.tips.length, b.tips.length); k++) {
+      const pa = a.tips[k]!.clone().applyMatrix4(a.g.matrixWorld);
+      const pb = b.tips[k]!.clone().applyMatrix4(b.g.matrixWorld);
+      scene.add(cable(pa, pb, pa.distanceTo(pb) * 0.035, cableMat));
+    }
+  }
+  // Perimeter fence running across the middle distance, with a gap for a gate.
+  const f1 = fence(lib, 26, 2.2, link);
+  P(f1, -2, 0, 27);
+  f1.rotation.y = -0.12;
+  scene.add(f1);
+  const f2 = fence(lib, 20, 2.2, link);
+  P(f2, 24, 0, 33);
+  f2.rotation.y = -0.12;
+  scene.add(f2);
+  // Tents, a prefab hut, a container stack and the dish.
+  const t1 = tent(lib, 0x6b704f);
+  P(t1, 12, 0, 22);
+  t1.rotation.y = 0.5;
+  scene.add(t1);
+  const t2 = tent(lib, 0x7a7355);
+  P(t2, 19, 0, 30);
+  t2.rotation.y = 0.2;
+  scene.add(t2);
+  const hutG = buildCover('full', 1, lib, true);
+  P(hutG, portrait ? -4 : -12, 0, 24);
+  hutG.scale.setScalar(3.2);
+  hutG.rotation.y = 0.9;
+  scene.add(hutG);
+  const cont = buildCover('full', 0, lib, true);
+  P(cont, 14.5, 0, 17);
+  cont.scale.setScalar(3.4);
+  cont.rotation.y = -0.4;
+  scene.add(cont);
+  const cont2 = buildCover('full', 0, lib, true);
+  P(cont2, 17.5, 0, 18.5);
+  cont2.scale.setScalar(3.4);
+  cont2.rotation.y = -0.55;
+  scene.add(cont2);
+  const dishG = dish(lib);
+  P(dishG, portrait ? 7 : 13, 0, 13.5);
+  dishG.rotation.y = 0.5;
+  scene.add(dishG);
+  // The truck behind the squad.
+  const truckG = buildCover('full', 2, lib, true);
+  P(truckG, portrait ? 4.6 : 9.2, 0, 14.4);
+  truckG.scale.setScalar(3.1);
+  truckG.rotation.y = 2.5;
+  scene.add(truckG);
+  // Fuel drums and crates by the truck.
+  const stash = buildCover('half', 2, lib, true);
+  P(stash, portrait ? 2.2 : 6.3, 0, 12.2);
+  stash.scale.setScalar(2.0);
+  stash.rotation.y = 0.7;
+  scene.add(stash);
+
+  // Sandbag emplacement: flank walls and a back wall around the squad, open toward the camera.
+  const bagWall = (u: number, d: number, ry: number, sc = 1.6): void => {
+    const c = buildCover('half', 1, lib, true);
+    P(c, u, 0, d);
+    c.scale.setScalar(sc);
+    c.rotation.y = ry;
+    scene.add(c);
+  };
+  const su = portrait ? -1.7 : 0;
+  bagWall(0.55 + su, 5.6, -0.1); // left flank, long axis toward the camera
+  bagWall(0.75 + su, 7.0, -0.2);
+  bagWall(2.5 + su, 8.0, Math.PI / 2 + 0.08); // back wall
+  bagWall(4.1 + su, 8.2, Math.PI / 2 - 0.06);
+  bagWall(5.5 + su, 7.4, 0.35);
+
+  // The squad: four soldiers in front of the emplacement, turned three-quarter to the camera.
   const classes: SoldierClass[] = ['heavy', 'rifleman', 'marksman', 'medic'];
-  const squad = new Group();
-  const spread = portrait ? 0.78 : 1.05;
+  const spots: [number, number, number][] = [
+    [1.75 + su, 5.7, 0.5],
+    [2.65 + su, 5.2, 0.25],
+    [3.55 + su, 5.75, 0.0],
+    [4.45 + su, 5.25, -0.25],
+  ];
   const poses: ('idle' | 'aim')[] = ['idle', 'idle', 'aim', 'idle'];
   classes.forEach((c, i) => {
     const m = new SoldierModel(c, lib);
     m.pose(poses[i] as 'idle' | 'aim');
-    const slot = i - 1.5;
     const g = new Group();
     g.add(m.root);
     m.root.scale.setScalar(1.18);
-    g.position.set(slot * spread - 0.3, 0.05, 8 - Math.abs(slot) * 0.5 + (i % 2) * 0.35);
-    g.rotation.y = Math.PI * (0.78 - slot * 0.06);
-    squad.add(g);
+    const [u, d, yaw] = spots[i] as [number, number, number];
+    P(g, u, 0.02, d);
+    g.rotation.y = Math.PI - 0.55 - yaw;
+    scene.add(g);
   });
-  scene.add(squad);
 
-  // Foreground debris: wrecked barriers and sandbags flank the squad, faceted rocks and scrap strew the ridge.
-  const cover = (type: 'half', v: number, x: number, z: number, ry: number, sc = 1.7): void => {
-    const c = buildCover(type, v, lib, true);
-    c.position.set(x, 0.05, z);
-    c.rotation.y = ry;
-    c.scale.setScalar(sc);
-    scene.add(c);
-  };
-  cover('half', 2, portrait ? -2.3 : -4.2, 8.8, 0.5);
-  cover('half', 1, portrait ? 2.1 : 3.1, 9.6, -0.3);
-  cover('half', 0, portrait ? 3.4 : 5.0, 12, 0.9, 2.1);
+  // Ground clutter (rocks, pale plants, loose debris) from the same generator as the battlefield.
+  for (let gx = -2; gx < 9; gx++)
+    for (let gz = 0; gz < 6; gz++) {
+      const cl = buildClutter(lib, gx + 40, gz + 40);
+      cl.position.set(X(gx * 2.0 - 3), 0, 6.5 + gz * 2.6);
+      cl.scale.setScalar(1.4);
+      scene.add(cl);
+    }
   const rm = lib.rock();
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 18; i++) {
     const a = Math.sin(i * 12.9898) * 43758.5453;
     const f1 = a - Math.floor(a);
     const b2 = Math.sin(i * 78.233) * 12345.6789;
     const f2 = b2 - Math.floor(b2);
-    const r = rock(0.12 + f1 * 0.4, rm, i);
-    r.position.set((f1 - 0.5) * 14 + 0.4, 0.04, 3.2 + f2 * 9);
+    const r = rock(0.2 + f1 * 0.5, rm, i);
+    P(r, (f1 - 0.2) * 40, 0.05, 11 + f2 * 40);
     r.scale.y = 0.55;
     r.rotation.y = f2 * 6;
     scene.add(r);
   }
 
-  // Camera: low, looking up slightly, so the squad towers against the dusk sky.
-  const cam = new PerspectiveCamera(portrait ? 48 : 44, w / h, 0.1, 800);
-  cam.position.set(portrait ? 0.4 : 0.9, 0.3, portrait ? -1.5 : 1.2);
-  cam.lookAt(portrait ? 0.0 : 0.7, portrait ? 3.4 : 2.9, 8);
+  // Camera: low and slightly looking up, so the squad stands against the sky; squad in the right 60%.
+  const cam = new PerspectiveCamera(portrait ? 50 : 40, w / h, 0.1, 1600);
+  cam.position.set(X(portrait ? -0.2 : 1.2), 0.85, -1.1);
+  cam.lookAt(X(portrait ? 0.3 : 1.5), portrait ? 2.0 : 1.7, 6.0);
 
   return f.render(scene, cam, {
     width: w,
     height: h,
     ss: 1,
-    bloom: { strength: 0.7, radius: 0.9, threshold: 0.4 },
-    exposure: 1.15,
-    grain: 0.035,
+    bloom: { strength: 0.45, radius: 0.7, threshold: 0.5 },
+    exposure: 1.05,
+    grain: 0.02,
     shadows: true,
     seed: 5,
   });

@@ -21,7 +21,6 @@ import {
   capsule,
   crystal,
   cyl,
-  edged,
   lathe,
   plate,
   sphere,
@@ -82,21 +81,21 @@ export class MoteModel extends VaelBase {
     this.body.add(this.orb);
     this.orb.scale.setScalar(1.35);
     // Core: a cut-crystal octahedron body (upper and lower pyramids) with a raised silver spine ridge.
-    this.orb.add(edged(crystal(0.24, purple, 1.0, 0.95, 1.15)));
-    this.orb.add(edged(at(crystal(0.15, silver, 0.55, 1.0, 1.55), 0, 0.12, -0.04)));
+    this.orb.add(crystal(0.24, purple, 1.0, 0.95, 1.15));
+    this.orb.add(at(crystal(0.15, silver, 0.55, 1.0, 1.55), 0, 0.12, -0.04));
     // Equatorial seam: a glowing hex ring split from the plates.
     const eq = this.seam(torus(0.245, 0.009, teal));
     eq.rotation.x = Math.PI / 2;
     eq.scale.set(1, 1.15, 1);
     this.orb.add(eq);
     // Eye: an angular black-glass brow with a glowing teal slit.
-    const brow = edged(at(tbox(0.17, 0.05, 0.2, 0.08, 0.075, m.blackGlass()), 0, 0.035, 0.205));
+    const brow = at(tbox(0.17, 0.05, 0.2, 0.08, 0.075, m.blackGlass()), 0, 0.035, 0.205);
     this.orb.add(brow);
     const slit = this.seam(at(tbox(0.15, 0.012, 0.15, 0.018, 0.03, teal), 0, 0.035, 0.235));
     this.orb.add(slit);
     // Fins: swept, sharp blade crystals on each side plus a small rear pair.
     for (const s of [-1, 1]) {
-      const fin = edged(crystal(0.16, silver, 0.1, 0.62, 1.7));
+      const fin = crystal(0.16, silver, 0.1, 0.62, 1.7);
       fin.position.set(s * 0.25, 0.02, -0.07);
       fin.rotation.set(0, s * 0.45, s * 0.4);
       this.orb.add(fin);
@@ -109,7 +108,7 @@ export class MoteModel extends VaelBase {
       this.orb.add(rear);
     }
     // Underside emitter: an inverted spike with a glowing tip.
-    this.orb.add(edged(at(cyl(0.001, 0.09, 0.2, silver, 4), 0, -0.3, 0)));
+    this.orb.add(at(cyl(0.001, 0.09, 0.2, silver, 4), 0, -0.3, 0));
     const gl = this.seam(crystal(0.035, teal, 1, 0.8, 1));
     gl.position.y = -0.41;
     this.orb.add(gl);
@@ -249,7 +248,7 @@ abstract class Walker extends VaelBase {
       const u = new Group();
       u.position.set(s * spread, shoulderY, 0);
       // Swept shoulder carapace: a curved shell, not a human pauldron.
-      const cap = edged(crystal(sp.torsoR * 0.78, purple, 1.1, 0.5, 1.35));
+      const cap = crystal(sp.torsoR * 0.78, purple, 1.1, 0.5, 1.35);
       cap.rotation.z = -s * 0.5;
       cap.position.set(s * 0.01, 0.01, -0.01);
       u.add(cap);
@@ -495,20 +494,18 @@ export class WardenModel extends Walker {
       flare.rotation.z = -sx * 0.55;
       this.torso.add(flare);
     }
-    const chest = edged(
-      plate(
-        [
-          [-0.17, -0.08],
-          [0.17, -0.08],
-          [0.26, 0.16],
-          [0.12, 0.3],
-          [-0.12, 0.3],
-          [-0.26, 0.16],
-        ],
-        0.07,
-        0.012,
-        silver,
-      ),
+    const chest = plate(
+      [
+        [-0.17, -0.08],
+        [0.17, -0.08],
+        [0.26, 0.16],
+        [0.12, 0.3],
+        [-0.12, 0.3],
+        [-0.26, 0.16],
+      ],
+      0.07,
+      0.012,
+      silver,
     );
     chest.position.set(0, 0.35, 0.17);
     chest.rotation.x = -0.12;
@@ -595,7 +592,7 @@ export class WardenModel extends Walker {
       [-0.2, -0.2],
       [-0.2, 0.22],
     ];
-    const plateMesh = edged(plate(hexPts, 0.06, 0.012, purple));
+    const plateMesh = plate(hexPts, 0.06, 0.012, purple);
     plateMesh.position.set(0, -0.2, 0.1);
     this.shieldArm.add(plateMesh);
     const inner = plate(

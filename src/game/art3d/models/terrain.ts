@@ -15,7 +15,7 @@ import {
 import type { TileType } from '../../../shared/battle';
 import { LEVEL_H } from '../camera';
 import { groundTextures, hexTexture, type MaterialLib } from '../materials';
-import { at, box, cyl, edged, mesh, rock, sphere, torus, tube } from './prims';
+import { at, box, mesh, rock, sphere, torus, tube } from './prims';
 import { tileHash } from './props';
 
 export const SLAB_DEPTH = 0.65;
@@ -137,24 +137,20 @@ export function buildGround(w: number, h: number, lib: MaterialLib, texSize = 51
   return g;
 }
 
-/** Raised platform for high ground: a chamfered rock plateau with a plated deck. */
+/** Raised platform for high ground: a rocky footing under a poured concrete pad with a steel kerb. */
 export function buildHighGround(m: MaterialLib): Group {
   const g = new Group();
   const H = 0.4 * LEVEL_H;
-  const rock = box(1.0, H, 1.0, 0.06, m.rock(), 4);
-  rock.position.y = H / 2;
+  const rock = box(1.0, H * 0.75, 1.0, 0.07, m.rock(), 4);
+  rock.position.y = (H * 0.75) / 2;
   g.add(rock);
-  const deck = box(0.9, 0.035, 0.9, 0.012, m.gunmetal());
-  deck.position.y = H + 0.012;
-  g.add(deck);
-  for (const [x, z] of [
-    [-0.4, -0.4],
-    [0.4, -0.4],
-    [0.4, 0.4],
-    [-0.4, 0.4],
-  ] as const)
-    g.add(at(cyl(0.025, 0.025, 0.02, m.blackMetal(), 8), x, H + 0.035, z));
-  g.add(at(box(0.5, 0.012, 0.05, 0.004, m.hazard()), 0, H + 0.032, 0.4));
+  const pad = box(0.94, H * 0.3, 0.94, 0.02, m.concrete());
+  pad.position.y = H * 0.75 + (H * 0.3) / 2 - 0.01;
+  g.add(pad);
+  for (const s of [-1, 1]) {
+    g.add(at(box(0.94, 0.03, 0.03, 0.004, m.blackMetal()), 0, H + 0.0, s * 0.455));
+    g.add(at(box(0.03, 0.03, 0.88, 0.004, m.blackMetal()), s * 0.455, H + 0.0, 0));
+  }
   return g;
 }
 
@@ -253,7 +249,7 @@ export function buildClutter(m: MaterialLib, x: number, y: number): Group {
   for (let i = 0; i < rocks; i++) {
     const p = place(i);
     const s = 0.04 + p.r * 0.09;
-    const r = edged(rock(s, m.rock(), i + x * 3 + y * 7), 0.25, 35);
+    const r = rock(s, m.rock(), i + x * 3 + y * 7);
     r.scale.set(1, 0.6 + p.r * 0.4, 1.1);
     r.position.set(p.px, s * 0.4, p.pz);
     r.rotation.set(p.r * 5, p.r * 9, 0);
@@ -264,14 +260,14 @@ export function buildClutter(m: MaterialLib, x: number, y: number): Group {
     // A larger rock outcrop.
     const p = place(9);
     const s = 0.16 + p.r * 0.1;
-    const r = edged(rock(s, m.rock(), x + y * 5, 0), 0.3, 35);
+    const r = rock(s, m.rock(), x + y * 5, 0);
     r.scale.set(1.1, 0.7, 0.9);
     r.position.set(p.px * 0.8, s * 0.5, p.pz * 0.8);
     r.rotation.y = p.r * 6;
     r.castShadow = r.receiveShadow = true;
     g.add(r);
   }
-  if (n < 0.25) {
+  if (n < 0.14) {
     // Black volcanic glass shards.
     const p = place(5);
     for (let i = 0; i < 3; i++) {
@@ -282,14 +278,15 @@ export function buildClutter(m: MaterialLib, x: number, y: number): Group {
       g.add(sh);
     }
   }
-  if (n > 0.4 && n < 0.58) {
-    // Pale glowing alien plants.
+  if (n > 0.4 && n < 0.52) {
+    // Sparse pale alien plants: matte grey-green stalks with pale pods.
     const p = place(11);
-    const pale = m.glow('plant', 0xb8ffe0, 1.1);
+    const stalk = m.solid(0x8a967c, { rough: 0.9 });
+    const pod = m.solid(0xd2dac4, { rough: 0.8 });
     for (let i = 0; i < 3; i++) {
       const bx = p.px + (i - 1) * 0.06;
       const bz = p.pz + (i % 2) * 0.05;
-      const hgt = 0.14 + tileHash(i, x, 3) * 0.14;
+      const hgt = 0.12 + tileHash(i, x, 3) * 0.14;
       g.add(
         tube(
           [
@@ -298,30 +295,41 @@ export function buildClutter(m: MaterialLib, x: number, y: number): Group {
             [bx + 0.05, hgt, bz],
           ],
           0.005,
-          m.cloth('stalk', 0x6a7a62, 5),
+          stalk,
           8,
         ),
       );
-      g.add(at(sphere(0.022, pale), bx + 0.05, hgt + 0.01, bz));
+      g.add(at(sphere(0.022, pod), bx + 0.05, hgt + 0.01, bz));
     }
   }
-  if (n > 0.58 && n < 0.66) {
-    // Burnt debris: a twisted plate and a tyre-like ring.
+  if (n > 0.58 && n < 0.64) {
+    // Colony debris: a bent sheet of corrugated iron and a tyre.
     const p = place(13);
-    const pl = box(0.2, 0.025, 0.14, 0.008, m.rustySteel());
-    pl.position.set(p.px, 0.04, p.pz);
-    pl.rotation.set(0.25, p.r * 6, 0.18);
+    const pl = box(0.22, 0.02, 0.16, 0.006, m.paint(0x6b6e60, { ribs: 6, seed: 17, streaks: 1 }));
+    pl.position.set(p.px, 0.035, p.pz);
+    pl.rotation.set(0.2, p.r * 6, 0.14);
     g.add(pl);
     g
-      .add(at(torus(0.07, 0.025, m.rubber()), p.px + 0.2, 0.03, p.pz + 0.1))
+      .add(at(torus(0.07, 0.03, m.rubber()), p.px + 0.22, 0.035, p.pz + 0.12))
       .children.at(-1)!.rotation.x = Math.PI / 2;
+  }
+  if (n > 0.64 && n < 0.7) {
+    // Loose planks from a broken pallet.
+    const p = place(15);
+    const wood = m.wood(0x7e6644, 11);
+    for (let i = 0; i < 3; i++) {
+      const pl = box(0.26, 0.018, 0.06, 0.003, wood);
+      pl.position.set(p.px + i * 0.03, 0.01 + i * 0.016, p.pz + i * 0.07);
+      pl.rotation.y = p.r * 5 + i * 0.4;
+      g.add(pl);
+    }
   }
   return g;
 }
 
 /** Soft dark ambient-occlusion blob under a tile object. */
 export function buildAoBlob(map: Texture, scale: number): Mesh {
-  const mat = new MeshBasicMaterial({ map, transparent: true, opacity: 0.85, depthWrite: false });
+  const mat = new MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false });
   const mm = new Mesh(new PlaneGeometry(scale, scale), mat);
   mm.rotation.x = -Math.PI / 2;
   mm.position.y = 0.006;

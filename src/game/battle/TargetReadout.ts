@@ -2,10 +2,10 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ShotPreview } from '../../shared/battle';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_MONO, FONT_STENCIL } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import type { IsoRenderer } from './IsoRenderer';
 
-const W = 132;
+const W = 156;
 const H = 66;
 
 /**
@@ -26,13 +26,18 @@ export class TargetReadout {
     const res = Math.max(2, DPR * 1.5);
     this.bg = scene.add.graphics();
     this.label = scene.add
-      .text(10, 6, '', { fontFamily: FONT_MONO, fontSize: '11px', color: COLORS.dangerCss })
+      .text(14, 6, '', { fontFamily: FONT_MONO, fontSize: '11px', color: COLORS.textDim })
       .setResolution(res);
     this.pct = scene.add
-      .text(10, 14, '', { fontFamily: FONT_STENCIL, fontSize: '34px', color: '#ffffff' })
+      .text(14, 12, '', {
+        fontFamily: FONT_DISPLAY,
+        fontStyle: 'bold',
+        fontSize: '40px',
+        color: '#f2f3f4',
+      })
       .setResolution(res);
     this.sub = scene.add
-      .text(10, 50, '', { fontFamily: FONT_MONO, fontSize: '11px', color: '#c9dde6' })
+      .text(14, 50, '', { fontFamily: FONT_MONO, fontSize: '11px', color: COLORS.textDim })
       .setResolution(res);
     this.root = scene.add
       .container(0, 0, [this.bg, this.label, this.pct, this.sub])
@@ -44,23 +49,10 @@ export class TargetReadout {
   private drawBg(): void {
     const g = this.bg;
     g.clear();
-    g.fillStyle(0x12060a, 0.82).fillRect(0, 0, W, H);
-    g.fillStyle(0xff4a3d, 0.14).fillRect(0, 0, W, 3);
-    g.lineStyle(1, 0xff4a3d, 0.9).strokeRect(0.5, 0.5, W - 1, H - 1);
-    g.lineStyle(2.5, 0xff4a3d, 1);
-    const l = 9;
-    for (const [x, y, sx, sy] of [
-      [0, 0, 1, 1],
-      [W, 0, -1, 1],
-      [W, H, -1, -1],
-      [0, H, 1, -1],
-    ] as const) {
-      g.beginPath()
-        .moveTo(x, y + sy * l)
-        .lineTo(x, y)
-        .lineTo(x + sx * l, y)
-        .strokePath();
-    }
+    g.fillStyle(0x0e1217, 0.92).fillRect(0, 0, W, H);
+    g.lineStyle(1, 0x96a2ac, 0.6).strokeRect(0.5, 0.5, W - 1, H - 1);
+    // Red accent strip on the left edge (shape cue as well as colour).
+    g.fillStyle(0xd8473b, 1).fillRect(0, 0, 5, H);
   }
 
   setBounds(x: number, y: number, w: number, h: number): void {
