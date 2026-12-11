@@ -662,7 +662,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     c.rotation.y = ry;
     scene.add(c);
   };
-  const su = portrait ? -1.7 : 0;
+  const su = portrait ? -3.1 : 0;
   bagWall(0.55 + su, 5.6, -0.1); // left flank, long axis toward the camera
   bagWall(0.75 + su, 7.0, -0.2);
   bagWall(2.5 + su, 8.0, Math.PI / 2 + 0.08); // back wall
@@ -685,7 +685,8 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     g.add(m.root);
     m.root.scale.setScalar(1.18);
     const [u, d, yaw] = spots[i] as [number, number, number];
-    P(g, u, 0.02, d);
+    // Portrait: pull the squad together so all four fit a phone-width crop.
+    P(g, portrait ? (u - su) * 0.72 + su + 0.45 : u, 0.02, d);
     g.rotation.y = Math.PI - 0.55 - yaw;
     scene.add(g);
   });
@@ -712,9 +713,9 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   }
 
   // Camera: low and slightly looking up, so the squad stands against the sky; squad in the right 60%.
-  const cam = new PerspectiveCamera(portrait ? 50 : 40, w / h, 0.1, 1600);
-  cam.position.set(X(portrait ? -0.2 : 1.2), 0.85, -1.1);
-  cam.lookAt(X(portrait ? 0.3 : 1.5), portrait ? 2.0 : 1.7, 6.0);
+  const cam = new PerspectiveCamera(portrait ? 64 : 40, w / h, 0.1, 1600);
+  cam.position.set(X(portrait ? 0.1 : 1.2), 0.85, -1.1);
+  cam.lookAt(X(portrait ? 0.1 : 1.5), portrait ? 2.4 : 1.7, 6.0);
 
   return f.render(scene, cam, {
     width: w,

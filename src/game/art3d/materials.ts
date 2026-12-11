@@ -17,7 +17,7 @@ import {
   SRGBColorSpace,
   Texture,
 } from 'three';
-import { FONT_STENCIL } from '../ui/theme';
+import { FONT_DISPLAY } from '../ui/theme';
 
 // ---------------------------------------------------------------------------------------------
 // Noise
@@ -294,7 +294,7 @@ export function numberDecal(text: string, color = '#d8d4c4'): CanvasTexture {
     (g, w, h) => {
       g.clearRect(0, 0, w, h);
       g.fillStyle = color;
-      g.font = `${h * 0.78}px ${FONT_STENCIL}`;
+      g.font = `${h * 0.78}px ${FONT_DISPLAY}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.globalAlpha = 0.9;
@@ -742,7 +742,7 @@ export class MaterialLib {
         red: 0xb04a3a,
         blue: 0x5a86a8,
         smoke: 0x1d2328,
-        clear: 0x8fa5b0,
+        clear: 0xb4cbd6,
       }[tint];
       const m = new MeshPhysicalMaterial({
         color: col,
@@ -755,7 +755,7 @@ export class MaterialLib {
       m.userData.glow = false;
       if (tint === 'clear') {
         m.transparent = true;
-        m.opacity = 0.3;
+        m.opacity = 0.42;
         m.depthWrite = false;
       }
       return m;

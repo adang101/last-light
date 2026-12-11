@@ -161,7 +161,12 @@ export class TitleScene extends Phaser.Scene {
         // Key art renders on a transparent background: composite it over the plain dusk sky.
         const dpr = backdropDpr();
         const out = renderSky(w, h, dpr);
-        out.getContext('2d')?.drawImage(coverFit(key, w, h, dpr), 0, 0);
+        const octx = out.getContext('2d');
+        if (octx) {
+          // coverFit output is already in device pixels; renderSky leaves a dpr scale applied.
+          octx.setTransform(1, 0, 0, 1, 0, 0);
+          octx.drawImage(coverFit(key, w, h, dpr), 0, 0);
+        }
         setBackdropCanvas(out);
       } else setBackdropCanvas(renderTitleArt(w, h, backdropDpr(), sheet));
     }

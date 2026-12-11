@@ -10,9 +10,6 @@ export const FONT_MONO = `"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Conso
 /** Plain condensed sans-serif for headings, buttons and big numbers (Barlow Condensed). */
 export const FONT_DISPLAY = `"Barlow Condensed", "Arial Narrow", "Roboto Condensed", ${CJK_FALLBACK}, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif`;
 
-/** Old name for FONT_DISPLAY, kept so other modules keep compiling. */
-export const FONT_STENCIL = FONT_DISPLAY;
-
 /** Default UI font (kept under its M0 name). */
 export const FONT_FAMILY = FONT_MONO;
 

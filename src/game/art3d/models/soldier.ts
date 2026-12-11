@@ -257,37 +257,39 @@ export class SoldierModel {
     const sole = m.rubber();
     const belt = S(shade(look.webbing, 0.8));
     this.hips.position.set(0, HIP_Y, 0);
-    // Pelvis in trousers, a webbing belt with a steel buckle.
+    // Pelvis in trousers: narrow waist flaring to the seat and thighs, shifted back for the glutes.
     this.hips.add(
       loft(
         [
-          { y: -0.1, rx: 0.14 * b, rz: 0.1 * b },
-          { y: -0.02, rx: 0.17 * b, rz: 0.118 * b },
-          { y: 0.08, rx: 0.165 * b, rz: 0.115 * b },
-          { y: 0.1, rx: 0.15 * b, rz: 0.108 * b },
+          { y: -0.12, rx: 0.15 * b, rz: 0.098 * b, cz: -0.012 },
+          { y: -0.06, rx: 0.165 * b, rz: 0.112 * b, cz: -0.02 },
+          { y: 0.0, rx: 0.158 * b, rz: 0.112 * b, cz: -0.012 },
+          { y: 0.05, rx: 0.14 * b, rz: 0.1 * b, cz: -0.004 },
+          { y: 0.1, rx: 0.13 * b, rz: 0.094 * b },
         ],
         trousers,
         8,
       ),
     );
+    // Thin belt strap hugging the waist (barely proud of the trousers, no cylinder lip).
     this.hips.add(
       loft(
         [
-          { y: 0.035, rx: 0.172 * b, rz: 0.123 * b },
-          { y: 0.08, rx: 0.164 * b, rz: 0.118 * b },
+          { y: 0.048, rx: 0.145 * b, rz: 0.105 * b },
+          { y: 0.086, rx: 0.138 * b, rz: 0.1 * b },
         ],
         belt,
         8,
       ),
     );
-    this.hips.add(at(box(0.04, 0.034, 0.012, 0.003, m.steel()), 0, 0.062, 0.125 * b));
+    this.hips.add(at(box(0.04, 0.034, 0.012, 0.003, m.steel()), 0, 0.068, 0.106 * b));
     // Belt kit: canteen in its cover on the right hip, a utility pouch on the left, a kidney pouch behind.
-    const canteen = at(cyl(0.05, 0.05, 0.1, S(look.pouch), 8), -0.178 * b, -0.04, -0.03);
+    const canteen = at(cyl(0.05, 0.05, 0.1, S(look.pouch), 8), -0.158 * b, -0.04, -0.03);
     canteen.rotation.z = -0.06;
     this.hips.add(canteen);
-    this.hips.add(at(cyl(0.032, 0.032, 0.03, m.steel(), 8), -0.178 * b, 0.02, -0.03));
-    this.hips.add(at(box(0.07, 0.085, 0.05, 0.008, S(look.pouch)), 0.19 * b, -0.005, 0.045));
-    this.hips.add(at(box(0.13, 0.08, 0.05, 0.008, S(look.pouch)), 0, 0.0, -0.13 * b));
+    this.hips.add(at(cyl(0.032, 0.032, 0.03, m.steel(), 8), -0.158 * b, 0.026, -0.03));
+    this.hips.add(at(box(0.06, 0.08, 0.05, 0.008, S(look.pouch)), 0.158 * b, 0.02, 0.06));
+    this.hips.add(at(box(0.12, 0.07, 0.05, 0.008, S(look.pouch)), 0, 0.03, -0.12 * b));
     // Abdomen: shirt tucked under the chest rig.
     this.spine.position.set(0, 0.07, 0);
     this.hips.add(this.spine);

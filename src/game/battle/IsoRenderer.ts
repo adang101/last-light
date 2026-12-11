@@ -18,7 +18,7 @@ import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
 import { alongOf, variantFor } from '../art3d/shared';
-import { FONT_STENCIL } from '../ui/theme';
+import { FONT_DISPLAY } from '../ui/theme';
 import {
   boardBounds,
   depthOf,
@@ -1012,7 +1012,7 @@ export class IsoRenderer {
     const p = this.toWorld(gx, gy, z);
     const label = this.scene.add
       .text(p.x, p.y - 76, text, {
-        fontFamily: FONT_STENCIL,
+        fontFamily: FONT_DISPLAY,
         fontSize: `${opts.size ?? 18}px`,
         color,
         stroke: '#05070c',
