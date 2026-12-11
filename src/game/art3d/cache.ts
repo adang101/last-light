@@ -2,7 +2,7 @@
  * IndexedDB cache for baked images, so only the first launch pays for the bake. Keys carry an
  * ART_VERSION (bump it when models, materials or lighting change), the map id and the quality tier.
  */
-export const ART_VERSION = 13;
+export const ART_VERSION = 14;
 
 /** Quality tier from the device pixel ratio the game renders at: sprites are baked at one of three sizes. */
 export function dprTier(dpr: number): 1 | 1.5 | 2 {

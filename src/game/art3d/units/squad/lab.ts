@@ -8,7 +8,7 @@ import { Foundry } from '../../foundry';
 import { MaterialLib } from '../../materials';
 import { UNIT_ANCHOR, UNIT_FRAME, UnitStage } from '../../stage';
 import type { ArtKind } from '../../../art/unitArt';
-import { makeSquadUnit } from './index';
+import { makeUnit } from '../index';
 import { borderAlpha } from '../labUtil';
 import { triCount } from '../toy';
 
@@ -22,7 +22,7 @@ export function squadLab(out: HTMLElement, params: URLSearchParams): void {
   const poses = (params.get('poses') ?? 'idle,aim,downed').split(',') as Pose[];
   const face = Number(params.get('face') ?? 1);
   const yawOf = (i: number): number => yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 4);
-  const models = kinds.map((k) => makeSquadUnit(k));
+  const models = kinds.map((k) => makeUnit(k));
   const BAKE = 2;
 
   const gameSheet = (zoom: number): HTMLCanvasElement => {

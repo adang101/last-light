@@ -7,7 +7,8 @@ import { yawForGroundAngle } from '../../camera';
 import { bakeObject, OBJECT_FRAME } from '../../board';
 import { borderAlpha } from '../labUtil';
 import { triCount } from '../toy';
-import { makeVaelUnit, VAEL_KINDS } from './index';
+import { makeUnit } from '../index';
+import { VAEL_KINDS } from './index';
 
 const facing = (i: number, n = 8): number => yawForGroundAngle(Math.PI / 2 + (i * Math.PI * 2) / n);
 
@@ -26,7 +27,7 @@ export async function vaelLab(out: HTMLElement, params: URLSearchParams): Promis
     return { c, g };
   };
   const poses = ['idle', 'aim', 'downed'] as const;
-  const units = new Map(VAEL_KINDS.map((k) => [k, makeVaelUnit(k)]));
+  const units = new Map(VAEL_KINDS.map((k) => [k, makeUnit(k)]));
   const info: Record<string, unknown> = {};
   for (const [k, u] of units)
     for (const p of poses) {

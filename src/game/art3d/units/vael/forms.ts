@@ -88,8 +88,8 @@ export function buildWarden(): Form {
   // Spear arm (right, -x): a pole with a teal tip.
   const spArm = shoulder(-1);
   const spear = joint(spArm, [0, -0.55, 0.02]);
-  blk(spear, [0.14, 1.2, 0.14], pearl, [0, 0.2, 0], [0, 0, 0], 0.03);
-  blk(spear, [0.2, 0.22, 0.2], g.teal, [0, 0.9, 0], [0, 0, 0], 0.03);
+  blk(spear, [0.14, 1.05, 0.14], pearl, [0, 0.15, 0], [0, 0, 0], 0.03);
+  blk(spear, [0.2, 0.22, 0.2], g.teal, [0, 0.77, 0], [0, 0, 0], 0.03);
 
   const pose = (p: VaelPose): void => {
     body.rotation.set(0, 0, 0);
@@ -113,8 +113,8 @@ export function buildWarden(): Form {
       rot(head, 0.05, 0.25, 0);
       rot(shArm, -1.0, 0, -0.25);
       rot(shield, 0, 0.15, 0);
-      rot(spArm, -0.8, 0, 0.1);
-      rot(spear, 1.6, 0, 0);
+      rot(spArm, -0.7, 0, 0.12);
+      rot(spear, 1.15, 0, 0);
     } else {
       body.rotation.set(0, 0, -Math.PI / 2);
       rot(legL, -0.5, 0, 0);
