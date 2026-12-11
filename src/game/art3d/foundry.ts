@@ -111,6 +111,12 @@ void main() {
   if (uBgOn > 0.5) straight = hdr + uBg * (1.0 - m.a);
   vec3 c = ACESFilmicToneMapping(straight);
   c = toSRGB(c);
+  // Shared colour grade (matches the showcase): cool shadows, warm highlights, gentle S-curve and saturation.
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(c, c * vec3(0.93, 0.99, 1.08), (1.0 - smoothstep(0.0, 0.5, lum)) * 0.55);
+  c = mix(c, c * vec3(1.06, 1.0, 0.92), smoothstep(0.45, 1.0, lum) * 0.5);
+  c = mix(vec3(lum), c, 1.1);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
   float g = (hash12(gl_FragCoord.xy + uSeed) - 0.5) * uGrain;
   c += g * (0.35 + 0.65 * (1.0 - dot(c, vec3(0.333))));
   c = clamp(c, 0.0, 1.0);
@@ -471,12 +477,12 @@ export function createRig(
   const el = Math.tan((42 * Math.PI) / 180);
   const keyV = dir(-1, -0.18, 0);
   keyV.y = el * Math.hypot(keyV.x, keyV.z);
-  const key = new DirectionalLight(0xffe3c2, opts.keyIntensity ?? 6.2);
+  const key = new DirectionalLight(0xffd9ac, opts.keyIntensity ?? 7.0);
   place(key, keyV);
   key.castShadow = true;
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
-  key.shadow.radius = 5;
+  key.shadow.radius = 6;
   key.shadow.blurSamples = 12;
   group.add(key);
   group.add(key.target);

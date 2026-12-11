@@ -34,7 +34,7 @@ import {
 } from 'three';
 import type { Foundry } from './foundry';
 import { fbm, groundTextures, type MaterialLib } from './materials';
-import { SoldierModel, type SoldierClass } from './models/soldier';
+import { makeHeroUnit } from './hero/units';
 import { at, box, cyl, lathe, rock, shell, sphere } from './models/prims';
 import { buildCover } from './models/props';
 import { buildClutter } from './models/terrain';
@@ -670,7 +670,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   bagWall(5.5 + su, 7.4, 0.35);
 
   // The squad: four soldiers in front of the emplacement, turned three-quarter to the camera.
-  const classes: SoldierClass[] = ['heavy', 'rifleman', 'marksman', 'medic'];
+  const classes = ['heavy', 'rifleman', 'marksman', 'medic'] as const;
   const spots: [number, number, number][] = [
     [1.75 + su, 5.7, 0.5],
     [2.65 + su, 5.2, 0.25],
@@ -679,7 +679,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   ];
   const poses: ('idle' | 'aim')[] = ['idle', 'idle', 'aim', 'idle'];
   classes.forEach((c, i) => {
-    const m = new SoldierModel(c, lib);
+    const m = makeHeroUnit(c);
     m.pose(poses[i] as 'idle' | 'aim');
     const g = new Group();
     g.add(m.root);

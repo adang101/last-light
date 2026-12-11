@@ -377,11 +377,13 @@ export function groundTextures(
   const mi = map.getContext('2d')!.createImageData(S, S);
   const bi = bump.getContext('2d')!.createImageData(S, S);
   const ri = rough.getContext('2d')!.createImageData(S, S);
-  const earth1 = rgb(0x7f684d);
-  const earth2 = rgb(0x6a5842);
-  const sand = rgb(0x998566);
-  const ash = rgb(0x6c665f);
-  const dark = rgb(0x3a2c24);
+  const earth1 = rgb(0x6f6050);
+  const earth2 = rgb(0x5a4d40);
+  const sand = rgb(0x8a7b66);
+  const ash = rgb(0x5f5d59);
+  const dark = rgb(0x2c2622);
+  const conc = rgb(0x77766f);
+  const asph = rgb(0x34353a);
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const u = x / S;
@@ -395,6 +397,13 @@ export function groundTextures(
       let c = mixRgb(earth2, earth1, big);
       c = mixRgb(c, sand, smooth(0.45, 0.85, mid) * 0.4);
       c = mixRgb(c, ash, ashAmt * 0.5);
+      // Colony paving: broken concrete patches and worn asphalt, with scattered rubble flecks.
+      const pave = smooth(0.52, 0.62, fbm(u, v, 2, 3, seed + 31));
+      const road = smooth(0.58, 0.66, fbm(u, v, 3, 3, seed + 41));
+      c = mixRgb(c, conc, pave * 0.55);
+      c = mixRgb(c, asph, road * 0.6);
+      const fleck = smooth(0.78, 0.9, fbm(u, v, 90, 1, seed + 51));
+      c = mixRgb(c, rgb(0x8d8678), fleck * 0.5);
       const k = 0.9 + fine * 0.2;
       c = [c[0] * k, c[1] * k, c[2] * k];
       c = mixRgb(c, dark, crack * 0.3);

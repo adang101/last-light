@@ -192,6 +192,8 @@ export interface MapDef {
   width: number;
   height: number;
   rows: readonly string[];
+  /** Art-only ground surface overlay, same size as `rows` (`=` road, `p` paved, `d` dust, `g` turf, `.` auto). */
+  surfaces?: readonly string[];
   soldierSpawns: readonly Pos[];
   /** Landing-zone tiles: always explored at the start, and no pod may be able to see any of them. */
   landingZone?: readonly Pos[];

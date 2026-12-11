@@ -18,11 +18,15 @@ import type {
 
 const ENEMY_MARKS: Record<string, string> = { M: 'mote', K: 'skitter', W: 'warden' };
 const TERRAIN = new Set(['.', 'h', 'F', '^', '~', 'D']);
+/** Art-only ground surface overlay: `.` auto, `=` road, `p` paved lot, `d` dust, `g` turf. Never affects gameplay. */
+const SURFACE = new Set(['.', '=', 'p', 'd', 'g']);
 
 export interface AsciiMapSource {
   id: string;
   nameKey: string;
   rows: readonly string[];
+  /** Optional ground-surface overlay (same size as `rows`; see SURFACE). Art only. */
+  surfaces?: readonly string[];
   /** A pod patrols when any of its units stands on `at`; `waypoints` loop (the leader walks them). */
   patrols?: readonly { at: Pos; waypoints: readonly Pos[] }[];
   reinforcements?: ReinforcementDef;
@@ -101,6 +105,17 @@ export function defineMap(src: AsciiMapSource): MapDef {
     };
   });
 
+  if (src.surfaces) {
+    if (src.surfaces.length !== height)
+      throw new Error(`map ${src.id}: surfaces has ${src.surfaces.length} rows, not ${height}`);
+    src.surfaces.forEach((row, y) => {
+      if (row.length !== width)
+        throw new Error(`map ${src.id}: surface row ${y} is ${row.length} wide, not ${width}`);
+      for (const ch of row)
+        if (!SURFACE.has(ch)) throw new Error(`map ${src.id}: unknown surface "${ch}" in row ${y}`);
+    });
+  }
+
   return {
     id: src.id,
     nameKey: src.nameKey,
@@ -110,6 +125,7 @@ export function defineMap(src: AsciiMapSource): MapDef {
     soldierSpawns: spawns,
     landingZone: landing,
     pods,
+    ...(src.surfaces ? { surfaces: src.surfaces } : {}),
     ...(src.reinforcements ? { reinforcements: src.reinforcements } : {}),
   };
 }

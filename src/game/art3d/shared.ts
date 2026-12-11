@@ -74,3 +74,82 @@ export function chunkSignature(
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return `${c.x0}_${c.y0}_${c.x1}_${c.y1}_${(h >>> 0).toString(36)}`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Ground surfaces (art only)
+// ---------------------------------------------------------------------------------------------
+
+export type Surface = 'road' | 'walk' | 'lot' | 'dust' | 'turf';
+
+/**
+ * Resolve what each tile's ground is made of. `overlay` is the map's optional art layer (`=` road,
+ * `p` paved lot, `d` dust, `g` turf, `.` auto). Auto tiles become sidewalk beside a road or a building
+ * and otherwise paved lot with blocky dust patches, so maps without an overlay still look lived in.
+ */
+export function resolveSurfaces(
+  tiles: readonly (readonly string[])[],
+  overlay?: readonly string[] | null,
+): Surface[][] {
+  const h = tiles.length;
+  const w = tiles[0]?.length ?? 0;
+  const ov = (x: number, y: number): string => overlay?.[y]?.charAt(x) || '.';
+  const isRoad = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && ov(x, y) === '=';
+  const isBuilding = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < w && y < h && tiles[y]?.[x] === 'full';
+  const out: Surface[][] = [];
+  for (let y = 0; y < h; y++) {
+    const row: Surface[] = [];
+    for (let x = 0; x < w; x++) {
+      const c = ov(x, y);
+      let s: Surface;
+      if (c === '=') s = 'road';
+      else if (c === 'p') s = 'lot';
+      else if (c === 'd') s = 'dust';
+      else if (c === 'g') s = 'turf';
+      else {
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++)
+          for (let dx = -1; dx <= 1; dx++)
+            if ((dx || dy) && (isRoad(x + dx, y + dy) || isBuilding(x + dx, y + dy))) {
+              near = true;
+              break;
+            }
+        s = near ? 'walk' : tileHash(x >> 1, y >> 1, 61) < 0.38 ? 'dust' : 'lot';
+      }
+      row.push(s);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/** Road direction at a tile: 'h' runs along x, 'v' along z, 'x' crossing / blob. */
+export function roadAxis(surf: readonly (readonly Surface[])[], x: number, y: number): 'h' | 'v' | 'x' {
+  const r = (xx: number, yy: number) => surf[yy]?.[xx] === 'road';
+  const hz = r(x - 1, y) || r(x + 1, y);
+  const vt = r(x, y - 1) || r(x, y + 1);
+  if (hz && vt) {
+    // A 2-wide street is two parallel rows, not a crossing: look at the long axis.
+    const runH = (r(x - 1, y) ? 1 : 0) + (r(x + 1, y) ? 1 : 0);
+    const runV = (r(x, y - 1) ? 1 : 0) + (r(x, y + 1) ? 1 : 0);
+    if (runH === 2 && runV === 1 && (r(x - 2, y) || r(x + 2, y))) return 'h';
+    if (runV === 2 && runH === 1 && (r(x, y - 2) || r(x, y + 2))) return 'v';
+    return 'x';
+  }
+  return vt && !hz ? 'v' : 'h';
+}
+
+/** Compact signature of a surface grid window, for cache keys. */
+export function surfaceSignature(
+  surf: readonly (readonly Surface[])[],
+  c: ChunkRect,
+  margin = CHUNK_MARGIN,
+): string {
+  let h = 0x811c9dc5;
+  for (let y = Math.max(0, c.y0 - margin); y < Math.min(surf.length, c.y1 + margin); y++) {
+    const row = surf[y] as readonly Surface[];
+    for (let x = Math.max(0, c.x0 - margin); x < Math.min(row.length, c.x1 + margin); x++)
+      h = Math.imul(h ^ (row[x] as string).charCodeAt(0), 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}

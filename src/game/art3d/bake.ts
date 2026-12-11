@@ -9,8 +9,8 @@ import type { ArtKind } from '../art/unitArt';
 import { yawForGroundAngle } from './camera';
 import { Foundry } from './foundry';
 import { MaterialLib } from './materials';
-import { SoldierModel, type SoldierClass } from './models/soldier';
-import { MoteModel, SkitterModel, WardenModel, buildShieldShell } from './models/vael';
+import { buildShieldShell } from './hero/shield';
+import { makeHeroUnit } from './hero/units';
 import { UNIT_FRAME, UnitStage, renderPropFrame } from './stage';
 
 export const FACINGS = 8;
@@ -21,17 +21,10 @@ export interface Posable {
   pose(p: 'idle' | 'aim' | 'downed'): void;
 }
 
+/** The hero characters (src/game/art3d/hero) at in-game detail; one look per art kind. */
 export function makeUnitModel(kind: ArtKind, lib: MaterialLib): Posable {
-  switch (kind) {
-    case 'mote':
-      return new MoteModel(lib);
-    case 'skitter':
-      return new SkitterModel(lib);
-    case 'warden':
-      return new WardenModel(lib);
-    default:
-      return new SoldierModel(kind as SoldierClass, lib);
-  }
+  void lib; // the hero characters own their materials (shared, cached textures)
+  return makeHeroUnit(kind);
 }
 
 /** Vael units glow (seams, eyes), so only they pay for the bloom pass. */

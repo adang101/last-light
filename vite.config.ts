@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 
 // GitHub Pages serves this repo at /last-light/. Override with VITE_BASE (e.g. "/" for a custom domain).
@@ -9,6 +10,14 @@ export default defineConfig(({ command, mode, isPreview }) => {
       : '/';
   return {
     base,
-    build: { chunkSizeWarningLimit: 2000 },
+    build: {
+      chunkSizeWarningLimit: 2000,
+      rollupOptions: {
+        input: {
+          main: fileURLToPath(new URL('./index.html', import.meta.url)),
+          showcase: fileURLToPath(new URL('./showcase.html', import.meta.url)),
+        },
+      },
+    },
   };
 });

@@ -1,10 +1,11 @@
 /** Developer lab (art-lab.html): renders model turntables and contact sheets for visual review. */
 import { Foundry } from './foundry';
 import { MaterialLib } from './materials';
-import { SoldierModel, type SoldierClass } from './models/soldier';
-import { MoteModel, SkitterModel, WardenModel, buildShieldShell } from './models/vael';
+import { buildShieldShell } from './hero/shield';
+import { makeHeroUnit } from './hero/units';
 import { renderUnitFrame, UNIT_FRAME } from './stage';
 import { yawForGroundAngle } from './camera';
+import type { ArtKind } from '../art/unitArt';
 
 const out = document.getElementById('out') as HTMLElement;
 const params = new URLSearchParams(location.search);
@@ -19,14 +20,12 @@ function facings(n: number): number[] {
 
 type Posable = { root: import('three').Group; pose(p: 'idle' | 'aim' | 'downed'): void };
 function makeModel(k: string, lib: MaterialLib): Posable {
-  if (k === 'mote') return new MoteModel(lib);
-  if (k === 'skitter') return new SkitterModel(lib);
-  if (k === 'warden') return new WardenModel(lib);
   if (k === 'shield') {
     const g = buildShieldShell('tall');
     return { root: g, pose: () => undefined };
   }
-  return new SoldierModel(k as SoldierClass, lib);
+  void lib;
+  return makeHeroUnit(k as ArtKind);
 }
 
 async function board(): Promise<void> {
