@@ -121,6 +121,8 @@ A top bar is always visible with resource counts, the Threat meter, a notificati
 | Codex | Lore, enemy files, Wren's logs | Wren button |
 | Store | Cryo-stock, opt-in ad rewards, cosmetics | Top bar |
 
+**Unit overlays in battle.** Keep them minimal so the board stays clean. Each unit has one compact health strip directly above its head: thin pips, blue for the squad, red for the Vael, with a small shield segment when shielded. Class letters and names appear only for the selected or hovered unit and in the bottom panel, not over every unit. Status icons (overwatch, hunker, bleeding) are small single glyphs beside the strip. Overlays never stack into a tower over a crowd: when units are adjacent, strips stay small and do not overlap.
+
 **Onboarding: the first 30 minutes.** Each step teaches one thing, and nothing is locked behind reading text.
 
 1. **Prologue, The Last Burn (5 min):** watch the descent and pick which module to save. Teaches tapping and choices.
@@ -1030,7 +1032,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 **Rendering approach**
 
 - Units, cover and props are detailed 3D models built in code (or later glTF), with physically based materials. They are made from designed 2D profiles that are extruded with multi-segment bevels, high-segment lathes and vertex deformation, and given procedural albedo, roughness and normal maps (panel lines, edge wear, fabric weave). Human gear is matte and worn. Visors, Vael shells and energy effects have sheen.
-- **One style for world and characters.** Units are built in the same stylized, chunky, clean-shaded style as the colony kit (buildings, vehicles, crates): simple bold forms with crisp bevels, a few flat material zones per part, restrained grime, and the kit's palette. Silhouette and class read at sprite size (60–90 px tall) come before close-up detail. There are no sculpted realistic faces.
+- **One style for world and characters.** Units are simple toy-like figures: about 10 to 20 large, clean blocks per unit, with a big chunky head or helmet, a boxy torso, simple block limbs and an oversized weapon. They use flat colours, one accent colour per class and no small greebles, in the spirit of toy figures and voxel games but our own design (no copies of LEGO minifigure or Minecraft character shapes). The colony kit stays as it is. Silhouette and class read at sprite size (60 to 90 px tall) come before detail. There are no sculpted realistic faces.
 - **Squad:** armoured colonial troopers, between XCOM 2 soldiers and Halo marines or ODSTs. Closed helmets with dark or amber visors (faces are covered), a bulky plate carrier, shoulder and knee armour, a pack, and chunky rifles. Each class has its own silhouette and accent colour: Rifleman (standard kit), Marksman (long rifle, hood or antenna, lighter armour), Heavy (oversized armour, big machine gun), Medic (white plates, green band and green cross, medical pack; no red cross). Heroic proportions: big hands, feet and helmet, broad shoulders.
 - **Vael:** smooth, sculpted shells in pearl and violet with teal emissive seams, chunky and readable like the kit. Warden (tall, with a shield gauntlet), Mote (floating drone), Skitter (low, multi-legged).
 - **Gritty, not shiny.** Nothing human looks new or clean. The colony is a resistance fighting with what it brought and what it scavenged.
