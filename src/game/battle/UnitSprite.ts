@@ -24,12 +24,12 @@ export const UNIT_COLORS = {
 
 /** Height of the head above the feet in px, per art kind (bars and hit tests sit above it). */
 const HEAD_TOP: Record<ArtKind, number> = {
-  rifleman: 63,
-  marksman: 62,
-  heavy: 67,
-  medic: 62,
-  engineer: 63,
-  scout: 62,
+  rifleman: 64,
+  marksman: 64,
+  heavy: 66,
+  medic: 63,
+  engineer: 64,
+  scout: 63,
   mote: 39,
   skitter: 33,
   warden: 72,

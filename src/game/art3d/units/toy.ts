@@ -68,6 +68,130 @@ export function blk(
   return m;
 }
 
+const flatGeos = new Map<string, THREE.BufferGeometry>();
+
+function flat(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const n = g.index ? g.toNonIndexed() : g;
+  n.computeVertexNormals();
+  return n;
+}
+
+function place(m: THREE.Mesh, parent: THREE.Object3D, p: V3, r: V3): THREE.Mesh {
+  m.position.set(...p);
+  m.rotation.order = 'YXZ';
+  m.rotation.set(...r);
+  m.castShadow = !(m.material as THREE.Material).userData.glow;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/**
+ * Flat-shaded tapered box (12 triangles, razor edges): `bot` and `top` are [w, d] of its lower and upper
+ * faces, `shift` slides the top face [x, z] (a leaning or flared panel). For coat panels, plates, a snout.
+ */
+export function hull(
+  parent: THREE.Object3D,
+  bot: [number, number],
+  top: [number, number],
+  h: number,
+  mat: THREE.Material,
+  p: V3 = [0, 0, 0],
+  r: V3 = [0, 0, 0],
+  shift: [number, number] = [0, 0],
+): THREE.Mesh {
+  const key = `h|${bot}|${top}|${h}|${shift}`;
+  let g = flatGeos.get(key);
+  if (!g) {
+    const y = h / 2;
+    const v: number[][] = [
+      [-bot[0] / 2, -y, -bot[1] / 2],
+      [bot[0] / 2, -y, -bot[1] / 2],
+      [bot[0] / 2, -y, bot[1] / 2],
+      [-bot[0] / 2, -y, bot[1] / 2],
+      [-top[0] / 2 + shift[0], y, -top[1] / 2 + shift[1]],
+      [top[0] / 2 + shift[0], y, -top[1] / 2 + shift[1]],
+      [top[0] / 2 + shift[0], y, top[1] / 2 + shift[1]],
+      [-top[0] / 2 + shift[0], y, top[1] / 2 + shift[1]],
+    ];
+    const quads = [
+      [3, 2, 1, 0],
+      [4, 5, 6, 7],
+      [3, 7, 6, 2],
+      [1, 5, 4, 0],
+      [2, 6, 5, 1],
+      [0, 4, 7, 3],
+    ];
+    const pos: number[] = [];
+    for (const q of quads) {
+      for (const i of [q[0]!, q[1]!, q[2]!, q[0]!, q[2]!, q[3]!]) pos.push(...v[i]!);
+    }
+    g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    flatGeos.set(key, g);
+  }
+  return place(new THREE.Mesh(g, mat), parent, p, r);
+}
+
+/** Flat-shaded faceted cylinder / frustum along Y (helmet dome, lens, canister); `sz` stretches it along z. */
+export function prism(
+  parent: THREE.Object3D,
+  rBot: number,
+  rTop: number,
+  h: number,
+  segs: number,
+  mat: THREE.Material,
+  p: V3 = [0, 0, 0],
+  r: V3 = [0, 0, 0],
+  sz = 1,
+): THREE.Mesh {
+  const key = `p|${rBot}|${rTop}|${h}|${segs}|${sz}`;
+  let g = flatGeos.get(key);
+  if (!g) {
+    const c = new THREE.CylinderGeometry(rTop, rBot, h, segs, 1);
+    c.rotateY(Math.PI / segs);
+    c.scale(1, 1, sz);
+    g = flat(c);
+    flatGeos.set(key, g);
+  }
+  return place(new THREE.Mesh(g, mat), parent, p, r);
+}
+
+/** Faceted ring (a rim round a lens) facing +z, centred, `depth` thick. */
+export function ring(
+  parent: THREE.Object3D,
+  rOut: number,
+  rIn: number,
+  depth: number,
+  segs: number,
+  mat: THREE.Material,
+  p: V3 = [0, 0, 0],
+): THREE.Mesh {
+  const key = `r|${rOut}|${rIn}|${depth}|${segs}`;
+  let g = flatGeos.get(key);
+  if (!g) {
+    const s = new THREE.Shape();
+    for (let i = 0; i < segs; i++) {
+      const a = ((i + 0.5) / segs) * Math.PI * 2;
+      if (i === 0) s.moveTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+      else s.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+    }
+    const hole = new THREE.Path();
+    for (let i = 0; i < segs; i++) {
+      const a = ((i + 0.5) / segs) * Math.PI * 2;
+      if (i === 0) hole.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+      else hole.lineTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+    }
+    s.holes.push(hole);
+    const e = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 1 });
+    e.translate(0, 0, -depth / 2);
+    g = flat(e);
+    flatGeos.set(key, g);
+  }
+  return place(new THREE.Mesh(g, mat), parent, p, [0, 0, 0]);
+}
+
 /** Bounding box of `obj` in `root`'s local space (exact for boxes, whatever the holder is doing). */
 export function localBox(root: THREE.Object3D, obj: THREE.Object3D): THREE.Box3 {
   root.updateMatrixWorld(true);
