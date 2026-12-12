@@ -16,12 +16,12 @@ export const ELIMINATE: MissionTypeDef = {
   nameKey: 'mission.eliminate.name',
   objectiveKey: 'battle.objective',
   pois: [],
-  pods: { budgetScale: 1, minPods: 4, patrolShare: 0.25 },
+  pods: { budgetScale: 1, minPods: 5, maxPods: 8, patrolShare: 0.25 },
   objective: (): MissionObjective => ({ kind: 'eliminate' }),
 };
 
 /**
- * Hack relay: a terminal deep in the map (26+ walking tiles from the LZ), guarded by one pod. A soldier
+ * Hack relay: a terminal deep in the map (26+ walking tiles from the LZ), guarded by two pods. A soldier
  * spends 1 AP next to it; then the squad wins by gathering every active soldier on the landing zone
  * (the extraction point is the dropship: `atLz`) or by killing every Vael unit. No turn limit.
  */
@@ -33,7 +33,7 @@ export const HACK_RELAY: MissionTypeDef = {
     { tag: 'terminal', count: 1, minDistFromLz: 26, guards: 2, guardRadius: 9 },
     { tag: 'extraction', count: 1, atLz: true },
   ],
-  pods: { budgetScale: 1.5, minPods: 5, patrolShare: 0.25 },
+  pods: { budgetScale: 1.5, minPods: 5, maxPods: 8, patrolShare: 0.5 },
   objective: (pois): MissionObjective => ({
     kind: 'interact',
     poiId: need(pois, 'terminal').id,

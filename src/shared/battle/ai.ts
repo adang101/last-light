@@ -227,6 +227,8 @@ export function pickScamperTile(
   unit: BattleUnit,
   soldiers: BattleUnit[],
 ): Pos | null {
+  // A guard of an unfinished objective scampers only to leashed tiles (staying put is always allowed).
+  const allowed = leashFilter(state, unit);
   const near = soldiers.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
   if (near.length === 0) return null;
   const nearestDist = (p: Pos) =>
@@ -252,6 +254,7 @@ export function pickScamperTile(
   let best: Pos | null = null;
   let bestScore = score(unit.pos);
   for (const t of getReachableTiles(state, unit.id, 1)) {
+    if (!allowed(t)) continue;
     const sc = score(t);
     if (sc > bestScore + 0.01) {
       bestScore = sc;
@@ -288,7 +291,7 @@ function approachDecision(
 }
 
 /** Guard leash: tiles a guard of an unfinished objective may step to (within radius + 2, or closer than it is now). */
-function leashFilter(state: BattleState, unit: BattleUnit): (p: Pos) => boolean {
+export function leashFilter(state: BattleState, unit: BattleUnit): (p: Pos) => boolean {
   const pod = state.pods.find((q) => q.id === unit.podId);
   const g = pod?.guard;
   if (!g || state.objectiveDone || unit.fleeing) return () => true;

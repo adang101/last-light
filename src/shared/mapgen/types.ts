@@ -226,8 +226,6 @@ export interface PodTemplate {
   cost: number;
   minDifficulty: number;
   maxDifficulty?: number;
-  /** Socket tags it prefers ('interior', 'street', 'objective', ...). */
-  prefers?: readonly string[];
   weight?: number;
 }
 

@@ -4,11 +4,13 @@
  *
  * Rules:
  *  - budget = (BASE_BUDGET + BUDGET_PER_DIFFICULTY x (difficulty - 1)) x map area factor x mission
- *    `budgetScale`; templates are drawn by weight from those allowed at the difficulty;
+ *    `budgetScale`; the pod count follows the budget, clamped to the mission's min/max (5 to 8: bible);
+ *    templates are drawn by weight from those allowed at the difficulty, spreading the budget evenly;
  *  - no pod unit may see (or be seen from) any landing-zone tile, and every unit stands >= MIN_LZ_DIST
  *    tiles from the LZ, on standable, reachable, non-overlapping tiles (not on POI tiles);
  *  - leaders are placed so each new pod sits ~12-20 tiles from its neighbours, never closer than
- *    HARD_MIN_SPACING (guards of one POI may sit closer: GUARD_SPACING);
+ *    HARD_MIN_SPACING (guards of one POI may sit closer: GUARD_SPACING); a refinement pass then moves
+ *    free pods to sockets that bring nearest-neighbour spacing into the band;
  *  - every guarded POI gets `guards` pods within `guardRadius` (all units inside it), and they get the
  *    strongest templates; the remaining pods are assigned by LZ walking distance, weakest nearest;
  *  - a share of the unguarded pods (not the weakest) patrol 2-3 waypoints along walkable routes between
@@ -36,9 +38,12 @@ export const MIN_LZ_DIST = 14;
 export const HARD_MIN_SPACING = 10;
 export const IDEAL_SPACING = { min: 12, max: 20 } as const;
 const GUARD_SPACING = 5;
+const REFINE_SWEEPS = 5;
 const MAX_UNITS = 5;
-const DEFAULT_MIN_PODS = 3;
-const DEFAULT_MAX_PODS = 10;
+const DEFAULT_MIN_PODS = 5;
+const DEFAULT_MAX_PODS = 8;
+/** Budget per pod the pod count aims for (a random point in this range per map). */
+const TARGET_POD_COST = { min: 5.5, max: 7.5 } as const;
 const DEFAULT_PATROL_SHARE = 0.25;
 
 interface Anchor {
@@ -82,16 +87,39 @@ export function podStage(bp: Blueprint, seed: number, templates: readonly PodTem
   const maxPods = Math.max(rules.maxPods ?? DEFAULT_MAX_PODS, guardCount);
   const minPods = Math.max(rules.minPods ?? DEFAULT_MIN_PODS, guardCount);
   const budget = podBudget(bp, rules.budgetScale ?? 1);
+  const cheapest = [...pool].sort(
+    (a, b) => a.cost - b.cost || a.id.localeCompare(b.id),
+  )[0] as PodTemplate;
+  // The pod count follows the budget (about one pod per TARGET_POD_COST), clamped to the mission's range;
+  // difficulty then grows pod strength, not pod number. The budget is spread over the pods: each draw
+  // favours templates near its fair share of what is left, so the last pod soaks up the remainder.
+  const podCount = Math.min(
+    maxPods,
+    Math.max(
+      minPods,
+      Math.round(
+        budget / (TARGET_POD_COST.min + rng.next() * (TARGET_POD_COST.max - TARGET_POD_COST.min)),
+      ),
+    ),
+  );
   let picked: PodTemplate[] = [];
   let left = budget;
-  while (picked.length < maxPods) {
-    const affordable = pool.filter((t) => t.cost <= left);
-    if (affordable.length === 0) break;
-    const total = affordable.reduce((a, t) => a + (t.weight ?? 1), 0);
+  for (let slot = 0; slot < podCount; slot++) {
+    const slotsAfter = podCount - slot - 1;
+    const ceiling = left - cheapest.cost * slotsAfter;
+    const affordable = pool.filter((t) => t.cost <= ceiling);
+    if (affordable.length === 0) {
+      picked.push(cheapest);
+      left -= cheapest.cost;
+      continue;
+    }
+    const fair = left / (slotsAfter + 1);
+    const w = (t: PodTemplate) => (t.weight ?? 1) * Math.exp(-Math.abs(t.cost - fair) / 2.5);
+    const total = affordable.reduce((a, t) => a + w(t), 0);
     let r = rng.next() * total;
     let choice = affordable[affordable.length - 1] as PodTemplate;
     for (const t of affordable) {
-      r -= t.weight ?? 1;
+      r -= w(t);
       if (r < 0) {
         choice = t;
         break;
@@ -100,8 +128,6 @@ export function podStage(bp: Blueprint, seed: number, templates: readonly PodTem
     picked.push(choice);
     left -= choice.cost;
   }
-  const cheapest = [...pool].sort((a, b) => a.cost - b.cost)[0] as PodTemplate;
-  while (picked.length < minPods) picked.push(cheapest);
   const maxUnits = Math.min(MAX_UNITS, Math.max(...picked.map((t) => t.units.length)));
 
   // ---- 2. Where: candidate anchors ----
@@ -238,6 +264,58 @@ export function podStage(bp: Blueprint, seed: number, templates: readonly PodTem
       .sort((x, y) => y.score - x.score);
     const hit = scored.find((c) => tryCommit(c.a, usable));
     if (!hit) break;
+  }
+  // Refinement: move free pods to other sockets while that brings the nearest-neighbour leader spacings
+  // closer to the ideal band (guards stay put; two guards of one POI do not count against each other).
+  const spacingPenalty = (): number => {
+    let sum = 0;
+    for (const c of chosen) {
+      let nd = Infinity;
+      for (const o of chosen)
+        if (o !== c && !(c.guard && o.guard && c.guard.poiId === o.guard.poiId))
+          nd = Math.min(nd, euclid(c.anchor.pos, o.anchor.pos));
+      if (nd === Infinity) continue;
+      sum +=
+        nd < IDEAL_SPACING.min ? (IDEAL_SPACING.min - nd) * 2 : Math.max(0, nd - IDEAL_SPACING.max);
+    }
+    return sum;
+  };
+  for (let sweep = 0; sweep < REFINE_SWEEPS; sweep++) {
+    let moved = false;
+    for (const c of rng.shuffle(chosen.filter((x) => !x.guard))) {
+      const current = spacingPenalty();
+      const old = c.anchor;
+      const oldSlots = c.slots;
+      for (const s of oldSlots) taken.delete(key(s));
+      const options = anchors
+        .filter(
+          (a) =>
+            a !== old &&
+            free(a) &&
+            chosen.every((o) => o === c || euclid(o.anchor.pos, a.pos) >= HARD_MIN_SPACING),
+        )
+        .map((a) => {
+          c.anchor = a;
+          const pen = spacingPenalty();
+          c.anchor = old;
+          return { a, pen };
+        })
+        .filter((o) => o.pen < current - 0.01)
+        .sort((x, y) => x.pen - y.pen);
+      let done = false;
+      for (const o of options) {
+        const slots = gatherSlots(o.a.pos, maxUnits, usable, taken);
+        if (slots.length < maxUnits) continue;
+        c.anchor = o.a;
+        c.slots = slots;
+        for (const s of slots) taken.add(key(s));
+        done = true;
+        moved = true;
+        break;
+      }
+      if (!done) for (const s of oldSlots) taken.add(key(s));
+    }
+    if (!moved) break;
   }
   if (chosen.length < Math.min(minPods, wanted))
     fail(

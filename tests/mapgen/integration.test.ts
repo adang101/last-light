@@ -39,7 +39,8 @@ describe('mission + pod stages inside the real generator', () => {
           expect(map.gen.fallback, `${missionType} d${difficulty} seed ${seed}`).toBe(false);
           expect(validateMap(map)).toEqual([]);
           expect(map.mission.type).toBe(missionType);
-          expect(map.pods.length).toBeGreaterThanOrEqual(4);
+          expect(map.pods.length).toBeGreaterThanOrEqual(5);
+          expect(map.pods.length).toBeLessThanOrEqual(8);
           // No pod unit sees the landing zone.
           const rows = map.rows;
           const grid = probeState({

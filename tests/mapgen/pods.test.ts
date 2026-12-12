@@ -36,7 +36,8 @@ function check(bp: Blueprint): { nearest: number[] } {
   const dist = walkDistances(grid, bp.landingZone);
   const seen = new Set<string>();
   const nearest: number[] = [];
-  expect(bp.pods.length).toBeGreaterThanOrEqual(3);
+  expect(bp.pods.length).toBeGreaterThanOrEqual(5);
+  expect(bp.pods.length).toBeLessThanOrEqual(8);
   for (const pod of bp.pods) {
     expect(pod.units.length).toBeGreaterThan(0);
     expect(pod.units.filter((u) => u.leader)).toHaveLength(1);
@@ -106,7 +107,7 @@ describe('pod stage', () => {
       }
     }
     expect(built).toBeGreaterThan(200);
-    expect(spaced / pairs).toBeGreaterThan(0.6);
+    expect(spaced / pairs).toBeGreaterThan(0.75);
   });
 
   it('guards the terminal: every guard unit within guardRadius', () => {
@@ -121,7 +122,7 @@ describe('pod stage', () => {
         for (const u of g.units)
           expect(
             Math.hypot(u.pos.x - terminal.pos.x, u.pos.y - terminal.pos.y),
-          ).toBeLessThanOrEqual(8);
+          ).toBeLessThanOrEqual(g.guard!.radius);
       // Guards hold the strongest pods.
       const strength = (p: (typeof bp.pods)[number]) =>
         p.units.reduce((a, u) => a + ({ mote: 1, skitter: 2, warden: 4 }[u.defId] ?? 0), 0);

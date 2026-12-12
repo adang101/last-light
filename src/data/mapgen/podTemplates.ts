@@ -17,19 +17,31 @@ export const POD_TEMPLATES: readonly PodTemplate[] = [
   },
   { id: 'skitter_pair', units: ['skitter', 'skitter'], cost: 4, minDifficulty: 1, weight: 2 },
   {
+    id: 'skitter_mote_pack',
+    units: ['skitter', 'skitter', 'mote', 'mote'],
+    cost: 6,
+    minDifficulty: 1,
+    weight: 1.5,
+  },
+  {
     id: 'warden_skitter',
     units: ['warden', 'skitter'],
     cost: 6,
     minDifficulty: 1,
-    prefers: ['objective'],
     weight: 2,
+  },
+  {
+    id: 'warden_mote_trio',
+    units: ['warden', 'mote', 'mote', 'mote'],
+    cost: 7,
+    minDifficulty: 1,
+    weight: 1.5,
   },
   {
     id: 'warden_pair',
     units: ['warden', 'warden'],
     cost: 8,
     minDifficulty: 2,
-    prefers: ['objective'],
     weight: 1.5,
   },
   {
@@ -37,7 +49,6 @@ export const POD_TEMPLATES: readonly PodTemplate[] = [
     units: ['warden', 'skitter', 'mote', 'mote'],
     cost: 9,
     minDifficulty: 3,
-    prefers: ['objective'],
     weight: 1.5,
   },
   {
@@ -45,7 +56,6 @@ export const POD_TEMPLATES: readonly PodTemplate[] = [
     units: ['warden', 'warden', 'skitter', 'skitter'],
     cost: 12,
     minDifficulty: 4,
-    prefers: ['objective'],
     weight: 1,
   },
 ];
