@@ -19,8 +19,11 @@ import type {
 
 const ENEMY_MARKS: Record<string, string> = { M: 'mote', K: 'skitter', W: 'warden' };
 const TERRAIN = new Set(['.', 'h', 'F', '^', '~', 'D']);
-/** Art-only ground surface overlay: `.` auto, `=` road, `p` paved lot, `d` dust, `g` turf. Never affects gameplay. */
-const SURFACE = new Set(['.', '=', 'p', 'd', 'g']);
+/**
+ * Art-only ground surface overlay: `.` auto, `=` road, `p` paved lot, `d` dust, `g` turf, `r` bare rock
+ * (canyon floor), `f` field (crop rows), `x` fused glass (Vael site). Never affects gameplay.
+ */
+const SURFACE = new Set(['.', '=', 'p', 'd', 'g', 'r', 'f', 'x']);
 
 export interface AsciiMapSource {
   id: string;

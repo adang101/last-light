@@ -247,6 +247,8 @@ export interface MapDef {
   nameKey: StringKey;
   /** Baked lighting mood (default 'day'). */
   mood?: LightMood;
+  /** Art theme (biome id, e.g. 'outskirts', 'canyon', 'farmland', 'vael_site'); absent = 'outskirts'. Art only. */
+  biome?: string;
   width: number;
   height: number;
   rows: readonly string[];
