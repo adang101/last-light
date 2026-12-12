@@ -24,15 +24,15 @@ export const UNIT_COLORS = {
 
 /** Height of the head above the feet in px, per art kind (bars and hit tests sit above it). */
 const HEAD_TOP: Record<ArtKind, number> = {
-  rifleman: 67,
-  marksman: 65,
-  heavy: 70,
-  medic: 65,
-  engineer: 67,
-  scout: 64,
-  mote: 53,
-  skitter: 35,
-  warden: 78,
+  rifleman: 63,
+  marksman: 62,
+  heavy: 67,
+  medic: 62,
+  engineer: 63,
+  scout: 62,
+  mote: 39,
+  skitter: 33,
+  warden: 72,
 };
 
 /** Strip height and caps in px at 1x. The strip is at most about 0.8 of a tile wide. */

@@ -1,7 +1,7 @@
 /**
- * Extra part makers for the Vael, on top of the toy kit: flat slabs for glows behind visor windows and
- * soft extruded plates (kite shield, crest, blades, petals). A plate is one simple polygon with a molded
- * bevel, never a greeble.
+ * Extra part makers for the Vael outfits, on top of the toy kit: cheap flat boxes for glows and inset
+ * slits (12 tris) and chunky extruded plates (kite shield, spikes, fins, blades, crests). Everything
+ * stays mid-sized and clean: a plate is a simple polygon with one soft bevel, never a greeble.
  */
 import * as THREE from 'three';
 import { blockGeo, type V3 } from '../toy';
@@ -69,8 +69,8 @@ export function plate(
       bevelEnabled: true,
       bevelThickness: b,
       bevelSize: b,
-      bevelSegments: 2,
-      curveSegments: 4,
+      bevelSegments: 1,
+      curveSegments: 1,
     });
     g.translate(0, 0, -(thick - 2 * b) / 2);
     if (plane === 'zy') g.rotateY(-Math.PI / 2);
