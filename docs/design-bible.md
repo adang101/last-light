@@ -1048,6 +1048,16 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 - **Unit separation is baked in.** Every unit frame gets a soft dark outline plus a faint blue (squad) or red (Vael) halo and a small saturation and shadow lift (src/game/art3d/outline.ts); ground and cover bakes never get them. Energy shields stay translucent so the unit shows through.
 - **Nothing clashes.** Accent colours come from one shared palette (src/game/ui/theme.ts) that both art and UI use, and the map's muted tones are chosen to sit under those accents.
 
+**Battlefield presentation (XCOM-style, kept simple)**
+
+The battle board borrows the genre's readability tools, at the low detail level of our toy-block kit. It never tries to match XCOM's realism.
+
+- **Walk-in buildings.** Some buildings have interiors the squad and Vael can fight through. Exterior walls are full-cover tiles. Doorways are open tiles. Windows are half-cover tiles that a unit can shoot through. Interiors are bare: a floor, a few crates or tables as cover, and nothing finer.
+- **Roof cutaway.** A walk-in building's roof is drawn on its own layer. It fades to a faint outline when a squad unit is inside or the cursor or selected tile is inside, so the player can always see in. Walls stay up, but their tops are cut low so units behind them remain visible. Solid buildings without interiors keep their roofs.
+- **Cover shields.** Hovering or previewing a tile shows a shield icon on each tile edge that gives cover: a solid shield for full cover and a half-filled one for half cover. The icons are large enough to read on a phone.
+- **Lighting moods.** Each mission has a lighting mood: day (overcast), dusk or night. Night darkens the board and sky and keeps the restrained map palette, while unit lenses, Vael emissives, fire and the UI keep their brightness, so actors stand out even more. Moods are baked with the rest of the board; there are no real-time shadows.
+- **Not included yet.** Destructible buildings and action cameras are later work. Destructible cover already follows the tactical battle rules.
+
 **Reference pillars**
 
 | Pillar | Taken from the tradition of | What it means on screen |
