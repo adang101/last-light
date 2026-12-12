@@ -73,6 +73,10 @@ export interface ArtProvider {
     rot: Rotation,
     height: number,
   ): BlockArt;
+  /** Art tag of a tile's cover sprite when it is part of a walk-in building ('' otherwise). 3D art only. */
+  blockTag?(type: TileType, x: number, y: number): string;
+  /** Roof layer sprite of a walk-in building tile (null outside buildings). 3D art only. */
+  roof?(x: number, y: number, rot: Rotation): BlockArt | null;
 }
 
 /** Index 0..7 of a facing: 0 = toward the camera, then clockwise on screen (SW, W, NW, ...). */

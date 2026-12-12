@@ -9,6 +9,7 @@
  * blurs ; a composite shader adds the glow, tone-maps (ACES filmic), converts to sRGB, adds film grain
  * and writes premultiplied alpha to the canvas, which is then downsampled to the requested size.
  */
+import { getLightMood } from '../art/lightMood';
 import {
   ACESFilmicToneMapping,
   AmbientLight,
@@ -527,6 +528,16 @@ export function createRig(
     rim?: number;
     fill?: number;
     neutral?: boolean;
+    /** Mood overrides (day leaves them unset, so day looks exactly as before). */
+    elevationDeg?: number;
+    keyColor?: number;
+    fillColor?: number;
+    rimColor?: number;
+    hemiSky?: number;
+    hemiGround?: number;
+    ambientColor?: number;
+    /** Warm low bounce from the opposite side (fires, lamps), 0 = none. */
+    warm?: number;
   } = {},
 ): Rig {
   const group = new Group();
@@ -542,10 +553,10 @@ export function createRig(
     const len = Math.hypot(v.x, v.y, v.z);
     light.position.set((v.x / len) * D, (v.y / len) * D, (v.z / len) * D);
   };
-  const el = Math.tan((42 * Math.PI) / 180);
+  const el = Math.tan(((opts.elevationDeg ?? 42) * Math.PI) / 180);
   const keyV = dir(-1, -0.18, 0);
   keyV.y = el * Math.hypot(keyV.x, keyV.z);
-  const key = new DirectionalLight(0xffe2bc, opts.keyIntensity ?? 5.6);
+  const key = new DirectionalLight(opts.keyColor ?? 0xffe2bc, opts.keyIntensity ?? 5.6);
   place(key, keyV);
   key.castShadow = true;
   key.shadow.bias = -0.0004;
@@ -556,18 +567,29 @@ export function createRig(
   group.add(key.target);
 
   const fill = new DirectionalLight(
-    opts.neutral ? 0xc4cbd6 : 0xa6bad6,
+    opts.fillColor ?? (opts.neutral ? 0xc4cbd6 : 0xa6bad6),
     opts.fill ?? (opts.neutral ? 1.5 : 1.6),
   );
   place(fill, dir(0.9, 0.55, 0.55));
   group.add(fill);
 
-  const rim = new DirectionalLight(0xe6eefa, opts.rim ?? 3.4);
+  const rim = new DirectionalLight(opts.rimColor ?? 0xe6eefa, opts.rim ?? 3.4);
   place(rim, dir(0.55, -0.85, 0.5));
   group.add(rim);
 
-  group.add(new HemisphereLight(0xc6d2e2, 0x86745e, (opts.ambient ?? 0.55) * 0.6));
-  group.add(new AmbientLight(0x8c8c88, (opts.ambient ?? 0.55) * 0.25));
+  if (opts.warm) {
+    const warm = new DirectionalLight(0xff9a50, opts.warm);
+    place(warm, dir(-0.3, 0.9, 0.35));
+    group.add(warm);
+  }
+  group.add(
+    new HemisphereLight(
+      opts.hemiSky ?? 0xc6d2e2,
+      opts.hemiGround ?? 0x86745e,
+      (opts.ambient ?? 0.55) * 0.6,
+    ),
+  );
+  group.add(new AmbientLight(opts.ambientColor ?? 0x8c8c88, (opts.ambient ?? 0.55) * 0.25));
 
   const rig: Rig = {
     group,
@@ -600,6 +622,70 @@ export function createRig(
 export const BOARD_LIGHT = { keyIntensity: 6.3, fill: 0.85, rim: 0.9, ambient: 0.55 };
 /** Units share the sun but get more fill and rim so they never sink into the ground. */
 export const UNIT_LIGHT = { keyIntensity: 6.0, fill: 2.6, rim: 3.6, ambient: 1.2, neutral: true };
+
+type LightRig = NonNullable<Parameters<typeof createRig>[1]>;
+
+/** Dusk: a warm, low sun and cooler shadows. */
+const BOARD_DUSK: LightRig = {
+  keyIntensity: 5.4,
+  fill: 0.8,
+  rim: 0.8,
+  ambient: 0.45,
+  elevationDeg: 24,
+  keyColor: 0xffa860,
+  fillColor: 0x8196bc,
+  hemiSky: 0x9aa6c0,
+  hemiGround: 0x7a5e4a,
+};
+/** Night: dim cool moonlight, a faint warm bounce, dark blue-grey ambient. Units keep a bit more fill and rim. */
+const BOARD_NIGHT: LightRig = {
+  keyIntensity: 1.9,
+  fill: 0.5,
+  rim: 0.45,
+  ambient: 0.3,
+  elevationDeg: 50,
+  keyColor: 0x93acd8,
+  fillColor: 0x4a5f88,
+  rimColor: 0x9db4dc,
+  hemiSky: 0x56688c,
+  hemiGround: 0x3a3430,
+  ambientColor: 0x4a5266,
+  warm: 0.35,
+};
+const UNIT_DUSK: LightRig = {
+  ...UNIT_LIGHT,
+  keyIntensity: 5.0,
+  fill: 2.3,
+  elevationDeg: 24,
+  keyColor: 0xffb070,
+  ambient: 1.0,
+};
+const UNIT_NIGHT: LightRig = {
+  ...UNIT_LIGHT,
+  keyIntensity: 2.6,
+  fill: 1.5,
+  rim: 3.2,
+  ambient: 0.75,
+  elevationDeg: 50,
+  keyColor: 0x9db4dc,
+  fillColor: 0x6a7ea8,
+  rimColor: 0xb4c8ee,
+  hemiSky: 0x62749a,
+  hemiGround: 0x3e3834,
+  ambientColor: 0x5a6278,
+  warm: 0.45,
+};
+
+/** Board light rig for the current mood (day is exactly BOARD_LIGHT). */
+export function boardLight(): LightRig {
+  const m = getLightMood();
+  return m === 'night' ? BOARD_NIGHT : m === 'dusk' ? BOARD_DUSK : BOARD_LIGHT;
+}
+/** Unit light rig for the current mood: units sit in the same world but stay readable. */
+export function unitLight(): LightRig {
+  const m = getLightMood();
+  return m === 'night' ? UNIT_NIGHT : m === 'dusk' ? UNIT_DUSK : UNIT_LIGHT;
+}
 
 /** Orthographic camera for an iso view of a world-pixel rectangle, looking at `target`. */
 export function makeIsoCamera(

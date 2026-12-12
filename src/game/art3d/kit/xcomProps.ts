@@ -32,6 +32,12 @@ export interface Mats {
   wood: THREE.Material;
   woodDark: THREE.Material;
   roof: THREE.Material;
+  /** Walk-in buildings: mid-value plaster, darker base band, matte trim and a dark roof membrane. */
+  bldgWall: THREE.Material;
+  bldgBase: THREE.Material;
+  bldgTrim: THREE.Material;
+  bldgRoof: THREE.Material;
+  tar: THREE.Material;
   grass: THREE.Material;
   glass: THREE.Material;
   frame: THREE.Material;
@@ -82,6 +88,11 @@ export function makeMats(q = 1): Mats {
     wood: pbr(woodSet(sz(1024)), { color: 0xb8a68c, rough: 1, metal: 1 }),
     woodDark: pbr(woodSet(sz(1024)), { color: 0x846650, rough: 1, metal: 1 }),
     roof: pbr(panelSet(sz(1024)), { color: 0x6c6862, rough: 1, metal: 1, normal: 1.4 }),
+    bldgWall: white(0x726e63),
+    bldgBase: pbr(concreteSet(sz(2048)), { color: 0x57534c, rough: 1, metal: 1, normal: 1.2 }),
+    bldgTrim: plain(0x5e5b53, 0.85),
+    bldgRoof: pbr(panelSet(sz(1024)), { color: 0x4d4b47, rough: 1, metal: 1, normal: 1.0 }),
+    tar: plain(0x2a2a29, 0.95),
     grass: pbr(dustSet(sz(1024)), { color: 0x70745a, rough: 1, metal: 1 }),
     glass: glass(0x1e2528, 0.35),
     frame: plain(0x262625, 0.4, 0.6),

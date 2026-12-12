@@ -10,7 +10,7 @@ import { groundBounds } from '../art/envArt';
 import type { GridDims, Rotation } from '../battle/iso';
 import { chunkFootprint, maskToFootprint } from '../art/chunks';
 import { PX_PER_UNIT_V, boardTarget, type WorldRect } from './camera';
-import { BOARD_LIGHT, createRig, makeIsoCamera, type Foundry } from './foundry';
+import { boardLight, createRig, makeIsoCamera, type Foundry } from './foundry';
 import { MaterialLib, blobTexture } from './materials';
 import { buildCover } from './models/props';
 import { CHUNK_MARGIN, alongOf, variantFor, type ChunkRect } from './shared';
@@ -21,7 +21,7 @@ import {
   buildHazard,
   buildHighGround,
 } from './models/terrain';
-import { resolveSurfaces, type Surface } from './shared';
+import { buildingTag, resolveSurfaces, type Surface } from './shared';
 
 export interface GroundImage {
   canvas: HTMLCanvasElement;
@@ -59,7 +59,7 @@ export function bakeGround(
   surf: readonly (readonly Surface[])[] = resolveSurfaces(tiles),
 ): GroundImage {
   const scene = new Scene();
-  const rig = createRig(rot, BOARD_LIGHT);
+  const rig = createRig(rot, boardLight());
   scene.add(rig.group);
   const cx = dims.w / 2;
   const cz = dims.h / 2;
@@ -96,7 +96,14 @@ export function bakeGround(
         hazards.add(hz);
       } else {
         // Cover: only its shadow lands on the ground layer; the object itself is a separate sprite.
-        const obj = buildCover(type, variantFor(x, y), lib, alongOf(x, y), surf[y]?.[x] === 'road');
+        const obj = buildCover(
+          type,
+          variantFor(x, y),
+          lib,
+          alongOf(x, y),
+          surf[y]?.[x] === 'road',
+          buildingTag(surf, type, x, y),
+        );
         obj.traverse((o) => {
           const m = o as Mesh;
           if (m.isMesh) {
@@ -150,7 +157,7 @@ export function bakeGroundChunk(
   surf: readonly (readonly Surface[])[] = resolveSurfaces(tiles),
 ): GroundImage {
   const scene = new Scene();
-  const rig = createRig(rot, BOARD_LIGHT);
+  const rig = createRig(rot, boardLight());
   scene.add(rig.group);
   const cw = c.x1 - c.x0;
   const ch = c.y1 - c.y0;
@@ -174,7 +181,14 @@ export function bakeGroundChunk(
       const cxp = x + 0.5;
       const czp = y + 0.5;
       if (type === 'half' || type === 'full' || type === 'destructible') {
-        const obj = buildCover(type, variantFor(x, y), lib, alongOf(x, y), surf[y]?.[x] === 'road');
+        const obj = buildCover(
+          type,
+          variantFor(x, y),
+          lib,
+          alongOf(x, y),
+          surf[y]?.[x] === 'road',
+          buildingTag(surf, type, x, y),
+        );
         obj.traverse((o) => {
           const m = o as Mesh;
           if (m.isMesh) {
@@ -242,12 +256,13 @@ export function bakeObject(
   rot: Rotation,
   scale: number,
   road = false,
+  tag = '',
 ): ObjectImage {
   const scene = new Scene();
-  const rig = createRig(rot, BOARD_LIGHT);
+  const rig = createRig(rot, boardLight());
   scene.add(rig.group);
   rig.fitShadow(0, 0.4, 0, 2.2, 1024);
-  const obj = buildCover(type, variant, lib, along, road);
+  const obj = buildCover(type, variant, lib, along, road, tag);
   scene.add(obj);
   const { camera, width, height } = makeIsoCamera(rot, OBJECT_FRAME, scale, { x: 0, y: 0, z: 0 });
   const canvas = f.render(scene, camera, {

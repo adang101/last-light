@@ -4,7 +4,7 @@
  * foundry that is disposed again when idle.
  */
 import type Phaser from 'phaser';
-import type { TileType } from '../../shared/battle';
+import { buildingRoles, type BuildingDef, type TileType } from '../../shared/battle';
 import type { BlockArt, GroundArt } from '../art/envArt';
 import type { ArtProvider, Pose, ShieldArt, UnitArt } from '../art/provider';
 import { facingIndex } from '../art/provider';
@@ -43,9 +43,11 @@ import { MaterialLib } from './materials';
 import { UNIT_FRAME } from './stage';
 import {
   alongOf,
+  buildingTag,
   chunkSignature,
   planChunks,
   resolveSurfaces,
+  roofTag,
   surfaceSignature,
   variantFor,
   type ChunkRect,
@@ -57,6 +59,8 @@ export interface InitOptions {
   tiles: TileType[][];
   /** The map's art-only ground overlay (`MapDef.surfaces`). */
   surfaces?: readonly string[];
+  /** The map's art-only walk-in building footprints (`MapDef.buildings`). */
+  buildings?: readonly BuildingDef[];
   dims: GridDims;
   kinds: ArtKind[];
   dpr: number;
@@ -266,11 +270,38 @@ export class Provider3D implements ArtProvider {
   block(type: TileType, variant: number, x: number, y: number, rot: Rotation): BlockArt {
     const along = alongOf(x, y);
     const road = this.surf[y]?.[x] === 'road';
-    const k = `${type}|${variant}|${along}|${road}|${rot}`;
+    const tag = buildingTag(this.surf, type, x, y);
+    return this.piece(type, variant, along, road, tag, rot);
+  }
+
+  /** A walk-in building's roof layer sprite for a tile (null outside buildings). */
+  roof(x: number, y: number, rot: Rotation): BlockArt | null {
+    const tag = roofTag(this.surf, x, y);
+    return tag ? this.piece('full', 0, false, false, tag, rot) : null;
+  }
+
+  /** Art tag of a tile's cover sprite ('' for ordinary cover), for the renderer's texture keys. */
+  blockTag(type: TileType, x: number, y: number): string {
+    return buildingTag(this.surf, type, x, y);
+  }
+
+  private piece(
+    type: TileType,
+    variant: number,
+    along: boolean,
+    road: boolean,
+    tag: string,
+    rot: Rotation,
+  ): BlockArt {
+    // Building pieces are the same for every variant and tile axis.
+    const plain = tag !== '' && tag !== 'c';
+    const v = plain ? 0 : variant;
+    const a = plain ? false : along;
+    const k = `${type}|${v}|${a}|${road}|${tag}|${rot}`;
     let b = this.objects.get(k);
     if (!b) {
       const { f, lib } = this.shop.get();
-      b = toBlock(bakeObject(f, lib, type, variant, along, rot, this.scale, road));
+      b = toBlock(bakeObject(f, lib, type, v, a, rot, this.scale, road, tag));
       this.objects.set(k, b);
       this.shop.releaseSoon();
     }
@@ -293,13 +324,17 @@ export class Provider3D implements ArtProvider {
     const shieldKeys = new Map(
       sizes.map((s) => [s, artKey({ map: opts.mapId, dpr: opts.dpr, what: `shield:${s}` })]),
     );
-    this.surf = resolveSurfaces(opts.tiles, opts.surfaces);
+    this.surf = resolveSurfaces(
+      opts.tiles,
+      opts.surfaces,
+      opts.buildings ? buildingRoles(opts.tiles, opts.buildings) : null,
+    );
     const covers = coverCombos(opts.tiles, 0, this.surf);
     const objKeys = covers.map((c) =>
       artKey({
         map: opts.mapId,
         dpr: opts.dpr,
-        what: `obj:${c.type}:${c.variant}:${c.along}:${c.road}:r0`,
+        what: `obj:${c.type}:${c.variant}:${c.along}:${c.road}:${c.tag}:r0`,
       }),
     );
     const [unitHits, shieldHits, objHits] = await Promise.all([
@@ -365,7 +400,7 @@ export class Provider3D implements ArtProvider {
     for (let i = 0; i < covers.length; i++) {
       const c = covers[i] as CoverCombo;
       const hit = objHits[i];
-      const k = `${c.type}|${c.variant}|${c.along}|${c.road}|0`;
+      const k = `${c.type}|${c.variant}|${c.along}|${c.road}|${c.tag}|0`;
       if (hit) {
         this.report.fromCache++;
         this.objects.set(
@@ -379,7 +414,7 @@ export class Provider3D implements ArtProvider {
         );
       } else {
         const { f, lib } = this.shop.get();
-        const img = bakeObject(f, lib, c.type, c.variant, c.along, 0, this.scale, c.road);
+        const img = bakeObject(f, lib, c.type, c.variant, c.along, 0, this.scale, c.road, c.tag);
         this.objects.set(k, toBlock(img));
         stores.push(cachePut(objKeys[i] as string, img.canvas));
         this.report.baked++;
@@ -438,7 +473,7 @@ export class Provider3D implements ArtProvider {
       }
       for (const c of coverCombos(tiles, rot, this.surf)) {
         await tick();
-        this.block(c.type, c.variant, c.x, c.y, rot);
+        this.piece(c.type, c.variant, c.along, c.road, c.tag, rot);
       }
     }
   }
@@ -508,6 +543,8 @@ interface CoverCombo {
   variant: number;
   along: boolean;
   road: boolean;
+  /** Walk-in building piece tag ('' for ordinary cover; see art3d/shared.ts). */
+  tag: string;
   x: number;
   y: number;
 }
@@ -525,14 +562,20 @@ export function coverCombos(
     const row = tiles[y] as readonly TileType[];
     for (let x = 0; x < row.length; x++) {
       const type = row[x] as TileType;
+      const roof = roofTag(surf, x, y);
+      if (roof && !seen.has(roof)) {
+        seen.add(roof);
+        out.push({ type: 'full', variant: 0, along: false, road: false, tag: roof, x, y });
+      }
       if (type !== 'half' && type !== 'full' && type !== 'destructible') continue;
-      const variant = variantFor(x, y);
-      const along = alongOf(x, y);
+      const tag = buildingTag(surf, type, x, y);
+      const variant = tag && tag !== 'c' ? 0 : variantFor(x, y);
+      const along = tag && tag !== 'c' ? false : alongOf(x, y);
       const road = surf[y]?.[x] === 'road';
-      const k = `${type}|${variant}|${along}|${road}`;
+      const k = `${type}|${variant}|${along}|${road}|${tag}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push({ type, variant, along, road, x, y });
+      out.push({ type, variant, along, road, tag, x, y });
     }
   }
   return out;

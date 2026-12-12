@@ -181,6 +181,17 @@ export interface ReinforcementDef {
   spawns: readonly Pos[];
 }
 
+/** Lighting mood of a mission: how the board, sky and units are baked. */
+export type LightMood = 'day' | 'dusk' | 'night';
+
+/** A walk-in building's footprint, in tiles. Perimeter: walls (`F`), windows (`h`), doorways (`.`). */
+export interface BuildingDef {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /**
  * A map of any size (width and height may differ). `rows[y][x]` terrain characters: `.` open,
  * `h` half cover, `F` full cover, `^` high ground, `~` hazard, `D` destructible. Authoring helpers in
@@ -189,11 +200,15 @@ export interface ReinforcementDef {
 export interface MapDef {
   id: string;
   nameKey: StringKey;
+  /** Baked lighting mood (default 'day'). */
+  mood?: LightMood;
   width: number;
   height: number;
   rows: readonly string[];
   /** Art-only ground surface overlay, same size as `rows` (`=` road, `p` paved, `d` dust, `g` turf, `.` auto). */
   surfaces?: readonly string[];
+  /** Art-only walk-in building footprints (see buildings.ts); tiles keep their ordinary types and rules. */
+  buildings?: readonly BuildingDef[];
   soldierSpawns: readonly Pos[];
   /** Landing-zone tiles: always explored at the start, and no pod may be able to see any of them. */
   landingZone?: readonly Pos[];

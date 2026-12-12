@@ -55,6 +55,9 @@ export const PALETTE = {
   hpGood: 0x7bd36b,
   hpMid: 0xffb23e,
   hpLow: 0xff4a3d,
+  /** Cover shield icons: full cover is a solid pale shield, half cover a hollow one filled below the midline. */
+  coverFull: 0xe8f8ff,
+  coverHalf: 0x7cc8f2,
   /** Near-black backing for strips and badges, and the silhouette outline tints per side. */
   backing: 0x05080d,
   outlineSquad: 0x08121d,

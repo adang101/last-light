@@ -9,6 +9,7 @@
  * units is led by that Warden. Patrols are given as waypoint lists keyed by any member's position.
  */
 import type {
+  BuildingDef,
   MapDef,
   MapPodDef,
   MapPodUnit,
@@ -24,9 +25,12 @@ const SURFACE = new Set(['.', '=', 'p', 'd', 'g']);
 export interface AsciiMapSource {
   id: string;
   nameKey: string;
+  mood?: MapDef['mood'];
   rows: readonly string[];
   /** Optional ground-surface overlay (same size as `rows`; see SURFACE). Art only. */
   surfaces?: readonly string[];
+  /** Optional walk-in building footprints (art only; the tiles inside keep their ordinary rules). */
+  buildings?: readonly BuildingDef[];
   /** A pod patrols when any of its units stands on `at`; `waypoints` loop (the leader walks them). */
   patrols?: readonly { at: Pos; waypoints: readonly Pos[] }[];
   reinforcements?: ReinforcementDef;
@@ -116,9 +120,14 @@ export function defineMap(src: AsciiMapSource): MapDef {
     });
   }
 
+  for (const b of src.buildings ?? [])
+    if (b.w < 3 || b.h < 3 || b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height)
+      throw new Error(`map ${src.id}: bad building ${b.x},${b.y} ${b.w}x${b.h}`);
+
   return {
     id: src.id,
     nameKey: src.nameKey,
+    ...(src.mood ? { mood: src.mood } : {}),
     width,
     height,
     rows: terrain,
@@ -126,6 +135,7 @@ export function defineMap(src: AsciiMapSource): MapDef {
     landingZone: landing,
     pods,
     ...(src.surfaces ? { surfaces: src.surfaces } : {}),
+    ...(src.buildings ? { buildings: src.buildings } : {}),
     ...(src.reinforcements ? { reinforcements: src.reinforcements } : {}),
   };
 }

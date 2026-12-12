@@ -1,3 +1,5 @@
+import { resolveMood } from '../../shared/battle/mood';
+import { getLightMood, moodMapId, setLightMood } from '../art/lightMood';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { createBackend } from '../../services/backend';
@@ -76,6 +78,7 @@ export class BootScene extends Phaser.Scene {
       );
 
     generateFx(this);
+    setLightMood(resolveMood(M1_SKIRMISH, location.search));
     const q = new URLSearchParams(location.search);
     const want3d = q.get('art') !== '2d';
     const art = want3d
@@ -100,6 +103,7 @@ export class BootScene extends Phaser.Scene {
       let cancelled = false;
       const mod = await import('../art3d/provider3d');
       label.setText(t('ui.boot.forging'));
+      const mood = getLightMood();
       const grid = parseMap(M1_SKIRMISH);
       // A bake that hangs or crawls must never trap the player on the loading bar: after the budget
       // the 2D art takes over and the late bake result (if any) is discarded.
@@ -112,9 +116,10 @@ export class BootScene extends Phaser.Scene {
       );
       const bake = mod.init3d(this.game, {
         cancelled: () => cancelled,
-        mapId: M1_SKIRMISH.id,
+        mapId: moodMapId(M1_SKIRMISH.id, mood),
         tiles: grid.tiles as TileType[][],
         ...(M1_SKIRMISH.surfaces ? { surfaces: M1_SKIRMISH.surfaces } : {}),
+        ...(M1_SKIRMISH.buildings ? { buildings: M1_SKIRMISH.buildings } : {}),
         dims: { w: grid.width, h: grid.height },
         kinds: battleKinds(),
         focus: spawnCentre(M1_SKIRMISH.soldierSpawns),

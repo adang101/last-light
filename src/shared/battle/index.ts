@@ -1,6 +1,18 @@
 export * from './types';
 export * from './constants';
 export {
+  buildingIndexAt,
+  buildingRole,
+  buildingRoles,
+  buildingNeighbourMask,
+  roofsCutAway,
+  roofAlphaTarget,
+  stepRoofAlpha,
+  ROOF_FAINT,
+} from './buildings';
+export type { BuildingRole } from './buildings';
+export { resolveMood, isLightMood } from './mood';
+export {
   parseMap,
   getCoverEdges,
   getCoverAgainst,

@@ -9,7 +9,14 @@
 import { Group } from 'three';
 import type { TileType } from '../../../shared/battle';
 import type { MaterialLib } from '../materials';
-import { kitDestructible, kitFull, kitHalf } from '../kit/gameKit';
+import {
+  kitBuildingCrate,
+  kitBuildingRoof,
+  kitBuildingWall,
+  kitDestructible,
+  kitFull,
+  kitHalf,
+} from '../kit/gameKit';
 
 export { tileHash, variantFor, VARIANTS } from '../shared';
 
@@ -20,8 +27,18 @@ export function buildCover(
   m: MaterialLib,
   along: boolean,
   onRoad = false,
+  /** Walk-in building piece (see art3d/shared.ts buildingTag / roofTag); '' for ordinary cover. */
+  tag = '',
 ): Group {
   void m;
+  const mask = Number.parseInt(tag.slice(1), 10) || 0;
+  if (tag.startsWith('w')) return kitBuildingWall(mask, false);
+  if (tag.startsWith('n')) return kitBuildingWall(mask, true);
+  if (tag === 'c') return kitBuildingCrate(variant);
+  if (tag.startsWith('r')) {
+    const detail = Number.parseInt(/k(\d)/.exec(tag)?.[1] ?? '0', 10);
+    return kitBuildingRoof(mask, tag.includes('d'), detail);
+  }
   const style = onRoad ? 'road' : 'other';
   if (type === 'half') return kitHalf(variant, style, along);
   if (type === 'full') return kitFull(variant, style, along);

@@ -1,8 +1,13 @@
 import Phaser from 'phaser';
 import {
+  buildingIndexAt,
   getKnownCoverEdges,
   getExploredTiles,
+  roofAlphaTarget,
+  roofsCutAway,
+  stepRoofAlpha,
   type BattleState,
+  type BuildingDef,
   type CoverLevel,
   type Direction,
   type Grid,
@@ -130,6 +135,15 @@ export class IsoRenderer {
   private readonly overlayLow: Phaser.GameObjects.Graphics;
   private readonly pulse: Phaser.GameObjects.Graphics;
   private blocks: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
+  /** Walk-in building footprints (art only). Set before `build`. */
+  buildings: readonly BuildingDef[] = [];
+  /** Roof layer sprites of walk-in buildings, one per footprint tile (see `updateRoofs`). */
+  private roofs: { img: Phaser.GameObjects.Image; x: number; y: number; b: number }[] = [];
+  private roofAlpha: number[] = [];
+  private readonly roofTex = new Map<HTMLCanvasElement, string>();
+  private roofClock = 0;
+  /** Tiles that cut a roof away besides the squad: the hovered and the selected tile. */
+  private roofFocus: (Pos | null)[] = [];
   /** Ground chunks (see art/chunks.ts): one image each, with the fog of its own tiles baked in. */
   private groundSet: GroundChunkSet | null = null;
   private groundOff: (() => void) | null = null;
@@ -174,7 +188,11 @@ export class IsoRenderer {
 
   heightAt(x: number, y: number): number {
     const tile = this.grid?.tiles[y]?.[x];
-    return tile ? tileHeight(tile) : 0;
+    if (!tile) return 0;
+    // Walk-in building walls are cut low, so a tap just behind one must land on the floor, not the wall.
+    if (tile !== 'open' && buildingIndexAt(this.buildings, x, y) >= 0)
+      return Math.min(tileHeight(tile), 0.3);
+    return tileHeight(tile);
   }
 
   /** Create sprites and draw the board for a battle state. */
@@ -248,6 +266,8 @@ export class IsoRenderer {
 
     for (const b of this.blocks) b.img.destroy();
     this.blocks = [];
+    for (const r of this.roofs) r.img.destroy();
+    this.roofs = [];
     for (let y = 0; y < grid.height; y++) {
       for (let x = 0; x < grid.width; x++) {
         const type = (tiles[y] as TileType[])[x] as TileType;
@@ -255,16 +275,19 @@ export class IsoRenderer {
           this.addBlock(x, y, type);
       }
     }
+    this.addRoofs();
     this.redrawFog();
   }
 
   private addBlock(x: number, y: number, type: TileType): void {
     const variant = (x * 7 + y * 13 + (x ^ y)) % 3;
     const provider = getArt();
+    // Walk-in building pieces (low walls, windows, interior crates) carry an art tag.
+    const tag = provider.blockTag?.(type, x, y) ?? '';
     // 3D sprites depend on the camera rotation and on the tile (its long axis); 2D art on neither.
     const tkey =
       provider.mode === '3d'
-        ? `blk3_${type}_${variantFor(x, y)}_${alongOf(x, y) ? 1 : 0}_${this.rotation}`
+        ? `blk3_${type}_${variantFor(x, y)}_${alongOf(x, y) ? 1 : 0}_${tag}_${this.rotation}`
         : `blk_${type}_${variant}`;
     if (!this.scene.textures.exists(tkey)) {
       const art = provider.block(
@@ -299,6 +322,62 @@ export class IsoRenderer {
       .setDepth(depthOf(x + 0.5, y + 0.5, this.rotation, this.dims));
     this.world.add(img);
     this.blocks.push({ img, x, y });
+  }
+
+  /** One roof sprite per building tile, above the units; faded by `updateRoofs`. 3D art only. */
+  private addRoofs(): void {
+    const provider = getArt();
+    if (!provider.roof) return;
+    while (this.roofAlpha.length < this.buildings.length) this.roofAlpha.push(1);
+    this.buildings.forEach((bd, b) => {
+      for (let y = bd.y; y < bd.y + bd.h; y++) {
+        for (let x = bd.x; x < bd.x + bd.w; x++) {
+          const art = provider.roof?.(x, y, this.rotation);
+          if (!art) continue;
+          // The provider hands out one canvas per distinct piece, so the canvas names its texture.
+          let tkey = this.roofTex.get(art.canvas);
+          if (!tkey) {
+            tkey = `roof3_${this.roofTex.size}_${this.rotation}_${art.canvas.width}`;
+            putCanvas(this.scene, tkey, art.canvas);
+            this.roofTex.set(art.canvas, tkey);
+          }
+          const s = art.scale;
+          const p = gridToScreen(x + 0.5, y + 0.5, 0, this.rotation, this.dims);
+          const img = this.scene.add
+            .image(p.x, p.y, tkey)
+            .setOrigin((art.ox * s) / art.canvas.width, (art.oy * s) / art.canvas.height)
+            .setScale(1 / s)
+            // Above every unit standing inside or behind, below anything nearer the camera.
+            .setDepth(depthOf(x + 0.5, y + 0.5, this.rotation, this.dims) + 0.45)
+            .setAlpha(this.roofAlpha[b] ?? 1);
+          this.world.add(img);
+          this.roofs.push({ img, x, y, b });
+        }
+      }
+    });
+  }
+
+  /** Tiles other than the squad that cut a roof away: the hovered and selected tile (explored ones only). */
+  setRoofFocus(tiles: (Pos | null)[]): void {
+    this.roofFocus = tiles;
+  }
+
+  /** Fade each roof toward faint while a squad unit (or a seen enemy) is inside, or the cursor/selection is. */
+  private updateRoofs(timeMs: number): void {
+    if (this.roofs.length === 0) return;
+    const dt = this.roofClock ? Math.min(120, timeMs - this.roofClock) : 1000;
+    this.roofClock = timeMs;
+    const at: (Pos | null)[] = this.roofFocus.filter((p) => !p || this.isExp(p.x, p.y));
+    for (const s of this.sprites.values())
+      if (s.visible) at.push({ x: Math.floor(s.gx), y: Math.floor(s.gy) });
+    const cut = roofsCutAway(this.buildings, at);
+    cut.forEach((c, b) => {
+      const cur = this.roofAlpha[b] ?? 1;
+      const next = stepRoofAlpha(cur, roofAlphaTarget(c), dt, this.reduceMotion);
+      if (next === cur) return;
+      this.roofAlpha[b] = next;
+      for (const r of this.roofs) if (r.b === b) r.img.setAlpha(next);
+    });
   }
 
   private readonly blockMeta = new Map<
@@ -635,6 +714,11 @@ export class IsoRenderer {
       const on = this.isExp(b.x, b.y) && w.x > x0 && w.x < x1 && w.y > y0 && w.y < y1 + 60;
       if (w.visible !== on) w.setVisible(on);
     }
+    for (const r of this.roofs) {
+      const w = r.img;
+      const on = this.isExp(r.x, r.y) && w.x > x0 && w.x < x1 && w.y > y0 && w.y < y1 + 60;
+      if (w.visible !== on) w.setVisible(on);
+    }
   }
 
   /** Canvas point to tile, honouring raised tiles. Null if off the board. */
@@ -915,45 +999,49 @@ export class IsoRenderer {
       if (level === 'none') continue;
       const v = vec[dir];
       const c = this.toWorld(p.x + 0.5 + v.x * 0.42, p.y + 0.5 + v.y * 0.42, z);
-      this.shield(g, c.x, c.y - 6, level);
+      this.shield(g, c.x, c.y - 9, level);
     }
   }
 
   private shield(g: Phaser.GameObjects.Graphics, x: number, y: number, level: CoverLevel): void {
+    // 1.5x the old size so it reads on a phone: 24 wide, 28 tall.
+    const hw = 12;
     const pts: Vec2[] = [
-      { x: x - 8, y: y - 9 },
-      { x: x + 8, y: y - 9 },
-      { x: x + 8, y: y + 1 },
-      { x: x, y: y + 10 },
-      { x: x - 8, y: y + 1 },
+      { x: x - hw, y: y - 13 },
+      { x: x + hw, y: y - 13 },
+      { x: x + hw, y: y + 2 },
+      { x: x, y: y + 15 },
+      { x: x - hw, y: y + 2 },
     ];
-    const ink = 0x06121c;
-    const fillC = 0xdff8ff;
-    this.fillPoly(g, pts, ink, 0.9);
+    const ink = PALETTE.backing;
+    // Dark halo so it separates from any terrain.
+    g.lineStyle(6, ink, 0.75);
+    this.strokePoly(g, pts);
+    this.fillPoly(g, pts, ink, 0.92);
     if (level === 'full') {
-      this.fillPoly(g, pts, fillC, 1);
-      g.lineStyle(2, ink, 1)
-        .lineBetween(x, y - 6, x, y + 5)
-        .lineBetween(x - 4, y - 2, x + 4, y - 2);
+      this.fillPoly(g, pts, PALETTE.coverFull, 1);
+      g.lineStyle(3, ink, 1)
+        .lineBetween(x, y - 8, x, y + 7)
+        .lineBetween(x - 6, y - 3, x + 6, y - 3);
+      g.lineStyle(1.5, ink, 1);
+      this.strokePoly(g, pts);
     } else {
-      // Half: hollow outline with only the lower half filled.
+      // Half: hollow shield, only the part below the midline is filled, in the dimmer colour.
       this.fillPoly(
         g,
         [
-          { x: x - 8, y: y - 1 },
-          { x: x + 8, y: y - 1 },
-          { x: x + 8, y: y + 1 },
-          { x, y: y + 10 },
-          { x: x - 8, y: y + 1 },
+          { x: x - hw, y: y + 0 },
+          { x: x + hw, y: y + 0 },
+          { x: x + hw, y: y + 2 },
+          { x: x, y: y + 15 },
+          { x: x - hw, y: y + 2 },
         ],
-        fillC,
+        PALETTE.coverHalf,
         1,
       );
-      g.lineStyle(2, fillC, 1);
+      g.lineStyle(3, PALETTE.coverHalf, 1);
       this.strokePoly(g, pts);
     }
-    g.lineStyle(1, ink, 1);
-    this.strokePoly(g, pts);
   }
 
   private fillPoly(
@@ -983,6 +1071,7 @@ export class IsoRenderer {
   }
 
   update(timeMs: number): void {
+    this.updateRoofs(timeMs);
     for (const s of this.sprites.values()) {
       s.animate = !this.reduceMotion;
       s.tick(timeMs, this.reduceMotion);

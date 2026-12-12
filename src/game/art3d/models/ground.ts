@@ -22,12 +22,19 @@ export const SLAB_DEPTH = 0.65;
 
 /** Top height of each surface in model units (sidewalks sit on a kerb above the asphalt). */
 const SURFACE_Y: Record<Surface, number> = {
+  wall: 0.02,
+  window: 0.02,
   road: 0,
   walk: 0.05,
   lot: 0.025,
   dust: 0.0,
   turf: 0.012,
+  floor: 0.02,
 };
+
+/** Building walls and windows stand on the same plain floor as the interior. */
+type GroundSurface = Exclude<Surface, 'wall' | 'window'>;
+const floorOf = (s: Surface): GroundSurface => (s === 'wall' || s === 'window' ? 'floor' : s);
 
 interface Bucket {
   pos: number[];
@@ -136,6 +143,7 @@ interface GroundMats {
   lot: Material;
   dust: Material;
   turf: Material;
+  floor: Material;
   curb: Material;
   side: Material;
 }
@@ -145,6 +153,9 @@ function groundMats(): GroundMats {
   const m = gameMats();
   const dust = (m.concrete as MeshStandardMaterial).clone();
   dust.color.set(0x978b72);
+  const floor = (m.concrete as MeshStandardMaterial).clone();
+  floor.color.set(0x8c8678);
+  floor.userData.tile = 2;
   const side = (m.concrete as MeshStandardMaterial).clone();
   side.color.set(0x8a8070);
   side.userData.tile = 4;
@@ -157,6 +168,7 @@ function groundMats(): GroundMats {
     lot: m.concrete,
     dust,
     turf: m.grass,
+    floor,
     curb,
     side,
   };
@@ -248,7 +260,8 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
   mapBounds = { w: dims.w, h: dims.h };
   const g = new Group();
   const mats = groundMats();
-  const bk: Record<Surface | 'curb' | 'side', Bucket> = {
+  const bk: Record<GroundSurface | 'curb' | 'side', Bucket> = {
+    floor: bucket(),
     road: bucket(),
     walk: bucket(),
     lot: bucket(),
@@ -268,7 +281,7 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
   const up = new Vector3(0, 1, 0);
   for (let y = c.y0; y < c.y1; y++)
     for (let x = c.x0; x < c.x1; x++) {
-      const s = sAt(x, y) as Surface;
+      const s = floorOf(sAt(x, y) as Surface);
       const y0 = SURFACE_Y[s];
       const gx0 = x === 0 || x === c.x0 ? x - (x === 0 ? 0 : grow) : x;
       const gz0 = y === 0 || y === c.y0 ? y - (y === 0 ? 0 : grow) : y;
@@ -283,8 +296,9 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
         [0, -1, x, y, x + 1, y, new Vector3(0, 0, -1)],
       ];
       for (const [dx, dy, ax, az, bx, bz, n] of nb) {
-        const ns = sAt(x + dx, y + dy);
-        if (!ns) continue;
+        const ns0 = sAt(x + dx, y + dy);
+        if (!ns0) continue;
+        const ns = floorOf(ns0);
         const dh = y0 - SURFACE_Y[ns];
         if (dh > 0.004) wallQuad(bk.curb, ax, az, bx, bz, SURFACE_Y[ns], y0, n, tileOf(mats.curb));
       }
@@ -300,7 +314,7 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
   if (c.y0 === 0) wallQuad(bk.side, c.x1, 0, c.x0, 0, bot, top, new Vector3(0, 0, -1), sideT);
   if (c.x0 === 0) wallQuad(bk.side, 0, c.y0, 0, c.y1, bot, top, new Vector3(-1, 0, 0), sideT);
   void up;
-  for (const k of ['road', 'walk', 'lot', 'dust', 'turf', 'curb', 'side'] as const) {
+  for (const k of ['road', 'walk', 'lot', 'dust', 'turf', 'floor', 'curb', 'side'] as const) {
     const m = toMesh(bk[k], (mats as unknown as Record<string, Material>)[k] as Material);
     if (m) g.add(m);
   }

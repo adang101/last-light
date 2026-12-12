@@ -79,7 +79,8 @@ export function chunkSignature(
 // Ground surfaces (art only)
 // ---------------------------------------------------------------------------------------------
 
-export type Surface = 'road' | 'walk' | 'lot' | 'dust' | 'turf';
+/** `floor`, `wall` and `window` are the ground of a walk-in building (see shared/battle/buildings.ts). */
+export type Surface = 'road' | 'walk' | 'lot' | 'dust' | 'turf' | 'floor' | 'wall' | 'window';
 
 /**
  * Resolve what each tile's ground is made of. `overlay` is the map's optional art layer (`=` road,
@@ -89,6 +90,8 @@ export type Surface = 'road' | 'walk' | 'lot' | 'dust' | 'turf';
 export function resolveSurfaces(
   tiles: readonly (readonly string[])[],
   overlay?: readonly string[] | null,
+  /** Walk-in building tiles (from `buildingRoles`): their ground is plain interior floor. */
+  roles?: readonly (readonly (string | null)[])[] | null,
 ): Surface[][] {
   const h = tiles.length;
   const w = tiles[0]?.length ?? 0;
@@ -103,7 +106,9 @@ export function resolveSurfaces(
     for (let x = 0; x < w; x++) {
       const c = ov(x, y);
       let s: Surface;
-      if (c === '=') s = 'road';
+      const role = roles?.[y]?.[x];
+      if (role) s = role === 'wall' ? 'wall' : role === 'window' ? 'window' : 'floor';
+      else if (c === '=') s = 'road';
       else if (c === 'p') s = 'lot';
       else if (c === 'd') s = 'dust';
       else if (c === 'g') s = 'turf';
@@ -157,4 +162,50 @@ export function surfaceSignature(
       h = Math.imul(h ^ (row[x] as string).charCodeAt(0), 0x01000193);
   }
   return (h >>> 0).toString(36);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Walk-in buildings (art only)
+// ---------------------------------------------------------------------------------------------
+
+export const isBuildingSurface = (s: Surface | undefined): boolean =>
+  s === 'floor' || s === 'wall' || s === 'window';
+
+/** Bits of the four neighbours (1 = -y, 2 = +x, 4 = +y, 8 = -x) that belong to the same building. */
+export function buildingMask(surf: readonly (readonly Surface[])[], x: number, y: number): number {
+  const b = (xx: number, yy: number) => (isBuildingSurface(surf[yy]?.[xx]) ? 1 : 0);
+  return b(x, y - 1) | (b(x + 1, y) << 1) | (b(x, y + 1) << 2) | (b(x - 1, y) << 3);
+}
+
+/**
+ * Art tag of a building tile's cover sprite: `w<mask>` low wall, `n<mask>` wall with a window opening,
+ * `c` interior crate or table; '' for tiles outside buildings (and for open floor). `mask` = buildingMask.
+ */
+export function buildingTag(
+  surf: readonly (readonly Surface[])[],
+  type: string,
+  x: number,
+  y: number,
+): string {
+  const s = surf[y]?.[x];
+  if (s === 'wall') return `w${buildingMask(surf, x, y)}`;
+  if (s === 'window') return `n${buildingMask(surf, x, y)}`;
+  if (s === 'floor' && (type === 'half' || type === 'full' || type === 'destructible')) return 'c';
+  return '';
+}
+
+/** Rooftop clutter kind (0 = none, 1..6) for a roof tile: a stable hash of its position, about one tile in four. */
+export function roofDetailKind(x: number, y: number): number {
+  const h = Math.imul((x * 73856093) ^ (y * 19349663), 0x9e3779b1) >>> 0;
+  return (h >>> 7) % 4 === 0 ? 1 + ((h >>> 21) % 6) : 0;
+}
+
+/** Tag of a building tile's roof piece (`r<mask>`, plus `d` over a doorway), or '' outside buildings. */
+export function roofTag(surf: readonly (readonly Surface[])[], x: number, y: number): string {
+  const s = surf[y]?.[x];
+  if (!isBuildingSurface(s)) return '';
+  const mask = buildingMask(surf, x, y);
+  const doorway = s === 'floor' && mask !== 15;
+  const k = doorway ? 0 : roofDetailKind(x, y);
+  return `r${mask}${doorway ? 'd' : ''}${k ? `k${k}` : ''}`;
 }

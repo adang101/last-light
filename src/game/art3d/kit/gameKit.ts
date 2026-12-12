@@ -23,6 +23,7 @@ import {
   wall,
   xform as M,
   type Mats,
+  type Opening,
 } from './xcomProps';
 import { alienPlant, bush, debris } from './props';
 import { mulberry32 } from './noise';
@@ -344,6 +345,172 @@ export function kitFull(variant: number, style: Style, along: boolean): THREE.Gr
 
 export function kitDestructible(variant: number): THREE.Group {
   return fuelStack(gameMats(), variant);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Walk-in buildings: a low wall layer that stays up, and a roof layer (upper walls + slab) that is cut away
+// ---------------------------------------------------------------------------------------------
+
+/** One tile in metres, so neighbouring pieces meet exactly. */
+const TILE_M = 1 / KS;
+/** Low wall height (m): about a soldier's chest, so units inside and behind stay visible. */
+const LOW_H = 1.35;
+/** Eaves height (m). */
+const EAVES_H = 2.35;
+const WALL_T = 0.42;
+/** Side bits of a building tile mask: 1 = -z (north), 2 = +x, 4 = +z, 8 = -x. */
+const SIDES: { bit: number; axis: 'x' | 'z'; sign: -1 | 1 }[] = [
+  { bit: 1, axis: 'x', sign: -1 },
+  { bit: 2, axis: 'z', sign: 1 },
+  { bit: 4, axis: 'x', sign: 1 },
+  { bit: 8, axis: 'z', sign: -1 },
+];
+
+/** Sides of a tile with no neighbour in the same building: where its outside wall stands. */
+function outerSides(mask: number): typeof SIDES {
+  return SIDES.filter((sd) => !(mask & sd.bit));
+}
+
+/** Wall slab along one outer side of the tile, with optional openings. */
+function sideWall(
+  b: Builder,
+  m: Mats,
+  mat: THREE.Material,
+  sd: (typeof SIDES)[number],
+  y0: number,
+  h: number,
+  ops: Opening[] = [],
+): void {
+  const off = sd.sign * (TILE_M / 2 - WALL_T / 2);
+  // `wall()` runs along its own axis from p0, centred on the other axis at p0's value.
+  const p0: [number, number] = sd.axis === 'x' ? [-TILE_M / 2, off] : [off, -TILE_M / 2];
+  wall(b, mat, m, p0, sd.axis, TILE_M, y0, h, WALL_T, ops);
+}
+
+/** A low outside wall of a walk-in building. `window`: with an open window, a sill and a lintel. */
+export function kitBuildingWall(mask: number, window: boolean): THREE.Group {
+  const m = gameMats();
+  const b = new Builder();
+  const sides = outerSides(mask);
+  for (const sd of sides) {
+    const ops: Opening[] = window
+      ? [{ a: 0.26, b: TILE_M - 0.26, v0: 0.5, v1: 1.05, glass: false }]
+      : [];
+    sideWall(b, m, m.bldgWall, sd, 0, LOW_H, ops);
+    // Capping trim, and a darker plinth.
+    const off = sd.sign * (TILE_M / 2 - WALL_T / 2);
+    const [cx, cz] = sd.axis === 'x' ? [0, off] : [off, 0];
+    const [sx, sz] = sd.axis === 'x' ? [TILE_M, WALL_T + 0.08] : [WALL_T + 0.08, TILE_M];
+    b.box(m.bldgTrim, sx, 0.07, sz, M(cx, LOW_H + 0.035, cz), 0.01);
+    const [px, pz] = sd.axis === 'x' ? [TILE_M, WALL_T + 0.04] : [WALL_T + 0.04, TILE_M];
+    b.box(m.bldgBase, px, 0.3, pz, M(cx, 0.15, cz), 0.01);
+  }
+  return finish(b);
+}
+
+/** Interior furniture that counts as half cover: a stack of crates or a table with a lamp. */
+export function kitBuildingCrate(variant: number): THREE.Group {
+  const m = gameMats();
+  const b = new Builder();
+  if (variant % 2 === 0) {
+    crate(b, m, -0.25, 0, -0.2, 0.9, 0.15, 0);
+    crate(b, m, -0.2, 0.9, -0.15, 0.55, 0.5, 2);
+    crate(b, m, 0.4, 0, 0.35, 0.65, -0.3, 1);
+  } else {
+    b.box(m.woodDark, 1.2, 0.09, 0.7, M(0, 0.8, 0), 0.02);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        b.box(m.frame, 0.08, 0.8, 0.08, M(sx * 0.52, 0.4, sz * 0.27), 0.005);
+    crate(b, m, -0.3, 0.85, 0, 0.35, 0.3, 3);
+    b.box(m.fabricC, 0.32, 0.2, 0.22, M(0.3, 0.95, 0.05, 0.4), 0.03);
+  }
+  return finish(b);
+}
+
+/**
+ * Rooftop clutter for a roof tile, kind 1..6 (0 = none): an AC box, a vent stack, a hatch, a pipe run, an
+ * antenna mast, a water drum. Chunky and low; kept inside the tile so the parapet stays clear.
+ */
+function roofDetail(b: Builder, m: Mats, kind: number, y: number): void {
+  const t = TILE_M;
+  const ry = (kind * 0.9) % Math.PI;
+  switch (kind) {
+    case 1:
+      b.box(m.tar, 1.1, 0.02, 1.1, M(0, y + 0.01, 0, ry), 0.002);
+      acUnit(b, m, 0, y, 0, ry);
+      break;
+    case 2:
+      b.add(m.steel, cyl(0.2, 0.2, 0.7, 12), M(-0.3, y + 0.35, 0.2));
+      b.add(m.frame, cyl(0.26, 0.26, 0.06, 12), M(-0.3, y + 0.73, 0.2));
+      b.add(m.steel, cyl(0.15, 0.15, 0.5, 12), M(0.3, y + 0.25, -0.25));
+      b.add(m.frame, cyl(0.2, 0.2, 0.05, 12), M(0.3, y + 0.52, -0.25));
+      break;
+    case 3:
+      b.box(m.tar, 1.3, 0.02, 1.0, M(0, y + 0.01, 0.05), 0.002);
+      b.box(m.bldgTrim, 0.95, 0.2, 0.8, M(0, y + 0.12, 0), 0.02);
+      b.box(m.steel, 0.78, 0.05, 0.62, M(0, y + 0.24, 0), 0.01);
+      b.box(m.frame, 0.1, 0.06, 0.1, M(0.25, y + 0.29, 0.1), 0.005);
+      break;
+    case 4:
+      for (const s of [-0.55, 0, 0.55])
+        b.box(m.bldgTrim, 0.12, 0.22, 0.12, M(s, y + 0.11, 0), 0.01);
+      b.add(m.rust, cyl(0.1, 0.1, t * 0.85, 10), M(0, y + 0.28, 0, 0, 0, Math.PI / 2));
+      b.box(m.rust, 0.14, 0.4, 0.14, M(0.6, y + 0.4, 0), 0.01);
+      break;
+    case 5:
+      b.box(m.steel, 0.5, 0.3, 0.5, M(0.2, y + 0.15, 0.2), 0.02);
+      b.add(m.frame, cyl(0.035, 0.035, 1.5, 8), M(0.2, y + 1.05, 0.2));
+      b.box(m.frame, 0.7, 0.04, 0.04, M(0.2, y + 1.5, 0.2), 0.004);
+      b.box(m.frame, 0.45, 0.04, 0.04, M(0.2, y + 1.2, 0.2, 0.8), 0.004);
+      break;
+    case 6:
+      b.box(m.bldgTrim, 0.7, 0.14, 0.7, M(0, y + 0.07, 0), 0.02);
+      b.add(m.barrelGrey, cyl(0.32, 0.32, 0.75, 14), M(0, y + 0.52, 0));
+      b.add(m.frame, cyl(0.34, 0.34, 0.05, 14), M(0, y + 0.92, 0));
+      break;
+  }
+}
+
+/**
+ * Roof layer of one building tile: the upper walls on its outer sides plus a flat roof slab with a low
+ * parapet. `detail` (0..6) adds one piece of rooftop clutter (see roofDetail).
+ */
+export function kitBuildingRoof(mask: number, doorway: boolean, detail = 0): THREE.Group {
+  const m = gameMats();
+  const b = new Builder();
+  const sides = outerSides(mask);
+  const ov = 0.16;
+  const has = (bit: number) => !(mask & bit);
+  const x0 = -TILE_M / 2 - (has(8) ? ov : 0);
+  const x1 = TILE_M / 2 + (has(2) ? ov : 0);
+  const z0 = -TILE_M / 2 - (has(1) ? ov : 0);
+  const z1 = TILE_M / 2 + (has(4) ? ov : 0);
+  if (!doorway) for (const sd of sides) sideWall(b, m, m.bldgWall, sd, LOW_H, EAVES_H - LOW_H);
+  b.box(m.bldgRoof, x1 - x0, 0.16, z1 - z0, M((x0 + x1) / 2, EAVES_H + 0.08, (z0 + z1) / 2), 0.01);
+  // Parapet on the outer edges: low, chunky, matte.
+  for (const sd of sides) {
+    const rim = 0.2;
+    if (sd.axis === 'x')
+      b.box(
+        m.bldgTrim,
+        x1 - x0,
+        rim,
+        0.16,
+        M((x0 + x1) / 2, EAVES_H + 0.16 + rim / 2, sd.sign < 0 ? z0 + 0.08 : z1 - 0.08),
+        0.01,
+      );
+    else
+      b.box(
+        m.bldgTrim,
+        0.16,
+        rim,
+        z1 - z0,
+        M(sd.sign < 0 ? x0 + 0.08 : x1 - 0.08, EAVES_H + 0.16 + rim / 2, (z0 + z1) / 2),
+        0.01,
+      );
+  }
+  if (detail > 0 && !doorway) roofDetail(b, m, detail, EAVES_H + 0.16);
+  return finish(b);
 }
 
 // ---------------------------------------------------------------------------------------------

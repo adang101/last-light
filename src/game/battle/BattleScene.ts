@@ -147,6 +147,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.iso = new IsoRenderer(this);
     this.iso.reduceMotion = getReduceMotion();
+    this.iso.buildings = M1_SKIRMISH.buildings ?? [];
     this.ambience = new Ambience(this, getReduceMotion());
     this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
@@ -989,6 +990,12 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.iso.drawOverlay(overlay);
+    this.iso.setRoofFocus([
+      this.hoverTile,
+      this.selected()?.pos ?? null,
+      // A tapped (previewed) move destination counts as selected: tap-to-preview is how phones look inside.
+      this.pending && 'to' in this.pending ? this.pending.to : null,
+    ]);
     this.iso.setEmphasis([
       this.selectedId,
       this.hoverUnitId,

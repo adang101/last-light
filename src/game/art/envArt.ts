@@ -1,3 +1,5 @@
+import { getLightMood } from './lightMood';
+import type { LightMood } from '../../shared/battle/types';
 import type { TileType } from '../../shared/battle';
 import { TILE_Z, gridToScreen, type GridDims, type Rotation } from '../battle/iso';
 import {
@@ -849,9 +851,79 @@ export function renderSky(
   w: number,
   h: number,
   dpr: number,
-  mood: 'day' | 'dusk' = 'day',
+  mood: 'day' | 'dusk' | 'night' = 'day',
 ): HTMLCanvasElement {
   return mood === 'dusk' ? renderDuskSky(w, h, dpr) : renderDaySky(w, h, dpr);
+}
+
+/** The battle's sky for a lighting mood. Title art keeps calling renderSky directly. */
+export function renderBattleSky(
+  w: number,
+  h: number,
+  dpr: number,
+  mood: LightMood,
+): HTMLCanvasElement {
+  if (mood === 'night') return renderNightSky(w, h, dpr);
+  if (mood === 'dusk') return renderLowSunSky(w, h, dpr);
+  return renderDaySky(w, h, dpr);
+}
+
+/** Night: dark blue-grey, a scatter of faint stars and a small pale moon, no colour. */
+function renderNightSky(w: number, h: number, dpr: number): HTMLCanvasElement {
+  const c = makeCanvas(w * dpr, h * dpr);
+  const ctx = ctx2d(c);
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = lin(ctx, 0, 0, 0, h, [
+    [0, '#0a1019'],
+    [0.35, '#131c2a'],
+    [0.7, '#1e2938'],
+    [1, '#2a3340'],
+  ]);
+  ctx.fillRect(0, 0, w, h);
+  const r = rng(7);
+  for (let i = 0; i < 90; i++) {
+    const y = r() * h * 0.6;
+    const a = (0.15 + r() * 0.5) * (1 - y / (h * 0.7));
+    ctx.fillStyle = `rgba(220,228,240,${a})`;
+    const s = r() < 0.12 ? 2 : 1;
+    ctx.fillRect(r() * w, y, s, s);
+  }
+  const mr = Math.min(w, h) * 0.03;
+  const mx = w * 0.12;
+  const my = h * 0.16;
+  glowDot(ctx, mx, my, mr * 6, 0x9fb2d0, 0.1);
+  ctx.fillStyle = 'rgba(190,202,222,0.5)';
+  ctx.beginPath();
+  ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.fill();
+  ridge(ctx, w, h * 0.74, h * 0.07, 5, 'rgba(40,48,60,0.7)');
+  ridge(ctx, w, h * 0.84, h * 0.06, 11, 'rgba(26,30,38,0.85)');
+  ridge(ctx, w, h * 0.93, h * 0.05, 17, 'rgba(14,16,20,0.92)');
+  return c;
+}
+
+/** Battle dusk: a warm low sun at the left horizon under a cooling sky. */
+function renderLowSunSky(w: number, h: number, dpr: number): HTMLCanvasElement {
+  const c = makeCanvas(w * dpr, h * dpr);
+  const ctx = ctx2d(c);
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = lin(ctx, 0, 0, 0, h, [
+    [0, '#2c3a52'],
+    [0.35, '#55627a'],
+    [0.6, '#8d8a92'],
+    [0.82, '#c09a78'],
+    [1, '#c8956a'],
+  ]);
+  ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glowDot(ctx, w * 0.06, h * 0.78, h * 1.0, 0xe8a868, 0.3);
+  glowDot(ctx, w * 0.06, h * 0.78, h * 0.25, 0xffd8a0, 0.3);
+  ctx.restore();
+  ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(96,92,100,0.6)');
+  ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(70,66,70,0.75)');
+  ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(46,42,42,0.85)');
+  return c;
 }
 
 /** Golden-hour daylight matching the baked board's sun: blue overhead, warm haze low, soft clouds, hazy ridges. */
@@ -950,7 +1022,7 @@ function renderDuskSky(w: number, h: number, dpr: number): HTMLCanvasElement {
 
 /** Sky with the vignette baked in (one static layer). */
 export function renderSkyVignette(w: number, h: number, dpr: number): HTMLCanvasElement {
-  const c = renderSky(w, h, dpr);
+  const c = renderBattleSky(w, h, dpr, getLightMood());
   ctx2d(c).drawImage(renderVignette(w, h, dpr), 0, 0);
   return c;
 }
