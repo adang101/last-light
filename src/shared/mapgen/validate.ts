@@ -26,7 +26,12 @@ export const MAX_PARCEL_COVER_SHARE = 0.4;
 /** Band for the share of street tiles that carry loose cover. */
 export const STREET_COVER_BAND: readonly [number, number] = [0.02, 0.15];
 
-export function validateBlueprint(bp: Blueprint): string[] {
+export function validateBlueprint(
+  bp: Blueprint,
+  /** Per-biome overrides (BiomeDef.openShareBand). */
+  opts: { openShareBand?: readonly [number, number] } = {},
+): string[] {
+  const band = opts.openShareBand ?? OPEN_SHARE_BAND;
   const fail: string[] = [];
   const { width, height, terrain } = bp;
   const solid = (x: number, y: number) => isSolidChar(terrain[y]?.[x]);
@@ -76,8 +81,8 @@ export function validateBlueprint(bp: Blueprint): string[] {
   let walkable = 0;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (!solid(x, y)) walkable++;
   const share = walkable / (width * height);
-  if (share < OPEN_SHARE_BAND[0] || share > OPEN_SHARE_BAND[1])
-    fail.push(`walkable share ${share.toFixed(2)} outside ${OPEN_SHARE_BAND.join('-')}`);
+  if (share < band[0] || share > band[1])
+    fail.push(`walkable share ${share.toFixed(2)} outside ${band.join('-')}`);
 
   // Connectivity from the landing zone.
   const dist = walkDistances(bp, bp.soldierSpawns.slice(0, 1));

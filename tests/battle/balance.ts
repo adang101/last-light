@@ -27,7 +27,7 @@ export const BOTS: Record<'crude' | 'tactical', Bot> = {
 export function genMapFor(missionType: string, difficulty = 1): (seed: number) => MapDef {
   return (seed) =>
     generateMap(
-      { seed, biome: 'outskirts', missionType, difficulty },
+      { seed, biome: process.env.BALANCE_BIOME ?? 'outskirts', missionType, difficulty },
       {
         registry: MAPGEN_REGISTRY,
         missions: MISSIONS,

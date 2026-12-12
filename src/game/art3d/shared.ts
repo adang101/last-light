@@ -9,6 +9,19 @@ export function tileHash(x: number, y: number, salt = 0): number {
 
 export const VARIANTS = 3;
 
+/** Art themes (`MapDef.biome`); the same terrain letters look different in each. Absent = 'outskirts'. */
+export type ArtBiome = 'outskirts' | 'canyon' | 'farmland' | 'vael_site';
+export const ART_BIOMES: readonly ArtBiome[] = ['outskirts', 'canyon', 'farmland', 'vael_site'];
+
+export function isArtBiome(v: unknown): v is ArtBiome {
+  return typeof v === 'string' && (ART_BIOMES as readonly string[]).includes(v);
+}
+
+/** The art theme of a map's `biome` field: unknown or absent ids fall back to the outskirts. */
+export function toArtBiome(v: string | null | undefined): ArtBiome {
+  return isArtBiome(v) ? v : 'outskirts';
+}
+
 export function variantFor(x: number, y: number): number {
   return Math.floor(tileHash(x, y, 7) * VARIANTS);
 }
@@ -81,18 +94,32 @@ export function chunkSignature(
 
 /** `floor`, `wall` and `window` are the ground of a walk-in building (see shared/battle/buildings.ts). */
 export type Surface =
-  'road' | 'walk' | 'lot' | 'dust' | 'turf' | 'floor' | 'wall' | 'inner' | 'window';
+  | 'road'
+  | 'walk'
+  | 'lot'
+  | 'dust'
+  | 'turf'
+  | 'rock'
+  | 'field'
+  | 'glass'
+  | 'floor'
+  | 'wall'
+  | 'inner'
+  | 'window';
 
 /**
  * Resolve what each tile's ground is made of. `overlay` is the map's optional art layer (`=` road,
  * `p` paved lot, `d` dust, `g` turf, `.` auto). Auto tiles become sidewalk beside a road or a building
- * and otherwise paved lot with blocky dust patches, so maps without an overlay still look lived in.
+ * and otherwise paved lot with blocky dust patches, so maps without an overlay still look lived in. `r` is bare
+ * rock, `f` crop rows, `x` fused glass. Biomes other than the outskirts have no pavements: `.` becomes packed
+ * earth (canyon, farmyard beside a building), turf (farmland) or fused glass (Vael site).
  */
 export function resolveSurfaces(
   tiles: readonly (readonly string[])[],
   overlay?: readonly string[] | null,
   /** Walk-in building tiles (from `buildingRoles`): their ground is plain interior floor. */
   roles?: readonly (readonly (string | null)[])[] | null,
+  biome: ArtBiome = 'outskirts',
 ): Surface[][] {
   const h = tiles.length;
   const w = tiles[0]?.length ?? 0;
@@ -121,7 +148,21 @@ export function resolveSurfaces(
       else if (c === 'p') s = 'lot';
       else if (c === 'd') s = 'dust';
       else if (c === 'g') s = 'turf';
-      else {
+      else if (c === 'r') s = 'rock';
+      else if (c === 'f') s = 'field';
+      else if (c === 'x') s = 'glass';
+      else if (biome === 'canyon') s = 'dust';
+      else if (biome === 'vael_site') s = 'glass';
+      else if (biome === 'farmland') {
+        let yard = false;
+        for (let dy = -1; dy <= 1 && !yard; dy++)
+          for (let dx = -1; dx <= 1; dx++)
+            if ((dx || dy) && (isRoad(x + dx, y + dy) || isBuilding(x + dx, y + dy))) {
+              yard = true;
+              break;
+            }
+        s = yard ? 'dust' : 'turf';
+      } else {
         let near = false;
         for (let dy = -1; dy <= 1 && !near; dy++)
           for (let dx = -1; dx <= 1; dx++)
@@ -245,6 +286,63 @@ export function coverObjectTag(
 }
 
 /**
+ * Biome cover tag for a full (`F`) or half (`h`) tile outside walk-in buildings in the canyon, farmland and
+ * Vael themes: `<F|H><mask hex><style><variant>`. `mask` is which of the four neighbours (1 = -y, 2 = +x,
+ * 4 = +y, 8 = -x) are the same cover type, so runs read as one continuous cliff, hedge, wall or fence;
+ * `style` is picked once per run (from its first tile) so a hedge does not turn into a wall tile by tile;
+ * `variant` (0..2) varies each tile by position. '' when the outskirts look applies: outskirts maps, and low
+ * cover beside a paved camp (sandbags and crates stay as they are).
+ */
+export function biomeCoverTag(
+  tiles: readonly (readonly string[])[],
+  surf: readonly (readonly Surface[])[],
+  x: number,
+  y: number,
+  biome: ArtBiome,
+): string {
+  if (biome === 'outskirts') return '';
+  const type = tiles[y]?.[x];
+  if (type !== 'full' && type !== 'half') return '';
+  if (isBuildingSurface(surf[y]?.[x])) return '';
+  const same = (xx: number, yy: number): boolean =>
+    tiles[yy]?.[xx] === type && !isBuildingSurface(surf[yy]?.[xx]);
+  const mask =
+    (same(x, y - 1) ? 1 : 0) |
+    (same(x + 1, y) ? 2 : 0) |
+    (same(x, y + 1) ? 4 : 0) |
+    (same(x - 1, y) ? 8 : 0);
+  if (type === 'half' && nearCamp(surf, x, y)) return '';
+  // Run start: walk back along the run's axis (x first) to its first tile.
+  let sx = x;
+  let sy = y;
+  if (mask & 10) while (same(sx - 1, sy)) sx--;
+  else if (mask & 5) while (same(sx, sy - 1)) sy--;
+  // Few distinct sprites keep the boot bake and camera turns cheap: two looks per run (three for farm fences,
+  // walls and bales), three variants for a lone tile and two inside a run.
+  const styles =
+    biome === 'farmland' && type === 'half' ? 3 : biome === 'vael_site' && type === 'half' ? 1 : 2;
+  const style = Math.floor(tileHash(sx, sy, 41) * styles);
+  const v = Math.floor(tileHash(x, y, 43) * (mask === 0 ? 3 : 2));
+  return `${type === 'full' ? 'F' : 'H'}${mask.toString(16)}${'abc'.charAt(style)}${v}`;
+}
+
+/** True when a paved lot (a human camp) lies within two tiles: low cover there stays sandbags and crates. */
+function nearCamp(surf: readonly (readonly Surface[])[], x: number, y: number): boolean {
+  for (let dy = -2; dy <= 2; dy++)
+    for (let dx = -2; dx <= 2; dx++) {
+      const s = surf[y + dy]?.[x + dx];
+      if (s === 'lot' || s === 'walk' || s === 'floor') return true;
+    }
+  return false;
+}
+
+/** Heights of the neighbouring high-ground tiles as a mask (1 = -y, 2 = +x, 4 = +y, 8 = -x). */
+export function highMask(tiles: readonly (readonly string[])[], x: number, y: number): number {
+  const h = (xx: number, yy: number): number => (tiles[yy]?.[xx] === 'high' ? 1 : 0);
+  return h(x, y - 1) | (h(x + 1, y) << 1) | (h(x, y + 1) << 2) | (h(x - 1, y) << 3);
+}
+
+/**
  * Art tag of a building tile's cover sprite: `w<mask>` low outside wall, `n<mask>` wall with a window opening,
  * `i<mask>` centred inner wall (mask = which of the four sides run on to more wall), `c` interior crate or
  * table, `o<kind><a|b>` free-standing cover object (needs `tiles`); '' otherwise. `mask` for `w`/`n` is
@@ -256,6 +354,7 @@ export function buildingTag(
   x: number,
   y: number,
   tiles?: readonly (readonly string[])[],
+  biome: ArtBiome = 'outskirts',
 ): string {
   const s = surf[y]?.[x];
   if (s === 'wall') return `w${buildingMask(surf, x, y)}`;
@@ -268,7 +367,11 @@ export function buildingTag(
   }
   if (s === 'window') return `n${buildingMask(surf, x, y)}`;
   if (s === 'floor' && (type === 'half' || type === 'full' || type === 'destructible')) return 'c';
-  if (type === 'full' && tiles && !isBuildingSurface(s)) return coverObjectTag(tiles, surf, x, y);
+  if (tiles && !isBuildingSurface(s)) {
+    if (biome !== 'outskirts' && (type === 'full' || type === 'half'))
+      return biomeCoverTag(tiles, surf, x, y, biome);
+    if (type === 'full') return coverObjectTag(tiles, surf, x, y);
+  }
   return '';
 }
 

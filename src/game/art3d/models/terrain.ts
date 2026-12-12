@@ -5,7 +5,9 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   PlaneGeometry,
+  SphereGeometry,
   type Texture,
 } from 'three';
 import type { TileType } from '../../../shared/battle';
@@ -16,15 +18,26 @@ import { KS, gameMats } from '../kit/gameKit';
 import { xform as M } from '../kit/xcomProps';
 import { at, box, mesh, rock, sphere, torus, tube } from './prims';
 import { tileHash } from './props';
+import { biomeHighGround } from '../kit/biomeKit';
+import type { ArtBiome } from '../shared';
 
 export { SLAB_DEPTH, buildGroundTiles } from './ground';
 
 /** Raised platform for high ground: a poured concrete plinth with a hazard-striped kerb and steel posts. */
-export function buildHighGround(m: MaterialLib): Group {
+export function buildHighGround(
+  m: MaterialLib,
+  biome: ArtBiome = 'outskirts',
+  /** Which neighbours (1 = -y, 2 = +x, 4 = +y, 8 = -x) are also high ground: no cliff face or step between them. */
+  mask = 0,
+  x = 0,
+  y = 0,
+): Group {
   void m;
+  const H = (0.4 * LEVEL_H) / KS;
+  const themed = biomeHighGround(biome, mask, x, y, H + 0.04);
+  if (themed) return themed;
   const k = gameMats();
   const b = new Builder();
-  const H = (0.4 * LEVEL_H) / KS;
   b.box(k.concrete, 1.55, H, 1.55, M(0, H / 2, 0), 0.03);
   b.box(k.sidewalk, 1.52, 0.08, 1.52, M(0, H + 0.0, 0), 0.02);
   for (let i = 0; i < 6; i++) {
@@ -43,16 +56,27 @@ export function buildHighGround(m: MaterialLib): Group {
 }
 
 /** Hazard tile: Vael energy field (glowing hex disc) or burning debris. */
-export function buildHazard(m: MaterialLib, x: number, y: number): Group {
+export function buildHazard(
+  m: MaterialLib,
+  x: number,
+  y: number,
+  biome: ArtBiome = 'outskirts',
+): Group {
   const g = new Group();
-  const fire = tileHash(x, y, 4) > 0.5;
+  if (biome === 'farmland') return buildDitch(x, y);
+  // Vael ground carries Vael energy; the rest keep the energy/fire mix.
+  const fire = biome === 'vael_site' ? false : tileHash(x, y, 4) > 0.5;
+  const vael = biome === 'vael_site';
+  // On a Vael site the pools are dim and inset so Vael units outshine them; elsewhere they stay bright.
+  const gl = vael ? 0.28 : 1;
+  const sz = vael ? 0.8 : 0.98;
   if (!fire) {
     // Vael energy field: a glowing teal hex grid over a dim cell floor, with a bright rim and light motes.
     hexTex ??= hexTexture();
     const base = new Mesh(
-      new PlaneGeometry(0.98, 0.98),
+      new PlaneGeometry(sz + 0.1, sz + 0.1),
       new MeshBasicMaterial({
-        color: new Color(0.02, 0.28, 0.3),
+        color: vael ? new Color(0.01, 0.07, 0.07) : new Color(0.02, 0.28, 0.3),
         transparent: true,
         opacity: 0.78,
         depthWrite: false,
@@ -63,10 +87,10 @@ export function buildHazard(m: MaterialLib, x: number, y: number): Group {
     base.position.y = 0.008;
     g.add(base);
     const disc = new Mesh(
-      new PlaneGeometry(0.98, 0.98),
+      new PlaneGeometry(sz, sz),
       new MeshBasicMaterial({
         map: hexTex,
-        color: new Color(0.5, 2.6, 2.3),
+        color: new Color(0.5 * gl, 2.6 * gl, 2.3 * gl),
         transparent: true,
         opacity: 1,
         depthWrite: false,
@@ -77,18 +101,20 @@ export function buildHazard(m: MaterialLib, x: number, y: number): Group {
     disc.position.y = 0.014;
     g.add(disc);
     const rim = new Mesh(
-      new PlaneGeometry(1.0, 1.0),
-      new MeshBasicMaterial({ color: new Color(0.3, 2.0, 1.8), wireframe: true }),
+      new PlaneGeometry(sz + 0.02, sz + 0.02),
+      new MeshBasicMaterial({ color: new Color(0.3 * gl, 2.0 * gl, 1.8 * gl), wireframe: true }),
     );
     rim.material.userData.glow = true;
     rim.rotation.x = -Math.PI / 2;
     rim.position.y = 0.018;
     g.add(rim);
-    g.add(at(box(0.98, 0.012, 0.03, 0.004, m.glow('vael_seam', 0x2fe0cc, 3.2)), 0, 0.02, 0.49));
-    g.add(at(box(0.98, 0.012, 0.03, 0.004, m.glow('vael_seam', 0x2fe0cc, 3.2)), 0, 0.02, -0.49));
-    g.add(at(box(0.03, 0.012, 0.98, 0.004, m.glow('vael_seam', 0x2fe0cc, 3.2)), 0.49, 0.02, 0));
-    g.add(at(box(0.03, 0.012, 0.98, 0.004, m.glow('vael_seam', 0x2fe0cc, 3.2)), -0.49, 0.02, 0));
-    for (let i = 0; i < 5; i++) {
+    const hs = sz / 2;
+    const seam = m.glow('vael_seam', 0x2fe0cc, vael ? 1.0 : 3.2);
+    g.add(at(box(sz, 0.012, 0.03, 0.004, seam), 0, 0.02, hs));
+    g.add(at(box(sz, 0.012, 0.03, 0.004, seam), 0, 0.02, -hs));
+    g.add(at(box(0.03, 0.012, sz, 0.004, seam), hs, 0.02, 0));
+    g.add(at(box(0.03, 0.012, sz, 0.004, seam), -hs, 0.02, 0));
+    for (let i = 0; i < (vael ? 2 : 5); i++) {
       const a = i * 1.26 + 0.4;
       g.add(
         at(
@@ -120,6 +146,52 @@ export function buildHazard(m: MaterialLib, x: number, y: number): Group {
   return g;
 }
 let hexTex: Texture | null = null;
+
+let ditchMats: {
+  water: MeshStandardMaterial;
+  mud: MeshStandardMaterial;
+  reed: MeshStandardMaterial;
+} | null = null;
+
+/** Farmland hazard: a muddy irrigation ditch. Low mud banks at the corners, a dark muted grey-green surface, reeds. */
+function buildDitch(x: number, y: number): Group {
+  ditchMats ??= {
+    water: new MeshStandardMaterial({ color: 0x3e463a, roughness: 0.4, metalness: 0.05 }),
+    mud: new MeshStandardMaterial({ color: 0x5a4f3f, roughness: 1, metalness: 0 }),
+    reed: new MeshStandardMaterial({ color: 0x6b6f48, roughness: 0.95, metalness: 0 }),
+  };
+  const dm = ditchMats;
+  const g = new Group();
+  const water = new Mesh(new PlaneGeometry(1.0, 1.0), dm.water);
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.012;
+  water.receiveShadow = true;
+  g.add(water);
+  // Low mud humps along the edges; they are irregular, so a run of ditch tiles reads as one muddy channel.
+  for (let i = 0; i < 3; i++) {
+    const e = Math.floor(tileHash(i, x + y, 9) * 4);
+    const t = (tileHash(i, y, 10) - 0.5) * 0.8;
+    const hump = mesh(new SphereGeometry(0.5, 7, 4), dm.mud, false);
+    hump.scale.set(0.3 + tileHash(i, x, 11) * 0.25, 0.07, 0.14);
+    hump.position.set(
+      e % 2 ? (e === 1 ? 0.47 : -0.47) : t,
+      0.03,
+      e % 2 ? t : e === 0 ? 0.47 : -0.47,
+    );
+    hump.rotation.y = e % 2 ? Math.PI / 2 : 0;
+    g.add(hump);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = tileHash(i, x, 5) * 6.28;
+    const r = 0.28 + tileHash(i, y, 6) * 0.14;
+    const h = 0.3 + tileHash(i, x + y, 7) * 0.22;
+    const reed = mesh(new ConeGeometry(0.018, h, 4), dm.reed, false);
+    reed.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
+    reed.rotation.set(Math.sin(a) * 0.15, 0, Math.cos(a) * 0.15);
+    g.add(reed);
+  }
+  return g;
+}
 
 /** Ground clutter for an open tile: deterministic rocks, glass shards, plants, debris. */
 export function buildClutter(m: MaterialLib, x: number, y: number): Group {

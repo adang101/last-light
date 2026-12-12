@@ -40,6 +40,11 @@ export interface BiomeDef {
   /** Hand-made map used if generation fails validation after all retries. */
   fallbackMapId: string;
   defaultMood: LightMood;
+  /**
+   * Band for the share of walkable tiles, replacing the default (validate.ts OPEN_SHARE_BAND). A biome whose
+   * identity is vast open ground (the Glass Flats) widens it instead of scattering filler cover.
+   */
+  openShareBand?: readonly [number, number];
 }
 
 export type Side = 'n' | 'e' | 's' | 'w';
@@ -111,6 +116,14 @@ export interface ParcelDef {
   sockets: readonly SocketDef[];
   /** Relative pick weight within its kind. */
   weight?: number;
+  /**
+   * Zone classes this parcel may fill. A plot tags a zone `zone:<class>` to ask for a class (rock mass, crop field,
+   * pylon ring...): such a zone only takes parcels listing that class, and a parcel that lists classes only goes
+   * into zones that ask for one of them. Absent: the parcel fits any zone that asks for no class.
+   */
+  zones?: readonly string[];
+  /** Every side of its zone that touches a road/path must be one of the parcel's entrances (corridors, dead ends). */
+  strict?: boolean;
   /** Disallow rotation/mirroring (e.g. text-like layouts). */
   fixedOrientation?: boolean;
 }

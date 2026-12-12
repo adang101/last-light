@@ -138,7 +138,21 @@ export function concreteSet(size = 2048): PBRSet {
 }
 
 export function rockSet(size = 2048): PBRSet {
-  return memo('rock', () =>
+  return rockWith('rock', size, [0x585049, 0x75695e, 0x3f3d3d]);
+}
+
+/** Canyon rock: greyer rust and earth browns than the outskirts rock, with more value variation. */
+export function canyonRockSet(size = 2048): PBRSet {
+  return rockWith('rock_canyon', size, [0x514e4b, 0x726e69, 0x363534]);
+}
+
+/** Cool grey stone (dry-stone walls, grey cliff faces): the same strata and cracks without the rust. */
+export function stoneSet(size = 2048): PBRSet {
+  return rockWith('stone', size, [0x66645f, 0x8a8782, 0x44434a]);
+}
+
+function rockWith(key: string, size: number, palette: [number, number, number]): PBRSet {
+  return memo(key, () =>
     bake(size, 6, 5.5, (u, v, o) => {
       const r1 = ridged(u * 5, v * 5, 5, 5, 4);
       const base = fbm(u * 8, v * 8, 5, 8, 7);
@@ -147,9 +161,9 @@ export function rockSet(size = 2048): PBRSet {
       const fine = fbm(u * 64, v * 64, 3, 64, 33);
       const h = r1 * 0.55 + strata * 0.25 + fine * 0.2 - crack * 0.5;
       const warm = fbm(u * 4, v * 4, 3, 4, 41);
-      const a = srgbHex(0x5b4f45);
-      const b = srgbHex(0x8b6e55);
-      const c = srgbHex(0x3f3b3a);
+      const a = srgbHex(palette[0]);
+      const b = srgbHex(palette[1]);
+      const c = srgbHex(palette[2]);
       const m1 = smoothstep(0.35, 0.7, warm);
       const m2 = smoothstep(0.45, 0.75, strata);
       const col: [number, number, number] = [
@@ -502,6 +516,59 @@ export function brickSet(size = 2048): PBRSet {
       o[4] = mix(0.95, 0.82, mortar);
       o[5] = 0;
       o[6] = 0.45 + mortar * 0.55;
+    }),
+  );
+}
+
+/** Crop rows running along u: muted olive-straw ridges and dark furrows, with a patchy crop density. */
+export function fieldSet(size = 1024): PBRSet {
+  return memo('field', () =>
+    bake(size, 4, 2.4, (u, v, o) => {
+      const rows = 4;
+      const prof = 0.5 + 0.5 * Math.cos(v * rows * Math.PI * 2);
+      const patch = fbm(u * 5, v * 5, 4, 5, 91);
+      const crop = fbm(u * 60, v * 6, 3, 60, 92);
+      const fine = vnoise(u * 300, v * 300, 300, 300, 93);
+      const dens =
+        smoothstep(0.2, 0.55, patch * 0.6 + crop * 0.5) * smoothstep(0.2, 0.7, prof) * 0.85;
+      const soil = srgbHex(0x3b3229);
+      const olive = srgbHex(0x6c6e48);
+      const straw = srgbHex(0x80794f);
+      const t = smoothstep(0.5, 0.85, patch);
+      const leaf: [number, number, number] = [
+        mix(olive[0], straw[0], t),
+        mix(olive[1], straw[1], t),
+        mix(olive[2], straw[2], t),
+      ];
+      const k = 0.62 + (fine - 0.5) * 0.16 + (prof - 0.5) * 0.18;
+      setC(
+        o,
+        [mix(soil[0], leaf[0], dens), mix(soil[1], leaf[1], dens), mix(soil[2], leaf[2], dens)],
+        k,
+      );
+      o[0] = prof * 0.45 + dens * 0.25 + (fine - 0.5) * 0.08;
+      o[4] = 0.95;
+      o[5] = 0;
+      o[6] = 0.55 + prof * 0.45;
+    }),
+  );
+}
+
+/** Black fused glass: near-black violet with faint flow and pale hairline cracks, glossy but not a mirror. */
+export function glassSet(size = 1024): PBRSet {
+  return memo('glass', () =>
+    bake(size, 6, 3, (u, v, o) => {
+      const flow = fbm(u * 5 + fbm(u * 3, v * 3, 3, 3, 101) * 1.2, v * 5, 4, 5, 102);
+      const fine = vnoise(u * 200, v * 200, 200, 200, 103);
+      const crack = smoothstep(0.88, 0.95, ridged(u * 5, v * 5, 4, 5, 104));
+      const hair = smoothstep(0.92, 0.97, ridged(u * 14, v * 14, 3, 14, 105)) * 0.6;
+      const c = Math.max(crack, hair);
+      const g = 0.06 + flow * 0.07 + (fine - 0.5) * 0.012;
+      setC(o, [g * 1.0 + c * 0.3, g * 1.0 + c * 0.3, g * 1.02 + c * 0.32]);
+      o[0] = flow * 0.08 - c * 0.5;
+      o[4] = 0.55 + c * 0.35 + (fine - 0.5) * 0.08;
+      o[5] = 0.05;
+      o[6] = 1 - c * 0.5;
     }),
   );
 }

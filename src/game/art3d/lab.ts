@@ -102,6 +102,162 @@ async function props(): Promise<void> {
   (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
 }
 
+/** Cover sprites of one biome as a contact sheet: full and half cover over a few run shapes and variants. */
+async function biomeProps(): Promise<void> {
+  const { bakeObject } = await import('./board');
+  const { toArtBiome } = await import('./shared');
+  const f = new Foundry();
+  const lib = new MaterialLib();
+  const biome = toArtBiome(params.get('biomeprops'));
+  const scale = Number(params.get('scale') ?? 2);
+  const rot = Number(params.get('rot') ?? 0) as 0 | 1 | 2 | 3;
+  const t0 = performance.now();
+  // mask: lone, end, straight (x and z), corner, T, cross.
+  const shapes: [string, string][] = [
+    ['0', 'a'],
+    ['0', 'b'],
+    ['0', 'c'],
+    ['2', 'a'],
+    ['a', 'a'],
+    ['5', 'b'],
+    ['6', 'a'],
+    ['e', 'c'],
+    ['f', 'a'],
+  ];
+  const tags: string[] = [];
+  for (const kind of ['F', 'H'])
+    for (const [mask, style] of shapes)
+      for (const v of [0, 1, 2]) {
+        if (mask !== '0' && v === 2) continue;
+        tags.push(`${kind}${mask}${style}${v}`);
+      }
+  const imgs = tags.map(
+    (tag) =>
+      bakeObject(
+        f,
+        lib,
+        tag.startsWith('F') ? 'full' : 'half',
+        0,
+        false,
+        rot,
+        scale,
+        false,
+        tag,
+        biome,
+      ).canvas,
+  );
+  const cols = 8;
+  const cw = Math.max(...imgs.map((i) => i.width));
+  const ch = Math.max(...imgs.map((i) => i.height));
+  const sheet = document.createElement('canvas');
+  sheet.width = cw * cols;
+  sheet.height = ch * Math.ceil(imgs.length / cols);
+  const g = sheet.getContext('2d') as CanvasRenderingContext2D;
+  g.fillStyle = '#6b6254';
+  g.fillRect(0, 0, sheet.width, sheet.height);
+  g.fillStyle = '#fff';
+  g.font = '14px monospace';
+  imgs.forEach((im, i) => {
+    const x = (i % cols) * cw;
+    const y = Math.floor(i / cols) * ch;
+    g.drawImage(im, x, y);
+    g.fillText(tags[i] as string, x + 4, y + 14);
+  });
+  out.appendChild(sheet);
+  (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+}
+
+/** A small hand-drawn board in one biome: every surface letter, cover runs, a high-ground shelf, a hazard pool. */
+async function biomeGround(): Promise<void> {
+  const { bakeGround, bakeObject } = await import('./board');
+  const { buildingTag, resolveSurfaces, toArtBiome, variantFor, alongOf } =
+    await import('./shared');
+  const f = new Foundry();
+  const lib = new MaterialLib();
+  const biome = toArtBiome(params.get('biomeground'));
+  const scale = Number(params.get('scale') ?? 1.6);
+  const rows = [
+    '......hh........',
+    '.FFFF..h..^^^^..',
+    '.F..F.....^^^^..',
+    '.F..F..h..^^^^..',
+    '.FFFF.....^^^^..',
+    '...........h....',
+    '....~~..F.......',
+    '....~~..F...h...',
+    '........F.......',
+    '.h..............',
+    '................',
+    '.....F..........',
+    '..hh............',
+    '................',
+    '.......hhh......',
+    '................',
+  ];
+  const over = [
+    'rrrrrrrrdddddddd',
+    'rrrrrrrrdddddddd',
+    'rrrrrrrrdddddddd',
+    'rrrrrrrrdddddddd',
+    'rrrrrrrrdddddddd',
+    'ffffffffgggggggg',
+    'ffffffffgggggggg',
+    'ffffffffgggggggg',
+    'ffffffffgggggggg',
+    'xxxxxxxx========',
+    'xxxxxxxx========',
+    'xxxxxxxxpppppppp',
+    'xxxxxxxxpppppppp',
+    'xxxxxxxx........',
+    'xxxxxxxx........',
+    'xxxxxxxx........',
+  ];
+  const map: Record<string, string> = {
+    '.': 'open',
+    h: 'half',
+    F: 'full',
+    '^': 'high',
+    '~': 'hazard',
+    D: 'destructible',
+  };
+  const tiles = rows.map((r) => [...r].map((c) => map[c] as never));
+  const dims = { w: 16, h: 16 };
+  const surf = resolveSurfaces(tiles, over, null, biome);
+  const t0 = performance.now();
+  const img = bakeGround(f, lib, tiles, 0, dims, scale, surf, biome);
+  // The cover sprites are drawn over the ground at their tile centres, nearest the camera last.
+  const sheet = document.createElement('canvas');
+  sheet.width = img.canvas.width;
+  sheet.height = img.canvas.height;
+  const g = sheet.getContext('2d') as CanvasRenderingContext2D;
+  g.drawImage(img.canvas, 0, 0);
+  const { gridToScreen } = await import('../battle/iso');
+  const order: [number, number][] = [];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) order.push([x, y]);
+  order.sort((a, b) => a[0] + a[1] - (b[0] + b[1]));
+  for (const [x, y] of order) {
+    const type = tiles[y]?.[x] as string;
+    if (type !== 'full' && type !== 'half') continue;
+    const tag = buildingTag(surf, type as never, x, y, tiles as never, biome);
+    const o = bakeObject(
+      f,
+      lib,
+      type as never,
+      variantFor(x, y),
+      alongOf(x, y),
+      0,
+      scale,
+      surf[y]?.[x] === 'road',
+      tag,
+      biome,
+    );
+    const p = gridToScreen(x + 0.5, y + 0.5, 0, 0, dims);
+    g.drawImage(o.canvas, (p.x - img.x) * img.scale - o.ox, (p.y - img.y) * img.scale - o.oy);
+  }
+  out.appendChild(sheet);
+  (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+}
+
 async function title(): Promise<void> {
   const { bakeTitle } = await import('./title3d');
   const f = new Foundry();
@@ -118,6 +274,8 @@ async function main(): Promise<void> {
   if (params.get('board')) return board();
   if (params.get('title')) return title();
   if (params.get('props')) return props();
+  if (params.get('biomeground')) return biomeGround();
+  if (params.get('biomeprops')) return biomeProps();
   const f = new Foundry();
   const lib = new MaterialLib();
   const scale = Number(params.get('scale') ?? 3);

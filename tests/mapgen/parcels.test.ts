@@ -110,7 +110,7 @@ function checkParcel(
 describe('parcel library', () => {
   it('has a healthy size and spread', () => {
     expect(PARCELS.length).toBeGreaterThanOrEqual(25);
-    expect(PARCELS.length).toBeLessThanOrEqual(40);
+    expect(PARCELS.length).toBeLessThanOrEqual(140);
     expect(new Set(PARCELS.map((p) => p.id)).size).toBe(PARCELS.length);
     for (const size of SIZES)
       expect(
@@ -133,7 +133,7 @@ describe('parcel library', () => {
       const w = def.rows[0]?.length ?? 0;
       expect(SIZES.has(`${w}x${def.rows.length}`), `size ${w}x${def.rows.length}`).toBe(true);
       for (const row of def.rows) expect(row).toMatch(/^[.hF^~D]+$/);
-      for (const row of def.surfaces ?? []) expect(row).toMatch(/^[.=pdg]+$/);
+      for (const row of def.surfaces ?? []) expect(row).toMatch(/^[.=pdgrfx]+$/);
       if (def.surfaces) {
         expect(def.surfaces.length).toBe(def.rows.length);
         expect(def.surfaces.every((r) => r.length === w)).toBe(true);
@@ -187,6 +187,28 @@ describe('parcel library', () => {
       expect(mm.sockets).toEqual(full.sockets);
     });
   }
+});
+
+describe('biome parcel sets', () => {
+  const count = (b: string) =>
+    PARCELS.filter((p) => p.biomes.includes(b as never) && p.id !== '').length;
+  // The Glass Flats bakes its ring-wall pieces once per side (north/east/south/west), so its set is larger.
+  it.each([
+    ['canyon', 32],
+    ['farmland', 32],
+    ['vael_site', 56],
+  ])('%s has 16-%i parcels of its own', (b, max) => {
+    expect(count(b)).toBeGreaterThanOrEqual(16);
+    expect(count(b)).toBeLessThanOrEqual(max);
+  });
+  it('open-air parcels keep loose cover (h) to at most 40% of their tiles', () => {
+    for (const def of PARCELS) {
+      if (def.kind === 'building' || def.kind === 'lz') continue;
+      const all = def.rows.join('');
+      const loose = all.replace(/[^h]/g, '').length;
+      expect(loose / all.length, `${def.id} loose cover share`).toBeLessThanOrEqual(0.4);
+    }
+  });
 });
 
 describe('plots', () => {

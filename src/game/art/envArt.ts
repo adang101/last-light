@@ -1,4 +1,6 @@
 import { getLightMood } from './lightMood';
+import { getArtBiome, type ArtBiome } from './biome';
+import { drawBiomeHorizon, renderVaelSky } from './biomeSky';
 import type { LightMood } from '../../shared/battle/types';
 import type { TileType } from '../../shared/battle';
 import { TILE_Z, gridToScreen, type GridDims, type Rotation } from '../battle/iso';
@@ -862,14 +864,21 @@ export function renderBattleSky(
   h: number,
   dpr: number,
   mood: LightMood,
+  biome: ArtBiome = 'outskirts',
 ): HTMLCanvasElement {
-  if (mood === 'night') return renderNightSky(w, h, dpr);
-  if (mood === 'dusk') return renderLowSunSky(w, h, dpr);
-  return renderDaySky(w, h, dpr);
+  if (biome === 'vael_site') return renderVaelSky(w, h, dpr, mood);
+  if (mood === 'night') return renderNightSky(w, h, dpr, biome);
+  if (mood === 'dusk') return renderLowSunSky(w, h, dpr, biome);
+  return renderDaySky(w, h, dpr, biome);
 }
 
 /** Night: dark blue-grey, a scatter of faint stars and a small pale moon, no colour. */
-function renderNightSky(w: number, h: number, dpr: number): HTMLCanvasElement {
+function renderNightSky(
+  w: number,
+  h: number,
+  dpr: number,
+  biome: ArtBiome = 'outskirts',
+): HTMLCanvasElement {
   const c = makeCanvas(w * dpr, h * dpr);
   const ctx = ctx2d(c);
   ctx.scale(dpr, dpr);
@@ -896,14 +905,22 @@ function renderNightSky(w: number, h: number, dpr: number): HTMLCanvasElement {
   ctx.beginPath();
   ctx.arc(mx, my, mr, 0, Math.PI * 2);
   ctx.fill();
-  ridge(ctx, w, h * 0.74, h * 0.07, 5, 'rgba(40,48,60,0.7)');
-  ridge(ctx, w, h * 0.84, h * 0.06, 11, 'rgba(26,30,38,0.85)');
-  ridge(ctx, w, h * 0.93, h * 0.05, 17, 'rgba(14,16,20,0.92)');
+  if (biome !== 'outskirts') drawBiomeHorizon(ctx, w, h, biome, 'night');
+  else {
+    ridge(ctx, w, h * 0.74, h * 0.07, 5, 'rgba(40,48,60,0.7)');
+    ridge(ctx, w, h * 0.84, h * 0.06, 11, 'rgba(26,30,38,0.85)');
+    ridge(ctx, w, h * 0.93, h * 0.05, 17, 'rgba(14,16,20,0.92)');
+  }
   return c;
 }
 
 /** Battle dusk: a warm low sun at the left horizon under a cooling sky. */
-function renderLowSunSky(w: number, h: number, dpr: number): HTMLCanvasElement {
+function renderLowSunSky(
+  w: number,
+  h: number,
+  dpr: number,
+  biome: ArtBiome = 'outskirts',
+): HTMLCanvasElement {
   const c = makeCanvas(w * dpr, h * dpr);
   const ctx = ctx2d(c);
   ctx.scale(dpr, dpr);
@@ -920,14 +937,22 @@ function renderLowSunSky(w: number, h: number, dpr: number): HTMLCanvasElement {
   glowDot(ctx, w * 0.06, h * 0.78, h * 1.0, 0xe8a868, 0.3);
   glowDot(ctx, w * 0.06, h * 0.78, h * 0.25, 0xffd8a0, 0.3);
   ctx.restore();
-  ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(96,92,100,0.6)');
-  ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(70,66,70,0.75)');
-  ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(46,42,42,0.85)');
+  if (biome !== 'outskirts') drawBiomeHorizon(ctx, w, h, biome, 'dusk');
+  else {
+    ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(96,92,100,0.6)');
+    ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(70,66,70,0.75)');
+    ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(46,42,42,0.85)');
+  }
   return c;
 }
 
 /** Golden-hour daylight matching the baked board's sun: blue overhead, warm haze low, soft clouds, hazy ridges. */
-function renderDaySky(w: number, h: number, dpr: number): HTMLCanvasElement {
+function renderDaySky(
+  w: number,
+  h: number,
+  dpr: number,
+  biome: ArtBiome = 'outskirts',
+): HTMLCanvasElement {
   const c = makeCanvas(w * dpr, h * dpr);
   const ctx = ctx2d(c);
   ctx.scale(dpr, dpr);
@@ -964,9 +989,12 @@ function renderDaySky(w: number, h: number, dpr: number): HTMLCanvasElement {
     ctx.fillRect(cx - cw, cy - cw, cw * 2, cw * 2);
     ctx.restore();
   }
-  ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(120,128,138,0.55)');
-  ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(98,102,108,0.68)');
-  ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(76,76,76,0.8)');
+  if (biome !== 'outskirts') drawBiomeHorizon(ctx, w, h, biome, 'day');
+  else {
+    ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(120,128,138,0.55)');
+    ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(98,102,108,0.68)');
+    ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(76,76,76,0.8)');
+  }
   return c;
 }
 
@@ -1022,7 +1050,7 @@ function renderDuskSky(w: number, h: number, dpr: number): HTMLCanvasElement {
 
 /** Sky with the vignette baked in (one static layer). */
 export function renderSkyVignette(w: number, h: number, dpr: number): HTMLCanvasElement {
-  const c = renderBattleSky(w, h, dpr, getLightMood());
+  const c = renderBattleSky(w, h, dpr, getLightMood(), getArtBiome());
   ctx2d(c).drawImage(renderVignette(w, h, dpr), 0, 0);
   return c;
 }

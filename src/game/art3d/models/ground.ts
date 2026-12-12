@@ -14,9 +14,19 @@ import {
   type Material,
 } from 'three';
 import type { TileType } from '../../../shared/battle';
-import { KS, gameMats, kitDecor, type Decor } from '../kit/gameKit';
+import { KIT_Q, KS, gameMats, kitDecor, type Decor } from '../kit/gameKit';
+import { ROCK_FLOOR, TURF_FARM, biomeDecor, type BiomeDecor } from '../kit/biomeKit';
+import { pbr } from '../kit/builder';
 import { blotTexture, crackTexture, decalMaterial, wornTexture } from '../kit/decals';
-import { CHUNK_MARGIN, roadAxis, tileHash, type ChunkRect, type Surface } from '../shared';
+import { canyonRockSet, dustSet, fieldSet, glassSet, rockSet } from '../kit/textures';
+import {
+  CHUNK_MARGIN,
+  roadAxis,
+  tileHash,
+  type ArtBiome,
+  type ChunkRect,
+  type Surface,
+} from '../shared';
 
 export const SLAB_DEPTH = 0.65;
 
@@ -30,8 +40,16 @@ const SURFACE_Y: Record<Surface, number> = {
   lot: 0.025,
   dust: 0.0,
   turf: 0.012,
+  rock: 0.0,
+  field: 0.0,
+  glass: 0.0,
   floor: 0.02,
 };
+
+/** Outside the outskirts the natural surfaces meet flush: no kerb line between turf, dust, rock and crops. */
+const SURFACE_Y_WILD: Record<Surface, number> = { ...SURFACE_Y, turf: 0 };
+const surfaceY = (biome: ArtBiome): Record<Surface, number> =>
+  biome === 'outskirts' ? SURFACE_Y : SURFACE_Y_WILD;
 
 /** Building walls and windows stand on the same plain floor as the interior. */
 type GroundSurface = Exclude<Surface, 'wall' | 'inner' | 'window'>;
@@ -145,36 +163,70 @@ interface GroundMats {
   lot: Material;
   dust: Material;
   turf: Material;
+  rock: Material;
+  field: Material;
+  glass: Material;
   floor: Material;
   curb: Material;
   side: Material;
 }
-let gm: GroundMats | null = null;
-function groundMats(): GroundMats {
-  if (gm) return gm;
+const gms = new Map<ArtBiome, GroundMats>();
+function groundMats(biome: ArtBiome): GroundMats {
+  const have = gms.get(biome);
+  if (have) return have;
   const m = gameMats();
-  const dust = (m.concrete as MeshStandardMaterial).clone();
-  dust.color.set(0x978b72);
-  const floor = (m.concrete as MeshStandardMaterial).clone();
-  floor.color.set(0x8c8678);
-  floor.userData.tile = 2;
-  const side = (m.concrete as MeshStandardMaterial).clone();
-  side.color.set(0x8a8070);
-  side.userData.tile = 4;
-  const curb = (m.sidewalk as MeshStandardMaterial).clone();
-  curb.color.set(0xd6d0c4);
-  curb.userData.tile = 4;
-  gm = {
+  const sz = (n: number) => Math.max(128, Math.round(n * KIT_Q));
+  const tinted = (src: Material, color: number, tile?: number): MeshStandardMaterial => {
+    const c = (src as MeshStandardMaterial).clone();
+    c.color.set(color);
+    if (tile) c.userData.tile = tile;
+    return c;
+  };
+  const dust = tinted(m.concrete, 0x978b72);
+  const floor = tinted(m.concrete, 0x8c8678, 2);
+  const side = tinted(m.concrete, 0x8a8070, 4);
+  const curb = tinted(m.sidewalk, 0xd6d0c4, 4);
+  const rock = pbr(biome === 'canyon' ? canyonRockSet(sz(2048)) : rockSet(sz(2048)), {
+    color: ROCK_FLOOR,
+    rough: 1,
+    metal: 1,
+    normal: 1.4,
+  });
+  const field = pbr(fieldSet(sz(1024)), { color: 0xffffff, rough: 1, metal: 1, normal: 1.2 });
+  const glass = pbr(glassSet(sz(1024)), { color: 0xffffff, rough: 1, metal: 1, normal: 1.0 });
+  const earth = (color: number) => tinted(m.grass, color);
+  const out: GroundMats = {
     road: m.asphalt,
     walk: m.sidewalk,
     lot: m.concrete,
     dust,
     turf: m.grass,
+    rock,
+    field,
+    glass,
     floor,
     curb,
     side,
   };
-  return gm;
+  if (biome === 'canyon') {
+    out.dust = earth(0x96938e);
+    out.road = earth(0x706d68);
+    out.turf = earth(0x6f6e5c);
+    out.side = tinted(rock, 0x9c9894, 6);
+    out.curb = tinted(m.sidewalk, 0xa29c92, 4);
+  } else if (biome === 'farmland') {
+    out.dust = earth(0xa89a80);
+    out.road = earth(0x9a9078);
+    out.turf = pbr(dustSet(sz(1024)), { color: TURF_FARM, rough: 1, metal: 1 });
+    out.side = tinted(m.grass, 0x6a5a42, 4);
+    out.curb = tinted(m.sidewalk, 0xb0a48c, 4);
+  } else if (biome === 'vael_site') {
+    out.dust = earth(0x8c8c90);
+    out.side = tinted(glass, 0x8c8c90, 4);
+    out.curb = tinted(m.sidewalk, 0x9a9a9a, 4);
+  }
+  gms.set(biome, out);
+  return out;
 }
 const tileOf = (m: Material): number => (m.userData.tile as number | undefined) ?? 3;
 
@@ -193,6 +245,9 @@ interface Decals {
   crackLight: Material[];
   drain: Material;
   sand: Material;
+  glassCrack: Material[];
+  sandWild: Material;
+  rut: Material;
 }
 let decals: Decals | null = null;
 function decalSet(): Decals {
@@ -209,6 +264,9 @@ function decalSet(): Decals {
     crackLight: [4, 5].map((i) => decalMaterial(crackTexture(i), 0x2a2724, 0.6, 1)),
     drain: decalMaterial(blotTexture(8), 0x050607, 0.9, 0.5),
     sand: decalMaterial(blotTexture(9), 0x8c8068, 0.45, 1),
+    glassCrack: [1, 2, 3].map((i) => decalMaterial(crackTexture(i), 0x6e6884, 0.3, 0.4, 0.1)),
+    sandWild: decalMaterial(blotTexture(9), 0x6c6458, 0.32, 1),
+    rut: decalMaterial(blotTexture(6), 0x4a3c2c, 0.3, 1),
   };
   return decals;
 }
@@ -248,6 +306,7 @@ function flat(
 // ---------------------------------------------------------------------------------------------
 
 export interface GroundSource {
+  biome?: ArtBiome;
   tiles: readonly (readonly TileType[])[];
   surf: readonly (readonly Surface[])[];
   dims: { w: number; h: number };
@@ -259,9 +318,11 @@ export interface GroundSource {
  */
 export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): Group {
   const { dims, surf, tiles } = src;
+  const biome = src.biome ?? 'outskirts';
+  const SY = surfaceY(biome);
   mapBounds = { w: dims.w, h: dims.h };
   const g = new Group();
-  const mats = groundMats();
+  const mats = groundMats(biome);
   const bk: Record<GroundSurface | 'curb' | 'side', Bucket> = {
     floor: bucket(),
     road: bucket(),
@@ -269,6 +330,9 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
     lot: bucket(),
     dust: bucket(),
     turf: bucket(),
+    rock: bucket(),
+    field: bucket(),
+    glass: bucket(),
     curb: bucket(),
     side: bucket(),
   };
@@ -284,7 +348,7 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
   for (let y = c.y0; y < c.y1; y++)
     for (let x = c.x0; x < c.x1; x++) {
       const s = floorOf(sAt(x, y) as Surface);
-      const y0 = SURFACE_Y[s];
+      const y0 = SY[s];
       const gx0 = x === 0 || x === c.x0 ? x - (x === 0 ? 0 : grow) : x;
       const gz0 = y === 0 || y === c.y0 ? y - (y === 0 ? 0 : grow) : y;
       const gx1 = x === c.x1 - 1 ? x + 1 + (x + 1 >= dims.w ? 0 : grow) : x + 1;
@@ -301,8 +365,8 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
         const ns0 = sAt(x + dx, y + dy);
         if (!ns0) continue;
         const ns = floorOf(ns0);
-        const dh = y0 - SURFACE_Y[ns];
-        if (dh > 0.004) wallQuad(bk.curb, ax, az, bx, bz, SURFACE_Y[ns], y0, n, tileOf(mats.curb));
+        const dh = y0 - SY[ns];
+        if (dh > 0.004) wallQuad(bk.curb, ax, az, bx, bz, SY[ns], y0, n, tileOf(mats.curb));
       }
     }
   // Strata walls on the map's outer edges only, from just above the top surface down SLAB_DEPTH.
@@ -316,7 +380,19 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
   if (c.y0 === 0) wallQuad(bk.side, c.x1, 0, c.x0, 0, bot, top, new Vector3(0, 0, -1), sideT);
   if (c.x0 === 0) wallQuad(bk.side, 0, c.y0, 0, c.y1, bot, top, new Vector3(-1, 0, 0), sideT);
   void up;
-  for (const k of ['road', 'walk', 'lot', 'dust', 'turf', 'floor', 'curb', 'side'] as const) {
+  for (const k of [
+    'road',
+    'walk',
+    'lot',
+    'dust',
+    'turf',
+    'rock',
+    'field',
+    'glass',
+    'floor',
+    'curb',
+    'side',
+  ] as const) {
     const m = toMesh(bk[k], (mats as unknown as Record<string, Material>)[k] as Material);
     if (m) g.add(m);
   }
@@ -333,8 +409,25 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
       const h = (k: number) => tileHash(x, y, k);
       const cx = x + 0.5;
       const cz = y + 0.5;
-      const sy = SURFACE_Y[s];
-      if (s === 'road') {
+      const sy = SY[s];
+      if (s === 'road' && biome !== 'outskirts') {
+        // A dirt or gravel track: two wheel ruts along the road, a few stones, no paint.
+        const axis = roadAxis(surf, x, y);
+        for (const o of [-0.22, 0.22])
+          marks.add(
+            flat(
+              D.rut,
+              axis === 'v' ? 0.42 : 1.4,
+              axis === 'v' ? 1.4 : 0.42,
+              cx + (axis === 'v' ? o : 0),
+              sy + 0.004,
+              cz + (axis === 'v' ? 0 : o),
+              0,
+              3,
+            ),
+          );
+      }
+      if (s === 'road' && biome === 'outskirts') {
         const axis = roadAxis(surf, x, y);
         const isR = (xx: number, yy: number) => sAt(xx, yy) === 'road';
         // Edge lines against kerbs, centre dashes on two-lane streets, zebra at crossings.
@@ -426,7 +519,26 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
           marks.add(mh);
         }
       }
-      if (s !== 'turf' && h(30) < (s === 'road' ? 0.32 : 0.42)) {
+      if (s === 'glass') {
+        // Fused glass: pale hairline cracks, big and plentiful, never teal.
+        if (h(30) < 0.55)
+          marks.add(
+            flat(
+              D.glassCrack[Math.floor(h(31) * 3) % 3] as Material,
+              1.0,
+              1.0,
+              cx + (h(32) - 0.5) * 0.2,
+              sy + 0.006,
+              cz + (h(33) - 0.5) * 0.2,
+              Math.floor(h(34) * 4) * (Math.PI / 2),
+              2,
+            ),
+          );
+      } else if (
+        s !== 'turf' &&
+        s !== 'field' &&
+        h(30) < (s === 'road' ? 0.32 : s === 'rock' ? 0.6 : biome === 'outskirts' ? 0.42 : 0.12)
+      ) {
         const ci = Math.floor(h(31) * 3);
         const mat = (s === 'road' ? D.crackLight : D.crack)[
           ci % (s === 'road' ? 2 : 3)
@@ -447,7 +559,7 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
       if (s === 'dust' && h(48) < 0.7)
         marks.add(
           flat(
-            D.sand,
+            biome === 'outskirts' ? D.sand : D.sandWild,
             1.6 + h(49) * 0.8,
             1.3 + h(50) * 0.8,
             cx + (h(51) - 0.5) * 0.6,
@@ -457,7 +569,7 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
             2,
           ),
         );
-      if (s !== 'road' && s !== 'turf' && h(40) < 0.22)
+      if (s !== 'road' && s !== 'turf' && s !== 'glass' && s !== 'field' && h(40) < 0.22)
         marks.add(
           flat(
             D.dirt[Math.floor(h(41) * 2)] as Material,
@@ -470,18 +582,31 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
             3,
           ),
         );
-      if (t === 'hazard') marks.add(flat(D.scorch, 1.6, 1.4, cx, sy + 0.009, cz, h(47) * 6, 3));
+      if (t === 'hazard' && biome !== 'farmland')
+        marks.add(flat(D.scorch, 1.6, 1.4, cx, sy + 0.009, cz, h(47) * 6, 3));
       // Street furniture and clutter: only on plain open tiles, pushed toward an edge so it never fills the tile.
       if (t !== 'open' || x < c.x0 - 1 || x >= c.x1 + 1) continue;
       const pick = h(60);
       let kind: Decor | null = null;
+      let wild: BiomeDecor | null = null;
       const nearRoad = [
         [1, 0],
         [-1, 0],
         [0, 1],
         [0, -1],
       ].some(([dx, dz]) => sAt(x + (dx as number), y + (dz as number)) === 'road');
-      if (s === 'walk') {
+      if (biome === 'canyon' && s !== 'walk' && s !== 'lot' && s !== 'floor') {
+        if (s === 'rock') wild = pick < 0.16 ? 'stones' : pick < 0.22 ? 'scrub' : null;
+        else if (s === 'road') wild = pick < 0.05 ? 'stones' : null;
+        else wild = pick < 0.09 ? 'scrub' : pick < 0.2 ? 'stones' : pick < 0.215 ? 'bones' : null;
+      } else if (biome === 'farmland' && s !== 'walk' && s !== 'lot' && s !== 'floor') {
+        if (s === 'turf')
+          wild = pick < 0.07 ? 'tree' : pick < 0.3 ? 'tuft' : pick < 0.36 ? 'scrub' : null;
+        else if (s === 'dust') wild = pick < 0.06 ? 'stones' : pick < 0.14 ? 'tuft' : null;
+        else if (s === 'road') wild = pick < 0.03 ? 'stones' : null;
+      } else if (biome === 'vael_site' && (s === 'glass' || s === 'dust')) {
+        wild = s === 'glass' ? (pick < 0.12 ? 'shards' : null) : pick < 0.08 ? 'stones' : null;
+      } else if (s === 'walk') {
         if (pick < 0.06) kind = 'hydrant';
         else if (pick < 0.12) kind = 'trash';
         else if (pick < 0.16 && nearRoad) kind = 'bollards';
@@ -500,8 +625,10 @@ export function buildGroundTiles(src: GroundSource, c: ChunkRect, grow = 0.03): 
         if (pick < 0.22) kind = 'alien';
         else if (pick < 0.38) kind = 'bush';
       } else if (pick < 0.03) kind = 'debris';
-      if (!kind) continue;
-      const d = kitDecor(kind, Math.floor(h(61) * 1000), nearRoad);
+      if (!kind && !wild) continue;
+      const d = wild
+        ? biomeDecor(wild, Math.floor(h(61) * 1000))
+        : kitDecor(kind as Decor, Math.floor(h(61) * 1000), nearRoad);
       const edgeX = (h(62) < 0.5 ? -1 : 1) * 0.28;
       const edgeZ = (h(63) < 0.5 ? -1 : 1) * 0.28;
       d.position.set(cx + edgeX * (h(64) < 0.5 ? 1 : 0.2), sy, cz + edgeZ);

@@ -10,6 +10,8 @@
 import { Group } from 'three';
 import type { TileType } from '../../../shared/battle';
 import type { MaterialLib } from '../materials';
+import type { ArtBiome } from '../shared';
+import { biomeCover } from '../kit/biomeKit';
 import {
   kitBuildingCrate,
   kitBuildingRoof,
@@ -32,17 +34,20 @@ export function buildCover(
   onRoad = false,
   /** Walk-in building piece (see art3d/shared.ts buildingTag / roofTag); '' for ordinary cover. */
   tag = '',
+  biome: ArtBiome = 'outskirts',
 ): Group {
   void m;
   const mask = Number.parseInt(tag.slice(1), 10) || 0;
-  if (tag.startsWith('w')) return kitBuildingWall(mask, false);
-  if (tag.startsWith('n')) return kitBuildingWall(mask, true);
-  if (tag.startsWith('i')) return kitInnerWall(mask);
+  if (tag.startsWith('w')) return kitBuildingWall(mask, false, biome);
+  if (tag.startsWith('n')) return kitBuildingWall(mask, true, biome);
+  if (tag.startsWith('i')) return kitInnerWall(mask, biome);
+  const themed = biomeCover(biome, tag);
+  if (themed) return themed;
   if (tag === 'c') return kitBuildingCrate(variant);
   if (tag.startsWith('o')) return kitCoverObject(mask, tag.endsWith('a'));
   if (tag.startsWith('r')) {
     const detail = Number.parseInt(/k(\d)/.exec(tag)?.[1] ?? '0', 10);
-    return kitBuildingRoof(mask, tag.includes('d'), detail);
+    return kitBuildingRoof(mask, tag.includes('d'), detail, biome);
   }
   const style = onRoad ? 'road' : 'other';
   if (type === 'half') return kitHalf(variant, style, along);

@@ -50,12 +50,15 @@ import {
   roofTag,
   surfaceSignature,
   variantFor,
+  type ArtBiome,
   type ChunkRect,
   type Surface,
 } from './shared';
 
 export interface InitOptions {
   mapId: string;
+  /** Art theme (`MapDef.biome`); absent = outskirts. The caller already folds it into `mapId` for the cache. */
+  biome?: ArtBiome;
   tiles: TileType[][];
   /** The map's art-only ground overlay (`MapDef.surfaces`). */
   surfaces?: readonly string[];
@@ -141,13 +144,16 @@ export class Provider3D implements ArtProvider {
 
   constructor(
     private readonly game: Phaser.Game,
-    opts: { mapId: string; dpr: number },
+    opts: { mapId: string; dpr: number; biome?: ArtBiome },
   ) {
+    this.biome = opts.biome ?? 'outskirts';
     this.scale = bakeScale(opts.dpr);
     this.mapId = opts.mapId;
     this.dpr = opts.dpr;
   }
   private dpr: number;
+  /** Art theme of the battle: decides tags, models and ground materials. */
+  readonly biome: ArtBiome;
   private titleArt: HTMLCanvasElement | null = null;
 
   /** The baked title key art (a fixed-size render per viewport class; callers cover-fit it). */
@@ -180,7 +186,7 @@ export class Provider3D implements ArtProvider {
   surfFor(tiles: readonly (readonly TileType[])[]): Surface[][] {
     if (this.surf.length === tiles.length && this.surf[0]?.length === tiles[0]?.length)
       return this.surf;
-    return resolveSurfaces(tiles);
+    return resolveSurfaces(tiles, null, null, this.biome);
   }
 
   ground(tiles: TileType[][], rot: Rotation, dims: GridDims): GroundArt {
@@ -189,7 +195,7 @@ export class Provider3D implements ArtProvider {
     let g = this.grounds.get(k);
     if (!g) {
       const { f, lib } = this.shop.get();
-      const img = bakeGround(f, lib, tiles, rot, dims, this.scale, this.surfFor(tiles));
+      const img = bakeGround(f, lib, tiles, rot, dims, this.scale, this.surfFor(tiles), this.biome);
       g = img;
       this.grounds.set(k, g);
       this.shop.releaseSoon();
@@ -245,7 +251,17 @@ export class Provider3D implements ArtProvider {
     key: string,
   ): GroundArt {
     const { f, lib } = this.shop.get();
-    const img = bakeGroundChunk(f, lib, tiles, rot, dims, this.scale, c, this.surfFor(tiles));
+    const img = bakeGroundChunk(
+      f,
+      lib,
+      tiles,
+      rot,
+      dims,
+      this.scale,
+      c,
+      this.surfFor(tiles),
+      this.biome,
+    );
     this.chunkPut(key, img);
     this.report.chunks = (this.report.chunks ?? 0) + 1;
     void cachePut(artKey({ map: this.mapId, dpr: this.dpr, what: `gchunk:${key}` }), img.canvas);
@@ -272,7 +288,7 @@ export class Provider3D implements ArtProvider {
   block(type: TileType, variant: number, x: number, y: number, rot: Rotation): BlockArt {
     const along = alongOf(x, y);
     const road = this.surf[y]?.[x] === 'road';
-    const tag = buildingTag(this.surf, type, x, y, this.tiles);
+    const tag = buildingTag(this.surf, type, x, y, this.tiles, this.biome);
     return this.piece(type, variant, along, road, tag, rot);
   }
 
@@ -284,7 +300,7 @@ export class Provider3D implements ArtProvider {
 
   /** Art tag of a tile's cover sprite ('' for ordinary cover), for the renderer's texture keys. */
   blockTag(type: TileType, x: number, y: number): string {
-    return buildingTag(this.surf, type, x, y, this.tiles);
+    return buildingTag(this.surf, type, x, y, this.tiles, this.biome);
   }
 
   private piece(
@@ -303,7 +319,7 @@ export class Provider3D implements ArtProvider {
     let b = this.objects.get(k);
     if (!b) {
       const { f, lib } = this.shop.get();
-      b = toBlock(bakeObject(f, lib, type, v, a, rot, this.scale, road, tag));
+      b = toBlock(bakeObject(f, lib, type, v, a, rot, this.scale, road, tag, this.biome));
       this.objects.set(k, b);
       this.shop.releaseSoon();
     }
@@ -331,8 +347,9 @@ export class Provider3D implements ArtProvider {
       opts.tiles,
       opts.surfaces,
       opts.buildings ? buildingRoles(opts.tiles, opts.buildings) : null,
+      this.biome,
     );
-    const covers = coverCombos(opts.tiles, 0, this.surf);
+    const covers = coverCombos(opts.tiles, 0, this.surf, this.biome);
     const objKeys = covers.map((c) =>
       artKey({
         map: opts.mapId,
@@ -417,7 +434,18 @@ export class Provider3D implements ArtProvider {
         );
       } else {
         const { f, lib } = this.shop.get();
-        const img = bakeObject(f, lib, c.type, c.variant, c.along, 0, this.scale, c.road, c.tag);
+        const img = bakeObject(
+          f,
+          lib,
+          c.type,
+          c.variant,
+          c.along,
+          0,
+          this.scale,
+          c.road,
+          c.tag,
+          this.biome,
+        );
         this.objects.set(k, toBlock(img));
         stores.push(cachePut(objKeys[i] as string, img.canvas));
         this.report.baked++;
@@ -474,7 +502,7 @@ export class Provider3D implements ArtProvider {
         const set = this.groundChunks(tiles, rot, dims) as ChunkSet;
         await set.whenDone();
       }
-      for (const c of coverCombos(tiles, rot, this.surf)) {
+      for (const c of coverCombos(tiles, rot, this.surf, this.biome)) {
         await tick();
         this.piece(c.type, c.variant, c.along, c.road, c.tag, rot);
       }
@@ -557,6 +585,7 @@ export function coverCombos(
   tiles: readonly (readonly TileType[])[],
   rot: number,
   surf: readonly (readonly Surface[])[] = [],
+  biome: ArtBiome = 'outskirts',
 ): CoverCombo[] {
   const seen = new Set<string>();
   const out: CoverCombo[] = [];
@@ -571,7 +600,7 @@ export function coverCombos(
         out.push({ type: 'full', variant: 0, along: false, road: false, tag: roof, x, y });
       }
       if (type !== 'half' && type !== 'full' && type !== 'destructible') continue;
-      const tag = buildingTag(surf, type, x, y, tiles);
+      const tag = buildingTag(surf, type, x, y, tiles, biome);
       const variant = tag && tag !== 'c' ? 0 : variantFor(x, y);
       const along = tag && tag !== 'c' ? false : alongOf(x, y);
       const road = surf[y]?.[x] === 'road';
@@ -612,7 +641,11 @@ export async function init3d(
   opts: InitOptions,
 ): Promise<{ provider: Provider3D; report: BakeReport } | null> {
   if (!webglAvailable()) return null;
-  const p = new Provider3D(game, { mapId: opts.mapId, dpr: opts.dpr });
+  const p = new Provider3D(game, {
+    mapId: opts.mapId,
+    dpr: opts.dpr,
+    ...(opts.biome ? { biome: opts.biome } : {}),
+  });
   await p.init(opts);
   return { provider: p, report: p.report };
 }

@@ -46,6 +46,10 @@ export interface ParcelSpec {
   surfaces?: readonly string[];
   weight?: number;
   biomes?: readonly BiomeId[];
+  /** Zone classes the parcel fits (see ParcelDef.zones). */
+  zones?: readonly string[];
+  /** See ParcelDef.strict. */
+  strict?: boolean;
   fixedOrientation?: boolean;
 }
 
@@ -115,6 +119,8 @@ export function parcel(spec: ParcelSpec): ParcelDef {
     entrances: [...spec.entrances].filter((c): c is Side => 'nesw'.includes(c)),
     sockets,
     ...(spec.weight !== undefined ? { weight: spec.weight } : {}),
+    ...(spec.zones ? { zones: spec.zones } : {}),
+    ...(spec.strict ? { strict: true } : {}),
     ...(spec.fixedOrientation ? { fixedOrientation: true } : {}),
   };
 }

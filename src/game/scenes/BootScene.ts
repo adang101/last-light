@@ -1,4 +1,5 @@
 import { resolveMood } from '../../shared/battle/mood';
+import { biomeMapId, resolveArtBiome, setArtBiome, getArtBiome } from '../art/biome';
 import { getLightMood, moodMapId, setLightMood } from '../art/lightMood';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
@@ -88,6 +89,7 @@ export class BootScene extends Phaser.Scene {
       })
       .then((map) => {
         setLightMood(resolveMood(map, location.search));
+        setArtBiome(resolveArtBiome(map, location.search));
         return want3d ? this.bake3d(map, (f) => ((progress = f), draw()), label) : false;
       });
     void Promise.all([guest, art]).then(([, ok]) => {
@@ -111,6 +113,7 @@ export class BootScene extends Phaser.Scene {
       const mod = await import('../art3d/provider3d');
       label.setText(t('ui.boot.forging'));
       const mood = getLightMood();
+      const biome = getArtBiome();
       const grid = parseMap(map);
       // A bake that hangs or crawls must never trap the player on the loading bar: after the budget
       // the 2D art takes over and the late bake result (if any) is discarded.
@@ -123,7 +126,8 @@ export class BootScene extends Phaser.Scene {
       );
       const bake = mod.init3d(this.game, {
         cancelled: () => cancelled,
-        mapId: moodMapId(map.id, mood),
+        mapId: biomeMapId(moodMapId(map.id, mood), biome),
+        biome,
         tiles: grid.tiles as TileType[][],
         ...(map.surfaces ? { surfaces: map.surfaces } : {}),
         ...(map.buildings ? { buildings: map.buildings } : {}),

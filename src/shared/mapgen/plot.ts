@@ -6,7 +6,7 @@
  * multiples of 8 in their long sides so the parcel library (8x8, 8x16, 16x8, 16x16) fits exactly.
  */
 import { Rng } from '../rng';
-import { createBlueprint, fillSurface } from './blueprint';
+import { createBlueprint, fillSurface, setTile } from './blueprint';
 import type { Blueprint, MapGenParams, PlotDef, Side, Zone } from './types';
 
 export interface UnitRect {
@@ -50,6 +50,13 @@ export class PlotCanvas {
     fillSurface(this.bp, m, surface);
     for (let y = m.y; y < m.y + m.h; y++)
       for (let x = m.x; x < m.x + m.w; x++) this.road_[y * this.bp.width + x] = 1;
+  }
+
+  /** Set the terrain character of a rect (plots that cut passages out of solid rock, flood channels...). */
+  terrain(r: UnitRect, ch: string): void {
+    const m = this.map(r);
+    for (let y = m.y; y < m.y + m.h; y++)
+      for (let x = m.x; x < m.x + m.w; x++) setTile(this.bp, x, y, ch);
   }
 
   /** Paint a non-road surface (fringe dust etc.) without making it count as road. */

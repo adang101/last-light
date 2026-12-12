@@ -92,6 +92,7 @@ export function blueprintToMap(bp: Blueprint, id: string, nameKey: string): MapD
     id,
     nameKey,
     mood: bp.mood,
+    biome: bp.params.biome,
     width: bp.width,
     height: bp.height,
     rows: bp.terrain.map((r) => r.join('')),
@@ -141,7 +142,10 @@ export function generateMapReport(params: MapGenParams, deps: MapGenDeps): Gener
       step = 'dressing';
       dress(bp, stage('dressing'));
       step = 'validation';
-      const problems = validateBlueprint(bp);
+      const problems = validateBlueprint(
+        bp,
+        biome.openShareBand ? { openShareBand: biome.openShareBand } : {},
+      );
       if (problems.length === 0) {
         const def = blueprintToMap(bp, `gen_${biome.id}_${params.seed}`, biome.nameKey);
         problems.push(...validateMap(def));

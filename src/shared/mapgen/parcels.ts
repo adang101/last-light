@@ -86,10 +86,20 @@ export function fillParcels(
     const wantLz = zone.tags.includes('lz');
     const wantPlaza = zone.tags.includes('plaza');
     const centre = zone.tags.includes('centre');
+    const wantClasses = zone.tags.filter((t) => t.startsWith('zone:')).map((t) => t.slice(5));
     const cands: Candidate[] = [];
     for (const def of lib) {
       if (wantLz !== (def.kind === 'lz')) continue;
       if (wantPlaza && def.kind !== 'plaza') continue;
+      if (!wantLz) {
+        const classes = def.zones ?? [];
+        if (
+          wantClasses.length > 0
+            ? !classes.some((c) => wantClasses.includes(c))
+            : classes.length > 0
+        )
+          continue;
+      }
       let w = (def.weight ?? 1) * (biome.parcelWeights[def.kind] ?? 0);
       if (def.kind === 'plaza' && !wantPlaza) w *= centre ? 6 : 0.4;
       if (
@@ -144,6 +154,7 @@ export function fillParcels(
         const ent = orientedEntrances(def, r, m);
         const facing = ent.filter((s) => zone.roadSides.includes(s)).length;
         if (zone.roadSides.length > 0 && ent.length > 0 && facing === 0) continue;
+        if (def.strict && !zone.roadSides.every((s) => ent.includes(s))) continue;
         // Doors that open onto the edge of the map lead nowhere: prefer orientations with fewer of them.
         const outward = ent.filter((s) => zone.tags.includes(`edge:${s}`)).length;
         cands.push({

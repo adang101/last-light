@@ -6,7 +6,7 @@
  * (0.9 m) ~0.45 tile, half cover ~1 m, a building storey 3.2 m = 1.6 tiles.
  */
 import * as THREE from 'three';
-import { Builder, cyl, extrude, glow, plain, rbox } from './builder';
+import { Builder, cyl, extrude, glow, pbr, plain, rbox } from './builder';
 import {
   acUnit,
   awning,
@@ -28,6 +28,8 @@ import {
 } from './xcomProps';
 import { alienPlant, bush, debris } from './props';
 import { mulberry32 } from './noise';
+import { corrugatedSet, woodSet } from './textures';
+import type { ArtBiome } from '../shared';
 
 /** Game units per metre. */
 export const KS = 0.5;
@@ -53,6 +55,29 @@ function scaled(grp: THREE.Object3D, s = KS): THREE.Group {
   grp.scale.multiplyScalar(s);
   g.add(grp);
   return g;
+}
+
+/**
+ * Materials for walk-in buildings in a biome. Farmland farmhouses and barns are weatherboard with a dark
+ * timber base and a rusty corrugated roof; every other biome keeps the prefab colony look.
+ */
+const themedMats = new Map<ArtBiome, Mats>();
+function bldgMats(biome: ArtBiome): Mats {
+  const base = gameMats();
+  if (biome !== 'farmland') return base;
+  let t = themedMats.get(biome);
+  if (!t) {
+    const sz = (n: number) => Math.max(128, Math.round(n * KIT_Q));
+    t = {
+      ...base,
+      bldgWall: pbr(woodSet(sz(1024)), { color: 0xb8ab94, rough: 1, metal: 1 }),
+      bldgBase: pbr(woodSet(sz(1024)), { color: 0x7a6650, rough: 1, metal: 1 }),
+      bldgTrim: plain(0x5b4c3c, 0.85),
+      bldgRoof: pbr(corrugatedSet(sz(1024)), { color: 0x8b6a58, rough: 1, metal: 1, normal: 1.2 }),
+    };
+    themedMats.set(biome, t);
+  }
+  return t;
 }
 
 export type Style = 'road' | 'other';
@@ -482,8 +507,8 @@ const INNER_T = 0.3;
  * A centred inner wall piece, same height and materials as the outside walls. `mask` (1 = -z, 2 = +x, 4 = +z,
  * 8 = -x) says which sides run on to more wall: straight, corner, T and cross shapes fall out of it.
  */
-export function kitInnerWall(mask: number): THREE.Group {
-  const m = gameMats();
+export function kitInnerWall(mask: number, biome: ArtBiome = 'outskirts'): THREE.Group {
+  const m = bldgMats(biome);
   const b = new Builder();
   const h = TILE_M / 2;
   const t = INNER_T / 2;
@@ -550,8 +575,12 @@ function sideWall(
 }
 
 /** A low outside wall of a walk-in building. `window`: with an open window, a sill and a lintel. */
-export function kitBuildingWall(mask: number, window: boolean): THREE.Group {
-  const m = gameMats();
+export function kitBuildingWall(
+  mask: number,
+  window: boolean,
+  biome: ArtBiome = 'outskirts',
+): THREE.Group {
+  const m = bldgMats(biome);
   const b = new Builder();
   const sides = outerSides(mask);
   for (const sd of sides) {
@@ -637,8 +666,13 @@ function roofDetail(b: Builder, m: Mats, kind: number, y: number): void {
  * Roof layer of one building tile: the upper walls on its outer sides plus a flat roof slab with a low
  * parapet. `detail` (0..6) adds one piece of rooftop clutter (see roofDetail).
  */
-export function kitBuildingRoof(mask: number, doorway: boolean, detail = 0): THREE.Group {
-  const m = gameMats();
+export function kitBuildingRoof(
+  mask: number,
+  doorway: boolean,
+  detail = 0,
+  biome: ArtBiome = 'outskirts',
+): THREE.Group {
+  const m = bldgMats(biome);
   const b = new Builder();
   const sides = outerSides(mask);
   const ov = 0.16;

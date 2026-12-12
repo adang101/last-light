@@ -9,6 +9,7 @@
  * blurs ; a composite shader adds the glow, tone-maps (ACES filmic), converts to sRGB, adds film grain
  * and writes premultiplied alpha to the canvas, which is then downsampled to the requested size.
  */
+import { getArtBiome } from '../art/biome';
 import { getLightMood } from '../art/lightMood';
 import {
   ACESFilmicToneMapping,
@@ -676,10 +677,39 @@ const UNIT_NIGHT: LightRig = {
   warm: 0.45,
 };
 
-/** Board light rig for the current mood (day is exactly BOARD_LIGHT). */
+/** Pull a rig's light colours toward grey, so a biome's ground is not washed in the mood's blue or orange. */
+function neutralRig(r: LightRig, k: number): LightRig {
+  const grey = (c: number | undefined): number | undefined => {
+    if (c === undefined) return undefined;
+    const rr = (c >> 16) & 255;
+    const gg = (c >> 8) & 255;
+    const bb = c & 255;
+    const l = 0.3 * rr + 0.59 * gg + 0.11 * bb;
+    const m = (v: number) => Math.round(v + (l - v) * k);
+    return (m(rr) << 16) | (m(gg) << 8) | m(bb);
+  };
+  return {
+    ...r,
+    keyColor: grey(r.keyColor),
+    fillColor: grey(r.fillColor),
+    rimColor: grey(r.rimColor),
+    hemiSky: grey(r.hemiSky),
+    hemiGround: grey(r.hemiGround),
+    ambientColor: grey(r.ambientColor),
+  };
+}
+
+/** Board light rig for the current mood (day is exactly BOARD_LIGHT). The Vael site's board light is near neutral. */
 export function boardLight(): LightRig {
   const m = getLightMood();
-  return m === 'night' ? BOARD_NIGHT : m === 'dusk' ? BOARD_DUSK : BOARD_LIGHT;
+  const rig = m === 'night' ? BOARD_NIGHT : m === 'dusk' ? BOARD_DUSK : BOARD_LIGHT;
+  const biome = getArtBiome();
+  if (m === 'day') return rig;
+  return biome === 'vael_site'
+    ? neutralRig(rig, 0.7)
+    : biome === 'canyon'
+      ? neutralRig(rig, 0.3)
+      : rig;
 }
 /** Unit light rig for the current mood: units sit in the same world but stay readable. */
 export function unitLight(): LightRig {

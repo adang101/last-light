@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { PLOTS } from '../../src/data/mapgen';
+import { BIOMES, PLOTS } from '../../src/data/mapgen';
 import { createBlueprint } from '../../src/shared/mapgen/blueprint';
 import { runPlot } from '../../src/shared/mapgen/plot';
 
 describe('plot templates', () => {
   for (const plot of PLOTS) {
+    const biome = BIOMES.find((b) => b.plots.includes(plot.id))?.id ?? 'outskirts';
     it(`${plot.id}: zones tile cleanly and every zone touches a road`, () => {
       for (let seed = 1; seed <= 100; seed++) {
         const bp = runPlot(
           plot,
-          { seed, biome: 'outskirts', missionType: 'eliminate', difficulty: 1 },
+          { seed, biome, missionType: 'eliminate', difficulty: 1 },
           seed,
           'day',
         );
@@ -32,8 +33,13 @@ describe('plot templates', () => {
         expect(bp.zones.filter((z) => z.tags.includes('lz'))).toHaveLength(1);
         // Roads are drawn, and the zones plus roads cover (nearly) the whole map.
         const roadTiles = bp.surfaces.flat().filter((c) => c === '=' || c === 'd').length;
-        expect(roadTiles).toBeGreaterThan(300);
-        expect(claimed.size + roadTiles).toBeGreaterThanOrEqual(56 * 56 - 1);
+        if (biome === 'outskirts') {
+          expect(roadTiles).toBeGreaterThan(300);
+          expect(claimed.size + roadTiles).toBeGreaterThanOrEqual(56 * 56 - 1);
+        } else {
+          // Other biomes leave rock / channels between zones; at least most of the map is zoned.
+          expect(claimed.size).toBeGreaterThan(56 * 56 * 0.5);
+        }
       }
     });
   }
