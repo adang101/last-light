@@ -360,13 +360,13 @@ Players can **take over any mission by hand** as a tactical battle, which usuall
 
 ## Tactical battle rules
 
-Hand-played battles are turn-based squad fights on a grid, built to finish in 2 to 6 minutes on a phone and to pause at any turn.
+Hand-played battles are turn-based squad fights on a grid, built to finish in about 10 to 20 minutes and to pause and save at any turn, so a phone player can play one in several short sittings.
 
 **The battlefield**
 
-- Maps are large and unexplored: about 36 by 36 (skirmish) to about 48 by 48 (assault and set-piece), often with several areas joined by chokepoints. The squad starts in a small cleared landing zone and everything else is under fog of war.
+- Maps are large and unexplored: about 56 by 56 (skirmish) to about 64 by 64 (assault and set-piece), in the spirit of XCOM's large urban and wilderness maps, often with several areas joined by chokepoints. Pods sit 12 to 20 tiles apart, so the squad spends a few turns travelling and scouting between fights and each fight has room to spread out. The squad starts in a small cleared landing zone and everything else is under fog of war.
 - **Exploration.** The player does not know the layout, the objective's exact position or where the enemy is. The squad pushes into the fog, clearing ground area by area, and runs into pods it did not know were there. Explored ground stays revealed but dimmed; only what the squad can see right now shows live enemies.
-- Pods are placed out of sight of the landing zone and spread across the map (typically 4 to 7 on a skirmish map), some guarding objectives, some patrolling, some dormant until a noise or a seen soldier wakes them. Their number and composition are never shown before contact.
+- Pods are placed out of sight of the landing zone and spread across the map (typically 5 to 8 on a skirmish map), some guarding objectives, some patrolling, some dormant until a noise or a seen soldier wakes them. Their number and composition are never shown before contact.
 - Tiles are open, half cover, full cover, high ground, hazard (fire, acid, Vael energy fields) or destructible.
 - Cover shows as shield icons on tile edges.
 - Soldiers see 8 tiles, Scouts 11. Enemies wait in groups (pods) that activate when first seen; on activation a pod scrambles to cover instead of taking a free shot (the XCOM "pod reveal").
@@ -1058,7 +1058,7 @@ The battle board borrows the genre's readability tools, at the low detail level 
 - **Roof cutaway.** A walk-in building's roof is drawn on its own layer. It fades to a faint outline when a squad unit is inside or the cursor or selected tile is inside, so the player can always see in. Walls stay up, but their tops are cut low so units behind them remain visible. Solid buildings without interiors keep their roofs.
 - **Cover shields.** Hovering or previewing a tile shows a shield icon on each tile edge that gives cover: a solid shield for full cover and a half-filled one for half cover. The icons are large enough to read on a phone.
 - **Lighting moods.** Each mission has a lighting mood: day (overcast), dusk or night. Night darkens the board and sky and keeps the restrained map palette, while unit lenses, Vael emissives, fire and the UI keep their brightness, so actors stand out even more. Moods are baked with the rest of the board; there are no real-time shadows.
-- **World scale.** One tile is about 2 m. A soldier stands about one tile tall (roughly 0.95 tile), Vael Wardens about 1.2 tiles, Motes and Skitters under one tile. One building storey is about 1.6 tiles high. Walk-in buildings are at least 6 by 6 tiles, usually 6 by 8 to 10 by 12 with two to four rooms, inner walls and doorways. Streets are 2 to 4 tiles wide, and open ground between building blocks gives 6 to 12 tiles of firing lanes, so medium and long weapons have room to matter.
+- **World scale.** One tile is about 2 m. A soldier stands about one tile tall (roughly 0.95 tile), Vael Wardens about 1.2 tiles, Motes and Skitters under one tile. One building storey is about 1.6 tiles high. Walk-in buildings are at least 8 by 8 tiles, usually 10 by 12 to 16 by 20 (shops, warehouses, a clinic, a depot) with three to six rooms, corridors, inner walls and several doorways. Streets are 3 to 5 tiles wide with sidewalks, there are plazas, car parks and yards, and open ground between building blocks gives 8 to 16 tiles of firing lanes, so medium and long weapons have room to matter.
 - **Not included yet.** Destructible buildings and action cameras are later work. Destructible cover already follows the tactical battle rules.
 
 **Reference pillars**
@@ -1178,7 +1178,7 @@ The game is built solo with Claude, so the plan is a ladder of milestones with n
 | # | Milestone | Scope | Gate: done when |
 | --- | --- | --- | --- |
 | M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
-| M1 | Battle prototype | One large fogged skirmish map (about 36×36) with hidden pods; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
+| M1 | Battle prototype | One large fogged skirmish map (about 56×56) with hidden pods; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
 | M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
 | M3 | First playable | The MVP list above: hex map, scouting, gathering, auto-resolved assaults, Threat and drone raids, Act I with 12 events and one boss | A new player finishes Act I without help and wants to come back the next day |
 | M4 | Core complete | All classes and ranks, research trees, ship defense, outposts, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |
