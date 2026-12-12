@@ -88,6 +88,16 @@ export const EMPTY_OVERLAY: OverlayModel = {
   coverTiles: [],
 };
 
+/** A point of interest drawn on the board (the scene decides which are known and in what state). */
+export interface PoiMarker {
+  id: string;
+  kind: 'objective' | 'extraction';
+  pos: Pos;
+  area: readonly Pos[];
+  /** active: the thing to do now; done: finished; idle: not needed yet. */
+  state: 'active' | 'done' | 'idle';
+}
+
 export type ZoomLevel = 1 | 2 | 3;
 /** Zoom multipliers over the fit-to-board scale are derived per board size (see zoomScale). */
 const ZOOM_TILE_PX: Record<2 | 3, number> = { 2: 74, 3: 100 };
@@ -134,6 +144,9 @@ export class IsoRenderer {
   private readonly overlay: Phaser.GameObjects.Graphics;
   private readonly overlayLow: Phaser.GameObjects.Graphics;
   private readonly pulse: Phaser.GameObjects.Graphics;
+  private readonly poiLow: Phaser.GameObjects.Graphics;
+  private readonly poiTop: Phaser.GameObjects.Graphics;
+  private poiMarkers: PoiMarker[] = [];
   private blocks: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
   /** Walk-in building footprints (art only). Set before `build`. */
   buildings: readonly BuildingDef[] = [];
@@ -167,7 +180,53 @@ export class IsoRenderer {
     this.overlayLow = scene.add.graphics().setDepth(DEPTH_OVERLAY_LOW);
     this.overlay = scene.add.graphics().setDepth(DEPTH_OVERLAY);
     this.pulse = scene.add.graphics().setDepth(DEPTH_OVERLAY + 1);
-    this.world.add([this.overlayLow, this.overlay, this.pulse]);
+    this.poiLow = scene.add.graphics().setDepth(DEPTH_OVERLAY_LOW + 1);
+    this.poiTop = scene.add.graphics().setDepth(DEPTH_OVERLAY - 1);
+    this.world.add([this.overlayLow, this.poiLow, this.poiTop, this.overlay, this.pulse]);
+  }
+
+  /** Markers for the points of interest the squad knows about; redrawn every frame (they pulse). */
+  setPois(markers: PoiMarker[]): void {
+    this.poiMarkers = markers;
+  }
+
+  private drawPois(timeMs: number): void {
+    const low = this.poiLow;
+    const top = this.poiTop;
+    low.clear();
+    top.clear();
+    if (this.poiMarkers.length === 0) return;
+    const k = this.reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeMs / 320);
+    for (const m of this.poiMarkers) {
+      const color = m.state === 'done' ? GREEN : m.kind === 'extraction' ? GREEN : AMBER;
+      const alpha = m.state === 'idle' ? 0.35 : 1;
+      if (m.kind === 'extraction') {
+        const set = new Set(m.area.map((a) => key(a.x, a.y)));
+        for (const a of m.area) {
+          const d = tileDiamond(a.x, a.y, this.tileTopZ(a), this.rotation, this.dims);
+          this.fillPoly(low, d, color, (m.state === 'active' ? 0.12 + 0.12 * k : 0.07) * alpha);
+        }
+        this.regionOutline(low, set, color, m.state !== 'active');
+        continue;
+      }
+      const z = this.tileTopZ(m.pos);
+      const c = this.toWorld(m.pos.x + 0.5, m.pos.y + 0.5, z);
+      const ring = 36 + (m.state === 'active' ? k * 10 : 0);
+      low.lineStyle(3, color, 0.25 * alpha).strokeEllipse(c.x, c.y, ring + 6, (ring + 6) / 2);
+      low.lineStyle(2, color, alpha).strokeEllipse(c.x, c.y, ring, ring / 2);
+      // A pylon beam topped with a diamond: reads as "terminal" from any rotation.
+      const h = 40 + (m.state === 'active' ? k * 4 : 0);
+      top.lineStyle(3, color, 0.9 * alpha).lineBetween(c.x, c.y, c.x, c.y - h);
+      const dm = [
+        { x: c.x, y: c.y - h - 9 },
+        { x: c.x + 7, y: c.y - h },
+        { x: c.x, y: c.y - h + 9 },
+        { x: c.x - 7, y: c.y - h },
+      ];
+      this.fillPoly(top, dm, color, alpha);
+      top.lineStyle(2, 0x05080d, alpha);
+      this.strokePoly(top, dm);
+    }
   }
 
   // ---------------------------------------------------------------- backdrop
@@ -1087,6 +1146,7 @@ export class IsoRenderer {
         .lineStyle(3, pt.color, 0.4 + 0.6 * k)
         .strokeEllipse(c.x, c.y, 40 + k * 8, 20 + k * 4);
     }
+    this.drawPois(timeMs);
     this.declutter();
     this.world.sort('depth');
   }

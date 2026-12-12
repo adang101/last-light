@@ -457,7 +457,7 @@ Every hand-played battle runs on a map generated from a seed. The same seed, bio
 | Mission type | Point of interest | Win | Notes |
 | --- | --- | --- | --- |
 | Eliminate | None (landmarks only) | Every Vael unit is dead | The current skirmish |
-| Hack relay | A terminal deep in the map, guarded | A soldier spends 1 AP at the terminal, then the squad extracts or clears the map | First objective mission |
+| Hack relay | A terminal at least 26 tiles' walk from the landing zone, guarded by two groups | A soldier spends 1 AP beside the terminal, then every standing soldier returns to the landing zone (the dropship is the extraction point), or the squad clears the map | First objective mission. Guards stay near the terminal until it is hacked. Downed soldiers not carried out are left behind |
 | Recover | A supply cache | A soldier carries the cache to the extraction point | Carrying slows the carrier |
 | Rescue | Captive colonists | The captives reach the extraction point alive | Captives follow the nearest soldier |
 | Sabotage | A Vael pylon | The pylon is destroyed (explosives or damage) | Destroying it wakes nearby groups |

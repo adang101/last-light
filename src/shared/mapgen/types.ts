@@ -147,6 +147,9 @@ export interface Poi {
   /** Tiles that count as "at" the POI (interact, extraction, defend). */
   area: readonly Pos[];
   socketId: string;
+  /** Pods that must guard it, copied from the requirement by the mission stage (the pod stage reads these). */
+  guards?: number;
+  guardRadius?: number;
   /** Short label key for the HUD/minimap ("Relay terminal", "Extraction"). */
   labelKey: StringKey;
 }
@@ -160,6 +163,8 @@ export interface PoiRequirement {
   /** Groups that must guard it (placed within `guardRadius`). */
   guards?: number;
   guardRadius?: number;
+  /** Place at the landing zone instead of on a socket (extraction at the dropship). */
+  atLz?: boolean;
 }
 
 /** Pod rules a mission adds on top of the biome/difficulty defaults. */
@@ -195,6 +200,8 @@ export interface MissionInfo {
   objective: MissionObjective;
   objectiveKey: StringKey;
   turnLimit?: number;
+  /** Pod rules of the mission type, copied by the mission stage so the pod stage needs no definition. */
+  pods?: PodRules;
 }
 
 /** A pod composition template; the pod stage scales and picks these by difficulty. */
@@ -242,7 +249,7 @@ export interface GeneratedMap extends MapDef {
   gen: { seed: number; attempts: number; fallback: boolean; version: number };
 }
 
-export type StageName = 'plot' | 'parcels' | 'mission' | 'pods' | 'dressing';
+export type StageName = 'plot' | 'parcels' | 'lz' | 'mission' | 'pods' | 'dressing';
 
 /** Stable per-stage sub-seed (so stages don't reshuffle each other). */
 export function subSeed(seed: number, stage: StageName, attempt = 0): number {

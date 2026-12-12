@@ -266,6 +266,7 @@ function approachDecision(
   state: BattleState,
   unit: BattleUnit,
   soldiers: BattleUnit[],
+  allowed: (p: Pos) => boolean,
 ): EnemyDecision {
   let nearest = soldiers[0] as BattleUnit;
   for (const s of soldiers) {
@@ -276,6 +277,7 @@ function approachDecision(
   let best: { to: Pos; dash: boolean } | null = null;
   let bestD = at(unit.pos);
   for (const t of getReachableTiles(state, unit.id, unit.ap)) {
+    if (!allowed(t)) continue;
     const d = at(t);
     if (d < bestD) {
       bestD = d;
@@ -285,13 +287,27 @@ function approachDecision(
   return best ? { kind: 'move', ...best } : { kind: 'hold' };
 }
 
+/** Guard leash: tiles a guard of an unfinished objective may step to (within radius + 2, or closer than it is now). */
+function leashFilter(state: BattleState, unit: BattleUnit): (p: Pos) => boolean {
+  const pod = state.pods.find((q) => q.id === unit.podId);
+  const g = pod?.guard;
+  if (!g || state.objectiveDone || unit.fleeing) return () => true;
+  const limit = (g.radius + 2) * (g.radius + 2);
+  const here = distSq(unit.pos, g.pos);
+  return (p) => {
+    const d = distSq(p, g.pos);
+    return d <= limit || d < here;
+  };
+}
+
 export function decideEnemy(state: BattleState, unit: BattleUnit): EnemyDecision {
   const all = activeSoldiers(state);
   if (all.length === 0 || unit.ap <= 0) return { kind: 'hold' };
   // Only soldiers within the search radius are weighed in detail; a unit with none close just closes in.
   const soldiers = all.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
+  const allowed = leashFilter(state, unit);
   if (soldiers.length === 0) {
-    return unit.fleeing ? { kind: 'hold' } : approachDecision(state, unit, all);
+    return unit.fleeing ? { kind: 'hold' } : approachDecision(state, unit, all, allowed);
   }
 
   if (unit.fleeing) {
@@ -305,7 +321,7 @@ export function decideEnemy(state: BattleState, unit: BattleUnit): EnemyDecision
   //    flanking and overwatch lanes, and focuses wounded or exposed soldiers.
   const reach1 = getReachableTiles(state, unit.id, 1);
   const shotTiles: Pos[] = [unit.pos];
-  if (unit.ap >= 2) shotTiles.push(...reach1.map((t) => ({ x: t.x, y: t.y })));
+  if (unit.ap >= 2) shotTiles.push(...reach1.filter(allowed).map((t) => ({ x: t.x, y: t.y })));
   const shot = bestShot(state, unit, shotTiles, soldiers, true);
   if (shot) {
     if (shot.tile.x === unit.pos.x && shot.tile.y === unit.pos.y)
@@ -333,7 +349,7 @@ export function decideEnemy(state: BattleState, unit: BattleUnit): EnemyDecision
     v -= overwatchRisk(state, unit, p, soldiers);
     return v;
   };
-  const candidates = getReachableTiles(state, unit.id, isWarden ? 1 : unit.ap);
+  const candidates = getReachableTiles(state, unit.id, isWarden ? 1 : unit.ap).filter(allowed);
   let best: { to: Pos; dash: boolean } | null = null;
   let bestScore = score(unit.pos);
   for (const t of candidates) {

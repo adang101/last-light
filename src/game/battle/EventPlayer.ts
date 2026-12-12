@@ -308,6 +308,14 @@ export class EventPlayer {
         }
         return;
       }
+      case 'interacted': {
+        const s = this.sprite(e.unitId);
+        if (s) {
+          void r.floatText(s.gx, s.gy, s.gz, t('battle.float.interact'), '#ffb23e');
+          await this.wait(550);
+        }
+        return;
+      }
       case 'hazard_damage': {
         const s = this.sprite(e.unitId);
         if (s) {

@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { M1_SKIRMISH } from '../../data/maps';
 import { t } from '../../i18n';
 import type { Backend } from '../../services/backend';
 import {
@@ -15,6 +14,9 @@ import {
   getUnit,
   getVisibleEnemies,
   getVisibleTiles,
+  interactPoi,
+  extractionPoi,
+  objectivePhase,
   previewShot,
   findPath,
   type Action,
@@ -39,7 +41,14 @@ import {
 } from '../ui/display';
 import { Ambience } from './Ambience';
 import { TargetReadout } from './TargetReadout';
-import { BattleHud, ABILITY_ORDER, type HudModel, type SpeedMode } from './BattleHud';
+import {
+  BattleHud,
+  ABILITY_ORDER,
+  INTERACT_ABILITY,
+  type HudModel,
+  type SpeedMode,
+} from './BattleHud';
+import { getBattleMap } from './battleMap';
 import { saveBattle } from './battleSave';
 import { EventPlayer } from './EventPlayer';
 import {
@@ -47,6 +56,7 @@ import {
   IsoRenderer,
   standHeight,
   type OverlayModel,
+  type PoiMarker,
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
@@ -63,7 +73,7 @@ type Mode = 'move' | 'dash' | 'shoot' | 'useItem' | 'revive' | null;
 type Pending =
   | { kind: 'move' | 'dash'; to: Pos; path: Pos[]; ap: number }
   | { kind: 'shoot' | 'useItem' | 'revive'; targetId: string }
-  | { kind: 'overwatch' | 'hunker' | 'reload' };
+  | { kind: 'overwatch' | 'hunker' | 'reload' | 'interact'; poiId?: string };
 
 const SPEED_KEY = 'battleSpeed';
 /** Two-finger pinch: finger distance ratio past which the zoom level flips (once per gesture). */
@@ -142,12 +152,16 @@ export class BattleScene extends Phaser.Scene {
     const seed =
       this.startData.seed ??
       (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
-    this.state = this.startData.saved ?? createBattle({ seed, map: M1_SKIRMISH });
+    const map = getBattleMap();
+    // A save from another map (the default skirmish vs a generated one) cannot be resumed here.
+    const saved = this.startData.saved?.mapId === map.id ? this.startData.saved : undefined;
+    this.startData = { ...this.startData, saved };
+    this.state = saved ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
     this.iso = new IsoRenderer(this);
     this.iso.reduceMotion = getReduceMotion();
-    this.iso.buildings = M1_SKIRMISH.buildings ?? [];
+    this.iso.buildings = map.buildings ?? [];
     this.ambience = new Ambience(this, getReduceMotion());
     this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
@@ -186,6 +200,7 @@ export class BattleScene extends Phaser.Scene {
       return m ? [...this.hud.avoidRects(), m] : this.hud.avoidRects();
     });
     this.hud.setLogOpen(this.logOpen);
+    this.hud.setInteractEnabled(!!interactPoi(this.state));
     this.iso.build(this.state, this.visible);
     this.layout();
     this.bindInput();
@@ -305,9 +320,10 @@ export class BattleScene extends Phaser.Scene {
       default:
         break;
     }
-    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit) {
-      const type = ABILITY_ORDER[Number(digit[1]) - 1];
+      const n = Number(digit[1]);
+      const type = n === 9 ? INTERACT_ABILITY : ABILITY_ORDER[n - 1];
       if (type) this.pressAction(type);
     }
   }
@@ -598,6 +614,10 @@ export class BattleScene extends Phaser.Scene {
         this.mode = null;
         this.pending = { kind: type };
         break;
+      case 'interact':
+        this.mode = null;
+        this.pending = { kind: 'interact', poiId: opt.targets[0] as string };
+        break;
       case 'shoot':
       case 'useItem':
       case 'revive':
@@ -629,6 +649,8 @@ export class BattleScene extends Phaser.Scene {
         return { type: 'useItem', unitId: sel.id, item: 'medkit', targetId: p.targetId };
       case 'revive':
         return { type: 'revive', unitId: sel.id, targetId: p.targetId };
+      case 'interact':
+        return { type: 'interact', unitId: sel.id, poiId: p.poiId as string };
       case 'overwatch':
       case 'hunker':
       case 'reload':
@@ -887,6 +909,9 @@ export class BattleScene extends Phaser.Scene {
       case 'reload':
         lines.push(t('battle.confirm.reload'));
         break;
+      case 'interact':
+        lines.push(t('battle.confirm.interact'));
+        break;
       case 'useItem':
       case 'revive': {
         const target = getUnit(this.state, p.targetId);
@@ -1047,9 +1072,52 @@ export class BattleScene extends Phaser.Scene {
       speed: this.speed,
       zoom: this.iso.zoomLevel,
       logOpen: this.logOpen,
+      objective: this.objectiveLine(),
     };
+    this.iso.setPois(this.poiMarkers());
     this.hud.update(model);
     this.updateMinimap();
+  }
+
+  /** Objective line for missions with a point of interest; null keeps the default eliminate line. */
+  private objectiveLine(): string | null {
+    const state = this.state;
+    const mission = state.mission;
+    if (!mission || mission.objective.kind === 'eliminate') return null;
+    const short = viewSize(this).w < 600;
+    const phase = objectivePhase(state);
+    if (phase === 'interact')
+      return t(short ? `${mission.objectiveKey}_short` : mission.objectiveKey);
+    return t(short ? 'battle.objective_extract_short' : 'battle.objective_extract');
+  }
+
+  /** Board markers for the POIs the squad has seen (the landing zone is explored from the start). */
+  private poiMarkers(): PoiMarker[] {
+    const state = this.state;
+    const phase = objectivePhase(state);
+    const out: PoiMarker[] = [];
+    const objective = interactPoi(state);
+    const extraction = extractionPoi(state);
+    for (const poi of state.pois ?? []) {
+      if (!isExplored(state, poi.pos.x, poi.pos.y)) continue;
+      if (poi === objective || poi.id === objective?.id)
+        out.push({
+          id: poi.id,
+          kind: 'objective',
+          pos: poi.pos,
+          area: poi.area,
+          state: state.objectiveDone ? 'done' : 'active',
+        });
+      else if (extraction && poi.id === extraction.id)
+        out.push({
+          id: poi.id,
+          kind: 'extraction',
+          pos: poi.pos,
+          area: poi.area,
+          state: phase === 'extract' ? 'active' : 'idle',
+        });
+    }
+    return out;
   }
 
   private camSig = '';

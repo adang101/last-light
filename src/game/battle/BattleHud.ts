@@ -22,6 +22,9 @@ export const ABILITY_ORDER: readonly Exclude<ActionType, 'endTurn'>[] = [
   'revive',
 ];
 
+/** Extra ability of missions with an interact objective (hotkey 9). */
+export const INTERACT_ABILITY = 'interact' as const;
+
 export const HOLD_MS = 500;
 
 export interface HudCallbacks {
@@ -57,6 +60,8 @@ export interface HudModel {
   zoom: 1 | 2 | 3;
   mapShown: boolean;
   logOpen: boolean;
+  /** Mission objective line (already translated); null = the default eliminate line. */
+  objective?: string | null;
 }
 
 export interface Rect {
@@ -119,6 +124,8 @@ export class BattleHud {
   private readonly nextBtn: HudButton;
 
   private readonly abilityBtns = new Map<string, HudButton>();
+  /** Ability buttons in bar order (the interact button joins on missions that have one). */
+  private order: Exclude<ActionType, 'endTurn'>[] = [...ABILITY_ORDER];
   private readonly endBtn: HudButton;
   private readonly confirmBtn: HudButton;
   private readonly cancelBtn: HudButton;
@@ -222,7 +229,7 @@ export class BattleHud {
       onClick: cb.onNext,
     });
 
-    for (const type of ABILITY_ORDER) {
+    for (const type of [...ABILITY_ORDER, INTERACT_ABILITY]) {
       const btn = new HudButton(scene, {
         labelKey: `battle.action.${type}`,
         sub: '',
@@ -352,6 +359,12 @@ export class BattleHud {
     });
   }
 
+  /** Show the interact button (missions with an interact objective). Call before the first layout. */
+  setInteractEnabled(on: boolean): void {
+    this.order = on ? [...ABILITY_ORDER, INTERACT_ABILITY] : [...ABILITY_ORDER];
+    if (this.w > 0) this.layout(this.w, this.h);
+  }
+
   // ---------------------------------------------------------------- layout
 
   layout(w: number, h: number): Rect {
@@ -382,10 +395,11 @@ export class BattleHud {
       const abilX = pad + panelW + pad;
       const abilW = w - abilX - endW - pad * 2;
       const gap = 6;
-      const bw = Math.min(110, (abilW - gap * 7) / 8);
-      const totalW = bw * 8 + gap * 7;
+      const n = this.order.length;
+      const bw = Math.min(110, (abilW - gap * (n - 1)) / n);
+      const totalW = bw * n + gap * (n - 1);
       const startX = abilX + (abilW - totalW) / 2;
-      ABILITY_ORDER.forEach((type, i) => {
+      this.order.forEach((type, i) => {
         (this.abilityBtns.get(type) as HudButton)
           .resize(bw, 56)
           .setPosition(startX + i * (bw + gap), bottomTop + (barH - 56) / 2);
@@ -397,12 +411,13 @@ export class BattleHud {
       const panelH = 64;
       const abilH = 48;
       const g = 6;
-      const stack = panelH + g + abilH * 2 + g + g + rowH + pad;
+      const rows = Math.ceil(this.order.length / 4);
+      const stack = panelH + g + (abilH + g) * rows + g + rowH + pad;
       bottomTop = h - stack;
       this.placePanel(pad, bottomTop, w - pad * 2, panelH);
       const cols = 4;
       const bw = (w - pad * 2 - g * (cols - 1)) / cols;
-      ABILITY_ORDER.forEach((type, i) => {
+      this.order.forEach((type, i) => {
         const col = i % cols;
         const row = Math.floor(i / cols);
         (this.abilityBtns.get(type) as HudButton)
@@ -517,7 +532,11 @@ export class BattleHud {
         : short
           ? 'battle.objective_short'
           : 'battle.objective';
-    fitLine(this.objectiveText, t(objKey, { count: m.enemiesLeft ?? 0 }), this.textW);
+    fitLine(
+      this.objectiveText,
+      m.objective ?? t(objKey, { count: m.enemiesLeft ?? 0 }),
+      this.textW,
+    );
     this.objectiveText.setY(this.turnText.y + this.turnText.height + 1);
     this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
     this.zoomBtn.setLabel(`battle.hud.zoom_${m.zoom}`);
@@ -605,10 +624,13 @@ export class BattleHud {
 
     // Abilities
     const showAbilities = m.options !== null;
-    for (const type of ABILITY_ORDER) {
-      const btn = this.abilityBtns.get(type) as HudButton;
+    for (const [type, btn] of this.abilityBtns) {
+      const idx = this.order.indexOf(type as ActionType as (typeof this.order)[number]);
+      if (idx < 0) {
+        btn.setVisible(false).setEnabled(false);
+        continue;
+      }
       const opt = m.options?.find((o) => o.type === type);
-      const idx = ABILITY_ORDER.indexOf(type);
       const hot = this.touch ? '' : `[${idx + 1}] `;
       const cost = opt ? t('battle.hud.ap_cost', { n: opt.apCost }) : '';
       btn.setSub(`${hot}${cost}`.trim());

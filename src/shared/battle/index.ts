@@ -61,5 +61,17 @@ export {
   deserializeBattle,
 } from './engine';
 export type { BattleSetup } from './engine';
+export {
+  getPoi,
+  objectiveOf,
+  interactPoi,
+  extractionPoi,
+  inArea,
+  isAtPoi,
+  objectivePhase,
+  squadInExtraction,
+  missionVictory,
+} from './objective';
+export type { ObjectivePhase } from './objective';
 export { describeEvent, unitLabel } from './describe';
 export { validateMap } from './mapcheck';

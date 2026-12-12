@@ -4,7 +4,8 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { createBackend } from '../../services/backend';
 import { DEFAULT_SQUAD, parseMap, type TileType } from '../../shared/battle';
-import { M1_SKIRMISH } from '../../data/maps/m1_skirmish';
+import type { MapDef } from '../../shared/battle';
+import { getBattleMap, loadBattleMap } from '../battle/battleMap';
 import { artKindFor, type ArtKind } from '../art/unitArt';
 import { setArt } from '../art/provider';
 import { generateFx, generateSheets } from '../art/textures';
@@ -20,12 +21,11 @@ const BAKE_TIMEOUT_MS = 90_000;
 /** Registry key: 3D bake report ({ ms, fromCache, baked, frames }) or null when the 2D art path is in use. */
 export const BAKE_KEY = 'bakeReport';
 
-/** Unit kinds the default battle needs (the squad plus every enemy on the map). */
-export function battleKinds(): ArtKind[] {
+/** Unit kinds the battle needs (the squad plus every enemy on the map). */
+export function battleKinds(map: MapDef = getBattleMap()): ArtKind[] {
   const kinds = new Set<ArtKind>();
   for (const m of DEFAULT_SQUAD) kinds.add(artKindFor(m.classId, 'player'));
-  for (const pod of M1_SKIRMISH.pods)
-    for (const u of pod.units) kinds.add(artKindFor(u.defId, 'enemy'));
+  for (const pod of map.pods) for (const u of pod.units) kinds.add(artKindFor(u.defId, 'enemy'));
   return [...kinds];
 }
 
@@ -78,12 +78,18 @@ export class BootScene extends Phaser.Scene {
       );
 
     generateFx(this);
-    setLightMood(resolveMood(M1_SKIRMISH, location.search));
     const q = new URLSearchParams(location.search);
     const want3d = q.get('art') !== '2d';
-    const art = want3d
-      ? this.bake3d((f) => ((progress = f), draw()), label)
-      : Promise.resolve(false);
+    // The map (hand-made, or generated from ?gen=) must be known before the 3D bake and the sky.
+    const art = loadBattleMap(location.search)
+      .catch((err: unknown) => {
+        console.warn('[boot] map generation failed, using the default map', err);
+        return loadBattleMap('');
+      })
+      .then((map) => {
+        setLightMood(resolveMood(map, location.search));
+        return want3d ? this.bake3d(map, (f) => ((progress = f), draw()), label) : false;
+      });
     void Promise.all([guest, art]).then(([, ok]) => {
       if (!ok) {
         generateSheets(this);
@@ -96,6 +102,7 @@ export class BootScene extends Phaser.Scene {
 
   /** Lazy-load the 3D art chunk and bake; resolves false when WebGL or the bake is unavailable. */
   private async bake3d(
+    map: MapDef,
     onProgress: (f: number) => void,
     label: Phaser.GameObjects.Text,
   ): Promise<boolean> {
@@ -104,7 +111,7 @@ export class BootScene extends Phaser.Scene {
       const mod = await import('../art3d/provider3d');
       label.setText(t('ui.boot.forging'));
       const mood = getLightMood();
-      const grid = parseMap(M1_SKIRMISH);
+      const grid = parseMap(map);
       // A bake that hangs or crawls must never trap the player on the loading bar: after the budget
       // the 2D art takes over and the late bake result (if any) is discarded.
       const timeout = new Promise<null>((resolve) =>
@@ -116,13 +123,13 @@ export class BootScene extends Phaser.Scene {
       );
       const bake = mod.init3d(this.game, {
         cancelled: () => cancelled,
-        mapId: moodMapId(M1_SKIRMISH.id, mood),
+        mapId: moodMapId(map.id, mood),
         tiles: grid.tiles as TileType[][],
-        ...(M1_SKIRMISH.surfaces ? { surfaces: M1_SKIRMISH.surfaces } : {}),
-        ...(M1_SKIRMISH.buildings ? { buildings: M1_SKIRMISH.buildings } : {}),
+        ...(map.surfaces ? { surfaces: map.surfaces } : {}),
+        ...(map.buildings ? { buildings: map.buildings } : {}),
         dims: { w: grid.width, h: grid.height },
-        kinds: battleKinds(),
-        focus: spawnCentre(M1_SKIRMISH.soldierSpawns),
+        kinds: battleKinds(map),
+        focus: spawnCentre(map.soldierSpawns),
         dpr: DPR,
         viewport: { w: window.innerWidth, h: window.innerHeight },
         onProgress,

@@ -106,6 +106,15 @@ export interface Pod {
   /** True once the squad has ever seen one of its units (or it woke); drives the objective text. */
   revealed: boolean;
   patrol?: PodPatrol;
+  /** Guards an objective: while it is unfinished the pod keeps within `radius` (+ a small leash) of `pos`. */
+  guard?: PodGuard;
+}
+
+/** A pod that holds ground around a point of interest (see `MapPodDef.guard`). */
+export interface PodGuard {
+  poiId: string;
+  pos: Pos;
+  radius: number;
 }
 
 export type Action =
@@ -117,6 +126,8 @@ export type Action =
   | { type: 'reload'; unitId: string }
   | { type: 'useItem'; unitId: string; item: 'medkit'; targetId: string }
   | { type: 'revive'; unitId: string; targetId: string }
+  /** Spend 1 AP on a point of interest (hack the terminal). The soldier stands on or next to it. */
+  | { type: 'interact'; unitId: string; poiId: string }
   | { type: 'endTurn' };
 
 export type ActionType = Action['type'];
@@ -148,6 +159,12 @@ export interface BattleState {
   explored: number[];
   /** Present only when the map drops reinforcements. */
   reinforce?: { def: ReinforcementDef; waves: number };
+  /** Points of interest of a mission map. Absent on plain maps. */
+  pois?: BattlePoi[];
+  /** Mission objective. Absent = eliminate every enemy (the original rule). */
+  mission?: BattleMission;
+  /** True once the `interact` objective has been completed (then extraction, or clearing the map, wins). */
+  objectiveDone?: boolean;
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
   actionLog: LoggedAction[];
 }
@@ -165,6 +182,34 @@ export interface MapPodDef {
   units: MapPodUnit[];
   /** Waypoint loop for the leader (first unit if none is marked). Absent = dormant until woken. */
   patrol?: readonly Pos[];
+  /** Holds ground around a point of interest (`MapDef.pois`) until that objective is done. */
+  guard?: { poiId: string; radius: number };
+}
+
+/** A point of interest placed by the mission layer (terminal, extraction zone, ...). */
+export interface BattlePoi {
+  id: string;
+  /** What it is: 'terminal', 'extraction', 'cache', ... */
+  tag: string;
+  /** Anchor tile. */
+  pos: Pos;
+  /** Tiles that count as "at" the POI (extraction needs the squad inside). */
+  area: readonly Pos[];
+  labelKey: StringKey;
+}
+
+/** What the battle checks to decide victory. `eliminate` = every enemy dead. */
+export type BattleObjective =
+  | { kind: 'eliminate' }
+  | { kind: 'interact'; poiId: string; thenExtract: boolean; extractionPoiId?: string };
+
+export interface BattleMission {
+  type: string;
+  objective: BattleObjective;
+  /** One-line objective text for the HUD (string key). */
+  objectiveKey: StringKey;
+  /** The battle is lost when this many turns have passed without victory. */
+  turnLimit?: number;
 }
 
 export interface ReinforcementDef {
@@ -215,6 +260,9 @@ export interface MapDef {
   pods: readonly MapPodDef[];
   /** Optional environment-phase reinforcement drops (bible: "reinforcements drop"). */
   reinforcements?: ReinforcementDef;
+  /** Mission data (generated maps). Absent = a plain eliminate battle. */
+  pois?: readonly BattlePoi[];
+  mission?: BattleMission;
 }
 
 export interface SquadMember {
@@ -299,6 +347,10 @@ export type BattleEvent =
   | { type: 'panicked'; unitId: string }
   | { type: 'panic_acted'; unitId: string }
   | { type: 'enemy_fleeing'; unitId: string }
+  | { type: 'interacted'; unitId: string; poiId: string }
+  | { type: 'objective_complete'; poiId: string }
+  /** Every active soldier stood in the extraction zone after the objective was done. */
+  | { type: 'squad_extracted'; poiId: string }
   | { type: 'battle_ended'; outcome: 'victory' | 'defeat' };
 
 export interface ErrorInfo {
@@ -322,7 +374,7 @@ export interface ActionOption {
   /** Why it is unavailable (string key), else null. */
   reasonKey: StringKey | null;
   apCost: number;
-  /** For shoot / useItem / revive: valid target ids. */
+  /** For shoot / useItem / revive: valid target ids. For interact: the POI id. */
   targets: string[];
 }
 

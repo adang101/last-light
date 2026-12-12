@@ -92,6 +92,12 @@ export function describeEvent(
       return translate('battle.log.panic_acted', { unit: name(e.unitId) });
     case 'enemy_fleeing':
       return translate('battle.log.enemy_fleeing', { unit: name(e.unitId) });
+    case 'interacted':
+      return translate('battle.log.interacted', { unit: name(e.unitId) });
+    case 'objective_complete':
+      return translate('battle.log.objective_complete');
+    case 'squad_extracted':
+      return translate('battle.log.squad_extracted');
     case 'battle_ended':
       return translate(`battle.log.battle_${e.outcome}`);
   }

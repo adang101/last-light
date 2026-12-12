@@ -3,6 +3,14 @@
  * outcomes. Used by tests/battle/balance.test.ts (regression bands) and `npm run balance` (table).
  */
 import { M1_SKIRMISH } from '../../src/data';
+import { MAPGEN_REGISTRY } from '../../src/data/mapgen';
+import { MISSIONS } from '../../src/data/mapgen/missions';
+import { POD_TEMPLATES } from '../../src/data/mapgen/podTemplates';
+import { generateMap } from '../../src/shared/mapgen/generate';
+import { missionStage } from '../../src/shared/mapgen/mission';
+import { podStage } from '../../src/shared/mapgen/pods';
+import { withObjective } from './objectiveBot';
+import type { MapDef } from '../../src/shared/battle';
 import { applyAction, createBattle } from '../../src/shared/battle';
 import type { Action, BattleEvent, BattleState } from '../../src/shared/battle';
 import { nextBotAction } from './bot';
@@ -13,6 +21,27 @@ export type Bot = (state: BattleState) => Action | null;
 export const BOTS: Record<'crude' | 'tactical', Bot> = {
   crude: nextBotAction,
   tactical: nextTacticalAction,
+};
+
+/** Per-seed generated maps of a mission type (colony outskirts), for `runBalance(bot, seeds, mapFor)`. */
+export function genMapFor(missionType: string, difficulty = 1): (seed: number) => MapDef {
+  return (seed) =>
+    generateMap(
+      { seed, biome: 'outskirts', missionType, difficulty },
+      {
+        registry: MAPGEN_REGISTRY,
+        missions: MISSIONS,
+        podTemplates: POD_TEMPLATES,
+        missionStage,
+        podStage,
+      },
+    );
+}
+
+/** The same bots, taught the interact / extract objective (a no-op on eliminate maps). */
+export const OBJECTIVE_BOTS: Record<'crude' | 'tactical', Bot> = {
+  crude: withObjective(nextBotAction),
+  tactical: withObjective(nextTacticalAction),
 };
 
 export interface BattleResult {
@@ -31,8 +60,9 @@ export function playOne(
   bot: Bot,
   seed: number,
   maxTurns = Number(process.env.BALANCE_TURNS ?? 90),
+  map: MapDef = M1_SKIRMISH,
 ): BattleResult {
-  let state = createBattle({ seed, map: M1_SKIRMISH });
+  let state = createBattle({ seed, map });
   const downed = new Set<string>();
   let guard = 0;
   while (state.outcome === 'ongoing' && state.turn <= maxTurns && guard++ < 2000) {
@@ -121,8 +151,19 @@ export function summarize(results: BattleResult[]): BalanceSummary {
   };
 }
 
-export function runBalance(bot: Bot, seeds: number[]): BalanceSummary {
-  return summarize(seeds.map((s) => playOne(bot, s)));
+/** `mapFor` picks the map per seed (default: the hand-made M1 skirmish). */
+export function runBalance(
+  bot: Bot,
+  seeds: number[],
+  mapFor?: (seed: number) => MapDef,
+): BalanceSummary {
+  return summarize(
+    seeds.map((s) =>
+      mapFor
+        ? playOne(bot, s, Number(process.env.BALANCE_TURNS ?? 90), mapFor(s))
+        : playOne(bot, s),
+    ),
+  );
 }
 
 export function seedRange(from: number, count: number): number[] {

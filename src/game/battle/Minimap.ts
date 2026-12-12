@@ -1,5 +1,12 @@
 import Phaser from 'phaser';
-import { getExploredTiles, type BattleState, type TileType } from '../../shared/battle';
+import {
+  getExploredTiles,
+  isExplored,
+  objectivePhase,
+  type BattleState,
+  type TileType,
+} from '../../shared/battle';
+import { PALETTE } from '../ui/theme';
 import { pointerXY } from '../ui/display';
 import { rotatePoint, unrotatePoint, type GridDims, type Rotation, type Vec2 } from './iso';
 
@@ -165,6 +172,36 @@ export class Minimap {
       d.fillRect(c.x - dot / 2 - 1, c.y - dot / 2 - 1, dot + 2, dot + 2);
       d.fillStyle(col, 1);
       d.fillRect(c.x - dot / 2, c.y - dot / 2, dot, dot);
+    }
+    // Points of interest the squad has seen: the extraction zone outlined, the objective as a diamond.
+    const phase = objectivePhase(state);
+    for (const poi of state.pois ?? []) {
+      if (!isExplored(state, poi.pos.x, poi.pos.y)) continue;
+      const extraction = poi.tag === 'extraction';
+      const hot = extraction ? phase === 'extract' : phase === 'interact';
+      const color = extraction || state.objectiveDone ? PALETTE.heal : PALETTE.amber;
+      if (extraction) {
+        const xs = poi.area.map((a) => a.x);
+        const ys = poi.area.map((a) => a.y);
+        const a = this.toMini(Math.min(...xs), Math.min(...ys));
+        const b = this.toMini(Math.max(...xs) + 1, Math.max(...ys) + 1);
+        d.lineStyle(hot ? 2 : 1, color, hot ? 1 : 0.6);
+        d.strokeRect(
+          Math.min(a.x, b.x),
+          Math.min(a.y, b.y),
+          Math.abs(b.x - a.x),
+          Math.abs(b.y - a.y),
+        );
+        continue;
+      }
+      const c = this.toMini(poi.pos.x + 0.5, poi.pos.y + 0.5);
+      const r = Math.max(4, this.cell * 1.2);
+      d.fillStyle(0x000000, 0.8);
+      d.fillTriangle(c.x, c.y - r - 1, c.x + r + 1, c.y, c.x - r - 1, c.y);
+      d.fillTriangle(c.x, c.y + r + 1, c.x + r + 1, c.y, c.x - r - 1, c.y);
+      d.fillStyle(color, 1);
+      d.fillTriangle(c.x, c.y - r, c.x + r, c.y, c.x - r, c.y);
+      d.fillTriangle(c.x, c.y + r, c.x + r, c.y, c.x - r, c.y);
     }
     // Camera polygon, clipped by the minimap frame via clamped points.
     const pts = corners.map((c) => {

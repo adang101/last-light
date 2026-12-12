@@ -26,6 +26,13 @@ import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai'
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
 import { chebyshev, distSq, getCoverAgainst, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
+import {
+  extractionPoi,
+  interactPoi,
+  isAtPoi,
+  missionVictory,
+  squadInExtraction,
+} from './objective';
 import { activeSoldiers, createEnemy, createSoldier, getUnit, livingEnemies } from './units';
 import { getShootTargets } from './visibility';
 import type {
@@ -34,6 +41,7 @@ import type {
   ActionResult,
   BattleEvent,
   BattleState,
+  BattleMission,
   BattleUnit,
   CanPerform,
   ErrorInfo,
@@ -78,6 +86,10 @@ export function createBattle(setup: BattleSetup): BattleState {
       pod.leaderId ??= pod.unitIds[0] ?? null;
       pod.patrol = { waypoints: podDef.patrol.map((p) => ({ ...p })), next: 0 };
     }
+    if (podDef.guard) {
+      const poi = map.pois?.find((p) => p.id === podDef.guard?.poiId);
+      if (poi) pod.guard = { poiId: poi.id, pos: { ...poi.pos }, radius: podDef.guard.radius };
+    }
     pods.push(pod);
   }
   const grid = parseMap(map);
@@ -95,6 +107,18 @@ export function createBattle(setup: BattleSetup): BattleState {
     pods,
     explored,
     ...(map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {}),
+    ...(map.pois && map.pois.length > 0
+      ? {
+          pois: map.pois.map((p) => ({
+            id: p.id,
+            tag: p.tag,
+            pos: { ...p.pos },
+            area: p.area.map((a) => ({ ...a })),
+            labelKey: p.labelKey,
+          })),
+        }
+      : {}),
+    ...(map.mission ? { mission: structuredClone(map.mission) as BattleMission } : {}),
     actionLog: [],
   };
   // The landing zone starts cleared, and the squad sees what is around it.
@@ -220,6 +244,12 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
         return fail('battle.error.bad_target');
       return chebyshev(unit.pos, target.pos) <= 1 ? OK : fail('battle.error.out_of_range');
     }
+    case 'interact': {
+      const poi = interactPoi(state);
+      if (!poi || poi.id !== action.poiId) return fail('battle.error.bad_target');
+      if (state.objectiveDone) return fail('battle.error.objective_done');
+      return isAtPoi(poi, unit.pos) ? OK : fail('battle.error.not_at_poi');
+    }
   }
 }
 
@@ -286,6 +316,11 @@ export function getAvailableActions(state: BattleState, unitId: string): ActionO
     !base.ok ? base : reviveTargets.length ? OK : fail('battle.error.no_targets'),
     reviveTargets,
   );
+  const objectivePoi = interactPoi(state);
+  if (objectivePoi) {
+    const check = canPerform(state, { type: 'interact', unitId, poiId: objectivePoi.id });
+    add('interact', 1, check, check.ok ? [objectivePoi.id] : []);
+  }
   return opts;
 }
 
@@ -371,6 +406,13 @@ function perform(ctx: Ctx, action: Action): void {
       const target = getUnit(state, action.targetId) as BattleUnit;
       unit.ap -= 1;
       standUp(ctx, unit, target, REVIVE_HP);
+      break;
+    }
+    case 'interact': {
+      unit.ap -= 1;
+      state.objectiveDone = true;
+      emit(ctx, { type: 'interacted', unitId: unit.id, poiId: action.poiId });
+      emit(ctx, { type: 'objective_complete', poiId: action.poiId });
       break;
     }
   }
@@ -658,11 +700,18 @@ function checkOutcome(ctx: Ctx): void {
   const { state } = ctx;
   if (state.outcome !== 'ongoing') return;
   let outcome: 'victory' | 'defeat' | null = null;
-  if (livingEnemies(state).length === 0) outcome = 'victory';
+  if (missionVictory(state)) outcome = 'victory';
   else if (activeSoldiers(state).length === 0) outcome = 'defeat';
   if (!outcome) return;
-  state.outcome = outcome;
-  state.phase = 'ended';
+  const zone = extractionPoi(state);
+  if (outcome === 'victory' && zone && squadInExtraction(state))
+    emit(ctx, { type: 'squad_extracted', poiId: zone.id });
+  endBattle(ctx, outcome);
+}
+
+function endBattle(ctx: Ctx, outcome: 'victory' | 'defeat'): void {
+  ctx.state.outcome = outcome;
+  ctx.state.phase = 'ended';
   emit(ctx, { type: 'battle_ended', outcome });
 }
 
@@ -720,6 +769,13 @@ function runEndTurn(ctx: Ctx): void {
   dropReinforcements(ctx);
   checkOutcome(ctx);
   if (state.outcome !== 'ongoing') return;
+
+  // A timed mission is lost when the clock runs out.
+  const limit = state.mission?.turnLimit;
+  if (limit !== undefined && state.turn >= limit) {
+    endBattle(ctx, 'defeat');
+    return;
+  }
 
   state.turn += 1;
   startPlayerPhase(ctx);
