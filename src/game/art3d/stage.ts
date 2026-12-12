@@ -15,7 +15,7 @@ import { blobTexture } from './materials';
 import type { WorldRect } from './camera';
 
 /** One sprite frame, in game world pixels relative to the unit's feet. */
-export const UNIT_FRAME: WorldRect = { x: -56, y: -108, w: 140, h: 132 };
+export const UNIT_FRAME: WorldRect = { x: -40, y: -66, w: 80, h: 88 };
 /** Feet anchor inside a frame, in world px from the frame's top-left. */
 export const UNIT_ANCHOR = { x: -UNIT_FRAME.x, y: -UNIT_FRAME.y };
 
@@ -34,7 +34,7 @@ export interface UnitRenderOptions {
 
 let blob: Texture | null = null;
 
-/** Uniform size of every unit model relative to a tile: tuned so soldiers read as chunky as the cover. */
+/** Uniform size of the unit model inside the stage (the per-kind world size is UNIT_SCALE in units/index.ts). */
 export const UNIT_MODEL_SCALE = 1.18;
 
 /**
@@ -63,7 +63,7 @@ export class UnitStage {
   ) {
     const frame = o.frame ?? UNIT_FRAME;
     this.scene.add(this.rig.group);
-    this.rig.fitShadow(0, 0.6, 0, 2.8, o.shadowMap ?? 512);
+    this.rig.fitShadow(0, 0.4, 0, 1.9, o.shadowMap ?? 512);
     model.scale.setScalar(UNIT_MODEL_SCALE);
     this.holder.add(model);
     this.scene.add(this.holder);
@@ -77,7 +77,7 @@ export class UnitStage {
     this.scene.add(this.catcher);
     blob ??= blobTexture();
     this.contact = new Mesh(
-      new PlaneGeometry(0.95, 0.95),
+      new PlaneGeometry(0.62, 0.62),
       new MeshBasicMaterial({ map: blob, transparent: true, opacity: 0.8, depthWrite: false }),
     );
     this.contact.rotation.x = -Math.PI / 2;

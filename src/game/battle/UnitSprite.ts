@@ -22,17 +22,17 @@ export const UNIT_COLORS = {
   stripShield: PALETTE.shieldPale,
 } as const;
 
-/** Height of the head above the feet in px, per art kind (bars and hit tests sit above it). */
+/** Height of the head above the feet in px at 1x, per art kind (bars and hit tests sit above it). A tile is 64 px wide, so a soldier (~0.95 tile) is ~38 px and a Warden (~1.2 tiles) ~47 px. */
 const HEAD_TOP: Record<ArtKind, number> = {
-  rifleman: 64,
-  marksman: 64,
-  heavy: 66,
-  medic: 63,
-  engineer: 64,
-  scout: 63,
-  mote: 39,
-  skitter: 33,
-  warden: 72,
+  rifleman: 38,
+  marksman: 38,
+  heavy: 39,
+  medic: 37,
+  engineer: 38,
+  scout: 37,
+  mote: 23,
+  skitter: 20,
+  warden: 47,
 };
 
 /** Strip height and caps in px at 1x. The strip is at most about 0.8 of a tile wide. */
@@ -44,15 +44,15 @@ const STRIP_MAX_HP_W = 38;
 
 /** Chest height used for tracers and floating numbers. */
 const CHEST: Record<ArtKind, number> = {
-  rifleman: 33,
-  marksman: 33,
-  heavy: 32,
-  medic: 33,
-  engineer: 33,
-  scout: 33,
-  mote: 26,
-  skitter: 15,
-  warden: 36,
+  rifleman: 20,
+  marksman: 20,
+  heavy: 19,
+  medic: 20,
+  engineer: 20,
+  scout: 20,
+  mote: 15,
+  skitter: 9,
+  warden: 23,
 };
 
 /**

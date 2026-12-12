@@ -243,12 +243,12 @@ export class IsoRenderer {
       const P = (x: number, y: number) => gridToScreen(x, y, 0, rot, dims);
       const c = [P(0, 0), P(dims.w, 0), P(dims.w, dims.h), P(0, dims.h)];
       const hold = this.scene.add.graphics().setDepth(DEPTH_GROUND - 1);
-      hold.fillStyle(0x2a1d1a, 1);
+      hold.fillStyle(0x14130f, 1);
       hold.fillPoints(
         [c[0], c[1], c[2], c[3]].map((p) => new Phaser.Math.Vector2(p?.x, (p?.y ?? 0) + 26)),
         true,
       );
-      hold.fillStyle(0x6b4a3a, 1);
+      hold.fillStyle(0x2d2b28, 1);
       hold.fillPoints(
         c.map((p) => new Phaser.Math.Vector2(p.x, p.y)),
         true,
@@ -739,7 +739,8 @@ export class IsoRenderer {
       if (!s.visible || s.status === 'dead') continue;
       const dx = wx - s.x;
       const dy = wy - s.y;
-      if (Math.abs(dx) > 19 || dy < -s.headTop - 2 || dy > 8) continue;
+      // Units are small (about half a tile wide), so the box is generous: a finger lands on the figure or just above it.
+      if (Math.abs(dx) > 19 || dy < -s.headTop - 6 || dy > 9) continue;
       const d = dx * dx + (dy + s.headTop * 0.45) * (dy + s.headTop * 0.45);
       if (d < bestD) {
         bestD = d;

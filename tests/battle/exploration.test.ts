@@ -32,7 +32,7 @@ describe('explored tiles', () => {
     expect(isExplored(s, 12, 10)).toBe(false);
     const n = exploredCount(s);
     expect(n).toBeGreaterThan(40);
-    expect(n).toBeLessThan(24 * 24 * 0.3);
+    expect(n).toBeLessThan(56 * 56 * 0.3);
     // Every tile currently visible is explored.
     const vis = getVisibleTiles(s);
     const exp = getExploredTiles(s);
@@ -91,7 +91,7 @@ describe('no-leak helpers', () => {
         else expect(t).toBe(s.grid.tiles[y]?.[x]);
       }),
     );
-    expect(nulls).toBeGreaterThan(24 * 24 * 0.6);
+    expect(nulls).toBeGreaterThan(56 * 56 * 0.6);
   });
 
   it('known cover edges never reveal cover on unexplored neighbours', () => {
@@ -105,8 +105,8 @@ describe('no-leak helpers', () => {
     ]);
     // A tile at the edge of what is explored: only explored neighbours count.
     const exp = getExploredTiles(s);
-    for (let y = 0; y < 24; y++) {
-      for (let x = 0; x < 24; x++) {
+    for (let y = 0; y < 56; y++) {
+      for (let x = 0; x < 56; x++) {
         const edges = getKnownCoverEdges(s, { x, y });
         const nb: Record<string, Pos> = {
           n: { x, y: y - 1 },

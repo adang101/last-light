@@ -8,6 +8,7 @@ import {
   roofsCutAway,
   stepRoofAlpha,
   type BuildingDef,
+  type Pos,
   type TileType,
 } from '../src/shared/battle';
 import { M1_SKIRMISH } from '../src/data/maps';
@@ -71,40 +72,64 @@ describe('walk-in building roofs', () => {
     expect(buildingRole(A, 'half', 3, 12)).toBe('crate');
   });
 
+  it('classifies a full-cover tile strictly inside the footprint as an inner wall', () => {
+    expect(buildingRole(A, 'full', 3, 11)).toBe('inner');
+    expect(buildingRole(A, 'full', 1, 11)).toBe('wall');
+    expect(buildingRole(A, 'half', 3, 11)).toBe('crate');
+    expect(buildingRole(A, 'open', 3, 11)).toBe('floor');
+  });
+
   it('describes the M1 walk-in buildings and keeps their tiles valid', () => {
     const buildings = M1_SKIRMISH.buildings ?? [];
-    expect(buildings.length).toBeGreaterThanOrEqual(2);
+    expect(buildings.length).toBeGreaterThanOrEqual(4);
+    expect(buildings.length).toBeLessThanOrEqual(6);
     const grid = parseMap(M1_SKIRMISH);
     const tiles = grid.tiles as TileType[][];
     const roles = buildingRoles(tiles, buildings);
+    const surf = resolveSurfaces(tiles, M1_SKIRMISH.surfaces, roles);
     for (const b of buildings) {
-      const r = (x: number, y: number) => roles[y]?.[x] ?? null;
-      let doors = 0;
-      let windows = 0;
-      let crates = 0;
+      // World scale: at least 8 x 8 tiles.
+      expect(b.w).toBeGreaterThanOrEqual(8);
+      expect(b.h).toBeGreaterThanOrEqual(8);
+      const count: Record<string, number> = {};
+      let window: Pos | null = null;
+      let inner: Pos | null = null;
       for (let y = b.y; y < b.y + b.h; y++)
         for (let x = b.x; x < b.x + b.w; x++) {
-          const role = r(x, y);
+          const role = roles[y]?.[x] ?? null;
           expect(role).not.toBeNull();
-          if (role === 'door') doors++;
-          if (role === 'window') windows++;
-          if (role === 'crate') crates++;
+          count[role as string] = (count[role as string] ?? 0) + 1;
+          if (role === 'window') window ??= { x, y };
+          if (role === 'inner') inner ??= { x, y };
         }
-      expect(doors).toBeGreaterThanOrEqual(1);
-      expect(doors).toBeLessThanOrEqual(2);
-      expect(windows).toBeGreaterThanOrEqual(1);
-      expect(crates).toBeGreaterThanOrEqual(1);
+      expect(count.door ?? 0).toBeGreaterThanOrEqual(2);
+      expect(count.door ?? 0).toBeLessThanOrEqual(4);
+      expect(count.window ?? 0).toBeGreaterThanOrEqual(2);
+      expect(count.crate ?? 0).toBeGreaterThanOrEqual(2);
+      // Rooms: inner walls (full cover) with doorway gaps in them.
+      expect(count.inner ?? 0).toBeGreaterThanOrEqual(6);
+      // Walls and inner walls are low wall pieces, windows have an opening, crates are furniture.
+      expect(buildingTag(surf, 'full', b.x, b.y).startsWith('w')).toBe(true);
+      expect(buildingTag(surf, 'full', (inner as Pos).x, (inner as Pos).y).startsWith('w')).toBe(
+        true,
+      );
+      expect(buildingTag(surf, 'half', (window as Pos).x, (window as Pos).y).startsWith('n')).toBe(
+        true,
+      );
+      // The roof covers the whole footprint.
+      expect(roofTag(surf, b.x + 1, b.y + 1).startsWith('r')).toBe(true);
+      expect(buildingMask(surf, b.x + 2, b.y + 2)).toBe(15);
     }
-    // Art tags: walls and windows are low pieces, interior crates are furniture, roofs cover the footprint.
-    const surf = resolveSurfaces(tiles, M1_SKIRMISH.surfaces, roles);
-    const b0 = buildings[0] as BuildingDef;
-    expect(buildingTag(surf, 'full', b0.x, b0.y).startsWith('w')).toBe(true);
-    expect(buildingTag(surf, 'half', 3, 9).startsWith('n')).toBe(true);
-    expect(buildingTag(surf, 'half', 3, 12)).toBe('c');
+    // An inner wall draws a face on a room side, and no inner wall tile is left without any slab.
+    for (const b of buildings)
+      for (let y = b.y + 1; y < b.y + b.h - 1; y++)
+        for (let x = b.x + 1; x < b.x + b.w - 1; x++)
+          if (roles[y]?.[x] === 'inner') {
+            const mask = Number(buildingTag(surf, 'full', x, y).slice(1));
+            expect(mask).toBeLessThan(15);
+          }
     expect(buildingTag(surf, 'full', 20, 3)).toBe('');
-    expect(roofTag(surf, 2, 10)).toBe('r15');
-    expect(roofTag(surf, 4, 11).endsWith('d')).toBe(true);
     expect(roofTag(surf, 0, 0)).toBe('');
-    expect(buildingMask(surf, 2, 10)).toBe(15);
+    expect(buildingMask(surf, 0, 0)).toBe(0);
   });
 });

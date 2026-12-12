@@ -39,6 +39,13 @@ export function shieldSize(kind: ArtKind): 'small' | 'tall' {
   return kind === 'mote' || kind === 'skitter' ? 'small' : 'tall';
 }
 
+/**
+ * Units are small on screen (a soldier is ~38 world px tall) and the frame is tight around them, so they are
+ * baked denser than the board: more texels per world pixel keeps them crisp at the close zoom and on DPR 2
+ * phones, while the atlas stays smaller than the old, emptier frames.
+ */
+export const UNIT_BAKE_BOOST = 1.35;
+
 export interface AtlasInfo {
   canvas: HTMLCanvasElement;
   frameW: number;
@@ -77,6 +84,7 @@ export async function bakeUnitAtlas(
   scale: number,
   onFrame?: () => Promise<void> | void,
 ): Promise<AtlasBuild> {
+  scale *= UNIT_BAKE_BOOST;
   const { frameW, frameH, w, h } = atlasLayout(scale);
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -112,7 +120,7 @@ export async function bakeUnitAtlas(
 }
 
 /** Frame of the shield shell sprite (world px, feet anchored). */
-export const SHIELD_FRAME = { x: -44, y: -100, w: 88, h: 124 };
+export const SHIELD_FRAME = { x: -40, y: -66, w: 80, h: 88 };
 
 export function bakeShield(f: Foundry, size: 'small' | 'tall', scale: number): HTMLCanvasElement {
   return renderPropFrame(f, buildShieldShell(size), SHIELD_FRAME, scale, {
@@ -130,6 +138,7 @@ export function bakeUnitAtlasSync(
   kind: ArtKind,
   scale: number,
 ): HTMLCanvasElement {
+  scale *= UNIT_BAKE_BOOST;
   const { frameW, frameH, w, h } = atlasLayout(scale);
   const canvas = document.createElement('canvas');
   canvas.width = w;

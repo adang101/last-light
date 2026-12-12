@@ -57,10 +57,10 @@ describe('map format', () => {
 });
 
 describe('M1 skirmish content', () => {
-  it('is registered and 24 x 24 with a small 10 x 10 test map alongside', () => {
+  it('is registered and 56 x 56 with a small 10 x 10 test map alongside', () => {
     expect(MAPS).toContain(M1_SKIRMISH);
     expect(MAPS).toContain(M1_SKIRMISH_SMALL);
-    expect([M1_SKIRMISH.width, M1_SKIRMISH.height]).toEqual([24, 24]);
+    expect([M1_SKIRMISH.width, M1_SKIRMISH.height]).toEqual([56, 56]);
     expect([M1_SKIRMISH_SMALL.width, M1_SKIRMISH_SMALL.height]).toEqual([10, 10]);
   });
 
@@ -72,10 +72,10 @@ describe('M1 skirmish content', () => {
     );
   });
 
-  it('has 5 to 6 pods built from Motes (threes), Wardens (pairs) and Skitters with a Warden leader', () => {
+  it('has 5 to 8 pods built from Motes (threes), Wardens (pairs) and Skitters with a Warden leader', () => {
     const pods = M1_SKIRMISH.pods;
     expect(pods.length).toBeGreaterThanOrEqual(5);
-    expect(pods.length).toBeLessThanOrEqual(6);
+    expect(pods.length).toBeLessThanOrEqual(8);
     for (const pod of pods) {
       const kinds = pod.units.map((u) => u.defId);
       expect(kinds.every((k) => ['mote', 'skitter', 'warden'].includes(k))).toBe(true);

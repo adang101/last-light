@@ -1,12 +1,13 @@
 /**
  * Walk-in buildings: art-only metadata on top of the ordinary tile types (the engine rules never read it).
  * A building is a rectangle. Its perimeter tiles are walls (full cover), windows (half cover) or doorways
- * (open); everything inside is open floor with the odd crate (half cover). The renderer draws a separate
+ * (open); inside, full-cover tiles are inner walls (rooms, corridors and doorway gaps in them), half-cover
+ * tiles are crates and everything else is open floor. The renderer draws a separate
  * roof layer per building and cuts it away while a squad unit, the hovered tile or the selected tile is inside.
  */
 import type { BuildingDef, Pos, TileType } from './types';
 
-export type BuildingRole = 'wall' | 'window' | 'door' | 'floor' | 'crate';
+export type BuildingRole = 'wall' | 'window' | 'door' | 'inner' | 'floor' | 'crate';
 
 /** Index of the building whose footprint contains the tile, or -1. */
 export function buildingIndexAt(buildings: readonly BuildingDef[], x: number, y: number): number {
@@ -27,6 +28,7 @@ export function buildingRole(b: BuildingDef, tile: TileType, x: number, y: numbe
       : tile === 'half'
         ? 'window'
         : 'door';
+  if (tile === 'full') return 'inner';
   return solid ? 'crate' : 'floor';
 }
 

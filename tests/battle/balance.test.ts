@@ -10,22 +10,23 @@ import { BOTS, runBalance, seedRange } from './balance';
 const SEEDS = seedRange(1, 30);
 
 describe('M1 balance bands', () => {
-  it('a crude greedy bot almost never wins', { timeout: 30_000 }, () => {
+  it('a crude greedy bot almost never wins', { timeout: 120_000 }, () => {
     const s = runBalance(BOTS.crude, SEEDS);
     expect(s.winRate).toBeLessThanOrEqual(0.2);
     expect(s.meanKilled).toBeGreaterThanOrEqual(0.6);
   });
 
-  it('a tactical bot wins about half the time, and pays for it', { timeout: 90_000 }, () => {
+  it('a tactical bot wins about half the time, and pays for it', { timeout: 300_000 }, () => {
     const s = runBalance(BOTS.tactical, SEEDS);
     expect(s.winRate).toBeGreaterThanOrEqual(0.2);
     expect(s.winRate).toBeLessThanOrEqual(0.55);
     // Wins are costly: soldiers down or dead on average, and a death in a good share of them.
     expect(s.win.meanHurt).toBeGreaterThanOrEqual(1.3);
     expect(s.win.anyKilled).toBeGreaterThanOrEqual(0.4);
-    // Exploring a 24x24 board takes a while, but fights do not stall into the turn cap.
-    expect(s.turns.median).toBeGreaterThanOrEqual(15);
-    expect(s.turns.median).toBeLessThanOrEqual(33);
+    // Pods sit 12-20 tiles apart on a 56x56 board, so a creeping squad spends many turns travelling
+    // between fights (about 2.5x the old 24x24 board), but fights do not stall into the turn cap.
+    expect(s.turns.median).toBeGreaterThanOrEqual(30);
+    expect(s.turns.median).toBeLessThanOrEqual(75);
     expect(s.timeoutRate).toBeLessThanOrEqual(0.3);
   });
 });

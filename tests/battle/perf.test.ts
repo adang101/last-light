@@ -35,7 +35,7 @@ function enemyPhaseMsPerEnemy(state: BattleState, turns: number): number {
 
 describe('performance on big maps', () => {
   it.each([
-    ['24x24 skirmish', () => createBattle({ seed: 1, map: M1_SKIRMISH })],
+    ['56x56 skirmish', () => createBattle({ seed: 1, map: M1_SKIRMISH })],
     ['40x40 synthetic', () => createBattle({ seed: 1, map: synthMap(40, 12) })],
   ] as const)('%s: an enemy turn resolves in well under 50 ms', (_name, make) => {
     const state = make();

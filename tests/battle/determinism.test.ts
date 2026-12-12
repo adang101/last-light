@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { M1_SKIRMISH } from '../../src/data';
+import { M1_SKIRMISH, M1_SKIRMISH_SMALL } from '../../src/data';
 import { t, tables } from '../../src/i18n';
 import {
   applyAction,
@@ -96,10 +96,11 @@ describe('determinism and saves', () => {
 });
 
 describe('full simulated battles', () => {
+  // The 56x56 skirmish takes a crude bot far more than 40 turns to cross, so this runs on the small map.
   it('reach an outcome within 40 turns for many seeds without throwing', () => {
     const outcomes = { victory: 0, defeat: 0 };
     for (let seed = 1; seed <= 25; seed++) {
-      const { state } = playBotBattle(createBattle(setup(seed)), 40);
+      const { state } = playBotBattle(createBattle({ seed, map: M1_SKIRMISH_SMALL }), 40);
       expect(state.outcome).not.toBe('ongoing');
       outcomes[state.outcome as 'victory' | 'defeat']++;
     }

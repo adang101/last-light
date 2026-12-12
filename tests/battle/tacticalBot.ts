@@ -25,7 +25,7 @@ const DASH_WHEN_EXPLORING = true;
 /** Dashing blind gives up overwatch and cover; it must beat two hops by this much. */
 const DASH_COST = 1.0;
 /** Soldiers may stray this far from the squad's middle before cohesion pulls them back. */
-const COHESION_SLACK = 4;
+const COHESION_SLACK = 6;
 /** A known awake enemy this close (tiles) that is out of sight is hunted instead of exploring. */
 const HUNT_RADIUS = 16;
 const EXPLORE_COVER = 2.2;
@@ -43,15 +43,26 @@ interface Exposure {
 }
 const exposureCache = new Map<string, Map<string, Exposure>>();
 
+/** The terrain as one string, built once per battle state (it is the same for every pod and tile). */
+const terrainSig = new WeakMap<BattleState, number>();
+
 function podExposure(state: BattleState, podId: string, template: BattleUnit, t: Pos): Exposure {
   const pod = state.pods.find((p) => p.id === podId)!;
   const members = pod.unitIds
     .map((id) => state.units.find((u) => u.id === id)!)
     .filter((u) => u.status !== 'dead' && !u.fleeing);
+  let terrain = terrainSig.get(state);
+  if (terrain === undefined) {
+    let h = 0x811c9dc5;
+    for (const row of state.grid.tiles)
+      for (const tile of row) h = Math.imul(h ^ (tile.charCodeAt(0) + tile.length), 0x01000193);
+    terrain = h >>> 0;
+    terrainSig.set(state, terrain);
+  }
   const sig =
     `${state.seed}|${state.turn}|${podId}|` +
     members.map((m) => `${m.pos.x},${m.pos.y}`).join(';') +
-    `|${state.grid.tiles.map((r) => r.join('')).join('')}`;
+    `|${terrain}`;
   let perTile = exposureCache.get(sig);
   if (!perTile) {
     if (exposureCache.size > 400) exposureCache.clear();
@@ -219,6 +230,19 @@ export function nextTacticalAction(state: BattleState): Action | null {
     const nearestEnemy = (p: Pos) => (huntField as number[][])[p.y]![p.x] as number;
     const hunting = awake.length > 0 && nearestEnemy(s.pos) <= HUNT_RADIUS;
     const allies = soldiers.filter((a) => a.id !== s.id);
+    // Walking distance (around walls, so a soldier in a side room is pulled out of it) to the allies' middle.
+    let cohesionField: number[][] | null = null;
+    const cohesionDist = (p: Pos) => {
+      if (!cohesionField) {
+        const mx = allies.reduce((n, a) => n + a.pos.x, 0) / allies.length;
+        const my = allies.reduce((n, a) => n + a.pos.y, 0) / allies.length;
+        const mid = allies.reduce((a, b) =>
+          Math.hypot(a.pos.x - mx, a.pos.y - my) <= Math.hypot(b.pos.x - mx, b.pos.y - my) ? a : b,
+        );
+        cohesionField = fieldFrom(state, [mid.pos]);
+      }
+      return (cohesionField[p.y] as number[])[p.x] as number;
+    };
 
     for (const { pos, moved } of tiles) {
       const apAfter = s.ap - (moved ? 1 : 0);
@@ -233,11 +257,7 @@ export function nextTacticalAction(state: BattleState): Action | null {
         // Creep cover to cover, bounding forward one hop at a time.
         positional += EXPLORE_COVER * coverAt(pos);
       }
-      if (allies.length) {
-        const mx = allies.reduce((n, a) => n + a.pos.x, 0) / allies.length;
-        const my = allies.reduce((n, a) => n + a.pos.y, 0) / allies.length;
-        positional -= COHESION_W * Math.max(0, Math.hypot(mx - pos.x, my - pos.y) - COHESION_SLACK);
-      }
+      if (allies.length) positional -= COHESION_W * Math.max(0, cohesionDist(pos) - COHESION_SLACK);
       const finish = (finalValue: number, exposure: number, first: Action | null, w = 1) => {
         const wExpo = engaged ? W_EXPO : W_EXPO * 0.4;
         const total = finalValue * w - wExpo * danger(exposure) + positional - wakeCost;
@@ -280,12 +300,10 @@ export function nextTacticalAction(state: BattleState): Action | null {
       if (!hunting2 && DASH_WHEN_EXPLORING) {
         for (const t of getReachableTiles(state, s.id, 2)) {
           if (t.apCost !== 2) continue;
-          const mx = allies.length ? allies.reduce((n, a) => n + a.pos.x, 0) / allies.length : t.x;
-          const my = allies.length ? allies.reduce((n, a) => n + a.pos.y, 0) / allies.length : t.y;
           const score =
             -EXPLORE_W * frontierAt(t) +
             EXPLORE_COVER * coverAt(t) -
-            COHESION_W * Math.max(0, Math.hypot(mx - t.x, my - t.y) - COHESION_SLACK) -
+            (allies.length ? COHESION_W * Math.max(0, cohesionDist(t) - COHESION_SLACK) : 0) -
             DASH_COST;
           consider(score, { type: 'dash', unitId: s.id, to: { x: t.x, y: t.y } });
         }

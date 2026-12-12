@@ -42,12 +42,13 @@ export function buildShieldShell(kind: 'small' | 'tall'): Group {
   front.side = FrontSide;
   front.userData.glow = true;
   const geo = new SphereGeometry(1, 48, 32);
-  const sx = kind === 'tall' ? 0.88 : 0.95;
-  const sy = kind === 'tall' ? 1.2 : 0.92;
+  // Sized to the world scale (soldier ~0.95 tile, warden ~1.2; mote and skitter under 1 tile).
+  const sx = kind === 'tall' ? 0.62 : 0.72;
+  const sy = kind === 'tall' ? 0.76 : 0.5;
   for (const mm of [mat, front]) {
     const mesh = new Mesh(geo, mm);
     mesh.scale.set(sx, sy, sx);
-    mesh.position.y = kind === 'tall' ? 1.2 : 0.82;
+    mesh.position.y = kind === 'tall' ? 0.74 : 0.42;
     g.add(mesh);
   }
   return g;

@@ -107,7 +107,8 @@ export function resolveSurfaces(
       const c = ov(x, y);
       let s: Surface;
       const role = roles?.[y]?.[x];
-      if (role) s = role === 'wall' ? 'wall' : role === 'window' ? 'window' : 'floor';
+      if (role)
+        s = role === 'wall' || role === 'inner' ? 'wall' : role === 'window' ? 'window' : 'floor';
       else if (c === '=') s = 'road';
       else if (c === 'p') s = 'lot';
       else if (c === 'd') s = 'dust';
@@ -139,11 +140,17 @@ export function roadAxis(
   const hz = r(x - 1, y) || r(x + 1, y);
   const vt = r(x, y - 1) || r(x, y + 1);
   if (hz && vt) {
-    // A 2-wide street is two parallel rows, not a crossing: look at the long axis.
-    const runH = (r(x - 1, y) ? 1 : 0) + (r(x + 1, y) ? 1 : 0);
-    const runV = (r(x, y - 1) ? 1 : 0) + (r(x, y + 1) ? 1 : 0);
-    if (runH === 2 && runV === 1 && (r(x - 2, y) || r(x + 2, y))) return 'h';
-    if (runV === 2 && runH === 1 && (r(x, y - 2) || r(x, y + 2))) return 'v';
+    // A wide street is several parallel rows, not a crossing: compare the road run through the tile
+    // along each axis (a crossing is long both ways; a street is at most 5 wide).
+    const run = (dx: number, dy: number): number => {
+      let n = 1;
+      for (let k = 1; k <= 16 && r(x + dx * k, y + dy * k); k++) n++;
+      for (let k = 1; k <= 16 && r(x - dx * k, y - dy * k); k++) n++;
+      return n;
+    };
+    const rh = run(1, 0);
+    const rv = run(0, 1);
+    if (Math.min(rh, rv) <= 5) return rh >= rv ? 'h' : 'v';
     return 'x';
   }
   return vt && !hz ? 'v' : 'h';
@@ -188,7 +195,25 @@ export function buildingTag(
   y: number,
 ): string {
   const s = surf[y]?.[x];
-  if (s === 'wall') return `w${buildingMask(surf, x, y)}`;
+  if (s === 'wall') {
+    const mask = buildingMask(surf, x, y);
+    // A wall with a building tile on all four sides is an inner wall: a single slab on the sides facing the
+    // rooms to its +x / +y, so runs of inner wall read as one wall rather than a hollow box.
+    if (mask === 15) {
+      const solid = (xx: number, yy: number) =>
+        surf[yy]?.[xx] === 'wall' || surf[yy]?.[xx] === 'window';
+      let m = 15;
+      if (!solid(x + 1, y)) m &= ~2;
+      if (!solid(x, y + 1)) m &= ~4;
+      // A junction with walls on its +x / +y sides still needs a face on the room side.
+      if (m === 15) {
+        if (!solid(x, y - 1)) m &= ~1;
+        if (!solid(x - 1, y)) m &= ~8;
+      }
+      return `w${m}`;
+    }
+    return `w${mask}`;
+  }
   if (s === 'window') return `n${buildingMask(surf, x, y)}`;
   if (s === 'floor' && (type === 'half' || type === 'full' || type === 'destructible')) return 'c';
   return '';

@@ -40,6 +40,10 @@ import { at, box, cyl, lathe, rock, shell, sphere } from './models/prims';
 import { KS, gameMats, kitDecor, kitFull, kitHalf } from './kit/gameKit';
 import { decalMaterial, wornTexture } from './kit/decals';
 
+/** The title is staged in its own larger world: kit pieces and soldiers keep the size they had before the battle world rescale. */
+const TK = 0.62 / KS;
+const TITLE_UNIT_SCALE = 0.85;
+
 /** Canonical render size per class label (the backdrop uses object-fit: cover to fit any aspect). */
 export function titleSize(cls: string): { w: number; h: number } {
   const [orient, bucket] = cls.split('-');
@@ -669,7 +673,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   ];
   furniture.forEach(([k, u, d], i) => {
     const o = kitDecor(k as never, i + 3, true);
-    o.scale.setScalar(1.25);
+    o.scale.setScalar(1.25 * TK);
     P(o, u, 0.05, d);
     o.rotation.y = i * 0.7;
     scene.add(o);
@@ -680,7 +684,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     [portrait ? 12 : 18, 17.8],
   ] as const) {
     const l = kitDecor('lamp', 9, true);
-    l.scale.setScalar(1.5);
+    l.scale.setScalar(1.5 * TK);
     P(l, u, 0.05, d);
     l.rotation.y = Math.PI;
     scene.add(l);
@@ -691,12 +695,12 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   // Colony buildings along the far side, one of them torn open and burning.
   const hutG = kitFull(1, 'other', true);
   P(hutG, portrait ? -4 : -12, 0.05, 24);
-  hutG.scale.setScalar(2.6);
+  hutG.scale.setScalar(2.6 * TK);
   hutG.rotation.y = 0.9;
   scene.add(hutG);
   const burning = kitFull(2, 'other', true);
   P(burning, portrait ? 8 : 24, 0.05, 25);
-  burning.scale.setScalar(2.6);
+  burning.scale.setScalar(2.6 * TK);
   burning.rotation.y = -0.4;
   scene.add(burning);
   const fireGlow = new PointLight(0xff7a2a, 160, 26, 2);
@@ -705,12 +709,12 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   scene.add(buildSmoke(X(portrait ? 8 : 24), 24.5, 38, 9, 7));
   const cont = kitFull(0, 'other', true);
   P(cont, 14.5, 0.05, 22);
-  cont.scale.setScalar(2.4);
+  cont.scale.setScalar(2.4 * TK);
   cont.rotation.y = -0.4;
   scene.add(cont);
   const cont2 = kitFull(0, 'other', false);
   P(cont2, 17.4, 0.05, 23.5);
-  cont2.scale.setScalar(2.4);
+  cont2.scale.setScalar(2.4 * TK);
   cont2.rotation.y = -0.55;
   scene.add(cont2);
   const dishG = dish(lib);
@@ -720,12 +724,12 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   // Vehicles on the road behind the squad: a box truck, and a wrecked car still burning.
   const truckG = kitFull(2, 'road', true);
   P(truckG, portrait ? 4.6 : 9.2, 0, 14.8);
-  truckG.scale.setScalar(2.0);
+  truckG.scale.setScalar(2.0 * TK);
   truckG.rotation.y = 0.18;
   scene.add(truckG);
   const wreck = kitHalf(2, 'road', true);
   P(wreck, portrait ? -4 : -3.5, 0, 15.2);
-  wreck.scale.setScalar(2.6);
+  wreck.scale.setScalar(2.6 * TK);
   wreck.rotation.y = 0.6;
   scene.add(wreck);
   const carFire = new PointLight(0xff8a30, 60, 14, 2);
@@ -734,7 +738,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   // Fuel drums and crates by the truck.
   const stash = kitHalf(1, 'other', true);
   P(stash, portrait ? 2.2 : 6.3, 0.05, 8.2);
-  stash.scale.setScalar(1.5);
+  stash.scale.setScalar(1.5 * TK);
   stash.rotation.y = 0.7;
   scene.add(stash);
 
@@ -742,7 +746,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   const bagWall = (u: number, d: number, ry: number, sc = 1.5): void => {
     const c = kitHalf(0, 'other', true);
     P(c, u, 0.05, d);
-    c.scale.setScalar(sc);
+    c.scale.set(sc * TK, sc * TK * 0.62, sc * TK);
     c.rotation.y = ry;
     scene.add(c);
   };
@@ -763,7 +767,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   ];
   const poses: ('idle' | 'aim')[] = ['idle', 'idle', 'aim', 'idle'];
   classes.forEach((c, i) => {
-    const m = makeUnit(c);
+    const m = makeUnit(c, TITLE_UNIT_SCALE);
     m.pose(poses[i] as 'idle' | 'aim');
     const g = new Group();
     g.add(m.root);

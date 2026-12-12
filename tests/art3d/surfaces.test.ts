@@ -25,10 +25,13 @@ describe('ground surfaces', () => {
   it('resolves a surface for every tile, with streets where the overlay says so', () => {
     expect(surf.length).toBe(grid.height);
     for (const row of surf) expect(row.length).toBe(grid.width);
-    expect(surf[8]?.every((s) => s === 'road')).toBe(true);
-    expect(surf[15]?.[3]).toBe('road');
-    expect(roadAxis(surf, 3, 8)).toBe('h');
-    expect(roadAxis(surf, 6, 3)).toBe('v');
+    expect(surf[19]?.every((s) => s === 'road')).toBe(true);
+    expect(surf[30]?.[20]).toBe('road');
+    expect(surf[30]?.[3]).not.toBe('road');
+    // A four-wide avenue is a street along its length, not a crossing; where two avenues meet it is a crossing.
+    expect(roadAxis(surf, 6, 19)).toBe('h');
+    expect(roadAxis(surf, 20, 32)).toBe('v');
+    expect(roadAxis(surf, 20, 19)).toBe('x');
   });
 
   it('puts sidewalks beside roads and buildings when no overlay is given', () => {

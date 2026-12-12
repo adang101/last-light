@@ -2,7 +2,8 @@
  * The kit as the game uses it: cover and street furniture sized for a one-tile footprint, built from the
  * showcase's props (xcomProps / props) with the small-texture material set. Everything returns a Group
  * on the ground (y = 0) centred on a 1x1 tile; the kit is authored in metres, so groups are scaled by
- * KS (game units per metre: a soldier is ~1.18 units, so one tile is ~1.6 m).
+ * KS (game units per metre). World scale: one tile is 2 m, so a 1.8 m soldier is ~0.9 tile tall, a crate
+ * (0.9 m) ~0.45 tile, half cover ~1 m, a building storey 3.2 m = 1.6 tiles.
  */
 import * as THREE from 'three';
 import { Builder, cyl, extrude, glow, plain, rbox } from './builder';
@@ -29,7 +30,7 @@ import { alienPlant, bush, debris } from './props';
 import { mulberry32 } from './noise';
 
 /** Game units per metre. */
-export const KS = 0.62;
+export const KS = 0.5;
 /** Texture quality for the game's bake budget (1 = showcase). */
 export const KIT_Q = 0.25;
 
@@ -68,41 +69,42 @@ function cone(b: Builder, m: Mats, x: number, z: number): void {
 
 function jersey(m: Mats): THREE.Group {
   const b = new Builder();
-  jerseyBarrier(b, m, 0, 0, 0, 1.52);
+  jerseyBarrier(b, m, 0, 0, 0, 1.9);
   // Hazard stripes on the face and a couple of cones.
   for (let i = 0; i < 4; i++)
-    b.box(m.yellowPaint, 0.18, 0.12, 0.012, M(-0.56 + i * 0.37, 0.5, 0.17, 0, -0.17), 0.002);
-  cone(b, m, -0.7, 0.62);
-  cone(b, m, 0.5, -0.66);
+    b.box(m.yellowPaint, 0.2, 0.13, 0.012, M(-0.7 + i * 0.46, 0.5, 0.17, 0, -0.17), 0.002);
+  cone(b, m, -0.85, 0.7);
+  cone(b, m, 0.65, -0.72);
   return finish(b);
 }
 
 function sandbagWall(m: Mats): THREE.Group {
   const b = new Builder();
-  sandbags(b, 0, -0.2, 0, 4, 3);
-  sandbags(b, 0.05, 0.12, 0, 3, 3);
-  sandbags(b, 0.62, 0.5, Math.PI / 2, 2, 2);
-  b.box(m.frame, 0.25, 0.12, 0.12, M(-0.45, 0.88, -0.1, 0.4), 0.02);
+  // About a metre high (five courses): half cover, half a soldier-and-a-bit.
+  sandbags(b, 0, -0.3, 0, 5, 4);
+  sandbags(b, 0.05, 0.1, 0, 4, 3);
+  sandbags(b, 0.75, 0.5, Math.PI / 2, 3, 2);
+  b.box(m.frame, 0.25, 0.12, 0.12, M(-0.5, 1.02, -0.2, 0.4), 0.02);
   return finish(b);
 }
 
 function cratesAndBarrel(m: Mats): THREE.Group {
   const b = new Builder();
-  crate(b, m, -0.25, 0, -0.2, 0.9, 0.15, 0);
-  crate(b, m, -0.2, 0.9, -0.15, 0.55, 0.5, 2);
-  crate(b, m, 0.4, 0, 0.35, 0.65, -0.3, 1);
-  barrel(b, m, 0.55, 0, -0.45, m.barrelOlive);
+  crate(b, m, -0.35, 0, -0.3, 0.9, 0.15, 0);
+  crate(b, m, -0.3, 0.9, -0.25, 0.55, 0.5, 2);
+  crate(b, m, 0.5, 0, 0.45, 0.7, -0.3, 1);
+  barrel(b, m, 0.7, 0, -0.6, m.barrelOlive);
   return finish(b);
 }
 
 function blockWall(m: Mats, seed: number): THREE.Group {
   const b = new Builder();
-  b.box(m.concrete, 1.5, 0.82, 0.55, M(0, 0.41, 0), 0.03);
-  b.box(m.sidewalk, 1.58, 0.07, 0.62, M(0, 0.86, 0), 0.02);
-  b.box(m.panelDark, 1.2, 0.05, 0.02, M(0, 0.5, 0.28), 0.005);
+  b.box(m.concrete, 1.9, 1.0, 0.6, M(0, 0.5, 0), 0.03);
+  b.box(m.sidewalk, 1.98, 0.07, 0.68, M(0, 1.04, 0), 0.02);
+  b.box(m.panelDark, 1.5, 0.05, 0.02, M(0, 0.6, 0.3), 0.005);
   const g = finish(b);
   const p = alienPlant(seed, 0.55);
-  p.position.set(-0.3 * KS, 0.89 * KS, 0);
+  p.position.set(-0.4 * KS, 1.07 * KS, 0);
   g.add(scaled(p));
   return g;
 }
@@ -110,7 +112,7 @@ function blockWall(m: Mats, seed: number): THREE.Group {
 function compactCar(m: Mats, wreck: boolean, color: number): THREE.Group {
   const b = new Builder();
   carFn(b, m, wreck ? 'wreck' : 'sedan', color, 0, 0, 0);
-  return finish(b, 0.3);
+  return finish(b, 0.36);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -120,9 +122,9 @@ function compactCar(m: Mats, wreck: boolean, color: number): THREE.Group {
 /** A prefab cargo module: corrugated shell, corner posts, locking bars on the door end. */
 function cargoModule(m: Mats, tint: THREE.Material, seed: number): THREE.Group {
   const b = new Builder();
-  const H = 2.1;
-  const W = 1.5;
-  const L = 1.56;
+  const H = 2.5;
+  const W = 1.9;
+  const L = 1.95;
   b.box(tint, W, H, L, M(0, H / 2 + 0.06, 0), 0.03);
   b.box(m.frame, W + 0.04, 0.12, L + 0.04, M(0, 0.06, 0), 0.01);
   for (const sx of [-1, 1])
@@ -144,13 +146,13 @@ function cargoModule(m: Mats, tint: THREE.Material, seed: number): THREE.Group {
   }
   b.box(m.frame, 0.03, H - 0.2, 0.02, M(0, H / 2 + 0.06, L / 2 + 0.015), 0.002);
   // A stencilled stripe and a rusty patch.
-  b.box(m.whitePaint, 0.7, 0.16, 0.012, M(0.1, 1.55, -L / 2 - 0.012), 0.002);
+  b.box(m.whitePaint, 0.8, 0.18, 0.012, M(0.1, 1.85, -L / 2 - 0.012), 0.002);
   b.box(
     m.rust,
-    0.4,
     0.5,
+    0.6,
     0.012,
-    M(-0.4 + (seed % 3) * 0.3, 0.7, W / 2 + 0.015, Math.PI / 2),
+    M(-0.5 + (seed % 3) * 0.35, 0.8, W / 2 + 0.015, Math.PI / 2),
     0.002,
   );
   const g = finish(b);
@@ -160,19 +162,19 @@ function cargoModule(m: Mats, tint: THREE.Material, seed: number): THREE.Group {
 /** A prefab colony module: plaster walls with windows and a door, parapet roof, rooftop units. */
 function module_(m: Mats, tone: number, shop: boolean): THREE.Group {
   const b = new Builder();
-  const s = 1.58;
-  const h = 2.3;
-  const t = 0.14;
+  const s = 1.96;
+  const h = 3.1;
+  const t = 0.16;
   const x0 = -s / 2;
   const mat = tone === 0 ? m.plasterCream : tone === 1 ? m.plasterTeal : m.brick;
   b.box(m.concrete, s + 0.04, 0.16, s + 0.04, M(0, 0.08, 0), 0.01);
   const ops = (door: boolean, k: number) => {
-    const o = [{ a: 0.22 + k * 0.05, b: 0.74 + k * 0.05, v0: 0.9, v1: 1.8, glass: true }];
-    o.push({ a: 0.92, b: 1.4, v0: 0.9, v1: 1.8, glass: true });
+    const o = [{ a: 0.28 + k * 0.06, b: 0.92 + k * 0.06, v0: 1.15, v1: 2.25, glass: true }];
+    o.push({ a: 1.15, b: 1.75, v0: 1.15, v1: 2.25, glass: true });
     if (door) {
       o.length = 0;
-      o.push({ a: 0.18, b: 0.78, v0: 0, v1: 2.0, glass: false } as never);
-      o.push({ a: 1.0, b: 1.42, v0: 0.95, v1: 1.75, glass: true });
+      o.push({ a: 0.22, b: 0.97, v0: 0, v1: 2.15, glass: false } as never);
+      o.push({ a: 1.25, b: 1.78, v0: 1.2, v1: 2.2, glass: true });
     }
     return o;
   };
@@ -186,13 +188,13 @@ function module_(m: Mats, tone: number, shop: boolean): THREE.Group {
   b.box(m.trim, s + 0.12, 0.14, 0.14, M(0, h + 0.1, -s / 2), 0.01);
   b.box(m.trim, 0.14, 0.14, s + 0.12, M(s / 2, h + 0.1, 0), 0.01);
   b.box(m.trim, 0.14, 0.14, s + 0.12, M(-s / 2, h + 0.1, 0), 0.01);
-  b.box(m.panelDark, s + 0.1, 0.3, 0.1, M(0, 0.32, s / 2 + 0.03), 0.01);
-  acUnit(b, m, 0.35, h + 0.08, -0.3, 0.3);
-  b.box(m.steel, 0.3, 0.3, 0.3, M(-0.4, h + 0.23, -0.35, 0.5), 0.02);
+  b.box(m.panelDark, s + 0.1, 0.34, 0.1, M(0, 0.34, s / 2 + 0.03), 0.01);
+  acUnit(b, m, 0.4, h + 0.08, -0.4, 0.3);
+  b.box(m.steel, 0.3, 0.3, 0.3, M(-0.5, h + 0.23, -0.45, 0.5), 0.02);
   // Interior lamps seen through the glass.
-  b.box(m.warm, 0.2, 0.3, 0.02, M(-0.5, 1.45, s / 2 - 0.15), 0.004);
-  b.box(m.warm, 0.02, 0.3, 0.2, M(-s / 2 + 0.15, 1.45, 0.3), 0.004);
-  if (shop) awning(b, m, -0.45, 2.05, s / 2 + 0.2, 1.0, 0.45, true);
+  b.box(m.warm, 0.24, 0.36, 0.02, M(-0.55, 1.75, s / 2 - 0.15), 0.004);
+  b.box(m.warm, 0.02, 0.36, 0.24, M(-s / 2 + 0.15, 1.75, 0.35), 0.004);
+  if (shop) awning(b, m, -0.55, 2.55, s / 2 + 0.25, 1.2, 0.5, true);
   return finish(b);
 }
 
@@ -200,34 +202,34 @@ function module_(m: Mats, tone: number, shop: boolean): THREE.Group {
 function wreckedModule(m: Mats, brick: boolean): THREE.Group {
   const b = new Builder();
   const wallMat = brick ? m.brick : m.plasterCream;
-  const s = 1.58;
-  const h = 2.3;
-  const t = 0.14;
+  const s = 1.96;
+  const h = 3.1;
+  const t = 0.16;
   const x0 = -s / 2;
   b.box(m.concrete, s + 0.04, 0.16, s + 0.04, M(0, 0.08, 0), 0.01);
   b.box(m.wood, s - 0.3, 0.03, s - 0.3, M(0, 0.18, 0), 0.002);
   wall(b, wallMat, m, [x0, -s / 2], 'x', s, 0.16, h - 0.16, t, [
-    { a: 0.5, b: 1.1, v0: 0.9, v1: 1.8, glass: true },
+    { a: 0.6, b: 1.35, v0: 1.15, v1: 2.25, glass: true },
   ]);
   wall(b, wallMat, m, [x0, -s / 2], 'z', s, 0.16, h - 0.16, t, [
-    { a: 0.5, b: 1.1, v0: 0.9, v1: 1.8, glass: true },
+    { a: 0.6, b: 1.35, v0: 1.15, v1: 2.25, glass: true },
   ]);
   // The two near walls are low and jagged: a front wall half height, a side wall with a gap.
-  wall(b, wallMat, m, [x0, s / 2], 'x', s, 0.16, 1.15, t, [
-    { a: 0.3, b: 0.8, v0: 0.9, v1: 1.15, glass: false, frame: false },
+  wall(b, wallMat, m, [x0, s / 2], 'x', s, 0.16, 1.5, t, [
+    { a: 0.4, b: 1.0, v0: 1.1, v1: 1.5, glass: false, frame: false },
   ]);
-  wall(b, wallMat, m, [s / 2, -s / 2], 'z', 0.9, 0.16, h - 0.16, t, [
-    { a: 0.3, b: 0.7, v0: 0.9, v1: 1.8, glass: true },
+  wall(b, wallMat, m, [s / 2, -s / 2], 'z', 1.1, 0.16, h - 0.16, t, [
+    { a: 0.35, b: 0.85, v0: 1.15, v1: 2.25, glass: true },
   ]);
-  wall(b, wallMat, m, [s / 2, 0.4], 'z', 0.78, 0.16, 0.9, t, []);
+  wall(b, wallMat, m, [s / 2, 0.6], 'z', 0.98, 0.16, 1.2, t, []);
   // Partial roof over the back half only.
-  b.box(m.roof, s - 0.1, 0.12, 0.8, M(0, h + 0.02, -0.38), 0.01);
+  b.box(m.roof, s - 0.1, 0.12, 1.0, M(0, h + 0.02, -0.48), 0.01);
   b.box(m.trim, s + 0.12, 0.14, 0.14, M(0, h + 0.1, -s / 2), 0.01);
   // Interior: sofa, table, a lamp glowing warm.
-  b.box(m.fabricB, 0.7, 0.28, 0.3, M(-0.2, 0.34, -0.2), 0.05);
-  b.box(m.fabricB, 0.7, 0.3, 0.08, M(-0.2, 0.55, -0.36), 0.03);
-  b.box(m.woodDark, 0.3, 0.22, 0.3, M(0.35, 0.3, 0.15, 0.5), 0.02);
-  b.box(m.warm, 0.14, 0.14, 0.14, M(0.35, 0.5, 0.15), 0.02);
+  b.box(m.fabricB, 0.9, 0.4, 0.4, M(-0.25, 0.38, -0.3), 0.05);
+  b.box(m.fabricB, 0.9, 0.4, 0.1, M(-0.25, 0.7, -0.5), 0.03);
+  b.box(m.woodDark, 0.4, 0.4, 0.4, M(0.45, 0.4, 0.2, 0.5), 0.02);
+  b.box(m.warm, 0.16, 0.16, 0.16, M(0.45, 0.68, 0.2), 0.02);
   // Rubble out front.
   const R = mulberry32(5);
   for (let i = 0; i < 6; i++)
@@ -236,7 +238,7 @@ function wreckedModule(m: Mats, brick: boolean): THREE.Group {
       0.15 + R() * 0.2,
       0.1 + R() * 0.12,
       0.15 + R() * 0.15,
-      M(-0.5 + R() * 1.1, 0.12, 0.62 + R() * 0.2, R() * 3, R() * 0.5, R() * 0.5),
+      M(-0.6 + R() * 1.3, 0.12, 0.78 + R() * 0.2, R() * 3, R() * 0.5, R() * 0.5),
       0.02,
     );
   return finish(b);
@@ -280,7 +282,7 @@ function boxTruck(m: Mats, style: number): THREE.Group {
   // Roof vent and a mirror.
   b.box(m.steel, 0.5, 0.12, 0.5, M(-0.4, 2.34, 0.1), 0.02);
   for (const sg of [-1, 1]) b.box(m.frame, 0.1, 0.3, 0.06, M(1.0, 1.4, sg * (W / 2 + 0.1)), 0.01);
-  return finish(b);
+  return finish(b, KS * 1.12);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -289,13 +291,13 @@ function boxTruck(m: Mats, style: number): THREE.Group {
 
 function fuelStack(m: Mats, v: number): THREE.Group {
   const b = new Builder();
-  b.box(m.woodDark, 1.2, 0.12, 1.2, M(0, 0.06, 0, 0.2 + v * 0.3), 0.01);
-  barrel(b, m, -0.3, 0.12, 0.25, m.red);
-  barrel(b, m, 0.3, 0.12, 0.3, m.barrelOlive);
-  barrel(b, m, 0.0, 0.12, -0.35, m.barrelGrey);
-  barrel(b, m, -0.4, 0.12, -0.3, m.panelDark);
+  b.box(m.woodDark, 1.6, 0.12, 1.6, M(0, 0.06, 0, 0.2 + v * 0.3), 0.01);
+  barrel(b, m, -0.4, 0.12, 0.35, m.red);
+  barrel(b, m, 0.4, 0.12, 0.4, m.barrelOlive);
+  barrel(b, m, 0.0, 0.12, -0.45, m.barrelGrey);
+  barrel(b, m, -0.55, 0.12, -0.4, m.panelDark);
   b.add(m.red, cyl(0.28, 0.28, 0.85, 20), M(0.05, 1.15, 0.0, 0.5, 0, Math.PI / 2));
-  b.box(m.yellowPaint, 0.34, 0.2, 0.012, M(0.3, 0.55, 0.59), 0.002);
+  b.box(m.yellowPaint, 0.34, 0.2, 0.012, M(0.4, 0.55, 0.79), 0.002);
   return finish(b);
 }
 
@@ -353,11 +355,11 @@ export function kitDestructible(variant: number): THREE.Group {
 
 /** One tile in metres, so neighbouring pieces meet exactly. */
 const TILE_M = 1 / KS;
-/** Low wall height (m): about a soldier's chest, so units inside and behind stay visible. */
-const LOW_H = 1.35;
-/** Eaves height (m). */
-const EAVES_H = 2.35;
-const WALL_T = 0.42;
+/** Low wall height (m): about a soldier's waist-to-chest (0.6 tile, soldier ~0.95), so units inside and behind stay visible. */
+const LOW_H = 1.2;
+/** Eaves height (m): one storey is 3.2 m = 1.6 tiles. */
+const EAVES_H = 3.2;
+const WALL_T = 0.4;
 /** Side bits of a building tile mask: 1 = -z (north), 2 = +x, 4 = +z, 8 = -x. */
 const SIDES: { bit: number; axis: 'x' | 'z'; sign: -1 | 1 }[] = [
   { bit: 1, axis: 'x', sign: -1 },
@@ -394,7 +396,7 @@ export function kitBuildingWall(mask: number, window: boolean): THREE.Group {
   const sides = outerSides(mask);
   for (const sd of sides) {
     const ops: Opening[] = window
-      ? [{ a: 0.26, b: TILE_M - 0.26, v0: 0.5, v1: 1.05, glass: false }]
+      ? [{ a: 0.3, b: TILE_M - 0.3, v0: 0.45, v1: 0.95, glass: false }]
       : [];
     sideWall(b, m, m.bldgWall, sd, 0, LOW_H, ops);
     // Capping trim, and a darker plinth.
@@ -413,16 +415,16 @@ export function kitBuildingCrate(variant: number): THREE.Group {
   const m = gameMats();
   const b = new Builder();
   if (variant % 2 === 0) {
-    crate(b, m, -0.25, 0, -0.2, 0.9, 0.15, 0);
-    crate(b, m, -0.2, 0.9, -0.15, 0.55, 0.5, 2);
-    crate(b, m, 0.4, 0, 0.35, 0.65, -0.3, 1);
+    crate(b, m, -0.35, 0, -0.3, 0.9, 0.15, 0);
+    crate(b, m, -0.3, 0.9, -0.25, 0.55, 0.5, 2);
+    crate(b, m, 0.5, 0, 0.45, 0.7, -0.3, 1);
   } else {
-    b.box(m.woodDark, 1.2, 0.09, 0.7, M(0, 0.8, 0), 0.02);
+    b.box(m.woodDark, 1.5, 0.09, 0.85, M(0, 0.9, 0), 0.02);
     for (const sx of [-1, 1])
       for (const sz of [-1, 1])
-        b.box(m.frame, 0.08, 0.8, 0.08, M(sx * 0.52, 0.4, sz * 0.27), 0.005);
-    crate(b, m, -0.3, 0.85, 0, 0.35, 0.3, 3);
-    b.box(m.fabricC, 0.32, 0.2, 0.22, M(0.3, 0.95, 0.05, 0.4), 0.03);
+        b.box(m.frame, 0.08, 0.9, 0.08, M(sx * 0.66, 0.45, sz * 0.34), 0.005);
+    crate(b, m, -0.4, 0.95, 0, 0.35, 0.3, 3);
+    b.box(m.fabricC, 0.36, 0.22, 0.26, M(0.4, 1.06, 0.05, 0.4), 0.03);
   }
   return finish(b);
 }
@@ -545,19 +547,19 @@ export function kitDecor(kind: Decor, seed: number, lit = true): THREE.Group {
       return finish(b);
     case 'bollards':
       for (let i = -1; i <= 1; i++) {
-        b.add(m.panelDark, cyl(0.1, 0.1, 0.85, 12), M(i * 0.5, 0.425, 0));
-        b.add(m.yellowPaint, cyl(0.105, 0.105, 0.08, 12), M(i * 0.5, 0.78, 0));
+        b.add(m.panelDark, cyl(0.1, 0.1, 0.85, 12), M(i * 0.65, 0.425, 0));
+        b.add(m.yellowPaint, cyl(0.105, 0.105, 0.08, 12), M(i * 0.65, 0.78, 0));
       }
       return finish(b);
     case 'lamp':
       streetLamp(b, m, 0, 0, 0, 5.2, lit);
       return finish(b);
     case 'planter': {
-      b.box(m.concrete, 1.3, 0.55, 0.6, M(0, 0.28, 0), 0.04);
-      b.box(plain(0x2a1f18, 1), 1.15, 0.06, 0.45, M(0, 0.57, 0), 0.01);
+      b.box(m.concrete, 1.7, 0.7, 0.75, M(0, 0.35, 0), 0.04);
+      b.box(plain(0x2a1f18, 1), 1.5, 0.06, 0.58, M(0, 0.72, 0), 0.01);
       const g = finish(b);
       const p = alienPlant(seed, 0.5);
-      p.position.set(0, 0.58 * KS, 0);
+      p.position.set(0, 0.73 * KS, 0);
       g.add(scaled(p));
       return g;
     }
@@ -574,19 +576,19 @@ export function kitDecor(kind: Decor, seed: number, lit = true): THREE.Group {
     }
     case 'debris': {
       const g = new THREE.Group();
-      g.add(scaled(debris(seed, 6, 1.2, m.concrete)));
+      g.add(scaled(debris(seed, 6, 1.6, m.concrete)));
       return g;
     }
     case 'fence': {
       const g = new THREE.Group();
-      const f = chainFence(1.55, 1.7, true);
-      f.position.x = -0.775;
+      const f = chainFence(1.95, 1.7, true);
+      f.position.x = -0.975;
       g.add(scaled(f));
       return g;
     }
     case 'crate':
-      crate(b, m, 0, 0, 0, 0.7, 0.3, 0);
-      crate(b, m, 0.55, 0, 0.25, 0.5, 0.9, 1);
+      crate(b, m, -0.1, 0, -0.1, 0.8, 0.3, 0);
+      crate(b, m, 0.7, 0, 0.3, 0.55, 0.9, 1);
       return finish(b);
   }
 }

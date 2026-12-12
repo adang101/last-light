@@ -4,7 +4,8 @@
  * barriers and wrecked cars on the street); full cover is tall (cargo modules, prefab colony
  * buildings, a torn-open module with its interior showing, box trucks on the street); destructible
  * cover is a fuel-drum stack. Every builder returns a Group on the ground (y = 0) centred on a 1x1
- * tile. Heights follow iso.tileHeight via LEVEL_H: half ~0.5 level, full 1.2 to 1.4 levels.
+ * tile. World scale: a tile is 2 m (KS = 0.5 units per metre), half cover is ~1 m (0.5 tile), full cover 1.2+ tiles,
+ * a walk-in storey 1.6 tiles.
  */
 import { Group } from 'three';
 import type { TileType } from '../../../shared/battle';
