@@ -24,7 +24,12 @@ export function makeVaelUnit(kind: VaelKind): VaelUnit {
   const pose = (p: VaelPose): void => {
     form.root.position.set(0, 0, 0);
     form.pose(p);
-    if (p === 'downed') layOnGround(root, form.root);
+    if (p === 'downed') {
+      layOnGround(root, form.root);
+      // Extruded plates have loose bounding boxes, so settle on the exact vertex extent.
+      root.updateMatrixWorld(true);
+      form.root.position.y -= new THREE.Box3().setFromObject(root, true).min.y;
+    }
   };
   pose('idle');
   return { root, pose };

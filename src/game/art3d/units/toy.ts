@@ -10,15 +10,15 @@ export type V3 = [number, number, number];
 const geos = new Map<string, THREE.BufferGeometry>();
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 
-/** Flat painted material (roughness 0.6). `glow` adds a self-lit tint for visors, eyes and seams. */
-export function toy(color: number, glow = 0, rough = 0.6): THREE.MeshStandardMaterial {
-  const key = `${color}|${glow}|${rough}`;
+/** Flat painted material (roughness 0.6). `glow` adds a self-lit tint for visors, eyes and seams; `metal` for gun steel. */
+export function toy(color: number, glow = 0, rough = 0.6, metal = 0): THREE.MeshStandardMaterial {
+  const key = `${color}|${glow}|${rough}|${metal}`;
   let m = mats.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
       color: glow > 0 ? new THREE.Color(color).multiplyScalar(0.35) : color,
       roughness: rough,
-      metalness: 0,
+      metalness: metal,
       emissive: glow > 0 ? color : 0x000000,
       emissiveIntensity: glow,
     });
@@ -33,8 +33,9 @@ export function blockGeo(w: number, h: number, d: number, bevel = 0.035): THREE.
   const key = `${w}|${h}|${d}|${bevel}`;
   let g = geos.get(key);
   if (!g) {
+    // bevel 0 gives a plain 12-triangle box for small fittings (pouches, buckles); bevelled boxes cost 108.
     const r = Math.min(bevel, Math.min(w, h, d) * 0.3);
-    g = new RoundedBoxGeometry(w, h, d, 1, r);
+    g = bevel <= 0 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, r);
     geos.set(key, g);
   }
   return g;

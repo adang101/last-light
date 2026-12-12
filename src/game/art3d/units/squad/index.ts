@@ -1,11 +1,16 @@
 /**
- * The human squad as toy figures: a chunky helmet with one wide visor band, a boxy torso, block limbs
- * and an oversized weapon. `makeSquadUnit(kind)` returns the idle / aim / downed poses the baker needs.
+ * The human squad as toy figures: a plated, visored soldier on a simple block body (see soldier.ts). `makeSquadUnit(kind)` returns the idle / aim / downed poses the baker needs.
  */
 import * as THREE from 'three';
 import type { ArtKind } from '../../../art/unitArt';
 import { layOnGround } from '../toy';
-import { buildSoldier, poseSoldier, type SquadClass, type UnitPose } from './soldier';
+import {
+  buildSoldier,
+  poseSoldier,
+  type SquadClass,
+  type SquadVariant,
+  type UnitPose,
+} from './soldier';
 
 export type { SquadClass, UnitPose };
 
@@ -26,7 +31,9 @@ export const SQUAD_CLASS: Record<string, SquadClass> = {
 
 export function makeSquadUnit(kind: ArtKind): SquadUnit {
   const cls = SQUAD_CLASS[kind] ?? 'rifleman';
-  const soldier = buildSoldier(cls);
+  const variant: SquadVariant =
+    kind === 'engineer' ? 'engineer' : kind === 'scout' ? 'scout' : 'base';
+  const soldier = buildSoldier(cls, variant);
   const root = new THREE.Group();
   root.add(soldier.root);
   const pose = (p: UnitPose): void => {
