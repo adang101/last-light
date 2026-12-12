@@ -121,6 +121,8 @@ A top bar is always visible with resource counts, the Threat meter, a notificati
 | Codex | Lore, enemy files, Wren's logs | Wren button |
 | Store | Cryo-stock, opt-in ad rewards, cosmetics | Top bar |
 
+**Unit overlays in battle.** Keep them minimal so the board stays clean. Each unit has one compact health strip directly above its head: thin pips, blue for the squad, red for the Vael, with a small shield segment when shielded. Class letters and names appear only for the selected or hovered unit and in the bottom panel, not over every unit. Status icons (overwatch, hunker, bleeding) are small single glyphs beside the strip. Overlays never stack into a tower over a crowd: when units are adjacent, strips stay small and do not overlap.
+
 **Onboarding: the first 30 minutes.** Each step teaches one thing, and nothing is locked behind reading text.
 
 1. **Prologue, The Last Burn (5 min):** watch the descent and pick which module to save. Teaches tapping and choices.
@@ -248,7 +250,7 @@ The planet is a **hex map of sectors**. Each sector is fogged, then scouted, the
 
 **Squads.** Up to six colonists plus one vehicle or drone. The six classes and two elite branches are set out under Military structure, classes and customization. Classes level up on a branching tree, XCOM-style, and each mission has a permanent chance of injury, trauma or death. Injured soldiers heal slowly in the medbay.
 
-**Tactical battle (optional, hand-played).** A 10 by 10 grid, 4 to 6 turns, two actions per unit, cover and flanking, shield-break then damage. Mobile-friendly: tap a unit, tap a tile, tap an ability. Any mission can be auto-resolved from squad strength, scouting intel and chosen doctrine.
+**Tactical battle (optional, hand-played).** A large generated map (see Procedural battle maps), two actions per unit, cover and flanking, shield-break then damage. Mobile-friendly: tap a unit, tap a tile, tap an ability. Any mission can be auto-resolved from squad strength, scouting intel and chosen doctrine.
 
 **Scouting matters.** Intel reveals enemy composition, hidden objectives and reinforcement timers. A well-scouted assault is much safer than a blind one, which gives scouts and drones a real job.
 
@@ -358,14 +360,16 @@ Players can **take over any mission by hand** as a tactical battle, which usuall
 
 ## Tactical battle rules
 
-Hand-played battles are turn-based squad fights on a grid, built to finish in 2 to 6 minutes on a phone and to pause at any turn.
+Hand-played battles are turn-based squad fights on a grid, built to finish in about 10 to 20 minutes and to pause and save at any turn, so a phone player can play one in several short sittings.
 
 **The battlefield**
 
-- Grids run from 10 by 10 (skirmish) to 14 by 14 (assault and set-piece).
+- Maps are large and unexplored: about 56 by 56 (skirmish) to about 64 by 64 (assault and set-piece), in the spirit of XCOM's large urban and wilderness maps, often with several areas joined by chokepoints. Pods sit 12 to 20 tiles apart, so the squad spends a few turns travelling and scouting between fights and each fight has room to spread out. The squad starts in a small cleared landing zone and everything else is under fog of war.
+- **Exploration.** The player does not know the layout, the objective's exact position or where the enemy is. The squad pushes into the fog, clearing ground area by area, and runs into pods it did not know were there. Explored ground stays revealed but dimmed; only what the squad can see right now shows live enemies.
+- Pods are placed out of sight of the landing zone and spread across the map (typically 5 to 8 on a skirmish map), some guarding objectives, some patrolling, some dormant until a noise or a seen soldier wakes them. Their number and composition are never shown before contact.
 - Tiles are open, half cover, full cover, high ground, hazard (fire, acid, Vael energy fields) or destructible.
 - Cover shows as shield icons on tile edges.
-- Soldiers see 8 tiles, Scouts 11. Enemies wait in groups (pods) that activate when first seen.
+- Soldiers see 8 tiles, Scouts 11. Enemies wait in groups (pods) that activate when first seen; on activation a pod scrambles to cover instead of taking a free shot (the XCOM "pod reveal").
 
 **Turn flow**
 
@@ -374,6 +378,8 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in 2 
 3. **Enemy phase:** every Vael unit acts, and overwatch fires as they move.
 4. **Environment phase:** fire spreads, reinforcements drop, timers tick.
 5. Repeat until the objective is met, the squad extracts, or everyone is down.
+
+**Range.** Almost every attack is ranged and needs line of sight. Each weapon has an ideal band in tiles: short 1 to 4 (SMGs, shotguns, Motes), medium 2 to 7 (rifles, machine guns, Skitters, Wardens), medium-long 3 to 9, long 4 to 12 (DMR) and very long 5 to 14 (anti-materiel rifle). Inside the band there is no penalty; closer costs 4 aim per tile and farther costs 5. The only melee weapon is the late Vanguard grav maul. Maps are sized so most fights open at 6 to 10 tiles.
 
 **Hit chance.** Hit % = Aim + range modifier − target Defense − cover (half 20, full 40) + 10 for high ground, kept between 5% and 95%. Flanked targets lose cover and give +25% crit chance. Hit and crit chances always show before firing.
 
@@ -413,13 +419,60 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in 2 
 - Walkers push forward and destroy cover.
 - Hierarchs stay back, buff allies and call reinforcements every 3 turns.
 - Higher difficulty makes enemies smarter, not just tougher.
+- Enemies focus-fire the soldier who is wounded, out of cover or already hit this phase. They weigh incoming fire and walk around overwatch lanes when they can (that caution fades after turn 5). Motes are expendable and care least.
+
+**Lethality and balance targets (tuned in M1).** Victories are hard fought: the player is expected to take losses for small gains. Soldiers are fragile (base HP 4 before armor: Rifleman 6, Marksman 6, Heavy 8, Medic 4) and accurate (Aim: Rifleman 82, Marksman 92, Heavy 77, Medic 72); Vael Aim is Mote 65, Skitter 75, Warden 80. Cover, flanking and overwatch decide fights. Automated bots check the targets: a careless squad wins under 10% of skirmishes, a competent one roughly 35–55%, and wins usually cost at least one downed or dead soldier. Maps may define reinforcement waves that drop in the environment phase.
 
 **Mobile pacing**
 
 - The battle saves at the start of every player turn, so you can quit and resume at any time. There is no turn timer.
-- Lengths: skirmish 4–6 turns; assault 8–12 turns over 2 stages; set-pieces up to 3 stages, saved between stages.
+- Lengths: skirmish 12–20 turns (about 10–15 minutes); assault 20–30 turns over 2 stages; set-pieces up to 3 stages, saved between stages. Because every player turn is saved, a fight can be split across several short sessions.
 - Enemy turns can play at double speed or be skipped.
 - Random rolls are seeded when the battle starts, so reloading never rerolls a shot.
+
+## Procedural battle maps
+
+Every hand-played battle runs on a map generated from a seed. The same seed, biome, mission type and difficulty always give the same map, so a battle can be replayed, shared or checked by the server. Maps must feel designed rather than random: a readable street layout, buildings that make sense, clear points of interest, and enemy groups placed where a defender would put them.
+
+**Inputs.** `seed`, `biome` (for example colony outskirts, ruined town, canyon wilds, Vael site), `missionType`, `difficulty` (act and Threat) and optional `modifiers` (Night, Storm, Elite presence and so on, from Squad deployment). The mission also picks the lighting mood.
+
+**Pipeline.** Each stage is a pure function that reads the blueprint so far and adds to it. Each stage takes its own sub-seed, so changing one stage does not reshuffle the others.
+
+1. **Plot.** A biome picks a plot template: the large-scale skeleton of the map. Examples are a grid of city blocks, a main road through outskirts, or a canyon with side pockets. The template lays the roads or paths and splits the rest into zones of standard sizes (8 by 8, 8 by 16 or 16 by 16 tiles). It marks which map edges the landing zone may sit on.
+2. **Parcels.** Each zone is filled with a parcel from a hand-authored library: a small ASCII stamp such as a shop, a warehouse, a clinic, a yard, a car park, a plaza, a ruin, a graveyard or a Vael pylon field. Parcels may be rotated and mirrored, and each comes in several variants. Each parcel declares its size, biomes, kind, which edges have entrances (they must meet a road or path) and its sockets.
+3. **Sockets.** Sockets are named spots inside a parcel that later stages fill in:
+   - `poi`: a point of interest, tagged by what can go there (terminal, cache, captive, pylon, vehicle, defend point, extraction).
+   - `pod`: a defensible spot for an enemy group.
+   - `lz`: a possible landing zone.
+   - `scatter`: an area for loose cover.
+4. **Mission layer.** The mission type chooses its points of interest from the sockets: what it needs, how many, and how far each must be from the landing zone. It places the objective there and records it on the map. A mission type that finds no fitting socket asks for a different parcel and the map is regenerated.
+5. **Enemy groups.** A pod budget comes from difficulty and mission. Groups are drawn from the act's enemy roster, then placed on `pod` sockets. At least one group guards each objective. Others hold buildings dormant or patrol the roads between points of interest. No group may see the landing zone, groups sit 12 to 20 tiles apart, and the group nearest the landing zone is the weakest.
+6. **Dressing.** Loose cover is scattered in `scatter` areas and along streets, surfaces are set (road, pavement, dust, turf), and lighting comes from the mission.
+7. **Validation.** Every open tile is reachable from the landing zone. Every objective and extraction point is reachable. The landing zone is out of sight of every group. Group spacing and cover density per area are within their bands, and generation is fast enough (under 200 ms on a phone). A map that fails is retried with the next sub-seed, up to a few times. If that also fails, a hand-made fallback map for the biome is used. Generator tests run many seeds and must never fall back.
+
+**Biomes.** Each biome belongs to a region of Cinder and has its own plots, parcels and art theme. Every biome uses the same terrain rules (open, half cover, full cover, high ground, hazard); only the art changes what a tile looks like. All biomes keep the restrained map palette.
+
+| Biome | Region (act) | Plots | Parcels and landmarks | Art theme |
+| --- | --- | --- | --- | --- |
+| Colony outskirts | Ashfall Canyon edge (I) | City grid, main road | Shops, clinic, warehouses, yards, car parks, plazas, ruins, graveyard, water tower | Concrete, prefab huts, containers, asphalt |
+| Ashfall Canyon | Ashfall Canyon (I) | Winding canyon floor with side pockets; a dry wash between two mesas | Rock outcrops, boulder fields, mesa shelves (high ground) with ramps, a wrecked lander (landmark), a miners' camp of tents and containers, a dry wash | Rust-brown rock, ash, scrub; full cover is rock and boulders, high ground is a rock shelf |
+| Silverrun farmland | Silverrun Basin (II) | Country road with farmsteads; field grid with an irrigation channel | Farmhouse and barn (walk-in), silo (landmark), fields with crop rows, hedgerows, fences, hay bales, an orchard, a pump station | Muted olive fields and grey timber; full cover is hedges, stone walls, silos and machinery, half cover is fences and hay bales |
+| Vael site | The Glass Flats (II) | Concentric rings around a central node; a causeway between pylon fields | Pylon fields, monolith rows, energy pools (hazard), raised daises (high ground), a central node (landmark), human salvage camps at the edge | Black fused glass and grey stone; Vael structures keep their own violet and teal accents, which count as actor colour |
+
+**Points of interest.** A map always has a few landmarks the player can navigate by, such as a tall building, a plaza, a crashed ship or a Vael pylon. The mission's objective always sits at one of them, and its parcel is built to be fought over: several approaches, cover on the way in, and a defensible spot.
+
+**Mission types.** Each mission type is one definition that names its point-of-interest needs, pod rules, win and loss conditions and turn timer, if any. A new mission type is added by writing that definition, plus any new parcels or sockets it needs and the engine rule for its objective. Biomes, plots, parcels, pod templates and mission types are all registries, so content can grow without touching the generator.
+
+| Mission type | Point of interest | Win | Notes |
+| --- | --- | --- | --- |
+| Eliminate | None (landmarks only) | Every Vael unit is dead | The current skirmish |
+| Hack relay | A terminal at least 26 tiles' walk from the landing zone, guarded by two groups | A soldier spends 1 AP beside the terminal, then every standing soldier returns to the landing zone (the dropship is the extraction point), or the squad clears the map | First objective mission. Guards stay near the terminal until it is hacked. Downed soldiers not carried out are left behind |
+| Recover | A supply cache | A soldier carries the cache to the extraction point | Carrying slows the carrier |
+| Rescue | Captive colonists | The captives reach the extraction point alive | Captives follow the nearest soldier |
+| Sabotage | A Vael pylon | The pylon is destroyed (explosives or damage) | Destroying it wakes nearby groups |
+| Defend | A defend point near the centre | Hold it for a set number of turns | Waves arrive from the edges |
+
+The first build ships Eliminate and Hack relay. The others are added later on the same framework.
 
 ## Auto-resolve and manual play
 
@@ -999,7 +1052,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 - Tactical battles use large tap targets and a confirm step, never drag-only.
 - Notifications for mission returns, raids and Threat thresholds, opt-in only.
 
-**Art and audio direction.** Clean, readable low-poly isometric look (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
+**Art and audio direction.** Human military sci-fi at the look and quality bar of XCOM 2 and Halo: Reach / Infinite, on an XCOM-style tactical board (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Alien structures glow teal. Sparse, low synth score with long silences; a distinct sting for Vael presence.
 
 **MVP (first playable, milestone M3)**
 
@@ -1020,25 +1073,58 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 
 ## Art direction, audio and accessibility
 
-*Last Light* uses **low-poly isometric 3D with flat shading** and a military sci-fi look. Pixel art is the fallback if the budget is tight.
+*Last Light* aims for the look and quality bar of **XCOM 2** (the tactical board, chunky readable soldiers with visible faces, saturated-but-grounded colour, strong sun and shadow) and **Halo: Reach / Infinite** (heavy layered armour, reflective visors, elegant glowing alien technology, cinematic dusk key art). The squad is human and military: plated body armour over fatigues, helmets and headsets, pouches and straps, rifles and machine guns with real-world silhouettes. The colony is built from familiar objects: prefab buildings, trucks, fences, crates, barriers and street lamps. The Vael are smooth, pearlescent, digitigrade shells with teal emissive seams and hexagonal energy shields. It must never look generic, procedural or "AI-made": every shape and colour has a design reason. Every character, emblem and screen layout is our own design: no recreations of other games' or films' characters, armour (for example Spartans or ODSTs), species (for example Covenant or ADVENT), insignia, logos or fonts.
 
-**Why low-poly over pixel**
+**Rendering approach**
 
-- It fits the hard-surface armor and vehicles of military sci-fi and the tactical camera of XCOM-style games.
-- Camera rotation and zoom cost almost nothing; pixel art needs every angle drawn by hand.
-- Armor customization works by swapping modular parts on one character rig.
-- It stays readable on a phone and runs well in a browser.
+- Units, cover and props are detailed 3D models built in code (or later glTF), with physically based materials. They are made from designed 2D profiles that are extruded with multi-segment bevels, high-segment lathes and vertex deformation, and given procedural albedo, roughness and normal maps (panel lines, edge wear, fabric weave). Human gear is matte and worn. Visors, Vael shells and energy effects have sheen.
+- **One style for world and characters.** Units are stylized soldiers like the outfits in Fallout Shelter: a simple, slightly big-headed body dressed in a detailed, layered outfit. Shapes are clean and flat-faceted, never bubbly or balloon-like. The squad archetype is a hardened colonial trooper: a steel combat helmet; a gas-mask respirator with two glowing lenses in the class accent colour, set into the mask; a long field coat or poncho over layered chest, shoulder and leg armour plates; straps, a belt, gloves and boots. Between about 25 and 45 parts. Detail stays readable at sprite size, with no tiny greebles. Palette is dark and desaturated, with one accent per class, so the squad looks intimidating, not cute. Our own design: no copies of Fallout's NCR Ranger or combat armour, Halo, LEGO or Minecraft shapes. The colony kit stays as it is. No sculpted realistic faces.
+- **Squad:** armoured colonial troopers, between XCOM 2 soldiers and Halo marines or ODSTs. Closed helmets with dark or amber visors (faces are covered), a bulky plate carrier, shoulder and knee armour, a pack, and chunky rifles. Each class has its own silhouette and accent colour: Rifleman (standard kit), Marksman (long rifle, hood or antenna, lighter armour), Heavy (oversized armour, big machine gun), Medic (white plates, green band and green cross, medical pack; no red cross). Heroic proportions: big hands, feet and helmet, broad shoulders.
+- **Vael:** smooth, sculpted shells in pearl and violet with teal emissive seams, chunky and readable like the kit. Warden (tall, with a shield gauntlet), Mote (floating drone), Skitter (low, multi-legged).
+- **Gritty, not shiny.** Nothing human looks new or clean. The colony is a resistance fighting with what it brought and what it scavenged.
+- Each map has one strong key light (an XCOM-style sun, a sodium floodlight or a burning wreck), a cool fill and a rim light, with soft shadows, ambient occlusion and a shared colour grade so that units and ground sit in one world. The title screen uses cinematic dusk key art.
+- Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
+- Pixel art is no longer the fallback; the low-res fallback is the same renders at a lower resolution.
+
+**Colour hierarchy (map recedes, actors and UI pop)**
+
+- **Map and buildings use a restrained palette.** They stick to three hue families: concrete and asphalt greys, weathered rust and earth browns, and a muted olive or sage for vegetation and painted metal. There is at most one muted accent (for example faded hazard ochre) used sparingly, at low saturation and mid values. There are no bright reds, teals, blues or greens on terrain, buildings, props or decals. Variety comes from value, material and shape, not hue.
+- **Actors stand out.** Squad units, Vael and ships carry the saturated colour and the strongest value contrast on screen. That means squad class accents and lenses, Vael teal emissives and violet shells, and ship running lights. Units get a subtle rim or outline so their silhouettes separate from the ground at every zoom level.
+- **UI stands out.** Health strips, selection rings, movement and target overlays and HUD panels use clean, high-contrast colours that are not found on the map. They stay within the game's theme: muted dark slate panels, amber for primary actions, and blue and red for the two sides.
+- **Unit separation is baked in.** Every unit frame gets a soft dark outline plus a faint blue (squad) or red (Vael) halo and a small saturation and shadow lift (src/game/art3d/outline.ts); ground and cover bakes never get them. Energy shields stay translucent so the unit shows through.
+- **Nothing clashes.** Accent colours come from one shared palette (src/game/ui/theme.ts) that both art and UI use, and the map's muted tones are chosen to sit under those accents.
+
+**Battlefield presentation (XCOM-style, kept simple)**
+
+The battle board borrows the genre's readability tools, at the low detail level of our toy-block kit. It never tries to match XCOM's realism.
+
+- **Walk-in buildings.** Some buildings have interiors the squad and Vael can fight through. Exterior walls are full-cover tiles. Doorways are open tiles. Windows are half-cover tiles that a unit can shoot through. Interiors are bare: a floor, a few crates or tables as cover, and nothing finer.
+- **Roof cutaway.** A walk-in building's roof is drawn on its own layer. It fades to a faint outline when a squad unit is inside or the cursor or selected tile is inside, so the player can always see in. Walls stay up, but their tops are cut low so units behind them remain visible. Solid buildings without interiors keep their roofs.
+- **Cover shields.** Hovering or previewing a tile shows a shield icon on each tile edge that gives cover: a solid shield for full cover and a half-filled one for half cover. The icons are large enough to read on a phone.
+- **Lighting moods.** Each mission has a lighting mood: day (overcast), dusk or night. Night darkens the board and sky and keeps the restrained map palette, while unit lenses, Vael emissives, fire and the UI keep their brightness, so actors stand out even more. Moods are baked with the rest of the board; there are no real-time shadows.
+- **World scale.** One tile is about 2 m. A soldier stands about one tile tall (roughly 0.95 tile), Vael Wardens about 1.2 tiles, Motes and Skitters under one tile. One building storey is about 1.6 tiles high. Walk-in buildings are at least 8 by 8 tiles, usually 10 by 12 to 16 by 20 (shops, warehouses, a clinic, a depot) with three to six rooms, corridors, inner walls and several doorways. Streets are 3 to 5 tiles wide with sidewalks, there are plazas, car parks and yards, and open ground between building blocks gives 8 to 16 tiles of firing lanes, so medium and long weapons have room to matter.
+- **Not included yet.** Destructible buildings and action cameras are later work. Destructible cover already follows the tactical battle rules.
+
+**Reference pillars**
+
+| Pillar | Taken from the tradition of | What it means on screen |
+| --- | --- | --- |
+| Resistance fighters, not super-soldiers | XCOM and XCOM 2 soldiers, Star Wars rebel troopers, real 20th- and 21st-century infantry | Human-proportioned soldiers in fatigues and fabric, plate carriers and partial hard armor (chest, shoulders, shins), mismatched scavenged pieces, scarves, hoods, packs, pouches and tape; helmets with goggles, visors or open faces; everything worn, dusty and patched; a soldier looks tired, capable and dangerous, never cartoony or robotic |
+| A world already lost | XCOM 2, Star Wars | Natural overcast or low-sun skies (no neon or synthwave gradients), smoke columns, rust and ash; colour mostly desaturated earth tones, with saturated light reserved for fire, warning lights and alien tech |
+| Elegant, hostile aliens | The alien contrast in XCOM and classic sci-fi | The Vael are smooth, curved and beautiful, with glowing seams and energy shields that flare and shimmer when hit; always alien, never armored humans |
+| Tactical clarity | XCOM, XCOM 2 | Blue move range and yellow dash range, cover shields on tile edges, big hit-percentage readouts, red target outlines, cinematic action cameras that cut back to the board |
+| Practical command UI | XCOM, XCOM 2, Star Wars cockpit and briefing displays | Clean, flat, dark panels with crisp edges; a plain condensed sans-serif and a simple monospace for data; a little cyan for selection and amber for warnings; no glows, scanlines or neon outlines |
 
 **Visual language**
 
 | Element | Look |
 | --- | --- |
-| Colonial Defense Corps | Olive drab, gunmetal and worn white; chunky armor; stenciled numbers and unit emblems |
+| Colonial Defense Corps | Solid-coloured fatigues in a few related tones (olive drab, khaki, field grey) rather than noisy camo; real-world infantry kit: steel or composite helmets with covers, bands and goggles, load-bearing webbing or plate carriers with magazine pouches, canteens, field radios with whip antennas, ponchos and scarves; rifles with real-world silhouettes (wood or polymer furniture, box magazines, iron sights plus a simple optic); white stenciled numbers, unit patches and our own CDC chevron; wear at knees, elbows, boots and edges; nothing glossy |
 | The *Meridian* | Cold blue interiors, a long brutalist hull, warning-orange accents |
-| Cinder | Rust-orange rock, black glass, pale alien plants that glow at night |
-| The Vael | Smooth pearlescent purple and silver shells with teal light seams; no hard edges |
+| Cinder | Rust-orange rock and ash dunes, black volcanic glass, pale alien plants; a human colony built from familiar things: prefab huts, tents, shipping containers, utility poles and cables, fuel drums, generators, flatbed trucks and jeeps, concrete barriers, chain-link fences, sandbag emplacements, crates and pallets |
+| The Vael | Smooth pearlescent purple and silver shells with teal light seams; no hard edges; energy shields that ripple hexagonally and flash when broken |
 | The Hollow | Grey-green growths spreading over bodies and machines |
-| Interface | Holographic tactical HUD, monospace labels, stencil headings, amber alerts |
+| Interface | Flat, practical tactical HUD in the XCOM tradition; condensed sans-serif headings, monospace data, amber alerts |
 
 **Silhouettes.** Each class reads at a glance: the Heavy is wide with a large weapon, the Marksman carries a long rifle and a cloak, the Scout is slim with a visor, the Engineer wears a tool rig, and the Medic has a green-banded shoulder and a medic pack. (A red cross emblem is avoided, as its use is legally restricted.)
 
@@ -1067,7 +1153,7 @@ One TypeScript codebase runs in any modern browser as an installable web app. A 
 **Client**
 
 - **Engine (decided):** Phaser 4 with TypeScript, set up with Vite from Phaser's official project template.
-- **Rendering:** WebGL, with Phaser's Canvas fallback for devices without it. Sprites are pre-rendered from the low-poly 3D models at four camera angles.
+- **Rendering:** WebGL, with Phaser's Canvas fallback for devices without it. Sprites are pre-rendered from the 3D models at four camera angles, with physically based lighting, shadows and bloom baked in; Three.js renders them on the device at first launch and caches them.
 - **Screen sizes:** Phaser's Scale Manager, with a portrait layout for phones and a wide layout for desktop.
 - **Interface:** menus, sheets and the store as an HTML layer in Svelte or React, both of which have official Phaser templates.
 - **Installable web app (PWA)** now; later, Capacitor wraps the same build for the App Store and Google Play. On iPhone, push only works once the player adds the game to the Home Screen, so onboarding should prompt for it.
@@ -1136,7 +1222,7 @@ The game is built solo with Claude, so the plan is a ladder of milestones with n
 | # | Milestone | Scope | Gate: done when |
 | --- | --- | --- | --- |
 | M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
-| M1 | Battle prototype | One 10×10 map; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A 3-minute fight is fun in 4 of 5 playtests, played one-handed on a phone |
+| M1 | Battle prototype | One large fogged skirmish map (about 56×56) with hidden pods; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
 | M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
 | M3 | First playable | The MVP list above: hex map, scouting, gathering, auto-resolved assaults, Threat and drone raids, Act I with 12 events and one boss | A new player finishes Act I without help and wants to come back the next day |
 | M4 | Core complete | All classes and ranks, research trees, ship defense, outposts, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |

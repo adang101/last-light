@@ -1,0 +1,806 @@
+import Phaser from 'phaser';
+import { t } from '../../i18n';
+import type { ActionOption, ActionType, BattlePhase, BattleUnit } from '../../shared/battle';
+import { isTouchPrimary } from '../settings';
+import { DPR } from '../ui/display';
+import { HoloRect } from '../ui/holo';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { HudButton } from './HudButton';
+import { UNIT_COLORS } from './UnitSprite';
+
+export type SpeedMode = 'x1' | 'x2' | 'skip';
+
+/** Abilities in bar order; the first six get hotkeys 1-6, Medkit and Revive get 7 and 8. */
+export const ABILITY_ORDER: readonly Exclude<ActionType, 'endTurn'>[] = [
+  'move',
+  'dash',
+  'shoot',
+  'overwatch',
+  'hunker',
+  'reload',
+  'useItem',
+  'revive',
+];
+
+/** Extra ability of missions with an interact objective (hotkey 9). */
+export const INTERACT_ABILITY = 'interact' as const;
+
+export const HOLD_MS = 500;
+
+export interface HudCallbacks {
+  onBack(): void;
+  onRotate(): void;
+  onZoom(): void;
+  onMap(): void;
+  onLog(): void;
+  onSpeed(): void;
+  onNext(): void;
+  onAction(type: Exclude<ActionType, 'endTurn'>): void;
+  onDisabledAction(reasonKey: string): void;
+  onConfirm(): void;
+  onCancel(): void;
+  onEndTurn(): void;
+  onPlayAgain(): void;
+  onResultBack(): void;
+}
+
+export interface HudModel {
+  turn: number;
+  phase: BattlePhase;
+  /** Null until every pod has been revealed: the count is not known before that. */
+  enemiesLeft: number | null;
+  unit: BattleUnit | null;
+  unitIsSelected: boolean;
+  options: ActionOption[] | null;
+  activeAction: ActionType | null;
+  detail: string | null;
+  hasPending: boolean;
+  busy: boolean;
+  speed: SpeedMode;
+  zoom: 1 | 2 | 3;
+  mapShown: boolean;
+  logOpen: boolean;
+  /** Mission objective line (already translated); null = the default eliminate line. */
+  objective?: string | null;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const LOG_LINE_H = 15;
+/** Height of the top bar; the camera buttons and the minimap sit below it. */
+const TOP_H = 56;
+
+const clip = (full: string, n: number): string => `${full.slice(0, n).trimEnd()}\u2026`;
+
+/** Set single-line text, ellipsised so it never exceeds `maxW` (no wrapping under neighbouring controls). */
+function fitLine(obj: Phaser.GameObjects.Text, full: string, maxW: number): void {
+  obj.setText(full);
+  if (obj.width <= maxW) return;
+  let lo = 0;
+  let hi = full.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    obj.setText(clip(full, mid));
+    if (obj.width <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  obj.setText(clip(full, lo));
+}
+
+/** All the on-screen controls of the battle. Text is always t(key). Positions come from layout(). */
+export class BattleHud {
+  readonly root: Phaser.GameObjects.Container;
+  mapArea: Rect = { x: 0, y: 0, w: 100, h: 100 };
+  private w = 0;
+  private h = 0;
+  private wide = false;
+  private textW = 200;
+  private touch: boolean;
+  private model: HudModel | null = null;
+
+  private readonly topBg: HoloRect;
+  private readonly turnText: Phaser.GameObjects.Text;
+  private readonly objectiveText: Phaser.GameObjects.Text;
+  private readonly backBtn: HudButton;
+  private readonly logBtn: HudButton;
+  private readonly speedBtn: HudButton;
+  private readonly rotateBtn: HudButton;
+  private readonly zoomBtn: HudButton;
+  private readonly mapBtn: HudButton;
+
+  private readonly panelBg: HoloRect;
+  private readonly panelGfx: Phaser.GameObjects.Graphics;
+  private readonly nameText: Phaser.GameObjects.Text;
+  private readonly hpText: Phaser.GameObjects.Text;
+  private readonly shieldText: Phaser.GameObjects.Text;
+  private readonly statText: Phaser.GameObjects.Text;
+  private readonly flagText: Phaser.GameObjects.Text;
+  private readonly apLabel: Phaser.GameObjects.Text;
+  private readonly nextBtn: HudButton;
+
+  private readonly abilityBtns = new Map<string, HudButton>();
+  /** Ability buttons in bar order (the interact button joins on missions that have one). */
+  private order: Exclude<ActionType, 'endTurn'>[] = [...ABILITY_ORDER];
+  private readonly endBtn: HudButton;
+  private readonly confirmBtn: HudButton;
+  private readonly cancelBtn: HudButton;
+
+  private readonly detailBg: HoloRect;
+  private readonly detailText: Phaser.GameObjects.Text;
+  private readonly toastText: Phaser.GameObjects.Text;
+  private toastTimer?: Phaser.Time.TimerEvent;
+  private readonly bannerText: Phaser.GameObjects.Text;
+
+  private readonly logBg: HoloRect;
+  private readonly logTitle: Phaser.GameObjects.Text;
+  private readonly logText: Phaser.GameObjects.Text;
+  private logLines: string[] = [];
+  private logScroll = 0;
+  private logOpen = false;
+
+  private readonly resultBg: Phaser.GameObjects.Rectangle;
+  private readonly resultPanel: HoloRect;
+  private readonly resultTitle: Phaser.GameObjects.Text;
+  private readonly resultStats: Phaser.GameObjects.Text;
+  private readonly againBtn: HudButton;
+  private readonly resultBackBtn: HudButton;
+
+  private holdStartAt: number | null = null;
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly cb: HudCallbacks,
+  ) {
+    this.touch = isTouchPrimary() || !scene.sys.game.device.os.desktop;
+    const dpr = DPR;
+    // Headings (bold = true) use the condensed sans; everything else is monospace.
+    const text = (size: number, color: string = COLORS.text, bold = false) =>
+      scene.add
+        .text(0, 0, '', {
+          fontFamily: bold ? FONT_DISPLAY : FONT_MONO,
+          fontStyle: bold ? 'bold' : 'normal',
+          fontSize: `${bold ? Math.round(size * 1.15) : size}px`,
+          letterSpacing: bold ? 1 : 0,
+          color,
+        })
+        .setResolution(dpr);
+
+    this.topBg = new HoloRect(scene, 'bar', true);
+    this.turnText = text(15, COLORS.text, true);
+    this.objectiveText = text(12, COLORS.textDim);
+    this.backBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.back',
+      width: 64,
+      height: 44,
+      onClick: cb.onBack,
+    });
+    this.logBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.log',
+      width: 52,
+      height: 44,
+      onClick: cb.onLog,
+    });
+    this.speedBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.speed_x1',
+      width: 72,
+      height: 44,
+      fontSize: 13,
+      onClick: cb.onSpeed,
+    });
+    this.rotateBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.rotate',
+      sub: this.touch ? '' : t('battle.hud.key_rotate'),
+      width: 76,
+      height: 48,
+      onClick: cb.onRotate,
+    });
+    this.zoomBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.zoom_1',
+      width: 76,
+      height: 48,
+      onClick: cb.onZoom,
+    });
+    this.mapBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.map_hide',
+      width: 76,
+      height: 48,
+      onClick: cb.onMap,
+    });
+
+    this.panelBg = new HoloRect(scene, 'panel', true);
+    this.panelGfx = scene.add.graphics();
+    this.nameText = text(14, COLORS.text, true);
+    this.hpText = text(12);
+    this.shieldText = text(12, '#7ff0e2');
+    this.statText = text(12, COLORS.textDim);
+    this.flagText = text(12, '#f2b84b');
+    this.apLabel = text(12, COLORS.textDim);
+    this.nextBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.next',
+      sub: this.touch ? undefined : t('battle.hud.key_next'),
+      width: 60,
+      height: 50,
+      fontSize: 14,
+      onClick: cb.onNext,
+    });
+
+    for (const type of [...ABILITY_ORDER, INTERACT_ABILITY]) {
+      const btn = new HudButton(scene, {
+        labelKey: `battle.action.${type}`,
+        sub: '',
+        width: 90,
+        height: 48,
+        fontSize: 14,
+        onClick: () => cb.onAction(type),
+      });
+      btn.disabledClick = () => {
+        const opt = this.model?.options?.find((o) => o.type === type);
+        cb.onDisabledAction(opt?.reasonKey ?? 'battle.hint.select');
+      };
+      this.abilityBtns.set(type, btn);
+    }
+    this.endBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.end_turn',
+      sub: this.touch ? t('battle.hud.hold_hint') : t('battle.hud.hold_hint_key'),
+      width: 200,
+      height: 56,
+      fontSize: 17,
+      primary: true,
+      onHoldStart: () => this.holdStart(),
+      onHoldEnd: () => this.holdCancel(),
+    });
+    this.confirmBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.confirm',
+      width: 150,
+      height: 56,
+      fontSize: 18,
+      primary: true,
+      onClick: cb.onConfirm,
+    });
+    this.cancelBtn = new HudButton(scene, {
+      labelKey: 'battle.hud.cancel',
+      width: 100,
+      height: 56,
+      fontSize: 16,
+      onClick: cb.onCancel,
+    });
+
+    this.detailBg = new HoloRect(scene, 'alert', true);
+    this.detailText = text(13);
+    this.toastText = text(14, '#ffe1a6', true);
+    this.toastText.setBackgroundColor('#241703').setPadding(10, 6, 10, 6).setVisible(false);
+    this.bannerText = text(32, '#ffb23e', true);
+    this.bannerText.setStroke('#05070c', 7).setVisible(false);
+
+    this.logBg = new HoloRect(scene, 'panel', true);
+    this.logTitle = text(12, COLORS.textDim, true);
+    this.logText = text(12, '#cfd8ea');
+    this.logText.setOrigin(0, 1);
+
+    this.resultBg = scene.add
+      .rectangle(0, 0, 10, 10, 0x000000, 0.65)
+      .setOrigin(0, 0)
+      .setInteractive();
+    this.resultPanel = new HoloRect(scene, 'alert', true);
+    this.resultTitle = text(38, '#ffb23e', true).setOrigin(0.5);
+    this.resultStats = text(14).setOrigin(0.5).setAlign('center');
+    this.againBtn = new HudButton(scene, {
+      labelKey: 'battle.result.again',
+      width: 240,
+      height: 56,
+      fontSize: 18,
+      primary: true,
+      onClick: cb.onPlayAgain,
+    });
+    this.resultBackBtn = new HudButton(scene, {
+      labelKey: 'battle.result.back',
+      width: 240,
+      height: 50,
+      fontSize: 16,
+      onClick: cb.onResultBack,
+    });
+
+    this.root = scene.add.container(0, 0, [
+      this.topBg,
+      this.turnText,
+      this.objectiveText,
+      this.backBtn,
+      this.logBtn,
+      this.speedBtn,
+      this.rotateBtn,
+      this.zoomBtn,
+      this.mapBtn,
+      this.panelBg,
+      this.panelGfx,
+      this.nameText,
+      this.hpText,
+      this.shieldText,
+      this.statText,
+      this.flagText,
+      this.apLabel,
+      this.nextBtn,
+      ...this.abilityBtns.values(),
+      this.endBtn,
+      this.confirmBtn,
+      this.cancelBtn,
+      this.detailBg,
+      this.detailText,
+      this.logBg,
+      this.logTitle,
+      this.logText,
+      this.toastText,
+      this.bannerText,
+      this.resultBg,
+      this.resultPanel,
+      this.resultTitle,
+      this.resultStats,
+      this.againBtn,
+      this.resultBackBtn,
+    ]);
+    this.root.setDepth(1000);
+    this.showResult(null);
+    this.logBg.on('wheel', (_p: unknown, _dx: number, dy: number) =>
+      this.scrollLog(dy > 0 ? -1 : 1),
+    );
+    let lastY = 0;
+    this.logBg.on('pointerdown', (p: Phaser.Input.Pointer) => (lastY = p.y));
+    this.logBg.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!p.isDown) return;
+      const dy = p.y - lastY;
+      if (Math.abs(dy) >= LOG_LINE_H) {
+        this.scrollLog(dy > 0 ? 1 : -1);
+        lastY = p.y;
+      }
+    });
+  }
+
+  /** Show the interact button (missions with an interact objective). Call before the first layout. */
+  setInteractEnabled(on: boolean): void {
+    this.order = on ? [...ABILITY_ORDER, INTERACT_ABILITY] : [...ABILITY_ORDER];
+    if (this.w > 0) this.layout(this.w, this.h);
+  }
+
+  // ---------------------------------------------------------------- layout
+
+  layout(w: number, h: number): Rect {
+    this.w = w;
+    this.h = h;
+    this.wide = w >= 900 && w > h * 1.15;
+    const pad = 8;
+    const topH = TOP_H;
+    this.topBg.setPosition(0, 0).setSize(w, topH);
+    this.topBg.input?.hitArea.setTo(0, 0, w, topH);
+    this.backBtn.setPosition(pad, 6);
+    this.speedBtn.setPosition(w - pad - 72, 6);
+    this.logBtn.setPosition(w - pad - 72 - 6 - 52, 6);
+    const textX = pad + 64 + 10;
+    const textW = this.logBtn.x - 8 - textX;
+    this.textW = textW;
+    this.turnText.setPosition(textX, 6).setWordWrapWidth(0);
+    this.objectiveText.setPosition(textX, 28).setWordWrapWidth(0);
+
+    let bottomTop: number;
+    const mapW = w;
+    if (this.wide) {
+      const barH = 88;
+      bottomTop = h - barH;
+      const panelW = 372;
+      this.placePanel(pad, bottomTop + 8, panelW, barH - 16);
+      const endW = 210;
+      const abilX = pad + panelW + pad;
+      const abilW = w - abilX - endW - pad * 2;
+      const gap = 6;
+      const n = this.order.length;
+      const bw = Math.min(110, (abilW - gap * (n - 1)) / n);
+      const totalW = bw * n + gap * (n - 1);
+      const startX = abilX + (abilW - totalW) / 2;
+      this.order.forEach((type, i) => {
+        (this.abilityBtns.get(type) as HudButton)
+          .resize(bw, 56)
+          .setPosition(startX + i * (bw + gap), bottomTop + (barH - 56) / 2);
+      });
+      this.placeActionRow(w - endW - pad, bottomTop + (barH - 56) / 2, endW);
+      this.detailAnchor = { x: pad, bottom: bottomTop - 8, w: 360 };
+    } else {
+      const rowH = 56;
+      const panelH = 64;
+      const abilH = 48;
+      const g = 6;
+      const rows = Math.ceil(this.order.length / 4);
+      const stack = panelH + g + (abilH + g) * rows + g + rowH + pad;
+      bottomTop = h - stack;
+      this.placePanel(pad, bottomTop, w - pad * 2, panelH);
+      const cols = 4;
+      const bw = (w - pad * 2 - g * (cols - 1)) / cols;
+      this.order.forEach((type, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        (this.abilityBtns.get(type) as HudButton)
+          .resize(bw, abilH)
+          .setPosition(pad + col * (bw + g), bottomTop + panelH + g + row * (abilH + g));
+      });
+      this.placeActionRow(pad, h - pad - rowH, w - pad * 2);
+      this.detailAnchor = { x: pad, bottom: bottomTop - 6, w: w - pad * 2 };
+    }
+    // Camera buttons sit at the top-left of the map, out of the way of the detail card.
+    this.rotateBtn.setPosition(pad, topH + 8);
+    this.zoomBtn.setPosition(pad, topH + 8 + 48 + 6);
+    this.mapBtn.setPosition(pad + 76 + 6, topH + 8);
+
+    // Log panel
+    const logW = this.wide ? 272 : w - pad * 2;
+    const logH = this.wide ? 260 : Math.min(220, h * 0.28);
+    this.logBg.setPosition(w - pad - logW, topH + 6).setSize(logW, logH);
+    this.logBg.input?.hitArea.setTo(0, 0, logW, logH);
+    this.logTitle.setPosition(this.logBg.x + 8, this.logBg.y + 4);
+    this.logText.setPosition(this.logBg.x + 8, this.logBg.y + logH - 6).setWordWrapWidth(logW - 16);
+
+    this.toastText
+      .setPosition(w / 2, this.detailAnchor.bottom - 8)
+      .setOrigin(0.5, 1)
+      .setWordWrapWidth(w - 40);
+    this.bannerText.setPosition(w / 2, h * 0.3).setOrigin(0.5);
+
+    this.resultBg.setSize(w, h);
+    this.resultBg.input?.hitArea.setTo(0, 0, w, h);
+    const rpw = Math.min(340, w - 24);
+    this.resultPanel.setPosition(w / 2 - rpw / 2, h / 2 - 165).setSize(rpw, 330);
+    this.resultTitle.setPosition(w / 2, h / 2 - 115);
+    this.resultStats.setPosition(w / 2, h / 2 - 50).setWordWrapWidth(Math.min(340, w - 24) - 30);
+    this.againBtn.setPosition(w / 2 - 120, h / 2 + 10);
+    this.resultBackBtn.setPosition(w / 2 - 120, h / 2 + 80);
+
+    // On wide screens an open log takes its own column so it never covers the board.
+    const boardW = this.wide && this.logOpen ? this.logBg.x - 6 : mapW;
+    this.mapArea = { x: 0, y: topH, w: boardW, h: bottomTop - topH - 4 };
+    this.applyLogVisibility();
+    if (this.model) this.update(this.model);
+    return this.mapArea;
+  }
+
+  /** Open or close the log column; the caller re-runs layout() to refit the board. */
+  setLogOpen(open: boolean): void {
+    this.logOpen = open;
+  }
+
+  /** Screen rectangles of HUD panels floating over the map (detail card, and the log when it overlays). */
+  /** Top-left of the free map corner under the camera buttons (where the minimap sits). */
+  minimapAnchor(): { x: number; y: number } {
+    return { x: this.zoomBtn.x, y: this.zoomBtn.y + 48 + 6 };
+  }
+
+  avoidRects(): Rect[] {
+    const r: Rect[] = [];
+    if (this.detailBg.visible)
+      r.push({
+        x: this.detailBg.x,
+        y: this.detailBg.y,
+        w: this.detailBg.width,
+        h: this.detailBg.height,
+      });
+    if (this.logOpen)
+      r.push({ x: this.logBg.x, y: this.logBg.y, w: this.logBg.width, h: this.logBg.height });
+    return r;
+  }
+
+  private detailAnchor = { x: 8, bottom: 300, w: 300 };
+  private panelRect: Rect = { x: 0, y: 0, w: 100, h: 60 };
+
+  private placePanel(x: number, y: number, w: number, h: number): void {
+    this.panelRect = { x, y, w, h };
+    this.panelBg.setPosition(x, y).setSize(w, h);
+    this.panelBg.input?.hitArea.setTo(0, 0, w, h);
+    this.nextBtn.setPosition(x + w - 60 - 6, y + (h - 50) / 2).resize(60, 50);
+    const colW = Math.min(w - 60 - 12, 440);
+    const split = Math.max(150, colW * 0.5);
+    this.nameText.setPosition(x + 8, y + 5);
+    this.hpText.setPosition(x + 8, y + 24);
+    this.shieldText.setPosition(x + 8, y + 42);
+    const c2 = x + split + 24;
+    this.apLabel.setPosition(c2, y + 6);
+    this.statText.setPosition(c2, y + 24);
+    this.flagText.setPosition(c2, y + 42).setWordWrapWidth(Math.max(80, w - (c2 - x) - 70));
+  }
+
+  private placeActionRow(x: number, y: number, w: number): void {
+    this.endBtn.resize(w, 56).setPosition(x, y);
+    const cancelW = Math.min(110, w * 0.36);
+    this.cancelBtn.resize(cancelW, 56).setPosition(x, y);
+    this.confirmBtn.resize(w - cancelW - 6, 56).setPosition(x + cancelW + 6, y);
+  }
+
+  // ---------------------------------------------------------------- update
+
+  update(m: HudModel): void {
+    this.model = m;
+    fitLine(
+      this.turnText,
+      t('battle.hud.turn_line', { turn: m.turn, phase: t(`battle.hud.phase_${m.phase}`) }),
+      this.textW,
+    );
+    const short = this.w < 600;
+    const objKey =
+      m.enemiesLeft === null
+        ? short
+          ? 'battle.objective_short_unknown'
+          : 'battle.objective_unknown'
+        : short
+          ? 'battle.objective_short'
+          : 'battle.objective';
+    fitLine(
+      this.objectiveText,
+      m.objective ?? t(objKey, { count: m.enemiesLeft ?? 0 }),
+      this.textW,
+    );
+    this.objectiveText.setY(this.turnText.y + this.turnText.height + 1);
+    this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
+    this.zoomBtn.setLabel(`battle.hud.zoom_${m.zoom}`);
+    this.mapBtn
+      .setLabel(m.mapShown ? 'battle.hud.map_hide' : 'battle.hud.map_show')
+      .setOn(m.mapShown);
+    this.logBtn.setOn(m.logOpen);
+    this.logOpen = m.logOpen;
+    this.applyLogVisibility();
+    this.speedBtn.setOn(m.speed !== 'x1');
+
+    // Unit panel
+    const u = m.unit;
+    this.panelGfx.clear();
+    const { x, y } = this.panelRect;
+    if (!u) {
+      this.nameText.setText(t('battle.hint.select_short'));
+      for (const tx of [this.hpText, this.shieldText, this.statText, this.flagText, this.apLabel])
+        tx.setText('');
+    } else {
+      const soldier = u.team === 'player';
+      this.nameText.setText(
+        soldier
+          ? t('battle.hud.unit_soldier', { name: u.callsign ?? '', class: t(u.nameKey) })
+          : t('battle.hud.unit_enemy', { name: t(u.nameKey) }),
+      );
+      this.hpText
+        .setText(t('battle.hud.hp', { hp: u.hp, max: u.maxHp }))
+        .setPosition(x + 8 + 96, y + 24);
+      const frac = u.maxHp > 0 ? u.hp / u.maxHp : 0;
+      const col =
+        frac > 0.6 ? UNIT_COLORS.hpGood : frac > 0.3 ? UNIT_COLORS.hpMid : UNIT_COLORS.hpLow;
+      // Segmented HP pips (one per hit point, grouped when there are many): filled vs. empty outline.
+      const pips = Math.min(Math.max(1, u.maxHp), 16);
+      const gap = 2;
+      const pw = (90 - gap * (pips - 1)) / pips;
+      const lit = frac > 0 ? Math.max(1, Math.ceil(frac * pips)) : 0;
+      for (let i = 0; i < pips; i++) {
+        const px = x + 8 + i * (pw + gap);
+        if (i < lit) this.panelGfx.fillStyle(col, 1).fillRect(px, y + 27, pw, 8);
+        else this.panelGfx.fillStyle(0x2a323a, 1).fillRect(px, y + 27, pw, 8);
+      }
+      if (u.maxShield > 0) {
+        this.panelGfx.fillStyle(0x2a323a, 1).fillRect(x + 8, y + 44, 90, 8);
+        this.panelGfx
+          .fillStyle(UNIT_COLORS.teal, 1)
+          .fillRect(x + 8, y + 44, 90 * Phaser.Math.Clamp(u.shield / u.maxShield, 0, 1), 8);
+        this.shieldText
+          .setText(t('battle.hud.shield', { n: u.shield, max: u.maxShield }))
+          .setPosition(x + 8 + 96, y + 42);
+      } else
+        this.shieldText
+          .setText(u.armor > 0 ? t('battle.hud.armor', { n: u.armor }) : '')
+          .setPosition(x + 8, y + 42);
+      // AP pips: filled = left, hollow = spent.
+      const c2 = this.apLabel.x;
+      this.apLabel.setText(soldier ? t('battle.hud.ap') : '');
+      if (soldier) {
+        for (let i = 0; i < 2; i++) {
+          const cx = c2 + this.apLabel.width + 14 + i * 20;
+          const cy = y + 14;
+          if (i < u.ap) this.panelGfx.fillStyle(COLORS.amber, 1).fillCircle(cx, cy, 7);
+          else this.panelGfx.lineStyle(2, COLORS.amber, 1).strokeCircle(cx, cy, 7);
+        }
+      }
+      const ammo =
+        u.ammo === null
+          ? t('battle.hud.ammo_unlimited')
+          : t('battle.hud.ammo', { cur: u.ammo, max: u.maxAmmo ?? u.ammo });
+      this.statText.setText(
+        soldier && u.medkits > 0 ? `${ammo}  ${t('battle.hud.medkits', { n: u.medkits })}` : ammo,
+      );
+      const flags: string[] = [];
+      if (u.status === 'downed')
+        flags.push(t('battle.status.downed', { turns: u.bleedTurns ?? 0 }));
+      if (u.overwatch) flags.push(t('battle.status.overwatch'));
+      if (u.hunkered) flags.push(t('battle.status.hunkered'));
+      if (u.panicked) flags.push(t('battle.status.panicked'));
+      if (u.grit) flags.push(t('battle.status.grit'));
+      if (u.shieldBroken > 0) flags.push(t('battle.status.shield_broken'));
+      if (u.fleeing) flags.push(t('battle.status.fleeing'));
+      this.flagText.setText(flags.join(' · '));
+    }
+    this.nextBtn.setVisible(true).setEnabled(!m.busy && m.phase === 'player');
+
+    // Abilities
+    const showAbilities = m.options !== null;
+    for (const [type, btn] of this.abilityBtns) {
+      const idx = this.order.indexOf(type as ActionType as (typeof this.order)[number]);
+      if (idx < 0) {
+        btn.setVisible(false).setEnabled(false);
+        continue;
+      }
+      const opt = m.options?.find((o) => o.type === type);
+      const hot = this.touch ? '' : `[${idx + 1}] `;
+      const cost = opt ? t('battle.hud.ap_cost', { n: opt.apCost }) : '';
+      btn.setSub(`${hot}${cost}`.trim());
+      btn.setEnabled(!!opt && opt.available && !m.busy && m.phase === 'player');
+      btn.setOn(m.activeAction === type);
+      btn.setVisible(true);
+      if (!showAbilities) btn.setEnabled(false);
+    }
+
+    // Action row: End turn, or Cancel + Confirm while something is pending.
+    this.endBtn.setVisible(!m.hasPending);
+    this.endBtn.setEnabled(!m.busy && m.phase === 'player');
+    this.confirmBtn.setVisible(m.hasPending);
+    this.cancelBtn.setVisible(m.hasPending);
+    this.confirmBtn.setEnabled(!m.busy);
+
+    // Detail card (hints, previews)
+    if (m.detail) {
+      this.detailText.setText(m.detail).setWordWrapWidth(this.detailAnchor.w - 16);
+      const hh = this.detailText.height + 12;
+      this.detailBg
+        .setVisible(true)
+        .setSize(this.detailAnchor.w, hh)
+        .setPosition(this.detailAnchor.x, this.detailAnchor.bottom - hh);
+      this.detailBg.input?.hitArea.setTo(0, 0, this.detailAnchor.w, hh);
+      this.detailText
+        .setVisible(true)
+        .setPosition(this.detailAnchor.x + 8, this.detailAnchor.bottom - hh + 6);
+    } else {
+      this.detailBg.setVisible(false);
+      this.detailText.setVisible(false);
+    }
+  }
+
+  /** Frame update: drives the End Turn hold fill. */
+  tick(nowMs: number): void {
+    if (this.holdStartAt === null) {
+      this.endBtn.setProgress(0);
+      return;
+    }
+    const p = (nowMs - this.holdStartAt) / HOLD_MS;
+    this.endBtn.setProgress(p);
+    if (p >= 1) {
+      this.holdStartAt = null;
+      this.endBtn.setProgress(0);
+      this.cb.onEndTurn();
+    }
+  }
+
+  holdStart(): void {
+    if (this.holdStartAt !== null) return;
+    if (this.model && (this.model.busy || this.model.phase !== 'player' || this.model.hasPending))
+      return;
+    this.holdStartAt = this.scene.time.now;
+  }
+
+  holdCancel(): void {
+    this.holdStartAt = null;
+    this.endBtn.setProgress(0);
+  }
+
+  // ---------------------------------------------------------------- log / toast / banner / result
+
+  setLog(lines: string[]): void {
+    this.logLines = lines;
+    this.logScroll = 0;
+    this.renderLog();
+  }
+
+  appendLog(line: string): void {
+    this.logLines.push(line);
+    if (this.logLines.length > 300) this.logLines.shift();
+    if (this.logScroll > 0) this.logScroll++;
+    this.renderLog();
+  }
+
+  scrollLog(delta: number): void {
+    this.logScroll = Phaser.Math.Clamp(
+      this.logScroll + delta,
+      0,
+      Math.max(0, this.logLines.length - 1),
+    );
+    this.renderLog();
+  }
+
+  private renderLog(): void {
+    this.logTitle.setText(t('battle.hud.log_title'));
+    if (!this.logOpen) return;
+    const innerH = this.logBg.height - 30;
+    const end = this.logLines.length - this.logScroll;
+    let start = Math.max(0, end - Math.floor(innerH / LOG_LINE_H) - 2);
+    this.logText.setText(this.logLines.slice(start, end).join('\n'));
+    while (this.logText.height > innerH && start < end - 1) {
+      start++;
+      this.logText.setText(this.logLines.slice(start, end).join('\n'));
+    }
+  }
+
+  private applyLogVisibility(): void {
+    for (const o of [this.logBg, this.logTitle, this.logText]) o.setVisible(this.logOpen);
+    if (this.logOpen) this.renderLog();
+  }
+
+  toast(text: string, ms = 2400): void {
+    this.toastText.setText(text).setVisible(true).setAlpha(1);
+    this.toastTimer?.remove();
+    this.toastTimer = this.scene.time.delayedCall(ms, () => this.toastText.setVisible(false));
+  }
+
+  banner(text: string, reduceMotion: boolean): void {
+    this.bannerText.setText(text).setVisible(true).setAlpha(1);
+    this.scene.tweens.killTweensOf(this.bannerText);
+    this.scene.tweens.add({
+      targets: this.bannerText,
+      alpha: 0,
+      delay: reduceMotion ? 600 : 500,
+      duration: reduceMotion ? 1 : 700,
+      onComplete: () => this.bannerText.setVisible(false),
+    });
+  }
+
+  showResult(r: { outcome: 'victory' | 'defeat'; stats: string } | null): void {
+    const on = r !== null;
+    for (const o of [
+      this.resultBg,
+      this.resultPanel,
+      this.resultTitle,
+      this.resultStats,
+      this.againBtn,
+      this.resultBackBtn,
+    ])
+      o.setVisible(on);
+    if (r) {
+      this.resultTitle.setText(t(`battle.result.${r.outcome}`));
+      this.resultStats.setText(r.stats);
+    }
+  }
+
+  /** True when a result panel covers the screen. */
+  get resultShown(): boolean {
+    return this.resultBg.visible;
+  }
+
+  /** Minimum tap size sanity (used by tests / debug). */
+  get minTap(): number {
+    return MIN_TAP;
+  }
+
+  get size(): { w: number; h: number } {
+    return { w: this.w, h: this.h };
+  }
+
+  /** Button centers for automation. */
+  debugRects(): Record<string, Rect> {
+    const rect = (b: HudButton): Rect => ({ x: b.x, y: b.y, w: b.width, h: b.height });
+    const out: Record<string, Rect> = {
+      back: rect(this.backBtn),
+      log: rect(this.logBtn),
+      speed: rect(this.speedBtn),
+      rotate: rect(this.rotateBtn),
+      zoom: rect(this.zoomBtn),
+      map: rect(this.mapBtn),
+      next: rect(this.nextBtn),
+      endTurn: rect(this.endBtn),
+      confirm: rect(this.confirmBtn),
+      cancel: rect(this.cancelBtn),
+      again: rect(this.againBtn),
+      resultBack: rect(this.resultBackBtn),
+    };
+    for (const [k, b] of this.abilityBtns) out[k] = rect(b);
+    return out;
+  }
+}

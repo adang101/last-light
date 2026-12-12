@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Last Light - Art Showcase</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #05070a;
+        overflow: hidden;
+        font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+        display: block;
+      }
+      #ui {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 14px 20px;
+        color: #cfe3f2;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 14px;
+        background: linear-gradient(to top, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+        user-select: none;
+      }
+      #ui button {
+        font: inherit;
+        letter-spacing: inherit;
+        text-transform: inherit;
+        color: #cfe3f2;
+        background: rgba(10, 20, 30, 0.6);
+        border: 1px solid rgba(120, 190, 230, 0.35);
+        padding: 6px 14px;
+        cursor: pointer;
+      }
+      #ui button.on {
+        background: rgba(60, 140, 200, 0.45);
+        border-color: #7fd0ff;
+        color: #fff;
+      }
+      #ui .sp {
+        flex: 1;
+      }
+      #title {
+        position: fixed;
+        left: 22px;
+        top: 16px;
+        color: #e6f2fb;
+        text-transform: uppercase;
+        letter-spacing: 0.2em;
+        font-size: 15px;
+        text-shadow: 0 1px 6px #000;
+        pointer-events: none;
+      }
+      #busy {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #8fb8d0;
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        background: #05070a;
+        font-size: 18px;
+      }
+      body.noui #ui,
+      body.noui #title {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="title"></div>
+    <div id="ui"></div>
+    <div id="busy">Building scene…</div>
+    <script type="module" src="/src/showcase/main.ts"></script>
+  </body>
+</html>

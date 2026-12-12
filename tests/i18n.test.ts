@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatNumber, getLocale, hasKey, onLocaleChange, setLocale, t, tables } from '../src/i18n';
+import { pseudoLocalize } from '../src/i18n/pseudo';
+
+afterEach(() => {
+  setLocale('en');
+  vi.restoreAllMocks();
+});
+
+describe('i18n', () => {
+  it('translates plain keys', () => {
+    expect(t('ui.title.start')).toBe('Start');
+  });
+
+  it('handles ICU plurals', () => {
+    expect(t('ui.title.version', { count: 1, enemies: 2, weapons: 12 })).toContain(
+      '1 soldier class ',
+    );
+    expect(t('ui.title.version', { count: 6, enemies: 1, weapons: 12 })).toContain(
+      '6 soldier classes',
+    );
+    expect(t('ui.title.version', { count: 6, enemies: 1, weapons: 12 })).toContain('1 enemy type ');
+  });
+
+  it('substitutes placeholder names from the table', () => {
+    expect(t('ui.title.tagline')).toBe(
+      `The last colony on ${tables.en['name.cinder']} stands against the ${tables.en['name.vael']}.`,
+    );
+    expect(t('class.engineer.role')).toContain('Vael');
+  });
+
+  it('caller variables are applied', () => {
+    expect(t('ui.title.version', { count: 2, enemies: 2, weapons: 2 })).toContain('Last Light');
+  });
+
+  it('switches locale at runtime and notifies subscribers', () => {
+    const seen: string[] = [];
+    const off = onLocaleChange((l) => seen.push(l));
+    setLocale('en-XA');
+    expect(getLocale()).toBe('en-XA');
+    expect(t('ui.title.start')).toBe('[Šţàŕţ~~]');
+    expect(t('ui.title.start')).not.toBe('Start');
+    setLocale('en');
+    expect(t('ui.title.start')).toBe('Start');
+    off();
+    setLocale('en-XA');
+    expect(seen).toEqual(['en-XA', 'en']);
+  });
+
+  it('pseudo-locale keeps variables and plural syntax intact', () => {
+    setLocale('en-XA');
+    const s = t('ui.title.version', { count: 3, enemies: 1, weapons: 12 });
+    expect(s).toContain('3 ');
+    expect(s).not.toContain('{');
+    expect(pseudoLocalize('Hello {name}')).toMatch(/\{name\}/);
+  });
+
+  it('placeholder names stay unmodified in the pseudo-locale', () => {
+    setLocale('en-XA');
+    expect(t('ui.title.tagline')).toContain('Cinder');
+  });
+
+  it('warns loudly and returns the key when missing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(t('does.not.exist')).toBe('does.not.exist');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(hasKey('does.not.exist')).toBe(false);
+  });
+
+  it('rejects unknown locales', () => {
+    // @ts-expect-error deliberately invalid
+    expect(() => setLocale('xx')).toThrow();
+  });
+
+  it('formats numbers with Intl', () => {
+    expect(formatNumber(1234567.5)).toBe('1,234,567.5');
+  });
+
+  it('every english message compiles as ICU', () => {
+    const VARS = {
+      count: 1,
+      enemies: 1,
+      weapons: 1,
+      turn: 1,
+      tiles: 1,
+      amount: 1,
+      remaining: 1,
+      damage: 1,
+      chance: 1,
+      shield: 1,
+      health: 1,
+      unit: 'Unit',
+      target: 'Target',
+      // battle HUD
+      level: 1,
+      phase: 'Phase',
+      name: 'Name',
+      class: 'Class',
+      hp: 1,
+      max: 1,
+      cur: 1,
+      n: 1,
+      ap: 1,
+      value: '+1',
+      list: 'a, b',
+      hit: 1,
+      crit: 1,
+      min: 1,
+      turns: 1,
+      alive: 1,
+      total: 1,
+      killed: 1,
+    };
+    for (const key of Object.keys(tables.en)) {
+      expect(() => t(key, VARS), key).not.toThrow();
+    }
+  });
+});
