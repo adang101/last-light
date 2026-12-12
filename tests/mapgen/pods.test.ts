@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HACK_RELAY, ELIMINATE } from '../../src/data/mapgen/missions';
 import { POD_TEMPLATES } from '../../src/data/mapgen/podTemplates';
 import { canSeeFrom, VISION_RANGE } from '../../src/shared/battle';
@@ -12,6 +12,9 @@ import { missionStage } from '../../src/shared/mapgen/mission';
 import { HARD_MIN_SPACING, podBudget, podStage } from '../../src/shared/mapgen/pods';
 import type { Blueprint, MissionTypeDef } from '../../src/shared/mapgen/types';
 import { makeBlueprint } from './helpers';
+
+// Many-seed generator sweeps: allow for slower CI machines (each map is ~15-25 ms locally).
+vi.setConfig({ testTimeout: 60_000 });
 
 const COST: Record<string, number> = Object.fromEntries(POD_TEMPLATES.map((t) => [t.id, t.cost]));
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAPGEN_REGISTRY } from '../../src/data/mapgen';
 import { MISSIONS } from '../../src/data/mapgen/missions';
 import { POD_TEMPLATES } from '../../src/data/mapgen/podTemplates';
@@ -16,6 +16,9 @@ import { missionStage } from '../../src/shared/mapgen/mission';
 import { podStage } from '../../src/shared/mapgen/pods';
 import { probeState, walkDistances } from '../../src/shared/mapgen/stage-util';
 import type { GeneratedMap } from '../../src/shared/mapgen/types';
+
+// Many-seed generator sweeps: allow for slower CI machines (each map is ~15-25 ms locally).
+vi.setConfig({ testTimeout: 60_000 });
 
 const deps = {
   registry: MAPGEN_REGISTRY,

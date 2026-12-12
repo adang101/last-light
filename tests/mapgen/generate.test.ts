@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { validateMap } from '../../src/shared/battle';
 import { generateMap, generateMapReport } from '../../src/shared/mapgen/generate';
 import type { MapGenParams, StageName } from '../../src/shared/mapgen/types';
 import { subSeed } from '../../src/shared/mapgen/types';
 import { validateBlueprint } from '../../src/shared/mapgen/validate';
 import { TEST_DEPS, motePodStage } from './standins';
+
+// Many-seed generator sweeps: allow for slower CI machines (each map is ~15-25 ms locally).
+vi.setConfig({ testTimeout: 60_000 });
 
 const params = (seed: number, extra: Partial<MapGenParams> = {}): MapGenParams => ({
   seed,

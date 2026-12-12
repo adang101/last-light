@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ELIMINATE, HACK_RELAY, MISSIONS } from '../../src/data/mapgen/missions';
 import { StageError, blueprintGrid, walkDistances } from '../../src/shared/mapgen/stage-util';
 import { missionStage } from '../../src/shared/mapgen/mission';
 import { makeBlueprint } from './helpers';
+
+// Many-seed generator sweeps: allow for slower CI machines (each map is ~15-25 ms locally).
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('mission stage', () => {
   it('hack_relay places a far terminal, an LZ extraction and an interact objective', () => {
