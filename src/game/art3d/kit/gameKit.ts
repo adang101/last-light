@@ -90,7 +90,7 @@ function cratesAndBarrel(m: Mats): THREE.Group {
   crate(b, m, -0.25, 0, -0.2, 0.9, 0.15, 0);
   crate(b, m, -0.2, 0.9, -0.15, 0.55, 0.5, 2);
   crate(b, m, 0.4, 0, 0.35, 0.65, -0.3, 1);
-  barrel(b, m, 0.55, 0, -0.45, m.red);
+  barrel(b, m, 0.55, 0, -0.45, m.barrelOlive);
   return finish(b);
 }
 
@@ -247,14 +247,14 @@ function boxTruck(m: Mats, style: number): THREE.Group {
   const W = 1.5;
   const L = 2.3;
   const paint = new THREE.MeshPhysicalMaterial({
-    color: style === 0 ? 0xe4e6e8 : 0x4c7fa8,
+    color: style === 0 ? 0xb8b6b0 : 0x74685a,
     metalness: 0.45,
     roughness: 0.35,
     clearcoat: 0.8,
     clearcoatRoughness: 0.15,
     envMapIntensity: 1.1,
   });
-  const gl = plain(0x0a141b, 0.1, 0.2, 1.6);
+  const gl = plain(0x14181a, 0.1, 0.2, 1.6);
   // Chassis and wheels.
   b.box(m.frame, L - 0.1, 0.22, W - 0.3, M(0, 0.4, 0), 0.02);
   for (const wx of [-0.7, 0.7])
@@ -269,13 +269,13 @@ function boxTruck(m: Mats, style: number): THREE.Group {
   for (const sg of [-1, 1]) b.box(gl, 0.5, 0.45, 0.03, M(0.78, 1.35, sg * (W / 2 + 0.005)), 0.005);
   b.box(m.rubber, 0.12, 0.2, W + 0.02, M(1.2, 0.6, 0), 0.04);
   for (const sg of [-1, 1])
-    b.box(glow(0xfff4d0, 3.5), 0.03, 0.12, 0.26, M(1.2, 0.85, sg * 0.5), 0.01);
+    b.box(glow(0xe8dcc0, 2.4), 0.03, 0.12, 0.26, M(1.2, 0.85, sg * 0.5), 0.01);
   // Roller door lines and stripe on the cargo box, tail lights.
   b.box(style === 0 ? m.panelOrange : m.yellowPaint, 1.2, 0.18, W + 0.02, M(-0.38, 0.85, 0), 0.003);
   for (let i = 0; i < 5; i++)
     b.box(m.frame, 0.012, 1.5, 0.014, M(-1.1, 1.4, -0.5 + i * 0.25), 0.002);
   for (const sg of [-1, 1])
-    b.box(glow(0xff2a1a, 2.2), 0.03, 0.16, 0.2, M(-1.12, 0.7, sg * 0.55), 0.01);
+    b.box(glow(0xa8503c, 1.4), 0.03, 0.16, 0.2, M(-1.12, 0.7, sg * 0.55), 0.01);
   // Roof vent and a mirror.
   b.box(m.steel, 0.5, 0.12, 0.5, M(-0.4, 2.34, 0.1), 0.02);
   for (const sg of [-1, 1]) b.box(m.frame, 0.1, 0.3, 0.06, M(1.0, 1.4, sg * (W / 2 + 0.1)), 0.01);
@@ -290,8 +290,8 @@ function fuelStack(m: Mats, v: number): THREE.Group {
   const b = new Builder();
   b.box(m.woodDark, 1.2, 0.12, 1.2, M(0, 0.06, 0, 0.2 + v * 0.3), 0.01);
   barrel(b, m, -0.3, 0.12, 0.25, m.red);
-  barrel(b, m, 0.3, 0.12, 0.3, m.panelOrange);
-  barrel(b, m, 0.0, 0.12, -0.35, m.red);
+  barrel(b, m, 0.3, 0.12, 0.3, m.barrelOlive);
+  barrel(b, m, 0.0, 0.12, -0.35, m.barrelGrey);
   barrel(b, m, -0.4, 0.12, -0.3, m.panelDark);
   b.add(m.red, cyl(0.28, 0.28, 0.85, 20), M(0.05, 1.15, 0.0, 0.5, 0, Math.PI / 2));
   b.box(m.yellowPaint, 0.34, 0.2, 0.012, M(0.3, 0.55, 0.59), 0.002);
@@ -310,8 +310,8 @@ export function kitHalf(variant: number, style: Style, along: boolean): THREE.Gr
       variant === 0
         ? jersey(m)
         : variant === 1
-          ? compactCar(m, false, along ? 0x2f6fb5 : 0xb3a257)
-          : compactCar(m, true, 0x7a2a22);
+          ? compactCar(m, false, along ? 0x6a6e70 : 0x8a7d58)
+          : compactCar(m, true, 0x4a3c34);
   } else {
     g =
       variant === 0
@@ -396,13 +396,13 @@ export function kitDecor(kind: Decor, seed: number, lit = true): THREE.Group {
     }
     case 'bush': {
       const g = new THREE.Group();
-      const bs = bush(seed, 0.85, seed % 2 ? 0x56823a : 0x6a8f3c);
+      const bs = bush(seed, 0.85, seed % 2 ? 0x625f40 : 0x6c6a46);
       g.add(scaled(bs));
       return g;
     }
     case 'alien': {
       const g = new THREE.Group();
-      g.add(scaled(alienPlant(seed, 0.9, seed % 3 === 0 ? 0xff5ad0 : 0x3affd8)));
+      g.add(scaled(alienPlant(seed, 0.9, seed % 3 === 0 ? 0x7e7e68 : 0x74785e)));
       return g;
     }
     case 'debris': {

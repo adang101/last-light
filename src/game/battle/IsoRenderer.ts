@@ -18,7 +18,7 @@ import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
 import { alongOf, variantFor } from '../art3d/shared';
-import { FONT_DISPLAY } from '../ui/theme';
+import { FONT_DISPLAY, PALETTE } from '../ui/theme';
 import {
   boardBounds,
   depthOf,
@@ -95,12 +95,12 @@ const DEPTH_OVERLAY_LOW = -500;
 const DEPTH_OVERLAY = 9000;
 const DEPTH_FX = 20000;
 
-const BLUE = 0x4cb4ff;
-const BLUE_LIGHT = 0xa8dcff;
-const AMBER = 0xffb23e;
-const YELLOW = 0xffd83a;
-const RED = 0xff4a3d;
-const GREEN = 0x4ade80;
+const BLUE = PALETTE.squad;
+const BLUE_LIGHT = PALETTE.squadLight;
+const AMBER = PALETTE.amber;
+const YELLOW = PALETTE.dash;
+const RED = PALETTE.vael;
+const GREEN = PALETTE.heal;
 
 const lerp = (a: Vec2, b: Vec2, f: number): Vec2 => ({
   x: a.x + (b.x - a.x) * f,

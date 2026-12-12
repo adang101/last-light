@@ -860,19 +860,19 @@ function renderDaySky(w: number, h: number, dpr: number): HTMLCanvasElement {
   const ctx = ctx2d(c);
   ctx.scale(dpr, dpr);
   ctx.fillStyle = lin(ctx, 0, 0, 0, h, [
-    [0, '#2f62ac'],
-    [0.3, '#5f91d2'],
-    [0.55, '#9dbfe4'],
-    [0.78, '#e6dcc9'],
-    [1, '#f0d8b4'],
+    [0, '#566a84'],
+    [0.3, '#7b8fa6'],
+    [0.55, '#a9b6c2'],
+    [0.78, '#d3cbbc'],
+    [1, '#d9ccb4'],
   ]);
   ctx.fillRect(0, 0, w, h);
   const r = rng(41);
   // Sun glow from the upper left, where the board's key light comes from.
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  glowDot(ctx, w * 0.1, h * 0.22, h * 0.9, 0xffe2b0, 0.32);
-  glowDot(ctx, w * 0.1, h * 0.22, h * 0.25, 0xfff4dc, 0.35);
+  glowDot(ctx, w * 0.1, h * 0.22, h * 0.9, 0xe8d6b4, 0.2);
+  glowDot(ctx, w * 0.1, h * 0.22, h * 0.25, 0xf0e8d6, 0.22);
   ctx.restore();
   // Soft cloud banks.
   for (let i = 0; i < 9; i++) {
@@ -892,9 +892,9 @@ function renderDaySky(w: number, h: number, dpr: number): HTMLCanvasElement {
     ctx.fillRect(cx - cw, cy - cw, cw * 2, cw * 2);
     ctx.restore();
   }
-  ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(120,138,160,0.6)');
-  ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(96,106,120,0.72)');
-  ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(74,76,80,0.85)');
+  ridge(ctx, w, h * 0.72, h * 0.07, 5, 'rgba(120,128,138,0.55)');
+  ridge(ctx, w, h * 0.82, h * 0.06, 11, 'rgba(98,102,108,0.68)');
+  ridge(ctx, w, h * 0.92, h * 0.05, 17, 'rgba(76,76,76,0.8)');
   return c;
 }
 

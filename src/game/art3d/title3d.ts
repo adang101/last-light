@@ -152,33 +152,33 @@ function buildSmoke(x: number, z: number, height: number, width: number, seed: n
 function buildArk(lib: MaterialLib): Group {
   const g = new Group();
   const hull = lib.plate('ark_hull', {
-    base: 0x555c68,
-    bare: 0xaab0b8,
+    base: 0x6c737e,
+    bare: 0xbcc2ca,
     wear: 0.5,
     grime: 0.5,
     seed: 61,
     rough: 0.8,
   });
   const hullDark = lib.plate('ark_hull_dark', {
-    base: 0x30353e,
-    bare: 0x7a828c,
+    base: 0x3a3f48,
+    bare: 0x8a929c,
     wear: 0.5,
     grime: 0.5,
     seed: 63,
     rough: 0.8,
   });
   const orange = lib.plate('ark_orange', {
-    base: 0xc8601c,
+    base: 0xa5622f,
     wear: 0.5,
     grime: 0.5,
     seed: 65,
     rough: 0.8,
   });
-  const win = lib.glow('ark_win', 0xffc88a, 2.2);
-  const red = lib.glow('ark_red', 0xff3030, 3.4);
-  const green = lib.glow('ark_green', 0x40ff80, 3.0);
-  const white = lib.glow('ark_white', 0xffffff, 4);
-  const engine = lib.glow('ark_engine', 0xbfe4ff, 2.2);
+  const win = lib.glow('ark_win', 0xffc88a, 2.6);
+  const red = lib.glow('ark_red', 0xff3030, 5);
+  const green = lib.glow('ark_green', 0x40ff80, 4.6);
+  const white = lib.glow('ark_white', 0xffffff, 6);
+  const engine = lib.glow('ark_engine', 0xbfe4ff, 3.6);
   // Spine.
   g.add(at(box(92, 2.6, 2.6, 0.5, hullDark, 3), 0, 0, 0));
   // Layered hull sections, staggered in size so the silhouette steps like poured concrete.
@@ -374,7 +374,7 @@ function utilityPole(
       if (w < 1.5 && Math.abs(sx) < 0.5) continue;
       const x = (sx * w) / 2 - sx * 0.08;
       g.add(
-        at(cyl(0.035, 0.05, 0.14, lib.solid(0x8f9a98, { rough: 0.5 }), 6), x, h - dy + 0.12, 0),
+        at(cyl(0.035, 0.05, 0.14, lib.solid(0x8a8c88, { rough: 0.5 }), 6), x, h - dy + 0.12, 0),
       );
       tips.push(new Vector3(x, h - dy + 0.2, 0));
     }
@@ -541,7 +541,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     bumpScale: 1.5,
     roughness: 1,
     metalness: 0,
-    color: new Color(0xc2b8a4),
+    color: new Color(0xb8b0a0),
     flatShading: true,
     transparent: true,
   });
@@ -615,11 +615,11 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   f2.rotation.y = -0.12;
   scene.add(f2);
   // Tents, a prefab hut, a container stack and the dish.
-  const t1 = tent(lib, 0x6b704f);
+  const t1 = tent(lib, 0x6a6c52);
   P(t1, 12, 0, 22);
   t1.rotation.y = 0.5;
   scene.add(t1);
-  const t2 = tent(lib, 0x7a7355);
+  const t2 = tent(lib, 0x7a7258);
   P(t2, 19, 0, 30);
   t2.rotation.y = 0.2;
   scene.add(t2);
@@ -651,8 +651,8 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     scene.add(m);
   };
   const worn = wornTexture();
-  const yellow = decalMaterial(worn, 0xe0b020, 0.95, 0.6);
-  const white = decalMaterial(worn, 0xe8e6dc, 0.95, 0.6);
+  const yellow = decalMaterial(worn, 0xb89c4c, 0.95, 0.6);
+  const white = decalMaterial(worn, 0xcdcbc0, 0.95, 0.6);
   for (let i = -20; i < 24; i++) paint(yellow, i * 1.6, 13.5, 0.7, 0.07);
   for (let i = -8; i < 30; i++) paint(white, i * 1.4 - 10, 9.9, 1.0, 0.07);
   for (const d of [-4, 0, 3, 6])

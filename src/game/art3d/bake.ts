@@ -11,6 +11,7 @@ import { Foundry } from './foundry';
 import { MaterialLib } from './materials';
 import { buildShieldShell } from './hero/shield';
 import { makeUnit } from './units';
+import { drawOutlined, sideOfKind } from './outline';
 import { UNIT_FRAME, UnitStage, renderPropFrame } from './stage';
 
 export const FACINGS = 8;
@@ -87,8 +88,9 @@ export async function bakeUnitAtlas(
     bloom: hasGlow(kind),
     ss: 1,
   });
+  const side = sideOfKind(kind);
   const draw = async (col: number, row: number, yaw: number, cb?: () => Promise<void> | void) => {
-    g.drawImage(stage.render(yaw), col * frameW, row * frameH, frameW, frameH);
+    drawOutlined(g, stage.render(yaw), col * frameW, row * frameH, frameW, frameH, side, scale);
     await cb?.();
   };
   model.pose('idle');
@@ -134,6 +136,7 @@ export function bakeUnitAtlasSync(
   canvas.height = h;
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
   const model = makeUnitModel(kind, lib);
+  const side = sideOfKind(kind);
   const stage = new UnitStage(f, model.root, {
     scale,
     bloom: hasGlow(kind),
@@ -142,22 +145,28 @@ export function bakeUnitAtlasSync(
   for (const pose of ['idle', 'aim'] as const) {
     model.pose(pose);
     for (let i = 0; i < FACINGS; i++)
-      g.drawImage(
+      drawOutlined(
+        g,
         stage.render(yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 4)),
         i * frameW,
         ATLAS_ROWS[pose] * frameH,
         frameW,
         frameH,
+        side,
+        scale,
       );
   }
   model.pose('downed');
   for (let i = 0; i < DOWNED_FACINGS; i++)
-    g.drawImage(
+    drawOutlined(
+      g,
       stage.render(yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 2)),
       i * frameW,
       ATLAS_ROWS.downed * frameH,
       frameW,
       frameH,
+      side,
+      scale,
     );
   stage.dispose();
   return canvas;

@@ -4,22 +4,22 @@ import type { BattleUnit } from '../../shared/battle';
 import { artKindFor, type ArtKind } from '../art/unitArt';
 import { getArt, type Pose, type UnitArt, type ShieldArt } from '../art/provider';
 import { DPR } from '../ui/display';
-import { FONT_MONO } from '../ui/theme';
+import { FONT_MONO, PALETTE } from '../ui/theme';
 import { depthOf, gridToScreen, type GridDims, type Rotation } from './iso';
 
 /** Palette from the art direction: Corps olive and gunmetal, Vael pearl purple, silver and teal seams. */
 export const UNIT_COLORS = {
   soldier: { main: 0x6b7d3a, dark: 0x3b4650, light: 0xd9d6c8, ring: 0xaab86a },
   vael: { main: 0x8f6fd0, dark: 0xc9cfe0, light: 0xf0ecff, ring: 0x2fe0cc },
-  medicBand: 0x3cc46a,
-  teal: 0x2fe0cc,
-  hpGood: 0x7bd36b,
-  hpMid: 0xffb23e,
-  hpLow: 0xff4a3d,
+  medicBand: PALETTE.classAccent.medic,
+  teal: PALETTE.vaelTeal,
+  hpGood: PALETTE.hpGood,
+  hpMid: PALETTE.hpMid,
+  hpLow: PALETTE.hpLow,
   /** Strip colours: squad blue (flag cap) vs Vael red (diamond cap), plus a pale-teal shield. */
-  stripSquad: 0x5cc8ff,
-  stripVael: 0xff5a4d,
-  stripShield: 0xaaf2e8,
+  stripSquad: PALETTE.squad,
+  stripVael: PALETTE.vael,
+  stripShield: PALETTE.shieldPale,
 } as const;
 
 /** Height of the head above the feet in px, per art kind (bars and hit tests sit above it). */
@@ -153,7 +153,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.glow = scene.add
       .image(0, -CHEST[this.kind], 'fx_glow')
       .setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(unit.team === 'enemy' ? 0x2fe0cc : 0xffb23e)
+      .setTint(unit.team === 'enemy' ? PALETTE.vaelTeal : PALETTE.amber)
       .setScale(0.34)
       .setAlpha(0);
     this.statusGfx = scene.add.graphics();
@@ -259,10 +259,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     if (this.bubble.visible) {
       if (anim) {
         const k = 0.5 + 0.5 * Math.sin(timeMs / 420 + this.gx * 2);
-        this.bubble.setAlpha(0.3 + k * 0.3);
+        this.bubble.setAlpha(0.26 + k * 0.24);
         if (!this.shieldArt) this.bubble.setAngle(Math.sin(timeMs / 1400) * 3);
       } else {
-        this.bubble.setAlpha(0.42).setAngle(0);
+        this.bubble.setAlpha(0.36).setAngle(0);
       }
     }
     if (this.team === 'enemy' && this.status === 'active') {
@@ -349,7 +349,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const side = this.team === 'player' ? UNIT_COLORS.stripSquad : UNIT_COLORS.stripVael;
     const lostCol = 0x1b2530;
     // Dark outline so the strip reads over bright ground.
-    g.fillStyle(0x05080d, 0.82).fillRoundedRect(
+    g.fillStyle(PALETTE.backing, 0.9).fillRoundedRect(
       x0 - 1.5 * k,
       y - 1.5 * k,
       m.total * k + 3 * k,
@@ -385,11 +385,11 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     // Status glyphs beside the strip.
     let ix = x0 + m.total * k + 5 * k;
     const cy = y + h / 2;
-    const dark = (x: number) => g.fillStyle(0x05080d, 0.82).fillCircle(x, cy, 4.2 * k);
+    const dark = (x: number) => g.fillStyle(PALETTE.backing, 0.9).fillCircle(x, cy, 4.2 * k);
     if (this.overwatch) {
       dark(ix);
-      g.lineStyle(1.2 * k, 0xffb23e, 1).strokeEllipse(ix, cy, 6.4 * k, 3.4 * k);
-      g.fillStyle(0xffb23e, 1).fillCircle(ix, cy, 1.2 * k);
+      g.lineStyle(1.2 * k, PALETTE.amber, 1).strokeEllipse(ix, cy, 6.4 * k, 3.4 * k);
+      g.fillStyle(PALETTE.amber, 1).fillCircle(ix, cy, 1.2 * k);
       ix += 9 * k;
     }
     if (this.hunkered) {

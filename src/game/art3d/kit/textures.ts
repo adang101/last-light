@@ -484,9 +484,9 @@ export function brickSet(size = 2048): PBRSet {
       const tone2 = vnoise(col * 3 + 7, row * 3 + 1, 64, 64, 142);
       const grain = fbm(u * 80, v * 80, 4, 80, 143);
       const stain = fbm(u * 5, v * 2, 4, 5, 144);
-      const c1 = srgbHex(0x8c4a36);
-      const c2 = srgbHex(0xb06a48);
-      const c3 = srgbHex(0x5e3426);
+      const c1 = srgbHex(0x645850);
+      const c2 = srgbHex(0x7a6e64);
+      const c3 = srgbHex(0x40393a);
       const m = tone * 0.6 + tone2 * 0.4;
       const brick: [number, number, number] = [
         mix(mix(c3[0], c1[0], m), c2[0], tone2 * 0.4),

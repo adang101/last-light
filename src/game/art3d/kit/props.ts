@@ -47,17 +47,17 @@ let plantStem: THREE.MeshStandardMaterial | undefined;
 export function alienPlant(
   seed: number,
   scale = 1,
-  tip: THREE.ColorRepresentation = 0x3affd8,
+  tip: THREE.ColorRepresentation = 0x8c9078,
 ): THREE.Group {
   const R = mulberry32(seed * 101 + 5);
   const g = new THREE.Group();
   plantStem ??= new THREE.MeshStandardMaterial({
-    color: 0x1f3a33,
+    color: 0x3e4234,
     roughness: 0.5,
     metalness: 0.0,
-    emissive: 0x04100c,
+    emissive: 0x000000,
   });
-  const tipMat = glow(tip, 7);
+  const tipMat = glow(tip, 0.9);
   plantGlow = tipMat;
   const n = 3 + Math.floor(R() * 4);
   for (let i = 0; i < n; i++) {
@@ -96,7 +96,7 @@ export function alienPlant(
 }
 
 /** low-poly lush tree (trunk + displaced canopy blobs with baked vertex color) */
-export function tree(seed: number, h = 5, leaf: THREE.ColorRepresentation = 0x4f7a33): THREE.Group {
+export function tree(seed: number, h = 5, leaf: THREE.ColorRepresentation = 0x62694a): THREE.Group {
   const R = mulberry32(seed * 313 + 11);
   const g = new THREE.Group();
   const bark = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.95 });
@@ -195,7 +195,7 @@ export function debris(
 export function bush(
   seed: number,
   r = 0.8,
-  leaf: THREE.ColorRepresentation = 0x55803a,
+  leaf: THREE.ColorRepresentation = 0x646a4a,
 ): THREE.Mesh {
   const R = mulberry32(seed * 57 + 3);
   const lc = new THREE.Color(leaf);

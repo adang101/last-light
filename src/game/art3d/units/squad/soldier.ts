@@ -7,6 +7,7 @@
  * About 40 to 50 parts. Hands are placed on the weapon grips by stretching the arm blocks (no IK).
  */
 import * as THREE from 'three';
+import { PALETTE } from '../../../ui/theme';
 import { blk, hull, joint, localBox, prism, ring, toy, type V3 } from '../toy';
 
 export type SquadClass = 'rifleman' | 'marksman' | 'heavy' | 'medic';
@@ -38,7 +39,7 @@ const LOOKS: Record<SquadClass, Look> = {
     plate: 0x6d7952,
     helm: 0x6c7857,
     dark: 0x23261e,
-    accent: 0xf0c13a,
+    accent: PALETTE.classAccent.rifleman,
     torso: [0.52, 0.54, 0.32],
     headK: 0.8,
     legW: 0.2,
@@ -52,7 +53,7 @@ const LOOKS: Record<SquadClass, Look> = {
     plate: 0x6e7c8a,
     helm: 0x5d6b78,
     dark: 0x1e2328,
-    accent: 0x4fc3d6,
+    accent: PALETTE.classAccent.marksman,
     torso: [0.48, 0.54, 0.3],
     headK: 0.78,
     legW: 0.19,
@@ -66,7 +67,7 @@ const LOOKS: Record<SquadClass, Look> = {
     plate: 0x96875b,
     helm: 0x86794f,
     dark: 0x332e21,
-    accent: 0xd8442f,
+    accent: PALETTE.classAccent.heavy,
     torso: [0.68, 0.56, 0.4],
     headK: 0.86,
     legW: 0.25,
@@ -80,7 +81,7 @@ const LOOKS: Record<SquadClass, Look> = {
     plate: 0x9b9f98,
     helm: 0x8c9089,
     dark: 0x34383a,
-    accent: 0x3fc86f,
+    accent: PALETTE.classAccent.medic,
     torso: [0.5, 0.52, 0.31],
     headK: 0.8,
     legW: 0.2,
@@ -98,7 +99,7 @@ const VARIANT: Record<SquadVariant, Partial<Look>> = {
     trou: 0x434630,
     plate: 0x6e703f,
     helm: 0x6a6c47,
-    accent: 0xf26a1b,
+    accent: PALETTE.classAccent.engineer,
     coatLen: 'short',
   },
   scout: {

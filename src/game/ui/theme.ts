@@ -33,6 +33,42 @@ export const COLORS = {
   dangerCss: '#ee6a5c',
 } as const;
 
+/**
+ * The shared accent palette: actors and UI take their colours from here, and the map's muted tones are
+ * chosen to sit under it (design bible, Art direction: colour hierarchy). Squad blue and Vael red are
+ * the two sides; amber is the primary action; the class accents tint squad lenses and visors.
+ */
+export const PALETTE = {
+  /** Side colours: strips, rings, tracers, minimap. */
+  squad: 0x5cc8ff,
+  vael: 0xff5a4d,
+  squadLight: 0xa8dcff,
+  /** Primary action / selection, and the dash range. */
+  amber: 0xffb23e,
+  dash: 0xffd83a,
+  /** Healing and revive targets. */
+  heal: 0x4ade80,
+  /** Vael seam light and energy shield. */
+  vaelTeal: 0x2fe0cc,
+  shieldPale: 0xaaf2e8,
+  /** HP readout steps. */
+  hpGood: 0x7bd36b,
+  hpMid: 0xffb23e,
+  hpLow: 0xff4a3d,
+  /** Near-black backing for strips and badges, and the silhouette outline tints per side. */
+  backing: 0x05080d,
+  outlineSquad: 0x08121d,
+  outlineVael: 0x140a24,
+  /** Squad class accents (lenses, visors, patches); scouts inherit the rifleman's. */
+  classAccent: {
+    rifleman: 0xffd23a,
+    marksman: 0x4fd6ee,
+    heavy: 0xff5238,
+    medic: 0x3fe07c,
+    engineer: 0xff7a1f,
+  },
+} as const;
+
 export function cssColor(hex: number): string {
   return `#${hex.toString(16).padStart(6, '0')}`;
 }

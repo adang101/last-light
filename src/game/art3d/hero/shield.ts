@@ -28,7 +28,7 @@ export function buildShieldShell(kind: 'small' | 'tall'): Group {
       void main(){
         float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.6);
         float h = texture2D(tHex, vUv*vec2(2.4,1.5)).r;
-        float a = clamp(f*0.6 + h*(0.28+0.4*f) + 0.03, 0.0, 0.8);
+        float a = clamp(f*0.5 + h*(0.2+0.32*f) + 0.02, 0.0, 0.62);
         vec3 c = mix(uColor*0.5, uColor*1.15, clamp(f*1.0 + h*0.5, 0.0, 1.0));
         gl_FragColor = vec4(c, a);
       }`,

@@ -579,8 +579,8 @@ export class BattleHud {
         for (let i = 0; i < 2; i++) {
           const cx = c2 + this.apLabel.width + 14 + i * 20;
           const cy = y + 14;
-          if (i < u.ap) this.panelGfx.fillStyle(0xd89a3c, 1).fillCircle(cx, cy, 7);
-          else this.panelGfx.lineStyle(2, 0xd89a3c, 1).strokeCircle(cx, cy, 7);
+          if (i < u.ap) this.panelGfx.fillStyle(COLORS.amber, 1).fillCircle(cx, cy, 7);
+          else this.panelGfx.lineStyle(2, COLORS.amber, 1).strokeCircle(cx, cy, 7);
         }
       }
       const ammo =

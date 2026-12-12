@@ -144,12 +144,12 @@ function groundMats(): GroundMats {
   if (gm) return gm;
   const m = gameMats();
   const dust = (m.concrete as MeshStandardMaterial).clone();
-  dust.color.set(0xa9966f);
+  dust.color.set(0x978b72);
   const side = (m.concrete as MeshStandardMaterial).clone();
   side.color.set(0x8a8070);
   side.userData.tile = 4;
   const curb = (m.sidewalk as MeshStandardMaterial).clone();
-  curb.color.set(0xf0e8da);
+  curb.color.set(0xd6d0c4);
   curb.userData.tile = 4;
   gm = {
     road: m.asphalt,
@@ -185,16 +185,16 @@ function decalSet(): Decals {
   if (decals) return decals;
   const worn = wornTexture();
   decals = {
-    white: decalMaterial(worn, 0xe8e6dc, 0.92, 0.6),
-    yellow: decalMaterial(worn, 0xe0b020, 0.92, 0.6),
+    white: decalMaterial(worn, 0xcdcbc0, 0.92, 0.6),
+    yellow: decalMaterial(worn, 0xb89c4c, 0.92, 0.6),
     oil: [1, 2, 3].map((i) => decalMaterial(blotTexture(i), 0x07080a, 0.5, 0.42)),
     scorch: decalMaterial(blotTexture(4), 0x050505, 0.8, 0.95),
     dirt: [5, 6].map((i) => decalMaterial(blotTexture(i), i === 5 ? 0x5a4a38 : 0x3d352c, 0.3, 1)),
-    puddle: decalMaterial(blotTexture(7), 0x0a1822, 0.88, 0.03, 0.2),
+    puddle: decalMaterial(blotTexture(7), 0x15191a, 0.88, 0.03, 0.2),
     crack: [1, 2, 3].map((i) => decalMaterial(crackTexture(i), 0x0b0b0c, 0.75, 1)),
     crackLight: [4, 5].map((i) => decalMaterial(crackTexture(i), 0x2a2724, 0.6, 1)),
     drain: decalMaterial(blotTexture(8), 0x050607, 0.9, 0.5),
-    sand: decalMaterial(blotTexture(9), 0x9c8760, 0.45, 1),
+    sand: decalMaterial(blotTexture(9), 0x8c8068, 0.45, 1),
   };
   return decals;
 }

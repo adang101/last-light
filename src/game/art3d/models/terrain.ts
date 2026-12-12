@@ -169,8 +169,8 @@ export function buildClutter(m: MaterialLib, x: number, y: number): Group {
   if (n > 0.4 && n < 0.52) {
     // Sparse pale alien plants: matte grey-green stalks with pale pods.
     const p = place(11);
-    const stalk = m.solid(0x8a967c, { rough: 0.9 });
-    const pod = m.solid(0xd2dac4, { rough: 0.8 });
+    const stalk = m.solid(0x7e8472, { rough: 0.9 });
+    const pod = m.solid(0xb4b8a6, { rough: 0.8 });
     for (let i = 0; i < 3; i++) {
       const bx = p.px + (i - 1) * 0.06;
       const bz = p.pz + (i % 2) * 0.05;

@@ -47,6 +47,8 @@ export interface Mats {
   fabricB: THREE.Material;
   fabricC: THREE.Material;
   red: THREE.Material;
+  barrelOlive: THREE.Material;
+  barrelGrey: THREE.Material;
 }
 
 /**
@@ -58,43 +60,45 @@ export function makeMats(q = 1): Mats {
   const white = (c: number, n = 1) =>
     pbr(plasterSet(sz(1024)), { color: c, rough: 1, metal: 1, normal: n });
   return {
-    plasterCream: white(0xe9d6b4),
-    plasterSage: white(0xa9b79c),
-    plasterTeal: pbr(panelSet(sz(1024)), { color: 0x4d8d96, rough: 1, metal: 1 }),
+    plasterCream: white(0xd0c7b8),
+    plasterSage: white(0xa3a894),
+    plasterTeal: pbr(panelSet(sz(1024)), { color: 0x7a736c, rough: 1, metal: 1 }),
     brick: pbr(brickSet(sz(1024)), { color: 0xffffff, rough: 1, metal: 1, normal: 1.1 }),
-    concrete: pbr(concreteSet(sz(2048)), { color: 0xcfc9bd, rough: 1, metal: 1, normal: 1.2 }),
-    sidewalk: pbr(concreteSet(sz(2048)), { color: 0xe4ddd0, rough: 1, metal: 1, normal: 1.0 }),
-    asphalt: pbr(asphaltSet(sz(2048)), { color: 0xbcc2cc, rough: 1, metal: 1, normal: 1.0 }),
-    panelDark: pbr(panelSet(sz(1024)), { color: 0x4a5560, rough: 1, metal: 1 }),
-    panelWhite: pbr(panelSet(sz(1024)), { color: 0xe6e8ea, rough: 1, metal: 1 }),
-    panelOrange: pbr(panelSet(sz(1024)), { color: 0xe07a28, rough: 1, metal: 1 }),
-    steel: pbr(panelSet(sz(1024)), { color: 0x9aa2aa, rough: 1, metal: 1 }),
-    corrugated: pbr(corrugatedSet(sz(1024)), { color: 0x9eaa98, rough: 1, metal: 1, normal: 1.2 }),
+    concrete: pbr(concreteSet(sz(2048)), { color: 0xc4beb2, rough: 1, metal: 1, normal: 1.2 }),
+    sidewalk: pbr(concreteSet(sz(2048)), { color: 0xd2cdc2, rough: 1, metal: 1, normal: 1.0 }),
+    asphalt: pbr(asphaltSet(sz(2048)), { color: 0xb0b0ac, rough: 1, metal: 1, normal: 1.0 }),
+    panelDark: pbr(panelSet(sz(1024)), { color: 0x4c4c4a, rough: 1, metal: 1 }),
+    panelWhite: pbr(panelSet(sz(1024)), { color: 0xcfcdc6, rough: 1, metal: 1 }),
+    panelOrange: pbr(panelSet(sz(1024)), { color: 0x7e6658, rough: 1, metal: 1 }),
+    steel: pbr(panelSet(sz(1024)), { color: 0x9a9a96, rough: 1, metal: 1 }),
+    corrugated: pbr(corrugatedSet(sz(1024)), { color: 0x959a86, rough: 1, metal: 1, normal: 1.2 }),
     corrugatedBlue: pbr(corrugatedSet(sz(1024)), {
-      color: 0x4c7fa8,
+      color: 0x77706a,
       rough: 1,
       metal: 1,
       normal: 1.2,
     }),
-    rust: pbr(rustSet(sz(1024)), { color: 0xd0b8a8, rough: 1, metal: 1 }),
-    wood: pbr(woodSet(sz(1024)), { color: 0xdac0a0, rough: 1, metal: 1 }),
-    woodDark: pbr(woodSet(sz(1024)), { color: 0x8a6a50, rough: 1, metal: 1 }),
-    roof: pbr(panelSet(sz(1024)), { color: 0xa24a34, rough: 1, metal: 1, normal: 1.4 }),
-    grass: pbr(dustSet(sz(1024)), { color: 0x6a7f3a, rough: 1, metal: 1 }),
-    glass: glass(0x16313f, 0.35),
-    frame: plain(0x23282e, 0.4, 0.6),
-    trim: plain(0xf0ece4, 0.7),
-    warm: glow(0xffc480, 3.5),
-    warmSoft: glow(0xffd9a8, 1.6),
-    screen: glow(0x68c8ff, 2.2),
-    neon: glow(0x3fe6ff, 6),
+    rust: pbr(rustSet(sz(1024)), { color: 0xc8b2a2, rough: 1, metal: 1 }),
+    wood: pbr(woodSet(sz(1024)), { color: 0xb8a68c, rough: 1, metal: 1 }),
+    woodDark: pbr(woodSet(sz(1024)), { color: 0x846650, rough: 1, metal: 1 }),
+    roof: pbr(panelSet(sz(1024)), { color: 0x6c6862, rough: 1, metal: 1, normal: 1.4 }),
+    grass: pbr(dustSet(sz(1024)), { color: 0x70745a, rough: 1, metal: 1 }),
+    glass: glass(0x1e2528, 0.35),
+    frame: plain(0x262625, 0.4, 0.6),
+    trim: plain(0xd4d0c6, 0.7),
+    warm: glow(0xe8b878, 2.4),
+    warmSoft: glow(0xe0c298, 1.2),
+    screen: glow(0xc8c6b0, 1.4),
+    neon: glow(0xe0c890, 3),
     rubber: plain(0x15171a, 0.85),
-    yellowPaint: plain(0xe6b422, 0.55),
-    whitePaint: plain(0xe8e8e0, 0.6),
-    fabricA: plain(0x5b6f8c, 0.9),
-    fabricB: plain(0xa8553a, 0.9),
-    fabricC: plain(0x6a8a52, 0.9),
-    red: plain(0xb8302a, 0.5, 0.2),
+    yellowPaint: plain(0xb59a58, 0.6),
+    whitePaint: plain(0xcfcdc4, 0.65),
+    fabricA: plain(0x6a6a64, 0.9),
+    fabricB: plain(0x76665a, 0.9),
+    fabricC: plain(0x78785f, 0.9),
+    red: plain(0x70503f, 0.6, 0.2),
+    barrelOlive: plain(0x66684a, 0.6, 0.2),
+    barrelGrey: plain(0x6e6f6c, 0.6, 0.2),
   };
 }
 
@@ -242,12 +246,12 @@ export function shelf(
   b.box(m.woodDark, w, h, 0.02, T(0, h / 2, -0.17), 0.005);
   const rows = Math.floor(h / 0.4);
   const cols = [
-    plain(0xc4553a),
-    plain(0x3f6fa0),
-    plain(0xd9b04a),
-    plain(0x5a8a5a),
-    plain(0xe8e0d0),
-    plain(0x7a4a8a),
+    plain(0x8a6a58),
+    plain(0x6c6e70),
+    plain(0xa89468),
+    plain(0x6e7058),
+    plain(0xb8b2a2),
+    plain(0x5a5652),
   ];
   for (let r = 0; r <= rows; r++) {
     b.box(m.woodDark, w, 0.035, 0.34, T(0, r * (h / rows), 0), 0.005);
@@ -336,8 +340,8 @@ export function jerseyBarrier(b: Builder, m: Mats, x: number, z: number, ry: num
   );
 }
 export function sandbags(b: Builder, x: number, z: number, ry: number, rows = 3, cols = 5) {
-  const mat = plain(0xa59470, 0.95);
-  const mat2 = plain(0x8d8664, 0.95);
+  const mat = plain(0x9a8e72, 0.95);
+  const mat2 = plain(0x857f66, 0.95);
   const R = mulberry32(Math.floor(x * 31 + z * 17));
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols - (r % 2); c++) {
@@ -423,7 +427,7 @@ export function awning(
 ) {
   const n = Math.max(2, Math.round(w / 0.5));
   for (let i = 0; i < n; i++) {
-    const c = i % 2 ? plain(0xf2eee4, 0.9) : plain(0xc43d34, 0.9);
+    const c = i % 2 ? plain(0xa8a296, 0.9) : plain(0x7a7268, 0.9);
     b.box(
       stripes ? c : m.red,
       w / n,
@@ -448,10 +452,10 @@ export function car(
   z: number,
   ry: number,
 ): void {
-  carGlass ??= glass(0x0a141b, 0.82);
+  carGlass ??= glass(0x14181a, 0.82);
   const wreck = kind === 'wreck';
   const paint = new THREE.MeshPhysicalMaterial({
-    color: wreck ? 0x3a2622 : color,
+    color: wreck ? 0x3a302b : color,
     metalness: 0.5,
     roughness: wreck ? 0.75 : 0.3,
     clearcoat: wreck ? 0.1 : 1,
@@ -611,7 +615,7 @@ export function car(
   b.box(m.whitePaint, 0.02, 0.12, 0.36, T(-L / 2 - 0.0, 0.52, 0), 0.003);
   for (const sg of [-1, 1]) {
     b.box(
-      wreck ? m.frame : glow(0xfff4d0, 3.5),
+      wreck ? m.frame : glow(0xe8dcc0, 2.4),
       0.06,
       0.12,
       0.32,
@@ -619,7 +623,7 @@ export function car(
       0.02,
     );
     b.box(
-      wreck ? m.frame : glow(0xff2a1a, 2.2),
+      wreck ? m.frame : glow(0xa8503c, 1.4),
       0.06,
       0.12,
       0.3,
@@ -649,14 +653,14 @@ export function chainFence(len: number, h: number, posts = true): THREE.Group {
     side: THREE.DoubleSide,
     metalness: 0.6,
     roughness: 0.5,
-    color: 0xcfd6da,
+    color: 0xa8aaa6,
   });
   const p = new THREE.Mesh(new THREE.PlaneGeometry(len, h), mat);
   p.position.set(len / 2, h / 2, 0);
   p.castShadow = true;
   g.add(p);
   if (posts) {
-    const pm = plain(0x66707a, 0.5, 0.7);
+    const pm = plain(0x5a5c5c, 0.5, 0.7);
     for (let i = 0; i <= Math.round(len / 2.5); i++) {
       const c = new THREE.Mesh(cyl(0.035, 0.035, h + 0.1, 8), pm);
       c.position.set(Math.min(i * 2.5, len), (h + 0.1) / 2, 0);
