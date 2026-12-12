@@ -250,7 +250,7 @@ The planet is a **hex map of sectors**. Each sector is fogged, then scouted, the
 
 **Squads.** Up to six colonists plus one vehicle or drone. The six classes and two elite branches are set out under Military structure, classes and customization. Classes level up on a branching tree, XCOM-style, and each mission has a permanent chance of injury, trauma or death. Injured soldiers heal slowly in the medbay.
 
-**Tactical battle (optional, hand-played).** A 10 by 10 grid, 4 to 6 turns, two actions per unit, cover and flanking, shield-break then damage. Mobile-friendly: tap a unit, tap a tile, tap an ability. Any mission can be auto-resolved from squad strength, scouting intel and chosen doctrine.
+**Tactical battle (optional, hand-played).** A large generated map (see Procedural battle maps), two actions per unit, cover and flanking, shield-break then damage. Mobile-friendly: tap a unit, tap a tile, tap an ability. Any mission can be auto-resolved from squad strength, scouting intel and chosen doctrine.
 
 **Scouting matters.** Intel reveals enemy composition, hidden objectives and reinforcement timers. A well-scouted assault is much safer than a blind one, which gives scouts and drones a real job.
 
@@ -429,6 +429,41 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in ab
 - Lengths: skirmish 12–20 turns (about 10–15 minutes); assault 20–30 turns over 2 stages; set-pieces up to 3 stages, saved between stages. Because every player turn is saved, a fight can be split across several short sessions.
 - Enemy turns can play at double speed or be skipped.
 - Random rolls are seeded when the battle starts, so reloading never rerolls a shot.
+
+## Procedural battle maps
+
+Every hand-played battle runs on a map generated from a seed. The same seed, biome, mission type and difficulty always give the same map, so a battle can be replayed, shared or checked by the server. Maps must feel designed rather than random: a readable street layout, buildings that make sense, clear points of interest, and enemy groups placed where a defender would put them.
+
+**Inputs.** `seed`, `biome` (for example colony outskirts, ruined town, canyon wilds, Vael site), `missionType`, `difficulty` (act and Threat) and optional `modifiers` (Night, Storm, Elite presence and so on, from Squad deployment). The mission also picks the lighting mood.
+
+**Pipeline.** Each stage is a pure function that reads the blueprint so far and adds to it. Each stage takes its own sub-seed, so changing one stage does not reshuffle the others.
+
+1. **Plot.** A biome picks a plot template: the large-scale skeleton of the map. Examples are a grid of city blocks, a main road through outskirts, or a canyon with side pockets. The template lays the roads or paths and splits the rest into zones of standard sizes (8 by 8, 8 by 16 or 16 by 16 tiles). It marks which map edges the landing zone may sit on.
+2. **Parcels.** Each zone is filled with a parcel from a hand-authored library: a small ASCII stamp such as a shop, a warehouse, a clinic, a yard, a car park, a plaza, a ruin, a graveyard or a Vael pylon field. Parcels may be rotated and mirrored, and each comes in several variants. Each parcel declares its size, biomes, kind, which edges have entrances (they must meet a road or path) and its sockets.
+3. **Sockets.** Sockets are named spots inside a parcel that later stages fill in:
+   - `poi`: a point of interest, tagged by what can go there (terminal, cache, captive, pylon, vehicle, defend point, extraction).
+   - `pod`: a defensible spot for an enemy group.
+   - `lz`: a possible landing zone.
+   - `scatter`: an area for loose cover.
+4. **Mission layer.** The mission type chooses its points of interest from the sockets: what it needs, how many, and how far each must be from the landing zone. It places the objective there and records it on the map. A mission type that finds no fitting socket asks for a different parcel and the map is regenerated.
+5. **Enemy groups.** A pod budget comes from difficulty and mission. Groups are drawn from the act's enemy roster, then placed on `pod` sockets. At least one group guards each objective. Others hold buildings dormant or patrol the roads between points of interest. No group may see the landing zone, groups sit 12 to 20 tiles apart, and the group nearest the landing zone is the weakest.
+6. **Dressing.** Loose cover is scattered in `scatter` areas and along streets, surfaces are set (road, pavement, dust, turf), and lighting comes from the mission.
+7. **Validation.** Every open tile is reachable from the landing zone. Every objective and extraction point is reachable. The landing zone is out of sight of every group. Group spacing and cover density per area are within their bands, and generation is fast enough (under 200 ms on a phone). A map that fails is retried with the next sub-seed, up to a few times. If that also fails, a hand-made fallback map for the biome is used. Generator tests run many seeds and must never fall back.
+
+**Points of interest.** A map always has a few landmarks the player can navigate by, such as a tall building, a plaza, a crashed ship or a Vael pylon. The mission's objective always sits at one of them, and its parcel is built to be fought over: several approaches, cover on the way in, and a defensible spot.
+
+**Mission types.** Each mission type is one definition that names its point-of-interest needs, pod rules, win and loss conditions and turn timer, if any. A new mission type is added by writing that definition, plus any new parcels or sockets it needs and the engine rule for its objective. Biomes, plots, parcels, pod templates and mission types are all registries, so content can grow without touching the generator.
+
+| Mission type | Point of interest | Win | Notes |
+| --- | --- | --- | --- |
+| Eliminate | None (landmarks only) | Every Vael unit is dead | The current skirmish |
+| Hack relay | A terminal deep in the map, guarded | A soldier spends 1 AP at the terminal, then the squad extracts or clears the map | First objective mission |
+| Recover | A supply cache | A soldier carries the cache to the extraction point | Carrying slows the carrier |
+| Rescue | Captive colonists | The captives reach the extraction point alive | Captives follow the nearest soldier |
+| Sabotage | A Vael pylon | The pylon is destroyed (explosives or damage) | Destroying it wakes nearby groups |
+| Defend | A defend point near the centre | Hold it for a set number of turns | Waves arrive from the edges |
+
+The first build ships Eliminate and Hack relay. The others are added later on the same framework.
 
 ## Auto-resolve and manual play
 
