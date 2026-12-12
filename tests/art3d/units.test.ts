@@ -16,14 +16,14 @@ describe('squad unit mapping', () => {
 });
 
 describe('toy unit models', () => {
-  it('stay simple: 6 to 80 blocks, under 5000 triangles, resting on the ground when downed', () => {
+  it('stay simple minifigures: 6 to 35 parts, under 5000 triangles, resting on the ground when downed', () => {
     for (const k of ART_KINDS) {
       const u = makeUnit(k);
       for (const p of ['idle', 'aim', 'downed'] as const) {
         u.pose(p);
         const { tris, meshes } = triCount(u.root);
         expect(meshes, `${k} ${p}`).toBeGreaterThanOrEqual(6);
-        expect(meshes, `${k} ${p}`).toBeLessThanOrEqual(80);
+        expect(meshes, `${k} ${p}`).toBeLessThanOrEqual(35);
         expect(tris, `${k} ${p}`).toBeLessThan(5000);
       }
       u.pose('downed');
