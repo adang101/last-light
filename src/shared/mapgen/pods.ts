@@ -3,7 +3,7 @@
  * `pod` sockets, writing `bp.pods`.
  *
  * Rules:
- *  - budget = (BASE_BUDGET + BUDGET_PER_DIFFICULTY x (difficulty - 1)) x map area factor x mission
+ *  - budget = (BASE_BUDGET + BUDGET_PER_DIFFICULTY x (difficulty - 1), eased at d1 and d2) x map area factor x mission
  *    `budgetScale`; the pod count follows the budget, clamped to the mission's min/max (5 to 8: bible);
  *    templates are drawn by weight from those allowed at the difficulty, spreading the budget evenly;
  *  - no pod unit may see (or be seen from) any landing-zone tile, and every unit stands >= MIN_LZ_DIST
@@ -32,6 +32,12 @@ import {
 
 export const BASE_BUDGET = 28;
 export const BUDGET_PER_DIFFICULTY = 6;
+/**
+ * Budgets of the first difficulties (before the area factor and mission scale). The tactical bot wins a
+ * generated map at the linear curve's d1 and d2 budgets (28, 34) only 6% to 20% of the time, so the
+ * early steps are shaved: d1 is the easiest, d2 a bit harder, and d3 onwards follow the linear curve.
+ */
+const EARLY_BUDGET: readonly number[] = [BASE_BUDGET - 6, BASE_BUDGET - 3];
 /** Reference map area (the 56x56 skirmish) for the budget's area factor. */
 const REFERENCE_AREA = 56 * 56;
 export const MIN_LZ_DIST = 14;
@@ -62,7 +68,8 @@ interface Chosen {
 export function podBudget(bp: Blueprint, scale = 1): number {
   const d = Math.max(1, bp.params.difficulty);
   const area = Math.min(1.5, Math.max(0.5, (bp.width * bp.height) / REFERENCE_AREA));
-  return Math.round((BASE_BUDGET + BUDGET_PER_DIFFICULTY * (d - 1)) * area * scale);
+  const base = EARLY_BUDGET[d - 1] ?? BASE_BUDGET + BUDGET_PER_DIFFICULTY * (d - 1);
+  return Math.round(base * area * scale);
 }
 
 export function podStage(bp: Blueprint, seed: number, templates: readonly PodTemplate[]): void {

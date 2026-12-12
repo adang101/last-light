@@ -28,7 +28,7 @@ import { subSeed } from './types';
 import { validateBlueprint } from './validate';
 
 /** Bumped when generator output changes for the same seed (stored with the map so old battles replay). */
-export const GENERATOR_VERSION = 2;
+export const GENERATOR_VERSION = 3;
 export const DEFAULT_ATTEMPTS = 8;
 
 /** Content registries the layout stages read. The data module `src/data/mapgen` provides the real ones. */

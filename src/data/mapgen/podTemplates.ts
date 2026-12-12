@@ -12,7 +12,7 @@ export const POD_TEMPLATES: readonly PodTemplate[] = [
     id: 'mote_swarm_large',
     units: ['mote', 'mote', 'mote', 'mote', 'mote'],
     cost: 5,
-    minDifficulty: 2,
+    minDifficulty: 3,
     weight: 1.5,
   },
   { id: 'skitter_pair', units: ['skitter', 'skitter'], cost: 4, minDifficulty: 1, weight: 2 },
@@ -41,7 +41,7 @@ export const POD_TEMPLATES: readonly PodTemplate[] = [
     id: 'warden_pair',
     units: ['warden', 'warden'],
     cost: 8,
-    minDifficulty: 2,
+    minDifficulty: 3,
     weight: 1.5,
   },
   {
