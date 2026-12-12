@@ -364,7 +364,7 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in 2 
 
 **The battlefield**
 
-- Maps are large and unexplored: 24 by 24 (skirmish) to about 40 by 40 (assault and set-piece), often with several areas joined by chokepoints. The squad starts in a small cleared landing zone and everything else is under fog of war.
+- Maps are large and unexplored: about 36 by 36 (skirmish) to about 48 by 48 (assault and set-piece), often with several areas joined by chokepoints. The squad starts in a small cleared landing zone and everything else is under fog of war.
 - **Exploration.** The player does not know the layout, the objective's exact position or where the enemy is. The squad pushes into the fog, clearing ground area by area, and runs into pods it did not know were there. Explored ground stays revealed but dimmed; only what the squad can see right now shows live enemies.
 - Pods are placed out of sight of the landing zone and spread across the map (typically 4 to 7 on a skirmish map), some guarding objectives, some patrolling, some dormant until a noise or a seen soldier wakes them. Their number and composition are never shown before contact.
 - Tiles are open, half cover, full cover, high ground, hazard (fire, acid, Vael energy fields) or destructible.
@@ -378,6 +378,8 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in 2 
 3. **Enemy phase:** every Vael unit acts, and overwatch fires as they move.
 4. **Environment phase:** fire spreads, reinforcements drop, timers tick.
 5. Repeat until the objective is met, the squad extracts, or everyone is down.
+
+**Range.** Almost every attack is ranged and needs line of sight. Each weapon has an ideal band in tiles: short 1 to 4 (SMGs, shotguns, Motes), medium 2 to 7 (rifles, machine guns, Skitters, Wardens), medium-long 3 to 9, long 4 to 12 (DMR) and very long 5 to 14 (anti-materiel rifle). Inside the band there is no penalty; closer costs 4 aim per tile and farther costs 5. The only melee weapon is the late Vanguard grav maul. Maps are sized so most fights open at 6 to 10 tiles.
 
 **Hit chance.** Hit % = Aim + range modifier − target Defense − cover (half 20, full 40) + 10 for high ground, kept between 5% and 95%. Flanked targets lose cover and give +25% crit chance. Hit and crit chances always show before firing.
 
@@ -1056,6 +1058,7 @@ The battle board borrows the genre's readability tools, at the low detail level 
 - **Roof cutaway.** A walk-in building's roof is drawn on its own layer. It fades to a faint outline when a squad unit is inside or the cursor or selected tile is inside, so the player can always see in. Walls stay up, but their tops are cut low so units behind them remain visible. Solid buildings without interiors keep their roofs.
 - **Cover shields.** Hovering or previewing a tile shows a shield icon on each tile edge that gives cover: a solid shield for full cover and a half-filled one for half cover. The icons are large enough to read on a phone.
 - **Lighting moods.** Each mission has a lighting mood: day (overcast), dusk or night. Night darkens the board and sky and keeps the restrained map palette, while unit lenses, Vael emissives, fire and the UI keep their brightness, so actors stand out even more. Moods are baked with the rest of the board; there are no real-time shadows.
+- **World scale.** One tile is about 2 m. A soldier stands about one tile tall (roughly 0.95 tile), Vael Wardens about 1.2 tiles, Motes and Skitters under one tile. One building storey is about 1.6 tiles high. Walk-in buildings are at least 6 by 6 tiles, usually 6 by 8 to 10 by 12 with two to four rooms, inner walls and doorways. Streets are 2 to 4 tiles wide, and open ground between building blocks gives 6 to 12 tiles of firing lanes, so medium and long weapons have room to matter.
 - **Not included yet.** Destructible buildings and action cameras are later work. Destructible cover already follows the tactical battle rules.
 
 **Reference pillars**
@@ -1175,7 +1178,7 @@ The game is built solo with Claude, so the plan is a ladder of milestones with n
 | # | Milestone | Scope | Gate: done when |
 | --- | --- | --- | --- |
 | M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
-| M1 | Battle prototype | One large fogged skirmish map (about 24×24) with hidden pods; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
+| M1 | Battle prototype | One large fogged skirmish map (about 36×36) with hidden pods; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
 | M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
 | M3 | First playable | The MVP list above: hex map, scouting, gathering, auto-resolved assaults, Threat and drone raids, Act I with 12 events and one boss | A new player finishes Act I without help and wants to come back the next day |
 | M4 | Core complete | All classes and ranks, research trees, ship defense, outposts, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |
