@@ -10,20 +10,20 @@ function need(pois: readonly Poi[], tag: string): Poi {
   return p;
 }
 
-/** Every Vael unit dead. No POIs: the map's landmarks are for navigation only. */
+/** Every Vael unit dead. The only POI is the evac zone on the landing zone (every map has one). */
 export const ELIMINATE: MissionTypeDef = {
   id: 'eliminate',
   nameKey: 'mission.eliminate.name',
   objectiveKey: 'battle.objective',
-  pois: [],
+  pois: [{ tag: 'extraction', count: 1, atLz: true }],
   pods: { budgetScale: 1, minPods: 5, maxPods: 8, patrolShare: 0.25 },
   objective: (): MissionObjective => ({ kind: 'eliminate' }),
 };
 
 /**
  * Hack relay: a terminal deep in the map (26+ walking tiles from the LZ), guarded by two pods. A soldier
- * spends 1 AP next to it; then the squad wins by gathering every active soldier on the landing zone
- * (the extraction point is the dropship: `atLz`) or by killing every Vael unit. No turn limit.
+ * spends 1 AP next to it; then the squad wins by evacuating every soldier still standing (the evac zone
+ * is the landing zone, the dropship: `atLz`) or by killing every Vael unit. No turn limit.
  */
 export const HACK_RELAY: MissionTypeDef = {
   id: 'hack_relay',
@@ -33,7 +33,7 @@ export const HACK_RELAY: MissionTypeDef = {
     { tag: 'terminal', count: 1, minDistFromLz: 26, guards: 2, guardRadius: 9 },
     { tag: 'extraction', count: 1, atLz: true },
   ],
-  pods: { budgetScale: 1.5, minPods: 5, maxPods: 8, patrolShare: 0.5 },
+  pods: { budgetScale: 1.4, minPods: 5, maxPods: 8, patrolShare: 0.5 },
   objective: (pois): MissionObjective => ({
     kind: 'interact',
     poiId: need(pois, 'terminal').id,

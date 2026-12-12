@@ -63,7 +63,9 @@ describe('mission + pod stages inside the real generator', () => {
             expect(guards.length).toBe(2);
             const dist = walkDistances(grid.grid, map.landingZone ?? []);
             expect(dist[terminal!.pos.y]![terminal!.pos.x]).toBeGreaterThanOrEqual(26);
-          } else expect(map.pois).toEqual([]);
+          } else expect(map.pois.map((p) => p.tag)).toEqual(['extraction']);
+          // Every mission has an evac zone on the landing zone.
+          expect(map.pois.find((p) => p.tag === 'extraction')?.area).toEqual(map.landingZone);
         }
       }
     }
@@ -97,14 +99,15 @@ describe('mission + pod stages inside the real generator', () => {
     s = hack.state;
     expect(objectivePhase(s)).toBe('extract');
     expect(s.outcome).toBe('ongoing');
-    // Everyone home: the last soldier to step into the zone ends the battle.
+    // Everyone home: each soldier evacuates, the last one ends the battle.
     const lz = map.landingZone ?? [];
-    s.units
-      .filter((u) => u.team === 'player')
-      .forEach((u, i) => (u.pos = { ...(lz[i] as { x: number; y: number }) }));
-    s.units.find((u) => u.id === 's2')!.ap = 2;
-    const end = applyAction(s, { type: 'hunker', unitId: 's2' });
-    expect(end.ok).toBe(true);
-    expect(end.state.outcome).toBe('victory');
+    const soldiers = s.units.filter((u) => u.team === 'player');
+    soldiers.forEach((u, i) => (u.pos = { ...(lz[i] as { x: number; y: number }) }));
+    soldiers.forEach((u, i) => {
+      const r = applyAction(s, { type: 'evac', unitId: u.id });
+      expect(r.ok).toBe(true);
+      s = r.state;
+      expect(s.outcome).toBe(i === soldiers.length - 1 ? 'victory' : 'ongoing');
+    });
   });
 });

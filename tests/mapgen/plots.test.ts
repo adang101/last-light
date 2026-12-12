@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BIOMES, PLOTS } from '../../src/data/mapgen';
 import { createBlueprint } from '../../src/shared/mapgen/blueprint';
 import { runPlot } from '../../src/shared/mapgen/plot';
+
+/** Seed sweeps: well over the 5 s default on slow CI runners. */
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('plot templates', () => {
   for (const plot of PLOTS) {

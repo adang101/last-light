@@ -98,14 +98,17 @@ describe('determinism and saves', () => {
 describe('full simulated battles', () => {
   // The 56x56 skirmish takes a crude bot far more than 40 turns to cross, so this runs on the small map.
   it('reach an outcome within 40 turns for many seeds without throwing', () => {
-    const outcomes = { victory: 0, defeat: 0 };
-    for (let seed = 1; seed <= 25; seed++) {
+    const outcomes = { victory: 0, defeat: 0, aborted: 0 };
+    // A careless bot wins under 10% of the time (about 3% here since graze and the overwatch penalty),
+    // so the sample is large enough to hold a few wins.
+    for (let seed = 1; seed <= 150; seed++) {
       const { state } = playBotBattle(createBattle({ seed, map: M1_SKIRMISH_SMALL }), 40);
       expect(state.outcome).not.toBe('ongoing');
-      outcomes[state.outcome as 'victory' | 'defeat']++;
+      outcomes[state.outcome as 'victory' | 'defeat' | 'aborted']++;
     }
-    // Balance sanity: a greedy bot should win some fights (about 40% at the time of writing).
+    // Balance sanity: the fights are winnable, but a greedy bot loses most of them.
     expect(outcomes.victory).toBeGreaterThan(0);
+    expect(outcomes.victory / 150).toBeLessThan(0.1);
   });
 
   it('the event stream ends with battle_ended matching the final state', () => {
@@ -137,7 +140,8 @@ describe('string keys', () => {
     const keys = [
       ...['player', 'enemy', 'environment'].map((p) => `battle.log.turn_${p}`),
       ...['damage', 'bleed_out', 'hazard', 'burst'].map((c) => `battle.log.unit_died_${c}`),
-      ...['victory', 'defeat'].map((o) => `battle.log.battle_${o}`),
+      ...['victory', 'defeat', 'aborted'].map((o) => `battle.log.battle_${o}`),
+      ...['hit', 'crit', 'graze', 'miss'].map((r) => `battle.log.shot_${r}`),
       ...['half', 'full'].flatMap((c) => [
         `battle.mod.cover_${c}`,
         `battle.mod.cover_${c}_hunkered`,

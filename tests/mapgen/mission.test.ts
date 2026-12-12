@@ -41,10 +41,11 @@ describe('mission stage', () => {
     expect(placed).toBeGreaterThan(50);
   });
 
-  it('eliminate needs no POIs', () => {
+  it('eliminate needs no sockets: its only POI is the evac zone on the landing zone', () => {
     const bp = makeBlueprint(3, { poiTags: [] });
     missionStage(bp, 3, ELIMINATE);
-    expect(bp.pois).toEqual([]);
+    expect(bp.pois.map((p) => p.tag)).toEqual(['extraction']);
+    expect(bp.pois[0]?.socketId).toBe('lz');
     expect(bp.mission?.objective).toEqual({ kind: 'eliminate' });
   });
 

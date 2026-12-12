@@ -308,6 +308,17 @@ export class EventPlayer {
         }
         return;
       }
+      case 'evacuated': {
+        const s = this.sprite(e.unitId);
+        if (s) {
+          void r.floatText(s.gx, s.gy, s.gz, t('battle.float.evac'), '#7ff0e2', { size: 18 });
+          await this.tween({ targets: s, alpha: 0, ease: 'Linear' }, 450, () => s.setAlpha(0));
+          s.status = 'evacuated';
+          s.setVisible(false);
+          s.setAlpha(1);
+        }
+        return;
+      }
       case 'interacted': {
         const s = this.sprite(e.unitId);
         if (s) {
@@ -399,19 +410,26 @@ export class EventPlayer {
     a.aiming = true;
     const from = { x: a.x, y: a.y + a.chestY };
     const to = { x: tg.x, y: tg.y + tg.chestY };
-    const aim = e.hit
-      ? to
-      : { x: to.x + (to.x - from.x) * 0.25 + 10, y: to.y - 10 + (to.y - from.y) * 0.25 };
+    const aim =
+      e.result !== 'miss'
+        ? to
+        : { x: to.x + (to.x - from.x) * 0.25 + 10, y: to.y - 10 + (to.y - from.y) * 0.25 };
     const color = a.team === 'player' ? 0xffe08a : 0x7ff0e2;
     if (this.dur(1) > 0) void r.tracer(from, aim, color, 260);
     await this.wait(170);
-    if (!e.hit) {
+    if (e.result === 'miss') {
       void r.floatText(tg.gx, tg.gy, tg.gz, t('battle.float.miss'), '#c8d2e6', { size: 17 });
       await this.wait(400);
       a.aiming = false;
       return;
     }
-    void r.burst({ x: to.x, y: to.y }, e.crit ? 0xffa23a : 0xffffff, e.crit ? 34 : 24, 300);
+    void r.burst(
+      { x: to.x, y: to.y },
+      e.crit ? 0xffa23a : 0xffffff,
+      e.crit ? 34 : e.graze ? 12 : 24,
+      300,
+    );
+
     if (!this.hooks.reduceMotion() && this.dur(1) > 0) {
       this.scene.tweens.add({
         targets: tg,
@@ -426,20 +444,26 @@ export class EventPlayer {
         tg.gx,
         tg.gy,
         tg.gz,
-        t('battle.float.shield_damage', { n: e.shieldDamage }),
+        t(e.graze ? 'battle.float.graze_shield' : 'battle.float.shield_damage', {
+          n: e.shieldDamage,
+        }),
         '#7ff0e2',
         { size: 15 },
       );
     }
     if (e.healthDamage > 0 || e.shieldDamage === 0) {
       tg.hp = Math.max(0, tg.hp - e.healthDamage);
-      const key = e.crit ? 'battle.float.crit' : 'battle.float.damage';
+      const key = e.crit
+        ? 'battle.float.crit'
+        : e.graze
+          ? 'battle.float.graze'
+          : 'battle.float.damage';
       void r.floatText(
         tg.gx,
         tg.gy,
         tg.gz,
         t(key, { n: e.healthDamage }),
-        e.crit ? '#ffa23a' : '#ffffff',
+        e.crit ? '#ffa23a' : e.graze ? '#f2d27a' : '#ffffff',
         {
           size: e.crit ? 22 : 18,
           rise: 32,

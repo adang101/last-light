@@ -5,7 +5,7 @@ import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import type { IsoRenderer } from './IsoRenderer';
 
-const W = 156;
+const W = 196;
 const H = 66;
 
 /**
@@ -68,7 +68,9 @@ export class TargetReadout {
     this.targetId = targetId;
     this.label.setText(t('battle.readout.hit'));
     this.pct.setText(t('battle.readout.pct', { n: p.hit }));
-    this.sub.setText(t('battle.readout.sub', { crit: p.crit, min: p.damageMin, max: p.damageMax }));
+    this.sub.setText(
+      t('battle.readout.sub', { graze: p.graze, crit: p.crit, min: p.damageMin, max: p.damageMax }),
+    );
     this.root.setVisible(true);
   }
 

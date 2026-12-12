@@ -7,6 +7,8 @@ import {
   ENERGY_SHIELD_MULT,
   EXPLOSIVE_ARMOR_STRIP,
   FLANK_CRIT_BONUS,
+  GRAZE_BAND,
+  GRAZE_DAMAGE_MULT,
   GRIT_BONUS,
   HIGH_GROUND_BONUS,
   HIT_MAX,
@@ -14,6 +16,7 @@ import {
   HUNKER_COVER_MULTIPLIER,
   KINETIC_SHIELD_MULT,
   MIN_DAMAGE,
+  OVERWATCH_AIM_PENALTY,
   RANGE_BANDS,
   RANGE_CLOSE_PENALTY,
   RANGE_FAR_PENALTY,
@@ -53,13 +56,15 @@ export function canSeeFrom(
 
 /**
  * Preview a shot: the numbers shown to the player before firing and used to resolve it.
- * `attackerPos` lets the AI evaluate hypothetical positions.
+ * `attackerPos` lets the AI evaluate hypothetical positions. `overwatch` is a reaction shot: -15 aim
+ * and no crit.
  */
 export function computeShot(
   state: BattleState,
   attacker: BattleUnit,
   target: BattleUnit,
   attackerPos: Pos = attacker.pos,
+  overwatch = false,
 ): ShotPreview {
   const explosive = attacker.weapon.type === 'explosive';
   const dist = distance(attackerPos, target.pos);
@@ -84,14 +89,21 @@ export function computeShot(
   }
   if (highGround) breakdown.push({ key: 'battle.mod.high_ground', value: HIGH_GROUND_BONUS });
   if (attacker.grit) breakdown.push({ key: 'battle.mod.grit', value: GRIT_BONUS });
+  if (overwatch) breakdown.push({ key: 'battle.mod.overwatch', value: OVERWATCH_AIM_PENALTY });
   const rawHit = breakdown.reduce((s, m) => s + m.value, 0);
 
   const critBreakdown: Modifier[] = [{ key: 'battle.mod.crit_base', value: attacker.crit }];
   if (flanked) critBreakdown.push({ key: 'battle.mod.flanked', value: FLANK_CRIT_BONUS });
-  const rawCrit = critBreakdown.reduce((s, m) => s + m.value, 0);
+  let rawCrit = critBreakdown.reduce((s, m) => s + m.value, 0);
+  if (overwatch) {
+    critBreakdown.push({ key: 'battle.mod.overwatch_no_crit', value: -rawCrit });
+    rawCrit = 0;
+  }
+  const hit = clamp(rawHit, HIT_MIN, HIT_MAX);
 
   return {
-    hit: clamp(rawHit, HIT_MIN, HIT_MAX),
+    hit,
+    graze: Math.min(GRAZE_BAND, 100 - hit),
     crit: clamp(rawCrit, 0, 100),
     rawHit,
     breakdown,
@@ -111,6 +123,8 @@ export interface DamageInput {
   /** The weapon's rolled damage. */
   roll: number;
   crit: boolean;
+  /** A near miss: half the rolled damage, rounded down, minimum MIN_DAMAGE. Never combined with `crit`. */
+  graze?: boolean;
   type: DamageType;
   armor: number;
   shield: number;
@@ -126,13 +140,17 @@ export interface DamageResult {
 }
 
 /**
- * Damage pipeline: roll -> crit x1.5 -> explosive strips 1 armor -> armor subtracts (min 1) ->
+ * Damage pipeline: roll -> crit x1.5 (or graze x0.5, rounded down, min 1) -> explosive strips 1 armor -> armor subtracts (min 1) ->
  * shield absorbs (kinetic 0.5x, energy 2x, explosive 1x) -> overflow converted back to raw points and
  * applied to health (energy 0.75x). Every multiplier rounds half up; a hit that reaches health does
  * at least 1.
  */
 export function calculateDamage(input: DamageInput): DamageResult {
-  const base = input.crit ? roundHalfUp(input.roll * CRIT_MULTIPLIER) : input.roll;
+  const base = input.crit
+    ? roundHalfUp(input.roll * CRIT_MULTIPLIER)
+    : input.graze
+      ? Math.max(MIN_DAMAGE, Math.floor(input.roll * GRAZE_DAMAGE_MULT))
+      : input.roll;
   const armorStripped =
     input.type === 'explosive' ? Math.min(EXPLOSIVE_ARMOR_STRIP, input.armor) : 0;
   const armor = input.armor - armorStripped;

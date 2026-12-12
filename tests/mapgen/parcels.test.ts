@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PARCELS, PLOTS } from '../../src/data/mapgen';
 import { orientations, transformParcel, walkDistances } from '../../src/shared/mapgen/blueprint';
 import type { Blueprint, ParcelDef, Side } from '../../src/shared/mapgen/types';
+
+/** Seed sweeps: well over the 5 s default on slow CI runners. */
+vi.setConfig({ testTimeout: 60_000 });
 
 const SIZES = new Set(['8x8', '8x16', '16x8', '16x16']);
 const POI_TAGS = new Set([

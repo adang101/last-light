@@ -3,6 +3,7 @@ import {
   buildingIndexAt,
   getKnownCoverEdges,
   getExploredTiles,
+  isOnBoard,
   roofAlphaTarget,
   roofsCutAway,
   stepRoofAlpha,
@@ -565,7 +566,7 @@ export class IsoRenderer {
       s.gz = standHeight(state.grid.tiles[u.pos.y]?.[u.pos.x] ?? 'open');
       s.syncFrom(u);
       const seen = visible[u.pos.y]?.[u.pos.x] ?? false;
-      s.setVisible(u.status !== 'dead' && (u.team === 'player' || seen));
+      s.setVisible(isOnBoard(u) && (u.team === 'player' || seen));
       s.setAlpha(1);
     }
     this.placeAll();
@@ -622,7 +623,13 @@ export class IsoRenderer {
   /** Sprite of the living unit standing on a tile, if any. */
   spriteAt(p: Pos): UnitSprite | undefined {
     for (const s of this.sprites.values()) {
-      if (s.status !== 'dead' && Math.floor(s.gx) === p.x && Math.floor(s.gy) === p.y) return s;
+      if (
+        s.status !== 'dead' &&
+        s.status !== 'evacuated' &&
+        Math.floor(s.gx) === p.x &&
+        Math.floor(s.gy) === p.y
+      )
+        return s;
     }
     return undefined;
   }
@@ -795,7 +802,7 @@ export class IsoRenderer {
     let best: UnitSprite | null = null;
     let bestD = Infinity;
     for (const s of this.sprites.values()) {
-      if (!s.visible || s.status === 'dead') continue;
+      if (!s.visible || s.status === 'dead' || s.status === 'evacuated') continue;
       const dx = wx - s.x;
       const dy = wy - s.y;
       // Units are small (about half a tile wide), so the box is generous: a finger lands on the figure or just above it.
