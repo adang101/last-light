@@ -345,6 +345,166 @@ export function kitFull(variant: number, style: Style, along: boolean): THREE.Gr
   return g;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Free-standing full cover: objects a soldier hides behind (about 1.1-1.4 tiles tall)
+// ---------------------------------------------------------------------------------------------
+
+/** Two courses of concrete blocks with staggered joints and a few rebar stubs. */
+function stackedBlocks(m: Mats): THREE.Group {
+  const b = new Builder();
+  for (let row = 0; row < 2; row++) {
+    const y = 0.57 + row * 1.12;
+    const n = row === 0 ? 2 : 3;
+    const w = 1.9 / n;
+    for (let i = 0; i < n; i++)
+      b.box(m.concrete, w - 0.04, 1.1, 0.8, M(-0.95 + w * (i + 0.5), y, 0, (i % 2) * 0.01), 0.03);
+  }
+  for (const x of [-0.6, 0.3])
+    b.add(m.rust, cyl(0.018, 0.018, 0.45, 6), M(x, 2.45, 0.1, 0, 0.12, 0));
+  b.box(m.yellowPaint, 0.5, 0.1, 0.012, M(0.4, 1.7, 0.41), 0.002);
+  return finish(b);
+}
+
+/** A shipping container section with weathered, uneven paint. */
+function containerSection(m: Mats, k: number): THREE.Group {
+  const g = cargoModule(m, k ? m.corrugatedBlue : m.corrugated, k + 1);
+  g.scale.set(1, 0.95, 1);
+  return g;
+}
+
+/** A pile of crates two and three high, with a tarp over the top. */
+function cratePile(m: Mats): THREE.Group {
+  const b = new Builder();
+  crate(b, m, -0.45, 0, -0.4, 1.0, 0.08, 0);
+  crate(b, m, 0.55, 0, -0.35, 1.0, -0.1, 1);
+  crate(b, m, -0.45, 1.0, -0.4, 1.0, -0.05, 3);
+  crate(b, m, 0.05, 0, 0.55, 1.0, 0.2, 0);
+  crate(b, m, 0.55, 1.0, -0.35, 0.9, 0.12, 0);
+  crate(b, m, 0.05, 1.0, 0.55, 0.9, -0.2, 2);
+  b.box(m.fabricC, 1.5, 0.1, 1.3, M(0.05, 2.0, 0.0, 0.1), 0.05);
+  return finish(b);
+}
+
+/** A diesel generator in a louvred housing with an exhaust stack and a fuel can. */
+function generator(m: Mats): THREE.Group {
+  const b = new Builder();
+  b.box(m.frame, 1.9, 0.18, 1.1, M(0, 0.09, 0), 0.02);
+  b.box(m.corrugated, 1.8, 1.9, 1.0, M(0, 1.13, 0), 0.05);
+  b.box(m.panelDark, 1.82, 0.12, 1.02, M(0, 2.12, 0), 0.03);
+  for (let i = 0; i < 5; i++) b.box(m.frame, 1.2, 0.05, 0.02, M(-0.2, 0.7 + i * 0.22, 0.51), 0.004);
+  b.box(m.panelOrange, 0.4, 0.5, 0.02, M(0.65, 1.3, 0.51), 0.004);
+  b.add(m.steel, cyl(0.07, 0.07, 0.7, 10), M(-0.65, 2.5, -0.2));
+  b.add(m.frame, cyl(0.09, 0.09, 0.05, 10), M(-0.65, 2.85, -0.2));
+  b.box(m.barrelOlive, 0.35, 0.5, 0.18, M(1.05, 0.4, 0.2), 0.03);
+  return finish(b);
+}
+
+/** A horizontal fuel tank on two concrete saddles, with a ladder stub and a filler hatch. */
+function fuelTank(m: Mats): THREE.Group {
+  const b = new Builder();
+  for (const x of [-0.6, 0.6]) b.box(m.concrete, 0.3, 0.7, 1.3, M(x, 0.35, 0), 0.03);
+  b.add(m.barrelOlive, cyl(0.68, 0.68, 1.95, 22), M(0, 1.28, 0, 0, 0, Math.PI / 2));
+  for (const x of [-0.6, 0, 0.6])
+    b.add(m.steel, cyl(0.7, 0.7, 0.06, 22), M(x, 1.28, 0, 0, 0, Math.PI / 2));
+  b.box(m.steel, 0.4, 0.14, 0.4, M(0.1, 2.0, 0), 0.03);
+  b.box(m.yellowPaint, 0.4, 0.2, 0.012, M(0, 1.3, 0.69), 0.002);
+  b.box(m.frame, 0.06, 1.2, 0.5, M(-0.9, 0.9, 0.3), 0.005);
+  return finish(b);
+}
+
+/** A burnt-out van: tall boxy body on flat tyres, glass gone, rust through the paint. */
+function wreckedVan(m: Mats, tilt: number): THREE.Group {
+  const b = new Builder();
+  const W = 1.5;
+  const L = 2.3;
+  const paint = plain(0x5d554c, 0.8, 0.3);
+  b.box(m.frame, L - 0.1, 0.2, W - 0.3, M(0, 0.38, 0), 0.02);
+  for (const wx of [-0.7, 0.7])
+    for (const sg of [-1, 1]) {
+      b.add(m.rubber, cyl(0.3, 0.3, 0.26, 18), M(wx, 0.3, sg * (W / 2 - 0.08), 0, Math.PI / 2));
+      b.add(m.steel, cyl(0.17, 0.17, 0.28, 12), M(wx, 0.3, sg * (W / 2 - 0.08), 0, Math.PI / 2));
+    }
+  b.box(paint, 1.5, 1.7, W, M(-0.35, 1.3, 0, 0, 0, tilt * 0.4), 0.06);
+  b.box(paint, 0.75, 1.15, W - 0.05, M(0.82, 1.0, 0), 0.07);
+  b.box(m.frame, 0.05, 0.5, W - 0.35, M(1.2, 1.3, 0), 0.01);
+  b.box(m.rust, 1.3, 0.5, W + 0.02, M(-0.35, 0.7, 0), 0.003);
+  b.box(m.rust, 0.5, 0.35, W + 0.02, M(-0.4, 2.0, 0.0), 0.003);
+  b.box(m.panelDark, 1.4, 0.1, W - 0.2, M(-0.35, 2.2, 0), 0.02);
+  return finish(b, KS * 1.1);
+}
+
+/**
+ * A free-standing cover object for a lone or small group of full-cover tiles: kinds 0..5 on open ground
+ * (block wall, two container colours, crate pile, generator, fuel tank) and 5..7 on a street (wrecked van, box
+ * trucks). `along`: the object's long side runs along the map's z axis.
+ */
+export function kitCoverObject(kind: number, along: boolean): THREE.Group {
+  const m = gameMats();
+  let g: THREE.Group;
+  switch (kind) {
+    case 0:
+      g = stackedBlocks(m);
+      break;
+    case 1:
+      g = containerSection(m, 0);
+      break;
+    case 2:
+      g = cratePile(m);
+      break;
+    case 3:
+      g = generator(m);
+      break;
+    case 4:
+      g = fuelTank(m);
+      break;
+    case 5:
+      g = wreckedVan(m, 0.1);
+      break;
+    case 6:
+      g = boxTruck(m, 0);
+      break;
+    default:
+      g = boxTruck(m, 1);
+      break;
+  }
+  g.rotation.y = along ? Math.PI / 2 : 0;
+  return g;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inner walls (centred slab on the tile centre line)
+// ---------------------------------------------------------------------------------------------
+
+/** Inner wall thickness (m): thinner than the 0.4 m outside walls. */
+const INNER_T = 0.3;
+
+/**
+ * A centred inner wall piece, same height and materials as the outside walls. `mask` (1 = -z, 2 = +x, 4 = +z,
+ * 8 = -x) says which sides run on to more wall: straight, corner, T and cross shapes fall out of it.
+ */
+export function kitInnerWall(mask: number): THREE.Group {
+  const m = gameMats();
+  const b = new Builder();
+  const h = TILE_M / 2;
+  const t = INNER_T / 2;
+  const slab = (x0: number, x1: number, z0: number, z1: number): void => {
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    const sx = x1 - x0;
+    const sz = z1 - z0;
+    b.box(m.bldgWall, sx, LOW_H, sz, M(cx, LOW_H / 2, cz), 0.01);
+    b.box(m.bldgTrim, sx + 0.06, 0.07, sz + 0.06, M(cx, LOW_H + 0.035, cz), 0.01);
+    b.box(m.bldgBase, sx + 0.03, 0.3, sz + 0.03, M(cx, 0.15, cz), 0.01);
+  };
+  const x0 = mask & 8 ? -h : -t;
+  const x1 = mask & 2 ? h : t;
+  // The east-west spine (or the centre post when nothing runs east-west), then the north / south arms.
+  slab(x0, x1, -t, t);
+  if (mask & 1) slab(-t, t, -h, -t);
+  if (mask & 4) slab(-t, t, t, h);
+  return finish(b);
+}
+
 export function kitDestructible(variant: number): THREE.Group {
   return fuelStack(gameMats(), variant);
 }

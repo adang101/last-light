@@ -23,6 +23,7 @@ export const SLAB_DEPTH = 0.65;
 /** Top height of each surface in model units (sidewalks sit on a kerb above the asphalt). */
 const SURFACE_Y: Record<Surface, number> = {
   wall: 0.02,
+  inner: 0.02,
   window: 0.02,
   road: 0,
   walk: 0.05,
@@ -33,8 +34,9 @@ const SURFACE_Y: Record<Surface, number> = {
 };
 
 /** Building walls and windows stand on the same plain floor as the interior. */
-type GroundSurface = Exclude<Surface, 'wall' | 'window'>;
-const floorOf = (s: Surface): GroundSurface => (s === 'wall' || s === 'window' ? 'floor' : s);
+type GroundSurface = Exclude<Surface, 'wall' | 'inner' | 'window'>;
+const floorOf = (s: Surface): GroundSurface =>
+  s === 'wall' || s === 'inner' || s === 'window' ? 'floor' : s;
 
 interface Bucket {
   pos: number[];

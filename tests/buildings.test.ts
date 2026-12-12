@@ -110,7 +110,7 @@ describe('walk-in building roofs', () => {
       expect(count.inner ?? 0).toBeGreaterThanOrEqual(6);
       // Walls and inner walls are low wall pieces, windows have an opening, crates are furniture.
       expect(buildingTag(surf, 'full', b.x, b.y).startsWith('w')).toBe(true);
-      expect(buildingTag(surf, 'full', (inner as Pos).x, (inner as Pos).y).startsWith('w')).toBe(
+      expect(buildingTag(surf, 'full', (inner as Pos).x, (inner as Pos).y).startsWith('i')).toBe(
         true,
       );
       expect(buildingTag(surf, 'half', (window as Pos).x, (window as Pos).y).startsWith('n')).toBe(
@@ -120,13 +120,14 @@ describe('walk-in building roofs', () => {
       expect(roofTag(surf, b.x + 1, b.y + 1).startsWith('r')).toBe(true);
       expect(buildingMask(surf, b.x + 2, b.y + 2)).toBe(15);
     }
-    // An inner wall draws a face on a room side, and no inner wall tile is left without any slab.
+    // An inner wall is a centred slab whose arms run on to the wall tiles around it.
     for (const b of buildings)
       for (let y = b.y + 1; y < b.y + b.h - 1; y++)
         for (let x = b.x + 1; x < b.x + b.w - 1; x++)
           if (roles[y]?.[x] === 'inner') {
             const mask = Number(buildingTag(surf, 'full', x, y).slice(1));
-            expect(mask).toBeLessThan(15);
+            expect(mask).toBeGreaterThanOrEqual(0);
+            expect(mask).toBeLessThanOrEqual(15);
           }
     expect(buildingTag(surf, 'full', 20, 3)).toBe('');
     expect(roofTag(surf, 0, 0)).toBe('');

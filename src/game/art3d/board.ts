@@ -102,7 +102,7 @@ export function bakeGround(
           lib,
           alongOf(x, y),
           surf[y]?.[x] === 'road',
-          buildingTag(surf, type, x, y),
+          buildingTag(surf, type, x, y, tiles),
         );
         obj.traverse((o) => {
           const m = o as Mesh;
@@ -187,7 +187,7 @@ export function bakeGroundChunk(
           lib,
           alongOf(x, y),
           surf[y]?.[x] === 'road',
-          buildingTag(surf, type, x, y),
+          buildingTag(surf, type, x, y, tiles),
         );
         obj.traverse((o) => {
           const m = o as Mesh;

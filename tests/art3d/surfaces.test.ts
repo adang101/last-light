@@ -3,6 +3,7 @@ import { M1_SKIRMISH } from '../../src/data/maps/m1_skirmish';
 import { defineMap } from '../../src/data/maps/ascii';
 import { coverCombos } from '../../src/game/art3d/provider3d';
 import {
+  buildingTag,
   chunkSignature,
   planChunks,
   resolveSurfaces,
@@ -68,5 +69,37 @@ describe('ground surfaces', () => {
     expect(() =>
       defineMap({ id: 't', nameKey: 'k' as never, rows: ['..', '..'], surfaces: ['=x', '..'] }),
     ).toThrow(/unknown surface/);
+  });
+});
+
+describe('free-standing cover objects', () => {
+  const rows = [
+    '..........',
+    '.F........',
+    '..........',
+    '...FF.....',
+    '..........',
+    '.....FFF..',
+    '.....FFF..',
+  ];
+  const tiles = rows.map((r) => [...r].map((c) => (c === 'F' ? 'full' : 'open')));
+  const surf = resolveSurfaces(tiles);
+
+  it('renders lone and small groups of full-cover tiles as objects, and 2x2 blocks as buildings', () => {
+    expect(buildingTag(surf, 'full', 1, 1, tiles)).toMatch(/^o\d[ab]$/);
+    expect(buildingTag(surf, 'full', 3, 3, tiles)).toMatch(/^o[012][ab]$/);
+    expect(buildingTag(surf, 'full', 5, 5, tiles)).toBe('');
+    expect(buildingTag(surf, 'full', 1, 1)).toBe('');
+  });
+
+  it('varies the object by position', () => {
+    const big = Array.from({ length: 40 }, (_, y) =>
+      Array.from({ length: 40 }, (_, x) => (x % 4 === 1 && y % 4 === 1 ? 'full' : 'open')),
+    );
+    const s = resolveSurfaces(big);
+    const kinds = new Set<string>();
+    for (let y = 1; y < 40; y += 4)
+      for (let x = 1; x < 40; x += 4) kinds.add(buildingTag(s, 'full', x, y, big).slice(0, 2));
+    expect(kinds.size).toBeGreaterThanOrEqual(5);
   });
 });

@@ -14,6 +14,8 @@ import {
   kitBuildingCrate,
   kitBuildingRoof,
   kitBuildingWall,
+  kitCoverObject,
+  kitInnerWall,
   kitDestructible,
   kitFull,
   kitHalf,
@@ -35,7 +37,9 @@ export function buildCover(
   const mask = Number.parseInt(tag.slice(1), 10) || 0;
   if (tag.startsWith('w')) return kitBuildingWall(mask, false);
   if (tag.startsWith('n')) return kitBuildingWall(mask, true);
+  if (tag.startsWith('i')) return kitInnerWall(mask);
   if (tag === 'c') return kitBuildingCrate(variant);
+  if (tag.startsWith('o')) return kitCoverObject(mask, tag.endsWith('a'));
   if (tag.startsWith('r')) {
     const detail = Number.parseInt(/k(\d)/.exec(tag)?.[1] ?? '0', 10);
     return kitBuildingRoof(mask, tag.includes('d'), detail);

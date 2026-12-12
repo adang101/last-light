@@ -136,6 +136,8 @@ export class Provider3D implements ArtProvider {
   private chunkSets: ChunkSet[] = [];
   /** Ground surface of every tile, resolved once so the look is stable when cover is destroyed. */
   surf: Surface[][] = [];
+  /** Tile grid the art was initialised with (decides which full-cover tiles are objects, see art3d/shared.ts). */
+  tiles: readonly (readonly TileType[])[] = [];
 
   constructor(
     private readonly game: Phaser.Game,
@@ -270,7 +272,7 @@ export class Provider3D implements ArtProvider {
   block(type: TileType, variant: number, x: number, y: number, rot: Rotation): BlockArt {
     const along = alongOf(x, y);
     const road = this.surf[y]?.[x] === 'road';
-    const tag = buildingTag(this.surf, type, x, y);
+    const tag = buildingTag(this.surf, type, x, y, this.tiles);
     return this.piece(type, variant, along, road, tag, rot);
   }
 
@@ -282,7 +284,7 @@ export class Provider3D implements ArtProvider {
 
   /** Art tag of a tile's cover sprite ('' for ordinary cover), for the renderer's texture keys. */
   blockTag(type: TileType, x: number, y: number): string {
-    return buildingTag(this.surf, type, x, y);
+    return buildingTag(this.surf, type, x, y, this.tiles);
   }
 
   private piece(
@@ -324,6 +326,7 @@ export class Provider3D implements ArtProvider {
     const shieldKeys = new Map(
       sizes.map((s) => [s, artKey({ map: opts.mapId, dpr: opts.dpr, what: `shield:${s}` })]),
     );
+    this.tiles = opts.tiles;
     this.surf = resolveSurfaces(
       opts.tiles,
       opts.surfaces,
@@ -568,7 +571,7 @@ export function coverCombos(
         out.push({ type: 'full', variant: 0, along: false, road: false, tag: roof, x, y });
       }
       if (type !== 'half' && type !== 'full' && type !== 'destructible') continue;
-      const tag = buildingTag(surf, type, x, y);
+      const tag = buildingTag(surf, type, x, y, tiles);
       const variant = tag && tag !== 'c' ? 0 : variantFor(x, y);
       const along = tag && tag !== 'c' ? false : alongOf(x, y);
       const road = surf[y]?.[x] === 'road';

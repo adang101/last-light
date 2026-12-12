@@ -80,7 +80,8 @@ export function chunkSignature(
 // ---------------------------------------------------------------------------------------------
 
 /** `floor`, `wall` and `window` are the ground of a walk-in building (see shared/battle/buildings.ts). */
-export type Surface = 'road' | 'walk' | 'lot' | 'dust' | 'turf' | 'floor' | 'wall' | 'window';
+export type Surface =
+  'road' | 'walk' | 'lot' | 'dust' | 'turf' | 'floor' | 'wall' | 'inner' | 'window';
 
 /**
  * Resolve what each tile's ground is made of. `overlay` is the map's optional art layer (`=` road,
@@ -108,7 +109,14 @@ export function resolveSurfaces(
       let s: Surface;
       const role = roles?.[y]?.[x];
       if (role)
-        s = role === 'wall' || role === 'inner' ? 'wall' : role === 'window' ? 'window' : 'floor';
+        s =
+          role === 'wall'
+            ? 'wall'
+            : role === 'inner'
+              ? 'inner'
+              : role === 'window'
+                ? 'window'
+                : 'floor';
       else if (c === '=') s = 'road';
       else if (c === 'p') s = 'lot';
       else if (c === 'd') s = 'dust';
@@ -176,7 +184,7 @@ export function surfaceSignature(
 // ---------------------------------------------------------------------------------------------
 
 export const isBuildingSurface = (s: Surface | undefined): boolean =>
-  s === 'floor' || s === 'wall' || s === 'window';
+  s === 'floor' || s === 'wall' || s === 'inner' || s === 'window';
 
 /** Bits of the four neighbours (1 = -y, 2 = +x, 4 = +y, 8 = -x) that belong to the same building. */
 export function buildingMask(surf: readonly (readonly Surface[])[], x: number, y: number): number {
@@ -184,38 +192,83 @@ export function buildingMask(surf: readonly (readonly Surface[])[], x: number, y
   return b(x, y - 1) | (b(x + 1, y) << 1) | (b(x, y + 1) << 2) | (b(x - 1, y) << 3);
 }
 
+/** Number of object kinds a lone full-cover tile can take (see kit/gameKit.ts kitCoverObject). */
+export const COVER_OBJECTS = 8;
+
 /**
- * Art tag of a building tile's cover sprite: `w<mask>` low wall, `n<mask>` wall with a window opening,
- * `c` interior crate or table; '' for tiles outside buildings (and for open floor). `mask` = buildingMask.
+ * Is this full-cover tile part of a solid block (a 2x2 square of full tiles outside walk-in buildings)? Those
+ * render as kit buildings; every other full tile (lone tiles, short runs, thin lines) is a cover object.
+ */
+export function isSolidBlock(
+  tiles: readonly (readonly string[])[],
+  surf: readonly (readonly Surface[])[],
+  x: number,
+  y: number,
+): boolean {
+  const f = (xx: number, yy: number): boolean =>
+    tiles[yy]?.[xx] === 'full' && !isBuildingSurface(surf[yy]?.[xx]);
+  for (const ox of [-1, 0])
+    for (const oy of [-1, 0])
+      if (
+        f(x + ox, y + oy) &&
+        f(x + ox + 1, y + oy) &&
+        f(x + ox, y + oy + 1) &&
+        f(x + ox + 1, y + oy + 1)
+      )
+        return true;
+  return false;
+}
+
+/**
+ * Tag `o<kind><a|b>` of a free-standing cover object for a full-cover tile that is not a solid block: kind is
+ * varied by position, wall-like (blocks, container, crate pile) when the tile has full neighbours, and the
+ * object runs along its neighbours. Road tiles take vehicles. '' for solid blocks.
+ */
+export function coverObjectTag(
+  tiles: readonly (readonly string[])[],
+  surf: readonly (readonly Surface[])[],
+  x: number,
+  y: number,
+): string {
+  if (isSolidBlock(tiles, surf, x, y)) return '';
+  const f = (xx: number, yy: number): boolean => tiles[yy]?.[xx] === 'full';
+  const horiz = f(x - 1, y) || f(x + 1, y);
+  const vert = f(x, y - 1) || f(x, y + 1);
+  const linked = horiz || vert;
+  const r = tileHash(x, y, 11);
+  let kind: number;
+  if (surf[y]?.[x] === 'road') kind = 5 + Math.floor(r * 3);
+  else if (linked) kind = r < 0.5 ? 0 : r < 0.75 ? 1 : 2;
+  else kind = Math.floor(r * 6);
+  const along = linked ? vert && !horiz : alongOf(x, y);
+  return `o${kind}${along ? 'a' : 'b'}`;
+}
+
+/**
+ * Art tag of a building tile's cover sprite: `w<mask>` low outside wall, `n<mask>` wall with a window opening,
+ * `i<mask>` centred inner wall (mask = which of the four sides run on to more wall), `c` interior crate or
+ * table, `o<kind><a|b>` free-standing cover object (needs `tiles`); '' otherwise. `mask` for `w`/`n` is
+ * buildingMask.
  */
 export function buildingTag(
   surf: readonly (readonly Surface[])[],
   type: string,
   x: number,
   y: number,
+  tiles?: readonly (readonly string[])[],
 ): string {
   const s = surf[y]?.[x];
-  if (s === 'wall') {
-    const mask = buildingMask(surf, x, y);
-    // A wall with a building tile on all four sides is an inner wall: a single slab on the sides facing the
-    // rooms to its +x / +y, so runs of inner wall read as one wall rather than a hollow box.
-    if (mask === 15) {
-      const solid = (xx: number, yy: number) =>
-        surf[yy]?.[xx] === 'wall' || surf[yy]?.[xx] === 'window';
-      let m = 15;
-      if (!solid(x + 1, y)) m &= ~2;
-      if (!solid(x, y + 1)) m &= ~4;
-      // A junction with walls on its +x / +y sides still needs a face on the room side.
-      if (m === 15) {
-        if (!solid(x, y - 1)) m &= ~1;
-        if (!solid(x - 1, y)) m &= ~8;
-      }
-      return `w${m}`;
-    }
-    return `w${mask}`;
+  if (s === 'wall') return `w${buildingMask(surf, x, y)}`;
+  if (s === 'inner') {
+    const solid = (xx: number, yy: number): number => {
+      const n = surf[yy]?.[xx];
+      return n === 'wall' || n === 'inner' || n === 'window' ? 1 : 0;
+    };
+    return `i${solid(x, y - 1) | (solid(x + 1, y) << 1) | (solid(x, y + 1) << 2) | (solid(x - 1, y) << 3)}`;
   }
   if (s === 'window') return `n${buildingMask(surf, x, y)}`;
   if (s === 'floor' && (type === 'half' || type === 'full' || type === 'destructible')) return 'c';
+  if (type === 'full' && tiles && !isBuildingSurface(s)) return coverObjectTag(tiles, surf, x, y);
   return '';
 }
 
