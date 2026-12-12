@@ -15,7 +15,8 @@ import {
   getVisibleEnemies,
   getVisibleTiles,
   interactPoi,
-  extractionPoi,
+  evacZone,
+  isOnBoard,
   objectivePhase,
   previewShot,
   findPath,
@@ -73,7 +74,7 @@ type Mode = 'move' | 'dash' | 'shoot' | 'useItem' | 'revive' | null;
 type Pending =
   | { kind: 'move' | 'dash'; to: Pos; path: Pos[]; ap: number }
   | { kind: 'shoot' | 'useItem' | 'revive'; targetId: string }
-  | { kind: 'overwatch' | 'hunker' | 'reload' | 'interact'; poiId?: string };
+  | { kind: 'overwatch' | 'hunker' | 'reload' | 'interact' | 'evac'; poiId?: string };
 
 const SPEED_KEY = 'battleSpeed';
 /** Two-finger pinch: finger distance ratio past which the zoom level flips (once per gesture). */
@@ -323,9 +324,11 @@ export class BattleScene extends Phaser.Scene {
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit) {
       const n = Number(digit[1]);
-      const type = n === 9 ? INTERACT_ABILITY : ABILITY_ORDER[n - 1];
+      const type = ABILITY_ORDER[n - 1];
       if (type) this.pressAction(type);
     }
+    // 9 is Evac and 0 is the mission's own action (hack), as printed on the buttons.
+    if (e.code === 'Digit0' || e.code === 'Numpad0') this.pressAction(INTERACT_ABILITY);
   }
 
   // Automatic quality fallback: sample FPS for ~3 s; under 28 fps step the backing-store scale down
@@ -611,6 +614,7 @@ export class BattleScene extends Phaser.Scene {
       case 'overwatch':
       case 'hunker':
       case 'reload':
+      case 'evac':
         this.mode = null;
         this.pending = { kind: type };
         break;
@@ -654,6 +658,7 @@ export class BattleScene extends Phaser.Scene {
       case 'overwatch':
       case 'hunker':
       case 'reload':
+      case 'evac':
         return { type: p.kind, unitId: sel.id };
     }
   }
@@ -736,20 +741,24 @@ export class BattleScene extends Phaser.Scene {
     const s = this.state;
     const soldiers = s.units.filter((u) => u.team === 'player');
     const enemies = s.units.filter((u) => u.team === 'enemy');
+    // Standing or evacuated; a downed soldier left behind is lost.
+    const survivors = soldiers.filter(
+      (u) => u.status === 'active' || u.status === 'evacuated',
+    ).length;
     this.hud.showResult({
-      outcome: s.outcome === 'victory' ? 'victory' : 'defeat',
+      outcome: s.outcome === 'victory' || s.outcome === 'aborted' ? s.outcome : 'defeat',
       stats:
         s.outcome === 'victory' || allPodsRevealed(s)
           ? t('battle.result.stats', {
               turns: s.turn,
-              alive: soldiers.filter((u) => u.status !== 'dead').length,
+              alive: survivors,
               total: soldiers.length,
               killed: enemies.filter((u) => u.status === 'dead').length,
               enemies: enemies.length,
             })
           : t('battle.result.stats_unknown', {
               turns: s.turn,
-              alive: soldiers.filter((u) => u.status !== 'dead').length,
+              alive: survivors,
               total: soldiers.length,
               killed: enemies.filter((u) => u.status === 'dead').length,
             }),
@@ -909,6 +918,9 @@ export class BattleScene extends Phaser.Scene {
       case 'reload':
         lines.push(t('battle.confirm.reload'));
         break;
+      case 'evac':
+        lines.push(t('battle.confirm.evac'));
+        break;
       case 'interact':
         lines.push(t('battle.confirm.interact'));
         break;
@@ -925,7 +937,13 @@ export class BattleScene extends Phaser.Scene {
   private shotLines(p: ShotPreview): string[] {
     const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
     const lines = [
-      t('battle.preview.chances', { hit: p.hit, crit: p.crit, min: p.damageMin, max: p.damageMax }),
+      t('battle.preview.chances', {
+        hit: p.hit,
+        graze: p.graze,
+        crit: p.crit,
+        min: p.damageMin,
+        max: p.damageMax,
+      }),
     ];
     for (const m of p.breakdown)
       lines.push(t('battle.preview.mod', { name: t(m.key), value: sign(m.value) }));
@@ -1026,9 +1044,7 @@ export class BattleScene extends Phaser.Scene {
       this.hoverUnitId,
       ...overlay.targets
         .filter((x) => x.picked)
-        .map(
-          (x) => state.units.find((u) => u.status !== 'dead' && samePos(u.pos, x.pos))?.id ?? null,
-        ),
+        .map((x) => state.units.find((u) => isOnBoard(u) && samePos(u.pos, x.pos))?.id ?? null),
     ]);
     const shootShown = sel && shown && shown.kind === 'shoot' ? shown : null;
     const prevShot = sel && shootShown ? previewShot(state, sel.id, shootShown.targetId) : null;
@@ -1097,7 +1113,7 @@ export class BattleScene extends Phaser.Scene {
     const phase = objectivePhase(state);
     const out: PoiMarker[] = [];
     const objective = interactPoi(state);
-    const extraction = extractionPoi(state);
+    const extraction = evacZone(state);
     for (const poi of state.pois ?? []) {
       if (!isExplored(state, poi.pos.x, poi.pos.y)) continue;
       if (poi === objective || poi.id === objective?.id)

@@ -10,7 +10,7 @@ import { UNIT_COLORS } from './UnitSprite';
 
 export type SpeedMode = 'x1' | 'x2' | 'skip';
 
-/** Abilities in bar order; the first six get hotkeys 1-6, Medkit and Revive get 7 and 8. */
+/** Abilities in bar order; the first six get hotkeys 1-6, Medkit and Revive get 7 and 8, Evac 9. */
 export const ABILITY_ORDER: readonly Exclude<ActionType, 'endTurn'>[] = [
   'move',
   'dash',
@@ -20,9 +20,10 @@ export const ABILITY_ORDER: readonly Exclude<ActionType, 'endTurn'>[] = [
   'reload',
   'useItem',
   'revive',
+  'evac',
 ];
 
-/** Extra ability of missions with an interact objective (hotkey 9). */
+/** Extra ability of missions with an interact objective (hotkey 0). */
 export const INTERACT_ABILITY = 'interact' as const;
 
 export const HOLD_MS = 500;
@@ -631,7 +632,7 @@ export class BattleHud {
         continue;
       }
       const opt = m.options?.find((o) => o.type === type);
-      const hot = this.touch ? '' : `[${idx + 1}] `;
+      const hot = this.touch ? '' : `[${(idx + 1) % 10}] `;
       const cost = opt ? t('battle.hud.ap_cost', { n: opt.apCost }) : '';
       btn.setSub(`${hot}${cost}`.trim());
       btn.setEnabled(!!opt && opt.available && !m.busy && m.phase === 'player');
@@ -752,7 +753,7 @@ export class BattleHud {
     });
   }
 
-  showResult(r: { outcome: 'victory' | 'defeat'; stats: string } | null): void {
+  showResult(r: { outcome: 'victory' | 'defeat' | 'aborted'; stats: string } | null): void {
     const on = r !== null;
     for (const o of [
       this.resultBg,

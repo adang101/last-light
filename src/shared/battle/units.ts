@@ -132,6 +132,11 @@ export function isAlive(u: BattleUnit): boolean {
   return u.status !== 'dead';
 }
 
+/** On the map: active or downed (dead and evacuated units are gone from the board). */
+export function isOnBoard(u: BattleUnit): boolean {
+  return u.status === 'active' || u.status === 'downed';
+}
+
 /** Soldiers that can act (not downed, not dead). */
 export function activeSoldiers(state: BattleState): BattleUnit[] {
   return state.units.filter((u) => u.team === 'player' && u.status === 'active');
@@ -143,5 +148,5 @@ export function livingEnemies(state: BattleState): BattleUnit[] {
 
 /** Living unit standing on a tile (downed soldiers still occupy their tile). */
 export function unitAt(state: BattleState, p: Pos): BattleUnit | undefined {
-  return state.units.find((u) => u.status !== 'dead' && u.pos.x === p.x && u.pos.y === p.y);
+  return state.units.find((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
 }

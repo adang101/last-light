@@ -49,8 +49,7 @@ export function describeEvent(
         shield: e.shieldDamage,
         health: e.healthDamage,
       };
-      if (!e.hit) return translate('battle.log.shot_miss', vars);
-      return translate(e.crit ? 'battle.log.shot_crit' : 'battle.log.shot_hit', vars);
+      return translate(`battle.log.shot_${e.result}`, vars);
     }
     case 'cover_destroyed':
       return translate('battle.log.cover_destroyed', { count: e.tiles.length });
@@ -96,8 +95,8 @@ export function describeEvent(
       return translate('battle.log.interacted', { unit: name(e.unitId) });
     case 'objective_complete':
       return translate('battle.log.objective_complete');
-    case 'squad_extracted':
-      return translate('battle.log.squad_extracted');
+    case 'evacuated':
+      return translate('battle.log.evacuated', { unit: name(e.unitId) });
     case 'battle_ended':
       return translate(`battle.log.battle_${e.outcome}`);
   }
