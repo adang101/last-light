@@ -67,7 +67,7 @@ describe('ground surfaces', () => {
       defineMap({ id: 't', nameKey: 'k' as never, rows: ['..', '..'], surfaces: ['=='] }),
     ).toThrow(/surfaces/);
     expect(() =>
-      defineMap({ id: 't', nameKey: 'k' as never, rows: ['..', '..'], surfaces: ['=x', '..'] }),
+      defineMap({ id: 't', nameKey: 'k' as never, rows: ['..', '..'], surfaces: ['=Q', '..'] }),
     ).toThrow(/unknown surface/);
   });
 });
