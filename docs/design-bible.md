@@ -1040,6 +1040,13 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Raid 60, Assault 100, pl
 - Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
 - Pixel art is no longer the fallback; the low-res fallback is the same renders at a lower resolution.
 
+**Colour hierarchy (map recedes, actors and UI pop)**
+
+- **Map and buildings use a restrained palette.** They stick to three hue families: concrete and asphalt greys, weathered rust and earth browns, and a muted olive or sage for vegetation and painted metal. There is at most one muted accent (for example faded hazard ochre) used sparingly, at low saturation and mid values. There are no bright reds, teals, blues or greens on terrain, buildings, props or decals. Variety comes from value, material and shape, not hue.
+- **Actors stand out.** Squad units, Vael and ships carry the saturated colour and the strongest value contrast on screen. That means squad class accents and lenses, Vael teal emissives and violet shells, and ship running lights. Units get a subtle rim or outline so their silhouettes separate from the ground at every zoom level.
+- **UI stands out.** Health strips, selection rings, movement and target overlays and HUD panels use clean, high-contrast colours that are not found on the map. They stay within the game's theme: muted dark slate panels, amber for primary actions, and blue and red for the two sides.
+- **Nothing clashes.** Accent colours come from one shared palette (src/game/ui/theme.ts) that both art and UI use, and the map's muted tones are chosen to sit under those accents.
+
 **Reference pillars**
 
 | Pillar | Taken from the tradition of | What it means on screen |
