@@ -4,7 +4,8 @@ import { OBJECTIVE_BOTS, genMapFor, runBalance, seedRange } from './balance';
 /**
  * Balance bands on generated maps (difficulty 1, colony outskirts). Fixed seeds keep it deterministic.
  * Over 20 seeds x 4 biomes at d1 (eased budget, generator v3): crude 6% (eliminate) and 11% (hack relay),
- * tactical 39% and 38%. The bands below stay valid; d2 sits at about 24% and 32% (tactical).
+ * tactical 39% and 38% (before graze, the overwatch penalty and evac). With them, at d2 over 60 seeds x 4 biomes
+ * the tactical bot wins about 25% (eliminate) and 24% (hack relay), the crude bot 2% and 5%; the bands below stay valid.
  */
 describe('generated-map balance bands', () => {
   for (const mission of ['eliminate', 'hack_relay']) {

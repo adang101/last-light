@@ -69,12 +69,14 @@ describe('explored tiles', () => {
     const to = getReachableTiles(s, 's1', 1).sort((a, b) => a.y - b.y)[0] as Pos;
     s = act(s, { type: 'move', unitId: 's1', to: { x: to.x, y: to.y } }).state;
     expect(deserializeBattle(serializeBattle(s))).toStrictEqual(s);
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(3);
   });
 
-  it('discards old (v1) saves', () => {
+  it('discards old (v1 and v2) saves', () => {
     const old = { ...createBattle({ seed: 1, map: M1_SKIRMISH }), version: 1 };
     expect(() => deserializeBattle(JSON.stringify(old))).toThrow(/version/);
+    const v2 = { ...createBattle({ seed: 1, map: M1_SKIRMISH }), version: 2 };
+    expect(() => deserializeBattle(JSON.stringify(v2))).toThrow(/version/);
   });
 });
 

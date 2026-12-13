@@ -39,6 +39,12 @@ export const HIGH_GROUND_BONUS = 10;
 export const FLANK_CRIT_BONUS = 25;
 export const GRIT_THRESHOLD = 60;
 export const GRIT_BONUS = 10;
+/** A roll that misses by this many points or fewer is a graze: half damage, never a crit (65% shot: rolls 66-75). */
+export const GRAZE_BAND = 10;
+/** Graze damage multiplier on the weapon roll (rounded down, minimum MIN_DAMAGE). */
+export const GRAZE_DAMAGE_MULT = 0.5;
+/** Reaction shots (overwatch) take this aim modifier and can never crit, for soldiers and enemies alike. */
+export const OVERWATCH_AIM_PENALTY = -15;
 
 /**
  * Range modifier. Each weapon range class has an ideal band in tiles (inside it: 0). Closer than the

@@ -1,6 +1,7 @@
 /** Movement: Dijkstra over the 8-connected grid with diagonals costing 1.5 tiles. */
 import { COST_DIAGONAL, COST_ORTHOGONAL, DASH_MULTIPLIER } from './constants';
 import { inBounds, isBlockingTile, samePos } from './grid';
+import { isOnBoard } from './units';
 import type { BattleState, BattleUnit, Pos, ReachableTile } from './types';
 
 interface Node {
@@ -22,7 +23,7 @@ function search(state: BattleState, unit: BattleUnit, budget: number): Map<numbe
   const size = W * grid.height;
   const blocked = new Uint8Array(size);
   for (const u of state.units) {
-    if (u.status !== 'dead' && u.id !== unit.id) blocked[u.pos.y * W + u.pos.x] = 1;
+    if (isOnBoard(u) && u.id !== unit.id) blocked[u.pos.y * W + u.pos.x] = 1;
   }
   const walk = (x: number, y: number) => {
     const row = grid.tiles[y];
@@ -112,7 +113,7 @@ export function moveBudget(unit: BattleUnit, ap: number): number {
  */
 export function getReachableTiles(state: BattleState, unitId: string, ap: number): ReachableTile[] {
   const unit = state.units.find((u) => u.id === unitId);
-  if (!unit || unit.status === 'dead') return [];
+  if (!unit || !isOnBoard(unit)) return [];
   const budget = moveBudget(unit, ap) * COST_ORTHOGONAL;
   const found = search(state, unit, budget);
   const normal = unit.mobility * COST_ORTHOGONAL;
@@ -132,7 +133,7 @@ export function getReachableTiles(state: BattleState, unitId: string, ap: number
 /** Shortest path (excluding the start tile, including `to`) within `ap`'s range, or null. */
 export function findPath(state: BattleState, unitId: string, to: Pos, ap: number): Pos[] | null {
   const unit = state.units.find((u) => u.id === unitId);
-  if (!unit || unit.status === 'dead') return null;
+  if (!unit || !isOnBoard(unit)) return null;
   const found = search(state, unit, moveBudget(unit, ap) * COST_ORTHOGONAL);
   const goal = key(state, to);
   if (!inBounds(state.grid, to) || !found.has(goal) || samePos(unit.pos, to)) return null;

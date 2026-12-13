@@ -47,6 +47,7 @@ export {
   createEnemy,
   getUnit,
   activeSoldiers,
+  isOnBoard,
   livingEnemies,
   unitAt,
 } from './units';
@@ -65,11 +66,10 @@ export {
   getPoi,
   objectiveOf,
   interactPoi,
-  extractionPoi,
+  evacZone,
   inArea,
   isAtPoi,
   objectivePhase,
-  squadInExtraction,
   missionVictory,
 } from './objective';
 export type { ObjectivePhase } from './objective';

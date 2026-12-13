@@ -104,6 +104,7 @@ describe('i18n', () => {
       value: '+1',
       list: 'a, b',
       hit: 1,
+      graze: 1,
       crit: 1,
       min: 1,
       turns: 1,

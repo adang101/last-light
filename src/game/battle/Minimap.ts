@@ -164,7 +164,7 @@ export class Minimap {
     d.clear();
     const dot = Math.max(3, this.cell);
     for (const u of state.units) {
-      if (u.status === 'dead') continue;
+      if (u.status === 'dead' || u.status === 'evacuated') continue;
       if (u.team === 'enemy' && !(visible[u.pos.y]?.[u.pos.x] ?? false)) continue;
       const c = this.toMini(u.pos.x + 0.5, u.pos.y + 0.5);
       const col = u.team === 'player' ? (u.id === selectedId ? 0x6fd6ff : 0x6a8aa0) : 0xd8473b;

@@ -69,6 +69,8 @@ const teleport = (s: BattleState, id: string, p: Pos) => {
 };
 const interact = (id: string): Action => ({ type: 'interact', unitId: id, poiId: 'terminal1' });
 const ids = ['s1', 's2', 's3', 's4'];
+const activeIds = (s: BattleState) =>
+  s.units.filter((u) => u.team === 'player' && u.status === 'active').map((u) => u.id);
 
 function atTerminal(m: MapDef = map()): BattleState {
   const s = createBattle({ seed: 5, map: m });
@@ -102,6 +104,20 @@ describe('interact objective', () => {
     });
   });
 
+  it('plain eliminate maps still get an evac zone on the landing zone', () => {
+    const plain = { ...map(), mission: undefined, pois: undefined } as unknown as MapDef;
+    delete (plain as { mission?: unknown }).mission;
+    delete (plain as { pois?: unknown }).pois;
+    let s = createBattle({ seed: 1, map: plain });
+    expect(s.pois?.map((p) => p.tag)).toEqual(['extraction']);
+    expect(getAvailableActions(s, 's1').find((o) => o.type === 'evac')).toMatchObject({
+      available: true,
+    });
+    // Everyone out with the enemy alive: aborted, not a victory.
+    for (const id of ids) s = act(s, { type: 'evac', unitId: id }).state;
+    expect(s.outcome).toBe('aborted');
+  });
+
   it('plain maps have no interact option', () => {
     const plain = { ...map(), mission: undefined, pois: undefined } as unknown as MapDef;
     delete (plain as { mission?: unknown }).mission;
@@ -111,38 +127,89 @@ describe('interact objective', () => {
     expect(objectivePhase(s)).toBe('eliminate');
   });
 
-  it('wins when every active soldier stands in the extraction zone after the hack', () => {
-    let s = act(atTerminal(), interact('s1')).state;
-    // Before the hack nobody wins by standing on the LZ; after it the squad is not yet home.
-    for (const id of ['s2', 's3', 's4']) expect(unit(s, id).pos.x).toBeLessThanOrEqual(3);
-    expect(s.outcome).toBe('ongoing');
+  it('evac: needs the zone, costs 1 AP and takes the soldier off the board', () => {
+    let s = createBattle({ seed: 5, map: map() });
+    const opt = (st: BattleState, id = 's1') =>
+      getAvailableActions(st, id).find((o) => o.type === 'evac');
+    // The zone exists from turn 1, hack or not.
+    expect(opt(s)).toMatchObject({ available: true, apCost: 1, targets: ['extraction1'] });
+    teleport(s, 's1', { x: 20, y: 6 });
+    expect(opt(s)).toMatchObject({ available: false, reasonKey: 'battle.error.not_in_zone' });
     teleport(s, 's1', { x: 3, y: 4 });
-    const r = act(s, { type: 'hunker', unitId: 's2' });
-    expect(r.state.outcome).toBe('victory');
-    expect(eventsOfType(r.events, 'squad_extracted')).toHaveLength(1);
-    expect(r.state.phase).toBe('ended');
+    const r = act(s, { type: 'evac', unitId: 's1' });
     s = r.state;
-    expect(canPerform(s, { type: 'endTurn' }).ok).toBe(false);
+    expect(unit(s, 's1').status).toBe('evacuated');
+    expect(unit(s, 's1').ap).toBe(0);
+    expect(eventsOfType(r.events, 'evacuated')).toHaveLength(1);
+    expect(s.outcome).toBe('ongoing');
+    // Gone: cannot act, is not targetable by medkit, and its tile is free.
+    expect(canPerform(s, { type: 'hunker', unitId: 's1' }).ok).toBe(false);
+    expect(
+      canPerform(s, { type: 'useItem', unitId: 's4', item: 'medkit', targetId: 's1' }).ok,
+    ).toBe(false);
+    expect(activeIds(s)).toEqual(['s2', 's3', 's4']);
+  });
+
+  it('downed soldiers cannot evac', () => {
+    const s = createBattle({ seed: 5, map: map() });
+    const u = unit(s, 's1');
+    u.status = 'downed';
+    u.hp = 0;
+    u.bleedTurns = 3;
+    expect(canPerform(s, { type: 'evac', unitId: 's1' }).ok).toBe(false);
+  });
+
+  it('after the hack, evacuating every soldier left standing wins; a downed one is left behind', () => {
+    let s = act(atTerminal(), interact('s1')).state;
+    expect(s.outcome).toBe('ongoing');
+    const down = unit(s, 's4');
+    down.status = 'downed';
+    down.hp = 0;
+    down.bleedTurns = 3;
+    teleport(s, 's1', { x: 3, y: 4 });
+    for (const id of ['s1', 's2']) s = act(s, { type: 'evac', unitId: id }).state;
+    expect(s.outcome).toBe('ongoing');
+    const r = act(s, { type: 'evac', unitId: 's3' });
+    expect(r.state.outcome).toBe('victory');
+    expect(r.state.phase).toBe('ended');
+    expect(eventsOfType(r.events, 'battle_ended')[0]).toMatchObject({ outcome: 'victory' });
+    expect(canPerform(r.state, { type: 'endTurn' }).ok).toBe(false);
+  });
+
+  it('evacuating everyone before the hack aborts: a defeat, but the soldiers survive', () => {
+    let s = createBattle({ seed: 5, map: map() });
+    for (const id of ids) s = act(s, { type: 'evac', unitId: id }).state;
+    expect(s.outcome).toBe('aborted');
+    expect(ids.every((id) => unit(s, id).status === 'evacuated')).toBe(true);
+  });
+
+  it('no active soldier left and nobody out is a plain defeat', () => {
+    const s = createBattle({ seed: 5, map: map() });
+    for (const id of ids) {
+      const u = unit(s, id);
+      u.status = 'downed';
+      u.hp = 0;
+      u.bleedTurns = 1;
+    }
+    expect(act(s, { type: 'endTurn' }).state.outcome).toBe('defeat');
+  });
+
+  it('a mixed squad: one out, the rest downed, before the hack is aborted', () => {
+    let s = createBattle({ seed: 5, map: map() });
+    s = act(s, { type: 'evac', unitId: 's1' }).state;
+    for (const id of ['s2', 's3', 's4']) {
+      const u = unit(s, id);
+      u.status = 'downed';
+      u.hp = 0;
+      u.bleedTurns = 1;
+    }
+    expect(act(s, { type: 'endTurn' }).state.outcome).toBe('aborted');
   });
 
   it('standing on the landing zone before the hack wins nothing', () => {
     const s = createBattle({ seed: 5, map: map() });
     const r = act(s, { type: 'hunker', unitId: 's1' });
     expect(r.state.outcome).toBe('ongoing');
-  });
-
-  it('one soldier outside the zone blocks extraction; a downed one is left behind', () => {
-    let s = act(atTerminal(), interact('s1')).state;
-    teleport(s, 's1', { x: 3, y: 4 });
-    teleport(s, 's4', { x: 20, y: 6 });
-    s = act(s, { type: 'hunker', unitId: 's2' }).state;
-    expect(s.outcome).toBe('ongoing');
-    const down = unit(s, 's4');
-    down.status = 'downed';
-    down.hp = 0;
-    down.bleedTurns = 3;
-    s = act(s, { type: 'hunker', unitId: 's3' }).state;
-    expect(s.outcome).toBe('victory');
   });
 
   it('clearing the map after the hack also wins; clearing it before does not', () => {

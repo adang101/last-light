@@ -28,7 +28,8 @@ export interface Grid {
 }
 
 export type Team = 'player' | 'enemy';
-export type UnitStatus = 'active' | 'downed' | 'dead';
+/** `evacuated`: left through the extraction zone, safe and off the board (not targetable, not blocking). */
+export type UnitStatus = 'active' | 'downed' | 'dead' | 'evacuated';
 
 export interface UnitWeapon {
   id: string;
@@ -128,6 +129,8 @@ export type Action =
   | { type: 'revive'; unitId: string; targetId: string }
   /** Spend 1 AP on a point of interest (hack the terminal). The soldier stands on or next to it. */
   | { type: 'interact'; unitId: string; poiId: string }
+  /** Spend 1 AP standing in the extraction zone: the soldier leaves the battle, safe. */
+  | { type: 'evac'; unitId: string }
   | { type: 'endTurn' };
 
 export type ActionType = Action['type'];
@@ -138,10 +141,15 @@ export interface LoggedAction {
 }
 
 export type BattlePhase = 'player' | 'enemy' | 'environment' | 'ended';
-export type BattleOutcome = 'ongoing' | 'victory' | 'defeat';
+/**
+ * `aborted`: no soldier is left on the map, at least one evacuated, and the objective is not done.
+ * It counts as a defeat in which the evacuated soldiers survive. `defeat`: nobody got out.
+ */
+export type BattleOutcome = 'ongoing' | 'victory' | 'defeat' | 'aborted';
+export type EndedOutcome = Exclude<BattleOutcome, 'ongoing'>;
 
 export interface BattleState {
-  version: 2;
+  version: 3;
   seed: number;
   /** Rng state, advanced by every roll; saved so reloading never rerolls a shot. */
   rngState: number;
@@ -163,7 +171,7 @@ export interface BattleState {
   pois?: BattlePoi[];
   /** Mission objective. Absent = eliminate every enemy (the original rule). */
   mission?: BattleMission;
-  /** True once the `interact` objective has been completed (then extraction, or clearing the map, wins). */
+  /** True once the `interact` objective has been completed (then evacuating the squad, or clearing the map, wins). */
   objectiveDone?: boolean;
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
   actionLog: LoggedAction[];
@@ -286,6 +294,8 @@ export interface Modifier {
 export interface ShotPreview {
   /** Final hit chance, percent, clamped 5..95. */
   hit: number;
+  /** Chance of a graze (a near miss, half damage), percent: the rolls just above `hit`. */
+  graze: number;
   /** Final crit chance, percent, 0..100. */
   crit: number;
   /** Unclamped hit sum. */
@@ -304,16 +314,23 @@ export interface ShotPreview {
 
 // ---------- Events ----------
 
+/** Every shot lands as exactly one of these. */
+export type ShotResult = 'hit' | 'crit' | 'graze' | 'miss';
+
 export interface ShotEvent {
   type: 'shot';
   attackerId: string;
   targetId: string;
   hitChance: number;
   critChance: number;
-  /** d100 rolled against hitChance (hit if roll <= hitChance). */
+  grazeChance: number;
+  /** d100 rolled against hitChance (hit if roll <= hitChance; graze if it misses by GRAZE_BAND or less). */
   roll: number;
+  result: ShotResult;
+  /** True for 'hit' and 'crit' (a graze is not a hit). */
   hit: boolean;
   crit: boolean;
+  graze: boolean;
   damage: number;
   shieldDamage: number;
   healthDamage: number;
@@ -351,9 +368,9 @@ export type BattleEvent =
   | { type: 'enemy_fleeing'; unitId: string }
   | { type: 'interacted'; unitId: string; poiId: string }
   | { type: 'objective_complete'; poiId: string }
-  /** Every active soldier stood in the extraction zone after the objective was done. */
-  | { type: 'squad_extracted'; poiId: string }
-  | { type: 'battle_ended'; outcome: 'victory' | 'defeat' };
+  /** A soldier left the battle through the extraction zone. */
+  | { type: 'evacuated'; unitId: string; poiId: string }
+  | { type: 'battle_ended'; outcome: EndedOutcome };
 
 export interface ErrorInfo {
   key: StringKey;
@@ -376,7 +393,7 @@ export interface ActionOption {
   /** Why it is unavailable (string key), else null. */
   reasonKey: StringKey | null;
   apCost: number;
-  /** For shoot / useItem / revive: valid target ids. For interact: the POI id. */
+  /** For shoot / useItem / revive: valid target ids. For interact / evac: the POI id. */
   targets: string[];
 }
 

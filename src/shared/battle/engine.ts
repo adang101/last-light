@@ -9,6 +9,7 @@ import {
   AP_PER_TURN,
   BLEED_OUT_TURNS,
   ENEMY_VISION_RANGE,
+  GRAZE_BAND,
   GRIT_THRESHOLD,
   HAZARD_DAMAGE,
   MEDKIT_HEAL,
@@ -26,14 +27,15 @@ import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai'
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
 import { chebyshev, distSq, getCoverAgainst, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
+import { evacZone, inArea, interactPoi, isAtPoi, missionVictory } from './objective';
 import {
-  extractionPoi,
-  interactPoi,
-  isAtPoi,
-  missionVictory,
-  squadInExtraction,
-} from './objective';
-import { activeSoldiers, createEnemy, createSoldier, getUnit, livingEnemies } from './units';
+  activeSoldiers,
+  createEnemy,
+  createSoldier,
+  getUnit,
+  isOnBoard,
+  livingEnemies,
+} from './units';
 import { getShootTargets } from './visibility';
 import type {
   Action,
@@ -42,13 +44,16 @@ import type {
   BattleEvent,
   BattleState,
   BattleMission,
+  BattlePoi,
   BattleUnit,
   CanPerform,
+  EndedOutcome,
   ErrorInfo,
   MapDef,
   Pod,
   PodWakeCause,
   Pos,
+  ShotResult,
   SquadMember,
   TileType,
 } from './types';
@@ -93,9 +98,19 @@ export function createBattle(setup: BattleSetup): BattleState {
     pods.push(pod);
   }
   const grid = parseMap(map);
+  const pois: BattlePoi[] = (map.pois ?? []).map((p) => ({
+    id: p.id,
+    tag: p.tag,
+    pos: { ...p.pos },
+    area: p.area.map((a) => ({ ...a })),
+    labelKey: p.labelKey,
+  }));
+  // Every map has an extraction zone on the landing zone (maps that do not define one get it here).
+  const lz = map.landingZone ?? map.soldierSpawns;
+  if (!pois.some((p) => p.tag === 'extraction') && lz.length > 0) pois.push(landingZonePoi(lz));
   const explored = createExplored(grid.width, grid.height);
   const state: BattleState = {
-    version: 2,
+    version: 3,
     seed: setup.seed >>> 0,
     rngState: setup.seed >>> 0,
     mapId: map.id,
@@ -107,17 +122,7 @@ export function createBattle(setup: BattleSetup): BattleState {
     pods,
     explored,
     ...(map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {}),
-    ...(map.pois && map.pois.length > 0
-      ? {
-          pois: map.pois.map((p) => ({
-            id: p.id,
-            tag: p.tag,
-            pos: { ...p.pos },
-            area: p.area.map((a) => ({ ...a })),
-            labelKey: p.labelKey,
-          })),
-        }
-      : {}),
+    ...(pois.length > 0 ? { pois } : {}),
     ...(map.mission ? { mission: structuredClone(map.mission) as BattleMission } : {}),
     actionLog: [],
   };
@@ -125,6 +130,22 @@ export function createBattle(setup: BattleSetup): BattleState {
   for (const p of map.landingZone ?? []) markExploredFrom(state, p, 0);
   refreshKnowledge(state);
   return state;
+}
+
+/** The extraction zone drawn from landing-zone tiles: its anchor is the tile nearest the middle. */
+function landingZonePoi(lz: readonly Pos[]): BattlePoi {
+  const cx = lz.reduce((a, p) => a + p.x, 0) / lz.length;
+  const cy = lz.reduce((a, p) => a + p.y, 0) / lz.length;
+  const pos = [...lz].sort(
+    (a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy),
+  )[0] as Pos;
+  return {
+    id: 'extraction1',
+    tag: 'extraction',
+    pos: { ...pos },
+    area: lz.map((p) => ({ ...p })),
+    labelKey: 'poi.extraction',
+  };
 }
 
 /** Fold what the squad can see right now into the explored set and the pods' revealed flags. */
@@ -157,8 +178,8 @@ export function serializeBattle(state: BattleState): string {
 
 export function deserializeBattle(json: string): BattleState {
   const parsed = JSON.parse(json) as BattleState;
-  // v1 saves (10x10 map, no fog of war) cannot be upgraded: callers discard them.
-  if (parsed.version !== 2)
+  // Older saves (v1: 10x10 map; v2: no graze/evac state) cannot be upgraded: callers discard them.
+  if (parsed.version !== 3)
     throw new Error(`unsupported battle save version ${String(parsed.version)}`);
   return parsed;
 }
@@ -190,7 +211,7 @@ function actorCheck(
 }
 
 function medkitTargetCheck(state: BattleState, unit: BattleUnit, target: BattleUnit): CanPerform {
-  if (target.team !== 'player' || target.status === 'dead') return fail('battle.error.bad_target');
+  if (target.team !== 'player' || !isOnBoard(target)) return fail('battle.error.bad_target');
   if (distSq(unit.pos, target.pos) > MEDKIT_RANGE * MEDKIT_RANGE)
     return fail('battle.error.out_of_range');
   if (target.status === 'active' && target.hp >= target.maxHp) return fail('battle.error.full_hp');
@@ -219,7 +240,7 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
     }
     case 'shoot': {
       const target = getUnit(state, action.targetId);
-      if (!target || target.team !== 'enemy' || target.status === 'dead')
+      if (!target || target.team !== 'enemy' || !isOnBoard(target))
         return fail('battle.error.bad_target');
       if (unit.ammo !== null && unit.ammo <= 0) return fail('battle.error.no_ammo');
       if (!canSeeFrom(state, unit.pos, target.pos)) return fail('battle.error.no_los');
@@ -249,6 +270,10 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       if (!poi || poi.id !== action.poiId) return fail('battle.error.bad_target');
       if (state.objectiveDone) return fail('battle.error.objective_done');
       return isAtPoi(poi, unit.pos) ? OK : fail('battle.error.not_at_poi');
+    }
+    case 'evac': {
+      const zone = evacZone(state);
+      return zone && inArea(zone, unit.pos) ? OK : fail('battle.error.not_in_zone');
     }
   }
 }
@@ -320,6 +345,11 @@ export function getAvailableActions(state: BattleState, unitId: string): ActionO
   if (objectivePoi) {
     const check = canPerform(state, { type: 'interact', unitId, poiId: objectivePoi.id });
     add('interact', 1, check, check.ok ? [objectivePoi.id] : []);
+  }
+  const zone = evacZone(state);
+  if (zone) {
+    const check = canPerform(state, { type: 'evac', unitId });
+    add('evac', 1, check, check.ok ? [zone.id] : []);
   }
   return opts;
 }
@@ -406,6 +436,15 @@ function perform(ctx: Ctx, action: Action): void {
       const target = getUnit(state, action.targetId) as BattleUnit;
       unit.ap -= 1;
       standUp(ctx, unit, target, REVIVE_HP);
+      break;
+    }
+    case 'evac': {
+      const zone = evacZone(state) as BattlePoi;
+      unit.status = 'evacuated';
+      unit.ap = 0;
+      unit.overwatch = false;
+      unit.hunkered = false;
+      emit(ctx, { type: 'evacuated', unitId: unit.id, poiId: zone.id });
       break;
     }
     case 'interact': {
@@ -556,24 +595,26 @@ function performMove(
 
 function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwatch: boolean): void {
   const { state, rng } = ctx;
-  const preview = computeShot(state, attacker, target);
+  const preview = computeShot(state, attacker, target, attacker.pos, overwatch);
   const roll = rng.int(1, 100);
-  const hit = roll <= preview.hit;
+  // One d100 roll: at or under the hit chance hits, a miss by GRAZE_BAND or less grazes.
+  let result: ShotResult =
+    roll <= preview.hit ? 'hit' : roll <= preview.hit + GRAZE_BAND ? 'graze' : 'miss';
   if (attacker.ammo !== null) attacker.ammo -= 1;
   attacker.grit = false;
 
-  let crit = false;
   let damage = 0;
   let shieldDamage = 0;
   let healthDamage = 0;
   let armorStripped = 0;
   let shieldBroke = false;
-  if (hit) {
-    crit = rng.int(1, 100) <= preview.crit;
+  if (result === 'hit' && rng.int(1, 100) <= preview.crit) result = 'crit';
+  if (result !== 'miss') {
     const dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
     const res = calculateDamage({
       roll: dmgRoll,
-      crit,
+      crit: result === 'crit',
+      graze: result === 'graze',
       type: attacker.weapon.type,
       armor: target.armor,
       shield: target.shield,
@@ -588,15 +629,19 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
     target.armor -= armorStripped;
     target.hitThisRound = true;
   }
+  const landed = result === 'hit' || result === 'crit';
   emit(ctx, {
     type: 'shot',
     attackerId: attacker.id,
     targetId: target.id,
     hitChance: preview.hit,
     critChance: preview.crit,
+    grazeChance: preview.graze,
     roll,
-    hit,
-    crit,
+    result,
+    hit: landed,
+    crit: result === 'crit',
+    graze: result === 'graze',
     damage,
     shieldDamage,
     healthDamage,
@@ -604,7 +649,8 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
     overwatch,
     ammoLeft: attacker.ammo,
   });
-  if (!hit && preview.hit >= GRIT_THRESHOLD) {
+  // A graze counts as a miss for Grit.
+  if (!landed && preview.hit >= GRIT_THRESHOLD) {
     attacker.grit = true;
     emit(ctx, { type: 'grit_gained', unitId: attacker.id });
   }
@@ -617,7 +663,7 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
     target.shieldBroken = SHIELD_BROKEN_TURNS;
     emit(ctx, { type: 'shield_broken', unitId: target.id });
   }
-  if (hit && target.hp <= 0) loseUnit(ctx, target, 'damage');
+  if (result !== 'miss' && target.hp <= 0) loseUnit(ctx, target, 'damage');
   if (attacker.team === 'player') makeNoise(ctx, attacker.pos);
 }
 
@@ -696,20 +742,24 @@ function panicCheck(ctx: Ctx, fallen: BattleUnit): void {
   }
 }
 
+/**
+ * The battle ends on the objective (eliminate: every enemy dead) or when no active soldier is left on
+ * the map. Then: victory if the objective is done and someone got out, "aborted" (a defeat in which the
+ * evacuated soldiers survive) if someone got out without it, defeat if nobody did.
+ */
 function checkOutcome(ctx: Ctx): void {
   const { state } = ctx;
   if (state.outcome !== 'ongoing') return;
-  let outcome: 'victory' | 'defeat' | null = null;
+  let outcome: EndedOutcome | null = null;
   if (missionVictory(state)) outcome = 'victory';
-  else if (activeSoldiers(state).length === 0) outcome = 'defeat';
-  if (!outcome) return;
-  const zone = extractionPoi(state);
-  if (outcome === 'victory' && zone && squadInExtraction(state))
-    emit(ctx, { type: 'squad_extracted', poiId: zone.id });
-  endBattle(ctx, outcome);
+  else if (activeSoldiers(state).length === 0) {
+    const out = state.units.some((u) => u.team === 'player' && u.status === 'evacuated');
+    outcome = !out ? 'defeat' : state.objectiveDone ? 'victory' : 'aborted';
+  }
+  if (outcome) endBattle(ctx, outcome);
 }
 
-function endBattle(ctx: Ctx, outcome: 'victory' | 'defeat'): void {
+function endBattle(ctx: Ctx, outcome: EndedOutcome): void {
   ctx.state.outcome = outcome;
   ctx.state.phase = 'ended';
   emit(ctx, { type: 'battle_ended', outcome });
@@ -788,7 +838,7 @@ function dropReinforcements(ctx: Ctx): void {
   if (!r || r.waves >= r.def.maxWaves || state.turn < r.def.firstTurn) return;
   if ((state.turn - r.def.firstTurn) % r.def.every !== 0) return;
   const taken = (p: Pos) =>
-    state.units.some((u) => u.status !== 'dead' && u.pos.x === p.x && u.pos.y === p.y);
+    state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
   const free = r.def.spawns.filter((p) => !taken(p) && tileAt(state.grid, p) !== null);
   const wave = r.waves + 1;
   const pod: Pod = {
@@ -821,7 +871,7 @@ function startPlayerPhase(ctx: Ctx): void {
   state.phase = 'player';
   emit(ctx, { type: 'turn_started', turn: state.turn, phase: 'player' });
   for (const u of state.units) {
-    if (u.team !== 'player' || u.status === 'dead') continue;
+    if (u.team !== 'player' || !isOnBoard(u)) continue;
     u.ap = u.status === 'active' ? AP_PER_TURN : 0;
     u.hunkered = false;
     u.overwatch = false;

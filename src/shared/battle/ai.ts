@@ -10,7 +10,7 @@
  *  - A fleeing Skitter runs from the squad and only shoots when cornered.
  * No randomness here: ties are broken by tile scan order and unit id.
  */
-import { AI, AI_SEARCH_RADIUS } from './constants';
+import { AI, AI_SEARCH_RADIUS, GRAZE_DAMAGE_MULT } from './constants';
 import { canSeeFrom, computeShot, averageDamage } from './combat';
 import {
   chebyshev,
@@ -88,7 +88,8 @@ function incomingFire(state: BattleState, unit: BattleUnit, tile: Pos, soldiers:
   for (const s of soldiers) {
     const p = computeShot(state, s, proxy);
     if (!p.visible) continue;
-    total += (p.hit / 100) * averageDamage(s) * (1 + (0.5 * p.crit) / 100);
+    total +=
+      ((p.hit + p.graze * GRAZE_DAMAGE_MULT) / 100) * averageDamage(s) * (1 + (0.5 * p.crit) / 100);
   }
   return total;
 }
@@ -104,7 +105,7 @@ function overwatchRisk(state: BattleState, unit: BattleUnit, tile: Pos, soldiers
     if (!s.overwatch || s.panicked || (s.ammo !== null && s.ammo <= 0)) continue;
     const seen = path.find((p) => canSeeFrom(state, s.pos, p));
     if (!seen) continue;
-    const hit = computeShot(state, s, { ...unit, pos: seen }).hit / 100;
+    const hit = computeShot(state, s, { ...unit, pos: seen }, s.pos, true).hit / 100;
     risk += AI.overwatchPenalty * hit * scale;
   }
   return risk;

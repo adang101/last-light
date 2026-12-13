@@ -377,11 +377,17 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in ab
 2. **Actions:** Move (1 AP), Dash (2 AP, double distance), Shoot (ends the soldier's turn), Ability (1 or 2 AP), Overwatch (ends turn; fires at the first enemy that moves in view), Hunker (ends turn; cover doubled), Reload (1 AP), Use item (1 AP), Interact (1 AP: hack, carry, revive, objective).
 3. **Enemy phase:** every Vael unit acts, and overwatch fires as they move.
 4. **Environment phase:** fire spreads, reinforcements drop, timers tick.
-5. Repeat until the objective is met, the squad extracts, or everyone is down.
+5. Repeat until the objective is met, the last soldier evacuates, or everyone is down.
 
 **Range.** Almost every attack is ranged and needs line of sight. Each weapon has an ideal band in tiles: short 1 to 4 (SMGs, shotguns, Motes), medium 2 to 7 (rifles, machine guns, Skitters, Wardens), medium-long 3 to 9, long 4 to 12 (DMR) and very long 5 to 14 (anti-materiel rifle). Inside the band there is no penalty; closer costs 4 aim per tile and farther costs 5. The only melee weapon is the late Vanguard grav maul. Maps are sized so most fights open at 6 to 10 tiles.
 
 **Hit chance.** Hit % = Aim + range modifier − target Defense − cover (half 20, full 40) + 10 for high ground, kept between 5% and 95%. Flanked targets lose cover and give +25% crit chance. Hit and crit chances always show before firing.
+
+**Shot results.** Every shot rolls once and lands as one of four results, shown as floating text and in the combat log: **Hit** (full damage), **Crit** (1.5 times damage), **Graze** or **Miss**. A graze is a near miss: a roll that misses by 10 or less (so a 65% shot grazes on rolls 66 to 75) still deals half damage, rounded down with a minimum of 1, and can never crit. The shot preview shows Hit %, Graze % and Crit % before firing, with the breakdown of every modifier (aim, range, cover, high ground, flank, grit, hunker). A graze counts as a miss for Grit.
+
+**Overwatch.** A soldier on overwatch fires once at the first enemy that moves or acts in their line of sight, at −15 aim and without crits. Enemies on overwatch follow the same rule. Overwatch is lost when the soldier is hit or the turn comes round again.
+
+**Evac.** Every map marks an extraction zone on the landing zone, outlined from turn 1. A soldier standing in it can **Evac** (1 AP): they leave the battle safe and keep all their gear and experience. Downed soldiers cannot be evacuated (no carrying in M1), so a retreat leaves them behind. The battle ends when no soldier is left on the map. The result is a **Victory** if the objective is done (every enemy dead, or the relay hacked), otherwise an **Abort**, which counts as a defeat in which the evacuated soldiers survive. On Hack relay the squad wins by hacking the relay and then evacuating every soldier still standing.
 
 **Grit.** Each miss on a shot of 60% or better gives that soldier +10 aim on their next shot, shown openly. This keeps the tension but cuts the run of frustrating misses.
 
@@ -466,7 +472,7 @@ Every hand-played battle runs on a map generated from a seed. The same seed, bio
 | Mission type | Point of interest | Win | Notes |
 | --- | --- | --- | --- |
 | Eliminate | None (landmarks only) | Every Vael unit is dead | The current skirmish |
-| Hack relay | A terminal at least 26 tiles' walk from the landing zone, guarded by two groups | A soldier spends 1 AP beside the terminal, then every standing soldier returns to the landing zone (the dropship is the extraction point), or the squad clears the map | First objective mission. Guards stay near the terminal until it is hacked. Downed soldiers not carried out are left behind |
+| Hack relay | A terminal at least 26 tiles' walk from the landing zone, guarded by two groups | A soldier spends 1 AP beside the terminal, then every standing soldier evacuates from the landing zone (the dropship is the extraction point), or the squad clears the map | First objective mission. Guards stay near the terminal until it is hacked. Downed soldiers not carried out are left behind |
 | Recover | A supply cache | A soldier carries the cache to the extraction point | Carrying slows the carrier |
 | Rescue | Captive colonists | The captives reach the extraction point alive | Captives follow the nearest soldier |
 | Sabotage | A Vael pylon | The pylon is destroyed (explosives or damage) | Destroying it wakes nearby groups |
@@ -1222,13 +1228,73 @@ The game is built solo with Claude, so the plan is a ladder of milestones with n
 | # | Milestone | Scope | Gate: done when |
 | --- | --- | --- | --- |
 | M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
-| M1 | Battle prototype | One large fogged skirmish map (about 56×56) with hidden pods; Rifleman, Marksman, Heavy and Medic; Motes, Skitters and Wardens; move, shoot, cover, overwatch, strip and drop; save each turn | A skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
+| M1 | Battle prototype | XCOM-style turn-based skirmishes on seeded procedural maps (about 56×56) in four biomes (colony outskirts, Ashfall Canyon, Silverrun farmland, Vael site), with two mission types (Eliminate, Hack relay) and five difficulties. Fog of war, line of sight, half and full cover with flanking, high ground, hazards and destructible cover. Hidden dormant, patrolling and guarding pods with the pod reveal. Shot preview with hit, graze and crit chances. Overwatch, hunker, reload, medkit, revive and evac. Rifleman, Marksman, Heavy and Medic against Motes, Skitters and Wardens, with strip and drop. Walk-in buildings with roof cutaway, cover shields and day, dusk and night moods in the simple 3D-baked art. Saved every player turn | Every listed rule works end to end in the browser and is covered by tests; bots stay in their balance bands; a skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
 | M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
 | M3 | First playable | The MVP list above: hex map, scouting, gathering, auto-resolved assaults, Threat and drone raids, Act I with 12 events and one boss | A new player finishes Act I without help and wants to come back the next day |
 | M4 | Core complete | All classes and ranks, research trees, ship defense, outposts, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |
 | M5 | Soft launch | Acts III and IV, analytics, balance pass, public web release to a small audience | 35% day 1 retention, 12% day 7 retention, stable economy |
 | M6 | Launch | Act V, all endings, final names after a trademark check, polish | Over 99.5% of sessions crash-free |
 | M7 | Live and app stores | Weekly Operations, Endless Front, Capacitor builds for the App Store and Google Play | New content ships without breaking anyone's save |
+
+### M2 plan: colony prototype
+
+M2 turns the colony into a playable idle loop: build rooms in the canyon cutaway, put colonists to work, collect what they make, and come back hours later to an honest report. It has no raids, events, missions or research. Those arrive in M3 on top of these rules. The skirmish from M1 stays reachable from the title screen.
+
+**Scope**
+
+- **Grid:** a cutaway of the canyon wall, 10 cells wide, with the surface row and 2 underground layers open at the start. Digging opens up to 6 layers.
+- **Eight room types:** Command Bunker (fixed), Quarters, Mess Hall, Reactor, Hydroponics, Mine Shaft, Lab and Storage Depot, at tiers 1 and 2. Tier 3 needs research, so it waits for M4.
+- **Five resources:**
+  - Rations, Alloys and Data are stock with caps.
+  - Power is a rate that must balance.
+  - Cryo-stock gives 5 free per day and has no use until M3.
+- **Colonists:** 20, each with a name, age, three traits, five skills and morale.
+- **Actions:** build, merge, upgrade, move, demolish, dig, assign, auto-assign, lock, collect and collect all.
+- **Time:** server-owned time, offline progress, the colony report, and 3 save slots on a guest account.
+
+**Not in M2:** raids, defenses, speech-bubble events, overclocking, outposts, missions, research, the Wren advisor, the store, ads, account linking, push notifications and the prologue.
+
+**Colony rules (first pass, tuned in M2)**
+
+| Rule | Value |
+| --- | --- |
+| Skills | Engineering, Combat, Medicine, Agriculture and Command, each 1 to 10. A worker contributes skill ÷ 5 in the room's skill, so an average 5 counts as 1. A matching trait (for example *Born Farmer* in Hydroponics) doubles that worker's contribution |
+| Room skills | Reactor and Mine Shaft: Engineering. Hydroponics: Agriculture. Lab: Medicine. Mess Hall: Command (it gives its morale bonus only while at least half staffed). Quarters and Storage Depot need no workers |
+| Workers | 2 per cell, so a 3-cell room holds 6 |
+| Output per hour | Catalog base per cell × cells × merge bonus (+10% per merged cell) × (sum of contributions ÷ capacity) × morale factor |
+| Morale factor | 1, or 0.75 for each worker below 40 morale. Below 15 a colonist strikes and does no work |
+| Trays | A producing room fills its tray with up to 3 hours of its current output, then stops. Tap the room, or Collect all, to move the tray into stores. Stores are capped at 1,000 per resource, plus each Storage Depot (+500 / +1,200 per cell, by tier); any excess stays in the tray |
+| Power | Supply is the Reactors' output. Demand is 3 per room cell per hour; Reactors and Storage Depots draw none. When demand passes supply, rooms shut down in this order until supply covers demand: Lab, Mine Shaft, Mess Hall, Hydroponics. Shut rooms stop producing. Quarters keep their beds |
+| Upkeep | Each colonist eats 1 Ration per hour from stores. At 0 Rations the colony is Hungry |
+| Morale | 0 to 100, moving 5 per hour toward a target. The target starts at 50: +10 fed, +10 with a bed, +5 / +10 from the Mess Hall by tier, −20 hungry, −15 without a bed |
+| Beds | Quarters hold 8 / 12 beds per cell |
+| Building | Needs a free colonist as builder. 1 cell takes 5 min, 2 cells 15 min, 3 cells 30 min. A builder with Engineering 7 or more works 50% faster. Upgrading to tier 2 costs 2.5 times the base cost and takes 2 hours. Demolishing refunds 50%. Only empty rooms can move |
+| Digging | Layer *n* costs 200 × *n* Alloys and takes 30 × *n* minutes. A room below layer 2 draws 1 extra Power per cell |
+| Cryo-stock | +5 at the first sync of each server day (UTC), capped at 500 |
+| Start | 20 colonists, 500 Alloys, 300 Rations, 100 Data, 25 Cryo-stock. Rooms: Command Bunker (3 cells, surface), Quarters (2 cells), Reactor (1 cell) and Hydroponics (1 cell). That is 16 beds for 20 colonists, so the first goal is more Quarters |
+
+**Time and offline progress**
+
+- The colony is simulated by shared TypeScript rules in fixed one-minute steps. The same state and the same elapsed time always give the same result, whether simulated in one jump or in many small ones.
+- Offline time is simulated up to 7 days. Beyond that the colony waits.
+- The game never reads the device clock for timers. At sign-in it takes the server's time and counts forward with a monotonic clock, resyncing on every save.
+- On Supabase, an edge function stamps each action with server time, replays it through the same rules and stores the result. The client predicts and reconciles.
+- The local dev backend does the same in the page and is not cheat-proof.
+
+**Slices.** Each slice is playable on its own and ends at its own gate.
+
+| Slice | Scope | Gate: done when |
+| --- | --- | --- |
+| M2a Colony rules | `src/shared/colony`: state, data files for the 8 rooms, a seeded colonist generator (names and traits from string keys), the one-minute simulation and every action, all deterministic | Every rule in the table has a test. Simulating 8 hours in one jump equals 480 one-minute steps and any random split. A scripted idle colony runs 3 days without a deadlock (power, rations and morale always recover once the player acts) |
+| M2b Server time and sync | Backend `colonySync` for local and Supabase. Supabase schema for profiles and saves, an edge function running the shared rules, the server-offset clock, save versions and migrations, and guest sign-in | Moving the device clock by a day either way changes nothing (automated with a faked clock, then by hand on Supabase). The server's replay of the action log matches the client's state |
+| M2c Cutaway view | Colony scene: side-on canyon wall with a slight 3/4 tilt, drag to pan, 3 zoom levels, portrait and wide layouts. Baked art for 8 rooms × 2 tiers, rock, unexcavated and surface cells, colonists idling and walking in their rooms, a top bar with resources, and tap-a-room detail | 60 fps on desktop and 30 fps on a mid-range phone. The look follows the art direction (restrained palette, colonists and UI stand out), and the screenshots are approved |
+| M2d Build and assign | Build menu with valid cells glowing, place, construction progress, merge, upgrade, move, demolish and dig. Colonist list and sheet (skills, traits, morale, job), drag or tap-tap assign, an Assign list sorted by fit, auto-assign and lock. Tray icons, tap to collect, and Collect all | Every core action takes at most two taps from the colony view, and works one-handed in portrait on a phone |
+| M2e Colony report | Opening the game after 10 minutes or more away shows a report: time away, what was produced and eaten, when trays filled up, builds finished, power shortages, hunger, morale changes and strikes, each with the time it happened | The milestone gate below |
+| M2f Flow and balance | Title, then the colony as home, with the skirmish still reachable. Map, Squads, Research and Ship tabs show as locked. Three save slots, string keys for every word, short first-time tips, and an economy balance pass driven by a scripted player | A new player keeps the colony fed, powered and growing for a day of three short sessions without help |
+
+**M2 gate.** Returning after 8 hours shows a correct colony report, matching the simulation to the unit. Changing the device clock changes nothing.
+
+**Needed from you for M2b.** Create a Supabase project and give its URL and anon key as build settings. Give a Supabase access token as a GitHub secret so the edge functions deploy from CI. Until then M2 runs on the local backend, and the clock gate can only be checked in tests.
 
 **Working with Claude**
 

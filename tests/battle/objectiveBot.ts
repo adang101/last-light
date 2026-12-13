@@ -2,10 +2,11 @@
  * Teaches a bot the interact / extract objective. Like a player it only acts on what it knows:
  *  - the terminal is unknown until its tile has been explored (until then the inner bot explores and fights);
  *  - once known and nothing is in sight to fight, the squad walks to it and a soldier next to it hacks it;
- *  - after the hack the squad walks home to the extraction zone (the inner bot still handles any fight).
+ *  - after the hack the squad walks home to the evac zone and each soldier evacuates (the inner bot still
+ *    handles any fight).
  */
 import {
-  extractionPoi,
+  evacZone,
   getAvailableActions,
   getReachableTiles,
   interactPoi,
@@ -42,12 +43,16 @@ export function withObjective(inner: Bot): Bot {
         ) ?? inner(state)
       );
     }
-    // extract
-    const zone = extractionPoi(state);
+    // extract: evacuate whoever stands in the zone, walk the rest home
+    const zone = evacZone(state);
     if (!zone) return inner(state);
     if (hasTargets(state)) return inner(state);
+    for (const s of soldiers) {
+      if (getAvailableActions(state, s.id).find((o) => o.type === 'evac' && o.available))
+        return { type: 'evac', unitId: s.id };
+    }
     return (
-      walk(state, soldiers, [...zone.area], (p) =>
+      walk(state, soldiers, [...zone.area], (p: Pos) =>
         zone.area.some((a) => a.x === p.x && a.y === p.y),
       ) ?? inner(state)
     );
