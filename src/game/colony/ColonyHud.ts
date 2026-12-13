@@ -468,6 +468,13 @@ export class DetailPanel {
     const gap = 8;
     const bw = cols === 2 ? Math.floor((inner - gap) / 2) : inner;
     if (acts.length > 0) y += 6;
+    // one reason shared by several disabled buttons is shown once, under the group
+    const counts = new Map<string, number>();
+    for (const a of acts) {
+      if (!a.enabled && a.reasonKey) counts.set(a.reasonKey, (counts.get(a.reasonKey) ?? 0) + 1);
+    }
+    const shared = [...counts].filter(([, n]) => n > 1).map(([k]) => k);
+    const usedReasons = new Set<number>();
     for (let i = 0; i < acts.length; i += cols) {
       let rowH = 0;
       const group: { btn: Button; reason?: Phaser.GameObjects.Text; col: number }[] = [];
@@ -483,7 +490,8 @@ export class DetailPanel {
         }
         entry.btn.setEnabled(a.enabled);
         let reason: Phaser.GameObjects.Text | undefined;
-        if (!a.enabled && a.reasonKey) {
+        if (!a.enabled && a.reasonKey && !shared.includes(a.reasonKey)) {
+          usedReasons.add(i + c);
           reason = this.reasonAt(i + c);
           reason.setWordWrapWidth(bw - 4).setText(t(a.reasonKey));
         }
@@ -507,10 +515,16 @@ export class DetailPanel {
     for (let i = 0; i < this.buttons.length; i++) {
       if (i >= acts.length) this.buttons[i]!.btn.setVisible(false);
     }
+    shared.forEach((key, k) => {
+      const idx = acts.length + k;
+      usedReasons.add(idx);
+      const r = this.reasonAt(idx);
+      r.setWordWrapWidth(inner - 4).setText(t(key));
+      placed.push({ t: 'reason', text: r, x: PANEL_PAD + 2, y, h: r.height });
+      y += r.height + 6;
+    });
     for (let i = 0; i < this.reasons.length; i++) {
-      if (i >= acts.length || acts[i]!.enabled || !acts[i]!.reasonKey) {
-        this.reasons[i]!.setVisible(false);
-      }
+      if (!usedReasons.has(i)) this.reasons[i]!.setVisible(false);
     }
 
     const contentH = y + PANEL_PAD - 6;

@@ -1113,7 +1113,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.banner.show('ui.colony.mode.assign', { name: c ? fullName(c) : '' }, vp);
     } else this.banner.hide();
     if (this.buildMenu.open) this.buildMenu.show(this.state, this.menuPlace());
-    this.cluster.setVisible(m.kind === 'browse' && !this.buildMenu.open && !this.people.isOpen);
+    const sheetOpen = this.panel.visible && this.panelMode() === 'sheet';
+    this.cluster.setVisible(
+      m.kind === 'browse' && !this.buildMenu.open && !this.people.isOpen && !sheetOpen,
+    );
     this.cluster.layout(vp, this.panelMode() === 'sheet');
     // a sheet on a short screen can leave no room for the cluster: hide it rather than cover the top bar
     if (this.cluster.rect.y < vp.y + 4) this.cluster.setVisible(false);
