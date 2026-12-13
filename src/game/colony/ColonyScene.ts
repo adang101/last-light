@@ -4,7 +4,13 @@ import { onLocaleChange } from '../../i18n';
 import { DIG_MINUTES_PER_LAYER, GRID_WIDTH, MAX_LAYERS } from '../../data/colony/balance';
 import { type Backend, createBackend } from '../../services/backend';
 import { applyAction, createColony, simulate } from '../../shared/colony';
-import type { ColonyAction, ColonyEvent, ColonyState, Room } from '../../shared/colony';
+import type {
+  ColonyAction,
+  ColonyErrorKey,
+  ColonyEvent,
+  ColonyState,
+  Room,
+} from '../../shared/colony';
 import { trayResource } from '../../shared/colony/core';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getReduceMotion } from '../settings';
@@ -523,6 +529,28 @@ export class ColonyScene extends Phaser.Scene {
       void this.persist();
   }
 
+  /**
+   * The one way the view changes the colony: run `action` through the shared rules at the clock's minute.
+   * On success the new state is kept, its events logged, the view synced and a save scheduled. On failure
+   * the simulated time is still kept and the error is shown on the event line. Returns the error key, if any.
+   */
+  dispatch(action: ColonyAction): ColonyErrorKey | null {
+    if (!this.ready) return null;
+    const res = applyAction(
+      this.state,
+      action,
+      Math.max(this.state.minute, this.clock.nowMinute()),
+    );
+    this.state = res.state;
+    for (const e of res.events) this.eventLog.push(e);
+    if (this.eventLog.length > MAX_EVENTS)
+      this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
+    this.dirty = true;
+    if (!res.ok) this.eventLine.show(t(res.error as string), this.time.now);
+    this.sync(false);
+    return res.ok ? null : (res.error as ColonyErrorKey);
+  }
+
   private async persist(): Promise<void> {
     if (this.speed > 1 || !this.dirty || !this.state) return;
     this.dirty = false;
@@ -954,15 +982,9 @@ export class ColonyScene extends Phaser.Scene {
           y: scene.viewport.y + (a.y - COLONIST_H / 2 - v.scrollY) * v.zoom,
         };
       },
-      /** Dev only: run a colony action through the rules (the build UI arrives in M2d). */
+      /** Dev only: run a colony action through `dispatch`. */
       act(action: ColonyAction) {
-        const res = applyAction(scene.state, action, scene.clock.nowMinute());
-        if (res.ok) {
-          scene.state = res.state;
-          scene.dirty = true;
-          scene.sync(false);
-        }
-        return res.ok ? 'ok' : res.error;
+        return scene.dispatch(action) ?? 'ok';
       },
       zoomIndex: () => scene.zoomIndex,
       nearestZoomIndex,
