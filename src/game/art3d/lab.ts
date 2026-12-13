@@ -271,6 +271,7 @@ async function title(): Promise<void> {
 async function main(): Promise<void> {
   if (params.get('units')) return (await import('./units/squad/lab')).squadLab(out, params);
   if (params.get('vael')) return (await import('./units/vael/lab')).vaelLab(out, params);
+  if (params.get('colony')) return (await import('./colony/lab')).colonyLab(out, params);
   if (params.get('board')) return board();
   if (params.get('title')) return title();
   if (params.get('props')) return props();
