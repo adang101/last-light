@@ -23,7 +23,6 @@ import {
   atlasLayout,
   bakeShield,
   bakeUnitAtlas,
-  type AtlasBuild,
   bakeUnitAtlasSync,
   shieldSize,
   tick,
@@ -131,7 +130,6 @@ export class Provider3D implements ArtProvider {
   private grounds = new Map<string, GroundArt>();
   private objects = new Map<string, BlockArt>();
   private mapId: string;
-  private pendingAim: { kind: ArtKind; build: AtlasBuild; key: string }[] = [];
   private aimReady = new Set<ArtKind>();
   /** Baked ground chunks by `rot|chunk signature`, least recently used first. */
   private chunkArt = new Map<string, GroundArt>();
@@ -167,12 +165,8 @@ export class Provider3D implements ArtProvider {
     let a = this.units.get(kind);
     if (!a) {
       // A kind that was not in the boot bake (e.g. an Engineer in a saved squad): bake it now.
-      const { f, lib } = this.shop.get();
-      const frames: Promise<void>[] = [];
-      void frames;
-      const sync = bakeUnitAtlasSync(f, lib, kind, this.scale);
+      const sync = bakeUnitAtlasSync(kind, this.scale);
       this.registerUnit(kind, sync, true);
-      this.shop.releaseSoon();
       a = this.units.get(kind) as UnitArt;
     }
     return a;
@@ -336,7 +330,7 @@ export class Provider3D implements ArtProvider {
 
     // 1. Look in the cache for everything first (parallel).
     const unitKeys = new Map(
-      kinds.map((k) => [k, artKey({ map: opts.mapId, dpr: opts.dpr, what: `unit:${k}` })]),
+      kinds.map((k) => [k, artKey({ map: opts.mapId, dpr: opts.dpr, what: `unit2d1:${k}` })]),
     );
     const sizes: ('small' | 'tall')[] = [...new Set(kinds.map(shieldSize))];
     const shieldKeys = new Map(
@@ -385,14 +379,14 @@ export class Provider3D implements ArtProvider {
       let atlas = unitHits[i] ?? null;
       if (atlas) this.report.fromCache++;
       else {
-        const { f, lib } = this.shop.get();
-        const build = await bakeUnitAtlas(f, lib, kind, this.scale, () => progress.step());
+        const build = await bakeUnitAtlas(kind, this.scale, () => progress.step());
         atlas = build.info.canvas;
         this.report.baked++;
         this.report.frames += FRAMES_PER_KIND;
-        this.pendingAim.push({ kind, build, key: unitKeys.get(kind) as string });
+        stores.push(cachePut(unitKeys.get(kind) as string, atlas));
       }
-      this.registerUnit(kind, atlas, !!unitHits[i]);
+      // The 2D figures bake all rows at once, so the aim and downed frames are ready at boot.
+      this.registerUnit(kind, atlas, true);
     }
     lap('units');
     // 3. Shields.
@@ -455,7 +449,7 @@ export class Provider3D implements ArtProvider {
     lap('cover');
     if (opts.viewport) {
       const cls = viewportClass(opts.viewport.w, opts.viewport.h);
-      const key = artKey({ map: 'title', dpr: opts.dpr, what: `title:${cls}` });
+      const key = artKey({ map: 'title', dpr: opts.dpr, what: `title2d1:${cls}` });
       const hit = await cacheGet(key);
       if (hit) {
         this.titleArt = hit;
@@ -473,18 +467,9 @@ export class Provider3D implements ArtProvider {
     window.setTimeout(() => void this.finishInBackground(opts.tiles, opts.dims), 400);
   }
 
-  /** After boot: the aim rows, then the other board rotations, one item per tick. */
+  /** After boot: the other board rotations, one item per tick. */
   private async finishInBackground(tiles: TileType[][], dims: GridDims): Promise<void> {
     this.shop.holds++;
-    for (const p of this.pendingAim) {
-      await p.build.bakeAim(() => tick());
-      p.build.dispose();
-      this.aimReady.add(p.kind);
-      const tex = this.game.textures.get(`u3_${p.kind}`) as Phaser.Textures.CanvasTexture;
-      tex.refresh();
-      void cachePut(p.key, tex.getSourceImage() as HTMLCanvasElement);
-    }
-    this.pendingAim = [];
     await this.prebake(tiles, dims);
     this.shop.holds--;
     this.shop.releaseSoon(800);

@@ -245,6 +245,10 @@ function soloSection(
 
 export function chibiLab(out: HTMLElement, params: URLSearchParams): void {
   const t0 = performance.now();
+  if (params.get('chibi') === 'squad' || params.get('chibi') === 'vael') {
+    void import('./squadLab').then((m) => m.squadLab(out, params));
+    return;
+  }
   const only = params.get('only');
   const canvas = document.createElement('canvas');
   canvas.width = 1520;
