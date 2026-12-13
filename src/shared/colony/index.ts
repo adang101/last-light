@@ -1,0 +1,16 @@
+/** Public API of the colony rules (pure, deterministic; safe to run on a server). */
+export * from './types';
+export { createColony, serializeColony, deserializeColony, cloneState, dayOf } from './state';
+export { powerStatus } from './power';
+export { simulate } from './sim';
+export type { SimResult } from './sim';
+export { applyAction, canPerform, buildCost, upgradeCost, paidFor } from './actions';
+export { generateColonists, workerContribution } from './colonists';
+export {
+  fullRatePerHour,
+  buildRuntime,
+  bedCount,
+  storageCap,
+  moraleFactor,
+  isStriking,
+} from './core';

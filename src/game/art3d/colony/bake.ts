@@ -1,0 +1,108 @@
+/**
+ * The colony bake: a flat list of image jobs (rooms, scaffolds, cells, backdrop, tray icons, colonist
+ * sheets). Each job has a stable key and cache id; the runner reads the IndexedDB cache first and bakes
+ * only what is missing.
+ */
+import { ROOMS } from '../../../data/colony/rooms';
+import { RESOURCE_IDS } from '../../../shared/colony/types';
+import {
+  COLONIST_VARIANTS,
+  colonyKeys,
+  CELL_H,
+  CELL_W,
+  ROOM_PAD_TOP,
+  ROOM_PAD_X,
+  BACKDROP_H,
+  SLAB_H,
+} from '../../colony/art';
+import { artKey, dprTier } from '../cache';
+import type { Foundry } from '../foundry';
+import { bakeBackdrop, bakeEmpty, bakeRock, bakeSlab, bakeSurface } from './cells';
+import { bakeColonistSheet, colonistFrameNames } from './colonists';
+import { TRAY_ICON, bakeTrayIcon } from './icons';
+import type { Mats } from './mats';
+import { bakeRoomImage } from './bakeRoom';
+import { bakeScaffold } from './scaffold';
+
+/** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
+export const COLONY_ART_VERSION = 2;
+
+/** Bake pixels per layout pixel for a device pixel ratio. */
+export function colonyScale(dpr: number): number {
+  const t = dprTier(dpr);
+  return t === 2 ? 2.5 : t === 1.5 ? 2 : 1.5;
+}
+
+export interface ColonyJob {
+  key: string;
+  /** Cache id inside the 'colony' namespace. */
+  what: string;
+  /** Layout size in px at zoom 1 (before the bake scale). */
+  w: number;
+  h: number;
+  /** Sheet frames (name per COLONIST_W-wide cell, in order) when the image is a spritesheet. */
+  frames?: { names: string[]; fw: number; fh: number };
+  run(f: Foundry, M: Mats, scale: number): HTMLCanvasElement;
+}
+
+export function roomSize(cells: number): { w: number; h: number } {
+  return { w: cells * CELL_W + 2 * ROOM_PAD_X, h: CELL_H + ROOM_PAD_TOP };
+}
+
+/** Every texture the colony scene uses, in bake order (rooms first). */
+export function colonyJobs(): ColonyJob[] {
+  const jobs: ColonyJob[] = [];
+  for (const r of ROOMS)
+    for (const tier of [1, 2] as const)
+      for (let n = r.minCells; n <= r.maxCells; n++)
+        jobs.push({
+          key: colonyKeys.room(r.id, tier, n),
+          what: `room:${r.id}:${tier}:${n}`,
+          ...roomSize(n),
+          run: (f, M, s) => bakeRoomImage(f, M, r.id, tier, n, s),
+        });
+  for (let n = 1; n <= 3; n++)
+    jobs.push({
+      key: colonyKeys.construction(n),
+      what: `scaffold:${n}`,
+      ...roomSize(n),
+      run: (f, M, s) => bakeScaffold(f, M, n, s),
+    });
+  jobs.push(
+    { key: colonyKeys.rock, what: 'rock', w: CELL_W, h: CELL_H, run: bakeRock },
+    { key: colonyKeys.empty, what: 'empty', w: CELL_W, h: CELL_H, run: bakeEmpty },
+    { key: colonyKeys.surface, what: 'surface', w: CELL_W, h: CELL_H, run: bakeSurface },
+    { key: colonyKeys.slab, what: 'slab', w: CELL_W, h: SLAB_H, run: bakeSlab },
+    {
+      key: colonyKeys.backdrop,
+      what: 'backdrop',
+      w: CELL_W * 10,
+      h: BACKDROP_H,
+      run: bakeBackdrop,
+    },
+  );
+  for (const res of RESOURCE_IDS)
+    jobs.push({
+      key: colonyKeys.tray(res),
+      what: `tray:${res}`,
+      w: TRAY_ICON,
+      h: TRAY_ICON,
+      run: (f, M, s) => bakeTrayIcon(f, M, res, s),
+    });
+  const names = colonistFrameNames();
+  for (let v = 0; v < COLONIST_VARIANTS; v++)
+    jobs.push({
+      key: colonyKeys.colonist(v),
+      what: `colonist:${v}`,
+      w: 0,
+      h: 0,
+      frames: { names, fw: 0, fh: 0 },
+      run: (f, M, s) => bakeColonistSheet(f, M, v, s),
+    });
+  return jobs;
+}
+
+/** Cache key of a job (namespace 'colony', versioned separately from the battle art). */
+export function colonyCacheKey(job: ColonyJob, dpr: number): string {
+  return artKey({ map: `colony${COLONY_ART_VERSION}`, dpr, what: job.what });
+}

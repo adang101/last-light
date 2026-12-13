@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { ROOMS } from '../../src/data/colony/rooms';
+import { RESOURCE_IDS } from '../../src/shared/colony/types';
+import {
+  BACKDROP_H,
+  CELL_H,
+  CELL_W,
+  COLONIST_FRAMES,
+  COLONIST_H,
+  COLONIST_VARIANTS,
+  COLONIST_W,
+  ROOM_PAD_TOP,
+  ROOM_PAD_X,
+  SLAB_H,
+  colonyKeys,
+} from '../../src/game/colony/art';
+import {
+  colonistFrameNames,
+  drawSpec,
+  placeholderColonyArt,
+  placeholderSpecs,
+} from '../../src/game/colony/placeholderArt';
+
+/** The keys the art contract defines, enumerated from the data (not from the implementation). */
+function contractKeys(): string[] {
+  const keys: string[] = [];
+  for (const def of ROOMS) {
+    for (const tier of [1, 2] as const) {
+      for (let cells = def.minCells; cells <= def.maxCells; cells++) {
+        keys.push(colonyKeys.room(def.id, tier, cells));
+      }
+    }
+  }
+  for (const cells of [1, 2, 3]) keys.push(colonyKeys.construction(cells));
+  keys.push(colonyKeys.rock, colonyKeys.empty, colonyKeys.surface, colonyKeys.slab);
+  keys.push(colonyKeys.backdrop);
+  for (const r of RESOURCE_IDS) keys.push(colonyKeys.tray(r));
+  for (let v = 0; v < COLONIST_VARIANTS; v++) keys.push(colonyKeys.colonist(v));
+  return keys;
+}
+
+/** A 2D context that accepts every call and gradient, and counts the drawing it was asked for. */
+function recordingContext() {
+  let calls = 0;
+  const target: Record<string, unknown> = {};
+  const ctx: CanvasRenderingContext2D = new Proxy(target, {
+    get(t, prop: string) {
+      if (prop === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+      if (prop in t) return t[prop];
+      return () => {
+        calls++;
+      };
+    },
+    set(t, prop: string, value) {
+      t[prop] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  return { ctx, calls: () => calls };
+}
+
+describe('placeholder colony art', () => {
+  it('covers every texture key of the contract exactly once', () => {
+    const keys = placeholderSpecs().map((s) => s.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect([...keys].sort()).toEqual([...contractKeys()].sort());
+  });
+
+  it('draws at the contract sizes', () => {
+    const byKey = new Map(placeholderSpecs().map((s) => [s.key, s]));
+    for (const def of ROOMS) {
+      for (let cells = def.minCells; cells <= def.maxCells; cells++) {
+        const s = byKey.get(colonyKeys.room(def.id, 1, cells))!;
+        expect([s.w, s.h]).toEqual([cells * CELL_W + 2 * ROOM_PAD_X, CELL_H + ROOM_PAD_TOP]);
+      }
+    }
+    expect(byKey.get(colonyKeys.rock)).toMatchObject({ w: CELL_W, h: CELL_H });
+    expect(byKey.get(colonyKeys.empty)).toMatchObject({ w: CELL_W, h: CELL_H });
+    expect(byKey.get(colonyKeys.surface)).toMatchObject({ w: CELL_W, h: CELL_H });
+    expect(byKey.get(colonyKeys.slab)).toMatchObject({ w: CELL_W, h: SLAB_H });
+    expect(byKey.get(colonyKeys.backdrop)).toMatchObject({ w: GRID_WIDTH * CELL_W, h: BACKDROP_H });
+    const sheet = byKey.get(colonyKeys.colonist(0))!;
+    expect(sheet.h).toBe(COLONIST_H);
+    expect(sheet.w).toBe(COLONIST_W * colonistFrameNames().length);
+  });
+
+  it('names colonist frames pose + index for every pose', () => {
+    const names = colonistFrameNames();
+    for (const pose of ['idle', 'walk', 'work'] as const) {
+      for (let i = 0; i < COLONIST_FRAMES[pose]; i++) expect(names).toContain(`${pose}${i}`);
+    }
+    expect(names).toHaveLength(COLONIST_FRAMES.idle + COLONIST_FRAMES.walk + COLONIST_FRAMES.work);
+  });
+
+  it('draws every texture without error', () => {
+    for (const spec of placeholderSpecs()) {
+      const { ctx, calls } = recordingContext();
+      drawSpec(ctx, spec);
+      expect(calls(), spec.key).toBeGreaterThan(0);
+    }
+  });
+
+  describe('load', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('registers every key, and the colonist frames, on the scene', async () => {
+      const { ctx } = recordingContext();
+      vi.stubGlobal('document', {
+        createElement: () => ({ width: 0, height: 0, getContext: () => ctx }),
+      });
+      const added = new Map<string, { frames: Map<string, number[]> }>();
+      const scene = {
+        textures: {
+          exists: (key: string) => added.has(key),
+          remove: (key: string) => added.delete(key),
+          addCanvas: (key: string) => {
+            const tex = {
+              frames: new Map<string, number[]>(),
+              add(name: string, _src: number, x: number, y: number, w: number, h: number) {
+                tex.frames.set(name, [x, y, w, h]);
+              },
+            };
+            added.set(key, tex);
+            return tex;
+          },
+        },
+      };
+      expect(placeholderColonyArt.baked).toBe(false);
+      await placeholderColonyArt.load(scene as never, 2);
+      for (const key of contractKeys()) expect(added.has(key), key).toBe(true);
+      const sheet = added.get(colonyKeys.colonist(3))!;
+      expect([...sheet.frames.keys()].sort()).toEqual([...colonistFrameNames()].sort());
+      expect(sheet.frames.get('idle0')).toEqual([0, 0, COLONIST_W * 2, COLONIST_H * 2]);
+      expect(sheet.frames.get('walk2')![0]).toBe((COLONIST_FRAMES.idle + 2) * COLONIST_W * 2);
+      // loading twice replaces rather than duplicates
+      await placeholderColonyArt.load(scene as never, 2);
+      expect(added.size).toBe(contractKeys().length);
+    });
+  });
+});

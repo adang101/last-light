@@ -1,0 +1,217 @@
+/**
+ * Materials for the colony art: cold blue-grey metal panels, dark plating, rust-orange rock and a few
+ * emissive accents. Small procedural, tileable textures (value noise, seams, rivets) tinted per material.
+ * One library is shared by the whole bake and disposed afterwards.
+ */
+import {
+  CanvasTexture,
+  ColorSpace,
+  DoubleSide,
+  MeshStandardMaterial,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type Material,
+  type Texture,
+} from 'three';
+import { glass, glow } from '../kit/builder';
+import { fbm, mulberry32 } from '../kit/noise';
+
+export type TexKind = 'panel' | 'plate' | 'rock' | 'dust' | 'hazard' | 'weave';
+
+const SIZE = 128;
+
+function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = c.height = SIZE;
+  return [c, c.getContext('2d') as CanvasRenderingContext2D];
+}
+
+/** A grey-scale tile (so a tint colour recolours it) drawn per kind. */
+function drawTexture(kind: TexKind): HTMLCanvasElement {
+  const [c, g] = canvas();
+  const img = g.createImageData(SIZE, SIZE);
+  const rnd = mulberry32(kind.length * 977 + 13);
+  const px = img.data;
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const u = x / SIZE;
+      const v = y / SIZE;
+      let l: number;
+      if (kind === 'rock') {
+        const n = fbm(u * 6, v * 6, 4, 6, 3);
+        const cracks = Math.abs(fbm(u * 5, v * 5, 3, 5, 11) - 0.5);
+        const strata = Math.sin((v * 1 + n * 0.8) * Math.PI * 2) * 0.05;
+        l = 0.72 + (n - 0.5) * 0.3 + strata - (cracks < 0.009 ? 0.1 : 0);
+      } else if (kind === 'dust') {
+        const n = fbm(u * 8, v * 8, 4, 8, 5);
+        const ripple = Math.sin((u * 6 + n * 2) * Math.PI * 2) * 0.03;
+        l = 0.74 + (n - 0.5) * 0.45 + ripple;
+      } else if (kind === 'weave') {
+        l = 0.82 + (((x >> 2) + (y >> 2)) & 1) * 0.1 + (rnd() - 0.5) * 0.04;
+      } else {
+        const n = fbm(u * 10, v * 10, 3, 10, 7);
+        l = 0.86 + (n - 0.5) * 0.18 + (rnd() - 0.5) * 0.03;
+      }
+      const i = (y * SIZE + x) * 4;
+      const v8 = Math.max(0, Math.min(255, l * 255));
+      px[i] = px[i + 1] = px[i + 2] = v8;
+      px[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const dark = (a: number) => `rgba(0,0,0,${a})`;
+  const light = (a: number) => `rgba(255,255,255,${a})`;
+  if (kind === 'panel') {
+    // 2 x 2 panels with a seam, a bevel highlight and corner rivets.
+    for (let k = 0; k < 2; k++) {
+      const o = k * 64;
+      g.fillStyle = dark(0.5);
+      g.fillRect(o, 0, 2, SIZE);
+      g.fillRect(0, o, SIZE, 2);
+      g.fillStyle = light(0.28);
+      g.fillRect(o + 2, 0, 1, SIZE);
+      g.fillRect(0, o + 2, SIZE, 1);
+    }
+    g.fillStyle = dark(0.45);
+    for (const [x, y] of [
+      [8, 8],
+      [56, 8],
+      [8, 56],
+      [56, 56],
+      [72, 8],
+      [120, 8],
+      [72, 56],
+      [120, 56],
+      [8, 72],
+      [56, 72],
+      [8, 120],
+      [56, 120],
+      [72, 72],
+      [120, 72],
+      [72, 120],
+      [120, 120],
+    ] as const) {
+      g.beginPath();
+      g.arc(x, y, 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else if (kind === 'plate') {
+    // Floor plating: long plates with a diamond-grip hint.
+    g.fillStyle = dark(0.5);
+    g.fillRect(0, 0, SIZE, 2);
+    g.fillRect(0, 64, SIZE, 2);
+    g.fillRect(0, 0, 2, 64);
+    g.fillRect(64, 64, 2, 64);
+    g.fillStyle = light(0.15);
+    g.fillRect(0, 2, SIZE, 1);
+    g.fillRect(0, 66, SIZE, 1);
+    g.strokeStyle = dark(0.12);
+    g.lineWidth = 1;
+    for (let i = -SIZE; i < SIZE * 2; i += 8) {
+      g.beginPath();
+      g.moveTo(i, 0);
+      g.lineTo(i + SIZE, SIZE);
+      g.stroke();
+    }
+  } else if (kind === 'hazard') {
+    g.fillStyle = dark(0.55);
+    for (let i = -SIZE; i < SIZE * 2; i += 32) {
+      g.beginPath();
+      g.moveTo(i, SIZE);
+      g.lineTo(i + 16, SIZE);
+      g.lineTo(i + 16 + SIZE, 0);
+      g.lineTo(i + SIZE, 0);
+      g.fill();
+    }
+  }
+  return c;
+}
+
+export class Mats {
+  private cache = new Map<string, Material>();
+  private texCache = new Map<TexKind, CanvasTexture>();
+  private textures: Texture[] = [];
+
+  tex(kind: TexKind): CanvasTexture {
+    let t = this.texCache.get(kind);
+    if (!t) {
+      t = new CanvasTexture(drawTexture(kind));
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.colorSpace = SRGBColorSpace as ColorSpace;
+      t.anisotropy = 4;
+      this.texCache.set(kind, t);
+      this.textures.push(t);
+    }
+    return t;
+  }
+
+  /** A plain tinted material. */
+  solid(color: number, o: { rough?: number; metal?: number; env?: number } = {}): Material {
+    const key = `s${color.toString(16)}_${o.rough ?? 0.7}_${o.metal ?? 0}_${o.env ?? 0.5}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      m = new MeshStandardMaterial({
+        color,
+        roughness: o.rough ?? 0.7,
+        metalness: o.metal ?? 0,
+        envMapIntensity: o.env ?? 0.5,
+        flatShading: true,
+      });
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+
+  /** A textured, tinted material; `tile` is the world size (units) of one texture repeat. */
+  textured(
+    kind: TexKind,
+    color: number,
+    tile: number,
+    o: { rough?: number; metal?: number; env?: number; double?: boolean } = {},
+  ): Material {
+    const key = `t${kind}_${color.toString(16)}_${tile}_${o.rough ?? 0.7}_${o.metal ?? 0}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      m = new MeshStandardMaterial({
+        map: this.tex(kind),
+        color,
+        roughness: o.rough ?? 0.7,
+        metalness: o.metal ?? 0,
+        envMapIntensity: o.env ?? 0.5,
+        flatShading: true,
+        ...(o.double ? { side: DoubleSide } : {}),
+      });
+      m.userData.tile = tile;
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+
+  glow(color: number, intensity = 2.5): Material {
+    const key = `g${color.toString(16)}_${intensity}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      m = glow(color, intensity);
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+
+  glass(tint = 0x6a8aa0, opacity = 0.35): Material {
+    const key = `gl${tint.toString(16)}_${opacity}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      m = glass(tint, opacity);
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+
+  dispose(): void {
+    for (const m of this.cache.values()) m.dispose();
+    for (const t of this.textures) t.dispose();
+    this.cache.clear();
+    this.texCache.clear();
+    this.textures = [];
+  }
+}

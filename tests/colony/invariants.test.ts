@@ -1,0 +1,420 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { GRID_WIDTH, MAX_OFFLINE_MINUTES } from '../../src/data/colony/balance';
+import { getRoomDef } from '../../src/data/colony/rooms';
+import { applyAction } from '../../src/shared/colony/actions';
+import { bedCount, isStriking } from '../../src/shared/colony/core';
+import { powerStatus } from '../../src/shared/colony/power';
+import { simulate } from '../../src/shared/colony/sim';
+import { createColony } from '../../src/shared/colony/state';
+import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
+import { Rng } from '../../src/shared/rng';
+import { newLog, playSession, SESSION_MINUTES } from './idlePlayer';
+import type { PlayerLog } from './idlePlayer';
+import { deepFreeze, runningColony, uniformColony } from './helpers';
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const REPORT = process.env.COLONY_REPORT === '1';
+const report = (...a: unknown[]) => {
+  if (REPORT) console.info(...a);
+};
+
+/** Structural sanity that must hold in every reachable state. */
+function checkInvariants(s: ColonyState): void {
+  for (const k of ['rations', 'alloys', 'data', 'cryo'] as const) {
+    expect(Number.isInteger(s.resources[k])).toBe(true);
+    expect(s.resources[k]).toBeGreaterThanOrEqual(0);
+  }
+  for (const r of s.rooms) {
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.cells).toBeLessThanOrEqual(GRID_WIDTH);
+    expect(r.layer).toBeLessThanOrEqual(s.layersOpen);
+    expect(r.tray).toBeGreaterThanOrEqual(0);
+    const def = getRoomDef(r.type);
+    expect(r.cells).toBeLessThanOrEqual(def.maxCells);
+    const crew = s.colonists.filter((c) => c.roomId === r.id && !c.building).length;
+    expect(crew).toBeLessThanOrEqual(def.workersPerCell * r.cells);
+    for (const o of s.rooms) {
+      if (o !== r && o.layer === r.layer)
+        expect(r.x + r.cells <= o.x || o.x + o.cells <= r.x).toBe(true);
+    }
+  }
+  const ids = new Set(s.rooms.map((r) => r.id));
+  expect(ids.size).toBe(s.rooms.length);
+  for (const c of s.colonists) {
+    if (c.roomId !== null) expect(ids.has(c.roomId)).toBe(true);
+    expect(c.morale).toBeGreaterThanOrEqual(0);
+    expect(c.morale).toBeLessThanOrEqual(100);
+    if (c.building) {
+      const room = s.rooms.find((r) => r.id === c.roomId);
+      expect(room?.construction?.builderId).toBe(c.id);
+    }
+  }
+}
+
+const ROOM_TYPES: RoomTypeId[] = [
+  'quarters',
+  'mess_hall',
+  'reactor',
+  'hydroponics',
+  'mine_shaft',
+  'lab',
+  'storage_depot',
+];
+
+function randomAction(s: ColonyState, rng: Rng): ColonyAction {
+  const pickRoom = () => s.rooms[rng.int(0, s.rooms.length - 1)]!.id;
+  const pickColonist = () => s.colonists[rng.int(0, s.colonists.length - 1)]!.id;
+  switch (rng.int(0, 11)) {
+    case 0:
+    case 1:
+    case 2:
+      return {
+        type: 'build',
+        roomType: rng.pick(ROOM_TYPES),
+        layer: rng.int(0, s.layersOpen),
+        x: rng.int(0, GRID_WIDTH - 1),
+        cells: rng.int(1, 3),
+        builderId: pickColonist(),
+      };
+    case 3:
+      return { type: 'upgrade', roomId: pickRoom(), builderId: pickColonist() };
+    case 4:
+      return {
+        type: 'move',
+        roomId: pickRoom(),
+        layer: rng.int(0, s.layersOpen),
+        x: rng.int(0, 8),
+      };
+    case 5:
+      return rng.chance(30) ? { type: 'demolish', roomId: pickRoom() } : { type: 'autoAssign' };
+    case 6:
+      return { type: 'dig' };
+    case 7:
+    case 8:
+      return {
+        type: 'assign',
+        colonistId: pickColonist(),
+        roomId: rng.chance(15) ? null : pickRoom(),
+      };
+    case 9:
+      return { type: 'lock', colonistId: pickColonist(), locked: rng.chance(50) };
+    case 10:
+      return { type: 'collect', roomId: pickRoom() };
+    default:
+      return { type: 'collectAll' };
+  }
+}
+
+/** A random but legal trajectory: states with rich structure (rooms, builds, strikes, hunger). */
+function randomTrajectory(seed: number, steps: number): ColonyState[] {
+  const rng = new Rng(seed);
+  let s = createColony(seed, rng.int(0, 5000));
+  const out: ColonyState[] = [s];
+  for (let i = 0; i < steps; i++) {
+    const minute = s.minute + rng.int(0, 400);
+    const r = applyAction(s, randomAction(s, rng), minute);
+    s = r.state;
+    if (rng.chance(10)) {
+      // Stress morale and stock so strikes, hunger and trays all happen.
+      s = {
+        ...s,
+        resources: { ...s.resources, rations: rng.int(0, 50), alloys: rng.int(0, 3000) },
+      };
+      for (const c of s.colonists) if (rng.chance(15)) c.morale = rng.int(0, 100);
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+describe('determinism and purity', () => {
+  it('the same state and minute always give the same result', () => {
+    const s = runningColony(9);
+    const a = simulate(s, 3000);
+    const b = simulate(s, 3000);
+    expect(a).toEqual(b);
+    expect(JSON.stringify(a.state)).toBe(JSON.stringify(b.state));
+  });
+
+  it('createColony is deterministic per seed and differs between seeds', () => {
+    expect(createColony(5, 100)).toEqual(createColony(5, 100));
+    expect(createColony(5, 100).colonists).not.toEqual(createColony(6, 100).colonists);
+  });
+
+  it('simulating a deeply frozen state does not throw (no mutation)', () => {
+    expect(() => simulate(deepFreeze(runningColony()), 5000)).not.toThrow();
+  });
+
+  it('is independent of any clock: Date and performance are never read', () => {
+    const a = simulate(runningColony(), 4000);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('1999-01-01T00:00:00Z'));
+    const b = simulate(runningColony(), 4000);
+    vi.setSystemTime(new Date('2099-01-01T00:00:00Z'));
+    const c = simulate(runningColony(), 4000);
+    vi.useRealTimers();
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+  });
+
+  it('the rule sources contain no clock, DOM, Phaser or Math.random', () => {
+    const dir = join(__dirname, '../../src/shared/colony');
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
+      const code = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      expect(code, f).not.toMatch(
+        /Date\b|performance\.|Math\.random|setTimeout|setInterval|window|document|phaser/i,
+      );
+    }
+  });
+});
+
+describe('split invariance', () => {
+  it('8 hours in one jump equals 480 one-minute steps', () => {
+    const s = runningColony(4);
+    let stepped = s;
+    const events = [];
+    for (let m = 1; m <= 480; m++) {
+      const r = simulate(stepped, m);
+      stepped = r.state;
+      events.push(...r.events);
+    }
+    const jump = simulate(s, 480);
+    expect(stepped).toEqual(jump.state);
+    expect(events).toEqual(jump.events);
+  });
+
+  it('any random split of a random trajectory equals the single jump (states and events)', () => {
+    const rng = new Rng(2024);
+    let checked = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      for (const s of randomTrajectory(seed, 12)) {
+        const total = rng.int(0, 3 * 1440);
+        const cut = rng.int(0, total);
+        const whole = simulate(s, s.minute + total);
+        const first = simulate(s, s.minute + cut);
+        const second = simulate(first.state, s.minute + total);
+        expect(second.state).toEqual(whole.state);
+        expect([...first.events, ...second.events]).toEqual(whole.events);
+        // Three-way split, too.
+        const cut2 = rng.int(cut, total);
+        const mid = simulate(first.state, s.minute + cut2);
+        expect(simulate(mid.state, s.minute + total).state).toEqual(whole.state);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
+
+  it('actions at a split point agree with simulating first: applyAction(s, a, t) = apply to simulate(s, t)', () => {
+    const rng = new Rng(77);
+    for (const s of randomTrajectory(31, 20)) {
+      const t = s.minute + rng.int(0, 600);
+      const a = randomAction(s, rng);
+      const direct = applyAction(s, a, t);
+      const viaSim = applyAction(simulate(s, t).state, a, t);
+      expect(direct.state).toEqual(viaSim.state);
+      expect(direct.ok).toBe(viaSim.ok);
+    }
+  });
+
+  it('structural invariants hold along random play, and inputs are never mutated', () => {
+    for (let seed = 100; seed < 112; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      for (let i = 0; i < 40; i++) {
+        const frozen = deepFreeze(s);
+        const r = applyAction(frozen, randomAction(frozen, rng), frozen.minute + rng.int(0, 500));
+        s = r.state;
+        checkInvariants(s);
+        if (!r.ok) expect(r.error).toMatch(/^colony\.error\./);
+      }
+    }
+  });
+});
+
+describe('offline cap and performance', () => {
+  it('simulates at most 7 days: a month away equals 7 days, and the minute jumps to now', () => {
+    const s = runningColony(2);
+    const week = simulate(s, MAX_OFFLINE_MINUTES);
+    const month = simulate(s, 30 * 1440);
+    expect(month.state.minute).toBe(30 * 1440);
+    expect({ ...month.state, minute: 0 }).toEqual({ ...week.state, minute: 0 });
+    expect(month.events).toEqual(week.events);
+    // The jump is not simulated: no cryo for the skipped days beyond the 7 simulated ones.
+    expect(month.state.lastCryoDay).toBe(7);
+  });
+
+  it('exactly 7 days is fully simulated, 7 days and one minute adds nothing', () => {
+    const s = runningColony(2);
+    const a = simulate(s, MAX_OFFLINE_MINUTES + 1);
+    expect(a.state.minute).toBe(MAX_OFFLINE_MINUTES + 1);
+    expect({ ...a.state, minute: 0 }).toEqual({
+      ...simulate(s, MAX_OFFLINE_MINUTES).state,
+      minute: 0,
+    });
+  });
+
+  it('7 days (10,080 steps) of a busy colony run fast', () => {
+    const s = runningColony(3);
+    s.resources.alloys = 5000;
+    const busy = [
+      { type: 'build', roomType: 'lab', layer: 1, x: 5, cells: 2, builderId: 'c20' },
+      { type: 'build', roomType: 'mine_shaft', layer: 2, x: 0, cells: 3, builderId: 'c19' },
+      { type: 'build', roomType: 'hydroponics', layer: 2, x: 4, cells: 3, builderId: 'c18' },
+    ] as const;
+    let state = s;
+    for (const a of busy) state = applyAction(state, a, 0).state;
+    state = applyAction(simulate(state, 40).state, { type: 'autoAssign' }, 40).state;
+    simulate(state, 100); // warm up
+    const t0 = performance.now();
+    const r = simulate(state, 40 + 7 * 1440);
+    const ms = performance.now() - t0;
+    report(`7 days: ${ms.toFixed(1)} ms, ${r.events.length} events`);
+    expect(r.state.minute).toBe(40 + 7 * 1440);
+    expect(ms).toBeLessThan(200);
+  });
+});
+
+/** Run the idle player for `days`, returning the final state, log and per-session snapshots. */
+function playDays(seed: number, days: number, startDay = 0, from?: ColonyState) {
+  let s = from ?? createColony(seed, 0);
+  const log: PlayerLog = newLog();
+  const snaps: {
+    day: number;
+    minute: number;
+    rations: number;
+    alloys: number;
+    data: number;
+    hungry: boolean;
+    shut: number;
+    meanMorale: number;
+    rooms: number;
+    beds: number;
+    striking: number;
+  }[] = [];
+  for (let d = startDay; d < startDay + days; d++) {
+    for (const m of SESSION_MINUTES) {
+      const minute = d * 1440 + m;
+      s = playSession(s, minute, log);
+      s = simulate(s, minute + 5).state;
+      snaps.push({
+        day: d,
+        minute,
+        rations: s.resources.rations,
+        alloys: s.resources.alloys,
+        data: s.resources.data,
+        hungry: s.hungry,
+        shut: powerStatus(s).shutdown.length,
+        meanMorale: s.colonists.reduce((a, c) => a + c.morale, 0) / s.colonists.length,
+        rooms: s.rooms.length,
+        beds: bedCount(s.rooms),
+        striking: s.colonists.filter(isStriking).length,
+      });
+    }
+  }
+  return { state: s, log, snaps };
+}
+
+describe('the start colony', () => {
+  it('is staffed at minute 0: Reactor and Hydroponics full, powered, producing from the first step', () => {
+    const s = createColony(1, 0);
+    const reactor = s.rooms.find((r) => r.type === 'reactor')!;
+    const hydro = s.rooms.find((r) => r.type === 'hydroponics')!;
+    expect(s.colonists.filter((c) => c.roomId === reactor.id)).toHaveLength(2);
+    expect(s.colonists.filter((c) => c.roomId === hydro.id)).toHaveLength(2);
+    expect(powerStatus(s).shutdown).toEqual([]);
+    expect(simulate(s, 60).state.rooms.find((r) => r.id === hydro.id)!.tray).toBeGreaterThan(30);
+  });
+});
+
+describe('scripted idle player (3 sessions a day)', () => {
+  it('keeps the colony fed, powered and growing for 3 days without a deadlock', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const { state, log, snaps } = playDays(seed, 3);
+      checkInvariants(state);
+      report(
+        `seed ${seed}`,
+        JSON.stringify(snaps.map((x) => ({ ...x, meanMorale: Math.round(x.meanMorale) }))),
+      );
+      report(
+        '  built',
+        log.built.map((b) => `${b.minute}:${b.type}`).join(' '),
+        'failures',
+        JSON.stringify(log.failures),
+      );
+      const first = snaps[0]!;
+      const last = snaps[snaps.length - 1]!;
+      // Recovers once the player acts: powered and fed at every session end, nobody on strike.
+      for (const x of snaps) {
+        expect(x.shut, `seed ${seed} day ${x.day} shut`).toBe(0);
+        expect(x.hungry, `seed ${seed} day ${x.day} hungry`).toBe(false);
+        expect(x.striking).toBe(0);
+      }
+      // Growth: rooms, beds for everyone, income of Alloys and Data, morale above the start.
+      expect(last.rooms).toBeGreaterThan(first.rooms);
+      expect(last.beds).toBeGreaterThanOrEqual(state.colonists.length);
+      expect(log.built.map((b) => b.type)).toEqual(
+        expect.arrayContaining(['quarters', 'mine_shaft', 'lab']),
+      );
+      expect(last.data).toBeGreaterThan(100);
+      expect(last.meanMorale).toBeGreaterThan(55);
+      expect(last.rations).toBeGreaterThan(100);
+      report('  upgrades', log.upgrades.map((b) => `${b.minute}:${b.type}`).join(' '));
+      expect(log.upgrades.length).toBeGreaterThan(0);
+      expect(log.failures).toEqual([]);
+      // Alloys: spending is covered by the Mine Shaft; never stuck at zero with nothing to build.
+      expect(last.alloys).toBeGreaterThan(0);
+    }
+  });
+
+  it('a neglected colony (no actions for 3 days) starves and slows down, then recovers once the player returns', () => {
+    const start = createColony(11, 0);
+    const neglected = simulate(start, 3 * 1440);
+    const n = neglected.state;
+    expect(n.hungry).toBe(true);
+    expect(n.resources.rations).toBe(0);
+    expect(neglected.events.some((e) => e.type === 'hungry')).toBe(true);
+    // The start colony is staffed, so power holds; but nothing is collected, so stores never change.
+    expect(neglected.events.some((e) => e.type === 'power_shortage')).toBe(false);
+    expect(neglected.events.some((e) => e.type === 'strike')).toBe(true); // hungry and bedless
+    expect(n.resources.alloys).toBe(500);
+    const meanBefore = n.colonists.reduce((a, c) => a + c.morale, 0) / n.colonists.length;
+    expect(meanBefore).toBeLessThan(45);
+    expect(n.colonists.some((c) => c.morale < 15)).toBe(true);
+
+    const back = playDays(11, 3, 3, n);
+    report(
+      'neglect return',
+      JSON.stringify(back.snaps.map((x) => ({ ...x, meanMorale: Math.round(x.meanMorale) }))),
+    );
+    checkInvariants(back.state);
+    const firstSession = back.snaps[0]!;
+    // The very first session restores power (Reactor staffed); food follows once the tray fills (3 h).
+    expect(firstSession.shut).toBe(0);
+    const fedAgain = back.snaps.findIndex((x) => !x.hungry);
+    expect(fedAgain).toBeGreaterThanOrEqual(0);
+    expect(fedAgain).toBeLessThanOrEqual(2);
+    const last = back.snaps[back.snaps.length - 1]!;
+    expect(last.striking).toBe(0);
+    expect(last.hungry).toBe(false);
+    expect(last.shut).toBe(0);
+    expect(last.rations).toBeGreaterThan(0);
+    expect(last.meanMorale).toBeGreaterThan(meanBefore + 10);
+    expect(back.state.rooms.length).toBeGreaterThan(start.rooms.length);
+  });
+
+  it('no stuck state: hungry colonies are always able to get food by staffing Hydroponics', () => {
+    const s = uniformColony(5);
+    s.resources.rations = 0;
+    s.hungry = true;
+    const log = newLog();
+    const after = playSession(s, 10, log);
+    const later = simulate(after, 10 + 4 * 60);
+    const collected = applyAction(later.state, { type: 'collectAll' }, later.state.minute);
+    expect(collected.ok).toBe(true);
+    expect(simulate(collected.state, collected.state.minute + 1).state.hungry).toBe(false);
+  });
+});

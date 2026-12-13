@@ -1,0 +1,102 @@
+/**
+ * The eight M2 room types (bible: "Building catalog" and "M2 plan: colony prototype"). Tier 3 waits for
+ * research (M4). Numbers are first-pass and tuned in M2.
+ */
+import type { RoomDef, RoomTypeId } from '../../shared/colony/types';
+
+const room = (def: Omit<RoomDef, 'nameKey' | 'descKey'>): RoomDef => ({
+  ...def,
+  nameKey: `room.${def.id}.name`,
+  descKey: `room.${def.id}.desc`,
+});
+
+/** Note: every `cost` here is per cell (a 2-cell Mess Hall costs 2 x 150 to build). */
+export const ROOMS: readonly RoomDef[] = [
+  room({
+    id: 'command_bunker',
+    workersPerCell: 0,
+    minCells: 3,
+    maxCells: 3,
+    cost: 0,
+    drawsPower: true,
+    fixed: true,
+  }),
+  room({
+    id: 'quarters',
+    workersPerCell: 0,
+    minCells: 1,
+    maxCells: 3,
+    cost: 100,
+    bedsPerCell: [8, 12],
+    drawsPower: true,
+  }),
+  room({
+    id: 'mess_hall',
+    skill: 'command',
+    workersPerCell: 2,
+    minCells: 2,
+    maxCells: 2,
+    cost: 150,
+    moraleBonus: [5, 10],
+    drawsPower: true,
+    shutdownOrder: 3,
+  }),
+  room({
+    id: 'reactor',
+    skill: 'engineering',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 3,
+    cost: 120,
+    produces: { resource: 'power', perCellPerHour: [40, 90] },
+    drawsPower: false,
+  }),
+  room({
+    id: 'hydroponics',
+    skill: 'agriculture',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 3,
+    cost: 100,
+    produces: { resource: 'rations', perCellPerHour: [60, 140] },
+    drawsPower: true,
+    shutdownOrder: 4,
+  }),
+  room({
+    id: 'mine_shaft',
+    skill: 'engineering',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 3,
+    cost: 150,
+    produces: { resource: 'alloys', perCellPerHour: [40, 100] },
+    drawsPower: true,
+    shutdownOrder: 2,
+  }),
+  room({
+    id: 'lab',
+    skill: 'medicine',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 3,
+    cost: 150,
+    produces: { resource: 'data', perCellPerHour: [20, 45] },
+    drawsPower: true,
+    shutdownOrder: 1,
+  }),
+  room({
+    id: 'storage_depot',
+    workersPerCell: 0,
+    minCells: 1,
+    maxCells: 1,
+    cost: 80,
+    storagePerCell: [500, 1200],
+    drawsPower: false,
+  }),
+];
+
+export function getRoomDef(id: RoomTypeId): RoomDef {
+  const def = ROOMS.find((r) => r.id === id);
+  if (!def) throw new Error(`unknown room type "${id}"`);
+  return def;
+}
