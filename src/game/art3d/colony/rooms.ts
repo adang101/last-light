@@ -1,5 +1,5 @@
-/** The eight colony rooms, tier 1 and 2, any width: one continuous interior each, with one accent colour. */
-import { ConeGeometry, CylinderGeometry, type Material } from 'three';
+/** The eight colony rooms, tier 1 and 2, any width: a prefab module set in its bay, one lit interior each. */
+import { ConeGeometry, CylinderGeometry } from 'three';
 import type { RoomTypeId, Tier } from '../../../shared/colony/types';
 import { mulberry32 } from '../kit/noise';
 import { Mats } from './mats';
@@ -9,731 +9,716 @@ import {
   CEIL,
   D,
   F,
-  barrel,
-  chair,
+  keyLight,
+  board,
+  cables,
+  cageLamp,
   console_,
   crate,
   locker,
-  pendant,
+  makeCtx,
+  pallet,
   pipeRun,
   shell,
-  wallLamp,
-  wallMat,
+  steel,
+  stool,
   type Ctx,
+  type Spot,
+  type Slot,
 } from './roomKit';
 
+/** The thin light strip along the top of the frame: habitat warm, industry amber, science cold (all muted). */
 export const ROOM_ACCENT: Record<RoomTypeId, number> = {
-  command_bunker: 0x38d0ff,
-  quarters: 0xb59cff,
-  mess_hall: 0xffa24a,
-  reactor: 0x4aa8ff,
-  hydroponics: 0x7fe05a,
-  mine_shaft: 0xe9b43a,
-  lab: 0xf070d0,
-  storage_depot: 0xd7c07a,
+  command_bunker: 0x6fb0c4,
+  quarters: 0xcf9a62,
+  mess_hall: 0xcf9a62,
+  reactor: 0xc4a04c,
+  hydroponics: 0x86b49c,
+  mine_shaft: 0xc4a04c,
+  lab: 0x78aec8,
+  storage_depot: 0xc4a04c,
+};
+
+/** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
+export const ROOM_LAMP: Record<RoomTypeId, number> = {
+  command_bunker: 0xa6dcff,
+  quarters: 0xffa957,
+  mess_hall: 0xffa957,
+  reactor: 0xdbe8ff,
+  hydroponics: 0xd8d0f0,
+  mine_shaft: 0xdbe8ff,
+  lab: 0xe4f2ff,
+  storage_depot: 0xdbe8ff,
 };
 
 type Builder = (c: Ctx) => void;
 
+/** The one saturated accent inside rooms: cool cyan screens and holograms. */
+const CY = 0x5cc8e8;
+
+/** Depth centre for a fixture of depth d standing against the back wall. */
+const zb = (d: number) => -D + 0.12 + d / 2;
+
 // ---------------------------------------------------------------------------------------------
-// Command Bunker (3 cells): a holo-table in the middle and consoles along the walls.
+// Command Bunker (3 cells): a big tactical holo-table with a planet hologram, a monitor wall, consoles.
 // ---------------------------------------------------------------------------------------------
+function serverRack(c: Ctx, x: number, h = 2.0, led = 0x6fb87a): void {
+  const { P, M } = c;
+  const z = zb(0.6);
+  P.box(steel(M, C.gunDark, 1.2, { metal: 0.5 }), x, F, z, 0.62, h, 0.6, { r: 0.01 });
+  for (let k = 0; k < Math.floor((h - 0.2) / 0.22); k++) {
+    P.box(M.solid(C.black), x, F + 0.12 + k * 0.22, z + 0.3, 0.52, 0.17, 0.02, { r: 0 });
+    P.box(
+      M.glow([led, 0xd89a3a, CY][k % 3] as number, 1.7),
+      x - 0.18 + (k % 2) * 0.06,
+      F + 0.18 + k * 0.22,
+      z + 0.32,
+      0.05,
+      0.03,
+      0.01,
+      { r: 0 },
+    );
+  }
+}
+
 const commandBunker: Builder = (c) => {
-  const { P, M, W, tier, acc } = c;
+  const { P, M, W, tier } = c;
   shell(c);
   const mid = W / 2;
-  // Big wall map screen with a frame and a grid of map lines.
-  P.span(M.solid(C.steelDark, { metal: 0.5 }), mid - 2.7, mid + 2.7, 1.12, 2.4, -D, -D + 0.08);
-  P.span(M.glow(0x2a9ccc, 0.32), mid - 2.55, mid + 2.55, 1.2, 2.32, -D + 0.08, -D + 0.1);
-  for (let i = -4; i <= 4; i++)
-    P.span(
-      M.solid(0x0f2a36),
-      mid + i * 0.6 - 0.012,
-      mid + i * 0.6 + 0.012,
-      1.2,
-      2.32,
-      -D + 0.1,
-      -D + 0.11,
-    );
-  for (let j = 0; j < 4; j++)
-    P.span(
-      M.solid(0x0f2a36),
-      mid - 2.55,
-      mid + 2.55,
-      1.2 + j * 0.3 - 0.01,
-      1.2 + j * 0.3 + 0.01,
-      -D + 0.1,
-      -D + 0.11,
-    );
-  for (const [x, y] of [
-    [-1.3, 1.7],
-    [0.2, 1.95],
-    [1.5, 1.5],
-    [-0.4, 1.4],
-    [2.0, 2.1],
-  ] as const)
-    P.span(
-      M.glow(0xffe08a, 2.6),
-      mid + x - 0.07,
-      mid + x + 0.07,
-      y - 0.07,
-      y + 0.07,
-      -D + 0.1,
-      -D + 0.12,
-    );
-  // Holo table.
-  const tz = -0.95;
-  P.tube(M.solid(C.steelDark, { metal: 0.5 }), mid, F, tz, 0.55, 0.5, 8, 0.4);
-  P.box(M.solid(C.steel, { metal: 0.5 }), mid, F + 0.5, tz, 2.1, 0.1, 1.15, { r: 0.03 });
-  P.span(M.glow(acc, 2.4), mid - 1.0, mid + 1.0, F + 0.6, F + 0.64, tz + 0.5, tz + 0.54);
-  P.box(M.glow(acc, 1.3), mid, F + 0.6, tz, 1.7, 0.03, 0.85);
-  // Layered holographic terrain and a hovering marker.
-  P.box(M.glow(acc, 2.0), mid - 0.2, F + 0.63, tz, 1.0, 0.1, 0.5);
-  P.box(M.glow(0xb5f1ff, 2.6), mid - 0.2, F + 0.73, tz, 0.6, 0.1, 0.3);
-  P.cone(M.glow(0xe8fbff, 3.0), mid + 0.4, F + 0.64, tz - 0.05, 0.12, 0.38, 4);
-  P.box(M.glow(0xffe08a, 3), mid + 0.4, F + 1.12, tz - 0.05, 0.08, 0.08, 0.08, {
+  // Monitor wall: two rows of screens in cyan at different brightness.
+  const cols = 7;
+  const mw = 1.15;
+  for (let r = 0; r < 2; r++)
+    for (let i = 0; i < cols; i++) {
+      const x = mid + (i - (cols - 1) / 2) * (mw + 0.1);
+      const y = 1.05 + r * 0.62;
+      P.span(
+        M.solid(C.gunDark, { metal: 0.5 }),
+        x - mw / 2,
+        x + mw / 2,
+        y,
+        y + 0.55,
+        -D,
+        -D + 0.08,
+        0.01,
+      );
+      P.span(
+        M.glow(CY, 0.35 + ((i * 5 + r * 3) % 4) * 0.4),
+        x - mw / 2 + 0.05,
+        x + mw / 2 - 0.05,
+        y + 0.05,
+        y + 0.5,
+        -D + 0.08,
+        -D + 0.1,
+        0,
+      );
+      if ((i + r) % 2)
+        P.span(M.glow(0xe0f8ff, 2.2), x - 0.3, x + 0.1, y + 0.18, y + 0.22, -D + 0.1, -D + 0.11, 0);
+    }
+  // The hero: a wide holo-table with a rotating planet hologram.
+  const tz = -1.95;
+  P.tube(steel(M, C.gunDark, 1.2), mid, F, tz, 0.7, 0.62, 12, 0.5);
+  P.box(steel(M, C.gun, 1.2, { metal: 0.55 }), mid, F + 0.62, tz, 2.7, 0.1, 1.35, { r: 0.03 });
+  P.box(M.solid(C.gunDark), mid, F + 0.72, tz, 2.4, 0.03, 1.15, { r: 0.004 });
+  P.box(M.glow(CY, 1.8), mid, F + 0.75, tz, 2.25, 0.02, 1.0, { r: 0.004 });
+  P.blob(M.glow(0x7fd8f4, 1.8), mid, F + 1.55, tz, 0.55, 1, 2);
+  P.pipeX(M.glow(0xd8f6ff, 3.0), mid, F + 1.55, tz, 0.012, 1.4, 6);
+  P.tube(M.glow(0xd8f6ff, 2.4), mid, F + 1.5, tz, 0.62, 0.012, 24);
+  P.cone(M.beam(CY, 0.05), mid, F + 0.78, tz, 0.9, 0.55, 20);
+  for (const sx of [-1, 1])
+    P.box(M.glow(CY, 1.0), mid + sx * 1.1, F + 0.78, tz, 0.03, 0.6, 0.03, { r: 0 });
+  P.box(M.glow(0xe0a850, 2.6), mid + 0.9, F + 0.95, tz + 0.1, 0.07, 0.07, 0.07, {
     ry: 0.7,
     rx: 0.7,
+    r: 0,
   });
-  // Console banks left and right with chairs.
+  keyLight(c, mid, tz + 0.3, { color: 0xa6dcff, r: 1.5, intensity: 48, aim: [mid, F + 0.8, tz] });
+  // Workstations on both sides with racks at the ends.
   for (const sx of [-1, 1]) {
-    for (let k = 0; k < 2; k++) {
-      const x = mid + sx * (3.3 + k * 1.2);
-      console_(c, x, -1.3, 1.0, k ? 0x7fffe0 : acc, 0.6);
-      chair(c, x, -0.55);
-    }
-    // Server rack at the end of each side.
-    const rx = mid + sx * 5.3;
-    P.box(M.solid(C.steelDark, { metal: 0.5 }), rx, F, -1.3, 0.55, 1.7, 0.55);
-    for (let k = 0; k < 6; k++) {
-      P.box(
-        M.glow([0x5fe08a, acc, 0xffb347][k % 3] as number, 2.2),
-        rx - 0.13 + (k % 2) * 0.26,
-        F + 0.3 + Math.floor(k / 2) * 0.4,
-        -1.01,
-        0.07,
-        0.04,
-        0.03,
-      );
-      P.box(M.solid(C.black), rx, F + 0.15 + k * 0.26, -1.01, 0.46, 0.04, 0.02);
-    }
+    for (let k = 0; k < 2; k++)
+      console_(c, mid + sx * (3.0 + k * 1.15), zb(0.55) + 0.05, 0.95, CY, 0.6);
+    serverRack(c, mid + sx * 5.4, 2.05);
+    serverRack(c, mid + sx * 4.75, 1.75, 0xd89a3a);
+    keyLight(c, mid + sx * 3.6, -1.6, { color: 0xbfe4ff, r: 0.9, intensity: 14 });
   }
-  wallLamp(c, mid - 4.2, 2.3, 0.8);
-  wallLamp(c, mid + 4.2, 2.3, 0.8);
-  pendant(c, mid, -0.95, 2.0, 0xbfeaff, 2.0);
+  cables(c, c.x0 + 0.3, c.x1 - 0.3, 2.3);
   if (tier === 2) {
-    // A second screen row, an emblem plaque, extra consoles up front and a bigger hologram.
     for (const sx of [-1, 1]) {
-      for (let k = 0; k < 2; k++) {
-        const x = mid + sx * (3.3 + k * 1.2);
-        P.span(M.solid(C.steelDark, { metal: 0.5 }), x - 0.45, x + 0.45, 1.5, 2.1, -D, -D + 0.07);
-        P.span(
-          M.glow(k ? 0x7fffe0 : acc, 1.6),
-          x - 0.39,
-          x + 0.39,
-          1.56,
-          2.04,
-          -D + 0.07,
-          -D + 0.09,
-        );
-      }
-      console_(c, mid + sx * 2.4, -0.3, 0.8, 0xffb347, 0.2);
+      console_(c, mid + sx * 2.1, zb(0.55) + 0.05, 0.8, CY, 0.3);
+      serverRack(c, mid + sx * 6.0 - sx * 0.2, 1.9, CY);
     }
-    P.box(M.glow(acc, 2.4), mid, F + 1.3, tz, 0.2, 0.02, 0.2, { ry: 0.4 });
-    P.cone(M.glow(acc, 1.4), mid, F + 0.64, tz, 0.5, 0.66, 4);
-    P.box(M.glow(0xe8fbff, 3), mid, F + 1.28, tz, 0.1, 0.12, 0.1, { ry: 0.8, rx: 0.8 });
-    pendant(c, mid - 2.6, -0.6, 2.05, 0xbfeaff, 2.2);
-    pendant(c, mid + 2.6, -0.6, 2.05, 0xbfeaff, 2.2);
+    P.blob(M.glow(0xb8ecff, 1.4), mid + 0.9, F + 1.0, tz, 0.1, 1, 0);
+    P.cone(M.beam(CY, 0.04), mid, F + 0.78, tz, 1.3, 1.0, 20);
   }
 };
 
 // ---------------------------------------------------------------------------------------------
-// Quarters: bunks and lockers.
+// Quarters: bunk rows, lockers and a footlocker per bunk.
 // ---------------------------------------------------------------------------------------------
-function bunk(c: Ctx, cx: number, z: number, levels: number, blanket: number): void {
+function bunk(c: Ctx, cx: number, levels: number, blanket: number): void {
   const { P, M } = c;
-  const frame = M.solid(C.steel, { metal: 0.6, rough: 0.5 });
-  const w = 1.7;
-  const h = 0.62 * levels + 0.15;
+  const z = zb(0.8);
+  const frame = steel(M, C.gun, 1.2, { metal: 0.6 });
+  const w = 1.62;
+  const h = 0.6 * levels + 0.3;
   for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) P.box(frame, cx + sx * (w / 2), F, z + sz * 0.35, 0.06, h, 0.06);
+    for (const sz of [-1, 1])
+      P.box(frame, cx + sx * (w / 2), F, z + sz * 0.36, 0.06, h, 0.06, { r: 0.004 });
   for (let l = 0; l < levels; l++) {
-    const y = F + 0.2 + l * 0.62;
-    P.box(frame, cx, y, z, w, 0.05, 0.8);
-    P.box(M.solid(0xcfd4d8), cx, y + 0.05, z, w - 0.1, 0.1, 0.72);
+    const y = F + 0.22 + l * 0.6;
+    P.box(frame, cx, y, z, w, 0.05, 0.82, { r: 0.004 });
+    P.box(M.solid(0x8c9088, { rough: 0.9 }), cx, y + 0.05, z, w - 0.08, 0.1, 0.74, { r: 0.03 });
     P.box(
-      M.textured('weave', blanket + (l % 2) * 0x0a0a0a, 0.5, { rough: 0.95 }),
+      M.textured('weave', blanket + (l % 2) * 0x080808, 0.5, { rough: 0.95 }),
       cx + 0.2,
-      y + 0.1,
+      y + 0.12,
       z,
-      w * 0.66,
-      0.06,
+      w * 0.64,
+      0.05,
       0.76,
+      { r: 0.02 },
     );
-    P.box(M.solid(0xe8eaec), cx - w / 2 + 0.25, y + 0.14, z, 0.34, 0.08, 0.4);
+    P.box(M.solid(0xaeb2a6, { rough: 0.9 }), cx - w / 2 + 0.25, y + 0.15, z, 0.34, 0.08, 0.38, {
+      r: 0.03,
+    });
   }
-  // Ladder at one end.
   for (let k = 0; k < levels * 3; k++)
-    P.box(frame, cx + w / 2 + 0.07, F + 0.12 + k * 0.2, z + 0.38, 0.03, 0.03, 0.12);
+    P.box(frame, cx + w / 2 + 0.07, F + 0.12 + k * 0.2, z + 0.38, 0.03, 0.03, 0.12, { r: 0 });
+  // Footlocker in front of the bunk.
+  P.box(steel(M, 0x5a6a50, 1.2, { metal: 0.5 }), cx, F, -1.62, 0.8, 0.3, 0.34, { r: 0.01 });
+  P.box(M.solid(C.gunLight, { metal: 0.6 }), cx, F + 0.2, -1.44, 0.1, 0.05, 0.02, { r: 0 });
 }
 
 const quarters: Builder = (c) => {
-  const { P, M, n, tier, acc } = c;
+  const { P, M, tier } = c;
   shell(c);
-  for (let i = 0; i < n; i++) {
-    const x0 = i * 4;
-    const blankets = [0x4f5d86, 0x6f5f8a, 0x4c7a78];
-    bunk(c, x0 + 1.15, -1.1, tier === 2 ? 3 : 2, blankets[i % 3] as number);
-    // Lockers against the back wall; one footlocker in front of the bunk.
-    for (let k = 0; k < 3; k++)
+  const blankets = [0x56604a, 0x4f5660, 0x6a5a48];
+  c.slots.forEach((s: Slot, i) => {
+    bunk(c, s.a + 0.95, tier === 2 ? 3 : 2, blankets[i % 3] as number);
+    const lockers = s.w > 3.5 ? 3 : 2;
+    for (let k = 0; k < lockers; k++)
       locker(
         c,
-        x0 + 2.55 + k * 0.47,
-        -1.5,
+        s.a + 2.2 + k * 0.45,
+        zb(0.42),
         0.42,
-        1.2 + (k === 1 ? 0.15 : 0),
-        [0x56687c, 0x4f6176, 0x5f7388][k] as number,
+        1.2 + (k === 1 ? 0.18 : 0),
+        [0x4f5f58, 0x56605a, 0x4a5760][k] as number,
       );
-    P.box(M.solid(0x3b4452, { metal: 0.4 }), x0 + 1.1, F, -0.45, 0.8, 0.28, 0.35);
-    P.box(M.solid(acc), x0 + 1.1, F + 0.28, -0.45, 0.82, 0.03, 0.37);
-    // A small poster and a reading lamp.
-    P.span(M.glow(0xc8b8ff, 0.7), x0 + 3.3, x0 + 3.75, 1.7, 2.15, -D + 0.05, -D + 0.07);
-    wallLamp(c, x0 + 2.0, 2.1, 0.5, 0xffd9a0, 1.8);
+    board(c, s.a + 2.2 + (lockers * 0.45) / 2 - 0.2, 1.75, 0.9, 0.5, CY);
+    keyLight(c, s.a + 1.2, -1.2, { color: c.lamp, r: 1.3, intensity: 30 });
+    if (i === Math.floor(c.n / 2))
+      keyLight(c, s.a + 2.6, -1.5, { color: c.lamp, r: 0.8, intensity: 12 });
     if (tier === 2) {
-      // Curtain rails with soft curtains, a rug and a second lamp: nicer quarters.
-      P.box(M.textured('weave', 0x6d5f98, 0.5), x0 + 2.0, F, -0.3, 1.4, 0.03, 0.8, { r: 0.005 });
-      P.span(M.textured('weave', 0x7f6fb0, 0.5), x0 + 0.1, x0 + 0.3, F, 2.2, -0.5, -0.45);
-      P.span(M.glow(0xffd9a0, 2.4), x0 + 3.4, x0 + 3.8, 2.25, 2.3, -D + 0.07, -D + 0.12);
-      P.box(M.glow(acc, 1.6), x0 + 2.0, F + 0.04, -0.3, 1.0, 0.01, 0.1);
+      P.span(
+        M.textured('weave', 0x5a6446, 0.5),
+        s.a + 0.12,
+        s.a + 0.26,
+        F,
+        2.2,
+        -1.65,
+        -1.6,
+        0.004,
+      );
+      P.box(steel(M, C.gunDark, 1.2), s.a + 3.0, F + 0.75, zb(0.2), 0.35, 0.25, 0.2, { r: 0.01 });
+      P.box(M.glow(0xe0a850, 1.6), s.a + 3.0, F + 0.82, zb(0.2) + 0.11, 0.2, 0.03, 0.01, { r: 0 });
     }
-  }
+  });
+  cables(c, c.x0 + 0.2, c.x1 - 0.2, 2.2);
 };
 
 // ---------------------------------------------------------------------------------------------
-// Mess Hall (2 cells): tables and a serving counter.
+// Mess Hall (2 cells): a serving line and long tables under hanging lamps.
 // ---------------------------------------------------------------------------------------------
-function table(c: Ctx, cx: number, z: number, len: number, cloth: number): void {
+function table(c: Ctx, cx: number, z: number, len: number): void {
   const { P, M } = c;
-  const leg = M.solid(C.steelDark, { metal: 0.5 });
-  P.box(M.solid(0x9a8a74, { rough: 0.7 }), cx, F + 0.5, z, len, 0.06, 0.62);
-  P.box(M.solid(cloth), cx, F + 0.56, z, len * 0.84, 0.015, 0.2);
-  for (const sx of [-1, 1]) P.box(leg, cx + sx * (len / 2 - 0.12), F, z, 0.07, 0.5, 0.5);
-  // Benches front and back.
-  for (const sz of [-0.5, 0.5]) {
-    P.box(M.solid(0x59687a, { metal: 0.3 }), cx, F + 0.28, z + sz, len, 0.06, 0.22);
-    for (const sx of [-1, 1]) P.box(leg, cx + sx * (len / 2 - 0.15), F, z + sz, 0.06, 0.28, 0.16);
-  }
-  // Trays and mugs.
-  for (let k = 0; k < Math.floor(len / 0.6); k++) {
-    const x = cx - len / 2 + 0.35 + k * 0.6;
-    P.box(M.solid(0xdadfe3), x, F + 0.56, z + 0.15, 0.26, 0.02, 0.18);
-    P.tube(M.solid(k % 2 ? 0xe8956a : 0x8fb9a6), x + 0.04, F + 0.58, z + 0.15, 0.04, 0.07, 6);
+  const leg = M.solid(C.gunDark, { metal: 0.5 });
+  P.box(steel(M, 0x7a7466, 1.2, { rough: 0.7, metal: 0.2 }), cx, F + 0.6, z, len, 0.06, 0.62, {
+    r: 0.01,
+  });
+  for (const sx of [-1, 1])
+    P.box(leg, cx + sx * (len / 2 - 0.14), F, z, 0.07, 0.6, 0.5, { r: 0.004 });
+  P.box(leg, cx, F + 0.3, z, len - 0.3, 0.04, 0.05, { r: 0 });
+  P.box(steel(M, C.oliveDark, 1.2), cx, F + 0.3, z + 0.52, len, 0.06, 0.2, { r: 0.006 });
+  for (const sx of [-1, 1])
+    P.box(leg, cx + sx * (len / 2 - 0.2), F, z + 0.52, 0.06, 0.3, 0.16, { r: 0 });
+  for (let k = 0; k < Math.floor(len / 0.62); k++) {
+    const x = cx - len / 2 + 0.36 + k * 0.62;
+    P.box(M.solid(0x9aa0a0, { metal: 0.5, rough: 0.5 }), x, F + 0.66, z + 0.1, 0.28, 0.02, 0.2, {
+      r: 0.004,
+    });
+    P.tube(M.solid(k % 2 ? 0x8a6a4a : 0x6a7e70), x + 0.05, F + 0.68, z + 0.1, 0.04, 0.07, 6);
   }
 }
 
 const messHall: Builder = (c) => {
-  const { P, M, W, tier, acc } = c;
+  const { P, M, tier, x0, x1 } = c;
   shell(c);
-  // Serving counter along the back wall (left cell) with a hood and food trays.
   const cw = 3.3;
-  P.box(M.solid(0x8d9aa8, { metal: 0.7, rough: 0.4 }), 0.35 + cw / 2, F, -1.4, cw, 0.8, 0.55);
-  P.box(
-    M.solid(0xcfd6dc, { metal: 0.6, rough: 0.35 }),
-    0.35 + cw / 2,
-    F + 0.8,
-    -1.4,
-    cw + 0.08,
-    0.06,
-    0.62,
-  );
+  const cx = x0 + 0.25 + cw / 2;
+  const z = zb(0.6);
+  P.box(steel(M, 0x8a949c, 1.2, { rough: 0.45, metal: 0.7 }), cx, F, z, cw, 0.85, 0.6, {
+    r: 0.015,
+  });
+  P.box(M.solid(0xb4bcc2, { metal: 0.6, rough: 0.35 }), cx, F + 0.85, z, cw + 0.06, 0.05, 0.66, {
+    r: 0.01,
+  });
+  P.box(M.solid(C.gunDark), cx, F + 0.35, z + 0.31, cw - 0.2, 0.3, 0.01, { r: 0 });
   for (let k = 0; k < 4; k++) {
-    const x = 0.8 + k * 0.78;
-    P.box(M.solid(0x2f3640), x, F + 0.86, -1.4, 0.64, 0.08, 0.42);
+    const x = cx - cw / 2 + 0.45 + k * 0.78;
+    P.box(M.solid(0x2c3238, { metal: 0.5 }), x, F + 0.9, z, 0.66, 0.1, 0.44, { r: 0.01 });
     P.box(
-      M.solid([0xd6a45e, 0x9cbf63, 0xc7694a, 0xe3d8a0][k] as number, { rough: 0.9 }),
+      M.solid([0xb98e4a, 0x7e9a56, 0xa65a44, 0xc9bf8c][k] as number, { rough: 0.9 }),
       x,
-      F + 0.94,
-      -1.4,
+      F + 0.99,
+      z,
       0.56,
-      0.06,
-      0.34,
+      0.05,
+      0.36,
+      { r: 0.01 },
     );
   }
-  // Counter front: a glass sneeze guard.
-  P.box(M.glass(0x9ec8dc, 0.25), 0.35 + cw / 2, F + 0.86, -1.1, cw, 0.3, 0.02);
-  // Hood above with a warm light, menu board on the wall.
-  P.box(M.solid(0x707e8c, { metal: 0.6 }), 0.35 + cw / 2, 1.75, -1.5, cw + 0.1, 0.5, 0.45, {
-    r: 0.03,
+  P.box(steel(M, 0x707a82, 1.2, { metal: 0.6 }), cx, 1.85, zb(0.5), cw + 0.1, 0.55, 0.5, {
+    r: 0.04,
   });
-  P.span(M.glow(acc, 2.2), 0.6, 0.35 + cw - 0.25, 1.72, 1.77, -1.25, -1.2);
-  P.span(M.solid(C.steelDark), W / 2 + 0.2, W / 2 + 1.7, 1.55, 2.3, -D, -D + 0.06);
-  for (let k = 0; k < 4; k++)
-    P.span(
-      M.glow(0xffd9a8, 1.4),
-      W / 2 + 0.3,
-      W / 2 + 1.1 + (k % 2) * 0.4,
-      1.65 + k * 0.15,
-      1.7 + k * 0.15,
-      -D + 0.06,
-      -D + 0.08,
-    );
-  // Dining tables on the right with pendant lamps.
-  table(c, 5.0, -0.55, 2.0, acc);
-  table(c, 7.0, -1.25, 1.7, acc);
-  pendant(c, 5.0, -0.55, 2.0, 0xffcf9a, 2.6);
-  pendant(c, 7.0, -1.2, 2.0, 0xffcf9a, 2.6);
-  chair(c, 3.9, -0.5, 0x7a4c3a);
+  P.span(
+    M.glow(c.lamp, 2.2),
+    cx - cw / 2 + 0.2,
+    cx + cw / 2 - 0.2,
+    1.84,
+    1.89,
+    zb(0.5) + 0.24,
+    zb(0.5) + 0.27,
+    0,
+  );
+  for (let k = 0; k < 3; k++)
+    P.tube(M.solid(0xa4adb4, { metal: 0.7 }), cx - 0.9 + k * 0.9, F + 0.9, z - 0.05, 0.17, 0.3, 8);
+  board(c, x1 - 0.55 - 3.4, 1.35, 1.5, 0.85, CY);
+  const tx = x0 + cw + 0.9 + 1.5;
+  table(c, tx, zb(0.62) - 0.05, 2.4);
+  table(c, tx + 2.75, zb(0.62) - 0.05, 1.9);
+  keyLight(c, tx, -1.55, { r: 1.4, intensity: 34 });
+  keyLight(c, tx + 2.75, -1.55, { r: 1.2, intensity: 30 });
+  keyLight(c, x0 + 1.4, -1.7, { r: 1.0, intensity: 24, color: 0xffb36a });
   if (tier === 2) {
-    table(c, 3.0, -0.35, 1.7, acc);
-    pendant(c, 3.0, -0.35, 2.0, 0xffcf9a, 2.6);
-    // Coffee machine, steam pot and a drinks cooler.
-    P.box(M.solid(0x2b323b, { metal: 0.5 }), 3.5, F + 0.86, -1.4, 0.4, 0.5, 0.35);
-    P.box(M.glow(0xff7a3a, 2.4), 3.5, F + 1.1, -1.21, 0.2, 0.06, 0.02);
-    P.tube(M.solid(0xa7b3bf, { metal: 0.7 }), 1.4, F + 0.86, -1.4, 0.2, 0.32, 8);
-    P.box(M.solid(0xd7e3ea, { metal: 0.3 }), 7.6, F, -1.7, 0.55, 1.3, 0.3);
-    P.box(M.glow(0x9fe8ff, 1.2), 7.6, F + 0.1, -1.54, 0.4, 1.1, 0.02);
-    P.span(M.glow(acc, 2.2), 0.3, W - 0.3, CEIL - 0.14, CEIL - 0.1, -D + 0.2, -D + 0.24);
+    table(c, tx - 1.75, zb(0.62) - 0.05, 1.5);
+    P.box(steel(M, C.gunDark, 1.2), x1 - 0.6, F, zb(0.5), 0.55, 1.25, 0.5, { r: 0.01 });
+    P.box(M.glow(0x9ad8e8, 1.1), x1 - 0.6, F + 0.2, zb(0.5) + 0.26, 0.4, 0.8, 0.01, { r: 0 });
+    P.tube(M.solid(0xa4adb4, { metal: 0.7 }), x0 + 0.9, F + 0.9, z + 0.18, 0.12, 0.45, 8);
+    keyLight(c, tx - 1.75, -1.55, { r: 1.0, intensity: 24 });
   }
 };
 
 // ---------------------------------------------------------------------------------------------
-// Reactor: a glowing core and cooling pipes.
+// Reactor: the hero is a caged fusion core with a strong glow and coolant pipes.
 // ---------------------------------------------------------------------------------------------
-function core(c: Ctx, cx: number, scale: number): void {
-  const { P, M, tier, acc } = c;
-  const z = -1.0;
-  const steel = M.solid(C.steel, { metal: 0.7, rough: 0.4 });
-  P.tube(M.solid(C.steelDark, { metal: 0.6 }), cx, F, z, 0.75 * scale, 0.28, 10, 0.62 * scale);
-  P.tube(M.glow(acc, 1.8), cx, F + 0.28, z + 0.02, 0.6 * scale, 0.03, 10);
-  P.tube(M.glass(0x9ad8ff, 0.3), cx, F + 0.3, z, 0.42 * scale, 1.55 * scale, 10);
-  P.tube(M.glow(0xcfeeff, 3.4), cx, F + 0.32, z, 0.16 * scale, 1.5 * scale, 8);
-  P.tube(M.glow(acc, 2.0), cx, F + 0.32, z, 0.24 * scale, 1.5 * scale, 8, 0.2 * scale);
-  for (const y of [0.55, 1.4]) P.tube(steel, cx, F + y * scale, z, 0.5 * scale, 0.1, 10);
-  P.tube(
-    M.solid(C.steelDark, { metal: 0.6 }),
-    cx,
-    F + 1.85 * scale,
-    z,
-    0.5 * scale,
-    0.25,
-    10,
-    0.3 * scale,
-  );
-  P.tube(steel, cx, F + 2.0 * scale, z, 0.2 * scale, Math.max(0.1, CEIL - F - 2.0 * scale), 8);
-  if (tier === 2) {
-    P.tube(M.glow(acc, 3), cx, F + 0.98 * scale, z, 0.52 * scale, 0.05, 12);
-    for (const s of [-1, 1])
-      P.box(
-        M.solid(C.steelDark, { metal: 0.6 }),
-        cx + s * 0.78 * scale,
-        F,
-        z,
-        0.18,
-        1.1 * scale,
-        0.3,
-      );
+function core(c: Ctx, cx: number, k: number): void {
+  const { P, M, tier } = c;
+  const z = -1.95;
+  const steelM = steel(M, C.gun, 1.2, { metal: 0.65 });
+  const cold = 0xdff0ff;
+  P.tube(steel(M, C.gunDark, 1.2), cx, F, z, 0.8 * k, 0.3, 12, 0.66 * k);
+  P.tube(M.glow(CY, 2.2), cx, F + 0.3, z, 0.62 * k, 0.03, 12);
+  P.tube(M.glass(0x9ad0e8, 0.25), cx, F + 0.33, z, 0.42 * k, 1.6 * k, 12);
+  P.tube(M.glow(cold, 5.0), cx, F + 0.35, z, 0.16 * k, 1.55 * k, 8);
+  P.tube(M.glow(CY, 3.2), cx, F + 0.35, z, 0.26 * k, 1.55 * k, 10, 0.2 * k);
+  P.cone(M.beam(CY, 0.04), cx, F, z, 1.5 * k, 2.2 * k, 20);
+  const r = 0.54 * k;
+  for (const y of [0.05, 0.8, 1.6]) P.tube(steelM, cx, F + 0.33 + y * k, z, r, 0.07, 12);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    P.box(steelM, cx + Math.cos(a) * r, F + 0.33, z + Math.sin(a) * r, 0.045, 1.65 * k, 0.045, {
+      r: 0.004,
+    });
   }
+  P.tube(steel(M, C.gunDark, 1.2), cx, F + 2.0 * k, z, 0.5 * k, 0.28, 12, 0.3 * k);
+  // Coolant pipes up through the ceiling and out to the sides.
+  for (const s of [-0.12, 0.12])
+    P.tube(
+      M.solid(0xa8b4bc, { metal: 0.7, rough: 0.4 }),
+      cx + s * k,
+      F + 2.2 * k,
+      z,
+      0.07 * k,
+      Math.max(0.1, CEIL - F - 2.2 * k),
+      8,
+    );
+  for (const s of [-1, 1]) {
+    P.pipeX(
+      M.solid(0x8aa0ac, { metal: 0.7 }),
+      cx + s * 1.1 * k,
+      F + 1.6 * k,
+      z - 0.2,
+      0.06,
+      1.4 * k,
+      8,
+    );
+    P.tube(M.solid(0x8aa0ac, { metal: 0.7 }), cx + s * 1.8 * k, F, z - 0.2, 0.06, 1.6 * k, 8);
+  }
+  P.tube(M.textured('hazard', C.hazard, 0.5, { rough: 0.7 }), cx, F, z, 1.05 * k, 0.012, 22);
+  if (tier === 2) {
+    P.tube(M.glow(0xbfe4ff, 3.2), cx, F + 0.95 * k, z, 0.56 * k, 0.04, 12);
+    for (const s of [-1, 1]) {
+      P.box(steel(M, C.oliveDark, 1.2), cx + s * 0.95 * k, F, z, 0.22, 1.2 * k, 0.4, { r: 0.01 });
+      P.box(M.glow(CY, 2.0), cx + s * 0.95 * k, F + 0.9 * k, z + 0.21, 0.12, 0.05, 0.01, { r: 0 });
+    }
+  }
+  keyLight(c, cx, z + 0.5, { color: 0xdbe8ff, r: 1.5 * k, intensity: 40, aim: [cx, F + 0.8, z] });
 }
 
 const reactor: Builder = (c) => {
-  const { P, M, W, n, tier, acc } = c;
+  const { P, M, W, n, tier, x0, x1 } = c;
   shell(c);
   const mid = W / 2;
-  // Cooling pipes along the back wall, radiator fins and gauges.
-  pipeRun(c, 0.15, W - 0.15, 1.0, 0.09);
-  pipeRun(c, 0.15, W - 0.15, 1.5, 0.06, 0x8a6a4a);
-  if (tier === 2) pipeRun(c, 0.15, W - 0.15, 1.95, 0.07, 0x7d90a2);
-  core(c, n === 1 ? mid : mid, n === 1 ? 0.9 : 1.1);
+  pipeRun(c, x0 + 0.1, x1 - 0.1, 1.0, 0.09);
+  pipeRun(c, x0 + 0.1, x1 - 0.1, 1.5, 0.06, 0x8a6a4a);
+  if (tier === 2) pipeRun(c, x0 + 0.1, x1 - 0.1, 1.95, 0.07, 0x7a8a92);
+  core(c, mid - (n === 1 ? 0.1 : 0), n === 1 ? 0.85 : 1.05);
   if (n >= 2) {
-    // Capacitor banks left and right of the core: boxes with ribbed rings and a status light.
-    const banks = n === 2 ? [mid - 2.6, mid + 2.6] : [mid - 4.2, mid - 2.5, mid + 2.5, mid + 4.2];
+    const banks = n === 2 ? [mid - 2.6, mid + 2.6] : [mid - 4.3, mid - 2.6, mid + 2.6, mid + 4.3];
     banks.forEach((x, k) => {
-      const h = 1.2 + (k % 2) * 0.25;
-      P.box(M.solid(C.steelDark, { metal: 0.6 }), x, F, -1.2, 0.75, h, 0.7);
+      const h = 1.25 + (k % 2) * 0.25;
+      const z = zb(0.7);
+      P.box(steel(M, C.gunDark, 1.2), x, F, z, 0.78, h, 0.7, { r: 0.012 });
       for (let r = 0; r < 4; r++)
-        P.pipeX(M.solid(0x8a98a8, { metal: 0.7 }), x, F + 0.2 + r * 0.25, -0.84, 0.07, 0.62, 6);
-      P.box(M.glow(acc, 2.2), x, F + h - 0.14, -0.84, 0.5, 0.05, 0.02);
+        P.pipeX(M.solid(0x8a98a0, { metal: 0.7 }), x, F + 0.2 + r * 0.25, z + 0.36, 0.07, 0.62, 6);
+      P.box(M.glow(CY, 2.2), x, F + h - 0.14, z + 0.36, 0.5, 0.05, 0.01, { r: 0 });
     });
   } else {
-    // Radiator fins on one side, a control box on the other.
-    for (let k = 0; k < 7; k++)
-      P.box(M.solid(0x7b8a99, { metal: 0.7 }), 0.7 + k * 0.1, F, -1.4, 0.05, 1.3, 0.5);
-    P.box(M.solid(C.steelDark, { metal: 0.5 }), 3.3, F, -1.45, 0.45, 0.95, 0.4);
-    P.box(M.glow(acc, 2), 3.3, F + 0.55, -1.24, 0.3, 0.2, 0.02);
+    for (let k = 0; k < 5; k++)
+      P.box(M.solid(0x74848c, { metal: 0.7 }), x0 + 0.2 + k * 0.1, F, zb(0.5), 0.05, 1.3, 0.5, {
+        r: 0.004,
+      });
+    P.box(steel(M, C.gunDark, 1.2), x1 - 0.55, F, zb(0.4), 0.42, 0.95, 0.4, { r: 0.01 });
+    P.box(M.glow(CY, 2.0), x1 - 0.55, F + 0.55, zb(0.4) + 0.21, 0.28, 0.18, 0.01, { r: 0 });
   }
-  // Gauges on the wall.
   for (let k = 0; k < n * 2; k++) {
-    const x = 0.7 + (k * (W - 1.4)) / Math.max(1, n * 2 - 1);
-    P.tube(M.solid(C.steelDark), x, 2.1, -D + 0.04, 0.17, 0.05, 10);
-    P.box(M.glow(k % 2 ? 0xffb347 : acc, 2), x, 2.1, -D + 0.09, 0.2, 0.02, 0.02, {});
+    const x = x0 + 0.6 + (k * (x1 - x0 - 1.2)) / Math.max(1, n * 2 - 1);
+    P.tube(M.solid(C.gunDark), x, 2.05, -D + 0.04, 0.16, 0.05, 10);
+    P.box(M.glow(k % 2 ? 0xd89a3a : CY, 1.8), x, 2.05, -D + 0.09, 0.19, 0.02, 0.02, { r: 0 });
   }
-  // Floor ring light and hazard edge.
-  P.box(M.textured('hazard', C.hazard, 0.6), mid, F, -0.2, Math.min(W - 1, 3.6), 0.012, 0.16);
-  wallLamp(c, 0.8, 2.4, 0.6);
-  wallLamp(c, W - 0.8, 2.4, 0.6);
   if (tier === 2) {
-    P.span(M.glow(acc, 2.2), 0.3, W - 0.3, CEIL - 0.14, CEIL - 0.1, -D + 0.2, -D + 0.24);
-    pendant(c, 0.9, -0.5, 2.1, 0xcfeaff, 2.2);
-    pendant(c, W - 0.9, -0.5, 2.1, 0xcfeaff, 2.2);
+    keyLight(c, x0 + 0.9, -1.2, { color: 0xcfe0ff, r: 0.9, intensity: 14 });
+    keyLight(c, x1 - 1.0, -1.2, { color: 0xcfe0ff, r: 0.9, intensity: 14 });
   }
 };
 
 // ---------------------------------------------------------------------------------------------
-// Hydroponics: grow racks with lights.
+// Hydroponics: tiered grow racks around a central irrigation tank.
 // ---------------------------------------------------------------------------------------------
-function rack(c: Ctx, cx: number, z: number, shelves: number, seed: number): void {
+function rack(c: Ctx, cx: number, shelves: number, seed: number): void {
   const { P, M, tier } = c;
-  const frame = M.solid(C.steel, { metal: 0.6 });
-  const w = 1.5;
-  const sh = 0.5;
-  const h = shelves * sh + 0.12;
+  const z = zb(0.7);
+  const frame = steel(M, C.gun, 1.2, { metal: 0.6 });
+  const w = 1.36;
+  const sh = 0.52;
+  const h = shelves * sh + 0.14;
   for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) P.box(frame, cx + sx * (w / 2), F, z + sz * 0.3, 0.05, h, 0.05);
-  const greens = [0x4f9e46, 0x6ab85a, 0x3f8a4a, 0x7ac653];
+    for (const sz of [-1, 1])
+      P.box(frame, cx + sx * (w / 2), F, z + sz * 0.3, 0.05, h, 0.05, { r: 0.004 });
+  const greens = [0x4f8a48, 0x5f9a50, 0x3f7a46, 0x6a9e4a];
   for (let s = 0; s < shelves; s++) {
-    const y = F + 0.12 + s * sh;
-    P.box(M.solid(0x2b3946, { metal: 0.4 }), cx, y, z, w, 0.04, 0.62);
-    P.box(M.solid(0x4a3a2c), cx, y + 0.04, z, w - 0.1, 0.07, 0.5);
-    for (let k = 0; k < 5; k++) {
-      const x = cx - w / 2 + 0.2 + k * 0.28;
+    const y = F + 0.14 + s * sh;
+    P.box(M.solid(0x2c3640, { metal: 0.4 }), cx, y, z, w, 0.04, 0.62, { r: 0.004 });
+    P.box(M.solid(0x4a3c30), cx, y + 0.04, z, w - 0.1, 0.07, 0.5, { r: 0.01 });
+    for (let k = 0; k < 4; k++) {
+      const x = cx - w / 2 + 0.2 + k * 0.32;
       const g = greens[(k + s + seed) % 4] as number;
-      const sz = 0.15 + ((k * 7 + s * 3 + seed) % 3) * 0.03;
       P.blob(
         M.solid(g, { rough: 0.9 }),
         x,
-        y + 0.18 + (s % 2) * 0.01,
-        z + (k % 2 ? 0.08 : -0.08),
-        sz,
+        y + 0.2,
+        z + (k % 2 ? 0.07 : -0.07),
+        0.15 + ((k * 7 + s * 3 + seed) % 3) * 0.025,
         1.1,
         1,
         k,
       );
       if (tier === 2 && (k + s) % 3 === 0)
-        P.blob(M.solid(0xe0623a), x + 0.07, y + 0.2, z + 0.15, 0.04, 1, 0);
+        P.blob(M.solid(0xb8503a), x + 0.07, y + 0.22, z + 0.14, 0.04, 1, 0);
     }
     P.span(
-      M.glow(0xe8ffd0, 2.4),
-      cx - w / 2 + 0.1,
-      cx + w / 2 - 0.1,
+      M.glow(c.lamp, 0.9),
+      cx - w / 2 + 0.08,
+      cx + w / 2 - 0.08,
       y + sh - 0.1,
       y + sh - 0.06,
-      z - 0.2,
-      z + 0.2,
+      z - 0.22,
+      z + 0.22,
+      0.003,
     );
   }
 }
 
 const hydroponics: Builder = (c) => {
-  const { P, M, n, tier, acc } = c;
+  const { P, M, tier } = c;
   shell(c);
-  for (let i = 0; i < n; i++) {
-    const x0 = i * 4;
-    rack(c, x0 + 1.0, -1.15, tier === 2 ? 4 : 3, i);
-    rack(c, x0 + 2.65, -1.15, tier === 2 ? 4 : 3, i + 2);
-    // A low planter in front and a water tank at the cell's end.
-    P.box(M.solid(0x5d4a38), x0 + 1.85, F, -0.35, 1.5, 0.22, 0.34);
-    for (let k = 0; k < 4; k++)
-      P.blob(
-        M.solid([0x58b04e, 0x75c45c][k % 2] as number, { rough: 0.9 }),
-        x0 + 1.3 + k * 0.36,
-        F + 0.3,
-        -0.35,
-        0.14,
-        1.2,
-        1,
-        k,
-      );
-    P.tube(M.glass(0x7fd0c0, 0.35), x0 + 3.55, F, -0.9, 0.22, 1.25, 10);
-    P.tube(M.glow(0x56c9b0, 0.8), x0 + 3.55, F + 0.05, -0.9, 0.17, 0.7, 8);
-    P.tube(M.solid(C.steelDark, { metal: 0.5 }), x0 + 3.55, F + 1.25, -0.9, 0.22, 0.06, 10);
+  c.slots.forEach((s, i) => {
+    const sh = tier === 2 ? 4 : 3;
+    rack(c, s.a + 0.85, sh, i);
+    rack(c, s.a + 2.35, sh, i + 2);
+    // The central irrigation tank, with pipes to both racks.
+    const tx = s.w > 3.5 ? s.b - 0.4 : s.b - 0.15;
+    P.tube(M.glass(0x7fb4a8, 0.35), tx, F, zb(0.5), 0.3, 1.8, 12);
+    P.tube(M.glow(0x56a0a0, 0.9), tx, F + 0.05, zb(0.5), 0.23, 1.0, 10);
+    P.tube(steel(M, C.gunDark, 1.2), tx, F + 1.8, zb(0.5), 0.3, 0.07, 12);
+    P.tube(steel(M, C.gunDark, 1.2), tx, F, zb(0.5), 0.32, 0.07, 12);
+    P.pipeX(M.solid(0x5a9a8a, { metal: 0.5 }), tx - 0.7, F + 1.7, zb(0.5), 0.04, 1.2, 6);
+    keyLight(c, s.a + 1.6, -1.2, { color: c.lamp, r: 1.3, intensity: 22 });
     if (tier === 2) {
-      // A pump and a second irrigation pipe run.
-      P.box(M.solid(C.steelDark, { metal: 0.5 }), x0 + 3.5, F, -1.55, 0.55, 0.5, 0.4);
-      P.box(M.glow(acc, 2.0), x0 + 3.5, F + 0.3, -1.34, 0.3, 0.06, 0.02);
+      P.box(steel(M, C.gunDark, 1.2), s.mid, F, -1.2, 0.5, 0.5, 0.4, { r: 0.01 });
+      P.box(M.glow(CY, 1.6), s.mid, F + 0.3, -1.0, 0.3, 0.06, 0.01, { r: 0 });
     }
-  }
-  pipeRun(c, 0.2, c.W - 0.2, 2.35, 0.05, 0x56c9b0, -D + 0.14);
-  for (let i = 0; i < n; i++) wallLamp(c, i * 4 + 2, 2.2, 0.6, 0xe8ffd0, 1.6);
-  if (tier === 2) {
-    for (let i = 0; i < n; i++) pendant(c, i * 4 + 1.85, -0.35, 2.05, 0xe8ffd0, 2.2);
-  }
+  });
+  pipeRun(c, c.x0 + 0.1, c.x1 - 0.1, 2.3, 0.05, 0x5a9a8a, -D + 0.14);
 };
 
 // ---------------------------------------------------------------------------------------------
-// Mine Shaft: a drill rig, an ore cart and a rough rock face.
+// Mine Shaft: a tall drill rig over a floor hatch, a conveyor, rails and a bright ore cart.
 // ---------------------------------------------------------------------------------------------
 const mineShaft: Builder = (c) => {
-  const { P, M, W, n, tier, acc } = c;
-  const rock = M.textured('rock', C.rock, 1.4, { rough: 0.95, env: 0.3 });
-  const rockDark = M.textured('rock', 0x74483a, 1.4, { rough: 0.95, env: 0.3 });
+  const { P, M, W, n, tier, x0, x1 } = c;
+  const rock = M.textured('rock', 0xb0a090, 2.4, { rough: 0.95, env: 0.3 });
   shell(c, rock);
-  // The rock face: a cleaner faceted wall of angular slabs, plus a few flat rubble stones on the floor.
   const rnd = c.rnd;
-  const tones = [rock, M.textured('rock', 0x805040, 1.4, { rough: 0.95, env: 0.3 }), rockDark];
-  for (let k = 0; k < n * 6; k++) {
-    const w = 0.7 + rnd() * 0.9;
-    const h = 0.45 + rnd() * 0.6;
-    P.box(
-      tones[k % 3] as Material,
-      0.4 + rnd() * (W - 0.8),
-      F + 0.4 + rnd() * 1.5,
-      -D + 0.1,
-      w,
-      h,
-      0.2,
-      {
-        rz: (rnd() - 0.5) * 0.3,
-        ry: (rnd() - 0.5) * 0.3,
-        r: 0,
-      },
-    );
-  }
   for (let k = 0; k < n * 4; k++)
-    P.box(rock, 0.3 + rnd() * (W - 0.6), F, -0.5 - rnd() * 1.1, 0.14 + rnd() * 0.12, 0.07, 0.12, {
-      ry: rnd() * 3,
-      r: 0,
-    });
-  // Timber-like support frames with hazard bands.
-  const beam = M.solid(0x55616d, { metal: 0.5 });
+    P.box(
+      rock,
+      x0 + 0.3 + rnd() * (x1 - x0 - 0.6),
+      F + 0.1 + rnd() * 1.4,
+      -D + 0.1,
+      0.5 + rnd() * 0.7,
+      0.4 + rnd() * 0.5,
+      0.2,
+      { rz: (rnd() - 0.5) * 0.3, ry: (rnd() - 0.5) * 0.3, r: 0 },
+    );
+  const beam = steel(M, 0x7a858f, 1.2, { metal: 0.6 });
   for (let i = 0; i <= n; i++) {
-    const x = i * 4 + (i === 0 ? 0.25 : i === n ? -0.25 : 0);
-    P.box(beam, x, F, -D + 0.3, 0.2, CEIL - F, 0.2);
-    P.box(M.textured('hazard', C.hazard, 0.5), x, F + 0.3, -D + 0.41, 0.2, 0.36, 0.02);
+    const x = i === 0 ? x0 + 0.1 : i === n ? x1 - 0.1 : x0 + (i * (x1 - x0)) / n;
+    P.box(beam, x, F, -D + 0.3, 0.2, CEIL - F, 0.2, { r: 0.01 });
+    P.box(M.textured('hazard', C.hazard, 0.5), x, F + 0.3, -D + 0.41, 0.2, 0.36, 0.02, { r: 0 });
   }
-  P.span(beam, 0.1, W - 0.1, CEIL - 0.18, CEIL - 0.04, -D + 0.2, -D + 0.4);
-  // Rails along the floor and an ore cart.
-  const rail = M.solid(0x85919d, { metal: 0.7 });
-  P.span(rail, 0.05, W - 0.05, F, F + 0.04, -0.55, -0.5);
-  P.span(rail, 0.05, W - 0.05, F, F + 0.04, -0.95, -0.9);
-  for (let x = 0.2; x < W - 0.1; x += 0.45)
-    P.span(M.solid(0x4a4036), x, x + 0.1, F, F + 0.03, -1.0, -0.45);
+  P.span(beam, x0, x1, CEIL - 0.2, CEIL - 0.05, -D + 0.2, -D + 0.4, 0.01);
+  const rail = M.solid(0xa0acb6, { metal: 0.7 });
+  P.span(rail, x0, x1, F, F + 0.05, -1.7, -1.64, 0);
+  P.span(rail, x0, x1, F, F + 0.05, -2.02, -1.96, 0);
+  for (let x = x0 + 0.1; x < x1 - 0.1; x += 0.42)
+    P.span(M.solid(0x5a4c3e), x, x + 0.1, F, F + 0.03, -2.06, -1.62, 0);
   const cartAt = (cx: number, full: boolean) => {
-    P.box(M.solid(C.rust, { metal: 0.4, rough: 0.7 }), cx, F + 0.12, -0.72, 0.95, 0.5, 0.62);
-    P.box(M.solid(0x6d3a20), cx, F + 0.62, -0.72, 1.0, 0.05, 0.68);
+    P.box(steel(M, 0xb2683c, 1.2, { metal: 0.4 }), cx, F + 0.14, -1.83, 1.2, 0.62, 0.7, {
+      r: 0.012,
+    });
+    P.box(M.solid(0x7a4426), cx, F + 0.76, -1.83, 1.26, 0.06, 0.76, { r: 0 });
+    P.box(M.solid(C.hazard), cx, F + 0.3, -1.47, 0.9, 0.06, 0.02, { r: 0 });
     for (const sx of [-1, 1])
-      for (const z of [-0.52, -0.92])
-        P.tube(M.solid(C.steelDark, { metal: 0.6 }), cx + sx * 0.32, F, z, 0.11, 0.06, 8);
+      for (const z of [-1.65, -2.0])
+        P.tube(M.solid(C.gunDark, { metal: 0.6 }), cx + sx * 0.4, F, z, 0.13, 0.07, 8);
     if (full)
-      for (let k = 0; k < 6; k++)
+      for (let k = 0; k < 7; k++)
         P.blob(
-          M.solid(k % 2 ? 0x9aa6b4 : 0x6e7c8c, { metal: 0.5, rough: 0.5 }),
-          cx - 0.3 + (k % 3) * 0.3,
-          F + 0.68 + (k % 2) * 0.06,
-          -0.72 + (k < 3 ? -0.12 : 0.12),
-          0.16,
+          M.solid(k % 2 ? 0xc0cad2 : 0x90a0ac, { metal: 0.5, rough: 0.5 }),
+          cx - 0.4 + (k % 4) * 0.27,
+          F + 0.84 + (k % 2) * 0.06,
+          -1.83 + (k < 4 ? -0.14 : 0.14),
+          0.2,
           0.8,
           0,
           k,
         );
   };
-  cartAt(W * 0.7, true);
-  if (n >= 2) cartAt(W * 0.38, false);
-  // The drill rig: a hazard-yellow base, a mast and a big bit boring sideways into a rock face.
-  const dx = n === 1 ? 0.9 : 1.1;
-  const big = tier === 2 ? 1.25 : 1.0;
-  const yellow = M.textured('hazard', C.hazard, 0.7);
-  const bright = M.solid(C.hazard, { metal: 0.3, rough: 0.6 });
-  P.box(bright, dx + 0.5, F, -1.15, 1.7, 0.28, 1.0);
-  P.box(yellow, dx + 0.5, F + 0.04, -0.64, 1.7, 0.1, 0.02);
-  P.box(M.solid(0x586676, { metal: 0.6 }), dx, F + 0.28, -1.15, 0.5, 1.15 * big, 0.5);
-  P.box(bright, dx, F + 1.0 * big, -1.15, 0.6, 0.3, 0.56);
-  const bitY = F + 0.95 * big;
-  P.pipeX(
-    M.solid(0xaab4c0, { metal: 0.8, rough: 0.3 }),
-    dx + 0.95,
-    bitY,
-    -1.15,
-    0.12 * big,
-    0.9 * big,
-    8,
-  );
-  for (let k = 0; k < 3; k++)
-    P.pipeX(
-      M.solid(0x6c7a88, { metal: 0.8 }),
-      dx + 0.65 + k * 0.28 * big,
-      bitY,
-      -1.15,
-      0.15 * big,
-      0.06,
-      8,
-    );
-  P.b.add(
-    M.solid(0xdde4ec, { metal: 0.8, rough: 0.3 }),
-    new ConeGeometry(0.2 * big, 0.55 * big, 6),
-    { p: [dx + 0.95 + 0.45 * big + 0.27 * big, bitY, -1.15], r: [0, 0, -Math.PI / 2] },
-  );
-  P.box(M.glow(acc, 2.0), dx, F + 0.75 * big, -0.89, 0.22, 0.06, 0.02);
-  // A fresh rock pile where the bit bites in.
-  P.box(rock, dx + 2.3 * big, F, -1.3, 0.7, 0.5, 0.5, { ry: 0.3, r: 0 });
-  P.box(rock, dx + 2.4 * big, F + 0.5, -1.3, 0.45, 0.35, 0.4, { ry: -0.3, r: 0 });
-  if (tier === 2) {
-    // A conveyor with ore (wider rooms), hydraulic arms and extra work lamps.
-    if (n >= 2) {
-      P.box(M.solid(0x3b4452, { metal: 0.5 }), W - 1.5, F + 0.3, -1.45, 2.0, 0.12, 0.45);
-      for (let k = 0; k < 5; k++)
-        P.blob(
-          M.solid(0x8d99a6, { metal: 0.5 }),
-          W - 2.2 + k * 0.35,
-          F + 0.5,
-          -1.45,
-          0.11,
-          0.8,
-          0,
-          k,
-        );
-      for (const x of [W - 2.3, W - 0.7])
-        P.box(M.solid(C.steelDark, { metal: 0.6 }), x, F, -1.45, 0.14, 0.32, 0.4);
-    }
-    P.pipeZ(M.solid(0xcfd6dd, { metal: 0.8 }), dx + 0.6, F + 0.8, -1.2, 0.05, 0.6, 6);
-    wallLamp(c, W * 0.5, 2.05, 0.8, 0xffd27a, 2.6);
+  cartAt(x1 - 1.1, true);
+  if (n >= 2) cartAt(x1 - 3.4, false);
+  // The drill rig: a tall lattice mast over a rimmed floor hatch, with a hazard-yellow motor head.
+  const dx = x0 + 1.15;
+  const mz = zb(0.6) + 0.05;
+  const yellow = M.solid(0xd2a22e, { metal: 0.3, rough: 0.55 });
+  const top = CEIL - 0.1;
+  const mastM = steel(M, 0x9aa6b0, 1.2, { metal: 0.6 });
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      P.box(mastM, dx + sx * 0.34, F, mz + sz * 0.22, 0.06, top - F, 0.06, { r: 0.004 });
+  for (let k = 0; k < 7; k++) {
+    const y = F + 0.3 + k * 0.36;
+    P.box(mastM, dx, y, mz + 0.22, 0.7, 0.035, 0.035, { r: 0 });
+    P.box(mastM, dx, y, mz - 0.22, 0.7, 0.035, 0.035, { r: 0 });
+    P.box(mastM, dx, y + 0.18, mz + 0.22, 0.8, 0.03, 0.03, { rz: k % 2 ? 0.7 : -0.7, r: 0 });
   }
-  wallLamp(c, W * 0.38, 2.25, 0.7, 0xffd27a, 2.4);
+  P.box(M.solid(0x050607), dx, F, mz, 1.0, 0.008, 0.8, { r: 0 });
+  P.span(
+    M.textured('hazard', C.hazard, 0.4),
+    dx - 0.58,
+    dx + 0.58,
+    F,
+    F + 0.09,
+    mz + 0.38,
+    mz + 0.46,
+    0.004,
+  );
+  P.span(
+    M.textured('hazard', C.hazard, 0.4),
+    dx - 0.58,
+    dx + 0.58,
+    F,
+    F + 0.09,
+    mz - 0.46,
+    mz - 0.38,
+    0.004,
+  );
+  P.tube(M.solid(0xc4ccd4, { metal: 0.8, rough: 0.35 }), dx, F + 0.01, mz, 0.11, 2.2, 8);
+  for (let k = 0; k < 6; k++)
+    P.tube(M.solid(0x707c86, { metal: 0.8 }), dx, F + 0.1 + k * 0.38, mz, 0.15, 0.06, 8);
+  P.box(yellow, dx, F + 1.9, mz, 0.66, 0.5, 0.56, { r: 0.02 });
+  P.box(M.solid(C.gunDark, { metal: 0.5 }), dx, top - 0.25, mz, 0.54, 0.16, 0.48, { r: 0.01 });
+  P.box(M.glow(0xffc060, 2.2), dx, F + 2.0, mz + 0.29, 0.22, 0.06, 0.01, { r: 0 });
+  // A conveyor with ore carries the spoil away (both tiers; longer in tier 2).
+  const cl = tier === 2 ? 2.6 : 1.7;
+  const cxv = dx + 1.2 + cl / 2;
+  P.box(steel(M, C.gunDark, 1.2), cxv, F + 0.34, zb(0.45), cl, 0.14, 0.5, { r: 0.01 });
+  for (let k = 0; k < Math.floor(cl / 0.35); k++)
+    P.blob(
+      M.solid(0x9aa6b0, { metal: 0.5 }),
+      cxv - cl / 2 + 0.2 + k * 0.35,
+      F + 0.56,
+      zb(0.45),
+      0.12,
+      0.8,
+      0,
+      k,
+    );
+  for (const x of [cxv - cl / 2 + 0.1, cxv + cl / 2 - 0.1])
+    P.box(steel(M, C.gunDark, 1.2), x, F, zb(0.4), 0.14, 0.36, 0.4, { r: 0 });
+  keyLight(c, dx + 0.5, -1.35, { color: 0xffe0b0, r: 1.3, intensity: 40, aim: [dx, F + 1.0, mz] });
+  cageLamp(c, x1 - 1.0, 2.1, -D, 0xfff0d0, 3.4);
+  if (tier === 2) cageLamp(c, W / 2, 2.2, -D, 0xfff0d0, 3.4);
 };
 
 // ---------------------------------------------------------------------------------------------
-// Lab: consoles, a sample cabinet and a scope.
+// Lab: the hero is a sealed sample chamber with a scanner bed, ringed by blue screens.
 // ---------------------------------------------------------------------------------------------
 function scope(c: Ctx, cx: number, y0: number, z: number): void {
   const { P, M } = c;
-  const body = M.solid(0xdde3e8, { metal: 0.3, rough: 0.4 });
-  P.box(M.solid(C.steelDark, { metal: 0.5 }), cx, y0, z, 0.36, 0.06, 0.3);
-  P.box(body, cx - 0.1, y0 + 0.06, z, 0.07, 0.4, 0.07);
+  const body = M.solid(0xc8cfd4, { metal: 0.3, rough: 0.4 });
+  P.box(M.solid(C.gunDark, { metal: 0.5 }), cx, y0, z, 0.36, 0.06, 0.3, { r: 0.01 });
+  P.box(body, cx - 0.1, y0 + 0.06, z, 0.07, 0.4, 0.07, { r: 0.004 });
   P.b.add(body, new CylinderGeometry(0.045, 0.045, 0.42, 8), {
     p: [cx + 0.04, y0 + 0.36, z],
     r: [0, 0, 0.5],
   });
-  P.box(M.glow(0xf070d0, 2.0), cx + 0.12, y0 + 0.11, z, 0.12, 0.02, 0.12);
-  P.tube(M.solid(C.black), cx + 0.15, y0 + 0.52, z, 0.045, 0.09, 8);
 }
 
 const lab: Builder = (c) => {
-  const { P, M, W, n, tier, acc } = c;
+  const { P, M, n, tier, x0, x1 } = c;
   shell(c);
-  // The long bench along the back wall.
-  P.box(M.solid(0xaab4c0, { rough: 0.4, metal: 0.2 }), W / 2, F, -1.45, W - 0.5, 0.7, 0.55);
-  P.box(M.solid(0x2c353f), W / 2, F + 0.7, -1.45, W - 0.4, 0.05, 0.62);
-  for (let i = 0; i < n; i++) {
-    const x0 = i * 4;
-    scope(c, x0 + 0.8, F + 0.75, -1.4);
-    // Rack of test tubes.
-    P.box(M.solid(C.steelDark), x0 + 1.55, F + 0.75, -1.4, 0.55, 0.05, 0.2);
+  const bz = zb(0.6);
+  P.box(steel(M, 0x8a949c, 1.2, { metal: 0.3 }), (x0 + x1) / 2, F, bz, x1 - x0 - 0.5, 0.78, 0.6, {
+    r: 0.01,
+  });
+  P.box(M.solid(0x24292f), (x0 + x1) / 2, F + 0.78, bz, x1 - x0 - 0.44, 0.05, 0.66, { r: 0.004 });
+  c.slots.forEach((s, i) => {
+    scope(c, s.a + 0.55, F + 0.83, bz);
     for (let k = 0; k < 4; k++)
       P.tube(
-        M.glow([0xf070d0, 0x7fffe0, 0xffd27a, 0xf070d0][k] as number, 1.8),
-        x0 + 1.37 + k * 0.12,
-        F + 0.8,
-        -1.4,
+        M.glow([CY, 0x9ad8f0, 0xb8e8ff, CY][k] as number, 1.5),
+        s.a + 1.0 + k * 0.12,
+        F + 0.88,
+        bz,
         0.035,
         0.26,
         6,
       );
-    // Sample cabinet: a tall glass-fronted cabinet full of glowing vials.
-    const cxk = x0 + 3.1;
-    P.box(M.solid(0xcdd5db, { metal: 0.3 }), cxk, F, -1.45, 0.9, 1.65, 0.45);
-    P.box(M.solid(0x1e2832), cxk, F + 0.2, -1.21, 0.78, 1.35, 0.02);
-    for (let r = 0; r < 4; r++)
-      for (let k = 0; k < 4; k++)
-        P.tube(
-          M.glow([0xf070d0, 0x7fffe0, 0xffd27a, 0x9ac8ff][(r + k) % 4] as number, 1.7),
-          cxk - 0.27 + k * 0.18,
-          F + 0.28 + r * 0.32,
-          -1.2,
-          0.045,
-          0.16,
-          6,
-        );
-    P.box(M.glass(0xaadcec, 0.25), cxk, F + 0.15, -1.18, 0.8, 1.4, 0.015);
-    // A console in front with a stool.
-    console_(c, x0 + 1.5, -0.55, 0.95, i % 2 ? 0x7fffe0 : acc, 0.3);
-    chair(c, x0 + 1.5, 0.05 - 0.15, 0x3a3f58);
     // Wall display with a graph.
-    P.span(M.solid(C.steelDark), x0 + 0.6, x0 + 2.3, 1.55, 2.3, -D, -D + 0.07);
-    P.span(M.glow(0x9ac8ff, 1.0), x0 + 0.68, x0 + 2.22, 1.62, 2.22, -D + 0.07, -D + 0.09);
-    for (let k = 0; k < 7; k++)
+    P.span(M.solid(C.gunDark), s.a + 0.4, s.a + 1.9, 1.45, 2.15, -D, -D + 0.07, 0.005);
+    P.span(M.glow(CY, 0.9), s.a + 0.48, s.a + 1.82, 1.52, 2.07, -D + 0.07, -D + 0.09, 0);
+    for (let k = 0; k < 6; k++)
       P.span(
-        M.glow(0xf070d0, 2.4),
-        x0 + 0.8 + k * 0.2,
-        x0 + 0.92 + k * 0.2,
-        1.66,
-        1.66 + 0.14 + ((k * 5) % 4) * 0.1,
+        M.glow(0xe0f8ff, 2.0),
+        s.a + 0.62 + k * 0.2,
+        s.a + 0.74 + k * 0.2,
+        1.57,
+        1.57 + 0.14 + ((k * 5) % 4) * 0.09,
         -D + 0.09,
         -D + 0.1,
+        0,
       );
-  }
-  if (n >= 2) {
-    // A centrifuge on the floor between the benches.
-    const x = W * 0.52;
-    P.tube(M.solid(0xe0e5e9, { rough: 0.4 }), x, F, -0.95, 0.32, 0.55, 10);
-    P.tube(M.glass(0x8fb4cc, 0.4), x, F + 0.55, -0.95, 0.3, 0.1, 10);
-    P.tube(M.glow(acc, 2.0), x, F + 0.08, -0.62, 0.025, 0.03, 6);
-  }
-  wallLamp(c, 3.0, 2.4, 0.7, 0xeaf6ff, 2.0);
-  if (tier === 2) {
-    for (let i = 0; i < n; i++) {
-      // A specimen tank with a glowing sample, and an overhead lamp rail.
-      const tx = i * 4 + 3.3;
-      P.tube(M.glass(0xaadcec, 0.3), tx, F, -0.45, 0.28, 0.95, 10);
-      P.tube(M.glow(acc, 1.2), tx, F + 0.06, -0.45, 0.22, 0.7, 8);
-      P.blob(M.glow(0xffe0f4, 2.6), tx, F + 0.5, -0.45, 0.09, 1, 0);
-      P.tube(M.solid(C.steelDark, { metal: 0.5 }), tx, F + 0.95, -0.45, 0.28, 0.05, 10);
-      pendant(c, i * 4 + 1.6, -0.55, 2.05, 0xeaf6ff, 2.2);
+    // The hero: a sealed sample chamber (tall glass, blue core) with a scanner bed in front of it.
+    const hx = s.b - 0.85;
+    P.tube(steel(M, C.gunDark, 1.2), hx, F, zb(0.7), 0.5, 0.18, 12);
+    P.tube(M.glass(0xaadcec, 0.22), hx, F + 0.18, zb(0.7), 0.42, 1.6, 14);
+    P.tube(M.glow(0x8ae0ff, 2.6), hx, F + 0.25, zb(0.7), 0.1, 1.4, 8);
+    P.tube(M.glow(CY, 1.0), hx, F + 0.22, zb(0.7), 0.3, 1.45, 12);
+    P.tube(steel(M, C.gunDark, 1.2), hx, F + 1.78, zb(0.7), 0.5, 0.14, 12);
+    for (const y of [0.55, 1.15])
+      P.tube(M.solid(C.steel, { metal: 0.7 }), hx, F + y, zb(0.7), 0.44, 0.04, 14);
+    P.cone(M.beam(CY, 0.04), hx, F, zb(0.7) + 0.3, 0.9, 1.9, 16);
+    if (n >= 2 && i % 2 === 0) {
+      const bx = s.mid - 0.3;
+      P.box(steel(M, 0xb4bcc2, 1.2, { metal: 0.3 }), bx, F + 0.3, -1.9, 1.5, 0.12, 0.5, {
+        r: 0.03,
+      });
+      for (const sx of [-1, 1])
+        P.box(steel(M, C.gunDark, 1.2), bx + sx * 0.55, F, -1.9, 0.12, 0.3, 0.4, { r: 0 });
+      P.tube(steel(M, 0xc8ced4, 1.2, { metal: 0.3 }), bx + 0.25, F + 0.3, -1.9, 0.62, 0.0001, 4);
+      P.box(steel(M, 0xc8ced4, 1.2, { metal: 0.3 }), bx + 0.25, F + 0.4, -1.9, 0.3, 0.7, 0.9, {
+        r: 0.1,
+      });
+      P.box(M.glow(CY, 2.0), bx + 0.25, F + 0.72, -1.44, 0.25, 0.04, 0.02, { r: 0 });
     }
-    P.span(M.glow(acc, 2.2), 0.3, W - 0.3, CEIL - 0.14, CEIL - 0.1, -D + 0.2, -D + 0.24);
+    keyLight(c, hx - 0.6, -1.5, {
+      color: 0xdff0ff,
+      r: 1.2,
+      intensity: 34,
+      aim: [hx, F + 0.7, zb(0.7)],
+    });
+  });
+  cageLamp(c, x0 + 0.5, 2.3, -D, c.lamp, 2.2);
+  if (tier === 2) {
+    c.slots.forEach((s) => {
+      P.tube(M.glass(0xaadcec, 0.3), s.a + 0.7, F, -1.95, 0.25, 0.9, 10);
+      P.tube(M.glow(CY, 1.2), s.a + 0.7, F + 0.06, -1.95, 0.19, 0.65, 8);
+      P.blob(M.glow(0xe0f4ff, 2.2), s.a + 0.7, F + 0.5, -1.95, 0.09, 1, 0);
+    });
   }
 };
 
 // ---------------------------------------------------------------------------------------------
-// Storage Depot (1 cell): crates and racks.
+// Storage Depot (1 cell): tall pallet racks and a pallet lifter.
 // ---------------------------------------------------------------------------------------------
 const storageDepot: Builder = (c) => {
-  const { P, M, tier, acc } = c;
+  const { P, M, tier, x0, x1 } = c;
   shell(c);
-  // A shelving rack along the back wall with boxes on each level.
-  const frame = M.solid(0x7a6a52, { metal: 0.5 });
-  const racks = tier === 2 ? [0.9, 2.1] : [1.0];
-  for (const rx of racks) {
-    for (const sx of [-1, 1]) P.box(frame, rx + sx * 0.5, F, -1.5, 0.06, 1.95, 0.06);
-    for (let l = 0; l < 4; l++) {
-      const y = F + 0.2 + l * 0.52;
-      P.box(frame, rx, y, -1.5, 1.06, 0.05, 0.5);
-      crate(
-        c,
-        rx - 0.22,
-        y + 0.05,
-        -1.5,
-        0.34,
-        [C.crate, C.olive, 0x7a8591, C.crate][(l + (rx > 1 ? 1 : 0)) % 4] as number,
-      );
-      crate(
-        c,
-        rx + 0.25,
-        y + 0.05,
-        -1.5,
-        0.28 + (l % 2) * 0.05,
-        [C.olive, C.crate, C.crate, 0x7a8591][(l + (rx > 1 ? 1 : 0)) % 4] as number,
-      );
-    }
+  const frame = steel(M, 0xa07a30, 1.2, { metal: 0.5 });
+  const rx = x0 + 0.85;
+  const z = zb(0.6);
+  for (const sx of [-1, 1]) P.box(frame, rx + sx * 0.72, F, z, 0.07, 2.25, 0.07, { r: 0 });
+  const cols = [0xb08a54, 0x7d8a5a, 0x9aa6b0, 0xb08a54];
+  for (let l = 0; l < 4; l++) {
+    const y = F + 0.22 + l * 0.56;
+    P.box(frame, rx, y, z, 1.5, 0.06, 0.6, { r: 0 });
+    crate(c, rx - 0.38, y + 0.06, z, 0.48, cols[l % 4] as number);
+    crate(c, rx + 0.34, y + 0.06, z, 0.42 + (l % 2) * 0.05, cols[(l + 1) % 4] as number);
   }
-  // A stack of big crates in front, plus barrels and a pallet.
-  const sx0 = tier === 2 ? 3.1 : 2.55;
-  P.box(M.solid(0x6e5a3c), sx0, F, -0.9, 1.1, 0.1, 0.9);
-  crate(c, sx0 - 0.2, F + 0.1, -0.9, 0.55, C.crate, 0.1);
-  crate(c, sx0 + 0.3, F + 0.1, -0.9, 0.5, C.olive, -0.1);
-  crate(c, sx0 - 0.05, F + 0.54, -0.9, 0.46, 0x7a8591, 0.2);
-  barrel(c, tier === 2 ? 3.7 : 3.4, F, -0.5, 0x5d6b78);
-  barrel(c, tier === 2 ? 3.45 : 3.15, F, -1.5, 0x6d6a50);
-  crate(c, 1.95, F, -0.4, 0.4, C.crate, 0.3);
-  // Inventory board and warning light.
-  P.span(M.glow(acc, 1.0), 2.6, 3.4, 1.9, 2.3, -D + 0.05, -D + 0.07);
-  wallLamp(c, 1.4, 2.35, 0.6, 0xffe2a8, 2);
+  // A pallet of big crates and a hand pallet lifter.
+  const px = x0 + 2.45;
+  pallet(c, px, zb(0.8), 1.1, 0.85);
+  crate(c, px - 0.25, F + 0.12, zb(0.8), 0.62, 0xb08a54, 0.05);
+  crate(c, px + 0.3, F + 0.12, zb(0.8), 0.54, 0x7d8a5a, -0.05);
+  crate(c, px, F + 0.58, zb(0.8), 0.5, 0x9aa6b0, 0.1);
+  const jx = x1 - 0.3;
+  P.box(M.solid(C.hazard, { rough: 0.6 }), jx, F + 0.05, zb(0.5) + 0.2, 0.3, 0.12, 0.6, {
+    r: 0.01,
+  });
+  P.box(M.solid(C.gunDark, { metal: 0.5 }), jx, F + 0.17, zb(0.5) - 0.05, 0.18, 0.7, 0.14, {
+    rx: 0.35,
+    r: 0.01,
+  });
+  board(c, x0 + 2.45, 2.0, 0.9, 0.35, CY);
+  keyLight(c, x0 + 1.3, -1.35, { color: 0xffe8c0, r: 1.2, intensity: 32 });
   if (tier === 2) {
-    // A ceiling hoist: rail, trolley and chain hook; a second inventory board.
-    P.span(M.solid(C.steelDark, { metal: 0.6 }), 0.2, 3.8, 2.46, 2.56, -1.0, -0.8);
-    P.box(M.solid(C.hazard), 2.4, 2.3, -0.9, 0.3, 0.16, 0.25);
-    P.tube(M.solid(0x20262c), 2.4, 1.65, -0.9, 0.018, 0.65, 4);
-    P.box(M.solid(C.hazard), 2.4, 1.55, -0.9, 0.16, 0.1, 0.12);
-    P.span(M.glow(0x9ee8a0, 1.2), 0.5, 1.2, 2.3, 2.34, -D + 0.05, -D + 0.07);
-    P.span(M.glow(acc, 2.2), 0.3, 3.7, CEIL - 0.14, CEIL - 0.1, -D + 0.2, -D + 0.24);
+    P.span(steel(M, C.gunDark, 1.2), x0 + 0.1, x1 - 0.1, 2.52, 2.62, -1.7, -1.5, 0.005);
+    P.box(M.solid(C.hazard), x0 + 1.9, 2.36, -1.6, 0.3, 0.16, 0.25, { r: 0.01 });
+    P.tube(M.solid(0x20262c), x0 + 1.9, 1.85, -1.6, 0.018, 0.55, 4);
+    P.box(M.solid(C.hazard), x0 + 1.9, 1.75, -1.6, 0.16, 0.1, 0.12, { r: 0 });
+    crate(c, x1 - 0.85, F, zb(0.5), 0.46, 0x9aa6b0, 0.2);
   }
 };
 
@@ -748,19 +733,21 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   storage_depot: storageDepot,
 };
 
-/** Populate `P` with one room of `n` cells. */
-export function buildRoom(M: Mats, P: Parts, type: RoomTypeId, tier: Tier, n: number): void {
+/** Populate `P` with one room of `n` cells; returns its overhead spot lights. */
+export function buildRoom(M: Mats, P: Parts, type: RoomTypeId, tier: Tier, n: number): Spot[] {
   const t: 1 | 2 = tier >= 2 ? 2 : 1;
-  const c: Ctx = {
+  const c = makeCtx(
     P,
     M,
-    W: n * 4,
     n,
-    tier: t,
-    acc: ROOM_ACCENT[type],
-    rnd: mulberry32(type.length * 131 + n * 17 + tier),
-  };
+    t,
+    ROOM_ACCENT[type],
+    ROOM_LAMP[type],
+    mulberry32(type.length * 131 + n * 17 + tier),
+    type === 'command_bunker',
+  );
   BUILDERS[type](c);
-  void wallMat;
-  void D;
+  void stool;
+  void ConeGeometry;
+  return c.spots;
 }

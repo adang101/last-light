@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { GRID_WIDTH, MAX_LAYERS } from '../../src/data/colony/balance';
 import {
   BACKDROP_H,
+  BAY_INSET,
   CELL_H,
   CELL_W,
+  GRID_X0,
+  LIFT_CAR_H,
+  LIFT_W,
   ROOM_PAD_TOP,
   ROOM_PAD_X,
+  SIDE_MARGIN_R,
   SLAB_H,
 } from '../../src/game/colony/art';
 import {
@@ -17,6 +22,10 @@ import {
   cellRect,
   centerOn,
   clampView,
+  doorX,
+  floorY,
+  liftRect,
+  liftStopY,
   layerTop,
   nearestZoomIndex,
   roomArtRect,
@@ -36,18 +45,34 @@ describe('colony layout', () => {
     expect(layerTop(0)).toBe(BACKDROP_H);
     expect(layerTop(1)).toBe(BACKDROP_H + CELL_H + SLAB_H);
     expect(LAYER_PITCH).toBe(CELL_H + SLAB_H);
-    expect(slabRect(0, 2)).toEqual({ x: 2 * CELL_W, y: BACKDROP_H + CELL_H, w: CELL_W, h: SLAB_H });
+    expect(slabRect(0, 2)).toEqual({
+      x: GRID_X0 + 2 * CELL_W,
+      y: BACKDROP_H + CELL_H,
+      w: CELL_W,
+      h: SLAB_H,
+    });
     expect(slabRect(0, 0).y + SLAB_H).toBe(layerTop(1));
-    expect(WORLD_W).toBe(GRID_WIDTH * CELL_W);
+    expect(GRID_X0).toBe(LIFT_W);
+    expect(WORLD_W).toBe(LIFT_W + GRID_WIDTH * CELL_W + SIDE_MARGIN_R);
     expect(WORLD_H).toBeGreaterThan(layerTop(MAX_LAYERS) + CELL_H);
   });
 
   it('places cells and rooms', () => {
-    expect(cellRect(2, 3)).toEqual({ x: 3 * CELL_W, y: layerTop(2), w: CELL_W, h: CELL_H });
+    expect(cellRect(2, 3)).toEqual({
+      x: GRID_X0 + 3 * CELL_W,
+      y: layerTop(2),
+      w: CELL_W,
+      h: CELL_H,
+    });
     const room = { layer: 1, x: 2, cells: 3 };
-    expect(roomRect(room)).toEqual({ x: 2 * CELL_W, y: layerTop(1), w: 3 * CELL_W, h: CELL_H });
+    expect(roomRect(room)).toEqual({
+      x: GRID_X0 + 2 * CELL_W,
+      y: layerTop(1),
+      w: 3 * CELL_W,
+      h: CELL_H,
+    });
     const art = roomArtRect(room);
-    expect(art.x).toBe(2 * CELL_W - ROOM_PAD_X);
+    expect(art.x).toBe(GRID_X0 + 2 * CELL_W - ROOM_PAD_X);
     expect(art.y).toBe(layerTop(1) - ROOM_PAD_TOP);
     expect(art.w).toBe(3 * CELL_W + 2 * ROOM_PAD_X);
     expect(art.h).toBe(CELL_H + ROOM_PAD_TOP);
@@ -67,7 +92,23 @@ describe('colony layout', () => {
     expect(cellAt(10, layerTop(1) - 5)).toBeNull(); // slab
     expect(cellAt(-1, layerTop(1) + 5)).toBeNull();
     expect(cellAt(WORLD_W, layerTop(1) + 5)).toBeNull();
+    expect(cellAt(LIFT_W / 2, layerTop(1) + 5)).toBeNull(); // over the lift
+    expect(cellAt(WORLD_W - 5, layerTop(1) + 5)).toBeNull(); // the rock margin
+    expect(cellAt(GRID_X0, layerTop(1) + 5)).toEqual({ layer: 1, x: 0 });
     expect(cellAt(10, WORLD_H + 100)).toBeNull();
+  });
+
+  it('places the lift, its stops and the bulkhead doors', () => {
+    expect(liftRect(2)).toEqual({ x: 0, y: layerTop(2), w: LIFT_W, h: CELL_H });
+    // the car's floor meets the layer's floor line at every stop
+    for (const layer of [0, 1, MAX_LAYERS]) {
+      expect(liftStopY(layer) + LIFT_CAR_H).toBe(layerTop(layer) + CELL_H);
+      expect(floorY(layer)).toBeLessThan(liftStopY(layer) + LIFT_CAR_H);
+    }
+    const room = { layer: 1, x: 2, cells: 2 };
+    const r = roomRect(room);
+    expect(doorX(room, 'left')).toBe(r.x + BAY_INSET);
+    expect(doorX(room, 'right')).toBe(r.x + r.w - BAY_INSET);
   });
 
   it('converts between world and screen', () => {

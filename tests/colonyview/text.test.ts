@@ -121,7 +121,7 @@ describe('colony view text and plans', () => {
     expect(eventText(events[3], state)).toBe('Layer 3 is open.');
   });
 
-  it('plans colonists: workers in their room, idle ones in the bunker or quarters', () => {
+  it('plans colonists: workers in their room, idle ones in the bunker, quarters or mess hall', () => {
     const plans = planActors(state);
     expect(plans.size).toBe(20);
     for (const c of state.colonists) {
@@ -132,7 +132,7 @@ describe('colony view text and plans', () => {
       expect(plan.x1).toBeLessThanOrEqual(rect.x + rect.w);
       expect(plan.layer).toBe(room.layer);
       if (c.roomId) expect(plan.roomId).toBe(c.roomId);
-      else expect(['command_bunker', 'quarters']).toContain(room.type);
+      else expect(['command_bunker', 'quarters', 'mess_hall']).toContain(room.type);
     }
   });
 

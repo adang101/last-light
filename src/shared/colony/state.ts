@@ -9,6 +9,7 @@ import {
 import { Rng } from '../rng';
 import { autoAssignColonists } from './autoassign';
 import { generateColonists } from './colonists';
+import { migrateColony } from './migrate';
 import type { ColonyState, Colonist, Room } from './types';
 
 export const MINUTES_PER_DAY = 1440;
@@ -76,9 +77,5 @@ export function serializeColony(state: ColonyState): string {
 }
 
 export function deserializeColony(json: string): ColonyState {
-  const parsed = JSON.parse(json) as Partial<ColonyState> | null;
-  if (!parsed || typeof parsed !== 'object' || parsed.version !== COLONY_VERSION) {
-    throw new Error(`colony save version mismatch (expected ${COLONY_VERSION})`);
-  }
-  return parsed as ColonyState;
+  return migrateColony(json);
 }

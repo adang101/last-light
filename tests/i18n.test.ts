@@ -127,6 +127,11 @@ describe('i18n', () => {
       cells: 1,
       skill: 'Skill',
       fit: '1.0',
+      // colony people
+      why: 'Fed +10',
+      staffed: 1,
+      morale: 50,
+      job: 'Idle',
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

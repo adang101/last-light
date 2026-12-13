@@ -17,10 +17,17 @@ import {
   COLONIST_FRAMES,
   COLONIST_H,
   COLONIST_W,
+  GRID_X0,
+  LIFT_CAR_H,
+  LIFT_CAR_W,
+  LIFT_HEAD_H,
+  LIFT_W,
   ROOM_PAD_TOP,
   ROOM_PAD_X,
+  SIDE_MARGIN_R,
   SLAB_H,
   colonyKeys,
+  rockVariant,
   type ColonistPose,
 } from '../../colony/art';
 import { Foundry } from '../foundry';
@@ -113,9 +120,10 @@ function frame(sheet: HTMLCanvasElement, pose: ColonistPose, i: number): HTMLCan
 
 function mock(imgs: Baked, scale: number, zoom: number): HTMLCanvasElement {
   const cols = 10;
-  const layers = 4;
-  const W = cols * CELL_W;
-  const H = BACKDROP_H + layers * (CELL_H + SLAB_H) - SLAB_H;
+  const layers = 5;
+  const W = LIFT_W + cols * CELL_W + SIDE_MARGIN_R;
+  const top = (l: number) => BACKDROP_H + l * (CELL_H + SLAB_H);
+  const H = top(layers) + SLAB_H + CELL_H / 2;
   const c = document.createElement('canvas');
   c.width = W * zoom;
   c.height = H * zoom;
@@ -132,10 +140,11 @@ function mock(imgs: Baked, scale: number, zoom: number): HTMLCanvasElement {
       g.restore();
     } else g.drawImage(im, x, y, w, h);
   };
+  void scale;
   g.fillStyle = '#1a120e';
   g.fillRect(0, 0, W, H);
-  draw(colonyKeys.backdrop, 0, 0, W, BACKDROP_H);
-  const top = (l: number) => BACKDROP_H + l * (CELL_H + SLAB_H);
+  draw(colonyKeys.backdrop, 0, 0, W, BACKDROP_H + CELL_H);
+  draw(colonyKeys.liftHead, 0, BACKDROP_H + CELL_H - LIFT_HEAD_H, LIFT_W, LIFT_HEAD_H);
   type Placed = {
     t: RoomTypeId;
     tier: Tier;
@@ -148,7 +157,7 @@ function mock(imgs: Baked, scale: number, zoom: number): HTMLCanvasElement {
       {
         t: 'command_bunker',
         tier: 2,
-        x: 3,
+        x: 0,
         n: 3,
         walkers: [
           [1, 'idle', 0, false],
@@ -224,68 +233,121 @@ function mock(imgs: Baked, scale: number, zoom: number): HTMLCanvasElement {
         ],
       },
     ],
+    [
+      { t: 'quarters', tier: 1, x: 0, n: 1, walkers: [[2, 'idle', 0, false]] },
+      { t: 'mess_hall', tier: 2, x: 6, n: 2 },
+    ],
     [],
   ];
+  const gx = (col: number) => GRID_X0 + col * CELL_W;
   for (let l = 0; l < layers; l++) {
     const y = top(l);
     const taken = new Set<number>();
     for (const r of rooms[l] as Placed[]) for (let i = 0; i < r.n; i++) taken.add(r.x + i);
+    if (l > 0) draw(colonyKeys.liftShaft, 0, y - SLAB_H, LIFT_W, CELL_H + SLAB_H);
     for (let x = 0; x < cols; x++) {
       if (taken.has(x)) continue;
-      let key: string = colonyKeys.rock;
+      let key: string = colonyKeys.rock(rockVariant(l, x));
       if (l === 0) key = colonyKeys.surface;
-      else if ((l === 1 && x === 8) || (l === 2 && (x === 5 || x === 6)) || (l === 3 && x === 4))
+      else if (
+        (l === 1 && x === 8) ||
+        (l === 2 && (x === 5 || x === 6)) ||
+        (l === 3 && (x === 3 || x === 4))
+      )
         key = colonyKeys.empty;
-      draw(key, x * CELL_W, y, CELL_W, CELL_H);
+      draw(key, gx(x), y, CELL_W, CELL_H);
     }
-    if (l < layers - 1)
-      for (let x = 0; x < cols; x++) draw(colonyKeys.slab, x * CELL_W, y + CELL_H, CELL_W, SLAB_H);
+    for (let x = 0; x < cols; x++) draw(colonyKeys.slab, gx(x), y + CELL_H, CELL_W, SLAB_H);
+    const rm = imgs.get(colonyKeys.rock(rockVariant(l, 11))) as HTMLCanvasElement;
+    if (l > 0)
+      g.drawImage(
+        rm,
+        0,
+        0,
+        rm.width * (SIDE_MARGIN_R / CELL_W),
+        rm.height,
+        gx(cols),
+        y,
+        SIDE_MARGIN_R,
+        CELL_H,
+      );
+    g.drawImage(
+      imgs.get(colonyKeys.slab) as HTMLCanvasElement,
+      0,
+      0,
+      (imgs.get(colonyKeys.slab) as HTMLCanvasElement).width * (SIDE_MARGIN_R / CELL_W),
+      (imgs.get(colonyKeys.slab) as HTMLCanvasElement).height,
+      gx(cols),
+      y + CELL_H,
+      SIDE_MARGIN_R,
+      SLAB_H,
+    );
   }
-  // Scaffold over one empty cell and one room.
+  // The pit and a last row of solid rock below the deepest layer.
+  draw(colonyKeys.liftPit, 0, top(layers - 1) + CELL_H, LIFT_W, SLAB_H);
+  for (let x = 0; x < cols; x++)
+    draw(colonyKeys.rock(rockVariant(layers, x)), gx(x), top(layers), CELL_W, CELL_H / 2, false);
+  // The lift car at layer 2 (its floor on the layer's floor).
+  draw(
+    colonyKeys.liftCar,
+    (LIFT_W - LIFT_CAR_W) / 2,
+    top(2) + CELL_H - LIFT_CAR_H,
+    LIFT_CAR_W,
+    LIFT_CAR_H,
+  );
+  // Scaffold over one empty cell.
   draw(
     colonyKeys.construction(1),
-    6 * CELL_W - ROOM_PAD_X,
-    top(2) - ROOM_PAD_TOP,
+    gx(8) - ROOM_PAD_X,
+    top(1) - ROOM_PAD_TOP,
     CELL_W + 2 * ROOM_PAD_X,
     CELL_H + ROOM_PAD_TOP,
   );
   for (let l = 0; l < layers; l++) {
     for (const r of rooms[l] as Placed[]) {
-      const x = r.x * CELL_W - ROOM_PAD_X;
-      const y = top(l) - ROOM_PAD_TOP;
       draw(
         colonyKeys.room(r.t, r.tier, r.n),
-        x,
-        y,
+        gx(r.x) - ROOM_PAD_X,
+        top(l) - ROOM_PAD_TOP,
         r.n * CELL_W + 2 * ROOM_PAD_X,
         CELL_H + ROOM_PAD_TOP,
       );
     }
   }
-  // Colonists on the floor of each room.
+  // Colonists on the floor of each room, and one riding the lift.
+  const person = (
+    variant: number,
+    pose: ColonistPose,
+    fi: number,
+    flip: boolean,
+    fx: number,
+    feetY: number,
+  ) => {
+    const sheet = imgs.get(colonyKeys.colonist(variant)) as HTMLCanvasElement;
+    const fr = frame(sheet, pose, fi);
+    g.save();
+    g.translate(fx, feetY);
+    if (flip) g.scale(-1, 1);
+    g.drawImage(fr, -COLONIST_W / 2, -COLONIST_H, COLONIST_W, COLONIST_H);
+    g.restore();
+  };
   for (let l = 0; l < layers; l++) {
     for (const r of rooms[l] as Placed[]) {
       (r.walkers ?? []).forEach(([variant, pose, fi, flip], k) => {
-        const sheet = imgs.get(colonyKeys.colonist(variant)) as HTMLCanvasElement;
-        const fr = frame(sheet, pose, fi);
-        const fx = r.x * CELL_W + (r.n * CELL_W * (k + 1)) / ((r.walkers ?? []).length + 1);
-        const feetY = top(l) + CELL_H - 20 - (k % 2) * 6;
-        g.save();
-        g.translate(fx, feetY);
-        if (flip) g.scale(-1, 1);
-        g.drawImage(fr, -COLONIST_W / 2, -COLONIST_H, COLONIST_W, COLONIST_H);
-        g.restore();
+        const n = (r.walkers ?? []).length + 1;
+        const fx = gx(r.x) + (r.n * CELL_W * (k + 1)) / n;
+        person(variant, pose, fi, flip, fx, top(l) + CELL_H - 20 - (k % 2) * 6);
       });
     }
   }
+  person(3, 'idle', 0, false, LIFT_W / 2, top(2) + CELL_H - 14);
   // Tray icons floating above two rooms.
   const tray = (res: (typeof RESOURCE_IDS)[number], cx: number, y: number) => {
     draw(colonyKeys.tray(res), cx - 20, y, 40, 40);
   };
-  tray('rations', 6.5 * CELL_W, top(1) - 6);
-  tray('data', 1 * CELL_W, top(2) - 6);
-  tray('alloys', 3 * CELL_W, top(2) - 6);
-  void scale;
+  tray('rations', gx(3) + CELL_W, top(1) - 6);
+  tray('data', gx(1), top(2) - 6);
+  tray('alloys', gx(3), top(2) - 6);
   return c;
 }
 
@@ -368,7 +430,7 @@ export async function colonyLab(out: HTMLElement, params: URLSearchParams): Prom
     const parts: HTMLCanvasElement[] = [];
     const room = get((j) => j.what.startsWith('room:'));
     if (room.length) parts.push(sheetOf(room, 1700, bg));
-    const small = get((j) => /^(rock|empty|surface|tray|scaffold)/.test(j.what));
+    const small = get((j) => /^(rock|empty|surface|tray|scaffold|lift)/.test(j.what));
     if (small.length) parts.push(sheetOf(small, 1700, bg));
     const slab = imgs.get(colonyKeys.slab) as HTMLCanvasElement;
     const tiled = document.createElement('canvas');

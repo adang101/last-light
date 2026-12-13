@@ -12,6 +12,7 @@ import {
   Matrix4,
   OrthographicCamera,
   PointLight,
+  SpotLight,
   Scene,
 } from 'three';
 import type { Foundry, RenderOptions } from '../foundry';
@@ -20,8 +21,10 @@ import type { Foundry, RenderOptions } from '../foundry';
 export const U = 40;
 /** Screen shift per unit of depth behind the front plane (in units): right and up. */
 export const SHEAR = { x: 0.3, y: 0.22 };
+/** The room cutaway tilts more than the colonists' camera so a clear floor band shows in front of the fixtures. */
+export const ROOM_SHEAR = { x: 0.16, y: 0.3 };
 /** Depth of a room behind its front plane, in units. */
-export const ROOM_DEPTH = 1.8;
+export const ROOM_DEPTH = 2.6;
 
 export interface View {
   /** Front-plane rectangle in model units (x right, y up). */
@@ -63,9 +66,20 @@ export interface RigOptions {
   fill?: number;
   fillColor?: number;
   ambient?: number;
+  /** Sky colour of the hemisphere light and the ambient light (warm for habitat rooms). */
+  hemiColor?: number;
+  ambientColor?: number;
   /** Interior accent lights (two, always present so shader programs are shared). */
   accent?: { color: number; intensity: number; positions: [number, number, number][] };
   shadowMap?: number;
+  /** Overhead fixtures: cones of light onto the floor and the hero piece. */
+  spots?: {
+    pos: [number, number, number];
+    target: [number, number, number];
+    color: number;
+    intensity: number;
+    angle?: number;
+  }[];
 }
 
 export function lightScene(scene: Scene, o: RigOptions): { group: Group; dispose(): void } {
@@ -92,8 +106,8 @@ export function lightScene(scene: Scene, o: RigOptions): { group: Group; dispose
   const fill = new DirectionalLight(o.fillColor ?? 0x9fb4d4, o.fill ?? 1.5);
   fill.position.set(o.cx + 8, o.cy + 3, o.cz + 10);
   group.add(fill);
-  group.add(new HemisphereLight(0xb4c0d2, 0x6a5848, o.ambient ?? 0.9));
-  group.add(new AmbientLight(0x9098a8, 0.25));
+  group.add(new HemisphereLight(o.hemiColor ?? 0xb4c0d2, 0x6a5848, o.ambient ?? 0.9));
+  group.add(new AmbientLight(o.ambientColor ?? 0x9098a8, 0.25));
   const acc = o.accent;
   const lights: PointLight[] = [];
   for (let i = 0; i < 2; i++) {
@@ -102,6 +116,12 @@ export function lightScene(scene: Scene, o: RigOptions): { group: Group; dispose
     p.position.set(...pos);
     lights.push(p);
     group.add(p);
+  }
+  for (const sp of o.spots ?? []) {
+    const l = new SpotLight(sp.color, sp.intensity, 0, sp.angle ?? 0.62, 0.85, 2);
+    l.position.set(...sp.pos);
+    l.target.position.set(...sp.target);
+    group.add(l, l.target);
   }
   scene.add(group);
   return {
@@ -125,7 +145,7 @@ export const ROOM_RENDER: Partial<RenderOptions> = {
   exposure: 1.0,
   envIntensity: 0.7,
   shadows: true,
-  bloom: { strength: 0.55, radius: 0.5, threshold: 0.55 },
+  bloom: { strength: 0.42, radius: 0.45, threshold: 0.6 },
 };
 
 /** Render a colony scene to a canvas of `nominal` px x `scale` (rounded). */

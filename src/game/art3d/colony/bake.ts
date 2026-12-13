@@ -13,11 +13,17 @@ import {
   ROOM_PAD_TOP,
   ROOM_PAD_X,
   BACKDROP_H,
+  LIFT_CAR_H,
+  LIFT_CAR_W,
+  LIFT_HEAD_H,
+  LIFT_W,
+  ROCK_VARIANTS,
   SLAB_H,
 } from '../../colony/art';
 import { artKey, dprTier } from '../cache';
 import type { Foundry } from '../foundry';
-import { bakeBackdrop, bakeEmpty, bakeRock, bakeSlab, bakeSurface } from './cells';
+import { BACKDROP_W, bakeBackdrop, bakeEmpty, bakeRock, bakeSlab, bakeSurface } from './cells';
+import { bakeLiftCar, bakeLiftHead, bakeLiftPit, bakeLiftShaft } from './lift';
 import { bakeColonistSheet, colonistFrameNames } from './colonists';
 import { TRAY_ICON, bakeTrayIcon } from './icons';
 import type { Mats } from './mats';
@@ -25,7 +31,7 @@ import { bakeRoomImage } from './bakeRoom';
 import { bakeScaffold } from './scaffold';
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 2;
+export const COLONY_ART_VERSION = 4;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {
@@ -68,16 +74,39 @@ export function colonyJobs(): ColonyJob[] {
       ...roomSize(n),
       run: (f, M, s) => bakeScaffold(f, M, n, s),
     });
+  for (let v = 0; v < ROCK_VARIANTS; v++)
+    jobs.push({
+      key: colonyKeys.rock(v),
+      what: `rock:${v}`,
+      w: CELL_W,
+      h: CELL_H,
+      run: bakeRock(v),
+    });
   jobs.push(
-    { key: colonyKeys.rock, what: 'rock', w: CELL_W, h: CELL_H, run: bakeRock },
+    {
+      key: colonyKeys.liftShaft,
+      what: 'lift:shaft',
+      w: LIFT_W,
+      h: CELL_H + SLAB_H,
+      run: bakeLiftShaft,
+    },
+    { key: colonyKeys.liftPit, what: 'lift:pit', w: LIFT_W, h: SLAB_H, run: bakeLiftPit },
+    { key: colonyKeys.liftCar, what: 'lift:car', w: LIFT_CAR_W, h: LIFT_CAR_H, run: bakeLiftCar },
+    {
+      key: colonyKeys.liftHead,
+      what: 'lift:head',
+      w: LIFT_W,
+      h: LIFT_HEAD_H,
+      run: bakeLiftHead,
+    },
     { key: colonyKeys.empty, what: 'empty', w: CELL_W, h: CELL_H, run: bakeEmpty },
     { key: colonyKeys.surface, what: 'surface', w: CELL_W, h: CELL_H, run: bakeSurface },
     { key: colonyKeys.slab, what: 'slab', w: CELL_W, h: SLAB_H, run: bakeSlab },
     {
       key: colonyKeys.backdrop,
       what: 'backdrop',
-      w: CELL_W * 10,
-      h: BACKDROP_H,
+      w: BACKDROP_W,
+      h: BACKDROP_H + CELL_H,
       run: bakeBackdrop,
     },
   );

@@ -1,0 +1,183 @@
+/**
+ * The scene's people UI: builds the roster, the room list and the worker list as `PickList`s from the pure
+ * plans in `assignPlan.ts`, and runs the choices through `host.dispatch`.
+ */
+import { t } from '../../i18n';
+import type Phaser from 'phaser';
+import {
+  ROSTER_SORTS,
+  changedJobs,
+  roomCandidates,
+  rosterRows,
+  workerCandidates,
+} from './assignPlan';
+import type { RosterSort } from './assignPlan';
+import { fullName, jobText, roomName } from './colonyText';
+import type { ColonyUiHost } from './interaction';
+import { PickList } from './PickList';
+import type { PickPlace, PickRow } from './PickList';
+import { bindPeopleUi } from './peopleActions';
+import type { PeopleUiApi } from './peopleActions';
+
+const oneDecimal = (n: number): string => (Math.round(n * 10) / 10).toString();
+
+export class PeopleUi implements PeopleUiApi {
+  readonly list: PickList;
+  private sort: RosterSort = 'name';
+
+  constructor(
+    scene: Phaser.Scene,
+    private readonly host: ColonyUiHost,
+    private readonly placeFn: () => PickPlace,
+    /** Show a line on the event line. */
+    private readonly note: (line: string) => void,
+  ) {
+    this.list = new PickList(scene);
+    bindPeopleUi(this);
+  }
+
+  destroy(): void {
+    bindPeopleUi(null);
+  }
+
+  get isOpen(): boolean {
+    return this.list.isOpen;
+  }
+
+  close(): void {
+    this.list.close_();
+  }
+
+  /** Keep an open list in step with the screen size. */
+  relayout(): void {
+    if (this.list.isOpen) this.list.layout(this.placeFn());
+  }
+
+  // --- roster ----------------------------------------------------------------------------------------
+  private rosterRows(): PickRow[] {
+    const state = this.host.state;
+    return rosterRows(state, this.sort).map((r): PickRow => {
+      const skill = t(`skill.${r.best.skill}.name`);
+      let detail = t('ui.colony.people.roster_detail', {
+        job: r.job,
+        skill,
+        level: r.best.level,
+      });
+      if (r.locked) detail += ` · ${t('ui.colony.people.tag_locked')}`;
+      return {
+        id: r.colonistId,
+        label: r.name,
+        detail,
+        tag: t('ui.colony.people.morale_tag', { morale: Math.round(r.morale) }),
+        tagWarn: r.striking || r.morale < 40,
+        onPick: () => this.host.select({ kind: 'colonist', id: r.colonistId }),
+      };
+    });
+  }
+
+  openRoster(): void {
+    this.host.setMode({ kind: 'browse' });
+    this.list.open(
+      {
+        title: t('ui.colony.people.roster_title'),
+        rows: this.rosterRows(),
+        tabs: ROSTER_SORTS.map((id) => ({ id, labelKey: `ui.colony.people.roster_sort_${id}` })),
+        activeTab: this.sort,
+        onTab: (id) => {
+          this.sort = id as RosterSort;
+          this.list.setRows(this.rosterRows(), id);
+        },
+        action: { labelKey: 'ui.colony.people.auto_assign', onClick: () => this.autoAssign() },
+      },
+      this.placeFn(),
+    );
+  }
+
+  private autoAssign(): void {
+    const before = this.host.state;
+    const err = this.host.dispatch({ type: 'autoAssign' });
+    if (err) return;
+    const line = t('ui.colony.people.auto_assign_done', {
+      count: changedJobs(before, this.host.state),
+    });
+    this.note(line);
+    this.list.setNotice(line);
+    this.list.setRows(this.rosterRows());
+  }
+
+  // --- send a colonist to a room -----------------------------------------------------------------------
+  openRoomList(colonistId: string): void {
+    const state = this.host.state;
+    const c = state.colonists.find((x) => x.id === colonistId);
+    if (!c) return;
+    const rows = roomCandidates(state, colonistId).map((cand): PickRow => {
+      const room = state.rooms.find((r) => r.id === cand.roomId)!;
+      return {
+        id: cand.roomId,
+        label: t('ui.colony.people.room_label', { room: roomName(room), layer: room.layer }),
+        detail: t('ui.colony.people.room_detail', {
+          fit: oneDecimal(cand.fit),
+          staffed: cand.staffed,
+          cap: cand.capacity,
+        }),
+        tag: cand.current
+          ? t('ui.colony.people.tag_here')
+          : cand.doubled
+            ? t('ui.colony.people.tag_double')
+            : undefined,
+        dim: cand.current,
+        onPick: () => this.assign(colonistId, cand.roomId),
+      };
+    });
+    this.list.open(
+      {
+        title: t('ui.colony.people.rooms_title', { name: fullName(c) }),
+        rows,
+        emptyText: t('ui.colony.people.rooms_empty'),
+      },
+      this.placeFn(),
+    );
+  }
+
+  // --- add a worker to a room --------------------------------------------------------------------------
+  openWorkerList(roomId: string): void {
+    const state = this.host.state;
+    const room = state.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    const rows = workerCandidates(state, roomId).map((cand): PickRow => {
+      const c = state.colonists.find((x) => x.id === cand.colonistId)!;
+      let detail = t('ui.colony.people.worker_detail', {
+        job: jobText(state, c),
+        fit: oneDecimal(cand.fit),
+        morale: Math.round(c.morale),
+      });
+      if (cand.locked) detail += ` · ${t('ui.colony.people.tag_locked')}`;
+      return {
+        id: cand.colonistId,
+        label: fullName(c),
+        detail,
+        tag: cand.doubled ? t('ui.colony.people.tag_double') : undefined,
+        onPick: () => this.assign(cand.colonistId, roomId),
+      };
+    });
+    this.list.open(
+      {
+        title: t('ui.colony.people.workers_title', { room: roomName(room) }),
+        rows,
+        emptyText: t('ui.colony.people.add_worker_none'),
+      },
+      this.placeFn(),
+    );
+  }
+
+  /** Assign and tell the player; failures are already shown by `dispatch`. */
+  assign(colonistId: string, roomId: string): boolean {
+    const c = this.host.state.colonists.find((x) => x.id === colonistId);
+    const room = this.host.state.rooms.find((r) => r.id === roomId);
+    if (!c || !room) return false;
+    const err = this.host.dispatch({ type: 'assign', colonistId, roomId });
+    if (err) return false;
+    this.note(t('ui.colony.people.assigned', { name: fullName(c), room: roomName(room) }));
+    return true;
+  }
+}
