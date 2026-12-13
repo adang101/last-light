@@ -1,0 +1,88 @@
+/** Auto-assign, shared by the action and by `createColony` (the starting colony is staffed). */
+import { getRoomDef } from '../../data/colony/rooms';
+import { workerContribution } from './colonists';
+import { moraleFactor } from './core';
+import type { Colonist, ColonyState, Room, RoomDef } from './types';
+
+/** Value of a colonist in a room for planning: contribution at their current morale. */
+function fit(c: Colonist, def: RoomDef): number {
+  return workerContribution(c, def) * moraleFactor(c.morale);
+}
+
+/** Rooms that take workers, most important first: never-shut rooms, then by descending shutdownOrder. */
+function priorityRooms(s: ColonyState): Room[] {
+  const rank = (r: Room): number => getRoomDef(r.type).shutdownOrder ?? Infinity;
+  return s.rooms
+    .filter((r) => !r.construction && getRoomDef(r.type).workersPerCell > 0)
+    .sort((x, y) => rank(y) - rank(x) || (x.id < y.id ? -1 : 1));
+}
+
+/**
+ * Auto-assign. Pool: colonists who are not locked, not builders, and not in a room under construction; everyone
+ * else keeps their seat (locked colonists and the like take slots away from the room).
+ *  1. Rebalance: rooms in priority order (never-shut rooms first, then Hydroponics, Mess Hall, Mine Shaft, Lab),
+ *     each takes the pool colonists with the best fit (contribution x morale factor). Ties go to colonists
+ *     already in that room, then to colonist order. Pool colonists left over become idle.
+ *  2. Fill only: nobody who works moves; idle pool colonists fill free slots in the same priority order.
+ * The plan with the higher total fit wins; a tie goes to fill only (fewer moves). Since fill only never
+ * lowers the total, a run never makes the colony worse than it was.
+ */
+export function autoAssignColonists(s: ColonyState): void {
+  const rooms = priorityRooms(s);
+  const underConstruction = new Set(s.rooms.filter((r) => r.construction).map((r) => r.id));
+  const pool = s.colonists.filter(
+    (c) => !c.locked && !c.building && !(c.roomId !== null && underConstruction.has(c.roomId)),
+  );
+  const inPool = new Set(pool.map((c) => c.id));
+  const order = new Map(s.colonists.map((c, i) => [c.id, i]));
+  const defOf = (r: Room): RoomDef => getRoomDef(r.type);
+
+  const plan = (rebalance: boolean): Map<string, string | null> => {
+    const result = new Map<string, string | null>(pool.map((c) => [c.id, c.roomId]));
+    const movable = rebalance ? pool : pool.filter((c) => c.roomId === null);
+    const free = new Map<string, number>();
+    for (const r of rooms) {
+      const staying = s.colonists.filter(
+        (c) => c.roomId === r.id && !c.building && !(rebalance && inPool.has(c.id)),
+      ).length;
+      free.set(r.id, Math.max(0, defOf(r).workersPerCell * r.cells - staying));
+    }
+    if (rebalance) for (const c of pool) result.set(c.id, null);
+    const taken = new Set<string>();
+    for (const r of rooms) {
+      const def = defOf(r);
+      let slots = free.get(r.id) as number;
+      const ranked = movable
+        .filter((c) => !taken.has(c.id))
+        .sort(
+          (p, q) =>
+            fit(q, def) - fit(p, def) ||
+            Number(q.roomId === r.id) - Number(p.roomId === r.id) ||
+            (order.get(p.id) as number) - (order.get(q.id) as number),
+        );
+      for (const c of ranked) {
+        if (slots <= 0) break;
+        result.set(c.id, r.id);
+        taken.add(c.id);
+        slots--;
+      }
+    }
+    return result;
+  };
+
+  const score = (target: Map<string, string | null>): number => {
+    let total = 0;
+    for (const c of s.colonists) {
+      if (c.building) continue;
+      const roomId = inPool.has(c.id) ? (target.get(c.id) ?? null) : c.roomId;
+      const room = roomId === null ? undefined : s.rooms.find((r) => r.id === roomId);
+      if (room && !room.construction) total += fit(c, defOf(room));
+    }
+    return total;
+  };
+
+  const fillOnly = plan(false);
+  const rebalanced = plan(true);
+  const chosen = score(rebalanced) > score(fillOnly) ? rebalanced : fillOnly;
+  for (const c of s.colonists) if (chosen.has(c.id)) c.roomId = chosen.get(c.id) as string | null;
+}

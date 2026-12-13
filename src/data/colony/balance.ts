@@ -44,7 +44,7 @@ export const MORALE_DRIFT_PER_HOUR = 5;
 export const MORALE_TARGET_BASE = 50;
 export const MORALE_FED = 10;
 export const MORALE_BED = 10;
-export const MORALE_HUNGRY = -20;
+export const MORALE_HUNGRY = -25;
 export const MORALE_NO_BED = -15;
 /** Below LOW the worker counts LOW_FACTOR; below STRIKE they do not work at all. */
 export const MORALE_LOW = 40;
@@ -74,7 +74,7 @@ export const START_RESOURCES: Readonly<Record<ResourceId, number>> = {
   data: 100,
   cryo: 25,
 };
-/** Starting rooms: [type, layer, x, cells]. All tier 1, complete and unstaffed. */
+/** Starting rooms: [type, layer, x, cells]. All tier 1 and complete; `createColony` staffs them with auto-assign. */
 export const START_ROOMS: readonly (readonly [RoomTypeId, number, number, number])[] = [
   ['command_bunker', 0, 0, 3],
   ['quarters', 1, 0, 2],

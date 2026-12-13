@@ -1,0 +1,298 @@
+/**
+ * Player actions. Both entry points first simulate to `minute`, then validate and apply the action on the
+ * simulated state. Inputs are never mutated. On failure `ok` is false, `error` names the reason, and `state`
+ * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
+ */
+import { getRoomDef, ROOMS } from '../../data/colony/rooms';
+import {
+  BUILD_MINUTES_BY_CELLS,
+  DEMOLISH_REFUND,
+  DIG_COST_PER_LAYER,
+  DIG_MINUTES_PER_LAYER,
+  GRID_WIDTH,
+  MAX_LAYERS,
+  UPGRADE_COST_MULT,
+  UPGRADE_MINUTES,
+} from '../../data/colony/balance';
+import { isStriking, storageCap, trayResource } from './core';
+import { autoAssignColonists } from './autoassign';
+import { simulate } from './sim';
+import { cloneState } from './state';
+import type {
+  Colonist,
+  ColonyAction,
+  ColonyErrorKey,
+  ColonyEvent,
+  ColonyResult,
+  ColonyState,
+  Room,
+  RoomDef,
+} from './types';
+
+type Outcome = { error: ColonyErrorKey } | { events: ColonyEvent[] };
+
+const fail = (error: ColonyErrorKey): Outcome => ({ error });
+const done = (events: ColonyEvent[] = []): Outcome => ({ events });
+
+/** Build cost: `def.cost` Alloys per cell (catalog costs are per cell, so a 2-cell Mess Hall costs 2 x 150). */
+export function buildCost(def: RoomDef, cells: number): number {
+  return def.cost * cells;
+}
+
+/** Upgrade cost: `def.cost x UPGRADE_COST_MULT` per cell. */
+export function upgradeCost(def: RoomDef, cells: number): number {
+  return Math.ceil(def.cost * UPGRADE_COST_MULT) * cells;
+}
+
+/** What the room cost in total (tier 1 build, plus the upgrade at tier 2): the demolish refund base. */
+export function paidFor(room: Room): number {
+  const def = getRoomDef(room.type);
+  return buildCost(def, room.cells) + (room.tier === 2 ? upgradeCost(def, room.cells) : 0);
+}
+
+function layerOpen(s: ColonyState, layer: number): boolean {
+  return Number.isInteger(layer) && layer >= 0 && layer <= s.layersOpen;
+}
+
+function overlaps(
+  s: ColonyState,
+  layer: number,
+  x: number,
+  cells: number,
+  ignoreId?: string,
+): boolean {
+  return s.rooms.some(
+    (r) => r.id !== ignoreId && r.layer === layer && x < r.x + r.cells && r.x < x + cells,
+  );
+}
+
+function workersIn(s: ColonyState, roomId: string): Colonist[] {
+  return s.colonists.filter((c) => c.roomId === roomId && !c.building);
+}
+
+function checkBuilder(s: ColonyState, builderId: string): Colonist | ColonyErrorKey {
+  const b = s.colonists.find((c) => c.id === builderId);
+  if (!b) return 'colony.error.unknown_colonist';
+  if (b.building || isStriking(b)) return 'colony.error.builder_busy';
+  return b;
+}
+
+function pay(s: ColonyState, cost: number): boolean {
+  if (s.resources.alloys < cost) return false;
+  s.resources.alloys -= cost;
+  return true;
+}
+
+function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Outcome {
+  const def = ROOMS.find((r) => r.id === a.roomType);
+  if (!def) return fail('colony.error.unknown_room');
+  if (def.fixed) return fail('colony.error.fixed');
+  if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
+  if (!Number.isInteger(a.cells) || a.cells < def.minCells || a.cells > def.maxCells) {
+    return fail('colony.error.bad_cells');
+  }
+  if (!Number.isInteger(a.x) || a.x < 0 || a.x + a.cells > GRID_WIDTH) {
+    return fail('colony.error.bad_cells');
+  }
+  if (overlaps(s, a.layer, a.x, a.cells)) return fail('colony.error.occupied');
+  const builder = checkBuilder(s, a.builderId);
+  if (typeof builder === 'string') return fail(builder);
+  if (!pay(s, buildCost(def, a.cells))) return fail('colony.error.cannot_afford');
+  // Merging happens when construction finishes (see merge.ts): the new cells are a room of their own until then,
+  // so a neighbour keeps producing untouched and construction covers only the new cells' time.
+  const id = `r${s.nextId++}`;
+  s.rooms.push({
+    id,
+    type: def.id,
+    layer: a.layer,
+    x: a.x,
+    cells: a.cells,
+    tier: 1,
+    tray: 0,
+    powered: true,
+    construction: {
+      kind: 'build',
+      remaining: BUILD_MINUTES_BY_CELLS[a.cells - 1] as number,
+      builderId: builder.id,
+    },
+  });
+  builder.roomId = id;
+  builder.building = true;
+  return done();
+}
+
+function upgrade(s: ColonyState, a: Extract<ColonyAction, { type: 'upgrade' }>): Outcome {
+  const room = s.rooms.find((r) => r.id === a.roomId);
+  if (!room) return fail('colony.error.unknown_room');
+  const def = getRoomDef(room.type);
+  if (def.fixed) return fail('colony.error.fixed');
+  if (room.tier >= 2) return fail('colony.error.max_tier');
+  if (room.construction) return fail('colony.error.room_busy');
+  const builder = checkBuilder(s, a.builderId);
+  if (typeof builder === 'string') return fail(builder);
+  if (!pay(s, upgradeCost(def, room.cells))) return fail('colony.error.cannot_afford');
+  room.construction = { kind: 'upgrade', remaining: UPGRADE_MINUTES, builderId: builder.id };
+  builder.roomId = room.id;
+  builder.building = true;
+  return done();
+}
+
+function move(s: ColonyState, a: Extract<ColonyAction, { type: 'move' }>): Outcome {
+  const room = s.rooms.find((r) => r.id === a.roomId);
+  if (!room) return fail('colony.error.unknown_room');
+  if (getRoomDef(room.type).fixed) return fail('colony.error.fixed');
+  if (room.construction) return fail('colony.error.room_busy');
+  if (workersIn(s, room.id).length > 0) return fail('colony.error.not_empty');
+  if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
+  if (!Number.isInteger(a.x) || a.x < 0 || a.x + room.cells > GRID_WIDTH) {
+    return fail('colony.error.bad_cells');
+  }
+  if (overlaps(s, a.layer, a.x, room.cells, room.id)) return fail('colony.error.occupied');
+  room.layer = a.layer;
+  room.x = a.x;
+  return done();
+}
+
+function demolish(s: ColonyState, a: Extract<ColonyAction, { type: 'demolish' }>): Outcome {
+  const room = s.rooms.find((r) => r.id === a.roomId);
+  if (!room) return fail('colony.error.unknown_room');
+  if (getRoomDef(room.type).fixed) return fail('colony.error.fixed');
+  if (room.construction) return fail('colony.error.room_busy');
+  // The refund may fill Alloys up to the storage cap but never lowers a stock that is already above it.
+  const refund = Math.floor(DEMOLISH_REFUND * paidFor(room));
+  const cap = storageCap(
+    s.rooms.filter((r) => r !== room),
+    'alloys',
+  );
+  s.resources.alloys = Math.max(s.resources.alloys, Math.min(cap, s.resources.alloys + refund));
+  for (const c of s.colonists) if (c.roomId === room.id) c.roomId = null;
+  s.rooms.splice(s.rooms.indexOf(room), 1); // the tray is lost with the room: collect first
+  return done();
+}
+
+function dig(s: ColonyState): Outcome {
+  if (s.dig) return fail('colony.error.dig_busy');
+  const layer = s.layersOpen + 1;
+  if (layer > MAX_LAYERS) return fail('colony.error.max_layers');
+  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail('colony.error.cannot_afford');
+  s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
+  return done();
+}
+
+function assign(s: ColonyState, a: Extract<ColonyAction, { type: 'assign' }>): Outcome {
+  const colonist = s.colonists.find((c) => c.id === a.colonistId);
+  if (!colonist) return fail('colony.error.unknown_colonist');
+  if (colonist.building) return fail('colony.error.builder_busy');
+  if (a.roomId === null) {
+    colonist.roomId = null;
+    return done();
+  }
+  const room = s.rooms.find((r) => r.id === a.roomId);
+  if (!room) return fail('colony.error.unknown_room');
+  const def = getRoomDef(room.type);
+  if (room.construction) return fail('colony.error.room_busy');
+  if (def.workersPerCell <= 0) return fail('colony.error.no_workers');
+  if (colonist.roomId === room.id) return done();
+  if (workersIn(s, room.id).length >= def.workersPerCell * room.cells) {
+    return fail('colony.error.room_full');
+  }
+  colonist.roomId = room.id;
+  return done();
+}
+
+function autoAssign(s: ColonyState): Outcome {
+  autoAssignColonists(s);
+  return done();
+}
+
+function lock(s: ColonyState, a: Extract<ColonyAction, { type: 'lock' }>): Outcome {
+  const c = s.colonists.find((x) => x.id === a.colonistId);
+  if (!c) return fail('colony.error.unknown_colonist');
+  c.locked = a.locked;
+  return done();
+}
+
+type CollectResult = { error: ColonyErrorKey } | { event: ColonyEvent };
+
+function collectRoom(s: ColonyState, room: Room, minute: number): CollectResult {
+  const resource = trayResource(getRoomDef(room.type));
+  if (resource === undefined) return { error: 'colony.error.nothing_to_collect' };
+  const whole = Math.floor(room.tray);
+  if (whole < 1) return { error: 'colony.error.nothing_to_collect' };
+  const space = Math.max(0, storageCap(s.rooms, resource) - s.resources[resource]);
+  const take = Math.min(whole, space);
+  if (take < 1) return { error: 'colony.error.storage_full' };
+  s.resources[resource] += take;
+  room.tray -= take; // the fractional rest (and any excess over the cap) stays in the tray
+  return { event: { type: 'collected', minute, roomId: room.id, resource, amount: take } };
+}
+
+function collect(
+  s: ColonyState,
+  a: Extract<ColonyAction, { type: 'collect' }>,
+  minute: number,
+): Outcome {
+  const room = s.rooms.find((r) => r.id === a.roomId);
+  if (!room) return fail('colony.error.unknown_room');
+  const r = collectRoom(s, room, minute);
+  return 'error' in r ? fail(r.error) : done([r.event]);
+}
+
+function collectAll(s: ColonyState, minute: number): Outcome {
+  const events: ColonyEvent[] = [];
+  let blocked: ColonyErrorKey = 'colony.error.nothing_to_collect';
+  for (const room of s.rooms) {
+    const r = collectRoom(s, room, minute);
+    if ('event' in r) events.push(r.event);
+    else if (r.error === 'colony.error.storage_full') blocked = r.error;
+  }
+  return events.length > 0 ? done(events) : fail(blocked);
+}
+
+function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
+  switch (action.type) {
+    case 'build':
+      return build(s, action);
+    case 'upgrade':
+      return upgrade(s, action);
+    case 'move':
+      return move(s, action);
+    case 'demolish':
+      return demolish(s, action);
+    case 'dig':
+      return dig(s);
+    case 'assign':
+      return assign(s, action);
+    case 'autoAssign':
+      return autoAssign(s);
+    case 'lock':
+      return lock(s, action);
+    case 'collect':
+      return collect(s, action, minute);
+    case 'collectAll':
+      return collectAll(s, minute);
+  }
+}
+
+export function applyAction(
+  state: ColonyState,
+  action: ColonyAction,
+  minute: number,
+): ColonyResult {
+  const sim = simulate(state, minute);
+  // Validation runs before any change on the simulated copy; on error the copy is returned as simulated.
+  const probe = cloneState(sim.state);
+  const outcome = perform(probe, action, sim.state.minute);
+  if ('error' in outcome)
+    return { ok: false, state: sim.state, events: sim.events, error: outcome.error };
+  return { ok: true, state: probe, events: [...sim.events, ...outcome.events] };
+}
+
+export function canPerform(
+  state: ColonyState,
+  action: ColonyAction,
+  minute: number,
+): { ok: boolean; error?: ColonyErrorKey } {
+  const r = applyAction(state, action, minute);
+  return r.ok ? { ok: true } : { ok: false, error: r.error as ColonyErrorKey };
+}

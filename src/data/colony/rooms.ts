@@ -10,6 +10,7 @@ const room = (def: Omit<RoomDef, 'nameKey' | 'descKey'>): RoomDef => ({
   descKey: `room.${def.id}.desc`,
 });
 
+/** Note: every `cost` here is per cell (a 2-cell Mess Hall costs 2 x 150 to build). */
 export const ROOMS: readonly RoomDef[] = [
   room({
     id: 'command_bunker',

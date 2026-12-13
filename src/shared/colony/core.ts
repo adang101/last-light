@@ -1,0 +1,107 @@
+/**
+ * Shared helpers of the colony rules: the per-room runtime view (who works where, how fast), power draw,
+ * storage caps and beds. Pure functions of the state; no clock, no DOM.
+ */
+import { getRoomDef } from '../../data/colony/rooms';
+import {
+  BASE_STORAGE_CAP,
+  CRYO_CAP,
+  DEEP_EXTRA_POWER,
+  DEEP_LAYER,
+  MERGE_BONUS_PER_CELL,
+  MORALE_LOW,
+  MORALE_LOW_FACTOR,
+  MORALE_STRIKE,
+  POWER_PER_CELL,
+} from '../../data/colony/balance';
+import { workerContribution } from './colonists';
+import type { Colonist, ColonyState, ResourceId, Room, RoomDef } from './types';
+
+export interface RoomRt {
+  room: Room;
+  def: RoomDef;
+  /** Colonists working here (not building). */
+  workers: Colonist[];
+  /** `workerContribution` of each worker, same order (skills never change, so it is cached). */
+  contrib: number[];
+}
+
+/** A colonist below MORALE_STRIKE is on strike: no work, no building. */
+export function isStriking(c: Colonist): boolean {
+  return c.morale < MORALE_STRIKE;
+}
+
+/** 1, MORALE_LOW_FACTOR below MORALE_LOW, 0 below MORALE_STRIKE. */
+export function moraleFactor(morale: number): number {
+  if (morale < MORALE_STRIKE) return 0;
+  if (morale < MORALE_LOW) return MORALE_LOW_FACTOR;
+  return 1;
+}
+
+export function buildRuntime(state: Pick<ColonyState, 'rooms' | 'colonists'>): RoomRt[] {
+  const byRoom = new Map<string, Colonist[]>();
+  for (const c of state.colonists) {
+    if (c.roomId === null || c.building) continue;
+    const list = byRoom.get(c.roomId);
+    if (list) list.push(c);
+    else byRoom.set(c.roomId, [c]);
+  }
+  return state.rooms.map((room) => {
+    const def = getRoomDef(room.type);
+    const workers = byRoom.get(room.id) ?? [];
+    return { room, def, workers, contrib: workers.map((w) => workerContribution(w, def)) };
+  });
+}
+
+/**
+ * Output per hour of a complete room at its current staffing and morale, ignoring power:
+ * `perCellPerHour[tier] x cells x (1 + MERGE_BONUS x (cells - 1)) x sum(contribution x moraleFactor) / capacity`.
+ */
+export function fullRatePerHour(rt: RoomRt): number {
+  const { room, def } = rt;
+  if (!def.produces || room.construction) return 0;
+  const capacity = def.workersPerCell * room.cells;
+  if (capacity <= 0) return 0;
+  let sum = 0;
+  for (let i = 0; i < rt.workers.length; i++) {
+    sum += (rt.contrib[i] as number) * moraleFactor((rt.workers[i] as Colonist).morale);
+  }
+  const base = def.produces.perCellPerHour[room.tier - 1] as number;
+  return (base * room.cells * (1 + MERGE_BONUS_PER_CELL * (room.cells - 1)) * sum) / capacity;
+}
+
+/** Power drawn per hour by a room: 0 while under construction or upgrade, or for rooms that draw none. */
+export function powerDraw(room: Room, def: RoomDef): number {
+  if (!def.drawsPower || room.construction) return 0;
+  return room.cells * (POWER_PER_CELL + (room.layer > DEEP_LAYER ? DEEP_EXTRA_POWER : 0));
+}
+
+/** Rooms whose effects (beds, storage) still count: complete, or being upgraded from tier 1. */
+export function isStanding(room: Room): boolean {
+  return !room.construction || room.construction.kind === 'upgrade';
+}
+
+export function bedCount(rooms: readonly Room[]): number {
+  let beds = 0;
+  for (const r of rooms) {
+    const def = getRoomDef(r.type);
+    if (def.bedsPerCell && isStanding(r)) beds += def.bedsPerCell[r.tier - 1]! * r.cells;
+  }
+  return beds;
+}
+
+export function storageCap(rooms: readonly Room[], resource: ResourceId): number {
+  if (resource === 'cryo') return CRYO_CAP;
+  let cap = BASE_STORAGE_CAP;
+  for (const r of rooms) {
+    const def = getRoomDef(r.type);
+    if (def.storagePerCell && isStanding(r)) cap += def.storagePerCell[r.tier - 1]! * r.cells;
+  }
+  return cap;
+}
+
+/** The resource a room's tray holds, or undefined for rooms that make none (or only power). */
+export function trayResource(def: RoomDef): ResourceId | undefined {
+  const p = def.produces;
+  return p && p.resource !== 'power' ? p.resource : undefined;
+}

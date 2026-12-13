@@ -1266,12 +1266,13 @@ M2 turns the colony into a playable idle loop: build rooms in the canyon cutaway
 | Trays | A producing room fills its tray with up to 3 hours of its current output, then stops. Tap the room, or Collect all, to move the tray into stores. Stores are capped at 1,000 per resource, plus each Storage Depot (+500 / +1,200 per cell, by tier); any excess stays in the tray |
 | Power | Supply is the Reactors' output. Demand is 3 per room cell per hour; Reactors and Storage Depots draw none. When demand passes supply, rooms shut down in this order until supply covers demand: Lab, Mine Shaft, Mess Hall, Hydroponics. Shut rooms stop producing. Quarters keep their beds |
 | Upkeep | Each colonist eats 1 Ration per hour from stores. At 0 Rations the colony is Hungry |
-| Morale | 0 to 100, moving 5 per hour toward a target. The target starts at 50: +10 fed, +10 with a bed, +5 / +10 from the Mess Hall by tier, −20 hungry, −15 without a bed |
+| Morale | 0 to 100, moving 5 per hour toward a target. The target starts at 50: +10 fed, +10 with a bed, +5 / +10 from the Mess Hall by tier, −25 hungry, −15 without a bed. A hungry colony short of beds can strike |
 | Beds | Quarters hold 8 / 12 beds per cell |
 | Building | Needs a free colonist as builder. 1 cell takes 5 min, 2 cells 15 min, 3 cells 30 min. A builder with Engineering 7 or more works 50% faster. Upgrading to tier 2 costs 2.5 times the base cost and takes 2 hours. Demolishing refunds 50%. Only empty rooms can move |
 | Digging | Layer *n* costs 200 × *n* Alloys and takes 30 × *n* minutes. A room below layer 2 draws 1 extra Power per cell |
 | Cryo-stock | +5 at the first sync of each server day (UTC), capped at 500 |
-| Start | 20 colonists, 500 Alloys, 300 Rations, 100 Data, 25 Cryo-stock. Rooms: Command Bunker (3 cells, surface), Quarters (2 cells), Reactor (1 cell) and Hydroponics (1 cell). That is 16 beds for 20 colonists, so the first goal is more Quarters |
+| Costs | Catalog costs are per cell: a 3-cell Quarters costs 300 Alloys and a 2-cell Mess Hall 300 |
+| Start | 20 colonists, 500 Alloys, 300 Rations, 100 Data, 25 Cryo-stock. Rooms: Command Bunker (3 cells, surface), Quarters (2 cells), Reactor (1 cell) and Hydroponics (1 cell), already staffed by auto-assign. That is 16 beds for 20 colonists, so the first goal is more Quarters |
 
 **Time and offline progress**
 
