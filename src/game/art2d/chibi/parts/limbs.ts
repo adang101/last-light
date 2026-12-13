@@ -1,6 +1,7 @@
 /** Legs, boots, arms, sleeves and hands. */
 import type { Ctx, Pt, Shape } from '../geom';
-import { capsuleShape, circleShape, fillFlat, hull, lerp, mix, paint, polyShape } from '../geom';
+import { SUIT } from '../palette';
+import { capsuleShape, ellipseShape, fillFlat, hull, lerp, mix, paint, polyShape } from '../geom';
 import type { Local3, Rig, RigArm, RigLeg } from '../rig';
 import { BODY } from '../rig';
 
@@ -65,6 +66,14 @@ export function paintLeg(ctx: Ctx, rig: Rig, leg: RigLeg): void {
   paint(ctx, boot, o.boots, { k: 1.3, h: 1 });
   fillFlat(ctx, sole, mix(o.boots, 0xd8d0bc, 0.32), boot);
   paint(ctx, [thigh, shin], color, { k: 1.7, h: 1.2 });
+  if (o.suit && o.base === 'coveralls') {
+    fillFlat(
+      ctx,
+      section(knee, ankle, 0.8, 1.0, d.shinR * 0.98, d.shinR * 0.82, 0.6),
+      SUIT.trim,
+      shin,
+    );
+  }
   if (o.reflective && o.base === 'coveralls') {
     fillFlat(
       ctx,
@@ -100,18 +109,23 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
     // cuff
     fillFlat(
       ctx,
-      section(el, hd, 0.78, 0.92, r * 0.88, r * 0.78, 0.6),
-      mix(cloth, 0x000000, 0.22),
+      section(el, hd, 0.74, 0.96, r * 0.88, r * 0.78, 0.6),
+      o.suit && cloth === o.top ? SUIT.trim : mix(cloth, 0x000000, 0.22),
       fore,
     );
   } else if (o.sleeves === 'rolled') {
     paint(ctx, [upperSkin, foreSkin], skin, { k: 1.5, h: 1.1, warm: true });
     paint(ctx, section(sh, el, 0, 1, r * 0.98, r * 0.88, 0.5), cloth, { k: 1.5, h: 1.1 });
     // the rolled cuff: a thick lighter band below the elbow
-    paint(ctx, section(el, hd, 0.02, 0.34, r * 0.88, r * 0.78, 0.9), mix(cloth, 0xffffff, 0.12), {
-      k: 1.2,
-      h: 0.9,
-    });
+    paint(
+      ctx,
+      section(el, hd, 0.02, 0.34, r * 0.88, r * 0.78, 0.9),
+      o.suit && cloth === o.top ? SUIT.trim : mix(cloth, 0xffffff, 0.12),
+      {
+        k: 1.2,
+        h: 0.9,
+      },
+    );
   } else {
     paint(ctx, [upperSkin, foreSkin], skin, { k: 1.5, h: 1.1, warm: true });
     paint(ctx, section(sh, el, 0, 0.62, r * 0.98, r * 0.88, 0.6), cloth, { k: 1.4, h: 1 });
@@ -137,14 +151,23 @@ export function gloveColor(rig: Rig): number {
 
 export function paintHand(ctx: Ctx, rig: Rig, arm: RigArm): void {
   const hd = P2(rig, arm.hand);
+  const el = P2(rig, arm.elbow);
   const gloved = rig.spec.accessories.includes('gloves');
   const color = gloved ? gloveColor(rig) : rig.spec.skin;
   const r = BODY.handR;
-  paint(ctx, circleShape(hd.x, hd.y, r), color, { k: 1.5, h: 1.1, warm: !gloved });
-  // thumb: a small bump on the leading edge
+  // A mitten: a palm blob along the forearm direction with a thumb out to the facing side.
+  let ang = Math.atan2(hd.y - el.y, hd.x - el.x);
+  if (Math.hypot(hd.x - el.x, hd.y - el.y) < 2.5) ang = Math.PI / 2;
   const dir = Math.sign(rig.v.ca) || 1;
-  paint(ctx, circleShape(hd.x + dir * r * 0.55, hd.y - r * 0.35, r * 0.42), color, {
-    outline: false,
-    flat: true,
-  });
+  const px = hd.x + Math.cos(ang) * r * 0.25;
+  const py = hd.y + Math.sin(ang) * r * 0.25;
+  const palm = ellipseShape(px, py, r * 1.0, r * 0.88, ang);
+  const tAng = ang + dir * 1.0;
+  const tb = { x: hd.x + Math.cos(tAng) * r * 0.5, y: hd.y + Math.sin(tAng) * r * 0.5 };
+  const tt = {
+    x: hd.x + Math.cos(tAng - dir * 0.35) * r * 1.25,
+    y: hd.y + Math.sin(tAng - dir * 0.35) * r * 1.25,
+  };
+  const thumb = capsuleShape(tb, tt, r * 0.38, r * 0.3);
+  paint(ctx, [thumb, palm], color, { k: 1.3, h: 1, warm: !gloved });
 }

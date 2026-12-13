@@ -12,7 +12,7 @@ interface HairDef {
   back: number;
   bumps?: number;
   bumpAmp?: number;
-  extra?: 'panel' | 'ponytail' | 'bun' | 'braid' | 'puffs' | 'bobpanel';
+  extra?: 'highpony' | 'panel' | 'ponytail' | 'bun' | 'braid' | 'puffs' | 'bobpanel';
   strands?: number;
   tint?: number;
 }
@@ -26,6 +26,7 @@ export const HAIR_DEFS: Readonly<Record<HairStyle, HairDef | null>> = {
   curly: { infl: 1.17, front: 0.52, side: 0.04, back: -0.45, bumps: 11, bumpAmp: 0.035 },
   afro: { infl: 1.36, front: 0.7, side: 0.0, back: -0.62, bumps: 12, bumpAmp: 0.03 },
   puffs: { infl: 1.07, front: 0.52, side: 0.12, back: -0.3, extra: 'puffs' },
+  highpony: { infl: 1.08, front: 0.54, side: 0.16, back: -0.1, extra: 'highpony', strands: 2 },
   bob: { infl: 1.15, front: 0.44, side: -0.3, back: -0.5, extra: 'bobpanel', strands: 2 },
   long: { infl: 1.12, front: 0.46, side: -0.2, back: -0.7, extra: 'panel', strands: 2 },
   ponytail: { infl: 1.09, front: 0.52, side: 0.1, back: -0.12, extra: 'ponytail', strands: 2 },
@@ -42,8 +43,19 @@ function tailPts(
   h: HeadFrame,
   swing: number,
   braid: boolean,
+  high = false,
 ): Array<{ p: Pt & { z: number }; r: number }> {
   const sw = swing * 3;
+  if (high) {
+    return (
+      [
+        [-h.Rf * 0.6, h.Ru * 0.95, 3.8],
+        [-h.Rf * 1.0, h.Ru * 1.15, 4.2],
+        [-h.Rf * 1.35 + sw * 0.4, h.Ru * 0.8, 3.6],
+        [-h.Rf * 1.45 + sw * 1.2, h.Ru * 0.3, 2.4],
+      ] as const
+    ).map(([f, u, r]) => ({ p: headPt(h, f, u, 0), r }));
+  }
   const spec: Array<[number, number, number, number]> = braid
     ? [
         [-h.Rf * 0.95, h.Ru * 0.15, 3.4, 0],
@@ -94,8 +106,11 @@ export function paintHairBack(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: nu
   if (def.extra === 'panel' && !backView) paint(ctx, panel(h, h.Ru + 15), col, { k: 2, h: 1.4 });
   if (def.extra === 'bobpanel' && !backView)
     paint(ctx, panel(h, h.Ru * 0.45), col, { k: 2, h: 1.4 });
-  if ((def.extra === 'ponytail' || def.extra === 'braid') && tailBehind(h)) {
-    paintTail(ctx, h, col, swing, def.extra === 'braid');
+  if (
+    (def.extra === 'ponytail' || def.extra === 'braid' || def.extra === 'highpony') &&
+    tailBehind(h)
+  ) {
+    paintTail(ctx, h, col, swing, def.extra === 'braid', def.extra === 'highpony');
   }
   if (def.extra === 'bun' && bunZ(h) <= 0) paintBun(ctx, h, col);
   if (def.extra === 'puffs') paintPuffs(ctx, h, col, false);
@@ -108,8 +123,15 @@ function bunZ(h: HeadFrame): number {
   return headPt(h, -h.Rf * 0.72, h.Ru * 1.0, 0).z;
 }
 
-function paintTail(ctx: Ctx, h: HeadFrame, col: number, swing: number, braid: boolean): void {
-  const pts = tailPts(h, swing, braid);
+function paintTail(
+  ctx: Ctx,
+  h: HeadFrame,
+  col: number,
+  swing: number,
+  braid: boolean,
+  high = false,
+): void {
+  const pts = tailPts(h, swing, braid, high);
   if (braid) {
     paint(
       ctx,
@@ -163,8 +185,11 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
     bumpAmp: def.bumpAmp,
     strands: def.strands,
   });
-  if ((def.extra === 'ponytail' || def.extra === 'braid') && !tailBehind(h)) {
-    paintTail(ctx, h, col, swing, def.extra === 'braid');
+  if (
+    (def.extra === 'ponytail' || def.extra === 'braid' || def.extra === 'highpony') &&
+    !tailBehind(h)
+  ) {
+    paintTail(ctx, h, col, swing, def.extra === 'braid', def.extra === 'highpony');
   }
   if (def.extra === 'bun' && bunZ(h) > 0) paintBun(ctx, h, col);
   if (def.extra === 'puffs') paintPuffs(ctx, h, col, true);

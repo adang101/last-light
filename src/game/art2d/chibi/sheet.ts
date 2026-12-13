@@ -7,7 +7,7 @@ import { COLONIST_FRAMES, COLONIST_H, COLONIST_W, type ColonistPose } from '../.
 import type { Ctx } from './geom';
 import { colonistVariantSpec } from './colonist';
 import { COLONIST_UNIT, paintChibi } from './paint';
-import { poseAt } from './pose';
+import { poseAt, type Pose } from './pose';
 import type { ChibiSpec } from './types';
 
 /** Frame names of one colonist sheet, in sheet order (left to right). */
@@ -23,10 +23,16 @@ export function colonistFrameNames(): string[] {
  * The colony view: a side view facing right, turned a little (about 20 degrees) towards the camera so that both
  * eyes, the brows and the mouth keep reading at 48 x 72 while the silhouette stays a side silhouette.
  */
-export const COLONIST_VIEW = 0.34;
+export const COLONIST_VIEW = 0.95;
 
 /** Floor line inside the frame: the soles sit a couple of pixels above the bottom so the shadow shows. */
 export const COLONIST_FLOOR = COLONIST_H - 3;
+
+/** The pose of a colony frame; work frames are pulled back a little so tools stay inside the frame. */
+function framePose(pose: ColonistPose, index: number): Pose {
+  const p = poseAt(pose, index);
+  return pose === 'work' ? { ...p, sway: p.sway - 2 } : p;
+}
 
 /** Draws one colonist frame with its frame's top-left at (ox, oy) in logical (zoom 1) pixels. */
 export function paintColonistFrame(
@@ -40,7 +46,7 @@ export function paintColonistFrame(
   paintChibi(
     ctx,
     spec,
-    poseAt(pose, index),
+    framePose(pose, index),
     COLONIST_VIEW,
     ox + COLONIST_W / 2,
     oy + COLONIST_FLOOR,

@@ -24,6 +24,7 @@ import {
   paintColonistSheet,
   poseAt,
   solveRig,
+  HEAD_TURN_MAX,
   type Accessory,
   type ChibiSpec,
   type OuterLayer,
@@ -180,7 +181,7 @@ describe('colonist variety', () => {
     const specs = Array.from({ length: 60 }, (_, i) => colonistSpec(`c${i}`));
     expect(new Set(specs.map((s) => s.hair)).size).toBeGreaterThanOrEqual(6);
     expect(new Set(specs.map((s) => s.skin)).size).toBeGreaterThanOrEqual(5);
-    expect(new Set(specs.map((s) => s.outfit.top)).size).toBeGreaterThanOrEqual(5);
+    expect(new Set(specs.map((s) => s.outfit.layer)).size).toBeGreaterThanOrEqual(3);
     for (const role of COLONIST_ROLES) expect(colonistSpec('x', { role }).tool).toBeDefined();
     expect(colonistSpec('m', { role: 'medic' }).outfit.layer).toBe('labcoat');
     expect(colonistSpec('e', { role: 'engineer' }).headgear).toBe('hardhat');
@@ -275,7 +276,7 @@ describe('rig and poses (pure geometry)', () => {
         const lowest = Math.min(...rig.legs.map((l) => l.ankle.u));
         // ankle joint sits above the sole by 4.5 (minus foot pitch effects); rise lifts the whole body
         expect(lowest).toBeGreaterThan(pose.rise + 2);
-        expect(lowest).toBeLessThan(pose.rise + 6.6);
+        expect(lowest).toBeLessThan(pose.rise + 7);
       }
     }
   });
@@ -295,6 +296,17 @@ describe('rig and poses (pure geometry)', () => {
     // frame 2 is the mirror of frame 0
     expect(frames[2]!.legs[0].hip).toBeCloseTo(frames[0]!.legs[1].hip, 5);
     expect(frames[3]!.legs[1].hip).toBeCloseTo(frames[1]!.legs[0].hip, 5);
+  });
+
+  it('keeps the face towards the camera: head yaw is clamped in side views, free in back views', () => {
+    for (const v of ['side', 'front3q', 'front'] as const) {
+      const r = solveRig(base, poseAt('idle', 0), v);
+      expect(Math.abs(r.head.v.a - Math.PI / 2)).toBeLessThanOrEqual(HEAD_TURN_MAX + 1e-6);
+      expect(r.head.surf(7.9, -1.6, 1).nz).toBeGreaterThan(0);
+      expect(r.head.surf(-7.9, -1.6, 1).nz).toBeGreaterThan(0);
+    }
+    const back = solveRig(base, poseAt('idle', 0), 'back');
+    expect(back.head.v.sa).toBeLessThan(0);
   });
 
   it('breathes in idle: the chest rises between the two frames', () => {

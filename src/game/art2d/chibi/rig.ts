@@ -37,42 +37,60 @@ export interface BuildDims {
 
 export const BUILDS: Readonly<Record<Build, BuildDims>> = {
   slim: {
-    Ws: 10.2,
-    Ww: 8.4,
-    Wh: 9.4,
-    depth: 0.66,
-    armR: 3.3,
-    thighR: 4.0,
-    shinR: 3.5,
-    hipSep: 4.5,
+    Ws: 12.6,
+    Ww: 11.4,
+    Wh: 12,
+    depth: 0.74,
+    armR: 3.9,
+    thighR: 4.7,
+    shinR: 4.1,
+    hipSep: 5.4,
   },
-  average: { Ws: 11.8, Ww: 10, Wh: 11, depth: 0.7, armR: 3.8, thighR: 4.6, shinR: 4.0, hipSep: 5 },
-  sturdy: {
-    Ws: 13.6,
-    Ww: 13,
-    Wh: 13,
-    depth: 0.78,
+  average: {
+    Ws: 14.6,
+    Ww: 13.4,
+    Wh: 14,
+    depth: 0.8,
     armR: 4.4,
-    thighR: 5.4,
+    thighR: 5.3,
     shinR: 4.6,
-    hipSep: 5.6,
+    hipSep: 6.2,
   },
+  sturdy: { Ws: 16.6, Ww: 16, Wh: 16, depth: 0.86, armR: 5, thighR: 6, shinR: 5.2, hipSep: 6.8 },
 };
 
 /** Fixed lengths of the skeleton, rig units. */
 export const BODY = {
   torso: 29,
-  thigh: 14.5,
-  shin: 14,
+  thigh: 11,
+  shin: 10.5,
   ankle: 4.5,
-  upperArm: 12,
-  foreArm: 11,
+  upperArm: 10,
+  foreArm: 9,
   shoulderDrop: 3.6,
-  handR: 5.3,
-  footBack: 5.2,
-  footFront: 12,
-  footW: 5.3,
+  handR: 5.6,
+  footBack: 5.5,
+  footFront: 12.5,
+  footW: 5.6,
 } as const;
+
+/**
+ * Head proportions (ellipsoid semi-axes, rig units): a big round head, wider than tall. Soldier helmets and
+ * Vael heads reuse the same frame and just paint something else over it.
+ */
+export const HEAD = { Rf: 16.8, Ru: 16.4, Rl: 19, chin: 2.5 } as const;
+
+/**
+ * How far the head may turn away from the camera, radians from straight-on. Bodies turn to walk, work and
+ * aim; the head stays at most this far from the camera so both eyes, the brows and the mouth always show
+ * (the Fallout Shelter convention). Back views are not clamped (you see the back of the head).
+ */
+export const HEAD_TURN_MAX = 0.6;
+
+export interface RigOptions {
+  /** Override HEAD_TURN_MAX (a soldier visor can turn further). */
+  headTurnMax?: number;
+}
 
 export interface View3 {
   a: number;
@@ -169,8 +187,25 @@ export function footPitch(shinAng: number): number {
   return clamp(-0.55 * shinAng, -0.7, 0.9);
 }
 
-export function solveRig(spec: ChibiSpec, pose: Pose, view: View | number): Rig {
+/** The head's own view: the body view with the yaw clamped towards the camera (front views and sides only). */
+export function headViewOf(v: View3, max = HEAD_TURN_MAX): View3 {
+  let a = v.a;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a <= -Math.PI) a += Math.PI * 2;
+  if (a < -0.05 || a > Math.PI + 0.05) return v;
+  const turn = Math.max(-max, Math.min(max, a - Math.PI / 2));
+  const h = Math.PI / 2 + turn;
+  return { a: h, ca: Math.cos(h), sa: Math.sin(h) };
+}
+
+export function solveRig(
+  spec: ChibiSpec,
+  pose: Pose,
+  view: View | number,
+  opts: RigOptions = {},
+): Rig {
   const v = viewOf(view);
+  const hv = headViewOf(v, opts.headTurnMax);
   const dims = BUILDS[spec.build];
   const P = (p: Local3, pitch = PITCH_BODY): Pt3 => project(v, p, pitch);
 
@@ -243,9 +278,7 @@ export function solveRig(spec: ChibiSpec, pose: Pose, view: View | number): Rig 
   }) as unknown as readonly [RigArm, RigArm];
 
   // Head: an ellipsoid sitting on the shoulders.
-  const Rf = 15.6;
-  const Ru = 16.4;
-  const Rl = 16.6;
+  const { Rf, Ru, Rl, chin } = HEAD;
   const hA = pose.lean * 0.45 + pose.headTilt * 0.6;
   const neck = spine(BODY.torso - 1);
   const hc: Local3 = {
@@ -254,32 +287,32 @@ export function solveRig(spec: ChibiSpec, pose: Pose, view: View | number): Rig 
     l: 0,
   };
   const hp = P(hc);
-  const rot = pose.headTilt * 0.55 * v.ca + pose.headRoll * v.sa;
-  const nod = pose.headTilt * 2.2 * Math.abs(v.sa);
+  const rot = pose.headTilt * 0.55 * hv.ca + pose.headRoll * hv.sa;
+  const nod = pose.headTilt * 2.2 * Math.abs(hv.sa);
   const head: HeadFrame = {
     c: { x: hp.x, y: hp.y + nod },
     rot,
     Rf,
     Ru,
     Rl,
-    v,
-    chin: 2.2,
+    v: hv,
+    chin,
     surf(lat, up, infl = 1) {
       const a = Rf * infl;
       const b = Ru * infl;
       const c = Rl * infl;
       const q = 1 - (lat / c) ** 2 - (up / b) ** 2;
       const f = a * Math.sqrt(Math.max(0, q));
-      const z = f * v.sa + lat * v.ca;
+      const z = f * hv.sa + lat * hv.ca;
       const nf = f / (a * a);
       const nu = up / (b * b);
       const nl = lat / (c * c);
       const len = Math.hypot(nf, nu, nl) || 1;
       return {
-        x: f * v.ca - lat * v.sa,
+        x: f * hv.ca - lat * hv.sa,
         y: -up + PITCH_HEAD * z,
         z,
-        nz: (nf * v.sa + nl * v.ca) / len,
+        nz: (nf * hv.sa + nl * hv.ca) / len,
       };
     },
   };

@@ -198,7 +198,8 @@ export function paint(
   const list: readonly Shape[] = Array.isArray(shapes) ? shapes : [shapes as Shape];
   const lw = o.lw ?? LW;
   const k = o.k ?? 1.9;
-  const h = o.h ?? 1.3;
+  const lum = (0.3 * ((base >> 16) & 255) + 0.59 * ((base >> 8) & 255) + 0.11 * (base & 255)) / 255;
+  const h = (o.h ?? 1.3) * (lum < 0.3 ? 1.9 : 1);
   c.save();
   if (o.clip) {
     begin(c, [o.clip]);

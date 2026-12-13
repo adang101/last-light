@@ -3,7 +3,7 @@
  * per role, not random noise), and `COLONIST_VARIANTS_SPECS` are the eight designed colony looks.
  * Colonist clothing is muted work colours with ONE hi-vis or role accent; faces and hair carry the warmth.
  */
-import { ACCENT, BOOT_COLORS, CLOTH, EYE_COLORS, HAIR_COLORS, SKIN_TONES } from './palette';
+import { ACCENT, BOOT_COLORS, CLOTH, EYE_COLORS, HAIR_COLORS, SKIN_TONES, SUIT } from './palette';
 import type {
   Accessory,
   Age,
@@ -171,6 +171,28 @@ const ROLE_DEFS: Readonly<Record<ColonistRole, RoleDef>> = {
   },
 };
 
+/** Everyone wears the colony jumpsuit; the role adds one layer on top. */
+const ROLE_LAYER: Readonly<Record<ColonistRole, OuterLayer>> = {
+  engineer: 'none',
+  farmer: 'apron',
+  cook: 'apron',
+  medic: 'labcoat',
+  miner: 'vest',
+  technician: 'none',
+  quartermaster: 'jacket',
+  officer: 'jacket',
+};
+const ROLE_OUTER: Readonly<Record<ColonistRole, number>> = {
+  engineer: CLOTH.olive,
+  farmer: CLOTH.sand,
+  cook: CLOTH.cream,
+  medic: CLOTH.white,
+  miner: ACCENT.yellow,
+  technician: CLOTH.denim,
+  quartermaster: CLOTH.brown,
+  officer: 0x34486a,
+};
+
 const MALE_HAIR: readonly HairStyle[] = [
   'buzz',
   'short',
@@ -223,16 +245,15 @@ export function colonistSpec(seed: number | string, opts: ColonistOpts = {}): Ch
   const headgear = pick(rng, def.headgear);
   if (
     headgear !== 'none' &&
-    (hair === 'afro' || hair === 'puffs' || hair === 'bun') &&
+    (hair === 'afro' || hair === 'puffs' || hair === 'bun' || hair === 'highpony') &&
     headgear !== 'bandana'
   )
     hair = female ? 'ponytail' : 'short';
   let facialHair: FacialHair = 'none';
   if (!female && age !== 'young' && rng() < 0.55)
     facialHair = pick(rng, ['stubble', 'moustache', 'goatee', 'beard'] as const);
-  const base = pick(rng, def.base);
-  const layer = pick(rng, def.layer);
-  const top = pick(rng, def.tops);
+  void def.base;
+  const layer = ROLE_LAYER[role];
   const accessories = pick(rng, def.accessories);
   return {
     skin,
@@ -251,15 +272,14 @@ export function colonistSpec(seed: number | string, opts: ColonistOpts = {}): Ch
     hair,
     hairColor,
     outfit: {
-      base,
-      top,
-      bottom: pick(rng, def.bottoms),
+      base: 'coveralls',
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
       layer,
-      outer: pick(rng, def.outers),
+      outer: ROLE_OUTER[role],
       sleeves: pick(rng, ['long', 'rolled', 'long'] as const),
       boots: pick(rng, BOOT_COLORS),
-      reflective: def.reflective,
-      stripe: def.stripe && base === 'sweater',
     },
     headgear,
     headgearColor: pick(rng, def.headgearColors),
@@ -292,13 +312,13 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     hairColor: H.darkBrown,
     outfit: {
       base: 'coveralls',
-      top: CLOTH.olive,
-      bottom: CLOTH.charcoal,
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
       layer: 'none',
       outer: CLOTH.olive,
       sleeves: 'rolled',
       boots: BOOT_COLORS[0]!,
-      reflective: true,
     },
     headgear: 'hardhat',
     headgearColor: ACCENT.orange,
@@ -323,14 +343,14 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     hair: 'braid',
     hairColor: mix2(H.chestnut, H.grey),
     outfit: {
-      base: 'sweater',
-      top: CLOTH.moss,
-      bottom: CLOTH.denim,
-      layer: 'none',
-      outer: CLOTH.brown,
-      sleeves: 'rolled',
+      base: 'coveralls',
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
+      layer: 'apron',
+      outer: CLOTH.sand,
+      sleeves: 'long',
       boots: BOOT_COLORS[2]!,
-      stripe: false,
     },
     headgear: 'bandana',
     headgearColor: ACCENT.yellow,
@@ -355,9 +375,10 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     hair: 'buzz',
     hairColor: H.black,
     outfit: {
-      base: 'shirt',
-      top: CLOTH.grey,
-      bottom: CLOTH.charcoal,
+      base: 'coveralls',
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
       layer: 'apron',
       outer: CLOTH.cream,
       sleeves: 'rolled',
@@ -365,7 +386,7 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     },
     headgear: 'cap',
     headgearColor: CLOTH.cream,
-    accessories: ['scarf'],
+    accessories: [],
     tool: 'ladle',
     accent: ACCENT.orange,
     mood: 'neutral',
@@ -386,9 +407,10 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     hair: 'bob',
     hairColor: H.black,
     outfit: {
-      base: 'shirt',
-      top: CLOTH.teal,
-      bottom: CLOTH.slate,
+      base: 'coveralls',
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
       layer: 'labcoat',
       outer: CLOTH.white,
       sleeves: 'long',
@@ -418,8 +440,9 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     hairColor: H.sandy,
     outfit: {
       base: 'coveralls',
-      top: CLOTH.charcoal,
-      bottom: CLOTH.charcoal,
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
       layer: 'vest',
       outer: ACCENT.yellow,
       sleeves: 'long',
@@ -445,13 +468,14 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     nose: 'button',
     facialHair: 'none',
     freckles: false,
-    hair: 'puffs',
+    hair: 'highpony',
     hairColor: H.black,
     outfit: {
-      base: 'shirt',
-      top: CLOTH.cream,
-      bottom: CLOTH.slate,
-      layer: 'jacket',
+      base: 'coveralls',
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
+      layer: 'none',
       outer: CLOTH.denim,
       sleeves: 'long',
       boots: BOOT_COLORS[3]!,
@@ -479,14 +503,14 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     hair: 'receding',
     hairColor: H.white,
     outfit: {
-      base: 'sweater',
-      top: CLOTH.slate,
-      bottom: CLOTH.brown,
-      layer: 'none',
-      outer: CLOTH.khaki,
+      base: 'coveralls',
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
+      layer: 'jacket',
+      outer: CLOTH.brown,
       sleeves: 'long',
       boots: BOOT_COLORS[2]!,
-      stripe: true,
     },
     headgear: 'cap',
     headgearColor: CLOTH.brown,
@@ -511,11 +535,12 @@ export const COLONIST_VARIANT_SPECS: readonly ChibiSpec[] = [
     hair: 'bun',
     hairColor: H.darkBrown,
     outfit: {
-      base: 'shirt',
-      top: CLOTH.cream,
-      bottom: CLOTH.slate,
+      base: 'coveralls',
+      top: SUIT.cloth,
+      bottom: SUIT.cloth,
+      suit: true,
       layer: 'jacket',
-      outer: 0x3d5272,
+      outer: 0x34486a,
       sleeves: 'long',
       boots: BOOT_COLORS[1]!,
     },

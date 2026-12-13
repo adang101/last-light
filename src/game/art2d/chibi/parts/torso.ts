@@ -1,7 +1,7 @@
 /** Torso, outfit layers (coveralls, shirt, sweater, jacket, apron, lab coat, vest) and belt gear. */
 import type { Ctx, Pt, Shape } from '../geom';
 import { boxShape, fillFlat, mix, paint, polyShape, strokeLine } from '../geom';
-import { LEATHER } from '../palette';
+import { LEATHER, SUIT } from '../palette';
 import type { Rig } from '../rig';
 import { BODY, ringPt } from '../rig';
 import { bandShape, loftShape, nearThetas, torsoPt } from '../rings';
@@ -71,6 +71,18 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
       const d = front(16.5, -0.62);
       if (facing && rig.v.sa > 0.5) line(ctx, [a, b, c, d], dark(base, 0.35), 1.0, shape);
     }
+    if (o.suit && rig.v.sa > 0.3) {
+      // the colony's chevron patch on the left breast
+      const pts = [
+        front(23.6, -0.6),
+        front(20.2, -0.36),
+        front(20.2, -0.5),
+        front(21.8, -0.6),
+        front(20.2, -0.7),
+        front(20.2, -0.84),
+      ];
+      fillFlat(ctx, polyShape(pts, 0), SUIT.patch, shape);
+    }
     if (o.reflective) {
       const b1 = bandShape(rig, 13.8, 16.2);
       const b2 = bandShape(rig, 18, 20.4);
@@ -100,7 +112,12 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
     if (wide) fillFlat(ctx, wide, LEATHER, shape);
     paintPouches(ctx, rig);
   } else if (belt && o.layer !== 'labcoat') {
-    fillFlat(ctx, belt, dark(o.base === 'coveralls' ? base : o.bottom, 0.45), shape);
+    fillFlat(
+      ctx,
+      belt,
+      o.suit ? SUIT.trim : dark(o.base === 'coveralls' ? base : o.bottom, 0.45),
+      shape,
+    );
   }
 
   // --- outer layers
@@ -200,7 +217,12 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
 
   // --- collar / neck line
   if (rig.v.sa > 0.15 && o.layer !== 'vest') {
-    const nl = o.base === 'sweater' ? mix(o.top, 0xffffff, 0.14) : dark(base, 0.25);
+    const nl =
+      o.suit && !long && o.layer !== 'jacket'
+        ? SUIT.trim
+        : o.base === 'sweater'
+          ? mix(o.top, 0xffffff, 0.14)
+          : dark(base, 0.25);
     const neck = bandShape(rig, T - 3, T - 0.2, { front: 1.4, growTop: -2.6, growBot: -1.2 });
     if (neck) fillFlat(ctx, neck, nl, shape);
   }

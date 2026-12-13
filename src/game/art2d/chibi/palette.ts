@@ -54,3 +54,6 @@ export const BOOT_COLORS: readonly number[] = [0x3a2e28, 0x2e2f33, 0x4a3a2c, 0x5
 export const LEATHER = 0x6a4630;
 export const STEEL = 0x8c939b;
 export const WHITE_TEETH = 0xf0ece0;
+
+/** The colony utility jumpsuit: slate blue-grey with rust-orange trim. */
+export const SUIT = { cloth: 0x5d6e84, trim: 0xb8612c, patch: 0xe9dcc0 } as const;

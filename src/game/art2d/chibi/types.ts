@@ -40,6 +40,7 @@ export type HairStyle =
   | 'curly'
   | 'afro'
   | 'puffs'
+  | 'highpony'
   | 'bob'
   | 'long'
   | 'ponytail'
@@ -54,6 +55,7 @@ export const HAIR_STYLES: readonly HairStyle[] = [
   'curly',
   'afro',
   'puffs',
+  'highpony',
   'bob',
   'long',
   'ponytail',
@@ -92,6 +94,8 @@ export interface Outfit {
   sleeves: Sleeves;
   /** Boots. */
   boots: number;
+  /** The colony utility jumpsuit: rust-orange collar, cuffs and belt, and the chevron patch (coveralls only). */
+  suit?: boolean;
   /** Reflective bands on coveralls (in the accent colour). */
   reflective?: boolean;
   /** Chest stripe on a sweater (accent colour). */

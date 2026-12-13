@@ -16,7 +16,7 @@ import type { HeadFrame } from '../rig';
 import type { ChibiSpec } from '../types';
 import { elevBy, headPt, headRing, paintCap, visibleArc } from './cap';
 
-const EYE_LAT = 6.6;
+const EYE_LAT = 7.9;
 
 /** Hat tails and brims that sit behind the head. */
 export function paintHeadgearBack(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): void {
@@ -211,7 +211,7 @@ export function paintHeadAccessories(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): v
       });
     }
     for (const side of [1, -1]) {
-      const p = h.surf(side * 6.9, h.Ru * Math.sin(e), 1.1);
+      const p = h.surf(side * 7.9, h.Ru * Math.sin(e), 1.1);
       if (p.nz < 0.05) continue;
       const sx = clamp(p.nz * 1.2, 0.4, 1);
       paint(ctx, ellipseShape(p.x, p.y, 4.6 * sx, 4.3), 0x86c6cc, {

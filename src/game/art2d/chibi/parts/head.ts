@@ -52,7 +52,8 @@ export function headShape(
     let x = W * sgnPow(cx, 2 / n);
     const y = (sy < 0 ? top : low) * sgnPow(sy, 2 / n);
     if (sy > 0) {
-      if (jaw === 'soft') x *= 1 - 0.1 * sy * sy;
+      if (jaw === 'round') x *= 1 - 0.05 * sy * sy;
+      else if (jaw === 'soft') x *= 1 - 0.12 * sy * sy;
       else if (jaw === 'pointed') x *= 1 - 0.3 * sy ** 1.8;
       else if (jaw === 'square') x *= 1 - 0.02 * sy;
     }
@@ -191,12 +192,12 @@ const LOOKS: Readonly<Record<Mood, FaceLook>> = {
 };
 
 const EYE_SIZE = {
-  round: { rx: 3.4, ry: 4.2 },
-  wide: { rx: 3.9, ry: 4.7 },
-  narrow: { rx: 3.7, ry: 3.5 },
+  round: { rx: 4.8, ry: 5.6 },
+  wide: { rx: 5.3, ry: 6.1 },
+  narrow: { rx: 5, ry: 4.8 },
 } as const;
-const EYE_LAT = 6.6;
-const EYE_UP = -1.4;
+const EYE_LAT = 6.9;
+const EYE_UP = -1.6;
 
 export function moodLook(m: Mood): FaceLook {
   return LOOKS[m];
@@ -262,7 +263,7 @@ function paintEye(
   const gx =
     (o.gaze * 0.42 * rx * (Math.sign(h.v.ca) || 1) * (0.4 + 0.6 * Math.abs(h.v.ca))) /
     Math.max(sx, 0.5);
-  const ir = ry * 0.62;
+  const ir = ry * 0.68;
   ctx.fillStyle = css(spec.eyeColor);
   ctx.beginPath();
   ctx.arc(gx, 0.5, ir, 0, Math.PI * 2);
@@ -314,12 +315,12 @@ function paintBrow(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, side: number, mood: 
   const look = LOOKS[mood];
   const p0 = h.surf(side * EYE_LAT, EYE_UP);
   if (p0.nz < 0.06) return;
-  const thick = spec.brows === 'thin' ? 1.5 : spec.brows === 'thick' ? 2.3 : 3;
-  const color = mix(spec.hairColor, INK, 0.35);
-  const half = 4.2;
+  const thick = spec.brows === 'thin' ? 2.1 : spec.brows === 'thick' ? 2.9 : 3.5;
+  const color = mix(spec.hairColor, INK, 0.5);
+  const half = 5.6;
   const pts: Pt[] = [];
   const sz = EYE_SIZE[spec.eyes];
-  const baseUp = EYE_UP + sz.ry + 2.5 + look.browUp;
+  const baseUp = EYE_UP + sz.ry + 2.1 + look.browUp;
   for (let i = 0; i <= 4; i++) {
     const t = i / 2 - 1; // -1 outer .. 1 inner
     const lat = side * (EYE_LAT - t * half * 0.9);
@@ -339,7 +340,7 @@ function paintNose(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): void {
   const p = h.surf(0, up, infl);
   const prof = Math.abs(h.v.ca);
   const col = mix(spec.skin, 0xa04a40, 0.16);
-  if (prof > 0.55) {
+  if (prof > 0.75) {
     const dir = Math.sign(h.v.ca) || 1;
     const rx = style === 'long' ? r + 1.3 : r;
     paint(ctx, ellipseShape(p.x + dir * 0.4, p.y, rx, r * 0.95), spec.skin, {
@@ -369,7 +370,7 @@ function mouthCurve(
   const pts: Pt[] = [];
   for (let i = 0; i <= n; i++) {
     const p = (i / n) * 2 - 1;
-    const s = h.surf(p * w, baseUp + fn(p), 1.02);
+    const s = h.surf(p * w * 1.14, baseUp + fn(p), 1.02);
     pts.push({ x: s.x, y: s.y });
   }
   return pts;
@@ -378,7 +379,7 @@ function mouthCurve(
 function paintMouth(ctx: Ctx, h: HeadFrame, mood: Mood): void {
   if (h.surf(0, -10).nz < 0.05) return;
   const look = LOOKS[mood];
-  const base = -10.2;
+  const base = -10.6;
   const mouthInk = mix(INK, 0x5a2430, 0.2);
   switch (look.mouth) {
     case 'happy': {
@@ -429,27 +430,27 @@ function paintMouth(ctx: Ctx, h: HeadFrame, mood: Mood): void {
     }
     case 'hurt': {
       const pts = mouthCurve(h, 2.4, base - 0.3, (p) => 0.7 * Math.sin(p * Math.PI * 1.5));
-      strokeLine(ctx, pts, mouthInk, 1.5, { smooth: true });
+      strokeLine(ctx, pts, mouthInk, 1.9, { smooth: true });
       break;
     }
     case 'tired': {
       const pts = mouthCurve(h, 2.9, base - 0.7, (p) => 0.55 * (1 - p * p) - 0.2);
-      strokeLine(ctx, pts, mouthInk, 1.6, { smooth: true });
+      strokeLine(ctx, pts, mouthInk, 2, { smooth: true });
       break;
     }
     case 'sad': {
       const pts = mouthCurve(h, 3.2, base - 0.8, (p) => 1.5 * (1 - p * p) - 0.5);
-      strokeLine(ctx, pts, mouthInk, 1.6, { smooth: true });
+      strokeLine(ctx, pts, mouthInk, 2, { smooth: true });
       break;
     }
     case 'focused': {
       const pts = mouthCurve(h, 2.5, base - 0.4, (p) => 0.3 * p * p - 0.2 * p);
-      strokeLine(ctx, pts, mouthInk, 1.7, { smooth: true });
+      strokeLine(ctx, pts, mouthInk, 2.1, { smooth: true });
       break;
     }
     default: {
       const pts = mouthCurve(h, 3.1, base - 0.3, (p) => -0.45 * (1 - p * p));
-      strokeLine(ctx, pts, mouthInk, 1.6, { smooth: true });
+      strokeLine(ctx, pts, mouthInk, 2, { smooth: true });
     }
   }
 }
@@ -461,7 +462,7 @@ function polyOnSurface(
 ): Pt[] {
   const out: Pt[] = [];
   for (const [lat, up] of pts) {
-    const s = h.surf(lat, up, infl);
+    const s = h.surf(lat * 1.14, up, infl);
     if (s.nz > -0.05) out.push({ x: s.x, y: s.y });
   }
   return out;
@@ -553,7 +554,7 @@ export function paintFace(
   paintFacialHair(ctx, h, spec, headClip);
   if (look.blush > 0) {
     for (const side of [1, -1]) {
-      const p = h.surf(side * 10.6, -6.2);
+      const p = h.surf(side * 12, -6.2);
       if (p.nz > 0.1)
         fillFlat(
           ctx,
@@ -572,7 +573,7 @@ export function paintFace(
         [7, -6.8],
         [11, -7],
       ] as const) {
-        const p = h.surf(side * lat, up);
+        const p = h.surf(side * lat * 1.14, up);
         if (p.nz > 0.2) fillFlat(ctx, circleShape(p.x, p.y, 0.55), mix(spec.skin, 0x6a3a22, 0.5));
       }
     }
@@ -594,7 +595,7 @@ export function paintFace(
           { alpha: 0.8 },
         );
       }
-      const q = h.surf(side * 6.2, -6.8);
+      const q = h.surf(side * 7, -6.8);
       if (q.nz > 0.25) {
         strokeLine(
           ctx,

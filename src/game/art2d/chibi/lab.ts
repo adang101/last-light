@@ -7,7 +7,7 @@
  */
 import { COLONIST_H, COLONIST_W } from '../../colony/art';
 import { colonistVariantSpec, COLONIST_VARIANT_SPECS } from './colonist';
-import { COLONIST_UNIT, paintChibi } from './paint';
+import { COLONIST_UNIT, paintChibi, solveRig } from './paint';
 import { POSE_NAMES, makePose, poseAt, type Pose } from './pose';
 import { COLONIST_VIEW, makeColonistSheet, colonistFrameNames, paintColonistFrame } from './sheet';
 import { MOODS, VIEWS, type ChibiSpec } from './types';
@@ -64,39 +64,45 @@ function colonistsSection(g: G, y0: number): number {
 }
 
 function moodsSection(g: G, y0: number): number {
-  label(g, 'moods in front-3/4 (3.4 units per px close-ups), then the colony view', 16, y0, 12);
+  label(
+    g,
+    'moods: face close-ups in front-3/4, in the colony view, then full figures at 2x and 1x',
+    16,
+    y0,
+    12,
+  );
   let y = y0 + 8;
-  for (const v of [0, 3, 5, 6]) {
-    const spec = colonistVariantSpec(v);
-    g.fillStyle = PANEL;
-    g.fillRect(8, y, 1500, 176);
-    MOODS.forEach((m, i) => {
-      const s: ChibiSpec = { ...spec, mood: m };
-      const x = 14 + i * 150;
-      crop(g, x, y + 4, 140, 140, () => {
-        const sc = 3.4;
-        paintChibi(g, s, makePose({ mood: m }), 'front3q', x + 70, y + 4 + 70 + 75 * sc, sc);
-      });
-      label(g, m, x + 4, y + 158);
+  const sc = 3.0;
+  const cell = 148;
+  const close = (spec: ChibiSpec, view: number | 'front3q', x: number, yy: number): void => {
+    crop(g, x, yy, cell - 6, 126, () => {
+      const rig = solveRig(spec, makePose({}), view);
+      paintChibi(
+        g,
+        spec,
+        makePose({}),
+        view,
+        x + (cell - 6) / 2 - rig.head.c.x * sc,
+        yy + 63 - rig.head.c.y * sc,
+        sc,
+      );
     });
-    // the colony view (a turned side view) close-up of the same colonist, neutral and happy
-    for (const [k, m] of (['neutral', 'happy'] as const).entries()) {
-      const x3 = 14 + (7 + k) * 150;
-      crop(g, x3, y + 4, 140, 140, () => {
-        const sc = 3.4;
-        paintChibi(
-          g,
-          { ...spec, mood: m },
-          makePose({}),
-          COLONIST_VIEW,
-          x3 + 70 - 3 * sc,
-          y + 4 + 70 + 75 * sc,
-          sc,
-        );
-      });
-      label(g, `colony view ${ROLES[v]}`, x3 + 4, y + 158);
-    }
-    y += 182;
+  };
+  for (const v of [0, 3, 5, 6]) {
+    const base = colonistVariantSpec(v);
+    g.fillStyle = PANEL;
+    g.fillRect(8, y, 1500, 126 * 2 + 160 + 36);
+    MOODS.forEach((m, i) => {
+      const s: ChibiSpec = { ...base, mood: m };
+      const x = 14 + i * cell;
+      close(s, 'front3q', x, y + 4);
+      close(s, COLONIST_VIEW, x, y + 4 + 130);
+      const fx = x + 50;
+      paintChibi(g, s, makePose({}), COLONIST_VIEW, fx, y + 4 + 260 + 142, COLONIST_UNIT * 2);
+      paintChibi(g, s, makePose({}), COLONIST_VIEW, fx + 66, y + 4 + 260 + 142, COLONIST_UNIT);
+      label(g, `${m} (${ROLES[v]})`, x + 4, y + 4 + 260 + 156, 10);
+    });
+    y += 126 * 2 + 160 + 44;
   }
   return y;
 }
