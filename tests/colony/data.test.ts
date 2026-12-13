@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { RESOURCE_IDS, SKILL_IDS } from '../../src/shared/colony/types';
+import type { ColonyErrorKey, ColonyEvent } from '../../src/shared/colony/types';
+import { ROOMS } from '../../src/data/colony/rooms';
+import { TRAITS, getTraitDef } from '../../src/data/colony/traits';
+import { FAMILY_NAME_KEYS, GIVEN_NAME_KEYS } from '../../src/data/colony/names';
+import { tables } from '../../src/i18n';
+
+const en = tables.en;
+const has = (key: string) => key in en;
+
+// Compile-time exhaustive lists: adding a union member without listing it here is a type error.
+const ERROR_KEYS: Record<ColonyErrorKey, true> = {
+  'colony.error.unknown_room': true,
+  'colony.error.unknown_colonist': true,
+  'colony.error.cannot_afford': true,
+  'colony.error.bad_cells': true,
+  'colony.error.occupied': true,
+  'colony.error.layer_closed': true,
+  'colony.error.builder_busy': true,
+  'colony.error.room_full': true,
+  'colony.error.room_busy': true,
+  'colony.error.not_empty': true,
+  'colony.error.fixed': true,
+  'colony.error.max_tier': true,
+  'colony.error.no_workers': true,
+  'colony.error.dig_busy': true,
+  'colony.error.max_layers': true,
+  'colony.error.nothing_to_collect': true,
+  'colony.error.storage_full': true,
+};
+const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
+  tray_full: true,
+  build_done: true,
+  upgrade_done: true,
+  dig_done: true,
+  power_shortage: true,
+  power_restored: true,
+  hungry: true,
+  fed: true,
+  strike: true,
+  strike_end: true,
+  cryo_gift: true,
+  collected: true,
+};
+
+describe('colony data and locale keys', () => {
+  it('has all 8 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(8);
+    for (const r of ROOMS) {
+      expect(has(r.nameKey), r.nameKey).toBe(true);
+      expect(has(r.descKey), r.descKey).toBe(true);
+    }
+  });
+
+  it('has traits with keys, unique ids and one specialist per working room', () => {
+    expect(TRAITS.length).toBeGreaterThanOrEqual(16 - 1);
+    expect(new Set(TRAITS.map((t) => t.id)).size).toBe(TRAITS.length);
+    for (const t of TRAITS) {
+      expect(has(t.nameKey), t.nameKey).toBe(true);
+      expect(has(t.descKey), t.descKey).toBe(true);
+      expect(getTraitDef(t.id)).toBe(t);
+    }
+    const doubled = TRAITS.flatMap((t) => (t.doublesIn ? [t.doublesIn] : []));
+    expect([...doubled].sort()).toEqual([
+      'hydroponics',
+      'lab',
+      'mess_hall',
+      'mine_shaft',
+      'reactor',
+    ]);
+    expect(() => getTraitDef('nope')).toThrow();
+  });
+
+  it('has enough names, all translated and unique', () => {
+    expect(GIVEN_NAME_KEYS.length).toBeGreaterThanOrEqual(40);
+    expect(FAMILY_NAME_KEYS.length).toBeGreaterThanOrEqual(40);
+    for (const k of [...GIVEN_NAME_KEYS, ...FAMILY_NAME_KEYS]) expect(has(k), k).toBe(true);
+    const given = GIVEN_NAME_KEYS.map((k) => en[k]);
+    const family = FAMILY_NAME_KEYS.map((k) => en[k]);
+    expect(new Set(given).size).toBe(given.length);
+    expect(new Set(family).size).toBe(family.length);
+  });
+
+  it('has skill and resource names', () => {
+    for (const s of SKILL_IDS) expect(has(`skill.${s}.name`), s).toBe(true);
+    for (const r of [...RESOURCE_IDS, 'power']) expect(has(`resource.${r}.name`), r).toBe(true);
+  });
+
+  it('has error messages and a report line for every event type', () => {
+    for (const k of Object.keys(ERROR_KEYS)) expect(has(k), k).toBe(true);
+    for (const type of Object.keys(EVENT_TYPES))
+      expect(has(`colony.event.${type}`), type).toBe(true);
+  });
+});

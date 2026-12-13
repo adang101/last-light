@@ -111,6 +111,11 @@ describe('i18n', () => {
       alive: 1,
       total: 1,
       killed: 1,
+      // colony report
+      room: 'Room',
+      rooms: 'Rooms',
+      layer: 1,
+      resource: 'Rations',
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();
