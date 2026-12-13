@@ -23,6 +23,7 @@ export class TitleScene extends Phaser.Scene {
   private status!: Phaser.GameObjects.Text;
   private footer!: Phaser.GameObjects.Text;
   private languageLabel!: Phaser.GameObjects.Text;
+  private colonyButton!: Button;
   private startButton!: Button;
   private continueButton!: Button;
   private motionButton!: Button;
@@ -59,12 +60,19 @@ export class TitleScene extends Phaser.Scene {
     this.footer = text(COLORS.textDim);
     this.languageLabel = text(COLORS.textDim);
 
-    this.startButton = new Button(this, 0, 0, {
-      labelKey: 'ui.title.start',
+    this.colonyButton = new Button(this, 0, 0, {
+      labelKey: 'ui.title.colony',
       primary: true,
       fontSize: 26,
       minWidth: 200,
       minHeight: 64,
+      onClick: () => this.scene.start('Colony'),
+    });
+    this.startButton = new Button(this, 0, 0, {
+      labelKey: 'ui.title.skirmish',
+      fontSize: 20,
+      minWidth: 200,
+      minHeight: 52,
       onClick: () => this.scene.start('Battle', {}),
     });
     this.continueButton = new Button(this, 0, 0, {
@@ -136,6 +144,7 @@ export class TitleScene extends Phaser.Scene {
       }),
     );
     this.languageLabel.setText(t('ui.title.language'));
+    this.colonyButton.refresh();
     this.startButton.refresh();
     this.continueButton.refresh();
     this.motionButton
@@ -196,9 +205,12 @@ export class TitleScene extends Phaser.Scene {
     const hasContinue = this.continueButton.visible;
     const side = hasContinue && panelW >= 560;
     const startY = hasArt ? this.tagline.y + this.tagline.height + (portrait ? 56 : 70) : h * 0.68;
-    this.startButton.setPosition(side ? cx - 120 : cx, startY);
-    this.continueButton.setPosition(side ? cx + 120 : cx, side ? startY : startY + 62);
-    const lastY = hasContinue && !side ? startY + 62 : startY;
+    // The colony is the primary entry; the M1 skirmish (and its saved battle) sit below it.
+    this.colonyButton.setPosition(cx, startY);
+    const skirmishY = startY + 66;
+    this.startButton.setPosition(side ? cx - 120 : cx, skirmishY);
+    this.continueButton.setPosition(side ? cx + 120 : cx, side ? skirmishY : skirmishY + 58);
+    const lastY = hasContinue && !side ? skirmishY + 58 : skirmishY;
     this.status.setPosition(cx, lastY + 40);
     this.motionButton.setPosition(cx, lastY + 68);
 

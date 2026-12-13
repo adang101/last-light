@@ -1,0 +1,287 @@
+/**
+ * What the colony view says: the detail rows of a room and of a colonist, the top bar numbers and the event
+ * lines. Pure functions of the colony state and the string table, so they are tested without Phaser.
+ */
+import { TRAY_HOURS } from '../../data/colony/balance';
+import { getRoomDef } from '../../data/colony/rooms';
+import { TRAITS } from '../../data/colony/traits';
+import { t } from '../../i18n';
+import {
+  RESOURCE_IDS,
+  SKILL_IDS,
+  bedCount,
+  buildRuntime,
+  fullRatePerHour,
+  isStriking,
+  powerStatus,
+  storageCap,
+  workerContribution,
+} from '../../shared/colony';
+import { colonistName } from '../../shared/colony/colonists';
+import { powerDraw, trayResource } from '../../shared/colony/core';
+import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
+import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
+
+export type RowKind = 'title' | 'sub' | 'head' | 'text' | 'dim' | 'kv' | 'bar' | 'warn';
+
+/** One line of the detail panel. `kv` has a left label and a right value; `bar` a fill fraction. */
+export interface Row {
+  kind: RowKind;
+  text: string;
+  value?: string;
+  frac?: number;
+}
+
+export const fullName = (c: Colonist): string => colonistName(c, t);
+export const roomName = (room: Pick<Room, 'type'>): string => t(getRoomDef(room.type).nameKey);
+export const resourceName = (id: ResourceId): string => t(`resource.${id}.name`);
+
+/** Whole-number display of a stock value. */
+export const whole = (n: number): number => Math.floor(n + 1e-9);
+
+/** Minutes a construction takes in total, for the progress bar. */
+export function constructionTotal(room: Room): number {
+  if (room.construction?.kind === 'upgrade') return UPGRADE_MINUTES;
+  return BUILD_MINUTES_BY_CELLS[Math.min(3, Math.max(1, room.cells)) - 1] as number;
+}
+
+/** 0..1 progress of a room's construction, 1 when there is none. */
+export function constructionProgress(room: Room): number {
+  const con = room.construction;
+  if (!con) return 1;
+  return Math.min(1, Math.max(0, 1 - con.remaining / constructionTotal(room)));
+}
+
+export interface TopBarModel {
+  stock: { id: ResourceId; amount: number; cap: number }[];
+  power: { supply: number; demand: number; short: boolean };
+  colonists: number;
+  beds: number;
+  hungry: boolean;
+}
+
+export function topBarModel(state: ColonyState): TopBarModel {
+  const power = powerStatus(state);
+  return {
+    stock: RESOURCE_IDS.map((id) => ({
+      id,
+      amount: whole(state.resources[id]),
+      cap: storageCap(state.rooms, id),
+    })),
+    power: {
+      supply: whole(power.supply),
+      demand: whole(power.demand),
+      // Short when anything had to be shut down, or demand still passes supply.
+      short: power.shutdown.length > 0 || power.demand > power.supply,
+    },
+    colonists: state.colonists.length,
+    beds: bedCount(state.rooms),
+    hungry: state.hungry,
+  };
+}
+
+const oneDecimal = (n: number): string => (Math.round(n * 10) / 10).toString();
+
+/** Detail rows for a room, or null when it no longer exists. */
+export function roomRows(state: ColonyState, roomId: string): Row[] | null {
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (!room) return null;
+  const rt = buildRuntime(state).find((r) => r.room.id === roomId)!;
+  const def = rt.def;
+  const rows: Row[] = [
+    { kind: 'title', text: t(def.nameKey) },
+    { kind: 'sub', text: t('ui.colony.room_sub', { tier: room.tier, cells: room.cells }) },
+    { kind: 'dim', text: t(def.descKey) },
+  ];
+
+  const con = room.construction;
+  if (con) {
+    rows.push({
+      kind: 'head',
+      text: t(con.kind === 'upgrade' ? 'ui.colony.state_upgrading' : 'ui.colony.state_building'),
+    });
+    const progress = constructionProgress(room);
+    rows.push({ kind: 'bar', text: '', frac: progress });
+    rows.push({
+      kind: 'text',
+      text: t('ui.colony.progress', {
+        percent: Math.floor(progress * 100),
+        minutes: Math.ceil(con.remaining),
+      }),
+    });
+    const builder = state.colonists.find((c) => c.id === con.builderId);
+    if (builder) rows.push({ kind: 'kv', text: t('ui.colony.builder'), value: fullName(builder) });
+  }
+
+  // Power
+  let power: string;
+  let off = false;
+  if (def.produces?.resource === 'power') {
+    power = t('ui.colony.power_supplying', { amount: whole(fullRatePerHour(rt)) });
+  } else if (!room.powered) {
+    power = t('ui.colony.power_off');
+    off = true;
+  } else {
+    const draw = powerDraw(room, def);
+    power =
+      draw > 0 ? t('ui.colony.power_running', { amount: draw }) : t('ui.colony.power_running_free');
+  }
+  rows.push({ kind: off ? 'warn' : 'kv', text: t('ui.colony.power_state'), value: power });
+  if (off)
+    rows[rows.length - 1] = { kind: 'warn', text: `${t('ui.colony.power_state')}: ${power}` };
+
+  // Output
+  if (!con || con.kind === 'upgrade') {
+    const resource = trayResource(def);
+    if (resource) {
+      const perHour = room.powered ? fullRatePerHour(rt) : 0;
+      rows.push({
+        kind: 'kv',
+        text: t('ui.colony.output'),
+        value: t('ui.colony.output_value', {
+          amount: oneDecimal(perHour),
+          resource: resourceName(resource),
+        }),
+      });
+      const cap = fullRatePerHour(rt) * TRAY_HOURS;
+      rows.push({
+        kind: 'kv',
+        text: t('ui.colony.tray'),
+        value: t('ui.colony.tray_value', {
+          amount: whole(room.tray),
+          cap: whole(cap),
+          resource: resourceName(resource),
+        }),
+      });
+    } else if (def.bedsPerCell) {
+      rows.push({
+        kind: 'kv',
+        text: t('ui.colony.beds'),
+        value: String(def.bedsPerCell[room.tier - 1]! * room.cells),
+      });
+    } else if (def.storagePerCell) {
+      rows.push({
+        kind: 'kv',
+        text: t('ui.colony.storage'),
+        value: t('ui.colony.storage_value', {
+          amount: def.storagePerCell[room.tier - 1]! * room.cells,
+        }),
+      });
+    } else if (def.moraleBonus) {
+      rows.push({
+        kind: 'kv',
+        text: t('ui.colony.morale_bonus'),
+        value: t('ui.colony.morale_bonus_value', { amount: def.moraleBonus[room.tier - 1]! }),
+      });
+    }
+  }
+
+  // Workers
+  const cap = def.workersPerCell * room.cells;
+  if (cap > 0) {
+    rows.push({
+      kind: 'head',
+      text: t('ui.colony.workers', { count: rt.workers.length, cap }),
+    });
+    if (rt.workers.length === 0) rows.push({ kind: 'dim', text: t('ui.colony.workers_none') });
+    rt.workers.forEach((w, i) => {
+      const skill = def.skill!;
+      rows.push({
+        kind: 'kv',
+        text: isStriking(w) ? `${fullName(w)} · ${t('ui.colony.worker_strike')}` : fullName(w),
+        value: t('ui.colony.worker_fit', {
+          skill: t(`skill.${skill}.name`),
+          level: w.skills[skill],
+          fit: oneDecimal(rt.contrib[i] as number),
+        }),
+      });
+    });
+  }
+  return rows;
+}
+
+/** The job line of a colonist. */
+export function jobText(state: ColonyState, c: Colonist): string {
+  const room = c.roomId ? state.rooms.find((r) => r.id === c.roomId) : undefined;
+  if (isStriking(c)) return t('ui.colony.job_strike');
+  if (!room) return t('ui.colony.job_idle');
+  return t(c.building ? 'ui.colony.job_building' : 'ui.colony.job_working', {
+    room: roomName(room),
+  });
+}
+
+/** Read-only sheet rows for a colonist, or null when they no longer exist. */
+export function colonistRows(state: ColonyState, colonistId: string): Row[] | null {
+  const c = state.colonists.find((x) => x.id === colonistId);
+  if (!c) return null;
+  const rows: Row[] = [
+    { kind: 'title', text: fullName(c) },
+    { kind: 'kv', text: t('ui.colony.age'), value: String(c.age) },
+    { kind: 'kv', text: t('ui.colony.job'), value: jobText(state, c) },
+    {
+      kind: 'kv',
+      text: t('ui.colony.morale'),
+      value: t('ui.colony.morale_value', { value: Math.round(c.morale) }),
+    },
+  ];
+  rows.push({ kind: 'bar', text: '', frac: c.morale / 100 });
+  if (c.locked) rows.push({ kind: 'dim', text: t('ui.colony.locked') });
+  rows.push({ kind: 'head', text: t('ui.colony.traits') });
+  for (const id of c.traits) {
+    const def = TRAITS.find((x) => x.id === id);
+    if (!def) continue;
+    rows.push({ kind: 'text', text: t(def.nameKey) });
+    rows.push({ kind: 'dim', text: t(def.descKey) });
+  }
+  rows.push({ kind: 'head', text: t('ui.colony.skills') });
+  for (const id of SKILL_IDS) {
+    rows.push({ kind: 'kv', text: t(`skill.${id}.name`), value: String(c.skills[id]) });
+  }
+  return rows;
+}
+
+/** One line for a colony event (the report in M2e is built from the same events). */
+export function eventText(e: ColonyEvent, state: ColonyState): string {
+  const room = (id: string): string => {
+    const r = state.rooms.find((x) => x.id === id);
+    return r ? roomName(r) : '?';
+  };
+  const colonist = (id: string): string => {
+    const c = state.colonists.find((x) => x.id === id);
+    return c ? fullName(c) : '?';
+  };
+  switch (e.type) {
+    case 'tray_full':
+      return t('colony.event.tray_full', { room: room(e.roomId) });
+    case 'build_done':
+      return t('colony.event.build_done', { room: room(e.roomId) });
+    case 'upgrade_done':
+      return t('colony.event.upgrade_done', { room: room(e.roomId) });
+    case 'dig_done':
+      return t('colony.event.dig_done', { layer: e.layer });
+    case 'power_shortage':
+      return t('colony.event.power_shortage', { rooms: e.roomIds.map(room).join(', ') });
+    case 'power_restored':
+      return t('colony.event.power_restored');
+    case 'hungry':
+      return t('colony.event.hungry');
+    case 'fed':
+      return t('colony.event.fed');
+    case 'strike':
+      return t('colony.event.strike', { name: colonist(e.colonistId) });
+    case 'strike_end':
+      return t('colony.event.strike_end', { name: colonist(e.colonistId) });
+    case 'cryo_gift':
+      return t('colony.event.cryo_gift', { amount: e.amount });
+    case 'collected':
+      return t('colony.event.collected', {
+        amount: whole(e.amount),
+        resource: resourceName(e.resource),
+        room: room(e.roomId),
+      });
+  }
+}
+
+/** The workable fit of a colonist for a room type (exported for the Assign list in M2d). */
+export const fitFor = (c: Colonist, type: Room['type']): number =>
+  workerContribution(c, getRoomDef(type));
