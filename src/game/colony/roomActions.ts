@@ -1,0 +1,134 @@
+/**
+ * The action buttons of a room's detail panel: Collect, Upgrade, Move, Demolish (and the people actions of the
+ * other half of M2d). Every enabled flag and reason comes from `canPerform`, so the buttons never promise what
+ * the rules would refuse.
+ */
+import { DEMOLISH_REFUND } from '../../data/colony/balance';
+import { getRoomDef } from '../../data/colony/rooms';
+import { buildCost, canPerform, paidFor, upgradeCost } from '../../shared/colony';
+import type { ColonyAction, ColonyState, Room } from '../../shared/colony';
+import { trayResource } from '../../shared/colony/core';
+import { pickBuilder, validMoveSpots } from './buildPlan';
+import { resourceName, whole } from './colonyText';
+import type { ColonyUiHost, PanelAction } from './interaction';
+import { roomPeopleActions } from './peopleActions';
+
+/** How long the second tap on Demolish stays valid. */
+export const DEMOLISH_CONFIRM_MS = 3000;
+
+/** A two-tap confirmation: `arm` it on the first tap, `isArmed` on the second. Time is injectable for tests. */
+export class ConfirmArm {
+  private id: string | null = null;
+  private at = 0;
+
+  constructor(private readonly now: () => number = () => performance.now()) {}
+
+  arm(id: string): void {
+    this.id = id;
+    this.at = this.now();
+  }
+
+  isArmed(id: string): boolean {
+    return this.id === id && this.now() - this.at <= DEMOLISH_CONFIRM_MS;
+  }
+
+  disarm(): void {
+    this.id = null;
+  }
+}
+
+export const demolishArm = new ConfirmArm();
+
+/** What demolishing a room would refund (the same figure the rules pay out, before the storage cap). */
+export function demolishRefund(room: Room): number {
+  return Math.floor(DEMOLISH_REFUND * paidFor(room));
+}
+
+const check = (state: ColonyState, action: ColonyAction) => canPerform(state, action, state.minute);
+
+/** Collect / Upgrade / Move / Demolish for a room, in that order; fixed rooms only offer Collect. */
+export function roomPanelActions(
+  host: ColonyUiHost,
+  roomId: string,
+  arm: ConfirmArm = demolishArm,
+): PanelAction[] {
+  const state = host.state;
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (!room) return [];
+  const def = getRoomDef(room.type);
+  const out: PanelAction[] = [];
+
+  const resource = trayResource(def);
+  if (resource && !room.construction && Math.floor(room.tray + 1e-9) >= 1) {
+    const r = check(state, { type: 'collect', roomId });
+    out.push({
+      id: 'collect',
+      labelKey: 'ui.colony.action.collect',
+      vars: { amount: whole(room.tray), resource: resourceName(resource) },
+      enabled: r.ok,
+      ...(r.error ? { reasonKey: r.error } : {}),
+      primary: true,
+      onClick: () => void host.dispatch({ type: 'collect', roomId }),
+    });
+  }
+
+  if (!def.fixed) {
+    const builderId = pickBuilder(state);
+    let upgradeError: string | undefined;
+    if (room.tier >= 2) upgradeError = 'colony.error.max_tier';
+    else if (room.construction) upgradeError = 'colony.error.room_busy';
+    else if (builderId === null) upgradeError = 'ui.colony.build.no_builder';
+    else upgradeError = check(state, { type: 'upgrade', roomId, builderId }).error;
+    out.push({
+      id: 'upgrade',
+      labelKey: 'ui.colony.action.upgrade',
+      vars: { amount: upgradeCost(def, room.cells), resource: resourceName('alloys') },
+      enabled: upgradeError === undefined,
+      ...(upgradeError ? { reasonKey: upgradeError } : {}),
+      onClick: () => {
+        const b = pickBuilder(host.state);
+        if (b !== null) void host.dispatch({ type: 'upgrade', roomId, builderId: b });
+      },
+    });
+
+    // Probing a move to the room's own cells asks the rules about fixed, busy and staffed rooms.
+    const probe = check(state, { type: 'move', roomId, layer: room.layer, x: room.x });
+    let moveError: string | undefined = probe.error;
+    if (!moveError && validMoveSpots(state, roomId).length === 0) {
+      moveError = 'ui.colony.action.no_spot';
+    }
+    out.push({
+      id: 'move',
+      labelKey: 'ui.colony.action.move',
+      enabled: moveError === undefined,
+      ...(moveError ? { reasonKey: moveError } : {}),
+      onClick: () => host.setMode({ kind: 'move', roomId }),
+    });
+
+    const demolishError = check(state, { type: 'demolish', roomId }).error;
+    const armed = demolishError === undefined && arm.isArmed(roomId);
+    out.push({
+      id: 'demolish',
+      labelKey: armed ? 'ui.colony.action.demolish_confirm' : 'ui.colony.action.demolish',
+      ...(armed ? { vars: { amount: demolishRefund(room) } } : {}),
+      enabled: demolishError === undefined,
+      ...(demolishError ? { reasonKey: demolishError } : {}),
+      danger: true,
+      onClick: () => {
+        if (arm.isArmed(roomId)) {
+          arm.disarm();
+          if (host.dispatch({ type: 'demolish', roomId }) === null) host.select(null);
+        } else {
+          arm.arm(roomId);
+          host.select({ kind: 'room', id: roomId }); // redraw the button as "tap again"
+        }
+      },
+    });
+  }
+
+  return [...out, ...roomPeopleActions(host, roomId)];
+}
+
+/** The cost line of a build, for the menu and tests. */
+export const buildCostOf = (roomType: Room['type'], cells: number): number =>
+  buildCost(getRoomDef(roomType), cells);

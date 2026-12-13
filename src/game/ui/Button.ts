@@ -11,7 +11,12 @@ export interface ButtonOptions {
   fontSize?: number;
   minWidth?: number;
   minHeight?: number;
+  /** Horizontal padding each side of the label (default 24). */
+  padX?: number;
+  /** Fixed width: the label wraps inside it instead of widening the button. */
+  width?: number;
   primary?: boolean;
+  danger?: boolean;
 }
 
 /** Tappable button with a hit area of at least MIN_TAP x MIN_TAP. Text comes from a string key. */
@@ -22,6 +27,7 @@ export class Button extends Phaser.GameObjects.Container {
   private labelKey: string;
   private vars?: MessageVars;
   private selected = false;
+  private enabled = true;
   private readonly opts: ButtonOptions;
 
   constructor(scene: Phaser.Scene, x: number, y: number, opts: ButtonOptions) {
@@ -47,7 +53,7 @@ export class Button extends Phaser.GameObjects.Container {
     this.bg.on('pointerout', () => this.box.setAlpha(1));
     this.bg.on('pointerup', () => {
       this.box.setAlpha(1);
-      opts.onClick();
+      if (this.enabled) opts.onClick();
     });
     scene.add.existing(this);
     this.refresh();
@@ -59,6 +65,27 @@ export class Button extends Phaser.GameObjects.Container {
     return this.refresh();
   }
 
+  /** Disabled buttons are dimmed and do nothing when tapped. */
+  setEnabled(enabled: boolean): this {
+    this.enabled = enabled;
+    return this.setAlpha(enabled ? 1 : 0.45);
+  }
+
+  /** Change the look (primary amber, danger red, or plain) and the fixed width. */
+  setStyle(style: { primary?: boolean; danger?: boolean; width?: number }): this {
+    this.opts.primary = style.primary ?? false;
+    this.opts.danger = style.danger ?? false;
+    this.opts.width = style.width;
+    this.label.setColor(this.opts.primary ? COLORS.textOnAccent : COLORS.text);
+    return this.refresh();
+  }
+
+  /** Change the minimum width (for buttons that share a row) and re-fit. */
+  setMinWidth(w: number): this {
+    this.opts.minWidth = w;
+    return this.refresh();
+  }
+
   setActive(active: boolean): this {
     this.selected = active;
     return this.refresh();
@@ -66,14 +93,30 @@ export class Button extends Phaser.GameObjects.Container {
 
   /** Re-render text (after a locale change) and resize the hit area to fit. */
   refresh(): this {
-    this.label.setText(t(this.labelKey, this.vars));
     const pad = 24;
-    const w = Math.max(this.opts.minWidth ?? MIN_TAP, MIN_TAP, this.label.width + pad * 2);
+    const fixed = this.opts.width;
+    this.label.setAlign('center').setWordWrapWidth(fixed ? Math.max(20, fixed - pad) : null);
+    this.label.setText(t(this.labelKey, this.vars));
+    const w = fixed
+      ? Math.max(MIN_TAP, fixed)
+      : Math.max(
+          this.opts.minWidth ?? MIN_TAP,
+          MIN_TAP,
+          this.label.width + (this.opts.padX ?? pad) * 2,
+        );
     const h = Math.max(this.opts.minHeight ?? MIN_TAP, MIN_TAP, this.label.height + pad);
     this.bg.setSize(w, h);
     this.bg.input?.hitArea.setTo(0, 0, w, h);
     this.box
-      .setVariant(this.opts.primary ? 'primary' : this.selected ? 'active' : 'button')
+      .setVariant(
+        this.opts.primary
+          ? 'primary'
+          : this.opts.danger
+            ? 'danger'
+            : this.selected
+              ? 'active'
+              : 'button',
+      )
       .setSize(w, h);
     this.box.setPosition(-w / 2, -h / 2);
     this.setSize(w, h);

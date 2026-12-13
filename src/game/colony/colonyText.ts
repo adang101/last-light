@@ -4,6 +4,14 @@
  */
 import { TRAY_HOURS } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
+import {
+  MORALE_BED,
+  MORALE_FED,
+  MORALE_HUNGRY,
+  MORALE_MAX,
+  MORALE_NO_BED,
+  MORALE_TARGET_BASE,
+} from '../../data/colony/balance';
 import { TRAITS } from '../../data/colony/traits';
 import { t } from '../../i18n';
 import {
@@ -210,10 +218,48 @@ export function jobText(state: ColonyState, c: Colonist): string {
   });
 }
 
+export interface MoraleWhy {
+  /** Where morale is heading (0..100). */
+  target: number;
+  /** Each part of the target, as a string key and a signed amount ("Fed +10"). */
+  parts: { key: string; amount: number }[];
+}
+
+/** The colony's morale target for one colonist and why (mirrors the simulation's step 5). */
+export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | null {
+  const idx = state.colonists.findIndex((c) => c.id === colonistId);
+  if (idx < 0) return null;
+  let mess = 0;
+  for (const rt of buildRuntime(state)) {
+    const bonus = rt.def.moraleBonus;
+    if (!bonus || rt.room.construction || !rt.room.powered) continue;
+    const active = rt.workers.filter((w) => !isStriking(w)).length;
+    if (active * 2 >= rt.def.workersPerCell * rt.room.cells) {
+      mess = Math.max(mess, bonus[rt.room.tier - 1] as number);
+    }
+  }
+  const bed = idx < bedCount(state.rooms);
+  const parts = [
+    { key: 'ui.colony.people.why_base', amount: MORALE_TARGET_BASE },
+    state.hungry
+      ? { key: 'ui.colony.people.why_hungry', amount: MORALE_HUNGRY }
+      : { key: 'ui.colony.people.why_fed', amount: MORALE_FED },
+    bed
+      ? { key: 'ui.colony.people.why_bed', amount: MORALE_BED }
+      : { key: 'ui.colony.people.why_no_bed', amount: MORALE_NO_BED },
+  ];
+  if (mess > 0) parts.push({ key: 'ui.colony.people.why_mess', amount: mess });
+  const sum = parts.reduce((n, p) => n + p.amount, 0);
+  return { target: Math.min(MORALE_MAX, Math.max(0, sum)), parts };
+}
+
 /** Read-only sheet rows for a colonist, or null when they no longer exist. */
 export function colonistRows(state: ColonyState, colonistId: string): Row[] | null {
   const c = state.colonists.find((x) => x.id === colonistId);
   if (!c) return null;
+  const room = c.roomId ? state.rooms.find((r) => r.id === c.roomId) : undefined;
+  const hereSkill = room && !c.building ? getRoomDef(room.type).skill : undefined;
+  const why = moraleWhy(state, c.id)!;
   const rows: Row[] = [
     { kind: 'title', text: fullName(c) },
     { kind: 'kv', text: t('ui.colony.age'), value: String(c.age) },
@@ -223,8 +269,15 @@ export function colonistRows(state: ColonyState, colonistId: string): Row[] | nu
       text: t('ui.colony.morale'),
       value: t('ui.colony.morale_value', { value: Math.round(c.morale) }),
     },
+    { kind: 'bar', text: '', frac: c.morale / 100 },
+    {
+      kind: isStriking(c) ? 'warn' : 'dim',
+      text: t(isStriking(c) ? 'ui.colony.people.morale_strike' : 'ui.colony.people.morale_why', {
+        target: Math.round(why.target),
+        why: why.parts.map((p) => t(p.key, { amount: signed(p.amount) })).join(' · '),
+      }),
+    },
   ];
-  rows.push({ kind: 'bar', text: '', frac: c.morale / 100 });
   if (c.locked) rows.push({ kind: 'dim', text: t('ui.colony.locked') });
   rows.push({ kind: 'head', text: t('ui.colony.traits') });
   for (const id of c.traits) {
@@ -235,10 +288,19 @@ export function colonistRows(state: ColonyState, colonistId: string): Row[] | nu
   }
   rows.push({ kind: 'head', text: t('ui.colony.skills') });
   for (const id of SKILL_IDS) {
-    rows.push({ kind: 'kv', text: t(`skill.${id}.name`), value: String(c.skills[id]) });
+    rows.push({
+      kind: 'kv',
+      text: t(`skill.${id}.name`),
+      value:
+        id === hereSkill
+          ? t('ui.colony.people.skill_here', { level: c.skills[id] })
+          : String(c.skills[id]),
+    });
   }
   return rows;
 }
+
+const signed = (n: number): string => (n >= 0 ? `+${n}` : `\u2212${Math.abs(n)}`);
 
 /** One line for a colony event (the report in M2e is built from the same events). */
 export function eventText(e: ColonyEvent, state: ColonyState): string {

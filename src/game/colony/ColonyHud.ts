@@ -5,6 +5,8 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
+import type { PanelAction } from './interaction';
+import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
@@ -61,9 +63,15 @@ export class TopBar {
   private readonly backBox: HoloRect;
   private readonly backLabel: Phaser.GameObjects.Text;
   private readonly chips: Chip[] = [];
+  private popHit?: Phaser.GameObjects.Rectangle;
   height = 0;
 
-  constructor(scene: Phaser.Scene, onBack: () => void) {
+  constructor(
+    scene: Phaser.Scene,
+    onBack: () => void,
+    /** Tapping the colonists chip opens the roster (M2d people). */
+    private readonly onPop: () => void = () => {},
+  ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
     this.backBox = new HoloRect(scene, 'button');
@@ -83,6 +91,16 @@ export class TopBar {
       const value = text(scene, FONT_MONO, 13, COLORS.text, true).setDepth(HUD_DEPTH + 2);
       this.chips.push({ id: def.id, w: def.w, box, label, value, shown: true });
       this.objects.push(box, label, value);
+      if (def.id === 'pop') {
+        const popHit = scene.add
+          .rectangle(0, 0, def.w, MIN_TAP, 0xffffff, 0.01)
+          .setOrigin(0, 0)
+          .setDepth(HUD_DEPTH + 3)
+          .setInteractive({ useHandCursor: true });
+        popHit.on('pointerup', () => this.onPop());
+        this.popHit = popHit;
+        this.objects.push(popHit);
+      }
     }
     this.refreshText();
   }
@@ -120,6 +138,7 @@ export class TopBar {
     );
     this.set('hungry', t('ui.colony.hungry'), t('ui.colony.hungry_value'), true);
     this.chip('hungry').shown = m.hungry;
+    this.chip('pop').box.setVariant('button');
   }
 
   /** Flow the back button and chips over `w`; returns the bar height. */
@@ -147,6 +166,10 @@ export class TopBar {
       c.box.setSize(c.w, rowH).setPosition(x, y);
       c.label.setPosition(x + 6, y + 4);
       c.value.setPosition(x + 6, y + 19);
+      if (c.id === 'pop' && this.popHit) {
+        this.popHit.setPosition(x, y).setSize(c.w, MIN_TAP);
+        this.popHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
+      }
       x += c.w + GAP;
     }
     this.height = y + rowH + PAD;
@@ -229,7 +252,17 @@ export interface PanelPlace {
   bottom: number;
 }
 
-/** The detail panel. Action rows (build, assign, collect: M2d) mount below the rows, see `actionsY`. */
+/** A thing laid out in panel space (y from the panel's top edge, before scrolling). */
+type Placed =
+  | { t: 'slot'; slot: Slot; x: number; y: number; h: number; right: number; pinned: boolean }
+  | { t: 'bar'; x: number; y: number; h: number; frac: number }
+  | { t: 'button'; btn: Button; x: number; y: number; h: number }
+  | { t: 'reason'; text: Phaser.GameObjects.Text; x: number; y: number; h: number };
+
+/**
+ * The detail panel: read-only rows, then the action buttons (`setActions`). When the content is taller than the
+ * panel (a sheet is capped at 60% of the screen) the title stays put and the rest scrolls by dragging.
+ */
 export class DetailPanel {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
   private readonly solid: Phaser.GameObjects.Rectangle;
@@ -237,12 +270,19 @@ export class DetailPanel {
   private readonly bars: Phaser.GameObjects.Graphics;
   private readonly close: Button;
   private readonly slots: Slot[] = [];
+  private readonly buttons: { btn: Button; sig: string }[] = [];
+  private readonly reasons: Phaser.GameObjects.Text[] = [];
+  private readonly scroll: ScrollDrag;
   private rows: Row[] = [];
+  private actions: PanelAction[] = [];
+  private actionSig = '';
   private place: PanelPlace | null = null;
+  private placed: Placed[] = [];
+  private pinnedBottom = 0;
   visible = false;
   /** Screen rectangle taken by the panel (zero size when hidden). */
   rect = { x: 0, y: 0, w: 0, h: 0 };
-  /** Where the M2d action buttons (Assign, Collect, Upgrade...) start, in panel space; set by `render`. */
+  /** Where the action buttons start, in panel space; set by `render`. */
   actionsY = 0;
 
   constructor(
@@ -262,22 +302,64 @@ export class DetailPanel {
       onClick: onClose,
     }).setDepth(HUD_DEPTH + 13);
     this.objects.push(this.solid, this.box, this.bars, this.close);
+    this.scroll = new ScrollDrag(
+      scene,
+      (x, y) => {
+        const r = this.rect;
+        return this.visible && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      },
+      () => this.applyPlaced(),
+    );
     this.setVisible(false);
   }
 
   private setVisible(v: boolean): void {
     this.visible = v;
     for (const o of this.objects) (o as unknown as Phaser.GameObjects.Image).setVisible(v);
-    for (const s of this.slots) {
-      s.left.setVisible(v);
-      s.right.setVisible(v);
+    if (!v) {
+      for (const s of this.slots) {
+        s.left.setVisible(false);
+        s.right.setVisible(false);
+      }
+      for (const b of this.buttons) b.btn.setVisible(false);
+      for (const r of this.reasons) r.setVisible(false);
+      this.bars.clear();
+      this.placed = [];
+      this.rect = { x: 0, y: 0, w: 0, h: 0 };
     }
-    if (!v) this.rect = { x: 0, y: 0, w: 0, h: 0 };
   }
 
   hide(): void {
     this.rows = [];
     this.setVisible(false);
+  }
+
+  /** Scroll back to the top (a different room or colonist was selected). */
+  resetScroll(): void {
+    this.scroll.reset();
+  }
+
+  /**
+   * The buttons below the rows. Buttons are reused while the actions keep their look, so a tap that lands as
+   * the panel refreshes is not lost. Pass `render` false when `show` follows at once.
+   */
+  setActions(actions: PanelAction[], render = true): void {
+    this.actions = actions;
+    const sig = actions
+      .map(
+        (a) =>
+          `${a.id}|${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.enabled}|${a.reasonKey ?? ''}|${a.primary ?? ''}|${a.danger ?? ''}`,
+      )
+      .join('\n');
+    const changed = sig !== this.actionSig;
+    this.actionSig = sig;
+    if (render && this.visible && changed) this.render();
+  }
+
+  /** Screen centre of action button `i`, or null when it is not shown (dev hook and tests). */
+  actionPoint(i: number): { x: number; y: number } | null {
+    const b = this.buttons[i]?.btn;
+    return b?.visible ? { x: b.x, y: b.y } : null;
   }
 
   /** Show or refresh the panel with these rows. Returns its screen rectangle. */
@@ -289,6 +371,32 @@ export class DetailPanel {
     return this.rect;
   }
 
+  private buttonAt(i: number): { btn: Button; sig: string } {
+    while (this.buttons.length <= i) {
+      const index = this.buttons.length;
+      const btn = new Button(this.scene, 0, 0, {
+        labelKey: 'ui.colony.close',
+        fontSize: 15,
+        onClick: () => {
+          if (this.scroll.moved) return;
+          this.actions[index]?.onClick();
+        },
+      }).setDepth(HUD_DEPTH + 13);
+      btn.setVisible(false);
+      this.buttons.push({ btn, sig: '' });
+    }
+    return this.buttons[i]!;
+  }
+
+  private reasonAt(i: number): Phaser.GameObjects.Text {
+    while (this.reasons.length <= i) {
+      const r = text(this.scene, FONT_MONO, 11, COLORS.textDim).setDepth(HUD_DEPTH + 12);
+      r.setVisible(false);
+      this.reasons.push(r);
+    }
+    return this.reasons[i]!;
+  }
+
   /** Re-render with the last placement (rows changed or the screen resized). */
   render(): void {
     const place = this.place;
@@ -298,11 +406,11 @@ export class DetailPanel {
     const maxH = place.screenH - place.top - place.bottom;
     const limit = place.mode === 'side' ? maxH : Math.min(maxH, Math.round(place.screenH * 0.6));
     const inner = w - PANEL_PAD * 2;
-    this.bars.clear();
     const closeW = this.close.width;
+    const placed: Placed[] = [];
+    this.pinnedBottom = 0;
     let y = PANEL_PAD;
     let used = 0;
-    const barsToDraw: { x: number; y: number; frac: number }[] = [];
     for (const row of this.rows) {
       const slot = this.slot(used);
       this.styleSlot(slot, row.kind);
@@ -310,28 +418,27 @@ export class DetailPanel {
       let top = y;
       if (row.kind === 'head') top += 8;
       if (row.kind === 'bar') {
-        if (top + 10 > limit - PANEL_PAD) break;
-        slot.left.setText('').setVisible(false);
-        slot.right.setText('').setVisible(false);
-        barsToDraw.push({ x: x + PANEL_PAD, y: top + 2, frac: row.frac ?? 0 });
+        placed.push({ t: 'bar', x: PANEL_PAD, y: top + 2, h: 10, frac: row.frac ?? 0 });
+        slot.left.setText('');
+        slot.right.setText('');
         y = top + 14;
         used++;
         continue;
       }
-      slot.left.setVisible(true);
-      slot.right.setVisible(row.kind === 'kv');
       slot.right.setText(row.kind === 'kv' ? (row.value ?? '') : '');
       const rightW = row.kind === 'kv' ? slot.right.width : 0;
       slot.left.setWordWrapWidth(row.kind === 'kv' ? Math.max(60, inner - rightW - 10) : titleW);
       slot.left.setText(row.text);
       const h = Math.max(slot.left.height, row.kind === 'kv' ? slot.right.height : 0);
-      if (top + h > limit - PANEL_PAD) {
-        slot.left.setVisible(false);
-        slot.right.setVisible(false);
-        break;
-      }
-      slot.left.setPosition(x + PANEL_PAD, top);
-      slot.right.setPosition(x + w - PANEL_PAD, top + 2);
+      placed.push({
+        t: 'slot',
+        slot,
+        x: PANEL_PAD,
+        y: top,
+        h,
+        right: w - PANEL_PAD,
+        pinned: row.kind === 'title',
+      });
       y =
         top +
         h +
@@ -343,7 +450,10 @@ export class DetailPanel {
               ? 5
               : 2);
       // the Close button sits beside the title: the rows below start under it
-      if (row.kind === 'title') y = Math.max(y, PANEL_PAD + this.close.height + 4);
+      if (row.kind === 'title') {
+        y = Math.max(y, PANEL_PAD + this.close.height + 4);
+        this.pinnedBottom = y;
+      }
       used++;
     }
     for (let i = used; i < this.slots.length; i++) {
@@ -351,21 +461,98 @@ export class DetailPanel {
       this.slots[i]!.right.setVisible(false);
     }
     this.actionsY = y;
-    const h = place.mode === 'side' ? maxH : Math.min(limit, y + PANEL_PAD);
+
+    // action buttons: one per line, or two per row on a sheet with more than two
+    const acts = this.actions;
+    const cols = place.mode === 'sheet' && acts.length > 2 ? 2 : 1;
+    const gap = 8;
+    const bw = cols === 2 ? Math.floor((inner - gap) / 2) : inner;
+    if (acts.length > 0) y += 6;
+    for (let i = 0; i < acts.length; i += cols) {
+      let rowH = 0;
+      const group: { btn: Button; reason?: Phaser.GameObjects.Text; col: number }[] = [];
+      for (let c = 0; c < cols && i + c < acts.length; c++) {
+        const a = acts[i + c]!;
+        const entry = this.buttonAt(i + c);
+        const sig = `${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${bw}`;
+        if (sig !== entry.sig) {
+          entry.sig = sig;
+          entry.btn
+            .setLabel(a.labelKey, a.vars)
+            .setStyle({ primary: a.primary, danger: a.danger, width: bw });
+        }
+        entry.btn.setEnabled(a.enabled);
+        let reason: Phaser.GameObjects.Text | undefined;
+        if (!a.enabled && a.reasonKey) {
+          reason = this.reasonAt(i + c);
+          reason.setWordWrapWidth(bw - 4).setText(t(a.reasonKey));
+        }
+        group.push({ btn: entry.btn, reason, col: c });
+        rowH = Math.max(rowH, entry.btn.height + (reason ? reason.height + 2 : 0));
+      }
+      for (const g of group) {
+        const bx = PANEL_PAD + g.col * (bw + gap);
+        placed.push({ t: 'button', btn: g.btn, x: bx + bw / 2, y, h: g.btn.height });
+        if (g.reason)
+          placed.push({
+            t: 'reason',
+            text: g.reason,
+            x: bx + 2,
+            y: y + g.btn.height + 2,
+            h: g.reason.height,
+          });
+      }
+      y += rowH + 6;
+    }
+    for (let i = 0; i < this.buttons.length; i++) {
+      if (i >= acts.length) this.buttons[i]!.btn.setVisible(false);
+    }
+    for (let i = 0; i < this.reasons.length; i++) {
+      if (i >= acts.length || acts[i]!.enabled || !acts[i]!.reasonKey) {
+        this.reasons[i]!.setVisible(false);
+      }
+    }
+
+    const contentH = y + PANEL_PAD - 6;
+    const h = place.mode === 'side' ? maxH : Math.min(limit, contentH);
     const py = place.mode === 'side' ? place.top : place.screenH - place.bottom - h;
-    // slots were positioned for y = place.top; shift them for a sheet
-    const dy = py;
-    for (let i = 0; i < used; i++) {
-      this.slots[i]!.left.y += dy;
-      this.slots[i]!.right.y += dy;
-    }
-    for (const b of barsToDraw) {
-      this.drawBar(b.x, b.y + dy, inner, b.frac);
-    }
+    this.scroll.setMax(contentH - h);
+    this.placed = placed;
     this.solid.setPosition(x, py).setSize(w, h);
     this.box.setSize(w, h).setPosition(x, py);
     this.close.setPosition(x + w - PANEL_PAD - closeW / 2, py + PANEL_PAD + 16);
     this.rect = { x, y: py, w, h };
+    this.applyPlaced();
+  }
+
+  /** Position everything for the current scroll; rows outside the scrolling area are hidden. */
+  private applyPlaced(): void {
+    const { x: px, y: py, h } = this.rect;
+    const off = this.scroll.offset;
+    const inner = this.rect.w - PANEL_PAD * 2;
+    this.bars.clear();
+    for (const p of this.placed) {
+      const pinned = p.t === 'slot' && p.pinned;
+      const ty = p.y - (pinned ? 0 : off);
+      const show = pinned || (ty >= this.pinnedBottom - 2 && ty + p.h <= h - 4);
+      switch (p.t) {
+        case 'slot':
+          p.slot.left.setPosition(px + p.x, py + ty).setVisible(show);
+          p.slot.right
+            .setPosition(px + p.right, py + ty + 2)
+            .setVisible(show && p.slot.right.text !== '');
+          break;
+        case 'bar':
+          if (show) this.drawBar(px + p.x, py + ty, inner, p.frac);
+          break;
+        case 'button':
+          p.btn.setPosition(px + p.x, py + ty + p.h / 2).setVisible(show);
+          break;
+        case 'reason':
+          p.text.setPosition(px + p.x, py + ty).setVisible(show);
+          break;
+      }
+    }
   }
 
   private drawBar(x: number, y: number, w: number, frac: number): void {
