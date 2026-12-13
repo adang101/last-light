@@ -1,0 +1,251 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ServerClock } from '../../src/game/colony/clock';
+import { FunctionCallError } from '../../src/services/backend';
+import { ColonySession, BACKOFF_BASE_MS } from '../../src/services/colonySession';
+import type { ColonySync } from '../../src/services/colonySync';
+import { applyAction, processSync, serializeColony, simulate } from '../../src/shared/colony';
+import type { ColonyRow, ColonyState, SyncRequest, SyncResponse } from '../../src/shared/colony';
+import { scriptedLog } from '../colony/syncLog';
+
+const T0 = 20_000_000;
+
+function memoryStorage() {
+  const m = new Map<string, string>();
+  return {
+    m,
+    getItem: (k: string) => m.get(k) ?? null,
+    removeItem: (k: string) => void m.delete(k),
+    setItem: (k: string, v: string) => void m.set(k, v),
+  };
+}
+
+/** A fake server: processSync over a row, on a controllable server time. */
+function fakeServer(serverMs: number) {
+  const srv = {
+    ms: serverMs,
+    row: null as ColonyRow | null,
+    down: false,
+    fail: null as FunctionCallError | null,
+    calls: [] as SyncRequest[],
+  };
+  const sync: ColonySync = {
+    kind: 'local',
+    async request(req: SyncRequest): Promise<SyncResponse> {
+      srv.calls.push(req);
+      if (srv.fail) throw srv.fail;
+      if (srv.down) throw new Error('offline');
+      const r = processSync(srv.row, req, srv.ms, 11);
+      srv.row = r.row;
+      return r.response;
+    },
+  };
+  return { srv, sync };
+}
+
+function setup(serverMs = T0 * 60_000 + 5_000) {
+  const { srv, sync } = fakeServer(serverMs);
+  const storage = memoryStorage();
+  let mono = 1_000;
+  const make = () =>
+    new ColonySession({ sync, slot: 0, storage, mono: () => mono, deviceNow: () => 0 });
+  return {
+    srv,
+    sync,
+    storage,
+    make,
+    advance: (ms: number) => {
+      mono += ms;
+      srv.ms += ms;
+    },
+  };
+}
+
+describe('ServerClock: the device clock changes nothing', () => {
+  it('counts forward from server time with the monotonic clock only', () => {
+    let mono = 100;
+    const clock = new ServerClock(T0 * 60_000 + 30_000, () => mono);
+    expect(clock.nowMinute()).toBe(T0);
+    mono += 30_000;
+    expect(clock.nowMinute()).toBe(T0 + 1);
+
+    // Move the device clock a day either way: nothing changes, and nothing even reads it.
+    const real = Date.now();
+    const spy = vi.spyOn(Date, 'now');
+    for (const jump of [86_400_000, -86_400_000]) {
+      spy.mockReturnValue(real + jump);
+      expect(clock.nowMinute()).toBe(T0 + 1);
+      expect(clock.nowMs()).toBe(T0 * 60_000 + 60_000);
+    }
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('resyncs to the server and never runs backwards', () => {
+    let mono = 0;
+    const clock = new ServerClock(T0 * 60_000, () => mono);
+    mono += 5 * 60_000;
+    expect(clock.nowMinute()).toBe(T0 + 5);
+    clock.resync(T0 * 60_000 + 3 * 60_000); // the server says it is earlier than we thought
+    expect(clock.nowMinute()).toBe(T0 + 5);
+    mono += 3 * 60_000;
+    expect(clock.nowMinute()).toBe(T0 + 6);
+  });
+
+  it('the colony minute and state are the same whatever the device clock says', async () => {
+    const run = async (deviceOffset: number) => {
+      const { make, srv } = setup();
+      const spy = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000 + deviceOffset);
+      try {
+        const session = make();
+        let state = await session.open();
+        const minute = Math.max(state.minute, session.clock.nowMinute());
+        state = applyAction(state, { type: 'autoAssign' }, minute).state;
+        session.record({ type: 'autoAssign' }, minute);
+        const r = await session.flush(() => state, true);
+        return {
+          minute: session.clock.nowMinute(),
+          state: serializeColony(r.adopted ?? simulate(state, session.clock.nowMinute()).state),
+          stored: srv.row?.state,
+        };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const base = await run(0);
+    expect(await run(86_400_000)).toEqual(base);
+    expect(await run(-86_400_000)).toEqual(base);
+  });
+});
+
+describe('ColonySession', () => {
+  it('opens a new colony from the server and takes its clock', async () => {
+    const { make, srv } = setup();
+    const session = make();
+    const state = await session.open();
+    expect(state.minute).toBe(T0);
+    expect(session.clock.nowMinute()).toBe(T0);
+    expect(srv.calls[0]).toEqual({ slot: 0, op: 'load' });
+    expect(session.offline).toBe(false);
+  });
+
+  it('flushes the outbox in order, acknowledges it and finds nothing to adopt', async () => {
+    const { make, srv, advance } = setup();
+    const session = make();
+    let state = await session.open();
+    advance(500 * 60_000); // the whole script happens in the past of the server's now
+    for (const a of scriptedLog(state, T0 + 1)) {
+      state = applyAction(state, a.action, Math.max(state.minute, a.minute)).state;
+      session.record(a.action, a.minute);
+    }
+    expect(session.pending).toBe(8);
+    const r = await session.flush(() => state);
+    expect(r).toMatchObject({ attempted: true, offline: false, rejected: [] });
+    expect(session.pending).toBe(0);
+    expect(srv.row?.seq).toBe(8);
+    // the client's own prediction already equals the server's replay
+    expect(r.adopted).toBeNull();
+  });
+
+  it('keeps the outbox when offline, backs off, retries and then catches up', async () => {
+    const { make, srv, advance, storage } = setup();
+    const session = make();
+    const state = await session.open();
+    srv.down = true;
+    session.record({ type: 'autoAssign' }, T0);
+    const down = await session.flush(() => state);
+    expect(down).toMatchObject({ attempted: true, offline: true });
+    expect(session.pending).toBe(1);
+    expect(storage.m.get('lastlight.colonysync.0.outbox')).toBeTruthy();
+    // backing off: no new attempt yet
+    const calls = srv.calls.length;
+    expect((await session.flush(() => state)).attempted).toBe(false);
+    expect(srv.calls.length).toBe(calls);
+    srv.down = false;
+    advance(BACKOFF_BASE_MS + 1);
+    const up = await session.flush(() => state);
+    expect(up).toMatchObject({ attempted: true, offline: false });
+    expect(session.pending).toBe(0);
+    expect(storage.m.has('lastlight.colonysync.0.outbox')).toBe(false);
+  });
+
+  it('survives a reload: the outbox and the cached colony come back, offline too', async () => {
+    const { make, srv } = setup();
+    const first = make();
+    let state = await first.open();
+    const log = scriptedLog(state, T0 + 1).slice(0, 3);
+    for (const a of log) {
+      state = applyAction(state, a.action, Math.max(state.minute, a.minute)).state;
+      first.record(a.action, a.minute);
+    }
+    // reload while the server is unreachable
+    srv.down = true;
+    const second = make();
+    expect(second.pending).toBe(3);
+    const restored = await second.open();
+    expect(second.offline).toBe(true);
+    expect(serializeColony(restored)).toBe(serializeColony(simulate(state, restored.minute).state));
+    // back online: the outbox goes out and the server ends up with the same colony
+    srv.down = false;
+    const r = await second.flush(() => restored, true);
+    expect(r.offline).toBe(false);
+    expect(srv.row?.seq).toBe(3);
+    expect(second.pending).toBe(0);
+  });
+
+  it('cannot start offline without a cached colony', async () => {
+    const { make, srv } = setup();
+    srv.down = true;
+    await expect(make().open()).rejects.toThrow('offline');
+  });
+
+  it('adopts the server state when it differs, with unacknowledged actions on top', async () => {
+    const { make, srv, advance } = setup();
+    const session = make();
+    let state = await session.open();
+    // another device (or a clamp) changed the server colony behind our back
+    const stored = JSON.parse(srv.row!.state) as ColonyState;
+    const moved = applyAction(stored, { type: 'dig' }, stored.minute);
+    stored.resources.alloys += 1000;
+    srv.row = { ...srv.row!, state: serializeColony(stored) };
+    expect(moved.ok).toBeDefined();
+    advance(60_000);
+    const minute = session.clock.nowMinute();
+    const action = { type: 'dig' as const };
+    state = applyAction(state, action, minute).state;
+    session.record(action, minute);
+    const r = await session.flush(() => state);
+    expect(r.adopted).not.toBeNull();
+    expect(r.adopted!.resources.alloys).toBeGreaterThan(state.resources.alloys);
+  });
+
+  it('shows rejected actions and drops them; drops a batch the server will never accept', async () => {
+    const { make, srv } = setup();
+    const session = make();
+    const state = await session.open();
+    session.record({ type: 'collect', roomId: 'nope' }, T0);
+    const r = await session.flush(() => state);
+    expect(r.rejected).toHaveLength(1);
+    expect(r.rejected[0]!.error).toMatch(/^colony\.error\./);
+    expect(r.rejected[0]!.action).toEqual({ type: 'collect', roomId: 'nope' });
+    expect(session.pending).toBe(0);
+
+    srv.fail = new FunctionCallError('bad action', 400);
+    session.record({ type: 'autoAssign' }, T0);
+    const bad = await session.flush(() => state);
+    expect(bad.offline).toBe(false);
+    expect(bad.rejected[0]!.error).toBe('bad_action');
+    expect(session.pending).toBe(0);
+  });
+
+  it('sends a heartbeat only when due', async () => {
+    const { make, srv, advance } = setup();
+    const session = make();
+    const state = await session.open();
+    const n = srv.calls.length;
+    expect((await session.flush(() => state)).attempted).toBe(false);
+    advance(5 * 60_000 + 1);
+    expect((await session.flush(() => state)).attempted).toBe(true);
+    expect(srv.calls.length).toBe(n + 1);
+    expect(srv.calls.at(-1)).toMatchObject({ op: 'actions', actions: [] });
+  });
+});

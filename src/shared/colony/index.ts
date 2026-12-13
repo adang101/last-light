@@ -14,3 +14,6 @@ export {
   moraleFactor,
   isStriking,
 } from './core';
+export { migrateColony, MIGRATIONS } from './migrate';
+export { MAX_BATCH, SyncError, minuteOf, parseSyncRequest, processSync, reconcile } from './sync';
+export type { ColonyRow, RejectedAction, SyncAction, SyncRequest, SyncResponse } from './sync';

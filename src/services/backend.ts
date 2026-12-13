@@ -79,18 +79,43 @@ export class LocalBackend implements Backend {
   }
 }
 
+export class FunctionCallError extends Error {
+  constructor(
+    message: string,
+    /** HTTP status, or undefined for a network failure or timeout. */
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
 /**
- * Supabase skeleton. Assumes (not yet created) an RPC `server_time() returns timestamptz` and a
- * table `saves(user_id uuid, slot int, version int, data jsonb, updated_at timestamptz)` with RLS
- * and a unique (user_id, slot). In-progress battles live in a second table, also not yet created:
- * `battles(user_id uuid, slot int, version int, data jsonb, updated_at timestamptz)` with RLS and a
- * unique (user_id, slot), so they never consume a campaign slot.
+ * Supabase backend. The schema lives in `supabase/migrations`: RPC `server_time()`, and the RLS tables
+ * `saves` and `battles` (user_id, slot, version, data, updated_at; unique (user_id, slot)). In-progress
+ * battles have their own table so they never consume a campaign slot. The colony is not stored here: it
+ * is owned by the `colony-sync` edge function (see `colonySync.ts`).
  */
 export class SupabaseBackend implements Backend {
   private readonly client: SupabaseClient;
 
   constructor(url: string, anonKey: string) {
     this.client = createClient(url, anonKey);
+  }
+
+  /**
+   * POST JSON to an edge function as the signed-in guest. Rejects with `FunctionCallError` (carrying the
+   * HTTP status when there was a response) on any failure.
+   */
+  async callFunction(name: string, body: unknown, timeoutMs = 15_000): Promise<unknown> {
+    const { data, error } = await this.client.functions.invoke(name, {
+      body: body as Record<string, unknown>,
+      timeout: timeoutMs,
+    });
+    if (error) {
+      const res = (error as { context?: unknown }).context;
+      throw new FunctionCallError(error.message, res instanceof Response ? res.status : undefined);
+    }
+    return data;
   }
 
   async getServerTime(): Promise<number> {
@@ -181,9 +206,13 @@ export class SupabaseBackend implements Backend {
   }
 }
 
-/** Supabase only when both env vars are set; otherwise localStorage. */
-export function createBackend(): Backend {
+/**
+ * Supabase when both env vars are set (`.env.production` sets them for production builds; dev uses
+ * `.env.local`), otherwise localStorage. `?backend=local` forces the local backend in any build.
+ */
+export function createBackend(search: string = globalThis.location?.search ?? ''): Backend {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
-  return url && key ? new SupabaseBackend(url, key) : new LocalBackend();
+  const forceLocal = new URLSearchParams(search).get('backend') === 'local';
+  return url && key && !forceLocal ? new SupabaseBackend(url, key) : new LocalBackend();
 }

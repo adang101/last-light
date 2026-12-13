@@ -10,8 +10,14 @@ import {
   COLONIST_H,
   COLONIST_VARIANTS,
   COLONIST_W,
+  LIFT_CAR_H,
+  LIFT_CAR_W,
+  LIFT_HEAD_H,
+  LIFT_W,
+  ROCK_VARIANTS,
   ROOM_PAD_TOP,
   ROOM_PAD_X,
+  SIDE_MARGIN_R,
   SLAB_H,
   colonyKeys,
 } from '../../src/game/colony/art';
@@ -33,8 +39,9 @@ function contractKeys(): string[] {
     }
   }
   for (const cells of [1, 2, 3]) keys.push(colonyKeys.construction(cells));
-  keys.push(colonyKeys.rock, colonyKeys.empty, colonyKeys.surface, colonyKeys.slab);
-  keys.push(colonyKeys.backdrop);
+  for (let v = 0; v < ROCK_VARIANTS; v++) keys.push(colonyKeys.rock(v));
+  keys.push(colonyKeys.empty, colonyKeys.surface, colonyKeys.slab, colonyKeys.backdrop);
+  keys.push(colonyKeys.liftShaft, colonyKeys.liftPit, colonyKeys.liftCar, colonyKeys.liftHead);
   for (const r of RESOURCE_IDS) keys.push(colonyKeys.tray(r));
   for (let v = 0; v < COLONIST_VARIANTS; v++) keys.push(colonyKeys.colonist(v));
   return keys;
@@ -75,11 +82,23 @@ describe('placeholder colony art', () => {
         expect([s.w, s.h]).toEqual([cells * CELL_W + 2 * ROOM_PAD_X, CELL_H + ROOM_PAD_TOP]);
       }
     }
-    expect(byKey.get(colonyKeys.rock)).toMatchObject({ w: CELL_W, h: CELL_H });
+    for (let v = 0; v < ROCK_VARIANTS; v++) {
+      expect(byKey.get(colonyKeys.rock(v))).toMatchObject({ w: CELL_W, h: CELL_H });
+    }
+    expect(byKey.get(colonyKeys.liftShaft)).toMatchObject({ w: LIFT_W, h: CELL_H + SLAB_H });
+    expect(byKey.get(colonyKeys.liftPit)).toMatchObject({ w: LIFT_W, h: SLAB_H });
+    expect(byKey.get(colonyKeys.liftCar)).toMatchObject({ w: LIFT_CAR_W, h: LIFT_CAR_H });
+    expect(byKey.get(colonyKeys.liftHead)).toMatchObject({
+      w: LIFT_W,
+      h: LIFT_HEAD_H,
+    });
     expect(byKey.get(colonyKeys.empty)).toMatchObject({ w: CELL_W, h: CELL_H });
     expect(byKey.get(colonyKeys.surface)).toMatchObject({ w: CELL_W, h: CELL_H });
     expect(byKey.get(colonyKeys.slab)).toMatchObject({ w: CELL_W, h: SLAB_H });
-    expect(byKey.get(colonyKeys.backdrop)).toMatchObject({ w: GRID_WIDTH * CELL_W, h: BACKDROP_H });
+    expect(byKey.get(colonyKeys.backdrop)).toMatchObject({
+      w: LIFT_W + GRID_WIDTH * CELL_W + SIDE_MARGIN_R,
+      h: BACKDROP_H + CELL_H,
+    });
     const sheet = byKey.get(colonyKeys.colonist(0))!;
     expect(sheet.h).toBe(COLONIST_H);
     expect(sheet.w).toBe(COLONIST_W * colonistFrameNames().length);

@@ -1,7 +1,7 @@
 /**
  * The colony's time source. The rules only ever see whole minutes, and the game must never trust the
  * device clock for timers (bible: "Time and offline progress"), so everything goes through this seam.
- * M2b replaces `DeviceClock` with the server-offset clock; nothing else changes.
+ * `ServerClock` (server time plus a monotonic offset) is what the game uses; `DeviceClock` stays for tests.
  */
 export interface ColonyClock {
   /** Whole minutes of colony time (`Math.floor(serverMs / 60_000)`). */
@@ -10,7 +10,40 @@ export interface ColonyClock {
 
 const MS_PER_MINUTE = 60_000;
 
-/** Minutes from the device clock. Stand-in until the server clock lands (M2b). */
+/**
+ * The colony's clock: the server's time at the last sync plus the monotonic time elapsed since. It never
+ * reads `Date.now`, so changing the device clock changes nothing. It never runs backwards, and resyncs on
+ * every sync response (a response arrives after the server stamped it, so the clock lags by the latency
+ * and is never ahead of the server).
+ */
+export class ServerClock implements ColonyClock {
+  private anchorServerMs = 0;
+  private anchorMono = 0;
+  private last = Number.NEGATIVE_INFINITY;
+
+  constructor(
+    serverMs: number,
+    private readonly mono: () => number = () => performance.now(),
+  ) {
+    this.resync(serverMs);
+  }
+
+  resync(serverMs: number): void {
+    this.anchorServerMs = serverMs;
+    this.anchorMono = this.mono();
+  }
+
+  nowMs(): number {
+    return this.anchorServerMs + (this.mono() - this.anchorMono);
+  }
+
+  nowMinute(): number {
+    this.last = Math.max(this.last, Math.floor(this.nowMs() / MS_PER_MINUTE));
+    return this.last;
+  }
+}
+
+/** Minutes from the device clock. Only for tests and the local dev backend's first fallback. */
 export class DeviceClock implements ColonyClock {
   constructor(private readonly nowMs: () => number = Date.now) {}
 

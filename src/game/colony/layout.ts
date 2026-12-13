@@ -4,7 +4,20 @@
  * pixels: x grows right, y grows down, y 0 is the top of the backdrop.
  */
 import { GRID_WIDTH, MAX_LAYERS } from '../../data/colony/balance';
-import { BACKDROP_H, CELL_H, CELL_W, COLONIST_H, ROOM_PAD_TOP, ROOM_PAD_X, SLAB_H } from './art';
+import {
+  BACKDROP_H,
+  BAY_INSET,
+  CELL_H,
+  CELL_W,
+  COLONIST_H,
+  GRID_X0,
+  LIFT_CAR_H,
+  LIFT_W,
+  ROOM_PAD_TOP,
+  ROOM_PAD_X,
+  SIDE_MARGIN_R,
+  SLAB_H,
+} from './art';
 
 export interface Rect {
   x: number;
@@ -17,7 +30,10 @@ export interface Rect {
 export const LAYER_PITCH = CELL_H + SLAB_H;
 /** Solid rock below the deepest layer. */
 export const BOTTOM_MARGIN = 60;
-export const WORLD_W = GRID_WIDTH * CELL_W;
+/** Width of the 10-cell grid. */
+export const GRID_W = GRID_WIDTH * CELL_W;
+/** The lift column, the grid and the rock margin on the right. */
+export const WORLD_W = LIFT_W + GRID_W + SIDE_MARGIN_R;
 export const WORLD_H = BACKDROP_H + MAX_LAYERS * LAYER_PITCH + CELL_H + BOTTOM_MARGIN;
 
 /** The 3 snapping zoom levels (bible: "Perspective, camera and controls"). */
@@ -30,7 +46,7 @@ export function layerTop(layer: number): number {
 
 /** The cell area of one grid cell. */
 export function cellRect(layer: number, x: number): Rect {
-  return { x: x * CELL_W, y: layerTop(layer), w: CELL_W, h: CELL_H };
+  return { x: GRID_X0 + x * CELL_W, y: layerTop(layer), w: CELL_W, h: CELL_H };
 }
 
 interface Footprint {
@@ -41,7 +57,7 @@ interface Footprint {
 
 /** The cell area a room occupies. */
 export function roomRect(r: Footprint): Rect {
-  return { x: r.x * CELL_W, y: layerTop(r.layer), w: r.cells * CELL_W, h: CELL_H };
+  return { x: GRID_X0 + r.x * CELL_W, y: layerTop(r.layer), w: r.cells * CELL_W, h: CELL_H };
 }
 
 /** Where a room texture is drawn: the cell area plus the art's padding (see ROOM_PAD_X in art.ts). */
@@ -57,7 +73,7 @@ export function roomArtRect(r: Footprint): Rect {
 
 /** The rock slab below a layer (between it and the next). */
 export function slabRect(layer: number, x: number): Rect {
-  return { x: x * CELL_W, y: layerTop(layer) + CELL_H, w: CELL_W, h: SLAB_H };
+  return { x: GRID_X0 + x * CELL_W, y: layerTop(layer) + CELL_H, w: CELL_W, h: SLAB_H };
 }
 
 /** The y where colonists' feet rest in a layer, `depth` (0..1) pixels-band back from the front edge. */
@@ -65,13 +81,37 @@ export function floorY(layer: number, depth = 0): number {
   return layerTop(layer) + CELL_H - 8 - depth * 14;
 }
 
-/** Grid cell under a world point, or null on a slab, the backdrop or outside the grid. */
+/** The lift shaft's column on one layer (scenery: it is never a cell). */
+export function liftRect(layer: number): Rect {
+  return { x: 0, y: layerTop(layer), w: LIFT_W, h: CELL_H };
+}
+
+/** World y of the lift car's top when it stands at a layer, so its floor meets that layer's floor. */
+export function liftStopY(layer: number): number {
+  return layerTop(layer) + CELL_H - LIFT_CAR_H;
+}
+
+/** World x of the lift car's left edge, centred in the shaft. */
+export function liftCarX(carW: number): number {
+  return (LIFT_W - carW) / 2;
+}
+
+/** The x where colonists wait for and board the lift. */
+export const LIFT_BOARD_X = LIFT_W / 2;
+
+/** x of a room's bulkhead door at its left or right end (BAY_INSET in from the cell area's edge). */
+export function doorX(r: Footprint, side: 'left' | 'right'): number {
+  const c = roomRect(r);
+  return side === 'left' ? c.x + BAY_INSET : c.x + c.w - BAY_INSET;
+}
+
+/** Grid cell under a world point, or null on a slab, the backdrop, the lift or the side margin. */
 export function cellAt(wx: number, wy: number): { layer: number; x: number } | null {
-  if (wx < 0 || wx >= WORLD_W || wy < BACKDROP_H) return null;
+  if (wx < GRID_X0 || wx >= GRID_X0 + GRID_W || wy < BACKDROP_H) return null;
   const rel = wy - BACKDROP_H;
   const layer = Math.floor(rel / LAYER_PITCH);
   if (layer > MAX_LAYERS || rel - layer * LAYER_PITCH >= CELL_H) return null;
-  return { layer, x: Math.floor(wx / CELL_W) };
+  return { layer, x: Math.floor((wx - GRID_X0) / CELL_W) };
 }
 
 /** Smallest rectangle (in CSS pixels on screen) the world is shown in, between the bars and panels. */

@@ -2,8 +2,11 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { onLocaleChange } from '../../i18n';
 import { DIG_MINUTES_PER_LAYER, GRID_WIDTH, MAX_LAYERS } from '../../data/colony/balance';
+import { hash2 } from '../art/draw';
 import { type Backend, createBackend } from '../../services/backend';
-import { applyAction, createColony, simulate } from '../../shared/colony';
+import { ColonySession, FLUSH_MS } from '../../services/colonySession';
+import { createColonySync } from '../../services/colonySync';
+import { applyAction, simulate } from '../../shared/colony';
 import type {
   ColonyAction,
   ColonyErrorKey,
@@ -17,15 +20,36 @@ import { getRoomDef } from '../../data/colony/rooms';
 import { getReduceMotion } from '../settings';
 import { BACKEND_KEY } from '../scenes/BootScene';
 import { setBackdropCanvas } from '../ui/backdrop';
+import { HoloRect } from '../ui/holo';
 import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY } from '../ui/theme';
-import { CELL_H, CELL_W, COLONIST_H, COLONIST_W, colonistVariant, colonyKeys } from './art';
+import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import {
+  BAY_INSET,
+  CELL_H,
+  CELL_W,
+  COLONIST_H,
+  COLONIST_W,
+  GRID_X0,
+  LIFT_CAR_H,
+  LIFT_CAR_W,
+  LIFT_HEAD_H,
+  LIFT_W,
+  SIDE_MARGIN_R,
+  SLAB_H,
+  colonistVariant,
+  colonyKeys,
+  rockVariant,
+} from './art';
 import { chooseColonyArt, loadColonyArt } from './artSource';
 import { createColonyClock } from './clock';
 import type { ColonyClock } from './clock';
 import { planActors } from './colonyActors';
 import type { ActorPlan } from './colonyActors';
-import { loadColony, saveColony } from './colonySave';
+import { COMMUTE_WALK_SPEED, LiftCar, commuteMode, planCommute } from './commute';
+import type { Spot, Step } from './commute';
+import { COLONY_SLOT } from './colonySave';
+import { roomStatuses, signText } from './roomStatus';
+import type { Light, RoomStatus } from './roomStatus';
 import {
   colonistRows,
   constructionProgress,
@@ -35,11 +59,20 @@ import {
   roomRows,
   topBarModel,
 } from './colonyText';
-import { DetailPanel, EventLine, SIDE_PANEL_W, TAB_H, TabBar, TopBar } from './ColonyHud';
+import {
+  DetailPanel,
+  EventLine,
+  HUD_DEPTH,
+  SIDE_PANEL_W,
+  TAB_H,
+  TabBar,
+  TopBar,
+} from './ColonyHud';
 // --- M2d build half: imports
 import { BuildMenu } from './BuildMenu';
 import { ActionCluster, ModeBanner } from './ColonyControls';
 import { pickBuilder, pickSpot, validBuildSpots, validMoveSpots } from './buildPlan';
+import { tapHitsControl } from './interaction';
 import type { ColonyUiHost, Mode, PanelAction } from './interaction';
 import { colonistPanelActions } from './peopleActions';
 import { roomPanelActions } from './roomActions';
@@ -47,6 +80,9 @@ import { roomPanelActions } from './roomActions';
 import { PeopleUi } from './PeopleUi';
 import {
   DEFAULT_ZOOM_INDEX,
+  GRID_W,
+  LAYER_PITCH,
+  LIFT_BOARD_X,
   cellAt,
   WORLD_H,
   WORLD_W,
@@ -56,6 +92,8 @@ import {
   clampView,
   floorY,
   layerTop,
+  liftStopY,
+  worldToScreen,
   nearestZoomIndex,
   roomArtRect,
   roomRect,
@@ -68,7 +106,6 @@ import type { View, Viewport } from './layout';
 import { colonistFrameNames } from './placeholderArt';
 
 const SYNC_MS = 1000;
-const SAVE_MS = 10_000;
 const DRAG_THRESHOLD = 8;
 /** Long-press time before a colonist can be dragged onto a room. */
 const CARRY_MS = 350;
@@ -78,6 +115,23 @@ const WIDE_W = 820;
 const WHEEL_STEP = 50;
 const UI_POWEROFF_KEY = 'colony.ui.poweroff';
 const MAX_EVENTS = 500;
+/** Two taps this close in time and place are a double-tap. */
+const DOUBLE_TAP_MS = 380;
+const DOUBLE_TAP_PX = 40;
+/** Collect feedback: the "+N" rise and the tray icon's flight to its chip. */
+const COLLECT_FX_MS = 600;
+/** Below this zoom the sign plates drop their staffing pips. */
+const PIPS_MIN_ZOOM = 0.65;
+const AMBIENT_MS = 90;
+const LIGHT_COLOR: Record<Light, number> = { green: 0x6fd37a, amber: 0xe0a64a, red: 0xe05a4a };
+const RESOURCE_COLOR: Record<string, number> = {
+  rations: 0x9bb35c,
+  alloys: 0xb7c0c8,
+  data: 0x6fc4d8,
+  cryo: 0xa8dcff,
+};
+const SIGN_W = 140;
+const SIGN_H = 22;
 
 type Selection = { kind: 'room' | 'colonist'; id: string } | null;
 
@@ -91,6 +145,23 @@ interface RoomView {
   scaffoldKey: string;
   trayKey: string;
   dim: boolean;
+  /** The stencilled code and number on the sign plate; the plate itself is drawn in `drawSigns`. */
+  sign: Phaser.GameObjects.Text;
+  signText: string;
+}
+
+/** A colonist's trip to a new room (the rules already moved them; this is only what is shown). */
+interface Route {
+  steps: Step[];
+  i: number;
+  stage: 'walk' | 'wait' | 'ride' | 'fade';
+  /** Seat in the car while riding (0..3). */
+  slot: number;
+  /** Fade: ms into the fade out and in. */
+  t: number;
+  /** Where a faded colonist reappears, and whether they already have. */
+  to: { x: number; layer: number };
+  swapped: boolean;
 }
 
 interface Actor {
@@ -107,6 +178,9 @@ interface Actor {
   speed: number;
   seed: number;
   frame: string;
+  /** The layer the colonist is on now (the plan's layer except on a trip). */
+  layer: number;
+  route: Route | null;
 }
 
 const FRAMES: Record<'idle' | 'walk' | 'work', string[]> = {
@@ -132,6 +206,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private world!: Phaser.GameObjects.Container;
   private layerBg!: Phaser.GameObjects.Container;
   private layerRooms!: Phaser.GameObjects.Container;
+  private layerAmbient!: Phaser.GameObjects.Container;
   private layerActors!: Phaser.GameObjects.Container;
   private layerFx!: Phaser.GameObjects.Container;
   private cellImages: Phaser.GameObjects.Image[][] = [];
@@ -139,6 +214,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private roomViews = new Map<string, RoomView>();
   private actors = new Map<string, Actor>();
   private fx!: Phaser.GameObjects.Graphics;
+  private signG!: Phaser.GameObjects.Graphics;
+  private ambientG!: Phaser.GameObjects.Graphics;
+  private ambientAt = -1000;
+  private signsMini = false;
+  private statuses = new Map<string, RoomStatus>();
+  private lift = new LiftCar(0);
+  private carImg!: Phaser.GameObjects.Image;
+  private liftShaft: Phaser.GameObjects.Image[] = [];
+  private liftRock: Phaser.GameObjects.Image[] = [];
+  private liftSlab: Phaser.GameObjects.Image[] = [];
+  private liftPit!: Phaser.GameObjects.Image;
+  private idleHomes = new Map<string, string>();
+  private lastTap: { at: number; x: number; y: number; roomId: string } | null = null;
   private ring!: Phaser.GameObjects.Graphics;
   private digLabel!: Phaser.GameObjects.Text;
   private zone!: Phaser.GameObjects.Zone;
@@ -186,11 +274,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   } | null = null;
   private spotNotes: Phaser.GameObjects.Text[] = [];
   // --- end M2d build half: fields
-  private lastSave = -SAVE_MS;
-  private dirty = false;
+  private session!: ColonySession;
   private hiddenHandler = () => {
-    if (document.visibilityState === 'hidden') void this.persist();
-    else this.tick();
+    if (document.visibilityState === 'hidden') void this.flush();
+    else {
+      this.tick();
+      void this.flush(true);
+    }
   };
 
   constructor() {
@@ -220,12 +310,27 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private async start(): Promise<void> {
     this.backend = (this.registry.get(BACKEND_KEY) as Backend | undefined) ?? createBackend();
     const setup = createColonyClock(location.search, import.meta.env.DEV);
-    this.clock = setup.clock;
     this.speed = setup.speed;
-    const saved = await loadColony(this.backend);
-    const now = this.clock.nowMinute();
-    this.state = saved ?? createColony(Math.floor(Math.random() * 0x7fffffff) + 1, now);
-    if (!saved) this.dirty = true;
+    this.session = new ColonySession({
+      sync: createColonySync(this.backend),
+      slot: COLONY_SLOT,
+      storage: localStorage,
+      signIn: () => this.backend.signInGuest(),
+    });
+    // The first load needs the server (or a cached colony from an earlier visit); retry until it answers.
+    for (;;) {
+      try {
+        this.state = await this.session.open();
+        break;
+      } catch (err) {
+        console.warn('[colony] could not reach the server', err);
+        this.loadingLabel?.setText(t('ui.colony.sync.need_connection'));
+        await new Promise((r) => setTimeout(r, 3000));
+        if (!this.alive) return;
+      }
+    }
+    // ?colonySpeed (dev) is a throwaway run on its own clock; otherwise the server clock rules.
+    this.clock = this.speed > 1 ? setup.clock : this.session.clock;
     const webgl = this.game.renderer.type === Phaser.WEBGL;
     const source = await chooseColonyArt({ webgl, search: location.search });
     await loadColonyArt(this, DPR, source);
@@ -242,6 +347,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.frameColony();
     this.applyView();
     this.time.addEvent({ delay: SYNC_MS, loop: true, callback: () => this.tick() });
+    this.time.addEvent({ delay: FLUSH_MS, loop: true, callback: () => void this.flush() });
     document.addEventListener('visibilitychange', this.hiddenHandler);
     window.addEventListener('pagehide', this.hiddenHandler);
     this.scale.on('resize', this.layout, this);
@@ -249,7 +355,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.topBar.refreshText();
       this.tabBar.refreshText();
       this.people.list.refreshText();
-      this.refreshHud();
+      this.sync(false);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     if (import.meta.env.DEV) this.installDebugHook();
@@ -258,13 +364,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** First view: phones start zoomed out; both centre on the rooms the colony has built. */
   private frameColony(): void {
     this.zoomIndex = this.viewport.w < 600 ? 0 : DEFAULT_ZOOM_INDEX;
-    let x0 = WORLD_W;
+    let x0 = 0;
     let x1 = 0;
     let y0 = WORLD_H;
     let y1 = 0;
     for (const room of this.state.rooms) {
       const r = roomRect(room);
-      x0 = Math.min(x0, r.x);
       x1 = Math.max(x1, r.x + r.w);
       y0 = Math.min(y0, r.y);
       y1 = Math.max(y1, r.y + r.h);
@@ -282,7 +387,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     document.removeEventListener('visibilitychange', this.hiddenHandler);
     window.removeEventListener('pagehide', this.hiddenHandler);
     this.scale.off('resize', this.layout, this);
-    if (this.ready) void this.persist();
+    if (this.ready) void this.flush();
     this.ready = false;
     this.roomViews.clear();
     this.actors.clear();
@@ -336,34 +441,95 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   // --- world -------------------------------------------------------------------------------------------
+  /** A rock (or other cell) tile at a world rect, showing only the top-left `w` x `h` of the texture. */
+  private tile(key: string, x: number, y: number, w: number, h: number, cw = CELL_W, ch = CELL_H) {
+    const img = this.add.image(x, y, key).setOrigin(0, 0).setDisplaySize(cw, ch);
+    this.cropTile(img, w, h, cw, ch);
+    return img;
+  }
+
+  private cropTile(img: Phaser.GameObjects.Image, w: number, h: number, cw = CELL_W, ch = CELL_H) {
+    if (w >= cw && h >= ch) img.setCrop();
+    else img.setCrop(0, 0, (w * img.width) / cw, (h * img.height) / ch);
+  }
+
   private buildWorld(): void {
     this.world = this.add.container(0, 0);
     this.layerBg = this.add.container(0, 0);
     this.layerRooms = this.add.container(0, 0);
+    this.layerAmbient = this.add.container(0, 0);
     this.layerActors = this.add.container(0, 0);
     this.layerFx = this.add.container(0, 0);
-    this.world.add([this.layerBg, this.layerRooms, this.layerActors, this.layerFx]);
+    this.world.add([
+      this.layerBg,
+      this.layerRooms,
+      this.layerAmbient,
+      this.layerActors,
+      this.layerFx,
+    ]);
     const bg = this.add
       .image(0, 0, colonyKeys.backdrop)
       .setOrigin(0, 0)
-      .setDisplaySize(WORLD_W, layerTop(0));
-    // rock under the deepest layer
+      .setDisplaySize(WORLD_W, layerTop(0) + CELL_H);
+    const head = this.add
+      .image(0, layerTop(0) + CELL_H, colonyKeys.liftHead)
+      .setOrigin(0, 1)
+      .setDisplaySize(LIFT_W, LIFT_HEAD_H);
+    this.layerBg.add([bg, head]);
+    // rock under the deepest layer, across the whole width
     const floorTop = layerTop(MAX_LAYERS) + CELL_H;
-    const bedrock = this.add
-      .rectangle(0, floorTop, WORLD_W, WORLD_H - floorTop, 0x2b2824)
-      .setOrigin(0, 0);
-    this.layerBg.add([bg, bedrock]);
+    for (let x = 0, i = 0; x < WORLD_W; x += CELL_W, i++) {
+      const w = Math.min(CELL_W, WORLD_W - x);
+      this.layerBg.add(
+        this.tile(
+          colonyKeys.rock(rockVariant(MAX_LAYERS + 1, i)),
+          x,
+          floorTop,
+          w,
+          WORLD_H - floorTop,
+        ),
+      );
+    }
+    const marginX = GRID_X0 + GRID_W;
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {
       this.cellImages.push([]);
       this.cellKeys.push([]);
       for (let x = 0; x < GRID_WIDTH; x++) {
         const r = cellRect(layer, x);
-        const key = this.cellKey(layer);
+        const key = this.cellKey(layer, x);
         const img = this.add.image(r.x, r.y, key).setOrigin(0, 0).setDisplaySize(r.w, r.h);
         this.layerBg.add(img);
         this.cellImages[layer]!.push(img);
         this.cellKeys[layer]!.push(key);
       }
+      // the lift column: shaft while open, solid rock below the deepest open layer
+      const top = layerTop(layer);
+      const shaft = this.tile(
+        colonyKeys.liftShaft,
+        0,
+        top - SLAB_H,
+        LIFT_W,
+        LAYER_PITCH,
+        LIFT_W,
+        LAYER_PITCH,
+      );
+      const rock = this.tile(colonyKeys.rock(rockVariant(layer, -1)), 0, top, LIFT_W, CELL_H);
+      this.liftShaft.push(shaft);
+      this.liftRock.push(rock);
+      this.layerBg.add([rock, shaft]);
+      if (layer === 0) this.layerBg.add(this.tile(colonyKeys.surface, 0, top, LIFT_W, CELL_H));
+      // the rock margin to the right of the grid
+      this.layerBg.add(
+        layer === 0
+          ? this.tile(colonyKeys.surface, marginX, top, SIDE_MARGIN_R, CELL_H)
+          : this.tile(
+              colonyKeys.rock(rockVariant(layer, GRID_WIDTH)),
+              marginX,
+              top,
+              SIDE_MARGIN_R,
+              CELL_H,
+            ),
+      );
       if (layer < MAX_LAYERS) {
         for (let x = 0; x < GRID_WIDTH; x++) {
           const s = slabRect(layer, x);
@@ -371,9 +537,27 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
             this.add.image(s.x, s.y, colonyKeys.slab).setOrigin(0, 0).setDisplaySize(s.w, s.h),
           );
         }
+        this.layerBg.add(
+          this.tile(colonyKeys.slab, marginX, top + CELL_H, SIDE_MARGIN_R, SLAB_H, CELL_W, SLAB_H),
+        );
+        const slab = this.tile(colonyKeys.slab, 0, top + CELL_H, LIFT_W, SLAB_H, CELL_W, SLAB_H);
+        this.liftSlab.push(slab);
+        this.layerBg.add(slab);
       }
     }
+    this.liftPit = this.add
+      .image(0, 0, colonyKeys.liftPit)
+      .setOrigin(0, 0)
+      .setDisplaySize(LIFT_W, SLAB_H);
+    this.layerBg.add(this.liftPit);
+    this.carImg = this.add
+      .image((LIFT_W - LIFT_CAR_W) / 2, liftStopY(0), colonyKeys.liftCar)
+      .setOrigin(0, 0)
+      .setDisplaySize(LIFT_CAR_W, LIFT_CAR_H);
+    this.layerRooms.add(this.carImg);
     this.fx = this.add.graphics();
+    this.signG = this.add.graphics();
+    this.ambientG = this.add.graphics();
     this.ring = this.add.graphics();
     this.digLabel = this.add
       .text(0, 0, '', {
@@ -384,24 +568,38 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       })
       .setOrigin(0.5)
       .setResolution(DPR * 1.25);
-    this.layerFx.add([this.fx, this.digLabel]);
+    this.layerFx.add([this.fx, this.signG, this.digLabel]);
+    this.layerAmbient.add(this.ambientG);
     this.layerActors.add(this.ring);
   }
 
-  private cellKey(layer: number): string {
+  /** Cell texture: the surface strip, an open (excavated) cell, or one of the rock variants. */
+  private cellKey(layer: number, x: number): string {
     if (layer === 0) return colonyKeys.surface;
-    return layer <= this.state.layersOpen ? colonyKeys.empty : colonyKeys.rock;
+    return layer <= this.state.layersOpen
+      ? colonyKeys.empty
+      : colonyKeys.rock(rockVariant(layer, x));
   }
 
   private syncCells(): void {
+    const open = this.state.layersOpen;
     for (let layer = 1; layer <= MAX_LAYERS; layer++) {
-      const key = this.cellKey(layer);
       for (let x = 0; x < GRID_WIDTH; x++) {
+        const key = this.cellKey(layer, x);
         if (this.cellKeys[layer]![x] === key) continue;
         this.cellKeys[layer]![x] = key;
         this.cellImages[layer]![x]!.setTexture(key).setDisplaySize(CELL_W, CELL_H);
       }
     }
+    // the lift shaft reaches the deepest open layer; its pit sits under that layer
+    for (let layer = 0; layer <= MAX_LAYERS; layer++) {
+      const isOpen = layer <= open;
+      // storeys are underground only (the surface row's lift column is open air under the tower)
+      this.liftShaft[layer]!.setVisible(isOpen && layer >= 1);
+      this.liftRock[layer]!.setVisible(!isOpen);
+      this.liftSlab[layer]?.setVisible(layer > open);
+    }
+    this.liftPit.setPosition(0, layerTop(open) + CELL_H);
   }
 
   private syncRooms(): void {
@@ -423,9 +621,20 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           scaffoldKey: colonyKeys.construction(room.cells),
           trayKey: colonyKeys.tray('rations'),
           dim: false,
+          sign: this.add
+            .text(0, 0, '', {
+              fontFamily: FONT_MONO,
+              fontSize: '13px',
+              fontStyle: 'bold',
+              color: '#e8e2c8',
+            })
+            .setOrigin(0, 0.5)
+            .setResolution(DPR * 1.5),
+          signText: '',
         };
         v.tray.setScale(1 / DPR).setVisible(false);
         this.layerRooms.add([v.img, v.scaffold, v.glyph, v.tray]);
+        this.layerFx.add(v.sign);
         this.roomViews.set(room.id, v);
       }
       if (v.key !== key) {
@@ -462,6 +671,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         v.tray.setPosition(rect.x + rect.w / 2, v.trayBase);
       }
       v.tray.setVisible(hasTray);
+      // sign plate text (the plate and pips are drawn by `drawSigns`)
+      const status = this.statuses.get(room.id);
+      const rectTop = rect.y + 3 + SIGN_H / 2;
+      v.sign.setVisible(status !== undefined);
+      if (status) {
+        const label = signText(t(`ui.colony.sign.${room.type}`), status.number);
+        if (label !== v.signText) {
+          v.signText = label;
+          v.sign.setText(label);
+        }
+        v.sign.setPosition(rect.x + rect.w / 2 - SIGN_W / 2 + 21, rectTop);
+      }
     }
     for (const [id, v] of this.roomViews) {
       if (seen.has(id)) continue;
@@ -469,12 +690,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       v.scaffold.destroy();
       v.glyph.destroy();
       v.tray.destroy();
+      v.sign.destroy();
       this.roomViews.delete(id);
     }
   }
 
   private syncActors(): void {
-    const plans = planActors(this.state);
+    const plans = planActors(this.state, this.idleHomes);
+    this.idleHomes = new Map();
+    for (const c of this.state.colonists) {
+      const home = plans.get(c.id)?.roomId;
+      if (c.roomId === null && home) this.idleHomes.set(c.id, home);
+    }
     const frame0 = FRAMES.idle[0]!;
     for (const c of this.state.colonists) {
       const plan = plans.get(c.id)!;
@@ -502,6 +729,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           speed: 26 + u(7) * 16,
           seed: Math.floor(u(9) * 10_000),
           frame: frame0,
+          layer: plan.layer,
+          route: null,
         };
         img.setPosition(x, y);
         this.layerActors.add(img);
@@ -509,6 +738,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       } else {
         const moved = a.plan.layer !== plan.layer || a.plan.roomId !== plan.roomId;
         a.plan = plan;
+        if (a.route) {
+          // on a trip already: a new destination re-plans from where they are (unless in the car)
+          if (moved && a.route.stage !== 'ride') this.startCommute(a, true);
+          continue;
+        }
+        if (moved && !getReduceMotion() && this.ready && this.commuteOk(a)) {
+          this.startCommute(a, true);
+          if (a.route) continue;
+        }
+        a.layer = plan.layer;
         a.y = y;
         if (moved || a.x < plan.x0 || a.x > plan.x1) {
           a.x = Math.min(plan.x1, Math.max(plan.x0, moved ? (plan.x0 + plan.x1) / 2 : a.x));
@@ -521,9 +760,157 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     for (const [id, a] of this.actors) {
       if (this.state.colonists.some((c) => c.id === id)) continue;
+      this.lift.cancel(id);
       a.img.destroy();
       this.actors.delete(id);
     }
+  }
+
+  /** Trips are only shown for a colonist who is standing in the colony (not being dragged). */
+  private commuteOk(a: Actor): boolean {
+    return !(this.carry?.active && this.carry.id === a.id);
+  }
+
+  private roomAtWorld(layer: number, x: number): Room | undefined {
+    return this.state.rooms.find((r) => {
+      if (r.layer !== layer) return false;
+      const rr = roomRect(r);
+      return x >= rr.x && x < rr.x + rr.w;
+    });
+  }
+
+  /**
+   * Start (or re-plan) a colonist's trip from where they stand to their plan's room: walking to the door,
+   * along to the lift, riding, walking in. Past CROWD_LIMIT trips at once the extras just fade into place.
+   */
+  private startCommute(a: Actor, allowFade: boolean): void {
+    const plan = a.plan;
+    this.lift.cancel(a.id);
+    const target = this.state.rooms.find((r) => r.id === plan.roomId) ?? null;
+    const tx = plan.x0 + (plan.x1 - plan.x0) * (0.25 + 0.5 * Math.random());
+    const to: Spot = { layer: plan.layer, x: tx, room: target };
+    const from: Spot = {
+      layer: a.layer,
+      x: a.x,
+      room: this.roomAtWorld(a.layer, a.x) ?? null,
+    };
+    a.route = null;
+    a.phase = 'stand';
+    const steps = planCommute(from, to);
+    if (steps.length === 0) {
+      a.x = tx;
+      a.layer = plan.layer;
+      a.y = floorY(plan.layer, plan.depth);
+      a.img.setPosition(a.x, a.y);
+      return;
+    }
+    let travelling = 0;
+    for (const o of this.actors.values())
+      if (o !== a && o.route && o.route.stage !== 'fade') travelling++;
+    const fade = allowFade && commuteMode(travelling) === 'fade';
+    a.route = {
+      steps,
+      i: 0,
+      stage: fade ? 'fade' : 'walk',
+      slot: 0,
+      t: 0,
+      to: { x: tx, layer: plan.layer },
+      swapped: false,
+    };
+    a.img.setAlpha(1);
+  }
+
+  private endRoute(a: Actor): void {
+    a.route = null;
+    a.layer = a.plan.layer;
+    a.y = floorY(a.layer, a.plan.depth);
+    a.x = Math.min(a.plan.x1, Math.max(a.plan.x0, a.x));
+    a.phase = 'stand';
+    a.tx = a.x;
+    a.timer = 1500 + Math.random() * 3000;
+    a.working = false;
+    a.img.setAlpha(1).setPosition(a.x, a.y);
+  }
+
+  /** One frame of a trip: walk, wait for the car, ride, or fade. */
+  private stepRoute(a: Actor, dt: number): void {
+    const r = a.route!;
+    if (r.stage === 'fade') {
+      const FADE = 180;
+      r.t += dt;
+      if (r.t >= FADE && !r.swapped) {
+        r.swapped = true;
+        a.layer = r.to.layer;
+        a.x = r.to.x;
+        a.y = floorY(a.layer, a.plan.depth);
+        a.img.setPosition(a.x, a.y);
+      }
+      if (r.t >= 2 * FADE) {
+        this.endRoute(a);
+        return;
+      }
+      a.img.setAlpha(r.t < FADE ? 1 - r.t / FADE : (r.t - FADE) / FADE);
+      return;
+    }
+    if (r.stage === 'walk') {
+      const step = r.steps[r.i];
+      if (!step) {
+        this.endRoute(a);
+        return;
+      }
+      if (step.kind === 'ride') {
+        r.stage = 'wait';
+        this.lift.request(a.id, step.from, step.to);
+        return;
+      }
+      const dx = step.x - a.x;
+      const mv = (COMMUTE_WALK_SPEED * dt) / 1000;
+      if (Math.abs(dx) <= mv) {
+        a.x = step.x;
+        r.i++;
+        if (r.i >= r.steps.length) {
+          this.endRoute(a);
+          return;
+        }
+      } else {
+        a.x += Math.sign(dx) * mv;
+        a.dir = dx > 0 ? 1 : -1;
+      }
+      a.y = floorY(a.layer, a.plan.depth);
+    }
+    if (r.stage === 'ride') this.seatRider(a);
+    a.img.setPosition(a.x, a.y);
+  }
+
+  /** Put a rider in the car at its current height. */
+  private seatRider(a: Actor): void {
+    const k = Math.max(0, this.lift.riders().indexOf(a.id));
+    const top = liftStopY(0) + this.lift.pos * LAYER_PITCH;
+    a.x = LIFT_BOARD_X + (k - 1.5) * 14;
+    a.y = top + LIFT_CAR_H - 7 - (k % 2) * 4;
+  }
+
+  /** The car: move it and hand riders over at stops. */
+  private updateLift(dt: number): void {
+    for (const e of this.lift.update(dt)) {
+      const a = this.actors.get(e.id);
+      if (!a?.route) {
+        this.lift.cancel(e.id);
+        continue;
+      }
+      if (e.type === 'board') {
+        a.route.stage = 'ride';
+        a.layer = e.layer;
+      } else {
+        a.layer = e.layer;
+        a.x = LIFT_BOARD_X;
+        a.y = floorY(e.layer, a.plan.depth);
+        a.route = null;
+        this.startCommute(a, false);
+        if (!a.route) this.endRoute(a);
+      }
+    }
+    this.carImg.setY(liftStopY(0) + this.lift.pos * LAYER_PITCH);
   }
 
   private drawFx(): void {
@@ -541,13 +928,22 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const r = cellRect(dig.layer, 0);
       const total = DIG_MINUTES_PER_LAYER * dig.layer;
       const frac = Math.min(1, Math.max(0, 1 - dig.remaining / total));
-      g.fillStyle(0x05080d, 0.85).fillRect(0, r.y + CELL_H / 2 - 24, WORLD_W, 48);
-      g.fillStyle(COLORS.amber, 1).fillRect(20, r.y + CELL_H / 2 + 12, (WORLD_W - 40) * frac, 6);
+      // the band covers the grid (the lift column stays solid rock until the layer is open)
+      const gx = GRID_X0;
+      g.fillStyle(0x05080d, 0.85).fillRect(gx, r.y + CELL_H / 2 - 24, GRID_W, 48);
+      g.fillStyle(COLORS.amber, 1).fillRect(
+        gx + 20,
+        r.y + CELL_H / 2 + 12,
+        (GRID_W - 40) * frac,
+        6,
+      );
       this.digLabel
         .setText(t('ui.colony.digging', { layer: dig.layer, percent: Math.floor(frac * 100) }))
-        .setPosition(WORLD_W / 2, r.y + CELL_H / 2 - 6)
+        .setPosition(gx + GRID_W / 2, r.y + CELL_H / 2 - 6)
         .setVisible(true);
     } else this.digLabel.setVisible(false);
+    this.drawProduction(g);
+    this.drawSigns();
     const sel = this.selection;
     if (sel?.kind === 'room') {
       const room = this.state.rooms.find((r) => r.id === sel.id);
@@ -557,6 +953,53 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
     }
     this.drawModeGlow(g); // M2d build half
+  }
+
+  /** A slim bar along the floor edge of each producing room, filling toward a full tray. */
+  private drawProduction(g: Phaser.GameObjects.Graphics): void {
+    for (const room of this.state.rooms) {
+      const st = this.statuses.get(room.id);
+      if (!st || st.fill === null || !st.resource) continue;
+      const r = roomRect(room);
+      const x = r.x + BAY_INSET + 6;
+      const w = r.w - 2 * BAY_INSET - 12;
+      const y = r.y + CELL_H - 5;
+      g.fillStyle(0x05080d, 0.8).fillRect(x, y, w, 5);
+      if (st.fill > 0) {
+        g.fillStyle(
+          st.trayFull ? COLORS.amber : (RESOURCE_COLOR[st.resource] ?? COLORS.amber),
+          1,
+        ).fillRect(x + 1, y + 1, (w - 2) * st.fill, 3);
+      }
+    }
+  }
+
+  /** The sign plates: a dark plate, a status light and one pip per workstation (the code is a Text). */
+  private drawSigns(): void {
+    const g = this.signG;
+    g.clear();
+    for (const room of this.state.rooms) {
+      const st = this.statuses.get(room.id);
+      if (!st) continue;
+      const r = roomRect(room);
+      const px = r.x + r.w / 2 - SIGN_W / 2;
+      const py = r.y + 3;
+      g.fillStyle(0x0b0e12, 0.92).fillRect(px, py, SIGN_W, SIGN_H);
+      g.lineStyle(1, 0x8a929a, 0.7).strokeRect(px + 0.5, py + 0.5, SIGN_W - 1, SIGN_H - 1);
+      // stencil bars at the corners
+      g.fillStyle(0xc79a3a, 0.8)
+        .fillRect(px + 2, py + 2, 3, 3)
+        .fillRect(px + SIGN_W - 5, py + 2, 3, 3);
+      g.fillStyle(LIGHT_COLOR[st.light], 1).fillCircle(px + 11, py + SIGN_H / 2, 4.5);
+      g.lineStyle(1, 0x05080d, 0.8).strokeCircle(px + 11, py + SIGN_H / 2, 4.5);
+      if (this.signsMini) continue;
+      const shown = Math.min(6, st.pips.total);
+      for (let i = 0; i < shown; i++) {
+        const x = px + SIGN_W - 9 - (shown - i) * 8;
+        if (i < st.pips.staffed) g.fillStyle(0xf0e6c8, 1).fillRect(x, py + 6, 6, 10);
+        else g.lineStyle(1, 0x6b7078, 1).strokeRect(x + 0.5, py + 6.5, 5, 9);
+      }
+    }
   }
 
   // --- simulation --------------------------------------------------------------------------------------
@@ -572,11 +1015,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
       const last = result.events[result.events.length - 1];
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
-      this.dirty = true;
     }
     this.sync(false);
-    if (this.dirty && this.speed === 1 && this.time.now - this.lastSave >= SAVE_MS)
-      void this.persist();
   }
 
   /**
@@ -586,16 +1026,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
    */
   dispatch(action: ColonyAction): ColonyErrorKey | null {
     if (!this.ready) return null;
-    const res = applyAction(
-      this.state,
-      action,
-      Math.max(this.state.minute, this.clock.nowMinute()),
-    );
+    const minute = Math.max(this.state.minute, this.clock.nowMinute());
+    const res = applyAction(this.state, action, minute);
+    if (res.ok && this.speed === 1) this.session.record(action, minute);
+    if (res.ok && (action.type === 'collect' || action.type === 'collectAll')) {
+      this.collectFx(res.events); // before the sync hides the tray icons
+    }
     this.state = res.state;
     for (const e of res.events) this.eventLog.push(e);
     if (this.eventLog.length > MAX_EVENTS)
       this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
-    this.dirty = true;
     if (!res.ok) this.eventLine.show(t(res.error as string), this.time.now);
     else if (res.events.length > 0) {
       this.eventLine.show(eventText(res.events[res.events.length - 1]!, this.state), this.time.now);
@@ -604,20 +1044,87 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     return res.ok ? null : (res.error as ColonyErrorKey);
   }
 
-  private async persist(): Promise<void> {
-    if (this.speed > 1 || !this.dirty || !this.state) return;
-    this.dirty = false;
-    this.lastSave = this.time?.now ?? 0;
-    try {
-      await saveColony(this.backend, this.state);
-    } catch (err) {
-      this.dirty = true;
-      console.warn('[colony] could not save the colony', err);
+  /** "+N" pops above the room and the tray icon flies to its chip, which pulses (about 600 ms). */
+  private collectFx(events: readonly ColonyEvent[]): void {
+    if (getReduceMotion()) return;
+    let n = 0;
+    for (const e of events) {
+      if (e.type !== 'collected') continue;
+      const v = this.roomViews.get(e.roomId);
+      if (!v) continue;
+      const delay = Math.min(n++, 5) * 70;
+      const wx = v.tray.x;
+      const wy = v.tray.y;
+      const pop = this.add
+        .text(wx, wy - 6, t('ui.colony.view.collect_pop', { amount: e.amount }), {
+          fontFamily: FONT_DISPLAY,
+          fontSize: '26px',
+          fontStyle: 'bold',
+          color: COLORS.amberCss,
+          stroke: '#05080d',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5, 1)
+        .setResolution(DPR * 1.5);
+      this.layerFx.add(pop);
+      this.tweens.add({
+        targets: pop,
+        y: wy - 56,
+        alpha: 0,
+        delay,
+        duration: COLLECT_FX_MS,
+        ease: 'Quad.easeIn',
+        onComplete: () => pop.destroy(),
+      });
+      const chip = this.topBar.chipPoint(e.resource);
+      if (!chip) continue;
+      const from = worldToScreen(this.view, this.viewport, wx, wy - 14);
+      const icon = this.add
+        .image(from.x, from.y, colonyKeys.tray(e.resource))
+        .setScale(this.view.zoom / DPR)
+        .setDepth(HUD_DEPTH + 10);
+      this.tweens.add({
+        targets: icon,
+        x: chip.x,
+        y: chip.y,
+        scale: 0.55 / DPR,
+        delay,
+        duration: COLLECT_FX_MS,
+        ease: 'Cubic.easeIn',
+        onComplete: () => {
+          icon.destroy();
+          this.topBar.pulse(e.resource);
+        },
+      });
     }
+  }
+
+  /**
+   * Send the pending actions to the server (also the heartbeat). A different server state replaces ours
+   * (with anything still unacknowledged re-applied on top); refused actions show their error; a failed
+   * call keeps the outbox and shows Offline.
+   */
+  private async flush(force = false): Promise<void> {
+    if (this.speed > 1 || !this.session) return;
+    const result = await this.session.flush(() => this.state, force);
+    if (!this.alive || !this.ready || !result.attempted) return;
+    if (result.adopted) {
+      this.state = result.adopted;
+      this.sync(false);
+    }
+    const refused = result.rejected[result.rejected.length - 1];
+    if (refused) {
+      const key = refused.error.startsWith('colony.error.')
+        ? refused.error
+        : 'ui.colony.sync.rejected';
+      this.eventLine.show(t(key), this.time.now);
+    }
+    if (this.topBar.setOffline(result.offline)) this.layout();
   }
 
   /** Bring every drawn thing up to date with the colony state. */
   private sync(first: boolean): void {
+    this.statuses = roomStatuses(this.state);
     this.syncCells();
     this.syncRooms();
     this.syncActors();
@@ -740,6 +1247,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const v = this.view;
     const vp = this.viewport;
     this.world.setScale(v.zoom).setPosition(vp.x - v.scrollX * v.zoom, vp.y - v.scrollY * v.zoom);
+    const mini = v.zoom < PIPS_MIN_ZOOM;
+    if (mini !== this.signsMini) {
+      this.signsMini = mini;
+      if (this.signG && this.state) this.drawSigns();
+    }
   }
 
   private bindInput(): void {
@@ -865,6 +1377,22 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const wasDrag = this.dragging;
     this.dragStart = null;
     this.dragging = false;
+    if (
+      !started &&
+      !wasDrag &&
+      this.mode.kind === 'browse' &&
+      this.lastTap &&
+      !tapHitsControl(this.input.hitTestPointer(p), (o) => o === this.zone || o instanceof HoloRect)
+    ) {
+      // the first tap opened the bottom sheet: a second tap anywhere (even on the sheet) zooms
+      const last = this.lastTap;
+      const room = this.state.rooms.find((r) => r.id === last.roomId);
+      if (room && this.time.now - last.at <= DOUBLE_TAP_MS) {
+        this.lastTap = null;
+        this.toggleRoomZoom(room);
+      }
+      return;
+    }
     if (!started || wasDrag) return;
     const at = pointerXY(p);
     this.tap(at.x, at.y);
@@ -1006,11 +1534,46 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     const trayRoom = this.trayAt(sx, sy);
     if (trayRoom) {
+      this.lastTap = null;
       void this.dispatch({ type: 'collect', roomId: trayRoom });
       return;
     }
     // --- end M2d build half: tap by mode
-    this.select(this.hitTest(sx, sy));
+    // the first tap selects at once; a second tap close by in time and place zooms
+    const hit = this.hitTest(sx, sy);
+    const now = this.time.now;
+    const last = this.lastTap;
+    this.lastTap = null;
+    if (
+      last &&
+      now - last.at <= DOUBLE_TAP_MS &&
+      Math.hypot(sx - last.x, sy - last.y) <= DOUBLE_TAP_PX
+    ) {
+      const room = this.state.rooms.find((r) => r.id === last.roomId);
+      if (room) {
+        this.toggleRoomZoom(room);
+        return;
+      }
+    }
+    // a tap on a colonist counts for the room they stand in, so double-tapping a busy room works too
+    const tapped =
+      hit?.kind === 'room'
+        ? hit.id
+        : hit
+          ? this.roomAtWorld(this.actors.get(hit.id)?.layer ?? -1, this.actors.get(hit.id)?.x ?? -1)
+              ?.id
+          : undefined;
+    if (tapped) this.lastTap = { at: now, x: sx, y: sy, roomId: tapped };
+    this.select(hit);
+  }
+
+  /** Double-tap: zoom to the closest level centred on the room; at the closest level, back to the default. */
+  private toggleRoomZoom(room: Room): void {
+    const r = roomRect(room);
+    const closest = ZOOM_LEVELS.length - 1;
+    this.zoomIndex = this.zoomIndex === closest ? DEFAULT_ZOOM_INDEX : closest;
+    const zoomed = { ...this.goal, zoom: ZOOM_LEVELS[this.zoomIndex]! };
+    this.goal = centerOn(zoomed, this.viewport, r.x + r.w / 2, r.y + r.h / 2);
   }
 
   select(sel: Selection): void {
@@ -1288,6 +1851,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.easeView(dt);
     this.updateActors(dt, time);
     this.updateTrays(time);
+    this.updateAmbient(time);
     this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
   }
 
@@ -1325,6 +1889,40 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.applyView();
   }
 
+  /** Reactor glow and hydroponics lamp flicker: a few light overlays, redrawn about 11 times a second. */
+  private updateAmbient(time: number): void {
+    if (time - this.ambientAt < AMBIENT_MS) return;
+    this.ambientAt = time;
+    const g = this.ambientG;
+    g.clear();
+    const still = getReduceMotion();
+    let idx = 0;
+    for (const room of this.state.rooms) {
+      if (room.construction || !room.powered) continue;
+      const r = roomRect(room);
+      if (room.type === 'reactor') {
+        const k = still ? 0.5 : 0.5 + 0.5 * Math.sin(time / 900 + idx);
+        g.fillStyle(0xe8b04a, 0.025 + 0.075 * k).fillRect(
+          r.x + BAY_INSET,
+          r.y + 4,
+          r.w - 2 * BAY_INSET,
+          CELL_H - 18,
+        );
+      } else if (room.type === 'hydroponics') {
+        const bucket = Math.floor(time / 130);
+        const dip = !still && hash2(bucket, idx, 77) > 0.96;
+        const a = dip ? 0.01 : 0.1;
+        g.fillStyle(0xdfeab0, a).fillRect(
+          r.x + BAY_INSET + 4,
+          r.y + 10,
+          r.w - 2 * BAY_INSET - 8,
+          60,
+        );
+      }
+      idx++;
+    }
+  }
+
   private updateTrays(time: number): void {
     const still = getReduceMotion();
     for (const v of this.roomViews.values()) {
@@ -1337,10 +1935,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const still = getReduceMotion();
     const ring = this.ring;
     ring.clear();
+    this.updateLift(dt);
     for (const a of this.actors.values()) {
       if (this.carry?.active && this.carry.id === a.id) continue; // M2d people: carried
       const plan = a.plan;
-      if (a.phase === 'walk') {
+      if (a.route) this.stepRoute(a, dt);
+      else if (a.phase === 'walk') {
         const step = (a.speed * dt) / 1000;
         const dx = a.tx - a.x;
         if (Math.abs(dx) <= step) {
@@ -1366,7 +1966,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         }
       }
       let pose: 'idle' | 'walk' | 'work';
-      if (a.phase === 'walk') pose = 'walk';
+      if (a.route) pose = a.route.stage === 'walk' ? 'walk' : 'idle';
+      else if (a.phase === 'walk') pose = 'walk';
       else pose = a.working && plan.active ? 'work' : 'idle';
       const names = FRAMES[pose];
       const period = pose === 'walk' ? 130 : pose === 'work' ? 340 : 800;
@@ -1421,6 +2022,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           y: scene.viewport.y + (r.y + r.h * 0.4 - v.scrollY) * v.zoom,
         };
       },
+      /** Trips in progress: who, which stage, where. */
+      commuting() {
+        return [...scene.actors.values()]
+          .filter((a) => a.route)
+          .map((a) => ({ id: a.id, stage: a.route!.stage, layer: a.layer, x: a.x, y: a.y }));
+      },
+      lift: () => ({
+        pos: scene.lift.pos,
+        riders: scene.lift.riders(),
+        waiting: scene.lift.waitingCount(),
+      }),
       colonistPoint(id: string) {
         const a = scene.actors.get(id);
         if (!a) return null;

@@ -1,0 +1,76 @@
+// Edge function `colony-sync`: the server owns colony time. It authenticates the caller, loads their
+// colony, runs the shared rules (bundled into ../_shared/colony.js) and stores the result.
+// All logic lives in processSync; this file only does I/O.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { SyncError, parseSyncRequest, processSync } from '../_shared/colony.js';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, 'Content-Type': 'application/json' },
+  });
+
+Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  try {
+    const url = Deno.env.get('SUPABASE_URL')!;
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const caller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false },
+    });
+    const { data: auth, error: authError } = await caller.auth.getUser();
+    if (authError || !auth.user) return json({ error: 'not signed in' }, 401);
+    const userId = auth.user.id;
+
+    const request = parseSyncRequest(await req.json().catch(() => null));
+    const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+      auth: { persistSession: false },
+    });
+    const { data: stored, error: readError } = await db
+      .from('colonies')
+      .select('state, minute, seq, version, updated_at')
+      .eq('user_id', userId)
+      .eq('slot', request.slot)
+      .maybeSingle();
+    if (readError) throw readError;
+
+    const serverMs = Date.now();
+    const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
+    const { row, response } = processSync(stored ?? null, request, serverMs, seed);
+    const now = new Date(serverMs).toISOString();
+
+    if (stored) {
+      // Optimistic lock: a concurrent request that stored first makes this one fail with 409.
+      const { data: updated, error } = await db
+        .from('colonies')
+        .update({ ...row, updated_at: now })
+        .eq('user_id', userId)
+        .eq('slot', request.slot)
+        .eq('updated_at', stored.updated_at)
+        .select('id');
+      if (error) throw error;
+      if (!updated || updated.length === 0) return json({ error: 'conflict, retry' }, 409);
+    } else {
+      const { error } = await db
+        .from('colonies')
+        .insert({ ...row, user_id: userId, slot: request.slot, updated_at: now });
+      if (error) {
+        if (error.code === '23505') return json({ error: 'conflict, retry' }, 409);
+        throw error;
+      }
+    }
+    return json(response);
+  } catch (err) {
+    if (err instanceof SyncError) return json({ error: err.message }, err.status);
+    console.error('colony-sync failed', err);
+    return json({ error: 'internal error' }, 500);
+  }
+});

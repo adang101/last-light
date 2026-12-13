@@ -40,3 +40,11 @@ export interface ColonyUiHost {
   /** Select a room or colonist (opens its panel), or null to close the panel. */
   select(sel: { kind: 'room' | 'colonist'; id: string } | null): void;
 }
+
+/**
+ * True when a tap landed on a control: any interactive object under the pointer that is not the world's
+ * tap zone and not a passive panel background. A second tap on a control only runs its own action.
+ */
+export function tapHitsControl<T>(hits: readonly T[], isPassive: (o: T) => boolean): boolean {
+  return hits.some((o) => !isPassive(o));
+}

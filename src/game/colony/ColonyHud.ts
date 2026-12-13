@@ -44,6 +44,9 @@ interface Chip {
   label: Phaser.GameObjects.Text;
   value: Phaser.GameObjects.Text;
   shown: boolean;
+  /** Top-left of the chip as last laid out (screen CSS px). */
+  x: number;
+  y: number;
 }
 
 const CHIP_DEFS: { id: string; w: number }[] = [
@@ -54,6 +57,7 @@ const CHIP_DEFS: { id: string; w: number }[] = [
   { id: 'power', w: 92 },
   { id: 'pop', w: 112 },
   { id: 'hungry', w: 98 },
+  { id: 'sync', w: 84 },
 ];
 
 export class TopBar {
@@ -67,7 +71,7 @@ export class TopBar {
   height = 0;
 
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     onBack: () => void,
     /** Tapping the colonists chip opens the roster (M2d people). */
     private readonly onPop: () => void = () => {},
@@ -89,7 +93,7 @@ export class TopBar {
       const box = new HoloRect(scene, 'panel').setDepth(HUD_DEPTH + 1);
       const label = text(scene, FONT_DISPLAY, 12, COLORS.textDim).setDepth(HUD_DEPTH + 2);
       const value = text(scene, FONT_MONO, 13, COLORS.text, true).setDepth(HUD_DEPTH + 2);
-      this.chips.push({ id: def.id, w: def.w, box, label, value, shown: true });
+      this.chips.push({ id: def.id, w: def.w, box, label, value, shown: true, x: 0, y: 0 });
       this.objects.push(box, label, value);
       if (def.id === 'pop') {
         const popHit = scene.add
@@ -102,6 +106,7 @@ export class TopBar {
         this.objects.push(popHit);
       }
     }
+    this.chip('sync').shown = false;
     this.refreshText();
   }
 
@@ -141,6 +146,40 @@ export class TopBar {
     this.chip('pop').box.setVariant('button');
   }
 
+  /** The Offline chip: shown while the colony cannot reach the server. Returns true if it changed. */
+  setOffline(offline: boolean): boolean {
+    const c = this.chip('sync');
+    if (c.shown === offline) return false;
+    c.shown = offline;
+    this.set('sync', t('ui.colony.sync.label'), t('ui.colony.sync.offline'), true);
+    return true;
+  }
+
+  /** Screen centre of a resource's chip (null while it is hidden). */
+  chipPoint(id: string): { x: number; y: number } | null {
+    const c = this.chips.find((k) => k.id === id);
+    if (!c || !c.shown) return null;
+    return { x: c.x + c.w / 2, y: c.y + CHIP_H / 2 };
+  }
+
+  /** A short flash and swell of a chip: something just arrived in it. */
+  pulse(id: string): void {
+    const c = this.chips.find((k) => k.id === id);
+    if (!c || !c.shown) return;
+    const glow = this.scene.add
+      .rectangle(c.x + c.w / 2, c.y + CHIP_H / 2, c.w, CHIP_H, COLORS.amber, 0.55)
+      .setDepth(HUD_DEPTH + 4);
+    this.scene.tweens.add({
+      targets: glow,
+      alpha: 0,
+      scaleX: 1.18,
+      scaleY: 1.35,
+      duration: 360,
+      ease: 'Sine.easeOut',
+      onComplete: () => glow.destroy(),
+    });
+  }
+
   /** Flow the back button and chips over `w`; returns the bar height. */
   layout(w: number): number {
     const backW = 74;
@@ -164,6 +203,8 @@ export class TopBar {
         y += rowH + GAP;
       }
       c.box.setSize(c.w, rowH).setPosition(x, y);
+      c.x = x;
+      c.y = y;
       c.label.setPosition(x + 6, y + 4);
       c.value.setPosition(x + 6, y + 19);
       if (c.id === 'pop' && this.popHit) {

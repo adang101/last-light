@@ -1,0 +1,6 @@
+# Minimal Supabase CLI config. Only what the deploy needs; auth settings are managed in the dashboard.
+project_id = "sfmdvjwrkfdtmhdnyhlm"
+
+[functions.colony-sync]
+# The function authenticates the caller itself (auth.getUser), which also works with publishable keys.
+verify_jwt = false

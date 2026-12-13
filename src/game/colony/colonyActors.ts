@@ -5,8 +5,8 @@
 import { isStriking } from '../../shared/colony';
 import type { Colonist, ColonyState, Room } from '../../shared/colony';
 import { hash2 } from '../art/draw';
-import { COLONIST_W } from './art';
-import { WORLD_W, roomRect } from './layout';
+import { BAY_INSET, COLONIST_W, GRID_X0 } from './art';
+import { GRID_W, roomRect } from './layout';
 
 export interface ActorPlan {
   roomId: string | null;
@@ -22,9 +22,12 @@ export interface ActorPlan {
   wander: boolean;
 }
 
-const MARGIN = COLONIST_W / 2 + 6;
-/** Room types colonists without a job spend their time in. */
-const IDLE_HOMES: readonly Room['type'][] = ['command_bunker', 'quarters'];
+const MARGIN = COLONIST_W / 2 + 6 + BAY_INSET;
+/** Where colonists without a job hang out: Quarters and the Mess Hall first, then the Command Bunker. */
+const IDLE_PRIMARY: readonly Room['type'][] = ['quarters', 'mess_hall'];
+const IDLE_OVERFLOW: readonly Room['type'][] = ['command_bunker'];
+/** Idle colonists a cell holds before the next room is preferred. */
+export const IDLE_PER_CELL = 3;
 
 /** A stable 0..1 number per colonist and salt. */
 export function unit(id: string, salt: number): number {
@@ -38,18 +41,69 @@ function rangeIn(room: Room): { x0: number; x1: number } {
   return { x0: r.x + MARGIN, x1: r.x + r.w - MARGIN };
 }
 
+const standing = (r: Room) => !r.construction || r.construction.kind === 'upgrade';
+
+/**
+ * Which room each idle colonist hangs out in: spread over Quarters and the Mess Hall by free space, the
+ * Command Bunker once those are full. `prev` (the last assignment) keeps people where they are, so one
+ * more idle colonist does not shuffle everybody.
+ */
+export function assignIdleHomes(
+  state: ColonyState,
+  prev?: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const idle = state.colonists
+    .filter((c) => c.roomId === null)
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const out = new Map<string, string>();
+  const pool = (types: readonly Room['type'][]) =>
+    state.rooms
+      .filter((r) => types.includes(r.type) && standing(r))
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const primary = pool(IDLE_PRIMARY);
+  const overflow = pool(IDLE_OVERFLOW);
+  const all = [...primary, ...overflow];
+  if (all.length === 0) return out;
+  const load = new Map<string, number>(all.map((r) => [r.id, 0]));
+  const free = (r: Room) => r.cells * IDLE_PER_CELL - (load.get(r.id) as number);
+  const keep: string[] = [];
+  for (const c of idle) {
+    const home = prev?.get(c.id);
+    if (home !== undefined && load.has(home) && free(all.find((r) => r.id === home) as Room) > 0) {
+      out.set(c.id, home);
+      load.set(home, (load.get(home) as number) + 1);
+    } else keep.push(c.id);
+  }
+  const best = (rooms: Room[]): Room | undefined => {
+    let top: Room | undefined;
+    for (const r of rooms) if (free(r) > 0 && (!top || free(r) > free(top))) top = r;
+    return top;
+  };
+  for (const id of keep) {
+    let r = best(primary) ?? best(overflow);
+    if (!r) {
+      // everything is full: the room with the most space per cell
+      r = all.reduce((a, b) => (free(b) / b.cells > free(a) / a.cells ? b : a));
+    }
+    out.set(id, r.id);
+    load.set(r.id, (load.get(r.id) as number) + 1);
+  }
+  return out;
+}
+
 /** The plan of every colonist (keyed by colonist id). */
-export function planActors(state: ColonyState): Map<string, ActorPlan> {
+export function planActors(
+  state: ColonyState,
+  prevIdleHomes?: ReadonlyMap<string, string>,
+): Map<string, ActorPlan> {
   const rooms = new Map(state.rooms.map((r) => [r.id, r]));
-  const homes = state.rooms.filter(
-    (r) => IDLE_HOMES.includes(r.type) && (!r.construction || r.construction.kind === 'upgrade'),
-  );
+  const homes = assignIdleHomes(state, prevIdleHomes);
   const out = new Map<string, ActorPlan>();
   for (const c of state.colonists) out.set(c.id, planOne(c, rooms, homes));
   return out;
 }
 
-function planOne(c: Colonist, rooms: Map<string, Room>, homes: Room[]): ActorPlan {
+function planOne(c: Colonist, rooms: Map<string, Room>, homes: Map<string, string>): ActorPlan {
   const depth = unit(c.id, 1);
   const room = c.roomId ? rooms.get(c.roomId) : undefined;
   if (room && c.building) {
@@ -71,7 +125,8 @@ function planOne(c: Colonist, rooms: Map<string, Room>, homes: Room[]): ActorPla
     const working = !isStriking(c) && room.powered && !room.construction;
     return { roomId: room.id, layer: room.layer, x0, x1, depth, active: working, wander: true };
   }
-  const home = homes.length > 0 ? homes[Math.floor(unit(c.id, 3) * homes.length)]! : undefined;
+  const homeId = homes.get(c.id);
+  const home = homeId === undefined ? undefined : rooms.get(homeId);
   if (home) {
     const { x0, x1 } = rangeIn(home);
     return { roomId: home.id, layer: home.layer, x0, x1, depth, active: false, wander: true };
@@ -79,8 +134,8 @@ function planOne(c: Colonist, rooms: Map<string, Room>, homes: Room[]): ActorPla
   return {
     roomId: null,
     layer: 0,
-    x0: MARGIN,
-    x1: WORLD_W - MARGIN,
+    x0: GRID_X0 + MARGIN,
+    x1: GRID_X0 + GRID_W - MARGIN,
     depth,
     active: false,
     wander: true,

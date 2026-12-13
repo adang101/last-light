@@ -192,6 +192,33 @@ The main colony is a grid carved into the wall of Ashfall Canyon: one **surface 
 
 **Raids on the colony.** Raids hit the surface row first. Turrets and walls fight on their own, and colonists fight back with their Combat skill. You can drop a squad into the fight, or switch to a tactical defense battle. Damaged rooms stop working until repaired; fires spread one cell per minute until put out.
 
+**Colony look and feel.** The base reads like a military dig site: XCOM's cutaway "ant farm" and command-centre clarity, the hard-surface weight of a Halo-era military installation (in our own designs), and Fallout Shelter's busy, tappable rooms. It is never a row of glued-together boxes.
+
+- **Room spacing**
+  - Every room is a prefab module set into its own bay cut in the rock.
+  - Neighbouring rooms are separated by a band of reinforced rock with a steel bulkhead door, so each room reads as its own place. Merged cells of one room stay one continuous module.
+  - Layers sit on thick decks: rock with a steel I-beam and cable trays, about a third of a room's height.
+- **The lift**
+  - A lift shaft runs down the left side of the colony, outside the 10-cell grid, from a surface head-frame to the deepest open layer.
+  - Colonists ride the lift car between layers and walk through bulkhead doors along a layer. It is the colony's spine, like XCOM's central lift.
+  - The lift is scenery only. It costs nothing and takes no cell.
+- **Room shell**
+  - An angular gunmetal and olive bulkhead frame with chamfered top corners, a stencilled sign plate (type code and number, for example HAB-02), and a thin muted light strip in the room's family colour.
+  - Status lights: green when running, amber when idle or the tray is full, red when unpowered.
+  - Habitat rooms have warm sodium ceiling lights; industry and science rooms have cold white work lights.
+  - Tier 2 adds visible kit: more machines, armour plates, extra lights.
+  - Fixtures are real military and industrial objects in a worn state: bunks and lockers, a serving counter, a fusion core in a cage, grow racks under lamps, a drill rig, a holo-table, crates on pallets.
+- **Surface:** a fortified entrance with a blast door at the lift head, a comms mast, floodlights, sandbags and barriers, all set into the canyon rim.
+- **Rock:** layered strata in a few variants, with rock bolts and mesh around the bays. It keeps the restrained palette.
+- **Life and interactivity**
+  - Colonists walk to their new room when assigned, through doors and by lift; the rules change their job at once, and the walk is only shown.
+  - Idle colonists spread over Quarters and the Mess Hall instead of crowding one room.
+  - Each room shows its staffing (one pip per workstation) on its sign plate, and a slim progress bar that fills towards a full tray.
+  - Tapping a full tray pops a "+N" and flies the icon to its counter in the top bar.
+  - Double-tapping a room zooms in on it; double-tapping again zooms out.
+  - Reactor glow, lamps and machines animate cheaply.
+  - Speech bubbles and incidents arrive with events in M3.
+
 **Outposts.** Each claimed sector can hold an outpost: a small 4-cell base with one specialty (Mine, Farm, Relay, Fortress or Lab). Outposts are managed from the map in a simplified view, and they connect to the main colony by supply lines that raids can cut.
 
 ## Building catalog
@@ -1287,15 +1314,16 @@ M2 turns the colony into a playable idle loop: build rooms in the canyon cutaway
 | Slice | Scope | Gate: done when |
 | --- | --- | --- |
 | M2a Colony rules | `src/shared/colony`: state, data files for the 8 rooms, a seeded colonist generator (names and traits from string keys), the one-minute simulation and every action, all deterministic | Every rule in the table has a test. Simulating 8 hours in one jump equals 480 one-minute steps and any random split. A scripted idle colony runs 3 days without a deadlock (power, rations and morale always recover once the player acts) |
-| M2b Server time and sync | Backend `colonySync` for local and Supabase. Supabase schema for profiles and saves, an edge function running the shared rules, the server-offset clock, save versions and migrations, and guest sign-in | Moving the device clock by a day either way changes nothing (automated with a faked clock, then by hand on Supabase). The server's replay of the action log matches the client's state |
+| M2b Server time and sync | Backend `colonySync` for local and Supabase. Supabase schema for saves, battles and the server-owned colony (no separate profiles table: guest accounts are Supabase anonymous users), an edge function running the shared rules, the server-offset clock, save versions and migrations, and guest sign-in | Moving the device clock by a day either way changes nothing (automated with a faked clock, then by hand on Supabase). The server's replay of the action log matches the client's state |
 | M2c Cutaway view | Colony scene: side-on canyon wall with a slight 3/4 tilt, drag to pan, 3 zoom levels, portrait and wide layouts. Baked art for 8 rooms × 2 tiers, rock, unexcavated and surface cells, colonists idling and walking in their rooms, a top bar with resources, and tap-a-room detail | 60 fps on desktop and 30 fps on a mid-range phone. The look follows the art direction (restrained palette, colonists and UI stand out), and the screenshots are approved |
+| M2c2 Colony look and life | The rework in "Colony look and feel": room bays and bulkheads, thick decks, the lift, room shells and signs, surface entrance, rock variants, colonists commuting by lift, idle spread, staffing pips, progress bars, collect feedback and double-tap zoom. No rule changes | Screenshots approved at desktop and phone size; it still runs at the M2c frame-rate targets |
 | M2d Build and assign | Build menu with valid cells glowing, place, construction progress, merge, upgrade, move, demolish and dig. Colonist list and sheet (skills, traits, morale, job), drag or tap-tap assign, an Assign list sorted by fit, auto-assign and lock. Tray icons, tap to collect, and Collect all | Every core action takes at most two taps from the colony view, and works one-handed in portrait on a phone |
 | M2e Colony report | Opening the game after 10 minutes or more away shows a report: time away, what was produced and eaten, when trays filled up, builds finished, power shortages, hunger, morale changes and strikes, each with the time it happened | The milestone gate below |
 | M2f Flow and balance | Title, then the colony as home, with the skirmish still reachable. Map, Squads, Research and Ship tabs show as locked. Three save slots, string keys for every word, short first-time tips, and an economy balance pass driven by a scripted player | A new player keeps the colony fed, powered and growing for a day of three short sessions without help |
 
 **M2 gate.** Returning after 8 hours shows a correct colony report, matching the simulation to the unit. Changing the device clock changes nothing.
 
-**Needed from you for M2b.** Create a Supabase project and give its URL and anon key as build settings. Give a Supabase access token as a GitHub secret so the edge functions deploy from CI. Until then M2 runs on the local backend, and the clock gate can only be checked in tests.
+**Needed from you for M2b.** Done: the Supabase project exists, its schema is applied, the `colony-sync` edge function is deployed, and production builds read the public URL and publishable key from the committed `.env.production` (dev stays on the local backend unless `.env.local` sets them; `?backend=local` forces local). Still needed: a Supabase access token as the GitHub secret `SUPABASE_ACCESS_TOKEN`, so `.github/workflows/supabase.yml` can apply migrations and deploy the function from CI (until then it skips, and deploys are done by hand). The by-hand half of the clock gate (moving the phone's clock a day on the live game) is still yours to check.
 
 **Working with Claude**
 

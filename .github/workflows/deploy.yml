@@ -31,8 +31,8 @@ jobs:
         env:
           # Pages serves the repo at /last-light/. Override via a repository variable if needed.
           VITE_BASE: ${{ vars.VITE_BASE || '/last-light/' }}
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # The public Supabase URL and publishable key come from the committed .env.production. Do not
+          # set them here as empty values: an empty environment variable would override the file.
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

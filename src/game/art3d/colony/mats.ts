@@ -4,7 +4,9 @@
  * One library is shared by the whole bake and disposed afterwards.
  */
 import {
+  AdditiveBlending,
   CanvasTexture,
+  MeshBasicMaterial,
   ColorSpace,
   DoubleSide,
   MeshStandardMaterial,
@@ -15,8 +17,10 @@ import {
 } from 'three';
 import { glass, glow } from '../kit/builder';
 import { fbm, mulberry32 } from '../kit/noise';
+import { paintRock } from './paint';
 
-export type TexKind = 'panel' | 'plate' | 'rock' | 'dust' | 'hazard' | 'weave';
+export type TexKind =
+  'panel' | 'plate' | 'rock' | 'dust' | 'hazard' | 'weave' | 'steel' | 'concrete';
 
 const SIZE = 128;
 
@@ -28,6 +32,7 @@ function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
 
 /** A grey-scale tile (so a tint colour recolours it) drawn per kind. */
 function drawTexture(kind: TexKind): HTMLCanvasElement {
+  if (kind === 'rock') return paintRock({ w: 256, h: 256, variant: 0, bands: 4, relief: 0.8 });
   const [c, g] = canvas();
   const img = g.createImageData(SIZE, SIZE);
   const rnd = mulberry32(kind.length * 977 + 13);
@@ -37,11 +42,16 @@ function drawTexture(kind: TexKind): HTMLCanvasElement {
       const u = x / SIZE;
       const v = y / SIZE;
       let l: number;
-      if (kind === 'rock') {
-        const n = fbm(u * 6, v * 6, 4, 6, 3);
-        const cracks = Math.abs(fbm(u * 5, v * 5, 3, 5, 11) - 0.5);
-        const strata = Math.sin((v * 1 + n * 0.8) * Math.PI * 2) * 0.05;
-        l = 0.72 + (n - 0.5) * 0.3 + strata - (cracks < 0.009 ? 0.1 : 0);
+      if (kind === 'steel') {
+        // Brushed, scratched gunmetal with rust-dark blotches.
+        const streak = fbm(u * 3, v * 48, 2, 3, 8) - 0.5;
+        const blot = fbm(u * 5, v * 5, 4, 5, 21);
+        l = 0.82 + streak * 0.22 + (rnd() - 0.5) * 0.05 - Math.max(0, blot - 0.62) * 0.9;
+      } else if (kind === 'concrete') {
+        const n = fbm(u * 8, v * 8, 4, 8, 4);
+        const pit = rnd() < 0.012 ? 0.2 : 0;
+        const stain = Math.max(0, fbm(u * 3, v * 6, 3, 3, 15) - 0.58) * 0.8;
+        l = 0.78 + (n - 0.5) * 0.3 + (rnd() - 0.5) * 0.06 - pit - stain;
       } else if (kind === 'dust') {
         const n = fbm(u * 8, v * 8, 4, 8, 5);
         const ripple = Math.sin((u * 6 + n * 2) * Math.PI * 2) * 0.03;
@@ -113,6 +123,41 @@ function drawTexture(kind: TexKind): HTMLCanvasElement {
       g.lineTo(i + SIZE, SIZE);
       g.stroke();
     }
+  } else if (kind === 'steel') {
+    g.fillStyle = dark(0.5);
+    g.fillRect(0, 0, SIZE, 2);
+    g.fillRect(0, 64, SIZE, 2);
+    g.fillRect(0, 0, 2, 64);
+    g.fillRect(64, 64, 2, 64);
+    g.fillStyle = light(0.2);
+    g.fillRect(0, 2, SIZE, 1);
+    g.fillRect(0, 66, SIZE, 1);
+    const rs = mulberry32(99);
+    g.strokeStyle = light(0.12);
+    for (let i = 0; i < 26; i++) {
+      const x = rs() * SIZE;
+      const y = rs() * SIZE;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + 4 + rs() * 14, y + (rs() - 0.5) * 6);
+      g.stroke();
+    }
+    g.fillStyle = dark(0.5);
+    for (const [x, y] of [
+      [8, 8],
+      [56, 8],
+      [72, 72],
+      [120, 72],
+    ] as const) {
+      g.beginPath();
+      g.arc(x, y, 2, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else if (kind === 'concrete') {
+    g.fillStyle = dark(0.3);
+    g.fillRect(0, 0, SIZE, 1);
+    g.fillRect(0, 0, 1, SIZE);
+    g.fillRect(0, 64, SIZE, 1);
   } else if (kind === 'hazard') {
     g.fillStyle = dark(0.55);
     for (let i = -SIZE; i < SIZE * 2; i += 32) {
@@ -182,6 +227,24 @@ export class Mats {
         ...(o.double ? { side: DoubleSide } : {}),
       });
       m.userData.tile = tile;
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+
+  /** A faint additive light cone / haze. */
+  beam(color: number, opacity = 0.08): Material {
+    const key = `b${color.toString(16)}_${opacity}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      m = new MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        blending: AdditiveBlending,
+      });
+      m.userData.glow = true;
       this.cache.set(key, m);
     }
     return m;

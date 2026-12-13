@@ -1,0 +1,244 @@
+/**
+ * One colony play session against a ColonySync: predicts locally, keeps the unacknowledged actions in a
+ * persisted outbox, flushes them in batches, and reconciles the server's state with what is still pending.
+ * Time comes only from the ServerClock (server time plus a monotonic offset).
+ */
+import { ServerClock } from '../game/colony/clock';
+import { MAX_BATCH, reconcile, serializeColony, simulate } from '../shared/colony';
+import type {
+  ColonyAction,
+  ColonyState,
+  RejectedAction,
+  SyncAction,
+  SyncResponse,
+} from '../shared/colony';
+import { FunctionCallError } from './backend';
+import type { ColonySync } from './colonySync';
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export const FLUSH_MS = 2_000;
+/** With nothing to send, still sync this often (resyncs the clock, applies server-side changes). */
+export const HEARTBEAT_MS = 5 * 60_000;
+export const BACKOFF_BASE_MS = 2_000;
+export const BACKOFF_MAX_MS = 30_000;
+const MAX_ROUNDS = 10;
+
+export interface RejectedEntry extends RejectedAction {
+  action: ColonyAction | null;
+}
+
+export interface FlushResult {
+  /** False when nothing was attempted (a flush in flight, backing off, or nothing due). */
+  attempted: boolean;
+  /** True when the last attempt failed: the game is playing locally, the outbox is kept. */
+  offline: boolean;
+  /** The reconciled colony to show, when it differs from the one the caller has. */
+  adopted: ColonyState | null;
+  rejected: RejectedEntry[];
+}
+
+interface Cache {
+  state: string;
+  seq: number;
+  serverMs: number;
+}
+
+export interface SessionOptions {
+  sync: ColonySync;
+  slot: number;
+  storage: Store;
+  /** Called before the first request (guest sign-in). A failure is treated as being offline. */
+  signIn?: () => Promise<unknown>;
+  mono?: () => number;
+  deviceNow?: () => number;
+  prefix?: string;
+}
+
+export class ColonySession {
+  clock!: ServerClock;
+  offline = false;
+  private outbox: SyncAction[] = [];
+  private ackedSeq = 0;
+  private inFlight = false;
+  private failures = 0;
+  private backoffUntil = 0;
+  private lastSync = 0;
+  private readonly mono: () => number;
+  private readonly key: string;
+
+  constructor(private readonly o: SessionOptions) {
+    this.mono = o.mono ?? (() => performance.now());
+    this.key = `${o.prefix ?? 'lastlight.'}colonysync.${o.slot}`;
+    this.outbox = this.readOutbox();
+  }
+
+  get pending(): number {
+    return this.outbox.length;
+  }
+
+  /** The colony to start from: the server's (with pending actions on top), or the local cache offline. */
+  async open(): Promise<ColonyState> {
+    try {
+      await this.o.signIn?.();
+      const res = await this.o.sync.request({ slot: this.o.slot, op: 'load' });
+      this.clock = new ServerClock(res.serverMs, this.mono);
+      this.adoptAck(res);
+      this.writeCache(res);
+      this.offline = false;
+      this.lastSync = this.mono();
+      return reconcile(res.state, this.outbox, this.clock.nowMinute());
+    } catch (err) {
+      const cache = this.readCache();
+      if (!cache) throw err;
+      // Offline start. Never earlier than the last server time seen; the server clamps whatever we send.
+      this.clock = new ServerClock(
+        Math.max(cache.serverMs, (this.o.deviceNow ?? Date.now)()),
+        this.mono,
+      );
+      this.ackedSeq = cache.seq;
+      this.outbox = this.outbox.filter((a) => a.seq > cache.seq);
+      this.saveOutbox();
+      this.offline = true;
+      this.failures = 1;
+      this.backoffUntil = this.mono() + BACKOFF_BASE_MS;
+      const state = JSON.parse(cache.state) as ColonyState;
+      return reconcile(state, this.outbox, this.clock.nowMinute());
+    }
+  }
+
+  /** Remember an action the player just made (already applied locally at `minute`). */
+  record(action: ColonyAction, minute: number): void {
+    const last = this.outbox[this.outbox.length - 1];
+    const seq = Math.max(this.ackedSeq, last?.seq ?? 0) + 1;
+    this.outbox.push({ seq, minute, action });
+    this.saveOutbox();
+  }
+
+  /**
+   * Send what is pending (or a heartbeat when due). `current` is the caller's colony right now, read again
+   * after the response so that nothing the player did meanwhile is lost.
+   */
+  async flush(current: () => ColonyState, force = false): Promise<FlushResult> {
+    const idle: FlushResult = {
+      attempted: false,
+      offline: this.offline,
+      adopted: null,
+      rejected: [],
+    };
+    if (this.inFlight) return idle;
+    const now = this.mono();
+    const due = this.outbox.length > 0 || force || now - this.lastSync >= HEARTBEAT_MS;
+    if (!due || (!force && now < this.backoffUntil)) return idle;
+    this.inFlight = true;
+    const rejected: RejectedEntry[] = [];
+    let last: SyncResponse | null = null;
+    try {
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        const batch = this.outbox.slice(0, MAX_BATCH);
+        let res: SyncResponse;
+        try {
+          res = await this.o.sync.request({
+            slot: this.o.slot,
+            op: 'actions',
+            baseSeq: this.ackedSeq,
+            actions: batch,
+          });
+        } catch (err) {
+          const status = err instanceof FunctionCallError ? err.status : undefined;
+          if ((status === 400 || status === 413) && batch.length > 0) {
+            // The server will never accept this batch: drop it rather than retry forever.
+            for (const a of batch)
+              rejected.push({ seq: a.seq, error: 'bad_action', action: a.action });
+            this.outbox = this.outbox.slice(batch.length);
+            this.saveOutbox();
+            if (this.outbox.length === 0) break;
+            continue;
+          }
+          throw err;
+        }
+        const byseq = new Map(batch.map((a) => [a.seq, a.action]));
+        for (const r of res.rejected) rejected.push({ ...r, action: byseq.get(r.seq) ?? null });
+        this.clock.resync(res.serverMs);
+        this.adoptAck(res);
+        this.writeCache(res);
+        last = res;
+        if (this.outbox.length === 0) break;
+      }
+      this.failures = 0;
+      this.backoffUntil = 0;
+      this.lastSync = this.mono();
+      this.offline = false;
+    } catch {
+      this.failures += 1;
+      this.backoffUntil =
+        this.mono() + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** (this.failures - 1));
+      this.offline = true;
+    } finally {
+      this.inFlight = false;
+    }
+    let adopted: ColonyState | null = null;
+    if (last) {
+      const mine = current();
+      const minute = Math.max(mine.minute, this.clock.nowMinute());
+      const theirs = reconcile(last.state, this.outbox, minute);
+      if (serializeColony(theirs) !== serializeColony(simulate(mine, minute).state))
+        adopted = theirs;
+    }
+    return { attempted: true, offline: this.offline, adopted, rejected };
+  }
+
+  // --- persistence -------------------------------------------------------------------------------------
+  private adoptAck(res: SyncResponse): void {
+    this.ackedSeq = res.seq;
+    this.outbox = this.outbox.filter((a) => a.seq > res.seq);
+    this.saveOutbox();
+  }
+
+  private readOutbox(): SyncAction[] {
+    try {
+      const raw = this.o.storage.getItem(`${this.key}.outbox`);
+      const list = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(list) ? (list as SyncAction[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveOutbox(): void {
+    try {
+      if (this.outbox.length === 0) this.o.storage.removeItem(`${this.key}.outbox`);
+      else this.o.storage.setItem(`${this.key}.outbox`, JSON.stringify(this.outbox));
+    } catch (err) {
+      console.warn('[colony] could not persist the outbox', err);
+    }
+  }
+
+  private writeCache(res: SyncResponse): void {
+    try {
+      const cache: Cache = {
+        state: serializeColony(res.state),
+        seq: res.seq,
+        serverMs: res.serverMs,
+      };
+      this.o.storage.setItem(`${this.key}.cache`, JSON.stringify(cache));
+    } catch (err) {
+      console.warn('[colony] could not cache the colony', err);
+    }
+  }
+
+  private readCache(): Cache | null {
+    try {
+      const raw = this.o.storage.getItem(`${this.key}.cache`);
+      const c = raw ? (JSON.parse(raw) as Partial<Cache>) : null;
+      return c &&
+        typeof c.state === 'string' &&
+        typeof c.seq === 'number' &&
+        typeof c.serverMs === 'number'
+        ? (c as Cache)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+}

@@ -11,14 +11,21 @@ import type { ResourceId, RoomTypeId, Tier } from '../../shared/colony/types';
 import { ctx2d, hash2, makeCanvas, rgb } from '../art/draw';
 import {
   BACKDROP_H,
+  BAY_INSET,
   CELL_H,
   CELL_W,
   COLONIST_FRAMES,
   COLONIST_H,
   COLONIST_VARIANTS,
   COLONIST_W,
+  LIFT_CAR_H,
+  LIFT_CAR_W,
+  LIFT_HEAD_H,
+  LIFT_W,
+  ROCK_VARIANTS,
   ROOM_PAD_TOP,
   ROOM_PAD_X,
+  SIDE_MARGIN_R,
   SLAB_H,
   colonyKeys,
 } from './art';
@@ -36,7 +43,21 @@ export function colonistFrameNames(): string[] {
 export type TextureSpec =
   | { kind: 'room'; key: string; w: number; h: number; type: RoomTypeId; tier: Tier; cells: number }
   | { kind: 'construction'; key: string; w: number; h: number; cells: number }
-  | { kind: 'rock' | 'empty' | 'surface' | 'slab' | 'backdrop'; key: string; w: number; h: number }
+  | { kind: 'rock'; key: string; w: number; h: number; variant: number }
+  | {
+      kind:
+        | 'empty'
+        | 'surface'
+        | 'slab'
+        | 'backdrop'
+        | 'liftShaft'
+        | 'liftPit'
+        | 'liftCar'
+        | 'liftHead';
+      key: string;
+      w: number;
+      h: number;
+    }
   | { kind: 'tray'; key: string; w: number; h: number; resource: ResourceId }
   | { kind: 'colonist'; key: string; w: number; h: number; variant: number; frames: string[] };
 
@@ -71,12 +92,23 @@ export function placeholderSpecs(): TextureSpec[] {
       cells,
     });
   }
+  for (let variant = 0; variant < ROCK_VARIANTS; variant++) {
+    out.push({ kind: 'rock', key: colonyKeys.rock(variant), w: CELL_W, h: CELL_H, variant });
+  }
   out.push(
-    { kind: 'rock', key: colonyKeys.rock, w: CELL_W, h: CELL_H },
     { kind: 'empty', key: colonyKeys.empty, w: CELL_W, h: CELL_H },
     { kind: 'surface', key: colonyKeys.surface, w: CELL_W, h: CELL_H },
     { kind: 'slab', key: colonyKeys.slab, w: CELL_W, h: SLAB_H },
-    { kind: 'backdrop', key: colonyKeys.backdrop, w: GRID_WIDTH * CELL_W, h: BACKDROP_H },
+    {
+      kind: 'backdrop',
+      key: colonyKeys.backdrop,
+      w: LIFT_W + GRID_WIDTH * CELL_W + SIDE_MARGIN_R,
+      h: BACKDROP_H + CELL_H,
+    },
+    { kind: 'liftShaft', key: colonyKeys.liftShaft, w: LIFT_W, h: CELL_H + SLAB_H },
+    { kind: 'liftPit', key: colonyKeys.liftPit, w: LIFT_W, h: SLAB_H },
+    { kind: 'liftCar', key: colonyKeys.liftCar, w: LIFT_CAR_W, h: LIFT_CAR_H },
+    { kind: 'liftHead', key: colonyKeys.liftHead, w: LIFT_W, h: LIFT_HEAD_H },
   );
   for (const resource of RESOURCE_IDS) {
     out.push({
@@ -136,16 +168,38 @@ function vgrad(ctx: Ctx, x: number, y: number, w: number, h: number, top: number
 }
 
 // --- rock, cells, slab, backdrop -----------------------------------------------------------------------
-function drawRock(ctx: Ctx, w: number, h: number, seed: number): void {
+function drawRock(ctx: Ctx, w: number, h: number, variant: number): void {
+  const seed = 3 + variant * 7;
   vgrad(ctx, 0, 0, w, h, C.rock, C.rockDark);
-  for (let i = 0; i < 26; i++) {
+  // strata: a few wavy bands of lighter and darker rock, different per variant
+  const bands = 3 + (variant % 2);
+  for (let b = 0; b < bands; b++) {
+    const y0 = ((b + 0.4 + hash2(b, seed, 6) * 0.5) * h) / bands;
+    ctx.fillStyle = rgb(b % 2 === 0 ? C.rockLight : C.ink, 0.22);
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    for (let x = 0; x <= w; x += 22) ctx.lineTo(x, y0 + Math.sin(x / 31 + seed + b) * 4);
+    ctx.lineTo(w, y0 + 7 + hash2(b, seed, 7) * 8);
+    ctx.lineTo(0, y0 + 9);
+    ctx.fill();
+  }
+  for (let i = 0; i < 22; i++) {
     const x = hash2(i, seed, 1) * w;
     const y = hash2(i, seed, 2) * h;
-    const r = 6 + hash2(i, seed, 3) * 16;
-    ctx.fillStyle = rgb(hash2(i, seed, 4) > 0.5 ? C.rockLight : C.ink, 0.35);
+    const r = 5 + hash2(i, seed, 3) * 14;
+    ctx.fillStyle = rgb(hash2(i, seed, 4) > 0.5 ? C.rockLight : C.ink, 0.3);
     ctx.beginPath();
     ctx.ellipse(x, y, r, r * 0.6, hash2(i, seed, 5) * 3, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // rock bolts and mesh in a loose grid
+  ctx.fillStyle = rgb(C.steel, 0.55);
+  for (let gy = 0; gy < 3; gy++) {
+    for (let gx = 0; gx < 4; gx++) {
+      const bx = 18 + gx * (w / 4) + hash2(gx, gy + variant * 3, 8) * 8;
+      const by = 16 + gy * (h / 3) + hash2(gx, gy + variant * 3, 9) * 8;
+      ctx.fillRect(bx, by, 4, 4);
+    }
   }
   ctx.strokeStyle = rgb(C.ink, 0.5);
   ctx.lineWidth = 1;
@@ -163,8 +217,7 @@ function drawEmpty(ctx: Ctx, w: number, h: number): void {
 }
 
 function drawSurface(ctx: Ctx, w: number, h: number): void {
-  // the canyon wall continues behind the row (same tone as the backdrop's rim), then earth and a concrete apron
-  vgrad(ctx, 0, 0, w, h, 0x2b2420, 0x241f1b);
+  // open air above (the backdrop shows through); only the ground strip is drawn: earth and a concrete apron
   vgrad(ctx, 0, h - 26, w, 26, C.rustDark, 0x2e1c12);
   box(ctx, 0, h - 26, w, 4, C.concrete);
   box(ctx, 0, h - 22, w, 2, C.ink, 0.35);
@@ -321,30 +374,89 @@ function decorate(
   if (cells > 1 && i > 0) box(ctx, x - 1, y, 2, CELL_H - 14, C.ink, 0.25);
 }
 
+/** The thin light strip under each room's ceiling: the room family's muted colour. */
+const FAMILY: Record<RoomTypeId, number> = {
+  command_bunker: 0x6fc4d8,
+  quarters: 0xe0a64a,
+  mess_hall: 0xe0a64a,
+  reactor: 0xd9a441,
+  hydroponics: 0x9bb35c,
+  mine_shaft: 0xc79a3a,
+  lab: 0x8fd0e0,
+  storage_depot: 0xb7c0c8,
+};
+const GUNMETAL = 0x30363c;
+
+/** A bulkhead door half in the rock band at one end of a room (its neighbour draws the other half). */
+function drawDoor(ctx: Ctx, x: number, floorY: number): void {
+  const dw = BAY_INSET - 2;
+  box(ctx, x, floorY - 54, dw, 54, GUNMETAL);
+  box(ctx, x + 1, floorY - 52, dw - 2, 50, C.oliveDark);
+  box(ctx, x + 1, floorY - 36, dw - 2, 3, C.ochre, 0.8);
+  box(ctx, x + dw / 2 - 1, floorY - 52, 2, 50, C.ink, 0.45);
+}
+
 function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void {
   const { type, tier, cells, w, h } = spec;
   const [top, bot] = WALL[type];
-  // shell: steel walls and a strip of the ceiling slab above
-  box(ctx, 0, 0, w, h, C.concreteDark);
-  box(ctx, 0, 0, w, ROOM_PAD_TOP, C.concrete);
+  const mx0 = ROOM_PAD_X + BAY_INSET;
+  const modW = cells * CELL_W - 2 * BAY_INSET;
+  const mx1 = mx0 + modW;
+  // the bay: reinforced rock all round, a steel beam above
+  vgrad(ctx, 0, 0, w, h, C.rock, C.rockDark);
+  for (let k = 0; k < 4; k++)
+    box(
+      ctx,
+      hash2(k, cells, 3) * w,
+      ROOM_PAD_TOP + hash2(k, type.length, 4) * (h - 40),
+      3,
+      3,
+      C.steel,
+      0.5,
+    );
+  box(ctx, 0, 0, w, ROOM_PAD_TOP, C.concreteDark);
+  box(ctx, 0, 0, w, 2, C.concrete, 0.7);
   box(ctx, 0, ROOM_PAD_TOP - 2, w, 2, C.ink, 0.6);
-  vgrad(ctx, ROOM_PAD_X, ROOM_PAD_TOP, cells * CELL_W, CELL_H, top, bot);
-  // floor
+  // module: gunmetal frame, wall, floor
+  box(ctx, mx0 - 2, ROOM_PAD_TOP, modW + 4, CELL_H, GUNMETAL);
+  vgrad(ctx, mx0, ROOM_PAD_TOP + 5, modW, CELL_H - 5, top, bot);
   const fy = ROOM_PAD_TOP + CELL_H - 14;
-  box(ctx, ROOM_PAD_X, fy, cells * CELL_W, 14, C.concreteDark);
-  box(ctx, ROOM_PAD_X, fy, cells * CELL_W, 2, C.steel, 0.5);
-  // ceiling lamps
+  box(ctx, mx0, fy, modW, 14, C.concreteDark);
+  box(ctx, mx0, fy, modW, 2, C.steel, 0.5);
+  // ceiling lamps and the family light strip (the middle stays plain for the live sign plate)
   for (let i = 0; i < cells; i++) {
-    box(ctx, ROOM_PAD_X + i * CELL_W + CELL_W / 2 - 14, ROOM_PAD_TOP, 28, 3, 0xe8e2c8, 0.8);
+    box(ctx, ROOM_PAD_X + i * CELL_W + CELL_W / 2 - 14, ROOM_PAD_TOP + 5, 28, 3, 0xe8e2c8, 0.8);
   }
+  const mid = (mx0 + mx1) / 2;
+  box(ctx, mx0 + 6, ROOM_PAD_TOP + 7, Math.max(0, mid - 72 - mx0 - 6), 2, FAMILY[type], 0.6);
+  box(ctx, mid + 72, ROOM_PAD_TOP + 7, Math.max(0, mx1 - 6 - mid - 72), 2, FAMILY[type], 0.6);
+  box(ctx, mid - 70, ROOM_PAD_TOP + 11, 140, 22, C.ink, 0.28);
   for (let i = 0; i < cells; i++) {
     decorate(ctx, type, ROOM_PAD_X + i * CELL_W, ROOM_PAD_TOP, i, cells);
   }
+  // rock bands over the ends again so nothing spills into the bay; chamfered top corners
+  for (const x of [ROOM_PAD_X, mx1]) {
+    vgrad(ctx, x, ROOM_PAD_TOP, BAY_INSET, CELL_H, C.rock, C.rockDark);
+    box(ctx, x === mx1 ? x : x + BAY_INSET - 1, ROOM_PAD_TOP, 1, CELL_H, C.ink, 0.5);
+  }
+  ctx.fillStyle = rgb(C.rock);
+  for (const [cx, dir] of [
+    [mx0 - 2, 1],
+    [mx1 + 2, -1],
+  ] as const) {
+    ctx.beginPath();
+    ctx.moveTo(cx, ROOM_PAD_TOP);
+    ctx.lineTo(cx + dir * 12, ROOM_PAD_TOP);
+    ctx.lineTo(cx, ROOM_PAD_TOP + 12);
+    ctx.fill();
+  }
+  drawDoor(ctx, ROOM_PAD_X + 1, ROOM_PAD_TOP + CELL_H);
+  drawDoor(ctx, ROOM_PAD_X + cells * CELL_W - BAY_INSET + 1, ROOM_PAD_TOP + CELL_H);
   if (tier === 2) {
-    // tier 2: reinforced frame in the one muted accent
-    box(ctx, ROOM_PAD_X, fy - 2, cells * CELL_W, 3, C.ochre);
-    box(ctx, 0, ROOM_PAD_TOP, ROOM_PAD_X, CELL_H, C.ochre, 0.7);
-    box(ctx, w - ROOM_PAD_X, ROOM_PAD_TOP, ROOM_PAD_X, CELL_H, C.ochre, 0.7);
+    // tier 2: armour plates and a reinforced frame in the one muted accent
+    box(ctx, mx0, fy - 2, modW, 3, C.ochre);
+    box(ctx, mx0 - 2, ROOM_PAD_TOP + 12, 3, CELL_H - 40, C.ochre, 0.7);
+    box(ctx, mx1 - 1, ROOM_PAD_TOP + 12, 3, CELL_H - 40, C.ochre, 0.7);
   }
   ctx.strokeStyle = rgb(C.ink, 0.8);
   ctx.lineWidth = 1;
@@ -352,12 +464,14 @@ function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void 
 }
 
 function drawConstruction(ctx: Ctx, w: number, h: number): void {
-  box(ctx, ROOM_PAD_X, ROOM_PAD_TOP, w - 2 * ROOM_PAD_X, h - ROOM_PAD_TOP, C.ink, 0.38);
+  const x0 = ROOM_PAD_X + BAY_INSET;
+  const inner = w - 2 * (ROOM_PAD_X + BAY_INSET);
+  box(ctx, x0, ROOM_PAD_TOP, inner, h - ROOM_PAD_TOP, C.ink, 0.38);
   ctx.strokeStyle = rgb(C.ochre, 0.9);
   ctx.lineWidth = 3;
-  const posts = Math.max(2, Math.round(w / 56));
+  const posts = Math.max(2, Math.round(inner / 56));
   for (let i = 0; i <= posts; i++) {
-    const px = ROOM_PAD_X + ((w - 2 * ROOM_PAD_X) * i) / posts;
+    const px = x0 + (inner * i) / posts;
     ctx.beginPath();
     ctx.moveTo(px, ROOM_PAD_TOP);
     ctx.lineTo(px, h);
@@ -365,20 +479,148 @@ function drawConstruction(ctx: Ctx, w: number, h: number): void {
   }
   ctx.lineWidth = 2;
   for (let i = 0; i < posts; i++) {
-    const x0 = ROOM_PAD_X + ((w - 2 * ROOM_PAD_X) * i) / posts;
-    const x1 = ROOM_PAD_X + ((w - 2 * ROOM_PAD_X) * (i + 1)) / posts;
+    const xa = x0 + (inner * i) / posts;
+    const xb = x0 + (inner * (i + 1)) / posts;
     ctx.beginPath();
-    ctx.moveTo(x0, h - 16);
-    ctx.lineTo(x1, ROOM_PAD_TOP + 8);
-    ctx.moveTo(x0, ROOM_PAD_TOP + 8);
-    ctx.lineTo(x1, h - 16);
+    ctx.moveTo(xa, h - 16);
+    ctx.lineTo(xb, ROOM_PAD_TOP + 8);
+    ctx.moveTo(xa, ROOM_PAD_TOP + 8);
+    ctx.lineTo(xb, h - 16);
     ctx.stroke();
   }
   // hazard stripe along the bottom
-  for (let x = ROOM_PAD_X; x < w - ROOM_PAD_X; x += 16) {
+  for (let x = x0; x < x0 + inner - 8; x += 16) {
     box(ctx, x, h - 8, 8, 6, C.ochre);
     box(ctx, x + 8, h - 8, 8, 6, C.ink);
   }
+}
+
+// --- the lift ------------------------------------------------------------------------------------------
+function drawLiftShaft(ctx: Ctx, w: number, h: number): void {
+  // one underground storey: the deck above it (SLAB_H), then the layer's cell height
+  const y0 = SLAB_H;
+  vgrad(ctx, 0, 0, w, h, C.rock, C.rockDark);
+  const sx = 12;
+  const sw = w - 2 * sx;
+  box(ctx, sx, 0, sw, h, 0x14171a);
+  // guide rails with cross braces
+  for (const rx of [sx + 8, sx + sw - 13]) {
+    box(ctx, rx, 0, 5, h, C.concreteDark);
+    box(ctx, rx, 0, 1, h, C.steel, 0.5);
+  }
+  ctx.strokeStyle = rgb(C.concreteDark, 0.7);
+  ctx.lineWidth = 1.5;
+  for (let y = 10; y < h; y += 34) {
+    ctx.beginPath();
+    ctx.moveTo(sx + 13, y);
+    ctx.lineTo(sx + sw - 13, y + 18);
+    ctx.stroke();
+  }
+  box(ctx, w / 2 - 0.5, 0, 1, h, C.steel, 0.5); // the car's cable
+  // the deck collar the shaft passes through
+  box(ctx, 0, 0, sx, y0, C.rockLight, 0.5);
+  box(ctx, w - sx, 0, sx, y0, C.rockLight, 0.5);
+  box(ctx, sx - 3, 0, 3, y0, C.concrete);
+  box(ctx, w - sx, 0, 3, y0, C.concrete);
+  // walkway across the shaft at the layer's floor, so people waiting for the car stand on something
+  const fl = y0 + CELL_H;
+  box(ctx, sx, fl - 13, sw, 5, C.concreteDark);
+  box(ctx, sx, fl - 13, sw, 1, C.steel, 0.6);
+  // landing sills where the layer's floor meets the shaft
+  box(ctx, 0, fl - 14, sx + 4, 14, C.concreteDark);
+  box(ctx, w - sx - 4, fl - 14, sx + 4, 14, C.concreteDark);
+  box(ctx, 0, fl - 14, sx + 4, 2, C.steel, 0.6);
+  box(ctx, w - sx - 4, fl - 14, sx + 4, 2, C.steel, 0.6);
+  box(ctx, w - sx + 3, fl - 60, 4, 8, 0x6fd37a, 0.9); // a call lamp
+}
+
+function drawLiftPit(ctx: Ctx, w: number, h: number): void {
+  vgrad(ctx, 0, 0, w, h, C.concreteDark, C.ink);
+  box(ctx, 0, 0, w, 3, C.concrete, 0.6);
+  for (let x = 14; x < w - 14; x += 16) {
+    box(ctx, x, h - 8, 8, 5, C.ochre);
+    box(ctx, x + 8, h - 8, 8, 5, C.ink);
+  }
+  for (const bx of [w / 2 - 26, w / 2 + 14]) {
+    box(ctx, bx, 6, 12, 14, C.steel);
+    for (let k = 0; k < 3; k++) box(ctx, bx - 2, 9 + k * 4, 16, 1.5, C.ink, 0.6);
+  }
+}
+
+function drawLiftCar(ctx: Ctx, w: number, h: number): void {
+  // a steel cage with an open front: riders stand in it
+  box(ctx, 0, 0, w, h, C.ink, 0.5);
+  box(ctx, 0, 0, w, 8, GUNMETAL);
+  box(ctx, 0, 0, w, 2, C.steel, 0.7);
+  box(ctx, w / 2 - 3, -0, 6, 3, C.ink);
+  box(ctx, 0, 0, 5, h, GUNMETAL);
+  box(ctx, w - 5, 0, 5, h, GUNMETAL);
+  box(ctx, 0, h - 12, w, 12, C.concreteDark);
+  box(ctx, 0, h - 12, w, 2, C.steel, 0.7);
+  for (let x = 8; x < w - 14; x += 12) {
+    box(ctx, x, h - 8, 6, 3, C.ochre, 0.8);
+  }
+  box(ctx, 4, 36, w - 8, 3, C.steel, 0.8); // handrail
+  box(ctx, w / 2 - 14, 9, 28, 3, 0xe8e2c8, 0.9); // lamp
+  box(ctx, w - 12, 20, 4, 8, 0x6fd37a, 0.9);
+  ctx.strokeStyle = rgb(C.ink, 0.8);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+}
+
+function drawLiftHead(ctx: Ctx, w: number, h: number): void {
+  // an open steel tower over the lift column; everything around the lattice stays transparent
+  const cx = w / 2;
+  const ground = h;
+  box(ctx, 8, ground - 8, w - 16, 8, C.concreteDark); // footing
+  box(ctx, 8, ground - 8, w - 16, 2, C.concrete);
+  const topY = 34;
+  ctx.strokeStyle = rgb(C.concreteDark);
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(cx - 40, ground - 8);
+  ctx.lineTo(cx - 10, topY);
+  ctx.moveTo(cx + 40, ground - 8);
+  ctx.lineTo(cx + 10, topY);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = rgb(C.steel, 0.75);
+  for (let y = ground - 28; y > topY + 20; y -= 26) {
+    const k = (ground - 8 - y) / (ground - 8 - topY);
+    const hw = 40 - 30 * k;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw, y);
+    ctx.lineTo(cx + hw, y - 26);
+    ctx.moveTo(cx + hw, y);
+    ctx.lineTo(cx - hw, y - 26);
+    ctx.stroke();
+    box(ctx, cx - hw, y, 2 * hw, 2, C.concreteDark);
+  }
+  // ladder on one leg
+  box(ctx, cx + 24, topY + 40, 2, ground - topY - 60, C.steel, 0.6);
+  for (let y = topY + 46; y < ground - 24; y += 10) box(ctx, cx + 20, y, 10, 1.5, C.steel, 0.6);
+  // sheave wheel and cable
+  ctx.fillStyle = rgb(C.ink);
+  ctx.beginPath();
+  ctx.arc(cx, topY - 4, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgb(C.steel);
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  box(ctx, cx - 0.5, topY - 4, 1.5, ground - topY - 4, C.steel, 0.6);
+  // floodlight on a bracket
+  box(ctx, cx + 10, 6, 22, 7, GUNMETAL);
+  box(ctx, cx + 12, 9, 18, 3, 0xf0e6c8, 0.9);
+  const glow = ctx.createLinearGradient(0, 12, 0, 90);
+  glow.addColorStop(0, rgb(0xf0e6c8, 0.2));
+  glow.addColorStop(1, rgb(0xf0e6c8, 0));
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.moveTo(cx + 12, 13);
+  ctx.lineTo(cx + 30, 13);
+  ctx.lineTo(cx + 52, 90);
+  ctx.lineTo(cx + 2, 90);
+  ctx.fill();
 }
 
 // --- trays ---------------------------------------------------------------------------------------------
@@ -508,7 +750,15 @@ export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
     case 'construction':
       return drawConstruction(ctx, spec.w, spec.h);
     case 'rock':
-      return drawRock(ctx, spec.w, spec.h, 3);
+      return drawRock(ctx, spec.w, spec.h, spec.variant);
+    case 'liftShaft':
+      return drawLiftShaft(ctx, spec.w, spec.h);
+    case 'liftPit':
+      return drawLiftPit(ctx, spec.w, spec.h);
+    case 'liftCar':
+      return drawLiftCar(ctx, spec.w, spec.h);
+    case 'liftHead':
+      return drawLiftHead(ctx, spec.w, spec.h);
     case 'empty':
       return drawEmpty(ctx, spec.w, spec.h);
     case 'surface':
