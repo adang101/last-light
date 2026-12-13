@@ -39,7 +39,7 @@ export { solveRig } from './rig';
 export type { Rig } from './rig';
 
 /** Pixels per rig unit for the colony colonists (a figure about 64 px tall in a 72 px frame). */
-export const COLONIST_UNIT = 0.76;
+export const COLONIST_UNIT = 0.71;
 
 export function paintShadow(ctx: Ctx, pose: Pose, width = 1): void {
   const lying = Math.abs(pose.roll) > 0.5;

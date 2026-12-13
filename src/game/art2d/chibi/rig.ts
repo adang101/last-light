@@ -91,7 +91,17 @@ export const BODY = {
 } as const;
 
 /** Skull ellipsoid semi-axes (rig units) and the head centre's height above the neck base. */
-export const HEAD = { Rf: 16, Ru: 17, Rl: 18, chin: 3, lift: 14 } as const;
+export const HEAD = { Rf: 15, Ru: 19.5, Rl: 15.2, chin: 3, lift: 15.5 } as const;
+
+/** Head size under a soldier's helmet (rounder and wider than a colonist's oval head). */
+export const HELMET_HEAD = { Rf: 16, Ru: 17, Rl: 18, lift: 14 } as const;
+
+export interface HeadDims {
+  Rf: number;
+  Ru: number;
+  Rl: number;
+  lift: number;
+}
 
 /** How far the face may turn away from the camera (radians from straight on) for colonists. */
 export const HEAD_TURN_MAX = 0.36;
@@ -101,6 +111,8 @@ export interface RigOptions {
   headTurnMax?: number;
   /** Raise the head above the shoulders (a helmet sits on a gorget). */
   headLift?: number;
+  /** Head size (default HEAD, a tall oval). */
+  head?: HeadDims;
 }
 
 /** An elliptical cross-section of the torso at a height (centre, depth and lateral half-axes). */
@@ -215,8 +227,8 @@ export function headViewOf(v: View3, max = HEAD_TURN_MAX): View3 {
   return { a: h, ca: Math.cos(h), sa: Math.sin(h) };
 }
 
-function makeHead(c: Pt, rot: number, hv: View3, jaw: JawShape): HeadFrame {
-  const { Rf, Ru, Rl } = HEAD;
+function makeHead(c: Pt, rot: number, hv: View3, jaw: JawShape, dims: HeadDims): HeadFrame {
+  const { Rf, Ru, Rl } = dims;
   const J = JAWS[jaw];
   const P = (p: Local3): Pt3 => {
     const z = p.f * hv.sa + p.l * hv.ca;
@@ -370,7 +382,8 @@ export function solveRig(
 
   // Head: sits low on the shoulders (almost no neck), tilting with the torso a little.
   const hA = pose.lean * 0.4 + pose.headTilt * 0.6;
-  const headLift = HEAD.lift + (opts.headLift ?? 0);
+  const dimsH = opts.head ?? HEAD;
+  const headLift = dimsH.lift + (opts.headLift ?? 0);
   const neck = spine(BODY.torso);
   const hc: Local3 = {
     f: neck.f + headLift * Math.sin(hA) + 1,
@@ -380,7 +393,7 @@ export function solveRig(
   const hp = P(hc);
   const rot = pose.headTilt * 0.5 * hv.ca + pose.headRoll * hv.sa;
   const nod = pose.headTilt * 2 * Math.abs(hv.sa);
-  const head = makeHead({ x: hp.x, y: hp.y + nod }, rot, hv, spec.jaw);
+  const head = makeHead({ x: hp.x, y: hp.y + nod }, rot, hv, spec.jaw, dimsH);
 
   return { spec, pose, v, dims, P, spine, ring, legs, arms, head, neck };
 }

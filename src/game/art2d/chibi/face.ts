@@ -6,14 +6,13 @@
  * the nose and the mouth keep their spacing and foreshorten together. Colonists turn at most a little away
  * from the camera, so the face always reads, the way the dwellers of a cartoon shelter game look out at you.
  *
- * Fallout Shelter-style features: tall oval eyes with a big iris and a catch light under a heavy upper lid,
- * chunky brows, a round nose with one nostril, a wide simple mouth.
+ * Fallout Shelter-style features on a tall oval head: small solid black dot eyes, short brows, a nose drawn
+ * as one hooked line, and a simple mouth (a line, or an open grin with teeth).
  */
 import type { Ctx, Pt, Shape } from './geom';
 import {
   INK,
   circleShape,
-  css,
   ellipseShape,
   fillFlat,
   mix,
@@ -26,11 +25,11 @@ import { WHITE_TEETH } from './palette';
 import type { HeadFrame } from './rig';
 import type { ChibiSpec, Mood } from './types';
 
-const EYE_LAT = 6.6;
-const EYE_UP = -2.2;
-const BROW_UP = 2.4;
-const NOSE_UP = -6.6;
-const MOUTH_UP = -11.6;
+const EYE_LAT = 5.4;
+const EYE_UP = -1.4;
+const BROW_UP = 3;
+const NOSE_UP = -7.2;
+const MOUTH_UP = -12.6;
 
 export function headShape(h: HeadFrame, infl = 1): Shape {
   return polyShape(h.outline(infl), 0.5);
@@ -127,148 +126,89 @@ function paintEye(
   side: 1 | -1,
   m: MoodLook,
   o: FaceOpts,
-  head: Shape,
 ): void {
   const c = fp(h, side * EYE_LAT, EYE_UP);
   if (c.k <= 0.3) return;
+  // Fallout Shelter eyes: small solid black ovals, set wide
   const style = spec.eyes;
-  const rx = (style === 'wide' ? 3.3 : 3.0) * c.k;
-  const ry = style === 'narrow' ? 3.0 : style === 'wide' ? 3.9 : 3.6;
+  const rx = (style === 'wide' ? 1.5 : style === 'narrow' ? 1.15 : 1.3) * c.k;
+  const ry = style === 'wide' ? 2.05 : style === 'narrow' ? 1.5 : 1.8;
+  const gx = (o.gaze ?? 0.4) * 0.35 * Math.sign(h.v.ca || 1);
   const hurtShut = m === MOODS.hurt && side === -1;
-  const closed = o.blink || hurtShut || m.lid >= 0.95;
-  if (closed) {
-    // a closed eye: a soft downward arc (or a squeezed chevron when hurt)
-    const pts = hurtShut
-      ? [
-          { x: c.x - rx * 1.1, y: c.y - 1.2 },
-          { x: c.x + rx * 0.4 * side, y: c.y + 0.2 },
-          { x: c.x + rx * 1.1, y: c.y - 1.2 },
-        ]
-      : [
-          { x: c.x - rx * 1.1, y: c.y },
-          { x: c.x, y: c.y + 1.3 },
-          { x: c.x + rx * 1.1, y: c.y },
-        ];
-    strokeLine(ctx, pts, INK, 1.1, { smooth: !hurtShut });
-    return;
-  }
-  if (m === MOODS.happy) {
-    // smiling eyes: an upward arc with the lower lid pushed up
+  if (o.blink || hurtShut || m.lid >= 0.95) {
     strokeLine(
       ctx,
       [
-        { x: c.x - rx * 1.15, y: c.y + 0.9 },
-        { x: c.x, y: c.y - 1.6 },
-        { x: c.x + rx * 1.15, y: c.y + 0.9 },
+        { x: c.x - 1.8 * c.k, y: c.y + 0.2 },
+        { x: c.x, y: c.y + (hurtShut ? -0.6 : 0.7) },
+        { x: c.x + 1.8 * c.k, y: c.y + 0.2 },
       ],
       INK,
-      1.3,
+      0.95,
       { smooth: true },
     );
     return;
   }
-  const eye = ellipseShape(c.x, c.y, rx, ry);
-  fillFlat(ctx, eye, 0xfbf6ee, head);
-  // iris and pupil, looking along the gaze (towards the facing direction)
-  const gx = (o.gaze ?? 0.4) * 0.9 * Math.sign(h.v.ca || 1) * (1 - c.k * 0.3);
-  const ir = Math.min(rx * 0.86, 2.45);
-  const ix = c.x + gx + side * -0.15;
-  const iy = c.y + 0.3;
-  ctx.save();
-  ctx.beginPath();
-  eye(ctx, 0, 0);
-  ctx.clip();
-  fillFlat(ctx, ellipseShape(ix, iy, ir, ir * 1.12), spec.eyeColor);
-  fillFlat(ctx, ellipseShape(ix, iy + 0.1, ir * 0.55, ir * 0.62), 0x120c0c);
-  fillFlat(ctx, circleShape(ix - ir * 0.38, iy - ir * 0.42, ir * 0.36), 0xffffff);
-  // upper lid (skin) over the eye
-  if (m.lid > 0) {
-    const ly = c.y - ry + ry * 2 * m.lid;
-    fillFlat(ctx, ellipseShape(c.x, ly - ry * 1.4, rx * 1.6, ry * 1.4), spec.skin);
+  const dot = ellipseShape(c.x + gx, c.y, rx, ry);
+  fillFlat(ctx, dot, 0x14100f);
+  if (m.lid > 0.4) {
+    // heavy lids: skin over the top of the dot and a lid line
+    const ly = c.y - ry + ry * 2 * (m.lid - 0.2);
+    ctx.save();
+    ctx.beginPath();
+    dot(ctx, 0, 0);
+    ctx.clip();
+    fillFlat(ctx, ellipseShape(c.x, ly - ry * 2, rx * 3, ry * 2), spec.skin);
+    ctx.restore();
+    strokeLine(
+      ctx,
+      [
+        { x: c.x - 2 * c.k, y: ly },
+        { x: c.x + 2 * c.k, y: ly },
+      ],
+      INK,
+      0.8,
+    );
   }
-  if (m.lower > 0) {
-    const ly = c.y + ry - ry * 2 * m.lower * 0.6;
-    fillFlat(ctx, ellipseShape(c.x, ly + ry * 1.3, rx * 1.6, ry * 1.3), spec.skin);
-  }
-  ctx.restore();
-  // outline: a light rim all round, a heavy upper lid line with a flick at the outer corner
-  ctx.save();
-  ctx.strokeStyle = css(mix(INK, spec.skin, 0.35));
-  ctx.lineWidth = 0.55;
-  ctx.beginPath();
-  eye(ctx, 0, 0);
-  ctx.stroke();
-  ctx.restore();
-  const lidY = c.y - ry + ry * 2 * m.lid;
-  const outer = side * Math.sign(h.v.sa || 1);
-  strokeLine(
-    ctx,
-    [
-      { x: c.x - rx * 1.05, y: lidY + ry * 0.55 * (1 - m.lid) + 0.2 },
-      { x: c.x, y: lidY - 0.15 },
-      { x: c.x + rx * 1.05, y: lidY + ry * 0.55 * (1 - m.lid) + 0.2 },
-      { x: c.x + (rx * 1.05 + 0.9) * outer, y: lidY + ry * 0.2 * (1 - m.lid) - 0.6 },
-    ].slice(0, 3),
-    INK,
-    1.15,
-    { smooth: true },
-  );
 }
 
 function paintBrow(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, side: 1 | -1, m: MoodLook): void {
-  const inner = fp(h, side * 2.4, BROW_UP + m.browIn);
-  const mid = fp(h, side * 6.4, BROW_UP + 1.1 + (m.browIn + m.browOut) * 0.45);
-  const outer = fp(h, side * 9.6, BROW_UP + 0.2 + m.browOut);
+  const inner = fp(h, side * 3, BROW_UP + m.browIn);
+  const mid = fp(h, side * 5.6, BROW_UP + 0.6 + (m.browIn + m.browOut) * 0.45);
+  const outer = fp(h, side * 8, BROW_UP + 0.1 + m.browOut);
   if (mid.k <= 0.3) return;
-  const w = spec.brows === 'bushy' ? 2.6 : spec.brows === 'thick' ? 2.1 : 1.35;
+  const w = spec.brows === 'bushy' ? 1.9 : spec.brows === 'thick' ? 1.5 : 1.05;
   const col =
-    spec.age === 'old' ? mix(spec.hairColor, 0xd8d4cc, 0.5) : mix(spec.hairColor, INK, 0.25);
+    spec.age === 'old' ? mix(spec.hairColor, 0xd8d4cc, 0.5) : mix(spec.hairColor, INK, 0.35);
   strokeLine(ctx, [inner, mid, outer], col, w * Math.max(0.6, mid.k), { smooth: true });
 }
 
 function paintNose(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): void {
-  const s = h.surf(0, NOSE_UP);
-  if (s.nz < 0.1) return;
-  const big = spec.nose === 'round' ? 1.25 : spec.nose === 'long' ? 1.05 : 0.9;
-  const len = spec.nose === 'long' ? 3.4 : 2.4;
-  // the tip sticks out of the face towards the head's facing direction
-  const tip = { x: s.x + len * h.v.ca, y: s.y + 0.4 };
-  const rx = 2.8 * big;
-  const ry = (spec.nose === 'long' ? 2.8 : 2.3) * big;
-  const nose = ellipseShape(tip.x, tip.y, rx, ry);
-  // body of the nose: skin with a soft shade below; outline only on the lower and far side
-  fillFlat(
+  // one simple hooked line: down the side of the nose and curling back under the tip
+  const top = h.surf(0, NOSE_UP + 3.6);
+  const tipS = h.surf(0, NOSE_UP);
+  if (tipS.nz < 0.1) return;
+  const dir = h.v.ca >= 0 ? 1 : -1;
+  const len = spec.nose === 'long' ? 3 : spec.nose === 'round' ? 2.4 : 1.9;
+  const w = spec.nose === 'round' ? 1.9 : 1.5;
+  const tip = { x: tipS.x + dir * len, y: tipS.y + 0.4 };
+  strokeLine(
     ctx,
-    ellipseShape(tip.x + 0.3, tip.y + 0.9, rx, ry * 0.8),
-    shadeOf(spec.skin, true),
-    undefined,
-    0.55,
+    [
+      { x: top.x + dir * 0.6, y: top.y },
+      { x: tip.x - dir * 0.2, y: tip.y - 1.6 },
+      { x: tip.x, y: tip.y },
+      { x: tip.x - dir * w, y: tip.y + 0.9 },
+      { x: tip.x - dir * w * 1.7, y: tip.y + 0.3 },
+    ],
+    mix(INK, spec.skin, 0.15),
+    0.9,
+    { smooth: true },
   );
-  fillFlat(ctx, nose, mix(spec.skin, 0xffe8d8, 0.08));
-  const far = h.v.ca >= 0 ? 1 : -1;
-  ctx.save();
-  ctx.strokeStyle = css(mix(INK, spec.skin, 0.2));
-  ctx.lineWidth = 0.9;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  // only the under-curve of the nose, a little longer on the far side
-  const a0 = far > 0 ? Math.PI * 0.05 : Math.PI * 0.3;
-  const a1 = far > 0 ? Math.PI * 0.7 : Math.PI * 0.95;
-  ctx.ellipse(tip.x, tip.y, rx, ry, 0, a0, a1);
-  ctx.stroke();
-  ctx.restore();
-  // nostril
-  fillFlat(
-    ctx,
-    ellipseShape(tip.x - far * 0.6, tip.y + ry * 0.45, 0.75, 0.5),
-    mix(INK, spec.skin, 0.3),
-  );
-  // a highlight on the tip
-  fillFlat(ctx, circleShape(tip.x - 0.7, tip.y - 0.7, 0.7 * big), 0xfff4e6, undefined, 0.6);
 }
 
 function paintMouth(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, m: MoodLook): void {
-  const w = spec.jaw === 'square' ? 5 : 4.4;
+  const w = spec.jaw === 'square' ? 4.6 : 4;
   const l = fp(h, -w, MOUTH_UP + m.curve * 0.5);
   const r = fp(h, w, MOUTH_UP + m.curve * 0.5);
   const c = fp(h, 0, MOUTH_UP - m.curve * 0.45);
@@ -295,16 +235,6 @@ function paintMouth(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, m: MoodLook): void 
   }
   // a closed mouth: one confident line, a short lower-lip shade
   strokeLine(ctx, [l, c, r], lip, 1.05, { smooth: true });
-  const under = fp(h, 0, MOUTH_UP - 2.1);
-  strokeLine(
-    ctx,
-    [
-      { x: under.x - 1.4 * under.k, y: under.y },
-      { x: under.x + 1.4 * under.k, y: under.y },
-    ],
-    shadeOf(spec.skin, true),
-    0.8,
-  );
 }
 
 function paintFacialHair(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, head: Shape): void {
@@ -388,20 +318,13 @@ export function paintFace(
   ctx.beginPath();
   head(ctx, 0, 0);
   ctx.clip();
-  // cheeks
-  for (const side of [1, -1] as const) {
-    const ch = fp(h, side * 9.6, -7.6);
-    if (ch.k < 0.35) continue;
-    const a = mood === 'happy' ? 0.42 : spec.age === 'young' ? 0.26 : 0.16;
-    fillFlat(ctx, ellipseShape(ch.x, ch.y, 2.6 * ch.k, 1.7), 0xe0706a, undefined, a);
-  }
   if (spec.freckles) {
     for (const side of [1, -1] as const) {
       for (const [dx, dy] of [
-        [7.2, -6],
-        [8.8, -6.9],
-        [10.2, -5.8],
-        [8, -8.4],
+        [5.8, -5.6],
+        [7.2, -6.4],
+        [8.4, -5.4],
+        [6.6, -7.8],
       ] as const) {
         const p = fp(h, side * dx, dy);
         if (p.k > 0.35) fillFlat(ctx, circleShape(p.x, p.y, 0.45), mix(spec.skin, 0x5a2a14, 0.5));
@@ -410,7 +333,7 @@ export function paintFace(
   }
   if (spec.age === 'old') {
     for (const side of [1, -1] as const) {
-      const e = fp(h, side * 10.2, EYE_UP - 0.4);
+      const e = fp(h, side * 8.4, EYE_UP - 0.4);
       if (e.k < 0.35) continue;
       strokeLine(
         ctx,
@@ -454,7 +377,7 @@ export function paintFace(
   ctx.restore();
 
   paintFacialHair(ctx, h, spec, head);
-  for (const side of [1, -1] as const) paintEye(ctx, h, spec, side, m, o, head);
+  for (const side of [1, -1] as const) paintEye(ctx, h, spec, side, m, o);
   for (const side of [1, -1] as const) paintBrow(ctx, h, spec, side, m);
   paintNose(ctx, h, spec);
   paintMouth(ctx, h, spec, m);

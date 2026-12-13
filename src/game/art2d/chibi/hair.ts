@@ -44,19 +44,19 @@ interface HairDef {
 
 const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
   bald: null,
-  buzz: { front: 9.5, temple: 3, back: -11, infl: 1.025, vol: 0 },
-  short: { front: 8, temple: 1.5, back: -12, infl: 1.06, vol: 1.6 },
-  sidepart: { front: 6.5, temple: 1, back: -12, infl: 1.07, vol: 2, part: true },
-  receding: { front: 13.5, temple: 4, back: -12, infl: 1.05, vol: 0.4 },
-  curly: { front: 7.5, temple: 1, back: -12, infl: 1.1, vol: 2.4, curls: true },
-  afro: { front: 8.5, temple: 1, back: -12, infl: 1.1, vol: 1, curls: true },
-  puffs: { front: 9, temple: 2, back: -11, infl: 1.05, vol: 0.5 },
-  highpony: { front: 9, temple: 2, back: -10, infl: 1.05, vol: 0.6 },
-  bob: { front: 5.5, temple: -4, back: -14, infl: 1.07, vol: 1.6 },
-  long: { front: 7, temple: -2, back: -14, infl: 1.05, vol: 1.2, part: true },
-  ponytail: { front: 8.5, temple: 1.5, back: -11, infl: 1.05, vol: 0.6 },
-  bun: { front: 8.5, temple: 1.5, back: -11, infl: 1.05, vol: 0.6 },
-  braid: { front: 8, temple: 1, back: -11, infl: 1.05, vol: 0.8 },
+  buzz: { front: 10, temple: 3, back: -11, infl: 1.04, vol: 0.6 },
+  short: { front: 8.5, temple: 1.5, back: -12, infl: 1.13, vol: 5 },
+  sidepart: { front: 7, temple: 1, back: -12, infl: 1.14, vol: 6.5, part: true },
+  receding: { front: 14, temple: 4, back: -12, infl: 1.09, vol: 1.6 },
+  curly: { front: 8, temple: 1, back: -12, infl: 1.18, vol: 5.5, curls: true },
+  afro: { front: 9, temple: 1, back: -12, infl: 1.12, vol: 2, curls: true },
+  puffs: { front: 9.5, temple: 2, back: -11, infl: 1.09, vol: 2 },
+  highpony: { front: 9.5, temple: 2, back: -10, infl: 1.09, vol: 2.5 },
+  bob: { front: 6.5, temple: -4, back: -14, infl: 1.15, vol: 4.5 },
+  long: { front: 7.5, temple: -2, back: -14, infl: 1.13, vol: 4, part: true },
+  ponytail: { front: 9, temple: 1.5, back: -11, infl: 1.11, vol: 3.5 },
+  bun: { front: 9, temple: 1.5, back: -11, infl: 1.1, vol: 3 },
+  braid: { front: 8.5, temple: 1, back: -11, infl: 1.11, vol: 3.5 },
 };
 
 /** Hairline height at azimuth phi (0 = forward, +PI/2 = the figure's right, PI = back). */
@@ -323,7 +323,11 @@ export function paintHairBack(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: nu
 
 /** The hair cap and the masses in front of the head. */
 export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: number): void {
-  const d = HAIR[spec.hair];
+  const raw = HAIR[spec.hair];
+  // a hat presses the hair flat: no volume poking out round the crown
+  const hatted = spec.headgear !== 'none' && spec.headgear !== 'headset';
+  const d =
+    raw && hatted ? { ...raw, infl: Math.min(raw.infl, 1.05), vol: Math.min(raw.vol, 1) } : raw;
   const col = hairCol(spec);
   if (d) {
     const { shape, region, line } = hairCap(h, d);
@@ -432,18 +436,18 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       for (let j = 0; j < 32; j++) {
         const phi = (j / 32) * TAU;
         const ext = Math.cos(phi) > 0 ? 1.3 : 1.18;
-        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 5.2, l: h.Rl * 1.2 * Math.sin(phi) }));
-        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 3.8, l: h.Rl * 1.2 * Math.sin(phi) }));
+        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 7.4, l: h.Rl * 1.2 * Math.sin(phi) }));
+        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 6, l: h.Rl * 1.2 * Math.sin(phi) }));
       }
       paint(ctx, polyShape(hull(brim), 0.4), mix(col, 0x000000, 0.12), { k: 0.8, h: 0.6 });
-      const d = dome(h, 6, 1.1, 1.5);
+      const d = dome(h, 8, 1.1, 1.5);
       paint(ctx, d, col, { k: 2, h: 1.6 });
       const r0 = h.P({ f: h.Rf * 0.6, u: h.Ru * 1.05, l: 0 });
       const r1 = h.P({ f: -h.Rf * 0.6, u: h.Ru * 1.05, l: 0 });
-      const r2 = h.P({ f: h.Rf * 1.05, u: 7, l: 0 });
+      const r2 = h.P({ f: h.Rf * 1.05, u: 9, l: 0 });
       strokeLine(ctx, [r2, r0, r1], lightOf(col), 1.6, { clip: d, smooth: true });
       if (h.facing) {
-        const lamp = h.P({ f: h.Rf * 1.14, u: 9, l: 0 });
+        const lamp = h.P({ f: h.Rf * 1.14, u: 11, l: 0 });
         if (spec.accessories.includes('lamp')) {
           paint(ctx, ellipseShape(lamp.x, lamp.y, 3.2, 2.6), STEEL, { k: 0.6, h: 0.5, lw: 0.9 });
           fillFlat(ctx, ellipseShape(lamp.x, lamp.y, 2, 1.6), 0xfff2b0);
@@ -552,7 +556,7 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
 export function paintHeadAccessories(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): void {
   const acc = spec.accessories;
   if (acc.includes('goggles')) {
-    const u = spec.headgear === 'hardhat' ? 6.4 : 8;
+    const u = spec.headgear === 'hardhat' ? 8.6 : 9;
     const strap = headRing(h, u, 1.1);
     if (strap.length > 1) strokeLine(ctx, strap, 0x3a3030, 2.2, { outline: true });
     if (h.facing) {

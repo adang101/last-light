@@ -34,7 +34,7 @@ import { at, box, gunFrame, paintPrims, rod, solveArm } from './parts/prims';
 import type { Pose } from './pose';
 import { makePose } from './pose';
 import type { HeadFrame, Rig, RigArm, RigLeg } from './rig';
-import { BODY, solveRig } from './rig';
+import { BODY, HELMET_HEAD, solveRig } from './rig';
 import type { Local3 } from './space';
 import type { ChibiSpec, View } from './types';
 import type { WeaponKind } from './weapons';
@@ -291,6 +291,7 @@ export function resolveSoldier(kind: SoldierKind, state: SoldierState): Resolved
   const rig0 = solveRig(spec, pose, 'side', {
     headTurnMax: SOLDIER_HEAD_TURN,
     headLift: HEAD_LIFT,
+    head: HELMET_HEAD,
   });
   const sh = rig0.arms[0].shoulder;
   const gun =
@@ -311,6 +312,7 @@ export function soldierHeight(kind: SoldierKind): number {
   const rig = solveRig(r.spec, r.pose, 'front', {
     headTurnMax: SOLDIER_HEAD_TURN,
     headLift: HEAD_LIFT,
+    head: HELMET_HEAD,
   });
   return -(rig.head.c.y - rig.head.Ru * HELMET * r.look.helmetScale);
 }
@@ -397,7 +399,7 @@ function paintArmourLeg(ctx: Ctx, rig: Rig, leg: RigLeg, look: SoldierLook): voi
   paintBoot(ctx, rig, leg, 0x2b2d2f, kindBoot(look));
   // knee pad: an angular shield on the knee
   const k = rig.P({ f: leg.knee.f + 2.4, u: leg.knee.u + 0.5, l: leg.knee.l });
-  const r = d.shinR + 1.4;
+  const r = d.shinR * 0.78 + 0.6;
   const pad = polyShape(
     [
       { x: k.x - r * 0.85, y: k.y - r * 0.75 },
@@ -422,7 +424,7 @@ function paintArmourLeg(ctx: Ctx, rig: Rig, leg: RigLeg, look: SoldierLook): voi
 }
 
 function kindBoot(look: SoldierLook): number {
-  return look.pauldron > 1.3 ? 1.22 : look.pauldron < 0.7 ? 1.05 : 1.14;
+  return look.pauldron > 1.3 ? 1.02 : look.pauldron < 0.7 ? 0.88 : 0.95;
 }
 
 function paintArmourArm(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void {
@@ -616,7 +618,7 @@ function tp(rig: Rig, th: number, h: number, out: number): Pt {
 
 function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
   const T: number = BODY.torso;
-  const body = torsoShape(rig, -1.5, T);
+  const body = torsoShape(rig, -1.5, T, 1.2);
   paint(ctx, body, look.suit, { k: 2, h: 1.3 });
   const ch = look.chest;
   // segmented ab plates
@@ -649,12 +651,12 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
   }
   // chest plate: an angular V hem, a raised centre ridge, bevels and accent stripes
   const hem = (th: number): number => T * 0.36 + Math.min(1.4, Math.abs(th)) * T * 0.14;
-  const chest = visPanel(rig, -1.45, 1.45, hem, () => T + 0.8, 1.7 * ch);
+  const chest = visPanel(rig, -1.6, 1.6, hem, () => T + 1.2, 2.9 * ch + 0.6);
   if (chest) {
     paint(ctx, chest, look.plate, { k: 2, h: 1.4, lw: 1.35 });
     if (Math.cos(facingTheta(rig)) > -0.2) {
-      const top = tp(rig, 0, T + 0.4, 1.9 * ch);
-      const bot = tp(rig, 0, hem(0) + 0.4, 1.9 * ch);
+      const top = tp(rig, 0, T + 0.4, 3.1 * ch + 0.6);
+      const bot = tp(rig, 0, hem(0) + 0.4, 3.1 * ch + 0.6);
       strokeLine(ctx, [top, bot], lightOf(look.plate), 1.2, { clip: chest });
       strokeLine(
         ctx,
@@ -668,19 +670,19 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
       );
       // pectoral seams
       for (const s of [-1, 1]) {
-        const a = tp(rig, s * 0.2, T * 0.58, 1.9 * ch);
-        const b = tp(rig, s * 1.1, T * 0.72, 1.9 * ch);
+        const a = tp(rig, s * 0.2, T * 0.58, 3.1 * ch + 0.6);
+        const b = tp(rig, s * 1.1, T * 0.72, 3.1 * ch + 0.6);
         strokeLine(ctx, [a, b], shadeOf(look.plate), 0.7, { clip: chest });
       }
       // accent trim: two stripes on the upper right of the chest
       for (const dh of [0, 1.9]) {
-        const a = tp(rig, 0.35, T * 0.86 - dh, 1.9 * ch);
-        const b = tp(rig, 1.0, T * 0.78 - dh, 1.9 * ch);
+        const a = tp(rig, 0.35, T * 0.86 - dh, 3.1 * ch + 0.6);
+        const b = tp(rig, 1.0, T * 0.78 - dh, 3.1 * ch + 0.6);
         strokeLine(ctx, [a, b], look.accent, 1.1, { clip: chest });
       }
-      wear(ctx, chest, tp(rig, -0.5, T * 0.7, 1.8 * ch), 5, look.plate, 0);
+      wear(ctx, chest, tp(rig, -0.5, T * 0.7, 3 * ch + 0.6), 5, look.plate, 0);
       if (look.cross !== null) {
-        const c = tp(rig, -0.6, T * 0.76, 2 * ch);
+        const c = tp(rig, -0.6, T * 0.76, 3.2 * ch + 0.6);
         paint(
           ctx,
           [
@@ -858,6 +860,45 @@ function paintHood(ctx: Ctx, rig: Rig, look: SoldierLook): void {
 
 // ------------------------------------------------------------------ the helmet
 
+/** Signed power: keeps the sign, bends the curve (an exponent below 1 squares a circle off). */
+const spow = (v: number, e: number): number => Math.sign(v) * Math.abs(v) ** e;
+
+/**
+ * The helmet shell: a rounded box (a superellipsoid) for the dome and a squarer jaw guard below it, so the
+ * silhouette has flat faces and edges instead of a ball.
+ */
+function blockyShell(h: HeadFrame, infl: number): Shape {
+  const pts: Pt[] = [];
+  const block = (
+    cf: number,
+    cu: number,
+    a: number,
+    b: number,
+    w: number,
+    e: number,
+    uMax = 99,
+  ): void => {
+    for (let i = 0; i <= 10; i++) {
+      const th = (i / 10) * Math.PI - Math.PI / 2;
+      for (let j = 0; j < 24; j++) {
+        const ph = (j / 24) * Math.PI * 2;
+        const c = spow(Math.cos(th), e);
+        const u = cu + b * spow(Math.sin(th), e);
+        pts.push(
+          h.P({
+            f: cf + a * c * spow(Math.cos(ph), e),
+            u: Math.min(u, uMax),
+            l: w * c * spow(Math.sin(ph), e),
+          }),
+        );
+      }
+    }
+  };
+  block(0, 0, h.Rf * infl, h.Ru * infl, h.Rl * infl, 0.8);
+  block(1.6, -8.5, h.Rf * infl * 0.86, h.Ru * 0.64 * infl, h.Rl * infl * 0.8, 0.62, 0);
+  return polyShape(hull(pts), 0.06);
+}
+
 function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean): void {
   const plate = look.plate;
   // audio modules that sit behind the shell
@@ -884,7 +925,7 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
     }
   };
   module('behind');
-  const shell = polyShape(h.outline(HELMET), 0.45);
+  const shell = blockyShell(h, HELMET);
   paint(ctx, shell, plate, { k: 2.4, h: 1.8, lw: 1.4 });
 
   // crest along the top centre (only the half facing the camera)
@@ -1069,6 +1110,7 @@ export function paintSoldier(
   const rig = solveRig(r.spec, r.pose, view, {
     headTurnMax: SOLDIER_HEAD_TURN,
     headLift: HEAD_LIFT,
+    head: HELMET_HEAD,
   });
   const downed = state === 'downed';
   ctx.save();
