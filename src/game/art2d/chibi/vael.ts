@@ -11,8 +11,8 @@ import { css, mix } from './geom';
 import type { VaelParts } from './parts/vael';
 import { PEARL, TEAL, moteParts, skitterParts, wardenParts } from './parts/vael';
 import { paintPrims } from './parts/prims';
-import type { Local3 } from './rig';
-import { project, viewOf } from './rig';
+import type { Local3 } from './space';
+import { project, viewOf } from './space';
 import type { View } from './types';
 import type { SoldierState } from './soldier';
 

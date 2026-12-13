@@ -4,7 +4,7 @@
  * them. Local axes are the same as the soldiers': f forward, u up, l lateral.
  */
 import { mix } from '../geom';
-import type { Local3 } from '../rig';
+import type { Local3 } from '../space';
 import type { Frame, Prim } from './prims';
 import { at, ellipsoid, frameAt, rod } from './prims';
 

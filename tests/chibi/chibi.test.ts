@@ -276,7 +276,7 @@ describe('rig and poses (pure geometry)', () => {
         const lowest = Math.min(...rig.legs.map((l) => l.ankle.u));
         // ankle joint sits above the sole by 4.5 (minus foot pitch effects); rise lifts the whole body
         expect(lowest).toBeGreaterThan(pose.rise + 2);
-        expect(lowest).toBeLessThan(pose.rise + 7);
+        expect(lowest).toBeLessThan(pose.rise + 8);
       }
     }
   });
@@ -329,12 +329,12 @@ describe('rig and poses (pure geometry)', () => {
     expect(solveRig(base, poseAt('idle', 0), 'back').head.surf(0, 0).nz).toBeLessThan(-0.9);
   });
 
-  it('chibi proportions: the head is about a third of the height', () => {
+  it('Fallout Shelter proportions: the head is about two fifths of the height', () => {
     const rig = solveRig(base, poseAt('idle', 0), 'side');
-    const headH = rig.head.Ru * 2 + rig.head.chin;
+    const headH = rig.head.Ru + rig.head.chin;
     const total = -(rig.head.c.y - rig.head.Ru) + 0;
     const ratio = headH / total;
-    expect(ratio).toBeGreaterThan(0.3);
-    expect(ratio).toBeLessThan(0.42);
+    expect(ratio).toBeGreaterThan(0.36);
+    expect(ratio).toBeLessThan(0.48);
   });
 });

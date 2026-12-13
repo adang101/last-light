@@ -1,41 +1,46 @@
 /**
- * The Colonial Defense Corps soldiers of the battle board: six classes on the shared stocky chibi body,
- * in powered combat armour. A full rounded helmet with a wide reflective visor tinted in the class accent
- * (eyes faintly visible through it), chunky layered plates over a dark under-suit, worn olive-drab paint
- * with scuffs and a squad number stencil on a pauldron, a bulky rifle.
+ * The squad: chibi soldiers in heavy powered combat armour (Halo- and XCOM-inspired, our own designs) on the
+ * same Fallout Shelter-proportioned rig as the colonists.
  *
- *   paintSoldier(ctx, kind, 'idle' | 'aim' | 'downed', view, x, y, scale)
+ *   paintSoldier(ctx, kind, 'idle' | 'aim' | 'downed', view, x, y, scale, { lie, noShadow })
  *
- * Same conventions as `paintChibi` (floor point, pixels per rig unit, one of the five views; the board
- * mirrors three of them). The head turns towards the camera like the colonists' (`SOLDIER_HEAD_TURN`).
- * Poses are resolved once per class: the rifle is a rigid prop in a gun frame and both arms are solved to
- * hold it, so the aim pose looks right from every side.
+ * The look: a full helmet with a wide wrap-around visor glowing in the class accent under a heavy brow
+ * ridge (no eyes: a soldier reads as a threat, not a face), a breather on the chin guard, audio modules and a
+ * crest; a raised gorget; an angular chest plate with a V hem, a centre ridge, bevelled edges and accent
+ * trim stripes; segmented ab plates; big pauldrons with an accent rim and a stencilled squad number; armoured
+ * forearms, knee pads, shin guards and heavy boots over a dark under-suit. Worn paint: chips and scratches.
+ * Each class has its own silhouette, weapon, pack and accent (accents from the shared theme).
  */
 import { PALETTE } from '../../ui/theme';
-import type { Ctx } from './geom';
-import { capsuleShape, css, paint } from './geom';
+import { bandShape, facingTheta, limbShape, paintBoot, paintHand, torsoShape } from './body';
+import type { Ctx, Pt, Shape } from './geom';
 import {
-  hipPrims,
-  packPrims,
-  paintBracer,
-  paintCape,
-  paintChestArmour,
-  paintLegArmour,
-  paintPauldron,
-  paintSoldierHead,
-  paintSoldierHeadBack,
-  type SoldierKind,
-  type SoldierLook,
-} from './parts/gear';
-import { paintArm, paintHand, paintLeg } from './parts/limbs';
-import { at, gunFrame, paintPrims, solveArm, type Frame } from './parts/prims';
-import { paintTorso } from './parts/torso';
-import { WEAPONS, weaponPrims, type WeaponKind } from './parts/weapons';
-import { makePose, type Pose } from './pose';
-import { BODY, HEAD, solveRig } from './rig';
+  INK,
+  circleShape,
+  css,
+  ellipseShape,
+  fillFlat,
+  hull,
+  lightOf,
+  mix,
+  paint,
+  polyShape,
+  shadeOf,
+  strokeLine,
+} from './geom';
+import { paintShadow, withHead } from './paint';
+import type { Frame, Prim } from './parts/prims';
+import { at, box, gunFrame, paintPrims, rod, solveArm } from './parts/prims';
+import type { Pose } from './pose';
+import { makePose } from './pose';
+import type { HeadFrame, Rig, RigArm, RigLeg } from './rig';
+import { BODY, solveRig } from './rig';
+import type { Local3 } from './space';
 import type { ChibiSpec, View } from './types';
+import type { WeaponKind } from './weapons';
+import { WEAPONS, weaponPrims } from './weapons';
 
-export type { SoldierKind } from './parts/gear';
+export type SoldierKind = 'rifleman' | 'marksman' | 'heavy' | 'medic' | 'engineer' | 'scout';
 export const SOLDIER_KINDS: readonly SoldierKind[] = [
   'rifleman',
   'marksman',
@@ -47,360 +52,1008 @@ export const SOLDIER_KINDS: readonly SoldierKind[] = [
 export type SoldierState = 'idle' | 'aim' | 'downed';
 export const SOLDIER_STATES: readonly SoldierState[] = ['idle', 'aim', 'downed'];
 
-/** A visor may turn a little further from the camera than a colonist's head (rad, see HEAD_TURN_MAX). */
-export const SOLDIER_HEAD_TURN = 0.7;
-
 export function isSoldierKind(k: string): k is SoldierKind {
   return (SOLDIER_KINDS as readonly string[]).includes(k);
 }
 
-/** Visor colour of a class (the scout carries the rifleman's). */
 export function soldierAccent(kind: SoldierKind): number {
   return kind === 'scout' ? PALETTE.classAccent.rifleman : PALETTE.classAccent[kind];
 }
 
-const MEDIC_GREEN = 0x2fae5a;
-const SUIT = 0x24292b;
+export type PackKind = 'standard' | 'longrange' | 'ammo' | 'medic' | 'tools' | 'light';
 
-interface Def {
-  spec: ChibiSpec;
-  look: SoldierLook;
-  weapon: WeaponKind;
-  /** Aim pose: gun origin offset from the right shoulder. */
-  aimAt: readonly [number, number, number];
+export interface SoldierLook {
+  accent: number;
+  /** Armour plate colour, the darker secondary plate colour and the under-suit. */
+  plate: number;
+  trim: number;
+  suit: number;
+  /** Pauldron size (1 = standard). */
+  pauldron: number;
+  /** Chest plate thickness. */
+  chest: number;
+  helmetScale: number;
+  /** Cloak colour (marksman), or null. */
+  cape: number | null;
+  /** The medic's cross colour (always green), or null. */
+  cross: number | null;
+  pack: PackKind;
+  /** Stencilled squad number on the near pauldron. */
+  number: string;
+  /** Antenna on the helmet's audio module. */
+  antenna: boolean;
 }
 
-function makeSpec(build: ChibiSpec['build'], accent: number): ChibiSpec {
+const SUIT = 0x24272a;
+
+const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
+  rifleman: {
+    plate: 0x56603f,
+    trim: 0x363c2a,
+    suit: SUIT,
+    pauldron: 1,
+    chest: 1,
+    helmetScale: 0.94,
+    cape: null,
+    cross: null,
+    pack: 'standard',
+    number: '01',
+    antenna: true,
+  },
+  marksman: {
+    plate: 0x4d5846,
+    trim: 0x30382e,
+    suit: SUIT,
+    pauldron: 0.8,
+    chest: 0.8,
+    helmetScale: 0.92,
+    cape: 0x6e684e,
+    cross: null,
+    pack: 'longrange',
+    number: '07',
+    antenna: false,
+  },
+  heavy: {
+    plate: 0x4c5536,
+    trim: 0x2e3324,
+    suit: SUIT,
+    pauldron: 1.65,
+    chest: 1.45,
+    helmetScale: 0.97,
+    cape: null,
+    cross: null,
+    pack: 'ammo',
+    number: '04',
+    antenna: false,
+  },
+  medic: {
+    plate: 0xcfd0c4,
+    trim: 0x8a8e82,
+    suit: SUIT,
+    pauldron: 0.95,
+    chest: 0.95,
+    helmetScale: 0.94,
+    cape: null,
+    cross: 0x2fbf5a,
+    pack: 'medic',
+    number: '05',
+    antenna: false,
+  },
+  engineer: {
+    plate: 0x5f5a3e,
+    trim: 0x3c3826,
+    suit: SUIT,
+    pauldron: 1.1,
+    chest: 1.1,
+    helmetScale: 0.94,
+    cape: null,
+    cross: null,
+    pack: 'tools',
+    number: '12',
+    antenna: true,
+  },
+  scout: {
+    plate: 0x5d6748,
+    trim: 0x3a412c,
+    suit: SUIT,
+    pauldron: 0.62,
+    chest: 0.7,
+    helmetScale: 0.88,
+    cape: null,
+    cross: null,
+    pack: 'light',
+    number: '09',
+    antenna: false,
+  },
+};
+
+export function soldierLook(kind: SoldierKind): SoldierLook {
+  return { ...LOOKS[kind], accent: soldierAccent(kind) };
+}
+
+const WEAPON_OF: Readonly<Record<SoldierKind, WeaponKind>> = {
+  rifleman: 'rifle',
+  marksman: 'longrifle',
+  heavy: 'heavygun',
+  medic: 'smg',
+  engineer: 'shotgun',
+  scout: 'carbine',
+};
+
+export function soldierWeapon(kind: SoldierKind): WeaponKind {
+  return WEAPON_OF[kind];
+}
+
+/** The body spec of a class (only build, stature and jaw matter under the armour). */
+export function soldierSpec(kind: SoldierKind): ChibiSpec {
+  const build =
+    kind === 'heavy' ? 'sturdy' : kind === 'scout' || kind === 'marksman' ? 'slim' : 'average';
   return {
-    skin: 0x8a7a66,
+    skin: 0xbd8458,
     build,
     stature: 1,
     age: 'adult',
-    jaw: 'round',
-    eyes: 'round',
+    jaw: 'square',
+    eyes: 'narrow',
     eyeColor: 0x2a1c14,
-    brows: 'thin',
-    nose: 'button',
+    brows: 'thick',
+    nose: 'round',
     facialHair: 'none',
     freckles: false,
     hair: 'bald',
     hairColor: 0x2e2623,
     outfit: {
-      base: 'shirt',
+      base: 'coveralls',
       top: SUIT,
       bottom: SUIT,
       layer: 'none',
       outer: SUIT,
       sleeves: 'long',
-      boots: 0x2a2e2b,
+      boots: 0x2b2d2f,
     },
     headgear: 'none',
-    headgearColor: 0x555555,
-    accessories: ['gloves'],
-    tool: 'none',
-    accent,
+    headgearColor: 0,
+    accessories: [],
+    tool: 'rifle',
+    accent: soldierAccent(kind),
     mood: 'focused',
   };
 }
 
-type LookIn = Omit<SoldierLook, 'kind' | 'accent' | 'suit' | 'visorTop' | 'visorBot'> &
-  Partial<Pick<SoldierLook, 'visorTop' | 'visorBot'>>;
-
-function makeLook(kind: SoldierKind, o: LookIn): SoldierLook {
-  return {
-    kind,
-    accent: soldierAccent(kind),
-    suit: SUIT,
-    visorTop: 0.3,
-    visorBot: -0.36,
-    ...o,
-  };
-}
-
-const DEFS: Readonly<Record<SoldierKind, Def>> = {
-  rifleman: {
-    spec: makeSpec('average', 0),
-    look: makeLook('rifleman', {
-      paint: 0x687042,
-      trim: 0x3e432f,
-      limb: 0x5d643b,
-      helmet: 0x646b40,
-      helmetScale: 1.05,
-      visorW: 1.05,
-      hood: null,
-      lamp: false,
-      chinHeavy: false,
-      pauldron: 9.4,
-      chest: 2.0,
-      cape: null,
-      pack: 'field',
-      packCol: 0x5a5d3c,
-      cross: null,
-      number: '07',
-      stripe: 0xb89a2c,
-    }),
-    weapon: 'rifle',
-    aimAt: [3, -4, -7],
-  },
-  marksman: {
-    spec: makeSpec('slim', 0),
-    look: makeLook('marksman', {
-      paint: 0x777c58,
-      trim: 0x41473a,
-      limb: 0x666c4c,
-      helmet: 0x6b7150,
-      helmetScale: 1.0,
-      visorW: 0.95,
-      hood: 0x4d5a46,
-      lamp: false,
-      chinHeavy: false,
-      pauldron: 6.6,
-      chest: 0.9,
-      cape: 0x4d5a46,
-      pack: 'slim',
-      packCol: 0x474e3b,
-      cross: null,
-      number: '12',
-      stripe: 0x3a96aa,
-    }),
-    weapon: 'longrifle',
-    aimAt: [3, -4, -6.4],
-  },
-  heavy: {
-    spec: makeSpec('sturdy', 0),
-    look: makeLook('heavy', {
-      paint: 0x586040,
-      trim: 0x32362c,
-      limb: 0x4f5638,
-      helmet: 0x535a3c,
-      helmetScale: 1.1,
-      visorW: 1.0,
-      hood: null,
-      lamp: false,
-      chinHeavy: true,
-      pauldron: 13.2,
-      chest: 3.6,
-      cape: null,
-      pack: 'heavy',
-      packCol: 0x4a4d3c,
-      cross: null,
-      number: '03',
-      stripe: 0xb04030,
-    }),
-    weapon: 'mg',
-    aimAt: [2.4, -4.6, -8],
-  },
-  medic: {
-    spec: makeSpec('average', MEDIC_GREEN),
-    look: makeLook('medic', {
-      paint: 0xd4d1c2,
-      trim: 0x8e9082,
-      limb: 0x646b3f,
-      helmet: 0xd0cdbd,
-      helmetScale: 1.05,
-      visorW: 1.05,
-      hood: null,
-      lamp: false,
-      chinHeavy: false,
-      pauldron: 9.6,
-      chest: 2.0,
-      cape: null,
-      pack: 'medic',
-      packCol: 0xcfcab9,
-      cross: MEDIC_GREEN,
-      number: '21',
-      stripe: 0x2fae5a,
-    }),
-    weapon: 'compact',
-    aimAt: [3, -4, -7],
-  },
-  engineer: {
-    spec: makeSpec('average', 0),
-    look: makeLook('engineer', {
-      paint: 0x7b7044,
-      trim: 0x4a432e,
-      limb: 0x6a6038,
-      helmet: 0x756a40,
-      helmetScale: 1.06,
-      visorW: 1.05,
-      hood: null,
-      lamp: true,
-      chinHeavy: false,
-      pauldron: 10,
-      chest: 2.2,
-      cape: null,
-      pack: 'tool',
-      packCol: 0x5a5238,
-      cross: null,
-      number: '15',
-      stripe: 0xc8651c,
-    }),
-    weapon: 'breacher',
-    aimAt: [3, -4, -7],
-  },
-  scout: {
-    spec: makeSpec('slim', 0),
-    look: makeLook('scout', {
-      paint: 0x626a41,
-      trim: 0x373c2d,
-      limb: 0x555d38,
-      helmet: 0x5e663f,
-      helmetScale: 0.93,
-      visorW: 0.86,
-      visorTop: 0.24,
-      visorBot: -0.3,
-      hood: null,
-      lamp: false,
-      chinHeavy: false,
-      pauldron: 6.2,
-      chest: 0.6,
-      cape: null,
-      pack: 'light',
-      packCol: 0x4d5440,
-      cross: null,
-      number: '09',
-      stripe: 0xb89a2c,
-    }),
-    weapon: 'carbine',
-    aimAt: [3, -4, -6.2],
-  },
-};
-
-export function soldierSpec(kind: SoldierKind): ChibiSpec {
-  return DEFS[kind].spec;
-}
-export function soldierLook(kind: SoldierKind): SoldierLook {
-  return DEFS[kind].look;
-}
-export function soldierWeapon(kind: SoldierKind): WeaponKind {
-  return DEFS[kind].weapon;
-}
-
-// ---------------------------------------------------------------- poses
+/** A soldier's helmet turns freely (to full profile); there is no face to keep towards the camera. */
+export const SOLDIER_HEAD_TURN = Math.PI;
+const HELMET = 1.08;
+/** The helmet sits on the gorget, higher than a bare head. */
+const HEAD_LIFT = 5;
 
 export interface ResolvedSoldier {
+  spec: ChibiSpec;
+  look: SoldierLook;
+  weapon: WeaponKind;
   pose: Pose;
+  /** The gun's frame in body space. */
   gun: Frame;
-  /** The weapon lies on the ground (downed). */
+  /** True when the gun lies on the ground (downed). */
   dropped: boolean;
 }
 
-const leg = (hip: number, knee: number) => ({ hip, knee });
-const cache = new Map<string, ResolvedSoldier>();
-
-function bodyPose(state: SoldierState, kind: SoldierKind): Partial<Pose> {
-  const heavy = kind === 'heavy';
-  switch (state) {
-    case 'idle':
-      return {
-        legs: [leg(0.05, 0.07), leg(-0.1, 0.22)],
-        lean: 0.04,
-        sway: -0.5,
-        headTilt: 0.04,
-        breath: 0.3,
-        hold: 2,
-        mood: 'focused',
-      };
-    case 'aim':
-      return {
-        legs: heavy ? [leg(-0.42, 0.14), leg(0.5, 0.42)] : [leg(-0.34, 0.1), leg(0.42, 0.36)],
-        lean: 0.08,
-        sway: 1.2,
-        headTilt: -0.03,
-        breath: 0.2,
-        hold: 2,
-        mood: 'focused',
-      };
-    case 'downed':
-      return {
-        legs: [leg(0.3, 0.1), leg(-0.2, 0.6)],
-        lean: 0,
-        roll: -Math.PI / 2,
-        headTilt: -0.14,
-        breath: 0,
-        mood: 'hurt',
-        blink: true,
-      };
-  }
-}
-
-/** Figure height in rig units (feet to the top of the helmet). */
-export function soldierHeight(kind: SoldierKind): number {
-  const rig = solveRig(DEFS[kind].spec, makePose({}), 'front');
-  return -rig.head.c.y + HEAD.Ru * DEFS[kind].look.helmetScale;
+function basePose(state: SoldierState, kind: SoldierKind): Pose {
+  const wide = kind === 'heavy' ? 1.25 : 1;
+  if (state === 'aim')
+    return makePose({
+      legs: [
+        { hip: 0.34 * wide, knee: 0.36 },
+        { hip: -0.32 * wide, knee: 0.22 },
+      ],
+      lean: 0.1,
+      sway: 0.5,
+      breath: 0.3,
+      headTilt: 0.06,
+      hold: 2,
+      mood: 'focused',
+    });
+  if (state === 'downed')
+    return makePose({
+      legs: [
+        { hip: 0.35, knee: 0.5 },
+        { hip: -0.2, knee: 0.25 },
+      ],
+      arms: [
+        { sh: 0.9, el: 0.6, abd: 0.7 },
+        { sh: -0.4, el: 0.4, abd: 0.9 },
+      ],
+      headTilt: -0.2,
+      headRoll: 0.2,
+      mood: 'hurt',
+    });
+  return makePose({
+    legs: [
+      { hip: 0.12 * wide, knee: 0.14 },
+      { hip: -0.14 * wide, knee: 0.18 },
+    ],
+    lean: 0.04,
+    breath: 0.5,
+    headTilt: 0.02,
+    hold: 2,
+  });
 }
 
 export function resolveSoldier(kind: SoldierKind, state: SoldierState): ResolvedSoldier {
-  const key = `${kind}:${state}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const d = DEFS[kind];
-  const body = makePose(bodyPose(state, kind));
-  const rig0 = solveRig(d.spec, body, 'side');
-  const shA = rig0.arms[0].shoulder;
-  const shB = rig0.arms[1].shoulder;
-  let pose: Pose;
-  let gun: Frame;
+  const spec = soldierSpec(kind);
+  const look = soldierLook(kind);
+  const weapon = WEAPON_OF[kind];
+  const w = WEAPONS[weapon];
+  let pose = basePose(state, kind);
   if (state === 'downed') {
-    pose = makePose({
-      ...bodyPose('downed', kind),
-      arms: [
-        { sh: -0.5, el: 0.5, abd: 0.95 },
-        { sh: 0.3, el: 1.3, abd: -0.45 },
-      ],
-    });
-    // the rifle lies beside the body, along it
-    gun = {
-      o: { f: -1, u: soldierHeight(kind) * 0.42, l: shA.l + 14 },
-      ex: { f: 0, u: 1, l: 0 },
-      ey: { f: 1, u: 0, l: 0 },
-      ez: { f: 0, u: 0, l: 1 },
-    };
-  } else {
-    const aim = state === 'aim';
-    const [ox, oy, oz] = aim ? d.aimAt : [3, -9, d.aimAt[2]];
-    gun = gunFrame(
-      { f: shA.f + ox, u: shA.u + oy, l: shA.l + oz },
-      aim ? 0.02 : -0.5,
-      aim ? 0.02 : 0.05,
-    );
-    const w = WEAPONS[d.weapon];
-    const foreX = Math.min(w.fore[0], aim ? 15 : 9);
-    const armA = solveArm(shA, 1, at(gun, ...w.grip));
-    const armB = solveArm(shB, -1, at(gun, foreX, w.fore[1], w.fore[2]));
-    pose = makePose({ ...bodyPose(state, kind), arms: [armA, armB] });
+    const gun = gunFrame({ f: 10, u: 3, l: -22 }, 0, 1.1);
+    return { spec, look, weapon, pose, gun, dropped: true };
   }
-  const r: ResolvedSoldier = { pose, gun, dropped: state === 'downed' };
-  cache.set(key, r);
-  return r;
+  const rig0 = solveRig(spec, pose, 'side', {
+    headTurnMax: SOLDIER_HEAD_TURN,
+    headLift: HEAD_LIFT,
+  });
+  const sh = rig0.arms[0].shoulder;
+  const gun =
+    state === 'aim'
+      ? gunFrame({ f: sh.f + 6 - w.stock * 0.05, u: sh.u - 3, l: sh.l - 8 }, 0.03, -0.08)
+      : gunFrame({ f: sh.f + 7.5, u: sh.u - 12, l: sh.l - 10 }, -0.42, -0.62);
+  const grip = at(gun, 0, -1.8, 0);
+  const fore = at(gun, w.fore[0], w.fore[1] - 1.6, -0.4);
+  const a0 = solveArm(rig0.arms[0].shoulder, 1, grip);
+  const a1 = solveArm(rig0.arms[1].shoulder, -1, fore);
+  pose = { ...pose, arms: [a0, a1] };
+  return { spec, look, weapon, pose, gun, dropped: false };
 }
 
-// ---------------------------------------------------------------- painting
+/** Standing height of a class, rig units, from the soles to the top of the helmet. */
+export function soldierHeight(kind: SoldierKind): number {
+  const r = resolveSoldier(kind, 'idle');
+  const rig = solveRig(r.spec, r.pose, 'front', {
+    headTurnMax: SOLDIER_HEAD_TURN,
+    headLift: HEAD_LIFT,
+  });
+  return -(rig.head.c.y - rig.head.Ru * HELMET * r.look.helmetScale);
+}
 
-function paintContactShadow(ctx: Ctx, lying: boolean, w: number): void {
-  const rx = lying ? w * 1.1 : w * 0.5;
-  const ry = lying ? 7 : 5;
-  const cx = lying ? 0 : -1;
+// ------------------------------------------------------------------ worn paint
+
+/** A few chips and scratches inside a shape, from a fixed list (deterministic). */
+function wear(ctx: Ctx, shape: Shape, c: Pt, r: number, col: number, seed: number): void {
+  const pts: ReadonlyArray<readonly [number, number, number]> = [
+    [0.55, -0.4, 0.55],
+    [-0.6, 0.35, 0.45],
+    [0.15, 0.62, 0.5],
+    [-0.3, -0.55, 0.4],
+  ];
   ctx.save();
-  ctx.fillStyle = css(0x0c0810, 0.16);
   ctx.beginPath();
-  ctx.ellipse(cx, 0.4, rx * 1.12, ry * 1.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = css(0x0c0810, 0.26);
-  ctx.beginPath();
-  ctx.ellipse(cx, 0.4, rx * 0.82, ry * 0.85, 0, 0, Math.PI * 2);
-  ctx.fill();
+  shape(ctx, 0, 0);
+  ctx.clip();
+  for (let i = 0; i < 2 + (seed % 2); i++) {
+    const [dx, dy, s] = pts[(i + seed) % pts.length]!;
+    fillFlat(
+      ctx,
+      ellipseShape(c.x + dx * r, c.y + dy * r, s * 1.3, s * 0.8, 0.4),
+      lightOf(lightOf(col)),
+      undefined,
+      0.75,
+    );
+  }
+  const [sx, sy] = pts[(seed + 2) % pts.length]!;
+  strokeLine(
+    ctx,
+    [
+      { x: c.x + sx * r * 0.8, y: c.y + sy * r * 0.8 },
+      { x: c.x + sx * r * 0.8 + 2.4, y: c.y + sy * r * 0.8 + 1.2 },
+    ],
+    lightOf(col),
+    0.45,
+    { alpha: 0.8 },
+  );
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ limbs
+
+function paintArmourLeg(ctx: Ctx, rig: Rig, leg: RigLeg, look: SoldierLook): void {
+  const d = rig.dims;
+  const ankle: Local3 = { ...leg.ankle, u: leg.ankle.u + 1 };
+  paint(
+    ctx,
+    [
+      limbShape(rig, leg.hip, leg.knee, d.thighR, d.shinR + 0.3),
+      limbShape(rig, leg.knee, ankle, d.shinR + 0.3, d.shinR),
+    ],
+    look.suit,
+    { k: 1.4, h: 1 },
+  );
+  // thigh plate over the front of the thigh
+  const t0: Local3 = { f: leg.hip.f + 1.2, u: leg.hip.u - 2, l: leg.hip.l * 1.05 };
+  const t1: Local3 = {
+    f: (leg.hip.f + leg.knee.f) / 2 + 1.6,
+    u: (leg.hip.u + leg.knee.u) / 2 - 1.5,
+    l: leg.knee.l * 1.05,
+  };
+  const thigh = limbShape(rig, t0, t1, d.thighR + 0.6, d.thighR - 0.2);
+  paint(ctx, thigh, look.plate, { k: 1.4, h: 1.1 });
+  // shin guard with a front ridge
+  const s0: Local3 = { f: leg.knee.f + 0.8, u: leg.knee.u - 1.5, l: leg.knee.l };
+  const s1: Local3 = { f: leg.ankle.f + 0.8, u: leg.ankle.u + 3.5, l: leg.ankle.l };
+  const shin = limbShape(rig, s0, s1, d.shinR + 1.3, d.shinR + 0.9);
+  paint(ctx, shin, look.plate, { k: 1.4, h: 1.1 });
+  const sh = Math.sin(leg.shinAng);
+  const ridge0 = rig.P({
+    f: s0.f + d.shinR * Math.cos(leg.shinAng),
+    u: s0.u + d.shinR * sh,
+    l: s0.l,
+  });
+  const ridge1 = rig.P({
+    f: s1.f + d.shinR * Math.cos(leg.shinAng),
+    u: s1.u + d.shinR * sh,
+    l: s1.l,
+  });
+  strokeLine(ctx, [ridge0, ridge1], lightOf(look.plate), 0.9, { clip: shin });
+  // heavy boots with a toe cap
+  paintBoot(ctx, rig, leg, 0x2b2d2f, kindBoot(look));
+  // knee pad: an angular shield on the knee
+  const k = rig.P({ f: leg.knee.f + 2.4, u: leg.knee.u + 0.5, l: leg.knee.l });
+  const r = d.shinR + 1.4;
+  const pad = polyShape(
+    [
+      { x: k.x - r * 0.85, y: k.y - r * 0.75 },
+      { x: k.x + r * 0.85, y: k.y - r * 0.75 },
+      { x: k.x + r, y: k.y + r * 0.3 },
+      { x: k.x, y: k.y + r * 0.95 },
+      { x: k.x - r, y: k.y + r * 0.3 },
+    ],
+    0.25,
+  );
+  paint(ctx, pad, look.trim, { k: 1, h: 1 });
+  strokeLine(
+    ctx,
+    [
+      { x: k.x - r * 0.6, y: k.y - r * 0.3 },
+      { x: k.x + r * 0.6, y: k.y - r * 0.3 },
+    ],
+    lightOf(look.trim),
+    0.7,
+    { clip: pad },
+  );
+}
+
+function kindBoot(look: SoldierLook): number {
+  return look.pauldron > 1.3 ? 1.22 : look.pauldron < 0.7 ? 1.05 : 1.14;
+}
+
+function paintArmourArm(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void {
+  const d = rig.dims;
+  paint(ctx, [limbShape(rig, arm.shoulder, arm.elbow, d.armR + 0.4, d.foreR)], look.suit, {
+    k: 1.4,
+    h: 1,
+  });
+  // forearm bracer from just below the elbow to the wrist
+  const e = arm.elbow;
+  const hnd = arm.hand;
+  const b0: Local3 = {
+    f: e.f + (hnd.f - e.f) * 0.12,
+    u: e.u + (hnd.u - e.u) * 0.12,
+    l: e.l + (hnd.l - e.l) * 0.12,
+  };
+  const b1: Local3 = {
+    f: e.f + (hnd.f - e.f) * 0.82,
+    u: e.u + (hnd.u - e.u) * 0.82,
+    l: e.l + (hnd.l - e.l) * 0.82,
+  };
+  const brace = limbShape(rig, b0, b1, d.foreR + 1.6, d.foreR + 1.1);
+  paint(ctx, brace, look.plate, { k: 1.3, h: 1 });
+  const p0 = rig.P(b0);
+  const p1 = rig.P(b1);
+  strokeLine(
+    ctx,
+    [
+      { x: p0.x + (p1.x - p0.x) * 0.55, y: p0.y + (p1.y - p0.y) * 0.55 - 0.1 },
+      { x: p0.x + (p1.x - p0.x) * 0.55 + 0.01, y: p0.y + (p1.y - p0.y) * 0.55 + 0.1 },
+    ],
+    look.accent,
+    d.foreR * 2 + 2,
+    { clip: brace, alpha: 0.9 },
+  );
+  // elbow cop
+  const ep = rig.P(e);
+  paint(ctx, circleShape(ep.x, ep.y, d.armR * 0.95), look.trim, { k: 0.8, h: 0.8 });
+}
+
+function paintPauldron(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void {
+  const s = arm.side;
+  const R = (rig.dims.armR + 4.2) * look.pauldron;
+  const c: Local3 = {
+    f: arm.shoulder.f,
+    u: arm.shoulder.u + 2.2,
+    l: arm.shoulder.l + s * 1.4 * look.pauldron,
+  };
+  const pts: Local3[] = [];
+  const rim: Local3[] = [];
+  const N = 16;
+  for (let i = 0; i < N; i++) {
+    const ph = (i / N) * Math.PI * 2;
+    const cf = Math.cos(ph);
+    const cl = Math.sin(ph);
+    const drop = R * 0.3 + R * 0.45 * Math.max(0, s * cl);
+    const rp: Local3 = { f: c.f + R * 1.02 * cf, u: c.u - drop, l: c.l + R * 0.92 * cl };
+    rim.push(rp);
+    pts.push(rp);
+    for (const el of [0.45, 0.9, 1.35]) {
+      const q = Math.cos(el);
+      pts.push({
+        f: c.f + R * 1.02 * q * cf,
+        u: c.u + R * 0.62 * Math.sin(el),
+        l: c.l + R * 0.92 * q * cl,
+      });
+    }
+  }
+  const shell = polyShape(hull(pts.map((p) => rig.P(p))), 0.2);
+  paint(ctx, shell, look.plate, { k: 1.7, h: 1.3 });
+  // the accent rim and a bevel above it, on the part of the rim facing the camera
+  const vis: Pt[] = [];
+  const v = rig.v;
+  const start = rim.findIndex((_, i) => !rimVis(i, N, v));
+  for (let j = 0; j <= N; j++) {
+    const i = (Math.max(0, start) + j) % N;
+    if (rimVis(i, N, v)) vis.push(rig.P(rim[i]!));
+  }
+  if (vis.length > 1) {
+    strokeLine(ctx, vis, look.accent, 1.5, { clip: shell });
+    strokeLine(
+      ctx,
+      vis.map((p) => ({ x: p.x, y: p.y - 2 })),
+      lightOf(look.plate),
+      0.6,
+      { clip: shell },
+    );
+  }
+  // a ridge line over the top
+  const r0 = rig.P({ f: c.f + R * 0.8, u: c.u + R * 0.3, l: c.l });
+  const r1 = rig.P({ f: c.f, u: c.u + R * 0.62, l: c.l });
+  const r2 = rig.P({ f: c.f - R * 0.8, u: c.u + R * 0.3, l: c.l });
+  strokeLine(ctx, [r0, r1, r2], mix(look.plate, 0x000000, 0.25), 0.6, {
+    clip: shell,
+    smooth: true,
+  });
+  // the outer face: squad number or the medic's cross
+  const outer = s * v.ca;
+  const face = rig.P({ f: c.f + R * 0.15 * v.sa, u: c.u - R * 0.05, l: c.l + s * R * 0.75 });
+  const fc = rig.P(c);
+  wear(ctx, shell, fc, R * 0.7, look.plate, s === 1 ? 1 : 2);
+  if (outer > 0.25 || (Math.abs(v.sa) > 0.6 && s === 1)) {
+    const px = outer > 0.25 ? face : rig.P({ f: c.f + R * 0.75 * Math.sign(v.sa), u: c.u, l: c.l });
+    const k = Math.max(0.55, Math.abs(outer > 0.25 ? outer : v.sa));
+    if (look.cross !== null) {
+      const w = 1.6 * k;
+      const L = 3.6;
+      const cross = [
+        polyShape([
+          { x: px.x - w, y: px.y - L },
+          { x: px.x + w, y: px.y - L },
+          { x: px.x + w, y: px.y + L },
+          { x: px.x - w, y: px.y + L },
+        ]),
+        polyShape([
+          { x: px.x - L * k, y: px.y - 1.6 },
+          { x: px.x + L * k, y: px.y - 1.6 },
+          { x: px.x + L * k, y: px.y + 1.6 },
+          { x: px.x - L * k, y: px.y + 1.6 },
+        ]),
+      ];
+      paint(ctx, cross, look.cross, { flat: true, lw: 0.6, clip: shell });
+    } else if (s === 1) {
+      ctx.save();
+      ctx.beginPath();
+      shell(ctx, 0, 0);
+      ctx.clip();
+      ctx.translate(px.x, px.y);
+      // read the right way round even in a mirrored frame
+      const m = (ctx as { getTransform?: () => DOMMatrix }).getTransform?.();
+      const flip = m && m.a * m.d - m.b * m.c < 0 ? -1 : 1;
+      ctx.scale(k * flip, 1);
+      ctx.fillStyle = css(0xe6dcbc, 0.85);
+      ctx.font = 'bold 6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(look.number, 0, 0.4);
+      ctx.restore();
+    }
+  }
+}
+
+function rimVis(i: number, n: number, v: { sa: number; ca: number }): boolean {
+  const ph = (i / n) * Math.PI * 2;
+  return Math.cos(ph) * v.sa + Math.sin(ph) * v.ca > 0.05;
+}
+
+// ------------------------------------------------------------------ torso
+
+/** A panel on the torso surface limited to the half that faces the camera. */
+function visPanel(
+  rig: Rig,
+  th0: number,
+  th1: number,
+  h0: (th: number) => number,
+  h1: (th: number) => number,
+  out: number,
+): Shape | null {
+  const fc = facingTheta(rig);
+  // bring the panel's centre to within PI of the facing angle
+  let mid = (th0 + th1) / 2;
+  let off = 0;
+  while (mid - fc > Math.PI) {
+    mid -= Math.PI * 2;
+    off -= Math.PI * 2;
+  }
+  while (mid - fc < -Math.PI) {
+    mid += Math.PI * 2;
+    off += Math.PI * 2;
+  }
+  const a0 = Math.max(th0 + off, fc - Math.PI / 2);
+  const a1 = Math.min(th1 + off, fc + Math.PI / 2);
+  if (a1 - a0 < 0.08) return null;
+  const n = 10;
+  const top: Pt[] = [];
+  const bot: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const th = a0 + ((a1 - a0) * i) / n;
+    top.push(tp(rig, th, h1(th - off), out));
+    bot.push(tp(rig, th, h0(th - off), out));
+  }
+  return polyShape([...top, ...bot.reverse()], 0.08);
+}
+
+function tp(rig: Rig, th: number, h: number, out: number): Pt {
+  const hh = Math.max(0, Math.min(BODY.torso, h));
+  const r = rig.ring(hh, out);
+  const c = rig.spine(h);
+  return rig.P({ f: c.f + r.D * Math.cos(th), u: c.u, l: r.W * Math.sin(th) });
+}
+
+function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
+  const T: number = BODY.torso;
+  const body = torsoShape(rig, -1.5, T);
+  paint(ctx, body, look.suit, { k: 2, h: 1.3 });
+  const ch = look.chest;
+  // segmented ab plates
+  for (const [h0, h1] of [
+    [T * 0.12, T * 0.27],
+    [T * 0.29, T * 0.44],
+  ] as const) {
+    const ab = visPanel(
+      rig,
+      -0.95,
+      0.95,
+      () => h0,
+      () => h1,
+      0.9,
+    );
+    if (ab) paint(ctx, ab, look.trim, { k: 0.8, h: 0.7, lw: 1 });
+  }
+  // back plate
+  const back = visPanel(
+    rig,
+    Math.PI - 1.35,
+    Math.PI + 1.35,
+    () => T * 0.3,
+    () => T + 0.6,
+    1.4 * ch,
+  );
+  if (back) {
+    paint(ctx, back, look.plate, { k: 1.8, h: 1.2 });
+    wear(ctx, back, tp(rig, Math.PI, T * 0.62, 1.4), 5, look.plate, 3);
+  }
+  // chest plate: an angular V hem, a raised centre ridge, bevels and accent stripes
+  const hem = (th: number): number => T * 0.36 + Math.min(1.4, Math.abs(th)) * T * 0.14;
+  const chest = visPanel(rig, -1.45, 1.45, hem, () => T + 0.8, 1.7 * ch);
+  if (chest) {
+    paint(ctx, chest, look.plate, { k: 2, h: 1.4, lw: 1.35 });
+    if (Math.cos(facingTheta(rig)) > -0.2) {
+      const top = tp(rig, 0, T + 0.4, 1.9 * ch);
+      const bot = tp(rig, 0, hem(0) + 0.4, 1.9 * ch);
+      strokeLine(ctx, [top, bot], lightOf(look.plate), 1.2, { clip: chest });
+      strokeLine(
+        ctx,
+        [
+          { x: top.x + 0.9, y: top.y },
+          { x: bot.x + 0.9, y: bot.y },
+        ],
+        shadeOf(look.plate),
+        0.6,
+        { clip: chest },
+      );
+      // pectoral seams
+      for (const s of [-1, 1]) {
+        const a = tp(rig, s * 0.2, T * 0.58, 1.9 * ch);
+        const b = tp(rig, s * 1.1, T * 0.72, 1.9 * ch);
+        strokeLine(ctx, [a, b], shadeOf(look.plate), 0.7, { clip: chest });
+      }
+      // accent trim: two stripes on the upper right of the chest
+      for (const dh of [0, 1.9]) {
+        const a = tp(rig, 0.35, T * 0.86 - dh, 1.9 * ch);
+        const b = tp(rig, 1.0, T * 0.78 - dh, 1.9 * ch);
+        strokeLine(ctx, [a, b], look.accent, 1.1, { clip: chest });
+      }
+      wear(ctx, chest, tp(rig, -0.5, T * 0.7, 1.8 * ch), 5, look.plate, 0);
+      if (look.cross !== null) {
+        const c = tp(rig, -0.6, T * 0.76, 2 * ch);
+        paint(
+          ctx,
+          [
+            polyShape([
+              { x: c.x - 0.9, y: c.y - 2.6 },
+              { x: c.x + 0.9, y: c.y - 2.6 },
+              { x: c.x + 0.9, y: c.y + 2.6 },
+              { x: c.x - 0.9, y: c.y + 2.6 },
+            ]),
+            polyShape([
+              { x: c.x - 2.6, y: c.y - 0.9 },
+              { x: c.x + 2.6, y: c.y - 0.9 },
+              { x: c.x + 2.6, y: c.y + 0.9 },
+              { x: c.x - 2.6, y: c.y + 0.9 },
+            ]),
+          ],
+          look.cross,
+          { flat: true, lw: 0.5, clip: chest },
+        );
+      }
+    }
+  }
+  // heavy webbing belt with pouches
+  const belt = bandShape(rig, -0.8, 2.6, 1.2);
+  paint(ctx, belt, 0x3a3b30, { k: 0.7, h: 0.5, lw: 0.9 });
+  for (const th of [-1.5, -0.75, 0.75, 1.5, Math.PI]) {
+    const fc = facingTheta(rig, 1);
+    if (Math.cos(th - fc) < 0.25) continue;
+    const p = tp(rig, th, 0.4, 2.6);
+    const k = Math.max(0.4, Math.cos(th - fc));
+    const pouch = polyShape(
+      [
+        { x: p.x - 2.6 * k, y: p.y - 2 },
+        { x: p.x + 2.6 * k, y: p.y - 2 },
+        { x: p.x + 2.4 * k, y: p.y + 3.6 },
+        { x: p.x - 2.4 * k, y: p.y + 3.6 },
+      ],
+      0.3,
+    );
+    paint(ctx, pouch, 0x4a4c3a, { k: 0.6, h: 0.5, lw: 0.8 });
+    strokeLine(
+      ctx,
+      [
+        { x: p.x - 2.4 * k, y: p.y - 0.4 },
+        { x: p.x + 2.4 * k, y: p.y - 0.4 },
+      ],
+      0x2e3026,
+      0.6,
+    );
+  }
+  // raised gorget round the neck
+  const gorget = bandShape(rig, T - 1, T + 3.4, 2.6);
+  paint(ctx, gorget, look.trim, { k: 0.9, h: 0.9, lw: 1.1 });
+  strokeLine(ctx, ringTop(rig, T + 3.2, 2.7), lightOf(look.trim), 0.6);
+}
+
+function ringTop(rig: Rig, h: number, out: number): Pt[] {
+  const fc = facingTheta(rig, h);
+  const pts: Pt[] = [];
+  for (let i = 0; i <= 10; i++) pts.push(tp(rig, fc - Math.PI / 2 + (Math.PI * i) / 10, h, out));
+  return pts;
+}
+
+// ------------------------------------------------------------------ packs and the cloak
+
+function packPrims(rig: Rig, look: SoldierLook): Prim[] {
+  const T: number = BODY.torso;
+  const c = rig.spine(T * 0.55);
+  const d = rig.ring(T * 0.55).D;
+  const fr = gunFrame({ f: c.f - d - 3.2, u: c.u, l: 0 }, 0, 0);
+  const O = { k: 1, h: 0.8, lw: 1 };
+  const p: Prim[] = [];
+  const pk = look.pack;
+  const col = look.pack === 'medic' ? 0xd8d8cc : 0x4a4c3a;
+  const big = pk === 'ammo' ? 1.3 : pk === 'light' ? 0.75 : 1;
+  p.push(box(fr, -1, 0, 0, 3.4 * big, 8.5 * big, 9 * big, col, O, 0.3));
+  p.push(box(fr, -4.2 * big, -3, 0, 1.4, 4.5 * big, 7 * big, mix(col, 0x000000, 0.12), O, 0.3));
+  if (pk === 'standard' || pk === 'longrange')
+    p.push(rod(fr, [-1.5, 9.5 * big, -8], [-1.5, 9.5 * big, 8], 2.6, 2.6, 0x5c5a46, O));
+  if (pk === 'longrange' || pk === 'tools' || pk === 'standard') {
+    const a = at(fr, -2, 7 * big, -6);
+    p.push({
+      k: 'line',
+      pts: [a, { ...a, u: a.u + (pk === 'longrange' ? 22 : 15), f: a.f - 4 }],
+      col: 0x1c1e20,
+      w: 0.9,
+      outline: false,
+    });
+    p.push({
+      k: 'dot',
+      c: { ...a, u: a.u + (pk === 'longrange' ? 22 : 15), f: a.f - 4 },
+      r: 1,
+      col: look.accent,
+      o: { flat: true, lw: 0.4 },
+    });
+  }
+  if (pk === 'tools') {
+    p.push(rod(fr, [-2, 4, 9.5], [-2, -6, 9.5], 1.1, 1.1, 0x7e868e, O));
+    p.push(box(fr, -2, 5.5, 9.5, 1, 2.2, 1.6, 0x7e868e, O));
+    p.push(box(fr, -2.5, -4, -9.5, 2, 3, 1.4, look.accent, O));
+  }
+  if (pk === 'ammo') {
+    p.push(box(fr, -2, -10, 6, 3.6, 3, 4, 0x3a3e30, O));
+  }
+  if (pk === 'medic' && look.cross !== null) {
+    const cr = look.cross;
+    p.push(box(fr, -4.5, 1, 0, 0.4, 4, 1.3, cr, { flat: true, lw: 0.5 }));
+    p.push(box(fr, -4.5, 1, 0, 0.4, 1.3, 4, cr, { flat: true, lw: 0.5 }));
+  }
+  return p;
+}
+
+function packBehind(rig: Rig): boolean {
+  // the pack is on the back: behind the body when the figure faces the camera at all
+  return rig.v.sa > -0.15;
+}
+
+function cloakShape(rig: Rig, look: SoldierLook): Shape | null {
+  if (look.cape === null) return null;
+  const T: number = BODY.torso;
+  const top = rig.spine(T + 1);
+  const bot = rig.spine(-8);
+  const W = rig.dims.Ws + 2;
+  const sw = rig.pose.swing * 2;
+  const pts: Local3[] = [
+    { f: top.f - 4, u: top.u + 2, l: -W },
+    { f: top.f - 4, u: top.u + 2, l: W },
+    { f: top.f - rig.dims.Ws * 0.6, u: top.u + 3, l: 0 },
+    { f: bot.f - rig.dims.Ws - 4 + sw, u: bot.u - 4, l: -W - 3 },
+    { f: bot.f - rig.dims.Ws - 4 + sw, u: bot.u - 4, l: W + 3 },
+    { f: bot.f - rig.dims.Ws - 6 + sw, u: bot.u - 7, l: 0 },
+    { f: top.f + 2, u: top.u, l: -W },
+    { f: top.f + 2, u: top.u, l: W },
+  ];
+  return polyShape(hull(pts.map((p) => rig.P(p))), 0.5);
+}
+
+function paintCloak(ctx: Ctx, rig: Rig, look: SoldierLook): void {
+  const s = cloakShape(rig, look);
+  if (!s || look.cape === null) return;
+  paint(ctx, s, look.cape, { k: 2, h: 1.2 });
+  // ragged strips
+  const b = rig.P({ f: rig.spine(-8).f - rig.dims.Ws - 5, u: -2, l: 0 });
+  for (const dx of [-6, -2, 3, 7])
+    strokeLine(
+      ctx,
+      [
+        { x: b.x + dx, y: b.y - 12 },
+        { x: b.x + dx * 1.1, y: b.y },
+      ],
+      shadeOf(look.cape),
+      0.7,
+      { clip: s },
+    );
+}
+
+/** The cloak's hood bunched round the back of the neck (marksman). */
+function paintHood(ctx: Ctx, rig: Rig, look: SoldierLook): void {
+  if (look.cape === null) return;
+  const T: number = BODY.torso;
+  const n = rig.spine(T + 2);
+  const pts: Pt[] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    pts.push(
+      rig.P({
+        f: n.f - 3 + 8 * Math.cos(a),
+        u: n.u + 4 + 4 * Math.sin(a) * 0.6,
+        l: (rig.dims.Ws + 1) * Math.sin(a),
+      }),
+    );
+  }
+  paint(ctx, polyShape(hull(pts), 0.7), mix(look.cape, 0x000000, 0.06), { k: 1.2, h: 0.9 });
+}
+
+// ------------------------------------------------------------------ the helmet
+
+function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean): void {
+  const plate = look.plate;
+  // audio modules that sit behind the shell
+  const module = (layer: 'behind' | 'front'): void => {
+    for (const s of [1, -1] as const) {
+      const toward = s * h.v.ca;
+      if (toward > 0.35 !== (layer === 'front')) continue;
+      if (toward < -0.7) continue;
+      const p = h.P({ f: -1, u: -2, l: s * h.Rl * (HELMET + 0.04) });
+      const sq = toward > 0.35 ? Math.min(1, 0.5 + toward * 0.6) : 0.55;
+      paint(ctx, ellipseShape(p.x, p.y, 4.4 * sq, 5.6), look.trim, { k: 1, h: 0.9 });
+      paint(ctx, ellipseShape(p.x, p.y, 2.6 * sq, 3.4), plate, { k: 0.7, h: 0.7, lw: 0.8 });
+      fillFlat(
+        ctx,
+        circleShape(p.x + s * 0.3, p.y + 1.6, 0.9),
+        downed ? mix(look.accent, 0x000000, 0.6) : look.accent,
+      );
+      if (look.antenna && s === 1) {
+        const a = h.P({ f: -4, u: 2, l: s * h.Rl * (HELMET + 0.06) });
+        const t = h.P({ f: -9, u: 20, l: s * h.Rl * (HELMET + 0.06) });
+        strokeLine(ctx, [a, t], 0x1c1e20, 0.9);
+        fillFlat(ctx, circleShape(t.x, t.y, 0.9), look.accent);
+      }
+    }
+  };
+  module('behind');
+  const shell = polyShape(h.outline(HELMET), 0.45);
+  paint(ctx, shell, plate, { k: 2.4, h: 1.8, lw: 1.4 });
+
+  // crest along the top centre (only the half facing the camera)
+  const crest: Pt[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const a = 0.35 + (i / 14) * 2.4;
+    const f = h.Rf * HELMET * 1.02 * Math.cos(a);
+    const u = h.Ru * HELMET * 1.03 * Math.sin(a);
+    const nz = (Math.cos(a) / h.Rf) * h.v.sa + (Math.sin(a) / h.Ru) * 0.12;
+    if (nz > -0.004) crest.push(h.P({ f, u, l: 0 }));
+  }
+  if (crest.length > 1) {
+    strokeLine(ctx, crest, lightOf(plate), 2.6, { clip: shell, smooth: true });
+    strokeLine(ctx, crest, look.accent, 0.8, { clip: shell, smooth: true });
+  }
+  wear(ctx, shell, h.P({ f: 0, u: 9, l: -5 }), 6, plate, 1);
+
+  if (h.v.sa > -0.25) {
+    const LAT = 13.4;
+    const pts = (fn: (t: number) => number, infl: number): Array<Pt & { nz: number }> => {
+      const out: Array<Pt & { nz: number }> = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = -1 + (2 * i) / 16;
+        const s = h.surf(t * LAT, fn(t), infl);
+        if (s.nz > 0.02) out.push({ x: s.x, y: s.y, nz: s.nz });
+      }
+      return out;
+    };
+    // brow ridge: thick in the middle, a hard scowl over the visor
+    const visTop = (t: number): number => 3.6 - (1 - Math.abs(t)) * 1.8;
+    const browTop = (t: number): number => visTop(t) + 2.8 - Math.abs(t) * 1.4;
+    const bt = pts(browTop, HELMET + 0.03);
+    const bb = pts(visTop, HELMET + 0.03);
+    if (bt.length > 1 && bb.length > 1) {
+      const brow = polyShape([...bt, ...[...bb].reverse()], 0.1);
+      paint(ctx, brow, mix(plate, 0x000000, 0.2), { k: 0.8, h: 0.6, lw: 0.9, clip: shell });
+      strokeLine(ctx, bt, lightOf(plate), 0.9, { clip: shell });
+    }
+    // the visor: wide, wrapping round, with a hard reflection
+    const visBot = (t: number): number => -8.2 + Math.abs(t) ** 1.6 * 4.2;
+    const vt = pts(visTop, HELMET + 0.02);
+    const vb = pts(visBot, HELMET + 0.02);
+    if (vt.length > 1 && vb.length > 1) {
+      const visor = polyShape([...vt, ...[...vb].reverse()], 0.15);
+      const glass = downed ? mix(look.accent, 0x101010, 0.65) : look.accent;
+      // glow round the visor
+      if (!downed) {
+        ctx.save();
+        ctx.beginPath();
+        shell(ctx, 0, 0);
+        ctx.clip();
+        ctx.fillStyle = css(look.accent, 0.22);
+        ctx.beginPath();
+        visor(ctx, 0, 0);
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = css(look.accent, 0.22);
+        ctx.stroke();
+        ctx.restore();
+      }
+      paint(ctx, visor, mix(glass, 0x0a0a10, 0.5), { flat: true, lw: 1.2 });
+      ctx.save();
+      ctx.beginPath();
+      visor(ctx, 0, 0);
+      ctx.clip();
+      // bright upper band and darker lower glass
+      const mid = vt.map((p, i) => {
+        const q =
+          vb[
+            Math.min(vb.length - 1, Math.round((i * (vb.length - 1)) / Math.max(1, vt.length - 1)))
+          ]!;
+        return { x: p.x + (q.x - p.x) * 0.55, y: p.y + (q.y - p.y) * 0.55 };
+      });
+      fillFlat(ctx, polyShape([...vt, ...[...mid].reverse()], 0.2), glass);
+      fillFlat(
+        ctx,
+        polyShape([...vt, ...[...mid].reverse()], 0.2),
+        lightOf(glass),
+        undefined,
+        0.35,
+      );
+      // the reflection streak
+      const a = vt[Math.floor(vt.length * 0.2)]!;
+      const b = vt[Math.floor(vt.length * 0.45)]!;
+      fillFlat(
+        ctx,
+        polyShape([
+          { x: a.x, y: a.y - 1 },
+          { x: b.x, y: b.y - 1 },
+          { x: b.x - 3, y: b.y + 6 },
+          { x: a.x - 3, y: a.y + 6 },
+        ]),
+        0xffffff,
+        undefined,
+        downed ? 0.15 : 0.5,
+      );
+      ctx.restore();
+    }
+    // chin guard and breather with vents
+    const cb = h.surf(0, -13.5, HELMET);
+    if (cb.nz > 0.1) {
+      const L = h.surf(-5.4, -9.4, HELMET + 0.02);
+      const R = h.surf(5.4, -9.4, HELMET + 0.02);
+      const BL = h.surf(-3.6, -16.5, HELMET + 0.02);
+      const BR = h.surf(3.6, -16.5, HELMET + 0.02);
+      const pts2 = [L, R, BR, BL].filter((p) => p.nz > -0.1);
+      if (pts2.length === 4) {
+        const br = polyShape(pts2, 0.15);
+        paint(ctx, br, look.trim, { k: 1, h: 0.9, lw: 1, clip: shell });
+        for (let i = 0; i < 3; i++) {
+          const y = -11.4 - i * 1.7;
+          const a = h.surf(-3.2 + i * 0.4, y, HELMET + 0.03);
+          const b = h.surf(3.2 - i * 0.4, y, HELMET + 0.03);
+          strokeLine(ctx, [a, b], INK, 0.7, { clip: br });
+        }
+      }
+      // cheek seams from the visor corners to the jaw
+      for (const s of [-1, 1] as const) {
+        const a = h.surf(s * 11, visBot(s * 0.92), HELMET + 0.01);
+        const b = h.surf(s * 9, -15, HELMET + 0.01);
+        if (a.nz > 0.05) strokeLine(ctx, [a, b], shadeOf(plate), 0.8, { clip: shell });
+      }
+    }
+  } else {
+    // rear vents on the back of the helmet
+    for (let i = 0; i < 3; i++) {
+      const a = h.P({ f: -h.Rf * HELMET, u: -5 - i * 1.8, l: -5 + i * 0.6 });
+      const b = h.P({ f: -h.Rf * HELMET, u: -5 - i * 1.8, l: 5 - i * 0.6 });
+      strokeLine(ctx, [a, b], INK, 0.8, { clip: shell });
+    }
+  }
+  if (look.cross !== null) {
+    // a small cross on the near side of the helmet
+    const s = h.v.ca >= 0 ? 1 : -1;
+    const p = h.surf(s * 13, 8, HELMET + 0.02);
+    if (p.nz > 0.15) {
+      const k = Math.max(0.6, p.nz);
+      paint(
+        ctx,
+        [
+          polyShape([
+            { x: p.x - 0.9 * k, y: p.y - 2.4 },
+            { x: p.x + 0.9 * k, y: p.y - 2.4 },
+            { x: p.x + 0.9 * k, y: p.y + 2.4 },
+            { x: p.x - 0.9 * k, y: p.y + 2.4 },
+          ]),
+          polyShape([
+            { x: p.x - 2.4 * k, y: p.y - 0.9 },
+            { x: p.x + 2.4 * k, y: p.y - 0.9 },
+            { x: p.x + 2.4 * k, y: p.y + 0.9 },
+            { x: p.x - 2.4 * k, y: p.y + 0.9 },
+          ]),
+        ],
+        look.cross,
+        { flat: true, lw: 0.5, clip: shell },
+      );
+    }
+  }
+  module('front');
+}
+
+// ------------------------------------------------------------------ the whole soldier
+
 export interface SoldierOpts {
-  /** Lying direction for the downed pose: canvas rotation of the figure (radians; -PI/2 = head left). */
+  /** Lying angle for the downed frames (canvas rotation). */
   lie?: number;
-  /** Skip the contact shadow (the 2D fallback has its own). */
   noShadow?: boolean;
 }
 
-/** Draws one soldier. `(x, y)` is the floor point between the feet; `scale` is pixels per rig unit. */
+/** Draws a soldier with the feet at (x, y); `scale` is px per rig unit. */
 export function paintSoldier(
   ctx: Ctx,
   kind: SoldierKind,
@@ -411,100 +1064,65 @@ export function paintSoldier(
   scale: number,
   opts: SoldierOpts = {},
 ): void {
-  const d = DEFS[kind];
-  const lk = d.look;
-  const res = resolveSoldier(kind, state);
-  const rig = solveRig(d.spec, res.pose, view, { headTurnMax: SOLDIER_HEAD_TURN });
-  const k = scale * d.spec.stature;
-  const power = state === 'aim' ? 1 : state === 'idle' ? 0.72 : 0.12;
-  const lying = state === 'downed';
-  const figH = soldierHeight(kind);
-
+  const r = resolveSoldier(kind, state);
+  const look = r.look;
+  const rig = solveRig(r.spec, r.pose, view, {
+    headTurnMax: SOLDIER_HEAD_TURN,
+    headLift: HEAD_LIFT,
+  });
+  const downed = state === 'downed';
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(k, k);
+  ctx.scale(scale, scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (lying) {
-    // The body lies on the ground plane: foreshortened, centred on the floor point.
-    ctx.scale(1, 0.8);
-    if (!opts.noShadow) paintContactShadow(ctx, true, figH);
-    const th = opts.lie ?? -1.2;
-    const half = figH / 2;
-    ctx.translate(-half * Math.sin(th), -9 + half * Math.cos(th));
-    ctx.rotate(th);
-  } else if (!opts.noShadow) paintContactShadow(ctx, false, 40);
+  if (downed) {
+    if (!opts.noShadow) paintShadow(ctx, { ...r.pose, roll: 0 }, 2.1);
+    ctx.translate(0, -9);
+    ctx.rotate(opts.lie ?? -Math.PI / 2);
+    ctx.translate(0, 46);
+  } else if (!opts.noShadow) {
+    paintShadow(ctx, r.pose, look.pauldron > 1.3 ? 1.2 : 1);
+  }
 
-  const proj = (p: { f: number; u: number; l: number }) => rig.P(p);
-  const sa = rig.v.sa;
-  const gunPrims = weaponPrims(d.weapon, res.gun, lk.accent);
-  const gunZ = proj(at(res.gun, 0, 0, 0)).z;
+  const gunPrims = weaponPrims(r.weapon, r.gun, look.accent);
+  const gunZ = rig.P(r.gun.o).z;
+  const bodyZ = rig.P(rig.spine(BODY.torso * 0.5)).z;
+  const gunBehind = r.dropped ? gunZ < bodyZ - 4 : gunZ < bodyZ - 1;
+  const paintGun = (): void => paintPrims(ctx, (p) => rig.P(p), gunPrims);
 
-  // behind everything: the hood drape and the cape
-  ctx.save();
-  ctx.translate(rig.head.c.x, rig.head.c.y);
-  ctx.rotate(rig.head.rot);
-  paintSoldierHeadBack(ctx, rig.head, lk);
-  ctx.restore();
-  if (sa >= -0.05) paintCape(ctx, rig, lk);
-
-  const packs = packPrims(rig, lk);
-  if (sa >= -0.05) paintPrims(ctx, proj, packs);
+  if (packBehind(rig)) paintPrims(ctx, (p) => rig.P(p), packPrims(rig, look));
+  const cloakFirst = rig.v.sa > -0.3;
+  if (cloakFirst) paintCloak(ctx, rig, look);
+  if (gunBehind) paintGun();
 
   const arms = rig.arms;
-  const behind = (a: (typeof arms)[number]): boolean => rig.P(a.shoulder).z < -2;
-  const drawArm = (a: (typeof arms)[number]): void => {
-    paintArm(ctx, rig, a);
-    paintBracer(ctx, rig, lk, a);
-    paintPauldron(ctx, rig, lk, a);
-  };
-  for (const a of arms)
-    if (behind(a)) {
-      drawArm(a);
-      paintHand(ctx, rig, a);
-    }
-
+  // an arm is behind the body when its shoulder is, or when its hand (on the gun) is behind the torso
+  const far = (a: RigArm): boolean =>
+    rig.P(a.shoulder).z < -2 || (rig.v.sa < -0.2 && rig.P(a.hand).z < bodyZ - 1);
+  for (const a of arms) {
+    if (!far(a)) continue;
+    paintArmourArm(ctx, rig, a, look);
+    paintHand(ctx, rig, a, 0x303234, 0.85);
+    paintPauldron(ctx, rig, a, look);
+  }
   const legs = [...rig.legs].sort((a, b) => rig.P(a.hip).z - rig.P(b.hip).z);
-  for (const lg of legs) {
-    paintLeg(ctx, rig, lg);
-    paintLegArmour(ctx, rig, lk, lg);
+  for (const leg of legs) paintArmourLeg(ctx, rig, leg, look);
+  paintArmourTorso(ctx, rig, look);
+  if (!packBehind(rig)) paintPrims(ctx, (p) => rig.P(p), packPrims(rig, look));
+  if (!cloakFirst) paintCloak(ctx, rig, look);
+  paintHood(ctx, rig, look);
+  if (!gunBehind) paintGun();
+  for (const a of arms) {
+    if (far(a)) continue;
+    paintArmourArm(ctx, rig, a, look);
+    paintHand(ctx, rig, a, 0x303234, 0.85);
   }
+  for (const a of arms) if (!far(a)) paintPauldron(ctx, rig, a, look);
 
-  // neck seal
-  const nb = rig.P(rig.spine(BODY.torso - 3));
-  paint(ctx, capsuleShape(nb, { x: rig.head.c.x, y: rig.head.c.y + 5 }, 5.6, 5.4), 0x24272a, {
-    k: 1.2,
-    h: 0.8,
+  withHead(ctx, rig, () => {
+    ctx.scale(look.helmetScale, look.helmetScale);
+    paintHelmet(ctx, rig.head, look, downed);
   });
-
-  paintTorso(ctx, rig);
-  paintChestArmour(ctx, rig, lk);
-  if (sa < -0.05) {
-    paintCape(ctx, rig, lk);
-    paintPrims(ctx, proj, packs);
-  }
-  paintPrims(ctx, proj, hipPrims(rig, lk));
-
-  // a rifle pointing away is hidden by the body: draw it before the near arm
-  const away = !res.dropped && proj(at(res.gun, 22, 0, 0)).z < gunZ - 6;
-  const gunBefore = away && sa < -0.4;
-  if (gunBefore) paintPrims(ctx, proj, gunPrims);
-
-  const late: (typeof arms)[number][] = [];
-  for (const a of arms)
-    if (!behind(a)) {
-      drawArm(a);
-      if (rig.P(a.hand).z >= gunZ - 1.5 || res.dropped) late.push(a);
-      else paintHand(ctx, rig, a);
-    }
-  if (!gunBefore) paintPrims(ctx, proj, gunPrims);
-  for (const a of late) paintHand(ctx, rig, a);
-
-  // head
-  ctx.save();
-  ctx.translate(rig.head.c.x, rig.head.c.y);
-  ctx.rotate(rig.head.rot);
-  paintSoldierHead(ctx, rig, lk, power);
-  ctx.restore();
   ctx.restore();
 }

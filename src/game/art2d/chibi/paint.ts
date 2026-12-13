@@ -1,50 +1,35 @@
 /**
- * Chibi kit: draws a 2D cartoon character with Canvas 2D (no Phaser, no Three).
+ * The human figure painter of the chibi kit (Canvas 2D, no Phaser, no Three).
  *
  *   paintChibi(ctx, spec, pose, view, x, y, scale)
  *
- * `(x, y)` is the point on the floor between the feet; `scale` is pixels per rig unit (the colony uses
- * COLONIST_UNIT = 0.66, so a figure is about 62 px tall). The same spec, pose and view always draw the
- * same pixels (no randomness, no clock). Works with HTMLCanvasElement and OffscreenCanvas contexts.
+ * `(x, y)` is the floor point between the feet; `scale` is pixels per rig unit. The same spec, pose and view
+ * always draw the same pixels. Works with HTMLCanvasElement and OffscreenCanvas contexts.
  *
  * HOW IT FITS TOGETHER
- *   types.ts    ChibiSpec: the data describing one character (parts, colours, mood). Plain JSON.
- *   pose.ts     Pose: joint angles and offsets (data). `poseAt('walk', frame)` gives animated poses.
- *   rig.ts      solveRig(spec, pose, view): skeleton, lengths, 3D to 2D projection (one yaw angle per view).
- *   parts/*     painters for one part each; paint.ts calls them back to front:
- *               shadow, back hair, far arm, legs, neck, torso + outfit layers, crate, near arm + tool,
- *               ears, head, face, front hair, headgear, head accessories.
- *   geom.ts     `paint(ctx, shape, colour)`: outline + flat fill + one shade + one highlight (light from
- *               the upper left). Use it for every new part so everything shares the look.
- *   colonist.ts colonistSpec(seed) and the 8 designed colony variants. sheet.ts bakes colony sheets.
- *
- * HOW TO ADD A PART
- *   Hair style: add a name to HairStyle (types.ts) and a row in HAIR_DEFS (parts/hair.ts): hairline
- *   elevation at front/side/back and inflation; `extra` hooks a back panel, tail, bun, braid or puffs.
- *   Headgear: add to Headgear (types.ts), then a case in paintHeadgearFront (parts/headgear.ts); a hat is a
- *   `paintCap` with its own hairline plus trim. Outfit layer: add to OuterLayer and an `if (o.layer === ..)`
- *   block in paintTorso (parts/torso.ts); use `bandShape` for bands around the body, `torsoPt` for decals on
- *   the front. Accessory: add to Accessory and handle it where its anchor is (belt in torso.ts, head items in
- *   headgear.ts). Tool: add to Tool and a function in parts/items.ts (grip at the origin, +x along the
- *   forearm). Always clip details to the part's shape and use `paint` / `fillFlat`.
- * HOW TO ADD A POSE
- *   A pose is data (pose.ts): leg {hip, knee}, arm {sh, el, abd} in radians from "straight down", torso lean,
- *   sway, rise, breath, head tilt, mood override. Write a function returning `makePose({...})`, add the name to
- *   POSE_NAMES and its frame count to POSE_FRAMES, and a case in `poseAt`. Feet are grounded automatically
- *   (the lowest sole sits on y = 0), so you never position the pelvis by hand.
- * HOW TO ADD A VIEW
- *   A view is a facing angle (types.ts VIEW_ANGLE: 0 = faces right, PI/2 = faces the camera, negative = away).
- *   Everything is projected from 3D joints, so a new angle needs no new art. The board's 8 facings are the five
- *   drawn views plus the mirror images of side, front-3/4 and back-3/4 (flip the canvas in x).
+ *   types.ts   ChibiSpec: the data describing one character (parts, colours, mood).
+ *   pose.ts    Pose: joint angles and offsets. `poseAt('walk', frame)` gives animated poses.
+ *   space.ts   body-local 3D and the view projection; rig.ts solves the skeleton and the head frame
+ *              (Fallout Shelter proportions: big head, short broad body, thick limbs, chunky boots).
+ *   body.ts    legs, boots, arms, mitten hands, torso and outfits. face.ts: head, ears, face. hair.ts: hair,
+ *              hats, head accessories. items.ts: hand tools.
+ *   geom.ts    `paint(ctx, shape, colour)`: outline + flat fill + one shade + one highlight.
+ * Draw order: shadow, hat backs and back hair, far arm, legs (far first), neck, torso and outfit, near arm and
+ * tool, ears, head, face, hair, hat, head accessories. Soldiers (soldier.ts) reuse the rig, the limbs and the
+ * head frame and paint armour instead.
  */
 import type { Ctx, Pt } from './geom';
 import { capsuleShape, css, ellipseShape, paint } from './geom';
-import { paintHairBack, paintHairFront } from './parts/hair';
-import { paintEars, paintFace, paintHeadBase } from './parts/head';
-import { paintHeadAccessories, paintHeadgearBack, paintHeadgearFront } from './parts/headgear';
-import { paintCrate, paintItem } from './parts/items';
-import { paintArm, paintHand, paintLeg } from './parts/limbs';
-import { paintScarf, paintTorso } from './parts/torso';
+import { handPt, isFar, paintArm, paintHand, paintLeg, paintScarf, paintTorso } from './body';
+import { paintEars, paintFace, paintHeadBase } from './face';
+import {
+  paintHairBack,
+  paintHairFront,
+  paintHeadAccessories,
+  paintHeadgearBack,
+  paintHeadgearFront,
+} from './hair';
+import { paintCrate, paintItem } from './items';
 import type { Pose } from './pose';
 import type { Rig, RigArm } from './rig';
 import { BODY, solveRig } from './rig';
@@ -53,15 +38,15 @@ import type { ChibiSpec, View } from './types';
 export { solveRig } from './rig';
 export type { Rig } from './rig';
 
-/** Pixels per rig unit for the colony colonists (figure about 62 px tall in a 72 px frame). */
-export const COLONIST_UNIT = 0.74;
+/** Pixels per rig unit for the colony colonists (a figure about 64 px tall in a 72 px frame). */
+export const COLONIST_UNIT = 0.76;
 
-function paintShadow(ctx: Ctx, pose: Pose): void {
+export function paintShadow(ctx: Ctx, pose: Pose, width = 1): void {
   const lying = Math.abs(pose.roll) > 0.5;
   const squash = 1 - Math.min(0.4, pose.rise / 14);
-  const rx = (lying ? 44 : 19) * squash;
-  const ry = lying ? 5.2 : 4.4;
-  const cx = lying ? -38 : -1 + pose.sway * 0.5;
+  const rx = (lying ? 44 : 20) * squash * width;
+  const ry = lying ? 5.4 : 4.8;
+  const cx = lying ? -36 : pose.sway * 0.5;
   ctx.save();
   ctx.fillStyle = css(0x0c0810, 0.16);
   ctx.beginPath();
@@ -69,12 +54,12 @@ function paintShadow(ctx: Ctx, pose: Pose): void {
   ctx.fill();
   ctx.fillStyle = css(0x0c0810, 0.24);
   ctx.beginPath();
-  ellipseShape(cx, 0.4, rx * 0.82, ry * 0.85)(ctx, 0, 0);
+  ellipseShape(cx, 0.4, rx * 0.8, ry * 0.85)(ctx, 0, 0);
   ctx.fill();
   ctx.restore();
 }
 
-function withHead(ctx: Ctx, rig: Rig, fn: () => void): void {
+export function withHead(ctx: Ctx, rig: Rig, fn: () => void): void {
   ctx.save();
   ctx.translate(rig.head.c.x, rig.head.c.y);
   ctx.rotate(rig.head.rot);
@@ -82,7 +67,7 @@ function withHead(ctx: Ctx, rig: Rig, fn: () => void): void {
   ctx.restore();
 }
 
-function armDirection(rig: Rig, arm: RigArm): number {
+export function armDirection(rig: Rig, arm: RigArm): number {
   const e = rig.P(arm.elbow);
   const h = rig.P(arm.hand);
   if (Math.hypot(h.x - e.x, h.y - e.y) < 2.5) return Math.PI / 2;
@@ -95,9 +80,8 @@ function paintArmWithTool(ctx: Ctx, rig: Rig, arm: RigArm, index: number): void 
   paintArm(ctx, rig, arm);
   const holds = pose.hold === 2 ? index === 0 || spec.tool === 'rifle' : pose.hold === index;
   if (holds && spec.tool !== 'none' && spec.tool !== 'crate') {
-    const hand = rig.P(arm.hand);
     const dir = armDirection(rig, arm);
-    paintItem(ctx, spec.tool, hand, dir + pose.toolRot * (Math.sign(rig.v.ca) || 1));
+    paintItem(ctx, spec.tool, handPt(rig, arm), dir + pose.toolRot * (Math.sign(rig.v.ca) || 1));
   }
   paintHand(ctx, rig, arm);
 }
@@ -131,17 +115,16 @@ export function paintChibi(
     paintHairBack(ctx, rig.head, spec, pose.swing);
   });
 
-  const armsBehind = (a: RigArm): boolean => rig.P(a.shoulder).z < -2;
   const arms = rig.arms;
   arms.forEach((a, i) => {
-    if (armsBehind(a)) paintArmWithTool(ctx, rig, a, i);
+    if (isFar(rig, a.shoulder)) paintArmWithTool(ctx, rig, a, i);
   });
   const legs = [...rig.legs].sort((a, b) => rig.P(a.hip).z - rig.P(b.hip).z);
   for (const leg of legs) paintLeg(ctx, rig, leg);
 
-  // neck
+  // a short thick neck
   const nb = rig.P(rig.spine(BODY.torso - 3));
-  paint(ctx, capsuleShape(nb, { x: rig.head.c.x, y: rig.head.c.y + 4 }, 5, 4.8), spec.skin, {
+  paint(ctx, capsuleShape(nb, { x: rig.head.c.x, y: rig.head.c.y + 8 }, 5.6, 5.4), spec.skin, {
     k: 1.2,
     h: 0.8,
     warm: true,
@@ -153,11 +136,11 @@ export function paintChibi(
   if (pose.hold === 2 && spec.tool === 'crate') {
     const a = rig.P(rig.arms[0].hand);
     const b = rig.P(rig.arms[1].hand);
-    const mid: Pt = { x: (a.x + b.x) / 2 + 2 * (Math.sign(rig.v.ca) || 1), y: (a.y + b.y) / 2 - 1 };
+    const mid: Pt = { x: (a.x + b.x) / 2 + 2 * (Math.sign(rig.v.ca) || 1), y: (a.y + b.y) / 2 - 2 };
     paintCrate(ctx, mid);
   }
   arms.forEach((a, i) => {
-    if (!armsBehind(a)) paintArmWithTool(ctx, rig, a, i);
+    if (!isFar(rig, a.shoulder)) paintArmWithTool(ctx, rig, a, i);
   });
 
   withHead(ctx, rig, () => {

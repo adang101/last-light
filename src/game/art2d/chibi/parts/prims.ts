@@ -7,7 +7,7 @@
  */
 import type { Ctx, PaintOpts, Pt, Pt3 } from '../geom';
 import { capsuleShape, circleShape, hull, paint, polyShape, strokeLine } from '../geom';
-import type { Local3 } from '../rig';
+import type { Local3 } from '../space';
 import { BODY } from '../rig';
 
 export type Proj = (p: Local3) => Pt3;

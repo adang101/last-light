@@ -1,114 +1,109 @@
 /**
- * The rig: body proportions, forward kinematics and the 3D to 2D projection.
+ * The human rig: Fallout Shelter proportions, forward kinematics and the head frame.
  *
- * Coordinates are body-local `Local3` = (f forward, u up, l lateral). Lateral +1 is "side A" (the figure's
- * right: the side nearest the camera in the side view). A view is a facing angle `a` (0 = faces right,
- * PI/2 = faces the camera); a point projects to x = f cos a - l sin a, depth z = f sin a + l cos a, and
- * y = -u + pitch * z (the camera looks down a little, so nearer things sit lower). Rig units are about
- * 0.66 px at zoom 1 in the colony; the sole line is y = 0 and the figure stands about 92 units tall.
+ * Proportions: a big head (about 40% of the height, wider than the shoulders' plate line) on a short, broad
+ * body with thick arms, big hands and short sturdy legs ending in chunky boots. Rig units: the sole line is
+ * u = 0 and a standing figure is about 86 units to the top of the skull (hair and hats add to that).
+ *
+ * The head is a skull ellipsoid plus a jaw ellipsoid (the jaw gives the broad cartoon chin). The head turns
+ * on its own: in side and front views it stays at most `HEAD_TURN_MAX` from the camera, so the face always
+ * looks out of the screen (the Fallout Shelter convention); back views are not clamped. Soldiers pass a
+ * larger turn so a helmet can go to full profile.
  */
 import type { Pt, Pt3 } from './geom';
-import { clamp } from './geom';
+import { clamp, hull } from './geom';
 import type { Pose } from './pose';
-import type { Build, ChibiSpec, View } from './types';
-import { VIEW_ANGLE } from './types';
+import type { Local3, View3 } from './space';
+import { PITCH_BODY, PITCH_HEAD, project, viewOf } from './space';
+import type { Build, ChibiSpec, JawShape, View } from './types';
 
-export const PITCH_BODY = 0.2;
-export const PITCH_HEAD = 0.12;
-
-export interface Local3 {
-  f: number;
-  u: number;
-  l: number;
-}
+export type { Local3, View3 } from './space';
 
 export interface BuildDims {
-  /** Half-widths (lateral) at shoulders, waist and hips. */
+  /** Half-widths (lateral) at the shoulders, waist and hips. */
   Ws: number;
   Ww: number;
   Wh: number;
   /** Torso depth as a fraction of its width. */
   depth: number;
   armR: number;
+  foreR: number;
   thighR: number;
   shinR: number;
   hipSep: number;
+  handR: number;
 }
 
 export const BUILDS: Readonly<Record<Build, BuildDims>> = {
   slim: {
-    Ws: 12.6,
-    Ww: 11.4,
-    Wh: 12,
-    depth: 0.74,
-    armR: 3.9,
-    thighR: 4.7,
-    shinR: 4.1,
-    hipSep: 5.4,
+    Ws: 13,
+    Ww: 10.5,
+    Wh: 11.5,
+    depth: 0.72,
+    armR: 4.4,
+    foreR: 4.2,
+    thighR: 5.6,
+    shinR: 5,
+    hipSep: 5.6,
+    handR: 5,
   },
   average: {
-    Ws: 14.6,
-    Ww: 13.4,
-    Wh: 14,
-    depth: 0.8,
-    armR: 4.4,
-    thighR: 5.3,
-    shinR: 4.6,
-    hipSep: 6.2,
+    Ws: 15,
+    Ww: 12.5,
+    Wh: 13,
+    depth: 0.76,
+    armR: 5,
+    foreR: 4.8,
+    thighR: 6.2,
+    shinR: 5.6,
+    hipSep: 6.4,
+    handR: 5.4,
   },
-  sturdy: { Ws: 16.6, Ww: 16, Wh: 16, depth: 0.86, armR: 5, thighR: 6, shinR: 5.2, hipSep: 6.8 },
+  sturdy: {
+    Ws: 17.4,
+    Ww: 15.8,
+    Wh: 15.4,
+    depth: 0.82,
+    armR: 5.8,
+    foreR: 5.5,
+    thighR: 7,
+    shinR: 6.2,
+    hipSep: 7.2,
+    handR: 6,
+  },
 };
 
 /** Fixed lengths of the skeleton, rig units. */
 export const BODY = {
-  torso: 29,
-  thigh: 11,
-  shin: 10.5,
-  ankle: 4.5,
+  /** Pelvis centre to the shoulder line. */
+  torso: 24,
+  thigh: 10.5,
+  shin: 10,
+  /** Ankle joint above the sole. */
+  ankle: 5.5,
   upperArm: 10,
   foreArm: 9,
-  shoulderDrop: 3.6,
-  handR: 5.6,
-  footBack: 5.5,
-  footFront: 12.5,
-  footW: 5.6,
+  /** Shoulder joints sit this far below the top of the torso. */
+  shoulderDrop: 4,
+  footBack: 5,
+  footFront: 11,
+  footW: 6.2,
 } as const;
 
-/**
- * Head proportions (ellipsoid semi-axes, rig units): a big round head, wider than tall. Soldier helmets and
- * Vael heads reuse the same frame and just paint something else over it.
- */
-export const HEAD = { Rf: 16.8, Ru: 16.4, Rl: 19, chin: 2.5 } as const;
+/** Skull ellipsoid semi-axes (rig units) and the head centre's height above the neck base. */
+export const HEAD = { Rf: 16, Ru: 17, Rl: 18, chin: 3, lift: 14 } as const;
 
-/**
- * How far the head may turn away from the camera, radians from straight-on. Bodies turn to walk, work and
- * aim; the head stays at most this far from the camera so both eyes, the brows and the mouth always show
- * (the Fallout Shelter convention). Back views are not clamped (you see the back of the head).
- */
-export const HEAD_TURN_MAX = 0.6;
+/** How far the face may turn away from the camera (radians from straight on) for colonists. */
+export const HEAD_TURN_MAX = 0.36;
 
 export interface RigOptions {
-  /** Override HEAD_TURN_MAX (a soldier visor can turn further). */
+  /** Override HEAD_TURN_MAX (a helmet can turn to full profile). */
   headTurnMax?: number;
+  /** Raise the head above the shoulders (a helmet sits on a gorget). */
+  headLift?: number;
 }
 
-export interface View3 {
-  a: number;
-  ca: number;
-  sa: number;
-}
-
-export function viewOf(view: View | number): View3 {
-  const a = typeof view === 'number' ? view : VIEW_ANGLE[view];
-  return { a, ca: Math.cos(a), sa: Math.sin(a) };
-}
-
-export function project(v: View3, p: Local3, pitch = PITCH_BODY): Pt3 {
-  const z = p.f * v.sa + p.l * v.ca;
-  return { x: p.f * v.ca - p.l * v.sa, y: -p.u + pitch * z, z };
-}
-
-/** An elliptical cross-section of the torso or a coat at a height. */
+/** An elliptical cross-section of the torso at a height (centre, depth and lateral half-axes). */
 export interface Ring {
   c: Local3;
   D: number;
@@ -125,6 +120,7 @@ export interface RigLeg {
   thighAng: number;
   shinAng: number;
 }
+
 export interface RigArm {
   side: 1 | -1;
   shoulder: Local3;
@@ -134,18 +130,36 @@ export interface RigArm {
   foreAng: number;
 }
 
+/** Jaw ellipsoid per jaw shape: width and depth factors, centre drop, and the chin's extra length. */
+const JAWS: Readonly<Record<JawShape, { w: number; d: number; drop: number; chin: number }>> = {
+  round: { w: 0.84, d: 0.84, drop: 7.5, chin: 0 },
+  soft: { w: 0.8, d: 0.82, drop: 7, chin: 0.5 },
+  square: { w: 0.9, d: 0.86, drop: 8, chin: 1 },
+  pointed: { w: 0.68, d: 0.8, drop: 8.5, chin: 2 },
+};
+
 export interface HeadFrame {
-  /** Screen position of the head ellipsoid centre and its screen rotation. */
+  /** Screen position of the skull centre and the head's screen rotation (tilt). */
   c: Pt;
   rot: number;
   Rf: number;
   Ru: number;
   Rl: number;
+  /** The head's own view (the body view with the yaw clamped towards the camera). */
   v: View3;
-  /** Lowest point of the chin below the ellipsoid centre. */
+  /** Lowest point of the chin below the skull centre (head-local, positive down). */
   chin: number;
-  /** A point on the head surface at (lateral, up) relative to the centre, inflated by `infl`. */
+  /** Project a head-local 3D point (relative to the skull centre) to head-local screen space. */
+  P(p: Local3): Pt3;
+  /**
+   * The front surface of the skull at (lateral, up) from the centre, inflated by `infl`; nz is the
+   * surface normal's component towards the camera (> 0 faces the viewer).
+   */
   surf(lat: number, up: number, infl?: number): { x: number; y: number; z: number; nz: number };
+  /** The head silhouette (skull + jaw), inflated by `infl`, in head-local screen space. */
+  outline(infl?: number): Pt[];
+  /** True when the face is towards the camera (front half of the turn). */
+  facing: boolean;
 }
 
 export interface Rig {
@@ -155,24 +169,27 @@ export interface Rig {
   dims: BuildDims;
   P(p: Local3, pitch?: number): Pt3;
   spine(h: number): Local3;
-  /** Torso cross-section at spine height h (0 = pelvis, BODY.torso = shoulder line). */
+  /** Torso cross-section at spine height h (0 = pelvis, BODY.torso = top of the shoulders). */
   ring(h: number, grow?: number): Ring;
   legs: readonly [RigLeg, RigLeg];
   arms: readonly [RigArm, RigArm];
   head: HeadFrame;
+  /** The neck base (top of the torso). */
+  neck: Local3;
 }
 
 const sinCos = (ang: number): { s: number; c: number } => ({ s: Math.sin(ang), c: Math.cos(ang) });
 
-function torsoWidth(d: BuildDims, h: number): number {
+/** Torso half-width at spine height h: hips, a little waist, a broad chest and rounded shoulders. */
+export function torsoWidth(d: BuildDims, h: number): number {
   const t = clamp(h / BODY.torso, 0, 1);
   const keys: ReadonlyArray<readonly [number, number]> = [
-    [0, d.Wh * 0.88],
-    [0.1, d.Wh],
-    [0.4, d.Ww],
-    [0.72, d.Ww + (d.Ws - d.Ww) * 0.8],
-    [0.9, d.Ws],
-    [1, d.Ws * 0.62],
+    [0, d.Wh * 0.92],
+    [0.14, d.Wh],
+    [0.42, d.Ww],
+    [0.7, d.Ww + (d.Ws - d.Ww) * 0.85],
+    [0.86, d.Ws],
+    [1, d.Ws * 0.72],
   ];
   for (let i = 1; i < keys.length; i++) {
     const [t1, w1] = keys[i]!;
@@ -182,12 +199,12 @@ function torsoWidth(d: BuildDims, h: number): number {
   return keys[keys.length - 1]![1];
 }
 
-/** Foot pitch (toes down positive) for a shin angle: toes lift on a forward leg, heel lifts on a back leg. */
+/** Foot pitch (toes down positive) for a shin angle: toes lift on a forward leg, the heel lifts behind. */
 export function footPitch(shinAng: number): number {
-  return clamp(-0.55 * shinAng, -0.7, 0.9);
+  return clamp(-0.5 * shinAng, -0.6, 0.85);
 }
 
-/** The head's own view: the body view with the yaw clamped towards the camera (front views and sides only). */
+/** The head's own view: the body yaw clamped towards the camera (side and front views only). */
 export function headViewOf(v: View3, max = HEAD_TURN_MAX): View3 {
   let a = v.a;
   while (a > Math.PI) a -= Math.PI * 2;
@@ -198,6 +215,80 @@ export function headViewOf(v: View3, max = HEAD_TURN_MAX): View3 {
   return { a: h, ca: Math.cos(h), sa: Math.sin(h) };
 }
 
+function makeHead(c: Pt, rot: number, hv: View3, jaw: JawShape): HeadFrame {
+  const { Rf, Ru, Rl } = HEAD;
+  const J = JAWS[jaw];
+  const P = (p: Local3): Pt3 => {
+    const z = p.f * hv.sa + p.l * hv.ca;
+    return { x: p.f * hv.ca - p.l * hv.sa, y: -p.u + PITCH_HEAD * z, z };
+  };
+  const ell = (cf: number, cu: number, a: number, b: number, w: number, infl: number): Pt[] => {
+    const pts: Pt[] = [];
+    for (let i = 0; i < 10; i++) {
+      const th = (i / 10) * Math.PI - Math.PI / 2;
+      for (let j = 0; j < 16; j++) {
+        const ph = (j / 16) * Math.PI * 2;
+        const p = P({
+          f: cf + a * infl * Math.cos(th) * Math.cos(ph),
+          u: cu + b * infl * Math.sin(th),
+          l: w * infl * Math.cos(th) * Math.sin(ph),
+        });
+        pts.push(p);
+      }
+    }
+    return pts;
+  };
+  const outline = (infl = 1): Pt[] =>
+    hull([
+      ...ell(0, 0, Rf, Ru, Rl, infl),
+      ...ell(1.6, -J.drop, Rf * J.d, Ru * 0.6 + J.chin * 0.5, Rl * J.w, infl),
+    ]);
+  return {
+    c,
+    rot,
+    Rf,
+    Ru,
+    Rl,
+    v: hv,
+    chin: J.drop + Ru * 0.6 + J.chin * 0.5,
+    P,
+    facing: hv.sa > 0.05,
+    outline,
+    surf(lat, up, infl = 1) {
+      // the front of the skull or of the jaw, whichever sticks out further
+      const skull = (): { f: number; nf: number; nu: number; nl: number } => {
+        const a = Rf * infl;
+        const b = Ru * infl;
+        const w = Rl * infl;
+        const q = 1 - (lat / w) ** 2 - (up / b) ** 2;
+        const f = a * Math.sqrt(Math.max(0, q));
+        return { f, nf: f / (a * a), nu: up / (b * b), nl: lat / (w * w) };
+      };
+      const jaw = (): { f: number; nf: number; nu: number; nl: number } => {
+        const a = Rf * J.d * infl;
+        const b = (Ru * 0.6 + J.chin * 0.5) * infl;
+        const w = Rl * J.w * infl;
+        const uu = up + J.drop;
+        const q = 1 - (lat / w) ** 2 - (uu / b) ** 2;
+        if (q <= 0) return { f: -99, nf: 0, nu: 0, nl: 0 };
+        const ff = a * Math.sqrt(q);
+        return { f: ff + 1.6, nf: ff / (a * a), nu: uu / (b * b), nl: lat / (w * w) };
+      };
+      const s0 = skull();
+      const s1 = jaw();
+      const s = s1.f > s0.f ? s1 : s0;
+      const z = s.f * hv.sa + lat * hv.ca;
+      const len = Math.hypot(s.nf, s.nu, s.nl) || 1;
+      return {
+        x: s.f * hv.ca - lat * hv.sa,
+        y: -up + PITCH_HEAD * z,
+        z,
+        nz: (s.nf * hv.sa + s.nl * hv.ca) / len,
+      };
+    },
+  };
+}
+
 export function solveRig(
   spec: ChibiSpec,
   pose: Pose,
@@ -205,11 +296,11 @@ export function solveRig(
   opts: RigOptions = {},
 ): Rig {
   const v = viewOf(view);
-  const hv = headViewOf(v, opts.headTurnMax);
+  const hv = headViewOf(v, opts.headTurnMax ?? HEAD_TURN_MAX);
   const dims = BUILDS[spec.build];
   const P = (p: Local3, pitch = PITCH_BODY): Pt3 => project(v, p, pitch);
 
-  // Legs relative to the pelvis, then ground the lowest sole at u = 0.
+  // Legs relative to the pelvis; then the lowest sole is grounded at u = 0.
   const legRel = ([0, 1] as const).map((i) => {
     const lp = pose.legs[i];
     const side: 1 | -1 = i === 0 ? 1 : -1;
@@ -232,30 +323,30 @@ export function solveRig(
   const pelvisF = pose.sway;
   const legs = legRel.map((r): RigLeg => ({
     side: r.side,
-    hip: { f: pelvisF, u: pelvisU - 1, l: r.side * dims.hipSep },
-    knee: { f: pelvisF + r.knee.f, u: pelvisU - 1 + r.knee.u, l: r.knee.l },
-    ankle: { f: pelvisF + r.ankle.f, u: pelvisU - 1 + r.ankle.u, l: r.ankle.l },
+    hip: { f: pelvisF, u: pelvisU, l: r.side * dims.hipSep },
+    knee: { f: pelvisF + r.knee.f, u: pelvisU + r.knee.u, l: r.knee.l },
+    ankle: { f: pelvisF + r.ankle.f, u: pelvisU + r.ankle.u, l: r.ankle.l },
     pitch: r.pitch,
     thighAng: r.thighAng,
     shinAng: r.shinAng,
   })) as unknown as readonly [RigLeg, RigLeg];
 
   const lean = sinCos(pose.lean);
-  const lift = 0.7 * pose.breath;
+  const lift = 0.8 * pose.breath;
   const spine = (h: number): Local3 => ({
     f: pelvisF + h * lean.s,
     u: pelvisU + h * lean.c + (h > BODY.torso * 0.4 ? lift * (h / BODY.torso) : 0),
     l: 0,
   });
   const ring = (h: number, grow = 0): Ring => {
-    const chest = h > BODY.torso * 0.4 ? 1 + 0.035 * pose.breath : 1;
+    const chest = h > BODY.torso * 0.4 ? 1 + 0.03 * pose.breath : 1;
     const W = (torsoWidth(dims, h) + grow) * chest;
     return { c: spine(h), D: W * dims.depth + (grow > 0 ? grow * 0.3 : 0), W };
   };
 
   const shoulderH = BODY.torso - BODY.shoulderDrop;
   const sp = spine(shoulderH);
-  const shW = torsoWidth(dims, shoulderH) + 0.4;
+  const shW = dims.Ws - dims.armR * 0.35;
   const arms = ([0, 1] as const).map((i) => {
     const ap = pose.arms[i];
     const side: 1 | -1 = i === 0 ? 1 : -1;
@@ -277,50 +368,29 @@ export function solveRig(
     return { side, shoulder, elbow, hand, upperAng: ap.sh, foreAng } satisfies RigArm;
   }) as unknown as readonly [RigArm, RigArm];
 
-  // Head: an ellipsoid sitting on the shoulders.
-  const { Rf, Ru, Rl, chin } = HEAD;
-  const hA = pose.lean * 0.45 + pose.headTilt * 0.6;
-  const neck = spine(BODY.torso - 1);
+  // Head: sits low on the shoulders (almost no neck), tilting with the torso a little.
+  const hA = pose.lean * 0.4 + pose.headTilt * 0.6;
+  const headLift = HEAD.lift + (opts.headLift ?? 0);
+  const neck = spine(BODY.torso);
   const hc: Local3 = {
-    f: neck.f + (Ru - 3.4) * Math.sin(hA),
-    u: neck.u + (Ru - 3.4) * Math.cos(hA),
+    f: neck.f + headLift * Math.sin(hA) + 1,
+    u: neck.u + headLift * Math.cos(hA),
     l: 0,
   };
   const hp = P(hc);
-  const rot = pose.headTilt * 0.55 * hv.ca + pose.headRoll * hv.sa;
-  const nod = pose.headTilt * 2.2 * Math.abs(hv.sa);
-  const head: HeadFrame = {
-    c: { x: hp.x, y: hp.y + nod },
-    rot,
-    Rf,
-    Ru,
-    Rl,
-    v: hv,
-    chin,
-    surf(lat, up, infl = 1) {
-      const a = Rf * infl;
-      const b = Ru * infl;
-      const c = Rl * infl;
-      const q = 1 - (lat / c) ** 2 - (up / b) ** 2;
-      const f = a * Math.sqrt(Math.max(0, q));
-      const z = f * hv.sa + lat * hv.ca;
-      const nf = f / (a * a);
-      const nu = up / (b * b);
-      const nl = lat / (c * c);
-      const len = Math.hypot(nf, nu, nl) || 1;
-      return {
-        x: f * hv.ca - lat * hv.sa,
-        y: -up + PITCH_HEAD * z,
-        z,
-        nz: (nf * hv.sa + nl * hv.ca) / len,
-      };
-    },
-  };
+  const rot = pose.headTilt * 0.5 * hv.ca + pose.headRoll * hv.sa;
+  const nod = pose.headTilt * 2 * Math.abs(hv.sa);
+  const head = makeHead({ x: hp.x, y: hp.y + nod }, rot, hv, spec.jaw);
 
-  return { spec, pose, v, dims, P, spine, ring, legs, arms, head };
+  return { spec, pose, v, dims, P, spine, ring, legs, arms, head, neck };
 }
 
-/** Projected point of a ring at angle theta (0 = front of the body, PI / 2 = side A). */
+/** Projected point of a ring at angle theta (0 = front of the body, PI / 2 = the figure's right). */
 export function ringPt(rig: Rig, r: Ring, theta: number): Pt3 {
   return rig.P({ f: r.c.f + r.D * Math.cos(theta), u: r.c.u, l: r.W * Math.sin(theta) });
+}
+
+/** Total standing height of the rig to the top of the skull, rig units. */
+export function rigHeight(rig: Rig): number {
+  return -(rig.head.c.y - rig.head.Ru);
 }
