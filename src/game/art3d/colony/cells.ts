@@ -17,7 +17,6 @@ import {
 } from 'three';
 import {
   BACKDROP_H,
-  BAY_INSET,
   CELL_H,
   CELL_W,
   GRID_X0,
@@ -61,74 +60,84 @@ export function bakeRock(variant: number) {
     });
 }
 
-/** The excavated bay: straight rough-cut rock walls with bolts and mesh, a dark concrete pad and one work light. */
+/**
+ * The excavated cell: one tile of a continuous tunnel (tiles seamlessly, also when flipped): a rough-cut back
+ * wall, a rock ceiling, a continuous concrete pad, rock bolts and mesh. No side walls; props are sparse and
+ * off-centre (a work light near the left edge, a cable run), so a row of them does not look regular.
+ */
 export function bakeEmpty(f: Foundry, M: Mats, scale: number): HTMLCanvasElement {
-  const bg = paintRock({ w: CELL_W * scale, h: CELL_H * scale, variant: 0, bands: 5, tone: 0.92 });
-  const g = bg.getContext('2d') as CanvasRenderingContext2D;
   const k = scale;
-  const rnd = mulberry32(7);
-  const L = BAY_INSET * k;
-  const R = (CELL_W - BAY_INSET) * k;
-  const Hh = CELL_H * k;
-  const T = 16 * k;
-  const j = (a: number) => (rnd() - 0.5) * a * k;
-  // Near-rectangular opening: rough but straight walls, small chamfered top corners.
-  const pts: [number, number][] = [[L, Hh]];
-  for (let y = Hh; y > T + 8 * k; y -= 20 * k) pts.push([L + j(3), y]);
-  pts.push([L + j(2), T + 8 * k], [L + 8 * k, T + j(2)]);
-  for (let x = L + 8 * k; x < R - 8 * k; x += 22 * k) pts.push([x, T + j(3)]);
-  pts.push([R - 8 * k, T + j(2)], [R + j(2), T + 8 * k]);
-  for (let y = T + 8 * k; y < Hh; y += 20 * k) pts.push([R + j(3), y]);
-  pts.push([R, Hh]);
+  const w = CELL_W * k;
+  const h = CELL_H * k;
+  const bg = paintRock({ w, h, variant: 2, bands: 5, tone: 0.5, relief: 1.1 });
+  const g = bg.getContext('2d') as CanvasRenderingContext2D;
+  const shade = g.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, 'rgba(8,8,10,0.55)');
+  shade.addColorStop(0.5, 'rgba(8,8,10,0.2)');
+  shade.addColorStop(1, 'rgba(8,8,10,0.05)');
+  g.fillStyle = shade;
+  g.fillRect(0, 0, w, h);
+  // Rock ceiling with a rough (periodic) lower edge.
+  const ceil = paintRock({ w, h, variant: 0, bands: 5, tone: 0.85 });
   g.save();
   g.beginPath();
-  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.moveTo(0, 0);
+  const edge = (u: number) =>
+    (13 +
+      5 * Math.sin(u * Math.PI * 4 + 0.7) +
+      3 * Math.sin(u * Math.PI * 10 + 2.1) +
+      2 * Math.sin(u * Math.PI * 22)) *
+    k;
+  for (let x = 0; x <= w; x += 2) g.lineTo(x, edge(x / w));
+  g.lineTo(w, 0);
   g.closePath();
   g.clip();
-  g.drawImage(
-    paintRock({ w: CELL_W * k, h: CELL_H * k, variant: 2, bands: 5, tone: 0.55, relief: 1.1 }),
-    0,
-    0,
-  );
-  const grad = g.createLinearGradient(0, T, 0, Hh);
-  grad.addColorStop(0, 'rgba(8,8,10,0.6)');
-  grad.addColorStop(1, 'rgba(8,8,10,0.1)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, CELL_W * k, Hh);
-  const lf = g.createLinearGradient(L, 0, L + 22 * k, 0);
-  lf.addColorStop(0, 'rgba(0,0,0,0.45)');
-  lf.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = lf;
-  g.fillRect(L, 0, 22 * k, Hh);
+  g.drawImage(ceil, 0, 0);
   g.restore();
-  g.strokeStyle = 'rgba(200,180,150,0.2)';
+  g.strokeStyle = 'rgba(200,180,150,0.18)';
   g.lineWidth = 1.2 * k;
   g.beginPath();
-  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.moveTo(0, edge(0));
+  for (let x = 2; x <= w; x += 2) g.lineTo(x, edge(x / w));
   g.stroke();
 
   const scene = new Scene();
   const P = new Parts();
-  const x0 = BAY_INSET / U;
-  const x1 = CW - BAY_INSET / U;
-  P.span(M.textured('concrete', 0x55564f, 1.6, { rough: 0.9 }), x0, x1, 0, F, -D, 0.05, 0);
-  P.span(steel(M, C.gunDark, 1.5), x0, x1, 0, 0.1, 0.05, 0.1, 0.004);
-  const mesh = M.textured('weave', 0x4c534c, 0.3, { rough: 0.8, metal: 0.4 });
-  P.span(mesh, x0 + 0.5, x0 + 1.5, 1.2, 2.3, -D + 0.05, -D + 0.07, 0.002);
-  P.span(mesh, x1 - 1.5, x1 - 0.5, 1.2, 2.3, -D + 0.05, -D + 0.07, 0.002);
+  // Continuous pad (tiles every 2.2 units), a front lip and one expansion joint.
+  P.span(M.textured('concrete', 0x55564f, 2.2, { rough: 0.9 }), -0.1, CW + 0.1, 0, F, -D, 0.05, 0);
+  P.span(steel(M, C.gunDark, 2.2), -0.1, CW + 0.1, 0, 0.1, 0.05, 0.1, 0);
+  P.span(M.solid(0x24262a), 1.9, 1.93, F, F + 0.003, -D, 0.04, 0);
+  // A mesh band along the back wall with rock bolts at uneven spots; a cable run with clips.
+  P.span(
+    M.textured('weave', 0x4c534c, 0.275, { rough: 0.8, metal: 0.4 }),
+    -0.1,
+    CW + 0.1,
+    1.55,
+    2.35,
+    -D + 0.05,
+    -D + 0.07,
+    0,
+  );
   const bolt = M.solid(C.gunLight, { metal: 0.6 });
   const plate = M.solid(C.gunDark, { metal: 0.5 });
-  const pin = (bx: number, by: number) => {
+  for (const [bx, by] of [
+    [0.5, 2.3],
+    [1.45, 1.6],
+    [2.3, 2.3],
+    [3.55, 1.6],
+    [3.9, 2.3],
+    [0.9, 2.7],
+    [2.9, 2.75],
+  ] as const) {
     P.span(plate, bx - 0.06, bx + 0.06, by - 0.06, by + 0.06, -D + 0.04, -D + 0.08, 0.004);
     P.tube(bolt, bx, by - 0.02, -D + 0.08, 0.03, 0.04, 6);
-  };
-  for (const bx of [x0 + 0.5, x0 + 1.5, x1 - 1.5, x1 - 0.5]) {
-    pin(bx, 2.3);
-    pin(bx, 1.2);
   }
-  for (const bx of [x0 + 2.0, x0 + 2.4]) pin(bx, 2.6);
-  // The one work light, on a tripod, and a little rubble.
-  const tx = x1 - 0.55;
+  P.pipeX(M.solid(0x1a1e22), CW / 2, 1.1, -D + 0.14, 0.03, CW + 0.2, 6);
+  P.pipeX(M.solid(0x6a3c26), CW / 2, 1.18, -D + 0.14, 0.022, CW + 0.2, 6);
+  for (const x of [0.8, 2.15, 3.7])
+    P.span(plate, x - 0.03, x + 0.03, 1.04, 1.24, -D + 0.1, -D + 0.18, 0);
+  // One work light on a tripod near the left edge, and a little rubble to the right.
+  const tx = 0.6;
   for (const a of [-0.35, 0, 0.35])
     P.box(steel(M, C.gun, 1.2), tx + a * 0.4, F, -1.9 + (a === 0 ? -0.1 : 0.05), 0.04, 1.2, 0.04, {
       rz: -a * 0.35,
@@ -137,12 +146,12 @@ export function bakeEmpty(f: Foundry, M: Mats, scale: number): HTMLCanvasElement
   P.box(M.solid(C.gunDark, { metal: 0.5 }), tx, F + 1.2, -1.9, 0.5, 0.3, 0.2, { r: 0.02 });
   P.box(M.glow(0xffe2b8, 3.0), tx, F + 1.2, -1.78, 0.42, 0.22, 0.02, { r: 0 });
   const rr = mulberry32(3);
-  for (let i = 0; i < 5; i++)
+  for (let i = 0; i < 4; i++)
     P.blob(
       M.textured('rock', 0xa89888, 1.6),
-      x0 + 0.5 + rr() * (x1 - x0 - 1),
+      3.0 + rr() * 1.0,
       F + 0.04,
-      -1.0 - rr() * 1.4,
+      -1.2 - rr() * 1.0,
       0.05 + rr() * 0.07,
       0.7,
       0,
@@ -155,7 +164,7 @@ export function bakeEmpty(f: Foundry, M: Mats, scale: number): HTMLCanvasElement
     cz: -1.2,
     rx: 2.4,
     ry: 1.8,
-    key: 2.2,
+    key: 2.0,
     ambient: 0.7,
     shadowMap: 1024,
     accent: {
@@ -494,10 +503,10 @@ export function bakeBackdrop(f: Foundry, M: Mats, scale: number): HTMLCanvasElem
     scene.add(mesaM);
   }
   // Low rock shelves stepping down from the rim, and a darker dusty foreground.
-  const shelfN = noise(77);
   const shelf = (z: number, col: number, base: number, amp: number) => {
+    const sn = noise(77 + Math.abs(z));
     const m = new Mesh(
-      skyline(W, 0, (x) => base + Math.round(shelfN(x * 1.3 + z) * 3) * amp, 1.4, 0.2),
+      skyline(W, 0, (x) => base + Math.round(sn(x) * 3) * amp, 1.4, 0.2),
       mk(col),
     );
     m.position.z = z;
