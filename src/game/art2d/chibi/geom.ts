@@ -285,6 +285,35 @@ const SHADE_ALPHA = 0.3;
 const HI_STEPS = [0.5, 1.1] as const;
 const HI_ALPHA = 0.45;
 
+/**
+ * Coloured scene lighting for `paint`: shadows lean towards a cool ambient tint, highlights towards a warm
+ * key light, and a thin rim of sky light picks out the shadow-side edges. Off (null) by default.
+ */
+export interface SceneLight {
+  /** Ambient (shadow) tint and how far shadows lean to it. */
+  ambient: number;
+  ambientK: number;
+  /** Key light tint and how far highlights lean to it. */
+  key: number;
+  keyK: number;
+  /** Rim light colour and opacity. */
+  rim: number;
+  rimAlpha: number;
+}
+
+let LIGHT: SceneLight | null = null;
+
+/** Paints with a coloured scene light for the duration of `fn`. */
+export function withLight(light: SceneLight, fn: () => void): void {
+  const prev = LIGHT;
+  LIGHT = light;
+  try {
+    fn();
+  } finally {
+    LIGHT = prev;
+  }
+}
+
 function begin(c: Ctx, shapes: readonly Shape[], dx = 0, dy = 0): void {
   c.beginPath();
   for (const s of shapes) s(c, dx, dy);
@@ -324,8 +353,13 @@ export function paint(
     c.fill();
   }
   if (!o.flat) {
-    const shade = o.shade ?? shadeOf(base, o.warm);
-    const hi = o.hi ?? lightOf(base);
+    const L = LIGHT;
+    let shade = o.shade ?? shadeOf(base, o.warm);
+    let hi = o.hi ?? lightOf(base);
+    if (L) {
+      shade = mix(shade, L.ambient, L.ambientK);
+      hi = mix(hi, L.key, L.keyK);
+    }
     // a soft, toon-shaded ramp: the shade builds up in steps towards the lower right edge (the form turning
     // away from the light), the highlight in fewer, lighter steps towards the upper left
     const band = (s: Shape, ox: number, oy: number, col: number, alpha: number): void => {
@@ -344,6 +378,9 @@ export function paint(
     for (const s of list) {
       for (const t of SHADE_STEPS) band(s, -k * t, -k * t * 0.85, shade, SHADE_ALPHA);
       if (!o.noHi) for (const t of HI_STEPS) band(s, h * t, h * t * 0.85, hi, HI_ALPHA);
+      // the rim light: a thin edge on the shadow side, lit by the sky behind (big forms only: on every
+      // pouch and buckle it reads as a coloured outline)
+      if (L && L.rimAlpha > 0 && k >= 1.3) band(s, -1.3, -0.7, L.rim, L.rimAlpha);
     }
   }
   c.restore();

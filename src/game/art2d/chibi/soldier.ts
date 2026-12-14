@@ -14,8 +14,10 @@
 import { PALETTE } from '../../ui/theme';
 import { bandShape, facingTheta, limbShape, paintBoot, paintHand, torsoShape } from './body';
 import type { Ctx, Pt, Shape } from './geom';
+import type { SceneLight } from './geom';
 import {
   INK,
+  withLight,
   ngonShape,
   css,
   fillFlat,
@@ -246,6 +248,19 @@ export function soldierSpec(kind: SoldierKind): ChibiSpec {
     mood: 'focused',
   };
 }
+
+/**
+ * The battlefield light on the soldiers: cool dusk ambient in the shadows, a warm low sun on the highlights
+ * and a teal sky rim along the shadow-side edges, so the armour picks up colour from the scene.
+ */
+export const SOLDIER_LIGHT: SceneLight = {
+  ambient: 0x2c3c66,
+  ambientK: 0.6,
+  key: 0xffcf8a,
+  keyK: 0.55,
+  rim: 0x9be3f0,
+  rimAlpha: 0.48,
+};
 
 /** A soldier's helmet turns freely (to full profile); there is no face to keep towards the camera. */
 export const SOLDIER_HEAD_TURN = Math.PI;
@@ -563,7 +578,7 @@ function paintPauldron(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void
   const face = rig.P({ f: c.f + R * 0.15 * v.sa, u: c.u - R * 0.05, l: c.l + s * R * 0.75 });
   const fc = rig.P(c);
   wear(ctx, shell, fc, R * 0.7, look.plate, s === 1 ? 1 : 2);
-  if (outer > 0.25 || (Math.abs(v.sa) > 0.6 && s === 1)) {
+  if (outer > 0.25 || Math.abs(v.sa) > 0.6) {
     const px = outer > 0.25 ? face : rig.P({ f: c.f + R * 0.75 * Math.sign(v.sa), u: c.u, l: c.l });
     const k = Math.max(0.55, Math.abs(outer > 0.25 ? outer : v.sa));
     if (look.cross !== null) {
@@ -584,6 +599,42 @@ function paintPauldron(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void
         ]),
       ];
       paint(ctx, cross, look.cross, { flat: true, lw: 0.6, clip: shell });
+    } else if (s === -1) {
+      // the colony patch: a setting sun over the horizon on a navy shield
+      const w = 2.7 * k;
+      const patch = polyShape(
+        [
+          { x: px.x - w, y: px.y - 3 },
+          { x: px.x + w, y: px.y - 3 },
+          { x: px.x + w, y: px.y + 0.8 },
+          { x: px.x, y: px.y + 3.6 },
+          { x: px.x - w, y: px.y + 0.8 },
+        ],
+        0.2,
+      );
+      paint(ctx, patch, 0x2b3a56, { flat: true, lw: 0.6, clip: shell });
+      fillFlat(ctx, ngonShape(px.x, px.y + 0.2, 1.7 * k, 10, 0, 1 / k), 0xf2a03a, patch);
+      fillFlat(
+        ctx,
+        polyShape([
+          { x: px.x - w, y: px.y + 0.2 },
+          { x: px.x + w, y: px.y + 0.2 },
+          { x: px.x + w, y: px.y + 4 },
+          { x: px.x - w, y: px.y + 4 },
+        ]),
+        0x2b3a56,
+        patch,
+      );
+      strokeLine(
+        ctx,
+        [
+          { x: px.x - w, y: px.y + 0.3 },
+          { x: px.x + w, y: px.y + 0.3 },
+        ],
+        0xffd27a,
+        0.5,
+        { clip: patch },
+      );
     } else if (s === 1) {
       ctx.save();
       ctx.beginPath();
@@ -815,6 +866,18 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
       }
     }
   }
+  if (chest && Math.cos(facingTheta(rig)) > 0.1) {
+    // status lights on the upper chest
+    const fc = facingTheta(rig);
+    [look.accent, 0x5dff8c, look.accent].forEach((col, i) => {
+      const th = -1.05 + i * 0.2;
+      if (Math.cos(th - fc) < 0.3) return;
+      const p = tp(rig, th, T * 0.86, out + 0.3);
+      fillFlat(ctx, ngonShape(p.x, p.y, 1.7, 8), col, chest, 0.28);
+      fillFlat(ctx, ngonShape(p.x, p.y, 0.75, 8), col, chest);
+      fillFlat(ctx, ngonShape(p.x - 0.25, p.y - 0.25, 0.3, 6), 0xffffff, chest, 0.8);
+    });
+  }
   if (kind === 'bandolier') {
     // a leather bandolier from the near shoulder to the far hip, with brass rounds
     const strap = surfLine(rig, -1.15, T + 1.6, 1.25, T * 0.18, 3.6 * ch + 1.4);
@@ -848,7 +911,7 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
   }
   // heavy webbing belt with pouches
   const belt = bandShape(rig, -0.8, 2.6, 1.2);
-  paint(ctx, belt, 0x3a3b30, { k: 0.7, h: 0.5, lw: 0.9 });
+  paint(ctx, belt, 0x4a4231, { k: 0.7, h: 0.5, lw: 0.9 });
   for (const th of [-1.5, -0.75, 0.75, 1.5, Math.PI]) {
     const fc = facingTheta(rig, 1);
     if (Math.cos(th - fc) < 0.25) continue;
@@ -863,7 +926,7 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
       ],
       0.3,
     );
-    paint(ctx, pouch, 0x4a4c3a, { k: 0.6, h: 0.5, lw: 0.8 });
+    paint(ctx, pouch, 0x6e6244, { k: 0.6, h: 0.5, lw: 0.8 });
     strokeLine(
       ctx,
       [
@@ -897,7 +960,7 @@ function packPrims(rig: Rig, look: SoldierLook): Prim[] {
   const O = { k: 1, h: 0.8, lw: 1 };
   const p: Prim[] = [];
   const pk = look.pack;
-  const col = look.pack === 'medic' ? 0xd8d8cc : 0x4a4c3a;
+  const col = look.pack === 'medic' ? 0xd8d8cc : 0x635a40;
   const big = pk === 'ammo' ? 1.3 : pk === 'light' ? 0.75 : 1;
   p.push(box(fr, -1, 0, 0, 3.4 * big, 8.5 * big, 9 * big, col, O, 0.3));
   p.push(box(fr, -4.2 * big, -3, 0, 1.4, 4.5 * big, 7 * big, mix(col, 0x000000, 0.12), O, 0.3));
@@ -1525,6 +1588,29 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
     strokeLine(ctx, ridge, shadeOf(plate), 0.7, { clip: shell });
   }
   wear(ctx, shell, h.P({ f: 0, u: 9, l: -5 }), 6, plate, 1);
+  if (look.helm !== 'brim' && look.helm !== 'dome') {
+    // class stripes along the helmet's sides
+    for (const sd of [-1, 1] as const) {
+      if (sd * h.v.ca < 0.2) continue;
+      for (const [u, w] of [
+        [7.2, 1.5],
+        [4.9, 0.7],
+      ] as const) {
+        const pts: Pt[] = [];
+        for (let i = 0; i <= 8; i++) {
+          const ph = Math.PI / 2 - 0.95 + (i / 8) * 1.55;
+          pts.push(
+            h.P({
+              f: h.Rf * HELMET * hs.sf * 1.02 * Math.cos(ph),
+              u,
+              l: sd * h.Rl * HELMET * hs.sl * 1.02 * Math.sin(ph),
+            }),
+          );
+        }
+        strokeLine(ctx, pts, look.accent, w, { clip: shell, alpha: 0.9 });
+      }
+    }
+  }
 
   if (h.v.sa > -0.25) {
     paintHelmetFace(ctx, h, look, shell, downed);
@@ -1583,6 +1669,19 @@ export interface SoldierOpts {
 
 /** Draws a soldier with the feet at (x, y); `scale` is px per rig unit. */
 export function paintSoldier(
+  ctx: Ctx,
+  kind: SoldierKind,
+  state: SoldierState,
+  view: View | number,
+  x: number,
+  y: number,
+  scale: number,
+  opts: SoldierOpts = {},
+): void {
+  withLight(SOLDIER_LIGHT, () => paintSoldierLit(ctx, kind, state, view, x, y, scale, opts));
+}
+
+function paintSoldierLit(
   ctx: Ctx,
   kind: SoldierKind,
   state: SoldierState,
