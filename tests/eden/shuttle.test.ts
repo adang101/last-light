@@ -34,7 +34,8 @@ describe('the shuttle schedule', () => {
     const s = uniformColony(2);
     const r = simulate(s, 1000);
     expect(runs(r.events)).toEqual([]);
-    expect(r.state.eden).toEqual(s.eden);
+    expect(r.state.eden.settlements).toEqual(s.eden.settlements);
+    expect(r.state.eden.hexes).toEqual(s.eden.hexes);
   });
 
   it('the interception hook always reports a clear run today', () => {

@@ -103,8 +103,14 @@ describe('split invariance with Eden active', () => {
     const s = busyEden(3);
     const week = simulate(s, s.minute + 7 * 1440);
     const month = simulate(s, s.minute + 30 * 1440);
-    expect({ ...month.state, minute: 0 }).toEqual({ ...week.state, minute: 0 });
+    expect({ ...month.state, minute: 0, eden: { ...month.state.eden, shuttle: {} } }).toEqual({
+      ...week.state,
+      minute: 0,
+      eden: { ...week.state.eden, shuttle: {} },
+    });
     expect(month.events).toEqual(week.events);
+    // nextRun follows the clock, which does jump: the next multiple of 180 after the minute it jumped to.
+    expect(month.state.eden.shuttle.nextRun).toBe((Math.floor(month.state.minute / 180) + 1) * 180);
   });
 });
 
@@ -152,7 +158,10 @@ describe('purity and the ship rng', () => {
   it('a player who ignores Eden plays exactly as before: no Eden events, an unchanged map and rng', () => {
     const s = runningColony(8);
     const r = simulate(s, 3 * 1440);
-    expect(r.state.eden).toEqual(s.eden);
+    expect({ ...r.state.eden, shuttle: { ...r.state.eden.shuttle, nextRun: 0 } }).toEqual({
+      ...s.eden,
+      shuttle: { ...s.eden.shuttle, nextRun: 0 },
+    });
     expect(r.state.rngState).toBe(s.rngState);
     const eden = new Set(['eden_hungry', 'eden_fed', 'improve_done', 'shuttle_run']);
     expect(r.events.filter((e: ColonyEvent) => eden.has(e.type))).toEqual([]);
@@ -209,7 +218,11 @@ describe('colonists on Eden', () => {
     const living = settle(s, id, 13); // housing is 12
     for (const c of s.colonists) c.morale = 60;
     const after = simulate(s, 600).state;
-    for (const c of living) expect(after.colonists.find((x) => x.id === c)!.morale).toBe(45); // 50 + 10 - 15
+    // Beds are per colonist: the first 12 by id keep theirs (50 + 10 + 10), the 13th takes the penalty (50 + 10 - 15).
+    const order = [...living].sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+    const morale = (id: string) => after.colonists.find((x) => x.id === id)!.morale;
+    for (const c of order.slice(0, 12)) expect(morale(c)).toBe(70);
+    expect(morale(order[12]!)).toBe(45);
   });
 
   it("do not take the ship's beds: the crew left aboard all find one", () => {

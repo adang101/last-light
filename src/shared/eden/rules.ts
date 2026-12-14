@@ -32,6 +32,30 @@ export function settlementPops(colonists: readonly Colonist[]): Map<string, numb
   return pops;
 }
 
+/** Order colonist ids like `c2` < `c10` (shorter first, then plain order): deterministic and clock-free. */
+const byId = (a: Colonist, b: Colonist): number =>
+  a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Who has a bed on Eden: in each settlement the first `housing` colonists by id; the rest take the no-bed
+ * penalty. Colonists aboard the ship are not in the set (the ship counts its own beds).
+ */
+export function edenBedHolders(
+  eden: EdenState,
+  colonists: readonly Colonist[],
+): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const home of eden.settlements) {
+    const housing = housingOf(eden, home);
+    colonists
+      .filter((c) => c.settlementId === home.id)
+      .sort(byId)
+      .slice(0, housing)
+      .forEach((c) => out.add(c.id));
+  }
+  return out;
+}
+
 export const settlementKey = (s: Pick<Settlement, 'q' | 'r'>): string => hexKey(s.q, s.r);
 
 /** The settlement a hex belongs to: the nearest one whose border covers it; a tie goes to the older. */

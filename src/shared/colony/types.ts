@@ -329,6 +329,7 @@ export type ColonyErrorKey =
   | 'colony.error.eden_too_close'
   | 'colony.error.eden_max_settlements'
   | 'colony.error.eden_not_workable'
+  | 'colony.error.eden_not_worked'
   | 'colony.error.eden_work_limit'
   | 'colony.error.eden_outside_border'
   | 'colony.error.eden_improved'

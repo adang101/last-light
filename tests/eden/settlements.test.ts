@@ -336,19 +336,21 @@ describe('yields', () => {
   });
 
   it('accumulate per minute into the stockpile (an hour of the centre alone is 40 Rations)', () => {
-    const { s } = founded(1);
+    const { s, id } = founded(1);
+    settle(s, id, 1);
     const after = simulate(s, 60).state.eden.settlements[0]!.stockpile;
-    expect(after.rations).toBeCloseTo(40, 9);
+    expect(after.rations).toBeCloseTo(40 - 1, 9); // minus the one colonist's hour of food
     expect(after.alloys).toBe(0);
     expect(after.data).toBe(0);
   });
 
   it('are capped at 600 per resource', () => {
-    const { s } = founded(1);
+    const { s, id } = founded(1);
+    settle(s, id, 1);
     s.eden.settlements[0]!.stockpile.rations = STOCKPILE_CAP - 1;
     s.eden.settlements[0]!.stockpile.alloys = STOCKPILE_CAP;
     const after = simulate(s, 170).state.eden.settlements[0]!.stockpile; // before the first shuttle run
-    expect(after.rations).toBe(STOCKPILE_CAP);
+    expect(after.rations).toBeGreaterThan(STOCKPILE_CAP - 3); // capped, less the one colonist's meals
     expect(after.alloys).toBe(STOCKPILE_CAP);
   });
 

@@ -25,7 +25,8 @@ import {
   STEP_MINUTES,
   TRAY_HOURS,
 } from '../../data/colony/balance';
-import { edenIndex, housingOf, settlementPops } from '../eden/rules';
+import { nextShuttleRun } from '../eden/generate';
+import { edenBedHolders, edenIndex } from '../eden/rules';
 import { stepEden } from '../eden/sim';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
 import type { RoomRt } from './core';
@@ -45,7 +46,10 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
   const s = cloneState(state);
   const events: ColonyEvent[] = [];
   const span = toMinute - s.minute;
-  if (span <= 0) return { state: s, events };
+  if (span <= 0) {
+    s.eden.shuttle.nextRun = nextShuttleRun(s.minute);
+    return { state: s, events };
+  }
 
   const steps = Math.floor(Math.min(span, MAX_OFFLINE_MINUTES) / STEP_MINUTES);
   const stepHours = STEP_MINUTES / HOUR;
@@ -166,22 +170,17 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     }
     const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
     // A colonist on Eden takes hunger and housing from their settlement; the ship's Mess Hall and beds do not reach.
-    const homes = new Map<string, { base: number; bed: boolean }>();
-    if (s.eden.settlements.length > 0) {
-      const pops = settlementPops(s.colonists);
-      for (const home of s.eden.settlements) {
-        homes.set(home.id, {
-          base: MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED),
-          bed: (pops.get(home.id) ?? 0) <= housingOf(s.eden, home),
-        });
-      }
+    const homes = new Map<string, number>();
+    const edenBeds = edenBedHolders(s.eden, s.colonists); // beds per colonist: the first `housing` by id
+    for (const home of s.eden.settlements) {
+      homes.set(home.id, MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED));
     }
     let shipSeat = 0;
     for (let i = 0; i < s.colonists.length; i++) {
       const c = s.colonists[i]!;
       const home = c.settlementId === null ? undefined : homes.get(c.settlementId);
-      const colonistBase = home ? home.base : base;
-      const bed = home ? home.bed : shipSeat++ < beds;
+      const colonistBase = home ?? base;
+      const bed = c.settlementId !== null ? edenBeds.has(c.id) : shipSeat++ < beds;
       const target = Math.min(
         MORALE_MAX,
         Math.max(0, colonistBase + (bed ? MORALE_BED : MORALE_NO_BED)),
@@ -211,10 +210,12 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     if (stepEden(s, now, events, index)) {
       shipPop = shipPopulation();
       eaten = eatenBy(now);
+      refresh(); // returning colonists were seated: the room runtime must see them
     }
   }
 
   // Beyond the offline cap the colony waits.
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
+  s.eden.shuttle.nextRun = nextShuttleRun(s.minute); // always the next multiple after now, whatever happened
   return { state: s, events };
 }

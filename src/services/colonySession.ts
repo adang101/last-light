@@ -4,7 +4,15 @@
  * Time comes only from the ServerClock (server time plus a monotonic offset).
  */
 import { ServerClock } from '../game/colony/clock';
-import { MAX_BATCH, minuteOf, reconcile, serializeColony, simulate } from '../shared/colony';
+import {
+  MAX_BATCH,
+  deserializeColony,
+  migrateColony,
+  minuteOf,
+  reconcile,
+  serializeColony,
+  simulate,
+} from '../shared/colony';
 import type {
   ColonyAction,
   ColonyState,
@@ -99,7 +107,7 @@ export class ColonySession {
       this.writeCache(res);
       this.offline = false;
       this.lastSync = this.mono();
-      return reconcile(res.state, this.outbox, this.clock.nowMinute());
+      return reconcile(migrateColony(res.state), this.outbox, this.clock.nowMinute());
     } catch (err) {
       const cache = this.readCache();
       if (!cache) throw err;
@@ -114,7 +122,7 @@ export class ColonySession {
       this.offline = true;
       this.failures = 1;
       this.backoffUntil = this.mono() + BACKOFF_BASE_MS;
-      const state = JSON.parse(cache.state) as ColonyState;
+      const state = deserializeColony(cache.state); // a cache from before an update is migrated
       return reconcile(state, this.outbox, this.clock.nowMinute());
     }
   }
@@ -126,7 +134,7 @@ export class ColonySession {
   private seenBefore(cache: Cache | null): ColonyState | null {
     if (!cache) return null;
     try {
-      const state = JSON.parse(cache.state) as ColonyState;
+      const state = deserializeColony(cache.state); // a cache from before an update is migrated
       const pending = this.outbox.filter((a) => a.seq > cache.seq);
       let minute = Math.max(state.minute, minuteOf(cache.serverMs));
       for (const a of pending) minute = Math.max(minute, a.minute);
@@ -210,7 +218,7 @@ export class ColonySession {
     if (last) {
       const mine = current();
       const minute = Math.max(mine.minute, this.clock.nowMinute());
-      const theirs = reconcile(last.state, this.outbox, minute);
+      const theirs = reconcile(migrateColony(last.state), this.outbox, minute);
       if (serializeColony(theirs) !== serializeColony(simulate(mine, minute).state))
         adopted = theirs;
     }
@@ -246,7 +254,7 @@ export class ColonySession {
   private writeCache(res: SyncResponse): void {
     try {
       const cache: Cache = {
-        state: serializeColony(res.state),
+        state: serializeColony(migrateColony(res.state)),
         seq: res.seq,
         serverMs: res.serverMs,
       };

@@ -62,5 +62,8 @@ export const EDEN_RATIONS_PER_COLONIST_HOUR = 1;
 export const IMPROVE_FAST_SKILL = 7;
 export const IMPROVE_FAST_SPEED = 1.5;
 
+/** A run leaves each settlement this many hours of its own Rations upkeep (pop x hours x rate) and ships the rest. */
+export const SHUTTLE_RESERVE_HOURS = 6;
+
 /** The shuttle flies at every server minute divisible by this. */
 export const SHUTTLE_PERIOD_MINUTES = 180;

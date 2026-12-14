@@ -776,7 +776,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     const frame0 = FRAMES.idle[0]!;
     for (const c of this.state.colonists) {
-      const plan = plans.get(c.id)!;
+      const plan = plans.get(c.id);
+      if (!plan) continue; // not aboard: nothing to draw
       let a = this.actors.get(c.id);
       const y = floorY(plan.layer, plan.depth);
       if (!a) {
@@ -831,7 +832,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
     }
     for (const [id, a] of this.actors) {
-      if (this.state.colonists.some((c) => c.id === id)) continue;
+      if (plans.has(id)) continue;
       this.lift.cancel(id);
       a.img.destroy();
       this.actors.delete(id);

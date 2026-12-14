@@ -296,7 +296,7 @@ describe('the colony report', () => {
     const lookup = lookupFrom(start, r.state);
     const model = reportModel(report, lookup);
     expect(model.shuttle?.runs).toBe('2 shuttle runs');
-    expect(model.shuttle?.people).toBe('0 colonists down, 1 up');
+    expect(model.shuttle?.people).toBe('0 colonists down, 1 colonist up');
     expect(model.shuttle?.delivered.map((d) => d.id)).toContain('rations');
     for (const e of r.events) expect(eventText(e, r.state)).not.toMatch(/colony\.event|\?/);
     const text = entryText(

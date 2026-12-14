@@ -6,6 +6,7 @@ import type { ColonySync } from '../../src/services/colonySync';
 import {
   applyAction,
   buildColonyReport,
+  shouldReport,
   processSync,
   serializeColony,
   simulate,
@@ -336,5 +337,32 @@ describe('ColonySession.lastSeen and the colony report', () => {
     }
     // lastSeen never reads the device clock: identical whatever it said.
     expect(new Set(seens).size).toBe(1);
+  });
+  it('opens a cache saved before the Eden update (v1) offline, and still has a welcome-back report', async () => {
+    const ctx = await playAndLeave();
+    const key = 'lastlight.colonysync.0.cache';
+    const cache = JSON.parse(ctx.storage.m.get(key)!) as { state: string };
+    const v2 = JSON.parse(cache.state) as Record<string, unknown>;
+    const v1 = { ...v2, version: 1 } as Record<string, unknown>;
+    delete v1.eden;
+    v1.colonists = (v2.colonists as Record<string, unknown>[]).map((c) => {
+      const rest = { ...c };
+      delete rest.settlementId;
+      return rest;
+    });
+    ctx.storage.m.set(key, JSON.stringify({ ...cache, state: JSON.stringify(v1) }));
+    const cacheMs = (JSON.parse(ctx.storage.m.get(key)!) as { serverMs: number }).serverMs;
+    const session = reopen(ctx, cacheMs + 8 * 60 * 60_000, true); // the device clock says eight hours passed
+    const now = await session.open();
+    expect(session.offline).toBe(true);
+    expect(now.eden.hexes).toHaveLength(40);
+    expect(now.colonists.every((c) => c.settlementId === null)).toBe(true);
+    const seen = session.lastSeen;
+    expect(seen).not.toBeNull();
+    expect(seen!.eden).toBeDefined();
+    const sim = simulate(seen!, now.minute);
+    const report = buildColonyReport(seen!, sim.state, sim.events);
+    expect(report.awayMinutes).toBeGreaterThanOrEqual(1);
+    expect(shouldReport(report)).toBe(true);
   });
 });

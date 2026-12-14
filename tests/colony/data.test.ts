@@ -36,6 +36,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.eden_too_close': true,
   'colony.error.eden_max_settlements': true,
   'colony.error.eden_not_workable': true,
+  'colony.error.eden_not_worked': true,
   'colony.error.eden_work_limit': true,
   'colony.error.eden_outside_border': true,
   'colony.error.eden_improved': true,

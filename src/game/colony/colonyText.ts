@@ -22,13 +22,13 @@ import {
   buildRuntime,
   fullRatePerHour,
   isStriking,
-  housingOf,
   powerStatus,
   storageCap,
   workerContribution,
 } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import { powerDraw, trayResource } from '../../shared/colony/core';
+import { edenBedHolders } from '../../shared/eden/rules';
 import { settlementName } from './reportText';
 import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
@@ -214,6 +214,12 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
 /** The job line of a colonist. */
 export function jobText(state: ColonyState, c: Colonist): string {
   const room = c.roomId ? state.rooms.find((r) => r.id === c.roomId) : undefined;
+  if (c.settlementId !== null) {
+    return t('ui.colony.job_on_eden', {
+      settlement: settlementName(c.settlementId, state.eden.settlements),
+    });
+  }
+  if (state.eden.shuttle.down.includes(c.id)) return t('ui.colony.job_shuttle');
   if (isStriking(c)) return t('ui.colony.job_strike');
   if (!room) return t('ui.colony.job_idle');
   return t(c.building ? 'ui.colony.job_building' : 'ui.colony.job_working', {
@@ -236,8 +242,7 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
   if (colonist.settlementId !== null) {
     // On Eden: the settlement's hunger and housing; the ship's Mess Hall and beds do not reach.
     const home = state.eden.settlements.find((x) => x.id === colonist.settlementId);
-    const pop = state.colonists.filter((c) => c.settlementId === colonist.settlementId).length;
-    const crowded = home !== undefined && pop > housingOf(state.eden, home);
+    const crowded = !edenBedHolders(state.eden, state.colonists).has(colonist.id);
     const parts = [
       { key: 'ui.colony.people.why_base', amount: MORALE_TARGET_BASE },
       home?.hungry

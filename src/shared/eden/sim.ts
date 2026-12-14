@@ -8,10 +8,12 @@ import {
   IMPROVE_FAST_SKILL,
   IMPROVE_FAST_SPEED,
   SHUTTLE_PERIOD_MINUTES,
+  SHUTTLE_RESERVE_HOURS,
   STOCKPILE_CAP,
 } from '../../data/eden/balance';
 import { STEP_MINUTES } from '../../data/colony/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
+import { autoAssignColonists } from '../colony/autoassign';
 import { storageCap } from '../colony/core';
 import { RESOURCE_IDS } from '../colony/types';
 import type { ColonyEvent, ColonyState, ResourceId, Settlement } from '../colony/types';
@@ -112,10 +114,21 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   }
   shuttle.down = stay;
 
+  // Back aboard: seat the returning colonists at free ship workstations (deterministic, no rng).
+  if (up.length > 0) autoAssignColonists(s, new Set(up));
+
+  // Each settlement keeps a Rations reserve of its own upkeep for a few hours; only the rest is shipped.
+  const livePops = settlementPops(s.colonists);
   const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 } as Record<ResourceId, number>;
   for (const settlement of eden.settlements) {
     for (const resource of SHIPPED) {
-      const whole = Math.floor(settlement.stockpile[resource]);
+      const reserve =
+        resource === 'rations'
+          ? (livePops.get(settlement.id) ?? 0) *
+            SHUTTLE_RESERVE_HOURS *
+            EDEN_RATIONS_PER_COLONIST_HOUR
+          : 0;
+      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
       const space = Math.max(0, storageCap(s.rooms, resource) - s.resources[resource]);
       const take = Math.min(whole, space);
       if (take < 1) continue;
@@ -155,7 +168,8 @@ export function stepEden(
     trimWorked(s, index, settlement, pop);
 
     // Production into the stockpile, then the settlement eats from it.
-    const y = settlementYield(index, settlement);
+    // A settlement with nobody in it makes nothing, not even its centre (it still holds its border).
+    const y = pop > 0 ? settlementYield(index, settlement) : { rations: 0, alloys: 0, data: 0 };
     const stock = settlement.stockpile;
     stock.rations = Math.min(STOCKPILE_CAP, stock.rations + (y.rations * STEP_MINUTES) / HOUR);
     stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + (y.alloys * STEP_MINUTES) / HOUR);

@@ -118,3 +118,14 @@ export function workerContribution(colonist: Colonist, room: RoomDef): number {
 export function colonistName(c: Colonist, t: (key: string) => string): string {
   return `${t(c.givenKey)} ${t(c.familyKey)}`;
 }
+
+/**
+ * Is the colonist aboard the Ember and so part of the ship's crew? False for colonists living on Eden and for
+ * those queued in the Shuttle Bay to go down (they take no ship jobs and are not idle crew).
+ */
+export function isAboard(
+  state: { eden: { shuttle: { down: readonly string[] } } },
+  c: Pick<Colonist, 'id' | 'settlementId'>,
+): boolean {
+  return c.settlementId === null && !state.eden.shuttle.down.includes(c.id);
+}

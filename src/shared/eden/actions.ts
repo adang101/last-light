@@ -94,6 +94,7 @@ function work(s: ColonyState, a: Extract<EdenAction, { type: 'work' }>): EdenOut
   if (!h) return fail('colony.error.eden_bad_hex');
   const key = hexKey(h.q, h.r);
   if (!a.on) {
+    if (!settlement.worked.includes(key)) return fail('colony.error.eden_not_worked');
     settlement.worked = settlement.worked.filter((k) => k !== key);
     return ok;
   }
@@ -119,6 +120,9 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
     return fail('colony.error.eden_outside_border');
   if (isCentre(s.eden, key)) return fail('colony.error.eden_hex_blocked');
   if (h.improvement !== undefined) return fail('colony.error.eden_improved');
+  // One job per hex across every settlement (neighbouring borders can overlap).
+  if (s.eden.settlements.some((x) => x.job?.hex === key))
+    return fail('colony.error.eden_hex_blocked');
   // Terrain rule: a feature hex takes only the improvement made for it; a plain hex takes the rest.
   if (def.feature !== undefined ? h.feature !== def.feature : h.feature !== undefined) {
     return fail('colony.error.eden_terrain');
@@ -162,6 +166,7 @@ function sendDown(s: ColonyState, a: Extract<EdenAction, { type: 'sendDown' }>):
   }
   for (const c of named) {
     c.roomId = null; // they wait in the Shuttle Bay
+    c.locked = false; // a lock is a ship assignment; it does not follow them down
     shuttle.down.push(c.id);
     shuttle.bound[c.id] = settlement.id;
   }

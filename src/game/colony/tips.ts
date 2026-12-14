@@ -6,6 +6,7 @@
  */
 import { MORALE_STRIKE, RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
 import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/core';
+import { isAboard } from '../../shared/colony/colonists';
 import { powerStatus } from '../../shared/colony/power';
 import type { ColonyState } from '../../shared/colony/types';
 import { roomStatuses } from './roomStatus';
@@ -59,7 +60,9 @@ export function rationsNetPerHour(state: ColonyState): number {
     if (rt.room.construction || !rt.room.powered) continue;
     if (rt.def.produces?.resource === 'rations') made += fullRatePerHour(rt);
   }
-  return made - state.colonists.length * RATIONS_PER_COLONIST_HOUR;
+  // Colonists on Eden eat from their settlement's stockpile, not the ship's stores.
+  const crew = state.colonists.filter((c) => c.settlementId === null).length;
+  return made - crew * RATIONS_PER_COLONIST_HOUR;
 }
 
 /** Workstations nobody stands at, in finished rooms. */
@@ -93,7 +96,10 @@ export const TIPS: readonly TipDef[] = [
     for (const st of roomStatuses(s).values()) if (st.fill !== null && st.fill >= 0.5) return true;
     return false;
   }),
-  tip('idle', (s) => s.colonists.some((c) => c.roomId === null) && openWorkstations(s) > 0),
+  tip(
+    'idle',
+    (s) => s.colonists.some((c) => c.roomId === null && isAboard(s, c)) && openWorkstations(s) > 0,
+  ),
   tip('tap_room', (_s, c) => !c.hasSelected && c.elapsedMs >= TAP_ROOM_DELAY_MS),
   tip('power_close', (s) => {
     const p = powerStatus(s);
