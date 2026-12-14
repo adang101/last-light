@@ -50,6 +50,7 @@ import type { ActorPlan } from './colonyActors';
 import { COMMUTE_WALK_SPEED, LiftCar, commuteMode, planCommute } from './commute';
 import type { Spot, Step } from './commute';
 import { COLONY_SLOT } from './colonySave';
+import { setLastSlot } from './colonySlots';
 import { roomStatuses, signText } from './roomStatus';
 import type { Light, RoomStatus } from './roomStatus';
 import {
@@ -80,6 +81,9 @@ import { colonistPanelActions } from './peopleActions';
 import { roomPanelActions } from './roomActions';
 // --- end M2d build half: imports
 import { PeopleUi } from './PeopleUi';
+import { TipCard } from './TipCard';
+import { TipEngine } from './tips';
+import type { TipId } from './tips';
 import { ReportPanel } from './ReportPanel';
 import type { ReportPlace } from './ReportPanel';
 import { demoReport } from './demoReport';
@@ -246,6 +250,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private people!: PeopleUi;
   /** M2e: the "While you were away" sheet. */
   private report!: ReportPanel;
+  /** M2f: first-time tips (engine remembers what was shown on this device; the card draws one). */
+  private tips = new TipEngine();
+  private tipCard!: TipCard;
+  private tipSelected = false;
 
   // camera
   private view: View = { scrollX: 0, scrollY: 0, zoom: ZOOM_LEVELS[DEFAULT_ZOOM_INDEX] };
@@ -291,8 +299,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
   };
 
+  /** The colony slot to play (0..2), passed by the title screen. */
+  private slot = COLONY_SLOT;
+
   constructor() {
     super('Colony');
+  }
+
+  init(data?: { slot?: number }): void {
+    const slot = data?.slot;
+    this.slot =
+      typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < 3
+        ? slot
+        : COLONY_SLOT;
   }
 
   // --- lifecycle ---------------------------------------------------------------------------------------
@@ -321,7 +340,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.speed = setup.speed;
     this.session = new ColonySession({
       sync: createColonySync(this.backend),
-      slot: COLONY_SLOT,
+      slot: this.slot,
       storage: localStorage,
       signIn: () => this.backend.signInGuest(),
     });
@@ -329,6 +348,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (;;) {
       try {
         this.state = await this.session.open();
+        setLastSlot(this.slot);
         break;
       } catch (err) {
         console.warn('[colony] could not reach the server', err);
@@ -1221,6 +1241,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       (line) => this.eventLine.show(line, this.time.now),
     );
     this.report = new ReportPanel(this);
+    this.tipCard = new TipCard(
+      this,
+      () => this.tips.dismiss(this.time.now),
+      () => this.tips.skipAll(),
+    );
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
     this.world.setDepth(0);
     this.cameras.main.setBackgroundColor(COLORS.background);
@@ -1233,6 +1258,32 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.buildMenu.update(this.state); // M2d build half
     this.updatePanelRows();
     this.layoutBars();
+  }
+
+  /** M2f tips: show, hide or (with `evaluate`) pick the next tip. Never over a sheet, menu or placement mode. */
+  private refreshTips(evaluate: boolean): void {
+    if (!this.ready || !this.tipCard) return;
+    const busy =
+      this.report.isOpen ||
+      this.people.isOpen ||
+      this.buildMenu.open ||
+      this.mode.kind !== 'browse';
+    if (evaluate) {
+      this.tips.update(
+        this.state,
+        {
+          busy,
+          elapsedMs: this.time.now,
+          hasSelected: this.tipSelected,
+          builtSomething: this.eventLog.some((e) => e.type === 'build_done'),
+        },
+        this.time.now,
+      );
+    }
+    const tip = this.tips.active;
+    if (!tip || busy) {
+      if (this.tipCard.visible) this.tipCard.hide();
+    } else if (evaluate || !this.tipCard.visible) this.tipCard.show(tip.key, this.viewport);
   }
 
   private panelMode(): 'side' | 'sheet' {
@@ -1276,6 +1327,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.zone.setPosition(0, 0).setSize(w, h);
     this.zone.input?.hitArea.setTo(0, 0, w, h);
     this.layoutModeUi(); // M2d build half
+    this.refreshTips(true);
     this.eventLine.place(
       this.viewport.x + 8,
       this.eventLineY(),
@@ -1639,6 +1691,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.panel.resetScroll();
     }
     this.selection = sel;
+    if (sel) this.tipSelected = true;
     this.drawFx();
     this.updatePanelRows();
     this.layoutBars();
@@ -1745,7 +1798,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   private eventLineY(): number {
     const b = this.banner;
-    return this.viewport.y + 8 + (b?.visible ? b.rect.h + 6 : 0);
+    const tip = this.tipCard?.visible ? this.tipCard.rect.h + 6 : 0;
+    return this.viewport.y + 8 + (b?.visible ? b.rect.h + 6 : 0) + tip;
   }
 
   private cellAtScreen(sx: number, sy: number): { layer: number; x: number } | null {
@@ -1910,6 +1964,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateActors(dt, time);
     this.updateTrays(time);
     this.updateAmbient(time);
+    this.refreshTips(false);
     this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
   }
 
@@ -2118,6 +2173,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       showDemoReport() {
         scene.showReport(demoReport(scene.state), scene.state);
       },
+      /** M2f tips: forget which were shown, force one, read the one on screen. */
+      resetTips() {
+        scene.tips.reset();
+        scene.tipSelected = false;
+      },
+      showTip(id: TipId) {
+        scene.tips.force(id, scene.time.now);
+        scene.refreshTips(false);
+      },
+      tipId: () => scene.tips.active?.id ?? null,
+      tipRect: () => ({ ...scene.tipCard.rect }),
       reportOpen: () => scene.report.isOpen,
       reportModel: () => scene.report.snapshot(),
       closeReport() {

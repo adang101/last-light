@@ -24,6 +24,10 @@ export const BACKOFF_BASE_MS = 2_000;
 export const BACKOFF_MAX_MS = 30_000;
 const MAX_ROUNDS = 10;
 
+/** The localStorage key prefix of one slot's session data (`.cache`, `.outbox`). */
+export const colonyStorageKey = (slot: number, prefix = 'lastlight.'): string =>
+  `${prefix}colonysync.${slot}`;
+
 export interface RejectedEntry extends RejectedAction {
   action: ColonyAction | null;
 }
@@ -75,7 +79,7 @@ export class ColonySession {
 
   constructor(private readonly o: SessionOptions) {
     this.mono = o.mono ?? (() => performance.now());
-    this.key = `${o.prefix ?? 'lastlight.'}colonysync.${o.slot}`;
+    this.key = colonyStorageKey(o.slot, o.prefix);
     this.outbox = this.readOutbox();
   }
 

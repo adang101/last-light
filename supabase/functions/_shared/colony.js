@@ -1138,12 +1138,52 @@ function buildColonyReport(before, after, events) {
 function shouldReport(report) {
   return report.awayMinutes >= REPORT_MIN_MINUTES;
 }
+
+// src/shared/colony/slots.ts
+var SLOT_COUNT = 3;
+function parseColonyRequest(body) {
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const b = body;
+    if (b.op === "list") return { op: "list" };
+    if (b.op === "delete") {
+      const slot = b.slot;
+      if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot >= SLOT_COUNT) {
+        throw new SyncError("bad slot");
+      }
+      return { slot, op: "delete" };
+    }
+  }
+  return parseSyncRequest(body);
+}
+function summarizeRow(row) {
+  if (!row) return null;
+  try {
+    const state = migrateColony(row.state);
+    return {
+      minute: state.minute,
+      colonists: state.colonists.length,
+      rooms: state.rooms.length,
+      resources: { ...state.resources },
+      lastPlayedMs: typeof row.updatedMs === "number" ? row.updatedMs : null
+    };
+  } catch {
+    return null;
+  }
+}
+function listSlots(rows, serverMs) {
+  const at = (i) => rows instanceof Map ? rows.get(i) : rows[i];
+  return {
+    slots: Array.from({ length: SLOT_COUNT }, (_, i) => summarizeRow(at(i))),
+    serverMs
+  };
+}
 export {
   MAX_BATCH,
   MIGRATIONS,
   REPORT_MIN_MINUTES,
   RESOURCE_IDS,
   SKILL_IDS,
+  SLOT_COUNT,
   SyncError,
   applyAction,
   bedCount,
@@ -1158,10 +1198,12 @@ export {
   fullRatePerHour,
   generateColonists,
   isStriking,
+  listSlots,
   migrateColony,
   minuteOf,
   moraleFactor,
   paidFor,
+  parseColonyRequest,
   parseSyncRequest,
   powerStatus,
   processSync,
@@ -1170,6 +1212,7 @@ export {
   shouldReport,
   simulate,
   storageCap,
+  summarizeRow,
   upgradeCost,
   workerContribution
 };

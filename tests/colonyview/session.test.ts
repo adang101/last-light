@@ -44,6 +44,10 @@ function fakeServer(serverMs: number) {
       srv.row = r.row;
       return r.response;
     },
+    async list() {
+      return { slots: [null, null, null], serverMs: srv.ms };
+    },
+    async remove() {},
   };
   return { srv, sync };
 }

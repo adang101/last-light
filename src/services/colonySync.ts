@@ -5,14 +5,26 @@
  * NOT cheat-proof (dev and offline play only).
  */
 import { COLONY_VERSION } from '../data/colony/balance';
-import { processSync } from '../shared/colony';
-import type { ColonyRow, SyncRequest, SyncResponse } from '../shared/colony';
+import { listSlots, processSync } from '../shared/colony';
+import type {
+  ColonyRow,
+  DeleteResponse,
+  ListResponse,
+  StoredRow,
+  SyncRequest,
+  SyncResponse,
+} from '../shared/colony';
+import { SAVE_SLOTS } from './backend';
 import { type Backend, FunctionCallError, SupabaseBackend } from './backend';
 
 export interface ColonySync {
   readonly kind: 'local' | 'supabase';
   /** Resolves with the server's answer; rejects (FunctionCallError for HTTP failures) when unreachable. */
   request(request: SyncRequest): Promise<SyncResponse>;
+  /** Summaries of slots 0..2 (null = empty). Never creates a colony. */
+  list(): Promise<ListResponse>;
+  /** Empty a slot (the server removes the colony). */
+  remove(slot: number): Promise<void>;
 }
 
 export const FUNCTION_NAME = 'colony-sync';
@@ -29,6 +41,25 @@ export class SupabaseColonySync implements ColonySync {
     }
     return res as SyncResponse;
   }
+
+  async list(): Promise<ListResponse> {
+    const data = (await this.backend.callFunction(FUNCTION_NAME, {
+      op: 'list',
+    })) as Partial<ListResponse> | null;
+    if (!data || !Array.isArray(data.slots) || typeof data.serverMs !== 'number') {
+      throw new FunctionCallError('bad response from colony-sync');
+    }
+    return data as ListResponse;
+  }
+
+  async remove(slot: number): Promise<void> {
+    const data = (await this.backend.callFunction(FUNCTION_NAME, {
+      slot,
+      op: 'delete',
+    })) as Partial<DeleteResponse> | null;
+    if (!data || data.deleted !== true)
+      throw new FunctionCallError('bad response from colony-sync');
+  }
 }
 
 /** Keeps the colony in campaign slot `slot` of the local backend, under `colony` (plus its action number). */
@@ -39,21 +70,46 @@ export class LocalColonySync implements ColonySync {
     private readonly now: () => number = Date.now,
   ) {}
 
-  async request(request: SyncRequest): Promise<SyncResponse> {
-    const save = await this.backend.loadSave(request.slot);
+  private async read(slot: number): Promise<{
+    data: Record<string, unknown>;
+    row: StoredRow | null;
+  }> {
+    const save = await this.backend.loadSave(slot);
     const data =
       save?.data && typeof save.data === 'object' && !Array.isArray(save.data)
         ? (save.data as Record<string, unknown>)
         : {};
-    const row: ColonyRow | null =
+    const row: StoredRow | null =
       typeof data.colony === 'string'
         ? {
             state: data.colony,
             minute: typeof data.colonyMinute === 'number' ? data.colonyMinute : 0,
             seq: typeof data.colonySeq === 'number' ? data.colonySeq : 0,
             version: COLONY_VERSION,
+            updatedMs: save?.updatedAt ?? null,
           }
         : null;
+    return { data, row };
+  }
+
+  async list(): Promise<ListResponse> {
+    const rows: (StoredRow | null)[] = [];
+    for (let slot = 0; slot < SAVE_SLOTS; slot++) rows.push((await this.read(slot)).row);
+    return listSlots(rows, this.now());
+  }
+
+  async remove(slot: number): Promise<void> {
+    const { data } = await this.read(slot);
+    const rest = { ...data };
+    delete rest.colony;
+    delete rest.colonyMinute;
+    delete rest.colonySeq;
+    await this.backend.writeSave(slot, rest);
+  }
+
+  async request(request: SyncRequest): Promise<SyncResponse> {
+    const { data, row: stored } = await this.read(request.slot);
+    const row: ColonyRow | null = stored;
     const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
     let result: ReturnType<typeof processSync>;
     try {

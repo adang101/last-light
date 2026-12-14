@@ -3,6 +3,9 @@ import type { BattleState } from '../../shared/battle';
 import { CLASSES, ENEMIES, WEAPONS } from '../../data';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type Locale } from '../../i18n';
 import type { Backend } from '../../services/backend';
+import { createColonySync } from '../../services/colonySync';
+import { getLastSlot } from '../colony/colonySlots';
+import { SlotPicker } from './SlotPicker';
 import { loadBattle } from '../battle/battleSave';
 import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
@@ -24,6 +27,8 @@ export class TitleScene extends Phaser.Scene {
   private footer!: Phaser.GameObjects.Text;
   private languageLabel!: Phaser.GameObjects.Text;
   private colonyButton!: Button;
+  private coloniesButton!: Button;
+  private picker?: SlotPicker;
   private startButton!: Button;
   private continueButton!: Button;
   private motionButton!: Button;
@@ -61,12 +66,19 @@ export class TitleScene extends Phaser.Scene {
     this.languageLabel = text(COLORS.textDim);
 
     this.colonyButton = new Button(this, 0, 0, {
-      labelKey: 'ui.title.colony',
+      labelKey: 'ui.title.new_colony',
       primary: true,
       fontSize: 26,
       minWidth: 200,
       minHeight: 64,
-      onClick: () => this.scene.start('Colony'),
+      onClick: () => this.scene.start('Colony', { slot: getLastSlot() ?? 0 }),
+    });
+    this.coloniesButton = new Button(this, 0, 0, {
+      labelKey: 'ui.title.colonies',
+      fontSize: 20,
+      minWidth: 200,
+      minHeight: 52,
+      onClick: () => this.picker?.open(),
     });
     this.startButton = new Button(this, 0, 0, {
       labelKey: 'ui.title.skirmish',
@@ -106,10 +118,24 @@ export class TitleScene extends Phaser.Scene {
       );
     }
 
+    const backend = this.registry.get(BACKEND_KEY) as Backend | undefined;
+    if (backend) {
+      const sync = createColonySync(backend);
+      this.picker = new SlotPicker({
+        scene: this,
+        sync,
+        signIn: () => backend.signInGuest(),
+        onPlay: (slot) => this.scene.start('Colony', { slot }),
+        onChange: () => {
+          this.renderText();
+          this.layout();
+        },
+      });
+    }
+    this.input.keyboard?.on('keydown-ESC', () => this.picker?.close());
     this.renderText();
     this.layout();
 
-    const backend = this.registry.get(BACKEND_KEY) as Backend | undefined;
     if (backend) {
       void loadBattle(backend).then((saved) => {
         if (!this.sys.isActive()) return;
@@ -127,6 +153,7 @@ export class TitleScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
+      this.picker?.destroy();
       this.scale.off('resize', this.layout, this);
     });
   }
@@ -144,7 +171,10 @@ export class TitleScene extends Phaser.Scene {
       }),
     );
     this.languageLabel.setText(t('ui.title.language'));
-    this.colonyButton.refresh();
+    this.colonyButton
+      .setLabel(getLastSlot() === null ? 'ui.title.new_colony' : 'ui.title.continue_colony')
+      .refresh();
+    this.coloniesButton.refresh();
     this.startButton.refresh();
     this.continueButton.refresh();
     this.motionButton
@@ -180,6 +210,7 @@ export class TitleScene extends Phaser.Scene {
       } else setBackdropCanvas(renderTitleArt(w, h, backdropDpr(), sheet));
     }
     this.ambience.resize(w, h);
+    this.picker?.refresh();
     const portrait = h > w;
     const unit = Math.min(w, h);
     const hasArt = !!getArt().title?.();
@@ -196,21 +227,24 @@ export class TitleScene extends Phaser.Scene {
     );
     this.tagline.setWordWrapWidth(wrap);
     this.status.setFontSize(16).setWordWrapWidth(wrap);
-    this.footer.setFontSize(12).setWordWrapWidth(w * 0.94);
+    // the footer sits under the panel, so it wraps to the panel (it ran off the left edge on wide screens)
+    this.footer.setFontSize(12).setWordWrapWidth(hasArt && !portrait ? panelW * 0.92 : w * 0.94);
     this.languageLabel.setFontSize(12);
 
     const top = portrait ? h * 0.05 : h * (hasArt ? 0.14 : 0.06);
     this.title.setPosition(cx, top);
     this.tagline.setPosition(cx, this.title.y + this.title.height - 4);
     const hasContinue = this.continueButton.visible;
-    const side = hasContinue && panelW >= 560;
+    const pair = panelW >= 440;
     const startY = hasArt ? this.tagline.y + this.tagline.height + (portrait ? 56 : 70) : h * 0.68;
-    // The colony is the primary entry; the M1 skirmish (and its saved battle) sit below it.
+    // The colony is the primary entry; the picker and the M1 skirmish (and its saved battle) sit below it.
     this.colonyButton.setPosition(cx, startY);
-    const skirmishY = startY + 66;
-    this.startButton.setPosition(side ? cx - 120 : cx, skirmishY);
-    this.continueButton.setPosition(side ? cx + 120 : cx, side ? skirmishY : skirmishY + 58);
-    const lastY = hasContinue && !side ? skirmishY + 58 : skirmishY;
+    const rowTwoY = startY + 62;
+    this.coloniesButton.setPosition(pair ? cx - 108 : cx, rowTwoY);
+    const skirmishY = pair ? rowTwoY : rowTwoY + 58;
+    this.startButton.setPosition(pair ? cx + 108 : cx, skirmishY);
+    this.continueButton.setPosition(cx, skirmishY + 58);
+    const lastY = hasContinue ? skirmishY + 58 : skirmishY;
     this.status.setPosition(cx, lastY + 40);
     this.motionButton.setPosition(cx, lastY + 68);
 
