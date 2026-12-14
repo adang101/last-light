@@ -129,7 +129,8 @@ export function idlePose(frame: number, frames = 2): Pose {
   const b = 0.5 - 0.5 * Math.cos(t * TAU);
   return makePose({
     legs: [leg(0.03, 0.05 + 0.04 * b), leg(-0.06, 0.2 - 0.06 * b)],
-    arms: [arm(0.1 - 0.05 * b, 0.28 + 0.06 * b, 0.12 + 0.05 * b), arm(0.0 + 0.04 * b, 0.22, 0.14)],
+    // arms relaxed a little away from the body, elbows soft, hands by the thighs
+    arms: [arm(0.1 - 0.05 * b, 0.42 + 0.06 * b, 0.2 + 0.04 * b), arm(0.02 + 0.04 * b, 0.36, 0.22)],
     lean: 0.03 - 0.02 * b,
     sway: -0.4,
     breath: b,

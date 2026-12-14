@@ -170,6 +170,12 @@ export const DWELLER_BUILDS: Readonly<Record<Build, BuildDims>> = {
 /** Skull ellipsoid semi-axes (rig units) and the head centre's height above the neck base. */
 export const HEAD = { Rf: 15, Ru: 19.5, Rl: 15.2, chin: 3, lift: 15.5 } as const;
 
+/**
+ * The colonists' head: a broad oval, wide through the cheeks and jaw (a dweller's head is not an egg), set on a
+ * short visible neck.
+ */
+export const DWELLER_HEAD = { Rf: 15, Ru: 18.6, Rl: 16.4, chin: 3, lift: 17.2 } as const;
+
 /** Head size under a soldier's helmet (rounder and wider than a colonist's oval head). */
 export const HELMET_HEAD = { Rf: 16, Ru: 17, Rl: 18, lift: 14 } as const;
 
@@ -226,10 +232,10 @@ export interface RigArm {
 
 /** Jaw ellipsoid per jaw shape: width and depth factors, centre drop, and the chin's extra length. */
 const JAWS: Readonly<Record<JawShape, { w: number; d: number; drop: number; chin: number }>> = {
-  round: { w: 0.84, d: 0.84, drop: 7.5, chin: 0 },
-  soft: { w: 0.8, d: 0.82, drop: 7, chin: 0.5 },
-  square: { w: 0.9, d: 0.86, drop: 8, chin: 1 },
-  pointed: { w: 0.68, d: 0.8, drop: 8.5, chin: 2 },
+  round: { w: 0.93, d: 0.86, drop: 7.5, chin: 0.4 },
+  soft: { w: 0.9, d: 0.84, drop: 7.4, chin: 0.9 },
+  square: { w: 0.98, d: 0.88, drop: 8, chin: 1.4 },
+  pointed: { w: 0.8, d: 0.82, drop: 8.4, chin: 2 },
 };
 
 export interface HeadFrame {

@@ -643,9 +643,17 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
       ];
       paint(ctx, polyShape(hull(qp), 0.45), c, { k: 1.3, h: 1.1, lw: 1.1 });
     }
-    // strand lines in the shade colour
-    for (const s of strands(h, d, cap, quiff))
+    // strand lines in the shade colour, each with a glossy streak of light beside it on the upper part of
+    // the sweep (sculpted, shiny cartoon hair)
+    const gloss = lightOf(lightOf(c));
+    for (const s of strands(h, d, cap, quiff)) {
       strokeLine(ctx, s, shadeOf(c), 0.8, { smooth: true, clip: shape });
+      if (buzz || s.length < 3) continue;
+      const top = s
+        .slice(0, Math.ceil(s.length * 0.55))
+        .map((p) => ({ x: p.x - 1.1, y: p.y - 0.9 }));
+      strokeLine(ctx, top, gloss, 1.1, { smooth: true, clip: shape, alpha: 0.5 });
+    }
     if (spec.hair === 'sidepart' && !hatted && h.facing) {
       // the parting: a short groove on the far side of the swept top
       const a = h.P({

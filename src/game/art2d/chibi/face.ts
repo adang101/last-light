@@ -57,17 +57,17 @@ export function paintEars(
     if ((layer === 'front') !== front) continue;
     if (toward < -0.6) continue; // hidden behind the head
     const squash = front ? 0.65 : Math.max(0.55, 1 - Math.abs(h.v.sa) * 0.1);
-    const rx = 3.1 * squash;
+    const rx = 3.9 * squash;
     const ear = polyShape(
       [
-        { x: p.x - rx * 0.7, y: p.y - 4.2 },
-        { x: p.x + rx * 0.8, y: p.y - 3.6 },
+        { x: p.x - rx * 0.7, y: p.y - 5 },
+        { x: p.x + rx * 0.8, y: p.y - 4.4 },
         { x: p.x + rx, y: p.y + 0.4 },
-        { x: p.x + rx * 0.4, y: p.y + 4.2 },
-        { x: p.x - rx * 0.8, y: p.y + 3.2 },
+        { x: p.x + rx * 0.4, y: p.y + 4.8 },
+        { x: p.x - rx * 0.8, y: p.y + 3.6 },
         { x: p.x - rx, y: p.y - 0.6 },
       ],
-      0,
+      0.8,
     );
     paint(ctx, ear, spec.skin, { k: 1, h: 0.8, warm: true });
     // inner fold
@@ -107,7 +107,7 @@ interface MoodLook {
 }
 
 const MOODS: Readonly<Record<Mood, MoodLook>> = {
-  neutral: { browIn: 0.3, browOut: 0, lid: 0.1, lower: 0.1, curve: 1.5, open: 0, teeth: false },
+  neutral: { browIn: 0.5, browOut: 0.2, lid: 0.06, lower: 0.3, curve: 2.2, open: 1.3, teeth: true },
   happy: { browIn: 0.8, browOut: 0.5, lid: 0.05, lower: 0.45, curve: 2.6, open: 2.6, teeth: true },
   tired: { browIn: -0.2, browOut: -0.8, lid: 0.55, lower: 0.1, curve: -0.4, open: 0, teeth: false },
   angry: {
@@ -231,7 +231,7 @@ function paintNose(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, head: Shape): void {
 }
 
 function paintMouth(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, m: MoodLook): void {
-  const w = spec.jaw === 'square' ? 4.6 : 4;
+  const w = spec.jaw === 'square' ? 5.8 : 5.2;
   const l = fp(h, -w, MOUTH_UP + m.curve * 0.5);
   const r = fp(h, w, MOUTH_UP + m.curve * 0.5);
   const c = fp(h, 0, MOUTH_UP - m.curve * 0.45);
@@ -249,16 +249,16 @@ function paintMouth(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, m: MoodLook): void 
       shape(ctx, 0, 0);
       ctx.clip();
       const ty = m.curve > 0 ? c.y - 1 : c.y - 0.2;
-      fillFlat(ctx, ellipseShape(c.x, ty, Math.abs(r.x - l.x) * 0.5, 1.2), WHITE_TEETH);
-      if (m.curve > 0)
-        fillFlat(ctx, ellipseShape(c.x, bot.y + 0.4, Math.abs(r.x - l.x) * 0.3, 1.2), 0xd2575f);
+      fillFlat(ctx, ellipseShape(c.x, ty, Math.abs(r.x - l.x) * 0.55, 1.7), WHITE_TEETH);
+      if (m.curve > 0 && m.open > 2)
+        fillFlat(ctx, ellipseShape(c.x, bot.y + 0.6, Math.abs(r.x - l.x) * 0.22, 0.9), 0xd2575f);
       ctx.restore();
     }
-    return;
+  } else {
+    // a closed mouth: one confident line
+    strokeLine(ctx, [l, c, r], lip, 1.05, { smooth: true });
   }
-  // a closed mouth: one confident line, tucked in at the corners when it smiles, a lower lip below it and
-  // a small crease above the chin
-  strokeLine(ctx, [l, c, r], lip, 1.05, { smooth: true });
+  // tucked in at the corners when it smiles, a lower lip below it and a small crease above the chin
   const shade = shadeOf(spec.skin, true);
   if (m.curve > 0.8) {
     // the corners dimple in a little
@@ -278,7 +278,7 @@ function paintMouth(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, m: MoodLook): void 
       );
     }
   }
-  const lo = fp(h, 0, MOUTH_UP - 2.6 - Math.max(0, m.curve) * 0.3);
+  const lo = fp(h, 0, MOUTH_UP - 2.6 - Math.max(0, m.curve) * 0.3 - m.open * 1.1);
   if (lo.k > 0.4)
     strokeLine(
       ctx,
@@ -334,16 +334,16 @@ function paintFacialHair(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, head: Shape): 
         polyShape(
           [
             { x: x - 8.6, y: y - 3 },
-            { x: x - 7.6, y: y + 2.4 },
-            { x: x - 4, y: y + 5.2 },
-            { x: x - 1.2, y: y + 5 },
-            { x, y: y + 7.4 },
-            { x: x + 1.2, y: y + 5 },
-            { x: x + 4, y: y + 5.2 },
-            { x: x + 7.6, y: y + 2.4 },
+            { x: x - 7.8, y: y + 2 },
+            { x: x - 4.6, y: y + 5 },
+            { x: x - 1.6, y: y + 5.6 },
+            { x, y: y + 7 },
+            { x: x + 1.6, y: y + 5.6 },
+            { x: x + 4.6, y: y + 5 },
+            { x: x + 7.8, y: y + 2 },
             { x: x + 8.6, y: y - 3 },
           ],
-          0,
+          0.7,
         ),
         col,
         { k: 1.2, h: 0.8 },
@@ -439,10 +439,16 @@ export function paintFace(
       { smooth: true },
     );
   }
+  // (fainter on darker skin, where it would read as a bruise)
+  const lum =
+    (0.3 * ((spec.skin >> 16) & 255) + 0.59 * ((spec.skin >> 8) & 255) + 0.11 * (spec.skin & 255)) /
+    255;
+  const blush = 0.17 * Math.max(0.15, Math.min(1, (lum - 0.3) / 0.35));
   // a warm flush on the cheeks, and smile creases from the nose round the mouth when the face smiles
   for (const side of [1, -1] as const) {
     const p = fp(h, side * 7.4, -7.6);
-    if (p.k > 0.4) fillFlat(ctx, ellipseShape(p.x, p.y, 2.6 * p.k, 1.5), 0xe06a5a, undefined, 0.16);
+    if (p.k > 0.4)
+      fillFlat(ctx, ellipseShape(p.x, p.y, 2.6 * p.k, 1.5), 0xe06a5a, undefined, blush);
   }
   if (MOODS[mood].curve > 2) {
     for (const side of [1, -1] as const) {
@@ -461,11 +467,13 @@ export function paintFace(
   }
   ctx.restore();
 
+  // the mouth goes under any moustache or beard; bearded and moustached faces keep a closed smile unless delighted (a grin would poke out under the hair)
+  const hidden = spec.facialHair === 'beard' || spec.facialHair === 'moustache';
+  paintMouth(ctx, h, spec, hidden && m.open > 0 && m !== MOODS.happy ? { ...m, open: 0 } : m);
   paintFacialHair(ctx, h, spec, head);
   for (const side of [1, -1] as const) paintEye(ctx, h, spec, side, m, o);
   for (const side of [1, -1] as const) paintBrow(ctx, h, spec, side, m);
   paintNose(ctx, h, spec, head);
-  paintMouth(ctx, h, spec, m);
   if (mood === 'hurt') {
     // a sticking plaster on the forehead
     const p = fp(h, -5, 7.5);

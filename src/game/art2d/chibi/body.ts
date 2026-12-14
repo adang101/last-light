@@ -212,6 +212,51 @@ export function limbTube(
   return tubeShape([A, along(A, J, tm[0]), J, along(J, Bp, tm[1]), Bp], r);
 }
 
+/**
+ * Cloth folds where a limb bends: a few short curved creases across the limb around joint J (between the
+ * segment from A and the one to B), heavier on the inside of the bend.
+ */
+export function foldLines(
+  ctx: Ctx,
+  A: Pt,
+  J: Pt,
+  B: Pt,
+  r: number,
+  cloth: number,
+  clip: Shape,
+): void {
+  const ux = B.x - A.x;
+  const uy = B.y - A.y;
+  const n = Math.hypot(ux, uy) || 1;
+  const tx = ux / n;
+  const ty = uy / n;
+  // the inside of the bend: the side of A->B that J bulges away from
+  const side = Math.sign((J.x - A.x) * -ty + (J.y - A.y) * tx) || 1;
+  const nx = -ty * side;
+  const ny = tx * side;
+  const col = shadeOf(cloth);
+  for (const [off, len, w] of [
+    [-0.9, 0.7, 0.5],
+    [1.2, 0.85, 0.55],
+  ] as const) {
+    const c = { x: J.x + tx * off, y: J.y + ty * off };
+    strokeLine(
+      ctx,
+      [
+        { x: c.x - nx * r * 1.1, y: c.y - ny * r * 1.1 },
+        { x: c.x - nx * r * (1.1 - len) + tx * 0.45, y: c.y - ny * r * (1.1 - len) + ty * 0.45 },
+        {
+          x: c.x - nx * r * (1.1 - len * 1.5) + tx * 0.1,
+          y: c.y - ny * r * (1.1 - len * 1.5) + ty * 0.1,
+        },
+      ],
+      col,
+      w,
+      { smooth: true, clip },
+    );
+  }
+}
+
 /** A smooth limb segment from a to b, swelling to `rm` a fraction `tm` of the way along. */
 export function muscleShape(
   rig: Rig,
@@ -328,6 +373,7 @@ export function paintLeg(ctx: Ctx, rig: Rig, leg: RigLeg): void {
   );
   const shin = thigh;
   paint(ctx, thigh, cloth, SOFT_LIMB);
+  foldLines(ctx, rig.P(leg.hip), rig.P(leg.knee), rig.P(hem), d.shinR, cloth, thigh);
   // knee crease and a cuff over the boot
   if (s.outfit.base === 'coveralls' && s.outfit.reflective) {
     const k0 = rig.P({ ...leg.knee, u: leg.knee.u - 3 });
@@ -458,12 +504,13 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
     paint(ctx, whole, rig.spec.skin, skinOpts);
     const sleeve = tubeShape(
       [S, along(S, E, 0.3), along(S, E, 0.58)],
-      [ar * 1.3 + 0.8, ar + 1.2, ar + 1.5],
+      [ar * 1.15 + 0.6, ar + 0.8, ar + 1.1],
       0.3,
     );
     paint(ctx, sleeve, sl.upper, SOFT_LIMB);
   } else if (sl.fore !== null) {
     paint(ctx, whole, sl.upper, SOFT_LIMB);
+    foldLines(ctx, S, E, H, fr + cloth, sl.upper, whole);
     if (sl.cuff !== null)
       paint(ctx, limbBand(E, H, 0.72, 0.94, fr + 1.4), sl.cuff, {
         flat: true,
@@ -474,13 +521,13 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
     paint(ctx, fore, rig.spec.skin, skinOpts);
     paint(
       ctx,
-      muscleShape(rig, arm.shoulder, arm.elbow, ar * 1.2 + 0.9, ar + 0.8, fr + 0.6, 0.3),
+      muscleShape(rig, arm.shoulder, arm.elbow, ar * 1.15 + 0.4, ar + 0.35, ar + 0.3, 0.3),
       sl.upper,
       SOFT_LIMB,
     );
     if (sl.cuff !== null) {
       // a rolled cuff just above the elbow
-      const band = tubeShape([along(S, E, 0.76), along(S, E, 1.04)], [fr + 1.3, fr + 1.2], 0.25);
+      const band = tubeShape([along(S, E, 0.8), along(S, E, 1.02)], [ar + 0.7, ar + 0.6], 0.2);
       paint(ctx, band, mix(sl.cuff, 0xffffff, 0.12), { k: 0.8, h: 0.6, lw: 0.9 });
     }
   }

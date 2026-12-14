@@ -20,7 +20,7 @@
  * head frame and paint armour instead.
  */
 import type { Ctx, Pt } from './geom';
-import { css, ellipseShape, paint, tubeShape } from './geom';
+import { css, ellipseShape, fillFlat, paint, shadeOf, tubeShape } from './geom';
 import { handPt, isFar, paintArm, paintHand, paintLeg, paintScarf, paintTorso } from './body';
 import { paintEars, paintFace, paintHeadBase } from './face';
 import {
@@ -33,14 +33,19 @@ import {
 import { paintCrate, paintItem } from './items';
 import type { Pose } from './pose';
 import type { Rig, RigArm } from './rig';
-import { DWELLER_BODY, DWELLER_BUILDS, solveRig } from './rig';
+import { DWELLER_BODY, DWELLER_BUILDS, DWELLER_HEAD, solveRig } from './rig';
 import type { ChibiSpec, View } from './types';
 
 export { solveRig } from './rig';
 export type { Rig } from './rig';
 
 /** The colonists' rig options: dweller proportions. */
-export const DWELLER = { body: DWELLER_BODY, builds: DWELLER_BUILDS, soft: true } as const;
+export const DWELLER = {
+  body: DWELLER_BODY,
+  builds: DWELLER_BUILDS,
+  head: DWELLER_HEAD,
+  soft: true,
+} as const;
 
 /** Pixels per rig unit for the colony colonists (a figure about 62 px tall in a 72 px frame). */
 export const COLONIST_UNIT = 0.6;
@@ -126,18 +131,12 @@ export function paintChibi(
   const legs = [...rig.legs].sort((a, b) => rig.P(a.hip).z - rig.P(b.hip).z);
   for (const leg of legs) paintLeg(ctx, rig, leg);
 
-  // a short thick neck
+  // a short neck, the jaw's shadow across the top of it
   const nb = rig.P(rig.spine(rig.B.torso - 3));
-  paint(
-    ctx,
-    tubeShape([nb, { x: rig.head.c.x, y: rig.head.c.y + 8 }], [4.6, 4.2], 0.4),
-    spec.skin,
-    {
-      k: 1,
-      h: 0.7,
-      warm: true,
-    },
-  );
+  const neck = tubeShape([nb, { x: rig.head.c.x, y: rig.head.c.y + 8 }], [4.4, 4], 0.4);
+  paint(ctx, neck, spec.skin, { k: 1, h: 0.7, warm: true });
+  const jaw = rig.head.c.y + rig.head.chin;
+  fillFlat(ctx, ellipseShape(rig.head.c.x, jaw - 1, 7, 3.4), shadeOf(spec.skin, true), neck, 0.85);
 
   paintTorso(ctx, rig);
   if (spec.accessories.includes('scarf')) paintScarf(ctx, rig);
