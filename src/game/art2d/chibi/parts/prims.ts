@@ -219,9 +219,6 @@ export function paintPrims(ctx: Ctx, proj: Proj, prims: readonly Prim[]): void {
 
 // ---------------------------------------------------------------- arm solver
 
-const UPPER = BODY.upperArm;
-const FORE = BODY.foreArm;
-
 export interface ArmSol {
   sh: number;
   el: number;
@@ -233,7 +230,10 @@ export function armHand(
   shoulder: Local3,
   side: 1 | -1,
   a: ArmSol,
+  body: { upperArm: number; foreArm: number } = BODY,
 ): { elbow: Local3; hand: Local3 } {
+  const UPPER = body.upperArm;
+  const FORE = body.foreArm;
   const abd = Math.sin(a.abd);
   const elbow: Local3 = {
     f: shoulder.f + UPPER * Math.sin(a.sh),
@@ -250,11 +250,16 @@ export function armHand(
 }
 
 /** Finds arm angles that put the hand on `target` (elbows kept low and in). Deterministic grid search. */
-export function solveArm(shoulder: Local3, side: 1 | -1, target: Local3): ArmSol {
+export function solveArm(
+  shoulder: Local3,
+  side: 1 | -1,
+  target: Local3,
+  body: { upperArm: number; foreArm: number } = BODY,
+): ArmSol {
   let best: ArmSol = { sh: 0.1, el: 0.2, abd: 0.1 };
   let bestE = Infinity;
   const score = (a: ArmSol): number => {
-    const { elbow, hand } = armHand(shoulder, side, a);
+    const { elbow, hand } = armHand(shoulder, side, a, body);
     const d = Math.hypot(hand.f - target.f, hand.u - target.u, hand.l - target.l);
     // prefer the elbow below the shoulder line and not far out sideways
     const high = Math.max(0, elbow.u - shoulder.u + 2);

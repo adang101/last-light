@@ -33,7 +33,7 @@ import { at, box, gunFrame, paintPrims, rod, solveArm } from './parts/prims';
 import type { Pose } from './pose';
 import { makePose } from './pose';
 import type { HeadFrame, Rig, RigArm, RigLeg } from './rig';
-import { BODY, HELMET_HEAD, solveRig } from './rig';
+import { HELMET_HEAD, SOLDIER_BODY, solveRig } from './rig';
 import type { Local3 } from './space';
 import type { ChibiSpec, View } from './types';
 import type { WeaponKind } from './weapons';
@@ -291,6 +291,7 @@ export function resolveSoldier(kind: SoldierKind, state: SoldierState): Resolved
     headTurnMax: SOLDIER_HEAD_TURN,
     headLift: HEAD_LIFT,
     head: HELMET_HEAD,
+    body: SOLDIER_BODY,
   });
   const sh = rig0.arms[0].shoulder;
   const gun =
@@ -299,8 +300,8 @@ export function resolveSoldier(kind: SoldierKind, state: SoldierState): Resolved
       : gunFrame({ f: sh.f + 7.5, u: sh.u - 12, l: sh.l - 10 }, -0.42, -0.62);
   const grip = at(gun, 0, -1.8, 0);
   const fore = at(gun, w.fore[0], w.fore[1] - 1.6, -0.4);
-  const a0 = solveArm(rig0.arms[0].shoulder, 1, grip);
-  const a1 = solveArm(rig0.arms[1].shoulder, -1, fore);
+  const a0 = solveArm(rig0.arms[0].shoulder, 1, grip, SOLDIER_BODY);
+  const a1 = solveArm(rig0.arms[1].shoulder, -1, fore, SOLDIER_BODY);
   pose = { ...pose, arms: [a0, a1] };
   return { spec, look, weapon, pose, gun, dropped: false };
 }
@@ -312,6 +313,7 @@ export function soldierHeight(kind: SoldierKind): number {
     headTurnMax: SOLDIER_HEAD_TURN,
     headLift: HEAD_LIFT,
     head: HELMET_HEAD,
+    body: SOLDIER_BODY,
   });
   return -(rig.head.c.y - rig.head.Ru * HELMET * r.look.helmetScale);
 }
@@ -617,14 +619,14 @@ function visPanel(
 }
 
 function tp(rig: Rig, th: number, h: number, out: number): Pt {
-  const hh = Math.max(0, Math.min(BODY.torso, h));
+  const hh = Math.max(0, Math.min(SOLDIER_BODY.torso, h));
   const r = rig.ring(hh, out);
   const c = rig.spine(h);
   return rig.P({ f: c.f + r.D * Math.cos(th), u: c.u, l: r.W * Math.sin(th) });
 }
 
 function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
-  const T: number = BODY.torso;
+  const T: number = SOLDIER_BODY.torso;
   const body = torsoShape(rig, -1.5, T, 1.2);
   paint(ctx, body, look.suit, { k: 2, h: 1.3 });
   const ch = look.chest;
@@ -756,7 +758,7 @@ function ringTop(rig: Rig, h: number, out: number): Pt[] {
 // ------------------------------------------------------------------ packs and the cloak
 
 function packPrims(rig: Rig, look: SoldierLook): Prim[] {
-  const T: number = BODY.torso;
+  const T: number = SOLDIER_BODY.torso;
   const c = rig.spine(T * 0.55);
   const d = rig.ring(T * 0.55).D;
   const fr = gunFrame({ f: c.f - d - 3.2, u: c.u, l: 0 }, 0, 0);
@@ -809,7 +811,7 @@ function packBehind(rig: Rig): boolean {
 
 function cloakShape(rig: Rig, look: SoldierLook): Shape | null {
   if (look.cape === null) return null;
-  const T: number = BODY.torso;
+  const T: number = SOLDIER_BODY.torso;
   const top = rig.spine(T + 1);
   const bot = rig.spine(-8);
   const W = rig.dims.Ws + 2;
@@ -849,7 +851,7 @@ function paintCloak(ctx: Ctx, rig: Rig, look: SoldierLook): void {
 /** The cloak's hood bunched round the back of the neck (marksman). */
 function paintHood(ctx: Ctx, rig: Rig, look: SoldierLook): void {
   if (look.cape === null) return;
-  const T: number = BODY.torso;
+  const T: number = SOLDIER_BODY.torso;
   const n = rig.spine(T + 2);
   const pts: Pt[] = [];
   for (let i = 0; i < 16; i++) {
@@ -1153,6 +1155,7 @@ export function paintSoldier(
     headTurnMax: SOLDIER_HEAD_TURN,
     headLift: HEAD_LIFT,
     head: HELMET_HEAD,
+    body: SOLDIER_BODY,
   });
   const downed = state === 'downed';
   ctx.save();
@@ -1171,7 +1174,7 @@ export function paintSoldier(
 
   const gunPrims = weaponPrims(r.weapon, r.gun, look.accent);
   const gunZ = rig.P(r.gun.o).z;
-  const bodyZ = rig.P(rig.spine(BODY.torso * 0.5)).z;
+  const bodyZ = rig.P(rig.spine(SOLDIER_BODY.torso * 0.5)).z;
   const gunBehind = r.dropped ? gunZ < bodyZ - 4 : gunZ < bodyZ - 1;
   const paintGun = (): void => paintPrims(ctx, (p) => rig.P(p), gunPrims);
 

@@ -13,8 +13,8 @@
 import type { Ctx, Pt, Shape } from './geom';
 import {
   INK,
-  ngonShape,
-  slabShape,
+  ellipseShape,
+  tubeShape,
   fillFlat,
   hull,
   lightOf,
@@ -230,9 +230,8 @@ function ellipsoidPts(
 const lumpPts = (h: HeadFrame, k: Lump, res?: readonly [number, number]): Pt[] =>
   ellipsoidPts(h, { f: k.f, u: k.u, l: k.l }, k.a, k.b, k.w, -99, res);
 
-/** An octagon: the kit's angular stand-in for small round parts. */
-const oct = (x: number, y: number, rx: number, ry: number): Shape =>
-  ngonShape(x, y, rx, 8, Math.PI / 8, ry / rx);
+/** A small oval part (lamps, lenses, ear cups, buttons, knots). */
+const oct = (x: number, y: number, rx: number, ry: number): Shape => ellipseShape(x, y, rx, ry);
 
 /**
  * Cuts the bottom of a convex outline into pointed locks: the lowest `depth` is replaced by `teeth`
@@ -295,7 +294,7 @@ function scallop(pts: Pt[], bumps: number, amp: number): Shape {
     const rr = r + amp * (1 - Math.abs(ph * 2 - 1)) * 1.2;
     out.push({ x: cx + Math.cos(ang) * rr, y: cy + Math.sin(ang) * rr });
   }
-  return polyShape(out, 0);
+  return polyShape(out, 0.55);
 }
 
 /** Is the skull surface at azimuth phi and height u facing the camera? */
@@ -470,8 +469,8 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
       at: { f: -6, u: -4, l: 0 },
       draw: (ctx) => {
         const shape = polyShape(
-          jagged(hull(ellipsoidPts(h, c, a, b, w, uMin)), long ? 4 : 3, long ? 4 : 3),
-          0,
+          jagged(hull(ellipsoidPts(h, c, a, b, w, uMin)), long ? 3.4 : 2.4, long ? 4 : 3),
+          0.45,
         );
         paint(ctx, shape, col, { k: 1.6, h: 0.9 });
         // a few strands falling down, and the ends flicking at the bottom
@@ -518,7 +517,7 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
     out.push({
       at,
       draw: (ctx) => {
-        const shape = polyShape(hull(ellipsoidPts(h, at, 6.2, 5.6, 6.4, -99, [3, 6])), 0);
+        const shape = polyShape(hull(ellipsoidPts(h, at, 6.2, 5.6, 6.4, -99)), 0.6);
         paint(ctx, shape, col, { k: 1.3, h: 1 });
         const p = P(at);
         strokeLine(
@@ -556,22 +555,27 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
         const m = P(midL);
         const t = P(tipL);
         if (braid) {
-          const segs = 5;
-          for (let i = 0; i < segs; i++) {
-            const s = i / segs;
-            const p = {
-              x: a.x + (t.x - a.x) * s + (m.x - (a.x + t.x) / 2) * Math.sin(s * Math.PI),
-              y: a.y + (t.y - a.y) * s + (m.y - (a.y + t.y) / 2) * Math.sin(s * Math.PI),
-            };
-            paint(ctx, ngonShape(p.x, p.y + 2, 3.5 - s * 0.6, 4, 0, 0.95), col, {
-              k: 0.8,
-              h: 0.6,
-              lw: 0.9,
+          // overlapping plaited lobes, each leaning along the braid, drawn tip first so they stack down
+          const segs = 7;
+          const at = (q: number): Pt => ({
+            x: a.x + (t.x - a.x) * q + (m.x - (a.x + t.x) / 2) * Math.sin(q * Math.PI),
+            y: a.y + (t.y - a.y) * q + (m.y - (a.y + t.y) / 2) * Math.sin(q * Math.PI),
+          });
+          for (let i = segs - 1; i >= 0; i--) {
+            const q = i / segs;
+            const p = at(q + 0.5 / segs);
+            const p0 = at(q);
+            const p1 = at(q + 1 / segs);
+            const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) + (i % 2 === 0 ? 0.35 : -0.35);
+            paint(ctx, ellipseShape(p.x, p.y, 3.4 - q * 1.2, 2.3 - q * 0.6, ang), col, {
+              k: 0.7,
+              h: 0.5,
+              lw: 0.85,
             });
           }
-          fillFlat(ctx, ngonShape(t.x, t.y + 1, 1.9, 4, Math.PI / 4), spec.accent);
+          fillFlat(ctx, ellipseShape(t.x, t.y + 1, 1.9, 1.5), spec.accent);
         } else {
-          const tail = [slabShape(a, m, 4.6, 5.2, 0.3), slabShape(m, t, 5.2, 0.4, 0)];
+          const tail = [tubeShape([a, m, t], [4.2, 5, 0.8], 0.9)];
           paint(ctx, tail, col, { k: 1.2, h: 0.9 });
           strokeLine(ctx, [a, m, t], shadeOf(col), 0.75, { smooth: true });
           fillFlat(ctx, oct(a.x, a.y + 1, 3.2, 2), spec.accent);
@@ -608,8 +612,8 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
   if (d) {
     const cap = capLump(h, d);
     const quiff = d.quiff ?? null;
-    const pts = [...lumpPts(h, cap, [8, 14]), ...(quiff ? lumpPts(h, quiff, [4, 10]) : [])];
-    const shape = d.curls ? scallop(pts, 10, 1.5) : polyShape(hull(pts), 0.15);
+    const pts = [...lumpPts(h, cap), ...(quiff ? lumpPts(h, quiff) : [])];
+    const shape = d.curls ? scallop(pts, 10, 1.5) : polyShape(hull(pts), 0.5);
     const line = visibleArc(h, (phi) => hairline(d, phi));
     const buzz = spec.hair === 'buzz';
     const c = buzz ? mix(col, spec.skin, 0.3) : col;
@@ -630,14 +634,14 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
     if (quiff && h.facing && !d.curls) {
       // the front roll sits on the cap as its own mass, overhanging the forehead
       const qp = [
-        ...lumpPts(h, quiff, [3, 8]),
+        ...lumpPts(h, quiff, [4, 10]),
         h.P({
           f: quiff.f + quiff.a + 1.5,
           u: quiff.u - quiff.b * 0.55,
           l: quiff.l - quiff.w * 0.25,
         }),
       ];
-      paint(ctx, polyShape(hull(qp), 0), c, { k: 1.3, h: 1.1, lw: 1.1 });
+      paint(ctx, polyShape(hull(qp), 0.45), c, { k: 1.3, h: 1.1, lw: 1.1 });
     }
     // strand lines in the shade colour
     for (const s of strands(h, d, cap, quiff))
@@ -698,7 +702,6 @@ export function dome(h: HeadFrame, u0: number, infl: number, vol = 0, df = 0): S
         h.Ru * infl + vol * 0.5,
         h.Rl * infl,
         u0,
-        [6, 12],
       ),
     ),
     0.5,

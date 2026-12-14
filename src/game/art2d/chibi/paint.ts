@@ -10,16 +10,17 @@
  *   types.ts   ChibiSpec: the data describing one character (parts, colours, mood).
  *   pose.ts    Pose: joint angles and offsets. `poseAt('walk', frame)` gives animated poses.
  *   space.ts   body-local 3D and the view projection; rig.ts solves the skeleton and the head frame
- *              (Fallout Shelter proportions: big head, short broad body, thick limbs, chunky boots).
- *   body.ts    legs, boots, arms, mitten hands, torso and outfits. face.ts: head, ears, face. hair.ts: hair,
+ *              (colonists: Fallout Shelter dweller proportions, a big head on a waisted body with
+ *              long legs and slim arms; soldiers: a taller, heavier-set armoured body).
+ *   body.ts    legs, boots, arms, hands, torso and outfits. face.ts: head, ears, face. hair.ts: hair,
  *              hats, head accessories. items.ts: hand tools.
- *   geom.ts    `paint(ctx, shape, colour)`: outline + flat fill + one shade + one highlight.
+ *   geom.ts    `paint(ctx, shape, colour)`: outline, flat fill, soft shade and highlight ramps.
  * Draw order: shadow, hat backs and back hair, far arm, legs (far first), neck, torso and outfit, near arm and
  * tool, ears, head, face, hair, hat, head accessories. Soldiers (soldier.ts) reuse the rig, the limbs and the
  * head frame and paint armour instead.
  */
 import type { Ctx, Pt } from './geom';
-import { css, ellipseShape, paint, slabShape } from './geom';
+import { css, ellipseShape, paint, tubeShape } from './geom';
 import { handPt, isFar, paintArm, paintHand, paintLeg, paintScarf, paintTorso } from './body';
 import { paintEars, paintFace, paintHeadBase } from './face';
 import {
@@ -32,14 +33,17 @@ import {
 import { paintCrate, paintItem } from './items';
 import type { Pose } from './pose';
 import type { Rig, RigArm } from './rig';
-import { BODY, solveRig } from './rig';
+import { DWELLER_BODY, DWELLER_BUILDS, solveRig } from './rig';
 import type { ChibiSpec, View } from './types';
 
 export { solveRig } from './rig';
 export type { Rig } from './rig';
 
-/** Pixels per rig unit for the colony colonists (a figure about 64 px tall in a 72 px frame). */
-export const COLONIST_UNIT = 0.71;
+/** The colonists' rig options: dweller proportions. */
+export const DWELLER = { body: DWELLER_BODY, builds: DWELLER_BUILDS, soft: true } as const;
+
+/** Pixels per rig unit for the colony colonists (a figure about 62 px tall in a 72 px frame). */
+export const COLONIST_UNIT = 0.6;
 
 export function paintShadow(ctx: Ctx, pose: Pose, width = 1): void {
   const lying = Math.abs(pose.roll) > 0.5;
@@ -96,7 +100,7 @@ export function paintChibi(
   y: number,
   scale: number,
 ): void {
-  const rig = solveRig(spec, pose, view);
+  const rig = solveRig(spec, pose, view, DWELLER);
   const k = scale * spec.stature;
   ctx.save();
   ctx.translate(x, y);
@@ -123,12 +127,17 @@ export function paintChibi(
   for (const leg of legs) paintLeg(ctx, rig, leg);
 
   // a short thick neck
-  const nb = rig.P(rig.spine(BODY.torso - 3));
-  paint(ctx, slabShape(nb, { x: rig.head.c.x, y: rig.head.c.y + 8 }, 5.6, 5.2, 0.2), spec.skin, {
-    k: 1.2,
-    h: 0.8,
-    warm: true,
-  });
+  const nb = rig.P(rig.spine(rig.B.torso - 3));
+  paint(
+    ctx,
+    tubeShape([nb, { x: rig.head.c.x, y: rig.head.c.y + 8 }], [4.6, 4.2], 0.4),
+    spec.skin,
+    {
+      k: 1,
+      h: 0.7,
+      warm: true,
+    },
+  );
 
   paintTorso(ctx, rig);
   if (spec.accessories.includes('scarf')) paintScarf(ctx, rig);

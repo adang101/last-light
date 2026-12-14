@@ -3,12 +3,13 @@
  * outfits on it (jumpsuit, shirt, sweater; jacket, apron, lab coat, hi-vis vest; belt and tool belt).
  *
  * Everything is built from the rig's projected joints and torso rings, so it reads in every view. Parts use
- * the kit's `paint` look (outline, flat fill, one shade, one highlight). Decals on the torso are clipped to
+ * the kit's `paint` look (outline, flat fill, soft shade and highlight ramps). Decals on the torso are clipped to
  * its silhouette and only drawn on the half that faces the camera.
  */
 import type { Ctx, PaintOpts, Pt, Shape } from './geom';
 import {
   ngonShape,
+  tubeShape,
   slabShape,
   fillFlat,
   hull,
@@ -20,56 +21,114 @@ import {
 } from './geom';
 import { LEATHER, STEEL, SUIT } from './palette';
 import type { Local3, Rig, RigArm, RigLeg } from './rig';
-import { BODY } from './rig';
 
 const TAU = Math.PI * 2;
 
 // ------------------------------------------------------------------ torso geometry
 
 /**
- * The unit cross-section of the torso: an octagon with a flat front, back and sides and chamfered
- * corners, so the body reads as cut cloth and plates rather than a barrel.
+ * The unit cross-section of the torso. Soldiers: an octagon with a flat front, back and sides and chamfered
+ * corners (armour plates). Colonists: a soft rounded rectangle (a body under cloth, not a barrel).
  */
-function sec(th: number): { c: number; s: number } {
-  const c = Math.cos(th);
-  const s = Math.sin(th);
-  const q = Math.max(Math.abs(c), Math.abs(s), (Math.abs(c) + Math.abs(s)) / 1.3);
-  return { c: c / q, s: s / q };
+function secOf(rig: Rig): (th: number) => { c: number; s: number } {
+  if (!rig.soft)
+    return (th) => {
+      const c = Math.cos(th);
+      const s = Math.sin(th);
+      const q = Math.max(Math.abs(c), Math.abs(s), (Math.abs(c) + Math.abs(s)) / 1.3);
+      return { c: c / q, s: s / q };
+    };
+  return (th) => {
+    const c = Math.cos(th);
+    const s = Math.sin(th);
+    const q = (Math.abs(c) ** 3 + Math.abs(s) ** 3) ** (1 / 3);
+    return { c: c / q, s: s / q };
+  };
+}
+
+/** The two arcs of a closed outline between its leftmost and rightmost points: [upper, lower]. */
+function splitArcs(pts: readonly Pt[]): [Pt[], Pt[]] {
+  let li = 0;
+  let ri = 0;
+  pts.forEach((p, i) => {
+    if (p.x < pts[li]!.x) li = i;
+    if (p.x > pts[ri]!.x) ri = i;
+  });
+  const n = pts.length;
+  const a: Pt[] = [];
+  for (let i = li; ; i = (i + 1) % n) {
+    a.push(pts[i]!);
+    if (i === ri) break;
+  }
+  const b: Pt[] = [];
+  for (let i = ri; ; i = (i + 1) % n) {
+    b.push(pts[i]!);
+    if (i === li) break;
+  }
+  const my = (q: Pt[]): number => q.reduce((t, p) => t + p.y, 0) / q.length;
+  // both returned left to right
+  b.reverse();
+  return my(a) < my(b) ? [a, b] : [b, a];
 }
 
 /** Silhouette of the torso between spine heights h0 and h1 (grow widens it, flare widens the bottom). */
-export function torsoShape(rig: Rig, h0 = 0, h1: number = BODY.torso, grow = 0, flare = 0): Shape {
-  const pts: Pt[] = [];
+export function torsoShape(rig: Rig, h0 = 0, h1: number = rig.B.torso, grow = 0, flare = 0): Shape {
+  const sec = secOf(rig);
   const steps = 7;
+  const rings: Pt[][] = [];
   for (let i = 0; i <= steps; i++) {
     const h = h0 + ((h1 - h0) * i) / steps;
     const extra = flare * Math.max(0, 1 - (h - h0) / Math.max(1, (h1 - h0) * 0.6));
-    const r = rig.ring(Math.max(0, Math.min(BODY.torso, h)), grow + extra);
+    const r = rig.ring(Math.max(0, Math.min(rig.B.torso, h)), grow + extra);
     const c = rig.spine(h);
+    const ring: Pt[] = [];
     for (let j = 0; j < 32; j++) {
       const q = sec((j / 32) * TAU);
-      pts.push(rig.P({ f: c.f + r.D * q.c, u: c.u, l: r.W * q.s }));
+      ring.push(rig.P({ f: c.f + r.D * q.c, u: c.u, l: r.W * q.s }));
     }
+    rings.push(ring);
   }
-  return polyShape(hull(pts), 0.08);
+  if (!rig.soft) return polyShape(hull(rings.flat()), 0.08);
+  // colonists: a waisted silhouette (a convex hull would fill the waist in) from each ring's side extremes
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  for (const ring of rings) {
+    const h = hull(ring);
+    const [up] = splitArcs(h);
+    left.push(up[0]!);
+    right.push(up[up.length - 1]!);
+  }
+  const [, bottom] = splitArcs(hull(rings[0]!));
+  const [top] = splitArcs(hull(rings[steps]!));
+  return polyShape(orderLoop(bottom, right, top, left), 0.5);
+}
+
+/** The torso outline as one loop: bottom (left to right), right side up, top (right to left), left side down. */
+function orderLoop(bottom: Pt[], right: Pt[], top: Pt[], left: Pt[]): Pt[] {
+  return [
+    ...bottom,
+    ...right.slice(1, -1),
+    ...[...top].reverse(),
+    ...[...left].reverse().slice(1, -1),
+  ];
 }
 
 /** The angle of the torso surface that faces the camera most (0 = chest front). */
-export function facingTheta(rig: Rig, h = BODY.torso * 0.6): number {
+export function facingTheta(rig: Rig, h = rig.B.torso * 0.6): number {
   const r = rig.ring(h);
   return Math.atan2(r.W * rig.v.ca, r.D * rig.v.sa);
 }
 
 /** Is the surface at angle th (of a ring at height h) towards the camera? */
-export function visibleTheta(rig: Rig, th: number, h = BODY.torso * 0.6): boolean {
+export function visibleTheta(rig: Rig, th: number, h = rig.B.torso * 0.6): boolean {
   return Math.cos(th - facingTheta(rig, h)) > 0.08;
 }
 
 /** A point on the torso surface at angle th and spine height h, pushed out by `out`. */
 export function torsoPt(rig: Rig, th: number, h: number, out = 0): Pt {
-  const r = rig.ring(Math.max(0, Math.min(BODY.torso, h)), out);
+  const r = rig.ring(Math.max(0, Math.min(rig.B.torso, h)), out);
   const c = rig.spine(h);
-  const q = sec(th);
+  const q = secOf(rig)(th);
   return rig.P({ f: c.f + r.D * q.c, u: c.u, l: r.W * q.s });
 }
 
@@ -123,7 +182,50 @@ export function limbShape(rig: Rig, a: Local3, b: Local3, r0: number, r1: number
   return slabShape(rig.P(a), rig.P(b), r0, r1);
 }
 
-const LIMB: PaintOpts = { k: 1.6, h: 1.1 };
+/** Colonist limbs: a softer, narrower shade ramp (slim limbs would otherwise go dark all over). */
+const SOFT_LIMB: PaintOpts = { k: 0.95, h: 0.8 };
+
+/** Is this the colonists' dweller rig (smooth anatomy) rather than the armoured soldier's? */
+export const isDweller = (rig: Rig): boolean => rig.soft;
+
+const along = (a: Pt, b: Pt, t: number): Pt => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+});
+
+/**
+ * A whole smooth limb through three joints (hip, knee, ankle or shoulder, elbow, wrist) as one tube, so the
+ * shading runs down it without a seam at the joint. `r` gives the radius at: the root, mid upper segment, the
+ * joint, mid lower segment and the end.
+ */
+export function limbTube(
+  rig: Rig,
+  a: Local3,
+  j: Local3,
+  b: Local3,
+  r: readonly [number, number, number, number, number],
+  tm: readonly [number, number] = [0.4, 0.45],
+): Shape {
+  const A = rig.P(a);
+  const J = rig.P(j);
+  const Bp = rig.P(b);
+  return tubeShape([A, along(A, J, tm[0]), J, along(J, Bp, tm[1]), Bp], r);
+}
+
+/** A smooth limb segment from a to b, swelling to `rm` a fraction `tm` of the way along. */
+export function muscleShape(
+  rig: Rig,
+  a: Local3,
+  b: Local3,
+  r0: number,
+  rm: number,
+  r1: number,
+  tm = 0.4,
+): Shape {
+  const A = rig.P(a);
+  const Bp = rig.P(b);
+  return tubeShape([A, along(A, Bp, tm), Bp], [r0, rm, r1]);
+}
 
 /** Is this limb on the far side of the body (drawn before the torso)? */
 export function isFar(rig: Rig, p: Local3): boolean {
@@ -135,32 +237,33 @@ export function bootShape(rig: Rig, leg: RigLeg, size = 1): { boot: Shape; sole:
   const a = leg.ankle;
   const pc = Math.cos(leg.pitch);
   const ps = Math.sin(leg.pitch);
-  const w = BODY.footW * size;
+  const w = rig.B.footW * size;
   const fwd = (d: number, down: number, lat: number): Local3 => ({
     f: a.f + d * pc + down * ps,
     u: a.u - down * pc + d * ps,
     l: a.l + lat,
   });
   const top: Local3[] = [];
-  const toe = BODY.footFront * size;
-  const heel = BODY.footBack * size;
+  const toe = rig.B.footFront * size;
+  const heel = rig.B.footBack * size;
   for (const s of [-1, 1]) {
     top.push(fwd(-heel * 0.8, -3.5, s * w * 0.8));
     top.push(fwd(2, -3, s * w * 0.85));
-    top.push(fwd(toe * 0.75, BODY.ankle - 3.2, s * w * 0.8));
-    top.push(fwd(-heel, BODY.ankle - 1.5, s * w * 0.9));
-    top.push(fwd(toe, BODY.ankle - 1.4, s * w * 0.85));
+    top.push(fwd(toe * 0.75, rig.B.ankle - 3.2, s * w * 0.8));
+    top.push(fwd(-heel, rig.B.ankle - 1.5, s * w * 0.9));
+    top.push(fwd(toe, rig.B.ankle - 1.4, s * w * 0.85));
   }
   const sole: Local3[] = [];
   for (const s of [-1, 1]) {
-    sole.push(fwd(-heel - 0.4, BODY.ankle - 1.8, s * w * 0.95));
-    sole.push(fwd(toe + 0.4, BODY.ankle - 1.8, s * w * 0.85));
-    sole.push(fwd(-heel - 0.4, BODY.ankle + 0.3, s * w * 0.95));
-    sole.push(fwd(toe + 0.4, BODY.ankle + 0.3, s * w * 0.85));
+    sole.push(fwd(-heel - 0.4, rig.B.ankle - 1.8, s * w * 0.95));
+    sole.push(fwd(toe + 0.4, rig.B.ankle - 1.8, s * w * 0.85));
+    sole.push(fwd(-heel - 0.4, rig.B.ankle + 0.3, s * w * 0.95));
+    sole.push(fwd(toe + 0.4, rig.B.ankle + 0.3, s * w * 0.85));
   }
+  const soft = isDweller(rig);
   return {
-    boot: polyShape(hull(top.map((p) => rig.P(p))), 0.12),
-    sole: polyShape(hull(sole.map((p) => rig.P(p))), 0),
+    boot: polyShape(hull(top.map((p) => rig.P(p))), soft ? 0.6 : 0.12),
+    sole: polyShape(hull(sole.map((p) => rig.P(p))), soft ? 0.35 : 0),
   };
 }
 
@@ -174,13 +277,13 @@ export function paintBoot(ctx: Ctx, rig: Rig, leg: RigLeg, col: number, size = 1
   const A = leg.ankle;
   const at = (d: number, down: number, lat: number): Pt =>
     rig.P({ f: A.f + d * pc + down * ps, u: A.u - down * pc + d * ps, l: A.l + lat });
-  const w = BODY.footW * size;
-  const toe = BODY.footFront * size;
-  const heel = BODY.footBack * size;
+  const w = rig.B.footW * size;
+  const toe = rig.B.footFront * size;
+  const heel = rig.B.footBack * size;
   const seam = shadeOf(col);
   strokeLine(
     ctx,
-    [at(toe * 0.55, BODY.ankle - 3.4, 0), at(toe * 0.62, BODY.ankle - 1.6, w)],
+    [at(toe * 0.55, rig.B.ankle - 3.4, 0), at(toe * 0.62, rig.B.ankle - 1.6, w)],
     seam,
     0.6,
     {
@@ -189,14 +292,14 @@ export function paintBoot(ctx: Ctx, rig: Rig, leg: RigLeg, col: number, size = 1
   );
   strokeLine(
     ctx,
-    [at(toe * 0.55, BODY.ankle - 3.4, 0), at(toe * 0.62, BODY.ankle - 1.6, -w)],
+    [at(toe * 0.55, rig.B.ankle - 3.4, 0), at(toe * 0.62, rig.B.ankle - 1.6, -w)],
     seam,
     0.6,
     {
       clip: boot,
     },
   );
-  strokeLine(ctx, [at(-heel * 0.45, -1, w), at(-heel * 0.45, BODY.ankle - 1.6, w)], seam, 0.6, {
+  strokeLine(ctx, [at(-heel * 0.45, -1, w), at(-heel * 0.45, rig.B.ankle - 1.6, w)], seam, 0.6, {
     clip: boot,
   });
   const lace = mix(col, 0xffffff, 0.3);
@@ -213,15 +316,18 @@ export function paintLeg(ctx: Ctx, rig: Rig, leg: RigLeg): void {
   const d = rig.dims;
   const o = s.outfit;
   const cloth = o.base === 'coveralls' ? o.top : o.layer === 'overalls' ? o.outer : o.bottom;
-  const thigh = limbShape(rig, leg.hip, leg.knee, d.thighR, d.shinR + 0.4);
-  const shin = limbShape(
+  // trousers: full at the seat, narrowing to the knee, falling straight to a slightly wider hem
+  const hem = { ...leg.ankle, u: leg.ankle.u + 1.2 };
+  const thigh = limbTube(
     rig,
+    leg.hip,
     leg.knee,
-    { ...leg.ankle, u: leg.ankle.u + 1 },
-    d.shinR + 0.3,
-    d.shinR + 0.8,
+    hem,
+    [d.thighR * 1.08, d.thighR, d.shinR * 1.05, d.shinR * 1.06, d.shinR * 1.18],
+    [0.35, 0.5],
   );
-  paint(ctx, [thigh, shin], cloth, LIMB);
+  const shin = thigh;
+  paint(ctx, thigh, cloth, SOFT_LIMB);
   // knee crease and a cuff over the boot
   if (s.outfit.base === 'coveralls' && s.outfit.reflective) {
     const k0 = rig.P({ ...leg.knee, u: leg.knee.u - 3 });
@@ -312,27 +418,52 @@ export function handPt(rig: Rig, arm: RigArm): Pt {
 export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
   const d = rig.dims;
   const sl = sleeveOf(rig);
-  // colonist arms are slimmer than the armoured ones, so the clothes read
-  const ar = d.armR * 0.86;
-  const fr = d.foreR * 0.86;
+  const ar = d.armR;
+  const fr = d.foreR;
   const S = rig.P(arm.shoulder);
   const E = rig.P(arm.elbow);
   const H = rig.P(arm.hand);
-  const upper = limbShape(rig, arm.shoulder, arm.elbow, ar + 0.6, fr + 0.2);
-  const fore = limbShape(rig, arm.elbow, arm.hand, fr + 0.2, fr - 0.4);
+  // bare arms: a rounded shoulder, a slim upper arm, a narrow elbow, the forearm swelling then narrowing to
+  // the wrist; sleeves sit a little fuller over them
+  const cloth = sl.fore !== null ? 0.5 : 0;
+  const upper = muscleShape(
+    rig,
+    arm.shoulder,
+    arm.elbow,
+    ar * 1.2 + 0.4,
+    ar + 0.3,
+    fr * 0.9 + cloth,
+    0.3,
+  );
+  const fore = muscleShape(
+    rig,
+    arm.elbow,
+    arm.hand,
+    fr * 0.9 + cloth,
+    fr * 1.02 + cloth,
+    fr * 0.72 + cloth,
+    0.35,
+  );
+  const whole = limbTube(
+    rig,
+    arm.shoulder,
+    arm.elbow,
+    arm.hand,
+    [ar * 1.2 + 0.4, ar + 0.3, fr * 0.9 + cloth, fr * 1.02 + cloth, fr * 0.72 + cloth],
+    [0.3, 0.35],
+  );
+  const skinOpts: PaintOpts = { ...SOFT_LIMB, warm: true };
   if (sl.short) {
-    // a short sleeve over the top half of the upper arm
-    paint(ctx, [upper, fore], rig.spec.skin, { ...LIMB, warm: true });
-    const sleeve = slabShape(
-      S,
-      { x: S.x + (E.x - S.x) * 0.55, y: S.y + (E.y - S.y) * 0.55 },
-      ar + 1.3,
-      ar + 1.1,
+    // a short sleeve over the top half of the upper arm, open and a little flared at the hem
+    paint(ctx, whole, rig.spec.skin, skinOpts);
+    const sleeve = tubeShape(
+      [S, along(S, E, 0.3), along(S, E, 0.58)],
+      [ar * 1.3 + 0.8, ar + 1.2, ar + 1.5],
       0.3,
     );
-    paint(ctx, sleeve, sl.upper, LIMB);
+    paint(ctx, sleeve, sl.upper, SOFT_LIMB);
   } else if (sl.fore !== null) {
-    paint(ctx, [upper, fore], sl.upper, LIMB);
+    paint(ctx, whole, sl.upper, SOFT_LIMB);
     if (sl.cuff !== null)
       paint(ctx, limbBand(E, H, 0.72, 0.94, fr + 1.4), sl.cuff, {
         flat: true,
@@ -340,17 +471,16 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
         clip: fore,
       });
   } else {
-    paint(ctx, fore, rig.spec.skin, { ...LIMB, warm: true });
-    paint(ctx, upper, sl.upper, LIMB);
+    paint(ctx, fore, rig.spec.skin, skinOpts);
+    paint(
+      ctx,
+      muscleShape(rig, arm.shoulder, arm.elbow, ar * 1.2 + 0.9, ar + 0.8, fr + 0.6, 0.3),
+      sl.upper,
+      SOFT_LIMB,
+    );
     if (sl.cuff !== null) {
       // a rolled cuff just above the elbow
-      const band = slabShape(
-        { x: S.x + (E.x - S.x) * 0.78, y: S.y + (E.y - S.y) * 0.78 },
-        { x: S.x + (E.x - S.x) * 1.02, y: S.y + (E.y - S.y) * 1.02 },
-        fr + 1.4,
-        fr + 1.4,
-        0.2,
-      );
+      const band = tubeShape([along(S, E, 0.76), along(S, E, 1.04)], [fr + 1.3, fr + 1.2], 0.25);
       paint(ctx, band, mix(sl.cuff, 0xffffff, 0.12), { k: 0.8, h: 0.6, lw: 0.9 });
     }
   }
@@ -364,8 +494,8 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
 }
 
 /**
- * A big mitten hand: a squared palm with cut corners, a wedge thumb and two finger lines (gloves
- * recolour it). No round blobs: it reads as a hand at every size.
+ * A hand (gloves recolour it). Colonists: a relaxed cartoon hand with the fingers together and the thumb
+ * apart. Soldiers: a squared armoured mitten.
  */
 export function paintHand(ctx: Ctx, rig: Rig, arm: RigArm, col?: number, size = 1): void {
   const d = rig.dims;
@@ -390,24 +520,60 @@ export function paintHand(ctx: Ctx, rig: Rig, arm: RigArm, col?: number, size = 
     x: h.x + (dx * u - dy * v * tside) * r,
     y: h.y + (dy * u + dx * v * tside) * r,
   });
-  const palm = polyShape(
+  const warm = !gloved && col === undefined;
+  const line = shadeOf(c, warm);
+  if (!isDweller(rig)) {
+    // the soldier's armoured glove: a squared mitten with a wedge thumb
+    const palm = polyShape(
+      [
+        P(-0.55, -0.8),
+        P(0.5, -0.92),
+        P(1.05, -0.72),
+        P(1.28, -0.22),
+        P(1.25, 0.32),
+        P(0.98, 0.72),
+        P(0.35, 0.84),
+        P(-0.55, 0.78),
+      ],
+      0,
+    );
+    const thumb = polyShape([P(-0.2, 0.55), P(0.3, 1.28), P(0.72, 1.18), P(0.62, 0.55)], 0);
+    paint(ctx, [palm, thumb], c, { k: 1.1, h: 0.9, warm });
+    strokeLine(ctx, [P(0.78, -0.34), P(1.22, -0.36)], line, 0.6, { clip: palm });
+    strokeLine(ctx, [P(0.78, 0.12), P(1.22, 0.1)], line, 0.6, { clip: palm });
+    return;
+  }
+  // a relaxed cartoon hand: the palm widening from the wrist, fingers held together and curled a little,
+  // the thumb apart on the near side; two finger lines
+  const hand = polyShape(
     [
-      P(-0.55, -0.8),
-      P(0.5, -0.92),
-      P(1.05, -0.72),
-      P(1.28, -0.22),
-      P(1.25, 0.32),
-      P(0.98, 0.72),
-      P(0.35, 0.84),
-      P(-0.55, 0.78),
+      P(-0.35, -0.62),
+      P(0.45, -0.82),
+      P(1.25, -0.84),
+      P(1.95, -0.62),
+      P(2.3, -0.2),
+      P(2.25, 0.28),
+      P(1.85, 0.6),
+      P(1.1, 0.68),
+      P(0.35, 0.66),
+      P(-0.35, 0.55),
     ],
-    0,
+    0.9,
   );
-  const thumb = polyShape([P(-0.2, 0.55), P(0.3, 1.28), P(0.72, 1.18), P(0.62, 0.55)], 0);
-  paint(ctx, [palm, thumb], c, { k: 1.1, h: 0.9, warm: !gloved && col === undefined });
-  const line = shadeOf(c, !gloved && col === undefined);
-  strokeLine(ctx, [P(0.78, -0.34), P(1.22, -0.36)], line, 0.6, { clip: palm });
-  strokeLine(ctx, [P(0.78, 0.12), P(1.22, 0.1)], line, 0.6, { clip: palm });
+  const thumb = tubeShape(
+    [P(0.25, 0.45), P(0.85, 0.95), P(1.35, 1.05)],
+    [0.42 * r, 0.36 * r, 0.3 * r],
+    0.8,
+  );
+  paint(ctx, [hand, thumb], c, { k: 0.75, h: 0.6, warm, lw: 1.05 });
+  strokeLine(ctx, [P(1.3, -0.3), P(1.75, -0.26), P(2.15, -0.12)], line, 0.5, {
+    clip: hand,
+    smooth: true,
+  });
+  strokeLine(ctx, [P(1.3, 0.14), P(1.7, 0.18), P(2.05, 0.3)], line, 0.5, {
+    clip: hand,
+    smooth: true,
+  });
 }
 
 // ------------------------------------------------------------------ the torso and outfits
@@ -438,7 +604,7 @@ function pocket(
 
 /** Pointed shirt collar points either side of the neck. */
 function shirtCollar(ctx: Ctx, rig: Rig, col: number, out = 0.8): void {
-  const T: number = BODY.torso;
+  const T: number = rig.B.torso;
   for (const sgn of [-1, 1]) {
     const p0 = torsoPt(rig, 0, T - 3.5, out);
     const p1 = torsoPt(rig, sgn * 0.7, T + 0.4, out);
@@ -451,7 +617,7 @@ function shirtCollar(ctx: Ctx, rig: Rig, col: number, out = 0.8): void {
 export function paintTorso(ctx: Ctx, rig: Rig): void {
   const s = rig.spec;
   const o = s.outfit;
-  const T: number = BODY.torso;
+  const T: number = rig.B.torso;
   const body = torsoShape(rig, -1.5, T);
   const front = visibleTheta(rig, 0);
   const back = visibleTheta(rig, Math.PI);
@@ -839,7 +1005,7 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
 
 /** A soft scarf wrapped round the neck, the tail hanging on the near side. */
 export function paintScarf(ctx: Ctx, rig: Rig): void {
-  const T: number = BODY.torso;
+  const T: number = rig.B.torso;
   const col = rig.spec.accent;
   paint(ctx, bandShape(rig, T - 3, T + 1.5, 2.4), col, { k: 0.8, h: 0.6 });
   if (visibleTheta(rig, 0.6)) {

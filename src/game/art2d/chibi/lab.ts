@@ -7,7 +7,7 @@
  */
 import { COLONIST_H, COLONIST_W } from '../../colony/art';
 import { colonistVariantSpec, COLONIST_VARIANT_SPECS } from './colonist';
-import { COLONIST_UNIT, paintChibi, solveRig } from './paint';
+import { COLONIST_UNIT, DWELLER, paintChibi, solveRig } from './paint';
 import { POSE_NAMES, makePose, poseAt, type Pose } from './pose';
 import { COLONIST_VIEW, makeColonistSheet, colonistFrameNames, paintColonistFrame } from './sheet';
 import { MOODS, VIEWS, type ChibiSpec } from './types';
@@ -76,7 +76,7 @@ function moodsSection(g: G, y0: number): number {
   const cell = 148;
   const close = (spec: ChibiSpec, view: number | 'front3q', x: number, yy: number): void => {
     crop(g, x, yy, cell - 6, 126, () => {
-      const rig = solveRig(spec, makePose({}), view);
+      const rig = solveRig(spec, makePose({}), view, DWELLER);
       paintChibi(
         g,
         spec,
@@ -236,11 +236,11 @@ function soloSection(
 ): number {
   const spec = { ...colonistVariantSpec(v), ...over };
   g.fillStyle = PANEL;
-  g.fillRect(8, y0, 1500, unit * 100 + 20);
+  g.fillRect(8, y0, 1500, unit * 124 + 20);
   VIEWS.forEach((view, i) => {
-    paintChibi(g, spec, poseAt('idle', 0), view, 150 + i * 280, y0 + unit * 96, unit);
+    paintChibi(g, spec, poseAt('idle', 0), view, 150 + i * 280, y0 + unit * 120, unit);
   });
-  return y0 + unit * 100 + 30;
+  return y0 + unit * 124 + 30;
 }
 
 export function chibiLab(out: HTMLElement, params: URLSearchParams): void {

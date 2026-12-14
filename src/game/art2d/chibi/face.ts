@@ -15,6 +15,7 @@ import {
   circleShape,
   ellipseShape,
   fillFlat,
+  lightOf,
   mix,
   paint,
   polyShape,
@@ -106,7 +107,7 @@ interface MoodLook {
 }
 
 const MOODS: Readonly<Record<Mood, MoodLook>> = {
-  neutral: { browIn: 0, browOut: 0, lid: 0.12, lower: 0, curve: 0.6, open: 0, teeth: false },
+  neutral: { browIn: 0.3, browOut: 0, lid: 0.1, lower: 0.1, curve: 1.5, open: 0, teeth: false },
   happy: { browIn: 0.8, browOut: 0.5, lid: 0.05, lower: 0.45, curve: 2.6, open: 2.6, teeth: true },
   tired: { browIn: -0.2, browOut: -0.8, lid: 0.55, lower: 0.1, curve: -0.4, open: 0, teeth: false },
   angry: {
@@ -118,7 +119,7 @@ const MOODS: Readonly<Record<Mood, MoodLook>> = {
     open: 1.4,
     teeth: true,
   },
-  focused: { browIn: -0.9, browOut: 0, lid: 0.3, lower: 0.1, curve: 0, open: 0, teeth: false },
+  focused: { browIn: -0.9, browOut: 0, lid: 0.3, lower: 0.1, curve: 0.4, open: 0, teeth: false },
   sad: { browIn: 1.6, browOut: -0.6, lid: 0.3, lower: 0, curve: -1.6, open: 0, teeth: false },
   hurt: { browIn: 1.2, browOut: -0.8, lid: 0.85, lower: 0.3, curve: -1.6, open: 1.2, teeth: true },
 };
@@ -141,8 +142,8 @@ function paintEye(
   if (c.k <= 0.3) return;
   // Fallout Shelter eyes: small solid black ovals, set wide
   const style = spec.eyes;
-  const rx = (style === 'wide' ? 1.5 : style === 'narrow' ? 1.15 : 1.3) * c.k;
-  const ry = style === 'wide' ? 2.05 : style === 'narrow' ? 1.5 : 1.8;
+  const rx = (style === 'wide' ? 1.7 : style === 'narrow' ? 1.3 : 1.5) * c.k;
+  const ry = style === 'wide' ? 2.4 : style === 'narrow' ? 1.8 : 2.15;
   const gx = (o.gaze ?? 0.4) * 0.35 * Math.sign(h.v.ca || 1);
   const hurtShut = m === MOODS.hurt && side === -1;
   if (o.blink || hurtShut || m.lid >= 0.95) {
@@ -193,27 +194,39 @@ function paintBrow(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, side: 1 | -1, m: Moo
   strokeLine(ctx, [inner, mid, outer], col, w * Math.max(0.6, mid.k), { smooth: true });
 }
 
-function paintNose(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): void {
-  // one simple hooked line: down the side of the nose and curling back under the tip
-  const top = h.surf(0, NOSE_UP + 3.6);
+function paintNose(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, head: Shape): void {
+  // a rounded cartoon nose: a soft shadow under it, the bulb of the tip outlined on the side turned away
+  // from the camera and curling into the nostril, a highlight on the tip
+  const top = h.surf(0, NOSE_UP + 4.2);
   const tipS = h.surf(0, NOSE_UP);
   if (tipS.nz < 0.1) return;
   const dir = h.v.ca >= 0 ? 1 : -1;
-  const len = spec.nose === 'long' ? 3 : spec.nose === 'round' ? 2.4 : 1.9;
-  const w = spec.nose === 'round' ? 1.9 : 1.5;
-  const tip = { x: tipS.x + dir * len, y: tipS.y + 0.4 };
+  const len = spec.nose === 'long' ? 3.2 : spec.nose === 'round' ? 2.6 : 2.1;
+  const w = spec.nose === 'round' ? 2.4 : 1.9;
+  const tip = { x: tipS.x + dir * len, y: tipS.y + 0.6 };
+  const shade = shadeOf(spec.skin, true);
+  fillFlat(ctx, ellipseShape(tip.x - dir * w * 0.7, tip.y + 2.1, w * 1.5, 1.1), shade, head, 0.55);
+  fillFlat(ctx, ellipseShape(tip.x - dir * w * 1.3, tip.y - 0.4, w * 0.9, 1.9), shade, head, 0.3);
   strokeLine(
     ctx,
     [
-      { x: top.x + dir * 0.6, y: top.y },
-      { x: tip.x - dir * 0.2, y: tip.y - 1.6 },
-      { x: tip.x, y: tip.y },
-      { x: tip.x - dir * w, y: tip.y + 0.9 },
-      { x: tip.x - dir * w * 1.7, y: tip.y + 0.3 },
+      { x: top.x + dir * 0.7, y: top.y },
+      { x: tip.x - dir * 0.1, y: tip.y - 2 },
+      { x: tip.x + dir * 0.2, y: tip.y },
+      { x: tip.x - dir * w * 0.6, y: tip.y + 1.3 },
+      { x: tip.x - dir * w * 1.5, y: tip.y + 0.9 },
+      { x: tip.x - dir * w * 1.9, y: tip.y + 0.1 },
     ],
-    mix(INK, spec.skin, 0.15),
-    0.9,
+    mix(INK, spec.skin, 0.2),
+    0.85,
     { smooth: true },
+  );
+  fillFlat(
+    ctx,
+    ellipseShape(tip.x - dir * w * 0.7, tip.y - 0.8, 0.8, 0.55),
+    lightOf(spec.skin),
+    head,
+    0.8,
   );
 }
 
@@ -243,8 +256,41 @@ function paintMouth(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, m: MoodLook): void 
     }
     return;
   }
-  // a closed mouth: one confident line, a short lower-lip shade
+  // a closed mouth: one confident line, tucked in at the corners when it smiles, a lower lip below it and
+  // a small crease above the chin
   strokeLine(ctx, [l, c, r], lip, 1.05, { smooth: true });
+  const shade = shadeOf(spec.skin, true);
+  if (m.curve > 0.8) {
+    // the corners dimple in a little
+    for (const [p, sgn] of [
+      [l, -1],
+      [r, 1],
+    ] as const) {
+      if (p.k < 0.45) continue;
+      strokeLine(
+        ctx,
+        [
+          { x: p.x - sgn * 0.5, y: p.y - 0.9 },
+          { x: p.x + sgn * 0.35, y: p.y - 0.3 },
+        ],
+        lip,
+        0.55,
+      );
+    }
+  }
+  const lo = fp(h, 0, MOUTH_UP - 2.6 - Math.max(0, m.curve) * 0.3);
+  if (lo.k > 0.4)
+    strokeLine(
+      ctx,
+      [
+        { x: lo.x - 1.6, y: lo.y },
+        { x: lo.x, y: lo.y + 0.5 },
+        { x: lo.x + 1.6, y: lo.y },
+      ],
+      shade,
+      0.7,
+      { smooth: true },
+    );
 }
 
 function paintFacialHair(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, head: Shape): void {
@@ -393,6 +439,19 @@ export function paintFace(
       { smooth: true },
     );
   }
+  // a warm flush on the cheeks, and smile creases from the nose round the mouth when the face smiles
+  for (const side of [1, -1] as const) {
+    const p = fp(h, side * 7.4, -7.6);
+    if (p.k > 0.4) fillFlat(ctx, ellipseShape(p.x, p.y, 2.6 * p.k, 1.5), 0xe06a5a, undefined, 0.16);
+  }
+  if (MOODS[mood].curve > 2) {
+    for (const side of [1, -1] as const) {
+      const a = fp(h, side * 4.6, NOSE_UP - 1);
+      const b = fp(h, side * 6.4, MOUTH_UP + 0.6);
+      if (b.k > 0.5)
+        strokeLine(ctx, [a, b], shadeOf(spec.skin, true), 0.6, { smooth: true, alpha: 0.7 });
+    }
+  }
   if (mood === 'tired') {
     for (const side of [1, -1] as const) {
       const e = fp(h, side * EYE_LAT, EYE_UP - 3.6);
@@ -405,7 +464,7 @@ export function paintFace(
   paintFacialHair(ctx, h, spec, head);
   for (const side of [1, -1] as const) paintEye(ctx, h, spec, side, m, o);
   for (const side of [1, -1] as const) paintBrow(ctx, h, spec, side, m);
-  paintNose(ctx, h, spec);
+  paintNose(ctx, h, spec, head);
   paintMouth(ctx, h, spec, m);
   if (mood === 'hurt') {
     // a sticking plaster on the forehead

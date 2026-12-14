@@ -90,6 +90,83 @@ export const BODY = {
   footW: 6.2,
 } as const;
 
+export type BodyDims = { readonly [K in keyof typeof BODY]: number };
+
+/**
+ * The colonists' skeleton: Fallout Shelter dweller proportions rather than the stocky soldier's. The head is
+ * about three eighths of the height, with a real torso with a waist, long legs, long slim arms whose hands hang
+ * at the top of the thigh, and small feet.
+ */
+export const DWELLER_BODY: BodyDims = {
+  torso: 30,
+  thigh: 16.5,
+  shin: 15.5,
+  ankle: 3.6,
+  upperArm: 14,
+  foreArm: 13,
+  shoulderDrop: 3.6,
+  footBack: 3.2,
+  footFront: 8.4,
+  footW: 4.2,
+};
+
+/**
+ * The soldiers' skeleton: taller than the old stocky chibi so a squad stands with the colonists as one family,
+ * but heavier set (a longer torso for the armour, sturdier limbs, bigger boots) than a dweller.
+ */
+export const SOLDIER_BODY: BodyDims = {
+  torso: 28,
+  thigh: 14.5,
+  shin: 13.5,
+  ankle: 5,
+  upperArm: 12.5,
+  foreArm: 11.5,
+  shoulderDrop: 4,
+  footBack: 4.4,
+  footFront: 9.6,
+  footW: 5.6,
+};
+
+/** Dweller builds: slim limbs that taper at the joints, a narrow waist, shoulders about a head wide. */
+export const DWELLER_BUILDS: Readonly<Record<Build, BuildDims>> = {
+  slim: {
+    Ws: 12,
+    Ww: 8.4,
+    Wh: 10,
+    depth: 0.64,
+    armR: 3,
+    foreR: 2.7,
+    thighR: 4.6,
+    shinR: 3.7,
+    hipSep: 5,
+    handR: 3.5,
+  },
+  average: {
+    Ws: 13.6,
+    Ww: 10,
+    Wh: 11.2,
+    depth: 0.66,
+    armR: 3.4,
+    foreR: 3,
+    thighR: 5.1,
+    shinR: 4.1,
+    hipSep: 5.6,
+    handR: 3.8,
+  },
+  sturdy: {
+    Ws: 15.6,
+    Ww: 13.2,
+    Wh: 13.2,
+    depth: 0.74,
+    armR: 4,
+    foreR: 3.6,
+    thighR: 5.9,
+    shinR: 4.7,
+    hipSep: 6.4,
+    handR: 4.2,
+  },
+};
+
 /** Skull ellipsoid semi-axes (rig units) and the head centre's height above the neck base. */
 export const HEAD = { Rf: 15, Ru: 19.5, Rl: 15.2, chin: 3, lift: 15.5 } as const;
 
@@ -113,6 +190,11 @@ export interface RigOptions {
   headLift?: number;
   /** Head size (default HEAD, a tall oval). */
   head?: HeadDims;
+  /** Skeleton lengths and builds (default BODY and BUILDS, the stocky soldier). */
+  body?: BodyDims;
+  builds?: Readonly<Record<Build, BuildDims>>;
+  /** Smooth cartoon anatomy (colonists) rather than hard armour shapes (soldiers). */
+  soft?: boolean;
 }
 
 /** An elliptical cross-section of the torso at a height (centre, depth and lateral half-axes). */
@@ -179,6 +261,10 @@ export interface Rig {
   pose: Pose;
   v: View3;
   dims: BuildDims;
+  /** The skeleton lengths of this figure. */
+  B: BodyDims;
+  /** Smooth cartoon anatomy (colonists) rather than hard armour shapes (soldiers). */
+  soft: boolean;
   P(p: Local3, pitch?: number): Pt3;
   spine(h: number): Local3;
   /** Torso cross-section at spine height h (0 = pelvis, BODY.torso = top of the shoulders). */
@@ -193,8 +279,8 @@ export interface Rig {
 const sinCos = (ang: number): { s: number; c: number } => ({ s: Math.sin(ang), c: Math.cos(ang) });
 
 /** Torso half-width at spine height h: hips, a little waist, a broad chest and rounded shoulders. */
-export function torsoWidth(d: BuildDims, h: number): number {
-  const t = clamp(h / BODY.torso, 0, 1);
+export function torsoWidth(d: BuildDims, h: number, torso: number = BODY.torso): number {
+  const t = clamp(h / torso, 0, 1);
   const keys: ReadonlyArray<readonly [number, number]> = [
     [0, d.Wh * 0.92],
     [0.14, d.Wh],
@@ -309,7 +395,8 @@ export function solveRig(
 ): Rig {
   const v = viewOf(view);
   const hv = headViewOf(v, opts.headTurnMax ?? HEAD_TURN_MAX);
-  const dims = BUILDS[spec.build];
+  const B = opts.body ?? BODY;
+  const dims = (opts.builds ?? BUILDS)[spec.build];
   const P = (p: Local3, pitch = PITCH_BODY): Pt3 => project(v, p, pitch);
 
   // Legs relative to the pelvis; then the lowest sole is grounded at u = 0.
@@ -318,17 +405,14 @@ export function solveRig(
     const side: 1 | -1 = i === 0 ? 1 : -1;
     const l = side * dims.hipSep;
     const t = sinCos(lp.hip);
-    const knee: Local3 = { f: BODY.thigh * t.s, u: -BODY.thigh * t.c, l };
+    const knee: Local3 = { f: B.thigh * t.s, u: -B.thigh * t.c, l };
     const shinAng = lp.hip - lp.knee;
     const sh = sinCos(shinAng);
-    const ankle: Local3 = { f: knee.f + BODY.shin * sh.s, u: knee.u - BODY.shin * sh.c, l };
+    const ankle: Local3 = { f: knee.f + B.shin * sh.s, u: knee.u - B.shin * sh.c, l };
     const pitch = footPitch(shinAng);
     const pc = Math.cos(pitch);
     const ps = Math.sin(pitch);
-    const sole = Math.min(
-      -BODY.footFront * ps - BODY.ankle * pc,
-      BODY.footBack * ps - BODY.ankle * pc,
-    );
+    const sole = Math.min(-B.footFront * ps - B.ankle * pc, B.footBack * ps - B.ankle * pc);
     return { side, knee, ankle, pitch, thighAng: lp.hip, shinAng, soleU: ankle.u + sole };
   });
   const pelvisU = -Math.min(legRel[0]!.soleU, legRel[1]!.soleU) + pose.rise;
@@ -347,16 +431,16 @@ export function solveRig(
   const lift = 0.8 * pose.breath;
   const spine = (h: number): Local3 => ({
     f: pelvisF + h * lean.s,
-    u: pelvisU + h * lean.c + (h > BODY.torso * 0.4 ? lift * (h / BODY.torso) : 0),
+    u: pelvisU + h * lean.c + (h > B.torso * 0.4 ? lift * (h / B.torso) : 0),
     l: 0,
   });
   const ring = (h: number, grow = 0): Ring => {
-    const chest = h > BODY.torso * 0.4 ? 1 + 0.03 * pose.breath : 1;
-    const W = (torsoWidth(dims, h) + grow) * chest;
+    const chest = h > B.torso * 0.4 ? 1 + 0.03 * pose.breath : 1;
+    const W = (torsoWidth(dims, h, B.torso) + grow) * chest;
     return { c: spine(h), D: W * dims.depth + (grow > 0 ? grow * 0.3 : 0), W };
   };
 
-  const shoulderH = BODY.torso - BODY.shoulderDrop;
+  const shoulderH = B.torso - B.shoulderDrop;
   const sp = spine(shoulderH);
   const shW = dims.Ws - dims.armR * 0.35;
   const arms = ([0, 1] as const).map((i) => {
@@ -366,16 +450,16 @@ export function solveRig(
     const a1 = sinCos(ap.sh);
     const abd = Math.sin(ap.abd);
     const elbow: Local3 = {
-      f: shoulder.f + BODY.upperArm * a1.s,
-      u: shoulder.u - BODY.upperArm * a1.c,
-      l: shoulder.l + side * BODY.upperArm * abd,
+      f: shoulder.f + B.upperArm * a1.s,
+      u: shoulder.u - B.upperArm * a1.c,
+      l: shoulder.l + side * B.upperArm * abd,
     };
     const foreAng = ap.sh + ap.el;
     const a2 = sinCos(foreAng);
     const hand: Local3 = {
-      f: elbow.f + BODY.foreArm * a2.s,
-      u: elbow.u - BODY.foreArm * a2.c,
-      l: elbow.l + side * BODY.foreArm * abd * 0.5,
+      f: elbow.f + B.foreArm * a2.s,
+      u: elbow.u - B.foreArm * a2.c,
+      l: elbow.l + side * B.foreArm * abd * 0.5,
     };
     return { side, shoulder, elbow, hand, upperAng: ap.sh, foreAng } satisfies RigArm;
   }) as unknown as readonly [RigArm, RigArm];
@@ -384,7 +468,7 @@ export function solveRig(
   const hA = pose.lean * 0.4 + pose.headTilt * 0.6;
   const dimsH = opts.head ?? HEAD;
   const headLift = dimsH.lift + (opts.headLift ?? 0);
-  const neck = spine(BODY.torso);
+  const neck = spine(B.torso);
   const hc: Local3 = {
     f: neck.f + headLift * Math.sin(hA) + 1,
     u: neck.u + headLift * Math.cos(hA),
@@ -395,7 +479,7 @@ export function solveRig(
   const nod = pose.headTilt * 2 * Math.abs(hv.sa);
   const head = makeHead({ x: hp.x, y: hp.y + nod }, rot, hv, spec.jaw, dimsH);
 
-  return { spec, pose, v, dims, P, spine, ring, legs, arms, head, neck };
+  return { spec, pose, v, dims, B, soft: !!opts.soft, P, spine, ring, legs, arms, head, neck };
 }
 
 /** Projected point of a ring at angle theta (0 = front of the body, PI / 2 = the figure's right). */

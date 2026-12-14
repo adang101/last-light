@@ -31,7 +31,7 @@ import { bakeRoomImage } from './bakeRoom';
 import { bakeScaffold } from './scaffold';
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 11;
+export const COLONY_ART_VERSION = 12;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {

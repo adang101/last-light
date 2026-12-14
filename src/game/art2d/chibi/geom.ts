@@ -1,7 +1,7 @@
 /**
  * Canvas 2D drawing primitives of the chibi kit: colour maths, path "shapes" and `paint`, which fills a
- * shape (or a union of shapes) with the kit's look: a dark outline, a flat fill, one shade crescent on the
- * lower right and one highlight crescent on the upper left (light comes from the upper left).
+ * shape (or a union of shapes) with the kit's look: a dark outline, a flat fill, a soft stepped shade ramp
+ * towards the lower right edge and a lighter highlight ramp towards the upper left (light from the upper left).
  * Pure Canvas 2D: works with HTMLCanvasElement and OffscreenCanvas contexts.
  */
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -146,6 +146,56 @@ export function slabShape(a: Pt, b: Pt, r0: number, r1: number, cut = 0.45): Sha
   );
 }
 
+/**
+ * A smooth tapering tube through `pts` with a radius per point (an anatomical limb: muscle swells, narrow
+ * joints), with rounded ends. Smoothed with Catmull-Rom, so it reads as a drawn limb, not a capsule.
+ */
+export function tubeShape(pts: readonly Pt[], radii: readonly number[], capK = 0.75): Shape {
+  const n = pts.length;
+  if (n < 2) return circleShape(pts[0]?.x ?? 0, pts[0]?.y ?? 0, radii[0] ?? 1);
+  const tan: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)]!;
+    const b = pts[Math.min(n - 1, i + 1)]!;
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 1e-4) {
+      dx = 0;
+      dy = 1;
+    } else {
+      dx /= d;
+      dy /= d;
+    }
+    tan.push({ x: dx, y: dy });
+  }
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i]!;
+    const t = tan[i]!;
+    const r = radii[i]!;
+    left.push({ x: p.x - t.y * r, y: p.y + t.x * r });
+    right.push({ x: p.x + t.y * r, y: p.y - t.x * r });
+  }
+  const cap = (p: Pt, t: Pt, r: number, sgn: number): Pt[] => {
+    // three points round the end, bulging along the tangent
+    const out: Pt[] = [];
+    for (const a of [-0.55, 0, 0.55]) {
+      const c = Math.cos(a * Math.PI * 0.5);
+      const s = Math.sin(a * Math.PI * 0.5);
+      // direction = tangent * sgn rotated by a
+      const dx = (t.x * c - t.y * s) * sgn;
+      const dy = (t.y * c + t.x * s) * sgn;
+      out.push({ x: p.x + dx * r * capK, y: p.y + dy * r * capK });
+    }
+    return out;
+  };
+  const start = cap(pts[0]!, tan[0]!, radii[0]!, -1);
+  const end = cap(pts[n - 1]!, tan[n - 1]!, radii[n - 1]!, 1);
+  return polyShape([...left, ...end.reverse(), ...right.reverse(), ...start.reverse()], 1);
+}
+
 /** A regular polygon (n sides) centred at (x, y): the kit's angular stand-in for a small circle. */
 export function ngonShape(x: number, y: number, r: number, n = 6, rot = 0, sy = 1): Shape {
   const pts: Pt[] = [];
@@ -229,6 +279,12 @@ export interface PaintOpts {
   noHi?: boolean;
 }
 
+/** Offsets (as multiples of the shade / highlight offset) and opacity of the soft shading steps. */
+const SHADE_STEPS = [0.45, 0.9, 1.5, 2.3] as const;
+const SHADE_ALPHA = 0.3;
+const HI_STEPS = [0.5, 1.1] as const;
+const HI_ALPHA = 0.45;
+
 function begin(c: Ctx, shapes: readonly Shape[], dx = 0, dy = 0): void {
   c.beginPath();
   for (const s of shapes) s(c, dx, dy);
@@ -270,29 +326,24 @@ export function paint(
   if (!o.flat) {
     const shade = o.shade ?? shadeOf(base, o.warm);
     const hi = o.hi ?? lightOf(base);
-    for (const s of list) {
+    // a soft, toon-shaded ramp: the shade builds up in steps towards the lower right edge (the form turning
+    // away from the light), the highlight in fewer, lighter steps towards the upper left
+    const band = (s: Shape, ox: number, oy: number, col: number, alpha: number): void => {
       c.save();
       begin(c, [s]);
       c.clip();
       c.beginPath();
       c.rect(-BIG, -BIG, BIG * 2, BIG * 2);
-      s(c, -k, -k * 0.85);
+      s(c, ox, oy);
       c.clip('evenodd');
-      c.fillStyle = css(shade);
+      c.globalAlpha = alpha;
+      c.fillStyle = css(col);
       c.fillRect(-BIG, -BIG, BIG * 2, BIG * 2);
       c.restore();
-      if (!o.noHi) {
-        c.save();
-        begin(c, [s]);
-        c.clip();
-        c.beginPath();
-        c.rect(-BIG, -BIG, BIG * 2, BIG * 2);
-        s(c, h, h * 0.85);
-        c.clip('evenodd');
-        c.fillStyle = css(hi);
-        c.fillRect(-BIG, -BIG, BIG * 2, BIG * 2);
-        c.restore();
-      }
+    };
+    for (const s of list) {
+      for (const t of SHADE_STEPS) band(s, -k * t, -k * t * 0.85, shade, SHADE_ALPHA);
+      if (!o.noHi) for (const t of HI_STEPS) band(s, h * t, h * t * 0.85, hi, HI_ALPHA);
     }
   }
   c.restore();
