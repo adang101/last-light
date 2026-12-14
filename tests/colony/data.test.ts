@@ -28,6 +28,24 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.max_layers': true,
   'colony.error.nothing_to_collect': true,
   'colony.error.storage_full': true,
+  'colony.error.eden_unknown_settlement': true,
+  'colony.error.eden_bad_hex': true,
+  'colony.error.eden_not_revealed': true,
+  'colony.error.eden_first_landing': true,
+  'colony.error.eden_hex_blocked': true,
+  'colony.error.eden_too_close': true,
+  'colony.error.eden_max_settlements': true,
+  'colony.error.eden_not_workable': true,
+  'colony.error.eden_work_limit': true,
+  'colony.error.eden_outside_border': true,
+  'colony.error.eden_improved': true,
+  'colony.error.eden_terrain': true,
+  'colony.error.eden_no_pop': true,
+  'colony.error.eden_job_busy': true,
+  'colony.error.eden_away': true,
+  'colony.error.eden_queued': true,
+  'colony.error.eden_not_on_eden': true,
+  'colony.error.eden_not_queued': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -42,6 +60,10 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   strike_end: true,
   cryo_gift: true,
   collected: true,
+  eden_hungry: true,
+  eden_fed: true,
+  improve_done: true,
+  shuttle_run: true,
 };
 
 describe('colony data and locale keys', () => {

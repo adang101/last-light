@@ -2,7 +2,9 @@
  * The colony simulation: fixed one-minute steps, deterministic, pure. `simulate(s, a)` then
  * `simulate(result, b)` equals `simulate(s, b)` because every step depends only on the state it starts from.
  *
- * Step order (bible: colony rules): 1 construction and dig, 2 power, 3 production, 4 upkeep, 5 morale, 6 cryo.
+ * Step order (bible: colony rules): 1 construction and dig, 2 power, 3 production, 4 upkeep, 5 morale, 6 cryo,
+ * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts). Colonists living on Eden are not
+ * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
 import {
@@ -23,6 +25,8 @@ import {
   STEP_MINUTES,
   TRAY_HOURS,
 } from '../../data/colony/balance';
+import { edenIndex, housingOf, settlementPops } from '../eden/rules';
+import { stepEden } from '../eden/sim';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
 import type { RoomRt } from './core';
 import { mergeFinished } from './merge';
@@ -46,9 +50,13 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
   const steps = Math.floor(Math.min(span, MAX_OFFLINE_MINUTES) / STEP_MINUTES);
   const stepHours = STEP_MINUTES / HOUR;
   const drift = MORALE_DRIFT_PER_HOUR * stepHours;
-  // Rations eaten by minute m in total: floor(m x colonists x rate / 60), whole and clock-independent.
+  // Rations eaten by minute m in total: floor(m x ship colonists x rate / 60), whole and clock-independent.
+  // Colonists on Eden eat from their settlement's stockpile instead.
+  const shipPopulation = (): number => s.colonists.filter((c) => c.settlementId === null).length;
+  let shipPop = shipPopulation();
   const eatenBy = (minute: number): number =>
-    Math.floor((minute * s.colonists.length * RATIONS_PER_COLONIST_HOUR) / HOUR);
+    Math.floor((minute * shipPop * RATIONS_PER_COLONIST_HOUR) / HOUR);
+  const index = edenIndex(s.eden);
 
   let rts: RoomRt[] = buildRuntime(s);
   let beds = bedCount(s.rooms);
@@ -157,11 +165,26 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       }
     }
     const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
+    // A colonist on Eden takes hunger and housing from their settlement; the ship's Mess Hall and beds do not reach.
+    const homes = new Map<string, { base: number; bed: boolean }>();
+    if (s.eden.settlements.length > 0) {
+      const pops = settlementPops(s.colonists);
+      for (const home of s.eden.settlements) {
+        homes.set(home.id, {
+          base: MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED),
+          bed: (pops.get(home.id) ?? 0) <= housingOf(s.eden, home),
+        });
+      }
+    }
+    let shipSeat = 0;
     for (let i = 0; i < s.colonists.length; i++) {
       const c = s.colonists[i]!;
+      const home = c.settlementId === null ? undefined : homes.get(c.settlementId);
+      const colonistBase = home ? home.base : base;
+      const bed = home ? home.bed : shipSeat++ < beds;
       const target = Math.min(
         MORALE_MAX,
-        Math.max(0, base + (i < beds ? MORALE_BED : MORALE_NO_BED)),
+        Math.max(0, colonistBase + (bed ? MORALE_BED : MORALE_NO_BED)),
       );
       if (c.morale < target) c.morale = Math.min(target, c.morale + drift);
       else if (c.morale > target) c.morale = Math.max(target, c.morale - drift);
@@ -181,6 +204,13 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
         s.resources.cryo += amount;
         events.push({ type: 'cryo_gift', minute: now, amount });
       }
+    }
+
+    // 7. Eden. A shuttle run can move colonists, which changes what the ship eats: the running total of rations
+    // eaten is then restarted from the new crew size (the same restart each call makes when it begins).
+    if (stepEden(s, now, events, index)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
     }
   }
 

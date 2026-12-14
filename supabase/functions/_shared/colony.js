@@ -10,7 +10,7 @@ var SKILL_IDS = [
 ];
 
 // src/data/colony/balance.ts
-var COLONY_VERSION = 1;
+var COLONY_VERSION = 2;
 var GRID_WIDTH = 10;
 var MAX_LAYERS = 6;
 var START_LAYERS_OPEN = 2;
@@ -61,6 +61,47 @@ var START_ROOMS = [
   ["hydroponics", 1, 3, 1]
 ];
 
+// src/data/eden/balance.ts
+var MAP_RADIUS = 3;
+var MAP_EXTRA_HEXES = 3;
+var EDEN_SEED_SALT = 249483749;
+var TERRAIN_MIX = [
+  ["canyon", 18],
+  ["mountains", 6],
+  ["forest", 4],
+  ["glass", 4],
+  ["ash", 3]
+];
+var RIVER_FLATS_PER_SIDE = 2;
+var FEATURE_MIN_DISTANCE = 2;
+var FEATURE_COUNTS = [
+  ["foundry", 1],
+  ["stronghold", 1],
+  ["relay", 1],
+  ["dampener", 1],
+  ["ruin", 2]
+];
+var FAR_FEATURES = ["foundry", "stronghold"];
+var FAR_FEATURE_DISTANCE = 3;
+var START_REVEAL_RADIUS = 1;
+var SETTLEMENT_SIGHT_BONUS = 1;
+var SENSOR_MAST_SIGHT = 3;
+var MAX_SETTLEMENTS = 3;
+var SETTLEMENT_MIN_DISTANCE = 3;
+var FOUND_COST_ALLOYS = 300;
+var BORDER_STEPS = [
+  { radius: 2, minPop: 6, minAgeMinutes: 24 * 60 },
+  { radius: 3, minPop: 12, minAgeMinutes: 72 * 60 }
+];
+var COLONISTS_PER_WORKED_HEX = 2;
+var HOUSING_BASE = 12;
+var HOUSING_MAX = 30;
+var STOCKPILE_CAP = 600;
+var EDEN_RATIONS_PER_COLONIST_HOUR = 1;
+var IMPROVE_FAST_SKILL = 7;
+var IMPROVE_FAST_SPEED = 1.5;
+var SHUTTLE_PERIOD_MINUTES = 180;
+
 // src/shared/rng.ts
 var Rng = class {
   state;
@@ -104,6 +145,117 @@ var Rng = class {
     this.state = state >>> 0;
   }
 };
+
+// src/shared/eden/hex.ts
+var HEX_DIRECTIONS = [
+  { q: 1, r: 0 },
+  { q: 1, r: -1 },
+  { q: 0, r: -1 },
+  { q: -1, r: 0 },
+  { q: -1, r: 1 },
+  { q: 0, r: 1 }
+];
+var hex = (q, r) => ({ q: q + 0, r: r + 0 });
+var hexKey = (q, r) => `${q + 0},${r + 0}`;
+function parseHexKey(key) {
+  if (typeof key !== "string") return null;
+  const m = /^(-?\d+),(-?\d+)$/.exec(key);
+  if (!m) return null;
+  const a = hex(Number(m[1]), Number(m[2]));
+  return hexKey(a.q, a.r) === key ? a : null;
+}
+function hexDistance(a, b) {
+  const dq = a.q - b.q;
+  const dr = a.r - b.r;
+  return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
+}
+function neighbours(a) {
+  return HEX_DIRECTIONS.map((d) => hex(a.q + d.q, a.r + d.r));
+}
+function ring(centre, radius) {
+  if (radius <= 0) return [hex(centre.q, centre.r)];
+  const out = [];
+  let cur = hex(centre.q + HEX_DIRECTIONS[4].q * radius, centre.r + HEX_DIRECTIONS[4].r * radius);
+  for (let side = 0; side < 6; side++) {
+    for (let i = 0; i < radius; i++) {
+      out.push(cur);
+      const d = HEX_DIRECTIONS[side];
+      cur = hex(cur.q + d.q, cur.r + d.r);
+    }
+  }
+  return out;
+}
+function range(centre, radius) {
+  const out = [];
+  for (let k = 0; k <= radius; k++) out.push(...ring(centre, k));
+  return out;
+}
+
+// src/shared/eden/generate.ts
+var LANDING = hex(0, 0);
+function nextShuttleRun(minute) {
+  return (Math.floor(minute / SHUTTLE_PERIOD_MINUTES) + 1) * SHUTTLE_PERIOD_MINUTES;
+}
+function regionOf(rng) {
+  const cells = range(LANDING, MAP_RADIUS);
+  const outer = ring(LANDING, MAP_RADIUS + 1);
+  const side = rng.int(0, 5);
+  const perSide = outer.length / 6;
+  const first = 1 + Math.floor((perSide - 1 - MAP_EXTRA_HEXES) / 2);
+  for (let i = 0; i < MAP_EXTRA_HEXES; i++) {
+    cells.push(outer[(side * perSide + first + i) % outer.length]);
+  }
+  return cells.sort((a, b) => a.q - b.q || a.r - b.r);
+}
+function generateEden(seed, minute) {
+  const rng = new Rng((seed ^ EDEN_SEED_SALT) >>> 0);
+  const cells = regionOf(rng);
+  const dir = HEX_DIRECTIONS[rng.int(0, 2)];
+  const riverKeys = /* @__PURE__ */ new Set();
+  const flatKeys = /* @__PURE__ */ new Set([hexKey(0, 0)]);
+  for (let k = -MAP_RADIUS; k <= MAP_RADIUS; k++) {
+    const key = hexKey(dir.q * k, dir.r * k);
+    riverKeys.add(key);
+    if (Math.abs(k) <= RIVER_FLATS_PER_SIDE) flatKeys.add(key);
+  }
+  const mix = [];
+  for (const [terrain, count] of TERRAIN_MIX) for (let i = 0; i < count; i++) mix.push(terrain);
+  const shuffled = rng.shuffle(mix);
+  let next = 0;
+  const hexes = cells.map((c) => {
+    const key = hexKey(c.q, c.r);
+    const terrain = flatKeys.has(key) ? "flats" : shuffled[next++];
+    return {
+      q: c.q,
+      r: c.r,
+      terrain,
+      river: riverKeys.has(key),
+      revealed: hexDistance(c, LANDING) <= START_REVEAL_RADIUS
+    };
+  });
+  const free = (h) => h.feature === void 0 && !(h.river && h.terrain === "flats");
+  const place = (feature, exactly) => {
+    const candidates = hexes.filter((h) => {
+      const d = hexDistance(h, LANDING);
+      return free(h) && d >= FEATURE_MIN_DISTANCE && (exactly === void 0 || d === exactly);
+    });
+    rng.pick(candidates).feature = feature;
+  };
+  for (const [feature, count] of FEATURE_COUNTS) {
+    if (!FAR_FEATURES.includes(feature)) continue;
+    for (let i = 0; i < count; i++) place(feature, FAR_FEATURE_DISTANCE);
+  }
+  for (const [feature, count] of FEATURE_COUNTS) {
+    if (FAR_FEATURES.includes(feature)) continue;
+    for (let i = 0; i < count; i++) place(feature);
+  }
+  return {
+    hexes,
+    landing: hexKey(0, 0),
+    settlements: [],
+    shuttle: { nextRun: nextShuttleRun(minute), down: [], bound: {}, up: [] }
+  };
+}
 
 // src/data/colony/rooms.ts
 var room = (def) => ({
@@ -291,7 +443,8 @@ function generateColonists(rng, count, idStart) {
       morale: MORALE_START,
       roomId: null,
       building: false,
-      locked: false
+      locked: false,
+      settlementId: null
     });
   }
   if (count >= ROSTER_GUARANTEE_SIZE) {
@@ -393,8 +546,9 @@ function priorityRooms(s) {
 function autoAssignColonists(s) {
   const rooms = priorityRooms(s);
   const underConstruction = new Set(s.rooms.filter((r) => r.construction).map((r) => r.id));
+  const waiting = new Set(s.eden.shuttle.down);
   const pool = s.colonists.filter(
-    (c) => !c.locked && !c.building && !(c.roomId !== null && underConstruction.has(c.roomId))
+    (c) => !c.locked && !c.building && c.settlementId === null && !waiting.has(c.id) && !(c.roomId !== null && underConstruction.has(c.roomId))
   );
   const inPool = new Set(pool.map((c) => c.id));
   const order = new Map(s.colonists.map((c, i) => [c.id, i]));
@@ -443,7 +597,19 @@ function autoAssignColonists(s) {
 }
 
 // src/shared/colony/migrate.ts
-var MIGRATIONS = {};
+var MIGRATIONS = {
+  /** v1 -> v2 (M3b1): add Eden (generated from the seed, its shuttle scheduled from the save's minute) and `settlementId`. */
+  1: (save) => {
+    const seed = typeof save.seed === "number" ? save.seed : 0;
+    const minute = typeof save.minute === "number" ? save.minute : 0;
+    const colonists = Array.isArray(save.colonists) ? save.colonists : [];
+    return {
+      ...save,
+      colonists: colonists.map((c) => ({ ...c, settlementId: null })),
+      eden: generateEden(seed, minute)
+    };
+  }
+};
 function migrateColony(raw, migrations = MIGRATIONS, target = COLONY_VERSION) {
   let save = typeof raw === "string" ? JSON.parse(raw) : raw;
   if (!save || typeof save !== "object" || Array.isArray(save)) {
@@ -493,7 +659,9 @@ function createColony(seed, minute) {
     rooms,
     layersOpen: START_LAYERS_OPEN,
     hungry: false,
-    nextId
+    nextId,
+    eden: generateEden(seed, minute)
+    // its own generator: `rng` above is never used for the map
   };
   autoAssignColonists(state);
   return state;
@@ -504,12 +672,35 @@ function cloneColonist(c) {
 function cloneRoom(r) {
   return r.construction ? { ...r, construction: { ...r.construction } } : { ...r };
 }
+function cloneEden(e) {
+  return {
+    hexes: e.hexes.map((h) => ({ ...h })),
+    landing: e.landing,
+    settlements: e.settlements.map((st) => {
+      const copy = {
+        ...st,
+        worked: [...st.worked],
+        stockpile: { ...st.stockpile }
+      };
+      if (st.job) copy.job = { ...st.job };
+      else delete copy.job;
+      return copy;
+    }),
+    shuttle: {
+      nextRun: e.shuttle.nextRun,
+      down: [...e.shuttle.down],
+      bound: { ...e.shuttle.bound },
+      up: [...e.shuttle.up]
+    }
+  };
+}
 function cloneState(s) {
   const out = {
     ...s,
     resources: { ...s.resources },
     colonists: s.colonists.map(cloneColonist),
-    rooms: s.rooms.map(cloneRoom)
+    rooms: s.rooms.map(cloneRoom),
+    eden: cloneEden(s.eden)
   };
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;
@@ -553,6 +744,343 @@ function powerStatus(state) {
   return powerOfRuntime(buildRuntime(state));
 }
 
+// src/data/eden/improvements.ts
+var IMPROVEMENTS = [
+  {
+    id: "farm",
+    nameKey: "eden.improvement.farm",
+    descKey: "eden.improvement.farm.desc",
+    cost: 80,
+    minutes: 60,
+    terrains: ["flats", "coast"],
+    yields: { rations: 30 }
+  },
+  {
+    id: "mine",
+    nameKey: "eden.improvement.mine",
+    descKey: "eden.improvement.mine.desc",
+    cost: 120,
+    minutes: 90,
+    terrains: ["canyon", "mountains"],
+    yields: { alloys: 30 }
+  },
+  {
+    id: "habitat",
+    nameKey: "eden.improvement.habitat",
+    descKey: "eden.improvement.habitat.desc",
+    cost: 150,
+    minutes: 120,
+    nextToCentre: true,
+    housing: 6
+  },
+  {
+    id: "road",
+    nameKey: "eden.improvement.road",
+    descKey: "eden.improvement.road.desc",
+    cost: 20,
+    minutes: 20
+  },
+  {
+    id: "landing_pad",
+    nameKey: "eden.improvement.landing_pad",
+    descKey: "eden.improvement.landing_pad.desc",
+    cost: 200,
+    minutes: 180
+  },
+  {
+    id: "sensor_mast",
+    nameKey: "eden.improvement.sensor_mast",
+    descKey: "eden.improvement.sensor_mast.desc",
+    cost: 120,
+    minutes: 90,
+    terrains: ["mountains"],
+    reveals: true
+  },
+  {
+    id: "dig_site",
+    nameKey: "eden.improvement.dig_site",
+    descKey: "eden.improvement.dig_site.desc",
+    cost: 100,
+    minutes: 60,
+    feature: "ruin",
+    yields: { data: 15 }
+  }
+];
+var IMPROVEMENT_IDS = IMPROVEMENTS.map((i) => i.id);
+function getImprovementDef(id) {
+  const def = IMPROVEMENTS.find((i) => i.id === id);
+  if (!def) throw new Error(`unknown improvement ${id}`);
+  return def;
+}
+
+// src/data/eden/terrain.ts
+var TERRAINS = [
+  { id: "flats", nameKey: "eden.terrain.flats", rations: 30, alloys: 0, data: 0, riverRations: 10 },
+  {
+    id: "forest",
+    nameKey: "eden.terrain.forest",
+    rations: 15,
+    alloys: 10,
+    data: 5,
+    riverRations: 0
+  },
+  {
+    id: "canyon",
+    nameKey: "eden.terrain.canyon",
+    rations: 0,
+    alloys: 25,
+    data: 0,
+    riverRations: 0
+  },
+  {
+    id: "mountains",
+    nameKey: "eden.terrain.mountains",
+    rations: 0,
+    alloys: 35,
+    data: 0,
+    riverRations: 0
+  },
+  { id: "glass", nameKey: "eden.terrain.glass", rations: 0, alloys: 10, data: 10, riverRations: 0 },
+  { id: "ash", nameKey: "eden.terrain.ash", rations: 0, alloys: 0, data: 0, riverRations: 0 },
+  { id: "coast", nameKey: "eden.terrain.coast", rations: 20, alloys: 5, data: 0, riverRations: 0 }
+];
+var TERRAIN_IDS = TERRAINS.map((t) => t.id);
+function getTerrainDef(id) {
+  const def = TERRAINS.find((t) => t.id === id);
+  if (!def) throw new Error(`unknown terrain ${id}`);
+  return def;
+}
+
+// src/shared/eden/rules.ts
+function edenIndex(eden) {
+  return new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
+}
+function settlementPops(colonists) {
+  const pops = /* @__PURE__ */ new Map();
+  for (const c of colonists) {
+    if (c.settlementId !== null) pops.set(c.settlementId, (pops.get(c.settlementId) ?? 0) + 1);
+  }
+  return pops;
+}
+var settlementKey = (s) => hexKey(s.q, s.r);
+function ownerOf(eden, q, r) {
+  let best;
+  let bestDistance = Infinity;
+  for (const s of eden.settlements) {
+    const d = hexDistance(s, { q, r });
+    if (d <= s.radius && d < bestDistance) {
+      best = s;
+      bestDistance = d;
+    }
+  }
+  return best;
+}
+function isCentre(eden, key) {
+  return eden.settlements.some((s) => settlementKey(s) === key);
+}
+var maxWorked = (pop) => Math.floor(pop / COLONISTS_PER_WORKED_HEX);
+function isWorkable(eden, index, settlement, key) {
+  const h = index.get(key);
+  if (!h || !h.revealed || isCentre(eden, key)) return false;
+  if (ownerOf(eden, h.q, h.r)?.id !== settlement.id) return false;
+  if (h.feature !== void 0 && !(h.feature === "ruin" && h.improvement === "dig_site"))
+    return false;
+  return true;
+}
+function hexYield(h) {
+  const t = getTerrainDef(h.terrain);
+  const out = {
+    rations: t.rations + (h.river ? t.riverRations : 0),
+    alloys: t.alloys,
+    data: t.data
+  };
+  if (h.improvement !== void 0) {
+    const y = getImprovementDef(h.improvement).yields;
+    if (y) {
+      out.rations += y.rations ?? 0;
+      out.alloys += y.alloys ?? 0;
+      out.data += y.data ?? 0;
+    }
+  }
+  return out;
+}
+function settlementYield(index, settlement) {
+  const total = { rations: 0, alloys: 0, data: 0 };
+  const centre = index.get(settlementKey(settlement));
+  if (centre) {
+    const t = getTerrainDef(centre.terrain);
+    total.rations += t.rations + (centre.river ? t.riverRations : 0);
+    total.alloys += t.alloys;
+    total.data += t.data;
+  }
+  for (const key of settlement.worked) {
+    const h = index.get(key);
+    if (!h) continue;
+    const y = hexYield(h);
+    total.rations += y.rations;
+    total.alloys += y.alloys;
+    total.data += y.data;
+  }
+  return total;
+}
+function housingOf(eden, settlement) {
+  let housing = HOUSING_BASE;
+  for (const h of eden.hexes) {
+    if (h.improvement === void 0) continue;
+    const add = getImprovementDef(h.improvement).housing;
+    if (add && ownerOf(eden, h.q, h.r)?.id === settlement.id) housing += add;
+  }
+  return Math.min(HOUSING_MAX, housing);
+}
+function borderRadiusFor(settlement, pop, minute) {
+  let radius = settlement.radius;
+  for (const step of BORDER_STEPS) {
+    if (pop >= step.minPop && minute - settlement.foundedAt >= step.minAgeMinutes) {
+      radius = Math.max(radius, step.radius);
+    }
+  }
+  return radius;
+}
+function revealAll(eden, index) {
+  const reveal = (centre, radius) => {
+    for (const c of range(centre, radius)) {
+      const h = index.get(hexKey(c.q, c.r));
+      if (h) h.revealed = true;
+    }
+  };
+  for (const s of eden.settlements) reveal(s, s.radius + SETTLEMENT_SIGHT_BONUS);
+  for (const h of eden.hexes) {
+    if (h.improvement !== void 0 && getImprovementDef(h.improvement).reveals) {
+      reveal(h, SENSOR_MAST_SIGHT);
+    }
+  }
+}
+function hexAt(index, key) {
+  const a = parseHexKey(key);
+  return a ? index.get(hexKey(a.q, a.r)) : void 0;
+}
+
+// src/shared/eden/shuttle.ts
+function rollRun(state, minute) {
+  void [state, minute];
+  return "clear";
+}
+
+// src/shared/eden/sim.ts
+var SHIPPED = RESOURCE_IDS.filter((r) => r !== "cryo");
+function trimWorked(s, index, settlement, pop) {
+  settlement.worked = settlement.worked.filter((key) => isWorkable(s.eden, index, settlement, key));
+  const limit = maxWorked(pop);
+  if (settlement.worked.length > limit) settlement.worked.length = limit;
+}
+var HOUR = 60;
+function progressJob(s, index, settlement, now, events) {
+  const job = settlement.job;
+  if (!job) return false;
+  const fast = s.colonists.some(
+    (c) => c.settlementId === settlement.id && c.skills.engineering >= IMPROVE_FAST_SKILL
+  );
+  job.remaining -= (fast ? IMPROVE_FAST_SPEED : 1) * STEP_MINUTES;
+  if (job.remaining > 0) return false;
+  const hex2 = index.get(job.hex);
+  if (hex2) hex2.improvement = job.improvement;
+  delete settlement.job;
+  events.push({
+    type: "improve_done",
+    minute: now,
+    settlementId: settlement.id,
+    hex: job.hex,
+    improvement: job.improvement
+  });
+  return getImprovementDef(job.improvement).reveals === true;
+}
+function flyShuttle(s, now, events) {
+  const eden = s.eden;
+  const shuttle = eden.shuttle;
+  shuttle.nextRun = nextShuttleRun(now);
+  if (rollRun(s, now) !== "clear") return false;
+  const byId = new Map(s.colonists.map((c) => [c.id, c]));
+  const up = [];
+  for (const id of shuttle.up) {
+    const c = byId.get(id);
+    if (c && c.settlementId !== null) {
+      c.settlementId = null;
+      c.roomId = null;
+      up.push(id);
+    }
+  }
+  shuttle.up = [];
+  const pops = settlementPops(s.colonists);
+  const down = [];
+  const stay = [];
+  for (const id of shuttle.down) {
+    const c = byId.get(id);
+    const target = eden.settlements.find((x) => x.id === shuttle.bound[id]);
+    if (!c || c.settlementId !== null || !target) {
+      delete shuttle.bound[id];
+      continue;
+    }
+    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
+      stay.push(id);
+      continue;
+    }
+    c.settlementId = target.id;
+    c.roomId = null;
+    pops.set(target.id, (pops.get(target.id) ?? 0) + 1);
+    delete shuttle.bound[id];
+    down.push(id);
+  }
+  shuttle.down = stay;
+  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
+  for (const settlement of eden.settlements) {
+    for (const resource of SHIPPED) {
+      const whole = Math.floor(settlement.stockpile[resource]);
+      const space = Math.max(0, storageCap(s.rooms, resource) - s.resources[resource]);
+      const take = Math.min(whole, space);
+      if (take < 1) continue;
+      s.resources[resource] += take;
+      settlement.stockpile[resource] -= take;
+      delivered[resource] += take;
+    }
+  }
+  events.push({ type: "shuttle_run", minute: now, delivered, down, up });
+  return up.length > 0 || down.length > 0;
+}
+function stepEden(s, now, events, index) {
+  const eden = s.eden;
+  if (eden.settlements.length === 0) return false;
+  const pops = settlementPops(s.colonists);
+  let reveal = false;
+  for (const settlement of eden.settlements) {
+    const pop = pops.get(settlement.id) ?? 0;
+    const radius = borderRadiusFor(settlement, pop, now);
+    if (radius > settlement.radius) {
+      settlement.radius = radius;
+      reveal = true;
+    }
+    trimWorked(s, index, settlement, pop);
+    const y = settlementYield(index, settlement);
+    const stock = settlement.stockpile;
+    stock.rations = Math.min(STOCKPILE_CAP, stock.rations + y.rations * STEP_MINUTES / HOUR);
+    stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + y.alloys * STEP_MINUTES / HOUR);
+    stock.data = Math.min(STOCKPILE_CAP, stock.data + y.data * STEP_MINUTES / HOUR);
+    const need = pop * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES / HOUR;
+    const hungry = stock.rations < need;
+    stock.rations = hungry ? 0 : stock.rations - need;
+    if (hungry !== settlement.hungry) {
+      settlement.hungry = hungry;
+      events.push({
+        type: hungry ? "eden_hungry" : "eden_fed",
+        minute: now,
+        settlementId: settlement.id
+      });
+    }
+    if (progressJob(s, index, settlement, now, events)) reveal = true;
+  }
+  if (reveal) revealAll(eden, index);
+  return now % SHUTTLE_PERIOD_MINUTES === 0 ? flyShuttle(s, now, events) : false;
+}
+
 // src/shared/colony/merge.ts
 function canJoin(a, b) {
   if (a.type !== b.type || a.tier !== b.tier || a.layer !== b.layer) return false;
@@ -581,16 +1109,19 @@ function mergeFinished(state, id) {
 }
 
 // src/shared/colony/sim.ts
-var HOUR = 60;
+var HOUR2 = 60;
 function simulate(state, toMinute) {
   const s = cloneState(state);
   const events = [];
   const span = toMinute - s.minute;
   if (span <= 0) return { state: s, events };
   const steps = Math.floor(Math.min(span, MAX_OFFLINE_MINUTES) / STEP_MINUTES);
-  const stepHours = STEP_MINUTES / HOUR;
+  const stepHours = STEP_MINUTES / HOUR2;
   const drift = MORALE_DRIFT_PER_HOUR * stepHours;
-  const eatenBy = (minute) => Math.floor(minute * s.colonists.length * RATIONS_PER_COLONIST_HOUR / HOUR);
+  const shipPopulation = () => s.colonists.filter((c) => c.settlementId === null).length;
+  let shipPop = shipPopulation();
+  const eatenBy = (minute) => Math.floor(minute * shipPop * RATIONS_PER_COLONIST_HOUR / HOUR2);
+  const index = edenIndex(s.eden);
   let rts = buildRuntime(s);
   let beds = bedCount(s.rooms);
   const refresh = () => {
@@ -680,11 +1211,25 @@ function simulate(state, toMinute) {
       }
     }
     const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
+    const homes = /* @__PURE__ */ new Map();
+    if (s.eden.settlements.length > 0) {
+      const pops = settlementPops(s.colonists);
+      for (const home of s.eden.settlements) {
+        homes.set(home.id, {
+          base: MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED),
+          bed: (pops.get(home.id) ?? 0) <= housingOf(s.eden, home)
+        });
+      }
+    }
+    let shipSeat = 0;
     for (let i = 0; i < s.colonists.length; i++) {
       const c = s.colonists[i];
+      const home = c.settlementId === null ? void 0 : homes.get(c.settlementId);
+      const colonistBase = home ? home.base : base;
+      const bed = home ? home.bed : shipSeat++ < beds;
       const target = Math.min(
         MORALE_MAX,
-        Math.max(0, base + (i < beds ? MORALE_BED : MORALE_NO_BED))
+        Math.max(0, colonistBase + (bed ? MORALE_BED : MORALE_NO_BED))
       );
       if (c.morale < target) c.morale = Math.min(target, c.morale + drift);
       else if (c.morale > target) c.morale = Math.max(target, c.morale - drift);
@@ -703,13 +1248,186 @@ function simulate(state, toMinute) {
         events.push({ type: "cryo_gift", minute: now, amount });
       }
     }
+    if (stepEden(s, now, events, index)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+    }
   }
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
   return { state: s, events };
 }
 
-// src/shared/colony/actions.ts
+// src/shared/eden/actions.ts
+var EDEN_ACTION_TYPES = [
+  "found",
+  "work",
+  "improve",
+  "sendDown",
+  "recall",
+  "cancelShuttle"
+];
 var fail = (error) => ({ error });
+var ok = { ok: true };
+var settlementOf = (s, id) => s.eden.settlements.find((x) => x.id === id);
+function found(s, a) {
+  const eden = s.eden;
+  if (!Number.isInteger(a.q) || !Number.isInteger(a.r)) return fail("colony.error.eden_bad_hex");
+  const index = edenIndex(eden);
+  const key = hexKey(a.q, a.r);
+  const h = index.get(key);
+  if (!h) return fail("colony.error.eden_bad_hex");
+  if (eden.settlements.length >= MAX_SETTLEMENTS) return fail("colony.error.eden_max_settlements");
+  const first = eden.settlements.length === 0;
+  if (first) {
+    if (key !== eden.landing) return fail("colony.error.eden_first_landing");
+  } else {
+    if (!h.revealed) return fail("colony.error.eden_not_revealed");
+    const busy = eden.settlements.some((x) => x.job?.hex === key);
+    if (h.feature !== void 0 || h.terrain === "ash" || h.improvement !== void 0 || busy) {
+      return fail("colony.error.eden_hex_blocked");
+    }
+    if (eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE)) {
+      return fail("colony.error.eden_too_close");
+    }
+    if (s.resources.alloys < FOUND_COST_ALLOYS) return fail("colony.error.cannot_afford");
+    s.resources.alloys -= FOUND_COST_ALLOYS;
+  }
+  eden.settlements.push({
+    id: `s${s.nextId++}`,
+    q: a.q,
+    r: a.r,
+    foundedAt: s.minute,
+    radius: 1,
+    worked: [],
+    stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
+    hungry: false
+  });
+  revealAll(eden, index);
+  return ok;
+}
+function work(s, a) {
+  const settlement = settlementOf(s, a.settlementId);
+  if (!settlement) return fail("colony.error.eden_unknown_settlement");
+  const index = edenIndex(s.eden);
+  const h = hexAt(index, a.hex);
+  if (!h) return fail("colony.error.eden_bad_hex");
+  const key = hexKey(h.q, h.r);
+  if (!a.on) {
+    settlement.worked = settlement.worked.filter((k) => k !== key);
+    return ok;
+  }
+  if (settlement.worked.includes(key)) return ok;
+  if (!isWorkable(s.eden, index, settlement, key)) return fail("colony.error.eden_not_workable");
+  const pop = settlementPops(s.colonists).get(settlement.id) ?? 0;
+  if (settlement.worked.length >= maxWorked(pop)) return fail("colony.error.eden_work_limit");
+  settlement.worked.push(key);
+  return ok;
+}
+function improve(s, a) {
+  const settlement = settlementOf(s, a.settlementId);
+  if (!settlement) return fail("colony.error.eden_unknown_settlement");
+  if (!IMPROVEMENT_IDS.includes(a.improvement)) return fail("colony.error.eden_terrain");
+  const def = getImprovementDef(a.improvement);
+  const index = edenIndex(s.eden);
+  const h = hexAt(index, a.hex);
+  if (!h) return fail("colony.error.eden_bad_hex");
+  const key = hexKey(h.q, h.r);
+  if (!h.revealed) return fail("colony.error.eden_not_revealed");
+  if (ownerOf(s.eden, h.q, h.r)?.id !== settlement.id)
+    return fail("colony.error.eden_outside_border");
+  if (isCentre(s.eden, key)) return fail("colony.error.eden_hex_blocked");
+  if (h.improvement !== void 0) return fail("colony.error.eden_improved");
+  if (def.feature !== void 0 ? h.feature !== def.feature : h.feature !== void 0) {
+    return fail("colony.error.eden_terrain");
+  }
+  if (def.terrains && !def.terrains.includes(h.terrain)) return fail("colony.error.eden_terrain");
+  if (def.nextToCentre && (h.terrain === "ash" || hexDistance(settlement, h) !== 1)) {
+    return fail("colony.error.eden_terrain");
+  }
+  if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
+    return fail("colony.error.eden_no_pop");
+  if (settlement.job) return fail("colony.error.eden_job_busy");
+  if (s.resources.alloys < def.cost) return fail("colony.error.cannot_afford");
+  s.resources.alloys -= def.cost;
+  settlement.job = { hex: key, improvement: def.id, remaining: def.minutes };
+  return ok;
+}
+function colonistsNamed(s, ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return "colony.error.unknown_colonist";
+  const out = [];
+  for (const id of ids) {
+    const c = s.colonists.find((x) => x.id === id);
+    if (!c) return "colony.error.unknown_colonist";
+    if (out.includes(c)) return "colony.error.eden_queued";
+    out.push(c);
+  }
+  return out;
+}
+function sendDown(s, a) {
+  const settlement = settlementOf(s, a.settlementId);
+  if (!settlement) return fail("colony.error.eden_unknown_settlement");
+  const named = colonistsNamed(s, a.colonistIds);
+  if (typeof named === "string") return fail(named);
+  const shuttle = s.eden.shuttle;
+  for (const c of named) {
+    if (c.settlementId !== null) return fail("colony.error.eden_away");
+    if (c.building) return fail("colony.error.builder_busy");
+    if (shuttle.down.includes(c.id)) return fail("colony.error.eden_queued");
+  }
+  for (const c of named) {
+    c.roomId = null;
+    shuttle.down.push(c.id);
+    shuttle.bound[c.id] = settlement.id;
+  }
+  return ok;
+}
+function recall(s, a) {
+  const named = colonistsNamed(s, a.colonistIds);
+  if (typeof named === "string") return fail(named);
+  const shuttle = s.eden.shuttle;
+  for (const c of named) {
+    if (c.settlementId === null) return fail("colony.error.eden_not_on_eden");
+    if (shuttle.up.includes(c.id)) return fail("colony.error.eden_queued");
+  }
+  for (const c of named) shuttle.up.push(c.id);
+  return ok;
+}
+function cancelShuttle(s, a) {
+  if (!s.colonists.some((c) => c.id === a.colonistId)) return fail("colony.error.unknown_colonist");
+  const shuttle = s.eden.shuttle;
+  if (shuttle.down.includes(a.colonistId)) {
+    shuttle.down = shuttle.down.filter((id) => id !== a.colonistId);
+    delete shuttle.bound[a.colonistId];
+    return ok;
+  }
+  if (shuttle.up.includes(a.colonistId)) {
+    shuttle.up = shuttle.up.filter((id) => id !== a.colonistId);
+    return ok;
+  }
+  return fail("colony.error.eden_not_queued");
+}
+function isEdenAction(a) {
+  return EDEN_ACTION_TYPES.includes(a.type);
+}
+function performEden(s, a) {
+  switch (a.type) {
+    case "found":
+      return found(s, a);
+    case "work":
+      return work(s, a);
+    case "improve":
+      return improve(s, a);
+    case "sendDown":
+      return sendDown(s, a);
+    case "recall":
+      return recall(s, a);
+    case "cancelShuttle":
+      return cancelShuttle(s, a);
+  }
+}
+
+// src/shared/colony/actions.ts
+var fail2 = (error) => ({ error });
 var done = (events = []) => ({ events });
 function buildCost(def, cells) {
   return def.cost * cells;
@@ -732,9 +1450,16 @@ function overlaps(s, layer, x, cells, ignoreId) {
 function workersIn(s, roomId) {
   return s.colonists.filter((c) => c.roomId === roomId && !c.building);
 }
+function unavailable(s, c) {
+  if (c.settlementId !== null) return "colony.error.eden_away";
+  if (s.eden.shuttle.down.includes(c.id)) return "colony.error.eden_queued";
+  return null;
+}
 function checkBuilder(s, builderId) {
   const b = s.colonists.find((c) => c.id === builderId);
   if (!b) return "colony.error.unknown_colonist";
+  const away = unavailable(s, b);
+  if (away) return away;
   if (b.building || isStriking(b)) return "colony.error.builder_busy";
   return b;
 }
@@ -745,19 +1470,19 @@ function pay(s, cost) {
 }
 function build(s, a) {
   const def = ROOMS.find((r) => r.id === a.roomType);
-  if (!def) return fail("colony.error.unknown_room");
-  if (def.fixed) return fail("colony.error.fixed");
-  if (!layerOpen(s, a.layer)) return fail("colony.error.layer_closed");
+  if (!def) return fail2("colony.error.unknown_room");
+  if (def.fixed) return fail2("colony.error.fixed");
+  if (!layerOpen(s, a.layer)) return fail2("colony.error.layer_closed");
   if (!Number.isInteger(a.cells) || a.cells < def.minCells || a.cells > def.maxCells) {
-    return fail("colony.error.bad_cells");
+    return fail2("colony.error.bad_cells");
   }
   if (!Number.isInteger(a.x) || a.x < 0 || a.x + a.cells > GRID_WIDTH) {
-    return fail("colony.error.bad_cells");
+    return fail2("colony.error.bad_cells");
   }
-  if (overlaps(s, a.layer, a.x, a.cells)) return fail("colony.error.occupied");
+  if (overlaps(s, a.layer, a.x, a.cells)) return fail2("colony.error.occupied");
   const builder = checkBuilder(s, a.builderId);
-  if (typeof builder === "string") return fail(builder);
-  if (!pay(s, buildCost(def, a.cells))) return fail("colony.error.cannot_afford");
+  if (typeof builder === "string") return fail2(builder);
+  if (!pay(s, buildCost(def, a.cells))) return fail2("colony.error.cannot_afford");
   const id = `r${s.nextId++}`;
   s.rooms.push({
     id,
@@ -780,14 +1505,14 @@ function build(s, a) {
 }
 function upgrade(s, a) {
   const room2 = s.rooms.find((r) => r.id === a.roomId);
-  if (!room2) return fail("colony.error.unknown_room");
+  if (!room2) return fail2("colony.error.unknown_room");
   const def = getRoomDef(room2.type);
-  if (def.fixed) return fail("colony.error.fixed");
-  if (room2.tier >= 2) return fail("colony.error.max_tier");
-  if (room2.construction) return fail("colony.error.room_busy");
+  if (def.fixed) return fail2("colony.error.fixed");
+  if (room2.tier >= 2) return fail2("colony.error.max_tier");
+  if (room2.construction) return fail2("colony.error.room_busy");
   const builder = checkBuilder(s, a.builderId);
-  if (typeof builder === "string") return fail(builder);
-  if (!pay(s, upgradeCost(def, room2.cells))) return fail("colony.error.cannot_afford");
+  if (typeof builder === "string") return fail2(builder);
+  if (!pay(s, upgradeCost(def, room2.cells))) return fail2("colony.error.cannot_afford");
   room2.construction = { kind: "upgrade", remaining: UPGRADE_MINUTES, builderId: builder.id };
   builder.roomId = room2.id;
   builder.building = true;
@@ -795,24 +1520,24 @@ function upgrade(s, a) {
 }
 function move(s, a) {
   const room2 = s.rooms.find((r) => r.id === a.roomId);
-  if (!room2) return fail("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail("colony.error.fixed");
-  if (room2.construction) return fail("colony.error.room_busy");
-  if (workersIn(s, room2.id).length > 0) return fail("colony.error.not_empty");
-  if (!layerOpen(s, a.layer)) return fail("colony.error.layer_closed");
+  if (!room2) return fail2("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail2("colony.error.fixed");
+  if (room2.construction) return fail2("colony.error.room_busy");
+  if (workersIn(s, room2.id).length > 0) return fail2("colony.error.not_empty");
+  if (!layerOpen(s, a.layer)) return fail2("colony.error.layer_closed");
   if (!Number.isInteger(a.x) || a.x < 0 || a.x + room2.cells > GRID_WIDTH) {
-    return fail("colony.error.bad_cells");
+    return fail2("colony.error.bad_cells");
   }
-  if (overlaps(s, a.layer, a.x, room2.cells, room2.id)) return fail("colony.error.occupied");
+  if (overlaps(s, a.layer, a.x, room2.cells, room2.id)) return fail2("colony.error.occupied");
   room2.layer = a.layer;
   room2.x = a.x;
   return done();
 }
 function demolish(s, a) {
   const room2 = s.rooms.find((r) => r.id === a.roomId);
-  if (!room2) return fail("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail("colony.error.fixed");
-  if (room2.construction) return fail("colony.error.room_busy");
+  if (!room2) return fail2("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail2("colony.error.fixed");
+  if (room2.construction) return fail2("colony.error.room_busy");
   const refund = Math.floor(DEMOLISH_REFUND * paidFor(room2));
   const cap = storageCap(
     s.rooms.filter((r) => r !== room2),
@@ -824,29 +1549,31 @@ function demolish(s, a) {
   return done();
 }
 function dig(s) {
-  if (s.dig) return fail("colony.error.dig_busy");
+  if (s.dig) return fail2("colony.error.dig_busy");
   const layer = s.layersOpen + 1;
-  if (layer > MAX_LAYERS) return fail("colony.error.max_layers");
-  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail("colony.error.cannot_afford");
+  if (layer > MAX_LAYERS) return fail2("colony.error.max_layers");
+  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail2("colony.error.cannot_afford");
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
   return done();
 }
 function assign(s, a) {
   const colonist = s.colonists.find((c) => c.id === a.colonistId);
-  if (!colonist) return fail("colony.error.unknown_colonist");
-  if (colonist.building) return fail("colony.error.builder_busy");
+  if (!colonist) return fail2("colony.error.unknown_colonist");
+  const away = unavailable(s, colonist);
+  if (away) return fail2(away);
+  if (colonist.building) return fail2("colony.error.builder_busy");
   if (a.roomId === null) {
     colonist.roomId = null;
     return done();
   }
   const room2 = s.rooms.find((r) => r.id === a.roomId);
-  if (!room2) return fail("colony.error.unknown_room");
+  if (!room2) return fail2("colony.error.unknown_room");
   const def = getRoomDef(room2.type);
-  if (room2.construction) return fail("colony.error.room_busy");
-  if (def.workersPerCell <= 0) return fail("colony.error.no_workers");
+  if (room2.construction) return fail2("colony.error.room_busy");
+  if (def.workersPerCell <= 0) return fail2("colony.error.no_workers");
   if (colonist.roomId === room2.id) return done();
   if (workersIn(s, room2.id).length >= def.workersPerCell * room2.cells) {
-    return fail("colony.error.room_full");
+    return fail2("colony.error.room_full");
   }
   colonist.roomId = room2.id;
   return done();
@@ -857,7 +1584,7 @@ function autoAssign(s) {
 }
 function lock(s, a) {
   const c = s.colonists.find((x) => x.id === a.colonistId);
-  if (!c) return fail("colony.error.unknown_colonist");
+  if (!c) return fail2("colony.error.unknown_colonist");
   c.locked = a.locked;
   return done();
 }
@@ -875,9 +1602,9 @@ function collectRoom(s, room2, minute) {
 }
 function collect(s, a, minute) {
   const room2 = s.rooms.find((r2) => r2.id === a.roomId);
-  if (!room2) return fail("colony.error.unknown_room");
+  if (!room2) return fail2("colony.error.unknown_room");
   const r = collectRoom(s, room2, minute);
-  return "error" in r ? fail(r.error) : done([r.event]);
+  return "error" in r ? fail2(r.error) : done([r.event]);
 }
 function collectAll(s, minute) {
   const events = [];
@@ -887,9 +1614,13 @@ function collectAll(s, minute) {
     if ("event" in r) events.push(r.event);
     else if (r.error === "colony.error.storage_full") blocked = r.error;
   }
-  return events.length > 0 ? done(events) : fail(blocked);
+  return events.length > 0 ? done(events) : fail2(blocked);
 }
 function perform(s, action, minute) {
+  if (isEdenAction(action)) {
+    const r = performEden(s, action);
+    return "error" in r ? fail2(r.error) : done();
+  }
   switch (action.type) {
     case "build":
       return build(s, action);
@@ -946,8 +1677,35 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "autoAssign",
   "lock",
   "collect",
-  "collectAll"
+  "collectAll",
+  "found",
+  "work",
+  "improve",
+  "sendDown",
+  "recall",
+  "cancelShuttle"
 ]);
+var MAX_IDS = 100;
+var isString = (v) => typeof v === "string" && v.length > 0 && v.length <= 64;
+var isStringList = (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_IDS && v.every(isString);
+function validEdenShape(a) {
+  switch (a.type) {
+    case "found":
+      return Number.isInteger(a.q) && Number.isInteger(a.r);
+    case "work":
+      return isString(a.settlementId) && isString(a.hex) && typeof a.on === "boolean";
+    case "improve":
+      return isString(a.settlementId) && isString(a.hex) && typeof a.improvement === "string" && IMPROVEMENT_IDS.includes(a.improvement);
+    case "sendDown":
+      return isStringList(a.colonistIds) && isString(a.settlementId);
+    case "recall":
+      return isStringList(a.colonistIds);
+    case "cancelShuttle":
+      return isString(a.colonistId);
+    default:
+      return true;
+  }
+}
 var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 function parseSyncRequest(body) {
   if (!isObject(body)) throw new SyncError("bad request");
@@ -964,7 +1722,7 @@ function parseSyncRequest(body) {
   if (!Array.isArray(body.actions)) throw new SyncError("bad actions");
   if (body.actions.length > MAX_BATCH) throw new SyncError("batch too large", 413);
   const actions = body.actions.map((a) => {
-    if (!isObject(a) || typeof a.seq !== "number" || !Number.isInteger(a.seq) || a.seq < 1 || typeof a.minute !== "number" || !isObject(a.action) || typeof a.action.type !== "string" || !ACTION_TYPES.has(a.action.type)) {
+    if (!isObject(a) || typeof a.seq !== "number" || !Number.isInteger(a.seq) || a.seq < 1 || typeof a.minute !== "number" || !isObject(a.action) || typeof a.action.type !== "string" || !ACTION_TYPES.has(a.action.type) || !validEdenShape(a.action)) {
       throw new SyncError("bad action");
     }
     return { seq: a.seq, minute: a.minute, action: a.action };
@@ -1041,6 +1799,8 @@ function buildColonyReport(before, after, events) {
   const trayDone = /* @__PURE__ */ new Set();
   let shortage = null;
   let hungry = null;
+  const edenHungry = /* @__PURE__ */ new Map();
+  const shuttle = { runs: 0, delivered: {}, down: 0, up: 0 };
   const openStrike = /* @__PURE__ */ new Map();
   const stillStriking = /* @__PURE__ */ new Map();
   let lastStrike = null;
@@ -1120,6 +1880,42 @@ function buildColonyReport(before, after, events) {
         break;
       case "collected":
         break;
+      case "improve_done":
+        entries.push({
+          kind: "improve_done",
+          minute: e.minute,
+          settlementId: e.settlementId,
+          hex: e.hex,
+          improvement: e.improvement
+        });
+        break;
+      case "eden_hungry": {
+        if (edenHungry.has(e.settlementId)) break;
+        const entry = {
+          kind: "eden_hungry",
+          minute: e.minute,
+          settlementId: e.settlementId,
+          until: null
+        };
+        edenHungry.set(e.settlementId, entry);
+        entries.push(entry);
+        break;
+      }
+      case "eden_fed": {
+        const open = edenHungry.get(e.settlementId);
+        if (open) open.until = e.minute;
+        edenHungry.delete(e.settlementId);
+        break;
+      }
+      case "shuttle_run":
+        shuttle.runs++;
+        shuttle.down += e.down.length;
+        shuttle.up += e.up.length;
+        for (const id of RESOURCE_IDS) {
+          if (e.delivered[id] > 0)
+            shuttle.delivered[id] = (shuttle.delivered[id] ?? 0) + e.delivered[id];
+        }
+        break;
     }
   }
   entries.sort((x, y) => x.minute - y.minute);
@@ -1129,7 +1925,8 @@ function buildColonyReport(before, after, events) {
     awayMinutes,
     capped: awayMinutes > MAX_OFFLINE_MINUTES,
     produced,
-    eaten: before.resources.rations - after.resources.rations,
+    eaten: before.resources.rations - after.resources.rations + (shuttle.delivered.rations ?? 0),
+    shuttle,
     moraleBefore: averageMorale(before),
     moraleAfter: averageMorale(after),
     entries
@@ -1178,6 +1975,7 @@ function listSlots(rows, serverMs) {
   };
 }
 export {
+  HEX_DIRECTIONS,
   MAX_BATCH,
   MIGRATIONS,
   REPORT_MIN_MINUTES,
@@ -1187,6 +1985,7 @@ export {
   SyncError,
   applyAction,
   bedCount,
+  borderRadiusFor,
   buildColonyReport,
   buildCost,
   buildRuntime,
@@ -1195,22 +1994,42 @@ export {
   createColony,
   dayOf,
   deserializeColony,
+  edenIndex,
   fullRatePerHour,
   generateColonists,
+  generateEden,
+  hexAt,
+  hexDistance,
+  hexKey,
+  hexYield,
+  housingOf,
+  isCentre,
   isStriking,
+  isWorkable,
   listSlots,
+  maxWorked,
   migrateColony,
   minuteOf,
   moraleFactor,
+  neighbours,
+  nextShuttleRun,
+  ownerOf,
   paidFor,
   parseColonyRequest,
+  parseHexKey,
   parseSyncRequest,
   powerStatus,
   processSync,
+  range,
   reconcile,
+  ring,
+  rollRun,
   serializeColony,
+  settlementPops,
+  settlementYield,
   shouldReport,
   simulate,
+  stepEden,
   storageCap,
   summarizeRow,
   upgradeCost,

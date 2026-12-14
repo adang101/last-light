@@ -15,6 +15,31 @@ export {
   isStriking,
 } from './core';
 export { migrateColony, MIGRATIONS } from './migrate';
+export {
+  generateEden,
+  nextShuttleRun,
+  stepEden,
+  rollRun,
+  borderRadiusFor,
+  edenIndex,
+  hexAt,
+  hexYield,
+  housingOf,
+  isCentre,
+  isWorkable,
+  maxWorked,
+  ownerOf,
+  settlementPops,
+  settlementYield,
+  HEX_DIRECTIONS,
+  hexDistance,
+  hexKey,
+  neighbours,
+  parseHexKey,
+  range,
+  ring,
+} from '../eden';
+export type { Axial, EdenAction, HexIndex, RunOutcome, Yield } from '../eden';
 export { MAX_BATCH, SyncError, minuteOf, parseSyncRequest, processSync, reconcile } from './sync';
 export type { ColonyRow, RejectedAction, SyncAction, SyncRequest, SyncResponse } from './sync';
 export { REPORT_MIN_MINUTES, buildColonyReport, shouldReport } from './report';

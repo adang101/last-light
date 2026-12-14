@@ -18,8 +18,8 @@ function priorityRooms(s: ColonyState): Room[] {
 }
 
 /**
- * Auto-assign. Pool: colonists who are not locked, not builders, and not in a room under construction; everyone
- * else keeps their seat (locked colonists and the like take slots away from the room).
+ * Auto-assign. Pool: colonists who are not locked, not builders, not in a room under construction, not living on
+ * Eden and not waiting in the Shuttle Bay; everyone else keeps their seat (locked colonists and the like take slots away from the room).
  *  1. Rebalance: rooms in priority order (never-shut rooms first, then Hydroponics, Mess Hall, Mine Shaft, Lab),
  *     each takes the pool colonists with the best fit (contribution x morale factor). Ties go to colonists
  *     already in that room, then to colonist order. Pool colonists left over become idle.
@@ -30,8 +30,14 @@ function priorityRooms(s: ColonyState): Room[] {
 export function autoAssignColonists(s: ColonyState): void {
   const rooms = priorityRooms(s);
   const underConstruction = new Set(s.rooms.filter((r) => r.construction).map((r) => r.id));
+  const waiting = new Set(s.eden.shuttle.down);
   const pool = s.colonists.filter(
-    (c) => !c.locked && !c.building && !(c.roomId !== null && underConstruction.has(c.roomId)),
+    (c) =>
+      !c.locked &&
+      !c.building &&
+      c.settlementId === null &&
+      !waiting.has(c.id) &&
+      !(c.roomId !== null && underConstruction.has(c.roomId)),
   );
   const inPool = new Set(pool.map((c) => c.id));
   const order = new Map(s.colonists.map((c, i) => [c.id, i]));

@@ -88,7 +88,7 @@ export const TIPS: readonly TipDef[] = [
     return net < 0 && s.resources.rations < -net * 24;
   }),
   tip('strike', (s) => s.colonists.some((c) => c.morale < MORALE_STRIKE)),
-  tip('beds', (s) => s.colonists.length > bedCount(s.rooms)),
+  tip('beds', (s) => s.colonists.filter((c) => c.settlementId === null).length > bedCount(s.rooms)),
   tip('trays', (s) => {
     for (const st of roomStatuses(s).values()) if (st.fill !== null && st.fill >= 0.5) return true;
     return false;

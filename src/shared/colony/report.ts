@@ -7,7 +7,7 @@ import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { trayResource } from './core';
 import { RESOURCE_IDS } from './types';
-import type { ColonyEvent, ColonyState, ResourceId, RoomTypeId } from './types';
+import type { ColonyEvent, ColonyState, ImprovementId, ResourceId, RoomTypeId } from './types';
 
 /** The report is shown only after at least this long away (bible: M2e). */
 export const REPORT_MIN_MINUTES = 10;
@@ -29,7 +29,27 @@ export type ReportEntry =
       until: number | null;
       colonistIds: string[];
     }
-  | { kind: 'cryo_gift'; minute: number; amount: number };
+  | { kind: 'cryo_gift'; minute: number; amount: number }
+  /** An Eden improvement was finished (M3b1). */
+  | {
+      kind: 'improve_done';
+      minute: number;
+      settlementId: string;
+      hex: string;
+      improvement: ImprovementId;
+    }
+  /** A settlement ran out of Rations, with the minute it was fed again (null: still hungry). */
+  | { kind: 'eden_hungry'; minute: number; settlementId: string; until: number | null };
+
+/** Everything the shuttle did while away. */
+export interface ShuttleSummary {
+  runs: number;
+  /** Whole units that reached the ship's stores, per resource (resources with 0 left out). */
+  delivered: Partial<Record<ResourceId, number>>;
+  /** Colonists landed on Eden and returned aboard, in total. */
+  down: number;
+  up: number;
+}
 
 export interface ColonyReport {
   fromMinute: number;
@@ -40,8 +60,10 @@ export interface ColonyReport {
   capped: boolean;
   /** Made into trays while away, per resource (whole units, rounded down; resources with 0 left out). */
   produced: Partial<Record<ResourceId, number>>;
-  /** Rations eaten from stores while away (exact: the stores' drop). */
+  /** Rations eaten from stores while away (exact: the stores' drop, plus what the shuttle delivered). */
   eaten: number;
+  /** Shuttle runs while away (M3b1). */
+  shuttle: ShuttleSummary;
   /** Average colonist morale before and after (0..100, rounded to whole numbers). */
   moraleBefore: number;
   moraleAfter: number;
@@ -76,8 +98,11 @@ function averageMorale(state: ColonyState): number {
  *   removed, and a merge moves the absorbed room's tray into the survivor (the sum is unchanged), so the
  *   difference of the sums is exactly what was made into trays, whatever rooms finished or merged meanwhile.
  *   A tiny epsilon keeps float drift (for example 4.999999999) from losing a unit. Zero resources are omitted.
- * - `eaten`: `before.resources.rations - after.resources.rations`. Offline the stores of rations only fall
- *   (upkeep in `simulate`; Hydroponics fills a tray, it never adds to stores), so the drop is exact.
+ * - `eaten`: `before.resources.rations - after.resources.rations`, plus the Rations the shuttle delivered. Offline
+ *   the stores of rations only fall by upkeep (Hydroponics fills a tray, it never adds to stores) and rise by
+ *   shuttle deliveries, so the sum is exact.
+ * - `shuttle`: the `shuttle_run` events added up. `improve_done` events and settlement hunger (`eden_hungry` until
+ *   `eden_fed`, per settlement) join the timeline.
  * - Power: a `power_shortage` opens one entry that runs to the next `power_restored`. A further shortage
  *   event while still short (a different set of shut rooms) is merged into the open entry: its rooms are
  *   added to `roomIds`, so the entry is one continuous shortage.
@@ -106,6 +131,8 @@ export function buildColonyReport(
   const trayDone = new Set<string>();
   let shortage: Extract<ReportEntry, { kind: 'power_shortage' }> | null = null;
   let hungry: Extract<ReportEntry, { kind: 'hungry' }> | null = null;
+  const edenHungry = new Map<string, Extract<ReportEntry, { kind: 'eden_hungry' }>>();
+  const shuttle: ShuttleSummary = { runs: 0, delivered: {}, down: 0, up: 0 };
   // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
   const openStrike = new Map<string, { entry: Extract<ReportEntry, { kind: 'strike' }> }>();
   const stillStriking = new Map<ReportEntry, Set<string>>();
@@ -187,6 +214,42 @@ export function buildColonyReport(
         break;
       case 'collected':
         break;
+      case 'improve_done':
+        entries.push({
+          kind: 'improve_done',
+          minute: e.minute,
+          settlementId: e.settlementId,
+          hex: e.hex,
+          improvement: e.improvement,
+        });
+        break;
+      case 'eden_hungry': {
+        if (edenHungry.has(e.settlementId)) break;
+        const entry: Extract<ReportEntry, { kind: 'eden_hungry' }> = {
+          kind: 'eden_hungry',
+          minute: e.minute,
+          settlementId: e.settlementId,
+          until: null,
+        };
+        edenHungry.set(e.settlementId, entry);
+        entries.push(entry);
+        break;
+      }
+      case 'eden_fed': {
+        const open = edenHungry.get(e.settlementId);
+        if (open) open.until = e.minute;
+        edenHungry.delete(e.settlementId);
+        break;
+      }
+      case 'shuttle_run':
+        shuttle.runs++;
+        shuttle.down += e.down.length;
+        shuttle.up += e.up.length;
+        for (const id of RESOURCE_IDS) {
+          if (e.delivered[id] > 0)
+            shuttle.delivered[id] = (shuttle.delivered[id] ?? 0) + e.delivered[id];
+        }
+        break;
     }
   }
 
@@ -199,7 +262,8 @@ export function buildColonyReport(
     awayMinutes,
     capped: awayMinutes > MAX_OFFLINE_MINUTES,
     produced,
-    eaten: before.resources.rations - after.resources.rations,
+    eaten: before.resources.rations - after.resources.rations + (shuttle.delivered.rations ?? 0),
+    shuttle,
     moraleBefore: averageMorale(before),
     moraleAfter: averageMorale(after),
     entries,

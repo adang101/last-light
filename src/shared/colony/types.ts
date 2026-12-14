@@ -86,6 +86,8 @@ export interface Colonist {
   building: boolean;
   /** Auto-assign skips locked colonists. */
   locked: boolean;
+  /** The Eden settlement the colonist lives in; null while aboard the Ember (M3b1). */
+  settlementId: string | null;
 }
 
 export interface Construction {
@@ -117,6 +119,100 @@ export interface DigJob {
   remaining: number;
 }
 
+export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 'ash' | 'coast';
+export type FeatureId =
+  'ruin' | 'relay' | 'dampener' | 'vault' | 'uplink' | 'foundry' | 'stronghold';
+export type ImprovementId =
+  'farm' | 'mine' | 'habitat' | 'road' | 'landing_pad' | 'sensor_mast' | 'dig_site';
+
+/** Terrain catalog entry: yields per hour when worked (`riverRations` is added on a river hex). */
+export interface TerrainDef {
+  id: TerrainId;
+  nameKey: string;
+  rations: number;
+  alloys: number;
+  data: number;
+  riverRations: number;
+}
+
+/** Improvement catalog entry. */
+export interface ImprovementDef {
+  id: ImprovementId;
+  nameKey: string;
+  descKey: string;
+  /** Alloys, paid from the ship's stores when the job starts. */
+  cost: number;
+  /** Whole minutes of work at normal speed. */
+  minutes: number;
+  /** Allowed terrains; absent: any terrain. */
+  terrains?: readonly TerrainId[];
+  /** Needs this feature on the hex (the Dig Site needs a ruin). */
+  feature?: FeatureId;
+  /** Any non-ash hex next to the settlement's centre (Habitat). */
+  nextToCentre?: boolean;
+  /** Extra yield per hour on the worked hex. */
+  yields?: Partial<Record<'rations' | 'alloys' | 'data', number>>;
+  /** Housing added to the settlement (Habitat). */
+  housing?: number;
+  /** Reveals hexes within `SENSOR_MAST_SIGHT` (Sensor Mast). */
+  reveals?: boolean;
+}
+
+/** One hex of Eden's map; `"q,r"` (axial) is its key everywhere. */
+export interface EdenHex {
+  q: number;
+  r: number;
+  terrain: TerrainId;
+  river: boolean;
+  feature?: FeatureId;
+  revealed: boolean;
+  improvement?: ImprovementId;
+}
+
+export interface SettlementJob {
+  /** Hex key. */
+  hex: string;
+  improvement: ImprovementId;
+  /** Whole minutes of work left at normal speed (fast builders remove 1.5 per minute). */
+  remaining: number;
+}
+
+export interface Settlement {
+  id: string;
+  q: number;
+  r: number;
+  /** Server minute it was founded at. */
+  foundedAt: number;
+  /** Border radius; never shrinks. */
+  radius: 1 | 2 | 3;
+  /** Hex keys being worked, oldest first; never the centre. */
+  worked: string[];
+  /** Resources made on Eden waiting for the shuttle (fractions allowed; capped per resource). */
+  stockpile: Record<ResourceId, number>;
+  job?: SettlementJob;
+  hungry: boolean;
+}
+
+export interface ShuttleState {
+  /** The server minute of the next scheduled run, as of the last run (runs happen at every multiple of 180). */
+  nextRun: number;
+  /** Colonist ids waiting in the Shuttle Bay to go down, oldest first. */
+  down: string[];
+  /** Where each queued colonist goes (colonist id to settlement id). */
+  bound: Record<string, string>;
+  /** Colonist ids on Eden waiting to come up. */
+  up: string[];
+}
+
+export interface EdenState {
+  /** All hexes, in a fixed order (by q, then r). */
+  hexes: EdenHex[];
+  /** Key of the landing hex. */
+  landing: string;
+  settlements: Settlement[];
+  shuttle: ShuttleState;
+}
+
 export interface ColonyState {
   version: number;
   /** Seed for the colonist generator and any later rolls. */
@@ -135,6 +231,8 @@ export interface ColonyState {
   hungry: boolean;
   /** Counter for new ids. */
   nextId: number;
+  /** Eden's hex map, settlements and shuttle (M3b1). */
+  eden: EdenState;
 }
 
 export interface PowerStatus {
@@ -161,7 +259,13 @@ export type ColonyAction =
   | { type: 'autoAssign' }
   | { type: 'lock'; colonistId: string; locked: boolean }
   | { type: 'collect'; roomId: string }
-  | { type: 'collectAll' };
+  | { type: 'collectAll' }
+  | { type: 'found'; q: number; r: number }
+  | { type: 'work'; settlementId: string; hex: string; on: boolean }
+  | { type: 'improve'; settlementId: string; hex: string; improvement: ImprovementId }
+  | { type: 'sendDown'; colonistIds: string[]; settlementId: string }
+  | { type: 'recall'; colonistIds: string[] }
+  | { type: 'cancelShuttle'; colonistId: string };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -179,7 +283,25 @@ export type ColonyEvent =
   | { type: 'strike'; minute: number; colonistId: string }
   | { type: 'strike_end'; minute: number; colonistId: string }
   | { type: 'cryo_gift'; minute: number; amount: number }
-  | { type: 'collected'; minute: number; roomId: string; resource: ResourceId; amount: number };
+  | { type: 'collected'; minute: number; roomId: string; resource: ResourceId; amount: number }
+  | { type: 'eden_hungry'; minute: number; settlementId: string }
+  | { type: 'eden_fed'; minute: number; settlementId: string }
+  | {
+      type: 'improve_done';
+      minute: number;
+      settlementId: string;
+      hex: string;
+      improvement: ImprovementId;
+    }
+  | {
+      type: 'shuttle_run';
+      minute: number;
+      /** Whole units that reached the ship's stores, per resource. */
+      delivered: Record<ResourceId, number>;
+      /** Colonist ids landed on Eden / returned aboard. */
+      down: string[];
+      up: string[];
+    };
 
 export type ColonyErrorKey =
   | 'colony.error.unknown_room'
@@ -198,7 +320,25 @@ export type ColonyErrorKey =
   | 'colony.error.dig_busy'
   | 'colony.error.max_layers'
   | 'colony.error.nothing_to_collect'
-  | 'colony.error.storage_full';
+  | 'colony.error.storage_full'
+  | 'colony.error.eden_unknown_settlement'
+  | 'colony.error.eden_bad_hex'
+  | 'colony.error.eden_not_revealed'
+  | 'colony.error.eden_first_landing'
+  | 'colony.error.eden_hex_blocked'
+  | 'colony.error.eden_too_close'
+  | 'colony.error.eden_max_settlements'
+  | 'colony.error.eden_not_workable'
+  | 'colony.error.eden_work_limit'
+  | 'colony.error.eden_outside_border'
+  | 'colony.error.eden_improved'
+  | 'colony.error.eden_terrain'
+  | 'colony.error.eden_no_pop'
+  | 'colony.error.eden_job_busy'
+  | 'colony.error.eden_away'
+  | 'colony.error.eden_queued'
+  | 'colony.error.eden_not_on_eden'
+  | 'colony.error.eden_not_queued';
 
 export interface ColonyResult {
   ok: boolean;

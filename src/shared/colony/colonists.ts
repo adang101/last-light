@@ -85,6 +85,7 @@ export function generateColonists(rng: Rng, count: number, idStart: number): Col
       roomId: null,
       building: false,
       locked: false,
+      settlementId: null,
     });
   }
   if (count >= ROSTER_GUARANTEE_SIZE) {

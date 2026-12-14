@@ -4,6 +4,7 @@
  * All time comes from the caller (`serverMs`): nothing here reads a clock.
  */
 import { COLONY_VERSION } from '../../data/colony/balance';
+import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { applyAction } from './actions';
 import { migrateColony } from './migrate';
 import { simulate } from './sim';
@@ -66,7 +67,46 @@ const ACTION_TYPES = new Set([
   'lock',
   'collect',
   'collectAll',
+  'found',
+  'work',
+  'improve',
+  'sendDown',
+  'recall',
+  'cancelShuttle',
 ]);
+
+/** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */
+const MAX_IDS = 100;
+
+const isString = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= 64;
+const isStringList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length > 0 && v.length <= MAX_IDS && v.every(isString);
+
+/** Shape check for the Eden actions (the older actions are validated by the rules themselves). */
+function validEdenShape(a: Record<string, unknown>): boolean {
+  switch (a.type) {
+    case 'found':
+      return Number.isInteger(a.q) && Number.isInteger(a.r);
+    case 'work':
+      return isString(a.settlementId) && isString(a.hex) && typeof a.on === 'boolean';
+    case 'improve':
+      return (
+        isString(a.settlementId) &&
+        isString(a.hex) &&
+        typeof a.improvement === 'string' &&
+        (IMPROVEMENT_IDS as readonly string[]).includes(a.improvement)
+      );
+    case 'sendDown':
+      return isStringList(a.colonistIds) && isString(a.settlementId);
+    case 'recall':
+      return isStringList(a.colonistIds);
+    case 'cancelShuttle':
+      return isString(a.colonistId);
+    default:
+      return true;
+  }
+}
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -95,7 +135,8 @@ export function parseSyncRequest(body: unknown): SyncRequest {
       typeof a.minute !== 'number' ||
       !isObject(a.action) ||
       typeof a.action.type !== 'string' ||
-      !ACTION_TYPES.has(a.action.type)
+      !ACTION_TYPES.has(a.action.type) ||
+      !validEdenShape(a.action)
     ) {
       throw new SyncError('bad action');
     }
