@@ -306,8 +306,10 @@ function drawBackdrop(ctx: Ctx, w: number, h: number): void {
     ctx.lineWidth = 3;
     ctx.strokeRect(x + 30, ring + 24, x1 - x - 30, 62);
   }
-  for (let i = 0; i <= GRID_WIDTH; i++)
+  for (let i = 0; i <= GRID_WIDTH; i++) {
+    if (i === 8) continue; // cells 7-8 share one long viewport
     box(ctx, LIFT_W + i * CELL_W - 4, ring, 12, CELL_H, 0x4a525b);
+  }
 }
 
 // --- rooms ---------------------------------------------------------------------------------------------

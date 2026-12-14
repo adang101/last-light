@@ -424,7 +424,8 @@ export function bakeBackdrop(f: Foundry, M: Mats, scale: number): HTMLCanvasElem
     x = b;
   }
   P.span(plateM, x, W, 0, OFF, wz0, wz1, 0);
-  for (const [a, b] of openings) {
+  for (const [wi, [a, b]] of openings.entries()) {
+    const [wa, wb] = WINDOWS[wi] as [number, number]; // a merged viewport keeps no mullion, so it reads as one window
     P.span(plateM, a, b, 0, sill, wz0, wz1, 0);
     P.span(plateM, a, b, head, OFF, wz0, wz1, 0);
     // Frame: a heavy trim round the opening with chamfered corners, a mullion and faint glass.
@@ -440,7 +441,7 @@ export function bakeBackdrop(f: Foundry, M: Mats, scale: number): HTMLCanvasElem
     ] as const)
       P.box(plateM, cx, cy - 0.08, wz1 - 0.05, 0.42, 0.16, 0.12, { rz, r: 0 });
     const n = Math.max(1, Math.round((b - a) / 3));
-    for (let k = 1; k < n + 1; k++) {
+    for (let k = 1; k < n + 1 && wb === wa; k++) {
       const mx = a + ((b - a) * k) / (n + 1);
       if (n >= 1 && b - a > 2.4)
         P.span(trim, mx - 0.05, mx + 0.05, sill, head, wz1 - 0.05, wz1 + 0.05, 0);
@@ -453,7 +454,10 @@ export function bakeBackdrop(f: Foundry, M: Mats, scale: number): HTMLCanvasElem
     }
   }
   // Ribs between the windows (on the cell edges) with a cold strip light high on each.
+  // No rib through the merged viewport: skip every cell edge strictly inside a multi-cell window.
+  const insideWindow = (i: number) => WINDOWS.some(([a, b]) => i > a && i <= b);
   for (let i = 0; i <= 10; i++) {
+    if (insideWindow(i)) continue;
     const rx = gx(i) + 0.1;
     P.span(
       steel(M, 0x5b646e, 1.1, { metal: 0.6 }),
