@@ -1010,14 +1010,36 @@ function reconcile(server, pending, minute) {
   }
   return simulate(state, minute).state;
 }
+
+// src/shared/colony/report.ts
+var REPORT_MIN_MINUTES = 10;
+function buildColonyReport(before, after, events) {
+  void events;
+  return {
+    fromMinute: before.minute,
+    toMinute: after.minute,
+    awayMinutes: after.minute - before.minute,
+    capped: false,
+    produced: {},
+    eaten: 0,
+    moraleBefore: 0,
+    moraleAfter: 0,
+    entries: []
+  };
+}
+function shouldReport(report) {
+  return report.awayMinutes >= REPORT_MIN_MINUTES;
+}
 export {
   MAX_BATCH,
   MIGRATIONS,
+  REPORT_MIN_MINUTES,
   RESOURCE_IDS,
   SKILL_IDS,
   SyncError,
   applyAction,
   bedCount,
+  buildColonyReport,
   buildCost,
   buildRuntime,
   canPerform,
@@ -1037,6 +1059,7 @@ export {
   processSync,
   reconcile,
   serializeColony,
+  shouldReport,
   simulate,
   storageCap,
   upgradeCost,
