@@ -58,6 +58,12 @@ export interface SessionOptions {
 export class ColonySession {
   clock!: ServerClock;
   offline = false;
+  /**
+   * The colony as the player last saw it before this session (the previous session's cached server state
+   * with its unacknowledged actions on top), or null on a first launch. The colony report (M2e) is
+   * `simulate(lastSeen, now)` from here. Set by `open`.
+   */
+  lastSeen: ColonyState | null = null;
   private outbox: SyncAction[] = [];
   private ackedSeq = 0;
   private inFlight = false;

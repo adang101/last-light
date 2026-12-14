@@ -1338,7 +1338,7 @@ M2 turns the colony into a playable idle loop: build rooms in the canyon cutaway
 
 **M2 gate.** Returning after 8 hours shows a correct colony report, matching the simulation to the unit. Changing the device clock changes nothing.
 
-**Needed from you for M2b.** Done: the Supabase project exists, its schema is applied, the `colony-sync` edge function is deployed, and production builds read the public URL and publishable key from the committed `.env.production` (dev stays on the local backend unless `.env.local` sets them; `?backend=local` forces local). Still needed: a Supabase access token as the GitHub secret `SUPABASE_ACCESS_TOKEN`, so `.github/workflows/supabase.yml` can apply migrations and deploy the function from CI (until then it skips, and deploys are done by hand). The by-hand half of the clock gate (moving the phone's clock a day on the live game) is still yours to check.
+**Needed from you for M2b.** Done: the Supabase project exists, its schema is applied, the `colony-sync` edge function is deployed, and production builds read the public URL and publishable key from the committed `.env.production` (dev stays on the local backend unless `.env.local` sets them; `?backend=local` forces local), and the repository has the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets, so `.github/workflows/supabase.yml` applies migrations and deploys the function from CI on pushes to main (it uses the access token and the management API; the database password is kept for `supabase db push` but not needed). Still needed: the by-hand half of the clock gate (moving the phone's clock a day on the live game) is yours to check.
 
 **Working with Claude**
 
