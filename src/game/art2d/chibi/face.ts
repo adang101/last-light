@@ -57,7 +57,17 @@ export function paintEars(
     if (toward < -0.6) continue; // hidden behind the head
     const squash = front ? 0.65 : Math.max(0.55, 1 - Math.abs(h.v.sa) * 0.1);
     const rx = 3.1 * squash;
-    const ear = ellipseShape(p.x, p.y, rx, 4.2);
+    const ear = polyShape(
+      [
+        { x: p.x - rx * 0.7, y: p.y - 4.2 },
+        { x: p.x + rx * 0.8, y: p.y - 3.6 },
+        { x: p.x + rx, y: p.y + 0.4 },
+        { x: p.x + rx * 0.4, y: p.y + 4.2 },
+        { x: p.x - rx * 0.8, y: p.y + 3.2 },
+        { x: p.x - rx, y: p.y - 0.6 },
+      ],
+      0,
+    );
     paint(ctx, ear, spec.skin, { k: 1, h: 0.8, warm: true });
     // inner fold
     const sx = front ? 0 : -Math.sign(p.x) * 0.6;
@@ -270,12 +280,28 @@ function paintFacialHair(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, head: Shape): 
     if (fh === 'beard') {
       // the beard sticks out a little below the chin
       const chin = h.surf(0, -h.chin + 2);
-      paint(ctx, ellipseShape(chin.x, chin.y + 1.6, 7.5, 4.5), col, { k: 1.2, h: 0.8 });
-      paint(ctx, ellipseShape(chin.x, chin.y - 0.4, 8.5, 3.5), col, {
-        outline: false,
-        k: 1,
-        h: 0.7,
-      });
+      // a squared-off beard ending in a point
+      const x = chin.x;
+      const y = chin.y;
+      paint(
+        ctx,
+        polyShape(
+          [
+            { x: x - 8.6, y: y - 3 },
+            { x: x - 7.6, y: y + 2.4 },
+            { x: x - 4, y: y + 5.2 },
+            { x: x - 1.2, y: y + 5 },
+            { x, y: y + 7.4 },
+            { x: x + 1.2, y: y + 5 },
+            { x: x + 4, y: y + 5.2 },
+            { x: x + 7.6, y: y + 2.4 },
+            { x: x + 8.6, y: y - 3 },
+          ],
+          0,
+        ),
+        col,
+        { k: 1.2, h: 0.8 },
+      );
     }
   }
   if (fh === 'moustache' || fh === 'beard' || fh === 'goatee') {

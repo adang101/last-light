@@ -19,7 +19,7 @@
  * head frame and paint armour instead.
  */
 import type { Ctx, Pt } from './geom';
-import { capsuleShape, css, ellipseShape, paint } from './geom';
+import { css, ellipseShape, paint, slabShape } from './geom';
 import { handPt, isFar, paintArm, paintHand, paintLeg, paintScarf, paintTorso } from './body';
 import { paintEars, paintFace, paintHeadBase } from './face';
 import {
@@ -124,7 +124,7 @@ export function paintChibi(
 
   // a short thick neck
   const nb = rig.P(rig.spine(BODY.torso - 3));
-  paint(ctx, capsuleShape(nb, { x: rig.head.c.x, y: rig.head.c.y + 8 }, 5.6, 5.4), spec.skin, {
+  paint(ctx, slabShape(nb, { x: rig.head.c.x, y: rig.head.c.y + 8 }, 5.6, 5.2, 0.2), spec.skin, {
     k: 1.2,
     h: 0.8,
     warm: true,

@@ -21,7 +21,7 @@ const ID: Frame = frameAt(
   { f: 0, u: 1, l: 0 },
   { f: 0, u: 0, l: 1 },
 );
-const SMOOTH = { k: 1.8, h: 1.4, lw: 1.25 } as const;
+const SMOOTH = { k: 1.8, h: 1.4, lw: 1.25, soft: true } as const;
 
 export interface VaelParts {
   prims: Prim[];

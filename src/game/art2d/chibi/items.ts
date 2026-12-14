@@ -5,9 +5,8 @@
 import type { Ctx, Pt } from './geom';
 import {
   boxShape,
-  capsuleShape,
-  circleShape,
-  ellipseShape,
+  ngonShape,
+  slabShape,
   fillFlat,
   mix,
   paint,
@@ -21,7 +20,7 @@ const WOOD = 0x8a5a34;
 const DARK = 0x3a3a40;
 
 function wrench(ctx: Ctx): void {
-  const handle = capsuleShape({ x: -4, y: 0 }, { x: 13, y: 0 }, 1.9, 1.9);
+  const handle = slabShape({ x: -4, y: 0 }, { x: 13, y: 0 }, 1.9, 1.9, 0.3);
   const head = polyShape(
     [
       { x: 12, y: -4.6 },
@@ -36,7 +35,7 @@ function wrench(ctx: Ctx): void {
     0.5,
   );
   paint(ctx, [handle, head], STEEL, { k: 0.8, h: 0.8 });
-  fillFlat(ctx, capsuleShape({ x: -3, y: 0 }, { x: 6, y: 0 }, 1.9, 1.9), 0xc8482c, handle);
+  fillFlat(ctx, slabShape({ x: -3, y: 0 }, { x: 6, y: 0 }, 1.9, 1.9, 0.3), 0xc8482c, handle);
 }
 
 function clipboard(ctx: Ctx): void {
@@ -58,12 +57,12 @@ function clipboard(ctx: Ctx): void {
 }
 
 function ladle(ctx: Ctx): void {
-  paint(ctx, capsuleShape({ x: -3, y: 0 }, { x: 15, y: 0 }, 1.2, 1.2), STEEL, { k: 0.4, h: 0.4 });
-  paint(ctx, ellipseShape(18.5, 1.5, 4.2, 3.4), STEEL, { k: 1, h: 0.8 });
+  paint(ctx, slabShape({ x: -3, y: 0 }, { x: 15, y: 0 }, 1.2, 1.2, 0.3), STEEL, { k: 0.4, h: 0.4 });
+  paint(ctx, ngonShape(18.5, 1.5, 4.2, 8, Math.PI / 8, 0.8), STEEL, { k: 1, h: 0.8 });
 }
 
 function trowel(ctx: Ctx): void {
-  paint(ctx, capsuleShape({ x: -3, y: 0 }, { x: 5, y: 0 }, 1.9, 1.9), WOOD, { k: 0.6, h: 0.6 });
+  paint(ctx, slabShape({ x: -3, y: 0 }, { x: 5, y: 0 }, 1.9, 1.9, 0.3), WOOD, { k: 0.6, h: 0.6 });
   paint(
     ctx,
     polyShape(
@@ -80,7 +79,7 @@ function trowel(ctx: Ctx): void {
 }
 
 function pick(ctx: Ctx): void {
-  paint(ctx, capsuleShape({ x: -4, y: 0 }, { x: 19, y: 0 }, 1.7, 1.7), WOOD, { k: 0.6, h: 0.6 });
+  paint(ctx, slabShape({ x: -4, y: 0 }, { x: 19, y: 0 }, 1.7, 1.7, 0.3), WOOD, { k: 0.6, h: 0.6 });
   const head = polyShape(
     [
       { x: 17, y: -1.8 },
@@ -132,7 +131,7 @@ export function paintCrate(ctx: Ctx, c: Pt): void {
     0.8,
     { clip: box },
   );
-  fillFlat(ctx, circleShape(c.x, c.y - 4.4, 1.6), 0xd8c8a0, box);
+  fillFlat(ctx, ngonShape(c.x, c.y - 4.4, 1.6, 4, Math.PI / 4), 0xd8c8a0, box);
 }
 
 /** Draws a tool held in the hand at `hand`, along direction `dir` (radians, screen space). */

@@ -110,6 +110,52 @@ export function capsuleShape(a: Pt, b: Pt, r0: number, r1: number): Shape {
   };
 }
 
+/**
+ * An angular slab from a to b: straight tapering sides and chamfered ends (an elongated octagon), the
+ * kit's limb and plate shape. `cut` is how much of each end corner is cut off (0 = square ends).
+ */
+export function slabShape(a: Pt, b: Pt, r0: number, r1: number, cut = 0.45): Shape {
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  let d = Math.hypot(dx, dy);
+  if (d < 1e-3) {
+    dx = 0;
+    dy = 1;
+    d = 1;
+  }
+  const ux = dx / d;
+  const uy = dy / d;
+  const nx = -uy;
+  const ny = ux;
+  const e0 = r0 * 0.38;
+  const e1 = r1 * 0.38;
+  const k0 = 1 - cut;
+  const k1 = 1 - cut;
+  return polyShape(
+    [
+      { x: a.x - ux * e0 + nx * r0 * k0, y: a.y - uy * e0 + ny * r0 * k0 },
+      { x: a.x + nx * r0, y: a.y + ny * r0 },
+      { x: b.x + nx * r1, y: b.y + ny * r1 },
+      { x: b.x + ux * e1 + nx * r1 * k1, y: b.y + uy * e1 + ny * r1 * k1 },
+      { x: b.x + ux * e1 - nx * r1 * k1, y: b.y + uy * e1 - ny * r1 * k1 },
+      { x: b.x - nx * r1, y: b.y - ny * r1 },
+      { x: a.x - nx * r0, y: a.y - ny * r0 },
+      { x: a.x - ux * e0 - nx * r0 * k0, y: a.y - uy * e0 - ny * r0 * k0 },
+    ],
+    0,
+  );
+}
+
+/** A regular polygon (n sides) centred at (x, y): the kit's angular stand-in for a small circle. */
+export function ngonShape(x: number, y: number, r: number, n = 6, rot = 0, sy = 1): Shape {
+  const pts: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = rot + (i / n) * TAU;
+    pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * sy });
+  }
+  return polyShape(pts, 0);
+}
+
 /** Rounded rectangle centred at (x, y), rotated by `rot`. */
 export function boxShape(x: number, y: number, w: number, h: number, r = 1, rot = 0): Shape {
   const cs = Math.cos(rot);
@@ -205,7 +251,8 @@ export function paint(
     begin(c, [o.clip]);
     c.clip();
   }
-  c.lineJoin = 'round';
+  c.lineJoin = 'miter';
+  c.miterLimit = 2.2;
   c.lineCap = 'round';
   if (o.outline !== false) {
     c.strokeStyle = css(o.ink ?? INK);

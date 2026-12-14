@@ -13,9 +13,8 @@
 import type { Ctx, Pt, Shape } from './geom';
 import {
   INK,
-  capsuleShape,
-  circleShape,
-  ellipseShape,
+  ngonShape,
+  slabShape,
   fillFlat,
   hull,
   lightOf,
@@ -190,7 +189,12 @@ function hairline(d: HairDef, phi: number): number {
   const c = Math.cos(phi);
   let u: number;
   if (c >= 0) u = d.temple + (d.front - d.temple) * c ** 1.6;
-  else u = d.temple + (d.back - d.temple) * (-c) ** 1.2;
+  else {
+    u = d.temple + (d.back - d.temple) * (-c) ** 1.2;
+    // pointed locks along the nape
+    const f = ((((phi * 12) / TAU) % 1) + 1) % 1;
+    u -= 2.2 * -c * (1 - Math.abs(f * 2 - 1));
+  }
   if (d.side !== undefined) {
     // sideburns: a tongue of hair down in front of each ear
     const a = Math.abs(Math.atan2(Math.sin(phi), c));
@@ -201,12 +205,20 @@ function hairline(d: HairDef, phi: number): number {
 }
 
 /** Projected silhouette of an ellipsoid (centre + semi-axes) in head space, flattened below uMin. */
-function ellipsoidPts(h: HeadFrame, c: Local3, a: number, b: number, w: number, uMin = -99): Pt[] {
+function ellipsoidPts(
+  h: HeadFrame,
+  c: Local3,
+  a: number,
+  b: number,
+  w: number,
+  uMin = -99,
+  res: readonly [number, number] = [12, 20],
+): Pt[] {
   const pts: Pt[] = [];
-  for (let i = 0; i <= 12; i++) {
-    const th = (i / 12) * Math.PI - Math.PI / 2;
-    for (let j = 0; j < 20; j++) {
-      const ph = (j / 20) * TAU;
+  for (let i = 0; i <= res[0]; i++) {
+    const th = (i / res[0]) * Math.PI - Math.PI / 2;
+    for (let j = 0; j < res[1]; j++) {
+      const ph = (j / res[1]) * TAU;
       const u = Math.max(uMin, c.u + b * Math.sin(th));
       const q = Math.cos(th);
       pts.push(h.P({ f: c.f + a * q * Math.cos(ph), u, l: c.l + w * q * Math.sin(ph) }));
@@ -215,8 +227,49 @@ function ellipsoidPts(h: HeadFrame, c: Local3, a: number, b: number, w: number, 
   return pts;
 }
 
-const lumpPts = (h: HeadFrame, k: Lump): Pt[] =>
-  ellipsoidPts(h, { f: k.f, u: k.u, l: k.l }, k.a, k.b, k.w);
+const lumpPts = (h: HeadFrame, k: Lump, res?: readonly [number, number]): Pt[] =>
+  ellipsoidPts(h, { f: k.f, u: k.u, l: k.l }, k.a, k.b, k.w, -99, res);
+
+/** An octagon: the kit's angular stand-in for small round parts. */
+const oct = (x: number, y: number, rx: number, ry: number): Shape =>
+  ngonShape(x, y, rx, 8, Math.PI / 8, ry / rx);
+
+/**
+ * Cuts the bottom of a convex outline into pointed locks: the lowest `depth` is replaced by `teeth`
+ * points hanging down to the original bottom.
+ */
+function jagged(hp: Pt[], depth: number, teeth: number): Pt[] {
+  if (hp.length < 3) return hp;
+  const maxY = Math.max(...hp.map((p) => p.y));
+  const yc = maxY - depth;
+  const out: Pt[] = [];
+  for (let i = 0; i < hp.length; i++) {
+    const cur = hp[i]!;
+    const prev = hp[(i + hp.length - 1) % hp.length]!;
+    const ci = cur.y <= yc;
+    const pi = prev.y <= yc;
+    if (ci !== pi) {
+      const t = (yc - prev.y) / (cur.y - prev.y);
+      out.push({ x: prev.x + (cur.x - prev.x) * t, y: yc, cut: true } as Pt);
+    }
+    if (ci) out.push(cur);
+  }
+  const k = out.findIndex(
+    (p, i) =>
+      (p as Pt & { cut?: boolean }).cut &&
+      (out[(i + 1) % out.length] as Pt & { cut?: boolean }).cut,
+  );
+  if (k < 0) return hp;
+  const a = out[k]!;
+  const b = out[(k + 1) % out.length]!;
+  const mid: Pt[] = [];
+  const n = teeth * 2;
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    mid.push({ x: a.x + (b.x - a.x) * t, y: yc + (i % 2 === 1 ? depth : 0) });
+  }
+  return [...out.slice(0, k + 1), ...mid, ...out.slice(k + 1)];
+}
 
 /** A scalloped closed outline around the hull of points (curly hair). */
 function scallop(pts: Pt[], bumps: number, amp: number): Shape {
@@ -238,10 +291,11 @@ function scallop(pts: Pt[], bumps: number, amp: number): Shape {
       }
     }
     const r = Math.hypot(best.x - cx, best.y - cy);
-    const rr = r + amp * (0.5 + 0.5 * Math.cos(t * bumps * TAU));
+    const ph = (t * bumps) % 1;
+    const rr = r + amp * (1 - Math.abs(ph * 2 - 1)) * 1.2;
     out.push({ x: cx + Math.cos(ang) * rr, y: cy + Math.sin(ang) * rr });
   }
-  return polyShape(out, 0.8);
+  return polyShape(out, 0);
 }
 
 /** Is the skull surface at azimuth phi and height u facing the camera? */
@@ -254,7 +308,7 @@ function vis(h: HeadFrame, phi: number, u: number): boolean {
 
 /** The visible arc of a line round the skull at height fn(phi), walked so the arc is contiguous. */
 function visibleArc(h: HeadFrame, fn: (phi: number) => number, infl = 1.01): Pt[] {
-  const N = 48;
+  const N = 96;
   let start = 0;
   for (let j = 0; j < N; j++)
     if (!vis(h, (j / N) * TAU, 0)) {
@@ -415,7 +469,10 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
     out.push({
       at: { f: -6, u: -4, l: 0 },
       draw: (ctx) => {
-        const shape = polyShape(hull(ellipsoidPts(h, c, a, b, w, uMin)), 1.2);
+        const shape = polyShape(
+          jagged(hull(ellipsoidPts(h, c, a, b, w, uMin)), long ? 4 : 3, long ? 4 : 3),
+          0,
+        );
         paint(ctx, shape, col, { k: 1.6, h: 0.9 });
         // a few strands falling down, and the ends flicking at the bottom
         for (const s of [-0.55, 0, 0.55]) {
@@ -461,7 +518,7 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
     out.push({
       at,
       draw: (ctx) => {
-        const shape = polyShape(hull(ellipsoidPts(h, at, 6.2, 5.6, 6.4)), 1);
+        const shape = polyShape(hull(ellipsoidPts(h, at, 6.2, 5.6, 6.4, -99, [3, 6])), 0);
         paint(ctx, shape, col, { k: 1.3, h: 1 });
         const p = P(at);
         strokeLine(
@@ -506,18 +563,18 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
               x: a.x + (t.x - a.x) * s + (m.x - (a.x + t.x) / 2) * Math.sin(s * Math.PI),
               y: a.y + (t.y - a.y) * s + (m.y - (a.y + t.y) / 2) * Math.sin(s * Math.PI),
             };
-            paint(ctx, ellipseShape(p.x, p.y + 2, 3.3 - s * 0.6, 3.1), col, {
+            paint(ctx, ngonShape(p.x, p.y + 2, 3.5 - s * 0.6, 4, 0, 0.95), col, {
               k: 0.8,
               h: 0.6,
               lw: 0.9,
             });
           }
-          fillFlat(ctx, circleShape(t.x, t.y + 1, 1.8), spec.accent);
+          fillFlat(ctx, ngonShape(t.x, t.y + 1, 1.9, 4, Math.PI / 4), spec.accent);
         } else {
-          const tail = [capsuleShape(a, m, 4.6, 5.2), capsuleShape(m, t, 5.2, 1.4)];
+          const tail = [slabShape(a, m, 4.6, 5.2, 0.3), slabShape(m, t, 5.2, 0.4, 0)];
           paint(ctx, tail, col, { k: 1.2, h: 0.9 });
           strokeLine(ctx, [a, m, t], shadeOf(col), 0.75, { smooth: true });
-          fillFlat(ctx, ellipseShape(a.x, a.y + 1, 3.2, 2), spec.accent);
+          fillFlat(ctx, oct(a.x, a.y + 1, 3.2, 2), spec.accent);
         }
       },
     });
@@ -551,8 +608,8 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
   if (d) {
     const cap = capLump(h, d);
     const quiff = d.quiff ?? null;
-    const pts = [...lumpPts(h, cap), ...(quiff ? lumpPts(h, quiff) : [])];
-    const shape = d.curls ? scallop(pts, 10, 1.5) : polyShape(hull(pts), 0.8);
+    const pts = [...lumpPts(h, cap, [8, 14]), ...(quiff ? lumpPts(h, quiff, [4, 10]) : [])];
+    const shape = d.curls ? scallop(pts, 10, 1.5) : polyShape(hull(pts), 0.15);
     const line = visibleArc(h, (phi) => hairline(d, phi));
     const buzz = spec.hair === 'buzz';
     const c = buzz ? mix(col, spec.skin, 0.3) : col;
@@ -572,7 +629,15 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
     ctx.restore();
     if (quiff && h.facing && !d.curls) {
       // the front roll sits on the cap as its own mass, overhanging the forehead
-      paint(ctx, polyShape(hull(lumpPts(h, quiff)), 0.8), c, { k: 1.3, h: 1.1, lw: 1.1 });
+      const qp = [
+        ...lumpPts(h, quiff, [3, 8]),
+        h.P({
+          f: quiff.f + quiff.a + 1.5,
+          u: quiff.u - quiff.b * 0.55,
+          l: quiff.l - quiff.w * 0.25,
+        }),
+      ];
+      paint(ctx, polyShape(hull(qp), 0), c, { k: 1.3, h: 1.1, lw: 1.1 });
     }
     // strand lines in the shade colour
     for (const s of strands(h, d, cap, quiff))
@@ -597,23 +662,24 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
       if (crisp.length > 1) strokeLine(ctx, crisp, INK, 0.9, { smooth: true, clip: shape });
     }
     if (d.lock && h.facing) {
-      // a swept fringe lock over the forehead
-      const lk = polyShape(hull(lumpPts(h, d.lock)), 1);
+      // a swept fringe lock over the forehead, ending in a point
+      const L = d.lock;
+      const sd = Math.sign(L.l) || 1;
+      const lk = polyShape(
+        [
+          h.P({ f: L.f - 3, u: L.u + L.b + 2, l: L.l - sd * L.w }),
+          h.P({ f: L.f - 2, u: L.u + L.b + 3, l: L.l + sd * L.w * 0.6 }),
+          h.P({ f: L.f + 1.5, u: L.u + 1, l: L.l + sd * L.w * 1.05 }),
+          h.P({ f: L.f + 2.5, u: L.u - L.b - 0.5, l: L.l + sd * L.w * 0.55 }),
+          h.P({ f: L.f + 2, u: L.u - 0.5, l: L.l - sd * L.w * 0.1 }),
+          h.P({ f: L.f, u: L.u + L.b * 0.6, l: L.l - sd * L.w * 0.75 }),
+        ],
+        0.1,
+      );
       paint(ctx, lk, col, { k: 1.1, h: 1, lw: 1.1 });
-      const a = h.P({
-        f: d.lock.f + 1,
-        u: d.lock.u + d.lock.b * 0.6,
-        l: d.lock.l - d.lock.w * 0.5,
-      });
-      const b = h.P({
-        f: d.lock.f + 2,
-        u: d.lock.u - d.lock.b * 0.3,
-        l: d.lock.l + d.lock.w * 0.5,
-      });
-      strokeLine(ctx, [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 1 }, b], shadeOf(col), 0.75, {
-        smooth: true,
-        clip: lk,
-      });
+      const a = h.P({ f: L.f - 1, u: L.u + L.b + 1.5, l: L.l });
+      const b = h.P({ f: L.f + 2, u: L.u - L.b * 0.4, l: L.l + sd * L.w * 0.5 });
+      strokeLine(ctx, [a, b], shadeOf(col), 0.75, { clip: lk });
     }
   }
   for (const m of hairMasses(h, spec, swing)) if (h.P(m.at).z >= 0) m.draw(ctx);
@@ -632,6 +698,7 @@ export function dome(h: HeadFrame, u0: number, infl: number, vol = 0, df = 0): S
         h.Ru * infl + vol * 0.5,
         h.Rl * infl,
         u0,
+        [6, 12],
       ),
     ),
     0.5,
@@ -697,21 +764,20 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       paint(ctx, d, col, { k: 2, h: 1.6 });
       const top = h.Ru * 1.18 + 5;
       const ridge: Pt[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const a = 0.25 + (i / 8) * 2.6;
+      for (let i = 0; i <= 4; i++) {
+        const a = 0.25 + (i / 4) * 2.6;
         const p = { f: h.Rf * 1.2 * Math.cos(a), u: 8 + (top - 8 + 1.6) * Math.sin(a), l: 0 };
         const nz = Math.cos(a) * h.v.sa + Math.sin(a) * 0.3;
         if (nz > -0.05) ridge.push(h.P(p));
       }
-      if (ridge.length > 1)
-        strokeLine(ctx, ridge, lightOf(col), 2.6, { outline: true, smooth: true });
+      if (ridge.length > 1) strokeLine(ctx, ridge, lightOf(col), 2.6, { outline: true });
       if (h.facing) {
         const lamp = h.P({ f: h.Rf * 1.24, u: 12, l: 0 });
         if (spec.accessories.includes('lamp')) {
-          paint(ctx, ellipseShape(lamp.x, lamp.y, 3.2, 2.6), STEEL, { k: 0.6, h: 0.5, lw: 0.9 });
-          fillFlat(ctx, ellipseShape(lamp.x, lamp.y, 2, 1.6), 0xfff2b0);
+          paint(ctx, oct(lamp.x, lamp.y, 3.2, 2.6), STEEL, { k: 0.6, h: 0.5, lw: 0.9 });
+          fillFlat(ctx, oct(lamp.x, lamp.y, 2, 1.6), 0xfff2b0);
         } else {
-          paint(ctx, ellipseShape(lamp.x, lamp.y + 1, 3, 1.6), mix(col, 0xffffff, 0.35), {
+          paint(ctx, oct(lamp.x, lamp.y + 1, 3, 1.6), mix(col, 0xffffff, 0.35), {
             flat: true,
             lw: 0.6,
           });
@@ -757,10 +823,10 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       paint(ctx, polyShape(hull(bill), 0.4), mix(col, 0x000000, 0.1), { k: 0.8, h: 0.6 });
       if (h.facing) {
         const b = h.P({ f: h.Rf * 1.05, u: 10, l: 0 });
-        fillFlat(ctx, circleShape(b.x, b.y, 2.2), spec.accent, d);
+        fillFlat(ctx, oct(b.x, b.y, 2.2, 2.2), spec.accent, d);
       }
       const top = h.P({ f: 0, u: h.Ru * 1.1 + 1.5, l: 0 });
-      fillFlat(ctx, circleShape(top.x, top.y, 1.2), shadeOf(col));
+      fillFlat(ctx, oct(top.x, top.y, 1.2, 1.2), shadeOf(col));
       return;
     }
     case 'headset': {
@@ -774,17 +840,17 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
         const toward = s * h.v.ca;
         if (toward < -0.6) continue;
         const p = h.P({ f: -1.5, u: -3, l: s * (h.Rl + 1.5) });
-        paint(ctx, ellipseShape(p.x, p.y, 3.8 * (toward > 0.5 ? 1 : 0.7), 4.8), 0x2a2c30, {
+        paint(ctx, oct(p.x, p.y, 3.8 * (toward > 0.5 ? 1 : 0.7), 4.8), 0x2a2c30, {
           k: 0.8,
           h: 0.8,
         });
-        fillFlat(ctx, ellipseShape(p.x, p.y, 2, 2.6), col);
+        fillFlat(ctx, oct(p.x, p.y, 2, 2.6), col);
         if (s === 1 && h.facing) {
           const m = h.P({ f: h.Rf * 0.9, u: -12, l: h.Rl * 0.55 });
           strokeLine(ctx, [p, { x: (p.x + m.x) / 2, y: m.y + 1 }, m], 0x2a2c30, 1.1, {
             smooth: true,
           });
-          paint(ctx, circleShape(m.x, m.y, 1.7), 0x2a2c30, { flat: true, lw: 0.6 });
+          paint(ctx, oct(m.x, m.y, 1.7, 1.7), 0x2a2c30, { flat: true, lw: 0.6 });
         }
       }
       return;
@@ -803,12 +869,12 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
           [10, 7.5],
         ] as const) {
           const p = h.surf(l, u, 1.1);
-          if (p.nz > 0.2) fillFlat(ctx, circleShape(p.x, p.y, 0.8), mix(col, 0xffffff, 0.6), band);
+          if (p.nz > 0.2) fillFlat(ctx, oct(p.x, p.y, 0.8, 0.8), mix(col, 0xffffff, 0.6), band);
         }
       }
       if (h.P({ f: -h.Rf, u: 8, l: 0 }).z >= 0) {
         const k = h.P({ f: -h.Rf * 1.1, u: 8, l: 0 });
-        paint(ctx, circleShape(k.x, k.y, 2.4), col, { k: 0.6, h: 0.5 });
+        paint(ctx, oct(k.x, k.y, 2.4, 2.4), col, { k: 0.6, h: 0.5 });
       }
       return;
     }
@@ -827,8 +893,8 @@ export function paintHeadAccessories(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): v
         const p = h.surf(s * 5.4, u, 1.12);
         if (p.nz < 0.2) continue;
         const k = Math.max(0.5, p.nz);
-        paint(ctx, ellipseShape(p.x, p.y, 3.4 * k, 3), 0x8a8478, { k: 0.6, h: 0.6, lw: 0.9 });
-        paint(ctx, ellipseShape(p.x, p.y, 2.3 * k, 2), 0x7fc4d6, { k: 0.5, h: 0.9, lw: 0.5 });
+        paint(ctx, oct(p.x, p.y, 3.4 * k, 3), 0x8a8478, { k: 0.6, h: 0.6, lw: 0.9 });
+        paint(ctx, oct(p.x, p.y, 2.3 * k, 2), 0x7fc4d6, { k: 0.5, h: 0.9, lw: 0.5 });
       }
     }
   }
@@ -842,10 +908,10 @@ export function paintHeadAccessories(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): v
       ctx.strokeStyle = 'rgb(33,26,30)';
       ctx.lineWidth = 0.9;
       ctx.beginPath();
-      ellipseShape(p.x, p.y, 3.8 * k, 3.4)(ctx, 0, 0);
+      oct(p.x, p.y, 3.8 * k, 3.4)(ctx, 0, 0);
       ctx.stroke();
       ctx.restore();
-      fillFlat(ctx, ellipseShape(p.x - 1, p.y - 1, 1.2 * k, 0.8), 0xffffff, undefined, 0.5);
+      fillFlat(ctx, oct(p.x - 1, p.y - 1, 1.2 * k, 0.8), 0xffffff, undefined, 0.5);
       pts.push(p);
     }
     if (pts.length === 2)
@@ -864,8 +930,8 @@ export function paintHeadAccessories(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): v
     if (strap.length > 1) strokeLine(ctx, strap, 0x3a3030, 1.8, { outline: true });
     if (h.facing) {
       const p = h.P({ f: h.Rf * 1.02, u: 9, l: 0 });
-      paint(ctx, ellipseShape(p.x, p.y, 2.8, 2.3), STEEL, { k: 0.5, h: 0.5, lw: 0.8 });
-      fillFlat(ctx, ellipseShape(p.x, p.y, 1.7, 1.4), 0xfff2b0);
+      paint(ctx, oct(p.x, p.y, 2.8, 2.3), STEEL, { k: 0.5, h: 0.5, lw: 0.8 });
+      fillFlat(ctx, oct(p.x, p.y, 1.7, 1.4), 0xfff2b0);
     }
   }
 }

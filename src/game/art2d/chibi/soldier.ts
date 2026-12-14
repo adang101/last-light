@@ -16,9 +16,8 @@ import { bandShape, facingTheta, limbShape, paintBoot, paintHand, torsoShape } f
 import type { Ctx, Pt, Shape } from './geom';
 import {
   INK,
-  circleShape,
+  ngonShape,
   css,
-  ellipseShape,
   fillFlat,
   hull,
   lightOf,
@@ -335,7 +334,15 @@ function wear(ctx: Ctx, shape: Shape, c: Pt, r: number, col: number, seed: numbe
     const [dx, dy, s] = pts[(i + seed) % pts.length]!;
     fillFlat(
       ctx,
-      ellipseShape(c.x + dx * r, c.y + dy * r, s * 1.3, s * 0.8, 0.4),
+      polyShape(
+        [
+          { x: c.x + dx * r - s * 1.4, y: c.y + dy * r - s * 0.3 },
+          { x: c.x + dx * r + s * 0.4, y: c.y + dy * r - s * 0.9 },
+          { x: c.x + dx * r + s * 1.3, y: c.y + dy * r + s * 0.2 },
+          { x: c.x + dx * r - s * 0.2, y: c.y + dy * r + s * 0.8 },
+        ],
+        0,
+      ),
       lightOf(lightOf(col)),
       undefined,
       0.75,
@@ -408,7 +415,7 @@ function paintArmourLeg(ctx: Ctx, rig: Rig, leg: RigLeg, look: SoldierLook): voi
       { x: k.x, y: k.y + r * 0.95 },
       { x: k.x - r, y: k.y + r * 0.3 },
     ],
-    0.25,
+    0,
   );
   paint(ctx, pad, look.trim, { k: 1, h: 1 });
   strokeLine(
@@ -462,7 +469,10 @@ function paintArmourArm(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): voi
   );
   // elbow cop
   const ep = rig.P(e);
-  paint(ctx, circleShape(ep.x, ep.y, d.armR * 0.95), look.trim, { k: 0.8, h: 0.8 });
+  paint(ctx, ngonShape(ep.x, ep.y, d.armR * 1.05, 6, Math.PI / 6, 0.9), look.trim, {
+    k: 0.8,
+    h: 0.8,
+  });
 }
 
 function paintPauldron(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void {
@@ -475,16 +485,16 @@ function paintPauldron(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void
   };
   const pts: Local3[] = [];
   const rim: Local3[] = [];
-  const N = 16;
+  const N = 8;
   for (let i = 0; i < N; i++) {
-    const ph = (i / N) * Math.PI * 2;
+    const ph = (i / N) * Math.PI * 2 + Math.PI / 8;
     const cf = Math.cos(ph);
     const cl = Math.sin(ph);
     const drop = R * 0.3 + R * 0.45 * Math.max(0, s * cl);
     const rp: Local3 = { f: c.f + R * 1.02 * cf, u: c.u - drop, l: c.l + R * 0.92 * cl };
     rim.push(rp);
     pts.push(rp);
-    for (const el of [0.45, 0.9, 1.35]) {
+    for (const el of [0.6, 1.25]) {
       const q = Math.cos(el);
       pts.push({
         f: c.f + R * 1.02 * q * cf,
@@ -493,7 +503,7 @@ function paintPauldron(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void
       });
     }
   }
-  const shell = polyShape(hull(pts.map((p) => rig.P(p))), 0.2);
+  const shell = polyShape(hull(pts.map((p) => rig.P(p))), 0);
   paint(ctx, shell, look.plate, { k: 1.7, h: 1.3 });
   // the accent rim and a bevel above it, on the part of the rim facing the camera
   const vis: Pt[] = [];
@@ -517,10 +527,7 @@ function paintPauldron(ctx: Ctx, rig: Rig, arm: RigArm, look: SoldierLook): void
   const r0 = rig.P({ f: c.f + R * 0.8, u: c.u + R * 0.3, l: c.l });
   const r1 = rig.P({ f: c.f, u: c.u + R * 0.62, l: c.l });
   const r2 = rig.P({ f: c.f - R * 0.8, u: c.u + R * 0.3, l: c.l });
-  strokeLine(ctx, [r0, r1, r2], mix(look.plate, 0x000000, 0.25), 0.6, {
-    clip: shell,
-    smooth: true,
-  });
+  strokeLine(ctx, [r0, r1, r2], mix(look.plate, 0x000000, 0.25), 0.6, { clip: shell });
   // the outer face: squad number or the medic's cross
   const outer = s * v.ca;
   const face = rig.P({ f: c.f + R * 0.15 * v.sa, u: c.u - R * 0.05, l: c.l + s * R * 0.75 });
@@ -817,7 +824,7 @@ function cloakShape(rig: Rig, look: SoldierLook): Shape | null {
     { f: top.f + 2, u: top.u, l: -W },
     { f: top.f + 2, u: top.u, l: W },
   ];
-  return polyShape(hull(pts.map((p) => rig.P(p))), 0.5);
+  return polyShape(hull(pts.map((p) => rig.P(p))), 0.1);
 }
 
 function paintCloak(ctx: Ctx, rig: Rig, look: SoldierLook): void {
@@ -855,7 +862,7 @@ function paintHood(ctx: Ctx, rig: Rig, look: SoldierLook): void {
       }),
     );
   }
-  paint(ctx, polyShape(hull(pts), 0.7), mix(look.cape, 0x000000, 0.06), { k: 1.2, h: 0.9 });
+  paint(ctx, polyShape(hull(pts), 0.1), mix(look.cape, 0x000000, 0.06), { k: 1.2, h: 0.9 });
 }
 
 // ------------------------------------------------------------------ the helmet
@@ -878,10 +885,11 @@ function blockyShell(h: HeadFrame, infl: number): Shape {
     e: number,
     uMax = 99,
   ): void => {
-    for (let i = 0; i <= 10; i++) {
-      const th = (i / 10) * Math.PI - Math.PI / 2;
-      for (let j = 0; j < 24; j++) {
-        const ph = (j / 24) * Math.PI * 2;
+    // low-poly on purpose: the hull keeps flat faces and hard corners (a machined shell, not a ball)
+    for (let i = 0; i <= 6; i++) {
+      const th = (i / 6) * Math.PI - Math.PI / 2;
+      for (let j = 0; j < 8; j++) {
+        const ph = (j / 8) * Math.PI * 2 + Math.PI / 8;
         const c = spow(Math.cos(th), e);
         const u = cu + b * spow(Math.sin(th), e);
         pts.push(
@@ -896,7 +904,7 @@ function blockyShell(h: HeadFrame, infl: number): Shape {
   };
   block(0, 0, h.Rf * infl, h.Ru * infl, h.Rl * infl, 0.8);
   block(1.6, -8.5, h.Rf * infl * 0.86, h.Ru * 0.64 * infl, h.Rl * infl * 0.8, 0.62, 0);
-  return polyShape(hull(pts), 0.06);
+  return polyShape(hull(pts), 0);
 }
 
 /** The flared lip round the back and sides of the helmet's base. */
@@ -931,18 +939,22 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
       if (toward < -0.7) continue;
       const p = h.P({ f: -1, u: -2, l: s * h.Rl * (HELMET + 0.04) });
       const sq = toward > 0.35 ? Math.min(1, 0.5 + toward * 0.6) : 0.55;
-      paint(ctx, ellipseShape(p.x, p.y, 4.4 * sq, 5.6), look.trim, { k: 1, h: 0.9 });
-      paint(ctx, ellipseShape(p.x, p.y, 2.6 * sq, 3.4), plate, { k: 0.7, h: 0.7, lw: 0.8 });
+      paint(ctx, ngonShape(p.x, p.y, 5.6, 6, 0, (4.4 * sq) / 5.6), look.trim, { k: 1, h: 0.9 });
+      paint(ctx, ngonShape(p.x, p.y, 3.4, 6, 0, (2.6 * sq) / 3.4), plate, {
+        k: 0.7,
+        h: 0.7,
+        lw: 0.8,
+      });
       fillFlat(
         ctx,
-        circleShape(p.x + s * 0.3, p.y + 1.6, 0.9),
+        ngonShape(p.x + s * 0.3, p.y + 1.6, 0.9 * 1.1, 4, Math.PI / 4),
         downed ? mix(look.accent, 0x000000, 0.6) : look.accent,
       );
       if (look.antenna && s === 1) {
         const a = h.P({ f: -4, u: 2, l: s * h.Rl * (HELMET + 0.06) });
         const t = h.P({ f: -9, u: 20, l: s * h.Rl * (HELMET + 0.06) });
         strokeLine(ctx, [a, t], 0x1c1e20, 0.9);
-        fillFlat(ctx, circleShape(t.x, t.y, 0.9), look.accent);
+        fillFlat(ctx, ngonShape(t.x, t.y, 0.9 * 1.1, 4, Math.PI / 4), look.accent);
       }
     }
   };
@@ -969,8 +981,8 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
       }),
     );
   }
-  strokeLine(ctx, ridge, mix(plate, 0x000000, 0.06), 4.2, { outline: true, smooth: true });
-  strokeLine(ctx, ridge, look.accent, 0.8, { smooth: true });
+  strokeLine(ctx, ridge, mix(plate, 0x000000, 0.06), 4.2, { outline: true });
+  strokeLine(ctx, ridge, look.accent, 0.8);
   wear(ctx, shell, h.P({ f: 0, u: 9, l: -5 }), 6, plate, 1);
 
   if (h.v.sa > -0.25) {

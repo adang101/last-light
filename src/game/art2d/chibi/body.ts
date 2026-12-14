@@ -8,8 +8,8 @@
  */
 import type { Ctx, PaintOpts, Pt, Shape } from './geom';
 import {
-  capsuleShape,
-  circleShape,
+  ngonShape,
+  slabShape,
   fillFlat,
   hull,
   mix,
@@ -26,6 +26,17 @@ const TAU = Math.PI * 2;
 
 // ------------------------------------------------------------------ torso geometry
 
+/**
+ * The unit cross-section of the torso: an octagon with a flat front, back and sides and chamfered
+ * corners, so the body reads as cut cloth and plates rather than a barrel.
+ */
+function sec(th: number): { c: number; s: number } {
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  const q = Math.max(Math.abs(c), Math.abs(s), (Math.abs(c) + Math.abs(s)) / 1.3);
+  return { c: c / q, s: s / q };
+}
+
 /** Silhouette of the torso between spine heights h0 and h1 (grow widens it, flare widens the bottom). */
 export function torsoShape(rig: Rig, h0 = 0, h1: number = BODY.torso, grow = 0, flare = 0): Shape {
   const pts: Pt[] = [];
@@ -35,12 +46,12 @@ export function torsoShape(rig: Rig, h0 = 0, h1: number = BODY.torso, grow = 0, 
     const extra = flare * Math.max(0, 1 - (h - h0) / Math.max(1, (h1 - h0) * 0.6));
     const r = rig.ring(Math.max(0, Math.min(BODY.torso, h)), grow + extra);
     const c = rig.spine(h);
-    for (let j = 0; j < 18; j++) {
-      const th = (j / 18) * TAU;
-      pts.push(rig.P({ f: c.f + r.D * Math.cos(th), u: c.u, l: r.W * Math.sin(th) }));
+    for (let j = 0; j < 32; j++) {
+      const q = sec((j / 32) * TAU);
+      pts.push(rig.P({ f: c.f + r.D * q.c, u: c.u, l: r.W * q.s }));
     }
   }
-  return polyShape(hull(pts), 0.6);
+  return polyShape(hull(pts), 0.08);
 }
 
 /** The angle of the torso surface that faces the camera most (0 = chest front). */
@@ -58,7 +69,8 @@ export function visibleTheta(rig: Rig, th: number, h = BODY.torso * 0.6): boolea
 export function torsoPt(rig: Rig, th: number, h: number, out = 0): Pt {
   const r = rig.ring(Math.max(0, Math.min(BODY.torso, h)), out);
   const c = rig.spine(h);
-  return rig.P({ f: c.f + r.D * Math.cos(th), u: c.u, l: r.W * Math.sin(th) });
+  const q = sec(th);
+  return rig.P({ f: c.f + r.D * q.c, u: c.u, l: r.W * q.s });
 }
 
 /** A band around the torso between heights h0 and h1 (the near half only), as a shape. */
@@ -101,13 +113,14 @@ export function panelShape(
     top.push(torsoPt(rig, th, h1, out));
     bot.push(torsoPt(rig, th, h0, out));
   }
-  return polyShape([...top, ...bot.reverse()], 0.2);
+  return polyShape([...top, ...bot.reverse()], 0);
 }
 
 // ------------------------------------------------------------------ limbs
 
+/** A limb segment or plate: a tapering slab with chamfered ends (no round caps). */
 export function limbShape(rig: Rig, a: Local3, b: Local3, r0: number, r1: number): Shape {
-  return capsuleShape(rig.P(a), rig.P(b), r0, r1);
+  return slabShape(rig.P(a), rig.P(b), r0, r1);
 }
 
 const LIMB: PaintOpts = { k: 1.6, h: 1.1 };
@@ -117,7 +130,7 @@ export function isFar(rig: Rig, p: Local3): boolean {
   return rig.P(p).z < -2;
 }
 
-/** A boot: a rounded block from the heel to the toe with a thick sole. */
+/** A boot: a hard-edged block from the heel to a square toe, on a flat, thick sole. */
 export function bootShape(rig: Rig, leg: RigLeg, size = 1): { boot: Shape; sole: Shape } {
   const a = leg.ankle;
   const pc = Math.cos(leg.pitch);
@@ -136,7 +149,7 @@ export function bootShape(rig: Rig, leg: RigLeg, size = 1): { boot: Shape; sole:
     top.push(fwd(2, -3, s * w * 0.85));
     top.push(fwd(toe * 0.75, BODY.ankle - 3.2, s * w * 0.8));
     top.push(fwd(-heel, BODY.ankle - 1.5, s * w * 0.9));
-    top.push(fwd(toe, BODY.ankle - 1.4, s * w * 0.75));
+    top.push(fwd(toe, BODY.ankle - 1.4, s * w * 0.85));
   }
   const sole: Local3[] = [];
   for (const s of [-1, 1]) {
@@ -146,8 +159,8 @@ export function bootShape(rig: Rig, leg: RigLeg, size = 1): { boot: Shape; sole:
     sole.push(fwd(toe + 0.4, BODY.ankle + 0.3, s * w * 0.85));
   }
   return {
-    boot: polyShape(hull(top.map((p) => rig.P(p))), 0.7),
-    sole: polyShape(hull(sole.map((p) => rig.P(p))), 0.4),
+    boot: polyShape(hull(top.map((p) => rig.P(p))), 0.12),
+    sole: polyShape(hull(sole.map((p) => rig.P(p))), 0),
   };
 }
 
@@ -155,9 +168,43 @@ export function paintBoot(ctx: Ctx, rig: Rig, leg: RigLeg, col: number, size = 1
   const { boot, sole } = bootShape(rig, leg, size);
   paint(ctx, sole, mix(col, 0x141014, 0.55), { k: 0.8, h: 0.4 });
   paint(ctx, boot, col, { k: 1.4, h: 1 });
-  // laces / strap
-  const a = rig.P({ f: leg.ankle.f + 2.5, u: leg.ankle.u - 0.5, l: leg.ankle.l });
-  fillFlat(ctx, circleShape(a.x, a.y, 1.1), mix(col, 0xffffff, 0.25), boot, 0.7);
+  // a toe cap seam, a heel seam and the laces
+  const pc = Math.cos(leg.pitch);
+  const ps = Math.sin(leg.pitch);
+  const A = leg.ankle;
+  const at = (d: number, down: number, lat: number): Pt =>
+    rig.P({ f: A.f + d * pc + down * ps, u: A.u - down * pc + d * ps, l: A.l + lat });
+  const w = BODY.footW * size;
+  const toe = BODY.footFront * size;
+  const heel = BODY.footBack * size;
+  const seam = shadeOf(col);
+  strokeLine(
+    ctx,
+    [at(toe * 0.55, BODY.ankle - 3.4, 0), at(toe * 0.62, BODY.ankle - 1.6, w)],
+    seam,
+    0.6,
+    {
+      clip: boot,
+    },
+  );
+  strokeLine(
+    ctx,
+    [at(toe * 0.55, BODY.ankle - 3.4, 0), at(toe * 0.62, BODY.ankle - 1.6, -w)],
+    seam,
+    0.6,
+    {
+      clip: boot,
+    },
+  );
+  strokeLine(ctx, [at(-heel * 0.45, -1, w), at(-heel * 0.45, BODY.ankle - 1.6, w)], seam, 0.6, {
+    clip: boot,
+  });
+  const lace = mix(col, 0xffffff, 0.3);
+  for (const d of [1.2, 3]) {
+    const a = at(d, -2.6 + d * 0.25, -w * 0.4);
+    const b = at(d + 1.2, -2.2 + d * 0.25, w * 0.4);
+    strokeLine(ctx, [a, b], lace, 0.55, { clip: boot });
+  }
 }
 
 /** A colonist leg: trousers (or the jumpsuit) and a boot. */
@@ -182,8 +229,10 @@ export function paintLeg(ctx: Ctx, rig: Rig, leg: RigLeg): void {
     strokeLine(ctx, [k0, k1], s.accent, d.shinR * 2, { clip: shin });
   }
   if (o.suit) {
-    const c = rig.P({ ...leg.ankle, u: leg.ankle.u + 3 });
-    fillFlat(ctx, circleShape(c.x, c.y, d.shinR + 1.2), SUIT.trim, shin);
+    // a trim cuff band above the boot
+    const a = rig.P({ ...leg.ankle, u: leg.ankle.u + 1.2 });
+    const b = rig.P({ ...leg.ankle, u: leg.ankle.u + 4.2 });
+    paint(ctx, limbBand(a, b, 0, 1, d.shinR + 1.4), SUIT.trim, { flat: true, lw: 0.6, clip: shin });
   } else {
     // a turned-up hem over the boot, and a crease behind the knee
     const a = rig.P({ ...leg.ankle, u: leg.ankle.u + 1.2 });
@@ -274,11 +323,12 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
   if (sl.short) {
     // a short sleeve over the top half of the upper arm
     paint(ctx, [upper, fore], rig.spec.skin, { ...LIMB, warm: true });
-    const sleeve = capsuleShape(
+    const sleeve = slabShape(
       S,
       { x: S.x + (E.x - S.x) * 0.55, y: S.y + (E.y - S.y) * 0.55 },
       ar + 1.3,
-      ar + 1,
+      ar + 1.1,
+      0.3,
     );
     paint(ctx, sleeve, sl.upper, LIMB);
   } else if (sl.fore !== null) {
@@ -294,11 +344,12 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
     paint(ctx, upper, sl.upper, LIMB);
     if (sl.cuff !== null) {
       // a rolled cuff just above the elbow
-      const band = capsuleShape(
+      const band = slabShape(
         { x: S.x + (E.x - S.x) * 0.78, y: S.y + (E.y - S.y) * 0.78 },
         { x: S.x + (E.x - S.x) * 1.02, y: S.y + (E.y - S.y) * 1.02 },
         fr + 1.4,
         fr + 1.4,
+        0.2,
       );
       paint(ctx, band, mix(sl.cuff, 0xffffff, 0.12), { k: 0.8, h: 0.6, lw: 0.9 });
     }
@@ -312,30 +363,58 @@ export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
   }
 }
 
-/** A big mitten hand with a thumb (gloves recolour it). */
+/**
+ * A big mitten hand: a squared palm with cut corners, a wedge thumb and two finger lines (gloves
+ * recolour it). No round blobs: it reads as a hand at every size.
+ */
 export function paintHand(ctx: Ctx, rig: Rig, arm: RigArm, col?: number, size = 1): void {
   const d = rig.dims;
   const h = rig.P(arm.hand);
   const e = rig.P(arm.elbow);
-  const dir = Math.atan2(h.y - e.y, h.x - e.x);
+  let dx = h.x - e.x;
+  let dy = h.y - e.y;
+  const n = Math.hypot(dx, dy);
+  if (n < 1e-3) {
+    dx = 0;
+    dy = 1;
+  } else {
+    dx /= n;
+    dy /= n;
+  }
   const gloved = rig.spec.accessories.includes('gloves');
   const c = col ?? (gloved ? LEATHER : rig.spec.skin);
   const r = d.handR * size;
-  const cx = h.x + Math.cos(dir) * r * 0.35;
-  const cy = h.y + Math.sin(dir) * r * 0.35;
   // the thumb sits on the side facing the camera
-  const tside = rig.v.sa >= 0 ? -1 : 1;
-  const ta = dir + tside * 1.3 * (arm.side === 1 ? 1 : -1) * (rig.v.ca >= 0 ? 1 : -1);
-  const thumb = circleShape(cx + Math.cos(ta) * r * 0.75, cy + Math.sin(ta) * r * 0.75, r * 0.42);
-  const palm = circleShape(cx, cy, r);
+  const tside = (rig.v.sa >= 0 ? -1 : 1) * (arm.side === 1 ? 1 : -1) * (rig.v.ca >= 0 ? 1 : -1);
+  const P = (u: number, v: number): Pt => ({
+    x: h.x + (dx * u - dy * v * tside) * r,
+    y: h.y + (dy * u + dx * v * tside) * r,
+  });
+  const palm = polyShape(
+    [
+      P(-0.55, -0.8),
+      P(0.5, -0.92),
+      P(1.05, -0.72),
+      P(1.28, -0.22),
+      P(1.25, 0.32),
+      P(0.98, 0.72),
+      P(0.35, 0.84),
+      P(-0.55, 0.78),
+    ],
+    0,
+  );
+  const thumb = polyShape([P(-0.2, 0.55), P(0.3, 1.28), P(0.72, 1.18), P(0.62, 0.55)], 0);
   paint(ctx, [palm, thumb], c, { k: 1.1, h: 0.9, warm: !gloved && col === undefined });
+  const line = shadeOf(c, !gloved && col === undefined);
+  strokeLine(ctx, [P(0.78, -0.34), P(1.22, -0.36)], line, 0.6, { clip: palm });
+  strokeLine(ctx, [P(0.78, 0.12), P(1.22, 0.1)], line, 0.6, { clip: palm });
 }
 
 // ------------------------------------------------------------------ the torso and outfits
 
 /** A little square button or rivet. */
 function stud(ctx: Ctx, p: Pt, col: number, r = 0.9): void {
-  paint(ctx, circleShape(p.x, p.y, r), col, { flat: true, lw: 0.5 });
+  paint(ctx, ngonShape(p.x, p.y, r * 1.15, 4, Math.PI / 4), col, { flat: true, lw: 0.5 });
 }
 
 /** A pocket panel with a flap line. */
@@ -438,7 +517,12 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
       strokeLine(ctx, placket, shadeOf(o.top), 0.8, { clip: body });
       for (let i = 0; i < 3; i++) {
         const b = torsoPt(rig, 0, T * (0.3 + i * 0.2), 0.3);
-        fillFlat(ctx, circleShape(b.x + 0.9, b.y, 0.55), mix(o.top, 0xffffff, 0.5), body);
+        fillFlat(
+          ctx,
+          ngonShape(b.x + 0.9, b.y, 0.6, 4, Math.PI / 4),
+          mix(o.top, 0xffffff, 0.5),
+          body,
+        );
       }
       pocket(ctx, rig, 0.3, 0.8, T * 0.55, T * 0.73, 0.3, o.top, body);
     }
@@ -501,7 +585,7 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
         LEATHER,
         { k: 0.7, h: 0.5, lw: 0.8 },
       );
-      fillFlat(ctx, circleShape(p.x, p.y + 0.4, 0.6), BRASS);
+      fillFlat(ctx, ngonShape(p.x, p.y + 0.4, 0.75, 4, Math.PI / 4), BRASS);
     }
   }
 

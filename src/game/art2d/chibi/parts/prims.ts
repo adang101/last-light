@@ -6,7 +6,16 @@
  * view without per-view art.
  */
 import type { Ctx, PaintOpts, Pt, Pt3 } from '../geom';
-import { capsuleShape, circleShape, hull, paint, polyShape, strokeLine } from '../geom';
+import {
+  capsuleShape,
+  circleShape,
+  hull,
+  ngonShape,
+  paint,
+  polyShape,
+  slabShape,
+  strokeLine,
+} from '../geom';
 import type { Local3 } from '../space';
 import { BODY } from '../rig';
 
@@ -172,11 +181,16 @@ export function paintPrims(ctx: Ctx, proj: Proj, prims: readonly Prim[]): void {
     switch (p.k) {
       case 'hull': {
         const pts: Pt[] = p.pts.map(proj);
-        paint(ctx, polyShape(hull(pts), p.round ?? 0.25), p.col, { k: 1, h: 0.8, lw: 1, ...p.o });
+        paint(ctx, polyShape(hull(pts), p.round ?? 0.05), p.col, { k: 1, h: 0.8, lw: 1, ...p.o });
         break;
       }
       case 'cap': {
-        paint(ctx, capsuleShape(proj(p.a), proj(p.b), p.r0, p.r1), p.col, {
+        // hard-edged by default; organic parts (the Vael) ask for soft round ends
+        const soft = (p.o as { soft?: boolean } | undefined)?.soft;
+        const sh = soft
+          ? capsuleShape(proj(p.a), proj(p.b), p.r0, p.r1)
+          : slabShape(proj(p.a), proj(p.b), p.r0, p.r1, 0.35);
+        paint(ctx, sh, p.col, {
           k: 0.9,
           h: 0.7,
           lw: 1,
@@ -186,7 +200,9 @@ export function paintPrims(ctx: Ctx, proj: Proj, prims: readonly Prim[]): void {
       }
       case 'dot': {
         const c = proj(p.c);
-        paint(ctx, circleShape(c.x, c.y, p.r), p.col, { k: 0.9, h: 0.7, lw: 1, ...p.o });
+        const soft = (p.o as { soft?: boolean } | undefined)?.soft;
+        const sh = soft ? circleShape(c.x, c.y, p.r) : ngonShape(c.x, c.y, p.r, 8, Math.PI / 8);
+        paint(ctx, sh, p.col, { k: 0.9, h: 0.7, lw: 1, ...p.o });
         break;
       }
       case 'line': {
