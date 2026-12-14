@@ -61,8 +61,18 @@ export function soldierAccent(kind: SoldierKind): number {
 
 export type PackKind = 'standard' | 'longrange' | 'ammo' | 'medic' | 'tools' | 'light';
 
+/** Helmet shells: each class has its own (all our own designs). */
+export type HelmKind = 'standard' | 'drop' | 'bucket' | 'brim' | 'dome' | 'utility';
+/** Visor shapes. */
+export type VisorKind = 'wrap' | 'blade' | 'tee' | 'lenses' | 'face' | 'band';
+/** Chest plate layouts. */
+export type ChestKind = 'ridge' | 'carrier' | 'slab' | 'bandolier' | 'harness';
+
 export interface SoldierLook {
   accent: number;
+  helm: HelmKind;
+  visor: VisorKind;
+  chestKind: ChestKind;
   /** Armour plate colour, the darker secondary plate colour and the under-suit. */
   plate: number;
   trim: number;
@@ -87,6 +97,9 @@ const SUIT = 0x24272a;
 
 const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
   rifleman: {
+    helm: 'standard',
+    visor: 'wrap',
+    chestKind: 'ridge',
     plate: 0x52663a,
     trim: 0x2f3b24,
     suit: SUIT,
@@ -100,6 +113,9 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: true,
   },
   marksman: {
+    helm: 'brim',
+    visor: 'lenses',
+    chestKind: 'bandolier',
     plate: 0x45423c,
     trim: 0x2c2a27,
     suit: SUIT,
@@ -113,6 +129,9 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: false,
   },
   heavy: {
+    helm: 'bucket',
+    visor: 'tee',
+    chestKind: 'slab',
     plate: 0x575c48,
     trim: 0x34372b,
     suit: SUIT,
@@ -126,6 +145,9 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: false,
   },
   medic: {
+    helm: 'dome',
+    visor: 'face',
+    chestKind: 'ridge',
     plate: 0xcfd0c4,
     trim: 0x8a8e82,
     suit: SUIT,
@@ -139,6 +161,9 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: false,
   },
   engineer: {
+    helm: 'utility',
+    visor: 'band',
+    chestKind: 'harness',
     plate: 0x6e6447,
     trim: 0x3f3928,
     suit: SUIT,
@@ -152,6 +177,9 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: true,
   },
   scout: {
+    helm: 'drop',
+    visor: 'blade',
+    chestKind: 'carrier',
     plate: 0x3c4249,
     trim: 0x23272c,
     suit: SUIT,
@@ -625,6 +653,24 @@ function tp(rig: Rig, th: number, h: number, out: number): Pt {
   return rig.P({ f: c.f + r.D * Math.cos(th), u: c.u, l: r.W * Math.sin(th) });
 }
 
+/** Points round the torso at one height, between two angles, on the side towards the camera. */
+function surfArc(rig: Rig, th0: number, th1: number, h: number, out: number): Pt[] {
+  return surfLine(rig, th0, h, th1, h, out);
+}
+
+/** Points along a line over the torso surface from (th0, h0) to (th1, h1), on the side towards the camera. */
+function surfLine(rig: Rig, th0: number, h0: number, th1: number, h1: number, out: number): Pt[] {
+  const fc = facingTheta(rig);
+  const pts: Pt[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const th = th0 + (th1 - th0) * t;
+    if (Math.cos(th - fc) < 0.08) continue;
+    pts.push(tp(rig, th, h0 + (h1 - h0) * t, out));
+  }
+  return pts;
+}
+
 function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
   const T: number = SOLDIER_BODY.torso;
   const body = torsoShape(rig, -1.5, T, 1.2);
@@ -659,11 +705,66 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
     wear(ctx, back, tp(rig, Math.PI, T * 0.62, 1.4), 5, look.plate, 3);
   }
   // chest plate: an angular V hem, a raised centre ridge, bevels and accent stripes
-  const hem = (th: number): number => T * 0.36 + Math.min(1.4, Math.abs(th)) * T * 0.14;
-  const chest = visPanel(rig, -1.7, 1.7, hem, () => T + 1.4, 3.3 * ch + 0.9);
+  // (each class has its own layout: a slab for the heavy, a slim plate carrier for the scout...)
+  const kind = look.chestKind;
+  const span = kind === 'carrier' ? 1.25 : kind === 'slab' ? 1.85 : 1.7;
+  const hem =
+    kind === 'slab'
+      ? (): number => T * 0.3
+      : kind === 'carrier'
+        ? (th: number): number => T * 0.42 + Math.min(1.2, Math.abs(th)) * T * 0.04
+        : (th: number): number => T * 0.36 + Math.min(1.4, Math.abs(th)) * T * 0.14;
+  const out = 3.5 * ch + 0.9;
+  const chest = visPanel(rig, -span, span, hem, () => T + 1.4, 3.3 * ch + 0.9);
   if (chest) {
     paint(ctx, chest, look.plate, { k: 2, h: 1.4, lw: 1.35 });
     if (Math.cos(facingTheta(rig)) > -0.2) {
+      if (kind === 'slab') {
+        // horizontal armour bands
+        for (const hh of [T * 0.52, T * 0.74]) {
+          const band = surfArc(rig, -span, span, hh, out);
+          strokeLine(ctx, band, shadeOf(look.plate), 1, { clip: chest });
+          strokeLine(
+            ctx,
+            band.map((p) => ({ x: p.x, y: p.y + 1 })),
+            lightOf(look.plate),
+            0.6,
+            { clip: chest },
+          );
+        }
+      }
+      if (kind === 'carrier') {
+        // a row of magazine pouches across the front
+        const fc = facingTheta(rig);
+        for (const th of [-0.55, 0, 0.55]) {
+          const vis = Math.cos(th - fc);
+          if (vis < 0.2) continue;
+          const p = tp(rig, th, T * 0.52, out + 0.6);
+          const w = 2.4 * Math.max(0.45, vis);
+          const pouch = polyShape(
+            [
+              { x: p.x - w, y: p.y - 3.4 },
+              { x: p.x + w, y: p.y - 3.4 },
+              { x: p.x + w * 0.95, y: p.y + 3 },
+              { x: p.x - w * 0.95, y: p.y + 3 },
+            ],
+            0.25,
+          );
+          paint(ctx, pouch, look.trim, { k: 0.7, h: 0.7, lw: 0.9 });
+          strokeLine(
+            ctx,
+            [
+              { x: p.x - w, y: p.y - 1.6 },
+              { x: p.x + w, y: p.y - 1.6 },
+            ],
+            INK,
+            0.5,
+            { clip: pouch },
+          );
+        }
+      }
+    }
+    if (Math.cos(facingTheta(rig)) > -0.2 && kind !== 'slab' && kind !== 'carrier') {
       const top = tp(rig, 0, T + 0.4, 3.5 * ch + 0.9);
       const bot = tp(rig, 0, hem(0) + 0.4, 3.5 * ch + 0.9);
       strokeLine(ctx, [top, bot], lightOf(look.plate), 1.2, { clip: chest });
@@ -712,6 +813,37 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
           { flat: true, lw: 0.5, clip: chest },
         );
       }
+    }
+  }
+  if (kind === 'bandolier') {
+    // a leather bandolier from the near shoulder to the far hip, with brass rounds
+    const strap = surfLine(rig, -1.15, T + 1.6, 1.25, T * 0.18, 3.6 * ch + 1.4);
+    if (strap.length > 1) {
+      strokeLine(ctx, strap, 0x4c3724, 3.2, { outline: true });
+      for (let i = 1; i < strap.length - 1; i += 2) {
+        const p = strap[i]!;
+        fillFlat(ctx, ngonShape(p.x, p.y - 0.2, 0.9, 6, 0, 1.4), 0xc79c4a);
+      }
+    }
+  }
+  if (kind === 'harness') {
+    // load-bearing suspenders with buckles
+    for (const th of [-0.62, 0.62]) {
+      const strap = surfLine(rig, th, T + 2, th * 0.9, T * 0.05, out + 0.4);
+      if (strap.length < 2) continue;
+      strokeLine(ctx, strap, 0x3a3b30, 2.2, { outline: true });
+      const b = strap[Math.floor(strap.length * 0.4)]!;
+      paint(
+        ctx,
+        polyShape([
+          { x: b.x - 1.5, y: b.y - 1.2 },
+          { x: b.x + 1.5, y: b.y - 1.2 },
+          { x: b.x + 1.5, y: b.y + 1.2 },
+          { x: b.x - 1.5, y: b.y + 1.2 },
+        ]),
+        0x8a8c80,
+        { flat: true, lw: 0.6 },
+      );
     }
   }
   // heavy webbing belt with pouches
@@ -918,7 +1050,31 @@ const spow = (v: number, e: number): number => Math.sign(v) * Math.abs(v) ** e;
  * The helmet shell: a rounded box (a superellipsoid) for the dome and a squarer jaw guard below it, so the
  * silhouette has flat faces and edges instead of a ball.
  */
-function blockyShell(h: HeadFrame, infl: number): Shape {
+interface HelmShape {
+  /** Superellipse exponent (lower = boxier), crown cut (fraction of the height) and axis scales. */
+  e: number;
+  crown: number;
+  sf: number;
+  su: number;
+  sl: number;
+  /** Jaw guard width scale. */
+  jaw: number;
+}
+
+const HELMS: Readonly<Record<HelmKind, HelmShape>> = {
+  standard: { e: 0.68, crown: 0.9, sf: 1, su: 1, sl: 1, jaw: 0.8 },
+  // a tall, narrow drop helmet with a high flat crown
+  drop: { e: 0.72, crown: 0.95, sf: 1.03, su: 1.07, sl: 0.94, jaw: 0.76 },
+  // a broad boxy bucket with a wide jaw
+  bucket: { e: 0.58, crown: 0.84, sf: 1.04, su: 0.97, sl: 1.08, jaw: 0.95 },
+  // a rounded combat helmet (the brim is added separately)
+  brim: { e: 0.82, crown: 0.97, sf: 0.98, su: 0.95, sl: 1, jaw: 0.74 },
+  // a smooth dome over a big faceplate
+  dome: { e: 0.86, crown: 1, sf: 1, su: 1, sl: 0.98, jaw: 0.8 },
+  utility: { e: 0.7, crown: 0.88, sf: 1, su: 0.98, sl: 1.02, jaw: 0.82 },
+};
+
+function blockyShell(h: HeadFrame, infl: number, hs: HelmShape = HELMS.standard): Shape {
   const pts: Pt[] = [];
   const block = (
     cf: number,
@@ -947,8 +1103,16 @@ function blockyShell(h: HeadFrame, infl: number): Shape {
     }
   };
   // the crown is cut flat (a squared-off lid, not an egg)
-  block(0, 0, h.Rf * infl, h.Ru * infl, h.Rl * infl, 0.68, h.Ru * infl * 0.9);
-  block(1.6, -8.5, h.Rf * infl * 0.86, h.Ru * 0.64 * infl, h.Rl * infl * 0.8, 0.62, 0);
+  block(
+    0,
+    0,
+    h.Rf * infl * hs.sf,
+    h.Ru * infl * hs.su,
+    h.Rl * infl * hs.sl,
+    hs.e,
+    h.Ru * infl * hs.su * hs.crown,
+  );
+  block(1.6, -8.5, h.Rf * infl * 0.86, h.Ru * 0.64 * infl, h.Rl * infl * hs.jaw, 0.62, 0);
   return polyShape(hull(pts), 0);
 }
 
@@ -972,6 +1136,326 @@ function neckGuard(h: HeadFrame): Shape {
     }
   }
   return polyShape(hull(pts), 0.1);
+}
+
+// ------------------------------------------------------------------ visors, per class
+
+type SP = Pt & { nz: number };
+
+/** A visor drawn as a strip between two curves over the face, lateral span ±lat (t runs -1..1). */
+interface Strip {
+  lat: number;
+  top: (t: number) => number;
+  bot: (t: number) => number;
+  round: number;
+  /** A scowling brow ridge over the visor, and the breather on the chin guard. */
+  brow: boolean;
+  breather: boolean;
+}
+
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+
+const STRIPS: Readonly<Partial<Record<VisorKind, Strip>>> = {
+  // wide and wrapping round, dipping in the middle
+  wrap: {
+    lat: 13.4,
+    top: (t) => 3.6 - (1 - Math.abs(t)) * 1.8,
+    bot: (t) => -8.2 + Math.abs(t) ** 1.6 * 4.2,
+    round: 0.15,
+    brow: true,
+    breather: true,
+  },
+  // an angular blade, sweeping up at the sides and pointed at the bottom centre
+  blade: {
+    lat: 14,
+    top: (t) => 0.8 + Math.abs(t) * 2.6,
+    bot: (t) => -8 + Math.abs(t) ** 0.8 * 6.4,
+    round: 0.03,
+    brow: true,
+    breather: true,
+  },
+  // a T: a narrow eye slot and a stem down the face
+  tee: {
+    lat: 12.4,
+    top: (t) => 3 - Math.abs(t) * 0.6,
+    bot: (t) => -1.2 - 8.6 * clamp01((0.24 - Math.abs(t)) / 0.07),
+    round: 0.03,
+    brow: true,
+    breather: false,
+  },
+  // a big rounded faceplate (no scowl: the medic is the one face you're glad to see)
+  face: {
+    lat: 12.2,
+    top: (t) => 5.6 - t * t * 2.6,
+    bot: (t) => -10 + t * t * 6.2,
+    round: 0.4,
+    brow: false,
+    breather: false,
+  },
+  // a narrow band (the engineer adds a mono lens over it)
+  band: {
+    lat: 13,
+    top: (t) => 2.6 - (1 - Math.abs(t)) * 0.5,
+    bot: (t) => -3 - (1 - Math.abs(t)) * 0.9,
+    round: 0.12,
+    brow: true,
+    breather: true,
+  },
+};
+
+function stripPts(h: HeadFrame, lat: number, fn: (t: number) => number, infl: number): SP[] {
+  const out: SP[] = [];
+  for (let i = 0; i <= 28; i++) {
+    const t = -1 + (2 * i) / 28;
+    const s = h.surf(t * lat, fn(t), infl);
+    if (s.nz > 0.02) out.push({ x: s.x, y: s.y, nz: s.nz });
+  }
+  return out;
+}
+
+/** A disc on the helmet's face (a lens, a filter), clipped to the part turned towards the camera. */
+function faceDisc(h: HeadFrame, lat: number, up: number, r: number, infl: number): Shape | null {
+  const pts: Pt[] = [];
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    const s = h.surf(lat + r * Math.cos(a), up + r * Math.sin(a), infl);
+    if (s.nz > 0.02) pts.push(s);
+  }
+  return pts.length >= 8 ? polyShape(pts, 0.3) : null;
+}
+
+function glassOf(look: SoldierLook, downed: boolean): number {
+  return downed ? mix(look.accent, 0x101010, 0.65) : look.accent;
+}
+
+/** A glowing strip visor: dark glass, a bright upper band and a hard reflection streak. */
+function paintGlassStrip(
+  ctx: Ctx,
+  shell: Shape,
+  vt: SP[],
+  vb: SP[],
+  round: number,
+  look: SoldierLook,
+  downed: boolean,
+): void {
+  const visor = polyShape([...vt, ...[...vb].reverse()], round);
+  const glass = glassOf(look, downed);
+  if (!downed) {
+    ctx.save();
+    ctx.beginPath();
+    shell(ctx, 0, 0);
+    ctx.clip();
+    ctx.beginPath();
+    visor(ctx, 0, 0);
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = css(look.accent, 0.22);
+    ctx.stroke();
+    ctx.restore();
+  }
+  paint(ctx, visor, mix(glass, 0x0a0a10, 0.5), { flat: true, lw: 1.2 });
+  ctx.save();
+  ctx.beginPath();
+  visor(ctx, 0, 0);
+  ctx.clip();
+  const mid = vt.map((p, i) => {
+    const q =
+      vb[Math.min(vb.length - 1, Math.round((i * (vb.length - 1)) / Math.max(1, vt.length - 1)))]!;
+    // the bright band stays in the eye line (the T's stem and a deep faceplate stay darker below it)
+    const k = Math.min(0.55, 4.5 / Math.max(1, q.y - p.y));
+    return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k };
+  });
+  const band = polyShape([...vt, ...[...mid].reverse()], 0.2);
+  fillFlat(ctx, band, glass);
+  fillFlat(ctx, band, lightOf(glass), undefined, 0.35);
+  const a = vt[Math.floor(vt.length * 0.2)]!;
+  const b = vt[Math.floor(vt.length * 0.45)]!;
+  fillFlat(
+    ctx,
+    polyShape([
+      { x: a.x, y: a.y - 1 },
+      { x: b.x, y: b.y - 1 },
+      { x: b.x - 3, y: b.y + 6 },
+      { x: a.x - 3, y: a.y + 6 },
+    ]),
+    0xffffff,
+    undefined,
+    downed ? 0.15 : 0.5,
+  );
+  ctx.restore();
+}
+
+/** A round glass lens in a dark rim (goggles, the engineer's mono lens). */
+function paintLens(
+  ctx: Ctx,
+  h: HeadFrame,
+  lat: number,
+  up: number,
+  r: number,
+  rim: number,
+  look: SoldierLook,
+  downed: boolean,
+): void {
+  const ring = faceDisc(h, lat, up, r + 1.3, HELMET + 0.05);
+  const lens = faceDisc(h, lat, up, r, HELMET + 0.07);
+  if (!ring || !lens) return;
+  const glass = glassOf(look, downed);
+  paint(ctx, ring, rim, { k: 0.9, h: 1, lw: 1.1 });
+  paint(ctx, lens, mix(glass, 0x0a0a10, 0.45), { flat: true, lw: 0.9 });
+  const inner = faceDisc(h, lat - r * 0.12, up + r * 0.2, r * 0.68, HELMET + 0.08);
+  if (inner) {
+    fillFlat(ctx, inner, glass);
+    fillFlat(ctx, inner, lightOf(glass), undefined, 0.3);
+  }
+  const hi = h.surf(lat - r * 0.4, up + r * 0.45, HELMET + 0.09);
+  if (hi.nz > 0.1)
+    fillFlat(
+      ctx,
+      ngonShape(hi.x, hi.y, Math.max(0.6, r * 0.24), 8, 0, 0.8),
+      0xffffff,
+      undefined,
+      downed ? 0.2 : 0.8,
+    );
+}
+
+/** The chin guard: a trim plate with breather vents. */
+function paintBreather(ctx: Ctx, h: HeadFrame, look: SoldierLook, shell: Shape): void {
+  const L = h.surf(-5.4, -9.4, HELMET + 0.02);
+  const R = h.surf(5.4, -9.4, HELMET + 0.02);
+  const BL = h.surf(-3.6, -16.5, HELMET + 0.02);
+  const BR = h.surf(3.6, -16.5, HELMET + 0.02);
+  const pts2 = [L, R, BR, BL].filter((p) => p.nz > -0.1);
+  if (pts2.length !== 4) return;
+  const br = polyShape(pts2, 0.15);
+  paint(ctx, br, look.trim, { k: 1, h: 0.9, lw: 1, clip: shell });
+  for (let i = 0; i < 3; i++) {
+    const y = -11.4 - i * 1.7;
+    const a = h.surf(-3.2 + i * 0.4, y, HELMET + 0.03);
+    const b = h.surf(3.2 - i * 0.4, y, HELMET + 0.03);
+    strokeLine(ctx, [a, b], INK, 0.7, { clip: br });
+  }
+}
+
+/** The ranger's respirator: a mouth plate and a round filter canister. */
+function paintRespirator(ctx: Ctx, h: HeadFrame, look: SoldierLook, shell: Shape): void {
+  const pts = [
+    h.surf(-6, -7.6, HELMET + 0.02),
+    h.surf(6, -7.6, HELMET + 0.02),
+    h.surf(3.4, -16, HELMET + 0.02),
+    h.surf(-3.4, -16, HELMET + 0.02),
+  ].filter((p) => p.nz > -0.1);
+  if (pts.length === 4)
+    paint(ctx, polyShape(pts, 0.35), look.trim, { k: 1, h: 0.9, lw: 1, clip: shell });
+  const can = faceDisc(h, 0, -12.6, 3.7, HELMET + 0.16);
+  if (!can) return;
+  paint(ctx, can, 0x55574f, { k: 1, h: 1.2, lw: 1.1 });
+  const mesh = faceDisc(h, 0, -12.6, 2.3, HELMET + 0.18);
+  if (mesh) {
+    paint(ctx, mesh, 0x2a2b28, { flat: true, lw: 0.6 });
+    for (const dy of [-1.1, 0, 1.1]) {
+      const a = h.surf(-2, -12.6 + dy, HELMET + 0.19);
+      const b = h.surf(2, -12.6 + dy, HELMET + 0.19);
+      strokeLine(ctx, [a, b], 0x6a6c62, 0.45, { clip: mesh });
+    }
+  }
+}
+
+/** Everything on the front of the helmet: brow, visor, lenses, breather and cheek seams. */
+function paintHelmetFace(
+  ctx: Ctx,
+  h: HeadFrame,
+  look: SoldierLook,
+  shell: Shape,
+  downed: boolean,
+): void {
+  const plate = look.plate;
+  const st = STRIPS[look.visor];
+  if (st) {
+    const { lat, top, bot } = st;
+    if (st.brow) {
+      const browTop = (t: number): number => top(t) + 2.8 - Math.abs(t) * 1.4;
+      const bt = stripPts(h, lat, browTop, HELMET + 0.13);
+      const bb = stripPts(h, lat, top, HELMET + 0.04);
+      if (bt.length > 1 && bb.length > 1) {
+        const brow = polyShape([...bt, ...[...bb].reverse()], 0.1);
+        paint(ctx, brow, mix(plate, 0x000000, 0.2), { k: 0.8, h: 0.6, lw: 0.9 });
+        strokeLine(ctx, bt, lightOf(plate), 0.9);
+      }
+    } else {
+      // a raised rim round the faceplate instead of a brow
+      const rt = stripPts(h, lat + 1.4, (t) => top(t) + 1.3, HELMET + 0.06);
+      const rb = stripPts(h, lat + 1.4, (t) => bot(t) - 1.3, HELMET + 0.06);
+      if (rt.length > 1 && rb.length > 1)
+        paint(ctx, polyShape([...rt, ...[...rb].reverse()], st.round), look.trim, {
+          k: 0.8,
+          h: 0.8,
+          lw: 1,
+        });
+    }
+    const vt = stripPts(h, lat, top, HELMET + 0.02);
+    const vb = stripPts(h, lat, bot, HELMET + 0.02);
+    if (vt.length > 1 && vb.length > 1) paintGlassStrip(ctx, shell, vt, vb, st.round, look, downed);
+    if (st.breather && h.surf(0, -13.5, HELMET).nz > 0.1) paintBreather(ctx, h, look, shell);
+    if (look.visor === 'band') paintLens(ctx, h, lat * 0.42, -0.4, 3.4, 0x2a2c2e, look, downed);
+    // cheek seams from the visor corners to the jaw
+    if (h.surf(0, -13.5, HELMET).nz > 0.1)
+      for (const s of [-1, 1] as const) {
+        const a = h.surf(s * lat * 0.82, bot(s * 0.92), HELMET + 0.01);
+        const b = h.surf(s * 9, -15, HELMET + 0.01);
+        if (a.nz > 0.05) strokeLine(ctx, [a, b], shadeOf(plate), 0.8, { clip: shell });
+      }
+    return;
+  }
+  // goggle lenses over a respirator (the marksman)
+  if (h.surf(0, -13.5, HELMET).nz > 0.1) paintRespirator(ctx, h, look, shell);
+  for (const s of [-1, 1] as const) paintLens(ctx, h, s * 5.6, -0.6, 3.3, look.trim, look, downed);
+}
+
+/** The ranger's helmet brim: the whole disc (painted behind the shell) and its near half (in front). */
+function brimShapes(h: HeadFrame): { disc: Shape; front: Shape | null; edge: Pt[] } {
+  const U = 4.6;
+  const outer: Array<Pt & { z: number }> = [];
+  const inner: Array<Pt & { z: number }> = [];
+  const N = 32;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const droop = 0.9 * c * c;
+    outer.push(h.P({ f: h.Rf * HELMET * 1.32 * c, u: U - droop, l: h.Rl * HELMET * 1.28 * sn }));
+    inner.push(h.P({ f: h.Rf * HELMET * 0.97 * c, u: U + 0.5, l: h.Rl * HELMET * 0.97 * sn }));
+  }
+  const disc = polyShape(hull(outer), 0.2);
+  const cz = h.P({ f: 0, u: U, l: 0 }).z;
+  const near = outer.map((p) => p.z > cz);
+  // the run of near points, starting just after a far one
+  const start = near.findIndex((v, i) => v && !near[(i + N - 1) % N]);
+  if (start < 0) return { disc, front: null, edge: [] };
+  const o: Pt[] = [];
+  const n: Pt[] = [];
+  for (let j = 0; j < N && near[(start + j) % N]; j++) {
+    o.push(outer[(start + j) % N]!);
+    n.push(inner[(start + j) % N]!);
+  }
+  if (o.length < 3) return { disc, front: null, edge: [] };
+  return { disc, front: polyShape([...o, ...n.reverse()], 0.2), edge: o };
+}
+
+/** The engineer's headlamp, on the brow. */
+function paintHeadlamp(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean): void {
+  const p = h.surf(-6.5, 8.5, HELMET + 0.08);
+  if (p.nz < 0.15) return;
+  const k = Math.max(0.55, p.nz);
+  paint(ctx, ngonShape(p.x, p.y, 3, 8, Math.PI / 8, 0.85), look.trim, { k: 0.8, h: 1, lw: 1 });
+  paint(
+    ctx,
+    ngonShape(p.x + 0.2 * k, p.y + 0.1, 1.9 * k, 10, 0, 0.85 / k),
+    downed ? 0x6a6656 : 0xfff1c4,
+    {
+      flat: true,
+      lw: 0.6,
+    },
+  );
+  if (!downed) fillFlat(ctx, ngonShape(p.x - 0.5, p.y - 0.5, 0.7, 6), 0xffffff, undefined, 0.9);
 }
 
 function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean): void {
@@ -1008,133 +1492,42 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
   const guard = neckGuard(h);
   const facingAway = h.v.sa < -0.25;
   if (!facingAway) paint(ctx, guard, mix(plate, 0x000000, 0.12), { k: 1.2, h: 0.8, lw: 1.2 });
-  const shell = blockyShell(h, HELMET);
+  const hs = HELMS[look.helm];
+  const brimBack = look.helm === 'brim' ? brimShapes(h) : null;
+  if (brimBack) paint(ctx, brimBack.disc, plate, { k: 1.4, h: 1, lw: 1.2 });
+  const shell = blockyShell(h, HELMET, hs);
   paint(ctx, shell, plate, { k: 2.4, h: 1.8, lw: 1.4 });
   if (facingAway) paint(ctx, guard, mix(plate, 0x000000, 0.12), { k: 1.2, h: 0.8, lw: 1.2 });
 
   // a low raised strip along the top centre, following the flat crown
-  const N = 10;
+  const ridgeOn = look.helm === 'standard' || look.helm === 'drop' || look.helm === 'bucket';
+  const N = ridgeOn ? 10 : -1;
   const ridge: Pt[] = [];
   for (let i = 0; i <= N; i++) {
     const a = 1.0 + (i / N) * 1.3;
     const lift = 0.3 + 0.9 * Math.sin((Math.PI * i) / N);
     ridge.push(
       h.P({
-        f: (h.Rf * HELMET + lift) * Math.cos(a),
-        u: Math.min((h.Ru * HELMET + lift) * Math.sin(a), h.Ru * HELMET * 0.9 - 0.4),
+        f: (h.Rf * HELMET * hs.sf + lift) * Math.cos(a),
+        u: Math.min(
+          (h.Ru * HELMET * hs.su + lift) * Math.sin(a),
+          h.Ru * HELMET * hs.su * hs.crown - 0.4,
+        ),
         l: 0,
       }),
     );
   }
-  strokeLine(ctx, ridge, mix(plate, 0x000000, 0.06), 3, { outline: true, clip: shell });
-  strokeLine(ctx, ridge, shadeOf(plate), 0.7, { clip: shell });
+  if (ridgeOn) {
+    strokeLine(ctx, ridge, mix(plate, 0x000000, 0.06), look.helm === 'bucket' ? 4.4 : 3, {
+      outline: true,
+      clip: shell,
+    });
+    strokeLine(ctx, ridge, shadeOf(plate), 0.7, { clip: shell });
+  }
   wear(ctx, shell, h.P({ f: 0, u: 9, l: -5 }), 6, plate, 1);
 
   if (h.v.sa > -0.25) {
-    const LAT = 13.4;
-    const pts = (fn: (t: number) => number, infl: number): Array<Pt & { nz: number }> => {
-      const out: Array<Pt & { nz: number }> = [];
-      for (let i = 0; i <= 16; i++) {
-        const t = -1 + (2 * i) / 16;
-        const s = h.surf(t * LAT, fn(t), infl);
-        if (s.nz > 0.02) out.push({ x: s.x, y: s.y, nz: s.nz });
-      }
-      return out;
-    };
-    // brow ridge: thick in the middle, a hard scowl over the visor
-    const visTop = (t: number): number => 3.6 - (1 - Math.abs(t)) * 1.8;
-    const browTop = (t: number): number => visTop(t) + 2.8 - Math.abs(t) * 1.4;
-    const bt = pts(browTop, HELMET + 0.13);
-    const bb = pts(visTop, HELMET + 0.04);
-    if (bt.length > 1 && bb.length > 1) {
-      const brow = polyShape([...bt, ...[...bb].reverse()], 0.1);
-      paint(ctx, brow, mix(plate, 0x000000, 0.2), { k: 0.8, h: 0.6, lw: 0.9 });
-      strokeLine(ctx, bt, lightOf(plate), 0.9);
-    }
-    // the visor: wide, wrapping round, with a hard reflection
-    const visBot = (t: number): number => -8.2 + Math.abs(t) ** 1.6 * 4.2;
-    const vt = pts(visTop, HELMET + 0.02);
-    const vb = pts(visBot, HELMET + 0.02);
-    if (vt.length > 1 && vb.length > 1) {
-      const visor = polyShape([...vt, ...[...vb].reverse()], 0.15);
-      const glass = downed ? mix(look.accent, 0x101010, 0.65) : look.accent;
-      // glow round the visor
-      if (!downed) {
-        ctx.save();
-        ctx.beginPath();
-        shell(ctx, 0, 0);
-        ctx.clip();
-        ctx.fillStyle = css(look.accent, 0.22);
-        ctx.beginPath();
-        visor(ctx, 0, 0);
-        ctx.lineWidth = 3.2;
-        ctx.strokeStyle = css(look.accent, 0.22);
-        ctx.stroke();
-        ctx.restore();
-      }
-      paint(ctx, visor, mix(glass, 0x0a0a10, 0.5), { flat: true, lw: 1.2 });
-      ctx.save();
-      ctx.beginPath();
-      visor(ctx, 0, 0);
-      ctx.clip();
-      // bright upper band and darker lower glass
-      const mid = vt.map((p, i) => {
-        const q =
-          vb[
-            Math.min(vb.length - 1, Math.round((i * (vb.length - 1)) / Math.max(1, vt.length - 1)))
-          ]!;
-        return { x: p.x + (q.x - p.x) * 0.55, y: p.y + (q.y - p.y) * 0.55 };
-      });
-      fillFlat(ctx, polyShape([...vt, ...[...mid].reverse()], 0.2), glass);
-      fillFlat(
-        ctx,
-        polyShape([...vt, ...[...mid].reverse()], 0.2),
-        lightOf(glass),
-        undefined,
-        0.35,
-      );
-      // the reflection streak
-      const a = vt[Math.floor(vt.length * 0.2)]!;
-      const b = vt[Math.floor(vt.length * 0.45)]!;
-      fillFlat(
-        ctx,
-        polyShape([
-          { x: a.x, y: a.y - 1 },
-          { x: b.x, y: b.y - 1 },
-          { x: b.x - 3, y: b.y + 6 },
-          { x: a.x - 3, y: a.y + 6 },
-        ]),
-        0xffffff,
-        undefined,
-        downed ? 0.15 : 0.5,
-      );
-      ctx.restore();
-    }
-    // chin guard and breather with vents
-    const cb = h.surf(0, -13.5, HELMET);
-    if (cb.nz > 0.1) {
-      const L = h.surf(-5.4, -9.4, HELMET + 0.02);
-      const R = h.surf(5.4, -9.4, HELMET + 0.02);
-      const BL = h.surf(-3.6, -16.5, HELMET + 0.02);
-      const BR = h.surf(3.6, -16.5, HELMET + 0.02);
-      const pts2 = [L, R, BR, BL].filter((p) => p.nz > -0.1);
-      if (pts2.length === 4) {
-        const br = polyShape(pts2, 0.15);
-        paint(ctx, br, look.trim, { k: 1, h: 0.9, lw: 1, clip: shell });
-        for (let i = 0; i < 3; i++) {
-          const y = -11.4 - i * 1.7;
-          const a = h.surf(-3.2 + i * 0.4, y, HELMET + 0.03);
-          const b = h.surf(3.2 - i * 0.4, y, HELMET + 0.03);
-          strokeLine(ctx, [a, b], INK, 0.7, { clip: br });
-        }
-      }
-      // cheek seams from the visor corners to the jaw
-      for (const s of [-1, 1] as const) {
-        const a = h.surf(s * 11, visBot(s * 0.92), HELMET + 0.01);
-        const b = h.surf(s * 9, -15, HELMET + 0.01);
-        if (a.nz > 0.05) strokeLine(ctx, [a, b], shadeOf(plate), 0.8, { clip: shell });
-      }
-    }
+    paintHelmetFace(ctx, h, look, shell, downed);
   } else {
     // rear vents on the back of the helmet
     for (let i = 0; i < 3; i++) {
@@ -1170,6 +1563,13 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
       );
     }
   }
+  if (brimBack) {
+    if (brimBack.front) {
+      paint(ctx, brimBack.front, plate, { k: 1, h: 1.2, lw: 1.2 });
+      strokeLine(ctx, brimBack.edge, lightOf(plate), 0.7, { clip: brimBack.front });
+    }
+  }
+  if (look.helm === 'utility' && h.v.sa > -0.25) paintHeadlamp(ctx, h, look, downed);
   module('front');
 }
 

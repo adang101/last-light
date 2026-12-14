@@ -69,6 +69,12 @@ describe('soldiers', () => {
     expect(soldierLook('medic').cross).not.toBeNull();
     expect(soldierLook('rifleman').cross).toBeNull();
     expect(soldierLook('scout').helmetScale).toBeLessThan(soldierLook('rifleman').helmetScale);
+    // every class has its own helmet and visor, and the chest layouts vary
+    expect(new Set(SOLDIER_KINDS.map((k) => soldierLook(k).helm)).size).toBe(6);
+    expect(new Set(SOLDIER_KINDS.map((k) => soldierLook(k).visor)).size).toBe(6);
+    expect(new Set(SOLDIER_KINDS.map((k) => soldierLook(k).chestKind)).size).toBeGreaterThanOrEqual(
+      5,
+    );
   });
 
   it('the medic carries a green cross, never a red one', () => {
