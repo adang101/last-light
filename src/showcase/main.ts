@@ -123,7 +123,7 @@ async function switchShot(n: number) {
   controls.maxPolarAngle = s.orbit?.maxPolar ?? Math.PI * 0.9;
   controls.update();
   s.setSpin?.(spin);
-  document.getElementById('title')!.textContent = `Last Horizon  /  ${s.name}`;
+  document.getElementById('title')!.textContent = `Ashes of Eden  /  ${s.name}`;
   refreshUi();
   const view = qs.get('view');
   if (view && s.views?.[view]) setView(view);

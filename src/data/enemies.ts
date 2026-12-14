@@ -22,13 +22,13 @@ const vael = (
   counterKey: `enemy.${id}.counter`,
 });
 
-const harvester = (
+const pale = (
   id: string,
   [hp, shield, armor]: [Stat, Stat, Stat],
   damage: Range2 | null,
 ): EnemyDef => ({
   id,
-  faction: 'harvester',
+  faction: 'pale',
   nameKey: `enemy.${id}.name`,
   firstSeenAct: 5,
   hp,
@@ -49,10 +49,10 @@ export const ENEMIES: readonly EnemyDef[] = [
   vael('walker', 3, 2, [40, 10, 4], [4, 6]),
   vael('skiff', 3, 2, [30, 10, 2], [3, 4]),
   vael('hierarch', 4, 3, [18, 8, 1], [6, 9]),
-  harvester('leech', [5, 0, 0], [2, 3]),
-  harvester('culler', [9, 4, 1], [4, 6]),
-  harvester('siphon', [15, 0, 2], null),
-  harvester('reclaimer', [16, 8, 2], [5, 7]),
+  pale('hush', [5, 0, 0], [2, 3]),
+  pale('gleaner', [9, 4, 1], [4, 6]),
+  pale('winnower', [15, 0, 2], null),
+  pale('thresher', [16, 8, 2], [5, 7]),
 ];
 
 export const BOSSES: readonly BossDef[] = [

@@ -72,15 +72,15 @@ export interface ArmorDef {
   hp: number;
 }
 
-/** `vael` is the Grid (the precursors' automated constructs); the id is kept from the first draft. */
-export type Faction = 'vael' | 'harvester';
+/** `vael` is the Aegis (the precursors' automated constructs); the id is kept from the first draft. */
+export type Faction = 'vael' | 'pale';
 export type Act = 1 | 2 | 3 | 4 | 5;
 
 export interface EnemyDef {
   id: string;
   faction: Faction;
   nameKey: StringKey;
-  /** Grid tier 1-4; Harvester units have none. */
+  /** Aegis tier 1-4; Pale units have none. */
   tier?: 1 | 2 | 3 | 4;
   firstSeenAct: Act;
   /** null = not applicable or varies. */
