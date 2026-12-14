@@ -54,6 +54,8 @@ interface HairDef {
   bulge: number;
   /** The front mass (pompadour, swept top), part of the cap's silhouette. */
   quiff?: Lump;
+  /** Volume at the temples (mirrored to both sides), bulging out past the head's outline. */
+  sides?: Lump;
   /** A fringe lock over the forehead, drawn over the cap with its own outline. */
   lock?: Lump;
   /** Bare crown: hair only below this height (a horseshoe round the sides and back). */
@@ -62,6 +64,12 @@ interface HairDef {
   /** Which way the strand lines run. */
   sweep: 'back' | 'side' | 'down' | 'none';
 }
+
+// Hair is sculpted volume on top of the skull, not a coat of paint on it: the front masses rise well above the
+// crown and overhang the forehead, and the temples puff out past the head's outline, so the hair has its own
+// silhouette (head dims: Rf 15, Ru 18.6, Rl 16.4).
+const SIDES: Lump = { f: -1.5, u: 8, l: 13.6, a: 10.5, b: 9, w: 4.4 };
+const SIDES_SM: Lump = { f: -2, u: 8, l: 13.4, a: 9.5, b: 8, w: 3.6 };
 
 const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
   bald: null,
@@ -80,10 +88,11 @@ const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
     temple: 2.5,
     back: -12,
     side: -1.5,
-    infl: 1.06,
-    crown: 0.5,
-    bulge: 1.6,
-    quiff: { f: 6, u: 17, l: 0, a: 10, b: 7.5, w: 10.5 },
+    infl: 1.08,
+    crown: 1.5,
+    bulge: 2,
+    quiff: { f: 7.5, u: 18.5, l: 1, a: 11, b: 8, w: 12 },
+    sides: SIDES,
     sweep: 'back',
   },
   sidepart: {
@@ -91,10 +100,11 @@ const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
     temple: 2,
     back: -12,
     side: -1.5,
-    infl: 1.07,
-    crown: 1,
-    bulge: 1.6,
-    quiff: { f: 5, u: 16, l: 4.5, a: 10, b: 6.5, w: 10 },
+    infl: 1.08,
+    crown: 2,
+    bulge: 2,
+    quiff: { f: 6.5, u: 18, l: 5.5, a: 11, b: 7.5, w: 11.5 },
+    sides: SIDES,
     sweep: 'side',
   },
   receding: {
@@ -106,6 +116,7 @@ const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
     crown: 0,
     bulge: 1.4,
     top: 7,
+    sides: SIDES_SM,
     sweep: 'none',
   },
   curly: {
@@ -113,10 +124,11 @@ const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
     temple: 2,
     back: -12,
     side: -1,
-    infl: 1.12,
-    crown: 3,
-    bulge: 1.6,
-    quiff: { f: 2, u: 16, l: 0, a: 12, b: 6, w: 13 },
+    infl: 1.16,
+    crown: 4,
+    bulge: 2,
+    quiff: { f: 3, u: 18.5, l: 0, a: 13, b: 8, w: 14.5 },
+    sides: { f: -1, u: 4.5, l: 15.5, a: 10, b: 8, w: 5 },
     curls: true,
     sweep: 'none',
   },
@@ -124,21 +136,43 @@ const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
     front: 9,
     temple: 1,
     back: -12,
-    infl: 1.08,
-    crown: 1,
-    bulge: 0,
+    infl: 1.22,
+    crown: 5,
+    bulge: 1,
     curls: true,
     sweep: 'none',
   },
-  puffs: { front: 9.5, temple: 2, back: -11, infl: 1.05, crown: 1, bulge: 0.6, sweep: 'back' },
-  highpony: { front: 9.5, temple: 2, back: -10, infl: 1.05, crown: 1.5, bulge: 0.6, sweep: 'back' },
+  puffs: {
+    front: 9.5,
+    temple: 2,
+    back: -11,
+    infl: 1.06,
+    crown: 1.5,
+    bulge: 0.6,
+    quiff: { f: 5.5, u: 17.5, l: 2, a: 10.5, b: 6, w: 12 },
+    sides: SIDES_SM,
+    sweep: 'back',
+  },
+  highpony: {
+    front: 9.5,
+    temple: 2,
+    back: -10,
+    infl: 1.06,
+    crown: 2,
+    bulge: 0.6,
+    quiff: { f: 5, u: 17, l: 0, a: 10, b: 5.5, w: 11 },
+    sides: SIDES_SM,
+    sweep: 'back',
+  },
   bob: {
     front: 9,
     temple: -3,
     back: -14,
-    infl: 1.09,
-    crown: 3,
-    bulge: 2,
+    infl: 1.12,
+    crown: 4,
+    bulge: 2.4,
+    quiff: { f: 5, u: 19.5, l: 3, a: 11, b: 7, w: 12.5 },
+    sides: { f: -2, u: 1, l: 15, a: 11, b: 10, w: 5 },
     lock: { f: 10.5, u: 10, l: -4.5, a: 6, b: 5.5, w: 9.5 },
     sweep: 'down',
   },
@@ -146,9 +180,11 @@ const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
     front: 9,
     temple: -1,
     back: -14,
-    infl: 1.08,
-    crown: 3,
-    bulge: 1.6,
+    infl: 1.1,
+    crown: 4,
+    bulge: 2,
+    quiff: { f: 5, u: 19.5, l: -3, a: 11, b: 7, w: 12.5 },
+    sides: { f: -2, u: 2, l: 14.8, a: 10.5, b: 9, w: 4.5 },
     lock: { f: 10.5, u: 10.5, l: 5, a: 6, b: 5, w: 9 },
     sweep: 'down',
   },
@@ -156,30 +192,33 @@ const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
     front: 9,
     temple: 1.5,
     back: -11,
-    infl: 1.06,
-    crown: 2,
+    infl: 1.07,
+    crown: 2.5,
     bulge: 0.8,
-    quiff: { f: 4, u: 15, l: -3, a: 9.5, b: 4.5, w: 9.5 },
+    quiff: { f: 5.5, u: 19, l: -3, a: 10.5, b: 6.5, w: 11.5 },
+    sides: SIDES_SM,
     sweep: 'back',
   },
   bun: {
     front: 9,
     temple: 1.5,
     back: -11,
-    infl: 1.06,
-    crown: 2,
+    infl: 1.07,
+    crown: 2.5,
     bulge: 0.8,
-    quiff: { f: 4, u: 15, l: 3, a: 9.5, b: 4.5, w: 9.5 },
+    quiff: { f: 5.5, u: 19, l: 3, a: 10.5, b: 6.5, w: 11.5 },
+    sides: SIDES_SM,
     sweep: 'back',
   },
   braid: {
     front: 8.5,
     temple: 1,
     back: -11,
-    infl: 1.06,
-    crown: 2,
+    infl: 1.07,
+    crown: 2.5,
     bulge: 0.8,
-    quiff: { f: 4, u: 15, l: -3, a: 9.5, b: 4.5, w: 9.5 },
+    quiff: { f: 5.5, u: 19, l: -3, a: 10.5, b: 6.5, w: 11.5 },
+    sides: SIDES_SM,
     sweep: 'back',
   },
 };
@@ -469,7 +508,19 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
       at: { f: -6, u: -4, l: 0 },
       draw: (ctx) => {
         const shape = polyShape(
-          jagged(hull(ellipsoidPts(h, c, a, b, w, uMin)), long ? 3.4 : 2.4, long ? 4 : 3),
+          jagged(
+            hull([
+              ...ellipsoidPts(h, c, a, b, w, uMin),
+              // the ends flip out at the bottom: a bell, not an oval round the head
+              ...[1, -1].flatMap((sg) => [
+                P({ f: c.f - a * 0.15, u: uMin + 1.5, l: sg * w * 1.24 }),
+                P({ f: c.f + a * 0.55, u: uMin + 2, l: sg * w * 1.12 }),
+                P({ f: c.f - a * 0.7, u: uMin + 1.5, l: sg * w * 0.95 }),
+              ]),
+            ]),
+            long ? 3.4 : 2.4,
+            long ? 4 : 3,
+          ),
           0.45,
         );
         paint(ctx, shape, col, { k: 1.6, h: 0.9 });
@@ -604,6 +655,7 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
           infl: Math.min(raw.infl, 1.06),
           crown: 0,
           quiff: undefined,
+          sides: undefined,
           lock: undefined,
           sweep: 'none',
         }
@@ -612,7 +664,15 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
   if (d) {
     const cap = capLump(h, d);
     const quiff = d.quiff ?? null;
-    const pts = [...lumpPts(h, cap), ...(quiff ? lumpPts(h, quiff) : [])];
+    // in front views the front mass is its own sculpted lump over the cap (drawn below), so the hair's outline
+    // dips where they meet instead of running round as one oval; from behind it is part of the cap
+    const ownQuiff = !!quiff && h.facing && !d.curls;
+    // the temple volume widens the cap itself, so the hair is broader than the head there (one mass, not
+    // separate lumps)
+    const sidePts = d.sides
+      ? [1, -1].flatMap((sg) => lumpPts(h, { ...d.sides!, l: d.sides!.l * sg }, [8, 14]))
+      : [];
+    const pts = [...lumpPts(h, cap), ...sidePts, ...(quiff && !ownQuiff ? lumpPts(h, quiff) : [])];
     const shape = d.curls ? scallop(pts, 10, 1.5) : polyShape(hull(pts), 0.5);
     const line = visibleArc(h, (phi) => hairline(d, phi));
     const buzz = spec.hair === 'buzz';
@@ -631,7 +691,7 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
     }
     paint(ctx, shape, c, { k: 1.8, h: 1.2, lw: buzz ? 1.1 : 1.25 });
     ctx.restore();
-    if (quiff && h.facing && !d.curls) {
+    if (quiff && ownQuiff) {
       // the front roll sits on the cap as its own mass, overhanging the forehead
       const qp = [
         ...lumpPts(h, quiff, [4, 10]),
