@@ -73,8 +73,9 @@ export const HEADGEARS: readonly Headgear[] = [
   'bandana',
 ];
 
-export type BaseGarment = 'coveralls' | 'shirt' | 'sweater';
-export type OuterLayer = 'none' | 'jacket' | 'apron' | 'labcoat' | 'vest';
+export type BaseGarment = 'coveralls' | 'shirt' | 'sweater' | 'tee';
+export type OuterLayer =
+  'none' | 'jacket' | 'apron' | 'labcoat' | 'vest' | 'sweatervest' | 'overalls' | 'bomber';
 export type Sleeves = 'long' | 'rolled' | 'short';
 
 export type Accessory =

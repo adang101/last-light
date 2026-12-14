@@ -8,10 +8,8 @@
  */
 import type { Ctx, PaintOpts, Pt, Shape } from './geom';
 import {
-  INK,
   capsuleShape,
   circleShape,
-  css,
   fillFlat,
   hull,
   mix,
@@ -166,7 +164,8 @@ export function paintBoot(ctx: Ctx, rig: Rig, leg: RigLeg, col: number, size = 1
 export function paintLeg(ctx: Ctx, rig: Rig, leg: RigLeg): void {
   const s = rig.spec;
   const d = rig.dims;
-  const cloth = s.outfit.base === 'coveralls' ? s.outfit.top : s.outfit.bottom;
+  const o = s.outfit;
+  const cloth = o.base === 'coveralls' ? o.top : o.layer === 'overalls' ? o.outer : o.bottom;
   const thigh = limbShape(rig, leg.hip, leg.knee, d.thighR, d.shinR + 0.4);
   const shin = limbShape(
     rig,
@@ -182,24 +181,78 @@ export function paintLeg(ctx: Ctx, rig: Rig, leg: RigLeg): void {
     const k1 = rig.P({ ...leg.knee, u: leg.knee.u - 5 });
     strokeLine(ctx, [k0, k1], s.accent, d.shinR * 2, { clip: shin });
   }
-  if (s.outfit.suit) {
+  if (o.suit) {
     const c = rig.P({ ...leg.ankle, u: leg.ankle.u + 3 });
     fillFlat(ctx, circleShape(c.x, c.y, d.shinR + 1.2), SUIT.trim, shin);
+  } else {
+    // a turned-up hem over the boot, and a crease behind the knee
+    const a = rig.P({ ...leg.ankle, u: leg.ankle.u + 1.2 });
+    const b = rig.P({ ...leg.ankle, u: leg.ankle.u + 3.6 });
+    strokeLine(
+      ctx,
+      [a, b],
+      o.layer === 'overalls' ? mix(cloth, 0xffffff, 0.12) : shadeOf(cloth),
+      d.shinR * 2.6,
+      {
+        clip: shin,
+      },
+    );
+    const k = rig.P(leg.knee);
+    strokeLine(
+      ctx,
+      [
+        { x: k.x - d.shinR * 0.5, y: k.y - 1 },
+        { x: k.x + d.shinR * 0.3, y: k.y + 0.6 },
+      ],
+      shadeOf(cloth),
+      0.7,
+      { clip: thigh },
+    );
   }
-  paintBoot(ctx, rig, leg, s.outfit.boots);
+  paintBoot(ctx, rig, leg, o.boots);
 }
 
-/** Sleeve colour of the arm, or null for bare skin on the forearm. */
-function sleeveOf(rig: Rig): { upper: number; fore: number | null; cuff: number | null } {
+/** What covers the arm: the sleeve colour, whether the forearm is covered, the cuff and short sleeves. */
+function sleeveOf(rig: Rig): {
+  upper: number;
+  fore: number | null;
+  cuff: number | null;
+  short: boolean;
+} {
   const o = rig.spec.outfit;
-  let col = o.base === 'coveralls' ? o.top : o.top;
-  if (o.layer === 'jacket' || o.layer === 'labcoat') col = o.outer;
-  const cuff = o.suit && o.layer === 'none' ? SUIT.trim : null;
-  if (o.sleeves === 'short' && o.layer !== 'jacket' && o.layer !== 'labcoat')
-    return { upper: col, fore: null, cuff: null };
-  if (o.sleeves === 'rolled' && o.layer !== 'jacket' && o.layer !== 'labcoat')
-    return { upper: col, fore: null, cuff: col };
-  return { upper: col, fore: col, cuff };
+  const coat = o.layer === 'jacket' || o.layer === 'labcoat' || o.layer === 'bomber';
+  const col = coat ? o.outer : o.top;
+  if (coat)
+    return {
+      upper: col,
+      fore: col,
+      cuff: o.layer === 'bomber' ? mix(col, 0x000000, 0.25) : mix(col, 0x000000, 0.1),
+      short: false,
+    };
+  if (o.base === 'tee' || o.sleeves === 'short')
+    return { upper: col, fore: null, cuff: null, short: true };
+  if (o.sleeves === 'rolled') return { upper: col, fore: null, cuff: col, short: false };
+  return { upper: col, fore: col, cuff: o.suit ? SUIT.trim : null, short: false };
+}
+
+/** A band across a limb between fractions t0 and t1 of a to b (flat ends, so it reads as a band). */
+function limbBand(a: Pt, b: Pt, t0: number, t1: number, w: number): Shape {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const n = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / n) * w;
+  const ny = (dx / n) * w;
+  const p0 = { x: a.x + dx * t0, y: a.y + dy * t0 };
+  const p1 = { x: a.x + dx * t1, y: a.y + dy * t1 };
+  return polyShape(
+    [
+      { x: p0.x + nx, y: p0.y + ny },
+      { x: p1.x + nx, y: p1.y + ny },
+      { x: p1.x - nx, y: p1.y - ny },
+      { x: p0.x - nx, y: p0.y - ny },
+    ],
+    0,
+  );
 }
 
 export function handPt(rig: Rig, arm: RigArm): Pt {
@@ -210,34 +263,52 @@ export function handPt(rig: Rig, arm: RigArm): Pt {
 export function paintArm(ctx: Ctx, rig: Rig, arm: RigArm): void {
   const d = rig.dims;
   const sl = sleeveOf(rig);
-  const upper = limbShape(rig, arm.shoulder, arm.elbow, d.armR + 0.6, d.foreR + 0.2);
-  const fore = limbShape(rig, arm.elbow, arm.hand, d.foreR + 0.2, d.foreR - 0.4);
-  if (sl.fore !== null) {
+  // colonist arms are slimmer than the armoured ones, so the clothes read
+  const ar = d.armR * 0.86;
+  const fr = d.foreR * 0.86;
+  const S = rig.P(arm.shoulder);
+  const E = rig.P(arm.elbow);
+  const H = rig.P(arm.hand);
+  const upper = limbShape(rig, arm.shoulder, arm.elbow, ar + 0.6, fr + 0.2);
+  const fore = limbShape(rig, arm.elbow, arm.hand, fr + 0.2, fr - 0.4);
+  if (sl.short) {
+    // a short sleeve over the top half of the upper arm
+    paint(ctx, [upper, fore], rig.spec.skin, { ...LIMB, warm: true });
+    const sleeve = capsuleShape(
+      S,
+      { x: S.x + (E.x - S.x) * 0.55, y: S.y + (E.y - S.y) * 0.55 },
+      ar + 1.3,
+      ar + 1,
+    );
+    paint(ctx, sleeve, sl.upper, LIMB);
+  } else if (sl.fore !== null) {
     paint(ctx, [upper, fore], sl.upper, LIMB);
-    if (sl.cuff !== null) {
-      const e = rig.P(arm.elbow);
-      const h = rig.P(arm.hand);
-      const c = { x: e.x + (h.x - e.x) * 0.78, y: e.y + (h.y - e.y) * 0.78 };
-      fillFlat(ctx, circleShape(c.x, c.y, d.foreR + 1.2), sl.cuff, fore);
-    }
+    if (sl.cuff !== null)
+      paint(ctx, limbBand(E, H, 0.72, 0.94, fr + 1.4), sl.cuff, {
+        flat: true,
+        lw: 0.6,
+        clip: fore,
+      });
   } else {
     paint(ctx, fore, rig.spec.skin, { ...LIMB, warm: true });
     paint(ctx, upper, sl.upper, LIMB);
     if (sl.cuff !== null) {
-      // a rolled cuff at the elbow
-      const e = rig.P(arm.elbow);
-      paint(ctx, circleShape(e.x, e.y, d.foreR + 1.3), mix(sl.cuff, 0xffffff, 0.12), {
-        k: 0.8,
-        h: 0.6,
-      });
+      // a rolled cuff just above the elbow
+      const band = capsuleShape(
+        { x: S.x + (E.x - S.x) * 0.78, y: S.y + (E.y - S.y) * 0.78 },
+        { x: S.x + (E.x - S.x) * 1.02, y: S.y + (E.y - S.y) * 1.02 },
+        fr + 1.4,
+        fr + 1.4,
+      );
+      paint(ctx, band, mix(sl.cuff, 0xffffff, 0.12), { k: 0.8, h: 0.6, lw: 0.9 });
     }
   }
   if (rig.spec.accessories.includes('armband') && arm.side === 1) {
-    const a = rig.P(arm.shoulder);
-    const b = rig.P(arm.elbow);
-    const m0 = { x: a.x + (b.x - a.x) * 0.45, y: a.y + (b.y - a.y) * 0.45 };
-    const m1 = { x: a.x + (b.x - a.x) * 0.65, y: a.y + (b.y - a.y) * 0.65 };
-    strokeLine(ctx, [m0, m1], rig.spec.accent, d.armR * 2.2, { clip: upper });
+    paint(ctx, limbBand(S, E, 0.4, 0.62, ar + 2), rig.spec.accent, {
+      flat: true,
+      lw: 0.6,
+      clip: upper,
+    });
   }
 }
 
@@ -262,6 +333,41 @@ export function paintHand(ctx: Ctx, rig: Rig, arm: RigArm, col?: number, size = 
 
 // ------------------------------------------------------------------ the torso and outfits
 
+/** A little square button or rivet. */
+function stud(ctx: Ctx, p: Pt, col: number, r = 0.9): void {
+  paint(ctx, circleShape(p.x, p.y, r), col, { flat: true, lw: 0.5 });
+}
+
+/** A pocket panel with a flap line. */
+function pocket(
+  ctx: Ctx,
+  rig: Rig,
+  th0: number,
+  th1: number,
+  h0: number,
+  h1: number,
+  out: number,
+  col: number,
+  clip?: Shape,
+): void {
+  if (!visibleTheta(rig, (th0 + th1) / 2, (h0 + h1) / 2)) return;
+  const pk = panelShape(rig, th0, th1, h0, h1, out);
+  paint(ctx, pk, mix(col, 0x000000, 0.06), { k: 0.5, h: 0.4, lw: 0.6, clip });
+  const fl = [torsoPt(rig, th0, h1 - 1.4, out + 0.1), torsoPt(rig, th1, h1 - 1.4, out + 0.1)];
+  strokeLine(ctx, fl, shadeOf(col), 0.6, { clip: pk });
+}
+
+/** Pointed shirt collar points either side of the neck. */
+function shirtCollar(ctx: Ctx, rig: Rig, col: number, out = 0.8): void {
+  const T: number = BODY.torso;
+  for (const sgn of [-1, 1]) {
+    const p0 = torsoPt(rig, 0, T - 3.5, out);
+    const p1 = torsoPt(rig, sgn * 0.7, T + 0.4, out);
+    const p2 = torsoPt(rig, sgn * 0.15, T + 0.8, out);
+    paint(ctx, polyShape([p0, p1, p2], 0.1), mix(col, 0xffffff, 0.15), { k: 0.4, h: 0.3, lw: 0.6 });
+  }
+}
+
 /** The torso with the colonist's garments and layers. Call after the far limbs and legs. */
 export function paintTorso(ctx: Ctx, rig: Rig): void {
   const s = rig.spec;
@@ -269,27 +375,24 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
   const T: number = BODY.torso;
   const body = torsoShape(rig, -1.5, T);
   const front = visibleTheta(rig, 0);
+  const back = visibleTheta(rig, Math.PI);
   const fc = facingTheta(rig);
+  const BRASS = 0xc9a24a;
 
   // long coats hang behind and around the legs
   if (o.layer === 'labcoat') {
     const coat = torsoShape(rig, -15, T - 1, 1.6, 3.2);
     paint(ctx, coat, o.outer, { k: 1.8, h: 1.2 });
   }
-  if (o.layer === 'apron') {
-    // apron strings go round the back: a hint at the waist in back views
-  }
 
   paint(ctx, body, o.top, { k: 2.1, h: 1.4 });
 
-  // jumpsuit seams: a zip down the chest, a chest pocket, collar
+  // ---- the base garment
   if (o.base === 'coveralls') {
     if (front) {
       const zip = [torsoPt(rig, 0, T - 2, 0.2), torsoPt(rig, 0, 1, 0.2)];
       strokeLine(ctx, zip, shadeOf(o.top), 0.9, { clip: body });
-      const pk = panelShape(rig, -0.75, -0.25, T * 0.55, T * 0.72);
-      if (visibleTheta(rig, -0.5))
-        paint(ctx, pk, mix(o.top, 0x000000, 0.08), { k: 0.6, h: 0.5, lw: 0.6, clip: body });
+      pocket(ctx, rig, -0.8, -0.25, T * 0.52, T * 0.72, 0.3, o.top, body);
     }
     if (o.reflective) {
       paint(ctx, bandShape(rig, T * 0.5, T * 0.6, 0.4), s.accent, {
@@ -303,33 +406,31 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
         clip: body,
       });
     }
-    if (o.suit) {
+    if (o.suit && visibleTheta(rig, 0.5)) {
       // the chevron patch on the chest (the colony's own mark)
-      if (visibleTheta(rig, 0.5)) {
-        const c = torsoPt(rig, 0.55, T * 0.66, 0.4);
-        const p = polyShape(
-          [
-            { x: c.x - 3, y: c.y - 2.4 },
-            { x: c.x + 3, y: c.y - 2.4 },
-            { x: c.x + 3, y: c.y + 1.4 },
-            { x: c.x, y: c.y + 3.2 },
-            { x: c.x - 3, y: c.y + 1.4 },
-          ],
-          0.2,
-        );
-        paint(ctx, p, SUIT.patch, { flat: true, lw: 0.6, clip: body });
-        strokeLine(
-          ctx,
-          [
-            { x: c.x - 1.8, y: c.y - 0.6 },
-            { x: c.x, y: c.y + 1 },
-            { x: c.x + 1.8, y: c.y - 0.6 },
-          ],
-          SUIT.trim,
-          1,
-          { clip: p },
-        );
-      }
+      const c = torsoPt(rig, 0.55, T * 0.66, 0.4);
+      const p = polyShape(
+        [
+          { x: c.x - 3, y: c.y - 2.4 },
+          { x: c.x + 3, y: c.y - 2.4 },
+          { x: c.x + 3, y: c.y + 1.4 },
+          { x: c.x, y: c.y + 3.2 },
+          { x: c.x - 3, y: c.y + 1.4 },
+        ],
+        0.2,
+      );
+      paint(ctx, p, SUIT.patch, { flat: true, lw: 0.6, clip: body });
+      strokeLine(
+        ctx,
+        [
+          { x: c.x - 1.8, y: c.y - 0.6 },
+          { x: c.x, y: c.y + 1 },
+          { x: c.x + 1.8, y: c.y - 0.6 },
+        ],
+        SUIT.trim,
+        1,
+        { clip: p },
+      );
     }
   } else if (o.base === 'shirt') {
     if (front) {
@@ -339,6 +440,7 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
         const b = torsoPt(rig, 0, T * (0.3 + i * 0.2), 0.3);
         fillFlat(ctx, circleShape(b.x + 0.9, b.y, 0.55), mix(o.top, 0xffffff, 0.5), body);
       }
+      pocket(ctx, rig, 0.3, 0.8, T * 0.55, T * 0.73, 0.3, o.top, body);
     }
   } else if (o.base === 'sweater') {
     paint(ctx, bandShape(rig, -1.5, 1.6, 0.5), mix(o.top, 0x000000, 0.12), {
@@ -355,26 +457,31 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
       });
   }
 
-  // belt (every garment but the lab coat closes over it)
-  const beltCol = o.suit ? SUIT.trim : LEATHER;
-  const belt = bandShape(rig, 0.6, 3.4, 0.6);
-  paint(ctx, belt, beltCol, { k: 0.7, h: 0.5, lw: 0.8, clip: torsoShape(rig, -2, T, 0.8) });
-  if (front) {
-    const bk = torsoPt(rig, 0, 2, 0.9);
-    paint(
-      ctx,
-      polyShape(
-        [
-          { x: bk.x - 1.8, y: bk.y - 1.6 },
-          { x: bk.x + 1.8, y: bk.y - 1.6 },
-          { x: bk.x + 1.8, y: bk.y + 1.6 },
-          { x: bk.x - 1.8, y: bk.y + 1.6 },
-        ],
-        0.3,
-      ),
-      STEEL,
-      { k: 0.4, h: 0.4, lw: 0.6 },
-    );
+  // ---- overalls: the trouser part comes up to the waist
+  if (o.layer === 'overalls') {
+    paint(ctx, torsoShape(rig, -1.5, 4.5, 0.6), o.outer, { k: 1.6, h: 1 });
+  } else {
+    // belt with a buckle (the lab coat and bomber close over it)
+    const beltCol = o.suit ? SUIT.trim : LEATHER;
+    const belt = bandShape(rig, 0.6, 3.4, 0.6);
+    paint(ctx, belt, beltCol, { k: 0.7, h: 0.5, lw: 0.8, clip: torsoShape(rig, -2, T, 0.8) });
+    if (front) {
+      const bk = torsoPt(rig, 0, 2, 0.9);
+      paint(
+        ctx,
+        polyShape(
+          [
+            { x: bk.x - 2, y: bk.y - 1.7 },
+            { x: bk.x + 2, y: bk.y - 1.7 },
+            { x: bk.x + 2, y: bk.y + 1.7 },
+            { x: bk.x - 2, y: bk.y + 1.7 },
+          ],
+          0.3,
+        ),
+        o.suit ? STEEL : BRASS,
+        { k: 0.4, h: 0.4, lw: 0.6 },
+      );
+    }
   }
   if (s.accessories.includes('toolbelt')) {
     for (const th of [-1.1, 0.9, 1.6]) {
@@ -394,41 +501,93 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
         LEATHER,
         { k: 0.7, h: 0.5, lw: 0.8 },
       );
+      fillFlat(ctx, circleShape(p.x, p.y + 0.4, 0.6), BRASS);
     }
   }
 
-  // outer layers
-  if (o.layer === 'jacket' || o.layer === 'labcoat') {
-    // two open fronts: everything but a strip down the chest
-    const gap = o.layer === 'labcoat' ? 0.36 : 0.26;
-    const lowH = o.layer === 'labcoat' ? -1 : -0.5;
-    const sides: Array<[number, number]> = [
-      [gap, Math.PI],
-      [-Math.PI, -gap],
-    ];
+  // ---- outer layers
+  if (o.layer === 'jacket' || o.layer === 'labcoat' || o.layer === 'bomber') {
+    // two open fronts (the bomber's are zipped nearly shut)
+    const bomber = o.layer === 'bomber';
+    const gap = o.layer === 'labcoat' ? 0.36 : bomber ? 0.1 : 0.26;
+    const lowH = o.layer === 'labcoat' ? -1 : bomber ? 0.4 : -0.5;
     const coatClip = torsoShape(rig, lowH - 1, T + 0.5, 1.2);
-    for (const [a, b] of sides) {
-      paint(ctx, panelShape(rig, a, b, lowH, T + 0.3, 1.1), o.outer, {
-        k: 1.8,
-        h: 1.2,
-        clip: coatClip,
-      });
+    // each front is limited to the half of the body facing the camera: a panel wrapping further would
+    // fold over itself in projection and leave a hole
+    const strips: Shape[] = [];
+    const fv = facingTheta(rig);
+    for (const [a, b] of [
+      [gap, Math.PI + 0.3],
+      [-Math.PI - 0.3, -gap],
+    ] as const) {
+      let best: [number, number] | null = null;
+      for (const k of [-1, 0, 1]) {
+        const lo = Math.max(a, fv + k * TAU - Math.PI / 2 - 0.2);
+        const hi = Math.min(b, fv + k * TAU + Math.PI / 2 + 0.2);
+        if (hi > lo && (!best || hi - lo > best[1] - best[0])) best = [lo, hi];
+      }
+      if (best) strips.push(panelShape(rig, best[0], best[1], lowH, T + 0.3, 1.1));
     }
-    // lapels / collar
-    if (front) {
+    paint(ctx, strips, o.outer, { k: 1.8, h: 1.2, clip: coatClip });
+    if (bomber) {
+      // ribbed waistband, zip and a sleeve-pocket look on the chest
+      paint(ctx, bandShape(rig, lowH, lowH + 2.6, 1.5), mix(o.outer, 0x000000, 0.25), {
+        k: 0.5,
+        h: 0.4,
+        lw: 0.7,
+      });
+      if (front) {
+        strokeLine(
+          ctx,
+          [torsoPt(rig, 0, T - 1, 1.4), torsoPt(rig, 0, lowH + 2.6, 1.4)],
+          STEEL,
+          0.8,
+        );
+        pocket(ctx, rig, -0.95, -0.45, T * 0.5, T * 0.7, 1.4, o.outer, coatClip);
+      }
+      if (back) {
+        // a yoke seam across the shoulders
+        const y = [];
+        for (let i = 0; i <= 8; i++)
+          y.push(torsoPt(rig, Math.PI - 1.2 + (i / 8) * 2.4, T * 0.72, 1.2));
+        strokeLine(ctx, y, shadeOf(o.outer), 0.7, { clip: coatClip });
+      }
+    } else if (front) {
+      // lapels
       for (const sgn of [-1, 1]) {
         const p0 = torsoPt(rig, sgn * gap, T, 1.3);
-        const p1 = torsoPt(rig, sgn * (gap + 0.5), T * 0.62, 1.3);
-        const p2 = torsoPt(rig, sgn * (gap + 0.75), T + 0.5, 1.3);
+        const p1 = torsoPt(rig, sgn * (gap + 0.5), T * 0.6, 1.3);
+        const p2 = torsoPt(rig, sgn * (gap + 0.8), T + 0.5, 1.3);
         paint(ctx, polyShape([p0, p1, p2], 0.2), mix(o.outer, 0xffffff, 0.1), {
           k: 0.6,
           h: 0.5,
           lw: 0.7,
         });
       }
-      if (o.layer === 'jacket' && visibleTheta(rig, 0.8)) {
-        const pk = panelShape(rig, 0.6, 1.1, T * 0.12, T * 0.32, 1.4);
-        paint(ctx, pk, mix(o.outer, 0x000000, 0.1), { k: 0.5, h: 0.4, lw: 0.6, clip: coatClip });
+      // buttons down one edge, pockets
+      for (let i = 0; i < 3; i++) {
+        const b = torsoPt(rig, -gap - 0.12, T * (0.12 + i * 0.18), 1.4);
+        stud(ctx, b, o.layer === 'labcoat' ? mix(o.outer, 0x000000, 0.25) : BRASS, 0.75);
+      }
+      if (o.layer === 'labcoat') {
+        pocket(ctx, rig, 0.55, 1.05, -8, -2.5, 1.5, o.outer, coatClip);
+        pocket(ctx, rig, -1.05, -0.55, -8, -2.5, 1.5, o.outer, coatClip);
+        if (visibleTheta(rig, 0.8)) {
+          // a breast pocket with a pen
+          const pp = torsoPt(rig, 0.8, T * 0.7, 1.5);
+          strokeLine(
+            ctx,
+            [
+              { x: pp.x, y: pp.y - 1.5 },
+              { x: pp.x, y: pp.y + 1.5 },
+            ],
+            s.accent,
+            1,
+          );
+          pocket(ctx, rig, 0.55, 1.05, T * 0.5, T * 0.68, 1.5, o.outer, coatClip);
+        }
+      } else {
+        pocket(ctx, rig, 0.55, 1.1, T * 0.1, T * 0.3, 1.4, o.outer, coatClip);
       }
     }
   } else if (o.layer === 'vest') {
@@ -443,17 +602,86 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
       ctx.clip('evenodd');
     }
     paint(ctx, vest, o.outer, { k: 1.6, h: 1.1 });
-    paint(ctx, bandShape(rig, T * 0.28, T * 0.38, 1.2), 0xe8e8e0, {
-      flat: true,
-      lw: 0.5,
+    for (const [a, b] of [
+      [0.28, 0.38],
+      [0.58, 0.68],
+    ] as const)
+      paint(ctx, bandShape(rig, T * a, T * b, 1.2), 0xe8e8e0, { flat: true, lw: 0.5, clip: vest });
+    ctx.restore();
+  } else if (o.layer === 'sweatervest') {
+    // a knitted V-neck vest over the shirt: ribbed hem, the shirt collar out over the V
+    const vest = torsoShape(rig, 0.6, T - 0.9, 0.7);
+    const vee = front
+      ? polyShape(
+          [
+            torsoPt(rig, -0.55, T + 2, 1),
+            torsoPt(rig, 0, T * 0.5, 1),
+            torsoPt(rig, 0.55, T + 2, 1),
+          ],
+          0,
+        )
+      : null;
+    ctx.save();
+    if (vee) {
+      ctx.beginPath();
+      ctx.rect(-500, -500, 1000, 1000);
+      vee(ctx, 0, 0);
+      ctx.clip('evenodd');
+    }
+    paint(ctx, vest, o.outer, { k: 1.7, h: 1.1 });
+    paint(ctx, bandShape(rig, 0.6, 3, 0.9), mix(o.outer, 0x000000, 0.14), {
+      k: 0.5,
+      h: 0.4,
+      lw: 0.7,
       clip: vest,
     });
-    paint(ctx, bandShape(rig, T * 0.58, T * 0.68, 1.2), 0xe8e8e0, {
+    // a stripe of the accent knitted in
+    paint(ctx, bandShape(rig, T * 0.36, T * 0.42, 0.9), s.accent, {
       flat: true,
-      lw: 0.5,
+      lw: 0.4,
       clip: vest,
     });
     ctx.restore();
+    if (vee) {
+      const v = [torsoPt(rig, -0.55, T, 1), torsoPt(rig, 0, T * 0.5, 1), torsoPt(rig, 0.55, T, 1)];
+      strokeLine(ctx, v, mix(o.outer, 0x000000, 0.14), 1.6, { outline: true, clip: vest });
+    }
+  } else if (o.layer === 'overalls') {
+    const OV = o.outer;
+    if (front || Math.abs(Math.cos(fc)) > 0.2) {
+      const bib = panelShape(rig, -0.72, 0.72, 2, T * 0.7, 0.9);
+      paint(ctx, bib, OV, { k: 1.4, h: 1 });
+      pocket(ctx, rig, -0.35, 0.35, T * 0.38, T * 0.58, 1.1, OV, bib);
+      // stitching round the bib
+      const st = [
+        torsoPt(rig, -0.62, 3, 1),
+        torsoPt(rig, -0.62, T * 0.66, 1),
+        torsoPt(rig, 0.62, T * 0.66, 1),
+        torsoPt(rig, 0.62, 3, 1),
+      ];
+      strokeLine(ctx, st, mix(OV, 0xffffff, 0.25), 0.4, { clip: bib });
+    }
+    // straps over the shoulders (crossed at the back)
+    const straps: Array<[Pt, Pt, Pt]> = [];
+    for (const sgn of [-1, 1]) {
+      if (visibleTheta(rig, sgn * 0.6, T * 0.8))
+        straps.push([
+          torsoPt(rig, sgn * 0.6, T * 0.68, 1),
+          torsoPt(rig, sgn * 0.7, T + 0.2, 1.1),
+          torsoPt(rig, sgn * 0.95, T + 0.9, 1),
+        ]);
+      if (back)
+        straps.push([
+          torsoPt(rig, Math.PI - sgn * 0.7, 4, 1),
+          torsoPt(rig, Math.PI + sgn * 0.3, T * 0.6, 1.1),
+          torsoPt(rig, Math.PI + sgn * 0.8, T + 0.9, 1),
+        ]);
+    }
+    for (const [a, b, c] of straps)
+      strokeLine(ctx, [a, b, c], OV, 2.4, { outline: true, smooth: true });
+    for (const sgn of [-1, 1])
+      if (front && visibleTheta(rig, sgn * 0.6, T * 0.68))
+        stud(ctx, torsoPt(rig, sgn * 0.6, T * 0.66, 1.4), BRASS, 1);
   } else if (o.layer === 'apron') {
     if (front || Math.abs(Math.cos(fc)) > 0.2) {
       const ap = panelShape(rig, -0.85, 0.85, -12, T * 0.74, 1.2);
@@ -463,7 +691,6 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
         paint(ctx, pk, mix(o.outer, 0x000000, 0.1), { k: 0.5, h: 0.4, lw: 0.6, clip: ap });
       }
     }
-    // neck strap
     if (front) {
       strokeLine(
         ctx,
@@ -478,10 +705,40 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
         { outline: true },
       );
     }
+    if (back) {
+      // the ties knotted at the back of the waist
+      const k = torsoPt(rig, Math.PI, 3, 1.4);
+      strokeLine(
+        ctx,
+        [torsoPt(rig, Math.PI - 1.2, 3, 1.2), k, torsoPt(rig, Math.PI + 1.2, 3, 1.2)],
+        o.outer,
+        1.4,
+        {
+          outline: true,
+        },
+      );
+      paint(
+        ctx,
+        polyShape([k, { x: k.x - 2.5, y: k.y + 6 }, { x: k.x + 0.5, y: k.y + 6.5 }], 0.3),
+        o.outer,
+        {
+          k: 0.5,
+          h: 0.4,
+          lw: 0.7,
+        },
+      );
+    }
   }
 
-  // collar
-  if (o.base === 'coveralls' && o.suit && o.layer !== 'labcoat' && o.layer !== 'jacket') {
+  // ---- collars
+  const coated = o.layer === 'labcoat' || o.layer === 'jacket';
+  if (o.layer === 'bomber') {
+    paint(ctx, bandShape(rig, T - 1.8, T + 1, 1.6), mix(o.outer, 0x000000, 0.25), {
+      k: 0.5,
+      h: 0.4,
+      lw: 0.8,
+    });
+  } else if (o.base === 'coveralls' && o.suit && !coated) {
     paint(ctx, bandShape(rig, T - 2.2, T + 0.6, 0.6), SUIT.trim, { k: 0.6, h: 0.5, lw: 0.8 });
   } else if (o.base === 'sweater' && o.layer === 'none') {
     paint(ctx, bandShape(rig, T - 1.8, T + 0.6, 0.6), mix(o.top, 0x000000, 0.12), {
@@ -489,20 +746,11 @@ export function paintTorso(ctx: Ctx, rig: Rig): void {
       h: 0.5,
       lw: 0.8,
     });
-  } else if (o.base === 'shirt' && o.layer === 'none' && front) {
-    for (const sgn of [-1, 1]) {
-      const p0 = torsoPt(rig, 0, T - 3.5, 0.8);
-      const p1 = torsoPt(rig, sgn * 0.7, T + 0.4, 0.8);
-      const p2 = torsoPt(rig, sgn * 0.15, T + 0.8, 0.8);
-      paint(ctx, polyShape([p0, p1, p2], 0.1), mix(o.top, 0xffffff, 0.15), {
-        k: 0.4,
-        h: 0.3,
-        lw: 0.6,
-      });
-    }
+  } else if (o.base === 'tee' && !coated) {
+    paint(ctx, bandShape(rig, T - 1.4, T + 0.5, 0.6), shadeOf(o.top), { k: 0.4, h: 0.3, lw: 0.7 });
+  } else if (o.base === 'shirt' && front) {
+    shirtCollar(ctx, rig, o.top, coated ? 1.6 : 1.1);
   }
-  void INK;
-  void css;
 }
 
 /** A soft scarf wrapped round the neck, the tail hanging on the near side. */

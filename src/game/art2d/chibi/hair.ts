@@ -1,10 +1,14 @@
 /**
  * Hair, hats and head accessories of a human figure, in head-local space (see face.ts).
  *
- * Hair is a cap on the skull above a hairline (front, temple and back heights per style), drawn by filling
- * an inflated skull and clipping away everything below the visible part of the hairline; long hair, tails,
- * buns, braids and puffs are extra masses placed in 3D and drawn behind or in front of the head by depth.
- * Hats are caps of an inflated ellipsoid above a height (convex, so a hull is exact) plus brims and bands.
+ * Hair is sculpted in the Fallout Shelter manner: one solid, smooth mass with a clear silhouette that sits
+ * up off the skull (a pompadour or swept top rising above the forehead, fuller at the back of the head),
+ * a crisp hairline with sideburns down in front of the ears, a few curved strand lines showing which way
+ * it is combed, and, for longer styles, a swept fringe lock over the forehead and a rounded mass falling
+ * behind the head. The cap is the hull of an inflated skull plus a front mass (convex, so the hull is
+ * exact), clipped to everything above the visible hairline. Tails, buns, braids and puffs are extra masses
+ * placed in 3D and drawn behind or in front of the head by depth.
+ * Hats are caps of an inflated ellipsoid above a height plus brims and bands.
  */
 import type { Ctx, Pt, Shape } from './geom';
 import {
@@ -28,35 +32,157 @@ import type { ChibiSpec, HairStyle } from './types';
 
 const TAU = Math.PI * 2;
 
+/** An ellipsoid of hair: centre (f, u, l) and semi-axes a (forward), b (up), w (lateral). */
+interface Lump {
+  f: number;
+  u: number;
+  l: number;
+  a: number;
+  b: number;
+  w: number;
+}
+
 interface HairDef {
   /** Hairline heights (u, rig units from the skull centre) at the front, the temples and the back. */
   front: number;
   temple: number;
   back: number;
-  /** Inflation of the skull for the hair cap, and extra height on top. */
+  /** Sideburns: how far down the hairline comes in front of the ears. */
+  side?: number;
+  /** Inflation of the skull for the cap, extra height on the crown and extra fullness at the back. */
   infl: number;
-  vol: number;
-  /** Bumpy outline (curls). */
+  crown: number;
+  bulge: number;
+  /** The front mass (pompadour, swept top), part of the cap's silhouette. */
+  quiff?: Lump;
+  /** A fringe lock over the forehead, drawn over the cap with its own outline. */
+  lock?: Lump;
+  /** Bare crown: hair only below this height (a horseshoe round the sides and back). */
+  top?: number;
   curls?: boolean;
-  /** A side part: the front hairline dips on one side into a swoop. */
-  part?: boolean;
+  /** Which way the strand lines run. */
+  sweep: 'back' | 'side' | 'down' | 'none';
 }
 
 const HAIR: Readonly<Record<HairStyle, HairDef | null>> = {
   bald: null,
-  buzz: { front: 10, temple: 3, back: -11, infl: 1.04, vol: 0.6 },
-  short: { front: 8.5, temple: 1.5, back: -12, infl: 1.13, vol: 5 },
-  sidepart: { front: 7, temple: 1, back: -12, infl: 1.14, vol: 6.5, part: true },
-  receding: { front: 14, temple: 4, back: -12, infl: 1.09, vol: 1.6 },
-  curly: { front: 8, temple: 1, back: -12, infl: 1.18, vol: 5.5, curls: true },
-  afro: { front: 9, temple: 1, back: -12, infl: 1.12, vol: 2, curls: true },
-  puffs: { front: 9.5, temple: 2, back: -11, infl: 1.09, vol: 2 },
-  highpony: { front: 9.5, temple: 2, back: -10, infl: 1.09, vol: 2.5 },
-  bob: { front: 6.5, temple: -4, back: -14, infl: 1.15, vol: 4.5 },
-  long: { front: 7.5, temple: -2, back: -14, infl: 1.13, vol: 4, part: true },
-  ponytail: { front: 9, temple: 1.5, back: -11, infl: 1.11, vol: 3.5 },
-  bun: { front: 9, temple: 1.5, back: -11, infl: 1.1, vol: 3 },
-  braid: { front: 8.5, temple: 1, back: -11, infl: 1.11, vol: 3.5 },
+  buzz: {
+    front: 10.5,
+    temple: 3,
+    back: -11,
+    side: -0.5,
+    infl: 1.03,
+    crown: 0.4,
+    bulge: 0.6,
+    sweep: 'none',
+  },
+  short: {
+    front: 9,
+    temple: 2.5,
+    back: -12,
+    side: -1.5,
+    infl: 1.06,
+    crown: 0.5,
+    bulge: 1.6,
+    quiff: { f: 6, u: 17, l: 0, a: 10, b: 7.5, w: 10.5 },
+    sweep: 'back',
+  },
+  sidepart: {
+    front: 8.5,
+    temple: 2,
+    back: -12,
+    side: -1.5,
+    infl: 1.07,
+    crown: 1,
+    bulge: 1.6,
+    quiff: { f: 5, u: 16, l: 4.5, a: 10, b: 6.5, w: 10 },
+    sweep: 'side',
+  },
+  receding: {
+    front: 14,
+    temple: 2,
+    back: -10,
+    side: -1,
+    infl: 1.06,
+    crown: 0,
+    bulge: 1.4,
+    top: 7,
+    sweep: 'none',
+  },
+  curly: {
+    front: 8.5,
+    temple: 2,
+    back: -12,
+    side: -1,
+    infl: 1.12,
+    crown: 3,
+    bulge: 1.6,
+    quiff: { f: 2, u: 16, l: 0, a: 12, b: 6, w: 13 },
+    curls: true,
+    sweep: 'none',
+  },
+  afro: {
+    front: 9,
+    temple: 1,
+    back: -12,
+    infl: 1.08,
+    crown: 1,
+    bulge: 0,
+    curls: true,
+    sweep: 'none',
+  },
+  puffs: { front: 9.5, temple: 2, back: -11, infl: 1.05, crown: 1, bulge: 0.6, sweep: 'back' },
+  highpony: { front: 9.5, temple: 2, back: -10, infl: 1.05, crown: 1.5, bulge: 0.6, sweep: 'back' },
+  bob: {
+    front: 9,
+    temple: -3,
+    back: -14,
+    infl: 1.09,
+    crown: 3,
+    bulge: 2,
+    lock: { f: 10.5, u: 10, l: -4.5, a: 6, b: 5.5, w: 9.5 },
+    sweep: 'down',
+  },
+  long: {
+    front: 9,
+    temple: -1,
+    back: -14,
+    infl: 1.08,
+    crown: 3,
+    bulge: 1.6,
+    lock: { f: 10.5, u: 10.5, l: 5, a: 6, b: 5, w: 9 },
+    sweep: 'down',
+  },
+  ponytail: {
+    front: 9,
+    temple: 1.5,
+    back: -11,
+    infl: 1.06,
+    crown: 2,
+    bulge: 0.8,
+    quiff: { f: 4, u: 15, l: -3, a: 9.5, b: 4.5, w: 9.5 },
+    sweep: 'back',
+  },
+  bun: {
+    front: 9,
+    temple: 1.5,
+    back: -11,
+    infl: 1.06,
+    crown: 2,
+    bulge: 0.8,
+    quiff: { f: 4, u: 15, l: 3, a: 9.5, b: 4.5, w: 9.5 },
+    sweep: 'back',
+  },
+  braid: {
+    front: 8.5,
+    temple: 1,
+    back: -11,
+    infl: 1.06,
+    crown: 2,
+    bulge: 0.8,
+    quiff: { f: 4, u: 15, l: -3, a: 9.5, b: 4.5, w: 9.5 },
+    sweep: 'back',
+  },
 };
 
 /** Hairline height at azimuth phi (0 = forward, +PI/2 = the figure's right, PI = back). */
@@ -65,32 +191,32 @@ function hairline(d: HairDef, phi: number): number {
   let u: number;
   if (c >= 0) u = d.temple + (d.front - d.temple) * c ** 1.6;
   else u = d.temple + (d.back - d.temple) * (-c) ** 1.2;
-  if (d.part && c > 0) u -= Math.max(0, Math.sin(phi)) * 2.5 * c; // the swoop falls to the figure's right
+  if (d.side !== undefined) {
+    // sideburns: a tongue of hair down in front of each ear
+    const a = Math.abs(Math.atan2(Math.sin(phi), c));
+    const k = Math.max(0, 1 - Math.abs(a - 1.28) / 0.22);
+    u = Math.min(u, u + (d.side - u) * Math.min(1, k * 1.6));
+  }
   return u;
 }
 
-/** Projected silhouette of an ellipsoid (centre + semi-axes) in head space. */
+/** Projected silhouette of an ellipsoid (centre + semi-axes) in head space, flattened below uMin. */
 function ellipsoidPts(h: HeadFrame, c: Local3, a: number, b: number, w: number, uMin = -99): Pt[] {
   const pts: Pt[] = [];
   for (let i = 0; i <= 12; i++) {
     const th = (i / 12) * Math.PI - Math.PI / 2;
     for (let j = 0; j < 20; j++) {
       const ph = (j / 20) * TAU;
-      let u = c.u + b * Math.sin(th);
+      const u = Math.max(uMin, c.u + b * Math.sin(th));
       const q = Math.cos(th);
-      if (u < uMin) {
-        // clamp onto the cut plane (a dome)
-        u = uMin;
-      }
       pts.push(h.P({ f: c.f + a * q * Math.cos(ph), u, l: c.l + w * q * Math.sin(ph) }));
     }
   }
   return pts;
 }
 
-function hairCol(spec: ChibiSpec): number {
-  return spec.hairColor;
-}
+const lumpPts = (h: HeadFrame, k: Lump): Pt[] =>
+  ellipsoidPts(h, { f: k.f, u: k.u, l: k.l }, k.a, k.b, k.w);
 
 /** A scalloped closed outline around the hull of points (curly hair). */
 function scallop(pts: Pt[], bumps: number, amp: number): Shape {
@@ -101,7 +227,6 @@ function scallop(pts: Pt[], bumps: number, amp: number): Shape {
   const n = bumps * 4;
   for (let i = 0; i < n; i++) {
     const t = i / n;
-    // walk the hull perimeter by angle from the centre
     const ang = t * TAU;
     let best = hp[0]!;
     let bestD = -Infinity;
@@ -119,95 +244,153 @@ function scallop(pts: Pt[], bumps: number, amp: number): Shape {
   return polyShape(out, 0.8);
 }
 
-/** The hair cap: its fill region (clipped below the hairline) and the visible hairline. */
-/** A lump of hair that breaks the head's outline: an ellipsoid at (f, u, l) with semi-axes a, b, w. */
-type Tuft = readonly [f: number, u: number, l: number, a: number, b: number, w: number];
-
-/** Tufts per style (head units): quiffs, pompadours and side tufts poking out past the oval head. */
-function tufts(style: HairStyle, hatted: boolean): Tuft[] {
-  const sides = (u: number, r: number): Tuft[] => [
-    [0, u, 15.4, r + 1, r, r * 0.7],
-    [0, u, -15.4, r + 1, r, r * 0.7],
-  ];
-  if (style === 'bald' || style === 'buzz' || style === 'afro' || style === 'puffs') return [];
-  if (hatted) return sides(4.5, 3.6);
-  switch (style) {
-    case 'short':
-      return [[6, 19, -2.5, 8, 5, 8.5], ...sides(6, 4)];
-    case 'sidepart':
-      return [[7.5, 19.5, 3, 9.5, 6.5, 11], [1, 22, -2, 7, 4, 8], ...sides(5.5, 4)];
-    case 'receding':
-      return [...sides(3, 5.2), [-7, 10, 0, 6, 6, 12]];
-    case 'curly':
-      return [
-        [6, 21, 6, 5.5, 5, 5.5],
-        [6, 21, -6, 5.5, 5, 5.5],
-        [-5, 21, 7, 5.5, 5, 5.5],
-        [-5, 21, -7, 5.5, 5, 5.5],
-        [1, 24, 0, 6, 5, 6],
-        ...sides(6, 5),
-      ];
-    case 'bob':
-      return [[2, 19.5, 0, 11, 5, 13], ...sides(1, 6)];
-    case 'long':
-      return [[4, 19.5, -3, 9.5, 5, 11.5], ...sides(3, 5)];
-    default:
-      return [[3, 19.5, 0, 9, 4, 10.5], ...sides(5, 3.6)];
-  }
-}
-
-function hairCap(h: HeadFrame, d: HairDef): { shape: Shape; region: Shape; line: Pt[] } {
-  const { Rf, Ru, Rl } = h;
-  const c: Local3 = { f: -0.5, u: d.vol * 0.5, l: 0 };
-  const pts = ellipsoidPts(h, c, Rf * d.infl, Ru * d.infl + d.vol * 0.5, Rl * d.infl);
-  const all = [...pts, ...h.outline(d.infl * 0.99)];
-  const shape = d.curls ? scallop(all, 9, 1.6) : polyShape(hull(all), 0.6);
-  // the visible arc of the hairline
-  const line: Pt[] = [];
-  const N = 48;
-  let start = 0;
-  // start the walk at a hidden azimuth so the visible arc is contiguous
-  for (let j = 0; j < N; j++) {
-    const phi = (j / N) * TAU;
-    if (!vis(h, phi, 0)) {
-      start = j;
-      break;
-    }
-  }
-  for (let j = 0; j <= N; j++) {
-    const phi = ((start + j) / N) * TAU;
-    const u = hairline(d, phi);
-    if (!vis(h, phi, u)) continue;
-    const q = Math.sqrt(Math.max(0, 1 - (u / (Ru * 1.0)) ** 2));
-    line.push(h.P({ f: Rf * 1.01 * q * Math.cos(phi), u, l: Rl * 1.01 * q * Math.sin(phi) }));
-  }
-  let region: Shape;
-  if (line.length < 2) {
-    region = (cx, dx, dy) => cx.rect(-60 + dx, -60 + dy, 120, 120);
-  } else {
-    const a = line[0]!;
-    const b = line[line.length - 1]!;
-    const dir = Math.sign(b.x - a.x) || 1;
-    region = polyShape(
-      [
-        { x: a.x - dir * 40, y: a.y + 2 },
-        ...line,
-        { x: b.x + dir * 40, y: b.y + 2 },
-        { x: b.x + dir * 40, y: -80 },
-        { x: a.x - dir * 40, y: -80 },
-      ],
-      0,
-    );
-  }
-  return { shape, region, line };
-}
-
 /** Is the skull surface at azimuth phi and height u facing the camera? */
 function vis(h: HeadFrame, phi: number, u: number): boolean {
   const q = Math.sqrt(Math.max(0, 1 - (u / h.Ru) ** 2));
   const nf = (q * Math.cos(phi)) / h.Rf;
   const nl = (q * Math.sin(phi)) / h.Rl;
   return nf * h.v.sa + nl * h.v.ca > 0.002;
+}
+
+/** The visible arc of a line round the skull at height fn(phi), walked so the arc is contiguous. */
+function visibleArc(h: HeadFrame, fn: (phi: number) => number, infl = 1.01): Pt[] {
+  const N = 48;
+  let start = 0;
+  for (let j = 0; j < N; j++)
+    if (!vis(h, (j / N) * TAU, 0)) {
+      start = j;
+      break;
+    }
+  const out: Pt[] = [];
+  for (let j = 0; j <= N; j++) {
+    const phi = ((start + j) / N) * TAU;
+    const u = fn(phi);
+    if (!vis(h, phi, u)) continue;
+    const q = Math.sqrt(Math.max(0, 1 - (u / h.Ru) ** 2));
+    out.push(h.P({ f: h.Rf * infl * q * Math.cos(phi), u, l: h.Rl * infl * q * Math.sin(phi) }));
+  }
+  return out;
+}
+
+/** Everything above (or below) a visible arc, as a clip region. */
+function regionOf(line: Pt[], above: boolean): Shape {
+  if (line.length < 2) return (cx, dx, dy) => cx.rect(-60 + dx, -60 + dy, 120, 120);
+  const a = line[0]!;
+  const b = line[line.length - 1]!;
+  const dir = Math.sign(b.x - a.x) || 1;
+  const far = above ? -80 : 80;
+  return polyShape(
+    [
+      { x: a.x - dir * 40, y: a.y + (above ? 2 : -2) },
+      ...line,
+      { x: b.x + dir * 40, y: b.y + (above ? 2 : -2) },
+      { x: b.x + dir * 40, y: far },
+      { x: a.x - dir * 40, y: far },
+    ],
+    0,
+  );
+}
+
+/** The cap ellipsoid of a style. */
+function capLump(h: HeadFrame, d: HairDef): Lump {
+  return {
+    f: -d.bulge * 0.5,
+    u: d.crown * 0.5,
+    l: 0,
+    a: h.Rf * d.infl + d.bulge * 0.5,
+    b: h.Ru * d.infl + d.crown * 0.5,
+    w: h.Rl * d.infl,
+  };
+}
+
+/** Height of the top surface of a lump at (f, l), or -Infinity outside it. */
+function topOf(k: Lump, f: number, l: number): number {
+  const q = 1 - ((f - k.f) / k.a) ** 2 - ((l - k.l) / k.w) ** 2;
+  return q <= 0 ? -Infinity : k.u + k.b * Math.sqrt(q);
+}
+
+/** Does the lump's surface at p face the camera (with a little allowance for the view from above)? */
+function faces(h: HeadFrame, k: Lump, p: Local3): boolean {
+  const nf = (p.f - k.f) / (k.a * k.a);
+  const nu = (p.u - k.u) / (k.b * k.b);
+  const nl = (p.l - k.l) / (k.w * k.w);
+  const n = Math.hypot(nf, nu, nl) || 1;
+  return (nf * h.v.sa + nl * h.v.ca + nu * 0.22) / n > 0.06;
+}
+
+/** Curved strand lines across the hair, showing which way it is combed. */
+function strands(h: HeadFrame, d: HairDef, cap: Lump, quiff: Lump | null): Pt[][] {
+  const lines: Pt[][] = [];
+  const surfTop = (f: number, l: number): { p: Local3; k: Lump } | null => {
+    const uc = topOf(cap, f, l);
+    const uq = quiff ? topOf(quiff, f, l) : -Infinity;
+    if (!Number.isFinite(uc) && !Number.isFinite(uq)) return null;
+    const k = uq > uc && quiff ? quiff : cap;
+    const u = Math.max(uc, uq);
+    // pull slightly inside so the line sits on the surface, not the rim
+    return { p: { f: f * 0.97, u: u - 0.4, l: l * 0.97 }, k };
+  };
+  const run = (samples: Array<{ p: Local3; k: Lump } | null>): void => {
+    let cur: Pt[] = [];
+    for (const s of samples) {
+      if (s && faces(h, s.k, s.p) && s.p.u > hairline(d, Math.atan2(s.p.l, s.p.f)) + 1) {
+        cur.push(h.P(s.p));
+      } else {
+        if (cur.length > 2) lines.push(cur);
+        cur = [];
+      }
+    }
+    if (cur.length > 2) lines.push(cur);
+  };
+  if (d.sweep === 'back') {
+    // combed back: two waves following the front edge of the hair, as in a pompadour's roll
+    const contour = (off: number, p0: number, p1: number): void => {
+      const s: Array<{ p: Local3; k: Lump } | null> = [];
+      for (let i = 0; i <= 12; i++) {
+        const phi = p0 + ((p1 - p0) * i) / 12;
+        const u = hairline(d, phi) + off;
+        const k = quiff && u > quiff.u - quiff.b * 0.5 && Math.cos(phi) > 0.3 ? quiff : cap;
+        const q = Math.sqrt(Math.max(0, 1 - ((u - k.u) / k.b) ** 2));
+        s.push({
+          p: {
+            f: k.f + k.a * 0.97 * q * Math.cos(phi),
+            u,
+            l: k.l + k.w * 0.97 * q * Math.sin(phi),
+          },
+          k,
+        });
+      }
+      run(s);
+    };
+    contour(3.2, -1.1, 0.45);
+    contour(6.8, -0.35, 1.15);
+  } else if (d.sweep === 'side') {
+    // from the part across the top and down over the far side
+    for (const f0 of [0.7, 0.3, -0.15]) {
+      const s: Array<{ p: Local3; k: Lump } | null> = [];
+      for (let i = 0; i <= 12; i++) {
+        const l = h.Rl * (-0.32 + (i / 12) * 1.25);
+        s.push(surfTop(h.Rf * f0 - (i / 12) * 3, l));
+      }
+      run(s);
+    }
+  } else if (d.sweep === 'down') {
+    // from the crown down the sides and back
+    for (const phi of [0.95, 1.7, 2.45, -0.95, -1.7, -2.45]) {
+      const s: Array<{ p: Local3; k: Lump } | null> = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = 0.35 + (i / 10) * 1.1; // polar angle from the top
+        const p: Local3 = {
+          f: cap.f + cap.a * 0.98 * Math.sin(t) * Math.cos(phi),
+          u: cap.u + cap.b * 0.98 * Math.cos(t),
+          l: cap.l + cap.w * 0.98 * Math.sin(t) * Math.sin(phi),
+        };
+        s.push({ p, k: cap });
+      }
+      run(s);
+    }
+  }
+  return lines;
 }
 
 interface Mass {
@@ -217,48 +400,44 @@ interface Mass {
 }
 
 function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
-  const col = hairCol(spec);
+  const col = spec.hairColor;
   const P = h.P;
   const out: Mass[] = [];
   const st = spec.hair;
   if (st === 'long' || st === 'bob') {
-    const low = st === 'long' ? -h.Ru - 12 : -h.Ru - 1;
-    const at: Local3 = { f: -4, u: -4, l: 0 };
+    // a rounded mass falling behind the head: to the jaw (bob) or past the shoulders (long)
+    const long = st === 'long';
+    const c: Local3 = long ? { f: -4, u: -9, l: 0 } : { f: -2.5, u: -3, l: 0 };
+    const a = long ? h.Rf * 0.92 : h.Rf * 1.02;
+    const b = long ? h.Ru * 1.05 : h.Ru * 0.78;
+    const w = long ? h.Rl * 1.13 : h.Rl * 1.17;
+    const uMin = long ? -31 : -17;
     out.push({
-      at,
+      at: { f: -6, u: -4, l: 0 },
       draw: (ctx) => {
-        const pts: Pt[] = [];
-        for (const f of [-h.Rf * 0.9, h.Rf * 0.35])
-          for (const l of [-h.Rl * 1.12, h.Rl * 1.12])
-            for (const u of [h.Ru * 0.5, low]) pts.push(P({ f, u, l: l * (u < 0 ? 1.02 : 1) }));
-        paint(ctx, polyShape(hull(pts), 0.9), col, { k: 1.6, h: 1 });
-        // strands
-        const b = P({ f: -h.Rf * 0.6, u: low + 3, l: 0 });
-        strokeLine(
-          ctx,
-          [
-            { x: b.x - 4, y: b.y - 8 },
-            { x: b.x - 3, y: b.y },
-          ],
-          shadeOf(col),
-          0.7,
-        );
-        strokeLine(
-          ctx,
-          [
-            { x: b.x + 4, y: b.y - 8 },
-            { x: b.x + 3, y: b.y },
-          ],
-          shadeOf(col),
-          0.7,
-        );
+        const shape = polyShape(hull(ellipsoidPts(h, c, a, b, w, uMin)), 1.2);
+        paint(ctx, shape, col, { k: 1.6, h: 0.9 });
+        // a few strands falling down, and the ends flicking at the bottom
+        for (const s of [-0.55, 0, 0.55]) {
+          const t = P({ f: c.f - a * 0.4, u: c.u + b * 0.55, l: s * w });
+          const e = P({ f: c.f - a * 0.4, u: uMin + 2.5, l: s * w * 1.05 });
+          strokeLine(
+            ctx,
+            [t, { x: (t.x + e.x) / 2 + 0.8, y: (t.y + e.y) / 2 }, e],
+            shadeOf(col),
+            0.75,
+            {
+              smooth: true,
+              clip: shape,
+            },
+          );
+        }
       },
     });
   }
   if (st === 'afro') {
-    const at: Local3 = { f: -3, u: 6, l: 0 };
     out.push({
-      at,
+      at: { f: -3, u: 6, l: 0 },
       draw: (ctx) => {
         const pts = ellipsoidPts(h, { f: -2, u: 5, l: 0 }, h.Rf * 1.25, h.Ru * 1.15, h.Rl * 1.32);
         paint(ctx, scallop(pts, 11, 1.8), col, { k: 2, h: 1.4 });
@@ -271,34 +450,30 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
       out.push({
         at,
         draw: (ctx) => {
-          const p = P(at);
-          const pts: Pt[] = [];
-          for (let i = 0; i < 16; i++)
-            pts.push({
-              x: p.x + Math.cos((i / 16) * TAU) * 7,
-              y: p.y + Math.sin((i / 16) * TAU) * 6.4,
-            });
+          const pts = ellipsoidPts(h, at, 6.5, 6, 6.5);
           paint(ctx, scallop(pts, 7, 1.1), col, { k: 1.3, h: 1 });
         },
       });
     }
   }
   if (st === 'bun') {
-    const at: Local3 = { f: -h.Rf * 0.55, u: h.Ru * 0.78, l: 0 };
+    const at: Local3 = { f: -h.Rf * 0.62, u: h.Ru * 0.8, l: 0 };
     out.push({
       at,
       draw: (ctx) => {
+        const shape = polyShape(hull(ellipsoidPts(h, at, 6.2, 5.6, 6.4)), 1);
+        paint(ctx, shape, col, { k: 1.3, h: 1 });
         const p = P(at);
-        paint(ctx, ellipseShape(p.x, p.y, 6.4, 5.6), col, { k: 1.3, h: 1 });
         strokeLine(
           ctx,
           [
-            { x: p.x - 3.5, y: p.y - 1 },
-            { x: p.x + 1, y: p.y + 2.6 },
+            { x: p.x - 4, y: p.y - 1.5 },
+            { x: p.x, y: p.y + 0.5 },
+            { x: p.x + 3, y: p.y + 3 },
           ],
           shadeOf(col),
-          0.7,
-          { smooth: true },
+          0.75,
+          { smooth: true, clip: shape },
         );
       },
     });
@@ -306,15 +481,15 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
   if (st === 'ponytail' || st === 'highpony' || st === 'braid') {
     const high = st === 'highpony';
     const root: Local3 = high
-      ? { f: -h.Rf * 0.55, u: h.Ru * 0.75, l: 0 }
-      : { f: -h.Rf * 0.95, u: -1, l: 0 };
+      ? { f: -h.Rf * 0.55, u: h.Ru * 0.78, l: 0 }
+      : { f: -h.Rf * 0.98, u: 1, l: 0 };
     const braid = st === 'braid';
     const tipL: Local3 = braid
       ? { f: h.Rf * 0.25, u: -h.Ru - 16, l: h.Rl * 0.85 }
-      : { f: root.f - 6 - swing * 3, u: root.u - (high ? 19 : 15), l: 0 };
+      : { f: root.f - 7 - swing * 3, u: root.u - (high ? 20 : 17), l: 0 };
     const midL: Local3 = braid
       ? { f: -h.Rf * 0.1, u: -h.Ru + 1, l: h.Rl * 1.0 }
-      : { f: root.f - 6.5 - swing * 2, u: root.u - (high ? 8 : 6), l: 0 };
+      : { f: root.f - 8 - swing * 2, u: root.u - (high ? 8 : 7), l: 0 };
     const at: Local3 = braid ? { f: -1, u: -6, l: h.Rl } : root;
     out.push({
       at,
@@ -339,12 +514,10 @@ function hairMasses(h: HeadFrame, spec: ChibiSpec, swing: number): Mass[] {
           }
           fillFlat(ctx, circleShape(t.x, t.y + 1, 1.8), spec.accent);
         } else {
-          paint(ctx, [capsuleShape(a, m, 4.3, 4.6), capsuleShape(m, t, 4.6, 1.6)], col, {
-            k: 1.2,
-            h: 0.9,
-          });
+          const tail = [capsuleShape(a, m, 4.6, 5.2), capsuleShape(m, t, 5.2, 1.4)];
+          paint(ctx, tail, col, { k: 1.2, h: 0.9 });
+          strokeLine(ctx, [a, m, t], shadeOf(col), 0.75, { smooth: true });
           fillFlat(ctx, ellipseShape(a.x, a.y + 1, 3.2, 2), spec.accent);
-          strokeLine(ctx, [a, m, t], shadeOf(col), 0.7, { smooth: true });
         }
       },
     });
@@ -357,51 +530,90 @@ export function paintHairBack(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: nu
   for (const m of hairMasses(h, spec, swing)) if (h.P(m.at).z < 0) m.draw(ctx);
 }
 
-/** The hair cap and the masses in front of the head. */
+/** The hair cap, its strands and fringe, and the masses in front of the head. */
 export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: number): void {
   const raw = HAIR[spec.hair];
-  // a hat presses the hair flat: no volume poking out round the crown
-  const hatted = spec.headgear !== 'none' && spec.headgear !== 'headset';
-  const d =
-    raw && hatted ? { ...raw, infl: Math.min(raw.infl, 1.05), vol: Math.min(raw.vol, 1) } : raw;
-  const col = hairCol(spec);
+  // a hat presses the hair flat: no front mass or fringe, only the sides and back show under it
+  const hatted =
+    spec.headgear !== 'none' && spec.headgear !== 'headset' && spec.headgear !== 'bandana';
+  const d: HairDef | null =
+    raw && hatted
+      ? {
+          ...raw,
+          infl: Math.min(raw.infl, 1.06),
+          crown: 0,
+          quiff: undefined,
+          lock: undefined,
+          sweep: 'none',
+        }
+      : raw;
+  const col = spec.hairColor;
   if (d) {
-    const { shape, region, line } = hairCap(h, d);
-    const lumps = tufts(spec.hair, hatted).map((t) => {
-      const pts = ellipsoidPts(h, { f: t[0], u: t[1], l: t[2] }, t[3], t[4], t[5]);
-      return d.curls ? scallop(pts, 6, 0.9) : polyShape(hull(pts), 0.7);
-    });
+    const cap = capLump(h, d);
+    const quiff = d.quiff ?? null;
+    const pts = [...lumpPts(h, cap), ...(quiff ? lumpPts(h, quiff) : [])];
+    const shape = d.curls ? scallop(pts, 10, 1.5) : polyShape(hull(pts), 0.8);
+    const line = visibleArc(h, (phi) => hairline(d, phi));
     const buzz = spec.hair === 'buzz';
-    const c = buzz ? mix(col, spec.skin, 0.35) : col;
+    const c = buzz ? mix(col, spec.skin, 0.3) : col;
     ctx.save();
     ctx.beginPath();
-    region(ctx, 0, 0);
+    regionOf(line, true)(ctx, 0, 0);
     ctx.clip();
-    paint(ctx, [shape, ...lumps], c, { k: 1.8, h: 1.3, lw: buzz ? 1.1 : 1.25 });
-    // a few strand lines across the top
-    if (!buzz) {
-      const top = h.P({ f: h.Rf * 0.5, u: h.Ru * 0.9, l: 0 });
-      for (const s of [-1, 1]) {
-        strokeLine(
-          ctx,
-          [
-            { x: top.x + s * 2, y: top.y + 2 },
-            { x: top.x + s * 6, y: top.y + 6 },
-          ],
-          shadeOf(c),
-          0.75,
-          { clip: shape },
-        );
-      }
+    if (d.top !== undefined) {
+      // a bare crown: keep only the band below the top line (rising a little at the back)
+      const top = d.top;
+      const tl = visibleArc(h, (phi) => top - Math.max(0, -Math.cos(phi)) * 4, 1.04);
+      ctx.beginPath();
+      regionOf(tl, false)(ctx, 0, 0);
+      ctx.clip();
     }
+    paint(ctx, shape, c, { k: 1.8, h: 1.2, lw: buzz ? 1.1 : 1.25 });
     ctx.restore();
-    if (line.length > 1 && !buzz) strokeLine(ctx, line, INK, 0.9, { smooth: true, clip: shape });
-    if (d.part && h.facing) {
-      // the swoop of the fringe falling to one side
-      const a = h.P({ f: h.Rf * 0.7, u: h.Ru * 0.72, l: -h.Rl * 0.3 });
-      const b = h.P({ f: h.Rf * 0.92, u: d.front - 1.5, l: h.Rl * 0.55 });
-      const c2 = h.P({ f: h.Rf * 0.98, u: d.front + 3, l: -h.Rl * 0.05 });
-      paint(ctx, polyShape([a, b, c2], 0.9), col, { k: 0.9, h: 1.1, lw: 1 });
+    if (quiff && h.facing && !d.curls) {
+      // the front roll sits on the cap as its own mass, overhanging the forehead
+      paint(ctx, polyShape(hull(lumpPts(h, quiff)), 0.8), c, { k: 1.3, h: 1.1, lw: 1.1 });
+    }
+    // strand lines in the shade colour
+    for (const s of strands(h, d, cap, quiff))
+      strokeLine(ctx, s, shadeOf(c), 0.8, { smooth: true, clip: shape });
+    if (spec.hair === 'sidepart' && !hatted && h.facing) {
+      // the parting: a short groove on the far side of the swept top
+      const a = h.P({
+        f: h.Rf * 0.75,
+        u: topOf(cap, h.Rf * 0.75, -h.Rl * 0.34) - 0.3,
+        l: -h.Rl * 0.34,
+      });
+      const b = h.P({
+        f: h.Rf * 0.1,
+        u: topOf(cap, h.Rf * 0.1, -h.Rl * 0.36) - 0.3,
+        l: -h.Rl * 0.36,
+      });
+      strokeLine(ctx, [a, b], INK, 0.8, { clip: shape });
+    }
+    // the hairline itself, crisp
+    if (line.length > 1 && !buzz) {
+      const crisp = d.top === undefined ? line : [];
+      if (crisp.length > 1) strokeLine(ctx, crisp, INK, 0.9, { smooth: true, clip: shape });
+    }
+    if (d.lock && h.facing) {
+      // a swept fringe lock over the forehead
+      const lk = polyShape(hull(lumpPts(h, d.lock)), 1);
+      paint(ctx, lk, col, { k: 1.1, h: 1, lw: 1.1 });
+      const a = h.P({
+        f: d.lock.f + 1,
+        u: d.lock.u + d.lock.b * 0.6,
+        l: d.lock.l - d.lock.w * 0.5,
+      });
+      const b = h.P({
+        f: d.lock.f + 2,
+        u: d.lock.u - d.lock.b * 0.3,
+        l: d.lock.l + d.lock.w * 0.5,
+      });
+      strokeLine(ctx, [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 1 }, b], shadeOf(col), 0.75, {
+        smooth: true,
+        clip: lk,
+      });
     }
   }
   for (const m of hairMasses(h, spec, swing)) if (h.P(m.at).z >= 0) m.draw(ctx);
@@ -447,8 +659,8 @@ export function headRing(h: HeadFrame, u: number, infl: number, near = true): Pt
 
 /** Brims and hat backs that show behind the head. */
 export function paintHeadgearBack(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): void {
-  if (spec.headgear === 'bandana' && h.P({ f: -h.Rf, u: 2, l: 0 }).z < 0) {
-    const k = h.P({ f: -h.Rf * 1.05, u: 2, l: 0 });
+  if (spec.headgear === 'bandana') {
+    const k = h.P({ f: -h.Rf * 1.1, u: 8, l: 0 });
     paint(
       ctx,
       polyShape(
@@ -527,7 +739,7 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       return;
     }
     case 'cap': {
-      const d = dome(h, 4.5, 1.14, 3);
+      const d = dome(h, 5.5, 1.1, 1.2);
       paint(ctx, d, col, { k: 1.8, h: 1.3 });
       // the bill sticks forward
       const bill: Pt[] = [];
@@ -578,20 +790,24 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       return;
     }
     case 'bandana': {
-      const d = dome(h, 3.5, 1.12, 2.5);
-      paint(ctx, d, col, { k: 1.6, h: 1.2 });
-      // polka dots
-      for (const [l, u] of [
-        [-6, 10],
-        [3, 13],
-        [9, 7],
-        [-2, 6],
-      ] as const) {
-        const s = h.surf(l, u, 1.1);
-        if (s.nz > 0.2) fillFlat(ctx, circleShape(s.x, s.y, 0.9), mix(col, 0xffffff, 0.6), d);
+      // a headband tied round the head: the hair shows above it, the knot and tails at the back
+      const hi = headRing(h, 10.5, 1.09);
+      const lo = headRing(h, 5.5, 1.1);
+      if (hi.length > 1 && lo.length > 1) {
+        const band = polyShape([...hi, ...[...lo].reverse()], 0.3);
+        paint(ctx, band, col, { k: 0.8, h: 0.7, lw: 1 });
+        for (const [l, u] of [
+          [-8, 8],
+          [-2, 7],
+          [4, 8.5],
+          [10, 7.5],
+        ] as const) {
+          const p = h.surf(l, u, 1.1);
+          if (p.nz > 0.2) fillFlat(ctx, circleShape(p.x, p.y, 0.8), mix(col, 0xffffff, 0.6), band);
+        }
       }
-      if (h.P({ f: -h.Rf, u: 2, l: 0 }).z >= 0) {
-        const k = h.P({ f: -h.Rf * 1.05, u: 3, l: 0 });
+      if (h.P({ f: -h.Rf, u: 8, l: 0 }).z >= 0) {
+        const k = h.P({ f: -h.Rf * 1.1, u: 8, l: 0 });
         paint(ctx, circleShape(k.x, k.y, 2.4), col, { k: 0.6, h: 0.5 });
       }
       return;
