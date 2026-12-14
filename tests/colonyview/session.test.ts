@@ -3,7 +3,13 @@ import { ServerClock } from '../../src/game/colony/clock';
 import { FunctionCallError } from '../../src/services/backend';
 import { ColonySession, BACKOFF_BASE_MS } from '../../src/services/colonySession';
 import type { ColonySync } from '../../src/services/colonySync';
-import { applyAction, processSync, serializeColony, simulate } from '../../src/shared/colony';
+import {
+  applyAction,
+  buildColonyReport,
+  processSync,
+  serializeColony,
+  simulate,
+} from '../../src/shared/colony';
 import type { ColonyRow, ColonyState, SyncRequest, SyncResponse } from '../../src/shared/colony';
 import { scriptedLog } from '../colony/syncLog';
 
@@ -247,5 +253,84 @@ describe('ColonySession', () => {
     expect((await session.flush(() => state)).attempted).toBe(true);
     expect(srv.calls.length).toBe(n + 1);
     expect(srv.calls.at(-1)).toMatchObject({ op: 'actions', actions: [] });
+  });
+});
+
+describe('ColonySession.lastSeen and the colony report', () => {
+  const DAY = 86_400_000;
+
+  /** First launch, a build recorded and flushed, then the player leaves. */
+  async function playAndLeave() {
+    const ctx = setup();
+    const first = ctx.make();
+    expect(first.lastSeen).toBeNull();
+    let state = await first.open();
+    expect(first.lastSeen).toBeNull(); // no previous cache on a first launch
+    state = applyAction(state, { type: 'collectAll' }, state.minute).state;
+    first.record({ type: 'collectAll' }, state.minute);
+    await first.flush(() => state, true);
+    return ctx;
+  }
+
+  function reopen(ctx: Awaited<ReturnType<typeof playAndLeave>>, deviceMs: number, down = false) {
+    ctx.srv.down = down;
+    const session = new ColonySession({
+      sync: ctx.sync,
+      slot: 0,
+      storage: ctx.storage,
+      mono: () => 1_000,
+      deviceNow: () => deviceMs,
+    });
+    return session;
+  }
+
+  it('is the previous cache with its pending actions on top, and the report ignores the device clock (online)', async () => {
+    const reports: string[] = [];
+    for (const jump of [0, DAY, -DAY]) {
+      const ctx = await playAndLeave();
+      ctx.srv.ms += 8 * 60 * 60_000; // eight server hours pass
+      const session = reopen(ctx, 1_700_000_000_000 + jump);
+      const now = await session.open();
+      expect(session.lastSeen).not.toBeNull();
+      const seen = session.lastSeen!;
+      expect(seen.minute).toBeLessThan(now.minute);
+      const sim = simulate(seen, now.minute);
+      expect(sim.state.minute - seen.minute).toBe(480);
+      const report = buildColonyReport(seen, sim.state, sim.events);
+      reports.push(
+        JSON.stringify({ seen: serializeColony(seen), report, now: serializeColony(now) }),
+      );
+    }
+    expect(reports[1]).toBe(reports[0]);
+    expect(reports[2]).toBe(reports[0]);
+  });
+
+  it('includes pending outbox actions after the cache, never earlier than the cache (offline)', async () => {
+    const ctx = await playAndLeave();
+    const cache = JSON.parse(ctx.storage.m.get('lastlight.colonysync.0.cache')!) as {
+      state: string;
+      seq: number;
+      serverMs: number;
+    };
+    const cachedState = JSON.parse(cache.state) as ColonyState;
+    // An action made offline after the last sync, stamped five minutes later.
+    ctx.storage.m.set(
+      'lastlight.colonysync.0.outbox',
+      JSON.stringify([
+        { seq: cache.seq, minute: cachedState.minute + 1, action: { type: 'collectAll' } },
+        { seq: cache.seq + 1, minute: cachedState.minute + 5, action: { type: 'autoAssign' } },
+      ]),
+    );
+    const seens: string[] = [];
+    for (const deviceMs of [0, 1_700_000_000_000 - DAY, 1_700_000_000_000 + DAY]) {
+      const session = reopen(ctx, deviceMs, true);
+      await session.open();
+      expect(session.offline).toBe(true);
+      expect(session.lastSeen!.minute).toBeGreaterThanOrEqual(cachedState.minute + 5);
+      expect(session.lastSeen!.minute).toBeGreaterThanOrEqual(Math.floor(cache.serverMs / 60_000));
+      seens.push(serializeColony(session.lastSeen!));
+    }
+    // lastSeen never reads the device clock: identical whatever it said.
+    expect(new Set(seens).size).toBe(1);
   });
 });
