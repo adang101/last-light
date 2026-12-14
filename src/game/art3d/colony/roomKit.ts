@@ -1,8 +1,8 @@
 /**
- * Shared room shell and fixture pieces for the colony rooms. Coordinates are model units (40 px each):
- * x along the room from the texture's left edge, y up from the cell bottom, z towards the camera (the
+ * Shared room shell and fixture pieces for the rooms aboard the *Ember*. Coordinates are model units (40 px
+ * each): x along the room from the texture's left edge, y up from the cell bottom, z towards the camera (the
  * front plane is z = 0, the back wall z = -D). Inside the texture the module is inset INSET from each end;
- * the inset strips show reinforced rock with half a bulkhead door each.
+ * the inset strips show the hull frame's bulkhead with half a pressure door each.
  */
 import { CylinderGeometry, ExtrudeGeometry, Shape, type Material } from 'three';
 import { BAY_INSET, CELL_H, CELL_W, ROOM_PAD_TOP } from '../../colony/art';
@@ -52,7 +52,7 @@ export interface Ctx {
   /** One fixture slot per cell. */
   slots: Slot[];
   rnd: () => number;
-  /** The Command Bunker stands on the surface: a heavier armoured exterior. */
+  /** The Bridge sits in the hull ring: a heavier armoured module. */
   heavy: boolean;
   /** Overhead spot lights (cones of light onto the floor and the hero piece). */
   spots: Spot[];
@@ -76,13 +76,13 @@ export const C = {
   oliveDark: 0x434b33,
   oliveLight: 0x7a8559,
   concrete: 0x8d8f8a,
-  wall: 0x6b7268,
-  wallDark: 0x4a5049,
+  wall: 0x646c72,
+  wallDark: 0x484e54,
   floor: 0x3c4249,
   hazard: 0xb98f2c,
   rust: 0x7d4c30,
   crate: 0x8a7048,
-  rock: 0xb4a392,
+  bulkhead: 0x4e5660,
 };
 
 export function makeCtx(
@@ -175,26 +175,16 @@ function doorHalf(c: Ctx, left: boolean): void {
   });
 }
 
-/** Reinforced rock in the bay inset: strata, rock bolts with plates, a mesh panel and the door half. */
+/** The hull frame in the bay inset: a bulkhead plate, the pressure-door header with conduit above it, the door half. */
 function insetStrip(c: Ctx, left: boolean): void {
   const { P, M, W } = c;
   const x0 = left ? 0 : W - INSET;
-  P.span(
-    M.textured('rock', C.rock, 2.2, { rough: 1, env: 0.3 }),
-    x0,
-    x0 + INSET,
-    0,
-    CELL_H / U,
-    -0.2,
-    -0.02,
-    0,
-  );
+  P.span(steel(M, C.bulkhead, 1.1, { metal: 0.55 }), x0, x0 + INSET, 0, CELL_H / U, -0.2, -0.02, 0);
   const bolt = M.solid(C.gunLight, { metal: 0.6 });
-  const plate = M.solid(C.gunDark, { metal: 0.5 });
   const xc = x0 + INSET / 2;
-  // Cut section: a concrete liner with rebar stubs above the door, rock bolts below the roof.
+  // Above the door: a heavy frame section with a conduit pass-through and a pressure gauge.
   P.span(
-    M.textured('concrete', 0x8a8c86, 1.0, { rough: 0.95 }),
+    steel(M, 0x3a414a, 1.0, { metal: 0.6 }),
     x0 + 0.01,
     x0 + INSET - 0.01,
     2.45,
@@ -203,14 +193,14 @@ function insetStrip(c: Ctx, left: boolean): void {
     0.05,
     0,
   );
-  const rebar = M.solid(0x7a4a30, { rough: 0.8, metal: 0.4 });
-  for (const y of [2.6, 2.85, 3.1, 3.3])
-    P.b.add(rebar, new CylinderGeometry(0.014, 0.014, 0.14, 5), {
-      p: [xc + (y > 2.9 ? 0.06 : -0.06), y, 0.1],
+  const pass = M.solid(0x6a3c26, { rough: 0.6, metal: 0.4 });
+  for (const y of [2.75, 3.05])
+    P.b.add(pass, new CylinderGeometry(0.03, 0.03, 0.14, 6), {
+      p: [xc + (y > 2.9 ? 0.05 : -0.05), y, 0.1],
       r: [Math.PI / 2, 0, 0],
     });
-  P.span(plate, xc - 0.1, xc + 0.1, 2.5 - 0.06, 2.5 + 0.06, 0.05, 0.08, 0.005);
-  P.tube(bolt, xc, 2.47, 0.1, 0.04, 0.04, 6);
+  P.tube(M.solid(0x9aa0a0, { metal: 0.5 }), xc, 2.52, 0.05, 0.06, 0.03, 10);
+  P.tube(bolt, xc, 3.25, 0.05, 0.035, 0.04, 6);
   doorHalf(c, left);
 }
 
@@ -220,7 +210,7 @@ export function shell(c: Ctx, back: Material | null = null): void {
   const bx0 = INSET;
   const bx1 = W - INSET;
   const ch = 0.36;
-  // Bay: rock strips with the door halves, and a dark rock cut behind the module.
+  // Bay: bulkhead strips with the pressure-door halves.
   insetStrip(c, true);
   insetStrip(c, false);
 
@@ -302,7 +292,7 @@ export function shell(c: Ctx, back: Material | null = null): void {
   P.span(M.glow(acc, 0.65), ix0 + 0.1, ix1 - 0.1, CEIL - 0.14, CEIL - 0.09, 0.04, 0.06, 0.002);
 
   // Interior: back wall, wainscot, left wall, floor, ceiling.
-  const wall = back ?? M.textured('concrete', C.wall, 1.6, { rough: 0.85, metal: 0.05 });
+  const wall = back ?? M.textured('panel', C.wall, 2.2, { rough: 0.65, metal: 0.35 });
   P.span(wall, ix0, ix1 + 0.001, F, CEIL + 0.05, -D - 0.08, -D, 0);
   P.span(
     steel(M, C.wallDark, 1.4, { rough: 0.7, metal: 0.4 }),
@@ -315,7 +305,7 @@ export function shell(c: Ctx, back: Material | null = null): void {
     0,
   );
   P.span(M.solid(C.gunLight, { metal: 0.5 }), ix0, ix1, F + 0.72, F + 0.78, -D, -D + 0.1, 0.004);
-  const side = M.textured('concrete', C.wallDark, 1.6, { rough: 0.9 });
+  const side = steel(M, C.wallDark, 1.6, { rough: 0.7, metal: 0.4 });
   P.span(side, ix0 - 0.02, ix0, F, CEIL, -D, 0.1, 0);
   P.span(side, ix1, ix1 + 0.02, F, CEIL, -D, 0.1, 0);
   // Panel joints on the back wall every ~1.4 units.
@@ -640,12 +630,12 @@ function floorMarks(c: Ctx): void {
   );
 }
 
-/** Heavier armoured exterior of the surface bunker: thick plates, a blast door at the left end, sandbags. */
+/** Heavier armoured module of the Bridge: thick plates, an armoured pressure door at the left end, sensor stubs on the roof. */
 function armourExterior(c: Ctx): void {
   const { P, M, W, x0, x1 } = c;
   const arm = steel(M, C.oliveDark, 1.2, { rough: 0.6, metal: 0.5 });
   const lt = steel(M, C.gun, 1.2, { metal: 0.6 });
-  // Blast door across the left post.
+  // Armoured pressure door across the left post.
   P.span(arm, INSET + 0.02, x0 + 0.34, F, 2.55, 0.14, 0.26, 0.01);
   P.span(
     M.textured('hazard', C.hazard, 0.35, { rough: 0.8 }),
@@ -676,21 +666,11 @@ function armourExterior(c: Ctx): void {
       for (let x = a + 0.12; x < b; x += 0.4)
         P.tube(M.solid(C.gunLight, { metal: 0.6 }), x, 3.2, 0.2, 0.03, 0.03, 6);
     }
-  // A sandbag line along the roof edge (inside the top band) and along the base, a short mast.
-  const bag = M.textured('weave', 0x6a6046, 0.4, { rough: 0.95 });
-  const rb = c.rnd;
-  for (const [a, b] of [
-    [x0 + 0.5, mid - SIGN_HALF_W - 0.1],
-    [mid + SIGN_HALF_W + 0.1, x1 - 0.4],
-  ] as const)
-    for (let x = a; x + 0.4 < b; x += 0.42)
-      P.box(bag, x + 0.2, 3.4, 0.05, 0.4, 0.16, 0.22, { ry: (rb() - 0.5) * 0.1, r: 0.05 });
-  for (let row = 0; row < 2; row++)
-    for (let x = INSET + 0.1 + row * 0.2; x + 0.4 < W - INSET; x += 0.44)
-      P.box(bag, x + 0.2, row * 0.16 + 0.0, 0.22, 0.44, 0.17, 0.3, {
-        ry: (rb() - 0.5) * 0.1,
-        r: 0.06,
-      });
+  // Sensor stubs and a short antenna on the roof beam (inside the top band), outside the sign zone.
+  for (const x of [x0 + 0.8, x1 - 1.3]) {
+    P.tube(lt, x, 3.4, 0.05, 0.06, 0.12, 8);
+    P.tube(M.glow(0xd84a3a, 2.2), x, 3.52, 0.05, 0.035, 0.05, 6);
+  }
   P.tube(lt, x1 - 0.6, 3.4, 0.05, 0.02, 0.3, 5);
   P.tube(M.solid(0x8d969c, { metal: 0.6 }), x1 - 0.6, 3.62, 0.05, 0.05, 0.03, 8);
 }

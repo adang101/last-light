@@ -1,6 +1,8 @@
 /**
- * The lift: a steel lattice shaft (tiled storey by storey), the pit, the open cage car and the fortified
- * head-frame entrance at the canyon rim. Scenery only (the rules never see it).
+ * The ship's lift: a steel-framed shaft running from the hull ring down to the deepest restored deck (tiled
+ * deck by deck), the lift machinery bay under it, the open cage car and the lift housing on the hull ring
+ * (the landing inside the ring and the armoured winch house on the outer hull). Scenery only (the rules
+ * never see it).
  */
 import { Scene } from 'three';
 import { CELL_H, LIFT_CAR_H, LIFT_CAR_W, LIFT_HEAD_H, LIFT_W, SLAB_H } from '../../colony/art';
@@ -42,7 +44,7 @@ export function bakeLiftShaft(f: Foundry, M: Mats, scale: number): HTMLCanvasEle
   const P = new Parts();
   const H = STOREY;
   P.span(
-    M.textured('concrete', 0x57605a, 1.5, { rough: 0.95 }),
+    M.textured('panel', 0x3c444c, 1.125, { rough: 0.6, metal: 0.5 }),
     -0.3,
     LW + 0.3,
     0,
@@ -152,13 +154,13 @@ export function bakeLiftShaft(f: Foundry, M: Mats, scale: number): HTMLCanvasEle
   return out;
 }
 
-/** The pit under the deepest layer: a concrete sump with spring buffers. */
+/** The lift machinery bay under the deepest restored deck: buffers, a drive motor and a grating. */
 export function bakeLiftPit(f: Foundry, M: Mats, scale: number): HTMLCanvasElement {
   const scene = new Scene();
   const P = new Parts();
   const H = SLAB_H / U;
   P.span(
-    M.textured('concrete', 0x4a524c, 1.5, { rough: 0.95 }),
+    M.textured('panel', 0x353c44, 1.125, { rough: 0.6, metal: 0.5 }),
     -0.3,
     LW + 0.3,
     0,
@@ -167,11 +169,24 @@ export function bakeLiftPit(f: Foundry, M: Mats, scale: number): HTMLCanvasEleme
     -1.6,
     0,
   );
+  // The drive motor against the back wall, with a cold status lamp.
+  P.box(steel(M, 0x4a5a50, 1.5, { metal: 0.5 }), 1.4, 0.3, -1.35, 0.9, 0.55, 0.4, { r: 0.03 });
+  P.pipeX(M.solid(0x7a858f, { metal: 0.7 }), 1.4, 0.62, -1.35, 0.14, 1.2, 12);
+  P.box(M.glow(0x9ad8e8, 1.6), 1.7, 0.5, -1.14, 0.12, 0.05, 0.02, { r: 0 });
   const col = steel(M, C.gun, 1.5, { metal: 0.65 });
   for (const x of [0, LW - 0.28]) P.span(col, x, x + 0.28, 0, H, -0.35, 0.0, 0);
   P.span(steel(M, C.gun, 1.5, { metal: 0.65 }), 0, LW, H - 0.12, H, -0.3, 0.02, 0.004);
-  // Pit floor: concrete with a grating and buffers.
-  P.span(M.textured('concrete', 0x7e8078, 1.5, { rough: 0.9 }), 0, LW, 0, 0.3, -1.6, 0.1, 0);
+  // Bay floor: steel plate with a grating and buffers.
+  P.span(
+    M.textured('plate', 0x4c545c, 1.5, { rough: 0.6, metal: 0.45 }),
+    0,
+    LW,
+    0,
+    0.3,
+    -1.6,
+    0.1,
+    0,
+  );
   P.span(steel(M, C.gunDark, 1.5), 0.28, LW - 0.28, 0.3, 0.34, -1.2, 0.0, 0);
   for (let x = 0.4; x < LW - 0.3; x += 0.16)
     P.span(M.solid(0x14181c), x, x + 0.05, 0.34, 0.345, -1.2, 0.0, 0);
@@ -282,88 +297,126 @@ export function bakeLiftCar(f: Foundry, M: Mats, scale: number): HTMLCanvasEleme
   return out;
 }
 
-/** The open-air head-frame tower over the lift column (LIFT_W x LIFT_HEAD_H), transparent around the lattice. */
+/**
+ * The lift housing on the hull ring (LIFT_W x LIFT_HEAD_H): the landing inside the ring (the top of the shaft,
+ * where the car stops) and above it the armoured winch house on the outer hull, with its sheave behind a
+ * port, vents, a hatch and a beacon. Transparent around the housing (the backdrop shows space behind it).
+ */
 export function bakeLiftHead(f: Foundry, M: Mats, scale: number): HTMLCanvasElement {
   const scene = new Scene();
   const P = new Parts();
   const H = LIFT_HEAD_H / U;
+  const RING = CELL_H / U; // the hull ring storey (3.4)
   const col = steel(M, C.gun, 1.5, { rough: 0.55, metal: 0.65 });
-  const lat = steel(M, 0x59616a, 1.5, { metal: 0.6 });
   const dark = M.solid(C.gunDark, { metal: 0.5 });
-  const FT = 0.25;
+  const armour = steel(M, 0x4a525b, 1.5, { rough: 0.6, metal: 0.55 });
+  const armourDark = steel(M, 0x353c44, 1.5, { rough: 0.6, metal: 0.5 });
+  // --- The landing: back wall, guide rails, side columns and a header with hazard stripes.
   P.span(
-    M.textured('concrete', 0x8a8c86, 1.4, { rough: 0.95 }),
-    -0.05,
-    LW + 0.05,
+    M.textured('panel', 0x3c444c, 1.125, { rough: 0.6, metal: 0.5 }),
+    -0.3,
+    LW + 0.3,
     0,
-    FT,
-    -1.1,
-    0.1,
+    RING,
+    -1.65,
+    -1.6,
     0,
   );
-  P.span(M.textured('hazard', C.hazard, 0.4), -0.05, LW + 0.05, 0, 0.08, 0.1, 0.12, 0);
-  const kneeY = 3.45;
-  const ax = LW / 2;
-  const ay = H - 0.85;
-  for (const s of [-1, 1]) {
-    const bx = s < 0 ? 0.14 : LW - 0.14;
-    for (const z of [-0.2, -0.85]) {
-      P.box(col, bx, FT, z, 0.18, kneeY - FT, 0.18, { r: 0.01 });
-      strut(P, col, bx, kneeY, ax + s * 0.12, ay, z, 0.16);
-    }
+  for (const x of [0.45, LW - 0.45]) {
+    P.span(steel(M, C.steel, 1.5, { metal: 0.75 }), x - 0.05, x + 0.05, 0, RING, -1.0, -0.88, 0);
+    P.span(steel(M, C.steel, 1.5, { metal: 0.75 }), x - 0.12, x + 0.12, 0, RING, -1.0, -0.96, 0);
   }
-  const ys = [FT, 1.3, 2.4, kneeY];
-  for (let i = 0; i < ys.length; i++)
-    P.span(
-      col,
-      0.05,
-      LW - 0.05,
-      (ys[i] as number) - 0.04,
-      (ys[i] as number) + 0.04,
-      -0.9,
-      -0.15,
-      0.004,
+  for (const [x, r] of [
+    [1.2, 0.025],
+    [1.6, 0.025],
+    [2.0, 0.02],
+  ] as const)
+    P.tube(M.solid(0x1c2024, { metal: 0.5, rough: 0.5 }), x, 0, -1.3, r, RING, 6);
+  for (const x of [0, LW - 0.28]) {
+    P.span(col, x, x + 0.28, 0, RING, -0.35, 0.0, 0);
+    P.span(dark, x + (x === 0 ? 0.0 : 0.22), x + (x === 0 ? 0.06 : 0.28), 0, RING, -0.35, 0.03, 0);
+  }
+  P.span(
+    M.textured('hazard', C.hazard, 0.4),
+    0.28,
+    LW - 0.28,
+    RING - 0.62,
+    RING - 0.48,
+    -0.3,
+    0.02,
+    0,
+  );
+  P.span(armourDark, 0, LW, RING - 0.48, RING, -1.6, 0.04, 0.01);
+  for (const x of [0.14, LW - 0.14]) {
+    P.tube(dark, x, 2.2, -0.1, 0.08, 0.2, 8);
+    P.tube(M.glow(0xe0a030, 2.4), x, 2.25, -0.1, 0.06, 0.1, 8);
+  }
+  // --- The winch house on the outer hull: chamfered armour, a sheave behind a port, vents and a beacon.
+  const y0 = RING;
+  const y1 = H - 0.8;
+  const ch = 0.45;
+  P.span(armour, 0.05, LW - 0.05, y0, y1 - ch, -1.4, -0.1, 0.02);
+  P.span(armour, 0.05 + ch, LW - 0.05 - ch, y1 - ch, y1, -1.4, -0.1, 0.02);
+  for (const s of [0, 1])
+    P.box(
+      armour,
+      s ? LW - 0.05 - ch / 2 : 0.05 + ch / 2,
+      y1 - ch * 0.98,
+      -0.75,
+      ch * 1.41,
+      ch * 0.7,
+      1.3,
+      {
+        rz: s ? -Math.PI / 4 : Math.PI / 4,
+        r: 0.01,
+      },
     );
-  for (let i = 0; i < ys.length - 1; i++)
-    for (const z of [-0.2, -0.85]) {
-      strut(P, lat, 0.2, ys[i] as number, LW - 0.2, ys[i + 1] as number, z, 0.05);
-      strut(P, lat, LW - 0.2, ys[i] as number, 0.2, ys[i + 1] as number, z, 0.05);
-    }
-  for (const y of [4.2, 4.9]) {
-    const half = 1.2 - ((y - kneeY) / (ay - kneeY)) * 1.05;
-    P.span(col, ax - half, ax + half, y - 0.04, y + 0.04, -0.9, -0.15, 0.004);
+  // Armour plate seams and bolts.
+  for (const y of [y0 + 0.45, y0 + 1.35])
+    P.span(M.solid(0x14181c), 0.1, LW - 0.1, y, y + 0.03, -0.1, -0.08, 0);
+  for (let x = 0.25; x < LW - 0.1; x += 0.38) {
+    P.tube(M.solid(C.gunLight, { metal: 0.6 }), x, y0 + 0.3, -0.1, 0.025, 0.02, 6);
   }
-  for (const x of [0.45, LW - 0.45])
+  // The port with the sheave wheel turning behind it.
+  const ax = LW / 2;
+  const ay = y0 + 0.95;
+  P.span(dark, ax - 0.75, ax + 0.75, ay - 0.42, ay + 0.42, -0.12, -0.08, 0.01);
+  P.span(M.solid(0x0b0d10), ax - 0.66, ax + 0.66, ay - 0.34, ay + 0.34, -0.09, -0.07, 0);
+  const wheel = steel(M, 0x707a82, 1.5, { metal: 0.75 });
+  P.pipeZ(wheel, ax, ay, -0.3, 0.3, 0.08, 24);
+  P.pipeZ(M.solid(0x0b0d10), ax, ay, -0.25, 0.22, 0.1, 24);
+  for (let k = 0; k < 4; k++)
+    P.box(wheel, ax, ay - 0.02, -0.26, 0.54, 0.04, 0.04, { rz: (k / 4) * Math.PI, r: 0 });
+  P.span(M.glass(0x8ab0c8, 0.18), ax - 0.66, ax + 0.66, ay - 0.34, ay + 0.34, -0.11, -0.1, 0);
+  P.box(M.glow(0xffd8a0, 1.4), ax, ay + 0.26, -0.2, 0.9, 0.03, 0.02, { r: 0 });
+  // Vents and a maintenance hatch.
+  for (let k = 0; k < 4; k++)
     P.span(
-      steel(M, C.steel, 1.5, { metal: 0.75 }),
-      x - 0.05,
-      x + 0.05,
-      FT,
-      kneeY + 0.2,
-      -0.6,
-      -0.5,
+      M.solid(0x14181c),
+      0.35,
+      0.95,
+      y0 + 1.6 + k * 0.12,
+      y0 + 1.66 + k * 0.12,
+      -0.1,
+      -0.07,
       0,
     );
-  const lx = LW - 0.62;
-  for (const s of [-1, 1])
-    P.span(lat, lx + s * 0.16 - 0.02, lx + s * 0.16 + 0.02, FT, kneeY + 0.9, 0.0, 0.05, 0);
-  for (let y = FT + 0.15; y < kneeY + 0.9; y += 0.25)
-    P.span(lat, lx - 0.16, lx + 0.16, y - 0.015, y + 0.015, 0.0, 0.03, 0);
-  const wheel = steel(M, 0x707a82, 1.5, { metal: 0.75 });
-  const wz = -0.5;
-  P.pipeZ(wheel, ax, ay + 0.2, wz, 0.58, 0.16, 24);
-  P.pipeZ(dark, ax, ay + 0.2, wz, 0.44, 0.2, 24);
-  for (let k = 0; k < 6; k++)
-    P.box(wheel, ax, ay + 0.2, wz + 0.06, 1.0, 0.05, 0.05, { rz: (k / 6) * Math.PI, r: 0 });
-  P.pipeZ(M.solid(0xaab4bc, { metal: 0.8 }), ax, ay + 0.2, wz, 0.09, 0.4, 8);
-  P.span(dark, ax - 0.5, ax + 0.5, ay - 0.1, ay, -0.9, -0.15, 0.01);
-  for (const x of [ax - 0.3, ax + 0.3])
-    P.tube(M.solid(0x1c2024, { metal: 0.5 }), x, FT, wz, 0.028, ay - 0.35 - FT, 6);
-  P.tube(col, LW - 0.1, kneeY, 0.05, 0.03, 0.35, 6);
-  P.box(dark, LW - 0.35, kneeY + 0.35, 0.05, 0.5, 0.22, 0.2, { r: 0.02, rz: 0.15 });
-  P.box(M.glow(0xffe8c4, 3.4), LW - 0.4, kneeY + 0.35, 0.16, 0.4, 0.15, 0.02, { r: 0, rz: 0.15 });
-  P.tube(dark, ax, ay + 0.85, wz, 0.07, 0.12, 8);
-  P.tube(M.glow(0xe0a030, 3.0), ax, ay + 0.96, wz, 0.05, 0.08, 8);
+  P.span(armourDark, LW - 0.95, LW - 0.35, y0 + 1.5, y0 + 2.08, -0.12, -0.06, 0.01);
+  P.span(
+    M.textured('hazard', C.hazard, 0.3),
+    LW - 0.95,
+    LW - 0.35,
+    y0 + 2.08,
+    y0 + 2.14,
+    -0.12,
+    -0.06,
+    0,
+  );
+  // A sensor stub, an antenna and a beacon on top.
+  P.tube(col, ax - 0.5, y1, -0.7, 0.04, 0.4, 6);
+  P.tube(M.glow(0xd84a3a, 2.6), ax - 0.5, y1 + 0.4, -0.7, 0.05, 0.07, 6);
+  P.tube(dark, ax + 0.4, y1, -0.7, 0.12, 0.12, 8);
+  P.tube(M.glow(0xe0a030, 3.0), ax + 0.4, y1 + 0.12, -0.7, 0.08, 0.1, 8);
   scene.add(P.build());
   const rig = lightScene(scene, {
     cx: LW / 2,
@@ -371,15 +424,16 @@ export function bakeLiftHead(f: Foundry, M: Mats, scale: number): HTMLCanvasElem
     cz: -0.5,
     rx: 2,
     ry: 3.4,
-    key: 3.0,
-    ambient: 0.9,
+    key: 2.6,
+    keyColor: 0xf4eee4,
+    ambient: 0.7,
     shadowMap: 1024,
     accent: {
-      color: 0xffe8c4,
-      intensity: 3.0,
+      color: 0xffd8a0,
+      intensity: 2.0,
       positions: [
-        [LW - 0.4, kneeY + 0.4, 0.5],
-        [ax, ay, 0.5],
+        [ax, ay + 0.2, 0.4],
+        [ax, 2.4, 0.4],
       ],
     },
   });
