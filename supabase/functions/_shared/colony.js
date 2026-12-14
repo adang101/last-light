@@ -1010,14 +1010,144 @@ function reconcile(server, pending, minute) {
   }
   return simulate(state, minute).state;
 }
+
+// src/shared/colony/report.ts
+var REPORT_MIN_MINUTES = 10;
+function trayTotals(state) {
+  const totals = {};
+  for (const r of state.rooms) {
+    const resource = trayResource(getRoomDef(r.type));
+    if (resource !== void 0) totals[resource] = (totals[resource] ?? 0) + r.tray;
+  }
+  return totals;
+}
+function averageMorale(state) {
+  if (state.colonists.length === 0) return 0;
+  let sum = 0;
+  for (const c of state.colonists) sum += c.morale;
+  return Math.round(sum / state.colonists.length);
+}
+function buildColonyReport(before, after, events) {
+  const awayMinutes = after.minute - before.minute;
+  const produced = {};
+  const b = trayTotals(before);
+  const a = trayTotals(after);
+  for (const id of RESOURCE_IDS) {
+    const units = Math.floor((a[id] ?? 0) - (b[id] ?? 0) + 1e-6);
+    if (units > 0) produced[id] = units;
+  }
+  const typeOf = (roomId) => (after.rooms.find((r) => r.id === roomId) ?? before.rooms.find((r) => r.id === roomId))?.type;
+  const entries = [];
+  const trayDone = /* @__PURE__ */ new Set();
+  let shortage = null;
+  let hungry = null;
+  const openStrike = /* @__PURE__ */ new Map();
+  const stillStriking = /* @__PURE__ */ new Map();
+  let lastStrike = null;
+  for (const e of events) {
+    switch (e.type) {
+      case "tray_full": {
+        const roomType = typeOf(e.roomId);
+        if (roomType === void 0 || trayDone.has(e.roomId)) break;
+        trayDone.add(e.roomId);
+        entries.push({ kind: "tray_full", minute: e.minute, roomId: e.roomId, roomType });
+        break;
+      }
+      case "build_done":
+      case "upgrade_done": {
+        const roomType = typeOf(e.roomId);
+        if (roomType === void 0) break;
+        entries.push({
+          kind: e.type === "build_done" ? "build_done" : "upgrade_done",
+          minute: e.minute,
+          roomId: e.roomId,
+          roomType
+        });
+        break;
+      }
+      case "dig_done":
+        entries.push({ kind: "dig_done", minute: e.minute, layer: e.layer });
+        break;
+      case "power_shortage":
+        if (shortage) {
+          for (const id of e.roomIds) if (!shortage.roomIds.includes(id)) shortage.roomIds.push(id);
+        } else {
+          shortage = {
+            kind: "power_shortage",
+            minute: e.minute,
+            until: null,
+            roomIds: [...e.roomIds]
+          };
+          entries.push(shortage);
+        }
+        break;
+      case "power_restored":
+        if (shortage) shortage.until = e.minute;
+        shortage = null;
+        break;
+      case "hungry":
+        if (!hungry) {
+          hungry = { kind: "hungry", minute: e.minute, until: null };
+          entries.push(hungry);
+        }
+        break;
+      case "fed":
+        if (hungry) hungry.until = e.minute;
+        hungry = null;
+        break;
+      case "strike": {
+        if (!lastStrike || lastStrike.minute !== e.minute) {
+          lastStrike = { kind: "strike", minute: e.minute, until: null, colonistIds: [] };
+          stillStriking.set(lastStrike, /* @__PURE__ */ new Set());
+          entries.push(lastStrike);
+        }
+        lastStrike.colonistIds.push(e.colonistId);
+        stillStriking.get(lastStrike)?.add(e.colonistId);
+        openStrike.set(e.colonistId, { entry: lastStrike });
+        break;
+      }
+      case "strike_end": {
+        const open = openStrike.get(e.colonistId);
+        if (!open) break;
+        openStrike.delete(e.colonistId);
+        const left = stillStriking.get(open.entry);
+        left?.delete(e.colonistId);
+        if (left && left.size === 0) open.entry.until = e.minute;
+        break;
+      }
+      case "cryo_gift":
+        entries.push({ kind: "cryo_gift", minute: e.minute, amount: e.amount });
+        break;
+      case "collected":
+        break;
+    }
+  }
+  entries.sort((x, y) => x.minute - y.minute);
+  return {
+    fromMinute: before.minute,
+    toMinute: after.minute,
+    awayMinutes,
+    capped: awayMinutes > MAX_OFFLINE_MINUTES,
+    produced,
+    eaten: before.resources.rations - after.resources.rations,
+    moraleBefore: averageMorale(before),
+    moraleAfter: averageMorale(after),
+    entries
+  };
+}
+function shouldReport(report) {
+  return report.awayMinutes >= REPORT_MIN_MINUTES;
+}
 export {
   MAX_BATCH,
   MIGRATIONS,
+  REPORT_MIN_MINUTES,
   RESOURCE_IDS,
   SKILL_IDS,
   SyncError,
   applyAction,
   bedCount,
+  buildColonyReport,
   buildCost,
   buildRuntime,
   canPerform,
@@ -1037,6 +1167,7 @@ export {
   processSync,
   reconcile,
   serializeColony,
+  shouldReport,
   simulate,
   storageCap,
   upgradeCost,

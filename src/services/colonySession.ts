@@ -4,7 +4,7 @@
  * Time comes only from the ServerClock (server time plus a monotonic offset).
  */
 import { ServerClock } from '../game/colony/clock';
-import { MAX_BATCH, reconcile, serializeColony, simulate } from '../shared/colony';
+import { MAX_BATCH, minuteOf, reconcile, serializeColony, simulate } from '../shared/colony';
 import type {
   ColonyAction,
   ColonyState,
@@ -58,6 +58,12 @@ export interface SessionOptions {
 export class ColonySession {
   clock!: ServerClock;
   offline = false;
+  /**
+   * The colony as the player last saw it before this session (the previous session's cached server state
+   * with its unacknowledged actions on top), or null on a first launch. The colony report (M2e) is
+   * `simulate(lastSeen, now)` from here. Set by `open`.
+   */
+  lastSeen: ColonyState | null = null;
   private outbox: SyncAction[] = [];
   private ackedSeq = 0;
   private inFlight = false;
@@ -79,6 +85,8 @@ export class ColonySession {
 
   /** The colony to start from: the server's (with pending actions on top), or the local cache offline. */
   async open(): Promise<ColonyState> {
+    // What the player last saw: read the previous cache and outbox before the server's answer replaces them.
+    this.lastSeen = this.seenBefore(this.readCache());
     try {
       await this.o.signIn?.();
       const res = await this.o.sync.request({ slot: this.o.slot, op: 'load' });
@@ -104,6 +112,23 @@ export class ColonySession {
       this.backoffUntil = this.mono() + BACKOFF_BASE_MS;
       const state = JSON.parse(cache.state) as ColonyState;
       return reconcile(state, this.outbox, this.clock.nowMinute());
+    }
+  }
+
+  /**
+   * The previous session's cached state with the actions still pending then (seq above the cache's) on top,
+   * simulated to the latest server time we know of: never the device clock. Null without a previous cache.
+   */
+  private seenBefore(cache: Cache | null): ColonyState | null {
+    if (!cache) return null;
+    try {
+      const state = JSON.parse(cache.state) as ColonyState;
+      const pending = this.outbox.filter((a) => a.seq > cache.seq);
+      let minute = Math.max(state.minute, minuteOf(cache.serverMs));
+      for (const a of pending) minute = Math.max(minute, a.minute);
+      return reconcile(state, pending, minute);
+    } catch {
+      return null;
     }
   }
 

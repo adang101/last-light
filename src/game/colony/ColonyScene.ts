@@ -7,6 +7,8 @@ import { type Backend, createBackend } from '../../services/backend';
 import { ColonySession, FLUSH_MS } from '../../services/colonySession';
 import { createColonySync } from '../../services/colonySync';
 import { applyAction, simulate } from '../../shared/colony';
+import { buildColonyReport, shouldReport } from '../../shared/colony/report';
+import type { ColonyReport } from '../../shared/colony/report';
 import type {
   ColonyAction,
   ColonyErrorKey,
@@ -78,6 +80,10 @@ import { colonistPanelActions } from './peopleActions';
 import { roomPanelActions } from './roomActions';
 // --- end M2d build half: imports
 import { PeopleUi } from './PeopleUi';
+import { ReportPanel } from './ReportPanel';
+import type { ReportPlace } from './ReportPanel';
+import { demoReport } from './demoReport';
+import { lookupFrom, reportModel } from './reportText';
 import {
   DEFAULT_ZOOM_INDEX,
   GRID_W,
@@ -238,6 +244,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private eventLine!: EventLine;
   /** M2d people: roster, room list and worker list overlays. */
   private people!: PeopleUi;
+  /** M2e: the "While you were away" sheet. */
+  private report!: ReportPanel;
 
   // camera
   private view: View = { scrollX: 0, scrollY: 0, zoom: ZOOM_LEVELS[DEFAULT_ZOOM_INDEX] };
@@ -355,10 +363,54 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.topBar.refreshText();
       this.tabBar.refreshText();
       this.people.list.refreshText();
+      this.report.refreshText();
       this.sync(false);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     if (import.meta.env.DEV) this.installDebugHook();
+    this.showAwayReport();
+  }
+
+  /**
+   * M2e: what happened since the player last saw the colony. The same `simulate` the first tick would run, so
+   * the numbers match the colony; its events go to the log (the tick that follows finds nothing left to do).
+   */
+  private showAwayReport(): void {
+    if (this.speed > 1) return;
+    if (
+      import.meta.env.DEV &&
+      new URLSearchParams(location.search).get('colonyReport') === 'demo'
+    ) {
+      this.showReport(demoReport(this.state), this.state);
+      return;
+    }
+    const seen = this.session.lastSeen;
+    if (!seen) return;
+    const r = simulate(seen, this.state.minute);
+    for (const e of r.events) this.eventLog.push(e);
+    if (this.eventLog.length > MAX_EVENTS)
+      this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
+    const report = buildColonyReport(seen, r.state, r.events);
+    if (shouldReport(report)) this.showReport(report, seen, r.state);
+  }
+
+  /** Open the report sheet over the colony. `states` are what room and colonist names are looked up in. */
+  private showReport(report: ColonyReport, ...states: ColonyState[]): void {
+    this.closeOverlays();
+    this.report.open(reportModel(report, lookupFrom(this.state, ...states)), this.reportPlace());
+  }
+
+  private reportPlace(): ReportPlace {
+    const { w, h } = viewSize(this);
+    return { w, h, top: this.topBar.height, bottom: TAB_H, wide: this.panelMode() === 'side' };
+  }
+
+  /** Close the sheets and menus a report opens over. */
+  private closeOverlays(): void {
+    this.people.close();
+    this.select(null);
+    if (this.mode.kind !== 'browse') this.cancelMode();
+    if (this.buildMenu.open) this.closeBuildMenu();
   }
 
   /** First view: phones start zoomed out; both centre on the rooms the colony has built. */
@@ -1168,6 +1220,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       (line) => this.eventLine.show(line, this.time.now),
     );
+    this.report = new ReportPanel(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
     this.world.setDepth(0);
     this.cameras.main.setBackgroundColor(COLORS.background);
@@ -1233,6 +1286,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.view = clampView(this.view, this.viewport);
     this.applyView();
     this.people?.relayout();
+    if (this.report?.isOpen) this.report.layout(this.reportPlace());
   }
 
   private layout(): void {
@@ -1263,6 +1317,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       >;
       kb.on('keydown', (e: KeyboardEvent) => {
         if (e.code === 'Escape') {
+          if (this.report.isOpen) {
+            this.report.close();
+            return;
+          }
           if (this.people.isOpen) {
             this.people.close();
             return;
@@ -2055,6 +2113,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       pickRow(i: number) {
         return scene.people.list.pick(i);
+      },
+      /** M2e: open the report built from a hand-made demo (every entry kind), or read the open one. */
+      showDemoReport() {
+        scene.showReport(demoReport(scene.state), scene.state);
+      },
+      reportOpen: () => scene.report.isOpen,
+      reportModel: () => scene.report.snapshot(),
+      closeReport() {
+        scene.report.close();
       },
       zoomIndex: () => scene.zoomIndex,
       nearestZoomIndex,

@@ -1,0 +1,212 @@
+/**
+ * The colony report (M2e): what happened while the player was away, built from the state they last saw,
+ * the state now and the events `simulate` returned in between. Pure and deterministic, like the rest of the
+ * rules; every number in it can be checked against the two states to the unit.
+ */
+import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
+import { getRoomDef } from '../../data/colony/rooms';
+import { trayResource } from './core';
+import { RESOURCE_IDS } from './types';
+import type { ColonyEvent, ColonyState, ResourceId, RoomTypeId } from './types';
+
+/** The report is shown only after at least this long away (bible: M2e). */
+export const REPORT_MIN_MINUTES = 10;
+
+/** One line of the report's timeline, at the server minute it happened. */
+export type ReportEntry =
+  | { kind: 'tray_full'; minute: number; roomId: string; roomType: RoomTypeId }
+  | { kind: 'build_done'; minute: number; roomId: string; roomType: RoomTypeId }
+  | { kind: 'upgrade_done'; minute: number; roomId: string; roomType: RoomTypeId }
+  | { kind: 'dig_done'; minute: number; layer: number }
+  /** A power shortage, with the minute it ended (null: still short at the end of the report). */
+  | { kind: 'power_shortage'; minute: number; until: number | null; roomIds: string[] }
+  /** Out of rations, with the minute the colony was fed again (null: still hungry). */
+  | { kind: 'hungry'; minute: number; until: number | null }
+  /** Colonists who went on strike at the same minute, grouped, with when the last of them returned. */
+  | {
+      kind: 'strike';
+      minute: number;
+      until: number | null;
+      colonistIds: string[];
+    }
+  | { kind: 'cryo_gift'; minute: number; amount: number };
+
+export interface ColonyReport {
+  fromMinute: number;
+  toMinute: number;
+  /** toMinute - fromMinute. */
+  awayMinutes: number;
+  /** True when the time away passed MAX_OFFLINE_MINUTES (the colony waited after that). */
+  capped: boolean;
+  /** Made into trays while away, per resource (whole units, rounded down; resources with 0 left out). */
+  produced: Partial<Record<ResourceId, number>>;
+  /** Rations eaten from stores while away (exact: the stores' drop). */
+  eaten: number;
+  /** Average colonist morale before and after (0..100, rounded to whole numbers). */
+  moraleBefore: number;
+  moraleAfter: number;
+  /** Timeline, sorted by minute (ties keep the simulation's order). */
+  entries: ReportEntry[];
+}
+
+/** Sum of the trays of every room that makes `resource`, in `state`. */
+function trayTotals(state: ColonyState): Partial<Record<ResourceId, number>> {
+  const totals: Partial<Record<ResourceId, number>> = {};
+  for (const r of state.rooms) {
+    const resource = trayResource(getRoomDef(r.type));
+    if (resource !== undefined) totals[resource] = (totals[resource] ?? 0) + r.tray;
+  }
+  return totals;
+}
+
+function averageMorale(state: ColonyState): number {
+  if (state.colonists.length === 0) return 0;
+  let sum = 0;
+  for (const c of state.colonists) sum += c.morale;
+  return Math.round(sum / state.colonists.length);
+}
+
+/**
+ * Build the report for the time between `before` (the colony as the player last saw it) and `after`
+ * (`simulate(before, now).state`), from that simulation's `events`.
+ *
+ * Definitions:
+ * - `produced`: per resource, the rise of the trays' total from `before` to `after`, rounded down. Offline a
+ *   tray only rises (collecting is a player action; `simulate` never empties a tray), rooms are never
+ *   removed, and a merge moves the absorbed room's tray into the survivor (the sum is unchanged), so the
+ *   difference of the sums is exactly what was made into trays, whatever rooms finished or merged meanwhile.
+ *   A tiny epsilon keeps float drift (for example 4.999999999) from losing a unit. Zero resources are omitted.
+ * - `eaten`: `before.resources.rations - after.resources.rations`. Offline the stores of rations only fall
+ *   (upkeep in `simulate`; Hydroponics fills a tray, it never adds to stores), so the drop is exact.
+ * - Power: a `power_shortage` opens one entry that runs to the next `power_restored`. A further shortage
+ *   event while still short (a different set of shut rooms) is merged into the open entry: its rooms are
+ *   added to `roomIds`, so the entry is one continuous shortage.
+ * - Strikes: `strike` events of the same minute make one entry; `until` is the minute the last of those
+ *   colonists' next `strike_end` came, or null while any of them still strikes.
+ */
+export function buildColonyReport(
+  before: ColonyState,
+  after: ColonyState,
+  events: readonly ColonyEvent[],
+): ColonyReport {
+  const awayMinutes = after.minute - before.minute;
+
+  const produced: Partial<Record<ResourceId, number>> = {};
+  const b = trayTotals(before);
+  const a = trayTotals(after);
+  for (const id of RESOURCE_IDS) {
+    const units = Math.floor((a[id] ?? 0) - (b[id] ?? 0) + 1e-6);
+    if (units > 0) produced[id] = units;
+  }
+
+  const typeOf = (roomId: string): RoomTypeId | undefined =>
+    (after.rooms.find((r) => r.id === roomId) ?? before.rooms.find((r) => r.id === roomId))?.type;
+
+  const entries: ReportEntry[] = [];
+  const trayDone = new Set<string>();
+  let shortage: Extract<ReportEntry, { kind: 'power_shortage' }> | null = null;
+  let hungry: Extract<ReportEntry, { kind: 'hungry' }> | null = null;
+  // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
+  const openStrike = new Map<string, { entry: Extract<ReportEntry, { kind: 'strike' }> }>();
+  const stillStriking = new Map<ReportEntry, Set<string>>();
+  let lastStrike: Extract<ReportEntry, { kind: 'strike' }> | null = null;
+
+  for (const e of events) {
+    switch (e.type) {
+      case 'tray_full': {
+        const roomType = typeOf(e.roomId);
+        if (roomType === undefined || trayDone.has(e.roomId)) break;
+        trayDone.add(e.roomId);
+        entries.push({ kind: 'tray_full', minute: e.minute, roomId: e.roomId, roomType });
+        break;
+      }
+      case 'build_done':
+      case 'upgrade_done': {
+        const roomType = typeOf(e.roomId);
+        if (roomType === undefined) break;
+        entries.push({
+          kind: e.type === 'build_done' ? 'build_done' : 'upgrade_done',
+          minute: e.minute,
+          roomId: e.roomId,
+          roomType,
+        });
+        break;
+      }
+      case 'dig_done':
+        entries.push({ kind: 'dig_done', minute: e.minute, layer: e.layer });
+        break;
+      case 'power_shortage':
+        if (shortage) {
+          for (const id of e.roomIds) if (!shortage.roomIds.includes(id)) shortage.roomIds.push(id);
+        } else {
+          shortage = {
+            kind: 'power_shortage',
+            minute: e.minute,
+            until: null,
+            roomIds: [...e.roomIds],
+          };
+          entries.push(shortage);
+        }
+        break;
+      case 'power_restored':
+        if (shortage) shortage.until = e.minute;
+        shortage = null;
+        break;
+      case 'hungry':
+        if (!hungry) {
+          hungry = { kind: 'hungry', minute: e.minute, until: null };
+          entries.push(hungry);
+        }
+        break;
+      case 'fed':
+        if (hungry) hungry.until = e.minute;
+        hungry = null;
+        break;
+      case 'strike': {
+        if (!lastStrike || lastStrike.minute !== e.minute) {
+          lastStrike = { kind: 'strike', minute: e.minute, until: null, colonistIds: [] };
+          stillStriking.set(lastStrike, new Set());
+          entries.push(lastStrike);
+        }
+        lastStrike.colonistIds.push(e.colonistId);
+        stillStriking.get(lastStrike)?.add(e.colonistId);
+        openStrike.set(e.colonistId, { entry: lastStrike });
+        break;
+      }
+      case 'strike_end': {
+        const open = openStrike.get(e.colonistId);
+        if (!open) break;
+        openStrike.delete(e.colonistId);
+        const left = stillStriking.get(open.entry);
+        left?.delete(e.colonistId);
+        if (left && left.size === 0) open.entry.until = e.minute;
+        break;
+      }
+      case 'cryo_gift':
+        entries.push({ kind: 'cryo_gift', minute: e.minute, amount: e.amount });
+        break;
+      case 'collected':
+        break;
+    }
+  }
+
+  // Array.prototype.sort is stable: ties keep the simulation's order.
+  entries.sort((x, y) => x.minute - y.minute);
+
+  return {
+    fromMinute: before.minute,
+    toMinute: after.minute,
+    awayMinutes,
+    capped: awayMinutes > MAX_OFFLINE_MINUTES,
+    produced,
+    eaten: before.resources.rations - after.resources.rations,
+    moraleBefore: averageMorale(before),
+    moraleAfter: averageMorale(after),
+    entries,
+  };
+}
+
+/** True when a report should be shown for this much time away. */
+export function shouldReport(report: ColonyReport): boolean {
+  return report.awayMinutes >= REPORT_MIN_MINUTES;
+}
