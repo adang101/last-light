@@ -35,14 +35,13 @@ import {
 } from 'three';
 import type { Foundry } from './foundry';
 import { fbm, groundTextures, type MaterialLib } from './materials';
-import { makeUnit } from './units';
+import { paintSoldier, soldierHeight, type SoldierKind } from '../art2d/chibi/soldier';
 import { at, box, cyl, lathe, rock, shell, sphere } from './models/prims';
 import { KS, gameMats, kitDecor, kitFull, kitHalf } from './kit/gameKit';
 import { decalMaterial, wornTexture } from './kit/decals';
 
 /** The title is staged in its own larger world: kit pieces and soldiers keep the size they had before the battle world rescale. */
 const TK = 0.62 / KS;
-const TITLE_UNIT_SCALE = 0.85;
 
 /** Canonical render size per class label (the backdrop uses object-fit: cover to fit any aspect). */
 export function titleSize(cls: string): { w: number; h: number } {
@@ -484,6 +483,47 @@ function dish(lib: MaterialLib): Group {
   return g;
 }
 
+/**
+ * The squad of the title: four chibi soldiers (the 2D art of the battle board) drawn over the baked 3D scene,
+ * large and crisp, standing in front of the sandbag emplacement and turned three-quarter to the camera.
+ */
+function compositeSquad(art: HTMLCanvasElement, portrait: boolean): void {
+  const g = art.getContext('2d');
+  if (!g) return;
+  const w = art.width;
+  const h = art.height;
+  const lineup: Array<{
+    k: SoldierKind;
+    x: number;
+    dy: number;
+    aim?: boolean;
+    flip?: boolean;
+    s: number;
+  }> = portrait
+    ? [
+        { k: 'heavy', x: 0.2, dy: 0.01, s: 1.04 },
+        { k: 'rifleman', x: 0.4, dy: -0.01, s: 1 },
+        { k: 'marksman', x: 0.6, dy: 0.01, s: 1 },
+        { k: 'medic', x: 0.8, dy: -0.01, flip: true, s: 1 },
+      ]
+    : [
+        { k: 'heavy', x: 0.5, dy: 0.02, s: 1.06 },
+        { k: 'rifleman', x: 0.615, dy: -0.01, s: 1 },
+        { k: 'marksman', x: 0.725, dy: 0.02, s: 1 },
+        { k: 'medic', x: 0.83, dy: -0.01, flip: true, s: 1 },
+      ];
+  const feet = portrait ? 0.9 : 0.84;
+  const tall = portrait ? 0.2 : 0.36;
+  for (const e of lineup) {
+    const k = ((h * tall) / soldierHeight(e.k)) * e.s;
+    g.save();
+    g.translate(w * e.x, h * (feet + e.dy));
+    if (e.flip) g.scale(-1, 1);
+    paintSoldier(g, e.k, e.aim ? 'aim' : 'idle', 'front3q', 0, 0, k);
+    g.restore();
+  }
+}
+
 export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvasElement {
   const { w, h } = titleSize(cls);
   const portrait = h > w;
@@ -757,28 +797,6 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   bagWall(4.1 + su, 8.2, -0.06);
   bagWall(5.5 + su, 7.4, 0.35 + Math.PI / 2);
 
-  // The squad: four soldiers in front of the emplacement, turned three-quarter to the camera.
-  const classes = ['heavy', 'rifleman', 'marksman', 'medic'] as const;
-  const spots: [number, number, number][] = [
-    [1.75 + su, 5.7, 0.5],
-    [2.65 + su, 5.2, 0.25],
-    [3.55 + su, 5.75, 0.0],
-    [4.45 + su, 5.25, -0.25],
-  ];
-  const poses: ('idle' | 'aim')[] = ['idle', 'idle', 'aim', 'idle'];
-  classes.forEach((c, i) => {
-    const m = makeUnit(c, TITLE_UNIT_SCALE);
-    m.pose(poses[i] as 'idle' | 'aim');
-    const g = new Group();
-    g.add(m.root);
-    m.root.scale.setScalar(1.18);
-    const [u, d, yaw] = spots[i] as [number, number, number];
-    // Portrait: pull the squad together so all four fit a phone-width crop.
-    P(g, portrait ? (u - su) * 0.72 + su + 0.45 : u, 0.05, d);
-    g.rotation.y = Math.PI - 0.55 - yaw;
-    scene.add(g);
-  });
-
   const rm = lib.rock();
   for (let i = 0; i < 18; i++) {
     const a = Math.sin(i * 12.9898) * 43758.5453;
@@ -797,7 +815,7 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
   cam.position.set(X(portrait ? 0.1 : 1.2), 0.85, -1.1);
   cam.lookAt(X(portrait ? 0.1 : 1.5), portrait ? 2.4 : 1.7, 6.0);
 
-  return f.render(scene, cam, {
+  const art = f.render(scene, cam, {
     width: w,
     height: h,
     ss: 1,
@@ -807,4 +825,6 @@ export function bakeTitle(f: Foundry, lib: MaterialLib, cls: string): HTMLCanvas
     shadows: true,
     seed: 5,
   });
+  compositeSquad(art, portrait);
+  return art;
 }

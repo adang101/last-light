@@ -15,8 +15,8 @@ const HALO_K = 2.1;
 /** Actors are the most colourful things on screen: a little more saturation and a lift in the shadows. */
 const GRADE = {
   // The squad wears dark fatigues, so it gets the bigger lift; the Vael are already vivid.
-  squad: { sat: 1.32, gamma: 0.82, gain: 1.1 },
-  vael: { sat: 1.12, gamma: 0.92, gain: 1.04 },
+  squad: { sat: 1.1, gamma: 0.94, gain: 1.02 },
+  vael: { sat: 1.06, gamma: 0.96, gain: 1.02 },
 };
 /** Pixels at or above this alpha count as body (the soft contact shadow stays below it). */
 const SOLID_ALPHA = 250;

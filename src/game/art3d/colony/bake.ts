@@ -24,14 +24,14 @@ import { artKey, dprTier } from '../cache';
 import type { Foundry } from '../foundry';
 import { BACKDROP_W, bakeBackdrop, bakeEmpty, bakeRock, bakeSlab, bakeSurface } from './cells';
 import { bakeLiftCar, bakeLiftHead, bakeLiftPit, bakeLiftShaft } from './lift';
-import { bakeColonistSheet, colonistFrameNames } from './colonists';
+import { colonistFrameNames, makeColonistSheet } from '../../art2d/chibi/sheet';
 import { TRAY_ICON, bakeTrayIcon } from './icons';
 import type { Mats } from './mats';
 import { bakeRoomImage } from './bakeRoom';
 import { bakeScaffold } from './scaffold';
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 4;
+export const COLONY_ART_VERSION = 14;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {
@@ -126,7 +126,8 @@ export function colonyJobs(): ColonyJob[] {
       w: 0,
       h: 0,
       frames: { names, fw: 0, fh: 0 },
-      run: (f, M, s) => bakeColonistSheet(f, M, v, s),
+      // Colonists are 2D chibi figures (src/game/art2d/chibi); no foundry or materials needed.
+      run: (_f, _M, s) => makeColonistSheet(v, s),
     });
   return jobs;
 }

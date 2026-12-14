@@ -1,37 +1,18 @@
 /**
- * Baking: turns the 3D models into the images the game uses. Unit atlases hold, per unit kind,
- * 8 facings x poses (idle, aim) + 4 downed frames; lighting is attached to the camera, so a sprite is
- * valid at every one of the four camera rotations. The board is baked per rotation.
+ * Baking: turns the 3D models into the images the game uses. Unit atlases (painted by the 2D chibi kit) hold,
+ * per unit kind, 8 facings x poses (idle, aim) + 4 downed frames; they are screen-space art, so a sprite is
+ * valid at every one of the four camera rotations. The board is baked per rotation (3D).
  */
-import type { Group } from 'three';
 import type { TileType } from '../../shared/battle';
 import type { ArtKind } from '../art/unitArt';
-import { yawForGroundAngle } from './camera';
 import { Foundry } from './foundry';
-import { MaterialLib } from './materials';
 import { buildShieldShell } from './hero/shield';
-import { makeUnit } from './units';
 import { drawOutlined, sideOfKind } from './outline';
-import { UNIT_FRAME, UnitStage, renderPropFrame } from './stage';
+import { UNIT_FRAME, renderPropFrame } from './stage';
+import { paintUnitFrame } from '../art2d/chibi/battle';
 
 export const FACINGS = 8;
 export const DOWNED_FACINGS = 4;
-
-export interface Posable {
-  root: Group;
-  pose(p: 'idle' | 'aim' | 'downed'): void;
-}
-
-/** The hero characters (src/game/art3d/hero) at in-game detail; one look per art kind. */
-export function makeUnitModel(kind: ArtKind, lib: MaterialLib): Posable {
-  void lib; // the hero characters own their materials (shared, cached textures)
-  return makeUnit(kind);
-}
-
-/** Vael units glow (seams, eyes), so only they pay for the bloom pass. */
-function hasGlow(kind: ArtKind): boolean {
-  return kind === 'mote' || kind === 'skitter' || kind === 'warden';
-}
 
 export const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
@@ -42,7 +23,7 @@ export function shieldSize(kind: ArtKind): 'small' | 'tall' {
 /**
  * Units are small on screen (a soldier is ~38 world px tall) and the frame is tight around them, so they are
  * baked denser than the board: more texels per world pixel keeps them crisp at the close zoom and on DPR 2
- * phones, while the atlas stays smaller than the old, emptier frames.
+ * phones.
  */
 export const UNIT_BAKE_BOOST = 1.35;
 
@@ -71,52 +52,60 @@ export function atlasLayout(scale: number): {
 
 export interface AtlasBuild {
   info: AtlasInfo;
-  /** Render the downed and aim rows. Called after boot so the loading bar only waits for idle. */
+  /** Render the downed and aim rows (cheap for the 2D figures: nothing is left to do after boot). */
   bakeAim(onFrame?: () => Promise<void> | void): Promise<void>;
   dispose(): void;
 }
 
-/** Render the idle row of a unit atlas now; the downed and aim rows follow via `bakeAim`. */
-export async function bakeUnitAtlas(
-  f: Foundry,
-  lib: MaterialLib,
-  kind: ArtKind,
-  scale: number,
-  onFrame?: () => Promise<void> | void,
-): Promise<AtlasBuild> {
+/**
+ * The unit atlas of one kind, painted by the 2D chibi kit (art2d/chibi): 8 facings x idle / aim rows plus 4
+ * downed frames at the same layout and feet anchor the 3D models used. Each frame gets the side outline and halo.
+ */
+function paintAtlas(kind: ArtKind, scale: number): HTMLCanvasElement {
   scale *= UNIT_BAKE_BOOST;
   const { frameW, frameH, w, h } = atlasLayout(scale);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
-  const model = makeUnitModel(kind, lib);
-  const stage = new UnitStage(f, model.root, {
-    scale,
-    bloom: hasGlow(kind),
-    ss: 1,
-  });
+  const tmp = document.createElement('canvas');
+  tmp.width = frameW;
+  tmp.height = frameH;
+  const t = tmp.getContext('2d') as CanvasRenderingContext2D;
   const side = sideOfKind(kind);
-  const draw = async (col: number, row: number, yaw: number, cb?: () => Promise<void> | void) => {
-    drawOutlined(g, stage.render(yaw), col * frameW, row * frameH, frameW, frameH, side, scale);
-    await cb?.();
-  };
-  model.pose('idle');
-  for (let i = 0; i < FACINGS; i++)
-    await draw(i, ATLAS_ROWS.idle, yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 4), onFrame);
+  const rows: [number, 'idle' | 'aim' | 'downed', number][] = [
+    [ATLAS_ROWS.idle, 'idle', FACINGS],
+    [ATLAS_ROWS.aim, 'aim', FACINGS],
+    [ATLAS_ROWS.downed, 'downed', DOWNED_FACINGS],
+  ];
+  for (const [row, state, n] of rows)
+    for (let i = 0; i < n; i++) {
+      t.clearRect(0, 0, frameW, frameH);
+      paintUnitFrame(t, kind, state, i, 0, 0, frameW / UNIT_FRAME.w);
+      drawOutlined(g, tmp, i * frameW, row * frameH, frameW, frameH, side, scale);
+    }
+  return canvas;
+}
+
+/** Bake the whole unit atlas now (no WebGL involved). Progress ticks once per facing. */
+export async function bakeUnitAtlas(
+  kind: ArtKind,
+  scale: number,
+  onFrame?: () => Promise<void> | void,
+): Promise<AtlasBuild> {
+  const canvas = paintAtlas(kind, scale);
+  for (let i = 0; i < FACINGS; i++) await onFrame?.();
+  const lay = atlasLayout(scale * UNIT_BAKE_BOOST);
   return {
-    info: { canvas, frameW, frameH, scale },
-    async bakeAim(cb) {
-      // Boot only needs the idle row; the downed and aim rows follow in the background.
-      model.pose('downed');
-      for (let i = 0; i < DOWNED_FACINGS; i++)
-        await draw(i, ATLAS_ROWS.downed, yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 2), cb);
-      model.pose('aim');
-      for (let i = 0; i < FACINGS; i++)
-        await draw(i, ATLAS_ROWS.aim, yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 4), cb);
-    },
-    dispose: () => stage.dispose(),
+    info: { canvas, frameW: lay.frameW, frameH: lay.frameH, scale: scale * UNIT_BAKE_BOOST },
+    bakeAim: async () => undefined,
+    dispose: () => undefined,
   };
+}
+
+/** Synchronous variant for lazily baking a single missing kind. */
+export function bakeUnitAtlasSync(kind: ArtKind, scale: number): HTMLCanvasElement {
+  return paintAtlas(kind, scale);
 }
 
 /** Frame of the shield shell sprite (world px, feet anchored). */
@@ -130,53 +119,3 @@ export function bakeShield(f: Foundry, size: 'small' | 'tall', scale: number): H
 }
 
 export type { TileType };
-
-/** Synchronous variant for lazily baking a single missing kind (no yielding). */
-export function bakeUnitAtlasSync(
-  f: Foundry,
-  lib: MaterialLib,
-  kind: ArtKind,
-  scale: number,
-): HTMLCanvasElement {
-  scale *= UNIT_BAKE_BOOST;
-  const { frameW, frameH, w, h } = atlasLayout(scale);
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext('2d') as CanvasRenderingContext2D;
-  const model = makeUnitModel(kind, lib);
-  const side = sideOfKind(kind);
-  const stage = new UnitStage(f, model.root, {
-    scale,
-    bloom: hasGlow(kind),
-    ss: 1,
-  });
-  for (const pose of ['idle', 'aim'] as const) {
-    model.pose(pose);
-    for (let i = 0; i < FACINGS; i++)
-      drawOutlined(
-        g,
-        stage.render(yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 4)),
-        i * frameW,
-        ATLAS_ROWS[pose] * frameH,
-        frameW,
-        frameH,
-        side,
-        scale,
-      );
-  }
-  model.pose('downed');
-  for (let i = 0; i < DOWNED_FACINGS; i++)
-    drawOutlined(
-      g,
-      stage.render(yawForGroundAngle(Math.PI / 2 + (i * Math.PI) / 2)),
-      i * frameW,
-      ATLAS_ROWS.downed * frameH,
-      frameW,
-      frameH,
-      side,
-      scale,
-    );
-  stage.dispose();
-  return canvas;
-}

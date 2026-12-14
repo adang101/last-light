@@ -1,20 +1,21 @@
 /**
  * Flat, hand-drawn placeholder for every colony texture (see art.ts). It needs no WebGL, so it is the
  * fallback when the 3D bake is unavailable, and the art the scene runs on before the bake lands. The
- * look follows the art direction: concrete greys, rust and earth browns, muted olive; colonists carry the
- * saturated colour so they stand out from the map.
+ * look follows the art direction: concrete greys, rust and earth browns, muted olive. Colonists are the
+ * 2D chibi figures of src/game/art2d/chibi (the same sheets as the 3D path), which pop off the map.
  */
 import { GRID_WIDTH } from '../../data/colony/balance';
 import { ROOMS } from '../../data/colony/rooms';
 import { RESOURCE_IDS } from '../../shared/colony/types';
 import type { ResourceId, RoomTypeId, Tier } from '../../shared/colony/types';
+import { colonistVariantSpec } from '../art2d/chibi/colonist';
+import { colonistFrameNames, paintColonistFrame } from '../art2d/chibi/sheet';
 import { ctx2d, hash2, makeCanvas, rgb } from '../art/draw';
 import {
   BACKDROP_H,
   BAY_INSET,
   CELL_H,
   CELL_W,
-  COLONIST_FRAMES,
   COLONIST_H,
   COLONIST_VARIANTS,
   COLONIST_W,
@@ -31,14 +32,7 @@ import {
 } from './art';
 import type { ColonistPose, ColonyArtSource } from './art';
 
-/** Frame names of one colonist spritesheet, in sheet order (left to right). */
-export function colonistFrameNames(): string[] {
-  const names: string[] = [];
-  for (const pose of ['idle', 'walk', 'work'] as const) {
-    for (let i = 0; i < COLONIST_FRAMES[pose]; i++) names.push(`${pose}${i}`);
-  }
-  return names;
-}
+export { colonistFrameNames };
 
 export type TextureSpec =
   | { kind: 'room'; key: string; w: number; h: number; type: RoomTypeId; tier: Tier; cells: number }
@@ -677,70 +671,6 @@ function drawTray(ctx: Ctx, size: number, resource: ResourceId): void {
   }
 }
 
-// --- colonists -----------------------------------------------------------------------------------------
-const OUTFITS = [0xd89a3c, 0x2fa5b0, 0x5a9ad8, 0xc65a6b, 0x8f74cf, 0x9ac43a, 0xd9dcdf, 0xe07a3a];
-const SKINS = [0xe2b48f, 0xc48a62, 0x8d5b3a, 0x5e3b27];
-const HAIR = [0x2a1d14, 0x6b4a2a, 0xb8923a, 0x2c2c30];
-
-/** One colonist frame, feet at (x + COLONIST_W / 2, y + COLONIST_H). */
-function drawColonist(
-  ctx: Ctx,
-  ox: number,
-  variant: number,
-  pose: ColonistPose,
-  index: number,
-): void {
-  const outfit = OUTFITS[variant % OUTFITS.length]!;
-  const skin = SKINS[(variant >> 1) % SKINS.length]!;
-  const hair = HAIR[(variant >> 2) % HAIR.length]!;
-  const cx = ox + COLONIST_W / 2;
-  const feet = COLONIST_H - 2;
-  let bob: number;
-  let legSwing = 0;
-  let armFront = 0; // forward swing, px
-  let armUp = 0; // raised arm (work)
-  if (pose === 'idle') bob = index % 2;
-  else if (pose === 'walk') {
-    const ph = (index / COLONIST_FRAMES.walk) * Math.PI * 2;
-    legSwing = Math.sin(ph) * 7;
-    armFront = -Math.sin(ph) * 6;
-    bob = Math.abs(Math.cos(ph)) * -1.5;
-  } else {
-    armUp = index % 2 === 0 ? 10 : 18;
-    bob = index % 2;
-  }
-  ctx.lineJoin = 'round';
-  const part = (x: number, y: number, w: number, h: number, color: number) => {
-    ctx.fillStyle = rgb(color);
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = rgb(C.ink, 0.9);
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, y, w, h);
-  };
-  // back arm and legs
-  part(cx - 4 + legSwing, feet - 22, 7, 22, 0x2d3036);
-  part(cx - 3 - legSwing, feet - 22, 7, 22, 0x3a3e46);
-  // torso
-  const ty = feet - 46 + bob;
-  part(cx - 9, ty, 18, 26, outfit);
-  box(ctx, cx - 9, ty + 18, 18, 3, C.ink, 0.4); // belt
-  // arm
-  const ay = ty + 3;
-  if (pose === 'work') {
-    part(cx + 6, ay - armUp, 6, 16, outfit);
-    part(cx + 8, ay - armUp - 4, 9, 5, C.steel); // tool
-  } else part(cx + 6 + armFront, ay, 6, 18, outfit);
-  // head
-  const hy = ty - 17;
-  part(cx - 7, hy, 14, 15, skin);
-  if (variant % 2 === 0) {
-    part(cx - 8, hy - 3, 16, 7, outfit === 0xd9dcdf ? C.concrete : 0xd9dcdf); // helmet
-  } else {
-    part(cx - 7, hy - 2, 14, 6, hair);
-  }
-  box(ctx, cx + 1, hy + 6, 3, 2, C.ink); // eye
-}
-
 // --- drawing and registering ---------------------------------------------------------------------------
 /** Draw one texture onto a context already scaled to logical pixels. */
 export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
@@ -770,9 +700,16 @@ export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
     case 'tray':
       return drawTray(ctx, spec.w, spec.resource);
     case 'colonist': {
+      // The same chibi figures as the 3D path: only the sheet baking differs (no WebGL needed here).
       spec.frames.forEach((name, i) => {
         const m = /^([a-z]+)(\d+)$/.exec(name);
-        drawColonist(ctx, i * COLONIST_W, spec.variant, m![1] as ColonistPose, Number(m![2]));
+        paintColonistFrame(
+          ctx,
+          colonistVariantSpec(spec.variant),
+          m![1] as ColonistPose,
+          Number(m![2]),
+          i * COLONIST_W,
+        );
       });
       return;
     }
