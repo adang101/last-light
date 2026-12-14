@@ -72,7 +72,7 @@ export interface SoldierLook {
   /** Chest plate thickness. */
   chest: number;
   helmetScale: number;
-  /** Cloak colour (marksman), or null. */
+  /** Duster coat colour (marksman), or null. */
   cape: number | null;
   /** The medic's cross colour (always green), or null. */
   cross: number | null;
@@ -87,12 +87,12 @@ const SUIT = 0x24272a;
 
 const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
   rifleman: {
-    plate: 0x56603f,
-    trim: 0x363c2a,
+    plate: 0x52663a,
+    trim: 0x2f3b24,
     suit: SUIT,
-    pauldron: 1,
-    chest: 1,
-    helmetScale: 0.94,
+    pauldron: 1.12,
+    chest: 1.2,
+    helmetScale: 0.86,
     cape: null,
     cross: null,
     pack: 'standard',
@@ -100,25 +100,25 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: true,
   },
   marksman: {
-    plate: 0x4d5846,
-    trim: 0x30382e,
+    plate: 0x45423c,
+    trim: 0x2c2a27,
     suit: SUIT,
-    pauldron: 0.8,
-    chest: 0.8,
-    helmetScale: 0.92,
-    cape: 0x6e684e,
+    pauldron: 0.85,
+    chest: 0.95,
+    helmetScale: 0.85,
+    cape: 0x6a5236,
     cross: null,
     pack: 'longrange',
     number: '07',
     antenna: false,
   },
   heavy: {
-    plate: 0x4c5536,
-    trim: 0x2e3324,
+    plate: 0x575c48,
+    trim: 0x34372b,
     suit: SUIT,
-    pauldron: 1.65,
-    chest: 1.45,
-    helmetScale: 0.97,
+    pauldron: 1.7,
+    chest: 1.6,
+    helmetScale: 0.88,
     cape: null,
     cross: null,
     pack: 'ammo',
@@ -129,9 +129,9 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     plate: 0xcfd0c4,
     trim: 0x8a8e82,
     suit: SUIT,
-    pauldron: 0.95,
-    chest: 0.95,
-    helmetScale: 0.94,
+    pauldron: 1,
+    chest: 1.1,
+    helmetScale: 0.86,
     cape: null,
     cross: 0x2fbf5a,
     pack: 'medic',
@@ -139,12 +139,12 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: false,
   },
   engineer: {
-    plate: 0x5f5a3e,
-    trim: 0x3c3826,
+    plate: 0x6e6447,
+    trim: 0x3f3928,
     suit: SUIT,
-    pauldron: 1.1,
-    chest: 1.1,
-    helmetScale: 0.94,
+    pauldron: 1.15,
+    chest: 1.25,
+    helmetScale: 0.86,
     cape: null,
     cross: null,
     pack: 'tools',
@@ -152,12 +152,12 @@ const LOOKS: Readonly<Record<SoldierKind, Omit<SoldierLook, 'accent'>>> = {
     antenna: true,
   },
   scout: {
-    plate: 0x5d6748,
-    trim: 0x3a412c,
+    plate: 0x3c4249,
+    trim: 0x23272c,
     suit: SUIT,
-    pauldron: 0.62,
-    chest: 0.7,
-    helmetScale: 0.88,
+    pauldron: 0.85,
+    chest: 0.95,
+    helmetScale: 0.84,
     cape: null,
     cross: null,
     pack: 'light',
@@ -186,7 +186,7 @@ export function soldierWeapon(kind: SoldierKind): WeaponKind {
 /** The body spec of a class (only build, stature and jaw matter under the armour). */
 export function soldierSpec(kind: SoldierKind): ChibiSpec {
   const build =
-    kind === 'heavy' ? 'sturdy' : kind === 'scout' || kind === 'marksman' ? 'slim' : 'average';
+    kind === 'heavy' || kind === 'rifleman' || kind === 'engineer' ? 'sturdy' : 'average';
   return {
     skin: 0xbd8458,
     build,
@@ -385,7 +385,7 @@ function paintArmourLeg(ctx: Ctx, rig: Rig, leg: RigLeg, look: SoldierLook): voi
     u: (leg.hip.u + leg.knee.u) / 2 - 1.5,
     l: leg.knee.l * 1.05,
   };
-  const thigh = limbShape(rig, t0, t1, d.thighR + 0.6, d.thighR - 0.2);
+  const thigh = limbShape(rig, t0, t1, d.thighR + 1.3, d.thighR + 0.4);
   paint(ctx, thigh, look.plate, { k: 1.4, h: 1.1 });
   // shin guard with a front ridge
   const s0: Local3 = { f: leg.knee.f + 0.8, u: leg.knee.u - 1.5, l: leg.knee.l };
@@ -660,12 +660,12 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
   }
   // chest plate: an angular V hem, a raised centre ridge, bevels and accent stripes
   const hem = (th: number): number => T * 0.36 + Math.min(1.4, Math.abs(th)) * T * 0.14;
-  const chest = visPanel(rig, -1.6, 1.6, hem, () => T + 1.2, 2.9 * ch + 0.6);
+  const chest = visPanel(rig, -1.7, 1.7, hem, () => T + 1.4, 3.3 * ch + 0.9);
   if (chest) {
     paint(ctx, chest, look.plate, { k: 2, h: 1.4, lw: 1.35 });
     if (Math.cos(facingTheta(rig)) > -0.2) {
-      const top = tp(rig, 0, T + 0.4, 3.1 * ch + 0.6);
-      const bot = tp(rig, 0, hem(0) + 0.4, 3.1 * ch + 0.6);
+      const top = tp(rig, 0, T + 0.4, 3.5 * ch + 0.9);
+      const bot = tp(rig, 0, hem(0) + 0.4, 3.5 * ch + 0.9);
       strokeLine(ctx, [top, bot], lightOf(look.plate), 1.2, { clip: chest });
       strokeLine(
         ctx,
@@ -679,19 +679,19 @@ function paintArmourTorso(ctx: Ctx, rig: Rig, look: SoldierLook): void {
       );
       // pectoral seams
       for (const s of [-1, 1]) {
-        const a = tp(rig, s * 0.2, T * 0.58, 3.1 * ch + 0.6);
-        const b = tp(rig, s * 1.1, T * 0.72, 3.1 * ch + 0.6);
+        const a = tp(rig, s * 0.2, T * 0.58, 3.5 * ch + 0.9);
+        const b = tp(rig, s * 1.1, T * 0.72, 3.5 * ch + 0.9);
         strokeLine(ctx, [a, b], shadeOf(look.plate), 0.7, { clip: chest });
       }
       // accent trim: two stripes on the upper right of the chest
       for (const dh of [0, 1.9]) {
-        const a = tp(rig, 0.35, T * 0.86 - dh, 3.1 * ch + 0.6);
-        const b = tp(rig, 1.0, T * 0.78 - dh, 3.1 * ch + 0.6);
+        const a = tp(rig, 0.35, T * 0.86 - dh, 3.5 * ch + 0.9);
+        const b = tp(rig, 1.0, T * 0.78 - dh, 3.5 * ch + 0.9);
         strokeLine(ctx, [a, b], look.accent, 1.1, { clip: chest });
       }
-      wear(ctx, chest, tp(rig, -0.5, T * 0.7, 3 * ch + 0.6), 5, look.plate, 0);
+      wear(ctx, chest, tp(rig, -0.5, T * 0.7, 3.4 * ch + 0.9), 5, look.plate, 0);
       if (look.cross !== null) {
-        const c = tp(rig, -0.6, T * 0.76, 3.2 * ch + 0.6);
+        const c = tp(rig, -0.6, T * 0.76, 3.6 * ch + 0.9);
         paint(
           ctx,
           [
@@ -817,12 +817,14 @@ function cloakShape(rig: Rig, look: SoldierLook): Shape | null {
   const W = rig.dims.Ws + 2;
   const sw = rig.pose.swing * 2;
   const pts: Local3[] = [
-    { f: top.f - 4, u: top.u + 2, l: -W },
-    { f: top.f - 4, u: top.u + 2, l: W },
+    { f: top.f - 4, u: top.u + 2, l: -W + 1.5 },
+    { f: top.f - 4, u: top.u + 2, l: W - 1.5 },
     { f: top.f - rig.dims.Ws * 0.6, u: top.u + 3, l: 0 },
-    { f: bot.f - rig.dims.Ws - 4 + sw, u: bot.u - 4, l: -W - 3 },
-    { f: bot.f - rig.dims.Ws - 4 + sw, u: bot.u - 4, l: W + 3 },
-    { f: bot.f - rig.dims.Ws - 6 + sw, u: bot.u - 7, l: 0 },
+    // a duster: the back hangs to the knees
+    { f: bot.f - rig.dims.Ws - 1 + sw, u: bot.u - 12, l: -W - 5 },
+    { f: bot.f - rig.dims.Ws - 1 + sw, u: bot.u - 12, l: W + 5 },
+    { f: bot.f - rig.dims.Ws - 3 + sw, u: bot.u - 14.5, l: -W * 0.5 },
+    { f: bot.f - rig.dims.Ws - 3 + sw, u: bot.u - 14.5, l: W * 0.5 },
     { f: top.f + 2, u: top.u, l: -W },
     { f: top.f + 2, u: top.u, l: W },
   ];
@@ -833,19 +835,59 @@ function paintCloak(ctx: Ctx, rig: Rig, look: SoldierLook): void {
   const s = cloakShape(rig, look);
   if (!s || look.cape === null) return;
   paint(ctx, s, look.cape, { k: 2, h: 1.2 });
-  // ragged strips
-  const b = rig.P({ f: rig.spine(-8).f - rig.dims.Ws - 5, u: -2, l: 0 });
-  for (const dx of [-6, -2, 3, 7])
+  // the back vent and a couple of long drape folds
+  const b = rig.P({ f: rig.spine(-8).f - rig.dims.Ws - 3, u: -16, l: 0 });
+  for (const dx of [-6, 0, 6])
     strokeLine(
       ctx,
       [
-        { x: b.x + dx, y: b.y - 12 },
-        { x: b.x + dx * 1.1, y: b.y },
+        { x: b.x + dx * 0.8, y: b.y - (dx === 0 ? 10 : 22) },
+        { x: b.x + dx * 1.1, y: b.y + 4 },
       ],
-      shadeOf(look.cape),
-      0.7,
+      mix(look.cape, 0x000000, 0.35),
+      dx === 0 ? 1.1 : 0.8,
       { clip: s },
     );
+  // a half belt across the small of the back, seen from behind
+  if (rig.v.sa < 0.2) {
+    const w = rig.spine(4);
+    const W = rig.dims.Ws;
+    const belt = [-1, -0.5, 0, 0.5, 1].map((t) =>
+      rig.P({ f: w.f - rig.dims.Ws * 0.75 - 1.5 * (1 - t * t), u: w.u, l: t * W * 0.8 }),
+    );
+    strokeLine(ctx, belt, mix(look.cape, 0x000000, 0.3), 1.7, { clip: s, outline: true });
+  }
+}
+
+/** The duster's front skirts, hanging open from the belt down past the knees either side of the legs. */
+function paintCoatSkirts(ctx: Ctx, rig: Rig, look: SoldierLook): void {
+  if (look.cape === null) return;
+  const r = rig.ring(1);
+  const c = rig.spine(1);
+  const sw = rig.pose.swing * 2;
+  const panels = ([-1, 1] as const)
+    .map((s) => {
+      const L = r.W + 0.8;
+      const pts: Local3[] = [
+        { f: c.f + r.D * 0.75, u: c.u + 2, l: s * L * 0.7 },
+        { f: c.f - r.D * 0.6, u: c.u + 2, l: s * L },
+        { f: c.f + r.D * 0.85 + 1 + sw, u: c.u - 23, l: s * (L + 1.5) * 0.75 },
+        { f: c.f - r.D * 0.4 + sw, u: c.u - 24, l: s * (L + 3.5) },
+      ];
+      return { s, z: rig.P({ ...c, l: s * L }).z, pts };
+    })
+    .sort((a, b) => a.z - b.z);
+  for (const p of panels) {
+    const shape = polyShape(hull(p.pts.map((q) => rig.P(q))), 0.15);
+    paint(ctx, shape, look.cape, { k: 1.6, h: 1.1 });
+    // the front edge's lighter lapel facing
+    const e0 = rig.P(p.pts[0]!);
+    const e1 = rig.P(p.pts[2]!);
+    strokeLine(ctx, [e0, e1], lightOf(look.cape), 1, { clip: shape });
+    const m = rig.P({ ...p.pts[1]!, u: c.u - 4 });
+    const n = rig.P({ ...p.pts[3]!, u: c.u - 22 });
+    strokeLine(ctx, [m, n], shadeOf(look.cape), 0.7, { clip: shape });
+  }
 }
 
 /** The cloak's hood bunched round the back of the neck (marksman). */
@@ -904,7 +946,8 @@ function blockyShell(h: HeadFrame, infl: number): Shape {
       }
     }
   };
-  block(0, 0, h.Rf * infl, h.Ru * infl, h.Rl * infl, 0.8);
+  // the crown is cut flat (a squared-off lid, not an egg)
+  block(0, 0, h.Rf * infl, h.Ru * infl, h.Rl * infl, 0.68, h.Ru * infl * 0.9);
   block(1.6, -8.5, h.Rf * infl * 0.86, h.Ru * 0.64 * infl, h.Rl * infl * 0.8, 0.62, 0);
   return polyShape(hull(pts), 0);
 }
@@ -916,8 +959,8 @@ function neckGuard(h: HeadFrame): Shape {
     const ph = Math.PI * 0.55 + (j / 14) * Math.PI * 0.9;
     for (const [u, r] of [
       [-2, 1.0],
-      [-9, 1.2],
-      [-11, 1.22],
+      [-9, 1.1],
+      [-11, 1.12],
     ] as const) {
       pts.push(
         h.P({
@@ -969,22 +1012,22 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
   paint(ctx, shell, plate, { k: 2.4, h: 1.8, lw: 1.4 });
   if (facingAway) paint(ctx, guard, mix(plate, 0x000000, 0.12), { k: 1.2, h: 0.8, lw: 1.2 });
 
-  // a stubby raised fin along the top centre, standing up out of the silhouette
+  // a low raised strip along the top centre, following the flat crown
   const N = 10;
   const ridge: Pt[] = [];
   for (let i = 0; i <= N; i++) {
     const a = 1.0 + (i / N) * 1.3;
-    const lift = 0.6 + 1.6 * Math.sin((Math.PI * i) / N);
+    const lift = 0.3 + 0.9 * Math.sin((Math.PI * i) / N);
     ridge.push(
       h.P({
         f: (h.Rf * HELMET + lift) * Math.cos(a),
-        u: (h.Ru * HELMET + lift) * Math.sin(a),
+        u: Math.min((h.Ru * HELMET + lift) * Math.sin(a), h.Ru * HELMET * 0.9 - 0.4),
         l: 0,
       }),
     );
   }
-  strokeLine(ctx, ridge, mix(plate, 0x000000, 0.06), 4.2, { outline: true });
-  strokeLine(ctx, ridge, look.accent, 0.8);
+  strokeLine(ctx, ridge, mix(plate, 0x000000, 0.06), 3, { outline: true, clip: shell });
+  strokeLine(ctx, ridge, shadeOf(plate), 0.7, { clip: shell });
   wear(ctx, shell, h.P({ f: 0, u: 9, l: -5 }), 6, plate, 1);
 
   if (h.v.sa > -0.25) {
@@ -1195,6 +1238,7 @@ export function paintSoldier(
   }
   const legs = [...rig.legs].sort((a, b) => rig.P(a.hip).z - rig.P(b.hip).z);
   for (const leg of legs) paintArmourLeg(ctx, rig, leg, look);
+  paintCoatSkirts(ctx, rig, look);
   paintArmourTorso(ctx, rig, look);
   if (!packBehind(rig)) paintPrims(ctx, (p) => rig.P(p), packPrims(rig, look));
   if (!cloakFirst) paintCloak(ctx, rig, look);

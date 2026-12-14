@@ -330,7 +330,7 @@ export class Provider3D implements ArtProvider {
 
     // 1. Look in the cache for everything first (parallel).
     const unitKeys = new Map(
-      kinds.map((k) => [k, artKey({ map: opts.mapId, dpr: opts.dpr, what: `unit2d9:${k}` })]),
+      kinds.map((k) => [k, artKey({ map: opts.mapId, dpr: opts.dpr, what: `unit2d10:${k}` })]),
     );
     const sizes: ('small' | 'tall')[] = [...new Set(kinds.map(shieldSize))];
     const shieldKeys = new Map(
@@ -449,7 +449,7 @@ export class Provider3D implements ArtProvider {
     lap('cover');
     if (opts.viewport) {
       const cls = viewportClass(opts.viewport.w, opts.viewport.h);
-      const key = artKey({ map: 'title', dpr: opts.dpr, what: `title2d9:${cls}` });
+      const key = artKey({ map: 'title', dpr: opts.dpr, what: `title2d10:${cls}` });
       const hit = await cacheGet(key);
       if (hit) {
         this.titleArt = hit;

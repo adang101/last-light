@@ -59,8 +59,10 @@ describe('soldiers', () => {
         k === 'scout' ? PALETTE.classAccent.rifleman : PALETTE.classAccent[k],
       );
     expect(soldierSpec('heavy').build).toBe('sturdy');
-    expect(soldierSpec('scout').build).toBe('slim');
-    expect(soldierSpec('marksman').build).toBe('slim');
+    expect(soldierSpec('rifleman').build).toBe('sturdy');
+    // the light classes are a build down from the line troopers
+    expect(soldierSpec('scout').build).toBe('average');
+    expect(soldierSpec('marksman').build).toBe('average');
     expect(new Set(SOLDIER_KINDS.map(soldierWeapon)).size).toBe(6);
     expect(soldierLook('heavy').pauldron).toBeGreaterThan(soldierLook('scout').pauldron * 1.5);
     expect(soldierLook('marksman').cape).not.toBeNull();
