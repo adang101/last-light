@@ -899,6 +899,28 @@ function blockyShell(h: HeadFrame, infl: number): Shape {
   return polyShape(hull(pts), 0.06);
 }
 
+/** The flared lip round the back and sides of the helmet's base. */
+function neckGuard(h: HeadFrame): Shape {
+  const pts: Pt[] = [];
+  for (let j = 0; j <= 14; j++) {
+    const ph = Math.PI * 0.55 + (j / 14) * Math.PI * 0.9;
+    for (const [u, r] of [
+      [-2, 1.0],
+      [-9, 1.2],
+      [-11, 1.22],
+    ] as const) {
+      pts.push(
+        h.P({
+          f: h.Rf * HELMET * r * Math.cos(ph) - 1,
+          u,
+          l: h.Rl * HELMET * r * Math.sin(ph),
+        }),
+      );
+    }
+  }
+  return polyShape(hull(pts), 0.1);
+}
+
 function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean): void {
   const plate = look.plate;
   // audio modules that sit behind the shell
@@ -925,22 +947,30 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
     }
   };
   module('behind');
+  // a flared neck guard that juts out past the back of the shell
+  const guard = neckGuard(h);
+  const facingAway = h.v.sa < -0.25;
+  if (!facingAway) paint(ctx, guard, mix(plate, 0x000000, 0.12), { k: 1.2, h: 0.8, lw: 1.2 });
   const shell = blockyShell(h, HELMET);
   paint(ctx, shell, plate, { k: 2.4, h: 1.8, lw: 1.4 });
+  if (facingAway) paint(ctx, guard, mix(plate, 0x000000, 0.12), { k: 1.2, h: 0.8, lw: 1.2 });
 
-  // crest along the top centre (only the half facing the camera)
-  const crest: Pt[] = [];
-  for (let i = 0; i <= 14; i++) {
-    const a = 0.35 + (i / 14) * 2.4;
-    const f = h.Rf * HELMET * 1.02 * Math.cos(a);
-    const u = h.Ru * HELMET * 1.03 * Math.sin(a);
-    const nz = (Math.cos(a) / h.Rf) * h.v.sa + (Math.sin(a) / h.Ru) * 0.12;
-    if (nz > -0.004) crest.push(h.P({ f, u, l: 0 }));
+  // a stubby raised fin along the top centre, standing up out of the silhouette
+  const N = 10;
+  const ridge: Pt[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = 1.0 + (i / N) * 1.3;
+    const lift = 0.6 + 1.6 * Math.sin((Math.PI * i) / N);
+    ridge.push(
+      h.P({
+        f: (h.Rf * HELMET + lift) * Math.cos(a),
+        u: (h.Ru * HELMET + lift) * Math.sin(a),
+        l: 0,
+      }),
+    );
   }
-  if (crest.length > 1) {
-    strokeLine(ctx, crest, lightOf(plate), 2.6, { clip: shell, smooth: true });
-    strokeLine(ctx, crest, look.accent, 0.8, { clip: shell, smooth: true });
-  }
+  strokeLine(ctx, ridge, mix(plate, 0x000000, 0.06), 4.2, { outline: true, smooth: true });
+  strokeLine(ctx, ridge, look.accent, 0.8, { smooth: true });
   wear(ctx, shell, h.P({ f: 0, u: 9, l: -5 }), 6, plate, 1);
 
   if (h.v.sa > -0.25) {
@@ -957,12 +987,12 @@ function paintHelmet(ctx: Ctx, h: HeadFrame, look: SoldierLook, downed: boolean)
     // brow ridge: thick in the middle, a hard scowl over the visor
     const visTop = (t: number): number => 3.6 - (1 - Math.abs(t)) * 1.8;
     const browTop = (t: number): number => visTop(t) + 2.8 - Math.abs(t) * 1.4;
-    const bt = pts(browTop, HELMET + 0.03);
-    const bb = pts(visTop, HELMET + 0.03);
+    const bt = pts(browTop, HELMET + 0.13);
+    const bb = pts(visTop, HELMET + 0.04);
     if (bt.length > 1 && bb.length > 1) {
       const brow = polyShape([...bt, ...[...bb].reverse()], 0.1);
-      paint(ctx, brow, mix(plate, 0x000000, 0.2), { k: 0.8, h: 0.6, lw: 0.9, clip: shell });
-      strokeLine(ctx, bt, lightOf(plate), 0.9, { clip: shell });
+      paint(ctx, brow, mix(plate, 0x000000, 0.2), { k: 0.8, h: 0.6, lw: 0.9 });
+      strokeLine(ctx, bt, lightOf(plate), 0.9);
     }
     // the visor: wide, wrapping round, with a hard reflection
     const visBot = (t: number): number => -8.2 + Math.abs(t) ** 1.6 * 4.2;

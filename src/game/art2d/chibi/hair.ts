@@ -120,6 +120,42 @@ function scallop(pts: Pt[], bumps: number, amp: number): Shape {
 }
 
 /** The hair cap: its fill region (clipped below the hairline) and the visible hairline. */
+/** A lump of hair that breaks the head's outline: an ellipsoid at (f, u, l) with semi-axes a, b, w. */
+type Tuft = readonly [f: number, u: number, l: number, a: number, b: number, w: number];
+
+/** Tufts per style (head units): quiffs, pompadours and side tufts poking out past the oval head. */
+function tufts(style: HairStyle, hatted: boolean): Tuft[] {
+  const sides = (u: number, r: number): Tuft[] => [
+    [0, u, 15.4, r + 1, r, r * 0.7],
+    [0, u, -15.4, r + 1, r, r * 0.7],
+  ];
+  if (style === 'bald' || style === 'buzz' || style === 'afro' || style === 'puffs') return [];
+  if (hatted) return sides(4.5, 3.6);
+  switch (style) {
+    case 'short':
+      return [[6, 19, -2.5, 8, 5, 8.5], ...sides(6, 4)];
+    case 'sidepart':
+      return [[7.5, 19.5, 3, 9.5, 6.5, 11], [1, 22, -2, 7, 4, 8], ...sides(5.5, 4)];
+    case 'receding':
+      return [...sides(3, 5.2), [-7, 10, 0, 6, 6, 12]];
+    case 'curly':
+      return [
+        [6, 21, 6, 5.5, 5, 5.5],
+        [6, 21, -6, 5.5, 5, 5.5],
+        [-5, 21, 7, 5.5, 5, 5.5],
+        [-5, 21, -7, 5.5, 5, 5.5],
+        [1, 24, 0, 6, 5, 6],
+        ...sides(6, 5),
+      ];
+    case 'bob':
+      return [[2, 19.5, 0, 11, 5, 13], ...sides(1, 6)];
+    case 'long':
+      return [[4, 19.5, -3, 9.5, 5, 11.5], ...sides(3, 5)];
+    default:
+      return [[3, 19.5, 0, 9, 4, 10.5], ...sides(5, 3.6)];
+  }
+}
+
 function hairCap(h: HeadFrame, d: HairDef): { shape: Shape; region: Shape; line: Pt[] } {
   const { Rf, Ru, Rl } = h;
   const c: Local3 = { f: -0.5, u: d.vol * 0.5, l: 0 };
@@ -331,13 +367,17 @@ export function paintHairFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec, swing: n
   const col = hairCol(spec);
   if (d) {
     const { shape, region, line } = hairCap(h, d);
+    const lumps = tufts(spec.hair, hatted).map((t) => {
+      const pts = ellipsoidPts(h, { f: t[0], u: t[1], l: t[2] }, t[3], t[4], t[5]);
+      return d.curls ? scallop(pts, 6, 0.9) : polyShape(hull(pts), 0.7);
+    });
     const buzz = spec.hair === 'buzz';
     const c = buzz ? mix(col, spec.skin, 0.35) : col;
     ctx.save();
     ctx.beginPath();
     region(ctx, 0, 0);
     ctx.clip();
-    paint(ctx, shape, c, { k: 1.8, h: 1.3, lw: buzz ? 1.1 : 1.25 });
+    paint(ctx, [shape, ...lumps], c, { k: 1.8, h: 1.3, lw: buzz ? 1.1 : 1.25 });
     // a few strand lines across the top
     if (!buzz) {
       const top = h.P({ f: h.Rf * 0.5, u: h.Ru * 0.9, l: 0 });
@@ -435,19 +475,26 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       const brim: Pt[] = [];
       for (let j = 0; j < 32; j++) {
         const phi = (j / 32) * TAU;
-        const ext = Math.cos(phi) > 0 ? 1.3 : 1.18;
-        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 7.4, l: h.Rl * 1.2 * Math.sin(phi) }));
-        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 6, l: h.Rl * 1.2 * Math.sin(phi) }));
+        const ext = Math.cos(phi) > 0 ? 1.62 : 1.42;
+        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 7.4, l: h.Rl * 1.5 * Math.sin(phi) }));
+        brim.push(h.P({ f: h.Rf * ext * Math.cos(phi), u: 5.6, l: h.Rl * 1.5 * Math.sin(phi) }));
       }
       paint(ctx, polyShape(hull(brim), 0.4), mix(col, 0x000000, 0.12), { k: 0.8, h: 0.6 });
-      const d = dome(h, 8, 1.1, 1.5);
+      // a tall dome that sits up off the head, with a raised ridge standing out of its top
+      const d = dome(h, 8, 1.18, 5);
       paint(ctx, d, col, { k: 2, h: 1.6 });
-      const r0 = h.P({ f: h.Rf * 0.6, u: h.Ru * 1.05, l: 0 });
-      const r1 = h.P({ f: -h.Rf * 0.6, u: h.Ru * 1.05, l: 0 });
-      const r2 = h.P({ f: h.Rf * 1.05, u: 9, l: 0 });
-      strokeLine(ctx, [r2, r0, r1], lightOf(col), 1.6, { clip: d, smooth: true });
+      const top = h.Ru * 1.18 + 5;
+      const ridge: Pt[] = [];
+      for (let i = 0; i <= 8; i++) {
+        const a = 0.25 + (i / 8) * 2.6;
+        const p = { f: h.Rf * 1.2 * Math.cos(a), u: 8 + (top - 8 + 1.6) * Math.sin(a), l: 0 };
+        const nz = Math.cos(a) * h.v.sa + Math.sin(a) * 0.3;
+        if (nz > -0.05) ridge.push(h.P(p));
+      }
+      if (ridge.length > 1)
+        strokeLine(ctx, ridge, lightOf(col), 2.6, { outline: true, smooth: true });
       if (h.facing) {
-        const lamp = h.P({ f: h.Rf * 1.14, u: 11, l: 0 });
+        const lamp = h.P({ f: h.Rf * 1.24, u: 12, l: 0 });
         if (spec.accessories.includes('lamp')) {
           paint(ctx, ellipseShape(lamp.x, lamp.y, 3.2, 2.6), STEEL, { k: 0.6, h: 0.5, lw: 0.9 });
           fillFlat(ctx, ellipseShape(lamp.x, lamp.y, 2, 1.6), 0xfff2b0);
@@ -461,7 +508,7 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       return;
     }
     case 'beanie': {
-      const d = dome(h, 3, 1.13, 4, -1);
+      const d = dome(h, 3, 1.17, 7, -1.5);
       paint(ctx, d, col, { k: 1.8, h: 1.3 });
       for (let i = -2; i <= 2; i++) {
         const a = h.P({ f: h.Rf * 1.1, u: 7, l: i * 3.5 });
@@ -480,7 +527,7 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       return;
     }
     case 'cap': {
-      const d = dome(h, 4.5, 1.1, 2);
+      const d = dome(h, 4.5, 1.14, 3);
       paint(ctx, d, col, { k: 1.8, h: 1.3 });
       // the bill sticks forward
       const bill: Pt[] = [];
@@ -488,7 +535,7 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
         const t = j / 6;
         bill.push(
           h.P({
-            f: h.Rf * 1.02 + 8.5 * Math.cos(t * 1.2),
+            f: h.Rf * 1.06 + 12.5 * Math.cos(t * 1.1),
             u: 4.8 - Math.abs(t) * 0.8,
             l: t * h.Rl * 0.82,
           }),
@@ -531,7 +578,7 @@ export function paintHeadgearFront(ctx: Ctx, h: HeadFrame, spec: ChibiSpec): voi
       return;
     }
     case 'bandana': {
-      const d = dome(h, 3.5, 1.09, 1);
+      const d = dome(h, 3.5, 1.12, 2.5);
       paint(ctx, d, col, { k: 1.6, h: 1.2 });
       // polka dots
       for (const [l, u] of [
