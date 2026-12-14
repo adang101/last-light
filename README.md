@@ -1,9 +1,11 @@
-# Last Light
+# Last Horizon
 
-Colony management plus XCOM-style tactics, as an installable web game. The playable slice today is the M1
-battle: a squad of six soldier classes pushes through a large (24 by 24) fogged map against the Vael, with
+Sci-fi survival as an installable web game: a hex colony builder, XCOM-style squad tactics and
+real-time-with-pause ship combat, while staying hidden from the Harvesters. The playable slices today are
+the M2 colony and the M1 battle: a squad of six soldier classes pushes through a large fogged map against the
+Grid, the automated defenses of an extinct precursor race, with
 exploration, cover, overwatch and hit-chance previews, drawn as faceted, blocky, gritty-resistance
-placeholder art that is pre-rendered from 3D models. Names (Last Light, Vael,
+placeholder art that is pre-rendered from 3D models. Names (Last Horizon, the Grid,
 Meridian, Cinder, Wren) are placeholders that live in the string table. The design source of truth
 is [`docs/design-bible.md`](docs/design-bible.md).
 

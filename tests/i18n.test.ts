@@ -24,13 +24,13 @@ describe('i18n', () => {
 
   it('substitutes placeholder names from the table', () => {
     expect(t('ui.title.tagline')).toBe(
-      `The last colony on ${tables.en['name.cinder']} stands against the ${tables.en['name.vael']}.`,
+      `The last colony on ${tables.en['name.cinder']} must grow without being heard.`,
     );
-    expect(t('class.engineer.role')).toContain('Vael');
+    expect(t('class.engineer.role')).toContain(tables.en['name.vael']);
   });
 
   it('caller variables are applied', () => {
-    expect(t('ui.title.version', { count: 2, enemies: 2, weapons: 2 })).toContain('Last Light');
+    expect(t('ui.title.version', { count: 2, enemies: 2, weapons: 2 })).toContain('Last Horizon');
   });
 
   it('switches locale at runtime and notifies subscribers', () => {
