@@ -1,0 +1,33 @@
+/** Public API of the Eden rules (pure, deterministic; part of the colony bundle). */
+export { generateEden, nextShuttleRun } from './generate';
+export { stepEden } from './sim';
+export { performEden, isEdenAction, EDEN_ACTION_TYPES } from './actions';
+export type { EdenAction } from './actions';
+export { rollRun } from './shuttle';
+export type { RunOutcome } from './shuttle';
+export {
+  borderRadiusFor,
+  edenIndex,
+  hexAt,
+  hexYield,
+  housingOf,
+  isCentre,
+  isWorkable,
+  maxWorked,
+  ownerOf,
+  revealAll,
+  settlementPops,
+  settlementYield,
+} from './rules';
+export type { HexIndex, Yield } from './rules';
+export {
+  HEX_DIRECTIONS,
+  hex,
+  hexDistance,
+  hexKey,
+  neighbours,
+  parseHexKey,
+  range,
+  ring,
+} from './hex';
+export type { Axial } from './hex';

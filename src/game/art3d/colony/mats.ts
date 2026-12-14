@@ -1,7 +1,8 @@
 /**
- * Materials for the colony art: cold blue-grey metal panels, dark plating, rust-orange rock and a few
- * emissive accents. Small procedural, tileable textures (value noise, seams, rivets) tinted per material.
- * One library is shared by the whole bake and disposed afterwards.
+ * Materials for the colony art aboard the *Ember*: cold blue-grey metal panels, dark plating, floor
+ * grating, scorched scrap and a few emissive accents. Small procedural, tileable textures (value noise,
+ * seams, rivets) tinted per material, plus unlit pictures (Eden through a viewport). One library is shared
+ * by the whole bake and disposed afterwards.
  */
 import {
   AdditiveBlending,
@@ -17,10 +18,9 @@ import {
 } from 'three';
 import { glass, glow } from '../kit/builder';
 import { fbm, mulberry32 } from '../kit/noise';
-import { paintRock } from './paint';
 
 export type TexKind =
-  'panel' | 'plate' | 'rock' | 'dust' | 'hazard' | 'weave' | 'steel' | 'concrete';
+  'panel' | 'plate' | 'grate' | 'scrap' | 'hazard' | 'weave' | 'steel' | 'concrete';
 
 const SIZE = 128;
 
@@ -32,7 +32,6 @@ function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
 
 /** A grey-scale tile (so a tint colour recolours it) drawn per kind. */
 function drawTexture(kind: TexKind): HTMLCanvasElement {
-  if (kind === 'rock') return paintRock({ w: 256, h: 256, variant: 0, bands: 4, relief: 0.8 });
   const [c, g] = canvas();
   const img = g.createImageData(SIZE, SIZE);
   const rnd = mulberry32(kind.length * 977 + 13);
@@ -52,10 +51,16 @@ function drawTexture(kind: TexKind): HTMLCanvasElement {
         const pit = rnd() < 0.012 ? 0.2 : 0;
         const stain = Math.max(0, fbm(u * 3, v * 6, 3, 3, 15) - 0.58) * 0.8;
         l = 0.78 + (n - 0.5) * 0.3 + (rnd() - 0.5) * 0.06 - pit - stain;
-      } else if (kind === 'dust') {
-        const n = fbm(u * 8, v * 8, 4, 8, 5);
-        const ripple = Math.sin((u * 6 + n * 2) * Math.PI * 2) * 0.03;
-        l = 0.74 + (n - 0.5) * 0.45 + ripple;
+      } else if (kind === 'scrap') {
+        // Torn, scorched hull metal: mottled, with burnt patches.
+        const n = fbm(u * 6, v * 6, 4, 6, 5);
+        const burn = Math.max(0, fbm(u * 4, v * 4, 3, 4, 9) - 0.6) * 1.2;
+        l = 0.74 + (n - 0.5) * 0.3 - burn + (rnd() - 0.5) * 0.08;
+      } else if (kind === 'grate') {
+        // Bar grating: bright bars over a dark void, with cross bars every 32 px.
+        const bar = x % 8 < 3 || y % 32 < 3;
+        const n = fbm(u * 6, v * 6, 3, 6, 12);
+        l = bar ? 0.82 + (n - 0.5) * 0.25 + (rnd() - 0.5) * 0.05 : 0.12 + n * 0.08;
       } else if (kind === 'weave') {
         l = 0.82 + (((x >> 2) + (y >> 2)) & 1) * 0.1 + (rnd() - 0.5) * 0.04;
       } else {
@@ -255,6 +260,21 @@ export class Mats {
     let m = this.cache.get(key);
     if (!m) {
       m = glow(color, intensity);
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+
+  /** An unlit picture (e.g. Eden through a viewport), keyed by name; the canvas is painted once. */
+  picture(name: string, paint: () => HTMLCanvasElement, brightness = 1): Material {
+    const key = `p${name}_${brightness}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      const t = new CanvasTexture(paint());
+      t.colorSpace = SRGBColorSpace as ColorSpace;
+      this.textures.push(t);
+      const c = Math.round(Math.min(1, brightness) * 255);
+      m = new MeshBasicMaterial({ map: t, color: (c << 16) | (c << 8) | c, toneMapped: false });
       this.cache.set(key, m);
     }
     return m;

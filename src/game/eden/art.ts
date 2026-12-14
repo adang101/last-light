@@ -1,0 +1,233 @@
+/**
+ * The seam between Eden's hex map (the "war table") and its art (bible: "Eden: the hex frontier", "The hex
+ * map's look"). The Eden scene only ever draws Phaser textures under the keys below; an `EdenArtSource`
+ * makes them. The 3D source (src/game/art3d/eden) bakes them with the foundry; the placeholder source
+ * (./placeholderArt) draws flat shapes so the scene works without WebGL and in tests.
+ *
+ * Projection. The table is seen from the south at a fixed 3/4 tilt: an orthographic camera whose elevation
+ * has sin = SQUASH. On screen a plan distance north-south shrinks by SQUASH and a height of h px (in plan
+ * pixels) rises by h * LIFT. Hexes are pointy-top, HEX_R px from centre to corner in plan. `hexToScreen`
+ * gives a hex centre on the table (map origin = hex (0,0)); `screenToHex` inverts it for picking.
+ *
+ * Every texture is drawn at its nominal size below (CSS px at zoom 1): the 3D bake stores `edenScale(dpr)`
+ * pixels per nominal pixel, the placeholder `dpr` pixels, so use `setDisplaySize(w, h)`. Every hex-anchored
+ * texture comes in one of three frames, each with an anchor: the pixel that sits on the hex centre. Use
+ * `setOrigin(anchor.x / w, anchor.y / h)` and position the sprite at `hexToScreen(q, r)`.
+ *
+ *  - TILE frame (terrain and fog): a hex plinth of the table with its terrain diorama on top.
+ *  - MODEL frame (features, improvements, settlements, construction): a small model with its own contact
+ *    shadow, standing on the hex centre.
+ *  - DECAL frame (river and road arms, borders, zones, tints, selection, pulse): flat on the hex top.
+ *
+ * Draw order: the backdrop, then hexes back to front (ascending screen y; within a row any order). Per hex:
+ * terrain (or fog) -> fills (owned / zone) -> river arms -> road arms -> border and zone edges -> pulse ->
+ * model. Selection and hover rings go after their hex's model (or on a layer above all hexes), the
+ * shuttle marker above everything. Models and tall terrain of a nearer row correctly cover what is behind.
+ */
+import type { FeatureId, ImprovementId, TerrainId } from '../../shared/colony/types';
+
+// --- projection and layout --------------------------------------------------------------------------------
+/** Plan circumradius of a hex (centre to corner) in nominal px. */
+export const HEX_R = 64;
+/** sin(camera elevation): plan north-south distances are multiplied by this on screen (about 48.6 degrees). */
+export const SQUASH = 0.75;
+/** cos(camera elevation): a height of h plan px rises h * LIFT px on screen. */
+export const LIFT = Math.sqrt(1 - SQUASH * SQUASH);
+/** Column pitch: flat-to-flat width of a pointy-top hex (110.85 px). */
+export const HEX_W = HEX_R * Math.sqrt(3);
+/** Row pitch on screen (72 px). */
+export const ROW_H = 1.5 * HEX_R * SQUASH;
+/** Projected height of the hex top, corner to corner (96 px). */
+export const HEX_H = 2 * HEX_R * SQUASH;
+/** Plinths are inset this fraction of HEX_R so a thin seam of table shows between hexes. */
+export const PLINTH_INSET = 0.05;
+/** Visible plinth side under a hex's front edges, in screen px. */
+export const PLINTH_SIDE = 6;
+
+/** Screen position (nominal px) of a hex centre on the table; hex (0,0) is at (0,0). */
+export function hexToScreen(q: number, r: number): { x: number; y: number } {
+  return { x: HEX_W * (q + r / 2), y: ROW_H * r };
+}
+
+/** The hex under a screen point on the table plane (cube rounding). */
+export function screenToHex(x: number, y: number): { q: number; r: number } {
+  const r = y / ROW_H;
+  const q = x / HEX_W - r / 2;
+  let rq = Math.round(q);
+  let rr = Math.round(r);
+  const rs = Math.round(-q - r);
+  const dq = Math.abs(rq - q);
+  const dr = Math.abs(rr - r);
+  const ds = Math.abs(rs - (-q - r));
+  if (dq > dr && dq > ds) rq = -rr - rs;
+  else if (dr > ds) rr = -rq - rs;
+  return { q: rq + 0, r: rr + 0 };
+}
+
+/**
+ * Edge and arm directions follow `HEX_DIRECTIONS` (src/shared/eden/hex.ts): 0 east, 1 north-east,
+ * 2 north-west, 3 west, 4 south-west, 5 south-east. Direction d's edge faces the neighbour (q, r) + dir[d].
+ */
+export const HEX_DIRS = 6;
+
+// --- frames -----------------------------------------------------------------------------------------------
+export interface Frame {
+  w: number;
+  h: number;
+  /** The pixel (in nominal px) that sits on the hex centre. */
+  anchor: { x: number; y: number };
+}
+
+/** Terrain and fog: 128 x 160, the hex top centred at (64, 104); up to 56 px of relief rises above it. */
+export const TILE: Frame = { w: 128, h: 160, anchor: { x: 64, y: 104 } };
+/** Models: 128 x 128, standing on (64, 88). */
+export const MODEL: Frame = { w: 128, h: 128, anchor: { x: 64, y: 88 } };
+/** Flat decals on the hex top: 128 x 112, centred on (64, 56). */
+export const DECAL: Frame = { w: 128, h: 112, anchor: { x: 64, y: 56 } };
+/** The shuttle marker: 72 x 80, its ground shadow centred on (36, 66); the craft hovers above it. */
+export const SHUTTLE: Frame = { w: 72, h: 80, anchor: { x: 36, y: 66 } };
+/** The holo table under the map: 1600 x 1100, its centre on the map's centre. Stretch it to cover. */
+export const BACKDROP: Frame = { w: 1600, h: 1100, anchor: { x: 800, y: 550 } };
+
+/** Natural looks per terrain (pick with `terrainVariant`). */
+export const TERRAIN_VARIANTS = 3;
+/** Fog frames: alternate them every ~150 ms for crawling static, or use one. */
+export const FOG_VARIANTS = 2;
+/** Settlement models grow with the border radius (1..3). */
+export const SETTLEMENT_TIERS = [1, 2, 3] as const;
+export type SettlementTier = (typeof SETTLEMENT_TIERS)[number];
+
+export const EDEN_TERRAINS: readonly TerrainId[] = [
+  'flats',
+  'forest',
+  'canyon',
+  'mountains',
+  'glass',
+  'ash',
+  'coast',
+];
+export const EDEN_FEATURES: readonly FeatureId[] = [
+  'ruin',
+  'relay',
+  'dampener',
+  'vault',
+  'uplink',
+  'foundry',
+  'stronghold',
+];
+/** Improvements with a model. The road has none: it is drawn with `road` arms and `roadHub`. */
+export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
+  'farm',
+  'mine',
+  'habitat',
+  'landing_pad',
+  'sensor_mast',
+  'dig_site',
+];
+/** Features that read as hostile (destroy, not capture): red-lit; the rest are violet and teal. */
+export const HOSTILE_FEATURES: readonly FeatureId[] = ['foundry', 'stronghold'];
+
+// --- keys -------------------------------------------------------------------------------------------------
+export const edenKeys = {
+  /** TILE. Natural terrain, variant 0..TERRAIN_VARIANTS-1. */
+  terrain: (t: TerrainId, variant: number) => `eden.terrain.${t}.${variant}`,
+  /**
+   * TILE. The terrain with its centre cleared and low (clutter pushed to the rim): use it under any model
+   * (settlement, feature, improvement, construction) and for a river hex that is not flats.
+   */
+  site: (t: TerrainId) => `eden.terrain.${t}.site`,
+  /** TILE. Unrevealed hex: a dark plinth of static. */
+  fog: (variant: number) => `eden.fog.${variant}`,
+  /**
+   * DECAL. Half a river: water from the hex centre to the middle of edge `dir` (a pool covers the centre).
+   * Draw one arm towards each river neighbour; a river end with one river neighbour also gets the
+   * opposite arm, so the river runs off the map.
+   */
+  river: (dir: number) => `eden.river.${dir}`,
+  /** DECAL. Half a road, centre to edge `dir`: one arm towards each neighbour with a road or settlement. */
+  road: (dir: number) => `eden.road.${dir}`,
+  /** DECAL. The road's centre patch (draw it under the arms on every road hex). */
+  roadHub: 'eden.road.hub',
+  /** MODEL. Aegis and Precursor sites. */
+  feature: (f: FeatureId) => `eden.feature.${f}`,
+  /** MODEL. A finished improvement (not the road: see `road`). */
+  improvement: (i: ImprovementId) => `eden.improvement.${i}`,
+  /** MODEL. Scaffold, crane and hazard tape over a hex whose improvement is being built. */
+  construction: 'eden.construction',
+  /** MODEL. A settlement (Landfall Base prefabs) by border radius 1..3. */
+  settlement: (tier: SettlementTier) => `eden.settlement.${tier}`,
+  /** SHUTTLE. The Ember's shuttle on the table, for the landing hex or a run in flight. */
+  shuttle: 'eden.shuttle',
+  /** DECAL. The selected hex: a bright cyan double ring (UI colour, never on the map). */
+  select: 'eden.select',
+  /** DECAL. Hover / drag target: a thin pale ring. */
+  hover: 'eden.hover',
+  /** DECAL. A settlement border edge (clean UTSC blue) on edge `dir`. */
+  border: (dir: number) => `eden.border.${dir}`,
+  /** DECAL. A faint blue wash over every hex inside a border. */
+  borderFill: 'eden.border.fill',
+  /** DECAL. An Aegis zone edge (violet) on edge `dir`. */
+  zone: (dir: number) => `eden.zone.${dir}`,
+  /** DECAL. A violet hatch over every hex inside an Aegis zone. */
+  zoneFill: 'eden.zone.fill',
+  /** DECAL. Signature: a soft white ring; tint it and pulse scale and alpha in the scene. */
+  pulse: 'eden.pulse',
+  /** BACKDROP. The holographic table surface, its rim and projector glow. */
+  backdrop: 'eden.backdrop',
+} as const;
+
+export type EdenFrameName = 'tile' | 'model' | 'decal' | 'shuttle' | 'backdrop';
+
+export interface EdenTexture {
+  key: string;
+  frame: EdenFrameName;
+}
+
+export const FRAMES: Readonly<Record<EdenFrameName, Frame>> = {
+  tile: TILE,
+  model: MODEL,
+  decal: DECAL,
+  shuttle: SHUTTLE,
+  backdrop: BACKDROP,
+};
+
+/** Every texture of the contract with its frame, in bake order. */
+export function edenTextures(): EdenTexture[] {
+  const out: EdenTexture[] = [];
+  const add = (key: string, frame: EdenFrameName) => out.push({ key, frame });
+  for (const t of EDEN_TERRAINS) {
+    for (let v = 0; v < TERRAIN_VARIANTS; v++) add(edenKeys.terrain(t, v), 'tile');
+    add(edenKeys.site(t), 'tile');
+  }
+  for (let v = 0; v < FOG_VARIANTS; v++) add(edenKeys.fog(v), 'tile');
+  for (const f of EDEN_FEATURES) add(edenKeys.feature(f), 'model');
+  for (const i of MODEL_IMPROVEMENTS) add(edenKeys.improvement(i), 'model');
+  add(edenKeys.construction, 'model');
+  for (const s of SETTLEMENT_TIERS) add(edenKeys.settlement(s), 'model');
+  add(edenKeys.shuttle, 'shuttle');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.river(d), 'decal');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.road(d), 'decal');
+  add(edenKeys.roadHub, 'decal');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.border(d), 'decal');
+  add(edenKeys.borderFill, 'decal');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.zone(d), 'decal');
+  add(edenKeys.zoneFill, 'decal');
+  add(edenKeys.select, 'decal');
+  add(edenKeys.hover, 'decal');
+  add(edenKeys.pulse, 'decal');
+  add(edenKeys.backdrop, 'backdrop');
+  return out;
+}
+
+export interface EdenArtSource {
+  /** Registers every texture of `edenTextures()` on the scene's texture manager (at a device pixel ratio). */
+  load(scene: Phaser.Scene, dpr: number): Promise<void>;
+  /** True for the 3D bake: textures carry their own lighting and shadows. */
+  readonly baked: boolean;
+}
+
+/** Stable natural terrain variant for a hex, so neighbouring hexes rarely repeat. */
+export function terrainVariant(q: number, r: number): number {
+  const h = Math.imul(q * 73856093 + r * 19349663 + 0x2545f491, 0x85ebca6b) >>> 0;
+  return (h >>> 9) % TERRAIN_VARIANTS;
+}

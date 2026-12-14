@@ -10,7 +10,7 @@ import {
   MAX_LAYERS,
 } from '../../data/colony/balance';
 import { getRoomDef, ROOMS } from '../../data/colony/rooms';
-import { buildCost, canPerform, isStriking } from '../../shared/colony';
+import { buildCost, canPerform, isAboard, isStriking } from '../../shared/colony';
 import type { ColonyErrorKey, ColonyState, RoomDef, RoomTypeId } from '../../shared/colony';
 
 export interface BuildSpot {
@@ -22,7 +22,7 @@ export interface BuildSpot {
 
 /** A free colonist (not building, not striking): unassigned ones first, then highest Engineering, then id. */
 export function pickBuilder(state: ColonyState): string | null {
-  const free = state.colonists.filter((c) => !c.building && !isStriking(c));
+  const free = state.colonists.filter((c) => isAboard(state, c) && !c.building && !isStriking(c));
   if (free.length === 0) return null;
   free.sort((a, b) => {
     const ua = a.roomId === null ? 0 : 1;

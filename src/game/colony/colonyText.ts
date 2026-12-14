@@ -13,6 +13,7 @@ import {
   MORALE_TARGET_BASE,
 } from '../../data/colony/balance';
 import { TRAITS } from '../../data/colony/traits';
+import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import {
   RESOURCE_IDS,
@@ -27,6 +28,8 @@ import {
 } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import { powerDraw, trayResource } from '../../shared/colony/core';
+import { edenBedHolders } from '../../shared/eden/rules';
+import { settlementName } from './reportText';
 import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
 
@@ -82,7 +85,7 @@ export function topBarModel(state: ColonyState): TopBarModel {
       // Short when anything had to be shut down, or demand still passes supply.
       short: power.shutdown.length > 0 || power.demand > power.supply,
     },
-    colonists: state.colonists.length,
+    colonists: state.colonists.filter((c) => c.settlementId === null).length, // those aboard
     beds: bedCount(state.rooms),
     hungry: state.hungry,
   };
@@ -211,6 +214,12 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
 /** The job line of a colonist. */
 export function jobText(state: ColonyState, c: Colonist): string {
   const room = c.roomId ? state.rooms.find((r) => r.id === c.roomId) : undefined;
+  if (c.settlementId !== null) {
+    return t('ui.colony.job_on_eden', {
+      settlement: settlementName(c.settlementId, state.eden.settlements),
+    });
+  }
+  if (state.eden.shuttle.down.includes(c.id)) return t('ui.colony.job_shuttle');
   if (isStriking(c)) return t('ui.colony.job_strike');
   if (!room) return t('ui.colony.job_idle');
   return t(c.building ? 'ui.colony.job_building' : 'ui.colony.job_working', {
@@ -229,6 +238,23 @@ export interface MoraleWhy {
 export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | null {
   const idx = state.colonists.findIndex((c) => c.id === colonistId);
   if (idx < 0) return null;
+  const colonist = state.colonists[idx] as Colonist;
+  if (colonist.settlementId !== null) {
+    // On Eden: the settlement's hunger and housing; the ship's Mess Hall and beds do not reach.
+    const home = state.eden.settlements.find((x) => x.id === colonist.settlementId);
+    const crowded = !edenBedHolders(state.eden, state.colonists).has(colonist.id);
+    const parts = [
+      { key: 'ui.colony.people.why_base', amount: MORALE_TARGET_BASE },
+      home?.hungry
+        ? { key: 'ui.colony.people.why_hungry', amount: MORALE_HUNGRY }
+        : { key: 'ui.colony.people.why_fed', amount: MORALE_FED },
+      crowded
+        ? { key: 'ui.colony.people.why_no_bed', amount: MORALE_NO_BED }
+        : { key: 'ui.colony.people.why_bed', amount: MORALE_BED },
+    ];
+    const sum = parts.reduce((n, p) => n + p.amount, 0);
+    return { target: Math.min(MORALE_MAX, Math.max(0, sum)), parts };
+  }
   let mess = 0;
   for (const rt of buildRuntime(state)) {
     const bonus = rt.def.moraleBonus;
@@ -238,7 +264,8 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
       mess = Math.max(mess, bonus[rt.room.tier - 1] as number);
     }
   }
-  const bed = idx < bedCount(state.rooms);
+  const shipSeat = state.colonists.slice(0, idx).filter((c) => c.settlementId === null).length;
+  const bed = shipSeat < bedCount(state.rooms);
   const parts = [
     { key: 'ui.colony.people.why_base', amount: MORALE_TARGET_BASE },
     state.hungry
@@ -335,6 +362,30 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.strike_end', { name: colonist(e.colonistId) });
     case 'cryo_gift':
       return t('colony.event.cryo_gift', { amount: e.amount });
+    case 'eden_hungry':
+      return t('colony.event.eden_hungry', {
+        settlement: settlementName(e.settlementId, state.eden.settlements),
+      });
+    case 'eden_fed':
+      return t('colony.event.eden_fed', {
+        settlement: settlementName(e.settlementId, state.eden.settlements),
+      });
+    case 'improve_done':
+      return t('colony.event.improve_done', {
+        improvement: t(getImprovementDef(e.improvement).nameKey),
+        settlement: settlementName(e.settlementId, state.eden.settlements),
+      });
+    case 'shuttle_run':
+      return t('colony.event.shuttle_run', {
+        down: e.down.length,
+        up: e.up.length,
+        list:
+          RESOURCE_IDS.filter((id) => e.delivered[id] > 0)
+            .map((id) =>
+              t('colony.report.made', { amount: e.delivered[id], resource: resourceName(id) }),
+            )
+            .join(', ') || t('colony.event.shuttle_empty'),
+      });
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

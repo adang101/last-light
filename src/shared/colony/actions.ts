@@ -14,6 +14,7 @@ import {
   UPGRADE_COST_MULT,
   UPGRADE_MINUTES,
 } from '../../data/colony/balance';
+import { isEdenAction, performEden } from '../eden/actions';
 import { isStriking, storageCap, trayResource } from './core';
 import { autoAssignColonists } from './autoassign';
 import { simulate } from './sim';
@@ -70,9 +71,18 @@ function workersIn(s: ColonyState, roomId: string): Colonist[] {
   return s.colonists.filter((c) => c.roomId === roomId && !c.building);
 }
 
+/** Colonists on Eden, or waiting in the Shuttle Bay to go there, take no ship jobs. */
+function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
+  if (c.settlementId !== null) return 'colony.error.eden_away';
+  if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
+  return null;
+}
+
 function checkBuilder(s: ColonyState, builderId: string): Colonist | ColonyErrorKey {
   const b = s.colonists.find((c) => c.id === builderId);
   if (!b) return 'colony.error.unknown_colonist';
+  const away = unavailable(s, b);
+  if (away) return away;
   if (b.building || isStriking(b)) return 'colony.error.builder_busy';
   return b;
 }
@@ -182,6 +192,8 @@ function dig(s: ColonyState): Outcome {
 function assign(s: ColonyState, a: Extract<ColonyAction, { type: 'assign' }>): Outcome {
   const colonist = s.colonists.find((c) => c.id === a.colonistId);
   if (!colonist) return fail('colony.error.unknown_colonist');
+  const away = unavailable(s, colonist);
+  if (away) return fail(away);
   if (colonist.building) return fail('colony.error.builder_busy');
   if (a.roomId === null) {
     colonist.roomId = null;
@@ -250,6 +262,10 @@ function collectAll(s: ColonyState, minute: number): Outcome {
 }
 
 function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
+  if (isEdenAction(action)) {
+    const r = performEden(s, action);
+    return 'error' in r ? fail(r.error) : done();
+  }
   switch (action.type) {
     case 'build':
       return build(s, action);

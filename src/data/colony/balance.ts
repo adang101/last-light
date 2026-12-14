@@ -4,7 +4,8 @@
  */
 import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
 
-export const COLONY_VERSION = 1;
+/** v2 (M3b1): Eden's hex map, settlements and shuttle, and `settlementId` on every colonist. */
+export const COLONY_VERSION = 2;
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;

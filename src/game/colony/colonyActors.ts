@@ -2,7 +2,7 @@
  * Where each colonist stands (pure, no Phaser): workers in their room, builders at their construction, idle
  * colonists in the Command Bunker or Quarters. The scene animates colonists inside these plans.
  */
-import { isStriking } from '../../shared/colony';
+import { isAboard, isStriking } from '../../shared/colony';
 import type { Colonist, ColonyState, Room } from '../../shared/colony';
 import { hash2 } from '../art/draw';
 import { BAY_INSET, COLONIST_W, GRID_X0 } from './art';
@@ -53,7 +53,7 @@ export function assignIdleHomes(
   prev?: ReadonlyMap<string, string>,
 ): Map<string, string> {
   const idle = state.colonists
-    .filter((c) => c.roomId === null)
+    .filter((c) => c.roomId === null && isAboard(state, c))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const out = new Map<string, string>();
   const pool = (types: readonly Room['type'][]) =>
@@ -99,7 +99,8 @@ export function planActors(
   const rooms = new Map(state.rooms.map((r) => [r.id, r]));
   const homes = assignIdleHomes(state, prevIdleHomes);
   const out = new Map<string, ActorPlan>();
-  for (const c of state.colonists) out.set(c.id, planOne(c, rooms, homes));
+  // Colonists on Eden or queued in the Shuttle Bay are not aboard: no plan, so no actor.
+  for (const c of state.colonists) if (isAboard(state, c)) out.set(c.id, planOne(c, rooms, homes));
   return out;
 }
 

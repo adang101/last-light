@@ -4,9 +4,17 @@
  */
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
+import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import { RESOURCE_IDS } from '../../shared/colony';
-import type { Colonist, ColonyState, ResourceId, Room, RoomTypeId } from '../../shared/colony';
+import type {
+  Colonist,
+  ColonyState,
+  ResourceId,
+  Room,
+  RoomTypeId,
+  Settlement,
+} from '../../shared/colony';
 import type { ColonyReport, ReportEntry } from '../../shared/colony/report';
 import { colonistName } from '../../shared/colony/colonists';
 
@@ -64,10 +72,26 @@ export function strikeNames(names: readonly string[]): string | null {
 export interface ReportLookup {
   rooms: readonly Pick<Room, 'id' | 'type'>[];
   colonists: readonly Colonist[];
+  /** Eden settlements in founding order (the first is the Landfall Base); absent: none known. */
+  settlements?: readonly Pick<Settlement, 'id'>[];
 }
 
 export function lookupFrom(...states: ColonyState[]): ReportLookup {
-  return { rooms: states.flatMap((s) => s.rooms), colonists: states.flatMap((s) => s.colonists) };
+  return {
+    rooms: states.flatMap((s) => s.rooms),
+    colonists: states.flatMap((s) => s.colonists),
+    settlements: states.flatMap((s) => s.eden.settlements),
+  };
+}
+
+/** "Landfall Base" for the first settlement, "Settlement 2" and so on after it ("?" when unknown). */
+export function settlementName(
+  id: string,
+  settlements: readonly Pick<Settlement, 'id'>[] | undefined,
+): string {
+  const i = settlements ? settlements.findIndex((s) => s.id === id) : -1;
+  if (i < 0) return '?';
+  return i === 0 ? t('eden.settlement.landfall') : t('eden.settlement.n', { n: i + 1 });
 }
 
 export const roomTypeName = (type: RoomTypeId): string => t(getRoomDef(type).nameKey);
@@ -127,6 +151,24 @@ export function entryText(
         warn: true,
       };
     }
+    case 'improve_done':
+      return {
+        text: t('colony.report.improve_done', {
+          improvement: t(getImprovementDef(e.improvement).nameKey),
+          settlement: settlementName(e.settlementId, lookup.settlements),
+        }),
+        warn: false,
+      };
+    case 'eden_hungry': {
+      const u = until(e.until);
+      return {
+        text: t(u.still ? 'colony.report.eden_hungry_still' : 'colony.report.eden_hungry_until', {
+          settlement: settlementName(e.settlementId, lookup.settlements),
+          time: u.time,
+        }),
+        warn: true,
+      };
+    }
     case 'hungry': {
       const u = until(e.until);
       return {
@@ -158,6 +200,14 @@ export function entryText(
   }
 }
 
+export interface ShuttleModel {
+  /** "3 shuttle runs". */
+  runs: string;
+  delivered: { id: ResourceId; amount: number }[];
+  /** "4 colonists down, 2 up"; null when nobody travelled. */
+  people: string | null;
+}
+
 export interface ReportModel {
   /** "8h 12m". */
   away: string;
@@ -165,6 +215,8 @@ export interface ReportModel {
   capped: string | null;
   produced: { id: ResourceId; amount: number }[];
   eaten: number;
+  /** What the shuttle did while away; null when it did not fly. */
+  shuttle: ShuttleModel | null;
   morale: { before: number; after: number };
   lines: ReportLine[];
 }
@@ -181,6 +233,22 @@ export function reportModel(report: ColonyReport, lookup: ReportLookup): ReportM
       amount: report.produced[id] as number,
     })),
     eaten: report.eaten,
+    shuttle:
+      report.shuttle.runs === 0
+        ? null
+        : {
+            runs: t('colony.report.shuttle_runs', { count: report.shuttle.runs }),
+            delivered: RESOURCE_IDS.filter((id) => (report.shuttle.delivered[id] ?? 0) > 0).map(
+              (id) => ({ id, amount: report.shuttle.delivered[id] as number }),
+            ),
+            people:
+              report.shuttle.down + report.shuttle.up === 0
+                ? null
+                : t('colony.report.shuttle_people', {
+                    down: report.shuttle.down,
+                    up: report.shuttle.up,
+                  }),
+          },
     morale: { before: report.moraleBefore, after: report.moraleAfter },
     lines: report.entries.map((e) => ({
       time: formatClock(e.minute, withDay),

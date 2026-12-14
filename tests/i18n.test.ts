@@ -127,6 +127,11 @@ describe('i18n', () => {
       time: '12:00',
       before: 1,
       after: 1,
+      // eden
+      settlement: 'Base',
+      improvement: 'Farm',
+      down: 1,
+      up: 1,
       // colony view
       cap: 1,
       supply: 1,

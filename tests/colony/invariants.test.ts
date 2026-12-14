@@ -241,7 +241,12 @@ describe('offline cap and performance', () => {
     const week = simulate(s, MAX_OFFLINE_MINUTES);
     const month = simulate(s, 30 * 1440);
     expect(month.state.minute).toBe(30 * 1440);
-    expect({ ...month.state, minute: 0 }).toEqual({ ...week.state, minute: 0 });
+    const sans = (st: typeof week.state) => ({
+      ...st,
+      minute: 0,
+      eden: { ...st.eden, shuttle: { ...st.eden.shuttle, nextRun: 0 } },
+    });
+    expect(sans(month.state)).toEqual(sans(week.state)); // nextRun follows the jumped clock (tested in tests/eden)
     expect(month.events).toEqual(week.events);
     // The jump is not simulated: no cryo for the skipped days beyond the 7 simulated ones.
     expect(month.state.lastCryoDay).toBe(7);

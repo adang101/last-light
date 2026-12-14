@@ -1,7 +1,7 @@
 /**
  * Dev lab for the colony art (reach it with `art-lab.html?colony=...`):
  *  colony=rooms[&type=..&tiers=1,2&w=..]  every room as a contact sheet
- *  colony=cells                           rock, empty, surface, slab (tiled), backdrop, scaffolds, trays
+ *  colony=cells                           sealed hull (rock keys), empty bay, hull ring (surface), deck floor (tiled), backdrop, scaffolds, trays
  *  colony=icons                           the four tray icons
  *  colony=colonists                       all colonist sheets, enlarged
  *  colony=all                             everything, in one sheet
@@ -283,7 +283,7 @@ function mock(imgs: Baked, scale: number, zoom: number): HTMLCanvasElement {
       SLAB_H,
     );
   }
-  // The pit and a last row of solid rock below the deepest layer.
+  // The lift machinery bay and a last row of sealed hull below the deepest deck.
   draw(colonyKeys.liftPit, 0, top(layers - 1) + CELL_H, LIFT_W, SLAB_H);
   for (let x = 0; x < cols; x++)
     draw(colonyKeys.rock(rockVariant(layers, x)), gx(x), top(layers), CELL_W, CELL_H / 2, false);

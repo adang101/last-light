@@ -1,8 +1,9 @@
 /**
  * Flat, hand-drawn placeholder for every colony texture (see art.ts). It needs no WebGL, so it is the
- * fallback when the 3D bake is unavailable, and the art the scene runs on before the bake lands. The
- * look follows the art direction: concrete greys, rust and earth browns, muted olive. Colonists are the
- * 2D chibi figures of src/game/art2d/chibi (the same sheets as the 3D path), which pop off the map.
+ * fallback when the 3D bake is unavailable, and the art the scene runs on before the bake lands. It is a
+ * simpler take on the same decks of the *Ember*: dark ribbed hull steel, gunmetal and olive modules, the
+ * hull ring's windows onto Eden. Colonists are the 2D chibi figures of src/game/art2d/chibi (the same
+ * sheets as the 3D path), which pop off the map.
  */
 import { GRID_WIDTH } from '../../data/colony/balance';
 import { ROOMS } from '../../data/colony/rooms';
@@ -130,9 +131,9 @@ export function placeholderSpecs(): TextureSpec[] {
 // --- palette -------------------------------------------------------------------------------------------
 const C = {
   ink: 0x0d0f12,
-  rockDark: 0x2b2824,
-  rock: 0x3d3730,
-  rockLight: 0x544b40,
+  hullDark: 0x1c2026,
+  hull: 0x2c323a,
+  hullLight: 0x46505a,
   concrete: 0x6b6f70,
   concreteDark: 0x474b4d,
   steel: 0x8a929a,
@@ -161,105 +162,154 @@ function vgrad(ctx: Ctx, x: number, y: number, w: number, h: number, top: number
   ctx.fillRect(x, y, w, h);
 }
 
-// --- rock, cells, slab, backdrop -----------------------------------------------------------------------
+// --- sealed hull, cells, deck floors, backdrop --------------------------------------------------------
+/** A heavy vertical frame (rib) centred on x. */
+function rib(ctx: Ctx, x: number, h: number, wide = 14): void {
+  box(ctx, x - wide / 2, 0, wide, h, C.hullLight);
+  box(ctx, x - wide / 2, 0, 2, h, C.ink, 0.6);
+  box(ctx, x + wide / 2 - 2, 0, 2, h, C.ink, 0.6);
+  box(ctx, x - 2, 0, 4, h, C.ink, 0.25);
+}
+
+/** Sealed, unrestored hull interior: ribs at the cell edges, plates, conduit, an emergency lamp, frost. */
 function drawRock(ctx: Ctx, w: number, h: number, variant: number): void {
   const seed = 3 + variant * 7;
-  vgrad(ctx, 0, 0, w, h, C.rock, C.rockDark);
-  // strata: a few wavy bands of lighter and darker rock, different per variant
-  const bands = 3 + (variant % 2);
-  for (let b = 0; b < bands; b++) {
-    const y0 = ((b + 0.4 + hash2(b, seed, 6) * 0.5) * h) / bands;
-    ctx.fillStyle = rgb(b % 2 === 0 ? C.rockLight : C.ink, 0.22);
-    ctx.beginPath();
-    ctx.moveTo(0, y0);
-    for (let x = 0; x <= w; x += 22) ctx.lineTo(x, y0 + Math.sin(x / 31 + seed + b) * 4);
-    ctx.lineTo(w, y0 + 7 + hash2(b, seed, 7) * 8);
-    ctx.lineTo(0, y0 + 9);
-    ctx.fill();
+  vgrad(ctx, 0, 0, w, h, C.hull, C.hullDark);
+  // plate seams, a different stagger per variant
+  const rows = [8, 40 + variant * 12, 98, h - 8];
+  for (let r = 0; r + 1 < rows.length; r++) {
+    box(ctx, 0, rows[r]!, w, 1.5, C.ink, 0.6);
+    const sx = 30 + hash2(r, seed, 1) * (w - 60);
+    box(ctx, sx, rows[r]!, 1.5, rows[r + 1]! - rows[r]!, C.ink, 0.6);
   }
-  for (let i = 0; i < 22; i++) {
-    const x = hash2(i, seed, 1) * w;
-    const y = hash2(i, seed, 2) * h;
-    const r = 5 + hash2(i, seed, 3) * 14;
-    ctx.fillStyle = rgb(hash2(i, seed, 4) > 0.5 ? C.rockLight : C.ink, 0.3);
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * 0.6, hash2(i, seed, 5) * 3, 0, Math.PI * 2);
-    ctx.fill();
+  // conduit (shared by all variants, so neighbours meet)
+  box(ctx, 0, 101, w, 6, 0x5c6468);
+  box(ctx, 0, 101, w, 2, C.steel, 0.4);
+  box(ctx, 0, 111, w, 4, C.rustDark);
+  // emergency strip lamp and its glow
+  const lx = variant === 1 ? 120 : 34;
+  const ly = variant === 2 ? 118 : 14;
+  const lamp = variant === 2 ? 0xd68c2c : 0xc8302a;
+  box(ctx, lx - 14, ly - 10, 52, 20, lamp, 0.12);
+  box(ctx, lx - 2, ly - 2, 28, 4, lamp, 0.95);
+  // frost and a floating shard
+  for (let i = 0; i < 14; i++) {
+    const fx = 30 + hash2(i, seed, 2) * 40 + variant * 30;
+    const fy = 20 + hash2(i, seed, 3) * 30;
+    box(ctx, fx, fy, 2, 2, 0xc8d8e4, 0.35);
   }
-  // rock bolts and mesh in a loose grid
-  ctx.fillStyle = rgb(C.steel, 0.55);
-  for (let gy = 0; gy < 3; gy++) {
-    for (let gx = 0; gx < 4; gx++) {
-      const bx = 18 + gx * (w / 4) + hash2(gx, gy + variant * 3, 8) * 8;
-      const by = 16 + gy * (h / 3) + hash2(gx, gy + variant * 3, 9) * 8;
-      ctx.fillRect(bx, by, 4, 4);
-    }
-  }
-  ctx.strokeStyle = rgb(C.ink, 0.5);
-  ctx.lineWidth = 1;
-  ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+  ctx.fillStyle = rgb(C.ink, 0.8);
+  ctx.beginPath();
+  const dx = 60 + variant * 30;
+  const dy = 60 + variant * 6;
+  ctx.moveTo(dx, dy);
+  ctx.lineTo(dx + 10, dy - 4);
+  ctx.lineTo(dx + 13, dy + 5);
+  ctx.lineTo(dx + 3, dy + 8);
+  ctx.fill();
+  // stringers top and bottom, ribs on the edges
+  box(ctx, 0, 0, w, 6, C.hullLight);
+  box(ctx, 0, h - 6, w, 6, C.hullLight);
+  rib(ctx, 0, h);
+  rib(ctx, w, h);
 }
 
+/** An empty pressurized deck bay: panelled back wall with a rib, floor grating, a cold strip light. */
 function drawEmpty(ctx: Ctx, w: number, h: number): void {
-  vgrad(ctx, 0, 0, w, h, C.rockDark, 0x1c1a17);
-  box(ctx, 0, h - 14, w, 14, C.concreteDark);
-  box(ctx, 0, h - 14, w, 2, C.concrete, 0.6);
-  ctx.strokeStyle = rgb(C.concrete, 0.18);
-  ctx.setLineDash([5, 5]);
-  ctx.strokeRect(5.5, 5.5, w - 11, h - 11);
-  ctx.setLineDash([]);
+  vgrad(ctx, 0, 0, w, h, 0x3a424a, 0x262c32);
+  for (let x = 22; x < w; x += 44) box(ctx, x, 14, 1.5, h - 40, C.ink, 0.4);
+  box(ctx, 0, 52, w, 1.5, C.ink, 0.4);
+  box(ctx, 0, h - 40, w, 22, 0x2a3036);
+  box(ctx, 0, h - 40, w, 2, 0x8a8e7e, 0.7);
+  box(ctx, 8, 0, 12, h, 0x4a525b);
+  box(ctx, 0, 0, w, 12, C.hullDark);
+  box(ctx, 0, 14, w, 3, C.rustDark, 0.8);
+  box(ctx, 76, 20, 40, 3, 0xdbe8ff, 0.85);
+  box(ctx, 36, 58, 22, 30, 0x4f5f58);
+  // floor grating and a hazard lip
+  box(ctx, 0, h - 16, w, 16, 0x1a1e22);
+  for (let x = 2; x < w; x += 5) box(ctx, x, h - 16, 2, 12, C.steel, 0.45);
+  for (let x = 0; x < w; x += 16) {
+    box(ctx, x, h - 4, 8, 4, C.ochre, 0.8);
+    box(ctx, x + 8, h - 4, 8, 4, C.ink);
+  }
 }
 
+/** The hull ring's empty cell: only the deck floor; the backdrop's wall and windows show above it. */
 function drawSurface(ctx: Ctx, w: number, h: number): void {
-  // open air above (the backdrop shows through); only the ground strip is drawn: earth and a concrete apron
-  vgrad(ctx, 0, h - 26, w, 26, C.rustDark, 0x2e1c12);
-  box(ctx, 0, h - 26, w, 4, C.concrete);
-  box(ctx, 0, h - 22, w, 2, C.ink, 0.35);
-  for (let i = 0; i < 7; i++) {
-    box(ctx, 8 + i * 22, h - 46, 3, 24, C.concreteDark);
+  box(ctx, 0, h - 30, w, 30, 0x1a1e22);
+  for (let x = 2; x < w; x += 5) box(ctx, x, h - 30, 2, 24, C.steel, 0.4);
+  box(ctx, 0, h - 30, w, 3, C.hullLight);
+  for (let x = 20; x < w; x += 44) box(ctx, x, h - 12, 8, 2, C.glow, 0.85);
+  for (let x = 0; x < w; x += 16) {
+    box(ctx, x, h - 4, 8, 4, C.ochre, 0.8);
+    box(ctx, x + 8, h - 4, 8, 4, C.ink);
   }
-  box(ctx, 6, h - 40, w - 12, 2, C.concreteDark);
-  box(ctx, 6, h - 30, w - 12, 2, C.concreteDark);
 }
 
+/** The ribbed steel deck floor between two decks: deck plate, girder with ribs, cable tray. */
 function drawSlab(ctx: Ctx, w: number, h: number): void {
-  vgrad(ctx, 0, 0, w, h, C.rockLight, C.rockDark);
-  box(ctx, 0, 0, w, 2, C.concrete, 0.7);
+  vgrad(ctx, 0, 0, w, h, C.hullLight, C.hullDark);
+  box(ctx, 0, 0, w, 5, C.steel, 0.55);
+  box(ctx, 0, 5, w, 2, C.ink, 0.6);
+  for (let x = 0; x <= w; x += 44) box(ctx, x - 2, 7, 4, h - 10, C.steel, 0.35);
+  box(ctx, 0, h - 16, w, 4, C.concreteDark);
+  for (let k = 0; k < 3; k++)
+    box(ctx, 0, h - 12 + k * 2.5, w, 1.5, [0x1a1e22, 0x6a3c26, 0x2a3a2c][k]!);
   box(ctx, 0, h - 3, w, 3, C.ink, 0.55);
-  for (let i = 0; i < 6; i++)
-    box(ctx, hash2(i, 9, 1) * w, 4 + hash2(i, 9, 2) * 8, 10, 2, C.ink, 0.3);
 }
 
+/** Space with Eden's limb, the hull's dorsal blocks, and the hull ring's wall with windows (lower band). */
 function drawBackdrop(ctx: Ctx, w: number, h: number): void {
-  // low dusk sky, desaturated: slate to a rust horizon
-  vgrad(ctx, 0, 0, w, h, 0x2a3138, 0x6a4a3a);
-  for (let i = 0; i < 40; i++) {
-    box(ctx, hash2(i, 3, 1) * w, hash2(i, 3, 2) * h * 0.5, 2, 2, 0xc4cacf, 0.35);
-  }
-  // far canyon walls
-  ctx.fillStyle = rgb(0x3a2e29);
+  vgrad(ctx, 0, 0, w, h, 0x05070b, 0x0b1018);
+  for (let i = 0; i < 90; i++)
+    box(ctx, hash2(i, 3, 1) * w, hash2(i, 3, 2) * h * 0.4, 1.5, 1.5, 0xdfe4ec, 0.5);
+  // Eden: a huge disc below, olive land under a thin blue rim
+  const cy = 118 + 5200;
+  ctx.fillStyle = rgb(0x4e5a3e);
   ctx.beginPath();
-  ctx.moveTo(0, h);
-  for (let x = 0; x <= w; x += 40) {
-    ctx.lineTo(x, h - 150 - hash2(x / 40, 5, 1) * 90);
-  }
-  ctx.lineTo(w, h);
+  ctx.arc(w * 0.62, cy, 5200, 0, Math.PI * 2);
   ctx.fill();
-  // near rim with ash drifts
-  ctx.fillStyle = rgb(0x2b2420);
-  ctx.beginPath();
-  ctx.moveTo(0, h);
-  for (let x = 0; x <= w; x += 30) {
-    ctx.lineTo(x, h - 60 - hash2(x / 30, 6, 1) * 40);
+  ctx.strokeStyle = rgb(0x7fa8d0, 0.7);
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  for (let i = 0; i < 30; i++) {
+    const x = hash2(i, 8, 1) * w;
+    const y = 200 + hash2(i, 8, 2) * (h - 200);
+    ctx.fillStyle = rgb(i % 3 ? 0x24404e : 0xc8ccd0, i % 3 ? 0.6 : 0.35);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 40 + hash2(i, 8, 3) * 90, 8 + hash2(i, 8, 4) * 10, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.lineTo(w, h);
-  ctx.fill();
-  // smoke column
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, rgb(0x1a1d20, 0));
-  g.addColorStop(1, rgb(0x1a1d20, 0.5));
-  ctx.fillStyle = g;
-  ctx.fillRect(w * 0.7, 0, 46, h - 90);
+  // dorsal blocks on the hull, then the hull top
+  const ring = h - CELL_H;
+  for (let i = 0; i < 9; i++) {
+    const bx = 140 + i * 200 + hash2(i, 4, 1) * 60;
+    const bh = 30 + hash2(i, 4, 2) * 60;
+    box(ctx, bx, ring - 16 - bh, 90 + hash2(i, 4, 3) * 80, bh, 0x3a4048);
+    box(ctx, bx + 10, ring - 16 - bh * 0.6, 40, 3, C.glow, 0.6);
+  }
+  box(ctx, 0, ring - 18, w, 18, C.hullLight);
+  box(ctx, 0, ring - 2, w, 2, C.ink, 0.8);
+  // the hull ring's wall: a window per cell between ribs
+  box(ctx, 0, ring, w, CELL_H, 0x353c44);
+  for (let i = 0; i < GRID_WIDTH; i++) {
+    const x = LIFT_W + i * CELL_W;
+    if (i === 8) continue;
+    const x1 = i === 7 ? x + 2 * CELL_W - 22 : x + CELL_W - 22;
+    // Eden through the window: olive land, a stretch of sea and a band of cloud
+    const ww = x1 - x - 30;
+    box(ctx, x + 30, ring + 24, ww, 62, 0x4e5a3e);
+    box(ctx, x + 30 + ww * hash2(i, 9, 1) * 0.5, ring + 40, ww * 0.45, 30, 0x24404e, 0.85);
+    box(ctx, x + 30, ring + 30 + hash2(i, 9, 2) * 30, ww, 8, 0xc8ccd0, 0.35);
+    ctx.strokeStyle = rgb(C.steel, 0.7);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 30, ring + 24, x1 - x - 30, 62);
+  }
+  for (let i = 0; i <= GRID_WIDTH; i++) {
+    if (i === 8) continue; // cells 7-8 share one long viewport
+    box(ctx, LIFT_W + i * CELL_W - 4, ring, 12, CELL_H, 0x4a525b);
+  }
 }
 
 // --- rooms ---------------------------------------------------------------------------------------------
@@ -286,12 +336,22 @@ function decorate(
   const floor = y + CELL_H - 14;
   switch (type) {
     case 'command_bunker': {
-      box(ctx, x + 14, y + 20, CELL_W - 28, 34, C.ink, 0.7);
-      box(ctx, x + 18, y + 24, CELL_W - 36, 26, C.screen, 0.28);
-      for (let k = 0; k < 4; k++) box(ctx, x + 26 + k * 28, y + 30, 18, 3, C.screen, 0.7);
+      // the Bridge: a forward viewport onto Eden in the middle cell, screens and consoles elsewhere
+      if (i === 1) {
+        box(ctx, x + 10, y + 22, CELL_W - 20, 44, C.ink);
+        vgrad(ctx, x + 14, y + 26, CELL_W - 28, 36, 0x0b1018, 0x0b1018);
+        box(ctx, x + 14, y + 46, CELL_W - 28, 16, 0x4e5a3e);
+        box(ctx, x + 14, y + 44, CELL_W - 28, 2, 0x7fa8d0, 0.8);
+        box(ctx, x + CELL_W / 2 - 1, y + 26, 2, 36, C.steel, 0.7);
+        box(ctx, x + 40, floor - 34, 40, 30, 0x3a3430); // the captain's chair
+        box(ctx, x + 36, floor - 20, 48, 4, C.steel, 0.7);
+      } else {
+        box(ctx, x + 14, y + 20, CELL_W - 28, 34, C.ink, 0.7);
+        box(ctx, x + 18, y + 24, CELL_W - 36, 26, C.screen, 0.28);
+        for (let k = 0; k < 4; k++) box(ctx, x + 26 + k * 28, y + 30, 18, 3, C.screen, 0.7);
+      }
       box(ctx, x + 30, floor - 28, CELL_W - 60, 14, C.concreteDark);
-      box(ctx, x + 30, floor - 30, CELL_W - 60, 4, C.concrete);
-      if (i === 1) box(ctx, x + CELL_W / 2 - 3, y + 6, 6, 14, C.ochre);
+      box(ctx, x + 30, floor - 30, CELL_W - 60, 4, C.screen, 0.6);
       break;
     }
     case 'quarters':
@@ -334,16 +394,24 @@ function decorate(
         }
       }
       break;
-    case 'mine_shaft':
-      box(ctx, x + 20, floor - 76, CELL_W - 40, 76, C.ink, 0.85);
-      box(ctx, x + 14, floor - 80, 8, 80, C.wood);
-      box(ctx, x + CELL_W - 22, floor - 80, 8, 80, C.wood);
-      box(ctx, x + 14, floor - 84, CELL_W - 28, 8, C.wood);
-      box(ctx, x + 6, floor - 4, CELL_W - 12, 3, C.steel);
-      box(ctx, x + 50, floor - 22, 40, 16, C.rust);
-      box(ctx, x + 56, floor - 8, 8, 8, C.ink);
-      box(ctx, x + 76, floor - 8, 8, 8, C.ink);
+    case 'mine_shaft': {
+      // the Salvage Bay: a claw on a gantry over a wreckage pit, a cutting table with sparks
+      box(ctx, x + 20, floor - 2, 70, 4, C.ink);
+      box(ctx, x + 16, floor - 2, 78, 2, C.ochre, 0.8);
+      box(ctx, x + 18, y + 18, 6, floor - y - 18, C.steel);
+      box(ctx, x + 86, y + 18, 6, floor - y - 18, C.steel);
+      box(ctx, x + 14, y + 16, 82, 6, C.steel);
+      box(ctx, x + 54, y + 22, 2, 34, C.ink);
+      box(ctx, x + 44, y + 56, 22, 10, C.ochre);
+      for (const fx of [44, 52, 60]) box(ctx, x + fx, y + 66, 4, 16, C.concreteDark);
+      box(ctx, x + 40, floor - 14, 34, 10, C.rust);
+      box(ctx, x + 112, floor - 34, 48, 5, C.steel);
+      box(ctx, x + 116, floor - 29, 4, 29, C.concreteDark);
+      box(ctx, x + 152, floor - 29, 4, 29, C.concreteDark);
+      box(ctx, x + 128, floor - 40, 3, 3, 0xffb060);
+      box(ctx, x + 124, floor - 38, 10, 2, 0xffc878, 0.7);
       break;
+    }
     case 'lab':
       box(ctx, x + 10, floor - 30, CELL_W - 20, 8, C.concrete);
       box(ctx, x + 14, floor - 22, 6, 22, C.concreteDark);
@@ -381,7 +449,7 @@ const FAMILY: Record<RoomTypeId, number> = {
 };
 const GUNMETAL = 0x30363c;
 
-/** A bulkhead door half in the rock band at one end of a room (its neighbour draws the other half). */
+/** A pressure-door half in the bulkhead at one end of a room (its neighbour draws the other half). */
 function drawDoor(ctx: Ctx, x: number, floorY: number): void {
   const dw = BAY_INSET - 2;
   box(ctx, x, floorY - 54, dw, 54, GUNMETAL);
@@ -396,8 +464,8 @@ function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void 
   const mx0 = ROOM_PAD_X + BAY_INSET;
   const modW = cells * CELL_W - 2 * BAY_INSET;
   const mx1 = mx0 + modW;
-  // the bay: reinforced rock all round, a steel beam above
-  vgrad(ctx, 0, 0, w, h, C.rock, C.rockDark);
+  // the bay: the hull frame's bulkhead all round, a steel beam above
+  vgrad(ctx, 0, 0, w, h, C.hullLight, C.hullDark);
   for (let k = 0; k < 4; k++)
     box(
       ctx,
@@ -415,7 +483,7 @@ function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void 
   box(ctx, mx0 - 2, ROOM_PAD_TOP, modW + 4, CELL_H, GUNMETAL);
   vgrad(ctx, mx0, ROOM_PAD_TOP + 5, modW, CELL_H - 5, top, bot);
   const fy = ROOM_PAD_TOP + CELL_H - 14;
-  box(ctx, mx0, fy, modW, 14, C.concreteDark);
+  box(ctx, mx0, fy, modW, 14, 0x2a3036);
   box(ctx, mx0, fy, modW, 2, C.steel, 0.5);
   // ceiling lamps and the family light strip (the middle stays plain for the live sign plate)
   for (let i = 0; i < cells; i++) {
@@ -428,12 +496,12 @@ function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void 
   for (let i = 0; i < cells; i++) {
     decorate(ctx, type, ROOM_PAD_X + i * CELL_W, ROOM_PAD_TOP, i, cells);
   }
-  // rock bands over the ends again so nothing spills into the bay; chamfered top corners
+  // bulkhead bands over the ends again so nothing spills into the bay; chamfered top corners
   for (const x of [ROOM_PAD_X, mx1]) {
-    vgrad(ctx, x, ROOM_PAD_TOP, BAY_INSET, CELL_H, C.rock, C.rockDark);
+    vgrad(ctx, x, ROOM_PAD_TOP, BAY_INSET, CELL_H, C.hullLight, C.hullDark);
     box(ctx, x === mx1 ? x : x + BAY_INSET - 1, ROOM_PAD_TOP, 1, CELL_H, C.ink, 0.5);
   }
-  ctx.fillStyle = rgb(C.rock);
+  ctx.fillStyle = rgb(C.hullLight);
   for (const [cx, dir] of [
     [mx0 - 2, 1],
     [mx1 + 2, -1],
@@ -491,9 +559,9 @@ function drawConstruction(ctx: Ctx, w: number, h: number): void {
 
 // --- the lift ------------------------------------------------------------------------------------------
 function drawLiftShaft(ctx: Ctx, w: number, h: number): void {
-  // one underground storey: the deck above it (SLAB_H), then the layer's cell height
+  // one storey below the hull ring: the deck floor above it (SLAB_H), then the deck's cell height
   const y0 = SLAB_H;
-  vgrad(ctx, 0, 0, w, h, C.rock, C.rockDark);
+  vgrad(ctx, 0, 0, w, h, C.hull, C.hullDark);
   const sx = 12;
   const sw = w - 2 * sx;
   box(ctx, sx, 0, sw, h, 0x14171a);
@@ -512,8 +580,8 @@ function drawLiftShaft(ctx: Ctx, w: number, h: number): void {
   }
   box(ctx, w / 2 - 0.5, 0, 1, h, C.steel, 0.5); // the car's cable
   // the deck collar the shaft passes through
-  box(ctx, 0, 0, sx, y0, C.rockLight, 0.5);
-  box(ctx, w - sx, 0, sx, y0, C.rockLight, 0.5);
+  box(ctx, 0, 0, sx, y0, C.hullLight, 0.5);
+  box(ctx, w - sx, 0, sx, y0, C.hullLight, 0.5);
   box(ctx, sx - 3, 0, 3, y0, C.concrete);
   box(ctx, w - sx, 0, 3, y0, C.concrete);
   // walkway across the shaft at the layer's floor, so people waiting for the car stand on something
@@ -528,8 +596,9 @@ function drawLiftShaft(ctx: Ctx, w: number, h: number): void {
   box(ctx, w - sx + 3, fl - 60, 4, 8, 0x6fd37a, 0.9); // a call lamp
 }
 
+/** The lift machinery bay under the deepest restored deck: buffers and a hazard sill. */
 function drawLiftPit(ctx: Ctx, w: number, h: number): void {
-  vgrad(ctx, 0, 0, w, h, C.concreteDark, C.ink);
+  vgrad(ctx, 0, 0, w, h, C.hull, C.ink);
   box(ctx, 0, 0, w, 3, C.concrete, 0.6);
   for (let x = 14; x < w - 14; x += 16) {
     box(ctx, x, h - 8, 8, 5, C.ochre);
@@ -562,59 +631,37 @@ function drawLiftCar(ctx: Ctx, w: number, h: number): void {
   ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
 }
 
+/** The lift housing: the landing inside the hull ring and the armoured winch house above the hull. */
 function drawLiftHead(ctx: Ctx, w: number, h: number): void {
-  // an open steel tower over the lift column; everything around the lattice stays transparent
-  const cx = w / 2;
-  const ground = h;
-  box(ctx, 8, ground - 8, w - 16, 8, C.concreteDark); // footing
-  box(ctx, 8, ground - 8, w - 16, 2, C.concrete);
-  const topY = 34;
-  ctx.strokeStyle = rgb(C.concreteDark);
-  ctx.lineWidth = 6;
+  const ring = h - CELL_H;
+  // the landing (the top of the shaft) inside the hull ring
+  box(ctx, 0, ring, w, CELL_H, 0x14171a);
+  box(ctx, 0, ring, 12, CELL_H, C.hullLight);
+  box(ctx, w - 12, ring, 12, CELL_H, C.hullLight);
+  for (const rx of [20, w - 25]) box(ctx, rx, ring, 5, CELL_H, C.concreteDark);
+  box(ctx, 12, ring + 10, w - 24, 6, C.ochre, 0.8);
+  // the winch house on the outer hull: chamfered armour, a port with the sheave, a beacon
+  const top = 30;
+  ctx.fillStyle = rgb(0x4a525b);
   ctx.beginPath();
-  ctx.moveTo(cx - 40, ground - 8);
-  ctx.lineTo(cx - 10, topY);
-  ctx.moveTo(cx + 40, ground - 8);
-  ctx.lineTo(cx + 10, topY);
-  ctx.stroke();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = rgb(C.steel, 0.75);
-  for (let y = ground - 28; y > topY + 20; y -= 26) {
-    const k = (ground - 8 - y) / (ground - 8 - topY);
-    const hw = 40 - 30 * k;
-    ctx.beginPath();
-    ctx.moveTo(cx - hw, y);
-    ctx.lineTo(cx + hw, y - 26);
-    ctx.moveTo(cx + hw, y);
-    ctx.lineTo(cx - hw, y - 26);
-    ctx.stroke();
-    box(ctx, cx - hw, y, 2 * hw, 2, C.concreteDark);
-  }
-  // ladder on one leg
-  box(ctx, cx + 24, topY + 40, 2, ground - topY - 60, C.steel, 0.6);
-  for (let y = topY + 46; y < ground - 24; y += 10) box(ctx, cx + 20, y, 10, 1.5, C.steel, 0.6);
-  // sheave wheel and cable
-  ctx.fillStyle = rgb(C.ink);
-  ctx.beginPath();
-  ctx.arc(cx, topY - 4, 15, 0, Math.PI * 2);
+  ctx.moveTo(4, ring);
+  ctx.lineTo(4, top + 18);
+  ctx.lineTo(22, top);
+  ctx.lineTo(w - 22, top);
+  ctx.lineTo(w - 4, top + 18);
+  ctx.lineTo(w - 4, ring);
   ctx.fill();
+  box(ctx, 4, ring - 4, w - 8, 4, C.ink, 0.6);
+  box(ctx, w / 2 - 30, top + 26, 60, 32, C.ink);
   ctx.strokeStyle = rgb(C.steel);
   ctx.lineWidth = 3;
-  ctx.stroke();
-  box(ctx, cx - 0.5, topY - 4, 1.5, ground - topY - 4, C.steel, 0.6);
-  // floodlight on a bracket
-  box(ctx, cx + 10, 6, 22, 7, GUNMETAL);
-  box(ctx, cx + 12, 9, 18, 3, 0xf0e6c8, 0.9);
-  const glow = ctx.createLinearGradient(0, 12, 0, 90);
-  glow.addColorStop(0, rgb(0xf0e6c8, 0.2));
-  glow.addColorStop(1, rgb(0xf0e6c8, 0));
-  ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.moveTo(cx + 12, 13);
-  ctx.lineTo(cx + 30, 13);
-  ctx.lineTo(cx + 52, 90);
-  ctx.lineTo(cx + 2, 90);
-  ctx.fill();
+  ctx.arc(w / 2, top + 42, 11, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let k = 0; k < 4; k++) box(ctx, 14, top + 66 + k * 5, 24, 2, C.ink, 0.7);
+  box(ctx, w / 2 + 14, top - 6, 6, 6, C.glow);
+  box(ctx, w / 2 - 22, top - 14, 2, 14, C.steel);
+  box(ctx, w / 2 - 23, top - 17, 4, 3, 0xd84a3a);
 }
 
 // --- trays ---------------------------------------------------------------------------------------------

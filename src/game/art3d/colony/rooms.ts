@@ -1,8 +1,13 @@
-/** The eight colony rooms, tier 1 and 2, any width: a prefab module set in its bay, one lit interior each. */
+/**
+ * The eight rooms aboard the *Ember*, tier 1 and 2, any width: a prefab module set in its bay in the hull
+ * frame, one lit interior each. Room ids are the save's (`command_bunker` is the Bridge, `mine_shaft` the
+ * Salvage Bay, `storage_depot` the Storage Hold).
+ */
 import { ConeGeometry, CylinderGeometry } from 'three';
 import type { RoomTypeId, Tier } from '../../../shared/colony/types';
 import { mulberry32 } from '../kit/noise';
 import { Mats } from './mats';
+import { paintEden } from './paint';
 import { Parts } from './parts';
 import {
   C,
@@ -60,7 +65,8 @@ const CY = 0x5cc8e8;
 const zb = (d: number) => -D + 0.12 + d / 2;
 
 // ---------------------------------------------------------------------------------------------
-// Command Bunker (3 cells): a big tactical holo-table with a planet hologram, a monitor wall, consoles.
+// Bridge (3 cells, id command_bunker): a forward viewport onto Eden, crew consoles, a holo-table and the
+// captain's chair.
 // ---------------------------------------------------------------------------------------------
 function serverRack(c: Ctx, x: number, h = 2.0, led = 0x6fb87a): void {
   const { P, M } = c;
@@ -81,74 +87,151 @@ function serverRack(c: Ctx, x: number, h = 2.0, led = 0x6fb87a): void {
   }
 }
 
+/** Eden through the Bridge viewport: the limb low in the frame, stars above. */
+const viewport = (M: Ctx['M'], w: number, h: number) =>
+  M.picture(`eden_${w}x${h}`, () =>
+    paintEden({
+      w,
+      h,
+      cx: w * 0.58,
+      cy: h * 0.55 + w * 2.2,
+      r: w * 2.2,
+      coarse: 1,
+      stars: 1.6,
+      seed: 5,
+    }),
+  );
+
+/** A wide armoured viewport on the back wall: frame, chamfered corners, mullions and faint glass. */
+function viewportWindow(c: Ctx, x0: number, x1: number, y0: number, y1: number): void {
+  const { P, M } = c;
+  const z = -D;
+  const frame = steel(M, C.gun, 1.2, { metal: 0.6 });
+  const pw = Math.round((x1 - x0) * 64);
+  const ph = Math.round((y1 - y0) * 64);
+  P.span(viewport(M, pw, ph), x0, x1, y0, y1, z + 0.005, z + 0.015, 0);
+  P.span(frame, x0 - 0.12, x1 + 0.12, y1, y1 + 0.14, z, z + 0.14, 0.008);
+  P.span(frame, x0 - 0.12, x1 + 0.12, y0 - 0.14, y0, z, z + 0.14, 0.008);
+  P.span(frame, x0 - 0.12, x0, y0, y1, z, z + 0.14, 0.008);
+  P.span(frame, x1, x1 + 0.12, y0, y1, z, z + 0.14, 0.008);
+  const wall = M.textured('panel', C.wall, 2.2, { rough: 0.65, metal: 0.35 });
+  for (const [cx, cy, rz] of [
+    [x0 + 0.1, y1 - 0.1, Math.PI / 4],
+    [x1 - 0.1, y1 - 0.1, -Math.PI / 4],
+    [x0 + 0.1, y0 + 0.1, -Math.PI / 4],
+    [x1 - 0.1, y0 + 0.1, Math.PI / 4],
+  ] as const)
+    P.box(wall, cx, cy - 0.07, z + 0.03, 0.36, 0.14, 0.06, { rz, r: 0 });
+  const panes = Math.max(2, Math.round((x1 - x0) / 1.6));
+  for (let k = 1; k < panes; k++) {
+    const mx = x0 + ((x1 - x0) * k) / panes;
+    P.span(frame, mx - 0.05, mx + 0.05, y0, y1, z, z + 0.1, 0);
+  }
+  P.span(M.glass(0x9ab8d0, 0.1), x0, x1, y0, y1, z + 0.02, z + 0.03, 0);
+  for (let bx = x0 + 0.2; bx < x1 - 0.1; bx += 0.45) {
+    P.tube(M.solid(C.gunLight, { metal: 0.6 }), bx, y1 + 0.05, z + 0.14, 0.025, 0.02, 6);
+    P.tube(M.solid(C.gunLight, { metal: 0.6 }), bx, y0 - 0.09, z + 0.14, 0.025, 0.02, 6);
+  }
+}
+
+/** The captain's chair, seen from behind and a little to the side: high back, armrests with keypads. */
+function captainChair(c: Ctx, cx: number, z: number): void {
+  const { P, M } = c;
+  const seat = M.solid(0x3a3430, { rough: 0.8 });
+  const frame = steel(M, C.gun, 1.2, { metal: 0.6 });
+  P.tube(steel(M, C.gunDark, 1.2), cx, F, z, 0.32, 0.08, 10);
+  P.tube(frame, cx, F + 0.08, z, 0.08, 0.38, 8);
+  P.box(frame, cx, F + 0.46, z, 0.72, 0.08, 0.62, { r: 0.02 });
+  P.box(seat, cx, F + 0.54, z, 0.62, 0.1, 0.54, { r: 0.04 });
+  P.box(frame, cx, F + 0.56, z + 0.29, 0.66, 0.9, 0.1, { rx: 0.12, r: 0.03 });
+  P.box(seat, cx, F + 0.66, z + 0.33, 0.54, 0.76, 0.06, { rx: 0.12, r: 0.04 });
+  for (const sx of [-1, 1]) {
+    P.box(frame, cx + sx * 0.38, F + 0.6, z - 0.02, 0.1, 0.26, 0.5, { r: 0.01 });
+    P.box(frame, cx + sx * 0.38, F + 0.86, z - 0.04, 0.14, 0.05, 0.56, { r: 0.01 });
+    P.box(
+      M.glow(sx < 0 ? CY : 0xd89a3a, 1.6),
+      cx + sx * 0.38,
+      F + 0.91,
+      z - 0.18,
+      0.08,
+      0.01,
+      0.14,
+      {
+        r: 0,
+      },
+    );
+  }
+}
+
 const commandBunker: Builder = (c) => {
   const { P, M, W, tier } = c;
   shell(c);
   const mid = W / 2;
-  // Monitor wall: two rows of screens in cyan at different brightness.
-  const cols = 7;
-  const mw = 1.15;
-  for (let r = 0; r < 2; r++)
-    for (let i = 0; i < cols; i++) {
-      const x = mid + (i - (cols - 1) / 2) * (mw + 0.1);
-      const y = 1.05 + r * 0.62;
-      P.span(
-        M.solid(C.gunDark, { metal: 0.5 }),
-        x - mw / 2,
-        x + mw / 2,
-        y,
-        y + 0.55,
-        -D,
-        -D + 0.08,
-        0.01,
-      );
-      P.span(
-        M.glow(CY, 0.35 + ((i * 5 + r * 3) % 4) * 0.4),
-        x - mw / 2 + 0.05,
-        x + mw / 2 - 0.05,
-        y + 0.05,
-        y + 0.5,
-        -D + 0.08,
-        -D + 0.1,
-        0,
-      );
-      if ((i + r) % 2)
-        P.span(M.glow(0xe0f8ff, 2.2), x - 0.3, x + 0.1, y + 0.18, y + 0.22, -D + 0.1, -D + 0.11, 0);
-    }
-  // The hero: a wide holo-table with a rotating planet hologram.
-  const tz = -1.95;
-  P.tube(steel(M, C.gunDark, 1.2), mid, F, tz, 0.7, 0.62, 12, 0.5);
-  P.box(steel(M, C.gun, 1.2, { metal: 0.55 }), mid, F + 0.62, tz, 2.7, 0.1, 1.35, { r: 0.03 });
-  P.box(M.solid(C.gunDark), mid, F + 0.72, tz, 2.4, 0.03, 1.15, { r: 0.004 });
-  P.box(M.glow(CY, 1.8), mid, F + 0.75, tz, 2.25, 0.02, 1.0, { r: 0.004 });
-  P.blob(M.glow(0x7fd8f4, 1.8), mid, F + 1.55, tz, 0.55, 1, 2);
-  P.pipeX(M.glow(0xd8f6ff, 3.0), mid, F + 1.55, tz, 0.012, 1.4, 6);
-  P.tube(M.glow(0xd8f6ff, 2.4), mid, F + 1.5, tz, 0.62, 0.012, 24);
-  P.cone(M.beam(CY, 0.05), mid, F + 0.78, tz, 0.9, 0.55, 20);
+  // The forward viewport, flanked by two rows of screens.
+  const vw = tier === 2 ? 3.4 : 3.0;
+  viewportWindow(c, mid - vw, mid + vw, 1.0, 2.45);
   for (const sx of [-1, 1])
-    P.box(M.glow(CY, 1.0), mid + sx * 1.1, F + 0.78, tz, 0.03, 0.6, 0.03, { r: 0 });
-  P.box(M.glow(0xe0a850, 2.6), mid + 0.9, F + 0.95, tz + 0.1, 0.07, 0.07, 0.07, {
-    ry: 0.7,
-    rx: 0.7,
-    r: 0,
-  });
-  keyLight(c, mid, tz + 0.3, { color: 0xa6dcff, r: 1.5, intensity: 48, aim: [mid, F + 0.8, tz] });
-  // Workstations on both sides with racks at the ends.
+    for (let r = 0; r < 2; r++)
+      for (let i = 0; i < 2; i++) {
+        const x = mid + sx * (vw + 0.75 + i * 0.95);
+        const y = 1.15 + r * 0.62;
+        P.span(
+          M.solid(C.gunDark, { metal: 0.5 }),
+          x - 0.42,
+          x + 0.42,
+          y,
+          y + 0.52,
+          -D,
+          -D + 0.08,
+          0.01,
+        );
+        P.span(
+          M.glow(CY, 0.35 + ((i * 5 + r * 3) % 4) * 0.35),
+          x - 0.37,
+          x + 0.37,
+          y + 0.05,
+          y + 0.47,
+          -D + 0.08,
+          -D + 0.1,
+          0,
+        );
+        if ((i + r) % 2)
+          P.span(
+            M.glow(0xe0f8ff, 2.0),
+            x - 0.25,
+            x + 0.05,
+            y + 0.18,
+            y + 0.21,
+            -D + 0.1,
+            -D + 0.11,
+            0,
+          );
+      }
+  // Helm and sensor consoles under the viewport, a row of crew stations at both sides.
+  for (const sx of [-1, 1]) console_(c, mid + sx * 1.55, zb(0.55) + 0.05, 1.2, CY, 0.2);
+  // The holo-table with Eden's hologram, slightly left of centre; the captain's chair to its right.
+  const tz = -1.95;
+  const hx = mid - 1.1;
+  P.tube(steel(M, C.gunDark, 1.2), hx, F, tz, 0.55, 0.62, 12, 0.42);
+  P.box(steel(M, C.gun, 1.2, { metal: 0.55 }), hx, F + 0.62, tz, 1.9, 0.1, 1.1, { r: 0.03 });
+  P.box(M.solid(C.gunDark), hx, F + 0.72, tz, 1.66, 0.03, 0.92, { r: 0.004 });
+  P.box(M.glow(CY, 1.8), hx, F + 0.75, tz, 1.5, 0.02, 0.8, { r: 0.004 });
+  P.blob(M.glow(0x4fa8c8, 0.7), hx, F + 1.36, tz, 0.36, 1, 2);
+  P.tube(M.glow(0xd8f6ff, 2.4), hx, F + 1.36, tz, 0.5, 0.012, 24);
+  P.cone(M.beam(CY, 0.05), hx, F + 0.78, tz, 0.7, 0.45, 20);
+  keyLight(c, hx, tz + 0.3, { color: 0xa6dcff, r: 1.2, intensity: 40, aim: [hx, F + 0.8, tz] });
+  captainChair(c, mid + 1.0, -1.9);
+  keyLight(c, mid + 1.0, -1.7, { color: 0xbfe4ff, r: 0.8, intensity: 16 });
   for (const sx of [-1, 1]) {
-    for (let k = 0; k < 2; k++)
-      console_(c, mid + sx * (3.0 + k * 1.15), zb(0.55) + 0.05, 0.95, CY, 0.6);
-    serverRack(c, mid + sx * 5.4, 2.05);
-    serverRack(c, mid + sx * 4.75, 1.75, 0xd89a3a);
-    keyLight(c, mid + sx * 3.6, -1.6, { color: 0xbfe4ff, r: 0.9, intensity: 14 });
+    console_(c, mid + sx * 4.55, zb(0.55) + 0.05, 0.9, CY, 0.6);
+    serverRack(c, mid + sx * 5.6, 2.05);
+    keyLight(c, mid + sx * 4.4, -1.6, { color: 0xbfe4ff, r: 0.9, intensity: 14 });
   }
-  cables(c, c.x0 + 0.3, c.x1 - 0.3, 2.3);
+  cables(c, c.x0 + 0.3, c.x1 - 0.3, 2.62);
   if (tier === 2) {
-    for (const sx of [-1, 1]) {
-      console_(c, mid + sx * 2.1, zb(0.55) + 0.05, 0.8, CY, 0.3);
-      serverRack(c, mid + sx * 6.0 - sx * 0.2, 1.9, CY);
-    }
-    P.blob(M.glow(0xb8ecff, 1.4), mid + 0.9, F + 1.0, tz, 0.1, 1, 0);
-    P.cone(M.beam(CY, 0.04), mid, F + 0.78, tz, 1.3, 1.0, 20);
+    for (const sx of [-1, 1]) serverRack(c, mid + sx * 5.0, 1.75, sx < 0 ? 0xd89a3a : CY);
+    P.blob(M.glow(0xb8ecff, 1.4), hx + 0.7, F + 1.0, tz, 0.08, 1, 0);
+    P.cone(M.beam(CY, 0.04), hx, F + 0.78, tz, 1.0, 0.9, 20);
   }
 };
 
@@ -474,122 +557,233 @@ const hydroponics: Builder = (c) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// Mine Shaft: a tall drill rig over a floor hatch, a conveyor, rails and a bright ore cart.
+// Salvage Bay (id mine_shaft): a salvage claw on a gantry over a wreckage pit, a cutting rig and scrap.
 // ---------------------------------------------------------------------------------------------
+/** Twisted hull scrap: a few scorched plates and a bent beam piled at (cx, y0, z). */
+function scrapPile(c: Ctx, cx: number, y0: number, z: number, s: number, seed: number): void {
+  const { P, M } = c;
+  const r = mulberry32(seed);
+  const scrap = M.textured('scrap', 0x8a8478, 0.8, { rough: 0.7, metal: 0.5 });
+  const rust = M.textured('scrap', 0x8a5a3c, 0.8, { rough: 0.8, metal: 0.3 });
+  for (let k = 0; k < 5; k++)
+    P.box(
+      k % 2 ? rust : scrap,
+      cx + (r() - 0.5) * s,
+      y0,
+      z + (r() - 0.5) * s * 0.5,
+      0.25 + r() * 0.45 * s,
+      0.04 + r() * 0.05,
+      0.2 + r() * 0.3,
+      { rz: (r() - 0.5) * 1.2, ry: r() * 3, rx: (r() - 0.5) * 0.6, r: 0 },
+    );
+  P.box(steel(M, 0x6c747c, 1.2, { metal: 0.6 }), cx, y0 + 0.05, z, 0.9 * s, 0.08, 0.08, {
+    rz: (r() - 0.5) * 0.9,
+    ry: r() * 2,
+    r: 0,
+  });
+}
+
+/** The wreckage pit (an open floor hatch with scrap in it) and the salvage claw on a gantry over it. */
+function claw(c: Ctx, cx: number, big: boolean): void {
+  const { P, M } = c;
+  const z = zb(0.9) + 0.05;
+  const hw = big ? 0.7 : 0.55;
+  // The pit: a dark opening with hazard-striped coamings and scrap showing in it.
+  P.box(M.solid(0x050607), cx, F, z, hw * 2, 0.008, 0.9, { r: 0 });
+  for (const dz of [-0.5, 0.5])
+    P.span(
+      M.textured('hazard', C.hazard, 0.4),
+      cx - hw - 0.08,
+      cx + hw + 0.08,
+      F,
+      F + 0.1,
+      z + dz - 0.04,
+      z + dz + 0.04,
+      0.004,
+    );
+  scrapPile(c, cx, F - 0.06, z, 1.1, 31);
+  // Gantry: two legs and a cross beam under the ceiling, with a trolley.
+  const leg = steel(M, 0x9aa6b0, 1.2, { metal: 0.6 });
+  const top = CEIL - 0.25;
+  for (const sx of [-1, 1]) {
+    P.box(leg, cx + sx * (hw + 0.2), F, z - 0.4, 0.12, top - F, 0.12, { r: 0.006 });
+    P.box(
+      M.textured('hazard', C.hazard, 0.4),
+      cx + sx * (hw + 0.2),
+      F + 0.1,
+      z - 0.33,
+      0.12,
+      0.3,
+      0.01,
+      { r: 0 },
+    );
+  }
+  P.span(leg, cx - hw - 0.32, cx + hw + 0.32, top - 0.16, top, z - 0.48, z - 0.32, 0.01);
+  const yellow = M.solid(0xd2a22e, { metal: 0.3, rough: 0.55 });
+  P.box(yellow, cx - 0.1, top - 0.36, z - 0.4, 0.46, 0.22, 0.36, { r: 0.02 });
+  P.tube(M.solid(0x1c2024), cx - 0.1, F + 1.35, z - 0.4, 0.02, top - 0.36 - F - 1.35, 4);
+  // The claw head: a hub and four curved fingers gripping a torn plate.
+  const hy = F + 1.0;
+  const kx = cx - 0.1;
+  const kz = z - 0.4;
+  P.tube(yellow, kx, hy + 0.14, kz, 0.27, 0.24, 12);
+  P.tube(M.solid(C.gunDark, { metal: 0.6 }), kx, hy + 0.38, kz, 0.1, 0.08, 8);
+  P.tube(M.solid(C.gunDark, { metal: 0.6 }), kx, hy + 0.06, kz, 0.3, 0.08, 12);
+  const finger = steel(M, 0x6a737c, 1.2, { metal: 0.6, rough: 0.45 });
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + 0.4;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const fx = kx + ca * 0.3;
+    const fz = kz + sa * 0.3;
+    P.box(finger, fx + ca * 0.05, hy - 0.36, fz + sa * 0.05, 0.09, 0.46, 0.09, {
+      rz: ca * 0.3,
+      rx: -sa * 0.3,
+      r: 0.006,
+    });
+    P.box(finger, fx - ca * 0.04, hy - 0.62, fz - sa * 0.04, 0.08, 0.28, 0.08, {
+      rz: -ca * 0.7,
+      rx: sa * 0.7,
+      r: 0.006,
+    });
+  }
+  P.box(
+    M.textured('scrap', 0x7a5a44, 0.8, { rough: 0.8, metal: 0.3 }),
+    kx,
+    hy - 0.62,
+    kz,
+    0.62,
+    0.42,
+    0.08,
+    {
+      ry: 0.5,
+      rz: 0.25,
+      r: 0,
+    },
+  );
+  P.box(M.glow(0xe0a030, 2.4), cx - 0.1, top - 0.2, z - 0.2, 0.1, 0.06, 0.02, { r: 0 });
+}
+
+/** A cutting table with a plate on it and an articulated plasma cutter throwing sparks. */
+function cutter(c: Ctx, cx: number): void {
+  const { P, M } = c;
+  const z = zb(0.6) + 0.05;
+  const legM = M.solid(C.gunDark, { metal: 0.5 });
+  P.box(steel(M, 0x5a636c, 1.2, { metal: 0.6 }), cx, F + 0.62, z, 1.25, 0.08, 0.6, { r: 0.01 });
+  for (let k = 0; k < 6; k++)
+    P.box(M.solid(0x1c2024), cx - 0.5 + k * 0.2, F + 0.7, z, 0.04, 0.02, 0.56, { r: 0 });
+  for (const sx of [-1, 1]) P.box(legM, cx + sx * 0.52, F, z, 0.08, 0.62, 0.5, { r: 0.004 });
+  P.box(
+    M.textured('scrap', 0x8a8478, 0.8, { rough: 0.7, metal: 0.5 }),
+    cx - 0.05,
+    F + 0.72,
+    z,
+    0.8,
+    0.04,
+    0.44,
+    {
+      ry: 0.12,
+      r: 0,
+    },
+  );
+  // The arm: a base on the table's right end, two segments, a torch head with an orange glow.
+  const ax = cx + 0.55;
+  const arm = M.solid(0xc8cfd4, { metal: 0.3, rough: 0.45 });
+  P.tube(legM, ax, F + 0.7, z - 0.15, 0.1, 0.12, 8);
+  P.box(arm, ax - 0.05, F + 0.82, z - 0.15, 0.08, 0.5, 0.08, { rz: 0.35, r: 0.01 });
+  P.box(arm, ax - 0.32, F + 1.22, z - 0.15, 0.4, 0.07, 0.07, { rz: -0.5, r: 0.01 });
+  P.box(M.solid(C.gunDark, { metal: 0.5 }), ax - 0.5, F + 0.92, z - 0.12, 0.07, 0.2, 0.07, {
+    r: 0.01,
+  });
+  P.blob(M.glow(0xffb060, 4.0), ax - 0.5, F + 0.86, z - 0.1, 0.05, 1, 0);
+  const r = mulberry32(7);
+  for (let k = 0; k < 7; k++)
+    P.box(
+      M.glow(0xffc878, 3.0),
+      ax - 0.5 + (r() - 0.3) * 0.5,
+      F + 0.76 + r() * 0.18,
+      z + 0.1 + r() * 0.2,
+      0.05,
+      0.012,
+      0.012,
+      {
+        rz: (r() - 0.5) * 2,
+        r: 0,
+      },
+    );
+  c.spots.push({
+    pos: [ax - 0.5, F + 1.3, z + 0.4],
+    target: [ax - 0.5, F + 0.7, z],
+    color: 0xffa050,
+    intensity: 6,
+    angle: 0.7,
+  });
+}
+
+/** A wheeled scrap hopper with sorted plate. */
+function hopper(c: Ctx, cx: number, full: boolean): void {
+  const { P, M } = c;
+  const z = -1.8;
+  P.box(steel(M, 0x5d6650, 1.2, { metal: 0.4 }), cx, F + 0.12, z, 1.0, 0.6, 0.62, { r: 0.012 });
+  P.box(M.solid(C.gunDark, { metal: 0.5 }), cx, F + 0.72, z, 1.06, 0.06, 0.68, { r: 0 });
+  P.box(M.solid(C.hazard), cx, F + 0.3, z + 0.32, 0.8, 0.06, 0.02, { r: 0 });
+  for (const sx of [-1, 1])
+    for (const dz of [-0.22, 0.22])
+      P.tube(M.solid(C.gunDark, { metal: 0.6 }), cx + sx * 0.36, F, z + dz, 0.1, 0.1, 8);
+  if (full) scrapPile(c, cx, F + 0.74, z, 0.8, 47);
+}
+
 const mineShaft: Builder = (c) => {
   const { P, M, W, n, tier, x0, x1 } = c;
-  const rock = M.textured('rock', 0xb0a090, 2.4, { rough: 0.95, env: 0.3 });
-  shell(c, rock);
+  shell(c);
+  // Salvaged plates leaning on the back wall and a tool board.
   const rnd = c.rnd;
-  for (let k = 0; k < n * 4; k++)
+  for (let k = 0; k < n; k++) {
+    const px = x0 + 1.9 + k * 4.4 + rnd() * 0.4;
+    if (px > x1 - 0.5) break;
     P.box(
-      rock,
-      x0 + 0.3 + rnd() * (x1 - x0 - 0.6),
-      F + 0.1 + rnd() * 1.4,
-      -D + 0.1,
-      0.5 + rnd() * 0.7,
-      0.4 + rnd() * 0.5,
-      0.2,
-      { rz: (rnd() - 0.5) * 0.3, ry: (rnd() - 0.5) * 0.3, r: 0 },
+      steel(M, k % 2 ? 0x5e646a : 0x6a6258, 1.2, { rough: 0.8, metal: 0.4 }),
+      px,
+      F,
+      -D + 0.2,
+      0.6 + rnd() * 0.3,
+      0.8 + rnd() * 0.3,
+      0.05,
+      {
+        rx: -0.18,
+        rz: (rnd() - 0.5) * 0.2,
+        r: 0,
+      },
     );
-  const beam = steel(M, 0x7a858f, 1.2, { metal: 0.6 });
-  for (let i = 0; i <= n; i++) {
-    const x = i === 0 ? x0 + 0.1 : i === n ? x1 - 0.1 : x0 + (i * (x1 - x0)) / n;
-    P.box(beam, x, F, -D + 0.3, 0.2, CEIL - F, 0.2, { r: 0.01 });
-    P.box(M.textured('hazard', C.hazard, 0.5), x, F + 0.3, -D + 0.41, 0.2, 0.36, 0.02, { r: 0 });
   }
-  P.span(beam, x0, x1, CEIL - 0.2, CEIL - 0.05, -D + 0.2, -D + 0.4, 0.01);
-  const rail = M.solid(0xa0acb6, { metal: 0.7 });
-  P.span(rail, x0, x1, F, F + 0.05, -1.7, -1.64, 0);
-  P.span(rail, x0, x1, F, F + 0.05, -2.02, -1.96, 0);
-  for (let x = x0 + 0.1; x < x1 - 0.1; x += 0.42)
-    P.span(M.solid(0x5a4c3e), x, x + 0.1, F, F + 0.03, -2.06, -1.62, 0);
-  const cartAt = (cx: number, full: boolean) => {
-    P.box(steel(M, 0xb2683c, 1.2, { metal: 0.4 }), cx, F + 0.14, -1.83, 1.2, 0.62, 0.7, {
-      r: 0.012,
-    });
-    P.box(M.solid(0x7a4426), cx, F + 0.76, -1.83, 1.26, 0.06, 0.76, { r: 0 });
-    P.box(M.solid(C.hazard), cx, F + 0.3, -1.47, 0.9, 0.06, 0.02, { r: 0 });
-    for (const sx of [-1, 1])
-      for (const z of [-1.65, -2.0])
-        P.tube(M.solid(C.gunDark, { metal: 0.6 }), cx + sx * 0.4, F, z, 0.13, 0.07, 8);
-    if (full)
-      for (let k = 0; k < 7; k++)
-        P.blob(
-          M.solid(k % 2 ? 0xc0cad2 : 0x90a0ac, { metal: 0.5, rough: 0.5 }),
-          cx - 0.4 + (k % 4) * 0.27,
-          F + 0.84 + (k % 2) * 0.06,
-          -1.83 + (k < 4 ? -0.14 : 0.14),
-          0.2,
-          0.8,
-          0,
-          k,
-        );
-  };
-  cartAt(x1 - 1.1, true);
-  if (n >= 2) cartAt(x1 - 3.4, false);
-  // The drill rig: a tall lattice mast over a rimmed floor hatch, with a hazard-yellow motor head.
-  const dx = x0 + 1.15;
-  const mz = zb(0.6) + 0.05;
-  const yellow = M.solid(0xd2a22e, { metal: 0.3, rough: 0.55 });
-  const top = CEIL - 0.1;
-  const mastM = steel(M, 0x9aa6b0, 1.2, { metal: 0.6 });
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1])
-      P.box(mastM, dx + sx * 0.34, F, mz + sz * 0.22, 0.06, top - F, 0.06, { r: 0.004 });
-  for (let k = 0; k < 7; k++) {
-    const y = F + 0.3 + k * 0.36;
-    P.box(mastM, dx, y, mz + 0.22, 0.7, 0.035, 0.035, { r: 0 });
-    P.box(mastM, dx, y, mz - 0.22, 0.7, 0.035, 0.035, { r: 0 });
-    P.box(mastM, dx, y + 0.18, mz + 0.22, 0.8, 0.03, 0.03, { rz: k % 2 ? 0.7 : -0.7, r: 0 });
+  const s0 = c.slots[0] as Slot;
+  claw(c, s0.a + (n === 1 ? 0.85 : 1.2), n >= 2);
+  keyLight(c, s0.a + 1.1, -1.45, {
+    color: 0xffe0b0,
+    r: 1.3,
+    intensity: 40,
+    aim: [s0.a + 1.1, F + 0.8, -2.0],
+  });
+  if (n === 1) {
+    cutter(c, x1 - 0.75);
+  } else {
+    const s1 = c.slots[1] as Slot;
+    cutter(c, s1.a + 1.0);
+    hopper(c, s1.b - 0.7, true);
+    keyLight(c, s1.a + 1.0, -1.4, { color: 0xfff0d0, r: 1.0, intensity: 24 });
+    if (n >= 3) {
+      const s2 = c.slots[2] as Slot;
+      claw(c, s2.a + 1.2, true);
+      hopper(c, s2.b - 0.7, false);
+      keyLight(c, s2.a + 1.4, -1.45, { color: 0xffe0b0, r: 1.2, intensity: 30 });
+    }
   }
-  P.box(M.solid(0x050607), dx, F, mz, 1.0, 0.008, 0.8, { r: 0 });
-  P.span(
-    M.textured('hazard', C.hazard, 0.4),
-    dx - 0.58,
-    dx + 0.58,
-    F,
-    F + 0.09,
-    mz + 0.38,
-    mz + 0.46,
-    0.004,
-  );
-  P.span(
-    M.textured('hazard', C.hazard, 0.4),
-    dx - 0.58,
-    dx + 0.58,
-    F,
-    F + 0.09,
-    mz - 0.46,
-    mz - 0.38,
-    0.004,
-  );
-  P.tube(M.solid(0xc4ccd4, { metal: 0.8, rough: 0.35 }), dx, F + 0.01, mz, 0.11, 2.2, 8);
-  for (let k = 0; k < 6; k++)
-    P.tube(M.solid(0x707c86, { metal: 0.8 }), dx, F + 0.1 + k * 0.38, mz, 0.15, 0.06, 8);
-  P.box(yellow, dx, F + 1.9, mz, 0.66, 0.5, 0.56, { r: 0.02 });
-  P.box(M.solid(C.gunDark, { metal: 0.5 }), dx, top - 0.25, mz, 0.54, 0.16, 0.48, { r: 0.01 });
-  P.box(M.glow(0xffc060, 2.2), dx, F + 2.0, mz + 0.29, 0.22, 0.06, 0.01, { r: 0 });
-  // A conveyor with ore carries the spoil away (both tiers; longer in tier 2).
-  const cl = tier === 2 ? 2.6 : 1.7;
-  const cxv = dx + 1.2 + cl / 2;
-  P.box(steel(M, C.gunDark, 1.2), cxv, F + 0.34, zb(0.45), cl, 0.14, 0.5, { r: 0.01 });
-  for (let k = 0; k < Math.floor(cl / 0.35); k++)
-    P.blob(
-      M.solid(0x9aa6b0, { metal: 0.5 }),
-      cxv - cl / 2 + 0.2 + k * 0.35,
-      F + 0.56,
-      zb(0.45),
-      0.12,
-      0.8,
-      0,
-      k,
-    );
-  for (const x of [cxv - cl / 2 + 0.1, cxv + cl / 2 - 0.1])
-    P.box(steel(M, C.gunDark, 1.2), x, F, zb(0.4), 0.14, 0.36, 0.4, { r: 0 });
-  keyLight(c, dx + 0.5, -1.35, { color: 0xffe0b0, r: 1.3, intensity: 40, aim: [dx, F + 1.0, mz] });
-  cageLamp(c, x1 - 1.0, 2.1, -D, 0xfff0d0, 3.4);
-  if (tier === 2) cageLamp(c, W / 2, 2.2, -D, 0xfff0d0, 3.4);
+  board(c, x1 - 0.9, 1.75, 0.8, 0.5);
+  cageLamp(c, x1 - 1.0, 2.35, -D, 0xfff0d0, 3.0);
+  if (tier === 2) {
+    cageLamp(c, W / 2, 2.35, -D, 0xfff0d0, 3.0);
+    scrapPile(c, x0 + 0.5, F, -1.75, 0.6, 59);
+  }
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -681,7 +875,7 @@ const lab: Builder = (c) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// Storage Depot (1 cell): tall pallet racks and a pallet lifter.
+// Storage Hold (1 cell, id storage_depot): tall cargo racks, a pallet of containers and a pallet lifter.
 // ---------------------------------------------------------------------------------------------
 const storageDepot: Builder = (c) => {
   const { P, M, tier, x0, x1 } = c;

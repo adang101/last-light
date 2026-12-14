@@ -1,10 +1,23 @@
-/** Colony save versions. v1 is the first format; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
+import { generateEden } from '../eden/generate';
 import type { ColonyState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
 export type Migration = (save: Record<string, unknown>) => Record<string, unknown>;
-export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+export const MIGRATIONS: Readonly<Record<number, Migration>> = {
+  /** v1 -> v2 (M3b1): add Eden (generated from the seed, its shuttle scheduled from the save's minute) and `settlementId`. */
+  1: (save) => {
+    const seed = typeof save.seed === 'number' ? save.seed : 0;
+    const minute = typeof save.minute === 'number' ? save.minute : 0;
+    const colonists = Array.isArray(save.colonists) ? save.colonists : [];
+    return {
+      ...save,
+      colonists: colonists.map((c: Record<string, unknown>) => ({ ...c, settlementId: null })),
+      eden: generateEden(seed, minute),
+    };
+  },
+};
 
 /**
  * Parse (a JSON string or an object) and upgrade a saved colony to the current version. Throws on

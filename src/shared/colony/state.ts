@@ -6,11 +6,12 @@ import {
   START_RESOURCES,
   START_ROOMS,
 } from '../../data/colony/balance';
+import { generateEden } from '../eden/generate';
 import { Rng } from '../rng';
 import { autoAssignColonists } from './autoassign';
 import { generateColonists } from './colonists';
 import { migrateColony } from './migrate';
-import type { ColonyState, Colonist, Room } from './types';
+import type { ColonyState, Colonist, EdenState, Room } from './types';
 
 export const MINUTES_PER_DAY = 1440;
 
@@ -45,6 +46,7 @@ export function createColony(seed: number, minute: number): ColonyState {
     layersOpen: START_LAYERS_OPEN,
     hungry: false,
     nextId,
+    eden: generateEden(seed, minute), // its own generator: `rng` above is never used for the map
   };
   autoAssignColonists(state); // the starting rooms are staffed from minute 0
   return state;
@@ -59,6 +61,29 @@ function cloneRoom(r: Room): Room {
   return r.construction ? { ...r, construction: { ...r.construction } } : { ...r };
 }
 
+function cloneEden(e: EdenState): EdenState {
+  return {
+    hexes: e.hexes.map((h) => ({ ...h })),
+    landing: e.landing,
+    settlements: e.settlements.map((st) => {
+      const copy = {
+        ...st,
+        worked: [...st.worked],
+        stockpile: { ...st.stockpile },
+      };
+      if (st.job) copy.job = { ...st.job };
+      else delete copy.job;
+      return copy;
+    }),
+    shuttle: {
+      nextRun: e.shuttle.nextRun,
+      down: [...e.shuttle.down],
+      bound: { ...e.shuttle.bound },
+      up: [...e.shuttle.up],
+    },
+  };
+}
+
 /** Deep copy (structurally shares only the never-mutated colonist skills and traits). */
 export function cloneState(s: ColonyState): ColonyState {
   const out: ColonyState = {
@@ -66,6 +91,7 @@ export function cloneState(s: ColonyState): ColonyState {
     resources: { ...s.resources },
     colonists: s.colonists.map(cloneColonist),
     rooms: s.rooms.map(cloneRoom),
+    eden: cloneEden(s.eden),
   };
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;

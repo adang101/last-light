@@ -118,7 +118,7 @@ describe('colony view text and plans', () => {
       const text = eventText(e, state);
       expect(text, e.type).not.toMatch(/colony\.event|\{|\?/);
     }
-    expect(eventText(events[3], state)).toBe('Layer 3 is open.');
+    expect(eventText(events[3], state)).toBe('Deck 3 is restored.');
   });
 
   it('plans colonists: workers in their room, idle ones in the bunker, quarters or mess hall', () => {
