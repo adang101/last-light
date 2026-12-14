@@ -69,7 +69,7 @@ Both scars are ten thousand years old, and the campaign reveals what made them.
 - **"Beyond the Pale"** is the soldiers' slang for harvested space, where nothing lives any more.
 - **Where they appear.** In the first four acts the Pale are only seen in orbit: whisper probes, then shade cutters, then the harvest itself. In Act V they land.
 
-**The Aegis (the frontier opponent).** The automated defense network of the **precursors**, a civilization extinct for ten thousand years (their own name is still to be chosen). The Aegis is made of drones, constructs, fortified Foundries that build more constructs, and orbital Vigil platforms.
+**The Aegis (the frontier opponent).** The automated defense network built by **the Precursors**, the civilization that lived on Eden and died out ten thousand years ago. The Aegis is made of drones, constructs, fortified Foundries that build more constructs, and orbital Vigil platforms.
 
 - It is hostile to every intruder and does not negotiate, so the enemy stays clear and readable: there are no alien politics, only machines to outfight, hack and take apart.
 - **It scales.** The Aegis was built to answer a threat in proportion to its size. A small landing party draws patrols; a growing colony draws a war. As the player's **Footprint** grows (hexes held, settlements, captured nodes, military strength), the Aegis Alert rises, and counterattacks come more often, in greater numbers and with heavier units. See The Signal and the Aegis Alert.
@@ -116,7 +116,7 @@ The game runs in **real time with offline progress**, like Fallout Shelter: time
 
 1. **The *Ember* makes people and power.** Colonists are woken from cryo. Rooms make Power, Data, Rations and Alloys, train and heal soldiers, and fabricate gear.
 2. **Eden makes what the ship cannot.** Settlements work hexes for far more Rations and Alloys than the ship can make, plus Precursor salvage from captured Aegis nodes and room for people to live.
-3. **The Shuttle Bay is the bridge.** Every 3 hours the shuttle carries the surface's stockpile up to the ship and carries colonists and supplies down. How much it carries depends on the Shuttle Bay's tier and crew, so the vault and the hex map are always tied together.
+3. **The Shuttle Bay is the bridge.** Every 3 hours the shuttle carries the surface's stockpile up to the ship and carries colonists and supplies down. How much it carries depends on the Shuttle Bay's tier and crew, so the vault and the hex map are always tied together. Every run risks interception by Aegis orbital defense drones, and transports can be upgraded to survive them (see The shuttle run).
 4. **Soldiers live aboard and fight below.** Squads drop by dropship into a hex, or as Cinders by orbital pod into any hex not covered by an Aegis Vigil.
 5. **Growth has two prices.** Every settlement, hex and node adds to your Footprint, which raises the Aegis Alert and its counterattacks. Every launch, drop, reactor and breakthrough adds to your Signature, which the Pale can hear.
 6. **The answer is built, not given.** Dampeners, captured sensor nodes and running the *Ember* dark keep you quiet. Garrisons, walls and well-placed settlements keep you strong. You cannot max both.
@@ -302,7 +302,7 @@ Costs are in Alloys (A) and Precursor salvage (S); effects show tier 1 / 2 / 3.
 | Training Range | Military | 2 | Act I | 200 A | 10 / 20 / 30 XP per hour to assigned soldiers, up to Sergeant |
 | Hangar | Military | 2 | Act II | 350 A | Holds 2 / 4 / 6 vehicles and drones; repairs them |
 | Spark Forge | Military | 3 | Act III | 600 A + 100 S | Augments 1 / 2 / 3 Sparks at a time |
-| Shuttle Bay | Hull ring | 2 | Start, fixed | None | Carries 300 / 800 / 2,000 of each surface resource per 3-hour run; Signature +1 per run |
+| Shuttle Bay | Hull ring | 2 | Start, fixed | None | Carries 300 / 800 / 2,000 of each surface resource per 3-hour run; Signature +1 per run; repairs and upgrades the shuttle |
 | Drop Bay | Hull ring | 2 | Act II | 400 A | Cinder drops: 1 / 2 / 3 a day |
 | Sensor Suite | Hull ring | 1 | Act I | 150 A | Early warning of counterattacks and probes +10 / 20 / 30 min; the Sensors station |
 | Shield Deck | Ship systems | 2 | Act II | 300 A | Shield layers in orbital combat; the Shields station |
@@ -394,6 +394,53 @@ The planet is played like a game of Civilization, in real time with offline prog
 **Taking and holding land.** After an assault or capture the hex is *Contested* for a countdown. Station a garrison, put it inside a settlement's border, or build a turret or dampener, or the Aegis retakes it.
 
 **The hex map's look.** A holographic UTSC war table: the terrain in the restrained map palette, borders as clean blue lines, Aegis zones in violet, Signature as a soft pulse around loud hexes, fog as dark static. Settlements and improvements appear as small models on the table, Civilization-style, and squads move across it as markers.
+
+## The shuttle run: between the *Ember* and Eden
+
+The shuttle is the lifeline between the vault and the hex map. Every 3 hours it flies a **run**:
+
+- **Down:** colonists, settler teams and supplies the player has queued.
+- **Up:** each settlement's stockpile.
+
+Every run has to cross Eden's orbit, which the Aegis still guards.
+
+**Interception.** Each run rolls once against the Aegis's orbital defense drones, swarms launched from the Vigils. It is luck-based, but the odds are shown before every run and the player can shift them.
+
+| Factor | Interception chance |
+| --- | --- |
+| Base, by Aegis Alert | 5% / 10% / 15% / 20% / 25% at tiers 1 to 5 |
+| The run's landing region is under an active Vigil | +15% |
+| The run lands at a Landing Pad | −5% |
+| The run carries colonists or a settler team | +5% (the Aegis reads a bigger signal) |
+| The run flies while the *Ember* runs dark | −10% (and no other ship activity is allowed) |
+| Transport upgrades | See below |
+
+The chance never goes below 2% or above 60%.
+
+**What an interception does.** If the roll hits, the shuttle's defense decides the outcome. Each upgrade shifts the odds one step toward Evaded.
+
+| Outcome | Base odds | Effect |
+| --- | --- | --- |
+| Evaded | 40% | The drones are shaken off; the run arrives on time |
+| Damaged | 45% | 25 to 50% of the cargo is lost; the shuttle needs 1 hour of repair, so the next run is late |
+| Shot down | 15% | The cargo is lost and the shuttle is destroyed; colonists aboard are injured (each has a 10% chance to die); a new shuttle costs 300 Alloys and 6 hours |
+
+**Flying it yourself.** When an interception happens while the player is online, they can choose **Fly it**. This is a 30 to 60 second orbital encounter using the same real-time-with-pause rules as the *Ember*'s fights: evade the drones, use countermeasures, call for covering fire from the *Ember*. Winning counts as Evaded, and a good run can even down drones for Aegis salvage. Otherwise the roll resolves on its own.
+
+**Offline runs.** While the player is offline, runs carry cargo only: colonists and settler teams wait for the player to be online. The worst an offline interception can do is cost cargo or the shuttle, never people.
+
+**Transport upgrades.** Bought in the Shuttle Bay with Alloys. The later ones need research.
+
+| Upgrade | Cost | Effect | Unlock |
+| --- | --- | --- | --- |
+| Armor plating | 200 A | Shot down becomes Damaged once per run | Start |
+| Countermeasure pods | 250 A | Interception chance −5%; one step toward Evaded | Act I |
+| Point-defense turret | 400 A | One step toward Evaded; a downed drone gives 5 Precursor salvage | Doctrine: Ballistics I |
+| Escort drone | 300 A + 20 S | Interception chance −5%; Damaged keeps all cargo | Precursor Engineering: Drone Hijack |
+| Baffled hull | 500 A + 30 S | Interception chance −10%; the run adds no Signature | Signals: Emission Discipline |
+| Second shuttle | 600 A | Runs every 90 minutes instead of 3 hours; each shuttle rolls separately | Life Sciences: Settler Charter |
+
+**Shutting the door.** Capturing a region's Uplink silences its Vigil, which removes the +15% for that region. Destroying the Vigil in orbit removes it for good, so taking the sky back over the settlements is a long-term goal. Uplink Override research goes further: the turned Vigil escorts your shuttles (−10%).
 
 ## Military structure, classes and customization
 
@@ -950,8 +997,8 @@ The campaign is a **hidden-truth story told through play**: each act answers one
 
 **What really happened on Eden (revealed across the campaign)**
 
-1. **Ten thousand years ago, the Pale came to Eden.** The precursors had no fleet. They had the **Pyre**: a planetary weapon that burns everything in the sky above it.
-2. **They fired it once.** The Pyre destroyed the harvest fleet in orbit. The backlash fused the Glass Flats, and the harvest that had already begun left the Ashfall. Most of the precursors died in that one day.
+1. **Ten thousand years ago, the Pale came to Eden.** The Precursors had no fleet. They had the **Pyre**: a planetary weapon that burns everything in the sky above it.
+2. **They fired it once.** The Pyre destroyed the harvest fleet in orbit. The backlash fused the Glass Flats, and the harvest that had already begun left the Ashfall. Most of the Precursors died in that one day.
 3. **The survivors built the Aegis** with what they had left. They gave it a single mandate: keep Eden silent, so that the Pale never hear it again. Destroy anything loud. Answer any threat in proportion to its size.
 4. **Then they died out.** For ten thousand years the Aegis has kept Eden quiet, and that is why Eden is still alive. The Aegis is not hostile to life; it is hostile to noise.
 5. **Humanity is the loudest thing Eden has heard since the Pyre.**
@@ -964,7 +1011,7 @@ The campaign is a **hidden-truth story told through play**: each act answers one
 - **Dr. Imani Takeda**, chief of life sciences: the first to realize what the ash is, and the voice of Eden's life.
 - **Dax Moreau**, chief engineer: cheerful, irreverent, and the first human to understand how the Aegis thinks.
 - **Sgt. Kestrel Hale**, the first Cinder: blunt, brave, and still looking for the OAST squad she lost in the war at home.
-- **The Archive**: fragments of precursor records, recovered from Aegis vaults and read aloud by Wren, which tell the precursors' own story in pieces.
+- **The Archive**: fragments of precursor records, recovered from Aegis vaults and read aloud by Wren, which tell the Precursors' own story in pieces.
 
 **Prologue: The Last Burn (tutorial, 15 minutes).** The *Ember* drops out of its jump over Eden and an Aegis Vigil opens fire. In the first orbital encounter, the player chooses which of three modules to save as the ship takes hits: Hydroponics, the Reactor or the Barracks. The loss sets your starting weakness, and the *Ember* limps into a high orbit with most of its decks sealed.
 
@@ -1022,7 +1069,7 @@ The full campaign is a prologue plus 20 chapters, four per act, played across ab
 | Thornwood | III | Alien forest, short sight lines | Rations, Stalker ambushes |
 | Shardspine Mountains | III | Peaks, passes, high ground | Alloys, the Triad's command node |
 | The Drowned Coast | IV | Flooded precursor ruins and tides | Salvage, the Spire |
-| The Spire and the Vault | IV–V | The precursors' last structure | Relics, the Pyre |
+| The Spire and the Vault | IV–V | The Precursors' last structure | Relics, the Pyre |
 | The Pale Reach | Optional | Polar ice and ash: the one region the first harvest finished | Challenge hexes and unique gear |
 
 **Act I: Landfall (Ashfall Canyon)**
@@ -1086,7 +1133,7 @@ Final boss: **the Ashen Herald**, a Pale harvest engine.
 - **Dax Moreau:** a heist inside an Aegis Foundry, to learn how the network thinks.
 - **Dr. Imani Takeda:** keep the first child born on Eden alive through a counterattack.
 - **Commander Okafor-Reyes:** the last transmission from home, and whether she obeys it.
-- **Wren:** piece together the Archive and learn how the precursors chose to die.
+- **Wren:** piece together the Archive and learn how the Precursors chose to die.
 
 **After the campaign**
 
@@ -1368,7 +1415,7 @@ A typical Act I colony (the Landfall Base, 6 hexes, 8 soldiers) sits at about 22
   - **Medic** (field white, green): a smooth dome with a big rounded faceplate in a raised rim and no scowl; a green cross on the shoulder and helmet and a medical pack (never a red cross).
   - **Engineer** (khaki, orange): a utility helmet with a narrow band visor, a mono lens and a headlamp; load-bearing suspenders with buckles; a tool rig and backpack.
   Accents come from `classAccent` in src/game/ui/theme.ts. Battle sheets have 8 facings with idle and aim poses, plus downed.
-- **Aegis constructs (enemies, internal id `vael`):** the same cartoon clarity, but always alien and elegant machines built by the precursors: smooth pearl and violet shells with no hard edges, teal glowing seams and eyes, and a hexagonal energy shield that shows when it is up. Sentinel (tall, a shield gauntlet and a long head crest), Mote (a floating drone, a single eye in a ring), Picket (low, six legs, a tail spine).
+- **Aegis constructs (enemies, internal id `vael`):** the same cartoon clarity, but always alien and elegant machines built by the Precursors: smooth pearl and violet shells with no hard edges, teal glowing seams and eyes, and a hexagonal energy shield that shows when it is up. Sentinel (tall, a shield gauntlet and a long head crest), Mote (a floating drone, a single eye in a ring), Picket (low, six legs, a tail spine).
 - **Gritty, not shiny.** Nothing human looks new or clean. The *Ember* and its settlements are the last of humanity, fighting with what they brought and what they salvage.
 - Each map has one strong key light (an XCOM-style sun, a sodium floodlight or a burning wreck), a cool fill and a rim light, with soft shadows, ambient occlusion and a shared colour grade so that units and ground sit in one world. The title screen uses cinematic dusk key art.
 - Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
@@ -1513,7 +1560,7 @@ The design changed twice on Dec 14, 2026: first to the *Last Horizon* proposal, 
 | Title *Last Light* | ***Ashes of Eden***; the other candidates name Acts II, IV and V and the Exodus ending | One string (`name.game`) |
 | Planet Cinder | **Eden** (Harrow IV); "Cinders" are now the troopers | One string (`name.cinder`) |
 | The flagship *Meridian* | **UTSC *Ember in the Dark*** (the *Ember*), of the United Terra Space Corps | One string (`name.meridian`) |
-| The Vael, alien wardens with politics | **The Aegis**: the automated defenses of the extinct precursors | Same art. Internal id stays `vael`; the shown name comes from `name.vael` |
+| The Vael, alien wardens with politics | **The Aegis**: the automated defenses of the extinct Precursors | Same art. Internal id stays `vael`; the shown name comes from `name.vael` |
 | Warden, Skitter, Sentry, Colossus, Harvester Walker, Hierarch | Sentinel, Picket, Lancer, Bulwark, Breaker, Castellan; factories are Foundries, orbital satellites are Vigils | Strings only; unit ids unchanged |
 | The Hollow (Act V) | **The Pale**: silent harvesters of bioavailability who leave ash and dust; probes in orbit, a landing force in Act V | New art when Act V is built |
 | Four human factions with loyalty | Removed. The *Ember*'s officers lead departments and research trees, with trust instead of loyalty | Story and research only |
@@ -1536,7 +1583,7 @@ The game is built solo with Claude, so the plan is a ladder of milestones with n
 | M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
 | M1 | Battle prototype | XCOM-style turn-based skirmishes on seeded procedural maps (about 56×56) in four biomes (colony outskirts, Ashfall Canyon, Silverrun farmland, precursor site), with two mission types (Eliminate, Hack relay) and five difficulties. Fog of war, line of sight, half and full cover with flanking, high ground, hazards and destructible cover. Hidden dormant, patrolling and guarding pods with the pod reveal. Shot preview with hit, graze and crit chances. Overwatch, hunker, reload, medkit, revive and evac. Rifleman, Marksman, Heavy and Medic against Motes, Pickets and Sentinels, with strip and drop. Walk-in buildings with roof cutaway, cover shields and day, dusk and night moods in the simple 3D-baked art. Saved every player turn | Every listed rule works end to end in the browser and is covered by tests; bots stay in their balance bands; a skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
 | M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
-| M3 | First playable | The MVP list above, in slices: **M3a** the *Ember*'s vault (reskin the colony as ship decks, rename rooms, restore decks; no rule changes); **M3b** Eden's hex map (terrain, fog, the Landfall Base, borders, worked hexes, improvements, the shuttle); **M3c** missions and squads (scout, gather, capture, assault; the roster; auto-resolve; M1 battles for hand play); **M3d** the Aegis answers (Footprint, Alert, counterattacks, Defense); **M3e** the Signal (Signature, Detection, dampening, act caps); **M3f** Act I (12 events, Hale, Kel-Vas) | A new player finishes Act I without help and wants to come back the next day |
+| M3 | First playable | The MVP list above, in slices: **M3a** the *Ember*'s vault (reskin the colony as ship decks, rename rooms, restore decks; no rule changes); **M3b** Eden's hex map (terrain, fog, the Landfall Base, borders, worked hexes, improvements, the shuttle); **M3c** missions and squads (scout, gather, capture, assault; the roster; auto-resolve; M1 battles for hand play); **M3d** the Aegis answers (Footprint, Alert, counterattacks, Defense, shuttle interception and transport upgrades); **M3e** the Signal (Signature, Detection, dampening, act caps); **M3f** Act I (12 events, Hale, Kel-Vas) | A new player finishes Act I without help and wants to come back the next day |
 | M4 | Core complete | All classes and ranks, Cinders and the Drop Bay, the four research trees and officer trust, real-time-with-pause orbital encounters (Vigils, whisper probes, crew stations), more settlements and the Act II regions, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |
 | M5 | Soft launch | Acts III and IV, Sparks and the Spark Forge, running dark, boarding actions, analytics, balance pass, public web release to a small audience | 35% day 1 retention, 12% day 7 retention, stable economy |
 | M6 | Launch | Act V, the Pale's ground force and the Ashen Herald, all endings, final names after a trademark check, polish | Over 99.5% of sessions crash-free |
@@ -1637,5 +1684,5 @@ Never cut: tactical battles, named colonists, the vault, the hex map, the two me
 - [ ] Platforms: web only, or also wrapped for the App Store and Google Play later? We b primarily. Wrapped in the future
 - [ ] Launch languages beyond English? English for now. Design languages inputs to be dynamically changed and translated later for easy and reliable switching
 - [x] Title: *Ashes of Eden*, chosen from *Silent Harvest*, *Ashes of Eden*, *The Quiet Frontier*, *Last Vigil* and *Beyond the Pale*; the others name acts and an ending. A trademark search is still needed before launch (M6).
-- [ ] The precursors' own name. They are "the precursors" until one is chosen.
-- [ ] Is "Eden" right for the planet, or should it keep a catalog name (Harrow IV) in UI and "Eden" only as the crew's name for it?
+- [x] Who built the Aegis? The Precursors, Eden's extinct civilization; "the Precursors" is their name.
+- [x] The planet is Eden (Harrow IV is only its catalog number in the Harrow system). The harvesting enemy is the Pale.
