@@ -44,7 +44,7 @@ describe('data integrity', () => {
   it('matches the design bible counts', () => {
     expect(CLASSES).toHaveLength(6);
     expect(ENEMIES.filter((e) => e.faction === 'vael')).toHaveLength(9);
-    expect(ENEMIES.filter((e) => e.faction === 'hollow')).toHaveLength(4);
+    expect(ENEMIES.filter((e) => e.faction === 'pale')).toHaveLength(4);
     expect(BOSSES).toHaveLength(5);
     expect(WEAPONS).toHaveLength(12);
   });

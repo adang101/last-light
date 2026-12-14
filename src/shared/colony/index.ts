@@ -19,3 +19,5 @@ export { MAX_BATCH, SyncError, minuteOf, parseSyncRequest, processSync, reconcil
 export type { ColonyRow, RejectedAction, SyncAction, SyncRequest, SyncResponse } from './sync';
 export { REPORT_MIN_MINUTES, buildColonyReport, shouldReport } from './report';
 export type { ColonyReport, ReportEntry } from './report';
+export { SLOT_COUNT, listSlots, parseColonyRequest, summarizeRow } from './slots';
+export type { ColonyRequest, DeleteResponse, ListResponse, SlotSummary, StoredRow } from './slots';

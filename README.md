@@ -1,11 +1,11 @@
-# Last Light
+# Ashes of Eden
 
-Colony management plus XCOM-style tactics, as an installable web game. The playable slice today is the M1
-battle: a squad of six soldier classes pushes through a large (24 by 24) fogged map against the Vael, with
-exploration, cover, overwatch and hit-chance previews, drawn as faceted, blocky, gritty-resistance
-placeholder art that is pre-rendered from 3D models. Names (Last Light, Vael,
-Meridian, Cinder, Wren) are placeholders that live in the string table. The design source of truth
-is [`docs/design-bible.md`](docs/design-bible.md).
+Sci-fi survival strategy as an installable web game. Run humanity's last flagship, the UTSC _Ember in the
+Dark_, like a Fallout Shelter vault; claim the living world of Eden hex by hex, Civilization style; fight the
+Aegis, the automated defenses of an extinct precursor race, in XCOM-style squad battles; and stop the Pale's
+silent probes in real-time-with-pause ship combat, all without making enough noise to be harvested. The
+playable slices today are the M2 colony (to become the _Ember_'s vault) and the M1 battle. Names live in the
+string table. The design source of truth is [`docs/design-bible.md`](docs/design-bible.md).
 
 Stack: Vite, TypeScript (strict), Phaser 4, `intl-messageformat`, Vitest, optional Supabase.
 

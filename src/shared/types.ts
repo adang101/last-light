@@ -72,17 +72,18 @@ export interface ArmorDef {
   hp: number;
 }
 
-export type Faction = 'vael' | 'hollow';
+/** `vael` is the Aegis (the precursors' automated constructs); the id is kept from the first draft. */
+export type Faction = 'vael' | 'pale';
 export type Act = 1 | 2 | 3 | 4 | 5;
 
 export interface EnemyDef {
   id: string;
   faction: Faction;
   nameKey: StringKey;
-  /** Vael tier 1-4; Hollow units have none. */
+  /** Aegis tier 1-4; Pale units have none. */
   tier?: 1 | 2 | 3 | 4;
   firstSeenAct: Act;
-  /** null = varies (Hollowed soldier mirrors the fallen colonist). */
+  /** null = not applicable or varies. */
   hp: number | null;
   shield: number | null;
   armor: number | null;

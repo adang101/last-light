@@ -24,13 +24,13 @@ describe('i18n', () => {
 
   it('substitutes placeholder names from the table', () => {
     expect(t('ui.title.tagline')).toBe(
-      `The last colony on ${tables.en['name.cinder']} stands against the ${tables.en['name.vael']}.`,
+      `Grow on ${tables.en['name.cinder']}. Stay quiet. The Pale are listening.`,
     );
-    expect(t('class.engineer.role')).toContain('Vael');
+    expect(t('class.engineer.role')).toContain(tables.en['name.vael']);
   });
 
   it('caller variables are applied', () => {
-    expect(t('ui.title.version', { count: 2, enemies: 2, weapons: 2 })).toContain('Last Light');
+    expect(t('ui.title.version', { count: 2, enemies: 2, weapons: 2 })).toContain('Ashes of Eden');
   });
 
   it('switches locale at runtime and notifies subscribers', () => {
@@ -57,7 +57,7 @@ describe('i18n', () => {
 
   it('placeholder names stay unmodified in the pseudo-locale', () => {
     setLocale('en-XA');
-    expect(t('ui.title.tagline')).toContain('Cinder');
+    expect(t('ui.title.tagline')).toContain(tables.en['name.cinder']);
   });
 
   it('warns loudly and returns the key when missing', () => {

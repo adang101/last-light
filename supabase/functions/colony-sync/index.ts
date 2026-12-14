@@ -2,7 +2,7 @@
 // colony, runs the shared rules (bundled into ../_shared/colony.js) and stores the result.
 // All logic lives in processSync; this file only does I/O.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { SyncError, parseSyncRequest, processSync } from '../_shared/colony.js';
+import { SyncError, listSlots, parseColonyRequest, processSync } from '../_shared/colony.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -30,10 +30,29 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (authError || !auth.user) return json({ error: 'not signed in' }, 401);
     const userId = auth.user.id;
 
-    const request = parseSyncRequest(await req.json().catch(() => null));
+    const request = parseColonyRequest(await req.json().catch(() => null));
     const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
       auth: { persistSession: false },
     });
+    if (request.op === 'list') {
+      const { data: rows, error } = await db
+        .from('colonies')
+        .select('slot, state, minute, seq, version, updated_at')
+        .eq('user_id', userId);
+      if (error) throw error;
+      const bySlot = new Map();
+      for (const r of rows ?? []) bySlot.set(r.slot, { ...r, updatedMs: Date.parse(r.updated_at) });
+      return json(listSlots(bySlot, Date.now()));
+    }
+    if (request.op === 'delete') {
+      const { error } = await db
+        .from('colonies')
+        .delete()
+        .eq('user_id', userId)
+        .eq('slot', request.slot);
+      if (error) throw error;
+      return json({ deleted: true, slot: request.slot });
+    }
     const { data: stored, error: readError } = await db
       .from('colonies')
       .select('state, minute, seq, version, updated_at')
