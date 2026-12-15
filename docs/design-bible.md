@@ -1,15 +1,15 @@
 # Ashes of Eden: Game Design Bible
 
-Dec 14, 2026 · @Alvin
+Dec 15, 2026 · @Alvin
 
 ## Premise, tone and pillars
 
-***Ashes of Eden*** is a sci-fi survival strategy game for the browser, on desktop and phone. Four games in one, all sharing one clock:
+***Ashes of Eden*** is a sci-fi survival strategy game for the browser, on desktop and phone. It has four modes built on one foundation (see Cohesion: four modes, one game):
 
-- **The ship:** humanity's last flagship, run like a Fallout Shelter vault.
-- **The planet:** a living world claimed hex by hex, like a game of Civilization.
-- **The battles:** XCOM-style turn-based squad fights.
-- **Orbit:** real-time-with-pause ship combat in the FTL style.
+- **The ship:** humanity's last flagship, run like a Fallout Shelter vault. This is home, and where orbital threats are fought, room by room.
+- **The planet:** a living world claimed hex by hex on a territory board, in the spirit of Civilization.
+- **Missions:** squads sent out across the board, auto-resolved or played by hand.
+- **The battles:** XCOM-style turn-based squad fights, always optional.
 
 Every acre you claim makes you a little louder, and something out in the dark is listening.
 
@@ -40,17 +40,44 @@ The target world, which the crew name **Eden**, is alive, and it is guarded. **T
 - XCOM's tension of losing named people.
 - Fallout Shelter's warm, busy life inside the vault.
 - Civilization's pull of "one more hex".
-- The pause-and-plan panic of a ship fight.
+- The scramble of a hull breach, with crew dragged from their posts to hold a deck.
 
 Victories are small, costly and quiet.
 
 **Design pillars**
 
-1. **Every success makes you louder.** Expansion, orbital drops, industry and research breakthroughs raise your **Signature**, which the Pale hear. Growth also raises your **Footprint**, which the Aegis answers. Growth is a bet, and staying hidden is a strategy you build for.
+1. **Every success makes you louder.** Growth raises your **Footprint**, which the Aegis answers. From Act II, expansion, orbital drops, industry and research breakthroughs also raise your **Signature**, which the Pale hear. Growth is a bet, and staying hidden is a strategy you build for.
 2. **Named people matter.** Colonists and soldiers have faces, traits and histories. Losing a veteran should hurt in a three-minute session.
 3. **The ship is home; Eden is the future.** Everyone lives aboard the *Ember* at first. Eden gives what the ship cannot: food, ore, precursor technology and room for 40,000 people. Every system pulls the player downward toward the planet, and every step down is a risk.
 4. **Two enemies, two different rules.** The Aegis punishes what you hold. The Pale hunt what you emit. The player can play loud and strong, or quiet and spread, but never both at once.
 5. **Short sessions, long arcs.** Meaningful play in 3 minutes; strategic play across weeks.
+
+## Cohesion: four modes, one game
+
+The game borrows from four genres. They hold together only if they read as one game with one set of rules, so every mode hangs off the vault and shares the same foundations.
+
+**The vault is home.** The *Ember* is where every session starts and ends. The report opens there, colonists live there, and orbital threats are fought there, inside the cutaway.
+
+**The other modes hang off it.**
+
+| Mode | Its question | Reached from |
+| --- | --- | --- |
+| The *Ember* (vault) | How well is the ship run? | Home |
+| Eden (territory board) | Where are you, and what does it cost in Aegis attention? | The Eden tab, or the Bridge |
+| Missions | How hard do you push? | A hex on the board |
+| Tactical battles | Can you do better than the odds? Always optional | A mission played by hand |
+
+**Shared foundations.** These are rules, and every system in this document follows them.
+
+1. **One population.** The same people are crew, colonists and soldiers. A colonist is in exactly one place: a room aboard, an improvement or a settlement on Eden, the shuttle, the soldier roster, a squad in the field, or the Medbay. Sending a medic to Eden empties a Medbay post; drafting a farmer into the roster takes them out of Hydroponics. In code, `isAboard` decides who can work, fight or answer an incident on the ship.
+2. **One set of resources.** Rations, Alloys, Data and Cryo-stock, plus Precursor salvage once nodes are captured, are used everywhere. There is no per-mode currency: shuttle fuel, repairs, transport upgrades and settlements are all paid in Alloys. Power is the vault's running balance, not a stock, and Charge is the Weapons Deck's stored shots, like any room's tray.
+3. **One clock.** Time is real time, owned by the server, and everything runs on it while the player is away. The only thing that ever pauses is a hand-played battle: its turns do not run on the clock, and its mission waits at the moment of contact until the battle ends. The vault, Eden and every other timer keep running.
+4. **One threat dial at a time.** In Act I the player sees only the **Aegis Alert**. Signature and the Pale's Detection arrive at the start of Act II, when the Pale are first heard, so each act teaches one pressure at a time.
+5. **One interaction grammar.** Tap a thing and a sheet opens. Every action on the sheet shows its cost, and an action that cannot be taken says why. A room, a hex, a settlement, a soldier, a mission and an incident all work this way.
+
+**Online and offline.** "Online" means the game is open or was open in the last 30 minutes. Some choices only exist online (shuttle run orders, answering an incident by hand, mid-mission events). Everything else resolves offline by the same seeded rules. One promise holds everywhere: **nobody dies to something they could not answer.** Offline shuttle losses, offline incidents and offline counterattacks injure people instead of killing them. A mission the player launched resolves by its own odds whenever it lands, because launching it was the choice.
+
+**Design test.** A typical session touches at most two modes. A check-in is the vault alone. A planning session is the vault and Eden (a mission briefing is a sheet on the board, so launching one counts as Eden). A fight is the vault and a battle, opened from the "Squad in contact" notification. A feature that needs three modes in one ordinary session is redesigned.
 
 ## World, the enemies and the crew
 
@@ -67,13 +94,13 @@ Both scars are ten thousand years old, and the campaign reveals what made them.
 - **They listen.** They sweep neighbouring systems for signatures of intelligent life, because an active civilization means a rich, viable ecosystem worth harvesting. Power grids, comms traffic and industrial emissions read to them as beacons.
 - **Their motive is not faith or hatred.** It is cold, industrial resource stripping.
 - **"Beyond the Pale"** is the soldiers' slang for harvested space, where nothing lives any more.
-- **Where they appear.** In the first four acts the Pale are only seen in orbit: whisper probes, then shade cutters, then the harvest itself. In Act V they land.
+- **Where they appear.** The first Pale sweep is heard at the start of Act II. Until Act V they are only met overhead and at the *Ember*'s hull: whisper probes latching on, then shade cutters and lampreys, then the harvest itself. In Act V they land.
 
 **The Aegis (the frontier opponent).** The automated defense network built by **the Precursors**, the civilization that lived on Eden and died out ten thousand years ago. The Aegis is made of drones, constructs, fortified Foundries that build more constructs, and orbital Vigil platforms.
 
 - It is hostile to every intruder and does not negotiate, so the enemy stays clear and readable: there are no alien politics, only machines to outfight, hack and take apart.
 - **It scales.** The Aegis was built to answer a threat in proportion to its size. A small landing party draws patrols; a growing colony draws a war. As the player's **Footprint** grows (hexes held, settlements, captured nodes, military strength), the Aegis Alert rises, and counterattacks come more often, in greater numbers and with heavier units. See The Signal and the Aegis Alert.
-- **It hates noise.** A Signature spike in an Aegis region raises the local Alert for a day.
+- **It hates noise.** From Act II, a Signature spike in an Aegis region raises the local Alert for a day.
 - **Its vaults hold the technology humanity needs:** shields, energy weapons, dampening fields and the augments that make Sparks.
 
 | Aegis tier | Units | Role | Counter |
@@ -82,7 +109,7 @@ Both scars are ten thousand years old, and the campaign reveals what made them.
 | 2 | Sentinels, Lancers, Stalkers | Shielded garrison infantry, marksmen, cloaked hunters | Shield-breakers, flanking, pulse sensors |
 | 3 | Bulwarks, Breakers, Skiffs | Heavy constructs, siege walkers, dropships | Anti-armor, explosives, Engineers |
 | 4 | Castellans | Command nodes that coordinate the network and call reinforcements | Marksmen, hacking, Sabotage missions |
-| Structures | Foundries, pylons, Vigils | Build units, project control, guard orbit | Sabotage missions and orbital strikes |
+| Structures | Foundries, pylons, Vigils | Build units, project control, guard orbit and lance the *Ember* | Sabotage missions, orbital strikes, Uplink captures |
 
 **The United Terra Space Corps (UTSC).** Humanity's unified military and the *Ember*'s chain of command. The crew wear UTSC rank; the soldiers are UTSC Marines. The orbital assault arm are the Cinders, and the augmented few are the Sparks.
 
@@ -96,49 +123,50 @@ Both scars are ten thousand years old, and the campaign reveals what made them.
 
 ## Systems at a glance
 
-| Layer | Plays like | Where | What you do |
+| Mode | Plays like | Where | What you do |
 | --- | --- | --- | --- |
-| The *Ember* | A Fallout Shelter vault | Orbit | Wake colonists, build and staff rooms, make power, data, gear and soldiers, heal, research |
-| Eden | A Civilization hex map | The planet | Found settlements, work and improve hexes, capture Aegis nodes, garrison borders |
-| Ground battles | XCOM | Eden's surface | Clear Aegis sites, capture nodes, sabotage Foundries, defend settlements |
-| Orbital encounters | FTL-style ship combat | Orbit | Stop Pale whisper probes before they jump, break Aegis Vigils, survive the harvest |
+| The *Ember* | A Fallout Shelter vault | Orbit | Wake colonists, build and staff rooms, make power, data, gear and soldiers, heal, research; fight off incidents (boarders, Vigil lances, probes) by dragging crew into the room |
+| Eden | A territory board in the spirit of Civilization | The planet | Found settlements, grow held land one improvement at a time, crew improvements, capture Aegis nodes, garrison the edges |
+| Missions | Squad operations on the board | Eden's surface | Scout, gather, capture, sabotage, assault and defend; every mission can be auto-resolved, and scouting improves the odds |
+| Tactical battles | XCOM | Large generated maps of Eden's surface | Play any mission by hand, turn by turn, for better results than the odds |
 
-Two meters tie it together:
+All four share one population, one set of resources and one clock (see Cohesion: four modes, one game).
 
-- **Signature:** how loud you are. Its overflow builds **Detection**, which brings the Pale.
-- **Footprint:** how big you are. It sets the **Aegis Alert**, which brings counterattacks.
+Two meters tie it together, introduced one act at a time:
+
+- **Footprint** (from the start): how big you are. It sets the **Aegis Alert**, which brings counterattacks on the ground and incidents aboard.
+- **Signature** (from Act II): how loud you are. Its overflow builds **Detection**, which brings the Pale.
 
 ## Core loop and how a session plays
 
 The game runs in **real time with offline progress**, like Fallout Shelter: timers keep ticking while you are away, and you return to a report of what happened. The player is the commander of the *Ember* and the colony, and never controls one character directly outside battle.
 
-**How the layers feed each other**
+**How the modes feed each other**
 
-1. **The *Ember* makes people and power.** Colonists are woken from cryo. Rooms make Power, Data, Rations and Alloys, train and heal soldiers, and fabricate gear.
-2. **Eden makes what the ship cannot.** Settlements work hexes for far more Rations and Alloys than the ship can make, plus Precursor salvage from captured Aegis nodes and room for people to live.
-3. **The Shuttle Bay is the bridge.** Every 3 hours the shuttle carries the surface's stockpile up to the ship and carries colonists and supplies down. How much it carries depends on the Shuttle Bay's tier and crew, so the vault and the hex map are always tied together. Every run risks interception by Aegis orbital defense drones, and transports can be upgraded to survive them (see The shuttle run).
-4. **Soldiers live aboard and fight below.** Squads drop by dropship into a hex, or as Cinders by orbital pod into any hex not covered by an Aegis Vigil.
-5. **Growth has two prices.** Every settlement, hex and node adds to your Footprint, which raises the Aegis Alert and its counterattacks. Every launch, drop, reactor and breakthrough adds to your Signature, which the Pale can hear.
-6. **The answer is built, not given.** Dampeners, captured sensor nodes and running the *Ember* dark keep you quiet. Garrisons, walls and well-placed settlements keep you strong. You cannot max both.
+1. **The *Ember* makes people and power.** Colonists are woken from cryo. Rooms make Power, Data, Rations and Alloys, train and heal soldiers, fabricate gear, and defend the ship.
+2. **Eden makes what the ship cannot.** Settlements crew improvements for far more Rations and Alloys than the ship can make, plus Precursor salvage from captured Aegis nodes and room for people to live. Every hex of held land is also Footprint.
+3. **The Shuttle Bay is the bridge.** Every 3 hours the shuttle carries the surface's stockpile up to the ship and carries colonists and supplies down, so the vault and the board are always tied together. Every run risks interception by Aegis drones; transports can be upgraded, and an online player can pick a run order to shift the odds (see The shuttle run).
+4. **Soldiers come from the crew.** A soldier is a colonist on the roster: they live aboard, can answer incidents, and fight below. Squads travel to a hex by dropship, or as Cinders by orbital pod into any hex not covered by an Aegis Vigil.
+5. **Growth has a price.** Every settlement, hex and node adds to your Footprint, which raises the Aegis Alert: more counterattacks on the ground and more lances and boarders against the *Ember*. From Act II, every launch, drop, reactor and breakthrough also adds to your Signature, which the Pale can hear.
+6. **The answer is built, not given.** Garrisons, walls, defensive rooms and well-placed settlements keep you strong. From Act II, dampeners, captured sensor nodes and running the *Ember* dark keep you quiet. You cannot max both.
 
-**Micro loop (30 seconds to 3 minutes).** Open the game and read the report. Collect the vault's trays, tap idle colonists into rooms, answer one or two events, queue a build, glance at Signature and the Aegis Alert, close the game.
+**Micro loop (30 seconds to 3 minutes).** Open the game in the vault and read the report. Collect the trays, tap idle colonists into rooms, answer an incident or one or two events, set the next shuttle run's order, queue a build, glance at the Aegis Alert (and, from Act II, Signature), close the game.
 
-**Meso loop (daily).** Choose research, send a squad, place an improvement on Eden, staff the ship's stations, rebalance dampening against growth, repair what the last counterattack broke.
+**Meso loop (daily).** Choose research, send a squad, place an improvement on the edge of held land, staff the defensive rooms, rebalance growth against the Alert, repair what the last counterattack or lance broke.
 
-**Macro loop (weekly).** Push the frontier: scout, assault an Aegis site, capture its node, found or grow a settlement on the cleared land, then hold it through the Aegis's answer and keep the Signature spike from reaching the Pale.
+**Macro loop (weekly).** Push the frontier: scout, assault an Aegis site, capture its node, grow held land toward it one improvement at a time, then hold it through the Aegis's answer (and, from Act II, keep the Signature spike from reaching the Pale).
 
-**Active play.** Big missions can be played by hand as turn-based fights or auto-resolved with worse results. Orbital encounters can be flown by hand or left to Wren. These are the skill ceiling and keep the player from being just a timer clicker.
+**Active play.** Any mission can be played by hand as a turn-based fight or auto-resolved at slightly lower rewards. Incidents can be answered by hand while online, by dragging crew into the room, or left to the crew already there. These are the skill ceiling and keep the player from being just a timer clicker, but none of them is ever required.
 
 ## Perspective, camera and controls
 
-The player is the commander and never controls one character directly. The game uses four views, each built for one job, and every action works with one finger or a mouse.
+The player is the commander and never controls one character directly. The game uses three views, each built for one job, and every action works with one finger or a mouse. Missions have no view of their own: they are sheets on the Eden board.
 
 | View | Used for | Camera |
 | --- | --- | --- |
-| The *Ember* (vault) | Building rooms, assigning colonists, incidents, boarders | Side-on cutaway of the ship's decks with a slight 3/4 tilt; drag to pan, 3 zoom levels |
-| Eden (hex map) | Settlements, improvements, borders, missions, nodes, the Signal and the Alert | Top-down hex map of Eden shown as a holographic war table; zoom from region to continent |
+| The *Ember* (vault) | Building rooms, assigning colonists, incidents (fires, lance hits, boarders, probes), ship status | Side-on cutaway of the ship's decks with a slight 3/4 tilt; drag to pan, 3 zoom levels |
+| Eden (territory board) | Settlements, held land, improvements, missions, nodes, the Alert (and from Act II the Signal) | Top-down hex map of Eden shown as a holographic war table; zoom from region to continent |
 | Tactical battle | Hand-played fights | Isometric 3/4 view, 4 fixed rotation angles, 2 zoom levels |
-| Orbit | Orbital encounters, ship systems | Side-on view of the *Ember*, Eden's moon, Aegis Vigils and incoming Pale probes and ships; pausable real-time combat |
 
 **Controls**
 
@@ -149,7 +177,8 @@ The player is the commander and never controls one character directly. The game 
 | Zoom | Pinch | Scroll wheel |
 | Context menu | Long-press | Right click |
 | Assign colonist | Drag onto a room, or tap colonist then tap room | Drag, or click then click |
-| Switch view | Bottom tab bar | Keys 1 to 5 |
+| Answer an incident | Drag crew into the room, or tap the room then tap Send crew | Drag, or click then click |
+| Switch view | Bottom tab bar | Keys 1 to 4 |
 | Back or close | Swipe down, or back button | Esc |
 | Battle: move | Tap soldier, tap tile, tap Confirm | Click soldier, click tile, click again |
 | Battle: ability | Tap ability, tap target, tap Confirm | Hotkeys 1 to 6 |
@@ -165,42 +194,47 @@ The player is the commander and never controls one character directly. The game 
 
 ## Screens, UI and onboarding
 
-Five tabs hold the whole game: **Ship, Eden, Squads, Research and Orbit**. The Ship tab (the vault) is home. On phones they sit in a bottom tab bar; on desktop they become a left rail, and detail opens in side panels instead of full-screen sheets.
+Four tabs hold the whole game: **Ship, Eden, Squads and Research**. The Ship tab (the vault) is home, and every session opens and closes there. On phones the tabs sit in a bottom tab bar; on desktop they become a left rail, and detail opens in side panels instead of full-screen sheets.
 
-A top bar is always visible with resource counts, the Signature meter (with Detection under it), the Aegis Alert, a notification bell and the store. A **Wren button** opens the advisor: hints, the Codex and the current objectives.
+A top bar is always visible with resource counts, the Aegis Alert, a notification bell and the store. From Act II it also shows the Signature meter, with Detection under it. A **Wren button** opens the advisor: hints, the Codex and the current objectives.
+
+**One grammar.** Every screen below follows the interaction grammar of the Cohesion section: tap a thing, a sheet opens, and every action on it shows its cost, or the reason it cannot be taken.
 
 | Screen | What it shows | Reached from |
 | --- | --- | --- |
-| Vault | The *Ember*'s decks, rooms, colonists, Build button, event bubbles | Ship tab (home) |
-| Eden | Hexes, settlements, improvements, nodes, garrisons, squads in transit, Signature and Alert overlays, mission launcher | Eden tab |
-| Settlement | Population, worked hexes, stockpile, next shuttle run, improvements | Tap a settlement |
-| Mission briefing | Intel, modifiers, success odds bar, doctrine, support, Launch | Tap a hex |
+| Vault | The *Ember*'s decks, rooms, colonists, Build button, event bubbles, incidents in progress | Ship tab (home) |
+| Room sheet | Crew, output, tier, integrity, Upgrade, Move, Demolish, Repair; during an incident, its strength, the crew answering and Send crew | Tap a room |
+| Ship status | Defensive rooms and their readiness, Weapons Deck Charge, running dark and hiding (from Act III) | Tap the Bridge |
+| Eden | Hexes, settlements, held land, improvements, nodes, garrisons, squads in transit, the shuttle strip, the Alert overlay (Signature overlay from Act II), mission launcher | Eden tab |
+| Settlement | Population, held land, crewed improvements and their crew priority, stockpile, housing, next shuttle run | Tap a settlement |
+| Hex sheet | Terrain, yields, owner, intel, and the actions open here (build, found, launch a mission) | Tap a hex |
+| Mission briefing | Intel level, modifiers, success odds bar with its breakdown, doctrine, support, Manual or Auto, Launch | Launch a mission from a hex |
 | Squads | Roster, squad presets, readiness | Squads tab |
 | Soldier sheet | Class tree, rank, gear, traits, bonds, history, appearance | Tap any soldier |
 | Research | Four trees, queue, costs | Research tab |
-| Orbit | Ship systems and levels, Charge, fuel, orbit position, running dark | Orbit tab |
-| Orbital encounter | Ship and enemy systems, power bars, crew stations, pause | A probe, Vigil or ship arrives |
 | Battle HUD | Tile grid, ability bar, hit %, turn counter, objective | Launching a manual mission |
 | After-action report | Outcome, XP, loot, casualties, story beat | A mission returns |
-| Report | What happened aboard and on Eden while you were away | Opening the game after 10 minutes or more |
+| Report | What happened aboard and on Eden while you were away, incidents included | Opening the game after 10 minutes or more |
 | Memorial Wall | Every fallen colonist, with cause and date | The Chapel aboard |
 | Codex | Archive fragments, enemy files, Wren's logs | Wren button |
 | Store | Cryo-stock, opt-in ad rewards, cosmetics | Top bar |
+
+The shuttle has no screen of its own: the shuttle strip on the Eden board and the Shuttle Bay's room sheet show the next run, its cargo, its odds and the run order.
 
 **Unit overlays in battle.** Keep them minimal so the board stays clean. Each unit has one compact health strip directly above its head: thin pips, blue for the squad, red for the Aegis, with a small shield segment when shielded. Class letters and names appear only for the selected or hovered unit and in the bottom panel, not over every unit. Status icons (overwatch, hunker, bleeding) are small single glyphs beside the strip. Overlays never stack into a tower over a crowd: when units are adjacent, strips stay small and do not overlap.
 
 **Onboarding: the first 30 minutes.** Each step teaches one thing, and nothing is locked behind reading text.
 
-1. **Prologue, The Last Burn (5 min):** the *Ember* arrives under a Vigil's fire; pause, route power and pick which module to save. Teaches pausing, tapping and choices.
+1. **Prologue, The Last Burn (5 min):** the *Ember* arrives under a Vigil's fire. Its lances strike three rooms at once and start fires; drag crew into one room to save it, and watch the others go dark. Teaches tapping, dragging and the first incident.
 2. **First room (3 min):** restore Hydroponics and drag in three colonists. Teaches building and assignment.
 3. **Power (2 min):** the lights flicker; build a Reactor. Teaches resources and upkeep.
-4. **First Light (8 min):** a scripted three-soldier battle against Motes at the landing hex. Teaches move, shoot, cover and overwatch.
-5. **Landfall (3 min):** found the Landfall Base and work its first hexes. Teaches the hex map, borders and the shuttle.
-6. **Eyes Out (5 min):** send a scout across the map, with the timer shortened to one minute. Teaches missions and timers.
+4. **First Light (8 min):** a scripted three-soldier battle against Motes at the landing hex. Teaches move, shoot, cover and overwatch, and that every battle can also be auto-resolved.
+5. **Landfall (3 min):** found the Landfall Base, send colonists down on the shuttle, and build a Farm on its land. Teaches held land, crewing improvements and the shuttle.
+6. **Eyes Out (5 min):** send a scout across the board, with the timer shortened to one minute. Teaches missions, timers and how intel raises the odds.
 7. **First research (2 min):** pick a Doctrine or Life Sciences node. Teaches research and the officers' briefings.
 8. **Free play:** Act I objectives appear in the Wren panel.
 
-Later systems (Signature, the Aegis Alert, dampening, orbital encounters) are taught by a short Wren prompt the first time each one matters. XCOM veterans can skip the battle tutorial, and every tutorial can be replayed from the Codex.
+Later systems are taught by a short Wren prompt the first time each one matters: the Aegis Alert and counterattacks in Act I, Signature, Detection and dampening at the start of Act II, running dark in Act III. XCOM veterans can skip the battle tutorial, and every tutorial can be replayed from the Codex.
 
 ## The *Ember*: the vault
 
@@ -214,27 +248,34 @@ The UTSC *Ember in the Dark* is home. It sits in orbit over Eden, and at first e
 | Power | Reactors aboard; Aegis power relays on Eden | Every room; shortages stop production |
 | Alloys | The Salvage Bay aboard; mines on Eden | Rooms, improvements, armor, weapons |
 | Data | Labs aboard; scouting and ruins on Eden | Research |
-| Precursor salvage | Captured Aegis nodes, Aegis wrecks, missions | Precursor research, Spark augments, advanced gear |
+| Precursor salvage | Captured Aegis nodes, Aegis wrecks, defeated boarders, missions | Precursor research, Spark augments, advanced gear |
 | Cryo-stock | The Cryo Bay, 5 free a day; store and ads | Waking colonists, speed-ups |
+
+These are the only resources, aboard and on Eden alike (see Cohesion). Power is a running balance rather than a stock.
 
 **Colonists.** Each has a name, age, three traits (for example *Steady Hands*, *Haunted*, *Born Farmer*), skills in Engineering, Combat, Medicine, Agriculture and Command, and a morale meter.
 
-- Assign them to rooms aboard, to hexes on Eden, or to the barracks roster; the better the fit, the better the output.
+- Assign them to rooms aboard, to a settlement on Eden (where it crews improvements), or to the soldier roster; the better the fit, the better the output. It is one population: a colonist is in one place at a time.
 - Moving between the ship and Eden takes one shuttle trip.
+- Injured colonists, from battles, incidents or a downed shuttle, recover in the Medbay and do no work until healed.
 - Soldiers who survive gain ranks and scars. The fallen are added to the **Memorial Wall** in the ship's chapel. Honouring them lifts morale; wasting lives costs the officers' trust.
 
 **The ship's shape.** The *Ember* was damaged on arrival, so most of its decks start sealed.
 
-- **The hull ring:** a row along the top where the docking and launch rooms sit (Shuttle Bay, Drop Bay). It is the first place hit by boarders, fires and hull breaches.
+- **The hull ring:** a row along the top where the docking, launch and point-defense rooms sit (Shuttle Bay, Drop Bay, Point Defense). It is the first place hit by boarders, lances and hull breaches.
 - **Decks below:** up to six of them, each 10 cells wide. Two are open at the start.
 - **Restoring a deck:** seal it, pressurize it and clear the wreckage, for Alloys and time, much like digging a new layer in a vault. Deeper decks are safer from boarders and breaches, but each room there draws 1 extra Power.
 
-**Incidents.** Fallout Shelter's hazards, ship-flavoured, answered by tapping the room:
+**Incidents.** Fallout Shelter's hazards, ship-flavoured, and the way every orbital threat is fought. They play inside the cutaway: the room flashes, and the player drags crew in to fight or repair.
 
-- **Fires** in a room.
-- **Hull breaches** on the hull ring.
+- **Fires** in a room, from an overclock, a power surge, a lance hit or boarders.
+- **Hull breaches** where a lance or a boarding craft cuts through.
 - **Power surges** in the Reactor.
-- **Boarders:** Pale lampreys from Act IV, fought off by the room's own crew or by a squad.
+- **Boarders:** Aegis Skiff boarding parties as the Alert rises, Pale lampreys from Act IV.
+- **Vigil lances:** a beam from an Aegis Vigil overhead hits a room.
+- **Whisper probes** (from Act III) that latch onto the hull and listen.
+
+The full rules (triggers, damage, spread, injury and death, and the defensive rooms) are in Ship defense: vault incidents.
 
 **Production priorities.** The player sets ship-wide priorities (Food, Industry, War, Science, Quiet). Each shifts what idle colonists drift toward. *Quiet* sends them to dampening and low-power work, so the priority dial also controls Signature.
 
@@ -281,7 +322,7 @@ Costs are in Alloys (A) and Precursor salvage (S); effects show tier 1 / 2 / 3.
 
 | Room | Family | Cells | Unlock | Cost | Effect by tier |
 | --- | --- | --- | --- | --- | --- |
-| Bridge | Command | 3 | Start, fixed | None | Squad slots 1 / 2 / 3; the Helm station in orbital combat |
+| Bridge | Command | 3 | Start, fixed | None | Squad slots 1 / 2 / 3; opens the Eden board and Ship status; its crew's Command lifts incident response ship-wide (see Ship defense: vault incidents) |
 | Quarters | Habitat | 1–3 | Start | 100 A | Beds 8 / 12 / 16 per cell |
 | Mess Hall | Habitat | 2 | Start | 150 A | Ship morale +5 / +10 / +15 |
 | Medbay | Habitat | 1–3 | Start | 200 A | Heals 1 / 2 / 3 wounded at once; speed +0 / 25 / 50% |
@@ -298,16 +339,17 @@ Costs are in Alloys (A) and Precursor salvage (S); effects show tier 1 / 2 / 3.
 | Construct Workshop | Science | 1 | Act I | 150 A | Teardowns of Aegis wrecks unlock enemy files and +10% damage against that unit |
 | Precursor Vault | Science | 2 | Act II | 400 A + 50 S | Unlocks Precursor research; small chance of a reactivation incident |
 | Barracks | Military | 2 | Start | 150 A | Roster cap +8 / 16 / 24; fatigue recovery +25 / 50 / 100% |
-| Armory | Military | 2 | Act I | 200 A | Attachment slots 1 / 2 / 3; Mk II and Mk III crafting |
+| Armory | Military | 2 | Act I | 200 A | Attachment slots 1 / 2 / 3; Mk II and Mk III crafting; arms 4 / 8 / 12 crew, who fight boarders at 1.5 times their Combat |
 | Training Range | Military | 2 | Act I | 200 A | 10 / 20 / 30 XP per hour to assigned soldiers, up to Sergeant |
 | Hangar | Military | 2 | Act II | 350 A | Holds 2 / 4 / 6 vehicles and drones; repairs them |
 | Spark Forge | Military | 3 | Act III | 600 A + 100 S | Augments 1 / 2 / 3 Sparks at a time |
 | Shuttle Bay | Hull ring | 2 | Start, fixed | None | Carries 300 / 800 / 2,000 of each surface resource per 3-hour run; Signature +1 per run; repairs and upgrades the shuttle |
 | Drop Bay | Hull ring | 2 | Act II | 400 A | Cinder drops: 1 / 2 / 3 a day |
-| Sensor Suite | Hull ring | 1 | Act I | 150 A | Early warning of counterattacks and probes +10 / 20 / 30 min; the Sensors station |
-| Shield Deck | Ship systems | 2 | Act II | 300 A | Shield layers in orbital combat; the Shields station |
-| Weapons Deck | Ship systems | 2 | Act II | 300 A | Rail cannon and volley pods; the Weapons station |
-| Dampener Core | Ship systems | 2 | Act I | 250 A | Signature −3 / −6 / −10 when staffed by Engineers; half with others |
+| Point Defense | Hull ring | 1–2 | Act I | 200 A | Stops 20 / 35 / 50% of incoming boarding craft, probes and swarms before they reach the hull, at full crew (Combat); Covering fire for the shuttle |
+| Sensor Suite | Hull ring | 1 | Act I | 150 A | Early warning of counterattacks and incidents +10 / 20 / 30 min |
+| Shield Array | Ship systems | 2 | Act I | 300 A | Holds 1 / 2 / 3 shield charges; each blocks one lance hit and recharges in 4 hours while staffed (Engineering); lampreys cannot latch while a charge is up |
+| Weapons Deck | Ship systems | 2 | Act II | 300 A | Stores 3 / 4 / 5 Charge for orbital strikes, refilling 1 every 6 hours while staffed |
+| Dampener Core | Ship systems | 2 | Act II | 250 A | Signature −3 / −6 / −10 when staffed by Engineers; half with others |
 | Comms Array | Ship systems | 1 | Act I | 200 A | Mid-mission events 5 min earlier; Signature +2 unless set to tight-beam |
 
 **Build and upgrade rules**
@@ -317,11 +359,13 @@ Costs are in Alloys (A) and Precursor salvage (S); effects show tier 1 / 2 / 3.
 - Tier 3 costs 6 times the base cost plus 20 S, takes 8 hours, and needs its research node.
 - Every room cell draws 3 Power per hour. A power shortage shuts rooms down from the lowest priority up.
 
-## Eden: the hex frontier
+## Eden: the territory board
 
-The planet is played like a game of Civilization, in real time with offline progress. Eden is a hex map; the player founds settlements, works and improves the hexes around them, pushes borders outward, and captures the Aegis's precursor nodes. Everything starts fogged.
+The planet is a territory board in the spirit of Civilization, played in real time with offline progress. Eden is a hex map; the player founds settlements, grows the land they hold one improvement at a time, crews those improvements, and captures the Aegis's precursor nodes. The board answers one question: where are you, and what does it cost in Aegis attention? Everything starts fogged.
 
-**Terrain.** Every hex has a terrain with base yields per hour when worked, and a movement cost for squads travelling the map.
+**Why a territory board and not a full 4X.** The first rules (built in M3b1) had borders that grew with population and age, and a settlement that worked one chosen hex per 2 colonists. That asked the player to pick worked tiles, a second staffing system unlike the vault's, and it let land grow on its own. The territory board replaces both: there is no worked-tile picking, improvements are staffed exactly like vault rooms, and land only grows when the player decides to build on its edge, so every new hex of Footprint is a visible, deliberate choice.
+
+**Terrain.** Every hex has a terrain with base yields per hour, earned when the hex is a settlement centre or carries a crewed improvement, and a movement cost for squads travelling the map.
 
 | Terrain | Rations | Alloys | Other | Notes |
 | --- | --- | --- | --- | --- |
@@ -333,78 +377,103 @@ The planet is played like a game of Civilization, in real time with offline prog
 | Ash plain | 0 | 0 | | Harvested ground; nothing grows until Life Sciences restores it |
 | Coast and shallows | 20 | 5 | Salvage +5 | The Drowned Coast |
 
-**Settlements.** The surface's cities.
+**Held land.** A hex is held when it is any of these:
 
-- **Founding:** the first is the **Landfall Base**, founded in chapter 1. Later settlements are founded by sending a settler team down (10 colonists and 300 Alloys) to a cleared hex at least 3 hexes from another settlement.
-- **Borders:** a settlement's border starts at radius 1 (7 hexes) and grows to 2 and then 3 as its population and age grow.
-- **Working hexes:** a settlement can work one hex inside its border per 2 colonists living there. Worked hexes yield their terrain, improvement and node output, which goes into the settlement's stockpile. The shuttle carries the stockpile up to the *Ember*.
-- **Housing:** each settlement holds 12 colonists, raised by Habitat improvements to 30. Moving people down is the long game: endings and late research count the share of the 40,000 sleepers who live on Eden.
+- a settlement's centre, or one of the 6 hexes around it;
+- a hex with a finished improvement;
+- a captured Aegis node.
 
-**Improvements.** Built on worked hexes by colonists, for Alloys and time.
+Each held hex belongs to one settlement: the one whose centre is nearest, with ties going to the older settlement. A captured node far from any settlement is still held, and the board can grow from it. Held land is what the Aegis counts (Footprint), what it attacks (garrisons) and what the fog clears around.
 
-| Improvement | Where | Cost | Effect | Signature |
-| --- | --- | --- | --- | --- |
-| Farm | Grassland, river, coast | 80 A | Rations +30 | 0 |
-| Mine | Canyon, mountains, badlands | 120 A | Alloys +30 | +2 |
-| Habitat | Any, next to a settlement | 150 A | Housing +6 | +1 |
-| Road | Any | 20 A | Squad travel ×2; links settlements so they share a stockpile | 0 |
-| Landing Pad | Any | 200 A | Dropships land here; squad travel from the ship −50% to this region | +1 |
-| Turret Nest | Any | 150 A | Garrison +3; fires in defense battles | +1 |
-| Wall | Border hex | 60 A | Garrison +2; cover in defense battles | 0 |
-| Sensor Mast | Hills, mountains | 120 A | Reveals hexes within 3; counterattack warning +20 min | +1 |
-| Dampener Pylon | Any | 250 A + 20 S | Signature −2 in this hex and its 6 neighbours | −2 |
-| Dig Site | Ruin | 100 A | Data +15 and a chance of Precursor salvage | 0 |
+**Expanding.** The player may build an improvement on any revealed hex adjacent to held land, as long as it is not ash, not inside an Aegis zone, and its terrain suits the improvement. Finishing it adds the hex to the nearest settlement's land. This is the only way land grows: one hex at a time, on purpose, and each new hex adds Footprint.
 
-**Aegis nodes.** Precursor sites that the Aegis holds. Capturing one needs a Capture mission with an Engineer in the squad, and it is the main source of precursor technology.
+**Producing.**
+
+- **Improvements are like rooms.** A Farm, Mine, Dig Site or Turret Nest needs a crew of 2 colonists living in its settlement to work. A Habitat, Road, Landing Pad, Sensor Mast, Wall or Dampener Pylon needs no crew.
+- **Auto-crew.** Each settlement crews its improvements from its own colonists in a fixed priority: Farms, then Mines, then Dig Sites, then Turret Nests. While Rations are short (the settlement is Hungry, or the *Ember* holds less than 6 hours of its upkeep), Farms always come first. The player can reorder the priority on the settlement sheet; nobody is placed on a tile by hand.
+- **Output.** A crewed improvement yields its hex's terrain base plus the improvement's bonus. An uncrewed one yields nothing until crewed.
+- **The centre** yields its terrain base while the settlement has at least 1 colonist living there.
+- **Unimproved hexes.** An unimproved held hex yields nothing, but it still counts as held for Footprint and for defense.
+
+Output goes into the settlement's stockpile, and the shuttle carries it up to the *Ember*.
+
+**Settlements.** The surface's cities. These rules are kept exactly as M3b1 built them.
+
+- **Founding:** the first is the **Landfall Base**, founded free on the landing hex in chapter 1. A later settlement costs 300 Alloys and must sit on a revealed, clear hex (not ash, no feature, no improvement) at least 3 hexes from another settlement. It starts empty: its settler team is the colonists the player then sends down on the shuttle. M3 allows up to 3 settlements.
+- **Housing:** each settlement holds 12 colonists, plus 6 per Habitat, up to 30. Moving people down is the long game: endings and late research count the share of the 40,000 sleepers who live on Eden.
+- **Upkeep:** colonists on Eden eat 1 Ration an hour each from their settlement's stockpile. A settlement with no Rations is Hungry.
+- **Stockpile:** each surface resource gathers in the settlement's stockpile, up to 600 each.
+- **Shuttle reserve:** each run leaves every settlement 6 hours of its own Rations upkeep and carries the rest up.
+
+**Fog.** Hexes within 2 of held land are revealed, and so are hexes within 3 of a finished Sensor Mast. Scouting reveals more. A revealed hex never fogs again.
+
+**Improvements.** Built by colonists, for Alloys and time, on a held hex or on a revealed hex next to held land.
+
+| Improvement | Where | Cost | Crew | Effect when working | Signature |
+| --- | --- | --- | --- | --- | --- |
+| Farm | Grassland, river, coast | 80 A | 2 | Rations +30 | 0 |
+| Mine | Canyon, mountains, badlands | 120 A | 2 | Alloys +30 | +2 |
+| Dig Site | Ruin | 100 A | 2 | Data +15 and a chance of Precursor salvage | 0 |
+| Turret Nest | Any | 150 A | 2 | Garrison +3; fires in defense battles | +1 |
+| Habitat | Any, next to a settlement's centre | 150 A | None | Housing +6 | +1 |
+| Road | Any | 20 A | None | Squad travel ×2; links settlements so they share a stockpile | 0 |
+| Landing Pad | Any | 200 A | None | Dropships land here; squad travel from the ship −50% to this region; shuttle interception −5% | +1 |
+| Sensor Mast | Mountains | 120 A | None | Reveals hexes within 3; counterattack warning +20 min | +1 |
+| Wall | Edge of held land | 60 A | None | Garrison +2; cover in defense battles | 0 |
+| Dampener Pylon | Any | 250 A + 20 S | None | Signature −2 in this hex and its 6 neighbours (Act II) | −2 |
+
+Signature only counts from Act II (see The Signal and the Aegis Alert).
+
+**Aegis nodes.** Precursor sites that the Aegis holds. Capturing one needs a Capture mission with an Engineer in the squad, and it is the main source of precursor technology. A captured node is held land and needs no crew.
 
 | Node | When held | Signature | Footprint |
 | --- | --- | --- | --- |
 | Power relay | Power +60 to the *Ember* via a beamed link, and to the settlement | +1 | +3 |
 | Sensor dampener | Signature −4 in this hex and its 6 neighbours | −4 | +3 |
 | Fabrication vault | Precursor salvage +10 per hour; a blueprint on capture | +3 | +4 |
-| Uplink | Disables the Vigil over this region (see orbit) | 0 | +5 |
+| Uplink | Silences the Vigil over this region (see Ship defense: vault incidents) | 0 | +5 |
 | Ruin | A one-time lore file and Data; then a Dig Site can be built | 0 | 0 |
 
 **Aegis structures.** Enemy sites that the player destroys rather than captures.
 
-- **Foundries** build one Aegis unit every 6 hours (faster at high Alert) and project an **Aegis zone** 2 hexes around them, where counterattacks are stronger and settlements cannot be founded. Sabotage destroys them.
+- **Foundries** build one Aegis unit every 6 hours (faster at high Alert) and project an **Aegis zone** 2 hexes around them, where counterattacks are stronger and nothing can be built or founded. Sabotage destroys them.
 - **Pylons** extend a zone by 1 hex and are guarded by a small pod.
-- **Strongholds** are fortified Aegis garrisons on key hexes. An Assault clears them.
+- **Strongholds** are fortified Aegis garrisons on key hexes. An Assault clears them, and the cleared hex can then be built on like any other.
 
-**Garrisons and the border.** Every held hex has a **garrison** value from soldiers stationed there, turrets, walls and its settlement. The Aegis counterattacks the hex whose garrison is weakest against its local pressure (nearby Foundries, Castellans and the Alert level). An unanswered counterattack turns the hex Contested, and losing a settlement hex sends its colonists back to the ship. Spreading wide gives yields and Footprint but thins the line. That is when Cinders save the day: they drop from the *Ember* into any threatened hex not under a Vigil, turning overextension into a dramatic save. A drop is loud and adds a Signature spike.
+**Garrisons and the edge.** Every held hex has a **garrison** value from soldiers stationed there, crewed Turret Nests, Walls and its settlement. The Aegis counterattacks the hex whose garrison is weakest against its local pressure (nearby Foundries, Castellans and the Alert level). An unanswered counterattack turns the hex Contested; losing it removes its improvement, and losing a settlement centre sends its colonists back to the ship. Spreading wide gives yields and Footprint but thins the line. That is when Cinders save the day: they drop from the *Ember* into any threatened hex not under a Vigil, turning overextension into a dramatic save. From Act II a drop is loud and adds a Signature spike.
 
-**Missions**
+**Missions** are launched from a hex; their rules are in Squad deployment and mission resolution.
 
 | Mission | Duration | Risk | Reward |
 | --- | --- | --- | --- |
-| Scout | 5 to 30 min | Low | Reveals hexes, their terrain, nodes and garrisons; small Data |
-| Gather | 30 min to 4 h | Medium | Alloys, salvage, rations from outside your borders |
+| Scout | 5 to 30 min | Low | Reveals hexes, their terrain, nodes and garrisons; full intel on the target hex for 24 hours; small Data |
+| Gather | 30 min to 4 h | Medium | Alloys, salvage, Rations from outside held land |
 | Rescue | 1 to 2 h | Medium | Survivors from the *Ember*'s lost escape pods, or a hero |
 | Capture | Tactical battle or 1 to 4 h auto | High | Takes an Aegis node intact; needs an Engineer |
 | Sabotage | Tactical battle or 1 to 3 h auto | High | Destroys a Foundry, pylon or Castellan |
-| Assault | Tactical battle or 2 to 6 h auto | Very high | Clears a stronghold and claims its hex |
+| Assault | Tactical battle or 2 to 6 h auto | Very high | Clears a stronghold |
 | Defense | Triggered | Forced | Holds a hex or settlement against a counterattack |
 
-**Squads.** Four or five soldiers picked from the barracks roster, plus one vehicle or drone. The six classes and the two elite trooper types are set out under Military structure, classes and customization.
+**Squads.** Four or five soldiers picked from the roster, plus one vehicle or drone. The six classes and the two elite trooper types are set out under Military structure, classes and customization.
 
-**Tactical battle (optional, hand-played).** A large generated map (see Procedural battle maps) for the hex's biome. Any mission can be auto-resolved from squad strength, scouting intel and chosen doctrine.
+**Tactical battle (optional, hand-played).** A large generated map, about 56 by 56 tiles or more (see Procedural battle maps), for the hex's biome. Any mission can be auto-resolved instead.
 
-**Scouting matters.** Intel reveals the garrison, the node, hidden objectives and reinforcement timers. A well-scouted assault is much safer than a blind one.
+**Scouting matters.** Intel is a boost to the odds. A scouted hex gives auto-resolve up to +20% success, and in hand play the same intel marks pods and objectives on the map. A well-scouted assault is much safer than a blind one (see Auto-resolve and manual play).
 
-**Taking and holding land.** After an assault or capture the hex is *Contested* for a countdown. Station a garrison, put it inside a settlement's border, or build a turret or dampener, or the Aegis retakes it.
+**Taking and holding land.** After a capture, the node's hex is *Contested* for a countdown. Station a garrison on it, or finish a Turret Nest or Wall next to it, or the Aegis retakes it.
 
-**The hex map's look.** A holographic UTSC war table: the terrain in the restrained map palette, borders as clean blue lines, Aegis zones in violet, Signature as a soft pulse around loud hexes, fog as dark static. Settlements and improvements appear as small models on the table, Civilization-style, and squads move across it as markers.
+**The board's look.** A holographic UTSC war table: the terrain in the restrained map palette, held land outlined in clean blue, Aegis zones in violet, Signature (from Act II) as a soft pulse around loud hexes, fog as dark static. Settlements and improvements appear as small models on the table, Civilization-style, and squads move across it as markers.
 
 ## The shuttle run: between the *Ember* and Eden
 
-The shuttle is the lifeline between the vault and the hex map. Every 3 hours it flies a **run**:
+The shuttle is the lifeline between the vault and the board. Every 3 hours it flies a **run**:
 
 - **Down:** colonists, settler teams and supplies the player has queued.
-- **Up:** each settlement's stockpile.
+- **Up:** each settlement's stockpile, less its 6-hour Rations reserve.
 
 Every run has to cross Eden's orbit, which the Aegis still guards.
 
-**Interception.** Each run rolls once against the Aegis's orbital defense drones, swarms launched from the Vigils. It is luck-based, but the odds are shown before every run and the player can shift them.
+**Interception.** Each run rolls once against the Aegis's orbital defense drones, swarms launched from the Vigils. It is luck-based, but the odds are shown on the shuttle strip before every run and the player can shift them.
 
 | Factor | Interception chance |
 | --- | --- |
@@ -412,10 +481,20 @@ Every run has to cross Eden's orbit, which the Aegis still guards.
 | The run's landing region is under an active Vigil | +15% |
 | The run lands at a Landing Pad | −5% |
 | The run carries colonists or a settler team | +5% (the Aegis reads a bigger signal) |
-| The run flies while the *Ember* runs dark | −10% (and no other ship activity is allowed) |
+| The run flies while the *Ember* runs dark (Act III) | −10% |
+| The run order | See below |
 | Transport upgrades | See below |
 
-The chance never goes below 2% or above 60%.
+The chance never goes below 2% or above 60%. The roll is seeded from the campaign seed and the run's minute, so a run resolves the same way whether it is simulated live, offline or on the server.
+
+**Run orders.** Before each run, while online, the player may pick one run order: a one-tap choice on the shuttle strip, with its cost shown. It applies to the next run only, is paid when the run takes off, and then resets to Standard. A run that takes off while the player is offline flies Standard and costs nothing.
+
+| Order | Interception | Cost | Other effect |
+| --- | --- | --- | --- |
+| Standard | 0 | None | None |
+| Burn hard | −5% | 30 Alloys of fuel | None |
+| Chaff screen | −10% | 20 Alloys | The next run is +5% (the drones learn the trick) |
+| Covering fire | −8% | Needs a staffed Point Defense room | That room is offline for 30 minutes and stops no incidents |
 
 **What an interception does.** If the roll hits, the shuttle's defense decides the outcome. Each upgrade shifts the odds one step toward Evaded.
 
@@ -423,11 +502,9 @@ The chance never goes below 2% or above 60%.
 | --- | --- | --- |
 | Evaded | 40% | The drones are shaken off; the run arrives on time |
 | Damaged | 45% | 25 to 50% of the cargo is lost; the shuttle needs 1 hour of repair, so the next run is late |
-| Shot down | 15% | The cargo is lost and the shuttle is destroyed; colonists aboard are injured (each has a 10% chance to die); a new shuttle costs 300 Alloys and 6 hours |
+| Shot down | 15% | The cargo is lost and the shuttle is destroyed; a new shuttle costs 300 Alloys and 6 hours. Colonists aboard are injured and recover in the Medbay; online, each also has a 10% chance to die |
 
-**Flying it yourself.** When an interception happens while the player is online, they can choose **Fly it**. This is a 30 to 60 second orbital encounter using the same real-time-with-pause rules as the *Ember*'s fights: evade the drones, use countermeasures, call for covering fire from the *Ember*. Winning counts as Evaded, and a good run can even down drones for Aegis salvage. Otherwise the roll resolves on its own.
-
-**Offline runs.** While the player is offline, runs carry cargo only: colonists and settler teams wait for the player to be online. The worst an offline interception can do is cost cargo or the shuttle, never people.
+**Offline runs.** Runs fly whether or not the player is online, and carry cargo and people alike. People are never killed offline: a run shot down while the player is offline injures everyone aboard instead, and the report says so.
 
 **Transport upgrades.** Bought in the Shuttle Bay with Alloys. The later ones need research.
 
@@ -435,12 +512,12 @@ The chance never goes below 2% or above 60%.
 | --- | --- | --- | --- |
 | Armor plating | 200 A | Shot down becomes Damaged once per run | Start |
 | Countermeasure pods | 250 A | Interception chance −5%; one step toward Evaded | Act I |
-| Point-defense turret | 400 A | One step toward Evaded; a downed drone gives 5 Precursor salvage | Doctrine: Ballistics I |
+| Tail turret | 400 A | The shuttle's own point-defense gun: one step toward Evaded; a downed drone gives 5 Precursor salvage | Doctrine: Ballistics I |
 | Escort drone | 300 A + 20 S | Interception chance −5%; Damaged keeps all cargo | Precursor Engineering: Drone Hijack |
 | Baffled hull | 500 A + 30 S | Interception chance −10%; the run adds no Signature | Signals: Emission Discipline |
 | Second shuttle | 600 A | Runs every 90 minutes instead of 3 hours; each shuttle rolls separately | Life Sciences: Settler Charter |
 
-**Shutting the door.** Capturing a region's Uplink silences its Vigil, which removes the +15% for that region. Destroying the Vigil in orbit removes it for good, so taking the sky back over the settlements is a long-term goal. Uplink Override research goes further: the turned Vigil escorts your shuttles (−10%).
+**Shutting the door.** Capturing a region's Uplink silences its Vigil, which removes the +15% for that region. Uplink Override research goes further: the turned Vigil escorts your shuttles (−10%), so taking the sky back over the settlements is a long-term goal.
 
 ## Military structure, classes and customization
 
@@ -473,13 +550,13 @@ The commander and the *Ember*'s officers sit above this ladder. A promoted veter
 
 Each class has a **skill tree of three tiers** with a choice at every rank, so two Marksmen rarely play alike. Respeccing costs Data and a rest cycle.
 
-**Roster and squads.** The barracks holds a deeper roster than any one squad (8 at the start, up to 40 with Barracks upgrades), and each deployment picks 4 or 5 of them. Fatigue, injury and specialization mean the whole roster gets used, and soldiers stationed as garrisons on Eden are away from the ship.
+**Roster and squads.** Soldiers are drawn from the one population: enlisting a colonist takes them off the crew lists and onto the roster, and a soldier can be stood down to crew again (keeping their rank for a later return). The roster is deeper than any one squad (8 at the start, up to 40 with Barracks upgrades), and each deployment picks 4 or 5 of them. Fatigue, injury and specialization mean the whole roster gets used. Soldiers aboard live in the Barracks and can be dragged into an incident like any crew; soldiers stationed as garrisons on Eden or out on a mission are away from the ship.
 
 **Elite troopers.** Two special programs unlock through the story and research.
 
 - **Cinders (Orbital Assault Sabotage Troopers, OAST).** Rapid orbital-drop shock infantry, launched in pods from the *Ember*'s Drop Bay. They burn through the atmosphere like falling embers, hence the name.
   - They can drop into any hex not covered by an Aegis Vigil, for a flanking strike, a sabotage raid deep behind Aegis lines, or an emergency defense of a hex under attack.
-  - They ignore travel time and supply lines, but arrive with limited ammo and no extraction, and every drop adds a Signature spike.
+  - They ignore travel time and supply lines, but arrive with limited ammo and no extraction, and every drop adds a Signature spike (counted from Act II, when Cinders arrive).
   - In battle, a Cinder team lands mid-map on any open tile in the drop zone and gets +1 AP on the landing turn.
   - Any soldier can be trained as a Cinder (a 12-hour course) and keeps their class.
   - Unlocked in Act II. Sgt. Kestrel Hale is the first.
@@ -501,7 +578,7 @@ Each class has a **skill tree of three tiers** with a choice at every rank, so t
 
 ## Squad deployment and mission resolution
 
-Players run missions from the **Bridge**: pick a hex, pick a mission, build a squad, set orders, and launch. The squad then travels, fights and returns in real time.
+Players run missions from the Eden board, or from the **Bridge**, which opens it: tap a hex, pick a mission, build a squad, set orders, choose Manual or Auto, and launch. The squad then travels across the board, taking time set by distance and terrain, fights and returns in real time.
 
 **Squad setup**
 
@@ -516,42 +593,35 @@ Players run missions from the **Bridge**: pick a hex, pick a mission, build a sq
 | --- | --- | --- |
 | Fatigue | Lower accuracy and morale after back-to-back missions | Rest in barracks (30 to 120 min) |
 | Injuries | Soldier unavailable or deployed at reduced stats | Medbay, or speed up with Cryo-stock |
-| Supplies | Ammo, medkits and fuel must be stocked | Fabricator output, supply runs |
 | Morale | Low morale raises retreat and panic chance | Mess hall, leave, victories |
-| Vehicle repair | Damaged support units reduce options | Garage |
+| Vehicle repair | Damaged support units reduce options | Hangar |
 
 **Orders and doctrine.** Before launch, choose one stance:
 
 - **Cautious:** slower, lower risk, smaller rewards.
 - **Standard:** balanced.
 - **Aggressive:** faster, higher risk, bonus loot.
-- **Silent:** avoids notice, adds no Signature spike, suited to scouting, rescues and capturing dampeners.
-- **Overwhelming force:** big Signature spike, big reward, higher chance of clean success.
+- **Silent** (from Act II): avoids notice, adds no Signature spike, suited to scouting, rescues and capturing dampeners.
+- **Overwhelming force** (from Act II): big Signature spike, big reward, higher chance of success.
 
-**Resolution.** Auto-resolve compares *squad power* (levels, gear, class synergy, morale) against *hex difficulty* (garrison, elites, terrain, Aegis Alert) modified by intel and doctrine, then rolls an outcome:
+Silent and Overwhelming force trade against Signature, so they arrive with the Signal in Act II.
 
-| Outcome | Result |
-| --- | --- |
-| Decisive success | Full rewards, no casualties, bonus XP |
-| Success | Full rewards, minor injuries |
-| Costly success | Objective met, casualties or lost gear |
-| Retreat | Partial loot, squad returns wounded, hex unchanged |
-| Rout | No rewards, heavy casualties, possible captured soldier |
+**Resolution.** Auto-resolve weighs the squad's strength against the garrison, with modifiers for intel, doctrine and the Aegis Alert, and rolls one of three outcomes: a success (with casualties banded by how wide the margin was), a partial success, or a failure with retreat. The formula is in Auto-resolve and manual play.
 
-Players can **take over any mission by hand** as a tactical battle, which usually beats the auto-resolve odds if they play well.
+Players can **play any mission by hand** as a tactical battle instead, which usually beats the auto-resolve odds if they play well.
 
-**Mid-mission events.** About one in three missions sends a decision to the player while the squad is out: an ambush on the road, a stranded civilian, an unexpected cache, or an Castellan waking. The player has a few minutes to respond, and if they do not, the squad uses its leader's judgment. These make the push notification worth opening.
+**Mid-mission events.** About one in three missions sends a decision to the player while the squad is out: an ambush on the road, a stranded civilian, an unexpected cache, or a Castellan waking. The player has a few minutes to respond, and if they do not, the squad uses its leader's judgment. These make the push notification worth opening.
 
 **Support options**
 
-- **Orbital strike:** the *Ember* fires once, spending Charge and adding a Signature spike.
-- **Cinder reinforcements:** drop extra troops into a failing battle (not under an active Aegis Vigil).
+- **Orbital strike:** the *Ember* fires once, spending one Charge from the Weapons Deck and adding a Signature spike. In auto-resolve it adds +10% success.
+- **Cinder reinforcements:** drop extra troops into a failing battle (not under an active Aegis Vigil). In auto-resolve, +10% success.
 - **Extraction:** pull out a doomed squad, abandoning loot.
-- **Medevac:** recover wounded and stop a Rout.
+- **Medevac:** recover the wounded; in auto-resolve, a failure loses no one to death.
 
 **Mission modifiers.** Every mission rolls one or two of: *Night* (reduced vision, stealth bonus), *Storm* (no air support, slower travel), *Elite presence* (a Castellan buffs the garrison), *Timed* (a countdown for a bonus), *Hostages*, *Contested* (another squad's rival claim), *Ambush site*, or *Precursor relic* (extra salvage with a risk). This makes the same sector feel different on each visit.
 
-**Signal link.** Every deployment adds a small Signature spike, scaled by size, doctrine and support used. Silent missions add none, so scouting, rescues and dampener captures can be done safely, while Overwhelming force plus orbital strikes and Cinder drops should be saved for moments that matter.
+**Signal link (from Act II).** Every deployment adds a small Signature spike, scaled by size, doctrine and support used. Silent missions add none, so scouting, rescues and dampener captures can be done safely, while Overwhelming force plus orbital strikes and Cinder drops should be saved for moments that matter.
 
 **Timers and F2P.** Mission timers, healing and fatigue can be shortened with Cryo-stock or an opt-in ad, but never skipped entirely, and nothing that affects combat strength is for sale.
 
@@ -563,7 +633,7 @@ Hand-played battles are turn-based squad fights on a grid, built to finish in ab
 
 - Maps are large and unexplored: about 56 by 56 (skirmish) to about 64 by 64 (assault and set-piece), in the spirit of XCOM's large urban and wilderness maps, often with several areas joined by chokepoints. Pods sit 12 to 20 tiles apart, so the squad spends a few turns travelling and scouting between fights and each fight has room to spread out. The squad starts in a small cleared landing zone and everything else is under fog of war.
 - **Exploration.** The player does not know the layout, the objective's exact position or where the enemy is. The squad pushes into the fog, clearing ground area by area, and runs into pods it did not know were there. Explored ground stays revealed but dimmed; only what the squad can see right now shows live enemies.
-- Pods are placed out of sight of the landing zone and spread across the map (typically 5 to 8 on a skirmish map), some guarding objectives, some patrolling, some dormant until a noise or a seen soldier wakes them. Their number and composition are never shown before contact.
+- Pods are placed out of sight of the landing zone and spread across the map (typically 5 to 8 on a skirmish map), some guarding objectives, some patrolling, some dormant until a noise or a seen soldier wakes them. Without intel, their number and composition are never shown before contact. With partial intel the objective and the number of pods are marked from turn 1; with full intel every pod's position and make-up and every objective are marked (see Auto-resolve and manual play).
 - Tiles are open, half cover, full cover, high ground, hazard (fire, acid, precursor energy fields) or destructible.
 - Cover shows as shield icons on tile edges.
 - Soldiers see 8 tiles, Scouts 11. Enemies wait in groups (pods) that activate when first seen; on activation a pod scrambles to cover instead of taking a free shot (the XCOM "pod reveal").
@@ -676,48 +746,63 @@ Every hand-played battle runs on a map generated from a seed. The same seed, bio
 | Capture node | A precursor node console | An Engineer hacks the console (2 turns of Interact) while the squad holds the area | The hack can be interrupted; holding wins the node intact |
 | Defend | A defend point near the centre | Hold it for a set number of turns | Waves arrive from the edges |
 
-The first build ships Eliminate and Hack relay. Capture node and Sabotage come with the hex map in M3; the others are added later on the same framework.
+The first build ships Eliminate and Hack relay. Capture node comes with missions in M3c, Sabotage with M4; the others are added later on the same framework. Maps stay large (about 56 by 56 and up) for every mission type: the board's missions do not shrink them.
 
 ## Auto-resolve and manual play
 
-Every mission can be fought by hand or auto-resolved. Auto-resolve is quick and fair, but a well-played manual battle always pays more.
+Every mission can be fought by hand or auto-resolved. Auto-resolve is quick and fair; a well-played manual battle pays a little more, so hand play is rewarded but never required. Hand-played battles keep the large generated maps (about 56 by 56 and up).
 
-**Choosing a mode.** At launch the player picks Manual or Auto. A manual squad travels the map in real time; on contact the player gets a "Squad in contact" notification. The battle waits up to 60 minutes, then auto-resolves on Cautious if nobody opens it. An auto mission can be taken over when a mid-mission event offers **Take Command**.
+**Choosing a mode.** At launch the player picks Manual or Auto. A manual squad travels the board in real time; on contact the player gets a "Squad in contact" notification. The battle waits up to 60 minutes, then auto-resolves on Cautious if nobody opens it. Once opened, it is the one thing in the game that pauses (see Cohesion): the mission waits until the battle ends, and it saves every turn. An auto mission can be taken over when a mid-mission event offers **Take Command**.
+
+**Intel.** Scouting is a boost to the odds, in both modes.
+
+| Intel | How it is earned | Auto-resolve | Hand play |
+| --- | --- | --- | --- |
+| None | The hex has never been scouted | +0% success | Nothing marked; pods found by contact |
+| Partial | The hex was seen by a Scout mission more than 24 hours ago, or lies within 3 of a finished Sensor Mast | +10% success | The objective and the number of pods are marked |
+| Full | A Scout mission on the hex finished in the last 24 hours | +20% success | Every pod's position and make-up and every objective are marked |
 
 **The formula**
 
-- **Soldier power** = 10 × rank level (Recruit 1 to Captain 6) + 8 × weapon tier + 8 × armor tier + 5 per bonded pair. Wounded soldiers count half.
-- **Squad power (SP)** = total soldier power + support unit power, × class synergy (1.00 to 1.15) × morale (0.80 to 1.10).
-- **Hex difficulty (SD)** = garrison power × Aegis Alert (tier 1: 1.0, each tier +10%) × modifiers (Night +10%, Storm +10%, Elite presence +25%, Hostages +15%) × intel (unscouted 1.0, scouted 0.9, deep-scouted 0.8).
-- **Power ratio (R)** = SP ÷ SD. The briefing shows R as a green, amber or red odds bar.
+- **Soldier strength** = class base (Rifleman 20, Marksman 20, Heavy 24, Engineer 16, Medic 16, Scout 18) + 10 × rank level (Recruit 1 to Captain 6) + 8 × weapon mark + 8 × armor mark. A wounded soldier counts half.
+- **Squad strength (S)** = total soldier strength + support unit strength (drone or turret kit 10, Mule 20, Bulldog 30, Walker suit 35, Ironclad 50).
+- **Garrison (G)** = the sum of the garrison's unit values (Mote 8, Picket 10, Lancer 18, Sentinel 20, Stalker 22, Skiff 35, Bulwark pair 40, Castellan 45, Breaker 50) × mission modifiers (Night +10%, Storm +10%, Elite presence +25%, Hostages +15%).
+- **Margin (M)** = S ÷ G.
+- **Success chance (P)** = 50% + 100 × (M − 1), then + intel (0 / 10 / 20%) + doctrine + support − 5% per Aegis Alert tier above 1. P is kept between 5% and 95%. The briefing shows P as a green (70% or more), amber (40 to 69%) or red (under 40%) odds bar, with every modifier listed.
 
-**Outcome odds by power ratio**
+| Doctrine | Success | Other |
+| --- | --- | --- |
+| Cautious | +10% | Loot −25%, duration +50% |
+| Standard | 0 | None |
+| Aggressive | −5% | Loot +25%, duration −25% |
+| Silent (Act II) | 0 | No Signature spike; a 20% chance of being noticed, which makes it Standard |
+| Overwhelming force (Act II) | +15% | Triple Signature spike |
 
-| R | Decisive | Success | Costly | Retreat | Rout |
-| --- | --- | --- | --- | --- | --- |
-| 1.5 or more | 60% | 30% | 10% | 0% | 0% |
-| 1.2 to 1.5 | 30% | 45% | 20% | 5% | 0% |
-| 1.0 to 1.2 | 10% | 40% | 30% | 15% | 5% |
-| 0.8 to 1.0 | 0% | 20% | 35% | 30% | 15% |
-| Under 0.8 | 0% | 5% | 20% | 40% | 35% |
+**Outcomes.** One seeded roll from 1 to 100 is compared with P. The margin is how far the roll fell under P.
 
-**Doctrine effects.** Cautious counts R as 0.2 higher but cuts loot by 25% and adds 50% to duration. Aggressive adds 25% loot, cuts duration by 25% and adds 10 points to Rout. Silent adds no Signature spike but has a 20% chance of being detected, which turns it Standard. Overwhelming force counts R as 0.3 higher and triples the spike.
-
-**Casualties.** Each soldier rolls once after the outcome.
-
-| Outcome | Injury | Death | Captured |
+| Outcome | Roll | Rewards | Each soldier: injury / death |
 | --- | --- | --- | --- |
-| Decisive success | 0% | 0% | 0% |
-| Success | 10% | 0% | 0% |
-| Costly success | 30% | 5% | 0% |
-| Retreat | 40% | 8% | 0% |
-| Rout | 60% | 20% | 10% |
+| Clean success | 40 or more under P | Full | 0% / 0% |
+| Success | 20 to 39 under P | Full | 15% / 0% |
+| Hard success | 0 to 19 under P | Full | 35% / 5% |
+| Partial success | 1 to 15 over P | Half loot. Scout and Gather meet their objective at half; Capture, Sabotage and Assault do not, but the hex gains full intel | 40% / 5% |
+| Failure, retreat | 16 or more over P | None; the squad falls back and the hex is unchanged | 50% / 12% |
 
-A Medic in the squad halves death chance, and each armor tier lowers it by 1 more point. A captured soldier can be saved with a Rescue mission within 72 hours. In Story mode, deaths become severe injuries.
+A Medic in the squad halves the death chance, and each armor mark lowers it by 1 more point. In Story mode, deaths become severe injuries. Injured soldiers recover in the Medbay.
+
+**Expected bands.** A simulation test rolls each case many thousand times and checks the success rate (clean, success and hard success together) stays within 3 points of these targets:
+
+| Case | Success |
+| --- | --- |
+| M 1.0, no intel, Standard, Alert 1 | 50% |
+| M 1.0, full intel | 70% |
+| M 0.8, partial intel, Cautious | 50% |
+| M 1.3, full intel, Alert 2 | 95% (capped) |
+| M 0.6, no intel, Alert 3 | 5% (floor) |
 
 **Manual versus auto rewards**
 
-- Manual: full loot, +25% XP, and kills go on the soldier's service record.
+- Manual: full loot and full XP, and kills go on the soldier's service record.
 - Auto: 90% loot and 80% XP.
 - Set-piece and boss missions are manual by default. Story mode lets them auto-resolve at half rewards.
 
@@ -725,7 +810,7 @@ A Medic in the squad halves death chance, and each armor tier lowers it by 1 mor
 
 ## Enemy roster
 
-The ground war has 9 Aegis units, 4 Pale units and 5 bosses. Stats are listed as health / shield / armor. The ships and platforms fought in orbit are in the ship defense section. In the code, Aegis units keep the internal faction id `vael` and their first-draft unit ids (`warden`, `skitter` and so on), so the art and data files do not need renaming; only the shown names change.
+The ground war has 9 Aegis units, 4 Pale units and 5 bosses. Stats are listed as health / shield / armor. The ships and platforms overhead are fought as vault incidents; they are in Ship defense: vault incidents. In the code, Aegis units keep the internal faction id `vael` and their first-draft unit ids (`warden`, `skitter` and so on), so the art and data files do not need renaming; only the shown names change.
 
 **The Aegis (precursor constructs)**
 
@@ -754,7 +839,7 @@ The Pale's landing force is cold, quiet and industrial, built to harvest, not to
 | Winnower | 15 / 0 / 2 | None | Rooted extraction spike. Every turn it stands, soldiers within 4 tiles lose 1 HP and the ground around it turns to ash (cover tiles crumble). Explosives and focus fire. |
 | Thresher | 16 / 8 / 2 | Extraction beam 5–7 in a line | Heavy that strips shields and armor from everything it hits. Break its shield with energy, then flank. |
 
-**Escalation.** Each enemy escalates by its own meter. The Aegis Alert sets which Aegis units garrison and counterattack (see The Signal and the Aegis Alert). Detection sets what the Pale send (see the same section and Ship defense).
+**Escalation.** Each enemy escalates by its own meter. The Aegis Alert sets which Aegis units garrison and counterattack (see The Signal and the Aegis Alert). Detection, from Act II, sets what the Pale send (see the same section and Ship defense: vault incidents).
 
 | Aegis Alert | Change to Aegis forces |
 | --- | --- |
@@ -773,7 +858,7 @@ The Pale's landing force is cold, quiet and industrial, built to harvest, not to
 | Kel-Vas, Sentinel Prime | I | An overshield that only energy or explosives break. At half health it cloaks and calls in 6 Motes. |
 | The Plough, a Breaker | II | Three legs and a core. Destroy two legs to bring the core down; it erases cover each turn. |
 | The Triad, a Castellan cell | III | Three linked Castellans; each one destroyed makes the rest stronger. They counter your most-used tactic from earlier battles, such as smoke against heavy overwatch. |
-| The High Vigil, the Aegis's orbital citadel | IV | An orbital duel while a ground squad destroys its anchor pylons. Each pylon destroyed drops its shields for 20 seconds of the orbital fight. |
+| The High Vigil, the Aegis's orbital citadel | IV | A hand-played battle against its anchor pylons, linked to the vault: after each battle turn the High Vigil fires one lance per standing pylon into the *Ember*, resolved as incidents by the crew in the struck rooms. Each pylon destroyed silences one lance; the last one brings the citadel down. |
 | The Ashen Herald, a Pale harvest engine | V | A colossal drill that lands on the battlefield and drains it: every turn, cover turns to ash and soldiers lose max HP. Cut its three siphon roots, then breach the core. |
 
 ## Weapons, armor, gadgets, vehicles and crafting
@@ -843,10 +928,10 @@ Armor Mk II and Mk III each add +1 armor and +2 HP.
 
 **Crafting**
 
-- Weapons, gadgets, drones and turret kits come from the Fabricator; armor from the Foundry; vehicles from the Garage.
+- Weapons, gadgets, drones and turret kits come from the Fabricator; armor from the Foundry; vehicles from the Hangar.
 - Mk I costs 50–150 A. Mk II costs 3 times that plus 10 S. Mk III costs 8 times that plus 40 S. Crafting takes 10 minutes to 4 hours.
 - Blueprints unlock through research.
-- Gear sits in a shared armory. It is only lost when a soldier dies in a Rout, and a Recovery mission can bring it back.
+- Gear sits in a shared armory. It is only lost when a soldier dies in a failed mission, and a Recovery mission can bring it back.
 
 **Unique items.** No random rarity and no loot boxes. Instead there are **Relics**, named precursor artifacts from bosses and Precursor relic missions with one special effect each, and **Legacy weapons**: a fallen hero's weapon passed to a new soldier, carrying the hero's name and +5 aim.
 
@@ -854,142 +939,146 @@ Armor Mk II and Mk III each add +1 armor and +2 HP.
 
 ## The Signal and the Aegis Alert
 
-Two enemies, two meters, two different answers. The Pale hear how **loud** you are. The Aegis answers how **big** you are. A player can grow wide and quiet behind dampeners, or strong and loud behind walls, but the two pull against each other: dampeners cost the Alloys and Engineers that walls and soldiers need, and every settlement adds to both meters.
+Two enemies, two meters, two different answers. The Aegis answers how **big** you are. The Pale hear how **loud** you are. A player can grow wide and quiet behind dampeners, or strong and loud behind walls, but the two pull against each other: dampeners cost the Alloys and Engineers that walls and soldiers need, and every settlement adds to both meters.
 
-### Signature and Detection (the Pale)
+**One dial at a time.** Act I shows only the Aegis Alert: the player learns that growth draws an answer. Signature and Detection appear at the start of Act II, when Wren first hears the Pale, and from then on both meters run. Before Act II nothing counts toward Signature or Detection, so nothing done in Act I is held against the player later.
+
+### Footprint and the Aegis Alert (the Aegis, from the start)
+
+- **Footprint** measures how much of a threat you are to the Aegis. It counts what you hold and what you can fight with: held hexes, settlements, captured nodes, soldiers, Sparks and vehicles (numbers in Economy and balance).
+- **The Aegis Alert** has five tiers and follows Footprint, so the Aegis's answers come **more often, in greater numbers and with heavier units** as the player grows in power. It answers on the ground with counterattacks and, aboard, with Vigil lances and boarding parties (see Ship defense: vault incidents).
+- **It adapts slowly and forgets slowly.** The Alert can rise at once, but it drops by at most one tier every two days, so a player cannot shed territory to dodge it.
+- **It hates noise.** From Act II, a Signature spike in an Aegis region raises the Alert there by one tier for 24 hours.
+
+| Alert | Footprint | Counterattack every | Counterattack size | Share that board the *Ember* (from Act II) | Also |
+| --- | --- | --- | --- | --- | --- |
+| 1 Dormant | 0–19 | 24 hours | 1 pod | 0% | Foundries build every 6 hours |
+| 2 Watchful | 20–44 | 12 hours | 2 pods | 10% | Patrols probe the edges of held land |
+| 3 Roused | 45–79 | 8 hours | 2 pods and a heavy | 15% | Foundries build every 4 hours |
+| 4 Mobilized | 80–129 | 6 hours | 3 pods, a heavy and a Castellan | 20% | Two hexes can be hit at once |
+| 5 Purge | 130+ | 4 hours | A full assault group | 25% | Pylons rebuild; Ascendant units |
+
+- **Timing.** Counterattacks fall on a fixed cadence from the Alert table, with their exact minute seeded within each period, so the same campaign gets the same counterattacks however the time is simulated.
+- **Targets.** Each counterattack hits the held hex whose garrison is weakest against its local pressure; a settlement centre is hit only when no other held hex is weaker. A counterattack that boards the *Ember* (the share above, from Act II) becomes a Skiff boarding incident instead.
+- **Answering.** A counterattack can be fought by hand as a Defense battle, auto-resolved with the hex's garrison as the squad, or met by a Cinder drop.
+- **Offline protection.** Counterattacks only start while the player is online (see Cohesion). Otherwise at most one waits for their return, so nobody loses a settlement or a person overnight without a chance to respond.
+- **Act caps.** The Alert cannot pass tier 2 in Act I, 3 in Act II or 4 in Act III. Footprint earned above the cap becomes **Pressure**: every 10 points adds an extra counterattack that day. Players can push hard, but they cannot skip the story's pacing.
+
+**Aegis Vigils.** Precursor platforms orbit over several regions of Eden. While a Vigil is active:
+
+- Its region cannot receive Cinder drops or orbital strikes, and shuttle runs landing there are +15% to be intercepted.
+- Each time the *Ember*'s orbit passes over it, it may lance the ship (see Ship defense: vault incidents).
+
+Capturing the region's **Uplink** node silences the Vigil for good, and Uplink Override research turns it to your side instead.
+
+### Signature and Detection (the Pale, from Act II)
 
 - **Signature** is how loud you are right now, recomputed whenever anything changes. It counts the ship's reactors and comms, settlements, mines, landing pads and shuttle runs, minus dampening. Dampening comes from Dampener Cores aboard, Dampener Pylons and captured sensor-dampener nodes on Eden, tight-beam comms, and running the *Ember* dark.
 - **The noise floor** is the level the Pale's sweeps cannot pick out of Harrow's background radiation. It starts at 8.
 - **Detection** (0 to 100) is how close the Pale are to finding Eden. Every hour it rises by 0.1 for each point of Signature above the floor. It falls by 0.25 an hour while Signature is at or below the floor, twice as fast while the *Ember* runs dark.
-- **Spikes** add Detection at once: an orbital drop, an orbital strike, a research breakthrough, a big battle. A whisper probe that escapes alive adds the most.
+- **Spikes** add Detection at once: an orbital drop, an orbital strike, a research breakthrough, a big battle. A whisper probe that finishes its scan adds the most.
 
 | Detection | What the Pale do |
 | --- | --- |
 | 0 to 25 | Nothing; the Aegis is the only enemy |
 | 26 to 50 | Pale recon sweeps pass through Harrow; the Aegis goes still while they pass |
-| 51 to 75 | A whisper probe arrives every 24 hours; one that escapes locks your system |
-| 76 to 90 | Probes every 12 hours, plus shade cutters that hunt the *Ember* |
+| 51 to 75 | A whisper probe arrives every 24 hours and tries to latch onto the *Ember*; one that finishes its scan locks your system |
+| 76 to 90 | Probes every 12 hours, plus shade cutters that hunt the *Ember* and make every incident more likely |
 | 91 to 100 | The harvest fleet is inbound with a countdown |
 
-Detection cannot pass the current act's cap until that act's finale (see Economy and balance), so the first probe arrives in Act III, as the story intends.
+Detection cannot pass the current act's cap until that act's finale (see Campaign in five acts), so the first probe arrives in Act III, as the story intends.
 
-### Footprint and the Aegis Alert (the Aegis)
+## Ship defense: vault incidents
 
-- **Footprint** measures how much of a threat you are to the Aegis. It counts what you hold and what you can fight with: hexes, settlements, captured nodes, soldiers, Sparks and vehicles (numbers in Economy and balance).
-- **The Aegis Alert** has five tiers and follows Footprint, so the Aegis's counterattacks come **more often, in greater numbers and with heavier units** as the player grows in power.
-- **It adapts slowly and forgets slowly.** The Alert can rise at once, but it drops by at most one tier every two days, so a player cannot shed territory to dodge it.
-- **It hates noise.** A Signature spike in an Aegis region raises the Alert there by one tier for 24 hours.
-
-| Alert | Footprint | Counterattack every | Counterattack size | Also |
-| --- | --- | --- | --- | --- |
-| 1 Dormant | 0–19 | 24 hours | 1 pod | Foundries build every 6 hours |
-| 2 Watchful | 20–44 | 12 hours | 2 pods | Patrols probe your borders |
-| 3 Roused | 45–79 | 8 hours | 2 pods and a heavy | Foundries build every 4 hours |
-| 4 Mobilized | 80–129 | 6 hours | 3 pods, a heavy and a Castellan | Two hexes can be hit at once |
-| 5 Purge | 130+ | 4 hours | A full assault group | Pylons rebuild; Ascendant units |
-
-- **Targets.** Each counterattack hits the hex whose garrison is weakest against its local pressure; a settlement is hit only when no border hex is weaker.
-- **Answering.** A counterattack can be fought by hand as a Defense battle, auto-resolved against the hex's garrison, or met by a Cinder drop.
-- **Offline protection.** Counterattacks only start while the player is online or within 30 minutes of their last session. Otherwise at most one waits for their return, so nobody loses a settlement overnight without a chance to respond.
-- **Act caps.** The Alert cannot pass tier 2 in Act I, 3 in Act II or 4 in Act III. Footprint earned above the cap becomes **Pressure**: every 10 points adds an extra counterattack that day. Players can push hard, but they cannot skip the story's pacing.
-
-**Aegis Vigils.** Precursor platforms orbit over several regions of Eden. While a Vigil is active:
-
-- Its region cannot receive Cinder drops or orbital strikes.
-- The *Ember* takes fire if it crosses the region.
-
-Capturing the region's **Uplink** node silences the Vigil, and destroying the Vigil in orbit opens the region for good.
-
-## Ship defense and ship upgrades
-
-The *Ember* is the player's strategic engine and their biggest liability. It cannot flee at no cost, and it cannot be replaced: losing it ends the campaign.
+The *Ember* is the player's strategic engine and their biggest liability. It cannot flee at no cost, and it cannot be replaced. There is no separate ship-combat mode: every threat in orbit, from an Aegis Vigil's lance to a Pale lamprey, reaches the player as an **incident** inside the vault cutaway, played like Fallout Shelter's raids and fires. The crew who run the rooms are the crew who defend them, so a well-run vault is a well-defended ship.
 
 **What the ship gives the ground war**
 
-- **Orbital strikes:** one-shot strikes that break a stronghold or save a failing squad. Limited by Charge.
+- **Orbital strikes:** one-shot strikes that break a stronghold or save a failing squad, paid with Charge stored in the Weapons Deck.
 - **Cinder drops:** emergency troops into any hex not under a Vigil.
 - **Cryo wakes:** new colonists in batches, spent from Cryo-stock.
 - **Fabrication:** high-tier gear and improvements dropped to the surface.
 - **Scanning:** wider map vision and Aegis movement forecasts.
 
-**Orbital encounters** are **real time with pause**: the player can pause at any moment to give orders, then let the fight run. An encounter lasts about 1 to 3 minutes. The design takes the genre's pause-and-plan feel; the ship, systems, enemies and layout are our own.
+### How an incident plays
 
-**When they happen**
+1. **Warning.** The Sensor Suite gives warning of incidents it can see coming (lance passes, boarding craft, probes): a marker on the struck room and a countdown.
+2. **Strike.** The room flashes red, stops working, and shows the incident's **strength** on its sheet.
+3. **Answer.** Whoever is in the room answers at once. Online, the player drags more crew in (or taps the room and Send crew): a room holds its normal crew plus up to 4 responders during an incident. Soldiers aboard in the Barracks can be sent like any crew.
+4. **Resolve.** Every minute, the crew in the room take points off the incident's strength. At 0 the incident is over and the room's crew go back to work.
 
-- A Pale whisper probe arrives (see The Signal and the Aegis Alert).
-- The *Ember* crosses an active Aegis Vigil's region, or the player attacks one.
-- Shade cutters at Detection 76 and above, and the harvest fleet at 91 and above.
-- Story: the prologue (a Vigil), Act II chapter 7 (the first Vigil you choose to fight), Act III chapter 9 (the first probe) and the Act IV boss.
+**Answer per minute** = for each crew member in the room, their answering skill ÷ 5 (the same contribution as work, so an average 5 counts as 1; a matching trait doubles it), × 1.5 for armed crew against boarders, × (1 + the Bridge bonus). The answering skill is Combat against boarders and Engineering against everything else. The **Bridge bonus** is the sum of the Bridge crew's Command, as a percentage, up to +30%.
 
-**The vault is the ship.** Every combat station is a room in the vault, and the crew who staff that room man the station. A well-run vault fights better.
+**Incident kinds**
 
-| Station | Vault room | What it does in combat |
-| --- | --- | --- |
-| Helm | Bridge | Evasion; burns, hiding and jumps |
-| Power | Reactor | Power bars to share between systems |
-| Shields | Shield Deck | Shield layers and recharge speed |
-| Weapons | Weapons Deck | Rail cannon, volley pods and targeted subsystem shots |
-| Sensors | Sensor Suite | Reveals enemy intent, subsystems and jump charge |
-| Repair crews | Quarters and Medbay crews | Repair damaged systems and hull breaches |
-
-An unstaffed station still works at half effect, so the ship never fully shuts down. Wounded crew go to the Medbay and are missing from their station until healed.
-
-**How the fight plays**
-
-1. **Power.** The Reactor gives 6 power bars (up to 10 with upgrades). Drag bars between Shields, Weapons, Engines and Sensors at any time.
-2. **Weapons.** Each weapon charges over time. When it is ready, pick a target. On a probe or ship, pick a **subsystem**: Engines, Comms, Weapons or Shields. A destroyed subsystem stops working.
-3. **Orders:**
-   - **Evasive burn** (1 fuel): doubles dodge for 10 seconds.
-   - **Run dark:** weapons and shields off; enemies must keep finding you with sensors.
-   - **Emergency repair.**
-   - **Launch Cinders:** drops troops into a ground battle in that region.
-4. **Pause** with the space bar or the pause button. Orders given while paused happen the moment play resumes.
-
-**Whisper probe interception.** Pale probes are **fast and evasive, not tanky**, and utterly silent until they are close.
-
-- A probe scans for 40 to 60 seconds, then charges its jump drive.
-- If it jumps out alive with its comms intact, it reports your coordinates: Detection +15 and a system lock.
-- The goal is not just to survive but to **disable its comms or engines before it jumps**:
-  - Destroyed comms stop the report.
-  - Destroyed engines stop the jump.
-  - A destroyed probe yields Pale salvage for research.
-
-**Win and loss.** Win by destroying or disabling every enemy, or by staying dark until they lose you. At 0 hull the *Ember* must make an emergency burn (3 fuel) to escape. With no fuel left the ship is lost and the campaign ends; outside Ironman the player can retry from the start of the act.
-
-**Persistent damage.** A system hit to zero stays broken after the fight. Its room aboard shows the damage and stops working until it is repaired for Alloys and 2 to 8 hours: a broken Weapons Deck means no orbital strikes, a broken Drop Bay means no Cinder drops.
-
-**Ship systems**
-
-| System | What it does | Level 1 to 5 |
-| --- | --- | --- |
-| Hull | Ship health | 100 / 140 / 180 / 240 / 300 |
-| Shields | Layers that each block one hit, then recharge | 1 / 1 / 2 / 2 / 3 layers |
-| Point defense | Shoots down missiles and drones | 30 / 40 / 50 / 60 / 70% intercept |
-| Spinal rail cannon | One huge shot after a long charge | 40 / 55 / 70 / 85 / 100 damage |
-| Volley pods | Fast missile salvos; good against evasive probes | 6 / 8 / 10 / 12 / 15 damage |
-| Engines | Dodge chance | 10 / 15 / 20 / 25 / 30% |
-| Sensors | What you can see of the enemy | Basic / subsystems / intent / jump timer / cloaked ships |
-| Stealth plating | Lowers the ship's share of Signature | −0 / 10 / 20 / 30 / 40% |
-| Strike array | Orbital strikes on the ground | Charge 3 / 3 / 4 / 4 / 5; unlocks precision, line and carpet strikes |
-
-**Enemies in orbit**
-
-| Enemy | Side | First seen | HP / Shield | Behavior |
+| Incident | Strength | Answered with | While it lasts | If it is left |
 | --- | --- | --- | --- | --- |
-| Vigil | Aegis | Prologue | 80 / 2 layers | Stationary platform; fires a heavy beam on a timer; silenced by its Uplink on the ground |
-| Whisper probe | Pale | Act III | 20 / 0 | Very fast and evasive; scans, then jumps. Disable comms or engines |
-| Shade cutter | Pale | Act IV | 60 / 1 layer | Hunts the *Ember* and calls probes; flees at half health to report |
-| Chaff tender | Pale | Act IV | 80 / 1 layer | Releases swarms of harvest drones every 10 seconds; point defense counters them |
-| Lamprey | Pale | Act IV | 50 / 2 layers | Fast; latches on and boards the *Ember* if shields are down |
-| The High Vigil | Aegis | Act IV boss | 400 / 4 layers | The Aegis's orbital citadel, anchored by pylons on the ground |
+| Fire | 10 | Engineering | The room is offline and loses 5 integrity a minute | After 10 minutes it spreads into one neighbouring room on the same deck, through the bulkhead |
+| Hull breach | 8 | Engineering | The room is vented and offline | It stays until sealed; it does not spread |
+| Power surge | 6 | Engineering | The Reactor is offline, so ship Power drops | After 5 minutes it becomes a fire |
+| Boarding party (Aegis Skiff) | 18 | Combat | The room is offline and loses 4 integrity a minute; crew can be hurt | When nobody has fought in the room for 10 minutes, or it is wrecked, the boarders cut into the next room toward the Bridge |
+| Lamprey boarding (Pale) | 30 | Combat | As a boarding party, and crew are hurt twice as often | As a boarding party |
+| Latched whisper probe (Pale) | 12 | Engineering | The hull-ring room it holds is offline | After 20 minutes its scan finishes: Detection +15 and a system lock |
 
-**Boarding actions.** When a lamprey latches on, boarders cut into a room on the hull ring. The room's crew fight back with their Combat skill (Fallout Shelter style), or the player sends a squad aboard for a short tactical battle in the *Ember*'s corridors.
+A **Vigil lance** hit is not an incident on its own: it deals 50 integrity to the struck room at once and starts a fire there, and a hull breach as well if the room is on the hull ring.
 
-**Running dark.** A switch on the ship screen. While dark, the ship's share of Signature drops to zero and Detection falls twice as fast. But the vault runs on emergency power: production drops 70%, and there are no orbital strikes, cryo wakes, drops or shuttle runs.
+**Damage and repair.** Every room has 100 integrity. A room under attack is offline. When the incident ends, a room above 0 goes back to work, and its crew patch it back to 100 at 20 an hour. A room at 0 is **Wrecked**: it stays offline until repaired, which costs 25% of its tier 1 build cost in Alloys and 30 minutes of one crew member's work (Engineers 50% faster). A wrecked Weapons Deck means no orbital strikes, and a wrecked Drop Bay means no Cinder drops.
 
-**Fuel and hiding.** The tank holds 10 fuel. A Fuel Refinery on Eden (an improvement unlocked by research) adds 1 per day. Evasive burn costs 1. Hiding behind Eden's moon costs 2 and halves new Detection for 24 hours. Hiding in Harrow's asteroid belt costs 4 and stops new Detection from the ship for 24 hours, but the shuttle cannot reach Eden while there.
+**Injury and death.** Each minute, each crew member in a room with boarders has a 5% chance to be injured (3% if armed; double against lampreys). In a fire, the chance is 2%. Breaches, surges and probes hurt nobody. An injured colonist leaves the room for the Medbay and does no work until healed: 2 hours, faster with Medbay tiers, with as many treated at once as the Medbay's tier allows; the rest wait in Quarters and heal at a quarter of the speed. While the player is online, one boarder injury in five is a death instead, and the fallen go on the Memorial Wall. Fires and breaches never kill, and offline nobody dies (see Cohesion).
 
-**Auto option.** Wren can command any orbital encounter at 80% efficiency, for players who prefer to stay below. Wren always targets probe comms first.
+**Offline.** Incidents are ordinary simulation events. Their timing and every roll are seeded from the campaign seed and the minute, so an incident resolves the same way whether it happens live, offline or in the server's replay, and however the time is split. Offline, the ship answers itself: whoever is in the struck room fights or repairs, and the Bridge sends up to 2 idle crew or Barracks soldiers to each incident. The report lists every incident, who answered, and what it cost.
+
+**Triggers**
+
+| Source | When it can strike | Chance | Lowered by |
+| --- | --- | --- | --- |
+| Overclock | When a room is overclocked | 15%: a fire, a power surge or an injured worker | Not overclocking |
+| Vigil lance | Each time the *Ember* passes over an active Vigil, once every 8 hours per Vigil | 10% + 5% per Aegis Alert tier | Each Shield Array charge blocks one hit; running dark halves the chance; capturing the Uplink silences the Vigil |
+| Skiff boarding (from Act II) | A counterattack that boards the *Ember* instead of a hex (0 to 25% of counterattacks, by Alert tier) | Point Defense may stop the craft first | Point Defense; running dark halves the share |
+| Whisper probe (from Act III) | Each probe the Pale send (Detection 51 and up) | Always tries to latch | Point Defense may destroy it first, for Pale salvage |
+| Lamprey (Act IV) | Every 12 hours while a shade cutter hunts | 50% | Cannot latch while a Shield Array charge is up; Point Defense |
+| Harvest swarm (Act IV) | Every 12 hours while a chaff tender is in the system | 50%: three small fires (strength 5 each) across the hull ring | Point Defense |
+
+Boardings come with counterattacks, so they follow the counterattack rule and only start while the player is online. Lances, probes, lampreys and swarms run offline too.
+
+**Defensive rooms**
+
+| Room | Staffed by | In an incident |
+| --- | --- | --- |
+| Bridge | Command | The Bridge bonus ship-wide; offline, sends crew to each incident |
+| Point Defense | Combat | Stops 20 / 35 / 50% of boarding craft, probes and swarms before they reach the hull, at full crew (scaled by staffing like any room's output); can give the shuttle Covering fire |
+| Shield Array | Engineering | Holds 1 / 2 / 3 charges; each blocks one lance hit; one charge returns every 4 hours while staffed; lampreys cannot latch while a charge is up |
+| Armory | Combat | Arms 4 / 8 / 12 crew; armed crew fight boarders at 1.5 times and are hurt less |
+| Sensor Suite | Engineering | Warning +10 / 20 / 30 minutes |
+| Medbay | Medicine | Heals the injured |
+
+An unstaffed defensive room does nothing, so staffing them is a real trade against production.
+
+**Incident sources overhead**
+
+| Source | Side | First seen | What it does |
+| --- | --- | --- | --- |
+| Vigil | Aegis | Prologue | Stationary platform over a region; lances the *Ember* on its passes; silenced by its Uplink on the ground |
+| Skiff | Aegis | Act II | Carries a boarding party of three; a defeated party leaves 5 Precursor salvage |
+| Whisper probe | Pale | Act III | Small, fast and silent; latches onto the hull and listens. Cut loose, it leaves Pale salvage for research |
+| Shade cutter | Pale | Act IV | Hunts the *Ember* for 24 hours: lampreys every 12 hours, probes every 12 hours, and every incident chance ×1.5 |
+| Chaff tender | Pale | Act IV | Releases harvest swarms that start fires on the hull ring |
+| Lamprey | Pale | Act IV | Latches on when no shield charge is up and boards |
+| The High Vigil | Aegis | Act IV boss | The Aegis's orbital citadel; its lances are tied to a hand-played battle against its anchor pylons (see Enemy roster, Bosses) |
+
+**Losing the *Ember*.** Incidents wreck rooms and hurt people; they cannot destroy the ship. The *Ember* can be lost only in a set piece: if the Bridge and every hull-ring room are wrecked at once during the High Vigil fight or the Silent Harvest finale, or by choice in the Last Ember ending. Outside Ironman the player can then retry from the start of the act.
+
+**Running dark (from Act III).** A switch on the Ship status sheet. While dark, the ship's share of Signature drops to zero and Detection falls twice as fast, Vigil lance chances and the share of counterattacks that board are halved, and shuttle runs are −10% to be intercepted. But the vault runs on emergency power: production drops 70%, and there are no orbital strikes, cryo wakes or Cinder drops.
+
+**Hiding (from Act III).** From the Ship status sheet, paid in Alloys of fuel. Hiding behind Eden's moon costs 60 Alloys and halves new Detection for 24 hours. Hiding in Harrow's asteroid belt costs 120 Alloys and stops new Detection from the ship and every Vigil lance for 24 hours, but the shuttle cannot reach Eden while there.
+
+**Ship upgrades.** Research unlocks them; each level is then bought with Alloys on the Ship status sheet.
+
+| Upgrade | What it does | Levels | Unlock |
+| --- | --- | --- | --- |
+| Stealth plating | Lowers the *Ember*'s own Signature (+3) | −1 / −2 / −3, for 200 / 400 / 800 A | Signals: Stealth Plating |
+| Strike array | Precision, line and carpet strikes, and +1 Charge | One level, 400 A | Signals: Strike Doctrine |
+| Pressure doors | Fire and boarders spread after 20 minutes instead of 10 | One level, 300 A | Signals: Damage Control |
 
 ## Campaign in five acts
 
@@ -1013,32 +1102,32 @@ The campaign is a **hidden-truth story told through play**: each act answers one
 - **Sgt. Kestrel Hale**, the first Cinder: blunt, brave, and still looking for the OAST squad she lost in the war at home.
 - **The Archive**: fragments of precursor records, recovered from Aegis vaults and read aloud by Wren, which tell the Precursors' own story in pieces.
 
-**Prologue: The Last Burn (tutorial, 15 minutes).** The *Ember* drops out of its jump over Eden and an Aegis Vigil opens fire. In the first orbital encounter, the player chooses which of three modules to save as the ship takes hits: Hydroponics, the Reactor or the Barracks. The loss sets your starting weakness, and the *Ember* limps into a high orbit with most of its decks sealed.
+**Prologue: The Last Burn (tutorial, 15 minutes).** The *Ember* drops out of its jump over Eden and an Aegis Vigil opens fire. Its lances strike three modules at once, Hydroponics, the Reactor and the Barracks, and in this first vault incident the crew can only reach one in time: the player drags them into the room they choose to save. The loss sets your starting weakness, and the *Ember* limps into a high orbit with most of its decks sealed.
 
-**Act I: Landfall (Detection cap 25, Alert cap 2).** Restore the *Ember*'s first decks, wake the first colonists, and found the **Landfall Base** in Ashfall Canyon.
+**Act I: Landfall (Alert cap 2; no Signature yet).** Restore the *Ember*'s first decks, wake the first colonists, and found the **Landfall Base** in Ashfall Canyon. The one pressure this act teaches is the Aegis Alert: grow, and the machines answer, on the ground and with the Vigil's lances.
 
 - *Set-piece:* **Hold the Landfall**, a timed defense of the base on its first night, which you can only win by sacrificing something.
 - *Choice:* wake the 50 colonists you need, or the 50 who volunteered. Skill or heart.
 - *Boss:* Kel-Vas, Sentinel Prime, at the canyon mouth.
 - *Cliffhanger:* the dying Sentinel Prime broadcasts a pulse on every band at once. Wren translates one word and hides the rest. The word is *quiet*.
 
-**Act II: The Quiet Frontier (cap 50, Alert cap 3).** Push into Silverrun Basin and the Glass Flats. Found new settlements, capture the first sensor-dampener node, and learn to grow without being heard. Cinders are born.
+**Act II: The Quiet Frontier (Detection cap 50, Alert cap 3).** The act opens with the Pale. Kel-Vas's word made Wren listen, and far beyond Harrow she hears a Pale sweep pass: from here on she measures the colony's Signature, and Detection begins. Push into Silverrun Basin and the Glass Flats. Found new settlements, capture the first sensor-dampener node, and learn to grow without being heard. Aegis Skiffs start boarding the *Ember*, and Cinders are born.
 
 - *Set-piece:* **The Long Convoy**, escort the first settler teams across the basin under Aegis attack.
 - *Choice:* in the Glass Flats lies the wreck of a Pale whisper probe, ten thousand years old. Strip it for its technology (Moreau), at a Signature spike, or bury it and its silence with it (Takeda).
 - *Boss:* the Plough, a Breaker tearing up the basin.
-- *Cliffhanger:* the first live Pale sweep passes through Harrow. Every Aegis construct on the planet goes still until it is gone, and Takeda's instruments read the ash on the Ashfall as harvested life.
+- *Cliffhanger:* a Pale sweep passes through Harrow itself, not beyond it. Every Aegis construct on the planet goes still until it is gone, and Takeda's instruments read the ash on the Ashfall as harvested life.
 
-**Act III: The Long Dark (cap 75, Alert cap 4).** Whisper probes enter the system and the *Ember* must run dark. The vault strains, and the crew start to ask questions.
+**Act III: The Long Dark (Detection cap 75, Alert cap 4).** Whisper probes enter the system and latch onto the hull, and the *Ember* must run dark. The vault strains, and the crew start to ask questions.
 
 - *Set-piece:* **Silent Running**, a survival chapter in which the ship hides on emergency power while the ground fights unsupported.
 - *Choice:* a fever spreads through the settlements. Send the scarce power to the Medbay and save the sick, or to the Spark Forge and finish the first Sparks before the Triad strikes.
 - *Boss:* the Triad, a Castellan cell that has learned your tactics.
 - *Cliffhanger:* Wren breaks her orders and plays the sealed orders to the commander. Okafor-Reyes confirms them: the mission was always the Pyre.
 
-**Act IV: Last Vigil (cap 90, Alert cap 5).** The Archive gives up the truth about the Pyre and the Aegis. The Pyre lies in the **Vault** under the Spire on the Drowned Coast, guarded by the Aegis's last and greatest defenses.
+**Act IV: Last Vigil (Detection cap 90, Alert cap 5).** The Archive gives up the truth about the Pyre and the Aegis. The Pyre lies in the **Vault** under the Spire on the Drowned Coast, guarded by the Aegis's last and greatest defenses.
 
-- *Set-piece:* **The Vault Assault**, a multi-stage battle with persistent damage across several play sessions, while the High Vigil fights the *Ember* above.
+- *Set-piece:* **The Vault Assault**, a multi-stage battle with persistent damage across several play sessions, while the High Vigil's lances tear at the *Ember*'s decks above.
 - *Choice:* what to do with the Vault.
   - **Take the Pyre** (Okafor-Reyes): bring humanity a weapon that can kill a harvest fleet.
   - **Seal the Vault** (Takeda): leave the Pyre where it lies, keep Eden alive, and hope silence is enough.
@@ -1046,9 +1135,9 @@ The campaign is a **hidden-truth story told through play**: each act answers one
 - *Boss:* the High Vigil, the Aegis's orbital citadel.
 - *Cliffhanger:* the Vault's waking is heard, or a probe gets out. Somewhere in the dark, a harvest fleet turns toward Harrow.
 
-**Act V: Silent Harvest (cap 100).** The Pale arrive, quietly. Their extraction engines land on Eden and the ash begins to spread. Every system is a trade between saving the *Ember*, the settlements or the Vault, and your earlier choices decide who is still alive to fight beside you.
+**Act V: Silent Harvest (Detection cap 100).** The Pale arrive, quietly. Their extraction engines land on Eden and the ash begins to spread. Every system is a trade between saving the *Ember*, the settlements or the Vault, and your earlier choices decide who is still alive to fight beside you.
 
-- *Set-piece:* **Silent Harvest**, a final battle across orbit, the settlements and the Vault at once.
+- *Set-piece:* **Silent Harvest**, a final battle across the *Ember*'s decks, the settlements and the Vault at once.
 - *Ending:* see Endings.
 
 **Between acts:** a short interlude from Wren's logs, an Archive fragment, a Memorial Wall tally, and the officers' verdicts on the commander: who trusts you, who doubts you, who is gone.
@@ -1076,9 +1165,9 @@ The full campaign is a prologue plus 20 chapters, four per act, played across ab
 
 | # | Chapter | Story mission | Ship or settlement goal | Unlocks |
 | --- | --- | --- | --- | --- |
-| 1 | First Light | Land and hold the first hex against a drone pack | Build Hydroponics, a Reactor and Quarters aboard; found the Landfall Base | The vault, the hex map |
-| 2 | Eyes Out | Scout the canyon and rescue an escape pod | Fill every room; work three hexes | Missions, Sgt. Kestrel Hale |
-| 3 | Scrap and Steel | Raid a wrecked lander under Aegis guard | Build a Salvage Bay and a Lab; build the first Mine | Research, the officers' briefings |
+| 1 | First Light | Land and hold the first hex against a drone pack | Build Hydroponics, a Reactor and Quarters aboard; found the Landfall Base | The vault, the territory board |
+| 2 | Eyes Out | Scout the canyon and rescue an escape pod | Fill every room; crew three improvements | Missions, Sgt. Kestrel Hale |
+| 3 | Scrap and Steel | Raid a wrecked lander under Aegis guard | Build a Salvage Bay and a Lab; build the first Mine on new land | Research, the officers' briefings, the Shield Array |
 | 4 | The Canyon Mouth | Push to the Sentinel line | Story wake of 50: the ones you need or the volunteers | Walls, Turret Nests |
 
 Act finale: **Hold the Landfall**, then **Kel-Vas**.
@@ -1087,9 +1176,9 @@ Act finale: **Hold the Landfall**, then **Kel-Vas**.
 
 | # | Chapter | Story mission | Ship or settlement goal | Unlocks |
 | --- | --- | --- | --- | --- |
-| 5 | Across the River | Capture the basin's sensor-dampener node | Found a second settlement and link it by road | Settlers, Dampener Pylons |
+| 5 | Across the River | Capture the basin's sensor-dampener node | Found a second settlement and link it by road | Signature and Detection, settlers, Dampener Pylons and the Dampener Core |
 | 6 | The Wreck | Reach the ancient Pale probe before an Aegis Skiff does | Strip it or bury it | Precursor Vault and Pale salvage, if stripped |
-| 7 | Cinderfall | Capture a Vigil's Uplink, then make the first orbital drop behind Aegis lines | Build a Drop Bay | Cinders, Vigil encounters |
+| 7 | Cinderfall | Capture a Vigil's Uplink, then make the first orbital drop behind Aegis lines | Build a Drop Bay; repel the first Skiff boarding | Cinders, Point Defense against boarders |
 | 8 | Glass and Ash | Escort Takeda's survey team into the Glass Flats | Restore an ash hex to life | Ash restoration, the first Archive fragment |
 
 Act finale: **The Long Convoy**, then **the Plough**.
@@ -1098,7 +1187,7 @@ Act finale: **The Long Convoy**, then **the Plough**.
 
 | # | Chapter | Story mission | Ship or settlement goal | Unlocks |
 | --- | --- | --- | --- | --- |
-| 9 | Contact Above | Intercept the first whisper probe before it jumps | Build a Dampener Core; run dark for 12 hours | Probe interception, running dark |
+| 9 | Contact Above | Cut the first whisper probe off the hull before its scan finishes | Upgrade the Dampener Core; run dark for 12 hours | Probe incidents, running dark |
 | 10 | The Listening Post | Take a precursor listening station in Thornwood | Turn it into a dampener, or strip it for Data | Archive fragments |
 | 11 | Fever | Cross Stalker-held forest to reach a cure plant | Power to the Medbay or the Spark Forge | Sparks |
 | 12 | Questions | Recover a lost OAST team in the Shardspine | Keep morale above 50 while dark | Officer trust events |
@@ -1111,7 +1200,7 @@ Act finale: **Silent Running**, then **the Triad**.
 | --- | --- | --- | --- | --- |
 | 13 | The Truth | Recover the last Archive from a drowned relay | Tell the crew the truth, half of it, or a lie | Morale and officer trust shift |
 | 14 | The Spire | Break the Aegis siege lines around the Spire | Found a forward settlement on the coast | The Vault map |
-| 15 | Lampreys | Hold the coast while Pale lampreys board the *Ember* | Repair and upgrade the ship | Boarding actions, the Ironclad tank |
+| 15 | Lampreys | Hold the coast while Pale lampreys board the *Ember* | Repair every wrecked room and raise the Shield Array to tier 3 | Lamprey incidents, the Ironclad tank |
 | 16 | Three Keys | Three squads take three Vault keys at the same time | Run three missions in parallel | The Vault |
 
 Act finale: **The Vault Assault**, then **the High Vigil**.
@@ -1123,7 +1212,7 @@ Act finale: **The Vault Assault**, then **the High Vigil**.
 | 17 | Ashfall | The first Pale extraction engines land; the ground turns grey | Build Dampener Pylons around the settlements and evacuate the farms | Pale enemies |
 | 18 | The Aegis Turns | The Aegis fights beside you, against you, or not at all | Depends on the Act IV choice | Aegis allies, if you took the Aegis |
 | 19 | Everything Burns | Evacuate settlements under Pale attack | Choose which settlements and people to save | Final loadout |
-| 20 | Silent Harvest | The final battle across orbit, settlements and Vault | Survive the harvest fleet's countdown | The ending |
+| 20 | Silent Harvest | The final battle across the *Ember*, settlements and Vault | Survive the harvest fleet's countdown | The ending |
 
 Final boss: **the Ashen Herald**, a Pale harvest engine.
 
@@ -1165,15 +1254,15 @@ These are layered on top of the core loop to give players reasons to come back, 
 - **Doctrine (Tactical, Okafor-Reyes):** weapons, armor, tactics, squad size, the Cinders.
 - **Life Sciences (Takeda):** food, medicine, housing, morale, settlements, ash restoration.
 - **Precursor Engineering (Moreau):** reverse-engineered Aegis tech: shield-breakers, drones, grav tools, node hacking, the Sparks.
-- **Signals and Starcraft (Wren):** dampening, stealth, sensors, ship systems, fuel.
+- **Signals and Starcraft (Wren):** dampening, stealth, sensors, ship defense and hiding.
 
 Research costs Data and time. Precursor nodes need salvage from missions, and each one is a **breakthrough**: a Signature spike that the Pale might hear. That tension is the central trade-off of the mid-game.
 
-**Officer trust.** Each officer has a trust meter (0 to 100) that moves with the commander's choices and with how often their tree and advice are followed. High trust gives a bonus: Okafor-Reyes gives +5 aim to squads, Takeda heals faster, Moreau crafts cheaper, Wren intercepts better. Low trust brings refusals and story consequences, and at the worst an officer leaves their post, or takes a shuttle down to Eden and does not come back.
+**Officer trust.** Each officer has a trust meter (0 to 100) that moves with the commander's choices and with how often their tree and advice are followed. High trust gives a bonus: Okafor-Reyes gives +5 aim to squads, Takeda heals faster, Moreau crafts cheaper, Wren's ship answers incidents faster when it answers itself. Low trust brings refusals and story consequences, and at the worst an officer leaves their post, or takes a shuttle down to Eden and does not come back.
 
 **Meta progression.** Veterans can be *Legacy-marked* so that a fallen hero's trait carries to a descendant or trainee. Between campaigns, the player unlocks new commanders, each with a starting doctrine. Examples: *Engineer-Commander* (stronger builds, weaker squads) and *Ghost Commander* (−20% Signature, slower growth).
 
-**Failure is soft.** Losing a hex or a settlement does not end the run. Losing the *Ember* does. This gives the player room to take risks on Eden while the ship stays the real stakes.
+**Failure is soft.** Losing a hex or a settlement does not end the run, and incidents wreck rooms but never the ship. Losing the *Ember* does end it, and that can only happen in a set piece (see Ship defense: vault incidents). This gives the player room to take risks on Eden while the ship stays the real stakes.
 
 **Endings**
 
@@ -1204,7 +1293,7 @@ The four trees hold 48 nodes, counting both sides of each exclusive choice. Each
 | Officer School | 2 | Command abilities usable twice; Captains can command a settlement's garrison |
 | OAST Program | 2 | Cinders, drop armor and the Drop Bay (after chapter 7) |
 | Shock Doctrine or Attrition Doctrine | 2, exclusive | Shock: +1 AP on every battle's first turn. Attrition: +2 armor in full cover |
-| Combined Arms | 3 | Vehicles add 10% squad power; second gadget slot |
+| Combined Arms | 3 | A squad with a vehicle gets +5% auto-resolve success; second gadget slot |
 | Powered Armor | 3 | Powered armor for Sparks |
 | Hot Drop | 3 | Cinders can drop into a hex under attack within 5 minutes, and two teams per drop |
 
@@ -1216,11 +1305,11 @@ The four trees hold 48 nodes, counting both sides of each exclusive choice. Each
 | Field Hospital | 1 | Healing 25% faster |
 | Deck Restoration | 1 | Decks 4 to 6 can be restored |
 | Morale Programs | 1 | Mess Hall and Rec Deck effects +50% |
-| Settler Charter | 2 | Settlements house 18 before Habitats; settler teams need 6 colonists |
+| Settler Charter | 2 | Settlements house 18 before Habitats; founding costs 200 Alloys |
 | Family Units | 2 | +1 colonist per day while morale is 70 or more |
-| Fortress Settlements or Open Frontier | 2, exclusive | Fortress: walls and turrets +50% garrison. Frontier: improvements build 50% faster and borders grow sooner |
+| Fortress Settlements or Open Frontier | 2, exclusive | Fortress: walls and turrets +50% garrison. Frontier: improvements build 50% faster and cost 25% less on new land |
 | Ash Restoration | 2 | Ash hexes can be restored to grassland (300 A, 24 hours) |
-| Eden Biome Study | 3 | Every worked grassland, river or forest hex yields +10 Rations |
+| Eden Biome Study | 3 | Every crewed improvement or settlement centre on grassland, river or forest yields +10 Rations |
 | Gene Bank | 3 | Pick one trait for every cryo wake |
 | Mass Landing | 3 | Shuttle runs carry colonists down 4 times faster; required for the Foothold ending |
 
@@ -1235,7 +1324,7 @@ The four trees hold 48 nodes, counting both sides of each exclusive choice. Each
 | Precursor Alloys | 2 | All armor +1 |
 | Beam Lance | 2 | Beam Lance weapon |
 | Grav Tools | 2 | Grapple line and Repulsor; Engineers can move cover |
-| Drone Hijack or Drone Purge | 2, exclusive | Hijack: Engineers take control of Motes. Purge: any EMP destroys Motes, and drones stop raiding your borders |
+| Drone Hijack or Drone Purge | 2, exclusive | Hijack: Engineers take control of Motes. Purge: any EMP destroys Motes, and drones stop raiding the edges of held land |
 | Uplink Override | 2 | A captured Uplink turns its Vigil to your side instead of silencing it |
 | Shield Harness | 3 | A personal 3-point shield for every soldier |
 | Spark Program | 3 | Sparks and the Spark Forge (after chapter 11) |
@@ -1246,27 +1335,28 @@ The four trees hold 48 nodes, counting both sides of each exclusive choice. Each
 | Node | Tier | Effect |
 | --- | --- | --- |
 | Emission Discipline | 1 | Dampener Core tier 2; the ship's base Signature halved |
-| Hull Plating I | 1 | Hull levels 2 and 3 |
-| Shield Capacitors I | 1 | Shield levels 2 and 3 |
-| Sensor Suite | 1 | Sensor levels 2 to 5; probes show their jump timer |
-| Stealth Plating | 1 | Stealth levels 2 to 5 |
-| Hull Plating II | 2 | Hull levels 4 and 5 |
-| Rail Capacitors | 2 | Rail cannon levels 2 to 5 |
-| Strike Doctrine | 2 | Precision, line and carpet strikes; +1 Charge |
-| Gunship Refit or Ghost Refit | 2, exclusive | Gunship: volley damage +50% and weapons charge 25% faster. Ghost: running dark keeps 60% of production and the noise floor rises by 2 |
+| Damage Control | 1 | Repairs cost half and take half the time; the Pressure doors upgrade |
+| Shield Capacitors | 1 | Shield Array tier 3 |
+| Sensor Suite | 1 | Sensor Suite tier 3; probes show their scan timer |
+| Stealth Plating | 1 | The Stealth plating upgrade |
+| Point Defense II | 2 | Point Defense tier 3 |
+| Rail Capacitors | 2 | Weapons Deck tier 3 |
+| Strike Doctrine | 2 | The Strike array upgrade: precision, line and carpet strikes; +1 Charge |
+| Gunship Refit or Ghost Refit | 2, exclusive | Gunship: Point Defense stops 15% more and Charge refills 25% faster. Ghost: running dark keeps 60% of production and the noise floor rises by 2 |
 | Dampener Pylons II | 2 | Dampener Pylons cover 2 rings of hexes |
-| Fuel Refinery | 3 | Fuel Refinery improvement on Eden |
-| Reactor Overhaul | 3 | Orbital encounters start with 8 power bars (10 with the Reactor at tier 3) |
+| Long Orbit | 3 | Hiding costs half and lasts 36 hours |
+| Reactor Overhaul | 3 | Reactors +20% Power; power surges no longer become fires |
 
-Research only unlocks a ship level; each level is then bought with Alloys on the ship screen.
+Research only unlocks a room tier or a ship upgrade; each is then bought with Alloys.
 
 ## Economy and balance
 
 These are first-pass numbers for playtesting. The aim is a campaign of 6 to 8 weeks at three short sessions a day, with Act I done in the first week.
 
 **Starting state after the prologue.**
-- **Aboard the *Ember*:** 20 colonists awake, 500 Alloys, 300 Rations, 100 Data, 0 Precursor salvage, 25 Cryo-stock, 3 Charge and 6 fuel.
-- **Meters:** 0 Detection, a noise floor of 8 and a Footprint of 0.
+
+- **Aboard the *Ember*:** 20 colonists awake, 500 Alloys, 300 Rations, 100 Data, 0 Precursor salvage and 25 Cryo-stock.
+- **Meters:** a Footprint of 0 (Aegis Alert 1). Signature and Detection start at the beginning of Act II, at 0 Detection and a noise floor of 8.
 - **Rooms:** the Bridge, Quarters, a Reactor and Hydroponics, minus whichever module the prologue cost, plus the fixed Cryo Bay and Shuttle Bay.
 - **Eden:** nothing yet. The Landfall Base is founded in chapter 1.
 
@@ -1280,10 +1370,10 @@ These are first-pass numbers for playtesting. The aim is a campaign of 6 to 8 we
 | Data | Labs, scouting, dig sites | 40 per hour | Research | 1,000 |
 | Precursor salvage | Captured nodes, Aegis wrecks, missions | 15–60 per mission | Precursor research, Sparks, tier 3 rooms | 300 |
 | Cryo-stock | 5 free per day, Rescue missions, store, ads | About 5 per day | 25 per standard wake of 5; speed-ups | 500 |
-| Charge | The Weapons Deck, 1 per 6 hours | 4 per day | Orbital strikes | 3 to 5 |
-| Fuel | Fuel Refinery, 1 per day | 0 in Act I | Burns and hiding | 10 |
 
-Surface resources gather in each settlement's stockpile (cap 500 each) and reach the ship's stores on the next shuttle run.
+There is no other currency. Fuel is paid in Alloys (run orders, hiding), repairs in Alloys, and Charge is the Weapons Deck's stored shots (3 to 5, refilling 1 every 6 hours), not a resource.
+
+Surface resources gather in each settlement's stockpile (cap 600 each) and reach the ship's stores on the next shuttle run.
 
 **Population.** The *Ember*'s vault holds up to 200 colonists awake. Each settlement holds 12 to 30. By the end of the campaign a well-run game has about 400 awake, with 40,000 still in cryo; the Mass Landing research and the endings count how many could be moved down.
 
@@ -1299,9 +1389,9 @@ Surface resources gather in each settlement's stockpile (cap 500 each) and reach
 | Captain | 3,000 | About 45 |
 | Major | Story or Legacy only | None |
 
-Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Capture 60, Sabotage 60, Assault 100, plus 10 per kill. Manual battles give 1.25 times XP and auto battles 0.8 times.
+Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Capture 60, Sabotage 60, Assault 100, plus 10 per kill. Hand-played battles give full XP and auto-resolved ones 0.8 times. Answering a boarding party gives each crew member or soldier who fought 10 XP.
 
-**Signature (per hour, recomputed on every change)**
+**Signature (from Act II; per hour, recomputed on every change)**
 
 | Source | Signature |
 | --- | --- |
@@ -1318,7 +1408,7 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Capture 60, Sabotage 60,
 | Dampener Pylon | −2 in its hex and the 6 around it |
 | Sensor-dampener node | −4 in its hex and the 6 around it |
 
-**Detection.** Every hour Detection rises by 0.1 for each point of Signature above the noise floor, and falls by 0.25 while Signature is at or below it (twice as fast while dark). A colony at 12 against a floor of 8 gains about 10 Detection a day; a quiet colony loses about 6 a day.
+**Detection (from Act II).** Every hour Detection rises by 0.1 for each point of Signature above the noise floor, and falls by 0.25 while Signature is at or below it (twice as fast while dark). A colony at 12 against a floor of 8 gains about 10 Detection a day; a quiet colony loses about 6 a day.
 
 **Spikes (added to Detection at once)**
 
@@ -1341,17 +1431,19 @@ Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Capture 60, Sabotage 60,
 
 | Source | Footprint |
 | --- | --- |
-| Held hex | +2 |
-| Settlement | +6 |
-| Captured Aegis node | +3 to +5 (see Eden: the hex frontier) |
+| Settlement (its centre and the 6 hexes around it) | +6 |
+| Other held hex (an improvement beyond the ring) | +2 |
+| Captured Aegis node | +3 to +5 (see Eden: the territory board) |
 | Soldiers on the roster | +1 per 2 |
 | Spark | +3 |
 | Vehicle | +1 |
 | Destroyed Foundry | +4 (the Aegis remembers) |
 
-A typical Act I colony (the Landfall Base, 6 hexes, 8 soldiers) sits at about 22, so it is Watchful by the end of the act. A wide Act III colony with four settlements, 30 hexes, five nodes and 20 soldiers is near 120, close to Purge.
+A typical Act I colony (the Landfall Base, 4 improvements beyond its ring, one captured node and 8 soldiers) sits at about 21, so it is Watchful by the end of the act. A wide Act III colony with four settlements, 25 hexes beyond their rings, five nodes and 20 soldiers is near 105, Mobilized and close to Purge.
 
-**Timers.** Missions take 5 minutes to 6 hours, builds 5 minutes to 8 hours, research 30 minutes to 10 hours, healing 30 minutes to 24 hours, and the shuttle runs every 3 hours.
+**Timers.** Missions take 5 minutes to 6 hours, builds 5 minutes to 8 hours, research 30 minutes to 10 hours, healing 30 minutes to 24 hours (2 hours for incident injuries), and the shuttle runs every 3 hours.
+
+**Incident pace (first pass).** In Act I a player should see about one Vigil lance every one to two days and a fire now and then from overclocking. By Act II, with Skiff boardings, about one or two incidents a day; by Act IV, three to five. These are targets for tuning, not rules (see Open questions).
 
 **Free-to-play economy**
 
@@ -1366,23 +1458,24 @@ A typical Act I colony (the Landfall Base, 6 hexes, 8 soldiers) sits at about 22
 
 **UI rules**
 
-- Every core action reachable in two taps from the vault or the hex map.
+- Every core action reachable in two taps from the vault or the Eden board.
+- One grammar everywhere: tap a thing, a sheet opens, and every action shows its cost or the reason it is unavailable.
 - Portrait layout on phones, wide layout on desktop; the same screens, rearranged.
 - Tactical battles use large tap targets and a confirm step, never drag-only.
-- Notifications for mission returns, counterattacks, probe arrivals and Detection thresholds, opt-in only.
+- Notifications for mission returns, squads in contact, counterattacks, incidents and Detection thresholds, opt-in only.
 
 **Art and audio direction.** Human military sci-fi at the look and quality bar of XCOM 2 and Halo: Reach / Infinite, on an XCOM-style tactical board (detailed in Art direction, audio and accessibility), with a cold blue palette for the ship and rust orange for the planet. Precursor structures and Aegis constructs glow teal; the the Pale bring a cold sodium-amber. Sparse, low synth score with long silences; a distinct sting for Aegis presence and a lower, colder one for the the Pale.
 
 **MVP (first playable, milestone M3)**
 
 1. The *Ember*'s vault: the M2 colony redrawn as the ship's decks, with 8 room types, 5 resources and deck restoring.
-2. 20 colonists with traits, jobs and morale, and the shuttle between ship and surface.
-3. Eden's hex map: about 40 hexes of Ashfall Canyon with terrain yields, the Landfall Base, borders, worked hexes, five improvements and Aegis nodes.
-4. Scouting, gathering, capture and auto-resolved assaults; squads of 4 to 5 from the roster; the M1 battles for hand-played Eliminate and Capture.
-5. Footprint and the Aegis Alert (tiers 1 and 2) with counterattacks on thin hexes; Signature and Detection with the Dampener Core and Pylons.
-6. Act I story: 12 events, Sgt. Hale, the Kel-Vas boss and an ending screen.
+2. 20 colonists with traits, jobs and morale, one population shared by the ship, Eden and the roster, and the shuttle between ship and surface.
+3. Eden's territory board: about 40 hexes of Ashfall Canyon with terrain yields, the Landfall Base, held land that grows one improvement at a time, crewed improvements and Aegis nodes.
+4. Scout, Gather, Capture and Assault missions with travel time; squads of 4 to 5 from the roster; auto-resolve with the scouting boost; the M1 battles on large maps for hand play.
+5. Footprint and the Aegis Alert (tiers 1 and 2) with counterattacks on thin hexes and Defense missions; shuttle interception with run orders and transport upgrades.
+6. Act I story: 12 events, Sgt. Hale, the Kel-Vas boss, the first vault incident (the prologue's lance and fires) and an ending screen.
 
-**Next after MVP:** orbital encounters, Cinders, research trees and officer trust, more settlements and regions, then Acts II to V.
+**Next after MVP:** vault incidents in full, the Signal (Signature and Detection) with Act II, Cinders, research trees and officer trust, more settlements and regions, then Acts III to V.
 
 **Open questions for you**
 
@@ -1528,7 +1621,7 @@ Every milestone build is played on at least one real Android phone, one iPhone, 
 | Later assets | Streamed by region and act |
 | Memory | Under 300 MB on phones |
 
-**Analytics.** Log tutorial steps, session length, every mission (type, manual or auto, outcome), soldier deaths and causes, Signature and Detection over time, probes intercepted and escaped, chapter completion times, research and faction choices, store views, purchases, ad views and the screen where each session ends.
+**Analytics.** Log tutorial steps, session length, every mission (type, manual or auto, outcome), soldier deaths and causes, Signature and Detection over time, incidents (kind, who answered, online or offline, losses), probes cut loose or finished, chapter completion times, research and faction choices, store views, purchases, ad views and the screen where each session ends.
 
 **Targets to validate in testing**
 
@@ -1562,17 +1655,19 @@ The design changed twice on Dec 14, 2026: first to the *Last Horizon* proposal, 
 | The flagship *Meridian* | **UTSC *Ember in the Dark*** (the *Ember*), of the United Terra Space Corps | One string (`name.meridian`) |
 | The Vael, alien wardens with politics | **The Aegis**: the automated defenses of the extinct Precursors | Same art. Internal id stays `vael`; the shown name comes from `name.vael` |
 | Warden, Skitter, Sentry, Colossus, Harvester Walker, Hierarch | Sentinel, Picket, Lancer, Bulwark, Breaker, Castellan; factories are Foundries, orbital satellites are Vigils | Strings only; unit ids unchanged |
-| The Hollow (Act V) | **The Pale**: silent harvesters of bioavailability who leave ash and dust; probes in orbit, a landing force in Act V | New art when Act V is built |
+| The Hollow (Act V) | **The Pale**: silent harvesters of bioavailability who leave ash and dust; probes at the hull, a landing force in Act V | New art when Act V is built |
 | Four human factions with loyalty | Removed. The *Ember*'s officers lead departments and research trees, with trust instead of loyalty | Story and research only |
 | The Lantern, the Wardens' Pact | Removed. The Archive and the hidden Eden Endures ending | Story only |
-| Threat meter | **Signature** and **Detection** (the Pale), and **Footprint** and the **Aegis Alert** (the Aegis), which makes counterattacks more frequent and heavier as the player grows | Not yet in code (M3) |
+| Threat meter | **Footprint** and the **Aegis Alert** (the Aegis) from the start, which makes counterattacks more frequent and heavier as the player grows; **Signature** and **Detection** (the Pale) from Act II | Alert in M3d; the Signal in M4 |
 | Canyon colony cutaway | **The *Ember*'s vault**, Fallout Shelter style; the same rules and rooms, redrawn as ship decks | Reskin in M3a; rules unchanged |
-| Sector map with outposts | **Eden's hex map**, Civilization style: terrain yields, settlements, borders, improvements, Aegis nodes and garrisons | Not yet in code (M3) |
+| Sector map with outposts | **Eden's territory board**: terrain yields, settlements, held land grown one improvement at a time, crewed improvements, Aegis nodes and garrisons | Rules in M3b1, reworked in M3b3; war table in M3b2 |
 | Colonial Defense Corps; squads of 2 to 6 | **UTSC Marines**; 4 to 5 picked from a barracks roster | The battle code already takes any squad size |
 | Skyfall Troopers | **Cinders** (Orbital Assault Sabotage Troopers, OAST) | Not yet in code |
 | Vanguard Program | **Sparks**, built in the Spark Forge | Not yet in code |
-| Turn-based orbital rounds | Real-time-with-pause encounters fought by the vault's own crew stations; whisper probes and Vigils | Not yet in code (M4) |
+| Turn-based orbital rounds | **Vault incidents**: Vigil lances, boarders and latched probes fought inside the cutaway by the rooms' own crew (an interim design of real-time-with-pause orbital encounters was cut in the cohesion pass) | Prologue incident in M3e; the rest in M4 |
 | Heavy branch Bulwark, Marksman branch Sentinel | Bastion and Warden, because Bulwark and Sentinel are now Aegis units | Not yet in code |
+
+**The cohesion pass (Dec 15, 2026).** With the vault and the first Eden rules built, the design was four games stacked on one clock: a Fallout Shelter vault, a Civilization map with worked tiles and growing borders, XCOM missions, and a separate FTL-style real-time-with-pause ship combat mode with its own crew stations, plus a "Fly it" shuttle minigame. Each was sound alone, but together they asked a phone player to learn four control schemes and two staffing systems, and the threat meters arrived all at once. The pass keeps the four genres but makes them one game. The vault is home and the other modes hang off it. Orbital combat is folded into the vault as incidents, so ship defense is room staffing. Eden becomes a territory board whose improvements are crewed like rooms and whose land grows only by deliberate building. The shuttle's minigame becomes a one-tap run order. Battles keep their large maps but are always optional, with an auto-resolve formula in which scouting is the lever. Act I shows only the Aegis Alert, and the Signal arrives with the Pale in Act II. One population, one set of resources, one clock and one interaction grammar are now written rules (see Cohesion: four modes, one game).
 
 ## Production plan
 
@@ -1583,9 +1678,9 @@ The game is built solo with Claude, so the plan is a ladder of milestones with n
 | M0 | Foundations | Phaser and TypeScript project, Supabase project, string-key setup, first data files (soldiers, weapons, enemies), automatic web deploys | The game boots on phone and desktop in every supported browser, and every word on screen comes from a string key |
 | M1 | Battle prototype | XCOM-style turn-based skirmishes on seeded procedural maps (about 56×56) in four biomes (colony outskirts, Ashfall Canyon, Silverrun farmland, precursor site), with two mission types (Eliminate, Hack relay) and five difficulties. Fog of war, line of sight, half and full cover with flanking, high ground, hazards and destructible cover. Hidden dormant, patrolling and guarding pods with the pod reveal. Shot preview with hit, graze and crit chances. Overwatch, hunker, reload, medkit, revive and evac. Rifleman, Marksman, Heavy and Medic against Motes, Pickets and Sentinels, with strip and drop. Walk-in buildings with roof cutaway, cover shields and day, dusk and night moods in the simple 3D-baked art. Saved every player turn | Every listed rule works end to end in the browser and is covered by tests; bots stay in their balance bands; a skirmish is tense and fun in 4 of 5 playtests, played one-handed on a phone |
 | M2 | Colony prototype | Cutaway with 8 rooms, 20 colonists, 5 resources, assigning, collecting, server timers, offline progress | Returning after 8 hours shows a correct colony report, and changing the device clock changes nothing |
-| M3 | First playable | The MVP list above, in slices: **M3a** the *Ember*'s vault (reskin the colony as ship decks, rename rooms, restore decks; no rule changes); **M3b** Eden's hex map (terrain, fog, the Landfall Base, borders, worked hexes, improvements, the shuttle); **M3c** missions and squads (scout, gather, capture, assault; the roster; auto-resolve; M1 battles for hand play); **M3d** the Aegis answers (Footprint, Alert, counterattacks, Defense, shuttle interception and transport upgrades); **M3e** the Signal (Signature, Detection, dampening, act caps); **M3f** Act I (12 events, Hale, Kel-Vas) | A new player finishes Act I without help and wants to come back the next day |
-| M4 | Core complete | All classes and ranks, Cinders and the Drop Bay, the four research trees and officer trust, real-time-with-pause orbital encounters (Vigils, whisper probes, crew stations), more settlements and the Act II regions, store and rewarded ads, accessibility options | Every system in this document works end to end through Acts I and II |
-| M5 | Soft launch | Acts III and IV, Sparks and the Spark Forge, running dark, boarding actions, analytics, balance pass, public web release to a small audience | 35% day 1 retention, 12% day 7 retention, stable economy |
+| M3 | First playable | The MVP list above, in seven slices (see M3 plan): **M3a** the vault (done), **M3b1** Eden's rules (done), **M3b2** the war table (done), **M3b3** the territory board, **M3c** missions and squads, **M3d** the Aegis answers, **M3e** Act I | Every slice gate below passes, and a new player finishes Act I without help and wants to come back the next day |
+| M4 | Core complete | All classes and ranks, Cinders and the Drop Bay, Sabotage missions, the four research trees and officer trust; vault incidents in full (Point Defense, Shield Array, Armory arming, Vigil lances on their pass schedule, Skiff boardings, Covering fire); the Signal with Act II and the Pale's first sweep (Signature, Detection, dampening, act caps, Silent and Overwhelming force); more settlements and the Act II regions; store and rewarded ads; accessibility options | Every system in this document works end to end through Acts I and II. A scripted Act II player finishes Act II; incidents in a simulated month stay within the Incident pace targets; Detection never passes the act cap before the finale; split invariance holds for incidents and the Signal |
+| M5 | Soft launch | Acts III and IV, Sparks and the Spark Forge, running dark and hiding, whisper probe, shade cutter, chaff tender and lamprey incidents, the High Vigil set piece, analytics, balance pass, public web release to a small audience | 35% day 1 retention, 12% day 7 retention, stable economy |
 | M6 | Launch | Act V, the Pale's ground force and the Ashen Herald, all endings, final names after a trademark check, polish | Over 99.5% of sessions crash-free |
 | M7 | Live and app stores | Weekly Operations, Endless Frontier, Capacitor builds for the App Store and Google Play | New content ships without breaking anyone's save |
 
@@ -1659,6 +1754,34 @@ M2 turns the colony into a playable idle loop: build rooms in the canyon cutaway
 
 **Needed from you for M2b.** Done: the Supabase project exists, its schema is applied, the `colony-sync` edge function is deployed, and production builds read the public URL and publishable key from the committed `.env.production` (dev stays on the local backend unless `.env.local` sets them; `?backend=local` forces local), and the repository has the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets, so `.github/workflows/supabase.yml` applies migrations and deploys the function from CI on pushes to main (it uses the access token and the management API; the database password is kept for `supabase db push` but not needed). Still needed: the by-hand half of the clock gate (moving the phone's clock a day on the live game) is yours to check.
 
+### M3 plan: first playable
+
+M3 turns the vault into the first playable campaign: the *Ember*, Eden's board, missions and the Aegis's answer, through Act I. It is built in slices, each playable on its own and ending at its own gate. The cohesion pass (see Redesign history) changed the plan after M3b2: Eden's rules are simplified to a territory board in a new slice, M3b3, and the Signal moves to M4 with Act II.
+
+**What is built**
+
+- **M3a, the vault (done).** The colony cutaway became the *Ember*'s decks with no rule or layout changes: sealed hull cells, deck bays and steel girders replace rock; the surface row is the hull ring, with viewports onto Eden and the docked shuttle; the backdrop is the carrier's hull over Eden; new Bridge and Salvage Bay art, and a 2D fallback to match. The wording moved to the ship (Bridge, Salvage Bay, Storage Hold, restoring decks) while string keys and ids stayed the same.
+- **M3b1, Eden's rules (done).** A seeded 40-hex Ashfall Canyon (a radius-3 region plus 3 edge hexes: canyon, mountains, forest, glass and ash, a 7-hex river with its flats, two ruins, a power relay, a sensor dampener, and a Foundry and a stronghold 3 hexes out) with fog. Settlements with borders that grew by population and age, and worked hexes (one per 2 colonists); terrain and improvement yields into stockpiles (600 each); seven improvements (Farm, Mine, Habitat, Road, Landing Pad, Sensor Mast, Dig Site) paid from the ship's Alloys; colonists sent down and recalled; a shuttle run every 3 hours that carries people down and stockpiles up, leaving 6 hours of Rations. Eden runs as step 7 of the one-minute simulation, so offline progress and the server's replay cover it. Colonists on Eden or waiting for the shuttle are not crew (`isAboard`). Save version 2, with a migration. Every shuttle run gets through; interception is a stub for M3d.
+- **M3b2, the war table (done).** Baked hex terrain, nodes, the Foundry and stronghold, improvements, the Landfall Base, fog, borders and the shuttle marker, with a 2D fallback and a key-contract test. The Map tab opens the war table inside the vault scene, sharing its session, clock and top bar: pan, pinch and wheel zoom, fit on open, tap to select. Hex sheets show terrain, yields and owners with their actions (and the reason when an action is unavailable); the settlement panel sends colonists down, recalls them and cancels the queue; a shuttle strip counts down on the server clock and previews the cargo; the report shows shuttle runs.
+
+**Slices**
+
+| Slice | Scope | Gate: done when |
+| --- | --- | --- |
+| M3a The vault | Done (above) | Screenshots approved; the M2 gate and every M2 test still pass |
+| M3b1 Eden's rules | Done (above) | Every rule has a test in `tests/eden`; save v1 migrates to v2 |
+| M3b2 The war table | Done (above) | Every action is reachable in two taps from the board; the art key contract and view tests in `tests/edenview` pass |
+| M3b3 The territory board | Replace borders and worked hexes with the rules in Eden: the territory board. Held land (centre ring, improvements, captured nodes) stored per settlement; building on revealed hexes next to held land; crews of 2 for Farms, Mines and Dig Sites; auto-crew in priority order with Farms first while Rations are short, and a reorder control on the settlement sheet; the centre's yield; fog within 2 of held land. Save v3, with a v2 → v3 migration that keeps every worked hex as held land, so nobody loses ground. The board shows held land, crew pips on improvements and the build-on-the-edge actions | Every rule in the section has a test (`tests/eden/territory.test.ts`). Every v2 save fixture migrates with no hex, colonist or stockpile lost (`tests/eden/save.test.ts`). Split invariance holds for crewing and expansion (one jump equals any split, in `tests/colony/invariants.test.ts`). A scripted Landfall player (`tests/eden/landfallPlayer.ts`) over 3 days, for every seed: the Landfall Base is never Hungry, grows held land by at least 4 hexes, and every finished Farm or Mine is crewed. The M2f day-one gate still passes |
+| M3c Missions and squads | The soldier roster drawn from the one population (enlist and stand down); squads of 4 to 5 with a support slot; Scout, Gather, Capture and Assault launched from a hex, with travel time across the board; intel levels; auto-resolve with the formula, the scouting boost and the three outcomes; Manual launches the M1 battle on a large map (about 56 by 56 and up) of the hex's biome with intel marking pods and objectives, and writes the result back (outcome, loot, XP, injuries and deaths); the after-action report; Capture node as a battle mission type | Auto-resolve odds stay within their bands, checked by a simulation test over many thousand seeded rolls (`tests/missions/autoresolve.test.ts`). A colonist is in exactly one place at every minute (`tests/colony/invariants.test.ts`). A bot-played battle's result is written back exactly once and replays the same (`tests/missions/handoff.test.ts`). Split invariance holds for travel and resolution. A scripted squad player across 50 seeds succeeds about 20 points more often with full intel than with none |
+| M3d The Aegis answers | Footprint and the Aegis Alert (all five tiers, with Act I's cap at tier 2 and Pressure above it); counterattacks on the weakest held hex every 24 to 4 hours by tier, with offline protection; garrisons, Walls and Turret Nests; Defense missions (by hand, auto-resolved with the garrison as the squad, or left); shuttle interception with seeded rolls, outcomes, run orders (Standard, Burn hard, Chaff screen) and transport upgrades; injuries, not deaths, offline | Counterattack frequency follows the Alert table: over 30 simulated days at each tier, the count per day is within one of the table's cadence, the act cap holds, and Pressure adds its extra attacks (`tests/aegis/counterattacks.test.ts`). No counterattack starts offline beyond the one that waits. Interception rates over 10,000 seeded runs are within 2 points of the table for each factor and order (`tests/eden/interception.test.ts`). No offline run kills anyone (a property test over seeds and run times). Split invariance holds for counterattacks and runs |
+| M3e Act I | The prologue as the first vault incident (Vigil lances, fires, room integrity, Wrecked rooms and repair, injury and Medbay recovery, offline answering by whoever is in the room); 12 Act I events, Sgt. Hale, chapters 1 to 4, Hold the Landfall and the Kel-Vas boss; the Wren objectives panel; the ending screen | A scripted Act I player (`tests/campaign/actOnePlayer.ts`, gate in `tests/campaign/gate.test.ts`), playing three short sessions a day, finishes Act I within 21 sessions for every seed, never goes a full hour Hungry, and touches at most two modes in every session. The prologue's incident saves exactly the room the crew were dragged into (`tests/vault/prologue.test.ts`). Split invariance holds for incidents. The human gate: a new player finishes Act I without help and wants to come back the next day |
+
+**Not in M3:** the Signal (Signature, Detection, dampening, Silent and Overwhelming force), Point Defense, the Shield Array, Skiff boardings and Covering fire, Cinders, Sabotage missions, research trees, officer trust, more than 3 settlements, the store and ads. They arrive in M4.
+
+**M3 gate.** Every slice gate above passes, and a new player finishes Act I without help and wants to come back the next day.
+
+### Working rules, cut list and open questions
+
 **Working with Claude**
 
 - Claude writes code, data files, tests and in-game text from this document. You play each build, judge whether it is fun, make the calls and direct the art.
@@ -1668,15 +1791,23 @@ M2 turns the colony into a playable idle loop: build rooms in the canyon cutaway
 
 **Art and audio for a solo build.** Use placeholder shapes or asset packs until M3. Commission or buy final low-poly art and audio only after the battle prototype has proved fun.
 
+**Already cut (the cohesion pass).** These are out of the design, not deferred:
+
+- The real-time-with-pause orbital combat engine and its crew-stations screen (orbital threats are vault incidents).
+- "Fly it", the shuttle minigame (replaced by run orders).
+- Worked-tile picking and border-radius growth on Eden (replaced by held land and crewed improvements).
+- Signature and Detection in Act I (they start in Act II).
+- Fuel and Charge as currencies, and captured soldiers in auto-resolve.
+
 **Cut list.** If time runs short, cut in this order:
 
 1. Endless Frontier and New Game+ (moved to after launch).
 2. The Walker suit and Ironclad tank.
-3. Boarding actions.
+3. Lamprey boardings and harvest swarms (Skiff boardings stay; the Pale stay overhead until Act V).
 4. Improvements beyond Farm, Mine, Habitat, Wall and Dampener Pylon.
-5. The Pale's ground force (the finale becomes orbital only, with the Aegis as the ground enemy).
+5. The Pale's ground force (the finale is fought aboard the *Ember* and on the board, with the Aegis as the ground enemy).
 
-Never cut: tactical battles, named colonists, the vault, the hex map, the two meters (Signature and the Aegis Alert) and the *Ember*.
+Never cut: tactical battles (as an option), auto-resolve, named colonists, the vault and its incidents, the territory board, the two meters (Signature and the Aegis Alert) and the *Ember*.
 
 **Open questions**
 
@@ -1686,3 +1817,10 @@ Never cut: tactical battles, named colonists, the vault, the hex map, the two me
 - [x] Title: *Ashes of Eden*, chosen from *Silent Harvest*, *Ashes of Eden*, *The Quiet Frontier*, *Last Vigil* and *Beyond the Pale*; the others name acts and an ending. A trademark search is still needed before launch (M6).
 - [x] Who built the Aegis? The Precursors, Eden's extinct civilization; "the Precursors" is their name.
 - [x] The planet is Eden (Harrow IV is only its catalog number in the Harrow system). The harvesting enemy is the Pale.
+- [x] Four modes, or one game? One game: the vault is home, the other modes hang off it, and they share one population, one set of resources, one clock, one threat dial at a time and one interaction grammar (the cohesion pass).
+- [ ] Incident frequency: are the Incident pace targets (a lance every day or two in Act I, one or two incidents a day in Act II, three to five by Act IV) right for a three-session day, or do incidents need a daily cap so they never crowd out building?
+- [ ] Does auto-crew priority need player control in M3, or can the fixed order (Farms first while Rations are short) ship alone, with the reorder control in M4?
+- [ ] Should Vigil lances land while the player is offline, or wait like counterattacks? Offline they injure and never kill, but a wrecked room overnight may still feel unfair.
+- [ ] A hand-played battle pauses its mission. Should an opened battle left untouched for a long time (say 24 hours) auto-resolve from where it stands, so a squad cannot be parked forever?
+- [ ] Should the reorder of auto-crew priority be per settlement or colony-wide?
+- [ ] Is 20 points of success for full intel the right size of boost, or does it make Scout missions compulsory before every assault?
