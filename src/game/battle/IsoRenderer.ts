@@ -359,7 +359,7 @@ export class IsoRenderer {
         tileHeight(type),
       );
       putCanvas(this.scene, tkey, art.canvas);
-      this.blockMeta.set(tkey, {
+      IsoRenderer.blockMeta.set(tkey, {
         ox: art.ox,
         oy: art.oy,
         w: art.canvas.width,
@@ -367,7 +367,7 @@ export class IsoRenderer {
         s: art.scale,
       });
     }
-    const m = this.blockMeta.get(tkey) as {
+    const m = IsoRenderer.blockMeta.get(tkey) as {
       ox: number;
       oy: number;
       w: number;
@@ -440,7 +440,8 @@ export class IsoRenderer {
     });
   }
 
-  private readonly blockMeta = new Map<
+  /** Shared across renderers: block textures outlive a scene restart, so their anchors must too. */
+  private static readonly blockMeta = new Map<
     string,
     { ox: number; oy: number; w: number; h: number; s: number }
   >();

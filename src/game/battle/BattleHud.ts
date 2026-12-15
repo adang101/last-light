@@ -375,7 +375,6 @@ export class BattleHud {
     const pad = 8;
     const topH = TOP_H;
     this.topBg.setPosition(0, 0).setSize(w, topH);
-    this.topBg.input?.hitArea.setTo(0, 0, w, topH);
     this.backBtn.setPosition(pad, 6);
     this.speedBtn.setPosition(w - pad - 72, 6);
     this.logBtn.setPosition(w - pad - 72 - 6 - 52, 6);
@@ -437,7 +436,6 @@ export class BattleHud {
     const logW = this.wide ? 272 : w - pad * 2;
     const logH = this.wide ? 260 : Math.min(220, h * 0.28);
     this.logBg.setPosition(w - pad - logW, topH + 6).setSize(logW, logH);
-    this.logBg.input?.hitArea.setTo(0, 0, logW, logH);
     this.logTitle.setPosition(this.logBg.x + 8, this.logBg.y + 4);
     this.logText.setPosition(this.logBg.x + 8, this.logBg.y + logH - 6).setWordWrapWidth(logW - 16);
 
@@ -495,7 +493,6 @@ export class BattleHud {
   private placePanel(x: number, y: number, w: number, h: number): void {
     this.panelRect = { x, y, w, h };
     this.panelBg.setPosition(x, y).setSize(w, h);
-    this.panelBg.input?.hitArea.setTo(0, 0, w, h);
     this.nextBtn.setPosition(x + w - 60 - 6, y + (h - 50) / 2).resize(60, 50);
     const colW = Math.min(w - 60 - 12, 440);
     const split = Math.max(150, colW * 0.5);
@@ -656,7 +653,6 @@ export class BattleHud {
         .setVisible(true)
         .setSize(this.detailAnchor.w, hh)
         .setPosition(this.detailAnchor.x, this.detailAnchor.bottom - hh);
-      this.detailBg.input?.hitArea.setTo(0, 0, this.detailAnchor.w, hh);
       this.detailText
         .setVisible(true)
         .setPosition(this.detailAnchor.x + 8, this.detailAnchor.bottom - hh + 6);
