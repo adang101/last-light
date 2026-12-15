@@ -9,9 +9,10 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ColonyAction, ColonyErrorKey, ColonyEvent, ColonyState } from '../../shared/colony';
 import { hexKey } from '../../shared/eden/hex';
-import { ownerOf } from '../../shared/eden/rules';
+import { crewOf } from '../../shared/eden/rules';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { DPR, pointerXY } from '../ui/display';
+import { COLORS } from '../ui/theme';
 import { getReduceMotion } from '../settings';
 import { DetailPanel, TAB_H } from '../colony/ColonyHud';
 import { PickList } from '../colony/PickList';
@@ -21,8 +22,8 @@ import type { PanelAction } from '../colony/interaction';
 import { FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
 import type { EdenFrameName } from './art';
 import { ShuttleStrip } from './EdenHud';
-import { modelKey, planMap } from './mapPlan';
-import type { HexPlan } from './mapPlan';
+import { modelKey, planMap, settlementTier } from './mapPlan';
+import type { CrewPips, HexPlan } from './mapPlan';
 import {
   clampView,
   fitView,
@@ -50,6 +51,8 @@ const SHEET_FRAC = 0.42;
 const PULSE_MS = 2200;
 const BOB_MS = 2600;
 /** Where the shuttle's shadow sits relative to the landing hex centre (beside the base model). */
+/** Crew pips sit on the hex top, below its model (hex-local px). */
+const PIP_Y = 22;
 const SHUTTLE_OFFSET = { x: 40, y: 18 };
 
 /** What the war table needs from the scene that hosts it. */
@@ -144,6 +147,25 @@ export class EdenView {
       .setDisplaySize(f.w, f.h);
   }
 
+  /** Small crew pips under a model: one per colonist of the crew, lit when staffed, hollow when idle. */
+  private makePips(pips: CrewPips): Phaser.GameObjects.Graphics {
+    const g = this.scene.add.graphics();
+    const gap = 11;
+    const x0 = -((pips.need - 1) * gap) / 2;
+    for (let i = 0; i < pips.need; i++) {
+      const x = x0 + i * gap;
+      const y = PIP_Y;
+      if (pips.crewed) {
+        g.fillStyle(COLORS.holo, 1).fillCircle(x, y, 4);
+        g.lineStyle(1.5, 0x0a0f18, 1).strokeCircle(x, y, 4);
+      } else {
+        g.fillStyle(0x0a0f18, 0.7).fillCircle(x, y, 4);
+        g.lineStyle(1.5, COLORS.amber, 1).strokeCircle(x, y, 4);
+      }
+    }
+    return g;
+  }
+
   private buildHex(plan: HexPlan): HexNode {
     const box = this.scene.add.container(plan.x, plan.y);
     this.hexLayer.add(box);
@@ -156,13 +178,26 @@ export class EdenView {
     const eden = s.eden;
     const building = new Set<string>();
     for (const home of eden.settlements) if (home.job) building.add(home.job.hex);
+    // Crew pips: every improvement that needs a crew, lit while the settlement staffs it.
+    const crew = new Map<string, CrewPips>();
+    for (const home of eden.settlements) {
+      const staffed = crewOf(s, home);
+      for (const key of home.held) {
+        const imp = eden.hexes.find((h) => hexKey(h.q, h.r) === key)?.improvement;
+        const need = imp ? (getImprovementDef(imp).crew ?? 0) : 0;
+        if (need > 0) crew.set(key, { need, crewed: staffed.has(key) });
+      }
+    }
     this.plans = planMap({
       hexes: eden.hexes,
       settlements: eden.settlements,
       building,
+      crew,
     });
     this.known = new Set(this.plans.map((p) => p.key));
-    const centres = new Map(eden.settlements.map((x) => [hexKey(x.q, x.r), x.radius]));
+    const centres = new Map(
+      eden.settlements.map((x) => [hexKey(x.q, x.r), settlementTier(x.held.length)]),
+    );
     this.tall = new Set(
       eden.hexes
         .filter(
@@ -188,6 +223,7 @@ export class EdenView {
         if (layer.alpha !== 1) img.setAlpha(layer.alpha);
         node.box.add(img);
       }
+      if (plan.pips) node.box.add(this.makePips(plan.pips));
     }
     if (changed) {
       this.pulses = [];
@@ -473,11 +509,13 @@ export class EdenView {
           }
           const err = this.host.dispatch(o.action);
           if (err) return;
-          const owner = ownerOf(this.host.state.eden, q, r);
           this.host.note(
             t('ui.eden.build.started', {
               improvement: t(getImprovementDef(o.id).nameKey),
-              settlement: owner ? settlementName(owner.id, this.host.state.eden.settlements) : '?',
+              settlement: settlementName(
+                o.action.type === 'improve' ? o.action.settlementId : '',
+                this.host.state.eden.settlements,
+              ),
             }),
           );
           this.refresh();

@@ -10,6 +10,7 @@ import {
   migrateColony,
   minuteOf,
   reconcile,
+  dropUnknownActions,
   serializeColony,
   simulate,
 } from '../shared/colony';
@@ -236,7 +237,7 @@ export class ColonySession {
     try {
       const raw = this.o.storage.getItem(`${this.key}.outbox`);
       const list = raw ? (JSON.parse(raw) as unknown) : [];
-      return Array.isArray(list) ? (list as SyncAction[]) : [];
+      return Array.isArray(list) ? dropUnknownActions(list as SyncAction[]) : [];
     } catch {
       return [];
     }

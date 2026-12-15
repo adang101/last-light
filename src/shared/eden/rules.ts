@@ -1,20 +1,30 @@
 /**
- * Eden rules as pure functions of the map: who owns a hex, what can be worked, what a settlement yields, how
- * big its border and housing are, and what is revealed. Nothing here changes a state except `revealAll`, which
+ * Eden rules as pure functions of the map: who holds a hex, which improvements are crewed, what a settlement
+ * yields, how much it houses, and what is revealed. Nothing here changes a state except `revealAll`, which
  * is called on a copy by the simulation and by actions.
  */
 import {
-  BORDER_STEPS,
-  COLONISTS_PER_WORKED_HEX,
+  AEGIS_ZONE_RADIUS,
+  EMBER_RATIONS_ALARM_HOURS,
+  HELD_RING_RADIUS,
+  HELD_SIGHT,
   HOUSING_BASE,
   HOUSING_MAX,
   SENSOR_MAST_SIGHT,
-  SETTLEMENT_SIGHT_BONUS,
 } from '../../data/eden/balance';
+import { RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
-import type { Colonist, EdenHex, EdenState, Settlement } from '../colony/types';
-import { hexDistance, hexKey, parseHexKey, range } from './hex';
+import type {
+  Colonist,
+  ColonyState,
+  EdenHex,
+  EdenState,
+  ImprovementId,
+  Settlement,
+} from '../colony/types';
+import { hexDistance, hexKey, neighbours, parseHexKey, range } from './hex';
+import type { Axial } from './hex';
 
 export type HexIndex = ReadonlyMap<string, EdenHex>;
 
@@ -58,8 +68,33 @@ export function edenBedHolders(
 
 export const settlementKey = (s: Pick<Settlement, 'q' | 'r'>): string => hexKey(s.q, s.r);
 
-/** The settlement a hex belongs to: the nearest one whose border covers it; a tie goes to the older. */
+/** The settlement that holds a hex, if any. Each held hex belongs to exactly one settlement. */
 export function ownerOf(
+  eden: Pick<EdenState, 'settlements'>,
+  q: number,
+  r: number,
+): Settlement | undefined {
+  const key = hexKey(q, r);
+  return eden.settlements.find((s) => s.held.includes(key));
+}
+
+/** True when a settlement stands on the hex. */
+export function isCentre(eden: Pick<EdenState, 'settlements'>, key: string): boolean {
+  return eden.settlements.some((s) => settlementKey(s) === key);
+}
+
+/** Every held hex of every settlement. */
+export function heldKeys(eden: Pick<EdenState, 'settlements'>): Set<string> {
+  const out = new Set<string>();
+  for (const s of eden.settlements) for (const k of s.held) out.add(k);
+  return out;
+}
+
+/**
+ * The settlement that takes a newly held hex: the one whose centre is nearest, ties to the older (the one
+ * founded first, which is earlier in the list).
+ */
+export function nearestSettlement(
   eden: Pick<EdenState, 'settlements'>,
   q: number,
   r: number,
@@ -68,7 +103,7 @@ export function ownerOf(
   let bestDistance = Infinity;
   for (const s of eden.settlements) {
     const d = hexDistance(s, { q, r });
-    if (d <= s.radius && d < bestDistance) {
+    if (d < bestDistance) {
       best = s;
       bestDistance = d;
     }
@@ -76,30 +111,37 @@ export function ownerOf(
   return best;
 }
 
-/** True when a settlement stands on the hex. */
-export function isCentre(eden: Pick<EdenState, 'settlements'>, key: string): boolean {
-  return eden.settlements.some((s) => settlementKey(s) === key);
+/** The hexes held from the day a settlement is founded: its centre, then the ring around it, on the map. */
+export function foundingLand(index: HexIndex, centre: Axial): string[] {
+  return range(centre, HELD_RING_RADIUS)
+    .map((c) => hexKey(c.q, c.r))
+    .filter((k) => index.has(k));
 }
 
-/** Whole colonists a settlement can work hexes with. */
-export const maxWorked = (pop: number): number => Math.floor(pop / COLONISTS_PER_WORKED_HEX);
+/** Keys of every hex inside an Aegis zone: `AEGIS_ZONE_RADIUS` around each Foundry the player has seen. */
+export function aegisZoneKeys(hexes: readonly EdenHex[]): Set<string> {
+  const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
+  const zone = new Set<string>();
+  for (const h of hexes) {
+    if (h.feature !== 'foundry' || !h.revealed) continue;
+    for (const c of range(h, AEGIS_ZONE_RADIUS)) {
+      const k = hexKey(c.q, c.r);
+      if (known.has(k)) zone.add(k);
+    }
+  }
+  return zone;
+}
 
-/**
- * Can `settlement` work this hex: inside its own border, revealed, not a settlement centre, and no feature
- * unless it is a ruin with a finished Dig Site.
- */
-export function isWorkable(
-  eden: EdenState,
-  index: HexIndex,
+/** A hex that no settlement holds yet but that touches land this settlement holds: it can be built on. */
+export function isEdgeOf(
+  eden: Pick<EdenState, 'settlements'>,
   settlement: Settlement,
-  key: string,
+  q: number,
+  r: number,
 ): boolean {
-  const h = index.get(key);
-  if (!h || !h.revealed || isCentre(eden, key)) return false;
-  if (ownerOf(eden, h.q, h.r)?.id !== settlement.id) return false;
-  if (h.feature !== undefined && !(h.feature === 'ruin' && h.improvement === 'dig_site'))
-    return false;
-  return true;
+  if (heldKeys(eden).has(hexKey(q, r))) return false;
+  const mine = new Set(settlement.held);
+  return neighbours({ q, r }).some((n) => mine.has(hexKey(n.q, n.r)));
 }
 
 export interface Yield {
@@ -108,14 +150,17 @@ export interface Yield {
   data: number;
 }
 
-/** Per-hour yield of one hex: its terrain (river bonus included) plus its finished improvement. */
-export function hexYield(h: EdenHex): Yield {
+const ZERO: Yield = { rations: 0, alloys: 0, data: 0 };
+
+/** The terrain's own yield per hour (river bonus included), without any improvement. */
+export function terrainYield(h: EdenHex): Yield {
   const t = getTerrainDef(h.terrain);
-  const out: Yield = {
-    rations: t.rations + (h.river ? t.riverRations : 0),
-    alloys: t.alloys,
-    data: t.data,
-  };
+  return { rations: t.rations + (h.river ? t.riverRations : 0), alloys: t.alloys, data: t.data };
+}
+
+/** Per-hour yield of one hex when crewed: its terrain (river bonus included) plus its finished improvement. */
+export function hexYield(h: EdenHex): Yield {
+  const out = terrainYield(h);
   if (h.improvement !== undefined) {
     const y = getImprovementDef(h.improvement).yields;
     if (y) {
@@ -127,17 +172,90 @@ export function hexYield(h: EdenHex): Yield {
   return out;
 }
 
-/** Per-hour yield of a settlement: its centre (terrain only) plus every worked hex. */
-export function settlementYield(index: HexIndex, settlement: Settlement): Yield {
-  const total: Yield = { rations: 0, alloys: 0, data: 0 };
+/** The order the settlement crews its improvements in: Farms first while Rations are short, else its priority. */
+export function crewPriority(settlement: Settlement, rationsShort: boolean): ImprovementId[] {
+  const order = settlement.crewOrder;
+  if (!rationsShort) return [...order];
+  return ['farm', ...order.filter((id) => id !== 'farm')];
+}
+
+/** Is the Ember holding fewer than `EMBER_RATIONS_ALARM_HOURS` hours of its own Rations upkeep? */
+export function emberRationsShort(s: Pick<ColonyState, 'colonists' | 'resources'>): boolean {
+  let aboard = 0;
+  for (const c of s.colonists) if (c.settlementId === null) aboard++;
+  return s.resources.rations < aboard * RATIONS_PER_COLONIST_HOUR * EMBER_RATIONS_ALARM_HOURS;
+}
+
+/** Should this settlement serve its Farms first (it is Hungry, or the Ember's Rations are short)? */
+export const farmsFirst = (
+  s: Pick<ColonyState, 'colonists' | 'resources'>,
+  settlement: Settlement,
+): boolean => settlement.hungry || emberRationsShort(s);
+
+/**
+ * Which held improvements are crewed. The settlement's colonists fill crews of `def.crew` in priority order
+ * (kind by kind, and within a kind in the order the land was taken). When the colonists left cannot fill the
+ * next crew of a kind, that kind stops there; a later kind may still be filled.
+ */
+export function crewedHexes(
+  index: HexIndex,
+  settlement: Settlement,
+  pop: number,
+  rationsShort: boolean,
+): Set<string> {
+  const crewed = new Set<string>();
+  let free = pop;
+  for (const kind of crewPriority(settlement, rationsShort)) {
+    const need = getImprovementDef(kind).crew ?? 0;
+    if (need <= 0) continue;
+    for (const key of settlement.held) {
+      if (index.get(key)?.improvement !== kind) continue;
+      if (free < need) break;
+      free -= need;
+      crewed.add(key);
+    }
+  }
+  return crewed;
+}
+
+/** Every crewed hex of a settlement right now (what the sim yields and the view draws pips from). */
+export function crewOf(s: ColonyState, settlement: Settlement): Set<string> {
+  const pop = settlementPops(s.colonists).get(settlement.id) ?? 0;
+  return crewedHexes(edenIndex(s.eden), settlement, pop, farmsFirst(s, settlement));
+}
+
+/** Improvements that need a crew, with how many of each stand and how many are crewed (the settlement panel). */
+export function crewSummary(
+  index: HexIndex,
+  settlement: Settlement,
+  crewed: ReadonlySet<string>,
+): { kind: ImprovementId; built: number; crewed: number }[] {
+  return settlement.crewOrder.map((kind) => {
+    const keys = settlement.held.filter((k) => index.get(k)?.improvement === kind);
+    return { kind, built: keys.length, crewed: keys.filter((k) => crewed.has(k)).length };
+  });
+}
+
+/**
+ * Per-hour yield of a settlement: its centre (terrain only) while at least one colonist lives there, plus every
+ * crewed hex. Unimproved and uncrewed hexes make nothing.
+ */
+export function settlementYield(
+  index: HexIndex,
+  settlement: Settlement,
+  pop: number,
+  crewed: ReadonlySet<string>,
+): Yield {
+  if (pop < 1) return { ...ZERO };
+  const total: Yield = { ...ZERO };
   const centre = index.get(settlementKey(settlement));
   if (centre) {
-    const t = getTerrainDef(centre.terrain);
-    total.rations += t.rations + (centre.river ? t.riverRations : 0);
-    total.alloys += t.alloys;
-    total.data += t.data;
+    const y = terrainYield(centre);
+    total.rations += y.rations;
+    total.alloys += y.alloys;
+    total.data += y.data;
   }
-  for (const key of settlement.worked) {
+  for (const key of crewed) {
     const h = index.get(key);
     if (!h) continue;
     const y = hexYield(h);
@@ -148,31 +266,21 @@ export function settlementYield(index: HexIndex, settlement: Settlement): Yield 
   return total;
 }
 
-/** Housing: 12 plus each finished Habitat inside the border, at most 30. */
+/** Housing: 12 plus each finished Habitat on the settlement's land, at most 30. */
 export function housingOf(eden: EdenState, settlement: Settlement): number {
   let housing = HOUSING_BASE;
+  const held = new Set(settlement.held);
   for (const h of eden.hexes) {
     if (h.improvement === undefined) continue;
     const add = getImprovementDef(h.improvement).housing;
-    if (add && ownerOf(eden, h.q, h.r)?.id === settlement.id) housing += add;
+    if (add && held.has(hexKey(h.q, h.r))) housing += add;
   }
   return Math.min(HOUSING_MAX, housing);
 }
 
-/** The border radius a settlement has earned (never below what it already has). */
-export function borderRadiusFor(settlement: Settlement, pop: number, minute: number): 1 | 2 | 3 {
-  let radius = settlement.radius;
-  for (const step of BORDER_STEPS) {
-    if (pop >= step.minPop && minute - settlement.foundedAt >= step.minAgeMinutes) {
-      radius = Math.max(radius, step.radius) as 1 | 2 | 3;
-    }
-  }
-  return radius;
-}
-
 /**
- * Reveal (never re-fog) every hex within a settlement's radius + 1 and within `SENSOR_MAST_SIGHT` of a
- * finished Sensor Mast. Mutates the hexes it is given.
+ * Reveal (never re-fog) every hex within `HELD_SIGHT` of held land and within `SENSOR_MAST_SIGHT` of a finished
+ * Sensor Mast. Mutates the hexes it is given.
  */
 export function revealAll(eden: EdenState, index: HexIndex): void {
   const reveal = (centre: { q: number; r: number }, radius: number): void => {
@@ -181,7 +289,12 @@ export function revealAll(eden: EdenState, index: HexIndex): void {
       if (h) h.revealed = true;
     }
   };
-  for (const s of eden.settlements) reveal(s, s.radius + SETTLEMENT_SIGHT_BONUS);
+  for (const s of eden.settlements) {
+    for (const key of s.held) {
+      const a = parseHexKey(key);
+      if (a) reveal(a, HELD_SIGHT);
+    }
+  }
   for (const h of eden.hexes) {
     if (h.improvement !== undefined && getImprovementDef(h.improvement).reveals) {
       reveal(h, SENSOR_MAST_SIGHT);

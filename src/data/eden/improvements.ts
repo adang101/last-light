@@ -1,5 +1,6 @@
-/** Eden improvement catalog (bible: "Eden: the hex frontier", improvements table; M3b1 subset). */
+/** Eden improvement catalog (bible: "Eden: the territory board", improvements table; M3b1 subset, crews from M3b3). */
 import type { ImprovementDef, ImprovementId } from '../../shared/colony/types';
+import { CREW_SIZE } from './balance';
 
 export const IMPROVEMENTS: readonly ImprovementDef[] = [
   {
@@ -9,6 +10,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     cost: 80,
     minutes: 60,
     terrains: ['flats', 'coast'],
+    crew: CREW_SIZE,
     yields: { rations: 30 },
   },
   {
@@ -18,6 +20,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     cost: 120,
     minutes: 90,
     terrains: ['canyon', 'mountains'],
+    crew: CREW_SIZE,
     yields: { alloys: 30 },
   },
   {
@@ -59,6 +62,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     cost: 100,
     minutes: 60,
     feature: 'ruin',
+    crew: CREW_SIZE,
     yields: { data: 15 },
   },
 ];
@@ -70,3 +74,8 @@ export function getImprovementDef(id: ImprovementId): ImprovementDef {
   if (!def) throw new Error(`unknown improvement ${id}`);
   return def;
 }
+
+/** The improvements that need a crew, in the default auto-crew priority: Farms, then Mines, then Dig Sites. */
+export const CREWED_IMPROVEMENTS: readonly ImprovementId[] = IMPROVEMENTS.filter(
+  (i) => (i.crew ?? 0) > 0,
+).map((i) => i.id);

@@ -68,7 +68,7 @@ const ACTION_TYPES = new Set([
   'collect',
   'collectAll',
   'found',
-  'work',
+  'crewOrder',
   'improve',
   'sendDown',
   'recall',
@@ -77,6 +77,9 @@ const ACTION_TYPES = new Set([
 
 /** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */
 const MAX_IDS = 100;
+
+/** Most entries a crew order may carry (one per crewed improvement kind). */
+const MAX_ORDER = 8;
 
 const isString = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= 64;
@@ -88,8 +91,14 @@ function validEdenShape(a: Record<string, unknown>): boolean {
   switch (a.type) {
     case 'found':
       return Number.isInteger(a.q) && Number.isInteger(a.r);
-    case 'work':
-      return isString(a.settlementId) && isString(a.hex) && typeof a.on === 'boolean';
+    case 'crewOrder':
+      return (
+        isString(a.settlementId) &&
+        Array.isArray(a.order) &&
+        a.order.length > 0 &&
+        a.order.length <= MAX_ORDER &&
+        a.order.every((id) => (IMPROVEMENT_IDS as readonly string[]).includes(id as string))
+      );
     case 'improve':
       return (
         isString(a.settlementId) &&
@@ -110,6 +119,23 @@ function validEdenShape(a: Record<string, unknown>): boolean {
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Keep only the queued actions this build still understands. An outbox written before an update can hold an
+ * action whose type or shape no longer exists (v2's `work`): the server would answer 400 for the whole batch,
+ * so the client drops those entries when it reads its queue instead.
+ */
+export function dropUnknownActions(list: readonly SyncAction[]): SyncAction[] {
+  return list.filter((a) => {
+    const act = (a as { action?: unknown } | null)?.action;
+    return (
+      isObject(act) &&
+      typeof act.type === 'string' &&
+      ACTION_TYPES.has(act.type) &&
+      validEdenShape(act)
+    );
+  });
+}
 
 /** Validate untrusted JSON into a SyncRequest (throws SyncError 400). */
 export function parseSyncRequest(body: unknown): SyncRequest {

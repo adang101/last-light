@@ -7,16 +7,15 @@ import { FOUND_COST_ALLOYS, MAX_SETTLEMENTS } from '../../data/eden/balance';
 import { IMPROVEMENT_IDS, getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
 import { t } from '../../i18n';
-import type { ColonyAction, ColonyErrorKey, ColonyState, EdenHex } from '../../shared/colony';
+import type {
+  ColonyAction,
+  ColonyErrorKey,
+  ColonyState,
+  EdenHex,
+  Settlement,
+} from '../../shared/colony';
 import { hexKey } from '../../shared/eden/hex';
-import {
-  edenIndex,
-  hexYield,
-  isCentre,
-  maxWorked,
-  ownerOf,
-  settlementPops,
-} from '../../shared/eden/rules';
+import { crewOf, edenIndex, hexYield, isCentre, isEdgeOf, ownerOf } from '../../shared/eden/rules';
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
@@ -56,15 +55,25 @@ const REASON_PRIORITY: readonly ColonyErrorKey[] = [
   'colony.error.eden_no_pop',
   'colony.error.cannot_afford',
   'colony.error.eden_improved',
+  'colony.error.eden_aegis_zone',
   'colony.error.eden_hex_blocked',
   'colony.error.eden_outside_border',
   'colony.error.eden_not_revealed',
 ];
 
+/**
+ * The settlement that would build on a hex: the one that holds it, or else the first (oldest) one whose land it
+ * touches (building on the edge). Undefined when no settlement can reach it.
+ */
+export function builderOf(state: ColonyState, h: EdenHex): Settlement | undefined {
+  const eden = state.eden;
+  return ownerOf(eden, h.q, h.r) ?? eden.settlements.find((x) => isEdgeOf(eden, x, h.q, h.r));
+}
+
 /** Every improvement against a hex: valid ones first (catalog order), invalid ones with the rule's reason. */
 export function buildOptions(state: ColonyState, key: string, minute: number): BuildOption[] {
   const h = hexOfKey(state, key);
-  const owner = h ? ownerOf(state.eden, h.q, h.r) : undefined;
+  const owner = h ? builderOf(state, h) : undefined;
   if (!h || !owner) return [];
   const options = IMPROVEMENT_IDS.map((id): BuildOption => {
     const def = getImprovementDef(id);
@@ -114,12 +123,13 @@ function hexRows(state: ColonyState, h: EdenHex, key: string): Row[] {
   }
   if (aegisZone(eden.hexes).has(key)) rows.push({ kind: 'warn', text: t('ui.eden.hex.aegis') });
 
-  // yield per hour (what the hex gives while worked)
-  const y = hexYield(h);
+  // yield per hour: only a crewed improvement makes anything (the settlement's centre is on its own panel)
   const owner = ownerOf(eden, h.q, h.r);
-  const worked = owner?.worked.includes(key) ?? false;
+  const def = h.improvement ? getImprovementDef(h.improvement) : undefined;
+  const crewed = owner ? crewOf(state, owner).has(key) : false;
   rows.push({ kind: 'head', text: t('ui.eden.hex.yields') });
-  const lines = YIELD_RESOURCES.filter((id) => y[id] > 0);
+  const y = hexYield(h);
+  const lines = def?.crew ? YIELD_RESOURCES.filter((id) => y[id] > 0) : [];
   if (lines.length === 0) rows.push({ kind: 'dim', text: t('ui.eden.hex.yield_none') });
   for (const id of lines) {
     rows.push({
@@ -128,7 +138,7 @@ function hexRows(state: ColonyState, h: EdenHex, key: string): Row[] {
       value: t('ui.eden.hex.rate', { amount: y[id] }),
     });
   }
-  if (lines.length > 0 && !worked) rows.push({ kind: 'dim', text: t('ui.eden.hex.yield_idle') });
+  if (lines.length > 0 && !crewed) rows.push({ kind: 'dim', text: t('ui.eden.hex.yield_idle') });
 
   // improvement or job
   const job = jobAt(state, key);
@@ -154,18 +164,31 @@ function hexRows(state: ColonyState, h: EdenHex, key: string): Row[] {
     });
   }
 
-  // who it belongs to, and whether it is worked
+  // its crew (improvements that need one) and who holds the land
+  if (def?.crew) {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.eden.hex.crew'),
+      value: crewed
+        ? t('ui.eden.hex.crew_full', { need: def.crew })
+        : t('ui.eden.hex.crew_idle', { need: def.crew }),
+    });
+  } else if (def) {
+    rows.push({ kind: 'kv', text: t('ui.eden.hex.crew'), value: t('ui.eden.hex.crew_none') });
+  }
   rows.push({
     kind: 'kv',
     text: t('ui.eden.hex.owner'),
     value: owner ? settlementName(owner.id, eden.settlements) : t('ui.eden.hex.owner_none'),
   });
-  if (owner && !isCentre(eden, key)) {
-    rows.push({
-      kind: 'kv',
-      text: t('ui.eden.hex.worked'),
-      value: t(worked ? 'ui.eden.hex.worked_yes' : 'ui.eden.hex.worked_no'),
-    });
+  if (!owner) {
+    const edge = builderOf(state, h);
+    if (edge) {
+      rows.push({
+        kind: 'dim',
+        text: t('ui.eden.hex.edge', { settlement: settlementName(edge.id, eden.settlements) }),
+      });
+    }
   }
   return rows;
 }
@@ -200,28 +223,16 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
     return actions;
   }
 
-  const owner = ownerOf(eden, h.q, h.r);
+  const owner = builderOf(state, h);
   if (owner && !centre) {
-    const pops = settlementPops(state.colonists);
-    const limit = maxWorked(pops.get(owner.id) ?? 0);
-    const on = owner.worked.includes(key);
-    const act: ColonyAction = { type: 'work', settlementId: owner.id, hex: key, on: !on };
-    const can = availability(state, act, minute);
-    actions.push({
-      id: on ? 'unwork' : 'work',
-      labelKey: on ? 'ui.eden.action.unwork' : 'ui.eden.action.work',
-      vars: { worked: owner.worked.length, limit },
-      ...can,
-      primary: !on && can.enabled, // a disabled button is never drawn in the amber of a call to action
-      command: { kind: 'dispatch', action: act },
-    });
     if (!h.improvement && !jobAt(state, key)) {
       const options = buildOptions(state, key, minute);
       const open = options.some((o) => o.enabled);
       actions.push({
         id: 'build',
-        labelKey: 'ui.eden.action.build',
+        labelKey: ownerOf(eden, h.q, h.r) ? 'ui.eden.action.build' : 'ui.eden.action.build_edge',
         enabled: open,
+        primary: open,
         ...(open ? {} : { reasonKey: buildBlockedReason(options) ?? 'ui.eden.reason.no_options' }),
         command: { kind: 'build', hex: key },
       });

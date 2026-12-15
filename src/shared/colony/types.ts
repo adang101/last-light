@@ -150,7 +150,9 @@ export interface ImprovementDef {
   feature?: FeatureId;
   /** Any non-ash hex next to the settlement's centre (Habitat). */
   nextToCentre?: boolean;
-  /** Extra yield per hour on the worked hex. */
+  /** Colonists living in the settlement that crew it for it to work (absent: it needs no crew). */
+  crew?: number;
+  /** Extra yield per hour on a crewed hex. */
   yields?: Partial<Record<'rations' | 'alloys' | 'data', number>>;
   /** Housing added to the settlement (Habitat). */
   housing?: number;
@@ -183,10 +185,13 @@ export interface Settlement {
   r: number;
   /** Server minute it was founded at. */
   foundedAt: number;
-  /** Border radius; never shrinks. */
-  radius: 1 | 2 | 3;
-  /** Hex keys being worked, oldest first; never the centre. */
-  worked: string[];
+  /**
+   * Held land: the centre, the 6 hexes around it, and every hex with a finished improvement that the
+   * settlement is nearest to, in the order they were taken (so crews fill in a stable order).
+   */
+  held: string[];
+  /** Auto-crew priority: the crewed improvement kinds, first served first (a permutation of the catalog's). */
+  crewOrder: ImprovementId[];
   /** Resources made on Eden waiting for the shuttle (fractions allowed; capped per resource). */
   stockpile: Record<ResourceId, number>;
   job?: SettlementJob;
@@ -261,7 +266,7 @@ export type ColonyAction =
   | { type: 'collect'; roomId: string }
   | { type: 'collectAll' }
   | { type: 'found'; q: number; r: number }
-  | { type: 'work'; settlementId: string; hex: string; on: boolean }
+  | { type: 'crewOrder'; settlementId: string; order: ImprovementId[] }
   | { type: 'improve'; settlementId: string; hex: string; improvement: ImprovementId }
   | { type: 'sendDown'; colonistIds: string[]; settlementId: string }
   | { type: 'recall'; colonistIds: string[] }
@@ -328,10 +333,10 @@ export type ColonyErrorKey =
   | 'colony.error.eden_hex_blocked'
   | 'colony.error.eden_too_close'
   | 'colony.error.eden_max_settlements'
-  | 'colony.error.eden_not_workable'
-  | 'colony.error.eden_not_worked'
-  | 'colony.error.eden_work_limit'
   | 'colony.error.eden_outside_border'
+  | 'colony.error.eden_aegis_zone'
+  | 'colony.error.eden_bad_order'
+  | 'colony.error.unknown_action'
   | 'colony.error.eden_improved'
   | 'colony.error.eden_terrain'
   | 'colony.error.eden_no_pop'

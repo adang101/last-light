@@ -287,6 +287,9 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
       return collect(s, action, minute);
     case 'collectAll':
       return collectAll(s, minute);
+    default:
+      // A type this build does not know (an action queued by an older version): refuse, never crash.
+      return fail('colony.error.unknown_action');
   }
 }
 

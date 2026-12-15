@@ -5,24 +5,44 @@
  * (owned, zone), river arms, road hub and arms, border and zone edges, pulse, model.
  */
 import type { EdenHex, ImprovementId } from '../../shared/colony/types';
-import { HEX_DIRECTIONS, hexDistance, hexKey, range } from '../../shared/eden/hex';
+import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
+import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
+import { aegisZoneKeys } from '../../shared/eden/rules';
 import { HEX_DIRS, edenKeys, hexToScreen, terrainVariant } from './art';
 import type { SettlementTier } from './art';
 
-/** Aegis zones surround a Foundry: purely visual (bible: "Eden: the hex frontier"). */
-export const AEGIS_ZONE_RADIUS = 2;
+/** Aegis zones surround a Foundry (bible: "Eden: the territory board"); the rules and the table share the radius. */
+export { AEGIS_ZONE_RADIUS };
 
 export interface MapSettlement {
   q: number;
   r: number;
-  /** Border radius, also the model tier. */
-  radius: 1 | 2 | 3;
+  /** Hex keys the settlement holds: drawn as the blue territory (fill, and an edge where land ends). */
+  held: readonly string[];
+}
+
+/** Held hexes at which a settlement's model grows a tier (7 at founding, then 12 and 20). */
+export const TIER_AT_HELD: readonly [number, number] = [12, 20];
+
+/** The model tier of a settlement: it grows with the land it holds. */
+export function settlementTier(held: number): SettlementTier {
+  return held >= TIER_AT_HELD[1] ? 3 : held >= TIER_AT_HELD[0] ? 2 : 1;
+}
+
+/** A crewed improvement's crew, drawn as small pips on its hex. */
+export interface CrewPips {
+  /** Colonists a full crew has (one pip each). */
+  need: number;
+  /** Staffed (pips lit) or idle (pips hollow). */
+  crewed: boolean;
 }
 
 export interface MapInput {
   hexes: readonly EdenHex[];
   /** In founding order: a tie between borders goes to the older one. */
   settlements: readonly MapSettlement[];
+  /** Improvements that need a crew, by hex key, and whether each is crewed now. */
+  crew?: ReadonlyMap<string, CrewPips>;
   /** Hex keys with a build job under way (drawn as construction). */
   building?: ReadonlySet<string>;
   /** Hex keys drawn as road besides those whose improvement is a road (the art lab). */
@@ -44,48 +64,33 @@ export interface HexPlan {
   x: number;
   y: number;
   layers: Layer[];
+  /** Crew pips to draw over the model (improvements that take a crew only). */
+  pips?: CrewPips;
   /** Changes when (and only when) the picture of this hex changes. */
   sig: string;
 }
 
 const PULSE_ALPHA = 0.45;
 
-/** The settlement whose border covers a hex: the nearest, ties to the older. -1 for none. */
-function ownerIndex(settlements: readonly MapSettlement[], q: number, r: number): number {
-  let best = -1;
-  let bestDistance = Infinity;
+/** Who holds each hex: the index of the settlement in founding order. A hex is held by one settlement only. */
+function ownerMap(settlements: readonly MapSettlement[]): Map<string, number> {
+  const out = new Map<string, number>();
   settlements.forEach((s, i) => {
-    const d = hexDistance(s, { q, r });
-    if (d <= s.radius && d < bestDistance) {
-      best = i;
-      bestDistance = d;
-    }
+    for (const key of s.held) if (!out.has(key)) out.set(key, i);
   });
-  return best;
+  return out;
 }
 
 /** Keys of every hex inside an Aegis zone: radius 2 around each Foundry the player has seen. */
-export function aegisZone(hexes: readonly EdenHex[]): Set<string> {
-  const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
-  const zone = new Set<string>();
-  for (const h of hexes) {
-    if (h.feature !== 'foundry' || !h.revealed) continue;
-    for (const c of range(h, AEGIS_ZONE_RADIUS)) {
-      const k = hexKey(c.q, c.r);
-      if (known.has(k)) zone.add(k);
-    }
-  }
-  return zone;
-}
+export const aegisZone = (hexes: readonly EdenHex[]): Set<string> => aegisZoneKeys(hexes);
 
 /** The model that stands on a hex, or null: settlement, construction, feature, then improvement. */
 export function modelKey(
   h: EdenHex,
-  settlementRadius: 1 | 2 | 3 | undefined,
+  settlementTier: SettlementTier | undefined,
   building: boolean,
 ): string | null {
-  if (settlementRadius !== undefined)
-    return edenKeys.settlement(settlementRadius as SettlementTier);
+  if (settlementTier !== undefined) return edenKeys.settlement(settlementTier);
   if (building) return edenKeys.construction;
   if (h.feature !== undefined && h.improvement !== 'dig_site') return edenKeys.feature(h.feature);
   if (h.improvement !== undefined && h.improvement !== 'road') {
@@ -100,8 +105,11 @@ export function planMap(input: MapInput): HexPlan[] {
   const zone = aegisZone(input.hexes);
   const roads = new Set<string>(input.roads ?? []);
   for (const h of input.hexes) if (h.improvement === 'road') roads.add(hexKey(h.q, h.r));
-  const centres = new Map(input.settlements.map((s) => [hexKey(s.q, s.r), s.radius]));
-  const owner = (q: number, r: number) => ownerIndex(input.settlements, q, r);
+  const centres = new Map(
+    input.settlements.map((s) => [hexKey(s.q, s.r), settlementTier(s.held.length)]),
+  );
+  const owners = ownerMap(input.settlements);
+  const owner = (q: number, r: number) => owners.get(hexKey(q, r)) ?? -1;
   const isRiver = (q: number, r: number) => {
     const n = at.get(hexKey(q, r));
     return n !== undefined && n.revealed && n.river;
@@ -118,9 +126,9 @@ export function planMap(input: MapInput): HexPlan[] {
     if (!h.revealed) {
       add(edenKeys.fog((h.q + h.r) & 1));
     } else {
-      const radius = centres.get(key);
+      const tier = centres.get(key);
       const building = input.building?.has(key) ?? false;
-      const model = modelKey(h, radius, building);
+      const model = modelKey(h, tier, building);
       const site = model !== null || h.feature !== undefined || (h.river && h.terrain !== 'flats');
       add(site ? edenKeys.site(h.terrain) : edenKeys.terrain(h.terrain, terrainVariant(h.q, h.r)));
       const own = owner(h.q, h.r);
@@ -157,15 +165,20 @@ export function planMap(input: MapInput): HexPlan[] {
       }
       if (model) add(model);
     }
-    plans.push({
+    const pips = h.revealed ? input.crew?.get(key) : undefined;
+    const plan: HexPlan = {
       q: h.q,
       r: h.r,
       key,
       x,
       y,
       layers,
-      sig: layers.map((l) => `${l.key}@${l.alpha}`).join('|'),
-    });
+      sig:
+        layers.map((l) => `${l.key}@${l.alpha}`).join('|') +
+        (pips ? `|pips:${pips.need}${pips.crewed ? '+' : '-'}` : ''),
+    };
+    if (pips) plan.pips = pips;
+    plans.push(plan);
   }
   return plans.sort((a, b) => a.y - b.y || a.x - b.x);
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COLONY_VERSION } from '../../src/data/colony/balance';
 import { FEATURE_IDS, TERRAIN_IDS, TERRAINS, featureNameKey } from '../../src/data/eden/terrain';
@@ -5,6 +7,7 @@ import { IMPROVEMENTS } from '../../src/data/eden/improvements';
 import {
   SyncError,
   applyAction,
+  dropUnknownActions,
   buildColonyReport,
   createColony,
   migrateColony,
@@ -16,18 +19,20 @@ import {
 } from '../../src/shared/colony';
 import type { ColonyAction, ColonyEvent, ColonyRow, SyncAction } from '../../src/shared/colony';
 import { generateEden } from '../../src/shared/eden/generate';
+import { hexDistance, hexKey, parseHexKey } from '../../src/shared/eden/hex';
+import { ownerOf } from '../../src/shared/eden/rules';
 import { tables } from '../../src/i18n';
 import { entryText, lookupFrom, reportModel } from '../../src/game/colony/reportText';
 import { eventText } from '../../src/game/colony/colonyText';
-import { RING1, busyEden, founded, hexOf, must, setTerrain, settle } from './helpers';
+import { RING1, busyEden, founded, hexOf, must, openRing, setTerrain, settle } from './helpers';
 
 const T0 = 20_000_000;
 const ms = (minute: number) => minute * 60_000 + 17_000;
 
-describe('save migration v1 to v2', () => {
-  it('the version is 2', () => {
-    expect(COLONY_VERSION).toBe(2);
-    expect(createColony(1, 0).version).toBe(2);
+describe('save migration v1 to v2 (and on to v3)', () => {
+  it('the version is 3', () => {
+    expect(COLONY_VERSION).toBe(3);
+    expect(createColony(1, 0).version).toBe(3);
   });
 
   it('adds Eden (generated from the seed, the shuttle scheduled from the save minute) and settlementId', () => {
@@ -41,7 +46,7 @@ describe('save migration v1 to v2', () => {
       return rest;
     });
     const migrated = migrateColony(JSON.stringify(v1));
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(3);
     expect(migrated.eden).toEqual(generateEden(12, 5000));
     expect(migrated.eden.shuttle.nextRun).toBe(5040);
     for (const c of migrated.colonists) expect(c.settlementId).toBeNull();
@@ -61,7 +66,7 @@ describe('save migration v1 to v2', () => {
     expect(migrated.resources).toEqual(now.resources);
   });
 
-  it('round trips a busy v2 save through JSON', () => {
+  it('round trips a busy current save through JSON', () => {
     const s = busyEden(3);
     expect(migrateColony(serializeColony(s))).toEqual(s);
   });
@@ -76,7 +81,7 @@ describe('sync: validating the new actions', () => {
   });
   const good: ColonyAction[] = [
     { type: 'found', q: 0, r: 0 },
-    { type: 'work', settlementId: 's5', hex: '1,0', on: true },
+    { type: 'crewOrder', settlementId: 's5', order: ['mine', 'farm', 'dig_site'] },
     { type: 'improve', settlementId: 's5', hex: '1,0', improvement: 'farm' },
     { type: 'sendDown', colonistIds: ['c1', 'c2'], settlementId: 's5' },
     { type: 'recall', colonistIds: ['c1'] },
@@ -95,10 +100,15 @@ describe('sync: validating the new actions', () => {
       { type: 'found', q: 1.5, r: 0 },
       { type: 'found', q: '0', r: 0 },
       { type: 'found' },
-      { type: 'work', settlementId: 's5', hex: '1,0' },
-      { type: 'work', settlementId: 's5', hex: '1,0', on: 'yes' },
-      { type: 'work', settlementId: 5, hex: '1,0', on: true },
-      { type: 'work', settlementId: '', hex: '1,0', on: true },
+      { type: 'crewOrder', settlementId: 's5' },
+      { type: 'crewOrder', settlementId: 's5', order: [] },
+      { type: 'crewOrder', settlementId: 's5', order: 'farm' },
+      { type: 'crewOrder', settlementId: 's5', order: ['farm', 'nuke'] },
+      { type: 'crewOrder', settlementId: 5, order: ['farm'] },
+      { type: 'crewOrder', settlementId: '', order: ['farm'] },
+      { type: 'crewOrder', settlementId: 's5', order: Array(9).fill('farm') },
+      // The retired v2 action: its shape is no longer accepted.
+      { type: 'work', settlementId: 's5', hex: '1,0', on: true },
       { type: 'improve', settlementId: 's5', hex: '1,0', improvement: 'nuke' },
       { type: 'improve', settlementId: 's5', hex: '1,0' },
       { type: 'sendDown', colonistIds: [], settlementId: 's5' },
@@ -126,7 +136,7 @@ describe('sync: validating the new actions', () => {
 });
 
 describe('sync: the server replays the new actions', () => {
-  /** A scripted Eden session: found, send down, land, work, improve, recall, cancel. */
+  /** A scripted Eden session: found, send down, land, reorder the crew, improve, recall, cancel. */
   function script(start: ReturnType<typeof createColony>): SyncAction[] {
     const ids = start.colonists.map((c) => c.id);
     const sid = `s${start.nextId}`; // the id the first settlement gets
@@ -137,8 +147,8 @@ describe('sync: the server replays the new actions', () => {
       at(T0 + 3, { type: 'cancelShuttle', colonistId: ids[5] as string }),
       at(T0 + 4, { type: 'sendDown', colonistIds: [ids[6] as string], settlementId: sid }),
       // after the first run (the next multiple of 180 after T0): work and improve
-      at(T0 + 400, { type: 'work', settlementId: sid, hex: RING1[0] as string, on: true }),
-      at(T0 + 401, { type: 'work', settlementId: sid, hex: RING1[1] as string, on: true }),
+      at(T0 + 400, { type: 'crewOrder', settlementId: sid, order: ['dig_site', 'mine', 'farm'] }),
+      at(T0 + 401, { type: 'crewOrder', settlementId: sid, order: ['farm', 'dig_site', 'mine'] }),
       at(T0 + 402, {
         type: 'improve',
         settlementId: sid,
@@ -146,7 +156,7 @@ describe('sync: the server replays the new actions', () => {
         improvement: 'road',
       }),
       at(T0 + 403, { type: 'recall', colonistIds: [ids[0] as string] }),
-      at(T0 + 404, { type: 'work', settlementId: sid, hex: RING1[1] as string, on: false }),
+      at(T0 + 404, { type: 'crewOrder', settlementId: sid, order: ['farm', 'mine', 'dig_site'] }),
     ];
     return list.map((a, i) => ({ ...a, seq: i + 1 }));
   }
@@ -254,13 +264,14 @@ describe('the colony report', () => {
   it('lists finished improvements and settlement hunger with when it ended', () => {
     const { s, id } = founded(2);
     settle(s, id, 4);
+    const ring0 = openRing(s)[0] as string;
     setTerrain(s, '0,0', 'ash');
     s.eden.settlements[0]!.stockpile.rations = 0;
-    setTerrain(s, RING1[0] as string, 'canyon');
+    setTerrain(s, ring0, 'canyon');
     const start = must(s, {
       type: 'improve',
       settlementId: id,
-      hex: RING1[0] as string,
+      hex: ring0,
       improvement: 'road',
     });
     const mid = simulate(start, start.minute + 30);
@@ -320,5 +331,246 @@ describe('Eden data and strings', () => {
       expect(tables.en[i.descKey], i.descKey).toBeTypeOf('string');
     }
     expect(tables.en['eden.settlement.landfall']).toBe('Landfall Base');
+  });
+});
+
+/** Saves written by the v2 game (the border-and-worked-hexes rules), kept as they were on disk. */
+const FIXTURES = ['founded', 'busy', 'grown'] as const;
+interface V2Settlement {
+  id: string;
+  q: number;
+  r: number;
+  radius: number;
+  worked: string[];
+  foundedAt: number;
+  stockpile: Record<string, number>;
+  job?: unknown;
+  held?: unknown;
+  hungry: boolean;
+}
+interface V2Save {
+  version: number;
+  minute: number;
+  rngState: number;
+  resources: Record<string, number>;
+  colonists: unknown[];
+  rooms: unknown[];
+  eden: {
+    landing: string;
+    hexes: { q: number; r: number }[];
+    settlements: V2Settlement[];
+    shuttle: unknown;
+  };
+}
+const fixture = (name: string): V2Save =>
+  JSON.parse(readFileSync(join(__dirname, 'fixtures', `v2-${name}.json`), 'utf8'));
+
+/** The v2 rule: the nearest settlement whose border (radius) covers the hex, ties to the older. */
+function oldOwner(settlements: { q: number; r: number; radius: number }[], q: number, r: number) {
+  let best = -1;
+  let bestDistance = Infinity;
+  settlements.forEach((x, i) => {
+    const d = hexDistance(x, { q, r });
+    if (d <= x.radius && d < bestDistance) {
+      best = i;
+      bestDistance = d;
+    }
+  });
+  return best;
+}
+
+describe('save migration v2 to v3', () => {
+  it('the fixtures are real v2 saves', () => {
+    for (const name of FIXTURES) {
+      const old = fixture(name);
+      expect(old.version, name).toBe(2);
+      for (const x of old.eden.settlements) {
+        expect(x.radius).toBeGreaterThanOrEqual(1);
+        expect(x.held).toBeUndefined();
+      }
+    }
+    // The grown fixture has wide borders, worked hexes and two settlements.
+    const grown = fixture('grown');
+    expect(grown.eden.settlements.map((x: { radius: number }) => x.radius)).toEqual([3, 2]);
+    expect(grown.eden.settlements[0].worked.length).toBeGreaterThan(0);
+    expect(fixture('busy').eden.settlements[0].worked).toHaveLength(4);
+  });
+
+  it('keeps every worked hex and every hex inside the old border as held land', () => {
+    for (const name of FIXTURES) {
+      const old = fixture(name);
+      const out = migrateColony(JSON.stringify(old));
+      expect(out.version, name).toBe(3);
+      const settlements: { q: number; r: number; radius: number; worked: string[] }[] =
+        old.eden.settlements;
+      out.eden.settlements.forEach((x, i) => {
+        const was = settlements[i]!;
+        expect('radius' in x, name).toBe(false);
+        expect('worked' in x, name).toBe(false);
+        expect(x.crewOrder, name).toEqual(['farm', 'mine', 'dig_site']);
+        expect(x.held[0], 'the centre comes first').toBe(hexKey(was.q, was.r));
+        for (const key of was.worked) expect(x.held, `${name} worked ${key}`).toContain(key);
+        // Every hex this settlement's border covered (by the old ownership rule) is held by it.
+        for (const h of old.eden.hexes) {
+          if (oldOwner(settlements, h.q, h.r) === i) {
+            expect(x.held, `${name} ${hexKey(h.q, h.r)}`).toContain(hexKey(h.q, h.r));
+          }
+        }
+        expect(new Set(x.held).size).toBe(x.held.length);
+      });
+      // One owner per hex, and nothing outside the old borders became held.
+      const all = out.eden.settlements.flatMap((x) => x.held);
+      expect(new Set(all).size).toBe(all.length);
+      for (const key of all) {
+        const a = parseHexKey(key)!;
+        const owned = oldOwner(settlements, a.q, a.r) >= 0;
+        const worked = settlements.some((x) => x.worked.includes(key));
+        expect(owned || worked, `${name} ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it('loses no hex, colonist, stockpile, job, queue or resource', () => {
+    for (const name of FIXTURES) {
+      const old = fixture(name);
+      const out = migrateColony(JSON.stringify(old));
+      expect(out.eden.hexes, name).toEqual(old.eden.hexes);
+      expect(out.colonists, name).toEqual(old.colonists);
+      expect(out.resources, name).toEqual(old.resources);
+      expect(out.rooms, name).toEqual(old.rooms);
+      expect(out.eden.shuttle, name).toEqual(old.eden.shuttle);
+      expect(out.eden.landing).toBe(old.eden.landing);
+      expect(out.minute).toBe(old.minute);
+      expect(out.rngState).toBe(old.rngState);
+      expect(out.eden.settlements).toHaveLength(old.eden.settlements.length);
+      out.eden.settlements.forEach((x, i) => {
+        const was = old.eden.settlements[i];
+        expect(x.id).toBe(was.id);
+        expect(x.stockpile).toEqual(was.stockpile);
+        expect(x.job).toEqual(was.job);
+        expect(x.hungry).toBe(was.hungry);
+        expect(x.foundedAt).toBe(was.foundedAt);
+      });
+    }
+  });
+
+  it('a v2 save with no hex lost is held by a settlement, and the held land never shrinks over time', () => {
+    for (const name of FIXTURES) {
+      const out = migrateColony(fixture(name));
+      const later = simulate(out, out.minute + 3 * 1440).state;
+      later.eden.settlements.forEach((x, i) => {
+        for (const key of out.eden.settlements[i]!.held) expect(x.held).toContain(key);
+      });
+    }
+  });
+
+  it('a migrated save plays on: it simulates, takes actions and syncs like any other', () => {
+    const out = migrateColony(fixture('grown'));
+    const id = out.eden.settlements[0]!.id;
+    const acted = applyAction(
+      out,
+      { type: 'crewOrder', settlementId: id, order: ['dig_site', 'farm', 'mine'] },
+      out.minute + 5,
+    );
+    expect(acted.ok).toBe(true);
+    const row: ColonyRow = {
+      state: JSON.stringify(fixture('grown')), // stored as v2: the server migrates on load
+      minute: out.minute,
+      seq: 0,
+      version: 2,
+    };
+    const { response } = processSync(row, { slot: 0, op: 'load' }, ms(out.minute + 60), 1);
+    expect(response.state.version).toBe(3);
+    expect(response.state.eden.settlements[0]!.held.length).toBeGreaterThanOrEqual(7);
+    expect(migrateColony(serializeColony(response.state))).toEqual(response.state);
+  });
+
+  it('is idempotent for saves already at v3 and chains from v1', () => {
+    const now = createColony(9, 100);
+    expect(migrateColony(serializeColony(now))).toEqual(now);
+    const v1: Record<string, unknown> = JSON.parse(serializeColony(now));
+    v1.version = 1;
+    delete v1.eden;
+    expect(migrateColony(v1)).toEqual(now);
+  });
+
+  it('maps ownership to the settlement it was nearest to: overlapping borders keep one owner per hex', () => {
+    const out = migrateColony(fixture('grown'));
+    for (const h of out.eden.hexes) {
+      const owner = ownerOf(out.eden, h.q, h.r);
+      const old = fixture('grown');
+      const i = oldOwner(old.eden.settlements, h.q, h.r);
+      if (i >= 0) expect(owner?.id).toBe(old.eden.settlements[i].id);
+    }
+  });
+});
+
+describe('the retired work action', () => {
+  const legacy = { type: 'work', settlementId: 's5', hex: '1,0', on: true };
+  const wrap = (action: unknown) => ({
+    slot: 0,
+    op: 'actions',
+    baseSeq: 0,
+    actions: [{ seq: 1, minute: 5, action }],
+  });
+
+  it('the sync parser rejects its old shape with a 400', () => {
+    expect(() => parseSyncRequest(wrap(legacy))).toThrow(SyncError);
+    try {
+      parseSyncRequest(wrap(legacy));
+    } catch (e) {
+      expect((e as SyncError).status).toBe(400);
+    }
+  });
+
+  it('the rules refuse it as an unknown action instead of crashing', () => {
+    const { s } = founded(1);
+    const r = applyAction(s, legacy as unknown as ColonyAction, s.minute);
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('colony.error.unknown_action');
+  });
+
+  it('the server rejects an old pending action and applies everything after it', () => {
+    const start = createColony(31, T0);
+    const log: SyncAction[] = [
+      { seq: 1, minute: T0 + 1, action: { type: 'found', q: 0, r: 0 } },
+      { seq: 2, minute: T0 + 2, action: legacy as unknown as ColonyAction },
+      { seq: 3, minute: T0 + 3, action: { type: 'autoAssign' } },
+    ];
+    const { response } = processSync(
+      { state: serializeColony(start), minute: T0, seq: 0, version: COLONY_VERSION },
+      { slot: 0, op: 'actions', baseSeq: 0, actions: log },
+      ms(T0 + 10),
+      1,
+    );
+    expect(response.rejected).toEqual([{ seq: 2, error: 'colony.error.unknown_action' }]);
+    expect(response.seq).toBe(3);
+    expect(response.state.eden.settlements).toHaveLength(1);
+  });
+
+  it("the client's replay (reconcile) skips it and keeps the rest of the outbox", () => {
+    const start = createColony(31, T0);
+    const pending: SyncAction[] = [
+      { seq: 1, minute: T0 + 1, action: { type: 'found', q: 0, r: 0 } },
+      { seq: 2, minute: T0 + 2, action: legacy as unknown as ColonyAction },
+    ];
+    const state = reconcile(start, pending, T0 + 5);
+    expect(state.eden.settlements).toHaveLength(1);
+  });
+
+  it('a queue read after the update drops old entries and keeps the valid ones', () => {
+    const queue: SyncAction[] = [
+      { seq: 1, minute: 1, action: { type: 'found', q: 0, r: 0 } },
+      { seq: 2, minute: 2, action: legacy as unknown as ColonyAction },
+      { seq: 3, minute: 3, action: { type: 'crewOrder', settlementId: 's1', order: ['farm'] } },
+      {
+        seq: 4,
+        minute: 4,
+        action: { type: 'crewOrder', settlementId: 's1' } as unknown as ColonyAction,
+      },
+      { seq: 5, minute: 5, action: null as unknown as ColonyAction },
+      { seq: 6, minute: 6, action: { type: 'autoAssign' } },
+    ];
+    expect(dropUnknownActions(queue).map((a) => a.seq)).toEqual([1, 3, 6]);
   });
 });

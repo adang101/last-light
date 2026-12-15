@@ -198,7 +198,11 @@ function drawMap(
   });
   const plans = planMap({
     hexes: placed,
-    settlements: m.settlements.map((s) => ({ q: s.q, r: s.r, radius: s.radius as 1 | 2 | 3 })),
+    settlements: m.settlements.map((s, i) => ({
+      q: s.q,
+      r: s.r,
+      held: m.eden.hexes.filter((h) => m.owner(h.q, h.r) === i).map((h) => hexKey(h.q, h.r)),
+    })),
     building,
     roads: m.road,
   });

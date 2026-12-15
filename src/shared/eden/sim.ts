@@ -1,6 +1,6 @@
 /**
- * One minute of Eden (step 7 of the colony simulation, after cryo): borders grow, settlements make and eat,
- * improvements progress, and the shuttle flies at every multiple of `SHUTTLE_PERIOD_MINUTES`. Deterministic and
+ * One minute of Eden (step 7 of the colony simulation, after cryo): settlements crew their improvements, make and eat,
+ * improvements progress and add to held land, and the shuttle flies at every multiple of `SHUTTLE_PERIOD_MINUTES`. Deterministic and
  * identical whether it is called minute by minute or inside one long jump. With no settlement it does nothing.
  */
 import {
@@ -11,13 +11,13 @@ import {
   STOCKPILE_CAP,
 } from '../../data/eden/balance';
 import { STEP_MINUTES } from '../../data/colony/balance';
-import { getImprovementDef } from '../../data/eden/improvements';
 import { autoAssignColonists } from '../colony/autoassign';
 import type { ColonyEvent, ColonyState, Settlement } from '../colony/types';
 import {
-  borderRadiusFor,
-  isWorkable,
-  maxWorked,
+  crewedHexes,
+  farmsFirst,
+  heldKeys,
+  nearestSettlement,
   revealAll,
   settlementPops,
   settlementYield,
@@ -25,18 +25,6 @@ import {
 import type { HexIndex } from './rules';
 import { nextShuttleRun } from './generate';
 import { planShuttleRun, rollRun } from './shuttle';
-
-/** Drop worked hexes that can no longer be worked, then the newest ones beyond the limit. */
-export function trimWorked(
-  s: Pick<ColonyState, 'eden'>,
-  index: HexIndex,
-  settlement: Settlement,
-  pop: number,
-): void {
-  settlement.worked = settlement.worked.filter((key) => isWorkable(s.eden, index, settlement, key));
-  const limit = maxWorked(pop);
-  if (settlement.worked.length > limit) settlement.worked.length = limit;
-}
 
 const HOUR = 60;
 
@@ -55,7 +43,14 @@ function progressJob(
   job.remaining -= (fast ? IMPROVE_FAST_SPEED : 1) * STEP_MINUTES;
   if (job.remaining > 0) return false;
   const hex = index.get(job.hex);
-  if (hex) hex.improvement = job.improvement;
+  if (hex) {
+    hex.improvement = job.improvement;
+    // The new hex joins the nearest settlement's land (ties to the older), unless somebody already holds it.
+    if (!heldKeys(s.eden).has(job.hex)) {
+      const home = nearestSettlement(s.eden, hex.q, hex.r) ?? settlement;
+      home.held.push(job.hex);
+    }
+  }
   delete settlement.job;
   events.push({
     type: 'improve_done',
@@ -64,7 +59,7 @@ function progressJob(
     hex: job.hex,
     improvement: job.improvement,
   });
-  return getImprovementDef(job.improvement).reveals === true;
+  return true; // new held land (or a Sensor Mast) reveals more of the map
 }
 
 /** The shuttle run at `now`: colonists up, colonists down, then the stockpiles (see the spec's order). */
@@ -123,17 +118,11 @@ export function stepEden(
   for (const settlement of eden.settlements) {
     const pop = pops.get(settlement.id) ?? 0;
 
-    // Border growth (never shrinks).
-    const radius = borderRadiusFor(settlement, pop, now);
-    if (radius > settlement.radius) {
-      settlement.radius = radius;
-      reveal = true;
-    }
-    trimWorked(s, index, settlement, pop);
-
-    // Production into the stockpile, then the settlement eats from it.
-    // A settlement with nobody in it makes nothing, not even its centre (it still holds its border).
-    const y = pop > 0 ? settlementYield(index, settlement) : { rations: 0, alloys: 0, data: 0 };
+    // Crews: the settlement's colonists fill its improvements in priority order (Farms first while Rations are
+    // short). Production into the stockpile, then the settlement eats from it. A settlement with nobody in it
+    // makes nothing, not even its centre (it still holds its land).
+    const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
+    const y = settlementYield(index, settlement, pop, crewed);
     const stock = settlement.stockpile;
     stock.rations = Math.min(STOCKPILE_CAP, stock.rations + (y.rations * STEP_MINUTES) / HOUR);
     stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + (y.alloys * STEP_MINUTES) / HOUR);

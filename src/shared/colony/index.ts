@@ -20,17 +20,25 @@ export {
   nextShuttleRun,
   stepEden,
   rollRun,
-  borderRadiusFor,
+  aegisZoneKeys,
+  crewOf,
+  crewPriority,
+  crewSummary,
+  crewedHexes,
   edenIndex,
+  emberRationsShort,
+  farmsFirst,
   hexAt,
   hexYield,
+  heldKeys,
   housingOf,
   isCentre,
-  isWorkable,
-  maxWorked,
+  isEdgeOf,
+  nearestSettlement,
   ownerOf,
   settlementPops,
   settlementYield,
+  terrainYield,
   HEX_DIRECTIONS,
   hexDistance,
   hexKey,
@@ -40,7 +48,15 @@ export {
   ring,
 } from '../eden';
 export type { Axial, EdenAction, HexIndex, RunOutcome, Yield } from '../eden';
-export { MAX_BATCH, SyncError, minuteOf, parseSyncRequest, processSync, reconcile } from './sync';
+export {
+  MAX_BATCH,
+  SyncError,
+  dropUnknownActions,
+  minuteOf,
+  parseSyncRequest,
+  processSync,
+  reconcile,
+} from './sync';
 export type { ColonyRow, RejectedAction, SyncAction, SyncRequest, SyncResponse } from './sync';
 export { REPORT_MIN_MINUTES, buildColonyReport, shouldReport } from './report';
 export type { ColonyReport, ReportEntry } from './report';

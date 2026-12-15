@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BORDER_STEPS,
   FOUND_COST_ALLOYS,
   HOUSING_BASE,
   HOUSING_MAX,
@@ -11,9 +10,10 @@ import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyState } from '../../src/shared/colony/types';
 import { hexDistance, hexKey, parseHexKey, range, ring } from '../../src/shared/eden/hex';
 import {
+  aegisZoneKeys,
+  crewedHexes,
   hexYield,
   housingOf,
-  isWorkable,
   edenIndex,
   ownerOf,
   settlementYield,
@@ -33,8 +33,13 @@ import {
 
 /** A hex at least 3 from the landing base that a second settlement may be founded on. */
 function farHex(s: ColonyState): string {
+  const zone = aegisZoneKeys(s.eden.hexes);
   const h = s.eden.hexes.find(
-    (x) => hexDistance(x, { q: 0, r: 0 }) === 3 && x.feature === undefined && x.terrain !== 'ash',
+    (x) =>
+      hexDistance(x, { q: 0, r: 0 }) === 3 &&
+      x.feature === undefined &&
+      x.terrain !== 'ash' &&
+      !zone.has(hexKey(x.q, x.r)),
   );
   if (!h) throw new Error('no far hex');
   return hexKey(h.q, h.r);
@@ -69,14 +74,15 @@ describe('founding', () => {
     const s = must(start, { type: 'found', q: 0, r: 0 });
     expect(s.resources).toEqual(start.resources);
     expect(s.nextId).toBe(before + 1);
-    expect(s.eden.settlements).toEqual([
+    const founded1 = s.eden.settlements.map((x) => ({ ...x, held: [...x.held].sort() }));
+    expect(founded1).toEqual([
       {
         id: `s${before}`,
         q: 0,
         r: 0,
         foundedAt: 0,
-        radius: 1,
-        worked: [],
+        held: ['0,0', ...RING1.filter((k) => k !== '0,0')].sort(),
+        crewOrder: ['farm', 'mine', 'dig_site'],
         stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
         hungry: false,
       },
@@ -84,9 +90,10 @@ describe('founding', () => {
     expect(start.eden.settlements).toEqual([]); // the input is untouched
   });
 
-  it('reveals every hex within radius + 1 of the settlement', () => {
+  it('holds its centre and the 6 hexes around it, and reveals every hex within 2 of that land', () => {
     const { s } = founded(2);
-    for (const h of s.eden.hexes) expect(h.revealed).toBe(hexDistance(h, { q: 0, r: 0 }) <= 2);
+    expect(s.eden.settlements[0]!.held).toHaveLength(7);
+    for (const h of s.eden.hexes) expect(h.revealed).toBe(hexDistance(h, { q: 0, r: 0 }) <= 3);
   });
 
   it('a later settlement needs a revealed, clear, non-ash hex 3 or more from every settlement, and 300 Alloys', () => {
@@ -94,6 +101,7 @@ describe('founding', () => {
     const key = farHex(base);
     const at = parseHexKey(key) as { q: number; r: number };
     const found = { type: 'found', q: at.q, r: at.r } as const;
+    hexOf(base, key).revealed = false;
     expect(errorOf(base, found)).toBe('colony.error.eden_not_revealed');
     reveal(base, key);
     const s = must(base, found);
@@ -132,10 +140,14 @@ describe('founding', () => {
 
   it('allows at most three settlements', () => {
     const { s } = founded(6);
+    const zone = aegisZoneKeys(s.eden.hexes);
     const spots = s.eden.hexes
       .filter(
         (h) =>
-          h.feature === undefined && h.terrain !== 'ash' && hexDistance(h, { q: 0, r: 0 }) >= 3,
+          h.feature === undefined &&
+          h.terrain !== 'ash' &&
+          !zone.has(hexKey(h.q, h.r)) &&
+          hexDistance(h, { q: 0, r: 0 }) >= 3,
       )
       .map((h) => ({ q: h.q, r: h.r }));
     const picked: { q: number; r: number }[] = [];
@@ -158,42 +170,18 @@ describe('founding', () => {
   });
 });
 
-describe('borders', () => {
-  const [, r3] = BORDER_STEPS;
-
-  it('grow to 2 at 6 colonists and 24 hours, to 3 at 12 colonists and 72 hours, and never shrink', () => {
+describe('held land', () => {
+  it('never grows with population or age, and never shrinks', () => {
     const { s, id } = founded(1);
-    settle(s, id, 6);
-    const at = (state: ColonyState, minute: number) =>
-      simulate(state, minute).state.eden.settlements[0]!.radius;
-    expect(at(s, 1439)).toBe(1);
-    expect(at(s, 1440)).toBe(2);
-    expect(at(s, 72 * 60)).toBe(2); // 6 colonists are not enough for 3
-
-    const big = founded(1);
-    settle(big.s, big.id, 12);
-    expect(at(big.s, 1440)).toBe(2);
-    expect(at(big.s, 72 * 60 - 1)).toBe(2);
-    expect(at(big.s, 72 * 60)).toBe(r3?.radius);
-
-    const few = founded(1);
-    settle(few.s, few.id, 5);
-    expect(at(few.s, 5 * 1440)).toBe(1);
-
-    // Population drops: the border stays.
-    const grown = simulate(big.s, 72 * 60).state;
-    for (const c of grown.colonists) c.settlementId = null;
-    expect(simulate(grown, 80 * 60).state.eden.settlements[0]?.radius).toBe(3);
+    settle(s, id, 12);
+    const after = simulate(s, 5 * 1440).state.eden.settlements[0]!;
+    expect([...after.held].sort()).toEqual([...s.eden.settlements[0]!.held].sort());
+    const emptied = simulate(s, 5 * 1440).state;
+    for (const c of emptied.colonists) c.settlementId = null;
+    expect(simulate(emptied, 6 * 1440).state.eden.settlements[0]!.held).toHaveLength(7);
   });
 
-  it('a border growing reveals the next ring', () => {
-    const { s, id } = founded(1);
-    settle(s, id, 6);
-    const grown = simulate(s, 1440).state;
-    for (const h of grown.eden.hexes) expect(h.revealed).toBe(hexDistance(h, { q: 0, r: 0 }) <= 3);
-  });
-
-  it('a hex belongs to the nearest settlement that covers it; a tie goes to the older', () => {
+  it('a hex belongs to the settlement that holds it (one owner each)', () => {
     const { s } = founded(1);
     s.eden.settlements.push({
       ...structuredClone(s.eden.settlements[0]!),
@@ -201,103 +189,15 @@ describe('borders', () => {
       q: 3,
       r: 0,
       foundedAt: 5,
-      radius: 2,
+      held: ['3,0', '2,0', '4,0'],
     });
-    s.eden.settlements[0]!.radius = 2;
     const first = s.eden.settlements[0]!.id;
     expect(ownerOf(s.eden, 0, 0)?.id).toBe(first);
     expect(ownerOf(s.eden, 3, 0)?.id).toBe('sx');
-    expect(ownerOf(s.eden, 1, 0)?.id).toBe(first); // distance 1 from the base, 2 from sx
-    expect(ownerOf(s.eden, 2, 0)?.id).toBe('sx'); // 2 from the base, 1 from sx
-    expect(ownerOf(s.eden, 1, 1)?.id).toBe(first);
-    // Equal distance: hex (1.5, ...) does not exist on a grid, so use a two-hex gap: base (0,0), sx (2,0)...
-    s.eden.settlements[1] = { ...s.eden.settlements[1]!, q: 2, r: 0, radius: 1 };
-    s.eden.settlements[0]!.radius = 1;
-    expect(ownerOf(s.eden, 1, 0)?.id).toBe(first); // distance 1 from both: the older wins
+    expect(ownerOf(s.eden, 1, 0)?.id).toBe(first);
+    expect(ownerOf(s.eden, 2, 0)?.id).toBe('sx');
+    expect(ownerOf(s.eden, 2, 1)).toBeUndefined(); // nobody holds it
     expect(ownerOf(s.eden, 5, 0)).toBeUndefined();
-  });
-});
-
-describe('working hexes', () => {
-  it('a settlement works one hex per 2 colonists, inside its border, revealed, with no feature', () => {
-    const { s, id } = founded(1);
-    settle(s, id, 5); // 2 hexes
-    const work = (hex: string, on = true) => ({ type: 'work', settlementId: id, hex, on }) as const;
-    expect(errorOf(s, work(RING1[0] as string))).toBeUndefined();
-    const one = must(s, work(RING1[0] as string));
-    const two = must(one, work(RING1[1] as string));
-    expect(errorOf(two, work(RING1[2] as string))).toBe('colony.error.eden_work_limit');
-    expect(errorOf(two, work(RING1[0] as string))).toBeUndefined(); // already worked: nothing changes
-    expect(two.eden.settlements[0]?.worked).toEqual([RING1[0], RING1[1]]);
-    expect(must(two, work(RING1[0] as string, false)).eden.settlements[0]?.worked).toEqual([
-      RING1[1],
-    ]);
-
-    expect(errorOf(s, work(LANDING))).toBe('colony.error.eden_not_workable'); // the centre is worked free
-    expect(errorOf(s, work('2,0'))).toBe('colony.error.eden_not_workable'); // outside the border
-    expect(errorOf(s, work('nope'))).toBe('colony.error.eden_bad_hex');
-    expect(errorOf(s, work('40,40'))).toBe('colony.error.eden_bad_hex');
-    expect(
-      errorOf(s, { type: 'work', settlementId: 'zz', hex: RING1[0] as string, on: true }),
-    ).toBe('colony.error.eden_unknown_settlement');
-    const lonely = founded(1);
-    expect(errorOf(lonely.s, { ...work(RING1[0] as string), settlementId: lonely.id })).toBe(
-      'colony.error.eden_work_limit',
-    );
-  });
-
-  it('features block working, except a ruin with a finished Dig Site; fog blocks too', () => {
-    const { s, id } = founded(1);
-    const index = edenIndex(s.eden);
-    const settlement = s.eden.settlements[0]!;
-    const key = RING1[0] as string;
-    const h = hexOf(s, key);
-    expect(isWorkable(s.eden, index, settlement, key)).toBe(true);
-    h.feature = 'relay';
-    expect(isWorkable(s.eden, index, settlement, key)).toBe(false);
-    h.feature = 'ruin';
-    expect(isWorkable(s.eden, index, settlement, key)).toBe(false);
-    h.improvement = 'dig_site';
-    expect(isWorkable(s.eden, index, settlement, key)).toBe(true);
-    delete h.feature;
-    delete h.improvement;
-    h.revealed = false;
-    expect(isWorkable(s.eden, index, settlement, key)).toBe(false);
-    expect(id).toBe(settlement.id);
-  });
-
-  it('another settlement centre is never workable', () => {
-    const { s } = founded(1);
-    s.eden.settlements[0]!.radius = 3;
-    s.eden.settlements.push({
-      ...structuredClone(s.eden.settlements[0]!),
-      id: 'sx',
-      q: 2,
-      r: 0,
-      radius: 1,
-    });
-    const index = edenIndex(s.eden);
-    expect(isWorkable(s.eden, index, s.eden.settlements[0]!, '2,0')).toBe(false);
-    expect(isWorkable(s.eden, index, s.eden.settlements[0]!, '-2,0')).toBe(true);
-    // A hex owned by the other settlement cannot be worked from the first.
-    expect(isWorkable(s.eden, index, s.eden.settlements[0]!, '3,0')).toBe(false);
-  });
-
-  it('when the population drops, the newest worked hexes are dropped', () => {
-    const { s, id } = founded(1);
-    const ids = settle(s, id, 8); // 4 hexes
-    let state = s;
-    for (const k of RING1.slice(0, 4))
-      state = must(state, { type: 'work', settlementId: id, hex: k, on: true });
-    expect(state.eden.settlements[0]?.worked).toEqual(RING1.slice(0, 4));
-    // Three colonists come up (recalled; the shuttle at minute 180 takes them).
-    state = must(state, { type: 'recall', colonistIds: ids.slice(0, 3) });
-    state = simulate(state, 179).state;
-    expect(state.eden.settlements[0]?.worked).toEqual(RING1.slice(0, 4)); // still 8 living there
-    state = simulate(state, 180).state;
-    expect(state.colonists.filter((c) => c.settlementId === id)).toHaveLength(5);
-    state = simulate(state, 181).state;
-    expect(state.eden.settlements[0]?.worked).toEqual(RING1.slice(0, 2)); // floor(5 / 2) = 2
   });
 });
 
@@ -322,7 +222,7 @@ describe('yields', () => {
     expect(rate('canyon', true)).toEqual({ rations: 0, alloys: 25, data: 0 }); // the river bonus is for flats
   });
 
-  it('the settlement centre is worked free; worked hexes add their terrain and improvements', () => {
+  it('the settlement centre yields free; crewed improvements add their terrain and bonus; the rest makes nothing', () => {
     const { s, id } = founded(1);
     settle(s, id, 4);
     setTerrain(s, RING1[0] as string, 'canyon');
@@ -330,9 +230,13 @@ describe('yields', () => {
     hexOf(s, RING1[0] as string).improvement = 'mine';
     const st = s.eden.settlements[0]!;
     const index = edenIndex(s.eden);
-    expect(settlementYield(index, st)).toEqual({ rations: 40, alloys: 0, data: 0 }); // the river flats centre
-    st.worked = [RING1[0] as string, RING1[1] as string];
-    expect(settlementYield(index, st)).toEqual({ rations: 40, alloys: 25 + 30 + 10, data: 10 });
+    const none = new Set<string>();
+    expect(settlementYield(index, st, 4, none)).toEqual({ rations: 40, alloys: 0, data: 0 }); // the river flats centre
+    // Unimproved glass is held but makes nothing: only the Mine is crewed.
+    const crewed = crewedHexes(index, st, 4, false);
+    expect([...crewed]).toEqual([RING1[0]]);
+    expect(settlementYield(index, st, 4, crewed)).toEqual({ rations: 40, alloys: 55, data: 0 });
+    expect(settlementYield(index, st, 0, crewed)).toEqual({ rations: 0, alloys: 0, data: 0 });
   });
 
   it('accumulate per minute into the stockpile (an hour of the centre alone is 40 Rations)', () => {
@@ -385,16 +289,15 @@ describe('yields', () => {
 });
 
 describe('housing', () => {
-  it('is 12 plus 6 per finished Habitat inside the border, at most 30', () => {
+  it('is 12 plus 6 per finished Habitat on its land, at most 30', () => {
     const { s } = founded(1);
-    s.eden.settlements[0]!.radius = 3;
     const st = s.eden.settlements[0]!;
     expect(housingOf(s.eden, st)).toBe(HOUSING_BASE);
     hexOf(s, RING1[0] as string).improvement = 'habitat';
     expect(housingOf(s.eden, st)).toBe(HOUSING_BASE + 6);
     for (const k of RING1) hexOf(s, k).improvement = 'habitat';
     expect(housingOf(s.eden, st)).toBe(HOUSING_MAX); // 12 + 36 capped
-    // A Habitat outside the border does not count.
+    // A Habitat on land nobody holds does not count.
     for (const k of RING1) delete hexOf(s, k).improvement;
     const far = s.eden.hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 4)!;
     far.improvement = 'habitat';

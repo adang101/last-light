@@ -68,7 +68,8 @@ function cloneEden(e: EdenState): EdenState {
     settlements: e.settlements.map((st) => {
       const copy = {
         ...st,
-        worked: [...st.worked],
+        held: [...st.held],
+        crewOrder: [...st.crewOrder],
         stockpile: { ...st.stockpile },
       };
       if (st.job) copy.job = { ...st.job };

@@ -1,6 +1,8 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
+import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
+import { hexDistance, hexKey, range } from '../eden/hex';
 import type { ColonyState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
@@ -16,6 +18,58 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
       colonists: colonists.map((c: Record<string, unknown>) => ({ ...c, settlementId: null })),
       eden: generateEden(seed, minute),
     };
+  },
+  /**
+   * v2 -> v3 (M3b3): borders and worked hexes become held land. Every hex a settlement's old border covered (its
+   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, so no
+   * hex, colonist or stockpile is lost. The crew priority starts at the default.
+   */
+  2: (save) => {
+    const eden = (save.eden ?? {}) as Record<string, unknown>;
+    const settlements = (Array.isArray(eden.settlements) ? eden.settlements : []) as Record<
+      string,
+      unknown
+    >[];
+    const radiusOf = (s: Record<string, unknown>): number =>
+      typeof s.radius === 'number' && s.radius >= 1 ? s.radius : 1;
+    const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
+    const owner = (q: number, r: number): number => {
+      let best = -1;
+      let bestDistance = Infinity;
+      settlements.forEach((s, i) => {
+        const d = hexDistance({ q: num(s.q), r: num(s.r) }, { q, r });
+        if (d <= radiusOf(s) && d < bestDistance) {
+          best = i;
+          bestDistance = d;
+        }
+      });
+      return best;
+    };
+    const known = new Set(
+      (Array.isArray(eden.hexes) ? (eden.hexes as { q: number; r: number }[]) : []).map((h) =>
+        hexKey(h.q, h.r),
+      ),
+    );
+    const taken = new Set<string>();
+    const migrated = settlements.map((s, i) => {
+      const centre = { q: num(s.q), r: num(s.r) };
+      const held: string[] = [];
+      const take = (key: string): void => {
+        if (taken.has(key) || (known.size > 0 && !known.has(key))) return;
+        taken.add(key);
+        held.push(key);
+      };
+      take(hexKey(centre.q, centre.r)); // the centre, then ring by ring (nearest first)
+      for (const c of range(centre, radiusOf(s))) {
+        if (owner(c.q, c.r) === i) take(hexKey(c.q, c.r));
+      }
+      for (const key of Array.isArray(s.worked) ? (s.worked as string[]) : []) take(key);
+      const rest = { ...s };
+      delete rest.radius;
+      delete rest.worked;
+      return { ...rest, held, crewOrder: [...CREWED_IMPROVEMENTS] };
+    });
+    return { ...save, eden: { ...eden, settlements: migrated } };
   },
 };
 

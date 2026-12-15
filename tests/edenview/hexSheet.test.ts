@@ -3,7 +3,8 @@ import { FOUND_COST_ALLOYS } from '../../src/data/eden/balance';
 import { buildBlockedReason, buildOptions, hexSheetModel } from '../../src/game/eden/hexSheet';
 import { availability } from '../../src/game/eden/sheetModel';
 import { t } from '../../src/i18n';
-import { cloneState } from '../../src/shared/colony';
+import { aegisZoneKeys, cloneState } from '../../src/shared/colony';
+import { hexDistance, hexKey, neighbours, parseHexKey } from '../../src/shared/eden/hex';
 import type { ColonyState } from '../../src/shared/colony';
 import { RING1, founded, hexOf, must, reveal, setTerrain, settle } from '../eden/helpers';
 import { uniformColony } from '../colony/helpers';
@@ -77,9 +78,9 @@ describe('hex sheet rows', () => {
     const text = m.rows.map((r) => `${r.text}|${r.value ?? ''}`).join('\n');
     expect(m.rows[0]).toEqual({ kind: 'title', text: t('eden.terrain.flats') });
     expect(text).toContain(`${t('ui.eden.hex.river')}|${t('ui.eden.hex.river_yes')}`);
-    expect(text).toContain(
-      `${t('resource.rations.name')}|${t('ui.eden.hex.rate', { amount: 40 })}`,
-    );
+    // held land makes nothing until a crewed improvement stands on it
+    expect(m.rows.some((r) => r.text === t('ui.eden.hex.yield_none'))).toBe(true);
+    expect(text).not.toContain(`${t('resource.rations.name')}|`);
     expect(text).toContain(`${t('ui.eden.hex.owner')}|${t('eden.settlement.landfall')}`);
     expect(text).toContain(`${t('ui.eden.hex.improvement')}|${t('ui.eden.hex.improvement_none')}`);
   });
@@ -93,10 +94,20 @@ describe('hex sheet rows', () => {
     expect(ids(m)).not.toContain('build'); // already under way
   });
 
-  it('shows a finished improvement and its yield', () => {
+  it('shows a finished improvement, its yield and whether it is crewed', () => {
     const { s } = colony();
+    hexOf(s, FLATS).river = true;
     hexOf(s, FLATS).improvement = 'farm';
     const m = hexSheetModel(s, FLATS, s.minute)!;
+    const text = m.rows.map((r) => `${r.text}|${r.value ?? ''}`).join('\n');
+    expect(text).toContain(
+      `${t('resource.rations.name')}|${t('ui.eden.hex.rate', { amount: 70 })}`,
+    );
+    expect(text).toContain(`${t('ui.eden.hex.crew')}|${t('ui.eden.hex.crew_full', { need: 2 })}`);
+    const idle = colony(1).s;
+    hexOf(idle, FLATS).improvement = 'farm';
+    const lone = hexSheetModel(idle, FLATS, idle.minute)!;
+    expect(lone.rows.some((r) => r.value === t('ui.eden.hex.crew_idle', { need: 2 }))).toBe(true);
     expect(m.rows.find((r) => r.text === t('ui.eden.hex.improvement'))!.value).toBe(
       t('eden.improvement.farm'),
     );
@@ -112,47 +123,86 @@ describe('hex sheet rows', () => {
   });
 });
 
-describe('work action', () => {
-  it('shows worked count and limit, and flips to Stop working', () => {
-    const { s, id } = colony(4);
-    const a = action(hexSheetModel(s, FLATS, s.minute), 'work');
-    expect(a.enabled).toBe(true);
-    expect(a.vars).toEqual({ worked: 0, limit: 2 });
-    expect(a.command).toEqual({
-      kind: 'dispatch',
-      action: { type: 'work', settlementId: id, hex: FLATS, on: true },
-    });
-    const on = must(s, { type: 'work', settlementId: id, hex: FLATS, on: true });
-    const stop = action(hexSheetModel(on, FLATS, on.minute), 'unwork');
-    expect(stop.vars).toEqual({ worked: 1, limit: 2 });
-    expect(stop.enabled).toBe(true);
-    expect(stop.command).toEqual({
-      kind: 'dispatch',
-      action: { type: 'work', settlementId: id, hex: FLATS, on: false },
+describe('building on the edge', () => {
+  /** A revealed hex 2 from the base that nobody holds (it touches the ring), clear of Aegis zones. */
+  function edgeKey(s: ColonyState): string {
+    const zone = aegisZoneKeys(s.eden.hexes);
+    const h = s.eden.hexes.find(
+      (x) =>
+        hexDistance(x, { q: 0, r: 0 }) === 2 &&
+        x.revealed &&
+        !x.feature &&
+        !zone.has(hexKey(x.q, x.r)),
+    )!;
+    return hexKey(h.q, h.r);
+  }
+
+  it('offers Build on a revealed hex next to held land, primary while it can be done', () => {
+    const { s } = colony(4);
+    const key = edgeKey(s);
+    setTerrain(s, key, 'canyon');
+    const m = hexSheetModel(s, key, s.minute)!;
+    const build = action(m, 'build');
+    expect(build.labelKey).toBe('ui.eden.action.build_edge');
+    expect(build.enabled).toBe(true);
+    expect(build.primary).toBe(true);
+    expect(build.command).toEqual({ kind: 'build', hex: key });
+    expect(m.rows.some((r) => r.kind === 'dim' && r.text.includes('Landfall Base'))).toBe(true);
+    // The picker's actions are improve orders from the settlement whose land it touches.
+    const mine = buildOptions(s, key, s.minute).find((o) => o.id === 'mine')!;
+    expect(mine.enabled).toBe(true);
+    expect(mine.action).toEqual({
+      type: 'improve',
+      settlementId: s.eden.settlements[0]!.id,
+      hex: key,
+      improvement: 'mine',
     });
   });
 
-  it("is disabled with the rule's reason when nobody is down or the limit is reached", () => {
-    const empty = colony(0).s;
-    const none = action(hexSheetModel(empty, FLATS, empty.minute), 'work');
-    expect(none.enabled).toBe(false);
-    expect(none.primary).toBe(false); // a disabled button is drawn plain, never in the call-to-action amber
-    expect(action(hexSheetModel(colony(2).s, FLATS, 0), 'work').primary).toBe(true);
-    expect(none.reasonKey).toBe('colony.error.eden_work_limit');
-    const { s, id } = colony(2);
-    const full = must(s, { type: 'work', settlementId: id, hex: FLATS, on: true });
-    const other = action(hexSheetModel(full, CANYON, full.minute), 'work');
-    expect(other.enabled).toBe(false);
-    expect(other.reasonKey).toBe('colony.error.eden_work_limit');
+  it('keeps the rule reason when the edge cannot be built on (ash, an Aegis zone, nobody down)', () => {
+    const { s } = colony(4);
+    const key = edgeKey(s);
+    setTerrain(s, key, 'ash');
+    const ash = action(hexSheetModel(s, key, s.minute), 'build');
+    expect(ash.enabled).toBe(false);
+    expect(ash.reasonKey).toBe('colony.error.eden_hex_blocked');
+    setTerrain(s, key, 'canyon');
+    const none = colony(0).s;
+    const k2 = edgeKey(none);
+    expect(action(hexSheetModel(none, k2, none.minute), 'build').reasonKey).toBe(
+      'colony.error.eden_no_pop',
+    );
+    const foundry = s.eden.hexes.find((h) => h.feature === 'foundry')!;
+    foundry.revealed = true;
+    const zone = [...aegisZoneKeys(s.eden.hexes)].find((k) => {
+      const h = hexOf(s, k);
+      return !h.feature && !hexOf(s, k).improvement && !s.eden.settlements[0]!.held.includes(k);
+    });
+    if (zone) {
+      const reachable = neighbours(parseHexKey(zone)!).some((n) =>
+        s.eden.settlements[0]!.held.includes(hexKey(n.q, n.r)),
+      );
+      if (reachable) {
+        setTerrain(s, zone, 'canyon');
+        reveal(s, zone);
+        expect(action(hexSheetModel(s, zone, s.minute), 'build').reasonKey).toBe(
+          'colony.error.eden_aegis_zone',
+        );
+      }
+    }
   });
 
-  it('is not offered outside every border', () => {
+  it('is not offered two hexes out from held land, and there is no work action any more', () => {
     const { s } = colony();
-    const far = s.eden.hexes.find((h) => h.revealed === false)!;
+    const far = s.eden.hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 3)!;
     reveal(s, `${far.q},${far.r}`);
     const m = hexSheetModel(s, `${far.q},${far.r}`, s.minute)!;
-    expect(ids(m)).not.toContain('work');
     expect(ids(m)).not.toContain('build');
+    expect(ids(m)).not.toContain('open_settlement');
+    for (const key of [FLATS, edgeKey(s)]) {
+      expect(ids(hexSheetModel(s, key, s.minute))).not.toContain('work');
+      expect(ids(hexSheetModel(s, key, s.minute))).not.toContain('unwork');
+    }
   });
 });
 
@@ -198,7 +248,7 @@ describe('build options', () => {
     expect(buildBlockedReason(buildOptions(s, FLATS, s.minute))).toBe('colony.error.eden_no_pop');
   });
 
-  it('has none outside a border', () => {
+  it('has none off the settlement land and its edge', () => {
     const { s } = colony();
     expect(buildOptions(s, '3,0', s.minute)).toEqual([]);
   });

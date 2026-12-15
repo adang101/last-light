@@ -8,7 +8,15 @@ import { bedCount, isStriking } from '../../src/shared/colony/core';
 import { powerStatus } from '../../src/shared/colony/power';
 import { simulate } from '../../src/shared/colony/sim';
 import { createColony } from '../../src/shared/colony/state';
-import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
+import type {
+  ColonyAction,
+  ColonyState,
+  ImprovementId,
+  RoomTypeId,
+} from '../../src/shared/colony/types';
+import { IMPROVEMENT_IDS } from '../../src/data/eden/improvements';
+import { hexKey } from '../../src/shared/eden/hex';
+import { crewOf, settlementPops } from '../../src/shared/eden/rules';
 import { Rng } from '../../src/shared/rng';
 import { newLog, playSession, SESSION_MINUTES } from './idlePlayer';
 import type { PlayerLog } from './idlePlayer';
@@ -421,5 +429,199 @@ describe('scripted idle player (3 sessions a day)', () => {
     const collected = applyAction(later.state, { type: 'collectAll' }, later.state.minute);
     expect(collected.ok).toBe(true);
     expect(simulate(collected.state, collected.state.minute + 1).state.hungry).toBe(false);
+  });
+});
+
+/** Structural sanity of Eden that must hold in every reachable state (M3b3: held land and crews). */
+function checkEdenInvariants(s: ColonyState): void {
+  const keys = new Set(s.eden.hexes.map((h) => hexKey(h.q, h.r)));
+  const seen = new Set<string>();
+  const pops = settlementPops(s.colonists);
+  for (const home of s.eden.settlements) {
+    expect(home.held[0], 'the centre is held first').toBe(hexKey(home.q, home.r));
+    expect(new Set(home.held).size).toBe(home.held.length);
+    for (const k of home.held) {
+      expect(keys.has(k), `held ${k} is on the map`).toBe(true);
+      expect(seen.has(k), `${k} has one owner`).toBe(false);
+      seen.add(k);
+    }
+    expect([...home.crewOrder].sort()).toEqual(['dig_site', 'farm', 'mine']);
+    // Never more crews than the settlement has hands for, and a crewed hex is held and improved.
+    const crewed = crewOf(s, home);
+    expect(crewed.size * 2).toBeLessThanOrEqual(pops.get(home.id) ?? 0);
+    for (const k of crewed) {
+      expect(home.held).toContain(k);
+      expect(s.eden.hexes.find((h) => hexKey(h.q, h.r) === k)?.improvement).toBeDefined();
+    }
+    expect(home.stockpile.rations).toBeGreaterThanOrEqual(0);
+  }
+  // A revealed hex stays revealed is checked by the callers (it compares two states).
+}
+
+const EDEN_ORDERS: ImprovementId[][] = [
+  ['farm', 'mine', 'dig_site'],
+  ['mine', 'farm', 'dig_site'],
+  ['dig_site', 'mine', 'farm'],
+  ['farm', 'farm', 'mine'],
+];
+
+function randomEdenAction(s: ColonyState, rng: Rng): ColonyAction {
+  const home = s.eden.settlements[rng.int(0, Math.max(0, s.eden.settlements.length - 1))];
+  const hex = s.eden.hexes[rng.int(0, s.eden.hexes.length - 1)]!;
+  const ship = s.colonists.filter((c) => c.settlementId === null).map((c) => c.id);
+  const here = s.colonists.filter((c) => c.settlementId !== null).map((c) => c.id);
+  switch (rng.int(0, 7)) {
+    case 0:
+      return { type: 'found', q: hex.q, r: hex.r };
+    case 1:
+    case 2:
+    case 3: {
+      // Mostly sensible builds (near the land, suited to the ground), now and then anything.
+      const nearby = s.eden.hexes.filter(
+        (h) => h.revealed && home && home.held.some((k) => hexKey(h.q, h.r) !== k) && !h.feature,
+      );
+      const pick = rng.chance(75) && nearby.length > 0 ? rng.pick(nearby) : hex;
+      const suited: ImprovementId =
+        pick.terrain === 'flats' || pick.terrain === 'coast'
+          ? 'farm'
+          : pick.terrain === 'canyon' || pick.terrain === 'mountains'
+            ? 'mine'
+            : 'road';
+      return {
+        type: 'improve',
+        settlementId: home?.id ?? 's1',
+        hex: hexKey(pick.q, pick.r),
+        improvement: rng.chance(80) ? suited : rng.pick(IMPROVEMENT_IDS),
+      };
+    }
+    case 4:
+      return {
+        type: 'crewOrder',
+        settlementId: home?.id ?? 's1',
+        order: rng.pick(EDEN_ORDERS),
+      };
+    case 5:
+      return {
+        type: 'sendDown',
+        colonistIds: ship.slice(0, rng.int(1, 4)),
+        settlementId: home?.id ?? 's1',
+      };
+    case 6:
+      return { type: 'recall', colonistIds: here.slice(0, rng.int(1, 3)) };
+    default:
+      return { type: 'autoAssign' };
+  }
+}
+
+/** A random but legal Eden trajectory: the base founded, people sent down, land built on and crews reordered. */
+function randomEdenTrajectory(seed: number, steps: number): ColonyState[] {
+  const rng = new Rng(seed);
+  let s = createColony(seed, rng.int(0, 5000));
+  s = applyAction(s, { type: 'found', q: 0, r: 0 }, s.minute).state;
+  s = { ...s, resources: { ...s.resources, alloys: 4000 } };
+  const id = s.eden.settlements[0]!.id;
+  const first = s.colonists.slice(0, 8).map((c) => c.id);
+  s = applyAction(s, { type: 'sendDown', colonistIds: first, settlementId: id }, s.minute).state;
+  s = simulate(s, s.minute + 190).state; // the first shuttle run lands them
+  const out: ColonyState[] = [s];
+  for (let i = 0; i < steps; i++) {
+    const minute = s.minute + rng.int(0, 300);
+    s = applyAction(s, randomEdenAction(s, rng), minute).state;
+    if (rng.chance(15)) {
+      // Stress rations so hunger, short Embers and Farms-first all happen.
+      s = {
+        ...s,
+        resources: { ...s.resources, rations: rng.int(0, 60), alloys: rng.int(0, 4000) },
+      };
+      for (const h of s.eden.settlements) if (rng.chance(30)) h.stockpile.rations = rng.int(0, 30);
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+describe('Eden: crewing and expansion', () => {
+  it('any random split of a random Eden trajectory equals the single jump (states and events)', () => {
+    const rng = new Rng(3030);
+    let checked = 0;
+    let built = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      for (const s of randomEdenTrajectory(seed, 14)) {
+        const total = rng.int(0, 3 * 1440);
+        const cut = rng.int(0, total);
+        const whole = simulate(s, s.minute + total);
+        const first = simulate(s, s.minute + cut);
+        const second = simulate(first.state, s.minute + total);
+        expect(second.state).toEqual(whole.state);
+        expect([...first.events, ...second.events]).toEqual(whole.events);
+        const cut2 = rng.int(cut, total);
+        const mid = simulate(first.state, s.minute + cut2);
+        expect(simulate(mid.state, s.minute + total).state).toEqual(whole.state);
+        built += whole.events.filter((e) => e.type === 'improve_done').length;
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+    expect(built, 'the trajectories really build things').toBeGreaterThan(20);
+  });
+
+  it('one jump equals minute-by-minute steps while crews form and land is taken', () => {
+    for (const seed of [2, 5, 9]) {
+      const traj = randomEdenTrajectory(seed, 10);
+      const s = traj[traj.length - 1]!;
+      let stepped = s;
+      const events = [];
+      for (let m = 1; m <= 600; m++) {
+        const r = simulate(stepped, s.minute + m);
+        stepped = r.state;
+        events.push(...r.events);
+      }
+      const jump = simulate(s, s.minute + 600);
+      expect(stepped).toEqual(jump.state);
+      expect(events).toEqual(jump.events);
+    }
+  });
+
+  it('actions at a split point agree with simulating first', () => {
+    const rng = new Rng(88);
+    for (const s of randomEdenTrajectory(41, 24)) {
+      const t = s.minute + rng.int(0, 600);
+      const a = randomEdenAction(s, rng);
+      const direct = applyAction(s, a, t);
+      const viaSim = applyAction(simulate(s, t).state, a, t);
+      expect(direct.state).toEqual(viaSim.state);
+      expect(direct.ok).toBe(viaSim.ok);
+    }
+  });
+
+  it('structural invariants hold along random play, land never shrinks, fog never returns, inputs are never mutated', () => {
+    for (let seed = 200; seed < 216; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      s.resources.alloys = 4000;
+      for (let i = 0; i < 40; i++) {
+        const frozen = deepFreeze(s);
+        const r = applyAction(
+          frozen,
+          randomEdenAction(frozen, rng),
+          frozen.minute + rng.int(0, 500),
+        );
+        const next = r.state;
+        checkInvariants(next);
+        checkEdenInvariants(next);
+        next.eden.settlements.forEach((home, k) => {
+          const was = s.eden.settlements[k];
+          if (was) for (const key of was.held) expect(home.held).toContain(key);
+        });
+        for (const h of s.eden.hexes) {
+          if (h.revealed) {
+            expect(next.eden.hexes.find((x) => x.q === h.q && x.r === h.r)!.revealed).toBe(true);
+          }
+        }
+        if (!r.ok) expect(r.error).toMatch(/^colony\.error\./);
+        s = next;
+      }
+    }
   });
 });

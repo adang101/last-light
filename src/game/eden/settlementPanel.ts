@@ -3,7 +3,6 @@
  * shuttle manifest, plus the colonist lists the Send down and Recall pickers show.
  */
 import {
-  BORDER_STEPS,
   EDEN_RATIONS_PER_COLONIST_HOUR,
   SHUTTLE_RESERVE_HOURS,
   STOCKPILE_CAP,
@@ -14,9 +13,11 @@ import { SKILL_IDS, isAboard } from '../../shared/colony';
 import type { Colonist, ColonyState, Settlement, SkillId } from '../../shared/colony';
 import { hexKey } from '../../shared/eden/hex';
 import {
+  crewOf,
+  crewSummary,
   edenIndex,
+  emberRationsShort,
   housingOf,
-  maxWorked,
   settlementPops,
   settlementYield,
 } from '../../shared/eden/rules';
@@ -91,11 +92,6 @@ export function manifestFor(
   return out;
 }
 
-/** The next border step a settlement is working towards, or null at full reach. */
-function nextBorder(s: Settlement) {
-  return BORDER_STEPS.find((step) => step.radius > s.radius) ?? null;
-}
-
 function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
   const eden = state.eden;
   const index = edenIndex(eden);
@@ -136,7 +132,8 @@ function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
   });
 
   out.push({ kind: 'head', text: t('ui.eden.settlement.yield') });
-  const y = pop > 0 ? settlementYield(index, s) : { rations: 0, alloys: 0, data: 0 };
+  const crewed = crewOf(state, s);
+  const y = settlementYield(index, s, pop, crewed);
   for (const id of RESOURCES) {
     out.push({
       kind: 'kv',
@@ -153,11 +150,6 @@ function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
       }),
     });
   }
-  out.push({
-    kind: 'kv',
-    text: t('ui.eden.settlement.crew'),
-    value: t('ui.eden.hex.crew_value', { worked: s.worked.length, limit: maxWorked(pop) }),
-  });
 
   out.push({ kind: 'head', text: t('ui.eden.settlement.job') });
   if (s.job) {
@@ -181,25 +173,41 @@ function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
     out.push({ kind: 'dim', text: t('ui.eden.settlement.job_idle') });
   }
 
-  out.push({ kind: 'head', text: t('ui.eden.settlement.border') });
+  // Land and crews: what the settlement holds, and who works what, in priority order.
+  out.push({ kind: 'head', text: t('ui.eden.settlement.land') });
   out.push({
     kind: 'kv',
-    text: t('ui.eden.settlement.radius'),
-    value: t('ui.eden.settlement.border_value', { radius: s.radius }),
+    text: t('ui.eden.settlement.held'),
+    value: t('ui.eden.settlement.held_value', { count: s.held.length }),
   });
-  const next = nextBorder(s);
+  out.push({ kind: 'dim', text: t('ui.eden.settlement.land_note') });
+  out.push({ kind: 'head', text: t('ui.eden.settlement.crews') });
+  const summary = crewSummary(index, s, crewed);
+  summary.forEach((c, i) => {
+    out.push({
+      kind: 'kv',
+      text: t('ui.eden.settlement.crew_line', {
+        rank: i + 1,
+        improvement: t(getImprovementDef(c.kind).nameKey),
+      }),
+      value:
+        c.built === 0
+          ? t('ui.eden.settlement.crew_none_built')
+          : t('ui.eden.settlement.crew_value', { crewed: c.crewed, built: c.built }),
+    });
+  });
+  const used = [...crewed].reduce((n, key) => {
+    const imp = index.get(key)?.improvement;
+    return n + (imp ? (getImprovementDef(imp).crew ?? 0) : 0);
+  }, 0);
   out.push({
-    kind: 'dim',
-    text: next
-      ? t('ui.eden.settlement.border_next', {
-          radius: next.radius,
-          pop: next.minPop,
-          age: formatDuration(next.minAgeMinutes),
-          havePop: pop,
-          haveAge: formatDuration(Math.max(0, minute - s.foundedAt)),
-        })
-      : t('ui.eden.settlement.border_max'),
+    kind: 'kv',
+    text: t('ui.eden.settlement.free_hands'),
+    value: t('ui.eden.settlement.free_hands_value', { free: Math.max(0, pop - used), pop }),
   });
+  if (s.hungry || emberRationsShort(state)) {
+    out.push({ kind: 'warn', text: t('ui.eden.settlement.farms_first') });
+  }
 
   const queued = manifestFor(state, s.id);
   if (queued.length > 0) {
@@ -243,6 +251,20 @@ export function settlementPanelModel(
       command: { kind: 'recall', settlementId: s.id },
     },
   ];
+  // Crew priority: lift a kind one place up the order (nobody is placed on a tile by hand).
+  s.crewOrder.forEach((kind, i) => {
+    if (i === 0) return;
+    const order = [...s.crewOrder];
+    [order[i - 1], order[i]] = [order[i] as typeof kind, order[i - 1] as typeof kind];
+    const action = { type: 'crewOrder' as const, settlementId: s.id, order };
+    actions.push({
+      id: `crew_up_${kind}`,
+      labelKey: 'ui.eden.action.crew_up',
+      vars: { improvement: t(getImprovementDef(kind).nameKey) },
+      ...availability(state, action, minute),
+      command: { kind: 'dispatch', action },
+    });
+  });
   for (const q of queued) {
     const action = { type: 'cancelShuttle' as const, colonistId: q.colonist.id };
     actions.push({

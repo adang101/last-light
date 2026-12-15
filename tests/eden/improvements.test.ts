@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { IMPROVEMENTS, getImprovementDef } from '../../src/data/eden/improvements';
+import {
+  CREWED_IMPROVEMENTS,
+  IMPROVEMENTS,
+  getImprovementDef,
+} from '../../src/data/eden/improvements';
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyState, ImprovementId, TerrainId } from '../../src/shared/colony/types';
 import { hexDistance, hexKey, parseHexKey } from '../../src/shared/eden/hex';
-import { edenIndex, hexYield, housingOf, isWorkable } from '../../src/shared/eden/rules';
+import { aegisZoneKeys, crewOf, hexYield, housingOf } from '../../src/shared/eden/rules';
 import { RING1, errorOf, founded, hexOf, must, setTerrain, settle } from './helpers';
 
 const H = RING1[0] as string;
 
-/** A base with 2 colonists living on Eden (enough to build and to work one hex). */
+/** A base with 2 colonists living on Eden (enough to build and to crew one improvement). */
 function base(seed = 1): { s: ColonyState; id: string } {
   const f = founded(seed);
   settle(f.s, f.id, 2);
@@ -41,6 +45,13 @@ describe('improvement catalog', () => {
     expect(row('landing_pad')).toEqual([200, 180]);
     expect(row('sensor_mast')).toEqual([120, 90]);
     expect(row('dig_site')).toEqual([100, 60]);
+  });
+
+  it('crews of 2 for Farms, Mines and Dig Sites only, in that default priority', () => {
+    for (const d of IMPROVEMENTS) {
+      expect(d.crew, d.id).toBe(['farm', 'mine', 'dig_site'].includes(d.id) ? 2 : undefined);
+    }
+    expect(CREWED_IMPROVEMENTS).toEqual(['farm', 'mine', 'dig_site']);
   });
 });
 
@@ -86,11 +97,14 @@ describe('improve action', () => {
 
   it('a Habitat must be next to the settlement centre; a Dig Site needs a ruin and a ruin takes nothing else', () => {
     const { s, id } = base();
-    s.eden.settlements[0]!.radius = 2;
     const two = s.eden.hexes.find(
-      (h) => hexDistance(h, { q: 0, r: 0 }) === 2 && h.feature === undefined,
+      (h) =>
+        hexDistance(h, { q: 0, r: 0 }) === 2 &&
+        h.feature === undefined &&
+        !aegisZoneKeys(s.eden.hexes).has(hexKey(h.q, h.r)),
     )!;
     setTerrain(s, hexKey(two.q, two.r), 'canyon');
+    s.eden.settlements[0]!.held.push(hexKey(two.q, two.r)); // held land two out, as an earlier build would leave it
     expect(errorOf(s, improve(id, hexKey(two.q, two.r), 'habitat'))).toBe(
       'colony.error.eden_terrain',
     );
@@ -113,10 +127,10 @@ describe('improve action', () => {
     expect(errorOf(s, improve(id, H, 'dig_site'))).toBe('colony.error.eden_terrain');
   });
 
-  it('is refused outside the border, in fog, on the centre, twice, without people, or without Alloys', () => {
+  it('is refused off the settlement land, in fog, on the centre, twice, without people, or without Alloys', () => {
     const { s, id } = base();
     setTerrain(s, H, 'canyon');
-    const far = s.eden.hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 2)!;
+    const far = s.eden.hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 3 && h.revealed)!;
     expect(errorOf(s, improve(id, hexKey(far.q, far.r), 'road'))).toBe(
       'colony.error.eden_outside_border',
     );
@@ -181,7 +195,7 @@ describe('building', () => {
     ).toBeDefined();
   });
 
-  it('a Farm adds 30 Rations an hour and a Mine 30 Alloys on a worked hex', () => {
+  it('a Farm adds 30 Rations an hour and a Mine 30 Alloys on a crewed hex', () => {
     const { s, id } = base();
     setTerrain(s, H, 'flats');
     setTerrain(s, RING1[1] as string, 'canyon');
@@ -189,7 +203,6 @@ describe('building', () => {
     hexOf(s, RING1[1] as string).improvement = 'mine';
     expect(hexYield(hexOf(s, H))).toEqual({ rations: 60, alloys: 0, data: 0 });
     expect(hexYield(hexOf(s, RING1[1] as string))).toEqual({ rations: 0, alloys: 55, data: 0 });
-    s.eden.settlements[0]!.worked = [H];
     s.colonists.filter((c) => c.settlementId === id).forEach((c) => (c.settlementId = null));
     settle(s, id, 4);
     const made = simulate(s, 60).state.eden.settlements[0]!.stockpile;
@@ -231,21 +244,15 @@ describe('building', () => {
     }
   });
 
-  it('a Dig Site makes a ruin workable and adds 15 Data an hour', () => {
+  it('a Dig Site goes on a ruin and adds 15 Data an hour once crewed', () => {
     const { s, id } = base();
     hexOf(s, H).feature = 'ruin';
-    const index = () => edenIndex(s.eden);
-    expect(isWorkable(s.eden, index(), s.eden.settlements[0]!, H)).toBe(false);
-    expect(errorOf(s, { type: 'work', settlementId: id, hex: H, on: true })).toBe(
-      'colony.error.eden_not_workable',
-    );
+    const home = s.eden.settlements[0]!;
+    expect(crewOf(s, home).has(H)).toBe(false);
     const built = simulate(must(s, improve(id, H, 'dig_site')), 60).state;
     expect(hexOf(built, H).improvement).toBe('dig_site');
-    const worked = must(built, { type: 'work', settlementId: id, hex: H, on: true });
+    expect(crewOf(built, built.eden.settlements[0]!).has(H)).toBe(true); // 2 colonists live here
     const t = hexOf(built, H).terrain;
-    expect(hexYield(hexOf(worked, H)).data).toBe(
-      (t === 'forest' ? 5 : t === 'glass' ? 10 : 0) + 15,
-    );
-    expect(worked.eden.settlements[0]?.worked).toEqual([H]);
+    expect(hexYield(hexOf(built, H)).data).toBe((t === 'forest' ? 5 : t === 'glass' ? 10 : 0) + 15);
   });
 });

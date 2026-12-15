@@ -9,8 +9,8 @@ import {
 } from '../../src/game/eden/settlementPanel';
 import { fullName } from '../../src/game/colony/colonyText';
 import { t } from '../../src/i18n';
-import type { ColonyState } from '../../src/shared/colony';
-import { RING1, founded, hexOf, must, setTerrain, settle } from '../eden/helpers';
+import type { ColonyAction, ColonyState } from '../../src/shared/colony';
+import { RING1, founded, hexOf, must, openRing, setTerrain, settle } from '../eden/helpers';
 
 function colony(pop = 4): { s: ColonyState; id: string; down: string[] } {
   const f = founded(1);
@@ -37,13 +37,12 @@ describe('settlement panel rows', () => {
     expect(settlementPanelModel(colony().s, 's99', 0)).toBeNull();
   });
 
-  it('shows pop over housing, stockpile with the cap, yields, hunger and the worked count', () => {
+  it('shows pop over housing, stockpile with the cap, yields, hunger and the free hands', () => {
     const { s, id } = colony(4);
     const home = s.eden.settlements[0]!;
     home.stockpile.rations = 37.9;
     home.hungry = true;
-    const w = must(s, { type: 'work', settlementId: id, hex: RING1[0] as string, on: true });
-    const m = settlementPanelModel(w, id, w.minute)!;
+    const m = settlementPanelModel(s, id, s.minute)!;
     expect(m.rows[0]).toEqual({ kind: 'title', text: t('eden.settlement.landfall') });
     expect(row(m, t('ui.eden.settlement.pop'))!.value).toBe(
       t('ui.eden.settlement.pop_value', { pop: 4, housing: 12 }),
@@ -54,8 +53,8 @@ describe('settlement panel rows', () => {
     expect(m.rows.some((r) => r.kind === 'warn' && r.text === t('ui.eden.settlement.hungry'))).toBe(
       true,
     );
-    expect(row(m, t('ui.eden.settlement.crew'))!.value).toBe(
-      t('ui.eden.hex.crew_value', { worked: 1, limit: 2 }),
+    expect(row(m, t('ui.eden.settlement.free_hands'))!.value).toBe(
+      t('ui.eden.settlement.free_hands_value', { free: 4, pop: 4 }),
     );
     expect(row(m, t('ui.eden.settlement.eaten'))!.value).toBe(
       t('ui.eden.settlement.eaten_value', { amount: 4 }),
@@ -83,25 +82,73 @@ describe('settlement panel rows', () => {
     expect(m.rows.some((r) => r.text === t('ui.eden.settlement.job_idle'))).toBe(false);
   });
 
-  it('says what grows the border and how far along the settlement is', () => {
+  it('shows the land held and says it grows only by building on the edge', () => {
     const { s, id } = colony(4);
     const m = settlementPanelModel(s, id, s.minute + 60)!;
-    const next = m.rows.find((r) => r.text.startsWith('Radius 2 at 6 colonists'))!;
-    expect(next.text).toBe(
-      t('ui.eden.settlement.border_next', {
-        radius: 2,
-        pop: 6,
-        age: '1d',
-        havePop: 4,
-        haveAge: '1h',
-      }),
+    expect(row(m, t('ui.eden.settlement.held'))!.value).toBe(
+      t('ui.eden.settlement.held_value', { count: 7 }),
     );
-    s.eden.settlements[0]!.radius = 3;
-    const max = settlementPanelModel(s, id, s.minute)!;
-    expect(max.rows.some((r) => r.text === t('ui.eden.settlement.border_max'))).toBe(true);
-    expect(row(max, t('ui.eden.settlement.radius'))!.value).toBe(
-      t('ui.eden.settlement.border_value', { radius: 3 }),
+    expect(m.rows.some((r) => r.text === t('ui.eden.settlement.land_note'))).toBe(true);
+    expect(m.rows.some((r) => r.text.includes('Radius'))).toBe(false);
+  });
+
+  it('lists the crews in priority order with how many are staffed', () => {
+    const { s, id } = colony(3); // one crew of 2, one colonist over
+    const [a, b] = openRing(s) as [string, string];
+    setTerrain(s, a, 'flats');
+    setTerrain(s, b, 'canyon');
+    hexOf(s, a).improvement = 'farm';
+    hexOf(s, b).improvement = 'mine';
+    hexOf(s, '0,0').improvement = undefined;
+    const m = settlementPanelModel(s, id, s.minute)!;
+    const line = (n: number, kind: string) =>
+      t('ui.eden.settlement.crew_line', { rank: n, improvement: t(`eden.improvement.${kind}`) });
+    expect(row(m, line(1, 'farm'))!.value).toBe(
+      t('ui.eden.settlement.crew_value', { crewed: 1, built: 1 }),
     );
+    expect(row(m, line(2, 'mine'))!.value).toBe(
+      t('ui.eden.settlement.crew_value', { crewed: 0, built: 1 }),
+    );
+    expect(row(m, line(3, 'dig_site'))!.value).toBe(t('ui.eden.settlement.crew_none_built'));
+    expect(row(m, t('ui.eden.settlement.free_hands'))!.value).toBe(
+      t('ui.eden.settlement.free_hands_value', { free: 1, pop: 3 }),
+    );
+  });
+
+  it('warns that Farms come first while the settlement is hungry', () => {
+    const { s, id } = colony(3);
+    expect(
+      settlementPanelModel(s, id, s.minute)!.rows.some(
+        (r) => r.text === t('ui.eden.settlement.farms_first'),
+      ),
+    ).toBe(false);
+    s.eden.settlements[0]!.hungry = true;
+    expect(
+      settlementPanelModel(s, id, s.minute)!.rows.some(
+        (r) => r.text === t('ui.eden.settlement.farms_first'),
+      ),
+    ).toBe(true);
+  });
+
+  it('offers a reorder action per kind below the first: it lifts the kind one place', () => {
+    const { s, id } = colony(2);
+    const m = settlementPanelModel(s, id, s.minute)!;
+    expect(aid(m).filter((x) => x.startsWith('crew_up_'))).toEqual([
+      'crew_up_mine',
+      'crew_up_dig_site',
+    ]);
+    const up = m.actions.find((a) => a.id === 'crew_up_dig_site')!;
+    expect(up.enabled).toBe(true);
+    expect(up.command).toEqual({
+      kind: 'dispatch',
+      action: { type: 'crewOrder', settlementId: id, order: ['farm', 'dig_site', 'mine'] },
+    });
+    const after = must(s, (up.command as unknown as { action: ColonyAction }).action);
+    const again = settlementPanelModel(after, id, after.minute)!;
+    expect(aid(again).filter((x) => x.startsWith('crew_up_'))).toEqual([
+      'crew_up_dig_site',
+      'crew_up_mine',
+    ]);
   });
 });
 
@@ -186,7 +233,12 @@ describe('actions and the manifest', () => {
       [down[0], 'up'],
     ]);
     const m = settlementPanelModel(q, id, q.minute)!;
-    expect(aid(m)).toEqual(['send', 'recall', `cancel_${aboard}`, `cancel_${down[0]}`]);
+    expect(aid(m).filter((x) => !x.startsWith('crew_up_'))).toEqual([
+      'send',
+      'recall',
+      `cancel_${aboard}`,
+      `cancel_${down[0]}`,
+    ]);
     const cancelDown = m.actions.find((a) => a.id === `cancel_${aboard}`)!;
     expect(cancelDown.labelKey).toBe('ui.eden.action.cancel_down');
     expect(cancelDown.vars).toEqual({ name: fullName(q.colonists.find((c) => c.id === aboard)!) });

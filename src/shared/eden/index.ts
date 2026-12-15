@@ -6,18 +6,27 @@ export type { EdenAction } from './actions';
 export { planShuttleRun, rollRun } from './shuttle';
 export type { RunOutcome, ShuttlePlan } from './shuttle';
 export {
-  borderRadiusFor,
+  aegisZoneKeys,
+  crewOf,
+  crewPriority,
+  crewSummary,
+  crewedHexes,
   edenIndex,
+  emberRationsShort,
+  farmsFirst,
+  foundingLand,
   hexAt,
   hexYield,
+  heldKeys,
   housingOf,
   isCentre,
-  isWorkable,
-  maxWorked,
+  isEdgeOf,
+  nearestSettlement,
   ownerOf,
   revealAll,
   settlementPops,
   settlementYield,
+  terrainYield,
 } from './rules';
 export type { HexIndex, Yield } from './rules';
 export {

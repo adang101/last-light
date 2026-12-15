@@ -5,6 +5,7 @@ import { bedCount } from '../../src/shared/colony/core';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyAction, ColonyEvent } from '../../src/shared/colony/types';
+import { aegisZoneKeys } from '../../src/shared/eden/rules';
 import { Rng } from '../../src/shared/rng';
 import { deepFreeze, runningColony, uniformColony } from '../colony/helpers';
 import { LANDING, RING1, busyEden, founded, must, setTerrain, settle, stepTo } from './helpers';
@@ -14,11 +15,11 @@ vi.setConfig({ testTimeout: 60_000 });
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 describe('split invariance with Eden active', () => {
-  it('the busy Eden fixture has people landed, hexes worked, a job running and both queues used', () => {
+  it('the busy Eden fixture has people landed, land held, a job running and both queues used', () => {
     const s = busyEden();
     expect(s.minute).toBe(180);
     expect(s.colonists.filter((c) => c.settlementId !== null)).toHaveLength(8);
-    expect(s.eden.settlements[0]?.worked).toHaveLength(4);
+    expect(s.eden.settlements[0]?.held).toHaveLength(7);
     expect(s.eden.settlements[0]?.job).toBeDefined();
     expect(s.eden.shuttle.down).toHaveLength(3);
     expect(s.eden.shuttle.up).toHaveLength(1);
@@ -54,7 +55,7 @@ describe('split invariance with Eden active', () => {
     }
   });
 
-  it('splits agree across a hungry settlement, border growth and a long stay', () => {
+  it('splits agree across a hungry settlement, crews and a long stay', () => {
     const { s, id } = founded(6);
     settle(s, id, 14);
     setTerrain(s, LANDING, 'ash');
@@ -62,16 +63,23 @@ describe('split invariance with Eden active', () => {
     for (const k of RING1.slice(0, 3)) {
       setTerrain(s, k, 'canyon');
     }
-    const w = (hex: string) => ({ type: 'work', settlementId: id, hex, on: true }) as const;
+    s.resources.alloys = 2000;
     let state = s;
-    for (const k of RING1.slice(0, 3)) state = must(state, w(k));
+    const earlier: ColonyEvent[] = [];
+    const open = RING1.filter((k) => !aegisZoneKeys(s.eden.hexes).has(k));
+    for (const k of open.slice(0, 2)) {
+      state = must(state, { type: 'improve', settlementId: id, hex: k, improvement: 'mine' });
+      const step = simulate(state, state.minute + 90);
+      state = step.state;
+      earlier.push(...step.events);
+    }
     const total = 4 * 1440;
     const jump = simulate(state, total);
     const stepped = stepTo(state, total);
     expect(stepped.state).toEqual(jump.state);
     expect(stepped.events).toEqual(jump.events);
-    expect(jump.events.some((e) => e.type === 'eden_hungry')).toBe(true);
-    expect(jump.state.eden.settlements[0]?.radius).toBe(3); // 14 colonists, 96 hours
+    expect(earlier.some((e) => e.type === 'eden_hungry')).toBe(true);
+    expect(earlier.some((e) => e.type === 'improve_done')).toBe(true);
   });
 
   it('an action at a split point equals the action applied to the simulated state', () => {
@@ -81,7 +89,7 @@ describe('split invariance with Eden active', () => {
       .map((c) => c.id);
     const id = s.eden.settlements[0]!.id;
     const actions: ColonyAction[] = [
-      { type: 'work', settlementId: id, hex: RING1[5] as string, on: true },
+      { type: 'crewOrder', settlementId: id, order: ['dig_site', 'mine', 'farm'] },
       { type: 'improve', settlementId: id, hex: RING1[4] as string, improvement: 'road' },
       { type: 'sendDown', colonistIds: [ids[ids.length - 1] as string], settlementId: id },
       { type: 'recall', colonistIds: [s.colonists.find((c) => c.settlementId === id)!.id] },
@@ -128,7 +136,7 @@ describe('purity and the ship rng', () => {
     expect(() => simulate(s, s.minute + 1000)).not.toThrow();
     const id = s.eden.settlements[0]!.id;
     const acts: ColonyAction[] = [
-      { type: 'work', settlementId: id, hex: RING1[5] as string, on: true },
+      { type: 'crewOrder', settlementId: id, order: ['dig_site', 'mine', 'farm'] },
       { type: 'recall', colonistIds: [s.colonists.find((c) => c.settlementId === id)!.id] },
       { type: 'cancelShuttle', colonistId: s.eden.shuttle.down[0] as string },
       { type: 'found', q: 3, r: -3 },
