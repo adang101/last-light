@@ -5,6 +5,7 @@ import { GRID_WIDTH, MAX_OFFLINE_MINUTES } from '../../src/data/colony/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { applyAction } from '../../src/shared/colony/actions';
 import { bedCount, isStriking } from '../../src/shared/colony/core';
+import { isAboard } from '../../src/shared/colony/colonists';
 import { powerStatus } from '../../src/shared/colony/power';
 import { simulate } from '../../src/shared/colony/sim';
 import { createColony } from '../../src/shared/colony/state';
@@ -622,6 +623,188 @@ describe('Eden: crewing and expansion', () => {
         if (!r.ok) expect(r.error).toMatch(/^colony\.error\./);
         s = next;
       }
+    }
+  });
+});
+
+/** A random but legal mission action for the one-place property. */
+function randomMissionAction(s: ColonyState, rng: Rng): ColonyAction {
+  const colonist = () => s.colonists[rng.int(0, s.colonists.length - 1)]!.id;
+  const soldiers = s.colonists.filter((c) => c.soldier?.active).map((c) => c.id);
+  const hex = () => s.eden.hexes[rng.int(0, s.eden.hexes.length - 1)]!;
+  const waiting = s.missions.find((m) => m.status === 'awaiting_battle');
+  switch (rng.int(0, 7)) {
+    case 0:
+      return {
+        type: 'enlist',
+        colonistId: colonist(),
+        classId: rng.pick(['rifleman', 'engineer', 'medic', 'scout', 'heavy', 'marksman'] as const),
+      };
+    case 1:
+      return { type: 'standDown', colonistId: soldiers.length ? rng.pick(soldiers) : colonist() };
+    case 2:
+    case 3:
+    case 4: {
+      const h = hex();
+      return {
+        type: 'launchMission',
+        kind: rng.pick(['scout', 'gather', 'capture', 'assault'] as const),
+        hex: hexKey(h.q, h.r),
+        soldierIds: rng.shuffle(soldiers).slice(0, rng.int(4, 5)),
+        mode: rng.pick(['auto', 'manual'] as const),
+      };
+    }
+    case 5:
+      return waiting
+        ? {
+            type: 'reportBattle',
+            missionId: waiting.id,
+            result: {
+              battleSeed: waiting.battleSeed,
+              outcome: rng.pick(['success', 'partial', 'failure'] as const),
+              soldiers: waiting.soldierIds.map((id) => {
+                const dead = rng.chance(20);
+                return {
+                  id,
+                  hp: dead ? 0 : rng.int(1, 10),
+                  maxHp: 10,
+                  wounded: rng.chance(40),
+                  dead,
+                  kills: rng.int(0, 3),
+                  xp: rng.int(0, 40),
+                };
+              }),
+            },
+          }
+        : { type: 'autoAssign' };
+    case 6:
+      return rng.chance(50)
+        ? { type: 'sendDown', colonistIds: [colonist()], settlementId: s.eden.settlements[0]!.id }
+        : { type: 'recall', colonistIds: [colonist()] };
+    default:
+      return { type: 'autoAssign' };
+  }
+}
+
+/** Exactly one place per colonist, and the mission books agree with the soldiers' records. */
+function checkOnePlace(s: ColonyState): void {
+  const ids = new Set<string>();
+  for (const c of s.colonists) {
+    expect(ids.has(c.id), `${c.id} listed twice`).toBe(false);
+    ids.add(c.id);
+    const places: string[] = [];
+    const queued = s.eden.shuttle.down.includes(c.id);
+    const away = c.soldier?.missionId ?? null;
+    if (c.settlementId !== null) places.push('eden');
+    if (queued) places.push('queued');
+    if (away !== null) places.push('mission');
+    if (c.settlementId === null && !queued && away === null) places.push('aboard');
+    expect(places, `${c.id} at minute ${s.minute}`).toHaveLength(1);
+    expect(isAboard(s, c)).toBe(places[0] === 'aboard');
+    if (c.soldier?.active) {
+      expect(c.roomId, `${c.id} on the roster works nowhere`).toBeNull();
+      expect(c.building).toBe(false);
+      expect(c.settlementId, `${c.id} soldiers stay aboard`).toBeNull();
+    }
+    if (away !== null) {
+      expect(c.soldier!.active).toBe(true);
+      const m = s.missions.find((x) => x.id === away);
+      expect(m, `${c.id} is on a mission that exists`).toBeDefined();
+      expect(m!.soldierIds).toContain(c.id);
+    }
+  }
+  for (const m of s.missions) {
+    for (const id of m.soldierIds) {
+      const c = s.colonists.find((x) => x.id === id);
+      expect(c, `${id} of ${m.id} exists`).toBeDefined();
+      expect(c!.soldier!.missionId).toBe(m.id);
+    }
+    for (const id of m.result?.dead ?? []) expect(ids.has(id), `${id} died`).toBe(false);
+  }
+  expect(new Set(s.missions.map((m) => m.id)).size).toBe(s.missions.length);
+  const queue = new Set([...s.eden.shuttle.down, ...s.eden.shuttle.up]);
+  for (const id of queue) expect(ids.has(id), `queued ${id} exists`).toBe(true);
+}
+
+describe('one place at every minute (one population)', () => {
+  it('a colonist is aboard, on Eden, queued or on a mission, never two, at every minute of random play', () => {
+    const seen = { launched: 0, returned: 0, reported: 0, fallen: 0 };
+    for (let seed = 300; seed < 308; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      s.resources.alloys = 4000;
+      for (const h of s.eden.hexes) h.revealed = true;
+      for (let i = 0; i < 6; i++) {
+        s = applyAction(
+          s,
+          { type: 'enlist', colonistId: `c${i + 1}`, classId: 'rifleman' },
+          0,
+        ).state;
+      }
+      for (let step = 0; step < 30; step++) {
+        const act = randomMissionAction(s, rng);
+        const r = applyAction(s, act, s.minute + rng.int(0, 5));
+        s = r.state;
+        if (r.ok && act.type === 'reportBattle') seen.reported++;
+        for (const e of r.events) if (e.type === 'mission_launched') seen.launched++;
+        checkOnePlace(s);
+        const end = s.minute + rng.int(1, 90);
+        while (s.minute < end) {
+          const sim = simulate(s, s.minute + 1);
+          s = sim.state;
+          for (const e of sim.events) {
+            if (e.type === 'mission_returned') seen.returned++;
+            if (e.type === 'mission_resolved') seen.fallen += e.dead.length;
+          }
+          checkOnePlace(s);
+        }
+      }
+    }
+    // The property is not vacuous: squads left, came home and hand-played results were written back.
+    expect(seen.launched).toBeGreaterThan(5);
+    expect(seen.returned).toBeGreaterThan(3);
+    expect(seen.reported).toBeGreaterThan(0);
+  });
+
+  it('splits at random equal one jump with squads in the field (travel, resolution, return)', () => {
+    for (let seed = 400; seed < 410; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      for (const h of s.eden.hexes) h.revealed = true;
+      for (let i = 0; i < 6; i++) {
+        s = applyAction(
+          s,
+          { type: 'enlist', colonistId: `c${i + 1}`, classId: i === 0 ? 'engineer' : 'medic' },
+          0,
+        ).state;
+      }
+      for (let step = 0; step < 12; step++) {
+        s = applyAction(s, randomMissionAction(s, rng), s.minute + rng.int(0, 5)).state;
+        const target = s.minute + rng.int(1, 700);
+        const jump = simulate(s, target);
+        let split = s;
+        const events: unknown[] = [];
+        while (split.minute < target) {
+          const r = simulate(split, Math.min(target, split.minute + rng.int(1, 120)));
+          split = r.state;
+          events.push(...r.events);
+        }
+        expect(split).toEqual(jump.state);
+        expect(events).toEqual(jump.events);
+        s = jump.state;
+      }
+    }
+  });
+
+  it('the mission rules read no clock, DOM or Math.random', () => {
+    const dir = join(__dirname, '../../src/shared/missions');
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
+      const code = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      expect(code, f).not.toMatch(
+        /Date\b|performance\.|Math\.random|setTimeout|setInterval|window|document|phaser/i,
+      );
     }
   });
 });

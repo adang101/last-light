@@ -173,6 +173,7 @@ function sendDown(s: ColonyState, a: Extract<EdenAction, { type: 'sendDown' }>):
   const shuttle = s.eden.shuttle;
   for (const c of named) {
     if (c.settlementId !== null) return fail('colony.error.eden_away');
+    if (c.soldier?.active) return fail('colony.error.soldier_enlisted'); // soldiers stand down before they settle
     if (c.building) return fail('colony.error.builder_busy');
     if (shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
   }

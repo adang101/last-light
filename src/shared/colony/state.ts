@@ -11,7 +11,7 @@ import { Rng } from '../rng';
 import { autoAssignColonists } from './autoassign';
 import { generateColonists } from './colonists';
 import { migrateColony } from './migrate';
-import type { ColonyState, Colonist, EdenState, Room } from './types';
+import type { ColonyState, Colonist, EdenState, Mission, Room } from './types';
 
 export const MINUTES_PER_DAY = 1440;
 
@@ -47,6 +47,8 @@ export function createColony(seed: number, minute: number): ColonyState {
     hungry: false,
     nextId,
     eden: generateEden(seed, minute), // its own generator: `rng` above is never used for the map
+    missions: [],
+    intel: {},
   };
   autoAssignColonists(state); // the starting rooms are staffed from minute 0
   return state;
@@ -54,7 +56,22 @@ export function createColony(seed: number, minute: number): ColonyState {
 
 function cloneColonist(c: Colonist): Colonist {
   // traits and skills are never mutated by the rules, so they are shared.
-  return { ...c };
+  return c.soldier ? { ...c, soldier: { ...c.soldier } } : { ...c };
+}
+
+function cloneMission(m: Mission): Mission {
+  const out: Mission = { ...m, soldierIds: [...m.soldierIds] };
+  if (m.result) {
+    out.result = {
+      ...m.result,
+      loot: { ...m.result.loot },
+      xp: { ...m.result.xp },
+      kills: { ...m.result.kills },
+      injured: [...m.result.injured],
+      dead: [...m.result.dead],
+    };
+  }
+  return out;
 }
 
 function cloneRoom(r: Room): Room {
@@ -93,6 +110,8 @@ export function cloneState(s: ColonyState): ColonyState {
     colonists: s.colonists.map(cloneColonist),
     rooms: s.rooms.map(cloneRoom),
     eden: cloneEden(s.eden),
+    missions: s.missions.map(cloneMission),
+    intel: { ...s.intel },
   };
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;

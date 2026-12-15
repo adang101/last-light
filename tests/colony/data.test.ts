@@ -47,6 +47,23 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.eden_queued': true,
   'colony.error.eden_not_on_eden': true,
   'colony.error.eden_not_queued': true,
+  'colony.error.soldier_bad_class': true,
+  'colony.error.soldier_enlisted': true,
+  'colony.error.soldier_not_enlisted': true,
+  'colony.error.soldier_roster_full': true,
+  'colony.error.mission_busy': true,
+  'colony.error.mission_bad_hex': true,
+  'colony.error.mission_not_revealed': true,
+  'colony.error.mission_bad_target': true,
+  'colony.error.mission_bad_squad': true,
+  'colony.error.mission_no_engineer': true,
+  'colony.error.mission_no_base': true,
+  'colony.error.mission_bad_support': true,
+  'colony.error.mission_squad_limit': true,
+  'colony.error.mission_hex_busy': true,
+  'colony.error.mission_unknown': true,
+  'colony.error.mission_not_awaiting': true,
+  'colony.error.mission_bad_result': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -65,6 +82,10 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   eden_fed: true,
   improve_done: true,
   shuttle_run: true,
+  mission_launched: true,
+  mission_contact: true,
+  mission_resolved: true,
+  mission_returned: true,
 };
 
 describe('colony data and locale keys', () => {

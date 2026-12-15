@@ -10,7 +10,7 @@ import {
 describe('colony save migration', () => {
   it('passes a current save through unchanged (string or object)', () => {
     const state = createColony(3, 100);
-    expect(COLONY_VERSION).toBe(3);
+    expect(COLONY_VERSION).toBe(4);
     expect(migrateColony(serializeColony(state))).toEqual(state);
     expect(migrateColony(state)).toEqual(state);
     expect(deserializeColony(serializeColony(state))).toEqual(state);

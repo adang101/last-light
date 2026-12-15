@@ -3,7 +3,8 @@
  * `simulate(result, b)` equals `simulate(s, b)` because every step depends only on the state it starts from.
  *
  * Step order (bible: colony rules): 1 construction and dig, 2 power, 3 production, 4 upkeep, 5 morale, 6 cryo,
- * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts). Colonists living on Eden are not
+ * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts), 8 missions (M3c: squads, see
+ * shared/missions/sim.ts). Colonists living on Eden are not
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -28,6 +29,7 @@ import {
 import { nextShuttleRun } from '../eden/generate';
 import { edenBedHolders, edenIndex } from '../eden/rules';
 import { stepEden } from '../eden/sim';
+import { stepMissions } from '../missions/sim';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
 import type { RoomRt } from './core';
 import { mergeFinished } from './merge';
@@ -211,6 +213,15 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       shipPop = shipPopulation();
       eaten = eatenBy(now);
       refresh(); // returning colonists were seated: the room runtime must see them
+    }
+
+    // 8. Missions (M3c): squads travel, fight and come home. A fallen soldier leaves the colony, which changes
+    // what the ship eats and shifts the colonist order the strike bookkeeping is indexed by.
+    if (stepMissions(s, now, events)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
     }
   }
 

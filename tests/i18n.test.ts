@@ -164,6 +164,14 @@ describe('i18n', () => {
       staffed: 1,
       morale: 50,
       job: 'Idle',
+      // missions
+      kind: 'Scout',
+      hex: '1,0',
+      outcome: 'success',
+      injured: 1,
+      dead: 0,
+      xp: 10,
+      loot: 'Alloys',
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

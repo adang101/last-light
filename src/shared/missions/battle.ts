@@ -1,0 +1,81 @@
+import {
+  AEGIS_SITE_BIOME,
+  AEGIS_SITE_FEATURES,
+  BATTLE_MISSION,
+  BIOME_BY_TERRAIN,
+} from '../../data/missions/garrison';
+import { BATTLE_MAP_SIZE } from '../../data/missions/balance';
+import type { Pod } from '../../data/missions/garrison';
+import type { ClassId, RankId } from '../types';
+import type { ColonyState, IntelLevel, MissionKind } from '../colony/types';
+import { edenIndex, hexAt } from '../eden/rules';
+import { garrisonOf } from './plan';
+
+/** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
+export interface BattleSpec {
+  missionId: string;
+  kind: MissionKind;
+  /** Seeds the map and the battle; the result must echo it. */
+  battleSeed: number;
+  /** Map generator biome and mission type ids (the same registries M1 uses). */
+  biome: string;
+  missionType: string;
+  mapSize: { width: number; height: number };
+  /** The garrison as pods of M1 enemy ids. */
+  pods: Pod[];
+  intel: IntelLevel;
+  /** What intel marks on the map: None nothing; Partial the objective and the number of pods; Full every pod's
+   * position and make-up and every objective. */
+  marks: { objective: boolean; podCount: boolean; podDetail: boolean };
+  squad: {
+    id: string;
+    classId: ClassId;
+    rank: RankId;
+    weaponMark: number;
+    armorMark: number;
+    wounded: boolean;
+  }[];
+  supportId: string | null;
+}
+
+/** The battle spec of a mission waiting at contact; null for any other mission (or none). */
+export function missionBattleSpec(state: ColonyState, missionId: string): BattleSpec | null {
+  const m = state.missions.find((x) => x.id === missionId);
+  if (!m || m.status !== 'awaiting_battle') return null;
+  const h = hexAt(edenIndex(state.eden), m.hex);
+  const biome =
+    h && h.feature !== undefined && AEGIS_SITE_FEATURES.includes(h.feature)
+      ? AEGIS_SITE_BIOME
+      : BIOME_BY_TERRAIN[h?.terrain ?? 'canyon'];
+  return {
+    missionId: m.id,
+    kind: m.kind,
+    battleSeed: m.battleSeed,
+    biome,
+    missionType: BATTLE_MISSION[m.kind],
+    mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
+    pods: garrisonOf(state, m.kind, m.hex),
+    intel: m.intel,
+    marks: {
+      objective: m.intel !== 'none',
+      podCount: m.intel !== 'none',
+      podDetail: m.intel === 'full',
+    },
+    squad: m.soldierIds.flatMap((id) => {
+      const rec = state.colonists.find((c) => c.id === id)?.soldier;
+      return rec
+        ? [
+            {
+              id,
+              classId: rec.classId,
+              rank: rec.rank,
+              weaponMark: rec.weaponMark,
+              armorMark: rec.armorMark,
+              wounded: rec.woundedUntil > state.minute,
+            },
+          ]
+        : [];
+    }),
+    supportId: m.supportId,
+  };
+}

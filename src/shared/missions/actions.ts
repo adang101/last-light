@@ -1,0 +1,296 @@
+/**
+ * Soldier and mission actions (M3c). Like Eden's, they run inside colony `applyAction` (which simulates first,
+ * validates on a copy and applies), so this file only validates and changes the state it is given.
+ */
+import { CLASSES } from '../../data/classes';
+import {
+  ASSAULT_FEATURES,
+  CAPTURE_FEATURES,
+  DOCTRINES,
+  MAX_ACTIVE_MISSIONS,
+  MAX_SQUAD,
+  MIN_SQUAD,
+  MISSION_MINUTES,
+  ROSTER_MAX,
+  START_ARMOR_MARK,
+  START_WEAPON_MARK,
+  SUPPORT_STRENGTH,
+} from '../../data/missions/balance';
+import type {
+  BattleResult,
+  ColonyAction,
+  ColonyErrorKey,
+  ColonyEvent,
+  ColonyState,
+  Colonist,
+  Doctrine,
+  Mission,
+  MissionKind,
+  MissionOutcome,
+} from '../colony/types';
+import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
+import { seedFromString } from '../rng';
+import { isAboard } from '../colony/colonists';
+import { departureFor } from './travel';
+import { resolveMission } from './resolve';
+import { parseHexKey } from '../eden/hex';
+
+export type MissionAction = Extract<
+  ColonyAction,
+  { type: 'enlist' | 'standDown' | 'launchMission' | 'reportBattle' }
+>;
+
+export const MISSION_ACTION_TYPES: readonly MissionAction['type'][] = [
+  'enlist',
+  'standDown',
+  'launchMission',
+  'reportBattle',
+];
+
+export type MissionOutcomeResult = { error: ColonyErrorKey } | { ok: true; events: ColonyEvent[] };
+
+const fail = (error: ColonyErrorKey): MissionOutcomeResult => ({ error });
+const ok = (events: ColonyEvent[] = []): MissionOutcomeResult => ({ ok: true, events });
+
+export const MISSION_KINDS: readonly MissionKind[] = ['scout', 'gather', 'capture', 'assault'];
+const CLASS_IDS: readonly string[] = CLASSES.map((c) => c.id);
+
+/** Most XP, kills and HP a hand-played result may claim for one soldier (a sanity cap on untrusted input). */
+export const MAX_REPORT_XP = 500;
+export const MAX_REPORT_KILLS = 99;
+export const MAX_REPORT_HP = 999;
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const isInt = (v: unknown, lo: number, hi: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+
+function enlist(
+  s: ColonyState,
+  a: Extract<MissionAction, { type: 'enlist' }>,
+): MissionOutcomeResult {
+  const c = s.colonists.find((x) => x.id === a.colonistId);
+  if (!c) return fail('colony.error.unknown_colonist');
+  if (!CLASS_IDS.includes(a.classId)) return fail('colony.error.soldier_bad_class');
+  if (c.settlementId !== null) return fail('colony.error.eden_away');
+  if (s.eden.shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
+  if (c.soldier?.active) return fail('colony.error.soldier_enlisted');
+  if (c.building) return fail('colony.error.builder_busy');
+  if (s.colonists.filter((x) => x.soldier?.active).length >= ROSTER_MAX) {
+    return fail('colony.error.soldier_roster_full');
+  }
+  c.roomId = null; // off the crew lists
+  c.locked = false;
+  if (c.soldier) {
+    // A returning veteran keeps their class, rank, XP and kills (the class chosen now is ignored).
+    c.soldier.active = true;
+  } else {
+    c.soldier = {
+      classId: a.classId,
+      rank: 'recruit',
+      xp: 0,
+      kills: 0,
+      weaponMark: START_WEAPON_MARK,
+      armorMark: START_ARMOR_MARK,
+      active: true,
+      missionId: null,
+      woundedUntil: 0,
+    };
+  }
+  return ok();
+}
+
+function standDown(
+  s: ColonyState,
+  a: Extract<MissionAction, { type: 'standDown' }>,
+): MissionOutcomeResult {
+  const c = s.colonists.find((x) => x.id === a.colonistId);
+  if (!c) return fail('colony.error.unknown_colonist');
+  if (!c.soldier?.active) return fail('colony.error.soldier_not_enlisted');
+  if (c.soldier.missionId !== null) return fail('colony.error.mission_busy');
+  c.soldier.active = false; // rank and XP are kept for a later return
+  return ok();
+}
+
+/** Check the target against the mission kind's rules (bible: Scout, Gather, Capture, Assault). */
+function targetError(
+  s: ColonyState,
+  kind: MissionKind,
+  hexKeyValue: string,
+): ColonyErrorKey | null {
+  const h = hexAt(edenIndex(s.eden), hexKeyValue);
+  if (!h) return 'colony.error.mission_bad_hex';
+  if (kind === 'scout') return null; // any hex on the map, fogged or not: scouting is how fog clears
+  if (!h.revealed) return 'colony.error.mission_not_revealed';
+  const held = heldKeys(s.eden).has(hexKeyValue);
+  switch (kind) {
+    case 'gather':
+      // Outside held land, off Aegis sites, and on ground that has something to gather.
+      if (held || isCentre(s.eden, hexKeyValue) || h.feature !== undefined || h.terrain === 'ash') {
+        return 'colony.error.mission_bad_target';
+      }
+      return null;
+    case 'capture':
+      if (h.feature === undefined || !CAPTURE_FEATURES.includes(h.feature) || held) {
+        return 'colony.error.mission_bad_target';
+      }
+      return null;
+    case 'assault':
+      if (h.feature === undefined || !ASSAULT_FEATURES.includes(h.feature)) {
+        return 'colony.error.mission_bad_target';
+      }
+      return null;
+  }
+}
+
+function squadOf(s: ColonyState, ids: unknown): Colonist[] | ColonyErrorKey {
+  if (!Array.isArray(ids) || ids.length < MIN_SQUAD || ids.length > MAX_SQUAD) {
+    return 'colony.error.mission_bad_squad';
+  }
+  const out: Colonist[] = [];
+  for (const id of ids) {
+    const c = typeof id === 'string' ? s.colonists.find((x) => x.id === id) : undefined;
+    if (!c) return 'colony.error.unknown_colonist';
+    if (out.includes(c)) return 'colony.error.mission_bad_squad';
+    if (!c.soldier?.active) return 'colony.error.soldier_not_enlisted';
+    if (!isAboard(s, c)) return 'colony.error.mission_busy';
+    out.push(c);
+  }
+  return out;
+}
+
+function launch(
+  s: ColonyState,
+  a: Extract<MissionAction, { type: 'launchMission' }>,
+): MissionOutcomeResult {
+  if (!MISSION_KINDS.includes(a.kind)) return fail('colony.error.mission_bad_target');
+  if (a.mode !== 'auto' && a.mode !== 'manual') return fail('colony.error.mission_bad_target');
+  const doctrine: Doctrine = a.doctrine ?? 'standard';
+  if (!Object.prototype.hasOwnProperty.call(DOCTRINES, doctrine)) {
+    return fail('colony.error.mission_bad_target');
+  }
+  const target = typeof a.hex === 'string' ? parseHexKey(a.hex) : null;
+  if (!target) return fail('colony.error.mission_bad_hex');
+  const bad = targetError(s, a.kind, a.hex);
+  if (bad) return fail(bad);
+  if (s.missions.some((m) => m.hex === a.hex)) return fail('colony.error.mission_hex_busy');
+  if (s.missions.length >= MAX_ACTIVE_MISSIONS) return fail('colony.error.mission_squad_limit');
+  if (
+    a.supportId !== undefined &&
+    (typeof a.supportId !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(SUPPORT_STRENGTH, a.supportId))
+  ) {
+    return fail('colony.error.mission_bad_support');
+  }
+  const squad = squadOf(s, a.soldierIds);
+  if (typeof squad === 'string') return fail(squad);
+  if (a.kind === 'capture') {
+    if (!squad.some((c) => c.soldier?.classId === 'engineer')) {
+      return fail('colony.error.mission_no_engineer');
+    }
+    if (s.eden.settlements.length === 0) return fail('colony.error.mission_no_base');
+  }
+
+  const dep = departureFor(s, target, s.minute);
+  const id = `m${s.nextId++}`;
+  const arriveAt = dep.departAt + dep.descent + dep.ground;
+  const duration = Math.ceil(MISSION_MINUTES[a.kind] * DOCTRINES[doctrine].duration);
+  const mission: Mission = {
+    id,
+    kind: a.kind,
+    hex: a.hex,
+    mode: a.mode,
+    doctrine,
+    soldierIds: squad.map((c) => c.id),
+    supportId: a.supportId ?? null,
+    originId: dep.originId,
+    launchedAt: s.minute,
+    departAt: dep.departAt,
+    arriveAt,
+    completeAt: a.mode === 'auto' ? arriveAt + duration : null,
+    travelBack: dep.ground + dep.descent,
+    returnAt: null,
+    status: 'outbound',
+    intel: 'none',
+    battleSeed: seedFromString(`${s.seed}:${id}:${s.minute}`),
+    contactAt: null,
+  };
+  for (const c of squad) {
+    (c.soldier as NonNullable<Colonist['soldier']>).missionId = id;
+    c.roomId = null;
+  }
+  s.missions.push(mission);
+  return ok([
+    { type: 'mission_launched', minute: s.minute, missionId: id, kind: a.kind, hex: a.hex },
+  ]);
+}
+
+/** Validate a hand-played result against its mission; returns the error key or null. */
+export function battleResultError(m: Mission, r: unknown): ColonyErrorKey | null {
+  const bad = 'colony.error.mission_bad_result';
+  if (!isObject(r)) return bad;
+  if (r.battleSeed !== m.battleSeed) return bad;
+  if (r.outcome !== 'success' && r.outcome !== 'partial' && r.outcome !== 'failure') return bad;
+  if (!Array.isArray(r.soldiers) || r.soldiers.length !== m.soldierIds.length) return bad;
+  const seen = new Set<string>();
+  for (const e of r.soldiers as unknown[]) {
+    if (!isObject(e)) return bad;
+    if (typeof e.id !== 'string' || !m.soldierIds.includes(e.id) || seen.has(e.id)) return bad;
+    seen.add(e.id);
+    if (!isInt(e.maxHp, 1, MAX_REPORT_HP) || !isInt(e.hp, 0, e.maxHp)) return bad;
+    if (typeof e.wounded !== 'boolean' || typeof e.dead !== 'boolean') return bad;
+    if (e.dead && e.hp !== 0) return bad;
+    if (!isInt(e.kills, 0, MAX_REPORT_KILLS) || !isInt(e.xp, 0, MAX_REPORT_XP)) return bad;
+  }
+  return null;
+}
+
+function reportBattle(
+  s: ColonyState,
+  a: Extract<MissionAction, { type: 'reportBattle' }>,
+): MissionOutcomeResult {
+  const m =
+    typeof a.missionId === 'string' ? s.missions.find((x) => x.id === a.missionId) : undefined;
+  if (!m) return fail('colony.error.mission_unknown'); // also a replay: the mission is gone once it is reported
+  if (m.status !== 'awaiting_battle') return fail('colony.error.mission_not_awaiting');
+  const bad = battleResultError(m, a.result);
+  if (bad) return fail(bad);
+  const result = a.result as BattleResult;
+  const dead: string[] = [];
+  const injured: string[] = [];
+  const xp: Record<string, number> = {};
+  const kills: Record<string, number> = {};
+  for (const e of result.soldiers) {
+    if (e.dead) dead.push(e.id);
+    else if (e.wounded) injured.push(e.id);
+    xp[e.id] = e.xp;
+    kills[e.id] = e.kills;
+  }
+  const outcome: MissionOutcome = result.outcome;
+  const events: ColonyEvent[] = [];
+  resolveMission(
+    s,
+    m,
+    { outcome, roll: null, chance: null, auto: false, injured, dead, xp, kills },
+    s.minute,
+    events,
+  );
+  return ok(events);
+}
+
+export function isMissionAction(a: ColonyAction): a is MissionAction {
+  return (MISSION_ACTION_TYPES as readonly string[]).includes(a.type);
+}
+
+export function performMission(s: ColonyState, a: MissionAction): MissionOutcomeResult {
+  switch (a.type) {
+    case 'enlist':
+      return enlist(s, a);
+    case 'standDown':
+      return standDown(s, a);
+    case 'launchMission':
+      return launch(s, a);
+    case 'reportBattle':
+      return reportBattle(s, a);
+  }
+}

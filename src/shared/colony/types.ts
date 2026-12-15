@@ -1,3 +1,5 @@
+import type { ClassId, RankId } from '../types';
+
 /**
  * Colony rules contract (bible: "M2 plan: colony prototype"). Pure data types shared by the game, the
  * tests and (later) the Supabase edge function. Time is counted in whole server minutes
@@ -88,6 +90,98 @@ export interface Colonist {
   locked: boolean;
   /** The Eden settlement the colonist lives in; null while aboard the Ember (M3b1). */
   settlementId: string | null;
+  /** Present once enlisted (M3c): the soldier's service record, kept when they stand down. */
+  soldier?: SoldierRecord;
+}
+
+/** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
+export interface SoldierRecord {
+  classId: ClassId;
+  rank: RankId;
+  xp: number;
+  /** Kills on the service record (hand-played battles). */
+  kills: number;
+  weaponMark: number;
+  armorMark: number;
+  /** On the roster (false after standing down; rank and XP are kept for a later return). */
+  active: boolean;
+  /** The mission the soldier is out on; null when aboard. */
+  missionId: string | null;
+  /** Wounded until this server minute (0: never wounded). */
+  woundedUntil: number;
+}
+
+export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
+export type MissionMode = 'auto' | 'manual';
+export type Doctrine = 'cautious' | 'standard' | 'aggressive';
+export type IntelLevel = 'none' | 'partial' | 'full';
+export type MissionStatus = 'outbound' | 'working' | 'awaiting_battle' | 'returning';
+/** The five outcome grades of the bible's table: clean, success and hard are successes. */
+export type MissionOutcome = 'clean' | 'success' | 'hard' | 'partial' | 'failure';
+
+/** What a mission came to: set when it resolves, applied to the soldiers when the squad is back. */
+export interface MissionResult {
+  outcome: MissionOutcome;
+  /** The auto-resolve roll and chance (null for a hand-played result). */
+  roll: number | null;
+  chance: number | null;
+  auto: boolean;
+  /** Loot delivered when the squad returns. */
+  loot: Partial<Record<ResourceId, number>>;
+  /** XP, kills and wounds per surviving soldier id. */
+  xp: Record<string, number>;
+  kills: Record<string, number>;
+  injured: string[];
+  dead: string[];
+}
+
+export interface Mission {
+  id: string;
+  kind: MissionKind;
+  /** Target hex key. */
+  hex: string;
+  mode: MissionMode;
+  doctrine: Doctrine;
+  /** The squad (the fallen are removed when the mission resolves). */
+  soldierIds: string[];
+  supportId: string | null;
+  /** The settlement the squad departs from and returns to; null: the landing hex, by the shuttle. */
+  originId: string | null;
+  launchedAt: number;
+  departAt: number;
+  arriveAt: number;
+  /** Auto missions: when the work is done. Manual: null (the battle decides). */
+  completeAt: number | null;
+  /** Minutes the way back takes (ground travel plus the dropship leg). */
+  travelBack: number;
+  /** Set once the squad is heading home. */
+  returnAt: number | null;
+  status: MissionStatus;
+  /** Intel on the target when the squad arrived. */
+  intel: IntelLevel;
+  /** Seeds the auto-resolve roll or the hand-played battle. */
+  battleSeed: number;
+  /** Manual missions: the minute the battle started waiting. */
+  contactAt: number | null;
+  result?: MissionResult;
+}
+
+/** One soldier's result of a hand-played battle (bible: "write the result back"). */
+export interface BattleSoldierResult {
+  id: string;
+  hp: number;
+  maxHp: number;
+  wounded: boolean;
+  dead: boolean;
+  kills: number;
+  xp: number;
+}
+
+export interface BattleResult {
+  /** Must equal the mission's `battleSeed`: a result belongs to one battle. */
+  battleSeed: number;
+  outcome: 'success' | 'partial' | 'failure';
+  soldiers: BattleSoldierResult[];
 }
 
 export interface Construction {
@@ -238,6 +332,10 @@ export interface ColonyState {
   nextId: number;
   /** Eden's hex map, settlements and shuttle (M3b1). */
   eden: EdenState;
+  /** Squads in the field (M3c). */
+  missions: Mission[];
+  /** Hex key to the server minute of its last scouting (M3c); see `intelOf`. */
+  intel: Record<string, number>;
 }
 
 export interface PowerStatus {
@@ -270,7 +368,19 @@ export type ColonyAction =
   | { type: 'improve'; settlementId: string; hex: string; improvement: ImprovementId }
   | { type: 'sendDown'; colonistIds: string[]; settlementId: string }
   | { type: 'recall'; colonistIds: string[] }
-  | { type: 'cancelShuttle'; colonistId: string };
+  | { type: 'cancelShuttle'; colonistId: string }
+  | { type: 'enlist'; colonistId: string; classId: ClassId }
+  | { type: 'standDown'; colonistId: string }
+  | {
+      type: 'launchMission';
+      kind: MissionKind;
+      hex: string;
+      soldierIds: string[];
+      supportId?: string;
+      mode: MissionMode;
+      doctrine?: Doctrine;
+    }
+  | { type: 'reportBattle'; missionId: string; result: BattleResult };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -306,6 +416,28 @@ export type ColonyEvent =
       /** Colonist ids landed on Eden / returned aboard. */
       down: string[];
       up: string[];
+    }
+  | { type: 'mission_launched'; minute: number; missionId: string; kind: MissionKind; hex: string }
+  /** A hand-played mission has reached its target and waits for the battle. */
+  | { type: 'mission_contact'; minute: number; missionId: string }
+  | {
+      type: 'mission_resolved';
+      minute: number;
+      missionId: string;
+      kind: MissionKind;
+      hex: string;
+      outcome: MissionOutcome;
+      auto: boolean;
+      injured: string[];
+      dead: string[];
+    }
+  | {
+      type: 'mission_returned';
+      minute: number;
+      missionId: string;
+      loot: Partial<Record<ResourceId, number>>;
+      xp: number;
+      promoted: string[];
     };
 
 export type ColonyErrorKey =
@@ -344,7 +476,24 @@ export type ColonyErrorKey =
   | 'colony.error.eden_away'
   | 'colony.error.eden_queued'
   | 'colony.error.eden_not_on_eden'
-  | 'colony.error.eden_not_queued';
+  | 'colony.error.eden_not_queued'
+  | 'colony.error.soldier_bad_class'
+  | 'colony.error.soldier_enlisted'
+  | 'colony.error.soldier_not_enlisted'
+  | 'colony.error.soldier_roster_full'
+  | 'colony.error.mission_busy'
+  | 'colony.error.mission_bad_hex'
+  | 'colony.error.mission_not_revealed'
+  | 'colony.error.mission_bad_target'
+  | 'colony.error.mission_bad_squad'
+  | 'colony.error.mission_no_engineer'
+  | 'colony.error.mission_no_base'
+  | 'colony.error.mission_bad_support'
+  | 'colony.error.mission_squad_limit'
+  | 'colony.error.mission_hex_busy'
+  | 'colony.error.mission_unknown'
+  | 'colony.error.mission_not_awaiting'
+  | 'colony.error.mission_bad_result';
 
 export interface ColonyResult {
   ok: boolean;

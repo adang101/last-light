@@ -7,7 +7,15 @@ import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { trayResource } from './core';
 import { RESOURCE_IDS } from './types';
-import type { ColonyEvent, ColonyState, ImprovementId, ResourceId, RoomTypeId } from './types';
+import type {
+  ColonyEvent,
+  ColonyState,
+  ImprovementId,
+  MissionKind,
+  MissionOutcome,
+  ResourceId,
+  RoomTypeId,
+} from './types';
 
 /** The report is shown only after at least this long away (bible: M2e). */
 export const REPORT_MIN_MINUTES = 10;
@@ -39,7 +47,23 @@ export type ReportEntry =
       improvement: ImprovementId;
     }
   /** A settlement ran out of Rations, with the minute it was fed again (null: still hungry). */
-  | { kind: 'eden_hungry'; minute: number; settlementId: string; until: number | null };
+  | { kind: 'eden_hungry'; minute: number; settlementId: string; until: number | null }
+  /**
+   * A mission came to its outcome (M3c), at the minute it resolved. `loot` fills in when the squad is back (empty
+   * until then); `dead` and `injured` count the soldiers.
+   */
+  | {
+      kind: 'mission';
+      minute: number;
+      missionId: string;
+      missionKind: MissionKind;
+      hex: string;
+      outcome: MissionOutcome;
+      auto: boolean;
+      dead: number;
+      injured: number;
+      loot: Partial<Record<ResourceId, number>>;
+    };
 
 /** Everything the shuttle did while away. */
 export interface ShuttleSummary {
@@ -132,6 +156,7 @@ export function buildColonyReport(
   let shortage: Extract<ReportEntry, { kind: 'power_shortage' }> | null = null;
   let hungry: Extract<ReportEntry, { kind: 'hungry' }> | null = null;
   const edenHungry = new Map<string, Extract<ReportEntry, { kind: 'eden_hungry' }>>();
+  const missionEntries = new Map<string, Extract<ReportEntry, { kind: 'mission' }>>();
   const shuttle: ShuttleSummary = { runs: 0, delivered: {}, down: 0, up: 0 };
   // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
   const openStrike = new Map<string, { entry: Extract<ReportEntry, { kind: 'strike' }> }>();
@@ -241,6 +266,31 @@ export function buildColonyReport(
         edenHungry.delete(e.settlementId);
         break;
       }
+      case 'mission_resolved': {
+        const entry: Extract<ReportEntry, { kind: 'mission' }> = {
+          kind: 'mission',
+          minute: e.minute,
+          missionId: e.missionId,
+          missionKind: e.kind,
+          hex: e.hex,
+          outcome: e.outcome,
+          auto: e.auto,
+          dead: e.dead.length,
+          injured: e.injured.length,
+          loot: {},
+        };
+        missionEntries.set(e.missionId, entry);
+        entries.push(entry);
+        break;
+      }
+      case 'mission_returned': {
+        const entry = missionEntries.get(e.missionId);
+        if (entry) entry.loot = { ...e.loot };
+        break;
+      }
+      case 'mission_launched':
+      case 'mission_contact':
+        break;
       case 'shuttle_run':
         shuttle.runs++;
         shuttle.down += e.down.length;

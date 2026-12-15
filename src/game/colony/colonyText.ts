@@ -329,6 +329,9 @@ export function colonistRows(state: ColonyState, colonistId: string): Row[] | nu
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `\u2212${Math.abs(n)}`);
 
+const missionHex = (state: ColonyState, id: string): string =>
+  state.missions.find((m) => m.id === id)?.hex ?? '?';
+
 /** One line for a colony event (the report in M2e is built from the same events). */
 export function eventText(e: ColonyEvent, state: ColonyState): string {
   const room = (id: string): string => {
@@ -383,6 +386,28 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
           RESOURCE_IDS.filter((id) => e.delivered[id] > 0)
             .map((id) =>
               t('colony.report.made', { amount: e.delivered[id], resource: resourceName(id) }),
+            )
+            .join(', ') || t('colony.event.shuttle_empty'),
+      });
+    case 'mission_launched':
+      return t('colony.event.mission_launched', { kind: t(`mission.kind.${e.kind}`), hex: e.hex });
+    case 'mission_contact':
+      return t('colony.event.mission_contact', { hex: missionHex(state, e.missionId) });
+    case 'mission_resolved':
+      return t('colony.event.mission_resolved', {
+        kind: t(`mission.kind.${e.kind}`),
+        hex: e.hex,
+        outcome: t(`mission.outcome.${e.outcome}`),
+        injured: e.injured.length,
+        dead: e.dead.length,
+      });
+    case 'mission_returned':
+      return t('colony.event.mission_returned', {
+        xp: e.xp,
+        list:
+          RESOURCE_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
+            .map((id) =>
+              t('colony.report.made', { amount: e.loot[id], resource: resourceName(id) }),
             )
             .join(', ') || t('colony.event.shuttle_empty'),
       });

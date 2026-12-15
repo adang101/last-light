@@ -8,8 +8,9 @@ import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
  * v2 (M3b1): Eden's hex map, settlements and shuttle, and `settlementId` on every colonist.
  * v3 (M3b3): the territory board: settlements hold land (`held`) and a crew priority instead of a border radius
  * and worked hexes.
+ * v4 (M3c): soldiers (`Colonist.soldier`), squads in the field (`missions`) and hex intel (`intel`).
  */
-export const COLONY_VERSION = 3;
+export const COLONY_VERSION = 4;
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;

@@ -159,6 +159,24 @@ export function entryText(
         }),
         warn: false,
       };
+    case 'mission': {
+      const list = RESOURCE_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
+        .map((id) =>
+          t('colony.report.made', { amount: e.loot[id], resource: t(`resource.${id}.name`) }),
+        )
+        .join(', ');
+      return {
+        text: t('colony.report.mission', {
+          kind: t(`mission.kind.${e.missionKind}`),
+          hex: e.hex,
+          outcome: t(`mission.outcome.${e.outcome}`),
+          injured: e.injured,
+          dead: e.dead,
+          loot: list ? t('colony.report.mission_loot', { list }) : '',
+        }).trim(),
+        warn: e.dead > 0,
+      };
+    }
     case 'eden_hungry': {
       const u = until(e.until);
       return {

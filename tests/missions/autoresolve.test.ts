@@ -1,0 +1,208 @@
+/**
+ * The M3c odds gate (bible: "Auto-resolve and manual play", expected bands): each case is rolled many thousand
+ * times from seeded generators and its success rate (clean, success and hard together) must land within 3 points
+ * of the bible's target.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  AUTO_RESOLVE_DEATHS,
+  CASUALTIES,
+  CHANCE_MAX,
+  CHANCE_MIN,
+} from '../../src/data/missions/balance';
+import {
+  casualtyRisk,
+  classifyRoll,
+  isSuccess,
+  missionOdds,
+  rollMission,
+} from '../../src/shared/missions';
+import type { OddsInput } from '../../src/shared/missions';
+import type { MissionOutcome } from '../../src/shared/colony/types';
+import { Rng } from '../../src/shared/rng';
+
+const ROLLS = 20_000;
+
+/** Squad strength S and garrison G that give margin M exactly (G = 100). */
+const at = (margin: number, rest: Partial<OddsInput>): OddsInput => ({
+  strength: margin * 100,
+  garrison: 100,
+  intel: 'none',
+  doctrine: 'standard',
+  alertTier: 1,
+  ...rest,
+});
+
+function successRate(input: OddsInput, deaths = false): number {
+  const odds = missionOdds(input);
+  let wins = 0;
+  for (let seed = 1; seed <= ROLLS; seed++) {
+    const r = rollMission(odds, [{ id: 'a', armorMark: 1 }], false, new Rng(seed), deaths);
+    if (isSuccess(r.outcome)) wins++;
+  }
+  return (100 * wins) / ROLLS;
+}
+
+describe('the odds formula', () => {
+  it('is 50% + 100 x (M - 1), plus intel, doctrine and minus 5% per Alert tier above 1', () => {
+    expect(missionOdds(at(1, {})).chance).toBe(50);
+    expect(missionOdds(at(1.1, {})).chance).toBe(60);
+    expect(missionOdds(at(0.9, {})).chance).toBe(40);
+    expect(missionOdds(at(1, { intel: 'partial' })).chance).toBe(60);
+    expect(missionOdds(at(1, { intel: 'full' })).chance).toBe(70);
+    expect(missionOdds(at(1, { doctrine: 'cautious' })).chance).toBe(60);
+    expect(missionOdds(at(1, { doctrine: 'aggressive' })).chance).toBe(45);
+    expect(missionOdds(at(1, { alertTier: 2 })).chance).toBe(45);
+    expect(missionOdds(at(1, { alertTier: 5 })).chance).toBe(30);
+    expect(missionOdds(at(1, { intel: 'full' })).parts).toEqual({
+      base: 50,
+      intel: 20,
+      doctrine: 0,
+      alert: 0,
+    });
+  });
+
+  it('is kept between 5% and 95%', () => {
+    expect(missionOdds(at(5, { intel: 'full' })).chance).toBe(CHANCE_MAX);
+    expect(missionOdds(at(0, {})).chance).toBe(CHANCE_MIN);
+    expect(missionOdds(at(0.2, { alertTier: 5 })).chance).toBe(5);
+    expect(CHANCE_MIN).toBe(5);
+    expect(CHANCE_MAX).toBe(95);
+  });
+
+  it('a garrison of nothing is a walkover, not a division by zero', () => {
+    const odds = missionOdds({ ...at(1, {}), garrison: 0 });
+    expect(Number.isFinite(odds.margin)).toBe(true);
+    expect(odds.chance).toBe(95);
+  });
+});
+
+describe('expected bands over many thousand seeded rolls', () => {
+  const cases: [string, OddsInput, number][] = [
+    ['M 1.0, no intel, Standard, Alert 1', at(1, {}), 50],
+    ['M 1.0, full intel', at(1, { intel: 'full' }), 70],
+    ['M 0.8, partial intel, Cautious', at(0.8, { intel: 'partial', doctrine: 'cautious' }), 50],
+    ['M 1.3, full intel, Alert 2 (capped)', at(1.3, { intel: 'full', alertTier: 2 }), 95],
+    ['M 0.6, no intel, Alert 3 (floor)', at(0.6, { alertTier: 3 }), 5],
+  ];
+  for (const [name, input, target] of cases) {
+    it(`${name}: ${target}% (within 3 points)`, () => {
+      expect(missionOdds(input).chance).toBe(target);
+      expect(Math.abs(successRate(input) - target)).toBeLessThanOrEqual(3);
+    });
+  }
+
+  it('the success rate stays within 3 points of P for every chance from 5 to 95', () => {
+    for (let chance = 5; chance <= 95; chance += 5) {
+      const input = at(1 + (chance - 50) / 100, {});
+      expect(missionOdds(input).chance).toBe(chance);
+      expect(Math.abs(successRate(input) - chance), `P ${chance}`).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('full intel is worth about +20 points and partial about +10 against none', () => {
+    const none = successRate(at(1, {}));
+    expect(successRate(at(1, { intel: 'partial' })) - none).toBeGreaterThan(7);
+    expect(successRate(at(1, { intel: 'partial' })) - none).toBeLessThan(13);
+    expect(successRate(at(1, { intel: 'full' })) - none).toBeGreaterThan(17);
+    expect(successRate(at(1, { intel: 'full' })) - none).toBeLessThan(23);
+  });
+});
+
+describe('outcome grades', () => {
+  it('grade a roll by how far under or over the chance it fell', () => {
+    // P = 60
+    expect(classifyRoll(1, 60)).toBe('clean'); // 59 under
+    expect(classifyRoll(20, 60)).toBe('clean'); // 40 under
+    expect(classifyRoll(21, 60)).toBe('success'); // 39 under
+    expect(classifyRoll(40, 60)).toBe('success'); // 20 under
+    expect(classifyRoll(41, 60)).toBe('hard'); // 19 under
+    expect(classifyRoll(60, 60)).toBe('hard'); // 0 under
+    expect(classifyRoll(61, 60)).toBe('partial'); // 1 over
+    expect(classifyRoll(75, 60)).toBe('partial'); // 15 over
+    expect(classifyRoll(76, 60)).toBe('failure'); // 16 over
+    expect(classifyRoll(100, 60)).toBe('failure');
+  });
+
+  it('shares at P = 50 are 10 / 20 / 20 / 15 / 35 percent', () => {
+    const odds = missionOdds(at(1, {}));
+    const count: Record<MissionOutcome, number> = {
+      clean: 0,
+      success: 0,
+      hard: 0,
+      partial: 0,
+      failure: 0,
+    };
+    for (let seed = 1; seed <= ROLLS; seed++) {
+      count[rollMission(odds, [], false, new Rng(seed), false).outcome]++;
+    }
+    const share = (o: MissionOutcome) => (100 * count[o]) / ROLLS;
+    expect(Math.abs(share('clean') - 10)).toBeLessThan(2);
+    expect(Math.abs(share('success') - 20)).toBeLessThan(2);
+    expect(Math.abs(share('hard') - 20)).toBeLessThan(2);
+    expect(Math.abs(share('partial') - 15)).toBeLessThan(2);
+    expect(Math.abs(share('failure') - 35)).toBeLessThan(2);
+  });
+});
+
+describe('casualties', () => {
+  it('follow the table; a Medic halves the death chance and each armor mark lowers it by 1 point', () => {
+    expect(casualtyRisk('clean', false, 1)).toEqual({ injury: 0, death: 0 });
+    expect(casualtyRisk('success', false, 1)).toEqual({ injury: 15, death: 0 });
+    expect(casualtyRisk('hard', false, 0)).toEqual({ injury: 35, death: 5 });
+    expect(casualtyRisk('hard', true, 0)).toEqual({ injury: 35, death: 2.5 });
+    expect(casualtyRisk('hard', false, 2).death).toBe(3);
+    expect(casualtyRisk('hard', true, 5).death).toBe(0);
+    expect(casualtyRisk('partial', false, 0)).toEqual({ injury: 40, death: 5 });
+    expect(casualtyRisk('failure', false, 0)).toEqual({ injury: 50, death: 12 });
+    expect(CASUALTIES.failure.death).toBe(12);
+  });
+
+  const trial = (outcomeChance: number, armor: number, medic: boolean, deaths: boolean) => {
+    // A low chance, counting only the rolls that came out as failures.
+    const odds = missionOdds(at(0.4 + (outcomeChance - 5) / 100, {}));
+    let injured = 0;
+    let dead = 0;
+    let n = 0;
+    for (let seed = 1; seed <= 40_000; seed++) {
+      const r = rollMission(odds, [{ id: 'a', armorMark: armor }], medic, new Rng(seed), deaths);
+      if (r.outcome !== 'failure') continue;
+      n++;
+      injured += r.injured.length;
+      dead += r.dead.length;
+    }
+    return { n, injured: (100 * injured) / n, dead: (100 * dead) / n };
+  };
+
+  it('a failed mission wounds half the squad and kills 12% when deaths are on (armor 0, no Medic)', () => {
+    const t = trial(5, 0, false, true);
+    expect(Math.abs(t.dead - 12)).toBeLessThan(1.5);
+    expect(Math.abs(t.injured - 50)).toBeLessThan(2);
+  });
+
+  it('with deaths off the same draws injure instead: injury plus death share, nobody dies', () => {
+    expect(AUTO_RESOLVE_DEATHS).toBe(false);
+    const off = trial(5, 0, false, false);
+    expect(off.dead).toBe(0);
+    expect(Math.abs(off.injured - 62)).toBeLessThan(2);
+  });
+
+  it('the roll and the draws are the same whether deaths are on or off', () => {
+    const odds = missionOdds(at(0.5, {}));
+    const squad = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, armorMark: 1 }));
+    for (let seed = 1; seed <= 500; seed++) {
+      const on = rollMission(odds, squad, false, new Rng(seed), true);
+      const off = rollMission(odds, squad, false, new Rng(seed), false);
+      expect(off.roll).toBe(on.roll);
+      expect(off.outcome).toBe(on.outcome);
+      expect([...off.injured].sort()).toEqual([...on.injured, ...on.dead].sort());
+      expect(off.dead).toEqual([]);
+    }
+  });
+
+  it('a Medic and armor lower the deaths', () => {
+    const base = trial(5, 0, false, true).dead;
+    expect(trial(5, 0, true, true).dead).toBeLessThan(base - 2);
+    expect(trial(5, 5, false, true).dead).toBeLessThan(base - 2);
+  });
+});

@@ -15,6 +15,7 @@ import {
   UPGRADE_MINUTES,
 } from '../../data/colony/balance';
 import { isEdenAction, performEden } from '../eden/actions';
+import { isMissionAction, performMission } from '../missions/actions';
 import { isStriking, storageCap, trayResource } from './core';
 import { autoAssignColonists } from './autoassign';
 import { simulate } from './sim';
@@ -71,10 +72,12 @@ function workersIn(s: ColonyState, roomId: string): Colonist[] {
   return s.colonists.filter((c) => c.roomId === roomId && !c.building);
 }
 
-/** Colonists on Eden, or waiting in the Shuttle Bay to go there, take no ship jobs. */
+/** Colonists on Eden, waiting in the Shuttle Bay to go there, or on the soldier roster take no ship jobs. */
 function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
   if (c.settlementId !== null) return 'colony.error.eden_away';
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
+  if (c.soldier?.missionId) return 'colony.error.mission_busy';
+  if (c.soldier?.active) return 'colony.error.soldier_enlisted';
   return null;
 }
 
@@ -265,6 +268,10 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   if (isEdenAction(action)) {
     const r = performEden(s, action);
     return 'error' in r ? fail(r.error) : done();
+  }
+  if (isMissionAction(action)) {
+    const r = performMission(s, action);
+    return 'error' in r ? fail(r.error) : done(r.events);
   }
   switch (action.type) {
     case 'build':

@@ -1,0 +1,214 @@
+import {
+  AUTO_LOOT_FACTOR,
+  AUTO_XP_FACTOR,
+  DOCTRINES,
+  FAILURE_XP_FACTOR,
+  LOOT,
+  MISSION_XP,
+  PARTIAL_LOOT_FACTOR,
+  PARTIAL_XP_FACTOR,
+  RUIN_CAPTURE_DATA,
+  SCOUT_PARTIAL_REVEAL_RADIUS,
+  SCOUT_REVEAL_RADIUS,
+  WOUND_RECOVERY_MINUTES,
+} from '../../data/missions/balance';
+import { STOCKPILE_CAP } from '../../data/eden/balance';
+import { storageCap } from '../colony/core';
+import type {
+  ColonyEvent,
+  ColonyState,
+  Doctrine,
+  Mission,
+  MissionKind,
+  MissionOutcome,
+  ResourceId,
+} from '../colony/types';
+import { edenIndex, hexAt, heldKeys, nearestSettlement, revealAll } from '../eden/rules';
+import { hexKey, range } from '../eden/hex';
+import { isSuccess } from './autoresolve';
+import { promotedRank } from './squad';
+
+/** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
+export interface Resolution {
+  outcome: MissionOutcome;
+  roll: number | null;
+  chance: number | null;
+  /** Auto-resolved (90% loot, 80% XP) or hand-played (full). */
+  auto: boolean;
+  injured: string[];
+  dead: string[];
+  /** Hand-played results carry their own XP and kills per soldier id; auto computes XP and has no kills. */
+  xp?: Record<string, number>;
+  kills?: Record<string, number>;
+}
+
+const outcomeFactor = (o: MissionOutcome, partial: number, failure: number): number =>
+  isSuccess(o) ? 1 : o === 'partial' ? partial : failure;
+
+/** Loot of a mission: the table for its kind, by grade (success full, partial half, failure none), mode and doctrine. */
+export function lootFor(
+  kind: MissionKind,
+  outcome: MissionOutcome,
+  auto: boolean,
+  doctrine: Doctrine,
+  feature?: string,
+): Partial<Record<ResourceId, number>> {
+  const factor =
+    outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) *
+    (auto ? AUTO_LOOT_FACTOR : 1) *
+    DOCTRINES[doctrine].loot;
+  const out: Partial<Record<ResourceId, number>> = {};
+  if (factor <= 0) return out;
+  const table: Partial<Record<ResourceId, number>> = { ...LOOT[kind] };
+  if (kind === 'capture' && feature === 'ruin' && isSuccess(outcome)) {
+    table.data = (table.data ?? 0) + RUIN_CAPTURE_DATA;
+  }
+  for (const [id, base] of Object.entries(table) as [ResourceId, number][]) {
+    const n = Math.floor(base * factor);
+    if (n > 0) out[id] = n;
+  }
+  return out;
+}
+
+/** XP each surviving soldier earns from an auto-resolved mission. */
+export function autoXp(kind: MissionKind, outcome: MissionOutcome): number {
+  return Math.floor(
+    MISSION_XP[kind] *
+      outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR) *
+      AUTO_XP_FACTOR,
+  );
+}
+
+/**
+ * The world's change when a mission resolves. Scout reveals hexes (success: radius 2, partial: 1) and, with any
+ * Scout success or partial, gives the hex full intel. Capture on a success marks the node as held land for the
+ * nearest settlement; Assault on a success clears the stronghold. A partial Capture or Assault does not meet its
+ * objective, but the hex gains full intel (bible: partial success).
+ */
+function applyWorld(s: ColonyState, m: Mission, outcome: MissionOutcome, now: number): void {
+  if (outcome === 'failure') return;
+  const index = edenIndex(s.eden);
+  const h = hexAt(index, m.hex);
+  if (!h) return;
+  s.intel[m.hex] = now;
+  if (m.kind === 'scout') {
+    const radius = isSuccess(outcome) ? SCOUT_REVEAL_RADIUS : SCOUT_PARTIAL_REVEAL_RADIUS;
+    for (const c of range(h, radius)) {
+      const t = index.get(hexKey(c.q, c.r));
+      if (t) t.revealed = true;
+    }
+    return;
+  }
+  if (!isSuccess(outcome)) return;
+  if (m.kind === 'capture') {
+    if (h.feature === undefined || heldKeys(s.eden).has(m.hex)) return;
+    const owner = nearestSettlement(s.eden, h.q, h.r);
+    if (!owner) return;
+    owner.held.push(m.hex);
+    revealAll(s.eden, index);
+  } else if (m.kind === 'assault') {
+    delete h.feature;
+  }
+}
+
+/**
+ * Apply a resolution at minute `now`: the fallen leave the colony, the loot and XP are fixed on the mission, the
+ * world changes, and the squad heads home. Wounds, XP and loot land when the squad is back (`finishMission`).
+ */
+export function resolveMission(
+  s: ColonyState,
+  m: Mission,
+  r: Resolution,
+  now: number,
+  events: ColonyEvent[],
+): void {
+  const dead = new Set(r.dead);
+  s.colonists = s.colonists.filter((c) => !dead.has(c.id));
+  m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
+  const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
+  const xp: Record<string, number> = {};
+  for (const id of m.soldierIds) xp[id] = r.xp ? (r.xp[id] ?? 0) : autoXp(m.kind, r.outcome);
+  m.result = {
+    outcome: r.outcome,
+    roll: r.roll,
+    chance: r.chance,
+    auto: r.auto,
+    loot: lootFor(m.kind, r.outcome, r.auto, m.doctrine, feature),
+    xp,
+    kills: { ...(r.kills ?? {}) },
+    injured: r.injured.filter((id) => !dead.has(id)),
+    dead: [...r.dead],
+  };
+  applyWorld(s, m, r.outcome, now);
+  m.status = 'returning';
+  m.returnAt = now + m.travelBack;
+  events.push({
+    type: 'mission_resolved',
+    minute: now,
+    missionId: m.id,
+    kind: m.kind,
+    hex: m.hex,
+    outcome: r.outcome,
+    auto: r.auto,
+    injured: [...m.result.injured],
+    dead: [...m.result.dead],
+  });
+}
+
+/** Add loot to the origin settlement's stockpile, or to the ship's stores when the squad flew from the ship. */
+function deliver(s: ColonyState, m: Mission, loot: Partial<Record<ResourceId, number>>): void {
+  const home =
+    m.originId === null ? undefined : s.eden.settlements.find((x) => x.id === m.originId);
+  for (const [id, amount] of Object.entries(loot) as [ResourceId, number][]) {
+    if (home) {
+      home.stockpile[id] = Math.max(
+        home.stockpile[id],
+        Math.min(STOCKPILE_CAP, home.stockpile[id] + amount),
+      );
+    } else {
+      const cap = storageCap(s.rooms, id);
+      s.resources[id] = Math.max(s.resources[id], Math.min(cap, s.resources[id] + amount));
+    }
+  }
+}
+
+/** The squad is home at `now`: soldiers are aboard again with their XP, kills and wounds; the loot is delivered. */
+export function finishMission(
+  s: ColonyState,
+  m: Mission,
+  now: number,
+  events: ColonyEvent[],
+): void {
+  const result = m.result;
+  const promoted: string[] = [];
+  let xpTotal = 0;
+  for (const id of m.soldierIds) {
+    const rec = s.colonists.find((c) => c.id === id)?.soldier;
+    if (!rec) continue;
+    rec.missionId = null;
+    if (!result) continue;
+    const gain = result.xp[id] ?? 0;
+    xpTotal += gain;
+    rec.xp += gain;
+    rec.kills += result.kills[id] ?? 0;
+    const rank = promotedRank(rec.rank, rec.xp);
+    if (rank !== rec.rank) {
+      rec.rank = rank;
+      promoted.push(id);
+    }
+    if (result.injured.includes(id)) {
+      rec.woundedUntil = Math.max(rec.woundedUntil, now + WOUND_RECOVERY_MINUTES);
+    }
+  }
+  const loot = result?.loot ?? {};
+  deliver(s, m, loot);
+  s.missions = s.missions.filter((x) => x.id !== m.id);
+  events.push({
+    type: 'mission_returned',
+    minute: now,
+    missionId: m.id,
+    loot,
+    xp: xpTotal,
+    promoted,
+  });
+}

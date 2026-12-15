@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
@@ -71,6 +71,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     });
     return { ...save, eden: { ...eden, settlements: migrated } };
   },
+  /** v3 -> v4 (M3c): no squads in the field and no scouting yet; colonists are not soldiers until they enlist. */
+  3: (save) => ({ ...save, missions: [], intel: {} }),
 };
 
 /**

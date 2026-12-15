@@ -4,7 +4,10 @@
  * All time comes from the caller (`serverMs`): nothing here reads a clock.
  */
 import { COLONY_VERSION } from '../../data/colony/balance';
+import { CLASSES } from '../../data/classes';
 import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
+import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
+import { MAX_REPORT_HP, MAX_REPORT_KILLS, MAX_REPORT_XP, MISSION_KINDS } from '../missions/actions';
 import { applyAction } from './actions';
 import { migrateColony } from './migrate';
 import { simulate } from './sim';
@@ -73,6 +76,10 @@ const ACTION_TYPES = new Set([
   'sendDown',
   'recall',
   'cancelShuttle',
+  'enlist',
+  'standDown',
+  'launchMission',
+  'reportBattle',
 ]);
 
 /** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */
@@ -86,9 +93,50 @@ const isString = (v: unknown): v is string =>
 const isStringList = (v: unknown): v is string[] =>
   Array.isArray(v) && v.length > 0 && v.length <= MAX_IDS && v.every(isString);
 
-/** Shape check for the Eden actions (the older actions are validated by the rules themselves). */
+const isInt = (v: unknown, lo: number, hi: number): boolean =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+const isOwn = (table: object, key: unknown): boolean =>
+  typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
+
+/** Shape check of a hand-played result (the rules then check it against the mission). */
+function validBattleResult(r: unknown): boolean {
+  if (!isObject(r)) return false;
+  if (!isInt(r.battleSeed, 0, 0xffffffff)) return false;
+  if (r.outcome !== 'success' && r.outcome !== 'partial' && r.outcome !== 'failure') return false;
+  if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD) return false;
+  return r.soldiers.every(
+    (e: unknown) =>
+      isObject(e) &&
+      isString(e.id) &&
+      isInt(e.maxHp, 1, MAX_REPORT_HP) &&
+      isInt(e.hp, 0, MAX_REPORT_HP) &&
+      typeof e.wounded === 'boolean' &&
+      typeof e.dead === 'boolean' &&
+      isInt(e.kills, 0, MAX_REPORT_KILLS) &&
+      isInt(e.xp, 0, MAX_REPORT_XP),
+  );
+}
+
+/** Shape check for the Eden and mission actions (the older actions are validated by the rules themselves). */
 function validEdenShape(a: Record<string, unknown>): boolean {
   switch (a.type) {
+    case 'enlist':
+      return isString(a.colonistId) && CLASSES.some((c) => c.id === a.classId);
+    case 'standDown':
+      return isString(a.colonistId);
+    case 'launchMission':
+      return (
+        (MISSION_KINDS as readonly unknown[]).includes(a.kind) &&
+        isString(a.hex) &&
+        Array.isArray(a.soldierIds) &&
+        a.soldierIds.length <= MAX_SQUAD &&
+        a.soldierIds.every(isString) &&
+        (a.supportId === undefined || isOwn(SUPPORT_STRENGTH, a.supportId)) &&
+        (a.mode === 'auto' || a.mode === 'manual') &&
+        (a.doctrine === undefined || isOwn(DOCTRINES, a.doctrine))
+      );
+    case 'reportBattle':
+      return isString(a.missionId) && validBattleResult(a.result);
     case 'found':
       return Number.isInteger(a.q) && Number.isInteger(a.r);
     case 'crewOrder':

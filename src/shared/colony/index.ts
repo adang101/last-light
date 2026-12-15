@@ -16,6 +16,31 @@ export {
 } from './core';
 export { migrateColony, MIGRATIONS } from './migrate';
 export {
+  alertTier,
+  autoXp,
+  briefingOdds,
+  casualtyRisk,
+  classifyRoll,
+  departureFor,
+  garrisonOf,
+  groundMinutes,
+  hexTravelMinutes,
+  intelOf,
+  isSuccess,
+  isWounded,
+  lootFor,
+  missionBattleSpec,
+  missionOdds,
+  oddsFor,
+  promotedRank,
+  rankForXp,
+  rollMission,
+  soldierStrength,
+  squadStrength,
+  MISSION_KINDS,
+} from '../missions';
+export type { BattleSpec, Departure, MissionOdds, Odds, OddsInput, Roll } from '../missions';
+export {
   generateEden,
   nextShuttleRun,
   stepEden,
