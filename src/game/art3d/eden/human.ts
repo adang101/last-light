@@ -659,20 +659,244 @@ function squadMarker(c: ModelCtx): void {
   c.points.push({ color: blue, intensity: 0.35, pos: [mx, mh + 0.1, mz + 0.1] });
 }
 
-/** Turret Nest: a plain sandbagged gun pit. A stand-in until the M3d art pass draws the real one. */
-function turretNest(c: ModelCtx): void {
-  const k = kit(c.M);
-  c.P.box(k.concrete, 0, 0, 0, 0.44, 0.07, 0.44, { r: 0.004 });
-  c.P.box(k.steel, 0, 0.07, 0, 0.2, 0.08, 0.2);
-  c.P.b.add(k.steel, new CylinderGeometry(0.07, 0.09, 0.07, 8), { p: [0, 0.19, 0] });
-  strut(c, k.dark, [0, 0.21, 0], [0.2, 0.28, 0.12], 0.012);
+// --- the Aegis answers: Turret Nest and Wall ----------------------------------------------------------------
+const SANDBAG = 0x8a7a58;
+
+/** A row of sandbags along the plan line a -> b at height y, `n` bags, `rows` courses (staggered). */
+function sandbags(
+  c: ModelCtx,
+  a: [number, number],
+  b: [number, number],
+  y: number,
+  n: number,
+  rows = 1,
+) {
+  const bag = c.M.textured('weave', SANDBAG, 0.08, { rough: 0.95 });
+  const bag2 = c.M.textured('weave', 0x75694c, 0.08, { rough: 0.95 });
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const len = Math.hypot(dx, dz);
+  const ry = Math.atan2(-dz, dx);
+  const bw = (len / n) * 1.02;
+  for (let row = 0; row < rows; row++) {
+    const m = row ? n - 1 : n;
+    for (let i = 0; i < m; i++) {
+      const t = (i + 0.5 + (row ? 0.5 : 0)) / n;
+      c.P.box(
+        (i + row) % 3 ? bag : bag2,
+        a[0] + dx * t,
+        y + row * 0.032,
+        a[1] + dz * t,
+        bw,
+        0.036,
+        0.05,
+        { ry: ry + (c.rnd() - 0.5) * 0.12, r: 0.014 },
+      );
+    }
+  }
 }
 
-/** Wall: a low barrier with posts. A stand-in until the M3d art pass draws the real one. */
-function wall(c: ModelCtx): void {
+/**
+ * Turret Nest: a hexagonal sandbag emplacement round a concrete pad, with a twin-barrel autocannon on a
+ * pedestal and a blast shield, ammo crates, a camo net over the back and an amber ready light. The barrels
+ * point out to the front right, so the silhouette reads as a gun at phone zoom.
+ */
+function turretNest(c: ModelCtx): void {
   const k = kit(c.M);
-  c.P.box(k.concrete, 0, 0, 0, 0.74, 0.14, 0.1, { r: 0.004 });
-  for (const x of [-0.3, 0, 0.3]) c.P.box(k.steel, x, 0.14, 0, 0.03, 0.06, 0.12);
+  const gun = c.M.textured('steel', 0x5e6a58, 0.2, { rough: 0.55, metal: 0.55 });
+  c.P.b.add(k.concrete, new CylinderGeometry(0.34, 0.36, 0.03, 6), {
+    p: [0, 0.015, 0],
+    r: [0, Math.PI / 6, 0],
+  });
+  // The parapet: sandbags round five sides of the hex, the back left open as the crew's way in.
+  const R = 0.33;
+  for (let e = 0; e < 6; e++) {
+    if (e === 2) continue;
+    const a0 = ((-60 * e - 30) * Math.PI) / 180;
+    const a1 = ((-60 * e + 30) * Math.PI) / 180;
+    sandbags(
+      c,
+      [Math.cos(a0) * R, Math.sin(a0) * R],
+      [Math.cos(a1) * R, Math.sin(a1) * R],
+      0.03,
+      4,
+      2,
+    );
+  }
+  // The pedestal and the turret ring.
+  c.P.tube(k.dark, 0, 0.03, 0, 0.07, 0.1, 10, 0.06);
+  c.P.b.add(gun, new CylinderGeometry(0.1, 0.11, 0.05, 12), { p: [0, 0.155, 0] });
+  // The gun's yaw: towards the front right.
+  const yaw = -0.6;
+  const fwd = (d: number, side: number, y: number): V3 => [
+    Math.cos(yaw) * d - Math.sin(yaw) * side,
+    y,
+    -(-Math.sin(yaw) * d - Math.cos(yaw) * side),
+  ];
+  // The housing: an angled box with a curved blast shield in front.
+  const [hx, , hz] = fwd(0.0, 0, 0);
+  c.P.box(gun, hx, 0.18, hz, 0.16, 0.08, 0.13, { ry: yaw, r: 0.01 });
+  c.P.box(k.panelDark, ...fwd(0.08, 0, 0.17), 0.02, 0.11, 0.2, { ry: yaw, rz: 0.25, r: 0.004 });
+  // Twin barrels with muzzle brakes, raised a little.
+  for (const side of [-0.042, 0.042]) {
+    const a = fwd(0.06, side, 0.225);
+    const b = fwd(0.42, side, 0.27);
+    strut(c, k.dark, a, b, 0.016);
+    c.P.b.add(k.steel, new CylinderGeometry(0.022, 0.022, 0.05, 8), {
+      p: b,
+      r: [Math.PI / 2 - 0.13, yaw + Math.PI / 2, 0],
+    });
+  }
+  // Ammo feed box on the side and the sight.
+  c.P.box(k.olive, ...fwd(-0.02, 0.1, 0.17), 0.08, 0.06, 0.05, { ry: yaw });
+  c.P.box(k.dark, ...fwd(0.0, -0.06, 0.26), 0.04, 0.03, 0.02, { ry: yaw });
+  // Ammo crates by the parapet, a fuel drum and the ready light on its pole.
+  crates(c, k, -0.2, 0.12);
+  tank(c, k.rust, -0.22, -0.12, 0.03, 0.07);
+  c.P.tube(k.dark, 0.24, 0.03, -0.16, 0.006, 0.16, 5);
+  c.P.b.add(c.M.glow(0xffb23e, 3), new SphereGeometry(0.016, 8, 6), { p: [0.24, 0.2, -0.16] });
+  c.points.push({ color: UTSC.warm, intensity: 0.7, pos: [0.1, 0.35, 0.3] });
+  c.points.push({ color: 0xffb23e, intensity: 0.3, pos: [0.24, 0.25, -0.1] });
+}
+
+/** The inset (in hex units, before the model's size) at which wall segments run inside the hex edge. */
+export const WALL_APOTHEM = 0.54;
+/** The size Walls and their pieces are rendered at (as the improvements). */
+const WALL_SIZE = 1.25;
+
+/**
+ * One rampart segment on edge `d`: three jersey barriers with a sandbag parapet on top and steel posts at the
+ * ends, a little inside the edge so neighbouring segments meet at the corners.
+ */
+function wallSegment(c: ModelCtx, d: number): void {
+  const k = kit(c.M);
+  const a = (-60 * d * Math.PI) / 180;
+  const ux = Math.cos(a);
+  const uz = Math.sin(a);
+  const tx = -uz;
+  const tz = ux;
+  const A = WALL_APOTHEM;
+  const half = A * Math.tan(Math.PI / 6);
+  const ry = Math.atan2(-tz, tx);
+  const n = 3;
+  for (let i = 0; i < n; i++) {
+    const t = ((i + 0.5) / n - 0.5) * 2 * half * 0.98;
+    const x = ux * A + tx * t;
+    const z = uz * A + tz * t;
+    const w = ((2 * half) / n) * 0.94;
+    // A jersey barrier: a wide foot and a narrower top, tall enough to read at phone zoom.
+    c.P.box(k.concrete, x, 0.0, z, w, 0.07, 0.1, { ry, r: 0.008 });
+    c.P.box(k.concrete, x, 0.07, z, w * 0.98, 0.09, 0.06, { ry, r: 0.008 });
+    // A faded hazard band on the middle block.
+    if (i === 1)
+      c.P.box(k.hazard, x + ux * 0.032, 0.1, z + uz * 0.032, w * 0.5, 0.024, 0.004, { ry });
+  }
+  const e0: [number, number] = [ux * A - tx * half * 0.95, uz * A - tz * half * 0.95];
+  const e1: [number, number] = [ux * A + tx * half * 0.95, uz * A + tz * half * 0.95];
+  sandbags(c, e0, e1, 0.16, 5, 2);
+  for (const [x, z] of [e0, e1]) c.P.box(k.steel, x, 0.0, z, 0.032, 0.26, 0.032, { ry });
+  // Razor wire coiled along the top, between the posts.
+  c.P.b.add(k.steel, new CylinderGeometry(0.004, 0.004, 2 * half * 0.92, 4), {
+    p: [ux * A, 0.25, uz * A],
+    r: [0, ry, Math.PI / 2],
+  });
+  for (let i = 0; i < 6; i++) {
+    const t = ((i + 0.5) / 6 - 0.5) * 2 * half * 0.9;
+    c.P.b.add(k.steel, new TorusGeometry(0.018, 0.0025, 3, 8), {
+      p: [ux * A + tx * t, 0.245, uz * A + tz * t],
+      r: [0, ry + Math.PI / 2, 0],
+    });
+  }
+}
+
+/** The Wall's watch post: a sandbagged base, a little steel tower with a roof and a lamp, a UTSC pennant. */
+function wallCore(c: ModelCtx): void {
+  const k = kit(c.M);
+  c.P.b.add(k.concrete, new CylinderGeometry(0.15, 0.16, 0.02, 6), { p: [0, 0.01, 0] });
+  for (let e = 0; e < 6; e++) {
+    if (e === 4) continue;
+    const a0 = ((-60 * e - 30) * Math.PI) / 180;
+    const a1 = ((-60 * e + 30) * Math.PI) / 180;
+    sandbags(
+      c,
+      [Math.cos(a0) * 0.15, Math.sin(a0) * 0.15],
+      [Math.cos(a1) * 0.15, Math.sin(a1) * 0.15],
+      0.02,
+      2,
+      2,
+    );
+  }
+  const H = 0.34;
+  for (const [x, z] of [
+    [-0.05, -0.05],
+    [0.05, -0.05],
+    [-0.05, 0.05],
+    [0.05, 0.05],
+  ] as const)
+    c.P.box(k.steel, x, 0.02, z, 0.012, H, 0.012);
+  strut(c, k.steel, [-0.05, 0.05, 0.05], [0.05, 0.2, 0.05], 0.003);
+  strut(c, k.steel, [0.05, 0.05, 0.05], [-0.05, 0.2, 0.05], 0.003);
+  c.P.box(k.panelDark, 0, H, 0, 0.14, 0.05, 0.14, { r: 0.004 });
+  c.P.box(k.roof, 0, H + 0.08, 0, 0.17, 0.014, 0.17, { r: 0.004 });
+  for (const [x, z] of [
+    [-0.065, -0.065],
+    [0.065, -0.065],
+    [-0.065, 0.065],
+    [0.065, 0.065],
+  ] as const)
+    c.P.box(k.dark, x, H + 0.05, z, 0.008, 0.03, 0.008);
+  c.P.box(k.warm, 0.02, H + 0.035, 0.071, 0.06, 0.012, 0.004);
+  // The searchlight on the front corner and the pennant.
+  c.P.b.add(k.steel, new CylinderGeometry(0.014, 0.018, 0.03, 8), {
+    p: [0.07, H + 0.07, 0.07],
+    r: [0.9, 0.6, 0],
+  });
+  c.P.b.add(c.M.glow(0xfff0cc, 3), new CylinderGeometry(0.012, 0.012, 0.004, 8), {
+    p: [0.078, H + 0.065, 0.082],
+    r: [0.9, 0.6, 0],
+  });
+  c.P.tube(k.dark, -0.06, H + 0.09, -0.06, 0.004, 0.14, 5);
+  const flag = new Shape();
+  flag.moveTo(0, 0);
+  flag.lineTo(0.08, -0.02);
+  flag.lineTo(0, -0.045);
+  flag.closePath();
+  c.P.b.add(
+    c.M.glow(PALETTE.squad, 1.6),
+    new ExtrudeGeometry(flag, { depth: 0.004, bevelEnabled: false }),
+    {
+      p: [-0.055, H + 0.225, -0.06],
+    },
+  );
+  c.points.push({ color: UTSC.warm, intensity: 0.7, pos: [0, H + 0.1, 0.3] });
+  c.points.push({ color: 0xfff0cc, intensity: 0.3, pos: [0.15, H, 0.2] });
+}
+
+/** Wall (the full ring): the watch post with rampart segments on all six edges, a gate gap in the front. */
+function wall(c: ModelCtx): void {
+  for (let d = 0; d < 6; d++) if (d !== 5) wallSegment(c, d);
+  wallCore(c);
+  // The gate: two posts and a striped boom across the gap.
+  const k = kit(c.M);
+  const a = (-60 * 5 * Math.PI) / 180;
+  const ux = Math.cos(a);
+  const uz = Math.sin(a);
+  const half = WALL_APOTHEM * Math.tan(Math.PI / 6);
+  const tx = -uz;
+  const tz = ux;
+  const ry = Math.atan2(-tz, tx);
+  for (const s of [-1, 1])
+    c.P.box(
+      k.concrete,
+      ux * WALL_APOTHEM + tx * half * 0.8 * s,
+      0,
+      uz * WALL_APOTHEM + tz * half * 0.8 * s,
+      0.07,
+      0.16,
+      0.07,
+      { ry },
+    );
+  c.P.box(k.hazard, ux * WALL_APOTHEM, 0.09, uz * WALL_APOTHEM, half * 1.5, 0.016, 0.016, { ry });
 }
 
 const IMPROVEMENT_BUILDERS: Partial<Record<ImprovementId, (c: ModelCtx) => void>> = {
@@ -695,6 +919,31 @@ export function bakeImprovement(
   const build = IMPROVEMENT_BUILDERS[id];
   if (!build) throw new Error(`eden art: no model for improvement ${id}`);
   return renderModel(f, M, MODEL, scale, build, { seed: id.length * 53 + 11, size: 1.25 });
+}
+
+/** One edge-aware rampart segment of a Wall (art.ts: `wallSegment`). */
+export function bakeWallSegment(
+  f: Foundry,
+  M: EdenMats,
+  d: number,
+  scale: number,
+): HTMLCanvasElement {
+  return renderModel(f, M, MODEL, scale, (c) => wallSegment(c, d), {
+    seed: 61 + d,
+    // The contact shadow lives on the segment (the shadow catcher), not a blob on the hex centre.
+    blob: [0.001, 0.001],
+    size: WALL_SIZE,
+    catcher: true,
+  });
+}
+
+/** The Wall's watch post (art.ts: `wallCore`). */
+export function bakeWallCore(f: Foundry, M: EdenMats, scale: number): HTMLCanvasElement {
+  return renderModel(f, M, MODEL, scale, wallCore, {
+    seed: 67,
+    blob: [0.4, 0.34],
+    size: WALL_SIZE,
+  });
 }
 
 export function bakeConstruction(f: Foundry, M: EdenMats, scale: number): HTMLCanvasElement {

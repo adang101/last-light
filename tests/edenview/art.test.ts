@@ -3,7 +3,11 @@ import { FEATURE_IDS, TERRAIN_IDS } from '../../src/data/eden/terrain';
 import { IMPROVEMENT_IDS } from '../../src/data/eden/improvements';
 import { HEX_DIRECTIONS } from '../../src/shared/eden/hex';
 import { MISSION_KINDS } from '../../src/shared/missions/actions';
+import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../src/data/eden/shuttle';
+import { TIER_NAME_KEYS } from '../../src/data/aegis/balance';
+import type { RunOrder } from '../../src/shared/colony/types';
 import {
+  CONTESTED_FRAMES,
   DECAL,
   FOG_VARIANTS,
   FRAMES,
@@ -21,6 +25,7 @@ import {
   hexToScreen,
   screenToHex,
   terrainVariant,
+  type AlertTierGlyph,
 } from '../../src/game/eden/art';
 import { placeholderEdenSpecs } from '../../src/game/eden/placeholderArt';
 
@@ -51,6 +56,16 @@ function contractKeys(): string[] {
   keys.push(edenKeys.intel('partial'), edenKeys.intel('full'));
   for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.route(d));
   keys.push(edenKeys.pod('unknown'), edenKeys.pod('known'));
+  // The Aegis answers (M3d).
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.wallSegment(d));
+  keys.push(edenKeys.wallCore, edenKeys.attackWarning, edenKeys.aegisInbound);
+  keys.push(edenKeys.aegisForce, edenKeys.aegisLaunch, edenKeys.lock);
+  for (let f = 0; f < CONTESTED_FRAMES; f++) keys.push(edenKeys.contested(f));
+  for (const o of ['evaded', 'damaged', 'shot_down'] as const) keys.push(edenKeys.intercept(o));
+  for (const o of Object.keys(RUN_ORDERS) as RunOrder[]) keys.push(edenKeys.runOrder(o));
+  for (const u of SHUTTLE_UPGRADE_IDS) keys.push(edenKeys.upgrade(u));
+  for (let t = 1; t <= TIER_NAME_KEYS.length; t++)
+    keys.push(edenKeys.alertTier(t as AlertTierGlyph));
   return keys;
 }
 
