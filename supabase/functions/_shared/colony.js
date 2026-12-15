@@ -1546,7 +1546,7 @@ var AEGIS_SITE_FEATURES = [
 var BATTLE_MISSION = {
   scout: "eliminate",
   gather: "eliminate",
-  capture: "hack_relay",
+  capture: "capture_node",
   assault: "eliminate"
 };
 

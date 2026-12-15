@@ -50,7 +50,22 @@ import {
   type SpeedMode,
 } from './BattleHud';
 import { getBattleMap } from './battleMap';
-import { saveBattle } from './battleSave';
+import { saveBattle, type MissionBattleContext } from './battleSave';
+import { AfterActionPanel } from './AfterActionPanel';
+import { afterActionModel } from './afterAction';
+import {
+  battleResultFrom,
+  buildMissionBattle,
+  buildMissionMap,
+  debriefOf,
+  enemyNameKey,
+  intelMarksOf,
+  killsFromLog,
+  liveMarks,
+  type IntelMarks,
+} from './missionBattle';
+import { queueReport } from './missionHandoff';
+import type { ColonyState } from '../../shared/colony';
 import { EventPlayer } from './EventPlayer';
 import {
   EMPTY_OVERLAY,
@@ -63,9 +78,21 @@ import {
 import { Minimap } from './Minimap';
 import { stepRotation, type Rotation } from './iso';
 
+/** A battle fought for a colony mission (M3c): what it was built from, and the colony as it was at the start. */
+export interface MissionBattleStart {
+  context: MissionBattleContext;
+  /** The colony when the battle started: the after-action report is worked out against it. */
+  colony: ColonyState;
+  /** The battle in progress, when it is being resumed. */
+  saved?: BattleState;
+  /** Minutes until the colony will take the result (0: it can be filed at once). */
+  waitMinutes?: number;
+}
+
 export interface BattleSceneData {
   seed?: number;
   saved?: BattleState;
+  mission?: MissionBattleStart;
 }
 
 type AbilityType = Exclude<ActionType, 'endTurn'>;
@@ -112,6 +139,12 @@ export class BattleScene extends Phaser.Scene {
   private logOpen = false;
   private alive = true;
   private startData: BattleSceneData = {};
+  /** Mission battles: the intel marks, the first state (kills are counted by replaying from it) and the report. */
+  private mission: MissionBattleStart | null = null;
+  private marks: IntelMarks | null = null;
+  private initial: BattleState | null = null;
+  private debriefPanel!: AfterActionPanel;
+  private reported = false;
 
   private dragStart: { x: number; y: number } | null = null;
   private dragging = false;
@@ -125,6 +158,10 @@ export class BattleScene extends Phaser.Scene {
 
   init(data: BattleSceneData): void {
     this.startData = data ?? {};
+    this.mission = this.startData.mission ?? null;
+    this.marks = null;
+    this.initial = null;
+    this.reported = false;
     this.selectedId = null;
     this.inspectId = null;
     this.hoverUnitId = null;
@@ -153,11 +190,17 @@ export class BattleScene extends Phaser.Scene {
     const seed =
       this.startData.seed ??
       (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
-    const map = getBattleMap();
+    const mission = this.mission;
+    const map = mission ? buildMissionMap(mission.context.spec) : getBattleMap();
     // A save from another map (the default skirmish vs a generated one) cannot be resumed here.
-    const saved = this.startData.saved?.mapId === map.id ? this.startData.saved : undefined;
+    const savedState = mission ? mission.saved : this.startData.saved;
+    const saved = savedState?.mapId === map.id ? savedState : undefined;
     this.startData = { ...this.startData, saved };
-    this.state = saved ?? createBattle({ seed, map });
+    if (mission) {
+      this.initial = buildMissionBattle(mission.context.spec, mission.context.names);
+      this.marks = intelMarksOf(mission.context.spec, this.initial);
+    }
+    this.state = saved ?? this.initial ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
     this.iso = new IsoRenderer(this);
@@ -182,6 +225,7 @@ export class BattleScene extends Phaser.Scene {
       onPlayAgain: () => this.scene.restart({ seed: this.randomSeed() }),
       onResultBack: () => this.scene.start('Title'),
     });
+    this.debriefPanel = new AfterActionPanel(this, () => this.leaveToColony());
     this.player = new EventPlayer(this, this.iso, {
       speed: () => this.speed,
       reduceMotion: () => getReduceMotion(),
@@ -213,6 +257,7 @@ export class BattleScene extends Phaser.Scene {
     });
 
     this.pushLog(t('battle.log.turn_player', { turn: this.state.turn }));
+    this.logIntel();
     if (!this.startData.saved) void this.autosave();
     // Phones start zoomed in on the squad: a tile is only ~35 px wide when the whole board fits.
     // Big boards always start close, centred on the landing zone; so do phones.
@@ -247,6 +292,7 @@ export class BattleScene extends Phaser.Scene {
     this.zone.input?.hitArea.setTo(0, 0, w, h);
     this.iso.setArea(area.x, area.y, area.w, area.h);
     this.readout.setBounds(area.x, area.y, area.w, area.h);
+    this.debriefPanel.layout(w, h);
     this.refresh();
   }
 
@@ -272,7 +318,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
-      if (this.hud.resultShown) return;
+      if (this.hud.resultShown || this.debriefPanel.shown) return;
       if (dy < 0 && this.iso.zoomLevel < 3) this.setZoom((this.iso.zoomLevel + 1) as ZoomLevel);
       else if (dy > 0 && this.iso.zoomLevel > 1)
         this.setZoom((this.iso.zoomLevel - 1) as ZoomLevel);
@@ -281,6 +327,10 @@ export class BattleScene extends Phaser.Scene {
 
   private onKey(e: KeyboardEvent): void {
     if (e.repeat && e.code !== 'Tab') return;
+    if (this.debriefPanel.shown) {
+      if (e.code === 'Escape' || e.code === 'Enter') this.leaveToColony();
+      return;
+    }
     if (this.hud.resultShown) {
       if (e.code === 'Escape') this.scene.start('Title');
       return;
@@ -705,7 +755,7 @@ export class BattleScene extends Phaser.Scene {
       this.selectedId = null;
       this.mode = null;
       this.refresh();
-      this.showResult();
+      this.showEnd();
       return;
     }
     if (action.type === 'endTurn') {
@@ -734,6 +784,72 @@ export class BattleScene extends Phaser.Scene {
     else {
       this.mode = null;
       this.pending = null;
+    }
+  }
+
+  /** The battle is over: a skirmish shows its result panel, a mission battle files its result and shows the report. */
+  private showEnd(): void {
+    if (this.mission) this.finishMission(this.mission);
+    else this.showResult();
+  }
+
+  /**
+   * Build the colony's result from the finished battle and queue it for the colony to file, once: a second call
+   * (the scene ending twice, a late event) finds the report already made and only repaints the panel.
+   */
+  private finishMission(mission: MissionBattleStart): void {
+    const { context } = mission;
+    const initial = this.initial as BattleState;
+    const kills = killsFromLog(
+      initial,
+      this.state.actionLog.map((l) => l.action),
+    );
+    const result = battleResultFrom(this.state, context.spec, kills);
+    if (!this.reported) {
+      this.reported = true;
+      try {
+        queueReport(localStorage, context.slot, { missionId: context.missionId, result });
+      } catch (err) {
+        console.warn('[battle] could not queue the result', err);
+      }
+    }
+    const debrief = debriefOf(mission.colony, context.spec, result, this.state, context.names);
+    const { w, h } = viewSize(this);
+    this.hud.showResult(null);
+    if (!debrief) {
+      this.leaveToColony();
+      return;
+    }
+    this.debriefPanel.show(afterActionModel(debrief, mission.waitMinutes ?? 0), w, h);
+    this.hexAfter = debrief.hex;
+  }
+
+  private hexAfter: string | null = null;
+
+  /** Back to the colony on the Map tab, with the mission's hex selected (the colony files the queued result). */
+  private leaveToColony(): void {
+    const mission = this.mission;
+    if (!mission) {
+      this.scene.start('Title');
+      return;
+    }
+    const hex =
+      this.hexAfter ??
+      mission.colony.missions.find((m) => m.id === mission.context.missionId)?.hex ??
+      null;
+    this.scene.start('Colony', { slot: mission.context.slot, openMapHex: hex });
+  }
+
+  /** Intel on the log's first lines: how many pods, and (full intel) what is in them. */
+  private logIntel(): void {
+    const marks = this.marks;
+    if (!marks || marks.podCount === null) return;
+    this.pushLog(t('mission.intel.pods', { count: marks.podCount }));
+    for (const pod of marks.pods) {
+      const counts = new Map<string, number>();
+      for (const id of pod.units ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
+      const list = [...counts].map(([id, n]) => `${n} ${t(enemyNameKey(id))}`).join(', ');
+      this.pushLog(t('mission.intel.pod', { id: pod.id.replace(/\D+/g, ''), list }));
     }
   }
 
@@ -768,14 +884,15 @@ export class BattleScene extends Phaser.Scene {
   private async autosave(): Promise<void> {
     if (!this.backend) return;
     try {
-      await saveBattle(this.backend, this.state);
+      await saveBattle(this.backend, this.state, this.mission?.context);
     } catch (err) {
       console.warn('[battle] autosave failed', err);
     }
   }
 
   private goBack(): void {
-    this.scene.start('Title');
+    if (this.mission) this.leaveToColony();
+    else this.scene.start('Title');
   }
 
   // ------------------------------------------------------------------ camera / ui toggles
@@ -1095,16 +1212,24 @@ export class BattleScene extends Phaser.Scene {
     this.updateMinimap();
   }
 
-  /** Objective line for missions with a point of interest; null keeps the default eliminate line. */
+  /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
   private objectiveLine(): string | null {
     const state = this.state;
     const mission = state.mission;
-    if (!mission || mission.objective.kind === 'eliminate') return null;
     const short = viewSize(this).w < 600;
+    const podCount = this.marks?.podCount ?? null;
+    const intel =
+      podCount !== null && !short ? `  |  ${t('mission.intel.short', { count: podCount })}` : '';
+    if (!mission || mission.objective.kind === 'eliminate') {
+      if (!intel) return null;
+      const left = knownEnemyCount(state);
+      const key = left === null ? 'battle.objective_unknown' : 'battle.objective';
+      return t(key, { count: left ?? 0 }) + intel;
+    }
     const phase = objectivePhase(state);
     if (phase === 'interact')
-      return t(short ? `${mission.objectiveKey}_short` : mission.objectiveKey);
-    return t(short ? 'battle.objective_extract_short' : 'battle.objective_extract');
+      return t(short ? `${mission.objectiveKey}_short` : mission.objectiveKey) + intel;
+    return t(short ? 'battle.objective_extract_short' : 'battle.objective_extract') + intel;
   }
 
   /** Board markers for the POIs the squad has seen (the landing zone is explored from the start). */
@@ -1114,8 +1239,10 @@ export class BattleScene extends Phaser.Scene {
     const out: PoiMarker[] = [];
     const objective = interactPoi(state);
     const extraction = evacZone(state);
+    const intel = this.marks?.objective ?? null;
     for (const poi of state.pois ?? []) {
-      if (!isExplored(state, poi.pos.x, poi.pos.y)) continue;
+      const marked = !!intel && samePos(poi.pos, intel);
+      if (!marked && !isExplored(state, poi.pos.x, poi.pos.y)) continue;
       if (poi === objective || poi.id === objective?.id)
         out.push({
           id: poi.id,
@@ -1133,6 +1260,10 @@ export class BattleScene extends Phaser.Scene {
           state: phase === 'extract' ? 'active' : 'idle',
         });
     }
+    if (this.marks) {
+      for (const { pos } of liveMarks(this.marks, state, (p) => this.visible[p.y]?.[p.x] ?? false))
+        out.push({ id: `intel_${pos.x}_${pos.y}`, kind: 'pod', pos, area: [pos], state: 'active' });
+    }
     return out;
   }
 
@@ -1146,6 +1277,14 @@ export class BattleScene extends Phaser.Scene {
     this.camSig = sig;
     const a = this.hud.minimapAnchor();
     this.minimap.layout(a.x, a.y, viewSize(this).w < 600 ? 96 : 136);
+    this.minimap.setIntel(
+      this.marks?.objective ?? null,
+      this.marks
+        ? liveMarks(this.marks, this.state, (p) => this.visible[p.y]?.[p.x] ?? false).map(
+            (m) => m.pos,
+          )
+        : [],
+    );
     this.minimap.update(
       this.state,
       this.rotation,
@@ -1206,8 +1345,10 @@ export class BattleScene extends Phaser.Scene {
         scene.iso.setVisibility(st, scene.visible);
         scene.iso.syncUnits(st, scene.visible);
         scene.refresh();
-        scene.showResult();
+        scene.showEnd();
       },
+      /** Dev: file the result as if the battle ended now (a mission battle's after-action report). */
+      mission: () => scene.mission?.context ?? null,
       visibleEnemies: () => getVisibleEnemies(scene.state).map((u) => u.id),
       describe: (events: Parameters<typeof describeEvent>[1][]) =>
         events.map((e) => describeEvent(scene.state, e, t)),

@@ -15,6 +15,20 @@ import {
 import type { ColonyRow, ColonyState, BattleResult } from '../../src/shared/colony';
 import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../src/data/missions/balance';
 import { errorOf } from '../eden/helpers';
+import { t } from '../../src/i18n';
+import { applyAction as applyBattle } from '../../src/shared/battle';
+import {
+  battleResultFrom,
+  buildMissionBattle,
+  killsFromLog,
+} from '../../src/game/battle/missionBattle';
+import {
+  fileDueReport,
+  prepareMission,
+  queueReport,
+  type MissionHost,
+} from '../../src/game/battle/missionHandoff';
+import { OBJECTIVE_BOTS } from '../battle/balance';
 import { baseWithSquad, launch, mission, must, soldier, stepTo, target } from './helpers';
 
 function contact(seed = 1): { s: ColonyState; ids: string[]; id: string; result: BattleResult } {
@@ -242,4 +256,135 @@ describe('replays through sync', () => {
     for (let m = 1; m <= 500; m++) step = simulate(step, out.minute + m).state;
     expect(step).toEqual(jump.state);
   });
+});
+
+describe('a bot-played mission battle is written back exactly once', () => {
+  /** A colony host over a plain state, as the colony scene is one: dispatch applies at the current minute. */
+  function hostOf(start: ColonyState) {
+    let s = start;
+    const dispatched: string[] = [];
+    const host: MissionHost = {
+      slot: 0,
+      state: () => s,
+      minute: () => s.minute,
+      dispatch: (a) => {
+        dispatched.push(a.type);
+        const r = applyAction(s, a, s.minute);
+        s = r.state;
+        return r.ok ? null : (r.error as never);
+      },
+    };
+    return { host, dispatched, now: () => s, advance: (to: number) => (s = stepTo(s, to).state) };
+  }
+  const memory = (): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { n: number } => {
+    const m = new Map<string, string>();
+    return {
+      n: 0,
+      getItem: (k) => m.get(k) ?? null,
+      setItem(k, v) {
+        this.n++;
+        m.set(k, v);
+      },
+      removeItem: (k) => void m.delete(k),
+    };
+  };
+
+  /** Capture on a Vael relay with four soldiers, opened through the handoff; the bot plays the battle to its end. */
+  function playCapture(seed: number) {
+    const { s, ids } = baseWithSquad(seed);
+    const key = target(s, 2, 0, 'canyon', 'relay');
+    s.intel[key] = 0;
+    let out = must(s, launch('capture', key, ids.slice(0, 4), 'manual'));
+    out = stepTo(out, mission(out).arriveAt).state;
+    const h = hostOf(out);
+    const prepared = prepareMission(h.host, mission(out).id, t);
+    if (!prepared.ok) throw new Error(prepared.error);
+    const { context } = prepared;
+    const initial = buildMissionBattle(context.spec, context.names);
+    let state = initial;
+    for (let i = 0; i < 4000 && state.outcome === 'ongoing' && state.turn <= 80; i++) {
+      const action = OBJECTIVE_BOTS.tactical(state) ?? { type: 'endTurn' as const };
+      const r = applyBattle(state, action);
+      if (!r.ok) throw new Error(`bot made an illegal move ${action.type}`);
+      state = r.state;
+    }
+    return { h, context, initial, state, key };
+  }
+
+  it('opens the battle once, files the finished result once, and a second ending changes nothing', () => {
+    const { h, context, initial, state } = playCapture(11);
+    expect(state.outcome).not.toBe('ongoing');
+    expect(h.dispatched).toEqual(['openBattle']);
+    expect(mission(h.now()).status).toBe('in_battle');
+    // Preparing the same mission again does not open it twice (a resume).
+    const again = prepareMission(h.host, context.missionId, t);
+    expect(again.ok).toBe(true);
+    expect(h.dispatched).toEqual(['openBattle']);
+
+    const result = battleResultFrom(
+      state,
+      context.spec,
+      killsFromLog(
+        initial,
+        state.actionLog.map((l) => l.action),
+      ),
+    );
+    const store = memory();
+    // The scene ends twice: the result is queued once.
+    expect(queueReport(store, 0, { missionId: context.missionId, result })).toBe(true);
+    expect(queueReport(store, 0, { missionId: context.missionId, result })).toBe(false);
+    expect(store.n).toBe(1);
+
+    // Too soon: the colony waits. After the floor it files, once.
+    expect(fileDueReport(h.host, store)).toBe('waiting');
+    expect(h.dispatched).toEqual(['openBattle']);
+    h.advance(mission(h.now()).openedAt! + MIN_BATTLE_MINUTES);
+    expect(fileDueReport(h.host, store)).toBe('filed');
+    expect(fileDueReport(h.host, store)).toBe('none');
+    expect(h.dispatched).toEqual(['openBattle', 'reportBattle']);
+    const m = mission(h.now());
+    expect(m.status).toBe('returning');
+    expect(m.result).toMatchObject({ auto: false, outcome: result.outcome });
+    expect(m.result!.dead).toEqual(result.soldiers.filter((x) => x.dead).map((x) => x.id));
+    // Soldiers who got out alive are never dead; the dead are gone from the colony, the rest are on the mission.
+    for (const x of result.soldiers) {
+      expect(h.now().colonists.some((c) => c.id === x.id)).toBe(!x.dead);
+    }
+    // A stray second file of the same result (a crash between dispatch and cleanup) is refused by the rules.
+    queueReport(store, 0, { missionId: context.missionId, result });
+    expect(fileDueReport(h.host, store)).toBe('dropped');
+    expect(mission(h.now()).result).toEqual(m.result);
+  }, 60_000);
+
+  it('replaying the same seed and the same inputs gives the same result', () => {
+    const a = playCapture(12);
+    const b = playCapture(12);
+    expect(b.state).toEqual(a.state);
+    const log = (r: ReturnType<typeof playCapture>) => r.state.actionLog.map((l) => l.action);
+    const resultOf = (r: ReturnType<typeof playCapture>) =>
+      battleResultFrom(r.state, r.context.spec, killsFromLog(r.initial, log(r)));
+    expect(resultOf(b)).toEqual(resultOf(a));
+    // Replaying the saved action log on a fresh battle reproduces the final state: a reload mid-battle loses nothing.
+    let replay = buildMissionBattle(a.context.spec, a.context.names);
+    for (const action of log(a)) replay = applyBattle(replay, action).state;
+    expect(replay).toEqual(a.state);
+  }, 60_000);
+
+  it('a result for a mission that resolved meanwhile (the 24-hour cap) is dropped, not filed', () => {
+    const { h, context, state, initial } = playCapture(14);
+    const result = battleResultFrom(
+      state,
+      context.spec,
+      killsFromLog(
+        initial,
+        state.actionLog.map((l) => l.action),
+      ),
+    );
+    const store = memory();
+    queueReport(store, 0, { missionId: context.missionId, result });
+    h.advance(mission(h.now()).openedAt! + BATTLE_MAX_MINUTES);
+    expect(mission(h.now()).result?.auto).toBe(true);
+    expect(fileDueReport(h.host, store)).toBe('dropped');
+    expect(h.dispatched).toEqual(['openBattle']);
+  }, 60_000);
 });

@@ -92,7 +92,7 @@ export const EMPTY_OVERLAY: OverlayModel = {
 /** A point of interest drawn on the board (the scene decides which are known and in what state). */
 export interface PoiMarker {
   id: string;
-  kind: 'objective' | 'extraction';
+  kind: 'objective' | 'extraction' | 'pod';
   pos: Pos;
   area: readonly Pos[];
   /** active: the thing to do now; done: finished; idle: not needed yet. */
@@ -199,6 +199,25 @@ export class IsoRenderer {
     if (this.poiMarkers.length === 0) return;
     const k = this.reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeMs / 320);
     for (const m of this.poiMarkers) {
+      if (m.kind === 'pod') {
+        // Intel on a pod nobody has seen: a red ring and a hollow diamond over its tile.
+        const z = this.tileTopZ(m.pos);
+        const c = this.toWorld(m.pos.x + 0.5, m.pos.y + 0.5, z);
+        const ring = 30 + k * 6;
+        low.lineStyle(3, RED, 0.25).strokeEllipse(c.x, c.y, ring + 6, (ring + 6) / 2);
+        low.lineStyle(2, RED, 0.95).strokeEllipse(c.x, c.y, ring, ring / 2);
+        const h = 34;
+        const dm = [
+          { x: c.x, y: c.y - h - 8 },
+          { x: c.x + 6, y: c.y - h },
+          { x: c.x, y: c.y - h + 8 },
+          { x: c.x - 6, y: c.y - h },
+        ];
+        top.lineStyle(2, RED, 0.95).lineBetween(c.x, c.y, c.x, c.y - h + 8);
+        top.lineStyle(2, RED, 1);
+        this.strokePoly(top, dm);
+        continue;
+      }
       const color = m.state === 'done' ? GREEN : m.kind === 'extraction' ? GREEN : AMBER;
       const alpha = m.state === 'idle' ? 0.35 : 1;
       if (m.kind === 'extraction') {

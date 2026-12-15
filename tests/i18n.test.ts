@@ -172,6 +172,10 @@ describe('i18n', () => {
       dead: 0,
       xp: 10,
       loot: 'Alloys',
+      // mission battles
+      pct: 50,
+      id: '1',
+      kills: 1,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

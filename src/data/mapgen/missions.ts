@@ -42,7 +42,29 @@ export const HACK_RELAY: MissionTypeDef = {
   }),
 };
 
-export const MISSIONS: readonly MissionTypeDef[] = [ELIMINATE, HACK_RELAY];
+/**
+ * Capture node (the Capture mission, M3c): a precursor node console deep in the map, guarded by two pods. One
+ * soldier spends 1 AP beside it and the node is captured on the spot: the objective wins the battle without an
+ * evacuation. (The bible's two-turn hack that can be interrupted comes with the class abilities in M4.)
+ */
+export const CAPTURE_NODE: MissionTypeDef = {
+  id: 'capture_node',
+  nameKey: 'mission.capture_node.name',
+  objectiveKey: 'mission.capture_node.objective',
+  pois: [
+    { tag: 'terminal', count: 1, minDistFromLz: 22, guards: 2, guardRadius: 9 },
+    { tag: 'extraction', count: 1, atLz: true },
+  ],
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.4 },
+  objective: (pois): MissionObjective => ({
+    kind: 'interact',
+    poiId: need(pois, 'terminal').id,
+    thenExtract: false,
+    extractionPoiId: need(pois, 'extraction').id,
+  }),
+};
+
+export const MISSIONS: readonly MissionTypeDef[] = [ELIMINATE, HACK_RELAY, CAPTURE_NODE];
 
 export function getMissionType(id: string): MissionTypeDef | undefined {
   return MISSIONS.find((m) => m.id === id);

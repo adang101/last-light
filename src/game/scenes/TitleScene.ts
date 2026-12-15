@@ -7,6 +7,9 @@ import { createColonySync } from '../../services/colonySync';
 import { getLastSlot } from '../colony/colonySlots';
 import { SlotPicker } from './SlotPicker';
 import { loadBattle } from '../battle/battleSave';
+import { getBattleMap } from '../battle/battleMap';
+import { isBattleArtReady, prepareBattleArt } from '../battle/battleArt';
+import { DEMO_SLOT, seedMissionDemo } from '../battle/missionDemo';
 import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
 import { BACKEND_KEY } from './BootScene';
@@ -85,7 +88,7 @@ export class TitleScene extends Phaser.Scene {
       fontSize: 20,
       minWidth: 200,
       minHeight: 52,
-      onClick: () => this.scene.start('Battle', {}),
+      onClick: () => void this.startSkirmish({}),
     });
     this.continueButton = new Button(this, 0, 0, {
       labelKey: 'ui.title.continue',
@@ -93,7 +96,7 @@ export class TitleScene extends Phaser.Scene {
       minWidth: 200,
       minHeight: 52,
       onClick: () => {
-        if (this.savedBattle) this.scene.start('Battle', { saved: this.savedBattle });
+        if (this.savedBattle) void this.startSkirmish({ saved: this.savedBattle });
       },
     });
     this.continueButton.setVisible(false);
@@ -133,6 +136,19 @@ export class TitleScene extends Phaser.Scene {
       });
     }
     this.input.keyboard?.on('keydown-ESC', () => this.picker?.close());
+    // Dev: ?missionBattle=demo seeds a local colony with a mission at contact and goes straight to its battle;
+    // ?missionBattle=resume opens that colony again as it is (a reload mid-battle offers "Continue battle").
+    const demo = import.meta.env.DEV
+      ? new URLSearchParams(location.search).get('missionBattle')
+      : null;
+    if (demo === 'demo' && backend) {
+      void seedMissionDemo(backend, location.search).then((missionId) => {
+        if (this.sys.isActive())
+          this.scene.start('Colony', { slot: DEMO_SLOT, autoBattle: missionId });
+      });
+    } else if (demo === 'resume') {
+      this.scene.start('Colony', { slot: DEMO_SLOT });
+    }
     this.renderText();
     this.layout();
 
@@ -156,6 +172,16 @@ export class TitleScene extends Phaser.Scene {
       this.picker?.destroy();
       this.scale.off('resize', this.layout, this);
     });
+  }
+
+  /** The skirmish's art is the default map's: after a mission battle it is baked again first. */
+  private async startSkirmish(data: { saved?: BattleState }): Promise<void> {
+    const map = getBattleMap();
+    if (!isBattleArtReady(map)) {
+      this.status.setText(t('ui.boot.forging'));
+      await prepareBattleArt({ scene: this, map });
+    }
+    if (this.sys.isActive()) this.scene.start('Battle', data);
   }
 
   /** All user-visible text is (re)set here from string keys. */

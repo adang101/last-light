@@ -111,10 +111,13 @@ export const AEGIS_SITE_FEATURES: readonly FeatureId[] = [
   'foundry',
   'stronghold',
 ];
-/** Mission type (map generator registry) a hand-played mission uses: Capture hacks a terminal, the rest clear the map. */
+/**
+ * Mission type (map generator registry) a hand-played mission uses. Capture takes the node console (a hack that wins on
+ * the spot); Scout, Gather and Assault clear the map's garrison (Scout and Gather are the closest existing type).
+ */
 export const BATTLE_MISSION: Readonly<Record<MissionKind, string>> = {
   scout: 'eliminate',
   gather: 'eliminate',
-  capture: 'hack_relay',
+  capture: 'capture_node',
   assault: 'eliminate',
 };

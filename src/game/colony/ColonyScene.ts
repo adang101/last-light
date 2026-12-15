@@ -21,6 +21,10 @@ import { trayResource } from '../../shared/colony/core';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getReduceMotion } from '../settings';
 import { BACKEND_KEY } from '../scenes/BootScene';
+import { Button } from '../ui/Button';
+import { loadSavedBattle, clearSavedBattle, type SavedBattle } from '../battle/battleSave';
+import { startMissionBattle } from '../battle/missionFlow';
+import { fileDueReport, readPending, type MissionHost } from '../battle/missionHandoff';
 import { setBackdropCanvas } from '../ui/backdrop';
 import { HoloRect } from '../ui/holo';
 import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
@@ -323,7 +327,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     super('Colony');
   }
 
-  init(data?: { slot?: number }): void {
+  /** Mission battles (M3c): the hex to select on the Map tab on arrival, and a mission to fight at once (dev demo). */
+  private openMapHex: string | null = null;
+  private autoBattle: string | null = null;
+  private battleBtn!: Button;
+  private battleBtnKey = '';
+  private savedBattle: SavedBattle | null = null;
+  private starting = false;
+
+  init(data?: { slot?: number; openMapHex?: string | null; autoBattle?: string | null }): void {
+    this.openMapHex = data?.openMapHex ?? null;
+    this.autoBattle = data?.autoBattle ?? null;
+    this.savedBattle = null;
+    this.starting = false;
     const slot = data?.slot;
     this.slot =
       typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < 3
@@ -457,6 +473,111 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (import.meta.env.DEV) this.installDebugHook();
     this.time.delayedCall(EDEN_PRELOAD_MS, () => void this.loadEden());
     this.showAwayReport();
+    void this.afterStart();
+  }
+
+  // --- M3c: mission battles ------------------------------------------------------------------------------------
+  /** What the battle handoff needs of this scene. */
+  private missionHost(): MissionHost {
+    return {
+      slot: this.slot,
+      state: () => this.state,
+      dispatch: (action) => this.dispatch(action),
+      minute: () => Math.max(this.state.minute, this.clock.nowMinute()),
+    };
+  }
+
+  /** Back from a battle (or a fresh start): file the result it left, find an unfinished battle, open the Map tab. */
+  private async afterStart(): Promise<void> {
+    const run = this.run;
+    this.fileReport();
+    try {
+      const saved = await loadSavedBattle(this.backend, this.slot);
+      if (!this.alive || run !== this.run) return;
+      const id = saved?.mission?.missionId;
+      const open = this.state.missions.some((m) => m.id === id && m.status === 'in_battle');
+      if (saved?.mission && !open) void clearSavedBattle(this.backend, this.slot); // its mission is over
+      this.savedBattle = open ? saved : null;
+    } catch (err) {
+      console.warn('[battle] could not look for a saved battle', err);
+    }
+    if (this.openMapHex) {
+      this.setTab('map');
+      this.mapHexPending = this.openMapHex;
+      this.selectPendingHex();
+      this.openMapHex = null;
+    }
+    this.refreshBattleButton();
+    if (this.autoBattle) void this.fightMission(this.autoBattle);
+    this.autoBattle = null;
+  }
+
+  private mapHexPending: string | null = null;
+
+  private selectPendingHex(): void {
+    if (!this.mapHexPending || !this.eden) return;
+    this.eden.select(this.mapHexPending);
+    this.mapHexPending = null;
+    this.layoutBars();
+  }
+
+  /** File a finished battle's result into the colony, once the server would take it. */
+  private fileReport(): void {
+    if (!this.ready || this.speed > 1) return;
+    try {
+      const out = fileDueReport(this.missionHost(), localStorage);
+      if (out === 'filed') this.savedBattle = null;
+      if (out === 'filed' || out === 'dropped') void clearSavedBattle(this.backend, this.slot);
+    } catch (err) {
+      console.warn('[battle] could not file the result', err);
+    }
+  }
+
+  /** The mission that can be fought now: one waiting at contact, or an opened one that is unfinished. */
+  private fightableMission(): { id: string; resume: boolean } | null {
+    if (readPending(localStorage, this.slot)) return null; // its result is waiting to be filed
+    const m = this.state.missions.find(
+      (x) => x.mode === 'manual' && (x.status === 'awaiting_battle' || x.status === 'in_battle'),
+    );
+    return m ? { id: m.id, resume: m.status === 'in_battle' } : null;
+  }
+
+  private async fightMission(missionId: string): Promise<void> {
+    if (this.starting || !this.ready) return;
+    this.starting = true;
+    try {
+      const resume = this.savedBattle?.mission?.missionId === missionId ? this.savedBattle : null;
+      const res = await startMissionBattle(this, this.missionHost(), missionId, resume);
+      if (!res.ok) {
+        this.eventLine.show(t(res.error), this.time.now);
+        this.starting = false;
+      }
+    } catch (err) {
+      console.warn('[battle] could not start the battle', err);
+      this.eventLine.show(t('ui.colony.sync.rejected'), this.time.now);
+      this.starting = false;
+    }
+  }
+
+  /** The temporary battle entry (the Squads screen replaces it in part 3): a button while a battle can be fought. */
+  private refreshBattleButton(): void {
+    if (!this.battleBtn) return;
+    const next = this.fightableMission();
+    const m = next ? this.state.missions.find((x) => x.id === next.id) : null;
+    const key = next && m ? `${next.id}:${next.resume ? 'continue' : 'start'}:${m.kind}` : '';
+    if (key !== this.battleBtnKey) {
+      this.battleBtnKey = key;
+      if (next && m) {
+        this.battleBtn.setLabel(
+          next.resume ? 'ui.colony.battle.continue' : 'ui.colony.battle.start',
+          { kind: t(`mission.kind.${m.kind}`) },
+        );
+      }
+    }
+    const { w } = viewSize(this);
+    const show = !!next && !this.starting && !this.report.isOpen && !this.people.isOpen;
+    this.battleBtn.setVisible(show);
+    this.battleBtn.setPosition(w / 2, this.topBar.height + 34);
   }
 
   /**
@@ -1162,6 +1283,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const last = result.events[result.events.length - 1];
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
     }
+    this.fileReport();
     this.sync(false);
   }
 
@@ -1325,6 +1447,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       (line) => this.eventLine.show(line, this.time.now),
     );
     this.report = new ReportPanel(this);
+    this.battleBtn = new Button(this, 0, 0, {
+      labelKey: 'ui.colony.battle.start',
+      vars: { kind: '' },
+      primary: true,
+      fontSize: 18,
+      minHeight: 48,
+      onClick: () => {
+        const next = this.fightableMission();
+        if (next) void this.fightMission(next.id);
+      },
+    });
+    this.battleBtn.setDepth(HUD_DEPTH + 5).setVisible(false);
     this.tipCard = new TipCard(
       this,
       () => this.tips.dismiss(this.time.now),
@@ -1338,6 +1472,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private refreshHud(): void {
     if (!this.topBar) return;
     this.topBar.update(topBarModel(this.state));
+    this.refreshBattleButton();
     if (this.tab === 'map') {
       this.eden?.refresh();
       // The per-second tick only lays the map out again when the frame it is laid out in has changed.
@@ -1487,6 +1622,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (!this.alive || run !== this.run) return; // the scene shut down (or restarted) while loading
       this.eden = new EdenView(this, this.edenHost());
       if (this.tab === 'map') this.enterMap();
+      this.selectPendingHex();
     } catch (err) {
       console.warn('[eden] the war table could not start', err);
     } finally {

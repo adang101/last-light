@@ -587,7 +587,7 @@ describe('hand-played missions wait at contact', () => {
       kind: 'capture',
       battleSeed: m.battleSeed,
       biome: 'vael_site',
-      missionType: 'hack_relay',
+      missionType: 'capture_node',
       mapSize: { width: 56, height: 56 },
       intel: 'full',
       marks: { objective: true, podCount: true, podDetail: true },
