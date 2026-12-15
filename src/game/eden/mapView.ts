@@ -4,8 +4,8 @@
  * is the screen rectangle left between the bars and panels. Zoom is clamped between a bit under "fit the
  * whole map" and a close-up; the pan keeps the map on screen.
  */
-import { HEX_W } from './art';
-import { FRAMES, hexToScreen, screenToHex } from './art';
+import { HEX_H, HEX_W, FRAMES, hexToScreen, screenToHex } from './art';
+import { hexKey, neighbours } from '../../shared/eden/hex';
 
 export interface Rect {
   x: number;
@@ -62,6 +62,36 @@ export function zoomLimits(bounds: Rect, vp: Rect): ZoomLimits {
   const fit = fitZoom(bounds, vp);
   const max = Math.min(HARD_MAX_ZOOM, Math.max(fit * MAX_ZOOM_OF_FIT, 1.1));
   return { min: Math.min(fit * MIN_ZOOM_OF_FIT, max), max };
+}
+
+/**
+ * The part of the map worth looking at on open: every revealed hex plus one ring of fog around them (the
+ * whole map when nothing is revealed). Zooming out still reaches the whole map (`zoomLimits`).
+ */
+export function openBounds(hexes: readonly { q: number; r: number; revealed: boolean }[]): Rect {
+  const seen = hexes.filter((h) => h.revealed);
+  if (seen.length === 0) return mapBounds(hexes);
+  const have = new Map(hexes.map((h) => [hexKey(h.q, h.r), h]));
+  const keep = new Map<string, { q: number; r: number }>();
+  for (const h of seen) {
+    keep.set(hexKey(h.q, h.r), h);
+    for (const n of neighbours(h)) {
+      const k = hexKey(n.q, n.r);
+      const real = have.get(k);
+      if (real) keep.set(k, real);
+    }
+  }
+  return mapBounds([...keep.values()]);
+}
+
+/** The camera a fresh open starts from: the revealed hexes and a ring of fog, centred and fitted. */
+export function openView(
+  hexes: readonly { q: number; r: number; revealed: boolean }[],
+  whole: Rect,
+  vp: Rect,
+): MapView {
+  const v = fitView(openBounds(hexes), vp);
+  return clampView(v, whole, vp, zoomLimits(whole, vp));
 }
 
 /** The map centred and fitted to the viewport. */
@@ -133,16 +163,38 @@ export function keepInView(view: MapView, vp: Rect, tx: number, ty: number, marg
   return dx === 0 && dy === 0 ? view : panBy(view, dx, dy);
 }
 
-/** The hex under a screen point, if it is on the map. */
+/** A model's body, in table px around its hex centre: how far up it reaches and how wide it is. */
+export const MODEL_REACH = 76;
+export const MODEL_HALF_W = 34;
+
+/**
+ * The hex under a screen point, if it is on the map. A tall model (`tall`) stands over the hex behind it, so
+ * a tap on its upper body belongs to the model: the hexes below the tapped one are checked first.
+ */
 export function pickHex(
   view: MapView,
   vp: Rect,
   sx: number,
   sy: number,
   has: (q: number, r: number) => boolean,
+  tall?: (q: number, r: number) => boolean,
 ): { q: number; r: number } | null {
   if (sx < vp.x || sx > vp.x + vp.w || sy < vp.y || sy > vp.y + vp.h) return null;
   const t = screenToTable(view, vp, sx, sy);
   const h = screenToHex(t.x, t.y);
+  if (tall) {
+    // the two hexes in the next row down, nearest first
+    const front = [
+      { q: h.q - 1, r: h.r + 1 },
+      { q: h.q, r: h.r + 1 },
+    ]
+      .map((c) => ({ c, p: hexToScreen(c.q, c.r) }))
+      .sort((a, b) => Math.abs(a.p.x - t.x) - Math.abs(b.p.x - t.x));
+    for (const { c, p } of front) {
+      if (!has(c.q, c.r) || !tall(c.q, c.r)) continue;
+      const dy = t.y - p.y;
+      if (Math.abs(t.x - p.x) <= MODEL_HALF_W && dy >= -MODEL_REACH && dy < -HEX_H / 2) return c;
+    }
+  }
   return has(h.q, h.r) ? h : null;
 }

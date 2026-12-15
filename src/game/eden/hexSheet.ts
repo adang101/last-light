@@ -184,7 +184,7 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
       actions.push({
         id: 'found',
         labelKey: 'ui.eden.action.found_first',
-        enabled: availability(state, foundAction, minute).enabled,
+        ...availability(state, foundAction, minute),
         primary: true,
         command: { kind: 'dispatch', action: foundAction },
       });
@@ -206,12 +206,13 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
     const limit = maxWorked(pops.get(owner.id) ?? 0);
     const on = owner.worked.includes(key);
     const act: ColonyAction = { type: 'work', settlementId: owner.id, hex: key, on: !on };
+    const can = availability(state, act, minute);
     actions.push({
       id: on ? 'unwork' : 'work',
       labelKey: on ? 'ui.eden.action.unwork' : 'ui.eden.action.work',
       vars: { worked: owner.worked.length, limit },
-      ...availability(state, act, minute),
-      primary: !on,
+      ...can,
+      primary: !on && can.enabled, // a disabled button is never drawn in the amber of a call to action
       command: { kind: 'dispatch', action: act },
     });
     if (!h.improvement && !jobAt(state, key)) {

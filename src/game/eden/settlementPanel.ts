@@ -144,13 +144,15 @@ function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
       value: t('ui.eden.hex.rate', { amount: y[id] }),
     });
   }
-  out.push({
-    kind: 'kv',
-    text: t('ui.eden.settlement.eaten'),
-    value: t('ui.eden.settlement.eaten_value', {
-      amount: pop * EDEN_RATIONS_PER_COLONIST_HOUR,
-    }),
-  });
+  if (pop > 0) {
+    out.push({
+      kind: 'kv',
+      text: t('ui.eden.settlement.eaten'),
+      value: t('ui.eden.settlement.eaten_value', {
+        amount: pop * EDEN_RATIONS_PER_COLONIST_HOUR,
+      }),
+    });
+  }
   out.push({
     kind: 'kv',
     text: t('ui.eden.settlement.crew'),

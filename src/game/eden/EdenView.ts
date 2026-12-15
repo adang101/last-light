@@ -21,13 +21,14 @@ import type { PanelAction } from '../colony/interaction';
 import { FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
 import type { EdenFrameName } from './art';
 import { ShuttleStrip } from './EdenHud';
-import { planMap } from './mapPlan';
+import { modelKey, planMap } from './mapPlan';
 import type { HexPlan } from './mapPlan';
 import {
   clampView,
   fitView,
   keepInView,
   mapBounds,
+  openView,
   panBy,
   pickHex,
   screenToTable,
@@ -92,6 +93,8 @@ export class EdenView {
   private shownFlag = false;
   private plans: HexPlan[] = [];
   private known = new Set<string>();
+  /** Hexes with a model standing on them (their tops reach over the hex behind). */
+  private tall = new Set<string>();
   private selected: string | null = null;
   private hover: string | null = null;
   private sheetSig = '';
@@ -159,6 +162,16 @@ export class EdenView {
       building,
     });
     this.known = new Set(this.plans.map((p) => p.key));
+    const centres = new Map(eden.settlements.map((x) => [hexKey(x.q, x.r), x.radius]));
+    this.tall = new Set(
+      eden.hexes
+        .filter(
+          (h) =>
+            h.revealed &&
+            modelKey(h, centres.get(hexKey(h.q, h.r)), building.has(hexKey(h.q, h.r))) !== null,
+        )
+        .map((h) => hexKey(h.q, h.r)),
+    );
     let changed = false;
     for (const plan of this.plans) {
       let node = this.nodes.get(plan.key);
@@ -272,7 +285,7 @@ export class EdenView {
     this.zone.input?.hitArea.setTo(0, 0, f.w, f.h);
     this.limits = zoomLimits(this.bounds, this.viewport);
     if (!this.fitted) {
-      this.view = fitView(this.bounds, this.viewport);
+      this.view = openView(this.host.state.eden.hexes, this.bounds, this.viewport);
       this.fitted = true;
     }
     this.setView(this.view);
@@ -284,7 +297,7 @@ export class EdenView {
     this.picker.relayout();
   }
 
-  /** Fit the whole map into the viewport (also bound to the first open and to a double tap). */
+  /** Fit the whole map into the viewport. */
   fit(): void {
     this.view = fitView(this.bounds, this.viewport);
     this.setView(this.view);
@@ -656,9 +669,7 @@ export class EdenView {
       return;
     }
     if (!p.isDown && !this.picker.isOpen) {
-      const h = pickHex(this.view, this.viewport, pos.x, pos.y, (q, r) =>
-        this.known.has(hexKey(q, r)),
-      );
+      const h = this.pick(pos.x, pos.y);
       const key = h ? hexKey(h.q, h.r) : null;
       if (key !== this.hover) {
         this.hover = key;
@@ -684,9 +695,20 @@ export class EdenView {
     this.tap(pos.x, pos.y);
   }
 
+  private pick(sx: number, sy: number): { q: number; r: number } | null {
+    return pickHex(
+      this.view,
+      this.viewport,
+      sx,
+      sy,
+      (q, r) => this.known.has(hexKey(q, r)),
+      (q, r) => this.tall.has(hexKey(q, r)),
+    );
+  }
+
   /** A tap on the table: select the hex under it, or clear the selection. */
   tap(sx: number, sy: number): void {
-    const h = pickHex(this.view, this.viewport, sx, sy, (q, r) => this.known.has(hexKey(q, r)));
+    const h = this.pick(sx, sy);
     this.select(h ? hexKey(h.q, h.r) : null);
   }
 

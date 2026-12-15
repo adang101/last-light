@@ -216,6 +216,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private readonly eventLog: ColonyEvent[] = [];
   private alive = false;
   private ready = false;
+  /** Bumped by every `create()`: an await that began in an earlier run must not touch this one. */
+  private run = 0;
   private loadingLabel?: Phaser.GameObjects.Text;
 
   // world
@@ -302,6 +304,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private eden?: EdenView;
   private edenLoading = false;
   private edenLoadingLabel?: Phaser.GameObjects.Text;
+  /** The colony cutaway was not redrawn while the Map tab was open; `setTab('colony')` catches it up. */
+  private colonyStale = false;
+  /** What the map layout was last computed for, so the per-second refresh lays out only on a change. */
+  private mapSig = '';
   private hiddenHandler = () => {
     if (document.visibilityState === 'hidden') void this.flush();
     else {
@@ -326,7 +332,55 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   // --- lifecycle ---------------------------------------------------------------------------------------
+  /**
+   * Phaser reuses one scene object across `scene.start`, so field initialisers run once: everything a run
+   * keeps (as opposed to what `buildWorld` and `buildHud` create) is put back here, at the start of every run.
+   */
+  private resetRun(): void {
+    this.run++;
+    this.eventLog.length = 0;
+    this.loadingLabel = undefined;
+    this.cellImages = [];
+    this.cellKeys = [];
+    this.roomViews = new Map();
+    this.actors = new Map();
+    this.ambientAt = -1000;
+    this.signsMini = false;
+    this.statuses = new Map();
+    this.lift = new LiftCar(0);
+    this.liftShaft = [];
+    this.liftRock = [];
+    this.liftSlab = [];
+    this.idleHomes = new Map();
+    this.lastTap = null;
+    this.tips = new TipEngine();
+    this.tipSelected = false;
+    this.view = { scrollX: 0, scrollY: 0, zoom: ZOOM_LEVELS[DEFAULT_ZOOM_INDEX] };
+    this.goal = { ...this.view };
+    this.viewport = { x: 0, y: 0, w: 1, h: 1 };
+    this.zoomIndex = DEFAULT_ZOOM_INDEX;
+    this.keys = {};
+    this.dragStart = null;
+    this.carry = null;
+    this.dragging = false;
+    this.pinching = false;
+    this.pinchStartDist = 1;
+    this.wheelAcc = 0;
+    this.selection = null;
+    this.mode = { kind: 'browse' };
+    this.spotCache = null;
+    this.spotNotes = [];
+    this.speed = 1;
+    this.tab = 'colony';
+    this.eden = undefined;
+    this.edenLoading = false;
+    this.edenLoadingLabel = undefined;
+    this.colonyStale = false;
+    this.mapSig = '';
+  }
+
   create(): void {
+    this.resetRun();
     setupCamera(this);
     this.alive = true;
     this.ready = false;
@@ -346,6 +400,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   private async start(): Promise<void> {
+    const run = this.run;
     this.backend = (this.registry.get(BACKEND_KEY) as Backend | undefined) ?? createBackend();
     const setup = createColonyClock(location.search, import.meta.env.DEV);
     this.speed = setup.speed;
@@ -365,7 +420,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         console.warn('[colony] could not reach the server', err);
         this.loadingLabel?.setText(t('ui.colony.sync.need_connection'));
         await new Promise((r) => setTimeout(r, 3000));
-        if (!this.alive) return;
+        if (!this.alive || run !== this.run) return;
       }
     }
     // ?colonySpeed (dev) is a throwaway run on its own clock; otherwise the server clock rules.
@@ -374,7 +429,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const source = await chooseColonyArt({ webgl, search: location.search });
     await loadColonyArt(this, DPR, source);
     this.makeUiTextures();
-    if (!this.alive) return;
+    if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();
     this.loadingLabel = undefined;
     this.buildWorld();
@@ -478,6 +533,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.actors.clear();
     this.cellImages = [];
     this.cellKeys = [];
+    // the war table dies with the scene's display list: drop it (a loadEden still awaiting finds `run` moved on)
+    this.eden = undefined;
+    this.edenLoading = false;
+    this.edenLoadingLabel = undefined;
+    this.tab = 'colony';
     if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__colony;
   }
 
@@ -1210,13 +1270,21 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Bring every drawn thing up to date with the colony state. */
   private sync(first: boolean): void {
+    // While the Map tab is open nobody sees the cutaway: it is caught up when the Colony tab returns.
+    if (this.tab === 'map' && !first) this.colonyStale = true;
+    else this.syncColony();
+    this.refreshHud();
+    if (first) this.layout();
+  }
+
+  /** Redraw the colony cutaway from the state. */
+  private syncColony(): void {
+    this.colonyStale = false;
     this.statuses = roomStatuses(this.state);
     this.syncCells();
     this.syncRooms();
     this.syncActors();
     this.drawFx();
-    this.refreshHud();
-    if (first) this.layout();
   }
 
   // --- hud ---------------------------------------------------------------------------------------------
@@ -1224,7 +1292,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.topBar = new TopBar(
       this,
       () => this.scene.start('Title'),
-      () => this.people.openRoster(),
+      () => {
+        if (this.tab === 'colony') this.people.openRoster(); // colony-only: nothing opens over the map
+      },
     );
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
     this.panel = new DetailPanel(this, () => this.select(null));
@@ -1270,7 +1340,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.topBar.update(topBarModel(this.state));
     if (this.tab === 'map') {
       this.eden?.refresh();
-      this.layoutBars();
+      // The per-second tick only lays the map out again when the frame it is laid out in has changed.
+      const { w, h } = viewSize(this);
+      const sig = `${w}|${h}|${this.topBar.layout(w)}|${this.panelMode()}`;
+      if (sig !== this.mapSig) this.layoutBars();
       return;
     }
     this.cluster.update(this.state); // M2d build half
@@ -1340,6 +1413,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const top = this.topBar.layout(w);
     this.tabBar.layout(w, h);
     if (this.tab === 'map') {
+      this.mapSig = `${w}|${h}|${top}|${this.panelMode()}`;
       this.layoutMap(w, h, top);
       return;
     }
@@ -1404,17 +1478,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Bake or load Eden's art and build the table. Safe to call twice. */
   private async loadEden(): Promise<void> {
     if (this.eden || this.edenLoading || !this.alive) return;
+    const run = this.run;
     this.edenLoading = true;
     try {
       const webgl = this.game.renderer.type === Phaser.WEBGL;
       const source = await chooseEdenArt({ webgl, search: location.search });
       await loadEdenArt(this, DPR, source);
-      if (!this.alive) return;
+      if (!this.alive || run !== this.run) return; // the scene shut down (or restarted) while loading
       this.eden = new EdenView(this, this.edenHost());
       if (this.tab === 'map') this.enterMap();
     } catch (err) {
       console.warn('[eden] the war table could not start', err);
-      this.edenLoading = false;
+    } finally {
+      if (run === this.run) this.edenLoading = false;
     }
   }
 
@@ -1425,7 +1501,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.tab = tab;
     this.tabBar.setActive(tab);
     if (tab === 'map') {
-      this.closeOverlays();
+      this.closeColonyUi();
       this.world.setVisible(false);
       this.zone.disableInteractive();
       this.cluster.setVisible(false);
@@ -1454,9 +1530,27 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.edenLoadingLabel?.setVisible(false);
       this.world.setVisible(true);
       this.zone.setInteractive();
+      if (this.colonyStale) this.syncColony(); // the cutaway was not redrawn while the map was open
       this.updatePanelRows();
     }
+    this.mapSig = '';
     this.layoutBars();
+  }
+
+  /**
+   * Close every colony sheet and mode: report, roster and lists, selection and its panel, assign and place
+   * modes, the build menu. Returns true when something was open.
+   */
+  private closeColonyUi(): boolean {
+    const open =
+      this.report.isOpen ||
+      this.people.isOpen ||
+      this.selection !== null ||
+      this.mode.kind !== 'browse' ||
+      this.buildMenu.open;
+    if (this.report.isOpen) this.report.close();
+    this.closeOverlays();
+    return open;
   }
 
   private enterMap(): void {
@@ -1499,6 +1593,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       >;
       kb.on('keydown', (e: KeyboardEvent) => {
         if (e.code === 'Escape' && this.tab === 'map') {
+          if (this.closeColonyUi()) return;
           if (!this.eden?.escape()) this.setTab('colony');
           return;
         }
@@ -1526,7 +1621,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         }
       });
     }
-    this.input.addPointer(1);
+    if (this.input.manager.pointersTotal < 3) this.input.addPointer(1); // the manager outlives a restart
     this.zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.tab !== 'colony') return;
       if (this.twoFingersDown()) {

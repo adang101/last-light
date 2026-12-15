@@ -7,6 +7,7 @@ import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
+import { stripNeedsLayout } from './shuttleStrip';
 import type { StripModel } from './shuttleStrip';
 
 const PAD = 8;
@@ -27,6 +28,9 @@ const makeText = (
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
     .setResolution(DPR);
+
+const stripUnchanged = (a: StripModel | null, b: StripModel): boolean =>
+  a !== null && a.countdown === b.countdown && !stripNeedsLayout(a, b) && a.due === b.due;
 
 export class ShuttleStrip {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
@@ -66,17 +70,10 @@ export class ShuttleStrip {
   update(model: StripModel): boolean {
     const old = this.model;
     this.model = model;
-    if (
-      old &&
-      old.countdown === model.countdown &&
-      old.manifest === model.manifest &&
-      old.cargo === model.cargo &&
-      old.last === model.last &&
-      old.due === model.due
-    ) {
-      return false;
-    }
+    if (stripUnchanged(old, model)) return false;
     this.countdown.setText(model.countdown).setColor(model.due ? COLORS.amberCss : COLORS.text);
+    // only the countdown ticked: its line keeps its height, so nothing needs placing again
+    if (old && !stripNeedsLayout(old, model)) return false;
     this.manifest.setText(model.manifest);
     this.cargo.setText(model.cargo);
     this.last.setText(model.last ?? '').setVisible(this.bg.visible && model.last !== null);

@@ -8,18 +8,14 @@ import {
   IMPROVE_FAST_SKILL,
   IMPROVE_FAST_SPEED,
   SHUTTLE_PERIOD_MINUTES,
-  SHUTTLE_RESERVE_HOURS,
   STOCKPILE_CAP,
 } from '../../data/eden/balance';
 import { STEP_MINUTES } from '../../data/colony/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { autoAssignColonists } from '../colony/autoassign';
-import { storageCap } from '../colony/core';
-import { RESOURCE_IDS } from '../colony/types';
-import type { ColonyEvent, ColonyState, ResourceId, Settlement } from '../colony/types';
+import type { ColonyEvent, ColonyState, Settlement } from '../colony/types';
 import {
   borderRadiusFor,
-  housingOf,
   isWorkable,
   maxWorked,
   revealAll,
@@ -28,9 +24,7 @@ import {
 } from './rules';
 import type { HexIndex } from './rules';
 import { nextShuttleRun } from './generate';
-import { rollRun } from './shuttle';
-
-const SHIPPED: readonly ResourceId[] = RESOURCE_IDS.filter((r) => r !== 'cryo');
+import { planShuttleRun, rollRun } from './shuttle';
 
 /** Drop worked hexes that can no longer be worked, then the newest ones beyond the limit. */
 export function trimWorked(
@@ -80,63 +74,33 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   shuttle.nextRun = nextShuttleRun(now);
   if (rollRun(s, now) !== 'clear') return false;
 
+  const plan = planShuttleRun(s);
   const byId = new Map(s.colonists.map((c) => [c.id, c]));
-  const up: string[] = [];
-  for (const id of shuttle.up) {
-    const c = byId.get(id);
-    if (c && c.settlementId !== null) {
-      c.settlementId = null;
-      c.roomId = null;
-      up.push(id);
-    }
+  for (const id of plan.up) {
+    const c = byId.get(id)!;
+    c.settlementId = null;
+    c.roomId = null;
   }
   shuttle.up = [];
-
-  const pops = settlementPops(s.colonists);
-  const down: string[] = [];
-  const stay: string[] = [];
-  for (const id of shuttle.down) {
-    const c = byId.get(id);
-    const target = eden.settlements.find((x) => x.id === shuttle.bound[id]);
-    if (!c || c.settlementId !== null || !target) {
-      delete shuttle.bound[id]; // cannot happen through actions; never leave a dead entry
-      continue;
-    }
-    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
-      stay.push(id); // housing is full: waits for the next run
-      continue;
-    }
-    c.settlementId = target.id;
+  for (const id of plan.dead) delete shuttle.bound[id]; // cannot happen through actions; never leave a dead entry
+  for (const id of plan.down) {
+    const c = byId.get(id)!;
+    c.settlementId = shuttle.bound[id]!;
     c.roomId = null;
-    pops.set(target.id, (pops.get(target.id) ?? 0) + 1);
     delete shuttle.bound[id];
-    down.push(id);
   }
-  shuttle.down = stay;
+  shuttle.down = plan.stay;
 
   // Back aboard: seat the returning colonists at free ship workstations (deterministic, no rng).
-  if (up.length > 0) autoAssignColonists(s, new Set(up));
+  if (plan.up.length > 0) autoAssignColonists(s, new Set(plan.up));
 
   // Each settlement keeps a Rations reserve of its own upkeep for a few hours; only the rest is shipped.
-  const livePops = settlementPops(s.colonists);
-  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 } as Record<ResourceId, number>;
-  for (const settlement of eden.settlements) {
-    for (const resource of SHIPPED) {
-      const reserve =
-        resource === 'rations'
-          ? (livePops.get(settlement.id) ?? 0) *
-            SHUTTLE_RESERVE_HOURS *
-            EDEN_RATIONS_PER_COLONIST_HOUR
-          : 0;
-      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
-      const space = Math.max(0, storageCap(s.rooms, resource) - s.resources[resource]);
-      const take = Math.min(whole, space);
-      if (take < 1) continue;
-      s.resources[resource] += take;
-      settlement.stockpile[resource] -= take; // the fractional rest (and any excess over the cap) stays
-      delivered[resource] += take;
-    }
+  for (const take of plan.takes) {
+    const settlement = eden.settlements.find((x) => x.id === take.settlementId)!;
+    s.resources[take.resource] += take.amount;
+    settlement.stockpile[take.resource] -= take.amount; // the fractional rest (and any excess over the cap) stays
   }
+  const { delivered, up, down } = plan;
   events.push({ type: 'shuttle_run', minute: now, delivered, down, up });
   return up.length > 0 || down.length > 0;
 }

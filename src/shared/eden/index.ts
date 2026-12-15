@@ -3,8 +3,8 @@ export { generateEden, nextShuttleRun } from './generate';
 export { stepEden } from './sim';
 export { performEden, isEdenAction, EDEN_ACTION_TYPES } from './actions';
 export type { EdenAction } from './actions';
-export { rollRun } from './shuttle';
-export type { RunOutcome } from './shuttle';
+export { planShuttleRun, rollRun } from './shuttle';
+export type { RunOutcome, ShuttlePlan } from './shuttle';
 export {
   borderRadiusFor,
   edenIndex,

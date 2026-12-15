@@ -978,9 +978,61 @@ function rollRun(state, minute) {
   void [state, minute];
   return "clear";
 }
+var SHIPPED = RESOURCE_IDS.filter((r) => r !== "cryo");
+function planShuttleRun(state) {
+  const eden = state.eden;
+  const shuttle = eden.shuttle;
+  const home = new Map(state.colonists.map((c) => [c.id, c.settlementId]));
+  const up = [];
+  for (const id of shuttle.up) {
+    if (home.get(id) != null) {
+      home.set(id, null);
+      up.push(id);
+    }
+  }
+  const popsOf = () => {
+    const pops2 = /* @__PURE__ */ new Map();
+    for (const sid of home.values()) if (sid !== null) pops2.set(sid, (pops2.get(sid) ?? 0) + 1);
+    return pops2;
+  };
+  const pops = popsOf();
+  const down = [];
+  const stay = [];
+  const dead = [];
+  for (const id of shuttle.down) {
+    const target = eden.settlements.find((x) => x.id === shuttle.bound[id]);
+    if (!home.has(id) || home.get(id) !== null || !target) {
+      dead.push(id);
+      continue;
+    }
+    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
+      stay.push(id);
+      continue;
+    }
+    home.set(id, target.id);
+    pops.set(target.id, (pops.get(target.id) ?? 0) + 1);
+    down.push(id);
+  }
+  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
+  const takes = [];
+  for (const settlement of eden.settlements) {
+    for (const resource of SHIPPED) {
+      const reserve = resource === "rations" ? (pops.get(settlement.id) ?? 0) * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR : 0;
+      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
+      const space = Math.max(
+        0,
+        storageCap(state.rooms, resource) - state.resources[resource] - delivered[resource]
+      );
+      const amount = Math.min(whole, space);
+      if (amount < 1) continue;
+      takes.push({ settlementId: settlement.id, resource, amount });
+      delivered[resource] += amount;
+    }
+  }
+  return { up, down, stay, dead, takes, delivered };
+}
 
 // src/shared/eden/sim.ts
-var SHIPPED = RESOURCE_IDS.filter((r) => r !== "cryo");
 function trimWorked(s, index, settlement, pop) {
   settlement.worked = settlement.worked.filter((key) => isWorkable(s.eden, index, settlement, key));
   const limit = maxWorked(pop);
@@ -1012,53 +1064,29 @@ function flyShuttle(s, now, events) {
   const shuttle = eden.shuttle;
   shuttle.nextRun = nextShuttleRun(now);
   if (rollRun(s, now) !== "clear") return false;
+  const plan = planShuttleRun(s);
   const byId2 = new Map(s.colonists.map((c) => [c.id, c]));
-  const up = [];
-  for (const id of shuttle.up) {
+  for (const id of plan.up) {
     const c = byId2.get(id);
-    if (c && c.settlementId !== null) {
-      c.settlementId = null;
-      c.roomId = null;
-      up.push(id);
-    }
+    c.settlementId = null;
+    c.roomId = null;
   }
   shuttle.up = [];
-  const pops = settlementPops(s.colonists);
-  const down = [];
-  const stay = [];
-  for (const id of shuttle.down) {
+  for (const id of plan.dead) delete shuttle.bound[id];
+  for (const id of plan.down) {
     const c = byId2.get(id);
-    const target = eden.settlements.find((x) => x.id === shuttle.bound[id]);
-    if (!c || c.settlementId !== null || !target) {
-      delete shuttle.bound[id];
-      continue;
-    }
-    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
-      stay.push(id);
-      continue;
-    }
-    c.settlementId = target.id;
+    c.settlementId = shuttle.bound[id];
     c.roomId = null;
-    pops.set(target.id, (pops.get(target.id) ?? 0) + 1);
     delete shuttle.bound[id];
-    down.push(id);
   }
-  shuttle.down = stay;
-  if (up.length > 0) autoAssignColonists(s, new Set(up));
-  const livePops = settlementPops(s.colonists);
-  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
-  for (const settlement of eden.settlements) {
-    for (const resource of SHIPPED) {
-      const reserve = resource === "rations" ? (livePops.get(settlement.id) ?? 0) * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR : 0;
-      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
-      const space = Math.max(0, storageCap(s.rooms, resource) - s.resources[resource]);
-      const take = Math.min(whole, space);
-      if (take < 1) continue;
-      s.resources[resource] += take;
-      settlement.stockpile[resource] -= take;
-      delivered[resource] += take;
-    }
+  shuttle.down = plan.stay;
+  if (plan.up.length > 0) autoAssignColonists(s, new Set(plan.up));
+  for (const take of plan.takes) {
+    const settlement = eden.settlements.find((x) => x.id === take.settlementId);
+    s.resources[take.resource] += take.amount;
+    settlement.stockpile[take.resource] -= take.amount;
   }
+  const { delivered, up, down } = plan;
   events.push({ type: "shuttle_run", minute: now, delivered, down, up });
   return up.length > 0 || down.length > 0;
 }

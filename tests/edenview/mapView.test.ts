@@ -6,7 +6,11 @@ import {
   fitView,
   fitZoom,
   keepInView,
+  MODEL_HALF_W,
+  MODEL_REACH,
   mapBounds,
+  openBounds,
+  openView,
   panBy,
   pickHex,
   screenToTable,
@@ -16,7 +20,7 @@ import {
   zoomLimits,
 } from '../../src/game/eden/mapView';
 import { generateEden } from '../../src/shared/eden/generate';
-import { hexKey } from '../../src/shared/eden/hex';
+import { hexKey, neighbours } from '../../src/shared/eden/hex';
 
 const hexes = generateEden(2, 0).hexes;
 const bounds = mapBounds(hexes);
@@ -120,5 +124,62 @@ describe('war table camera', () => {
     const s = tableToScreen(moved, desk, 2000, 0);
     expect(s.x).toBeLessThanOrEqual(desk.x + desk.w);
     expect(s.x).toBeGreaterThanOrEqual(desk.x);
+  });
+
+  it('opens on the revealed hexes plus one ring of fog, not the whole map', () => {
+    const open = openBounds(hexes);
+    expect(open.w).toBeLessThan(bounds.w);
+    expect(open.h).toBeLessThan(bounds.h);
+    // every revealed hex and every hex touching one is inside the open bounds
+    const keep = new Set<string>();
+    for (const h of hexes.filter((x) => x.revealed)) {
+      keep.add(hexKey(h.q, h.r));
+      for (const n of neighbours(h)) keep.add(hexKey(n.q, n.r));
+    }
+    const T = FRAMES.tile;
+    for (const h of hexes) {
+      if (!keep.has(hexKey(h.q, h.r))) continue;
+      const p = hexToScreen(h.q, h.r);
+      expect(p.x - T.anchor.x).toBeGreaterThanOrEqual(open.x - 1e-6);
+      expect(p.x + T.w - T.anchor.x).toBeLessThanOrEqual(open.x + open.w + 1e-6);
+      expect(p.y - T.anchor.y).toBeGreaterThanOrEqual(open.y - 1e-6);
+      expect(p.y + T.h - T.anchor.y).toBeLessThanOrEqual(open.y + open.h + 1e-6);
+    }
+    // nothing revealed: the whole map
+    expect(openBounds(hexes.map((h) => ({ ...h, revealed: false })))).toEqual(bounds);
+  });
+
+  it('the open view is larger than the whole-map fit, and zooming out still reaches the whole map', () => {
+    const v = openView(hexes, bounds, phone);
+    expect(v.zoom).toBeGreaterThan(fitZoom(bounds, phone));
+    const lim = zoomLimits(bounds, phone);
+    expect(v.zoom).toBeGreaterThanOrEqual(lim.min);
+    expect(v.zoom).toBeLessThanOrEqual(lim.max);
+    expect(lim.min).toBeLessThan(fitZoom(bounds, phone)); // the whole map is still in reach
+    const out = clampView({ ...v, zoom: 0.001 }, bounds, phone, lim);
+    expect(bounds.w * out.zoom).toBeLessThanOrEqual(phone.w);
+  });
+
+  it('prefers the front hex when a tap lands on the top of a tall model standing over the hex behind', () => {
+    const v = { zoom: 1, cx: 0, cy: 0 };
+    const vp = { x: -500, y: -500, w: 1000, h: 1000 };
+    const all = () => true;
+    const front = { q: 0, r: 1 };
+    const fp = hexToScreen(front.q, front.r);
+    const tall = (q: number, r: number) => q === front.q && r === front.r;
+    // a tap on the model's upper body: over the hex behind it (0,0)/(1,0), but above the model's own hex
+    const on = tableToScreen(v, vp, fp.x, fp.y - 62);
+    expect(pickHex(v, vp, on.x, on.y, all)).not.toEqual(front); // without a model it is the hex behind
+    expect(pickHex(v, vp, on.x, on.y, all, tall)).toEqual(front);
+    // too high above the model, or off to the side: the hex that was tapped
+    const high = tableToScreen(v, vp, fp.x, fp.y - MODEL_REACH - 12);
+    expect(pickHex(v, vp, high.x, high.y, all, tall)).not.toEqual(front);
+    const wide = tableToScreen(v, vp, fp.x + MODEL_HALF_W + 8, fp.y - 62);
+    expect(pickHex(v, vp, wide.x, wide.y, all, tall)).not.toEqual(front);
+    // a front hex that is not on the map is never picked
+    expect(pickHex(v, vp, on.x, on.y, (q, r) => !(q === 0 && r === 1), tall)).not.toEqual(front);
+    // the front hex's own tile is still the front hex
+    const own = tableToScreen(v, vp, fp.x, fp.y);
+    expect(pickHex(v, vp, own.x, own.y, all, tall)).toEqual(front);
   });
 });

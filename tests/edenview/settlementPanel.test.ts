@@ -24,6 +24,15 @@ const row = (m: ReturnType<typeof settlementPanelModel>, text: string) =>
 const aid = (m: ReturnType<typeof settlementPanelModel>) => m!.actions.map((a) => a.id);
 
 describe('settlement panel rows', () => {
+  it('has no Rations eaten line for an empty settlement', () => {
+    const { s, id } = colony(0);
+    expect(row(settlementPanelModel(s, id, 0), t('ui.eden.settlement.eaten'))).toBeUndefined();
+    const fed = colony(3);
+    expect(
+      row(settlementPanelModel(fed.s, fed.id, 0), t('ui.eden.settlement.eaten')),
+    ).toBeDefined();
+  });
+
   it('returns null for an unknown settlement', () => {
     expect(settlementPanelModel(colony().s, 's99', 0)).toBeNull();
   });

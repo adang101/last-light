@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FOUND_COST_ALLOYS } from '../../src/data/eden/balance';
 import { buildBlockedReason, buildOptions, hexSheetModel } from '../../src/game/eden/hexSheet';
+import { availability } from '../../src/game/eden/sheetModel';
 import { t } from '../../src/i18n';
 import { cloneState } from '../../src/shared/colony';
 import type { ColonyState } from '../../src/shared/colony';
@@ -34,6 +35,15 @@ describe('hex sheet before any settlement', () => {
     expect(found.enabled).toBe(true);
     expect(found.command).toEqual({ kind: 'dispatch', action: { type: 'found', q: 0, r: 0 } });
     expect(m.rows.some((r) => r.text === t('ui.eden.action.found_first_free'))).toBe(true);
+  });
+
+  it("takes the first base's state straight from the rules (a refusal would carry its reason)", () => {
+    const s = uniformColony(1, 0);
+    const found = action(hexSheetModel(s, '0,0', 0), 'found');
+    expect(found.enabled).toBe(true);
+    expect(found.reasonKey).toBeUndefined();
+    // the same availability the other found button uses, so a refusal could never be mute
+    expect(found).toMatchObject(availability(s, { type: 'found', q: 0, r: 0 }, 0));
   });
 
   it("refuses a flag anywhere else, with the rule's reason", () => {
@@ -126,6 +136,8 @@ describe('work action', () => {
     const empty = colony(0).s;
     const none = action(hexSheetModel(empty, FLATS, empty.minute), 'work');
     expect(none.enabled).toBe(false);
+    expect(none.primary).toBe(false); // a disabled button is drawn plain, never in the call-to-action amber
+    expect(action(hexSheetModel(colony(2).s, FLATS, 0), 'work').primary).toBe(true);
     expect(none.reasonKey).toBe('colony.error.eden_work_limit');
     const { s, id } = colony(2);
     const full = must(s, { type: 'work', settlementId: id, hex: FLATS, on: true });

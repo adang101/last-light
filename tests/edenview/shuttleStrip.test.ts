@@ -5,8 +5,10 @@ import {
   secondsToRun,
   shuttleCargo,
   stripModel,
+  stripNeedsLayout,
 } from '../../src/game/eden/shuttleStrip';
 import { t } from '../../src/i18n';
+import { planShuttleRun } from '../../src/shared/eden/shuttle';
 import { simulate } from '../../src/shared/colony';
 import type { ColonyEvent, ColonyState } from '../../src/shared/colony';
 import { founded, must, settle, stepTo } from '../eden/helpers';
@@ -63,6 +65,19 @@ describe('the countdown', () => {
   });
 });
 
+describe('the strip lays out again only when its shape can change', () => {
+  it('a ticking countdown never needs a layout; a new manifest, cargo or last run does', () => {
+    const { s } = founded(1, 100);
+    const a = stripModel(s, 100 * MIN, null);
+    const b = stripModel(s, 100 * MIN + 1000, null);
+    expect(b.countdown).not.toBe(a.countdown);
+    expect(stripNeedsLayout(a, b)).toBe(false);
+    expect(stripNeedsLayout(a, { ...a, cargo: 'x' })).toBe(true);
+    expect(stripNeedsLayout(a, { ...a, manifest: 'x' })).toBe(true);
+    expect(stripNeedsLayout(a, { ...a, last: 'x' })).toBe(true);
+  });
+});
+
 describe('what the run carries', () => {
   it('counts the queued colonists down and up', () => {
     const { s, id } = founded(1, 100);
@@ -100,6 +115,40 @@ describe('what the run carries', () => {
     expect(run?.type === 'shuttle_run' && run.delivered.rations).toBeGreaterThanOrEqual(
       cargo.rations - 1,
     );
+  });
+
+  it('counts the reserve on the population after the queued colonists land', () => {
+    const { s, id } = founded(1, 179);
+    settle(s, id, 2);
+    s.eden.settlements[0]!.stockpile.rations = 100;
+    s.resources.rations = 0;
+    const aboard = s.colonists
+      .filter((c) => c.settlementId === null && !c.building)
+      .slice(0, 4)
+      .map((c) => c.id);
+    const q = must(s, { type: 'sendDown', colonistIds: aboard, settlementId: id }, 179);
+    q.eden.settlements[0]!.stockpile.rations = 100;
+    q.resources.rations = 0;
+    const preview = shuttleCargo(q);
+    const plan = planShuttleRun(q);
+    expect(plan.down.length).toBeGreaterThan(0);
+    const pop = 2 + plan.down.length;
+    expect(preview.rations).toBe(100 - pop * 6);
+    const run = simulate(q, 180).events.find((e) => e.type === 'shuttle_run');
+    expect(run?.type === 'shuttle_run' && run.delivered).toEqual(preview);
+  });
+
+  it('previews no fraction the run will not ship: the ship holds 999.4 of 1000', () => {
+    const { s, id } = founded(1, 179);
+    settle(s, id, 2);
+    s.eden.settlements[0]!.stockpile.alloys = 50;
+    s.resources.alloys = 999.4;
+    const preview = shuttleCargo(s);
+    expect(preview.alloys).toBe(0);
+    expect(Number.isInteger(preview.alloys)).toBe(true);
+    const run = simulate(s, 180).events.find((e) => e.type === 'shuttle_run');
+    expect(run?.type === 'shuttle_run' && run.delivered.alloys).toBe(0);
+    expect(stripModel(s, 179 * MIN, null).cargo).toBe(t('ui.eden.shuttle.cargo_none'));
   });
 
   it('is limited by the room left in the ship stores', () => {
