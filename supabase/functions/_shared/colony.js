@@ -1577,6 +1577,15 @@ function promotedRank(current, xp) {
   return RANK_LEVEL[earned] > RANK_LEVEL[current] ? earned : current;
 }
 
+// src/shared/missions/timeout.ts
+function timeoutResolveAt(m) {
+  if (m.contactAt === null) return null;
+  return Math.max(
+    m.contactAt + MANUAL_WAIT_MINUTES + 1,
+    m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR)
+  );
+}
+
 // src/shared/missions/plan.ts
 function garrisonOf(s, kind, hexKey2) {
   const h = hexAt(edenIndex(s.eden), hexKey2);
@@ -1605,8 +1614,26 @@ function oddsFor(s, m, intel, minute) {
   });
   return { ...odds, strength, garrison };
 }
-function briefingOdds(s, m, minute) {
-  return oddsFor(s, m, intelOf(s, m.hex, minute), minute);
+function briefingOdds(s, m, minute, at = {}) {
+  return oddsFor(s, m, intelOf(s, m.hex, at.intelAt ?? minute), at.rollAt ?? minute);
+}
+function fieldOdds(s, m, minute) {
+  if (m.result) return null;
+  const intel = m.status === "outbound" ? intelOf(s, m.hex, m.arriveAt) : m.intel;
+  const manual = m.mode === "manual" && m.status !== "working";
+  let rollAt = minute;
+  if (m.status === "working" && m.completeAt !== null) rollAt = m.completeAt;
+  else if (m.status === "in_battle" && m.openedAt !== null)
+    rollAt = m.openedAt + BATTLE_MAX_MINUTES;
+  else if (m.status === "awaiting_battle") rollAt = timeoutResolveAt(m) ?? minute;
+  else if (m.status === "outbound" && m.completeAt !== null) rollAt = m.completeAt;
+  else if (m.status === "outbound")
+    rollAt = timeoutResolveAt({ kind: m.kind, contactAt: m.arriveAt }) ?? minute;
+  const doctrine = manual ? "cautious" : m.doctrine;
+  return {
+    odds: oddsFor(s, { ...m, doctrine }, intel, Math.max(minute, rollAt)),
+    ifLeftAlone: manual
+  };
 }
 
 // src/shared/missions/resolve.ts
@@ -1823,7 +1850,7 @@ function stepMissions(s, now, events) {
       if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
         m.status = "working";
         m.doctrine = "cautious";
-        m.completeAt = m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR);
+        m.completeAt = timeoutResolveAt(m);
       }
     } else if (m.status === "in_battle") {
       if (m.openedAt === null) continue;
@@ -2240,9 +2267,10 @@ function hexTravelMinutes(h) {
   const base = TERRAIN_TRAVEL_MINUTES[h.terrain];
   return h.improvement === "road" ? Math.ceil(base / ROAD_SPEEDUP) : base;
 }
-function groundMinutes(index, from, to) {
+function groundRoute(index, from, to) {
+  const path = [{ q: from.q, r: from.r }];
+  const costs = [];
   let cur = from;
-  let total = 0;
   while (hexDistance(cur, to) > 0) {
     const d = hexDistance(cur, to);
     let best;
@@ -2256,14 +2284,18 @@ function groundMinutes(index, from, to) {
       if (!best || cost < best.cost) best = { at: n, cost };
     }
     if (best) {
-      total += best.cost;
+      costs.push(best.cost);
       cur = best.at;
     } else {
-      total += TERRAIN_TRAVEL_MINUTES.flats;
+      costs.push(TERRAIN_TRAVEL_MINUTES.flats);
       cur = fallback;
     }
+    path.push({ q: cur.q, r: cur.r });
   }
-  return total;
+  return { path, costs, minutes: costs.reduce((n, c) => n + c, 0) };
+}
+function groundMinutes(index, from, to) {
+  return groundRoute(index, from, to).minutes;
 }
 function departureFor(s, target, minute) {
   const eden = s.eden;
@@ -2433,6 +2465,7 @@ function launch(s, a) {
     soldierIds: squad.map((c) => c.id),
     supportId: a.supportId ?? null,
     originId: dep.originId,
+    origin: { q: dep.origin.q, r: dep.origin.r },
     launchedAt: s.minute,
     departAt: dep.departAt,
     arriveAt,
@@ -3241,11 +3274,13 @@ export {
   edenIndex,
   emberRationsShort,
   farmsFirst,
+  fieldOdds,
   fullRatePerHour,
   garrisonOf,
   generateColonists,
   generateEden,
   groundMinutes,
+  groundRoute,
   heldKeys,
   hexAt,
   hexDistance,
@@ -3297,6 +3332,7 @@ export {
   storageCap,
   summarizeRow,
   terrainYield,
+  timeoutResolveAt,
   upgradeCost,
   workerContribution
 };

@@ -20,7 +20,7 @@ import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
 import { ASSAULT_FEATURES, CAPTURE_FEATURES } from '../../data/missions/balance';
-import { defaultDraft, launchAvailability } from '../squads/briefingModel';
+import { hexLaunchGate } from '../squads/briefingModel';
 import { MISSION_KINDS } from '../../shared/colony';
 import type { MissionKind } from '../../shared/colony';
 import { heldKeys } from '../../shared/eden/rules';
@@ -237,7 +237,9 @@ export function missionKindsFor(state: ColonyState, h: EdenHex, key: string): Mi
 
 /**
  * Mission actions of a hex (M3c): Open mission when a squad is on it, else one action per kind the hex could take,
- * each judged by the rules with the squad a launch would start from (the strongest ready soldiers). A refusal says why.
+ * each judged by the rules for the target, the hex and the squad limit only (who goes is the briefing's business, so
+ * a wounded soldier or two does not close the action). A refusal says why. They are offered before any settlement
+ * stands: the shuttle drops a squad on the hex.
  */
 function missionActions(
   state: ColonyState,
@@ -245,7 +247,6 @@ function missionActions(
   key: string,
   minute: number,
 ): SheetAction[] {
-  if (state.eden.settlements.length === 0) return [];
   const here = state.missions.find((m) => m.hex === key);
   if (here) {
     return [
@@ -259,15 +260,12 @@ function missionActions(
       },
     ];
   }
-  return missionKindsFor(state, h, key).map((kind): SheetAction => {
-    const draft = defaultDraft(state, kind, minute);
-    return {
-      id: `mission_${kind}`,
-      labelKey: `ui.squads.action.send_${kind}`,
-      ...launchAvailability(state, kind, key, draft, minute),
-      command: { kind: 'brief', hex: key, missionKind: kind },
-    };
-  });
+  return missionKindsFor(state, h, key).map((kind): SheetAction => ({
+    id: `mission_${kind}`,
+    labelKey: `ui.squads.action.send_${kind}`,
+    ...hexLaunchGate(state, kind, key, minute),
+    command: { kind: 'brief', hex: key, missionKind: kind },
+  }));
 }
 
 function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number): SheetAction[] {
@@ -297,7 +295,7 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
         command: { kind: 'dispatch', action: foundAction },
       });
     }
-    return actions;
+    return [...actions, ...missionActions(state, h, key, minute)];
   }
 
   const owner = builderOf(state, h, minute);

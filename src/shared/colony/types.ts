@@ -149,6 +149,8 @@ export interface Mission {
   supportId: string | null;
   /** The settlement the squad departs from and returns to; null: the landing hex, by the shuttle. */
   originId: string | null;
+  /** The hex the dropship sets the squad down on (a settlement centre, a Landing Pad or the landing hex). */
+  origin: { q: number; r: number };
   launchedAt: number;
   departAt: number;
   arriveAt: number;

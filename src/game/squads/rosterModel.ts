@@ -16,6 +16,7 @@ import { isWounded, soldierStrength } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import type { ClassId, RankId } from '../../shared/types';
 import { t } from '../../i18n';
+import { placeLabel } from './squadText';
 
 export type SoldierStatus = 'ready' | 'wounded' | 'on_mission';
 
@@ -35,7 +36,15 @@ export interface SoldierRow {
   woundMinutes: number;
   status: SoldierStatus;
   /** The mission the soldier is out on, when there is one. */
-  mission: { id: string; kind: Mission['kind']; hex: string; status: MissionStatus } | null;
+  mission: {
+    id: string;
+    kind: Mission['kind'];
+    hex: string;
+    /** Where it is, in words (a feature or terrain and the way from the nearest settlement). */
+    place: string;
+    mode: Mission['mode'];
+    status: MissionStatus;
+  } | null;
   strength: number;
   kills: number;
 }
@@ -89,7 +98,14 @@ export function soldierRow(state: ColonyState, c: Colonist, minute: number): Sol
     woundMinutes: wounded ? r.woundedUntil - minute : 0,
     status: mission ? 'on_mission' : wounded ? 'wounded' : 'ready',
     mission: mission
-      ? { id: mission.id, kind: mission.kind, hex: mission.hex, status: mission.status }
+      ? {
+          id: mission.id,
+          kind: mission.kind,
+          hex: mission.hex,
+          place: placeLabel(state, mission.hex),
+          mode: mission.mode,
+          status: mission.status,
+        }
       : null,
     strength: soldierStrength(r, minute),
     kills: r.kills,
@@ -115,4 +131,21 @@ export function rosterModel(state: ColonyState, minute: number): RosterModel {
     max: ROSTER_MAX,
     ready: soldiers.filter((s) => s.status === 'ready').length,
   };
+}
+
+/** The roster row under a screen point; -1 on the header, the margins or the gap between two rows. */
+export function rowIndexAt(
+  list: { x: number; y: number; w: number; h: number },
+  scroll: number,
+  count: number,
+  rowH: number,
+  gap: number,
+  sx: number,
+  sy: number,
+): number {
+  if (sx < list.x || sx > list.x + list.w || sy < list.y || sy > list.y + list.h) return -1;
+  const at = sy - list.y + scroll;
+  const i = Math.floor(at / (rowH + gap));
+  if (i < 0 || i >= count) return -1;
+  return at % (rowH + gap) > rowH ? -1 : i;
 }

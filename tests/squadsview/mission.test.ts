@@ -3,12 +3,12 @@ import { BATTLE_MAX_MINUTES, MANUAL_WAIT_MINUTES } from '../../src/data/missions
 import { afterAction } from '../../src/game/squads/afterAction';
 import type { ResolvedEvent } from '../../src/game/squads/afterAction';
 import {
-  autoResolveAt,
   missionSheetModel,
   missionStripLine,
   nextChangeAt,
   secondsUntil,
 } from '../../src/game/squads/missionSheet';
+import { spanText } from '../../src/game/squads/squadText';
 import { t } from '../../src/i18n';
 import { baseWithSquad, launch, mission, must, stepTo, target } from '../missions/helpers';
 
@@ -98,11 +98,12 @@ describe('mission strip', () => {
     const m = mission(state);
     const line = missionStripLine(state, state.minute * 60_000)!;
     expect(line.missionId).toBe(m.id);
-    expect(line.text).toContain(
-      t('ui.squads.strip.waiting', { time: '', kind: '' }).split(':')[0]!,
-    );
-    expect(line.text).toContain('auto-resolves');
-    expect(autoResolveAt(m)).toBeGreaterThan(m.contactAt! + MANUAL_WAIT_MINUTES);
+    expect(line.text).toContain('Squad in contact at');
+    expect(line.text).toContain('Fight now');
+    expect(line.text).not.toContain('(Gather)');
+    expect(line.text).toContain(spanText(MANUAL_WAIT_MINUTES)); // they go in after the hour's wait
+    expect(line.fight).toBe(true);
+    expect(missionStripLine(state, state.minute * 60_000, true)!.fight).toBe(false);
   });
 
   it('counts down an open battle to its 24-hour limit', () => {

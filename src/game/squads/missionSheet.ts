@@ -4,20 +4,18 @@
  * Continue battle). Times come from the server clock (`nowMs`), never the device's.
  */
 import {
+  AUTO_LOOT_FACTOR,
   BATTLE_MAX_MINUTES,
   DOCTRINES,
   MANUAL_WAIT_MINUTES,
-  MISSION_MINUTES,
-  TIMEOUT_DURATION_FACTOR,
 } from '../../data/missions/balance';
 import { t } from '../../i18n';
-import { briefingOdds, promotedRank } from '../../shared/colony';
+import { fieldOdds, promotedRank, timeoutResolveAt } from '../../shared/colony';
 import type { ColonyState, Mission } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import type { Row } from '../colony/colonyText';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
-import { countdownText } from '../eden/shuttleStrip';
-import { hexLabel, lootText, spanText } from './squadText';
+import { chanceBand, lootText, placeLabel, spanText } from './squadText';
 import { missionStatusKey } from './rosterText';
 import type { Tone } from './rosterText';
 
@@ -43,23 +41,18 @@ export function nextChangeAt(m: Mission): number | null {
   }
 }
 
-/**
- * When an unattended hand-played mission at contact would resolve itself: it waits `MANUAL_WAIT_MINUTES`, then works
- * like an auto mission on Cautious for 1.5 times the kind's minutes.
- */
-export function autoResolveAt(m: Mission): number | null {
-  if (m.contactAt === null) return null;
-  return (
-    m.contactAt + MANUAL_WAIT_MINUTES + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR)
-  );
-}
+/** The minute an unattended hand-played mission at contact resolves itself (the rules' own: `timeoutResolveAt`). */
+export const autoResolveAt = (m: Mission): number | null => timeoutResolveAt(m);
+
+/** "1 h 23 min" until a minute mark on the server clock: the one time format every squad screen uses. */
+export const timeLeft = (minute: number, nowMs: number): string =>
+  spanText(Math.ceil(secondsUntil(minute, nowMs) / 60));
 
 /** The line that tells what the countdown counts to. */
 function etaRow(m: Mission, nowMs: number): Row | null {
   const at = nextChangeAt(m);
   if (at === null) return null;
-  const left = secondsUntil(at, nowMs);
-  const time = countdownText(left);
+  const time = timeLeft(at, nowMs);
   switch (m.status) {
     case 'outbound': {
       const departing = nowMs < m.departAt * MS_PER_MINUTE;
@@ -67,7 +60,7 @@ function etaRow(m: Mission, nowMs: number): Row | null {
         return {
           kind: 'kv',
           text: t('ui.squads.mission.departs'),
-          value: countdownText(secondsUntil(m.departAt, nowMs)),
+          value: timeLeft(m.departAt, nowMs),
         };
       }
       return { kind: 'kv', text: t('ui.squads.mission.arrives'), value: time };
@@ -147,6 +140,10 @@ export function resultRows(
   return rows;
 }
 
+/** Percent of the loot table an auto-resolved result pays: the auto haircut times the doctrine's own factor. */
+export const lootPercent = (doctrine: Mission['doctrine']): number =>
+  Math.round(AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot * 100);
+
 export interface MissionSheetContext {
   /** The server clock in ms. */
   nowMs: number;
@@ -173,16 +170,19 @@ export function missionSheetModel(
       kind: 'title',
       text: t('ui.squads.mission.title', {
         kind: t(`mission.kind.${m.kind}`),
-        hex: hexLabel(m.hex),
+        place: placeLabel(state, m.hex),
       }),
     },
     {
       kind: 'sub',
-      text: t('ui.squads.mission.sub', {
-        mode: t(`ui.squads.mode.${m.mode}`),
-        doctrine,
-        status: t(missionStatusKey(m.status)),
-      }),
+      text:
+        m.mode === 'manual'
+          ? t('ui.squads.mission.sub_manual', { status: t(missionStatusKey(m)) })
+          : t('ui.squads.mission.sub', {
+              mode: t(`ui.squads.mode.${m.mode}`),
+              doctrine,
+              status: t(missionStatusKey(m)),
+            }),
     },
   ];
   const actions: SheetAction[] = [];
@@ -210,20 +210,27 @@ export function missionSheetModel(
     rows.push({ kind: 'warn', text: t('ui.squads.mission.in_battle') });
   }
   if (eta) rows.push(eta);
-  if (!m.result) {
-    const odds = briefingOdds(state, m, minute);
-    rows.push({
-      kind: 'kv',
-      text: t('ui.squads.mission.odds'),
-      value: `${odds.chance}%`,
-    });
-    rows.push({ kind: 'bar', text: '', frac: odds.chance / 100 });
+  const field = fieldOdds(state, m, minute);
+  if (field) {
+    const { odds, ifLeftAlone } = field;
+    rows.push(
+      ifLeftAlone
+        ? {
+            kind: 'kv',
+            text: t('ui.squads.mission.odds_alone'),
+            value: t('ui.squads.mission.odds_alone_value', {
+              chance: odds.chance,
+              doctrine: t('ui.squads.doctrine.cautious'),
+            }),
+          }
+        : { kind: 'kv', text: t('ui.squads.mission.odds'), value: `${odds.chance}%` },
+    );
+    rows.push({ kind: 'bar', text: '', frac: odds.chance / 100, tone: chanceBand(odds.chance) });
     rows.push({
       kind: 'dim',
-      text: t('ui.squads.mission.doctrine_note', {
-        doctrine,
-        loot: Math.round(DOCTRINES[m.doctrine].loot * 100),
-      }),
+      text: ifLeftAlone
+        ? t('ui.squads.mission.loot_manual', { loot: lootPercent('cautious') })
+        : t('ui.squads.mission.loot_auto', { doctrine, loot: lootPercent(m.doctrine) }),
     });
   }
   rows.push({ kind: 'head', text: t('ui.squads.mission.squad') });
@@ -249,35 +256,41 @@ export interface StripLine {
   missionId: string;
   text: string;
   tone: Tone;
+  /** The battle can be fought (or resumed) straight from the banner; false while a result is still to be filed. */
+  fight: boolean;
 }
 
 /**
  * The banner on the Colony and Map tabs when a squad needs the player: at the target with a battle waiting, or in a
- * battle left open. Null when nothing does. `nowMs` is the server clock.
+ * battle left open. Null when nothing does. `nowMs` is the server clock; `resultPending` says a finished battle's
+ * result is still to be filed (no battle can start until it is).
  */
-export function missionStripLine(state: ColonyState, nowMs: number): StripLine | null {
+export function missionStripLine(
+  state: ColonyState,
+  nowMs: number,
+  resultPending = false,
+): StripLine | null {
   for (const m of state.missions) {
     if (m.mode !== 'manual') continue;
-    if (m.status === 'awaiting_battle') {
-      const at = autoResolveAt(m);
-      const left = at === null ? 0 : secondsUntil(at, nowMs);
+    if (m.status === 'awaiting_battle' && m.contactAt !== null) {
       return {
         missionId: m.id,
         tone: 'warn',
+        fight: !resultPending,
         text: t('ui.squads.strip.waiting', {
-          time: spanText(Math.ceil(left / 60)),
-          kind: t(`mission.kind.${m.kind}`),
+          place: placeLabel(state, m.hex),
+          time: timeLeft(m.contactAt + MANUAL_WAIT_MINUTES, nowMs),
         }),
       };
     }
     if (m.status === 'in_battle' && m.openedAt !== null) {
-      const left = secondsUntil(m.openedAt + BATTLE_MAX_MINUTES, nowMs);
       return {
         missionId: m.id,
         tone: 'warn',
+        fight: !resultPending,
         text: t('ui.squads.strip.in_battle', {
-          kind: t(`mission.kind.${m.kind}`),
-          time: countdownText(left),
+          place: placeLabel(state, m.hex),
+          time: timeLeft(m.openedAt + BATTLE_MAX_MINUTES, nowMs),
         }),
       };
     }

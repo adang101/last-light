@@ -1,20 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DESCENT_MINUTES } from '../../src/data/missions/balance';
 import { markerAt, missionMarkers, missionOverlays } from '../../src/game/squads/missionLayers';
-import {
-  dirBetween,
-  groundPath,
-  originHex,
-  poseOf,
-  routeArms,
-  routeOf,
-} from '../../src/game/squads/routePath';
+import { dirBetween, originHex, poseOf, routeArms, routeOf } from '../../src/game/squads/routePath';
 import { hexToScreen } from '../../src/game/eden/art';
 import { edenKeys } from '../../src/game/eden/art';
-import { groundMinutes, hexTravelMinutes } from '../../src/shared/colony';
-import { hexKey } from '../../src/shared/eden/hex';
+import { groundMinutes, groundRoute, hexTravelMinutes } from '../../src/shared/colony';
+import { HEX_DIRECTIONS, hexDistance, hexKey } from '../../src/shared/eden/hex';
+import { departureFor } from '../../src/shared/colony';
+import type { Axial } from '../../src/shared/eden/hex';
 import { edenIndex } from '../../src/shared/eden/rules';
-import { baseWithSquad, launch, mission, must, target } from '../missions/helpers';
+import { baseWithSquad, hexOf, launch, mission, must, target } from '../missions/helpers';
 
 function field(kind: 'gather' | 'scout' = 'gather', mode: 'auto' | 'manual' = 'auto') {
   const { s, ids } = baseWithSquad(1, 0);
@@ -24,23 +19,82 @@ function field(kind: 'gather' | 'scout' = 'gather', mode: 'auto' | 'manual' = 'a
 }
 
 describe('route', () => {
-  it('walks the same hexes the rules charge for', () => {
+  it('walks the same hexes the rules charge for, from any start, over roads and ties', () => {
     const { s } = baseWithSquad(1, 0);
+    // a road, a pad, a mountain wall and flat ties all in the way
+    hexOf(s, hexKey(1, 0)).improvement = 'road';
+    hexOf(s, hexKey(2, 0)).improvement = 'landing_pad';
+    hexOf(s, hexKey(0, -1)).terrain = 'mountains';
+    hexOf(s, hexKey(1, -1)).terrain = 'forest';
+    hexOf(s, hexKey(-1, 1)).improvement = 'road';
     const index = edenIndex(s.eden);
-    for (const to of [
+    const starts: Axial[] = [
+      { q: 0, r: 0 },
+      { q: 2, r: 0 }, // the pad
+      { q: 1, r: 0 }, // the road
+      { q: -2, r: 3 },
+    ];
+    const ends: Axial[] = [
       { q: 3, r: 0 },
       { q: -2, r: 3 },
       { q: 0, r: -3 },
       { q: 2, r: -3 },
-    ]) {
-      const path = groundPath(index, { q: 0, r: 0 }, to);
-      const cost = path
-        .slice(1)
-        .reduce((n, p) => n + hexTravelMinutes(index.get(hexKey(p.q, p.r))!), 0);
-      expect(cost).toBe(groundMinutes(index, { q: 0, r: 0 }, to));
-      expect(path[0]).toEqual({ q: 0, r: 0 });
-      expect(path[path.length - 1]).toEqual(to);
+      { q: 0, r: 0 },
+      { q: 1, r: 1 },
+    ];
+    for (const from of starts) {
+      for (const to of ends) {
+        const route = groundRoute(index, from, to);
+        expect(route.path[0]).toEqual(from);
+        expect(route.path[route.path.length - 1]).toEqual(to);
+        expect(route.path).toHaveLength(hexDistance(from, to) + 1);
+        expect(route.costs).toHaveLength(route.path.length - 1);
+        let total = 0;
+        route.path.slice(1).forEach((p, i) => {
+          const prev = route.path[i]!;
+          expect(hexDistance(prev, p)).toBe(1); // each step is one hex nearer the target
+          expect(hexDistance(p, to)).toBe(hexDistance(prev, to) - 1);
+          const cost = hexTravelMinutes(index.get(hexKey(p.q, p.r))!);
+          expect(route.costs[i]).toBe(cost);
+          // the step taken is the cheapest of those that close in, ties in the fixed direction order
+          const closer = HEX_DIRECTIONS.map((d) => ({ q: prev.q + d.q, r: prev.r + d.r })).filter(
+            (n) => hexDistance(n, to) === hexDistance(prev, to) - 1,
+          );
+          const cheapest = Math.min(
+            ...closer.map((n) => hexTravelMinutes(index.get(hexKey(n.q, n.r))!)),
+          );
+          expect(cost).toBe(cheapest);
+          const first = closer.find(
+            (n) => hexTravelMinutes(index.get(hexKey(n.q, n.r))!) === cheapest,
+          )!;
+          expect(p).toEqual(first);
+          total += cost;
+        });
+        expect(route.minutes).toBe(total);
+        expect(groundMinutes(index, from, to)).toBe(total);
+      }
     }
+  });
+
+  it('draws a squad that left from a Landing Pad from the pad, not the base centre', () => {
+    const { s, ids } = baseWithSquad(1, 0);
+    for (const h of [hexKey(1, 0), hexKey(2, 0)]) hexOf(s, h).terrain = 'flats';
+    hexOf(s, hexKey(1, 0)).improvement = 'landing_pad';
+    const hex = target(s, 3, 0, 'flats');
+    const dep = departureFor(s, { q: 3, r: 0 }, 0);
+    expect(dep.origin).toEqual({ q: 1, r: 0 });
+    const out = must(s, launch('gather', hex, ids.slice(0, 4)));
+    const m = mission(out);
+    expect(m.origin).toEqual({ q: 1, r: 0 });
+    const route = routeOf(out, m);
+    expect(route.origin).toEqual({ q: 1, r: 0 });
+    expect(route.path[0]).toEqual({ q: 1, r: 0 });
+    expect(route.path).toHaveLength(3); // (1,0) to (3,0): two steps on, not three from the centre
+    expect(route.descent + route.costs.reduce((n, c) => n + c, 0)).toBe(m.arriveAt - m.departAt);
+    // the dropship comes down on the pad too
+    const origin = hexToScreen(1, 0);
+    const drop = poseOf(route, m, m.departAt + 1);
+    expect(Math.abs(drop.ship!.x - origin.x)).toBeLessThan(60);
   });
 
   it('gives each hex of the route arms towards its neighbours on the path', () => {

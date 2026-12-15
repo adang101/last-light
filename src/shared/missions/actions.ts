@@ -199,6 +199,7 @@ function launch(
     soldierIds: squad.map((c) => c.id),
     supportId: a.supportId ?? null,
     originId: dep.originId,
+    origin: { q: dep.origin.q, r: dep.origin.r },
     launchedAt: s.minute,
     departAt: dep.departAt,
     arriveAt,

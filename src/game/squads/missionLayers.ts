@@ -9,11 +9,29 @@ import { edenKeys, hexToScreen } from '../eden/art';
 import type { IntelOverlay } from '../eden/art';
 import type { RouteMark, TargetMark } from '../eden/mapPlan';
 import { poseOf, routeArms, routeOf } from './routePath';
+import type { MissionRoute } from './routePath';
 
 export interface MissionOverlays {
   intel: Map<string, IntelOverlay>;
   routes: Map<string, RouteMark>;
   targets: Map<string, TargetMark>;
+}
+
+const routeCache = new Map<string, { sig: string; route: MissionRoute }>();
+
+/**
+ * The route of a mission, worked out once and kept while the mission, its colony's roads and its colony stay the
+ * same (the war table asks every frame; a route is a handful of hex lookups but an index of the whole map).
+ */
+export function cachedRoute(state: ColonyState, m: Mission): MissionRoute {
+  let roads = 0;
+  for (const h of state.eden.hexes) if (h.improvement === 'road') roads++;
+  const sig = `${state.seed}|${m.hex}|${m.origin?.q},${m.origin?.r}|${m.originId}|${m.departAt}|${m.arriveAt}|${roads}`;
+  const hit = routeCache.get(m.id);
+  if (hit && hit.sig === sig) return hit.route;
+  const route = routeOf(state, m);
+  routeCache.set(m.id, { sig, route });
+  return route;
 }
 
 /** A battle is waiting for the player: the target is drawn amber and the beacon stands over it. */
@@ -32,7 +50,7 @@ export function missionOverlays(state: ColonyState, minute: number): MissionOver
   const routes = new Map<string, RouteMark>();
   const targets = new Map<string, TargetMark>();
   for (const m of state.missions) {
-    const route = routeOf(state, m);
+    const route = cachedRoute(state, m);
     const back = m.status === 'returning';
     for (const [key, arms] of routeArms(route)) {
       if (arms.length > 0) routes.set(key, { arms, back });
@@ -59,7 +77,7 @@ export interface MarkerSprite {
 export function missionMarkers(state: ColonyState, minute: number): MarkerSprite[] {
   const out: MarkerSprite[] = [];
   for (const m of state.missions) {
-    const pose = poseOf(routeOf(state, m), m, minute);
+    const pose = poseOf(cachedRoute(state, m), m, minute);
     if (pose.squad) {
       out.push({
         id: `${m.id}:squad`,

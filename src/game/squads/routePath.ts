@@ -1,45 +1,16 @@
 /**
  * Where a mission's squad is on the war table (pure). The shared rules know only minutes (`departAt`, `arriveAt`,
  * `returnAt`); this turns them into positions: the dropship leg down, the walk along the route, the stay at the target,
- * the walk home and the dropship leg up. `groundPath` repeats the rules' own stepping (`groundMinutes`) but keeps the
- * hexes, and a test checks the two agree. Positions are table pixels (`hexToScreen`).
+ * the walk home and the dropship leg up. The hexes walked come from the rules' own `groundRoute` (the same walk that
+ * charges the minutes). Positions are table pixels (`hexToScreen`).
  */
 import { DESCENT_MINUTES, DESCENT_PAD_FACTOR } from '../../data/missions/balance';
 import type { ColonyState, Mission } from '../../shared/colony';
-import { hexTravelMinutes } from '../../shared/colony';
-import {
-  HEX_DIRECTIONS,
-  hexDistance,
-  hexKey,
-  neighbours,
-  parseHexKey,
-} from '../../shared/eden/hex';
+import { groundRoute } from '../../shared/colony';
+import { HEX_DIRECTIONS, hexKey, parseHexKey } from '../../shared/eden/hex';
 import type { Axial } from '../../shared/eden/hex';
 import { edenIndex } from '../../shared/eden/rules';
-import type { HexIndex } from '../../shared/eden/rules';
 import { hexToScreen } from '../eden/art';
-
-/** The hexes a squad walks from `from` to `to`, both included: the rules' cheapest straight way (ties keep direction order). */
-export function groundPath(index: HexIndex, from: Axial, to: Axial): Axial[] {
-  const path: Axial[] = [{ q: from.q, r: from.r }];
-  let cur = from;
-  while (hexDistance(cur, to) > 0) {
-    const d = hexDistance(cur, to);
-    let best: { at: Axial; cost: number } | undefined;
-    let fallback: Axial | undefined;
-    for (const n of neighbours(cur)) {
-      if (hexDistance(n, to) !== d - 1) continue;
-      fallback ??= n;
-      const h = index.get(hexKey(n.q, n.r));
-      if (!h) continue;
-      const cost = hexTravelMinutes(h);
-      if (!best || cost < best.cost) best = { at: n, cost };
-    }
-    cur = best ? best.at : (fallback as Axial);
-    path.push({ q: cur.q, r: cur.r });
-  }
-  return path;
-}
 
 /** The direction (0..5, `HEX_DIRECTIONS`) from a hex to an adjacent one, or -1. */
 export function dirBetween(a: Axial, b: Axial): number {
@@ -59,8 +30,15 @@ export interface MissionRoute {
   ground: number;
 }
 
-/** The hex a mission departs from: its settlement's centre, or the landing hex when it flew from the ship. */
-export function originHex(state: ColonyState, m: Pick<Mission, 'originId'>): Axial {
+/**
+ * The hex a mission departs from: the one the rules stored at launch (a settlement centre or a Landing Pad); for a
+ * mission saved without it, its settlement's centre, or the landing hex when it flew from the ship.
+ */
+export function originHex(
+  state: ColonyState,
+  m: Pick<Mission, 'originId'> & { origin?: Axial },
+): Axial {
+  if (m.origin) return { q: m.origin.q, r: m.origin.r };
   const home = m.originId ? state.eden.settlements.find((s) => s.id === m.originId) : undefined;
   if (home) return { q: home.q, r: home.r };
   return parseHexKey(state.eden.landing) ?? { q: 0, r: 0 };
@@ -70,12 +48,7 @@ export function routeOf(state: ColonyState, m: Mission): MissionRoute {
   const index = edenIndex(state.eden);
   const origin = originHex(state, m);
   const target = parseHexKey(m.hex) ?? origin;
-  const path = groundPath(index, origin, target);
-  const costs = path.slice(1).map((p) => {
-    const h = index.get(hexKey(p.q, p.r));
-    return h ? hexTravelMinutes(h) : 1;
-  });
-  const pathGround = costs.reduce((n, c) => n + c, 0);
+  const { path, costs, minutes: pathGround } = groundRoute(index, origin, target);
   const total = m.arriveAt - m.departAt;
   const minDescent = Math.ceil(DESCENT_MINUTES * DESCENT_PAD_FACTOR);
   const descent = Math.min(DESCENT_MINUTES, Math.max(minDescent, total - pathGround));

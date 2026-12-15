@@ -3,7 +3,7 @@ import { ROSTER_MAX } from '../../src/data/missions/balance';
 import { nextRankOf, rosterModel, soldierMaxHp } from '../../src/game/squads/rosterModel';
 import { rowText } from '../../src/game/squads/rosterText';
 import { soldierSheetModel } from '../../src/game/squads/soldierSheet';
-import { hexLabel, spanText } from '../../src/game/squads/squadText';
+import { placeLabel, spanText } from '../../src/game/squads/squadText';
 import { t } from '../../src/i18n';
 import { baseWithSquad, launch, must, soldier, target } from '../missions/helpers';
 
@@ -63,7 +63,7 @@ describe('roster rows', () => {
     const row = out[0]!;
     if (row.kind !== 'soldier') throw new Error('not a soldier');
     expect(row.mission).toMatchObject({ kind: 'gather', hex, status: 'outbound' });
-    expect(rowText(row).status).toContain(hexLabel(hex));
+    expect(rowText(row).status).toContain(placeLabel(s, hex));
     expect(rowText(row).status).toContain(t('mission.kind.gather'));
   });
 });

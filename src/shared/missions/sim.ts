@@ -11,14 +11,13 @@ import {
   BATTLE_MAX_MINUTES,
   MANUAL_WAIT_MINUTES,
   MIN_BATTLE_MINUTES,
-  MISSION_MINUTES,
-  TIMEOUT_DURATION_FACTOR,
 } from '../../data/missions/balance';
 import { Rng } from '../rng';
 import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
 import { rollMission } from './autoresolve';
 import { intelOf } from './intel';
 import { garrisonOf, oddsFor } from './plan';
+import { timeoutResolveAt } from './timeout';
 import { applyBattleResult, finishMission, resolveMission } from './resolve';
 
 function autoResolve(
@@ -81,7 +80,7 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
         // Nobody opened the battle: the squad fights it on its own, Cautious, at the pace of an auto mission.
         m.status = 'working';
         m.doctrine = 'cautious';
-        m.completeAt = m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR);
+        m.completeAt = timeoutResolveAt(m);
       }
     } else if (m.status === 'in_battle') {
       if (m.openedAt === null) continue;

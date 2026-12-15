@@ -6,13 +6,12 @@ import type { ClassId } from '../../shared/types';
 import type { Row } from '../colony/colonyText';
 import { availability } from '../eden/sheetModel';
 import type { SheetModel } from '../eden/sheetModel';
-import { classFit, CLASS_SKILLS } from './enlistPlan';
+import { classFit, CLASS_SKILLS, lossText, roomLoss } from './enlistPlan';
 import { rowText } from './rosterText';
 import { soldierRow } from './rosterModel';
-import { hexLabel, spanText } from './squadText';
+import { spanText } from './squadText';
 import { colonistName } from '../../shared/colony/colonists';
 import { jobText } from '../colony/colonyText';
-import { missionStatusKey } from './rosterText';
 
 /** The sheet of a soldier on the roster; null when the colonist is not on it. */
 export function soldierSheetModel(
@@ -29,7 +28,8 @@ export function soldierSheetModel(
   const rows: Row[] = [
     { kind: 'title', text: text.name },
     { kind: 'sub', text: text.tag },
-    { kind: 'kv', text: t('ui.squads.sheet.status'), value: text.status },
+    // a sentence, not a label and value: "Out: Scout at Glass flats, 2 hexes SE of Landfall Base. Heading home." is long
+    { kind: text.tone === 'warn' ? 'warn' : 'text', text: text.status },
     {
       kind: 'kv',
       text: t('ui.squads.sheet.hp'),
@@ -78,14 +78,6 @@ export function soldierSheetModel(
       primary: true,
       command: { kind: 'mission', missionId: row.mission.id },
     });
-    rows.push({
-      kind: 'dim',
-      text: t('ui.squads.sheet.on_mission', {
-        kind: t(`mission.kind.${row.mission.kind}`),
-        hex: hexLabel(row.mission.hex),
-        state: t(missionStatusKey(row.mission.status)),
-      }),
-    });
   }
   actions.push({
     id: 'stand_down',
@@ -95,7 +87,7 @@ export function soldierSheetModel(
   });
   rows.push({
     kind: 'dim',
-    text: t('ui.squads.sheet.stand_down_note', { job: jobText(state, c) }),
+    text: t('ui.squads.sheet.stand_down_note'),
   });
   return { rows, actions };
 }
@@ -121,8 +113,10 @@ export function enlistConfirmModel(
       text: t(`skill.${skill}.name`),
       value: String(c.skills[skill]),
     })),
+    { kind: 'dim', text: t('ui.squads.confirm.fit_note') },
     { kind: 'head', text: t('ui.squads.confirm.cost') },
     { kind: 'warn', text: t('ui.squads.confirm.leaves', { job: jobText(state, c) }) },
+    { kind: 'kv', text: t('ui.squads.confirm.loss'), value: lossText(roomLoss(state, c)) },
     {
       kind: 'dim',
       text: vet

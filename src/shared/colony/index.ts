@@ -19,11 +19,14 @@ export {
   alertTier,
   autoXp,
   briefingOdds,
+  fieldOdds,
+  timeoutResolveAt,
   casualtyRisk,
   classifyRoll,
   departureFor,
   garrisonOf,
   groundMinutes,
+  groundRoute,
   hexTravelMinutes,
   intelOf,
   isSuccess,
@@ -39,7 +42,16 @@ export {
   squadStrength,
   MISSION_KINDS,
 } from '../missions';
-export type { BattleSpec, Departure, MissionOdds, Odds, OddsInput, Roll } from '../missions';
+export type {
+  BattleSpec,
+  Departure,
+  FieldOdds,
+  GroundRoute,
+  MissionOdds,
+  Odds,
+  OddsInput,
+  Roll,
+} from '../missions';
 export {
   generateEden,
   nextShuttleRun,

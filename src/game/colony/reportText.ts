@@ -6,6 +6,7 @@ import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
+import { placeLabel, settlementName } from './placeText';
 import { RESOURCE_IDS } from '../../shared/colony';
 import type {
   Colonist,
@@ -74,6 +75,8 @@ export interface ReportLookup {
   colonists: readonly Colonist[];
   /** Eden settlements in founding order (the first is the Landfall Base); absent: none known. */
   settlements?: readonly Pick<Settlement, 'id'>[];
+  /** The map, to put a mission's hex in words; absent: the hex key is shown. */
+  eden?: Pick<ColonyState['eden'], 'hexes' | 'settlements' | 'landing'>;
 }
 
 export function lookupFrom(...states: ColonyState[]): ReportLookup {
@@ -81,18 +84,11 @@ export function lookupFrom(...states: ColonyState[]): ReportLookup {
     rooms: states.flatMap((s) => s.rooms),
     colonists: states.flatMap((s) => s.colonists),
     settlements: states.flatMap((s) => s.eden.settlements),
+    eden: states[states.length - 1]?.eden,
   };
 }
 
-/** "Landfall Base" for the first settlement, "Settlement 2" and so on after it ("?" when unknown). */
-export function settlementName(
-  id: string,
-  settlements: readonly Pick<Settlement, 'id'>[] | undefined,
-): string {
-  const i = settlements ? settlements.findIndex((s) => s.id === id) : -1;
-  if (i < 0) return '?';
-  return i === 0 ? t('eden.settlement.landfall') : t('eden.settlement.n', { n: i + 1 });
-}
+export { settlementName };
 
 export const roomTypeName = (type: RoomTypeId): string => t(getRoomDef(type).nameKey);
 
@@ -168,7 +164,7 @@ export function entryText(
       return {
         text: t('colony.report.mission', {
           kind: t(`mission.kind.${e.missionKind}`),
-          hex: e.hex,
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
           outcome: t(`mission.outcome.${e.outcome}`),
           injured: e.injured,
           dead: e.dead,

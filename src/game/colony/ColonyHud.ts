@@ -9,7 +9,7 @@ import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
 import { resourceName } from './colonyText';
 import type { Row, TopBarModel } from './colonyText';
 
@@ -335,7 +335,7 @@ export interface PanelPlace {
 /** A thing laid out in panel space (y from the panel's top edge, before scrolling). */
 type Placed =
   | { t: 'slot'; slot: Slot; x: number; y: number; h: number; right: number; pinned: boolean }
-  | { t: 'bar'; x: number; y: number; h: number; frac: number }
+  | { t: 'bar'; x: number; y: number; h: number; frac: number; tone: Row['tone'] }
   | { t: 'button'; btn: Button; x: number; y: number; h: number }
   | { t: 'reason'; text: Phaser.GameObjects.Text; x: number; y: number; h: number };
 
@@ -573,7 +573,14 @@ export class DetailPanel {
       let top = y;
       if (row.kind === 'head') top += 8;
       if (row.kind === 'bar') {
-        placed.push({ t: 'bar', x: PANEL_PAD, y: top + 2, h: 10, frac: row.frac ?? 0 });
+        placed.push({
+          t: 'bar',
+          x: PANEL_PAD,
+          y: top + 2,
+          h: 10,
+          frac: row.frac ?? 0,
+          tone: row.tone,
+        });
         slot.left.setText('');
         slot.right.setText('');
         y = top + 14;
@@ -650,7 +657,7 @@ export class DetailPanel {
             .setVisible(show && p.slot.right.text !== '');
           break;
         case 'bar':
-          if (show) this.drawBar(px + p.x, py + ty, inner, p.frac);
+          if (show) this.drawBar(px + p.x, py + ty, inner, p.frac, p.tone);
           break;
         case 'button':
           p.btn.setPosition(px + p.x, py + ty + p.h / 2).setVisible(show);
@@ -662,9 +669,10 @@ export class DetailPanel {
     }
   }
 
-  private drawBar(x: number, y: number, w: number, frac: number): void {
+  private drawBar(x: number, y: number, w: number, frac: number, tone: Row['tone']): void {
+    const colour = tone === 'good' ? PALETTE.hpGood : tone === 'bad' ? COLORS.danger : COLORS.amber;
     this.bars.fillStyle(0x05080d, 1).fillRect(x, y, w, 8);
-    this.bars.fillStyle(COLORS.amber, 1).fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, 8);
+    this.bars.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, 8);
     this.bars.lineStyle(1, 0x8a96a0, 0.6).strokeRect(x + 0.5, y + 0.5, w - 1, 7);
   }
 
@@ -744,6 +752,7 @@ export class EventLine {
   private readonly back: Phaser.GameObjects.Rectangle;
   private readonly label: Phaser.GameObjects.Text;
   private shownAt = -1e9;
+  private wrapW = -1;
 
   constructor(scene: Phaser.Scene) {
     this.back = scene.add
@@ -771,7 +780,11 @@ export class EventLine {
     const visible = this.label.text !== '' && age < 14_000;
     this.setVisible(visible);
     if (!visible) return;
-    this.label.setWordWrapWidth(Math.max(80, maxW - 16));
+    const wrap = Math.max(80, maxW - 16);
+    if (wrap !== this.wrapW) {
+      this.wrapW = wrap; // setting the width redraws the text: only when it changed
+      this.label.setWordWrapWidth(wrap);
+    }
     this.label.setPosition(x + 8, y + 5);
     this.back.setPosition(x, y).setSize(this.label.width + 16, this.label.height + 10);
     const alpha = age > 11_000 ? 1 - (age - 11_000) / 3000 : 1;

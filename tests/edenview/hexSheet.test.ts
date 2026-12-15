@@ -35,7 +35,8 @@ describe('hex sheet before any settlement', () => {
   it('makes Found Landfall Base the obvious, free first action on the landing hex', () => {
     const s = uniformColony(1, 0);
     const m = hexSheetModel(s, '0,0', 0)!;
-    expect(ids(m)).toEqual(['found']);
+    // the shuttle can drop a squad before any base stands, so the mission actions follow the flag
+    expect(ids(m)).toEqual(['found', 'mission_scout', 'mission_gather']);
     const found = action(m, 'found');
     expect(found.labelKey).toBe('ui.eden.action.found_first');
     expect(found.primary).toBe(true);
@@ -62,11 +63,11 @@ describe('hex sheet before any settlement', () => {
     expect(found.primary).toBeUndefined();
   });
 
-  it('offers nothing on a fogged hex and says so', () => {
+  it('offers only a Scout on a fogged hex and says so', () => {
     const s = uniformColony(1, 0);
     const fog = s.eden.hexes.find((h) => !h.revealed)!;
     const m = hexSheetModel(s, `${fog.q},${fog.r}`, 0)!;
-    expect(m.actions).toEqual([]);
+    expect(ids(m)).toEqual(['mission_scout']);
     expect(m.rows[0]!.text).toBe(t('ui.eden.hex.fog_title'));
   });
 

@@ -29,6 +29,7 @@ import {
 import { colonistName } from '../../shared/colony/colonists';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
+import { placeLabel } from './placeText';
 import { settlementName } from './reportText';
 import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
@@ -41,6 +42,8 @@ export interface Row {
   text: string;
   value?: string;
   frac?: number;
+  /** A `bar`'s colour band: good (green), mid (amber, the default) or bad (red). */
+  tone?: 'good' | 'mid' | 'bad';
 }
 
 export const fullName = (c: Colonist): string => colonistName(c, t);
@@ -329,8 +332,10 @@ export function colonistRows(state: ColonyState, colonistId: string): Row[] | nu
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `\u2212${Math.abs(n)}`);
 
-const missionHex = (state: ColonyState, id: string): string =>
-  state.missions.find((m) => m.id === id)?.hex ?? '?';
+const missionPlace = (state: ColonyState, id: string): string => {
+  const hex = state.missions.find((m) => m.id === id)?.hex;
+  return hex ? placeLabel(state, hex) : '?';
+};
 
 /** One line for a colony event (the report in M2e is built from the same events). */
 export function eventText(e: ColonyEvent, state: ColonyState): string {
@@ -390,13 +395,16 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
             .join(', ') || t('colony.event.shuttle_empty'),
       });
     case 'mission_launched':
-      return t('colony.event.mission_launched', { kind: t(`mission.kind.${e.kind}`), hex: e.hex });
+      return t('colony.event.mission_launched', {
+        kind: t(`mission.kind.${e.kind}`),
+        place: placeLabel(state, e.hex),
+      });
     case 'mission_contact':
-      return t('colony.event.mission_contact', { hex: missionHex(state, e.missionId) });
+      return t('colony.event.mission_contact', { place: missionPlace(state, e.missionId) });
     case 'mission_resolved':
       return t('colony.event.mission_resolved', {
         kind: t(`mission.kind.${e.kind}`),
-        hex: e.hex,
+        place: placeLabel(state, e.hex),
         outcome: t(`mission.outcome.${e.outcome}`),
         injured: e.injured.length,
         dead: e.dead.length,

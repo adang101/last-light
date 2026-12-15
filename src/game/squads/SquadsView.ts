@@ -19,7 +19,7 @@ import type { PanelAction } from '../colony/interaction';
 import { checkMinute } from '../eden/sheetModel';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
 import { CLASS_ORDER, enlistCandidates } from './enlistPlan';
-import { rosterModel } from './rosterModel';
+import { rosterModel, rowIndexAt } from './rosterModel';
 import type { RosterEntry, SoldierRow } from './rosterModel';
 import { rowText } from './rosterText';
 import type { Tone } from './rosterText';
@@ -27,10 +27,12 @@ import { enlistConfirmModel, soldierSheetModel } from './soldierSheet';
 
 const SHEET_FRAC = 0.42;
 const PAD = 12;
-const ROW_H = 78;
+const ROW_H = 92;
 const ROW_GAP = 6;
 const LIST_MAX_W = 760;
 const TAP_SLOP = 8;
+/** Room the event line keeps at the bottom of the roster. */
+export const EVENT_H = 40;
 const DEPTH = HUD_DEPTH + 1;
 
 /** What the Squads tab needs from the scene that hosts it. */
@@ -246,7 +248,8 @@ export class SquadsView {
     this.reason.setPosition(x, vp.y + headH);
     const reasonH = this.reason.text ? this.reason.height + 4 : 0;
     const top = vp.y + headH + reasonH + 4;
-    this.list = { x, y: top, w: listW, h: Math.max(40, vp.y + vp.h - top) };
+    // the bottom strip is the event line's: the roster never runs under it
+    this.list = { x, y: top, w: listW, h: Math.max(40, vp.y + vp.h - top - EVENT_H) };
     this.clampScroll();
     this.rowSig = '';
     this.drawRows();
@@ -347,7 +350,7 @@ export class SquadsView {
         .setVisible(true);
       s.name.setMaxLines(1);
       s.detail.setMaxLines(1);
-      s.status.setMaxLines(1);
+      s.status.setMaxLines(2);
       // the HP bar along the bottom: green when ready, amber when wounded, blue while out
       const frac = Math.max(0, Math.min(1, entry.hp / entry.maxHp));
       const colour =
@@ -397,6 +400,17 @@ export class SquadsView {
     if (f.kind === 'soldier') return soldierSheetModel(this.host.state, f.id, minute);
     if (f.kind === 'confirm') return enlistConfirmModel(this.host.state, f.id, f.classId, minute);
     return null;
+  }
+
+  /** A key for what the sheet is about ("" when none): changes when another soldier is chosen. */
+  flowKey(): string {
+    const f = this.flow;
+    return f.kind === 'none' ? '' : `${f.kind}:${f.id}`;
+  }
+
+  /** The screen box of the open sheet, or null (the mission toast keeps clear of it). */
+  sheetBox(): { x: number; y: number; w: number; h: number } | null {
+    return this.shownFlag && this.panel.visible ? { ...this.panel.rect } : null;
   }
 
   /** The sheet's model (dev hook and tests). */
@@ -563,9 +577,9 @@ export class SquadsView {
   }
 
   // --- input --------------------------------------------------------------------------------------------
-  private rowAt(sy: number): number {
-    const i = Math.floor((sy - this.list.y + this.scroll) / (ROW_H + ROW_GAP));
-    return i >= 0 && i < this.entries.length ? i : -1;
+  /** The roster row under a screen point; -1 off the list (the title, the header and the margins hold none). */
+  private rowAt(sx: number, sy: number): number {
+    return rowIndexAt(this.list, this.scroll, this.entries.length, ROW_H, ROW_GAP, sx, sy);
   }
 
   private insidePanel(x: number, y: number): boolean {
@@ -579,7 +593,7 @@ export class SquadsView {
       if (!this.shownFlag || this.picker.isOpen) return;
       const pos = pointerXY(p);
       if (this.insidePanel(pos.x, pos.y)) return;
-      this.press = { y: pos.y, scroll: this.scroll, moved: false, row: this.rowAt(pos.y) };
+      this.press = { y: pos.y, scroll: this.scroll, moved: false, row: this.rowAt(pos.x, pos.y) };
       this.rowSig = '';
       this.drawRows();
     });
@@ -605,7 +619,7 @@ export class SquadsView {
         return;
       }
       const pos = pointerXY(p);
-      const i = this.rowAt(pos.y);
+      const i = this.rowAt(pos.x, pos.y);
       if (i >= 0 && i === pr.row) this.tapRow(i);
       else {
         this.rowSig = '';
@@ -616,6 +630,8 @@ export class SquadsView {
       'wheel',
       (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
         if (!this.shownFlag || this.picker.isOpen) return;
+        const at = pointerXY(this.scene.input.activePointer);
+        if (this.insidePanel(at.x, at.y)) return; // the open sheet scrolls itself
         this.scroll += dy;
         this.clampScroll();
         this.rowSig = '';

@@ -2,12 +2,15 @@
 import { t } from '../../i18n';
 import type { Mission } from '../../shared/colony';
 import type { SoldierRow } from './rosterModel';
-import { hexLabel, spanText } from './squadText';
+import { spanText } from './squadText';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
 
-export const missionStatusKey = (status: Mission['status']): string =>
-  `ui.squads.mission_status.${status}`;
+/** The words of a mission's status; a hand-played one that nobody fought went in on its own. */
+export const missionStatusKey = (m: Pick<Mission, 'status' | 'mode'>): string =>
+  m.mode === 'manual' && m.status === 'working'
+    ? 'ui.squads.mission_status.unattended'
+    : `ui.squads.mission_status.${m.status}`;
 
 export interface RowText {
   name: string;
@@ -32,10 +35,13 @@ export function rowText(row: SoldierRow): RowText {
   if (row.status === 'on_mission' && row.mission) {
     status = t('ui.squads.status_mission', {
       kind: t(`mission.kind.${row.mission.kind}`),
-      hex: hexLabel(row.mission.hex),
-      state: t(missionStatusKey(row.mission.status)),
+      place: row.mission.place,
+      state: t(missionStatusKey(row.mission)),
     });
-    tone = row.mission.status === 'awaiting_battle' ? 'warn' : 'dim';
+    tone =
+      row.mission.status === 'awaiting_battle' || row.mission.status === 'in_battle'
+        ? 'warn'
+        : 'dim';
   } else if (row.status === 'wounded') {
     status = t('ui.squads.status_wounded', { time: spanText(row.woundMinutes) });
     tone = 'warn';

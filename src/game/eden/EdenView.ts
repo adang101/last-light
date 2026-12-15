@@ -53,7 +53,7 @@ import { markerAt, missionMarkers, missionOverlays } from '../squads/missionLaye
 import type { MarkerSprite } from '../squads/missionLayers';
 import { missionSheetModel } from '../squads/missionSheet';
 import { MAX_SQUAD } from '../../data/missions/balance';
-import { hexLabel } from '../squads/squadText';
+import { placeLabel } from '../squads/squadText';
 import type { MissionKind } from '../../shared/colony';
 import { recallCandidates, sendCandidates } from './settlementPanel';
 import { checkMinute } from './sheetModel';
@@ -490,6 +490,11 @@ export class EdenView {
     }
   }
 
+  /** The screen box of the open sheet, or null (the mission toast keeps clear of it). */
+  sheetBox(): { x: number; y: number; w: number; h: number } | null {
+    return this.shownFlag && this.panel.visible ? { ...this.panel.rect } : null;
+  }
+
   /** What the sheet is showing: 'hex', 'mission' or 'briefing' (dev hook and tests). */
   get sheetKind(): SheetMode['kind'] {
     return this.mode.kind;
@@ -601,7 +606,10 @@ export class EdenView {
   private launched(hex: string): void {
     const m = this.host.state.missions.find((x) => x.hex === hex);
     this.host.note(
-      t('ui.squads.launched', { kind: m ? t(`mission.kind.${m.kind}`) : '', hex: hexLabel(hex) }),
+      t('ui.squads.launched', {
+        kind: m ? t(`mission.kind.${m.kind}`) : '',
+        place: placeLabel(this.host.state, hex),
+      }),
     );
     if (m) this.openMission(m.id);
     else this.select(hex);

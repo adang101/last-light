@@ -8,7 +8,7 @@ import type { ColonyEvent, ColonyState } from '../../shared/colony';
 import type { Row } from '../colony/colonyText';
 import { resultRows } from './missionSheet';
 import type { Tone } from './rosterText';
-import { hexLabel, nameOf } from './squadText';
+import { nameOf, placeLabel } from './squadText';
 
 export type ResolvedEvent = Extract<ColonyEvent, { type: 'mission_resolved' }>;
 
@@ -36,18 +36,27 @@ export function afterAction(
   if (!m?.result) return null;
   const names = (id: string) => nameOf(id, state, before);
   const kind = t(`mission.kind.${m.kind}`);
-  const hex = hexLabel(m.hex);
+  const place = placeLabel(state, m.hex);
   return {
     missionId: m.id,
     toast: t('ui.squads.after.toast', {
       kind,
-      hex,
+      place,
       outcome: t(`mission.outcome.${m.result.outcome}`),
     }),
     tone: toneOf(m.result.outcome, m.result.dead.length),
     rows: [
-      { kind: 'title', text: t('ui.squads.after.title', { kind, hex }) },
-      { kind: 'sub', text: t(`mission.outcome.${m.result.outcome}`) },
+      { kind: 'title', text: t('ui.squads.after.title', { kind, place }) },
+      {
+        kind: 'sub',
+        text: t(
+          m.mode === 'auto'
+            ? 'ui.squads.after.how_auto'
+            : m.result.auto
+              ? 'ui.squads.after.how_unattended'
+              : 'ui.squads.after.how_hand',
+        ),
+      },
       ...resultRows(m, names, state),
     ],
   };

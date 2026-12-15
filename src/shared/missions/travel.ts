@@ -17,14 +17,25 @@ export function hexTravelMinutes(h: Pick<EdenHex, 'terrain' | 'improvement'>): n
   return h.improvement === 'road' ? Math.ceil(base / ROAD_SPEEDUP) : base;
 }
 
+export interface GroundRoute {
+  /** The hexes walked, `from` and `to` both included. */
+  path: Axial[];
+  /** Minutes to enter each hex of the path after the first (the hex left is free, the hex entered is paid). */
+  costs: number[];
+  /** The sum of `costs`. */
+  minutes: number;
+}
+
 /**
- * Ground minutes from one hex to another along the cheapest straight way: each step moves one hex closer to the
- * target and takes the neighbour that costs least (ties keep the fixed direction order). Integer arithmetic only,
- * so every platform agrees. The hex left is free; the hex entered is paid.
+ * The cheapest straight way from one hex to another: each step moves one hex closer to the target and takes the
+ * neighbour that costs least (ties keep the fixed direction order). Integer arithmetic only, so every platform
+ * agrees. The one implementation of the walk: the minutes the rules charge and the hexes the war table draws both
+ * come from it.
  */
-export function groundMinutes(index: HexIndex, from: Axial, to: Axial): number {
+export function groundRoute(index: HexIndex, from: Axial, to: Axial): GroundRoute {
+  const path: Axial[] = [{ q: from.q, r: from.r }];
+  const costs: number[] = [];
   let cur = from;
-  let total = 0;
   while (hexDistance(cur, to) > 0) {
     const d = hexDistance(cur, to);
     let best: { at: Axial; cost: number } | undefined;
@@ -38,15 +49,21 @@ export function groundMinutes(index: HexIndex, from: Axial, to: Axial): number {
       if (!best || cost < best.cost) best = { at: n, cost };
     }
     if (best) {
-      total += best.cost;
+      costs.push(best.cost);
       cur = best.at;
     } else {
       // Off the map (cannot happen on a generated region): cross it at flats speed.
-      total += TERRAIN_TRAVEL_MINUTES.flats;
+      costs.push(TERRAIN_TRAVEL_MINUTES.flats);
       cur = fallback as Axial;
     }
+    path.push({ q: cur.q, r: cur.r });
   }
-  return total;
+  return { path, costs, minutes: costs.reduce((n, c) => n + c, 0) };
+}
+
+/** Ground minutes from one hex to another along `groundRoute`. */
+export function groundMinutes(index: HexIndex, from: Axial, to: Axial): number {
+  return groundRoute(index, from, to).minutes;
 }
 
 export interface Departure {

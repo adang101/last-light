@@ -88,9 +88,10 @@ describe('the briefing', () => {
     expect(b.sheet.rows.find((r) => r.kind === 'bar')!.frac).toBeCloseTo(odds.chance / 100);
     // intel none: the nudge names both bonuses
     expect(b.intel).toBe('none');
-    const nudge = b.sheet.rows.find((r) => r.kind === 'warn')!;
-    expect(nudge.text).toContain(`+${INTEL_BONUS.partial}%`);
-    expect(nudge.text).toContain(`+${INTEL_BONUS.full}%`);
+    // the nudge sits in the sub line, above the buttons, where a phone shows it
+    const sub = b.sheet.rows.filter((r) => r.kind === 'sub').map((r) => r.text);
+    expect(sub.some((x) => x.includes(`Odds ${odds.chance}%`) && x.includes('blind'))).toBe(true);
+    expect(sub.some((x) => x.includes(`+${INTEL_BONUS.full}%`))).toBe(true);
     // the doctrine and intel parts are printed, signed
     expect(
       kv(
@@ -118,9 +119,11 @@ describe('the briefing', () => {
     const later = 24 * 60 + 5;
     const partial = briefingModel(s, 'gather', hex, defaultDraft(s, 'gather', later), later)!;
     expect(partial.intel).toBe('partial');
-    expect(partial.sheet.rows.find((r) => r.kind === 'warn')!.text).toContain(
-      `+${INTEL_BONUS.full - INTEL_BONUS.partial}%`,
-    );
+    expect(
+      partial.sheet.rows.some(
+        (r) => r.kind === 'sub' && r.text.includes(`+${INTEL_BONUS.full - INTEL_BONUS.partial}%`),
+      ),
+    ).toBe(true);
   });
 
   it('shows the garrison only as far as the intel goes', () => {
@@ -283,11 +286,14 @@ describe('the hex sheet offers missions', () => {
     expect(ids).toEqual(['mission_scout']);
   });
 
-  it('offers no missions before the first base stands', () => {
+  it('offers a Scout before the first base stands: the shuttle drops the squad', () => {
     const { s } = baseWithSquad(1, 0);
     s.eden.settlements = [];
     const fog = s.eden.hexes.find((h) => !h.revealed)!;
-    expect(hexSheetModel(s, `${fog.q},${fog.r}`, 0)!.actions).toEqual([]);
+    const scout = hexSheetModel(s, `${fog.q},${fog.r}`, 0)!.actions.find(
+      (a) => a.id === 'mission_scout',
+    )!;
+    expect(scout.enabled).toBe(true);
   });
 });
 

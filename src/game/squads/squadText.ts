@@ -1,12 +1,13 @@
 /**
- * Small text helpers the Squads screens share (pure): spans of minutes, hex names, loot lists and soldier names.
+ * Small text helpers the Squads screens share (pure): spans of minutes, place names, loot lists and soldier names.
  * Every word comes from a string key.
  */
 import { t } from '../../i18n';
 import { RESOURCE_IDS } from '../../shared/colony';
 import type { ColonyState, Colonist, ResourceId } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
-import { parseHexKey } from '../../shared/eden/hex';
+
+export { compassOf, placeLabel } from '../colony/placeText';
 
 /** "45 min", "2 h", "1 h 30 min" for whole minutes (never negative). */
 export function spanText(minutes: number): string {
@@ -17,11 +18,9 @@ export function spanText(minutes: number): string {
   return rest === 0 ? t('ui.squads.span_h', { h }) : t('ui.squads.span_hm', { h, m: rest });
 }
 
-/** "Hex 1, -2" for a hex key ("?" when it is not one). */
-export function hexLabel(key: string): string {
-  const h = parseHexKey(key);
-  return h ? t('ui.eden.hex.coords', { q: h.q, r: h.r }) : '?';
-}
+/** The colour band of a chance (bible: green from 70%, amber 40 to 69, red below 40). */
+export const chanceBand = (chance: number): 'good' | 'mid' | 'bad' =>
+  chance >= 70 ? 'good' : chance >= 40 ? 'mid' : 'bad';
 
 /** "90 Alloys, 54 Rations" for the amounts above zero (empty when none). */
 export function lootText(loot: Partial<Record<ResourceId, number>>): string {

@@ -5,9 +5,12 @@
  * rules (`canPerform`); a refusal shows the rule's reason.
  */
 import {
+  CHANCE_MAX,
+  CHANCE_MIN,
   DOCTRINES,
   INTEL_BONUS,
   INTEL_FULL_MINUTES,
+  MANUAL_WAIT_MINUTES,
   MAX_SQUAD,
   MIN_SQUAD,
   MISSION_MINUTES,
@@ -25,6 +28,7 @@ import {
   isWounded,
   lootFor,
   soldierStrength,
+  timeoutResolveAt,
 } from '../../shared/colony';
 import type {
   ColonyAction,
@@ -42,7 +46,7 @@ import { getTerrainDef } from '../../data/eden/terrain';
 import type { ClassId, RankId } from '../../shared/types';
 import type { Row } from '../colony/colonyText';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
-import { hexLabel, lootText, spanText } from './squadText';
+import { chanceBand, lootText, placeLabel, spanText } from './squadText';
 
 export const DOCTRINE_ORDER: readonly Doctrine[] = ['cautious', 'standard', 'aggressive'];
 export const MODES: readonly MissionMode[] = ['auto', 'manual'];
@@ -60,6 +64,8 @@ export interface SquadCandidate {
   classId: ClassId;
   rank: RankId;
   wounded: boolean;
+  /** Minutes of wound left (0 when fit). */
+  woundMinutes: number;
   strength: number;
 }
 
@@ -75,6 +81,7 @@ export function squadCandidates(state: ColonyState, minute: number): SquadCandid
       classId: r.classId,
       rank: r.rank,
       wounded: isWounded(r, minute),
+      woundMinutes: isWounded(r, minute) ? Math.max(0, r.woundedUntil - minute) : 0,
       strength: soldierStrength(r, minute),
     });
   }
@@ -86,20 +93,77 @@ export function squadCandidates(state: ColonyState, minute: number): SquadCandid
   );
 }
 
-/** Ready soldiers the briefing offers by default: the strongest `MAX_SQUAD`, with an Engineer in for a Capture. */
+/**
+ * The soldiers the briefing offers by default: the strongest `MAX_SQUAD` ready ones (an Engineer in for a Capture).
+ * With fewer than `MIN_SQUAD` ready, the wounded who heal soonest fill the squad to four (they count half; the
+ * briefing says when they will be fit).
+ */
 export function defaultDraft(state: ColonyState, kind: MissionKind, minute: number): Draft {
-  const ready = squadCandidates(state, minute).filter((c) => !c.wounded);
+  const all = squadCandidates(state, minute);
+  const ready = all.filter((c) => !c.wounded);
   let pick = ready.slice(0, MAX_SQUAD);
   if (kind === 'capture' && !pick.some((c) => c.classId === 'engineer')) {
     const engineer = ready.find((c) => c.classId === 'engineer');
     if (engineer && pick.length > 0) pick = [...pick.slice(0, MAX_SQUAD - 1), engineer];
   }
+  if (pick.length < MIN_SQUAD) {
+    const hurt = all
+      .filter((c) => c.wounded)
+      .sort((a, b) => a.woundMinutes - b.woundMinutes || b.strength - a.strength);
+    pick = [...pick, ...hurt.slice(0, MIN_SQUAD - pick.length)];
+  }
   return { soldierIds: pick.map((c) => c.id), doctrine: 'standard', mode: 'auto' };
+}
+
+/** What a draft's wounded say: how many are ready and hurt, and when enough are fit to make a squad of four. */
+export function draftShortfall(
+  state: ColonyState,
+  d: Draft,
+  minute: number,
+): { ready: number; wounded: number; fitIn: number } | null {
+  const mine = squadCandidates(state, minute).filter((c) => d.soldierIds.includes(c.id));
+  const hurt = mine.filter((c) => c.wounded);
+  if (hurt.length === 0) return null;
+  const ready = mine.length - hurt.length;
+  const need = Math.max(1, MIN_SQUAD - ready);
+  const times = hurt.map((c) => c.woundMinutes).sort((a, b) => a - b);
+  return { ready, wounded: hurt.length, fitIn: times[Math.min(need, times.length) - 1]! };
+}
+
+/** Errors that are about who is sent, not where: the briefing sorts them out, so the hex sheet does not refuse for them. */
+const SQUAD_ERRORS: readonly string[] = [
+  'colony.error.mission_bad_squad',
+  'colony.error.soldier_not_enlisted',
+  'colony.error.unknown_colonist',
+  'colony.error.mission_busy',
+  'colony.error.mission_no_engineer',
+];
+
+/**
+ * Whether a hex's mission action is on offer: only the target, a busy hex, the squad limit and the like refuse it
+ * there (the rules, judged with the best squad the roster could field, wounded included). Who goes, and whether
+ * enough are free, is the briefing's business; fewer than four soldiers free at all says so here.
+ */
+export function hexLaunchGate(
+  state: ColonyState,
+  kind: MissionKind,
+  hex: string,
+  minute: number,
+): { enabled: boolean; reasonKey?: string } {
+  const draft = defaultDraft(state, kind, minute);
+  const check = canPerform(state, launchAction(kind, hex, draft), minute);
+  if (check.ok) return { enabled: true };
+  if (!SQUAD_ERRORS.includes(check.error as string))
+    return { enabled: false, reasonKey: check.error };
+  if (squadCandidates(state, minute).length < MIN_SQUAD) {
+    return { enabled: false, reasonKey: 'ui.squads.reason.too_few' };
+  }
+  return { enabled: true };
 }
 
 /**
  * Whether the colony rules would take this launch now; a refusal carries the rule's reason, with a plainer one when
- * the roster simply has fewer than four ready soldiers.
+ * the roster simply has fewer than four soldiers free.
  */
 export function launchAvailability(
   state: ColonyState,
@@ -111,8 +175,9 @@ export function launchAvailability(
   const check = canPerform(state, launchAction(kind, hex, draft), minute);
   if (check.ok) return { enabled: true };
   if (check.error === 'colony.error.mission_bad_squad') {
-    const ready = squadCandidates(state, minute).filter((c) => !c.wounded).length;
-    if (ready < MIN_SQUAD) return { enabled: false, reasonKey: 'ui.squads.reason.too_few' };
+    if (squadCandidates(state, minute).length < MIN_SQUAD) {
+      return { enabled: false, reasonKey: 'ui.squads.reason.too_few' };
+    }
   }
   return { enabled: false, reasonKey: check.error };
 }
@@ -147,9 +212,7 @@ export function garrisonRows(
   return pods.map((pod, i) => {
     const counts = new Map<string, number>();
     for (const e of pod) counts.set(e, (counts.get(e) ?? 0) + 1);
-    const list = [...counts]
-      .map(([id, n]) => (n > 1 ? `${n} ${t(`enemy.${id}.name`)}` : t(`enemy.${id}.name`)))
-      .join(', ');
+    const list = [...counts].map(([id, n]) => t(`ui.squads.brief.unit.${id}`, { n })).join(', ');
     return { kind: 'text' as const, text: t('ui.squads.brief.garrison_pod', { n: i + 1, list }) };
   });
 }
@@ -189,7 +252,10 @@ export interface Briefing {
   sheet: SheetModel;
   /** The odds of the chosen squad; null while fewer than one soldier is chosen. */
   odds: MissionOdds | null;
+  /** The intel the roll will see: the hex's at the minute the squad arrives. */
   intel: IntelLevel;
+  /** The odds are what an unattended hand-played squad would roll (Cautious), not the chosen doctrine's. */
+  ifLeftAlone: boolean;
   /** Minutes until the squad is on the target, and from the target back home. */
   outMinutes: number;
   backMinutes: number;
@@ -209,20 +275,29 @@ export function briefingModel(
   const target = parseHexKey(hex);
   const h = hexAt(edenIndex(state.eden), hex);
   if (!target || !h) return null;
-  const intel = intelOf(state, hex, minute);
   const doctrine = DOCTRINES[draft.doctrine];
   const dep = departureFor(state, target, minute);
   const outMinutes = Math.max(0, dep.departAt - minute) + dep.descent + dep.ground;
   const backMinutes = dep.descent + dep.ground;
+  const arrival = minute + outMinutes;
+  // The roll sees the hex as it is when the squad arrives, not as it is now.
+  const intelNow = intelOf(state, hex, minute);
+  const intel = intelOf(state, hex, arrival);
   const auto = draft.mode === 'auto';
   const workMinutes = auto ? Math.ceil(MISSION_MINUTES[kind] * doctrine.duration) : null;
   const loot = lootFor(kind, 'success', auto, draft.doctrine, h.feature);
+  // Hand-played: the battle decides, and a battle nobody fights is rolled on Cautious when the wait runs out.
+  const rollDoctrine: Doctrine = auto ? draft.doctrine : 'cautious';
+  const rollAt = auto
+    ? arrival + (workMinutes ?? 0)
+    : (timeoutResolveAt({ kind, contactAt: arrival }) ?? arrival);
   const odds =
     draft.soldierIds.length > 0
       ? briefingOdds(
           state,
-          { kind, hex, soldierIds: draft.soldierIds, supportId: null, doctrine: draft.doctrine },
+          { kind, hex, soldierIds: draft.soldierIds, supportId: null, doctrine: rollDoctrine },
           minute,
+          { intelAt: arrival, rollAt },
         )
       : null;
 
@@ -230,39 +305,68 @@ export function briefingModel(
 
   const terrain = t(getTerrainDef(h.terrain).nameKey);
   const site = h.feature ? `${t(`eden.feature.${h.feature}`)}, ${terrain}` : terrain;
+  const oddsWord = odds
+    ? auto
+      ? t('ui.squads.brief.odds_word', { chance: odds.chance })
+      : t('ui.squads.brief.odds_word_alone', { chance: odds.chance })
+    : '';
+  const decays = intelNow !== intel;
+  const summary = !odds
+    ? t('ui.squads.brief.summary_none')
+    : decays
+      ? t('ui.squads.brief.sum_decay', {
+          odds: oddsWord,
+          now: t(`ui.squads.intel.${intelNow}`),
+          then: t(`ui.squads.intel.${intel}`),
+        })
+      : intel === 'none'
+        ? t('ui.squads.brief.sum_none', { odds: oddsWord, full: INTEL_BONUS.full })
+        : intel === 'partial'
+          ? t('ui.squads.brief.sum_partial', {
+              odds: oddsWord,
+              gain: INTEL_BONUS.full - INTEL_BONUS.partial,
+            })
+          : t('ui.squads.brief.sum_full', { odds: oddsWord });
   const rows: Row[] = [
     {
       kind: 'title',
-      text: t('ui.squads.brief.title', { kind: t(`mission.kind.${kind}`), hex: hexLabel(hex) }),
+      text: t('ui.squads.brief.title', {
+        kind: t(`mission.kind.${kind}`),
+        place: placeLabel(state, hex),
+      }),
     },
     { kind: 'sub', text: site },
+    { kind: 'sub', text: summary },
     {
       kind: 'sub',
-      text: odds
-        ? t('ui.squads.brief.summary', {
-            chance: odds.chance,
-            out: spanText(outMinutes),
-            back: spanText(backMinutes),
-          })
-        : t('ui.squads.brief.summary_none'),
+      text: t('ui.squads.brief.times', { out: spanText(outMinutes), back: spanText(backMinutes) }),
     },
   ];
   rows.push({ kind: 'head', text: t('ui.squads.brief.odds') });
   if (odds) {
-    rows.push({ kind: 'kv', text: t('ui.squads.brief.chance'), value: `${odds.chance}%` });
-    rows.push({ kind: 'bar', text: '', frac: odds.chance / 100 });
-    const p = odds.parts;
     rows.push({
       kind: 'kv',
-      text: t(
-        intel === 'none' ? 'ui.squads.brief.part_force_blind' : 'ui.squads.brief.part_force',
-        {
-          strength: Math.round(odds.strength),
-          garrison: Math.round(odds.garrison),
-        },
-      ),
-      value: signed(p.base - 50),
+      text: t(auto ? 'ui.squads.brief.chance' : 'ui.squads.brief.chance_alone'),
+      value: `${odds.chance}%`,
     });
+    rows.push({ kind: 'bar', text: '', frac: odds.chance / 100, tone: chanceBand(odds.chance) });
+    const p = odds.parts;
+    rows.push(
+      intel === 'none'
+        ? {
+            // the number would give the garrison away: blind, only the squad is known
+            kind: 'text',
+            text: t('ui.squads.brief.part_force_blind', { strength: Math.round(odds.strength) }),
+          }
+        : {
+            kind: 'kv',
+            text: t('ui.squads.brief.part_force', {
+              strength: Math.round(odds.strength),
+              garrison: Math.round(odds.garrison),
+            }),
+            value: signed(p.base - 50),
+          },
+    );
     rows.push({
       kind: 'kv',
       text: t('ui.squads.brief.part_intel', { level: t(`ui.squads.intel.${intel}`) }),
@@ -271,7 +375,7 @@ export function briefingModel(
     rows.push({
       kind: 'kv',
       text: t('ui.squads.brief.part_doctrine', {
-        doctrine: t(`ui.squads.doctrine.${draft.doctrine}`),
+        doctrine: t(`ui.squads.doctrine.${rollDoctrine}`),
       }),
       value: signed(p.doctrine),
     });
@@ -280,10 +384,26 @@ export function briefingModel(
       text: t('ui.squads.brief.part_alert', { tier: alertTier(state) }),
       value: signed(p.alert),
     });
+    const raw = p.base + p.intel + p.doctrine + p.alert;
+    if (raw > CHANCE_MAX) {
+      rows.push({ kind: 'dim', text: t('ui.squads.brief.capped', { max: CHANCE_MAX }) });
+    } else if (raw < CHANCE_MIN) {
+      rows.push({ kind: 'dim', text: t('ui.squads.brief.floored', { min: CHANCE_MIN }) });
+    }
+    if (!auto) rows.push({ kind: 'dim', text: t('ui.squads.brief.alone_note') });
+    if (decays) {
+      rows.push({
+        kind: 'warn',
+        text: t('ui.squads.brief.intel_decay', {
+          now: t(`ui.squads.intel.${intelNow}`),
+          then: t(`ui.squads.intel.${intel}`),
+        }),
+      });
+    }
   } else {
     rows.push({ kind: 'dim', text: t('ui.squads.brief.no_odds') });
   }
-  rows.push(intelNudge(state, hex, intel, minute));
+  if (intel === 'full' && !decays) rows.push(intelNudge(state, hex, intel, arrival));
 
   rows.push({
     kind: 'head',
@@ -294,6 +414,17 @@ export function briefingModel(
     rows.push({
       kind: engineer ? 'dim' : 'warn',
       text: t(engineer ? 'ui.squads.brief.engineer_ok' : 'ui.squads.brief.engineer_needed'),
+    });
+  }
+  const gap = draftShortfall(state, draft, minute);
+  if (gap) {
+    rows.push({
+      kind: 'warn',
+      text: t('ui.squads.brief.shortfall', {
+        ready: gap.ready,
+        wounded: gap.wounded,
+        time: spanText(gap.fitIn),
+      }),
     });
   }
   if (draft.soldierIds.length === 0)
@@ -309,15 +440,21 @@ export function briefingModel(
   }
 
   rows.push({ kind: 'head', text: t('ui.squads.brief.plan') });
+  // a battle you fight yourself is not shaped by the doctrine: its note belongs to auto-resolve
+  if (auto) {
+    rows.push({
+      kind: 'dim',
+      text: t(`ui.squads.doctrine.${draft.doctrine}.effect`, {
+        chance: signed(doctrine.chance),
+        loot: Math.round(doctrine.loot * 100),
+        time: Math.round(doctrine.duration * 100),
+      }),
+    });
+  }
   rows.push({
     kind: 'dim',
-    text: t(`ui.squads.doctrine.${draft.doctrine}.effect`, {
-      chance: signed(doctrine.chance),
-      loot: Math.round(doctrine.loot * 100),
-      time: Math.round(doctrine.duration * 100),
-    }),
+    text: t(`ui.squads.mode.${draft.mode}.effect`, { wait: spanText(MANUAL_WAIT_MINUTES) }),
   });
-  rows.push({ kind: 'dim', text: t(`ui.squads.mode.${draft.mode}.effect`) });
   rows.push({ kind: 'kv', text: t('ui.squads.brief.out'), value: spanText(outMinutes) });
   rows.push({
     kind: 'kv',
@@ -380,6 +517,7 @@ export function briefingModel(
     sheet: { rows, actions },
     odds,
     intel,
+    ifLeftAlone: !auto,
     outMinutes,
     backMinutes,
     workMinutes,
