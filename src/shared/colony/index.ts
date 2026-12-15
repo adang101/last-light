@@ -5,7 +5,7 @@ export { powerStatus } from './power';
 export { simulate } from './sim';
 export type { SimResult } from './sim';
 export { applyAction, canPerform, buildCost, upgradeCost, paidFor } from './actions';
-export { generateColonists, isAboard, workerContribution } from './colonists';
+export { generateColonists, isAboard, isCrew, workerContribution } from './colonists';
 export {
   fullRatePerHour,
   buildRuntime,

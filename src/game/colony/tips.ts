@@ -6,7 +6,7 @@
  */
 import { MORALE_STRIKE, RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
 import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/core';
-import { isAboard } from '../../shared/colony/colonists';
+import { isCrew } from '../../shared/colony/colonists';
 import { powerStatus } from '../../shared/colony/power';
 import type { ColonyState } from '../../shared/colony/types';
 import { roomStatuses } from './roomStatus';
@@ -98,7 +98,7 @@ export const TIPS: readonly TipDef[] = [
   }),
   tip(
     'idle',
-    (s) => s.colonists.some((c) => c.roomId === null && isAboard(s, c)) && openWorkstations(s) > 0,
+    (s) => s.colonists.some((c) => c.roomId === null && isCrew(s, c)) && openWorkstations(s) > 0,
   ),
   tip('tap_room', (_s, c) => !c.hasSelected && c.elapsedMs >= TAP_ROOM_DELAY_MS),
   tip('power_close', (s) => {

@@ -137,6 +137,10 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
     if (h.terrain === 'ash') return fail('colony.error.eden_hex_blocked');
   }
   if (aegisZoneKeys(s.eden.hexes).has(key)) return fail('colony.error.eden_aegis_zone');
+  // A Dig Site works a Ruin the settlement already holds (taken in the founding ring or captured), never one at the edge.
+  if (def.feature === 'ruin' && h.feature === 'ruin' && owner?.id !== settlement.id) {
+    return fail('colony.error.eden_ruin_not_held');
+  }
   // Terrain rule: a feature hex takes only the improvement made for it; a plain hex takes the rest.
   if (def.feature !== undefined ? h.feature !== def.feature : h.feature !== undefined) {
     return fail('colony.error.eden_terrain');

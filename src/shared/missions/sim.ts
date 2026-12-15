@@ -1,16 +1,23 @@
 /**
  * One minute of missions (step 8 of the colony simulation, after Eden). A squad's life: outbound until it arrives;
  * then an auto mission works until it is done and rolls its outcome (seeded by the mission), while a hand-played one
- * waits at contact (`awaiting_battle`) for `reportBattle` and, if nobody opens it in `MANUAL_WAIT_MINUTES`, resolves
- * on Cautious; then returning until it is home. Every transition depends only on the state and the minute, so one
+ * waits at contact (`awaiting_battle`) for `openBattle`. Once opened (`in_battle`) it takes a `reportBattle` after
+ * `MIN_BATTLE_MINUTES` and, left alone for `BATTLE_MAX_MINUTES`, resolves on Cautious. A battle nobody opens in
+ * `MANUAL_WAIT_MINUTES` goes to work like an auto mission on Cautious (never faster than one); then returning until it is home. Every transition depends only on the state and the minute, so one
  * jump equals any split.
  */
-import { AUTO_RESOLVE_DEATHS, MANUAL_WAIT_MINUTES } from '../../data/missions/balance';
+import {
+  AUTO_RESOLVE_DEATHS,
+  BATTLE_MAX_MINUTES,
+  MANUAL_WAIT_MINUTES,
+  MISSION_MINUTES,
+  TIMEOUT_DURATION_FACTOR,
+} from '../../data/missions/balance';
 import { Rng } from '../rng';
 import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
 import { rollMission } from './autoresolve';
 import { intelOf } from './intel';
-import { oddsFor } from './plan';
+import { garrisonOf, oddsFor } from './plan';
 import { finishMission, resolveMission } from './resolve';
 
 function autoResolve(
@@ -61,6 +68,7 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
       if (m.mode === 'manual') {
         m.status = 'awaiting_battle';
         m.contactAt = now;
+        m.garrisonSize = garrisonOf(s, m.kind, m.hex).reduce((n, pod) => n + pod.length, 0);
         events.push({ type: 'mission_contact', minute: now, missionId: m.id });
       } else {
         m.status = 'working';
@@ -69,6 +77,13 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
       if (m.completeAt !== null && now >= m.completeAt) autoResolve(s, m, now, events, false);
     } else if (m.status === 'awaiting_battle') {
       if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
+        // Nobody opened the battle: the squad fights it on its own, Cautious, at the pace of an auto mission.
+        m.status = 'working';
+        m.doctrine = 'cautious';
+        m.completeAt = m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR);
+      }
+    } else if (m.status === 'in_battle') {
+      if (m.openedAt !== null && now >= m.openedAt + BATTLE_MAX_MINUTES) {
         autoResolve(s, m, now, events, true);
       }
     } else if (m.returnAt !== null && now >= m.returnAt) {

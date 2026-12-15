@@ -9,7 +9,7 @@ import {
 } from '../../data/eden/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
-import { SKILL_IDS, isAboard } from '../../shared/colony';
+import { SKILL_IDS, isCrew } from '../../shared/colony';
 import type { Colonist, ColonyState, Settlement, SkillId } from '../../shared/colony';
 import { hexKey } from '../../shared/eden/hex';
 import {
@@ -60,7 +60,7 @@ const byName = (a: PickerEntry, b: PickerEntry): number => a.name.localeCompare(
 /** Colonists who can go down now: aboard the Ember, not building, not already queued. */
 export function sendCandidates(state: ColonyState): PickerEntry[] {
   return state.colonists
-    .filter((c) => isAboard(state, c) && !c.building)
+    .filter((c) => isCrew(state, c) && !c.building)
     .map(entry)
     .sort(byName);
 }

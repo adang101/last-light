@@ -134,3 +134,16 @@ export function isAboard(
     (c.soldier?.missionId ?? null) === null
   );
 }
+
+/**
+ * Can the colonist work on the ship (a builder, a crew member, a hand to send down)? Aboard and not on the soldier
+ * roster: a soldier is aboard between missions but does not take ship jobs.
+ */
+export function isCrew(
+  state: { eden: { shuttle: { down: readonly string[] } } },
+  c: Pick<Colonist, 'id' | 'settlementId'> & {
+    soldier?: Pick<SoldierRecord, 'missionId' | 'active'>;
+  },
+): boolean {
+  return isAboard(state, c) && !c.soldier?.active;
+}

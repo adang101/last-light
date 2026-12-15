@@ -163,19 +163,29 @@ export const LOOT: Readonly<Record<MissionKind, Partial<Record<ResourceId, numbe
 };
 /** Extra Data when a Ruin is captured (its one-time lore file). */
 export const RUIN_CAPTURE_DATA = 60;
+/** Mission XP (bible: Scout 20, Gather 25, Capture 60, Assault 100), plus `KILL_XP` per kill on a hand-played battle. */
 export const MISSION_XP: Readonly<Record<MissionKind, number>> = {
   scout: 20,
-  gather: 40,
-  capture: 100,
-  assault: 150,
+  gather: 25,
+  capture: 60,
+  assault: 100,
 };
+export const KILL_XP = 10;
 
 /** Scouting reveals the hexes within this distance of the target (half-way: 1). */
 export const SCOUT_REVEAL_RADIUS = 2;
 export const SCOUT_PARTIAL_REVEAL_RADIUS = 1;
 
-/** A hand-played mission waits at contact this long, then auto-resolves on Cautious. */
+/**
+ * A hand-played mission waits at contact this long for `openBattle`; then it is fought on Cautious as if it had been
+ * an auto mission (it works for `TIMEOUT_DURATION_FACTOR` x the kind's minutes from contact, so it is never faster).
+ */
 export const MANUAL_WAIT_MINUTES = 60;
+export const TIMEOUT_DURATION_FACTOR = 1.5;
+/** A battle report is accepted only this long after `openBattle` (a real battle takes longer than a click). */
+export const MIN_BATTLE_MINUTES = 5;
+/** An opened battle left unreported this long auto-resolves on Cautious (no deaths). */
+export const BATTLE_MAX_MINUTES = 24 * 60;
 /** Hand-played battle map, in tiles (bible: about 56 by 56 and up). */
 export const BATTLE_MAP_SIZE = 56;
 

@@ -30,7 +30,7 @@ const accepts = (action: unknown): boolean => {
 const result = (extra: Record<string, unknown> = {}) => ({
   battleSeed: 123,
   outcome: 'success',
-  soldiers: [{ id: 'c1', hp: 3, maxHp: 10, wounded: true, dead: false, kills: 2, xp: 10 }],
+  soldiers: [{ id: 'c1', hp: 3, maxHp: 10, wounded: true, dead: false, kills: 2 }],
   ...extra,
 });
 const launchBody = (extra: Record<string, unknown> = {}) => ({
@@ -51,6 +51,19 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
       accepts(launchBody({ supportId: 'drone', doctrine: 'aggressive', mode: 'manual' })),
     ).toBe(true);
     expect(accepts({ type: 'reportBattle', missionId: 'm9', result: result() })).toBe(true);
+    expect(accepts({ type: 'openBattle', missionId: 'm9' })).toBe(true);
+    expect(accepts({ type: 'openBattle' })).toBe(false);
+    expect(accepts({ type: 'openBattle', missionId: 9 })).toBe(false);
+    // XP is the server's: a client that still sends it is not refused, and the field is ignored.
+    expect(
+      accepts({
+        type: 'reportBattle',
+        missionId: 'm9',
+        result: result({
+          soldiers: [{ id: 'c1', hp: 3, maxHp: 10, wounded: true, dead: false, kills: 2, xp: 500 }],
+        }),
+      }),
+    ).toBe(true);
   });
 
   it('rejects enlist and standDown with bad ids and classes', () => {
@@ -126,8 +139,6 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
       { kills: -1 },
       { kills: 1e6 },
       { kills: NaN },
-      { xp: Infinity },
-      { xp: 501 },
     ]) {
       expect(report(result({ soldiers: [{ ...one, ...bad }] })), JSON.stringify(bad)).toBe(false);
     }
@@ -172,6 +183,7 @@ describe('the server never throws on an action that parses', () => {
               mode: rng.pick(['auto', 'manual']),
             }),
           () => ({ type: 'reportBattle', missionId: pick(), result: result() }),
+          () => ({ type: 'openBattle', missionId: pick() }),
         ])(),
       );
     }

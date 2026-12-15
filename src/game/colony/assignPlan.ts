@@ -4,7 +4,7 @@
  * orders the choices the player is shown (the shared `assign` action still has the last word).
  */
 import { getRoomDef } from '../../data/colony/rooms';
-import { SKILL_IDS, isAboard, isStriking } from '../../shared/colony';
+import { SKILL_IDS, isCrew, isStriking } from '../../shared/colony';
 import type { Colonist, ColonyState, Room, SkillId } from '../../shared/colony';
 import { fitFor, fullName, jobText } from './colonyText';
 
@@ -107,7 +107,7 @@ export function workerCandidates(state: ColonyState, roomId: string): WorkerCand
   if (staffedCount(state, roomId) >= capacity) return [];
   const out: WorkerCandidate[] = [];
   for (const c of state.colonists) {
-    if (!isAboard(state, c) || c.building || isStriking(c) || c.roomId === roomId) continue;
+    if (!isCrew(state, c) || c.building || isStriking(c) || c.roomId === roomId) continue;
     const fit = fitFor(c, room.type);
     out.push({
       colonistId: c.id,
@@ -140,7 +140,7 @@ export function rosterRows(state: ColonyState, sort: RosterSort): RosterRow[] {
     colonistId: c.id,
     name: fullName(c),
     job: jobText(state, c),
-    idle: c.roomId === null && isAboard(state, c) && !isStriking(c),
+    idle: c.roomId === null && isCrew(state, c) && !isStriking(c),
     striking: isStriking(c),
     building: c.building,
     morale: c.morale,

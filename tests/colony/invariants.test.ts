@@ -633,6 +633,7 @@ function randomMissionAction(s: ColonyState, rng: Rng): ColonyAction {
   const soldiers = s.colonists.filter((c) => c.soldier?.active).map((c) => c.id);
   const hex = () => s.eden.hexes[rng.int(0, s.eden.hexes.length - 1)]!;
   const waiting = s.missions.find((m) => m.status === 'awaiting_battle');
+  const fighting = s.missions.find((m) => m.status === 'in_battle');
   switch (rng.int(0, 7)) {
     case 0:
       return {
@@ -655,14 +656,15 @@ function randomMissionAction(s: ColonyState, rng: Rng): ColonyAction {
       };
     }
     case 5:
-      return waiting
+      if (waiting) return { type: 'openBattle', missionId: waiting.id };
+      return fighting
         ? {
             type: 'reportBattle',
-            missionId: waiting.id,
+            missionId: fighting.id,
             result: {
-              battleSeed: waiting.battleSeed,
+              battleSeed: fighting.battleSeed,
               outcome: rng.pick(['success', 'partial', 'failure'] as const),
-              soldiers: waiting.soldierIds.map((id) => {
+              soldiers: fighting.soldierIds.map((id) => {
                 const dead = rng.chance(20);
                 return {
                   id,
@@ -671,7 +673,6 @@ function randomMissionAction(s: ColonyState, rng: Rng): ColonyAction {
                   wounded: rng.chance(40),
                   dead,
                   kills: rng.int(0, 3),
-                  xp: rng.int(0, 40),
                 };
               }),
             },

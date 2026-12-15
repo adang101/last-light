@@ -752,7 +752,7 @@ The first build ships Eliminate and Hack relay. Capture node comes with missions
 
 Every mission can be fought by hand or auto-resolved. Auto-resolve is quick and fair; a well-played manual battle pays a little more, so hand play is rewarded but never required. Hand-played battles keep the large generated maps (about 56 by 56 and up).
 
-**Choosing a mode.** At launch the player picks Manual or Auto. A manual squad travels the board in real time; on contact the player gets a "Squad in contact" notification. The battle waits up to 60 minutes, then auto-resolves on Cautious if nobody opens it. Once opened, it is the one thing in the game that pauses (see Cohesion): the mission waits until the battle ends, and it saves every turn. An auto mission can be taken over when a mid-mission event offers **Take Command**.
+**Choosing a mode.** At launch the player picks Manual or Auto. A manual squad travels the board in real time; on contact the player gets a "Squad in contact" notification. The battle waits up to 60 minutes for the player to open it (`openBattle`). If nobody does, the squad fights it on its own: it goes to work on Cautious and resolves like an auto mission that started at contact, so waiting is never faster than auto and never pays a hand-played reward. Once opened, it is the one thing in the game that pauses (see Cohesion): the mission waits until the battle ends, and it saves every turn. An opened battle left alone for 24 hours auto-resolves on Cautious, with no deaths, so a squad cannot be parked forever. An auto mission can be taken over when a mid-mission event offers **Take Command**.
 
 **Intel.** Scouting is a boost to the odds, in both modes.
 
@@ -802,8 +802,13 @@ A Medic in the squad halves the death chance, and each armor mark lowers it by 1
 
 **Manual versus auto rewards**
 
-- Manual: full loot and full XP, and kills go on the soldier's service record.
+- Manual: full loot and full XP, and kills go on the soldier's service record. The doctrine's loot factor applies to auto results only.
 - Auto: 90% loot and 80% XP.
+- **Auto-resolve never kills.** It runs the same offline and online, and the offline promise is that nobody dies to something they could not answer, so a soldier who would have died is injured instead (the draws are the same either way, so the rolls never change). Only a hand-played battle can lose a soldier.
+- **There is no squad-leader rank rule in M3.** Any four or five soldiers can be sent; the Corporal's aura and the Sergeant's leadership perks come with the class and ability work (M4).
+- **A target already held at resolution pays nothing.** A Gather, Capture or Assault whose hex became held land while the squad was on its way gives no loot or capture bonus, and the report says why.
+
+**What the server trusts from a hand-played battle (single-player, so proportionate).** XP is computed by the server: the mission's XP by outcome plus 10 per kill, whatever the client sends. The squad's kills are capped by the garrison's unit count, stored on the mission at contact. A report is accepted only for an opened battle (`openBattle` moves the mission to `in_battle` and stores the minute), and only at least 5 minutes after it was opened; action minutes are clamped to the stored colony minute, so a report cannot be backdated before a stored open. Auto-resolve rolls are seeded by the colony seed and the mission id only, not the launch minute, so waiting for a better minute cannot reroll a result; a server-only salt joins the seed when leaderboards arrive (M7). Before any leaderboard (M5 or M7), the client sends the battle's action log, the server stores its hash and replays it with the pure battle engine, and checks the result against the replay. Until then the caps above are the whole defense.
 - Set-piece and boss missions are manual by default. Story mode lets them auto-resolve at half rewards.
 
 **After-action report.** Both modes end with a short report: outcome, loot, XP, a kill feed, the squad's MVP, and one line naming the moment that decided the fight (for example, *Hale's overwatch shot saved Ortiz*). Auto battles generate this line from their rolls, so every fight leaves a story.
@@ -1382,11 +1387,11 @@ Surface resources gather in each settlement's stockpile (cap 600 each) and reach
 | Rank | Total XP | Missions to reach |
 | --- | --- | --- |
 | Recruit | 0 | Start |
-| Private | 100 | 2–3 |
-| Corporal | 300 | 6–8 |
-| Sergeant | 700 | 12–15 |
-| Lieutenant | 1,500 | About 25 |
-| Captain | 3,000 | About 45 |
+| Private | 100 | 2–4 |
+| Corporal | 250 | 5–8 |
+| Sergeant | 500 | 9–14 |
+| Lieutenant | 900 | 15–22 |
+| Captain | 1,500 | About 25–35 |
 | Major | Story or Legacy only | None |
 
 Mission XP: Scout 20, Gather 25, Rescue 40, Defense 50, Capture 60, Sabotage 60, Assault 100, plus 10 per kill. Hand-played battles give full XP and auto-resolved ones 0.8 times. Answering a boarding party gives each crew member or soldier who fought 10 XP.
@@ -1822,6 +1827,7 @@ Never cut: tactical battles (as an option), auto-resolve, named colonists, the v
 - [ ] Incident frequency: are the Incident pace targets (a lance every day or two in Act I, one or two incidents a day in Act II, three to five by Act IV) right for a three-session day, or do incidents need a daily cap so they never crowd out building?
 - [ ] Does auto-crew priority need player control in M3, or can the fixed order (Farms first while Rations are short) ship alone, with the reorder control in M4?
 - [ ] Should Vigil lances land while the player is offline, or wait like counterattacks? Offline they injure and never kill, but a wrecked room overnight may still feel unfair.
-- [ ] A hand-played battle pauses its mission. Should an opened battle left untouched for a long time (say 24 hours) auto-resolve from where it stands, so a squad cannot be parked forever?
+- [x] A hand-played battle pauses its mission. An opened battle left untouched for 24 hours auto-resolves on Cautious with no deaths, so a squad cannot be parked forever (M3c review).
+- [ ] Battle reports are checked by caps only (server-computed XP, kills capped by the garrison, an open-then-wait rule). Before any leaderboard (M5 or M7) the client sends the battle's action log, the server stores its hash and replays it with the pure battle engine. The auto-resolve seed gains a server-only salt at the same time (M7).
 - [ ] Should the reorder of auto-crew priority be per settlement or colony-wide?
 - [ ] Is 20 points of success for full intel the right size of boost, or does it make Scout missions compulsory before every assault?

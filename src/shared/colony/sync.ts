@@ -7,7 +7,7 @@ import { COLONY_VERSION } from '../../data/colony/balance';
 import { CLASSES } from '../../data/classes';
 import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
-import { MAX_REPORT_HP, MAX_REPORT_KILLS, MAX_REPORT_XP, MISSION_KINDS } from '../missions/actions';
+import { MAX_REPORT_HP, MAX_REPORT_KILLS, MISSION_KINDS } from '../missions/actions';
 import { applyAction } from './actions';
 import { migrateColony } from './migrate';
 import { simulate } from './sim';
@@ -79,6 +79,7 @@ const ACTION_TYPES = new Set([
   'enlist',
   'standDown',
   'launchMission',
+  'openBattle',
   'reportBattle',
 ]);
 
@@ -112,8 +113,7 @@ function validBattleResult(r: unknown): boolean {
       isInt(e.hp, 0, MAX_REPORT_HP) &&
       typeof e.wounded === 'boolean' &&
       typeof e.dead === 'boolean' &&
-      isInt(e.kills, 0, MAX_REPORT_KILLS) &&
-      isInt(e.xp, 0, MAX_REPORT_XP),
+      isInt(e.kills, 0, MAX_REPORT_KILLS),
   );
 }
 
@@ -135,6 +135,8 @@ function validEdenShape(a: Record<string, unknown>): boolean {
         (a.mode === 'auto' || a.mode === 'manual') &&
         (a.doctrine === undefined || isOwn(DOCTRINES, a.doctrine))
       );
+    case 'openBattle':
+      return isString(a.missionId);
     case 'reportBattle':
       return isString(a.missionId) && validBattleResult(a.result);
     case 'found':

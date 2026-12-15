@@ -60,6 +60,8 @@ export type ReportEntry =
       hex: string;
       outcome: MissionOutcome;
       auto: boolean;
+      /** The target was already held when the mission resolved: no loot. */
+      held: boolean;
       dead: number;
       injured: number;
       loot: Partial<Record<ResourceId, number>>;
@@ -275,6 +277,7 @@ export function buildColonyReport(
           hex: e.hex,
           outcome: e.outcome,
           auto: e.auto,
+          held: false,
           dead: e.dead.length,
           injured: e.injured.length,
           loot: {},
@@ -285,7 +288,25 @@ export function buildColonyReport(
       }
       case 'mission_returned': {
         const entry = missionEntries.get(e.missionId);
-        if (entry) entry.loot = { ...e.loot };
+        if (entry) {
+          entry.loot = { ...e.loot };
+          entry.held = e.held;
+        } else if (e.outcome !== null) {
+          // The mission resolved before this window: the home-coming still reports it, with its loot.
+          entries.push({
+            kind: 'mission',
+            minute: e.minute,
+            missionId: e.missionId,
+            missionKind: e.kind,
+            hex: e.hex,
+            outcome: e.outcome,
+            auto: e.auto,
+            held: e.held,
+            dead: e.dead,
+            injured: e.injured,
+            loot: { ...e.loot },
+          });
+        }
         break;
       }
       case 'mission_launched':

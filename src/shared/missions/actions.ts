@@ -14,7 +14,7 @@ import {
   ROSTER_MAX,
   START_ARMOR_MARK,
   START_WEAPON_MARK,
-  SUPPORT_STRENGTH,
+  MIN_BATTLE_MINUTES,
 } from '../../data/missions/balance';
 import type {
   BattleResult,
@@ -37,13 +37,14 @@ import { parseHexKey } from '../eden/hex';
 
 export type MissionAction = Extract<
   ColonyAction,
-  { type: 'enlist' | 'standDown' | 'launchMission' | 'reportBattle' }
+  { type: 'enlist' | 'standDown' | 'launchMission' | 'openBattle' | 'reportBattle' }
 >;
 
 export const MISSION_ACTION_TYPES: readonly MissionAction['type'][] = [
   'enlist',
   'standDown',
   'launchMission',
+  'openBattle',
   'reportBattle',
 ];
 
@@ -55,8 +56,7 @@ const ok = (events: ColonyEvent[] = []): MissionOutcomeResult => ({ ok: true, ev
 export const MISSION_KINDS: readonly MissionKind[] = ['scout', 'gather', 'capture', 'assault'];
 const CLASS_IDS: readonly string[] = CLASSES.map((c) => c.id);
 
-/** Most XP, kills and HP a hand-played result may claim for one soldier (a sanity cap on untrusted input). */
-export const MAX_REPORT_XP = 500;
+/** Most kills and HP a hand-played result may claim for one soldier (a sanity cap on untrusted input; XP is the server's). */
 export const MAX_REPORT_KILLS = 99;
 export const MAX_REPORT_HP = 999;
 
@@ -175,13 +175,9 @@ function launch(
   if (bad) return fail(bad);
   if (s.missions.some((m) => m.hex === a.hex)) return fail('colony.error.mission_hex_busy');
   if (s.missions.length >= MAX_ACTIVE_MISSIONS) return fail('colony.error.mission_squad_limit');
-  if (
-    a.supportId !== undefined &&
-    (typeof a.supportId !== 'string' ||
-      !Object.prototype.hasOwnProperty.call(SUPPORT_STRENGTH, a.supportId))
-  ) {
-    return fail('colony.error.mission_bad_support');
-  }
+  // Support units come with the Hangar and vehicle inventory (later): until then none can be sent.
+  if (a.supportId !== undefined && a.supportId !== null)
+    return fail('colony.error.mission_no_support');
   const squad = squadOf(s, a.soldierIds);
   if (typeof squad === 'string') return fail(squad);
   if (a.kind === 'capture') {
@@ -212,8 +208,11 @@ function launch(
     returnAt: null,
     status: 'outbound',
     intel: 'none',
-    battleSeed: seedFromString(`${s.seed}:${id}:${s.minute}`),
+    // The roll depends on the colony seed and the mission only, so waiting for a better launch minute cannot reroll it.
+    battleSeed: seedFromString(`${s.seed}:${id}`),
     contactAt: null,
+    garrisonSize: 0,
+    openedAt: null,
   };
   for (const c of squad) {
     (c.soldier as NonNullable<Colonist['soldier']>).missionId = id;
@@ -240,9 +239,22 @@ export function battleResultError(m: Mission, r: unknown): ColonyErrorKey | null
     if (!isInt(e.maxHp, 1, MAX_REPORT_HP) || !isInt(e.hp, 0, e.maxHp)) return bad;
     if (typeof e.wounded !== 'boolean' || typeof e.dead !== 'boolean') return bad;
     if (e.dead && e.hp !== 0) return bad;
-    if (!isInt(e.kills, 0, MAX_REPORT_KILLS) || !isInt(e.xp, 0, MAX_REPORT_XP)) return bad;
+    if (!isInt(e.kills, 0, MAX_REPORT_KILLS)) return bad;
   }
   return null;
+}
+
+function openBattle(
+  s: ColonyState,
+  a: Extract<MissionAction, { type: 'openBattle' }>,
+): MissionOutcomeResult {
+  const m =
+    typeof a.missionId === 'string' ? s.missions.find((x) => x.id === a.missionId) : undefined;
+  if (!m) return fail('colony.error.mission_unknown');
+  if (m.status !== 'awaiting_battle') return fail('colony.error.mission_not_awaiting');
+  m.status = 'in_battle';
+  m.openedAt = s.minute;
+  return ok();
 }
 
 function reportBattle(
@@ -252,26 +264,34 @@ function reportBattle(
   const m =
     typeof a.missionId === 'string' ? s.missions.find((x) => x.id === a.missionId) : undefined;
   if (!m) return fail('colony.error.mission_unknown'); // also a replay: the mission is gone once it is reported
-  if (m.status !== 'awaiting_battle') return fail('colony.error.mission_not_awaiting');
+  if (m.status !== 'in_battle' || m.openedAt === null) {
+    return fail('colony.error.mission_not_in_battle');
+  }
+  // The stored `openedAt` is the floor of every later action minute (sync clamps up to the stored minute), so a
+  // report cannot be backdated to before the battle was opened.
+  if (s.minute < m.openedAt + MIN_BATTLE_MINUTES)
+    return fail('colony.error.mission_battle_too_short');
   const bad = battleResultError(m, a.result);
   if (bad) return fail(bad);
   const result = a.result as BattleResult;
   const dead: string[] = [];
   const injured: string[] = [];
-  const xp: Record<string, number> = {};
   const kills: Record<string, number> = {};
+  // The squad cannot kill more than the garrison held: kills past that are dropped, in squad order.
+  let room = m.garrisonSize;
   for (const e of result.soldiers) {
     if (e.dead) dead.push(e.id);
     else if (e.wounded) injured.push(e.id);
-    xp[e.id] = e.xp;
-    kills[e.id] = e.kills;
+    const k = Math.min(e.kills, room);
+    kills[e.id] = k;
+    room -= k;
   }
   const outcome: MissionOutcome = result.outcome;
   const events: ColonyEvent[] = [];
   resolveMission(
     s,
     m,
-    { outcome, roll: null, chance: null, auto: false, injured, dead, xp, kills },
+    { outcome, roll: null, chance: null, auto: false, injured, dead, kills },
     s.minute,
     events,
   );
@@ -290,6 +310,8 @@ export function performMission(s: ColonyState, a: MissionAction): MissionOutcome
       return standDown(s, a);
     case 'launchMission':
       return launch(s, a);
+    case 'openBattle':
+      return openBattle(s, a);
     case 'reportBattle':
       return reportBattle(s, a);
   }

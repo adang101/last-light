@@ -482,6 +482,9 @@ function workerContribution(colonist, room2) {
 function isAboard(state, c) {
   return c.settlementId === null && !state.eden.shuttle.down.includes(c.id) && (c.soldier?.missionId ?? null) === null;
 }
+function isCrew(state, c) {
+  return isAboard(state, c) && !c.soldier?.active;
+}
 
 // src/shared/colony/core.ts
 function isStriking(c) {
@@ -1373,13 +1376,17 @@ var LOOT = {
 var RUIN_CAPTURE_DATA = 60;
 var MISSION_XP = {
   scout: 20,
-  gather: 40,
-  capture: 100,
-  assault: 150
+  gather: 25,
+  capture: 60,
+  assault: 100
 };
+var KILL_XP = 10;
 var SCOUT_REVEAL_RADIUS = 2;
 var SCOUT_PARTIAL_REVEAL_RADIUS = 1;
 var MANUAL_WAIT_MINUTES = 60;
+var TIMEOUT_DURATION_FACTOR = 1.5;
+var MIN_BATTLE_MINUTES = 5;
+var BATTLE_MAX_MINUTES = 24 * 60;
 var BATTLE_MAP_SIZE = 56;
 var CAPTURE_FEATURES = [
   "relay",
@@ -1605,7 +1612,7 @@ function briefingOdds(s, m, minute) {
 // src/shared/missions/resolve.ts
 var outcomeFactor = (o, partial, failure) => isSuccess(o) ? 1 : o === "partial" ? partial : failure;
 function lootFor(kind, outcome, auto, doctrine, feature) {
-  const factor = outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) * (auto ? AUTO_LOOT_FACTOR : 1) * DOCTRINES[doctrine].loot;
+  const factor = outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) * (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1);
   const out = {};
   if (factor <= 0) return out;
   const table = { ...LOOT[kind] };
@@ -1617,6 +1624,9 @@ function lootFor(kind, outcome, auto, doctrine, feature) {
     if (n > 0) out[id] = n;
   }
   return out;
+}
+function manualXp(kind, outcome, kills) {
+  return Math.floor(MISSION_XP[kind] * outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR)) + KILL_XP * kills;
 }
 function autoXp(kind, outcome) {
   return Math.floor(
@@ -1654,13 +1664,17 @@ function resolveMission(s, m, r, now, events) {
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
   const xp = {};
-  for (const id of m.soldierIds) xp[id] = r.xp ? r.xp[id] ?? 0 : autoXp(m.kind, r.outcome);
+  for (const id of m.soldierIds) {
+    xp[id] = r.auto ? autoXp(m.kind, r.outcome) : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
+  }
+  const held = m.kind !== "scout" && heldKeys(s.eden).has(m.hex);
   m.result = {
     outcome: r.outcome,
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: lootFor(m.kind, r.outcome, r.auto, m.doctrine, feature),
+    loot: held ? {} : lootFor(m.kind, r.outcome, r.auto, m.doctrine, feature),
+    held,
     xp,
     kills: { ...r.kills ?? {} },
     injured: r.injured.filter((id) => !dead.has(id)),
@@ -1724,6 +1738,13 @@ function finishMission(s, m, now, events) {
     type: "mission_returned",
     minute: now,
     missionId: m.id,
+    kind: m.kind,
+    hex: m.hex,
+    outcome: result?.outcome ?? null,
+    auto: result?.auto ?? false,
+    held: result?.held ?? false,
+    injured: result?.injured.length ?? 0,
+    dead: result?.dead.length ?? 0,
     loot,
     xp: xpTotal,
     promoted
@@ -1770,6 +1791,7 @@ function stepMissions(s, now, events) {
       if (m.mode === "manual") {
         m.status = "awaiting_battle";
         m.contactAt = now;
+        m.garrisonSize = garrisonOf(s, m.kind, m.hex).reduce((n, pod) => n + pod.length, 0);
         events.push({ type: "mission_contact", minute: now, missionId: m.id });
       } else {
         m.status = "working";
@@ -1778,6 +1800,12 @@ function stepMissions(s, now, events) {
       if (m.completeAt !== null && now >= m.completeAt) autoResolve(s, m, now, events, false);
     } else if (m.status === "awaiting_battle") {
       if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
+        m.status = "working";
+        m.doctrine = "cautious";
+        m.completeAt = m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR);
+      }
+    } else if (m.status === "in_battle") {
+      if (m.openedAt !== null && now >= m.openedAt + BATTLE_MAX_MINUTES) {
         autoResolve(s, m, now, events, true);
       }
     } else if (m.returnAt !== null && now >= m.returnAt) {
@@ -2053,6 +2081,9 @@ function improve(s, a) {
     if (h.terrain === "ash") return fail("colony.error.eden_hex_blocked");
   }
   if (aegisZoneKeys(s.eden.hexes).has(key)) return fail("colony.error.eden_aegis_zone");
+  if (def.feature === "ruin" && h.feature === "ruin" && owner?.id !== settlement.id) {
+    return fail("colony.error.eden_ruin_not_held");
+  }
   if (def.feature !== void 0 ? h.feature !== def.feature : h.feature !== void 0) {
     return fail("colony.error.eden_terrain");
   }
@@ -2254,13 +2285,13 @@ var MISSION_ACTION_TYPES = [
   "enlist",
   "standDown",
   "launchMission",
+  "openBattle",
   "reportBattle"
 ];
 var fail2 = (error) => ({ error });
 var ok2 = (events = []) => ({ ok: true, events });
 var MISSION_KINDS = ["scout", "gather", "capture", "assault"];
 var CLASS_IDS = CLASSES.map((c) => c.id);
-var MAX_REPORT_XP = 500;
 var MAX_REPORT_KILLS = 99;
 var MAX_REPORT_HP = 999;
 var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -2355,9 +2386,8 @@ function launch(s, a) {
   if (bad) return fail2(bad);
   if (s.missions.some((m) => m.hex === a.hex)) return fail2("colony.error.mission_hex_busy");
   if (s.missions.length >= MAX_ACTIVE_MISSIONS) return fail2("colony.error.mission_squad_limit");
-  if (a.supportId !== void 0 && (typeof a.supportId !== "string" || !Object.prototype.hasOwnProperty.call(SUPPORT_STRENGTH, a.supportId))) {
-    return fail2("colony.error.mission_bad_support");
-  }
+  if (a.supportId !== void 0 && a.supportId !== null)
+    return fail2("colony.error.mission_no_support");
   const squad = squadOf(s, a.soldierIds);
   if (typeof squad === "string") return fail2(squad);
   if (a.kind === "capture") {
@@ -2387,8 +2417,11 @@ function launch(s, a) {
     returnAt: null,
     status: "outbound",
     intel: "none",
-    battleSeed: seedFromString(`${s.seed}:${id}:${s.minute}`),
-    contactAt: null
+    // The roll depends on the colony seed and the mission only, so waiting for a better launch minute cannot reroll it.
+    battleSeed: seedFromString(`${s.seed}:${id}`),
+    contactAt: null,
+    garrisonSize: 0,
+    openedAt: null
   };
   for (const c of squad) {
     c.soldier.missionId = id;
@@ -2413,33 +2446,46 @@ function battleResultError(m, r) {
     if (!isInt(e.maxHp, 1, MAX_REPORT_HP) || !isInt(e.hp, 0, e.maxHp)) return bad;
     if (typeof e.wounded !== "boolean" || typeof e.dead !== "boolean") return bad;
     if (e.dead && e.hp !== 0) return bad;
-    if (!isInt(e.kills, 0, MAX_REPORT_KILLS) || !isInt(e.xp, 0, MAX_REPORT_XP)) return bad;
+    if (!isInt(e.kills, 0, MAX_REPORT_KILLS)) return bad;
   }
   return null;
+}
+function openBattle(s, a) {
+  const m = typeof a.missionId === "string" ? s.missions.find((x) => x.id === a.missionId) : void 0;
+  if (!m) return fail2("colony.error.mission_unknown");
+  if (m.status !== "awaiting_battle") return fail2("colony.error.mission_not_awaiting");
+  m.status = "in_battle";
+  m.openedAt = s.minute;
+  return ok2();
 }
 function reportBattle(s, a) {
   const m = typeof a.missionId === "string" ? s.missions.find((x) => x.id === a.missionId) : void 0;
   if (!m) return fail2("colony.error.mission_unknown");
-  if (m.status !== "awaiting_battle") return fail2("colony.error.mission_not_awaiting");
+  if (m.status !== "in_battle" || m.openedAt === null) {
+    return fail2("colony.error.mission_not_in_battle");
+  }
+  if (s.minute < m.openedAt + MIN_BATTLE_MINUTES)
+    return fail2("colony.error.mission_battle_too_short");
   const bad = battleResultError(m, a.result);
   if (bad) return fail2(bad);
   const result = a.result;
   const dead = [];
   const injured = [];
-  const xp = {};
   const kills = {};
+  let room2 = m.garrisonSize;
   for (const e of result.soldiers) {
     if (e.dead) dead.push(e.id);
     else if (e.wounded) injured.push(e.id);
-    xp[e.id] = e.xp;
-    kills[e.id] = e.kills;
+    const k = Math.min(e.kills, room2);
+    kills[e.id] = k;
+    room2 -= k;
   }
   const outcome = result.outcome;
   const events = [];
   resolveMission(
     s,
     m,
-    { outcome, roll: null, chance: null, auto: false, injured, dead, xp, kills },
+    { outcome, roll: null, chance: null, auto: false, injured, dead, kills },
     s.minute,
     events
   );
@@ -2456,6 +2502,8 @@ function performMission(s, a) {
       return standDown(s, a);
     case "launchMission":
       return launch(s, a);
+    case "openBattle":
+      return openBattle(s, a);
     case "reportBattle":
       return reportBattle(s, a);
   }
@@ -2767,6 +2815,7 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "enlist",
   "standDown",
   "launchMission",
+  "openBattle",
   "reportBattle"
 ]);
 var MAX_IDS = 100;
@@ -2781,7 +2830,7 @@ function validBattleResult(r) {
   if (r.outcome !== "success" && r.outcome !== "partial" && r.outcome !== "failure") return false;
   if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD) return false;
   return r.soldiers.every(
-    (e) => isObject2(e) && isString(e.id) && isInt2(e.maxHp, 1, MAX_REPORT_HP) && isInt2(e.hp, 0, MAX_REPORT_HP) && typeof e.wounded === "boolean" && typeof e.dead === "boolean" && isInt2(e.kills, 0, MAX_REPORT_KILLS) && isInt2(e.xp, 0, MAX_REPORT_XP)
+    (e) => isObject2(e) && isString(e.id) && isInt2(e.maxHp, 1, MAX_REPORT_HP) && isInt2(e.hp, 0, MAX_REPORT_HP) && typeof e.wounded === "boolean" && typeof e.dead === "boolean" && isInt2(e.kills, 0, MAX_REPORT_KILLS)
   );
 }
 function validEdenShape(a) {
@@ -2792,6 +2841,8 @@ function validEdenShape(a) {
       return isString(a.colonistId);
     case "launchMission":
       return MISSION_KINDS.includes(a.kind) && isString(a.hex) && Array.isArray(a.soldierIds) && a.soldierIds.length <= MAX_SQUAD && a.soldierIds.every(isString) && (a.supportId === void 0 || isOwn(SUPPORT_STRENGTH, a.supportId)) && (a.mode === "auto" || a.mode === "manual") && (a.doctrine === void 0 || isOwn(DOCTRINES, a.doctrine));
+    case "openBattle":
+      return isString(a.missionId);
     case "reportBattle":
       return isString(a.missionId) && validBattleResult(a.result);
     case "found":
@@ -3031,6 +3082,7 @@ function buildColonyReport(before, after, events) {
           hex: e.hex,
           outcome: e.outcome,
           auto: e.auto,
+          held: false,
           dead: e.dead.length,
           injured: e.injured.length,
           loot: {}
@@ -3041,7 +3093,24 @@ function buildColonyReport(before, after, events) {
       }
       case "mission_returned": {
         const entry = missionEntries.get(e.missionId);
-        if (entry) entry.loot = { ...e.loot };
+        if (entry) {
+          entry.loot = { ...e.loot };
+          entry.held = e.held;
+        } else if (e.outcome !== null) {
+          entries.push({
+            kind: "mission",
+            minute: e.minute,
+            missionId: e.missionId,
+            missionKind: e.kind,
+            hex: e.hex,
+            outcome: e.outcome,
+            auto: e.auto,
+            held: e.held,
+            dead: e.dead,
+            injured: e.injured,
+            loot: { ...e.loot }
+          });
+        }
         break;
       }
       case "mission_launched":
@@ -3164,6 +3233,7 @@ export {
   intelOf,
   isAboard,
   isCentre,
+  isCrew,
   isEdgeOf,
   isStriking,
   isSuccess,

@@ -3,6 +3,7 @@ import {
   AUTO_XP_FACTOR,
   DOCTRINES,
   FAILURE_XP_FACTOR,
+  KILL_XP,
   LOOT,
   MISSION_XP,
   PARTIAL_LOOT_FACTOR,
@@ -37,8 +38,7 @@ export interface Resolution {
   auto: boolean;
   injured: string[];
   dead: string[];
-  /** Hand-played results carry their own XP and kills per soldier id; auto computes XP and has no kills. */
-  xp?: Record<string, number>;
+  /** Hand-played results carry their kills per soldier id (the server computes the XP); auto has no kills. */
   kills?: Record<string, number>;
 }
 
@@ -53,10 +53,10 @@ export function lootFor(
   doctrine: Doctrine,
   feature?: string,
 ): Partial<Record<ResourceId, number>> {
+  // The doctrine's loot factor (and the auto haircut) belongs to auto-resolved results; a hand-played battle pays in full.
   const factor =
     outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) *
-    (auto ? AUTO_LOOT_FACTOR : 1) *
-    DOCTRINES[doctrine].loot;
+    (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1);
   const out: Partial<Record<ResourceId, number>> = {};
   if (factor <= 0) return out;
   const table: Partial<Record<ResourceId, number>> = { ...LOOT[kind] };
@@ -68,6 +68,14 @@ export function lootFor(
     if (n > 0) out[id] = n;
   }
   return out;
+}
+
+/** XP each surviving soldier earns from a hand-played mission: the kind's XP by outcome, plus `KILL_XP` per kill. */
+export function manualXp(kind: MissionKind, outcome: MissionOutcome, kills: number): number {
+  return (
+    Math.floor(MISSION_XP[kind] * outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR)) +
+    KILL_XP * kills
+  );
 }
 
 /** XP each surviving soldier earns from an auto-resolved mission. */
@@ -127,13 +135,18 @@ export function resolveMission(
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
   const xp: Record<string, number> = {};
-  for (const id of m.soldierIds) xp[id] = r.xp ? (r.xp[id] ?? 0) : autoXp(m.kind, r.outcome);
+  for (const id of m.soldierIds) {
+    xp[id] = r.auto ? autoXp(m.kind, r.outcome) : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
+  }
+  // A hex somebody else already holds has nothing left to loot (a Gather, Capture or Assault that came late).
+  const held = m.kind !== 'scout' && heldKeys(s.eden).has(m.hex);
   m.result = {
     outcome: r.outcome,
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: lootFor(m.kind, r.outcome, r.auto, m.doctrine, feature),
+    loot: held ? {} : lootFor(m.kind, r.outcome, r.auto, m.doctrine, feature),
+    held,
     xp,
     kills: { ...(r.kills ?? {}) },
     injured: r.injured.filter((id) => !dead.has(id)),
@@ -207,6 +220,13 @@ export function finishMission(
     type: 'mission_returned',
     minute: now,
     missionId: m.id,
+    kind: m.kind,
+    hex: m.hex,
+    outcome: result?.outcome ?? null,
+    auto: result?.auto ?? false,
+    held: result?.held ?? false,
+    injured: result?.injured.length ?? 0,
+    dead: result?.dead.length ?? 0,
     loot,
     xp: xpTotal,
     promoted,

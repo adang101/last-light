@@ -172,7 +172,11 @@ export function entryText(
           outcome: t(`mission.outcome.${e.outcome}`),
           injured: e.injured,
           dead: e.dead,
-          loot: list ? t('colony.report.mission_loot', { list }) : '',
+          loot: e.held
+            ? t('colony.report.mission_held')
+            : list
+              ? t('colony.report.mission_loot', { list })
+              : '',
         }).trim(),
         warn: e.dead > 0,
       };

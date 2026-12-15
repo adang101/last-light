@@ -4,6 +4,7 @@ import {
   INTEL_FULL_MINUTES,
   MANUAL_WAIT_MINUTES,
   MAX_ACTIVE_MISSIONS,
+  MIN_BATTLE_MINUTES,
   MISSION_MINUTES,
   WOUND_RECOVERY_MINUTES,
 } from '../../src/data/missions/balance';
@@ -85,12 +86,15 @@ describe('launching: who, where and how', () => {
       'colony.error.mission_bad_target',
     );
     expect(errorOf(s, launch('gather', key, sq, 'auto', { supportId: 'tank' }))).toBe(
-      'colony.error.mission_bad_support',
+      'colony.error.mission_no_support',
     );
     expect(errorOf(s, launch('gather', key, sq, 'auto', { supportId: '__proto__' }))).toBe(
-      'colony.error.mission_bad_support',
+      'colony.error.mission_no_support',
     );
-    expect(errorOf(s, launch('gather', key, sq, 'auto', { supportId: 'drone' }))).toBeUndefined();
+    // No Hangar or vehicle inventory yet: no support unit can go, whichever it is.
+    expect(errorOf(s, launch('gather', key, sq, 'auto', { supportId: 'drone' }))).toBe(
+      'colony.error.mission_no_support',
+    );
   });
 
   it('Scout goes to any hex, even fogged; the rest need a revealed hex', () => {
@@ -354,6 +358,8 @@ function playManual(
   out = stepTo(out, m0.arriveAt).state;
   const m = mission(out);
   expect(m.status).toBe('awaiting_battle');
+  out = must(out, { type: 'openBattle', missionId: m.id });
+  out = stepTo(out, out.minute + MIN_BATTLE_MINUTES).state;
   return must(out, {
     type: 'reportBattle',
     missionId: m.id,
@@ -367,7 +373,6 @@ function playManual(
         wounded: false,
         dead: false,
         kills: 1,
-        xp: 10,
       })),
     },
   });
@@ -498,6 +503,8 @@ describe('after the squad is home', () => {
     let out = must(s, launch('gather', key, ids.slice(0, 4), 'manual'));
     out = stepTo(out, mission(out).arriveAt).state;
     const m = mission(out);
+    out = must(out, { type: 'openBattle', missionId: m.id });
+    out = stepTo(out, out.minute + MIN_BATTLE_MINUTES).state;
     out = must(out, {
       type: 'reportBattle',
       missionId: m.id,
@@ -511,15 +518,14 @@ describe('after the squad is home', () => {
           wounded: i === 1,
           dead: false,
           kills: i,
-          xp: 20,
         })),
       },
     });
     const returnAt = mission(out).returnAt!;
     expect(returnAt).toBe(out.minute + m.travelBack);
     const home = stepTo(out, returnAt).state;
-    expect(soldier(home, ids[0]!)).toMatchObject({ rank: 'private', xp: 115, kills: 0 });
-    expect(soldier(home, ids[2]!)).toMatchObject({ xp: 20, kills: 2 });
+    expect(soldier(home, ids[0]!)).toMatchObject({ rank: 'private', xp: 95 + 25, kills: 0 }); // Gather 25
+    expect(soldier(home, ids[2]!)).toMatchObject({ xp: 25 + 20, kills: 2 }); // plus 10 per kill
     const hurt = soldier(home, ids[1]!);
     expect(hurt.woundedUntil).toBe(returnAt + WOUND_RECOVERY_MINUTES);
     expect(isWounded(hurt, returnAt)).toBe(true);
@@ -535,6 +541,8 @@ describe('after the squad is home', () => {
     let out = must(s, launch('gather', key, ids.slice(0, 4), 'manual'));
     out = stepTo(out, mission(out).arriveAt).state;
     const m = mission(out);
+    out = must(out, { type: 'openBattle', missionId: m.id });
+    out = stepTo(out, out.minute + MIN_BATTLE_MINUTES).state;
     out = must(out, {
       type: 'reportBattle',
       missionId: m.id,
@@ -548,7 +556,6 @@ describe('after the squad is home', () => {
           wounded: false,
           dead: i === 0,
           kills: 0,
-          xp: 0,
         })),
       },
     });
@@ -624,8 +631,13 @@ describe('hand-played missions wait at contact', () => {
     const arrive = mission(out).arriveAt;
     out = stepTo(out, arrive + MANUAL_WAIT_MINUTES - 1).state;
     expect(mission(out).status).toBe('awaiting_battle');
-    const done = stepTo(out, arrive + MANUAL_WAIT_MINUTES);
-    expect(mission(done.state)).toMatchObject({ status: 'returning', doctrine: 'cautious' });
+    // Not opened: it goes to work on Cautious, never faster than an auto mission would.
+    const working = stepTo(out, arrive + MANUAL_WAIT_MINUTES).state;
+    const m = mission(working);
+    expect(m).toMatchObject({ status: 'working', doctrine: 'cautious' });
+    expect(m.completeAt).toBe(arrive + Math.ceil(MISSION_MINUTES.gather * 1.5));
+    const done = stepTo(working, m.completeAt!);
+    expect(mission(done.state).status).toBe('returning');
     expect(mission(done.state).result!.auto).toBe(true);
     expect(done.events.some((e) => e.type === 'mission_resolved')).toBe(true);
   });

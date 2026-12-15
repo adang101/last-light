@@ -1,8 +1,8 @@
 /**
  * The M3c scripted squad player. It plays the same gather mission two ways: blind (launch at once) and scouted (fly a
  * Scout mission to the hex first, repeat it if it failed, wait for the squad to heal and the intel to be full, then
- * launch). It uses only the public colony API, so it can never do what the rules would refuse. Each trial starts at
- * its own minute, so each mission has its own battle seed.
+ * launch). It uses only the public colony API, so it can never do what the rules would refuse. Each trial has its own
+ * colony seed, so each mission has its own battle seed (the launch minute no longer enters it).
  */
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyState, IntelLevel, MissionOutcome } from '../../src/shared/colony/types';

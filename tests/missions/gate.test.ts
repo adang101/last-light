@@ -17,9 +17,11 @@ describe('M3c gate: scouting is worth about 20 points of success', () => {
   const scouted: Trial[] = [];
   for (const seed of SEEDS) {
     for (let k = 0; k < PER_SEED; k++) {
+      // The roll depends on the colony seed and the mission id only (not the launch minute), so each trial is its own colony.
+      const colony = seed * 100 + k;
       const start = 1000 + 97 * k + 13 * seed;
-      blind.push(playGather(seed, start, false));
-      scouted.push(playGather(seed, start, true));
+      blind.push(playGather(colony, start, false));
+      scouted.push(playGather(colony, start, true));
     }
   }
 
@@ -54,7 +56,7 @@ describe('M3c gate: scouting is worth about 20 points of success', () => {
   });
 
   it('the same seed and start give the same trial', () => {
-    const again = playGather(SEEDS[3]!, 1000 + 13 * SEEDS[3]!, true);
+    const again = playGather(SEEDS[3]! * 100, 1000 + 13 * SEEDS[3]!, true);
     expect(again).toEqual(scouted[3 * PER_SEED]);
   });
 });

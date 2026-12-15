@@ -3,7 +3,7 @@
  * written back exactly once. `reportBattle` is validated, idempotent through replays and replay-safe through sync.
  */
 import { describe, expect, it } from 'vitest';
-import { MAX_REPORT_HP, MAX_REPORT_XP } from '../../src/shared/missions/actions';
+import { MAX_REPORT_HP } from '../../src/shared/missions/actions';
 import {
   applyAction,
   createColony,
@@ -13,6 +13,7 @@ import {
   simulate,
 } from '../../src/shared/colony';
 import type { ColonyRow, ColonyState, BattleResult } from '../../src/shared/colony';
+import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../src/data/missions/balance';
 import { errorOf } from '../eden/helpers';
 import { baseWithSquad, launch, mission, must, soldier, stepTo, target } from './helpers';
 
@@ -21,6 +22,8 @@ function contact(seed = 1): { s: ColonyState; ids: string[]; id: string; result:
   const key = target(s, 2, 0, 'canyon');
   let out = must(s, launch('gather', key, ids.slice(0, 4), 'manual'));
   out = stepTo(out, mission(out).arriveAt).state;
+  out = must(out, { type: 'openBattle', missionId: mission(out).id });
+  out = stepTo(out, out.minute + MIN_BATTLE_MINUTES).state;
   const m = mission(out);
   const result: BattleResult = {
     battleSeed: m.battleSeed,
@@ -32,7 +35,6 @@ function contact(seed = 1): { s: ColonyState; ids: string[]; id: string; result:
       wounded: i === 0,
       dead: false,
       kills: i,
-      xp: 15,
     })),
   };
   return { s: out, ids: ids.slice(0, 4), id: m.id, result };
@@ -56,7 +58,7 @@ describe('reportBattle', () => {
       injured: [ids[0]],
       dead: [],
     });
-    expect(m.result!.xp[ids[1]!]).toBe(15);
+    expect(m.result!.xp[ids[1]!]).toBe(25 + 10); // Gather 25 plus 10 per kill
     expect(m.result!.kills[ids[3]!]).toBe(3);
     // Hand-played: full loot (a 90% auto-resolve would give less).
     expect(m.result!.loot).toEqual({ alloys: 80, rations: 60 });
@@ -70,13 +72,13 @@ describe('reportBattle', () => {
     const once = must(s, report(id, result));
     const twice = applyAction(once, report(id, result), once.minute);
     expect(twice.ok).toBe(false);
-    expect(twice.error).toBe('colony.error.mission_not_awaiting');
+    expect(twice.error).toBe('colony.error.mission_not_in_battle');
     expect(twice.state).toEqual(once);
     // ...and once the squad is home the mission is gone.
     const home = stepTo(once, mission(once).returnAt!).state;
     expect(errorOf(home, report(id, result))).toBe('colony.error.mission_unknown');
     // XP landed exactly once.
-    expect(soldier(home, result.soldiers[1]!.id).xp).toBe(15);
+    expect(soldier(home, result.soldiers[1]!.id).xp).toBe(35);
   });
 
   it('rejects a result for a mission that is not at contact, or does not exist', () => {
@@ -89,16 +91,22 @@ describe('reportBattle', () => {
       outcome: 'success',
       soldiers: ids
         .slice(0, 4)
-        .map((id) => ({ id, hp: 1, maxHp: 1, wounded: false, dead: false, kills: 0, xp: 0 })),
+        .map((id) => ({ id, hp: 1, maxHp: 1, wounded: false, dead: false, kills: 0 })),
     };
-    expect(errorOf(out, report(m.id, fake))).toBe('colony.error.mission_not_awaiting'); // still on the road
+    expect(errorOf(out, report(m.id, fake))).toBe('colony.error.mission_not_in_battle'); // still on the road
     expect(errorOf(out, report('m999', fake))).toBe('colony.error.mission_unknown');
     expect(errorOf(out, report(7 as never, fake))).toBe('colony.error.mission_unknown');
     // An auto mission is never waiting for a battle.
     const auto = must(s, launch('gather', key, ids.slice(0, 4), 'auto'));
     const waiting = stepTo(auto, mission(auto).arriveAt).state;
     expect(errorOf(waiting, report(mission(waiting).id, fake))).toBe(
-      'colony.error.mission_not_awaiting',
+      'colony.error.mission_not_in_battle',
+    );
+    // A battle that was never opened takes no report either.
+    const manual = stepTo(out, mission(out).arriveAt).state;
+    expect(mission(manual).status).toBe('awaiting_battle');
+    expect(errorOf(manual, report(mission(manual).id, fake))).toBe(
+      'colony.error.mission_not_in_battle',
     );
   });
 
@@ -128,8 +136,6 @@ describe('reportBattle', () => {
       mutate((r) => (r.soldiers[0]!.maxHp = MAX_REPORT_HP + 1)),
       mutate((r) => (r.soldiers[0]!.maxHp = 0)),
       mutate((r) => ((r.soldiers[0]!.dead = true), (r.soldiers[0]!.hp = 5))), // dead with HP left
-      mutate((r) => (r.soldiers[0]!.xp = MAX_REPORT_XP + 1)),
-      mutate((r) => (r.soldiers[0]!.xp = -1)),
       mutate((r) => (r.soldiers[0]!.kills = 100)),
       mutate((r) => (r.soldiers[0]!.kills = 0.5)),
       mutate((r) => ((r.soldiers[0] as { wounded: unknown }).wounded = 'yes')),
@@ -139,7 +145,7 @@ describe('reportBattle', () => {
       const r = applyAction(s, report(id, c), s.minute);
       expect(r.ok, JSON.stringify(c)).toBe(false);
       expect(r.error, JSON.stringify(c)).toBe(bad);
-      expect(mission(r.state).status, JSON.stringify(c)).toBe('awaiting_battle');
+      expect(mission(r.state).status, JSON.stringify(c)).toBe('in_battle');
       expect(r.state).toEqual(s);
     }
   });
@@ -165,13 +171,15 @@ describe('reportBattle', () => {
     expect(home.state.missions).toHaveLength(0);
   });
 
-  it('a result that arrives after the 60-minute wait is refused: the mission already auto-resolved', () => {
+  it('a result that arrives after the 24-hour cap is refused: the mission already auto-resolved', () => {
     const { s, id, result } = contact();
-    const late = s.minute + 61;
+    const late = s.minute + BATTLE_MAX_MINUTES;
     const r = applyAction(s, report(id, result), late);
     expect(r.ok).toBe(false);
-    expect(r.error).toBe('colony.error.mission_not_awaiting');
+    expect(r.error).toBe('colony.error.mission_not_in_battle');
     expect(mission(r.state).result?.auto).toBe(true);
+    expect(mission(r.state).result?.dead).toEqual([]);
+    expect(mission(r.state).doctrine).toBe('cautious');
   });
 });
 
@@ -221,7 +229,7 @@ describe('replays through sync', () => {
     expect(again.response.rejected).toHaveLength(1);
     expect(again.row.state).toBe(first.row.state);
     expect(soldier(migrateColony(first.row.state), result.soldiers[1]!.id).xp).toBe(
-      soldier(s, result.soldiers[1]!.id).xp + 15,
+      soldier(s, result.soldiers[1]!.id).xp + 35,
     );
     expect(createColony(1, T0).missions).toEqual([]);
   });

@@ -115,7 +115,7 @@ export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
 export type MissionMode = 'auto' | 'manual';
 export type Doctrine = 'cautious' | 'standard' | 'aggressive';
 export type IntelLevel = 'none' | 'partial' | 'full';
-export type MissionStatus = 'outbound' | 'working' | 'awaiting_battle' | 'returning';
+export type MissionStatus = 'outbound' | 'working' | 'awaiting_battle' | 'in_battle' | 'returning';
 /** The five outcome grades of the bible's table: clean, success and hard are successes. */
 export type MissionOutcome = 'clean' | 'success' | 'hard' | 'partial' | 'failure';
 
@@ -128,6 +128,8 @@ export interface MissionResult {
   auto: boolean;
   /** Loot delivered when the squad returns. */
   loot: Partial<Record<ResourceId, number>>;
+  /** The target was already held land when the mission resolved, so there was nothing to loot. */
+  held: boolean;
   /** XP, kills and wounds per surviving soldier id. */
   xp: Record<string, number>;
   kills: Record<string, number>;
@@ -163,6 +165,10 @@ export interface Mission {
   battleSeed: number;
   /** Manual missions: the minute the battle started waiting. */
   contactAt: number | null;
+  /** Units in the target's garrison, fixed at contact: a hand-played result cannot claim more kills. */
+  garrisonSize: number;
+  /** Manual missions: the minute the battle was opened (`openBattle`); null before. */
+  openedAt: number | null;
   result?: MissionResult;
 }
 
@@ -174,7 +180,6 @@ export interface BattleSoldierResult {
   wounded: boolean;
   dead: boolean;
   kills: number;
-  xp: number;
 }
 
 export interface BattleResult {
@@ -380,6 +385,7 @@ export type ColonyAction =
       mode: MissionMode;
       doctrine?: Doctrine;
     }
+  | { type: 'openBattle'; missionId: string }
   | { type: 'reportBattle'; missionId: string; result: BattleResult };
 
 /**
@@ -435,6 +441,14 @@ export type ColonyEvent =
       type: 'mission_returned';
       minute: number;
       missionId: string;
+      /** The mission's record, carried so a report that missed the resolution still shows it. */
+      kind: MissionKind;
+      hex: string;
+      outcome: MissionOutcome | null;
+      auto: boolean;
+      held: boolean;
+      injured: number;
+      dead: number;
       loot: Partial<Record<ResourceId, number>>;
       xp: number;
       promoted: string[];
@@ -489,11 +503,14 @@ export type ColonyErrorKey =
   | 'colony.error.mission_bad_squad'
   | 'colony.error.mission_no_engineer'
   | 'colony.error.mission_no_base'
-  | 'colony.error.mission_bad_support'
   | 'colony.error.mission_squad_limit'
   | 'colony.error.mission_hex_busy'
   | 'colony.error.mission_unknown'
   | 'colony.error.mission_not_awaiting'
+  | 'colony.error.mission_not_in_battle'
+  | 'colony.error.mission_battle_too_short'
+  | 'colony.error.mission_no_support'
+  | 'colony.error.eden_ruin_not_held'
   | 'colony.error.mission_bad_result';
 
 export interface ColonyResult {
