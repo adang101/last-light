@@ -659,7 +659,25 @@ function squadMarker(c: ModelCtx): void {
   c.points.push({ color: blue, intensity: 0.35, pos: [mx, mh + 0.1, mz + 0.1] });
 }
 
+/** Turret Nest: a plain sandbagged gun pit. A stand-in until the M3d art pass draws the real one. */
+function turretNest(c: ModelCtx): void {
+  const k = kit(c.M);
+  c.P.box(k.concrete, 0, 0, 0, 0.44, 0.07, 0.44, { r: 0.004 });
+  c.P.box(k.steel, 0, 0.07, 0, 0.2, 0.08, 0.2);
+  c.P.b.add(k.steel, new CylinderGeometry(0.07, 0.09, 0.07, 8), { p: [0, 0.19, 0] });
+  strut(c, k.dark, [0, 0.21, 0], [0.2, 0.28, 0.12], 0.012);
+}
+
+/** Wall: a low barrier with posts. A stand-in until the M3d art pass draws the real one. */
+function wall(c: ModelCtx): void {
+  const k = kit(c.M);
+  c.P.box(k.concrete, 0, 0, 0, 0.74, 0.14, 0.1, { r: 0.004 });
+  for (const x of [-0.3, 0, 0.3]) c.P.box(k.steel, x, 0.14, 0, 0.03, 0.06, 0.12);
+}
+
 const IMPROVEMENT_BUILDERS: Partial<Record<ImprovementId, (c: ModelCtx) => void>> = {
+  turret_nest: turretNest,
+  wall,
   farm,
   mine,
   habitat,

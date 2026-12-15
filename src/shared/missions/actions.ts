@@ -108,6 +108,7 @@ function standDown(
   if (!c.soldier?.active) return fail('colony.error.soldier_not_enlisted');
   if (c.soldier.missionId !== null) return fail('colony.error.mission_busy');
   c.soldier.active = false; // rank and XP are kept for a later return
+  c.soldier.stationedAt = null; // and the garrison it stood in is left
   return ok();
 }
 

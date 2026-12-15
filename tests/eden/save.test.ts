@@ -10,6 +10,7 @@ import {
   dropUnknownActions,
   buildColonyReport,
   createColony,
+  markSeen,
   migrateColony,
   parseSyncRequest,
   processSync,
@@ -181,12 +182,12 @@ describe('sync: the server replays the new actions', () => {
   }
 
   it('the server replay equals the client prediction, with nothing rejected', () => {
-    const start = createColony(31, T0);
+    const start = createColony(34, T0);
     const log = script(start);
     let client = start;
     for (const a of log)
       client = applyAction(client, a.action, Math.max(client.minute, a.minute)).state;
-    client = simulate(client, T0 + 1000).state;
+    client = markSeen(simulate(client, T0 + 1000).state, T0 + 1000); // a client that is open is here
 
     const row: ColonyRow = {
       state: serializeColony(start),
@@ -430,7 +431,7 @@ describe('save migration v2 to v3', () => {
         const was = settlements[i]!;
         expect('radius' in x, name).toBe(false);
         expect('worked' in x, name).toBe(false);
-        expect(x.crewOrder, name).toEqual(['farm', 'mine', 'dig_site']);
+        expect(x.crewOrder, name).toEqual(['farm', 'mine', 'dig_site', 'turret_nest']);
         expect(x.held[0], 'the centre comes first').toBe(hexKey(was.q, was.r));
         for (const key of was.worked) expect(x.held, `${name} worked ${key}`).toContain(key);
         // Every hex this settlement's border covered (by the old ownership rule) is held by it, bar Aegis sites.
@@ -462,7 +463,7 @@ describe('save migration v2 to v3', () => {
       expect(out.colonists, name).toEqual(old.colonists);
       expect(out.resources, name).toEqual(old.resources);
       expect(out.rooms, name).toEqual(old.rooms);
-      expect(out.eden.shuttle, name).toEqual(old.eden.shuttle);
+      expect(out.eden.shuttle, name).toMatchObject(old.eden.shuttle as object); // plus the M3d orders and upgrades
       expect(out.eden.landing).toBe(old.eden.landing);
       expect(out.minute).toBe(old.minute);
       expect(out.rngState).toBe(old.rngState);
@@ -645,8 +646,8 @@ describe('review fixes: founding on held land, Aegis sites, crew order, mixed ba
     const { s } = founded(1);
     const settlement = s.eden.settlements[0]!;
     settlement.crewOrder = ['mine', 'farm'];
-    expect(crewPriority(settlement, false)).toEqual(['mine', 'farm', 'dig_site']);
-    expect(crewPriority(settlement, true)).toEqual(['farm', 'mine', 'dig_site']);
+    expect(crewPriority(settlement, false)).toEqual(['mine', 'farm', 'dig_site', 'turret_nest']);
+    expect(crewPriority(settlement, true)).toEqual(['farm', 'mine', 'dig_site', 'turret_nest']);
     expect(
       errorOf(s, { type: 'crewOrder', settlementId: settlement.id, order: ['farm', 'mine'] }),
     ).toBe('colony.error.eden_bad_order');

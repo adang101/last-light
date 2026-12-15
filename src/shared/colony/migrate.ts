@@ -3,6 +3,7 @@ import { COLONY_VERSION } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
+import { newAegis } from '../aegis/schedule';
 import type { ColonyState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
@@ -89,6 +90,40 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
 };
 
 /**
+ * Fill in what a save written before M3d lacks (the Aegis state and the shuttle's orders and upgrades), so a v4 save
+ * from before the Aegis answered loads exactly like one that had it. Idempotent: it only adds missing fields.
+ */
+export function withAegisDefaults(save: Record<string, unknown>): Record<string, unknown> {
+  const seed = typeof save.seed === 'number' ? save.seed : 0;
+  const minute = typeof save.minute === 'number' ? save.minute : 0;
+  const fresh = newAegis(seed, minute);
+  const have = save.aegis && typeof save.aegis === 'object' ? (save.aegis as object) : {};
+  const eden = (save.eden ?? {}) as Record<string, unknown>;
+  const shuttle = (eden.shuttle ?? {}) as Record<string, unknown>;
+  // Existing fields keep their place; only what is missing is added (so a re-saved state serializes the same).
+  const fill = (have: object, defaults: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...have };
+    for (const [k, v] of Object.entries(defaults)) if (!(k in out)) out[k] = v;
+    return out;
+  };
+  return {
+    ...save,
+    aegis: fill(have, fresh as unknown as Record<string, unknown>),
+    eden: {
+      ...eden,
+      shuttle: fill(shuttle, {
+        order: 'standard',
+        chaffNext: false,
+        flyAt: null,
+        readyAt: 0,
+        destroyed: false,
+        upgrades: [],
+      }),
+    },
+  };
+}
+
+/**
  * Parse (a JSON string or an object) and upgrade a saved colony to the current version. Throws on
  * unreadable data, a missing step, or a save from a newer game.
  */
@@ -112,5 +147,7 @@ export function migrateColony(
     save = { ...step(save as Record<string, unknown>), version: version + 1 };
     version += 1;
   }
-  return save as ColonyState;
+  // Only a save brought up to this game's own version gets the Aegis defaults (tests pass their own steps and target).
+  if (target !== COLONY_VERSION) return save as ColonyState;
+  return withAegisDefaults(save as Record<string, unknown>) as unknown as ColonyState;
 }

@@ -15,6 +15,8 @@ import {
   UPGRADE_MINUTES,
 } from '../../data/colony/balance';
 import { isEdenAction, performEden } from '../eden/actions';
+import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegis/actions';
+import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
 import { isStriking, storageCap, trayResource } from './core';
 import { autoAssignColonists } from './autoassign';
@@ -78,6 +80,7 @@ function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
   if (c.soldier?.missionId) return 'colony.error.mission_busy';
   if (c.soldier?.active) return 'colony.error.soldier_enlisted';
+  if ((c.injuredUntil ?? 0) > s.minute) return 'colony.error.injured';
   return null;
 }
 
@@ -269,6 +272,21 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
     const r = performEden(s, action);
     return 'error' in r ? fail(r.error) : done();
   }
+  if (isAegisAction(action)) {
+    const r = performAegis(s, action);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  // `openBattle` and `reportBattle` name a hand-played defense by its attack id exactly as they name a mission.
+  if (
+    (action.type === 'openBattle' || action.type === 'reportBattle') &&
+    s.aegis.attacks.some((x) => x.id === action.missionId)
+  ) {
+    const r =
+      action.type === 'openBattle'
+        ? openDefense(s, action.missionId)
+        : reportDefense(s, action.missionId, action.result);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
   if (isMissionAction(action)) {
     const r = performMission(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
@@ -311,6 +329,7 @@ export function applyAction(
   const outcome = perform(probe, action, sim.state.minute);
   if ('error' in outcome)
     return { ok: false, state: sim.state, events: sim.events, error: outcome.error };
+  markSeen(probe, probe.minute); // the player is here: counterattacks may start, Contested hexes count down
   return { ok: true, state: probe, events: [...sim.events, ...outcome.events] };
 }
 

@@ -12,6 +12,7 @@ import {
   getImprovementDef,
   IMPROVEMENT_IDS,
 } from '../../data/eden/improvements';
+import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS, getUpgradeDef } from '../../data/eden/shuttle';
 import type {
   ColonyAction,
   ColonyErrorKey,
@@ -19,11 +20,12 @@ import type {
   Colonist,
   Settlement,
 } from '../colony/types';
-import { hexDistance, hexKey } from './hex';
+import { hexDistance, hexKey, neighbours } from './hex';
 import {
   aegisZoneKeys,
   edenIndex,
   foundingLand,
+  fullCrewOrder,
   hexAt,
   heldKeys,
   isCentre,
@@ -35,7 +37,17 @@ import {
 
 export type EdenAction = Extract<
   ColonyAction,
-  { type: 'found' | 'crewOrder' | 'improve' | 'sendDown' | 'recall' | 'cancelShuttle' }
+  {
+    type:
+      | 'found'
+      | 'crewOrder'
+      | 'improve'
+      | 'sendDown'
+      | 'recall'
+      | 'cancelShuttle'
+      | 'runOrder'
+      | 'upgradeShuttle';
+  }
 >;
 
 export const EDEN_ACTION_TYPES: readonly EdenAction['type'][] = [
@@ -45,6 +57,8 @@ export const EDEN_ACTION_TYPES: readonly EdenAction['type'][] = [
   'sendDown',
   'recall',
   'cancelShuttle',
+  'runOrder',
+  'upgradeShuttle',
 ];
 
 export type EdenOutcome = { error: ColonyErrorKey } | { ok: true };
@@ -99,17 +113,20 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
 function crewOrder(s: ColonyState, a: Extract<EdenAction, { type: 'crewOrder' }>): EdenOutcome {
   const settlement = settlementOf(s, a.settlementId);
   if (!settlement) return fail('colony.error.eden_unknown_settlement');
-  // The order must name each crewed improvement exactly once.
+  // The order names crewed improvements without repeating one, and every kind the first release had (Turret Nests,
+  // added in M3d, may be left off: they are crewed last).
   const order = a.order;
+  const required = CREWED_IMPROVEMENTS.filter((id) => id !== 'turret_nest');
   if (
     !Array.isArray(order) ||
-    order.length !== CREWED_IMPROVEMENTS.length ||
-    !CREWED_IMPROVEMENTS.every((id) => order.includes(id)) ||
+    order.length > CREWED_IMPROVEMENTS.length ||
+    !order.every((id) => CREWED_IMPROVEMENTS.includes(id)) ||
+    !required.every((id) => order.includes(id)) ||
     new Set(order).size !== order.length
   ) {
     return fail('colony.error.eden_bad_order');
   }
-  settlement.crewOrder = [...order];
+  settlement.crewOrder = fullCrewOrder({ crewOrder: [...order] });
   return ok;
 }
 
@@ -148,6 +165,15 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   if (def.terrains && !def.terrains.includes(h.terrain)) return fail('colony.error.eden_terrain');
   if (def.nextToCentre && (h.terrain === 'ash' || hexDistance(settlement, h) !== 1)) {
     return fail('colony.error.eden_terrain');
+  }
+  // A Wall goes on a border hex: one with a neighbour on the map that nobody holds (ash cannot be built on).
+  if (def.border) {
+    const held = heldKeys(s.eden);
+    const onBorder = neighbours(h).some((n) => {
+      const k = hexKey(n.q, n.r);
+      return index.has(k) && !held.has(k) && k !== key;
+    });
+    if (!onBorder) return fail('colony.error.eden_not_border');
   }
   if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
     return fail('colony.error.eden_no_pop');
@@ -222,6 +248,34 @@ function cancelShuttle(
   return fail('colony.error.eden_not_queued');
 }
 
+function runOrder(s: ColonyState, a: Extract<EdenAction, { type: 'runOrder' }>): EdenOutcome {
+  if (!Object.prototype.hasOwnProperty.call(RUN_ORDERS, a.order)) {
+    return fail('colony.error.shuttle_bad_order');
+  }
+  if (s.resources.alloys < RUN_ORDERS[a.order].cost) return fail('colony.error.cannot_afford');
+  s.eden.shuttle.order = a.order; // paid when the run takes off; resets to Standard after it
+  return ok;
+}
+
+function upgradeShuttle(
+  s: ColonyState,
+  a: Extract<EdenAction, { type: 'upgradeShuttle' }>,
+): EdenOutcome {
+  if (!(SHUTTLE_UPGRADE_IDS as readonly string[]).includes(a.upgrade)) {
+    return fail('colony.error.shuttle_unknown_upgrade');
+  }
+  const def = getUpgradeDef(a.upgrade);
+  if (s.eden.shuttle.upgrades.includes(def.id)) return fail('colony.error.shuttle_upgrade_owned');
+  // The research ones arrive with the research tree (M4); the precursor salvage some cost is not stocked yet.
+  if (def.unlock === 'research' || (def.salvage ?? 0) > 0) {
+    return fail('colony.error.shuttle_upgrade_locked');
+  }
+  if (s.resources.alloys < def.cost) return fail('colony.error.cannot_afford');
+  s.resources.alloys -= def.cost;
+  s.eden.shuttle.upgrades.push(def.id);
+  return ok;
+}
+
 export function isEdenAction(a: ColonyAction): a is EdenAction {
   return (EDEN_ACTION_TYPES as readonly string[]).includes(a.type);
 }
@@ -240,5 +294,9 @@ export function performEden(s: ColonyState, a: EdenAction): EdenOutcome {
       return recall(s, a);
     case 'cancelShuttle':
       return cancelShuttle(s, a);
+    case 'runOrder':
+      return runOrder(s, a);
+    case 'upgradeShuttle':
+      return upgradeShuttle(s, a);
   }
 }

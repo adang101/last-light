@@ -6,7 +6,7 @@ import { hash2 } from '../art/draw';
 import { type Backend, createBackend } from '../../services/backend';
 import { ColonySession, FLUSH_MS } from '../../services/colonySession';
 import { createColonySync } from '../../services/colonySync';
-import { applyAction, simulate } from '../../shared/colony';
+import { applyAction, markSeen, simulate } from '../../shared/colony';
 import { buildColonyReport, shouldReport } from '../../shared/colony/report';
 import type { ColonyReport } from '../../shared/colony/report';
 import type {
@@ -1302,7 +1302,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (now > this.state.minute) {
       const before = this.state;
       const result = simulate(before, now);
-      this.state = result.state;
+      this.state = markSeen(result.state, now); // the game is open: the Aegis may answer, and tell the player
       for (const e of result.events) this.eventLog.push(e);
       if (this.eventLog.length > MAX_EVENTS)
         this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);

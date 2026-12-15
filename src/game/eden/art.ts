@@ -148,6 +148,8 @@ export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
   'landing_pad',
   'sensor_mast',
   'dig_site',
+  'turret_nest',
+  'wall',
 ];
 /** The mission kinds with a target decal (src/shared/missions: MISSION_KINDS). */
 export const MISSION_TARGETS: readonly MissionKind[] = ['scout', 'gather', 'capture', 'assault'];

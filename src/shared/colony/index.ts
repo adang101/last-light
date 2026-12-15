@@ -57,6 +57,10 @@ export {
   nextShuttleRun,
   stepEden,
   rollRun,
+  rollRunDetail,
+  interceptionOdds,
+  effectiveOrder,
+  nextRunOf,
   aegisZoneKeys,
   crewOf,
   crewPriority,
@@ -84,7 +88,7 @@ export {
   range,
   ring,
 } from '../eden';
-export type { Axial, EdenAction, HexIndex, RunOutcome, Yield } from '../eden';
+export type { Axial, EdenAction, HexIndex, InterceptionOdds, RunRoll, Yield } from '../eden';
 export {
   MAX_BATCH,
   SyncError,
@@ -95,6 +99,31 @@ export {
   reconcile,
 } from './sync';
 export type { ColonyRow, RejectedAction, SyncAction, SyncRequest, SyncResponse } from './sync';
+export {
+  actOf,
+  alertSummary,
+  alertTierOf,
+  attackPods,
+  defenseBattleSpec,
+  defenseOdds,
+  footprintBreakdown,
+  footprintOf,
+  hexGarrison,
+  isOnline,
+  localPressure,
+  markSeen,
+  stationedAt,
+  warningMinutes,
+  weakestHexes,
+} from '../aegis';
+export type {
+  AlertSummary,
+  DefenseBattleSpec,
+  DefenseOdds,
+  FootprintBreakdown,
+  GarrisonParts,
+  Weakness,
+} from '../aegis';
 export { REPORT_MIN_MINUTES, buildColonyReport, shouldReport } from './report';
 export type { ColonyReport, ReportEntry } from './report';
 export { SLOT_COUNT, listSlots, parseColonyRequest, summarizeRow } from './slots';

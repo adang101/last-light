@@ -177,6 +177,48 @@ export function entryText(
         warn: e.dead > 0,
       };
     }
+    case 'alert':
+      return {
+        text: t('colony.report.alert', { tier: t(`aegis.tier.${e.to}`), value: e.footprint }),
+        warn: e.to > e.from,
+      };
+    case 'counterattack':
+      return {
+        text: t(`colony.report.counterattack_${e.result}`, {
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+          injured: e.injured,
+          dead: e.dead,
+        }),
+        warn: e.result === 'contested' || e.dead > 0,
+      };
+    case 'contest_ended':
+      return {
+        text: t(e.held ? 'colony.report.contest_held' : 'colony.report.contest_lost', {
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+        }),
+        warn: !e.held,
+      };
+    case 'settlement_lost':
+      return {
+        text: t('colony.report.settlement_lost', {
+          settlement: settlementName(e.settlementId, lookup.settlements),
+          count: e.colonists,
+        }),
+        warn: true,
+      };
+    case 'intercepted':
+      return {
+        text: t(`colony.report.intercepted_${e.outcome}`, {
+          amount: Math.round(e.cargoLost * 100),
+          injured: e.injured,
+          dead: e.dead,
+        }),
+        warn: e.outcome !== 'evaded',
+      };
+    case 'shuttle_grounded':
+      return { text: t('colony.report.shuttle_grounded'), warn: true };
+    case 'shuttle_rebuilt':
+      return { text: t('colony.report.shuttle_rebuilt'), warn: false };
     case 'eden_hungry': {
       const u = until(e.until);
       return {

@@ -1,10 +1,16 @@
 /** Public API of the Eden rules (pure, deterministic; part of the colony bundle). */
-export { generateEden, nextShuttleRun } from './generate';
+export { generateEden, nextRunOf, nextShuttleRun } from './generate';
 export { stepEden } from './sim';
 export { performEden, isEdenAction, EDEN_ACTION_TYPES } from './actions';
 export type { EdenAction } from './actions';
-export { planShuttleRun, rollRun } from './shuttle';
-export type { RunOutcome, ShuttlePlan } from './shuttle';
+export {
+  effectiveOrder,
+  interceptionOdds,
+  planShuttleRun,
+  rollRun,
+  rollRunDetail,
+} from './shuttle';
+export type { InterceptionOdds, RunOutcome, RunRoll, ShuttlePlan } from './shuttle';
 export {
   aegisZoneKeys,
   crewOf,

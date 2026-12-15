@@ -253,13 +253,13 @@ describe('expanding: building on the edge', () => {
 describe('crews and improvements', () => {
   it('Farms, Mines and Dig Sites need a crew of 2; the rest need none', () => {
     expect(CREW_SIZE).toBe(2);
-    for (const id of ['farm', 'mine', 'dig_site'] as const) {
+    for (const id of ['farm', 'mine', 'dig_site', 'turret_nest'] as const) {
       expect(getImprovementDef(id).crew).toBe(2);
     }
-    for (const id of ['habitat', 'road', 'landing_pad', 'sensor_mast'] as const) {
+    for (const id of ['habitat', 'road', 'landing_pad', 'sensor_mast', 'wall'] as const) {
       expect(getImprovementDef(id).crew).toBeUndefined();
     }
-    expect(CREWED_IMPROVEMENTS).toEqual(['farm', 'mine', 'dig_site']);
+    expect(CREWED_IMPROVEMENTS).toEqual(['farm', 'mine', 'dig_site', 'turret_nest']);
   });
 
   it('a crewed improvement yields its hex terrain plus its bonus; an uncrewed one yields nothing', () => {
@@ -316,7 +316,7 @@ describe('crews and improvements', () => {
     hexOf(s, RING1[1]!).improvement = 'dig_site';
     home.held.push();
     const index = edenIndex(s.eden);
-    expect(home.crewOrder).toEqual(['farm', 'mine', 'dig_site']);
+    expect(home.crewOrder).toEqual(['farm', 'mine', 'dig_site', 'turret_nest']);
     expect([...crewedHexes(index, home, 2, false)]).toEqual([RING1[0]]);
     const flipped = must(s, {
       type: 'crewOrder',
@@ -324,10 +324,10 @@ describe('crews and improvements', () => {
       order: ['dig_site', 'mine', 'farm'],
     });
     const fh = flipped.eden.settlements[0]!;
-    expect(fh.crewOrder).toEqual(['dig_site', 'mine', 'farm']);
+    expect(fh.crewOrder).toEqual(['dig_site', 'mine', 'farm', 'turret_nest']); // Turret Nests go last unless named
     expect([...crewedHexes(edenIndex(flipped.eden), fh, 2, false)]).toEqual([RING1[1]]);
     // The input state is untouched.
-    expect(home.crewOrder).toEqual(['farm', 'mine', 'dig_site']);
+    expect(home.crewOrder).toEqual(['farm', 'mine', 'dig_site', 'turret_nest']);
   });
 
   it('refuses a crew order that does not name each crewed improvement exactly once', () => {
@@ -354,8 +354,8 @@ describe('crews and improvements', () => {
     const { s } = base(2);
     const home = s.eden.settlements[0]!;
     home.crewOrder = ['dig_site', 'mine', 'farm'];
-    expect(crewPriority(home, false)).toEqual(['dig_site', 'mine', 'farm']);
-    expect(crewPriority(home, true)).toEqual(['farm', 'dig_site', 'mine']);
+    expect(crewPriority(home, false)).toEqual(['dig_site', 'mine', 'farm', 'turret_nest']);
+    expect(crewPriority(home, true)).toEqual(['farm', 'dig_site', 'mine', 'turret_nest']);
     hexOf(s, RING1[0]!).improvement = 'mine';
     hexOf(s, RING1[1]!).improvement = 'farm';
     const settled = simulate(s, 1).state;

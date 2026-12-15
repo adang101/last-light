@@ -217,7 +217,7 @@ describe('build options', () => {
   it("lists every improvement, valid ones first, invalid ones with the rule's reason", () => {
     const { s } = colony();
     const opts = buildOptions(s, FLATS, s.minute);
-    expect(opts).toHaveLength(7);
+    expect(opts).toHaveLength(9);
     const firstInvalid = opts.findIndex((o) => !o.enabled);
     expect(opts.slice(0, firstInvalid).every((o) => o.enabled)).toBe(true);
     expect(opts.slice(firstInvalid).every((o) => !o.enabled)).toBe(true);

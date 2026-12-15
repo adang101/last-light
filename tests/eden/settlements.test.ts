@@ -82,7 +82,7 @@ describe('founding', () => {
         r: 0,
         foundedAt: 0,
         held: ['0,0', ...RING1.filter((k) => k !== '0,0')].sort(),
-        crewOrder: ['farm', 'mine', 'dig_site'],
+        crewOrder: ['farm', 'mine', 'dig_site', 'turret_nest'],
         stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
         hungry: false,
       },

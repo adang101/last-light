@@ -23,6 +23,8 @@ import { Rng } from '../../src/shared/rng';
 import { newLog, playSession, SESSION_MINUTES } from './idlePlayer';
 import type { PlayerLog } from './idlePlayer';
 import { deepFreeze, runningColony, uniformColony } from './helpers';
+import { markSeen } from '../../src/shared/aegis';
+import { founded, settle } from '../eden/helpers';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -447,7 +449,7 @@ function checkEdenInvariants(s: ColonyState): void {
       expect(seen.has(k), `${k} has one owner`).toBe(false);
       seen.add(k);
     }
-    expect([...home.crewOrder].sort()).toEqual(['dig_site', 'farm', 'mine']);
+    expect([...home.crewOrder].sort()).toEqual(['dig_site', 'farm', 'mine', 'turret_nest']);
     // Never more crews than the settlement has hands for, and a crewed hex is held and improved.
     const crewed = crewOf(s, home);
     expect(crewed.size * 2).toBeLessThanOrEqual(pops.get(home.id) ?? 0);
@@ -612,10 +614,20 @@ describe('Eden: crewing and expansion', () => {
         const next = r.state;
         checkInvariants(next);
         checkEdenInvariants(next);
-        next.eden.settlements.forEach((home, k) => {
-          const was = s.eden.settlements[k];
-          if (was) for (const key of was.held) expect(home.held).toContain(key);
-        });
+        // Land only shrinks when the Aegis takes it (a Contested hex that was lost, or a settlement that fell).
+        const lostHexes = new Set(
+          r.events.flatMap((e) => (e.type === 'hex_contest_ended' && !e.held ? [e.hex] : [])),
+        );
+        const fallen = new Set(
+          r.events.flatMap((e) => (e.type === 'settlement_lost' ? [e.settlementId] : [])),
+        );
+        for (const was of s.eden.settlements) {
+          const home = next.eden.settlements.find((x) => x.id === was.id);
+          if (fallen.has(was.id)) expect(home).toBeUndefined();
+          else if (home) {
+            for (const key of was.held) if (!lostHexes.has(key)) expect(home.held).toContain(key);
+          }
+        }
         for (const h of s.eden.hexes) {
           if (h.revealed) {
             expect(next.eden.hexes.find((x) => x.q === h.q && x.r === h.r)!.revealed).toBe(true);
@@ -857,7 +869,12 @@ describe('one place at every minute (one population)', () => {
         floor,
       );
       expect(filed.ok).toBe(true);
-      expect(simulate(filed.state, target).state).toEqual(jump.state);
+      // (the filing is the player being here, so only where they were last seen differs)
+      const later = simulate(filed.state, target).state;
+      expect({ ...later, aegis: { ...later.aegis, lastSeen: 0 } }).toEqual({
+        ...jump.state,
+        aegis: { ...jump.state.aegis, lastSeen: 0 },
+      });
     }
   });
 
@@ -899,6 +916,85 @@ describe('one place at every minute (one population)', () => {
       expect(code, f).not.toMatch(
         /Date\b|performance\.|Math\.random|setTimeout|setInterval|window|document|phaser/i,
       );
+    }
+  });
+});
+
+describe('M3d: counterattacks and shuttle runs', () => {
+  /** A founded colony at a high Alert, people on Eden, queued trips, with the player last seen at `seen`. */
+  function embattled(seed: number, seen: number): ColonyState {
+    const { s, id } = founded(seed);
+    s.aegis.act = 5;
+    s.aegis.foundriesDestroyed = 20;
+    settle(s, id, 6);
+    s.resources.alloys = 4000;
+    s.resources.rations = 50000;
+    s.eden.shuttle.up = s.colonists
+      .filter((c) => c.settlementId === id)
+      .slice(0, 3)
+      .map((c) => c.id);
+    s.aegis.lastSeen = seen;
+    return s;
+  }
+
+  it('any random split of attacks, defense and interceptions equals the single jump', () => {
+    const rng = new Rng(4040);
+    let warnings = 0;
+    let intercepted = 0;
+    let resolved = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      for (const seen of [0, 600, 2000]) {
+        const s = embattled(seed, seen);
+        const total = rng.int(2 * 1440, 6 * 1440);
+        const whole = simulate(s, s.minute + total);
+        const cuts = [rng.int(0, total), rng.int(0, total)].sort((a, b) => a - b);
+        let cur = s;
+        const events: unknown[] = [];
+        for (const c of [...cuts, total]) {
+          const r = simulate(cur, s.minute + c);
+          cur = r.state;
+          events.push(...r.events);
+        }
+        expect(cur).toEqual(whole.state);
+        expect(events).toEqual(whole.events);
+        warnings += whole.events.filter((e) => e.type === 'counterattack_warning').length;
+        resolved += whole.events.filter((e) => e.type === 'counterattack_resolved').length;
+        intercepted += whole.events.filter((e) => e.type === 'shuttle_intercepted').length;
+      }
+    }
+    expect(warnings, 'attacks really come').toBeGreaterThan(20);
+    expect(resolved).toBeGreaterThan(10);
+    expect(intercepted, 'runs really get hit').toBeGreaterThan(3);
+  });
+
+  it('the same holds when the player drops in between (marks seen at the split points)', () => {
+    const rng = new Rng(5050);
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = embattled(seed, 0);
+      const stops = [0, 1, 2, 3].map(() => rng.int(1, 2 * 1440)).sort((a, b) => a - b);
+      // two ways to reach the same end with the same sightings: with and without extra splits
+      const seenAt = (st: ColonyState, minute: number): ColonyState =>
+        markSeen(structuredClone(st), minute);
+      let a = s;
+      let b = s;
+      for (const t of stops) {
+        a = simulate(seenAt(a, t), t + 20).state;
+        const mid = rng.int(0, 20);
+        b = simulate(simulate(seenAt(b, t), t + mid).state, t + 20).state;
+      }
+      expect(b).toEqual(a);
+    }
+  });
+
+  it('the Aegis rules read no clock, DOM or Math.random', () => {
+    for (const rel of ['../../src/shared/aegis', '../../src/data/aegis']) {
+      const dir = join(__dirname, rel);
+      for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
+        const code = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+        expect(code, f).not.toMatch(
+          /Date\b|performance\.|Math\.random|setTimeout|setInterval|window|document|phaser/i,
+        );
+      }
     }
   });
 });

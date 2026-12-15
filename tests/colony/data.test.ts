@@ -67,6 +67,16 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.mission_unknown': true,
   'colony.error.mission_not_awaiting': true,
   'colony.error.mission_bad_result': true,
+  'colony.error.aegis_unknown_attack': true,
+  'colony.error.aegis_not_warning': true,
+  'colony.error.aegis_no_garrison': true,
+  'colony.error.station_bad_soldier': true,
+  'colony.error.shuttle_bad_order': true,
+  'colony.error.shuttle_upgrade_owned': true,
+  'colony.error.shuttle_upgrade_locked': true,
+  'colony.error.shuttle_unknown_upgrade': true,
+  'colony.error.eden_not_border': true,
+  'colony.error.injured': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -89,6 +99,14 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   mission_contact: true,
   mission_resolved: true,
   mission_returned: true,
+  alert_changed: true,
+  counterattack_warning: true,
+  counterattack_resolved: true,
+  hex_contest_ended: true,
+  settlement_lost: true,
+  shuttle_intercepted: true,
+  shuttle_grounded: true,
+  shuttle_rebuilt: true,
 };
 
 describe('colony data and locale keys', () => {

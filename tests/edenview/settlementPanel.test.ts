@@ -136,18 +136,24 @@ describe('settlement panel rows', () => {
     expect(aid(m).filter((x) => x.startsWith('crew_up_'))).toEqual([
       'crew_up_mine',
       'crew_up_dig_site',
+      'crew_up_turret_nest',
     ]);
     const up = m.actions.find((a) => a.id === 'crew_up_dig_site')!;
     expect(up.enabled).toBe(true);
     expect(up.command).toEqual({
       kind: 'dispatch',
-      action: { type: 'crewOrder', settlementId: id, order: ['farm', 'dig_site', 'mine'] },
+      action: {
+        type: 'crewOrder',
+        settlementId: id,
+        order: ['farm', 'dig_site', 'mine', 'turret_nest'],
+      },
     });
     const after = must(s, (up.command as unknown as { action: ColonyAction }).action);
     const again = settlementPanelModel(after, id, after.minute)!;
     expect(aid(again).filter((x) => x.startsWith('crew_up_'))).toEqual([
       'crew_up_dig_site',
       'crew_up_mine',
+      'crew_up_turret_nest',
     ]);
   });
 });
