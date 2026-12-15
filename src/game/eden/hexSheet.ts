@@ -62,18 +62,38 @@ const REASON_PRIORITY: readonly ColonyErrorKey[] = [
 ];
 
 /**
- * The settlement that would build on a hex: the one that holds it, or else the first (oldest) one whose land it
- * touches (building on the edge). Undefined when no settlement can reach it.
+ * The settlement that would build on a hex: the one that holds it, or else (building on the edge) the first
+ * settlement, in founding order, whose land it touches and that can start at least one improvement there now,
+ * falling back to the first edge settlement. Undefined when no settlement can reach it.
  */
-export function builderOf(state: ColonyState, h: EdenHex): Settlement | undefined {
+export function builderOf(
+  state: ColonyState,
+  h: EdenHex,
+  minute: number = state.minute,
+): Settlement | undefined {
   const eden = state.eden;
-  return ownerOf(eden, h.q, h.r) ?? eden.settlements.find((x) => isEdgeOf(eden, x, h.q, h.r));
+  const owner = ownerOf(eden, h.q, h.r);
+  if (owner) return owner;
+  const edge = eden.settlements.filter((x) => isEdgeOf(eden, x, h.q, h.r));
+  const key = hexKey(h.q, h.r);
+  return (
+    edge.find((x) =>
+      IMPROVEMENT_IDS.some(
+        (improvement) =>
+          availability(
+            state,
+            { type: 'improve', settlementId: x.id, hex: key, improvement },
+            minute,
+          ).enabled,
+      ),
+    ) ?? edge[0]
+  );
 }
 
 /** Every improvement against a hex: valid ones first (catalog order), invalid ones with the rule's reason. */
 export function buildOptions(state: ColonyState, key: string, minute: number): BuildOption[] {
   const h = hexOfKey(state, key);
-  const owner = h ? builderOf(state, h) : undefined;
+  const owner = h ? builderOf(state, h, minute) : undefined;
   if (!h || !owner) return [];
   const options = IMPROVEMENT_IDS.map((id): BuildOption => {
     const def = getImprovementDef(id);
@@ -103,7 +123,7 @@ export function buildBlockedReason(options: readonly BuildOption[]): ColonyError
   return reasons[0];
 }
 
-function hexRows(state: ColonyState, h: EdenHex, key: string): Row[] {
+function hexRows(state: ColonyState, h: EdenHex, key: string, minute: number): Row[] {
   const eden = state.eden;
   const rows: Row[] = [];
   if (!h.revealed) {
@@ -182,7 +202,7 @@ function hexRows(state: ColonyState, h: EdenHex, key: string): Row[] {
     value: owner ? settlementName(owner.id, eden.settlements) : t('ui.eden.hex.owner_none'),
   });
   if (!owner) {
-    const edge = builderOf(state, h);
+    const edge = builderOf(state, h, minute);
     if (edge) {
       rows.push({
         kind: 'dim',
@@ -223,7 +243,7 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
     return actions;
   }
 
-  const owner = builderOf(state, h);
+  const owner = builderOf(state, h, minute);
   if (owner && !centre) {
     if (!h.improvement && !jobAt(state, key)) {
       const options = buildOptions(state, key, minute);
@@ -264,7 +284,7 @@ export function hexSheetModel(state: ColonyState, key: string, minute: number): 
   if (!h) return null;
   const home = state.eden.settlements.find((s) => hexKey(s.q, s.r) === key);
   if (home) return settlementPanelModel(state, home.id, minute);
-  const rows = hexRows(state, h, key);
+  const rows = hexRows(state, h, key, minute);
   const actions = hexActions(state, h, key, minute);
   if (state.eden.settlements.length === 0 && h.revealed) {
     const at = key === state.eden.landing;

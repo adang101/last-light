@@ -185,7 +185,7 @@ export function dropUnknownActions(list: readonly SyncAction[]): SyncAction[] {
   });
 }
 
-/** Validate untrusted JSON into a SyncRequest (throws SyncError 400). */
+/** Validate untrusted JSON into a SyncRequest (throws SyncError 400). An action of an unknown type is kept and rejected by `processSync`; a known type with a bad shape fails the request. */
 export function parseSyncRequest(body: unknown): SyncRequest {
   if (!isObject(body)) throw new SyncError('bad request');
   const slot = body.slot;
@@ -209,8 +209,7 @@ export function parseSyncRequest(body: unknown): SyncRequest {
       typeof a.minute !== 'number' ||
       !isObject(a.action) ||
       typeof a.action.type !== 'string' ||
-      !ACTION_TYPES.has(a.action.type) ||
-      !validEdenShape(a.action)
+      (ACTION_TYPES.has(a.action.type) && !validEdenShape(a.action))
     ) {
       throw new SyncError('bad action');
     }
@@ -240,6 +239,11 @@ export function processSync(
     for (const a of request.actions) {
       if (a.seq <= seq) continue; // a retry of something already applied
       seq = a.seq;
+      if (!ACTION_TYPES.has(a.action.type)) {
+        // A type this build does not know (an older client's action): skip it, keep the rest of the batch.
+        rejected.push({ seq: a.seq, error: 'colony.error.unknown_action' });
+        continue;
+      }
       const lo = state.minute;
       const hi = Math.max(serverMinute, lo);
       const wanted = Number.isFinite(a.minute) ? Math.floor(a.minute) : hi;

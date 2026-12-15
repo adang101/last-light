@@ -84,7 +84,8 @@ var FEATURE_COUNTS = [
 var FAR_FEATURES = ["foundry", "stronghold"];
 var FAR_FEATURE_DISTANCE = 3;
 var START_REVEAL_RADIUS = 1;
-var HELD_SIGHT = 2;
+var SETTLEMENT_SIGHT = 2;
+var HELD_SIGHT = 1;
 var SENSOR_MAST_SIGHT = 3;
 var HELD_RING_RADIUS = 1;
 var AEGIS_ZONE_RADIUS = 2;
@@ -697,8 +698,8 @@ var MIGRATIONS = {
   },
   /**
    * v2 -> v3 (M3b3): borders and worked hexes become held land. Every hex a settlement's old border covered (its
-   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, so no
-   * hex, colonist or stockpile is lost. The crew priority starts at the default.
+   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, except
+   * Aegis sites, which are held only once captured; no colonist or stockpile is lost. The crew priority starts at the default.
    */
   2: (save) => {
     const eden = save.eden ?? {};
@@ -717,17 +718,19 @@ var MIGRATIONS = {
       });
       return best;
     };
-    const known = new Set(
-      (Array.isArray(eden.hexes) ? eden.hexes : []).map(
-        (h) => hexKey(h.q, h.r)
-      )
+    const mapHexes = Array.isArray(eden.hexes) ? eden.hexes : [];
+    const known = new Set(mapHexes.map((h) => hexKey(h.q, h.r)));
+    const sites = new Set(
+      mapHexes.filter((h) => h.feature !== void 0 && h.feature !== "ruin").map((h) => hexKey(h.q, h.r))
     );
     const taken = /* @__PURE__ */ new Set();
     const migrated = settlements.map((s, i) => {
       const centre = { q: num(s.q), r: num(s.r) };
       const held = [];
+      const own = hexKey(centre.q, centre.r);
       const take = (key) => {
-        if (taken.has(key) || known.size > 0 && !known.has(key)) return;
+        if (taken.has(key) || key !== own && sites.has(key) || known.size > 0 && !known.has(key))
+          return;
         taken.add(key);
         held.push(key);
       };
@@ -982,8 +985,12 @@ function nearestSettlement(eden, q, r) {
   }
   return best;
 }
-function foundingLand(index, centre) {
-  return range(centre, HELD_RING_RADIUS).map((c) => hexKey(c.q, c.r)).filter((k) => index.has(k));
+function holdableWithoutCapture(h) {
+  return !!h && (h.feature === void 0 || h.feature === "ruin");
+}
+function foundingLand(index, centre, busy = /* @__PURE__ */ new Set()) {
+  const own = hexKey(centre.q, centre.r);
+  return range(centre, HELD_RING_RADIUS).map((c) => hexKey(c.q, c.r)).filter((k) => k === own || holdableWithoutCapture(index.get(k)) && !busy.has(k)).filter((k) => index.has(k));
 }
 function aegisZoneKeys(hexes) {
   const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
@@ -1019,8 +1026,13 @@ function hexYield(h) {
   }
   return out;
 }
+function fullCrewOrder(settlement) {
+  const order = [...settlement.crewOrder];
+  for (const kind of CREWED_IMPROVEMENTS) if (!order.includes(kind)) order.push(kind);
+  return order;
+}
 function crewPriority(settlement, rationsShort) {
-  const order = settlement.crewOrder;
+  const order = fullCrewOrder(settlement);
   if (!rationsShort) return [...order];
   return ["farm", ...order.filter((id) => id !== "farm")];
 }
@@ -1050,7 +1062,7 @@ function crewOf(s, settlement) {
   return crewedHexes(edenIndex(s.eden), settlement, pop, farmsFirst(s, settlement));
 }
 function crewSummary(index, settlement, crewed) {
-  return settlement.crewOrder.map((kind) => {
+  return fullCrewOrder(settlement).map((kind) => {
     const keys2 = settlement.held.filter((k) => index.get(k)?.improvement === kind);
     return { kind, built: keys2.length, crewed: keys2.filter((k) => crewed.has(k)).length };
   });
@@ -1093,6 +1105,7 @@ function revealAll(eden, index) {
     }
   };
   for (const s of eden.settlements) {
+    reveal(s, SETTLEMENT_SIGHT);
     for (const key of s.held) {
       const a = parseHexKey(key);
       if (a) reveal(a, HELD_SIGHT);
@@ -1989,16 +2002,18 @@ function found(s, a) {
     if (eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE)) {
       return fail("colony.error.eden_too_close");
     }
+    if (heldKeys(eden).has(key)) return fail("colony.error.eden_hex_held");
     if (s.resources.alloys < FOUND_COST_ALLOYS) return fail("colony.error.cannot_afford");
     s.resources.alloys -= FOUND_COST_ALLOYS;
   }
   const taken = heldKeys(eden);
+  const working = new Set(eden.settlements.flatMap((x) => x.job ? [x.job.hex] : []));
   eden.settlements.push({
     id: `s${s.nextId++}`,
     q: a.q,
     r: a.r,
     foundedAt: s.minute,
-    held: foundingLand(index, a).filter((k) => !taken.has(k)),
+    held: foundingLand(index, a, working).filter((k) => !taken.has(k)),
     crewOrder: [...CREWED_IMPROVEMENTS],
     stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
     hungry: false
@@ -2817,7 +2832,7 @@ function parseSyncRequest(body) {
   if (!Array.isArray(body.actions)) throw new SyncError("bad actions");
   if (body.actions.length > MAX_BATCH) throw new SyncError("batch too large", 413);
   const actions = body.actions.map((a) => {
-    if (!isObject2(a) || typeof a.seq !== "number" || !Number.isInteger(a.seq) || a.seq < 1 || typeof a.minute !== "number" || !isObject2(a.action) || typeof a.action.type !== "string" || !ACTION_TYPES.has(a.action.type) || !validEdenShape(a.action)) {
+    if (!isObject2(a) || typeof a.seq !== "number" || !Number.isInteger(a.seq) || a.seq < 1 || typeof a.minute !== "number" || !isObject2(a.action) || typeof a.action.type !== "string" || ACTION_TYPES.has(a.action.type) && !validEdenShape(a.action)) {
       throw new SyncError("bad action");
     }
     return { seq: a.seq, minute: a.minute, action: a.action };
@@ -2834,6 +2849,10 @@ function processSync(row, request, serverMs, seed) {
     for (const a of request.actions) {
       if (a.seq <= seq) continue;
       seq = a.seq;
+      if (!ACTION_TYPES.has(a.action.type)) {
+        rejected.push({ seq: a.seq, error: "colony.error.unknown_action" });
+        continue;
+      }
       const lo = state.minute;
       const hi = Math.max(serverMinute, lo);
       const wanted = Number.isFinite(a.minute) ? Math.floor(a.minute) : hi;

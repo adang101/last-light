@@ -76,16 +76,18 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
     if (eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE)) {
       return fail('colony.error.eden_too_close');
     }
+    if (heldKeys(eden).has(key)) return fail('colony.error.eden_hex_held');
     if (s.resources.alloys < FOUND_COST_ALLOYS) return fail('colony.error.cannot_afford');
     s.resources.alloys -= FOUND_COST_ALLOYS;
   }
   const taken = heldKeys(eden);
+  const working = new Set(eden.settlements.flatMap((x) => (x.job ? [x.job.hex] : [])));
   eden.settlements.push({
     id: `s${s.nextId++}`,
     q: a.q,
     r: a.r,
     foundedAt: s.minute,
-    held: foundingLand(index, a).filter((k) => !taken.has(k)),
+    held: foundingLand(index, a, working).filter((k) => !taken.has(k)),
     crewOrder: [...CREWED_IMPROVEMENTS],
     stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
     hungry: false,

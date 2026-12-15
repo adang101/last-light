@@ -21,8 +21,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   },
   /**
    * v2 -> v3 (M3b3): borders and worked hexes become held land. Every hex a settlement's old border covered (its
-   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, so no
-   * hex, colonist or stockpile is lost. The crew priority starts at the default.
+   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, except
+   * Aegis sites, which are held only once captured; no colonist or stockpile is lost. The crew priority starts at the default.
    */
   2: (save) => {
     const eden = (save.eden ?? {}) as Record<string, unknown>;
@@ -45,17 +45,30 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
       });
       return best;
     };
-    const known = new Set(
-      (Array.isArray(eden.hexes) ? (eden.hexes as { q: number; r: number }[]) : []).map((h) =>
-        hexKey(h.q, h.r),
-      ),
+    const mapHexes = (Array.isArray(eden.hexes) ? eden.hexes : []) as {
+      q: number;
+      r: number;
+      feature?: string;
+    }[];
+    const known = new Set(mapHexes.map((h) => hexKey(h.q, h.r)));
+    // Aegis sites are held only once captured, and nothing was captured in v2: ruins and plain ground only.
+    const sites = new Set(
+      mapHexes
+        .filter((h) => h.feature !== undefined && h.feature !== 'ruin')
+        .map((h) => hexKey(h.q, h.r)),
     );
     const taken = new Set<string>();
     const migrated = settlements.map((s, i) => {
       const centre = { q: num(s.q), r: num(s.r) };
       const held: string[] = [];
+      const own = hexKey(centre.q, centre.r);
       const take = (key: string): void => {
-        if (taken.has(key) || (known.size > 0 && !known.has(key))) return;
+        if (
+          taken.has(key) ||
+          (key !== own && sites.has(key)) ||
+          (known.size > 0 && !known.has(key))
+        )
+          return;
         taken.add(key);
         held.push(key);
       };

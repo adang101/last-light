@@ -463,6 +463,7 @@ export type ColonyErrorKey =
   | 'colony.error.eden_not_revealed'
   | 'colony.error.eden_first_landing'
   | 'colony.error.eden_hex_blocked'
+  | 'colony.error.eden_hex_held'
   | 'colony.error.eden_too_close'
   | 'colony.error.eden_max_settlements'
   | 'colony.error.eden_outside_border'

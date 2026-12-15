@@ -598,6 +598,7 @@
   "colony.error.eden_not_revealed": "Hex not surveyed. Still fog on the table.",
   "colony.error.eden_first_landing": "The first settlement goes down at the landing site.",
   "colony.error.eden_hex_blocked": "Ground unfit: a site, ash plain or work already on it.",
+  "colony.error.eden_hex_held": "That hex is already held by a settlement.",
   "colony.error.eden_too_close": "Too close to another settlement. Keep 3 hexes apart.",
   "colony.error.eden_max_settlements": "The charter allows three settlements.",
   "colony.error.eden_outside_border": "Not on this settlement's land, or next to it.",

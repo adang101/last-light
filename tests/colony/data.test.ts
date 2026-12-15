@@ -33,6 +33,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.eden_not_revealed': true,
   'colony.error.eden_first_landing': true,
   'colony.error.eden_hex_blocked': true,
+  'colony.error.eden_hex_held': true,
   'colony.error.eden_too_close': true,
   'colony.error.eden_max_settlements': true,
   'colony.error.eden_outside_border': true,

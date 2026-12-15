@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { FOUND_COST_ALLOYS } from '../../src/data/eden/balance';
-import { buildBlockedReason, buildOptions, hexSheetModel } from '../../src/game/eden/hexSheet';
+import {
+  buildBlockedReason,
+  buildOptions,
+  builderOf,
+  hexSheetModel,
+} from '../../src/game/eden/hexSheet';
 import { availability } from '../../src/game/eden/sheetModel';
 import { t } from '../../src/i18n';
 import { aegisZoneKeys, cloneState } from '../../src/shared/colony';
 import { hexDistance, hexKey, neighbours, parseHexKey } from '../../src/shared/eden/hex';
+import { heldKeys, isEdgeOf } from '../../src/shared/eden/rules';
 import type { ColonyState } from '../../src/shared/colony';
 import { RING1, founded, hexOf, must, reveal, setTerrain, settle } from '../eden/helpers';
 import { uniformColony } from '../colony/helpers';
@@ -278,5 +284,41 @@ describe('found settlement and the settlement panel', () => {
     hexSheetModel(s, FLATS, s.minute + 500);
     buildOptions(cloneState(s), CANYON, s.minute + 500);
     expect(JSON.stringify(s)).toBe(before);
+  });
+});
+
+describe('builderOf on an edge hex shared by two settlements', () => {
+  it('picks the owner, else the first edge settlement that can build, else the first edge one', () => {
+    let s = must(uniformColony(1, 0), { type: 'found', q: 0, r: 0 });
+    for (const h of s.eden.hexes) {
+      h.revealed = true;
+      delete h.feature;
+      h.terrain = 'flats';
+      h.river = false;
+    }
+    s.resources.alloys = 5000;
+    s = must(s, { type: 'found', q: 3, r: 0 });
+    const [a, b] = s.eden.settlements as [
+      (typeof s.eden.settlements)[0],
+      (typeof s.eden.settlements)[0],
+    ];
+    settle(s, b.id, 4); // A is older but empty: it cannot build; B can
+    const held = heldKeys(s.eden);
+    const shared = s.eden.hexes.find(
+      (h) =>
+        !held.has(hexKey(h.q, h.r)) &&
+        isEdgeOf(s.eden, a, h.q, h.r) &&
+        isEdgeOf(s.eden, b, h.q, h.r),
+    )!;
+    expect(shared).toBeDefined();
+    expect(builderOf(s, shared)?.id).toBe(b.id);
+    expect(buildOptions(s, hexKey(shared.q, shared.r), s.minute).some((o) => o.enabled)).toBe(true);
+    // Both able: the older one. Neither able: still the older one.
+    settle(s, a.id, 1);
+    expect(builderOf(s, shared)?.id).toBe(a.id);
+    s.resources.alloys = 0;
+    expect(builderOf(s, shared)?.id).toBe(a.id);
+    // A held hex belongs to its owner.
+    expect(builderOf(s, hexOf(s, a.held[1]!))?.id).toBe(a.id);
   });
 });

@@ -19,12 +19,22 @@ import {
 } from '../../src/shared/colony';
 import type { ColonyAction, ColonyEvent, ColonyRow, SyncAction } from '../../src/shared/colony';
 import { generateEden } from '../../src/shared/eden/generate';
-import { hexDistance, hexKey, parseHexKey } from '../../src/shared/eden/hex';
-import { ownerOf } from '../../src/shared/eden/rules';
+import { hexDistance, hexKey, neighbours, parseHexKey } from '../../src/shared/eden/hex';
+import { crewPriority, ownerOf } from '../../src/shared/eden/rules';
 import { tables } from '../../src/i18n';
 import { entryText, lookupFrom, reportModel } from '../../src/game/colony/reportText';
 import { eventText } from '../../src/game/colony/colonyText';
-import { RING1, busyEden, founded, hexOf, must, openRing, setTerrain, settle } from './helpers';
+import {
+  RING1,
+  busyEden,
+  errorOf,
+  founded,
+  hexOf,
+  must,
+  openRing,
+  setTerrain,
+  settle,
+} from './helpers';
 
 const T0 = 20_000_000;
 const ms = (minute: number) => minute * 60_000 + 17_000;
@@ -107,8 +117,6 @@ describe('sync: validating the new actions', () => {
       { type: 'crewOrder', settlementId: 5, order: ['farm'] },
       { type: 'crewOrder', settlementId: '', order: ['farm'] },
       { type: 'crewOrder', settlementId: 's5', order: Array(9).fill('farm') },
-      // The retired v2 action: its shape is no longer accepted.
-      { type: 'work', settlementId: 's5', hex: '1,0', on: true },
       { type: 'improve', settlementId: 's5', hex: '1,0', improvement: 'nuke' },
       { type: 'improve', settlementId: 's5', hex: '1,0' },
       { type: 'sendDown', colonistIds: [], settlementId: 's5' },
@@ -130,8 +138,19 @@ describe('sync: validating the new actions', () => {
     }
   });
 
-  it('still refuses unknown action types', () => {
-    expect(() => parseSyncRequest(wrap({ type: 'teleport' }))).toThrow(SyncError);
+  it('skips an unknown action type on its own instead of failing the batch', () => {
+    const req = parseSyncRequest({
+      slot: 0,
+      op: 'actions',
+      baseSeq: 0,
+      actions: [
+        { seq: 1, minute: 5, action: { type: 'teleport' } },
+        { seq: 2, minute: 5, action: { type: 'autoAssign' } },
+      ],
+    });
+    expect(req.op === 'actions' && req.actions).toHaveLength(2);
+    // A malformed action of a known type still fails the request.
+    expect(() => parseSyncRequest(wrap({ type: 'found', q: 'x', r: 0 }))).toThrow(SyncError);
   });
 });
 
@@ -335,6 +354,10 @@ describe('Eden data and strings', () => {
 });
 
 /** Saves written by the v2 game (the border-and-worked-hexes rules), kept as they were on disk. */
+/** An Aegis site: held only once captured, so a v2 border never carried it into v3. */
+const isSite = (h: { q?: number; feature?: string }) =>
+  h.feature !== undefined && h.feature !== 'ruin';
+
 const FIXTURES = ['founded', 'busy', 'grown'] as const;
 interface V2Settlement {
   id: string;
@@ -410,8 +433,9 @@ describe('save migration v2 to v3', () => {
         expect(x.crewOrder, name).toEqual(['farm', 'mine', 'dig_site']);
         expect(x.held[0], 'the centre comes first').toBe(hexKey(was.q, was.r));
         for (const key of was.worked) expect(x.held, `${name} worked ${key}`).toContain(key);
-        // Every hex this settlement's border covered (by the old ownership rule) is held by it.
+        // Every hex this settlement's border covered (by the old ownership rule) is held by it, bar Aegis sites.
         for (const h of old.eden.hexes) {
+          if (isSite(h) && hexKey(h.q, h.r) !== hexKey(was.q, was.r)) continue;
           if (oldOwner(settlements, h.q, h.r) === i) {
             expect(x.held, `${name} ${hexKey(h.q, h.r)}`).toContain(hexKey(h.q, h.r));
           }
@@ -500,7 +524,7 @@ describe('save migration v2 to v3', () => {
       const owner = ownerOf(out.eden, h.q, h.r);
       const old = fixture('grown');
       const i = oldOwner(old.eden.settlements, h.q, h.r);
-      if (i >= 0) expect(owner?.id).toBe(old.eden.settlements[i].id);
+      if (i >= 0 && !isSite(h)) expect(owner?.id).toBe(old.eden.settlements[i].id);
     }
   });
 });
@@ -514,13 +538,8 @@ describe('the retired work action', () => {
     actions: [{ seq: 1, minute: 5, action }],
   });
 
-  it('the sync parser rejects its old shape with a 400', () => {
-    expect(() => parseSyncRequest(wrap(legacy))).toThrow(SyncError);
-    try {
-      parseSyncRequest(wrap(legacy));
-    } catch (e) {
-      expect((e as SyncError).status).toBe(400);
-    }
+  it('the sync parser passes it on to be rejected alone, not as a 400 for the batch', () => {
+    expect(() => parseSyncRequest(wrap(legacy))).not.toThrow();
   });
 
   it('the rules refuse it as an unknown action instead of crashing', () => {
@@ -572,5 +591,100 @@ describe('the retired work action', () => {
       { seq: 6, minute: 6, action: { type: 'autoAssign' } },
     ];
     expect(dropUnknownActions(queue).map((a) => a.seq)).toEqual([1, 3, 6]);
+  });
+});
+
+describe('review fixes: founding on held land, Aegis sites, crew order, mixed batches', () => {
+  const grown = () => migrateColony(fixture('grown'));
+
+  it('v2-grown holds no Aegis or hostile feature hex after migration (ruins may be held)', () => {
+    for (const name of FIXTURES) {
+      const out = migrateColony(fixture(name));
+      for (const x of out.eden.settlements) {
+        for (const key of x.held) {
+          const h = hexOf(out, key);
+          if (key === hexKey(x.q, x.r)) continue;
+          expect(isSite(h), `${name} ${key} ${h.feature}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('refuses founding on a hex another settlement holds, and charges nothing', () => {
+    const s = grown();
+    const held = s.eden.settlements.flatMap((x) => x.held);
+    expect(held).toContain('-2,3');
+    s.resources.alloys = 5000;
+    const r = applyAction(s, { type: 'found', q: -2, r: 3 }, s.minute);
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('colony.error.eden_hex_held');
+    expect(s.resources.alloys).toBe(5000);
+  });
+
+  it('a new settlement does not take Aegis sites or hexes with a job under way into its ring', () => {
+    const { s: base } = founded(1);
+    const s = base;
+    for (const h of s.eden.hexes) h.revealed = true;
+    const centre = { q: 3, r: 0 };
+    for (const n of [centre, ...neighbours(centre)]) {
+      const key = hexKey(n.q, n.r);
+      if (!s.eden.hexes.some((x) => hexKey(x.q, x.r) === key)) continue;
+      setTerrain(s, key, 'flats');
+    }
+    hexOf(s, '2,0').feature = 'relay';
+    s.resources.alloys = 5000;
+    s.eden.settlements[0]!.job = { hex: '3,-1', improvement: 'road', remaining: 10 };
+    const out = must(s, { type: 'found', q: 3, r: 0 });
+    const held = out.eden.settlements[1]!.held;
+    expect(held).toContain('3,0');
+    expect(held).not.toContain('2,0');
+    expect(held).not.toContain('3,-1');
+  });
+
+  it('a saved crew order that misses a newer kind still crews it, after the saved ones', () => {
+    const { s } = founded(1);
+    const settlement = s.eden.settlements[0]!;
+    settlement.crewOrder = ['mine', 'farm'];
+    expect(crewPriority(settlement, false)).toEqual(['mine', 'farm', 'dig_site']);
+    expect(crewPriority(settlement, true)).toEqual(['farm', 'mine', 'dig_site']);
+    expect(
+      errorOf(s, { type: 'crewOrder', settlementId: settlement.id, order: ['farm', 'mine'] }),
+    ).toBe('colony.error.eden_bad_order');
+  });
+
+  it('a batch mixing an unknown action with a valid one applies the valid one', () => {
+    const start = createColony(31, T0);
+    const { response } = processSync(
+      { state: serializeColony(start), minute: T0, seq: 0, version: COLONY_VERSION },
+      parseSyncRequest({
+        slot: 0,
+        op: 'actions',
+        baseSeq: 0,
+        actions: [
+          {
+            seq: 1,
+            minute: T0 + 1,
+            action: { type: 'work', settlementId: 's1', hex: '1,0', on: true },
+          },
+          { seq: 2, minute: T0 + 2, action: { type: 'found', q: 0, r: 0 } },
+        ],
+      }),
+      ms(T0 + 10),
+      1,
+    );
+    expect(response.rejected).toEqual([{ seq: 1, error: 'colony.error.unknown_action' }]);
+    expect(response.state.eden.settlements).toHaveLength(1);
+  });
+});
+
+describe('review fixes: fog', () => {
+  it('a fresh founding reveals within 2 of the centre and leaves the outer ring fogged', () => {
+    const { s } = founded(1);
+    const outer = s.eden.hexes.filter((h) => hexDistance(h, { q: 0, r: 0 }) >= 3);
+    expect(outer.length).toBeGreaterThan(0);
+    for (const h of outer) expect(h.revealed).toBe(false);
+    for (const h of s.eden.hexes) {
+      if (hexDistance(h, { q: 0, r: 0 }) <= 2) expect(h.revealed).toBe(true);
+    }
   });
 });

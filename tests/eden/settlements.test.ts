@@ -93,7 +93,7 @@ describe('founding', () => {
   it('holds its centre and the 6 hexes around it, and reveals every hex within 2 of that land', () => {
     const { s } = founded(2);
     expect(s.eden.settlements[0]!.held).toHaveLength(7);
-    for (const h of s.eden.hexes) expect(h.revealed).toBe(hexDistance(h, { q: 0, r: 0 }) <= 3);
+    for (const h of s.eden.hexes) expect(h.revealed).toBe(hexDistance(h, { q: 0, r: 0 }) <= 2);
   });
 
   it('a later settlement needs a revealed, clear, non-ash hex 3 or more from every settlement, and 300 Alloys', () => {

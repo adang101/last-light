@@ -166,7 +166,7 @@ describe('processSync', () => {
         slot: 0,
         op: 'actions',
         baseSeq: 0,
-        actions: [{ seq: 1, minute: 1, action: { type: 'hack' } }],
+        actions: [{ seq: 1, minute: 1, action: { type: 'found', q: 'x', r: 0 } }],
       }),
     ).toThrow(SyncError);
     const big = Array.from({ length: MAX_BATCH + 1 }, (_, i) => ({

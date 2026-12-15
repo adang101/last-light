@@ -38,8 +38,9 @@ export const FAR_FEATURE_DISTANCE = 3;
 
 /** Fog: hexes this close to the landing hex start revealed. */
 export const START_REVEAL_RADIUS = 1;
-/** Held land reveals the hexes within this distance of it; a finished Sensor Mast reveals within MAST. */
-export const HELD_SIGHT = 2;
+/** A settlement's centre reveals the hexes within this distance; other held land within HELD; a finished Sensor Mast within MAST. */
+export const SETTLEMENT_SIGHT = 2;
+export const HELD_SIGHT = 1;
 export const SENSOR_MAST_SIGHT = 3;
 /** A settlement holds its centre and the hexes within this distance of it from the day it is founded. */
 export const HELD_RING_RADIUS = 1;

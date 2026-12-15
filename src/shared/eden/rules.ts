@@ -8,12 +8,13 @@ import {
   EMBER_RATIONS_ALARM_HOURS,
   HELD_RING_RADIUS,
   HELD_SIGHT,
+  SETTLEMENT_SIGHT,
   HOUSING_BASE,
   HOUSING_MAX,
   SENSOR_MAST_SIGHT,
 } from '../../data/eden/balance';
 import { RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
-import { getImprovementDef } from '../../data/eden/improvements';
+import { CREWED_IMPROVEMENTS, getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
 import type {
   Colonist,
@@ -111,10 +112,27 @@ export function nearestSettlement(
   return best;
 }
 
-/** The hexes held from the day a settlement is founded: its centre, then the ring around it, on the map. */
-export function foundingLand(index: HexIndex, centre: Axial): string[] {
+/**
+ * Can a hex be held without capturing it? Aegis nodes, the Foundry and the stronghold are held only once
+ * captured, so neither a founding ring nor a migration takes them; ruins and plain ground may be held.
+ */
+export function holdableWithoutCapture(h: EdenHex | undefined): boolean {
+  return !!h && (h.feature === undefined || h.feature === 'ruin');
+}
+
+/**
+ * The hexes held from the day a settlement is founded: its centre, then the ring around it, on the map. The ring
+ * leaves out Aegis sites (until captured) and any hex in `busy` (a job under way).
+ */
+export function foundingLand(
+  index: HexIndex,
+  centre: Axial,
+  busy: ReadonlySet<string> = new Set(),
+): string[] {
+  const own = hexKey(centre.q, centre.r);
   return range(centre, HELD_RING_RADIUS)
     .map((c) => hexKey(c.q, c.r))
+    .filter((k) => k === own || (holdableWithoutCapture(index.get(k)) && !busy.has(k)))
     .filter((k) => index.has(k));
 }
 
@@ -172,9 +190,16 @@ export function hexYield(h: EdenHex): Yield {
   return out;
 }
 
+/** The saved crew order, then any crewed kind it does not name yet (added after the save), in catalog order. */
+export function fullCrewOrder(settlement: Pick<Settlement, 'crewOrder'>): ImprovementId[] {
+  const order = [...settlement.crewOrder];
+  for (const kind of CREWED_IMPROVEMENTS) if (!order.includes(kind)) order.push(kind);
+  return order;
+}
+
 /** The order the settlement crews its improvements in: Farms first while Rations are short, else its priority. */
 export function crewPriority(settlement: Settlement, rationsShort: boolean): ImprovementId[] {
-  const order = settlement.crewOrder;
+  const order = fullCrewOrder(settlement);
   if (!rationsShort) return [...order];
   return ['farm', ...order.filter((id) => id !== 'farm')];
 }
@@ -230,7 +255,7 @@ export function crewSummary(
   settlement: Settlement,
   crewed: ReadonlySet<string>,
 ): { kind: ImprovementId; built: number; crewed: number }[] {
-  return settlement.crewOrder.map((kind) => {
+  return fullCrewOrder(settlement).map((kind) => {
     const keys = settlement.held.filter((k) => index.get(k)?.improvement === kind);
     return { kind, built: keys.length, crewed: keys.filter((k) => crewed.has(k)).length };
   });
@@ -279,8 +304,8 @@ export function housingOf(eden: EdenState, settlement: Settlement): number {
 }
 
 /**
- * Reveal (never re-fog) every hex within `HELD_SIGHT` of held land and within `SENSOR_MAST_SIGHT` of a finished
- * Sensor Mast. Mutates the hexes it is given.
+ * Reveal (never re-fog) every hex within `SETTLEMENT_SIGHT` of a settlement centre, `HELD_SIGHT` of other held
+ * land and `SENSOR_MAST_SIGHT` of a finished Sensor Mast. Mutates the hexes it is given.
  */
 export function revealAll(eden: EdenState, index: HexIndex): void {
   const reveal = (centre: { q: number; r: number }, radius: number): void => {
@@ -290,6 +315,7 @@ export function revealAll(eden: EdenState, index: HexIndex): void {
     }
   };
   for (const s of eden.settlements) {
+    reveal(s, SETTLEMENT_SIGHT);
     for (const key of s.held) {
       const a = parseHexKey(key);
       if (a) reveal(a, HELD_SIGHT);

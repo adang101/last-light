@@ -130,7 +130,8 @@ describe('improve action', () => {
   it('is refused off the settlement land, in fog, on the centre, twice, without people, or without Alloys', () => {
     const { s, id } = base();
     setTerrain(s, H, 'canyon');
-    const far = s.eden.hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 3 && h.revealed)!;
+    const far = s.eden.hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 3)!;
+    far.revealed = true;
     expect(errorOf(s, improve(id, hexKey(far.q, far.r), 'road'))).toBe(
       'colony.error.eden_outside_border',
     );

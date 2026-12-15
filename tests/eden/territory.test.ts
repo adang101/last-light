@@ -187,6 +187,7 @@ describe('expanding: building on the edge', () => {
   it('is refused inside an Aegis zone, which also takes no settlement: radius 2 round a Foundry', () => {
     const { s, id } = base(4);
     const foundry = s.eden.hexes.find((h) => h.feature === 'foundry')!;
+    foundry.revealed = true; // the zone exists once the Foundry has been seen
     expect(AEGIS_ZONE_RADIUS).toBe(2);
     const zone = aegisZoneKeys(s.eden.hexes);
     expect(zone.has(hexKey(foundry.q, foundry.r))).toBe(true);
@@ -393,7 +394,7 @@ describe('crews and improvements', () => {
 });
 
 describe('fog', () => {
-  it('hexes within 2 of held land are revealed, and a revealed hex never fogs again', () => {
+  it('hexes within 1 of held land and 2 of a centre are revealed, and a revealed hex never fogs again', () => {
     const { s, id } = base(4);
     for (const h of s.eden.hexes) {
       const near = s.eden.settlements[0]!.held.some(
