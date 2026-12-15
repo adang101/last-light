@@ -15,6 +15,8 @@ import {
   type EdenArtSource,
   type EdenFrameName,
   type Frame,
+  type IntelOverlay,
+  type PodMark,
 } from './art';
 import {
   paintBackdrop,
@@ -31,6 +33,14 @@ import {
   paintZoneFill,
   plinth,
 } from './decals';
+import {
+  paintBattleBeacon,
+  paintIntel,
+  paintPod,
+  paintRouteArm,
+  paintTarget,
+} from './missionDecals';
+import type { MissionKind } from '../../shared/colony/types';
 
 export interface EdenTextureSpec {
   key: string;
@@ -304,6 +314,86 @@ function drawShuttle(g: Ctx, s: number): void {
   g.restore();
 }
 
+/** The dropship: the shuttle's wedge mirrored (nose to the left), gunmetal, a blue stripe and beacon. */
+function drawDropship(g: Ctx, s: number): void {
+  const f = FRAMES.shuttle;
+  g.save();
+  g.setTransform(s, 0, 0, s, 0, 0);
+  shadow(g, f, 16);
+  const x = f.anchor.x;
+  const y = f.anchor.y - 34;
+  g.fillStyle = rgb(0x4f5862);
+  g.beginPath();
+  g.moveTo(x + 18, y + 6);
+  g.lineTo(x - 18, y - 7);
+  g.lineTo(x - 12, y + 8);
+  g.lineTo(x + 16, y + 14);
+  g.fill();
+  g.fillStyle = rgb(0x2a3038);
+  g.fillRect(x + 12, y - 4, 4, 10);
+  g.strokeStyle = rgb(PALETTE.squad);
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(x + 14, y + 6);
+  g.lineTo(x - 12, y - 3);
+  g.stroke();
+  g.fillStyle = rgb(PALETTE.squad);
+  g.beginPath();
+  g.arc(x + 6, y - 2, 2.2, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = rgb(0xbfe4ff, 0.8);
+  g.fillRect(x - 10, y + 12, 4, 3);
+  g.fillRect(x + 6, y + 15, 4, 3);
+  g.restore();
+}
+
+/** The squad marker: a blue-rimmed disc, four little figures and a mast with a blue beacon. */
+function drawSquad(g: Ctx, s: number): void {
+  const f = FRAMES.marker;
+  const { x: ax, y: ay } = f.anchor;
+  g.save();
+  g.setTransform(s, 0, 0, s, 0, 0);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(ax + 2, ay + 2, 21, 21 * SQUASH, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = rgb(0x1b2733);
+  g.strokeStyle = rgb(PALETTE.squad);
+  g.lineWidth = 2;
+  g.beginPath();
+  g.ellipse(ax, ay, 19, 19 * SQUASH, 0, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  for (const [dx, dz] of [
+    [-8, 0],
+    [8, 1],
+    [-1, -8],
+    [0, 8],
+  ] as const) {
+    const x = ax + dx;
+    const y = ay + dz * SQUASH;
+    g.fillStyle = rgb(0x48523c);
+    g.fillRect(x - 2, y - 5, 4, 5);
+    g.fillStyle = rgb(0x6f7c8a);
+    g.fillRect(x - 2.5, y - 10, 5, 5);
+    g.beginPath();
+    g.arc(x, y - 12, 2, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = rgb(0x8b96a1);
+  g.fillRect(ax + 12, ay - 38, 1.5, 34);
+  g.fillStyle = rgb(PALETTE.squad);
+  g.beginPath();
+  g.moveTo(ax + 13.5, ay - 36);
+  g.lineTo(ax + 21, ay - 33);
+  g.lineTo(ax + 13.5, ay - 30);
+  g.fill();
+  g.beginPath();
+  g.arc(ax + 12.75, ay - 40, 2.8, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
 /** Draw one texture onto a context with an identity transform, at `s` px per nominal px. */
 export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   const k = spec.key;
@@ -322,6 +412,13 @@ export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   if (k === 'eden.pulse') return paintPulse(g, s);
   if (k === 'eden.backdrop') return paintBackdrop(g, s, spec.w, spec.h);
   if (k === 'eden.shuttle') return drawShuttle(g, s);
+  if (k === 'eden.dropship') return drawDropship(g, s);
+  if (k === 'eden.squad') return drawSquad(g, s);
+  if (k === 'eden.beacon.battle') return paintBattleBeacon(g, s);
+  if (k.startsWith('eden.target.')) return paintTarget(g, s, k.slice(12) as MissionKind);
+  if (k.startsWith('eden.intel.')) return paintIntel(g, s, k.slice(11) as IntelOverlay);
+  if (k.startsWith('eden.route.')) return paintRouteArm(g, s, dir);
+  if (k.startsWith('eden.pod.')) return paintPod(g, s, k.slice(9) as PodMark);
   return drawModel(g, s, k);
 }
 

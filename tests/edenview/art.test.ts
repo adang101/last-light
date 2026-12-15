@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { FEATURE_IDS, TERRAIN_IDS } from '../../src/data/eden/terrain';
 import { IMPROVEMENT_IDS } from '../../src/data/eden/improvements';
 import { HEX_DIRECTIONS } from '../../src/shared/eden/hex';
+import { MISSION_KINDS } from '../../src/shared/missions/actions';
 import {
   DECAL,
   FOG_VARIANTS,
   FRAMES,
+  GLYPH,
+  MARKER,
   HEX_DIRS,
   HEX_R,
   MODEL,
@@ -42,6 +45,12 @@ function contractKeys(): string[] {
     edenKeys.hover,
     edenKeys.pulse,
   );
+  // Missions on the war table.
+  keys.push(edenKeys.squad, edenKeys.dropship, edenKeys.battleBeacon);
+  for (const k of MISSION_KINDS) keys.push(edenKeys.target(k));
+  keys.push(edenKeys.intel('partial'), edenKeys.intel('full'));
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.route(d));
+  keys.push(edenKeys.pod('unknown'), edenKeys.pod('known'));
   return keys;
 }
 
@@ -64,6 +73,31 @@ describe('Eden art contract', () => {
     expect(frame.get(edenKeys.fog(0))).toBe('tile');
     expect(frame.get(edenKeys.settlement(1))).toBe('model');
     expect(frame.get(edenKeys.river(0))).toBe('decal');
+    expect(frame.get(edenKeys.squad)).toBe('marker');
+    expect(frame.get(edenKeys.dropship)).toBe('shuttle');
+    expect(frame.get(edenKeys.battleBeacon)).toBe('model');
+    expect(frame.get(edenKeys.target('assault'))).toBe('decal');
+    expect(frame.get(edenKeys.intel('full'))).toBe('decal');
+    expect(frame.get(edenKeys.route(5))).toBe('decal');
+    expect(frame.get(edenKeys.pod('known'))).toBe('glyph');
+  });
+
+  it('mission keys are distinct per kind, level, direction and mark', () => {
+    const keys = [
+      ...MISSION_KINDS.map((k) => edenKeys.target(k)),
+      edenKeys.intel('partial'),
+      edenKeys.intel('full'),
+      ...Array.from({ length: HEX_DIRS }, (_, d) => edenKeys.route(d)),
+      edenKeys.pod('unknown'),
+      edenKeys.pod('known'),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+    // Routes never collide with roads (same arm geometry, different key family).
+    expect(edenKeys.route(0)).not.toBe(edenKeys.road(0));
+    // The squad marker is smaller than a model; glyphs are square icons centred on their anchor.
+    expect(MARKER.w).toBeLessThan(MODEL.w);
+    expect(GLYPH.w).toBe(GLYPH.h);
+    expect(GLYPH.anchor).toEqual({ x: GLYPH.w / 2, y: GLYPH.h / 2 });
   });
 
   it('anchors sit inside their frames, and the hex top fits the tile and decal', () => {

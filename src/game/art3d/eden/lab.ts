@@ -1,14 +1,24 @@
 /**
  * Dev lab for Eden's war-table art (reach it with `art-lab.html?eden=...`):
  *  eden=map[&seed=..&vw=..&vh=..&art=2d&fog=0]  a generated 40-hex map composed per the art contract,
- *                                              fitted to a vw x vh view (default: the window)
- *  eden=sheet[&only=terrain|model|decal]       every texture as a contact sheet
+ *                                              fitted to a vw x vh view (default: the window), with a
+ *                                              sample mission of each kind (squad, dropship, routes,
+ *                                              targets, intel, a battle beacon)
+ *  eden=sheet[&only=terrain|model|decal|marker|glyph|missions]  every texture as a contact sheet
+ *                                              (`missions`: only the war-table mission pieces)
  *  eden=load                                   run the real art source on a throw-away Phaser scene
  * `scale` is the bake scale (default edenScale(devicePixelRatio)), `zoom` multiplies the map's fit.
  */
 import { generateEden } from '../../../shared/eden/generate';
 import { HEX_DIRECTIONS, hexDistance, hexKey } from '../../../shared/eden/hex';
-import type { EdenHex, ImprovementId } from '../../../shared/colony/types';
+import type {
+  EdenHex,
+  ImprovementId,
+  IntelLevel,
+  MissionKind,
+  MissionStatus,
+} from '../../../shared/colony/types';
+import { PALETTE } from '../../ui/theme';
 import {
   FRAMES,
   HOSTILE_FEATURES,
@@ -25,6 +35,8 @@ import { edenJobs, edenScale } from './bake';
 import { EdenMats } from './mats';
 
 type Baked = Map<string, HTMLCanvasElement>;
+/** The war-table mission pieces (`only=missions`). */
+const MISSION_KEY = /^eden\.(squad|dropship|target|intel|route|beacon|pod)\b/;
 const frameOf = new Map(edenTextures().map((t) => [t.key, t.frame]));
 
 async function bake3d(
@@ -143,6 +155,103 @@ function sampleMap(seed: number, fogOn: boolean) {
   return { eden, at, settlements, improvement, road, owner };
 }
 
+type Hex = { q: number; r: number };
+
+interface SampleMission {
+  kind: MissionKind;
+  target: Hex;
+  status: MissionStatus;
+  intel: IntelLevel;
+  /** Hexes from the origin to the target (ground legs). */
+  route: Hex[];
+  /** On the ground at this hex (en route). */
+  squadAt?: Hex;
+  /** In the dropship, this fraction of the way from the origin to the target. */
+  flying?: number;
+  tint?: number;
+}
+
+/** A greedy hex path from a to b through the map's hexes. */
+function pathTo(at: Map<string, EdenHex>, a: Hex, b: Hex): Hex[] {
+  const out: Hex[] = [a];
+  let cur = a;
+  while (hexDistance(cur, b) > 0 && out.length < 20) {
+    const next = HEX_DIRECTIONS.map((d) => ({ q: cur.q + d.q, r: cur.r + d.r }))
+      .filter((n) => at.has(hexKey(n.q, n.r)))
+      .sort((x, y) => hexDistance(x, b) - hexDistance(y, b))[0];
+    if (!next) break;
+    cur = next;
+    out.push(cur);
+  }
+  return out;
+}
+
+/**
+ * The lab's missions, one of each kind: an assault on a hostile site awaiting battle (amber, full intel), a
+ * capture en route on foot (blue route, partial intel), a scout by dropship towards the fog, and a gather
+ * target not yet launched (white).
+ */
+function sampleMissions(m: ReturnType<typeof sampleMap>, hexes: EdenHex[]): SampleMission[] {
+  const home = { q: 0, r: 0 };
+  const taken = new Set(m.settlements.map((s) => hexKey(s.q, s.r)));
+  const free = (h: EdenHex) => !taken.has(hexKey(h.q, h.r)) && !m.improvement.has(hexKey(h.q, h.r));
+  const out: SampleMission[] = [];
+  const hostile = hexes
+    .filter((h) => h.feature && HOSTILE_FEATURES.includes(h.feature))
+    .sort((a, b) => hexDistance(a, home) - hexDistance(b, home))[0];
+  if (hostile)
+    out.push({
+      kind: 'assault',
+      target: hostile,
+      status: 'awaiting_battle',
+      intel: 'full',
+      route: [],
+      tint: PALETTE.amber,
+    });
+  const site =
+    hexes
+      .filter((h) => h.feature && h.feature !== 'ruin' && !HOSTILE_FEATURES.includes(h.feature))
+      .filter((h) => hexDistance(h, home) >= 2)
+      .sort((a, b) => hexDistance(b, home) - hexDistance(a, home))[0] ??
+    hexes.find((h) => h.revealed && free(h) && hexDistance(h, home) === 3);
+  if (site) {
+    const route = pathTo(m.at, home, site);
+    out.push({
+      kind: 'capture',
+      target: site,
+      status: 'outbound',
+      intel: 'partial',
+      route,
+      squadAt: route[Math.max(1, Math.floor(route.length / 2))],
+      tint: PALETTE.squad,
+    });
+  }
+  const far = hexes
+    .filter((h) => !h.revealed && free(h))
+    .sort((a, b) => hexDistance(b, home) - hexDistance(a, home))[0];
+  if (far)
+    out.push({
+      kind: 'scout',
+      target: far,
+      status: 'outbound',
+      intel: 'none',
+      route: [home],
+      flying: 0.55,
+      tint: PALETTE.squad,
+    });
+  const field = hexes.find(
+    (h) =>
+      h.revealed &&
+      free(h) &&
+      !h.feature &&
+      hexDistance(h, home) === 2 &&
+      !out.some((o) => o.route.some((x) => x.q === h.q && x.r === h.r)),
+  );
+  if (field)
+    out.push({ kind: 'gather', target: field, status: 'outbound', intel: 'partial', route: [] });
+  return out;
+}
+
 function drawMap(
   imgs: Baked,
   vw: number,
@@ -181,6 +290,29 @@ function drawMap(
     g.drawImage(im, x - fr.anchor.x, y - fr.anchor.y, fr.w, fr.h);
     g.globalAlpha = 1;
   };
+  const tintCache = new Map<string, HTMLCanvasElement>();
+  /** The scene's `setTint`: multiply the white art by a colour, keeping its alpha. */
+  const drawTinted = (key: string, x: number, y: number, tint?: number) => {
+    const im = imgs.get(key);
+    if (!im || tint === undefined) return draw(key, x, y);
+    const ck = `${key}|${tint}`;
+    let t = tintCache.get(ck);
+    if (!t) {
+      t = document.createElement('canvas');
+      t.width = im.width;
+      t.height = im.height;
+      const tg = t.getContext('2d') as CanvasRenderingContext2D;
+      tg.drawImage(im, 0, 0);
+      tg.globalCompositeOperation = 'multiply';
+      tg.fillStyle = `#${tint.toString(16).padStart(6, '0')}`;
+      tg.fillRect(0, 0, t.width, t.height);
+      tg.globalCompositeOperation = 'destination-in';
+      tg.drawImage(im, 0, 0);
+      tintCache.set(ck, t);
+    }
+    const fr = FRAMES[frameOf.get(key) ?? 'decal'];
+    g.drawImage(t, x - fr.anchor.x, y - fr.anchor.y, fr.w, fr.h);
+  };
   // Backdrop, stretched to cover the view.
   const B = FRAMES.backdrop;
   const cover = Math.max(vw / zoom / B.w, vh / zoom / B.h, 1);
@@ -206,11 +338,63 @@ function drawMap(
     building,
     roads: m.road,
   });
+  // Missions on the table: per hex, intel -> route arms -> target go under the model; markers on top.
+  const ms = sampleMissions(m, hexes);
+  const over = new Map<string, { key: string; tint?: number }[]>();
+  const put = (q: number, r: number, key: string, tint?: number) => {
+    const k = hexKey(q, r);
+    if (!over.has(k)) over.set(k, []);
+    over.get(k)!.push({ key, tint });
+  };
+  for (const mi of ms)
+    if (mi.intel !== 'none') put(mi.target.q, mi.target.r, edenKeys.intel(mi.intel));
+  for (const mi of ms)
+    for (let i = 0; i + 1 < mi.route.length; i++) {
+      const a = mi.route[i]!;
+      const b = mi.route[i + 1]!;
+      const d = HEX_DIRECTIONS.findIndex((x) => x.q === b.q - a.q && x.r === b.r - a.r);
+      put(a.q, a.r, edenKeys.route(d), PALETTE.squad);
+      put(b.q, b.r, edenKeys.route((d + 3) % 6), PALETTE.squad);
+    }
+  for (const mi of ms) put(mi.target.q, mi.target.r, edenKeys.target(mi.kind), mi.tint);
+  const isModel = (k: string) => /^eden\.(feature|improvement|settlement|construction)/.test(k);
   for (const plan of plans) {
-    for (const layer of plan.layers) draw(layer.key, plan.x, plan.y, layer.alpha);
+    const extra = over.get(hexKey(plan.q, plan.r)) ?? [];
+    let done = false;
+    const flush = () => {
+      if (done) return;
+      done = true;
+      for (const o of extra) drawTinted(o.key, plan.x, plan.y, o.tint);
+    };
+    for (const layer of plan.layers) {
+      if (isModel(layer.key)) flush();
+      draw(layer.key, plan.x, plan.y, layer.alpha);
+    }
+    flush();
     if (plan.q === selected.q && plan.r === selected.r) draw(edenKeys.select, plan.x, plan.y);
     if (plan.q === hover?.q && plan.r === hover?.r) draw(edenKeys.hover, plan.x, plan.y);
   }
+  // Marker layer, back to front: battle beacons, squads on the ground, dropships in the air.
+  const markers: { key: string; x: number; y: number }[] = [];
+  for (const mi of ms) {
+    const t = hexToScreen(mi.target.q, mi.target.r);
+    if (mi.status === 'awaiting_battle') {
+      markers.push({ key: edenKeys.battleBeacon, x: t.x, y: t.y });
+      markers.push({ key: edenKeys.squad, x: t.x + 24, y: t.y + 12 });
+    } else if (mi.squadAt) {
+      const p = hexToScreen(mi.squadAt.q, mi.squadAt.r);
+      markers.push({ key: edenKeys.squad, x: p.x, y: p.y });
+    } else if (mi.flying) {
+      const o = hexToScreen(mi.route[0]!.q, mi.route[0]!.r);
+      markers.push({
+        key: edenKeys.dropship,
+        x: o.x + (t.x - o.x) * mi.flying,
+        y: o.y + (t.y - o.y) * mi.flying,
+      });
+    }
+  }
+  markers.sort((a, b) => a.y - b.y);
+  for (const mk of markers) draw(mk.key, mk.x, mk.y);
   // The shuttle, inbound over the landing pad (or the landing hex).
   const padKey = [...m.improvement].find(([, v]) => v === 'landing_pad')?.[0];
   const pad = padKey ? m.at.get(padKey) : undefined;
@@ -266,9 +450,13 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
   const dpr = window.devicePixelRatio || 1;
   const scale = Number(params.get('scale') ?? edenScale(dpr));
   const flat = params.get('art') === '2d';
-  const only = params.get('only') as EdenFrameName | null;
+  const onlyParam = params.get('only');
+  const missions = onlyParam === 'missions';
+  const only = missions ? null : (onlyParam as EdenFrameName | null);
   const want = (fr: EdenFrameName) =>
-    mode === 'map' || !only || fr === only || (only === 'model' && fr === 'shuttle');
+    mode === 'map' ||
+    (missions ? fr !== 'tile' && fr !== 'backdrop' : !only || fr === only) ||
+    (only === 'model' && fr === 'shuttle');
   let imgs: Baked;
   let info: Record<string, unknown>;
   if (flat) {
@@ -282,7 +470,9 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
       ms: r.ms,
       jobs: r.perJob.length,
       gpuMs: r.perJob
-        .filter(([w]) => /^(terrain|feature|improvement|settlement|construction|shuttle)/.test(w))
+        .filter(([w]) =>
+          /^(terrain|feature|improvement|settlement|construction|shuttle|squad|dropship)/.test(w),
+        )
         .reduce((a, [, t]) => a + t, 0),
       slowest: r.perJob.sort((a, b) => b[1] - a[1]).slice(0, 6),
     };
@@ -305,6 +495,7 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
     const keys = edenTextures()
       .filter((t) => !only || t.frame === only || (only === 'model' && t.frame === 'shuttle'))
       .filter((t) => t.frame !== 'backdrop' || only === 'backdrop')
+      .filter((t) => !missions || MISSION_KEY.test(t.key))
       .map((t) => t.key);
     result = sheet(imgs, keys, Number(params.get('width') ?? 1800));
   }

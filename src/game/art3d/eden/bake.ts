@@ -11,7 +11,10 @@ import {
   FOG_VARIANTS,
   FRAMES,
   HEX_DIRS,
+  INTEL_OVERLAYS,
+  MISSION_TARGETS,
   MODEL_IMPROVEMENTS,
+  POD_MARKS,
   SETTLEMENT_TIERS,
   TERRAIN_VARIANTS,
   edenKeys,
@@ -31,15 +34,29 @@ import {
   paintZone,
   paintZoneFill,
 } from '../../eden/decals';
+import {
+  paintBattleBeacon,
+  paintIntel,
+  paintPod,
+  paintRouteArm,
+  paintTarget,
+} from '../../eden/missionDecals';
 import { artKey, dprTier } from '../cache';
 import type { Foundry } from '../foundry';
 import { bakeFeature } from './features';
-import { bakeConstruction, bakeImprovement, bakeSettlement, bakeShuttle } from './human';
+import {
+  bakeConstruction,
+  bakeDropship,
+  bakeImprovement,
+  bakeSettlement,
+  bakeShuttle,
+  bakeSquad,
+} from './human';
 import type { EdenMats } from './mats';
 import { bakeTerrain } from './terrain';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
-export const EDEN_ART_VERSION = 1;
+export const EDEN_ART_VERSION = 2;
 
 /** Bake pixels per nominal pixel for a device pixel ratio (kept modest: the map has many tiles). */
 export function edenScale(dpr: number): number {
@@ -142,6 +159,8 @@ export function edenJobs(): EdenJob[] {
       ),
     );
   jobs.push(gpu(edenKeys.shuttle, 'shuttle', 'shuttle', bakeShuttle));
+  jobs.push(gpu(edenKeys.squad, 'squad', 'marker', bakeSquad));
+  jobs.push(gpu(edenKeys.dropship, 'dropship', 'shuttle', bakeDropship));
   for (let v = 0; v < FOG_VARIANTS; v++)
     jobs.push(flat(edenKeys.fog(v), `fog:${v}`, 'tile', (g, s) => paintFog(g, s, v)));
   for (let d = 0; d < HEX_DIRS; d++) {
@@ -157,6 +176,17 @@ export function edenJobs(): EdenJob[] {
     flat(edenKeys.select, 'select', 'decal', paintSelect),
     flat(edenKeys.hover, 'hover', 'decal', paintHover),
     flat(edenKeys.pulse, 'pulse', 'decal', paintPulse),
+    flat(edenKeys.battleBeacon, 'beacon:battle', 'model', paintBattleBeacon),
+  );
+  for (const k of MISSION_TARGETS)
+    jobs.push(flat(edenKeys.target(k), `target:${k}`, 'decal', (g, s) => paintTarget(g, s, k)));
+  for (const l of INTEL_OVERLAYS)
+    jobs.push(flat(edenKeys.intel(l), `intel:${l}`, 'decal', (g, s) => paintIntel(g, s, l)));
+  for (let d = 0; d < HEX_DIRS; d++)
+    jobs.push(flat(edenKeys.route(d), `route:${d}`, 'decal', (g, s) => paintRouteArm(g, s, d)));
+  for (const p of POD_MARKS)
+    jobs.push(flat(edenKeys.pod(p), `pod:${p}`, 'glyph', (g, s) => paintPod(g, s, p)));
+  jobs.push(
     flat(edenKeys.backdrop, 'backdrop', 'backdrop', (g, s) =>
       paintBackdrop(g, s, FRAMES.backdrop.w, FRAMES.backdrop.h),
     ),

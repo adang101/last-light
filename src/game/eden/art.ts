@@ -17,14 +17,31 @@
  *  - TILE frame (terrain and fog): a hex plinth of the table with its terrain diorama on top.
  *  - MODEL frame (features, improvements, settlements, construction): a small model with its own contact
  *    shadow, standing on the hex centre.
- *  - DECAL frame (river and road arms, borders, zones, tints, selection, pulse): flat on the hex top.
+ *  - DECAL frame (river and road arms, borders, zones, tints, selection, pulse, mission targets, intel,
+ *    routes): flat on the hex top.
+ *
+ * Two more frames are hex-anchored but smaller: MARKER (the squad on the board) and SHUTTLE (the shuttle and
+ * the dropship). GLYPH is not on the board at all: it is a flat icon for the battle-briefing mini-map.
  *
  * Draw order: the backdrop, then hexes back to front (ascending screen y; within a row any order). Per hex:
  * terrain (or fog) -> fills (owned / zone) -> river arms -> road arms -> border and zone edges -> pulse ->
  * model. Selection and hover rings go after their hex's model (or on a layer above all hexes), the
  * shuttle marker above everything. Models and tall terrain of a nearer row correctly cover what is behind.
+ *
+ * The war-table overlays for missions (bible: "Squad deployment and mission resolution", "Auto-resolve and
+ * manual play") go per hex after the pulse and before the model: intel -> route arms -> mission target. The
+ * battle beacon, squad markers and dropships go on the marker layer above all hexes (with the shuttle), so a
+ * squad is never hidden behind a mountain. Colour language: blue friendly, red hostile, violet and teal
+ * Aegis, amber pending or attention, cyan the selection only. The target and route decals are white so the
+ * scene tints them (`setTint`), as it does the pulse.
  */
-import type { FeatureId, ImprovementId, TerrainId } from '../../shared/colony/types';
+import type {
+  FeatureId,
+  ImprovementId,
+  IntelLevel,
+  MissionKind,
+  TerrainId,
+} from '../../shared/colony/types';
 
 // --- projection and layout --------------------------------------------------------------------------------
 /** Plan circumradius of a hex (centre to corner) in nominal px. */
@@ -86,6 +103,14 @@ export const MODEL: Frame = { w: 128, h: 128, anchor: { x: 64, y: 88 } };
 export const DECAL: Frame = { w: 128, h: 112, anchor: { x: 64, y: 56 } };
 /** The shuttle marker: 72 x 80, its ground shadow centred on (36, 66); the craft hovers above it. */
 export const SHUTTLE: Frame = { w: 72, h: 80, anchor: { x: 36, y: 66 } };
+/**
+ * The squad on the board: 64 x 80, the base disc centred on (32, 62). Four tiny UTSC figures on a blue holo
+ * disc with a mast beacon; about 40 px wide and 54 px tall at zoom 1. Position it at the hex centre, or
+ * offset it (about +22, +10) when it shares a hex with a settlement or a target model.
+ */
+export const MARKER: Frame = { w: 64, h: 80, anchor: { x: 32, y: 62 } };
+/** Briefing mini-map icons: 32 x 32, centred on (16, 16). Not on the board. */
+export const GLYPH: Frame = { w: 32, h: 32, anchor: { x: 16, y: 16 } };
 /** The holo table under the map: 1600 x 1100, its centre on the map's centre. Stretch it to cover. */
 export const BACKDROP: Frame = { w: 1600, h: 1100, anchor: { x: 800, y: 550 } };
 
@@ -124,6 +149,14 @@ export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
   'sensor_mast',
   'dig_site',
 ];
+/** The mission kinds with a target decal (src/shared/missions: MISSION_KINDS). */
+export const MISSION_TARGETS: readonly MissionKind[] = ['scout', 'gather', 'capture', 'assault'];
+/** Intel levels with an overlay ('none' draws nothing). */
+export const INTEL_OVERLAYS = ['partial', 'full'] as const satisfies readonly IntelLevel[];
+export type IntelOverlay = (typeof INTEL_OVERLAYS)[number];
+/** Briefing mini-map pod marks: a pod only known to exist, or one whose position and make-up are known. */
+export const POD_MARKS = ['unknown', 'known'] as const;
+export type PodMark = (typeof POD_MARKS)[number];
 /** Features that read as hostile (destroy, not capture): red-lit; the rest are violet and teal. */
 export const HOSTILE_FEATURES: readonly FeatureId[] = ['foundry', 'stronghold'];
 
@@ -172,11 +205,49 @@ export const edenKeys = {
   zoneFill: 'eden.zone.fill',
   /** DECAL. Signature: a soft white ring; tint it and pulse scale and alpha in the scene. */
   pulse: 'eden.pulse',
+  /**
+   * MARKER. A UTSC fireteam on the board (blue disc, four figures, beacon): a squad out on a mission, on the
+   * ground (`working`, `awaiting_battle`, `in_battle`, or the ground legs of `outbound` and `returning`).
+   */
+  squad: 'eden.squad',
+  /**
+   * SHUTTLE. The dropship that flies a squad to its staging hex and back: the shuttle's hull, stretched and
+   * gunmetal, with a blue stripe, tail fins and a blue beacon (the shuttle has an orange stripe and none).
+   */
+  dropship: 'eden.dropship',
+  /**
+   * DECAL. A mission's target hex, white for tinting: scout (sweep and eye), gather (crate), capture (node
+   * brackets), assault (crosshair). The emblem sits at the hex's front rim so a model on the hex leaves it
+   * visible. Suggested tints: blue for the player's own mission, amber while awaiting battle.
+   */
+  target: (kind: MissionKind) => `eden.target.${kind}`,
+  /**
+   * DECAL. Intel on a hex, in pale friendly blue: `partial` (sparse scanlines, two corner marks) and `full`
+   * (dense scanlines, six corner brackets). Draw nothing for intel 'none'.
+   */
+  intel: (level: IntelOverlay) => `eden.intel.${level}`,
+  /**
+   * DECAL. A dashed leg of a squad's route, centre to edge `dir` (like `road`). Draw one arm towards the
+   * previous hex and one towards the next; dashes meet across edges. White for tinting (squad blue
+   * outbound, paler on the way back).
+   */
+  route: (dir: number) => `eden.route.${dir}`,
+  /**
+   * MODEL. Battle pending: an amber ring and light column with a warning diamond, over a mission that is
+   * `awaiting_battle` or `in_battle`. Pulse its alpha (0.6..1) in the scene; do not tint.
+   */
+  battleBeacon: 'eden.beacon.battle',
+  /**
+   * GLYPH. A garrison pod on the battle-briefing mini-map: `unknown` (a dashed red ring with a query mark,
+   * partial intel) or `known` (a solid red diamond, full intel).
+   */
+  pod: (mark: PodMark) => `eden.pod.${mark}`,
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
 
-export type EdenFrameName = 'tile' | 'model' | 'decal' | 'shuttle' | 'backdrop';
+export type EdenFrameName =
+  'tile' | 'model' | 'decal' | 'shuttle' | 'marker' | 'glyph' | 'backdrop';
 
 export interface EdenTexture {
   key: string;
@@ -188,6 +259,8 @@ export const FRAMES: Readonly<Record<EdenFrameName, Frame>> = {
   model: MODEL,
   decal: DECAL,
   shuttle: SHUTTLE,
+  marker: MARKER,
+  glyph: GLYPH,
   backdrop: BACKDROP,
 };
 
@@ -215,6 +288,14 @@ export function edenTextures(): EdenTexture[] {
   add(edenKeys.select, 'decal');
   add(edenKeys.hover, 'decal');
   add(edenKeys.pulse, 'decal');
+  // Missions on the war table.
+  add(edenKeys.squad, 'marker');
+  add(edenKeys.dropship, 'shuttle');
+  for (const k of MISSION_TARGETS) add(edenKeys.target(k), 'decal');
+  for (const l of INTEL_OVERLAYS) add(edenKeys.intel(l), 'decal');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.route(d), 'decal');
+  add(edenKeys.battleBeacon, 'model');
+  for (const p of POD_MARKS) add(edenKeys.pod(p), 'glyph');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }

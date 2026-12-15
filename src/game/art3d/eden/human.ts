@@ -15,7 +15,7 @@ import {
 } from 'three';
 import type { ImprovementId } from '../../../shared/colony/types';
 import { PALETTE } from '../../ui/theme';
-import { MODEL, SHUTTLE, type SettlementTier } from '../../eden/art';
+import { MARKER, MODEL, SHUTTLE, type SettlementTier } from '../../eden/art';
 import type { Foundry } from '../foundry';
 import type { EdenMats } from './mats';
 import { renderModel, type ModelCtx } from './model';
@@ -498,58 +498,165 @@ function settlement(tier: SettlementTier) {
   };
 }
 
-// --- shuttle --------------------------------------------------------------------------------------------
-function shuttle(c: ModelCtx): void {
-  const k = kit(c.M);
-  const hover = 0.52;
-  const yaw = -0.75;
-  // Side profile of the hull (x along the length, nose at +x), extruded across its width.
-  const s = new Shape();
-  s.moveTo(-0.2, 0);
-  s.lineTo(0.12, 0);
-  s.lineTo(0.22, 0.03);
-  s.lineTo(0.2, 0.06);
-  s.lineTo(0.08, 0.09);
-  s.lineTo(-0.16, 0.09);
-  s.lineTo(-0.22, 0.06);
-  s.closePath();
-  const hull = new ExtrudeGeometry(s, {
-    depth: 0.12,
-    bevelEnabled: true,
-    bevelThickness: 0.01,
-    bevelSize: 0.01,
-    bevelSegments: 1,
-  });
-  hull.translate(0, 0, -0.06);
-  c.P.b.add(k.panel, hull, { p: [0, hover, 0], r: [0, yaw, 0] });
-  const at = (lx: number, ly: number, lz: number): V3 => [
-    lx * Math.cos(yaw) + lz * Math.sin(yaw),
-    hover + ly,
-    -lx * Math.sin(yaw) + lz * Math.cos(yaw),
+// --- shuttle and dropship -------------------------------------------------------------------------------
+/**
+ * The shuttle and the dropship share one hull. The dropship is longer and deeper, gunmetal rather than
+ * blue-grey, with a blue (friendly) stripe instead of the orange one, twin tail fins, a belly troop bay and
+ * a blue beacon on the spine; it flies the other way round (nose to the front-left) so the two never read
+ * as the same craft on the table.
+ */
+function craft(kind: 'shuttle' | 'dropship') {
+  return (c: ModelCtx): void => {
+    const k = kit(c.M);
+    const drop = kind === 'dropship';
+    const hover = drop ? 0.5 : 0.52;
+    const yaw = drop ? -Math.PI + 0.75 : -0.75;
+    const sx = drop ? 1.22 : 1;
+    const sy = drop ? 1.2 : 1;
+    const sz = drop ? 1.25 : 1;
+    // Side profile of the hull (x along the length, nose at +x), extruded across its width.
+    const s = new Shape();
+    s.moveTo(-0.2, 0);
+    s.lineTo(0.12, 0);
+    s.lineTo(0.22, 0.03);
+    s.lineTo(0.2, 0.06);
+    s.lineTo(0.08, 0.09);
+    s.lineTo(-0.16, 0.09);
+    s.lineTo(-0.22, 0.06);
+    s.closePath();
+    const hull = new ExtrudeGeometry(s, {
+      depth: 0.12,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.01,
+      bevelSegments: 1,
+    });
+    hull.translate(0, 0, -0.06);
+    const hullMat = drop
+      ? c.M.textured('panel', 0x5e646a, 0.25, { rough: 0.6, metal: 0.45 })
+      : k.panel;
+    c.P.b.add(hullMat, hull, { p: [0, hover, 0], r: [0, yaw, 0], s: [sx, sy, sz] });
+    const at = (lx: number, ly: number, lz: number): V3 => [
+      lx * sx * Math.cos(yaw) + lz * sz * Math.sin(yaw),
+      hover + ly * sy,
+      -lx * sx * Math.sin(yaw) + lz * sz * Math.cos(yaw),
+    ];
+    // Cockpit glass, wings and the livery stripe.
+    c.P.b.add(k.glass, new SphereGeometry(0.05, 10, 6), {
+      p: at(0.13, 0.065, 0),
+      s: [1.4 * sx, 0.6 * sy, sz],
+      r: [0, yaw, 0],
+    });
+    c.P.box(k.panelDark, ...at(-0.06, 0.03, 0), 0.16 * sx, 0.014, 0.36 * sz, { ry: yaw });
+    c.P.box(drop ? k.beacon : k.orange, ...at(0.0, 0.092, 0), 0.24 * sx, 0.006, 0.02, { ry: yaw });
+    if (drop) {
+      // Twin tail fins, the belly troop bay with hazard edging, and the friendly beacon.
+      for (const lz of [-0.045, 0.045])
+        c.P.box(k.panelDark, ...at(-0.17, 0.09, lz), 0.07, 0.07, 0.012, { ry: yaw, rx: lz * 4 });
+      c.P.box(k.dark, ...at(-0.02, -0.03, 0), 0.2 * sx, 0.035, 0.1 * sz, { ry: yaw });
+      c.P.box(k.hazard, ...at(-0.02, -0.034, 0.052), 0.2 * sx, 0.012, 0.008, { ry: yaw });
+      c.P.b.add(k.beacon, new SphereGeometry(0.014, 8, 6), { p: at(-0.08, 0.105, 0) });
+      c.P.b.add(c.M.beam(PALETTE.squad, 0.18), new CylinderGeometry(0.004, 0.018, 0.16, 8), {
+        p: at(-0.08, 0.19, 0),
+      });
+    }
+    // Engine pods and their blue-white downward thrust.
+    for (const lz of [-0.17, 0.17]) {
+      const p = at(-0.08, 0.03, lz);
+      c.P.b.add(k.panelDark, new CylinderGeometry(0.035, 0.04, 0.07, 10), { p });
+      c.P.b.add(c.M.glow(0xbfe4ff, 3), new CylinderGeometry(0.03, 0.03, 0.006, 10), {
+        p: [p[0], p[1] - 0.038, p[2]],
+      });
+      c.P.b.add(c.M.beam(0x9fd4ff, 0.14), new ConeGeometry(0.05, 0.22, 10, 1, true), {
+        p: [p[0], p[1] - 0.15, p[2]],
+        r: [Math.PI, 0, 0],
+      });
+    }
+    c.P.b.add(k.red, new SphereGeometry(0.008, 6, 4), { p: at(-0.06, 0.03, -0.18) });
+    c.P.b.add(c.M.glow(0x6aff9a, 2.5), new SphereGeometry(0.008, 6, 4), {
+      p: at(-0.06, 0.03, 0.18),
+    });
+    c.points.push({ color: 0x9fd4ff, intensity: 0.8, pos: [0, 0.2, 0] });
+    if (drop) c.points.push({ color: PALETTE.squad, intensity: 0.2, pos: at(-0.08, 0.3, 0.1) });
+  };
+}
+
+// --- squad marker ---------------------------------------------------------------------------------------
+/** One tiny trooper at (x, z), facing `ry`: boots, armoured torso, helmet with a blue visor, a rifle. */
+function trooper(c: ModelCtx, k: Kit, x: number, z: number, ry: number) {
+  const { P } = c;
+  const armour = c.M.textured('panel', 0x6f7c8a, 0.2, { rough: 0.55, metal: 0.35 });
+  const fatigue = c.M.solid(0x48523c, { rough: 0.9 });
+  const sn = Math.sin(ry);
+  const cs = Math.cos(ry);
+  const at = (lx: number, lz: number): [number, number] => [
+    x + lx * cs + lz * sn,
+    z - lx * sn + lz * cs,
   ];
-  // Cockpit glass, wings, an orange UTSC stripe.
-  c.P.b.add(k.glass, new SphereGeometry(0.05, 10, 6), {
-    p: at(0.13, 0.065, 0),
-    s: [1.4, 0.6, 1],
-    r: [0, yaw, 0],
-  });
-  c.P.box(k.panelDark, ...at(-0.06, 0.03, 0), 0.16, 0.014, 0.36, { ry: yaw });
-  c.P.box(k.orange, ...at(0.0, 0.092, 0), 0.24, 0.006, 0.02, { ry: yaw });
-  // Engine pods and their blue-white downward thrust.
-  for (const lz of [-0.17, 0.17]) {
-    const p = at(-0.08, 0.03, lz);
-    c.P.b.add(k.panelDark, new CylinderGeometry(0.035, 0.04, 0.07, 10), { p });
-    c.P.b.add(c.M.glow(0xbfe4ff, 3), new CylinderGeometry(0.03, 0.03, 0.006, 10), {
-      p: [p[0], p[1] - 0.038, p[2]],
-    });
-    c.P.b.add(c.M.beam(0x9fd4ff, 0.14), new ConeGeometry(0.05, 0.22, 10, 1, true), {
-      p: [p[0], p[1] - 0.15, p[2]],
-      r: [Math.PI, 0, 0],
-    });
+  for (const lx of [-0.013, 0.013]) {
+    const [px, pz] = at(lx, 0);
+    P.box(fatigue, px, 0.03, pz, 0.02, 0.075, 0.024, { ry, r: 0.004 });
   }
-  c.P.b.add(k.red, new SphereGeometry(0.008, 6, 4), { p: at(-0.06, 0.03, -0.18) });
-  c.P.b.add(c.M.glow(0x6aff9a, 2.5), new SphereGeometry(0.008, 6, 4), { p: at(-0.06, 0.03, 0.18) });
-  c.points.push({ color: 0x9fd4ff, intensity: 0.8, pos: [0, 0.2, 0] });
+  P.box(armour, x, 0.1, z, 0.058, 0.07, 0.036, { ry, r: 0.008 });
+  // Pack on the back, and the neck.
+  const [bx, bz] = at(0, -0.026);
+  P.box(k.olive, bx, 0.1, bz, 0.05, 0.055, 0.018, { ry, r: 0.004 });
+  P.box(armour, x, 0.17, z, 0.03, 0.012, 0.026, { ry });
+  P.b.add(armour, new SphereGeometry(0.024, 10, 6), { p: [x, 0.2, z], s: [1, 0.9, 1.05] });
+  const [vx, vz] = at(0, 0.019);
+  P.box(k.beacon, vx, 0.198, vz, 0.03, 0.008, 0.008, { ry });
+  // The rifle across the chest, muzzle forward and down.
+  const [rx, rz] = at(0.018, 0.03);
+  P.box(k.dark, rx, 0.12, rz, 0.012, 0.012, 0.085, { ry, rx: 0.35 });
+}
+
+function squadMarker(c: ModelCtx): void {
+  const k = kit(c.M);
+  const blue = PALETTE.squad;
+  // The holo base: a dark disc with a lit blue rim and a faint inner ring.
+  c.P.b.add(
+    c.M.solid(0x1b2733, { rough: 0.5, metal: 0.5 }),
+    new CylinderGeometry(0.3, 0.31, 0.03, 28),
+    {
+      p: [0, 0.015, 0],
+    },
+  );
+  c.P.b.add(c.M.glow(blue, 2.4), new TorusGeometry(0.3, 0.011, 4, 36), {
+    p: [0, 0.03, 0],
+    r: [Math.PI / 2, 0, 0],
+  });
+  c.P.b.add(c.M.glow(blue, 0.9), new RingGeometry(0.2, 0.21, 28), {
+    p: [0, 0.032, 0],
+    r: [-Math.PI / 2, 0, 0],
+  });
+  // Four troopers in a wedge, the leader at the point.
+  const spots: [number, number, number][] = [
+    [0.0, 0.12, 0.1],
+    [-0.12, 0.0, 0.35],
+    [0.12, 0.02, -0.3],
+    [-0.02, -0.12, 0.05],
+  ];
+  for (const [x, z, ry] of spots) trooper(c, k, x, z, ry + c.rnd() * 0.1);
+  // The mast and beacon at the back right, with a small pennant.
+  const mx = 0.2;
+  const mz = -0.13;
+  const mh = 0.62;
+  c.P.tube(k.steel, mx, 0.03, mz, 0.009, mh, 6);
+  const flag = new Shape();
+  flag.moveTo(0, 0);
+  flag.lineTo(0.12, -0.035);
+  flag.lineTo(0, -0.075);
+  flag.closePath();
+  c.P.b.add(c.M.glow(blue, 1.8), new ExtrudeGeometry(flag, { depth: 0.006, bevelEnabled: false }), {
+    p: [mx + 0.008, mh - 0.02, mz],
+  });
+  c.P.b.add(k.beacon, new SphereGeometry(0.028, 10, 6), { p: [mx, mh + 0.04, mz] });
+  c.P.b.add(c.M.beam(blue, 0.2), new CylinderGeometry(0.006, 0.03, 0.26, 8), {
+    p: [mx, mh + 0.19, mz],
+  });
+  // A neutral fill from the front keeps the troopers readable against the lit rim.
+  c.points.push({ color: 0xfff2e0, intensity: 0.7, pos: [0, 0.4, 0.45] });
+  c.points.push({ color: blue, intensity: 0.35, pos: [mx, mh + 0.1, mz + 0.1] });
 }
 
 const IMPROVEMENT_BUILDERS: Partial<Record<ImprovementId, (c: ModelCtx) => void>> = {
@@ -590,10 +697,28 @@ export function bakeSettlement(
 }
 
 export function bakeShuttle(f: Foundry, M: EdenMats, scale: number): HTMLCanvasElement {
-  return renderModel(f, M, SHUTTLE, scale, shuttle, {
+  return renderModel(f, M, SHUTTLE, scale, craft('shuttle'), {
     seed: 9,
     blob: [0.5, 0.36],
     catcher: false,
     size: 1.45,
+  });
+}
+
+export function bakeDropship(f: Foundry, M: EdenMats, scale: number): HTMLCanvasElement {
+  return renderModel(f, M, SHUTTLE, scale, craft('dropship'), {
+    seed: 19,
+    blob: [0.56, 0.4],
+    catcher: false,
+    size: 1.3,
+  });
+}
+
+export function bakeSquad(f: Foundry, M: EdenMats, scale: number): HTMLCanvasElement {
+  return renderModel(f, M, MARKER, scale, squadMarker, {
+    seed: 31,
+    blob: [0.62, 0.5],
+    catcher: false,
+    size: 1.15,
   });
 }

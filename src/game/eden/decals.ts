@@ -28,7 +28,7 @@ export const HOLO = {
   select: 0x8ae6ff,
 } as const;
 
-const css = (c: number, a = 1): string =>
+export const css = (c: number, a = 1): string =>
   `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
 
 /** Plan point (x east, z south; px from the hex centre) to frame px. */
@@ -58,7 +58,7 @@ export function edgeDir(d: number): P {
   return [Math.cos(a), Math.sin(a)];
 }
 
-function hexPath(g: Ctx, f: Frame, rad: number, dy = 0): void {
+export function hexPath(g: Ctx, f: Frame, rad: number, dy = 0): void {
   g.beginPath();
   for (let k = 0; k < 6; k++) {
     const [x, z] = corner(k, rad);
@@ -152,7 +152,7 @@ export function paintFog(g: Ctx, s: number, variant: number): void {
 
 // --- rivers and roads ---------------------------------------------------------------------------------------
 /** Points of an arm from the centre to edge d's midpoint, meandering a little (zero offset at both ends). */
-function armPath(d: number, len: number, wiggle: number): P[] {
+export function armPath(d: number, len: number, wiggle: number): P[] {
   const [ux, uz] = edgeDir(d);
   const nx = -uz;
   const nz = ux;
@@ -192,7 +192,7 @@ function strokePlan(
   g.restore();
 }
 
-const APOTHEM = (HEX_R * Math.sqrt(3)) / 2;
+export const APOTHEM = (HEX_R * Math.sqrt(3)) / 2;
 
 /** River arm: banks of wet earth, muted slate-green water, a pale current line. */
 export function paintRiverArm(g: Ctx, s: number, d: number): void {
@@ -248,7 +248,7 @@ export function paintRoadHub(g: Ctx, s: number): void {
 }
 
 // --- borders, zones, fills ----------------------------------------------------------------------------------
-const EDGE_R = HEX_R * (1 - PLINTH_INSET) - 2.5;
+export const EDGE_R = HEX_R * (1 - PLINTH_INSET) - 2.5;
 
 /** One clean line on edge d, with a soft glow; `dash` for the zone's broken line. */
 function paintEdge(g: Ctx, s: number, d: number, color: number, width: number, dash: number[]) {
