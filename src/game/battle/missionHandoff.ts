@@ -1,10 +1,10 @@
 /**
  * The colony side of a mission battle, free of Phaser: starting a battle from a mission at contact, and filing its
  * result exactly once. The battle scene never touches the colony: it queues the result (`queueReport`) and the colony
- * scene files it (`fileDueReport`) when the server would take it, so a battle that ends within the 5-minute floor, or
- * while the colony is not running, still reports once and only once.
+ * scene files it (`fileDueReport`) at once, even inside the 5-minute floor (the rules hold it until the floor), and
+ * keeps it queued until the server has acknowledged the action and the colony holds the result, so a result is never
+ * lost to a rejected or unsent action, and is never applied twice.
  */
-import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { colonistName } from '../../shared/colony/colonists';
 import type { BattleResult, ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
 import { missionBattleSpec, type BattleSpec } from '../../shared/missions';
@@ -18,6 +18,11 @@ export interface MissionHost {
   dispatch(action: ColonyAction): ColonyErrorKey | null;
   /** The colony clock's minute now. */
   minute(): number;
+  /** The sequence number of the last action dispatched (the sync log's), and the highest the server has acknowledged. */
+  seq(): number;
+  acked(): number;
+  /** Whether the run that asked is still the live one (a scene that shut down or restarted says no). */
+  current?(): boolean;
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -93,7 +98,14 @@ export function prepareMission(
 export interface PendingReport {
   missionId: string;
   result: BattleResult;
+  /** Set once the report was dispatched: its sequence number in the sync log. */
+  seq?: number;
+  /** How many times it was dispatched (a retry after the server did not take it). */
+  tries?: number;
 }
+
+/** A report the server never takes (a final rejection) is dropped after this many tries. */
+export const MAX_REPORT_TRIES = 3;
 
 export const pendingKey = (slot: number, prefix = 'lastlight.'): string =>
   `${prefix}battleReport.${slot}`;
@@ -109,10 +121,14 @@ export function readPending(store: Store, slot: number): PendingReport | null {
 }
 
 /**
- * Keep a finished battle's result until the colony files it. Idempotent: a second call for a battle that is already
+ * Keep a finished battle's result until the colony has it. Idempotent: a second call for a battle that is already
  * queued (the scene ending twice) changes nothing. Returns whether this call queued it.
  */
-export function queueReport(store: Store, slot: number, report: PendingReport): boolean {
+export function queueReport(
+  store: Store,
+  slot: number,
+  report: Pick<PendingReport, 'missionId' | 'result'>,
+): boolean {
   const existing = readPending(store, slot);
   if (
     existing &&
@@ -121,32 +137,56 @@ export function queueReport(store: Store, slot: number, report: PendingReport): 
   ) {
     return false;
   }
-  store.setItem(pendingKey(slot), JSON.stringify(report));
+  store.setItem(
+    pendingKey(slot),
+    JSON.stringify({ missionId: report.missionId, result: report.result }),
+  );
   return true;
 }
 
-export type FileOutcome = 'none' | 'waiting' | 'filed' | 'dropped';
+export const dropPending = (store: Store, slot: number): void => store.removeItem(pendingKey(slot));
 
 /**
- * File the queued result into the colony once the server would take it (at least `MIN_BATTLE_MINUTES` after the
- * battle was opened). The queue entry is removed as soon as the action is dispatched, so a result is dispatched at
- * most once; an entry for a mission that is gone or no longer in battle (auto-resolved after 24 hours) is dropped.
+ * - `none`: nothing queued.
+ * - `sent`: dispatched just now (the colony holds the result, or will once the floor passes), not yet acknowledged.
+ * - `waiting`: dispatched earlier, the server has not acknowledged it yet.
+ * - `filed`: acknowledged and the colony holds the result: the entry is removed.
+ * - `dropped`: the mission is gone, resolved some other way, or the rules keep refusing it: the entry is removed.
+ */
+export type FileOutcome = 'none' | 'sent' | 'waiting' | 'filed' | 'dropped';
+
+/**
+ * File the queued result into the colony. A result is dispatched as soon as the mission is in battle (before the
+ * floor too: the rules hold it until `MIN_BATTLE_MINUTES` after the opening). The entry is removed only after the
+ * sync log's acknowledgement of that action, and only if the colony then holds the result; when the server did
+ * not take it (rejected, or the action never arrived) it is dispatched again, up to `MAX_REPORT_TRIES` times.
  */
 export function fileDueReport(host: MissionHost, store: Store): FileOutcome {
   const pending = readPending(store, host.slot);
   if (!pending) return 'none';
-  const state = host.state();
-  const m = state.missions.find((x) => x.id === pending.missionId);
-  if (!m || m.status !== 'in_battle' || m.openedAt === null) {
-    store.removeItem(pendingKey(host.slot));
+  const m = host.state().missions.find((x) => x.id === pending.missionId);
+  const drop = (): FileOutcome => {
+    dropPending(store, host.slot);
     return 'dropped';
+  };
+  if (!m) return drop();
+  if (pending.seq !== undefined) {
+    if (host.acked() < pending.seq) return 'waiting';
+    // Acknowledged: it counts when the colony holds the hand-played result (held for the floor, or applied).
+    if (m.pendingResult || (m.result && !m.result.auto)) {
+      dropPending(store, host.slot);
+      return 'filed';
+    }
+    if ((pending.tries ?? 0) >= MAX_REPORT_TRIES) return drop();
   }
-  if (host.minute() < m.openedAt + MIN_BATTLE_MINUTES) return 'waiting';
-  store.removeItem(pendingKey(host.slot));
+  if (m.status !== 'in_battle' || m.openedAt === null) return drop(); // resolved some other way (the 24-hour cap)
   const err = host.dispatch({
     type: 'reportBattle',
     missionId: pending.missionId,
     result: pending.result,
   });
-  return err ? 'dropped' : 'filed';
+  if (err) return drop();
+  const next: PendingReport = { ...pending, seq: host.seq(), tries: (pending.tries ?? 0) + 1 };
+  store.setItem(pendingKey(host.slot), JSON.stringify(next));
+  return 'sent';
 }

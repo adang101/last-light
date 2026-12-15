@@ -1,8 +1,8 @@
 /**
  * One minute of missions (step 8 of the colony simulation, after Eden). A squad's life: outbound until it arrives;
  * then an auto mission works until it is done and rolls its outcome (seeded by the mission), while a hand-played one
- * waits at contact (`awaiting_battle`) for `openBattle`. Once opened (`in_battle`) it takes a `reportBattle` after
- * `MIN_BATTLE_MINUTES` and, left alone for `BATTLE_MAX_MINUTES`, resolves on Cautious. A battle nobody opens in
+ * waits at contact (`awaiting_battle`) for `openBattle`. Once opened (`in_battle`) it takes a `reportBattle` at any
+ * minute: one filed before `MIN_BATTLE_MINUTES` is held on the mission and applied here at the floor. Left alone for `BATTLE_MAX_MINUTES`, resolves on Cautious. A battle nobody opens in
  * `MANUAL_WAIT_MINUTES` goes to work like an auto mission on Cautious (never faster than one); then returning until it is home. Every transition depends only on the state and the minute, so one
  * jump equals any split.
  */
@@ -10,6 +10,7 @@ import {
   AUTO_RESOLVE_DEATHS,
   BATTLE_MAX_MINUTES,
   MANUAL_WAIT_MINUTES,
+  MIN_BATTLE_MINUTES,
   MISSION_MINUTES,
   TIMEOUT_DURATION_FACTOR,
 } from '../../data/missions/balance';
@@ -18,7 +19,7 @@ import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
 import { rollMission } from './autoresolve';
 import { intelOf } from './intel';
 import { garrisonOf, oddsFor } from './plan';
-import { finishMission, resolveMission } from './resolve';
+import { applyBattleResult, finishMission, resolveMission } from './resolve';
 
 function autoResolve(
   s: ColonyState,
@@ -83,7 +84,11 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
         m.completeAt = m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR);
       }
     } else if (m.status === 'in_battle') {
-      if (m.openedAt !== null && now >= m.openedAt + BATTLE_MAX_MINUTES) {
+      if (m.openedAt === null) continue;
+      if (m.pendingResult && now >= m.openedAt + MIN_BATTLE_MINUTES) {
+        // A result filed before the floor is applied at the first minute the floor allows (always before the cap).
+        applyBattleResult(s, m, m.pendingResult, now, events);
+      } else if (now >= m.openedAt + BATTLE_MAX_MINUTES) {
         autoResolve(s, m, now, events, true);
       }
     } else if (m.returnAt !== null && now >= m.returnAt) {

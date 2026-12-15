@@ -142,17 +142,14 @@ describe('battle reports: opening, timing and the caps', () => {
     );
   });
 
-  it('a report needs an opened battle that has run at least MIN_BATTLE_MINUTES', () => {
+  it('a report needs an opened battle; one filed before MIN_BATTLE_MINUTES is held, not refused', () => {
     const { s } = atContact(1);
     expect(errorOf(s, report(s, resultOf(s)))).toBe('colony.error.mission_not_in_battle');
     const opened = must(s, open(s));
-    expect(errorOf(opened, report(opened, resultOf(opened)))).toBe(
-      'colony.error.mission_battle_too_short',
-    );
     const early = stepTo(opened, opened.minute + MIN_BATTLE_MINUTES - 1).state;
-    expect(errorOf(early, report(early, resultOf(early)))).toBe(
-      'colony.error.mission_battle_too_short',
-    );
+    const held = must(early, report(early, resultOf(early)));
+    expect(mission(held).status).toBe('in_battle');
+    expect(mission(held).pendingResult).toBeDefined();
     const ready = stepTo(opened, opened.minute + MIN_BATTLE_MINUTES).state;
     expect(errorOf(ready, report(ready, resultOf(ready)))).toBeUndefined();
   });
@@ -209,9 +206,11 @@ describe('battle reports: opening, timing and the caps', () => {
       (s.minute + 20) * 60_000,
       1,
     );
-    expect(out.response.rejected.map((r) => r.error)).toEqual([
-      'colony.error.mission_battle_too_short',
-    ]);
+    // Accepted and held: it applies at the floor, never earlier, however it was backdated.
+    expect(out.response.rejected).toEqual([]);
+    const done = out.response.state.missions[0];
+    expect(done?.result?.auto).toBe(false);
+    expect(done?.returnAt).toBeGreaterThanOrEqual(s.minute + MIN_BATTLE_MINUTES + done!.travelBack);
   });
 
   it('an opened battle left alone for 24 hours resolves on Cautious with no deaths', () => {

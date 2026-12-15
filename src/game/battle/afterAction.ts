@@ -19,11 +19,12 @@ export interface AfterActionModel {
   subtitle: string;
   rows: AfterActionRow[];
   summary: string[];
-  /** The report cannot be filed yet (it is filed once the server would take it); null when it can. */
-  note: string | null;
+  /** Whether the report is filed, when it applies, or that the battle ran too long to apply. */
+  note: string;
   button: string;
 }
 
+/** `waitMinutes`: how long until the colony applies the result (the floor after the opening), 0 when it already can. */
 export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionModel {
   const rows = d.soldiers.map((s): AfterActionRow => {
     const head = `${s.name}  ${t(`class.${s.classId}.name`)}`;
@@ -64,7 +65,11 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
     subtitle: t(`mission.kind.${d.kind}`),
     rows,
     summary,
-    note: waitMinutes > 0 ? t('battle.after.filing', { minutes: waitMinutes }) : null,
+    note: d.expired
+      ? t('battle.after.expired')
+      : waitMinutes > 0
+        ? t('battle.after.filing', { minutes: waitMinutes })
+        : t('battle.after.filed'),
     button: t('battle.after.return'),
   };
 }

@@ -12,12 +12,26 @@ export interface Backend {
   writeSave(slot: number, data: unknown): Promise<SaveGame>;
   signInGuest(): Promise<UserSession>;
   /**
-   * In-progress battle for a campaign slot. A separate keyed store: it never occupies one of the
-   * SAVE_SLOTS campaign saves, so a battle autosave cannot overwrite campaign data.
+   * In-progress battles, by key (see `battleKey` rules in `game/battle/battleSave.ts`: one for the skirmish, one per
+   * colony slot and mission). A separate keyed store: it never occupies one of the SAVE_SLOTS campaign saves, so a
+   * battle autosave cannot overwrite campaign data, and a skirmish and a mission battle never share an entry.
    */
-  loadBattle(slot: number): Promise<SaveGame | null>;
-  writeBattle(slot: number, data: unknown): Promise<SaveGame>;
-  clearBattle(slot: number): Promise<void>;
+  loadBattle(key: string): Promise<SaveGame | null>;
+  writeBattle(key: string, data: unknown): Promise<SaveGame>;
+  clearBattle(key: string): Promise<void>;
+}
+
+/** A battle key is a short name of letters, digits, dots, dashes and underscores. */
+function assertBattleKey(key: string): void {
+  if (typeof key !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(key)) {
+    throw new RangeError(`Battle key must be a short plain name, got ${String(key)}`);
+  }
+}
+
+/** The colony slot a battle key belongs to (`mission.<slot>.<id>`, or a legacy bare slot); 0 for the skirmish. */
+export function battleSlotOf(key: string): number {
+  const m = /^(?:mission\.)?([0-2])(?:\.|$)/.exec(key);
+  return m ? Number(m[1]) : 0;
 }
 
 function assertSlot(slot: number): void {
@@ -50,22 +64,27 @@ export class LocalBackend implements Backend {
     return save;
   }
 
-  async loadBattle(slot: number): Promise<SaveGame | null> {
-    assertSlot(slot);
-    const raw = this.storage.getItem(`${this.prefix}battle.${slot}`);
+  async loadBattle(key: string): Promise<SaveGame | null> {
+    assertBattleKey(key);
+    const raw = this.storage.getItem(`${this.prefix}battle.${key}`);
     return raw ? (JSON.parse(raw) as SaveGame) : null;
   }
 
-  async writeBattle(slot: number, data: unknown): Promise<SaveGame> {
-    assertSlot(slot);
-    const save: SaveGame = { slot, version: SAVE_VERSION, updatedAt: Date.now(), data };
-    this.storage.setItem(`${this.prefix}battle.${slot}`, JSON.stringify(save));
+  async writeBattle(key: string, data: unknown): Promise<SaveGame> {
+    assertBattleKey(key);
+    const save: SaveGame = {
+      slot: battleSlotOf(key),
+      version: SAVE_VERSION,
+      updatedAt: Date.now(),
+      data,
+    };
+    this.storage.setItem(`${this.prefix}battle.${key}`, JSON.stringify(save));
     return save;
   }
 
-  async clearBattle(slot: number): Promise<void> {
-    assertSlot(slot);
-    this.storage.removeItem(`${this.prefix}battle.${slot}`);
+  async clearBattle(key: string): Promise<void> {
+    assertBattleKey(key);
+    this.storage.removeItem(`${this.prefix}battle.${key}`);
   }
 
   async signInGuest(): Promise<UserSession> {
@@ -91,7 +110,8 @@ export class FunctionCallError extends Error {
 
 /**
  * Supabase backend. The schema lives in `supabase/migrations`: RPC `server_time()`, and the RLS tables
- * `saves` and `battles` (user_id, slot, version, data, updated_at; unique (user_id, slot)). In-progress
+ * `saves` (user_id, slot, ...; unique (user_id, slot)) and `battles` (user_id, key, slot, version, data, updated_at;
+ * unique (user_id, key)). In-progress
  * battles have their own table so they never consume a campaign slot. The colony is not stored here: it
  * is owned by the `colony-sync` edge function (see `colonySync.ts`).
  */
@@ -157,12 +177,12 @@ export class SupabaseBackend implements Backend {
     };
   }
 
-  async loadBattle(slot: number): Promise<SaveGame | null> {
-    assertSlot(slot);
+  async loadBattle(key: string): Promise<SaveGame | null> {
+    assertBattleKey(key);
     const { data, error } = await this.client
       .from('battles')
       .select('slot, version, data, updated_at')
-      .eq('slot', slot)
+      .eq('key', key)
       .maybeSingle();
     if (error) throw error;
     if (!data) return null;
@@ -174,11 +194,14 @@ export class SupabaseBackend implements Backend {
     };
   }
 
-  async writeBattle(slot: number, data: unknown): Promise<SaveGame> {
-    assertSlot(slot);
+  async writeBattle(key: string, data: unknown): Promise<SaveGame> {
+    assertBattleKey(key);
     const { data: row, error } = await this.client
       .from('battles')
-      .upsert({ slot, version: SAVE_VERSION, data }, { onConflict: 'user_id,slot' })
+      .upsert(
+        { key, slot: battleSlotOf(key), version: SAVE_VERSION, data },
+        { onConflict: 'user_id,key' },
+      )
       .select('slot, version, data, updated_at')
       .single();
     if (error) throw error;
@@ -190,9 +213,9 @@ export class SupabaseBackend implements Backend {
     };
   }
 
-  async clearBattle(slot: number): Promise<void> {
-    assertSlot(slot);
-    const { error } = await this.client.from('battles').delete().eq('slot', slot);
+  async clearBattle(key: string): Promise<void> {
+    assertBattleKey(key);
+    const { error } = await this.client.from('battles').delete().eq('key', key);
     if (error) throw error;
   }
 

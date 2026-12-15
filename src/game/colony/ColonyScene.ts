@@ -21,7 +21,12 @@ import { trayResource } from '../../shared/colony/core';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getReduceMotion } from '../settings';
 import { BACKEND_KEY } from '../scenes/BootScene';
-import { loadSavedBattle, clearSavedBattle, type SavedBattle } from '../battle/battleSave';
+import {
+  clearSavedBattle,
+  loadMissionBattle,
+  missionBattleKey,
+  type SavedBattle,
+} from '../battle/battleSave';
 import { SquadsView } from '../squads/SquadsView';
 import type { SquadsHost } from '../squads/SquadsView';
 import { MissionUi } from '../squads/MissionUi';
@@ -29,7 +34,12 @@ import { afterAction } from '../squads/afterAction';
 import type { ResolvedEvent } from '../squads/afterAction';
 import { missionStripLine } from '../squads/missionSheet';
 import { startMissionBattle } from '../battle/missionFlow';
-import { fileDueReport, readPending, type MissionHost } from '../battle/missionHandoff';
+import {
+  fileDueReport,
+  queueReport,
+  readPending,
+  type MissionHost,
+} from '../battle/missionHandoff';
 import { setBackdropCanvas } from '../ui/backdrop';
 import { HoloRect } from '../ui/holo';
 import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
@@ -340,13 +350,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private missionUi!: MissionUi;
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
   private mapMissionPending: string | null = null;
-  private savedBattle: SavedBattle | null = null;
+  /** The unfinished battles found for this colony's missions that are in battle, by mission. */
+  private savedBattles = new Map<string, SavedBattle>();
   private starting = false;
 
   init(data?: { slot?: number; openMapHex?: string | null; autoBattle?: string | null }): void {
     this.openMapHex = data?.openMapHex ?? null;
     this.autoBattle = data?.autoBattle ?? null;
-    this.savedBattle = null;
+    this.savedBattles = new Map();
     this.starting = false;
     const slot = data?.slot;
     this.slot =
@@ -402,6 +413,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.colonyStale = false;
     this.mapSig = '';
     this.mapMissionPending = null;
+    this.mapHexPending = null;
+    this.savedBattles = new Map();
+    this.starting = false;
   }
 
   create(): void {
@@ -489,25 +503,35 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   // --- M3c: mission battles ------------------------------------------------------------------------------------
   /** What the battle handoff needs of this scene. */
   private missionHost(): MissionHost {
+    const run = this.run;
     return {
       slot: this.slot,
       state: () => this.state,
       dispatch: (action) => this.dispatch(action),
       minute: () => Math.max(this.state.minute, this.clock.nowMinute()),
+      seq: () => this.session.lastSeq,
+      acked: () => this.session.acked,
+      current: () => this.alive && run === this.run && this.sys.isActive(),
     };
   }
 
-  /** Back from a battle (or a fresh start): file the result it left, find an unfinished battle, open the Map tab. */
+  /** Back from a battle (or a fresh start): file the result it left, find unfinished battles, open the Map tab. */
   private async afterStart(): Promise<void> {
     const run = this.run;
     this.fileReport();
     try {
-      const saved = await loadSavedBattle(this.backend, this.slot);
-      if (!this.alive || run !== this.run) return;
-      const id = saved?.mission?.missionId;
-      const open = this.state.missions.some((m) => m.id === id && m.status === 'in_battle');
-      if (saved?.mission && !open) void clearSavedBattle(this.backend, this.slot); // its mission is over
-      this.savedBattle = open ? saved : null;
+      for (const m of this.state.missions) {
+        if (m.status !== 'in_battle') continue;
+        const saved = await loadMissionBattle(this.backend, this.slot, m.id);
+        if (!this.alive || run !== this.run) return;
+        if (!saved) continue;
+        // A battle that ended on another device (or before a crash) left its result in the save: file it from here.
+        if (saved.report && !readPending(localStorage, this.slot)) {
+          queueReport(localStorage, this.slot, saved.report);
+          this.fileReport();
+        }
+        if (saved.state.outcome === 'ongoing') this.savedBattles.set(m.id, saved);
+      }
     } catch (err) {
       console.warn('[battle] could not look for a saved battle', err);
     }
@@ -530,13 +554,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layoutBars();
   }
 
-  /** File a finished battle's result into the colony, once the server would take it. */
+  /**
+   * File a finished battle's result into the colony. It is dispatched at once (the rules hold it until the floor)
+   * and stays queued until the server has acknowledged it; then the battle's save goes too.
+   */
   private fileReport(): void {
     if (!this.ready || this.speed > 1) return;
     try {
+      const id = readPending(localStorage, this.slot)?.missionId;
       const out = fileDueReport(this.missionHost(), localStorage);
-      if (out === 'filed') this.savedBattle = null;
-      if (out === 'filed' || out === 'dropped') void clearSavedBattle(this.backend, this.slot);
+      if (id && (out === 'filed' || out === 'dropped')) {
+        this.savedBattles.delete(id);
+        void clearSavedBattle(this.backend, missionBattleKey(this.slot, id));
+      }
     } catch (err) {
       console.warn('[battle] could not file the result', err);
     }
@@ -551,8 +581,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.starting || !this.ready || this.battleResultPending()) return;
     this.starting = true;
     try {
-      const resume = this.savedBattle?.mission?.missionId === missionId ? this.savedBattle : null;
+      const resume = this.savedBattles.get(missionId) ?? null;
       const res = await startMissionBattle(this, this.missionHost(), missionId, resume);
+      if ('cancelled' in res) return; // the scene went away while the battle was being built
       if (!res.ok) {
         this.eventLine.show(t(res.error), this.time.now);
         this.starting = false;
@@ -1375,6 +1406,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.eventLine.show(t(key), this.time.now);
     }
     if (this.topBar.setOffline(result.offline)) this.layout();
+    this.fileReport(); // an acknowledged battle report leaves the queue; one the server did not take is sent again
   }
 
   /** Bring every drawn thing up to date with the colony state. */
@@ -1400,7 +1432,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private buildHud(): void {
     this.topBar = new TopBar(
       this,
-      () => this.scene.start('Title'),
+      () => {
+        if (!this.starting) this.scene.start('Title'); // not while a battle is being built
+      },
       () => {
         if (this.tab === 'colony') this.people.openRoster(); // colony-only: nothing opens over the map
       },
@@ -1827,6 +1861,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         Phaser.Input.Keyboard.Key
       >;
       kb.on('keydown', (e: KeyboardEvent) => {
+        if (this.starting) return; // a battle is being built: nothing may leave the colony under it
         if (e.code === 'Escape' && this.missionUi.afterOpen) {
           this.missionUi.closeAfter();
           return;

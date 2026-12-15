@@ -1633,6 +1633,27 @@ function autoXp(kind, outcome) {
     MISSION_XP[kind] * outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR) * AUTO_XP_FACTOR
   );
 }
+function applyBattleResult(s, m, result, now, events) {
+  const dead = [];
+  const injured = [];
+  const kills = {};
+  let room2 = m.garrisonSize;
+  for (const e of result.soldiers) {
+    if (e.dead) dead.push(e.id);
+    else if (e.wounded) injured.push(e.id);
+    const k = Math.min(e.kills, room2);
+    kills[e.id] = k;
+    room2 -= k;
+  }
+  delete m.pendingResult;
+  resolveMission(
+    s,
+    m,
+    { outcome: result.outcome, roll: null, chance: null, auto: false, injured, dead, kills },
+    now,
+    events
+  );
+}
 function applyWorld(s, m, outcome, now) {
   if (outcome === "failure") return;
   const index = edenIndex(s.eden);
@@ -1805,7 +1826,10 @@ function stepMissions(s, now, events) {
         m.completeAt = m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR);
       }
     } else if (m.status === "in_battle") {
-      if (m.openedAt !== null && now >= m.openedAt + BATTLE_MAX_MINUTES) {
+      if (m.openedAt === null) continue;
+      if (m.pendingResult && now >= m.openedAt + MIN_BATTLE_MINUTES) {
+        applyBattleResult(s, m, m.pendingResult, now, events);
+      } else if (now >= m.openedAt + BATTLE_MAX_MINUTES) {
         autoResolve(s, m, now, events, true);
       }
     } else if (m.returnAt !== null && now >= m.returnAt) {
@@ -2464,32 +2488,31 @@ function reportBattle(s, a) {
   if (m.status !== "in_battle" || m.openedAt === null) {
     return fail2("colony.error.mission_not_in_battle");
   }
-  if (s.minute < m.openedAt + MIN_BATTLE_MINUTES)
-    return fail2("colony.error.mission_battle_too_short");
+  if (m.pendingResult) return ok2();
   const bad = battleResultError(m, a.result);
   if (bad) return fail2(bad);
-  const result = a.result;
-  const dead = [];
-  const injured = [];
-  const kills = {};
-  let room2 = m.garrisonSize;
-  for (const e of result.soldiers) {
-    if (e.dead) dead.push(e.id);
-    else if (e.wounded) injured.push(e.id);
-    const k = Math.min(e.kills, room2);
-    kills[e.id] = k;
-    room2 -= k;
+  const result = cleanResult(a.result);
+  if (s.minute < m.openedAt + MIN_BATTLE_MINUTES) {
+    m.pendingResult = result;
+    return ok2();
   }
-  const outcome = result.outcome;
   const events = [];
-  resolveMission(
-    s,
-    m,
-    { outcome, roll: null, chance: null, auto: false, injured, dead, kills },
-    s.minute,
-    events
-  );
+  applyBattleResult(s, m, result, s.minute, events);
   return ok2(events);
+}
+function cleanResult(r) {
+  return {
+    battleSeed: r.battleSeed,
+    outcome: r.outcome,
+    soldiers: r.soldiers.map((e) => ({
+      id: e.id,
+      hp: e.hp,
+      maxHp: e.maxHp,
+      wounded: e.wounded,
+      dead: e.dead,
+      kills: e.kills
+    }))
+  };
 }
 function isMissionAction(a) {
   return MISSION_ACTION_TYPES.includes(a.type);

@@ -16,6 +16,7 @@ import {
 import { STOCKPILE_CAP } from '../../data/eden/balance';
 import { storageCap } from '../colony/core';
 import type {
+  BattleResult,
   ColonyEvent,
   ColonyState,
   Doctrine,
@@ -84,6 +85,40 @@ export function autoXp(kind: MissionKind, outcome: MissionOutcome): number {
     MISSION_XP[kind] *
       outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR) *
       AUTO_XP_FACTOR,
+  );
+}
+
+/**
+ * Apply a validated hand-played result at minute `now`: the dead and wounded are as reported, and the kills (capped by
+ * what the garrison held, in squad order) decide the XP, which the server computes. Used at once by `reportBattle`
+ * and, for a result held until the floor, by the simulation.
+ */
+export function applyBattleResult(
+  s: ColonyState,
+  m: Mission,
+  result: BattleResult,
+  now: number,
+  events: ColonyEvent[],
+): void {
+  const dead: string[] = [];
+  const injured: string[] = [];
+  const kills: Record<string, number> = {};
+  // The squad cannot kill more than the garrison held: kills past that are dropped, in squad order.
+  let room = m.garrisonSize;
+  for (const e of result.soldiers) {
+    if (e.dead) dead.push(e.id);
+    else if (e.wounded) injured.push(e.id);
+    const k = Math.min(e.kills, room);
+    kills[e.id] = k;
+    room -= k;
+  }
+  delete m.pendingResult;
+  resolveMission(
+    s,
+    m,
+    { outcome: result.outcome, roll: null, chance: null, auto: false, injured, dead, kills },
+    now,
+    events,
   );
 }
 

@@ -50,7 +50,7 @@ import {
   type SpeedMode,
 } from './BattleHud';
 import { getBattleMap } from './battleMap';
-import { saveBattle, type MissionBattleContext } from './battleSave';
+import { saveBattle, type MissionBattleContext, type SavedReport } from './battleSave';
 import { AfterActionPanel } from './AfterActionPanel';
 import { afterActionModel } from './afterAction';
 import {
@@ -76,6 +76,7 @@ import {
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
+import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, type Rotation } from './iso';
 
 /** A battle fought for a colony mission (M3c): what it was built from, and the colony as it was at the start. */
@@ -85,8 +86,8 @@ export interface MissionBattleStart {
   colony: ColonyState;
   /** The battle in progress, when it is being resumed. */
   saved?: BattleState;
-  /** Minutes until the colony will take the result (0: it can be filed at once). */
-  waitMinutes?: number;
+  /** The colony clock's minute now (the server's, read when the battle ends and not when it started). */
+  now: () => number;
 }
 
 export interface BattleSceneData {
@@ -162,6 +163,9 @@ export class BattleScene extends Phaser.Scene {
     this.marks = null;
     this.initial = null;
     this.reported = false;
+    this.hexAfter = null;
+    this.reportToKeep = null;
+    this.saving = Promise.resolve();
     this.selectedId = null;
     this.inspectId = null;
     this.hoverUnitId = null;
@@ -250,8 +254,17 @@ export class BattleScene extends Phaser.Scene {
     this.layout();
     this.bindInput();
     this.scale.on('resize', this.layout, this);
+    // Leaving the page mid-battle keeps the battle exactly where it is (no re-playing a turn for a better roll).
+    const keep = (): void => {
+      if (document.visibilityState !== 'hidden') return;
+      void this.autosave();
+    };
+    document.addEventListener('visibilitychange', keep);
+    window.addEventListener('pagehide', this.saveNow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
+      document.removeEventListener('visibilitychange', keep);
+      window.removeEventListener('pagehide', this.saveNow);
       this.scale.off('resize', this.layout, this);
       if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__battle;
     });
@@ -269,6 +282,8 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
     if (import.meta.env.DEV) this.installDebugHook();
   }
+
+  private readonly saveNow = (): void => void this.autosave();
 
   private randomSeed(): number {
     return (Math.floor(Math.random() * 0xfffffffe) + 1) >>> 0;
@@ -749,6 +764,8 @@ export class BattleScene extends Phaser.Scene {
     this.iso.syncUnits(this.state, this.visible);
     this.busy = false;
     this.enemyPhase = false;
+    // A mission battle is kept after every action, so leaving mid-turn resumes exactly here.
+    if (this.mission) void this.autosave();
 
     if (this.state.outcome !== 'ongoing') {
       void this.autosave();
@@ -805,26 +822,37 @@ export class BattleScene extends Phaser.Scene {
       this.state.actionLog.map((l) => l.action),
     );
     const result = battleResultFrom(this.state, context.spec, kills);
+    // Worked out now, from the server clock, so the note says what is true at the moment the battle ended.
+    const now = mission.now();
+    const debrief = debriefOf(mission.colony, context.spec, result, this.state, context.names, now);
+    const openedAt = mission.colony.missions.find((m) => m.id === context.missionId)?.openedAt;
+    const wait = openedAt == null ? 0 : Math.max(0, openedAt + MIN_BATTLE_MINUTES - now);
     if (!this.reported) {
       this.reported = true;
-      try {
-        queueReport(localStorage, context.slot, { missionId: context.missionId, result });
-      } catch (err) {
-        console.warn('[battle] could not queue the result', err);
+      // A battle that ran past the cap has been fought for the squad already: its result would not apply.
+      if (!debrief?.expired) {
+        this.reportToKeep = { missionId: context.missionId, result };
+        try {
+          queueReport(localStorage, context.slot, { missionId: context.missionId, result });
+        } catch (err) {
+          console.warn('[battle] could not queue the result', err);
+        }
       }
+      void this.autosave(); // the result stays in the battle save until the colony has it (another device can file it)
     }
-    const debrief = debriefOf(mission.colony, context.spec, result, this.state, context.names);
     const { w, h } = viewSize(this);
     this.hud.showResult(null);
     if (!debrief) {
       this.leaveToColony();
       return;
     }
-    this.debriefPanel.show(afterActionModel(debrief, mission.waitMinutes ?? 0), w, h);
+    this.debriefPanel.show(afterActionModel(debrief, wait), w, h);
     this.hexAfter = debrief.hex;
   }
 
   private hexAfter: string | null = null;
+  /** The finished battle's result, kept in the save until the colony has filed it. */
+  private reportToKeep: SavedReport | null = null;
 
   /** Back to the colony on the Map tab, with the mission's hex selected (the colony files the queued result). */
   private leaveToColony(): void {
@@ -833,6 +861,7 @@ export class BattleScene extends Phaser.Scene {
       this.scene.start('Title');
       return;
     }
+    void this.autosave(); // leaving mid-turn: the battle is kept exactly as it is
     const hex =
       this.hexAfter ??
       mission.colony.missions.find((m) => m.id === mission.context.missionId)?.hex ??
@@ -881,13 +910,23 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  private async autosave(): Promise<void> {
-    if (!this.backend) return;
-    try {
-      await saveBattle(this.backend, this.state, this.mission?.context);
-    } catch (err) {
-      console.warn('[battle] autosave failed', err);
-    }
+  /** Saves go out one at a time, in the order they were made (a slow older write must not land after a newer one). */
+  private saving: Promise<void> = Promise.resolve();
+
+  private autosave(): Promise<void> {
+    const backend = this.backend;
+    if (!backend) return Promise.resolve();
+    const { state } = this;
+    const context = this.mission?.context;
+    const report = this.reportToKeep ?? undefined;
+    this.saving = this.saving.then(async () => {
+      try {
+        await saveBattle(backend, state, context, report);
+      } catch (err) {
+        console.warn('[battle] autosave failed', err);
+      }
+    });
+    return this.saving;
   }
 
   private goBack(): void {

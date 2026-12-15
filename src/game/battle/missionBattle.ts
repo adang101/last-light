@@ -39,7 +39,7 @@ import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
 import { applyAction as applyColonyAction } from '../../shared/colony';
 import type { ColonyState } from '../../shared/colony';
-import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
+import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 
 // ------------------------------------------------------------------------------------------------ mapping tables
 
@@ -359,22 +359,36 @@ export function killsFromLog(initial: BattleState, log: readonly Action[]): Reco
   return kills;
 }
 
+/**
+ * Credit the kills of one action's events. A shot's kill goes to the shooter. A mote's burst kills credit whoever
+ * killed the mote (a chain of bursts credits the first killer). A hazard death is not credited: the log does not say
+ * who put the unit there, so it counts for no soldier (the garrison cap on the server still bounds the total).
+ */
 function credit(
   events: readonly BattleEvent[],
   kills: Record<string, number>,
   enemyIds: ReadonlySet<string>,
 ): void {
   let shooter: { attackerId: string; targetId: string } | null = null;
+  /** Who is behind each enemy's death so far (for the bursts that follow it). */
+  const killer = new Map<string, string>();
+  /** Whose burst is going off: the killer of the mote that burst. */
+  let burstOf: string | null = null;
+  const give = (unitId: string, to: string): void => {
+    killer.set(unitId, to);
+    kills[to] = (kills[to] ?? 0) + 1;
+  };
   for (const e of events) {
-    if (e.type === 'shot') shooter = { attackerId: e.attackerId, targetId: e.targetId };
-    else if (
-      e.type === 'unit_died' &&
-      e.cause === 'damage' &&
-      shooter &&
-      shooter.targetId === e.unitId &&
-      enemyIds.has(e.unitId)
-    ) {
-      kills[shooter.attackerId] = (kills[shooter.attackerId] ?? 0) + 1;
+    if (e.type === 'shot') {
+      shooter = { attackerId: e.attackerId, targetId: e.targetId };
+    } else if (e.type === 'burst') {
+      burstOf = killer.get(e.unitId) ?? null;
+    } else if (e.type === 'unit_died' && enemyIds.has(e.unitId)) {
+      if (e.cause === 'damage' && shooter && shooter.targetId === e.unitId) {
+        give(e.unitId, shooter.attackerId);
+      } else if (e.cause === 'burst' && burstOf) {
+        give(e.unitId, burstOf);
+      }
     }
   }
 }
@@ -452,12 +466,19 @@ export interface Debrief {
   /** The mission's hex (the map tab selects it on return). */
   hex: string;
   kind: BattleSpec['kind'];
+  /**
+   * The battle ran past `BATTLE_MAX_MINUTES`: the mission auto-resolved on Cautious meanwhile, so this result will
+   * not apply (the figures shown are what it would have been).
+   */
+  expired: boolean;
 }
 
 /**
- * The after-action report: the result is run through `reportBattle` on a copy of the colony at the earliest
- * minute the server would take it, so XP, loot, wounds and deaths are exactly what the colony will apply (they do
- * not depend on the minute). Returns null when the colony no longer accepts the result (the mission is gone).
+ * The after-action report: the result is run through `reportBattle` on a copy of the colony at the minute the
+ * server would take it (`max(openedAt + MIN_BATTLE_MINUTES, now)`), so XP, loot, wounds and deaths are exactly what
+ * the colony will apply (they do not depend on the minute). When `now` is past the 24-hour cap the mission has
+ * auto-resolved and the result will not apply: the report is still worked out at the floor and marked `expired`.
+ * Returns null when the colony no longer accepts the result (the mission is gone).
  */
 export function debriefOf(
   colony: ColonyState,
@@ -465,10 +486,14 @@ export function debriefOf(
   result: BattleResult,
   state: BattleState,
   names: SquadNames,
+  now: number = colony.minute,
 ): Debrief | null {
   const m = colony.missions.find((x) => x.id === spec.missionId);
   if (!m) return null;
-  const minute = Math.max(colony.minute, (m.openedAt ?? colony.minute) + MIN_BATTLE_MINUTES);
+  const opened = m.openedAt ?? colony.minute;
+  const floor = Math.max(colony.minute, opened + MIN_BATTLE_MINUTES);
+  const expired = now >= opened + BATTLE_MAX_MINUTES;
+  const minute = expired ? floor : Math.max(floor, now);
   const res = applyColonyAction(
     colony,
     { type: 'reportBattle', missionId: spec.missionId, result },
@@ -505,6 +530,7 @@ export function debriefOf(
     turns: state.turn,
     hex: m.hex,
     kind: m.kind,
+    expired,
   };
 }
 

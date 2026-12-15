@@ -157,6 +157,32 @@ describe('ColonySession', () => {
     expect(r.adopted).toBeNull();
   });
 
+  it('the old session shutdown flush cannot overwrite the new session outbox (one owner per slot)', async () => {
+    const { make, srv, storage, advance } = setup();
+    const a = make();
+    let state = await a.open();
+    advance(500 * 60_000);
+    const minute = Math.max(state.minute, a.clock.nowMinute());
+    state = applyAction(state, { type: 'autoAssign' }, minute).state;
+    a.record({ type: 'autoAssign' }, minute);
+    // The scene restarts: a new session takes the slot and records an action of its own...
+    const b = make();
+    const reopened = await b.open();
+    b.record({ type: 'collectAll' }, Math.max(reopened.minute, b.clock.nowMinute()));
+    const key = 'lastlight.colonysync.0.outbox';
+    const before = storage.m.get(key);
+    expect(JSON.parse(before as string)).toHaveLength(2);
+    // ...while the old session's shutdown flush is still in flight and finishes now.
+    await a.flush(() => state, true);
+    expect(srv.row?.seq).toBeGreaterThanOrEqual(1);
+    expect(storage.m.get(key)).toBe(before);
+    // The new session sends everything again; the server ignores what it already has.
+    const r = await b.flush(() => reopened, true);
+    expect(r.rejected).toEqual([]);
+    expect(b.pending).toBe(0);
+    expect(srv.row?.seq).toBe(2);
+  });
+
   it('keeps the outbox when offline, backs off, retries and then catches up', async () => {
     const { make, srv, advance, storage } = setup();
     const session = make();

@@ -9,7 +9,8 @@ import { applyAction, createColony, serializeColony, simulate } from '../../shar
 import type { ColonyAction, ColonyState, IntelLevel, MissionKind } from '../../shared/colony';
 import { hexKey, parseHexKey } from '../../shared/eden/hex';
 import type { ClassId } from '../../shared/types';
-import type { Backend } from '../../services/backend';
+import { LocalBackend, type Backend } from '../../services/backend';
+import { missionBattleKey } from './battleSave';
 
 export const DEMO_SLOT = 2;
 const DEMO_SEED = 4242;
@@ -72,12 +73,22 @@ export function buildMissionDemo(o: DemoOptions): { state: ColonyState; missionI
   return { state: s, missionId: m.id };
 }
 
-/** Write a fresh demo colony into the demo slot of the local backend; returns the mission to fight. */
+/**
+ * Write a fresh demo colony into the demo slot of the local backend; returns the mission to fight. The demo
+ * overwrites a whole colony slot, so it only ever runs on a `LocalBackend`: on any other it shows a dev notice and
+ * changes nothing (returns null).
+ */
 export async function seedMissionDemo(
   backend: Backend,
   search: string,
   nowMs: number = Date.now(),
-): Promise<string> {
+): Promise<string | null> {
+  if (!(backend instanceof LocalBackend)) {
+    console.warn(
+      '[dev] ?missionBattle needs the local backend: add ?backend=local. Nothing was seeded.',
+    );
+    return null;
+  }
   const q = new URLSearchParams(search);
   const kind = q.get('missionKind') === 'assault' ? 'assault' : 'capture';
   const intelParam = q.get('intel');
@@ -92,7 +103,8 @@ export async function seedMissionDemo(
     colonyMinute: state.minute,
     colonySeq: 0,
   });
-  await backend.clearBattle(DEMO_SLOT);
+  await backend.clearBattle(missionBattleKey(DEMO_SLOT, missionId));
+  await backend.clearBattle(String(DEMO_SLOT));
   try {
     localStorage.removeItem(`lastlight.battleReport.${DEMO_SLOT}`);
     localStorage.removeItem(`lastlight.colonysync.${DEMO_SLOT}.outbox`);

@@ -143,7 +143,8 @@ export class TitleScene extends Phaser.Scene {
       : null;
     if (demo === 'demo' && backend) {
       void seedMissionDemo(backend, location.search).then((missionId) => {
-        if (this.sys.isActive())
+        if (missionId === null) this.status.setText(t('ui.title.dev_needs_local'));
+        else if (this.sys.isActive())
           this.scene.start('Colony', { slot: DEMO_SLOT, autoBattle: missionId });
       });
     } else if (demo === 'resume') {

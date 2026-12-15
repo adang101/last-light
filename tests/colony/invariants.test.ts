@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { GRID_WIDTH, MAX_OFFLINE_MINUTES } from '../../src/data/colony/balance';
+import { MIN_BATTLE_MINUTES } from '../../src/data/missions/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { applyAction } from '../../src/shared/colony/actions';
 import { bedCount, isStriking } from '../../src/shared/colony/core';
@@ -627,6 +628,29 @@ describe('Eden: crewing and expansion', () => {
   });
 });
 
+/** A random legal result for a battle in progress. */
+function randomReport(m: ColonyState['missions'][number], rng: Rng): ColonyAction {
+  return {
+    type: 'reportBattle',
+    missionId: m.id,
+    result: {
+      battleSeed: m.battleSeed,
+      outcome: rng.pick(['success', 'partial', 'failure'] as const),
+      soldiers: m.soldierIds.map((id) => {
+        const dead = rng.chance(20);
+        return {
+          id,
+          hp: dead ? 0 : rng.int(1, 10),
+          maxHp: 10,
+          wounded: rng.chance(40),
+          dead,
+          kills: rng.int(0, 3),
+        };
+      }),
+    },
+  };
+}
+
 /** A random but legal mission action for the one-place property. */
 function randomMissionAction(s: ColonyState, rng: Rng): ColonyAction {
   const colonist = () => s.colonists[rng.int(0, s.colonists.length - 1)]!.id;
@@ -657,27 +681,7 @@ function randomMissionAction(s: ColonyState, rng: Rng): ColonyAction {
     }
     case 5:
       if (waiting) return { type: 'openBattle', missionId: waiting.id };
-      return fighting
-        ? {
-            type: 'reportBattle',
-            missionId: fighting.id,
-            result: {
-              battleSeed: fighting.battleSeed,
-              outcome: rng.pick(['success', 'partial', 'failure'] as const),
-              soldiers: fighting.soldierIds.map((id) => {
-                const dead = rng.chance(20);
-                return {
-                  id,
-                  hp: dead ? 0 : rng.int(1, 10),
-                  maxHp: 10,
-                  wounded: rng.chance(40),
-                  dead,
-                  kills: rng.int(0, 3),
-                };
-              }),
-            },
-          }
-        : { type: 'autoAssign' };
+      return fighting ? randomReport(fighting, rng) : { type: 'autoAssign' };
     case 6:
       return rng.chance(50)
         ? { type: 'sendDown', colonistIds: [colonist()], settlementId: s.eden.settlements[0]!.id }
@@ -721,6 +725,14 @@ function checkOnePlace(s: ColonyState): void {
       expect(c!.soldier!.missionId).toBe(m.id);
     }
     for (const id of m.result?.dead ?? []) expect(ids.has(id), `${id} died`).toBe(false);
+    // A result held until the floor belongs to a battle still in progress, and never outlives the floor.
+    if (m.pendingResult) {
+      expect(m.status, `${m.id} holds a result`).toBe('in_battle');
+      expect(m.result).toBeUndefined();
+      expect(s.minute, `${m.id} held past the floor`).toBeLessThan(
+        m.openedAt! + MIN_BATTLE_MINUTES,
+      );
+    }
   }
   expect(new Set(s.missions.map((m) => m.id)).size).toBe(s.missions.length);
   const queue = new Set([...s.eden.shuttle.down, ...s.eden.shuttle.up]);
@@ -729,7 +741,7 @@ function checkOnePlace(s: ColonyState): void {
 
 describe('one place at every minute (one population)', () => {
   it('a colonist is aboard, on Eden, queued or on a mission, never two, at every minute of random play', () => {
-    const seen = { launched: 0, returned: 0, reported: 0, fallen: 0 };
+    const seen = { launched: 0, returned: 0, reported: 0, fallen: 0, held: 0 };
     for (let seed = 300; seed < 308; seed++) {
       const rng = new Rng(seed);
       let s = createColony(seed, 0);
@@ -748,6 +760,14 @@ describe('one place at every minute (one population)', () => {
         const r = applyAction(s, act, s.minute + rng.int(0, 5));
         s = r.state;
         if (r.ok && act.type === 'reportBattle') seen.reported++;
+        if (r.ok && act.type === 'openBattle' && rng.chance(60)) {
+          // A battle won at once: the result is filed before the floor and held.
+          const fresh = s.missions.find((m) => m.id === act.missionId)!;
+          const filed = applyAction(s, randomReport(fresh, rng), s.minute);
+          s = filed.state;
+          if (filed.ok) seen.reported++;
+        }
+        if (s.missions.some((m) => m.pendingResult)) seen.held++;
         for (const e of r.events) if (e.type === 'mission_launched') seen.launched++;
         checkOnePlace(s);
         const end = s.minute + rng.int(1, 90);
@@ -766,6 +786,79 @@ describe('one place at every minute (one population)', () => {
     expect(seen.launched).toBeGreaterThan(5);
     expect(seen.returned).toBeGreaterThan(3);
     expect(seen.reported).toBeGreaterThan(0);
+    expect(seen.held).toBeGreaterThan(0); // some were filed before the floor and held
+  });
+
+  it('a result filed before the floor applies at the floor: one jump, any split and a late report agree', () => {
+    for (let seed = 500; seed < 506; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      for (const h of s.eden.hexes) h.revealed = true;
+      for (let i = 0; i < 4; i++) {
+        s = applyAction(
+          s,
+          { type: 'enlist', colonistId: `c${i + 1}`, classId: 'rifleman' },
+          0,
+        ).state;
+      }
+      const hex = s.eden.hexes.find((h) => h.q === 2 && h.r === 0)!;
+      hex.terrain = 'canyon';
+      const launched = applyAction(
+        s,
+        {
+          type: 'launchMission',
+          kind: 'scout',
+          hex: hexKey(hex.q, hex.r),
+          soldierIds: ['c1', 'c2', 'c3', 'c4'],
+          mode: 'manual',
+        },
+        0,
+      );
+      expect(launched.ok).toBe(true);
+      let at = simulate(launched.state, launched.state.missions[0]!.arriveAt).state;
+      at = applyAction(at, { type: 'openBattle', missionId: at.missions[0]!.id }, at.minute).state;
+      const m0 = at.missions[0]!;
+      const result = {
+        battleSeed: m0.battleSeed,
+        outcome: rng.pick(['success', 'partial', 'failure'] as const),
+        soldiers: m0.soldierIds.map((id) => ({
+          id,
+          hp: 5,
+          maxHp: 10,
+          wounded: rng.chance(50),
+          dead: false,
+          kills: rng.int(0, 2),
+        })),
+      };
+      const early = at.minute + rng.int(0, MIN_BATTLE_MINUTES - 1);
+      const held = applyAction(at, { type: 'reportBattle', missionId: m0.id, result }, early);
+      expect(held.ok).toBe(true);
+      expect(held.state.missions[0]!.pendingResult).toBeDefined();
+      const floor = m0.openedAt! + MIN_BATTLE_MINUTES;
+      const target = floor + rng.int(1, 600);
+      const jump = simulate(held.state, target);
+      let split = held.state;
+      const events: unknown[] = [];
+      while (split.minute < target) {
+        const r = simulate(split, Math.min(target, split.minute + rng.int(1, 40)));
+        split = r.state;
+        events.push(...r.events);
+      }
+      expect(split).toEqual(jump.state);
+      expect(events).toEqual(jump.events);
+      const resolved = jump.events.find((e) => e.type === 'mission_resolved');
+      expect(resolved?.minute).toBe(floor);
+      // The same result filed at the floor itself gives the same resolution.
+      const lateState = simulate(at, floor).state;
+      const filed = applyAction(
+        lateState,
+        { type: 'reportBattle', missionId: m0.id, result },
+        floor,
+      );
+      expect(filed.ok).toBe(true);
+      expect(simulate(filed.state, target).state).toEqual(jump.state);
+    }
   });
 
   it('splits at random equal one jump with squads in the field (travel, resolution, return)', () => {

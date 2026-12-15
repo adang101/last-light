@@ -26,6 +26,7 @@ import {
   fileDueReport,
   prepareMission,
   queueReport,
+  readPending,
   type MissionHost,
 } from '../../src/game/battle/missionHandoff';
 import { OBJECTIVE_BOTS } from '../battle/balance';
@@ -197,6 +198,161 @@ describe('reportBattle', () => {
   });
 });
 
+/** A battle just opened (the floor has not passed), with a result ready to file. */
+function justOpened(seed = 21) {
+  const { s, ids } = baseWithSquad(seed);
+  const key = target(s, 2, 0, 'canyon');
+  let out = must(s, launch('gather', key, ids.slice(0, 4), 'manual'));
+  out = stepTo(out, mission(out).arriveAt).state;
+  out = must(out, { type: 'openBattle', missionId: mission(out).id });
+  const m = mission(out);
+  const result: BattleResult = {
+    battleSeed: m.battleSeed,
+    outcome: 'success',
+    soldiers: m.soldierIds.map((id, i) => ({
+      id,
+      hp: i === 0 ? 3 : 10,
+      maxHp: 10,
+      wounded: i === 0,
+      dead: false,
+      kills: i,
+    })),
+  };
+  return {
+    s: out,
+    ids: ids.slice(0, 4),
+    id: m.id,
+    result,
+    floor: m.openedAt! + MIN_BATTLE_MINUTES,
+  };
+}
+
+describe('a result filed before the floor is held, then applied (never lost)', () => {
+  it('is accepted at any minute from the opening: held on the mission, applied by the sim at the floor', () => {
+    const { s, id, result, floor } = justOpened();
+    for (let at = s.minute; at < floor; at++) {
+      const r = applyAction(s, report(id, result), at);
+      expect(r.ok, `minute ${at}`).toBe(true);
+      expect(r.events).toEqual([]);
+      expect(mission(r.state).status).toBe('in_battle');
+      expect(mission(r.state).pendingResult).toEqual(result);
+      expect(mission(r.state).result).toBeUndefined();
+    }
+    const held = must(s, report(id, result));
+    const one = simulate(held, floor - 1);
+    expect(mission(one.state).pendingResult).toBeDefined();
+    const done = simulate(held, floor);
+    const m = mission(done.state);
+    expect(m.pendingResult).toBeUndefined();
+    expect(m.status).toBe('returning');
+    expect(m.returnAt).toBe(floor + m.travelBack);
+    const resolved = done.events.filter((e) => e.type === 'mission_resolved');
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]).toMatchObject({ minute: floor, auto: false, outcome: 'success' });
+  });
+
+  it('gives exactly what a report filed at the floor gives, in one jump or any split', () => {
+    const { s, id, result, floor } = justOpened(22);
+    const held = must(s, report(id, result));
+    const lateFile = must(stepTo(s, floor).state, report(id, result));
+    const target = floor + 400;
+    const viaHold = simulate(held, target).state;
+    const resultOf = (st: ColonyState) => mission(simulate(st, floor + 1).state).result;
+    expect(resultOf(held)).toEqual(resultOf(lateFile));
+    expect(resultOf(held)).toBeDefined();
+    let split = held;
+    for (let at = held.minute + 1; at <= target; at += 7)
+      split = simulate(split, Math.min(at, target)).state;
+    split = simulate(split, target).state;
+    expect(split).toEqual(viaHold);
+    // Deterministic: the same inputs again give the byte-identical colony.
+    expect(serializeColony(simulate(must(s, report(id, result)), target).state)).toBe(
+      serializeColony(viaHold),
+    );
+  });
+
+  it('is validated as strictly as a later one: seed, squad, caps; nothing is held for a bad result', () => {
+    const { s, id, result } = justOpened(23);
+    const bad = 'colony.error.mission_bad_result';
+    const mutate = (f: (r: BattleResult) => void): unknown => {
+      const copy = structuredClone(result);
+      f(copy);
+      return copy;
+    };
+    for (const c of [
+      mutate((r) => (r.battleSeed += 1)),
+      mutate((r) => r.soldiers.pop()),
+      mutate((r) => (r.soldiers[1]!.id = 'c15')),
+      mutate((r) => (r.soldiers[0]!.kills = 100)),
+      mutate((r) => (r.soldiers[0]!.hp = 11)),
+    ]) {
+      const r = applyAction(s, report(id, c), s.minute);
+      expect(r.error).toBe(bad);
+      expect(r.state).toEqual(s);
+    }
+    // Only an opened battle takes one at all.
+    const { s: waiting } = baseWithSquad(24);
+    expect(errorOf(waiting, report('m1', result))).toBe('colony.error.mission_unknown');
+  });
+
+  it("keeps XP and kills the server's: the garrison caps the kills, and extra fields are not stored", () => {
+    const { s, id, result, floor } = justOpened(25);
+    const padded = structuredClone(result) as BattleResult & { xp?: number };
+    padded.xp = 9999;
+    (padded.soldiers[0] as unknown as Record<string, unknown>).xp = 9999;
+    padded.soldiers[3]!.kills = 99;
+    const held = must(s, report(id, padded));
+    expect(JSON.stringify(mission(held).pendingResult)).not.toContain('9999');
+    const m = mission(simulate(held, floor).state);
+    const garrison = m.garrisonSize;
+    const total = Object.values(m.result!.kills).reduce((n, k) => n + k, 0);
+    expect(total).toBeLessThanOrEqual(garrison);
+    expect(m.result!.xp[m.soldierIds[0]!]).toBeLessThan(500);
+  });
+
+  it('a second report while one is held changes nothing; a report after the cap is refused', () => {
+    const { s, id, result } = justOpened(26);
+    const held = must(s, report(id, result));
+    const other = { ...result, outcome: 'failure' as const };
+    const again = applyAction(held, report(id, other), held.minute);
+    expect(again.ok).toBe(true);
+    expect(mission(again.state).pendingResult).toEqual(result); // the first one stands
+    // Held results always apply at the floor, long before the cap; one that arrives past the cap finds it resolved.
+    const late = applyAction(s, report(id, result), s.minute + BATTLE_MAX_MINUTES);
+    expect(late.error).toBe('colony.error.mission_not_in_battle');
+    expect(mission(late.state).result?.auto).toBe(true);
+  });
+
+  it('survives a save and a reload, and replays through sync byte for byte', () => {
+    const { s, id, result, floor } = justOpened(27);
+    const held = must(s, report(id, result));
+    const back = migrateColony(serializeColony(held));
+    expect(mission(back).pendingResult).toEqual(result);
+    expect(serializeColony(simulate(back, floor + 50).state)).toBe(
+      serializeColony(simulate(held, floor + 50).state),
+    );
+    const row: ColonyRow = {
+      state: serializeColony(s),
+      minute: s.minute,
+      seq: 0,
+      version: s.version,
+    };
+    const req = {
+      slot: 0,
+      op: 'actions' as const,
+      baseSeq: 0,
+      actions: [{ seq: 1, minute: s.minute, action: report(id, result) }],
+    };
+    const serverMs = (floor + 30) * 60_000 + 5_000;
+    const first = processSync(row, req, serverMs, 1);
+    expect(first.response.rejected).toEqual([]);
+    expect(mission(first.response.state).status).toBe('returning');
+    expect(mission(first.response.state).result?.auto).toBe(false);
+    expect(processSync(first.row, req, serverMs, 1).row.state).toBe(first.row.state); // a retry
+    expect(processSync(row, req, serverMs, 1).row.state).toBe(first.row.state); // a replay
+  });
+});
+
 describe('replays through sync', () => {
   const T0 = 20_000_000;
   const ms = (minute: number) => minute * 60_000 + 5_000;
@@ -259,22 +415,41 @@ describe('replays through sync', () => {
 });
 
 describe('a bot-played mission battle is written back exactly once', () => {
-  /** A colony host over a plain state, as the colony scene is one: dispatch applies at the current minute. */
+  /**
+   * A colony host over a plain state, as the colony scene is one: dispatch applies at the current minute and takes
+   * the next sequence number; the test says when the server acknowledges (`ack`).
+   */
   function hostOf(start: ColonyState) {
     let s = start;
+    let seq = 0;
+    let acked = 0;
     const dispatched: string[] = [];
     const host: MissionHost = {
       slot: 0,
       state: () => s,
       minute: () => s.minute,
+      seq: () => seq,
+      acked: () => acked,
       dispatch: (a) => {
         dispatched.push(a.type);
         const r = applyAction(s, a, s.minute);
         s = r.state;
+        if (r.ok) seq++;
         return r.ok ? null : (r.error as never);
       },
     };
-    return { host, dispatched, now: () => s, advance: (to: number) => (s = stepTo(s, to).state) };
+    return {
+      host,
+      dispatched,
+      now: () => s,
+      advance: (to: number) => (s = stepTo(s, to).state),
+      ack: () => (acked = seq),
+      /** The server never took the last action: the colony is back to what the server holds. */
+      lose: (back: ColonyState) => {
+        s = back;
+        acked = seq;
+      },
+    };
   }
   const memory = (): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { n: number } => {
     const m = new Map<string, string>();
@@ -335,13 +510,21 @@ describe('a bot-played mission battle is written back exactly once', () => {
     expect(queueReport(store, 0, { missionId: context.missionId, result })).toBe(false);
     expect(store.n).toBe(1);
 
-    // Too soon: the colony waits. After the floor it files, once.
-    expect(fileDueReport(h.host, store)).toBe('waiting');
-    expect(h.dispatched).toEqual(['openBattle']);
-    h.advance(mission(h.now()).openedAt! + MIN_BATTLE_MINUTES);
-    expect(fileDueReport(h.host, store)).toBe('filed');
-    expect(fileDueReport(h.host, store)).toBe('none');
+    // Filed at once, even inside the floor: the colony holds it until the floor, and the entry stays queued
+    // until the server has acknowledged the action.
+    expect(fileDueReport(h.host, store)).toBe('sent');
     expect(h.dispatched).toEqual(['openBattle', 'reportBattle']);
+    expect(mission(h.now()).pendingResult).toBeDefined();
+    expect(mission(h.now()).status).toBe('in_battle');
+    expect(readPending(store, 0)).not.toBeNull();
+    expect(fileDueReport(h.host, store)).toBe('waiting'); // not dispatched twice
+    expect(h.dispatched).toEqual(['openBattle', 'reportBattle']);
+    h.ack();
+    expect(fileDueReport(h.host, store)).toBe('filed');
+    expect(readPending(store, 0)).toBeNull();
+    expect(fileDueReport(h.host, store)).toBe('none');
+    // The floor passes: the result applies.
+    h.advance(mission(h.now()).openedAt! + MIN_BATTLE_MINUTES);
     const m = mission(h.now());
     expect(m.status).toBe('returning');
     expect(m.result).toMatchObject({ auto: false, outcome: result.outcome });
@@ -354,6 +537,33 @@ describe('a bot-played mission battle is written back exactly once', () => {
     queueReport(store, 0, { missionId: context.missionId, result });
     expect(fileDueReport(h.host, store)).toBe('dropped');
     expect(mission(h.now()).result).toEqual(m.result);
+  }, 60_000);
+
+  it('a report the server did not take stays queued and is sent again; a result is never lost', () => {
+    const { h, context, state, initial } = playCapture(13);
+    const result = battleResultFrom(
+      state,
+      context.spec,
+      killsFromLog(
+        initial,
+        state.actionLog.map((l) => l.action),
+      ),
+    );
+    const store = memory();
+    queueReport(store, 0, { missionId: context.missionId, result });
+    const before = h.now();
+    expect(fileDueReport(h.host, store)).toBe('sent');
+    // The server acknowledged the log but refused the report: the colony is back to in_battle with no result.
+    h.lose(before);
+    expect(fileDueReport(h.host, store)).toBe('sent');
+    expect(h.dispatched).toEqual(['openBattle', 'reportBattle', 'reportBattle']);
+    expect(readPending(store, 0)?.tries).toBe(2);
+    // A report the server keeps refusing is given up on after MAX_REPORT_TRIES, not retried forever.
+    h.lose(before);
+    expect(fileDueReport(h.host, store)).toBe('sent');
+    h.lose(before);
+    expect(fileDueReport(h.host, store)).toBe('dropped');
+    expect(readPending(store, 0)).toBeNull();
   }, 60_000);
 
   it('replaying the same seed and the same inputs gives the same result', () => {

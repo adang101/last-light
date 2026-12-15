@@ -1,11 +1,12 @@
 /**
  * Starting a mission battle from the colony scene: open the battle with the colony rules, build the map and the
  * squad, get the art ready for that map, and launch the BattleScene. Resuming a battle left unfinished goes the same
- * way, from the saved battle (the mission is already open then).
+ * way, from the saved battle (the mission is already open then). Every wait here can outlive the scene that asked
+ * (Escape, a restart): after each one the host says whether it is still the current run, and a battle is never
+ * started under a scene that has gone.
  */
 import Phaser from 'phaser';
 import { t } from '../../i18n';
-import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { cloneState } from '../../shared/colony';
 import type { ColonyErrorKey } from '../../shared/colony';
 import type { BattleState } from '../../shared/battle';
@@ -17,7 +18,8 @@ import { BATTLE_CLASS, buildMissionMap } from './missionBattle';
 import { prepareMission, type MissionHost } from './missionHandoff';
 import type { MissionBattleStart } from './BattleScene';
 
-export type StartResult = { ok: true } | { ok: false; error: ColonyErrorKey };
+export type StartResult =
+  { ok: true } | { ok: false; error: ColonyErrorKey } | { ok: false; cancelled: true };
 
 /**
  * `startMissionBattle(host, missionId)`: dispatches `openBattle` for a mission at contact, builds the battle from its
@@ -38,6 +40,7 @@ export async function startMissionBattle(
     resume = undefined;
   }
   const spec = context.spec;
+  const current = (): boolean => host.current?.() ?? scene.sys.isActive();
 
   const { w, h } = viewSize(scene);
   const cover = scene.add
@@ -56,6 +59,7 @@ export async function startMissionBattle(
     .setDepth(5001);
   // Let the cover paint before the map is generated and the art baked.
   await new Promise((r) => setTimeout(r, 40));
+  if (!current()) return { ok: false, cancelled: true };
   const map = buildMissionMap(spec);
   await prepareBattleArt({
     scene,
@@ -64,15 +68,13 @@ export async function startMissionBattle(
     onProgress: (f) => label.setText(t('ui.battle.preparing_pct', { pct: Math.round(f * 100) })),
   });
 
+  if (!current()) return { ok: false, cancelled: true }; // the cover and label went with the scene
   const colony = cloneState(host.state());
-  const opened = colony.missions.find((m) => m.id === missionId)?.openedAt ?? null;
-  const waitMinutes =
-    opened === null ? 0 : Math.max(0, opened + MIN_BATTLE_MINUTES - host.minute());
   const start: MissionBattleStart = {
     context,
     colony,
     ...(resume ? { saved: resume } : {}),
-    waitMinutes,
+    now: () => host.minute(),
   };
   cover.destroy();
   label.destroy();

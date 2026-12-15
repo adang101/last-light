@@ -169,6 +169,11 @@ export interface Mission {
   garrisonSize: number;
   /** Manual missions: the minute the battle was opened (`openBattle`); null before. */
   openedAt: number | null;
+  /**
+   * A hand-played result filed before `openedAt + MIN_BATTLE_MINUTES`: validated and held here, then applied by the
+   * simulation at the first minute the floor allows. Never set once the mission has resolved.
+   */
+  pendingResult?: BattleResult;
   result?: MissionResult;
 }
 
@@ -508,7 +513,6 @@ export type ColonyErrorKey =
   | 'colony.error.mission_unknown'
   | 'colony.error.mission_not_awaiting'
   | 'colony.error.mission_not_in_battle'
-  | 'colony.error.mission_battle_too_short'
   | 'colony.error.mission_no_support'
   | 'colony.error.eden_ruin_not_held'
   | 'colony.error.mission_bad_result';

@@ -61,7 +61,6 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.mission_no_base': true,
   'colony.error.mission_no_support': true,
   'colony.error.mission_not_in_battle': true,
-  'colony.error.mission_battle_too_short': true,
   'colony.error.eden_ruin_not_held': true,
   'colony.error.mission_squad_limit': true,
   'colony.error.mission_hex_busy': true,

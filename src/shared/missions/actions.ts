@@ -26,13 +26,12 @@ import type {
   Doctrine,
   Mission,
   MissionKind,
-  MissionOutcome,
 } from '../colony/types';
 import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
 import { seedFromString } from '../rng';
 import { isAboard } from '../colony/colonists';
 import { departureFor } from './travel';
-import { resolveMission } from './resolve';
+import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
 
 export type MissionAction = Extract<
@@ -267,35 +266,36 @@ function reportBattle(
   if (m.status !== 'in_battle' || m.openedAt === null) {
     return fail('colony.error.mission_not_in_battle');
   }
-  // The stored `openedAt` is the floor of every later action minute (sync clamps up to the stored minute), so a
-  // report cannot be backdated to before the battle was opened.
-  if (s.minute < m.openedAt + MIN_BATTLE_MINUTES)
-    return fail('colony.error.mission_battle_too_short');
+  if (m.pendingResult) return ok(); // already filed and held until the floor: a retry changes nothing
   const bad = battleResultError(m, a.result);
   if (bad) return fail(bad);
-  const result = a.result as BattleResult;
-  const dead: string[] = [];
-  const injured: string[] = [];
-  const kills: Record<string, number> = {};
-  // The squad cannot kill more than the garrison held: kills past that are dropped, in squad order.
-  let room = m.garrisonSize;
-  for (const e of result.soldiers) {
-    if (e.dead) dead.push(e.id);
-    else if (e.wounded) injured.push(e.id);
-    const k = Math.min(e.kills, room);
-    kills[e.id] = k;
-    room -= k;
+  const result = cleanResult(a.result as BattleResult);
+  // The stored `openedAt` is the floor of every later action minute (sync clamps up to the stored minute), so a
+  // report cannot be backdated to before the battle was opened. A result filed before the floor is not lost: it is
+  // held on the mission and the simulation applies it at `openedAt + MIN_BATTLE_MINUTES`.
+  if (s.minute < m.openedAt + MIN_BATTLE_MINUTES) {
+    m.pendingResult = result;
+    return ok();
   }
-  const outcome: MissionOutcome = result.outcome;
   const events: ColonyEvent[] = [];
-  resolveMission(
-    s,
-    m,
-    { outcome, roll: null, chance: null, auto: false, injured, dead, kills },
-    s.minute,
-    events,
-  );
+  applyBattleResult(s, m, result, s.minute, events);
   return ok(events);
+}
+
+/** A validated result copied field by field, so nothing extra in the untrusted input is stored. */
+function cleanResult(r: BattleResult): BattleResult {
+  return {
+    battleSeed: r.battleSeed,
+    outcome: r.outcome,
+    soldiers: r.soldiers.map((e) => ({
+      id: e.id,
+      hp: e.hp,
+      maxHp: e.maxHp,
+      wounded: e.wounded,
+      dead: e.dead,
+      kills: e.kills,
+    })),
+  };
 }
 
 export function isMissionAction(a: ColonyAction): a is MissionAction {

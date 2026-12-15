@@ -3,7 +3,11 @@
  * garrison, intel marks follow the hex's intel, and a finished battle becomes the colony's result.
  */
 import { describe, expect, it } from 'vitest';
-import { INTEL_FULL_MINUTES } from '../../src/data/missions/balance';
+import {
+  BATTLE_MAX_MINUTES,
+  INTEL_FULL_MINUTES,
+  MIN_BATTLE_MINUTES,
+} from '../../src/data/missions/balance';
 import { BATTLE_MISSION } from '../../src/data/missions/garrison';
 import { ENEMIES } from '../../src/data';
 import {
@@ -322,6 +326,30 @@ describe('the result builder', () => {
     expect(killsFromLog(initial, [])).toEqual({});
   });
 
+  it('credits a mote burst to whoever killed the mote', () => {
+    // Two motes side by side: killing the first bursts onto the second, which dies of the burst.
+    let found = 0;
+    for (let seed = 1; seed < 400 && found === 0; seed++) {
+      const initial = scenario({
+        seed,
+        soldiers: [{ classId: 'marksman', pos: { x: 2, y: 2 } }],
+        enemies: [
+          { defId: 'mote', pos: { x: 5, y: 2 }, active: false },
+          { defId: 'mote', pos: { x: 6, y: 2 }, active: false },
+        ],
+      });
+      initial.units.find((u) => u.id === 'e2')!.hp = 1; // the burst (1 damage) finishes it
+      const action: Action = { type: 'shoot', unitId: 's1', targetId: 'e1' };
+      const r = applyAction(initial, action);
+      if (!r.ok) continue;
+      const burstDeaths = r.events.filter((e) => e.type === 'unit_died' && e.cause === 'burst');
+      if (burstDeaths.length === 0) continue;
+      found++;
+      expect(killsFromLog(initial, [action])).toEqual({ s1: 1 + burstDeaths.length });
+    }
+    expect(found).toBe(1); // some seed lets the shot kill and burst: the property is not vacuous
+  });
+
   it('the debrief runs the result through the colony rules: XP, loot, wounds, rank-ups', () => {
     const { state: colony, spec } = contactSpec('gather', 'none');
     const opened = must(colony, { type: 'openBattle', missionId: spec.missionId });
@@ -345,7 +373,24 @@ describe('the result builder', () => {
       t('battle.after.promoted', { rank: t('rank.private.name') }),
     );
     expect(model.note).toBe(t('battle.after.filing', { minutes: 3 }));
-    expect(afterActionModel(d, 0).note).toBeNull();
+    expect(afterActionModel(d, 0).note).toBe(t('battle.after.filed'));
+    expect(d.expired).toBe(false);
+    // The debrief is worked out at the later of the floor and now; past the 24-hour cap the mission has
+    // auto-resolved, the result will not apply, and the report says so.
+    const openedAt = opened.missions[0]!.openedAt!;
+    const later = debriefOf(
+      opened,
+      spec,
+      result,
+      battle,
+      names,
+      openedAt + MIN_BATTLE_MINUTES + 30,
+    )!;
+    expect(later).toMatchObject({ expired: false, outcome: 'success' });
+    const late = debriefOf(opened, spec, result, battle, names, openedAt + BATTLE_MAX_MINUTES)!;
+    expect(late.expired).toBe(true);
+    expect(late.soldiers[0]).toMatchObject({ kills: 2, xp: 25 + 20 }); // what it would have been
+    expect(afterActionModel(late, 0).note).toBe(t('battle.after.expired'));
     // A mission that is gone gives no debrief.
     const gone = { ...opened, missions: [] };
     expect(debriefOf(gone, spec, result, battle, names)).toBeNull();

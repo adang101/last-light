@@ -11,7 +11,7 @@ import {
   type MapDef,
   type TileType,
 } from '../../shared/battle';
-import { Art2D, setArt } from '../art/provider';
+import { Art2D, getArt, setArt } from '../art/provider';
 import { biomeMapId, getArtBiome, resolveArtBiome, setArtBiome } from '../art/biome';
 import { getLightMood, moodMapId, setLightMood } from '../art/lightMood';
 import { generateSheets } from '../art/textures';
@@ -59,6 +59,8 @@ export async function prepareBattleArt(o: PrepareOptions): Promise<boolean> {
   const { scene, map } = o;
   setLightMood(resolveMood(map, search));
   setArtBiome(resolveArtBiome(map, search));
+  // The art for this very map is in use already (the battle was left and resumed): nothing to bake again.
+  if (isBattleArtReady(map)) return getArt().mode === '3d';
   const want3d = new URLSearchParams(search).get('art') !== '2d';
   const ok = want3d ? await bake3d(scene.game, o) : false;
   if (!ok) {
