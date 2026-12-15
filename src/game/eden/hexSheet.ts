@@ -19,6 +19,11 @@ import { crewOf, edenIndex, hexYield, isCentre, isEdgeOf, ownerOf } from '../../
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
+import { ASSAULT_FEATURES, CAPTURE_FEATURES } from '../../data/missions/balance';
+import { defaultDraft, launchAvailability } from '../squads/briefingModel';
+import { MISSION_KINDS } from '../../shared/colony';
+import type { MissionKind } from '../../shared/colony';
+import { heldKeys } from '../../shared/eden/rules';
 import { aegisZone } from './mapPlan';
 import { settlementPanelModel } from './settlementPanel';
 import { availability } from './sheetModel';
@@ -213,10 +218,62 @@ function hexRows(state: ColonyState, h: EdenHex, key: string, minute: number): R
   return rows;
 }
 
+/** The mission kinds a hex could ever take (the rules' target tests), whatever the roster can do now. */
+export function missionKindsFor(state: ColonyState, h: EdenHex, key: string): MissionKind[] {
+  const eden = state.eden;
+  const held = heldKeys(eden).has(key);
+  const centre = isCentre(eden, key);
+  return MISSION_KINDS.filter((kind) => {
+    if (kind === 'scout') return !held && !centre;
+    if (!h.revealed) return false;
+    if (kind === 'gather') {
+      return !held && !centre && h.feature === undefined && h.terrain !== 'ash';
+    }
+    if (h.feature === undefined) return false;
+    if (kind === 'capture') return !held && CAPTURE_FEATURES.includes(h.feature);
+    return ASSAULT_FEATURES.includes(h.feature);
+  });
+}
+
+/**
+ * Mission actions of a hex (M3c): Open mission when a squad is on it, else one action per kind the hex could take,
+ * each judged by the rules with the squad a launch would start from (the strongest ready soldiers). A refusal says why.
+ */
+function missionActions(
+  state: ColonyState,
+  h: EdenHex,
+  key: string,
+  minute: number,
+): SheetAction[] {
+  if (state.eden.settlements.length === 0) return [];
+  const here = state.missions.find((m) => m.hex === key);
+  if (here) {
+    return [
+      {
+        id: 'open_mission',
+        labelKey: 'ui.squads.action.open_mission',
+        vars: { kind: t(`mission.kind.${here.kind}`) },
+        enabled: true,
+        primary: true,
+        command: { kind: 'mission', missionId: here.id },
+      },
+    ];
+  }
+  return missionKindsFor(state, h, key).map((kind): SheetAction => {
+    const draft = defaultDraft(state, kind, minute);
+    return {
+      id: `mission_${kind}`,
+      labelKey: `ui.squads.action.send_${kind}`,
+      ...launchAvailability(state, kind, key, draft, minute),
+      command: { kind: 'brief', hex: key, missionKind: kind },
+    };
+  });
+}
+
 function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number): SheetAction[] {
   const eden = state.eden;
   const actions: SheetAction[] = [];
-  if (!h.revealed) return actions;
+  if (!h.revealed) return missionActions(state, h, key, minute);
   const first = eden.settlements.length === 0;
   const centre = isCentre(eden, key);
 
@@ -275,7 +332,9 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
       command: { kind: 'dispatch', action: foundAction },
     });
   }
-  return actions;
+  const missions = missionActions(state, h, key, minute);
+  // a squad on this hex comes first: it is what the player came to open
+  return missions[0]?.id === 'open_mission' ? [...missions, ...actions] : [...actions, ...missions];
 }
 
 /** The sheet for a hex: a settlement's panel when one stands there, else the hex's own. Null for an unknown key. */

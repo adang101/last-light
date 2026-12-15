@@ -2,14 +2,15 @@
  * What the war table draws for each hex (pure, no Phaser): the art contract's draw order turned into a list of
  * texture layers per hex. The Eden scene builds sprites from these plans and the art lab draws them to a
  * canvas, so the composition rules live in one place. Layers per hex, in order: terrain (or fog), fills
- * (owned, zone), river arms, road hub and arms, border and zone edges, pulse, model.
+ * (owned, zone), river arms, road hub and arms, border and zone edges, pulse, mission overlays (intel, route arms,
+ * target), model.
  */
-import type { EdenHex, ImprovementId } from '../../shared/colony/types';
+import type { EdenHex, ImprovementId, MissionKind } from '../../shared/colony/types';
 import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
 import { aegisZoneKeys } from '../../shared/eden/rules';
 import { HEX_DIRS, edenKeys, hexToScreen, terrainVariant } from './art';
-import type { SettlementTier } from './art';
+import type { IntelOverlay, SettlementTier } from './art';
 
 /** Aegis zones surround a Foundry (bible: "Eden: the territory board"); the rules and the table share the radius. */
 export { AEGIS_ZONE_RADIUS };
@@ -47,13 +48,41 @@ export interface MapInput {
   building?: ReadonlySet<string>;
   /** Hex keys drawn as road besides those whose improvement is a road (the art lab). */
   roads?: ReadonlySet<string>;
+  /** Intel the player has on revealed hexes (M3c): the scanline overlay, under the route and the target. */
+  intel?: ReadonlyMap<string, IntelOverlay>;
+  /** Squad routes by hex key: the arms to draw (edge directions) and the tint (a squad out, or on its way back). */
+  routes?: ReadonlyMap<string, RouteMark>;
+  /** Mission targets by hex key: the emblem of the kind, tinted for its state. */
+  targets?: ReadonlyMap<string, TargetMark>;
 }
+
+/** The squad's route over a hex: arms towards the previous and next hex. `back` is the way home (paler). */
+export interface RouteMark {
+  arms: readonly number[];
+  back: boolean;
+}
+
+/** A mission's target hex: blue while the squad is under way or working, amber while a battle waits for the player. */
+export interface TargetMark {
+  kind: MissionKind;
+  attention: boolean;
+}
+
+/** Tints of the mission decals (the art draws them white): squad blue, paler on the way back, amber for attention. */
+export const MISSION_TINT = {
+  route: 0x5cc8ff,
+  routeBack: 0xa8dcff,
+  target: 0x5cc8ff,
+  attention: 0xffb23e,
+} as const;
 
 export interface Layer {
   key: string;
   alpha: number;
   /** Breathes in the scene (mines and the Foundry). */
   pulse?: boolean;
+  /** Multiplies the (white) decal in the scene: mission routes and targets. */
+  tint?: number;
 }
 
 export interface HexPlan {
@@ -120,8 +149,12 @@ export function planMap(input: MapInput): HexPlan[] {
     const key = hexKey(h.q, h.r);
     const { x, y } = hexToScreen(h.q, h.r);
     const layers: Layer[] = [];
-    const add = (layerKey: string, alpha = 1, pulse = false) =>
-      layers.push(pulse ? { key: layerKey, alpha, pulse } : { key: layerKey, alpha });
+    const add = (layerKey: string, alpha = 1, pulse = false, tint?: number) => {
+      const layer: Layer = { key: layerKey, alpha };
+      if (pulse) layer.pulse = true;
+      if (tint !== undefined) layer.tint = tint;
+      layers.push(layer);
+    };
 
     if (!h.revealed) {
       add(edenKeys.fog((h.q + h.r) & 1));
@@ -163,6 +196,23 @@ export function planMap(input: MapInput): HexPlan[] {
       if (h.improvement === 'mine' || (h.feature === 'foundry' && model !== null)) {
         add(edenKeys.pulse, PULSE_ALPHA, true);
       }
+      // War-table overlays of the missions: intel, then the route's arms, then the target (art.ts: draw order).
+      const intel = input.intel?.get(key);
+      if (intel) add(edenKeys.intel(intel));
+      const route = input.routes?.get(key);
+      if (route) {
+        const tint = route.back ? MISSION_TINT.routeBack : MISSION_TINT.route;
+        for (const d of route.arms) add(edenKeys.route(d), 1, false, tint);
+      }
+      const target = input.targets?.get(key);
+      if (target) {
+        add(
+          edenKeys.target(target.kind),
+          1,
+          false,
+          target.attention ? MISSION_TINT.attention : MISSION_TINT.target,
+        );
+      }
       if (model) add(model);
     }
     const pips = h.revealed ? input.crew?.get(key) : undefined;
@@ -174,8 +224,9 @@ export function planMap(input: MapInput): HexPlan[] {
       y,
       layers,
       sig:
-        layers.map((l) => `${l.key}@${l.alpha}`).join('|') +
-        (pips ? `|pips:${pips.need}${pips.crewed ? '+' : '-'}` : ''),
+        layers
+          .map((l) => `${l.key}@${l.alpha}${l.tint !== undefined ? `#${l.tint}` : ''}`)
+          .join('|') + (pips ? `|pips:${pips.need}${pips.crewed ? '+' : '-'}` : ''),
     };
     if (pips) plan.pips = pips;
     plans.push(plan);

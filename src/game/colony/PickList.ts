@@ -31,6 +31,8 @@ export interface PickRow {
   tagWarn?: boolean;
   /** Dimmed row (still tappable). */
   dim?: boolean;
+  /** Tapping the row leaves the list open (a toggle, or a refusal that only sets the notice). */
+  keepOpen?: boolean;
   onPick: () => void;
 }
 
@@ -174,7 +176,7 @@ export class PickList {
   pick(i: number): boolean {
     const row = this.opts?.rows[i];
     if (!row) return false;
-    this.close_();
+    if (!row.keepOpen) this.close_();
     row.onPick();
     return true;
   }

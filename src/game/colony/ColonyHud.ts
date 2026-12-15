@@ -224,7 +224,7 @@ export const TABS = ['colony', 'map', 'squads', 'research', 'ship'] as const;
 export type TabId = (typeof TABS)[number];
 
 /** Tabs that open a view today; the rest still say "Coming later". */
-export const OPEN_TABS: readonly TabId[] = ['colony', 'map'];
+export const OPEN_TABS: readonly TabId[] = ['colony', 'map', 'squads'];
 
 export class TabBar {
   readonly objects: Phaser.GameObjects.GameObject[] = [];

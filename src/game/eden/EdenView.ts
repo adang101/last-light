@@ -40,10 +40,31 @@ import {
 } from './mapView';
 import type { MapView, Rect } from './mapView';
 import { buildOptions, hexSheetModel } from './hexSheet';
+import {
+  briefingModel,
+  defaultDraft,
+  nextDoctrine,
+  nextMode,
+  squadCandidates,
+  toggleSoldier,
+} from '../squads/briefingModel';
+import type { Draft } from '../squads/briefingModel';
+import { markerAt, missionMarkers, missionOverlays } from '../squads/missionLayers';
+import type { MarkerSprite } from '../squads/missionLayers';
+import { missionSheetModel } from '../squads/missionSheet';
+import { MAX_SQUAD } from '../../data/missions/balance';
+import { hexLabel } from '../squads/squadText';
+import type { MissionKind } from '../../shared/colony';
 import { recallCandidates, sendCandidates } from './settlementPanel';
 import { checkMinute } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 import { lastShuttleRun, stripModel } from './shuttleStrip';
+
+/** What the sheet on the table shows: the selected hex, a mission in the field, or a mission briefing in the making. */
+type SheetMode =
+  | { kind: 'hex' }
+  | { kind: 'mission'; id: string }
+  | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft };
 
 const DRAG_THRESHOLD = 8;
 /** The phone sheet never takes more than this share of the screen: the table stays in sight above it. */
@@ -65,6 +86,10 @@ export interface EdenHost {
   /** Run an action through the shared rules and the session; returns the error key on failure (already toasted). */
   dispatch(action: ColonyAction): ColonyErrorKey | null;
   events(): readonly ColonyEvent[];
+  /** Start (or resume) the hand-played battle of a mission; the scene hands over to the Battle scene. */
+  fight(missionId: string): void;
+  /** A finished battle's result is waiting to be filed: no battle can be started until it is. */
+  battleResultPending(): boolean;
   /** Say something on the event line. */
   note(line: string): void;
   /** The screen: its size, the bottom of the top bar, the tab bar's height and whether it is wide. */
@@ -87,6 +112,12 @@ export class EdenView {
   private readonly selectRing: Phaser.GameObjects.Image;
   private readonly hoverRing: Phaser.GameObjects.Image;
   private readonly shuttle: Phaser.GameObjects.Image;
+  private readonly beaconLayer: Phaser.GameObjects.Container;
+  private readonly squadLayer: Phaser.GameObjects.Container;
+  private readonly shipLayer: Phaser.GameObjects.Container;
+  private readonly markerImgs = new Map<string, Phaser.GameObjects.Image>();
+  private markers: MarkerSprite[] = [];
+  private mode: SheetMode = { kind: 'hex' };
   private readonly strip: ShuttleStrip;
   private readonly panel: DetailPanel;
   private readonly picker: PickList;
@@ -129,7 +160,17 @@ export class EdenView {
     this.selectRing = this.makeImage(edenKeys.select).setVisible(false);
     this.hoverRing = this.makeImage(edenKeys.hover).setVisible(false);
     this.shuttle = this.makeImage(edenKeys.shuttle);
-    this.overlay.add([this.hoverRing, this.selectRing, this.shuttle]);
+    this.beaconLayer = scene.add.container(0, 0);
+    this.squadLayer = scene.add.container(0, 0);
+    this.shipLayer = scene.add.container(0, 0);
+    this.overlay.add([
+      this.hoverRing,
+      this.selectRing,
+      this.shuttle,
+      this.beaconLayer,
+      this.squadLayer,
+      this.shipLayer,
+    ]);
     this.zone = scene.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-4500).setInteractive();
     this.strip = new ShuttleStrip(scene);
     this.panel = new DetailPanel(scene, () => this.select(null));
@@ -188,11 +229,15 @@ export class EdenView {
         if (need > 0) crew.set(key, { need, crewed: staffed.has(key) });
       }
     }
+    const overlays = missionOverlays(s, checkMinute(s, this.host.nowMinute()));
     this.plans = planMap({
       hexes: eden.hexes,
       settlements: eden.settlements,
       building,
       crew,
+      intel: overlays.intel,
+      routes: overlays.routes,
+      targets: overlays.targets,
     });
     this.known = new Set(this.plans.map((p) => p.key));
     const centres = new Map(
@@ -221,6 +266,7 @@ export class EdenView {
       for (const layer of plan.layers) {
         const img = this.makeImage(layer.key);
         if (layer.alpha !== 1) img.setAlpha(layer.alpha);
+        if (layer.tint !== undefined) img.setTint(layer.tint);
         node.box.add(img);
       }
       if (plan.pips) node.box.add(this.makePips(plan.pips));
@@ -369,7 +415,8 @@ export class EdenView {
 
   select(key: string | null): void {
     if (key !== null && !this.known.has(key)) key = null;
-    if (key !== this.selected) this.panel.resetScroll();
+    if (key !== this.selected || this.mode.kind !== 'hex') this.panel.resetScroll();
+    this.mode = { kind: 'hex' };
     this.selected = key;
     this.sheetSig = '';
     this.refreshSheet();
@@ -382,15 +429,70 @@ export class EdenView {
     }
   }
 
-  /** The sheet's model for the selected hex (dev hook and tests). */
+  /** The sheet's model: the briefing or mission being looked at, else the selected hex's (dev hook and tests). */
   sheet(): SheetModel | null {
-    return this.selected
-      ? hexSheetModel(
-          this.host.state,
-          this.selected,
-          checkMinute(this.host.state, this.host.nowMinute()),
-        )
-      : null;
+    const state = this.host.state;
+    const minute = checkMinute(state, this.host.nowMinute());
+    const m = this.mode;
+    if (m.kind === 'mission') {
+      const model = missionSheetModel(
+        state,
+        m.id,
+        { nowMs: this.host.nowMs(), resultPending: this.host.battleResultPending() },
+        minute,
+      );
+      if (model) return model;
+      this.mode = { kind: 'hex' }; // the squad is home: back to the hex it flew to
+    } else if (m.kind === 'briefing') {
+      const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
+      if (brief) return brief.sheet;
+      this.mode = { kind: 'hex' };
+    }
+    return this.selected ? hexSheetModel(state, this.selected, minute) : null;
+  }
+
+  /** Open the sheet of a mission in the field (a tap on its squad or beacon, or its banner). */
+  openMission(missionId: string): boolean {
+    const m = this.host.state.missions.find((x) => x.id === missionId);
+    if (!m || !this.known.has(m.hex)) return false;
+    this.panel.resetScroll();
+    this.mode = { kind: 'mission', id: missionId };
+    this.selected = m.hex;
+    this.afterModeChange();
+    return true;
+  }
+
+  /** Open the briefing for a mission kind against a hex, with the strongest ready soldiers chosen. */
+  openBriefing(hex: string, kind: MissionKind): boolean {
+    if (!this.known.has(hex)) return false;
+    const minute = checkMinute(this.host.state, this.host.nowMinute());
+    this.panel.resetScroll();
+    this.mode = {
+      kind: 'briefing',
+      hex,
+      missionKind: kind,
+      draft: defaultDraft(this.host.state, kind, minute),
+    };
+    this.selected = hex;
+    this.afterModeChange();
+    return true;
+  }
+
+  private afterModeChange(): void {
+    this.sheetSig = '';
+    this.refreshSheet();
+    this.placeRings();
+    this.layout();
+    if (this.selected) {
+      const [q, r] = this.selected.split(',').map(Number) as [number, number];
+      const p = hexToScreen(q, r);
+      this.setView(keepInView(this.view, this.viewport, p.x, p.y, 80));
+    }
+  }
+
+  /** What the sheet is showing: 'hex', 'mission' or 'briefing' (dev hook and tests). */
+  get sheetKind(): SheetMode['kind'] {
+    return this.mode.kind;
   }
 
   private refreshSheet(): void {
@@ -465,8 +567,21 @@ export class EdenView {
       case 'dispatch': {
         const err = this.host.dispatch(c.action);
         if (!err && c.action.type === 'found') this.select(this.selected);
+        if (!err && c.action.type === 'launchMission') this.launched(c.action.hex);
         break;
       }
+      case 'brief':
+        this.openBriefing(c.hex, c.missionKind);
+        break;
+      case 'mission':
+        this.openMission(c.missionId);
+        break;
+      case 'fight':
+        this.host.fight(c.missionId);
+        break;
+      case 'ui':
+        this.runUi(c.id);
+        break;
       case 'build':
         this.openBuild(c.hex);
         break;
@@ -482,7 +597,95 @@ export class EdenView {
     }
   }
 
+  /** A squad was launched: say so and show its mission. */
+  private launched(hex: string): void {
+    const m = this.host.state.missions.find((x) => x.hex === hex);
+    this.host.note(
+      t('ui.squads.launched', { kind: m ? t(`mission.kind.${m.kind}`) : '', hex: hexLabel(hex) }),
+    );
+    if (m) this.openMission(m.id);
+    else this.select(hex);
+  }
+
+  /** The briefing's own buttons: the squad picker, the doctrine and the mode, and the way back to the hex. */
+  private runUi(id: string): void {
+    const m = this.mode;
+    if (m.kind !== 'briefing') return;
+    if (id === 'brief_back') {
+      this.select(m.hex);
+    } else if (id === 'brief_doctrine') {
+      this.mode = { ...m, draft: { ...m.draft, doctrine: nextDoctrine(m.draft.doctrine) } };
+      this.afterModeChange();
+    } else if (id === 'brief_mode') {
+      this.mode = { ...m, draft: { ...m.draft, mode: nextMode(m.draft.mode) } };
+      this.afterModeChange();
+    } else if (id === 'brief_squad') {
+      this.openSquadPicker();
+    }
+  }
+
   // --- pickers ------------------------------------------------------------------------------------------
+  /** The soldiers who could go; a tap puts one in or out of the squad (the list stays open). */
+  openSquadPicker(notice?: string): void {
+    const m = this.mode;
+    if (m.kind !== 'briefing') return;
+    const state = this.host.state;
+    const minute = checkMinute(state, this.host.nowMinute());
+    const rows = (): PickRow[] => {
+      const cur = this.mode.kind === 'briefing' ? this.mode.draft : m.draft;
+      return squadCandidates(state, minute).map((c): PickRow => {
+        const on = cur.soldierIds.includes(c.id);
+        return {
+          id: c.id,
+          label: c.name,
+          detail: t('ui.squads.pick.detail', {
+            class: t(`class.${c.classId}.name`),
+            rank: t(`rank.${c.rank}.name`),
+            strength: Math.round(c.strength),
+          }),
+          tag: on
+            ? t('ui.squads.pick.in')
+            : c.wounded
+              ? t('ui.squads.pick.wounded')
+              : c.classId === 'engineer' && m.missionKind === 'capture'
+                ? t('ui.squads.pick.engineer')
+                : undefined,
+          tagWarn: c.wounded && !on,
+          dim: !on,
+          keepOpen: true,
+          onPick: () => {
+            if (this.mode.kind !== 'briefing') return;
+            const next = toggleSoldier(this.mode.draft, c.id);
+            this.mode = { ...this.mode, draft: next.draft };
+            this.picker.setRows(rows());
+            this.picker.setNotice(
+              next.changed
+                ? t('ui.squads.pick.count', { count: next.draft.soldierIds.length, max: MAX_SQUAD })
+                : t('ui.squads.pick.full', { max: MAX_SQUAD }),
+            );
+            this.sheetSig = '';
+            this.refreshSheet();
+          },
+        };
+      });
+    };
+    this.picker.open(
+      {
+        title: t('ui.squads.pick.title', { kind: t(`mission.kind.${m.missionKind}`) }),
+        rows: rows(),
+        emptyText: t('ui.squads.reason.too_few'),
+        action: { labelKey: 'ui.squads.action.done', onClick: () => this.picker.close_() },
+      },
+      this.pickPlace(),
+    );
+    this.picker.setNotice(
+      notice ??
+        (m.missionKind === 'capture'
+          ? t('ui.squads.pick.capture_note', { count: m.draft.soldierIds.length, max: MAX_SQUAD })
+          : t('ui.squads.pick.count', { count: m.draft.soldierIds.length, max: MAX_SQUAD })),
+    );
+  }
+
   private pickPlace() {
     const f = this.host.frame();
     return { w: f.w, h: f.h, top: f.top, bottom: f.bottom, wide: f.wide };
@@ -609,6 +812,10 @@ export class EdenView {
   escape(): boolean {
     if (this.picker.isOpen) {
       this.picker.close_();
+      return true;
+    }
+    if (this.mode.kind === 'briefing') {
+      this.select(this.mode.hex);
       return true;
     }
     if (this.selected) {
@@ -746,13 +953,57 @@ export class EdenView {
 
   /** A tap on the table: select the hex under it, or clear the selection. */
   tap(sx: number, sy: number): void {
+    const hit = markerAt(
+      this.markers,
+      (x, y) => tableToScreen(this.view, this.viewport, x, y),
+      sx,
+      sy,
+      Math.min(52, Math.max(26, 34 * this.view.zoom)),
+    );
+    if (hit && this.openMission(hit.missionId)) return;
     const h = this.pick(sx, sy);
     this.select(h ? hexKey(h.q, h.r) : null);
   }
 
   // --- per frame ----------------------------------------------------------------------------------------
+  /**
+   * Squads, dropships and beacons: placed from the server clock every frame (a squad's walk is the mission's own
+   * minutes), so they move whether or not motion is reduced; only the beacon's pulse and the dropship's bob are motion.
+   */
+  private syncMarkers(time: number): void {
+    const still = getReduceMotion();
+    this.markers = this.host.state.missions.length
+      ? missionMarkers(this.host.state, this.host.nowMs() / 60_000)
+      : [];
+    const live = new Set<string>();
+    for (const m of this.markers) {
+      live.add(m.id);
+      let img = this.markerImgs.get(m.id);
+      if (!img) {
+        img = this.makeImage(m.key);
+        this.markerImgs.set(m.id, img);
+        (m.kind === 'beacon'
+          ? this.beaconLayer
+          : m.kind === 'squad'
+            ? this.squadLayer
+            : this.shipLayer
+        ).add(img);
+      }
+      const bob = m.kind === 'dropship' && !still ? Math.sin((time / BOB_MS) * Math.PI * 2) * 2 : 0;
+      const pulse =
+        m.kind === 'beacon' && !still ? 0.8 + 0.2 * Math.sin((time / 700) * Math.PI * 2) : 1;
+      img.setPosition(m.x, m.y + bob).setAlpha(m.alpha * pulse);
+    }
+    for (const [id, img] of this.markerImgs) {
+      if (live.has(id)) continue;
+      img.destroy();
+      this.markerImgs.delete(id);
+    }
+  }
+
   update(time: number): void {
     if (!this.shownFlag) return;
+    this.syncMarkers(time);
     if (getReduceMotion()) return;
     for (const p of this.pulses) {
       const k = 0.5 + 0.5 * Math.sin((time / PULSE_MS) * Math.PI * 2 + p.phase);
@@ -782,7 +1033,23 @@ export class EdenView {
       strip: this.strip.snapshot(),
       sheetRect: { ...this.panel.rect },
       picker: this.picker.isOpen ? this.picker.labels() : null,
+      sheetKind: this.mode.kind,
+      markers: this.markers.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        x: m.x,
+        y: m.y,
+        alpha: m.alpha,
+      })),
     };
+  }
+
+  /** Screen position of a mission's marker body (dev hook and tests). */
+  markerPoint(missionId: string): { x: number; y: number } | null {
+    const m =
+      this.markers.find((k) => k.missionId === missionId && k.kind === 'beacon') ??
+      this.markers.find((k) => k.missionId === missionId && k.kind === 'squad');
+    return m ? tableToScreen(this.view, this.viewport, m.x, m.y - 26) : null;
   }
 
   pickRow(i: number): boolean {

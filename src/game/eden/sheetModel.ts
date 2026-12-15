@@ -3,7 +3,7 @@
  * does as a `command`; the scene runs it (a colony action through `dispatch`, or opens a picker).
  */
 import type { MessageVars } from '../../i18n';
-import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
+import type { ColonyAction, ColonyErrorKey, ColonyState, MissionKind } from '../../shared/colony';
 import { canPerform } from '../../shared/colony';
 import type { Row } from '../colony/colonyText';
 
@@ -14,7 +14,15 @@ export type SheetCommand =
   | { kind: 'send'; settlementId: string }
   | { kind: 'recall'; settlementId: string }
   /** Select another hex (a settlement centre). */
-  | { kind: 'select'; hex: string };
+  | { kind: 'select'; hex: string }
+  /** Open the briefing for a mission kind against a hex (M3c). */
+  | { kind: 'brief'; hex: string; missionKind: MissionKind }
+  /** Open the sheet of a mission in the field. */
+  | { kind: 'mission'; missionId: string }
+  /** Fight (or resume) the hand-played battle of a mission. */
+  | { kind: 'fight'; missionId: string }
+  /** A step inside a sheet (the briefing's pickers, the enlist flow): the view that owns the sheet reads `id`. */
+  | { kind: 'ui'; id: string; arg?: string };
 
 export interface SheetAction {
   /** Stable id for tests and the dev hook. */
