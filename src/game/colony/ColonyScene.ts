@@ -71,6 +71,7 @@ import {
   TabBar,
   TopBar,
 } from './ColonyHud';
+import type { TabId } from './ColonyHud';
 // --- M2d build half: imports
 import { BuildMenu } from './BuildMenu';
 import { ActionCluster, ModeBanner } from './ColonyControls';
@@ -81,6 +82,9 @@ import { colonistPanelActions } from './peopleActions';
 import { roomPanelActions } from './roomActions';
 // --- end M2d build half: imports
 import { PeopleUi } from './PeopleUi';
+import { EdenView } from '../eden/EdenView';
+import type { EdenHost } from '../eden/EdenView';
+import { chooseEdenArt, loadEdenArt } from '../eden/artSource';
 import { TipCard } from './TipCard';
 import { TipEngine } from './tips';
 import type { TipId } from './tips';
@@ -116,6 +120,8 @@ import type { View, Viewport } from './layout';
 import { colonistFrameNames } from './placeholderArt';
 
 const SYNC_MS = 1000;
+/** The Eden art starts baking this long after the colony opens, so the Map tab is ready when tapped. */
+const EDEN_PRELOAD_MS = 2500;
 const DRAG_THRESHOLD = 8;
 /** Long-press time before a colonist can be dragged onto a room. */
 const CARRY_MS = 350;
@@ -291,6 +297,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private spotNotes: Phaser.GameObjects.Text[] = [];
   // --- end M2d build half: fields
   private session!: ColonySession;
+  /** M3b2: which view the tab bar shows. The war table lives in `eden` once its art is loaded. */
+  private tab: TabId = 'colony';
+  private eden?: EdenView;
+  private edenLoading = false;
+  private edenLoadingLabel?: Phaser.GameObjects.Text;
   private hiddenHandler = () => {
     if (document.visibilityState === 'hidden') void this.flush();
     else {
@@ -384,10 +395,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.tabBar.refreshText();
       this.people.list.refreshText();
       this.report.refreshText();
+      this.eden?.refreshText();
       this.sync(false);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     if (import.meta.env.DEV) this.installDebugHook();
+    this.time.delayedCall(EDEN_PRELOAD_MS, () => void this.loadEden());
     this.showAwayReport();
   }
 
@@ -1213,7 +1226,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => this.scene.start('Title'),
       () => this.people.openRoster(),
     );
-    this.tabBar = new TabBar(this);
+    this.tabBar = new TabBar(this, (id) => this.setTab(id));
     this.panel = new DetailPanel(this, () => this.select(null));
     this.eventLine = new EventLine(this);
     // --- M2d build half: hud
@@ -1255,6 +1268,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private refreshHud(): void {
     if (!this.topBar) return;
     this.topBar.update(topBarModel(this.state));
+    if (this.tab === 'map') {
+      this.eden?.refresh();
+      this.layoutBars();
+      return;
+    }
     this.cluster.update(this.state); // M2d build half
     this.buildMenu.update(this.state); // M2d build half
     this.updatePanelRows();
@@ -1321,6 +1339,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const { w, h } = viewSize(this);
     const top = this.topBar.layout(w);
     this.tabBar.layout(w, h);
+    if (this.tab === 'map') {
+      this.layoutMap(w, h, top);
+      return;
+    }
     const p = this.panel.visible ? this.panel.rect : null;
     const side = p && this.panelMode() === 'side' ? SIDE_PANEL_W : 0;
     const sheet = p && this.panelMode() === 'sheet' ? p.h : 0;
@@ -1345,8 +1367,115 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private layout(): void {
     if (!this.ready) return;
     this.paintBackdrop();
-    this.updatePanelRows();
+    if (this.tab === 'colony') this.updatePanelRows();
     this.layoutBars();
+  }
+
+  // --- M3b2: the Map tab (Eden's war table) ----------------------------------------------------------------
+  /** What the war table needs from this scene. */
+  private edenHost(): EdenHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
+    const scene = this;
+    return {
+      get state() {
+        return scene.state;
+      },
+      nowMinute: () => scene.clock.nowMinute(),
+      nowMs: () =>
+        scene.speed === 1 && scene.session.clock
+          ? scene.session.clock.nowMs()
+          : scene.clock.nowMinute() * 60_000,
+      dispatch: (action) => scene.dispatch(action),
+      events: () => scene.eventLog,
+      note: (line) => scene.eventLine.show(line, scene.time.now),
+      frame: () => {
+        const { w, h } = viewSize(scene);
+        return {
+          w,
+          h,
+          top: scene.topBar.height,
+          bottom: TAB_H,
+          wide: scene.panelMode() === 'side',
+        };
+      },
+    };
+  }
+
+  /** Bake or load Eden's art and build the table. Safe to call twice. */
+  private async loadEden(): Promise<void> {
+    if (this.eden || this.edenLoading || !this.alive) return;
+    this.edenLoading = true;
+    try {
+      const webgl = this.game.renderer.type === Phaser.WEBGL;
+      const source = await chooseEdenArt({ webgl, search: location.search });
+      await loadEdenArt(this, DPR, source);
+      if (!this.alive) return;
+      this.eden = new EdenView(this, this.edenHost());
+      if (this.tab === 'map') this.enterMap();
+    } catch (err) {
+      console.warn('[eden] the war table could not start', err);
+      this.edenLoading = false;
+    }
+  }
+
+  /** Switch the bottom tab. Only Colony and Map open a view today. */
+  setTab(tab: TabId): void {
+    if (!this.ready || tab === this.tab) return;
+    if (tab !== 'colony' && tab !== 'map') return;
+    this.tab = tab;
+    this.tabBar.setActive(tab);
+    if (tab === 'map') {
+      this.closeOverlays();
+      this.world.setVisible(false);
+      this.zone.disableInteractive();
+      this.cluster.setVisible(false);
+      this.banner.hide();
+      this.tipCard.hide();
+      this.dragStart = null;
+      this.dragging = false;
+      this.cancelCarry();
+      if (this.eden) this.enterMap();
+      else {
+        const { w, h } = viewSize(this);
+        this.edenLoadingLabel ??= this.add
+          .text(w / 2, h / 2, t('ui.eden.loading'), {
+            fontFamily: FONT_DISPLAY,
+            fontSize: '20px',
+            color: COLORS.textDim,
+          })
+          .setOrigin(0.5)
+          .setResolution(DPR)
+          .setDepth(HUD_DEPTH - 1);
+        this.edenLoadingLabel.setPosition(w / 2, h / 2).setVisible(true);
+        void this.loadEden();
+      }
+    } else {
+      this.eden?.hide();
+      this.edenLoadingLabel?.setVisible(false);
+      this.world.setVisible(true);
+      this.zone.setInteractive();
+      this.updatePanelRows();
+    }
+    this.layoutBars();
+  }
+
+  private enterMap(): void {
+    this.edenLoadingLabel?.setVisible(false);
+    this.eden?.show();
+    this.layoutBars();
+  }
+
+  /** Bars, strip, sheet and the event line while the war table is open. */
+  private layoutMap(w: number, h: number, top: number): void {
+    if (this.edenLoadingLabel?.visible)
+      this.edenLoadingLabel.setPosition(w / 2, (top + h - TAB_H) / 2);
+    this.eden?.layout();
+    this.placeEventLine(this.time.now);
+  }
+
+  private placeEventLine(now: number): void {
+    const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w: 100 };
+    this.eventLine.place(vp.x + 8, vp.y + 8, vp.w - 16, now);
   }
 
   // --- camera and input ---------------------------------------------------------------------------------
@@ -1369,6 +1498,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         Phaser.Input.Keyboard.Key
       >;
       kb.on('keydown', (e: KeyboardEvent) => {
+        if (e.code === 'Escape' && this.tab === 'map') {
+          if (!this.eden?.escape()) this.setTab('colony');
+          return;
+        }
         if (e.code === 'Escape') {
           if (this.report.isOpen) {
             this.report.close();
@@ -1395,6 +1528,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     this.input.addPointer(1);
     this.zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.tab !== 'colony') return;
       if (this.twoFingersDown()) {
         this.startPinch();
         return;
@@ -1408,7 +1542,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
       const pos = pointerXY(p);
-      if (this.people.isOpen || !this.inViewport(pos.x, pos.y)) return;
+      if (this.tab !== 'colony' || this.people.isOpen || !this.inViewport(pos.x, pos.y)) return;
       this.wheelAcc += dy;
       if (Math.abs(this.wheelAcc) < WHEEL_STEP) return;
       const dir = this.wheelAcc < 0 ? 1 : -1;
@@ -1457,6 +1591,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   private onPointerMove(p: Phaser.Input.Pointer): void {
+    if (this.tab !== 'colony') return;
     if (this.pinching) {
       this.updatePinch();
       return;
@@ -1476,6 +1611,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   private onPointerUp(p: Phaser.Input.Pointer): void {
+    if (this.tab !== 'colony') return;
     if (this.pinching) {
       if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinching = false;
       this.dragStart = null;
@@ -1960,6 +2096,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   override update(time: number, delta: number): void {
     if (!this.ready) return;
     const dt = Math.min(delta, 100);
+    if (this.tab === 'map') {
+      this.eden?.update(time);
+      this.placeEventLine(time);
+      return;
+    }
     this.keyboardPan(dt);
     this.easeView(dt);
     this.updateActors(dt, time);
@@ -2191,6 +2332,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         scene.report.close();
       },
       zoomIndex: () => scene.zoomIndex,
+      /** M3b2: the Map tab and the war table. */
+      get tab() {
+        return scene.tab;
+      },
+      setTab: (tab: TabId) => scene.setTab(tab),
+      eden: () => scene.eden,
       nearestZoomIndex,
       // --- M2d build half: dev hook
       get mode() {

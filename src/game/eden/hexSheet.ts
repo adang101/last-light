@@ -1,0 +1,265 @@
+/**
+ * The hex sheet's content (pure): what the player reads and can do on a tapped hex of the war table. Actions
+ * are offered when the hex could ever take them and enabled only when the shared rules would accept them now
+ * (`canPerform`); a disabled one carries the rule's own error as its reason.
+ */
+import { FOUND_COST_ALLOYS, MAX_SETTLEMENTS } from '../../data/eden/balance';
+import { IMPROVEMENT_IDS, getImprovementDef } from '../../data/eden/improvements';
+import { getTerrainDef } from '../../data/eden/terrain';
+import { t } from '../../i18n';
+import type { ColonyAction, ColonyErrorKey, ColonyState, EdenHex } from '../../shared/colony';
+import { hexKey } from '../../shared/eden/hex';
+import {
+  edenIndex,
+  hexYield,
+  isCentre,
+  maxWorked,
+  ownerOf,
+  settlementPops,
+} from '../../shared/eden/rules';
+import type { Row } from '../colony/colonyText';
+import { resourceName } from '../colony/colonyText';
+import { settlementName } from '../colony/reportText';
+import { aegisZone } from './mapPlan';
+import { settlementPanelModel } from './settlementPanel';
+import { availability } from './sheetModel';
+import type { SheetAction, SheetModel } from './sheetModel';
+
+const YIELD_RESOURCES = ['rations', 'alloys', 'data'] as const;
+
+/** The hex at a key, or undefined. */
+export const hexOfKey = (state: ColonyState, key: string): EdenHex | undefined =>
+  state.eden.hexes.find((h) => hexKey(h.q, h.r) === key);
+
+/** The settlement that is building on a hex, if any. */
+export function jobAt(state: ColonyState, key: string) {
+  for (const s of state.eden.settlements)
+    if (s.job?.hex === key) return { settlement: s, job: s.job };
+  return null;
+}
+
+/** One entry of the Build improvement picker. */
+export interface BuildOption {
+  id: ReturnType<typeof getImprovementDef>['id'];
+  nameKey: string;
+  descKey: string;
+  cost: number;
+  minutes: number;
+  enabled: boolean;
+  reasonKey?: ColonyErrorKey;
+  action: ColonyAction;
+}
+
+/** Reasons that explain the most when nothing can be built, best first. */
+const REASON_PRIORITY: readonly ColonyErrorKey[] = [
+  'colony.error.eden_job_busy',
+  'colony.error.eden_no_pop',
+  'colony.error.cannot_afford',
+  'colony.error.eden_improved',
+  'colony.error.eden_hex_blocked',
+  'colony.error.eden_outside_border',
+  'colony.error.eden_not_revealed',
+];
+
+/** Every improvement against a hex: valid ones first (catalog order), invalid ones with the rule's reason. */
+export function buildOptions(state: ColonyState, key: string, minute: number): BuildOption[] {
+  const h = hexOfKey(state, key);
+  const owner = h ? ownerOf(state.eden, h.q, h.r) : undefined;
+  if (!h || !owner) return [];
+  const options = IMPROVEMENT_IDS.map((id): BuildOption => {
+    const def = getImprovementDef(id);
+    const action: ColonyAction = {
+      type: 'improve',
+      settlementId: owner.id,
+      hex: key,
+      improvement: id,
+    };
+    return {
+      id,
+      nameKey: def.nameKey,
+      descKey: def.descKey,
+      cost: def.cost,
+      minutes: def.minutes,
+      action,
+      ...availability(state, action, minute),
+    };
+  });
+  return [...options.filter((o) => o.enabled), ...options.filter((o) => !o.enabled)];
+}
+
+/** Why nothing can be built here, as one reason (the most telling one the options give). */
+export function buildBlockedReason(options: readonly BuildOption[]): ColonyErrorKey | undefined {
+  const reasons = options.map((o) => o.reasonKey).filter((r): r is ColonyErrorKey => !!r);
+  for (const r of REASON_PRIORITY) if (reasons.includes(r)) return r;
+  return reasons[0];
+}
+
+function hexRows(state: ColonyState, h: EdenHex, key: string): Row[] {
+  const eden = state.eden;
+  const rows: Row[] = [];
+  if (!h.revealed) {
+    return [
+      { kind: 'title', text: t('ui.eden.hex.fog_title') },
+      { kind: 'sub', text: t('ui.eden.hex.coords', { q: h.q, r: h.r }) },
+      { kind: 'dim', text: t('ui.eden.hex.fog_text') },
+    ];
+  }
+  rows.push({ kind: 'title', text: t(getTerrainDef(h.terrain).nameKey) });
+  rows.push({ kind: 'sub', text: t('ui.eden.hex.coords', { q: h.q, r: h.r }) });
+  if (key === eden.landing) rows.push({ kind: 'dim', text: t('ui.eden.hex.landing') });
+  if (h.river)
+    rows.push({ kind: 'kv', text: t('ui.eden.hex.river'), value: t('ui.eden.hex.river_yes') });
+  if (h.feature) {
+    rows.push({ kind: 'kv', text: t('ui.eden.hex.site'), value: t(`eden.feature.${h.feature}`) });
+  }
+  if (aegisZone(eden.hexes).has(key)) rows.push({ kind: 'warn', text: t('ui.eden.hex.aegis') });
+
+  // yield per hour (what the hex gives while worked)
+  const y = hexYield(h);
+  const owner = ownerOf(eden, h.q, h.r);
+  const worked = owner?.worked.includes(key) ?? false;
+  rows.push({ kind: 'head', text: t('ui.eden.hex.yields') });
+  const lines = YIELD_RESOURCES.filter((id) => y[id] > 0);
+  if (lines.length === 0) rows.push({ kind: 'dim', text: t('ui.eden.hex.yield_none') });
+  for (const id of lines) {
+    rows.push({
+      kind: 'kv',
+      text: resourceName(id),
+      value: t('ui.eden.hex.rate', { amount: y[id] }),
+    });
+  }
+  if (lines.length > 0 && !worked) rows.push({ kind: 'dim', text: t('ui.eden.hex.yield_idle') });
+
+  // improvement or job
+  const job = jobAt(state, key);
+  if (job) {
+    const def = getImprovementDef(job.job.improvement);
+    rows.push({ kind: 'head', text: t('ui.eden.hex.building', { improvement: t(def.nameKey) }) });
+    const done = Math.min(1, Math.max(0, 1 - job.job.remaining / def.minutes));
+    rows.push({ kind: 'bar', text: '', frac: done });
+    rows.push({
+      kind: 'text',
+      text: t('ui.eden.hex.building_left', {
+        percent: Math.floor(done * 100),
+        minutes: Math.ceil(job.job.remaining),
+      }),
+    });
+  } else {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.eden.hex.improvement'),
+      value: h.improvement
+        ? t(getImprovementDef(h.improvement).nameKey)
+        : t('ui.eden.hex.improvement_none'),
+    });
+  }
+
+  // who it belongs to, and whether it is worked
+  rows.push({
+    kind: 'kv',
+    text: t('ui.eden.hex.owner'),
+    value: owner ? settlementName(owner.id, eden.settlements) : t('ui.eden.hex.owner_none'),
+  });
+  if (owner && !isCentre(eden, key)) {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.eden.hex.worked'),
+      value: t(worked ? 'ui.eden.hex.worked_yes' : 'ui.eden.hex.worked_no'),
+    });
+  }
+  return rows;
+}
+
+function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number): SheetAction[] {
+  const eden = state.eden;
+  const actions: SheetAction[] = [];
+  if (!h.revealed) return actions;
+  const first = eden.settlements.length === 0;
+  const centre = isCentre(eden, key);
+
+  const foundAction: ColonyAction = { type: 'found', q: h.q, r: h.r };
+  if (first) {
+    // The Landfall Base: free, on the landing hex; the obvious first move.
+    if (key === eden.landing) {
+      actions.push({
+        id: 'found',
+        labelKey: 'ui.eden.action.found_first',
+        enabled: availability(state, foundAction, minute).enabled,
+        primary: true,
+        command: { kind: 'dispatch', action: foundAction },
+      });
+    } else {
+      actions.push({
+        id: 'found',
+        labelKey: 'ui.eden.action.found',
+        vars: { cost: FOUND_COST_ALLOYS },
+        ...availability(state, foundAction, minute),
+        command: { kind: 'dispatch', action: foundAction },
+      });
+    }
+    return actions;
+  }
+
+  const owner = ownerOf(eden, h.q, h.r);
+  if (owner && !centre) {
+    const pops = settlementPops(state.colonists);
+    const limit = maxWorked(pops.get(owner.id) ?? 0);
+    const on = owner.worked.includes(key);
+    const act: ColonyAction = { type: 'work', settlementId: owner.id, hex: key, on: !on };
+    actions.push({
+      id: on ? 'unwork' : 'work',
+      labelKey: on ? 'ui.eden.action.unwork' : 'ui.eden.action.work',
+      vars: { worked: owner.worked.length, limit },
+      ...availability(state, act, minute),
+      primary: !on,
+      command: { kind: 'dispatch', action: act },
+    });
+    if (!h.improvement && !jobAt(state, key)) {
+      const options = buildOptions(state, key, minute);
+      const open = options.some((o) => o.enabled);
+      actions.push({
+        id: 'build',
+        labelKey: 'ui.eden.action.build',
+        enabled: open,
+        ...(open ? {} : { reasonKey: buildBlockedReason(options) ?? 'ui.eden.reason.no_options' }),
+        command: { kind: 'build', hex: key },
+      });
+    }
+    const ownerKey = hexKey(owner.q, owner.r);
+    actions.push({
+      id: 'open_settlement',
+      labelKey: 'ui.eden.action.open_settlement',
+      vars: { settlement: settlementName(owner.id, eden.settlements) },
+      enabled: true,
+      command: { kind: 'select', hex: ownerKey },
+    });
+  }
+  if (!centre && eden.settlements.length < MAX_SETTLEMENTS) {
+    actions.push({
+      id: 'found',
+      labelKey: 'ui.eden.action.found',
+      vars: { cost: FOUND_COST_ALLOYS },
+      ...availability(state, foundAction, minute),
+      command: { kind: 'dispatch', action: foundAction },
+    });
+  }
+  return actions;
+}
+
+/** The sheet for a hex: a settlement's panel when one stands there, else the hex's own. Null for an unknown key. */
+export function hexSheetModel(state: ColonyState, key: string, minute: number): SheetModel | null {
+  const h = edenIndex(state.eden).get(key);
+  if (!h) return null;
+  const home = state.eden.settlements.find((s) => hexKey(s.q, s.r) === key);
+  if (home) return settlementPanelModel(state, home.id, minute);
+  const rows = hexRows(state, h, key);
+  const actions = hexActions(state, h, key, minute);
+  if (state.eden.settlements.length === 0 && h.revealed) {
+    const at = key === state.eden.landing;
+    rows.push({
+      kind: at ? 'dim' : 'warn',
+      text: t(at ? 'ui.eden.action.found_first_free' : 'ui.eden.hex.first'),
+    });
+  }
+  return { rows, actions };
+}

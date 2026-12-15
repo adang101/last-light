@@ -7,19 +7,18 @@
  * `scale` is the bake scale (default edenScale(devicePixelRatio)), `zoom` multiplies the map's fit.
  */
 import { generateEden } from '../../../shared/eden/generate';
-import { HEX_DIRECTIONS, hexDistance, hexKey, range } from '../../../shared/eden/hex';
-import type { EdenHex, FeatureId, ImprovementId } from '../../../shared/colony/types';
+import { HEX_DIRECTIONS, hexDistance, hexKey } from '../../../shared/eden/hex';
+import type { EdenHex, ImprovementId } from '../../../shared/colony/types';
 import {
   FRAMES,
-  HEX_DIRS,
   HOSTILE_FEATURES,
   edenKeys,
   edenTextures,
   hexToScreen,
-  terrainVariant,
   type EdenFrameName,
   type SettlementTier,
 } from '../../eden/art';
+import { planMap } from '../../eden/mapPlan';
 import { drawEdenSpec, placeholderEdenSpecs } from '../../eden/placeholderArt';
 import { Foundry } from '../foundry';
 import { edenJobs, edenScale } from './bake';
@@ -136,16 +135,12 @@ function sampleMap(seed: number, fogOn: boolean) {
     });
     return best;
   };
-  const foundry = eden.hexes.find((h) => h.feature === 'foundry');
-  const zone = new Set<string>();
-  if (foundry)
-    for (const c of range(foundry, 2)) if (at.has(hexKey(c.q, c.r))) zone.add(hexKey(c.q, c.r));
   for (const h of eden.hexes) {
     const d = hexDistance(h, { q: 0, r: 0 });
     h.revealed =
       !fogOn || d <= 2 || !!h.feature || owner(h.q, h.r) >= 0 || ((h.q * 7 + h.r * 3) & 3) !== 0;
   }
-  return { eden, at, settlements, improvement, road, owner, zone };
+  return { eden, at, settlements, improvement, road, owner };
 }
 
 function drawMap(
@@ -194,57 +189,23 @@ function drawMap(
   const hexes = [...m.eden.hexes].sort((a, b) => a.r - b.r || a.q - b.q);
   const selected = hexes.find((h) => h.feature === 'relay') ?? hexes[0]!;
   const hover = hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 2 && h.revealed && !h.feature);
-  const isRiver = (q: number, r: number) => m.at.get(hexKey(q, r))?.river === true;
-  for (const h of hexes) {
-    const { x, y } = hexToScreen(h.q, h.r);
-    const key = hexKey(h.q, h.r);
-    if (!h.revealed) {
-      draw(edenKeys.fog((h.q + h.r) & 1), x, y);
-      continue;
-    }
-    const sIdx = m.settlements.findIndex((s) => s.q === h.q && s.r === h.r);
-    const imp = m.improvement.get(key);
-    const carries = sIdx >= 0 || !!h.feature || (imp !== undefined && imp !== 'dig_site');
-    const site = carries || (h.river && h.terrain !== 'flats');
-    draw(
-      site ? edenKeys.site(h.terrain) : edenKeys.terrain(h.terrain, terrainVariant(h.q, h.r)),
-      x,
-      y,
-    );
-    const own = m.owner(h.q, h.r);
-    if (own >= 0) draw(edenKeys.borderFill, x, y);
-    if (m.zone.has(key)) draw(edenKeys.zoneFill, x, y);
-    if (h.river) {
-      const arms: number[] = [];
-      for (let d = 0; d < HEX_DIRS; d++) {
-        const n = HEX_DIRECTIONS[d]!;
-        if (isRiver(h.q + n.q, h.r + n.r)) arms.push(d);
-      }
-      if (arms.length === 1) arms.push((arms[0]! + 3) % 6);
-      for (const d of arms) draw(edenKeys.river(d), x, y);
-    }
-    if (m.road.has(key)) {
-      draw(edenKeys.roadHub, x, y);
-      for (let d = 0; d < HEX_DIRS; d++) {
-        const n = HEX_DIRECTIONS[d]!;
-        const nk = hexKey(h.q + n.q, h.r + n.r);
-        if (m.road.has(nk)) draw(edenKeys.road(d), x, y);
-      }
-    }
-    for (let d = 0; d < HEX_DIRS; d++) {
-      const n = HEX_DIRECTIONS[d]!;
-      const nq = h.q + n.q;
-      const nr = h.r + n.r;
-      if (own >= 0 && m.owner(nq, nr) !== own) draw(edenKeys.border(d), x, y);
-      if (m.zone.has(key) && !m.zone.has(hexKey(nq, nr))) draw(edenKeys.zone(d), x, y);
-    }
-    if (imp === 'mine' || h.feature === 'foundry') draw(edenKeys.pulse, x, y, 0.45);
-    if (sIdx >= 0) draw(edenKeys.settlement(m.settlements[sIdx]!.tier), x, y);
-    else if (h.feature && imp !== 'dig_site') draw(edenKeys.feature(h.feature as FeatureId), x, y);
-    else if (imp === 'construction') draw(edenKeys.construction, x, y);
-    else if (imp) draw(edenKeys.improvement(imp), x, y);
-    if (h === selected) draw(edenKeys.select, x, y);
-    if (h === hover) draw(edenKeys.hover, x, y);
+  // The scene's own composition: the lab only feeds it the sample map.
+  const building = new Set<string>();
+  const placed = m.eden.hexes.map((h): EdenHex => {
+    const imp = m.improvement.get(hexKey(h.q, h.r));
+    if (imp === 'construction') building.add(hexKey(h.q, h.r));
+    return imp && imp !== 'construction' ? { ...h, improvement: imp } : { ...h };
+  });
+  const plans = planMap({
+    hexes: placed,
+    settlements: m.settlements.map((s) => ({ q: s.q, r: s.r, radius: s.radius as 1 | 2 | 3 })),
+    building,
+    roads: m.road,
+  });
+  for (const plan of plans) {
+    for (const layer of plan.layers) draw(layer.key, plan.x, plan.y, layer.alpha);
+    if (plan.q === selected.q && plan.r === selected.r) draw(edenKeys.select, plan.x, plan.y);
+    if (plan.q === hover?.q && plan.r === hover?.r) draw(edenKeys.hover, plan.x, plan.y);
   }
   // The shuttle, inbound over the landing pad (or the landing hex).
   const padKey = [...m.improvement].find(([, v]) => v === 'landing_pad')?.[0];

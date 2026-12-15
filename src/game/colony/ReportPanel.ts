@@ -12,6 +12,7 @@ import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import { colonyKeys } from './art';
 import { HUD_DEPTH } from './ColonyHud';
 import { resourceName } from './colonyText';
+import { shuttleLines } from './reportText';
 import type { ReportModel } from './reportText';
 
 const DEPTH = HUD_DEPTH + 60;
@@ -80,6 +81,8 @@ export class ReportPanel {
   private readonly madeLabel: Phaser.GameObjects.Text;
   private readonly madeNone: Phaser.GameObjects.Text;
   private readonly head: Phaser.GameObjects.Text;
+  private readonly shuttleHead: Phaser.GameObjects.Text;
+  private readonly shuttleText: Phaser.GameObjects.Text;
   private readonly quiet: Phaser.GameObjects.Text;
   private readonly probe: Phaser.GameObjects.Text;
   private readonly dismiss: Button;
@@ -138,6 +141,8 @@ export class ReportPanel {
       .setOrigin(1, 0)
       .setDepth(DEPTH + 7);
     this.head = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(DEPTH + 7);
+    this.shuttleHead = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(DEPTH + 7);
+    this.shuttleText = makeText(scene, FONT_MONO, 12, COLORS.text).setDepth(DEPTH + 7);
     this.quiet = makeText(scene, FONT_MONO, 12, COLORS.textDim).setDepth(DEPTH + 5);
     this.probe = makeText(scene, FONT_DISPLAY, 17, COLORS.text).setVisible(false);
     this.dismiss = new Button(scene, 0, 0, {
@@ -241,6 +246,8 @@ export class ReportPanel {
       this.madeLabel,
       this.madeNone,
       this.head,
+      this.shuttleHead,
+      this.shuttleText,
       this.quiet,
       this.dismiss,
     ]) {
@@ -327,6 +334,19 @@ export class ReportPanel {
       t('colony.report.morale_value', model.morale),
     );
     y += 4;
+    const shuttle = model.shuttle;
+    this.shuttleHead.setVisible(shuttle !== null);
+    this.shuttleText.setVisible(shuttle !== null);
+    if (shuttle) {
+      this.shuttleHead.setText(t('colony.report.shuttle')).setPosition(PAD, y);
+      y += this.shuttleHead.height + 3;
+      this.shuttleText
+        .setText(shuttleLines(shuttle).join('\n'))
+        .setWordWrapWidth(inner)
+        .setLineSpacing(3)
+        .setPosition(PAD, y);
+      y += this.shuttleText.height + 8;
+    }
     this.head.setText(t('colony.report.timeline')).setPosition(PAD, y);
     y += this.head.height + 6;
     const headerH = y;
@@ -362,6 +382,8 @@ export class ReportPanel {
       this.madeLabel,
       this.madeNone,
       this.head,
+      this.shuttleHead,
+      this.shuttleText,
     ]) {
       o.setPosition(o.x + cardX, o.y + cardY);
     }

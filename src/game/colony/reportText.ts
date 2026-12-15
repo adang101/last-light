@@ -208,6 +208,19 @@ export interface ShuttleModel {
   people: string | null;
 }
 
+/** The shuttle block of the report, one line each: runs, what was shipped up, who travelled. */
+export function shuttleLines(shuttle: ShuttleModel): string[] {
+  const list = shuttle.delivered
+    .map((d) => t('colony.report.made', { amount: d.amount, resource: t(`resource.${d.id}.name`) }))
+    .join(', ');
+  const lines = [
+    shuttle.runs,
+    list ? t('colony.report.shuttle_delivered', { list }) : t('colony.report.shuttle_nothing'),
+  ];
+  if (shuttle.people) lines.push(shuttle.people);
+  return lines;
+}
+
 export interface ReportModel {
   /** "8h 12m". */
   away: string;

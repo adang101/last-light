@@ -81,7 +81,8 @@ export class HoloRect extends Phaser.GameObjects.Container {
     scene.add.existing(this);
     this.setSize(10, 10);
     if (swallow)
-      this.setInteractive(new Phaser.Geom.Rectangle(0, 0, 10, 10), Phaser.Geom.Rectangle.Contains);
+      // A container's hit area is measured from its centre (its display origin is half its size).
+      this.setInteractive(new Phaser.Geom.Rectangle(5, 5, 10, 10), Phaser.Geom.Rectangle.Contains);
   }
 
   setVariant(v: HoloVariant): this {
@@ -105,7 +106,7 @@ export class HoloRect extends Phaser.GameObjects.Container {
     }
     this.img.setDisplaySize(Math.max(8, Math.round(w)), Math.max(8, Math.round(h)));
     const hit = this.input?.hitArea as Phaser.Geom.Rectangle | undefined;
-    hit?.setTo(0, 0, w, h);
+    hit?.setTo(w / 2, h / 2, w, h);
     return this;
   }
 }
