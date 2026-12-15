@@ -2,14 +2,15 @@
  * What the war table draws for each hex (pure, no Phaser): the art contract's draw order turned into a list of
  * texture layers per hex. The Eden scene builds sprites from these plans and the art lab draws them to a
  * canvas, so the composition rules live in one place. Layers per hex, in order: terrain (or fog), fills
- * (owned, zone), river arms, road hub and arms, border and zone edges, pulse, mission overlays (intel, route arms,
- * target), model.
+ * (owned, zone), river arms, road hub and arms, border and zone edges, contested (M3d), pulse, mission overlays
+ * (intel, route arms, target), model. A Wall's model is edge-aware (`wallLayers`): segments on the edges where its
+ * settlement's land ends, round its watch post.
  */
 import type { EdenHex, ImprovementId, MissionKind } from '../../shared/colony/types';
 import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
 import { aegisZoneKeys } from '../../shared/eden/rules';
-import { HEX_DIRS, edenKeys, hexToScreen, terrainVariant } from './art';
+import { HEX_DIRS, edenKeys, hexToScreen, terrainVariant, wallLayers } from './art';
 import type { IntelOverlay, SettlementTier } from './art';
 
 /** Aegis zones surround a Foundry (bible: "Eden: the territory board"); the rules and the table share the radius. */
@@ -186,13 +187,19 @@ export function planMap(input: MapInput): HexPlan[] {
           if (roads.has(nk) || centres.has(nk)) add(edenKeys.road(d));
         }
       }
+      const open: number[] = [];
       for (let d = 0; d < HEX_DIRS; d++) {
         const n = HEX_DIRECTIONS[d]!;
         const nq = h.q + n.q;
         const nr = h.r + n.r;
-        if (own >= 0 && owner(nq, nr) !== own) add(edenKeys.border(d));
+        if (own >= 0 && owner(nq, nr) !== own) {
+          add(edenKeys.border(d));
+          open.push(d);
+        }
         if (inZone && !zone.has(hexKey(nq, nr))) add(edenKeys.zone(d));
       }
+      // Contested (M3d): the hazard overlay breathes like the pulse.
+      if (h.contested) add(edenKeys.contested(0), 1, true);
       if (h.improvement === 'mine' || (h.feature === 'foundry' && model !== null)) {
         add(edenKeys.pulse, PULSE_ALPHA, true);
       }
@@ -213,7 +220,8 @@ export function planMap(input: MapInput): HexPlan[] {
           target.attention ? MISSION_TINT.attention : MISSION_TINT.target,
         );
       }
-      if (model) add(model);
+      if (model === edenKeys.improvement('wall')) for (const k of wallLayers(open)) add(k);
+      else if (model) add(model);
     }
     const pips = h.revealed ? input.crew?.get(key) : undefined;
     const plan: HexPlan = {

@@ -15,9 +15,24 @@ import {
   type EdenArtSource,
   type EdenFrameName,
   type Frame,
+  type AlertTierGlyph,
+  type InterceptOutcome,
   type IntelOverlay,
   type PodMark,
 } from './art';
+import {
+  paintAegisLaunch,
+  paintAlertTier,
+  paintAttackWarning,
+  paintCardActorsFlat,
+  paintCardBackground,
+  paintCardOver,
+  paintCardUnder,
+  paintContested,
+  paintLockIcon,
+  paintRunOrderIcon,
+  paintUpgradeIcon,
+} from './aegisDecals';
 import {
   paintBackdrop,
   paintBorder,
@@ -40,7 +55,7 @@ import {
   paintRouteArm,
   paintTarget,
 } from './missionDecals';
-import type { MissionKind } from '../../shared/colony/types';
+import type { MissionKind, RunOrder, ShuttleUpgradeId } from '../../shared/colony/types';
 
 export interface EdenTextureSpec {
   key: string;
@@ -394,6 +409,164 @@ function drawSquad(g: Ctx, s: number): void {
   g.restore();
 }
 
+/** Flat Aegis drop pods coming down (SHUTTLE frame): pearl teardrops with red heat trails. */
+function drawAegisInbound(g: Ctx, s: number): void {
+  const f = FRAMES.shuttle;
+  g.save();
+  g.setTransform(s, 0, 0, s, 0, 0);
+  shadow(g, f, 14);
+  for (const [dx, y, k] of [
+    [0, 38, 1],
+    [-12, 24, 0.8],
+    [12, 18, 0.75],
+  ] as const) {
+    const x = f.anchor.x + dx;
+    const trail = g.createLinearGradient(0, y - 30 * k, 0, y);
+    trail.addColorStop(0, 'rgba(255,74,58,0)');
+    trail.addColorStop(1, 'rgba(255,74,58,0.7)');
+    g.fillStyle = trail;
+    g.fillRect(x - 3 * k, y - 30 * k, 6 * k, 30 * k);
+    g.fillStyle = rgb(0x9a84b4);
+    g.beginPath();
+    g.ellipse(x, y, 5 * k, 8 * k, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = rgb(0xff7a3a);
+    g.beginPath();
+    g.ellipse(x, y + 5 * k, 4 * k, 3 * k, 0, 0, Math.PI);
+    g.fill();
+    g.fillStyle = rgb(0x2fe0cc);
+    g.fillRect(x - 4 * k, y - 1, 8 * k, 1.5);
+  }
+  g.restore();
+}
+
+/** The flat Aegis strike force (MARKER frame): a red-rimmed disc, two opened pods, a hovering drone. */
+function drawAegisForce(g: Ctx, s: number): void {
+  const f = FRAMES.marker;
+  const { x: ax, y: ay } = f.anchor;
+  g.save();
+  g.setTransform(s, 0, 0, s, 0, 0);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(ax + 2, ay + 2, 21, 21 * SQUASH, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = rgb(0x1d1622);
+  g.strokeStyle = rgb(PALETTE.vael);
+  g.lineWidth = 2;
+  g.beginPath();
+  g.ellipse(ax, ay, 19, 19 * SQUASH, 0, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  for (const [dx, dy] of [
+    [-6, -2],
+    [7, 3],
+  ] as const) {
+    g.fillStyle = rgb(0x9a84b4);
+    for (const sx of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(ax + dx, ay + dy);
+      g.lineTo(ax + dx + sx * 7, ay + dy - 9);
+      g.lineTo(ax + dx + sx * 2, ay + dy - 2);
+      g.fill();
+    }
+    g.fillStyle = rgb(0x2fe0cc);
+    g.beginPath();
+    g.arc(ax + dx, ay + dy - 3, 2.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = rgb(0xc4b6d2);
+  g.beginPath();
+  g.ellipse(ax, ay - 34, 7, 3.5, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = rgb(0x2fe0cc);
+  g.beginPath();
+  g.arc(ax + 5, ay - 34, 1.8, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+/** A flat Wall piece: rampart blocks along edge `dir` (or every edge for the full ring), or the post. */
+function drawWall(g: Ctx, s: number, dirs: readonly number[], post: boolean): void {
+  const f = FRAMES.model;
+  g.save();
+  g.setTransform(s, 0, 0, s, 0, 0);
+  const A = HEX_R * 0.54 * 1.25;
+  const half = A * Math.tan(Math.PI / 6);
+  for (const d of dirs) {
+    const a = (-60 * d * Math.PI) / 180;
+    const [ux, uz] = [Math.cos(a), Math.sin(a)];
+    const [tx, tz] = [-uz, ux];
+    const p0 = at(f, ux * A - tx * half, uz * A - tz * half);
+    const p1 = at(f, ux * A + tx * half, uz * A + tz * half);
+    g.strokeStyle = rgb(0x5c5d58);
+    g.lineWidth = 7;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(p0[0], p0[1] + 2);
+    g.lineTo(p1[0], p1[1] + 2);
+    g.stroke();
+    g.strokeStyle = rgb(0x8d8f8a);
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(p0[0], p0[1] - 3);
+    g.lineTo(p1[0], p1[1] - 3);
+    g.stroke();
+    g.strokeStyle = rgb(0x8a7a58);
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(p0[0], p0[1] - 7);
+    g.lineTo(p1[0], p1[1] - 7);
+    g.stroke();
+  }
+  if (post) {
+    const { x: ax, y: ay } = f.anchor;
+    g.fillStyle = rgb(0x8a7a58);
+    g.beginPath();
+    g.ellipse(ax, ay, 11, 7, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = rgb(0x8b96a1);
+    g.fillRect(ax - 5, ay - 30, 1.5, 28);
+    g.fillRect(ax + 3.5, ay - 30, 1.5, 28);
+    block(g, ax - 7, ay - 28, 14, 8, 0x434c57, 0x535c66);
+    g.fillStyle = rgb(0xffb35a);
+    g.fillRect(ax - 3, ay - 33, 6, 2);
+  }
+  g.restore();
+}
+
+/** A flat Turret Nest: a sandbag ring, a pedestal and twin barrels to the front right. */
+function drawTurretNest(g: Ctx, s: number): void {
+  const f = FRAMES.model;
+  const { x: ax, y: ay } = f.anchor;
+  g.save();
+  g.setTransform(s, 0, 0, s, 0, 0);
+  shadow(g, f, 30);
+  g.strokeStyle = rgb(0x8a7a58);
+  g.lineWidth = 6;
+  g.beginPath();
+  g.ellipse(ax, ay, 26, 26 * SQUASH, 0, 0.3, Math.PI * 2 - 0.9);
+  g.stroke();
+  block(g, ax - 7, ay - 2, 14, 12, 0x2a3038, 0x5e6a58);
+  g.strokeStyle = rgb(0x2a3038);
+  g.lineWidth = 2.5;
+  for (const dy of [-2, 2]) {
+    g.beginPath();
+    g.moveTo(ax + 4, ay - 16 + dy);
+    g.lineTo(ax + 26, ay - 10 + dy);
+    g.stroke();
+  }
+  g.fillStyle = rgb(0xffb23e);
+  g.fillRect(ax + 14, ay - 24, 2.5, 2.5);
+  g.restore();
+}
+
+function drawCard(g: Ctx, s: number, outcome: InterceptOutcome): void {
+  paintCardBackground(g, s, outcome);
+  paintCardUnder(g, s, outcome);
+  paintCardActorsFlat(g, s, outcome);
+  paintCardOver(g, s, outcome);
+}
+
 /** Draw one texture onto a context with an identity transform, at `s` px per nominal px. */
 export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   const k = spec.key;
@@ -419,6 +592,21 @@ export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   if (k.startsWith('eden.intel.')) return paintIntel(g, s, k.slice(11) as IntelOverlay);
   if (k.startsWith('eden.route.')) return paintRouteArm(g, s, dir);
   if (k.startsWith('eden.pod.')) return paintPod(g, s, k.slice(9) as PodMark);
+  if (k === 'eden.wall.core') return drawWall(g, s, [], true);
+  if (k.startsWith('eden.wall.')) return drawWall(g, s, [dir], false);
+  if (k === 'eden.improvement.wall') return drawWall(g, s, [0, 1, 2, 3, 4], true);
+  if (k === 'eden.improvement.turret_nest') return drawTurretNest(g, s);
+  if (k.startsWith('eden.contested.')) return paintContested(g, s, dir);
+  if (k === 'eden.attack.warning') return paintAttackWarning(g, s);
+  if (k === 'eden.aegis.inbound') return drawAegisInbound(g, s);
+  if (k === 'eden.aegis.force') return drawAegisForce(g, s);
+  if (k === 'eden.aegis.launch') return paintAegisLaunch(g, s);
+  if (k.startsWith('eden.intercept.')) return drawCard(g, s, k.slice(15) as InterceptOutcome);
+  if (k.startsWith('eden.order.')) return paintRunOrderIcon(g, s, k.slice(11) as RunOrder);
+  if (k.startsWith('eden.upgrade.')) return paintUpgradeIcon(g, s, k.slice(13) as ShuttleUpgradeId);
+  if (k === 'eden.icon.lock') return paintLockIcon(g, s);
+  if (k.startsWith('eden.alert.'))
+    return paintAlertTier(g, s, Number(k.slice(11)) as AlertTierGlyph);
   return drawModel(g, s, k);
 }
 

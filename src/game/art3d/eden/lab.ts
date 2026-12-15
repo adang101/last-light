@@ -4,8 +4,11 @@
  *                                              fitted to a vw x vh view (default: the window), with a
  *                                              sample mission of each kind (squad, dropship, routes,
  *                                              targets, intel, a battle beacon)
- *  eden=sheet[&only=terrain|model|decal|marker|glyph|missions]  every texture as a contact sheet
- *                                              (`missions`: only the war-table mission pieces)
+ *  eden=sheet[&only=terrain|model|decal|marker|glyph|card|icon|missions|aegis]  every texture as a
+ *                                              contact sheet (`missions`: the war-table mission pieces;
+ *                                              `aegis`: the M3d pieces). The map also shows the Aegis's
+ *                                              answer: Walls, a Turret Nest, a Contested hex, an inbound
+ *                                              counterattack and a landed strike force.
  *  eden=load                                   run the real art source on a throw-away Phaser scene
  * `scale` is the bake scale (default edenScale(devicePixelRatio)), `zoom` multiplies the map's fit.
  */
@@ -20,6 +23,7 @@ import type {
 } from '../../../shared/colony/types';
 import { PALETTE } from '../../ui/theme';
 import {
+  AEGIS_INK,
   FRAMES,
   HOSTILE_FEATURES,
   edenKeys,
@@ -37,6 +41,9 @@ import { EdenMats } from './mats';
 type Baked = Map<string, HTMLCanvasElement>;
 /** The war-table mission pieces (`only=missions`). */
 const MISSION_KEY = /^eden\.(squad|dropship|target|intel|route|beacon|pod)\b/;
+/** The Aegis's answer (`only=aegis`). */
+const AEGIS_KEY =
+  /^eden\.(wall|contested|attack|aegis|intercept|order|upgrade|icon|alert|improvement\.(wall|turret_nest))\b/;
 const frameOf = new Map(edenTextures().map((t) => [t.key, t.frame]));
 
 async function bake3d(
@@ -120,6 +127,10 @@ function sampleMap(seed: number, fogOn: boolean) {
   give((h) => h.terrain === 'mountains', 'sensor_mast');
   give((h) => h.terrain !== 'mountains' && h.terrain !== 'ash', 'landing_pad');
   give((h) => h.terrain === 'canyon', 'construction');
+  // The Aegis answers (M3d): a Turret Nest inside, two Walls on the edge of the Landfall's land.
+  give((h) => hexDistance(h, { q: 0, r: 0 }) === 1 && h.terrain !== 'ash', 'turret_nest');
+  give((h) => hexDistance(h, { q: 0, r: 0 }) === 2 && h.r >= 1 && h.terrain !== 'ash', 'wall');
+  give((h) => hexDistance(h, { q: 0, r: 0 }) === 2 && h.r <= -1 && h.terrain !== 'ash', 'wall');
   const ruin = eden.hexes.find((h) => h.feature === 'ruin');
   if (ruin) improvement.set(hexKey(ruin.q, ruin.r), 'dig_site');
   // A road from landing towards the outpost.
@@ -328,6 +339,17 @@ function drawMap(
     if (imp === 'construction') building.add(hexKey(h.q, h.r));
     return imp && imp !== 'construction' ? { ...h, improvement: imp } : { ...h };
   });
+  // A Contested hex on the Landfall's rim, away from the walls.
+  const contested = placed.find(
+    (h) =>
+      hexDistance(h, { q: 0, r: 0 }) === 2 &&
+      !h.improvement &&
+      !h.feature &&
+      h.revealed &&
+      !building.has(hexKey(h.q, h.r)) &&
+      m.owner(h.q, h.r) === 0,
+  );
+  if (contested) contested.contested = { left: 120, force: 6 };
   const plans = planMap({
     hexes: placed,
     settlements: m.settlements.map((s, i) => ({
@@ -357,7 +379,39 @@ function drawMap(
       put(b.q, b.r, edenKeys.route((d + 3) % 6), PALETTE.squad);
     }
   for (const mi of ms) put(mi.target.q, mi.target.r, edenKeys.target(mi.kind), mi.tint);
-  const isModel = (k: string) => /^eden\.(feature|improvement|settlement|construction)/.test(k);
+  // The Aegis's answer: a counterattack inbound from the nearest Foundry on the outpost's land, with its
+  // strike lane, and a landed force on the Landfall's rim (awaiting battle).
+  const foundry = hexes
+    .filter((h) => h.feature === 'foundry' && h.revealed)
+    .sort((a, b) => hexDistance(a, { q: 0, r: 0 }) - hexDistance(b, { q: 0, r: 0 }))[0];
+  const out = m.settlements[1];
+  const strikeAt = out
+    ? hexes.find((h) => hexDistance(h, out) === 1 && h.revealed && !h.feature)
+    : undefined;
+  if (foundry && strikeAt) {
+    const lane = pathTo(m.at, foundry, strikeAt);
+    for (let i = 0; i + 1 < lane.length; i++) {
+      const a = lane[i]!;
+      const b = lane[i + 1]!;
+      const d = HEX_DIRECTIONS.findIndex((x) => x.q === b.q - a.q && x.r === b.r - a.r);
+      put(a.q, a.r, edenKeys.route(d), AEGIS_INK.strike);
+      put(b.q, b.r, edenKeys.route((d + 3) % 6), AEGIS_INK.strike);
+    }
+  }
+  const landed = placed
+    .filter(
+      (h) =>
+        hexDistance(h, { q: 0, r: 0 }) >= 1 &&
+        hexDistance(h, { q: 0, r: 0 }) <= 2 &&
+        h !== contested &&
+        !h.improvement &&
+        !h.feature &&
+        h.revealed &&
+        !m.road.has(hexKey(h.q, h.r)),
+    )
+    .sort((a, b) => b.r - a.r || a.q - b.q)[0];
+  const isModel = (k: string) =>
+    /^eden\.(feature|improvement|settlement|construction|wall)/.test(k);
   for (const plan of plans) {
     const extra = over.get(hexKey(plan.q, plan.r)) ?? [];
     let done = false;
@@ -392,6 +446,18 @@ function drawMap(
         y: o.y + (t.y - o.y) * mi.flying,
       });
     }
+  }
+  if (foundry && strikeAt) {
+    const fp = hexToScreen(foundry.q, foundry.r);
+    markers.push({ key: edenKeys.aegisLaunch, x: fp.x, y: fp.y + 0.01 });
+    const t = hexToScreen(strikeAt.q, strikeAt.r);
+    markers.push({ key: edenKeys.attackWarning, x: t.x, y: t.y });
+    markers.push({ key: edenKeys.aegisInbound, x: t.x, y: t.y + 0.02 });
+  }
+  if (landed) {
+    const t = hexToScreen(landed.q, landed.r);
+    markers.push({ key: edenKeys.battleBeacon, x: t.x, y: t.y });
+    markers.push({ key: edenKeys.aegisForce, x: t.x - 22, y: t.y + 10 });
   }
   markers.sort((a, b) => a.y - b.y);
   for (const mk of markers) draw(mk.key, mk.x, mk.y);
@@ -452,10 +518,11 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
   const flat = params.get('art') === '2d';
   const onlyParam = params.get('only');
   const missions = onlyParam === 'missions';
-  const only = missions ? null : (onlyParam as EdenFrameName | null);
+  const aegis = onlyParam === 'aegis';
+  const only = missions || aegis ? null : (onlyParam as EdenFrameName | null);
   const want = (fr: EdenFrameName) =>
     mode === 'map' ||
-    (missions ? fr !== 'tile' && fr !== 'backdrop' : !only || fr === only) ||
+    (missions || aegis ? fr !== 'tile' && fr !== 'backdrop' : !only || fr === only) ||
     (only === 'model' && fr === 'shuttle');
   let imgs: Baked;
   let info: Record<string, unknown>;
@@ -471,7 +538,9 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
       jobs: r.perJob.length,
       gpuMs: r.perJob
         .filter(([w]) =>
-          /^(terrain|feature|improvement|settlement|construction|shuttle|squad|dropship)/.test(w),
+          /^(terrain|feature|improvement|settlement|construction|shuttle|squad|dropship|wall|aegis|intercept)/.test(
+            w,
+          ),
         )
         .reduce((a, [, t]) => a + t, 0),
       slowest: r.perJob.sort((a, b) => b[1] - a[1]).slice(0, 6),
@@ -496,6 +565,7 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
       .filter((t) => !only || t.frame === only || (only === 'model' && t.frame === 'shuttle'))
       .filter((t) => t.frame !== 'backdrop' || only === 'backdrop')
       .filter((t) => !missions || MISSION_KEY.test(t.key))
+      .filter((t) => !aegis || AEGIS_KEY.test(t.key))
       .map((t) => t.key);
     result = sheet(imgs, keys, Number(params.get('width') ?? 1800));
   }
