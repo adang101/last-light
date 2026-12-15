@@ -330,7 +330,9 @@ export function colonistRows(state: ColonyState, colonistId: string): Row[] | nu
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `\u2212${Math.abs(n)}`);
 
 const missionHex = (state: ColonyState, id: string): string =>
-  state.missions.find((m) => m.id === id)?.hex ?? '?';
+  state.missions.find((m) => m.id === id)?.hex ??
+  state.aegis.attacks.find((a) => a.id === id)?.hex ??
+  '?';
 
 /** One line for a colony event (the report in M2e is built from the same events). */
 export function eventText(e: ColonyEvent, state: ColonyState): string {
@@ -411,6 +413,36 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
             )
             .join(', ') || t('colony.event.shuttle_empty'),
       });
+    case 'alert_changed':
+      return t('colony.event.alert_changed', { tier: e.to, value: e.footprint });
+    case 'counterattack_warning':
+      return t('colony.event.counterattack_warning', {
+        hex: e.hex,
+        minutes: Math.max(0, e.landAt - e.minute),
+      });
+    case 'counterattack_resolved':
+      return t(`colony.event.counterattack_resolved.${e.result}`, {
+        hex: e.hex,
+        injured: e.injured.length,
+        dead: e.dead.length,
+      });
+    case 'hex_contest_ended':
+      return t(`colony.event.hex_contest_ended.${e.held ? 'held' : 'lost'}`, { hex: e.hex });
+    case 'settlement_lost':
+      return t('colony.event.settlement_lost', {
+        settlement: e.hex,
+        count: e.colonists,
+      });
+    case 'shuttle_intercepted':
+      return t(`colony.event.shuttle_intercepted.${e.outcome}`, {
+        amount: Math.round(e.cargoLost * 100),
+        injured: e.injured.length,
+        dead: e.dead.length,
+      });
+    case 'shuttle_grounded':
+      return t('colony.event.shuttle_grounded');
+    case 'shuttle_rebuilt':
+      return t('colony.event.shuttle_rebuilt');
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

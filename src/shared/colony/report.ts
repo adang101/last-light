@@ -65,7 +65,42 @@ export type ReportEntry =
       dead: number;
       injured: number;
       loot: Partial<Record<ResourceId, number>>;
-    };
+    }
+  /** The Aegis Alert changed tier (M3d). */
+  | { kind: 'alert'; minute: number; from: number; to: number; footprint: number }
+  /** A counterattack was over: held, or the hex left Contested (it can be left to the countdown). */
+  | {
+      kind: 'counterattack';
+      minute: number;
+      hex: string;
+      tier: number;
+      result: 'held' | 'contested';
+      how: 'auto' | 'hand' | 'left';
+      injured: number;
+      dead: number;
+    }
+  /** A Contested hex came out of its countdown: held again or lost with its improvement. */
+  | { kind: 'contest_ended'; minute: number; hex: string; settlementId: string; held: boolean }
+  /** A settlement's centre fell; its colonists are back aboard. */
+  | {
+      kind: 'settlement_lost';
+      minute: number;
+      settlementId: string;
+      hex: string;
+      colonists: number;
+    }
+  /** A shuttle run met the Aegis drones. `cargoLost` is a share, 0 to 1. */
+  | {
+      kind: 'intercepted';
+      minute: number;
+      outcome: 'evaded' | 'damaged' | 'shot_down';
+      cargoLost: number;
+      injured: number;
+      dead: number;
+    }
+  /** The shuttle was lost, and the new one's ready minute. */
+  | { kind: 'shuttle_grounded'; minute: number }
+  | { kind: 'shuttle_rebuilt'; minute: number; readyAt: number };
 
 /** Everything the shuttle did while away. */
 export interface ShuttleSummary {
@@ -311,6 +346,63 @@ export function buildColonyReport(
       }
       case 'mission_launched':
       case 'mission_contact':
+        break;
+      case 'alert_changed':
+        entries.push({
+          kind: 'alert',
+          minute: e.minute,
+          from: e.from,
+          to: e.to,
+          footprint: e.footprint,
+        });
+        break;
+      case 'counterattack_resolved':
+        entries.push({
+          kind: 'counterattack',
+          minute: e.minute,
+          hex: e.hex,
+          tier: e.tier,
+          result: e.result,
+          how: e.how,
+          injured: e.injured.length,
+          dead: e.dead.length,
+        });
+        break;
+      case 'hex_contest_ended':
+        entries.push({
+          kind: 'contest_ended',
+          minute: e.minute,
+          hex: e.hex,
+          settlementId: e.settlementId,
+          held: e.held,
+        });
+        break;
+      case 'settlement_lost':
+        entries.push({
+          kind: 'settlement_lost',
+          minute: e.minute,
+          settlementId: e.settlementId,
+          hex: e.hex,
+          colonists: e.colonists,
+        });
+        break;
+      case 'shuttle_intercepted':
+        entries.push({
+          kind: 'intercepted',
+          minute: e.minute,
+          outcome: e.outcome,
+          cargoLost: e.cargoLost,
+          injured: e.injured.length,
+          dead: e.dead.length,
+        });
+        break;
+      case 'shuttle_grounded':
+        entries.push({ kind: 'shuttle_grounded', minute: e.minute });
+        break;
+      case 'shuttle_rebuilt':
+        entries.push({ kind: 'shuttle_rebuilt', minute: e.minute, readyAt: e.readyAt });
+        break;
+      case 'counterattack_warning':
         break;
       case 'shuttle_run':
         shuttle.runs++;

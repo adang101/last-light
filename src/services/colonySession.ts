@@ -7,6 +7,7 @@ import { ServerClock } from '../game/colony/clock';
 import {
   MAX_BATCH,
   deserializeColony,
+  markSeen,
   migrateColony,
   minuteOf,
   reconcile,
@@ -252,8 +253,13 @@ export class ColonySession {
       const mine = current();
       const minute = Math.max(mine.minute, this.clock.nowMinute());
       const theirs = reconcile(migrateColony(last.state), this.outbox, minute);
-      if (serializeColony(theirs) !== serializeColony(simulate(mine, minute).state))
-        adopted = theirs;
+      const predicted = simulate(mine, minute).state;
+      // Where the player was last seen is the server's own mark (every sync sets it): it never makes a difference.
+      const same = (a: ColonyState, b: ColonyState): boolean =>
+        serializeColony({ ...a, aegis: { ...a.aegis, lastSeen: 0 } }) ===
+        serializeColony({ ...b, aegis: { ...b.aegis, lastSeen: 0 } });
+      if (!same(theirs, predicted)) adopted = theirs;
+      else markSeen(mine, minute); // the sync is the player being here: the local prediction stays online
     }
     return { attempted: true, offline: this.offline, adopted, rejected };
   }

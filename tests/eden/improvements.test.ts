@@ -37,6 +37,8 @@ describe('improvement catalog', () => {
       'landing_pad',
       'sensor_mast',
       'dig_site',
+      'turret_nest',
+      'wall',
     ]);
     expect(row('farm')).toEqual([80, 60]);
     expect(row('mine')).toEqual([120, 90]);
@@ -45,13 +47,17 @@ describe('improvement catalog', () => {
     expect(row('landing_pad')).toEqual([200, 180]);
     expect(row('sensor_mast')).toEqual([120, 90]);
     expect(row('dig_site')).toEqual([100, 60]);
+    expect(row('turret_nest')).toEqual([150, 120]);
+    expect(row('wall')).toEqual([60, 45]);
   });
 
-  it('crews of 2 for Farms, Mines and Dig Sites only, in that default priority', () => {
+  it('crews of 2 for Farms, Mines, Dig Sites and Turret Nests only, in that default priority', () => {
     for (const d of IMPROVEMENTS) {
-      expect(d.crew, d.id).toBe(['farm', 'mine', 'dig_site'].includes(d.id) ? 2 : undefined);
+      expect(d.crew, d.id).toBe(
+        ['farm', 'mine', 'dig_site', 'turret_nest'].includes(d.id) ? 2 : undefined,
+      );
     }
-    expect(CREWED_IMPROVEMENTS).toEqual(['farm', 'mine', 'dig_site']);
+    expect(CREWED_IMPROVEMENTS).toEqual(['farm', 'mine', 'dig_site', 'turret_nest']);
   });
 });
 

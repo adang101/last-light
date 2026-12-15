@@ -9,7 +9,11 @@
  * crew (2 colonists living there for each), and send more colonists down first. Cheap Roads fill the time a
  * crew is on its way.
  */
-import { CREWED_IMPROVEMENTS, IMPROVEMENT_IDS } from '../../src/data/eden/improvements';
+import {
+  CREWED_IMPROVEMENTS,
+  IMPROVEMENT_IDS,
+  getImprovementDef,
+} from '../../src/data/eden/improvements';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import { createColony } from '../../src/shared/colony/state';
@@ -166,6 +170,40 @@ function parseKey(key: string): { q: number; r: number } {
   return { q, r };
 }
 
+/** Soldiers the player keeps at the Landfall Base (M3d: the tips teach garrisoning before the first strike). */
+export const GARRISON_SOLDIERS = 2;
+
+/**
+ * The Aegis answers: once the base has a crew, enlist a couple of idle hands as soldiers and station them there, and
+ * answer any warning with Auto (the Defend, Auto and Leave strip). Uses only the public colony API.
+ */
+function garrison(s: ColonyState, id: string, minute: number, log: PlayerLog): ColonyState {
+  const landed = settlementPops(s.colonists).get(id) ?? 0;
+  if (landed >= 4) {
+    const posted = s.colonists.filter((c) => c.soldier?.active && c.soldier.stationedAt === id);
+    if (posted.length < GARRISON_SOLDIERS) {
+      const free = s.colonists.filter(
+        (c) =>
+          c.settlementId === null &&
+          !s.eden.shuttle.down.includes(c.id) &&
+          !c.soldier?.active &&
+          !c.building &&
+          c.roomId === null,
+      );
+      for (const c of free.slice(0, GARRISON_SOLDIERS - posted.length)) {
+        s = act(s, { type: 'enlist', colonistId: c.id, classId: 'rifleman' }, minute, log);
+        s = act(s, { type: 'station', settlementId: id, soldierIds: [c.id] }, minute, log);
+      }
+    }
+  }
+  for (const a of s.aegis.attacks) {
+    if (a.status === 'warning') {
+      s = act(s, { type: 'respond', attackId: a.id, response: 'auto' }, minute, log);
+    }
+  }
+  return s;
+}
+
 /**
  * One visit to Eden (the ship's own chores are done by the caller): found the base, send colonists, start the
  * next build. Returns the state after it.
@@ -207,6 +245,8 @@ export function landfallEdenSession(
     }
   }
 
+  s = garrison(s, base.id, minute, log);
+
   // Build: one job at a time, and nothing the crew could not staff.
   if (base.job || landed < 1) return s;
   const canCrew = landed >= 2 * (crewables + 1);
@@ -223,6 +263,8 @@ export function landfallEdenSession(
   else if (canCrew)
     want = (farms <= mines ? pick('farm') : undefined) ?? pick('mine') ?? pick('farm');
   // Not enough hands (or nothing suited): a Road on the edge costs 20 and still claims a hex.
+  // The wallet is thin after a lost shuttle (300 Alloys): a Road still claims a hex while the Alloys come back.
+  if (want && getImprovementDef(want.id).cost > s.resources.alloys) want = undefined;
   want ??= pick('road') ?? pick('landing_pad');
   if (!want) return s;
   const before = s;
@@ -261,7 +303,9 @@ export function runLandfall(
 
   const advance = (to: number): void => {
     while (s.minute < to) {
-      s = simulate(s, Math.min(to, s.minute + SAMPLE_STEP)).state;
+      const step = simulate(s, Math.min(to, s.minute + SAMPLE_STEP));
+      s = step.state;
+      log.events.push(...step.events); // what happened while the player was away (the Aegis's answers too)
       const p = sample(s);
       if (p.hungry) minutesHungry += SAMPLE_STEP;
       if (p.shipHungry) minutesShipHungry += SAMPLE_STEP;
@@ -278,8 +322,10 @@ export function runLandfall(
         end = minute;
         break;
       }
-      s = newPlayerSession(s, minute, log, rng); // the ship's chores
-      s = landfallEdenSession(s, s.minute, log, built);
+      // The tip: collect the trays, pay for Eden first (a new shuttle can cost 300 Alloys), then the ship's chores.
+      s = act(s, { type: 'collectAll' }, minute, log);
+      s = landfallEdenSession(s, minute, log, built);
+      s = newPlayerSession(s, minute, log, rng);
       advance(s.minute);
       heldAfter.push(home(s)?.held.length ?? 0);
     }

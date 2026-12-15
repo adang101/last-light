@@ -73,7 +73,18 @@ function checkValid(seed: number, eden: EdenState): void {
   // Fog: only the landing hex and its neighbours start revealed.
   for (const h of hexes) expect(h.revealed, who).toBe(hexDistance(h, landing) <= 1);
   expect(eden.settlements).toEqual([]);
-  expect(eden.shuttle).toEqual({ nextRun: nextShuttleRun(0), down: [], bound: {}, up: [] });
+  expect(eden.shuttle).toEqual({
+    nextRun: nextShuttleRun(0),
+    down: [],
+    bound: {},
+    up: [],
+    order: 'standard',
+    chaffNext: false,
+    flyAt: null,
+    readyAt: 0,
+    destroyed: false,
+    upgrades: [],
+  });
 }
 
 describe('Eden map generation', () => {

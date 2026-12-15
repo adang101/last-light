@@ -27,6 +27,20 @@ export function nextShuttleRun(minute: number): number {
   return (Math.floor(minute / SHUTTLE_PERIOD_MINUTES) + 1) * SHUTTLE_PERIOD_MINUTES;
 }
 
+/**
+ * The minute the shuttle will next fly, as of `minute`: a damaged shuttle's late run, else the next regular run at or
+ * after the minute the shuttle is ready again (repairs and rebuilds hold the regular runs back).
+ */
+export function nextRunOf(
+  shuttle: { flyAt?: number | null; readyAt?: number },
+  minute: number,
+): number {
+  if (shuttle.flyAt != null) return shuttle.flyAt;
+  const next = nextShuttleRun(minute);
+  const ready = shuttle.readyAt ?? 0;
+  return ready > next ? Math.ceil(ready / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES : next;
+}
+
 /** The region's hex coordinates: radius 3 plus three hexes in the middle of one side of the next ring. */
 function regionOf(rng: Rng): Axial[] {
   const cells = range(LANDING, MAP_RADIUS);
@@ -99,6 +113,17 @@ export function generateEden(seed: number, minute: number): EdenState {
     hexes,
     landing: hexKey(0, 0),
     settlements: [],
-    shuttle: { nextRun: nextShuttleRun(minute), down: [], bound: {}, up: [] },
+    shuttle: {
+      nextRun: nextShuttleRun(minute),
+      down: [],
+      bound: {},
+      up: [],
+      order: 'standard',
+      chaffNext: false,
+      flyAt: null,
+      readyAt: 0,
+      destroyed: false,
+      upgrades: [],
+    },
   };
 }

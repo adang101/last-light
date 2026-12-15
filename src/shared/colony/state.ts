@@ -7,11 +7,12 @@ import {
   START_ROOMS,
 } from '../../data/colony/balance';
 import { generateEden } from '../eden/generate';
+import { newAegis } from '../aegis/schedule';
 import { Rng } from '../rng';
 import { autoAssignColonists } from './autoassign';
 import { generateColonists } from './colonists';
 import { migrateColony } from './migrate';
-import type { ColonyState, Colonist, EdenState, Mission, Room } from './types';
+import type { AegisState, Attack, ColonyState, Colonist, EdenState, Mission, Room } from './types';
 
 export const MINUTES_PER_DAY = 1440;
 
@@ -49,6 +50,7 @@ export function createColony(seed: number, minute: number): ColonyState {
     eden: generateEden(seed, minute), // its own generator: `rng` above is never used for the map
     missions: [],
     intel: {},
+    aegis: newAegis(seed, minute),
   };
   autoAssignColonists(state); // the starting rooms are staffed from minute 0
   return state;
@@ -74,13 +76,29 @@ function cloneMission(m: Mission): Mission {
   return out;
 }
 
+function cloneAegis(a: AegisState): AegisState {
+  return {
+    ...a,
+    attacks: a.attacks.map((x) => {
+      const out: Attack = { ...x, soldierIds: [...x.soldierIds] };
+      if (x.pendingResult) {
+        out.pendingResult = {
+          ...x.pendingResult,
+          soldiers: x.pendingResult.soldiers.map((e) => ({ ...e })),
+        };
+      }
+      return out;
+    }),
+  };
+}
+
 function cloneRoom(r: Room): Room {
   return r.construction ? { ...r, construction: { ...r.construction } } : { ...r };
 }
 
 function cloneEden(e: EdenState): EdenState {
   return {
-    hexes: e.hexes.map((h) => ({ ...h })),
+    hexes: e.hexes.map((h) => (h.contested ? { ...h, contested: { ...h.contested } } : { ...h })),
     landing: e.landing,
     settlements: e.settlements.map((st) => {
       const copy = {
@@ -94,10 +112,11 @@ function cloneEden(e: EdenState): EdenState {
       return copy;
     }),
     shuttle: {
-      nextRun: e.shuttle.nextRun,
+      ...e.shuttle,
       down: [...e.shuttle.down],
       bound: { ...e.shuttle.bound },
       up: [...e.shuttle.up],
+      upgrades: [...e.shuttle.upgrades],
     },
   };
 }
@@ -112,6 +131,7 @@ export function cloneState(s: ColonyState): ColonyState {
     eden: cloneEden(s.eden),
     missions: s.missions.map(cloneMission),
     intel: { ...s.intel },
+    aegis: cloneAegis(s.aegis),
   };
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;

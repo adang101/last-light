@@ -7,6 +7,8 @@ import { COLONY_VERSION } from '../../data/colony/balance';
 import { CLASSES } from '../../data/classes';
 import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
+import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../data/eden/shuttle';
+import { markSeen } from '../aegis/online';
 import { MAX_REPORT_HP, MAX_REPORT_KILLS, MISSION_KINDS } from '../missions/actions';
 import { applyAction } from './actions';
 import { migrateColony } from './migrate';
@@ -81,6 +83,11 @@ const ACTION_TYPES = new Set([
   'launchMission',
   'openBattle',
   'reportBattle',
+  'station',
+  'relieve',
+  'respond',
+  'runOrder',
+  'upgradeShuttle',
 ]);
 
 /** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */
@@ -162,6 +169,22 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return isStringList(a.colonistIds);
     case 'cancelShuttle':
       return isString(a.colonistId);
+    case 'station':
+      return isString(a.settlementId) && isStringList(a.soldierIds);
+    case 'relieve':
+      return isStringList(a.soldierIds);
+    case 'respond':
+      return (
+        isString(a.attackId) &&
+        (a.response === 'defend' || a.response === 'auto' || a.response === 'leave')
+      );
+    case 'runOrder':
+      return isOwn(RUN_ORDERS, a.order);
+    case 'upgradeShuttle':
+      return (
+        typeof a.upgrade === 'string' &&
+        (SHUTTLE_UPGRADE_IDS as readonly string[]).includes(a.upgrade)
+      );
     default:
       return true;
   }
@@ -259,7 +282,7 @@ export function processSync(
       }
     }
   }
-  state = simulate(state, serverMinute).state;
+  state = markSeen(simulate(state, serverMinute).state, serverMinute); // a sync is the player being here
   const out: ColonyRow = {
     state: serializeColony(state),
     minute: state.minute,

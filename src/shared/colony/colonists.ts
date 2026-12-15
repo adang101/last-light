@@ -126,12 +126,15 @@ export function colonistName(c: Colonist, t: (key: string) => string): string {
  */
 export function isAboard(
   state: { eden: { shuttle: { down: readonly string[] } } },
-  c: Pick<Colonist, 'id' | 'settlementId'> & { soldier?: Pick<SoldierRecord, 'missionId'> },
+  c: Pick<Colonist, 'id' | 'settlementId'> & {
+    soldier?: Pick<SoldierRecord, 'missionId'> & { stationedAt?: string | null };
+  },
 ): boolean {
   return (
     c.settlementId === null &&
     !state.eden.shuttle.down.includes(c.id) &&
-    (c.soldier?.missionId ?? null) === null
+    (c.soldier?.missionId ?? null) === null &&
+    (c.soldier?.stationedAt ?? null) === null
   );
 }
 
@@ -142,7 +145,7 @@ export function isAboard(
 export function isCrew(
   state: { eden: { shuttle: { down: readonly string[] } } },
   c: Pick<Colonist, 'id' | 'settlementId'> & {
-    soldier?: Pick<SoldierRecord, 'missionId' | 'active'>;
+    soldier?: Pick<SoldierRecord, 'missionId' | 'active'> & { stationedAt?: string | null };
   },
 ): boolean {
   return isAboard(state, c) && !c.soldier?.active;
