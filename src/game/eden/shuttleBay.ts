@@ -5,6 +5,7 @@
  */
 import { REBUILD_ALLOYS, REBUILD_MINUTES, SHUTTLE_UPGRADES } from '../../data/eden/shuttle';
 import { t } from '../../i18n';
+import type { MessageVars } from '../../i18n';
 import type { ColonyState } from '../../shared/colony';
 import type { Row } from '../colony/colonyText';
 import { spanText } from '../squads/squadText';
@@ -20,6 +21,14 @@ export function upgradeLock(id: (typeof SHUTTLE_UPGRADES)[number]['id']): string
   if (def.unlock === 'research') return t('ui.eden.bay.locked_research');
   if ((def.salvage ?? 0) > 0) return t('ui.eden.bay.locked_salvage', { salvage: def.salvage });
   return null;
+}
+
+/** A rebuild the player cannot pay says how far short they are ("Need 300 Alloys; you have 120."), not a generic refusal. */
+function rebuildShortfall(state: ColonyState): { reasonKey?: string; reasonVars?: MessageVars } {
+  const have = Math.floor(state.resources.alloys);
+  return have < REBUILD_ALLOYS
+    ? { reasonKey: 'ui.eden.bay.rebuild_short', reasonVars: { alloys: REBUILD_ALLOYS, have } }
+    : {};
 }
 
 export function shuttleBayModel(state: ColonyState, minute: number): SheetModel {
@@ -54,6 +63,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       vars: { alloys: REBUILD_ALLOYS },
       primary: true,
       ...availability(state, action, minute),
+      ...rebuildShortfall(state),
       command: { kind: 'dispatch', action },
     });
   }

@@ -13,6 +13,8 @@ export interface PeopleUiApi {
   openRoomList(colonistId: string): void;
   openWorkerList(roomId: string): void;
   openRoster(): void;
+  /** The Send crew list of a room with an incident (M3e). */
+  openCrewList(roomId: string): void;
 }
 
 let ui: PeopleUiApi | null = null;
@@ -92,4 +94,9 @@ export function roomPeopleActions(host: ColonyUiHost, roomId: string): PanelActi
       onClick: () => ui?.openWorkerList(roomId),
     },
   ];
+}
+
+/** Open the Send crew list through the bound people UI (nothing when the scene has none). */
+export function openCrewList(roomId: string): void {
+  ui?.openCrewList(roomId);
 }

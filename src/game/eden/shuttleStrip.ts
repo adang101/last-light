@@ -83,6 +83,8 @@ export interface StripModel {
   last: string | null;
   /** The shuttle's own state: repairs under way, or shot down and waiting for a rebuild. Null when it is well. */
   status: string | null;
+  /** The shuttle is shot down: the Bay button asks for the rebuild. */
+  grounded: boolean;
   /** "Interception chance 20%. Alert 10%, passengers +5." */
   odds: string;
   /** The chosen order cannot be paid: the run flies Standard. */
@@ -182,6 +184,7 @@ export function stripModel(state: ColonyState, nowMs: number, last: ShuttleRun |
       : t('ui.eden.shuttle.line', { countdown, manifest }),
     due: seconds === 0 && !shuttle.destroyed,
     status,
+    grounded: shuttle.destroyed,
     odds: t('ui.eden.shuttle.odds', { chance: odds.chance, parts: oddsParts(odds) }),
     orderShort: short
       ? t('ui.eden.shuttle.order_short', { order: t(`ui.eden.order.${shuttle.order}`) })

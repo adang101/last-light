@@ -37,6 +37,7 @@ import { settlementName } from './reportText';
 import { storyVars } from './storyText';
 import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
+import { REPAIR_MINUTES } from '../../data/vault/balance';
 
 export type RowKind = 'title' | 'sub' | 'head' | 'text' | 'dim' | 'kv' | 'bar' | 'warn' | 'card';
 
@@ -48,6 +49,8 @@ export interface RowArt {
   key: string;
   dim?: boolean;
   lock?: boolean;
+  /** A speaker's portrait: drawn 64 x 72 at the left instead of the 32 px icon (story cards). */
+  large?: boolean;
 }
 
 /** One line of the detail panel. `kv` has a left label and a right value; `bar` a fill fraction. */
@@ -71,6 +74,7 @@ export const whole = (n: number): number => Math.floor(n + 1e-9);
 /** Minutes a construction takes in total, for the progress bar. */
 export function constructionTotal(room: Room): number {
   if (room.construction?.kind === 'upgrade') return UPGRADE_MINUTES;
+  if (room.construction?.kind === 'repair') return REPAIR_MINUTES;
   return BUILD_MINUTES_BY_CELLS[Math.min(3, Math.max(1, room.cells)) - 1] as number;
 }
 
@@ -127,7 +131,11 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
   ];
 
   const con = room.construction;
-  if (con) {
+  if (con?.kind === 'repair') {
+    // the repair's bar and words are the incident rows' (a Wrecked room under repair); only the builder is named here
+    const builder = state.colonists.find((c) => c.id === con.builderId);
+    if (builder) rows.push({ kind: 'kv', text: t('ui.colony.builder'), value: fullName(builder) });
+  } else if (con) {
     rows.push({
       kind: 'head',
       text: t(con.kind === 'upgrade' ? 'ui.colony.state_upgrading' : 'ui.colony.state_building'),

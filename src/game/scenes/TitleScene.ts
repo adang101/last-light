@@ -12,6 +12,7 @@ import { isBattleArtReady, prepareBattleArt } from '../battle/battleArt';
 import { DEMO_SLOT, seedMissionDemo } from '../battle/missionDemo';
 import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
+import { endingSeen } from '../story/storyMemory';
 import { BACKEND_KEY } from './BootScene';
 import { getArt } from '../art/provider';
 import { renderTitleArt } from '../art/titleArt';
@@ -34,6 +35,7 @@ export class TitleScene extends Phaser.Scene {
   private picker?: SlotPicker;
   private startButton!: Button;
   private continueButton!: Button;
+  private endingButton!: Button;
   private motionButton!: Button;
   private langButtons = new Map<Locale, Button>();
   private savedBattle: BattleState | null = null;
@@ -100,6 +102,14 @@ export class TitleScene extends Phaser.Scene {
       },
     });
     this.continueButton.setVisible(false);
+    this.endingButton = new Button(this, 0, 0, {
+      labelKey: 'ui.story.replay_ending',
+      fontSize: 16,
+      minWidth: 200,
+      minHeight: 44,
+      onClick: () => this.scene.start('Ending', { from: 'Title', slot: getLastSlot() ?? 0 }),
+    });
+    this.endingButton.setVisible(endingSeen());
     this.motionButton = new Button(this, 0, 0, {
       labelKey: getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off',
       fontSize: 15,
@@ -204,6 +214,7 @@ export class TitleScene extends Phaser.Scene {
     this.coloniesButton.refresh();
     this.startButton.refresh();
     this.continueButton.refresh();
+    this.endingButton.refresh();
     this.motionButton
       .setLabel(getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off')
       .setActive(getReduceMotion());
@@ -272,8 +283,10 @@ export class TitleScene extends Phaser.Scene {
     this.startButton.setPosition(pair ? cx + 108 : cx, skirmishY);
     this.continueButton.setPosition(cx, skirmishY + 58);
     const lastY = hasContinue ? skirmishY + 58 : skirmishY;
-    this.status.setPosition(cx, lastY + 40);
-    this.motionButton.setPosition(cx, lastY + 68);
+    const endY = this.endingButton.visible ? lastY + 52 : lastY;
+    this.endingButton.setPosition(cx, endY);
+    this.status.setPosition(cx, endY + 40);
+    this.motionButton.setPosition(cx, endY + 68);
 
     const rowY = hasArt ? this.motionButton.y + 76 : Math.max(h * 0.89, this.motionButton.y + 70);
     this.languageLabel.setPosition(cx, rowY - 32);

@@ -98,14 +98,36 @@ export function planActors(
 ): Map<string, ActorPlan> {
   const rooms = new Map(state.rooms.map((r) => [r.id, r]));
   const homes = assignIdleHomes(state, prevIdleHomes);
+  // M3e: crew sent to an incident stand in the struck room and work at it.
+  const answering = new Map(state.vault.responders.map((r) => [r.id, r.roomId]));
   const out = new Map<string, ActorPlan>();
   // Colonists on Eden or queued in the Shuttle Bay are not aboard: no plan, so no actor.
-  for (const c of state.colonists) if (isAboard(state, c)) out.set(c.id, planOne(c, rooms, homes));
+  for (const c of state.colonists) {
+    if (isAboard(state, c)) out.set(c.id, planOne(c, rooms, homes, answering.get(c.id)));
+  }
   return out;
 }
 
-function planOne(c: Colonist, rooms: Map<string, Room>, homes: Map<string, string>): ActorPlan {
+function planOne(
+  c: Colonist,
+  rooms: Map<string, Room>,
+  homes: Map<string, string>,
+  answering?: string,
+): ActorPlan {
   const depth = unit(c.id, 1);
+  const struck = answering !== undefined ? rooms.get(answering) : undefined;
+  if (struck && c.roomId === null) {
+    const { x0, x1 } = rangeIn(struck);
+    return {
+      roomId: struck.id,
+      layer: struck.layer,
+      x0,
+      x1,
+      depth,
+      active: true,
+      wander: true,
+    };
+  }
   const room = c.roomId ? rooms.get(c.roomId) : undefined;
   if (room && c.building) {
     // A builder stands at the scaffold, spread along it by id.

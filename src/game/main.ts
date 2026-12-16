@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getLocale, isLocale, onLocaleChange, setLocale, t } from '../i18n';
 import { BattleScene } from './battle/BattleScene';
 import { ColonyScene } from './colony/ColonyScene';
+import { EndingScene } from './story/EndingScene';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { DPR } from './ui/display';
@@ -56,7 +57,7 @@ async function start(): Promise<void> {
       zoom: 1 / DPR,
     },
     input: { activePointers: 2 },
-    scene: [BootScene, TitleScene, BattleScene, ColonyScene],
+    scene: [BootScene, TitleScene, BattleScene, ColonyScene, EndingScene],
   });
   const fit = () => {
     const s = cssSize();

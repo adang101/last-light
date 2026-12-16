@@ -272,6 +272,15 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     }
   }
 
+  private cloaked = false;
+
+  /** A cloaked unit that is in sight shows faint and teal (it is a shimmer, not a body). */
+  setCloaked(on: boolean): void {
+    if (this.cloaked === on) return;
+    this.cloaked = on;
+    this.redraw();
+  }
+
   redraw(): void {
     const downed = this.status === 'downed';
     if (this.art.baked) {
@@ -283,6 +292,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       // A downed body lies on its side: centre it on the tile marker instead of pivoting about the feet.
       this.figure.x = downed ? -HEAD_TOP[this.kind] * 0.45 : 0;
     }
+    if (this.cloaked) this.figure.setAlpha(0.55).setTint(PALETTE.vaelTeal);
+    else this.figure.clearTint();
     this.glow.setVisible(this.team === 'enemy' && this.status === 'active');
     this.bubble.setVisible(this.maxShield > 0 && this.shield > 0 && this.status === 'active');
     this.drawStatus();

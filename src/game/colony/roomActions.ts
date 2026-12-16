@@ -11,7 +11,8 @@ import { trayResource } from '../../shared/colony/core';
 import { pickBuilder, validMoveSpots } from './buildPlan';
 import { resourceName, whole } from './colonyText';
 import type { ColonyUiHost, PanelAction } from './interaction';
-import { roomPeopleActions } from './peopleActions';
+import { incidentActions } from './incidentModel';
+import { openCrewList, roomPeopleActions } from './peopleActions';
 
 /** How long the second tap on Demolish stays valid. */
 export const DEMOLISH_CONFIRM_MS = 3000;
@@ -57,6 +58,18 @@ export function roomPanelActions(
   if (!room) return [];
   const def = getRoomDef(room.type);
   const out: PanelAction[] = [];
+  // M3e: Send crew and Repair come first on a struck room; Overclock is the last of the room's own buttons
+  const incident = incidentActions(
+    {
+      state,
+      dispatch: (a) => host.dispatch(a),
+      openCrewList,
+    },
+    room,
+    state.minute,
+  );
+  const overclock = incident.filter((a) => a.id === 'overclock');
+  out.push(...incident.filter((a) => a.id !== 'overclock'));
 
   const resource = trayResource(def);
   if (resource && !room.construction && Math.floor(room.tray + 1e-9) >= 1) {
@@ -126,7 +139,7 @@ export function roomPanelActions(
     });
   }
 
-  return [...out, ...roomPeopleActions(host, roomId)];
+  return [...out, ...overclock, ...roomPeopleActions(host, roomId)];
 }
 
 /** The cost line of a build, for the menu and tests. */

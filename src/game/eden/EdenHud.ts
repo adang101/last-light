@@ -190,7 +190,9 @@ export class ShuttleStrip {
   }
 
   private setOrders(model: StripModel): void {
-    this.bay.name.setText(t('ui.eden.shuttle.bay'));
+    this.bay.name.setText(
+      t(model.grounded ? 'ui.eden.shuttle.bay_rebuild' : 'ui.eden.shuttle.bay'),
+    );
     model.orders.forEach((o, i) => {
       const b = this.buttons[i]!;
       b.id = o.id;

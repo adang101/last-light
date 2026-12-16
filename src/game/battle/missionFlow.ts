@@ -14,7 +14,7 @@ import { DPR, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY } from '../ui/theme';
 import { prepareBattleArt } from './battleArt';
 import type { SavedBattle } from './battleSave';
-import { BATTLE_CLASS, buildMissionMap } from './missionBattle';
+import { BATTLE_CLASS, buildMissionMap, holdNight } from './missionBattle';
 import { prepareMission, type MissionHost } from './missionHandoff';
 import type { MissionBattleStart } from './BattleScene';
 
@@ -60,7 +60,7 @@ export async function startMissionBattle(
   // Let the cover paint before the map is generated and the art baked.
   await new Promise((r) => setTimeout(r, 40));
   if (!current()) return { ok: false, cancelled: true };
-  const map = buildMissionMap(spec);
+  const map = buildMissionMap(spec, holdNight(host.state(), spec));
   await prepareBattleArt({
     scene,
     map,

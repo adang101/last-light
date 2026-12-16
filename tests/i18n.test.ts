@@ -148,6 +148,11 @@ describe('i18n', () => {
       crewed: 1,
       built: 1,
       free: 1,
+      rate: 1,
+      risk: 1,
+      text: 'Text',
+      detail: 'Detail',
+      done: 1,
       s: 1,
       // colony view
       cap: 1,

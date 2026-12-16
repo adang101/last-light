@@ -16,6 +16,7 @@ import {
   type ReachableTile,
   type TileType,
 } from '../../shared/battle';
+import { isConcealed } from '../../shared/battle/visibility';
 import { drawFogRange, renderSkyVignette } from '../art/envArt';
 import { chunkCentre, type GroundChunkSet } from '../art/chunks';
 import { getArt, groundChunks } from '../art/provider';
@@ -577,7 +578,20 @@ export class IsoRenderer {
   // ---------------------------------------------------------------- units
 
   /** Move sprites to their engine positions, refresh stats, and apply fog to enemies. */
+  /** Sprites for units that joined mid-battle (Kel-Vas's Motes), so the next sync finds them. */
+  addMissingSprites(state: BattleState): void {
+    for (const u of state.units) {
+      if (this.sprites.has(u.id)) continue;
+      const s = new UnitSprite(this.scene, u);
+      s.animate = !this.reduceMotion;
+      this.world.add(s);
+      this.world.add(s.overlay);
+      this.sprites.set(u.id, s);
+    }
+  }
+
   syncUnits(state: BattleState, visible: boolean[][]): void {
+    this.addMissingSprites(state);
     for (const u of state.units) {
       const s = this.sprites.get(u.id);
       if (!s) continue;
@@ -585,9 +599,12 @@ export class IsoRenderer {
       s.gy = u.pos.y + 0.5;
       s.gz = standHeight(state.grid.tiles[u.pos.y]?.[u.pos.x] ?? 'open');
       s.syncFrom(u);
-      const seen = visible[u.pos.y]?.[u.pos.x] ?? false;
+      // a cloaked boss is hidden beyond the cloak's sight range, and shimmers faintly teal inside it
+      const hidden = isConcealed(state, u);
+      const seen = (visible[u.pos.y]?.[u.pos.x] ?? false) && !hidden;
       s.setVisible(isOnBoard(u) && (u.team === 'player' || seen));
       s.setAlpha(1);
+      s.setCloaked(u.cloaked === true && !hidden);
     }
     this.placeAll();
   }

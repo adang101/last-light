@@ -42,6 +42,7 @@ import {
   setupCamera,
   viewSize,
 } from '../ui/display';
+import { NightFx } from '../story/NightFx';
 import { Ambience } from './Ambience';
 import { TargetReadout } from './TargetReadout';
 import {
@@ -58,6 +59,7 @@ import { afterActionModel } from './afterAction';
 import {
   battleResultFrom,
   buildMissionBattle,
+  holdNight,
   buildMissionMap,
   debriefOf,
   enemyNameKey,
@@ -148,6 +150,7 @@ export class BattleScene extends Phaser.Scene {
   private startData: BattleSceneData = {};
   /** Mission battles: the intel marks, the first state (kills are counted by replaying from it) and the report. */
   private mission: MissionBattleStart | null = null;
+  private night: NightFx | null = null;
   private marks: IntelMarks | null = null;
   private initial: BattleState | null = null;
   private debriefPanel!: AfterActionPanel;
@@ -164,6 +167,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   init(data: BattleSceneData): void {
+    this.night = null;
     this.startData = data ?? {};
     this.mission = this.startData.mission ?? null;
     this.marks = null;
@@ -201,7 +205,8 @@ export class BattleScene extends Phaser.Scene {
       this.startData.seed ??
       (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
     const mission = this.mission;
-    const map = mission ? buildMissionMap(mission.context.spec) : getBattleMap();
+    const night = !!mission && holdNight(mission.colony, mission.context.spec);
+    const map = mission ? buildMissionMap(mission.context.spec, night) : getBattleMap();
     // A save from another map (the default skirmish vs a generated one) cannot be resumed here.
     const savedState = mission ? mission.saved : this.startData.saved;
     const saved = savedState?.mapId === map.id ? savedState : undefined;
@@ -256,6 +261,7 @@ export class BattleScene extends Phaser.Scene {
     });
     this.hud.setLogOpen(this.logOpen);
     this.hud.setInteractEnabled(!!interactPoi(this.state));
+    if (night && NightFx.available(this)) this.night = new NightFx(this, getReduceMotion());
     this.iso.build(this.state, this.visible);
     this.layout();
     this.bindInput();
@@ -310,6 +316,7 @@ export class BattleScene extends Phaser.Scene {
     const area = this.hud.layout(w, h);
     this.iso.setBackdrop(w, h);
     this.ambience.resize(w, h);
+    this.night?.layout(w, h);
     this.zone.setPosition(0, 0).setSize(w, h);
     this.zone.input?.hitArea.setTo(0, 0, w, h);
     this.iso.setArea(area.x, area.y, area.w, area.h);
@@ -443,6 +450,7 @@ export class BattleScene extends Phaser.Scene {
   update(time: number): void {
     this.iso.update(time);
     this.ambience.update(time);
+    this.night?.update(time);
     this.sampleQuality(time);
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);

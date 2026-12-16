@@ -52,7 +52,13 @@ import {
   toggleSoldier,
 } from '../squads/briefingModel';
 import type { Draft } from '../squads/briefingModel';
-import { markerAt, missionMarkers, missionOverlays } from '../squads/missionLayers';
+import {
+  markerAt,
+  missionMarkers,
+  missionOverlays,
+  storyMarkers,
+  storySiteModels,
+} from '../squads/missionLayers';
 import type { MarkerSprite } from '../squads/missionLayers';
 import { missionSheetModel } from '../squads/missionSheet';
 import { MAX_SQUAD } from '../../data/missions/balance';
@@ -254,6 +260,7 @@ export class EdenView {
       routes: overlays.routes,
       targets: overlays.targets,
       lanes: strikeLanes(s),
+      story: storySiteModels(s),
     });
     this.known = new Set(this.plans.map((p) => p.key));
     const centres = new Map(
@@ -568,6 +575,7 @@ export class EdenView {
       vars: a.vars,
       enabled: a.enabled,
       reasonKey: a.reasonKey,
+      reasonVars: a.reasonVars,
       primary: a.primary,
       danger: a.danger,
       onClick: () => this.run(a),
@@ -1101,6 +1109,7 @@ export class EdenView {
     const still = getReduceMotion();
     const minute = this.host.nowMs() / 60_000;
     this.markers = [
+      ...storyMarkers(this.host.state),
       ...(this.host.state.missions.length ? missionMarkers(this.host.state, minute) : []),
       ...(this.host.state.aegis.attacks.length ? strikeMarkers(this.host.state, minute) : []),
     ];
@@ -1111,7 +1120,7 @@ export class EdenView {
       if (!img) {
         img = this.makeImage(m.key);
         this.markerImgs.set(m.id, img);
-        (m.kind === 'beacon' || m.kind === 'warn'
+        (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'story'
           ? this.beaconLayer
           : m.kind === 'squad' || m.kind === 'force'
             ? this.squadLayer
@@ -1125,7 +1134,9 @@ export class EdenView {
       const pulse =
         (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'launch') && !still
           ? 0.8 + 0.2 * Math.sin((time / 700) * Math.PI * 2)
-          : 1;
+          : m.kind === 'story' && !still
+            ? 0.8 + 0.2 * Math.sin((time / 900) * Math.PI * 2)
+            : 1;
       img.setPosition(m.x, m.y + bob).setAlpha(m.alpha * pulse);
     }
     for (const [id, img] of this.markerImgs) {

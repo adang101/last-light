@@ -1,6 +1,12 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { onLocaleChange } from '../../i18n';
+import { stageBossBattle } from './devStory';
+import { StoryUi } from '../story/StoryUi';
+import type { StoryHost } from '../story/StoryUi';
+import { storyArt } from '../story/artSource';
+import { storyMemory } from '../story/storyMemory';
+import { topStoryNews } from '../story/storyNews';
 import { DIG_MINUTES_PER_LAYER, GRID_WIDTH, MAX_LAYERS } from '../../data/colony/balance';
 import { hash2 } from '../art/draw';
 import { type Backend, createBackend } from '../../services/backend';
@@ -70,6 +76,9 @@ import { chooseColonyArt, loadColonyArt } from './artSource';
 import { createColonyClock } from './clock';
 import type { ColonyClock } from './clock';
 import { planActors } from './colonyActors';
+import { IncidentFx } from './IncidentFx';
+import { crewCandidates, sendCrewBlock } from './incidentModel';
+import { roomSheetRows } from './roomSheet';
 import type { ActorPlan } from './colonyActors';
 import { COMMUTE_WALK_SPEED, LiftCar, commuteMode, planCommute } from './commute';
 import type { Spot, Step } from './commute';
@@ -83,7 +92,6 @@ import {
   eventText,
   fullName,
   roomName,
-  roomRows,
   topBarModel,
 } from './colonyText';
 import {
@@ -275,6 +283,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private layerAmbient!: Phaser.GameObjects.Container;
   private layerActors!: Phaser.GameObjects.Container;
   private layerFx!: Phaser.GameObjects.Container;
+  /** M3e: incident fx under the colonists (fire, Wrecked) and over them (markers, badges, the lance); the Vigil in the sky. */
+  private layerIncUnder!: Phaser.GameObjects.Container;
+  private layerIncOver!: Phaser.GameObjects.Container;
+  private layerSky!: Phaser.GameObjects.Container;
+  private incidentFx!: IncidentFx;
+  private story!: StoryUi;
   private cellImages: Phaser.GameObjects.Image[][] = [];
   private cellKeys: string[][] = [];
   private roomViews = new Map<string, RoomView>();
@@ -492,11 +506,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (!this.alive || run !== this.run) return;
       }
     }
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('storyBoss') === '1') {
+      this.state = stageBossBattle(this.state);
+    }
     // ?colonySpeed (dev) is a throwaway run on its own clock; otherwise the server clock rules.
     this.clock = this.speed > 1 ? setup.clock : this.session.clock;
     const webgl = this.game.renderer.type === Phaser.WEBGL;
     const source = await chooseColonyArt({ webgl, search: location.search });
     await loadColonyArt(this, DPR, source);
+    await storyArt.load(this, DPR);
     this.makeUiTextures();
     if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();
@@ -506,6 +524,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.bindInput();
     this.ready = true;
     this.sync(true);
+    // a new colony tells its story; an existing one is a sandbox and never sees it
+    if (this.state.campaign.mode === 'unstarted') this.dispatch({ type: 'beginStory' });
     this.layout();
     this.frameColony();
     this.applyView();
@@ -521,6 +541,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.report.refreshText();
       this.eden?.refreshText();
       this.squads.refreshText();
+      this.story.refreshText();
       this.sync(false);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
@@ -691,6 +712,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private onShutdown(): void {
     this.alive = false;
     this.people?.destroy();
+    this.story?.destroy();
     document.removeEventListener('visibilitychange', this.hiddenHandler);
     window.removeEventListener('pagehide', this.hiddenHandler);
     this.scale.off('resize', this.layout, this);
@@ -772,12 +794,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layerAmbient = this.add.container(0, 0);
     this.layerActors = this.add.container(0, 0);
     this.layerFx = this.add.container(0, 0);
+    this.layerIncUnder = this.add.container(0, 0);
+    this.layerIncOver = this.add.container(0, 0);
+    this.layerSky = this.add.container(0, 0);
     this.world.add([
       this.layerBg,
       this.layerRooms,
+      this.layerIncUnder,
       this.layerAmbient,
       this.layerActors,
       this.layerFx,
+      this.layerIncOver,
     ]);
     const bg = this.add
       .image(0, 0, colonyKeys.backdrop)
@@ -787,7 +814,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       .image(0, layerTop(0) + CELL_H, colonyKeys.liftHead)
       .setOrigin(0, 1)
       .setDisplaySize(LIFT_W, LIFT_HEAD_H);
-    this.layerBg.add([bg, head]);
+    this.layerBg.add([bg, this.layerSky, head]);
     // rock under the deepest layer, across the whole width
     const floorTop = layerTop(MAX_LAYERS) + CELL_H;
     for (let x = 0, i = 0; x < WORLD_W; x += CELL_W, i++) {
@@ -883,6 +910,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layerFx.add([this.fx, this.signG, this.digLabel]);
     this.layerAmbient.add(this.ambientG);
     this.layerActors.add(this.ring);
+    this.incidentFx = new IncidentFx(this, this.layerIncUnder, this.layerIncOver, this.layerSky, {
+      actorAt: (id) => {
+        const a = this.actors.get(id);
+        return a ? { x: a.x, y: a.y } : null;
+      },
+    });
   }
 
   /** Cell texture: the surface strip, an open (excavated) cell, or one of the rock variants. */
@@ -1331,6 +1364,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
       this.onMissionEvents(result.events, before);
       this.onAegisEvents(result.events, before);
+      this.onStoryEvents(result.events);
+      this.incidentFx.onEvents(result.events, this.state, this.time.now);
     }
     this.missionUi.refreshLive();
     this.fileReport();
@@ -1363,6 +1398,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.sync(false);
     this.onMissionEvents(res.events, before);
     this.onAegisEvents(res.events, before);
+    this.onStoryEvents(res.events);
+    this.incidentFx.onEvents(res.events, this.state, this.time.now);
     return res.ok ? null : (res.error as ColonyErrorKey);
   }
 
@@ -1461,6 +1498,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.syncCells();
     this.syncRooms();
     this.syncActors();
+    this.incidentFx.sync(this.state, this.state.minute);
     this.drawFx();
   }
 
@@ -1521,6 +1559,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       changed: () => this.layoutBars(),
     });
     this.squads = new SquadsView(this, this.squadsHost());
+    this.story = new StoryUi(
+      this,
+      this.storyHost(),
+      storyMemory(this.slot, this.speed > 1 ? null : localStorage),
+    );
     this.tipCard = new TipCard(
       this,
       () => this.tips.dismiss(this.time.now),
@@ -1554,6 +1597,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private refreshTips(evaluate: boolean): void {
     if (!this.ready || !this.tipCard) return;
     const busy =
+      this.story.isOpen ||
+      this.story.cardOpen ||
+      this.state.campaign.phase === 'prologue' || // the prologue is a clock: no tips over the struck rooms
       this.report.isOpen ||
       this.people.isOpen ||
       this.buildMenu.open ||
@@ -1593,7 +1639,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       return;
     }
     const rows =
-      sel.kind === 'room' ? roomRows(this.state, sel.id) : colonistRows(this.state, sel.id);
+      sel.kind === 'room'
+        ? roomSheetRows(this.state, sel.id, this.state.minute)
+        : colonistRows(this.state, sel.id);
     if (!rows) {
       this.selection = null;
       this.panel.hide();
@@ -1654,6 +1702,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.paintBackdrop();
     if (this.tab === 'colony') this.updatePanelRows();
     this.layoutBars();
+    this.story.relayout();
   }
 
   // --- M3c: the mission banner, the result toast and the Squads tab -----------------------------------------
@@ -1739,6 +1788,49 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (news.open && !this.anySheetOpen()) this.missionUi.openAfter();
   }
 
+  /** The story's news (an objective met, a story mission won, a wave, the night) as a toast. */
+  private onStoryEvents(events: readonly ColonyEvent[]): void {
+    const news = topStoryNews(events);
+    if (news) this.missionUi.announce(news, this.time.now);
+  }
+
+  /** What the story screens need from this scene. */
+  private storyHost(): StoryHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
+    const scene = this;
+    return {
+      get state() {
+        return scene.state;
+      },
+      minute: () => Math.max(scene.state.minute, scene.clock.nowMinute()),
+      dispatch: (action) => scene.dispatch(action),
+      frame: () =>
+        scene.tab === 'colony'
+          ? scene.viewport
+          : scene.tab === 'map'
+            ? (scene.eden?.viewport ?? null)
+            : null,
+      place: () => {
+        const { w, h } = viewSize(scene);
+        return {
+          mode: scene.panelMode(),
+          screenW: w,
+          screenH: h,
+          top: scene.topBar.height,
+          bottom: TAB_H,
+        };
+      },
+      closeOthers: () => scene.closeOtherSheets(),
+      busy: () => scene.starting || !scene.ready,
+      openEnding: () => {
+        void scene
+          .flush()
+          .finally(() => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }));
+      },
+      changed: () => scene.layoutBars(),
+    };
+  }
+
   /** Go to a mission: the Map tab, with its sheet open. */
   openMission(missionId: string): void {
     if (!this.ready) return;
@@ -1768,7 +1860,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Any sheet, list or mode the after-action sheet would cover (or be covered by). */
   private anySheetOpen(): boolean {
-    return this.missionUi.afterOpen || this.otherSheetKey() !== '';
+    return this.missionUi.afterOpen || this.otherSheetKey() !== '' || this.story.isOpen;
   }
 
   /**
@@ -1801,8 +1893,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     sheet: { x: number; y: number; w: number; h: number } | null;
     overlay: boolean;
   } {
-    const sheet =
-      this.tab === 'colony'
+    const sheet = this.story.sheetRect
+      ? this.story.sheetRect
+      : this.tab === 'colony'
         ? this.panel.visible
           ? { ...this.panel.rect }
           : null
@@ -1810,6 +1903,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           ? (this.eden?.sheetBox() ?? null)
           : this.squads.sheetBox();
     const overlay =
+      this.story.cardOpen ||
       this.report.isOpen ||
       this.people.isOpen ||
       this.buildMenu.open ||
@@ -1833,6 +1927,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const key = this.otherSheetKey();
     if (key === this.sheetKey) return;
     this.sheetKey = key;
+    if (key !== '' && this.story.isOpen) this.story.close();
     if (key !== '' && this.missionUi.afterOpen) {
       this.missionUi.closeAfter();
       this.layoutBars();
@@ -1970,11 +2065,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
    */
   private closeColonyUi(): boolean {
     const open =
+      this.story.isOpen ||
       this.report.isOpen ||
       this.people.isOpen ||
       this.selection !== null ||
       this.mode.kind !== 'browse' ||
       this.buildMenu.open;
+    if (this.story.isOpen) this.story.close();
     if (this.report.isOpen) this.report.close();
     this.closeOverlays();
     return open;
@@ -2016,6 +2113,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const v = this.view;
     const vp = this.viewport;
     this.world.setScale(v.zoom).setPosition(vp.x - v.scrollX * v.zoom, vp.y - v.scrollY * v.zoom);
+    this.incidentFx?.setZoom(v.zoom);
     const mini = v.zoom < PIPS_MIN_ZOOM;
     if (mini !== this.signsMini) {
       this.signsMini = mini;
@@ -2032,6 +2130,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       >;
       kb.on('keydown', (e: KeyboardEvent) => {
         if (this.starting) return; // a battle is being built: nothing may leave the colony under it
+        if (e.code === 'Escape' && this.story.escape()) return;
         if (e.code === 'Escape' && this.missionUi.afterOpen) {
           this.missionUi.closeAfter();
           return;
@@ -2233,10 +2332,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const room = this.roomAtScreen(pos.x, pos.y);
     const id = cur.id;
     this.cancelCarry();
-    if (room) this.people.assign(id, room.id);
+    if (room) this.dropCrew(id, room);
     this.dragStart = null;
     this.dragging = false;
     return true;
+  }
+
+  /** A colonist dropped on a room: a room with an incident takes them as a responder, any other as a worker. */
+  private dropCrew(colonistId: string, room: Room): void {
+    if (this.state.vault.incidents.some((i) => i.roomId === room.id)) {
+      this.people.sendCrew(room.id, [colonistId]);
+      return;
+    }
+    this.people.assign(colonistId, room.id);
   }
 
   private cancelCarry(): void {
@@ -2262,11 +2370,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!room) return;
     const def = getRoomDef(room.type);
     const staffed = this.state.colonists.filter((c) => c.roomId === room.id && !c.building).length;
-    const ok =
-      !room.construction &&
-      takesCrew(def) &&
-      (staffed < slotsOf(def, room.cells) ||
-        this.state.colonists.find((c) => c.id === cur.id)?.roomId === room.id);
+    const struck = this.state.vault.incidents.some((i) => i.roomId === room.id);
+    const ok = struck
+      ? sendCrewBlock(this.state, room.id, this.state.minute) === undefined &&
+        crewCandidates(this.state, room.id, this.state.minute).some((c) => c.id === cur.id)
+      : !room.construction &&
+        takesCrew(def) &&
+        (staffed < slotsOf(def, room.cells) ||
+          this.state.colonists.find((c) => c.id === cur.id)?.roomId === room.id);
     const r = roomRect(room);
     this.ring
       .lineStyle(4, ok ? COLORS.amber : COLORS.danger, 1)
@@ -2540,7 +2651,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (m.kind === 'assign') {
       const room = this.roomAtScreen(sx, sy);
       this.setMode({ kind: 'browse' });
-      if (room) this.dispatch({ type: 'assign', colonistId: m.colonistId, roomId: room.id });
+      if (room) this.dropCrew(m.colonistId, room);
       this.select({ kind: 'colonist', id: m.colonistId });
       return;
     }
@@ -2641,6 +2752,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const dt = Math.min(delta, 100);
     this.missionUi.update(time);
     this.watchSheets();
+    this.story.update();
     if (this.tab === 'map') {
       this.eden?.update(time);
       this.placeEventLine(time);
@@ -2655,6 +2767,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateActors(dt, time);
     this.updateTrays(time);
     this.updateAmbient(time);
+    this.incidentFx.update(time);
     this.refreshTips(false);
     this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
   }
@@ -2854,6 +2967,27 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       openRoster() {
         scene.people.openRoster();
       },
+      /** Dev only: change a copy of the colony and show it (to stage a story moment, never saved at speed 1 beyond the next sync). */
+      patch(fn: (s: ColonyState) => void) {
+        const next = structuredClone(scene.state);
+        fn(next);
+        scene.state = next;
+        scene.sync(false);
+      },
+      /** Dev only: what the incident art and the story chips show. */
+      fx: () => scene.incidentFx.debug(),
+      story: () => scene.story.debug(),
+      openStory(kind: 'wren' | 'event' | 'wake' | 'hold') {
+        scene.story.open(
+          kind === 'wake'
+            ? { kind: 'wake', pick: null }
+            : kind === 'hold'
+              ? { kind: 'hold', step: { kind: 'menu' } }
+              : { kind },
+        );
+      },
+      endStory: () => scene.story.escape(),
+      openEnding: () => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }),
       pickList() {
         return scene.people.isOpen ? scene.people.list.labels() : null;
       },

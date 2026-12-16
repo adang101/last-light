@@ -14,6 +14,7 @@ import { MAPGEN_REGISTRY } from '../../data/mapgen';
 import { MISSIONS } from '../../data/mapgen/missions';
 import { POD_TEMPLATES } from '../../data/mapgen/podTemplates';
 import { CLASSES, ENEMIES } from '../../data';
+import { BOSS_UNITS } from '../../data/enemies';
 import type { Pod as GarrisonPod } from '../../data/missions/garrison';
 import type { BattleResult, BattleSoldierResult, SoldierRecord } from '../../shared/colony';
 import type { ClassId, RankId } from '../../shared/types';
@@ -38,7 +39,8 @@ import { generateMapReport } from '../../shared/mapgen/generate';
 import { missionStage } from '../../shared/mapgen/mission';
 import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
-import { applyAction as applyColonyAction } from '../../shared/colony';
+import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
+import { LANDFALL_NIGHT } from '../story/art';
 import { defenseMinMinutes } from '../../shared/aegis';
 import { DEFENSE_OPEN_MAX_MINUTES } from '../../data/aegis/balance';
 import type { ColonyState } from '../../shared/colony';
@@ -86,7 +88,7 @@ const MIN_LZ_DIST = 14;
 
 let mapCache: { key: string; map: MapDef } | null = null;
 
-const mapKey = (spec: BattleSpec): string =>
+const mapKey = (spec: BattleSpec, night: boolean): string =>
   [
     spec.battleSeed,
     spec.biome,
@@ -95,15 +97,20 @@ const mapKey = (spec: BattleSpec): string =>
     spec.mapSize.height,
     spec.pods.map((p) => p.join('.')).join('|'),
     spec.defense ? `${spec.defense.turrets}/${spec.defense.walls}` : '',
+    night ? 'night' : '',
   ].join(':');
+
+/** Hold the Landfall's fights are at night: a hand-played defense while the night runs (M3e). */
+export const holdNight = (state: ColonyState, spec: BattleSpec): boolean =>
+  spec.kind === 'defense' && holdView(state)?.status === 'running';
 
 /**
  * The map of a mission battle: the generator's map for the battle seed, the hex's biome and the mission type at
  * the spec's size, with the garrison's pods (as battle enemies) put on the generator's pod positions. The same
  * spec always gives the same map. The result is cached (one entry), as the scene asks for it twice.
  */
-export function buildMissionMap(spec: BattleSpec): MapDef {
-  const key = mapKey(spec);
+export function buildMissionMap(spec: BattleSpec, night = false): MapDef {
+  const key = mapKey(spec, night);
   if (mapCache?.key === key) return mapCache.map;
   const report = generateMapReport(
     {
@@ -134,8 +141,11 @@ export function buildMissionMap(spec: BattleSpec): MapDef {
     spec.kind === 'defense'
       ? defenseFortify(placed, spec.defense ?? { turrets: 0, walls: 0 })
       : placed;
-  mapCache = { key, map };
-  return map;
+  const lit: MapDef = night
+    ? { ...map, id: `${map.id}_night`, mood: LANDFALL_NIGHT.battleMood }
+    : map;
+  mapCache = { key, map: lit };
+  return lit;
 }
 
 /**
@@ -612,5 +622,5 @@ function defenseDebriefOf(
 
 /** Name of an enemy battle id (for the intel line); falls back to the id. */
 export function enemyNameKey(id: string): string {
-  return ENEMIES.find((e) => e.id === id)?.nameKey ?? id;
+  return (ENEMIES.find((e) => e.id === id) ?? BOSS_UNITS.find((e) => e.id === id))?.nameKey ?? id;
 }

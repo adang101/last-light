@@ -21,7 +21,7 @@ import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
 import { ASSAULT_FEATURES, CAPTURE_FEATURES } from '../../data/missions/balance';
 import { hexLaunchGate } from '../squads/briefingModel';
-import { MISSION_KINDS } from '../../shared/colony';
+import { MISSION_KINDS, openSiteAt } from '../../shared/colony';
 import type { MissionKind } from '../../shared/colony';
 import { heldKeys } from '../../shared/eden/rules';
 import { contestedRows, garrisonRows, strikeRows } from '../aegis/garrisonText';
@@ -151,6 +151,11 @@ function hexRows(
   if (h.feature) {
     rows.push({ kind: 'kv', text: t('ui.eden.hex.site'), value: t(`eden.feature.${h.feature}`) });
   }
+  const story = openSiteAt(state, key);
+  if (story) {
+    rows.push({ kind: 'head', text: t(story.nameKey) });
+    rows.push({ kind: 'text', text: t(story.briefKey) });
+  }
   if (aegisZone(eden.hexes).has(key)) rows.push({ kind: 'warn', text: t('ui.eden.hex.aegis') });
   // the Aegis's own business here comes first: a strike inbound or landed, a countdown to hold the hex
   rows.push(...strikeRows(state, key, nowMs), ...contestedRows(state, key, minute));
@@ -231,7 +236,10 @@ export function missionKindsFor(state: ColonyState, h: EdenHex, key: string): Mi
   const eden = state.eden;
   const held = heldKeys(eden).has(key);
   const centre = isCentre(eden, key);
+  const story = openSiteAt(state, key);
   return MISSION_KINDS.filter((kind) => {
+    // a story site is fought as its own kind, whatever the hex holds
+    if (story && kind === story.kind) return h.revealed || kind === 'scout';
     if (kind === 'scout') return !held && !centre;
     if (!h.revealed) return false;
     if (kind === 'gather') {

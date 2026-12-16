@@ -1,0 +1,558 @@
+/**
+ * The vault incidents on the cutaway (M3e part 4): fire, breach and surge frames over a struck room (one per cell, each
+ * at its own frame), the Wrecked overlay and the repair scaffolding, the Shield Array's charge lights, the warning
+ * marker with its countdown plate, the responders badge, the injured badges (Medbay beds and hurt colonists), the Vigil
+ * overhead and the lance that comes down through the deck. The contract is `colonyKeys` in ./art (handoff: placement
+ * rules). The plan of what to draw (`planFx`) is pure; this class turns it into pooled images and animates them.
+ */
+import { t } from '../../i18n';
+import Phaser from 'phaser';
+import { getReduceMotion } from '../settings';
+import type { ColonyEvent, ColonyState, Room } from '../../shared/colony';
+import { isWrecked } from '../../shared/colony';
+import { DPR } from '../ui/display';
+import { COLORS, FONT_MONO } from '../ui/theme';
+import {
+  BACKDROP_H,
+  BREACH_FRAMES,
+  CELL_H,
+  CELL_W,
+  FIRE_FRAMES,
+  FX_H,
+  FX_W,
+  INJ,
+  LANCE_FRAMES,
+  LANCE_H,
+  LANCE_W,
+  RESP_H,
+  RESP_PLATE,
+  RESP_W,
+  SURGE_FRAMES,
+  VIGIL_H,
+  VIGIL_W,
+  WARN_FRAMES,
+  WARN_H,
+  WARN_PLATE,
+  WARN_W,
+  colonyKeys,
+  medbayBeds,
+} from './art';
+import { WORLD_W, roomArtRect, roomRect } from './layout';
+import {
+  medbayBedAssignments,
+  shieldLights,
+  vigilFrame,
+  vigilOverhead,
+  warningMarkers,
+} from './incidentModel';
+import type { WarningMarker } from './incidentModel';
+
+/** Loop speeds (ms per frame) from the handoff. */
+const FIRE_MS = 120;
+const BREACH_MS = 160;
+const SURGE_MS = 120;
+const LANCE_MS = 90;
+const WARN_BLINK_MS = 500;
+/** Warning markers are drawn at least this large on screen (a zoomed-out phone view would shrink them to nothing). */
+const WARN_MIN_PX = 1.15;
+const WARN_MAX_SCALE = 2.4;
+
+/** One thing the plan puts in the cutaway. */
+export interface FxItem {
+  id: string;
+  layer: 'under' | 'over';
+  /** World px: the top-left of the image. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** One texture key per animation frame (a single one is still). */
+  keys: readonly string[];
+  /** Milliseconds per frame (0: still). */
+  ms: number;
+  /** The frame the loop starts at (so a wide room never pulses in step). */
+  phase: number;
+}
+
+const roomX = (room: Room, cell: number): number => roomRect(room).x + cell * CELL_W;
+
+/** The images that belong over the rooms for this state: fire, breach, surge, Wrecked, repair, shield, badges. */
+export function planFx(state: ColonyState): FxItem[] {
+  const items: FxItem[] = [];
+  for (const room of state.rooms) {
+    const art = roomArtRect(room);
+    const wrecked = isWrecked(room);
+    if (wrecked) {
+      items.push({
+        id: `${room.id}:wrecked`,
+        layer: 'under',
+        x: art.x,
+        y: art.y,
+        w: art.w,
+        h: art.h,
+        keys: [colonyKeys.wrecked(room.cells)],
+        ms: 0,
+        phase: 0,
+      });
+      if (room.construction?.kind === 'repair') {
+        items.push({
+          id: `${room.id}:repair`,
+          layer: 'under',
+          x: art.x,
+          y: art.y,
+          w: art.w,
+          h: art.h,
+          keys: [colonyKeys.repair(room.cells)],
+          ms: 0,
+          phase: 0,
+        });
+      }
+    }
+    if (room.type === 'shield_array' && !room.construction && !wrecked && room.cells === 2) {
+      const charge = shieldLights(state);
+      if (charge > 0) {
+        items.push({
+          id: `${room.id}:shield`,
+          layer: 'under',
+          x: art.x,
+          y: art.y,
+          w: art.w,
+          h: art.h,
+          keys: [colonyKeys.shieldCharge(charge)],
+          ms: 0,
+          phase: 0,
+        });
+      }
+    }
+  }
+  // fire, breach and surge: one frame per cell of the struck room
+  const seen = new Set<string>();
+  for (const inc of state.vault.incidents) {
+    const room = state.rooms.find((r) => r.id === inc.roomId);
+    if (!room) continue;
+    const tag = `${room.id}:${inc.kind}`;
+    if (seen.has(tag)) continue;
+    seen.add(tag);
+    const frames =
+      inc.kind === 'fire'
+        ? { n: FIRE_FRAMES, ms: FIRE_MS, key: colonyKeys.fire }
+        : inc.kind === 'breach'
+          ? { n: BREACH_FRAMES, ms: BREACH_MS, key: colonyKeys.breach }
+          : inc.kind === 'surge'
+            ? { n: SURGE_FRAMES, ms: SURGE_MS, key: colonyKeys.surge }
+            : null;
+    if (!frames) continue;
+    const art = roomArtRect(room);
+    for (let c = 0; c < room.cells; c++) {
+      items.push({
+        id: `${tag}:${c}`,
+        layer: 'under',
+        x: roomX(room, c),
+        y: art.y,
+        w: FX_W,
+        h: FX_H,
+        keys: Array.from({ length: frames.n }, (_, i) => frames.key(i)),
+        ms: frames.ms,
+        phase: (c * 2 + 1) % frames.n,
+      });
+    }
+  }
+  // Medbay beds: the patients the staffed Medbay treats
+  for (const a of medbayBedAssignments(state)) {
+    const room = state.rooms.find((r) => r.id === a.roomId);
+    if (!room) continue;
+    const art = roomArtRect(room);
+    const spot = medbayBeds(room.cells, room.tier)[a.bed];
+    if (!spot) continue;
+    items.push({
+      id: `${a.roomId}:bed:${a.bed}`,
+      layer: 'over',
+      x: art.x + spot.x - INJ / 2,
+      y: art.y + spot.y - INJ / 2,
+      w: INJ,
+      h: INJ,
+      keys: [colonyKeys.injured],
+      ms: 0,
+      phase: 0,
+    });
+  }
+  return items;
+}
+
+interface FxSprite {
+  img: Phaser.GameObjects.Image;
+  item: FxItem;
+  frame: number;
+}
+
+interface MarkerSprite {
+  box: Phaser.GameObjects.Container;
+  img: Phaser.GameObjects.Image;
+  plate: Phaser.GameObjects.Text;
+  icon: Phaser.GameObjects.Image;
+  roomId: string;
+  text: string;
+}
+
+interface BadgeSprite {
+  box: Phaser.GameObjects.Container;
+  img: Phaser.GameObjects.Image;
+  label: Phaser.GameObjects.Text;
+  roomId: string;
+  n: number;
+}
+
+interface LanceShot {
+  img: Phaser.GameObjects.Image;
+  at: number;
+  blocked: boolean;
+}
+
+export interface IncidentFxHost {
+  /** The cutaway's colonist actors, for the badges over the hurt: world x and the y of their feet. */
+  actorAt(id: string): { x: number; y: number } | null;
+}
+
+export class IncidentFx {
+  private readonly sprites = new Map<string, FxSprite>();
+  private readonly markers = new Map<string, MarkerSprite>();
+  private readonly badges = new Map<string, BadgeSprite>();
+  private readonly hurt = new Map<string, Phaser.GameObjects.Image>();
+  private readonly lances: LanceShot[] = [];
+  private readonly vigil: Phaser.GameObjects.Image;
+  private readonly flash: Phaser.GameObjects.Graphics;
+  private zoom = 1;
+  private vigilState: 0 | 1 | 2 = 0;
+  private vigilFireUntil = 0;
+  private prologueRooms: string[] = [];
+  private hurtIds: string[] = [];
+  private lastTime = 0;
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly under: Phaser.GameObjects.Container,
+    private readonly over: Phaser.GameObjects.Container,
+    private readonly sky: Phaser.GameObjects.Container,
+    private readonly host: IncidentFxHost,
+  ) {
+    this.vigil = scene.add
+      .image(0, 0, colonyKeys.vigil(0))
+      .setOrigin(0.5, 0)
+      .setDisplaySize(VIGIL_W, VIGIL_H)
+      .setVisible(false);
+    this.sky.add(this.vigil);
+    this.flash = scene.add.graphics();
+    this.over.add(this.flash);
+  }
+
+  /** The cutaway's zoom changed: warning markers keep a readable size. */
+  setZoom(zoom: number): void {
+    if (Math.abs(zoom - this.zoom) < 0.01) return;
+    this.zoom = zoom;
+    for (const m of this.markers.values()) this.scaleMarker(m);
+  }
+
+  private scaleMarker(m: MarkerSprite): void {
+    const k = Math.min(WARN_MAX_SCALE, Math.max(1, WARN_MIN_PX / this.zoom));
+    m.box.setScale(k);
+  }
+
+  // --- state to sprites ---------------------------------------------------------------------------------------
+  /** Redraw what differs after the state changed. `minute` is the clock's minute (the markers' countdowns). */
+  sync(state: ColonyState, minute: number): void {
+    this.rooms = state.rooms;
+    this.syncSprites(state);
+    this.syncMarkers(state, minute);
+    this.syncBadges(state);
+    this.syncHurt(state);
+    this.prologueRooms =
+      state.vault.prologue && state.vault.prologue.saved === null
+        ? [...state.vault.prologue.roomIds]
+        : [];
+    const frame = vigilOverhead(state) ? vigilFrame(state) : -1;
+    this.vigil.setVisible(frame >= 0);
+    this.vigilState = frame < 0 ? 0 : (frame as 0 | 1);
+    const x = WORLD_W * 0.62;
+    this.vigil.setPosition(x, 40 + Math.max(0, (BACKDROP_H - 140 - 40 - VIGIL_H) / 2));
+    this.paintVigil(0);
+  }
+
+  private paintVigil(time: number): void {
+    const firing = time < this.vigilFireUntil;
+    const frame = firing ? 2 : this.vigilState;
+    const key = colonyKeys.vigil(frame);
+    if (this.vigil.texture.key !== key) this.vigil.setTexture(key).setDisplaySize(VIGIL_W, VIGIL_H);
+  }
+
+  private syncSprites(state: ColonyState): void {
+    const plan = planFx(state);
+    const live = new Set<string>();
+    for (const item of plan) {
+      live.add(item.id);
+      let s = this.sprites.get(item.id);
+      if (!s) {
+        const img = this.scene.add.image(item.x, item.y, item.keys[item.phase] ?? item.keys[0]!);
+        img.setOrigin(0, 0).setDisplaySize(item.w, item.h);
+        (item.layer === 'under' ? this.under : this.over).add(img);
+        s = { img, item, frame: item.phase };
+        this.sprites.set(item.id, s);
+      } else {
+        s.item = item;
+        s.img.setPosition(item.x, item.y).setDisplaySize(item.w, item.h);
+        if (item.ms === 0) s.img.setTexture(item.keys[0]!).setDisplaySize(item.w, item.h);
+      }
+    }
+    for (const [id, s] of this.sprites) {
+      if (live.has(id)) continue;
+      s.img.destroy();
+      this.sprites.delete(id);
+    }
+  }
+
+  private syncMarkers(state: ColonyState, minute: number): void {
+    const wanted = warningMarkers(state, minute);
+    const live = new Set<string>();
+    for (const w of wanted) {
+      const room = state.rooms.find((r) => r.id === w.roomId);
+      if (!room) continue;
+      live.add(w.roomId);
+      let m = this.markers.get(w.roomId);
+      if (!m) {
+        m = this.makeMarker(w);
+        this.markers.set(w.roomId, m);
+      }
+      const r = roomRect(room);
+      m.box.setPosition(r.x + r.w / 2, r.y + 10);
+      m.icon.setTexture(colonyKeys.incident(w.icon));
+      if (m.text !== w.text) {
+        m.text = w.text;
+        m.plate.setText(w.text);
+        m.icon.setVisible(w.text === '');
+        m.plate.setVisible(w.text !== '');
+        this.fitPlate(m.plate);
+      }
+      this.scaleMarker(m);
+    }
+    for (const [id, m] of this.markers) {
+      if (live.has(id)) continue;
+      m.box.destroy();
+      this.markers.delete(id);
+    }
+  }
+
+  private makeMarker(w: WarningMarker): MarkerSprite {
+    const img = this.scene.add
+      .image(0, 0, colonyKeys.warning(0))
+      .setOrigin(0.5, 1)
+      .setDisplaySize(WARN_W, WARN_H);
+    const px = WARN_PLATE.x + WARN_PLATE.w / 2 - WARN_W / 2;
+    const py = WARN_PLATE.y + WARN_PLATE.h / 2 - WARN_H;
+    const plate = this.scene.add
+      .text(px, py, w.text, {
+        fontFamily: FONT_MONO,
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffe6b0',
+      })
+      .setOrigin(0.5)
+      .setResolution(DPR * 2);
+    // a marker with no countdown shows the incident's icon on the plate instead
+    const icon = this.scene.add
+      .image(px, py, colonyKeys.incident(w.icon))
+      .setDisplaySize(WARN_PLATE.h, WARN_PLATE.h)
+      .setVisible(w.text === '');
+    const box = this.scene.add.container(0, 0, [img, plate, icon]);
+    this.over.add(box);
+    const m: MarkerSprite = { box, img, plate, icon, roomId: w.roomId, text: '\u0000' };
+    return m;
+  }
+
+  /** A countdown that is longer than the plate takes a smaller type. */
+  private fitPlate(plate: Phaser.GameObjects.Text): void {
+    plate.setFontSize(13);
+    const max = WARN_PLATE.w - 6;
+    if (plate.width > max) plate.setFontSize(Math.max(8, Math.floor((13 * max) / plate.width)));
+  }
+
+  private syncBadges(state: ColonyState): void {
+    const per = new Map<string, number>();
+    for (const r of state.vault.responders) per.set(r.roomId, (per.get(r.roomId) ?? 0) + 1);
+    const live = new Set<string>();
+    for (const [roomId, n] of per) {
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (!room) continue;
+      live.add(roomId);
+      let b = this.badges.get(roomId);
+      if (!b) {
+        const img = this.scene.add
+          .image(0, 0, colonyKeys.responders)
+          .setOrigin(0, 0)
+          .setDisplaySize(RESP_W, RESP_H);
+        const label = this.scene.add
+          .text(RESP_PLATE.x + RESP_PLATE.w / 2, RESP_PLATE.y + RESP_PLATE.h / 2, '', {
+            fontFamily: FONT_MONO,
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: '#cfeaff',
+          })
+          .setOrigin(0.5)
+          .setResolution(DPR * 2);
+        const box = this.scene.add.container(0, 0, [img, label]);
+        this.over.add(box);
+        b = { box, img, label, roomId, n: -1 };
+        this.badges.set(roomId, b);
+      }
+      const r = roomRect(room);
+      b.box.setPosition(r.x + 18, r.y + 6);
+      if (b.n !== n) {
+        b.n = n;
+        b.label.setText(t('ui.colony.incident.badge', { n }));
+      }
+    }
+    for (const [id, b] of this.badges) {
+      if (live.has(id)) continue;
+      b.box.destroy();
+      this.badges.delete(id);
+    }
+  }
+
+  /** Hurt colonists who are not on a Medbay bed carry the injured badge where they stand. */
+  private syncHurt(state: ColonyState): void {
+    const onBed = new Set(medbayBedAssignments(state).map((a) => a.colonistId));
+    this.hurtIds = state.colonists
+      .filter(
+        (c) => c.settlementId === null && (c.injuredUntil ?? 0) > state.minute && !onBed.has(c.id),
+      )
+      .map((c) => c.id);
+    const live = new Set(this.hurtIds);
+    for (const id of this.hurtIds) {
+      if (this.hurt.has(id)) continue;
+      const img = this.scene.add
+        .image(0, 0, colonyKeys.injured)
+        .setOrigin(0.5, 1)
+        .setDisplaySize(INJ, INJ);
+      this.over.add(img);
+      this.hurt.set(id, img);
+    }
+    for (const [id, img] of this.hurt) {
+      if (live.has(id)) continue;
+      img.destroy();
+      this.hurt.delete(id);
+    }
+  }
+
+  // --- the lance ----------------------------------------------------------------------------------------------------
+  /** A lance came down on a room (or was taken by a shield charge): play its four frames once on the centre cell. */
+  playLance(state: ColonyState, roomId: string, blocked: boolean, time: number): void {
+    const room = state.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    const cell = Math.floor(room.cells / 2);
+    const x = roomX(room, cell);
+    const y = roomRect(room).y + CELL_H - LANCE_H;
+    const img = this.scene.add
+      .image(x, y, colonyKeys.lance(0))
+      .setOrigin(0, 0)
+      .setDisplaySize(LANCE_W, LANCE_H);
+    if (blocked) img.setTint(0x9ff3e8).setAlpha(0.7);
+    this.over.add(img);
+    this.lances.push({ img, at: time, blocked });
+    this.vigilFireUntil = time + LANCE_FRAMES * LANCE_MS + 600;
+  }
+
+  /** Play the fx the events call for (lance hits). */
+  onEvents(events: readonly ColonyEvent[], state: ColonyState, time: number): void {
+    for (const e of events) {
+      if (e.type === 'lance_hit') this.playLance(state, e.roomId, e.blocked, time);
+    }
+  }
+
+  // --- per frame ----------------------------------------------------------------------------------------------------
+  update(time: number): void {
+    this.lastTime = time;
+    const still = getReduceMotion();
+    for (const s of this.sprites.values()) {
+      const n = s.item.keys.length;
+      if (n <= 1 || s.item.ms === 0) continue;
+      const frame = still ? s.item.phase % n : (Math.floor(time / s.item.ms) + s.item.phase) % n;
+      if (frame === s.frame) continue;
+      s.frame = frame;
+      s.img.setTexture(s.item.keys[frame]!).setDisplaySize(s.item.w, s.item.h);
+    }
+    const lit = still || Math.floor(time / WARN_BLINK_MS) % 2 === 0;
+    for (const m of this.markers.values()) {
+      const key = colonyKeys.warning(lit ? 0 : WARN_FRAMES - 1);
+      if (m.img.texture.key !== key) m.img.setTexture(key).setDisplaySize(WARN_W, WARN_H);
+    }
+    for (let i = this.lances.length - 1; i >= 0; i--) {
+      const l = this.lances[i]!;
+      const frame = Math.floor((time - l.at) / LANCE_MS);
+      if (frame >= LANCE_FRAMES + 3) {
+        // the scorch holds a moment, then fades
+        l.img.destroy();
+        this.lances.splice(i, 1);
+        continue;
+      }
+      const f = Math.min(LANCE_FRAMES - 1, Math.max(0, frame));
+      const key = colonyKeys.lance(f);
+      if (l.img.texture.key !== key) l.img.setTexture(key).setDisplaySize(LANCE_W, LANCE_H);
+      if (frame >= LANCE_FRAMES)
+        l.img.setAlpha((l.blocked ? 0.7 : 1) * (1 - (frame - LANCE_FRAMES + 1) / 4));
+    }
+    this.paintVigil(time);
+    // hurt colonists: the badge rides over their head
+    for (const [id, img] of this.hurt) {
+      const at = this.host.actorAt(id);
+      img.setVisible(at !== null);
+      if (at) img.setPosition(at.x, at.y - 76 + (still ? 0 : Math.sin(time / 380) * 2));
+    }
+    this.drawFlash(time, still);
+  }
+
+  /** The prologue's struck rooms pulse red until the crew choose one. */
+  private drawFlash(time: number, still: boolean): void {
+    const g = this.flash;
+    g.clear();
+    if (this.prologueRooms.length === 0) return;
+    const k = still ? 0.6 : 0.5 + 0.5 * Math.sin(time / 260);
+    for (const id of this.prologueRooms) {
+      const room = this.roomById(id);
+      if (!room) continue;
+      const r = roomRect(room);
+      g.fillStyle(COLORS.danger, 0.08 + 0.12 * k).fillRect(r.x, r.y, r.w, r.h);
+      g.lineStyle(5, COLORS.danger, 0.5 + 0.5 * k).strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    }
+  }
+
+  private rooms: readonly Room[] = [];
+  private roomById(id: string): Room | undefined {
+    return this.rooms.find((r) => r.id === id);
+  }
+
+  /** What is on screen (dev hook and tests). */
+  debug() {
+    return {
+      sprites: [...this.sprites.keys()],
+      markers: [...this.markers.values()].map((m) => ({ roomId: m.roomId, text: m.text })),
+      badges: [...this.badges.values()].map((b) => ({ roomId: b.roomId, n: b.n })),
+      hurt: this.hurtIds,
+      lances: this.lances.length,
+      vigil: this.vigil.visible ? this.vigil.texture.key : null,
+      time: this.lastTime,
+    };
+  }
+
+  destroy(): void {
+    for (const s of this.sprites.values()) s.img.destroy();
+    for (const m of this.markers.values()) m.box.destroy();
+    for (const b of this.badges.values()) b.box.destroy();
+    for (const h of this.hurt.values()) h.destroy();
+    for (const l of this.lances) l.img.destroy();
+    this.sprites.clear();
+    this.markers.clear();
+    this.badges.clear();
+    this.hurt.clear();
+    this.lances.length = 0;
+    this.flash.destroy();
+    this.vigil.destroy();
+  }
+}

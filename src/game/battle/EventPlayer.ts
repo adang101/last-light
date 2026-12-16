@@ -181,6 +181,20 @@ export class EventPlayer {
         }
         return;
       }
+      case 'boss_phase': {
+        r.addMissingSprites(after);
+        const boss = this.sprite(e.unitId);
+        if (boss) {
+          void r.burst({ x: boss.x, y: boss.y - 24 }, 0x5fe0d6, 60, 700);
+          void r.floatText(boss.gx, boss.gy, boss.gz, t('battle.float.cloaked'), '#8ff0e6', {
+            size: 16,
+            ms: 1300,
+          });
+        }
+        this.hooks.banner(t('battle.banner.boss_phase'));
+        await this.wait(900);
+        return;
+      }
       case 'pod_activated': {
         const sprites = e.unitIds.map((id) => this.sprite(id)).filter((s): s is UnitSprite => !!s);
         // Only members the squad can actually see are shown: a noise wake in the fog reveals nothing.
