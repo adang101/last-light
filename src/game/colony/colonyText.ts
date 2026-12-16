@@ -488,6 +488,39 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.shuttle_grounded');
     case 'shuttle_rebuilt':
       return t('colony.event.shuttle_rebuilt');
+    case 'incident_started':
+      return t(`colony.event.incident_started.${e.kind}`, { room: room(e.roomId) });
+    case 'incident_resolved':
+      return t(e.wrecked ? 'colony.event.incident_wrecked' : 'colony.event.incident_resolved', {
+        kind: t(`incident.kind.${e.kind}`),
+        room: room(e.roomId),
+      });
+    case 'incident_spread':
+      return t('colony.event.incident_spread', { from: room(e.fromRoomId), room: room(e.roomId) });
+    case 'surge_to_fire':
+      return t('colony.event.surge_to_fire', { room: room(e.roomId) });
+    case 'crew_sent':
+      return t(e.auto ? 'colony.event.crew_sent_auto' : 'colony.event.crew_sent', {
+        count: e.colonistIds.length,
+        room: room(e.roomId),
+      });
+    case 'lance_hit':
+      return t(e.blocked ? 'colony.event.lance_blocked' : 'colony.event.lance_hit', {
+        room: room(e.roomId),
+      });
+    case 'lance_warning':
+      return t('colony.event.lance_warning', {
+        room: room(e.roomId),
+        minutes: Math.max(0, e.strikeAt - e.minute),
+      });
+    case 'room_wrecked':
+      return t('colony.event.room_wrecked', { room: room(e.roomId) });
+    case 'room_repaired':
+      return t('colony.event.room_repaired', { room: room(e.roomId) });
+    case 'crew_injured':
+      return t('colony.event.crew_injured', { name: colonist(e.colonistId), room: room(e.roomId) });
+    case 'crew_healed':
+      return t('colony.event.crew_healed', { name: colonist(e.colonistId) });
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

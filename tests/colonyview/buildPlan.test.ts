@@ -162,7 +162,7 @@ describe('pickSpot', () => {
 });
 
 describe('build menu items', () => {
-  it('lists the seven buildable types with per-cell cost scaled by width', () => {
+  it('lists the eight buildable types with per-cell cost scaled by width', () => {
     const items = buildMenuItems(start(), { quarters: 3, mess_hall: 1 });
     expect(items.map((i) => i.type)).toEqual([
       'quarters',
@@ -172,6 +172,7 @@ describe('build menu items', () => {
       'mine_shaft',
       'lab',
       'storage_depot',
+      'medbay',
     ]);
     expect(items[0]).toMatchObject({ cells: 3, cost: 300, enabled: true });
     // the width is clamped into the type's range: a Mess Hall is always 2 cells

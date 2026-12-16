@@ -9,6 +9,8 @@ import { trayResource } from './core';
 import { RESOURCE_IDS } from './types';
 import type {
   ColonyEvent,
+  IncidentKind,
+  IncidentSource,
   ColonyState,
   ImprovementId,
   MissionKind,
@@ -102,7 +104,29 @@ export type ReportEntry =
     }
   /** The shuttle was lost, and the new one's ready minute. */
   | { kind: 'shuttle_grounded'; minute: number }
-  | { kind: 'shuttle_rebuilt'; minute: number; readyAt: number };
+  | { kind: 'shuttle_rebuilt'; minute: number; readyAt: number }
+  /**
+   * A vault incident (M3e): `until` is the minute it ended (null: still going), `wrecked` that it burnt out with the
+   * room, `answered` the crew in the room when it ended, `sent` those the Bridge or the player sent, `injured` the
+   * crew hurt while it lasted.
+   */
+  | {
+      kind: 'incident';
+      minute: number;
+      incidentId: string;
+      incidentKind: IncidentKind;
+      source: IncidentSource;
+      roomId: string;
+      roomType: RoomTypeId;
+      until: number | null;
+      wrecked: boolean;
+      answered: number;
+      sent: number;
+      injured: number;
+    }
+  /** A Vigil lance reached the ship; a Shield Array charge may have blocked it. */
+  | { kind: 'lance'; minute: number; roomId: string; roomType: RoomTypeId; blocked: boolean }
+  | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId };
 
 /** Everything the shuttle did while away. */
 export interface ShuttleSummary {
@@ -195,6 +219,7 @@ export function buildColonyReport(
   let shortage: Extract<ReportEntry, { kind: 'power_shortage' }> | null = null;
   let hungry: Extract<ReportEntry, { kind: 'hungry' }> | null = null;
   const edenHungry = new Map<string, Extract<ReportEntry, { kind: 'eden_hungry' }>>();
+  const openIncidents = new Map<string, Extract<ReportEntry, { kind: 'incident' }>>();
   const missionEntries = new Map<string, Extract<ReportEntry, { kind: 'mission' }>>();
   const shuttle: ShuttleSummary = { runs: 0, delivered: {}, down: 0, up: 0 };
   // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
@@ -406,6 +431,71 @@ export function buildColonyReport(
         entries.push({ kind: 'shuttle_rebuilt', minute: e.minute, readyAt: e.readyAt });
         break;
       case 'counterattack_warning':
+        break;
+      case 'incident_started': {
+        const roomType = typeOf(e.roomId);
+        if (roomType === undefined) break;
+        const entry: Extract<ReportEntry, { kind: 'incident' }> = {
+          kind: 'incident',
+          minute: e.minute,
+          incidentId: e.incidentId,
+          incidentKind: e.kind,
+          source: e.source,
+          roomId: e.roomId,
+          roomType,
+          until: null,
+          wrecked: false,
+          answered: 0,
+          sent: 0,
+          injured: 0,
+        };
+        openIncidents.set(e.incidentId, entry);
+        entries.push(entry);
+        break;
+      }
+      case 'incident_resolved': {
+        const entry = openIncidents.get(e.incidentId);
+        if (!entry) break;
+        entry.until = e.minute;
+        entry.wrecked = e.wrecked;
+        entry.answered = e.answered;
+        openIncidents.delete(e.incidentId);
+        break;
+      }
+      case 'crew_sent': {
+        const entry = openIncidents.get(e.incidentId);
+        if (entry) entry.sent += e.colonistIds.length;
+        break;
+      }
+      case 'crew_injured': {
+        for (const entry of openIncidents.values()) if (entry.roomId === e.roomId) entry.injured++;
+        break;
+      }
+      case 'lance_hit': {
+        const roomType = typeOf(e.roomId);
+        if (roomType !== undefined) {
+          entries.push({
+            kind: 'lance',
+            minute: e.minute,
+            roomId: e.roomId,
+            roomType,
+            blocked: e.blocked,
+          });
+        }
+        break;
+      }
+      case 'room_repaired': {
+        const roomType = typeOf(e.roomId);
+        if (roomType !== undefined) {
+          entries.push({ kind: 'room_repaired', minute: e.minute, roomId: e.roomId, roomType });
+        }
+        break;
+      }
+      case 'incident_spread':
+      case 'surge_to_fire':
+      case 'lance_warning':
+      case 'room_wrecked':
+      case 'crew_healed':
         break;
       case 'shuttle_run':
         shuttle.runs++;

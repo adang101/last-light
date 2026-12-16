@@ -93,6 +93,41 @@ export const ROOMS: readonly RoomDef[] = [
     storagePerCell: [500, 1200],
     drawsPower: false,
   }),
+  // M3e: the rooms that answer incidents. The Medbay heals the injured (tier 1: 1 patient per cell; tier 2: 2, 25%
+  // faster), the Shield Array holds charges that each block one Vigil lance, the Sensor Suite warns before a lance.
+  // The last two stay locked until the campaign opens them (`vault.unlocks`, bible: Act I table).
+  room({
+    id: 'medbay',
+    skill: 'medicine',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 3,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 5,
+  }),
+  room({
+    id: 'shield_array',
+    skill: 'engineering',
+    workersPerCell: 1,
+    minCells: 2,
+    maxCells: 2,
+    cost: 150,
+    drawsPower: true,
+    shutdownOrder: 0,
+    gate: 'shield_array',
+  }),
+  room({
+    id: 'sensor_suite',
+    skill: 'engineering',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 1,
+    cost: 150,
+    drawsPower: true,
+    shutdownOrder: 0,
+    gate: 'sensor_suite',
+  }),
 ];
 
 export function getRoomDef(id: RoomTypeId): RoomDef {

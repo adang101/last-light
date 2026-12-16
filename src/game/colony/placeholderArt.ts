@@ -322,6 +322,9 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   mine_shaft: [0x4a4038, 0x2a241f],
   lab: [0x485560, 0x28323a],
   storage_depot: [0x55524c, 0x34312c],
+  medbay: [0x4c5a58, 0x2b3634],
+  shield_array: [0x44505c, 0x262f38],
+  sensor_suite: [0x485560, 0x28323a],
 };
 
 /** Furniture and machinery inside one cell; (x, y) is the cell's top-left in the texture. */
@@ -373,7 +376,8 @@ function decorate(
       for (let k = 0; k < 3; k++) box(ctx, x + 28 + k * 36, floor - 32, 14, 6, 0xb9b2a0);
       box(ctx, x + 16, y + 22, CELL_W - 32, 14, C.rustDark);
       break;
-    case 'reactor': {
+    case 'reactor':
+    case 'shield_array': {
       box(ctx, x + CELL_W / 2 - 22, floor - 78, 44, 74, C.concreteDark);
       box(ctx, x + CELL_W / 2 - 14, floor - 70, 28, 58, C.glow, 0.85);
       box(ctx, x + CELL_W / 2 - 14, floor - 70, 28, 8, 0xfff0c0, 0.7);
@@ -413,6 +417,8 @@ function decorate(
       break;
     }
     case 'lab':
+    case 'medbay': // stand-ins until the incident art (M3e part 3)
+    case 'sensor_suite':
       box(ctx, x + 10, floor - 30, CELL_W - 20, 8, C.concrete);
       box(ctx, x + 14, floor - 22, 6, 22, C.concreteDark);
       box(ctx, x + CELL_W - 20, floor - 22, 6, 22, C.concreteDark);
@@ -446,6 +452,9 @@ const FAMILY: Record<RoomTypeId, number> = {
   mine_shaft: 0xc79a3a,
   lab: 0x8fd0e0,
   storage_depot: 0xb7c0c8,
+  medbay: 0xe0a64a,
+  shield_array: 0x8fd0e0,
+  sensor_suite: 0x8fd0e0,
 };
 const GUNMETAL = 0x30363c;
 

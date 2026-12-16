@@ -59,7 +59,7 @@ export function buildRuntime(state: Pick<ColonyState, 'rooms' | 'colonists'>): R
  */
 export function fullRatePerHour(rt: RoomRt): number {
   const { room, def } = rt;
-  if (!def.produces || room.construction) return 0;
+  if (!def.produces || room.construction || room.down) return 0; // an incident or a wreck takes it offline
   const capacity = def.workersPerCell * room.cells;
   if (capacity <= 0) return 0;
   let sum = 0;
@@ -72,7 +72,7 @@ export function fullRatePerHour(rt: RoomRt): number {
 
 /** Power drawn per hour by a room: 0 while under construction or upgrade, or for rooms that draw none. */
 export function powerDraw(room: Room, def: RoomDef): number {
-  if (!def.drawsPower || room.construction) return 0;
+  if (!def.drawsPower || room.construction || room.down) return 0;
   return room.cells * (POWER_PER_CELL + (room.layer > DEEP_LAYER ? DEEP_EXTRA_POWER : 0));
 }
 

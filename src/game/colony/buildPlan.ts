@@ -114,7 +114,10 @@ export function buildMenuItems(
   cellsByType: Partial<Record<RoomTypeId, number>> = {},
 ): BuildMenuItem[] {
   const builder = pickBuilder(state);
-  return BUILDABLE.map((def) => {
+  // A room the campaign has not opened yet (Shield Array, Sensor Suite) is not offered.
+  return BUILDABLE.filter(
+    (def) => def.gate === undefined || state.vault.unlocks.includes(def.gate),
+  ).map((def) => {
     const cells = Math.min(
       def.maxCells,
       Math.max(def.minCells, cellsByType[def.id] ?? def.minCells),
