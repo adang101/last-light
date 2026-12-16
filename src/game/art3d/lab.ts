@@ -31,6 +31,10 @@ function makeModel(k: string, lib: MaterialLib): Posable {
 async function board(): Promise<void> {
   const { M1_SKIRMISH } = await import('../../data/maps/m1_skirmish');
   const { bakeGround, bakeObject, alongOf, variantFor } = await import('./board');
+  // `&mood=night&grade=1` previews Hold the Landfall's night look (the foundry's night rig plus the grade).
+  const mood = params.get('mood');
+  if (mood === 'day' || mood === 'dusk' || mood === 'night')
+    (await import('../art/lightMood')).setLightMood(mood);
   const f = new Foundry();
   const lib = new MaterialLib();
   const scale = Number(params.get('scale') ?? 1.5);
@@ -70,8 +74,40 @@ async function board(): Promise<void> {
     objs
       .slice(0, 12)
       .forEach((o, i) => g.drawImage(o, (i * 130 * scale) / 1.5, imgs[0]!.canvas.height));
+  if (params.get('grade') === '1') await landfallGrade(g, sheet.width, imgs[0]!.canvas.height);
   out.appendChild(sheet);
   (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+}
+
+/** Lays Hold the Landfall's night grade, two flares and a searchlight over a w x h board render. */
+async function landfallGrade(g: CanvasRenderingContext2D, w: number, h: number): Promise<void> {
+  const { storyKeys, storyTextures, LANDFALL_NIGHT, NIGHT_BEAM } = await import('../story/art');
+  const { paintStoryKey } = await import('../story/paint');
+  const tex = (key: string, s: number) => {
+    const t = storyTextures().find((x) => x.key === key)!;
+    const c = document.createElement('canvas');
+    c.width = Math.round(t.w * s);
+    c.height = Math.round(t.h * s);
+    paintStoryKey(c.getContext('2d') as CanvasRenderingContext2D, s, key);
+    return c;
+  };
+  g.save();
+  g.globalAlpha = LANDFALL_NIGHT.gradeAlpha;
+  g.drawImage(tex(storyKeys.nightGrade, 1), 0, 0, w, h);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'lighter';
+  const flare = tex(storyKeys.nightFlare, 2);
+  for (const [fx, fy] of [
+    [0.3, 0.45],
+    [0.68, 0.62],
+  ])
+    g.drawImage(flare, fx * w - flare.width / 2, fy * h - flare.height / 2);
+  const beam = tex(storyKeys.nightBeam, 2);
+  g.translate(w * 0.5, h * 0.95);
+  g.rotate(-0.5);
+  g.globalAlpha = 0.7;
+  g.drawImage(beam, -NIGHT_BEAM.origin.x * 2, -NIGHT_BEAM.origin.y * 2);
+  g.restore();
 }
 
 async function props(): Promise<void> {
@@ -274,6 +310,7 @@ async function main(): Promise<void> {
   if (params.get('colony')) return (await import('./colony/lab')).colonyLab(out, params);
   if (params.get('eden')) return (await import('./eden/lab')).edenLab(out, params);
   if (params.get('chibi')) return (await import('../art2d/chibi/lab')).chibiLab(out, params);
+  if (params.get('story')) return (await import('../story/lab')).storyLab(out, params);
   if (params.get('board')) return board();
   if (params.get('title')) return title();
   if (params.get('props')) return props();

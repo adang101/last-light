@@ -21,6 +21,7 @@ import {
   MODEL_IMPROVEMENTS,
   POD_MARKS,
   SETTLEMENT_TIERS,
+  STORY_SITES,
   TERRAIN_VARIANTS,
   edenKeys,
   type EdenFrameName,
@@ -71,9 +72,11 @@ import {
 } from './human';
 import type { EdenMats } from './mats';
 import { bakeTerrain } from './terrain';
+import { bakeStorySite } from './story';
+import { paintStoryBeacon } from '../../eden/storyDecals';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
-export const EDEN_ART_VERSION = 3;
+export const EDEN_ART_VERSION = 4;
 
 /** Bake pixels per nominal pixel for a device pixel ratio (kept modest: the map has many tiles). */
 export function edenScale(dpr: number): number {
@@ -236,6 +239,12 @@ export function edenJobs(): EdenJob[] {
     );
   for (const t of ALERT_TIERS)
     jobs.push(flat(edenKeys.alertTier(t), `alert:${t}`, 'icon', (g, s) => paintAlertTier(g, s, t)));
+  // Act I story (M3e).
+  for (const id of STORY_SITES)
+    jobs.push(
+      gpu(edenKeys.storySite(id), `story:${id}`, 'model', (f, M, s) => bakeStorySite(f, M, id, s)),
+    );
+  jobs.push(flat(edenKeys.storyBeacon, 'beacon:story', 'model', paintStoryBeacon));
   jobs.push(
     flat(edenKeys.backdrop, 'backdrop', 'backdrop', (g, s) =>
       paintBackdrop(g, s, FRAMES.backdrop.w, FRAMES.backdrop.h),

@@ -330,3 +330,108 @@ export function skitterParts(state: VaelPoseState): VaelParts {
 }
 
 export { at };
+
+// ---------------------------------------------------------------- Kel-Vas, Sentinel Prime (Act I boss)
+
+/**
+ * Kel-Vas, Sentinel Prime: the Sentinel's frame grown into a commander. Over the warden's body it wears a
+ * mantle of two long swept fins from the shoulders, a three-bladed crown, a halo ring of teal light behind the
+ * head, a violet heart-core in the chest and three hex shards that float round its shoulders. Same language
+ * (pearl and violet, no hard edges, teal seams), a bigger and more regal silhouette. Painted larger than a
+ * warden (see `vaelHeight` and the battle frame's VAEL_TOP).
+ */
+export function kelVasParts(state: VaelPoseState): VaelParts {
+  const base = wardenParts(state, state === 'aim' ? 0.35 : 0);
+  const P: Prim[] = [...base.prims];
+  const hc = base.head;
+  // The mantle: two long fins swept back and down from the shoulders, a seam along each.
+  for (const s of [-1, 1]) {
+    const pts: Local3[] = [];
+    for (const [f, u, l] of [
+      [-2, 56, 9],
+      [-6, 60, 16],
+      [-14, 48, 22],
+      [-20, 22, 19],
+      [-16, 14, 14],
+      [-8, 34, 11],
+    ] as const) {
+      pts.push({ f, u, l: s * l }, { f: f - 2.4, u, l: s * l });
+    }
+    P.push({ k: 'hull', pts, col: s < 0 ? VIOLET_D : VIOLET, o: { ...SMOOTH }, round: 0.8 });
+    P.push(
+      seam([
+        { f: -5.6, u: 57, l: s * 15.6 },
+        { f: -13.4, u: 46, l: s * 21.6 },
+        { f: -19, u: 22, l: s * 19 },
+      ]),
+    );
+    // A shoulder spire rising from the mantle.
+    P.push({
+      k: 'cap',
+      a: { f: -3, u: 56, l: s * 14 },
+      b: { f: -8, u: 74, l: s * 17 },
+      r0: 3.4,
+      r1: 0.8,
+      col: PEARL,
+      o: SMOOTH,
+    });
+  }
+  // The crown: two side blades beside the warden's crest.
+  for (const s of [-1, 1]) {
+    const blade: Local3[] = [];
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4;
+      blade.push({
+        f: hc.f + 2 - t * 18,
+        u: hc.u + 7 + Math.sin(t * Math.PI * 0.8) * 13,
+        l: s * (6.5 + t * 4),
+      });
+    }
+    for (let i = 0; i < blade.length - 1; i++)
+      P.push({
+        k: 'cap',
+        a: blade[i] as Local3,
+        b: blade[i + 1] as Local3,
+        r0: 3 - i * 0.55,
+        r1: 3 - (i + 1) * 0.55,
+        col: PEARL_D,
+        o: SMOOTH,
+      });
+    P.push({ ...seam(blade, 1), bias: 5 });
+  }
+  // The halo: a ring of teal light standing behind the head.
+  const halo: Local3[] = [];
+  for (let i = 0; i <= 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    halo.push({ f: hc.f - 10, u: hc.u + 4 + 15 * Math.sin(a), l: 15 * Math.cos(a) });
+  }
+  P.push({ k: 'line', pts: halo, col: VIOLET_D, w: 3.6, bias: -6, outline: true });
+  P.push({ k: 'line', pts: halo, col: TEAL, w: 1.8, bias: -5.8, smooth: true });
+  // The heart-core: a violet lens set in the chest, ringed in teal.
+  const core: Local3 = { f: 11.6, u: 45, l: 0 };
+  P.push({ k: 'dot', c: core, r: 3.6, col: 0xb68cff, o: { flat: true, lw: 1 }, bias: 5 });
+  const ring: Local3[] = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    ring.push({ f: 11.4, u: core.u + 5 * Math.sin(a), l: 5 * Math.cos(a) });
+  }
+  P.push({ k: 'line', pts: ring, col: TEAL, w: 1.2, smooth: true, bias: 5 });
+  // Three hex shards hovering round the shoulders (they drop to the ground when it falls).
+  const down = state === 'downed';
+  for (const [f, u, l] of [
+    [6, 68, -24],
+    [2, 74, 24],
+    [-12, 86, 8],
+  ] as const) {
+    P.push(hexPlate(f, down ? 4 : u, l, 3.6, 0.9, VIOLET));
+    P.push({
+      k: 'dot',
+      c: { f: f + 1.2, u: down ? 4 : u, l },
+      r: 1.2,
+      col: TEAL,
+      o: { flat: true, lw: 0.6 },
+      bias: 4,
+    });
+  }
+  return { prims: P, eyes: base.eyes, head: hc };
+}

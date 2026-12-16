@@ -4,7 +4,7 @@
  *                                              fitted to a vw x vh view (default: the window), with a
  *                                              sample mission of each kind (squad, dropship, routes,
  *                                              targets, intel, a battle beacon)
- *  eden=sheet[&only=terrain|model|decal|marker|glyph|card|icon|missions|aegis]  every texture as a
+ *  eden=sheet[&only=terrain|model|decal|marker|glyph|card|icon|missions|aegis|story]  every texture as a
  *                                              contact sheet (`missions`: the war-table mission pieces;
  *                                              `aegis`: the M3d pieces). The map also shows the Aegis's
  *                                              answer: Walls, a Turret Nest, a Contested hex, an inbound
@@ -44,6 +44,8 @@ const MISSION_KEY = /^eden\.(squad|dropship|target|intel|route|beacon|pod)\b/;
 /** The Aegis's answer (`only=aegis`). */
 const AEGIS_KEY =
   /^eden\.(wall|contested|attack|aegis|intercept|order|upgrade|icon|alert|improvement\.(wall|turret_nest))\b/;
+/** Act I's story pieces (`only=story`). */
+const STORY_KEY = /^eden\.(story|beacon\.story)\b/;
 const frameOf = new Map(edenTextures().map((t) => [t.key, t.frame]));
 
 async function bake3d(
@@ -519,10 +521,11 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
   const onlyParam = params.get('only');
   const missions = onlyParam === 'missions';
   const aegis = onlyParam === 'aegis';
-  const only = missions || aegis ? null : (onlyParam as EdenFrameName | null);
+  const story = onlyParam === 'story';
+  const only = missions || aegis || story ? null : (onlyParam as EdenFrameName | null);
   const want = (fr: EdenFrameName) =>
     mode === 'map' ||
-    (missions || aegis ? fr !== 'tile' && fr !== 'backdrop' : !only || fr === only) ||
+    (missions || aegis || story ? fr !== 'tile' && fr !== 'backdrop' : !only || fr === only) ||
     (only === 'model' && fr === 'shuttle');
   let imgs: Baked;
   let info: Record<string, unknown>;
@@ -538,7 +541,7 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
       jobs: r.perJob.length,
       gpuMs: r.perJob
         .filter(([w]) =>
-          /^(terrain|feature|improvement|settlement|construction|shuttle|squad|dropship|wall|aegis|intercept)/.test(
+          /^(terrain|feature|improvement|settlement|construction|shuttle|squad|dropship|wall|aegis|intercept|story)/.test(
             w,
           ),
         )
@@ -566,6 +569,7 @@ export async function edenLab(out: HTMLElement, params: URLSearchParams): Promis
       .filter((t) => t.frame !== 'backdrop' || only === 'backdrop')
       .filter((t) => !missions || MISSION_KEY.test(t.key))
       .filter((t) => !aegis || AEGIS_KEY.test(t.key))
+      .filter((t) => !story || STORY_KEY.test(t.key))
       .map((t) => t.key);
     result = sheet(imgs, keys, Number(params.get('width') ?? 1800));
   }

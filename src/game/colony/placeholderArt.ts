@@ -30,8 +30,12 @@ import {
   SIDE_MARGIN_R,
   SLAB_H,
   colonyKeys,
+  incidentTextures,
+  medbayBeds,
+  SHIELD_CAPACITORS,
 } from './art';
 import type { ColonistPose, ColonyArtSource } from './art';
+import { paintIncidentKey } from './incidentArt';
 
 export { colonistFrameNames };
 
@@ -54,6 +58,8 @@ export type TextureSpec =
       h: number;
     }
   | { kind: 'tray'; key: string; w: number; h: number; resource: ResourceId }
+  /** Vault incident art (M3e): painted by ./incidentArt, the same painters as the 3D source. */
+  | { kind: 'incident'; key: string; w: number; h: number }
   | { kind: 'colonist'; key: string; w: number; h: number; variant: number; frames: string[] };
 
 const roomW = (cells: number) => cells * CELL_W + 2 * ROOM_PAD_X;
@@ -114,6 +120,7 @@ export function placeholderSpecs(): TextureSpec[] {
       resource,
     });
   }
+  for (const t of incidentTextures()) out.push({ kind: 'incident', ...t });
   const frames = colonistFrameNames();
   for (let variant = 0; variant < COLONIST_VARIANTS; variant++) {
     out.push({
@@ -376,8 +383,7 @@ function decorate(
       for (let k = 0; k < 3; k++) box(ctx, x + 28 + k * 36, floor - 32, 14, 6, 0xb9b2a0);
       box(ctx, x + 16, y + 22, CELL_W - 32, 14, C.rustDark);
       break;
-    case 'reactor':
-    case 'shield_array': {
+    case 'reactor': {
       box(ctx, x + CELL_W / 2 - 22, floor - 78, 44, 74, C.concreteDark);
       box(ctx, x + CELL_W / 2 - 14, floor - 70, 28, 58, C.glow, 0.85);
       box(ctx, x + CELL_W / 2 - 14, floor - 70, 28, 8, 0xfff0c0, 0.7);
@@ -416,9 +422,54 @@ function decorate(
       box(ctx, x + 124, floor - 38, 10, 2, 0xffc878, 0.7);
       break;
     }
-    case 'lab':
-    case 'medbay': // stand-ins until the incident art (M3e part 3)
+    case 'medbay':
+      // Beds are drawn per room (see drawMedbayBeds); a wall cross and a cabinet per cell here.
+      box(ctx, x + 10, y + 22, 18, 18, 0xe8ece6);
+      box(ctx, x + 17, y + 25, 4, 12, 0x3fe07c);
+      box(ctx, x + 13, y + 29, 12, 4, 0x3fe07c);
+      box(ctx, x + CELL_W - 30, floor - 50, 20, 50, 0xc8cfd0);
+      break;
+    case 'shield_array': {
+      // The projector coil in the room's middle (drawn once, on the first cell's right edge).
+      if (i === 0) {
+        const cx = x + CELL_W;
+        box(ctx, cx - 30, floor - 14, 60, 14, C.concreteDark);
+        for (let k = 0; k < 3; k++)
+          box(ctx, cx - 24 + k * 4, floor - 34 - k * 22, 48 - k * 8, 8, C.steel);
+        box(ctx, cx - 4, floor - 96, 8, 84, 0x5cc8e8, 0.85);
+        box(ctx, cx - 18, y, 36, 16, C.concreteDark);
+      }
+      // A dark capacitor column (the charge overlay lights it).
+      const cap = SHIELD_CAPACITORS[i] ?? SHIELD_CAPACITORS[0]!;
+      const capX = cap.x - i * CELL_W;
+      box(ctx, x + capX - 10, floor - 70, 20, 70, 0x1a2430);
+      box(ctx, x + capX - 12, floor - 8, 24, 8, C.concreteDark);
+      box(ctx, x + capX - 12, floor - 72, 24, 6, C.concreteDark);
+      break;
+    }
     case 'sensor_suite':
+      // The plot scope with its rings and contacts, the array mast, two consoles.
+      ctx.fillStyle = rgb(0x061418);
+      ctx.beginPath();
+      ctx.arc(x + 74, y + 46, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rgb(C.screen, 0.7);
+      ctx.lineWidth = 1.5;
+      for (const r of [10, 20, 27]) {
+        ctx.beginPath();
+        ctx.arc(x + 74, y + 46, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      box(ctx, x + 84, y + 36, 3, 3, 0xd89a3a);
+      box(ctx, x + 62, y + 52, 3, 3, C.screen);
+      box(ctx, x + 132, y, 16, floor - y, C.hullLight);
+      for (let k = 0; k < 5; k++) box(ctx, x + 135, y + 20 + k * 16, 10, 10, 0x5a6a78);
+      for (const cx of [30, 92]) {
+        box(ctx, x + cx, floor - 30, 40, 30, C.concreteDark);
+        box(ctx, x + cx + 4, floor - 42, 32, 14, C.screen, 0.55);
+      }
+      break;
+    case 'lab':
       box(ctx, x + 10, floor - 30, CELL_W - 20, 8, C.concrete);
       box(ctx, x + 14, floor - 22, 6, 22, C.concreteDark);
       box(ctx, x + CELL_W - 20, floor - 22, 6, 22, C.concreteDark);
@@ -442,6 +493,24 @@ function decorate(
   if (cells > 1 && i > 0) box(ctx, x - 1, y, 2, CELL_H - 14, C.ink, 0.25);
 }
 
+/** The Medbay's beds at the spots the contract gives (`medbayBeds`), each with a vitals monitor above. */
+function drawMedbayBeds(ctx: Ctx, cells: number, tier: Tier): void {
+  const floor = ROOM_PAD_TOP + CELL_H - 14;
+  const len = tier === 2 ? 60 : 68;
+  for (const b of medbayBeds(cells, tier)) {
+    const bx = b.x - 8;
+    box(ctx, bx, floor - 30, len, 6, 0xb4bcc2);
+    box(ctx, bx + 2, floor - 36, len - 4, 7, 0xd8dcd6);
+    box(ctx, bx + len * 0.3, floor - 38, len * 0.66, 5, 0x8fb0a0);
+    box(ctx, bx + 4, floor - 40, 14, 5, 0xeeeee6);
+    box(ctx, bx, floor - 46, 4, 22, 0xb4bcc2);
+    box(ctx, bx + 4, floor - 24, 3, 24, C.concreteDark);
+    box(ctx, bx + len - 7, floor - 24, 3, 24, C.concreteDark);
+    box(ctx, bx + 10, ROOM_PAD_TOP + 34, 26, 16, C.ink);
+    box(ctx, bx + 13, ROOM_PAD_TOP + 42, 20, 2, 0x3fe07c);
+  }
+}
+
 /** The thin light strip under each room's ceiling: the room family's muted colour. */
 const FAMILY: Record<RoomTypeId, number> = {
   command_bunker: 0x6fc4d8,
@@ -452,9 +521,9 @@ const FAMILY: Record<RoomTypeId, number> = {
   mine_shaft: 0xc79a3a,
   lab: 0x8fd0e0,
   storage_depot: 0xb7c0c8,
-  medbay: 0xe0a64a,
+  medbay: 0x8ec4a8,
   shield_array: 0x8fd0e0,
-  sensor_suite: 0x8fd0e0,
+  sensor_suite: 0x6fc4d8,
 };
 const GUNMETAL = 0x30363c;
 
@@ -505,6 +574,7 @@ function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void 
   for (let i = 0; i < cells; i++) {
     decorate(ctx, type, ROOM_PAD_X + i * CELL_W, ROOM_PAD_TOP, i, cells);
   }
+  if (type === 'medbay') drawMedbayBeds(ctx, cells, tier);
   // bulkhead bands over the ends again so nothing spills into the bay; chamfered top corners
   for (const x of [ROOM_PAD_X, mx1]) {
     vgrad(ctx, x, ROOM_PAD_TOP, BAY_INSET, CELL_H, C.hullLight, C.hullDark);
@@ -755,6 +825,9 @@ export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
       return drawBackdrop(ctx, spec.w, spec.h);
     case 'tray':
       return drawTray(ctx, spec.w, spec.resource);
+    case 'incident':
+      paintIncidentKey(ctx, spec.key);
+      return;
     case 'colonist': {
       // The same chibi figures as the 3D path: only the sheet baking differs (no WebGL needed here).
       spec.frames.forEach((name, i) => {

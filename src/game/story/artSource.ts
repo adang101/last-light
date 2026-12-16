@@ -1,0 +1,24 @@
+/**
+ * The story art source: paints every texture of the contract (./art) in Canvas 2D at the device pixel
+ * ratio and registers it on the scene. There is no 3D bake for story art, so the 3D build and the
+ * placeholder build share this one source. Cheap: about 40 canvases, painted on load.
+ */
+import { makeCanvas } from '../art/draw';
+import { storyTextures, type StoryArtSource } from './art';
+import { paintStoryKey } from './paint';
+
+/** Story art is never painted at more than this many px per nominal px (the ending is screen-sized). */
+const MAX_SCALE = 3;
+
+export const storyArt: StoryArtSource = {
+  async load(scene, dpr) {
+    const s = Math.min(MAX_SCALE, Math.max(1, dpr));
+    for (const t of storyTextures()) {
+      if (scene.textures.exists(t.key)) scene.textures.remove(t.key);
+      const canvas = makeCanvas(t.w * s, t.h * s);
+      const g = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+      paintStoryKey(g, s, t.key);
+      scene.textures.addCanvas(t.key, canvas);
+    }
+  },
+};

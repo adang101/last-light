@@ -8,6 +8,7 @@ import { RESOURCE_IDS } from '../../../shared/colony/types';
 import {
   COLONIST_VARIANTS,
   colonyKeys,
+  incidentTextures,
   CELL_H,
   CELL_W,
   ROOM_PAD_TOP,
@@ -29,9 +30,30 @@ import { TRAY_ICON, bakeTrayIcon } from './icons';
 import type { Mats } from './mats';
 import { bakeRoomImage } from './bakeRoom';
 import { bakeScaffold } from './scaffold';
+import { bakeRepair } from './repair';
+import { paintIncidentKey } from '../../colony/incidentArt';
+
+/** A 2D job (the incident overlays and markers): the shared painter at the bake scale. */
+function flatJob(key: string, w: number, h: number): ColonyJob {
+  return {
+    key,
+    what: key.replace(/^colony\./, '').replace(/\./g, ':'),
+    w,
+    h,
+    run: (_f, _M, s) => {
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * s);
+      c.height = Math.round(h * s);
+      const g = c.getContext('2d') as CanvasRenderingContext2D;
+      g.scale(c.width / w, c.height / h);
+      paintIncidentKey(g, key);
+      return c;
+    },
+  };
+}
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 16;
+export const COLONY_ART_VERSION = 17;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {
@@ -118,6 +140,19 @@ export function colonyJobs(): ColonyJob[] {
       h: TRAY_ICON,
       run: (f, M, s) => bakeTrayIcon(f, M, res, s),
     });
+  // Vault incidents (M3e): the repair scaffold is 3D, the rest are painted overlays and markers.
+  for (const t of incidentTextures()) {
+    const m = /^colony\.repair\.(\d)$/.exec(t.key);
+    if (m) {
+      const n = Number(m[1]);
+      jobs.push({
+        key: t.key,
+        what: `repair:${n}`,
+        ...roomSize(n),
+        run: (f, M, s) => bakeRepair(f, M, n, s),
+      });
+    } else jobs.push(flatJob(t.key, t.w, t.h));
+  }
   const names = colonistFrameNames();
   for (let v = 0; v < COLONIST_VARIANTS; v++)
     jobs.push({

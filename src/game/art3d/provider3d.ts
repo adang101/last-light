@@ -7,6 +7,7 @@ import type Phaser from 'phaser';
 import { buildingRoles, type BuildingDef, type TileType } from '../../shared/battle';
 import type { BlockArt, GroundArt } from '../art/envArt';
 import type { ArtProvider, Pose, ShieldArt, UnitArt } from '../art/provider';
+import type { ShieldSize } from './hero/shield';
 import { facingIndex } from '../art/provider';
 import { ART_KINDS, type ArtKind } from '../art/unitArt';
 import type { GridDims, Rotation } from '../battle/iso';
@@ -126,7 +127,7 @@ export class Provider3D implements ArtProvider {
   private readonly shop = new Workshop();
   private readonly scale: number;
   private units = new Map<ArtKind, UnitArt>();
-  private shields = new Map<'small' | 'tall', ShieldArt>();
+  private shields = new Map<ShieldSize, ShieldArt>();
   private grounds = new Map<string, GroundArt>();
   private objects = new Map<string, BlockArt>();
   private mapId: string;
@@ -332,7 +333,7 @@ export class Provider3D implements ArtProvider {
     const unitKeys = new Map(
       kinds.map((k) => [k, artKey({ map: opts.mapId, dpr: opts.dpr, what: `unit2d12:${k}` })]),
     );
-    const sizes: ('small' | 'tall')[] = [...new Set(kinds.map(shieldSize))];
+    const sizes: ShieldSize[] = [...new Set(kinds.map(shieldSize))];
     const shieldKeys = new Map(
       sizes.map((s) => [s, artKey({ map: opts.mapId, dpr: opts.dpr, what: `shield:${s}` })]),
     );
@@ -391,7 +392,7 @@ export class Provider3D implements ArtProvider {
     lap('units');
     // 3. Shields.
     for (let i = 0; i < sizes.length; i++) {
-      const size = sizes[i] as 'small' | 'tall';
+      const size = sizes[i] as ShieldSize;
       let c = shieldHits[i] ?? null;
       if (c) this.report.fromCache++;
       else {
@@ -529,7 +530,7 @@ export class Provider3D implements ArtProvider {
     });
   }
 
-  private registerShield(size: 'small' | 'tall', c: HTMLCanvasElement): void {
+  private registerShield(size: ShieldSize, c: HTMLCanvasElement): void {
     const key = `sh3_${size}`;
     const tm = this.game.textures;
     if (tm.exists(key)) tm.remove(key);
