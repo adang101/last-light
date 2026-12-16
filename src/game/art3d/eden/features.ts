@@ -74,7 +74,7 @@ function hexSlab(
 }
 
 /** A thin glowing seam: a box from a to b. */
-function seam(c: ModelCtx, m: Material, a: V3, b: V3, t = 0.012) {
+export function seam(c: ModelCtx, m: Material, a: V3, b: V3, t = 0.012) {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const dz = b[2] - a[2];

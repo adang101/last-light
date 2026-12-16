@@ -13,7 +13,7 @@
  * grid starts at GRID_X0 = LIFT_W, and SIDE_MARGIN_R of sealed hull closes the right edge. The lift is
  * scenery only: it takes no cell and the rules never see it.
  */
-import type { ResourceId, RoomTypeId, Tier } from '../../shared/colony/types';
+import type { IncidentKind, ResourceId, RoomTypeId, Tier } from '../../shared/colony/types';
 
 /** One cell of the cutaway in screen pixels at zoom 1. */
 export const CELL_W = 176;
@@ -64,6 +64,102 @@ export const COLONIST_FRAMES: Readonly<Record<ColonistPose, number>> = {
   work: 2,
 };
 
+// --- vault incidents (M3e) ------------------------------------------------------------------------------
+/** Height of a room texture (the cell plus the ceiling strip above it): every room-sized overlay matches it. */
+export const ROOM_H = CELL_H + ROOM_PAD_TOP;
+/**
+ * Incident effect frames, one cell wide: FX_W x FX_H, drawn like a room texture (origin at the cell's top-left,
+ * offset by -ROOM_PAD_TOP), once per cell of the struck room. Loop the frames every ~120 ms (fire, surge) or
+ * ~160 ms (breach); start each cell at a different frame so a wide room never pulses in step.
+ */
+export const FX_W = CELL_W;
+export const FX_H = ROOM_H;
+export const FIRE_FRAMES = 4;
+export const BREACH_FRAMES = 3;
+export const SURGE_FRAMES = 3;
+/**
+ * The Vigil lance hit, one cell wide and two rooms tall (LANCE_W x LANCE_H): the beam comes down through the
+ * deck above. Draw it with its bottom on the struck room's floor (origin at the cell's top-left offset by
+ * -(LANCE_H - CELL_H)). Play frames 0..LANCE_FRAMES-1 once, ~90 ms each: beam, flash, bloom, scorch.
+ */
+export const LANCE_W = CELL_W;
+export const LANCE_H = 2 * CELL_H + SLAB_H;
+export const LANCE_FRAMES = 4;
+/** Shield Array charge states (bible: Defensive rooms; data SHIELD_CHARGES): 0 empty .. 2 full. */
+export const SHIELD_CHARGE_STATES = [0, 1, 2] as const;
+export type ShieldCharge = (typeof SHIELD_CHARGE_STATES)[number];
+/**
+ * Where the Shield Array's two charge capacitors stand inside its (two-cell) room texture, in nominal px from
+ * the texture's top-left: the 3D room puts its capacitors there and `shieldCharge` lights them.
+ */
+export const SHIELD_CAPACITORS: readonly { x: number; y: number }[] = [
+  { x: 74, y: 96 },
+  { x: 2 * CELL_W - 74, y: 96 },
+];
+/**
+ * The Medbay's beds (bible: the Medbay treats 1 patient per cell at tier 1, 2 at tier 2): one bed per cell at
+ * tier 1, two at tier 2. Returns, in patient order, where the injured badge goes over each bed's pillow, in
+ * nominal px from the room texture's top-left (the 3D room and the placeholder put their beds there).
+ */
+export function medbayBeds(cells: number, tier: Tier): { x: number; y: number }[] {
+  const inner = cells * CELL_W - 2 * MEDBAY_BED.inset;
+  const out: { x: number; y: number }[] = [];
+  for (let i = 0; i < cells; i++) {
+    const a = MEDBAY_BED.inset + (i * inner) / cells;
+    for (const off of tier >= 2 ? MEDBAY_BED.tier2 : MEDBAY_BED.tier1)
+      out.push({ x: Math.round(a + off - MEDBAY_BED.pillow), y: MEDBAY_BED.badgeY });
+  }
+  return out;
+}
+/** Bed layout shared by the Medbay art: bed centres from each cell slot's start (px), the pillow end, the badge row. */
+export const MEDBAY_BED = {
+  inset: 24,
+  tier1: [77] as readonly number[],
+  tier2: [51, 123] as readonly number[],
+  pillow: 22,
+  badgeY: 70,
+} as const;
+
+/**
+ * The incident warning marker (WARN_W x WARN_H): a hazard beacon over the struck room with an empty dark plate
+ * under it for the countdown (WARN_PLATE, in the marker's px). Anchor (WARN_W / 2, WARN_H) on the room's top
+ * edge, centred. Two frames: 0 lit, 1 dim (blink every ~500 ms).
+ */
+export const WARN_W = 72;
+export const WARN_H = 92;
+export const WARN_FRAMES = 2;
+export const WARN_PLATE = { x: 6, y: 62, w: 60, h: 22 } as const;
+/**
+ * The responders badge (RESP_W x RESP_H): a blue pill with a crew-and-wrench glyph on the left and an empty
+ * plate on the right (RESP_PLATE) for the count ("+3"). Draw it at the room's top-left inside corner.
+ */
+export const RESP_W = 76;
+export const RESP_H = 30;
+export const RESP_PLATE = { x: 34, y: 5, w: 38, h: 20 } as const;
+/** The injured badge (INJ x INJ): a medic-green cross on a white disc; over a hurt colonist or a Medbay bed. */
+export const INJ = 26;
+/** Incident icons (ICON_INC x ICON_INC): the room sheet, the report and the warning marker. */
+export const ICON_INC = 32;
+/** The kinds with an icon: every incident kind plus the Vigil lance strike. */
+export type IncidentIcon = IncidentKind | 'lance';
+export const INCIDENT_ICONS: readonly IncidentIcon[] = [
+  'fire',
+  'breach',
+  'surge',
+  'lance',
+  'boarding',
+  'lamprey',
+  'probe',
+];
+/**
+ * The Vigil overhead (VIGIL_W x VIGIL_H): the Aegis orbital platform's silhouette, drawn in the backdrop's
+ * space band above the hull (between y 40 and BACKDROP_H - 140). Frames: 0 watching, 1 charging (the lance
+ * focus lit), 2 firing (the focus and a beam stub pointing down).
+ */
+export const VIGIL_W = 260;
+export const VIGIL_H = 120;
+export const VIGIL_FRAMES = 3;
+
 /** Texture keys. Rooms: one per type, tier and width (1..3 cells; fixed-width rooms only their own). */
 export const colonyKeys = {
   room: (type: RoomTypeId, tier: Tier, cells: number) => `colony.room.${type}.${tier}.${cells}`,
@@ -98,7 +194,55 @@ export const colonyKeys = {
   colonist: (variant: number) => `colony.colonist.${variant}`,
   /** Small icon floating above a room whose tray holds something. */
   tray: (resource: ResourceId) => `colony.tray.${resource}`,
+  // Vault incidents (M3e).
+  /** FX frame of a fire (flames along the floor, smoke under the ceiling, a hot glow), 0..FIRE_FRAMES-1. */
+  fire: (frame: number) => `colony.fx.fire.${frame}`,
+  /** FX frame of a hull breach (a torn plate, venting frost and debris streaming out), 0..BREACH_FRAMES-1. */
+  breach: (frame: number) => `colony.fx.breach.${frame}`,
+  /** FX frame of a power surge (arcs jumping between conduits, a blown lamp, sparks), 0..SURGE_FRAMES-1. */
+  surge: (frame: number) => `colony.fx.surge.${frame}`,
+  /** LANCE frame of a Vigil lance hit, 0..LANCE_FRAMES-1 (see LANCE_H for placement). */
+  lance: (frame: number) => `colony.fx.lance.${frame}`,
+  /**
+   * A Wrecked room, sized like the room (cells 1..3): soot, a fallen beam, buckled plates, debris and a
+   * sparking cable over a dark wash. Draw it over the room texture (keep the room's own image under it).
+   */
+  wrecked: (cells: number) => `colony.wrecked.${cells}`,
+  /** Repair scaffolding over a Wrecked room being repaired, sized like the room (cells 1..3). */
+  repair: (cells: number) => `colony.repair.${cells}`,
+  /** The Shield Array's charge lights (0..2), sized like the two-cell room; draw over the room texture. */
+  shieldCharge: (charge: ShieldCharge) => `colony.shield.charge.${charge}`,
+  /** The incident warning marker, frame 0..WARN_FRAMES-1 (lit, dim). */
+  warning: (frame: number) => `colony.marker.warning.${frame}`,
+  /** The responders badge (see RESP_PLATE for the count). */
+  responders: 'colony.marker.responders',
+  /** The injured badge. */
+  injured: 'colony.marker.injured',
+  /** An incident icon. */
+  incident: (kind: IncidentIcon) => `colony.icon.incident.${kind}`,
+  /** The Vigil overhead, frame 0..VIGIL_FRAMES-1 (watching, charging, firing). */
+  vigil: (frame: number) => `colony.vigil.${frame}`,
 } as const;
+
+/** Every incident texture of the contract with its nominal size, in bake order (both art sources use it). */
+export function incidentTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (let i = 0; i < FIRE_FRAMES; i++) add(colonyKeys.fire(i), FX_W, FX_H);
+  for (let i = 0; i < BREACH_FRAMES; i++) add(colonyKeys.breach(i), FX_W, FX_H);
+  for (let i = 0; i < SURGE_FRAMES; i++) add(colonyKeys.surge(i), FX_W, FX_H);
+  for (let i = 0; i < LANCE_FRAMES; i++) add(colonyKeys.lance(i), LANCE_W, LANCE_H);
+  for (let n = 1; n <= 3; n++) add(colonyKeys.wrecked(n), n * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (let n = 1; n <= 3; n++) add(colonyKeys.repair(n), n * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (const c of SHIELD_CHARGE_STATES)
+    add(colonyKeys.shieldCharge(c), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (let i = 0; i < WARN_FRAMES; i++) add(colonyKeys.warning(i), WARN_W, WARN_H);
+  add(colonyKeys.responders, RESP_W, RESP_H);
+  add(colonyKeys.injured, INJ, INJ);
+  for (const k of INCIDENT_ICONS) add(colonyKeys.incident(k), ICON_INC, ICON_INC);
+  for (let i = 0; i < VIGIL_FRAMES; i++) add(colonyKeys.vigil(i), VIGIL_W, VIGIL_H);
+  return out;
+}
 
 export interface ColonyArtSource {
   /** Registers every texture above on the scene's texture manager (at the given device pixel ratio). */

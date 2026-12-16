@@ -6,10 +6,10 @@ import * as THREE from 'three';
 import { layOnGround } from '../toy';
 import { buildMote, buildSkitter, buildWarden, type Form, type VaelPose } from './forms';
 
-export type VaelKind = 'warden' | 'mote' | 'skitter';
-export const VAEL_KINDS: readonly VaelKind[] = ['warden', 'mote', 'skitter'];
+export type VaelKind = 'warden' | 'mote' | 'skitter' | 'kel_vas';
+export const VAEL_KINDS: readonly VaelKind[] = ['warden', 'mote', 'skitter', 'kel_vas'];
 export const isVaelKind = (k: string): k is VaelKind =>
-  k === 'warden' || k === 'mote' || k === 'skitter';
+  k === 'warden' || k === 'mote' || k === 'skitter' || k === 'kel_vas';
 
 export interface VaelUnit {
   root: THREE.Group;
@@ -18,7 +18,11 @@ export interface VaelUnit {
 
 export function makeVaelUnit(kind: VaelKind): VaelUnit {
   const form: Form =
-    kind === 'warden' ? buildWarden() : kind === 'mote' ? buildMote() : buildSkitter();
+    kind === 'warden' || kind === 'kel_vas'
+      ? buildWarden()
+      : kind === 'mote'
+        ? buildMote()
+        : buildSkitter();
   const root = new THREE.Group();
   root.add(form.root);
   const pose = (p: VaelPose): void => {

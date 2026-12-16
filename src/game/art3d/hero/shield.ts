@@ -13,8 +13,11 @@ import { hexTexture } from '../materials';
 
 let hex: Texture | null = null;
 
+/** Shield shells: small (mote, skitter), tall (soldiers, warden), prime (Kel-Vas's overshield). */
+export type ShieldSize = 'small' | 'tall' | 'prime';
+
 /** Fresnel hex shell: bright at grazing angles, faint hex cells across the surface. */
-export function buildShieldShell(kind: 'small' | 'tall'): Group {
+export function buildShieldShell(kind: ShieldSize): Group {
   hex ??= hexTexture();
   const g = new Group();
   const mat = new ShaderMaterial({
@@ -43,12 +46,12 @@ export function buildShieldShell(kind: 'small' | 'tall'): Group {
   front.userData.glow = true;
   const geo = new SphereGeometry(1, 48, 32);
   // Sized to the world scale (soldier ~0.95 tile, warden ~1.2; mote and skitter under 1 tile).
-  const sx = kind === 'tall' ? 0.62 : 0.72;
-  const sy = kind === 'tall' ? 0.76 : 0.5;
+  const sx = kind === 'prime' ? 0.8 : kind === 'tall' ? 0.62 : 0.72;
+  const sy = kind === 'prime' ? 0.98 : kind === 'tall' ? 0.76 : 0.5;
   for (const mm of [mat, front]) {
     const mesh = new Mesh(geo, mm);
     mesh.scale.set(sx, sy, sx);
-    mesh.position.y = kind === 'tall' ? 0.74 : 0.42;
+    mesh.position.y = kind === 'prime' ? 1.06 : kind === 'tall' ? 0.74 : 0.42;
     g.add(mesh);
   }
   return g;

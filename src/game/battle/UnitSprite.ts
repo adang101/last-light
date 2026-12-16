@@ -33,6 +33,7 @@ const HEAD_TOP: Record<ArtKind, number> = {
   mote: 23,
   skitter: 20,
   warden: 47,
+  kel_vas: 60,
 };
 
 /** Strip height and caps in px at 1x. The strip is at most about 0.8 of a tile wide. */
@@ -53,6 +54,7 @@ const CHEST: Record<ArtKind, number> = {
   mote: 15,
   skitter: 9,
   warden: 23,
+  kel_vas: 31,
 };
 
 /**

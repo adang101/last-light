@@ -199,6 +199,17 @@ export const AEGIS_INK = {
   tiers: [0x5fc9c0, 0x9fb7d8, 0xc08cff, 0xff8a4a, 0xff4a3a] as readonly number[],
 } as const;
 
+/**
+ * Act I's story sites on the war table (M3e): the Ember's escape pod where the survivors came down, the
+ * wrecked lander, and the Sentinel line across a canyon mouth (where Kel-Vas holds). Each is a MODEL on the
+ * hex centre (draw it over `site(terrain)` like a feature); mark the hex of the next story mission with
+ * `storyBeacon` on the marker layer.
+ */
+export const STORY_SITES = ['escape_pod', 'lander_wreck', 'sentinel_line'] as const;
+export type StorySite = (typeof STORY_SITES)[number];
+/** Story colour: warm white-gold, never used by the factions or the mission states. */
+export const STORY_INK = 0xffd98a;
+
 /** Features that read as hostile (destroy, not capture): red-lit; the rest are violet and teal. */
 export const HOSTILE_FEATURES: readonly FeatureId[] = ['foundry', 'stronghold'];
 
@@ -332,6 +343,19 @@ export const edenKeys = {
    * with that many pips under it (the tier never rides on colour alone).
    */
   alertTier: (tier: AlertTierGlyph) => `eden.alert.${tier}`,
+  /**
+   * MODEL. An Act I story site (see STORY_SITES): `escape_pod` (a scorched lifeboat in its furrow, hatch open,
+   * an orange distress blinker), `lander_wreck` (a broken lander in two pieces, a torn wing, small fires) or
+   * `sentinel_line` (a row of pearl-violet Sentinel pylons across a canyon mouth, joined by a teal light
+   * fence, a taller spire with a red eye in the middle). Draw it like a feature, over `site(terrain)`.
+   */
+  storySite: (id: StorySite) => `eden.story.${id}`,
+  /**
+   * MODEL. The next story mission: a warm white-gold ring with a light column and a four-point star badge
+   * above it. On the marker layer (like the battle beacon); pulse its alpha (0.6..1); do not tint. If a
+   * battle beacon is on the same hex, draw the battle beacon only.
+   */
+  storyBeacon: 'eden.beacon.story',
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
@@ -401,6 +425,9 @@ export function edenTextures(): EdenTexture[] {
   for (const u of UPGRADE_ICONS) add(edenKeys.upgrade(u), 'icon');
   add(edenKeys.lock, 'icon');
   for (const t of ALERT_TIERS) add(edenKeys.alertTier(t), 'icon');
+  // Act I story (M3e).
+  for (const id of STORY_SITES) add(edenKeys.storySite(id), 'model');
+  add(edenKeys.storyBeacon, 'model');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }

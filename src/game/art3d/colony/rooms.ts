@@ -5,6 +5,7 @@
  */
 import { ConeGeometry, CylinderGeometry } from 'three';
 import type { RoomTypeId, Tier } from '../../../shared/colony/types';
+import { SHIELD_CAPACITORS } from '../../colony/art';
 import { mulberry32 } from '../kit/noise';
 import { Mats } from './mats';
 import { paintEden } from './paint';
@@ -42,10 +43,10 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   mine_shaft: 0xc4a04c,
   lab: 0x78aec8,
   storage_depot: 0xc4a04c,
-  // M3e: stand-ins until the incident art (part 3) draws them.
-  medbay: 0xcf9a62,
+  // M3e: the rooms that answer incidents.
+  medbay: 0x8ec4a8,
   shield_array: 0x78aec8,
-  sensor_suite: 0x78aec8,
+  sensor_suite: 0x6fb0c4,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -58,9 +59,9 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   mine_shaft: 0xdbe8ff,
   lab: 0xe4f2ff,
   storage_depot: 0xdbe8ff,
-  medbay: 0xe4f2ff,
-  shield_array: 0xe4f2ff,
-  sensor_suite: 0xe4f2ff,
+  medbay: 0xeaf6f0,
+  shield_array: 0xdbe8ff,
+  sensor_suite: 0xa6dcff,
 };
 
 type Builder = (c: Ctx) => void;
@@ -923,6 +924,309 @@ const storageDepot: Builder = (c) => {
   }
 };
 
+// ---------------------------------------------------------------------------------------------
+// Medbay (1-3 cells): sick-bay beds against the back wall (one per cell at tier 1, two at tier 2) with a
+// vitals monitor each, a curtain rail, a medical cabinet with the green cross. Bed spots follow MEDBAY_BED.
+// ---------------------------------------------------------------------------------------------
+/** Medic green: the medical cross and the vitals trace (never a red cross). */
+const MED = 0x3fe07c;
+
+function bed(c: Ctx, cx: number, len: number): void {
+  const { P, M } = c;
+  const z = zb(0.75);
+  const frame = steel(M, 0xb4bcc2, 1.2, { metal: 0.4, rough: 0.45 });
+  const dark = M.solid(C.gunDark, { metal: 0.5 });
+  // Legs on casters, the frame, a pale mattress, the sheet and the pillow (the pillow end on the left).
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      P.box(dark, cx + sx * (len / 2 - 0.08), F + 0.06, z + sz * 0.3, 0.05, 0.36, 0.05, { r: 0 });
+      P.tube(M.solid(C.black), cx + sx * (len / 2 - 0.08), F, z + sz * 0.3, 0.05, 0.06, 6);
+    }
+  P.box(frame, cx, F + 0.42, z, len, 0.08, 0.72, { r: 0.02 });
+  P.box(M.solid(0xd8dcd6, { rough: 0.9 }), cx, F + 0.5, z, len - 0.06, 0.1, 0.66, { r: 0.04 });
+  P.box(
+    M.textured('weave', 0x8fb0a0, 0.5, { rough: 0.95 }),
+    cx + len * 0.12,
+    F + 0.58,
+    z,
+    len * 0.7,
+    0.05,
+    0.7,
+    {
+      r: 0.02,
+    },
+  );
+  P.box(M.solid(0xeeeee6, { rough: 0.9 }), cx - len / 2 + 0.24, F + 0.6, z, 0.34, 0.09, 0.44, {
+    r: 0.04,
+  });
+  // Raised headboard with a rail, and a foot rail.
+  P.box(frame, cx - len / 2 + 0.03, F + 0.42, z, 0.06, 0.5, 0.7, { r: 0.01 });
+  P.box(frame, cx + len / 2 - 0.03, F + 0.42, z, 0.05, 0.28, 0.7, { r: 0.01 });
+  // An IV stand at the head, its bag glowing faintly.
+  const ix = cx - len / 2 - 0.12;
+  P.tube(dark, ix, F, z + 0.2, 0.14, 0.03, 8);
+  P.tube(M.solid(C.steel, { metal: 0.7 }), ix, F + 0.03, z + 0.2, 0.015, 1.45, 6);
+  P.box(M.glass(0xd8f0e8, 0.55), ix, F + 1.2, z + 0.2, 0.12, 0.18, 0.04, { r: 0.02 });
+  // The vitals monitor on the back wall over the bed: a dark screen with a medic-green trace.
+  const mx = cx - len * 0.18;
+  P.span(M.solid(C.gunDark, { metal: 0.4 }), mx - 0.3, mx + 0.3, 1.45, 1.85, -D, -D + 0.08, 0.01);
+  P.span(M.solid(0x0c1a14), mx - 0.26, mx + 0.26, 1.49, 1.81, -D + 0.08, -D + 0.09, 0);
+  const pts = [0, 0, 0.08, -0.07, 0.16, 0, 0, 0];
+  for (let k = 0; k < pts.length - 1; k++)
+    P.span(
+      M.glow(MED, 2.2),
+      mx - 0.22 + k * 0.064,
+      mx - 0.16 + k * 0.064,
+      1.64 + (pts[k] as number),
+      1.66 + (pts[k] as number),
+      -D + 0.09,
+      -D + 0.1,
+      0,
+    );
+  P.span(M.glow(CY, 1.4), mx + 0.08, mx + 0.22, 1.52, 1.55, -D + 0.09, -D + 0.1, 0);
+}
+
+const medbay: Builder = (c) => {
+  const { P, M, tier, x0, x1 } = c;
+  shell(c);
+  const rail = M.solid(C.gunLight, { metal: 0.6 });
+  c.slots.forEach((s) => {
+    const beds = tier === 2 ? [0.95, 2.75] : [1.6];
+    const len = tier === 2 ? 1.5 : 1.7;
+    for (const off of beds) {
+      bed(c, s.a + off, len);
+      keyLight(c, s.a + off, -1.5, { color: c.lamp, r: 0.9, intensity: 22 });
+    }
+    // A curtain rail along the cell with the curtain drawn back to one end.
+    P.span(rail, s.a + 0.15, s.b - 0.15, 2.45, 2.48, -1.35, -1.32, 0);
+    const cx0 = tier === 2 ? s.a + 1.75 : s.b - 0.75;
+    for (let k = 0; k < 4; k++)
+      P.box(
+        M.textured('weave', 0xa8bcae, 0.4, { rough: 0.95 }),
+        cx0 + k * 0.1,
+        1.2,
+        -1.34,
+        0.1,
+        1.25,
+        0.05,
+        {
+          rz: (k % 2 ? 1 : -1) * 0.03,
+          r: 0.02,
+        },
+      );
+    if (tier === 1) {
+      // The medical cabinet: white steel doors with the green cross, a supply shelf above.
+      const kx = s.b - 0.45;
+      P.box(steel(M, 0xc8cfd0, 1.2, { metal: 0.3, rough: 0.5 }), kx, F, zb(0.45), 0.6, 1.3, 0.45, {
+        r: 0.01,
+      });
+      P.box(M.glow(MED, 1.6), kx, F + 0.95, zb(0.45) + 0.23, 0.2, 0.06, 0.01, { r: 0 });
+      P.box(M.glow(MED, 1.6), kx, F + 0.88, zb(0.45) + 0.23, 0.06, 0.2, 0.01, { r: 0 });
+      P.span(
+        M.solid(C.gunDark, { metal: 0.5 }),
+        kx - 0.35,
+        kx + 0.35,
+        1.9,
+        1.94,
+        -D,
+        -D + 0.3,
+        0.005,
+      );
+      for (let k = 0; k < 3; k++)
+        P.box(
+          M.solid([0xd8d4c8, 0x8fb0a0, 0xc8cfd0][k] as number),
+          kx - 0.2 + k * 0.2,
+          1.94,
+          -D + 0.16,
+          0.14,
+          0.16,
+          0.18,
+          {
+            r: 0.02,
+          },
+        );
+    }
+  });
+  // A wall cross by the door: the room reads as the Medbay at a glance.
+  const wx = x0 + 0.35;
+  P.span(M.solid(0xe8ece6, { rough: 0.6 }), wx - 0.2, wx + 0.2, 1.75, 2.15, -D, -D + 0.04, 0.01);
+  P.span(M.glow(MED, 1.8), wx - 0.14, wx + 0.14, 1.92, 1.98, -D + 0.04, -D + 0.05, 0);
+  P.span(M.glow(MED, 1.8), wx - 0.03, wx + 0.03, 1.81, 2.09, -D + 0.04, -D + 0.05, 0);
+  cables(c, x0 + 0.3, x1 - 0.3, 2.62);
+  if (tier === 2) {
+    // A surgical lamp on an arm over the first bed and an instrument cart.
+    const s0 = c.slots[0] as Slot;
+    const lx = s0.a + 0.95;
+    P.tube(M.solid(C.gunDark, { metal: 0.5 }), lx, 2.3, -2.05, 0.03, CEIL - 2.3, 6);
+    P.tube(steel(M, 0xd8dcd6, 1.2, { metal: 0.3 }), lx, 2.15, -2.05, 0.3, 0.15, 14, 0.12);
+    P.tube(M.glow(0xf4fbff, 3.2), lx, 2.12, -2.05, 0.24, 0.03, 14);
+    const tx = s0.a + 1.85;
+    P.box(steel(M, 0xb4bcc2, 1.2, { metal: 0.4 }), tx, F + 0.62, -1.75, 0.5, 0.05, 0.36, {
+      r: 0.01,
+    });
+    P.box(M.solid(C.gunDark, { metal: 0.5 }), tx, F, -1.75, 0.04, 0.62, 0.04, { r: 0 });
+    P.box(M.glow(CY, 1.2), tx - 0.1, F + 0.67, -1.75, 0.14, 0.02, 0.1, { r: 0 });
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
+// Shield Array (2 cells): the hero is the projector coil (stacked rings round a cyan focus, aimed up through
+// the ceiling at the hull plating), flanked by the two charge capacitors that `colonyKeys.shieldCharge` lights
+// (they bake dark here: SHIELD_CAPACITORS), a field console and bus bars.
+// ---------------------------------------------------------------------------------------------
+/** Model x of a point drawn at nominal px `px` when it stands at depth z (the room's oblique shear). */
+const modelX = (px: number, z: number) => px / 40 - -z * 0.16;
+
+function capacitor(c: Ctx, px: number): void {
+  const { P, M } = c;
+  const z = -1.6;
+  const x = modelX(px, z);
+  const cage = steel(M, C.gun, 1.2, { metal: 0.65 });
+  P.tube(steel(M, C.gunDark, 1.2), x, F, z, 0.36, 0.18, 12);
+  P.tube(M.glass(0x86a8b8, 0.3), x, F + 0.18, z, 0.24, 1.3, 14);
+  P.tube(M.solid(0x1a2430, { metal: 0.4, rough: 0.3 }), x, F + 0.22, z, 0.12, 1.22, 10);
+  P.tube(steel(M, C.gunDark, 1.2), x, F + 1.48, z, 0.3, 0.14, 12, 0.2);
+  for (const y of [0.45, 0.85, 1.25]) P.tube(cage, x, F + y, z, 0.27, 0.035, 14);
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    P.box(cage, x + Math.cos(a) * 0.27, F + 0.18, z + Math.sin(a) * 0.27, 0.03, 1.3, 0.03, {
+      r: 0,
+    });
+  }
+  // Bus bar up into the ceiling and the status lamp housing on the plinth's front.
+  P.box(
+    M.solid(0xb07a3a, { metal: 0.7, rough: 0.35 }),
+    x,
+    F + 1.62,
+    z,
+    0.08,
+    CEIL - F - 1.62,
+    0.08,
+    { r: 0 },
+  );
+  P.box(M.solid(C.black), x, F + 0.05, z + 0.36, 0.14, 0.1, 0.02, { r: 0.004 });
+}
+
+const shieldArray: Builder = (c) => {
+  const { P, M, W, tier, x0, x1 } = c;
+  shell(c);
+  const mid = W / 2;
+  pipeRun(c, x0 + 0.1, x1 - 0.1, 0.9, 0.07, 0x6c7a80);
+  // The projector: a heavy base, three stacked coil rings narrowing upward round a cyan focus, a collimator
+  // collar into the ceiling.
+  const z = -1.95;
+  P.tube(steel(M, C.gunDark, 1.2), mid, F, z, 0.85, 0.32, 14, 0.72);
+  P.tube(M.textured('hazard', C.hazard, 0.5, { rough: 0.7 }), mid, F, z, 0.95, 0.012, 24);
+  P.tube(M.glow(CY, 3.6), mid, F + 0.32, z, 0.14, 1.65, 10);
+  P.cone(M.beam(CY, 0.05), mid, F + 0.3, z, 0.7, 2.3, 18);
+  const rings = tier === 2 ? 4 : 3;
+  for (let k = 0; k < rings; k++) {
+    const y = F + 0.5 + k * (1.3 / rings);
+    const r = 0.62 - k * 0.09;
+    P.tube(steel(M, 0x9aa6b0, 1.2, { metal: 0.75, rough: 0.35 }), mid, y, z, r, 0.12, 20);
+    P.tube(M.solid(0xb07a3a, { metal: 0.75, rough: 0.4 }), mid, y + 0.12, z, r - 0.04, 0.05, 20);
+    P.tube(M.glow(CY, 1.8), mid, y + 0.04, z, r + 0.01, 0.02, 20);
+  }
+  for (const s of [-1, 1])
+    P.box(steel(M, C.gun, 1.2, { metal: 0.6 }), mid + s * 0.58, F + 0.3, z, 0.1, 1.55, 0.14, {
+      rz: -s * 0.18,
+      r: 0.01,
+    });
+  P.tube(steel(M, C.gunDark, 1.2), mid, F + 2.0, z, 0.42, CEIL - F - 2.0, 14, 0.55);
+  P.tube(M.glow(0xe8fbff, 3.2), mid, F + 1.96, z, 0.2, 0.04, 12);
+  keyLight(c, mid, -1.55, { color: 0xcfe8ff, r: 1.2, intensity: 34, aim: [mid, F + 0.9, z] });
+  // The capacitors (dark here; the charge overlay lights them).
+  for (const p of SHIELD_CAPACITORS) capacitor(c, p.x);
+  // The field console between them, with the coverage plot.
+  console_(c, mid + 1.55, -1.95, 0.85, CY, 0.4);
+  console_(c, mid - 1.55, -1.95, 0.85, CY, 0.2);
+  board(c, mid - 1.55, 1.7, 0.9, 0.5, CY);
+  board(c, mid + 1.55, 1.7, 0.9, 0.5);
+  cables(c, x0 + 0.3, x1 - 0.3, 2.62);
+  if (tier === 2) {
+    for (const s of [-1, 1]) {
+      P.box(steel(M, C.oliveDark, 1.2), mid + s * 2.6, F, zb(0.4), 0.3, 1.4, 0.36, { r: 0.01 });
+      P.box(M.glow(CY, 2.0), mid + s * 2.6, F + 1.1, zb(0.4) + 0.19, 0.16, 0.05, 0.01, { r: 0 });
+    }
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
+// Sensor Suite (1 cell): the hero is the plot scope, a round radar screen on the back wall with a sweep and
+// contacts, under the phased-array mast that rises through the ceiling; two operator stations.
+// ---------------------------------------------------------------------------------------------
+const sensorSuite: Builder = (c) => {
+  const { P, M, W, tier, x0, x1 } = c;
+  shell(c);
+  const mid = W / 2;
+  // The scope: a bezel ring, a dark face, range rings, the sweep wedge and a handful of contacts.
+  const sx = mid - 0.3;
+  const sy = 1.65;
+  const zf = -D + 0.06;
+  P.b.add(steel(M, C.gunDark, 1.2, { metal: 0.5 }), new CylinderGeometry(0.72, 0.72, 0.1, 28), {
+    p: [sx, sy, -D + 0.05],
+    r: [Math.PI / 2, 0, 0],
+  });
+  P.b.add(M.solid(0x061418), new CylinderGeometry(0.64, 0.64, 0.02, 28), {
+    p: [sx, sy, zf + 0.06],
+    r: [Math.PI / 2, 0, 0],
+  });
+  for (const r of [0.22, 0.42, 0.6])
+    P.b.add(M.glow(CY, 0.9), new CylinderGeometry(r, r, 0.004, 28, 1, true), {
+      p: [sx, sy, zf + 0.075],
+      r: [Math.PI / 2, 0, 0],
+    });
+  P.b.add(M.glow(0x9fe8ff, 1.4), new ConeGeometry(0.62, 0.005, 3, 1, false, 0, 0.7), {
+    p: [sx, sy, zf + 0.078],
+    r: [Math.PI / 2, 0.4, 0],
+  });
+  for (const [dx, dy, col] of [
+    [0.3, 0.2, 0xd89a3a],
+    [-0.35, -0.12, CY],
+    [0.1, -0.42, 0xff6a5a],
+  ] as const)
+    P.blob(M.glow(col, 3.0), sx + dx, sy + dy, zf + 0.09, 0.04, 1, 0);
+  // The phased-array mast: a tall panel rising from behind the scope into the ceiling, with emitter tiles.
+  const mx = mid + 1.25;
+  P.box(steel(M, C.gun, 1.2, { metal: 0.6 }), mx, F, -2.3, 0.5, CEIL - F, 0.24, { r: 0.01 });
+  for (let k = 0; k < 6; k++)
+    P.box(
+      M.solid(0x5a6a78, { metal: 0.6, rough: 0.35 }),
+      mx,
+      F + 0.9 + k * 0.28,
+      -2.17,
+      0.38,
+      0.22,
+      0.02,
+      { r: 0.004 },
+    );
+  for (let k = 0; k < 6; k++)
+    P.box(
+      M.glow(k % 2 ? CY : 0x6fb87a, 1.6),
+      mx + 0.14,
+      F + 0.95 + k * 0.28,
+      -2.15,
+      0.04,
+      0.03,
+      0.01,
+      { r: 0 },
+    );
+  // Two operator stations with stools and a headset on a hook.
+  console_(c, mid - 1.1, -1.9, 0.95, CY, 0.4);
+  console_(c, mid + 0.45, -1.9, 0.95, CY, 0.2);
+  stool(c, mid - 1.1, -1.35);
+  stool(c, mid + 0.45, -1.35);
+  serverRack(c, x0 + 0.4, 1.9, CY);
+  keyLight(c, sx, -1.6, { color: c.lamp, r: 1.1, intensity: 26, aim: [sx, sy, -D] });
+  cables(c, x0 + 0.3, x1 - 0.3, 2.62);
+  if (tier === 2) {
+    // A plotting board of the Ember's passes over the Vigils, with two amber tracks.
+    board(c, x0 + 0.65, 2.2, 0.8, 0.5, CY);
+    P.span(M.glow(0xd89a3a, 1.8), x0 + 0.33, x0 + 0.97, 2.5, 2.52, -D + 0.08, -D + 0.09, 0);
+    P.span(M.glow(0xd89a3a, 1.8), x0 + 0.33, x0 + 0.97, 2.36, 2.38, -D + 0.08, -D + 0.09, 0);
+  }
+};
+
 const BUILDERS: Record<RoomTypeId, Builder> = {
   command_bunker: commandBunker,
   quarters,
@@ -932,10 +1236,9 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   mine_shaft: mineShaft,
   lab,
   storage_depot: storageDepot,
-  // Stand-ins until the incident art (M3e part 3): the Medbay and Sensor Suite read as labs, the Shield Array as a reactor.
-  medbay: lab,
-  shield_array: reactor,
-  sensor_suite: lab,
+  medbay,
+  shield_array: shieldArray,
+  sensor_suite: sensorSuite,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

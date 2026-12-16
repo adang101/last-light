@@ -60,7 +60,8 @@ const HEAD_TOP: Record<SoldierKind, number> = {
 function vaelWorldScale(kind: VaelKind): number {
   return VAEL_TOP[kind] / vaelHeight(kind);
 }
-const VAEL_TOP: Record<VaelKind, number> = { warden: 47, mote: 23, skitter: 20 };
+/** World px to the top of the figure; Kel-Vas towers over a warden (about 1.6 tiles to the crown). */
+const VAEL_TOP: Record<VaelKind, number> = { warden: 47, mote: 23, skitter: 20, kel_vas: 60 };
 
 /**
  * Draws one atlas frame with its top-left at (ox, oy) in output pixels; `s` is output pixels per world px.

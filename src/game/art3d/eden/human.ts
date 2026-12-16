@@ -38,7 +38,7 @@ export const UTSC = {
 
 type V3 = [number, number, number];
 
-function kit(M: EdenMats) {
+export function kit(M: EdenMats) {
   return {
     panel: M.textured('panel', UTSC.panel, 0.25, { rough: 0.6, metal: 0.4 }),
     panelDark: M.textured('panel', UTSC.panelDark, 0.25, { rough: 0.65, metal: 0.4 }),
@@ -56,7 +56,7 @@ function kit(M: EdenMats) {
     glass: M.glass(0x2a3a48, 0.7),
   };
 }
-type Kit = ReturnType<typeof kit>;
+export type Kit = ReturnType<typeof kit>;
 
 /** A prefab module: a panelled box with a darker roof cap, a warm window strip and a door on the front. */
 function module(
@@ -92,13 +92,13 @@ function tank(c: ModelCtx, m: Material, x: number, z: number, r: number, h: numb
   });
 }
 
-function lamp(c: ModelCtx, k: Kit, x: number, z: number, h = 0.2) {
+export function lamp(c: ModelCtx, k: Kit, x: number, z: number, h = 0.2) {
   c.P.tube(k.dark, x, 0.01, z, 0.006, h, 5);
   c.P.box(k.warm, x + 0.012, h, z, 0.028, 0.012, 0.014);
 }
 
 /** A thin strut from a to b. */
-function strut(c: ModelCtx, m: Material, a: V3, b: V3, t = 0.006) {
+export function strut(c: ModelCtx, m: Material, a: V3, b: V3, t = 0.006) {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const dz = b[2] - a[2];
@@ -109,7 +109,7 @@ function strut(c: ModelCtx, m: Material, a: V3, b: V3, t = 0.006) {
   });
 }
 
-function crates(c: ModelCtx, k: Kit, x: number, z: number) {
+export function crates(c: ModelCtx, k: Kit, x: number, z: number) {
   c.P.box(k.olive, x, 0.01, z, 0.06, 0.05, 0.05, { ry: 0.3 });
   c.P.box(k.rust, x + 0.06, 0.01, z + 0.02, 0.05, 0.04, 0.05, { ry: -0.2 });
   c.P.box(k.olive, x + 0.02, 0.06, z + 0.005, 0.045, 0.04, 0.04, { ry: 0.1 });

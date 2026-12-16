@@ -12,7 +12,7 @@ export interface Unit {
   pose(p: 'idle' | 'aim' | 'downed'): void;
 }
 
-const VAEL: ReadonlySet<ArtKind> = new Set<ArtKind>(['warden', 'mote', 'skitter']);
+const VAEL: ReadonlySet<ArtKind> = new Set<ArtKind>(['warden', 'mote', 'skitter', 'kel_vas']);
 
 export function isVael(kind: ArtKind): boolean {
   return VAEL.has(kind);
@@ -31,6 +31,7 @@ export const UNIT_SCALE: Record<ArtKind, number> = {
   heavy: 0.5,
   medic: 0.5,
   warden: 0.55,
+  kel_vas: 0.72,
   skitter: 0.5,
   mote: 0.45,
 };
