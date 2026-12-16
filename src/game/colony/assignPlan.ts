@@ -3,7 +3,7 @@
  * room's free workstation, and the roster rows. No Phaser and no rule changes: it only reads the state and
  * orders the choices the player is shown (the shared `assign` action still has the last word).
  */
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
 import { SKILL_IDS, isCrew, isStriking } from '../../shared/colony';
 import type { Colonist, ColonyState, Room, SkillId } from '../../shared/colony';
 import { fitFor, fullName, injuredLeft, jobText } from './colonyText';
@@ -64,7 +64,7 @@ function doubledIn(c: Colonist, room: Room, fit: number): boolean {
   return fit > c.skills[def.skill] / 5 + 1e-9;
 }
 
-const openRoom = (r: Room): boolean => !r.construction && getRoomDef(r.type).workersPerCell > 0;
+const openRoom = (r: Room): boolean => !r.construction && takesCrew(getRoomDef(r.type));
 
 /**
  * Rooms the colonist can work in: finished, taking workers, with a free workstation or already theirs.
@@ -77,7 +77,7 @@ export function roomCandidates(state: ColonyState, colonistId: string): RoomCand
   const out: RoomCandidate[] = [];
   for (const room of state.rooms) {
     if (!openRoom(room)) continue;
-    const capacity = getRoomDef(room.type).workersPerCell * room.cells;
+    const capacity = slotsOf(getRoomDef(room.type), room.cells);
     const staffed = staffedCount(state, room.id);
     const current = c.roomId === room.id;
     if (staffed >= capacity && !current) continue;
@@ -105,7 +105,7 @@ export function roomCandidates(state: ColonyState, colonistId: string): RoomCand
 export function workerCandidates(state: ColonyState, roomId: string): WorkerCandidate[] {
   const room = state.rooms.find((r) => r.id === roomId);
   if (!room || !openRoom(room)) return [];
-  const capacity = getRoomDef(room.type).workersPerCell * room.cells;
+  const capacity = slotsOf(getRoomDef(room.type), room.cells);
   if (staffedCount(state, roomId) >= capacity) return [];
   const out: WorkerCandidate[] = [];
   for (const c of state.colonists) {

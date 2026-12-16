@@ -148,3 +148,25 @@ export {
   unlockRoom,
 } from '../vault';
 export type { IncidentView, MedbayStatus, RoomIncidentView, VaultAction } from '../vault';
+export {
+  CAMPAIGN_ACTION_TYPES,
+  campaignView,
+  holdView,
+  isCampaignAction,
+  isUnlocked,
+  objectives,
+  openSiteAt,
+  pendingEvent,
+  storySites,
+  wakeView,
+} from '../campaign';
+export type {
+  CampaignAction,
+  CampaignView,
+  EventChoiceView,
+  HoldView,
+  ObjectiveView,
+  PendingEventView,
+  StorySiteView,
+  WakeView,
+} from '../campaign';

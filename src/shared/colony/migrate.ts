@@ -4,6 +4,7 @@ import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
 import { newAegis } from '../aegis/schedule';
+import { newCampaign } from '../campaign/state';
 import { newVault } from '../vault/state';
 import type { ColonyState } from './types';
 
@@ -108,13 +109,21 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
     for (const [k, v] of Object.entries(defaults)) if (!(k in out)) out[k] = v;
     return out;
   };
+  const vault = fill(
+    save.vault && typeof save.vault === 'object' ? (save.vault as object) : {},
+    newVault() as unknown as Record<string, unknown>,
+  );
+  // A colony from before the story (M3e part 2) is a sandbox: no prologue, every gate open, Act I's rooms unlocked.
+  const sandbox = !(save.campaign && typeof save.campaign === 'object');
+  if (sandbox) {
+    const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+    vault.unlocks = [...new Set([...have, 'shield_array', 'sensor_suite'])];
+  }
   return {
     ...save,
     aegis: fill(have, fresh as unknown as Record<string, unknown>),
-    vault: fill(
-      save.vault && typeof save.vault === 'object' ? (save.vault as object) : {},
-      newVault() as unknown as Record<string, unknown>,
-    ),
+    vault,
+    campaign: sandbox ? newCampaign('sandbox') : save.campaign,
     eden: {
       ...eden,
       shuttle: fill(shuttle, {

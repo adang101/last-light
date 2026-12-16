@@ -35,6 +35,8 @@ export interface GarrisonParts {
   soldiers: number;
   wall: number;
   turret: number;
+  /** What the story adds (Hold the Landfall's sacrifice). */
+  story: number;
   total: number;
 }
 
@@ -50,7 +52,7 @@ export function hexGarrison(
 ): GarrisonParts {
   const at = parseHexKey(key);
   const owner = at ? ownerOf(s.eden, at.q, at.r) : undefined;
-  if (!owner) return { militia: 0, soldiers: 0, wall: 0, turret: 0, total: 0 };
+  if (!owner) return { militia: 0, soldiers: 0, wall: 0, turret: 0, story: 0, total: 0 };
   const pop = settlementPops(s.colonists).get(owner.id) ?? 0;
   const militia = MILITIA_BASE + MILITIA_PER_COLONIST * pop;
   const share = stationShare(owner, key);
@@ -68,12 +70,15 @@ export function hexGarrison(
       else if ((crewed ?? crewOf(s, owner)).has(key)) turret = def.garrison;
     }
   }
+  const hold = s.campaign.hold;
+  const story = hold?.status === 'running' && hold.hex === key ? hold.bonus : 0;
   return {
     militia,
     soldiers: Math.round(soldiers),
     wall,
     turret,
-    total: Math.round(militia + soldiers + wall + turret),
+    story,
+    total: Math.round(militia + soldiers + wall + turret + story),
   };
 }
 

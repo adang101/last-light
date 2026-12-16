@@ -3,7 +3,7 @@
  * lines. Pure functions of the colony state and the string table, so they are tested without Phaser.
  */
 import { TRAY_HOURS } from '../../data/colony/balance';
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import {
   MORALE_BED,
   MORALE_FED,
@@ -34,6 +34,7 @@ import type { AlertChipModel } from '../aegis/alertText';
 import { placeLabel, settlementNameAt } from './placeText';
 import { spanText } from '../squads/squadText';
 import { settlementName } from './reportText';
+import { storyVars } from './storyText';
 import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
 
@@ -208,7 +209,7 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
   }
 
   // Workers
-  const cap = def.workersPerCell * room.cells;
+  const cap = slotsOf(def, room.cells);
   if (cap > 0) {
     rows.push({
       kind: 'head',
@@ -286,7 +287,7 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
     const bonus = rt.def.moraleBonus;
     if (!bonus || rt.room.construction || !rt.room.powered) continue;
     const active = rt.workers.filter((w) => !isStriking(w)).length;
-    if (active * 2 >= rt.def.workersPerCell * rt.room.cells) {
+    if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
       mess = Math.max(mess, bonus[rt.room.tier - 1] as number);
     }
   }
@@ -515,6 +516,8 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.room_repaired', { room: room(e.roomId) });
     case 'crew_injured':
       return t('colony.event.crew_injured', { name: colonist(e.colonistId), room: room(e.roomId) });
+    case 'story':
+      return t(`colony.report.story.${e.what}`, storyVars(e));
     case 'crew_healed':
       return t('colony.event.crew_healed', { name: colonist(e.colonistId) });
     case 'collected':

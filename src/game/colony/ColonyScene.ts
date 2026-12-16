@@ -18,7 +18,7 @@ import type {
   RoomTypeId,
 } from '../../shared/colony';
 import { trayResource } from '../../shared/colony/core';
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
 import { getReduceMotion } from '../settings';
 import { BACKEND_KEY } from '../scenes/BootScene';
 import {
@@ -2247,8 +2247,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const staffed = this.state.colonists.filter((c) => c.roomId === room.id && !c.building).length;
     const ok =
       !room.construction &&
-      def.workersPerCell > 0 &&
-      (staffed < def.workersPerCell * room.cells ||
+      takesCrew(def) &&
+      (staffed < slotsOf(def, room.cells) ||
         this.state.colonists.find((c) => c.id === cur.id)?.roomId === room.id);
     const r = roomRect(room);
     this.ring

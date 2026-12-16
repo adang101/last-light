@@ -2,7 +2,7 @@
  * Starting, ending and wrecking things in the vault: shared by the step, the triggers, the prologue and the
  * actions. Every function mutates the state it is given (callers pass their own copy) and appends events.
  */
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import {
   INCIDENTS,
   LANCE_DAMAGE,
@@ -74,7 +74,7 @@ export function releaseResponders(s: ColonyState, roomId: string): boolean {
     moved = true;
     const home = r.from === null ? undefined : s.rooms.find((x) => x.id === r.from);
     if (home && !home.construction && (home.integrity ?? MAX_INTEGRITY) > 0) {
-      const cap = getRoomDef(home.type).workersPerCell * home.cells;
+      const cap = slotsOf(getRoomDef(home.type), home.cells);
       const there = s.colonists.filter((x) => x.roomId === home.id && !x.building).length;
       c.roomId = there < cap ? home.id : null;
     } else {

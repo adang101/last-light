@@ -33,6 +33,8 @@ export function describeEvent(
       return e.cause === 'noise'
         ? translate('battle.log.pod_noise')
         : translate('battle.log.pod_activated', { count: e.unitIds.length });
+    case 'boss_phase':
+      return translate('battle.log.boss_phase', { unit: name(e.unitId), count: e.unitIds.length });
     case 'overwatch_set':
       return translate('battle.log.overwatch_set', { unit: name(e.unitId) });
     case 'overwatch_triggered':

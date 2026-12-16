@@ -100,10 +100,16 @@ function sample(s: ColonyState): LandfallSample {
 }
 
 /** Colonists who can go down now, the least useful aboard first (idle hands, then the weakest). */
-function sendable(s: ColonyState): string[] {
+function sendable(s: ColonyState, keepSoldiers = false): string[] {
   const queued = new Set(s.eden.shuttle.down);
   return s.colonists
-    .filter((c) => c.settlementId === null && !queued.has(c.id) && !c.building)
+    .filter(
+      (c) =>
+        c.settlementId === null &&
+        !queued.has(c.id) &&
+        !c.building &&
+        !(keepSoldiers && c.soldier?.active),
+    )
     .sort(
       (a, b) =>
         Number(b.roomId === null) - Number(a.roomId === null) ||
@@ -213,6 +219,7 @@ export function landfallEdenSession(
   minute: number,
   log: PlayerLog,
   built: LandfallRun['built'],
+  opts: { mineFirst?: boolean } = {},
 ): ColonyState {
   let s = state;
   if (s.eden.settlements.length === 0) {
@@ -239,7 +246,7 @@ export function landfallEdenSession(
     room,
   );
   if (count > 0) {
-    const ids = sendable(s).slice(0, count);
+    const ids = sendable(s, opts.mineFirst === true).slice(0, count);
     if (ids.length > 0) {
       s = act(s, { type: 'sendDown', colonistIds: ids, settlementId: base.id }, minute, log);
     }
@@ -258,7 +265,9 @@ export function landfallEdenSession(
     return (edgeFirst ? of.find((o) => o.edge) : undefined) ?? of[0];
   };
   let want: { hex: string; id: ImprovementId; edge: boolean } | undefined;
-  if (canCrew && farms === 0) want = pick('farm');
+  // The story player (M3e) starts with a Mine: Alloys are what the ship is short of, and its stores already hold food.
+  if (canCrew && opts.mineFirst && mines === 0) want = pick('mine');
+  else if (canCrew && farms === 0) want = pick('farm');
   else if (canCrew && mines === 0) want = pick('mine');
   else if (canCrew)
     want = (farms <= mines ? pick('farm') : undefined) ?? pick('mine') ?? pick('farm');

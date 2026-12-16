@@ -3,7 +3,7 @@
  * simulated state. Inputs are never mutated. On failure `ok` is false, `error` names the reason, and `state`
  * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
  */
-import { getRoomDef, ROOMS } from '../../data/colony/rooms';
+import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
 import {
   BUILD_MINUTES_BY_CELLS,
   DEMOLISH_REFUND,
@@ -18,6 +18,7 @@ import { isEdenAction, performEden } from '../eden/actions';
 import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegis/actions';
 import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
+import { isCampaignAction, performCampaign } from '../campaign/actions';
 import { isVaultAction, performVault } from '../vault/actions';
 import { isWrecked } from '../vault/rooms';
 import { isStriking, storageCap, trayResource } from './core';
@@ -217,9 +218,9 @@ function assign(s: ColonyState, a: Extract<ColonyAction, { type: 'assign' }>): O
   if (!room) return fail('colony.error.unknown_room');
   const def = getRoomDef(room.type);
   if (room.construction) return fail('colony.error.room_busy');
-  if (def.workersPerCell <= 0) return fail('colony.error.no_workers');
+  if (!takesCrew(def)) return fail('colony.error.no_workers');
   if (colonist.roomId === room.id) return done();
-  if (workersIn(s, room.id).length >= def.workersPerCell * room.cells) {
+  if (workersIn(s, room.id).length >= slotsOf(def, room.cells)) {
     return fail('colony.error.room_full');
   }
   colonist.roomId = room.id;
@@ -293,6 +294,10 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
       action.type === 'openBattle'
         ? openDefense(s, action.missionId)
         : reportDefense(s, action.missionId, action.result);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isCampaignAction(action)) {
+    const r = performCampaign(s, action, minute);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isVaultAction(action)) {

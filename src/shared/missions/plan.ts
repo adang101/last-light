@@ -1,3 +1,4 @@
+import { storyGarrison } from '../campaign/sites';
 import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
 import { garrisonPods, garrisonValue } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
@@ -12,7 +13,14 @@ import { squadStrength } from './squad';
 import { timeoutResolveAt } from './timeout';
 
 /** The garrison of a target hex for a mission kind (Gather scales with the distance from the nearest base). */
-export function garrisonOf(s: Pick<ColonyState, 'eden'>, kind: MissionKind, hexKey: string): Pod[] {
+export function garrisonOf(
+  s: Pick<ColonyState, 'eden' | 'campaign'>,
+  kind: MissionKind,
+  hexKey: string,
+): Pod[] {
+  // A story site's own mission fights the garrison the story put there (M3e).
+  const story = storyGarrison(s.campaign, kind, hexKey);
+  if (story) return story;
   const h = hexAt(edenIndex(s.eden), hexKey);
   const target = parseHexKey(hexKey);
   let distance = 1;

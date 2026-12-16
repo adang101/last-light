@@ -59,6 +59,7 @@ export const BATTLE_ENEMY: Readonly<Record<string, string>> = {
   colossus: 'warden',
   walker: 'warden',
   hierarch: 'warden',
+  kel_vas: 'kel_vas',
 };
 
 /** The battle has stats for four classes; the others fight with a close one's body and their own weapon. */
@@ -202,6 +203,7 @@ const UNIT_VALUE: Readonly<Record<string, number>> = {
   colossus: 45,
   walker: 50,
   hierarch: 60,
+  kel_vas: 100,
 };
 
 const posKey = (p: Pos): string => `${p.x},${p.y}`;

@@ -84,6 +84,12 @@ export interface BattleUnit {
   /** Enemies only. */
   podId: string | null;
   fleeing: boolean;
+  /** Kel-Vas (M3e): the boss has an overshield only energy or explosives break, and a second phase at half health. */
+  boss?: boolean;
+  /** Phase 2 of the boss: hidden from soldiers farther than the cloak sight range. */
+  cloaked?: boolean;
+  /** The boss's phase (1, then 2 at half health). */
+  phase?: number;
 }
 
 /** A patrolling pod walks its leader along `waypoints` (looping) while it is unaware of the squad. */
@@ -346,6 +352,8 @@ export type BattleEvent =
   | { type: 'turn_started'; turn: number; phase: BattlePhase }
   | { type: 'moved'; unitId: string; from: Pos; path: Pos[]; dash: boolean; scamper?: boolean }
   | { type: 'pod_activated'; podId: string; unitIds: string[]; cause: PodWakeCause }
+  /** The boss enters its second phase: it cloaks and calls Motes (their ids). */
+  | { type: 'boss_phase'; unitId: string; phase: number; unitIds: string[] }
   | { type: 'overwatch_set'; unitId: string }
   | { type: 'overwatch_triggered'; unitId: string; targetId: string }
   | ShotEvent

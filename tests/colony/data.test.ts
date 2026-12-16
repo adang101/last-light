@@ -86,6 +86,18 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.prologue_cut_off': true,
   'colony.error.overclock_cooldown': true,
   'colony.error.overclock_nothing': true,
+  'colony.error.story_started': true,
+  'colony.error.story_not_started': true,
+  'colony.error.story_no_event': true,
+  'colony.error.story_bad_choice': true,
+  'colony.error.story_wake_not_ready': true,
+  'colony.error.story_wake_chosen': true,
+  'colony.error.story_hold_not_ready': true,
+  'colony.error.story_hold_running': true,
+  'colony.error.story_sacrifice_done': true,
+  'colony.error.story_bad_sacrifice': true,
+  'colony.error.story_locked': true,
+  'colony.error.story_hale_stays': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -127,6 +139,7 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   room_repaired: true,
   crew_injured: true,
   crew_healed: true,
+  story: true,
 };
 
 describe('colony data and locale keys', () => {

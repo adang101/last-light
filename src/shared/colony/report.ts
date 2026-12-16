@@ -10,6 +10,7 @@ import { RESOURCE_IDS } from './types';
 import type {
   ColonyEvent,
   IncidentKind,
+  StoryEventKind,
   IncidentSource,
   ColonyState,
   ImprovementId,
@@ -126,7 +127,9 @@ export type ReportEntry =
     }
   /** A Vigil lance reached the ship; a Shield Array charge may have blocked it. */
   | { kind: 'lance'; minute: number; roomId: string; roomType: RoomTypeId; blocked: boolean }
-  | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId };
+  | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId }
+  /** A story beat (M3e part 2): `what` is the beat, `id` its subject (a chapter, goal, site or event), `n` a count. */
+  | { kind: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number };
 
 /** Everything the shuttle did while away. */
 export interface ShuttleSummary {
@@ -491,6 +494,15 @@ export function buildColonyReport(
         }
         break;
       }
+      case 'story':
+        entries.push({
+          kind: 'story',
+          minute: e.minute,
+          what: e.what,
+          ...(e.id !== undefined ? { id: e.id } : {}),
+          ...(e.n !== undefined ? { n: e.n } : {}),
+        });
+        break;
       case 'incident_spread':
       case 'surge_to_fire':
       case 'lance_warning':
