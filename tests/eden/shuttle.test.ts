@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SHUTTLE_PERIOD_MINUTES } from '../../src/data/eden/balance';
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyEvent, ColonyState } from '../../src/shared/colony/types';
-import { rollRun } from '../../src/shared/eden/shuttle';
+import { planShuttleRun, rollRun } from '../../src/shared/eden/shuttle';
 import { runningColony, uniformColony } from '../colony/helpers';
 import { RING1, errorOf, founded, hexOf, must, settle, setTerrain } from './helpers';
 
@@ -247,5 +247,51 @@ describe('carrying the stockpile up', () => {
     expect(r.state.resources.alloys).toBe(s.resources.alloys + 270);
     expect(r.state.resources.rations).toBe(s.resources.rations - 60 + 40); // 20 colonists eat 60 in 3 hours; 40 come up
     expect(runs(r.events)[0]?.delivered.rations).toBe(40);
+  });
+});
+
+describe('planShuttleRun: the one plan the run and the preview share', () => {
+  it('does not touch the state, and the run delivers exactly what it planned', () => {
+    const { s, id } = founded(1, 179);
+    settle(s, id, 2);
+    const home = s.eden.settlements[0]!;
+    home.stockpile.rations = 100.7;
+    home.stockpile.alloys = 12.9;
+    home.stockpile.data = 0.99;
+    s.resources.rations = 0;
+    const ids = aboard(s)
+      .slice(0, 3)
+      .map((c) => c.id);
+    const q = must(s, { type: 'sendDown', colonistIds: ids, settlementId: id }, 179);
+    const frozen = JSON.stringify(q);
+    const plan = planShuttleRun(q);
+    expect(JSON.stringify(q)).toBe(frozen);
+    expect(plan.down).toEqual(ids);
+    expect(plan.delivered.data).toBe(0); // under one unit: skipped
+    expect(plan.takes.every((x) => x.amount >= 1 && Number.isInteger(x.amount))).toBe(true);
+    const run = runs(simulate(q, 180).events)[0]!;
+    // (the minute of the run itself still produces and eats before the shuttle leaves: Rations may differ by one)
+    expect({ ...run.delivered, rations: 0 }).toEqual({ ...plan.delivered, rations: 0 });
+    expect(Math.abs(run.delivered.rations - plan.delivered.rations)).toBeLessThanOrEqual(1);
+    expect(run.down).toEqual(plan.down);
+  });
+
+  it('plans the colonists up before the ones down, and keeps those that do not fit', () => {
+    const { s, id } = founded(1, 179);
+    const home = s.eden.settlements[0]!;
+    settle(s, id, 12); // housing of a tier-1 base is 12
+    const ship = aboard(s)
+      .slice(0, 2)
+      .map((c) => c.id);
+    const q = must(s, { type: 'sendDown', colonistIds: ship, settlementId: id }, 179);
+    expect(planShuttleRun(q).stay).toEqual(ship);
+    expect(planShuttleRun(q).down).toEqual([]);
+    const down = s.colonists.find((c) => c.settlementId === id)!.id;
+    const swap = must(q, { type: 'recall', colonistIds: [down] }, 179);
+    // the recalled colonist leaves first, which frees one bed for the first one waiting
+    expect(planShuttleRun(swap).up).toEqual([down]);
+    expect(planShuttleRun(swap).down).toEqual([ship[0]]);
+    expect(planShuttleRun(swap).stay).toEqual([ship[1]]);
+    void home;
   });
 });

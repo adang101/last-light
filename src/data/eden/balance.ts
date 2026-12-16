@@ -1,7 +1,7 @@
 import type { FeatureId, TerrainId } from '../../shared/colony/types';
 
 /**
- * Eden balance constants (bible: "Eden: the hex frontier" and "The shuttle run", slice M3b1). The Eden rules
+ * Eden balance constants (bible: "Eden: the territory board" and "The shuttle run", slice M3b1). The Eden rules
  * read every number from here (or from the terrain and improvement catalogs) so a balance change is one edit.
  * Rates are per hour; a simulation step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -38,21 +38,26 @@ export const FAR_FEATURE_DISTANCE = 3;
 
 /** Fog: hexes this close to the landing hex start revealed. */
 export const START_REVEAL_RADIUS = 1;
-/** A settlement reveals hexes within its border radius plus this; a finished Sensor Mast reveals within MAST. */
-export const SETTLEMENT_SIGHT_BONUS = 1;
+/** A settlement's centre reveals the hexes within this distance; other held land within HELD; a finished Sensor Mast within MAST. */
+export const SETTLEMENT_SIGHT = 2;
+export const HELD_SIGHT = 1;
 export const SENSOR_MAST_SIGHT = 3;
+/** A settlement holds its centre and the hexes within this distance of it from the day it is founded. */
+export const HELD_RING_RADIUS = 1;
+/** Aegis zones: hexes this close to a Foundry take no building and no founding. */
+export const AEGIS_ZONE_RADIUS = 2;
 
 /** Settlements. */
 export const MAX_SETTLEMENTS = 3;
 export const SETTLEMENT_MIN_DISTANCE = 3;
 export const FOUND_COST_ALLOYS = 300;
-/** Border radius by population and age (minutes); a border never shrinks. */
-export const BORDER_STEPS: readonly { radius: 2 | 3; minPop: number; minAgeMinutes: number }[] = [
-  { radius: 2, minPop: 6, minAgeMinutes: 24 * 60 },
-  { radius: 3, minPop: 12, minAgeMinutes: 72 * 60 },
-];
-/** One worked hex per this many colonists living in the settlement. */
-export const COLONISTS_PER_WORKED_HEX = 2;
+/** Colonists living in a settlement that crew one Farm, Mine or Dig Site. */
+export const CREW_SIZE = 2;
+/**
+ * While the Ember holds fewer hours of its own Rations upkeep than this, every settlement crews its Farms first
+ * whatever its priority says (the settlement being Hungry does the same).
+ */
+export const EMBER_RATIONS_ALARM_HOURS = 6;
 export const HOUSING_BASE = 12;
 export const HOUSING_MAX = 30;
 export const STOCKPILE_CAP = 600;

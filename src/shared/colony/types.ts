@@ -1,3 +1,5 @@
+import type { ClassId, RankId } from '../types';
+
 /**
  * Colony rules contract (bible: "M2 plan: colony prototype"). Pure data types shared by the game, the
  * tests and (later) the Supabase edge function. Time is counted in whole server minutes
@@ -88,6 +90,117 @@ export interface Colonist {
   locked: boolean;
   /** The Eden settlement the colonist lives in; null while aboard the Ember (M3b1). */
   settlementId: string | null;
+  /** Hurt in a shot-down shuttle (M3d): off the crew lists until this server minute. Absent: well. */
+  injuredUntil?: number;
+  /** Present once enlisted (M3c): the soldier's service record, kept when they stand down. */
+  soldier?: SoldierRecord;
+}
+
+/** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
+export interface SoldierRecord {
+  classId: ClassId;
+  rank: RankId;
+  xp: number;
+  /** Kills on the service record (hand-played battles). */
+  kills: number;
+  weaponMark: number;
+  armorMark: number;
+  /** On the roster (false after standing down; rank and XP are kept for a later return). */
+  active: boolean;
+  /** The mission the soldier is out on; null when aboard. */
+  missionId: string | null;
+  /** Wounded until this server minute (0: never wounded). */
+  woundedUntil: number;
+  /**
+   * The settlement the soldier is stationed at (M3d): part of its garrison, off the ship's crew and out of squads
+   * until relieved. Absent or null: aboard.
+   */
+  stationedAt?: string | null;
+}
+
+export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
+export type MissionMode = 'auto' | 'manual';
+export type Doctrine = 'cautious' | 'standard' | 'aggressive';
+export type IntelLevel = 'none' | 'partial' | 'full';
+export type MissionStatus = 'outbound' | 'working' | 'awaiting_battle' | 'in_battle' | 'returning';
+/** The five outcome grades of the bible's table: clean, success and hard are successes. */
+export type MissionOutcome = 'clean' | 'success' | 'hard' | 'partial' | 'failure';
+
+/** What a mission came to: set when it resolves, applied to the soldiers when the squad is back. */
+export interface MissionResult {
+  outcome: MissionOutcome;
+  /** The auto-resolve roll and chance (null for a hand-played result). */
+  roll: number | null;
+  chance: number | null;
+  auto: boolean;
+  /** Loot delivered when the squad returns. */
+  loot: Partial<Record<ResourceId, number>>;
+  /** The target was already held land when the mission resolved, so there was nothing to loot. */
+  held: boolean;
+  /** XP, kills and wounds per surviving soldier id. */
+  xp: Record<string, number>;
+  kills: Record<string, number>;
+  injured: string[];
+  dead: string[];
+}
+
+export interface Mission {
+  id: string;
+  kind: MissionKind;
+  /** Target hex key. */
+  hex: string;
+  mode: MissionMode;
+  doctrine: Doctrine;
+  /** The squad (the fallen are removed when the mission resolves). */
+  soldierIds: string[];
+  supportId: string | null;
+  /** The settlement the squad departs from and returns to; null: the landing hex, by the shuttle. */
+  originId: string | null;
+  /** The hex the dropship sets the squad down on (a settlement centre, a Landing Pad or the landing hex). */
+  origin: { q: number; r: number };
+  launchedAt: number;
+  departAt: number;
+  arriveAt: number;
+  /** Auto missions: when the work is done. Manual: null (the battle decides). */
+  completeAt: number | null;
+  /** Minutes the way back takes (ground travel plus the dropship leg). */
+  travelBack: number;
+  /** Set once the squad is heading home. */
+  returnAt: number | null;
+  status: MissionStatus;
+  /** Intel on the target when the squad arrived. */
+  intel: IntelLevel;
+  /** Seeds the auto-resolve roll or the hand-played battle. */
+  battleSeed: number;
+  /** Manual missions: the minute the battle started waiting. */
+  contactAt: number | null;
+  /** Units in the target's garrison, fixed at contact: a hand-played result cannot claim more kills. */
+  garrisonSize: number;
+  /** Manual missions: the minute the battle was opened (`openBattle`); null before. */
+  openedAt: number | null;
+  /**
+   * A hand-played result filed before `openedAt + MIN_BATTLE_MINUTES`: validated and held here, then applied by the
+   * simulation at the first minute the floor allows. Never set once the mission has resolved.
+   */
+  pendingResult?: BattleResult;
+  result?: MissionResult;
+}
+
+/** One soldier's result of a hand-played battle (bible: "write the result back"). */
+export interface BattleSoldierResult {
+  id: string;
+  hp: number;
+  maxHp: number;
+  wounded: boolean;
+  dead: boolean;
+  kills: number;
+}
+
+export interface BattleResult {
+  /** Must equal the mission's `battleSeed`: a result belongs to one battle. */
+  battleSeed: number;
+  outcome: 'success' | 'partial' | 'failure';
+  soldiers: BattleSoldierResult[];
 }
 
 export interface Construction {
@@ -123,7 +236,15 @@ export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 
 export type FeatureId =
   'ruin' | 'relay' | 'dampener' | 'vault' | 'uplink' | 'foundry' | 'stronghold';
 export type ImprovementId =
-  'farm' | 'mine' | 'habitat' | 'road' | 'landing_pad' | 'sensor_mast' | 'dig_site';
+  | 'farm'
+  | 'mine'
+  | 'habitat'
+  | 'road'
+  | 'landing_pad'
+  | 'sensor_mast'
+  | 'dig_site'
+  | 'turret_nest'
+  | 'wall';
 
 /** Terrain catalog entry: yields per hour when worked (`riverRations` is added on a river hex). */
 export interface TerrainDef {
@@ -150,12 +271,22 @@ export interface ImprovementDef {
   feature?: FeatureId;
   /** Any non-ash hex next to the settlement's centre (Habitat). */
   nextToCentre?: boolean;
-  /** Extra yield per hour on the worked hex. */
+  /** Colonists living in the settlement that crew it for it to work (absent: it needs no crew). */
+  crew?: number;
+  /** Extra yield per hour on a crewed hex. */
   yields?: Partial<Record<'rations' | 'alloys' | 'data', number>>;
   /** Housing added to the settlement (Habitat). */
   housing?: number;
   /** Reveals hexes within `SENSOR_MAST_SIGHT` (Sensor Mast). */
   reveals?: boolean;
+  /** Garrison strength added to its own hex (a Turret Nest only while crewed; a Wall always). */
+  garrison?: number;
+  /** Only on a border hex: held land with a neighbour nobody holds, or the edge hex being added (Wall). */
+  border?: boolean;
+  /** Warning lead time added to a counterattack (Sensor Mast), in minutes. */
+  warning?: number;
+  /** Interception chance, in points (Landing Pad: -5). */
+  interception?: number;
 }
 
 /** One hex of Eden's map; `"q,r"` (axial) is its key everywhere. */
@@ -167,6 +298,11 @@ export interface EdenHex {
   feature?: FeatureId;
   revealed: boolean;
   improvement?: ImprovementId;
+  /**
+   * Contested (M3d): an unanswered counterattack took the hex. `left` counts down in online minutes; at 0 the hex is
+   * lost with its improvement unless its garrison has risen to `force` (the strength of the attack that took it).
+   */
+  contested?: { left: number; force: number };
 }
 
 export interface SettlementJob {
@@ -183,10 +319,13 @@ export interface Settlement {
   r: number;
   /** Server minute it was founded at. */
   foundedAt: number;
-  /** Border radius; never shrinks. */
-  radius: 1 | 2 | 3;
-  /** Hex keys being worked, oldest first; never the centre. */
-  worked: string[];
+  /**
+   * Held land: the centre, the 6 hexes around it, and every hex with a finished improvement that the
+   * settlement is nearest to, in the order they were taken (so crews fill in a stable order).
+   */
+  held: string[];
+  /** Auto-crew priority: the crewed improvement kinds, first served first (a permutation of the catalog's). */
+  crewOrder: ImprovementId[];
   /** Resources made on Eden waiting for the shuttle (fractions allowed; capped per resource). */
   stockpile: Record<ResourceId, number>;
   job?: SettlementJob;
@@ -202,6 +341,72 @@ export interface ShuttleState {
   bound: Record<string, string>;
   /** Colonist ids on Eden waiting to come up. */
   up: string[];
+  /** The run order for the next run only (M3d). It resets to standard when a run takes off. */
+  order: RunOrder;
+  /** The last run was under Chaff screen: the next run is +5% to be intercepted. */
+  chaffNext: boolean;
+  /** A damaged shuttle's next run flies at this minute instead of the regular one; null: on schedule. */
+  flyAt: number | null;
+  /** The shuttle cannot fly before this minute (repair or rebuild); 0: ready. */
+  readyAt: number;
+  /** Shot down and waiting for the 300 Alloys to build a new one. */
+  destroyed: boolean;
+  /** Transport upgrades bought in the Shuttle Bay. */
+  upgrades: ShuttleUpgradeId[];
+}
+
+export type RunOrder = 'standard' | 'burn' | 'chaff';
+export type ShuttleUpgradeId =
+  'armor_plating' | 'countermeasure_pods' | 'tail_turret' | 'escort_drone' | 'baffled_hull';
+
+/** How a run crossed the orbit: clear (nobody came), evaded, damaged or shot down. */
+export type RunOutcome = 'clear' | 'evaded' | 'damaged' | 'shot_down';
+
+/**
+ * One Aegis counterattack (M3d). Waiting: it came due while the player was away and holds (at most one) until they
+ * return. Warning: the force is inbound; the player may respond until `landAt`. Awaiting battle, in battle: a
+ * hand-played defense, with the same rules as a hand-played mission (`openBattle`, `reportBattle`).
+ */
+export interface Attack {
+  id: string;
+  status: 'waiting' | 'warning' | 'awaiting_battle' | 'in_battle';
+  /** The Alert tier whose force it brings (capped by the act). */
+  tier: number;
+  /** Target hex key; null while waiting (the weakest hex is chosen when the warning starts). */
+  hex: string | null;
+  /** The minute it came due. */
+  dueAt: number;
+  /** The minute the force lands (warning start + the lead time). */
+  landAt: number;
+  /** What the player chose; 'none' resolves as Auto when the force lands. */
+  choice: 'none' | 'defend';
+  /** The soldiers fighting a hand-played defense (the settlement's garrison when it landed). */
+  soldierIds: string[];
+  /** Units in the force, fixed at contact (a hand-played result cannot claim more kills). */
+  garrisonSize: number;
+  battleSeed: number;
+  contactAt: number | null;
+  openedAt: number | null;
+  pendingResult?: BattleResult;
+}
+
+export interface AegisState {
+  /** The act of the story (1 to 5), set by the campaign (M3e). Absent: Act I. It caps the Alert's tier. */
+  act?: number;
+  /** The Alert tier (1 to 5), stored for the slow fall. */
+  tier: number;
+  /** The minute the tier last changed. */
+  tierChangedAt: number;
+  /** The last minute the player was here (an action or a sync). Online means within 30 minutes of it. */
+  lastSeen: number;
+  /** The next counterattack on the tier's cadence, and Pressure's extra ones (0 when there are none). */
+  nextAt: number;
+  nextExtraAt: number;
+  /** Extra counterattacks a day that Pressure adds right now (the schedule `nextExtraAt` follows). */
+  extraRate: number;
+  /** Foundries the player has destroyed (each adds to Footprint; Sabotage arrives in M4). */
+  foundriesDestroyed: number;
+  attacks: Attack[];
 }
 
 export interface EdenState {
@@ -233,6 +438,12 @@ export interface ColonyState {
   nextId: number;
   /** Eden's hex map, settlements and shuttle (M3b1). */
   eden: EdenState;
+  /** Squads in the field (M3c). */
+  missions: Mission[];
+  /** Hex key to the server minute of its last scouting (M3c); see `intelOf`. */
+  intel: Record<string, number>;
+  /** The Aegis Alert, the counterattack schedule and the attacks under way (M3d). */
+  aegis: AegisState;
 }
 
 export interface PowerStatus {
@@ -261,11 +472,30 @@ export type ColonyAction =
   | { type: 'collect'; roomId: string }
   | { type: 'collectAll' }
   | { type: 'found'; q: number; r: number }
-  | { type: 'work'; settlementId: string; hex: string; on: boolean }
+  | { type: 'crewOrder'; settlementId: string; order: ImprovementId[] }
   | { type: 'improve'; settlementId: string; hex: string; improvement: ImprovementId }
   | { type: 'sendDown'; colonistIds: string[]; settlementId: string }
   | { type: 'recall'; colonistIds: string[] }
-  | { type: 'cancelShuttle'; colonistId: string };
+  | { type: 'cancelShuttle'; colonistId: string }
+  | { type: 'enlist'; colonistId: string; classId: ClassId }
+  | { type: 'standDown'; colonistId: string }
+  | {
+      type: 'launchMission';
+      kind: MissionKind;
+      hex: string;
+      soldierIds: string[];
+      supportId?: string;
+      mode: MissionMode;
+      doctrine?: Doctrine;
+    }
+  /** `missionId` may also name a hand-played defense (an `Attack`'s id). */
+  | { type: 'openBattle'; missionId: string }
+  | { type: 'reportBattle'; missionId: string; result: BattleResult }
+  | { type: 'station'; settlementId: string; soldierIds: string[] }
+  | { type: 'relieve'; soldierIds: string[] }
+  | { type: 'respond'; attackId: string; response: 'defend' | 'auto' | 'leave' }
+  | { type: 'runOrder'; order: RunOrder }
+  | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -301,7 +531,94 @@ export type ColonyEvent =
       /** Colonist ids landed on Eden / returned aboard. */
       down: string[];
       up: string[];
-    };
+      /** How the run crossed the orbit; absent for a clear run (M3d). */
+      outcome?: Exclude<RunOutcome, 'clear'>;
+    }
+  | { type: 'mission_launched'; minute: number; missionId: string; kind: MissionKind; hex: string }
+  /** A hand-played mission has reached its target and waits for the battle. */
+  | { type: 'mission_contact'; minute: number; missionId: string }
+  | {
+      type: 'mission_resolved';
+      minute: number;
+      missionId: string;
+      kind: MissionKind;
+      hex: string;
+      outcome: MissionOutcome;
+      auto: boolean;
+      injured: string[];
+      dead: string[];
+    }
+  | {
+      type: 'mission_returned';
+      minute: number;
+      missionId: string;
+      /** The mission's record, carried so a report that missed the resolution still shows it. */
+      kind: MissionKind;
+      hex: string;
+      outcome: MissionOutcome | null;
+      auto: boolean;
+      held: boolean;
+      injured: number;
+      dead: number;
+      loot: Partial<Record<ResourceId, number>>;
+      xp: number;
+      promoted: string[];
+    }
+  /** The Alert moved from one tier to another (M3d). */
+  | { type: 'alert_changed'; minute: number; from: number; to: number; footprint: number }
+  /** A counterattack is inbound on `hex` and lands at `landAt`. */
+  | {
+      type: 'counterattack_warning';
+      minute: number;
+      attackId: string;
+      hex: string;
+      tier: number;
+      landAt: number;
+    }
+  | {
+      type: 'counterattack_resolved';
+      minute: number;
+      attackId: string;
+      hex: string;
+      tier: number;
+      /** Held: the hex stays. Contested: it was lost to the countdown. */
+      result: 'held' | 'contested';
+      how: 'auto' | 'hand' | 'left';
+      /** Soldiers of the garrison hurt or killed. Nobody dies offline or to an auto-resolve. */
+      injured: string[];
+      dead: string[];
+    }
+  /** A Contested hex came out of its countdown: held again, or lost with its improvement. */
+  | {
+      type: 'hex_contest_ended';
+      minute: number;
+      hex: string;
+      settlementId: string;
+      held: boolean;
+      improvement?: ImprovementId;
+    }
+  /** A settlement's centre was lost: its colonists are back aboard. */
+  | {
+      type: 'settlement_lost';
+      minute: number;
+      settlementId: string;
+      /** Its place in founding order when it fell, from 1: the first is Landfall Base ("Settlement N" after it). */
+      ordinal: number;
+      hex: string;
+      colonists: number;
+    }
+  /** A shuttle run met the drones (M3d). `cargoLost` is the share of the cargo lost, 0 to 1. */
+  | {
+      type: 'shuttle_intercepted';
+      minute: number;
+      outcome: Exclude<RunOutcome, 'clear'>;
+      chance: number;
+      cargoLost: number;
+      injured: string[];
+      dead: string[];
+    }
+  | { type: 'shuttle_grounded'; minute: number }
+  | { type: 'shuttle_rebuilt'; minute: number; readyAt: number };
 
 export type ColonyErrorKey =
   | 'colony.error.unknown_room'
@@ -326,12 +643,13 @@ export type ColonyErrorKey =
   | 'colony.error.eden_not_revealed'
   | 'colony.error.eden_first_landing'
   | 'colony.error.eden_hex_blocked'
+  | 'colony.error.eden_hex_held'
   | 'colony.error.eden_too_close'
   | 'colony.error.eden_max_settlements'
-  | 'colony.error.eden_not_workable'
-  | 'colony.error.eden_not_worked'
-  | 'colony.error.eden_work_limit'
   | 'colony.error.eden_outside_border'
+  | 'colony.error.eden_aegis_zone'
+  | 'colony.error.eden_bad_order'
+  | 'colony.error.unknown_action'
   | 'colony.error.eden_improved'
   | 'colony.error.eden_terrain'
   | 'colony.error.eden_no_pop'
@@ -339,7 +657,36 @@ export type ColonyErrorKey =
   | 'colony.error.eden_away'
   | 'colony.error.eden_queued'
   | 'colony.error.eden_not_on_eden'
-  | 'colony.error.eden_not_queued';
+  | 'colony.error.eden_not_queued'
+  | 'colony.error.soldier_bad_class'
+  | 'colony.error.soldier_enlisted'
+  | 'colony.error.soldier_not_enlisted'
+  | 'colony.error.soldier_roster_full'
+  | 'colony.error.mission_busy'
+  | 'colony.error.mission_bad_hex'
+  | 'colony.error.mission_not_revealed'
+  | 'colony.error.mission_bad_target'
+  | 'colony.error.mission_bad_squad'
+  | 'colony.error.mission_no_engineer'
+  | 'colony.error.mission_no_base'
+  | 'colony.error.mission_squad_limit'
+  | 'colony.error.mission_hex_busy'
+  | 'colony.error.mission_unknown'
+  | 'colony.error.mission_not_awaiting'
+  | 'colony.error.mission_not_in_battle'
+  | 'colony.error.mission_no_support'
+  | 'colony.error.eden_ruin_not_held'
+  | 'colony.error.mission_bad_result'
+  | 'colony.error.aegis_unknown_attack'
+  | 'colony.error.aegis_not_warning'
+  | 'colony.error.aegis_no_garrison'
+  | 'colony.error.station_bad_soldier'
+  | 'colony.error.shuttle_bad_order'
+  | 'colony.error.shuttle_upgrade_owned'
+  | 'colony.error.shuttle_upgrade_locked'
+  | 'colony.error.shuttle_unknown_upgrade'
+  | 'colony.error.eden_not_border'
+  | 'colony.error.injured';
 
 export interface ColonyResult {
   ok: boolean;

@@ -4,6 +4,7 @@ import {
   SyncError,
   applyAction,
   createColony,
+  markSeen,
   parseSyncRequest,
   processSync,
   reconcile,
@@ -39,8 +40,9 @@ describe('processSync', () => {
     expect(response.state.minute).toBe(T0 + 600);
     expect(response.state.seed).toBe(7); // the stored colony, not a new one
     expect(next.minute).toBe(T0 + 600);
+    // A sync is the player being here: the stored colony is simulated to now and marked seen.
     expect(serializeColony(response.state)).toBe(
-      serializeColony(simulate(JSON.parse(row.state), T0 + 600).state),
+      serializeColony(markSeen(simulate(JSON.parse(row.state), T0 + 600).state, T0 + 600)),
     );
   });
 
@@ -166,7 +168,7 @@ describe('processSync', () => {
         slot: 0,
         op: 'actions',
         baseSeq: 0,
-        actions: [{ seq: 1, minute: 1, action: { type: 'hack' } }],
+        actions: [{ seq: 1, minute: 1, action: { type: 'found', q: 'x', r: 0 } }],
       }),
     ).toThrow(SyncError);
     const big = Array.from({ length: MAX_BATCH + 1 }, (_, i) => ({
@@ -189,7 +191,7 @@ describe('the replay gate', () => {
     let client = start;
     for (const a of log)
       client = applyAction(client, a.action, Math.max(client.minute, a.minute)).state;
-    client = simulate(client, T0 + 600).state;
+    client = markSeen(simulate(client, T0 + 600).state, T0 + 600); // a client that is open is here
     // ... and the server replays the same log from its stored row.
     const row: ColonyRow = {
       state: serializeColony(start),

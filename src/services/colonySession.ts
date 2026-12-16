@@ -7,9 +7,11 @@ import { ServerClock } from '../game/colony/clock';
 import {
   MAX_BATCH,
   deserializeColony,
+  markSeen,
   migrateColony,
   minuteOf,
   reconcile,
+  dropUnknownActions,
   serializeColony,
   simulate,
 } from '../shared/colony';
@@ -84,15 +86,47 @@ export class ColonySession {
   private lastSync = 0;
   private readonly mono: () => number;
   private readonly key: string;
+  /** Who owns the slot's persisted outbox and cache: the newest session (see `owns`). */
+  private readonly id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
   constructor(private readonly o: SessionOptions) {
     this.mono = o.mono ?? (() => performance.now());
     this.key = colonyStorageKey(o.slot, o.prefix);
     this.outbox = this.readOutbox();
+    try {
+      o.storage.setItem(`${this.key}.owner`, this.id);
+    } catch {
+      /* without storage there is nothing to protect */
+    }
   }
 
   get pending(): number {
     return this.outbox.length;
+  }
+
+  /** The highest sequence number the server has acknowledged. */
+  get acked(): number {
+    return this.ackedSeq;
+  }
+
+  /** The sequence number of the action recorded last (0 before any). */
+  get lastSeq(): number {
+    return Math.max(this.ackedSeq, this.outbox[this.outbox.length - 1]?.seq ?? 0);
+  }
+
+  /**
+   * Whether this session may write the slot's persisted outbox and cache. A scene that shuts down flushes in the
+   * background while the next one (already holding a newer session) starts; the old flush must not put its stale
+   * copy over the new session's. The new session re-sends what the old one had not yet had acknowledged: the server
+   * ignores a replayed sequence number, so nothing is lost or applied twice.
+   */
+  private owns(): boolean {
+    try {
+      const owner = this.o.storage.getItem(`${this.key}.owner`);
+      return owner === null || owner === this.id;
+    } catch {
+      return true;
+    }
   }
 
   /** The colony to start from: the server's (with pending actions on top), or the local cache offline. */
@@ -219,8 +253,13 @@ export class ColonySession {
       const mine = current();
       const minute = Math.max(mine.minute, this.clock.nowMinute());
       const theirs = reconcile(migrateColony(last.state), this.outbox, minute);
-      if (serializeColony(theirs) !== serializeColony(simulate(mine, minute).state))
-        adopted = theirs;
+      const predicted = simulate(mine, minute).state;
+      // Where the player was last seen is the server's own mark (every sync sets it): it never makes a difference.
+      const same = (a: ColonyState, b: ColonyState): boolean =>
+        serializeColony({ ...a, aegis: { ...a.aegis, lastSeen: 0 } }) ===
+        serializeColony({ ...b, aegis: { ...b.aegis, lastSeen: 0 } });
+      if (!same(theirs, predicted)) adopted = theirs;
+      else markSeen(mine, minute); // the sync is the player being here: the local prediction stays online
     }
     return { attempted: true, offline: this.offline, adopted, rejected };
   }
@@ -236,13 +275,14 @@ export class ColonySession {
     try {
       const raw = this.o.storage.getItem(`${this.key}.outbox`);
       const list = raw ? (JSON.parse(raw) as unknown) : [];
-      return Array.isArray(list) ? (list as SyncAction[]) : [];
+      return Array.isArray(list) ? dropUnknownActions(list as SyncAction[]) : [];
     } catch {
       return [];
     }
   }
 
   private saveOutbox(): void {
+    if (!this.owns()) return;
     try {
       if (this.outbox.length === 0) this.o.storage.removeItem(`${this.key}.outbox`);
       else this.o.storage.setItem(`${this.key}.outbox`, JSON.stringify(this.outbox));
@@ -252,6 +292,7 @@ export class ColonySession {
   }
 
   private writeCache(res: SyncResponse): void {
+    if (!this.owns()) return;
     try {
       const cache: Cache = {
         state: serializeColony(migrateColony(res.state)),

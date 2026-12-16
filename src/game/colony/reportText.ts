@@ -6,6 +6,7 @@ import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
+import { placeLabel, settlementName, settlementNameAt } from './placeText';
 import { RESOURCE_IDS } from '../../shared/colony';
 import type {
   Colonist,
@@ -74,6 +75,8 @@ export interface ReportLookup {
   colonists: readonly Colonist[];
   /** Eden settlements in founding order (the first is the Landfall Base); absent: none known. */
   settlements?: readonly Pick<Settlement, 'id'>[];
+  /** The map, to put a mission's hex in words; absent: the hex key is shown. */
+  eden?: Pick<ColonyState['eden'], 'hexes' | 'settlements' | 'landing'>;
 }
 
 export function lookupFrom(...states: ColonyState[]): ReportLookup {
@@ -81,18 +84,11 @@ export function lookupFrom(...states: ColonyState[]): ReportLookup {
     rooms: states.flatMap((s) => s.rooms),
     colonists: states.flatMap((s) => s.colonists),
     settlements: states.flatMap((s) => s.eden.settlements),
+    eden: states[states.length - 1]?.eden,
   };
 }
 
-/** "Landfall Base" for the first settlement, "Settlement 2" and so on after it ("?" when unknown). */
-export function settlementName(
-  id: string,
-  settlements: readonly Pick<Settlement, 'id'>[] | undefined,
-): string {
-  const i = settlements ? settlements.findIndex((s) => s.id === id) : -1;
-  if (i < 0) return '?';
-  return i === 0 ? t('eden.settlement.landfall') : t('eden.settlement.n', { n: i + 1 });
-}
+export { settlementName };
 
 export const roomTypeName = (type: RoomTypeId): string => t(getRoomDef(type).nameKey);
 
@@ -159,6 +155,70 @@ export function entryText(
         }),
         warn: false,
       };
+    case 'mission': {
+      const list = RESOURCE_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
+        .map((id) =>
+          t('colony.report.made', { amount: e.loot[id], resource: t(`resource.${id}.name`) }),
+        )
+        .join(', ');
+      return {
+        text: t('colony.report.mission', {
+          kind: t(`mission.kind.${e.missionKind}`),
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+          outcome: t(`mission.outcome.${e.outcome}`),
+          injured: e.injured,
+          dead: e.dead,
+          loot: e.held
+            ? t('colony.report.mission_held')
+            : list
+              ? t('colony.report.mission_loot', { list })
+              : '',
+        }).trim(),
+        warn: e.dead > 0,
+      };
+    }
+    case 'alert':
+      return {
+        text: t('colony.report.alert', { tier: t(`aegis.tier.${e.to}`), value: e.footprint }),
+        warn: e.to > e.from,
+      };
+    case 'counterattack':
+      return {
+        text: t(`colony.report.counterattack_${e.result}`, {
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+          injured: e.injured,
+          dead: e.dead,
+        }),
+        warn: e.result === 'contested' || e.dead > 0,
+      };
+    case 'contest_ended':
+      return {
+        text: t(e.held ? 'colony.report.contest_held' : 'colony.report.contest_lost', {
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+        }),
+        warn: !e.held,
+      };
+    case 'settlement_lost':
+      return {
+        text: t('colony.report.settlement_lost', {
+          settlement: settlementNameAt(e.ordinal),
+          count: e.colonists,
+        }),
+        warn: true,
+      };
+    case 'intercepted':
+      return {
+        text: t(`colony.report.intercepted_${e.outcome}`, {
+          amount: Math.round(e.cargoLost * 100),
+          injured: e.injured,
+          dead: e.dead,
+        }),
+        warn: e.outcome !== 'evaded',
+      };
+    case 'shuttle_grounded':
+      return { text: t('colony.report.shuttle_grounded'), warn: true };
+    case 'shuttle_rebuilt':
+      return { text: t('colony.report.shuttle_rebuilt'), warn: false };
     case 'eden_hungry': {
       const u = until(e.until);
       return {
@@ -206,6 +266,19 @@ export interface ShuttleModel {
   delivered: { id: ResourceId; amount: number }[];
   /** "4 colonists down, 2 up"; null when nobody travelled. */
   people: string | null;
+}
+
+/** The shuttle block of the report, one line each: runs, what was shipped up, who travelled. */
+export function shuttleLines(shuttle: ShuttleModel): string[] {
+  const list = shuttle.delivered
+    .map((d) => t('colony.report.made', { amount: d.amount, resource: t(`resource.${d.id}.name`) }))
+    .join(', ');
+  const lines = [
+    shuttle.runs,
+    list ? t('colony.report.shuttle_delivered', { list }) : t('colony.report.shuttle_nothing'),
+  ];
+  if (shuttle.people) lines.push(shuttle.people);
+  return lines;
 }
 
 export interface ReportModel {

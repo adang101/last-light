@@ -1,8 +1,8 @@
 /** Review fixes for the Eden rules (commit 2999060): each test failed before its fix. */
 import { describe, expect, it } from 'vitest';
 import { SHUTTLE_RESERVE_HOURS } from '../../src/data/eden/balance';
-import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
+import type { ColonyAction } from '../../src/shared/colony/types';
 import { runningColony, uniformColony } from '../colony/helpers';
 import {
   LANDING,
@@ -31,14 +31,13 @@ describe('one job per hex across settlements', () => {
     const id2 = second.eden.settlements[1]!.id;
     settle(second, id1, 2);
     settle(second, id2, 2);
-    second.eden.settlements[1]!.radius = 2; // (1,1) is 2 from both centres; only s2's border reaches it now
+    // (1,1) is 2 from both centres and touches both settlements' land
     const building = must(second, {
       type: 'improve',
       settlementId: id2,
       hex: '1,1',
       improvement: 'road',
     });
-    building.eden.settlements[0]!.radius = 2; // now a tie, and the older settlement owns the hex
     expect(
       errorOf(building, { type: 'improve', settlementId: id1, hex: '1,1', improvement: 'road' }),
     ).toBe('colony.error.eden_hex_blocked');
@@ -46,12 +45,12 @@ describe('one job per hex across settlements', () => {
 });
 
 describe('a settlement with nobody in it', () => {
-  it('produces nothing, not even its centre, but keeps its border', () => {
+  it('produces nothing, not even its centre, but keeps its land', () => {
     const { s } = founded(1);
-    s.eden.settlements[0]!.radius = 2;
+    const held = [...s.eden.settlements[0]!.held];
     const after = simulate(s, 100).state.eden.settlements[0]!;
     expect(after.stockpile).toEqual({ rations: 0, alloys: 0, data: 0, cryo: 0 });
-    expect(after.radius).toBe(2);
+    expect(after.held).toEqual(held);
   });
 });
 
@@ -84,7 +83,11 @@ describe('shuttle.nextRun', () => {
   it('holds after every action and stays split-invariant', () => {
     const { s, id } = founded(3);
     settle(s, id, 2);
-    const acted = must(s, { type: 'work', settlementId: id, hex: RING1[0]!, on: true }, 500);
+    const acted = must(
+      s,
+      { type: 'crewOrder', settlementId: id, order: ['mine', 'farm', 'dig_site'] },
+      500,
+    );
     expect(acted.eden.shuttle.nextRun).toBe(NEXT(500));
     const stepped = stepTo(uniformColony(4), 700).state;
     expect(stepped.eden.shuttle.nextRun).toBe(
@@ -142,19 +145,16 @@ describe('the stockpile reserve', () => {
   });
 });
 
-describe('work off', () => {
-  it('is an error on a hex that is not worked', () => {
+describe('the retired work action', () => {
+  it('is refused by the rules (an old queue entry cannot crash a replay)', () => {
     const { s, id } = founded(1);
     settle(s, id, 4);
-    expect(errorOf(s, { type: 'work', settlementId: id, hex: RING1[0]!, on: false })).toBe(
-      'colony.error.eden_not_worked',
-    );
-    const on = must(s, { type: 'work', settlementId: id, hex: RING1[0]!, on: true });
-    const off = applyAction(
-      on,
-      { type: 'work', settlementId: id, hex: RING1[0]!, on: false },
-      on.minute,
-    );
-    expect(off.ok).toBe(true);
+    const old = {
+      type: 'work',
+      settlementId: id,
+      hex: RING1[0]!,
+      on: true,
+    } as unknown as ColonyAction;
+    expect(errorOf(s, old)).toBe('colony.error.unknown_action');
   });
 });

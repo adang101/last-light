@@ -1,0 +1,155 @@
+/**
+ * The Squads tab's roster (pure): one row per enlisted soldier with class, rank, XP to the next rank, HP, wound timer
+ * and status, then an empty slot for each place left up to `ROSTER_MAX`. Nothing here changes the colony.
+ */
+import { ROSTER_MAX, RANK_XP } from '../../data/missions/balance';
+import { ARMOR, CLASSES } from '../../data';
+import { SOLDIER_BASE_HP } from '../../shared/battle';
+import type {
+  ColonyState,
+  Colonist,
+  Mission,
+  MissionStatus,
+  SoldierRecord,
+} from '../../shared/colony';
+import { isWounded, soldierStrength } from '../../shared/colony';
+import { colonistName } from '../../shared/colony/colonists';
+import type { ClassId, RankId } from '../../shared/types';
+import { t } from '../../i18n';
+import { placeLabel } from './squadText';
+import { settlementName } from '../colony/placeText';
+
+export type SoldierStatus = 'ready' | 'wounded' | 'on_mission';
+
+export interface SoldierRow {
+  kind: 'soldier';
+  id: string;
+  name: string;
+  classId: ClassId;
+  rank: RankId;
+  xp: number;
+  /** XP still needed for the next rank; null at the top of the ladder a mission can reach (Captain). */
+  xpToNext: number | null;
+  nextRank: RankId | null;
+  hp: number;
+  maxHp: number;
+  /** Minutes of wound left (0 when not wounded). */
+  woundMinutes: number;
+  status: SoldierStatus;
+  /** The mission the soldier is out on, when there is one. */
+  mission: {
+    id: string;
+    kind: Mission['kind'];
+    hex: string;
+    /** Where it is, in words (a feature or terrain and the way from the nearest settlement). */
+    place: string;
+    mode: Mission['mode'];
+    status: MissionStatus;
+  } | null;
+  strength: number;
+  kills: number;
+  /** The settlement the soldier is stationed at (its name), or null. */
+  station: string | null;
+}
+
+export interface EmptySlot {
+  kind: 'empty';
+  index: number;
+}
+
+export type RosterEntry = SoldierRow | EmptySlot;
+
+export interface RosterModel {
+  entries: RosterEntry[];
+  count: number;
+  max: number;
+  ready: number;
+}
+
+/** A soldier's most health: the battle's base plus the class's armor. */
+export function soldierMaxHp(classId: ClassId): number {
+  const cls = CLASSES.find((c) => c.id === classId);
+  const armor = ARMOR.find((a) => a.id === cls?.armorId);
+  return SOLDIER_BASE_HP + (armor?.hp ?? 0);
+}
+
+/** XP to the next rank and that rank (null at Captain). */
+export function nextRankOf(xp: number): { rank: RankId; need: number } | null {
+  for (const [rank, need] of RANK_XP) if (xp < need) return { rank, need: need - xp };
+  return null;
+}
+
+export function soldierRow(state: ColonyState, c: Colonist, minute: number): SoldierRow | null {
+  const r: SoldierRecord | undefined = c.soldier;
+  if (!r) return null;
+  const mission = r.missionId ? state.missions.find((m) => m.id === r.missionId) : undefined;
+  const wounded = isWounded(r, minute);
+  const maxHp = soldierMaxHp(r.classId);
+  const next = nextRankOf(r.xp);
+  return {
+    kind: 'soldier',
+    id: c.id,
+    name: colonistName(c, t),
+    classId: r.classId,
+    rank: r.rank,
+    xp: r.xp,
+    xpToNext: next ? next.need : null,
+    nextRank: next ? next.rank : null,
+    // a wounded soldier fights at half health, rounded up (the battle's own rule)
+    hp: wounded ? Math.max(1, Math.ceil(maxHp / 2)) : maxHp,
+    maxHp,
+    woundMinutes: wounded ? r.woundedUntil - minute : 0,
+    status: mission ? 'on_mission' : wounded ? 'wounded' : 'ready',
+    mission: mission
+      ? {
+          id: mission.id,
+          kind: mission.kind,
+          hex: mission.hex,
+          place: placeLabel(state, mission.hex),
+          mode: mission.mode,
+          status: mission.status,
+        }
+      : null,
+    strength: soldierStrength(r, minute),
+    kills: r.kills,
+    station: r.stationedAt ? settlementName(r.stationedAt, state.eden.settlements) : null,
+  };
+}
+
+/** The soldiers on the roster, in the colony's order. */
+export function rosterSoldiers(state: ColonyState, minute: number): SoldierRow[] {
+  return state.colonists.flatMap((c) => {
+    if (!c.soldier?.active) return [];
+    const row = soldierRow(state, c, minute);
+    return row ? [row] : [];
+  });
+}
+
+export function rosterModel(state: ColonyState, minute: number): RosterModel {
+  const soldiers = rosterSoldiers(state, minute);
+  const entries: RosterEntry[] = [...soldiers];
+  for (let i = soldiers.length; i < ROSTER_MAX; i++) entries.push({ kind: 'empty', index: i });
+  return {
+    entries,
+    count: soldiers.length,
+    max: ROSTER_MAX,
+    ready: soldiers.filter((s) => s.status === 'ready').length,
+  };
+}
+
+/** The roster row under a screen point; -1 on the header, the margins or the gap between two rows. */
+export function rowIndexAt(
+  list: { x: number; y: number; w: number; h: number },
+  scroll: number,
+  count: number,
+  rowH: number,
+  gap: number,
+  sx: number,
+  sy: number,
+): number {
+  if (sx < list.x || sx > list.x + list.w || sy < list.y || sy > list.y + list.h) return -1;
+  const at = sy - list.y + scroll;
+  const i = Math.floor(at / (rowH + gap));
+  if (i < 0 || i >= count) return -1;
+  return at % (rowH + gap) > rowH ? -1 : i;
+}

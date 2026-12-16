@@ -10,7 +10,7 @@ import {
 } from '../../data/colony/balance';
 import type { Rng } from '../rng';
 import { SKILL_IDS } from './types';
-import type { Colonist, RoomDef, SkillId } from './types';
+import type { Colonist, RoomDef, SkillId, SoldierRecord } from './types';
 
 const AGE_MIN = 19;
 const AGE_MAX = 58;
@@ -120,12 +120,33 @@ export function colonistName(c: Colonist, t: (key: string) => string): string {
 }
 
 /**
- * Is the colonist aboard the Ember and so part of the ship's crew? False for colonists living on Eden and for
- * those queued in the Shuttle Bay to go down (they take no ship jobs and are not idle crew).
+ * Is the colonist aboard the Ember and so part of the ship's crew? False for colonists living on Eden, for
+ * those queued in the Shuttle Bay to go down, and for soldiers out on a mission (they take no ship jobs and are
+ * not idle crew).
  */
 export function isAboard(
   state: { eden: { shuttle: { down: readonly string[] } } },
-  c: Pick<Colonist, 'id' | 'settlementId'>,
+  c: Pick<Colonist, 'id' | 'settlementId'> & {
+    soldier?: Pick<SoldierRecord, 'missionId'> & { stationedAt?: string | null };
+  },
 ): boolean {
-  return c.settlementId === null && !state.eden.shuttle.down.includes(c.id);
+  return (
+    c.settlementId === null &&
+    !state.eden.shuttle.down.includes(c.id) &&
+    (c.soldier?.missionId ?? null) === null &&
+    (c.soldier?.stationedAt ?? null) === null
+  );
+}
+
+/**
+ * Can the colonist work on the ship (a builder, a crew member, a hand to send down)? Aboard and not on the soldier
+ * roster: a soldier is aboard between missions but does not take ship jobs.
+ */
+export function isCrew(
+  state: { eden: { shuttle: { down: readonly string[] } } },
+  c: Pick<Colonist, 'id' | 'settlementId'> & {
+    soldier?: Pick<SoldierRecord, 'missionId' | 'active'> & { stationedAt?: string | null };
+  },
+): boolean {
+  return isAboard(state, c) && !c.soldier?.active;
 }

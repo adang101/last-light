@@ -2,17 +2,29 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { GRID_WIDTH, MAX_OFFLINE_MINUTES } from '../../src/data/colony/balance';
+import { MIN_BATTLE_MINUTES } from '../../src/data/missions/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { applyAction } from '../../src/shared/colony/actions';
 import { bedCount, isStriking } from '../../src/shared/colony/core';
+import { isAboard } from '../../src/shared/colony/colonists';
 import { powerStatus } from '../../src/shared/colony/power';
 import { simulate } from '../../src/shared/colony/sim';
 import { createColony } from '../../src/shared/colony/state';
-import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
+import type {
+  ColonyAction,
+  ColonyState,
+  ImprovementId,
+  RoomTypeId,
+} from '../../src/shared/colony/types';
+import { IMPROVEMENT_IDS } from '../../src/data/eden/improvements';
+import { hexKey } from '../../src/shared/eden/hex';
+import { crewOf, settlementPops } from '../../src/shared/eden/rules';
 import { Rng } from '../../src/shared/rng';
 import { newLog, playSession, SESSION_MINUTES } from './idlePlayer';
 import type { PlayerLog } from './idlePlayer';
 import { deepFreeze, runningColony, uniformColony } from './helpers';
+import { markSeen } from '../../src/shared/aegis';
+import { founded, settle } from '../eden/helpers';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -421,5 +433,568 @@ describe('scripted idle player (3 sessions a day)', () => {
     const collected = applyAction(later.state, { type: 'collectAll' }, later.state.minute);
     expect(collected.ok).toBe(true);
     expect(simulate(collected.state, collected.state.minute + 1).state.hungry).toBe(false);
+  });
+});
+
+/** Structural sanity of Eden that must hold in every reachable state (M3b3: held land and crews). */
+function checkEdenInvariants(s: ColonyState): void {
+  const keys = new Set(s.eden.hexes.map((h) => hexKey(h.q, h.r)));
+  const seen = new Set<string>();
+  const pops = settlementPops(s.colonists);
+  for (const home of s.eden.settlements) {
+    expect(home.held[0], 'the centre is held first').toBe(hexKey(home.q, home.r));
+    expect(new Set(home.held).size).toBe(home.held.length);
+    for (const k of home.held) {
+      expect(keys.has(k), `held ${k} is on the map`).toBe(true);
+      expect(seen.has(k), `${k} has one owner`).toBe(false);
+      seen.add(k);
+    }
+    expect([...home.crewOrder].sort()).toEqual(['dig_site', 'farm', 'mine', 'turret_nest']);
+    // Never more crews than the settlement has hands for, and a crewed hex is held and improved.
+    const crewed = crewOf(s, home);
+    expect(crewed.size * 2).toBeLessThanOrEqual(pops.get(home.id) ?? 0);
+    for (const k of crewed) {
+      expect(home.held).toContain(k);
+      expect(s.eden.hexes.find((h) => hexKey(h.q, h.r) === k)?.improvement).toBeDefined();
+    }
+    expect(home.stockpile.rations).toBeGreaterThanOrEqual(0);
+  }
+  // A revealed hex stays revealed is checked by the callers (it compares two states).
+}
+
+const EDEN_ORDERS: ImprovementId[][] = [
+  ['farm', 'mine', 'dig_site'],
+  ['mine', 'farm', 'dig_site'],
+  ['dig_site', 'mine', 'farm'],
+  ['farm', 'farm', 'mine'],
+];
+
+function randomEdenAction(s: ColonyState, rng: Rng): ColonyAction {
+  const home = s.eden.settlements[rng.int(0, Math.max(0, s.eden.settlements.length - 1))];
+  const hex = s.eden.hexes[rng.int(0, s.eden.hexes.length - 1)]!;
+  const ship = s.colonists.filter((c) => c.settlementId === null).map((c) => c.id);
+  const here = s.colonists.filter((c) => c.settlementId !== null).map((c) => c.id);
+  switch (rng.int(0, 7)) {
+    case 0:
+      return { type: 'found', q: hex.q, r: hex.r };
+    case 1:
+    case 2:
+    case 3: {
+      // Mostly sensible builds (near the land, suited to the ground), now and then anything.
+      const nearby = s.eden.hexes.filter(
+        (h) => h.revealed && home && home.held.some((k) => hexKey(h.q, h.r) !== k) && !h.feature,
+      );
+      const pick = rng.chance(75) && nearby.length > 0 ? rng.pick(nearby) : hex;
+      const suited: ImprovementId =
+        pick.terrain === 'flats' || pick.terrain === 'coast'
+          ? 'farm'
+          : pick.terrain === 'canyon' || pick.terrain === 'mountains'
+            ? 'mine'
+            : 'road';
+      return {
+        type: 'improve',
+        settlementId: home?.id ?? 's1',
+        hex: hexKey(pick.q, pick.r),
+        improvement: rng.chance(80) ? suited : rng.pick(IMPROVEMENT_IDS),
+      };
+    }
+    case 4:
+      return {
+        type: 'crewOrder',
+        settlementId: home?.id ?? 's1',
+        order: rng.pick(EDEN_ORDERS),
+      };
+    case 5:
+      return {
+        type: 'sendDown',
+        colonistIds: ship.slice(0, rng.int(1, 4)),
+        settlementId: home?.id ?? 's1',
+      };
+    case 6:
+      return { type: 'recall', colonistIds: here.slice(0, rng.int(1, 3)) };
+    default:
+      return { type: 'autoAssign' };
+  }
+}
+
+/** A random but legal Eden trajectory: the base founded, people sent down, land built on and crews reordered. */
+function randomEdenTrajectory(seed: number, steps: number): ColonyState[] {
+  const rng = new Rng(seed);
+  let s = createColony(seed, rng.int(0, 5000));
+  s = applyAction(s, { type: 'found', q: 0, r: 0 }, s.minute).state;
+  s = { ...s, resources: { ...s.resources, alloys: 4000 } };
+  const id = s.eden.settlements[0]!.id;
+  const first = s.colonists.slice(0, 8).map((c) => c.id);
+  s = applyAction(s, { type: 'sendDown', colonistIds: first, settlementId: id }, s.minute).state;
+  s = simulate(s, s.minute + 190).state; // the first shuttle run lands them
+  const out: ColonyState[] = [s];
+  for (let i = 0; i < steps; i++) {
+    const minute = s.minute + rng.int(0, 300);
+    s = applyAction(s, randomEdenAction(s, rng), minute).state;
+    if (rng.chance(15)) {
+      // Stress rations so hunger, short Embers and Farms-first all happen.
+      s = {
+        ...s,
+        resources: { ...s.resources, rations: rng.int(0, 60), alloys: rng.int(0, 4000) },
+      };
+      for (const h of s.eden.settlements) if (rng.chance(30)) h.stockpile.rations = rng.int(0, 30);
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+describe('Eden: crewing and expansion', () => {
+  it('any random split of a random Eden trajectory equals the single jump (states and events)', () => {
+    const rng = new Rng(3030);
+    let checked = 0;
+    let built = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      for (const s of randomEdenTrajectory(seed, 14)) {
+        const total = rng.int(0, 3 * 1440);
+        const cut = rng.int(0, total);
+        const whole = simulate(s, s.minute + total);
+        const first = simulate(s, s.minute + cut);
+        const second = simulate(first.state, s.minute + total);
+        expect(second.state).toEqual(whole.state);
+        expect([...first.events, ...second.events]).toEqual(whole.events);
+        const cut2 = rng.int(cut, total);
+        const mid = simulate(first.state, s.minute + cut2);
+        expect(simulate(mid.state, s.minute + total).state).toEqual(whole.state);
+        built += whole.events.filter((e) => e.type === 'improve_done').length;
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+    expect(built, 'the trajectories really build things').toBeGreaterThan(20);
+  });
+
+  it('one jump equals minute-by-minute steps while crews form and land is taken', () => {
+    for (const seed of [2, 5, 9]) {
+      const traj = randomEdenTrajectory(seed, 10);
+      const s = traj[traj.length - 1]!;
+      let stepped = s;
+      const events = [];
+      for (let m = 1; m <= 600; m++) {
+        const r = simulate(stepped, s.minute + m);
+        stepped = r.state;
+        events.push(...r.events);
+      }
+      const jump = simulate(s, s.minute + 600);
+      expect(stepped).toEqual(jump.state);
+      expect(events).toEqual(jump.events);
+    }
+  });
+
+  it('actions at a split point agree with simulating first', () => {
+    const rng = new Rng(88);
+    for (const s of randomEdenTrajectory(41, 24)) {
+      const t = s.minute + rng.int(0, 600);
+      const a = randomEdenAction(s, rng);
+      const direct = applyAction(s, a, t);
+      const viaSim = applyAction(simulate(s, t).state, a, t);
+      expect(direct.state).toEqual(viaSim.state);
+      expect(direct.ok).toBe(viaSim.ok);
+    }
+  });
+
+  it('structural invariants hold along random play, land never shrinks, fog never returns, inputs are never mutated', () => {
+    for (let seed = 200; seed < 216; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      s.resources.alloys = 4000;
+      for (let i = 0; i < 40; i++) {
+        const frozen = deepFreeze(s);
+        const r = applyAction(
+          frozen,
+          randomEdenAction(frozen, rng),
+          frozen.minute + rng.int(0, 500),
+        );
+        const next = r.state;
+        checkInvariants(next);
+        checkEdenInvariants(next);
+        // Land only shrinks when the Aegis takes it (a Contested hex that was lost, or a settlement that fell).
+        const lostHexes = new Set(
+          r.events.flatMap((e) => (e.type === 'hex_contest_ended' && !e.held ? [e.hex] : [])),
+        );
+        const fallen = new Set(
+          r.events.flatMap((e) => (e.type === 'settlement_lost' ? [e.settlementId] : [])),
+        );
+        for (const was of s.eden.settlements) {
+          const home = next.eden.settlements.find((x) => x.id === was.id);
+          if (fallen.has(was.id)) expect(home).toBeUndefined();
+          else if (home) {
+            for (const key of was.held) if (!lostHexes.has(key)) expect(home.held).toContain(key);
+          }
+        }
+        for (const h of s.eden.hexes) {
+          if (h.revealed) {
+            expect(next.eden.hexes.find((x) => x.q === h.q && x.r === h.r)!.revealed).toBe(true);
+          }
+        }
+        if (!r.ok) expect(r.error).toMatch(/^colony\.error\./);
+        s = next;
+      }
+    }
+  });
+});
+
+/** A random legal result for a battle in progress. */
+function randomReport(m: ColonyState['missions'][number], rng: Rng): ColonyAction {
+  return {
+    type: 'reportBattle',
+    missionId: m.id,
+    result: {
+      battleSeed: m.battleSeed,
+      outcome: rng.pick(['success', 'partial', 'failure'] as const),
+      soldiers: m.soldierIds.map((id) => {
+        const dead = rng.chance(20);
+        return {
+          id,
+          hp: dead ? 0 : rng.int(1, 10),
+          maxHp: 10,
+          wounded: rng.chance(40),
+          dead,
+          kills: rng.int(0, 3),
+        };
+      }),
+    },
+  };
+}
+
+/** A random but legal mission action for the one-place property. */
+function randomMissionAction(s: ColonyState, rng: Rng): ColonyAction {
+  const colonist = () => s.colonists[rng.int(0, s.colonists.length - 1)]!.id;
+  const soldiers = s.colonists.filter((c) => c.soldier?.active).map((c) => c.id);
+  const hex = () => s.eden.hexes[rng.int(0, s.eden.hexes.length - 1)]!;
+  const waiting = s.missions.find((m) => m.status === 'awaiting_battle');
+  const fighting = s.missions.find((m) => m.status === 'in_battle');
+  switch (rng.int(0, 7)) {
+    case 0:
+      return {
+        type: 'enlist',
+        colonistId: colonist(),
+        classId: rng.pick(['rifleman', 'engineer', 'medic', 'scout', 'heavy', 'marksman'] as const),
+      };
+    case 1:
+      return { type: 'standDown', colonistId: soldiers.length ? rng.pick(soldiers) : colonist() };
+    case 2:
+    case 3:
+    case 4: {
+      const h = hex();
+      return {
+        type: 'launchMission',
+        kind: rng.pick(['scout', 'gather', 'capture', 'assault'] as const),
+        hex: hexKey(h.q, h.r),
+        soldierIds: rng.shuffle(soldiers).slice(0, rng.int(4, 5)),
+        mode: rng.pick(['auto', 'manual'] as const),
+      };
+    }
+    case 5:
+      if (waiting) return { type: 'openBattle', missionId: waiting.id };
+      return fighting ? randomReport(fighting, rng) : { type: 'autoAssign' };
+    case 6:
+      return rng.chance(50)
+        ? { type: 'sendDown', colonistIds: [colonist()], settlementId: s.eden.settlements[0]!.id }
+        : { type: 'recall', colonistIds: [colonist()] };
+    default:
+      return { type: 'autoAssign' };
+  }
+}
+
+/** Exactly one place per colonist, and the mission books agree with the soldiers' records. */
+function checkOnePlace(s: ColonyState): void {
+  const ids = new Set<string>();
+  for (const c of s.colonists) {
+    expect(ids.has(c.id), `${c.id} listed twice`).toBe(false);
+    ids.add(c.id);
+    const places: string[] = [];
+    const queued = s.eden.shuttle.down.includes(c.id);
+    const away = c.soldier?.missionId ?? null;
+    if (c.settlementId !== null) places.push('eden');
+    if (queued) places.push('queued');
+    if (away !== null) places.push('mission');
+    if (c.settlementId === null && !queued && away === null) places.push('aboard');
+    expect(places, `${c.id} at minute ${s.minute}`).toHaveLength(1);
+    expect(isAboard(s, c)).toBe(places[0] === 'aboard');
+    if (c.soldier?.active) {
+      expect(c.roomId, `${c.id} on the roster works nowhere`).toBeNull();
+      expect(c.building).toBe(false);
+      expect(c.settlementId, `${c.id} soldiers stay aboard`).toBeNull();
+    }
+    if (away !== null) {
+      expect(c.soldier!.active).toBe(true);
+      const m = s.missions.find((x) => x.id === away);
+      expect(m, `${c.id} is on a mission that exists`).toBeDefined();
+      expect(m!.soldierIds).toContain(c.id);
+    }
+  }
+  for (const m of s.missions) {
+    for (const id of m.soldierIds) {
+      const c = s.colonists.find((x) => x.id === id);
+      expect(c, `${id} of ${m.id} exists`).toBeDefined();
+      expect(c!.soldier!.missionId).toBe(m.id);
+    }
+    for (const id of m.result?.dead ?? []) expect(ids.has(id), `${id} died`).toBe(false);
+    // A result held until the floor belongs to a battle still in progress, and never outlives the floor.
+    if (m.pendingResult) {
+      expect(m.status, `${m.id} holds a result`).toBe('in_battle');
+      expect(m.result).toBeUndefined();
+      expect(s.minute, `${m.id} held past the floor`).toBeLessThan(
+        m.openedAt! + MIN_BATTLE_MINUTES,
+      );
+    }
+  }
+  expect(new Set(s.missions.map((m) => m.id)).size).toBe(s.missions.length);
+  const queue = new Set([...s.eden.shuttle.down, ...s.eden.shuttle.up]);
+  for (const id of queue) expect(ids.has(id), `queued ${id} exists`).toBe(true);
+}
+
+describe('one place at every minute (one population)', () => {
+  it('a colonist is aboard, on Eden, queued or on a mission, never two, at every minute of random play', () => {
+    const seen = { launched: 0, returned: 0, reported: 0, fallen: 0, held: 0 };
+    for (let seed = 300; seed < 308; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      s.resources.alloys = 4000;
+      for (const h of s.eden.hexes) h.revealed = true;
+      for (let i = 0; i < 6; i++) {
+        s = applyAction(
+          s,
+          { type: 'enlist', colonistId: `c${i + 1}`, classId: 'rifleman' },
+          0,
+        ).state;
+      }
+      for (let step = 0; step < 30; step++) {
+        const act = randomMissionAction(s, rng);
+        const r = applyAction(s, act, s.minute + rng.int(0, 5));
+        s = r.state;
+        if (r.ok && act.type === 'reportBattle') seen.reported++;
+        if (r.ok && act.type === 'openBattle' && rng.chance(60)) {
+          // A battle won at once: the result is filed before the floor and held.
+          const fresh = s.missions.find((m) => m.id === act.missionId)!;
+          const filed = applyAction(s, randomReport(fresh, rng), s.minute);
+          s = filed.state;
+          if (filed.ok) seen.reported++;
+        }
+        if (s.missions.some((m) => m.pendingResult)) seen.held++;
+        for (const e of r.events) if (e.type === 'mission_launched') seen.launched++;
+        checkOnePlace(s);
+        const end = s.minute + rng.int(1, 90);
+        while (s.minute < end) {
+          const sim = simulate(s, s.minute + 1);
+          s = sim.state;
+          for (const e of sim.events) {
+            if (e.type === 'mission_returned') seen.returned++;
+            if (e.type === 'mission_resolved') seen.fallen += e.dead.length;
+          }
+          checkOnePlace(s);
+        }
+      }
+    }
+    // The property is not vacuous: squads left, came home and hand-played results were written back.
+    expect(seen.launched).toBeGreaterThan(5);
+    expect(seen.returned).toBeGreaterThan(3);
+    expect(seen.reported).toBeGreaterThan(0);
+    expect(seen.held).toBeGreaterThan(0); // some were filed before the floor and held
+  });
+
+  it('a result filed before the floor applies at the floor: one jump, any split and a late report agree', () => {
+    for (let seed = 500; seed < 506; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      for (const h of s.eden.hexes) h.revealed = true;
+      for (let i = 0; i < 4; i++) {
+        s = applyAction(
+          s,
+          { type: 'enlist', colonistId: `c${i + 1}`, classId: 'rifleman' },
+          0,
+        ).state;
+      }
+      const hex = s.eden.hexes.find((h) => h.q === 2 && h.r === 0)!;
+      hex.terrain = 'canyon';
+      const launched = applyAction(
+        s,
+        {
+          type: 'launchMission',
+          kind: 'scout',
+          hex: hexKey(hex.q, hex.r),
+          soldierIds: ['c1', 'c2', 'c3', 'c4'],
+          mode: 'manual',
+        },
+        0,
+      );
+      expect(launched.ok).toBe(true);
+      let at = simulate(launched.state, launched.state.missions[0]!.arriveAt).state;
+      at = applyAction(at, { type: 'openBattle', missionId: at.missions[0]!.id }, at.minute).state;
+      const m0 = at.missions[0]!;
+      const result = {
+        battleSeed: m0.battleSeed,
+        outcome: rng.pick(['success', 'partial', 'failure'] as const),
+        soldiers: m0.soldierIds.map((id) => ({
+          id,
+          hp: 5,
+          maxHp: 10,
+          wounded: rng.chance(50),
+          dead: false,
+          kills: rng.int(0, 2),
+        })),
+      };
+      const early = at.minute + rng.int(0, MIN_BATTLE_MINUTES - 1);
+      const held = applyAction(at, { type: 'reportBattle', missionId: m0.id, result }, early);
+      expect(held.ok).toBe(true);
+      expect(held.state.missions[0]!.pendingResult).toBeDefined();
+      const floor = m0.openedAt! + MIN_BATTLE_MINUTES;
+      const target = floor + rng.int(1, 600);
+      const jump = simulate(held.state, target);
+      let split = held.state;
+      const events: unknown[] = [];
+      while (split.minute < target) {
+        const r = simulate(split, Math.min(target, split.minute + rng.int(1, 40)));
+        split = r.state;
+        events.push(...r.events);
+      }
+      expect(split).toEqual(jump.state);
+      expect(events).toEqual(jump.events);
+      const resolved = jump.events.find((e) => e.type === 'mission_resolved');
+      expect(resolved?.minute).toBe(floor);
+      // The same result filed at the floor itself gives the same resolution.
+      const lateState = simulate(at, floor).state;
+      const filed = applyAction(
+        lateState,
+        { type: 'reportBattle', missionId: m0.id, result },
+        floor,
+      );
+      expect(filed.ok).toBe(true);
+      // (the filing is the player being here, so only where they were last seen differs)
+      const later = simulate(filed.state, target).state;
+      expect({ ...later, aegis: { ...later.aegis, lastSeen: 0 } }).toEqual({
+        ...jump.state,
+        aegis: { ...jump.state.aegis, lastSeen: 0 },
+      });
+    }
+  });
+
+  it('splits at random equal one jump with squads in the field (travel, resolution, return)', () => {
+    for (let seed = 400; seed < 410; seed++) {
+      const rng = new Rng(seed);
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'found', q: 0, r: 0 }, 0).state;
+      for (const h of s.eden.hexes) h.revealed = true;
+      for (let i = 0; i < 6; i++) {
+        s = applyAction(
+          s,
+          { type: 'enlist', colonistId: `c${i + 1}`, classId: i === 0 ? 'engineer' : 'medic' },
+          0,
+        ).state;
+      }
+      for (let step = 0; step < 12; step++) {
+        s = applyAction(s, randomMissionAction(s, rng), s.minute + rng.int(0, 5)).state;
+        const target = s.minute + rng.int(1, 700);
+        const jump = simulate(s, target);
+        let split = s;
+        const events: unknown[] = [];
+        while (split.minute < target) {
+          const r = simulate(split, Math.min(target, split.minute + rng.int(1, 120)));
+          split = r.state;
+          events.push(...r.events);
+        }
+        expect(split).toEqual(jump.state);
+        expect(events).toEqual(jump.events);
+        s = jump.state;
+      }
+    }
+  });
+
+  it('the mission rules read no clock, DOM or Math.random', () => {
+    const dir = join(__dirname, '../../src/shared/missions');
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
+      const code = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      expect(code, f).not.toMatch(
+        /Date\b|performance\.|Math\.random|setTimeout|setInterval|window|document|phaser/i,
+      );
+    }
+  });
+});
+
+describe('M3d: counterattacks and shuttle runs', () => {
+  /** A founded colony at a high Alert, people on Eden, queued trips, with the player last seen at `seen`. */
+  function embattled(seed: number, seen: number): ColonyState {
+    const { s, id } = founded(seed);
+    s.aegis.act = 5;
+    s.aegis.foundriesDestroyed = 20;
+    settle(s, id, 6);
+    s.resources.alloys = 4000;
+    s.resources.rations = 50000;
+    s.eden.shuttle.up = s.colonists
+      .filter((c) => c.settlementId === id)
+      .slice(0, 3)
+      .map((c) => c.id);
+    s.aegis.lastSeen = seen;
+    return s;
+  }
+
+  it('any random split of attacks, defense and interceptions equals the single jump', () => {
+    const rng = new Rng(4040);
+    let warnings = 0;
+    let intercepted = 0;
+    let resolved = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      for (const seen of [0, 600, 2000]) {
+        const s = embattled(seed, seen);
+        const total = rng.int(2 * 1440, 6 * 1440);
+        const whole = simulate(s, s.minute + total);
+        const cuts = [rng.int(0, total), rng.int(0, total)].sort((a, b) => a - b);
+        let cur = s;
+        const events: unknown[] = [];
+        for (const c of [...cuts, total]) {
+          const r = simulate(cur, s.minute + c);
+          cur = r.state;
+          events.push(...r.events);
+        }
+        expect(cur).toEqual(whole.state);
+        expect(events).toEqual(whole.events);
+        warnings += whole.events.filter((e) => e.type === 'counterattack_warning').length;
+        resolved += whole.events.filter((e) => e.type === 'counterattack_resolved').length;
+        intercepted += whole.events.filter((e) => e.type === 'shuttle_intercepted').length;
+      }
+    }
+    expect(warnings, 'attacks really come').toBeGreaterThan(20);
+    expect(resolved).toBeGreaterThan(10);
+    expect(intercepted, 'runs really get hit').toBeGreaterThan(3);
+  });
+
+  it('the same holds when the player drops in between (marks seen at the split points)', () => {
+    const rng = new Rng(5050);
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = embattled(seed, 0);
+      const stops = [0, 1, 2, 3].map(() => rng.int(1, 2 * 1440)).sort((a, b) => a - b);
+      // two ways to reach the same end with the same sightings: with and without extra splits
+      const seenAt = (st: ColonyState, minute: number): ColonyState =>
+        markSeen(structuredClone(st), minute);
+      let a = s;
+      let b = s;
+      for (const t of stops) {
+        a = simulate(seenAt(a, t), t + 20).state;
+        const mid = rng.int(0, 20);
+        b = simulate(simulate(seenAt(b, t), t + mid).state, t + 20).state;
+      }
+      expect(b).toEqual(a);
+    }
+  });
+
+  it('the Aegis rules read no clock, DOM or Math.random', () => {
+    for (const rel of ['../../src/shared/aegis', '../../src/data/aegis']) {
+      const dir = join(__dirname, rel);
+      for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
+        const code = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+        expect(code, f).not.toMatch(
+          /Date\b|performance\.|Math\.random|setTimeout|setInterval|window|document|phaser/i,
+        );
+      }
+    }
   });
 });

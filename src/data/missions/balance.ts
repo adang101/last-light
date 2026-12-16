@@ -1,0 +1,200 @@
+import type { ClassId, RankId } from '../../shared/types';
+import type {
+  Doctrine,
+  FeatureId,
+  IntelLevel,
+  MissionKind,
+  MissionOutcome,
+  ResourceId,
+  TerrainId,
+} from '../../shared/colony/types';
+
+/**
+ * Mission and squad balance (bible: "Military structure, classes and customization", "Squad deployment and
+ * mission resolution", "Auto-resolve and manual play"; slice M3c part 1). The mission rules read every number
+ * from here. Minutes are whole server minutes.
+ */
+
+/** Rank ladder up to Captain (Major and above are story-only). Levels are the formula's 1 to 6. */
+export const RANK_LEVEL: Readonly<Record<RankId, number>> = {
+  recruit: 1,
+  private: 2,
+  corporal: 3,
+  sergeant: 4,
+  lieutenant: 5,
+  captain: 6,
+  major: 7,
+};
+/** Total XP a soldier needs for each rank a mission can earn (Recruit is 0). First pass; the bible gives no XP table. */
+export const RANK_XP: readonly (readonly [RankId, number])[] = [
+  ['recruit', 0],
+  ['private', 100],
+  ['corporal', 250],
+  ['sergeant', 500],
+  ['lieutenant', 900],
+  ['captain', 1500],
+];
+
+/** Soldier strength = class base + 10 x rank level + 8 x weapon mark + 8 x armor mark; wounded counts half. */
+export const CLASS_BASE: Readonly<Record<ClassId, number>> = {
+  rifleman: 20,
+  marksman: 20,
+  heavy: 24,
+  engineer: 16,
+  medic: 16,
+  scout: 18,
+};
+export const STRENGTH_PER_RANK_LEVEL = 10;
+export const STRENGTH_PER_WEAPON_MARK = 8;
+export const STRENGTH_PER_ARMOR_MARK = 8;
+export const WOUNDED_STRENGTH_FACTOR = 0.5;
+/** A new soldier's gear: no gear system exists yet, so every soldier carries mark 1. */
+export const START_WEAPON_MARK = 1;
+export const START_ARMOR_MARK = 1;
+
+/** Support units (bible: drone or turret kit 10, Mule 20, Bulldog 30, Walker suit 35, Ironclad 50). */
+export const SUPPORT_STRENGTH: Readonly<Record<string, number>> = {
+  drone: 10,
+  turret_kit: 10,
+  mule: 20,
+  bulldog: 30,
+  walker_suit: 35,
+  ironclad: 50,
+};
+
+/** Roster and squads. Barracks upgrades (later) raise the roster; Bridge upgrades raise the squads. */
+export const ROSTER_MAX = 8;
+export const MIN_SQUAD = 4;
+export const MAX_SQUAD = 5;
+export const MAX_ACTIVE_MISSIONS = 1;
+
+/** Travel. Minutes to cross one hex by terrain; a Road on the hex divides it by `ROAD_SPEEDUP` (rounded up). */
+export const TERRAIN_TRAVEL_MINUTES: Readonly<Record<TerrainId, number>> = {
+  flats: 8,
+  coast: 10,
+  forest: 14,
+  canyon: 12,
+  glass: 10,
+  ash: 10,
+  mountains: 22,
+};
+export const ROAD_SPEEDUP = 2;
+/**
+ * The dropship leg between the Ember and the ground, each way. A Landing Pad on the departure settlement's land
+ * halves it (bible: "squad travel from the ship -50% to this region"). With no settlement the squad flies down on
+ * the next shuttle run and lands on the landing hex.
+ */
+export const DESCENT_MINUTES = 30;
+export const DESCENT_PAD_FACTOR = 0.5;
+
+/** How long each mission takes on the ground (bible: Scout 5-30 min, Gather 30 min-4 h, Capture 1-4 h, Assault 2-6 h). */
+export const MISSION_MINUTES: Readonly<Record<MissionKind, number>> = {
+  scout: 15,
+  gather: 90,
+  capture: 120,
+  assault: 240,
+};
+
+/** Doctrines. Silent and Overwhelming force arrive with the Signal in Act II. */
+export interface DoctrineDef {
+  /** Added to the success chance, in points. */
+  chance: number;
+  loot: number;
+  duration: number;
+}
+export const DOCTRINES: Readonly<Record<Doctrine, DoctrineDef>> = {
+  cautious: { chance: 10, loot: 0.75, duration: 1.5 },
+  standard: { chance: 0, loot: 1, duration: 1 },
+  aggressive: { chance: -5, loot: 1.25, duration: 0.75 },
+};
+
+/** Intel (bible: None +0, Partial +10, Full +20 success points). Full intel lasts 24 hours after a scouting. */
+export const INTEL_BONUS: Readonly<Record<IntelLevel, number>> = { none: 0, partial: 10, full: 20 };
+export const INTEL_FULL_MINUTES = 24 * 60;
+
+/** Success chance (percent): 50 + 100 x (margin - 1) + modifiers, clamped. */
+export const CHANCE_BASE = 50;
+export const CHANCE_PER_MARGIN = 100;
+export const CHANCE_MIN = 5;
+export const CHANCE_MAX = 95;
+/**
+ * Aegis Alert: minus this many points per tier above 1. The Alert is built in M3d; until then the tier is the
+ * Act I start (`ALERT_TIER_PLACEHOLDER`), read through `alertTier` in shared/missions/alert.ts (the hook).
+ */
+export const ALERT_PENALTY_PER_TIER = 5;
+export const ALERT_TIER_PLACEHOLDER = 1;
+
+/** The roll lands this far under the chance for each success grade, or this far over for a partial success. */
+export const CLEAN_MARGIN = 40;
+export const SUCCESS_MARGIN = 20;
+export const PARTIAL_OVER = 15;
+
+/** Each soldier's chance (percent) of being injured or killed, by outcome. */
+export const CASUALTIES: Readonly<Record<MissionOutcome, { injury: number; death: number }>> = {
+  clean: { injury: 0, death: 0 },
+  success: { injury: 15, death: 0 },
+  hard: { injury: 35, death: 5 },
+  partial: { injury: 40, death: 5 },
+  failure: { injury: 50, death: 12 },
+};
+/** A Medic in the squad halves the death chance; each armor mark lowers it by this many more points. */
+export const MEDIC_DEATH_FACTOR = 0.5;
+export const ARMOR_DEATH_POINTS = 1;
+/**
+ * Auto-resolve deaths are for a player who is online (bible: "nobody dies to something they could not answer").
+ * The simulation does not model "online" (it runs the same offline or on), so it never kills: a soldier who
+ * would have died is injured instead. The draws are the same either way, so the rolls never change.
+ */
+export const AUTO_RESOLVE_DEATHS = false;
+/** Recovery from a wound, from the minute the squad is back. The Medbay is not in the room catalog yet, so this is a plain timer. */
+export const WOUND_RECOVERY_MINUTES = 120;
+
+/** Rewards. */
+export const AUTO_LOOT_FACTOR = 0.9;
+export const AUTO_XP_FACTOR = 0.8;
+export const PARTIAL_LOOT_FACTOR = 0.5;
+export const PARTIAL_XP_FACTOR = 0.5;
+export const FAILURE_XP_FACTOR = 0.25;
+export const LOOT: Readonly<Record<MissionKind, Partial<Record<ResourceId, number>>>> = {
+  scout: { data: 15 },
+  gather: { alloys: 80, rations: 60 },
+  capture: { alloys: 100, data: 40 },
+  assault: { alloys: 200, data: 50 },
+};
+/** Extra Data when a Ruin is captured (its one-time lore file). */
+export const RUIN_CAPTURE_DATA = 60;
+/** Mission XP (bible: Scout 20, Gather 25, Capture 60, Assault 100), plus `KILL_XP` per kill on a hand-played battle. */
+export const MISSION_XP: Readonly<Record<MissionKind, number>> = {
+  scout: 20,
+  gather: 25,
+  capture: 60,
+  assault: 100,
+};
+export const KILL_XP = 10;
+
+/** Scouting reveals the hexes within this distance of the target (half-way: 1). */
+export const SCOUT_REVEAL_RADIUS = 2;
+export const SCOUT_PARTIAL_REVEAL_RADIUS = 1;
+
+/**
+ * A hand-played mission waits at contact this long for `openBattle`; then it is fought on Cautious as if it had been
+ * an auto mission (it works for `TIMEOUT_DURATION_FACTOR` x the kind's minutes from contact, so it is never faster).
+ */
+export const MANUAL_WAIT_MINUTES = 60;
+export const TIMEOUT_DURATION_FACTOR = 1.5;
+/** A battle report is accepted only this long after `openBattle` (a real battle takes longer than a click). */
+export const MIN_BATTLE_MINUTES = 5;
+/** An opened battle left unreported this long auto-resolves on Cautious (no deaths). */
+export const BATTLE_MAX_MINUTES = 24 * 60;
+/** Hand-played battle map, in tiles (bible: about 56 by 56 and up). */
+export const BATTLE_MAP_SIZE = 56;
+
+/** Targets. Capture takes these Aegis nodes (and Ruins); Assault clears these structures. */
+export const CAPTURE_FEATURES: readonly FeatureId[] = [
+  'relay',
+  'dampener',
+  'vault',
+  'uplink',
+  'ruin',
+];
+export const ASSAULT_FEATURES: readonly FeatureId[] = ['stronghold'];

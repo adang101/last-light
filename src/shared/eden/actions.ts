@@ -7,7 +7,12 @@ import {
   MAX_SETTLEMENTS,
   SETTLEMENT_MIN_DISTANCE,
 } from '../../data/eden/balance';
-import { getImprovementDef, IMPROVEMENT_IDS } from '../../data/eden/improvements';
+import {
+  CREWED_IMPROVEMENTS,
+  getImprovementDef,
+  IMPROVEMENT_IDS,
+} from '../../data/eden/improvements';
+import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS, getUpgradeDef } from '../../data/eden/shuttle';
 import type {
   ColonyAction,
   ColonyErrorKey,
@@ -15,13 +20,16 @@ import type {
   Colonist,
   Settlement,
 } from '../colony/types';
-import { hexDistance, hexKey } from './hex';
+import { hexDistance, hexKey, neighbours } from './hex';
 import {
+  aegisZoneKeys,
   edenIndex,
+  foundingLand,
+  fullCrewOrder,
   hexAt,
+  heldKeys,
   isCentre,
-  isWorkable,
-  maxWorked,
+  isEdgeOf,
   ownerOf,
   revealAll,
   settlementPops,
@@ -29,16 +37,28 @@ import {
 
 export type EdenAction = Extract<
   ColonyAction,
-  { type: 'found' | 'work' | 'improve' | 'sendDown' | 'recall' | 'cancelShuttle' }
+  {
+    type:
+      | 'found'
+      | 'crewOrder'
+      | 'improve'
+      | 'sendDown'
+      | 'recall'
+      | 'cancelShuttle'
+      | 'runOrder'
+      | 'upgradeShuttle';
+  }
 >;
 
 export const EDEN_ACTION_TYPES: readonly EdenAction['type'][] = [
   'found',
-  'work',
+  'crewOrder',
   'improve',
   'sendDown',
   'recall',
   'cancelShuttle',
+  'runOrder',
+  'upgradeShuttle',
 ];
 
 export type EdenOutcome = { error: ColonyErrorKey } | { ok: true };
@@ -66,19 +86,23 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
     if (h.feature !== undefined || h.terrain === 'ash' || h.improvement !== undefined || busy) {
       return fail('colony.error.eden_hex_blocked');
     }
+    if (aegisZoneKeys(eden.hexes).has(key)) return fail('colony.error.eden_aegis_zone');
     if (eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE)) {
       return fail('colony.error.eden_too_close');
     }
+    if (heldKeys(eden).has(key)) return fail('colony.error.eden_hex_held');
     if (s.resources.alloys < FOUND_COST_ALLOYS) return fail('colony.error.cannot_afford');
     s.resources.alloys -= FOUND_COST_ALLOYS;
   }
+  const taken = heldKeys(eden);
+  const working = new Set(eden.settlements.flatMap((x) => (x.job ? [x.job.hex] : [])));
   eden.settlements.push({
     id: `s${s.nextId++}`,
     q: a.q,
     r: a.r,
     foundedAt: s.minute,
-    radius: 1,
-    worked: [],
+    held: foundingLand(index, a, working).filter((k) => !taken.has(k)),
+    crewOrder: [...CREWED_IMPROVEMENTS],
     stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
     hungry: false,
   });
@@ -86,23 +110,23 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
   return ok;
 }
 
-function work(s: ColonyState, a: Extract<EdenAction, { type: 'work' }>): EdenOutcome {
+function crewOrder(s: ColonyState, a: Extract<EdenAction, { type: 'crewOrder' }>): EdenOutcome {
   const settlement = settlementOf(s, a.settlementId);
   if (!settlement) return fail('colony.error.eden_unknown_settlement');
-  const index = edenIndex(s.eden);
-  const h = hexAt(index, a.hex);
-  if (!h) return fail('colony.error.eden_bad_hex');
-  const key = hexKey(h.q, h.r);
-  if (!a.on) {
-    if (!settlement.worked.includes(key)) return fail('colony.error.eden_not_worked');
-    settlement.worked = settlement.worked.filter((k) => k !== key);
-    return ok;
+  // The order names crewed improvements without repeating one, and every kind the first release had (Turret Nests,
+  // added in M3d, may be left off: they are crewed last).
+  const order = a.order;
+  const required = CREWED_IMPROVEMENTS.filter((id) => id !== 'turret_nest');
+  if (
+    !Array.isArray(order) ||
+    order.length > CREWED_IMPROVEMENTS.length ||
+    !order.every((id) => CREWED_IMPROVEMENTS.includes(id)) ||
+    !required.every((id) => order.includes(id)) ||
+    new Set(order).size !== order.length
+  ) {
+    return fail('colony.error.eden_bad_order');
   }
-  if (settlement.worked.includes(key)) return ok;
-  if (!isWorkable(s.eden, index, settlement, key)) return fail('colony.error.eden_not_workable');
-  const pop = settlementPops(s.colonists).get(settlement.id) ?? 0;
-  if (settlement.worked.length >= maxWorked(pop)) return fail('colony.error.eden_work_limit');
-  settlement.worked.push(key);
+  settlement.crewOrder = fullCrewOrder({ crewOrder: [...order] });
   return ok;
 }
 
@@ -116,13 +140,24 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   if (!h) return fail('colony.error.eden_bad_hex');
   const key = hexKey(h.q, h.r);
   if (!h.revealed) return fail('colony.error.eden_not_revealed');
-  if (ownerOf(s.eden, h.q, h.r)?.id !== settlement.id)
-    return fail('colony.error.eden_outside_border');
   if (isCentre(s.eden, key)) return fail('colony.error.eden_hex_blocked');
   if (h.improvement !== undefined) return fail('colony.error.eden_improved');
-  // One job per hex across every settlement (neighbouring borders can overlap).
+  // One job per hex across every settlement.
   if (s.eden.settlements.some((x) => x.job?.hex === key))
     return fail('colony.error.eden_hex_blocked');
+  // Where: the settlement's own land, or a hex nobody holds that touches it (building on the edge).
+  const owner = ownerOf(s.eden, h.q, h.r);
+  if (owner) {
+    if (owner.id !== settlement.id) return fail('colony.error.eden_outside_border');
+  } else {
+    if (!isEdgeOf(s.eden, settlement, h.q, h.r)) return fail('colony.error.eden_outside_border');
+    if (h.terrain === 'ash') return fail('colony.error.eden_hex_blocked');
+  }
+  if (aegisZoneKeys(s.eden.hexes).has(key)) return fail('colony.error.eden_aegis_zone');
+  // A Dig Site works a Ruin the settlement already holds (taken in the founding ring or captured), never one at the edge.
+  if (def.feature === 'ruin' && h.feature === 'ruin' && owner?.id !== settlement.id) {
+    return fail('colony.error.eden_ruin_not_held');
+  }
   // Terrain rule: a feature hex takes only the improvement made for it; a plain hex takes the rest.
   if (def.feature !== undefined ? h.feature !== def.feature : h.feature !== undefined) {
     return fail('colony.error.eden_terrain');
@@ -130,6 +165,15 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   if (def.terrains && !def.terrains.includes(h.terrain)) return fail('colony.error.eden_terrain');
   if (def.nextToCentre && (h.terrain === 'ash' || hexDistance(settlement, h) !== 1)) {
     return fail('colony.error.eden_terrain');
+  }
+  // A Wall goes on a border hex: one with a neighbour on the map that nobody holds (ash cannot be built on).
+  if (def.border) {
+    const held = heldKeys(s.eden);
+    const onBorder = neighbours(h).some((n) => {
+      const k = hexKey(n.q, n.r);
+      return index.has(k) && !held.has(k) && k !== key;
+    });
+    if (!onBorder) return fail('colony.error.eden_not_border');
   }
   if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
     return fail('colony.error.eden_no_pop');
@@ -161,6 +205,7 @@ function sendDown(s: ColonyState, a: Extract<EdenAction, { type: 'sendDown' }>):
   const shuttle = s.eden.shuttle;
   for (const c of named) {
     if (c.settlementId !== null) return fail('colony.error.eden_away');
+    if (c.soldier?.active) return fail('colony.error.soldier_enlisted'); // soldiers stand down before they settle
     if (c.building) return fail('colony.error.builder_busy');
     if (shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
   }
@@ -203,6 +248,34 @@ function cancelShuttle(
   return fail('colony.error.eden_not_queued');
 }
 
+function runOrder(s: ColonyState, a: Extract<EdenAction, { type: 'runOrder' }>): EdenOutcome {
+  if (!Object.prototype.hasOwnProperty.call(RUN_ORDERS, a.order)) {
+    return fail('colony.error.shuttle_bad_order');
+  }
+  if (s.resources.alloys < RUN_ORDERS[a.order].cost) return fail('colony.error.cannot_afford');
+  s.eden.shuttle.order = a.order; // paid when the run takes off; resets to Standard after it
+  return ok;
+}
+
+function upgradeShuttle(
+  s: ColonyState,
+  a: Extract<EdenAction, { type: 'upgradeShuttle' }>,
+): EdenOutcome {
+  if (!(SHUTTLE_UPGRADE_IDS as readonly string[]).includes(a.upgrade)) {
+    return fail('colony.error.shuttle_unknown_upgrade');
+  }
+  const def = getUpgradeDef(a.upgrade);
+  if (s.eden.shuttle.upgrades.includes(def.id)) return fail('colony.error.shuttle_upgrade_owned');
+  // The research ones arrive with the research tree (M4); the precursor salvage some cost is not stocked yet.
+  if (def.unlock === 'research' || (def.salvage ?? 0) > 0) {
+    return fail('colony.error.shuttle_upgrade_locked');
+  }
+  if (s.resources.alloys < def.cost) return fail('colony.error.cannot_afford');
+  s.resources.alloys -= def.cost;
+  s.eden.shuttle.upgrades.push(def.id);
+  return ok;
+}
+
 export function isEdenAction(a: ColonyAction): a is EdenAction {
   return (EDEN_ACTION_TYPES as readonly string[]).includes(a.type);
 }
@@ -211,8 +284,8 @@ export function performEden(s: ColonyState, a: EdenAction): EdenOutcome {
   switch (a.type) {
     case 'found':
       return found(s, a);
-    case 'work':
-      return work(s, a);
+    case 'crewOrder':
+      return crewOrder(s, a);
     case 'improve':
       return improve(s, a);
     case 'sendDown':
@@ -221,5 +294,9 @@ export function performEden(s: ColonyState, a: EdenAction): EdenOutcome {
       return recall(s, a);
     case 'cancelShuttle':
       return cancelShuttle(s, a);
+    case 'runOrder':
+      return runOrder(s, a);
+    case 'upgradeShuttle':
+      return upgradeShuttle(s, a);
   }
 }

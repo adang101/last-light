@@ -9,6 +9,7 @@ import {
   formatDuration,
   lookupFrom,
   reportModel,
+  shuttleLines,
   spansDays,
   strikeNames,
 } from '../../src/game/colony/reportText';
@@ -67,5 +68,27 @@ describe('colony report text', () => {
     const state = createColony(7, 100_000);
     const model = reportModel({ ...demoReport(state), capped: true }, lookupFrom(state));
     expect(model.capped).toContain('7 days');
+  });
+
+  it('has no shuttle block when the shuttle did not fly', () => {
+    const state = createColony(7, 100_000);
+    const quiet = { ...demoReport(state), shuttle: { runs: 0, delivered: {}, down: 0, up: 0 } };
+    expect(reportModel(quiet, lookupFrom(state)).shuttle).toBeNull();
+  });
+
+  it('writes the shuttle block: runs, what was shipped up, who travelled', () => {
+    const state = createColony(7, 100_000);
+    const model = reportModel(demoReport(state), lookupFrom(state));
+    expect(model.shuttle).not.toBeNull();
+    expect(shuttleLines(model.shuttle!)).toEqual([
+      '2 shuttle runs',
+      'Shipped up: +96 Rations, +140 Alloys, +18 Data',
+      '4 colonists down, 1 colonist up',
+    ]);
+  });
+
+  it('says nothing shipped, and leaves out the people line when nobody travelled', () => {
+    const lines = shuttleLines({ runs: '1 shuttle run', delivered: [], people: null });
+    expect(lines).toEqual(['1 shuttle run', 'Nothing shipped up.']);
   });
 });

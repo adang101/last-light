@@ -7,7 +7,15 @@ import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { trayResource } from './core';
 import { RESOURCE_IDS } from './types';
-import type { ColonyEvent, ColonyState, ImprovementId, ResourceId, RoomTypeId } from './types';
+import type {
+  ColonyEvent,
+  ColonyState,
+  ImprovementId,
+  MissionKind,
+  MissionOutcome,
+  ResourceId,
+  RoomTypeId,
+} from './types';
 
 /** The report is shown only after at least this long away (bible: M2e). */
 export const REPORT_MIN_MINUTES = 10;
@@ -39,7 +47,62 @@ export type ReportEntry =
       improvement: ImprovementId;
     }
   /** A settlement ran out of Rations, with the minute it was fed again (null: still hungry). */
-  | { kind: 'eden_hungry'; minute: number; settlementId: string; until: number | null };
+  | { kind: 'eden_hungry'; minute: number; settlementId: string; until: number | null }
+  /**
+   * A mission came to its outcome (M3c), at the minute it resolved. `loot` fills in when the squad is back (empty
+   * until then); `dead` and `injured` count the soldiers.
+   */
+  | {
+      kind: 'mission';
+      minute: number;
+      missionId: string;
+      missionKind: MissionKind;
+      hex: string;
+      outcome: MissionOutcome;
+      auto: boolean;
+      /** The target was already held when the mission resolved: no loot. */
+      held: boolean;
+      dead: number;
+      injured: number;
+      loot: Partial<Record<ResourceId, number>>;
+    }
+  /** The Aegis Alert changed tier (M3d). */
+  | { kind: 'alert'; minute: number; from: number; to: number; footprint: number }
+  /** A counterattack was over: held, or the hex left Contested (it can be left to the countdown). */
+  | {
+      kind: 'counterattack';
+      minute: number;
+      hex: string;
+      tier: number;
+      result: 'held' | 'contested';
+      how: 'auto' | 'hand' | 'left';
+      injured: number;
+      dead: number;
+    }
+  /** A Contested hex came out of its countdown: held again or lost with its improvement. */
+  | { kind: 'contest_ended'; minute: number; hex: string; settlementId: string; held: boolean }
+  /** A settlement's centre fell; its colonists are back aboard. */
+  | {
+      kind: 'settlement_lost';
+      minute: number;
+      settlementId: string;
+      /** Its place in founding order when it fell, from 1 (the name: Landfall Base, Settlement 2, ...). */
+      ordinal: number;
+      hex: string;
+      colonists: number;
+    }
+  /** A shuttle run met the Aegis drones. `cargoLost` is a share, 0 to 1. */
+  | {
+      kind: 'intercepted';
+      minute: number;
+      outcome: 'evaded' | 'damaged' | 'shot_down';
+      cargoLost: number;
+      injured: number;
+      dead: number;
+    }
+  /** The shuttle was lost, and the new one's ready minute. */
+  | { kind: 'shuttle_grounded'; minute: number }
+  | { kind: 'shuttle_rebuilt'; minute: number; readyAt: number };
 
 /** Everything the shuttle did while away. */
 export interface ShuttleSummary {
@@ -132,6 +195,7 @@ export function buildColonyReport(
   let shortage: Extract<ReportEntry, { kind: 'power_shortage' }> | null = null;
   let hungry: Extract<ReportEntry, { kind: 'hungry' }> | null = null;
   const edenHungry = new Map<string, Extract<ReportEntry, { kind: 'eden_hungry' }>>();
+  const missionEntries = new Map<string, Extract<ReportEntry, { kind: 'mission' }>>();
   const shuttle: ShuttleSummary = { runs: 0, delivered: {}, down: 0, up: 0 };
   // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
   const openStrike = new Map<string, { entry: Extract<ReportEntry, { kind: 'strike' }> }>();
@@ -241,6 +305,108 @@ export function buildColonyReport(
         edenHungry.delete(e.settlementId);
         break;
       }
+      case 'mission_resolved': {
+        const entry: Extract<ReportEntry, { kind: 'mission' }> = {
+          kind: 'mission',
+          minute: e.minute,
+          missionId: e.missionId,
+          missionKind: e.kind,
+          hex: e.hex,
+          outcome: e.outcome,
+          auto: e.auto,
+          held: false,
+          dead: e.dead.length,
+          injured: e.injured.length,
+          loot: {},
+        };
+        missionEntries.set(e.missionId, entry);
+        entries.push(entry);
+        break;
+      }
+      case 'mission_returned': {
+        const entry = missionEntries.get(e.missionId);
+        if (entry) {
+          entry.loot = { ...e.loot };
+          entry.held = e.held;
+        } else if (e.outcome !== null) {
+          // The mission resolved before this window: the home-coming still reports it, with its loot.
+          entries.push({
+            kind: 'mission',
+            minute: e.minute,
+            missionId: e.missionId,
+            missionKind: e.kind,
+            hex: e.hex,
+            outcome: e.outcome,
+            auto: e.auto,
+            held: e.held,
+            dead: e.dead,
+            injured: e.injured,
+            loot: { ...e.loot },
+          });
+        }
+        break;
+      }
+      case 'mission_launched':
+      case 'mission_contact':
+        break;
+      case 'alert_changed':
+        entries.push({
+          kind: 'alert',
+          minute: e.minute,
+          from: e.from,
+          to: e.to,
+          footprint: e.footprint,
+        });
+        break;
+      case 'counterattack_resolved':
+        entries.push({
+          kind: 'counterattack',
+          minute: e.minute,
+          hex: e.hex,
+          tier: e.tier,
+          result: e.result,
+          how: e.how,
+          injured: e.injured.length,
+          dead: e.dead.length,
+        });
+        break;
+      case 'hex_contest_ended':
+        entries.push({
+          kind: 'contest_ended',
+          minute: e.minute,
+          hex: e.hex,
+          settlementId: e.settlementId,
+          held: e.held,
+        });
+        break;
+      case 'settlement_lost':
+        entries.push({
+          kind: 'settlement_lost',
+          minute: e.minute,
+          settlementId: e.settlementId,
+          ordinal: e.ordinal,
+          hex: e.hex,
+          colonists: e.colonists,
+        });
+        break;
+      case 'shuttle_intercepted':
+        entries.push({
+          kind: 'intercepted',
+          minute: e.minute,
+          outcome: e.outcome,
+          cargoLost: e.cargoLost,
+          injured: e.injured.length,
+          dead: e.dead.length,
+        });
+        break;
+      case 'shuttle_grounded':
+        entries.push({ kind: 'shuttle_grounded', minute: e.minute });
+        break;
+      case 'shuttle_rebuilt':
+        entries.push({ kind: 'shuttle_rebuilt', minute: e.minute, readyAt: e.readyAt });
+        break;
+      case 'counterattack_warning':
+        break;
       case 'shuttle_run':
         shuttle.runs++;
         shuttle.down += e.down.length;

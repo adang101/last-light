@@ -3,7 +3,8 @@
  * `simulate(result, b)` equals `simulate(s, b)` because every step depends only on the state it starts from.
  *
  * Step order (bible: colony rules): 1 construction and dig, 2 power, 3 production, 4 upkeep, 5 morale, 6 cryo,
- * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts). Colonists living on Eden are not
+ * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts), 8 missions (M3c: squads, see
+ * shared/missions/sim.ts), 9 the Aegis (M3d: the Alert, counterattacks, Contested hexes; see shared/aegis). Colonists living on Eden are not
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -25,9 +26,11 @@ import {
   STEP_MINUTES,
   TRAY_HOURS,
 } from '../../data/colony/balance';
-import { nextShuttleRun } from '../eden/generate';
+import { nextRunOf } from '../eden/generate';
+import { stepAegis } from '../aegis/counterattack';
 import { edenBedHolders, edenIndex } from '../eden/rules';
 import { stepEden } from '../eden/sim';
+import { stepMissions } from '../missions/sim';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
 import type { RoomRt } from './core';
 import { mergeFinished } from './merge';
@@ -47,7 +50,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
   const events: ColonyEvent[] = [];
   const span = toMinute - s.minute;
   if (span <= 0) {
-    s.eden.shuttle.nextRun = nextShuttleRun(s.minute);
+    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute);
     return { state: s, events };
   }
 
@@ -210,12 +213,33 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     if (stepEden(s, now, events, index)) {
       shipPop = shipPopulation();
       eaten = eatenBy(now);
+      striking.length = 0; // a colonist lost on a shot-down run shifts the order the strike bookkeeping uses
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
       refresh(); // returning colonists were seated: the room runtime must see them
+    }
+
+    // 8. Missions (M3c): squads travel, fight and come home. A fallen soldier leaves the colony, which changes
+    // what the ship eats and shifts the colonist order the strike bookkeeping is indexed by.
+    if (stepMissions(s, now, events)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+    }
+
+    // 9. The Aegis (M3d): the Alert follows Footprint, counterattacks fall and are answered, Contested hexes count
+    // down. A lost settlement sends its colonists back aboard, and a hand-played defense can lose a soldier.
+    if (stepAegis(s, now, events)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh();
     }
   }
 
   // Beyond the offline cap the colony waits.
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
-  s.eden.shuttle.nextRun = nextShuttleRun(s.minute); // always the next multiple after now, whatever happened
+  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute); // always the next multiple after now, whatever happened
   return { state: s, events };
 }

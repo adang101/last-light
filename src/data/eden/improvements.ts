@@ -1,5 +1,7 @@
-/** Eden improvement catalog (bible: "Eden: the hex frontier", improvements table; M3b1 subset). */
+/** Eden improvement catalog (bible: "Eden: the territory board", improvements table; M3b1 subset, crews from M3b3). */
 import type { ImprovementDef, ImprovementId } from '../../shared/colony/types';
+import { CREW_SIZE } from './balance';
+import { TURRET_NEST_GARRISON, WALL_GARRISON } from '../aegis/balance';
 
 export const IMPROVEMENTS: readonly ImprovementDef[] = [
   {
@@ -9,6 +11,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     cost: 80,
     minutes: 60,
     terrains: ['flats', 'coast'],
+    crew: CREW_SIZE,
     yields: { rations: 30 },
   },
   {
@@ -18,6 +21,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     cost: 120,
     minutes: 90,
     terrains: ['canyon', 'mountains'],
+    crew: CREW_SIZE,
     yields: { alloys: 30 },
   },
   {
@@ -42,6 +46,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     descKey: 'eden.improvement.landing_pad.desc',
     cost: 200,
     minutes: 180,
+    interception: -5,
   },
   {
     id: 'sensor_mast',
@@ -51,6 +56,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     minutes: 90,
     terrains: ['mountains'],
     reveals: true,
+    warning: 20,
   },
   {
     id: 'dig_site',
@@ -59,7 +65,26 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     cost: 100,
     minutes: 60,
     feature: 'ruin',
+    crew: CREW_SIZE,
     yields: { data: 15 },
+  },
+  {
+    id: 'turret_nest',
+    nameKey: 'eden.improvement.turret_nest',
+    descKey: 'eden.improvement.turret_nest.desc',
+    cost: 150,
+    minutes: 120,
+    crew: CREW_SIZE,
+    garrison: TURRET_NEST_GARRISON,
+  },
+  {
+    id: 'wall',
+    nameKey: 'eden.improvement.wall',
+    descKey: 'eden.improvement.wall.desc',
+    cost: 60,
+    minutes: 45,
+    border: true,
+    garrison: WALL_GARRISON,
   },
 ];
 
@@ -70,3 +95,8 @@ export function getImprovementDef(id: ImprovementId): ImprovementDef {
   if (!def) throw new Error(`unknown improvement ${id}`);
   return def;
 }
+
+/** The improvements that need a crew, in the default auto-crew priority: Farms, then Mines, then Dig Sites. */
+export const CREWED_IMPROVEMENTS: readonly ImprovementId[] = IMPROVEMENTS.filter(
+  (i) => (i.crew ?? 0) > 0,
+).map((i) => i.id);

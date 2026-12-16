@@ -4,7 +4,12 @@
  * All time comes from the caller (`serverMs`): nothing here reads a clock.
  */
 import { COLONY_VERSION } from '../../data/colony/balance';
+import { CLASSES } from '../../data/classes';
 import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
+import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
+import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../data/eden/shuttle';
+import { markSeen } from '../aegis/online';
+import { MAX_REPORT_HP, MAX_REPORT_KILLS, MISSION_KINDS } from '../missions/actions';
 import { applyAction } from './actions';
 import { migrateColony } from './migrate';
 import { simulate } from './sim';
@@ -68,28 +73,89 @@ const ACTION_TYPES = new Set([
   'collect',
   'collectAll',
   'found',
-  'work',
+  'crewOrder',
   'improve',
   'sendDown',
   'recall',
   'cancelShuttle',
+  'enlist',
+  'standDown',
+  'launchMission',
+  'openBattle',
+  'reportBattle',
+  'station',
+  'relieve',
+  'respond',
+  'runOrder',
+  'upgradeShuttle',
 ]);
 
 /** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */
 const MAX_IDS = 100;
+
+/** Most entries a crew order may carry (one per crewed improvement kind). */
+const MAX_ORDER = 8;
 
 const isString = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= 64;
 const isStringList = (v: unknown): v is string[] =>
   Array.isArray(v) && v.length > 0 && v.length <= MAX_IDS && v.every(isString);
 
-/** Shape check for the Eden actions (the older actions are validated by the rules themselves). */
+const isInt = (v: unknown, lo: number, hi: number): boolean =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+const isOwn = (table: object, key: unknown): boolean =>
+  typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
+
+/** Shape check of a hand-played result (the rules then check it against the mission). */
+function validBattleResult(r: unknown): boolean {
+  if (!isObject(r)) return false;
+  if (!isInt(r.battleSeed, 0, 0xffffffff)) return false;
+  if (r.outcome !== 'success' && r.outcome !== 'partial' && r.outcome !== 'failure') return false;
+  if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD) return false;
+  return r.soldiers.every(
+    (e: unknown) =>
+      isObject(e) &&
+      isString(e.id) &&
+      isInt(e.maxHp, 1, MAX_REPORT_HP) &&
+      isInt(e.hp, 0, MAX_REPORT_HP) &&
+      typeof e.wounded === 'boolean' &&
+      typeof e.dead === 'boolean' &&
+      isInt(e.kills, 0, MAX_REPORT_KILLS),
+  );
+}
+
+/** Shape check for the Eden and mission actions (the older actions are validated by the rules themselves). */
 function validEdenShape(a: Record<string, unknown>): boolean {
   switch (a.type) {
+    case 'enlist':
+      return isString(a.colonistId) && CLASSES.some((c) => c.id === a.classId);
+    case 'standDown':
+      return isString(a.colonistId);
+    case 'launchMission':
+      return (
+        (MISSION_KINDS as readonly unknown[]).includes(a.kind) &&
+        isString(a.hex) &&
+        Array.isArray(a.soldierIds) &&
+        a.soldierIds.length <= MAX_SQUAD &&
+        a.soldierIds.every(isString) &&
+        (a.supportId === undefined || isOwn(SUPPORT_STRENGTH, a.supportId)) &&
+        (a.mode === 'auto' || a.mode === 'manual') &&
+        (a.doctrine === undefined || isOwn(DOCTRINES, a.doctrine))
+      );
+    case 'openBattle':
+      return isString(a.missionId);
+    case 'reportBattle':
+      return isString(a.missionId) && validBattleResult(a.result);
     case 'found':
       return Number.isInteger(a.q) && Number.isInteger(a.r);
-    case 'work':
-      return isString(a.settlementId) && isString(a.hex) && typeof a.on === 'boolean';
+    case 'crewOrder':
+      return (
+        isString(a.settlementId) &&
+        Array.isArray(a.order) &&
+        a.order.length > 0 &&
+        a.order.length <= MAX_ORDER &&
+        a.order.every((id) => (IMPROVEMENT_IDS as readonly string[]).includes(id as string))
+      );
     case 'improve':
       return (
         isString(a.settlementId) &&
@@ -103,6 +169,22 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return isStringList(a.colonistIds);
     case 'cancelShuttle':
       return isString(a.colonistId);
+    case 'station':
+      return isString(a.settlementId) && isStringList(a.soldierIds);
+    case 'relieve':
+      return isStringList(a.soldierIds);
+    case 'respond':
+      return (
+        isString(a.attackId) &&
+        (a.response === 'defend' || a.response === 'auto' || a.response === 'leave')
+      );
+    case 'runOrder':
+      return isOwn(RUN_ORDERS, a.order);
+    case 'upgradeShuttle':
+      return (
+        typeof a.upgrade === 'string' &&
+        (SHUTTLE_UPGRADE_IDS as readonly string[]).includes(a.upgrade)
+      );
     default:
       return true;
   }
@@ -111,7 +193,24 @@ function validEdenShape(a: Record<string, unknown>): boolean {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Validate untrusted JSON into a SyncRequest (throws SyncError 400). */
+/**
+ * Keep only the queued actions this build still understands. An outbox written before an update can hold an
+ * action whose type or shape no longer exists (v2's `work`): the server would answer 400 for the whole batch,
+ * so the client drops those entries when it reads its queue instead.
+ */
+export function dropUnknownActions(list: readonly SyncAction[]): SyncAction[] {
+  return list.filter((a) => {
+    const act = (a as { action?: unknown } | null)?.action;
+    return (
+      isObject(act) &&
+      typeof act.type === 'string' &&
+      ACTION_TYPES.has(act.type) &&
+      validEdenShape(act)
+    );
+  });
+}
+
+/** Validate untrusted JSON into a SyncRequest (throws SyncError 400). An action of an unknown type is kept and rejected by `processSync`; a known type with a bad shape fails the request. */
 export function parseSyncRequest(body: unknown): SyncRequest {
   if (!isObject(body)) throw new SyncError('bad request');
   const slot = body.slot;
@@ -135,8 +234,7 @@ export function parseSyncRequest(body: unknown): SyncRequest {
       typeof a.minute !== 'number' ||
       !isObject(a.action) ||
       typeof a.action.type !== 'string' ||
-      !ACTION_TYPES.has(a.action.type) ||
-      !validEdenShape(a.action)
+      (ACTION_TYPES.has(a.action.type) && !validEdenShape(a.action))
     ) {
       throw new SyncError('bad action');
     }
@@ -166,6 +264,11 @@ export function processSync(
     for (const a of request.actions) {
       if (a.seq <= seq) continue; // a retry of something already applied
       seq = a.seq;
+      if (!ACTION_TYPES.has(a.action.type)) {
+        // A type this build does not know (an older client's action): skip it, keep the rest of the batch.
+        rejected.push({ seq: a.seq, error: 'colony.error.unknown_action' });
+        continue;
+      }
       const lo = state.minute;
       const hi = Math.max(serverMinute, lo);
       const wanted = Number.isFinite(a.minute) ? Math.floor(a.minute) : hi;
@@ -179,7 +282,7 @@ export function processSync(
       }
     }
   }
-  state = simulate(state, serverMinute).state;
+  state = markSeen(simulate(state, serverMinute).state, serverMinute); // a sync is the player being here
   const out: ColonyRow = {
     state: serializeColony(state),
     minute: state.minute,

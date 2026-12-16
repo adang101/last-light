@@ -37,7 +37,9 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
       (only === undefined || only.has(c.id)) &&
       !c.locked &&
       !c.building &&
+      (c.injuredUntil ?? 0) <= s.minute &&
       c.settlementId === null &&
+      !c.soldier?.active &&
       !waiting.has(c.id) &&
       !(c.roomId !== null && underConstruction.has(c.roomId)),
   );

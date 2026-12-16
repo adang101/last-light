@@ -43,6 +43,8 @@ export interface ShieldArt {
 
 export interface ArtProvider {
   readonly mode: '2d' | '3d';
+  /** Free what the provider holds (the 3D one's GPU resources); called when another provider replaces it. */
+  dispose?(): void;
   /** Pre-rendered title key art, when the provider has one. */
   title?(): HTMLCanvasElement | null;
   unitArt(kind: ArtKind): UnitArt;
@@ -149,6 +151,8 @@ export function getArt(): ArtProvider {
   return active;
 }
 
+/** Install the art in use. The one it replaces is disposed (a mission battle bakes a new map's art every time). */
 export function setArt(p: ArtProvider): void {
+  if (active !== p) active.dispose?.();
   active = p;
 }

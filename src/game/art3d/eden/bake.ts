@@ -8,10 +8,18 @@ import type { FeatureId, ImprovementId, TerrainId } from '../../../shared/colony
 import {
   EDEN_FEATURES,
   EDEN_TERRAINS,
+  ALERT_TIERS,
+  CONTESTED_FRAMES,
   FOG_VARIANTS,
   FRAMES,
+  INTERCEPT_OUTCOMES,
+  RUN_ORDER_ICONS,
+  UPGRADE_ICONS,
   HEX_DIRS,
+  INTEL_OVERLAYS,
+  MISSION_TARGETS,
   MODEL_IMPROVEMENTS,
+  POD_MARKS,
   SETTLEMENT_TIERS,
   TERRAIN_VARIANTS,
   edenKeys,
@@ -31,15 +39,41 @@ import {
   paintZone,
   paintZoneFill,
 } from '../../eden/decals';
+import {
+  paintBattleBeacon,
+  paintIntel,
+  paintPod,
+  paintRouteArm,
+  paintTarget,
+} from '../../eden/missionDecals';
+import {
+  paintAegisLaunch,
+  paintAlertTier,
+  paintAttackWarning,
+  paintContested,
+  paintLockIcon,
+  paintRunOrderIcon,
+  paintUpgradeIcon,
+} from '../../eden/aegisDecals';
 import { artKey, dprTier } from '../cache';
+import { bakeAegisForce, bakeAegisInbound, bakeInterceptCard } from './aegis';
 import type { Foundry } from '../foundry';
 import { bakeFeature } from './features';
-import { bakeConstruction, bakeImprovement, bakeSettlement, bakeShuttle } from './human';
+import {
+  bakeConstruction,
+  bakeDropship,
+  bakeImprovement,
+  bakeSettlement,
+  bakeShuttle,
+  bakeSquad,
+  bakeWallCore,
+  bakeWallSegment,
+} from './human';
 import type { EdenMats } from './mats';
 import { bakeTerrain } from './terrain';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
-export const EDEN_ART_VERSION = 1;
+export const EDEN_ART_VERSION = 3;
 
 /** Bake pixels per nominal pixel for a device pixel ratio (kept modest: the map has many tiles). */
 export function edenScale(dpr: number): number {
@@ -142,6 +176,8 @@ export function edenJobs(): EdenJob[] {
       ),
     );
   jobs.push(gpu(edenKeys.shuttle, 'shuttle', 'shuttle', bakeShuttle));
+  jobs.push(gpu(edenKeys.squad, 'squad', 'marker', bakeSquad));
+  jobs.push(gpu(edenKeys.dropship, 'dropship', 'shuttle', bakeDropship));
   for (let v = 0; v < FOG_VARIANTS; v++)
     jobs.push(flat(edenKeys.fog(v), `fog:${v}`, 'tile', (g, s) => paintFog(g, s, v)));
   for (let d = 0; d < HEX_DIRS; d++) {
@@ -157,6 +193,50 @@ export function edenJobs(): EdenJob[] {
     flat(edenKeys.select, 'select', 'decal', paintSelect),
     flat(edenKeys.hover, 'hover', 'decal', paintHover),
     flat(edenKeys.pulse, 'pulse', 'decal', paintPulse),
+    flat(edenKeys.battleBeacon, 'beacon:battle', 'model', paintBattleBeacon),
+  );
+  for (const k of MISSION_TARGETS)
+    jobs.push(flat(edenKeys.target(k), `target:${k}`, 'decal', (g, s) => paintTarget(g, s, k)));
+  for (const l of INTEL_OVERLAYS)
+    jobs.push(flat(edenKeys.intel(l), `intel:${l}`, 'decal', (g, s) => paintIntel(g, s, l)));
+  for (let d = 0; d < HEX_DIRS; d++)
+    jobs.push(flat(edenKeys.route(d), `route:${d}`, 'decal', (g, s) => paintRouteArm(g, s, d)));
+  for (const p of POD_MARKS)
+    jobs.push(flat(edenKeys.pod(p), `pod:${p}`, 'glyph', (g, s) => paintPod(g, s, p)));
+  // The Aegis answers (M3d).
+  for (let d = 0; d < HEX_DIRS; d++)
+    jobs.push(
+      gpu(edenKeys.wallSegment(d), `wall:${d}`, 'model', (f, M, s) => bakeWallSegment(f, M, d, s)),
+    );
+  jobs.push(gpu(edenKeys.wallCore, 'wall:core', 'model', bakeWallCore));
+  jobs.push(gpu(edenKeys.aegisInbound, 'aegis:inbound', 'shuttle', bakeAegisInbound));
+  jobs.push(gpu(edenKeys.aegisForce, 'aegis:force', 'marker', bakeAegisForce));
+  for (const o of INTERCEPT_OUTCOMES)
+    jobs.push(
+      gpu(edenKeys.intercept(o), `intercept:${o}`, 'card', (f, M, s) =>
+        bakeInterceptCard(f, M, o, s),
+      ),
+    );
+  for (let i = 0; i < CONTESTED_FRAMES; i++)
+    jobs.push(
+      flat(edenKeys.contested(i), `contested:${i}`, 'decal', (g, s) => paintContested(g, s, i)),
+    );
+  jobs.push(
+    flat(edenKeys.attackWarning, 'attack:warning', 'model', paintAttackWarning),
+    flat(edenKeys.aegisLaunch, 'aegis:launch', 'model', paintAegisLaunch),
+    flat(edenKeys.lock, 'icon:lock', 'icon', paintLockIcon),
+  );
+  for (const o of RUN_ORDER_ICONS)
+    jobs.push(
+      flat(edenKeys.runOrder(o), `order:${o}`, 'icon', (g, s) => paintRunOrderIcon(g, s, o)),
+    );
+  for (const u of UPGRADE_ICONS)
+    jobs.push(
+      flat(edenKeys.upgrade(u), `upgrade:${u}`, 'icon', (g, s) => paintUpgradeIcon(g, s, u)),
+    );
+  for (const t of ALERT_TIERS)
+    jobs.push(flat(edenKeys.alertTier(t), `alert:${t}`, 'icon', (g, s) => paintAlertTier(g, s, t)));
+  jobs.push(
     flat(edenKeys.backdrop, 'backdrop', 'backdrop', (g, s) =>
       paintBackdrop(g, s, FRAMES.backdrop.w, FRAMES.backdrop.h),
     ),

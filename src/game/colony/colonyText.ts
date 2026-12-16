@@ -29,11 +29,25 @@ import {
 import { colonistName } from '../../shared/colony/colonists';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
+import { alertChipModel } from '../aegis/alertText';
+import type { AlertChipModel } from '../aegis/alertText';
+import { placeLabel, settlementNameAt } from './placeText';
+import { spanText } from '../squads/squadText';
 import { settlementName } from './reportText';
 import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
 
-export type RowKind = 'title' | 'sub' | 'head' | 'text' | 'dim' | 'kv' | 'bar' | 'warn';
+export type RowKind = 'title' | 'sub' | 'head' | 'text' | 'dim' | 'kv' | 'bar' | 'warn' | 'card';
+
+/**
+ * A picture from Eden's art (a texture key): a `card` row is the picture alone, full width; on any other row it is
+ * a small icon at the left, with the words indented beside it. `dim` draws it faded, `lock` puts the padlock on it.
+ */
+export interface RowArt {
+  key: string;
+  dim?: boolean;
+  lock?: boolean;
+}
 
 /** One line of the detail panel. `kv` has a left label and a right value; `bar` a fill fraction. */
 export interface Row {
@@ -41,6 +55,9 @@ export interface Row {
   text: string;
   value?: string;
   frac?: number;
+  /** A `bar`'s colour band: good (green), mid (amber, the default) or bad (red). */
+  tone?: 'good' | 'mid' | 'bad';
+  art?: RowArt;
 }
 
 export const fullName = (c: Colonist): string => colonistName(c, t);
@@ -69,6 +86,8 @@ export interface TopBarModel {
   colonists: number;
   beds: number;
   hungry: boolean;
+  /** The Aegis Alert chip (M3d). */
+  alert: AlertChipModel;
 }
 
 export function topBarModel(state: ColonyState): TopBarModel {
@@ -88,6 +107,7 @@ export function topBarModel(state: ColonyState): TopBarModel {
     colonists: state.colonists.filter((c) => c.settlementId === null).length, // those aboard
     beds: bedCount(state.rooms),
     hungry: state.hungry,
+    alert: alertChipModel(state),
   };
 }
 
@@ -212,6 +232,10 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
 }
 
 /** The job line of a colonist. */
+/** Minutes a colonist is still off the crew lists after a crash (0 when fit). */
+export const injuredLeft = (c: Pick<Colonist, 'injuredUntil'>, minute: number): number =>
+  Math.max(0, (c.injuredUntil ?? 0) - minute);
+
 export function jobText(state: ColonyState, c: Colonist): string {
   const room = c.roomId ? state.rooms.find((r) => r.id === c.roomId) : undefined;
   if (c.settlementId !== null) {
@@ -220,6 +244,8 @@ export function jobText(state: ColonyState, c: Colonist): string {
     });
   }
   if (state.eden.shuttle.down.includes(c.id)) return t('ui.colony.job_shuttle');
+  const hurt = injuredLeft(c, state.minute);
+  if (hurt > 0) return t('ui.colony.job_injured', { span: spanText(hurt) });
   if (isStriking(c)) return t('ui.colony.job_strike');
   if (!room) return t('ui.colony.job_idle');
   return t(c.building ? 'ui.colony.job_building' : 'ui.colony.job_working', {
@@ -291,6 +317,14 @@ export function colonistRows(state: ColonyState, colonistId: string): Row[] | nu
     { kind: 'title', text: fullName(c) },
     { kind: 'kv', text: t('ui.colony.age'), value: String(c.age) },
     { kind: 'kv', text: t('ui.colony.job'), value: jobText(state, c) },
+    ...(injuredLeft(c, state.minute) > 0
+      ? ([
+          {
+            kind: 'warn',
+            text: t('ui.colony.injured', { span: spanText(injuredLeft(c, state.minute)) }),
+          },
+        ] as Row[])
+      : []),
     {
       kind: 'kv',
       text: t('ui.colony.morale'),
@@ -328,6 +362,13 @@ export function colonistRows(state: ColonyState, colonistId: string): Row[] | nu
 }
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `\u2212${Math.abs(n)}`);
+
+const missionPlace = (state: ColonyState, id: string): string => {
+  const hex =
+    state.missions.find((m) => m.id === id)?.hex ??
+    state.aegis.attacks.find((a) => a.id === id)?.hex;
+  return hex ? placeLabel(state, hex) : '?';
+};
 
 /** One line for a colony event (the report in M2e is built from the same events). */
 export function eventText(e: ColonyEvent, state: ColonyState): string {
@@ -386,6 +427,63 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
             )
             .join(', ') || t('colony.event.shuttle_empty'),
       });
+    case 'mission_launched':
+      return t('colony.event.mission_launched', {
+        kind: t(`mission.kind.${e.kind}`),
+        place: placeLabel(state, e.hex),
+      });
+    case 'mission_contact':
+      return t('colony.event.mission_contact', { place: missionPlace(state, e.missionId) });
+    case 'mission_resolved':
+      return t('colony.event.mission_resolved', {
+        kind: t(`mission.kind.${e.kind}`),
+        place: placeLabel(state, e.hex),
+        outcome: t(`mission.outcome.${e.outcome}`),
+        injured: e.injured.length,
+        dead: e.dead.length,
+      });
+    case 'mission_returned':
+      return t('colony.event.mission_returned', {
+        xp: e.xp,
+        list:
+          RESOURCE_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
+            .map((id) =>
+              t('colony.report.made', { amount: e.loot[id], resource: resourceName(id) }),
+            )
+            .join(', ') || t('colony.event.shuttle_empty'),
+      });
+    case 'alert_changed':
+      return t('colony.event.alert_changed', { tier: e.to, value: e.footprint });
+    case 'counterattack_warning':
+      return t('colony.event.counterattack_warning', {
+        place: placeLabel(state, e.hex),
+        minutes: Math.max(0, e.landAt - e.minute),
+      });
+    case 'counterattack_resolved':
+      return t(`colony.event.counterattack_resolved.${e.result}`, {
+        place: placeLabel(state, e.hex),
+        injured: e.injured.length,
+        dead: e.dead.length,
+      });
+    case 'hex_contest_ended':
+      return t(`colony.event.hex_contest_ended.${e.held ? 'held' : 'lost'}`, {
+        place: placeLabel(state, e.hex),
+      });
+    case 'settlement_lost':
+      return t('colony.event.settlement_lost', {
+        settlement: settlementNameAt(e.ordinal),
+        count: e.colonists,
+      });
+    case 'shuttle_intercepted':
+      return t(`colony.event.shuttle_intercepted.${e.outcome}`, {
+        amount: Math.round(e.cargoLost * 100),
+        injured: e.injured.length,
+        dead: e.dead.length,
+      });
+    case 'shuttle_grounded':
+      return t('colony.event.shuttle_grounded');
+    case 'shuttle_rebuilt':
+      return t('colony.event.shuttle_rebuilt');
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

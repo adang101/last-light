@@ -4,9 +4,9 @@
  * orders the choices the player is shown (the shared `assign` action still has the last word).
  */
 import { getRoomDef } from '../../data/colony/rooms';
-import { SKILL_IDS, isAboard, isStriking } from '../../shared/colony';
+import { SKILL_IDS, isCrew, isStriking } from '../../shared/colony';
 import type { Colonist, ColonyState, Room, SkillId } from '../../shared/colony';
-import { fitFor, fullName, jobText } from './colonyText';
+import { fitFor, fullName, injuredLeft, jobText } from './colonyText';
 
 /** A room a colonist could be sent to. */
 export interface RoomCandidate {
@@ -46,6 +46,8 @@ export interface RosterRow {
   morale: number;
   best: { skill: SkillId; level: number };
   locked: boolean;
+  /** Minutes still off the crew lists after a crash (0 when fit). */
+  injuredMinutes: number;
 }
 
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -107,7 +109,7 @@ export function workerCandidates(state: ColonyState, roomId: string): WorkerCand
   if (staffedCount(state, roomId) >= capacity) return [];
   const out: WorkerCandidate[] = [];
   for (const c of state.colonists) {
-    if (!isAboard(state, c) || c.building || isStriking(c) || c.roomId === roomId) continue;
+    if (!isCrew(state, c) || c.building || isStriking(c) || c.roomId === roomId) continue;
     const fit = fitFor(c, room.type);
     out.push({
       colonistId: c.id,
@@ -140,12 +142,13 @@ export function rosterRows(state: ColonyState, sort: RosterSort): RosterRow[] {
     colonistId: c.id,
     name: fullName(c),
     job: jobText(state, c),
-    idle: c.roomId === null && isAboard(state, c) && !isStriking(c),
+    idle: c.roomId === null && isCrew(state, c) && !isStriking(c),
     striking: isStriking(c),
     building: c.building,
     morale: c.morale,
     best: bestSkill(c),
     locked: c.locked,
+    injuredMinutes: injuredLeft(c, state.minute),
   }));
   const order = new Map(state.colonists.map((c, i) => [c.id, i]));
   const byName = (p: RosterRow, q: RosterRow): number =>

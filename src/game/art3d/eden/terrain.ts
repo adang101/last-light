@@ -309,9 +309,9 @@ const PAL = {
   stoneDark: col(0x4f4b46),
   scree: col(0x7f7466),
   cap: col(0xb8b5ad),
-  glass: col(0x24272d),
-  glassLift: col(0x353a43),
-  dust: col(0x5a554d),
+  glass: col(0x3a3d43),
+  glassLift: col(0x595d63),
+  dust: col(0x6e665a),
   ash: col(0x9c9a95),
   ashDark: col(0x75736f),
   ashFurrow: col(0x4f4d4a),
@@ -519,9 +519,9 @@ function glassLook(v: number, site: boolean): Look {
       return h * rim(x, z);
     },
     detail: 'glass',
-    rough: 0.07,
-    metal: 0.45,
-    env: 2.4,
+    rough: 0.12,
+    metal: 0.12,
+    env: 1.6,
     color: (x, z) => {
       const n = fbm(x * 2.5, z * 2.5, 3, 4096, s + 3);
       const c = mixc(PAL.glass, PAL.glassLift, smoothstep(0.4, 0.7, n));
@@ -529,8 +529,8 @@ function glassLook(v: number, site: boolean): Look {
     },
     clutter(P, M, y) {
       const rnd = mulberry32(s * 5 + 3);
-      const shard = M.gloss(0x2a2e35, 0.06, 0.5, 2.4);
-      const shard2 = M.gloss(0x3c424c, 0.06, 0.55, 2.4);
+      const shard = M.gloss(0x34373d, 0.08, 0.2, 1.8);
+      const shard2 = M.gloss(0x4c5058, 0.08, 0.2, 1.8);
       const pts = scatter(
         rnd,
         site ? 4 : 7,
@@ -711,7 +711,7 @@ export function bakeTerrain(
   if (look.water !== undefined) {
     const w = new Mesh(
       new CircleGeometry(PR - 0.004, 6, Math.PI / 6),
-      M.solid(0x465a5b, { rough: 0.22, metal: 0.05, env: 0.35 }),
+      M.solid(0x4a5856, { rough: 0.25, metal: 0.0, env: 0.25 }),
     );
     w.rotation.x = -Math.PI / 2;
     w.position.y = look.water;

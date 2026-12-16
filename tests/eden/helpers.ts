@@ -10,11 +10,18 @@ import type {
   TerrainId,
 } from '../../src/shared/colony/types';
 import { hexKey, neighbours } from '../../src/shared/eden/hex';
+import { aegisZoneKeys } from '../../src/shared/eden/rules';
 import { runningColony, uniformColony } from '../colony/helpers';
 
 export const LANDING = '0,0';
-/** The six hexes around the landing hex, as keys (always revealed, never a feature). */
+/** The six hexes around the landing hex, as keys (always revealed, never a feature; one may lie in an Aegis zone). */
 export const RING1: readonly string[] = neighbours({ q: 0, r: 0 }).map((h) => hexKey(h.q, h.r));
+
+/** The ring hexes outside every Aegis zone (a Foundry's zone can cover one or two of them). */
+export function openRing(s: ColonyState): string[] {
+  const zone = aegisZoneKeys(s.eden.hexes);
+  return RING1.filter((k) => !zone.has(k));
+}
 
 export function hexOf(s: ColonyState, key: string): EdenHex {
   const h = s.eden.hexes.find((x) => hexKey(x.q, x.r) === key);
@@ -85,8 +92,7 @@ export function stepTo(
 }
 
 /**
- * A busy Eden: the Landfall Base founded, 8 colonists landed by the first shuttle run (minute 180), four hexes
- * worked, a farm under construction, three more colonists queued to go down and one queued to come up.
+ * A busy Eden: the Landfall Base founded, 8 colonists landed by the first shuttle run (minute 180), a farm under construction, three more colonists queued to go down and one queued to come up.
  */
 export function busyEden(seed = 3): ColonyState {
   let s = must(runningColony(seed, 0), { type: 'found', q: 0, r: 0 });
@@ -95,10 +101,10 @@ export function busyEden(seed = 3): ColonyState {
   const ship = s.colonists.filter((c) => c.roomId === null).map((c) => c.id);
   s = must(s, { type: 'sendDown', colonistIds: ship.slice(0, 8), settlementId: id });
   s = simulate(s, 180).state;
-  const flats = RING1.find((k) => hexOf(s, k).terrain === 'flats') ?? (RING1[0] as string);
+  const zone = aegisZoneKeys(s.eden.hexes);
+  const safe = RING1.filter((k) => !zone.has(k)); // nothing is built inside an Aegis zone
+  const flats = safe.find((k) => hexOf(s, k).terrain === 'flats') ?? (safe[0] as string);
   setTerrain(s, flats, 'flats');
-  for (const k of RING1.slice(0, 4))
-    s = must(s, { type: 'work', settlementId: id, hex: k, on: true });
   s = must(s, { type: 'improve', settlementId: id, hex: flats, improvement: 'farm' });
   s = must(s, { type: 'sendDown', colonistIds: ship.slice(8, 11), settlementId: id });
   const landed = s.colonists.find((c) => c.settlementId === id) as { id: string };

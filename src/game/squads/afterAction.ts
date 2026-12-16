@@ -1,0 +1,67 @@
+/**
+ * The after-action sheet and toast for a mission that resolved while the player was in the game (pure). The sheet is
+ * a snapshot taken at the moment of resolution: the fallen leave the colony then, so their names come from the state
+ * before. The loot and XP are delivered, and ranks given, when the squad is home (the sheet says so).
+ */
+import { t } from '../../i18n';
+import type { ColonyEvent, ColonyState } from '../../shared/colony';
+import type { Row } from '../colony/colonyText';
+import { resultRows } from './missionSheet';
+import type { Tone } from './rosterText';
+import { nameOf, placeLabel } from './squadText';
+
+export type ResolvedEvent = Extract<ColonyEvent, { type: 'mission_resolved' }>;
+
+export interface AfterAction {
+  missionId: string;
+  /** The toast line. */
+  toast: string;
+  tone: Tone;
+  rows: Row[];
+  /** A tap on the toast opens another sheet instead (the Alert sheet), when set. */
+  opens?: 'alert';
+  /** Rows worded again each second while the sheet is open (the Alert sheet's countdowns). */
+  live?: () => Row[];
+}
+
+const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>
+  dead > 0 || outcome === 'failure' ? 'bad' : outcome === 'partial' ? 'warn' : 'ok';
+
+/**
+ * The after-action of a resolution. `state` is the colony after it (the mission is still listed, heading home);
+ * `before` the colony just before, where the fallen can still be named. Null when the mission is not in `state`.
+ */
+export function afterAction(
+  state: ColonyState,
+  before: ColonyState,
+  e: ResolvedEvent,
+): AfterAction | null {
+  const m = state.missions.find((x) => x.id === e.missionId);
+  if (!m?.result) return null;
+  const names = (id: string) => nameOf(id, state, before);
+  const kind = t(`mission.kind.${m.kind}`);
+  const place = placeLabel(state, m.hex);
+  return {
+    missionId: m.id,
+    toast: t('ui.squads.after.toast', {
+      kind,
+      place,
+      outcome: t(`mission.outcome.${m.result.outcome}`),
+    }),
+    tone: toneOf(m.result.outcome, m.result.dead.length),
+    rows: [
+      { kind: 'title', text: t('ui.squads.after.title', { kind, place }) },
+      {
+        kind: 'sub',
+        text: t(
+          m.mode === 'auto'
+            ? 'ui.squads.after.how_auto'
+            : m.result.auto
+              ? 'ui.squads.after.how_unattended'
+              : 'ui.squads.after.how_hand',
+        ),
+      },
+      ...resultRows(m, names, state),
+    ],
+  };
+}

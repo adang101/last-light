@@ -5,7 +5,7 @@ export { powerStatus } from './power';
 export { simulate } from './sim';
 export type { SimResult } from './sim';
 export { applyAction, canPerform, buildCost, upgradeCost, paidFor } from './actions';
-export { generateColonists, isAboard, workerContribution } from './colonists';
+export { generateColonists, isAboard, isCrew, workerContribution } from './colonists';
 export {
   fullRatePerHour,
   buildRuntime,
@@ -16,21 +16,70 @@ export {
 } from './core';
 export { migrateColony, MIGRATIONS } from './migrate';
 export {
+  alertTier,
+  autoXp,
+  briefingOdds,
+  fieldOdds,
+  timeoutResolveAt,
+  casualtyRisk,
+  classifyRoll,
+  departureFor,
+  garrisonOf,
+  groundMinutes,
+  groundRoute,
+  hexTravelMinutes,
+  intelOf,
+  isSuccess,
+  isWounded,
+  lootFor,
+  missionBattleSpec,
+  missionOdds,
+  oddsFor,
+  promotedRank,
+  rankForXp,
+  rollMission,
+  soldierStrength,
+  squadStrength,
+  MISSION_KINDS,
+} from '../missions';
+export type {
+  BattleSpec,
+  Departure,
+  FieldOdds,
+  GroundRoute,
+  MissionOdds,
+  Odds,
+  OddsInput,
+  Roll,
+} from '../missions';
+export {
   generateEden,
   nextShuttleRun,
   stepEden,
   rollRun,
-  borderRadiusFor,
+  rollRunDetail,
+  interceptionOdds,
+  effectiveOrder,
+  nextRunOf,
+  aegisZoneKeys,
+  crewOf,
+  crewPriority,
+  crewSummary,
+  crewedHexes,
   edenIndex,
+  emberRationsShort,
+  farmsFirst,
   hexAt,
   hexYield,
+  heldKeys,
   housingOf,
   isCentre,
-  isWorkable,
-  maxWorked,
+  isEdgeOf,
+  nearestSettlement,
   ownerOf,
   settlementPops,
   settlementYield,
+  terrainYield,
   HEX_DIRECTIONS,
   hexDistance,
   hexKey,
@@ -39,9 +88,42 @@ export {
   range,
   ring,
 } from '../eden';
-export type { Axial, EdenAction, HexIndex, RunOutcome, Yield } from '../eden';
-export { MAX_BATCH, SyncError, minuteOf, parseSyncRequest, processSync, reconcile } from './sync';
+export type { Axial, EdenAction, HexIndex, InterceptionOdds, RunRoll, Yield } from '../eden';
+export {
+  MAX_BATCH,
+  SyncError,
+  dropUnknownActions,
+  minuteOf,
+  parseSyncRequest,
+  processSync,
+  reconcile,
+} from './sync';
 export type { ColonyRow, RejectedAction, SyncAction, SyncRequest, SyncResponse } from './sync';
+export {
+  actOf,
+  alertSummary,
+  alertTierOf,
+  attackPods,
+  defenseBattleSpec,
+  defenseOdds,
+  footprintBreakdown,
+  footprintOf,
+  hexGarrison,
+  isOnline,
+  localPressure,
+  markSeen,
+  stationedAt,
+  warningMinutes,
+  weakestHexes,
+} from '../aegis';
+export type {
+  AlertSummary,
+  DefenseBattleSpec,
+  DefenseOdds,
+  FootprintBreakdown,
+  GarrisonParts,
+  Weakness,
+} from '../aegis';
 export { REPORT_MIN_MINUTES, buildColonyReport, shouldReport } from './report';
 export type { ColonyReport, ReportEntry } from './report';
 export { SLOT_COUNT, listSlots, parseColonyRequest, summarizeRow } from './slots';

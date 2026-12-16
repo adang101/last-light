@@ -1,6 +1,6 @@
 /**
- * One minute of Eden (step 7 of the colony simulation, after cryo): borders grow, settlements make and eat,
- * improvements progress, and the shuttle flies at every multiple of `SHUTTLE_PERIOD_MINUTES`. Deterministic and
+ * One minute of Eden (step 7 of the colony simulation, after cryo): settlements crew their improvements, make and eat,
+ * improvements progress and add to held land, and the shuttle flies at every multiple of `SHUTTLE_PERIOD_MINUTES`. Deterministic and
  * identical whether it is called minute by minute or inside one long jump. With no settlement it does nothing.
  */
 import {
@@ -8,41 +8,33 @@ import {
   IMPROVE_FAST_SKILL,
   IMPROVE_FAST_SPEED,
   SHUTTLE_PERIOD_MINUTES,
-  SHUTTLE_RESERVE_HOURS,
   STOCKPILE_CAP,
 } from '../../data/eden/balance';
 import { STEP_MINUTES } from '../../data/colony/balance';
-import { getImprovementDef } from '../../data/eden/improvements';
 import { autoAssignColonists } from '../colony/autoassign';
-import { storageCap } from '../colony/core';
-import { RESOURCE_IDS } from '../colony/types';
 import type { ColonyEvent, ColonyState, ResourceId, Settlement } from '../colony/types';
 import {
-  borderRadiusFor,
-  housingOf,
-  isWorkable,
-  maxWorked,
+  crewedHexes,
+  farmsFirst,
+  heldKeys,
+  nearestSettlement,
   revealAll,
   settlementPops,
   settlementYield,
 } from './rules';
 import type { HexIndex } from './rules';
-import { nextShuttleRun } from './generate';
-import { rollRun } from './shuttle';
-
-const SHIPPED: readonly ResourceId[] = RESOURCE_IDS.filter((r) => r !== 'cryo');
-
-/** Drop worked hexes that can no longer be worked, then the newest ones beyond the limit. */
-export function trimWorked(
-  s: Pick<ColonyState, 'eden'>,
-  index: HexIndex,
-  settlement: Settlement,
-  pop: number,
-): void {
-  settlement.worked = settlement.worked.filter((key) => isWorkable(s.eden, index, settlement, key));
-  const limit = maxWorked(pop);
-  if (settlement.worked.length > limit) settlement.worked.length = limit;
-}
+import { nextRunOf } from './generate';
+import { planShuttleRun, rollRunDetail } from './shuttle';
+import { isOnline } from '../aegis/online';
+import { Rng, seedFromString } from '../rng';
+import {
+  REBUILD_ALLOYS,
+  REBUILD_MINUTES,
+  REPAIR_MINUTES,
+  RUN_ORDERS,
+  SHOT_DOWN_DEATH_PERCENT,
+  INJURY_MINUTES,
+} from '../../data/eden/shuttle';
 
 const HOUR = 60;
 
@@ -61,7 +53,14 @@ function progressJob(
   job.remaining -= (fast ? IMPROVE_FAST_SPEED : 1) * STEP_MINUTES;
   if (job.remaining > 0) return false;
   const hex = index.get(job.hex);
-  if (hex) hex.improvement = job.improvement;
+  if (hex) {
+    hex.improvement = job.improvement;
+    // The new hex joins the nearest settlement's land (ties to the older), unless somebody already holds it.
+    if (!heldKeys(s.eden).has(job.hex)) {
+      const home = nearestSettlement(s.eden, hex.q, hex.r) ?? settlement;
+      home.held.push(job.hex);
+    }
+  }
   delete settlement.job;
   events.push({
     type: 'improve_done',
@@ -70,75 +69,128 @@ function progressJob(
     hex: job.hex,
     improvement: job.improvement,
   });
-  return getImprovementDef(job.improvement).reveals === true;
+  return true; // new held land (or a Sensor Mast) reveals more of the map
 }
 
-/** The shuttle run at `now`: colonists up, colonists down, then the stockpiles (see the spec's order). */
+/** Hurt passengers are off the crew lists until they recover. */
+function injure(c: ColonyState['colonists'][number], now: number): void {
+  c.injuredUntil = now + INJURY_MINUTES;
+  c.roomId = null;
+}
+
+/**
+ * The shuttle run at `now`: the interception roll, then colonists up, colonists down, then the stockpiles (see the
+ * spec's order). Evaded or clear runs arrive on time; Damaged loses part of the cargo and the next run is late;
+ * Shot down loses the cargo and the shuttle and hurts everyone aboard (online, each also has a 10% chance to die).
+ */
 function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
   const eden = s.eden;
   const shuttle = eden.shuttle;
-  shuttle.nextRun = nextShuttleRun(now);
-  if (rollRun(s, now) !== 'clear') return false;
+  if (shuttle.destroyed || now < shuttle.readyAt) return false; // no shuttle to fly: the run is skipped
 
+  const plan = planShuttleRun(s);
+  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0);
+  // The order is paid at takeoff and applies to this run only (one flown offline was Standard and cost nothing).
+  const order = roll.odds.order;
+  s.resources.alloys -= RUN_ORDERS[order].cost;
+  shuttle.order = 'standard';
+  shuttle.chaffNext = order === 'chaff';
+
+  const outcome = roll.outcome;
+  const shotDown = outcome === 'shot_down';
+  const lostShare = shotDown ? 1 : roll.cargoLost;
   const byId = new Map(s.colonists.map((c) => [c.id, c]));
-  const up: string[] = [];
-  for (const id of shuttle.up) {
-    const c = byId.get(id);
-    if (c && c.settlementId !== null) {
-      c.settlementId = null;
-      c.roomId = null;
-      up.push(id);
+  const injured: string[] = [];
+  const dead = new Set<string>();
+
+  // Everyone aboard a shot-down shuttle is hurt; online, each also draws a 10% chance to die. Offline: injury only.
+  if (shotDown) {
+    const rng = new Rng(seedFromString(`${s.seed}:run:${now}:crew`));
+    const online = isOnline(s.aegis, now);
+    for (const id of [...plan.up, ...plan.down]) {
+      const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
+      if (online && death) dead.add(id);
+      else injured.push(id);
     }
+  }
+
+  for (const id of plan.up) {
+    const c = byId.get(id)!;
+    c.settlementId = null;
+    c.roomId = null;
   }
   shuttle.up = [];
-
-  const pops = settlementPops(s.colonists);
-  const down: string[] = [];
-  const stay: string[] = [];
-  for (const id of shuttle.down) {
-    const c = byId.get(id);
-    const target = eden.settlements.find((x) => x.id === shuttle.bound[id]);
-    if (!c || c.settlementId !== null || !target) {
-      delete shuttle.bound[id]; // cannot happen through actions; never leave a dead entry
-      continue;
+  for (const id of plan.dead) delete shuttle.bound[id]; // cannot happen through actions; never leave a dead entry
+  if (shotDown) {
+    // The people who were going down never leave the bay: back aboard, hurt, off the manifest.
+    for (const id of plan.down) delete shuttle.bound[id];
+    shuttle.down = plan.stay;
+  } else {
+    for (const id of plan.down) {
+      const c = byId.get(id)!;
+      c.settlementId = shuttle.bound[id]!;
+      c.roomId = null;
+      delete shuttle.bound[id];
     }
-    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
-      stay.push(id); // housing is full: waits for the next run
-      continue;
-    }
-    c.settlementId = target.id;
-    c.roomId = null;
-    pops.set(target.id, (pops.get(target.id) ?? 0) + 1);
-    delete shuttle.bound[id];
-    down.push(id);
+    shuttle.down = plan.stay;
   }
-  shuttle.down = stay;
+  for (const id of injured) injure(byId.get(id)!, now);
+  if (dead.size > 0) {
+    s.colonists = s.colonists.filter((c) => !dead.has(c.id));
+  }
 
   // Back aboard: seat the returning colonists at free ship workstations (deterministic, no rng).
-  if (up.length > 0) autoAssignColonists(s, new Set(up));
+  const seated = plan.up.filter((id) => !dead.has(id));
+  if (seated.length > 0) autoAssignColonists(s, new Set(seated));
 
-  // Each settlement keeps a Rations reserve of its own upkeep for a few hours; only the rest is shipped.
-  const livePops = settlementPops(s.colonists);
+  // Each settlement keeps a Rations reserve of its own upkeep for a few hours; only the rest is shipped. Cargo the
+  // drones destroy still leaves the stockpile.
   const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 } as Record<ResourceId, number>;
-  for (const settlement of eden.settlements) {
-    for (const resource of SHIPPED) {
-      const reserve =
-        resource === 'rations'
-          ? (livePops.get(settlement.id) ?? 0) *
-            SHUTTLE_RESERVE_HOURS *
-            EDEN_RATIONS_PER_COLONIST_HOUR
-          : 0;
-      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
-      const space = Math.max(0, storageCap(s.rooms, resource) - s.resources[resource]);
-      const take = Math.min(whole, space);
-      if (take < 1) continue;
-      s.resources[resource] += take;
-      settlement.stockpile[resource] -= take; // the fractional rest (and any excess over the cap) stays
-      delivered[resource] += take;
-    }
+  for (const take of plan.takes) {
+    const settlement = eden.settlements.find((x) => x.id === take.settlementId)!;
+    const kept = Math.floor(take.amount * (1 - lostShare));
+    s.resources[take.resource] += kept;
+    delivered[take.resource] += kept;
+    settlement.stockpile[take.resource] -= take.amount; // the fractional rest (and any excess over the cap) stays
   }
-  events.push({ type: 'shuttle_run', minute: now, delivered, down, up });
-  return up.length > 0 || down.length > 0;
+  const up = plan.up.filter((id) => !dead.has(id));
+  const down = shotDown ? [] : plan.down;
+  events.push({
+    type: 'shuttle_run',
+    minute: now,
+    delivered,
+    down,
+    up,
+    ...(outcome !== 'clear' ? { outcome } : {}),
+  });
+  if (outcome !== 'clear') {
+    events.push({
+      type: 'shuttle_intercepted',
+      minute: now,
+      outcome,
+      chance: roll.odds.chance,
+      cargoLost: lostShare,
+      injured: injured.filter((id) => !dead.has(id)),
+      dead: [...dead],
+    });
+  }
+  if (outcome === 'damaged') {
+    shuttle.flyAt = nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now) + REPAIR_MINUTES;
+  } else if (shotDown) {
+    shuttle.destroyed = true;
+    events.push({ type: 'shuttle_grounded', minute: now });
+  }
+  return up.length > 0 || down.length > 0 || dead.size > 0;
+}
+
+/** A shot-down shuttle is rebuilt as soon as the ship holds the Alloys: 6 hours before it can fly again. */
+function rebuildShuttle(s: ColonyState, now: number, events: ColonyEvent[]): void {
+  const shuttle = s.eden.shuttle;
+  if (!shuttle.destroyed || s.resources.alloys < REBUILD_ALLOYS) return;
+  s.resources.alloys -= REBUILD_ALLOYS;
+  shuttle.destroyed = false;
+  shuttle.readyAt = now + REBUILD_MINUTES;
+  events.push({ type: 'shuttle_rebuilt', minute: now, readyAt: shuttle.readyAt });
 }
 
 /**
@@ -152,6 +204,7 @@ export function stepEden(
   index: HexIndex,
 ): boolean {
   const eden = s.eden;
+  rebuildShuttle(s, now, events);
   if (eden.settlements.length === 0) return false;
   const pops = settlementPops(s.colonists);
   let reveal = false;
@@ -159,17 +212,11 @@ export function stepEden(
   for (const settlement of eden.settlements) {
     const pop = pops.get(settlement.id) ?? 0;
 
-    // Border growth (never shrinks).
-    const radius = borderRadiusFor(settlement, pop, now);
-    if (radius > settlement.radius) {
-      settlement.radius = radius;
-      reveal = true;
-    }
-    trimWorked(s, index, settlement, pop);
-
-    // Production into the stockpile, then the settlement eats from it.
-    // A settlement with nobody in it makes nothing, not even its centre (it still holds its border).
-    const y = pop > 0 ? settlementYield(index, settlement) : { rations: 0, alloys: 0, data: 0 };
+    // Crews: the settlement's colonists fill its improvements in priority order (Farms first while Rations are
+    // short). Production into the stockpile, then the settlement eats from it. A settlement with nobody in it
+    // makes nothing, not even its centre (it still holds its land).
+    const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
+    const y = settlementYield(index, settlement, pop, crewed);
     const stock = settlement.stockpile;
     stock.rations = Math.min(STOCKPILE_CAP, stock.rations + (y.rations * STEP_MINUTES) / HOUR);
     stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + (y.alloys * STEP_MINUTES) / HOUR);
@@ -190,5 +237,13 @@ export function stepEden(
   }
   if (reveal) revealAll(eden, index);
 
-  return now % SHUTTLE_PERIOD_MINUTES === 0 ? flyShuttle(s, now, events) : false;
+  // A damaged shuttle's next run flies late (at `flyAt`) instead of at the regular minute.
+  const shuttle = eden.shuttle;
+  let fly = now % SHUTTLE_PERIOD_MINUTES === 0;
+  if (shuttle.flyAt !== null) {
+    fly = now >= shuttle.flyAt;
+    if (fly) shuttle.flyAt = null;
+  }
+  const moved = fly ? flyShuttle(s, now, events) : false;
+  return moved;
 }

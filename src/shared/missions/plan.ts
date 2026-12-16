@@ -1,0 +1,102 @@
+import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
+import { garrisonPods, garrisonValue } from '../../data/missions/garrison';
+import type { Pod } from '../../data/missions/garrison';
+import { hexDistance, parseHexKey } from '../eden/hex';
+import { hexAt, edenIndex } from '../eden/rules';
+import type { ColonyState, Doctrine, IntelLevel, Mission, MissionKind } from '../colony/types';
+import { alertTier } from './alert';
+import { missionOdds } from './autoresolve';
+import type { Odds } from './autoresolve';
+import { intelOf } from './intel';
+import { squadStrength } from './squad';
+import { timeoutResolveAt } from './timeout';
+
+/** The garrison of a target hex for a mission kind (Gather scales with the distance from the nearest base). */
+export function garrisonOf(s: Pick<ColonyState, 'eden'>, kind: MissionKind, hexKey: string): Pod[] {
+  const h = hexAt(edenIndex(s.eden), hexKey);
+  const target = parseHexKey(hexKey);
+  let distance = 1;
+  if (target) {
+    const bases = s.eden.settlements.length > 0 ? s.eden.settlements : [];
+    const from = bases.length > 0 ? bases : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
+    distance = Math.min(...from.map((b) => hexDistance(b, target)));
+  }
+  return garrisonPods(kind, h?.feature, distance);
+}
+
+export interface MissionOdds extends Odds {
+  strength: number;
+  garrison: number;
+}
+
+/**
+ * The odds of a squad against a target: S from the soldiers' records, G from the garrison, the intel level given,
+ * the doctrine and the Alert tier. Used for the launch briefing and for the roll itself.
+ */
+export function oddsFor(
+  s: ColonyState,
+  m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'>,
+  intel: IntelLevel,
+  minute: number,
+): MissionOdds {
+  const records = m.soldierIds.flatMap((id) => {
+    const r = s.colonists.find((c) => c.id === id)?.soldier;
+    return r ? [r] : [];
+  });
+  const strength = squadStrength(records, m.supportId, minute);
+  const garrison = garrisonValue(garrisonOf(s, m.kind, m.hex));
+  const odds = missionOdds({
+    strength,
+    garrison,
+    intel,
+    doctrine: m.doctrine as Doctrine,
+    alertTier: alertTier(s),
+  });
+  return { ...odds, strength, garrison };
+}
+
+/**
+ * The odds a launch would have, judged as the roll will judge them: with the intel the hex will have when the squad
+ * arrives (`intelAt`, default `minute`) and the wounds the soldiers will have then (`rollAt`, default `minute`).
+ */
+export function briefingOdds(
+  s: ColonyState,
+  m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'>,
+  minute: number,
+  at: { intelAt?: number; rollAt?: number } = {},
+): MissionOdds {
+  return oddsFor(s, m, intelOf(s, m.hex, at.intelAt ?? minute), at.rollAt ?? minute);
+}
+
+export interface FieldOdds {
+  odds: MissionOdds;
+  /**
+   * True when the figure is what an unattended squad would roll (a hand-played mission that nobody fights goes in on
+   * Cautious); false when it is the mission's own doctrine (an auto mission).
+   */
+  ifLeftAlone: boolean;
+}
+
+/**
+ * The odds of a mission in the field as its roll will see them: the intel it arrived with (what it will arrive with,
+ * until then), the wounds at the minute it is rolled, and for a hand-played mission the Cautious doctrine a timeout
+ * forces. Null once the mission has resolved.
+ */
+export function fieldOdds(s: ColonyState, m: Mission, minute: number): FieldOdds | null {
+  if (m.result) return null;
+  const intel = m.status === 'outbound' ? intelOf(s, m.hex, m.arriveAt) : m.intel;
+  const manual = m.mode === 'manual' && m.status !== 'working';
+  let rollAt = minute;
+  if (m.status === 'working' && m.completeAt !== null) rollAt = m.completeAt;
+  else if (m.status === 'in_battle' && m.openedAt !== null)
+    rollAt = m.openedAt + BATTLE_MAX_MINUTES;
+  else if (m.status === 'awaiting_battle') rollAt = timeoutResolveAt(m) ?? minute;
+  else if (m.status === 'outbound' && m.completeAt !== null) rollAt = m.completeAt;
+  else if (m.status === 'outbound')
+    rollAt = timeoutResolveAt({ kind: m.kind, contactAt: m.arriveAt }) ?? minute;
+  const doctrine = manual ? 'cautious' : m.doctrine;
+  return {
+    odds: oddsFor(s, { ...m, doctrine }, intel, Math.max(minute, rollAt)),
+    ifLeftAlone: manual,
+  };
+}

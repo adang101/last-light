@@ -17,14 +17,34 @@
  *  - TILE frame (terrain and fog): a hex plinth of the table with its terrain diorama on top.
  *  - MODEL frame (features, improvements, settlements, construction): a small model with its own contact
  *    shadow, standing on the hex centre.
- *  - DECAL frame (river and road arms, borders, zones, tints, selection, pulse): flat on the hex top.
+ *  - DECAL frame (river and road arms, borders, zones, tints, selection, pulse, mission targets, intel,
+ *    routes): flat on the hex top.
+ *
+ * Two more frames are hex-anchored but smaller: MARKER (the squad on the board) and SHUTTLE (the shuttle and
+ * the dropship). GLYPH is not on the board at all: it is a flat icon for the battle-briefing mini-map.
  *
  * Draw order: the backdrop, then hexes back to front (ascending screen y; within a row any order). Per hex:
  * terrain (or fog) -> fills (owned / zone) -> river arms -> road arms -> border and zone edges -> pulse ->
  * model. Selection and hover rings go after their hex's model (or on a layer above all hexes), the
  * shuttle marker above everything. Models and tall terrain of a nearer row correctly cover what is behind.
+ *
+ * The war-table overlays for missions (bible: "Squad deployment and mission resolution", "Auto-resolve and
+ * manual play") go per hex after the pulse and before the model: intel -> route arms -> mission target. The
+ * battle beacon, squad markers and dropships go on the marker layer above all hexes (with the shuttle), so a
+ * squad is never hidden behind a mountain. Colour language: blue friendly, red hostile, violet and teal
+ * Aegis, amber pending or attention, cyan the selection only. The target and route decals are white so the
+ * scene tints them (`setTint`), as it does the pulse.
  */
-import type { FeatureId, ImprovementId, TerrainId } from '../../shared/colony/types';
+import type {
+  FeatureId,
+  ImprovementId,
+  IntelLevel,
+  MissionKind,
+  RunOrder,
+  RunOutcome,
+  ShuttleUpgradeId,
+  TerrainId,
+} from '../../shared/colony/types';
 
 // --- projection and layout --------------------------------------------------------------------------------
 /** Plan circumradius of a hex (centre to corner) in nominal px. */
@@ -86,6 +106,21 @@ export const MODEL: Frame = { w: 128, h: 128, anchor: { x: 64, y: 88 } };
 export const DECAL: Frame = { w: 128, h: 112, anchor: { x: 64, y: 56 } };
 /** The shuttle marker: 72 x 80, its ground shadow centred on (36, 66); the craft hovers above it. */
 export const SHUTTLE: Frame = { w: 72, h: 80, anchor: { x: 36, y: 66 } };
+/**
+ * The squad on the board: 64 x 80, the base disc centred on (32, 62). Four tiny UTSC figures on a blue holo
+ * disc with a mast beacon; about 40 px wide and 54 px tall at zoom 1. Position it at the hex centre, or
+ * offset it (about +22, +10) when it shares a hex with a settlement or a target model.
+ */
+export const MARKER: Frame = { w: 64, h: 80, anchor: { x: 32, y: 62 } };
+/** Briefing mini-map icons: 32 x 32, centred on (16, 16). Not on the board. */
+export const GLYPH: Frame = { w: 32, h: 32, anchor: { x: 16, y: 16 } };
+/**
+ * Interception result card art (not on the board): 288 x 160, a widescreen illustration of the shuttle and
+ * the Aegis orbital drones over Eden's limb. Show it at its nominal size or scaled to the card's width.
+ */
+export const CARD: Frame = { w: 288, h: 160, anchor: { x: 144, y: 80 } };
+/** UI icons (run orders, shuttle upgrades, the lock badge, Alert tiers): 48 x 48, centred. Not on the board. */
+export const ICON: Frame = { w: 48, h: 48, anchor: { x: 24, y: 24 } };
 /** The holo table under the map: 1600 x 1100, its centre on the map's centre. Stretch it to cover. */
 export const BACKDROP: Frame = { w: 1600, h: 1100, anchor: { x: 800, y: 550 } };
 
@@ -123,7 +158,47 @@ export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
   'landing_pad',
   'sensor_mast',
   'dig_site',
+  'turret_nest',
+  'wall',
 ];
+/** The mission kinds with a target decal (src/shared/missions: MISSION_KINDS). */
+export const MISSION_TARGETS: readonly MissionKind[] = ['scout', 'gather', 'capture', 'assault'];
+/** Intel levels with an overlay ('none' draws nothing). */
+export const INTEL_OVERLAYS = ['partial', 'full'] as const satisfies readonly IntelLevel[];
+export type IntelOverlay = (typeof INTEL_OVERLAYS)[number];
+/** Briefing mini-map pod marks: a pod only known to exist, or one whose position and make-up are known. */
+export const POD_MARKS = ['unknown', 'known'] as const;
+export type PodMark = (typeof POD_MARKS)[number];
+/** Contested overlay frames: alternate them every ~350 ms for the marching hazard rim, or use frame 0. */
+export const CONTESTED_FRAMES = 2;
+/** The interception outcomes with a card (a clear run has none: nobody came). */
+export const INTERCEPT_OUTCOMES = [
+  'evaded',
+  'damaged',
+  'shot_down',
+] as const satisfies readonly Exclude<RunOutcome, 'clear'>[];
+export type InterceptOutcome = (typeof INTERCEPT_OUTCOMES)[number];
+/** Run orders with an icon (src/data/eden/shuttle.ts: RUN_ORDERS). */
+export const RUN_ORDER_ICONS: readonly RunOrder[] = ['standard', 'burn', 'chaff'];
+/** Shuttle upgrades with an icon (src/data/eden/shuttle.ts: SHUTTLE_UPGRADES). */
+export const UPGRADE_ICONS: readonly ShuttleUpgradeId[] = [
+  'armor_plating',
+  'countermeasure_pods',
+  'tail_turret',
+  'escort_drone',
+  'baffled_hull',
+];
+/** The Aegis Alert's five tiers (Dormant, Watchful, Roused, Mobilized, Purge). */
+export const ALERT_TIERS = [1, 2, 3, 4, 5] as const;
+export type AlertTierGlyph = (typeof ALERT_TIERS)[number];
+/** Tints for the Aegis's marks (see `route` for the strike lane). Red hostile, never on the terrain. */
+export const AEGIS_INK = {
+  /** The strike lane from the Foundry to the target: tint `route` arms with it. */
+  strike: 0xff5a4d,
+  /** Alert tier accents, 1..5: cool teal (dormant) through violet to hot red (purge). */
+  tiers: [0x5fc9c0, 0x9fb7d8, 0xc08cff, 0xff8a4a, 0xff4a3a] as readonly number[],
+} as const;
+
 /** Features that read as hostile (destroy, not capture): red-lit; the rest are violet and teal. */
 export const HOSTILE_FEATURES: readonly FeatureId[] = ['foundry', 'stronghold'];
 
@@ -172,11 +247,97 @@ export const edenKeys = {
   zoneFill: 'eden.zone.fill',
   /** DECAL. Signature: a soft white ring; tint it and pulse scale and alpha in the scene. */
   pulse: 'eden.pulse',
+  /**
+   * MARKER. A UTSC fireteam on the board (blue disc, four figures, beacon): a squad out on a mission, on the
+   * ground (`working`, `awaiting_battle`, `in_battle`, or the ground legs of `outbound` and `returning`).
+   */
+  squad: 'eden.squad',
+  /**
+   * SHUTTLE. The dropship that flies a squad to its staging hex and back: the shuttle's hull, stretched and
+   * gunmetal, with a blue stripe, tail fins and a blue beacon (the shuttle has an orange stripe and none).
+   */
+  dropship: 'eden.dropship',
+  /**
+   * DECAL. A mission's target hex, white for tinting: scout (sweep and eye), gather (crate), capture (node
+   * brackets), assault (crosshair). The emblem sits at the hex's front rim so a model on the hex leaves it
+   * visible. Suggested tints: blue for the player's own mission, amber while awaiting battle.
+   */
+  target: (kind: MissionKind) => `eden.target.${kind}`,
+  /**
+   * DECAL. Intel on a hex, in pale friendly blue: `partial` (sparse scanlines, two corner marks) and `full`
+   * (dense scanlines, six corner brackets). Draw nothing for intel 'none'.
+   */
+  intel: (level: IntelOverlay) => `eden.intel.${level}`,
+  /**
+   * DECAL. A dashed leg of a squad's route, centre to edge `dir` (like `road`). Draw one arm towards the
+   * previous hex and one towards the next; dashes meet across edges. White for tinting (squad blue
+   * outbound, paler on the way back).
+   */
+  route: (dir: number) => `eden.route.${dir}`,
+  /**
+   * MODEL. Battle pending: an amber ring and light column with a warning diamond, over a mission that is
+   * `awaiting_battle` or `in_battle`. Pulse its alpha (0.6..1) in the scene; do not tint.
+   */
+  battleBeacon: 'eden.beacon.battle',
+  /**
+   * GLYPH. A garrison pod on the battle-briefing mini-map: `unknown` (a dashed red ring with a query mark,
+   * partial intel) or `known` (a solid red diamond, full intel).
+   */
+  pod: (mark: PodMark) => `eden.pod.${mark}`,
+  /**
+   * MODEL. One rampart segment of a Wall on edge `dir`: concrete barriers with a sandbag parapet, a little
+   * inside the hex edge. Use `wallLayers` to pick and order them.
+   */
+  wallSegment: (dir: number) => `eden.wall.${dir}`,
+  /** MODEL. A Wall's watch post (a sandbagged tower with a lamp), drawn with its segments. */
+  wallCore: 'eden.wall.core',
+  /**
+   * DECAL. A Contested hex: a red wash, a marching red-and-amber hazard rim, a jagged tear across the hex and a
+   * broken-shield badge at the front rim. Frame 0..CONTESTED_FRAMES-1 (the rim's dashes march). Draw it after
+   * the border edges and before the mission overlays; do not tint.
+   */
+  contested: (frame: number) => `eden.contested.${frame}`,
+  /**
+   * MODEL. A counterattack inbound on this hex (status `warning`): a red ground ring with four chevrons closing
+   * in, a light column and a warning triangle above. Pulse its alpha (0.6..1) like the battle beacon; do not
+   * tint.
+   */
+  attackWarning: 'eden.attack.warning',
+  /**
+   * SHUTTLE. Aegis drop pods coming down (pearl-violet teardrops, teal seams, red-hot heat trails), over the
+   * target hex during the warning or along the strike lane. On the marker layer.
+   */
+  aegisInbound: 'eden.aegis.inbound',
+  /**
+   * MARKER. The Aegis strike force on the ground (landed, `awaiting_battle` or `in_battle`): a red-rimmed holo
+   * disc, opened drop pods and three hovering drones. Offset it like the squad (about -22, +10) when it
+   * shares the hex with a model, the squad on the other side.
+   */
+  aegisForce: 'eden.aegis.force',
+  /**
+   * MODEL. The origin cue: a red-violet launch flare rising from a Foundry that sent a counterattack. Draw it
+   * over the Foundry's model for the warning; pulse its alpha.
+   */
+  aegisLaunch: 'eden.aegis.launch',
+  /** CARD. The shuttle's interception outcome: evaded, damaged or shot down. */
+  intercept: (outcome: InterceptOutcome) => `eden.intercept.${outcome}`,
+  /** ICON. A run order: standard (shuttle on course), burn (afterburner), chaff (a burst of chaff). */
+  runOrder: (order: RunOrder) => `eden.order.${order}`,
+  /** ICON. A transport upgrade for the Shuttle Bay sheet; overlay `lock` on one that research has not opened. */
+  upgrade: (id: ShuttleUpgradeId) => `eden.upgrade.${id}`,
+  /** ICON. A padlock badge, drawn in the icon's lower-right quarter: overlay it on a locked upgrade. */
+  lock: 'eden.icon.lock',
+  /**
+   * ICON. The Alert tier glyph 1..5 for the Alert meter: an Aegis eye that opens tier by tier inside a hex,
+   * with that many pips under it (the tier never rides on colour alone).
+   */
+  alertTier: (tier: AlertTierGlyph) => `eden.alert.${tier}`,
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
 
-export type EdenFrameName = 'tile' | 'model' | 'decal' | 'shuttle' | 'backdrop';
+export type EdenFrameName =
+  'tile' | 'model' | 'decal' | 'shuttle' | 'marker' | 'glyph' | 'card' | 'icon' | 'backdrop';
 
 export interface EdenTexture {
   key: string;
@@ -188,6 +349,10 @@ export const FRAMES: Readonly<Record<EdenFrameName, Frame>> = {
   model: MODEL,
   decal: DECAL,
   shuttle: SHUTTLE,
+  marker: MARKER,
+  glyph: GLYPH,
+  card: CARD,
+  icon: ICON,
   backdrop: BACKDROP,
 };
 
@@ -215,8 +380,44 @@ export function edenTextures(): EdenTexture[] {
   add(edenKeys.select, 'decal');
   add(edenKeys.hover, 'decal');
   add(edenKeys.pulse, 'decal');
+  // Missions on the war table.
+  add(edenKeys.squad, 'marker');
+  add(edenKeys.dropship, 'shuttle');
+  for (const k of MISSION_TARGETS) add(edenKeys.target(k), 'decal');
+  for (const l of INTEL_OVERLAYS) add(edenKeys.intel(l), 'decal');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.route(d), 'decal');
+  add(edenKeys.battleBeacon, 'model');
+  for (const p of POD_MARKS) add(edenKeys.pod(p), 'glyph');
+  // The Aegis answers (M3d).
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.wallSegment(d), 'model');
+  add(edenKeys.wallCore, 'model');
+  for (let f = 0; f < CONTESTED_FRAMES; f++) add(edenKeys.contested(f), 'decal');
+  add(edenKeys.attackWarning, 'model');
+  add(edenKeys.aegisInbound, 'shuttle');
+  add(edenKeys.aegisForce, 'marker');
+  add(edenKeys.aegisLaunch, 'model');
+  for (const o of INTERCEPT_OUTCOMES) add(edenKeys.intercept(o), 'card');
+  for (const o of RUN_ORDER_ICONS) add(edenKeys.runOrder(o), 'icon');
+  for (const u of UPGRADE_ICONS) add(edenKeys.upgrade(u), 'icon');
+  add(edenKeys.lock, 'icon');
+  for (const t of ALERT_TIERS) add(edenKeys.alertTier(t), 'icon');
   add(edenKeys.backdrop, 'backdrop');
   return out;
+}
+
+/**
+ * Draw order for one Wall hex, edge-aware: the rampart segments on the `open` edges (those facing a hex the
+ * settlement does not hold), back ones first, then the watch post, then the front ones. With no open edge
+ * (the land grew past it) the Wall draws its full ring, `improvement('wall')`. All are MODEL frames on the
+ * hex centre.
+ */
+export function wallLayers(open: readonly number[]): string[] {
+  const set = new Set(open.filter((d) => d >= 0 && d < HEX_DIRS));
+  if (!set.size) return [edenKeys.improvement('wall')];
+  // Edges by depth: north-west and north-east (back), then west and east, then the two front edges.
+  const back = [2, 1, 3, 0].filter((d) => set.has(d)).map(edenKeys.wallSegment);
+  const front = [4, 5].filter((d) => set.has(d)).map(edenKeys.wallSegment);
+  return [...back, edenKeys.wallCore, ...front];
 }
 
 export interface EdenArtSource {

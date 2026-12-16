@@ -9,12 +9,16 @@ import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import { AEGIS_INK, edenKeys } from '../eden/art';
 import { resourceName } from './colonyText';
 import type { Row, TopBarModel } from './colonyText';
 
 export const HUD_DEPTH = 100;
 const GAP = 4;
+/** The Alert chip's tier glyph (Eden art, 48 px nominal) and the words' inset beside it. */
+const ALERT_GLYPH = 26;
+const ALERT_INSET = ALERT_GLYPH + 8;
 const PAD = 6;
 export const CHIP_H = 40;
 export const TAB_H = 56;
@@ -44,6 +48,8 @@ interface Chip {
   label: Phaser.GameObjects.Text;
   value: Phaser.GameObjects.Text;
   shown: boolean;
+  /** Left inset of the words (the Alert chip carries a tier glyph). */
+  inset: number;
   /** Top-left of the chip as last laid out (screen CSS px). */
   x: number;
   y: number;
@@ -53,9 +59,10 @@ const CHIP_DEFS: { id: string; w: number }[] = [
   { id: 'rations', w: 94 },
   { id: 'alloys', w: 94 },
   { id: 'data', w: 94 },
-  { id: 'cryo', w: 84 },
-  { id: 'power', w: 92 },
-  { id: 'pop', w: 112 },
+  { id: 'cryo', w: 76 },
+  { id: 'power', w: 84 },
+  { id: 'pop', w: 104 },
+  { id: 'alert', w: 98 },
   { id: 'hungry', w: 98 },
   { id: 'sync', w: 84 },
 ];
@@ -68,6 +75,9 @@ export class TopBar {
   private readonly backLabel: Phaser.GameObjects.Text;
   private readonly chips: Chip[] = [];
   private popHit?: Phaser.GameObjects.Rectangle;
+  private alertHit?: Phaser.GameObjects.Rectangle;
+  private alertGlyph?: Phaser.GameObjects.Image;
+  private alertTier = 0;
   height = 0;
 
   constructor(
@@ -75,6 +85,8 @@ export class TopBar {
     onBack: () => void,
     /** Tapping the colonists chip opens the roster (M2d people). */
     private readonly onPop: () => void = () => {},
+    /** Tapping the Alert chip opens the Alert sheet (M3d). */
+    private readonly onAlert: () => void = () => {},
   ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
@@ -93,7 +105,17 @@ export class TopBar {
       const box = new HoloRect(scene, 'panel').setDepth(HUD_DEPTH + 1);
       const label = text(scene, FONT_DISPLAY, 12, COLORS.textDim).setDepth(HUD_DEPTH + 2);
       const value = text(scene, FONT_MONO, 13, COLORS.text, true).setDepth(HUD_DEPTH + 2);
-      this.chips.push({ id: def.id, w: def.w, box, label, value, shown: true, x: 0, y: 0 });
+      this.chips.push({
+        id: def.id,
+        w: def.w,
+        box,
+        label,
+        value,
+        shown: true,
+        inset: def.id === 'alert' ? ALERT_INSET : 6,
+        x: 0,
+        y: 0,
+      });
       this.objects.push(box, label, value);
       if (def.id === 'pop') {
         const popHit = scene.add
@@ -104,6 +126,22 @@ export class TopBar {
         popHit.on('pointerup', () => this.onPop());
         this.popHit = popHit;
         this.objects.push(popHit);
+      }
+      if (def.id === 'alert') {
+        const hit = scene.add
+          .rectangle(0, 0, def.w, MIN_TAP, 0xffffff, 0.01)
+          .setOrigin(0, 0)
+          .setDepth(HUD_DEPTH + 4)
+          .setInteractive({ useHandCursor: true });
+        hit.on('pointerup', () => this.onAlert());
+        this.alertHit = hit;
+        const glyph = scene.add
+          .image(0, 0, '__MISSING')
+          .setDepth(HUD_DEPTH + 3)
+          .setDisplaySize(ALERT_GLYPH, ALERT_GLYPH)
+          .setVisible(false);
+        this.alertGlyph = glyph;
+        this.objects.push(hit, glyph);
       }
     }
     this.chip('sync').shown = false;
@@ -141,9 +179,36 @@ export class TopBar {
       t('ui.colony.pop'),
       t('ui.colony.pop_value', { count: m.colonists, beds: m.beds }),
     );
+    if (m.alert) {
+      const tint = AEGIS_INK.tiers[m.alert.tier - 1] ?? AEGIS_INK.tiers[0]!;
+      this.set('alert', m.alert.name, m.alert.value, m.alert.hot);
+      if (!m.alert.hot) this.chip('alert').label.setColor(`#${tint.toString(16).padStart(6, '0')}`);
+      this.chip('alert').box.setVariant(m.alert.hot ? 'danger' : 'button');
+      this.alertTier = m.alert.tier;
+      this.syncGlyph();
+    }
+    this.chip('alert').shown = !!m.alert;
     this.set('hungry', t('ui.colony.hungry'), t('ui.colony.hungry_value'), true);
     this.chip('hungry').shown = m.hungry;
     this.chip('pop').box.setVariant('button');
+  }
+
+  /** Show the tier glyph once its texture has loaded (Eden art streams in after the colony opens). */
+  private syncGlyph(): void {
+    const g = this.alertGlyph;
+    if (!g || this.alertTier < 1) return;
+    const key = edenKeys.alertTier(this.alertTier as 1 | 2 | 3 | 4 | 5);
+    if (!this.scene.textures.exists(key)) {
+      g.setVisible(false);
+      return;
+    }
+    if (g.texture.key !== key) g.setTexture(key).setDisplaySize(ALERT_GLYPH, ALERT_GLYPH);
+    g.setVisible(this.chip('alert').shown);
+  }
+
+  /** Screen centre of the Alert chip's hit area (dev hook and tests). */
+  alertPoint(): { x: number; y: number } | null {
+    return this.chipPoint('alert');
   }
 
   /** The Offline chip: shown while the colony cannot reach the server. Returns true if it changed. */
@@ -205,14 +270,20 @@ export class TopBar {
       c.box.setSize(c.w, rowH).setPosition(x, y);
       c.x = x;
       c.y = y;
-      c.label.setPosition(x + 6, y + 4);
-      c.value.setPosition(x + 6, y + 19);
+      c.label.setPosition(x + c.inset, y + 4);
+      c.value.setPosition(x + c.inset, y + 19);
       if (c.id === 'pop' && this.popHit) {
         this.popHit.setPosition(x, y).setSize(c.w, MIN_TAP);
         this.popHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
       }
+      if (c.id === 'alert' && this.alertHit) {
+        this.alertHit.setPosition(x, y).setSize(c.w, MIN_TAP);
+        this.alertHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
+        this.alertGlyph?.setPosition(x + 4 + ALERT_GLYPH / 2, y + rowH / 2);
+      }
       x += c.w + GAP;
     }
+    this.syncGlyph();
     this.height = y + rowH + PAD;
     this.bg.setSize(w, this.height).setPosition(0, 0);
     return this.height;
@@ -223,6 +294,9 @@ export class TopBar {
 export const TABS = ['colony', 'map', 'squads', 'research', 'ship'] as const;
 export type TabId = (typeof TABS)[number];
 
+/** Tabs that open a view today; the rest still say "Coming later". */
+export const OPEN_TABS: readonly TabId[] = ['colony', 'map', 'squads'];
+
 export class TabBar {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
   private readonly bg: HoloRect;
@@ -231,30 +305,60 @@ export class TabBar {
     box: HoloRect;
     label: Phaser.GameObjects.Text;
     note: Phaser.GameObjects.Text;
+    hit: Phaser.GameObjects.Rectangle;
   }[] = [];
+  private active: TabId = 'colony';
 
-  constructor(scene: Phaser.Scene) {
+  constructor(
+    scene: Phaser.Scene,
+    /** A tab that is open was tapped. */
+    private readonly onSelect: (id: TabId) => void = () => {},
+  ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
     for (const id of TABS) {
-      const active = id === 'colony';
-      const box = new HoloRect(scene, active ? 'active' : 'panel', true).setDepth(HUD_DEPTH + 1);
-      const label = text(scene, FONT_DISPLAY, 16, active ? COLORS.text : COLORS.textDim, true)
+      const box = new HoloRect(scene, id === 'colony' ? 'active' : 'panel', true).setDepth(
+        HUD_DEPTH + 1,
+      );
+      const label = text(scene, FONT_DISPLAY, 16, COLORS.textDim, true)
         .setOrigin(0.5)
         .setDepth(HUD_DEPTH + 2);
       const note = text(scene, FONT_DISPLAY, 10, COLORS.textDim)
         .setOrigin(0.5)
         .setDepth(HUD_DEPTH + 2);
-      this.tabs.push({ id, box, label, note });
-      this.objects.push(box, label, note);
+      const hit = scene.add
+        .rectangle(0, 0, 10, 10, 0xffffff, 0.01)
+        .setOrigin(0, 0)
+        .setDepth(HUD_DEPTH + 3)
+        .setInteractive({ useHandCursor: OPEN_TABS.includes(id) });
+      hit.on('pointerup', () => {
+        if (OPEN_TABS.includes(id)) this.onSelect(id);
+      });
+      this.tabs.push({ id, box, label, note, hit });
+      this.objects.push(box, label, note, hit);
     }
     this.refreshText();
+    this.setActive('colony');
+  }
+
+  get current(): TabId {
+    return this.active;
+  }
+
+  /** Highlight a tab. */
+  setActive(id: TabId): void {
+    this.active = id;
+    for (const tab of this.tabs) {
+      const on = tab.id === id;
+      tab.box.setVariant(on ? 'active' : 'panel');
+      tab.label.setColor(on ? COLORS.text : COLORS.textDim);
+    }
   }
 
   refreshText(): void {
     for (const tab of this.tabs) {
       tab.label.setText(t(`ui.colony.tab.${tab.id}`));
-      tab.note.setText(tab.id === 'colony' ? '' : t('ui.colony.tab_locked'));
+      tab.note.setText(OPEN_TABS.includes(tab.id) ? '' : t('ui.colony.tab_locked'));
     }
   }
 
@@ -266,9 +370,11 @@ export class TabBar {
     const y = h - TAB_H + PAD / 2;
     for (const tab of this.tabs) {
       tab.box.setSize(tw, TAB_H - PAD).setPosition(x, y);
-      const locked = tab.id !== 'colony';
+      const locked = !OPEN_TABS.includes(tab.id);
       tab.label.setPosition(x + tw / 2, y + (locked ? 16 : (TAB_H - PAD) / 2));
       tab.note.setPosition(x + tw / 2, y + 36);
+      tab.hit.setPosition(x, y).setSize(tw, TAB_H - PAD);
+      tab.hit.input?.hitArea.setTo(0, 0, tw, TAB_H - PAD);
       x += tw + GAP;
     }
     return TAB_H;
@@ -283,6 +389,14 @@ interface Slot {
 }
 
 const PANEL_PAD = 14;
+/** A row's icon (Eden art, 48 px nominal) is drawn this big, and the words sit beside it. */
+const ICON_SIZE = 32;
+const ICON_INDENT = ICON_SIZE + 8;
+/** The lock badge's art key (the same 48 px frame as the icons: overlay it on the icon). */
+const LOCK_KEY = 'eden.icon.lock';
+/** Card art's nominal size (art.ts: CARD). */
+const CARD_W = 288;
+const CARD_H = 160;
 
 export interface PanelPlace {
   /** 'side' fills a column on the right (desktop); 'sheet' rises from above the tab bar (phones). */
@@ -291,14 +405,28 @@ export interface PanelPlace {
   screenH: number;
   top: number;
   bottom: number;
+  /** Sheet height cap as a share of the screen (default 0.6). */
+  sheetFrac?: number;
+  /** Put the action buttons right under the title rows (the Eden sheets: reach them without scrolling). */
+  actionsFirst?: boolean;
 }
 
 /** A thing laid out in panel space (y from the panel's top edge, before scrolling). */
 type Placed =
   | { t: 'slot'; slot: Slot; x: number; y: number; h: number; right: number; pinned: boolean }
-  | { t: 'bar'; x: number; y: number; h: number; frac: number }
+  | { t: 'bar'; x: number; y: number; h: number; frac: number; tone: Row['tone'] }
   | { t: 'button'; btn: Button; x: number; y: number; h: number }
-  | { t: 'reason'; text: Phaser.GameObjects.Text; x: number; y: number; h: number };
+  | { t: 'reason'; text: Phaser.GameObjects.Text; x: number; y: number; h: number }
+  | {
+      t: 'art';
+      img: Phaser.GameObjects.Image;
+      lock: Phaser.GameObjects.Image | null;
+      dim: boolean;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    };
 
 /**
  * The detail panel: read-only rows, then the action buttons (`setActions`). When the content is taller than the
@@ -313,6 +441,8 @@ export class DetailPanel {
   private readonly slots: Slot[] = [];
   private readonly buttons: { btn: Button; sig: string }[] = [];
   private readonly reasons: Phaser.GameObjects.Text[] = [];
+  private readonly arts: Phaser.GameObjects.Image[] = [];
+  private readonly locks: Phaser.GameObjects.Image[] = [];
   private readonly scroll: ScrollDrag;
   private rows: Row[] = [];
   private actions: PanelAction[] = [];
@@ -364,6 +494,8 @@ export class DetailPanel {
       }
       for (const b of this.buttons) b.btn.setVisible(false);
       for (const r of this.reasons) r.setVisible(false);
+      for (const a of this.arts) a.setVisible(false);
+      for (const a of this.locks) a.setVisible(false);
       this.bars.clear();
       this.placed = [];
       this.rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -429,6 +561,37 @@ export class DetailPanel {
     return this.buttons[i]!;
   }
 
+  /** The pooled picture `i` set to a texture; null when the art is not loaded (the row then has no picture). */
+  private artAt(
+    i: number,
+    key: string,
+    locked: boolean,
+  ): [Phaser.GameObjects.Image, Phaser.GameObjects.Image | null] | null {
+    if (!this.scene.textures.exists(key)) return null;
+    while (this.arts.length <= i) {
+      this.arts.push(
+        this.scene.add
+          .image(0, 0, key)
+          .setDepth(HUD_DEPTH + 12)
+          .setVisible(false),
+      );
+      this.locks.push(
+        this.scene.add
+          .image(0, 0, key)
+          .setDepth(HUD_DEPTH + 13)
+          .setVisible(false),
+      );
+    }
+    const img = this.arts[i]!.setTexture(key);
+    const lock = this.locks[i]!;
+    if (locked && this.scene.textures.exists(LOCK_KEY)) {
+      lock.setTexture(LOCK_KEY);
+      return [img, lock];
+    }
+    lock.setVisible(false);
+    return [img, null];
+  }
+
   private reasonAt(i: number): Phaser.GameObjects.Text {
     while (this.reasons.length <= i) {
       const r = text(this.scene, FONT_MONO, 11, COLORS.textDim).setDepth(HUD_DEPTH + 12);
@@ -445,21 +608,127 @@ export class DetailPanel {
     const w = place.mode === 'side' ? SIDE_PANEL_W : place.screenW;
     const x = place.mode === 'side' ? place.screenW - w : 0;
     const maxH = place.screenH - place.top - place.bottom;
-    const limit = place.mode === 'side' ? maxH : Math.min(maxH, Math.round(place.screenH * 0.6));
+    const limit =
+      place.mode === 'side'
+        ? maxH
+        : Math.min(maxH, Math.round(place.screenH * (place.sheetFrac ?? 0.6)));
     const inner = w - PANEL_PAD * 2;
     const closeW = this.close.width;
     const placed: Placed[] = [];
     this.pinnedBottom = 0;
     let y = PANEL_PAD;
+    // action buttons: one per line, or two per row on a sheet with more than two
+    const acts = this.actions;
+    const usedReasons = new Set<number>();
+    const layoutActions = (): void => {
+      this.actionsY = y;
+      const cols = place.mode === 'sheet' && acts.length > 2 ? 2 : 1;
+      const gap = 8;
+      const bw = cols === 2 ? Math.floor((inner - gap) / 2) : inner;
+      if (acts.length > 0) y += 6;
+      // one reason shared by several disabled buttons is shown once, under the group
+      const counts = new Map<string, number>();
+      for (const a of acts) {
+        if (!a.enabled && a.reasonKey) counts.set(a.reasonKey, (counts.get(a.reasonKey) ?? 0) + 1);
+      }
+      const shared = [...counts].filter(([, n]) => n > 1).map(([k]) => k);
+      for (let i = 0; i < acts.length; i += cols) {
+        let rowH = 0;
+        const group: { btn: Button; reason?: Phaser.GameObjects.Text; col: number }[] = [];
+        for (let c = 0; c < cols && i + c < acts.length; c++) {
+          const a = acts[i + c]!;
+          const entry = this.buttonAt(i + c);
+          const sig = `${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${bw}`;
+          if (sig !== entry.sig) {
+            entry.sig = sig;
+            entry.btn
+              .setLabel(a.labelKey, a.vars)
+              .setStyle({ primary: a.primary, danger: a.danger, width: bw });
+          }
+          entry.btn.setEnabled(a.enabled);
+          let reason: Phaser.GameObjects.Text | undefined;
+          if (!a.enabled && a.reasonKey && !shared.includes(a.reasonKey)) {
+            usedReasons.add(i + c);
+            reason = this.reasonAt(i + c);
+            reason.setWordWrapWidth(bw - 4).setText(t(a.reasonKey));
+          }
+          group.push({ btn: entry.btn, reason, col: c });
+          rowH = Math.max(rowH, entry.btn.height + (reason ? reason.height + 2 : 0));
+        }
+        for (const g of group) {
+          const bx = PANEL_PAD + g.col * (bw + gap);
+          placed.push({ t: 'button', btn: g.btn, x: bx + bw / 2, y, h: g.btn.height });
+          if (g.reason)
+            placed.push({
+              t: 'reason',
+              text: g.reason,
+              x: bx + 2,
+              y: y + g.btn.height + 2,
+              h: g.reason.height,
+            });
+        }
+        y += rowH + 6;
+      }
+      for (let i = 0; i < this.buttons.length; i++) {
+        if (i >= acts.length) this.buttons[i]!.btn.setVisible(false);
+      }
+      shared.forEach((key, k) => {
+        const idx = acts.length + k;
+        usedReasons.add(idx);
+        const r = this.reasonAt(idx);
+        r.setWordWrapWidth(inner - 4).setText(t(key));
+        placed.push({ t: 'reason', text: r, x: PANEL_PAD + 2, y, h: r.height });
+        y += r.height + 6;
+      });
+    };
     let used = 0;
-    for (const row of this.rows) {
+    let artUsed = 0;
+    let actionsDone = false;
+    let headerRows = 0;
+    while (headerRows < this.rows.length && ['title', 'sub'].includes(this.rows[headerRows]!.kind))
+      headerRows++;
+    for (const [rowIndex, row] of this.rows.entries()) {
+      if (place.actionsFirst && !actionsDone && rowIndex === headerRows) {
+        actionsDone = true;
+        layoutActions();
+      }
+      if (row.kind === 'card') {
+        // A picture on its own line, as wide as the sheet allows (never past its nominal size).
+        const pair = row.art ? this.artAt(artUsed, row.art.key, false) : null;
+        if (pair) {
+          artUsed++;
+          const cw = Math.min(inner, CARD_W);
+          const ch = Math.round((cw * CARD_H) / CARD_W);
+          placed.push({
+            t: 'art',
+            img: pair[0],
+            lock: null,
+            dim: false,
+            x: PANEL_PAD + (inner - cw) / 2,
+            y: y + 2,
+            w: cw,
+            h: ch,
+          });
+          y += ch + 8;
+        }
+        continue;
+      }
+      const icon = row.art ? this.artAt(artUsed, row.art.key, row.art.lock === true) : null;
+      const indent = icon ? ICON_INDENT : 0;
       const slot = this.slot(used);
       this.styleSlot(slot, row.kind);
       const titleW = row.kind === 'title' ? inner - closeW - 8 : inner;
       let top = y;
       if (row.kind === 'head') top += 8;
       if (row.kind === 'bar') {
-        placed.push({ t: 'bar', x: PANEL_PAD, y: top + 2, h: 10, frac: row.frac ?? 0 });
+        placed.push({
+          t: 'bar',
+          x: PANEL_PAD,
+          y: top + 2,
+          h: 10,
+          frac: row.frac ?? 0,
+          tone: row.tone,
+        });
         slot.left.setText('');
         slot.right.setText('');
         y = top + 14;
@@ -468,13 +737,32 @@ export class DetailPanel {
       }
       slot.right.setText(row.kind === 'kv' ? (row.value ?? '') : '');
       const rightW = row.kind === 'kv' ? slot.right.width : 0;
-      slot.left.setWordWrapWidth(row.kind === 'kv' ? Math.max(60, inner - rightW - 10) : titleW);
+      slot.left.setWordWrapWidth(
+        row.kind === 'kv' ? Math.max(60, inner - indent - rightW - 10) : titleW - indent,
+      );
       slot.left.setText(row.text);
-      const h = Math.max(slot.left.height, row.kind === 'kv' ? slot.right.height : 0);
+      const h = Math.max(
+        slot.left.height,
+        row.kind === 'kv' ? slot.right.height : 0,
+        icon ? ICON_SIZE : 0,
+      );
+      if (icon && row.art) {
+        artUsed++;
+        placed.push({
+          t: 'art',
+          img: icon[0],
+          lock: icon[1],
+          dim: row.art.dim === true,
+          x: PANEL_PAD,
+          y: top,
+          w: ICON_SIZE,
+          h: ICON_SIZE,
+        });
+      }
       placed.push({
         t: 'slot',
         slot,
-        x: PANEL_PAD,
+        x: PANEL_PAD + indent,
         y: top,
         h,
         right: w - PANEL_PAD,
@@ -501,69 +789,11 @@ export class DetailPanel {
       this.slots[i]!.left.setVisible(false);
       this.slots[i]!.right.setVisible(false);
     }
-    this.actionsY = y;
-
-    // action buttons: one per line, or two per row on a sheet with more than two
-    const acts = this.actions;
-    const cols = place.mode === 'sheet' && acts.length > 2 ? 2 : 1;
-    const gap = 8;
-    const bw = cols === 2 ? Math.floor((inner - gap) / 2) : inner;
-    if (acts.length > 0) y += 6;
-    // one reason shared by several disabled buttons is shown once, under the group
-    const counts = new Map<string, number>();
-    for (const a of acts) {
-      if (!a.enabled && a.reasonKey) counts.set(a.reasonKey, (counts.get(a.reasonKey) ?? 0) + 1);
+    for (let i = artUsed; i < this.arts.length; i++) {
+      this.arts[i]!.setVisible(false);
+      this.locks[i]!.setVisible(false);
     }
-    const shared = [...counts].filter(([, n]) => n > 1).map(([k]) => k);
-    const usedReasons = new Set<number>();
-    for (let i = 0; i < acts.length; i += cols) {
-      let rowH = 0;
-      const group: { btn: Button; reason?: Phaser.GameObjects.Text; col: number }[] = [];
-      for (let c = 0; c < cols && i + c < acts.length; c++) {
-        const a = acts[i + c]!;
-        const entry = this.buttonAt(i + c);
-        const sig = `${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${bw}`;
-        if (sig !== entry.sig) {
-          entry.sig = sig;
-          entry.btn
-            .setLabel(a.labelKey, a.vars)
-            .setStyle({ primary: a.primary, danger: a.danger, width: bw });
-        }
-        entry.btn.setEnabled(a.enabled);
-        let reason: Phaser.GameObjects.Text | undefined;
-        if (!a.enabled && a.reasonKey && !shared.includes(a.reasonKey)) {
-          usedReasons.add(i + c);
-          reason = this.reasonAt(i + c);
-          reason.setWordWrapWidth(bw - 4).setText(t(a.reasonKey));
-        }
-        group.push({ btn: entry.btn, reason, col: c });
-        rowH = Math.max(rowH, entry.btn.height + (reason ? reason.height + 2 : 0));
-      }
-      for (const g of group) {
-        const bx = PANEL_PAD + g.col * (bw + gap);
-        placed.push({ t: 'button', btn: g.btn, x: bx + bw / 2, y, h: g.btn.height });
-        if (g.reason)
-          placed.push({
-            t: 'reason',
-            text: g.reason,
-            x: bx + 2,
-            y: y + g.btn.height + 2,
-            h: g.reason.height,
-          });
-      }
-      y += rowH + 6;
-    }
-    for (let i = 0; i < this.buttons.length; i++) {
-      if (i >= acts.length) this.buttons[i]!.btn.setVisible(false);
-    }
-    shared.forEach((key, k) => {
-      const idx = acts.length + k;
-      usedReasons.add(idx);
-      const r = this.reasonAt(idx);
-      r.setWordWrapWidth(inner - 4).setText(t(key));
-      placed.push({ t: 'reason', text: r, x: PANEL_PAD + 2, y, h: r.height });
-      y += r.height + 6;
-    });
+    if (!actionsDone) layoutActions();
     for (let i = 0; i < this.reasons.length; i++) {
       if (!usedReasons.has(i)) this.reasons[i]!.setVisible(false);
     }
@@ -598,7 +828,7 @@ export class DetailPanel {
             .setVisible(show && p.slot.right.text !== '');
           break;
         case 'bar':
-          if (show) this.drawBar(px + p.x, py + ty, inner, p.frac);
+          if (show) this.drawBar(px + p.x, py + ty, inner, p.frac, p.tone);
           break;
         case 'button':
           p.btn.setPosition(px + p.x, py + ty + p.h / 2).setVisible(show);
@@ -606,13 +836,27 @@ export class DetailPanel {
         case 'reason':
           p.text.setPosition(px + p.x, py + ty).setVisible(show);
           break;
+        case 'art':
+          p.img
+            .setPosition(px + p.x + p.w / 2, py + ty + p.h / 2)
+            .setDisplaySize(p.w, p.h)
+            .setAlpha(p.dim ? 0.45 : 1)
+            .setVisible(show);
+          if (p.lock) {
+            p.lock
+              .setPosition(px + p.x + p.w / 2, py + ty + p.h / 2)
+              .setDisplaySize(p.w, p.h)
+              .setVisible(show);
+          }
+          break;
       }
     }
   }
 
-  private drawBar(x: number, y: number, w: number, frac: number): void {
+  private drawBar(x: number, y: number, w: number, frac: number, tone: Row['tone']): void {
+    const colour = tone === 'good' ? PALETTE.hpGood : tone === 'bad' ? COLORS.danger : COLORS.amber;
     this.bars.fillStyle(0x05080d, 1).fillRect(x, y, w, 8);
-    this.bars.fillStyle(COLORS.amber, 1).fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, 8);
+    this.bars.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, 8);
     this.bars.lineStyle(1, 0x8a96a0, 0.6).strokeRect(x + 0.5, y + 0.5, w - 1, 7);
   }
 
@@ -692,6 +936,7 @@ export class EventLine {
   private readonly back: Phaser.GameObjects.Rectangle;
   private readonly label: Phaser.GameObjects.Text;
   private shownAt = -1e9;
+  private wrapW = -1;
 
   constructor(scene: Phaser.Scene) {
     this.back = scene.add
@@ -719,7 +964,11 @@ export class EventLine {
     const visible = this.label.text !== '' && age < 14_000;
     this.setVisible(visible);
     if (!visible) return;
-    this.label.setWordWrapWidth(Math.max(80, maxW - 16));
+    const wrap = Math.max(80, maxW - 16);
+    if (wrap !== this.wrapW) {
+      this.wrapW = wrap; // setting the width redraws the text: only when it changed
+      this.label.setWordWrapWidth(wrap);
+    }
     this.label.setPosition(x + 8, y + 5);
     this.back.setPosition(x, y).setSize(this.label.width + 16, this.label.height + 10);
     const alpha = age > 11_000 ? 1 - (age - 11_000) / 3000 : 1;

@@ -1,0 +1,153 @@
+/**
+ * The counterattack banners (pure): one line per Aegis strike that needs the player. While the force is inbound the
+ * player answers Defend, Auto or Leave, with the odds of Auto and the garrison against the force beside them; once it
+ * has landed, a hand-played defense waits like a squad's battle (Fight), and an open battle can be continued.
+ * Times are on the server clock, in the one format every squad screen uses ("1 h 23 min").
+ */
+import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
+import { DEFENSE_WAIT_MINUTES } from '../../data/aegis/balance';
+import { t } from '../../i18n';
+import type { Attack, ColonyState } from '../../shared/colony';
+import { defenseOdds, stationedAt } from '../../shared/aegis';
+import { parseHexKey } from '../../shared/eden/hex';
+import { ownerOf } from '../../shared/eden/rules';
+import type { Tone } from '../squads/rosterText';
+import { timeLeft } from '../squads/missionSheet';
+import { placeLabel } from '../squads/squadText';
+
+export type StrikeActionId = 'defend' | 'auto' | 'leave' | 'fight' | 'show';
+
+export interface StrikeAction {
+  id: StrikeActionId;
+  labelKey: string;
+  enabled: boolean;
+  reasonKey?: string;
+  primary?: boolean;
+  danger?: boolean;
+}
+
+export interface StrikeLine {
+  attackId: string;
+  status: Attack['status'];
+  hex: string;
+  /** "Aegis strike inbound at Relay, 2 hexes NE of Landfall Base. Lands in 23 min." */
+  text: string;
+  /** The odds and the garrison against the force (or what waiting costs). */
+  detail: string;
+  tone: Tone;
+  actions: StrikeAction[];
+  /** The action a tap on the banner itself runs, when there is one. */
+  tap: StrikeActionId | null;
+}
+
+const MAX_LINES = 8;
+
+/** Garrison strength against force, and Auto's chance, in words. */
+function oddsText(state: ColonyState, a: Attack): string {
+  const odds = defenseOdds(state, a);
+  if (!odds) return '';
+  return t('ui.strike.odds', {
+    strength: odds.strength,
+    force: odds.force,
+    chance: odds.chance,
+  });
+}
+
+/**
+ * The banner lines, most urgent first. `resultPending`: a finished battle's result is still to be filed, so no battle
+ * can be started (Fight is offered, dimmed, with the reason). Attacks that wait for the player's return have no line:
+ * they begin their warning when the player is here.
+ */
+export function strikeLines(
+  state: ColonyState,
+  nowMs: number,
+  resultPending = false,
+): StrikeLine[] {
+  const lines: StrikeLine[] = [];
+  const order = [...state.aegis.attacks]
+    .filter((a) => a.status !== 'waiting' && a.hex !== null)
+    .sort((x, y) => x.landAt - y.landAt || (x.id < y.id ? -1 : 1));
+  for (const a of order.slice(0, MAX_LINES)) {
+    const hex = a.hex as string;
+    const place = placeLabel(state, hex);
+    const show: StrikeAction = { id: 'show', labelKey: 'ui.strike.action.show', enabled: true };
+    if (a.status === 'warning') {
+      const at = parseHexKey(hex);
+      const owner = at ? ownerOf(state.eden, at.q, at.r) : undefined;
+      const garrisoned = owner ? stationedAt(state, owner.id).length > 0 : false;
+      const defending = a.choice === 'defend';
+      lines.push({
+        attackId: a.id,
+        status: a.status,
+        hex,
+        text: t('ui.strike.warning', { place, time: timeLeft(a.landAt, nowMs) }),
+        detail: [
+          oddsText(state, a),
+          defending ? t('ui.strike.defending') : garrisoned ? '' : t('ui.strike.no_garrison'),
+        ]
+          .filter((x) => x !== '')
+          .join(' '),
+        tone: 'bad',
+        actions: [
+          {
+            id: 'defend',
+            labelKey: defending ? 'ui.strike.action.defending' : 'ui.strike.action.defend',
+            enabled: garrisoned && !defending,
+            ...(garrisoned ? {} : { reasonKey: 'colony.error.aegis_no_garrison' }),
+            primary: !defending,
+          },
+          { id: 'auto', labelKey: 'ui.strike.action.auto', enabled: true },
+          { id: 'leave', labelKey: 'ui.strike.action.leave', enabled: true, danger: true },
+        ],
+        tap: null,
+      });
+    } else if (a.status === 'awaiting_battle' && a.contactAt !== null) {
+      lines.push({
+        attackId: a.id,
+        status: a.status,
+        hex,
+        text: t('ui.strike.landed', {
+          place,
+          time: timeLeft(a.contactAt + DEFENSE_WAIT_MINUTES, nowMs),
+        }),
+        detail: oddsText(state, a),
+        tone: 'warn',
+        actions: [
+          {
+            id: 'fight',
+            labelKey: 'ui.strike.action.fight',
+            enabled: !resultPending,
+            ...(resultPending ? { reasonKey: 'ui.squads.reason.result_pending' } : {}),
+            primary: true,
+          },
+          show,
+        ],
+        tap: resultPending ? null : 'fight',
+      });
+    } else if (a.status === 'in_battle' && a.openedAt !== null) {
+      lines.push({
+        attackId: a.id,
+        status: a.status,
+        hex,
+        text: t('ui.strike.in_battle', {
+          place,
+          time: timeLeft(a.openedAt + BATTLE_MAX_MINUTES, nowMs),
+        }),
+        detail: '',
+        tone: 'warn',
+        actions: [
+          {
+            id: 'fight',
+            labelKey: 'ui.strike.action.continue',
+            enabled: !resultPending,
+            ...(resultPending ? { reasonKey: 'ui.squads.reason.result_pending' } : {}),
+            primary: true,
+          },
+          show,
+        ],
+        tap: resultPending ? null : 'fight',
+      });
+    }
+  }
+  return lines;
+}

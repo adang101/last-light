@@ -1,6 +1,9 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
+import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
+import { hexDistance, hexKey, range } from '../eden/hex';
+import { newAegis } from '../aegis/schedule';
 import type { ColonyState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
@@ -17,7 +20,108 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
       eden: generateEden(seed, minute),
     };
   },
+  /**
+   * v2 -> v3 (M3b3): borders and worked hexes become held land. Every hex a settlement's old border covered (its
+   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, except
+   * Aegis sites, which are held only once captured; no colonist or stockpile is lost. The crew priority starts at the default.
+   */
+  2: (save) => {
+    const eden = (save.eden ?? {}) as Record<string, unknown>;
+    const settlements = (Array.isArray(eden.settlements) ? eden.settlements : []) as Record<
+      string,
+      unknown
+    >[];
+    const radiusOf = (s: Record<string, unknown>): number =>
+      typeof s.radius === 'number' && s.radius >= 1 ? s.radius : 1;
+    const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
+    const owner = (q: number, r: number): number => {
+      let best = -1;
+      let bestDistance = Infinity;
+      settlements.forEach((s, i) => {
+        const d = hexDistance({ q: num(s.q), r: num(s.r) }, { q, r });
+        if (d <= radiusOf(s) && d < bestDistance) {
+          best = i;
+          bestDistance = d;
+        }
+      });
+      return best;
+    };
+    const mapHexes = (Array.isArray(eden.hexes) ? eden.hexes : []) as {
+      q: number;
+      r: number;
+      feature?: string;
+    }[];
+    const known = new Set(mapHexes.map((h) => hexKey(h.q, h.r)));
+    // Aegis sites are held only once captured, and nothing was captured in v2: ruins and plain ground only.
+    const sites = new Set(
+      mapHexes
+        .filter((h) => h.feature !== undefined && h.feature !== 'ruin')
+        .map((h) => hexKey(h.q, h.r)),
+    );
+    const taken = new Set<string>();
+    const migrated = settlements.map((s, i) => {
+      const centre = { q: num(s.q), r: num(s.r) };
+      const held: string[] = [];
+      const own = hexKey(centre.q, centre.r);
+      const take = (key: string): void => {
+        if (
+          taken.has(key) ||
+          (key !== own && sites.has(key)) ||
+          (known.size > 0 && !known.has(key))
+        )
+          return;
+        taken.add(key);
+        held.push(key);
+      };
+      take(hexKey(centre.q, centre.r)); // the centre, then ring by ring (nearest first)
+      for (const c of range(centre, radiusOf(s))) {
+        if (owner(c.q, c.r) === i) take(hexKey(c.q, c.r));
+      }
+      for (const key of Array.isArray(s.worked) ? (s.worked as string[]) : []) take(key);
+      const rest = { ...s };
+      delete rest.radius;
+      delete rest.worked;
+      return { ...rest, held, crewOrder: [...CREWED_IMPROVEMENTS] };
+    });
+    return { ...save, eden: { ...eden, settlements: migrated } };
+  },
+  /** v3 -> v4 (M3c): no squads in the field and no scouting yet; colonists are not soldiers until they enlist. */
+  3: (save) => ({ ...save, missions: [], intel: {} }),
 };
+
+/**
+ * Fill in what a save written before M3d lacks (the Aegis state and the shuttle's orders and upgrades), so a v4 save
+ * from before the Aegis answered loads exactly like one that had it. Idempotent: it only adds missing fields.
+ */
+export function withAegisDefaults(save: Record<string, unknown>): Record<string, unknown> {
+  const seed = typeof save.seed === 'number' ? save.seed : 0;
+  const minute = typeof save.minute === 'number' ? save.minute : 0;
+  const fresh = newAegis(seed, minute);
+  const have = save.aegis && typeof save.aegis === 'object' ? (save.aegis as object) : {};
+  const eden = (save.eden ?? {}) as Record<string, unknown>;
+  const shuttle = (eden.shuttle ?? {}) as Record<string, unknown>;
+  // Existing fields keep their place; only what is missing is added (so a re-saved state serializes the same).
+  const fill = (have: object, defaults: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...have };
+    for (const [k, v] of Object.entries(defaults)) if (!(k in out)) out[k] = v;
+    return out;
+  };
+  return {
+    ...save,
+    aegis: fill(have, fresh as unknown as Record<string, unknown>),
+    eden: {
+      ...eden,
+      shuttle: fill(shuttle, {
+        order: 'standard',
+        chaffNext: false,
+        flyAt: null,
+        readyAt: 0,
+        destroyed: false,
+        upgrades: [],
+      }),
+    },
+  };
+}
 
 /**
  * Parse (a JSON string or an object) and upgrade a saved colony to the current version. Throws on
@@ -43,5 +147,7 @@ export function migrateColony(
     save = { ...step(save as Record<string, unknown>), version: version + 1 };
     version += 1;
   }
-  return save as ColonyState;
+  // Only a save brought up to this game's own version gets the Aegis defaults (tests pass their own steps and target).
+  if (target !== COLONY_VERSION) return save as ColonyState;
+  return withAegisDefaults(save as Record<string, unknown>) as unknown as ColonyState;
 }

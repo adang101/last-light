@@ -123,6 +123,13 @@ export class Minimap {
     };
   }
 
+  /** What intel marks on the map before the squad has seen it: the objective's tile and the pods' tiles. */
+  private intel: { objective: Vec2 | null; pods: Vec2[] } = { objective: null, pods: [] };
+
+  setIntel(objective: Vec2 | null, pods: Vec2[]): void {
+    this.intel = { objective, pods };
+  }
+
   /** Redraw. `corners` are the camera's four screen corners as grid points; `visibleEnemies` is fog-safe. */
   update(
     state: BattleState,
@@ -175,8 +182,15 @@ export class Minimap {
     }
     // Points of interest the squad has seen: the extraction zone outlined, the objective as a diamond.
     const phase = objectivePhase(state);
+    for (const pod of this.intel.pods) {
+      const c = this.toMini(pod.x + 0.5, pod.y + 0.5);
+      const r = Math.max(3, this.cell * 1.4);
+      d.lineStyle(2, PALETTE.vael, 0.95);
+      d.strokeRect(c.x - r, c.y - r, r * 2, r * 2);
+    }
     for (const poi of state.pois ?? []) {
-      if (!isExplored(state, poi.pos.x, poi.pos.y)) continue;
+      const marked = this.intel.objective?.x === poi.pos.x && this.intel.objective?.y === poi.pos.y;
+      if (!marked && !isExplored(state, poi.pos.x, poi.pos.y)) continue;
       const extraction = poi.tag === 'extraction';
       const hot = extraction ? phase === 'extract' : phase === 'interact';
       const color = extraction || state.objectiveDone ? PALETTE.heal : PALETTE.amber;
