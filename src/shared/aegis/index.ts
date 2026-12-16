@@ -12,12 +12,22 @@ export {
   tierForFootprint,
 } from './footprint';
 export type { FootprintBreakdown } from './footprint';
-export { hexGarrison, localPressure, stationedAt, weakestHexes } from './garrison';
+export {
+  defendersAt,
+  hasArrived,
+  hexGarrison,
+  localPressure,
+  stationShare,
+  stationedAt,
+  strikeAt,
+  weakestHexes,
+} from './garrison';
 export type { GarrisonParts, Weakness } from './garrison';
 export {
   attackPods,
   attackStrength,
   attackUnits,
+  defenseMinMinutes,
   stepAegis,
   warningMinutes,
 } from './counterattack';

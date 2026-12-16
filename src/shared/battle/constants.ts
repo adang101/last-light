@@ -160,3 +160,9 @@ export const AI = {
   scamperGroundPenalty: 1.2,
   scamperExposure: 4,
 } as const;
+
+// ---- Defense fortifications (see fortify.ts) ----
+/** A Wall's arc of cover sits this far (in tiles) from the middle of the landing zone, on the side of the pods. */
+export const WALL_ARC_RADIUS = 4;
+/** Half the angle a single Wall covers, in radians (60 degrees each side); more Walls widen it. */
+export const WALL_HALF_ARC = Math.PI / 3;

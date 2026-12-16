@@ -61,6 +61,8 @@ export function placeLabel(
     from = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
     best = hexDistance(from, at);
   }
+  // A settlement's own centre is the settlement, not "Flats at Landfall Base".
+  if (best === 0 && eden.settlements.some((st) => st.q === at.q && st.r === at.r)) return fromName;
   if (best === 0) return t('ui.squads.place.at', { what, from: fromName });
   return t('ui.squads.place.away', {
     what,

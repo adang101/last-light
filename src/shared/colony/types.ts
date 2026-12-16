@@ -116,6 +116,8 @@ export interface SoldierRecord {
    * until relieved. Absent or null: aboard.
    */
   stationedAt?: string | null;
+  /** The minute a stationed soldier reaches their post and starts to count toward its garrison. Absent: there. */
+  arrivesAt?: number;
 }
 
 export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
@@ -380,8 +382,13 @@ export interface Attack {
   landAt: number;
   /** What the player chose; 'none' resolves as Auto when the force lands. */
   choice: 'none' | 'defend';
-  /** The soldiers fighting a hand-played defense (the settlement's garrison when it landed). */
+  /**
+   * The defenders: named when the warning begins (at most a squad, healthy first, then the strongest, each defending
+   * one strike at a time) and locked to the attack (their `missionId` is its id) from contact until it is over.
+   */
   soldierIds: string[];
+  /** The garrison's strength when the warning began: what Auto and the strip's odds use. Absent in older saves. */
+  garrison?: number;
   /** Units in the force, fixed at contact (a hand-played result cannot claim more kills). */
   garrisonSize: number;
   battleSeed: number;
@@ -495,7 +502,8 @@ export type ColonyAction =
   | { type: 'relieve'; soldierIds: string[] }
   | { type: 'respond'; attackId: string; response: 'defend' | 'auto' | 'leave' }
   | { type: 'runOrder'; order: RunOrder }
-  | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId };
+  | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId }
+  | { type: 'rebuildShuttle' };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -680,6 +688,8 @@ export type ColonyErrorKey =
   | 'colony.error.aegis_unknown_attack'
   | 'colony.error.aegis_not_warning'
   | 'colony.error.aegis_no_garrison'
+  | 'colony.error.station_strike'
+  | 'colony.error.shuttle_not_grounded'
   | 'colony.error.station_bad_soldier'
   | 'colony.error.shuttle_bad_order'
   | 'colony.error.shuttle_upgrade_owned'

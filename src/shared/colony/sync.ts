@@ -88,6 +88,7 @@ const ACTION_TYPES = new Set([
   'respond',
   'runOrder',
   'upgradeShuttle',
+  'rebuildShuttle',
 ]);
 
 /** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */

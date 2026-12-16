@@ -97,7 +97,15 @@ export interface EdenHost {
   /** Say something on the event line. */
   note(line: string): void;
   /** The screen: its size, the bottom of the top bar, the tab bar's height and whether it is wide. */
-  frame(): { w: number; h: number; top: number; bottom: number; wide: boolean };
+  frame(): {
+    w: number;
+    h: number;
+    top: number;
+    bottom: number;
+    wide: boolean;
+    /** A strike banner is up or a sheet is open somewhere: the shuttle strip folds to one line. */
+    crowded?: boolean;
+  };
 }
 
 const frameOf = new Map<string, EdenFrameName>(edenTextures().map((x) => [x.key, x.frame]));
@@ -364,6 +372,7 @@ export class EdenView {
     const f = this.host.frame();
     const side = f.wide && this.panel.visible ? this.panel.rect.w : 0;
     const sheet = !f.wide && this.panel.visible ? this.panel.rect.h : 0;
+    this.strip.setCompact(!f.wide && (f.crowded === true || this.panel.visible));
     const stripH = this.strip.place(0, f.top, f.w - side);
     this.viewport = {
       x: 0,

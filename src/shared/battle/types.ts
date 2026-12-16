@@ -192,6 +192,8 @@ export interface MapPodDef {
   patrol?: readonly Pos[];
   /** Holds ground around a point of interest (`MapDef.pois`) until that objective is done. */
   guard?: { poiId: string; radius: number };
+  /** A counterattack: the pod starts awake and closes in on the squad from turn 1 (no sleeping, no patrol). */
+  assault?: boolean;
 }
 
 /** A point of interest placed by the mission layer (terminal, extraction zone, ...). */
@@ -265,6 +267,8 @@ export interface MapDef {
   /** Art-only walk-in building footprints (see buildings.ts); tiles keep their ordinary types and rules. */
   buildings?: readonly BuildingDef[];
   soldierSpawns: readonly Pos[];
+  /** Static defenses on the squad's side (a defense battle's crewed Turret Nests): see `createTurret`. */
+  turrets?: readonly Pos[];
   /** Landing-zone tiles: always explored at the start, and no pod may be able to see any of them. */
   landingZone?: readonly Pos[];
   pods: readonly MapPodDef[];

@@ -36,6 +36,24 @@ export function originFoundry(state: Pick<ColonyState, 'eden'>, target: Axial): 
   return best?.at ?? null;
 }
 
+/**
+ * The origin of each target hex, kept per state object: the scan walks every hex, and the view asks every frame (only
+ * the pods' slide changes with the minute). A new state (every tick or action builds one) starts a fresh memo.
+ */
+const origins = new WeakMap<object, Map<string, Axial | null>>();
+
+function cachedOrigin(state: ColonyState, key: string, target: Axial): Axial | null {
+  let memo = origins.get(state);
+  if (!memo) {
+    memo = new Map();
+    origins.set(state, memo);
+  }
+  if (memo.has(key)) return memo.get(key) ?? null;
+  const found = originFoundry(state, target);
+  memo.set(key, found);
+  return found;
+}
+
 const roundHex = (q: number, r: number): Axial => {
   // cube rounding of fractional axial coordinates
   const x = q;
@@ -71,7 +89,7 @@ export function strikeLanes(state: ColonyState): Map<string, RouteMark> {
   for (const a of state.aegis.attacks) {
     if (a.status !== 'warning' || a.hex === null) continue;
     const target = parseHexKey(a.hex);
-    const from = target ? originFoundry(state, target) : null;
+    const from = target ? cachedOrigin(state, a.hex, target) : null;
     if (!target || !from) continue;
     const path = hexLine(from, target);
     path.forEach((p, i) => {
@@ -112,7 +130,7 @@ export function strikeMarkers(state: ColonyState, minute: number): MarkerSprite[
         x: p.x,
         y: p.y,
       });
-      const from = originFoundry(state, at);
+      const from = cachedOrigin(state, a.hex, at);
       const k = clamp01(1 - (a.landAt - minute) / Math.max(1, lead));
       let x = p.x;
       let y = p.y;

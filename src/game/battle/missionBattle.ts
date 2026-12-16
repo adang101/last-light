@@ -21,6 +21,7 @@ import type { BattleSpec } from '../../shared/missions';
 import {
   applyAction,
   createBattle,
+  defenseFortify,
   isWalkable,
   parseMap,
   type Action,
@@ -38,6 +39,8 @@ import { missionStage } from '../../shared/mapgen/mission';
 import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
 import { applyAction as applyColonyAction } from '../../shared/colony';
+import { defenseMinMinutes } from '../../shared/aegis';
+import { DEFENSE_OPEN_MAX_MINUTES } from '../../data/aegis/balance';
 import type { ColonyState } from '../../shared/colony';
 import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 
@@ -90,6 +93,7 @@ const mapKey = (spec: BattleSpec): string =>
     spec.mapSize.width,
     spec.mapSize.height,
     spec.pods.map((p) => p.join('.')).join('|'),
+    spec.defense ? `${spec.defense.turrets}/${spec.defense.walls}` : '',
   ].join(':');
 
 /**
@@ -118,12 +122,17 @@ export function buildMissionMap(spec: BattleSpec): MapDef {
   );
   const generated = report.map;
   const garrison = placeGarrison(generated, spec.pods);
-  const map: MapDef = {
+  const placed: MapDef = {
     ...generated,
     // Unique per mission and seed: the saved battle and the 3D bake cache are keyed by map id.
     id: `${generated.id}_${spec.missionType}_${spec.missionId}`,
     pods: garrison,
   };
+  // A defense is fought behind what the hex has built: its turrets and walls, and the pods come to it.
+  const map =
+    spec.kind === 'defense'
+      ? defenseFortify(placed, spec.defense ?? { turrets: 0, walls: 0 })
+      : placed;
   mapCache = { key, map };
   return map;
 }
@@ -552,8 +561,8 @@ function defenseDebriefOf(
   const a = colony.aegis.attacks.find((x) => x.id === spec.missionId);
   if (!a || a.hex === null) return null;
   const opened = a.openedAt ?? colony.minute;
-  const floor = Math.max(colony.minute, opened + MIN_BATTLE_MINUTES);
-  const expired = now >= opened + BATTLE_MAX_MINUTES;
+  const floor = Math.max(colony.minute, opened + defenseMinMinutes(a.garrisonSize));
+  const expired = now >= opened + DEFENSE_OPEN_MAX_MINUTES;
   const minute = expired ? floor : Math.max(floor, now);
   const res = applyColonyAction(
     colony,

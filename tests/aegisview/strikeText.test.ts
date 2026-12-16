@@ -3,7 +3,7 @@ import { strikeLines } from '../../src/game/aegis/strikeText';
 import { placeLabel } from '../../src/game/squads/squadText';
 import { t } from '../../src/i18n';
 import { defenseOdds } from '../../src/shared/aegis';
-import { garrisoned, must, strike } from './helpers';
+import { garrisoned, post, strike } from './helpers';
 
 const MS = 60_000;
 
@@ -31,12 +31,13 @@ describe('the strike banner', () => {
 
   it('refuses Defend, with the rules reason, until soldiers are stationed', () => {
     const { s, ids, base, hex } = garrisoned();
+    const posted = post(s, base, [ids[0]!]);
     strike(s, hex);
     const bare = strikeLines(s, 0)[0]!.actions.find((x) => x.id === 'defend')!;
     expect(bare.enabled).toBe(false);
     expect(bare.reasonKey).toBe('colony.error.aegis_no_garrison');
     expect(t(bare.reasonKey!)).not.toBe(bare.reasonKey);
-    const posted = must(s, { type: 'station', settlementId: base, soldierIds: [ids[0]!] });
+    strike(posted, hex);
     const ready = strikeLines(posted, 0)[0]!.actions.find((x) => x.id === 'defend')!;
     expect(ready.enabled).toBe(true);
   });
@@ -50,7 +51,7 @@ describe('the strike banner', () => {
     a.status = 'awaiting_battle';
     a.contactAt = s.minute;
     const landed = strikeLines(s, s.minute * MS)[0]!;
-    expect(landed.actions.map((x) => x.id)).toEqual(['fight', 'show']);
+    expect(landed.actions.map((x) => x.id)).toEqual(['fight', 'auto', 'show']);
     expect(landed.tap).toBe('fight');
     a.status = 'in_battle';
     a.openedAt = s.minute;

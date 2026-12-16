@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyState, RunOrder, ShuttleUpgradeId } from '../../src/shared/colony/types';
 import { markSeen } from '../../src/shared/aegis';
@@ -219,9 +220,22 @@ describe('a run is never fatal offline', () => {
       expect(state.eden.shuttle.destroyed || state.eden.shuttle.readyAt > t0).toBe(true);
       expect(hit.dead).toEqual([]);
       expect(hit.injured.length).toBeGreaterThan(0);
-      const later = simulate(state, t0 + 24 * 60);
-      expect(later.state.eden.shuttle.destroyed).toBe(false);
-      expect(later.state.resources.alloys).toBeLessThan(state.resources.alloys + 1);
+      // Nothing is rebuilt on the player's behalf, offline or not.
+      const later = simulate(
+        { ...state, resources: { ...state.resources, alloys: 900 } },
+        t0 + 24 * 60,
+      );
+      expect(later.state.eden.shuttle.destroyed).toBe(true);
+      expect(later.state.resources.alloys).toBeGreaterThanOrEqual(900);
+      // The Rebuild action pays 300 Alloys and the shuttle flies again 6 hours later.
+      const rebuilt = applyAction(later.state, { type: 'rebuildShuttle' }, later.state.minute);
+      expect(rebuilt.ok).toBe(true);
+      expect(rebuilt.state.eden.shuttle.destroyed).toBe(false);
+      expect(rebuilt.state.resources.alloys).toBe(later.state.resources.alloys - 300);
+      expect(rebuilt.state.eden.shuttle.readyAt).toBe(later.state.minute + 360);
+      expect(rebuilt.events.some((e) => e.type === 'shuttle_rebuilt')).toBe(true);
+      const again = applyAction(rebuilt.state, { type: 'rebuildShuttle' }, rebuilt.state.minute);
+      expect(again.ok).toBe(false);
     }
     expect(found).toBe(true);
   });

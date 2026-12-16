@@ -16,11 +16,13 @@ import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS, getUpgradeDef } from '../../data/eden/
 import type {
   ColonyAction,
   ColonyErrorKey,
+  ColonyEvent,
   ColonyState,
   Colonist,
   Settlement,
 } from '../colony/types';
 import { hexDistance, hexKey, neighbours } from './hex';
+import { rebuildShuttle } from './sim';
 import {
   aegisZoneKeys,
   edenIndex,
@@ -46,7 +48,8 @@ export type EdenAction = Extract<
       | 'recall'
       | 'cancelShuttle'
       | 'runOrder'
-      | 'upgradeShuttle';
+      | 'upgradeShuttle'
+      | 'rebuildShuttle';
   }
 >;
 
@@ -59,9 +62,10 @@ export const EDEN_ACTION_TYPES: readonly EdenAction['type'][] = [
   'cancelShuttle',
   'runOrder',
   'upgradeShuttle',
+  'rebuildShuttle',
 ];
 
-export type EdenOutcome = { error: ColonyErrorKey } | { ok: true };
+export type EdenOutcome = { error: ColonyErrorKey } | { ok: true; events?: ColonyEvent[] };
 
 const fail = (error: ColonyErrorKey): EdenOutcome => ({ error });
 const ok: EdenOutcome = { ok: true };
@@ -276,6 +280,15 @@ function upgradeShuttle(
   return ok;
 }
 
+/** A shot-down shuttle is rebuilt only when the player says so: 300 Alloys now, 6 hours before it can fly again. */
+function rebuild(s: ColonyState): EdenOutcome {
+  const events: ColonyEvent[] = [];
+  const done = rebuildShuttle(s, s.minute, events);
+  if (done === 'not_grounded') return fail('colony.error.shuttle_not_grounded');
+  if (done === 'poor') return fail('colony.error.cannot_afford');
+  return { ok: true, events };
+}
+
 export function isEdenAction(a: ColonyAction): a is EdenAction {
   return (EDEN_ACTION_TYPES as readonly string[]).includes(a.type);
 }
@@ -298,5 +311,7 @@ export function performEden(s: ColonyState, a: EdenAction): EdenOutcome {
       return runOrder(s, a);
     case 'upgradeShuttle':
       return upgradeShuttle(s, a);
+    case 'rebuildShuttle':
+      return rebuild(s);
   }
 }

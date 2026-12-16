@@ -4,7 +4,7 @@
  * `openDefense` and `reportDefense` are the hand-played defense's side of the `openBattle` and `reportBattle`
  * actions, which name an attack by its id exactly as they name a mission.
  */
-import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
+import { STATION_ARRIVE_MINUTES } from '../../data/aegis/balance';
 import type {
   Attack,
   BattleResult,
@@ -15,10 +15,10 @@ import type {
   Colonist,
 } from '../colony/types';
 import { battleResultError } from '../missions/actions';
-import { applyDefenseResult, autoDefend, leaveHex } from './counterattack';
-import { stationedAt } from './garrison';
+import { applyDefenseResult, autoDefend, defenseMinMinutes, leaveHex } from './counterattack';
 import { ownerOf } from '../eden/rules';
 import { parseHexKey } from '../eden/hex';
+import { strikeAt } from './garrison';
 
 export type AegisAction = Extract<ColonyAction, { type: 'station' | 'relieve' | 'respond' }>;
 
@@ -52,14 +52,33 @@ function station(s: ColonyState, a: Extract<AegisAction, { type: 'station' }>): 
     // Soldiers waiting in the Shuttle Bay are not soldiers any more (enlisting needs them aboard); this cannot happen.
     if (c.settlementId !== null) return fail('colony.error.eden_away');
   }
-  for (const c of named) (c.soldier as NonNullable<typeof c.soldier>).stationedAt = home.id;
+  // The garrison is fixed from the warning until the strike is over, at the post they go to and the one they leave.
+  if (strikeAt(s, home.id)) return fail('colony.error.station_strike');
+  for (const c of named) {
+    const from = c.soldier?.stationedAt;
+    if (from && strikeAt(s, from)) return fail('colony.error.station_strike');
+  }
+  for (const c of named) {
+    const rec = c.soldier as NonNullable<typeof c.soldier>;
+    if (rec.stationedAt === home.id) continue; // already there: the walk is not restarted
+    rec.stationedAt = home.id;
+    rec.arrivesAt = s.minute + STATION_ARRIVE_MINUTES; // they count toward the garrison once they have walked out
+  }
   return ok();
 }
 
 function relieve(s: ColonyState, a: Extract<AegisAction, { type: 'relieve' }>): AegisOutcome {
   const named = soldiersNamed(s, a.soldierIds);
   if (typeof named === 'string') return fail(named);
-  for (const c of named) (c.soldier as NonNullable<typeof c.soldier>).stationedAt = null;
+  for (const c of named) {
+    const from = c.soldier?.stationedAt;
+    if (from && strikeAt(s, from)) return fail('colony.error.station_strike');
+  }
+  for (const c of named) {
+    const rec = c.soldier as NonNullable<typeof c.soldier>;
+    rec.stationedAt = null;
+    delete rec.arrivesAt;
+  }
   return ok();
 }
 
@@ -69,13 +88,17 @@ const attackNamed = (s: ColonyState, id: unknown): Attack | undefined =>
 function respond(s: ColonyState, a: Extract<AegisAction, { type: 'respond' }>): AegisOutcome {
   const atk = attackNamed(s, a.attackId);
   if (!atk) return fail('colony.error.aegis_unknown_attack');
-  if (atk.status !== 'warning' || atk.hex === null) return fail('colony.error.aegis_not_warning');
+  // Auto can be asked for at contact too (the landed card), not only in the warning; Defend and Leave need the warning.
+  const landed = atk.status === 'awaiting_battle' && a.response === 'auto';
+  if ((atk.status !== 'warning' && !landed) || atk.hex === null) {
+    return fail('colony.error.aegis_not_warning');
+  }
   const events: ColonyEvent[] = [];
   switch (a.response) {
     case 'defend': {
       const at = parseHexKey(atk.hex);
       const owner = at ? ownerOf(s.eden, at.q, at.r) : undefined;
-      if (!owner || stationedAt(s, owner.id).length === 0) {
+      if (!owner || atk.soldierIds.length === 0) {
         return fail('colony.error.aegis_no_garrison');
       }
       atk.choice = 'defend'; // the force lands at its time and the battle waits at contact
@@ -143,7 +166,7 @@ export function reportDefense(s: ColonyState, id: unknown, result: BattleResult)
       kills: e.kills,
     })),
   };
-  if (s.minute < atk.openedAt + MIN_BATTLE_MINUTES) {
+  if (s.minute < atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
     atk.pendingResult = clean;
     return ok();
   }

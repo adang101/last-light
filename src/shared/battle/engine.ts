@@ -29,11 +29,14 @@ import { chebyshev, distSq, getCoverAgainst, parseMap, samePos, tileAt } from '.
 import { findPath, getReachableTiles } from './movement';
 import { evacZone, inArea, interactPoi, isAtPoi, missionVictory } from './objective';
 import {
+  activeRoster,
   activeSoldiers,
   createEnemy,
   createSoldier,
+  createTurret,
   getUnit,
   isOnBoard,
+  isTurret,
   livingEnemies,
 } from './units';
 import { getShootTargets } from './visibility';
@@ -77,10 +80,17 @@ export function createBattle(setup: BattleSetup): BattleState {
   const squad = setup.squad ?? DEFAULT_SQUAD;
   if (squad.length > map.soldierSpawns.length) throw new Error('squad larger than spawn zone');
   const units: BattleUnit[] = squad.map((m, i) => createSoldier(m, map.soldierSpawns[i] as Pos));
+  (map.turrets ?? []).forEach((p, i) => units.push(createTurret(`t${i + 1}`, p)));
   const pods: Pod[] = [];
   let n = 1;
   for (const podDef of map.pods) {
-    const pod: Pod = { id: podDef.id, active: false, unitIds: [], leaderId: null, revealed: false };
+    const pod: Pod = {
+      id: podDef.id,
+      active: podDef.assault === true,
+      unitIds: [],
+      leaderId: null,
+      revealed: podDef.assault === true,
+    };
     for (const pu of podDef.units) {
       const id = `e${n++}`;
       units.push(createEnemy(id, pu.defId, pu.pos, pod.id));
@@ -203,7 +213,7 @@ function actorCheck(
   if (state.phase !== 'player') return fail('battle.error.not_player_phase');
   const unit = getUnit(state, unitId);
   if (!unit) return fail('battle.error.no_unit');
-  if (unit.team !== 'player') return fail('battle.error.not_your_unit');
+  if (unit.team !== 'player' || isTurret(unit)) return fail('battle.error.not_your_unit');
   if (unit.status !== 'active') return fail('battle.error.unit_down');
   if (unit.panicked) return fail('battle.error.panicked');
   if (unit.ap < needAp) return fail('battle.error.no_ap');
@@ -691,7 +701,7 @@ function loseUnit(
   unit.overwatch = false;
   unit.hunkered = false;
   unit.ap = 0;
-  if (unit.team === 'player' && cause !== 'bleed_out') {
+  if (unit.team === 'player' && cause !== 'bleed_out' && !isTurret(unit)) {
     unit.status = 'downed';
     unit.bleedTurns = BLEED_OUT_TURNS;
     emit(ctx, { type: 'unit_downed', unitId: unit.id });
@@ -702,7 +712,7 @@ function loseUnit(
   unit.bleedTurns = null;
   emit(ctx, { type: 'unit_died', unitId: unit.id, cause });
   if (unit.team === 'player') {
-    panicCheck(ctx, unit);
+    if (!isTurret(unit)) panicCheck(ctx, unit);
     return;
   }
   const pod = ctx.state.pods.find((p) => p.id === unit.podId);
@@ -752,7 +762,7 @@ function checkOutcome(ctx: Ctx): void {
   if (state.outcome !== 'ongoing') return;
   let outcome: EndedOutcome | null = null;
   if (missionVictory(state)) outcome = 'victory';
-  else if (activeSoldiers(state).length === 0) {
+  else if (activeRoster(state).length === 0) {
     const out = state.units.some((u) => u.team === 'player' && u.status === 'evacuated');
     outcome = !out ? 'defeat' : state.objectiveDone ? 'victory' : 'aborted';
   }
@@ -872,9 +882,9 @@ function startPlayerPhase(ctx: Ctx): void {
   emit(ctx, { type: 'turn_started', turn: state.turn, phase: 'player' });
   for (const u of state.units) {
     if (u.team !== 'player' || !isOnBoard(u)) continue;
-    u.ap = u.status === 'active' ? AP_PER_TURN : 0;
+    u.ap = u.status === 'active' && !isTurret(u) ? AP_PER_TURN : 0;
     u.hunkered = false;
-    u.overwatch = false;
+    u.overwatch = isTurret(u) && u.status === 'active'; // a turret is always on Overwatch
   }
   // Panicked soldiers act on their own: run from the enemy and hunker down. Then the panic ends.
   for (const u of state.units) {

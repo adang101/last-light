@@ -93,10 +93,14 @@ export interface DefenseOdds extends Odds {
 /** What Auto would give right now: the garrison's odds against the force, for the warning strip. */
 export function defenseOdds(
   state: ColonyState,
-  a: Pick<Attack, 'tier' | 'hex'>,
+  a: Pick<Attack, 'tier' | 'hex'> & Partial<Pick<Attack, 'garrison'>>,
 ): DefenseOdds | null {
   if (a.hex === null) return null;
-  const strength = hexGarrison(state, a.hex, state.minute).total;
+  // Auto fights with the garrison as it stood when the warning began (an attack without one: as it stands).
+  const strength =
+    a.garrison !== undefined && a.garrison > 0
+      ? a.garrison
+      : hexGarrison(state, a.hex, state.minute).total;
   const force = attackStrength(state, a);
   const odds = missionOdds({
     strength,

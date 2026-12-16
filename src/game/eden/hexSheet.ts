@@ -141,12 +141,10 @@ function hexRows(
   if (!h.revealed) {
     return [
       { kind: 'title', text: t('ui.eden.hex.fog_title') },
-      { kind: 'sub', text: t('ui.eden.hex.coords', { q: h.q, r: h.r }) },
       { kind: 'dim', text: t('ui.eden.hex.fog_text') },
     ];
   }
   rows.push({ kind: 'title', text: t(getTerrainDef(h.terrain).nameKey) });
-  rows.push({ kind: 'sub', text: t('ui.eden.hex.coords', { q: h.q, r: h.r }) });
   if (key === eden.landing) rows.push({ kind: 'dim', text: t('ui.eden.hex.landing') });
   if (h.river)
     rows.push({ kind: 'kv', text: t('ui.eden.hex.river'), value: t('ui.eden.hex.river_yes') });

@@ -12,9 +12,6 @@ import { t } from '../../i18n';
 import type { ColonyState } from '../../shared/colony';
 import { alertSummary, attackPods, attackUnits } from '../../shared/aegis';
 import type { Row } from '../colony/colonyText';
-import { spanText } from '../squads/squadText';
-
-const MS_PER_MINUTE = 60_000;
 
 export interface AlertChipModel {
   /** 1 to 5. */
@@ -42,12 +39,8 @@ export function alertChipModel(state: ColonyState): AlertChipModel {
   };
 }
 
-/** Whole minutes from the server clock to a minute mark (never negative). */
-const minutesUntil = (minute: number, nowMs: number): number =>
-  Math.max(0, Math.ceil((minute * MS_PER_MINUTE - nowMs) / MS_PER_MINUTE));
-
 /** The Alert sheet: tier, the Footprint it comes from, the cap and Pressure, and the counterattack cadence. */
-export function alertSheetRows(state: ColonyState, nowMs: number): Row[] {
+export function alertSheetRows(state: ColonyState): Row[] {
   const a = alertSummary(state);
   const f = a.footprint;
   const rows: Row[] = [
@@ -106,25 +99,20 @@ export function alertSheetRows(state: ColonyState, nowMs: number): Row[] {
     });
   }
 
+  if (f.counts.settlements + f.counts.heldHexes <= 0) return rows;
   rows.push({ kind: 'head', text: t('ui.aegis.sheet.strikes') });
   rows.push({
     kind: 'kv',
     text: t('ui.aegis.sheet.cadence'),
-    value: t('ui.aegis.sheet.cadence_value', { span: spanText(a.cadence) }),
+    value: t('ui.aegis.sheet.cadence_value', {
+      hours: Math.max(1, Math.round(a.cadence / 60)),
+    }),
   });
   rows.push({
     kind: 'kv',
     text: t('ui.aegis.sheet.force'),
     value: t('ui.aegis.sheet.force_value', { units: attackUnits(attackPods(a.tier)) }),
   });
-  if (a.nextAt > 0) {
-    const left = minutesUntil(a.nextAt, nowMs);
-    rows.push({
-      kind: 'kv',
-      text: t('ui.aegis.sheet.next_strike'),
-      value: left > 0 ? t('ui.aegis.sheet.in', { span: spanText(left) }) : t('ui.aegis.sheet.due'),
-    });
-  }
   rows.push({
     kind: a.online ? 'dim' : 'warn',
     text: t(a.online ? 'ui.aegis.sheet.online' : 'ui.aegis.sheet.offline'),

@@ -202,7 +202,11 @@ export class TopBar {
       g.setVisible(false);
       return;
     }
-    if (g.texture.key !== key) g.setTexture(key).setDisplaySize(ALERT_GLYPH, ALERT_GLYPH);
+    // compare the Texture object, not its key: a texture re-registered under the same key is a new object, and the
+    // image would otherwise keep drawing the destroyed one
+    if (g.texture !== this.scene.textures.get(key)) {
+      g.setTexture(key).setDisplaySize(ALERT_GLYPH, ALERT_GLYPH);
+    }
     g.setVisible(this.chip('alert').shown);
   }
 

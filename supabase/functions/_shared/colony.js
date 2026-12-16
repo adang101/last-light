@@ -301,6 +301,7 @@ var ACT_TIER_CAP = [2, 3, 4, 5, 5];
 var PRESSURE_PER_EXTRA_ATTACK = 10;
 var CADENCE_MINUTES = [24 * 60, 12 * 60, 8 * 60, 6 * 60, 4 * 60];
 var ONLINE_MINUTES = 30;
+var ONLINE_STRICT_MINUTES = 5;
 var WARNING_MINUTES = 30;
 var SENSOR_MAST_WARNING_MINUTES = 20;
 var ATTACK_POD = ["mote", "mote", "skitter"];
@@ -322,16 +323,23 @@ var ATTACK_FORCE = [
     ["hierarch"]
   ]
 ];
-var MILITIA_BASE = 10;
-var MILITIA_PER_COLONIST = 3;
-var STATION_RADIUS = 2;
+var ATTACK_FORCE_SCALE = 1.3;
+var MILITIA_BASE = 20;
+var MILITIA_PER_COLONIST = 5;
+var STATION_FULL_RADIUS = 1;
+var STATION_HALF_RADIUS = 2;
 var STATION_FAR_FACTOR = 0.5;
-var WALL_GARRISON = 20;
-var TURRET_NEST_GARRISON = 30;
+var STATION_ARRIVE_MINUTES = 60;
+var WALL_GARRISON = 30;
+var TURRET_NEST_GARRISON = 45;
 var FOUNDRY_REACH = 4;
 var FOUNDRY_PRESSURE_STEP = 0.1;
 var DEFENSE_INTEL = "partial";
 var DEFENSE_WAIT_MINUTES = 60;
+var DEFENSE_OPEN_MAX_MINUTES = 120;
+var DEFENSE_MIN_BASE = 5;
+var DEFENSE_MIN_PER_UNIT = 2;
+var DEFENSE_MIN_MAX = 20;
 var DEFENSE_XP = 30;
 var CONTESTED_MINUTES = 180;
 var CONTESTED_HOLD_FACTOR = 1;
@@ -1433,7 +1441,8 @@ function crewedHexes(index, settlement, pop, rationsShort) {
     const need = getImprovementDef(kind).crew ?? 0;
     if (need <= 0) continue;
     for (const key of settlement.held) {
-      if (index.get(key)?.improvement !== kind) continue;
+      const h = index.get(key);
+      if (h?.improvement !== kind || h.contested !== void 0) continue;
       if (free < need) break;
       free -= need;
       crewed.add(key);
@@ -1455,7 +1464,7 @@ function settlementYield(index, settlement, pop, crewed) {
   if (pop < 1) return { ...ZERO };
   const total = { ...ZERO };
   const centre = index.get(settlementKey(settlement));
-  if (centre) {
+  if (centre && centre.contested === void 0) {
     const y = terrainYield(centre);
     total.rations += y.rations;
     total.alloys += y.alloys;
@@ -1463,7 +1472,7 @@ function settlementYield(index, settlement, pop, crewed) {
   }
   for (const key of crewed) {
     const h = index.get(key);
-    if (!h) continue;
+    if (!h || h.contested !== void 0) continue;
     const y = hexYield(h);
     total.rations += y.rations;
     total.alloys += y.alloys;
@@ -1649,7 +1658,8 @@ function nextTier(s, footprint, now) {
 }
 
 // src/shared/aegis/online.ts
-var isOnline = (a, now) => now - a.lastSeen <= ONLINE_MINUTES;
+var isOnline = (a, now, within = ONLINE_MINUTES) => now - a.lastSeen <= within;
+var isHereNow = (a, now) => isOnline(a, now, ONLINE_STRICT_MINUTES);
 function markSeen(s, minute) {
   if (minute > s.aegis.lastSeen) s.aegis.lastSeen = minute;
   return s;
@@ -1659,12 +1669,28 @@ function markSeen(s, minute) {
 function stationedAt(s, settlementId) {
   return s.colonists.filter((c) => c.soldier?.active && c.soldier.stationedAt === settlementId);
 }
+var hasArrived = (c, minute) => minute >= (c.soldier?.arrivesAt ?? 0);
+function defendersAt(s, settlementId, minute, taken = /* @__PURE__ */ new Set()) {
+  const rec = (c) => c.soldier;
+  return stationedAt(s, settlementId).filter((c) => hasArrived(c, minute) && !taken.has(c.id)).sort(
+    (a, b) => Number(isWounded(rec(a), minute)) - Number(isWounded(rec(b), minute)) || soldierStrength(rec(b), minute) - soldierStrength(rec(a), minute) || a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  ).slice(0, MAX_SQUAD);
+}
 function stationShare(settlement, key) {
   const at = parseHexKey(key);
   if (!at) return 0;
-  return hexDistance(settlement, at) <= STATION_RADIUS ? 1 : STATION_FAR_FACTOR;
+  const d = hexDistance(settlement, at);
+  if (d <= STATION_FULL_RADIUS) return 1;
+  return d <= STATION_HALF_RADIUS ? STATION_FAR_FACTOR : 0;
 }
-function hexGarrison(s, key, minute = s.minute, crewed) {
+function strikeAt(s, settlementId) {
+  return s.aegis.attacks.some((x) => {
+    if (x.status === "waiting" || x.hex === null) return false;
+    const at = parseHexKey(x.hex);
+    return !!at && ownerOf(s.eden, at.q, at.r)?.id === settlementId;
+  });
+}
+function hexGarrison(s, key, minute = s.minute, crewed, defenders) {
   const at = parseHexKey(key);
   const owner = at ? ownerOf(s.eden, at.q, at.r) : void 0;
   if (!owner) return { militia: 0, soldiers: 0, wall: 0, turret: 0, total: 0 };
@@ -1672,7 +1698,7 @@ function hexGarrison(s, key, minute = s.minute, crewed) {
   const militia = MILITIA_BASE + MILITIA_PER_COLONIST * pop;
   const share = stationShare(owner, key);
   let soldiers = 0;
-  for (const c of stationedAt(s, owner.id)) {
+  for (const c of defenders ?? defendersAt(s, owner.id, minute)) {
     soldiers += soldierStrength(c.soldier, minute) * share;
   }
   let wall = 0;
@@ -1710,9 +1736,10 @@ function weakestHexes(s, skip = /* @__PURE__ */ new Set()) {
   const centres = new Set(s.eden.settlements.map(settlementKey));
   for (const st of s.eden.settlements) {
     const crewed = crewOf(s, st);
+    const defenders = defendersAt(s, st.id, s.minute);
     for (const key of st.held) {
       if (skip.has(key) || index.get(key)?.contested !== void 0) continue;
-      const garrison = hexGarrison(s, key, s.minute, crewed).total;
+      const garrison = hexGarrison(s, key, s.minute, crewed, defenders).total;
       const pressure = localPressure(s, key);
       out.push({
         hex: key,
@@ -1739,6 +1766,8 @@ function attackPods(tier) {
   return force.map((p) => [...p]);
 }
 var attackUnits = (pods) => pods.reduce((n, pod) => n + pod.length, 0);
+var defenseMinMinutes = (units) => Math.min(DEFENSE_MIN_MAX, DEFENSE_MIN_BASE + DEFENSE_MIN_PER_UNIT * Math.max(0, units));
+var committed = (s, except) => new Set(s.aegis.attacks.flatMap((x) => x === except ? [] : x.soldierIds));
 function warningMinutes(s) {
   const held = heldKeys(s.eden);
   const mast = s.eden.hexes.some(
@@ -1747,7 +1776,7 @@ function warningMinutes(s) {
   return WARNING_MINUTES + (mast ? SENSOR_MAST_WARNING_MINUTES : 0);
 }
 function attackStrength(s, a) {
-  const base = garrisonValue(attackPods(a.tier));
+  const base = Math.round(garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE);
   return a.hex === null ? base : Math.round(base * localPressure(s, a.hex));
 }
 function startWarning(s, a, now, events) {
@@ -1757,6 +1786,10 @@ function startWarning(s, a, now, events) {
   a.hex = target.hex;
   a.status = "warning";
   a.landAt = now + warningMinutes(s);
+  const owner = ownerOf(s.eden, ...hexPair(target.hex));
+  const defenders = owner ? defendersAt(s, owner.id, now, committed(s, a)) : [];
+  a.soldierIds = defenders.map((c) => c.id);
+  a.garrison = hexGarrison(s, target.hex, now, void 0, defenders).total;
   events.push({
     type: "counterattack_warning",
     minute: now,
@@ -1778,6 +1811,7 @@ function newAttack(s, tier, now) {
     landAt: now,
     choice: "none",
     soldierIds: [],
+    garrison: 0,
     garrisonSize: attackUnits(attackPods(tier)),
     battleSeed: seedFromString(`${s.seed}:${id}`),
     contactAt: null,
@@ -1800,6 +1834,10 @@ function contest(s, hex2, force) {
   if (h) h.contested = { left: CONTESTED_MINUTES, force };
 }
 function finish(s, a) {
+  for (const id of a.soldierIds) {
+    const rec = s.colonists.find((c) => c.id === id)?.soldier;
+    if (rec && rec.missionId === a.id) rec.missionId = null;
+  }
   s.aegis.attacks = s.aegis.attacks.filter((x) => x.id !== a.id);
 }
 function applyToSoldiers(s, ids, injured, xp, now) {
@@ -1812,9 +1850,21 @@ function applyToSoldiers(s, ids, injured, xp, now) {
       rec.woundedUntil = Math.max(rec.woundedUntil, now + WOUND_RECOVERY_MINUTES);
   }
 }
+function fighters(s, a) {
+  const out = [];
+  for (const id of a.soldierIds) {
+    const c = s.colonists.find((x) => x.id === id);
+    const rec = c?.soldier;
+    if (!c || !rec?.active) continue;
+    if (rec.missionId !== null && rec.missionId !== a.id) continue;
+    out.push(c);
+  }
+  return out;
+}
+var garrisonFor = (s, a, now) => a.garrison !== void 0 && a.garrison > 0 ? a.garrison : hexGarrison(s, a.hex, now).total;
 function autoResolve(s, a, now, events, doctrine) {
   const hex2 = a.hex;
-  const strength = hexGarrison(s, hex2, now).total;
+  const strength = garrisonFor(s, a, now);
   const force = attackStrength(s, a);
   const odds = missionOdds({
     strength,
@@ -1823,12 +1873,11 @@ function autoResolve(s, a, now, events, doctrine) {
     doctrine,
     alertTier: a.tier
   });
-  const owner = ownerOf(s.eden, ...hexPair(hex2));
-  const squad = owner ? stationedAt(s, owner.id).map((c) => ({
+  const squad = fighters(s, a).map((c) => ({
     id: c.id,
     armorMark: c.soldier.armorMark,
     classId: c.soldier.classId
-  })) : [];
+  }));
   const roll = rollMission(
     odds,
     squad,
@@ -1837,11 +1886,13 @@ function autoResolve(s, a, now, events, doctrine) {
     AUTO_RESOLVE_DEATHS
   );
   const held = roll.outcome !== "failure";
+  const ratio = strength > 0 ? Math.min(1, force / strength) : 1;
+  const xp = odds.chance >= CHANCE_MAX ? 0 : Math.floor(DEFENSE_XP * AUTO_XP_FACTOR * ratio);
   applyToSoldiers(
     s,
     squad.map((f) => f.id),
     roll.injured,
-    () => Math.floor(DEFENSE_XP * AUTO_XP_FACTOR),
+    () => xp,
     now
   );
   if (!held) contest(s, hex2, force);
@@ -1860,7 +1911,12 @@ function autoResolve(s, a, now, events, doctrine) {
 }
 function leaveHex(s, a, now, events) {
   const hex2 = a.hex;
-  contest(s, hex2, attackStrength(s, a));
+  const force = attackStrength(s, a);
+  if (garrisonFor(s, a, now) >= force) {
+    autoResolve(s, a, now, events, "standard");
+    return;
+  }
+  contest(s, hex2, force);
   events.push({
     type: "counterattack_resolved",
     minute: now,
@@ -1883,6 +1939,7 @@ function applyDefenseResult(s, a, result, now, events) {
   const kills = {};
   let room2 = a.garrisonSize;
   for (const e of result.soldiers) {
+    if (!a.soldierIds.includes(e.id)) continue;
     if (e.dead) dead.push(e.id);
     else if (e.wounded) injured.push(e.id);
     const k = Math.min(e.kills, room2);
@@ -1890,7 +1947,7 @@ function applyDefenseResult(s, a, result, now, events) {
     room2 -= k;
   }
   const hex2 = a.hex;
-  const survivors = a.soldierIds.filter((id) => !dead.includes(id));
+  const survivors = fighters(s, a).map((c) => c.id).filter((id) => !dead.includes(id));
   const fallen = new Set(dead);
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
@@ -2003,9 +2060,29 @@ function stepContested(s, now, events) {
   }
   return moved;
 }
+var footprintMemo = /* @__PURE__ */ new WeakMap();
+function cachedFootprint(s, events) {
+  let held = 0;
+  for (const st of s.eden.settlements) held += st.held.length + 1;
+  let soldiers = 0;
+  for (const c of s.colonists) if (c.soldier) soldiers++;
+  const memo = footprintMemo.get(events);
+  if (memo && memo.events === events.length && memo.held === held && memo.soldiers === soldiers && memo.foundries === s.aegis.foundriesDestroyed) {
+    return memo.value;
+  }
+  const value = footprintOf(s);
+  footprintMemo.set(events, {
+    events: events.length,
+    held,
+    soldiers,
+    foundries: s.aegis.foundriesDestroyed,
+    value
+  });
+  return value;
+}
 function stepAegis(s, now, events) {
   const a = s.aegis;
-  const footprint = footprintOf(s);
+  const footprint = cachedFootprint(s, events);
   const tier = nextTier(s, footprint, now);
   if (tier !== a.tier) {
     events.push({ type: "alert_changed", minute: now, from: a.tier, to: tier, footprint });
@@ -2038,27 +2115,31 @@ function stepAegis(s, now, events) {
         finish(s, atk);
         continue;
       }
-      const stationed = stationedAt(s, owner.id);
-      if (atk.choice === "defend" && stationed.length > 0) {
+      const defenders = fighters(s, atk).filter(
+        (c) => c.soldier.stationedAt === owner.id
+      );
+      if (atk.choice === "defend" && defenders.length > 0) {
         atk.status = "awaiting_battle";
         atk.contactAt = now;
-        atk.soldierIds = stationed.map((c) => c.id);
+        atk.soldierIds = defenders.map((c) => c.id);
         atk.garrisonSize = attackUnits(attackPods(atk.tier));
+        for (const c of defenders)
+          c.soldier.missionId = atk.id;
         events.push({ type: "mission_contact", minute: now, missionId: atk.id });
       } else {
         autoResolve(s, atk, now, events, "standard");
       }
     } else if (atk.status === "awaiting_battle") {
       if (atk.contactAt !== null && now >= atk.contactAt + DEFENSE_WAIT_MINUTES) {
-        autoResolve(s, atk, now, events, "cautious");
+        autoResolve(s, atk, now, events, "standard");
       }
     } else if (atk.status === "in_battle") {
       if (atk.openedAt === null) continue;
-      if (atk.pendingResult && now >= atk.openedAt + MIN_BATTLE_MINUTES) {
+      if (atk.pendingResult && now >= atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
         const result = atk.pendingResult;
         delete atk.pendingResult;
         if (applyDefenseResult(s, atk, result, now, events)) moved = true;
-      } else if (now >= atk.openedAt + BATTLE_MAX_MINUTES) {
+      } else if (now >= atk.openedAt + DEFENSE_OPEN_MAX_MINUTES) {
         autoResolve(s, atk, now, events, "cautious");
       }
     }
@@ -2314,7 +2395,7 @@ function flyShuttle(s, now, events) {
   const dead = /* @__PURE__ */ new Set();
   if (shotDown) {
     const rng = new Rng(seedFromString(`${s.seed}:run:${now}:crew`));
-    const online = isOnline(s.aegis, now);
+    const online = isHereNow(s.aegis, now);
     for (const id of [...plan.up, ...plan.down]) {
       const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
       if (online && death) dead.add(id);
@@ -2383,18 +2464,30 @@ function flyShuttle(s, now, events) {
   }
   return up.length > 0 || down.length > 0 || dead.size > 0;
 }
+function reseatHealed(s, now) {
+  const back = new Set(
+    s.colonists.filter(
+      (c) => c.injuredUntil !== void 0 && c.injuredUntil <= now && c.injuredUntil > now - STEP_MINUTES && c.roomId === null
+    ).map((c) => c.id)
+  );
+  if (back.size === 0) return false;
+  autoAssignColonists(s, back);
+  return true;
+}
 function rebuildShuttle(s, now, events) {
   const shuttle = s.eden.shuttle;
-  if (!shuttle.destroyed || s.resources.alloys < REBUILD_ALLOYS) return;
+  if (!shuttle.destroyed) return "not_grounded";
+  if (s.resources.alloys < REBUILD_ALLOYS) return "poor";
   s.resources.alloys -= REBUILD_ALLOYS;
   shuttle.destroyed = false;
   shuttle.readyAt = now + REBUILD_MINUTES;
   events.push({ type: "shuttle_rebuilt", minute: now, readyAt: shuttle.readyAt });
+  return "ok";
 }
 function stepEden(s, now, events, index) {
   const eden = s.eden;
-  rebuildShuttle(s, now, events);
-  if (eden.settlements.length === 0) return false;
+  const healed = reseatHealed(s, now);
+  if (eden.settlements.length === 0) return healed;
   const pops = settlementPops(s.colonists);
   let reveal = false;
   for (const settlement of eden.settlements) {
@@ -2426,7 +2519,7 @@ function stepEden(s, now, events, index) {
     if (fly) shuttle.flyAt = null;
   }
   const moved = fly ? flyShuttle(s, now, events) : false;
-  return moved;
+  return moved || healed;
 }
 
 // src/shared/missions/intel.ts
@@ -2936,7 +3029,8 @@ var EDEN_ACTION_TYPES = [
   "recall",
   "cancelShuttle",
   "runOrder",
-  "upgradeShuttle"
+  "upgradeShuttle",
+  "rebuildShuttle"
 ];
 var fail = (error) => ({ error });
 var ok = { ok: true };
@@ -3118,6 +3212,13 @@ function upgradeShuttle(s, a) {
   s.eden.shuttle.upgrades.push(def.id);
   return ok;
 }
+function rebuild(s) {
+  const events = [];
+  const done2 = rebuildShuttle(s, s.minute, events);
+  if (done2 === "not_grounded") return fail("colony.error.shuttle_not_grounded");
+  if (done2 === "poor") return fail("colony.error.cannot_afford");
+  return { ok: true, events };
+}
 function isEdenAction(a) {
   return EDEN_ACTION_TYPES.includes(a.type);
 }
@@ -3139,6 +3240,8 @@ function performEden(s, a) {
       return runOrder(s, a);
     case "upgradeShuttle":
       return upgradeShuttle(s, a);
+    case "rebuildShuttle":
+      return rebuild(s);
   }
 }
 
@@ -3303,8 +3406,12 @@ function standDown(s, a) {
   if (!c) return fail2("colony.error.unknown_colonist");
   if (!c.soldier?.active) return fail2("colony.error.soldier_not_enlisted");
   if (c.soldier.missionId !== null) return fail2("colony.error.mission_busy");
+  if (c.soldier.stationedAt && strikeAt(s, c.soldier.stationedAt)) {
+    return fail2("colony.error.station_strike");
+  }
   c.soldier.active = false;
   c.soldier.stationedAt = null;
+  delete c.soldier.arrivesAt;
   return ok2();
 }
 function targetError(s, kind, hexKeyValue) {
@@ -3507,26 +3614,47 @@ function station(s, a) {
   for (const c of named) {
     if (c.settlementId !== null) return fail3("colony.error.eden_away");
   }
-  for (const c of named) c.soldier.stationedAt = home.id;
+  if (strikeAt(s, home.id)) return fail3("colony.error.station_strike");
+  for (const c of named) {
+    const from = c.soldier?.stationedAt;
+    if (from && strikeAt(s, from)) return fail3("colony.error.station_strike");
+  }
+  for (const c of named) {
+    const rec = c.soldier;
+    if (rec.stationedAt === home.id) continue;
+    rec.stationedAt = home.id;
+    rec.arrivesAt = s.minute + STATION_ARRIVE_MINUTES;
+  }
   return ok3();
 }
 function relieve(s, a) {
   const named = soldiersNamed(s, a.soldierIds);
   if (typeof named === "string") return fail3(named);
-  for (const c of named) c.soldier.stationedAt = null;
+  for (const c of named) {
+    const from = c.soldier?.stationedAt;
+    if (from && strikeAt(s, from)) return fail3("colony.error.station_strike");
+  }
+  for (const c of named) {
+    const rec = c.soldier;
+    rec.stationedAt = null;
+    delete rec.arrivesAt;
+  }
   return ok3();
 }
 var attackNamed = (s, id) => typeof id === "string" ? s.aegis.attacks.find((x) => x.id === id) : void 0;
 function respond(s, a) {
   const atk = attackNamed(s, a.attackId);
   if (!atk) return fail3("colony.error.aegis_unknown_attack");
-  if (atk.status !== "warning" || atk.hex === null) return fail3("colony.error.aegis_not_warning");
+  const landed = atk.status === "awaiting_battle" && a.response === "auto";
+  if (atk.status !== "warning" && !landed || atk.hex === null) {
+    return fail3("colony.error.aegis_not_warning");
+  }
   const events = [];
   switch (a.response) {
     case "defend": {
       const at = parseHexKey(atk.hex);
       const owner = at ? ownerOf(s.eden, at.q, at.r) : void 0;
-      if (!owner || stationedAt(s, owner.id).length === 0) {
+      if (!owner || atk.soldierIds.length === 0) {
         return fail3("colony.error.aegis_no_garrison");
       }
       atk.choice = "defend";
@@ -3585,7 +3713,7 @@ function reportDefense(s, id, result) {
       kills: e.kills
     }))
   };
-  if (s.minute < atk.openedAt + MIN_BATTLE_MINUTES) {
+  if (s.minute < atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
     atk.pendingResult = clean;
     return ok3();
   }
@@ -3790,7 +3918,7 @@ function collectAll(s, minute) {
 function perform(s, action, minute) {
   if (isEdenAction(action)) {
     const r = performEden(s, action);
-    return "error" in r ? fail4(r.error) : done();
+    return "error" in r ? fail4(r.error) : done(r.events);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);
@@ -3916,7 +4044,8 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "relieve",
   "respond",
   "runOrder",
-  "upgradeShuttle"
+  "upgradeShuttle",
+  "rebuildShuttle"
 ]);
 var MAX_IDS = 100;
 var MAX_ORDER = 8;
@@ -4081,7 +4210,7 @@ function defenseBattleSpec(state, attackId) {
 }
 function defenseOdds(state, a) {
   if (a.hex === null) return null;
-  const strength = hexGarrison(state, a.hex, state.minute).total;
+  const strength = a.garrison !== void 0 && a.garrison > 0 ? a.garrison : hexGarrison(state, a.hex, state.minute).total;
   const force = attackStrength(state, a);
   const odds = missionOdds({
     strength,

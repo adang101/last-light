@@ -8,6 +8,7 @@ import {
   STOCKPILE_CAP,
 } from '../../data/eden/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
+import { getTerrainDef } from '../../data/eden/terrain';
 import { t } from '../../i18n';
 import { SKILL_IDS, isCrew } from '../../shared/colony';
 import type { Colonist, ColonyState, Settlement, SkillId } from '../../shared/colony';
@@ -161,7 +162,7 @@ function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number):
     out.push({
       kind: 'kv',
       text: t(def.nameKey),
-      value: at ? t('ui.eden.hex.coords', { q: at.q, r: at.r }) : '',
+      value: at ? t(getTerrainDef(at.terrain).nameKey) : '',
     });
     const done = Math.min(1, Math.max(0, 1 - s.job.remaining / def.minutes));
     out.push({ kind: 'bar', text: '', frac: done });

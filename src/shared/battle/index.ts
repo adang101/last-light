@@ -45,8 +45,13 @@ export { getVisibleTiles, getVisibleEnemies, getShootTargets, isTileVisible } fr
 export {
   createSoldier,
   createEnemy,
+  createTurret,
+  isTurret,
+  TURRET_DEF_ID,
+  TURRET_HP,
   getUnit,
   activeSoldiers,
+  activeRoster,
   isOnBoard,
   livingEnemies,
   unitAt,
@@ -75,3 +80,5 @@ export {
 export type { ObjectivePhase } from './objective';
 export { describeEvent, unitLabel } from './describe';
 export { validateMap } from './mapcheck';
+export { defenseFortify } from './fortify';
+export type { FortifySpec } from './fortify';

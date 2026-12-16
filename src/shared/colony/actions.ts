@@ -270,7 +270,7 @@ function collectAll(s: ColonyState, minute: number): Outcome {
 function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
   if (isEdenAction(action)) {
     const r = performEden(s, action);
-    return 'error' in r ? fail(r.error) : done();
+    return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);

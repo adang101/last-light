@@ -13,11 +13,16 @@ import {
   CONTESTED_HOLD_FACTOR,
   CONTESTED_MINUTES,
   DEFENSE_INTEL,
+  DEFENSE_MIN_BASE,
+  DEFENSE_MIN_MAX,
+  DEFENSE_MIN_PER_UNIT,
+  DEFENSE_OPEN_MAX_MINUTES,
   DEFENSE_WAIT_MINUTES,
   DEFENSE_XP,
   SENSOR_MAST_WARNING_MINUTES,
   WARNING_MINUTES,
   ATTACK_FORCE,
+  ATTACK_FORCE_SCALE,
 } from '../../data/aegis/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { garrisonValue } from '../../data/missions/garrison';
@@ -25,12 +30,18 @@ import type { Pod } from '../../data/missions/garrison';
 import {
   AUTO_RESOLVE_DEATHS,
   AUTO_XP_FACTOR,
-  BATTLE_MAX_MINUTES,
-  MIN_BATTLE_MINUTES,
+  CHANCE_MAX,
   WOUND_RECOVERY_MINUTES,
 } from '../../data/missions/balance';
 import { autoAssignColonists } from '../colony/autoassign';
-import type { Attack, BattleResult, ColonyEvent, ColonyState, Doctrine } from '../colony/types';
+import type {
+  Attack,
+  BattleResult,
+  Colonist,
+  ColonyEvent,
+  ColonyState,
+  Doctrine,
+} from '../colony/types';
 import { hexKey, parseHexKey } from '../eden/hex';
 import { edenIndex, heldKeys, ownerOf, settlementKey } from '../eden/rules';
 import { missionOdds, rollMission } from '../missions/autoresolve';
@@ -39,7 +50,7 @@ import { Rng, seedFromString } from '../rng';
 import { extraAttacksFor, footprintOf, nextTier, pressureFor, tierCap } from './footprint';
 import { isOnline } from './online';
 import { cadenceOf, scheduleAfter } from './schedule';
-import { hexGarrison, localPressure, stationedAt, weakestHexes } from './garrison';
+import { defendersAt, hexGarrison, localPressure, weakestHexes } from './garrison';
 
 const DAY = 1440;
 
@@ -58,6 +69,14 @@ export function attackPods(tier: number): Pod[] {
 export const attackUnits = (pods: readonly Pod[]): number =>
   pods.reduce((n, pod) => n + pod.length, 0);
 
+/** The least a hand-played defense of `units` enemy units can take: 5 minutes and 2 more per unit, at most 20. */
+export const defenseMinMinutes = (units: number): number =>
+  Math.min(DEFENSE_MIN_MAX, DEFENSE_MIN_BASE + DEFENSE_MIN_PER_UNIT * Math.max(0, units));
+
+/** Every soldier committed to an attack that has landed or is about to (so two attacks never share a defender). */
+const committed = (s: ColonyState, except?: Attack): Set<string> =>
+  new Set(s.aegis.attacks.flatMap((x) => (x === except ? [] : x.soldierIds)));
+
 /** The warning lead time: 30 minutes, plus 20 while a Sensor Mast stands on held land. */
 export function warningMinutes(s: Pick<ColonyState, 'eden'>): number {
   const held = heldKeys(s.eden);
@@ -75,7 +94,7 @@ export function attackStrength(
   s: Pick<ColonyState, 'eden'>,
   a: Pick<Attack, 'tier' | 'hex'>,
 ): number {
-  const base = garrisonValue(attackPods(a.tier));
+  const base = Math.round(garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE);
   return a.hex === null ? base : Math.round(base * localPressure(s, a.hex));
 }
 
@@ -88,6 +107,12 @@ function startWarning(s: ColonyState, a: Attack, now: number, events: ColonyEven
   a.hex = target.hex;
   a.status = 'warning';
   a.landAt = now + warningMinutes(s);
+  // The garrison as it stands now is what Auto (and the odds on the strip) will use; stationing is closed until the
+  // strike is over, so nobody can be moved in for the fight. Each soldier defends one strike at a time.
+  const owner = ownerOf(s.eden, ...hexPair(target.hex));
+  const defenders = owner ? defendersAt(s, owner.id, now, committed(s, a)) : [];
+  a.soldierIds = defenders.map((c) => c.id);
+  a.garrison = hexGarrison(s, target.hex, now, undefined, defenders).total;
   events.push({
     type: 'counterattack_warning',
     minute: now,
@@ -110,6 +135,7 @@ function newAttack(s: ColonyState, tier: number, now: number): Attack {
     landAt: now,
     choice: 'none',
     soldierIds: [],
+    garrison: 0,
     garrisonSize: attackUnits(attackPods(tier)),
     battleSeed: seedFromString(`${s.seed}:${id}`),
     contactAt: null,
@@ -137,7 +163,12 @@ function contest(s: ColonyState, hex: string, force: number): void {
   if (h) h.contested = { left: CONTESTED_MINUTES, force };
 }
 
+/** The attack is over: its defenders are free again and it leaves the list. */
 function finish(s: ColonyState, a: Attack): void {
+  for (const id of a.soldierIds) {
+    const rec = s.colonists.find((c) => c.id === id)?.soldier;
+    if (rec && rec.missionId === a.id) rec.missionId = null;
+  }
   s.aegis.attacks = s.aegis.attacks.filter((x) => x.id !== a.id);
 }
 
@@ -159,9 +190,30 @@ function applyToSoldiers(
   }
 }
 
+/** The soldiers of an attack who can still fight: on the roster, still at the post, and not away on a mission. */
+function fighters(s: ColonyState, a: Attack): Colonist[] {
+  const out: Colonist[] = [];
+  for (const id of a.soldierIds) {
+    const c = s.colonists.find((x) => x.id === id);
+    const rec = c?.soldier;
+    if (!c || !rec?.active) continue;
+    if (rec.missionId !== null && rec.missionId !== a.id) continue;
+    out.push(c);
+  }
+  return out;
+}
+
+/** The garrison strength Auto fights with: as it stood when the warning began (an older save: as it stands). */
+const garrisonFor = (s: ColonyState, a: Attack, now: number): number =>
+  a.garrison !== undefined && a.garrison > 0
+    ? a.garrison
+    : hexGarrison(s, a.hex as string, now).total;
+
 /**
  * The garrison fights the force on its own: strength against strength through the mission formula (the Alert's
- * penalty applies, the defender's ground counts as Partial intel), seeded by the attack. Never kills.
+ * penalty applies, the defender's ground counts as Partial intel), seeded by the attack. Never kills. Only the
+ * defenders named at the warning are rolled for wounds and paid XP, and the XP shrinks with how one-sided the
+ * fight was (none at the odds cap), so idling in a garrison is not a way to level up.
  */
 function autoResolve(
   s: ColonyState,
@@ -171,7 +223,7 @@ function autoResolve(
   doctrine: Doctrine,
 ): void {
   const hex = a.hex as string;
-  const strength = hexGarrison(s, hex, now).total;
+  const strength = garrisonFor(s, a, now);
   const force = attackStrength(s, a);
   const odds = missionOdds({
     strength,
@@ -180,14 +232,11 @@ function autoResolve(
     doctrine,
     alertTier: a.tier,
   });
-  const owner = ownerOf(s.eden, ...hexPair(hex));
-  const squad = owner
-    ? stationedAt(s, owner.id).map((c) => ({
-        id: c.id,
-        armorMark: (c.soldier as NonNullable<typeof c.soldier>).armorMark,
-        classId: (c.soldier as NonNullable<typeof c.soldier>).classId,
-      }))
-    : [];
+  const squad = fighters(s, a).map((c) => ({
+    id: c.id,
+    armorMark: (c.soldier as NonNullable<typeof c.soldier>).armorMark,
+    classId: (c.soldier as NonNullable<typeof c.soldier>).classId,
+  }));
   const roll = rollMission(
     odds,
     squad,
@@ -196,11 +245,13 @@ function autoResolve(
     AUTO_RESOLVE_DEATHS,
   );
   const held = roll.outcome !== 'failure';
+  const ratio = strength > 0 ? Math.min(1, force / strength) : 1;
+  const xp = odds.chance >= CHANCE_MAX ? 0 : Math.floor(DEFENSE_XP * AUTO_XP_FACTOR * ratio);
   applyToSoldiers(
     s,
     squad.map((f) => f.id),
     roll.injured,
-    () => Math.floor(DEFENSE_XP * AUTO_XP_FACTOR),
+    () => xp,
     now,
   );
   if (!held) contest(s, hex, force);
@@ -218,10 +269,19 @@ function autoResolve(
   finish(s, a);
 }
 
-/** The player left the hex to the Aegis: the garrison pulls back, nobody is hurt, the hex is Contested. */
+/**
+ * The player left the hex to the Aegis: the garrison pulls back, nobody is hurt, the hex is Contested. A garrison
+ * that is already as strong as the force is not pulled back (it holds the hex as Auto), so Leave is never better
+ * than Auto for a strong hex.
+ */
 export function leaveHex(s: ColonyState, a: Attack, now: number, events: ColonyEvent[]): void {
   const hex = a.hex as string;
-  contest(s, hex, attackStrength(s, a));
+  const force = attackStrength(s, a);
+  if (garrisonFor(s, a, now) >= force) {
+    autoResolve(s, a, now, events, 'standard');
+    return;
+  }
+  contest(s, hex, force);
   events.push({
     type: 'counterattack_resolved',
     minute: now,
@@ -257,6 +317,7 @@ export function applyDefenseResult(
   const kills: Record<string, number> = {};
   let room = a.garrisonSize;
   for (const e of result.soldiers) {
+    if (!a.soldierIds.includes(e.id)) continue; // only the defenders who fought can be hurt, killed or paid
     if (e.dead) dead.push(e.id);
     else if (e.wounded) injured.push(e.id);
     const k = Math.min(e.kills, room);
@@ -264,7 +325,9 @@ export function applyDefenseResult(
     room -= k;
   }
   const hex = a.hex as string;
-  const survivors = a.soldierIds.filter((id) => !dead.includes(id));
+  const survivors = fighters(s, a)
+    .map((c) => c.id)
+    .filter((id) => !dead.includes(id));
   const fallen = new Set(dead);
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
@@ -386,10 +449,46 @@ function stepContested(s: ColonyState, now: number, events: ColonyEvent[]): bool
 
 // ---- the step ----------------------------------------------------------------------------------------------------
 
+/**
+ * Footprint is recomputed only when something that moves it could have happened since the last minute of this run:
+ * an event was emitted (land taken or lost, a node captured, a soldier killed, a settlement razed) or the held land
+ * or the destroyed Foundries changed size. A run's events array is its own, so a split run starts fresh.
+ */
+const footprintMemo = new WeakMap<
+  ColonyEvent[],
+  { events: number; held: number; soldiers: number; foundries: number; value: number }
+>();
+
+function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
+  let held = 0;
+  for (const st of s.eden.settlements) held += st.held.length + 1;
+  let soldiers = 0;
+  for (const c of s.colonists) if (c.soldier) soldiers++;
+  const memo = footprintMemo.get(events);
+  if (
+    memo &&
+    memo.events === events.length &&
+    memo.held === held &&
+    memo.soldiers === soldiers &&
+    memo.foundries === s.aegis.foundriesDestroyed
+  ) {
+    return memo.value;
+  }
+  const value = footprintOf(s);
+  footprintMemo.set(events, {
+    events: events.length,
+    held,
+    soldiers,
+    foundries: s.aegis.foundriesDestroyed,
+    value,
+  });
+  return value;
+}
+
 /** Run the Aegis's step for the minute `now`. Returns true when the number of colonists aboard changed. */
 export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
   const a = s.aegis;
-  const footprint = footprintOf(s);
+  const footprint = cachedFootprint(s, events);
 
   // The Alert follows Footprint: up at once, down one tier per two days. A new tier brings a new cadence.
   const tier = nextTier(s, footprint, now);
@@ -428,28 +527,33 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
         finish(s, atk); // the hex is no longer held: nothing to attack
         continue;
       }
-      const stationed = stationedAt(s, owner.id);
-      if (atk.choice === 'defend' && stationed.length > 0) {
+      const defenders = fighters(s, atk).filter(
+        (c) => (c.soldier as NonNullable<Colonist['soldier']>).stationedAt === owner.id,
+      );
+      if (atk.choice === 'defend' && defenders.length > 0) {
         atk.status = 'awaiting_battle';
         atk.contactAt = now;
-        atk.soldierIds = stationed.map((c) => c.id);
+        atk.soldierIds = defenders.map((c) => c.id);
         atk.garrisonSize = attackUnits(attackPods(atk.tier));
+        // The defenders are committed: no other tab can send them anywhere until the fight is over.
+        for (const c of defenders)
+          (c.soldier as NonNullable<Colonist['soldier']>).missionId = atk.id;
         events.push({ type: 'mission_contact', minute: now, missionId: atk.id });
       } else {
         autoResolve(s, atk, now, events, 'standard'); // unanswered: the garrison holds on its own
       }
     } else if (atk.status === 'awaiting_battle') {
       if (atk.contactAt !== null && now >= atk.contactAt + DEFENSE_WAIT_MINUTES) {
-        autoResolve(s, atk, now, events, 'cautious'); // nobody opened the battle: Cautious, no deaths
+        autoResolve(s, atk, now, events, 'standard'); // nobody opened the battle: as if never answered, no deaths
       }
     } else if (atk.status === 'in_battle') {
       if (atk.openedAt === null) continue;
-      if (atk.pendingResult && now >= atk.openedAt + MIN_BATTLE_MINUTES) {
+      if (atk.pendingResult && now >= atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
         const result = atk.pendingResult;
         delete atk.pendingResult;
         if (applyDefenseResult(s, atk, result, now, events)) moved = true;
-      } else if (now >= atk.openedAt + BATTLE_MAX_MINUTES) {
-        autoResolve(s, atk, now, events, 'cautious');
+      } else if (now >= atk.openedAt + DEFENSE_OPEN_MAX_MINUTES) {
+        autoResolve(s, atk, now, events, 'cautious'); // opened and abandoned: Cautious, no deaths
       }
     }
   }

@@ -339,7 +339,7 @@ describe('places in words (#14)', () => {
     expect(placeLabel(s, relay)).toBe('Power relay, 3 hexes E of Landfall Base');
     const flats = target(s, -2, 0, 'flats');
     expect(placeLabel(s, flats)).toBe('Flats, 2 hexes W of Landfall Base');
-    expect(placeLabel(s, '0,0')).toMatch(/ at Landfall Base$/);
+    expect(placeLabel(s, '0,0')).toBe('Landfall Base');
     expect(placeLabel(s, 'nope')).toBe('?');
     expect(placeLabel(s, relay)).not.toMatch(/\d,\s?-?\d/);
   });

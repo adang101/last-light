@@ -74,6 +74,57 @@ export function createSoldier(member: SquadMember, pos: Pos): BattleUnit {
   };
 }
 
+/** The static defense a Turret Nest puts on the squad's side: HP, aim and weapon of a rifle-class gun, no moves. */
+export const TURRET_DEF_ID = 'turret';
+export const TURRET_HP = 6;
+
+/**
+ * A Turret Nest in a defense battle: a player-team unit that never moves or takes orders, always on Overwatch
+ * (re-armed every player phase), and is not a soldier (no class, not in the result, not needed to avoid defeat).
+ */
+export function createTurret(id: string, pos: Pos): BattleUnit {
+  const stats = CLASS_STATS.rifleman;
+  if (!stats) throw new Error('turret needs the rifleman stats');
+  const weapon = weaponOf(stats.defaultWeaponId);
+  return {
+    id,
+    team: 'player',
+    defId: TURRET_DEF_ID,
+    classId: null,
+    nameKey: 'battle.unit.turret',
+    callsign: null,
+    pos: { ...pos },
+    status: 'active',
+    hp: TURRET_HP,
+    maxHp: TURRET_HP,
+    shield: 0,
+    maxShield: 0,
+    armor: 0,
+    aim: stats.aim,
+    defense: SOLDIER_BASE_DEFENSE,
+    mobility: 0,
+    will: 100,
+    crit: stats.crit,
+    weapon,
+    ammo: null,
+    maxAmmo: null,
+    ap: 0,
+    hunkered: false,
+    overwatch: true,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits: 0,
+    podId: null,
+    fleeing: false,
+  };
+}
+
+export const isTurret = (u: Pick<BattleUnit, 'defId' | 'team'>): boolean =>
+  u.team === 'player' && u.defId === TURRET_DEF_ID;
+
 export function createEnemy(id: string, defId: string, pos: Pos, podId: string): BattleUnit {
   const def = ENEMIES.find((e) => e.id === defId);
   const stats = ENEMY_STATS[defId];
@@ -137,9 +188,14 @@ export function isOnBoard(u: BattleUnit): boolean {
   return u.status === 'active' || u.status === 'downed';
 }
 
-/** Soldiers that can act (not downed, not dead). */
+/** The squad's units that stand and see (not downed, not dead): soldiers and static turrets. */
 export function activeSoldiers(state: BattleState): BattleUnit[] {
   return state.units.filter((u) => u.team === 'player' && u.status === 'active');
+}
+
+/** Soldiers that can act: the squad without its turrets (the battle is lost when none is left). */
+export function activeRoster(state: BattleState): BattleUnit[] {
+  return activeSoldiers(state).filter((u) => !isTurret(u));
 }
 
 export function livingEnemies(state: BattleState): BattleUnit[] {

@@ -30,6 +30,7 @@ import {
   settlementPops,
 } from '../../src/shared/eden/rules';
 import { Rng } from '../../src/shared/rng';
+import { weakestHexes } from '../../src/shared/aegis';
 
 /** Colonists the player sends down on the first visit (four crews). */
 export const FIRST_LANDING = 8;
@@ -170,6 +171,21 @@ function parseKey(key: string): { q: number; r: number } {
   return { q, r };
 }
 
+/** Walls and Turret Nests the sensible player raises for every other build once its first Farm and Mine stand. */
+const FORTIFY_PER_BUILD = 2;
+
+/** Knobs for the scripted player (the default is the sensible first-timer the tips describe). */
+export interface LandfallOptions {
+  /** Station two soldiers and answer strikes with Auto (default true; false is the idle player who never answers). */
+  garrison?: boolean;
+  /** Spend every few builds on a Wall or Turret Nest where the Aegis would hit first (default true). */
+  fortify?: boolean;
+  /** Called at every visit, with the state before the player acts (for measuring). */
+  onSession?: (s: ColonyState, minute: number) => void;
+  /** Called with each strike in its warning, just before the Auto answer. */
+  onWarning?: (s: ColonyState, a: ColonyState['aegis']['attacks'][number], minute: number) => void;
+}
+
 /** Soldiers the player keeps at the Landfall Base (M3d: the tips teach garrisoning before the first strike). */
 export const GARRISON_SOLDIERS = 2;
 
@@ -177,7 +193,15 @@ export const GARRISON_SOLDIERS = 2;
  * The Aegis answers: once the base has a crew, enlist a couple of idle hands as soldiers and station them there, and
  * answer any warning with Auto (the Defend, Auto and Leave strip). Uses only the public colony API.
  */
-function garrison(s: ColonyState, id: string, minute: number, log: PlayerLog): ColonyState {
+function garrison(
+  s: ColonyState,
+  id: string,
+  minute: number,
+  log: PlayerLog,
+  on: LandfallOptions,
+): ColonyState {
+  on.onSession?.(s, minute);
+  if (on.garrison === false) return s; // the idle player: nobody stationed, no strike ever answered
   const landed = settlementPops(s.colonists).get(id) ?? 0;
   if (landed >= 4) {
     const posted = s.colonists.filter((c) => c.soldier?.active && c.soldier.stationedAt === id);
@@ -198,6 +222,7 @@ function garrison(s: ColonyState, id: string, minute: number, log: PlayerLog): C
   }
   for (const a of s.aegis.attacks) {
     if (a.status === 'warning') {
+      on.onWarning?.(s, a, minute);
       s = act(s, { type: 'respond', attackId: a.id, response: 'auto' }, minute, log);
     }
   }
@@ -213,6 +238,7 @@ export function landfallEdenSession(
   minute: number,
   log: PlayerLog,
   built: LandfallRun['built'],
+  on: LandfallOptions = {},
 ): ColonyState {
   let s = state;
   if (s.eden.settlements.length === 0) {
@@ -245,7 +271,7 @@ export function landfallEdenSession(
     }
   }
 
-  s = garrison(s, base.id, minute, log);
+  s = garrison(s, base.id, minute, log, on);
 
   // Build: one job at a time, and nothing the crew could not staff.
   if (base.job || landed < 1) return s;
@@ -262,6 +288,36 @@ export function landfallEdenSession(
   else if (canCrew && mines === 0) want = pick('mine');
   else if (canCrew)
     want = (farms <= mines ? pick('farm') : undefined) ?? pick('mine') ?? pick('farm');
+  // Fortify: every few builds, a Wall (or, now and then, a crewed Turret Nest) on the hex the Aegis would hit first.
+  if (on.fortify !== false && on.garrison !== false) {
+    const standing = countOf(s, 'wall') + countOf(s, 'turret_nest');
+    if (
+      built.length >= 6 &&
+      farms > 0 &&
+      mines > 0 &&
+      standing <
+        Math.floor(
+          built.filter((b) => b.improvement !== 'wall' && b.improvement !== 'turret_nest').length *
+            FORTIFY_PER_BUILD,
+        )
+    ) {
+      for (const w of weakestHexes(s)) {
+        const turret = standing % 3 === 2 && s.resources.alloys >= 150;
+        const pickIt = all.find(
+          (o) => o.hex === w.hex && o.id === (turret ? 'turret_nest' : 'wall'),
+        );
+        if (pickIt && getImprovementDef(pickIt.id).cost <= s.resources.alloys) {
+          want = pickIt;
+          break;
+        }
+      }
+      // Nothing weak is free to wall: claim the next edge hex with a Wall instead of a Road.
+      if (!want || (want.id !== 'wall' && want.id !== 'turret_nest')) {
+        const edge = all.find((o) => o.id === 'wall' && o.edge);
+        if (edge && getImprovementDef('wall').cost <= s.resources.alloys) want = edge;
+      }
+    }
+  }
   // Not enough hands (or nothing suited): a Road on the edge costs 20 and still claims a hex.
   // The wallet is thin after a lost shuttle (300 Alloys): a Road still claims a hex while the Alloys come back.
   if (want && getImprovementDef(want.id).cost > s.resources.alloys) want = undefined;
@@ -288,7 +344,7 @@ export function landfallEdenSession(
 export function runLandfall(
   seed: number,
   days: number,
-  opts: { startMinute?: number } = {},
+  opts: { startMinute?: number } & LandfallOptions = {},
 ): LandfallRun {
   const startMinute = opts.startMinute ?? 0;
   const start = createColony(seed, startMinute);
@@ -324,7 +380,7 @@ export function runLandfall(
       }
       // The tip: collect the trays, pay for Eden first (a new shuttle can cost 300 Alloys), then the ship's chores.
       s = act(s, { type: 'collectAll' }, minute, log);
-      s = landfallEdenSession(s, minute, log, built);
+      s = landfallEdenSession(s, minute, log, built, opts);
       s = newPlayerSession(s, minute, log, rng);
       advance(s.minute);
       heldAfter.push(home(s)?.held.length ?? 0);

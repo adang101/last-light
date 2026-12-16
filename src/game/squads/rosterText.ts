@@ -45,10 +45,12 @@ export function rowText(row: SoldierRow): RowText {
   } else if (row.status === 'wounded') {
     status = t('ui.squads.status_wounded', { time: spanText(row.woundMinutes) });
     tone = 'warn';
+  } else if (row.station) {
+    status = t('ui.squads.status_station', { settlement: row.station });
   } else {
     status = t('ui.squads.status_ready');
   }
-  if (row.station) {
+  if (row.station && (row.status === 'wounded' || row.status === 'on_mission')) {
     status += ` ${t('ui.squads.status_station', { settlement: row.station })}`;
   }
   return {

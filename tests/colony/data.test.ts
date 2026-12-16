@@ -71,6 +71,8 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.aegis_not_warning': true,
   'colony.error.aegis_no_garrison': true,
   'colony.error.station_bad_soldier': true,
+  'colony.error.station_strike': true,
+  'colony.error.shuttle_not_grounded': true,
   'colony.error.shuttle_bad_order': true,
   'colony.error.shuttle_upgrade_owned': true,
   'colony.error.shuttle_upgrade_locked': true,

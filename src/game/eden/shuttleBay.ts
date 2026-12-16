@@ -9,6 +9,7 @@ import type { ColonyState } from '../../shared/colony';
 import type { Row } from '../colony/colonyText';
 import { spanText } from '../squads/squadText';
 import { edenKeys } from './art';
+import { orderOptions } from './shuttleStrip';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -44,8 +45,32 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       }),
     });
   }
-  rows.push({ kind: 'head', text: t('ui.eden.bay.upgrades') });
   const actions: SheetAction[] = [];
+  if (shuttle.destroyed) {
+    const action = { type: 'rebuildShuttle' as const };
+    actions.push({
+      id: 'rebuild',
+      labelKey: 'ui.eden.bay.rebuild_button',
+      vars: { alloys: REBUILD_ALLOYS },
+      primary: true,
+      ...availability(state, action, minute),
+      command: { kind: 'dispatch', action },
+    });
+  }
+  const carries = shuttle.up.length + shuttle.down.length > 0;
+  rows.push({ kind: 'head', text: t('ui.eden.bay.orders') });
+  for (const o of orderOptions(state, shuttle.nextRun, carries)) {
+    rows.push({ kind: 'kv', text: o.name, value: o.selected ? t('ui.eden.bay.chosen') : o.detail });
+    if (o.selected || !o.enabled) continue;
+    const action = { type: 'runOrder' as const, order: o.id };
+    actions.push({
+      id: `order_${o.id}`,
+      labelKey: `ui.eden.order.${o.id}`,
+      ...availability(state, action, minute),
+      command: { kind: 'dispatch', action },
+    });
+  }
+  rows.push({ kind: 'head', text: t('ui.eden.bay.upgrades') });
   for (const u of SHUTTLE_UPGRADES) {
     const owned = shuttle.upgrades.includes(u.id);
     const lock = owned ? null : upgradeLock(u.id);

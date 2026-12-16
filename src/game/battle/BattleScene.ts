@@ -17,6 +17,7 @@ import {
   interactPoi,
   evacZone,
   isOnBoard,
+  isTurret,
   objectivePhase,
   previewShot,
   findPath,
@@ -77,6 +78,7 @@ import {
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
+import { defenseMinMinutes } from '../../shared/aegis';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, type Rotation } from './iso';
 
@@ -607,7 +609,7 @@ export class BattleScene extends Phaser.Scene {
 
   private selected(): BattleUnit | null {
     const u = this.selectedId ? getUnit(this.state, this.selectedId) : undefined;
-    return u && u.team === 'player' && u.status === 'active' ? u : null;
+    return u && u.team === 'player' && u.status === 'active' && !isTurret(u) ? u : null;
   }
 
   private selectedOptions(): ActionOption[] | null {
@@ -626,14 +628,18 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private selectFirst(): void {
-    const soldiers = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    const soldiers = this.state.units.filter(
+      (u) => u.team === 'player' && u.status === 'active' && !isTurret(u),
+    );
     const first = soldiers.find((u) => u.ap > 0) ?? soldiers[0];
     if (first) this.select(first.id);
   }
 
   private selectNext(): void {
     if (this.busy || this.state.phase !== 'player') return;
-    const soldiers = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    const soldiers = this.state.units.filter(
+      (u) => u.team === 'player' && u.status === 'active' && !isTurret(u),
+    );
     if (soldiers.length === 0) return;
     const withAp = soldiers.filter((u) => u.ap > 0);
     const pool = withAp.length > 0 ? withAp : soldiers;
@@ -831,12 +837,13 @@ export class BattleScene extends Phaser.Scene {
     const now = mission.now();
     const debrief = debriefOf(mission.colony, context.spec, result, this.state, context.names, now);
     const defense = context.spec.kind === 'defense';
-    const openedAt = (
-      defense
-        ? mission.colony.aegis.attacks.find((a) => a.id === context.missionId)
-        : mission.colony.missions.find((m) => m.id === context.missionId)
-    )?.openedAt;
-    const wait = openedAt == null ? 0 : Math.max(0, openedAt + MIN_BATTLE_MINUTES - now);
+    const attack = defense
+      ? mission.colony.aegis.attacks.find((a) => a.id === context.missionId)
+      : undefined;
+    const openedAt = (attack ?? mission.colony.missions.find((m) => m.id === context.missionId))
+      ?.openedAt;
+    const floorMinutes = attack ? defenseMinMinutes(attack.garrisonSize) : MIN_BATTLE_MINUTES;
+    const wait = openedAt == null ? 0 : Math.max(0, openedAt + floorMinutes - now);
     if (!this.reported) {
       this.reported = true;
       // A battle that ran past the cap has been fought for the squad already: its result would not apply.
@@ -904,7 +911,7 @@ export class BattleScene extends Phaser.Scene {
 
   private showResult(): void {
     const s = this.state;
-    const soldiers = s.units.filter((u) => u.team === 'player');
+    const soldiers = s.units.filter((u) => u.team === 'player' && !isTurret(u));
     const enemies = s.units.filter((u) => u.team === 'enemy');
     // Standing or evacuated; a downed soldier left behind is lost.
     const survivors = soldiers.filter(

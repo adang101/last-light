@@ -234,7 +234,8 @@ export function crewedHexes(
     const need = getImprovementDef(kind).crew ?? 0;
     if (need <= 0) continue;
     for (const key of settlement.held) {
-      if (index.get(key)?.improvement !== kind) continue;
+      const h = index.get(key);
+      if (h?.improvement !== kind || h.contested !== undefined) continue; // a Contested hex has no crew
       if (free < need) break;
       free -= need;
       crewed.add(key);
@@ -263,7 +264,7 @@ export function crewSummary(
 
 /**
  * Per-hour yield of a settlement: its centre (terrain only) while at least one colonist lives there, plus every
- * crewed hex. Unimproved and uncrewed hexes make nothing.
+ * crewed hex. Unimproved and uncrewed hexes make nothing, and neither does a Contested one.
  */
 export function settlementYield(
   index: HexIndex,
@@ -274,7 +275,7 @@ export function settlementYield(
   if (pop < 1) return { ...ZERO };
   const total: Yield = { ...ZERO };
   const centre = index.get(settlementKey(settlement));
-  if (centre) {
+  if (centre && centre.contested === undefined) {
     const y = terrainYield(centre);
     total.rations += y.rations;
     total.alloys += y.alloys;
@@ -282,7 +283,7 @@ export function settlementYield(
   }
   for (const key of crewed) {
     const h = index.get(key);
-    if (!h) continue;
+    if (!h || h.contested !== undefined) continue; // nothing is made on a Contested hex
     const y = hexYield(h);
     total.rations += y.rations;
     total.alloys += y.alloys;

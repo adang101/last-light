@@ -33,6 +33,7 @@ import { isAboard } from '../colony/colonists';
 import { departureFor } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
+import { strikeAt } from '../aegis/garrison';
 
 export type MissionAction = Extract<
   ColonyAction,
@@ -107,8 +108,13 @@ function standDown(
   if (!c) return fail('colony.error.unknown_colonist');
   if (!c.soldier?.active) return fail('colony.error.soldier_not_enlisted');
   if (c.soldier.missionId !== null) return fail('colony.error.mission_busy');
+  // A garrison is fixed from the warning of a strike until it is over.
+  if (c.soldier.stationedAt && strikeAt(s, c.soldier.stationedAt)) {
+    return fail('colony.error.station_strike');
+  }
   c.soldier.active = false; // rank and XP are kept for a later return
   c.soldier.stationedAt = null; // and the garrison it stood in is left
+  delete c.soldier.arrivesAt;
   return ok();
 }
 

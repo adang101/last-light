@@ -453,7 +453,11 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
             .join(', ') || t('colony.event.shuttle_empty'),
       });
     case 'alert_changed':
-      return t('colony.event.alert_changed', { tier: e.to, value: e.footprint });
+      return t('colony.event.alert_changed', {
+        tierName: t(`aegis.tier.${e.to}`),
+        tier: e.to,
+        value: e.footprint,
+      });
     case 'counterattack_warning':
       return t('colony.event.counterattack_warning', {
         place: placeLabel(state, e.hex),

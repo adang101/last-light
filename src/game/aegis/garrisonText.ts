@@ -3,7 +3,11 @@
  * Turret Nest), what a Contested hex is counting down to, the strike inbound on it, and the soldiers the Garrison
  * picker offers. The strengths come from the rules (`hexGarrison`, `localPressure`, `weakestHexes`).
  */
-import { CONTESTED_HOLD_FACTOR, STATION_RADIUS } from '../../data/aegis/balance';
+import {
+  CONTESTED_HOLD_FACTOR,
+  STATION_FULL_RADIUS,
+  STATION_HALF_RADIUS,
+} from '../../data/aegis/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import type { ColonyState, Colonist, Settlement } from '../../shared/colony';
@@ -46,8 +50,15 @@ export function garrisonRows(state: ColonyState, key: string, minute: number): R
     text: t('ui.aegis.garrison.soldiers', { count: stationed.length }),
     value: String(g.soldiers),
   });
-  if (stationed.length > 0 && hexDistance(owner, at) > STATION_RADIUS) {
-    rows.push({ kind: 'dim', text: t('ui.aegis.garrison.far', { radius: STATION_RADIUS }) });
+  const away = hexDistance(owner, at);
+  if (stationed.length > 0 && away > STATION_FULL_RADIUS) {
+    rows.push({
+      kind: 'dim',
+      text:
+        away <= STATION_HALF_RADIUS
+          ? t('ui.aegis.garrison.far', { radius: STATION_FULL_RADIUS })
+          : t('ui.aegis.garrison.beyond', { radius: STATION_HALF_RADIUS }),
+    });
   }
   const h = edenIndex(state.eden).get(key);
   if (h?.improvement !== undefined) {
@@ -215,13 +226,17 @@ export function stationedRows(
   return soldiers.map((c): Row => {
     const rec = c.soldier!;
     const wound = isWounded(rec, minute) ? rec.woundedUntil - minute : 0;
+    const walking =
+      rec.arrivesAt !== undefined && rec.arrivesAt > minute ? rec.arrivesAt - minute : 0;
     return {
       kind: 'kv',
       text: colonistName(c, t),
       value:
         wound > 0
           ? t('ui.aegis.garrison.wounded', { span: spanText(wound) })
-          : `${t(`class.${rec.classId}.name`)}, ${t(`rank.${rec.rank}.name`)}`,
+          : walking > 0
+            ? t('ui.aegis.garrison.arriving', { span: spanText(walking) })
+            : `${t(`class.${rec.classId}.name`)}, ${t(`rank.${rec.rank}.name`)}`,
     };
   });
 }

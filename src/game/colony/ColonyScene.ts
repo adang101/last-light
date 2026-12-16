@@ -1517,6 +1517,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       respond: (id, response) => this.respondStrike(id, response),
       fight: (id) => void this.fightMission(id),
       show: (hex) => this.showHex(hex),
+      expand: () => this.closeOtherSheets(),
+      changed: () => this.layoutBars(),
     });
     this.squads = new SquadsView(this, this.squadsHost());
     this.tipCard = new TipCard(
@@ -1571,7 +1573,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const tip = this.tips.active;
     if (!tip || busy) {
       if (this.tipCard.visible) this.tipCard.hide();
-    } else if (evaluate || !this.tipCard.visible) this.tipCard.show(tip.key, this.viewport);
+    } else if (evaluate || !this.tipCard.visible) {
+      // under the strike cards and the mission banner, never behind them
+      const off = this.bannerOffset();
+      const vp = this.viewport;
+      this.tipCard.show(tip.key, { ...vp, y: vp.y + off, h: Math.max(0, vp.h - off) });
+    }
   }
 
   private panelMode(): 'side' | 'sheet' {
@@ -1612,8 +1619,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.mapSig = `${w}|${h}|${top}|${this.panelMode()}`;
       if (this.tab === 'map') this.layoutMap(w, h, top);
       else {
-        this.squads.layout();
         this.placeMissionStrip();
+        this.squads.layout();
         this.placeEventLine(this.time.now);
       }
       this.missionUi.relayout();
@@ -1677,16 +1684,20 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     let x = 8;
     let y = this.viewport.y + 8;
     let bw = w - 16;
-    let shown = true;
+    const shown = true;
+    const narrow = this.panelMode() === 'sheet';
+    // While a sheet is open the cards shrink to a chip, so the sheet never covers a live button.
+    const chip = narrow && this.anySheetOpen();
     if (this.tab === 'map') {
       const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w };
       x = vp.x + 8;
       y = vp.y + 6;
       bw = vp.w - 16;
     } else if (this.tab === 'squads') {
-      shown = false; // the Squads tab shows the status on its rows
+      // only the mission banner stays off this tab (its rows show the status); a strike must never expire unseen
+      y = this.topBar.height + 4;
     }
-    const h = this.strikeUi.place(x, y, bw, shown);
+    const h = this.strikeUi.place(x, y, bw, shown, { narrow, chip });
     this.missionUi.extraTop = h > 0 ? h + 6 : 0;
     this.missionUi.place(x, y + this.missionUi.extraTop, bw, shown && this.tab !== 'squads');
   }
@@ -1708,7 +1719,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** The Alert sheet: footprint, cap, Pressure and the strike cadence, counting down while it is open. */
   private openAlert(): void {
     if (!this.ready) return;
-    const rows = () => alertSheetRows(this.state, this.serverMs());
+    const rows = () => alertSheetRows(this.state);
     this.missionUi.openInfo({
       missionId: 'alert',
       toast: '',
@@ -1838,7 +1849,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       nowMinute: () => scene.clock.nowMinute(),
       dispatch: (action) => scene.dispatch(action),
       note: (line) => scene.eventLine.show(line, scene.time.now),
-      frame: () => scene.edenHost().frame(),
+      // the strike cards take the top of the Squads tab, and the roster starts under them
+      frame: () => {
+        const f = scene.edenHost().frame();
+        const h = scene.strikeUi.rect.h;
+        return { ...f, top: f.top + (scene.tab === 'squads' && h > 0 ? h + 8 : 0) };
+      },
       openMission: (id) => scene.openMission(id),
     };
   }
@@ -1870,6 +1886,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           top: scene.topBar.height,
           bottom: TAB_H,
           wide: scene.panelMode() === 'side',
+          crowded: scene.strikeUi.current.length > 0 || scene.anySheetOpen(),
         };
       },
     };
