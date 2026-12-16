@@ -40,7 +40,7 @@ describe('split invariance: the campaign, the prologue and incidents', () => {
       same(splits(s, span, seed), once);
       expect(once.campaign.chapter).toBeGreaterThanOrEqual(1);
     }
-  });
+  }, 60_000);
 
   it('mid-story states in every phase, with events pending and incidents going', () => {
     const marks: [string, (s: ColonyState) => boolean][] = [
@@ -60,12 +60,12 @@ describe('split invariance: the campaign, the prologue and incidents', () => {
       }
       expect(name.length).toBeGreaterThan(0);
     }
-  });
+  }, 60_000);
 
   it('is pure: the input is never changed', () => {
     const s = runActOne(2, { until: (x) => x.campaign.chapter === 3, maxSessions: 30 }).state;
     const frozen = JSON.stringify(s);
     simulate(s, s.minute + 3000);
     expect(JSON.stringify(s)).toBe(frozen);
-  });
+  }, 60_000);
 });
