@@ -215,6 +215,32 @@ export function entryText(
         }),
         warn: e.outcome !== 'evaded',
       };
+    case 'incident': {
+      const u = until(e.until);
+      const room = t(`room.${e.roomType}.name`);
+      const kind = t(`incident.kind.${e.incidentKind}`);
+      const key = e.wrecked
+        ? 'colony.report.incident_wrecked'
+        : u.still
+          ? 'colony.report.incident_still'
+          : 'colony.report.incident_until';
+      return {
+        text: t(key, { kind, room, time: u.time, sent: e.sent, injured: e.injured }),
+        warn: e.wrecked || u.still,
+      };
+    }
+    case 'lance':
+      return {
+        text: t(e.blocked ? 'colony.report.lance_blocked' : 'colony.report.lance_hit', {
+          room: t(`room.${e.roomType}.name`),
+        }),
+        warn: !e.blocked,
+      };
+    case 'room_repaired':
+      return {
+        text: t('colony.report.room_repaired', { room: t(`room.${e.roomType}.name`) }),
+        warn: false,
+      };
     case 'shuttle_grounded':
       return { text: t('colony.report.shuttle_grounded'), warn: true };
     case 'shuttle_rebuilt':

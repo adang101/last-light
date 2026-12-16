@@ -27,7 +27,10 @@ export type RoomTypeId =
   | 'hydroponics'
   | 'mine_shaft'
   | 'lab'
-  | 'storage_depot';
+  | 'storage_depot'
+  | 'medbay'
+  | 'shield_array'
+  | 'sensor_suite';
 
 export type Tier = 1 | 2;
 
@@ -60,6 +63,8 @@ export interface RoomDef {
   shutdownOrder?: number;
   /** Placed at the start and cannot be built, moved, upgraded or demolished (Command Bunker). */
   fixed?: boolean;
+  /** Cannot be built until `vault.unlocks` holds this id (the campaign opens it; M3e). Absent: open from the start. */
+  gate?: string;
 }
 
 export interface TraitDef {
@@ -204,7 +209,8 @@ export interface BattleResult {
 }
 
 export interface Construction {
-  kind: 'build' | 'upgrade';
+  /** `repair` (M3e): the work of bringing a Wrecked room back; the room stays offline until it is done. */
+  kind: 'build' | 'upgrade' | 'repair';
   /** Whole minutes of work left at normal speed (a fast builder removes 1.5 per minute). */
   remaining: number;
   builderId: string;
@@ -225,6 +231,12 @@ export interface Room {
   construction?: Construction;
   /** Set by the simulation each step: false when shut down by a power shortage. */
   powered: boolean;
+  /** 0 to 100 (vault incidents, M3e); absent means 100. At 0 the room is Wrecked. */
+  integrity?: number;
+  /** Offline because of an incident or because it is Wrecked: kept by the vault step, never set by hand. */
+  down?: boolean;
+  /** The minute the room was last overclocked (absent: never). */
+  overclockedAt?: number;
 }
 
 export interface DigJob {
@@ -418,6 +430,83 @@ export interface EdenState {
   shuttle: ShuttleState;
 }
 
+export type IncidentKind = 'fire' | 'breach' | 'surge' | 'boarding' | 'lamprey' | 'probe';
+/** What started an incident. `prologue` is the opening lance strike (see `shared/vault/prologue.ts`). */
+export type IncidentSource = 'overclock' | 'lance' | 'spread' | 'surge' | 'prologue';
+
+/** A crew member sent to answer the incidents in a room, and the room they left (null: they were idle). */
+export interface Responder {
+  id: string;
+  /** The room whose incidents they answer. */
+  roomId: string;
+  from: string | null;
+  /** Sent by the Bridge while the player was away. */
+  auto: boolean;
+}
+
+/**
+ * A vault incident (bible: "Ship defense: vault incidents"): something happening in one room that the crew in it
+ * answer, a point of `strength` at a time. A room holds its normal crew and up to `MAX_RESPONDERS` responders.
+ */
+export interface Incident {
+  id: string;
+  kind: IncidentKind;
+  roomId: string;
+  source: IncidentSource;
+  /** What is left to beat; the incident is over at 0. */
+  strength: number;
+  /** The strength it started with (for the room sheet's bar). */
+  max: number;
+  startedAt: number;
+  /** A fire has already spread once (one neighbour per fire). */
+  spread?: boolean;
+  /** The crew hold it: no integrity loss and no spread (the prologue's saved room). */
+  contained?: boolean;
+}
+
+/** An Aegis Vigil overhead (bible: "Incident sources overhead"). */
+export interface Vigil {
+  id: string;
+  /** False once its Uplink is captured: it no longer passes over. */
+  active: boolean;
+  /** The next pass (period index of `PASS_MINUTES`) not yet scheduled. */
+  nextPass: number;
+}
+
+/** A lance on its way: the marker and countdown on the struck room (the Sensor Suite's warning). */
+export interface PendingStrike {
+  id: string;
+  vigilId: string;
+  roomId: string;
+  /** The minute the warning began and the minute the lance lands. */
+  warnAt: number;
+  strikeAt: number;
+}
+
+/** The prologue's three simultaneous lance strikes: one room can be reached in time (M3e). */
+export interface PrologueState {
+  /** Struck rooms, in the order the campaign lists them (the first is saved when the player does not choose). */
+  roomIds: string[];
+  startedAt: number;
+  /** The room the crew were sent to; null until the player (or the Bridge) chooses. */
+  saved: string | null;
+}
+
+export interface VaultState {
+  incidents: Incident[];
+  /** Crew away from their jobs answering incidents (up to `MAX_RESPONDERS` per room). */
+  responders: Responder[];
+  pending: PendingStrike[];
+  vigils: Vigil[];
+  /** Shield Array charges held, and the staffed minutes towards the next one. */
+  shield: { charges: number; progress: number };
+  /** Counter for incident and strike ids. */
+  nextId: number;
+  /** Room (and other) unlocks the campaign has opened (`RoomDef.gate`). */
+  unlocks: string[];
+  prologue?: PrologueState;
+}
+
 export interface ColonyState {
   version: number;
   /** Seed for the colonist generator and any later rolls. */
@@ -444,6 +533,8 @@ export interface ColonyState {
   intel: Record<string, number>;
   /** The Aegis Alert, the counterattack schedule and the attacks under way (M3d). */
   aegis: AegisState;
+  /** Incidents, Vigils overhead, the Shield Array's charges and unlocks (M3e). */
+  vault: VaultState;
 }
 
 export interface PowerStatus {
@@ -495,7 +586,13 @@ export type ColonyAction =
   | { type: 'relieve'; soldierIds: string[] }
   | { type: 'respond'; attackId: string; response: 'defend' | 'auto' | 'leave' }
   | { type: 'runOrder'; order: RunOrder }
-  | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId };
+  | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId }
+  /** Send idle or working crew to answer the incident in a room (M3e). */
+  | { type: 'sendCrew'; roomId: string; colonistIds: string[] }
+  /** Repair a Wrecked room: a quarter of its tier 1 cost in Alloys and 30 minutes of one crew member's work. */
+  | { type: 'repairRoom'; roomId: string; builderId?: string }
+  /** Finish a room's cycle at once, at the risk of an incident. */
+  | { type: 'overclock'; roomId: string };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -618,7 +715,48 @@ export type ColonyEvent =
       dead: string[];
     }
   | { type: 'shuttle_grounded'; minute: number }
-  | { type: 'shuttle_rebuilt'; minute: number; readyAt: number };
+  | { type: 'shuttle_rebuilt'; minute: number; readyAt: number }
+  /** A vault incident began (M3e). */
+  | {
+      type: 'incident_started';
+      minute: number;
+      incidentId: string;
+      kind: IncidentKind;
+      roomId: string;
+      source: IncidentSource;
+    }
+  /** An incident ended: beaten, or (`wrecked`) burnt out with the room. `answered` counts the crew in the room then. */
+  | {
+      type: 'incident_resolved';
+      minute: number;
+      incidentId: string;
+      kind: IncidentKind;
+      roomId: string;
+      answered: number;
+      wrecked: boolean;
+    }
+  /** A fire spread into the neighbouring room. */
+  | { type: 'incident_spread'; minute: number; fromRoomId: string; roomId: string }
+  /** A surge left alone became a fire. */
+  | { type: 'surge_to_fire'; minute: number; roomId: string }
+  /** The Bridge (or the player) sent crew to an incident. */
+  | {
+      type: 'crew_sent';
+      minute: number;
+      incidentId: string;
+      roomId: string;
+      colonistIds: string[];
+      auto: boolean;
+    }
+  /** A Vigil lance reached the ship: `blocked` when a Shield Array charge took it. */
+  | { type: 'lance_hit'; minute: number; roomId: string; blocked: boolean; vigilId: string }
+  /** A lance is inbound on a room (the Sensor Suite's warning). */
+  | { type: 'lance_warning'; minute: number; roomId: string; strikeAt: number }
+  /** A room fell to 0 integrity. */
+  | { type: 'room_wrecked'; minute: number; roomId: string }
+  | { type: 'room_repaired'; minute: number; roomId: string }
+  | { type: 'crew_injured'; minute: number; colonistId: string; roomId: string; until: number }
+  | { type: 'crew_healed'; minute: number; colonistId: string };
 
 export type ColonyErrorKey =
   | 'colony.error.unknown_room'
@@ -686,7 +824,16 @@ export type ColonyErrorKey =
   | 'colony.error.shuttle_upgrade_locked'
   | 'colony.error.shuttle_unknown_upgrade'
   | 'colony.error.eden_not_border'
-  | 'colony.error.injured';
+  | 'colony.error.injured'
+  | 'colony.error.room_locked'
+  | 'colony.error.no_incident'
+  | 'colony.error.incident_full'
+  | 'colony.error.bad_responder'
+  | 'colony.error.not_wrecked'
+  | 'colony.error.responding'
+  | 'colony.error.prologue_cut_off'
+  | 'colony.error.overclock_cooldown'
+  | 'colony.error.overclock_nothing';
 
 export interface ColonyResult {
   ok: boolean;

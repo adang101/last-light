@@ -77,6 +77,15 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.shuttle_unknown_upgrade': true,
   'colony.error.eden_not_border': true,
   'colony.error.injured': true,
+  'colony.error.room_locked': true,
+  'colony.error.no_incident': true,
+  'colony.error.incident_full': true,
+  'colony.error.bad_responder': true,
+  'colony.error.not_wrecked': true,
+  'colony.error.responding': true,
+  'colony.error.prologue_cut_off': true,
+  'colony.error.overclock_cooldown': true,
+  'colony.error.overclock_nothing': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -107,11 +116,22 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   shuttle_intercepted: true,
   shuttle_grounded: true,
   shuttle_rebuilt: true,
+  incident_started: true,
+  incident_resolved: true,
+  incident_spread: true,
+  surge_to_fire: true,
+  crew_sent: true,
+  lance_hit: true,
+  lance_warning: true,
+  room_wrecked: true,
+  room_repaired: true,
+  crew_injured: true,
+  crew_healed: true,
 };
 
 describe('colony data and locale keys', () => {
-  it('has all 8 rooms with keys', () => {
-    expect(ROOMS).toHaveLength(8);
+  it('has all 11 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(11);
     for (const r of ROOMS) {
       expect(has(r.nameKey), r.nameKey).toBe(true);
       expect(has(r.descKey), r.descKey).toBe(true);

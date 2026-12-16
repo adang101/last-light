@@ -8,7 +8,8 @@ import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
  * v2 (M3b1): Eden's hex map, settlements and shuttle, and `settlementId` on every colonist.
  * v3 (M3b3): the territory board: settlements hold land (`held`) and a crew priority instead of a border radius
  * and worked hexes.
- * v4 (M3c): soldiers (`Colonist.soldier`), squads in the field (`missions`) and hex intel (`intel`).
+ * v4 (M3c): soldiers (`Colonist.soldier`), squads in the field (`missions`) and hex intel (`intel`). M3d (the Aegis)
+ * and M3e (the vault: incidents, room integrity, `vault`) folded in with defaults for older saves, so it stays 4.
  */
 export const COLONY_VERSION = 4;
 

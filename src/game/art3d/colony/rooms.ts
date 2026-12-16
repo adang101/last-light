@@ -42,6 +42,10 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   mine_shaft: 0xc4a04c,
   lab: 0x78aec8,
   storage_depot: 0xc4a04c,
+  // M3e: stand-ins until the incident art (part 3) draws them.
+  medbay: 0xcf9a62,
+  shield_array: 0x78aec8,
+  sensor_suite: 0x78aec8,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -54,6 +58,9 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   mine_shaft: 0xdbe8ff,
   lab: 0xe4f2ff,
   storage_depot: 0xdbe8ff,
+  medbay: 0xe4f2ff,
+  shield_array: 0xe4f2ff,
+  sensor_suite: 0xe4f2ff,
 };
 
 type Builder = (c: Ctx) => void;
@@ -925,6 +932,10 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   mine_shaft: mineShaft,
   lab,
   storage_depot: storageDepot,
+  // Stand-ins until the incident art (M3e part 3): the Medbay and Sensor Suite read as labs, the Shield Array as a reactor.
+  medbay: lab,
+  shield_array: reactor,
+  sensor_suite: lab,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

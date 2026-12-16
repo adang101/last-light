@@ -32,6 +32,7 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
   const rooms = priorityRooms(s);
   const underConstruction = new Set(s.rooms.filter((r) => r.construction).map((r) => r.id));
   const waiting = new Set(s.eden.shuttle.down);
+  const responding = new Set(s.vault.responders.map((r) => r.id));
   const pool = s.colonists.filter(
     (c) =>
       (only === undefined || only.has(c.id)) &&
@@ -41,6 +42,7 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
       c.settlementId === null &&
       !c.soldier?.active &&
       !waiting.has(c.id) &&
+      !responding.has(c.id) &&
       !(c.roomId !== null && underConstruction.has(c.roomId)),
   );
   const inPool = new Set(pool.map((c) => c.id));

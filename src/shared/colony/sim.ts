@@ -4,7 +4,8 @@
  *
  * Step order (bible: colony rules): 1 construction and dig, 2 power, 3 production, 4 upkeep, 5 morale, 6 cryo,
  * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts), 8 missions (M3c: squads, see
- * shared/missions/sim.ts), 9 the Aegis (M3d: the Alert, counterattacks, Contested hexes; see shared/aegis). Colonists living on Eden are not
+ * shared/missions/sim.ts), 9 the Aegis (M3d: the Alert, counterattacks, Contested hexes; see shared/aegis), 10 the
+ * vault (M3e: Vigil lances, incidents, wrecks, healing; see shared/vault). Colonists living on Eden are not
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -31,6 +32,8 @@ import { stepAegis } from '../aegis/counterattack';
 import { edenBedHolders, edenIndex } from '../eden/rules';
 import { stepEden } from '../eden/sim';
 import { stepMissions } from '../missions/sim';
+import { stepVault } from '../vault/step';
+import { autoAssignColonists } from './autoassign';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
 import type { RoomRt } from './core';
 import { mergeFinished } from './merge';
@@ -86,6 +89,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
     // 1. Construction and digging.
     let changed = false;
+    let repaired = false;
     for (const rt of rts) {
       const con = rt.room.construction;
       if (!con) continue;
@@ -103,6 +107,13 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       if (con.kind === 'upgrade') {
         rt.room.tier = 2;
         events.push({ type: 'upgrade_done', minute: now, roomId: rt.room.id });
+      } else if (con.kind === 'repair') {
+        // A repaired room is whole again; the idle crew (the room's old hands among them) take its places.
+        delete rt.room.integrity;
+        delete rt.room.down;
+        events.push({ type: 'room_repaired', minute: now, roomId: rt.room.id });
+        repaired = true;
+        changed = true;
       } else {
         const survivor = mergeFinished(s, rt.room.id);
         events.push({ type: 'build_done', minute: now, roomId: survivor });
@@ -115,6 +126,12 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
         events.push({ type: 'dig_done', minute: now, layer: s.dig.layer });
         delete s.dig;
       }
+    }
+    if (repaired) {
+      autoAssignColonists(
+        s,
+        new Set(s.colonists.filter((c) => c.roomId === null && !c.building).map((c) => c.id)),
+      );
     }
     if (changed) refresh();
 
@@ -140,7 +157,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     for (const rt of rts) {
       const resource = trayResource(rt.def);
       const room = rt.room;
-      if (resource === undefined || room.construction || !room.powered) continue;
+      if (resource === undefined || room.construction || !room.powered || room.down) continue;
       const perHour = fullRatePerHour(rt);
       if (perHour <= 0) continue;
       const cap = perHour * TRAY_HOURS;
@@ -164,7 +181,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     let messBonus = 0;
     for (const rt of rts) {
       const bonus = rt.def.moraleBonus;
-      if (!bonus || rt.room.construction || !rt.room.powered) continue;
+      if (!bonus || rt.room.construction || !rt.room.powered || rt.room.down) continue;
       let active = 0;
       for (const w of rt.workers) if (w.morale >= MORALE_STRIKE) active++;
       if (active * 2 >= rt.def.workersPerCell * rt.room.cells) {
@@ -236,6 +253,10 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
       refresh();
     }
+
+    // 10. The vault (M3e): lances, incidents, wrecks, patching, healing. Sending and returning crew moves colonists
+    // between rooms, so the room runtime is rebuilt when it did.
+    if (stepVault(s, now, events)) refresh();
   }
 
   // Beyond the offline cap the colony waits.
