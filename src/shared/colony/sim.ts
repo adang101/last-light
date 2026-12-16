@@ -27,11 +27,13 @@ import {
   STEP_MINUTES,
   TRAY_HOURS,
 } from '../../data/colony/balance';
+import { slotsOf } from '../../data/colony/rooms';
 import { nextRunOf } from '../eden/generate';
 import { stepAegis } from '../aegis/counterattack';
 import { edenBedHolders, edenIndex } from '../eden/rules';
 import { stepEden } from '../eden/sim';
 import { stepMissions } from '../missions/sim';
+import { stepCampaign } from '../campaign/step';
 import { stepVault } from '../vault/step';
 import { autoAssignColonists } from './autoassign';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
@@ -184,7 +186,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       if (!bonus || rt.room.construction || !rt.room.powered || rt.room.down) continue;
       let active = 0;
       for (const w of rt.workers) if (w.morale >= MORALE_STRIKE) active++;
-      if (active * 2 >= rt.def.workersPerCell * rt.room.cells) {
+      if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
         messBonus = Math.max(messBonus, bonus[rt.room.tier - 1] as number);
       }
     }
@@ -257,6 +259,16 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     // 10. The vault (M3e): lances, incidents, wrecks, patching, healing. Sending and returning crew moves colonists
     // between rooms, so the room runtime is rebuilt when it did.
     if (stepVault(s, now, events)) refresh();
+
+    // 11. The campaign (M3e part 2): chapters, story missions and attacks, events, the wake, Hold the Landfall. Colonists
+    // who come aboard (the pod, the wake) change what the ship eats.
+    if (stepCampaign(s, now, events)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh();
+    }
   }
 
   // Beyond the offline cap the colony waits.

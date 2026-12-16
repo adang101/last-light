@@ -1,3 +1,4 @@
+import { spareHale } from '../campaign/people';
 import {
   AUTO_LOOT_FACTOR,
   AUTO_XP_FACTOR,
@@ -165,7 +166,9 @@ export function resolveMission(
   now: number,
   events: ColonyEvent[],
 ): void {
-  const dead = new Set(r.dead);
+  // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
+  const spared = r.dead.filter((id) => spareHale(s, id, now, events));
+  const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
   s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
@@ -184,8 +187,11 @@ export function resolveMission(
     held,
     xp,
     kills: { ...(r.kills ?? {}) },
-    injured: r.injured.filter((id) => !dead.has(id)),
-    dead: [...r.dead],
+    injured: [
+      ...r.injured.filter((id) => !dead.has(id)),
+      ...spared.filter((id) => !r.injured.includes(id)),
+    ],
+    dead: [...dead],
   };
   applyWorld(s, m, r.outcome, now);
   m.status = 'returning';

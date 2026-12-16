@@ -7,6 +7,7 @@ import { getRoomDef } from '../../data/colony/rooms';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import { placeLabel, settlementName, settlementNameAt } from './placeText';
+import { storyVars } from './storyText';
 import { RESOURCE_IDS } from '../../shared/colony';
 import type {
   Colonist,
@@ -240,6 +241,11 @@ export function entryText(
       return {
         text: t('colony.report.room_repaired', { room: t(`room.${e.roomType}.name`) }),
         warn: false,
+      };
+    case 'story':
+      return {
+        text: t(`colony.report.story.${e.what}`, storyVars(e)),
+        warn: e.what === 'hold_failed' || e.what === 'hale_wounded',
       };
     case 'shuttle_grounded':
       return { text: t('colony.report.shuttle_grounded'), warn: true };

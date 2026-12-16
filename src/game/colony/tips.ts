@@ -4,6 +4,7 @@
  * shows each once (remembered per device) and keeps quiet while a sheet is open or just after another tip.
  * The scene draws the card (`TipCard`); nothing here touches Phaser.
  */
+import { slotsOf } from '../../data/colony/rooms';
 import { MORALE_STRIKE, RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
 import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/core';
 import { isCrew } from '../../shared/colony/colonists';
@@ -70,7 +71,7 @@ export function openWorkstations(state: ColonyState): number {
   let open = 0;
   for (const rt of buildRuntime(state)) {
     if (rt.room.construction) continue;
-    open += Math.max(0, rt.def.workersPerCell * rt.room.cells - rt.workers.length);
+    open += Math.max(0, slotsOf(rt.def, rt.room.cells) - rt.workers.length);
   }
   return open;
 }

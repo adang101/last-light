@@ -409,11 +409,6 @@ describe('assign and lock', () => {
     );
     expectError(
       s,
-      { type: 'assign', colonistId: 'c9', roomId: roomOf(s, 'command_bunker').id },
-      'colony.error.no_workers',
-    );
-    expectError(
-      s,
       { type: 'assign', colonistId: 'zz', roomId: h },
       'colony.error.unknown_colonist',
     );
@@ -450,7 +445,8 @@ describe('autoAssign', () => {
     // Hydroponics then takes c9 (Agr 8) and, with all others equal, the first colonist in order (c1).
     expect(r.colonists.filter((c) => c.roomId === reactor).map((c) => c.id)).toEqual(['c7', 'c8']);
     expect(r.colonists.filter((c) => c.roomId === hydro).map((c) => c.id)).toEqual(['c1', 'c9']);
-    expect(r.colonists.filter((c) => c.roomId !== null)).toHaveLength(4);
+    // Reactor 2, Hydroponics 2 and the Bridge's two posts (M3e), which take whoever is left.
+    expect(r.colonists.filter((c) => c.roomId !== null)).toHaveLength(6);
   });
 
   it('skips locked colonists and builders; locked workers keep their seat', () => {
@@ -470,9 +466,16 @@ describe('autoAssign', () => {
 
   it('prefers staying put on ties and never lowers the total fit', () => {
     const s = staff(staff(uniformColony(), 'reactor'), 'hydroponics');
+    const bridge = roomOf(s, 'command_bunker').id;
     const before = s.colonists.map((c) => c.roomId);
     const r = act(s, { type: 'autoAssign' }).state;
-    expect(r.colonists.map((c) => c.roomId)).toEqual(before); // all equal skills: no churn
+    // All equal skills: no churn. Only idle hands move, and only into the Bridge's two posts (M3e).
+    const after = r.colonists.map((c) => c.roomId);
+    after.forEach((room, i) => {
+      if (before[i] !== null) expect(room).toBe(before[i]);
+      else expect([null, bridge]).toContain(room);
+    });
+    expect(r.colonists.filter((c) => c.roomId === bridge)).toHaveLength(2);
   });
 
   it('fills a new room and is deterministic', () => {

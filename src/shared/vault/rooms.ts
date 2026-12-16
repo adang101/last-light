@@ -1,6 +1,6 @@
 /** Room-level helpers of the vault rules (M3e): integrity, the hull ring, neighbours on a deck, the crew in a room. */
 import { MAX_INTEGRITY } from '../../data/vault/balance';
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, takesCrew } from '../../data/colony/rooms';
 import { isAboard } from '../colony/colonists';
 import { isStriking } from '../colony/core';
 import type { Colonist, ColonyState, Incident, Room } from '../colony/types';
@@ -44,6 +44,6 @@ export function respondersIn(s: ColonyState, roomId: string): Colonist[] {
 
 /** Is the room staffed: at least one worker in it, or it takes none. */
 export function isCrewed(s: ColonyState, room: Room, now: number): boolean {
-  if (getRoomDef(room.type).workersPerCell <= 0) return true;
+  if (!takesCrew(getRoomDef(room.type))) return true;
   return crewIn(s, room.id, now).length > 0;
 }

@@ -1,3 +1,4 @@
+import { BOSS_UNITS } from '../../src/data/enemies';
 import { describe, expect, it } from 'vitest';
 import { CLASSES, RANKS } from '../../src/data/classes';
 import { ENEMIES } from '../../src/data/enemies';
@@ -32,7 +33,7 @@ describe('mission data', () => {
   it('uses the M1 class ids, ranks and enemy ids', () => {
     expect(Object.keys(CLASS_BASE).sort()).toEqual(CLASSES.map((c) => c.id).sort());
     expect(Object.keys(RANK_LEVEL).sort()).toEqual(RANKS.map((r) => r.id).sort());
-    const enemies = new Set(ENEMIES.map((e) => e.id));
+    const enemies = new Set([...ENEMIES, ...BOSS_UNITS].map((e) => e.id));
     for (const id of Object.keys(ENEMY_VALUE)) expect(enemies.has(id), id).toBe(true);
     for (const kind of MISSION_KINDS) {
       for (const pod of garrisonPods(kind, kind === 'gather' ? undefined : 'relay', 2)) {

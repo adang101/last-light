@@ -1,0 +1,68 @@
+import type { CampaignMode, CampaignState } from '../colony/types';
+
+/** A campaign that has not begun (a new colony), or the sandbox a colony from before the story gets. */
+export function newCampaign(mode: CampaignMode = 'unstarted'): CampaignState {
+  return {
+    mode,
+    act: 1,
+    chapter: 0,
+    phase: mode === 'sandbox' ? 'complete' : 'prologue',
+    startedAt: 0,
+    chapterStartedAt: 0,
+    done: [],
+    flags: [],
+    choices: {},
+    sites: {},
+    won: [],
+    attacks: {},
+    unlocks: [],
+    trust: {},
+    events: { seen: [], pending: null, nextAt: 0 },
+    completedAt: null,
+  };
+}
+
+export function cloneCampaign(c: CampaignState): CampaignState {
+  const out: CampaignState = {
+    ...c,
+    done: [...c.done],
+    flags: [...c.flags],
+    choices: { ...c.choices },
+    sites: { ...c.sites },
+    won: [...c.won],
+    attacks: { ...c.attacks },
+    unlocks: [...c.unlocks],
+    trust: { ...c.trust },
+    events: {
+      seen: [...c.events.seen],
+      pending: c.events.pending ? { ...c.events.pending } : null,
+      nextAt: c.events.nextAt,
+    },
+  };
+  if (c.wake) out.wake = { ...c.wake };
+  else delete out.wake;
+  if (c.hold)
+    out.hold = { ...c.hold, sacrifice: c.hold.sacrifice ? { ...c.hold.sacrifice } : null };
+  else delete out.hold;
+  return out;
+}
+
+export const hasFlag = (c: Pick<CampaignState, 'flags'>, flag: string): boolean =>
+  c.flags.includes(flag);
+
+export function addFlag(c: Pick<CampaignState, 'flags'>, flag: string): void {
+  if (!c.flags.includes(flag)) c.flags.push(flag);
+}
+
+/** Is the story running: only then do the story's gates and steps apply. */
+export const storyOn = (s: { campaign: Pick<CampaignState, 'mode'> }): boolean =>
+  s.campaign.mode === 'story';
+
+/**
+ * Has the story opened this (`missions`, `walls`, `turret_nests`, ...)? A colony that is not in the story (a new colony
+ * before it begins, or a sandbox) has everything open.
+ */
+export const isUnlocked = (
+  s: { campaign: Pick<CampaignState, 'mode' | 'unlocks'> },
+  id: string,
+): boolean => s.campaign.mode !== 'story' || s.campaign.unlocks.includes(id);

@@ -33,6 +33,7 @@ import {
   CHANCE_MAX,
   WOUND_RECOVERY_MINUTES,
 } from '../../data/missions/balance';
+import { spareHale } from '../campaign/people';
 import { autoAssignColonists } from '../colony/autoassign';
 import type {
   Attack,
@@ -163,6 +164,10 @@ function contest(s: ColonyState, hex: string, force: number): void {
   if (h) h.contested = { left: CONTESTED_MINUTES, force };
 }
 
+/** Hold the Landfall's last wave is held only once the sacrifice is made (M3e): the night is not won for free. */
+const finalHeld = (s: Pick<ColonyState, 'campaign'>, a: Pick<Attack, 'story'>): boolean =>
+  a.story !== 'hold_final' || (s.campaign.hold?.sacrifice ?? null) !== null;
+
 /** The attack is over: its defenders are free again and it leaves the list. */
 function finish(s: ColonyState, a: Attack): void {
   for (const id of a.soldierIds) {
@@ -244,7 +249,7 @@ function autoResolve(
     new Rng(a.battleSeed),
     AUTO_RESOLVE_DEATHS,
   );
-  const held = roll.outcome !== 'failure';
+  const held = roll.outcome !== 'failure' && finalHeld(s, a);
   const ratio = strength > 0 ? Math.min(1, force / strength) : 1;
   const xp = odds.chance >= CHANCE_MAX ? 0 : Math.floor(DEFENSE_XP * AUTO_XP_FACTOR * ratio);
   applyToSoldiers(
@@ -325,13 +330,20 @@ export function applyDefenseResult(
     room -= k;
   }
   const hex = a.hex as string;
+  // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
+  for (const id of [...dead]) {
+    if (spareHale(s, id, now, events)) {
+      dead.splice(dead.indexOf(id), 1);
+      injured.push(id);
+    }
+  }
   const survivors = fighters(s, a)
     .map((c) => c.id)
     .filter((id) => !dead.includes(id));
   const fallen = new Set(dead);
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
-  const held = result.outcome !== 'failure';
+  const held = result.outcome !== 'failure' && finalHeld(s, a);
   if (!held) contest(s, hex, attackStrength(s, a));
   events.push({
     type: 'counterattack_resolved',

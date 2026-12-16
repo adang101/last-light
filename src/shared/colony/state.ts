@@ -8,6 +8,7 @@ import {
 } from '../../data/colony/balance';
 import { generateEden } from '../eden/generate';
 import { newAegis } from '../aegis/schedule';
+import { cloneCampaign, newCampaign } from '../campaign/state';
 import { cloneVault, newVault } from '../vault/state';
 import { Rng } from '../rng';
 import { autoAssignColonists } from './autoassign';
@@ -53,6 +54,7 @@ export function createColony(seed: number, minute: number): ColonyState {
     intel: {},
     aegis: newAegis(seed, minute),
     vault: newVault(),
+    campaign: newCampaign('unstarted'),
   };
   autoAssignColonists(state); // the starting rooms are staffed from minute 0
   return state;
@@ -135,6 +137,7 @@ export function cloneState(s: ColonyState): ColonyState {
     intel: { ...s.intel },
     aegis: cloneAegis(s.aegis),
     vault: cloneVault(s.vault),
+    campaign: cloneCampaign(s.campaign),
   };
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;

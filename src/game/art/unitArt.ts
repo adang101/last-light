@@ -50,6 +50,7 @@ export const ART_KINDS: readonly ArtKind[] = [
 ];
 
 export function artKindFor(defId: string, team: 'player' | 'enemy'): ArtKind {
+  if (defId === 'kel_vas') return 'warden'; // the boss wears a Warden's body until it has its own art
   if ((ART_KINDS as readonly string[]).includes(defId)) return defId as ArtKind;
   return team === 'player' ? 'rifleman' : 'skitter';
 }

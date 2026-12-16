@@ -2,6 +2,7 @@
  * What a room's sign plate and production bar show (pure, no Phaser): its number among rooms of its type,
  * one pip per workstation, a status light and how full the tray is.
  */
+import { slotsOf } from '../../data/colony/rooms';
 import { TRAY_HOURS } from '../../data/colony/balance';
 import { buildRuntime, fullRatePerHour, trayResource } from '../../shared/colony/core';
 import type { RoomRt } from '../../shared/colony/core';
@@ -45,7 +46,7 @@ export function trayCap(rt: RoomRt): number {
 
 export function statusOf(rt: RoomRt, number: number): RoomStatus {
   const { room, def } = rt;
-  const total = def.workersPerCell * room.cells;
+  const total = slotsOf(def, room.cells);
   const staffed = Math.min(total, rt.workers.length);
   const resource = trayResource(def);
   const cap = trayCap(rt);

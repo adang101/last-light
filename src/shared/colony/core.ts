@@ -2,7 +2,7 @@
  * Shared helpers of the colony rules: the per-room runtime view (who works where, how fast), power draw,
  * storage caps and beds. Pure functions of the state; no clock, no DOM.
  */
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import {
   BASE_STORAGE_CAP,
   CRYO_CAP,
@@ -60,7 +60,7 @@ export function buildRuntime(state: Pick<ColonyState, 'rooms' | 'colonists'>): R
 export function fullRatePerHour(rt: RoomRt): number {
   const { room, def } = rt;
   if (!def.produces || room.construction || room.down) return 0; // an incident or a wreck takes it offline
-  const capacity = def.workersPerCell * room.cells;
+  const capacity = slotsOf(def, room.cells);
   if (capacity <= 0) return 0;
   let sum = 0;
   for (let i = 0; i < rt.workers.length; i++) {

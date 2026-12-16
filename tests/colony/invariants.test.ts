@@ -1,3 +1,4 @@
+import { slotsOf } from '../../src/data/colony/rooms';
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,7 +48,7 @@ function checkInvariants(s: ColonyState): void {
     const def = getRoomDef(r.type);
     expect(r.cells).toBeLessThanOrEqual(def.maxCells);
     const crew = s.colonists.filter((c) => c.roomId === r.id && !c.building).length;
-    expect(crew).toBeLessThanOrEqual(def.workersPerCell * r.cells);
+    expect(crew).toBeLessThanOrEqual(slotsOf(def, r.cells));
     for (const o of s.rooms) {
       if (o !== r && o.layer === r.layer)
         expect(r.x + r.cells <= o.x || o.x + o.cells <= r.x).toBe(true);

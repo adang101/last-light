@@ -2,6 +2,9 @@
  * Soldier and mission actions (M3c). Like Eden's, they run inside colony `applyAction` (which simulates first,
  * validates on a copy and applies), so this file only validates and changes the state it is given.
  */
+import { launchSite } from '../campaign/sites';
+import { isSpared } from '../campaign/people';
+import { isUnlocked } from '../campaign/state';
 import { CLASSES } from '../../data/classes';
 import {
   ASSAULT_FEATURES,
@@ -112,6 +115,7 @@ function standDown(
   if (c.soldier.stationedAt && strikeAt(s, c.soldier.stationedAt)) {
     return fail('colony.error.station_strike');
   }
+  if (isSpared(s, c)) return fail('colony.error.story_hale_stays');
   c.soldier.active = false; // rank and XP are kept for a later return
   c.soldier.stationedAt = null; // and the garrison it stood in is left
   delete c.soldier.arrivesAt;
@@ -177,7 +181,9 @@ function launch(
   }
   const target = typeof a.hex === 'string' ? parseHexKey(a.hex) : null;
   if (!target) return fail('colony.error.mission_bad_hex');
-  const bad = targetError(s, a.kind, a.hex);
+  if (!isUnlocked(s, 'missions')) return fail('colony.error.story_locked');
+  const site = launchSite(s, a.kind, a.hex);
+  const bad = site ? null : targetError(s, a.kind, a.hex);
   if (bad) return fail(bad);
   if (s.missions.some((m) => m.hex === a.hex)) return fail('colony.error.mission_hex_busy');
   if (s.missions.length >= MAX_ACTIVE_MISSIONS) return fail('colony.error.mission_squad_limit');
@@ -220,6 +226,7 @@ function launch(
     contactAt: null,
     garrisonSize: 0,
     openedAt: null,
+    ...(site ? { story: site.id } : {}),
   };
   for (const c of squad) {
     (c.soldier as NonNullable<Colonist['soldier']>).missionId = id;

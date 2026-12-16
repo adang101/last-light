@@ -1,5 +1,6 @@
 /** Build battle units from game data (class + weapon + armor, enemy defs) and query helpers. */
 import { ARMOR, CLASSES, ENEMIES, WEAPONS } from '../../data';
+import { BOSS_UNITS } from '../../data/enemies';
 import {
   AP_PER_TURN,
   CLASS_STATS,
@@ -126,7 +127,7 @@ export const isTurret = (u: Pick<BattleUnit, 'defId' | 'team'>): boolean =>
   u.team === 'player' && u.defId === TURRET_DEF_ID;
 
 export function createEnemy(id: string, defId: string, pos: Pos, podId: string): BattleUnit {
-  const def = ENEMIES.find((e) => e.id === defId);
+  const def = ENEMIES.find((e) => e.id === defId) ?? BOSS_UNITS.find((e) => e.id === defId);
   const stats = ENEMY_STATS[defId];
   if (!def || !stats || def.hp === null || !def.attack.damage) {
     throw new Error(`enemy ${defId} is not available in M1`);
@@ -169,6 +170,7 @@ export function createEnemy(id: string, defId: string, pos: Pos, podId: string):
     hitThisRound: false,
     medkits: 0,
     podId,
+    ...(defId === 'kel_vas' ? { boss: true } : {}),
     fleeing: false,
   };
 }

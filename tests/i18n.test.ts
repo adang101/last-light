@@ -221,6 +221,10 @@ describe('i18n', () => {
       parts: 'base 10, vigil +5',
       // mission battles
       pct: 50,
+      arrived: 20,
+      waves: 2,
+      elapsed: 30,
+      attempts: 1,
       id: '1',
       kills: 1,
     };

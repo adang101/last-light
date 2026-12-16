@@ -12,9 +12,12 @@ const room = (def: Omit<RoomDef, 'nameKey' | 'descKey'>): RoomDef => ({
 
 /** Note: every `cost` here is per cell (a 2-cell Mess Hall costs 2 x 150 to build). */
 export const ROOMS: readonly RoomDef[] = [
+  // The Bridge takes two Command posts whatever its size (M3e): their Command skills are the Bridge bonus.
   room({
     id: 'command_bunker',
+    skill: 'command',
     workersPerCell: 0,
+    crewSlots: 2,
     minCells: 3,
     maxCells: 3,
     cost: 0,
@@ -129,6 +132,16 @@ export const ROOMS: readonly RoomDef[] = [
     gate: 'sensor_suite',
   }),
 ];
+
+/** Crew places in a room of `cells` cells: the Bridge's fixed posts, else the workers per cell times the cells. */
+export const slotsOf = (
+  def: Pick<RoomDef, 'workersPerCell' | 'crewSlots'>,
+  cells: number,
+): number => def.crewSlots ?? def.workersPerCell * cells;
+
+/** Does the room take crew at all? */
+export const takesCrew = (def: Pick<RoomDef, 'workersPerCell' | 'crewSlots'>): boolean =>
+  slotsOf(def, 1) > 0;
 
 export function getRoomDef(id: RoomTypeId): RoomDef {
   const def = ROOMS.find((r) => r.id === id);

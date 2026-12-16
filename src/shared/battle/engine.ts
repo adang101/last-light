@@ -17,6 +17,7 @@ import {
   MOTE_BURST_DAMAGE,
   PANIC_RADIUS,
   POD_NOISE_RADIUS,
+  KEL_VAS_MOTES,
   REVIVE_HP,
   SHIELD_BROKEN_TURNS,
   SHIELD_RECHARGE,
@@ -25,7 +26,7 @@ import {
 import { calculateDamage, canSeeFrom, computeShot } from './combat';
 import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai';
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
-import { chebyshev, distSq, getCoverAgainst, parseMap, samePos, tileAt } from './grid';
+import { chebyshev, distSq, getCoverAgainst, isWalkable, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
 import { evacZone, inArea, interactPoi, isAtPoi, missionVictory } from './objective';
 import {
@@ -39,7 +40,7 @@ import {
   isTurret,
   livingEnemies,
 } from './units';
-import { getShootTargets } from './visibility';
+import { getShootTargets, isConcealed } from './visibility';
 import type {
   Action,
   ActionOption,
@@ -253,7 +254,9 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       if (!target || target.team !== 'enemy' || !isOnBoard(target))
         return fail('battle.error.bad_target');
       if (unit.ammo !== null && unit.ammo <= 0) return fail('battle.error.no_ammo');
-      if (!canSeeFrom(state, unit.pos, target.pos)) return fail('battle.error.no_los');
+      if (!canSeeFrom(state, unit.pos, target.pos) || isConcealed(state, target)) {
+        return fail('battle.error.no_los');
+      }
       return OK;
     }
     case 'overwatch':
@@ -586,7 +589,7 @@ function performMove(
       if (unit.status === 'dead') break;
       if (s.team !== 'player' || s.status !== 'active' || !s.overwatch || s.panicked) continue;
       if (s.ammo !== null && s.ammo <= 0) continue;
-      if (!canSeeFrom(state, s.pos, unit.pos)) continue;
+      if (!canSeeFrom(state, s.pos, unit.pos) || isConcealed(state, unit)) continue;
       flush();
       s.overwatch = false;
       emit(ctx, { type: 'overwatch_triggered', unitId: s.id, targetId: unit.id });
@@ -621,14 +624,19 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
   if (result === 'hit' && rng.int(1, 100) <= preview.crit) result = 'crit';
   if (result !== 'miss') {
     const dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
-    const res = calculateDamage({
-      roll: dmgRoll,
-      crit: result === 'crit',
-      graze: result === 'graze',
-      type: attacker.weapon.type,
-      armor: target.armor,
-      shield: target.shield,
-    });
+    // Kel-Vas's overshield shrugs off kinetic fire entirely while it stands: only energy and explosives break it.
+    const shrugged =
+      target.boss === true && target.shield > 0 && attacker.weapon.type === 'kinetic';
+    const res = shrugged
+      ? { afterArmor: 0, shieldDamage: 0, healthDamage: 0, armorStripped: 0, shieldBroken: false }
+      : calculateDamage({
+          roll: dmgRoll,
+          crit: result === 'crit',
+          graze: result === 'graze',
+          type: attacker.weapon.type,
+          armor: target.armor,
+          shield: target.shield,
+        });
     shieldDamage = res.shieldDamage;
     healthDamage = res.healthDamage;
     armorStripped = res.armorStripped;
@@ -674,7 +682,44 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
     emit(ctx, { type: 'shield_broken', unitId: target.id });
   }
   if (result !== 'miss' && target.hp <= 0) loseUnit(ctx, target, 'damage');
+  else if (target.boss && target.status !== 'dead') bossPhase(ctx, target);
   if (attacker.team === 'player') makeNoise(ctx, attacker.pos);
+}
+
+/** At half health Kel-Vas cloaks and calls `KEL_VAS_MOTES` Motes from the nearest free tiles. Once. */
+function bossPhase(ctx: Ctx, boss: BattleUnit): void {
+  const { state } = ctx;
+  if ((boss.phase ?? 1) >= 2 || boss.hp > boss.maxHp / 2) return;
+  boss.phase = 2;
+  boss.cloaked = true;
+  const taken = (p: Pos) =>
+    state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const near: Pos[] = [];
+  for (let radius = 1; radius <= 6 && near.length < KEL_VAS_MOTES; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const p = { x: boss.pos.x + dx, y: boss.pos.y + dy };
+        if (near.length < KEL_VAS_MOTES && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+      }
+    }
+  }
+  const pod: Pod = {
+    id: 'kel_vas_motes',
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true,
+  };
+  let n = state.units.filter((u) => u.team === 'enemy').length + 1;
+  for (const pos of near) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, 'mote', pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  if (pod.unitIds.length > 0) state.pods.push(pod);
+  emit(ctx, { type: 'boss_phase', unitId: boss.id, phase: 2, unitIds: [...pod.unitIds] });
 }
 
 /** Damage that ignores shields and armor (hazards, mote bursts). */
