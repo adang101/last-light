@@ -24,8 +24,9 @@ import { hexLaunchGate } from '../squads/briefingModel';
 import { MISSION_KINDS } from '../../shared/colony';
 import type { MissionKind } from '../../shared/colony';
 import { heldKeys } from '../../shared/eden/rules';
+import { contestedRows, garrisonRows, strikeRows } from '../aegis/garrisonText';
 import { aegisZone } from './mapPlan';
-import { settlementPanelModel } from './settlementPanel';
+import { garrisonAction, settlementPanelModel } from './settlementPanel';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -128,7 +129,13 @@ export function buildBlockedReason(options: readonly BuildOption[]): ColonyError
   return reasons[0];
 }
 
-function hexRows(state: ColonyState, h: EdenHex, key: string, minute: number): Row[] {
+function hexRows(
+  state: ColonyState,
+  h: EdenHex,
+  key: string,
+  minute: number,
+  nowMs: number,
+): Row[] {
   const eden = state.eden;
   const rows: Row[] = [];
   if (!h.revealed) {
@@ -147,6 +154,8 @@ function hexRows(state: ColonyState, h: EdenHex, key: string, minute: number): R
     rows.push({ kind: 'kv', text: t('ui.eden.hex.site'), value: t(`eden.feature.${h.feature}`) });
   }
   if (aegisZone(eden.hexes).has(key)) rows.push({ kind: 'warn', text: t('ui.eden.hex.aegis') });
+  // the Aegis's own business here comes first: a strike inbound or landed, a countdown to hold the hex
+  rows.push(...strikeRows(state, key, nowMs), ...contestedRows(state, key, minute));
 
   // yield per hour: only a crewed improvement makes anything (the settlement's centre is on its own panel)
   const owner = ownerOf(eden, h.q, h.r);
@@ -215,6 +224,7 @@ function hexRows(state: ColonyState, h: EdenHex, key: string, minute: number): R
       });
     }
   }
+  rows.push(...garrisonRows(state, key, minute));
   return rows;
 }
 
@@ -313,6 +323,8 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
       });
     }
     const ownerKey = hexKey(owner.q, owner.r);
+    const holder = ownerOf(eden, h.q, h.r);
+    if (holder) actions.push(garrisonAction(state, holder));
     actions.push({
       id: 'open_settlement',
       labelKey: 'ui.eden.action.open_settlement',
@@ -336,12 +348,17 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
 }
 
 /** The sheet for a hex: a settlement's panel when one stands there, else the hex's own. Null for an unknown key. */
-export function hexSheetModel(state: ColonyState, key: string, minute: number): SheetModel | null {
+export function hexSheetModel(
+  state: ColonyState,
+  key: string,
+  minute: number,
+  nowMs: number = minute * 60_000,
+): SheetModel | null {
   const h = edenIndex(state.eden).get(key);
   if (!h) return null;
   const home = state.eden.settlements.find((s) => hexKey(s.q, s.r) === key);
-  if (home) return settlementPanelModel(state, home.id, minute);
-  const rows = hexRows(state, h, key, minute);
+  if (home) return settlementPanelModel(state, home.id, minute, nowMs);
+  const rows = hexRows(state, h, key, minute, nowMs);
   const actions = hexActions(state, h, key, minute);
   if (state.eden.settlements.length === 0 && h.revealed) {
     const at = key === state.eden.landing;

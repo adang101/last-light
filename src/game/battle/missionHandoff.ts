@@ -7,6 +7,7 @@
  */
 import { colonistName } from '../../shared/colony/colonists';
 import type { BattleResult, ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
+import { defenseBattleSpec } from '../../shared/aegis';
 import { missionBattleSpec, type BattleSpec } from '../../shared/missions';
 import type { MissionBattleContext } from './battleSave';
 
@@ -50,6 +51,8 @@ export function squadNames(
  * resumed has lost its `awaiting_battle` status, so the rules' own spec is asked for as if it still waited).
  */
 export function specOf(state: ColonyState, missionId: string): BattleSpec | null {
+  const attack = state.aegis.attacks.find((x) => x.id === missionId);
+  if (attack) return defenseSpecOf(state, missionId);
   const m = state.missions.find((x) => x.id === missionId);
   if (!m || (m.status !== 'awaiting_battle' && m.status !== 'in_battle')) return null;
   const waiting: ColonyState =
@@ -65,6 +68,43 @@ export function specOf(state: ColonyState, missionId: string): BattleSpec | null
 }
 
 /**
+ * The battle spec of a counterattack at contact (or one already opened, resumed): the rules' defense spec in the
+ * mission battle's shape. The defender knows the ground: the force's size is marked (Partial), nothing else.
+ */
+export function defenseSpecOf(state: ColonyState, attackId: string): BattleSpec | null {
+  const a = state.aegis.attacks.find((x) => x.id === attackId);
+  if (!a || (a.status !== 'awaiting_battle' && a.status !== 'in_battle')) return null;
+  const waiting: ColonyState =
+    a.status === 'awaiting_battle'
+      ? state
+      : {
+          ...state,
+          aegis: {
+            ...state.aegis,
+            attacks: state.aegis.attacks.map((x) =>
+              x.id === attackId ? { ...x, status: 'awaiting_battle' as const } : x,
+            ),
+          },
+        };
+  const d = defenseBattleSpec(waiting, attackId);
+  if (!d) return null;
+  return {
+    missionId: d.missionId,
+    kind: 'defense',
+    battleSeed: d.battleSeed,
+    biome: d.biome,
+    missionType: d.missionType,
+    mapSize: d.mapSize,
+    pods: d.pods,
+    intel: 'partial',
+    marks: { objective: false, podCount: true, podDetail: false },
+    squad: d.squad,
+    supportId: null,
+    defense: { turrets: d.turrets, walls: d.walls },
+  };
+}
+
+/**
  * Start a mission battle: build its spec and, for a mission at contact, dispatch `openBattle` (which starts the
  * server's clock on the battle). A mission already `in_battle` (left or reloaded) is not opened again.
  */
@@ -74,7 +114,10 @@ export function prepareMission(
   translate: (key: string) => string,
 ): PrepareResult {
   const state = host.state();
-  const m = state.missions.find((x) => x.id === missionId);
+  // A counterattack is named by its attack id, exactly as a mission by its own.
+  const m =
+    state.missions.find((x) => x.id === missionId) ??
+    state.aegis.attacks.find((x) => x.id === missionId);
   if (!m) return { ok: false, error: 'colony.error.mission_unknown' };
   const spec = specOf(state, missionId);
   if (!spec) return { ok: false, error: 'colony.error.mission_not_awaiting' };
@@ -98,6 +141,8 @@ export function prepareMission(
 export interface PendingReport {
   missionId: string;
   result: BattleResult;
+  /** The result is of a hand-played defense: `missionId` is an attack's. */
+  defense?: boolean;
   /** Set once the report was dispatched: its sequence number in the sync log. */
   seq?: number;
   /** How many times it was dispatched (a retry after the server did not take it). */
@@ -127,7 +172,7 @@ export function readPending(store: Store, slot: number): PendingReport | null {
 export function queueReport(
   store: Store,
   slot: number,
-  report: Pick<PendingReport, 'missionId' | 'result'>,
+  report: Pick<PendingReport, 'missionId' | 'result' | 'defense'>,
 ): boolean {
   const existing = readPending(store, slot);
   if (
@@ -139,7 +184,11 @@ export function queueReport(
   }
   store.setItem(
     pendingKey(slot),
-    JSON.stringify({ missionId: report.missionId, result: report.result }),
+    JSON.stringify({
+      missionId: report.missionId,
+      result: report.result,
+      ...(report.defense ? { defense: true } : {}),
+    }),
   );
   return true;
 }
@@ -161,25 +210,37 @@ export type FileOutcome = 'none' | 'sent' | 'waiting' | 'filed' | 'dropped';
  * sync log's acknowledgement of that action, and only if the colony then holds the result; when the server did
  * not take it (rejected, or the action never arrived) it is dispatched again, up to `MAX_REPORT_TRIES` times.
  */
+const heldResult = (
+  m: { pendingResult?: unknown; result?: { auto: boolean } | null } | undefined,
+): boolean => !!m && !!(m.pendingResult || (m.result && !m.result.auto));
+
 export function fileDueReport(host: MissionHost, store: Store): FileOutcome {
   const pending = readPending(store, host.slot);
   if (!pending) return 'none';
-  const m = host.state().missions.find((x) => x.id === pending.missionId);
+  const state = host.state();
   const drop = (): FileOutcome => {
     dropPending(store, host.slot);
     return 'dropped';
   };
-  if (!m) return drop();
+  // A counterattack's result is named by the attack's id and filed the same way (it leaves the colony once resolved).
+  const mission = pending.defense
+    ? undefined
+    : state.missions.find((x) => x.id === pending.missionId);
+  const attack = pending.defense
+    ? state.aegis.attacks.find((x) => x.id === pending.missionId)
+    : undefined;
+  const m = mission ?? attack;
+  if (!m && !(pending.defense && pending.seq !== undefined)) return drop();
   if (pending.seq !== undefined) {
     if (host.acked() < pending.seq) return 'waiting';
     // Acknowledged: it counts when the colony holds the hand-played result (held for the floor, or applied).
-    if (m.pendingResult || (m.result && !m.result.auto)) {
+    if (pending.defense ? !attack || !!attack.pendingResult : heldResult(mission)) {
       dropPending(store, host.slot);
       return 'filed';
     }
     if ((pending.tries ?? 0) >= MAX_REPORT_TRIES) return drop();
   }
-  if (m.status !== 'in_battle' || m.openedAt === null) return drop(); // resolved some other way (the 24-hour cap)
+  if (!m || m.status !== 'in_battle' || m.openedAt === null) return drop(); // resolved some other way (the 24-hour cap)
   const err = host.dispatch({
     type: 'reportBattle',
     missionId: pending.missionId,

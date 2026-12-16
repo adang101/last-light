@@ -18,6 +18,10 @@ export interface AfterAction {
   toast: string;
   tone: Tone;
   rows: Row[];
+  /** A tap on the toast opens another sheet instead (the Alert sheet), when set. */
+  opens?: 'alert';
+  /** Rows worded again each second while the sheet is open (the Alert sheet's countdowns). */
+  live?: () => Row[];
 }
 
 const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>

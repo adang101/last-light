@@ -22,6 +22,9 @@ import type { PanelAction } from '../colony/interaction';
 import { FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
 import type { EdenFrameName } from './art';
 import { ShuttleStrip } from './EdenHud';
+import { shuttleBayModel } from './shuttleBay';
+import { stationCandidates } from '../aegis/garrisonText';
+import { strikeLanes, strikeMarkers } from '../aegis/strikeMarkers';
 import { modelKey, planMap, settlementTier } from './mapPlan';
 import type { CrewPips, HexPlan } from './mapPlan';
 import {
@@ -64,6 +67,7 @@ import { lastShuttleRun, stripModel } from './shuttleStrip';
 type SheetMode =
   | { kind: 'hex' }
   | { kind: 'mission'; id: string }
+  | { kind: 'bay' }
   | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft };
 
 const DRAG_THRESHOLD = 8;
@@ -172,7 +176,10 @@ export class EdenView {
       this.shipLayer,
     ]);
     this.zone = scene.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-4500).setInteractive();
-    this.strip = new ShuttleStrip(scene);
+    this.strip = new ShuttleStrip(scene, {
+      order: (order) => void this.host.dispatch({ type: 'runOrder', order }),
+      bay: () => this.openBay(),
+    });
     this.panel = new DetailPanel(scene, () => this.select(null));
     this.picker = new PickList(scene);
     this.bindInput();
@@ -238,6 +245,7 @@ export class EdenView {
       intel: overlays.intel,
       routes: overlays.routes,
       targets: overlays.targets,
+      lanes: strikeLanes(s),
     });
     this.known = new Set(this.plans.map((p) => p.key));
     const centres = new Map(
@@ -448,7 +456,8 @@ export class EdenView {
       if (brief) return brief.sheet;
       this.mode = { kind: 'hex' };
     }
-    return this.selected ? hexSheetModel(state, this.selected, minute) : null;
+    if (m.kind === 'bay') return shuttleBayModel(state, minute);
+    return this.selected ? hexSheetModel(state, this.selected, minute, this.host.nowMs()) : null;
   }
 
   /** Open the sheet of a mission in the field (a tap on its squad or beacon, or its banner). */
@@ -460,6 +469,13 @@ export class EdenView {
     this.selected = m.hex;
     this.afterModeChange();
     return true;
+  }
+
+  /** The Shuttle Bay sheet: the shuttle's state and the five upgrades. */
+  openBay(): void {
+    this.panel.resetScroll();
+    this.mode = { kind: 'bay' };
+    this.afterModeChange();
   }
 
   /** Open the briefing for a mission kind against a hex, with the strongest ready soldiers chosen. */
@@ -592,6 +608,12 @@ export class EdenView {
         break;
       case 'send':
         this.openSend(c.settlementId);
+        break;
+      case 'garrison':
+        this.openGarrison(c.settlementId);
+        break;
+      case 'bay':
+        this.openBay();
         break;
       case 'recall':
         this.openRecall(c.settlementId);
@@ -744,6 +766,75 @@ export class EdenView {
     if (notice) this.picker.setNotice(notice);
   }
 
+  /** The enlisted soldiers: a tap stations one at this settlement, or relieves one already posted here. */
+  openGarrison(settlementId: string, notice?: string): void {
+    const state = this.host.state;
+    const name = settlementName(settlementId, state.eden.settlements);
+    const minute = checkMinute(state, this.host.nowMinute());
+    const list = stationCandidates(state, { id: settlementId }, minute);
+    const rows = list.map((c): PickRow => {
+      const tag = c.here
+        ? t('ui.aegis.pick.here')
+        : c.busy
+          ? t('ui.aegis.pick.busy')
+          : c.woundMinutes > 0
+            ? t('ui.squads.pick.wounded')
+            : c.elsewhere
+              ? t('ui.aegis.pick.elsewhere', { settlement: c.elsewhere })
+              : undefined;
+      return {
+        id: c.id,
+        label: c.name,
+        detail: t('ui.squads.pick.detail', {
+          class: t(`class.${c.classId}.name`),
+          rank: t(`rank.${c.rank}.name`),
+          strength: c.strength,
+        }),
+        tag,
+        tagWarn: c.busy || (c.woundMinutes > 0 && !c.here),
+        dim: !c.here,
+        keepOpen: true,
+        onPick: () => {
+          const action: ColonyAction = c.here
+            ? { type: 'relieve', soldierIds: [c.id] }
+            : { type: 'station', settlementId, soldierIds: [c.id] };
+          const err = this.host.dispatch(action);
+          if (err) {
+            this.openGarrison(settlementId, t(err));
+            return;
+          }
+          this.refresh();
+          this.openGarrison(
+            settlementId,
+            t(c.here ? 'ui.aegis.pick.relieved' : 'ui.aegis.pick.stationed', { name: c.name }),
+          );
+        },
+      };
+    });
+    const posted = list.filter((c) => c.here).map((c) => c.id);
+    this.picker.open(
+      {
+        title: t('ui.aegis.pick.title', { settlement: name }),
+        rows,
+        emptyText: t('ui.aegis.pick.empty'),
+        action:
+          posted.length > 0
+            ? {
+                labelKey: 'ui.aegis.pick.relieve_all',
+                onClick: () => {
+                  const err = this.host.dispatch({ type: 'relieve', soldierIds: posted });
+                  if (err) return;
+                  this.refresh();
+                  this.openGarrison(settlementId, t('ui.aegis.pick.relieved_all'));
+                },
+              }
+            : undefined,
+      },
+      this.pickPlace(),
+    );
+    this.picker.setNotice(notice ?? t('ui.aegis.pick.note'));
+  }
+
   /** Aboard colonists with their skills; a tap queues one for the shuttle. */
   openSend(settlementId: string, notice?: string): void {
     const state = this.host.state;
@@ -824,6 +915,10 @@ export class EdenView {
     }
     if (this.mode.kind === 'briefing') {
       this.select(this.mode.hex);
+      return true;
+    }
+    if (this.mode.kind === 'bay') {
+      this.select(this.selected);
       return true;
     }
     if (this.selected) {
@@ -968,9 +1063,24 @@ export class EdenView {
       sy,
       Math.min(52, Math.max(26, 34 * this.view.zoom)),
     );
+    if (hit?.hex !== undefined) {
+      this.select(hit.hex); // a strike marker belongs to no mission: its hex's sheet says what is coming
+      return;
+    }
     if (hit && this.openMission(hit.missionId)) return;
+    if (this.shuttleHit(sx, sy)) {
+      this.openBay();
+      return;
+    }
     const h = this.pick(sx, sy);
     this.select(h ? hexKey(h.q, h.r) : null);
+  }
+
+  /** Is a screen point on the shuttle's shadow beside the landing base? */
+  private shuttleHit(sx: number, sy: number): boolean {
+    const p = tableToScreen(this.view, this.viewport, this.shuttle.x, this.shuttle.y);
+    const r = Math.max(22, 26 * this.view.zoom);
+    return Math.hypot(sx - p.x, sy - p.y) <= r;
   }
 
   // --- per frame ----------------------------------------------------------------------------------------
@@ -980,9 +1090,11 @@ export class EdenView {
    */
   private syncMarkers(time: number): void {
     const still = getReduceMotion();
-    this.markers = this.host.state.missions.length
-      ? missionMarkers(this.host.state, this.host.nowMs() / 60_000)
-      : [];
+    const minute = this.host.nowMs() / 60_000;
+    this.markers = [
+      ...(this.host.state.missions.length ? missionMarkers(this.host.state, minute) : []),
+      ...(this.host.state.aegis.attacks.length ? strikeMarkers(this.host.state, minute) : []),
+    ];
     const live = new Set<string>();
     for (const m of this.markers) {
       live.add(m.id);
@@ -990,16 +1102,21 @@ export class EdenView {
       if (!img) {
         img = this.makeImage(m.key);
         this.markerImgs.set(m.id, img);
-        (m.kind === 'beacon'
+        (m.kind === 'beacon' || m.kind === 'warn'
           ? this.beaconLayer
-          : m.kind === 'squad'
+          : m.kind === 'squad' || m.kind === 'force'
             ? this.squadLayer
             : this.shipLayer
         ).add(img);
       }
-      const bob = m.kind === 'dropship' && !still ? Math.sin((time / BOB_MS) * Math.PI * 2) * 2 : 0;
+      const bob =
+        (m.kind === 'dropship' || m.kind === 'pods') && !still
+          ? Math.sin((time / BOB_MS) * Math.PI * 2) * 2
+          : 0;
       const pulse =
-        m.kind === 'beacon' && !still ? 0.8 + 0.2 * Math.sin((time / 700) * Math.PI * 2) : 1;
+        (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'launch') && !still
+          ? 0.8 + 0.2 * Math.sin((time / 700) * Math.PI * 2)
+          : 1;
       img.setPosition(m.x, m.y + bob).setAlpha(m.alpha * pulse);
     }
     for (const [id, img] of this.markerImgs) {
@@ -1058,6 +1175,22 @@ export class EdenView {
       this.markers.find((k) => k.missionId === missionId && k.kind === 'beacon') ??
       this.markers.find((k) => k.missionId === missionId && k.kind === 'squad');
     return m ? tableToScreen(this.view, this.viewport, m.x, m.y - 26) : null;
+  }
+
+  /** Screen centre of a shuttle-strip button: a run order or the Bay (dev hook and tests). */
+  stripPoint(which: 'standard' | 'burn' | 'chaff' | 'bay'): { x: number; y: number } | null {
+    return this.strip.buttonPoint(which);
+  }
+
+  /** Screen centre of the shuttle's shadow on the table (dev hook and tests). */
+  shuttlePoint(): { x: number; y: number } {
+    return tableToScreen(this.view, this.viewport, this.shuttle.x, this.shuttle.y);
+  }
+
+  /** Screen centre of a strike marker by kind (dev hook and tests). */
+  strikePoint(kind: 'warn' | 'pods' | 'force' | 'launch'): { x: number; y: number } | null {
+    const m = this.markers.find((k) => k.kind === kind);
+    return m ? tableToScreen(this.view, this.viewport, m.x, m.y) : null;
   }
 
   pickRow(i: number): boolean {

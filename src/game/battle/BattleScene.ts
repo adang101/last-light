@@ -29,6 +29,7 @@ import {
   type ReachableTile,
   type ShotPreview,
 } from '../../shared/battle';
+import { createColonySync } from '../../services/colonySync';
 import { BACKEND_KEY } from '../scenes/BootScene';
 import { getBattleSpeed, getReduceMotion, setBattleSpeed, setQuality } from '../settings';
 import {
@@ -78,6 +79,9 @@ import {
 import { Minimap } from './Minimap';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, type Rotation } from './iso';
+
+/** How often a mission battle tells the server the player is here (well inside the 30-minute online window). */
+const HEARTBEAT_MS = 4 * 60_000;
 
 /** A battle fought for a colony mission (M3c): what it was built from, and the colony as it was at the start. */
 export interface MissionBattleStart {
@@ -269,6 +273,7 @@ export class BattleScene extends Phaser.Scene {
       if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__battle;
     });
 
+    this.startHeartbeat();
     this.pushLog(t('battle.log.turn_player', { turn: this.state.turn }));
     this.logIntel();
     if (!this.startData.saved) void this.autosave();
@@ -825,15 +830,28 @@ export class BattleScene extends Phaser.Scene {
     // Worked out now, from the server clock, so the note says what is true at the moment the battle ended.
     const now = mission.now();
     const debrief = debriefOf(mission.colony, context.spec, result, this.state, context.names, now);
-    const openedAt = mission.colony.missions.find((m) => m.id === context.missionId)?.openedAt;
+    const defense = context.spec.kind === 'defense';
+    const openedAt = (
+      defense
+        ? mission.colony.aegis.attacks.find((a) => a.id === context.missionId)
+        : mission.colony.missions.find((m) => m.id === context.missionId)
+    )?.openedAt;
     const wait = openedAt == null ? 0 : Math.max(0, openedAt + MIN_BATTLE_MINUTES - now);
     if (!this.reported) {
       this.reported = true;
       // A battle that ran past the cap has been fought for the squad already: its result would not apply.
       if (!debrief?.expired) {
-        this.reportToKeep = { missionId: context.missionId, result };
+        this.reportToKeep = {
+          missionId: context.missionId,
+          result,
+          ...(defense ? { defense } : {}),
+        };
         try {
-          queueReport(localStorage, context.slot, { missionId: context.missionId, result });
+          queueReport(localStorage, context.slot, {
+            missionId: context.missionId,
+            result,
+            ...(defense ? { defense } : {}),
+          });
         } catch (err) {
           console.warn('[battle] could not queue the result', err);
         }
@@ -862,9 +880,11 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     void this.autosave(); // leaving mid-turn: the battle is kept exactly as it is
+    const id = mission.context.missionId;
     const hex =
       this.hexAfter ??
-      mission.colony.missions.find((m) => m.id === mission.context.missionId)?.hex ??
+      mission.colony.missions.find((m) => m.id === id)?.hex ??
+      mission.colony.aegis.attacks.find((a) => a.id === id)?.hex ??
       null;
     this.scene.start('Colony', { slot: mission.context.slot, openMapHex: hex });
   }
@@ -927,6 +947,25 @@ export class BattleScene extends Phaser.Scene {
       }
     });
     return this.saving;
+  }
+
+  /**
+   * A mission battle has no colony tick, yet the player is here: the Aegis counts only the minutes of a player who is
+   * (offline protection), so a sync request now and then keeps the colony marked as seen (the server marks any sync).
+   * Failures are not the battle's business.
+   */
+  private startHeartbeat(): void {
+    const mission = this.mission;
+    const backend = this.backend;
+    if (!mission || !backend || new URLSearchParams(location.search).has('colonySpeed')) return;
+    const sync = createColonySync(backend);
+    this.time.addEvent({
+      delay: HEARTBEAT_MS,
+      loop: true,
+      callback: () => {
+        if (this.alive) sync.request({ slot: mission.context.slot, op: 'load' }).catch(() => {});
+      },
+    });
   }
 
   private goBack(): void {

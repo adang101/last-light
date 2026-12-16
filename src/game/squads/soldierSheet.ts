@@ -52,6 +52,9 @@ export function soldierSheetModel(
       value: t('ui.squads.sheet.gear_value', { weapon: rec.weaponMark, armor: rec.armorMark }),
     },
   ];
+  if (row.station) {
+    rows.push({ kind: 'kv', text: t('ui.squads.sheet.station'), value: row.station });
+  }
   if (row.nextRank) {
     rows.push({
       kind: 'dim',

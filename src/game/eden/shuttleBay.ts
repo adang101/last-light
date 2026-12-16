@@ -1,0 +1,72 @@
+/**
+ * The Shuttle Bay sheet (pure): the shuttle's state and the five transport upgrades. A fitted one says so; one that can
+ * be bought has a Buy button (the rules' own `canPerform` says whether the Alloys are there); one that waits for
+ * research or Precursor salvage is dimmed with the padlock on it and says what it waits for.
+ */
+import { REBUILD_ALLOYS, REBUILD_MINUTES, SHUTTLE_UPGRADES } from '../../data/eden/shuttle';
+import { t } from '../../i18n';
+import type { ColonyState } from '../../shared/colony';
+import type { Row } from '../colony/colonyText';
+import { spanText } from '../squads/squadText';
+import { edenKeys } from './art';
+import { availability } from './sheetModel';
+import type { SheetAction, SheetModel } from './sheetModel';
+
+/** Why an upgrade cannot be bought at all yet (before Alloys come into it), or null when it can be. */
+export function upgradeLock(id: (typeof SHUTTLE_UPGRADES)[number]['id']): string | null {
+  const def = SHUTTLE_UPGRADES.find((u) => u.id === id);
+  if (!def) return null;
+  if (def.unlock === 'research') return t('ui.eden.bay.locked_research');
+  if ((def.salvage ?? 0) > 0) return t('ui.eden.bay.locked_salvage', { salvage: def.salvage });
+  return null;
+}
+
+export function shuttleBayModel(state: ColonyState, minute: number): SheetModel {
+  const shuttle = state.eden.shuttle;
+  const rows: Row[] = [
+    { kind: 'title', text: t('ui.eden.bay.title') },
+    {
+      kind: 'sub',
+      text: shuttle.destroyed
+        ? t('ui.eden.bay.state_down')
+        : shuttle.readyAt > minute
+          ? t('ui.eden.bay.state_repair', { span: spanText(shuttle.readyAt - minute) })
+          : t('ui.eden.bay.state_ready'),
+    },
+  ];
+  if (shuttle.destroyed) {
+    rows.push({
+      kind: 'warn',
+      text: t('ui.eden.bay.rebuild', {
+        alloys: REBUILD_ALLOYS,
+        span: spanText(REBUILD_MINUTES),
+        have: Math.floor(state.resources.alloys),
+      }),
+    });
+  }
+  rows.push({ kind: 'head', text: t('ui.eden.bay.upgrades') });
+  const actions: SheetAction[] = [];
+  for (const u of SHUTTLE_UPGRADES) {
+    const owned = shuttle.upgrades.includes(u.id);
+    const lock = owned ? null : upgradeLock(u.id);
+    const name = t(u.nameKey);
+    rows.push({
+      kind: 'kv',
+      text: name,
+      value: owned ? t('ui.eden.bay.fitted') : t('ui.eden.bay.cost', { cost: u.cost }),
+      art: { key: edenKeys.upgrade(u.id), ...(lock ? { dim: true, lock: true } : {}) },
+    });
+    rows.push({ kind: 'dim', text: t(u.descKey) });
+    if (lock) rows.push({ kind: 'warn', text: lock });
+    if (owned || lock) continue;
+    const action = { type: 'upgradeShuttle' as const, upgrade: u.id };
+    actions.push({
+      id: `buy_${u.id}`,
+      labelKey: 'ui.eden.bay.buy',
+      vars: { name, cost: u.cost },
+      ...availability(state, action, minute),
+      command: { kind: 'dispatch', action },
+    });
+  }
+  return { rows, actions };
+}

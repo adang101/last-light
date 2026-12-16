@@ -242,6 +242,7 @@ describe('actions and the manifest', () => {
     expect(aid(m).filter((x) => !x.startsWith('crew_up_'))).toEqual([
       'send',
       'recall',
+      'garrison',
       `cancel_${aboard}`,
       `cancel_${down[0]}`,
     ]);

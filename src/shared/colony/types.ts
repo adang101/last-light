@@ -602,6 +602,8 @@ export type ColonyEvent =
       type: 'settlement_lost';
       minute: number;
       settlementId: string;
+      /** Its place in founding order when it fell, from 1: the first is Landfall Base ("Settlement N" after it). */
+      ordinal: number;
       hex: string;
       colonists: number;
     }

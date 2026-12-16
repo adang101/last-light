@@ -29,6 +29,11 @@ import {
 } from '../battle/battleSave';
 import { EVENT_H, SquadsView } from '../squads/SquadsView';
 import type { SquadsHost } from '../squads/SquadsView';
+import { alertSheetRows } from '../aegis/alertText';
+import { topNews } from '../aegis/aegisNews';
+import { strikeLines } from '../aegis/strikeText';
+import type { StrikeActionId } from '../aegis/strikeText';
+import { StrikeUi } from '../aegis/StrikeUi';
 import { MissionUi } from '../squads/MissionUi';
 import { afterAction } from '../squads/afterAction';
 import type { ResolvedEvent } from '../squads/afterAction';
@@ -225,11 +230,24 @@ const FRAMES: Record<'idle' | 'walk' | 'work', string[]> = {
   work: colonistFrameNames().filter((n) => n.startsWith('work')),
 };
 
+/** Events the Aegis news turns into a toast of their own (aegisNews.ts). */
+const AEGIS_TOASTED: ReadonlySet<ColonyEvent['type']> = new Set([
+  'counterattack_resolved',
+  'hex_contest_ended',
+  'settlement_lost',
+  'shuttle_intercepted',
+  'shuttle_grounded',
+  'shuttle_rebuilt',
+  'alert_changed',
+]);
+
 /** The last event worth a line: an auto-resolved mission has its own toast and a contact has its banner, so their lines would only say it again. */
 function lastNews(events: readonly ColonyEvent[]): ColonyEvent | undefined {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
     if (e.type === 'mission_contact') continue; // the banner says it
+    if (e.type === 'counterattack_warning') continue; // so does the strike banner
+    if (AEGIS_TOASTED.has(e.type)) continue; // the Aegis news has its toast
     if (!(e.type === 'mission_resolved' && e.auto)) return e;
   }
   return undefined;
@@ -359,6 +377,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private autoBattle: string | null = null;
   private squads!: SquadsView;
   private missionUi!: MissionUi;
+  private strikeUi!: StrikeUi;
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
   private mapMissionPending: string | null = null;
   /** The unfinished battles found for this colony's missions that are in battle, by mission. */
@@ -531,7 +550,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const run = this.run;
     this.fileReport();
     try {
-      for (const m of this.state.missions) {
+      const open = [...this.state.missions, ...this.state.aegis.attacks]; // a defense battle is saved the same way
+      for (const m of open) {
         if (m.status !== 'in_battle') continue;
         const saved = await loadMissionBattle(this.backend, this.slot, m.id);
         if (!this.alive || run !== this.run) return;
@@ -1310,7 +1330,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const last = lastNews(result.events);
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
       this.onMissionEvents(result.events, before);
+      this.onAegisEvents(result.events, before);
     }
+    this.missionUi.refreshLive();
     this.fileReport();
     this.sync(false);
   }
@@ -1340,6 +1362,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     this.sync(false);
     this.onMissionEvents(res.events, before);
+    this.onAegisEvents(res.events, before);
     return res.ok ? null : (res.error as ColonyErrorKey);
   }
 
@@ -1451,6 +1474,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => {
         if (this.tab === 'colony') this.people.openRoster(); // colony-only: nothing opens over the map
       },
+      () => this.openAlert(),
     );
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
     this.panel = new DetailPanel(this, () => this.select(null));
@@ -1487,6 +1511,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       fight: (id) => void this.fightMission(id),
       avoid: () => this.sheetSpace(),
       closeOthers: () => this.closeOtherSheets(),
+      openAlert: () => this.openAlert(),
+    });
+    this.strikeUi = new StrikeUi(this, {
+      respond: (id, response) => this.respondStrike(id, response),
+      fight: (id) => void this.fightMission(id),
+      show: (hex) => this.showHex(hex),
     });
     this.squads = new SquadsView(this, this.squadsHost());
     this.tipCard = new TipCard(
@@ -1630,23 +1660,72 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Set the banner for a squad that needs the player. Returns true when its words changed. */
   private refreshMissionStrip(): boolean {
     if (!this.missionUi) return false;
-    return this.missionUi.setLine(
+    const strikes = this.strikeUi.setLines(
+      strikeLines(this.state, this.serverMs(), this.battleResultPending()),
+    );
+    const mission = this.missionUi.setLine(
       missionStripLine(this.state, this.serverMs(), this.battleResultPending()),
     );
+    return strikes || mission;
   }
 
   /** Put the banner where the current tab keeps it (Colony and Map only: Squads shows the status on its rows). */
   private placeMissionStrip(): void {
     if (!this.missionUi) return;
     const { w } = viewSize(this);
-    if (this.tab === 'colony') {
-      this.missionUi.place(8, this.viewport.y + 8, w - 16, true);
-    } else if (this.tab === 'map') {
+    // Both banners stack: the strike cards first (the nearer danger), the mission banner under them.
+    let x = 8;
+    let y = this.viewport.y + 8;
+    let bw = w - 16;
+    let shown = true;
+    if (this.tab === 'map') {
       const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w };
-      this.missionUi.place(vp.x + 8, vp.y + 6, vp.w - 16, true);
-    } else {
-      this.missionUi.place(0, 0, 0, false);
+      x = vp.x + 8;
+      y = vp.y + 6;
+      bw = vp.w - 16;
+    } else if (this.tab === 'squads') {
+      shown = false; // the Squads tab shows the status on its rows
     }
+    const h = this.strikeUi.place(x, y, bw, shown);
+    this.missionUi.extraTop = h > 0 ? h + 6 : 0;
+    this.missionUi.place(x, y + this.missionUi.extraTop, bw, shown && this.tab !== 'squads');
+  }
+
+  /** Answer a strike inbound (Defend, Auto or Leave). Defend needs soldiers on the hex: the rules say so. */
+  private respondStrike(attackId: string, response: 'defend' | 'auto' | 'leave'): void {
+    this.dispatch({ type: 'respond', attackId, response });
+    this.layoutBars();
+  }
+
+  /** Go to a hex on the Map tab, with its sheet open. */
+  private showHex(hex: string): void {
+    if (!this.ready) return;
+    this.mapHexPending = hex;
+    this.setTab('map');
+    this.selectPendingHex();
+  }
+
+  /** The Alert sheet: footprint, cap, Pressure and the strike cadence, counting down while it is open. */
+  private openAlert(): void {
+    if (!this.ready) return;
+    const rows = () => alertSheetRows(this.state, this.serverMs());
+    this.missionUi.openInfo({
+      missionId: 'alert',
+      toast: '',
+      tone: 'dim',
+      rows: rows(),
+      opens: 'alert',
+      live: rows,
+    });
+    this.layoutBars();
+  }
+
+  /** News of the Aegis (a strike resolved, a hex lost, an interception, the Alert moving): a toast and, for the weighty, its sheet. */
+  private onAegisEvents(events: readonly ColonyEvent[], before: ColonyState): void {
+    const news = topNews(events, this.state, before);
+    if (!news) return;
+    this.missionUi.announce(news.after, this.time.now);
+    if (news.open && !this.anySheetOpen()) this.missionUi.openAfter();
   }
 
   /** Go to a mission: the Map tab, with its sheet open. */
@@ -1696,6 +1775,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (this.eden.selection !== null)
         parts.push(`hex:${this.eden.selection}:${this.eden.sheetKind}`);
       if (this.eden.isPickerOpen) parts.push('edenpick');
+      if (this.eden.sheetKind === 'bay') parts.push('bay');
     }
     if (this.tab === 'squads' && this.squads.isShown) {
       const flow = this.squads.flowKey();
@@ -1901,7 +1981,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Room the mission banner takes at the top of the screen (zero when it is hidden). */
   private bannerOffset(): number {
     const r = this.missionUi?.bannerRect;
-    return r && r.h > 0 ? r.h + 6 : 0;
+    return (this.missionUi?.extraTop ?? 0) + (r && r.h > 0 ? r.h + 6 : 0);
   }
 
   private placeEventLine(now: number): void {
@@ -2783,6 +2863,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       closeReport() {
         scene.report.close();
       },
+      /** M3d: the strike banner, the Alert chip and the Alert sheet. */
+      strikes: () => ({ ...scene.strikeUi.debug(), lines: scene.strikeUi.current }),
+      strikeButton: (id: string, action: StrikeActionId) => scene.strikeUi.buttonPoint(id, action),
+      alertPoint: () => scene.topBar.alertPoint(),
+      openAlert: () => scene.openAlert(),
+      missionUi: () => scene.missionUi.debug(),
+      /** Redraw the HUD from the state (dev). */
+      refreshHud: () => scene.refreshHud(),
       zoomIndex: () => scene.zoomIndex,
       /** M3b2: the Map tab and the war table. */
       get tab() {

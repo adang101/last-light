@@ -60,7 +60,15 @@ export function missionOverlays(state: ColonyState, minute: number): MissionOver
   return { intel, routes, targets };
 }
 
-export type MarkerKind = 'squad' | 'dropship' | 'beacon';
+export type MarkerKind =
+  | 'squad'
+  | 'dropship'
+  | 'beacon'
+  /** The Aegis strike (M3d): the warning ring, the inbound pods, the landed force and the launch flare. */
+  | 'warn'
+  | 'pods'
+  | 'force'
+  | 'launch';
 
 export interface MarkerSprite {
   /** Stable per mission and kind (the scene keeps one image for each). */
@@ -71,6 +79,8 @@ export interface MarkerSprite {
   x: number;
   y: number;
   alpha: number;
+  /** A strike marker's target hex: a tap on it selects that hex (it belongs to no mission). */
+  hex?: string;
 }
 
 /** The squad, dropship and beacon sprites for the missions in the field at a (fractional) server minute. */
@@ -131,7 +141,15 @@ export function markerAt(
   sy: number,
   radius: number,
 ): MarkerSprite | null {
-  const rank: Record<MarkerKind, number> = { beacon: 0, squad: 1, dropship: 2 };
+  const rank: Record<MarkerKind, number> = {
+    beacon: 0,
+    warn: 0,
+    force: 1,
+    squad: 1,
+    pods: 2,
+    launch: 2,
+    dropship: 2,
+  };
   let best: { m: MarkerSprite; d: number } | null = null;
   for (const m of markers) {
     if (m.alpha < 0.3) continue;

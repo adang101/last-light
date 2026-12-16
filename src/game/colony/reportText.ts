@@ -6,7 +6,7 @@ import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
-import { placeLabel, settlementName } from './placeText';
+import { placeLabel, settlementName, settlementNameAt } from './placeText';
 import { RESOURCE_IDS } from '../../shared/colony';
 import type {
   Colonist,
@@ -201,7 +201,7 @@ export function entryText(
     case 'settlement_lost':
       return {
         text: t('colony.report.settlement_lost', {
-          settlement: settlementName(e.settlementId, lookup.settlements),
+          settlement: settlementNameAt(e.ordinal),
           count: e.colonists,
         }),
         warn: true,

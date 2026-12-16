@@ -7,11 +7,33 @@ import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
+import { t } from '../../i18n';
+import { MIN_TAP } from '../ui/theme';
 import { stripNeedsLayout } from './shuttleStrip';
 import type { StripModel } from './shuttleStrip';
+import type { RunOrder } from '../../shared/colony';
 
 const PAD = 8;
 const GAP = 2;
+const ORDER_H = 44;
+const BAY_W = 52;
+const ICON = 18;
+
+export interface StripHost {
+  /** An order button was tapped. */
+  order(id: RunOrder): void;
+  /** The Bay button was tapped. */
+  bay(): void;
+}
+
+interface OrderButton {
+  box: HoloRect;
+  icon: Phaser.GameObjects.Image;
+  name: Phaser.GameObjects.Text;
+  detail: Phaser.GameObjects.Text;
+  hit: Phaser.GameObjects.Rectangle;
+  id: RunOrder | null;
+}
 
 const makeText = (
   scene: Phaser.Scene,
@@ -39,12 +61,20 @@ export class ShuttleStrip {
   private readonly manifest: Phaser.GameObjects.Text;
   private readonly cargo: Phaser.GameObjects.Text;
   private readonly last: Phaser.GameObjects.Text;
+  private readonly status: Phaser.GameObjects.Text;
+  private readonly odds: Phaser.GameObjects.Text;
+  private readonly short: Phaser.GameObjects.Text;
+  private readonly buttons: OrderButton[] = [];
+  private readonly bay: OrderButton;
   private model: StripModel | null = null;
   private box = { x: 0, y: 0, w: 0 };
   /** Screen rectangle taken by the strip (zero height while hidden). */
   rect = { x: 0, y: 0, w: 0, h: 0 };
 
-  constructor(scene: Phaser.Scene) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly host: StripHost,
+  ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH + 2);
     this.countdown = makeText(scene, FONT_DISPLAY, 22, COLORS.text, true).setDepth(HUD_DEPTH + 3);
     this.manifest = makeText(scene, FONT_MONO, 12, COLORS.holoCss, true)
@@ -52,12 +82,63 @@ export class ShuttleStrip {
       .setDepth(HUD_DEPTH + 3);
     this.cargo = makeText(scene, FONT_MONO, 11, COLORS.textDim).setDepth(HUD_DEPTH + 3);
     this.last = makeText(scene, FONT_MONO, 11, COLORS.textDim).setDepth(HUD_DEPTH + 3);
-    this.objects.push(this.bg, this.countdown, this.manifest, this.cargo, this.last);
+    this.status = makeText(scene, FONT_MONO, 11, COLORS.amberCss, true).setDepth(HUD_DEPTH + 3);
+    this.odds = makeText(scene, FONT_MONO, 11, COLORS.textDim).setDepth(HUD_DEPTH + 3);
+    this.short = makeText(scene, FONT_MONO, 11, COLORS.dangerCss).setDepth(HUD_DEPTH + 3);
+    this.objects.push(
+      this.bg,
+      this.countdown,
+      this.manifest,
+      this.cargo,
+      this.last,
+      this.status,
+      this.odds,
+      this.short,
+    );
+    for (let i = 0; i < 3; i++) this.buttons.push(this.makeButton(() => this.tapOrder(i)));
+    this.bay = this.makeButton(() => this.host.bay());
+    this.bay.name.setText(t('ui.eden.shuttle.bay'));
     this.setVisible(false);
+  }
+
+  private makeButton(onTap: () => void): OrderButton {
+    const scene = this.scene;
+    const box = new HoloRect(scene, 'button').setDepth(HUD_DEPTH + 3);
+    const icon = scene.add
+      .image(0, 0, '__MISSING')
+      .setDepth(HUD_DEPTH + 4)
+      .setVisible(false);
+    const name = makeText(scene, FONT_DISPLAY, 12, COLORS.text, true).setDepth(HUD_DEPTH + 4);
+    const detail = makeText(scene, FONT_MONO, 10, COLORS.textDim).setDepth(HUD_DEPTH + 4);
+    const hit = scene.add
+      .rectangle(0, 0, 10, 10, 0xffffff, 0.01)
+      .setOrigin(0, 0)
+      .setDepth(HUD_DEPTH + 5)
+      .setInteractive({ useHandCursor: true });
+    hit.on('pointerup', onTap);
+    this.objects.push(box, icon, name, detail, hit);
+    return { box, icon, name, detail, hit, id: null };
+  }
+
+  private tapOrder(i: number): void {
+    const o = this.model?.orders[i];
+    if (o?.enabled) this.host.order(o.id);
+  }
+
+  /** Screen centre of an order button, or the Bay button for 'bay' (dev hook and tests). */
+  buttonPoint(which: RunOrder | 'bay'): { x: number; y: number } | null {
+    const b =
+      which === 'bay' ? this.bay : this.buttons.find((k) => k.id === which && k.hit.visible);
+    if (!b || !b.hit.visible) return null;
+    return { x: b.hit.x + b.hit.width / 2, y: b.hit.y + b.hit.height / 2 };
   }
 
   setVisible(v: boolean): void {
     for (const o of this.objects) (o as unknown as Phaser.GameObjects.Image).setVisible(v);
+    for (const b of [...this.buttons, this.bay]) {
+      if (v) b.hit.setInteractive();
+      else b.hit.disableInteractive();
+    }
     if (!v) this.rect = { x: this.box.x, y: this.box.y, w: this.box.w, h: 0 };
   }
 
@@ -77,8 +158,31 @@ export class ShuttleStrip {
     this.manifest.setText(model.manifest);
     this.cargo.setText(model.cargo);
     this.last.setText(model.last ?? '').setVisible(this.bg.visible && model.last !== null);
+    this.status.setText(model.status ?? '');
+    this.odds.setText(model.odds);
+    this.short.setText(model.orderShort ?? '');
+    this.setOrders(model);
     if (this.bg.visible) this.place(this.box.x, this.box.y, this.box.w);
     return true;
+  }
+
+  private setOrders(model: StripModel): void {
+    this.bay.name.setText(t('ui.eden.shuttle.bay'));
+    model.orders.forEach((o, i) => {
+      const b = this.buttons[i]!;
+      b.id = o.id;
+      b.name.setText(o.name).setColor(o.enabled ? COLORS.text : COLORS.textDim);
+      b.detail.setText(o.detail);
+      b.box.setVariant(o.selected ? 'active' : 'button');
+      const alpha = o.enabled || o.selected ? 1 : 0.55;
+      b.box.setAlpha(alpha);
+      b.name.setAlpha(alpha);
+      b.detail.setAlpha(alpha);
+      b.icon.setAlpha(alpha);
+      if (this.scene.textures.exists(o.icon)) {
+        b.icon.setTexture(o.icon).setDisplaySize(ICON, ICON);
+      }
+    });
   }
 
   /** Put the strip at the top of a viewport width; returns its height. */
@@ -94,6 +198,21 @@ export class ShuttleStrip {
     let cy = y + 5 + this.countdown.height + GAP;
     this.cargo.setWordWrapWidth(inner).setPosition(x + PAD, cy);
     cy += this.cargo.height + GAP;
+    const hasStatus = (this.model?.status ?? '') !== '';
+    this.status
+      .setWordWrapWidth(inner)
+      .setPosition(x + PAD, cy)
+      .setVisible(hasStatus);
+    if (hasStatus) cy += this.status.height + GAP;
+    this.odds.setWordWrapWidth(inner).setPosition(x + PAD, cy);
+    cy += this.odds.height + GAP;
+    const hasShort = (this.model?.orderShort ?? '') !== '';
+    this.short
+      .setWordWrapWidth(inner)
+      .setPosition(x + PAD, cy)
+      .setVisible(hasShort);
+    if (hasShort) cy += this.short.height + GAP;
+    cy += this.placeButtons(x + PAD, cy, inner);
     const hasLast = this.model?.last != null;
     this.last
       .setWordWrapWidth(inner)
@@ -104,5 +223,31 @@ export class ShuttleStrip {
     this.bg.setSize(w, h).setPosition(x, y);
     this.rect = { x, y, w, h };
     return h;
+  }
+
+  /** The order buttons and the Bay button in one row; returns the row's height with its gap. */
+  private placeButtons(x: number, y: number, inner: number): number {
+    const gap = 4;
+    const orders = this.model?.orders ?? [];
+    const n = Math.max(1, orders.length);
+    const w = Math.floor((inner - BAY_W - gap * n) / n);
+    let bx = x;
+    const place = (b: OrderButton, bw: number, withIcon: boolean, shown: boolean): void => {
+      for (const o of [b.box, b.name, b.detail, b.hit])
+        (o as unknown as Phaser.GameObjects.Image).setVisible(shown);
+      b.icon.setVisible(shown && withIcon && this.scene.textures.exists(b.icon.texture.key));
+      if (!shown) return;
+      b.box.setSize(bw, ORDER_H).setPosition(bx, y);
+      b.icon.setPosition(bx + 4 + ICON / 2, y + 5 + ICON / 2);
+      b.name.setPosition(bx + (withIcon ? ICON + 8 : 6), y + 5);
+      b.detail.setPosition(bx + 6, y + 5 + ICON + 3);
+      b.hit.setPosition(bx, y).setSize(bw, Math.max(ORDER_H, MIN_TAP));
+      b.hit.input?.hitArea.setTo(0, 0, bw, Math.max(ORDER_H, MIN_TAP));
+      bx += bw + gap;
+    };
+    this.buttons.forEach((b, i) => place(b, w, true, i < orders.length));
+    this.bay.detail.setText('');
+    place(this.bay, BAY_W, false, true);
+    return ORDER_H + GAP + 2;
   }
 }

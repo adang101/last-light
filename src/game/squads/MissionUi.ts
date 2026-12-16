@@ -30,6 +30,8 @@ export interface MissionUiHost {
   avoid(): { sheet: { x: number; y: number; w: number; h: number } | null; overlay: boolean };
   /** The other sheets are about to give way to the after-action sheet. */
   closeOthers(): void;
+  /** A toast that opens the Alert sheet was tapped. */
+  openAlert(): void;
 }
 
 const toneColour = (tone: Tone): number =>
@@ -50,12 +52,18 @@ export class MissionUi {
   private readonly toastText: Phaser.GameObjects.Text;
   private readonly panel: DetailPanel;
   private line: StripLine | null = null;
+  /** What the open sheet shows. */
   private after: AfterAction | null = null;
+  /** What the toast on screen opens when tapped (a toast can arrive while another sheet is open). */
+  private toastAfter: AfterAction | null = null;
   private toastAt = -1e9;
   private toastShown = false;
   private toastSig = '';
   private bannerSig = '';
   bannerRect = { x: 0, y: 0, w: 0, h: 0 };
+  /** Height taken at the top by banners above this one (the strike cards): the overlay toast sits below them. */
+  extraTop = 0;
+  private liveSig = '';
 
   constructor(
     scene: Phaser.Scene,
@@ -105,7 +113,10 @@ export class MissionUi {
       .setOrigin(0, 0)
       .setDepth(HUD_DEPTH + 20)
       .setInteractive({ useHandCursor: true });
-    this.toastBox.on('pointerup', () => this.openAfter());
+    this.toastBox.on('pointerup', () => {
+      if (this.toastAfter?.opens === 'alert') this.host.openAlert();
+      else this.openAfter();
+    });
     this.toastText = scene.add
       .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px', color: COLORS.text })
       .setResolution(DPR)
@@ -190,7 +201,8 @@ export class MissionUi {
 
   /** A mission resolved: show its toast, and keep its after-action for the sheet. */
   announce(after: AfterAction, now: number): void {
-    this.after = after;
+    this.toastAfter = after;
+    if (!this.panel.visible) this.after = after;
     this.toastAt = now;
     this.toastText.setText(after.toast);
     this.toastSig = '';
@@ -202,7 +214,10 @@ export class MissionUi {
   private placeToast(): void {
     if (!this.toastShown) return;
     const f = this.host.frame();
+    const own = this.panel.visible ? { ...this.panel.rect } : null;
     const av = this.host.avoid();
+    // the after-action sheet is a sheet too (a toast that arrives while it is open stays clear of it)
+    if (own && !av.sheet) av.sheet = own;
     // beside a side panel, above a bottom sheet, at the top (under the banner) over a full-screen list
     const side = av.sheet && f.wide ? av.sheet.x : f.w;
     const w = Math.min(side - 16, 460);
@@ -215,7 +230,7 @@ export class MissionUi {
     const h = this.toastText.height + 18;
     const floor = av.sheet && !f.wide ? av.sheet.y : f.h - f.bottom;
     const y = av.overlay
-      ? f.top + 8 + (this.bannerRect.h > 0 ? this.bannerRect.h + 6 : 0)
+      ? f.top + 8 + this.extraTop + (this.bannerRect.h > 0 ? this.bannerRect.h + 6 : 0)
       : floor - h - 10;
     this.toastBox.setPosition(x, y).setSize(w, h);
     this.toastBox.input?.hitArea.setTo(0, 0, w, h);
@@ -250,12 +265,43 @@ export class MissionUi {
   }
 
   openAfter(): void {
-    if (!this.after) return;
+    const next = this.toastAfter ?? this.after;
+    if (!next) return;
+    this.after = next;
+    this.toastAfter = null;
     this.host.closeOthers();
     this.setToast(false);
     this.panel.setActions([], false);
     this.panel.resetScroll();
     this.showSheet();
+  }
+
+  /** Open a sheet that is not a mission result (the Alert sheet): the same panel, no toast. */
+  openInfo(after: AfterAction): void {
+    this.after = after;
+    this.host.closeOthers();
+    this.setToast(false);
+    this.panel.setActions([], false);
+    this.panel.resetScroll();
+    this.liveSig = '';
+    this.showSheet();
+  }
+
+  /** Per second: a live sheet (the Alert sheet's countdowns) is worded again when its rows changed. */
+  refreshLive(): void {
+    const a = this.after;
+    if (!a?.live || !this.panel.visible) return;
+    const rows = a.live();
+    const sig = rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n');
+    if (sig === this.liveSig) return;
+    this.liveSig = sig;
+    a.rows = rows;
+    this.showSheet();
+  }
+
+  /** Is this open sheet the Alert sheet? */
+  get alertOpen(): boolean {
+    return this.panel.visible && this.after?.opens === 'alert' && !!this.after.live;
   }
 
   private showSheet(): void {
@@ -298,6 +344,7 @@ export class MissionUi {
       afterOpen: this.panel.visible,
       sheetRect: { ...this.panel.rect },
       banner: { ...this.bannerRect },
+      alertOpen: this.alertOpen,
     };
   }
 }

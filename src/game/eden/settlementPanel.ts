@@ -24,6 +24,7 @@ import {
 import { fullName, resourceName } from '../colony/colonyText';
 import type { Row } from '../colony/colonyText';
 import { formatDuration, settlementName } from '../colony/reportText';
+import { contestedRows, garrisonRows, stationedRows, strikeRows } from '../aegis/garrisonText';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -92,7 +93,7 @@ export function manifestFor(
   return out;
 }
 
-function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
+function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number): Row[] {
   const eden = state.eden;
   const index = edenIndex(eden);
   const pop = settlementPops(state.colonists).get(s.id) ?? 0;
@@ -107,6 +108,8 @@ function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
       }),
     },
   ];
+  const centre = hexKey(s.q, s.r);
+  out.push(...strikeRows(state, centre, nowMs), ...contestedRows(state, centre, minute));
   if (pop === 0) out.push({ kind: 'warn', text: t('ui.eden.settlement.empty') });
   out.push({
     kind: 'kv',
@@ -209,6 +212,10 @@ function rows(state: ColonyState, s: Settlement, minute: number): Row[] {
     out.push({ kind: 'warn', text: t('ui.eden.settlement.farms_first') });
   }
 
+  out.push(...garrisonRows(state, centre, minute));
+  out.push({ kind: 'head', text: t('ui.aegis.garrison.stationed') });
+  out.push(...stationedRows(state, s, minute));
+
   const queued = manifestFor(state, s.id);
   if (queued.length > 0) {
     out.push({
@@ -227,6 +234,7 @@ export function settlementPanelModel(
   state: ColonyState,
   settlementId: string,
   minute: number,
+  nowMs: number = minute * 60_000,
 ): SheetModel | null {
   const s = state.eden.settlements.find((x) => x.id === settlementId);
   if (!s) return null;
@@ -251,6 +259,7 @@ export function settlementPanelModel(
       command: { kind: 'recall', settlementId: s.id },
     },
   ];
+  actions.push(garrisonAction(state, s));
   // Crew priority: lift a kind one place up the order (nobody is placed on a tile by hand).
   s.crewOrder.forEach((kind, i) => {
     if (i === 0) return;
@@ -275,7 +284,20 @@ export function settlementPanelModel(
       command: { kind: 'dispatch', action },
     });
   }
-  return { rows: rows(state, s, minute), actions };
+  return { rows: rows(state, s, minute, nowMs), actions };
+}
+
+/** The Garrison button: opens the picker that stations and relieves soldiers at a settlement. */
+export function garrisonAction(state: ColonyState, s: Pick<Settlement, 'id'>): SheetAction {
+  const soldiers = state.colonists.some((c) => c.soldier?.active);
+  return {
+    id: 'garrison',
+    labelKey: 'ui.aegis.action.garrison',
+    vars: { settlement: settlementName(s.id, state.eden.settlements) },
+    enabled: soldiers,
+    ...(soldiers ? {} : { reasonKey: 'ui.aegis.reason.no_soldiers' }),
+    command: { kind: 'garrison', settlementId: s.id },
+  };
 }
 
 /** Key of the hex a settlement stands on. */

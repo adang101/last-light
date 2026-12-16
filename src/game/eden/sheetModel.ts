@@ -13,6 +13,10 @@ export type SheetCommand =
   | { kind: 'build'; hex: string }
   | { kind: 'send'; settlementId: string }
   | { kind: 'recall'; settlementId: string }
+  /** Open the Garrison picker of a settlement: station and relieve soldiers (M3d). */
+  | { kind: 'garrison'; settlementId: string }
+  /** Open the Shuttle Bay sheet: the transport upgrades (M3d). */
+  | { kind: 'bay' }
   /** Select another hex (a settlement centre). */
   | { kind: 'select'; hex: string }
   /** Open the briefing for a mission kind against a hex (M3c). */

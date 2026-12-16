@@ -466,6 +466,8 @@ export interface Debrief {
   /** The mission's hex (the map tab selects it on return). */
   hex: string;
   kind: BattleSpec['kind'];
+  /** A defense: how the counterattack ended (the hex held or Contested). Absent for a mission. */
+  defense?: { held: boolean };
   /**
    * The battle ran past `BATTLE_MAX_MINUTES`: the mission auto-resolved on Cautious meanwhile, so this result will
    * not apply (the figures shown are what it would have been).
@@ -488,6 +490,7 @@ export function debriefOf(
   names: SquadNames,
   now: number = colony.minute,
 ): Debrief | null {
+  if (spec.kind === 'defense') return defenseDebriefOf(colony, spec, result, state, names, now);
   const m = colony.missions.find((x) => x.id === spec.missionId);
   if (!m) return null;
   const opened = m.openedAt ?? colony.minute;
@@ -530,6 +533,68 @@ export function debriefOf(
     turns: state.turn,
     hex: m.hex,
     kind: m.kind,
+    expired,
+  };
+}
+
+/**
+ * The after-action report of a hand-played defense: the same `reportBattle` run on a copy, the XP and ranks read back
+ * from the soldiers' records and how it ended from the `counterattack_resolved` event. No loot: a defense takes none.
+ */
+function defenseDebriefOf(
+  colony: ColonyState,
+  spec: BattleSpec,
+  result: BattleResult,
+  state: BattleState,
+  names: SquadNames,
+  now: number,
+): Debrief | null {
+  const a = colony.aegis.attacks.find((x) => x.id === spec.missionId);
+  if (!a || a.hex === null) return null;
+  const opened = a.openedAt ?? colony.minute;
+  const floor = Math.max(colony.minute, opened + MIN_BATTLE_MINUTES);
+  const expired = now >= opened + BATTLE_MAX_MINUTES;
+  const minute = expired ? floor : Math.max(floor, now);
+  const res = applyColonyAction(
+    colony,
+    { type: 'reportBattle', missionId: spec.missionId, result },
+    minute,
+  );
+  const ended = res.ok
+    ? res.events.find((e) => e.type === 'counterattack_resolved' && e.attackId === spec.missionId)
+    : undefined;
+  if (!res.ok || ended?.type !== 'counterattack_resolved') return null;
+  const soldiers: DebriefSoldier[] = spec.squad.map((s) => {
+    const r = result.soldiers.find((x) => x.id === s.id) as BattleSoldierResult;
+    const before: SoldierRecord | undefined = colony.colonists.find((c) => c.id === s.id)?.soldier;
+    const after: SoldierRecord | undefined = res.state.colonists.find(
+      (c) => c.id === s.id,
+    )?.soldier;
+    return {
+      id: s.id,
+      name: names[s.id] ?? s.id,
+      classId: s.classId,
+      hp: r.hp,
+      maxHp: r.maxHp,
+      wounded: r.wounded,
+      dead: r.dead,
+      kills: r.kills,
+      xp: before && after ? after.xp - before.xp : 0,
+      promotedTo: before && after && after.rank !== before.rank ? after.rank : null,
+    };
+  });
+  const enemies = state.units.filter((u) => u.team === 'enemy');
+  return {
+    outcome: result.outcome,
+    loot: {},
+    held: false,
+    soldiers,
+    enemiesDown: enemies.filter((u) => u.status === 'dead').length,
+    enemies: enemies.length,
+    turns: state.turn,
+    hex: a.hex,
+    kind: 'defense',
+    defense: { held: ended.result === 'held' },
     expired,
   };
 }

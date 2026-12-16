@@ -325,6 +325,8 @@ describe('garrisons and the warning', () => {
     markSeen(s, s.minute + 1);
     const r = simulate(s, s.minute + 1);
     expect(r.events.some((e) => e.type === 'settlement_lost')).toBe(true);
+    // the event names the settlement by its founding order (the settlement itself is gone from the state)
+    expect(r.events.find((e) => e.type === 'settlement_lost')).toMatchObject({ ordinal: 1 });
     expect(r.state.eden.settlements).toHaveLength(0);
     expect(r.state.colonists.every((c) => c.settlementId === null)).toBe(true);
     expect(r.state.colonists.length).toBe(s.colonists.length);

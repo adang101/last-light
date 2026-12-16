@@ -15,6 +15,7 @@ import type { RosterSort } from './assignPlan';
 import { fullName, jobText, roomName } from './colonyText';
 import type { ColonyUiHost } from './interaction';
 import { PickList } from './PickList';
+import { spanText } from '../squads/squadText';
 import type { PickPlace, PickRow } from './PickList';
 import { bindPeopleUi } from './peopleActions';
 import type { PeopleUiApi } from './peopleActions';
@@ -64,12 +65,15 @@ export class PeopleUi implements PeopleUiApi {
         level: r.best.level,
       });
       if (r.locked) detail += ` · ${t('ui.colony.people.tag_locked')}`;
+      const hurt = r.injuredMinutes > 0;
       return {
         id: r.colonistId,
         label: r.name,
         detail,
-        tag: t('ui.colony.people.morale_tag', { morale: Math.round(r.morale) }),
-        tagWarn: r.striking || r.morale < 40,
+        tag: hurt
+          ? t('ui.colony.people.tag_injured', { span: spanText(r.injuredMinutes) })
+          : t('ui.colony.people.morale_tag', { morale: Math.round(r.morale) }),
+        tagWarn: hurt || r.striking || r.morale < 40,
         onPick: () => this.host.select({ kind: 'colonist', id: r.colonistId }),
       };
     });

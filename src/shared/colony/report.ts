@@ -86,6 +86,8 @@ export type ReportEntry =
       kind: 'settlement_lost';
       minute: number;
       settlementId: string;
+      /** Its place in founding order when it fell, from 1 (the name: Landfall Base, Settlement 2, ...). */
+      ordinal: number;
       hex: string;
       colonists: number;
     }
@@ -382,6 +384,7 @@ export function buildColonyReport(
           kind: 'settlement_lost',
           minute: e.minute,
           settlementId: e.settlementId,
+          ordinal: e.ordinal,
           hex: e.hex,
           colonists: e.colonists,
         });

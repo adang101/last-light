@@ -10,7 +10,7 @@ import type { EdenHex, ImprovementId, MissionKind } from '../../shared/colony/ty
 import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
 import { aegisZoneKeys } from '../../shared/eden/rules';
-import { HEX_DIRS, edenKeys, hexToScreen, terrainVariant, wallLayers } from './art';
+import { AEGIS_INK, HEX_DIRS, edenKeys, hexToScreen, terrainVariant, wallLayers } from './art';
 import type { IntelOverlay, SettlementTier } from './art';
 
 /** Aegis zones surround a Foundry (bible: "Eden: the territory board"); the rules and the table share the radius. */
@@ -55,6 +55,8 @@ export interface MapInput {
   routes?: ReadonlyMap<string, RouteMark>;
   /** Mission targets by hex key: the emblem of the kind, tinted for its state. */
   targets?: ReadonlyMap<string, TargetMark>;
+  /** Strike lanes (M3d) by hex key: the arms of the lane an inbound counterattack follows, drawn red. */
+  lanes?: ReadonlyMap<string, RouteMark>;
 }
 
 /** The squad's route over a hex: arms towards the previous and next hex. `back` is the way home (paler). */
@@ -211,6 +213,8 @@ export function planMap(input: MapInput): HexPlan[] {
         const tint = route.back ? MISSION_TINT.routeBack : MISSION_TINT.route;
         for (const d of route.arms) add(edenKeys.route(d), 1, false, tint);
       }
+      const lane = input.lanes?.get(key);
+      if (lane) for (const d of lane.arms) add(edenKeys.route(d), 1, false, AEGIS_INK.strike);
       const target = input.targets?.get(key);
       if (target) {
         add(

@@ -17,6 +17,7 @@ import { colonistName } from '../../shared/colony/colonists';
 import type { ClassId, RankId } from '../../shared/types';
 import { t } from '../../i18n';
 import { placeLabel } from './squadText';
+import { settlementName } from '../colony/placeText';
 
 export type SoldierStatus = 'ready' | 'wounded' | 'on_mission';
 
@@ -47,6 +48,8 @@ export interface SoldierRow {
   } | null;
   strength: number;
   kills: number;
+  /** The settlement the soldier is stationed at (its name), or null. */
+  station: string | null;
 }
 
 export interface EmptySlot {
@@ -109,6 +112,7 @@ export function soldierRow(state: ColonyState, c: Colonist, minute: number): Sol
       : null,
     strength: soldierStrength(r, minute),
     kills: r.kills,
+    station: r.stationedAt ? settlementName(r.stationedAt, state.eden.settlements) : null,
   };
 }
 

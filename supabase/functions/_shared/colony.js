@@ -1914,6 +1914,7 @@ function loseSettlement(s, id, now, events) {
   const st = s.eden.settlements.find((x) => x.id === id);
   if (!st) return 0;
   const index = edenIndex(s.eden);
+  const ordinal = s.eden.settlements.indexOf(st) + 1;
   const home = s.colonists.filter((c) => c.settlementId === id);
   for (const c of home) {
     c.settlementId = null;
@@ -1943,6 +1944,7 @@ function loseSettlement(s, id, now, events) {
     type: "settlement_lost",
     minute: now,
     settlementId: id,
+    ordinal,
     hex: settlementKey(st),
     colonists: home.length
   });
@@ -4329,6 +4331,7 @@ function buildColonyReport(before, after, events) {
           kind: "settlement_lost",
           minute: e.minute,
           settlementId: e.settlementId,
+          ordinal: e.ordinal,
           hex: e.hex,
           colonists: e.colonists
         });

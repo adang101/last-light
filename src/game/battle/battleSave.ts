@@ -32,6 +32,8 @@ export interface MissionBattleContext {
 export interface SavedReport {
   missionId: string;
   result: BattleResult;
+  /** The result of a hand-played defense (`missionId` is an attack's). */
+  defense?: boolean;
 }
 
 interface BattleSaveData {

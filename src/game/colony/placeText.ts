@@ -14,6 +14,10 @@ export function settlementName(
   return i === 0 ? t('eden.settlement.landfall') : t('eden.settlement.n', { n: i + 1 });
 }
 
+/** The name of the settlement that was `ordinal`th in founding order (from 1), for one that is gone. */
+export const settlementNameAt = (ordinal: number): string =>
+  ordinal <= 1 ? t('eden.settlement.landfall') : t('eden.settlement.n', { n: ordinal });
+
 const COMPASS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'] as const;
 
 /** The eight-point compass name of the way from one hex to another, as the war table is drawn (north is up). */

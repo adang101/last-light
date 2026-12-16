@@ -6,7 +6,7 @@
 import { getRoomDef } from '../../data/colony/rooms';
 import { SKILL_IDS, isCrew, isStriking } from '../../shared/colony';
 import type { Colonist, ColonyState, Room, SkillId } from '../../shared/colony';
-import { fitFor, fullName, jobText } from './colonyText';
+import { fitFor, fullName, injuredLeft, jobText } from './colonyText';
 
 /** A room a colonist could be sent to. */
 export interface RoomCandidate {
@@ -46,6 +46,8 @@ export interface RosterRow {
   morale: number;
   best: { skill: SkillId; level: number };
   locked: boolean;
+  /** Minutes still off the crew lists after a crash (0 when fit). */
+  injuredMinutes: number;
 }
 
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -146,6 +148,7 @@ export function rosterRows(state: ColonyState, sort: RosterSort): RosterRow[] {
     morale: c.morale,
     best: bestSkill(c),
     locked: c.locked,
+    injuredMinutes: injuredLeft(c, state.minute),
   }));
   const order = new Map(state.colonists.map((c, i) => [c.id, i]));
   const byName = (p: RosterRow, q: RosterRow): number =>

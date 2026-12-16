@@ -14,7 +14,8 @@ import { garrisonOf } from './plan';
 /** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
 export interface BattleSpec {
   missionId: string;
-  kind: MissionKind;
+  /** The mission's kind, or 'defense' for a hand-played counterattack (its id is an attack's). */
+  kind: MissionKind | 'defense';
   /** Seeds the map and the battle; the result must echo it. */
   battleSeed: number;
   /** Map generator biome and mission type ids (the same registries M1 uses). */
@@ -36,6 +37,8 @@ export interface BattleSpec {
     wounded: boolean;
   }[];
   supportId: string | null;
+  /** A defense only: the crewed Turret Nests and Walls standing on the hex (see `defenseBattleSpec`). */
+  defense?: { turrets: number; walls: number };
 }
 
 /** The battle spec of a mission waiting at contact; null for any other mission (or none). */

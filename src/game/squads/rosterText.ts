@@ -48,6 +48,9 @@ export function rowText(row: SoldierRow): RowText {
   } else {
     status = t('ui.squads.status_ready');
   }
+  if (row.station) {
+    status += ` ${t('ui.squads.status_station', { settlement: row.station })}`;
+  }
   return {
     name: row.name,
     tag: t('ui.squads.class_rank', {

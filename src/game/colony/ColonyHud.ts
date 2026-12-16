@@ -10,11 +10,15 @@ import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import { AEGIS_INK, edenKeys } from '../eden/art';
 import { resourceName } from './colonyText';
 import type { Row, TopBarModel } from './colonyText';
 
 export const HUD_DEPTH = 100;
 const GAP = 4;
+/** The Alert chip's tier glyph (Eden art, 48 px nominal) and the words' inset beside it. */
+const ALERT_GLYPH = 26;
+const ALERT_INSET = ALERT_GLYPH + 8;
 const PAD = 6;
 export const CHIP_H = 40;
 export const TAB_H = 56;
@@ -44,6 +48,8 @@ interface Chip {
   label: Phaser.GameObjects.Text;
   value: Phaser.GameObjects.Text;
   shown: boolean;
+  /** Left inset of the words (the Alert chip carries a tier glyph). */
+  inset: number;
   /** Top-left of the chip as last laid out (screen CSS px). */
   x: number;
   y: number;
@@ -53,9 +59,10 @@ const CHIP_DEFS: { id: string; w: number }[] = [
   { id: 'rations', w: 94 },
   { id: 'alloys', w: 94 },
   { id: 'data', w: 94 },
-  { id: 'cryo', w: 84 },
-  { id: 'power', w: 92 },
-  { id: 'pop', w: 112 },
+  { id: 'cryo', w: 76 },
+  { id: 'power', w: 84 },
+  { id: 'pop', w: 104 },
+  { id: 'alert', w: 98 },
   { id: 'hungry', w: 98 },
   { id: 'sync', w: 84 },
 ];
@@ -68,6 +75,9 @@ export class TopBar {
   private readonly backLabel: Phaser.GameObjects.Text;
   private readonly chips: Chip[] = [];
   private popHit?: Phaser.GameObjects.Rectangle;
+  private alertHit?: Phaser.GameObjects.Rectangle;
+  private alertGlyph?: Phaser.GameObjects.Image;
+  private alertTier = 0;
   height = 0;
 
   constructor(
@@ -75,6 +85,8 @@ export class TopBar {
     onBack: () => void,
     /** Tapping the colonists chip opens the roster (M2d people). */
     private readonly onPop: () => void = () => {},
+    /** Tapping the Alert chip opens the Alert sheet (M3d). */
+    private readonly onAlert: () => void = () => {},
   ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
@@ -93,7 +105,17 @@ export class TopBar {
       const box = new HoloRect(scene, 'panel').setDepth(HUD_DEPTH + 1);
       const label = text(scene, FONT_DISPLAY, 12, COLORS.textDim).setDepth(HUD_DEPTH + 2);
       const value = text(scene, FONT_MONO, 13, COLORS.text, true).setDepth(HUD_DEPTH + 2);
-      this.chips.push({ id: def.id, w: def.w, box, label, value, shown: true, x: 0, y: 0 });
+      this.chips.push({
+        id: def.id,
+        w: def.w,
+        box,
+        label,
+        value,
+        shown: true,
+        inset: def.id === 'alert' ? ALERT_INSET : 6,
+        x: 0,
+        y: 0,
+      });
       this.objects.push(box, label, value);
       if (def.id === 'pop') {
         const popHit = scene.add
@@ -104,6 +126,22 @@ export class TopBar {
         popHit.on('pointerup', () => this.onPop());
         this.popHit = popHit;
         this.objects.push(popHit);
+      }
+      if (def.id === 'alert') {
+        const hit = scene.add
+          .rectangle(0, 0, def.w, MIN_TAP, 0xffffff, 0.01)
+          .setOrigin(0, 0)
+          .setDepth(HUD_DEPTH + 4)
+          .setInteractive({ useHandCursor: true });
+        hit.on('pointerup', () => this.onAlert());
+        this.alertHit = hit;
+        const glyph = scene.add
+          .image(0, 0, '__MISSING')
+          .setDepth(HUD_DEPTH + 3)
+          .setDisplaySize(ALERT_GLYPH, ALERT_GLYPH)
+          .setVisible(false);
+        this.alertGlyph = glyph;
+        this.objects.push(hit, glyph);
       }
     }
     this.chip('sync').shown = false;
@@ -141,9 +179,36 @@ export class TopBar {
       t('ui.colony.pop'),
       t('ui.colony.pop_value', { count: m.colonists, beds: m.beds }),
     );
+    if (m.alert) {
+      const tint = AEGIS_INK.tiers[m.alert.tier - 1] ?? AEGIS_INK.tiers[0]!;
+      this.set('alert', m.alert.name, m.alert.value, m.alert.hot);
+      if (!m.alert.hot) this.chip('alert').label.setColor(`#${tint.toString(16).padStart(6, '0')}`);
+      this.chip('alert').box.setVariant(m.alert.hot ? 'danger' : 'button');
+      this.alertTier = m.alert.tier;
+      this.syncGlyph();
+    }
+    this.chip('alert').shown = !!m.alert;
     this.set('hungry', t('ui.colony.hungry'), t('ui.colony.hungry_value'), true);
     this.chip('hungry').shown = m.hungry;
     this.chip('pop').box.setVariant('button');
+  }
+
+  /** Show the tier glyph once its texture has loaded (Eden art streams in after the colony opens). */
+  private syncGlyph(): void {
+    const g = this.alertGlyph;
+    if (!g || this.alertTier < 1) return;
+    const key = edenKeys.alertTier(this.alertTier as 1 | 2 | 3 | 4 | 5);
+    if (!this.scene.textures.exists(key)) {
+      g.setVisible(false);
+      return;
+    }
+    if (g.texture.key !== key) g.setTexture(key).setDisplaySize(ALERT_GLYPH, ALERT_GLYPH);
+    g.setVisible(this.chip('alert').shown);
+  }
+
+  /** Screen centre of the Alert chip's hit area (dev hook and tests). */
+  alertPoint(): { x: number; y: number } | null {
+    return this.chipPoint('alert');
   }
 
   /** The Offline chip: shown while the colony cannot reach the server. Returns true if it changed. */
@@ -205,14 +270,20 @@ export class TopBar {
       c.box.setSize(c.w, rowH).setPosition(x, y);
       c.x = x;
       c.y = y;
-      c.label.setPosition(x + 6, y + 4);
-      c.value.setPosition(x + 6, y + 19);
+      c.label.setPosition(x + c.inset, y + 4);
+      c.value.setPosition(x + c.inset, y + 19);
       if (c.id === 'pop' && this.popHit) {
         this.popHit.setPosition(x, y).setSize(c.w, MIN_TAP);
         this.popHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
       }
+      if (c.id === 'alert' && this.alertHit) {
+        this.alertHit.setPosition(x, y).setSize(c.w, MIN_TAP);
+        this.alertHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
+        this.alertGlyph?.setPosition(x + 4 + ALERT_GLYPH / 2, y + rowH / 2);
+      }
       x += c.w + GAP;
     }
+    this.syncGlyph();
     this.height = y + rowH + PAD;
     this.bg.setSize(w, this.height).setPosition(0, 0);
     return this.height;
@@ -318,6 +389,14 @@ interface Slot {
 }
 
 const PANEL_PAD = 14;
+/** A row's icon (Eden art, 48 px nominal) is drawn this big, and the words sit beside it. */
+const ICON_SIZE = 32;
+const ICON_INDENT = ICON_SIZE + 8;
+/** The lock badge's art key (the same 48 px frame as the icons: overlay it on the icon). */
+const LOCK_KEY = 'eden.icon.lock';
+/** Card art's nominal size (art.ts: CARD). */
+const CARD_W = 288;
+const CARD_H = 160;
 
 export interface PanelPlace {
   /** 'side' fills a column on the right (desktop); 'sheet' rises from above the tab bar (phones). */
@@ -337,7 +416,17 @@ type Placed =
   | { t: 'slot'; slot: Slot; x: number; y: number; h: number; right: number; pinned: boolean }
   | { t: 'bar'; x: number; y: number; h: number; frac: number; tone: Row['tone'] }
   | { t: 'button'; btn: Button; x: number; y: number; h: number }
-  | { t: 'reason'; text: Phaser.GameObjects.Text; x: number; y: number; h: number };
+  | { t: 'reason'; text: Phaser.GameObjects.Text; x: number; y: number; h: number }
+  | {
+      t: 'art';
+      img: Phaser.GameObjects.Image;
+      lock: Phaser.GameObjects.Image | null;
+      dim: boolean;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    };
 
 /**
  * The detail panel: read-only rows, then the action buttons (`setActions`). When the content is taller than the
@@ -352,6 +441,8 @@ export class DetailPanel {
   private readonly slots: Slot[] = [];
   private readonly buttons: { btn: Button; sig: string }[] = [];
   private readonly reasons: Phaser.GameObjects.Text[] = [];
+  private readonly arts: Phaser.GameObjects.Image[] = [];
+  private readonly locks: Phaser.GameObjects.Image[] = [];
   private readonly scroll: ScrollDrag;
   private rows: Row[] = [];
   private actions: PanelAction[] = [];
@@ -403,6 +494,8 @@ export class DetailPanel {
       }
       for (const b of this.buttons) b.btn.setVisible(false);
       for (const r of this.reasons) r.setVisible(false);
+      for (const a of this.arts) a.setVisible(false);
+      for (const a of this.locks) a.setVisible(false);
       this.bars.clear();
       this.placed = [];
       this.rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -466,6 +559,37 @@ export class DetailPanel {
       this.buttons.push({ btn, sig: '' });
     }
     return this.buttons[i]!;
+  }
+
+  /** The pooled picture `i` set to a texture; null when the art is not loaded (the row then has no picture). */
+  private artAt(
+    i: number,
+    key: string,
+    locked: boolean,
+  ): [Phaser.GameObjects.Image, Phaser.GameObjects.Image | null] | null {
+    if (!this.scene.textures.exists(key)) return null;
+    while (this.arts.length <= i) {
+      this.arts.push(
+        this.scene.add
+          .image(0, 0, key)
+          .setDepth(HUD_DEPTH + 12)
+          .setVisible(false),
+      );
+      this.locks.push(
+        this.scene.add
+          .image(0, 0, key)
+          .setDepth(HUD_DEPTH + 13)
+          .setVisible(false),
+      );
+    }
+    const img = this.arts[i]!.setTexture(key);
+    const lock = this.locks[i]!;
+    if (locked && this.scene.textures.exists(LOCK_KEY)) {
+      lock.setTexture(LOCK_KEY);
+      return [img, lock];
+    }
+    lock.setVisible(false);
+    return [img, null];
   }
 
   private reasonAt(i: number): Phaser.GameObjects.Text {
@@ -558,6 +682,7 @@ export class DetailPanel {
       });
     };
     let used = 0;
+    let artUsed = 0;
     let actionsDone = false;
     let headerRows = 0;
     while (headerRows < this.rows.length && ['title', 'sub'].includes(this.rows[headerRows]!.kind))
@@ -567,6 +692,29 @@ export class DetailPanel {
         actionsDone = true;
         layoutActions();
       }
+      if (row.kind === 'card') {
+        // A picture on its own line, as wide as the sheet allows (never past its nominal size).
+        const pair = row.art ? this.artAt(artUsed, row.art.key, false) : null;
+        if (pair) {
+          artUsed++;
+          const cw = Math.min(inner, CARD_W);
+          const ch = Math.round((cw * CARD_H) / CARD_W);
+          placed.push({
+            t: 'art',
+            img: pair[0],
+            lock: null,
+            dim: false,
+            x: PANEL_PAD + (inner - cw) / 2,
+            y: y + 2,
+            w: cw,
+            h: ch,
+          });
+          y += ch + 8;
+        }
+        continue;
+      }
+      const icon = row.art ? this.artAt(artUsed, row.art.key, row.art.lock === true) : null;
+      const indent = icon ? ICON_INDENT : 0;
       const slot = this.slot(used);
       this.styleSlot(slot, row.kind);
       const titleW = row.kind === 'title' ? inner - closeW - 8 : inner;
@@ -589,13 +737,32 @@ export class DetailPanel {
       }
       slot.right.setText(row.kind === 'kv' ? (row.value ?? '') : '');
       const rightW = row.kind === 'kv' ? slot.right.width : 0;
-      slot.left.setWordWrapWidth(row.kind === 'kv' ? Math.max(60, inner - rightW - 10) : titleW);
+      slot.left.setWordWrapWidth(
+        row.kind === 'kv' ? Math.max(60, inner - indent - rightW - 10) : titleW - indent,
+      );
       slot.left.setText(row.text);
-      const h = Math.max(slot.left.height, row.kind === 'kv' ? slot.right.height : 0);
+      const h = Math.max(
+        slot.left.height,
+        row.kind === 'kv' ? slot.right.height : 0,
+        icon ? ICON_SIZE : 0,
+      );
+      if (icon && row.art) {
+        artUsed++;
+        placed.push({
+          t: 'art',
+          img: icon[0],
+          lock: icon[1],
+          dim: row.art.dim === true,
+          x: PANEL_PAD,
+          y: top,
+          w: ICON_SIZE,
+          h: ICON_SIZE,
+        });
+      }
       placed.push({
         t: 'slot',
         slot,
-        x: PANEL_PAD,
+        x: PANEL_PAD + indent,
         y: top,
         h,
         right: w - PANEL_PAD,
@@ -621,6 +788,10 @@ export class DetailPanel {
     for (let i = used; i < this.slots.length; i++) {
       this.slots[i]!.left.setVisible(false);
       this.slots[i]!.right.setVisible(false);
+    }
+    for (let i = artUsed; i < this.arts.length; i++) {
+      this.arts[i]!.setVisible(false);
+      this.locks[i]!.setVisible(false);
     }
     if (!actionsDone) layoutActions();
     for (let i = 0; i < this.reasons.length; i++) {
@@ -664,6 +835,19 @@ export class DetailPanel {
           break;
         case 'reason':
           p.text.setPosition(px + p.x, py + ty).setVisible(show);
+          break;
+        case 'art':
+          p.img
+            .setPosition(px + p.x + p.w / 2, py + ty + p.h / 2)
+            .setDisplaySize(p.w, p.h)
+            .setAlpha(p.dim ? 0.45 : 1)
+            .setVisible(show);
+          if (p.lock) {
+            p.lock
+              .setPosition(px + p.x + p.w / 2, py + ty + p.h / 2)
+              .setDisplaySize(p.w, p.h)
+              .setVisible(show);
+          }
           break;
       }
     }
