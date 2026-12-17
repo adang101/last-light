@@ -20,6 +20,7 @@ import {
 import type { OddsInput } from '../../src/shared/missions';
 import type { MissionOutcome } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
+import { soldierStrength } from '../../src/shared/missions/squad';
 
 const ROLLS = 20_000;
 
@@ -204,5 +205,52 @@ describe('casualties', () => {
     const base = trial(5, 0, false, true).dead;
     expect(trial(5, 0, true, true).dead).toBeLessThan(base - 2);
     expect(trial(5, 5, false, true).dead).toBeLessThan(base - 2);
+  });
+});
+
+describe('the bands still hold with gear marks (M4b)', () => {
+  const MK3 = ['a', 'b', 'c', 'd'].map((id) => ({
+    id,
+    armorMark: 3,
+    classId: 'rifleman' as const,
+  }));
+
+  it('marks change the squad, not the formula: at margin 1 a Mk III squad still succeeds about half the time', () => {
+    const odds = missionOdds(at(1, {}));
+    let wins = 0;
+    for (let seed = 1; seed <= ROLLS; seed++) {
+      const r = rollMission(odds, MK3, false, new Rng(seed), false);
+      if (isSuccess(r.outcome)) wins++;
+    }
+    expect(Math.abs((100 * wins) / ROLLS - 50)).toBeLessThan(3);
+  });
+
+  it('each mark adds 8 strength to the squad (weapon and armor), a Mk III squad stays inside the 5 to 95 clamp, and nobody dies offline', () => {
+    const base = {
+      classId: 'rifleman' as const,
+      rank: 'private' as const,
+      xp: 0,
+      kills: 0,
+      active: true,
+      missionId: null,
+      woundedUntil: 0,
+    };
+    const mk = (m: number) => soldierStrength({ ...base, weaponMark: m, armorMark: m }, 0);
+    expect(mk(2) - mk(1)).toBe(16);
+    expect(mk(3) - mk(1)).toBe(32);
+    const odds = missionOdds({
+      strength: 4 * mk(3),
+      garrison: 220,
+      intel: 'full',
+      doctrine: 'standard',
+      alertTier: 1,
+    });
+    expect(odds.chance).toBeGreaterThanOrEqual(5);
+    expect(odds.chance).toBeLessThanOrEqual(95);
+    for (let seed = 1; seed <= 500; seed++) {
+      expect(
+        rollMission(missionOdds(at(0.4, {})), MK3, false, new Rng(seed), AUTO_RESOLVE_DEATHS).dead,
+      ).toEqual([]);
+    }
   });
 });

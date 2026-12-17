@@ -119,7 +119,9 @@ describe('crafting', () => {
 
 describe('equipping from the shared armory', () => {
   it('a Mk II weapon from the armory raises the soldier and the mission formula by 8 per mark; unequip gives it back', () => {
-    let { s, ids } = soldierColony([['armory', 2]]);
+    const sc = soldierColony([['armory', 2]]);
+    let s = sc.s;
+    const ids = sc.ids;
     const id = ids[0]!;
     s.military.armory['br9@2'] = 1;
     const base = soldierStrength(rec(s, id), s.minute);
@@ -153,7 +155,9 @@ describe('equipping from the shared armory', () => {
   });
 
   it('attachment slots follow the Armory tier (1 / 2 / 3, none without one)', () => {
-    let { s, ids } = soldierColony([['armory', 1]]);
+    const sc = soldierColony([['armory', 1]]);
+    let s = sc.s;
+    const ids = sc.ids;
     expect(attachmentSlots(s)).toBe(1);
     s.military.armory['scope@1'] = 2;
     s.military.armory['stock@1'] = 1;
@@ -168,7 +172,9 @@ describe('equipping from the shared armory', () => {
   });
 
   it('standing a soldier down returns their gear to the armory', () => {
-    let { s, ids } = soldierColony([['armory', 1]]);
+    const sc = soldierColony([['armory', 1]]);
+    let s = sc.s;
+    const ids = sc.ids;
     s.military.armory['scope@1'] = 1;
     s = must(s, { type: 'equip', colonistId: ids[0]!, slot: 'attachment', item: 'scope' });
     s = must(s, { type: 'standDown', colonistId: ids[0]! });

@@ -45,7 +45,8 @@ export interface MissionOdds extends Odds {
  * The odds of a squad against a target: S from the soldiers' records, G from the garrison, the intel level given,
  * the doctrine and the Alert tier. Used for the launch briefing and for the roll itself.
  */
-const forwardRecon = (r: Parameters<typeof soldierHas>[0]): boolean => soldierHas(r, 'forward_recon');
+const forwardRecon = (r: Parameters<typeof soldierHas>[0]): boolean =>
+  soldierHas(r, 'forward_recon');
 
 export function oddsFor(
   s: ColonyState,

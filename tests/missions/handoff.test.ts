@@ -20,7 +20,9 @@ import { applyAction as applyBattle } from '../../src/shared/battle';
 import {
   battleResultFrom,
   buildMissionBattle,
+  buildMissionMap,
   killsFromLog,
+  squadFromSpec,
 } from '../../src/game/battle/missionBattle';
 import {
   fileDueReport,
@@ -30,6 +32,10 @@ import {
   type MissionHost,
 } from '../../src/game/battle/missionHandoff';
 import { OBJECTIVE_BOTS } from '../battle/balance';
+import { withAbilities } from '../battle/abilityBot';
+import type { ClassId } from '../../src/shared/types';
+import { replayBattle } from '../../src/shared/battle';
+import { missionBattleSpec } from '../../src/shared/missions';
 import { baseWithSquad, launch, mission, must, soldier, stepTo, target } from './helpers';
 
 function contact(seed = 1): { s: ColonyState; ids: string[]; id: string; result: BattleResult } {
@@ -597,4 +603,77 @@ describe('a bot-played mission battle is written back exactly once', () => {
     expect(fileDueReport(h.host, store)).toBe('dropped');
     expect(h.dispatched).toEqual(['openBattle']);
   }, 60_000);
+});
+
+describe('a bot battle with every class and every new Aegis unit is written back once and replays the same (M4b)', () => {
+  const SQUADS: readonly (readonly ClassId[])[] = [
+    ['scout', 'engineer', 'medic', 'heavy', 'rifleman'],
+    ['marksman', 'scout', 'engineer', 'medic', 'heavy'],
+  ];
+  const PODS = [
+    ['sentry', 'stalker', 'warden'],
+    ['colossus', 'skiff'],
+    ['walker', 'hierarch'],
+  ];
+
+  SQUADS.forEach((classes, i) => {
+    it(`squad ${i + 1}: ${classes.join(', ')}`, () => {
+      const { s, ids } = baseWithSquad(20 + i, 0, classes);
+      // Rank the squad so the abilities are in play.
+      for (const id of ids) {
+        const rec = soldier(s, id);
+        rec.rank = 'sergeant';
+        rec.xp = 500;
+      }
+      const key = target(s, 2, 0, 'canyon');
+      let out = must(s, launch('gather', key, ids.slice(0, 5), 'manual'));
+      out = stepTo(out, mission(out).arriveAt).state;
+      const spec = missionBattleSpec(out, mission(out).id)!;
+      out = must(out, { type: 'openBattle', missionId: mission(out).id });
+      const m = mission(out);
+      spec.pods = PODS.map((p) => [...p]);
+      const names = Object.fromEntries(ids.map((id) => [id, `N${id}`]));
+      const map = buildMissionMap(spec);
+      const squad = squadFromSpec(spec, names);
+      expect(squad.every((x) => x.rank === 4)).toBe(true);
+      const initial = buildMissionBattle(spec, names);
+      expect(new Set(initial.units.filter((u) => u.team === 'enemy').map((u) => u.defId))).toEqual(
+        new Set(PODS.flat()),
+      );
+      let state = initial;
+      for (let n = 0; n < 4000 && state.outcome === 'ongoing' && state.turn <= 80; n++) {
+        const action = withAbilities(OBJECTIVE_BOTS.tactical)(state) ?? {
+          type: 'endTurn' as const,
+        };
+        const r = applyBattle(state, action);
+        if (!r.ok) throw new Error(`bot made an illegal move ${JSON.stringify(action)}`);
+        state = r.state;
+      }
+      // The same inputs give the same battle.
+      const replay = replayBattle(
+        { seed: spec.battleSeed, map, squad },
+        state.actionLog.map((l) => l.action),
+      );
+      expect(replay.units.map((u) => [u.id, u.status, u.hp, u.pos])).toEqual(
+        state.units.map((u) => [u.id, u.status, u.hp, u.pos]),
+      );
+      // Written back once.
+      const result = battleResultFrom(
+        state,
+        spec,
+        killsFromLog(
+          initial,
+          state.actionLog.map((l) => l.action),
+        ),
+      );
+      const filed = applyAction(
+        stepTo(out, m.openedAt! + MIN_BATTLE_MINUTES).state,
+        report(m.id, result),
+        m.openedAt! + MIN_BATTLE_MINUTES,
+      );
+      expect(filed.ok).toBe(true);
+      const again = applyAction(filed.state, report(m.id, result), filed.state.minute);
+      expect(again.ok).toBe(false);
+    }, 120_000);
+  });
 });

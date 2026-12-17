@@ -44,7 +44,9 @@ describe('abilities by rank and the picks', () => {
   });
 
   it('picks are validated: rank reached, on offer, once per slot', () => {
-    let { s, ids } = soldierColony();
+    const sc = soldierColony();
+    let s = sc.s;
+    const ids = sc.ids;
     const id = ids[0]!;
     expect(
       fails(s, { type: 'pickAbility', colonistId: id, slot: 'private', id: 'hail_of_bullets' }),
@@ -86,7 +88,9 @@ describe('abilities by rank and the picks', () => {
 
 describe('respec', () => {
   it('costs 50 Data per rank level, clears the picks and rests the soldier 12 hours', () => {
-    let { s, ids } = soldierColony();
+    const sc = soldierColony();
+    let s = sc.s;
+    const ids = sc.ids;
     const id = ids[0]!;
     rec(s, id).rank = 'sergeant';
     s = must(s, { type: 'pickAbility', colonistId: id, slot: 'private', id: 'run_and_gun' });
@@ -115,7 +119,9 @@ describe('respec', () => {
 
 describe('fatigue and the leader rule', () => {
   it('a returned squad is tired for half its time on target (30 to 120 minutes), then rested', () => {
-    let { s, ids } = soldierColony();
+    const sc = soldierColony();
+    let s = sc.s;
+    const ids = sc.ids;
     const hex = target(s, 3, 0, 'canyon');
     s = must(s, launch('scout', hex, ids.slice(0, 4)));
     s = home(s);
@@ -127,9 +133,26 @@ describe('fatigue and the leader rule', () => {
     expect(fails(s, launch('scout', hex, ids.slice(0, 4)))).toBeNull();
   });
 
+  it('is split invariant: a mission and its fatigue in one jump equal any split', () => {
+    const sc = soldierColony([['barracks', 1]]);
+    let s = sc.s;
+    const ids = sc.ids;
+    const hex = target(s, 3, 0, 'canyon');
+    s = must(s, launch('scout', hex, ids.slice(0, 4)));
+    const end = s.minute + 6000;
+    const jump = simulate(s, end).state;
+    let split = s;
+    for (const to of [10, 333, 1000, 1001, 2500, 4000, 6000])
+      split = simulate(split, s.minute + to).state;
+    expect(split).toEqual(jump);
+    expect(rec(jump, ids[0]!).fatigueUntil).toBeGreaterThan(0);
+  });
+
   it('a Barracks shortens it', () => {
     const run = (barracks: boolean) => {
-      let { s, ids } = soldierColony(barracks ? [['barracks', 3]] : []);
+      const sc = soldierColony(barracks ? [['barracks', 3]] : []);
+      let s = sc.s;
+      const ids = sc.ids;
       const hex = target(s, 3, 0, 'canyon');
       s = must(s, launch('scout', hex, ids.slice(0, 4)));
       s = home(s);
@@ -140,7 +163,9 @@ describe('fatigue and the leader rule', () => {
   });
 
   it('from Act II a squad needs a Corporal or higher; before that it does not', () => {
-    let { s, ids } = soldierColony();
+    const sc = soldierColony();
+    const s = sc.s;
+    const ids = sc.ids;
     const hex = target(s, 3, 0, 'canyon');
     expect(fails(s, launch('scout', hex, ids.slice(0, 4)))).toBeNull();
     s.campaign.act = 2;
@@ -167,7 +192,9 @@ describe('squad slots, roster and presets', () => {
   });
 
   it('presets save a squad in one of three slots and clear with an empty list', () => {
-    let { s, ids } = soldierColony();
+    const sc = soldierColony();
+    let s = sc.s;
+    const ids = sc.ids;
     s = must(s, { type: 'setPreset', slot: 1, soldierIds: [ids[0]!, ids[1]!] });
     expect(s.military.presets[1]).toEqual([ids[0], ids[1]]);
     expect(fails(s, { type: 'setPreset', slot: 3, soldierIds: [ids[0]!] })).toBe(
@@ -183,7 +210,9 @@ describe('squad slots, roster and presets', () => {
 
 describe('the Training Range', () => {
   it('trains two soldiers per cell (four in a two-cell Range) for 10 / 20 / 30 XP an hour, up to Sergeant, and the promotion is reported', () => {
-    let { s, ids } = soldierColony([['training_range', 1]]);
+    const sc = soldierColony([['training_range', 1]]);
+    let s = sc.s;
+    const ids = sc.ids;
     s = must(s, { type: 'trainSoldier', colonistId: ids[0]!, training: true });
     for (const id of ids.slice(1, 4)) {
       s = must(s, { type: 'trainSoldier', colonistId: id, training: true });

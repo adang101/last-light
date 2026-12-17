@@ -28,7 +28,7 @@ export interface GearDef {
   room: CraftRoom;
 }
 
-const ALL: 'any' = 'any';
+const ALL = 'any' as const;
 
 const weapon = (id: string, branch?: string): GearDef => {
   const w = WEAPONS.find((x) => x.id === id) as WeaponDef;

@@ -523,6 +523,7 @@ var MAX_SQUADS = 4;
 var PRESET_SLOTS = 3;
 var LEADER_FROM_ACT = 2;
 var LEADER_RANK_LEVEL = 3;
+var FORWARD_RECON_AUTO_POINTS = 5;
 var FIXED_UPGRADE_ALLOYS = [500, 1500];
 var FIXED_TIER3_SALVAGE = 20;
 var FIXED_UPGRADE_MINUTES = [120, 8 * 60];
@@ -3292,6 +3293,232 @@ function stepEden(s, now, events, index) {
   return moved || healed;
 }
 
+// src/data/classes.ts
+var RANKS = [
+  ["recruit", "recruit"],
+  ["private", "private"],
+  ["corporal", "corporal"],
+  ["sergeant", "sergeant"],
+  ["lieutenant", "lieutenant"],
+  ["captain", "captain"],
+  ["major", "major"]
+].map(([id, k]) => ({
+  id,
+  nameKey: `rank.${k}.name`,
+  roleKey: `rank.${k}.role`,
+  unlocksKey: `rank.${k}.unlocks`
+}));
+var branch = (id) => ({
+  id,
+  nameKey: `branch.${id}.name`,
+  descKey: `branch.${id}.desc`
+});
+var cls = (id, armorId, a2, b) => ({
+  id,
+  nameKey: `class.${id}.name`,
+  roleKey: `class.${id}.role`,
+  branches: [branch(a2), branch(b)],
+  armorId
+});
+var CLASSES = [
+  cls("rifleman", "medium", "fireteam_lead", "breacher"),
+  cls("marksman", "medium", "warden", "reaper"),
+  cls("heavy", "heavy", "bastion", "demolisher"),
+  cls("engineer", "medium", "fabricator", "saboteur"),
+  cls("medic", "light", "field_surgeon", "combat_chemist"),
+  cls("scout", "light", "pathfinder", "ghost")
+];
+var getClass = (id) => CLASSES.find((c2) => c2.id === id);
+var branchIdsOf = (id) => getClass(id)?.branches.map((b) => b.id) ?? [];
+
+// src/data/abilities.ts
+var ab = (id, classId, slot, kind, more = {}) => ({
+  id,
+  classId,
+  slot,
+  kind,
+  ap: 0,
+  cooldown: 0,
+  ...more,
+  nameKey: `ability.${id}.name`,
+  descKey: `ability.${id}.desc`
+});
+var ABILITIES = [
+  // Rifleman
+  ab("suppress", "rifleman", "recruit", "active", { ap: 1, ammo: 2, target: "enemy" }),
+  ab("run_and_gun", "rifleman", "private", "active", { ap: 0, cooldown: 3, target: "self" }),
+  ab("hail_of_bullets", "rifleman", "private", "active", {
+    ap: 1,
+    ammo: 2,
+    cooldown: 3,
+    target: "enemy"
+  }),
+  ab("steady", "rifleman", "corporal", "aura", { range: 4 }),
+  ab("covering_advance", "rifleman", "branch", "active", {
+    branchId: "fireteam_lead",
+    ap: 1,
+    cooldown: 3,
+    target: "squad",
+    range: 4
+  }),
+  ab("breacher_drill", "rifleman", "branch", "passive", { branchId: "breacher" }),
+  // Marksman
+  ab("steady_aim", "marksman", "recruit", "active", { ap: 1, target: "self" }),
+  ab("deadeye", "marksman", "private", "active", { ap: 1, target: "self" }),
+  ab("spotters_eye", "marksman", "private", "active", { ap: 1, target: "enemy" }),
+  ab("spotter", "marksman", "corporal", "aura", { range: 6 }),
+  ab("kill_zone", "marksman", "branch", "active", {
+    branchId: "warden",
+    ap: 1,
+    cooldown: 3,
+    target: "self"
+  }),
+  ab("reaper_rush", "marksman", "branch", "passive", { branchId: "reaper" }),
+  // Heavy
+  ab("suppressing_cone", "heavy", "recruit", "active", {
+    ap: 1,
+    ammo: 2,
+    target: "cone",
+    range: 3
+  }),
+  ab("shredder", "heavy", "private", "passive"),
+  ab("hold_the_line", "heavy", "private", "passive"),
+  ab("anchor", "heavy", "corporal", "aura", { range: 2 }),
+  ab("shield_dome", "heavy", "branch", "active", {
+    branchId: "bastion",
+    ap: 1,
+    perBattle: 1,
+    target: "tile"
+  }),
+  ab("hammer_drill", "heavy", "branch", "passive", { branchId: "demolisher" }),
+  // Engineer
+  ab("hack", "engineer", "recruit", "passive"),
+  ab("field_turret", "engineer", "private", "active", { ap: 1, perBattle: 1, target: "tile" }),
+  ab("repair_cover", "engineer", "private", "active", { ap: 1, target: "tile" }),
+  ab("tinker", "engineer", "corporal", "aura", { range: 4 }),
+  ab("fabricate_turrets", "engineer", "branch", "active", {
+    branchId: "fabricator",
+    ap: 1,
+    perBattle: 2,
+    target: "tile"
+  }),
+  ab("shield_break", "engineer", "branch", "active", {
+    branchId: "saboteur",
+    ap: 1,
+    cooldown: 2,
+    target: "enemy",
+    range: 6
+  }),
+  // Medic
+  ab("field_triage", "medic", "recruit", "passive"),
+  ab("remote_revive", "medic", "private", "active", { ap: 1, target: "ally", range: 4 }),
+  ab("steady_hands", "medic", "private", "passive"),
+  ab("field_care", "medic", "corporal", "aura", { range: 4 }),
+  ab("field_surgeon", "medic", "branch", "passive", { branchId: "field_surgeon" }),
+  ab("stim", "medic", "branch", "active", {
+    branchId: "combat_chemist",
+    ap: 1,
+    target: "ally",
+    range: 4
+  }),
+  // Scout
+  ab("scan", "scout", "recruit", "active", { ap: 1, target: "self", range: 6 }),
+  ab("shadowstep", "scout", "private", "active", { ap: 1, cooldown: 2, target: "tile" }),
+  ab("flanker", "scout", "private", "passive"),
+  ab("pathfinding", "scout", "corporal", "aura", { range: 4 }),
+  ab("forward_recon", "scout", "branch", "passive", { branchId: "pathfinder" }),
+  ab("ghost_strike", "scout", "branch", "active", {
+    branchId: "ghost",
+    ap: 1,
+    cooldown: 3,
+    target: "enemy"
+  }),
+  // The Lieutenant's command abilities: one per battle for the whole team.
+  ab("rally", "command", "command", "active", { ap: 1, perBattle: 1, target: "ally" }),
+  ab("coordinated_fire", "command", "command", "active", {
+    ap: 1,
+    perBattle: 1,
+    target: "squad"
+  }),
+  ab("fall_back", "command", "command", "active", { ap: 1, perBattle: 1, target: "squad" })
+];
+var ABILITY_IDS = ABILITIES.map((a2) => a2.id);
+var SLOT_RANK_LEVEL = {
+  recruit: 1,
+  private: 2,
+  corporal: 3,
+  branch: 4,
+  command: 5
+};
+var COMMAND_ABILITIES = ["rally", "coordinated_fire", "fall_back"];
+var privateChoices = (classId) => ABILITIES.filter((a2) => a2.classId === classId && a2.slot === "private").map((a2) => a2.id);
+var branchAbility = (classId, branchId) => ABILITIES.find((a2) => a2.classId === classId && a2.slot === "branch" && a2.branchId === branchId)?.id;
+function abilitiesOf(classId, rankLevel, picks = {}) {
+  const branchIds = branchIdsOf(classId);
+  const out = [];
+  for (const a2 of ABILITIES) {
+    if (a2.classId !== classId || a2.slot !== "recruit") continue;
+    out.push(a2.id);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.private) {
+    const choices = privateChoices(classId);
+    const pick = picks.private && choices.includes(picks.private) ? picks.private : choices[0];
+    if (pick) out.push(pick);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.corporal) {
+    for (const a2 of ABILITIES) if (a2.classId === classId && a2.slot === "corporal") out.push(a2.id);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.branch) {
+    const branch2 = picks.branch && branchIds.includes(picks.branch) ? picks.branch : branchIds[0];
+    const id = branch2 ? branchAbility(classId, branch2) : void 0;
+    if (id) out.push(id);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.command) {
+    out.push(picks.command && COMMAND_ABILITIES.includes(picks.command) ? picks.command : "rally");
+  }
+  return out;
+}
+
+// src/shared/soldiers/ranks.ts
+var rankLevelOf = (r) => RANK_LEVEL[r.rank];
+var abilitiesFor = (r) => abilitiesOf(r.classId, rankLevelOf(r), r.picks ?? {});
+function choicesFor(classId, slot) {
+  if (slot === "private") return privateChoices(classId);
+  if (slot === "branch") return branchIdsOf(classId);
+  return [...COMMAND_ABILITIES];
+}
+var SLOT_LEVEL = {
+  private: SLOT_RANK_LEVEL.private,
+  branch: SLOT_RANK_LEVEL.branch,
+  command: SLOT_RANK_LEVEL.command
+};
+function pendingPicks(r) {
+  const level = rankLevelOf(r);
+  return ["private", "branch", "command"].filter(
+    (slot) => level >= SLOT_LEVEL[slot] && !r.picks?.[slot]
+  );
+}
+function pickRefusal(r, slot, id) {
+  if (!["private", "branch", "command"].includes(slot)) {
+    return "colony.error.soldier_bad_pick";
+  }
+  if (rankLevelOf(r) < SLOT_LEVEL[slot]) return "colony.error.soldier_rank_low";
+  if (!choicesFor(r.classId, slot).includes(id) || r.picks?.[slot]) {
+    return "colony.error.soldier_bad_pick";
+  }
+  return null;
+}
+function applyPick(r, slot, id) {
+  r.picks = { ...r.picks ?? {}, [slot]: id };
+}
+var respecCost = (r) => RESPEC_DATA_PER_LEVEL * rankLevelOf(r);
+function branchOf(r) {
+  if (rankLevelOf(r) < SLOT_RANK_LEVEL.branch) return null;
+  const ids = branchIdsOf(r.classId);
+  return r.picks?.branch && ids.includes(r.picks.branch) ? r.picks.branch : ids[0] ?? null;
+}
+var hasAbility = (r, id) => abilitiesFor(r).includes(id);
+
 // src/shared/missions/intel.ts
 function intelOf(s, key, minute) {
   const at = s.intel[key];
@@ -3466,6 +3693,7 @@ function garrisonOf(s, kind, hexKey2) {
   }
   return garrisonPods(kind, h?.feature, distance);
 }
+var forwardRecon = (r) => hasAbility(r, "forward_recon");
 function oddsFor(s, m, intel, minute) {
   const records = m.soldierIds.flatMap((id) => {
     const r = s.colonists.find((c2) => c2.id === id)?.soldier;
@@ -3481,8 +3709,8 @@ function oddsFor(s, m, intel, minute) {
     intel,
     doctrine: m.doctrine,
     alertTier: alertTier(s),
-    bonus: autoPoints(s)
-    // Okafor-Reyes's trust (High): +2 points on Auto
+    // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
+    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0)
   });
   return { ...odds, strength, garrison };
 }
@@ -3778,6 +4006,12 @@ function stepMissions(s, now, events) {
     if (m.status === "outbound") {
       if (now < m.arriveAt) continue;
       m.intel = intelOf(s, m.hex, now);
+      if (m.intel === "none" && m.soldierIds.some((id) => {
+        const r = s.colonists.find((c2) => c2.id === id)?.soldier;
+        return r !== void 0 && hasAbility(r, "forward_recon");
+      })) {
+        m.intel = "partial";
+      }
       if (m.mode === "manual") {
         m.status = "awaiting_battle";
         m.contactAt = now;
@@ -5030,44 +5264,6 @@ function stepResearch(s, now, events) {
   return finished;
 }
 
-// src/data/classes.ts
-var RANKS = [
-  ["recruit", "recruit"],
-  ["private", "private"],
-  ["corporal", "corporal"],
-  ["sergeant", "sergeant"],
-  ["lieutenant", "lieutenant"],
-  ["captain", "captain"],
-  ["major", "major"]
-].map(([id, k]) => ({
-  id,
-  nameKey: `rank.${k}.name`,
-  roleKey: `rank.${k}.role`,
-  unlocksKey: `rank.${k}.unlocks`
-}));
-var branch = (id) => ({
-  id,
-  nameKey: `branch.${id}.name`,
-  descKey: `branch.${id}.desc`
-});
-var cls = (id, armorId, a2, b) => ({
-  id,
-  nameKey: `class.${id}.name`,
-  roleKey: `class.${id}.role`,
-  branches: [branch(a2), branch(b)],
-  armorId
-});
-var CLASSES = [
-  cls("rifleman", "medium", "fireteam_lead", "breacher"),
-  cls("marksman", "medium", "warden", "reaper"),
-  cls("heavy", "heavy", "bastion", "demolisher"),
-  cls("engineer", "medium", "fabricator", "saboteur"),
-  cls("medic", "light", "field_surgeon", "combat_chemist"),
-  cls("scout", "light", "pathfinder", "ghost")
-];
-var getClass = (id) => CLASSES.find((c2) => c2.id === id);
-var branchIdsOf = (id) => getClass(id)?.branches.map((b) => b.id) ?? [];
-
 // src/data/weapons.ts
 var w = (id, classes, damage, range2, ammo, type, requires) => ({
   id,
@@ -5255,194 +5451,6 @@ var M4B_ENEMY_STATS = {
 };
 Object.assign(ENEMY_STATS, M4B_ENEMY_STATS);
 var WALL_HALF_ARC = Math.PI / 3;
-
-// src/data/abilities.ts
-var ab = (id, classId, slot, kind, more = {}) => ({
-  id,
-  classId,
-  slot,
-  kind,
-  ap: 0,
-  cooldown: 0,
-  ...more,
-  nameKey: `ability.${id}.name`,
-  descKey: `ability.${id}.desc`
-});
-var ABILITIES = [
-  // Rifleman
-  ab("suppress", "rifleman", "recruit", "active", { ap: 1, ammo: 2, target: "enemy" }),
-  ab("run_and_gun", "rifleman", "private", "active", { ap: 0, cooldown: 3, target: "self" }),
-  ab("hail_of_bullets", "rifleman", "private", "active", {
-    ap: 1,
-    ammo: 2,
-    cooldown: 3,
-    target: "enemy"
-  }),
-  ab("steady", "rifleman", "corporal", "aura", { range: 4 }),
-  ab("covering_advance", "rifleman", "branch", "active", {
-    branchId: "fireteam_lead",
-    ap: 1,
-    cooldown: 3,
-    target: "squad",
-    range: 4
-  }),
-  ab("breacher_drill", "rifleman", "branch", "passive", { branchId: "breacher" }),
-  // Marksman
-  ab("steady_aim", "marksman", "recruit", "active", { ap: 1, target: "self" }),
-  ab("deadeye", "marksman", "private", "active", { ap: 1, target: "self" }),
-  ab("spotters_eye", "marksman", "private", "active", { ap: 1, target: "enemy" }),
-  ab("spotter", "marksman", "corporal", "aura", { range: 6 }),
-  ab("kill_zone", "marksman", "branch", "active", {
-    branchId: "warden",
-    ap: 1,
-    cooldown: 3,
-    target: "self"
-  }),
-  ab("reaper_rush", "marksman", "branch", "passive", { branchId: "reaper" }),
-  // Heavy
-  ab("suppressing_cone", "heavy", "recruit", "active", {
-    ap: 1,
-    ammo: 2,
-    target: "cone",
-    range: 3
-  }),
-  ab("shredder", "heavy", "private", "passive"),
-  ab("hold_the_line", "heavy", "private", "passive"),
-  ab("anchor", "heavy", "corporal", "aura", { range: 2 }),
-  ab("shield_dome", "heavy", "branch", "active", {
-    branchId: "bastion",
-    ap: 1,
-    perBattle: 1,
-    target: "tile"
-  }),
-  ab("hammer_drill", "heavy", "branch", "passive", { branchId: "demolisher" }),
-  // Engineer
-  ab("hack", "engineer", "recruit", "passive"),
-  ab("field_turret", "engineer", "private", "active", { ap: 1, perBattle: 1, target: "tile" }),
-  ab("repair_cover", "engineer", "private", "active", { ap: 1, target: "tile" }),
-  ab("tinker", "engineer", "corporal", "aura", { range: 4 }),
-  ab("fabricate_turrets", "engineer", "branch", "active", {
-    branchId: "fabricator",
-    ap: 1,
-    perBattle: 2,
-    target: "tile"
-  }),
-  ab("shield_break", "engineer", "branch", "active", {
-    branchId: "saboteur",
-    ap: 1,
-    cooldown: 2,
-    target: "enemy",
-    range: 6
-  }),
-  // Medic
-  ab("field_triage", "medic", "recruit", "passive"),
-  ab("remote_revive", "medic", "private", "active", { ap: 1, target: "ally", range: 4 }),
-  ab("steady_hands", "medic", "private", "passive"),
-  ab("field_care", "medic", "corporal", "aura", { range: 4 }),
-  ab("field_surgeon", "medic", "branch", "passive", { branchId: "field_surgeon" }),
-  ab("stim", "medic", "branch", "active", {
-    branchId: "combat_chemist",
-    ap: 1,
-    target: "ally",
-    range: 4
-  }),
-  // Scout
-  ab("scan", "scout", "recruit", "active", { ap: 1, target: "self", range: 6 }),
-  ab("shadowstep", "scout", "private", "active", { ap: 1, cooldown: 2, target: "tile" }),
-  ab("flanker", "scout", "private", "passive"),
-  ab("pathfinding", "scout", "corporal", "aura", { range: 4 }),
-  ab("forward_recon", "scout", "branch", "passive", { branchId: "pathfinder" }),
-  ab("ghost_strike", "scout", "branch", "active", {
-    branchId: "ghost",
-    ap: 1,
-    cooldown: 3,
-    target: "enemy"
-  }),
-  // The Lieutenant's command abilities: one per battle for the whole team.
-  ab("rally", "command", "command", "active", { ap: 1, perBattle: 1, target: "ally" }),
-  ab("coordinated_fire", "command", "command", "active", {
-    ap: 1,
-    perBattle: 1,
-    target: "squad"
-  }),
-  ab("fall_back", "command", "command", "active", { ap: 1, perBattle: 1, target: "squad" })
-];
-var ABILITY_IDS = ABILITIES.map((a2) => a2.id);
-var SLOT_RANK_LEVEL = {
-  recruit: 1,
-  private: 2,
-  corporal: 3,
-  branch: 4,
-  command: 5
-};
-var COMMAND_ABILITIES = ["rally", "coordinated_fire", "fall_back"];
-var privateChoices = (classId) => ABILITIES.filter((a2) => a2.classId === classId && a2.slot === "private").map((a2) => a2.id);
-var branchAbility = (classId, branchId) => ABILITIES.find((a2) => a2.classId === classId && a2.slot === "branch" && a2.branchId === branchId)?.id;
-function abilitiesOf(classId, rankLevel, picks = {}) {
-  const branchIds = branchIdsOf(classId);
-  const out = [];
-  for (const a2 of ABILITIES) {
-    if (a2.classId !== classId || a2.slot !== "recruit") continue;
-    out.push(a2.id);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.private) {
-    const choices = privateChoices(classId);
-    const pick = picks.private && choices.includes(picks.private) ? picks.private : choices[0];
-    if (pick) out.push(pick);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.corporal) {
-    for (const a2 of ABILITIES) if (a2.classId === classId && a2.slot === "corporal") out.push(a2.id);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.branch) {
-    const branch2 = picks.branch && branchIds.includes(picks.branch) ? picks.branch : branchIds[0];
-    const id = branch2 ? branchAbility(classId, branch2) : void 0;
-    if (id) out.push(id);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.command) {
-    out.push(picks.command && COMMAND_ABILITIES.includes(picks.command) ? picks.command : "rally");
-  }
-  return out;
-}
-
-// src/shared/soldiers/ranks.ts
-var rankLevelOf = (r) => RANK_LEVEL[r.rank];
-var abilitiesFor = (r) => abilitiesOf(r.classId, rankLevelOf(r), r.picks ?? {});
-function choicesFor(classId, slot) {
-  if (slot === "private") return privateChoices(classId);
-  if (slot === "branch") return branchIdsOf(classId);
-  return [...COMMAND_ABILITIES];
-}
-var SLOT_LEVEL = {
-  private: SLOT_RANK_LEVEL.private,
-  branch: SLOT_RANK_LEVEL.branch,
-  command: SLOT_RANK_LEVEL.command
-};
-function pendingPicks(r) {
-  const level = rankLevelOf(r);
-  return ["private", "branch", "command"].filter(
-    (slot) => level >= SLOT_LEVEL[slot] && !r.picks?.[slot]
-  );
-}
-function pickRefusal(r, slot, id) {
-  if (!["private", "branch", "command"].includes(slot)) {
-    return "colony.error.soldier_bad_pick";
-  }
-  if (rankLevelOf(r) < SLOT_LEVEL[slot]) return "colony.error.soldier_rank_low";
-  if (!choicesFor(r.classId, slot).includes(id) || r.picks?.[slot]) {
-    return "colony.error.soldier_bad_pick";
-  }
-  return null;
-}
-function applyPick(r, slot, id) {
-  r.picks = { ...r.picks ?? {}, [slot]: id };
-}
-var respecCost = (r) => RESPEC_DATA_PER_LEVEL * rankLevelOf(r);
-function branchOf(r) {
-  if (rankLevelOf(r) < SLOT_RANK_LEVEL.branch) return null;
-  const ids = branchIdsOf(r.classId);
-  return r.picks?.branch && ids.includes(r.picks.branch) ? r.picks.branch : ids[0] ?? null;
-}
-var hasAbility = (r, id) => abilitiesFor(r).includes(id);
 
 // src/shared/soldiers/gear.ts
 var armoryCount = (s, id, mark = 1) => s.military.armory[gearKey(id, mark)] ?? 0;
