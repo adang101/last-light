@@ -139,8 +139,6 @@ describe('i18n', () => {
       cost: 1,
       desc: 'Desc',
       item: 'Item',
-      tier: 1,
-      rank: 'Rank',
       ability: 'Ability',
       mark: 1,
       hours: 1,
