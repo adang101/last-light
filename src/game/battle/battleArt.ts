@@ -15,7 +15,7 @@ import { Art2D, getArt, setArt } from '../art/provider';
 import { biomeMapId, getArtBiome, resolveArtBiome, setArtBiome } from '../art/biome';
 import { getLightMood, moodMapId, setLightMood } from '../art/lightMood';
 import { generateSheets } from '../art/textures';
-import { artKindFor, type ArtKind } from '../art/unitArt';
+import { artKindFor, withVariants, type ArtKind } from '../art/unitArt';
 import { DPR } from '../ui/display';
 
 /** Longest the bake may take before the 2D art is used instead. */
@@ -33,7 +33,8 @@ export function battleKinds(
   const kinds = new Set<ArtKind>();
   for (const c of squadClasses) kinds.add(artKindFor(c, 'player'));
   for (const pod of map.pods) for (const u of pod.units) kinds.add(artKindFor(u.defId, 'enemy'));
-  return [...kinds];
+  // a Stalker's cloak, an enraged Bulwark and a crippled Breaker are their own atlases: bake them with the unit
+  return withVariants(kinds);
 }
 
 /** Mean of the squad's spawn tiles: the 3D bake renders the ground chunks around it first. */

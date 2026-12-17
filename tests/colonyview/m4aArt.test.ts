@@ -40,16 +40,16 @@ function recordingContext() {
 }
 
 describe('colony art contract: research and salvage (M4a)', () => {
-  it('has tier 3 art for every room that upgrades, and none for the fixed rooms', () => {
+  it('has tier 3 art for every room (the Bridge too: it reaches tier 3 by its fixed upgrade in M4b)', () => {
     const jobs = new Map(colonyJobs().map((j) => [j.key, j]));
     const specs = new Set(placeholderSpecs().map((s) => s.key));
     for (const def of ROOMS) {
       const t3 = colonyKeys.room(def.id, 3, def.minCells);
-      expect(roomArtTiers(def).includes(3), def.id).toBe(!def.fixed);
-      expect(jobs.has(t3), def.id).toBe(!def.fixed);
-      expect(specs.has(t3), def.id).toBe(!def.fixed);
+      expect(roomArtTiers(def), def.id).toEqual([1, 2, 3]);
+      expect(jobs.has(t3), def.id).toBe(true);
+      expect(specs.has(t3), def.id).toBe(true);
     }
-    expect(COLONY_ART_VERSION).toBeGreaterThanOrEqual(18);
+    expect(COLONY_ART_VERSION).toBeGreaterThanOrEqual(19);
   });
 
   it('bakes and paints the lab overlay and the stock icons at their sizes', () => {

@@ -194,11 +194,13 @@ export const VIGIL_FRAMES = 3;
 
 // --- tier 3 rooms, research and salvage (M4a) ------------------------------------------------------------
 /**
- * The tiers a room type has art for: every room has tiers 1 to 3 (tier 3 behind research, M4a) except the fixed
- * rooms (the Bridge), which are upgraded on their sheets and stop at tier 2 until M4b.
+ * The tiers a room type has art for: every room has tiers 1 to 3 (tier 3 behind research, M4a). The fixed rooms (the
+ * Bridge) are upgraded on their sheets and reach tier 3 from M4b (the Bridge tiers: squads in the field).
  */
-export const roomArtTiers = (def: Pick<RoomDef, 'fixed'>): readonly Tier[] =>
-  def.fixed ? [1, 2] : [1, 2, 3];
+export const roomArtTiers = (def: Pick<RoomDef, 'fixed'>): readonly Tier[] => {
+  void def;
+  return [1, 2, 3];
+};
 
 /**
  * Stock icons, one per stocked resource including Precursor salvage (`STOCK_IDS`), in the tray icons' family
