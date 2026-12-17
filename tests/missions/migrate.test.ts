@@ -28,15 +28,15 @@ function asV3(state: ReturnType<typeof createColony>): Record<string, unknown> {
 
 describe('save v3 to v4, now at v5 (soldiers and missions)', () => {
   it('is version 5', () => {
-    expect(COLONY_VERSION).toBe(5);
-    expect(createColony(1, 0)).toMatchObject({ version: 5, missions: [], intel: {} });
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(5);
+    expect(createColony(1, 0)).toMatchObject({ version: COLONY_VERSION, missions: [], intel: {} });
   });
 
   it('adds no squads and no intel, and loses nothing else', () => {
     const { s } = baseWithSquad(3, 500);
     const old = asV3(createColony(3, 500));
     const out = migrateColony(JSON.stringify(old));
-    expect(out.version).toBe(5);
+    expect(out.version).toBe(COLONY_VERSION);
     expect(out.missions).toEqual([]);
     expect(out.intel).toEqual({});
     for (const [k, v] of Object.entries(old)) {
@@ -48,14 +48,14 @@ describe('save v3 to v4, now at v5 (soldiers and missions)', () => {
       else if (k !== 'research') expect(out[k as keyof typeof out], k).toEqual(v);
     }
     expect(out.colonists.every((c) => c.soldier === undefined)).toBe(true);
-    expect(s.version).toBe(5);
+    expect(s.version).toBe(COLONY_VERSION);
   });
 
   it('a migrated save plays on: enlist, launch, fly, sync and save again', () => {
     const old = asV3(createColony(5, 200));
     const row: ColonyRow = { state: JSON.stringify(old), minute: 200, seq: 0, version: 3 };
     const loaded = processSync(row, { slot: 0, op: 'load' }, 200 * 60_000, 5);
-    expect(loaded.response.state.version).toBe(5);
+    expect(loaded.response.state.version).toBe(COLONY_VERSION);
     let s = loaded.response.state;
     for (let i = 1; i <= 4; i++)
       s = must(s, { type: 'enlist', colonistId: `c${i}`, classId: 'scout' });
@@ -84,7 +84,7 @@ describe('save v3 to v4, now at v5 (soldiers and missions)', () => {
     for (const name of ['v2-busy.json', 'v2-founded.json', 'v2-grown.json']) {
       const raw = JSON.parse(readFileSync(join(__dirname, '../eden/fixtures', name), 'utf8'));
       const out = migrateColony(raw);
-      expect(out.version, name).toBe(5);
+      expect(out.version, name).toBe(COLONY_VERSION);
       expect(out.missions, name).toEqual([]);
     }
   });

@@ -38,6 +38,11 @@ export interface BattleSpec {
     weaponMark: number;
     armorMark: number;
     wounded: boolean;
+    /** M4b: the Private pick, branch and command ability; the weapon, attachments and utility item carried. */
+    picks?: { private?: string; branch?: string; command?: string };
+    weaponId?: string;
+    attachments?: string[];
+    utility?: string;
   }[];
   supportId: string | null;
   /** What research and officer trust add to the battle (M4a). */
@@ -82,6 +87,12 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
               weaponMark: rec.weaponMark,
               armorMark: rec.armorMark,
               wounded: rec.woundedUntil > state.minute,
+              ...(rec.picks ? { picks: { ...rec.picks } } : {}),
+              ...(rec.weaponId ? { weaponId: rec.weaponId } : {}),
+              ...(rec.attachments && rec.attachments.length > 0
+                ? { attachments: [...rec.attachments] }
+                : {}),
+              ...(rec.utility ? { utility: rec.utility } : {}),
             },
           ]
         : [];

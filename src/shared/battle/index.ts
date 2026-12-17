@@ -41,6 +41,7 @@ export {
   allPodsRevealed,
   knownEnemyCount,
 } from './explore';
+export { isConcealed } from './visibility';
 export { getVisibleTiles, getVisibleEnemies, getShootTargets, isTileVisible } from './visibility';
 export {
   createSoldier,

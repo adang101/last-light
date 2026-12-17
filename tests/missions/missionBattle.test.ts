@@ -2,7 +2,6 @@
  * Mission battles (M3c part 2): a battle spec becomes a battle on a large generated map with the squad and the
  * garrison, intel marks follow the hex's intel, and a finished battle becomes the colony's result.
  */
-import { BOSS_UNITS } from '../../src/data/enemies';
 import { describe, expect, it } from 'vitest';
 import {
   BATTLE_MAX_MINUTES,
@@ -12,8 +11,6 @@ import {
 import { BATTLE_MISSION } from '../../src/data/missions/garrison';
 import { ENEMIES } from '../../src/data';
 import {
-  BATTLE_CLASS,
-  BATTLE_ENEMY,
   battleResultFrom,
   buildMissionBattle,
   buildMissionMap,
@@ -95,9 +92,7 @@ describe('a spec becomes a battle', () => {
         const soldiers = state.units.filter((u) => u.team === 'player');
         expect(soldiers.map((u) => u.id)).toEqual(ids);
         expect(soldiers.map((u) => u.callsign)).toEqual(ids.map((id) => `Name ${id}`));
-        expect(soldiers.map((u) => u.classId)).toEqual(
-          spec.squad.map((s) => BATTLE_CLASS[s.classId].classId),
-        );
+        expect(soldiers.map((u) => u.classId)).toEqual(spec.squad.map((s) => s.classId));
         expect(state.seed).toBe(spec.battleSeed);
         expect(state.mission?.type).toBe(spec.missionType);
         if (kind === 'capture') {
@@ -117,7 +112,7 @@ describe('a spec becomes a battle', () => {
     expect(buildMissionMap(other).rows).not.toEqual(buildMissionMap(spec).rows);
   });
 
-  it('a wounded soldier starts at half health; an Engineer fights as a rifleman with an Engineer label', () => {
+  it('a wounded soldier starts at half health; an Engineer fights as an Engineer', () => {
     const { state, spec } = contactSpec('capture', 'none');
     soldier(state, spec.squad[0]!.id).woundedUntil = state.minute + 100;
     const woundedSpec = missionBattleSpec(state, spec.missionId)!;
@@ -125,7 +120,7 @@ describe('a spec becomes a battle', () => {
     const battle = buildMissionBattle(woundedSpec, NAMES(woundedSpec));
     const [first, , , engineer] = battle.units.filter((u) => u.team === 'player');
     expect(first!.hp).toBe(Math.ceil(first!.maxHp / 2));
-    expect(engineer!.classId).toBe('rifleman');
+    expect(engineer!.classId).toBe('engineer');
     expect(engineer!.nameKey).toBe('class.engineer.name');
     expect(squadFromSpec(woundedSpec, {}).map((m) => m.callsign)).toEqual(
       woundedSpec.squad.map((s) => s.id),
@@ -152,23 +147,18 @@ describe('a spec becomes a battle', () => {
     expect(legacy.map((u) => u.aim)).toEqual(plain.map((u) => u.aim));
   });
 
-  it('an unavailable enemy fights as the nearest one the battle has, one unit for one', () => {
-    for (const id of Object.keys(BATTLE_ENEMY)) {
-      expect(
-        [...ENEMIES, ...BOSS_UNITS].find((e) => e.id === BATTLE_ENEMY[id])?.hp,
-      ).toBeGreaterThan(0);
-    }
+  it('every garrison unit fights as itself, one unit for one', () => {
     const map = buildMissionMap(contactSpec('assault', 'none').spec);
     const grid = placeGarrison(map, [
       ['hierarch', 'walker', 'colossus', 'skiff', 'stalker', 'mote'],
     ]);
     expect(grid).toHaveLength(1);
     expect(grid[0]!.units.map((u) => u.defId)).toEqual([
-      'warden',
-      'warden',
-      'warden',
-      'warden',
-      'warden',
+      'hierarch',
+      'walker',
+      'colossus',
+      'skiff',
+      'stalker',
       'mote',
     ]);
   });

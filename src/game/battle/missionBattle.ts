@@ -13,7 +13,7 @@
 import { MAPGEN_REGISTRY } from '../../data/mapgen';
 import { MISSIONS } from '../../data/mapgen/missions';
 import { POD_TEMPLATES } from '../../data/mapgen/podTemplates';
-import { CLASSES, ENEMIES } from '../../data';
+import { CLASSES, ENEMIES, RANKS } from '../../data';
 import { BOSS_UNITS } from '../../data/enemies';
 import type { Pod as GarrisonPod } from '../../data/missions/garrison';
 import type { BattleResult, BattleSoldierResult, SoldierRecord } from '../../shared/colony';
@@ -47,35 +47,6 @@ import type { ColonyState } from '../../shared/colony';
 import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 
 // ------------------------------------------------------------------------------------------------ mapping tables
-
-/**
- * The M1 battle fields mote, skitter and warden (ENEMY_STATS). A garrison unit with no battle stats yet fights as
- * the closest unit that has: one garrison unit is always one battle unit (the kill cap counts them), so the heavier
- * Aegis units are softer in a hand-played battle than their value in the auto-resolve formula says until M4 adds
- * their stats.
- */
-export const BATTLE_ENEMY: Readonly<Record<string, string>> = {
-  mote: 'mote',
-  skitter: 'skitter',
-  sentry: 'warden',
-  warden: 'warden',
-  stalker: 'warden',
-  skiff: 'warden',
-  colossus: 'warden',
-  walker: 'warden',
-  hierarch: 'warden',
-  kel_vas: 'kel_vas',
-};
-
-/** The battle has stats for four classes; the others fight with a close one's body and their own weapon. */
-export const BATTLE_CLASS: Readonly<Record<ClassId, { classId: ClassId; weaponId?: string }>> = {
-  rifleman: { classId: 'rifleman' },
-  marksman: { classId: 'marksman' },
-  heavy: { classId: 'heavy' },
-  medic: { classId: 'medic' },
-  engineer: { classId: 'rifleman', weaponId: 'cr7' },
-  scout: { classId: 'rifleman', weaponId: 'br9' },
-};
 
 /** Pods come out of the generator at its hardest difficulty so the map has the most pod positions to choose from. */
 const GEN_DIFFICULTY = 5;
@@ -198,7 +169,7 @@ export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): Ma
       stand.push(next);
     }
     const units = a.units.slice(0, stand.length).map((id, k) => ({
-      defId: BATTLE_ENEMY[id] ?? 'warden',
+      defId: id,
       pos: { ...(stand[k] as Pos) },
       ...(k === 0 ? { leader: true } : {}),
     }));
@@ -267,20 +238,23 @@ export type SquadNames = Readonly<Record<string, string>>;
 /** The battle's squad: real soldiers with their class (or the close one the battle has), name and weapon. */
 export function squadFromSpec(spec: BattleSpec, names: SquadNames): SquadMember[] {
   return spec.squad.map((s) => {
-    const body = BATTLE_CLASS[s.classId];
     return {
       id: s.id,
       callsign: names[s.id] ?? s.id,
-      classId: body.classId,
-      ...(body.weaponId ? { weaponId: body.weaponId } : {}),
+      classId: s.classId,
+      rank: RANKS.findIndex((r) => r.id === s.rank) + 1,
+      weaponMark: s.weaponMark,
+      armorMark: s.armorMark,
+      ...(s.picks ? { picks: s.picks } : {}),
+      ...(s.weaponId ? { weaponId: s.weaponId } : {}),
+      ...(s.attachments ? { attachments: s.attachments } : {}),
+      ...(s.utility ? { utility: s.utility } : {}),
     };
   });
 }
 
 /**
- * The battle a spec describes, at turn 1. Soldiers carry their gear (every soldier is mark 1 until a gear system
- * exists), a wounded soldier starts the battle at half health, rounded up, and High trust adds its aim and Will. Rank gives no combat bonus yet (it
- * counts in the odds and in the XP only).
+ * The battle a spec describes, at turn 1. Soldiers carry their gear (marks, attachments and utility), a wounded soldier starts the battle at half health, rounded up, and High trust adds its aim and Will. Rank gives the abilities of the rank (and counts in the odds and the XP).
  */
 export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleState {
   const map = buildMissionMap(spec);
