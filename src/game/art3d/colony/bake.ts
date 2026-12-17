@@ -57,7 +57,7 @@ function flatJob(key: string, w: number, h: number): ColonyJob {
 }
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 18;
+export const COLONY_ART_VERSION = 19;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {

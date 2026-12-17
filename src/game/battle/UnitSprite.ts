@@ -34,6 +34,16 @@ const HEAD_TOP: Record<ArtKind, number> = {
   skitter: 20,
   warden: 47,
   kel_vas: 60,
+  sentry: 45,
+  stalker: 37,
+  stalker_cloak: 37,
+  colossus: 50,
+  colossus_enraged: 50,
+  walker: 60,
+  walker_crippled: 30,
+  skiff: 54,
+  hierarch: 56,
+  turret: 19,
 };
 
 /** Strip height and caps in px at 1x. The strip is at most about 0.8 of a tile wide. */
@@ -55,6 +65,16 @@ const CHEST: Record<ArtKind, number> = {
   skitter: 9,
   warden: 23,
   kel_vas: 31,
+  sentry: 25,
+  stalker: 22,
+  stalker_cloak: 22,
+  colossus: 28,
+  colossus_enraged: 28,
+  walker: 36,
+  walker_crippled: 16,
+  skiff: 34,
+  hierarch: 30,
+  turret: 13,
 };
 
 /**

@@ -17,8 +17,9 @@ export const DOWNED_FACINGS = 4;
 export const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 export function shieldSize(kind: ArtKind): ShieldSize {
-  if (kind === 'kel_vas') return 'prime';
-  return kind === 'mote' || kind === 'skitter' ? 'small' : 'tall';
+  if (kind === 'kel_vas' || kind === 'walker' || kind === 'walker_crippled' || kind === 'skiff')
+    return 'prime';
+  return kind === 'mote' || kind === 'skitter' || kind === 'turret' ? 'small' : 'tall';
 }
 
 /**

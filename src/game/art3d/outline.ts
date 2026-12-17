@@ -23,8 +23,18 @@ const SOLID_ALPHA = 250;
 
 type Side = 'squad' | 'vael';
 
+const SQUAD_KINDS: ReadonlySet<ArtKind> = new Set<ArtKind>([
+  'rifleman',
+  'marksman',
+  'heavy',
+  'medic',
+  'engineer',
+  'scout',
+  'turret',
+]);
+
 export function sideOfKind(kind: ArtKind): Side {
-  return kind === 'mote' || kind === 'skitter' || kind === 'warden' ? 'vael' : 'squad';
+  return SQUAD_KINDS.has(kind) ? 'squad' : 'vael';
 }
 
 function scratch(w: number, h: number): CanvasRenderingContext2D {

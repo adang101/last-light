@@ -1,12 +1,12 @@
 /**
  * Dev lab for the battle figures (`art-lab.html?chibi=squad` and `?chibi=vael`): every class or Vael kind in all
  * 8 facings x idle and aim, the downed frames, at 2x and 1x board zoom, and a lineup at hero size.
- *   &only=rifleman   one kind        &s=3   bigger frames        &hero=1   only the lineup
+ *   &only=rifleman   one kind (or a comma list)        &s=3   bigger frames        &hero=1   only the lineup
  */
 import type { Ctx } from './geom';
 import { BATTLE_FRAME, DOWNED_FACINGS, FACINGS, paintUnitFrame, type UnitKind } from './battle';
 import { SOLDIER_KINDS, paintSoldier, type SoldierKind } from './soldier';
-import { VAEL_KINDS, paintVael } from './vael';
+import { VAEL_KINDS, paintVael, type VaelKind } from './vael';
 
 const BG = '#4a4a40';
 const PANEL = '#5a5a4c';
@@ -42,10 +42,10 @@ function row(
 export function squadLab(out: HTMLElement, params: URLSearchParams): void {
   const t0 = performance.now();
   const vael = params.get('chibi') === 'vael';
-  const only = params.get('only');
+  const only = params.get('only')?.split(',');
   const s2 = Number(params.get('s') ?? 2);
   const kinds: UnitKind[] = (vael ? [...VAEL_KINDS] : [...SOLDIER_KINDS]).filter(
-    (k) => !only || k === only,
+    (k) => !only || only.includes(k),
   );
   const canvas = document.createElement('canvas');
   const W = 1900;
@@ -87,7 +87,7 @@ export function squadLab(out: HTMLElement, params: URLSearchParams): void {
   g.fillStyle = TXT;
   g.fillText('lineup at hero size (front 3/4, idle; the Vael mixed in)', 14, y + 14);
   const all: Array<{ k: UnitKind; aim?: boolean }> = vael
-    ? [...VAEL_KINDS].map((k) => ({ k: k as UnitKind }))
+    ? kinds.map((k) => ({ k }))
     : SOLDIER_KINDS.map((k, i) => ({ k, aim: i === 3 }));
   all.forEach((e, i) => {
     const cx = 160 + i * ((W - 300) / all.length);
@@ -96,7 +96,7 @@ export function squadLab(out: HTMLElement, params: URLSearchParams): void {
     const sc = vael ? 3 : 2.6;
     if (SOLDIER_KINDS.includes(e.k as SoldierKind))
       paintSoldier(g as Ctx, e.k as SoldierKind, e.aim ? 'aim' : 'idle', 'front3q', 0, 0, sc);
-    else paintVael(g as Ctx, e.k as 'warden' | 'mote' | 'skitter', 'idle', 'front3q', 0, 0, sc);
+    else paintVael(g as Ctx, e.k as VaelKind, 'idle', 'front3q', 0, 0, sc);
     g.restore();
   });
   out.appendChild(canvas);

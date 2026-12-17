@@ -53,12 +53,12 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   medbay: 0x8ec4a8,
   shield_array: 0x78aec8,
   sensor_suite: 0x6fb0c4,
-  // M4b: military and craft rooms (placeholder dressing until their art lands).
-  barracks: 0xcf9a62,
+  // M4b: military and craft rooms.
+  barracks: 0xb4a060,
   training_range: 0xc4a04c,
-  armory: 0xc4a04c,
+  armory: 0x9aa07a,
   fabricator: 0x78aec8,
-  foundry: 0xc4a04c,
+  foundry: 0xc8864a,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -78,7 +78,7 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   training_range: 0xdbe8ff,
   armory: 0xdbe8ff,
   fabricator: 0xe4f2ff,
-  foundry: 0xdbe8ff,
+  foundry: 0xffd8b0,
 };
 
 type Builder = (c: Ctx) => void;
@@ -1541,7 +1541,532 @@ const sensorSuiteRefit: Builder = (c) => {
   P.cone(M.beam(CY, 0.04), mid - 0.3, 1.0, -2.0, 0.55, 1.62, 18);
 };
 
+// ---------------------------------------------------------------------------------------------
+// M4b: the military and craft rooms (all two cells). Soldiers' rooms are olive and khaki; the craft rooms run hot
+// (the Foundry's furnace is the only saturated light besides the screens). Tier 2 adds a second station, tier 3
+// (the refit) a piece of salvaged Aegis kit.
+// ---------------------------------------------------------------------------------------------
+
+/** CDC navy and the setting-sun patch (bible: the CDC's setting-sun patch). */
+const CDC_NAVY = 0x23314a;
+const CDC_SUN = 0xe0a040;
+
+/** A banner of the CDC patch on the back wall: a navy shield with a half sun on the horizon line. */
+function cdcBanner(c: Ctx, x: number, y: number, s = 1): void {
+  const { P, M } = c;
+  P.span(
+    M.textured('weave', CDC_NAVY, 0.5, { rough: 0.9 }),
+    x - 0.36 * s,
+    x + 0.36 * s,
+    y,
+    y + 0.8 * s,
+    -D + 0.02,
+    -D + 0.05,
+    0.004,
+  );
+  P.b.add(
+    M.glow(CDC_SUN, 0.9),
+    new CylinderGeometry(0.22 * s, 0.22 * s, 0.02, 16, 1, false, -Math.PI / 2, Math.PI),
+    {
+      p: [x, y + 0.36 * s, -D + 0.06],
+      r: [Math.PI / 2, 0, 0],
+    },
+  );
+  P.span(
+    M.solid(0xd8cfb0, { rough: 0.8 }),
+    x - 0.3 * s,
+    x + 0.3 * s,
+    y + 0.34 * s,
+    y + 0.37 * s,
+    -D + 0.06,
+    -D + 0.075,
+    0,
+  );
+  P.span(
+    M.solid(C.gunDark, { metal: 0.5 }),
+    x - 0.42 * s,
+    x + 0.42 * s,
+    y + 0.8 * s,
+    y + 0.84 * s,
+    -D + 0.02,
+    -D + 0.1,
+    0.004,
+  );
+}
+
+/** A service rifle on a wall rack: stock, receiver, barrel and magazine (lying along x). */
+function rifle(c: Ctx, x: number, y: number, z: number, len = 0.9, col = C.gunDark): void {
+  const { P, M } = c;
+  const m = M.solid(col, { metal: 0.45, rough: 0.5 });
+  P.span(m, x - len / 2, x - len / 2 + len * 0.28, y - 0.05, y + 0.04, z, z + 0.05, 0.01);
+  P.span(m, x - len / 2 + len * 0.28, x + len * 0.15, y - 0.04, y + 0.06, z, z + 0.06, 0.008);
+  P.span(
+    M.solid(C.black, { metal: 0.6 }),
+    x + len * 0.15,
+    x + len / 2,
+    y,
+    y + 0.025,
+    z + 0.015,
+    z + 0.04,
+    0,
+  );
+  P.span(m, x - len * 0.02, x + len * 0.06, y - 0.16, y - 0.04, z + 0.01, z + 0.05, 0.004);
+}
+
+/** A wall rack of `n` rifles stacked upright-ish (lying along x, one above the other). */
+function rifleRack(
+  c: Ctx,
+  x: number,
+  y0: number,
+  n: number,
+  len = 0.9,
+  cols: number[] = [C.gunDark],
+): void {
+  const { P, M } = c;
+  const z = -D + 0.06;
+  P.span(
+    M.solid(0x8a7a5a, { rough: 0.9 }),
+    x - len / 2 - 0.12,
+    x + len / 2 + 0.12,
+    y0 - 0.08,
+    y0 + n * 0.26 + 0.02,
+    -D,
+    -D + 0.05,
+    0.006,
+  );
+  P.span(
+    steel(M, C.gun, 1.2, { metal: 0.5 }),
+    x - len / 2 - 0.14,
+    x + len / 2 + 0.14,
+    y0 - 0.1,
+    y0 - 0.06,
+    -D,
+    -D + 0.12,
+    0.004,
+  );
+  for (let k = 0; k < n; k++)
+    rifle(c, x, y0 + 0.12 + k * 0.26, z, len, cols[k % cols.length] as number);
+}
+
+// Barracks: rows of military bunks, gear lockers, the CDC banner and a rifle rack between the berths.
+const barracks: Builder = (c) => {
+  const { P, M, tier, x0, x1 } = c;
+  shell(c);
+  const blankets = [0x4f5a3c, 0x55603f];
+  c.slots.forEach((s, i) => {
+    bunk(c, s.a + 0.95, tier >= 2 ? 3 : 2, blankets[i % 2] as number);
+    for (let k = 0; k < 2; k++)
+      locker(c, s.a + 2.15 + k * 0.45, zb(0.42), 0.42, 1.35, [0x56603f, 0x4c5638][k] as number);
+    keyLight(c, s.a + 1.2, -1.2, { color: c.lamp, r: 1.3, intensity: 26 });
+    // kit bags on the floor by the lockers
+    P.blob(
+      M.textured('weave', 0x8a7a52, 0.5, { rough: 0.95 }),
+      s.a + 2.4,
+      F + 0.14,
+      -1.55,
+      0.2,
+      0.65,
+      1,
+      i,
+    );
+  });
+  const mid = (x0 + x1) / 2;
+  // the CDC banner between the berths, a rifle rack beyond the far lockers
+  cdcBanner(c, mid - 0.05, 0.95, 0.85);
+  rifleRack(c, x1 - 0.62, 0.62, tier >= 2 ? 3 : 2, 0.72);
+  keyLight(c, x1 - 0.62, -1.5, {
+    color: 0xfff0d8,
+    r: 0.7,
+    intensity: 14,
+    aim: [x1 - 0.62, 1.0, -D],
+  });
+  if (tier >= 2) {
+    // a duty roster board beside the banner
+    board(c, x0 + 2.95, 1.05, 0.42, 0.6, 0x8fd0a0);
+  }
+  cables(c, x0 + 0.2, x1 - 0.2, 2.24);
+};
+
+const barracksRefit: Builder = (c) => {
+  const { P, M } = c;
+  c.slots.forEach((s) => {
+    // recovery strips under each berth (pearl and a seam), a soft rest light at each bunk's head
+    pearlPlate(c, s.a + 0.2, s.a + 1.75, 2.36, 2.5);
+    for (let l = 0; l < 3; l++)
+      P.box(M.glow(0x9fe8d8, 1.4), s.a + 0.2, F + 0.5 + l * 0.6, zb(0.8) - 0.2, 0.05, 0.03, 0.2, {
+        r: 0,
+      });
+  });
+  shard(c, (c.x0 + c.x1) / 2, 2.62, -D + 0.25, 0.12, 1);
+};
+
+/** A target stand: a post on a weighted foot and a silhouette plate with rings. */
+function targetStand(c: Ctx, x: number, z: number, aegis = false): void {
+  const { P, M } = c;
+  P.box(steel(M, C.gunDark, 1.2), x, F, z, 0.5, 0.08, 0.32, { r: 0.01 });
+  P.tube(M.solid(C.gun, { metal: 0.5 }), x, F + 0.08, z, 0.03, 0.75, 6);
+  const plate = aegis ? pearl(M) : M.solid(0xc9b98a, { rough: 0.9 });
+  P.box(plate, x, F + 0.83, z, 0.42, 0.62, 0.03, { r: 0.04 });
+  P.blob(plate, x, F + 1.58, z, 0.15, 1.1, 1);
+  P.tube(M.solid(0x9a3a2a, { rough: 0.8 }), x, F + 1.12, z + 0.02, 0.12, 0.012, 14);
+  P.tube(M.solid(C.black, { rough: 0.8 }), x, F + 1.12, z + 0.025, 0.05, 0.012, 10);
+  if (aegis) P.box(seam(M, 2), x, F + 1.0, z + 0.025, 0.02, 0.4, 0.01, { r: 0 });
+}
+
+// Training Range: a firing lane, a shooting bench with sandbags at the left and target stands at the far end.
+const trainingRange: Builder = (c) => {
+  const { P, M, tier, x0, x1 } = c;
+  shell(c);
+  // padded baffles on the back wall
+  for (let x = x0 + 0.3; x < x1 - 0.3; x += 0.7)
+    P.span(
+      M.textured('weave', 0x4c4a3e, 0.4, { rough: 0.95 }),
+      x,
+      x + 0.62,
+      0.5,
+      2.4,
+      -D,
+      -D + 0.1,
+      0.03,
+    );
+  // lane lines on the deck
+  for (const z of [-1.95, -1.05])
+    P.span(M.solid(C.hazard, { rough: 0.7 }), x0 + 1.4, x1 - 0.2, F, F + 0.006, z, z + 0.05, 0);
+  // the bench, sandbags and a rifle on it
+  const bx = x0 + 0.85;
+  P.box(steel(M, 0x6a5a42, 1.2, { rough: 0.8, metal: 0.2 }), bx, F + 0.72, -1.5, 1.0, 0.08, 0.6, {
+    r: 0.01,
+  });
+  for (const sx of [-0.4, 0.4])
+    P.box(M.solid(C.gunDark, { metal: 0.5 }), bx + sx, F, -1.5, 0.06, 0.72, 0.5, { r: 0 });
+  for (let k = 0; k < 3; k++)
+    P.blob(
+      M.textured('weave', 0x8f7f56, 0.5, { rough: 0.95 }),
+      bx - 0.3 + k * 0.3,
+      F + 0.84,
+      -1.38,
+      0.14,
+      0.5,
+      1,
+      k,
+    );
+  rifle(c, bx, F + 0.9, -1.55, 0.9);
+  // targets down range, one per lane, the far lane further back
+  targetStand(c, x1 - 1.0, -2.0);
+  targetStand(c, x1 - 2.4, -1.15);
+  // a hit-score panel over the lane
+  P.span(M.solid(C.gunDark, { metal: 0.5 }), x0 + 3.2, x0 + 4.6, 2.3, 2.66, -D, -D + 0.06, 0.006);
+  P.span(M.glow(0xd89a3a, 1.2), x0 + 3.28, x0 + 4.52, 2.36, 2.6, -D + 0.06, -D + 0.075, 0);
+  keyLight(c, bx, -1.3, { color: c.lamp, r: 1.0, intensity: 24 });
+  keyLight(c, x1 - 1.6, -1.6, { color: 0xfff0d0, r: 1.2, intensity: 30 });
+  if (tier >= 2) {
+    // a moving-target rail across the ceiling with a third target, a sandbag barrier mid-range
+    P.span(
+      steel(M, C.gun, 1.2, { metal: 0.6 }),
+      x0 + 2.2,
+      x1 - 0.3,
+      2.62,
+      2.7,
+      -1.62,
+      -1.54,
+      0.004,
+    );
+    P.box(M.solid(C.hazard), x1 - 3.4, 2.38, -1.58, 0.22, 0.24, 0.16, { r: 0.01 });
+    P.box(M.solid(0xc9b98a, { rough: 0.9 }), x1 - 3.4, 1.62, -1.58, 0.36, 0.74, 0.03, { r: 0.04 });
+    for (let k = 0; k < 4; k++)
+      P.blob(
+        M.textured('weave', 0x8f7f56, 0.5, { rough: 0.95 }),
+        x0 + 2.4 + k * 0.32,
+        F + 0.14 + (k % 2) * 0.02,
+        -1.25,
+        0.18,
+        0.55,
+        1,
+        k + 3,
+      );
+  }
+  cables(c, x0 + 0.2, x1 - 0.2, 2.75);
+};
+
+const trainingRangeRefit: Builder = (c) => {
+  const { P, M, x1 } = c;
+  // a hologram projector throws an Aegis construct target down range (pearl and teal, not a person)
+  const hx = x1 - 1.75;
+  P.tube(steel(M, C.gunDark, 1.2), hx, F, -1.6, 0.22, 0.1, 14);
+  P.tube(seam(M, 2), hx, F + 0.1, -1.6, 0.2, 0.02, 14);
+  P.cone(M.beam(0x5fe8d8, 0.05), hx, F + 0.12, -1.6, 0.45, 1.6, 16);
+  P.blob(M.glow(0x7ff0e0, 0.5), hx, F + 1.05, -1.6, 0.2, 1.9, 1);
+  P.blob(M.glow(0x9ff8ec, 0.6), hx, F + 1.62, -1.6, 0.14, 1, 1);
+  targetStand(c, x1 - 1.0, -2.0, true);
+  pearlPlate(c, c.x0 + 3.2, c.x0 + 4.6, 2.18, 2.26);
+};
+
+// Armory: weapon racks on the back wall, ammunition crates, a workbench with a vise and the attachment bins.
+const armory: Builder = (c) => {
+  const { P, M, tier, x0, x1 } = c;
+  shell(c);
+  const s0 = c.slots[0] as Slot;
+  const s1 = c.slots[1] as Slot;
+  rifleRack(c, s0.mid - 0.45, 0.55, 4, 1.0, [C.gunDark, 0x3c4433, C.gunDark, 0x4a3e30]);
+  rifleRack(c, s0.mid + 1.05, 0.55, 4, 0.8, [0x3c4433, C.gunDark]);
+  keyLight(c, s0.mid + 0.3, -1.7, {
+    color: 0xfff0d8,
+    r: 1.3,
+    intensity: 22,
+    aim: [s0.mid + 0.3, 1.0, -D],
+  });
+  // the workbench with a vise and a scope on it
+  const wx = s1.mid - 0.4;
+  P.box(
+    steel(M, 0x6a5a42, 1.2, { rough: 0.8, metal: 0.2 }),
+    wx,
+    F + 0.78,
+    zb(0.7),
+    1.7,
+    0.08,
+    0.7,
+    { r: 0.01 },
+  );
+  for (const sx of [-0.78, 0.78])
+    P.box(M.solid(C.gunDark, { metal: 0.5 }), wx + sx, F, zb(0.7), 0.07, 0.78, 0.62, { r: 0 });
+  P.box(
+    steel(M, 0x3a5070, 1.2, { metal: 0.6 }),
+    wx - 0.5,
+    F + 0.86,
+    zb(0.7) + 0.1,
+    0.2,
+    0.16,
+    0.18,
+    { r: 0.01 },
+  );
+  P.pipeX(M.solid(C.black, { metal: 0.6 }), wx + 0.2, F + 0.92, zb(0.7) + 0.12, 0.04, 0.34, 8);
+  rifle(c, wx + 0.1, F + 0.9, zb(0.7) - 0.12, 0.9, 0x3c4433);
+  // pegboard of attachments over the bench
+  P.span(M.solid(0x8a7a5a, { rough: 0.9 }), wx - 0.8, wx + 0.8, 1.1, 1.85, -D, -D + 0.04, 0.004);
+  for (let k = 0; k < 6; k++)
+    P.box(
+      M.solid([C.black, C.gunDark, 0x3a5070][k % 3] as number, { metal: 0.5 }),
+      wx - 0.6 + (k % 3) * 0.6,
+      1.25 + Math.floor(k / 3) * 0.32,
+      -D + 0.06,
+      0.3,
+      0.08,
+      0.06,
+      { r: 0.01 },
+    );
+  // ammunition crates
+  crate(c, s1.b - 0.35, F, zb(0.45), 0.42, 0x5d6746);
+  crate(c, s1.b - 0.35, F + 0.33, zb(0.45), 0.36, 0x5d6746, 0.1);
+  keyLight(c, s0.mid, -1.3, { color: c.lamp, r: 1.2, intensity: 26 });
+  keyLight(c, wx, -1.4, { color: 0xfff2d8, r: 1.0, intensity: 28, aim: [wx, F + 0.8, zb(0.7)] });
+  if (tier >= 2) {
+    // a mesh cage of sidearms and grenades and a second stack of crates
+    const gx = x0 + 0.35;
+    const bar = M.solid(C.gunLight, { metal: 0.6 });
+    P.box(steel(M, C.gunDark, 1.2), gx, F, zb(0.5), 0.5, 0.06, 0.5, { r: 0.01 });
+    for (let k = 0; k <= 4; k++)
+      P.box(bar, gx - 0.25 + k * 0.125, F + 0.06, zb(0.5) + 0.25, 0.015, 1.4, 0.015, { r: 0 });
+    for (let l = 0; l < 3; l++)
+      for (let k = 0; k < 2; k++)
+        P.blob(
+          M.solid([0x4a5a3a, 0x3a4048][k] as number, { rough: 0.7 }),
+          gx - 0.1 + k * 0.2,
+          F + 0.3 + l * 0.42,
+          zb(0.5),
+          0.08,
+          1.1,
+          0,
+        );
+    crate(c, x1 - 1.1, F, zb(0.45), 0.42, 0x8a7048);
+  }
+  cables(c, x0 + 0.2, x1 - 0.2, 2.6);
+};
+
+const armoryRefit: Builder = (c) => {
+  const { P, M } = c;
+  const s1 = c.slots[1] as Slot;
+  // a lit display case of Mk III weapons, pearl-trimmed with a seam, beside the pegboard
+  const x = s1.mid + 1.0;
+  P.span(pearl(M), x - 0.32, x + 0.32, 0.8, 1.9, -D, -D + 0.08, 0.01);
+  P.span(M.glass(0xbfe8e0, 0.25), x - 0.26, x + 0.26, 0.87, 1.83, -D + 0.08, -D + 0.12, 0);
+  for (let k = 0; k < 2; k++) rifle(c, x, 1.1 + k * 0.42, -D + 0.09, 0.46, 0x4a4458);
+  P.span(seam(M, 2.2), x - 0.3, x + 0.3, 0.82, 0.85, -D + 0.08, -D + 0.12, 0);
+};
+
+// Fabricator: a gantry printer with a glowing build bed, a robot arm, parts bins and a turret kit on a stand.
+function printer(c: Ctx, cx: number, big: boolean): void {
+  const { P, M } = c;
+  const z = zb(0.9);
+  const w = big ? 1.8 : 1.3;
+  const h = big ? 2.1 : 1.7;
+  const frame = steel(M, 0x8a8f94, 1.2, { metal: 0.6, rough: 0.4 });
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      P.box(frame, cx + (sx * w) / 2, F, z + sz * 0.4, 0.08, h, 0.08, { r: 0.004 });
+  P.box(frame, cx, F + h - 0.08, z, w + 0.08, 0.08, 0.88, { r: 0.004 });
+  P.box(steel(M, C.gunDark, 1.2), cx, F, z, w, 0.4, 0.8, { r: 0.01 });
+  P.box(M.glow(0x9fdcf0, 1.2), cx, F + 0.4, z, w - 0.16, 0.03, 0.66, { r: 0.002 });
+  // the part on the bed (a weapon receiver half printed) and the print head on its gantry
+  P.box(M.solid(0x5a636c, { metal: 0.5 }), cx, F + 0.43, z, w * 0.4, 0.14, 0.18, { r: 0.01 });
+  P.box(M.solid(C.hazard, { rough: 0.6 }), cx + w * 0.1, F + h - 0.3, z, 0.24, 0.22, 0.24, {
+    r: 0.01,
+  });
+  P.cone(M.beam(0x9fdcf0, 0.12), cx + w * 0.1, F + 0.47, z, 0.08, h - 0.78, 10);
+  P.box(M.glow(0xffe8c0, 2.4), cx + w * 0.1, F + 0.46, z, 0.06, 0.02, 0.06, { r: 0 });
+}
+
+const fabricator: Builder = (c) => {
+  const { P, M, tier, x0, x1 } = c;
+  shell(c);
+  const s0 = c.slots[0] as Slot;
+  const s1 = c.slots[1] as Slot;
+  printer(c, s0.mid, true);
+  keyLight(c, s0.mid, -1.4, { color: 0xe4f2ff, r: 1.2, intensity: 30 });
+  // a robot arm on a pedestal
+  const ax = s1.a + 0.6;
+  P.tube(steel(M, C.gunDark, 1.2), ax, F, -1.6, 0.22, 0.3, 12);
+  P.box(M.solid(C.hazard, { rough: 0.6 }), ax, F + 0.3, -1.6, 0.16, 0.8, 0.16, {
+    rz: 0.35,
+    r: 0.03,
+  });
+  P.box(M.solid(C.hazard, { rough: 0.6 }), ax + 0.42, F + 0.95, -1.6, 0.14, 0.6, 0.14, {
+    rz: -0.9,
+    r: 0.03,
+  });
+  P.blob(M.solid(C.gunDark, { metal: 0.5 }), ax + 0.75, F + 0.82, -1.6, 0.08, 1, 0);
+  // parts bins on a shelf
+  P.span(steel(M, C.gun, 1.2), s1.mid - 0.2, s1.b - 0.1, 1.35, 1.41, -D, -D + 0.42, 0.004);
+  for (let k = 0; k < 4; k++)
+    P.box(
+      M.solid([0x3a5070, C.hazard, 0x5d6746, 0x3a5070][k] as number, { rough: 0.6 }),
+      s1.mid + 0.05 + k * 0.4,
+      1.41,
+      -D + 0.22,
+      0.32,
+      0.22,
+      0.36,
+      { r: 0.01 },
+    );
+  // a folded turret kit on a stand, ready to issue
+  const tx = s1.b - 0.6;
+  P.box(steel(M, C.gunDark, 1.2), tx, F, -1.75, 0.6, 0.3, 0.5, { r: 0.01 });
+  P.box(M.solid(0x5d6a3c, { metal: 0.3 }), tx, F + 0.3, -1.75, 0.42, 0.24, 0.36, { r: 0.02 });
+  P.pipeX(M.solid(C.black, { metal: 0.6 }), tx + 0.3, F + 0.44, -1.75, 0.035, 0.4, 8);
+  P.box(M.glow(0xffa040, 2), tx - 0.12, F + 0.46, -1.56, 0.05, 0.05, 0.01, { r: 0 });
+  board(c, s1.mid + 0.5, 1.75, 1.1, 0.42, CY);
+  keyLight(c, s1.mid + 0.3, -1.5, { color: 0xe4f2ff, r: 1.0, intensity: 22 });
+  if (tier >= 2) printer(c, s1.mid + 0.55, false);
+  else crate(c, s1.mid + 0.55, F, zb(0.5), 0.46, 0x9aa6b0);
+  pipeRun(c, x0 + 0.2, x1 - 0.2, 2.55, 0.06);
+};
+
+const fabricatorRefit: Builder = (c) => {
+  const { P, M } = c;
+  const s0 = c.slots[0] as Slot;
+  // the big printer's head refitted with an Aegis emitter (pearl collar, teal beam) fed from a salvage hopper
+  const hx = s0.mid + 0.18;
+  P.tube(pearl(M), hx, 1.92, zb(0.9), 0.2, 0.12, 16);
+  P.tube(seam(M, 2.2), hx, 1.9, zb(0.9), 0.205, 0.02, 16);
+  P.cone(M.beam(0x5fe8d8, 0.1), hx, F + 0.47, zb(0.9), 0.1, 1.4, 10);
+  shard(c, s0.a + 0.35, F + 0.2, zb(0.4), 0.16, 2);
+  P.tube(steel(M, C.gunDark, 1.2), s0.a + 0.35, F, zb(0.4), 0.22, 0.1, 10);
+};
+
+// Foundry (the armor workshop): a furnace mouth glowing at the left, a hydraulic press, armour plates on a stand.
+function armorStand(c: Ctx, x: number, z: number, col: number, mk3 = false): void {
+  const { P, M } = c;
+  P.box(steel(M, C.gunDark, 1.2), x, F, z, 0.4, 0.06, 0.34, { r: 0.01 });
+  P.tube(M.solid(C.gun, { metal: 0.5 }), x, F + 0.06, z, 0.03, 0.9, 6);
+  // a chest plate and pauldrons, and the helmet on top
+  P.box(steel(M, col, 1, { metal: 0.4, rough: 0.55 }), x, F + 0.95, z, 0.5, 0.6, 0.3, { r: 0.06 });
+  for (const sx of [-1, 1])
+    P.blob(steel(M, col, 1, { metal: 0.4, rough: 0.55 }), x + sx * 0.32, F + 1.47, z, 0.14, 0.7, 1);
+  P.blob(steel(M, col, 1, { metal: 0.4, rough: 0.55 }), x, F + 1.72, z, 0.15, 1.05, 1);
+  P.box(M.glow(mk3 ? 0x5fe8d8 : 0xffb84a, 1.2), x, F + 1.72, z + 0.14, 0.2, 0.025, 0.02, { r: 0 });
+  if (mk3) P.box(pearl(M), x, F + 1.1, z + 0.16, 0.3, 0.24, 0.02, { r: 0.02 });
+}
+
+const foundry: Builder = (c) => {
+  const { P, M, tier, x0, x1 } = c;
+  shell(c);
+  // the furnace: a brick-lined stack with a glowing mouth and a crucible on a rail
+  const fx = x0 + 0.85;
+  P.box(steel(M, 0x5a4a40, 1, { rough: 0.85, metal: 0.2 }), fx, F, zb(1.0), 1.3, 2.2, 1.0, {
+    r: 0.02,
+  });
+  P.box(M.solid(0x2a2020, { rough: 0.9 }), fx, F + 0.55, zb(1.0) + 0.46, 0.7, 0.55, 0.1, {
+    r: 0.04,
+  });
+  P.box(M.glow(0xff8a3a, 2.6), fx, F + 0.6, zb(1.0) + 0.5, 0.56, 0.42, 0.04, { r: 0.04 });
+  P.tube(M.solid(C.gunDark, { metal: 0.5 }), fx, F + 2.2, zb(1.0), 0.26, 0.7, 10);
+  keyLight(c, fx, -1.2, { color: 0xff9a50, r: 1.1, intensity: 30, aim: [fx, F, -1.2] });
+  const cx = fx + 1.1;
+  P.tube(steel(M, C.gunDark, 1.2), cx, F + 0.1, -1.55, 0.2, 0.34, 12, 0.24);
+  P.tube(M.glow(0xffa040, 2.2), cx, F + 0.44, -1.55, 0.2, 0.02, 12);
+  // the hydraulic press: two columns, a crosshead, a plate on the die
+  const px = (x0 + x1) / 2 + 0.6;
+  const frame = steel(M, 0x6a6e72, 1.2, { metal: 0.6 });
+  for (const sx of [-0.55, 0.55]) P.box(frame, px + sx, F, zb(0.8), 0.16, 2.3, 0.3, { r: 0.01 });
+  P.box(frame, px, F + 2.1, zb(0.8), 1.3, 0.3, 0.36, { r: 0.01 });
+  P.box(M.solid(C.hazard, { rough: 0.6 }), px, F + 1.5, zb(0.8), 0.9, 0.18, 0.3, { r: 0.01 });
+  P.tube(M.solid(0xc0c6cc, { metal: 0.8, rough: 0.3 }), px, F + 1.68, zb(0.8), 0.09, 0.42, 10);
+  P.box(steel(M, C.gunDark, 1.2), px, F, zb(0.8), 0.95, 0.55, 0.5, { r: 0.01 });
+  P.box(steel(M, 0x52663a, 1, { metal: 0.4 }), px, F + 0.55, zb(0.8), 0.6, 0.06, 0.36, { r: 0.04 });
+  armorStand(c, x1 - 0.55, -1.75, 0x6a8048);
+  keyLight(c, px, -1.4, { color: c.lamp, r: 1.1, intensity: 26 });
+  keyLight(c, x1 - 0.9, -1.4, {
+    color: 0xfff0d8,
+    r: 0.9,
+    intensity: 22,
+    aim: [x1 - 0.9, F + 1.2, -1.8],
+  });
+  if (tier >= 2) {
+    // a second stand (heavy plate) and a quench tank
+    armorStand(c, x1 - 1.35, -1.85, 0x6e7466);
+    P.box(steel(M, 0x3a4048, 1.2), cx + 0.1, F, zb(0.5), 0.7, 0.5, 0.5, { r: 0.01 });
+    P.box(M.glass(0x6a8090, 0.5), cx + 0.1, F + 0.42, zb(0.5), 0.6, 0.04, 0.42, { r: 0 });
+  }
+  pipeRun(c, x0 + 1.6, x1 - 0.2, 2.6, 0.07, 0x7a6a5a);
+};
+
+const foundryRefit: Builder = (c) => {
+  const { P, M, x0, x1 } = c;
+  // a salvage smelter beside the furnace (pearl ingots stacked by it: 1 S into 5 A) and a Mk III plate on the stand
+  const sx = x0 + 2.4;
+  P.tube(pearl(M), sx, F, zb(0.5), 0.24, 0.62, 14, 0.18);
+  P.tube(seam(M, 2), sx, F + 0.62, zb(0.5), 0.19, 0.02, 14);
+  for (let k = 0; k < 3; k++)
+    P.box(pearl(M), sx + 0.45, F + k * 0.07, zb(0.5) + 0.1, 0.32, 0.07, 0.14, { r: 0.02 });
+  shard(c, sx - 0.05, F + 0.82, zb(0.5), 0.1, 1);
+  armorStand(c, x1 - 0.55, -1.75, 0x7a8466, true);
+};
+
+// The Bridge at tier 3 (M4b, the Bridge tiers: squads in the field): a plot ring of three squad markers over the
+// holo-table and a salvaged Aegis lens in the viewport frame.
+const commandBunkerRefit: Builder = (c) => {
+  const { P, M, W } = c;
+  const mid = W / 2;
+  const hx = mid - 1.1;
+  const tz = -1.95;
+  P.tube(M.glow(0xd8f6ff, 2.0), hx, F + 1.62, tz, 0.72, 0.012, 28);
+  for (const a of [0.4, 2.5, 4.4])
+    P.box(
+      M.glow(0x8fe3ff, 2.2),
+      hx + Math.cos(a) * 0.72,
+      F + 1.6,
+      tz + Math.sin(a) * 0.4,
+      0.07,
+      0.07,
+      0.07,
+      { r: 0.02 },
+    );
+  P.tube(pearl(M), hx, F + 0.62, tz, 0.58, 0.04, 16);
+  P.tube(seam(M, 1.8), hx, F + 0.66, tz, 0.585, 0.015, 16);
+  pearlPlate(c, mid - 1.0, mid + 1.0, 2.5, 2.58);
+};
+
 const REFITS: Partial<Record<RoomTypeId, Builder>> = {
+  command_bunker: commandBunkerRefit,
   quarters: quartersRefit,
   mess_hall: messHallRefit,
   reactor: reactorRefit,
@@ -1552,6 +2077,11 @@ const REFITS: Partial<Record<RoomTypeId, Builder>> = {
   medbay: medbayRefit,
   shield_array: shieldArrayRefit,
   sensor_suite: sensorSuiteRefit,
+  barracks: barracksRefit,
+  training_range: trainingRangeRefit,
+  armory: armoryRefit,
+  fabricator: fabricatorRefit,
+  foundry: foundryRefit,
 };
 
 const BUILDERS: Record<RoomTypeId, Builder> = {
@@ -1566,12 +2096,11 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   medbay,
   shield_array: shieldArray,
   sensor_suite: sensorSuite,
-  // M4b placeholders: they borrow a finished room's dressing until the five rooms are modelled.
-  barracks: quarters,
-  training_range: storageDepot,
-  armory: storageDepot,
-  fabricator: mineShaft,
-  foundry: mineShaft,
+  barracks,
+  training_range: trainingRange,
+  armory,
+  fabricator,
+  foundry,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

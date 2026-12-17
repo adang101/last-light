@@ -341,8 +341,8 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   medbay: [0x4c5a58, 0x2b3634],
   shield_array: [0x44505c, 0x262f38],
   sensor_suite: [0x485560, 0x28323a],
-  barracks: [0x5a5448, 0x38342c],
-  training_range: [0x4a5159, 0x2c3238],
+  barracks: [0x55543f, 0x34342a],
+  training_range: [0x4c4b42, 0x2e2d27],
   armory: [0x4a5159, 0x2c3238],
   fabricator: [0x485560, 0x28323a],
   foundry: [0x4a4038, 0x2a241f],
@@ -503,6 +503,132 @@ function decorate(
           box(ctx, bx, by, 42, 38, C.wood);
           box(ctx, bx, by + 17, 42, 4, C.rustDark);
           box(ctx, bx + 19, by, 4, 38, C.rustDark);
+        }
+      }
+      break;
+    // M4b: the military and craft rooms (two cells each), a flat version of the 3D dressing.
+    case 'barracks': {
+      // a bunk (three high from tier 2), two olive lockers; the CDC banner and a rifle rack in the first cell
+      const levels = tier >= 2 ? 3 : 2;
+      for (let l = 0; l < levels; l++) {
+        const by = floor - 22 - l * 24;
+        box(ctx, x + 12, by, 60, 4, C.steel);
+        box(ctx, x + 14, by - 8, 56, 8, C.oliveDark);
+        box(ctx, x + 16, by - 10, 16, 6, 0xb9b2a0);
+      }
+      box(ctx, x + 10, floor - 22 - levels * 24, 3, levels * 24 + 22, C.steel);
+      for (let k = 0; k < 2; k++)
+        box(ctx, x + 96 + k * 22, floor - 56, 20, 56, k ? 0x4c5638 : 0x56603f);
+      if (i === 0) {
+        box(ctx, x + CELL_W - 24, y + 36, 30, 36, 0x23314a);
+        ctx.fillStyle = rgb(0xe0a040, 0.9);
+        ctx.beginPath();
+        ctx.arc(x + CELL_W - 9, y + 54, 8, Math.PI, 0);
+        ctx.fill();
+      } else
+        for (let k = 0; k < (tier >= 2 ? 3 : 2); k++)
+          box(ctx, x + 6, y + 46 + k * 10, 34, 3, GUNMETAL);
+      if (tier >= 3) box(ctx, x + 12, y + 30, 60, 3, RESEARCH_INK.pearl);
+      break;
+    }
+    case 'training_range':
+      if (i === 0) {
+        // the bench and sandbags
+        box(ctx, x + 14, floor - 30, 50, 5, C.wood);
+        box(ctx, x + 16, floor - 25, 4, 25, GUNMETAL);
+        box(ctx, x + 58, floor - 25, 4, 25, GUNMETAL);
+        for (let k = 0; k < 3; k++) box(ctx, x + 16 + k * 15, floor - 38, 14, 8, 0x8f7f56);
+        box(ctx, x + 20, floor - 42, 40, 3, GUNMETAL);
+        if (tier >= 2)
+          for (let k = 0; k < 4; k++) box(ctx, x + 100 + k * 16, floor - 12, 15, 12, 0x8f7f56);
+      } else {
+        // target stands down range (an Aegis hologram target at tier 3)
+        for (const [tx, far] of [
+          [x + 60, false],
+          [x + 120, true],
+        ] as const) {
+          const top = floor - (far ? 66 : 58);
+          box(ctx, tx - 1, top + 30, 2, floor - top - 30, GUNMETAL);
+          box(ctx, tx - 9, top + 8, 18, 24, tier >= 3 && far ? RESEARCH_INK.pearl : 0xc9b98a);
+          box(ctx, tx - 5, top, 10, 9, tier >= 3 && far ? RESEARCH_INK.pearl : 0xc9b98a);
+          box(ctx, tx - 3, top + 15, 6, 6, 0x9a3a2a);
+        }
+        if (tier >= 2) box(ctx, x + 10, y + 20, CELL_W - 20, 3, GUNMETAL);
+        if (tier >= 3) box(ctx, x + 116, floor - 70, 8, 70, RESEARCH_INK.seam, 0.35);
+      }
+      for (let k = 0; k < 6; k++) box(ctx, x + 6 + k * 28, y + 24, 24, 70, 0x4c4a3e, 0.6);
+      break;
+    case 'armory':
+      if (i === 0) {
+        // rifle racks on the back wall
+        for (const rx of [x + 16, x + 96]) {
+          box(ctx, rx, y + 40, 64, 64, GUNMETAL);
+          for (let k = 0; k < 4; k++) {
+            box(ctx, rx + 6, y + 48 + k * 14, 52, 4, C.ink);
+            box(ctx, rx + 6, y + 48 + k * 14, 14, 6, C.oliveDark);
+          }
+        }
+        if (tier >= 2) box(ctx, x + 2, floor - 56, 10, 56, C.steel, 0.7);
+      } else {
+        // the workbench, the attachment pegboard, ammo crates
+        box(ctx, x + 10, floor - 32, 80, 5, C.wood);
+        box(ctx, x + 12, floor - 27, 4, 27, GUNMETAL);
+        box(ctx, x + 84, floor - 27, 4, 27, GUNMETAL);
+        box(ctx, x + 10, y + 36, 80, 40, 0x5a5446);
+        for (let k = 0; k < 6; k++)
+          box(ctx, x + 18 + (k % 3) * 24, y + 44 + Math.floor(k / 3) * 16, 14, 4, C.ink);
+        box(ctx, x + 120, floor - 22, 26, 22, C.oliveDark);
+        box(ctx, x + 122, floor - 40, 22, 18, C.oliveDark);
+        if (tier >= 3) {
+          box(ctx, x + 100, y + 36, 20, 56, RESEARCH_INK.pearlDark);
+          box(ctx, x + 102, y + 88, 16, 2, RESEARCH_INK.seam);
+        }
+      }
+      break;
+    case 'fabricator': {
+      // a gantry printer with a lit bed (a second, smaller one from tier 2), parts bins
+      const big = i === 0;
+      if (big || tier >= 2) {
+        const pw = big ? 90 : 64;
+        const px = x + (big ? 40 : 90);
+        box(ctx, px, floor - (big ? 92 : 76), 4, big ? 92 : 76, C.steel);
+        box(ctx, px + pw - 4, floor - (big ? 92 : 76), 4, big ? 92 : 76, C.steel);
+        box(ctx, px, floor - (big ? 92 : 76), pw, 4, C.steel);
+        box(ctx, px + 2, floor - 18, pw - 4, 18, GUNMETAL);
+        box(ctx, px + 6, floor - 20, pw - 12, 2, C.screen, 0.9);
+        box(ctx, px + pw / 2, floor - (big ? 80 : 64), 10, 10, C.ochre);
+        if (big && tier >= 3) box(ctx, px + pw / 2 + 2, floor - 70, 6, 48, RESEARCH_INK.seam, 0.5);
+      }
+      if (!big)
+        for (let k = 0; k < 4; k++)
+          box(ctx, x + 10 + k * 18, y + 54, 16, 10, k % 2 ? C.ochre : 0x3a5070);
+      if (!big) box(ctx, x + 150, floor - 18, 20, 18, C.oliveDark);
+      break;
+    }
+    case 'foundry':
+      if (i === 0) {
+        // the furnace with its glowing mouth
+        box(ctx, x + 14, floor - 96, 52, 96, 0x5a4a40);
+        box(ctx, x + 24, floor - 40, 32, 24, 0xff8a3a, 0.9);
+        box(ctx, x + 30, y + 4, 20, floor - 96 - y - 4, GUNMETAL);
+        if (tier >= 2) box(ctx, x + 86, floor - 22, 32, 22, 0x3a4048);
+        if (tier >= 3) {
+          box(ctx, x + 128, floor - 30, 18, 30, RESEARCH_INK.pearl);
+          box(ctx, x + 128, floor - 31, 18, 2, RESEARCH_INK.seam);
+        }
+      } else {
+        // the press and an armour stand (two from tier 2)
+        box(ctx, x + 20, floor - 100, 6, 100, C.steel);
+        box(ctx, x + 70, floor - 100, 6, 100, C.steel);
+        box(ctx, x + 16, floor - 104, 64, 12, C.steel);
+        box(ctx, x + 30, floor - 70, 36, 8, C.ochre);
+        box(ctx, x + 24, floor - 24, 48, 24, GUNMETAL);
+        for (let k = 0; k < (tier >= 2 ? 2 : 1); k++) {
+          const ax = x + CELL_W - 30 - k * 36;
+          box(ctx, ax - 1, floor - 40, 2, 40, GUNMETAL);
+          box(ctx, ax - 10, floor - 64, 20, 26, k ? 0x4a4f43 : 0x52663a);
+          box(ctx, ax - 6, floor - 76, 12, 11, k ? 0x4a4f43 : 0x52663a);
+          box(ctx, ax - 4, floor - 72, 8, 2, tier >= 3 && !k ? RESEARCH_INK.seam : 0xffb84a);
         }
       }
       break;

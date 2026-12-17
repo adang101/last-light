@@ -41,8 +41,8 @@ import {
 function contractKeys(): string[] {
   const keys: string[] = [];
   for (const def of ROOMS) {
-    // Rooms that upgrade reach tier 3 (M4a); the fixed rooms stop at 2.
-    for (const tier of def.fixed ? ([1, 2] as const) : ([1, 2, 3] as const)) {
+    // Every room reaches tier 3 (M4a; the Bridge by its fixed upgrade in M4b).
+    for (const tier of [1, 2, 3] as const) {
       for (let cells = def.minCells; cells <= def.maxCells; cells++) {
         keys.push(colonyKeys.room(def.id, tier, cells));
       }

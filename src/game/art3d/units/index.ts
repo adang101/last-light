@@ -12,10 +12,8 @@ export interface Unit {
   pose(p: 'idle' | 'aim' | 'downed'): void;
 }
 
-const VAEL: ReadonlySet<ArtKind> = new Set<ArtKind>(['warden', 'mote', 'skitter', 'kel_vas']);
-
 export function isVael(kind: ArtKind): boolean {
-  return VAEL.has(kind);
+  return isVaelKind(kind);
 }
 
 /**
@@ -34,6 +32,16 @@ export const UNIT_SCALE: Record<ArtKind, number> = {
   kel_vas: 0.72,
   skitter: 0.5,
   mote: 0.45,
+  sentry: 0.52,
+  stalker: 0.48,
+  stalker_cloak: 0.48,
+  colossus: 0.6,
+  colossus_enraged: 0.6,
+  walker: 0.7,
+  walker_crippled: 0.7,
+  skiff: 0.7,
+  hierarch: 0.62,
+  turret: 0.32,
 };
 
 /** `scale` overrides the per-kind world scale (the title screen stages units in its own, larger world). */

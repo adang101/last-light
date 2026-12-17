@@ -34,7 +34,20 @@ export type ArtKind =
   | 'skitter'
   | 'warden'
   /** Kel-Vas, Sentinel Prime: the Act I boss (enemy def id `kel_vas`, bible: Bosses). */
-  | 'kel_vas';
+  | 'kel_vas'
+  /** M4b Aegis units, by enemy def id: Lancer, Stalker, Bulwark, Breaker, Skiff, Castellan. */
+  | 'sentry'
+  | 'stalker'
+  | 'colossus'
+  | 'walker'
+  | 'skiff'
+  | 'hierarch'
+  /** Looks the battle switches a unit to (see `artKindOfUnit`): cloaked, enraged, legs destroyed. */
+  | 'stalker_cloak'
+  | 'colossus_enraged'
+  | 'walker_crippled'
+  /** The squad's Field Turret and Turret Nest guns (unit def id `turret`). */
+  | 'turret';
 
 export const ART_KINDS: readonly ArtKind[] = [
   'rifleman',
@@ -47,7 +60,54 @@ export const ART_KINDS: readonly ArtKind[] = [
   'skitter',
   'warden',
   'kel_vas',
+  'sentry',
+  'stalker',
+  'colossus',
+  'walker',
+  'skiff',
+  'hierarch',
+  'stalker_cloak',
+  'colossus_enraged',
+  'walker_crippled',
+  'turret',
 ];
+
+/** The look a unit kind switches to in a battle state (each has its own atlas; bake it with the base kind). */
+export const ART_VARIANTS: Readonly<Partial<Record<ArtKind, ArtKind>>> = {
+  stalker: 'stalker_cloak',
+  colossus: 'colossus_enraged',
+  walker: 'walker_crippled',
+};
+
+/** Every kind the battle may need for these base kinds: the kinds plus their state looks. */
+export function withVariants(kinds: Iterable<ArtKind>): ArtKind[] {
+  const out = new Set<ArtKind>();
+  for (const k of kinds) {
+    out.add(k);
+    const v = ART_VARIANTS[k];
+    if (v) out.add(v);
+  }
+  return [...out];
+}
+
+/**
+ * The art kind for a unit as it stands now: a cloaked Stalker (`cloaked`, seen or `revealed`) wears the ghost look, a
+ * Bulwark whose partner fell (`enraged`) its hot seams, a Breaker with its legs destroyed (`legsDown`) the slumped
+ * one. Swap the sprite's art when the flag changes (the `enraged` and `legs_destroyed` events; a Scan's reveal).
+ */
+export function artKindOfUnit(u: {
+  defId: string;
+  team: 'player' | 'enemy';
+  cloaked?: boolean;
+  enraged?: boolean;
+  legsDown?: boolean;
+}): ArtKind {
+  const k = artKindFor(u.defId, u.team);
+  if (k === 'stalker' && u.cloaked) return 'stalker_cloak';
+  if (k === 'colossus' && u.enraged) return 'colossus_enraged';
+  if (k === 'walker' && u.legsDown) return 'walker_crippled';
+  return k;
+}
 
 export function artKindFor(defId: string, team: 'player' | 'enemy'): ArtKind {
   if (defId === 'kel_vas') return 'warden'; // the boss wears a Warden's body until it has its own art

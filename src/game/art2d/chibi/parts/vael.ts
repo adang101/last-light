@@ -15,13 +15,13 @@ export const VIOLET_D = 0x4c3c7c;
 export const TEAL = 0x35e6d2;
 export const TEAL_D = 0x1b8f8d;
 
-const ID: Frame = frameAt(
+export const ID: Frame = frameAt(
   { f: 0, u: 0, l: 0 },
   { f: 1, u: 0, l: 0 },
   { f: 0, u: 1, l: 0 },
   { f: 0, u: 0, l: 1 },
 );
-const SMOOTH = { k: 1.8, h: 1.4, lw: 1.25, soft: true } as const;
+export const SMOOTH = { k: 1.8, h: 1.4, lw: 1.25, soft: true } as const;
 
 export interface VaelParts {
   prims: Prim[];
@@ -29,6 +29,8 @@ export interface VaelParts {
   eyes: { c: Local3; r: number }[];
   /** Local point of the head centre, for facing tests. */
   head: Local3;
+  /** Eye glow colour (default teal): a hot orange for an enraged Bulwark, amber for the squad's turret. */
+  eyeCol?: number;
   /** Glowing seams are in `prims` as teal line prims. */
 }
 
@@ -75,7 +77,7 @@ function seamEllipsoid(
 // ---------------------------------------------------------------- Warden
 
 /** A flat hexagonal plate facing forward (f) at depth `f`, centred at (u, l). */
-function hexPlate(
+export function hexPlate(
   f: number,
   u: number,
   l: number,
