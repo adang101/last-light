@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { defenseMinMinutes } from '../../src/shared/aegis';
+import { DEFENSE_XP } from '../../src/data/aegis/balance';
 import { afterActionModel } from '../../src/game/battle/afterAction';
 import {
   battleResultFrom,
@@ -191,7 +192,7 @@ describe('the defense debrief', () => {
     expect(d.kind).toBe('defense');
     expect(d.defense).toEqual({ held: true });
     expect(d.loot).toEqual({});
-    expect(d.soldiers[0]!.xp).toBe(30 + 20);
+    expect(d.soldiers[0]!.xp).toBe(DEFENSE_XP + 20);
     const model = afterActionModel(d, 0);
     expect(model.subtitle).toBe(t('mission.kind.defense'));
     expect(model.summary).toContain(t('battle.after.defense_held'));

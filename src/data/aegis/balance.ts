@@ -47,26 +47,30 @@ export const WARNING_MINUTES = 30;
 export const SENSOR_MAST_WARNING_MINUTES = 20;
 
 /**
- * The force a counterattack brings, by tier (bible: 1 pod; 2 pods; 2 pods and a heavy; 3 pods, a heavy and a
- * Castellan; a full assault group). Pods and units are M1 enemy ids; their values are in `ENEMY_VALUE`.
+ * The force a counterattack brings, by tier, following the bible's escalation table (Alert 2: Lancers and Skiffs join
+ * counterattacks; 3: Bulwarks appear; 4: Breakers join and a Castellan commands; 5: a full assault group). Pods and
+ * units are battle enemy ids; their values are in `ENEMY_VALUE`. One `colossus` entry is the Bulwark pair as the
+ * tables count it (value 45); two on one map fight as a pair (the survivor is enraged).
  */
 export const ATTACK_POD: readonly string[] = ['mote', 'mote', 'skitter'];
-export const ATTACK_HEAVY = 'walker';
-export const ATTACK_CASTELLAN = 'colossus';
+export const ATTACK_LANCERS: readonly string[] = ['sentry', 'skiff'];
+export const ATTACK_BULWARKS: readonly string[] = ['colossus'];
+export const ATTACK_BREAKER: readonly string[] = ['walker'];
+export const ATTACK_CASTELLAN: readonly string[] = ['hierarch'];
 export const ATTACK_FORCE: readonly (readonly (readonly string[])[])[] = [
   [ATTACK_POD],
-  [ATTACK_POD, ATTACK_POD],
-  [ATTACK_POD, ATTACK_POD, [ATTACK_HEAVY]],
-  [ATTACK_POD, ATTACK_POD, ATTACK_POD, [ATTACK_HEAVY], [ATTACK_CASTELLAN]],
+  [ATTACK_POD, ATTACK_LANCERS],
+  [ATTACK_POD, ATTACK_POD, ATTACK_BULWARKS],
+  [ATTACK_POD, ATTACK_POD, ATTACK_POD, ATTACK_BREAKER, ATTACK_CASTELLAN],
   [
     ATTACK_POD,
     ATTACK_POD,
     ATTACK_POD,
     ATTACK_POD,
-    [ATTACK_HEAVY],
-    [ATTACK_HEAVY],
-    [ATTACK_CASTELLAN],
-    ['hierarch'],
+    ATTACK_BREAKER,
+    ATTACK_BULWARKS,
+    ATTACK_BULWARKS,
+    ATTACK_CASTELLAN,
   ],
 ];
 
