@@ -10,6 +10,7 @@ import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/cor
 import { isCrew } from '../../shared/colony/colonists';
 import { powerStatus } from '../../shared/colony/power';
 import type { ColonyState } from '../../shared/colony/types';
+import { isWrecked } from '../../shared/vault/rooms';
 import { roomStatuses } from './roomStatus';
 
 export const TIPS_SEEN_KEY = 'lastlight.tips.seen';
@@ -27,6 +28,7 @@ export type TipId =
   | 'welcome'
   | 'tap_room'
   | 'power_short'
+  | 'power_wrecked'
   | 'rations'
   | 'strike'
   | 'beds'
@@ -81,9 +83,14 @@ const tip = (id: TipId, when: TipDef['when']): TipDef => ({ id, key: `colony.tip
 /** In priority order: when several are due, the first one wins. */
 export const TIPS: readonly TipDef[] = [
   tip('welcome', (_s, c) => c.elapsedMs >= WELCOME_DELAY_MS),
+  // a wrecked Reactor is repaired, not built again
+  tip('power_wrecked', (s) => {
+    const p = powerStatus(s);
+    return p.demand > p.supply && s.rooms.some((r) => r.type === 'reactor' && isWrecked(r));
+  }),
   tip('power_short', (s) => {
     const p = powerStatus(s);
-    return p.demand > p.supply;
+    return p.demand > p.supply && !s.rooms.some((r) => r.type === 'reactor' && isWrecked(r));
   }),
   tip('rations', (s) => {
     if (s.hungry) return true;

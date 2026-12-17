@@ -4,8 +4,10 @@
  */
 import {
   HOLD_SACRIFICE_BONUS,
+  HOLD_SACRIFICE_FROM_WAVE,
   HOLD_SACRIFICES,
   PROLOGUE_ROOMS,
+  STORY_START_RATIONS,
   REARGUARD_MINUTES,
   VIGIL_GRACE_MINUTES,
   VIGIL_ID,
@@ -21,12 +23,14 @@ import type {
   HoldSacrifice,
   HoldState,
 } from '../colony/types';
+import { storageCap } from '../colony/core';
 import { edenIndex, isCentre, settlementKey } from '../eden/rules';
 import { startIncident } from '../vault/incidents';
 import { strikePrologue } from '../vault/prologue';
 import { isWrecked } from '../vault/rooms';
 import { activateVigil } from '../vault/selectors';
 import { canAfford } from './effects';
+import { canHoldRearguard, killableImprovement } from './hold';
 import { resolveEvent, startChapter } from './step';
 import { pickSites } from './sites';
 
@@ -59,6 +63,10 @@ function beginStory(s: ColonyState, now: number): CampaignOutcome {
   c.chapter = 0;
   c.sites = pickSites(s.seed, s.eden);
   s.aegis.act = 1;
+  s.resources.rations = Math.min(
+    storageCap(s.rooms, 'rations'),
+    s.resources.rations + STORY_START_RATIONS,
+  );
   activateVigil(s, VIGIL_ID, now + VIGIL_GRACE_MINUTES);
   const rooms = PROLOGUE_ROOMS.flatMap((type) => {
     const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
@@ -136,14 +144,11 @@ function holdSacrifice(
   if (h.status !== 'running') return fail('colony.error.story_hold_not_ready');
   if (h.sacrifice) return fail('colony.error.story_sacrifice_done');
   if (!HOLD_SACRIFICES.includes(a.kind)) return fail('colony.error.story_bad_sacrifice');
+  if (h.waves < HOLD_SACRIFICE_FROM_WAVE) return fail('colony.error.story_sacrifice_early');
   let target: string;
   if (a.kind === 'rearguard') {
     const c = s.colonists.find((x) => x.id === a.target);
-    if (
-      !c?.soldier?.active ||
-      c.soldier.missionId !== null ||
-      (c.soldier.woundedUntil ?? 0) > now
-    ) {
+    if (!c?.soldier || !canHoldRearguard(s, c, now)) {
       return fail('colony.error.story_bad_sacrifice');
     }
     target = c.id;
@@ -154,7 +159,13 @@ function holdSacrifice(
     const key = a.target ?? '';
     const hex = edenIndex(s.eden).get(key);
     const owner = s.eden.settlements.find((st) => st.held.includes(key));
-    if (!hex || !owner || isCentre(s.eden, key) || hex.improvement === undefined) {
+    if (
+      !hex ||
+      !owner ||
+      isCentre(s.eden, key) ||
+      hex.improvement === undefined ||
+      !killableImprovement(hex.improvement)
+    ) {
       return fail('colony.error.story_bad_sacrifice');
     }
     delete hex.improvement;
@@ -166,7 +177,8 @@ function holdSacrifice(
     );
     if (!reactor) return fail('colony.error.story_bad_sacrifice');
     const events: ColonyEvent[] = [];
-    startIncident(s, 'surge', reactor, 'overclock', now, events);
+    const surge = startIncident(s, 'surge', reactor, 'overclock', now, events);
+    surge.redline = true;
     reactor.overclockedAt = now;
     events.push(...commitSacrifice(s, h, a.kind, reactor.id, now));
     return ok(events);

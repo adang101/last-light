@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { getShootTargets, getVisibleEnemies } from '../../src/shared/battle';
+import type { Action } from '../../src/shared/battle';
+import { nextTacticalAction } from '../battle/tacticalBot';
 import { act, eventsOfType, scenario, unit } from '../battle/helpers';
 import { applyAction } from '../../src/shared/battle';
 
-/** Kel-Vas, Sentinel Prime (Act I boss): an overshield only energy and explosives break, then a cloak and 6 Motes. */
+/** Kel-Vas, Sentinel Prime (Act I boss): an overshield (kinetic does half to it), then a cloak and 6 Motes. */
 describe('Kel-Vas in the battle engine', () => {
   const fight = (weaponId: string, classId: 'rifleman' | 'heavy' = 'rifleman', seed = 1) =>
     scenario({
@@ -21,21 +23,79 @@ describe('Kel-Vas in the battle engine', () => {
     expect(boss.phase ?? 1).toBe(1);
   });
 
-  it('shrugs off kinetic fire while the overshield stands', () => {
-    for (let seed = 1; seed <= 6; seed++) {
+  it('takes kinetic fire at half strength on the overshield, and breaks it', () => {
+    let broke = 0;
+    for (let seed = 1; seed <= 12; seed++) {
       let s = fight('cr7', 'rifleman', seed);
-      const before = { hp: unit(s, 'e1').hp, shield: unit(s, 'e1').shield };
-      for (let i = 0; i < 4; i++) {
+      const start = unit(s, 'e1').shield;
+      for (let i = 0; i < 2; i++) {
         const r = applyAction(s, { type: 'shoot', unitId: 's1', targetId: 'e1' });
         if (!r.ok) break;
         s = r.state;
         const shot = eventsOfType(r.events, 'shot')[0];
-        if (shot) expect(shot.damage).toBe(0);
-        if (unit(s, 's1').ap <= 0) break;
+        // a landed kinetic hit takes at least 1 and at most half of the roll (rounded up) off the shield
+        if (shot?.hit) {
+          expect(shot.shieldDamage).toBeGreaterThan(0);
+          expect(shot.shieldDamage).toBeLessThanOrEqual(3);
+        }
+        if (unit(s, 'e1').shield < start) broke++;
       }
-      expect(unit(s, 'e1').shield).toBe(before.shield);
-      expect(unit(s, 'e1').hp).toBe(before.hp);
+      expect(unit(s, 'e1').hp).toBe(unit(s, 'e1').maxHp);
     }
+    expect(broke).toBeGreaterThan(0);
+  });
+
+  it('can be killed through phase 2 by a default-loadout squad (every weapon kinetic)', () => {
+    const squad = [
+      { classId: 'rifleman', pos: { x: 3, y: 8 } },
+      { classId: 'rifleman', pos: { x: 4, y: 8 } },
+      { classId: 'marksman', pos: { x: 5, y: 8 } },
+      { classId: 'heavy', pos: { x: 6, y: 8 } },
+      { classId: 'rifleman', pos: { x: 7, y: 8 } },
+    ] as const;
+    let wins = 0;
+    let cloaked = 0;
+    const seeds = 12;
+    for (let seed = 1; seed <= seeds; seed++) {
+      let s = scenario({
+        soldiers: squad.map((x) => ({ ...x })),
+        enemies: [{ defId: 'kel_vas', pos: { x: 5, y: 2 }, active: false }],
+        seed,
+      });
+      expect(
+        s.units.filter((u) => u.team === 'player').every((u) => u.weapon.type === 'kinetic'),
+      ).toBe(true);
+      let phase2 = false;
+      while (s.outcome === 'ongoing' && s.turn <= 40) {
+        // focus the boss while he can be shot, else the usual bot
+        let a: Action = { type: 'endTurn' };
+        const boss = s.units.find((u) => u.boss && u.status === 'active');
+        const shooter = boss
+          ? s.units.find(
+              (u) =>
+                u.team === 'player' &&
+                u.status === 'active' &&
+                u.ap >= 1 &&
+                u.ammo !== 0 &&
+                getShootTargets(s, u.id).some((t) => t.id === boss.id),
+            )
+          : undefined;
+        if (boss && shooter) a = { type: 'shoot', unitId: shooter.id, targetId: boss.id };
+        else a = nextTacticalAction(s) ?? a;
+        const r = applyAction(s, a);
+        const next = r.ok ? r : applyAction(s, { type: 'endTurn' });
+        if (!next.ok) throw new Error('stuck');
+        s = next.state;
+        if (next.events.some((e) => e.type === 'boss_phase')) phase2 = true;
+      }
+      if (phase2) cloaked++;
+      if (unit(s, 'e1').status === 'dead') {
+        wins++;
+        expect(phase2).toBe(true);
+      }
+    }
+    expect(cloaked).toBeGreaterThanOrEqual(Math.ceil(seeds * 0.8));
+    expect(wins).toBeGreaterThanOrEqual(Math.ceil(seeds * 0.5));
   });
 
   it('is broken by explosives and by energy', () => {

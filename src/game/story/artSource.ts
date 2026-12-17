@@ -14,7 +14,8 @@ export const storyArt: StoryArtSource = {
   async load(scene, dpr) {
     const s = Math.min(MAX_SCALE, Math.max(1, dpr));
     for (const t of storyTextures()) {
-      if (scene.textures.exists(t.key)) scene.textures.remove(t.key);
+      // already painted (the Colony painted them, or this is a second visit): keep the texture
+      if (scene.textures.exists(t.key)) continue;
       const canvas = makeCanvas(t.w * s, t.h * s);
       const g = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
       paintStoryKey(g, s, t.key);

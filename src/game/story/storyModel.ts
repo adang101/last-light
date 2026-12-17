@@ -4,14 +4,24 @@
  * Hold the Landfall's night and its sacrifice chooser, and the Act I ending. Every number and flag is read from the
  * state through the campaign selectors; nothing here changes it. An existing colony (sandbox) has no story screens.
  */
-import { REARGUARD_MINUTES } from '../../data/campaign/balance';
+import { HOLD_SACRIFICE_FROM_WAVE, REARGUARD_MINUTES } from '../../data/campaign/balance';
 import { REBUILD_ALLOYS, REBUILD_MINUTES } from '../../data/eden/shuttle';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import type { MessageVars } from '../../i18n';
-import { campaignView, holdView, objectives, pendingEvent, wakeView } from '../../shared/colony';
+import {
+  campaignView,
+  canHoldRearguard,
+  holdView,
+  killableImprovement,
+  objectives,
+  pendingEvent,
+  wakeView,
+} from '../../shared/colony';
 import type { ColonyAction, ColonyState, HoldSacrifice, WakeChoice } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
+import { hexGarrison } from '../../shared/aegis';
+import { hexKey } from '../../shared/eden/hex';
 import { edenIndex, isCentre } from '../../shared/eden/rules';
 import { PROLOGUE_AUTO_MINUTES } from '../../data/vault/balance';
 import type { Row } from '../colony/colonyText';
@@ -308,8 +318,13 @@ const chapterCardKey = (n: number): string =>
   storyKeys.chapter(Math.max(0, Math.min(5, n)) as ChapterCard);
 
 /** The previous chapter's outro line, said at the start of the next one. */
-function outroOf(n: number): string | null {
-  if (n === 0) return t('campaign.prologue.done');
+function outroOf(n: number, state: ColonyState): string | null {
+  if (n === 0) {
+    const saved = state.campaign.choices.saved;
+    return t('campaign.prologue.done', {
+      room: saved === undefined ? '' : t(`room.${saved}.name`),
+    });
+  }
   return n >= 1 && n <= 4 ? t(`campaign.chapter.${n}.outro`) : null;
 }
 
@@ -318,28 +333,30 @@ function goalLines(state: ColonyState): string[] {
   return objectives(state).map((g) => t(g.nameKey));
 }
 
+/** The opening card: the story only begins (and the prologue clock only starts) when the player taps Begin on it. */
+const prologueCard = (): CardModel => ({
+  id: 'prologue',
+  art: chapterCardKey(0),
+  kind: 'chapter',
+  speaker: 'wren',
+  kicker: t('ui.story.card.prologue'),
+  title: t('campaign.prologue.title'),
+  lines: [t('campaign.prologue.text')],
+  goals: [],
+  buttonKey: 'ui.story.card.begin',
+});
+
 /**
  * The next card to show, or null: the prologue first, then the chapter that has begun (with the last chapter's outro),
  * Hale's arrival, and the ending. `seen` is what the player has already read.
  */
 export function nextCard(state: ColonyState, seen: (id: string) => boolean): CardModel | null {
   const view = campaignView(state);
+  if (view.mode === 'unstarted' && !seen('prologue')) return prologueCard();
   if (view.mode !== 'story') return null;
-  if (view.phase === 'prologue' && !seen('prologue')) {
-    return {
-      id: 'prologue',
-      art: chapterCardKey(0),
-      kind: 'chapter',
-      speaker: 'wren',
-      kicker: t('ui.story.card.prologue'),
-      title: t('campaign.prologue.title'),
-      lines: [t('campaign.prologue.text')],
-      goals: [],
-      buttonKey: 'ui.story.card.begin',
-    };
-  }
+  if (view.phase === 'prologue' && !seen('prologue')) return prologueCard();
   if (view.phase === 'chapter' && view.chapter >= 1 && !seen(`chapter:${view.chapter}`)) {
-    const outro = outroOf(view.chapter - 1);
+    const outro = outroOf(view.chapter - 1, state);
     return {
       id: `chapter:${view.chapter}`,
       art: chapterCardKey(view.chapter),
@@ -473,19 +490,13 @@ export function wakeSheet(state: ColonyState, pick: WakeChoice | null): StoryShe
 
 // --- Hold the Landfall ---------------------------------------------------------------------------------------------
 
-/** Soldiers who could hold the rearguard: on the roster, aboard, not out and not wounded. */
+/** Soldiers who could hold the rearguard: stationed at the Landfall Base, not out and not wounded. */
 export function rearguardCandidates(
   state: ColonyState,
   minute: number,
 ): { id: string; name: string; detail: string }[] {
   return state.colonists
-    .filter(
-      (c) =>
-        c.soldier?.active === true &&
-        c.soldier.missionId === null &&
-        (c.soldier.woundedUntil ?? 0) <= minute &&
-        c.settlementId === null,
-    )
+    .filter((c) => canHoldRearguard(state, c, minute))
     .map((c) => ({
       id: c.id,
       name: colonistName(c, t),
@@ -493,7 +504,7 @@ export function rearguardCandidates(
     }));
 }
 
-/** Improvements the kill zone could raze: any improvement on a hex held by a settlement, never the settlement's centre. */
+/** Improvements the kill zone could raze: a producer or a Turret Nest on a held hex (never a Road, a Wall or the centre). */
 export function killZoneTargets(
   state: ColonyState,
 ): { hex: string; name: string; place: string }[] {
@@ -502,7 +513,13 @@ export function killZoneTargets(
   for (const st of state.eden.settlements) {
     for (const key of st.held) {
       const h = index.get(key);
-      if (!h || isCentre(state.eden, key) || h.improvement === undefined) continue;
+      if (
+        !h ||
+        isCentre(state.eden, key) ||
+        h.improvement === undefined ||
+        !killableImprovement(h.improvement)
+      )
+        continue;
       out.push({
         hex: key,
         name: t(getImprovementDef(h.improvement).nameKey),
@@ -549,7 +566,11 @@ export function holdSheet(state: ColonyState, minute: number, step: HoldStep): S
     rows.push({
       kind: 'kv',
       text: t('ui.story.hold.garrison'),
-      value: garrison ? t('ui.story.hold.base') : t('ui.story.hold.no_base'),
+      value: garrison
+        ? t('ui.story.hold.garrison_value', {
+            strength: hexGarrison(state, hexKey(garrison.q, garrison.r), minute).total,
+          })
+        : t('ui.story.hold.no_base'),
     });
     actions.push({
       id: 'start_hold',
@@ -581,6 +602,7 @@ export function holdSheet(state: ColonyState, minute: number, step: HoldStep): S
       rows.push({ kind: 'text', text: t(`campaign.hold.sacrifice.${kind}`) });
       rows.push({ kind: 'dim', text: t(`campaign.hold.sacrifice.${kind}.desc`) });
     }
+    const early = h.waves >= HOLD_SACRIFICE_FROM_WAVE;
     for (const kind of ['rearguard', 'kill_zone', 'overclock'] as const) {
       const has =
         kind === 'rearguard'
@@ -592,8 +614,12 @@ export function holdSheet(state: ColonyState, minute: number, step: HoldStep): S
         id: `sacrifice_${kind}`,
         labelKey: 'ui.story.hold.give',
         vars: { name: t(`campaign.hold.sacrifice.${kind}`) },
-        enabled: has,
-        ...(has ? {} : { reasonKey: `ui.story.hold.none_${kind}` }),
+        enabled: has && early,
+        ...(!early
+          ? { reasonKey: 'colony.error.story_sacrifice_early' }
+          : has
+            ? {}
+            : { reasonKey: `ui.story.hold.none_${kind}` }),
         command:
           kind === 'overclock'
             ? { kind: 'step', id: 'sacrifice_confirm', arg: kind }

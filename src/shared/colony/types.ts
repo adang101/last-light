@@ -559,6 +559,8 @@ export interface Incident {
   spread?: boolean;
   /** The crew hold it: no integrity loss and no spread (the prologue's saved room). */
   contained?: boolean;
+  /** Hold the Landfall's red-lined Reactor: nobody can put it out until the night is over. */
+  redline?: boolean;
 }
 
 /** An Aegis Vigil overhead (bible: "Incident sources overhead"). */
@@ -686,7 +688,8 @@ export type ColonyAction =
   | { type: 'respond'; attackId: string; response: 'defend' | 'auto' | 'leave' }
   | { type: 'runOrder'; order: RunOrder }
   | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId }
-  | { type: 'rebuildShuttle' }
+  /** `salvage`: the slow rebuild (100 Alloys, 12 hours), open only while Alloys are under the full price. */
+  | { type: 'rebuildShuttle'; salvage?: boolean }
   /** Send idle or working crew to answer the incident in a room (M3e). */
   | { type: 'sendCrew'; roomId: string; colonistIds: string[] }
   /** Repair a Wrecked room: a quarter of its tier 1 cost in Alloys and 30 minutes of one crew member's work. */
@@ -903,6 +906,7 @@ export type ColonyErrorKey =
   | 'colony.error.builder_busy'
   | 'colony.error.room_full'
   | 'colony.error.room_busy'
+  | 'colony.error.room_wrecked'
   | 'colony.error.not_empty'
   | 'colony.error.fixed'
   | 'colony.error.max_tier'
@@ -955,6 +959,7 @@ export type ColonyErrorKey =
   | 'colony.error.aegis_no_garrison'
   | 'colony.error.station_strike'
   | 'colony.error.shuttle_not_grounded'
+  | 'colony.error.shuttle_salvage_rich'
   | 'colony.error.station_bad_soldier'
   | 'colony.error.shuttle_bad_order'
   | 'colony.error.shuttle_upgrade_owned'
@@ -981,6 +986,7 @@ export type ColonyErrorKey =
   | 'colony.error.story_hold_running'
   | 'colony.error.story_sacrifice_done'
   | 'colony.error.story_bad_sacrifice'
+  | 'colony.error.story_sacrifice_early'
   | 'colony.error.story_locked'
   | 'colony.error.story_hale_stays';
 

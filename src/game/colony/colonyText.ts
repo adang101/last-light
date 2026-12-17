@@ -27,6 +27,7 @@ import {
   workerContribution,
 } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
+import { isWrecked } from '../../shared/vault/rooms';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
 import { alertChipModel } from '../aegis/alertText';
@@ -158,6 +159,10 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
   let off = false;
   if (def.produces?.resource === 'power') {
     power = t('ui.colony.power_supplying', { amount: whole(fullRatePerHour(rt)) });
+  } else if (room.down) {
+    // struck or Wrecked: offline whatever the grid says
+    power = t(isWrecked(room) ? 'ui.colony.power_wrecked' : 'ui.colony.power_struck');
+    off = true;
   } else if (!room.powered) {
     power = t('ui.colony.power_off');
     off = true;
@@ -183,7 +188,8 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
           resource: resourceName(resource),
         }),
       });
-      const cap = fullRatePerHour(rt) * TRAY_HOURS;
+      // the cap of a room that is down is what it would hold when running
+      const cap = fullRatePerHour({ ...rt, room: { ...rt.room, down: false } }) * TRAY_HOURS;
       rows.push({
         kind: 'kv',
         text: t('ui.colony.tray'),

@@ -43,6 +43,8 @@ export interface StoryHost {
   closeOthers(): void;
   /** Something else covers the screen (a battle is starting, the after-action sheet), so a card must wait. */
   busy(): boolean;
+  /** Any other sheet, list or mode is open: the chips would sit on top of it. */
+  sheetOpen(): boolean;
   openEnding(): void;
   /** The sheet moved or closed: lay the bars out again. */
   changed(): void;
@@ -274,6 +276,7 @@ export class StoryUi {
   update(): void {
     const s = this.host.state;
     const story = s.campaign.mode === 'story';
+    if (s.campaign.mode === 'unstarted') this.direct(); // the opening card: the story begins when it is dismissed
     if (!story) {
       this.setChips(null, null);
       if (this.isOpen) this.close();
@@ -285,7 +288,7 @@ export class StoryUi {
       const v = this.view;
       if (v.kind === 'event' && !eventSheet(s)) this.close();
       else {
-        const sig = JSON.stringify([s.minute, s.campaign, s.resources.cryo, this.view]);
+        const sig = `${s.minute}|${this.revision(s)}|${s.resources.cryo}|${JSON.stringify(this.view)}`;
         if (sig !== this.sig) {
           this.sig = sig;
           this.render();
@@ -293,10 +296,33 @@ export class StoryUi {
       }
     }
     const frame = this.host.frame();
-    const hide = !frame || this.isOpen || this.card !== null || this.host.busy();
+    const hide =
+      !frame || this.isOpen || this.card !== null || this.host.busy() || this.host.sheetOpen();
     const wrenModel = hide ? null : wrenChip(s, this.host.minute());
     const eventModel = hide ? null : eventChip(s);
     this.setChips(wrenModel, eventModel, frame);
+  }
+
+  /** A cheap fingerprint of what the sheets show: no serialising the whole campaign every frame. */
+  private revision(s: ColonyState): string {
+    const c = s.campaign;
+    const h = c.hold;
+    const w = c.wake;
+    return [
+      c.mode,
+      c.chapter,
+      c.phase,
+      c.done.length,
+      c.flags.length,
+      c.won.length,
+      Object.keys(c.attacks).length,
+      c.unlocks.length,
+      c.events.pending?.id ?? '',
+      c.events.seen.length,
+      c.completedAt ?? '',
+      h ? `${h.status}${h.waves}${h.attempts}${h.bonus}${h.sacrifice?.kind ?? ''}` : '',
+      w ? `${w.choice}${w.remaining}${w.arrived}` : '',
+    ].join('.');
   }
 
   private setChips(w: ChipModel | null, e: ChipModel | null, frame?: Rect | null): void {
@@ -376,7 +402,9 @@ export class StoryUi {
 
   private dismissCard(): void {
     if (!this.card) return;
+    const begin = this.card.id === 'prologue' && this.host.state.campaign.mode === 'unstarted';
     this.memory.mark(this.card.id);
+    if (begin) this.host.dispatch({ type: 'beginStory' });
     this.card = null;
     this.clearCard();
     this.chipSig = '';

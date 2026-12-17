@@ -85,7 +85,8 @@ describe('the timeout resolution minute (#2)', () => {
     const eta = sheet.rows.find((r) => r.text === t('ui.squads.mission.auto_in'))!;
     expect(eta.value).toBe(timeLeft(timeoutResolveAt(m)!, nowMs));
     const strip = missionStripLine(state, nowMs)!;
-    expect(strip.text).toContain(timeLeft(m.contactAt! + MANUAL_WAIT_MINUTES, nowMs));
+    // the banner counts to the same minute as the sheet (it used to say 46 min where the sheet said 5 h 46 min)
+    expect(strip.text).toContain(timeLeft(timeoutResolveAt(m)!, nowMs));
     // the strip's words change once a minute, not every second (no per-second redraw of the map)
     expect(missionStripLine(state, nowMs + 1000)!.text).toBe(strip.text);
     expect(missionStripLine(state, nowMs + 61_000)!.text).not.toBe(strip.text);

@@ -91,6 +91,14 @@ export function goalProgress(s: ColonyState, goal: GoalDef): GoalProgress {
       const have = hasNewMine(s) ? 1 : 0;
       return { have, need: 1, done: have === 1 };
     }
+    case 'stock': {
+      const have = Math.floor(s.resources[goal.resource]);
+      return { have: Math.min(have, goal.need), need: goal.need, done: have >= goal.need };
+    }
+    case 'population': {
+      const have = s.colonists.length;
+      return { have: Math.min(have, goal.need), need: goal.need, done: have >= goal.need };
+    }
     case 'choice': {
       const have = c.choices[goal.choice] !== undefined ? 1 : 0;
       return { have, need: 1, done: have === 1 };

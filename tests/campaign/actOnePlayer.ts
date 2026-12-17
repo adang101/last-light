@@ -8,15 +8,18 @@
  * The three modes a session can touch are the vault (rooms, repairs, the story's cards), Eden (the war table:
  * founding, shuttle, improvements, soldiers, missions) and the battle (never, here).
  */
+import { HOLD_SACRIFICE_FROM_WAVE, WAKE_BATCH } from '../../src/data/campaign/balance';
+import { freeBeds } from '../../src/shared/campaign/people';
 import { MAX_RESPONDERS } from '../../src/data/vault/balance';
-import { MAX_SQUAD, MIN_SQUAD } from '../../src/data/missions/balance';
+import { MAX_SQUAD, MIN_SQUAD, ROSTER_MAX } from '../../src/data/missions/balance';
 import { GRID_WIDTH } from '../../src/data/colony/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
+import { markSeen } from '../../src/shared/aegis/online';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import { isAboard } from '../../src/shared/colony/colonists';
 import { createColony } from '../../src/shared/colony/state';
-import { storySites, pendingEvent } from '../../src/shared/campaign';
+import { canHoldRearguard, storySites, pendingEvent } from '../../src/shared/campaign';
 import { briefingOdds } from '../../src/shared/missions';
 import { soldierStrength } from '../../src/shared/missions/squad';
 import { isWrecked } from '../../src/shared/vault';
@@ -31,7 +34,7 @@ import {
 } from '../colony/newPlayer';
 import { landfallEdenSession } from '../eden/landfallPlayer';
 import type { LandfallRun } from '../eden/landfallPlayer';
-import type { ColonyAction, ColonyState } from '../../src/shared/colony/types';
+import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
 
 export type Mode = 'vault' | 'eden' | 'battle';
@@ -84,6 +87,8 @@ export interface ActOneRun {
 }
 
 const MAX_SESSIONS = 40;
+/** The chance a first-time player wins the hand-played finale in one go. */
+const HAND_WIN_PERCENT = 80;
 
 class Played {
   s: ColonyState;
@@ -156,13 +161,15 @@ function soldiers(p: Played, minute: number): void {
     .filter((c) => isAboard(s, c) && !c.building && !c.locked && !c.soldier?.active)
     .sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? 1 : -1));
   for (const c of pool) {
-    if (n >= ROSTER_TARGET) break;
+    if (n >= rosterTarget(s)) break;
     if (p.act({ type: 'enlist', colonistId: c.id, classId: 'rifleman' }, minute)) n++;
   }
 }
 
 type ColonistLike = { roomId: string | null };
-const ROSTER_TARGET = MIN_SQUAD + 2;
+/** Two garrison, one squad, and from chapter 3 a second squad ready to go again when the first is hurt. */
+const rosterTarget = (s: ColonyState): number =>
+  s.campaign.chapter >= 3 || s.campaign.phase !== 'chapter' ? ROSTER_MAX : MIN_SQUAD + 2;
 
 function missions(p: Played, minute: number): void {
   const s = p.s;
@@ -193,11 +200,18 @@ function missions(p: Played, minute: number): void {
       doctrine: 'standard' as const,
     };
     const odds = briefingOdds(p.s, m, minute);
-    const need = site.kind === 'scout' ? 20 : site.boss ? 70 : 60;
+    // The finale is capped at 50% on Auto, so the player fights it by hand (the battle itself is in the engine's tests).
+    const need = site.kind === 'scout' ? 20 : site.boss ? 0 : 72;
     if (odds.chance < need) continue;
     if (
       p.act(
-        { type: 'launchMission', kind: site.kind, hex: site.hex, soldierIds: squad, mode: 'auto' },
+        {
+          type: 'launchMission',
+          kind: site.kind,
+          hex: site.hex,
+          soldierIds: squad,
+          mode: site.boss ? 'manual' : 'auto',
+        },
         minute,
       )
     ) {
@@ -206,12 +220,50 @@ function missions(p: Played, minute: number): void {
   }
 }
 
+/**
+ * The hand-played finale: open the waiting battle and report it (a first-time player wins it four times in five; a loss
+ * wounds the squad and they go again). Returns true when a battle was fought this session.
+ */
+function handBattle(p: Played, minute: number, rng: Rng): boolean {
+  let fought = false;
+  for (const m of p.s.missions) {
+    if (!m.story || m.status !== 'awaiting_battle') continue;
+    if (!p.act({ type: 'openBattle', missionId: m.id }, minute)) continue;
+    const win = rng.chance(HAND_WIN_PERCENT);
+    const soldiers = m.soldierIds.map((id, i) => ({
+      id,
+      hp: win ? 6 : 0,
+      maxHp: 10,
+      wounded: !win || i === 0,
+      dead: false,
+      kills: win ? 2 : 0,
+    }));
+    if (!win) for (const x of soldiers) x.hp = 1;
+    p.act(
+      {
+        type: 'reportBattle',
+        missionId: m.id,
+        result: { battleSeed: m.battleSeed, outcome: win ? 'success' : 'failure', soldiers },
+      },
+      minute,
+    );
+    fought = true;
+  }
+  return fought;
+}
+
 /** The goal asks for a Mine Shaft and a Lab aboard: build what is missing, with a builder taken from the Bridge if nobody is idle. */
 function salvage(p: Played, minute: number): void {
   const s = p.s;
-  if (s.campaign.mode !== 'story' || s.campaign.chapter !== 3) return;
-  for (const type of ['mine_shaft', 'lab'] as const) {
-    if (p.s.rooms.some((r) => r.type === type)) continue;
+  if (s.campaign.mode !== 'story' || (s.campaign.chapter !== 3 && s.campaign.chapter !== 4)) return;
+  // The wake needs beds: when the sleepers cannot thaw for want of them, build Quarters (one at a time).
+  const wanted: RoomTypeId[] = s.campaign.chapter === 3 ? ['mine_shaft', 'lab'] : [];
+  const w = s.campaign.wake;
+  if (w && w.remaining > 0 && freeBeds(s) < WAKE_BATCH && !s.rooms.some((r) => r.construction)) {
+    wanted.push('quarters');
+  }
+  for (const type of wanted) {
+    if (type !== 'quarters' && p.s.rooms.some((r) => r.type === type)) continue;
     const def = getRoomDef(type);
     const spot = freeSpot(p.s, def.minCells);
     const idle = p.s.colonists.filter(
@@ -261,13 +313,27 @@ function wakeAndHold(p: Played, minute: number): void {
     p.act({ type: 'startHold' }, minute);
   }
   const h = p.s.campaign.hold;
-  if (h?.status === 'running' && !h.sacrifice) {
-    const volunteer = p.s.colonists.find(
-      (x) => x.soldier?.active && x.soldier.missionId === null && x.soldier.woundedUntil <= minute,
-    );
+  // The sacrifice opens from the second wave, and the rearguard is a soldier already posted at the base.
+  if (h?.status === 'running' && !h.sacrifice && h.waves >= HOLD_SACRIFICE_FROM_WAVE) {
+    const volunteer = p.s.colonists.find((x) => canHoldRearguard(p.s, x, minute));
     if (volunteer)
       p.act({ type: 'holdSacrifice', kind: 'rearguard', target: volunteer.id }, minute);
   }
+}
+
+/** Hold the Landfall is one tense hour: the player stays at the screen, answers each warning on Auto and gives what the last wave asks. */
+function stayForTheNight(p: Played, minute: number, advance: (to: number) => void): number {
+  let now = minute;
+  for (let i = 0; i < 40 && p.s.campaign.hold?.status === 'running'; i++) {
+    now += 5;
+    advance(now);
+    markSeen(p.s, now);
+    for (const a of p.s.aegis.attacks) {
+      if (a.status === 'warning') p.act({ type: 'respond', attackId: a.id, response: 'auto' }, now);
+    }
+    wakeAndHold(p, now);
+  }
+  return now;
 }
 
 /** Run an Act I player from a fresh colony until the act completes (or `MAX_SESSIONS` sessions pass). */
@@ -294,6 +360,7 @@ export function runActOne(
   let spell = 0;
   let longest = 0;
   let finished: number | null = null;
+  let pings = 0;
   const max = opts.maxSessions ?? MAX_SESSIONS;
 
   const advance = (to: number): void => {
@@ -315,8 +382,24 @@ export function runActOne(
 
   for (let index = 0; index < max && finished === null; index++) {
     const day = Math.floor(index / NEW_PLAYER_OFFSETS.length);
-    const minute =
-      startMinute + day * 1440 + NEW_PLAYER_OFFSETS[index % NEW_PLAYER_OFFSETS.length]!;
+    let minute = startMinute + day * 1440 + NEW_PLAYER_OFFSETS[index % NEW_PLAYER_OFFSETS.length]!;
+    // The finale is hand-played: the game pings the player at contact and they come in for the battle (an extra session).
+    for (const m of [...p.s.missions]) {
+      if (!m.story || m.mode !== 'manual' || m.status !== 'outbound' || m.arriveAt > minute)
+        continue;
+      advance(m.arriveAt + 1);
+      p.modes = new Set<Mode>(['battle']);
+      if (handBattle(p, p.s.minute, rng)) {
+        pings++;
+        sessions.push({
+          index: sessions.length + 1,
+          minute: p.s.minute,
+          chapter: p.s.campaign.chapter,
+          phase: p.s.campaign.phase,
+          modes: ['battle'],
+        });
+      }
+    }
     advance(minute);
     if (opts.before?.(p.s)) break;
     p.modes = new Set<Mode>();
@@ -325,6 +408,8 @@ export function runActOne(
     repairs(p, minute);
     answerEvents(p, minute);
     wakeAndHold(p, minute);
+    const stayed = stayForTheNight(p, minute, advance);
+    if (stayed > minute) minute = stayed;
     if (p.s.campaign.phase !== 'prologue') {
       // The Eden visit (found, send colonists, build, garrison and answer warnings); its own act() is the landfall player's.
       // A shot-down shuttle stays down until the player rebuilds it (the Bay's Rebuild: 300 Alloys, 6 hours).
@@ -358,7 +443,7 @@ export function runActOne(
       phase: c.phase,
       modes: [...p.modes],
     });
-    if (c.phase === 'complete' && c.mode === 'story') finished = index + 1;
+    if (c.phase === 'complete' && c.mode === 'story') finished = index + 1 + pings;
     if (opts.until?.(p.s)) break;
   }
   builderRules.strict = false;

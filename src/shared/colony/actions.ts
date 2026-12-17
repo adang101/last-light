@@ -151,7 +151,8 @@ function upgrade(s: ColonyState, a: Extract<ColonyAction, { type: 'upgrade' }>):
   const def = getRoomDef(room.type);
   if (def.fixed) return fail('colony.error.fixed');
   if (room.tier >= 2) return fail('colony.error.max_tier');
-  if (room.construction || isWrecked(room)) return fail('colony.error.room_busy');
+  if (room.construction) return fail('colony.error.room_busy');
+  if (isWrecked(room)) return fail('colony.error.room_wrecked');
   const builder = checkBuilder(s, a.builderId);
   if (typeof builder === 'string') return fail(builder);
   if (!pay(s, upgradeCost(def, room.cells))) return fail('colony.error.cannot_afford');

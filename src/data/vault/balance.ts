@@ -93,23 +93,22 @@ export const REPAIR_MINUTES = 30;
 /** A room is back at this integrity once repaired. */
 export const REPAIRED_INTEGRITY = 100;
 
-/** Overclock (bible: "Collecting and overclocking"): finishes the tray at once, at a risk. */
-export const OVERCLOCK_RISK_PERCENT = 15;
-export const OVERCLOCK_COOLDOWN_MINUTES = 180;
+/** Overclock (bible: "Collecting and overclocking"): one hour of the room's output at once, at a risk, then a long cooldown. */
+export const OVERCLOCK_RISK_PERCENT = 25;
+export const OVERCLOCK_COOLDOWN_MINUTES = 8 * 60;
+export const OVERCLOCK_HOURS = 1;
 
 /** Vigil lances: one pass per period; the chance is a base plus a share per Aegis Alert tier. */
 export const PASS_MINUTES = 8 * 60;
 export const LANCE_BASE_PERCENT = 10;
 export const LANCE_PER_TIER_PERCENT = 5;
 
-/** Injury: 2 hours in the Medbay's care, longer waiting in Quarters. */
+/** Injury: 2 hours to heal anywhere; a patient in a Medbay bed heals faster (never slower than that base). */
 export const INJURY_BASE_MINUTES = 120;
-/** Treated at the Medbay's speed (1 plus the tier bonus); the rest wait at this share of normal. */
-export const WAITING_HEAL_SPEED = 0.25;
 
 /** Medbay: patients treated at once per cell, and the healing speed bonus, by tier. */
 export const MEDBAY_CAPACITY_PER_CELL: readonly [number, number] = [1, 2];
-export const MEDBAY_SPEED_BONUS: readonly [number, number] = [0, 0.25];
+export const MEDBAY_SPEED_BONUS: readonly [number, number] = [0.25, 0.5];
 
 /** Shield Array: charges held per room by tier, and the staffed minutes for one to return. */
 export const SHIELD_CHARGES: readonly [number, number] = [1, 2];

@@ -345,7 +345,7 @@ describe('injury and the Medbay', () => {
     expect(hurtSeen).toBe(true);
   });
 
-  it('a working Medbay treats patients faster; the rest wait slower', () => {
+  it('a working Medbay treats patients faster; the rest heal at the base rate, never slower', () => {
     const s = online();
     s.rooms.push({
       id: 'r91',
@@ -366,24 +366,28 @@ describe('injury and the Medbay', () => {
     expect(status.waiting).toEqual([idle[2]!.id]);
     const r = simulate(s, s.minute + 120).state;
     expect(colonist(r, idle[1]!.id).injuredUntil).toBeLessThanOrEqual(r.minute);
-    expect(colonist(r, idle[2]!.id).injuredUntil).toBeGreaterThan(r.minute + 60);
+    // the patient without a bed heals at the base rate at the latest: 121 minutes, never later
+    const later = simulate(s, s.minute + 121).state;
+    expect(colonist(later, idle[2]!.id).injuredUntil).toBeLessThanOrEqual(later.minute);
   });
 });
 
 describe('overclock', () => {
-  it('fills the tray, is seeded and has a cooldown', () => {
+  it('adds one hour of output to the tray, is seeded and has a eight hour cooldown', () => {
     const s = online();
     const hydro = roomOf(s, 'hydroponics');
     const r = applyAction(s, { type: 'overclock', roomId: hydro.id }, s.minute);
     expect(r.ok).toBe(true);
-    expect(roomOf(r.state, 'hydroponics').tray).toBeCloseTo(180, 5); // rate 60 an hour, cap 3 hours
+    expect(roomOf(r.state, 'hydroponics').tray).toBeCloseTo(roomOf(s, 'hydroponics').tray + 60, 5); // rate 60 an hour
     const again = applyAction(r.state, { type: 'overclock', roomId: hydro.id }, s.minute + 1);
     expect(again.error).toBeDefined();
+    const soon = applyAction(r.state, { type: 'overclock', roomId: hydro.id }, s.minute + 479);
+    expect(soon.error).toBe('colony.error.overclock_cooldown');
     const same = applyAction(s, { type: 'overclock', roomId: hydro.id }, s.minute);
     expect(serializeColony(same.state)).toBe(serializeColony(r.state));
   });
 
-  it('about 15% of overclocks start an incident', () => {
+  it('about 25% of overclocks start an incident', () => {
     let bad = 0;
     const n = 400;
     for (let i = 0; i < n; i++) {
@@ -396,8 +400,8 @@ describe('overclock', () => {
       if (r.state.vault.incidents.length > 0 || r.events.some((e) => e.type === 'crew_injured'))
         bad++;
     }
-    expect(bad / n).toBeGreaterThan(0.1);
-    expect(bad / n).toBeLessThan(0.2);
+    expect(bad / n).toBeGreaterThan(0.18);
+    expect(bad / n).toBeLessThan(0.32);
   });
 });
 

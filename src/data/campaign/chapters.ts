@@ -1,5 +1,5 @@
 import type { Pod } from '../missions/garrison';
-import type { MissionKind, RoomTypeId } from '../../shared/colony/types';
+import type { MissionKind, ResourceId, RoomTypeId } from '../../shared/colony/types';
 
 /**
  * Act I's chapters and story sites (bible: "Campaign chapters and the map of Eden", Act I table). A chapter is a
@@ -23,7 +23,11 @@ export type GoalDef =
   /** A finished Mine beyond the founding ring. */
   | { id: string; kind: 'new_mine' }
   /** An irreversible choice has been made. */
-  | { id: string; kind: 'choice'; choice: string };
+  | { id: string; kind: 'choice'; choice: string }
+  /** The ship's stores hold at least this much of a resource. */
+  | { id: string; kind: 'stock'; resource: ResourceId; need: number }
+  /** At least this many people are alive (aboard, on Eden, or away). */
+  | { id: string; kind: 'population'; need: number };
 
 export interface ChapterDef {
   n: number;
@@ -67,7 +71,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     'eyes_out',
     [
       { id: 'staffed', kind: 'staffed' },
-      { id: 'crewed', kind: 'crewed', need: 3 },
+      { id: 'crewed', kind: 'crewed', need: 5 },
       { id: 'pod', kind: 'story', story: 'pod' },
     ],
     ['missions'],
@@ -78,6 +82,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     [
       { id: 'salvage_lab', kind: 'built', rooms: ['mine_shaft', 'lab'] },
       { id: 'new_mine', kind: 'new_mine' },
+      { id: 'stores', kind: 'stock', resource: 'alloys', need: 300 },
       { id: 'lander', kind: 'story', story: 'lander' },
     ],
     ['research', 'briefings', 'shield_array'],
@@ -87,6 +92,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
     'canyon_mouth',
     [
       { id: 'wake', kind: 'choice', choice: 'wake' },
+      { id: 'thaw', kind: 'population', need: 40 },
       { id: 'sentinel', kind: 'story', story: 'sentinel_line' },
     ],
     ['walls', 'turret_nests', 'sensor_suite'],

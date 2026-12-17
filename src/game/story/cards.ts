@@ -537,7 +537,7 @@ function holdTheLandfall(g: Ctx): void {
   }
   canyon(g, 61, 0x1a2a50, 0.65, 350);
   // The Landfall Base: prefab silhouettes with warm windows behind a wall, the mast's blue beacon.
-  const by = 352;
+  const by = 336; // the base sits above the title band, not in it
   g.fillStyle = rgba(0x161c26);
   for (const [x, w, h] of [
     [92, 48, 22],
@@ -555,8 +555,13 @@ function holdTheLandfall(g: Ctx): void {
   g.fillRect(168, by - 66, 2, 44);
   glow(g, 169, by - 68, 14, UTSC.blue, 0.9);
   // The wall and sandbags, and the searchlights.
-  g.fillStyle = rgba(0x0c0e14);
-  g.fillRect(60, by - 6, 240, 14);
+  // The wall fades into the ground instead of ending in a hard bar across the title band.
+  const ground = g.createLinearGradient(0, by - 14, 0, by + 34);
+  ground.addColorStop(0, rgba(0x0c0e14, 0));
+  ground.addColorStop(0.4, rgba(0x0c0e14, 0.9));
+  ground.addColorStop(1, rgba(0x0c0e14, 0));
+  g.fillStyle = ground;
+  g.fillRect(0, by - 14, W, 48);
   for (const [x, a] of [
     [86, -1.2],
     [276, -1.95],

@@ -624,19 +624,15 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
   if (result === 'hit' && rng.int(1, 100) <= preview.crit) result = 'crit';
   if (result !== 'miss') {
     const dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
-    // Kel-Vas's overshield shrugs off kinetic fire entirely while it stands: only energy and explosives break it.
-    const shrugged =
-      target.boss === true && target.shield > 0 && attacker.weapon.type === 'kinetic';
-    const res = shrugged
-      ? { afterArmor: 0, shieldDamage: 0, healthDamage: 0, armorStripped: 0, shieldBroken: false }
-      : calculateDamage({
-          roll: dmgRoll,
-          crit: result === 'crit',
-          graze: result === 'graze',
-          type: attacker.weapon.type,
-          armor: target.armor,
-          shield: target.shield,
-        });
+    // Kel-Vas's overshield takes kinetic fire at half strength like any shield (energy 2x, explosives 1x).
+    const res = calculateDamage({
+      roll: dmgRoll,
+      crit: result === 'crit',
+      graze: result === 'graze',
+      type: attacker.weapon.type,
+      armor: target.armor,
+      shield: target.shield,
+    });
     shieldDamage = res.shieldDamage;
     healthDamage = res.healthDamage;
     armorStripped = res.armorStripped;

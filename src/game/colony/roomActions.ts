@@ -7,6 +7,7 @@ import { DEMOLISH_REFUND } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { buildCost, canPerform, paidFor, upgradeCost } from '../../shared/colony';
 import type { ColonyAction, ColonyState, Room } from '../../shared/colony';
+import { isWrecked } from '../../shared/vault/rooms';
 import { trayResource } from '../../shared/colony/core';
 import { pickBuilder, validMoveSpots } from './buildPlan';
 import { resourceName, whole } from './colonyText';
@@ -90,6 +91,7 @@ export function roomPanelActions(
     let upgradeError: string | undefined;
     if (room.tier >= 2) upgradeError = 'colony.error.max_tier';
     else if (room.construction) upgradeError = 'colony.error.room_busy';
+    else if (isWrecked(room)) upgradeError = 'colony.error.room_wrecked';
     else if (builderId === null) upgradeError = 'ui.colony.build.no_builder';
     else upgradeError = check(state, { type: 'upgrade', roomId, builderId }).error;
     out.push({

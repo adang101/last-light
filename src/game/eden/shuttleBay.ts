@@ -3,7 +3,13 @@
  * be bought has a Buy button (the rules' own `canPerform` says whether the Alloys are there); one that waits for
  * research or Precursor salvage is dimmed with the padlock on it and says what it waits for.
  */
-import { REBUILD_ALLOYS, REBUILD_MINUTES, SHUTTLE_UPGRADES } from '../../data/eden/shuttle';
+import {
+  REBUILD_ALLOYS,
+  REBUILD_MINUTES,
+  SALVAGE_REBUILD_ALLOYS,
+  SALVAGE_REBUILD_MINUTES,
+  SHUTTLE_UPGRADES,
+} from '../../data/eden/shuttle';
 import { t } from '../../i18n';
 import type { MessageVars } from '../../i18n';
 import type { ColonyState } from '../../shared/colony';
@@ -54,6 +60,16 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       }),
     });
   }
+  if (shuttle.destroyed) {
+    rows.push({
+      kind: 'dim',
+      text: t('ui.eden.bay.salvage', {
+        full: REBUILD_ALLOYS,
+        alloys: SALVAGE_REBUILD_ALLOYS,
+        span: spanText(SALVAGE_REBUILD_MINUTES),
+      }),
+    });
+  }
   const actions: SheetAction[] = [];
   if (shuttle.destroyed) {
     const action = { type: 'rebuildShuttle' as const };
@@ -65,6 +81,25 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       ...availability(state, action, minute),
       ...rebuildShortfall(state),
       command: { kind: 'dispatch', action },
+    });
+    const salvage = { type: 'rebuildShuttle' as const, salvage: true };
+    const have = Math.floor(state.resources.alloys);
+    const offered = have < REBUILD_ALLOYS;
+    actions.push({
+      id: 'salvage_rebuild',
+      labelKey: 'ui.eden.bay.salvage_button',
+      vars: { alloys: SALVAGE_REBUILD_ALLOYS, span: spanText(SALVAGE_REBUILD_MINUTES) },
+      ...availability(state, salvage, minute),
+      ...(!offered
+        ? { enabled: false, reasonKey: 'colony.error.shuttle_salvage_rich' }
+        : have < SALVAGE_REBUILD_ALLOYS
+          ? {
+              enabled: false,
+              reasonKey: 'ui.eden.bay.rebuild_short',
+              reasonVars: { alloys: SALVAGE_REBUILD_ALLOYS, have },
+            }
+          : {}),
+      command: { kind: 'dispatch', action: salvage },
     });
   }
   const carries = shuttle.up.length + shuttle.down.length > 0;

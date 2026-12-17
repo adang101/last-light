@@ -9,7 +9,9 @@ import {
   MAX_INTEGRITY,
   PROLOGUE_FIRE_STRENGTH,
 } from '../../data/vault/balance';
+import { autoAssignColonists } from '../colony/autoassign';
 import { isAboard } from '../colony/colonists';
+import { isStriking } from '../colony/core';
 import type {
   ColonyEvent,
   ColonyState,
@@ -112,6 +114,10 @@ export function wreckRoom(s: ColonyState, room: Room, now: number, events: Colon
   room.down = true;
   for (const i of [...incidentsIn(s, room.id)]) resolveIncident(s, i, now, events, true);
   releaseResponders(s, room.id);
+  // Nobody keeps a post in a wreck: its crew go looking for work elsewhere (a repairer stays: they are the builder).
+  const freed = s.colonists.filter((c) => c.roomId === room.id && !c.building).map((c) => c.id);
+  for (const c of s.colonists) if (freed.includes(c.id)) c.roomId = null;
+  if (freed.length > 0) autoAssignColonists(s, new Set(freed));
   events.push({ type: 'room_wrecked', minute: now, roomId: room.id });
 }
 
@@ -158,6 +164,7 @@ export function canRespond(s: ColonyState, id: string, now: number): boolean {
     isAboard(s, c) &&
     !c.building &&
     !isInjured(c, now) &&
+    !isStriking(c) &&
     !s.vault.responders.some((r) => r.id === id)
   );
 }

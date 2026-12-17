@@ -151,6 +151,8 @@ export type { IncidentView, MedbayStatus, RoomIncidentView, VaultAction } from '
 export {
   CAMPAIGN_ACTION_TYPES,
   campaignView,
+  canHoldRearguard,
+  killableImprovement,
   holdView,
   isCampaignAction,
   isUnlocked,

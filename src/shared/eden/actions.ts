@@ -286,10 +286,11 @@ function upgradeShuttle(
 }
 
 /** A shot-down shuttle is rebuilt only when the player says so: 300 Alloys now, 6 hours before it can fly again. */
-function rebuild(s: ColonyState): EdenOutcome {
+function rebuild(s: ColonyState, salvage: boolean): EdenOutcome {
   const events: ColonyEvent[] = [];
-  const done = rebuildShuttle(s, s.minute, events);
+  const done = rebuildShuttle(s, s.minute, events, salvage);
   if (done === 'not_grounded') return fail('colony.error.shuttle_not_grounded');
+  if (done === 'not_salvage') return fail('colony.error.shuttle_salvage_rich');
   if (done === 'poor') return fail('colony.error.cannot_afford');
   return { ok: true, events };
 }
@@ -317,6 +318,6 @@ export function performEden(s: ColonyState, a: EdenAction): EdenOutcome {
     case 'upgradeShuttle':
       return upgradeShuttle(s, a);
     case 'rebuildShuttle':
-      return rebuild(s);
+      return rebuild(s, a.salvage === true);
   }
 }

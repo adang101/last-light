@@ -398,8 +398,13 @@ export function briefingModel(
       value: signed(p.alert),
     });
     const raw = p.base + p.intel + p.doctrine + p.alert;
-    if (raw > CHANCE_MAX) {
-      rows.push({ kind: 'dim', text: t('ui.squads.brief.capped', { max: CHANCE_MAX }) });
+    if (raw > odds.max) {
+      rows.push({
+        kind: 'dim',
+        text: t(odds.max < CHANCE_MAX ? 'ui.squads.brief.capped_story' : 'ui.squads.brief.capped', {
+          max: odds.max,
+        }),
+      });
     } else if (raw < CHANCE_MIN) {
       rows.push({ kind: 'dim', text: t('ui.squads.brief.floored', { min: CHANCE_MIN }) });
     }

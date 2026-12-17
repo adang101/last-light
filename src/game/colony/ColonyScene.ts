@@ -256,6 +256,7 @@ function lastNews(events: readonly ColonyEvent[]): ColonyEvent | undefined {
     if (e.type === 'mission_contact') continue; // the banner says it
     if (e.type === 'counterattack_warning') continue; // so does the strike banner
     if (AEGIS_TOASTED.has(e.type)) continue; // the Aegis news has its toast
+    if (e.type === 'story' && topStoryNews([e])) continue; // so does the story's news: one toast, not two
     if (!(e.type === 'mission_resolved' && e.auto)) return e;
   }
   return undefined;
@@ -524,8 +525,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.bindInput();
     this.ready = true;
     this.sync(true);
-    // a new colony tells its story; an existing one is a sandbox and never sees it
-    if (this.state.campaign.mode === 'unstarted') this.dispatch({ type: 'beginStory' });
+    // a new colony tells its story when the player taps Begin on the opening card (the clock does not run before);
+    // an existing one is a sandbox and never sees it
     this.layout();
     this.frameColony();
     this.applyView();
@@ -1820,8 +1821,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           bottom: TAB_H,
         };
       },
-      closeOthers: () => scene.closeOtherSheets(),
+      closeOthers: () => {
+        scene.closeOtherSheets();
+        if (scene.missionUi.afterOpen) scene.missionUi.closeAfter(); // two sheets never share the bottom
+      },
       busy: () => scene.starting || !scene.ready,
+      sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen,
       openEnding: () => {
         void scene
           .flush()
@@ -2130,7 +2135,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       >;
       kb.on('keydown', (e: KeyboardEvent) => {
         if (this.starting) return; // a battle is being built: nothing may leave the colony under it
-        if (e.code === 'Escape' && this.story.escape()) return;
+        // a sheet opened above the story card closes first; the card itself closes last
+        const sheetAbove = this.otherSheetKey() !== '' && !this.story.isOpen;
+        if (e.code === 'Escape' && !sheetAbove && this.story.escape()) return;
         if (e.code === 'Escape' && this.missionUi.afterOpen) {
           this.missionUi.closeAfter();
           return;
@@ -2465,6 +2472,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
               ?.id
           : undefined;
     if (tapped) this.lastTap = { at: now, x: sx, y: sy, roomId: tapped };
+    // a room with an incident answers the tap: a colonist in the smoke would hide its sheet and the send-crew card
+    if (
+      hit?.kind === 'colonist' &&
+      tapped &&
+      this.state.vault.incidents.some((i) => i.roomId === tapped)
+    ) {
+      this.select({ kind: 'room', id: tapped });
+      return;
+    }
     this.select(hit);
   }
 

@@ -33,6 +33,7 @@ import {
   CHANCE_MAX,
   WOUND_RECOVERY_MINUTES,
 } from '../../data/missions/balance';
+import { failHold } from '../campaign/hold';
 import { spareHale } from '../campaign/people';
 import { autoAssignColonists } from '../colony/autoassign';
 import type {
@@ -101,27 +102,40 @@ export function attackStrength(
 
 // ---- the attack ------------------------------------------------------------------------------------------------
 
-function startWarning(s: ColonyState, a: Attack, now: number, events: ColonyEvent[]): boolean {
-  const skip = new Set(s.aegis.attacks.flatMap((x) => (x.hex !== null && x !== a ? [x.hex] : [])));
-  const target = weakestHexes(s, skip)[0];
-  if (!target) return false;
-  a.hex = target.hex;
+/**
+ * Open the warning of `a` on `hex`: the lead time, the defenders and the garrison as they stand now (what Auto and the
+ * odds on the strip use). Stationing is closed until the strike is over, so nobody can be moved in for the fight, and
+ * each soldier defends one strike at a time. Shared by the seeded counterattacks and the story's attacks (a fixed hex).
+ */
+export function beginWarning(
+  s: ColonyState,
+  a: Attack,
+  hex: string,
+  now: number,
+  events: ColonyEvent[],
+): void {
+  a.hex = hex;
   a.status = 'warning';
   a.landAt = now + warningMinutes(s);
-  // The garrison as it stands now is what Auto (and the odds on the strip) will use; stationing is closed until the
-  // strike is over, so nobody can be moved in for the fight. Each soldier defends one strike at a time.
-  const owner = ownerOf(s.eden, ...hexPair(target.hex));
+  const owner = ownerOf(s.eden, ...hexPair(hex));
   const defenders = owner ? defendersAt(s, owner.id, now, committed(s, a)) : [];
   a.soldierIds = defenders.map((c) => c.id);
-  a.garrison = hexGarrison(s, target.hex, now, undefined, defenders).total;
+  a.garrison = hexGarrison(s, hex, now, undefined, defenders).total;
   events.push({
     type: 'counterattack_warning',
     minute: now,
     attackId: a.id,
-    hex: target.hex,
+    hex,
     tier: a.tier,
     landAt: a.landAt,
   });
+}
+
+function startWarning(s: ColonyState, a: Attack, now: number, events: ColonyEvent[]): boolean {
+  const skip = new Set(s.aegis.attacks.flatMap((x) => (x.hex !== null && x !== a ? [x.hex] : [])));
+  const target = weakestHexes(s, skip)[0];
+  if (!target) return false;
+  beginWarning(s, a, target.hex, now, events);
   return true;
 }
 
@@ -148,6 +162,7 @@ function newAttack(s: ColonyState, tier: number, now: number): Attack {
 function fire(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const a = s.aegis;
   if (heldKeys(s.eden).size === 0) return;
+  if (holdRunning(s)) return; // the night's own waves are the only attacks while Hold the Landfall runs
   const attack = newAttack(s, tierCapped(s), now);
   if (isOnline(a, now)) {
     if (startWarning(s, attack, now, events)) a.attacks.push(attack);
@@ -155,6 +170,9 @@ function fire(s: ColonyState, now: number, events: ColonyEvent[]): void {
     a.attacks.push(attack);
   }
 }
+
+const holdRunning = (s: Pick<ColonyState, 'campaign'>): boolean =>
+  s.campaign.hold?.status === 'running';
 
 const tierCapped = (s: ColonyState): number => Math.min(tierCap(s), s.aegis.tier);
 
@@ -431,6 +449,12 @@ function stepContested(s: ColonyState, now: number, events: ColonyEvent[]): bool
       continue;
     }
     const improvement = h.improvement;
+    if (settlementKey(owner) === key && s.campaign.hold?.status === 'running') {
+      // The night is lost, not the base: the contest is cleared and Hold the Landfall begins again.
+      delete h.contested;
+      failHold(s, now, events);
+      continue;
+    }
     if (settlementKey(owner) === key) {
       delete h.contested;
       events.push({
@@ -531,6 +555,7 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
   for (const atk of [...a.attacks]) {
     if (atk.status === 'waiting') {
       // The one attack that waited begins its warning at the first minute the player is back.
+      if (holdRunning(s)) continue; // it waits for the night to be over
       if (online && !startWarning(s, atk, now, events)) finish(s, atk);
     } else if (atk.status === 'warning') {
       if (now < atk.landAt) continue;

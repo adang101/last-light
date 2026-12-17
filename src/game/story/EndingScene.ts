@@ -34,11 +34,25 @@ export class EndingScene extends Phaser.Scene {
     this.data0 = data ?? {};
     this.nextRing = 0;
     this.rings = new Set();
+    this.ready = false;
+    this.core = { x: 0, y: 0 };
   }
 
   create(): void {
     setupCamera(this);
     this.cameras.main.setBackgroundColor(COLORS.background);
+    this.input.keyboard?.on('keydown-ESC', () => this.leave());
+    const onResize = (): void => {
+      if (!this.ready) return;
+      // lay the card out again for the new size
+      this.tweens.killAll();
+      this.rings.clear();
+      this.children.removeAll(true);
+      this.ready = false;
+      this.build();
+    };
+    this.scale.on('resize', onResize);
+    this.events.once('shutdown', () => this.scale.off('resize', onResize));
     void storyArt.load(this, DPR).then(() => {
       if (this.sys.isActive()) this.build();
     });
@@ -92,7 +106,6 @@ export class EndingScene extends Phaser.Scene {
     this.tweens.add({ targets: word, alpha: 1, duration: 1800, delay: 600 });
     this.tweens.add({ targets: lines, alpha: 1, duration: 1600, delay: 2200 });
     this.tweens.add({ targets: [tbc, back], alpha: 1, duration: 1400, delay: 4000 });
-    this.input.keyboard?.on('keydown-ESC', () => this.leave());
     this.core = L.core;
     this.ready = true;
   }

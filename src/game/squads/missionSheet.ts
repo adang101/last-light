@@ -279,7 +279,7 @@ export function missionStripLine(
         fight: !resultPending,
         text: t('ui.squads.strip.waiting', {
           place: placeLabel(state, m.hex),
-          time: timeLeft(m.contactAt + MANUAL_WAIT_MINUTES, nowMs),
+          time: timeLeft(autoResolveAt(m) ?? m.contactAt + MANUAL_WAIT_MINUTES, nowMs),
         }),
       };
     }

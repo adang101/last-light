@@ -12,23 +12,28 @@ import {
   EVENT_GAP_MINUTES,
   FIRST_LIGHT_POP,
   HOLD_WAVES,
+  DAMAGE_CONTROL_MINUTES,
+  DAMAGE_CONTROL_ORDER,
   WAKE_BATCH,
   WAKE_BATCH_MINUTES,
   WEAKNESS,
 } from '../../data/campaign/balance';
 import { SITES, getChapter } from '../../data/campaign/chapters';
 import { EVENTS, getEvent } from '../../data/campaign/events';
-import { attackPods, attackUnits, warningMinutes } from '../aegis/counterattack';
+import { attackPods, attackUnits, beginWarning } from '../aegis/counterattack';
 import { isOnline } from '../aegis/online';
 import { storageCap } from '../colony/core';
 import type { Attack, CampaignPhase, ColonyEvent, ColonyState } from '../colony/types';
 import { edenIndex, isCentre, ownerOf, settlementKey, settlementPops } from '../eden/rules';
 import { isSuccess } from '../missions/autoresolve';
 import { Rng, seedFromString } from '../rng';
+import { performVault } from '../vault/actions';
+import { isWrecked } from '../vault/rooms';
 import { unlockRoom } from '../vault/selectors';
 import { applyEffects } from './effects';
 import { goalProgress } from './goals';
 import { freeBeds, rescuePod, wakeBatch } from './people';
+import { failHold } from './hold';
 import { addFlag, hasFlag } from './state';
 import { parseHexKey } from '../eden/hex';
 
@@ -98,7 +103,7 @@ function endPrologue(s: ColonyState, now: number, events: ColonyEvent[]): void {
     }
   }
   addFlag(c, 'prologue_done');
-  story(events, now, 'prologue_done');
+  story(events, now, 'prologue_done', c.choices.saved);
   startChapter(s, 1, now, events);
 }
 
@@ -106,6 +111,21 @@ function stepPrologue(s: ColonyState, now: number, events: ColonyEvent[]): void 
   const p = s.vault.prologue;
   if (p && (p.saved === null || s.vault.incidents.some((i) => i.source === 'prologue'))) return;
   endPrologue(s, now, events);
+}
+
+/**
+ * Damage control (offline only): once the player has been away `DAMAGE_CONTROL_MINUTES` since the chapter began, the
+ * ship's crew repair one prologue wreck at a time, so a new player who walks away comes back to a ship that works.
+ */
+function damageControl(s: ColonyState, now: number): void {
+  const c = s.campaign;
+  if (isOnline(s.aegis, now) || now - c.chapterStartedAt < DAMAGE_CONTROL_MINUTES) return;
+  if (s.rooms.some((r) => r.construction?.kind === 'repair')) return;
+  for (const type of DAMAGE_CONTROL_ORDER) {
+    const room = s.rooms.find((r) => r.type === type && isWrecked(r) && !r.construction);
+    if (!room || !hasFlag(c, `lost_${type}`)) continue;
+    if ('ok' in performVault(s, { type: 'repairRoom', roomId: room.id }, now)) return;
+  }
 }
 
 // ---- story attacks -----------------------------------------------------------------------------------------------
@@ -128,44 +148,20 @@ export function launchStoryAttack(
     tier,
     hex,
     dueAt: now,
-    landAt: now + warningMinutes(s),
+    landAt: now,
     choice: 'none',
     soldierIds: [],
+    garrison: 0,
     garrisonSize: attackUnits(attackPods(tier)),
     battleSeed: seedFromString(`${s.seed}:${id}`),
     contactAt: null,
     openedAt: null,
     story: tag,
   };
+  beginWarning(s, attack, hex, now, events); // the same warning as any counterattack: defenders, garrison, lead time
   s.aegis.attacks.push(attack);
   s.campaign.attacks[id] = `${tag}|${hex}`;
-  events.push({
-    type: 'counterattack_warning',
-    minute: now,
-    attackId: id,
-    hex,
-    tier,
-    landAt: attack.landAt,
-  });
   return attack;
-}
-
-function failHold(s: ColonyState, now: number, events: ColonyEvent[]): void {
-  const h = s.campaign.hold;
-  if (!h) return;
-  for (const [id, v] of Object.entries(s.campaign.attacks)) {
-    if (v.startsWith('hold')) delete s.campaign.attacks[id];
-  }
-  s.campaign.hold = {
-    status: 'ready',
-    hex: '',
-    elapsed: 0,
-    waves: 0,
-    sacrifice: null,
-    bonus: 0,
-    attempts: h.attempts + 1,
-  };
-  story(events, now, 'hold_failed');
 }
 
 function winHold(s: ColonyState, now: number, events: ColonyEvent[]): void {
@@ -324,7 +320,9 @@ function stepEvents(s: ColonyState, now: number, events: ColonyEvent[]): void {
     (e) =>
       !ev.seen.includes(e.id) &&
       e.minChapter <= Math.max(1, c.chapter) &&
-      (e.requires === undefined || hasFlag(c, e.requires)),
+      (e.requires === undefined || hasFlag(c, e.requires)) &&
+      (e.needsRoom === undefined ||
+        s.rooms.some((r) => r.type === e.needsRoom && !r.construction && !isWrecked(r))),
   );
   const gap = new Rng(seedFromString(`${s.seed}:eventgap:${ev.seen.length}:${now}`));
   ev.nextAt = now + gap.int(EVENT_GAP_MINUTES[0], EVENT_GAP_MINUTES[1]);
@@ -381,6 +379,7 @@ export function stepCampaign(s: ColonyState, now: number, events: ColonyEvent[])
   if (c.phase === 'complete') return stepWake(s, now, events);
   if (Object.keys(c.attacks).length > 0) stepStoryAttacks(s, now, events);
   if (s.missions.length > 0 && stepStoryMissions(s, now, events)) moved = true;
+  if (c.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
   if (c.phase === 'chapter') stepChapter(s, now, events);
   else if (c.phase === 'hold') stepHold(s, now, events);
   if (stepWake(s, now, events)) moved = true;

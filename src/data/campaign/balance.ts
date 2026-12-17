@@ -10,19 +10,30 @@ export const VIGIL_ID = 'v1';
 export const VIGIL_GRACE_MINUTES = 12 * 60;
 
 /**
- * The prologue's three struck rooms, in the order the Bridge picks when nobody chooses: the Reactor first (the ship
- * dead in the water is the worst loss). The Barracks does not exist yet, so Quarters stand in for it.
+ * The prologue's three struck rooms, in the order the Bridge picks when nobody chooses: Hydroponics first (the crew
+ * eat before anything else). The Barracks does not exist yet, so Quarters stand in for it.
  */
-export const PROLOGUE_ROOMS: readonly RoomTypeId[] = ['reactor', 'hydroponics', 'quarters'];
+export const PROLOGUE_ROOMS: readonly RoomTypeId[] = ['hydroponics', 'reactor', 'quarters'];
+
+/** The story opens with the Ember's emergency lockers broken out: this many extra rations, so a new player who walks away is not Hungry for a full day. */
+export const STORY_START_RATIONS = 300;
 
 /** What each lost room costs the ship on top of the wreck itself (applied once, when the prologue ends). */
 export const WEAKNESS: Readonly<
   Record<string, { resource?: [ResourceId, number]; morale?: number }>
 > = {
-  reactor: { resource: ['alloys', -60] },
-  hydroponics: { resource: ['rations', -120] },
+  reactor: { morale: -5 },
+  hydroponics: { resource: ['rations', -60] },
   quarters: { morale: -10 },
 };
+
+/**
+ * Damage control: a prologue wreck nobody has begun to repair is repaired by the ship's own crew once the player has
+ * been away this long since the chapter began (a new player who leaves is never starved or left in the dark). Reactor
+ * first, then Hydroponics, then Quarters, one at a time, for the usual Alloys.
+ */
+export const DAMAGE_CONTROL_MINUTES = 4 * 60;
+export const DAMAGE_CONTROL_ORDER: readonly RoomTypeId[] = ['reactor', 'hydroponics', 'quarters'];
 
 /** Chapter 2: the share of crew places that must be filled for "fill every room". */
 export const STAFFED_SHARE = 0.8;
@@ -69,6 +80,8 @@ export const HOLD_WAVES: readonly HoldWave[] = [
 /** What any one sacrifice adds to the Landfall Base's garrison for the night. */
 export const HOLD_SACRIFICE_BONUS = 260;
 export const HOLD_SACRIFICES: readonly HoldSacrifice[] = ['rearguard', 'kill_zone', 'overclock'];
+/** Sacrifices open from this wave on (the night has to be going badly before it can be given something). */
+export const HOLD_SACRIFICE_FROM_WAVE = 2;
 /** The rearguard soldier is out this long (three days); never dead. */
 export const REARGUARD_MINUTES = 3 * 24 * 60;
 

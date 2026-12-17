@@ -318,9 +318,12 @@ export class PickList {
       this.action.setPosition(right - this.action.width / 2, sy + PAD + MIN_TAP / 2);
       right -= this.action.width + GAP;
     }
-    this.title
-      .setWordWrapWidth(Math.max(60, right - (sx + PAD)))
-      .setPosition(sx + PAD, sy + PAD + (MIN_TAP - this.title.height) / 2);
+    // a long title shrinks to fit its row beside the buttons instead of wrapping over the list
+    this.title.setFontSize(24).setWordWrapWidth(Math.max(60, right - (sx + PAD)));
+    for (let size = 22; this.title.height > MIN_TAP && size >= 14; size -= 2) {
+      this.title.setFontSize(size);
+    }
+    this.title.setPosition(sx + PAD, sy + PAD + (MIN_TAP - this.title.height) / 2);
     if (hasTabs) {
       const n = this.tabButtons.length;
       const bw = (inner - GAP * (n - 1)) / n;

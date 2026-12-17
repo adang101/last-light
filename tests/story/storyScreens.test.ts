@@ -35,7 +35,8 @@ describe('the Wren chip and panel', () => {
   it('has no story screens for a sandbox or an unstarted colony', () => {
     const s = createColony(11, 0);
     expect(wrenChip(s, 0)).toBeNull();
-    expect(nextCard(s, none)).toBeNull();
+    // a new colony opens on the Begin card; the story starts when it is dismissed
+    expect(nextCard(s, none)?.id).toBe('prologue');
     const sandbox = cloneState(s);
     sandbox.campaign.mode = 'sandbox';
     expect(wrenChip(sandbox, 0)).toBeNull();

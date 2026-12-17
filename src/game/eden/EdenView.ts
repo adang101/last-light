@@ -19,6 +19,7 @@ import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
 import { settlementName } from '../colony/reportText';
 import type { PanelAction } from '../colony/interaction';
+import { LANDFALL_NIGHT, storyKeys } from '../story/art';
 import { FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
 import type { EdenFrameName } from './art';
 import { ShuttleStrip } from './EdenHud';
@@ -126,6 +127,9 @@ export class EdenView {
   private readonly hexLayer: Phaser.GameObjects.Container;
   private readonly overlay: Phaser.GameObjects.Container;
   private readonly backdrop: Phaser.GameObjects.Image;
+  /** The Landfall night grade laid over the backdrop while the Hold runs. */
+  private grade: Phaser.GameObjects.Image | null = null;
+  private night = false;
   private readonly zone: Phaser.GameObjects.Zone;
   private readonly selectRing: Phaser.GameObjects.Image;
   private readonly hoverRing: Phaser.GameObjects.Image;
@@ -234,6 +238,24 @@ export class EdenView {
     return { sig: '', box };
   }
 
+  /** Tint the backdrop and lay the grade over it while the night is on. */
+  private applyNight(night: boolean): void {
+    if (night) this.backdrop.setTint(LANDFALL_NIGHT.tableTint);
+    else this.backdrop.clearTint();
+    if (night && !this.grade && this.scene.textures.exists(storyKeys.nightGrade)) {
+      this.grade = this.scene.add
+        .image(0, 0, storyKeys.nightGrade)
+        .setOrigin(0.5)
+        .setDepth(-3999)
+        .setVisible(this.shownFlag);
+    }
+    if (this.grade) {
+      this.grade.setAlpha(LANDFALL_NIGHT.tableGradeAlpha).setVisible(night && this.shownFlag);
+      const f = this.host.frame();
+      this.grade.setPosition(f.w / 2, f.h / 2).setDisplaySize(f.w, f.h);
+    }
+  }
+
   /** Rebuild the sprites of the hexes whose picture changed. */
   private syncHexes(): void {
     const s = this.host.state;
@@ -275,6 +297,12 @@ export class EdenView {
         )
         .map((h) => hexKey(h.q, h.r)),
     );
+    // The Hold is a night on the war table: every Eden texture takes the night tint, the base stays lit.
+    const night = s.campaign.hold?.status === 'running';
+    const nightChanged = night !== this.night;
+    this.night = night;
+    this.applyNight(night);
+    const baseKeys = new Set(eden.settlements.slice(0, 1).map((x) => hexKey(x.q, x.r)));
     let changed = false;
     for (const plan of this.plans) {
       let node = this.nodes.get(plan.key);
@@ -282,7 +310,7 @@ export class EdenView {
         node = this.buildHex(plan);
         this.nodes.set(plan.key, node);
       }
-      if (node.sig === plan.sig) continue;
+      if (node.sig === plan.sig && !nightChanged) continue;
       node.sig = plan.sig;
       changed = true;
       node.box.removeAll(true);
@@ -290,6 +318,7 @@ export class EdenView {
         const img = this.makeImage(layer.key);
         if (layer.alpha !== 1) img.setAlpha(layer.alpha);
         if (layer.tint !== undefined) img.setTint(layer.tint);
+        else if (night && !baseKeys.has(plan.key)) img.setTint(LANDFALL_NIGHT.tableTint);
         node.box.add(img);
       }
       if (plan.pips) node.box.add(this.makePips(plan.pips));
@@ -324,6 +353,7 @@ export class EdenView {
   private setVisible(v: boolean): void {
     this.shownFlag = v;
     this.backdrop.setVisible(v);
+    this.grade?.setVisible(v && this.night);
     this.root.setVisible(v);
     if (v) this.zone.setInteractive();
     else this.zone.disableInteractive();

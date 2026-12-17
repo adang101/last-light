@@ -1,5 +1,6 @@
 /** Auto-assign, shared by the action and by `createColony` (the starting colony is staffed). */
 import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
+import { isWrecked } from '../vault/rooms';
 import { workerContribution } from './colonists';
 import { moraleFactor } from './core';
 import type { Colonist, ColonyState, Room, RoomDef } from './types';
@@ -13,7 +14,7 @@ function fit(c: Colonist, def: RoomDef): number {
 function priorityRooms(s: ColonyState): Room[] {
   const rank = (r: Room): number => getRoomDef(r.type).shutdownOrder ?? Infinity;
   return s.rooms
-    .filter((r) => !r.construction && takesCrew(getRoomDef(r.type)))
+    .filter((r) => !r.construction && !isWrecked(r) && takesCrew(getRoomDef(r.type)))
     .sort(
       (x, y) =>
         // The Bridge (M3e) takes whoever is left: it never outranks the rooms that make power, food and alloys.

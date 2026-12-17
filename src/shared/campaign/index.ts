@@ -24,3 +24,4 @@ export { goalProgress, crewedCount, crewPlaces } from './goals';
 export { HALE, isSpared, spareHale } from './people';
 export { cloneCampaign, hasFlag, isUnlocked, newCampaign, storyOn } from './state';
 export { launchSite, pickSites, siteAtHex, siteOpen, storyGarrison } from './sites';
+export { canHoldRearguard, killableImprovement } from './hold';

@@ -29,6 +29,8 @@ import { isHereNow } from '../aegis/online';
 import { Rng, seedFromString } from '../rng';
 import {
   REBUILD_ALLOYS,
+  SALVAGE_REBUILD_ALLOYS,
+  SALVAGE_REBUILD_MINUTES,
   REBUILD_MINUTES,
   REPAIR_MINUTES,
   RUN_ORDERS,
@@ -213,13 +215,17 @@ export function rebuildShuttle(
   s: ColonyState,
   now: number,
   events: ColonyEvent[],
-): 'ok' | 'not_grounded' | 'poor' {
+  salvage = false,
+): 'ok' | 'not_grounded' | 'poor' | 'not_salvage' {
   const shuttle = s.eden.shuttle;
   if (!shuttle.destroyed) return 'not_grounded';
-  if (s.resources.alloys < REBUILD_ALLOYS) return 'poor';
-  s.resources.alloys -= REBUILD_ALLOYS;
+  const cost = salvage ? SALVAGE_REBUILD_ALLOYS : REBUILD_ALLOYS;
+  // The salvage rebuild is for a ship that cannot pay the full price.
+  if (salvage && s.resources.alloys >= REBUILD_ALLOYS) return 'not_salvage';
+  if (s.resources.alloys < cost) return 'poor';
+  s.resources.alloys -= cost;
   shuttle.destroyed = false;
-  shuttle.readyAt = now + REBUILD_MINUTES;
+  shuttle.readyAt = now + (salvage ? SALVAGE_REBUILD_MINUTES : REBUILD_MINUTES);
   events.push({ type: 'shuttle_rebuilt', minute: now, readyAt: shuttle.readyAt });
   return 'ok';
 }

@@ -6,6 +6,7 @@ import { getRoomDef } from '../../data/colony/rooms';
 import {
   MAX_RESPONDERS,
   OVERCLOCK_COOLDOWN_MINUTES,
+  OVERCLOCK_HOURS,
   OVERCLOCK_RISK_PERCENT,
   REPAIR_COST_SHARE,
   REPAIR_MINUTES,
@@ -130,7 +131,7 @@ function repairRoom(
 }
 
 /**
- * Overclock: the room finishes its cycle at once (its tray fills to the cap), at a 15% risk of an incident: a fire, a
+ * Overclock: the room makes one hour of output at once (its tray gains an hour, up to the cap), at a 25% risk of an incident: a fire, a
  * power surge (in the Reactor) or an injured worker, rolled from the campaign seed, the room and the minute.
  */
 function overclock(
@@ -150,7 +151,7 @@ function overclock(
   if (trayResource(def) === undefined || rate <= 0) return fail('colony.error.overclock_nothing');
   const cap = rate * TRAY_HOURS;
   if (room.tray >= cap) return fail('colony.error.overclock_nothing');
-  room.tray = cap;
+  room.tray = Math.min(cap, room.tray + rate * OVERCLOCK_HOURS);
   room.overclockedAt = now;
   const events: ColonyEvent[] = [];
   const rng = new Rng(seedFromString(`${s.seed}:overclock:${room.id}:${now}`));

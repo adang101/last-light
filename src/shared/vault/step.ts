@@ -21,7 +21,6 @@ import {
   SENSOR_WARNING_MINUTES,
   SHIELD_CHARGES,
   SHIELD_RECHARGE_MINUTES,
-  WAITING_HEAL_SPEED,
 } from '../../data/vault/balance';
 import { alertTierOf } from '../aegis/footprint';
 import { isOnline } from '../aegis/online';
@@ -210,6 +209,11 @@ function stepIncidents(s: ColonyState, now: number, events: ColonyEvent[]): bool
       s.vault.incidents.splice(s.vault.incidents.indexOf(inc), 1);
       continue;
     }
+    // The Reactor red-lined for Hold the Landfall burns until the night is over, whatever the crew do.
+    if (inc.redline) {
+      if (s.campaign.hold?.status === 'running') continue;
+      delete inc.redline;
+    }
     const residents = inc.source !== 'prologue' || inc.contained === true;
     const key = `${inc.roomId}:${INCIDENTS[inc.kind].skill}:${residents}`;
     const pool = pools.get(key) ?? answerPerMinute(s, inc);
@@ -258,7 +262,7 @@ function stepPatching(s: ColonyState, now: number): void {
   }
 }
 
-/** The Medbay treats the worst-off first; the rest wait in Quarters at a quarter speed (while a Medbay is working). */
+/** Everyone heals at the base rate; the worst-off, up to the Medbay's beds, heal faster (the tier bonus). Never slower than none. */
 function stepHealing(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
   const injured = s.colonists
     .filter((c) => c.injuredUntil !== undefined && c.injuredUntil > now - 1)
@@ -269,23 +273,17 @@ function stepHealing(s: ColonyState, now: number, events: ColonyEvent[]): boolea
   if (injured.length === 0) return false;
   let capacity = 0;
   let bonus = 0;
-  let working = false;
   for (const r of s.rooms) {
     if (r.type !== 'medbay' || !operational(r) || !isCrewed(s, r, now)) continue;
-    working = true;
     capacity += (MEDBAY_CAPACITY_PER_CELL[r.tier - 1] as number) * r.cells;
     bonus = Math.max(bonus, MEDBAY_SPEED_BONUS[r.tier - 1] as number);
   }
   const healed: string[] = [];
   let treated = 0;
   for (const c of injured) {
-    if (c.settlementId === null && working) {
-      if (treated < capacity) {
-        treated++;
-        c.injuredUntil = (c.injuredUntil as number) - bonus;
-      } else {
-        c.injuredUntil = (c.injuredUntil as number) + (1 - WAITING_HEAL_SPEED);
-      }
+    if (c.settlementId === null && treated < capacity) {
+      treated++;
+      c.injuredUntil = (c.injuredUntil as number) - bonus;
     }
     if ((c.injuredUntil as number) <= now) {
       healed.push(c.id);

@@ -1,4 +1,5 @@
-import { storyGarrison } from '../campaign/sites';
+import { STORY_BOSS_CHANCE_MAX, STORY_CHANCE_MAX } from '../../data/missions/balance';
+import { siteAtHex, storyGarrison } from '../campaign/sites';
 import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
 import { garrisonPods, garrisonValue } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
@@ -53,7 +54,10 @@ export function oddsFor(
   });
   const strength = squadStrength(records, m.supportId, minute);
   const garrison = garrisonValue(garrisonOf(s, m.kind, m.hex));
+  // A story site's own mission is capped: 75% (the finale's boss, 50%).
+  const site = storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : undefined;
   const odds = missionOdds({
+    ...(site ? { maxChance: site.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {}),
     strength,
     garrison,
     intel,

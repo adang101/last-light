@@ -73,6 +73,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.station_bad_soldier': true,
   'colony.error.station_strike': true,
   'colony.error.shuttle_not_grounded': true,
+  'colony.error.shuttle_salvage_rich': true,
   'colony.error.shuttle_bad_order': true,
   'colony.error.shuttle_upgrade_owned': true,
   'colony.error.shuttle_upgrade_locked': true,
@@ -98,6 +99,8 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.story_hold_running': true,
   'colony.error.story_sacrifice_done': true,
   'colony.error.story_bad_sacrifice': true,
+  'colony.error.story_sacrifice_early': true,
+  'colony.error.room_wrecked': true,
   'colony.error.story_locked': true,
   'colony.error.story_hale_stays': true,
 };

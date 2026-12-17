@@ -11,6 +11,7 @@ import {
   storySites,
   wakeView,
 } from '../../src/shared/campaign';
+import { canHoldRearguard } from '../../src/shared/campaign';
 import { spareHale } from '../../src/shared/campaign/people';
 import { applyAction, canPerform } from '../../src/shared/colony/actions';
 import { migrateColony } from '../../src/shared/colony/migrate';
@@ -66,7 +67,7 @@ describe('the story begins', () => {
 
   it('finishes the prologue when the room is held and the fires are out, and sets the weakness', () => {
     let s = begun(2);
-    const room = s.vault.prologue!.roomIds[0]!;
+    const room = s.rooms.find((r) => r.type === 'reactor')!.id;
     const crew = s.colonists.slice(0, 4).map((c) => c.id);
     s = applyAction(s, { type: 'sendCrew', roomId: room, colonistIds: crew }, 0).state;
     s = simulate(markSeen(s, 30), 30).state;
@@ -341,10 +342,12 @@ describe('Hold the Landfall', () => {
     expect(t.campaign.hold!.status).not.toBe('won');
     expect(t.campaign.phase).toBe('hold');
     // the sacrifice: a rearguard soldier, gravely wounded for three days
-    const soldier = t.colonists.find(
-      (c) =>
-        c.soldier?.active && c.soldier.missionId === null && c.soldier.woundedUntil <= t.minute,
-    )!;
+    // (the night's fights have wounded some posted soldiers: one stands ready for the rear)
+    const posted = t.colonists.find((c) => c.soldier?.active && c.soldier.stationedAt)!;
+    posted.soldier!.woundedUntil = 0;
+    posted.soldier!.missionId = null;
+    posted.injuredUntil = 0;
+    const soldier = t.colonists.find((c) => canHoldRearguard(t, c, t.minute))!;
     const bad = canPerform(t, { type: 'holdSacrifice', kind: 'rearguard', target: 'zz' }, t.minute);
     expect(bad).toMatchObject({ ok: false, error: 'colony.error.story_bad_sacrifice' });
     const r = applyAction(
@@ -372,6 +375,9 @@ describe('Hold the Landfall', () => {
   it('can be sacrificed with the Reactor too, which starts a surge', () => {
     let s = atHold();
     s = applyAction(s, { type: 'startHold' }, s.minute).state;
+    for (let i = 0; i < 40 && s.campaign.hold!.waves < 2; i++) {
+      s = simulate(markSeen(s, s.minute + 5), s.minute + 5).state;
+    }
     const r = applyAction(s, { type: 'holdSacrifice', kind: 'overclock' }, s.minute);
     expect(r.ok).toBe(true);
     expect(r.state.vault.incidents.some((i) => i.kind === 'surge')).toBe(true);

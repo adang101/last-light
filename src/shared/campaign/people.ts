@@ -9,6 +9,7 @@ import {
   WAKE_VOLUNTEER_MORALE,
   WAKE_VOLUNTEER_TRAIT,
 } from '../../data/campaign/balance';
+import { addFlag } from './state';
 import { SKILL_MAX } from '../../data/colony/balance';
 import { bedCountOf } from './beds';
 import { autoAssignColonists } from '../colony/autoassign';
@@ -86,6 +87,7 @@ export function rescuePod(s: ColonyState, now: number, events: ColonyEvent[]): s
     const hale = newHale(s);
     s.colonists.push(hale);
     ids.push(hale.id);
+    addFlag(s.campaign, 'hale_joined');
     events.push({ type: 'story', minute: now, what: 'hale_joined', id: hale.id });
   }
   const rng = new Rng(seedFromString(`${s.seed}:pod`));

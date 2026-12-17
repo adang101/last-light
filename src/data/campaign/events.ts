@@ -1,4 +1,4 @@
-import type { ResourceId } from '../../shared/colony/types';
+import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
 
 /**
  * The twelve Act I events (bible: "Engagement systems": short events with a choice). Each has two or three choices
@@ -35,6 +35,8 @@ export interface EventDef {
   minChapter: number;
   /** A story flag it needs (the Hale event). */
   requires?: string;
+  /** A room that must stand (finished, not Wrecked) for the event to make sense. */
+  needsRoom?: RoomTypeId;
   titleKey: string;
   textKey: string;
   choices: readonly EventChoice[];
@@ -88,11 +90,14 @@ export const EVENTS: readonly EventDef[] = [
     [{ kind: 'morale', amount: 3 }],
   ]),
   // Mould in the hydroponics trays.
-  e('hydro_blight', 1, 2, [
-    [res('rations', -40), { kind: 'morale', amount: 2 }],
-    [res('alloys', -30), trust('takeda', 1)],
-    [{ kind: 'flag', id: 'blight_waited' }],
-  ]),
+  {
+    ...e('hydro_blight', 1, 2, [
+      [res('rations', -40), { kind: 'morale', amount: 2 }],
+      [res('alloys', -30), trust('takeda', 1)],
+      [{ kind: 'flag', id: 'blight_waited' }],
+    ]),
+    needsRoom: 'hydroponics',
+  },
   // A sealed ration crate in the lower deck.
   e('ration_crate', 1, 1, [
     [res('rations', 60)],
