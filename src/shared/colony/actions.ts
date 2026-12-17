@@ -25,6 +25,7 @@ import { isCampaignAction, performCampaign } from '../campaign/actions';
 import { isResearchAction, performResearch } from '../research/actions';
 import { deckOpen } from '../research/effects';
 import { tier3Lock } from '../research/rules';
+import { fixedUpgrade, isSoldierAction, performSoldier } from '../soldiers/actions';
 import { isVaultAction, performVault } from '../vault/actions';
 import { isWrecked } from '../vault/rooms';
 import { isStriking, storageCap, trayResource } from './core';
@@ -164,10 +165,11 @@ function upgrade(s: ColonyState, a: Extract<ColonyAction, { type: 'upgrade' }>):
   const room = s.rooms.find((r) => r.id === a.roomId);
   if (!room) return fail('colony.error.unknown_room');
   const def = getRoomDef(room.type);
-  if (def.fixed) return fail('colony.error.fixed');
+  if (def.fixed && room.type !== 'command_bunker') return fail('colony.error.fixed');
   if (room.tier >= 3) return fail('colony.error.max_tier');
   if (room.construction) return fail('colony.error.room_busy');
   if (isWrecked(room)) return fail('colony.error.room_wrecked');
+  if (def.fixed) return upgradeFixed(s, room, a.builderId);
   // Tier 3 (M4a): the node the tree names for the room (or any two finished tier 2 nodes), 6 times the base cost and
   // 20 Precursor salvage, 8 hours of work.
   const toThree = room.tier === 2;
@@ -188,6 +190,26 @@ function upgrade(s: ColonyState, a: Extract<ColonyAction, { type: 'upgrade' }>):
     remaining: toThree ? TIER3_MINUTES : UPGRADE_MINUTES,
     builderId: builder.id,
   };
+  builder.roomId = room.id;
+  builder.building = true;
+  return done();
+}
+
+/**
+ * The Bridge is a fixed room, upgraded on its sheet (M4b): 500 Alloys to tier 2, then 1,500 Alloys and 20 salvage to
+ * tier 3, with no research. Its tier is the squads in the field (1 / 2 / 3).
+ */
+function upgradeFixed(s: ColonyState, room: Room, builderId: string): Outcome {
+  const next = fixedUpgrade(room.tier);
+  if (!next) return fail('colony.error.max_tier');
+  const builder = checkBuilder(s, builderId);
+  if (typeof builder === 'string') return fail(builder);
+  if (s.resources.alloys < next.alloys || s.resources.salvage < next.salvage) {
+    return fail('colony.error.cannot_afford');
+  }
+  s.resources.alloys -= next.alloys;
+  s.resources.salvage -= next.salvage;
+  room.construction = { kind: 'upgrade', remaining: next.minutes, builderId: builder.id };
   builder.roomId = room.id;
   builder.building = true;
   return done();
@@ -335,6 +357,10 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   }
   if (isResearchAction(action)) {
     const r = performResearch(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isSoldierAction(action)) {
+    const r = performSoldier(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isVaultAction(action)) {

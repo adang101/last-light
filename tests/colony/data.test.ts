@@ -111,6 +111,27 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.research_locked': true,
   'colony.error.deck_needs_research': true,
   'colony.error.research_exclusive': true,
+  'colony.error.soldier_fatigued': true,
+  'colony.error.soldier_resting': true,
+  'colony.error.soldier_bad_pick': true,
+  'colony.error.soldier_rank_low': true,
+  'colony.error.soldier_not_aboard': true,
+  'colony.error.soldier_range_full': true,
+  'colony.error.soldier_no_range': true,
+  'colony.error.mission_no_leader': true,
+  'colony.error.preset_bad': true,
+  'colony.error.gear_unknown': true,
+  'colony.error.gear_no_room': true,
+  'colony.error.gear_locked': true,
+  'colony.error.gear_queue_full': true,
+  'colony.error.gear_none': true,
+  'colony.error.gear_class': true,
+  'colony.error.gear_slots': true,
+  'colony.error.gear_stack': true,
+  'colony.error.gear_not_waiting': true,
+  'colony.error.hull_max': true,
+  'colony.error.hull_busy': true,
+  'colony.error.fixed_room_busy': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -157,11 +178,14 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   research_done: true,
   salvage_found: true,
   trust_changed: true,
+  craft_done: true,
+  hull_upgraded: true,
+  soldier_promoted: true,
 };
 
 describe('colony data and locale keys', () => {
-  it('has all 11 rooms with keys', () => {
-    expect(ROOMS).toHaveLength(11);
+  it('has all 16 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(16);
     for (const r of ROOMS) {
       expect(has(r.nameKey), r.nameKey).toBe(true);
       expect(has(r.descKey), r.descKey).toBe(true);

@@ -579,6 +579,17 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         e.breakthrough ? 'colony.event.research_breakthrough' : 'colony.event.research_done',
         { node: t(`research.node.${e.nodeId}.name`) },
       );
+    case 'craft_done':
+      return t('colony.event.craft_done', {
+        item: `${t(`gear.${e.item}.name`)} Mk ${'I'.repeat(e.mark)}`,
+      });
+    case 'hull_upgraded':
+      return t('colony.event.hull_upgraded', { room: t(`room.${e.room}.name`), tier: e.tier });
+    case 'soldier_promoted':
+      return t('colony.event.soldier_promoted', {
+        name: colonist(e.colonistId),
+        rank: t(`rank.${e.rank}.name`),
+      });
     case 'salvage_found':
       return t('colony.event.salvage_found', { amount: whole(e.amount) });
     case 'trust_changed':

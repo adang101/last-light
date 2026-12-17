@@ -528,6 +528,9 @@ export function buildColonyReport(
         salvage += e.amount;
         break;
       case 'research_started':
+      case 'craft_done':
+      case 'hull_upgraded':
+      case 'soldier_promoted':
         break;
       case 'incident_spread':
       case 'surge_to_fire':

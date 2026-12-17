@@ -131,6 +131,55 @@ export const ROOMS: readonly RoomDef[] = [
     shutdownOrder: 0,
     gate: 'sensor_suite',
   }),
+  // M4b: the military and craft rooms. None takes crew: they work whenever they are finished, powered and not
+  // offline. Barracks: roster cap and fatigue recovery; Training Range: XP an hour; Armory: attachment slots and
+  // Mk II / Mk III crafting; Fabricator: weapons, gadgets, drones and turret kits (1 / 2 / 3 queues); Foundry (the
+  // catalog's armor workshop): armor, and 1 salvage into 5 Alloys.
+  room({
+    id: 'barracks',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 150,
+    drawsPower: true,
+    shutdownOrder: 6,
+  }),
+  room({
+    id: 'training_range',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 1,
+  }),
+  room({
+    id: 'armory',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 4,
+  }),
+  room({
+    id: 'fabricator',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 300,
+    drawsPower: true,
+    shutdownOrder: 2,
+  }),
+  room({
+    id: 'foundry',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 250,
+    drawsPower: true,
+    shutdownOrder: 2,
+  }),
 ];
 
 /** Crew places in a room of `cells` cells: the Bridge's fixed posts, else the workers per cell times the cells. */

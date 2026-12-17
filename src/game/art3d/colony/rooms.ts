@@ -53,6 +53,12 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   medbay: 0x8ec4a8,
   shield_array: 0x78aec8,
   sensor_suite: 0x6fb0c4,
+  // M4b: military and craft rooms (placeholder dressing until their art lands).
+  barracks: 0xcf9a62,
+  training_range: 0xc4a04c,
+  armory: 0xc4a04c,
+  fabricator: 0x78aec8,
+  foundry: 0xc4a04c,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -68,6 +74,11 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   medbay: 0xeaf6f0,
   shield_array: 0xdbe8ff,
   sensor_suite: 0xa6dcff,
+  barracks: 0xffa957,
+  training_range: 0xdbe8ff,
+  armory: 0xdbe8ff,
+  fabricator: 0xe4f2ff,
+  foundry: 0xdbe8ff,
 };
 
 type Builder = (c: Ctx) => void;
@@ -1555,6 +1566,12 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   medbay,
   shield_array: shieldArray,
   sensor_suite: sensorSuite,
+  // M4b placeholders: they borrow a finished room's dressing until the five rooms are modelled.
+  barracks: quarters,
+  training_range: storageDepot,
+  armory: storageDepot,
+  fabricator: mineShaft,
+  foundry: mineShaft,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

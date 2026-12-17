@@ -12,8 +12,10 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * and M3e (the vault: incidents, room integrity, `vault`) folded in with defaults for older saves, so it stays 4.
  * v5 (M4a): Precursor salvage in the stores, the research state, tier 3 rooms, and officer trust as a 0 to 100 meter
  * (the v4 counters become 50 plus 5 each).
+ * v6 (M4b): the shared armory, crafting queues, squad presets and the hull rooms' tiers (`military`); soldiers' picks,
+ * fatigue and gear are optional fields, so a v5 save needs only the empty military state.
  */
-export const COLONY_VERSION = 5;
+export const COLONY_VERSION = 6;
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;

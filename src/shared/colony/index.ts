@@ -6,6 +6,7 @@ export { simulate } from './sim';
 export type { SimResult } from './sim';
 export { applyAction, canPerform, buildCost, upgradeCost, paidFor, tier3Cost } from './actions';
 export * from '../research';
+export * from '../soldiers';
 export { generateColonists, isAboard, isCrew, workerContribution } from './colonists';
 export {
   fullRatePerHour,

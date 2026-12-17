@@ -341,6 +341,11 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   medbay: [0x4c5a58, 0x2b3634],
   shield_array: [0x44505c, 0x262f38],
   sensor_suite: [0x485560, 0x28323a],
+  barracks: [0x5a5448, 0x38342c],
+  training_range: [0x4a5159, 0x2c3238],
+  armory: [0x4a5159, 0x2c3238],
+  fabricator: [0x485560, 0x28323a],
+  foundry: [0x4a4038, 0x2a241f],
 };
 
 /** Furniture and machinery inside one cell; (x, y) is the cell's top-left in the texture. */
@@ -544,6 +549,11 @@ const FAMILY: Record<RoomTypeId, number> = {
   medbay: 0x8ec4a8,
   shield_array: 0x8fd0e0,
   sensor_suite: 0x6fc4d8,
+  barracks: 0xe0a64a,
+  training_range: 0xd9a441,
+  armory: 0xb7c0c8,
+  fabricator: 0x8fd0e0,
+  foundry: 0xc79a3a,
 };
 const GUNMETAL = 0x30363c;
 

@@ -106,7 +106,7 @@ export const DEFENSE_MIN_BASE = 5;
 export const DEFENSE_MIN_PER_UNIT = 2;
 export const DEFENSE_MIN_MAX = 20;
 /** The defense's XP for a soldier who survives (auto-resolve pays the usual 80%), plus the kills. */
-export const DEFENSE_XP = 30;
+export const DEFENSE_XP = 50;
 
 /** Contested: online minutes the player has to raise the hex's garrison to the attack's strength. */
 export const CONTESTED_MINUTES = 180;

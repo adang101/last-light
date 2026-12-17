@@ -232,11 +232,6 @@ describe('upgrade', () => {
     const h = roomOf(s, 'hydroponics').id;
     expectError(
       s,
-      { type: 'upgrade', roomId: roomOf(s, 'command_bunker').id, builderId: 'c20' },
-      'colony.error.fixed',
-    );
-    expectError(
-      s,
       { type: 'upgrade', roomId: 'zz', builderId: 'c20' },
       'colony.error.unknown_room',
     );

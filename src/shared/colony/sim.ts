@@ -6,7 +6,8 @@
  * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts), 8 missions (M3c: squads, see
  * shared/missions/sim.ts), 9 the Aegis (M3d: the Alert, counterattacks, Contested hexes; see shared/aegis), 10 the
  * vault (M3e: Vigil lances, incidents, wrecks, healing; see shared/vault), 11 the campaign (M3e part 2), 12 research
- * (M4a: the queue, finished nodes, breakthroughs; see shared/research). Colonists living on Eden are not
+ * (M4a: the queue, finished nodes, breakthroughs; see shared/research), 13 soldiers (M4b: crafting, training,
+ * the hull rooms; see shared/soldiers). Colonists living on Eden are not
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -37,6 +38,7 @@ import { stepMissions } from '../missions/sim';
 import { stepCampaign } from '../campaign/step';
 import { moraleBonusMult } from '../research/effects';
 import { stepResearch } from '../research/step';
+import { stepSoldiers } from '../soldiers/step';
 import { stepVault } from '../vault/step';
 import { autoAssignColonists } from './autoassign';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
@@ -278,6 +280,9 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     // 12. Research (M4a): the queue runs, finished nodes take effect (Hydroponics II and Morale Programs change what
     // steps 3 and 5 read, so the cached room runtime is rebuilt).
     if (stepResearch(s, now, events)) refresh();
+
+    // 13. Soldiers (M4b): crafting queues, Training Range XP, the Shuttle Bay's and Cryo Bay's upgrades.
+    stepSoldiers(s, now, events);
   }
 
   // Beyond the offline cap the colony waits.

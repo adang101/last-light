@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets); add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
@@ -8,6 +8,7 @@ import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
 import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { newResearch } from '../research/state';
+import { newMilitary } from '../soldiers/state';
 import { newVault } from '../vault/state';
 import type { ColonyState } from './types';
 
@@ -124,6 +125,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     }
     return out;
   },
+  /** v5 -> v6 (M4b): an empty armory, no crafting, no presets, and the Shuttle Bay and Cryo Bay at tier 1. */
+  5: (save) => ({ ...save, military: newMilitary() }),
 };
 
 /**

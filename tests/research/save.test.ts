@@ -17,8 +17,8 @@ const v4 = (): Record<string, unknown> =>
   >;
 
 describe('save version 5', () => {
-  it('is version 5 and has a v4 -> v5 step', () => {
-    expect(COLONY_VERSION).toBe(5);
+  it('is version 6 and has a v4 -> v5 step', () => {
+    expect(COLONY_VERSION).toBe(6);
     expect(MIGRATIONS[4]).toBeTypeOf('function');
   });
 
@@ -26,7 +26,7 @@ describe('save version 5', () => {
     const old = v4();
     expect(old.version).toBe(4);
     const out = migrateColony(JSON.stringify(old));
-    expect(out.version).toBe(5);
+    expect(out.version).toBe(COLONY_VERSION);
     const oldRes = old.resources as Record<string, number>;
     expect(out.resources).toEqual({ ...oldRes, salvage: 0 });
     expect(out.rooms).toEqual(old.rooms);
@@ -62,7 +62,7 @@ describe('save version 5', () => {
     const row = { state: JSON.stringify(v4()), minute: 20769, seq: 0, version: 4 };
     const loaded = processSync(row, { slot: 0, op: 'load' }, 20800 * 60_000, 9);
     let s = loaded.response.state;
-    expect(s.version).toBe(5);
+    expect(s.version).toBe(COLONY_VERSION);
     s.campaign.unlocks.push('research');
     s.resources.data = 500;
     const r = act(s, { type: 'queueResearch', nodeId: 'fireteam_doctrine' });
