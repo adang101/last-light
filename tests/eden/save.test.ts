@@ -51,8 +51,8 @@ const ms = (minute: number) => minute * 60_000 + 17_000;
 
 describe('save migration v1 to v2 (and on to v3)', () => {
   it('the version is 5', () => {
-    expect(COLONY_VERSION).toBe(5);
-    expect(createColony(1, 0).version).toBe(5);
+    expect(COLONY_VERSION).toBe(6);
+    expect(createColony(1, 0).version).toBe(COLONY_VERSION);
   });
 
   it('adds Eden (generated from the seed, the shuttle scheduled from the save minute) and settlementId', () => {
@@ -66,7 +66,7 @@ describe('save migration v1 to v2 (and on to v3)', () => {
       return rest;
     });
     const migrated = migrateColony(JSON.stringify(v1));
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(COLONY_VERSION);
     expect(migrated.eden).toEqual(generateEden(12, 5000));
     expect(migrated.eden.shuttle.nextRun).toBe(5040);
     for (const c of migrated.colonists) expect(c.settlementId).toBeNull();
@@ -433,7 +433,7 @@ describe('save migration v2 to v3', () => {
     for (const name of FIXTURES) {
       const old = fixture(name);
       const out = migrateColony(JSON.stringify(old));
-      expect(out.version, name).toBe(5);
+      expect(out.version, name).toBe(COLONY_VERSION);
       const settlements: { q: number; r: number; radius: number; worked: string[] }[] =
         old.eden.settlements;
       out.eden.settlements.forEach((x, i) => {
@@ -514,7 +514,7 @@ describe('save migration v2 to v3', () => {
       version: 2,
     };
     const { response } = processSync(row, { slot: 0, op: 'load' }, ms(out.minute + 60), 1);
-    expect(response.state.version).toBe(5);
+    expect(response.state.version).toBe(COLONY_VERSION);
     expect(response.state.eden.settlements[0]!.held.length).toBeGreaterThanOrEqual(7);
     expect(migrateColony(serializeColony(response.state))).toEqual(response.state);
   });
