@@ -27,6 +27,7 @@ import { shuttleBayModel } from './shuttleBay';
 import { stationCandidates } from '../aegis/garrisonText';
 import { strikeLanes, strikeMarkers } from '../aegis/strikeMarkers';
 import { modelKey, planMap, settlementTier } from './mapPlan';
+import { salvageSites } from './salvageSites';
 import type { CrewPips, HexPlan } from './mapPlan';
 import {
   clampView,
@@ -283,6 +284,11 @@ export class EdenView {
       targets: overlays.targets,
       lanes: strikeLanes(s),
       story: storySiteModels(s),
+      salvage: salvageSites(
+        eden.hexes,
+        new Set(eden.settlements.flatMap((x) => [...x.held])),
+        crew,
+      ),
     });
     this.known = new Set(this.plans.map((p) => p.key));
     const centres = new Map(
@@ -1174,6 +1180,32 @@ export class EdenView {
       img.destroy();
       this.markerImgs.delete(id);
     }
+  }
+
+  /**
+   * Salvage found on a hex (`salvage_found` with a hex, M4a): the pickup pops over it for about 2.5 s, rising 12 px and
+   * fading out (it only fades under reduced motion).
+   */
+  popSalvage(key: string): void {
+    const [q, r] = key.split(',').map(Number) as [number, number];
+    if (
+      !Number.isFinite(q) ||
+      !Number.isFinite(r) ||
+      !this.scene.textures.exists(edenKeys.salvagePickup)
+    )
+      return;
+    const at = hexToScreen(q, r);
+    const off = this.tall.has(key) ? { x: 22, y: -6 } : { x: 0, y: 0 };
+    const img = this.makeImage(edenKeys.salvagePickup).setPosition(at.x + off.x, at.y + off.y);
+    this.beaconLayer.add(img);
+    this.scene.tweens.add({
+      targets: img,
+      alpha: 0,
+      y: img.y - (getReduceMotion() ? 0 : 12),
+      duration: 2500,
+      ease: 'Sine.easeIn',
+      onComplete: () => img.destroy(),
+    });
   }
 
   update(time: number): void {

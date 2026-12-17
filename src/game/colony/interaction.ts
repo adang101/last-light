@@ -41,6 +41,8 @@ export interface ColonyUiHost {
   setMode(mode: Mode): void;
   /** Select a room or colonist (opens its panel), or null to close the panel. */
   select(sel: { kind: 'room' | 'colonist'; id: string } | null): void;
+  /** Open the Research tab (the Lab's button); absent in hosts without one. */
+  openResearch?(): void;
 }
 
 /**

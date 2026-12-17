@@ -3,6 +3,7 @@
  * incidents, damage, repair, Medbay beds, Shield Array charges and the Overclock note put in under its description.
  */
 import type { ColonyState } from '../../shared/colony';
+import { labRows } from '../research/researchModel';
 import { roomRows } from './colonyText';
 import type { Row } from './colonyText';
 import { incidentRows, overclockRows } from './incidentModel';
@@ -16,7 +17,7 @@ export function roomSheetRows(state: ColonyState, roomId: string, minute: number
   const room = state.rooms.find((r) => r.id === roomId);
   if (!room) return base;
   const extra = incidentRows(state, room, minute);
-  const tail = overclockRows(room);
+  const tail = [...overclockRows(room), ...(room.type === 'lab' ? labRows(state) : [])];
   let at = 0;
   while (at < base.length && HEAD.has(base[at]!.kind)) at++;
   return [...base.slice(0, at), ...extra, ...base.slice(at), ...tail];

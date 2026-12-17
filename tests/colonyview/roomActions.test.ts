@@ -79,7 +79,7 @@ describe('room panel actions', () => {
     expect(c).toMatchObject({ enabled: false, reasonKey: 'colony.error.storage_full' });
   });
 
-  it('disables Upgrade with the right reason: no Alloys, no builder, tier 2, busy', () => {
+  it('disables Upgrade with the right reason: no Alloys, no builder, tier 3, busy', () => {
     const s = cloneState(start());
     const q = s.rooms.find((r) => r.type === 'quarters')!;
     s.resources.alloys = 10;
@@ -96,7 +96,7 @@ describe('room panel actions', () => {
       ),
     ).toMatchObject({ enabled: false, reasonKey: 'ui.colony.build.no_builder' });
     const s3 = cloneState(start());
-    s3.rooms.find((r) => r.type === 'quarters')!.tier = 2;
+    s3.rooms.find((r) => r.type === 'quarters')!.tier = 3;
     expect(
       by(
         roomPanelActions(makeHost(s3).host, s3.rooms.find((r) => r.type === 'quarters')!.id),

@@ -238,6 +238,12 @@ describe('i18n', () => {
       change: '+5',
       detection: 2,
       to: 55,
+      // research screens (M4a)
+      officer: 'Wren',
+      data: 50,
+      other: 'Node',
+      queued: 1,
+      running: 1,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

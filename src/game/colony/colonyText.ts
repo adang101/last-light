@@ -32,6 +32,7 @@ import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
 import { alertChipModel } from '../aegis/alertText';
 import type { AlertChipModel } from '../aegis/alertText';
+import { colonyKeys } from './art';
 import { placeLabel, settlementNameAt } from './placeText';
 import { spanText } from '../squads/squadText';
 import { settlementName } from './reportText';
@@ -101,6 +102,28 @@ export interface TopBarModel {
   hungry: boolean;
   /** The Aegis Alert chip (M3d). */
   alert: AlertChipModel;
+  /** Precursor salvage (M4a): its chip shows once research is open or any is aboard. */
+  salvage: SalvageChipModel;
+}
+
+export interface SalvageChipModel {
+  shown: boolean;
+  amount: number;
+  cap: number;
+  /** The `bar` stock icon's texture key. */
+  iconKey: string;
+}
+
+/** The salvage chip: the stock with its cap, shown once the story opens research or any salvage is aboard. */
+export function salvageChip(state: ColonyState): SalvageChipModel {
+  const amount = whole(state.resources.salvage);
+  const open = state.campaign.mode !== 'story' || state.campaign.unlocks.includes('research');
+  return {
+    shown: open || amount > 0,
+    amount,
+    cap: storageCap(state.rooms, 'salvage'),
+    iconKey: colonyKeys.stock('salvage', 'bar'),
+  };
 }
 
 export function topBarModel(state: ColonyState): TopBarModel {
@@ -121,6 +144,7 @@ export function topBarModel(state: ColonyState): TopBarModel {
     beds: bedCount(state.rooms),
     hungry: state.hungry,
     alert: alertChipModel(state),
+    salvage: salvageChip(state),
   };
 }
 

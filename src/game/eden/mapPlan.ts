@@ -59,6 +59,8 @@ export interface MapInput {
   lanes?: ReadonlyMap<string, RouteMark>;
   /** Act I's story sites still to fight (M3e), by hex key: drawn as a model where the hex has none of its own. */
   story?: ReadonlyMap<string, StorySite>;
+  /** Hex keys that yield Precursor salvage (M4a): the salvage-site decal, drawn with the zone edges. */
+  salvage?: ReadonlySet<string>;
 }
 
 /** The squad's route over a hex: arms towards the previous and next hex. `back` is the way home (paler). */
@@ -206,6 +208,7 @@ export function planMap(input: MapInput): HexPlan[] {
         }
         if (inZone && !zone.has(hexKey(nq, nr))) add(edenKeys.zone(d));
       }
+      if (input.salvage?.has(key)) add(edenKeys.salvageSite);
       // Contested (M3d): the hazard overlay breathes like the pulse.
       if (h.contested) add(edenKeys.contested(0), 1, true);
       if (h.improvement === 'mine' || (h.feature === 'foundry' && model !== null)) {
