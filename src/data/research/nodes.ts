@@ -21,7 +21,7 @@ export interface ResearchNodeDef {
   tier: NodeTier;
   nameKey: string;
   descKey: string;
-  /** The other side of an exclusive choice: finishing (or queueing) one shuts the other for good. */
+  /** The other side of an exclusive choice: finishing (or queueing) one closes the other (for good once it starts). */
   excludes?: string;
   /** Has an effect in M4a. */
   live: boolean;

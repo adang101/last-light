@@ -3,7 +3,6 @@
  * applies), so this file only validates and changes the state it is given. Costs are paid from the ship's stores.
  */
 import { isUnlocked } from '../campaign/state';
-import { frontier } from '../research/effects';
 import { upgradeUnlocked } from '../research/upgrades';
 import {
   FOUND_COST_ALLOYS,
@@ -36,6 +35,7 @@ import {
   isCentre,
   isEdgeOf,
   ownerOf,
+  improveTerms,
   revealAll,
   settlementPops,
 } from './rules';
@@ -190,12 +190,10 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
     return fail('colony.error.eden_no_pop');
   if (settlement.job) return fail('colony.error.eden_job_busy');
   // Open Frontier (M4a): on new land (a hex nobody holds yet) improvements cost 25% less and build 50% faster.
-  const newLand = !owner;
-  const f = newLand ? frontier(s) : { cost: 1, time: 1 };
-  const cost = Math.ceil(def.cost * f.cost);
+  const { cost, minutes } = improveTerms(s, key, def);
   if (s.resources.alloys < cost) return fail('colony.error.cannot_afford');
   s.resources.alloys -= cost;
-  settlement.job = { hex: key, improvement: def.id, remaining: Math.ceil(def.minutes * f.time) };
+  settlement.job = { hex: key, improvement: def.id, remaining: minutes };
   return ok;
 }
 

@@ -822,7 +822,7 @@ export type ColonyEvent =
       held: boolean;
       injured: number;
       dead: number;
-      loot: Partial<Record<ResourceId, number>>;
+      loot: Partial<Record<StockId, number>>;
       xp: number;
       promoted: string[];
     }
@@ -1071,6 +1071,7 @@ export type ColonyErrorKey =
   | 'colony.error.research_queue_full'
   | 'colony.error.research_not_queued'
   | 'colony.error.research_locked'
+  | 'colony.error.deck_needs_research'
   | 'colony.error.research_exclusive';
 
 export interface ColonyResult {

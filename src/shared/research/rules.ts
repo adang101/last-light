@@ -239,7 +239,7 @@ export interface NodeView {
   affordable: boolean;
   /** The officer of this tree recommends it right now. */
   recommended: boolean;
-  /** The other side of an exclusive choice: confirm before queueing, it shuts that side for good. */
+  /** The other side of an exclusive choice: confirm before queueing, it closes that side while queued, for good once it starts. */
   excludes: { id: string; nameKey: string } | null;
   /** A Precursor Engineering node: finishing it is a breakthrough. */
   breakthrough: boolean;

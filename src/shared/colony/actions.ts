@@ -230,7 +230,7 @@ function dig(s: ColonyState): Outcome {
   if (s.dig) return fail('colony.error.dig_busy');
   const layer = s.layersOpen + 1;
   if (layer > MAX_LAYERS) return fail('colony.error.max_layers');
-  if (!deckOpen(s, layer)) return fail('colony.error.research_locked'); // Deck Restoration (decks 4 to 6)
+  if (!deckOpen(s, layer)) return fail('colony.error.deck_needs_research'); // Deck Restoration (decks 4 to 6)
   if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail('colony.error.cannot_afford');
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
   return done();

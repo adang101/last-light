@@ -279,7 +279,7 @@ export function squadFromSpec(spec: BattleSpec, names: SquadNames): SquadMember[
 
 /**
  * The battle a spec describes, at turn 1. Soldiers carry their gear (every soldier is mark 1 until a gear system
- * exists) and a wounded soldier starts the battle at half health, rounded up. Rank gives no combat bonus yet (it
+ * exists), a wounded soldier starts the battle at half health, rounded up, and High trust adds its aim and Will. Rank gives no combat bonus yet (it
  * counts in the odds and in the XP only).
  */
 export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleState {
@@ -291,6 +291,9 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
     const cls = CLASSES.find((c) => c.id === s.classId);
     if (cls) unit.nameKey = cls.nameKey; // an Engineer is shown as an Engineer
     if (s.wounded) unit.hp = Math.max(1, Math.ceil(unit.maxHp / 2));
+    // High trust (M4a): Okafor-Reyes's aim and Hale's Will; `bonuses` is absent from battles saved before v5
+    unit.aim += spec.bonuses?.aim ?? 0;
+    unit.will += spec.bonuses?.will ?? 0;
   }
   return state;
 }

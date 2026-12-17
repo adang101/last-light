@@ -134,6 +134,25 @@ describe('briefings', () => {
     expect(simulate(other, other.minute + 30).state.campaign.trust.takeda).toBe(51);
   });
 
+  it('the advice bonus counts once per briefing: queuing the tree in table order earns the +3 for the first node only', () => {
+    const s = researchColony();
+    s.resources.data = 5000;
+    const first = recommendedNode(s, 'takeda')!;
+    const one = queue(s, first).state;
+    const next = recommendedNode(one, 'takeda')!;
+    expect(next).not.toBe(first);
+    const two = queue(one, next).state;
+    expect([...two.research.queue, ...two.research.active].length).toBe(2);
+    expect(two.research.queue.every((q) => q.rec !== true)).toBe(true);
+    expect(two.campaign.trust.takeda).toBe(53);
+    // once the tree is free again, the next briefing counts again
+    const idle = simulate(two, two.minute + 24 * 60).state;
+    expect(idle.research.queue.length + idle.research.active.length).toBe(0);
+    const third = recommendedNode(idle, 'takeda')!;
+    const before = idle.campaign.trust.takeda!;
+    expect(queue(idle, third).state.campaign.trust.takeda).toBe(before + 3);
+  });
+
   it('Low trust slows the tree and shows on the sheet', () => {
     const s = researchColony();
     s.campaign.trust.wren = 20;

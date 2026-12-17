@@ -27,8 +27,13 @@ export function performResearch(s: ColonyState, a: ResearchAction, now: number):
     if (refusal) return fail(refusal);
     const def = getNode(a.nodeId)!;
     const officer = officerOfTree(def.tree);
-    // The briefing's advice is what the officer recommends at the moment the player queues it.
-    const rec = recommendedNode(s, officer) === def.id;
+    // The briefing's advice is what the officer recommends at the moment the player queues it, and it counts once per
+    // briefing: only while nothing else of their tree is waiting or running (queuing a whole tree in table order
+    // earns the +3 for the first node only).
+    const busy =
+      s.research.queue.some((q) => getNode(q.id)?.tree === def.tree) ||
+      s.research.active.some((a) => getNode(a.id)?.tree === def.tree);
+    const rec = !busy && recommendedNode(s, officer) === def.id;
     s.research.queue.push(rec ? { id: def.id, rec: true } : { id: def.id });
     startQueued(s, now, events);
     return { ok: true, events };

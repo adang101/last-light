@@ -13,7 +13,6 @@ import {
   OVERCLOCK_COOLDOWN_MINUTES,
   OVERCLOCK_RISK_PERCENT,
   PROLOGUE_AUTO_MINUTES,
-  REPAIR_MINUTES,
   SHIELD_CHARGES,
   SHIELD_RECHARGE_MINUTES,
 } from '../../data/vault/balance';
@@ -31,6 +30,7 @@ import type { Colonist, ColonyState, IncidentKind, Room } from '../../shared/col
 import { trayResource } from '../../shared/colony/core';
 import { answerOf, bridgeBonus } from '../../shared/vault/answer';
 import { canRespond } from '../../shared/vault/incidents';
+import { repairMinutes } from '../../shared/vault/actions';
 import { isInjured } from '../../shared/vault/rooms';
 import { medbayBeds, shieldCapacitors, type ShieldCharge } from './art';
 import { colonyKeys } from './art';
@@ -141,7 +141,7 @@ export function incidentRows(state: ColonyState, room: Room, minute: number): Ro
     rows.push({ kind: 'warn', text: t('ui.colony.incident.wrecked') });
     if (view.repairing) {
       const con = room.construction;
-      const frac = con ? Math.min(1, Math.max(0, 1 - con.remaining / REPAIR_MINUTES)) : 0;
+      const frac = con ? Math.min(1, Math.max(0, 1 - con.remaining / repairMinutes(state))) : 0;
       rows.push({ kind: 'bar', text: '', frac, tone: 'good' });
       rows.push({
         kind: 'text',
@@ -155,7 +155,7 @@ export function incidentRows(state: ColonyState, room: Room, minute: number): Ro
         kind: 'text',
         text: t('ui.colony.incident.repair_cost', {
           alloys: view.repairCost,
-          span: spanText(REPAIR_MINUTES),
+          span: spanText(repairMinutes(state)),
         }),
       });
       const builder = repairBuilder(state, minute);

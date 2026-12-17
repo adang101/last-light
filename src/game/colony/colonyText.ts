@@ -28,6 +28,7 @@ import {
 } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import { isWrecked } from '../../shared/vault/rooms';
+import { repairMinutes } from '../../shared/vault/actions';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
 import { alertChipModel } from '../aegis/alertText';
@@ -45,7 +46,7 @@ import type {
   Room,
   StockId,
 } from '../../shared/colony';
-import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
+import { BUILD_MINUTES_BY_CELLS, TIER3_MINUTES, UPGRADE_MINUTES } from '../../data/colony/balance';
 import { REPAIR_MINUTES } from '../../data/vault/balance';
 
 export type RowKind = 'title' | 'sub' | 'head' | 'text' | 'dim' | 'kv' | 'bar' | 'warn' | 'card';
@@ -81,17 +82,19 @@ export const resourceName = (id: StockId): string => t(`resource.${id}.name`);
 export const whole = (n: number): number => Math.floor(n + 1e-9);
 
 /** Minutes a construction takes in total, for the progress bar. */
-export function constructionTotal(room: Room): number {
-  if (room.construction?.kind === 'upgrade') return UPGRADE_MINUTES;
-  if (room.construction?.kind === 'repair') return REPAIR_MINUTES;
+export function constructionTotal(room: Room, state?: Pick<ColonyState, 'research'>): number {
+  // the tier only goes up on completion, so a tier 2 room under upgrade is on its way to tier 3 (8 hours)
+  if (room.construction?.kind === 'upgrade')
+    return room.tier >= 2 ? TIER3_MINUTES : UPGRADE_MINUTES;
+  if (room.construction?.kind === 'repair') return state ? repairMinutes(state) : REPAIR_MINUTES;
   return BUILD_MINUTES_BY_CELLS[Math.min(3, Math.max(1, room.cells)) - 1] as number;
 }
 
 /** 0..1 progress of a room's construction, 1 when there is none. */
-export function constructionProgress(room: Room): number {
+export function constructionProgress(room: Room, state?: Pick<ColonyState, 'research'>): number {
   const con = room.construction;
   if (!con) return 1;
-  return Math.min(1, Math.max(0, 1 - con.remaining / constructionTotal(room)));
+  return Math.min(1, Math.max(0, 1 - con.remaining / constructionTotal(room, state)));
 }
 
 export interface TopBarModel {
@@ -172,7 +175,7 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
       kind: 'head',
       text: t(con.kind === 'upgrade' ? 'ui.colony.state_upgrading' : 'ui.colony.state_building'),
     });
-    const progress = constructionProgress(room);
+    const progress = constructionProgress(room, state);
     rows.push({ kind: 'bar', text: '', frac: progress });
     rows.push({
       kind: 'text',

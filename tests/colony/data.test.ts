@@ -109,6 +109,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.research_queue_full': true,
   'colony.error.research_not_queued': true,
   'colony.error.research_locked': true,
+  'colony.error.deck_needs_research': true,
   'colony.error.research_exclusive': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {

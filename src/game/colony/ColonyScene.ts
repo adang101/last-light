@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { dropDeadFx, salvageFxBatch } from './salvageFx';
 import { t } from '../../i18n';
 import { onLocaleChange } from '../../i18n';
 import { devColonyStart, stageBossBattle } from './devStory';
@@ -472,6 +473,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.mapMissionPending = null;
     this.mapHexPending = null;
     this.savedBattles = new Map();
+    this.labFx = new Map();
     this.starting = false;
   }
 
@@ -737,6 +739,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.actors.clear();
     this.cellImages = [];
     this.cellKeys = [];
+    this.labFx.clear(); // its images die with the display list
     // the war table dies with the scene's display list: drop it (a loadEden still awaiting finds `run` moved on)
     this.eden = undefined;
     this.edenLoading = false;
@@ -1065,6 +1068,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!this.ready || !this.layerRooms) return;
     const working = labAtWork(this.state);
     const seen = new Set<string>();
+    dropDeadFx(this.labFx);
     for (const room of this.state.rooms) {
       if (room.type !== 'lab') continue;
       const on = working && !room.construction && room.powered && !isWrecked(room);
@@ -1330,7 +1334,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (const room of this.state.rooms) {
       if (!room.construction) continue;
       const r = roomRect(room);
-      const frac = constructionProgress(room);
+      const frac = constructionProgress(room, this.state);
       g.fillStyle(0x05080d, 0.92).fillRect(r.x + 14, r.y + 6, r.w - 28, 9);
       g.fillStyle(COLORS.amber, 1).fillRect(r.x + 16, r.y + 8, (r.w - 32) * frac, 5);
     }
@@ -1859,11 +1863,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** News of the Aegis (a strike resolved, a hex lost, an interception, the Alert moving): a toast and, for the weighty, its sheet. */
   /** Research, salvage and trust news (M4a): the salvage chip pulses, and the war table pops a pickup over the hex. */
   private onResearchEvents(events: readonly ColonyEvent[]): void {
-    for (const e of events) {
-      if (e.type !== 'salvage_found') continue;
-      this.topBar.pulse('salvage');
-      if (e.hex) this.eden?.popSalvage(e.hex);
-    }
+    const fx = salvageFxBatch(events);
+    if (fx.pulse) this.topBar.pulse('salvage');
+    for (const hex of fx.hexes) this.eden?.popSalvage(hex);
   }
 
   private onAegisEvents(events: readonly ColonyEvent[], before: ColonyState): void {

@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
+import { getReduceMotion } from '../settings';
 import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
@@ -58,18 +59,24 @@ interface Chip {
   y: number;
 }
 
-const CHIP_DEFS: { id: string; w: number }[] = [
+/**
+ * The chips with their width, and the narrower one used on a phone (`cw`, below COMPACT_BELOW): with the salvage chip
+ * the second row would not fit in 390 px, so cryo, salvage, power, colonists and alert shrink (salvage shows only
+ * its amount, colonists a short label) and the bar stays two rows.
+ */
+const CHIP_DEFS: { id: string; w: number; cw?: number }[] = [
   { id: 'rations', w: 94 },
   { id: 'alloys', w: 94 },
   { id: 'data', w: 94 },
-  { id: 'cryo', w: 76 },
-  { id: 'salvage', w: 112 },
-  { id: 'power', w: 84 },
-  { id: 'pop', w: 104 },
-  { id: 'alert', w: 98 },
+  { id: 'cryo', w: 76, cw: 70 },
+  { id: 'salvage', w: 112, cw: 70 },
+  { id: 'power', w: 84, cw: 72 },
+  { id: 'pop', w: 104, cw: 70 },
+  { id: 'alert', w: 98, cw: 80 },
   { id: 'hungry', w: 98 },
   { id: 'sync', w: 84 },
 ];
+const COMPACT_BELOW = 420;
 
 export class TopBar {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
@@ -83,6 +90,8 @@ export class TopBar {
   private alertGlyph?: Phaser.GameObjects.Image;
   private alertTier = 0;
   private salvageIcon?: Phaser.GameObjects.Image;
+  private compact = false;
+  private model?: TopBarModel;
   height = 0;
 
   constructor(
@@ -178,6 +187,7 @@ export class TopBar {
   }
 
   update(m: TopBarModel): void {
+    this.model = m;
     for (const s of m.stock) {
       this.set(s.id, resourceName(s.id), t('ui.colony.stock', { amount: s.amount, cap: s.cap }));
     }
@@ -185,7 +195,7 @@ export class TopBar {
     this.set(
       'salvage',
       t('ui.colony.salvage_short'),
-      t('ui.colony.stock', { amount: sv.amount, cap: sv.cap }),
+      this.compact ? String(sv.amount) : t('ui.colony.stock', { amount: sv.amount, cap: sv.cap }),
     );
     this.chip('salvage').shown = sv.shown;
     this.syncSalvageIcon(sv.iconKey);
@@ -197,7 +207,7 @@ export class TopBar {
     );
     this.set(
       'pop',
-      t('ui.colony.pop'),
+      t(this.compact ? 'ui.colony.pop_short' : 'ui.colony.pop'),
       t('ui.colony.pop_value', { count: m.colonists, beds: m.beds }),
     );
     if (m.alert) {
@@ -271,14 +281,15 @@ export class TopBar {
   pulse(id: string): void {
     const c = this.chips.find((k) => k.id === id);
     if (!c || !c.shown) return;
+    const calm = getReduceMotion();
     const glow = this.scene.add
       .rectangle(c.x + c.w / 2, c.y + CHIP_H / 2, c.w, CHIP_H, COLORS.amber, 0.55)
       .setDepth(HUD_DEPTH + 4);
     this.scene.tweens.add({
       targets: glow,
       alpha: 0,
-      scaleX: 1.18,
-      scaleY: 1.35,
+      scaleX: calm ? 1 : 1.18,
+      scaleY: calm ? 1 : 1.35,
       duration: 360,
       ease: 'Sine.easeOut',
       onComplete: () => glow.destroy(),
@@ -291,6 +302,11 @@ export class TopBar {
     let x = PAD;
     let y = PAD;
     const rowH = CHIP_H;
+    const compact = w < COMPACT_BELOW;
+    if (compact !== this.compact) {
+      this.compact = compact;
+      if (this.model) this.update(this.model);
+    }
     this.backBox.setSize(backW, rowH).setPosition(-backW / 2, -rowH / 2);
     this.backLabel.setPosition(0, 0);
     const hit = this.back.getData('hit') as Phaser.GameObjects.Rectangle;
@@ -303,6 +319,8 @@ export class TopBar {
       c.label.setVisible(c.shown);
       c.value.setVisible(c.shown);
       if (!c.shown) continue;
+      const def = CHIP_DEFS.find((d) => d.id === c.id);
+      c.w = compact ? (def?.cw ?? c.w) : (def?.w ?? c.w);
       if (x + c.w > w - PAD) {
         x = PAD;
         y += rowH + GAP;

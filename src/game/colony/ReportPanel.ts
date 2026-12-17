@@ -218,7 +218,11 @@ export class ReportPanel {
     }
     this.chips = model.produced.map((p) => ({
       icon: this.scene.add
-        .image(0, 0, colonyKeys.tray(p.id))
+        .image(
+          0,
+          0,
+          p.id === 'salvage' ? colonyKeys.stock('salvage', 'bar') : colonyKeys.tray(p.id),
+        )
         .setOrigin(0, 0.5)
         .setDepth(DEPTH + 7),
       amount: makeText(this.scene, FONT_MONO, 13, RESOURCE_COLOR[p.id] ?? COLORS.text, true)

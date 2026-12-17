@@ -132,6 +132,26 @@ describe('a spec becomes a battle', () => {
     );
   });
 
+  it('High trust adds its aim and Will to every soldier; an old spec without bonuses changes nothing', () => {
+    const { spec } = contactSpec('scout', 'none');
+    const plain = buildMissionBattle(spec, NAMES(spec)).units.filter((u) => u.team === 'player');
+    const boosted = buildMissionBattle(
+      { ...spec, bonuses: { aim: 5, will: 10, hackTurns: 2 } },
+      NAMES(spec),
+    ).units.filter((u) => u.team === 'player');
+    expect(boosted.length).toBeGreaterThan(0);
+    boosted.forEach((u, i) => {
+      expect(u.aim).toBe(plain[i]!.aim + 5);
+      expect(u.will).toBe(plain[i]!.will + 10);
+    });
+    const old = { ...spec } as Partial<BattleSpec>;
+    delete old.bonuses;
+    const legacy = buildMissionBattle(old as BattleSpec, NAMES(spec)).units.filter(
+      (u) => u.team === 'player',
+    );
+    expect(legacy.map((u) => u.aim)).toEqual(plain.map((u) => u.aim));
+  });
+
   it('an unavailable enemy fights as the nearest one the battle has, one unit for one', () => {
     for (const id of Object.keys(BATTLE_ENEMY)) {
       expect(

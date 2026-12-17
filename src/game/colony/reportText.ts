@@ -10,6 +10,7 @@ import { placeLabel, settlementName, settlementNameAt } from './placeText';
 import { storyVars } from './storyText';
 import { RESOURCE_IDS, STOCK_IDS } from '../../shared/colony';
 import type {
+  StockId,
   Colonist,
   ColonyState,
   ResourceId,
@@ -335,7 +336,7 @@ export interface ReportModel {
   away: string;
   /** Set when the colony waited at the 7 day cap. */
   capped: string | null;
-  produced: { id: ResourceId; amount: number }[];
+  produced: { id: StockId; amount: number }[];
   eaten: number;
   /** What the shuttle did while away; null when it did not fly. */
   shuttle: ShuttleModel | null;
@@ -350,10 +351,14 @@ export function reportModel(report: ColonyReport, lookup: ReportLookup): ReportM
     capped: report.capped
       ? t('colony.report.capped', { days: Math.round(MAX_OFFLINE_MINUTES / 1440) })
       : null,
-    produced: RESOURCE_IDS.filter((id) => (report.produced[id] ?? 0) > 0).map((id) => ({
-      id,
-      amount: report.produced[id] as number,
-    })),
+    produced: [
+      ...RESOURCE_IDS.filter((id) => (report.produced[id] ?? 0) > 0).map((id) => ({
+        id: id as StockId,
+        amount: report.produced[id] as number,
+      })),
+      // Precursor salvage came in without a tray (Dig Sites, vaults, the turret, mission loot)
+      ...(report.salvage > 0 ? [{ id: 'salvage' as StockId, amount: report.salvage }] : []),
+    ],
     eaten: report.eaten,
     shuttle:
       report.shuttle.runs === 0

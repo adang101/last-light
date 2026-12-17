@@ -1930,6 +1930,12 @@ function hexAt(index, key) {
   const a = parseHexKey(key);
   return a ? index.get(hexKey(a.q, a.r)) : void 0;
 }
+function improveTerms(state, key, def) {
+  const at = parseHexKey(key);
+  const held = at !== null && ownerOf(state.eden, at.q, at.r) !== void 0;
+  const f = held ? { cost: 1, time: 1 } : frontier(state);
+  return { cost: Math.ceil(def.cost * f.cost), minutes: Math.ceil(def.minutes * f.time) };
+}
 
 // src/shared/campaign/hold.ts
 function failHold(s, now, events) {
@@ -5473,12 +5479,10 @@ function improve(s, a) {
   if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
     return fail2("colony.error.eden_no_pop");
   if (settlement.job) return fail2("colony.error.eden_job_busy");
-  const newLand = !owner;
-  const f = newLand ? frontier(s) : { cost: 1, time: 1 };
-  const cost = Math.ceil(def.cost * f.cost);
+  const { cost, minutes } = improveTerms(s, key, def);
   if (s.resources.alloys < cost) return fail2("colony.error.cannot_afford");
   s.resources.alloys -= cost;
-  settlement.job = { hex: key, improvement: def.id, remaining: Math.ceil(def.minutes * f.time) };
+  settlement.job = { hex: key, improvement: def.id, remaining: minutes };
   return ok2;
 }
 function colonistsNamed(s, ids) {
@@ -6250,7 +6254,8 @@ function performResearch(s, a, now) {
     if (refusal) return fail6(refusal);
     const def = getNode(a.nodeId);
     const officer = officerOfTree(def.tree);
-    const rec = recommendedNode(s, officer) === def.id;
+    const busy = s.research.queue.some((q) => getNode(q.id)?.tree === def.tree) || s.research.active.some((a2) => getNode(a2.id)?.tree === def.tree);
+    const rec = !busy && recommendedNode(s, officer) === def.id;
     s.research.queue.push(rec ? { id: def.id, rec: true } : { id: def.id });
     startQueued(s, now, events);
     return { ok: true, events };
@@ -6413,7 +6418,7 @@ function dig(s) {
   if (s.dig) return fail7("colony.error.dig_busy");
   const layer = s.layersOpen + 1;
   if (layer > MAX_LAYERS) return fail7("colony.error.max_layers");
-  if (!deckOpen(s, layer)) return fail7("colony.error.research_locked");
+  if (!deckOpen(s, layer)) return fail7("colony.error.deck_needs_research");
   if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail7("colony.error.cannot_afford");
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
   return done();
@@ -7017,6 +7022,7 @@ function buildColonyReport(before, after, events) {
         break;
       }
       case "mission_returned": {
+        salvage += e2.loot.salvage ?? 0;
         const entry = missionEntries.get(e2.missionId);
         if (entry) {
           entry.loot = { ...e2.loot };

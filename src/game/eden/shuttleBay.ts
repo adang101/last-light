@@ -14,19 +14,25 @@ import { t } from '../../i18n';
 import type { MessageVars } from '../../i18n';
 import type { ColonyState } from '../../shared/colony';
 import type { Row } from '../colony/colonyText';
+import { getNode } from '../../data/research/nodes';
+import { upgradeNode, upgradeUnlocked } from '../../shared/research/upgrades';
 import { spanText } from '../squads/squadText';
 import { edenKeys } from './art';
 import { orderOptions } from './shuttleStrip';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
-/** Why an upgrade cannot be bought at all yet (before Alloys come into it), or null when it can be. */
-export function upgradeLock(id: (typeof SHUTTLE_UPGRADES)[number]['id']): string | null {
+/** Why an upgrade cannot be bought at all yet (before the purse comes into it), or null when it can be. */
+export function upgradeLock(
+  state: ColonyState,
+  id: (typeof SHUTTLE_UPGRADES)[number]['id'],
+): string | null {
   const def = SHUTTLE_UPGRADES.find((u) => u.id === id);
-  if (!def) return null;
-  if (def.unlock === 'research') return t('ui.eden.bay.locked_research');
-  if ((def.salvage ?? 0) > 0) return t('ui.eden.bay.locked_salvage', { salvage: def.salvage });
-  return null;
+  if (!def || def.unlock !== 'research' || upgradeUnlocked(state, id)) return null;
+  const node = upgradeNode(id);
+  return node
+    ? t('ui.eden.bay.locked_node', { node: t(getNode(node)?.nameKey ?? node) })
+    : t('ui.eden.bay.locked_research');
 }
 
 /** A rebuild the player cannot pay says how far short they are ("Need 300 Alloys; you have 120."), not a generic refusal. */
@@ -118,12 +124,16 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
   rows.push({ kind: 'head', text: t('ui.eden.bay.upgrades') });
   for (const u of SHUTTLE_UPGRADES) {
     const owned = shuttle.upgrades.includes(u.id);
-    const lock = owned ? null : upgradeLock(u.id);
+    const lock = owned ? null : upgradeLock(state, u.id);
     const name = t(u.nameKey);
     rows.push({
       kind: 'kv',
       text: name,
-      value: owned ? t('ui.eden.bay.fitted') : t('ui.eden.bay.cost', { cost: u.cost }),
+      value: owned
+        ? t('ui.eden.bay.fitted')
+        : u.salvage
+          ? t('ui.eden.bay.cost_salvage', { cost: u.cost, salvage: u.salvage })
+          : t('ui.eden.bay.cost', { cost: u.cost }),
       art: { key: edenKeys.upgrade(u.id), ...(lock ? { dim: true, lock: true } : {}) },
     });
     rows.push({ kind: 'dim', text: t(u.descKey) });
@@ -135,6 +145,13 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       labelKey: 'ui.eden.bay.buy',
       vars: { name, cost: u.cost },
       ...availability(state, action, minute),
+      ...(u.salvage && Math.floor(state.resources.salvage) < u.salvage
+        ? {
+            enabled: false,
+            reasonKey: 'ui.eden.bay.salvage_short',
+            reasonVars: { salvage: u.salvage, have: Math.floor(state.resources.salvage) },
+          }
+        : {}),
       command: { kind: 'dispatch', action },
     });
   }

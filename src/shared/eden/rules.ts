@@ -26,6 +26,7 @@ import type {
 } from '../colony/types';
 import { hexDistance, hexKey, neighbours, parseHexKey, range } from './hex';
 import type { Axial } from './hex';
+import { frontier } from '../research/effects';
 
 export type HexIndex = ReadonlyMap<string, EdenHex>;
 
@@ -336,4 +337,20 @@ export function revealAll(eden: EdenState, index: HexIndex): void {
 export function hexAt(index: HexIndex, key: unknown): EdenHex | undefined {
   const a = parseHexKey(key);
   return a ? index.get(hexKey(a.q, a.r)) : undefined;
+}
+
+/**
+ * What an improvement costs and how long it takes on a hex (M4a): Open Frontier takes 25% off the cost and 50% off the
+ * time on new land, a hex nobody holds yet (a hex is held only once its job is done, so a running job reads the same).
+ * The rules, the build list and the progress bars all read this one place.
+ */
+export function improveTerms(
+  state: Pick<ColonyState, 'research' | 'eden'>,
+  key: string,
+  def: { cost: number; minutes: number },
+): { cost: number; minutes: number } {
+  const at = parseHexKey(key);
+  const held = at !== null && ownerOf(state.eden, at.q, at.r) !== undefined;
+  const f = held ? { cost: 1, time: 1 } : frontier(state);
+  return { cost: Math.ceil(def.cost * f.cost), minutes: Math.ceil(def.minutes * f.time) };
 }

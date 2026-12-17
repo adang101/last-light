@@ -159,7 +159,7 @@ export interface ColonyReport {
   eaten: number;
   /** Shuttle runs while away (M3b1). */
   shuttle: ShuttleSummary;
-  /** Precursor salvage that came to the ship while away, whatever its source (M4a). */
+  /** Precursor salvage that came to the ship while away, whatever its source: Dig Sites, vaults, the turret and mission loot (M4a). */
   salvage: number;
   /** Average colonist morale before and after (0..100, rounded to whole numbers). */
   moraleBefore: number;
@@ -360,6 +360,7 @@ export function buildColonyReport(
         break;
       }
       case 'mission_returned': {
+        salvage += e.loot.salvage ?? 0; // mission loot reaches the ship's stock without a `salvage_found` event
         const entry = missionEntries.get(e.missionId);
         if (entry) {
           entry.loot = { ...e.loot };

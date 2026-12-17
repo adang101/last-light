@@ -172,7 +172,7 @@ describe('the node sheet', () => {
     expect(armed.actions[0]).toMatchObject({ id: 'confirm', danger: true });
     expect(armed.actions[0]!.vars).toEqual({ other: 'Open Frontier' });
     expect(t(armed.actions[0]!.labelKey, armed.actions[0]!.vars)).toBe(
-      'Tap again: shuts Open Frontier for good',
+      'Tap again: closes Open Frontier while queued, for good once started',
     );
   });
 
