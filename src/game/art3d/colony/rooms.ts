@@ -1,11 +1,12 @@
 /**
- * The eight rooms aboard the *Ember*, tier 1 and 2, any width: a prefab module set in its bay in the hull
- * frame, one lit interior each. Room ids are the save's (`command_bunker` is the Bridge, `mine_shaft` the
+ * The rooms aboard the *Ember*, tiers 1 to 3, any width: a prefab module set in its bay in the hull frame, one
+ * lit interior each. Tier 3 (M4a, bought with Precursor salvage) is the tier 2 room refitted with salvaged
+ * Aegis alloy (the shell's pearl inlay and tier pips, roomKit `refitShell`) plus each room's own refit below. Room ids are the save's (`command_bunker` is the Bridge, `mine_shaft` the
  * Salvage Bay, `storage_depot` the Storage Hold).
  */
 import { ConeGeometry, CylinderGeometry } from 'three';
 import type { RoomTypeId, Tier } from '../../../shared/colony/types';
-import { SHIELD_CAPACITORS } from '../../colony/art';
+import { shieldCapacitors } from '../../colony/art';
 import { mulberry32 } from '../kit/noise';
 import { Mats } from './mats';
 import { paintEden } from './paint';
@@ -24,7 +25,12 @@ import {
   locker,
   makeCtx,
   pallet,
+  pearl,
+  pearlPlate,
+  pendant,
   pipeRun,
+  seam,
+  shard,
   shell,
   steel,
   stool,
@@ -176,7 +182,7 @@ const commandBunker: Builder = (c) => {
   shell(c);
   const mid = W / 2;
   // The forward viewport, flanked by two rows of screens.
-  const vw = tier === 2 ? 3.4 : 3.0;
+  const vw = tier >= 2 ? 3.4 : 3.0;
   viewportWindow(c, mid - vw, mid + vw, 1.0, 2.45);
   for (const sx of [-1, 1])
     for (let r = 0; r < 2; r++)
@@ -236,7 +242,7 @@ const commandBunker: Builder = (c) => {
     keyLight(c, mid + sx * 4.4, -1.6, { color: 0xbfe4ff, r: 0.9, intensity: 14 });
   }
   cables(c, c.x0 + 0.3, c.x1 - 0.3, 2.62);
-  if (tier === 2) {
+  if (tier >= 2) {
     for (const sx of [-1, 1]) serverRack(c, mid + sx * 5.0, 1.75, sx < 0 ? 0xd89a3a : CY);
     P.blob(M.glow(0xb8ecff, 1.4), hx + 0.7, F + 1.0, tz, 0.08, 1, 0);
     P.cone(M.beam(CY, 0.04), hx, F + 0.78, tz, 1.0, 0.9, 20);
@@ -285,7 +291,7 @@ const quarters: Builder = (c) => {
   shell(c);
   const blankets = [0x56604a, 0x4f5660, 0x6a5a48];
   c.slots.forEach((s: Slot, i) => {
-    bunk(c, s.a + 0.95, tier === 2 ? 3 : 2, blankets[i % 3] as number);
+    bunk(c, s.a + 0.95, tier >= 2 ? 3 : 2, blankets[i % 3] as number);
     const lockers = s.w > 3.5 ? 3 : 2;
     for (let k = 0; k < lockers; k++)
       locker(
@@ -300,7 +306,7 @@ const quarters: Builder = (c) => {
     keyLight(c, s.a + 1.2, -1.2, { color: c.lamp, r: 1.3, intensity: 30 });
     if (i === Math.floor(c.n / 2))
       keyLight(c, s.a + 2.6, -1.5, { color: c.lamp, r: 0.8, intensity: 12 });
-    if (tier === 2) {
+    if (tier >= 2) {
       P.span(
         M.textured('weave', 0x5a6446, 0.5),
         s.a + 0.12,
@@ -391,7 +397,7 @@ const messHall: Builder = (c) => {
   keyLight(c, tx, -1.55, { r: 1.4, intensity: 34 });
   keyLight(c, tx + 2.75, -1.55, { r: 1.2, intensity: 30 });
   keyLight(c, x0 + 1.4, -1.7, { r: 1.0, intensity: 24, color: 0xffb36a });
-  if (tier === 2) {
+  if (tier >= 2) {
     table(c, tx - 1.75, zb(0.62) - 0.05, 1.5);
     P.box(steel(M, C.gunDark, 1.2), x1 - 0.6, F, zb(0.5), 0.55, 1.25, 0.5, { r: 0.01 });
     P.box(M.glow(0x9ad8e8, 1.1), x1 - 0.6, F + 0.2, zb(0.5) + 0.26, 0.4, 0.8, 0.01, { r: 0 });
@@ -447,7 +453,7 @@ function core(c: Ctx, cx: number, k: number): void {
     P.tube(M.solid(0x8aa0ac, { metal: 0.7 }), cx + s * 1.8 * k, F, z - 0.2, 0.06, 1.6 * k, 8);
   }
   P.tube(M.textured('hazard', C.hazard, 0.5, { rough: 0.7 }), cx, F, z, 1.05 * k, 0.012, 22);
-  if (tier === 2) {
+  if (tier >= 2) {
     P.tube(M.glow(0xbfe4ff, 3.2), cx, F + 0.95 * k, z, 0.56 * k, 0.04, 12);
     for (const s of [-1, 1]) {
       P.box(steel(M, C.oliveDark, 1.2), cx + s * 0.95 * k, F, z, 0.22, 1.2 * k, 0.4, { r: 0.01 });
@@ -463,7 +469,7 @@ const reactor: Builder = (c) => {
   const mid = W / 2;
   pipeRun(c, x0 + 0.1, x1 - 0.1, 1.0, 0.09);
   pipeRun(c, x0 + 0.1, x1 - 0.1, 1.5, 0.06, 0x8a6a4a);
-  if (tier === 2) pipeRun(c, x0 + 0.1, x1 - 0.1, 1.95, 0.07, 0x7a8a92);
+  if (tier >= 2) pipeRun(c, x0 + 0.1, x1 - 0.1, 1.95, 0.07, 0x7a8a92);
   core(c, mid - (n === 1 ? 0.1 : 0), n === 1 ? 0.85 : 1.05);
   if (n >= 2) {
     const banks = n === 2 ? [mid - 2.6, mid + 2.6] : [mid - 4.3, mid - 2.6, mid + 2.6, mid + 4.3];
@@ -488,7 +494,7 @@ const reactor: Builder = (c) => {
     P.tube(M.solid(C.gunDark), x, 2.05, -D + 0.04, 0.16, 0.05, 10);
     P.box(M.glow(k % 2 ? 0xd89a3a : CY, 1.8), x, 2.05, -D + 0.09, 0.19, 0.02, 0.02, { r: 0 });
   }
-  if (tier === 2) {
+  if (tier >= 2) {
     keyLight(c, x0 + 0.9, -1.2, { color: 0xcfe0ff, r: 0.9, intensity: 14 });
     keyLight(c, x1 - 1.0, -1.2, { color: 0xcfe0ff, r: 0.9, intensity: 14 });
   }
@@ -525,7 +531,7 @@ function rack(c: Ctx, cx: number, shelves: number, seed: number): void {
         1,
         k,
       );
-      if (tier === 2 && (k + s) % 3 === 0)
+      if (tier >= 2 && (k + s) % 3 === 0)
         P.blob(M.solid(0xb8503a), x + 0.07, y + 0.22, z + 0.14, 0.04, 1, 0);
     }
     P.span(
@@ -545,7 +551,7 @@ const hydroponics: Builder = (c) => {
   const { P, M, tier } = c;
   shell(c);
   c.slots.forEach((s, i) => {
-    const sh = tier === 2 ? 4 : 3;
+    const sh = tier >= 2 ? 4 : 3;
     rack(c, s.a + 0.85, sh, i);
     rack(c, s.a + 2.35, sh, i + 2);
     // The central irrigation tank, with pipes to both racks.
@@ -556,7 +562,7 @@ const hydroponics: Builder = (c) => {
     P.tube(steel(M, C.gunDark, 1.2), tx, F, zb(0.5), 0.32, 0.07, 12);
     P.pipeX(M.solid(0x5a9a8a, { metal: 0.5 }), tx - 0.7, F + 1.7, zb(0.5), 0.04, 1.2, 6);
     keyLight(c, s.a + 1.6, -1.2, { color: c.lamp, r: 1.3, intensity: 22 });
-    if (tier === 2) {
+    if (tier >= 2) {
       P.box(steel(M, C.gunDark, 1.2), s.mid, F, -1.2, 0.5, 0.5, 0.4, { r: 0.01 });
       P.box(M.glow(CY, 1.6), s.mid, F + 0.3, -1.0, 0.3, 0.06, 0.01, { r: 0 });
     }
@@ -592,7 +598,7 @@ function scrapPile(c: Ctx, cx: number, y0: number, z: number, s: number, seed: n
 }
 
 /** The wreckage pit (an open floor hatch with scrap in it) and the salvage claw on a gantry over it. */
-function claw(c: Ctx, cx: number, big: boolean): void {
+function claw(c: Ctx, cx: number, big: boolean, salvage = false): void {
   const { P, M } = c;
   const z = zb(0.9) + 0.05;
   const hw = big ? 0.7 : 0.55;
@@ -655,25 +661,28 @@ function claw(c: Ctx, cx: number, big: boolean): void {
       r: 0.006,
     });
   }
-  P.box(
-    M.textured('scrap', 0x7a5a44, 0.8, { rough: 0.8, metal: 0.3 }),
-    kx,
-    hy - 0.62,
-    kz,
-    0.62,
-    0.42,
-    0.08,
-    {
-      ry: 0.5,
-      rz: 0.25,
-      r: 0,
-    },
-  );
+  // Tier 3 lifts Precursor salvage: a pearl shell fragment with its seam, not a torn hull plate.
+  if (salvage) shard(c, kx, hy - 0.62, kz, 0.3, 1);
+  else
+    P.box(
+      M.textured('scrap', 0x7a5a44, 0.8, { rough: 0.8, metal: 0.3 }),
+      kx,
+      hy - 0.62,
+      kz,
+      0.62,
+      0.42,
+      0.08,
+      {
+        ry: 0.5,
+        rz: 0.25,
+        r: 0,
+      },
+    );
   P.box(M.glow(0xe0a030, 2.4), cx - 0.1, top - 0.2, z - 0.2, 0.1, 0.06, 0.02, { r: 0 });
 }
 
 /** A cutting table with a plate on it and an articulated plasma cutter throwing sparks. */
-function cutter(c: Ctx, cx: number): void {
+function cutter(c: Ctx, cx: number, salvage = false): void {
   const { P, M } = c;
   const z = zb(0.6) + 0.05;
   const legM = M.solid(C.gunDark, { metal: 0.5 });
@@ -682,7 +691,7 @@ function cutter(c: Ctx, cx: number): void {
     P.box(M.solid(0x1c2024), cx - 0.5 + k * 0.2, F + 0.7, z, 0.04, 0.02, 0.56, { r: 0 });
   for (const sx of [-1, 1]) P.box(legM, cx + sx * 0.52, F, z, 0.08, 0.62, 0.5, { r: 0.004 });
   P.box(
-    M.textured('scrap', 0x8a8478, 0.8, { rough: 0.7, metal: 0.5 }),
+    salvage ? pearl(M) : M.textured('scrap', 0x8a8478, 0.8, { rough: 0.7, metal: 0.5 }),
     cx - 0.05,
     F + 0.72,
     z,
@@ -694,6 +703,7 @@ function cutter(c: Ctx, cx: number): void {
       r: 0,
     },
   );
+  if (salvage) P.box(seam(M, 2.0), cx - 0.05, F + 0.765, z, 0.7, 0.006, 0.02, { ry: 0.12, r: 0 });
   // The arm: a base on the table's right end, two segments, a torch head with an orange glow.
   const ax = cx + 0.55;
   const arm = M.solid(0xc8cfd4, { metal: 0.3, rough: 0.45 });
@@ -765,7 +775,8 @@ const mineShaft: Builder = (c) => {
     );
   }
   const s0 = c.slots[0] as Slot;
-  claw(c, s0.a + (n === 1 ? 0.85 : 1.2), n >= 2);
+  const salvage = tier >= 3;
+  claw(c, s0.a + (n === 1 ? 0.85 : 1.2), n >= 2, salvage);
   keyLight(c, s0.a + 1.1, -1.45, {
     color: 0xffe0b0,
     r: 1.3,
@@ -773,22 +784,22 @@ const mineShaft: Builder = (c) => {
     aim: [s0.a + 1.1, F + 0.8, -2.0],
   });
   if (n === 1) {
-    cutter(c, x1 - 0.75);
+    cutter(c, x1 - 0.75, salvage);
   } else {
     const s1 = c.slots[1] as Slot;
-    cutter(c, s1.a + 1.0);
+    cutter(c, s1.a + 1.0, salvage);
     hopper(c, s1.b - 0.7, true);
     keyLight(c, s1.a + 1.0, -1.4, { color: 0xfff0d0, r: 1.0, intensity: 24 });
     if (n >= 3) {
       const s2 = c.slots[2] as Slot;
-      claw(c, s2.a + 1.2, true);
+      claw(c, s2.a + 1.2, true, salvage);
       hopper(c, s2.b - 0.7, false);
       keyLight(c, s2.a + 1.4, -1.45, { color: 0xffe0b0, r: 1.2, intensity: 30 });
     }
   }
   board(c, x1 - 0.9, 1.75, 0.8, 0.5);
   cageLamp(c, x1 - 1.0, 2.35, -D, 0xfff0d0, 3.0);
-  if (tier === 2) {
+  if (tier >= 2) {
     cageLamp(c, W / 2, 2.35, -D, 0xfff0d0, 3.0);
     scrapPile(c, x0 + 0.5, F, -1.75, 0.6, 59);
   }
@@ -873,7 +884,7 @@ const lab: Builder = (c) => {
     });
   });
   cageLamp(c, x0 + 0.5, 2.3, -D, c.lamp, 2.2);
-  if (tier === 2) {
+  if (tier >= 2) {
     c.slots.forEach((s) => {
       P.tube(M.glass(0xaadcec, 0.3), s.a + 0.7, F, -1.95, 0.25, 0.9, 10);
       P.tube(M.glow(CY, 1.2), s.a + 0.7, F + 0.06, -1.95, 0.19, 0.65, 8);
@@ -915,12 +926,13 @@ const storageDepot: Builder = (c) => {
   });
   board(c, x0 + 2.45, 2.0, 0.9, 0.35, CY);
   keyLight(c, x0 + 1.3, -1.35, { color: 0xffe8c0, r: 1.2, intensity: 32 });
-  if (tier === 2) {
+  if (tier >= 2) {
     P.span(steel(M, C.gunDark, 1.2), x0 + 0.1, x1 - 0.1, 2.52, 2.62, -1.7, -1.5, 0.005);
     P.box(M.solid(C.hazard), x0 + 1.9, 2.36, -1.6, 0.3, 0.16, 0.25, { r: 0.01 });
     P.tube(M.solid(0x20262c), x0 + 1.9, 1.85, -1.6, 0.018, 0.55, 4);
     P.box(M.solid(C.hazard), x0 + 1.9, 1.75, -1.6, 0.16, 0.1, 0.12, { r: 0 });
-    crate(c, x1 - 0.85, F, zb(0.5), 0.46, 0x9aa6b0, 0.2);
+    if (tier >= 3) salvageCage(c, x1 - 0.8, zb(0.55));
+    else crate(c, x1 - 0.85, F, zb(0.5), 0.46, 0x9aa6b0, 0.2);
   }
 };
 
@@ -991,29 +1003,32 @@ const medbay: Builder = (c) => {
   shell(c);
   const rail = M.solid(C.gunLight, { metal: 0.6 });
   c.slots.forEach((s) => {
-    const beds = tier === 2 ? [0.95, 2.75] : [1.6];
-    const len = tier === 2 ? 1.5 : 1.7;
+    // Tier 3 treats 3 patients a cell: two shorter beds and an upright regeneration pod (MEDBAY_BED).
+    const beds = tier >= 3 ? [0.68, 1.92] : tier >= 2 ? [0.95, 2.75] : [1.6];
+    const len = tier >= 3 ? 1.1 : tier >= 2 ? 1.5 : 1.7;
     for (const off of beds) {
       bed(c, s.a + off, len);
       keyLight(c, s.a + off, -1.5, { color: c.lamp, r: 0.9, intensity: 22 });
     }
     // A curtain rail along the cell with the curtain drawn back to one end.
     P.span(rail, s.a + 0.15, s.b - 0.15, 2.45, 2.48, -1.35, -1.32, 0);
-    const cx0 = tier === 2 ? s.a + 1.75 : s.b - 0.75;
-    for (let k = 0; k < 4; k++)
-      P.box(
-        M.textured('weave', 0xa8bcae, 0.4, { rough: 0.95 }),
-        cx0 + k * 0.1,
-        1.2,
-        -1.34,
-        0.1,
-        1.25,
-        0.05,
-        {
-          rz: (k % 2 ? 1 : -1) * 0.03,
-          r: 0.02,
-        },
-      );
+    const cx0 = tier >= 2 ? s.a + 1.75 : s.b - 0.75;
+    if (tier >= 3) regenPod(c, s.a + 2.82);
+    else
+      for (let k = 0; k < 4; k++)
+        P.box(
+          M.textured('weave', 0xa8bcae, 0.4, { rough: 0.95 }),
+          cx0 + k * 0.1,
+          1.2,
+          -1.34,
+          0.1,
+          1.25,
+          0.05,
+          {
+            rz: (k % 2 ? 1 : -1) * 0.03,
+            r: 0.02,
+          },
+        );
     if (tier === 1) {
       // The medical cabinet: white steel doors with the green cross, a supply shelf above.
       const kx = s.b - 0.45;
@@ -1053,7 +1068,7 @@ const medbay: Builder = (c) => {
   P.span(M.glow(MED, 1.8), wx - 0.14, wx + 0.14, 1.92, 1.98, -D + 0.04, -D + 0.05, 0);
   P.span(M.glow(MED, 1.8), wx - 0.03, wx + 0.03, 1.81, 2.09, -D + 0.04, -D + 0.05, 0);
   cables(c, x0 + 0.3, x1 - 0.3, 2.62);
-  if (tier === 2) {
+  if (tier >= 2) {
     // A surgical lamp on an arm over the first bed and an instrument cart.
     const s0 = c.slots[0] as Slot;
     const lx = s0.a + 0.95;
@@ -1119,7 +1134,7 @@ const shieldArray: Builder = (c) => {
   P.tube(M.textured('hazard', C.hazard, 0.5, { rough: 0.7 }), mid, F, z, 0.95, 0.012, 24);
   P.tube(M.glow(CY, 3.6), mid, F + 0.32, z, 0.14, 1.65, 10);
   P.cone(M.beam(CY, 0.05), mid, F + 0.3, z, 0.7, 2.3, 18);
-  const rings = tier === 2 ? 4 : 3;
+  const rings = tier >= 3 ? 5 : tier >= 2 ? 4 : 3;
   for (let k = 0; k < rings; k++) {
     const y = F + 0.5 + k * (1.3 / rings);
     const r = 0.62 - k * 0.09;
@@ -1136,15 +1151,16 @@ const shieldArray: Builder = (c) => {
   P.tube(M.glow(0xe8fbff, 3.2), mid, F + 1.96, z, 0.2, 0.04, 12);
   keyLight(c, mid, -1.55, { color: 0xcfe8ff, r: 1.2, intensity: 34, aim: [mid, F + 0.9, z] });
   // The capacitors (dark here; the charge overlay lights them).
-  for (const p of SHIELD_CAPACITORS) capacitor(c, p.x);
+  for (const p of shieldCapacitors(tier)) capacitor(c, p.x);
   // The field console between them, with the coverage plot.
   console_(c, mid + 1.55, -1.95, 0.85, CY, 0.4);
   console_(c, mid - 1.55, -1.95, 0.85, CY, 0.2);
   board(c, mid - 1.55, 1.7, 0.9, 0.5, CY);
   board(c, mid + 1.55, 1.7, 0.9, 0.5);
   cables(c, x0 + 0.3, x1 - 0.3, 2.62);
-  if (tier === 2) {
-    for (const s of [-1, 1]) {
+  if (tier >= 2) {
+    // (tier 3's reserve capacitor stands where the right breaker would)
+    for (const s of tier >= 3 ? [-1] : [-1, 1]) {
       P.box(steel(M, C.oliveDark, 1.2), mid + s * 2.6, F, zb(0.4), 0.3, 1.4, 0.36, { r: 0.01 });
       P.box(M.glow(CY, 2.0), mid + s * 2.6, F + 1.1, zb(0.4) + 0.19, 0.16, 0.05, 0.01, { r: 0 });
     }
@@ -1219,12 +1235,312 @@ const sensorSuite: Builder = (c) => {
   serverRack(c, x0 + 0.4, 1.9, CY);
   keyLight(c, sx, -1.6, { color: c.lamp, r: 1.1, intensity: 26, aim: [sx, sy, -D] });
   cables(c, x0 + 0.3, x1 - 0.3, 2.62);
-  if (tier === 2) {
+  if (tier >= 2) {
     // A plotting board of the Ember's passes over the Vigils, with two amber tracks.
     board(c, x0 + 0.65, 2.2, 0.8, 0.5, CY);
     P.span(M.glow(0xd89a3a, 1.8), x0 + 0.33, x0 + 0.97, 2.5, 2.52, -D + 0.08, -D + 0.09, 0);
     P.span(M.glow(0xd89a3a, 1.8), x0 + 0.33, x0 + 0.97, 2.36, 2.38, -D + 0.08, -D + 0.09, 0);
   }
+};
+
+// ---------------------------------------------------------------------------------------------
+// Tier 3 refits (M4a): what each room gains on top of its tier 2 kit. The theme is salvage: pearl Aegis alloy
+// with a thin teal seam worked into human kit, never a whole alien room.
+// ---------------------------------------------------------------------------------------------
+/** The Medbay's regeneration pod: an upright glass capsule on a plinth, a pale green fill and a face window. */
+function regenPod(c: Ctx, x: number): void {
+  const { P, M } = c;
+  const z = zb(0.6);
+  P.tube(steel(M, C.gunDark, 1.2), x, F, z, 0.3, 0.16, 14);
+  P.tube(pearl(M), x, F + 0.16, z, 0.28, 0.06, 14);
+  P.tube(M.glass(0xbfe8d4, 0.3), x, F + 0.22, z, 0.25, 1.25, 16);
+  P.tube(M.glow(0x9fe0b8, 0.8), x, F + 0.26, z, 0.19, 1.15, 12);
+  // The patient's silhouette and the face window.
+  P.blob(M.solid(0x3a4a44, { rough: 0.9 }), x, F + 0.8, z, 0.13, 3.2, 1);
+  P.box(M.glow(0xeafff2, 1.6), x, F + 1.2, z + 0.25, 0.2, 0.1, 0.01, { r: 0.02 });
+  P.tube(steel(M, C.gunDark, 1.2), x, F + 1.47, z, 0.3, 0.14, 14, 0.22);
+  P.tube(seam(M, 1.6), x, F + 1.45, z, 0.29, 0.02, 14);
+  for (const a of [0.6, 2.5, 4.2])
+    P.box(
+      steel(M, C.gun, 1.2, { metal: 0.6 }),
+      x + Math.cos(a) * 0.26,
+      F + 0.22,
+      z + Math.sin(a) * 0.26,
+      0.03,
+      1.25,
+      0.03,
+      { r: 0 },
+    );
+  P.box(M.glow(0x3fe07c, 2.0), x, F + 0.08, z + 0.3, 0.16, 0.03, 0.01, { r: 0 });
+}
+
+/** The Storage Hold's salvage cage: a locked mesh cage of sorted Precursor shards, lit from inside. */
+function salvageCage(c: Ctx, x: number, z: number): void {
+  const { P, M } = c;
+  const w = 0.62;
+  const h = 1.0;
+  const d = 0.5;
+  P.box(steel(M, C.gunDark, 1.2), x, F, z, w + 0.06, 0.08, d + 0.06, { r: 0.01 });
+  P.tube(M.glow(0x2fe0cc, 0.6), x, F + 0.08, z, 0.22, 0.01, 12);
+  shard(c, x - 0.12, F + 0.22, z, 0.16, 0);
+  shard(c, x + 0.13, F + 0.18, z + 0.05, 0.13, 2);
+  shard(c, x, F + 0.55, z - 0.05, 0.14, 3);
+  const bar = M.solid(C.gunLight, { metal: 0.6 });
+  for (let k = 0; k <= 6; k++) {
+    const bx = x - w / 2 + (k * w) / 6;
+    P.box(bar, bx, F + 0.08, z + d / 2, 0.02, h, 0.02, { r: 0 });
+  }
+  for (const y of [0.5, 1.0])
+    P.box(bar, x, F + 0.06 + y * (h - 0.02), z + d / 2, w, 0.03, 0.03, { r: 0 });
+  P.box(steel(M, C.gun, 1.2), x, F + 0.08 + h, z, w + 0.06, 0.07, d + 0.06, { r: 0.01 });
+  P.box(M.solid(C.hazard), x + w / 2 - 0.08, F + 0.6, z + d / 2 + 0.02, 0.08, 0.12, 0.02, { r: 0 });
+  keyLight(c, x, z + 0.4, { color: 0xbff4ec, r: 0.5, intensity: 6, aim: [x, F + 0.4, z] });
+}
+
+const quartersRefit: Builder = (c) => {
+  const { P, M } = c;
+  const curtain = M.textured('weave', 0x5c5242, 0.5, { rough: 0.95 });
+  c.slots.forEach((s) => {
+    const bx = s.a + 0.95;
+    // Privacy curtains drawn back at each bunk's foot, a warm reading lamp at each berth's head.
+    P.box(curtain, bx + 0.74, F + 0.15, zb(0.8) + 0.43, 0.14, 1.95, 0.05, { r: 0.02 });
+    P.box(curtain, bx + 0.6, F + 0.15, zb(0.8) + 0.45, 0.08, 1.95, 0.04, { rz: 0.03, r: 0.02 });
+    for (let l = 0; l < 3; l++) {
+      const y = F + 0.22 + l * 0.6 + 0.38;
+      P.box(M.solid(C.gunDark, { metal: 0.5 }), bx - 0.62, y, zb(0.8) - 0.3, 0.1, 0.06, 0.08, {
+        r: 0.004,
+      });
+      P.box(M.glow(0xffb866, 2.6), bx - 0.62, y - 0.01, zb(0.8) - 0.26, 0.07, 0.02, 0.03, { r: 0 });
+    }
+    // A pearl-trimmed family screen over the lockers and a plant from Hydroponics on top of them.
+    pearlPlate(c, s.a + 1.95, s.a + 3.05, 2.42, 2.56);
+    P.tube(M.solid(0x6a4c38, { rough: 0.8 }), s.a + 2.2, F + 1.2, zb(0.42), 0.09, 0.14, 8, 0.11);
+    P.blob(M.solid(0x5f9a50, { rough: 0.9 }), s.a + 2.2, F + 1.43, zb(0.42), 0.15, 1.1, 1, 0.4);
+    // A rug on the deck plates.
+    P.span(
+      M.textured('weave', 0x4a3a32, 0.4, { rough: 0.95 }),
+      s.a + 0.25,
+      s.a + 1.75,
+      F,
+      F + 0.008,
+      -1.7,
+      -0.9,
+      0,
+    );
+  });
+};
+
+const messHallRefit: Builder = (c) => {
+  const { P, M, x0, x1 } = c;
+  const cw = 3.3;
+  const cx = x0 + 0.25 + cw / 2;
+  const z = zb(0.6);
+  // Heat lamps and steam over the serving line.
+  for (let k = 0; k < 4; k++) {
+    const x = cx - cw / 2 + 0.45 + k * 0.78;
+    P.box(M.glow(0xffa860, 2.4), x, 1.56, zb(0.5) + 0.1, 0.3, 0.03, 0.12, { r: 0 });
+    P.cone(M.beam(0xffe8d0, 0.05), x, F + 1.02, z, 0.16, 0.5, 8);
+  }
+  // A hot drinks urn bank against the back wall at the far end, pearl-capped.
+  const ux = x1 - 1.45;
+  for (let k = 0; k < 2; k++) {
+    P.tube(
+      steel(M, 0xa4adb4, 1.2, { metal: 0.7 }),
+      ux + k * 0.42,
+      F + 0.85,
+      zb(0.4),
+      0.17,
+      0.55,
+      12,
+    );
+    P.tube(pearl(M), ux + k * 0.42, F + 1.4, zb(0.4), 0.17, 0.08, 12, 0.08);
+    P.box(M.glow(0xd89a3a, 2.0), ux + k * 0.42, F + 1.05, zb(0.4) + 0.18, 0.06, 0.04, 0.01, {
+      r: 0,
+    });
+  }
+  P.box(steel(M, C.gunDark, 1.2), ux + 0.21, F, zb(0.4), 1.0, 0.85, 0.45, { r: 0.01 });
+  // Pendants over the tables.
+  const tx = x0 + cw + 0.9 + 1.5;
+  for (const x of [tx - 1.75, tx, tx + 2.75]) pendant(c, x, zb(0.62) - 0.05, 2.45);
+  pearlPlate(c, x1 - 0.55 - 4.1, x1 - 0.55 - 2.7, 2.25, 2.37);
+};
+
+const reactorRefit: Builder = (c) => {
+  const { P, M, W, n, x0, x1 } = c;
+  const mid = W / 2;
+  const cx = mid - (n === 1 ? 0.1 : 0);
+  const k = n === 1 ? 0.85 : 1.05;
+  const z = -1.95;
+  // A Precursor containment collar round the core: two pearl bands with teal seams, and a brighter heart.
+  for (const y of [0.62, 1.32]) {
+    P.tube(pearl(M), cx, F + 0.33 + y * k, z, 0.62 * k, 0.12, 22);
+    P.tube(seam(M, 2.2), cx, F + 0.38 + y * k, z, 0.63 * k, 0.025, 22);
+  }
+  P.tube(M.glow(0xf0fbff, 6.0), cx, F + 0.6 * k, z, 0.1 * k, 1.0 * k, 8);
+  // Heat-exchanger fins on the back wall at both ends.
+  for (const ex of [x0 + 0.45, x1 - 0.45])
+    for (let f = 0; f < 6; f++)
+      P.box(
+        steel(M, 0x7a8890, 1.2, { metal: 0.7 }),
+        ex - 0.25 + f * 0.1,
+        1.4,
+        -D + 0.12,
+        0.03,
+        0.9,
+        0.2,
+        { r: 0 },
+      );
+  pearlPlate(c, mid - 1.4, mid + 1.4, 2.62, 2.72);
+};
+
+const hydroponicsRefit: Builder = (c) => {
+  const { P, M } = c;
+  const leaf = [0x4f8a48, 0x6a9e4a, 0x3f7a46];
+  const fruit = [0xd8b040, 0xb8503a, 0xe0c060];
+  c.slots.forEach((s, i) => {
+    // A vine trellis over the racks with fruit, and misting heads on the bar.
+    const y = 2.72;
+    P.span(
+      steel(M, C.gun, 1.2, { metal: 0.6 }),
+      s.a + 0.15,
+      s.a + 3.05,
+      y,
+      y + 0.05,
+      zb(0.7) - 0.05,
+      zb(0.7) + 0.05,
+      0.004,
+    );
+    for (let k = 0; k < 9; k++) {
+      const x = s.a + 0.25 + k * 0.34;
+      P.blob(
+        M.solid(leaf[(k + i) % 3] as number, { rough: 0.9 }),
+        x,
+        y - 0.12 - (k % 2) * 0.08,
+        zb(0.7) + 0.08,
+        0.13,
+        1.2,
+        0,
+        k,
+      );
+      if (k % 3 === 1)
+        P.blob(
+          M.solid(fruit[(k + i) % 3] as number, { rough: 0.6 }),
+          x + 0.06,
+          y - 0.3,
+          zb(0.7) + 0.15,
+          0.05,
+          1.2,
+          0,
+        );
+    }
+    for (const x of [s.a + 0.85, s.a + 2.35]) {
+      P.tube(M.solid(C.gunLight, { metal: 0.6 }), x, y - 0.1, zb(0.7) + 0.1, 0.03, 0.1, 6);
+      P.cone(M.beam(0xd8f4ff, 0.06), x, y - 0.55, zb(0.7) + 0.1, 0.22, 0.45, 10);
+    }
+    // The nutrient tank runs on a salvaged pearl dosing collar.
+    const tx = s.w > 3.5 ? s.b - 0.4 : s.b - 0.15;
+    P.tube(pearl(M), tx, F + 1.25, zb(0.5), 0.33, 0.1, 14);
+    P.tube(seam(M, 1.6), tx, F + 1.29, zb(0.5), 0.335, 0.02, 14);
+  });
+};
+
+const mineShaftRefit: Builder = (c) => {
+  const { P, M, n, x1 } = c;
+  // A glass containment case of sorted shards on the back wall by the tool board.
+  const wx = x1 - 1.95;
+  P.span(steel(M, C.gunDark, 1.2), wx - 0.4, wx + 0.4, 1.55, 2.25, -D, -D + 0.24, 0.01);
+  P.span(M.glass(0xbfe0e8, 0.25), wx - 0.36, wx + 0.36, 1.59, 2.21, -D + 0.24, -D + 0.26, 0);
+  P.span(M.glow(0x2fe0cc, 0.5), wx - 0.34, wx + 0.34, 1.6, 1.62, -D + 0.05, -D + 0.22, 0);
+  shard(c, wx - 0.16, 1.75, -D + 0.13, 0.11, 0);
+  shard(c, wx + 0.14, 1.78, -D + 0.13, 0.1, 2);
+  shard(c, wx, 2.02, -D + 0.13, 0.09, 1);
+  if (n >= 2) {
+    const s1 = c.slots[1] as Slot;
+    shard(c, s1.b - 0.7, F + 0.86, -1.8, 0.16, 2);
+  }
+};
+
+const labRefit: Builder = (c) => {
+  const { P, M, n } = c;
+  // The research board over each sample chamber: the four trees' bars (Doctrine, Life Sciences, Precursor,
+  // Signals), and an artifact under study in a field cradle where no scanner bed stands.
+  const trees = [0xd8b25a, 0x6fd39a, 0xe0823a, 0x8fe3ff];
+  c.slots.forEach((s, i) => {
+    const bx = s.b - 1.25;
+    P.span(M.solid(C.gunDark), bx - 0.05, bx + 0.85, 2.3, 2.75, -D, -D + 0.07, 0.005);
+    trees.forEach((col, k) =>
+      P.span(
+        M.glow(col, 1.1),
+        bx + 0.04 + k * 0.2,
+        bx + 0.18 + k * 0.2,
+        2.36,
+        2.42 + ((k * 3 + i) % 4) * 0.07,
+        -D + 0.07,
+        -D + 0.09,
+        0,
+      ),
+    );
+    if (n === 1 || i % 2 === 1) {
+      const ax = s.mid - 0.35;
+      const az = -1.95;
+      P.tube(steel(M, C.gunDark, 1.2), ax, F, az, 0.34, 0.42, 14, 0.28);
+      P.tube(pearl(M), ax, F + 0.42, az, 0.3, 0.05, 14);
+      P.tube(seam(M, 2.4), ax, F + 0.47, az, 0.24, 0.015, 16);
+      P.cone(M.beam(0x2fe0cc, 0.05), ax, F + 0.47, az, 0.3, 0.8, 14);
+      shard(c, ax, F + 0.95, az, 0.15, 3);
+      P.tube(M.glow(0x9ae8f0, 1.6), ax, F + 0.94, az, 0.3, 0.012, 18);
+    }
+  });
+};
+
+const storageRefit: Builder = (c) => {
+  const { x0 } = c;
+  pearlPlate(c, x0 + 1.95, x0 + 2.95, 2.45, 2.55);
+};
+
+const medbayRefit: Builder = (c) => {
+  const { x0 } = c;
+  pearlPlate(c, x0 + 0.1, x0 + 0.6, 2.25, 2.33);
+};
+
+const shieldArrayRefit: Builder = (c) => {
+  const { P, M, W } = c;
+  const mid = W / 2;
+  const z = -1.95;
+  // A pearl emitter crown on the collimator and a seam round the base.
+  P.tube(pearl(M), mid, F + 1.92, z, 0.5, 0.1, 22, 0.42);
+  P.tube(seam(M, 2.4), mid, F + 1.95, z, 0.51, 0.025, 22);
+  P.tube(seam(M, 1.4), mid, F + 0.3, z, 0.86, 0.02, 24);
+};
+
+const sensorSuiteRefit: Builder = (c) => {
+  const { P, M, W } = c;
+  const mid = W / 2;
+  // A salvaged Aegis lens on the array mast and a holo ring over the plot scope.
+  const mx = mid + 1.25;
+  P.b.add(pearl(M), new CylinderGeometry(0.3, 0.3, 0.08, 24), {
+    p: [mx, F + 2.25, -2.12],
+    r: [Math.PI / 2, 0, 0],
+  });
+  P.b.add(seam(M, 2.6), new CylinderGeometry(0.13, 0.13, 0.02, 20), {
+    p: [mx, F + 2.25, -2.07],
+    r: [Math.PI / 2, 0, 0],
+  });
+  P.tube(M.glow(0x9fe8ff, 1.6), mid - 0.3, 2.62, -2.0, 0.55, 0.012, 24);
+  P.cone(M.beam(CY, 0.04), mid - 0.3, 1.0, -2.0, 0.55, 1.62, 18);
+};
+
+const REFITS: Partial<Record<RoomTypeId, Builder>> = {
+  quarters: quartersRefit,
+  mess_hall: messHallRefit,
+  reactor: reactorRefit,
+  hydroponics: hydroponicsRefit,
+  mine_shaft: mineShaftRefit,
+  lab: labRefit,
+  storage_depot: storageRefit,
+  medbay: medbayRefit,
+  shield_array: shieldArrayRefit,
+  sensor_suite: sensorSuiteRefit,
 };
 
 const BUILDERS: Record<RoomTypeId, Builder> = {
@@ -1243,18 +1559,18 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */
 export function buildRoom(M: Mats, P: Parts, type: RoomTypeId, tier: Tier, n: number): Spot[] {
-  const t: 1 | 2 = tier >= 2 ? 2 : 1;
   const c = makeCtx(
     P,
     M,
     n,
-    t,
+    tier,
     ROOM_ACCENT[type],
     ROOM_LAMP[type],
     mulberry32(type.length * 131 + n * 17 + tier),
     type === 'command_bunker',
   );
   BUILDERS[type](c);
+  if (tier >= 3) REFITS[type]?.(c);
   void stool;
   void ConeGeometry;
   return c.spots;

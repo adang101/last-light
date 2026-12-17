@@ -13,7 +13,15 @@
  * grid starts at GRID_X0 = LIFT_W, and SIDE_MARGIN_R of sealed hull closes the right edge. The lift is
  * scenery only: it takes no cell and the rules never see it.
  */
-import type { IncidentKind, ResourceId, RoomTypeId, Tier } from '../../shared/colony/types';
+import type {
+  IncidentKind,
+  ResourceId,
+  RoomDef,
+  RoomTypeId,
+  StockId,
+  Tier,
+} from '../../shared/colony/types';
+import { STOCK_IDS } from '../../shared/colony/types';
 
 /** One cell of the cutaway in screen pixels at zoom 1. */
 export const CELL_W = 176;
@@ -85,39 +93,63 @@ export const SURGE_FRAMES = 3;
 export const LANCE_W = CELL_W;
 export const LANCE_H = 2 * CELL_H + SLAB_H;
 export const LANCE_FRAMES = 4;
-/** Shield Array charge states (bible: Defensive rooms; data SHIELD_CHARGES): 0 empty .. 2 full. */
-export const SHIELD_CHARGE_STATES = [0, 1, 2] as const;
+/**
+ * Shield Array charge states (bible: Defensive rooms; data SHIELD_CHARGES): 0 empty .. 3 full. A tier 1 array holds
+ * 1, tier 2 holds 2 and tier 3 (M4a) holds 3: draw `shieldCharge(min(charges, shieldCapacitors(tier).length))`.
+ */
+export const SHIELD_CHARGE_STATES = [0, 1, 2, 3] as const;
 export type ShieldCharge = (typeof SHIELD_CHARGE_STATES)[number];
 /**
- * Where the Shield Array's two charge capacitors stand inside its (two-cell) room texture, in nominal px from
- * the texture's top-left: the 3D room puts its capacitors there and `shieldCharge` lights them.
+ * Where the Shield Array's charge capacitors stand inside its (two-cell) room texture, in nominal px from the
+ * texture's top-left: the 3D room puts its capacitors there and `shieldCharge` lights them, in this order. The
+ * first two stand either side of the projector at every tier; the third (tier 3 only, the reserve capacitor
+ * the Shield Capacitors node adds) stands at the far left, beyond the first.
  */
 export const SHIELD_CAPACITORS: readonly { x: number; y: number }[] = [
   { x: 74, y: 96 },
   { x: 2 * CELL_W - 74, y: 96 },
+  { x: 34, y: 96 },
 ];
+/** The capacitors a Shield Array of this tier has (two below tier 3, three at tier 3). */
+export const shieldCapacitors = (tier: Tier): readonly { x: number; y: number }[] =>
+  SHIELD_CAPACITORS.slice(0, tier >= 3 ? 3 : 2);
 /**
- * The Medbay's beds (bible: the Medbay treats 1 patient per cell at tier 1, 2 at tier 2): one bed per cell at
- * tier 1, two at tier 2. Returns, in patient order, where the injured badge goes over each bed's pillow, in
- * nominal px from the room texture's top-left (the 3D room and the placeholder put their beds there).
+ * The Medbay's beds (data MEDBAY_CAPACITY_PER_CELL: 1 / 2 / 3 patients per cell by tier): one bed per cell at
+ * tier 1, two at tier 2, and at tier 3 two shorter beds and an upright regeneration pod. Returns, in patient
+ * order, where the injured badge goes over each bed's pillow (the pod's face window), in nominal px from the
+ * room texture's top-left (the 3D room and the placeholder put their beds there).
  */
 export function medbayBeds(cells: number, tier: Tier): { x: number; y: number }[] {
   const inner = cells * CELL_W - 2 * MEDBAY_BED.inset;
   const out: { x: number; y: number }[] = [];
   for (let i = 0; i < cells; i++) {
     const a = MEDBAY_BED.inset + (i * inner) / cells;
+    if (tier >= 3) {
+      for (const off of MEDBAY_BED.tier3)
+        out.push({ x: Math.round(a + off - MEDBAY_BED.pillow3), y: MEDBAY_BED.badgeY });
+      out.push({ x: Math.round(a + MEDBAY_BED.pod), y: MEDBAY_BED.podBadgeY });
+      continue;
+    }
     for (const off of tier >= 2 ? MEDBAY_BED.tier2 : MEDBAY_BED.tier1)
       out.push({ x: Math.round(a + off - MEDBAY_BED.pillow), y: MEDBAY_BED.badgeY });
   }
   return out;
 }
-/** Bed layout shared by the Medbay art: bed centres from each cell slot's start (px), the pillow end, the badge row. */
+/**
+ * Bed layout shared by the Medbay art: bed centres from each cell slot's start (px), the pillow end, the badge
+ * row; at tier 3 two shorter beds (`tier3`, pillow `pillow3` from the centre) and the regeneration pod's centre
+ * (`pod`) with its face window at `podBadgeY`.
+ */
 export const MEDBAY_BED = {
   inset: 24,
   tier1: [77] as readonly number[],
   tier2: [51, 123] as readonly number[],
+  tier3: [33, 85] as readonly number[],
   pillow: 22,
+  pillow3: 17,
+  pod: 128,
   badgeY: 70,
+  podBadgeY: 64,
 } as const;
 
 /**
@@ -160,6 +192,36 @@ export const VIGIL_W = 260;
 export const VIGIL_H = 120;
 export const VIGIL_FRAMES = 3;
 
+// --- tier 3 rooms, research and salvage (M4a) ------------------------------------------------------------
+/**
+ * The tiers a room type has art for: every room has tiers 1 to 3 (tier 3 behind research, M4a) except the fixed
+ * rooms (the Bridge), which are upgraded on their sheets and stop at tier 2 until M4b.
+ */
+export const roomArtTiers = (def: Pick<RoomDef, 'fixed'>): readonly Tier[] =>
+  def.fixed ? [1, 2] : [1, 2, 3];
+
+/**
+ * Stock icons, one per stocked resource including Precursor salvage (`STOCK_IDS`), in the tray icons' family
+ * (the same objects: a ration pack, ingots, a data chip, a cryo vial, a salvage shard), in two sizes: `bar` for
+ * the top bar's chips (STOCK_ICON.bar px square) and `inline` for text rows and costs (STOCK_ICON.inline px).
+ * Draw at the nominal size; they carry their own outline, no backing.
+ */
+export const STOCK_ICON = { bar: 28, inline: 16 } as const;
+export type StockIconSize = keyof typeof STOCK_ICON;
+export const STOCK_ICON_SIZES: readonly StockIconSize[] = ['bar', 'inline'];
+
+/**
+ * The Lab at work (research running, M4a): a holographic overlay sized like the Lab room (cells 1..3), drawn
+ * over the room texture like `shieldCharge`. Each cell's sample chamber glows and a slowly turning holo of
+ * research rings floats over the bench at LAB_HOLO. Two frames (`LAB_ACTIVE_FRAMES`): alternate every ~600 ms.
+ * Show it while the Lab is crewed and a node is running.
+ */
+export const LAB_ACTIVE_FRAMES = 2;
+/** Where each cell's research holo floats (nominal px from a Lab texture's top-left), one per cell. */
+export function labHolos(cells: number): { x: number; y: number }[] {
+  return Array.from({ length: cells }, (_, i) => ({ x: Math.round(i * CELL_W + 62), y: 74 }));
+}
+
 /** Texture keys. Rooms: one per type, tier and width (1..3 cells; fixed-width rooms only their own). */
 export const colonyKeys = {
   room: (type: RoomTypeId, tier: Tier, cells: number) => `colony.room.${type}.${tier}.${cells}`,
@@ -194,6 +256,10 @@ export const colonyKeys = {
   colonist: (variant: number) => `colony.colonist.${variant}`,
   /** Small icon floating above a room whose tray holds something. */
   tray: (resource: ResourceId) => `colony.tray.${resource}`,
+  /** A stock icon (M4a): every stocked resource, salvage included, at STOCK_ICON[size] px square. */
+  stock: (id: StockId, size: StockIconSize) => `colony.stock.${id}.${size}`,
+  /** The Lab's research-running overlay (M4a), sized like a Lab of `cells` cells, frame 0..LAB_ACTIVE_FRAMES-1. */
+  labActive: (cells: number, frame: number) => `colony.lab.active.${cells}.${frame}`,
   // Vault incidents (M3e).
   /** FX frame of a fire (flames along the floor, smoke under the ceiling, a hot glow), 0..FIRE_FRAMES-1. */
   fire: (frame: number) => `colony.fx.fire.${frame}`,
@@ -210,7 +276,10 @@ export const colonyKeys = {
   wrecked: (cells: number) => `colony.wrecked.${cells}`,
   /** Repair scaffolding over a Wrecked room being repaired, sized like the room (cells 1..3). */
   repair: (cells: number) => `colony.repair.${cells}`,
-  /** The Shield Array's charge lights (0..2), sized like the two-cell room; draw over the room texture. */
+  /**
+   * The Shield Array's charge lights (0..3), sized like the two-cell room; draw over the room texture. States 0..2
+   * light the two capacitors every tier has; state 3 also lights tier 3's reserve capacitor (SHIELD_CAPACITORS).
+   */
   shieldCharge: (charge: ShieldCharge) => `colony.shield.charge.${charge}`,
   /** The incident warning marker, frame 0..WARN_FRAMES-1 (lit, dim). */
   warning: (frame: number) => `colony.marker.warning.${frame}`,
@@ -241,6 +310,41 @@ export function incidentTextures(): { key: string; w: number; h: number }[] {
   add(colonyKeys.injured, INJ, INJ);
   for (const k of INCIDENT_ICONS) add(colonyKeys.incident(k), ICON_INC, ICON_INC);
   for (let i = 0; i < VIGIL_FRAMES; i++) add(colonyKeys.vigil(i), VIGIL_W, VIGIL_H);
+  return out;
+}
+
+/**
+ * The M4a overlays and icons painted in 2D (both art sources use the same painters, ./researchArt): the
+ * Lab's research overlay for every Lab width, in bake order. The stock icons are listed by `stockTextures`.
+ */
+export function labActiveTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  for (let n = 1; n <= 3; n++)
+    for (let f = 0; f < LAB_ACTIVE_FRAMES; f++)
+      out.push({ key: colonyKeys.labActive(n, f), w: n * CELL_W + 2 * ROOM_PAD_X, h: ROOM_H });
+  return out;
+}
+
+export interface StockTexture {
+  key: string;
+  w: number;
+  h: number;
+  id: StockId;
+  size: StockIconSize;
+}
+
+/** Every stock icon of the contract with its nominal size. */
+export function stockTextures(): StockTexture[] {
+  const out: StockTexture[] = [];
+  for (const id of STOCK_IDS)
+    for (const size of STOCK_ICON_SIZES)
+      out.push({
+        key: colonyKeys.stock(id, size),
+        w: STOCK_ICON[size],
+        h: STOCK_ICON[size],
+        id,
+        size,
+      });
   return out;
 }
 
