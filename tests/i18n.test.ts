@@ -79,6 +79,7 @@ describe('i18n', () => {
   it('every english message compiles as ICU', () => {
     const VARS = {
       count: 1,
+      sent: 1,
       enemies: 1,
       weapons: 1,
       turn: 1,
@@ -147,6 +148,11 @@ describe('i18n', () => {
       crewed: 1,
       built: 1,
       free: 1,
+      rate: 1,
+      risk: 1,
+      text: 'Text',
+      detail: 'Detail',
+      done: 1,
       s: 1,
       // colony view
       cap: 1,
@@ -207,6 +213,9 @@ describe('i18n', () => {
       per: 2,
       pressure: 3,
       radius: 3,
+      tierName: 'Watchful',
+      countdown: 'Shuttle in 1 h',
+      manifest: 'Down 1, up 1',
       force: 30,
       units: 9,
       span: '1 h 23 min',
@@ -217,6 +226,10 @@ describe('i18n', () => {
       parts: 'base 10, vigil +5',
       // mission battles
       pct: 50,
+      arrived: 20,
+      waves: 2,
+      elapsed: 30,
+      attempts: 1,
       id: '1',
       kills: 1,
     };

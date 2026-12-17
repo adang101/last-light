@@ -128,3 +128,47 @@ export { REPORT_MIN_MINUTES, buildColonyReport, shouldReport } from './report';
 export type { ColonyReport, ReportEntry } from './report';
 export { SLOT_COUNT, listSlots, parseColonyRequest, summarizeRow } from './slots';
 export type { ColonyRequest, DeleteResponse, ListResponse, SlotSummary, StoredRow } from './slots';
+export {
+  VAULT_ACTION_TYPES,
+  activateVigil,
+  answerPerMinute,
+  bridgeBonus,
+  canRepair,
+  incidentView,
+  integrityOf,
+  isWrecked,
+  lanceChance,
+  medbayStatus,
+  repairCost,
+  roomIncidentView,
+  sensorLead,
+  shieldCapacity,
+  silenceVigil,
+  strikePrologue,
+  unlockRoom,
+} from '../vault';
+export type { IncidentView, MedbayStatus, RoomIncidentView, VaultAction } from '../vault';
+export {
+  CAMPAIGN_ACTION_TYPES,
+  campaignView,
+  canHoldRearguard,
+  killableImprovement,
+  holdView,
+  isCampaignAction,
+  isUnlocked,
+  objectives,
+  openSiteAt,
+  pendingEvent,
+  storySites,
+  wakeView,
+} from '../campaign';
+export type {
+  CampaignAction,
+  CampaignView,
+  EventChoiceView,
+  HoldView,
+  ObjectiveView,
+  PendingEventView,
+  StorySiteView,
+  WakeView,
+} from '../campaign';

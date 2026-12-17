@@ -27,7 +27,10 @@ export type RoomTypeId =
   | 'hydroponics'
   | 'mine_shaft'
   | 'lab'
-  | 'storage_depot';
+  | 'storage_depot'
+  | 'medbay'
+  | 'shield_array'
+  | 'sensor_suite';
 
 export type Tier = 1 | 2;
 
@@ -42,6 +45,8 @@ export interface RoomDef {
   skill?: SkillId;
   /** Workers per cell (bible: 2); 0 for Quarters and Storage Depot. */
   workersPerCell: number;
+  /** A fixed number of crew places whatever the size (the Bridge: 2 Command posts); wins over `workersPerCell`. */
+  crewSlots?: number;
   minCells: number;
   maxCells: number;
   /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this). */
@@ -60,6 +65,8 @@ export interface RoomDef {
   shutdownOrder?: number;
   /** Placed at the start and cannot be built, moved, upgraded or demolished (Command Bunker). */
   fixed?: boolean;
+  /** Cannot be built until `vault.unlocks` holds this id (the campaign opens it; M3e). Absent: open from the start. */
+  gate?: string;
 }
 
 export interface TraitDef {
@@ -94,6 +101,8 @@ export interface Colonist {
   injuredUntil?: number;
   /** Present once enlisted (M3c): the soldier's service record, kept when they stand down. */
   soldier?: SoldierRecord;
+  /** A named, unique character of the story (M3e: `hale`). Absent for the ordinary crew. */
+  named?: string;
 }
 
 /** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
@@ -116,6 +125,8 @@ export interface SoldierRecord {
    * until relieved. Absent or null: aboard.
    */
   stationedAt?: string | null;
+  /** The minute a stationed soldier reaches their post and starts to count toward its garrison. Absent: there. */
+  arrivesAt?: number;
 }
 
 export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
@@ -184,6 +195,8 @@ export interface Mission {
    */
   pendingResult?: BattleResult;
   result?: MissionResult;
+  /** The story site this mission fights for (M3e): a campaign story mission. Absent for an ordinary mission. */
+  story?: string;
 }
 
 /** One soldier's result of a hand-played battle (bible: "write the result back"). */
@@ -204,7 +217,8 @@ export interface BattleResult {
 }
 
 export interface Construction {
-  kind: 'build' | 'upgrade';
+  /** `repair` (M3e): the work of bringing a Wrecked room back; the room stays offline until it is done. */
+  kind: 'build' | 'upgrade' | 'repair';
   /** Whole minutes of work left at normal speed (a fast builder removes 1.5 per minute). */
   remaining: number;
   builderId: string;
@@ -225,6 +239,12 @@ export interface Room {
   construction?: Construction;
   /** Set by the simulation each step: false when shut down by a power shortage. */
   powered: boolean;
+  /** 0 to 100 (vault incidents, M3e); absent means 100. At 0 the room is Wrecked. */
+  integrity?: number;
+  /** Offline because of an incident or because it is Wrecked: kept by the vault step, never set by hand. */
+  down?: boolean;
+  /** The minute the room was last overclocked (absent: never). */
+  overclockedAt?: number;
 }
 
 export interface DigJob {
@@ -380,14 +400,21 @@ export interface Attack {
   landAt: number;
   /** What the player chose; 'none' resolves as Auto when the force lands. */
   choice: 'none' | 'defend';
-  /** The soldiers fighting a hand-played defense (the settlement's garrison when it landed). */
+  /**
+   * The defenders: named when the warning begins (at most a squad, healthy first, then the strongest, each defending
+   * one strike at a time) and locked to the attack (their `missionId` is its id) from contact until it is over.
+   */
   soldierIds: string[];
+  /** The garrison's strength when the warning began: what Auto and the strip's odds use. Absent in older saves. */
+  garrison?: number;
   /** Units in the force, fixed at contact (a hand-played result cannot claim more kills). */
   garrisonSize: number;
   battleSeed: number;
   contactAt: number | null;
   openedAt: number | null;
   pendingResult?: BattleResult;
+  /** A story attack (M3e): `first_light` (chapter 1's drone pack), `hold` or `hold_final` (Hold the Landfall). */
+  story?: string;
 }
 
 export interface AegisState {
@@ -418,6 +445,167 @@ export interface EdenState {
   shuttle: ShuttleState;
 }
 
+/** `unstarted`: a new colony before the story begins; `story`: the Act I campaign; `sandbox`: a colony that predates it. */
+export type CampaignMode = 'unstarted' | 'story' | 'sandbox';
+/** Where Act I is: the opening strikes, a chapter (1 to 4), Hold the Landfall, the Kel-Vas fight, or done. */
+export type CampaignPhase = 'prologue' | 'chapter' | 'hold' | 'boss' | 'complete';
+export type WakeChoice = 'needed' | 'volunteers';
+export type HoldSacrifice = 'rearguard' | 'kill_zone' | 'overclock';
+
+/** An Act I event waiting for an answer (it waits for the player: nothing is lost by being away). */
+export interface PendingEvent {
+  id: string;
+  /** The minute it appeared. */
+  since: number;
+}
+
+export interface CampaignEvents {
+  /** Event ids already shown. */
+  seen: string[];
+  pending: PendingEvent | null;
+  /** The minute the next event is due (seeded). */
+  nextAt: number;
+}
+
+/** The story wake: sleepers thaw in batches while the ship has beds for them. */
+export interface WakeState {
+  choice: WakeChoice;
+  /** Sleepers still to wake, and the minute the next batch can thaw. */
+  remaining: number;
+  nextAt: number;
+  /** Colonists who have woken so far. */
+  arrived: number;
+}
+
+/** Hold the Landfall (bible: Act I set-piece): a timed defense of the Landfall Base that only a sacrifice wins. */
+export interface HoldState {
+  /** `ready`: waiting for the player to call the night; `running`: counting online minutes; `won`. */
+  status: 'ready' | 'running' | 'won';
+  /** The base's hex. */
+  hex: string;
+  /** Online minutes of the night so far (the clock pauses while the player is away). */
+  elapsed: number;
+  /** Waves launched so far (3 in all; the last is the surge). */
+  waves: number;
+  /** The sacrifice committed, with the minute and what it cost (a soldier id or a hex key). */
+  sacrifice: { kind: HoldSacrifice; minute: number; target: string } | null;
+  /** Extra garrison strength the sacrifice buys on the base's hex. */
+  bonus: number;
+  /** Times the base fell during the night and the night had to be started again. */
+  attempts: number;
+}
+
+/** The Act I campaign (M3e part 2): the story's state, derived goals aside. Pure data; the rules are in shared/campaign. */
+export interface CampaignState {
+  mode: CampaignMode;
+  act: number;
+  /** 0 the prologue, 1 to 4 the chapters, 5 the finale (Hold the Landfall, then Kel-Vas). */
+  chapter: number;
+  phase: CampaignPhase;
+  startedAt: number;
+  chapterStartedAt: number;
+  /** Objective ids reached in the current chapter (latched: they stay done). */
+  done: string[];
+  /** Story facts that happened (`prologue_done`, `lost_reactor`, `hale_joined`, `act_1_complete`, ...). */
+  flags: string[];
+  /** Irreversible choices: `saved` (the room the crew held), `wake`. */
+  choices: Record<string, string>;
+  /** Where the story sites are on Eden (site id to hex key), fixed when the story begins. */
+  sites: Record<string, string>;
+  /** Story missions and story attacks won. */
+  won: string[];
+  /** Story attacks in flight (attack id to its tag): their results move the story when they resolve. */
+  attacks: Record<string, string>;
+  /** What the story has opened (`missions`, `research`, `briefings`, `walls`, `turret_nests`). */
+  unlocks: string[];
+  /** Officer and Wren trust counters moved by event choices. */
+  trust: Record<string, number>;
+  events: CampaignEvents;
+  wake?: WakeState;
+  hold?: HoldState;
+  /** Set when Act I ends: the act-complete flag. Act II is out of scope: the screens show "to be continued". */
+  completedAt: number | null;
+}
+
+export type IncidentKind = 'fire' | 'breach' | 'surge' | 'boarding' | 'lamprey' | 'probe';
+/** What started an incident. `prologue` is the opening lance strike (see `shared/vault/prologue.ts`). */
+export type IncidentSource = 'overclock' | 'lance' | 'spread' | 'surge' | 'prologue';
+
+/** A crew member sent to answer the incidents in a room, and the room they left (null: they were idle). */
+export interface Responder {
+  id: string;
+  /** The room whose incidents they answer. */
+  roomId: string;
+  from: string | null;
+  /** Sent by the Bridge while the player was away. */
+  auto: boolean;
+}
+
+/**
+ * A vault incident (bible: "Ship defense: vault incidents"): something happening in one room that the crew in it
+ * answer, a point of `strength` at a time. A room holds its normal crew and up to `MAX_RESPONDERS` responders.
+ */
+export interface Incident {
+  id: string;
+  kind: IncidentKind;
+  roomId: string;
+  source: IncidentSource;
+  /** What is left to beat; the incident is over at 0. */
+  strength: number;
+  /** The strength it started with (for the room sheet's bar). */
+  max: number;
+  startedAt: number;
+  /** A fire has already spread once (one neighbour per fire). */
+  spread?: boolean;
+  /** The crew hold it: no integrity loss and no spread (the prologue's saved room). */
+  contained?: boolean;
+  /** Hold the Landfall's red-lined Reactor: nobody can put it out until the night is over. */
+  redline?: boolean;
+}
+
+/** An Aegis Vigil overhead (bible: "Incident sources overhead"). */
+export interface Vigil {
+  id: string;
+  /** False once its Uplink is captured: it no longer passes over. */
+  active: boolean;
+  /** The next pass (period index of `PASS_MINUTES`) not yet scheduled. */
+  nextPass: number;
+}
+
+/** A lance on its way: the marker and countdown on the struck room (the Sensor Suite's warning). */
+export interface PendingStrike {
+  id: string;
+  vigilId: string;
+  roomId: string;
+  /** The minute the warning began and the minute the lance lands. */
+  warnAt: number;
+  strikeAt: number;
+}
+
+/** The prologue's three simultaneous lance strikes: one room can be reached in time (M3e). */
+export interface PrologueState {
+  /** Struck rooms, in the order the campaign lists them (the first is saved when the player does not choose). */
+  roomIds: string[];
+  startedAt: number;
+  /** The room the crew were sent to; null until the player (or the Bridge) chooses. */
+  saved: string | null;
+}
+
+export interface VaultState {
+  incidents: Incident[];
+  /** Crew away from their jobs answering incidents (up to `MAX_RESPONDERS` per room). */
+  responders: Responder[];
+  pending: PendingStrike[];
+  vigils: Vigil[];
+  /** Shield Array charges held, and the staffed minutes towards the next one. */
+  shield: { charges: number; progress: number };
+  /** Counter for incident and strike ids. */
+  nextId: number;
+  /** Room (and other) unlocks the campaign has opened (`RoomDef.gate`). */
+  unlocks: string[];
+  prologue?: PrologueState;
+}
+
 export interface ColonyState {
   version: number;
   /** Seed for the colonist generator and any later rolls. */
@@ -444,6 +632,10 @@ export interface ColonyState {
   intel: Record<string, number>;
   /** The Aegis Alert, the counterattack schedule and the attacks under way (M3d). */
   aegis: AegisState;
+  /** Incidents, Vigils overhead, the Shield Array's charges and unlocks (M3e). */
+  vault: VaultState;
+  /** The Act I campaign (M3e part 2). */
+  campaign: CampaignState;
 }
 
 export interface PowerStatus {
@@ -495,7 +687,25 @@ export type ColonyAction =
   | { type: 'relieve'; soldierIds: string[] }
   | { type: 'respond'; attackId: string; response: 'defend' | 'auto' | 'leave' }
   | { type: 'runOrder'; order: RunOrder }
-  | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId };
+  | { type: 'upgradeShuttle'; upgrade: ShuttleUpgradeId }
+  /** `salvage`: the slow rebuild (100 Alloys, 12 hours), open only while Alloys are under the full price. */
+  | { type: 'rebuildShuttle'; salvage?: boolean }
+  /** Send idle or working crew to answer the incident in a room (M3e). */
+  | { type: 'sendCrew'; roomId: string; colonistIds: string[] }
+  /** Repair a Wrecked room: a quarter of its tier 1 cost in Alloys and 30 minutes of one crew member's work. */
+  | { type: 'repairRoom'; roomId: string; builderId?: string }
+  /** Finish a room's cycle at once, at the risk of an incident. */
+  | { type: 'overclock'; roomId: string }
+  /** Begin the Act I story on a new colony: the prologue strikes at once (M3e). */
+  | { type: 'beginStory' }
+  /** Answer the waiting story event with one of its choices. */
+  | { type: 'answerEvent'; eventId: string; choice: number }
+  /** The irreversible wake choice of chapter 4: the 50 you need or the 50 who volunteered. */
+  | { type: 'chooseWake'; choice: WakeChoice }
+  /** Call the night: Hold the Landfall begins. */
+  | { type: 'startHold' }
+  /** Commit the sacrifice Hold the Landfall asks for: `target` is a soldier id (rearguard) or a hex key (kill zone). */
+  | { type: 'holdSacrifice'; kind: HoldSacrifice; target?: string };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -618,7 +828,73 @@ export type ColonyEvent =
       dead: string[];
     }
   | { type: 'shuttle_grounded'; minute: number }
-  | { type: 'shuttle_rebuilt'; minute: number; readyAt: number };
+  | { type: 'shuttle_rebuilt'; minute: number; readyAt: number }
+  /** A vault incident began (M3e). */
+  | {
+      type: 'incident_started';
+      minute: number;
+      incidentId: string;
+      kind: IncidentKind;
+      roomId: string;
+      source: IncidentSource;
+    }
+  /** An incident ended: beaten, or (`wrecked`) burnt out with the room. `answered` counts the crew in the room then. */
+  | {
+      type: 'incident_resolved';
+      minute: number;
+      incidentId: string;
+      kind: IncidentKind;
+      roomId: string;
+      answered: number;
+      wrecked: boolean;
+    }
+  /** A fire spread into the neighbouring room. */
+  | { type: 'incident_spread'; minute: number; fromRoomId: string; roomId: string }
+  /** A surge left alone became a fire. */
+  | { type: 'surge_to_fire'; minute: number; roomId: string }
+  /** The Bridge (or the player) sent crew to an incident. */
+  | {
+      type: 'crew_sent';
+      minute: number;
+      incidentId: string;
+      roomId: string;
+      colonistIds: string[];
+      auto: boolean;
+    }
+  /** A Vigil lance reached the ship: `blocked` when a Shield Array charge took it. */
+  | { type: 'lance_hit'; minute: number; roomId: string; blocked: boolean; vigilId: string }
+  /** A lance is inbound on a room (the Sensor Suite's warning). */
+  | { type: 'lance_warning'; minute: number; roomId: string; strikeAt: number }
+  /** A room fell to 0 integrity. */
+  | { type: 'room_wrecked'; minute: number; roomId: string }
+  | { type: 'room_repaired'; minute: number; roomId: string }
+  | { type: 'crew_injured'; minute: number; colonistId: string; roomId: string; until: number }
+  | { type: 'crew_healed'; minute: number; colonistId: string }
+  /** The story moved (M3e part 2): `what` names it, `id` is the chapter, site, event, wake or sacrifice it is about. */
+  | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number };
+
+export type StoryEventKind =
+  | 'begun'
+  | 'prologue_done'
+  | 'chapter_started'
+  | 'chapter_done'
+  | 'objective_done'
+  | 'story_won'
+  | 'event_started'
+  | 'event_answered'
+  | 'hale_joined'
+  | 'pod_rescued'
+  | 'wake_chosen'
+  | 'wake_arrived'
+  | 'hold_ready'
+  | 'hold_started'
+  | 'hold_wave'
+  | 'hold_sacrifice'
+  | 'hold_won'
+  | 'hold_failed'
+  | 'boss_open'
+  | 'act_complete'
+  | 'hale_wounded';
 
 export type ColonyErrorKey =
   | 'colony.error.unknown_room'
@@ -630,6 +906,7 @@ export type ColonyErrorKey =
   | 'colony.error.builder_busy'
   | 'colony.error.room_full'
   | 'colony.error.room_busy'
+  | 'colony.error.room_wrecked'
   | 'colony.error.not_empty'
   | 'colony.error.fixed'
   | 'colony.error.max_tier'
@@ -680,13 +957,38 @@ export type ColonyErrorKey =
   | 'colony.error.aegis_unknown_attack'
   | 'colony.error.aegis_not_warning'
   | 'colony.error.aegis_no_garrison'
+  | 'colony.error.station_strike'
+  | 'colony.error.shuttle_not_grounded'
+  | 'colony.error.shuttle_salvage_rich'
   | 'colony.error.station_bad_soldier'
   | 'colony.error.shuttle_bad_order'
   | 'colony.error.shuttle_upgrade_owned'
   | 'colony.error.shuttle_upgrade_locked'
   | 'colony.error.shuttle_unknown_upgrade'
   | 'colony.error.eden_not_border'
-  | 'colony.error.injured';
+  | 'colony.error.injured'
+  | 'colony.error.room_locked'
+  | 'colony.error.no_incident'
+  | 'colony.error.incident_full'
+  | 'colony.error.bad_responder'
+  | 'colony.error.not_wrecked'
+  | 'colony.error.responding'
+  | 'colony.error.prologue_cut_off'
+  | 'colony.error.overclock_cooldown'
+  | 'colony.error.overclock_nothing'
+  | 'colony.error.story_started'
+  | 'colony.error.story_not_started'
+  | 'colony.error.story_no_event'
+  | 'colony.error.story_bad_choice'
+  | 'colony.error.story_wake_not_ready'
+  | 'colony.error.story_wake_chosen'
+  | 'colony.error.story_hold_not_ready'
+  | 'colony.error.story_hold_running'
+  | 'colony.error.story_sacrifice_done'
+  | 'colony.error.story_bad_sacrifice'
+  | 'colony.error.story_sacrifice_early'
+  | 'colony.error.story_locked'
+  | 'colony.error.story_hale_stays';
 
 export interface ColonyResult {
   ok: boolean;

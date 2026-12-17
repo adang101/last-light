@@ -10,6 +10,14 @@ import {
   COLONIST_H,
   COLONIST_VARIANTS,
   COLONIST_W,
+  BREACH_FRAMES,
+  FIRE_FRAMES,
+  INCIDENT_ICONS,
+  LANCE_FRAMES,
+  SHIELD_CHARGE_STATES,
+  SURGE_FRAMES,
+  VIGIL_FRAMES,
+  WARN_FRAMES,
   LIFT_CAR_H,
   LIFT_CAR_W,
   LIFT_HEAD_H,
@@ -44,6 +52,17 @@ function contractKeys(): string[] {
   keys.push(colonyKeys.liftShaft, colonyKeys.liftPit, colonyKeys.liftCar, colonyKeys.liftHead);
   for (const r of RESOURCE_IDS) keys.push(colonyKeys.tray(r));
   for (let v = 0; v < COLONIST_VARIANTS; v++) keys.push(colonyKeys.colonist(v));
+  // Vault incidents (M3e).
+  for (let f = 0; f < FIRE_FRAMES; f++) keys.push(colonyKeys.fire(f));
+  for (let f = 0; f < BREACH_FRAMES; f++) keys.push(colonyKeys.breach(f));
+  for (let f = 0; f < SURGE_FRAMES; f++) keys.push(colonyKeys.surge(f));
+  for (let f = 0; f < LANCE_FRAMES; f++) keys.push(colonyKeys.lance(f));
+  for (const cells of [1, 2, 3]) keys.push(colonyKeys.wrecked(cells), colonyKeys.repair(cells));
+  for (const c of SHIELD_CHARGE_STATES) keys.push(colonyKeys.shieldCharge(c));
+  for (let f = 0; f < WARN_FRAMES; f++) keys.push(colonyKeys.warning(f));
+  keys.push(colonyKeys.responders, colonyKeys.injured);
+  for (const k of INCIDENT_ICONS) keys.push(colonyKeys.incident(k));
+  for (let f = 0; f < VIGIL_FRAMES; f++) keys.push(colonyKeys.vigil(f));
   return keys;
 }
 
@@ -53,7 +72,8 @@ function recordingContext() {
   const target: Record<string, unknown> = {};
   const ctx: CanvasRenderingContext2D = new Proxy(target, {
     get(t, prop: string) {
-      if (prop === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient')
+        return () => ({ addColorStop: () => undefined });
       if (prop in t) return t[prop];
       return () => {
         calls++;

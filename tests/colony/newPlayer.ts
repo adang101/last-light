@@ -32,8 +32,18 @@ export const NEW_PLAYER_OFFSETS = [0, 5 * 60, 11 * 60 + 30];
 /** The idle player's sessions: 08:00, 13:00, 20:00 when the first one is at 08:00. */
 export const IDLE_PLAYER_OFFSETS = [0, 5 * 60, 12 * 60];
 
+/** The Act I player (M3e) never picks a builder who lives on Eden or has enlisted; the older gates keep their rule. */
+export const builderRules = { strict: false };
+
 function freeBuilder(s: ColonyState) {
-  return s.colonists.find((c) => c.roomId === null && !c.building && !c.locked && !isStriking(c));
+  return s.colonists.find(
+    (c) =>
+      c.roomId === null &&
+      !c.building &&
+      !c.locked &&
+      !isStriking(c) &&
+      (!builderRules.strict || (c.settlementId === null && !c.soldier?.active)),
+  );
 }
 
 function freeSpot(s: ColonyState, cells: number): { layer: number; x: number } | null {

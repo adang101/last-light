@@ -3,7 +3,7 @@
  * simulated state. Inputs are never mutated. On failure `ok` is false, `error` names the reason, and `state`
  * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
  */
-import { getRoomDef, ROOMS } from '../../data/colony/rooms';
+import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
 import {
   BUILD_MINUTES_BY_CELLS,
   DEMOLISH_REFUND,
@@ -18,6 +18,9 @@ import { isEdenAction, performEden } from '../eden/actions';
 import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegis/actions';
 import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
+import { isCampaignAction, performCampaign } from '../campaign/actions';
+import { isVaultAction, performVault } from '../vault/actions';
+import { isWrecked } from '../vault/rooms';
 import { isStriking, storageCap, trayResource } from './core';
 import { autoAssignColonists } from './autoassign';
 import { simulate } from './sim';
@@ -89,7 +92,9 @@ function checkBuilder(s: ColonyState, builderId: string): Colonist | ColonyError
   if (!b) return 'colony.error.unknown_colonist';
   const away = unavailable(s, b);
   if (away) return away;
-  if (b.building || isStriking(b)) return 'colony.error.builder_busy';
+  if (b.building || isStriking(b) || s.vault.responders.some((r) => r.id === b.id)) {
+    return 'colony.error.builder_busy';
+  }
   return b;
 }
 
@@ -103,6 +108,9 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
   const def = ROOMS.find((r) => r.id === a.roomType);
   if (!def) return fail('colony.error.unknown_room');
   if (def.fixed) return fail('colony.error.fixed');
+  if (def.gate !== undefined && !s.vault.unlocks.includes(def.gate)) {
+    return fail('colony.error.room_locked');
+  }
   if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
   if (!Number.isInteger(a.cells) || a.cells < def.minCells || a.cells > def.maxCells) {
     return fail('colony.error.bad_cells');
@@ -144,6 +152,7 @@ function upgrade(s: ColonyState, a: Extract<ColonyAction, { type: 'upgrade' }>):
   if (def.fixed) return fail('colony.error.fixed');
   if (room.tier >= 2) return fail('colony.error.max_tier');
   if (room.construction) return fail('colony.error.room_busy');
+  if (isWrecked(room)) return fail('colony.error.room_wrecked');
   const builder = checkBuilder(s, a.builderId);
   if (typeof builder === 'string') return fail(builder);
   if (!pay(s, upgradeCost(def, room.cells))) return fail('colony.error.cannot_afford');
@@ -201,6 +210,7 @@ function assign(s: ColonyState, a: Extract<ColonyAction, { type: 'assign' }>): O
   const away = unavailable(s, colonist);
   if (away) return fail(away);
   if (colonist.building) return fail('colony.error.builder_busy');
+  if (s.vault.responders.some((r) => r.id === colonist.id)) return fail('colony.error.responding');
   if (a.roomId === null) {
     colonist.roomId = null;
     return done();
@@ -209,9 +219,9 @@ function assign(s: ColonyState, a: Extract<ColonyAction, { type: 'assign' }>): O
   if (!room) return fail('colony.error.unknown_room');
   const def = getRoomDef(room.type);
   if (room.construction) return fail('colony.error.room_busy');
-  if (def.workersPerCell <= 0) return fail('colony.error.no_workers');
+  if (!takesCrew(def)) return fail('colony.error.no_workers');
   if (colonist.roomId === room.id) return done();
-  if (workersIn(s, room.id).length >= def.workersPerCell * room.cells) {
+  if (workersIn(s, room.id).length >= slotsOf(def, room.cells)) {
     return fail('colony.error.room_full');
   }
   colonist.roomId = room.id;
@@ -270,7 +280,7 @@ function collectAll(s: ColonyState, minute: number): Outcome {
 function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
   if (isEdenAction(action)) {
     const r = performEden(s, action);
-    return 'error' in r ? fail(r.error) : done();
+    return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);
@@ -285,6 +295,14 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
       action.type === 'openBattle'
         ? openDefense(s, action.missionId)
         : reportDefense(s, action.missionId, action.result);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isCampaignAction(action)) {
+    const r = performCampaign(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isVaultAction(action)) {
+    const r = performVault(s, action, minute);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isMissionAction(action)) {

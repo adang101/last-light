@@ -43,6 +43,9 @@ const toneColour = (tone: Tone): number =>
         ? COLORS.holo
         : COLORS.steel;
 
+/** Height kept clear above the bottom bar for the Goals and story chips when the toast has no sheet to sit on. */
+const CHIP_CLEAR = 56;
+
 export class MissionUi {
   private readonly bannerBox: Phaser.GameObjects.Rectangle;
   private readonly bannerText: Phaser.GameObjects.Text;
@@ -231,7 +234,7 @@ export class MissionUi {
     const floor = av.sheet && !f.wide ? av.sheet.y : f.h - f.bottom;
     const y = av.overlay
       ? f.top + 8 + this.extraTop + (this.bannerRect.h > 0 ? this.bannerRect.h + 6 : 0)
-      : floor - h - 10;
+      : floor - h - 10 - (av.sheet ? 0 : CHIP_CLEAR); // with no sheet, above the story chips and Goals at the bottom left
     this.toastBox.setPosition(x, y).setSize(w, h);
     this.toastBox.input?.hitArea.setTo(0, 0, w, h);
     this.toastText.setPosition(x + 10, y + 9);

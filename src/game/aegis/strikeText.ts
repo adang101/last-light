@@ -4,13 +4,10 @@
  * has landed, a hand-played defense waits like a squad's battle (Fight), and an open battle can be continued.
  * Times are on the server clock, in the one format every squad screen uses ("1 h 23 min").
  */
-import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
-import { DEFENSE_WAIT_MINUTES } from '../../data/aegis/balance';
+import { DEFENSE_OPEN_MAX_MINUTES, DEFENSE_WAIT_MINUTES } from '../../data/aegis/balance';
 import { t } from '../../i18n';
 import type { Attack, ColonyState } from '../../shared/colony';
-import { defenseOdds, stationedAt } from '../../shared/aegis';
-import { parseHexKey } from '../../shared/eden/hex';
-import { ownerOf } from '../../shared/eden/rules';
+import { defenseOdds } from '../../shared/aegis';
 import type { Tone } from '../squads/rosterText';
 import { timeLeft } from '../squads/missionSheet';
 import { placeLabel } from '../squads/squadText';
@@ -36,6 +33,8 @@ export interface StrikeLine {
   detail: string;
   tone: Tone;
   actions: StrikeAction[];
+  /** One short line for the chip a card shrinks to while a sheet is open: "Strike at Flats, lands in 4 h 25 min". */
+  chip: string;
   /** The action a tap on the banner itself runs, when there is one. */
   tap: StrikeActionId | null;
 }
@@ -72,9 +71,7 @@ export function strikeLines(
     const place = placeLabel(state, hex);
     const show: StrikeAction = { id: 'show', labelKey: 'ui.strike.action.show', enabled: true };
     if (a.status === 'warning') {
-      const at = parseHexKey(hex);
-      const owner = at ? ownerOf(state.eden, at.q, at.r) : undefined;
-      const garrisoned = owner ? stationedAt(state, owner.id).length > 0 : false;
+      const garrisoned = a.soldierIds.length > 0; // the defenders were named when the warning began
       const defending = a.choice === 'defend';
       lines.push({
         attackId: a.id,
@@ -88,6 +85,7 @@ export function strikeLines(
           .filter((x) => x !== '')
           .join(' '),
         tone: 'bad',
+        chip: t('ui.strike.chip_warning', { place, time: timeLeft(a.landAt, nowMs) }),
         actions: [
           {
             id: 'defend',
@@ -112,6 +110,7 @@ export function strikeLines(
         }),
         detail: oddsText(state, a),
         tone: 'warn',
+        chip: t('ui.strike.chip_landed', { place }),
         actions: [
           {
             id: 'fight',
@@ -120,6 +119,7 @@ export function strikeLines(
             ...(resultPending ? { reasonKey: 'ui.squads.reason.result_pending' } : {}),
             primary: true,
           },
+          { id: 'auto', labelKey: 'ui.strike.action.auto', enabled: true },
           show,
         ],
         tap: resultPending ? null : 'fight',
@@ -131,10 +131,11 @@ export function strikeLines(
         hex,
         text: t('ui.strike.in_battle', {
           place,
-          time: timeLeft(a.openedAt + BATTLE_MAX_MINUTES, nowMs),
+          time: timeLeft(a.openedAt + DEFENSE_OPEN_MAX_MINUTES, nowMs),
         }),
         detail: '',
         tone: 'warn',
+        chip: t('ui.strike.chip_battle', { place }),
         actions: [
           {
             id: 'fight',

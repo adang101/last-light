@@ -443,7 +443,11 @@ export class BattleHud {
       .setPosition(w / 2, this.detailAnchor.bottom - 8)
       .setOrigin(0.5, 1)
       .setWordWrapWidth(w - 40);
-    this.bannerText.setPosition(w / 2, h * 0.3).setOrigin(0.5);
+    this.bannerText
+      .setPosition(w / 2, h * 0.3)
+      .setOrigin(0.5)
+      .setAlign('center');
+    this.bannerText.setWordWrapWidth(Math.max(120, w - 32), true);
 
     this.resultBg.setSize(w, h);
     this.resultBg.input?.hitArea.setTo(0, 0, w, h);
@@ -738,6 +742,7 @@ export class BattleHud {
   }
 
   banner(text: string, reduceMotion: boolean): void {
+    // long lines wrap inside the screen instead of running off both edges
     this.bannerText.setText(text).setVisible(true).setAlpha(1);
     this.scene.tweens.killTweensOf(this.bannerText);
     this.scene.tweens.add({

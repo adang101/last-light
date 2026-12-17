@@ -19,6 +19,7 @@ import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
 import { settlementName } from '../colony/reportText';
 import type { PanelAction } from '../colony/interaction';
+import { LANDFALL_NIGHT, storyKeys } from '../story/art';
 import { FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
 import type { EdenFrameName } from './art';
 import { ShuttleStrip } from './EdenHud';
@@ -52,7 +53,13 @@ import {
   toggleSoldier,
 } from '../squads/briefingModel';
 import type { Draft } from '../squads/briefingModel';
-import { markerAt, missionMarkers, missionOverlays } from '../squads/missionLayers';
+import {
+  markerAt,
+  missionMarkers,
+  missionOverlays,
+  storyMarkers,
+  storySiteModels,
+} from '../squads/missionLayers';
 import type { MarkerSprite } from '../squads/missionLayers';
 import { missionSheetModel } from '../squads/missionSheet';
 import { MAX_SQUAD } from '../../data/missions/balance';
@@ -97,7 +104,15 @@ export interface EdenHost {
   /** Say something on the event line. */
   note(line: string): void;
   /** The screen: its size, the bottom of the top bar, the tab bar's height and whether it is wide. */
-  frame(): { w: number; h: number; top: number; bottom: number; wide: boolean };
+  frame(): {
+    w: number;
+    h: number;
+    top: number;
+    bottom: number;
+    wide: boolean;
+    /** A strike banner is up or a sheet is open somewhere: the shuttle strip folds to one line. */
+    crowded?: boolean;
+  };
 }
 
 const frameOf = new Map<string, EdenFrameName>(edenTextures().map((x) => [x.key, x.frame]));
@@ -112,6 +127,9 @@ export class EdenView {
   private readonly hexLayer: Phaser.GameObjects.Container;
   private readonly overlay: Phaser.GameObjects.Container;
   private readonly backdrop: Phaser.GameObjects.Image;
+  /** The Landfall night grade laid over the backdrop while the Hold runs. */
+  private grade: Phaser.GameObjects.Image | null = null;
+  private night = false;
   private readonly zone: Phaser.GameObjects.Zone;
   private readonly selectRing: Phaser.GameObjects.Image;
   private readonly hoverRing: Phaser.GameObjects.Image;
@@ -220,6 +238,24 @@ export class EdenView {
     return { sig: '', box };
   }
 
+  /** Tint the backdrop and lay the grade over it while the night is on. */
+  private applyNight(night: boolean): void {
+    if (night) this.backdrop.setTint(LANDFALL_NIGHT.tableTint);
+    else this.backdrop.clearTint();
+    if (night && !this.grade && this.scene.textures.exists(storyKeys.nightGrade)) {
+      this.grade = this.scene.add
+        .image(0, 0, storyKeys.nightGrade)
+        .setOrigin(0.5)
+        .setDepth(-3999)
+        .setVisible(this.shownFlag);
+    }
+    if (this.grade) {
+      this.grade.setAlpha(LANDFALL_NIGHT.tableGradeAlpha).setVisible(night && this.shownFlag);
+      const f = this.host.frame();
+      this.grade.setPosition(f.w / 2, f.h / 2).setDisplaySize(f.w, f.h);
+    }
+  }
+
   /** Rebuild the sprites of the hexes whose picture changed. */
   private syncHexes(): void {
     const s = this.host.state;
@@ -246,6 +282,7 @@ export class EdenView {
       routes: overlays.routes,
       targets: overlays.targets,
       lanes: strikeLanes(s),
+      story: storySiteModels(s),
     });
     this.known = new Set(this.plans.map((p) => p.key));
     const centres = new Map(
@@ -260,6 +297,12 @@ export class EdenView {
         )
         .map((h) => hexKey(h.q, h.r)),
     );
+    // The Hold is a night on the war table: every Eden texture takes the night tint, the base stays lit.
+    const night = s.campaign.hold?.status === 'running';
+    const nightChanged = night !== this.night;
+    this.night = night;
+    this.applyNight(night);
+    const baseKeys = new Set(eden.settlements.slice(0, 1).map((x) => hexKey(x.q, x.r)));
     let changed = false;
     for (const plan of this.plans) {
       let node = this.nodes.get(plan.key);
@@ -267,7 +310,7 @@ export class EdenView {
         node = this.buildHex(plan);
         this.nodes.set(plan.key, node);
       }
-      if (node.sig === plan.sig) continue;
+      if (node.sig === plan.sig && !nightChanged) continue;
       node.sig = plan.sig;
       changed = true;
       node.box.removeAll(true);
@@ -275,6 +318,7 @@ export class EdenView {
         const img = this.makeImage(layer.key);
         if (layer.alpha !== 1) img.setAlpha(layer.alpha);
         if (layer.tint !== undefined) img.setTint(layer.tint);
+        else if (night && !baseKeys.has(plan.key)) img.setTint(LANDFALL_NIGHT.tableTint);
         node.box.add(img);
       }
       if (plan.pips) node.box.add(this.makePips(plan.pips));
@@ -309,6 +353,7 @@ export class EdenView {
   private setVisible(v: boolean): void {
     this.shownFlag = v;
     this.backdrop.setVisible(v);
+    this.grade?.setVisible(v && this.night);
     this.root.setVisible(v);
     if (v) this.zone.setInteractive();
     else this.zone.disableInteractive();
@@ -364,6 +409,7 @@ export class EdenView {
     const f = this.host.frame();
     const side = f.wide && this.panel.visible ? this.panel.rect.w : 0;
     const sheet = !f.wide && this.panel.visible ? this.panel.rect.h : 0;
+    this.strip.setCompact(!f.wide && (f.crowded === true || this.panel.visible));
     const stripH = this.strip.place(0, f.top, f.w - side);
     this.viewport = {
       x: 0,
@@ -559,6 +605,7 @@ export class EdenView {
       vars: a.vars,
       enabled: a.enabled,
       reasonKey: a.reasonKey,
+      reasonVars: a.reasonVars,
       primary: a.primary,
       danger: a.danger,
       onClick: () => this.run(a),
@@ -1092,6 +1139,7 @@ export class EdenView {
     const still = getReduceMotion();
     const minute = this.host.nowMs() / 60_000;
     this.markers = [
+      ...storyMarkers(this.host.state),
       ...(this.host.state.missions.length ? missionMarkers(this.host.state, minute) : []),
       ...(this.host.state.aegis.attacks.length ? strikeMarkers(this.host.state, minute) : []),
     ];
@@ -1102,7 +1150,7 @@ export class EdenView {
       if (!img) {
         img = this.makeImage(m.key);
         this.markerImgs.set(m.id, img);
-        (m.kind === 'beacon' || m.kind === 'warn'
+        (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'story'
           ? this.beaconLayer
           : m.kind === 'squad' || m.kind === 'force'
             ? this.squadLayer
@@ -1116,7 +1164,9 @@ export class EdenView {
       const pulse =
         (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'launch') && !still
           ? 0.8 + 0.2 * Math.sin((time / 700) * Math.PI * 2)
-          : 1;
+          : m.kind === 'story' && !still
+            ? 0.8 + 0.2 * Math.sin((time / 900) * Math.PI * 2)
+            : 1;
       img.setPosition(m.x, m.y + bob).setAlpha(m.alpha * pulse);
     }
     for (const [id, img] of this.markerImgs) {

@@ -55,6 +55,26 @@ export const ENEMIES: readonly EnemyDef[] = [
   pale('thresher', [16, 8, 2], [5, 7]),
 ];
 
+/**
+ * Bosses that fight in the battle engine (kept out of `ENEMIES`, which is the codex's list of ordinary types).
+ * Kel-Vas, Sentinel Prime (Act I): a big overshielded Sentinel that cloaks and calls Motes at half health.
+ */
+export const BOSS_UNITS: readonly EnemyDef[] = [
+  {
+    id: 'kel_vas',
+    faction: 'vael',
+    nameKey: 'boss.kel_vas.name',
+    tier: 4,
+    firstSeenAct: 1,
+    hp: 30,
+    shield: 12,
+    armor: 1,
+    attack: { nameKey: 'enemy.warden.attack', damage: [4, 6] },
+    behaviorKey: 'boss.kel_vas.mechanic',
+    counterKey: 'boss.kel_vas.mechanic',
+  },
+];
+
 export const BOSSES: readonly BossDef[] = [
   { id: 'kel_vas', act: 1 },
   { id: 'plough', act: 2 },

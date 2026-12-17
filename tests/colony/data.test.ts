@@ -71,12 +71,38 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.aegis_not_warning': true,
   'colony.error.aegis_no_garrison': true,
   'colony.error.station_bad_soldier': true,
+  'colony.error.station_strike': true,
+  'colony.error.shuttle_not_grounded': true,
+  'colony.error.shuttle_salvage_rich': true,
   'colony.error.shuttle_bad_order': true,
   'colony.error.shuttle_upgrade_owned': true,
   'colony.error.shuttle_upgrade_locked': true,
   'colony.error.shuttle_unknown_upgrade': true,
   'colony.error.eden_not_border': true,
   'colony.error.injured': true,
+  'colony.error.room_locked': true,
+  'colony.error.no_incident': true,
+  'colony.error.incident_full': true,
+  'colony.error.bad_responder': true,
+  'colony.error.not_wrecked': true,
+  'colony.error.responding': true,
+  'colony.error.prologue_cut_off': true,
+  'colony.error.overclock_cooldown': true,
+  'colony.error.overclock_nothing': true,
+  'colony.error.story_started': true,
+  'colony.error.story_not_started': true,
+  'colony.error.story_no_event': true,
+  'colony.error.story_bad_choice': true,
+  'colony.error.story_wake_not_ready': true,
+  'colony.error.story_wake_chosen': true,
+  'colony.error.story_hold_not_ready': true,
+  'colony.error.story_hold_running': true,
+  'colony.error.story_sacrifice_done': true,
+  'colony.error.story_bad_sacrifice': true,
+  'colony.error.story_sacrifice_early': true,
+  'colony.error.room_wrecked': true,
+  'colony.error.story_locked': true,
+  'colony.error.story_hale_stays': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -107,11 +133,23 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   shuttle_intercepted: true,
   shuttle_grounded: true,
   shuttle_rebuilt: true,
+  incident_started: true,
+  incident_resolved: true,
+  incident_spread: true,
+  surge_to_fire: true,
+  crew_sent: true,
+  lance_hit: true,
+  lance_warning: true,
+  room_wrecked: true,
+  room_repaired: true,
+  crew_injured: true,
+  crew_healed: true,
+  story: true,
 };
 
 describe('colony data and locale keys', () => {
-  it('has all 8 rooms with keys', () => {
-    expect(ROOMS).toHaveLength(8);
+  it('has all 11 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(11);
     for (const r of ROOMS) {
       expect(has(r.nameKey), r.nameKey).toBe(true);
       expect(has(r.descKey), r.descKey).toBe(true);

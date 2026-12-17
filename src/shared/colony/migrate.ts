@@ -4,6 +4,8 @@ import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
 import { newAegis } from '../aegis/schedule';
+import { newCampaign } from '../campaign/state';
+import { newVault } from '../vault/state';
 import type { ColonyState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
@@ -90,8 +92,9 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
 };
 
 /**
- * Fill in what a save written before M3d lacks (the Aegis state and the shuttle's orders and upgrades), so a v4 save
- * from before the Aegis answered loads exactly like one that had it. Idempotent: it only adds missing fields.
+ * Fill in what a save written before M3d lacks (the Aegis state and the shuttle's orders and upgrades) and before
+ * M3e (the vault: no incidents, no Vigil overhead, nothing unlocked), so an older v4 save loads exactly like one
+ * that had them. Idempotent: it only adds missing fields.
  */
 export function withAegisDefaults(save: Record<string, unknown>): Record<string, unknown> {
   const seed = typeof save.seed === 'number' ? save.seed : 0;
@@ -106,9 +109,21 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
     for (const [k, v] of Object.entries(defaults)) if (!(k in out)) out[k] = v;
     return out;
   };
+  const vault = fill(
+    save.vault && typeof save.vault === 'object' ? (save.vault as object) : {},
+    newVault() as unknown as Record<string, unknown>,
+  );
+  // A colony from before the story (M3e part 2) is a sandbox: no prologue, every gate open, Act I's rooms unlocked.
+  const sandbox = !(save.campaign && typeof save.campaign === 'object');
+  if (sandbox) {
+    const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+    vault.unlocks = [...new Set([...have, 'shield_array', 'sensor_suite'])];
+  }
   return {
     ...save,
     aegis: fill(have, fresh as unknown as Record<string, unknown>),
+    vault,
+    campaign: sandbox ? newCampaign('sandbox') : save.campaign,
     eden: {
       ...eden,
       shuttle: fill(shuttle, {

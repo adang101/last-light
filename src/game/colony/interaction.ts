@@ -25,6 +25,8 @@ export interface PanelAction {
   /** Disabled buttons still show, dimmed, with `reasonKey` as a hint line when given. */
   enabled: boolean;
   reasonKey?: string;
+  /** Variables of the reason line (a shortfall that names the amount: "Need 300 Alloys; you have 120"). */
+  reasonVars?: MessageVars;
   primary?: boolean;
   danger?: boolean;
   onClick: () => void;

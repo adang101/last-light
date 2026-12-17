@@ -186,7 +186,11 @@ export function aegisNews(
       return {
         missionId: `alert:${e.minute}`,
         toast: tap(
-          t('colony.event.alert_changed', { tier: t(`aegis.tier.${e.to}`), value: e.footprint }),
+          t('colony.event.alert_changed', {
+            tierName: t(`aegis.tier.${e.to}`),
+            tier: e.to,
+            value: e.footprint,
+          }),
         ),
         tone: e.to > e.from ? 'warn' : 'ok',
         rows: [],

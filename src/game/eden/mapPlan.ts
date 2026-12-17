@@ -11,7 +11,7 @@ import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
 import { aegisZoneKeys } from '../../shared/eden/rules';
 import { AEGIS_INK, HEX_DIRS, edenKeys, hexToScreen, terrainVariant, wallLayers } from './art';
-import type { IntelOverlay, SettlementTier } from './art';
+import type { IntelOverlay, SettlementTier, StorySite } from './art';
 
 /** Aegis zones surround a Foundry (bible: "Eden: the territory board"); the rules and the table share the radius. */
 export { AEGIS_ZONE_RADIUS };
@@ -57,6 +57,8 @@ export interface MapInput {
   targets?: ReadonlyMap<string, TargetMark>;
   /** Strike lanes (M3d) by hex key: the arms of the lane an inbound counterattack follows, drawn red. */
   lanes?: ReadonlyMap<string, RouteMark>;
+  /** Act I's story sites still to fight (M3e), by hex key: drawn as a model where the hex has none of its own. */
+  story?: ReadonlyMap<string, StorySite>;
 }
 
 /** The squad's route over a hex: arms towards the previous and next hex. `back` is the way home (paler). */
@@ -165,7 +167,11 @@ export function planMap(input: MapInput): HexPlan[] {
       const tier = centres.get(key);
       const building = input.building?.has(key) ?? false;
       const model = modelKey(h, tier, building);
-      const site = model !== null || h.feature !== undefined || (h.river && h.terrain !== 'flats');
+      const site =
+        model !== null ||
+        input.story?.has(key) === true ||
+        h.feature !== undefined ||
+        (h.river && h.terrain !== 'flats');
       add(site ? edenKeys.site(h.terrain) : edenKeys.terrain(h.terrain, terrainVariant(h.q, h.r)));
       const own = owner(h.q, h.r);
       if (own >= 0) add(edenKeys.borderFill);
@@ -226,6 +232,10 @@ export function planMap(input: MapInput): HexPlan[] {
       }
       if (model === edenKeys.improvement('wall')) for (const k of wallLayers(open)) add(k);
       else if (model) add(model);
+      else {
+        const story = input.story?.get(key);
+        if (story) add(edenKeys.storySite(story));
+      }
     }
     const pips = h.revealed ? input.crew?.get(key) : undefined;
     const plan: HexPlan = {

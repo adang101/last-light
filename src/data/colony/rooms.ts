@@ -12,9 +12,12 @@ const room = (def: Omit<RoomDef, 'nameKey' | 'descKey'>): RoomDef => ({
 
 /** Note: every `cost` here is per cell (a 2-cell Mess Hall costs 2 x 150 to build). */
 export const ROOMS: readonly RoomDef[] = [
+  // The Bridge takes two Command posts whatever its size (M3e): their Command skills are the Bridge bonus.
   room({
     id: 'command_bunker',
+    skill: 'command',
     workersPerCell: 0,
+    crewSlots: 2,
     minCells: 3,
     maxCells: 3,
     cost: 0,
@@ -93,7 +96,52 @@ export const ROOMS: readonly RoomDef[] = [
     storagePerCell: [500, 1200],
     drawsPower: false,
   }),
+  // M3e: the rooms that answer incidents. The Medbay heals the injured (tier 1: 1 patient per cell; tier 2: 2, 25%
+  // faster), the Shield Array holds charges that each block one Vigil lance, the Sensor Suite warns before a lance.
+  // The last two stay locked until the campaign opens them (`vault.unlocks`, bible: Act I table).
+  room({
+    id: 'medbay',
+    skill: 'medicine',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 3,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 5,
+  }),
+  room({
+    id: 'shield_array',
+    skill: 'engineering',
+    workersPerCell: 1,
+    minCells: 2,
+    maxCells: 2,
+    cost: 150,
+    drawsPower: true,
+    shutdownOrder: 0,
+    gate: 'shield_array',
+  }),
+  room({
+    id: 'sensor_suite',
+    skill: 'engineering',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 1,
+    cost: 150,
+    drawsPower: true,
+    shutdownOrder: 0,
+    gate: 'sensor_suite',
+  }),
 ];
+
+/** Crew places in a room of `cells` cells: the Bridge's fixed posts, else the workers per cell times the cells. */
+export const slotsOf = (
+  def: Pick<RoomDef, 'workersPerCell' | 'crewSlots'>,
+  cells: number,
+): number => def.crewSlots ?? def.workersPerCell * cells;
+
+/** Does the room take crew at all? */
+export const takesCrew = (def: Pick<RoomDef, 'workersPerCell' | 'crewSlots'>): boolean =>
+  slotsOf(def, 1) > 0;
 
 export function getRoomDef(id: RoomTypeId): RoomDef {
   const def = ROOMS.find((r) => r.id === id);

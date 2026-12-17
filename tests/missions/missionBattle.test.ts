@@ -2,6 +2,7 @@
  * Mission battles (M3c part 2): a battle spec becomes a battle on a large generated map with the squad and the
  * garrison, intel marks follow the hex's intel, and a finished battle becomes the colony's result.
  */
+import { BOSS_UNITS } from '../../src/data/enemies';
 import { describe, expect, it } from 'vitest';
 import {
   BATTLE_MAX_MINUTES,
@@ -133,7 +134,9 @@ describe('a spec becomes a battle', () => {
 
   it('an unavailable enemy fights as the nearest one the battle has, one unit for one', () => {
     for (const id of Object.keys(BATTLE_ENEMY)) {
-      expect(ENEMIES.find((e) => e.id === BATTLE_ENEMY[id])?.hp).toBeGreaterThan(0);
+      expect(
+        [...ENEMIES, ...BOSS_UNITS].find((e) => e.id === BATTLE_ENEMY[id])?.hp,
+      ).toBeGreaterThan(0);
     }
     const map = buildMissionMap(contactSpec('assault', 'none').spec);
     const grid = placeGarrison(map, [

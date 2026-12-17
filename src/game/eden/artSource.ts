@@ -37,12 +37,32 @@ export async function chooseEdenArt(choice: EdenArtChoice): Promise<EdenArtSourc
   return placeholderEdenArt;
 }
 
+/**
+ * What each game's texture manager already holds. The manager belongs to the game, not the scene, so a scene restart
+ * must not bake or register the art again: removing a texture destroys it, and anything still showing it would then
+ * draw a dead texture on every frame.
+ */
+const loadedInto = new WeakMap<object, EdenArtSource>();
+
 /** Load a source's textures; on any failure (or a hang) load the placeholder instead. */
 export async function loadEdenArt(
   scene: Phaser.Scene,
   dpr: number,
   source: EdenArtSource,
   timeoutMs = EDEN_BAKE_TIMEOUT_MS,
+): Promise<EdenArtSource> {
+  const held = loadedInto.get(scene.textures);
+  if (held) return held;
+  const done = await loadFresh(scene, dpr, source, timeoutMs);
+  loadedInto.set(scene.textures, done);
+  return done;
+}
+
+async function loadFresh(
+  scene: Phaser.Scene,
+  dpr: number,
+  source: EdenArtSource,
+  timeoutMs: number,
 ): Promise<EdenArtSource> {
   if (source === placeholderEdenArt) {
     await source.load(scene, dpr);

@@ -111,7 +111,19 @@ export const ENEMY_STATS: Record<string, EnemyStats> = {
   mote: { aim: 65, defense: 10, mobility: 7, crit: 0, range: 'short', damageType: 'energy' },
   skitter: { aim: 75, defense: 5, mobility: 6, crit: 5, range: 'medium', damageType: 'energy' },
   warden: { aim: 80, defense: 0, mobility: 4, crit: 5, range: 'medium', damageType: 'energy' },
+  kel_vas: {
+    aim: 85,
+    defense: 5,
+    mobility: 4,
+    crit: 5,
+    range: 'medium_long',
+    damageType: 'energy',
+  },
 };
+
+/** Kel-Vas (Act I boss): the Motes he calls at half health, and how close a soldier must be to see him cloaked. */
+export const KEL_VAS_MOTES = 6;
+export const CLOAK_SIGHT_RANGE = 3;
 
 // ---- Statuses ----
 export const BLEED_OUT_TURNS = 3;
@@ -160,3 +172,9 @@ export const AI = {
   scamperGroundPenalty: 1.2,
   scamperExposure: 4,
 } as const;
+
+// ---- Defense fortifications (see fortify.ts) ----
+/** A Wall's arc of cover sits this far (in tiles) from the middle of the landing zone, on the side of the pods. */
+export const WALL_ARC_RADIUS = 4;
+/** Half the angle a single Wall covers, in radians (60 degrees each side); more Walls widen it. */
+export const WALL_HALF_ARC = Math.PI / 3;

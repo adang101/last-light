@@ -3,7 +3,7 @@
  * id) and the debrief, so a counterattack is fought, reported and filed exactly like a squad's battle.
  */
 import { describe, expect, it } from 'vitest';
-import { MIN_BATTLE_MINUTES } from '../../src/data/missions/balance';
+import { defenseMinMinutes } from '../../src/shared/aegis';
 import { afterActionModel } from '../../src/game/battle/afterAction';
 import {
   battleResultFrom,
@@ -48,6 +48,8 @@ function landed(): { s: ColonyState; id: string; ids: string[] } {
   s = { ...s };
   return { s, id: a.id, ids: ids.slice(0, 3) };
 }
+
+const floor = (c: ColonyState): number => defenseMinMinutes(c.aegis.attacks[0]?.garrisonSize ?? 0);
 
 describe('the defense spec', () => {
   it('is the rules spec in the battle handoff shape: Defense kind, the force as pods, the stationed squad', () => {
@@ -130,7 +132,7 @@ describe('opening, reporting and filing', () => {
     expect(fileDueReport(h.host, st)).toBe('filed');
     expect(readPending(st, 0)).toBeNull();
     // past the floor the rules apply it and the attack is resolved
-    h.advance(h.now().minute + MIN_BATTLE_MINUTES);
+    h.advance(h.now().minute + floor(h.now()));
     const events = h.now().aegis.attacks;
     expect(events).toHaveLength(0);
   });
@@ -140,7 +142,7 @@ describe('opening, reporting and filing', () => {
     const h = hostOf(s);
     const prepared = prepareMission(h.host, id, t);
     if (!prepared.ok) throw new Error(prepared.error);
-    h.advance(h.now().minute + MIN_BATTLE_MINUTES);
+    h.advance(h.now().minute + floor(h.now()));
     const spec = prepared.context.spec;
     const battle = buildMissionBattle(spec, prepared.context.names);
     for (const u of battle.units) if (u.team === 'enemy') u.status = 'dead';

@@ -117,6 +117,9 @@ export const CHANCE_BASE = 50;
 export const CHANCE_PER_MARGIN = 100;
 export const CHANCE_MIN = 5;
 export const CHANCE_MAX = 95;
+/** Story missions never go better than this on Auto (the boss: lower still), so the story is played, not rolled past. */
+export const STORY_CHANCE_MAX = 75;
+export const STORY_BOSS_CHANCE_MAX = 50;
 /**
  * Aegis Alert: minus this many points per tier above 1. The Alert is built in M3d; until then the tier is the
  * Act I start (`ALERT_TIER_PLACEHOLDER`), read through `alertTier` in shared/missions/alert.ts (the hook).

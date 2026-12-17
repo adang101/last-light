@@ -34,6 +34,9 @@ export const REPAIR_MINUTES = 60;
 /** A new shuttle after a shot down: Alloys, and the build time before it can fly. */
 export const REBUILD_ALLOYS = 300;
 export const REBUILD_MINUTES = 6 * 60;
+/** The slow way, offered while Alloys are under `REBUILD_ALLOYS`: strip the wreck for parts. */
+export const SALVAGE_REBUILD_ALLOYS = 100;
+export const SALVAGE_REBUILD_MINUTES = 12 * 60;
 /** Online, a colonist aboard a shot-down shuttle also has this chance (percent) to die. Offline: injury only. */
 export const SHOT_DOWN_DEATH_PERCENT = 10;
 /** Hurt passengers are off the crew lists for this long (the Medbay arrives with the vault incidents). */

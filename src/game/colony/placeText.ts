@@ -2,6 +2,7 @@
 import { getTerrainDef } from '../../data/eden/terrain';
 import { t } from '../../i18n';
 import type { ColonyState, Settlement } from '../../shared/colony';
+import { siteAtHex } from '../../shared/campaign/sites';
 import { hexDistance, parseHexKey } from '../../shared/eden/hex';
 
 /** "Landfall Base" for the first settlement, "Settlement 2" and so on after it ("?" when unknown). */
@@ -34,18 +35,25 @@ export function compassOf(from: { q: number; r: number }, to: { q: number; r: nu
  * (the feature, else the terrain; measured from the nearest settlement, else the landing site). "?" for a bad key.
  */
 export function placeLabel(
-  state: { eden: Pick<ColonyState['eden'], 'hexes' | 'settlements' | 'landing'> },
+  state: {
+    eden: Pick<ColonyState['eden'], 'hexes' | 'settlements' | 'landing'>;
+    campaign?: Pick<ColonyState['campaign'], 'sites'>;
+  },
   key: string,
 ): string {
   const at = parseHexKey(key);
   if (!at) return '?';
   const eden = state.eden;
   const h = eden.hexes.find((x) => x.q === at.q && x.r === at.r);
-  const what = h?.feature
-    ? t(`eden.feature.${h.feature}`)
-    : h
-      ? t(getTerrainDef(h.terrain).nameKey)
-      : t('ui.squads.place.ground');
+  // a story site goes by its name ("The canyon mouth"), not by the ground it lies on
+  const site = state.campaign ? siteAtHex(state.campaign, key) : undefined;
+  const what = site
+    ? t(`campaign.site.${site.id}.name`)
+    : h?.feature
+      ? t(`eden.feature.${h.feature}`)
+      : h
+        ? t(getTerrainDef(h.terrain).nameKey)
+        : t('ui.squads.place.ground');
   let from: { q: number; r: number } | null = null;
   let fromName = t('ui.squads.place.landing');
   let best = Infinity;
@@ -61,6 +69,8 @@ export function placeLabel(
     from = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
     best = hexDistance(from, at);
   }
+  // A settlement's own centre is the settlement, not "Flats at Landfall Base".
+  if (best === 0 && eden.settlements.some((st) => st.q === at.q && st.r === at.r)) return fromName;
   if (best === 0) return t('ui.squads.place.at', { what, from: fromName });
   return t('ui.squads.place.away', {
     what,

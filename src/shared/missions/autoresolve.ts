@@ -26,11 +26,15 @@ export interface OddsInput {
   doctrine: Doctrine;
   /** Aegis Alert tier, 1 to 5. */
   alertTier: number;
+  /** A lower ceiling than the usual one (story missions). */
+  maxChance?: number;
 }
 
 export interface Odds {
   /** M = S / G. */
   margin: number;
+  /** The ceiling P was held to (95, or lower for a story mission). */
+  max: number;
   /** P, the success chance in whole percent, kept between 5 and 95. */
   chance: number;
   /** The modifiers that made it up, in points (the briefing lists these). */
@@ -51,9 +55,11 @@ export function missionOdds(i: OddsInput): Odds {
   const doctrine = DOCTRINES[i.doctrine].chance;
   const alert = 0 - ALERT_PENALTY_PER_TIER * Math.max(0, i.alertTier - 1);
   const raw = Math.round(base + intel + doctrine + alert);
+  const max = Math.min(CHANCE_MAX, i.maxChance ?? CHANCE_MAX);
   return {
     margin,
-    chance: Math.min(CHANCE_MAX, Math.max(CHANCE_MIN, raw)),
+    max,
+    chance: Math.min(max, Math.max(CHANCE_MIN, raw)),
     parts: { base: Math.round(base), intel, doctrine, alert },
   };
 }

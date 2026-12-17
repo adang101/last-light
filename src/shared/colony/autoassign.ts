@@ -1,5 +1,6 @@
 /** Auto-assign, shared by the action and by `createColony` (the starting colony is staffed). */
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
+import { isWrecked } from '../vault/rooms';
 import { workerContribution } from './colonists';
 import { moraleFactor } from './core';
 import type { Colonist, ColonyState, Room, RoomDef } from './types';
@@ -13,8 +14,14 @@ function fit(c: Colonist, def: RoomDef): number {
 function priorityRooms(s: ColonyState): Room[] {
   const rank = (r: Room): number => getRoomDef(r.type).shutdownOrder ?? Infinity;
   return s.rooms
-    .filter((r) => !r.construction && getRoomDef(r.type).workersPerCell > 0)
-    .sort((x, y) => rank(y) - rank(x) || (x.id < y.id ? -1 : 1));
+    .filter((r) => !r.construction && !isWrecked(r) && takesCrew(getRoomDef(r.type)))
+    .sort(
+      (x, y) =>
+        // The Bridge (M3e) takes whoever is left: it never outranks the rooms that make power, food and alloys.
+        Number(x.type === 'command_bunker') - Number(y.type === 'command_bunker') ||
+        rank(y) - rank(x) ||
+        (x.id < y.id ? -1 : 1),
+    );
 }
 
 /**
@@ -32,6 +39,7 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
   const rooms = priorityRooms(s);
   const underConstruction = new Set(s.rooms.filter((r) => r.construction).map((r) => r.id));
   const waiting = new Set(s.eden.shuttle.down);
+  const responding = new Set(s.vault.responders.map((r) => r.id));
   const pool = s.colonists.filter(
     (c) =>
       (only === undefined || only.has(c.id)) &&
@@ -41,6 +49,7 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
       c.settlementId === null &&
       !c.soldier?.active &&
       !waiting.has(c.id) &&
+      !responding.has(c.id) &&
       !(c.roomId !== null && underConstruction.has(c.roomId)),
   );
   const inPool = new Set(pool.map((c) => c.id));
@@ -55,7 +64,7 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
       const staying = s.colonists.filter(
         (c) => c.roomId === r.id && !c.building && !(rebalance && inPool.has(c.id)),
       ).length;
-      free.set(r.id, Math.max(0, defOf(r).workersPerCell * r.cells - staying));
+      free.set(r.id, Math.max(0, slotsOf(defOf(r), r.cells) - staying));
     }
     if (rebalance) for (const c of pool) result.set(c.id, null);
     const taken = new Set<string>();

@@ -39,6 +39,7 @@ import type {
   MissionMode,
   MissionOdds,
 } from '../../shared/colony';
+import { openSiteAt } from '../../shared/colony';
 import { colonistName, isAboard } from '../../shared/colony/colonists';
 import { parseHexKey } from '../../shared/eden/hex';
 import { edenIndex, hexAt } from '../../shared/eden/rules';
@@ -265,6 +266,17 @@ export interface Briefing {
   launch: { enabled: boolean; reasonKey?: string };
 }
 
+/** A story mission's own words: the site's name and what the crew is told about it (Wren's brief). */
+export function storyBriefRows(state: ColonyState, hex: string): Row[] {
+  const site = openSiteAt(state, hex);
+  if (!site) return [];
+  return [
+    { kind: 'head', text: t(site.nameKey) },
+    { kind: 'text', text: t(site.briefKey) },
+    { kind: 'dim', text: t(site.winKey) },
+  ];
+}
+
 export function briefingModel(
   state: ColonyState,
   kind: MissionKind,
@@ -336,6 +348,7 @@ export function briefingModel(
       }),
     },
     { kind: 'sub', text: site },
+    ...storyBriefRows(state, hex),
     { kind: 'sub', text: summary },
     {
       kind: 'sub',
@@ -385,8 +398,13 @@ export function briefingModel(
       value: signed(p.alert),
     });
     const raw = p.base + p.intel + p.doctrine + p.alert;
-    if (raw > CHANCE_MAX) {
-      rows.push({ kind: 'dim', text: t('ui.squads.brief.capped', { max: CHANCE_MAX }) });
+    if (raw > odds.max) {
+      rows.push({
+        kind: 'dim',
+        text: t(odds.max < CHANCE_MAX ? 'ui.squads.brief.capped_story' : 'ui.squads.brief.capped', {
+          max: odds.max,
+        }),
+      });
     } else if (raw < CHANCE_MIN) {
       rows.push({ kind: 'dim', text: t('ui.squads.brief.floored', { min: CHANCE_MIN }) });
     }

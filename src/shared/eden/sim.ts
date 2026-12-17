@@ -25,10 +25,12 @@ import {
 import type { HexIndex } from './rules';
 import { nextRunOf } from './generate';
 import { planShuttleRun, rollRunDetail } from './shuttle';
-import { isOnline } from '../aegis/online';
+import { isHereNow } from '../aegis/online';
 import { Rng, seedFromString } from '../rng';
 import {
   REBUILD_ALLOYS,
+  SALVAGE_REBUILD_ALLOYS,
+  SALVAGE_REBUILD_MINUTES,
   REBUILD_MINUTES,
   REPAIR_MINUTES,
   RUN_ORDERS,
@@ -106,7 +108,8 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   // Everyone aboard a shot-down shuttle is hurt; online, each also draws a 10% chance to die. Offline: injury only.
   if (shotDown) {
     const rng = new Rng(seedFromString(`${s.seed}:run:${now}:crew`));
-    const online = isOnline(s.aegis, now);
+    // Only a player who is really here (an action or heartbeat in the last 5 minutes) can lose someone.
+    const online = isHereNow(s.aegis, now);
     for (const id of [...plan.up, ...plan.down]) {
       const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
       if (online && death) dead.add(id);
@@ -183,14 +186,48 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   return up.length > 0 || down.length > 0 || dead.size > 0;
 }
 
-/** A shot-down shuttle is rebuilt as soon as the ship holds the Alloys: 6 hours before it can fly again. */
-function rebuildShuttle(s: ColonyState, now: number, events: ColonyEvent[]): void {
+/**
+ * Colonists whose injury ends this minute are seated at a free ship workstation again (an injured colonist is taken
+ * off the crew lists, and nothing else would put them back). Returns true when anyone was seated.
+ */
+function reseatHealed(s: ColonyState, now: number): boolean {
+  const back = new Set(
+    s.colonists
+      .filter(
+        (c) =>
+          c.injuredUntil !== undefined &&
+          c.injuredUntil <= now &&
+          c.injuredUntil > now - STEP_MINUTES &&
+          c.roomId === null,
+      )
+      .map((c) => c.id),
+  );
+  if (back.size === 0) return false;
+  autoAssignColonists(s, back);
+  return true;
+}
+
+/**
+ * Rebuild a shot-down shuttle (the Rebuild action on the Shuttle Bay): the Alloys are paid now and it can fly again
+ * after `REBUILD_MINUTES`. Nothing is ever spent on the player's behalf, offline or not.
+ */
+export function rebuildShuttle(
+  s: ColonyState,
+  now: number,
+  events: ColonyEvent[],
+  salvage = false,
+): 'ok' | 'not_grounded' | 'poor' | 'not_salvage' {
   const shuttle = s.eden.shuttle;
-  if (!shuttle.destroyed || s.resources.alloys < REBUILD_ALLOYS) return;
-  s.resources.alloys -= REBUILD_ALLOYS;
+  if (!shuttle.destroyed) return 'not_grounded';
+  const cost = salvage ? SALVAGE_REBUILD_ALLOYS : REBUILD_ALLOYS;
+  // The salvage rebuild is for a ship that cannot pay the full price.
+  if (salvage && s.resources.alloys >= REBUILD_ALLOYS) return 'not_salvage';
+  if (s.resources.alloys < cost) return 'poor';
+  s.resources.alloys -= cost;
   shuttle.destroyed = false;
-  shuttle.readyAt = now + REBUILD_MINUTES;
+  shuttle.readyAt = now + (salvage ? SALVAGE_REBUILD_MINUTES : REBUILD_MINUTES);
   events.push({ type: 'shuttle_rebuilt', minute: now, readyAt: shuttle.readyAt });
+  return 'ok';
 }
 
 /**
@@ -204,8 +241,8 @@ export function stepEden(
   index: HexIndex,
 ): boolean {
   const eden = s.eden;
-  rebuildShuttle(s, now, events);
-  if (eden.settlements.length === 0) return false;
+  const healed = reseatHealed(s, now);
+  if (eden.settlements.length === 0) return healed;
   const pops = settlementPops(s.colonists);
   let reveal = false;
 
@@ -245,5 +282,5 @@ export function stepEden(
     if (fly) shuttle.flyAt = null;
   }
   const moved = fly ? flyShuttle(s, now, events) : false;
-  return moved;
+  return moved || healed;
 }

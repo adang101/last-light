@@ -3,7 +3,7 @@
  * assigning, unassigning and locking. Every colony change goes through `host.dispatch`; the pick lists are
  * opened through the `PeopleUi` the scene binds here (the host contract has no list opener).
  */
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
 import { isStriking } from '../../shared/colony';
 import type { ColonyUiHost, PanelAction } from './interaction';
 import { staffedCount, workerCandidates } from './assignPlan';
@@ -13,6 +13,8 @@ export interface PeopleUiApi {
   openRoomList(colonistId: string): void;
   openWorkerList(roomId: string): void;
   openRoster(): void;
+  /** The Send crew list of a room with an incident (M3e). */
+  openCrewList(roomId: string): void;
 }
 
 let ui: PeopleUiApi | null = null;
@@ -76,8 +78,8 @@ export function roomPeopleActions(host: ColonyUiHost, roomId: string): PanelActi
   const room = host.state.rooms.find((r) => r.id === roomId);
   if (!room || room.construction) return [];
   const def = getRoomDef(room.type);
-  if (def.workersPerCell <= 0) return [];
-  const full = staffedCount(host.state, roomId) >= def.workersPerCell * room.cells;
+  if (!takesCrew(def)) return [];
+  const full = staffedCount(host.state, roomId) >= slotsOf(def, room.cells);
   const nobody = !full && workerCandidates(host.state, roomId).length === 0;
   return [
     {
@@ -92,4 +94,9 @@ export function roomPeopleActions(host: ColonyUiHost, roomId: string): PanelActi
       onClick: () => ui?.openWorkerList(roomId),
     },
   ];
+}
+
+/** Open the Send crew list through the bound people UI (nothing when the scene has none). */
+export function openCrewList(roomId: string): void {
+  ui?.openCrewList(roomId);
 }

@@ -202,7 +202,11 @@ export class TopBar {
       g.setVisible(false);
       return;
     }
-    if (g.texture.key !== key) g.setTexture(key).setDisplaySize(ALERT_GLYPH, ALERT_GLYPH);
+    // compare the Texture object, not its key: a texture re-registered under the same key is a new object, and the
+    // image would otherwise keep drawing the destroyed one
+    if (g.texture !== this.scene.textures.get(key)) {
+      g.setTexture(key).setDisplaySize(ALERT_GLYPH, ALERT_GLYPH);
+    }
     g.setVisible(this.chip('alert').shown);
   }
 
@@ -392,6 +396,10 @@ const PANEL_PAD = 14;
 /** A row's icon (Eden art, 48 px nominal) is drawn this big, and the words sit beside it. */
 const ICON_SIZE = 32;
 const ICON_INDENT = ICON_SIZE + 8;
+/** A portrait row (story cards): 128 x 144 art shown at half size. */
+const PORTRAIT_W = 64;
+const PORTRAIT_H = 72;
+const PORTRAIT_INDENT = PORTRAIT_W + 10;
 /** The lock badge's art key (the same 48 px frame as the icons: overlay it on the icon). */
 const LOCK_KEY = 'eden.icon.lock';
 /** Card art's nominal size (art.ts: CARD). */
@@ -426,6 +434,8 @@ type Placed =
       y: number;
       w: number;
       h: number;
+      /** In the title row: stays put while the rows below scroll. */
+      pinned: boolean;
     };
 
 /**
@@ -521,7 +531,7 @@ export class DetailPanel {
     const sig = actions
       .map(
         (a) =>
-          `${a.id}|${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.enabled}|${a.reasonKey ?? ''}|${a.primary ?? ''}|${a.danger ?? ''}`,
+          `${a.id}|${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.enabled}|${a.reasonKey ?? ''}|${JSON.stringify(a.reasonVars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}`,
       )
       .join('\n');
     const changed = sig !== this.actionSig;
@@ -629,7 +639,9 @@ export class DetailPanel {
       // one reason shared by several disabled buttons is shown once, under the group
       const counts = new Map<string, number>();
       for (const a of acts) {
-        if (!a.enabled && a.reasonKey) counts.set(a.reasonKey, (counts.get(a.reasonKey) ?? 0) + 1);
+        if (!a.enabled && a.reasonKey && !a.reasonVars) {
+          counts.set(a.reasonKey, (counts.get(a.reasonKey) ?? 0) + 1);
+        }
       }
       const shared = [...counts].filter(([, n]) => n > 1).map(([k]) => k);
       for (let i = 0; i < acts.length; i += cols) {
@@ -650,7 +662,7 @@ export class DetailPanel {
           if (!a.enabled && a.reasonKey && !shared.includes(a.reasonKey)) {
             usedReasons.add(i + c);
             reason = this.reasonAt(i + c);
-            reason.setWordWrapWidth(bw - 4).setText(t(a.reasonKey));
+            reason.setWordWrapWidth(bw - 4).setText(t(a.reasonKey, a.reasonVars));
           }
           group.push({ btn: entry.btn, reason, col: c });
           rowH = Math.max(rowH, entry.btn.height + (reason ? reason.height + 2 : 0));
@@ -704,6 +716,7 @@ export class DetailPanel {
             img: pair[0],
             lock: null,
             dim: false,
+            pinned: false,
             x: PANEL_PAD + (inner - cw) / 2,
             y: y + 2,
             w: cw,
@@ -714,7 +727,8 @@ export class DetailPanel {
         continue;
       }
       const icon = row.art ? this.artAt(artUsed, row.art.key, row.art.lock === true) : null;
-      const indent = icon ? ICON_INDENT : 0;
+      const large = icon !== null && row.art?.large === true;
+      const indent = icon ? (large ? PORTRAIT_INDENT : ICON_INDENT) : 0;
       const slot = this.slot(used);
       this.styleSlot(slot, row.kind);
       const titleW = row.kind === 'title' ? inner - closeW - 8 : inner;
@@ -744,7 +758,7 @@ export class DetailPanel {
       const h = Math.max(
         slot.left.height,
         row.kind === 'kv' ? slot.right.height : 0,
-        icon ? ICON_SIZE : 0,
+        icon ? (large ? PORTRAIT_H : ICON_SIZE) : 0,
       );
       if (icon && row.art) {
         artUsed++;
@@ -755,8 +769,9 @@ export class DetailPanel {
           dim: row.art.dim === true,
           x: PANEL_PAD,
           y: top,
-          w: ICON_SIZE,
-          h: ICON_SIZE,
+          w: large ? PORTRAIT_W : ICON_SIZE,
+          h: large ? PORTRAIT_H : ICON_SIZE,
+          pinned: row.kind === 'title',
         });
       }
       placed.push({
@@ -817,7 +832,7 @@ export class DetailPanel {
     const inner = this.rect.w - PANEL_PAD * 2;
     this.bars.clear();
     for (const p of this.placed) {
-      const pinned = p.t === 'slot' && p.pinned;
+      const pinned = (p.t === 'slot' || p.t === 'art') && p.pinned;
       const ty = p.y - (pinned ? 0 : off);
       const show = pinned || (ty >= this.pinnedBottom - 2 && ty + p.h <= h - 4);
       switch (p.t) {

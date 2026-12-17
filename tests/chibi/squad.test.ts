@@ -130,7 +130,7 @@ describe('Vael', () => {
     return hashLog(r.log);
   };
   it('kinds differ and are deterministic', () => {
-    expect(new Set(VAEL_KINDS.map((k) => vh(k, 'idle'))).size).toBe(3);
+    expect(new Set(VAEL_KINDS.map((k) => vh(k, 'idle'))).size).toBe(VAEL_KINDS.length);
     for (const k of VAEL_KINDS) {
       expect(vh(k, 'aim')).toBe(vh(k, 'aim'));
       expect(new Set(['idle', 'aim', 'downed'].map((s) => vh(k, s as 'idle'))).size).toBe(3);

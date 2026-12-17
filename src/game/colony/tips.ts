@@ -4,11 +4,13 @@
  * shows each once (remembered per device) and keeps quiet while a sheet is open or just after another tip.
  * The scene draws the card (`TipCard`); nothing here touches Phaser.
  */
+import { slotsOf } from '../../data/colony/rooms';
 import { MORALE_STRIKE, RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
 import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/core';
 import { isCrew } from '../../shared/colony/colonists';
 import { powerStatus } from '../../shared/colony/power';
 import type { ColonyState } from '../../shared/colony/types';
+import { isWrecked } from '../../shared/vault/rooms';
 import { roomStatuses } from './roomStatus';
 
 export const TIPS_SEEN_KEY = 'lastlight.tips.seen';
@@ -26,6 +28,7 @@ export type TipId =
   | 'welcome'
   | 'tap_room'
   | 'power_short'
+  | 'power_wrecked'
   | 'rations'
   | 'strike'
   | 'beds'
@@ -70,7 +73,7 @@ export function openWorkstations(state: ColonyState): number {
   let open = 0;
   for (const rt of buildRuntime(state)) {
     if (rt.room.construction) continue;
-    open += Math.max(0, rt.def.workersPerCell * rt.room.cells - rt.workers.length);
+    open += Math.max(0, slotsOf(rt.def, rt.room.cells) - rt.workers.length);
   }
   return open;
 }
@@ -80,9 +83,14 @@ const tip = (id: TipId, when: TipDef['when']): TipDef => ({ id, key: `colony.tip
 /** In priority order: when several are due, the first one wins. */
 export const TIPS: readonly TipDef[] = [
   tip('welcome', (_s, c) => c.elapsedMs >= WELCOME_DELAY_MS),
+  // a wrecked Reactor is repaired, not built again
+  tip('power_wrecked', (s) => {
+    const p = powerStatus(s);
+    return p.demand > p.supply && s.rooms.some((r) => r.type === 'reactor' && isWrecked(r));
+  }),
   tip('power_short', (s) => {
     const p = powerStatus(s);
-    return p.demand > p.supply;
+    return p.demand > p.supply && !s.rooms.some((r) => r.type === 'reactor' && isWrecked(r));
   }),
   tip('rations', (s) => {
     if (s.hungry) return true;

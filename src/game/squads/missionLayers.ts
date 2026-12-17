@@ -3,10 +3,10 @@
  * sprites that sit above all hexes (squads, dropships, battle beacons), all from the colony state and the server clock.
  */
 import type { ColonyState, Mission } from '../../shared/colony';
-import { intelOf } from '../../shared/colony';
+import { intelOf, storySites } from '../../shared/colony';
 import { hexKey, parseHexKey } from '../../shared/eden/hex';
 import { edenKeys, hexToScreen } from '../eden/art';
-import type { IntelOverlay } from '../eden/art';
+import type { IntelOverlay, StorySite } from '../eden/art';
 import type { RouteMark, TargetMark } from '../eden/mapPlan';
 import { poseOf, routeArms, routeOf } from './routePath';
 import type { MissionRoute } from './routePath';
@@ -64,6 +64,8 @@ export type MarkerKind =
   | 'squad'
   | 'dropship'
   | 'beacon'
+  /** An Act I story site's own beacon (M3e): a warm pulse over the next story mission. */
+  | 'story'
   /** The Aegis strike (M3d): the warning ring, the inbound pods, the landed force and the launch flare. */
   | 'warn'
   | 'pods'
@@ -81,6 +83,47 @@ export interface MarkerSprite {
   alpha: number;
   /** A strike marker's target hex: a tap on it selects that hex (it belongs to no mission). */
   hex?: string;
+}
+
+/** What each story site looks like on the war table (the pod, the lander, and the Sentinel line twice over). */
+const SITE_ART: Readonly<Record<string, StorySite>> = {
+  pod: 'escape_pod',
+  lander: 'lander_wreck',
+  sentinel_line: 'sentinel_line',
+  canyon_mouth: 'sentinel_line',
+};
+
+/** The story sites still to be fought, by hex key: the map draws their model. */
+export function storySiteModels(state: ColonyState): Map<string, StorySite> {
+  const out = new Map<string, StorySite>();
+  for (const s of storySites(state)) {
+    const art = SITE_ART[s.id];
+    if (art && !s.won) out.set(s.hex, art);
+  }
+  return out;
+}
+
+/** The warm beacons over the open story sites; a battle beacon on the same hex draws alone. */
+export function storyMarkers(state: ColonyState): MarkerSprite[] {
+  const out: MarkerSprite[] = [];
+  const fighting = new Set(state.missions.filter((m) => needsBattle(m)).map((m) => m.hex));
+  for (const s of storySites(state)) {
+    if (!s.open || s.won || fighting.has(s.hex)) continue;
+    const at = parseHexKey(s.hex);
+    if (!at) continue;
+    const p = hexToScreen(at.q, at.r);
+    out.push({
+      id: `story:${s.id}`,
+      missionId: '',
+      kind: 'story',
+      key: edenKeys.storyBeacon,
+      x: p.x,
+      y: p.y,
+      alpha: 1,
+      hex: s.hex,
+    });
+  }
+  return out;
 }
 
 /** The squad, dropship and beacon sprites for the missions in the field at a (fractional) server minute. */
@@ -143,6 +186,7 @@ export function markerAt(
 ): MarkerSprite | null {
   const rank: Record<MarkerKind, number> = {
     beacon: 0,
+    story: 0,
     warn: 0,
     force: 1,
     squad: 1,

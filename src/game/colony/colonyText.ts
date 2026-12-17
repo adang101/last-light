@@ -3,7 +3,7 @@
  * lines. Pure functions of the colony state and the string table, so they are tested without Phaser.
  */
 import { TRAY_HOURS } from '../../data/colony/balance';
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import {
   MORALE_BED,
   MORALE_FED,
@@ -27,6 +27,7 @@ import {
   workerContribution,
 } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
+import { isWrecked } from '../../shared/vault/rooms';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
 import { alertChipModel } from '../aegis/alertText';
@@ -34,8 +35,10 @@ import type { AlertChipModel } from '../aegis/alertText';
 import { placeLabel, settlementNameAt } from './placeText';
 import { spanText } from '../squads/squadText';
 import { settlementName } from './reportText';
+import { storyVars } from './storyText';
 import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
+import { REPAIR_MINUTES } from '../../data/vault/balance';
 
 export type RowKind = 'title' | 'sub' | 'head' | 'text' | 'dim' | 'kv' | 'bar' | 'warn' | 'card';
 
@@ -47,6 +50,8 @@ export interface RowArt {
   key: string;
   dim?: boolean;
   lock?: boolean;
+  /** A speaker's portrait: drawn 64 x 72 at the left instead of the 32 px icon (story cards). */
+  large?: boolean;
 }
 
 /** One line of the detail panel. `kv` has a left label and a right value; `bar` a fill fraction. */
@@ -70,6 +75,7 @@ export const whole = (n: number): number => Math.floor(n + 1e-9);
 /** Minutes a construction takes in total, for the progress bar. */
 export function constructionTotal(room: Room): number {
   if (room.construction?.kind === 'upgrade') return UPGRADE_MINUTES;
+  if (room.construction?.kind === 'repair') return REPAIR_MINUTES;
   return BUILD_MINUTES_BY_CELLS[Math.min(3, Math.max(1, room.cells)) - 1] as number;
 }
 
@@ -126,7 +132,11 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
   ];
 
   const con = room.construction;
-  if (con) {
+  if (con?.kind === 'repair') {
+    // the repair's bar and words are the incident rows' (a Wrecked room under repair); only the builder is named here
+    const builder = state.colonists.find((c) => c.id === con.builderId);
+    if (builder) rows.push({ kind: 'kv', text: t('ui.colony.builder'), value: fullName(builder) });
+  } else if (con) {
     rows.push({
       kind: 'head',
       text: t(con.kind === 'upgrade' ? 'ui.colony.state_upgrading' : 'ui.colony.state_building'),
@@ -149,6 +159,10 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
   let off = false;
   if (def.produces?.resource === 'power') {
     power = t('ui.colony.power_supplying', { amount: whole(fullRatePerHour(rt)) });
+  } else if (room.down) {
+    // struck or Wrecked: offline whatever the grid says
+    power = t(isWrecked(room) ? 'ui.colony.power_wrecked' : 'ui.colony.power_struck');
+    off = true;
   } else if (!room.powered) {
     power = t('ui.colony.power_off');
     off = true;
@@ -174,7 +188,8 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
           resource: resourceName(resource),
         }),
       });
-      const cap = fullRatePerHour(rt) * TRAY_HOURS;
+      // the cap of a room that is down is what it would hold when running
+      const cap = fullRatePerHour({ ...rt, room: { ...rt.room, down: false } }) * TRAY_HOURS;
       rows.push({
         kind: 'kv',
         text: t('ui.colony.tray'),
@@ -208,7 +223,7 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
   }
 
   // Workers
-  const cap = def.workersPerCell * room.cells;
+  const cap = slotsOf(def, room.cells);
   if (cap > 0) {
     rows.push({
       kind: 'head',
@@ -286,7 +301,7 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
     const bonus = rt.def.moraleBonus;
     if (!bonus || rt.room.construction || !rt.room.powered) continue;
     const active = rt.workers.filter((w) => !isStriking(w)).length;
-    if (active * 2 >= rt.def.workersPerCell * rt.room.cells) {
+    if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
       mess = Math.max(mess, bonus[rt.room.tier - 1] as number);
     }
   }
@@ -453,7 +468,11 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
             .join(', ') || t('colony.event.shuttle_empty'),
       });
     case 'alert_changed':
-      return t('colony.event.alert_changed', { tier: e.to, value: e.footprint });
+      return t('colony.event.alert_changed', {
+        tierName: t(`aegis.tier.${e.to}`),
+        tier: e.to,
+        value: e.footprint,
+      });
     case 'counterattack_warning':
       return t('colony.event.counterattack_warning', {
         place: placeLabel(state, e.hex),
@@ -484,6 +503,41 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.shuttle_grounded');
     case 'shuttle_rebuilt':
       return t('colony.event.shuttle_rebuilt');
+    case 'incident_started':
+      return t(`colony.event.incident_started.${e.kind}`, { room: room(e.roomId) });
+    case 'incident_resolved':
+      return t(e.wrecked ? 'colony.event.incident_wrecked' : 'colony.event.incident_resolved', {
+        kind: t(`incident.kind.${e.kind}`),
+        room: room(e.roomId),
+      });
+    case 'incident_spread':
+      return t('colony.event.incident_spread', { from: room(e.fromRoomId), room: room(e.roomId) });
+    case 'surge_to_fire':
+      return t('colony.event.surge_to_fire', { room: room(e.roomId) });
+    case 'crew_sent':
+      return t(e.auto ? 'colony.event.crew_sent_auto' : 'colony.event.crew_sent', {
+        count: e.colonistIds.length,
+        room: room(e.roomId),
+      });
+    case 'lance_hit':
+      return t(e.blocked ? 'colony.event.lance_blocked' : 'colony.event.lance_hit', {
+        room: room(e.roomId),
+      });
+    case 'lance_warning':
+      return t('colony.event.lance_warning', {
+        room: room(e.roomId),
+        minutes: Math.max(0, e.strikeAt - e.minute),
+      });
+    case 'room_wrecked':
+      return t('colony.event.room_wrecked', { room: room(e.roomId) });
+    case 'room_repaired':
+      return t('colony.event.room_repaired', { room: room(e.roomId) });
+    case 'crew_injured':
+      return t('colony.event.crew_injured', { name: colonist(e.colonistId), room: room(e.roomId) });
+    case 'story':
+      return t(`colony.report.story.${e.what}`, storyVars(e));
+    case 'crew_healed':
+      return t('colony.event.crew_healed', { name: colonist(e.colonistId) });
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

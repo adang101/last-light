@@ -31,7 +31,7 @@ describe('the Alert chip', () => {
 describe('the Alert sheet', () => {
   it('lists the Footprint parts, the total, the cadence and the next strike', () => {
     const { s } = garrisoned();
-    const rows = alertSheetRows(s, s.minute * 60_000);
+    const rows = alertSheetRows(s);
     const text = rows.map((r) => `${r.text} ${r.value ?? ''}`).join('\n');
     expect(rows[0]!.kind).toBe('title');
     expect(text).toContain(t('ui.aegis.sheet.total'));
@@ -40,20 +40,26 @@ describe('the Alert sheet', () => {
     expect(total.value).toBe(String(alertSummary(s).footprint.total));
   });
 
-  it('counts down to the next strike on the server clock', () => {
+  it('gives only a coarse cadence, never a countdown to the next strike (L1)', () => {
     const { s } = garrisoned();
     s.aegis.nextAt = s.minute + 90;
-    const at = (ms: number) =>
-      alertSheetRows(s, ms).find((r) => r.text === t('ui.aegis.sheet.next_strike'))?.value;
-    expect(at(s.minute * 60_000)).toContain('1 h 30');
-    expect(at((s.minute + 60) * 60_000)).toContain('30 min');
-    expect(at((s.minute + 200) * 60_000)).toBe(t('ui.aegis.sheet.due'));
+    const rows = alertSheetRows(s);
+    expect(rows.find((r) => r.text === t('ui.aegis.sheet.next_strike'))).toBeUndefined();
+    const cadence = rows.find((r) => r.text === t('ui.aegis.sheet.cadence'))!;
+    expect(cadence.value).toMatch(/^about every \d+ h$/);
+  });
+
+  it('shows no strike rows when the player holds nothing (L1)', () => {
+    const { s } = garrisoned();
+    s.eden.settlements = [];
+    const rows = alertSheetRows(s);
+    expect(rows.some((r) => r.text === t('ui.aegis.sheet.cadence'))).toBe(false);
   });
 
   it('says so when the player is away', () => {
     const { s } = garrisoned();
     s.aegis.lastSeen = s.minute - 500;
-    const rows = alertSheetRows(s, s.minute * 60_000);
+    const rows = alertSheetRows(s);
     expect(rows.some((r) => r.text === t('ui.aegis.sheet.offline'))).toBe(true);
   });
 });

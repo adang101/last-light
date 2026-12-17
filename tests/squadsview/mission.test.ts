@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BATTLE_MAX_MINUTES, MANUAL_WAIT_MINUTES } from '../../src/data/missions/balance';
+import { BATTLE_MAX_MINUTES } from '../../src/data/missions/balance';
 import { afterAction } from '../../src/game/squads/afterAction';
 import type { ResolvedEvent } from '../../src/game/squads/afterAction';
 import {
+  autoResolveAt,
   missionSheetModel,
   missionStripLine,
   nextChangeAt,
@@ -101,7 +102,7 @@ describe('mission strip', () => {
     expect(line.text).toContain('Squad in contact at');
     expect(line.text).toContain('Fight now');
     expect(line.text).not.toContain('(Gather)');
-    expect(line.text).toContain(spanText(MANUAL_WAIT_MINUTES)); // they go in after the hour's wait
+    expect(line.text).toContain(spanText(autoResolveAt(m)! - state.minute)); // the minute the sheet counts to
     expect(line.fight).toBe(true);
     expect(missionStripLine(state, state.minute * 60_000, true)!.fight).toBe(false);
   });

@@ -2,6 +2,7 @@
  * Eden's player actions. They run inside colony `applyAction` (which simulates first, validates on a copy and
  * applies), so this file only validates and changes the state it is given. Costs are paid from the ship's stores.
  */
+import { isUnlocked } from '../campaign/state';
 import {
   FOUND_COST_ALLOYS,
   MAX_SETTLEMENTS,
@@ -16,11 +17,13 @@ import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS, getUpgradeDef } from '../../data/eden/
 import type {
   ColonyAction,
   ColonyErrorKey,
+  ColonyEvent,
   ColonyState,
   Colonist,
   Settlement,
 } from '../colony/types';
 import { hexDistance, hexKey, neighbours } from './hex';
+import { rebuildShuttle } from './sim';
 import {
   aegisZoneKeys,
   edenIndex,
@@ -46,7 +49,8 @@ export type EdenAction = Extract<
       | 'recall'
       | 'cancelShuttle'
       | 'runOrder'
-      | 'upgradeShuttle';
+      | 'upgradeShuttle'
+      | 'rebuildShuttle';
   }
 >;
 
@@ -59,9 +63,10 @@ export const EDEN_ACTION_TYPES: readonly EdenAction['type'][] = [
   'cancelShuttle',
   'runOrder',
   'upgradeShuttle',
+  'rebuildShuttle',
 ];
 
-export type EdenOutcome = { error: ColonyErrorKey } | { ok: true };
+export type EdenOutcome = { error: ColonyErrorKey } | { ok: true; events?: ColonyEvent[] };
 
 const fail = (error: ColonyErrorKey): EdenOutcome => ({ error });
 const ok: EdenOutcome = { ok: true };
@@ -135,6 +140,10 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   if (!settlement) return fail('colony.error.eden_unknown_settlement');
   if (!IMPROVEMENT_IDS.includes(a.improvement)) return fail('colony.error.eden_terrain');
   const def = getImprovementDef(a.improvement);
+  // The story opens Walls and Turret Nests in chapter 4 (M3e part 2).
+  const gate =
+    a.improvement === 'wall' ? 'walls' : a.improvement === 'turret_nest' ? 'turret_nests' : null;
+  if (gate && !isUnlocked(s, gate)) return fail('colony.error.story_locked');
   const index = edenIndex(s.eden);
   const h = hexAt(index, a.hex);
   if (!h) return fail('colony.error.eden_bad_hex');
@@ -276,6 +285,16 @@ function upgradeShuttle(
   return ok;
 }
 
+/** A shot-down shuttle is rebuilt only when the player says so: 300 Alloys now, 6 hours before it can fly again. */
+function rebuild(s: ColonyState, salvage: boolean): EdenOutcome {
+  const events: ColonyEvent[] = [];
+  const done = rebuildShuttle(s, s.minute, events, salvage);
+  if (done === 'not_grounded') return fail('colony.error.shuttle_not_grounded');
+  if (done === 'not_salvage') return fail('colony.error.shuttle_salvage_rich');
+  if (done === 'poor') return fail('colony.error.cannot_afford');
+  return { ok: true, events };
+}
+
 export function isEdenAction(a: ColonyAction): a is EdenAction {
   return (EDEN_ACTION_TYPES as readonly string[]).includes(a.type);
 }
@@ -298,5 +317,7 @@ export function performEden(s: ColonyState, a: EdenAction): EdenOutcome {
       return runOrder(s, a);
     case 'upgradeShuttle':
       return upgradeShuttle(s, a);
+    case 'rebuildShuttle':
+      return rebuild(s, a.salvage === true);
   }
 }

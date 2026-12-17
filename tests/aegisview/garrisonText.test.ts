@@ -11,7 +11,7 @@ import { settlementPanelModel } from '../../src/game/eden/settlementPanel';
 import { t } from '../../src/i18n';
 import { hexGarrison } from '../../src/shared/aegis';
 import { hexOf } from '../eden/helpers';
-import { garrisoned, must, strike } from './helpers';
+import { garrisoned, must, post, strike } from './helpers';
 
 const MS = 60_000;
 
@@ -23,7 +23,7 @@ describe('the garrison breakdown', () => {
     const total = (rows: ReturnType<typeof garrisonRows>) =>
       Number(rows.find((r) => r.text === t('ui.aegis.garrison.total'))!.value);
     expect(total(bare)).toBe(hexGarrison(s, hex, s.minute).total);
-    const posted = must(s, { type: 'station', settlementId: base, soldierIds: ids.slice(0, 3) });
+    const posted = post(s, base, ids.slice(0, 3));
     const rows = garrisonRows(posted, hex, posted.minute);
     expect(total(rows)).toBeGreaterThan(total(bare));
     expect(total(rows)).toBe(hexGarrison(posted, hex, posted.minute).total);

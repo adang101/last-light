@@ -52,7 +52,11 @@ const makeText = (
     .setResolution(DPR);
 
 const stripUnchanged = (a: StripModel | null, b: StripModel): boolean =>
-  a !== null && a.countdown === b.countdown && !stripNeedsLayout(a, b) && a.due === b.due;
+  a !== null &&
+  a.countdown === b.countdown &&
+  a.line === b.line &&
+  !stripNeedsLayout(a, b) &&
+  a.due === b.due;
 
 export class ShuttleStrip {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
@@ -67,6 +71,8 @@ export class ShuttleStrip {
   private readonly buttons: OrderButton[] = [];
   private readonly bay: OrderButton;
   private model: StripModel | null = null;
+  /** One line only (a strike banner or a sheet is open): the countdown and the Bay button, nothing else. */
+  private compact = false;
   private box = { x: 0, y: 0, w: 0 };
   /** Screen rectangle taken by the strip (zero height while hidden). */
   rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -142,6 +148,23 @@ export class ShuttleStrip {
     if (!v) this.rect = { x: this.box.x, y: this.box.y, w: this.box.w, h: 0 };
   }
 
+  /** Collapse to one line (or open out again). Returns true when that changed; the caller lays out again. */
+  setCompact(compact: boolean): boolean {
+    if (compact === this.compact) return false;
+    this.compact = compact;
+    this.paintCountdown();
+    return true;
+  }
+
+  private paintCountdown(): void {
+    const m = this.model;
+    if (!m) return;
+    this.countdown
+      .setFontSize(this.compact ? 15 : 22)
+      .setText(this.compact ? m.line : m.countdown)
+      .setColor(m.due ? COLORS.amberCss : COLORS.text);
+  }
+
   /** The strip's current words (dev hook and tests). */
   snapshot(): StripModel | null {
     return this.model;
@@ -152,7 +175,7 @@ export class ShuttleStrip {
     const old = this.model;
     this.model = model;
     if (stripUnchanged(old, model)) return false;
-    this.countdown.setText(model.countdown).setColor(model.due ? COLORS.amberCss : COLORS.text);
+    this.paintCountdown();
     // only the countdown ticked: its line keeps its height, so nothing needs placing again
     if (old && !stripNeedsLayout(old, model)) return false;
     this.manifest.setText(model.manifest);
@@ -167,7 +190,9 @@ export class ShuttleStrip {
   }
 
   private setOrders(model: StripModel): void {
-    this.bay.name.setText(t('ui.eden.shuttle.bay'));
+    this.bay.name.setText(
+      t(model.grounded ? 'ui.eden.shuttle.bay_rebuild' : 'ui.eden.shuttle.bay'),
+    );
     model.orders.forEach((o, i) => {
       const b = this.buttons[i]!;
       b.id = o.id;
@@ -190,6 +215,7 @@ export class ShuttleStrip {
     this.box = { x, y, w };
     this.setVisible(true);
     const inner = Math.max(80, w - PAD * 2);
+    if (this.compact) return this.placeCompact(x, y, w);
     this.countdown.setPosition(x + PAD, y + 5);
     this.manifest.setPosition(
       x + w - PAD,
@@ -220,6 +246,36 @@ export class ShuttleStrip {
       .setVisible(hasLast);
     if (hasLast) cy += this.last.height + GAP;
     const h = Math.ceil(cy - y + 3);
+    this.bg.setSize(w, h).setPosition(x, y);
+    this.rect = { x, y, w, h };
+    return h;
+  }
+
+  /** The one-line strip: the countdown and manifest, and the Bay button (which holds the run orders) at its end. */
+  private placeCompact(x: number, y: number, w: number): number {
+    const h = 38;
+    this.countdown
+      .setWordWrapWidth(w - PAD * 2 - BAY_W - 8)
+      .setPosition(x + PAD, y + (h - this.countdown.height) / 2);
+    for (const o of [this.manifest, this.cargo, this.last, this.status, this.odds, this.short])
+      o.setVisible(false);
+    for (const b of this.buttons) {
+      for (const o of [b.box, b.icon, b.name, b.detail, b.hit]) {
+        (o as unknown as Phaser.GameObjects.Image).setVisible(false);
+      }
+      b.hit.disableInteractive();
+    }
+    const b = this.bay;
+    for (const o of [b.box, b.name, b.detail, b.hit]) {
+      (o as unknown as Phaser.GameObjects.Image).setVisible(true);
+    }
+    b.icon.setVisible(false);
+    b.hit.setInteractive();
+    const bx = x + w - PAD - BAY_W;
+    b.box.setSize(BAY_W, h - 6).setPosition(bx, y + 3);
+    b.name.setPosition(bx + 6, y + (h - b.name.height) / 2);
+    b.hit.setPosition(bx - 8, y).setSize(BAY_W + 16, Math.max(h, MIN_TAP));
+    b.hit.input?.hitArea.setTo(0, 0, BAY_W + 16, Math.max(h, MIN_TAP));
     this.bg.setSize(w, h).setPosition(x, y);
     this.rect = { x, y, w, h };
     return h;

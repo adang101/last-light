@@ -40,6 +40,8 @@ export const PRESSURE_PER_EXTRA_ATTACK = 10;
 export const CADENCE_MINUTES: readonly number[] = [24 * 60, 12 * 60, 8 * 60, 6 * 60, 4 * 60];
 /** Online means the game is open or was open in the last this many minutes. */
 export const ONLINE_MINUTES = 30;
+/** For a shot-down shuttle's deaths, online means an action or heartbeat in the last this many minutes. */
+export const ONLINE_STRICT_MINUTES = 5;
 /** The warning before a force lands, and what a finished Sensor Mast adds to it. */
 export const WARNING_MINUTES = 30;
 export const SENSOR_MAST_WARNING_MINUTES = 20;
@@ -68,15 +70,28 @@ export const ATTACK_FORCE: readonly (readonly (readonly string[])[])[] = [
   ],
 ];
 
+/**
+ * A counterattack's strength is its pods' value times this (the Aegis fields its garrison units a little harder
+ * than the mission formula's table): tuned with the garrison below so that a first-timer with two stationed
+ * soldiers and a few Walls loses about a hex a week, and one who does nothing three to four.
+ */
+export const ATTACK_FORCE_SCALE = 1.3;
+
 /** Garrison strength (the squad strength scale) of the land. */
-export const MILITIA_BASE = 10; // every settlement's own people hold its land
-export const MILITIA_PER_COLONIST = 3;
-/** Stationed soldiers count in full within this many hexes of the settlement centre, and at half beyond. */
-export const STATION_RADIUS = 2;
+export const MILITIA_BASE = 20; // every settlement's own people hold its land
+export const MILITIA_PER_COLONIST = 5;
+/**
+ * Stationed soldiers count in full on the settlement centre and its ring (within `STATION_FULL_RADIUS`), at
+ * `STATION_FAR_FACTOR` at the next ring out (`STATION_HALF_RADIUS`) and not at all beyond.
+ */
+export const STATION_FULL_RADIUS = 1;
+export const STATION_HALF_RADIUS = 2;
 export const STATION_FAR_FACTOR = 0.5;
-/** A finished Wall, and a crewed Turret Nest (bible: Garrison +2 and +3, one point being 10 strength). */
-export const WALL_GARRISON = 20;
-export const TURRET_NEST_GARRISON = 30;
+/** A newly stationed soldier counts toward the garrison only after this many minutes (the walk out). */
+export const STATION_ARRIVE_MINUTES = 60;
+/** A finished Wall, and a crewed Turret Nest (bible: Garrison +3 and +4.5, one point being 10 strength). */
+export const WALL_GARRISON = 30;
+export const TURRET_NEST_GARRISON = 45;
 /** Local pressure: each Foundry within `FOUNDRY_REACH` hexes adds `FOUNDRY_PRESSURE_STEP` per hex of closeness. */
 export const FOUNDRY_REACH = 4;
 export const FOUNDRY_PRESSURE_STEP = 0.1;
@@ -84,6 +99,12 @@ export const FOUNDRY_PRESSURE_STEP = 0.1;
 export const DEFENSE_INTEL = 'partial' as const;
 /** A hand-played defense waits this long at contact before the garrison fights it on its own. */
 export const DEFENSE_WAIT_MINUTES = 60;
+/** An opened defense battle that nobody finishes is fought by the garrison after this long (not the 24 hours of a mission). */
+export const DEFENSE_OPEN_MAX_MINUTES = 120;
+/** The least a hand-played defense can take: this plus `DEFENSE_MIN_PER_UNIT` per unit in the force, at most the cap. */
+export const DEFENSE_MIN_BASE = 5;
+export const DEFENSE_MIN_PER_UNIT = 2;
+export const DEFENSE_MIN_MAX = 20;
 /** The defense's XP for a soldier who survives (auto-resolve pays the usual 80%), plus the kills. */
 export const DEFENSE_XP = 30;
 

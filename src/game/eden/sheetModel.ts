@@ -35,6 +35,8 @@ export interface SheetAction {
   vars?: MessageVars;
   enabled: boolean;
   reasonKey?: ColonyErrorKey | string;
+  /** Variables of the reason line (a shortfall that names the amount). */
+  reasonVars?: MessageVars;
   primary?: boolean;
   danger?: boolean;
   command: SheetCommand;

@@ -8,6 +8,7 @@ import { CLASSES } from '../../data/classes';
 import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
 import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../data/eden/shuttle';
+import { MAX_RESPONDERS } from '../../data/vault/balance';
 import { markSeen } from '../aegis/online';
 import { MAX_REPORT_HP, MAX_REPORT_KILLS, MISSION_KINDS } from '../missions/actions';
 import { applyAction } from './actions';
@@ -88,6 +89,15 @@ const ACTION_TYPES = new Set([
   'respond',
   'runOrder',
   'upgradeShuttle',
+  'rebuildShuttle',
+  'sendCrew',
+  'repairRoom',
+  'overclock',
+  'beginStory',
+  'answerEvent',
+  'chooseWake',
+  'startHold',
+  'holdSacrifice',
 ]);
 
 /** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */
@@ -177,6 +187,26 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return (
         isString(a.attackId) &&
         (a.response === 'defend' || a.response === 'auto' || a.response === 'leave')
+      );
+    case 'sendCrew':
+      return (
+        isString(a.roomId) && isStringList(a.colonistIds) && a.colonistIds.length <= MAX_RESPONDERS
+      );
+    case 'repairRoom':
+      return isString(a.roomId) && (a.builderId === undefined || isString(a.builderId));
+    case 'overclock':
+      return isString(a.roomId);
+    case 'beginStory':
+    case 'startHold':
+      return true;
+    case 'answerEvent':
+      return isString(a.eventId) && isInt(a.choice, 0, 3);
+    case 'chooseWake':
+      return a.choice === 'needed' || a.choice === 'volunteers';
+    case 'holdSacrifice':
+      return (
+        (a.kind === 'rearguard' || a.kind === 'kill_zone' || a.kind === 'overclock') &&
+        (a.target === undefined || isString(a.target))
       );
     case 'runOrder':
       return isOwn(RUN_ORDERS, a.order);

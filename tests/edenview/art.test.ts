@@ -66,6 +66,10 @@ function contractKeys(): string[] {
   for (const u of SHUTTLE_UPGRADE_IDS) keys.push(edenKeys.upgrade(u));
   for (let t = 1; t <= TIER_NAME_KEYS.length; t++)
     keys.push(edenKeys.alertTier(t as AlertTierGlyph));
+  // Act I story (M3e): the story missions' sites and the story-mission beacon.
+  for (const id of ['escape_pod', 'lander_wreck', 'sentinel_line'] as const)
+    keys.push(edenKeys.storySite(id));
+  keys.push(edenKeys.storyBeacon);
   return keys;
 }
 

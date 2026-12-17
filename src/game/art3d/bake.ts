@@ -6,7 +6,7 @@
 import type { TileType } from '../../shared/battle';
 import type { ArtKind } from '../art/unitArt';
 import { Foundry } from './foundry';
-import { buildShieldShell } from './hero/shield';
+import { type ShieldSize, buildShieldShell } from './hero/shield';
 import { drawOutlined, sideOfKind } from './outline';
 import { UNIT_FRAME, renderPropFrame } from './stage';
 import { paintUnitFrame } from '../art2d/chibi/battle';
@@ -16,7 +16,8 @@ export const DOWNED_FACINGS = 4;
 
 export const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
-export function shieldSize(kind: ArtKind): 'small' | 'tall' {
+export function shieldSize(kind: ArtKind): ShieldSize {
+  if (kind === 'kel_vas') return 'prime';
   return kind === 'mote' || kind === 'skitter' ? 'small' : 'tall';
 }
 
@@ -111,7 +112,7 @@ export function bakeUnitAtlasSync(kind: ArtKind, scale: number): HTMLCanvasEleme
 /** Frame of the shield shell sprite (world px, feet anchored). */
 export const SHIELD_FRAME = { x: -40, y: -66, w: 80, h: 88 };
 
-export function bakeShield(f: Foundry, size: 'small' | 'tall', scale: number): HTMLCanvasElement {
+export function bakeShield(f: Foundry, size: ShieldSize, scale: number): HTMLCanvasElement {
   return renderPropFrame(f, buildShieldShell(size), SHIELD_FRAME, scale, {
     bloom: true,
     shadows: false,

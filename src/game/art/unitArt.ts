@@ -32,7 +32,9 @@ export type ArtKind =
   | 'scout'
   | 'mote'
   | 'skitter'
-  | 'warden';
+  | 'warden'
+  /** Kel-Vas, Sentinel Prime: the Act I boss (enemy def id `kel_vas`, bible: Bosses). */
+  | 'kel_vas';
 
 export const ART_KINDS: readonly ArtKind[] = [
   'rifleman',
@@ -44,9 +46,11 @@ export const ART_KINDS: readonly ArtKind[] = [
   'mote',
   'skitter',
   'warden',
+  'kel_vas',
 ];
 
 export function artKindFor(defId: string, team: 'player' | 'enemy'): ArtKind {
+  if (defId === 'kel_vas') return 'warden'; // the boss wears a Warden's body until it has its own art
   if ((ART_KINDS as readonly string[]).includes(defId)) return defId as ArtKind;
   return team === 'player' ? 'rifleman' : 'skitter';
 }

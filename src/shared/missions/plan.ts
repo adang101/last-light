@@ -1,3 +1,5 @@
+import { STORY_BOSS_CHANCE_MAX, STORY_CHANCE_MAX } from '../../data/missions/balance';
+import { siteAtHex, storyGarrison } from '../campaign/sites';
 import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
 import { garrisonPods, garrisonValue } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
@@ -12,7 +14,14 @@ import { squadStrength } from './squad';
 import { timeoutResolveAt } from './timeout';
 
 /** The garrison of a target hex for a mission kind (Gather scales with the distance from the nearest base). */
-export function garrisonOf(s: Pick<ColonyState, 'eden'>, kind: MissionKind, hexKey: string): Pod[] {
+export function garrisonOf(
+  s: Pick<ColonyState, 'eden' | 'campaign'>,
+  kind: MissionKind,
+  hexKey: string,
+): Pod[] {
+  // A story site's own mission fights the garrison the story put there (M3e).
+  const story = storyGarrison(s.campaign, kind, hexKey);
+  if (story) return story;
   const h = hexAt(edenIndex(s.eden), hexKey);
   const target = parseHexKey(hexKey);
   let distance = 1;
@@ -45,7 +54,10 @@ export function oddsFor(
   });
   const strength = squadStrength(records, m.supportId, minute);
   const garrison = garrisonValue(garrisonOf(s, m.kind, m.hex));
+  // A story site's own mission is capped: 75% (the finale's boss, 50%).
+  const site = storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : undefined;
   const odds = missionOdds({
+    ...(site ? { maxChance: site.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {}),
     strength,
     garrison,
     intel,

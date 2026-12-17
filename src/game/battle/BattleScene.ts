@@ -17,6 +17,7 @@ import {
   interactPoi,
   evacZone,
   isOnBoard,
+  isTurret,
   objectivePhase,
   previewShot,
   findPath,
@@ -41,6 +42,7 @@ import {
   setupCamera,
   viewSize,
 } from '../ui/display';
+import { NightFx } from '../story/NightFx';
 import { Ambience } from './Ambience';
 import { TargetReadout } from './TargetReadout';
 import {
@@ -57,6 +59,7 @@ import { afterActionModel } from './afterAction';
 import {
   battleResultFrom,
   buildMissionBattle,
+  holdNight,
   buildMissionMap,
   debriefOf,
   enemyNameKey,
@@ -77,6 +80,7 @@ import {
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
+import { defenseMinMinutes } from '../../shared/aegis';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, type Rotation } from './iso';
 
@@ -146,6 +150,7 @@ export class BattleScene extends Phaser.Scene {
   private startData: BattleSceneData = {};
   /** Mission battles: the intel marks, the first state (kills are counted by replaying from it) and the report. */
   private mission: MissionBattleStart | null = null;
+  private night: NightFx | null = null;
   private marks: IntelMarks | null = null;
   private initial: BattleState | null = null;
   private debriefPanel!: AfterActionPanel;
@@ -162,6 +167,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   init(data: BattleSceneData): void {
+    this.night = null;
     this.startData = data ?? {};
     this.mission = this.startData.mission ?? null;
     this.marks = null;
@@ -199,7 +205,8 @@ export class BattleScene extends Phaser.Scene {
       this.startData.seed ??
       (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
     const mission = this.mission;
-    const map = mission ? buildMissionMap(mission.context.spec) : getBattleMap();
+    const night = !!mission && holdNight(mission.colony, mission.context.spec);
+    const map = mission ? buildMissionMap(mission.context.spec, night) : getBattleMap();
     // A save from another map (the default skirmish vs a generated one) cannot be resumed here.
     const savedState = mission ? mission.saved : this.startData.saved;
     const saved = savedState?.mapId === map.id ? savedState : undefined;
@@ -254,6 +261,7 @@ export class BattleScene extends Phaser.Scene {
     });
     this.hud.setLogOpen(this.logOpen);
     this.hud.setInteractEnabled(!!interactPoi(this.state));
+    if (night && NightFx.available(this)) this.night = new NightFx(this, getReduceMotion());
     this.iso.build(this.state, this.visible);
     this.layout();
     this.bindInput();
@@ -308,6 +316,7 @@ export class BattleScene extends Phaser.Scene {
     const area = this.hud.layout(w, h);
     this.iso.setBackdrop(w, h);
     this.ambience.resize(w, h);
+    this.night?.layout(w, h);
     this.zone.setPosition(0, 0).setSize(w, h);
     this.zone.input?.hitArea.setTo(0, 0, w, h);
     this.iso.setArea(area.x, area.y, area.w, area.h);
@@ -441,6 +450,7 @@ export class BattleScene extends Phaser.Scene {
   update(time: number): void {
     this.iso.update(time);
     this.ambience.update(time);
+    this.night?.update(time);
     this.sampleQuality(time);
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);
@@ -607,7 +617,7 @@ export class BattleScene extends Phaser.Scene {
 
   private selected(): BattleUnit | null {
     const u = this.selectedId ? getUnit(this.state, this.selectedId) : undefined;
-    return u && u.team === 'player' && u.status === 'active' ? u : null;
+    return u && u.team === 'player' && u.status === 'active' && !isTurret(u) ? u : null;
   }
 
   private selectedOptions(): ActionOption[] | null {
@@ -626,14 +636,18 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private selectFirst(): void {
-    const soldiers = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    const soldiers = this.state.units.filter(
+      (u) => u.team === 'player' && u.status === 'active' && !isTurret(u),
+    );
     const first = soldiers.find((u) => u.ap > 0) ?? soldiers[0];
     if (first) this.select(first.id);
   }
 
   private selectNext(): void {
     if (this.busy || this.state.phase !== 'player') return;
-    const soldiers = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    const soldiers = this.state.units.filter(
+      (u) => u.team === 'player' && u.status === 'active' && !isTurret(u),
+    );
     if (soldiers.length === 0) return;
     const withAp = soldiers.filter((u) => u.ap > 0);
     const pool = withAp.length > 0 ? withAp : soldiers;
@@ -831,12 +845,13 @@ export class BattleScene extends Phaser.Scene {
     const now = mission.now();
     const debrief = debriefOf(mission.colony, context.spec, result, this.state, context.names, now);
     const defense = context.spec.kind === 'defense';
-    const openedAt = (
-      defense
-        ? mission.colony.aegis.attacks.find((a) => a.id === context.missionId)
-        : mission.colony.missions.find((m) => m.id === context.missionId)
-    )?.openedAt;
-    const wait = openedAt == null ? 0 : Math.max(0, openedAt + MIN_BATTLE_MINUTES - now);
+    const attack = defense
+      ? mission.colony.aegis.attacks.find((a) => a.id === context.missionId)
+      : undefined;
+    const openedAt = (attack ?? mission.colony.missions.find((m) => m.id === context.missionId))
+      ?.openedAt;
+    const floorMinutes = attack ? defenseMinMinutes(attack.garrisonSize) : MIN_BATTLE_MINUTES;
+    const wait = openedAt == null ? 0 : Math.max(0, openedAt + floorMinutes - now);
     if (!this.reported) {
       this.reported = true;
       // A battle that ran past the cap has been fought for the squad already: its result would not apply.
@@ -904,7 +919,7 @@ export class BattleScene extends Phaser.Scene {
 
   private showResult(): void {
     const s = this.state;
-    const soldiers = s.units.filter((u) => u.team === 'player');
+    const soldiers = s.units.filter((u) => u.team === 'player' && !isTurret(u));
     const enemies = s.units.filter((u) => u.team === 'enemy');
     // Standing or evacuated; a downed soldier left behind is lost.
     const survivors = soldiers.filter(

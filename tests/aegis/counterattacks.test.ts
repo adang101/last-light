@@ -225,11 +225,11 @@ describe('garrisons and the warning', () => {
     const k = RING1.find((x) => hexOf(s, x).feature === undefined) as string;
     setTerrain(s, k, 'flats');
     const base = hexGarrison(s, k);
-    expect(base.militia).toBe(10 + 3 * 4);
+    expect(base.militia).toBe(20 + 5 * 4);
     expect(base.total).toBe(base.militia);
     hexOf(s, k).improvement = 'wall';
-    expect(hexGarrison(s, k).wall).toBe(20);
-    expect(hexGarrison(s, k).total).toBe(base.total + 20);
+    expect(hexGarrison(s, k).wall).toBe(30);
+    expect(hexGarrison(s, k).total).toBe(base.total + 30);
   });
 
   it('the weakest hex is chosen as the target', () => {

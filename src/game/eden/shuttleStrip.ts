@@ -77,10 +77,14 @@ export interface StripModel {
   manifest: string;
   /** "Cargo up: 120 Alloys". */
   cargo: string;
+  /** The whole strip on one line, for when a strike banner or a sheet is open: "Shuttle in 1h 53m · Down 0, up 0". */
+  line: string;
   /** The last run's deliveries; null when none is logged. */
   last: string | null;
   /** The shuttle's own state: repairs under way, or shot down and waiting for a rebuild. Null when it is well. */
   status: string | null;
+  /** The shuttle is shot down: the Bay button asks for the rebuild. */
+  grounded: boolean;
   /** "Interception chance 20%. Alert 10%, passengers +5." */
   odds: string;
   /** The chosen order cannot be paid: the run flies Standard. */
@@ -125,15 +129,19 @@ export function orderOptions(state: ColonyState, minute: number, carries: boolea
   return (['standard', 'burn', 'chaff'] as const).map((id): OrderOption => {
     const def = RUN_ORDERS[id];
     const chance = interceptionOdds(state, minute, carries, id).chance;
+    const standard = interceptionOdds(state, minute, carries, 'standard').chance;
+    // At the lowest Alert the 2% floor eats the whole reduction: such an order buys nothing, so it is not offered.
+    const noGain = id !== 'standard' && chance >= standard;
     return {
       id,
       name: t(`ui.eden.order.${id}`),
-      detail:
-        def.cost > 0
+      detail: noGain
+        ? t('ui.eden.order.no_gain')
+        : def.cost > 0
           ? t('ui.eden.order.detail', { chance, cost: def.cost })
           : t('ui.eden.order.free', { chance }),
       selected: chosen === id,
-      enabled: state.resources.alloys >= def.cost,
+      enabled: !noGain && state.resources.alloys >= def.cost,
       icon: edenKeys.runOrder(id),
     };
   });
@@ -160,14 +168,23 @@ export function stripModel(state: ColonyState, nowMs: number, last: ShuttleRun |
   }
   const short =
     shuttle.order !== 'standard' && state.resources.alloys < RUN_ORDERS[shuttle.order].cost;
+  const countdown = shuttle.destroyed
+    ? t('ui.eden.shuttle.down')
+    : seconds > 0
+      ? t('ui.eden.shuttle.next', { time: countdownText(seconds) })
+      : t('ui.eden.shuttle.departing');
+  const manifest = t('ui.eden.shuttle.manifest', {
+    down: state.eden.shuttle.down.length,
+    up: state.eden.shuttle.up.length,
+  });
   return {
-    countdown: shuttle.destroyed
-      ? t('ui.eden.shuttle.down')
-      : seconds > 0
-        ? t('ui.eden.shuttle.next', { time: countdownText(seconds) })
-        : t('ui.eden.shuttle.departing'),
+    countdown,
+    line: shuttle.destroyed
+      ? t('ui.eden.shuttle.line_down', { countdown })
+      : t('ui.eden.shuttle.line', { countdown, manifest }),
     due: seconds === 0 && !shuttle.destroyed,
     status,
+    grounded: shuttle.destroyed,
     odds: t('ui.eden.shuttle.odds', { chance: odds.chance, parts: oddsParts(odds) }),
     orderShort: short
       ? t('ui.eden.shuttle.order_short', { order: t(`ui.eden.order.${shuttle.order}`) })
@@ -175,10 +192,7 @@ export function stripModel(state: ColonyState, nowMs: number, last: ShuttleRun |
         ? t('ui.eden.shuttle.order_away', { order: t(`ui.eden.order.${shuttle.order}`) })
         : null,
     orders: orderOptions(state, shuttle.nextRun, carries),
-    manifest: t('ui.eden.shuttle.manifest', {
-      down: state.eden.shuttle.down.length,
-      up: state.eden.shuttle.up.length,
-    }),
+    manifest,
     cargo: cargo ? t('ui.eden.shuttle.cargo', { list: cargo }) : t('ui.eden.shuttle.cargo_none'),
     last: last
       ? t('ui.eden.shuttle.last', {

@@ -13,6 +13,8 @@ import {
 } from './assignPlan';
 import type { RosterSort } from './assignPlan';
 import { fullName, jobText, roomName } from './colonyText';
+import { crewCandidates } from './incidentModel';
+import { roomIncidentView } from '../../shared/colony';
 import type { ColonyUiHost } from './interaction';
 import { PickList } from './PickList';
 import { spanText } from '../squads/squadText';
@@ -172,6 +174,67 @@ export class PeopleUi implements PeopleUiApi {
       },
       this.placeFn(),
     );
+  }
+
+  // --- send crew to an incident (M3e) ---------------------------------------------------------------------
+  private crewRows(roomId: string): PickRow[] {
+    const state = this.host.state;
+    return crewCandidates(state, roomId, state.minute).map((c): PickRow => ({
+      id: c.id,
+      label: c.name,
+      detail: t('ui.colony.incident.crew_detail', { job: c.job, rate: oneDecimal(c.answer) }),
+      tag: c.doubled ? t('ui.colony.incident.crew_trait') : undefined,
+      keepOpen: true,
+      onPick: () => this.sendCrew(roomId, [c.id]),
+    }));
+  }
+
+  openCrewList(roomId: string): void {
+    const state = this.host.state;
+    const room = state.rooms.find((r) => r.id === roomId);
+    const view = roomIncidentView(state, roomId);
+    if (!room || !view) return;
+    this.list.open(
+      {
+        title: t('ui.colony.incident.crew_title', {
+          room: roomName(room),
+          free: view.respondersFree,
+        }),
+        rows: this.crewRows(roomId),
+        action: {
+          labelKey: 'ui.colony.incident.send_best',
+          vars: { n: view.respondersFree },
+          onClick: () => {
+            const best = crewCandidates(this.host.state, roomId, this.host.state.minute)
+              .slice(0, roomIncidentView(this.host.state, roomId)?.respondersFree ?? 0)
+              .map((c) => c.id);
+            if (best.length > 0) this.sendCrew(roomId, best);
+          },
+        },
+        emptyText: t('ui.colony.incident.no_crew'),
+      },
+      this.placeFn(),
+    );
+  }
+
+  /** Send these colonists to the room's incidents; the list stays open while the room can take more. */
+  sendCrew(roomId: string, colonistIds: string[]): boolean {
+    const err = this.host.dispatch({ type: 'sendCrew', roomId, colonistIds });
+    if (err) return false;
+    const view = roomIncidentView(this.host.state, roomId);
+    const rows = this.crewRows(roomId);
+    const line = t('ui.colony.incident.sent', { n: colonistIds.length });
+    this.note(line);
+    if (!this.list.isOpen) return true;
+    if (!view || view.respondersFree === 0 || view.incidents.length === 0 || rows.length === 0) {
+      this.list.close_();
+      return true;
+    }
+    this.list.setRows(rows);
+    this.list.setNotice(
+      t('ui.colony.incident.sent_more', { n: colonistIds.length, free: view.respondersFree }),
+    );
+    return true;
   }
 
   /** Assign and tell the player; failures are already shown by `dispatch`. */

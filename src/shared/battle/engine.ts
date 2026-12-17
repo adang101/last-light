@@ -17,6 +17,7 @@ import {
   MOTE_BURST_DAMAGE,
   PANIC_RADIUS,
   POD_NOISE_RADIUS,
+  KEL_VAS_MOTES,
   REVIVE_HP,
   SHIELD_BROKEN_TURNS,
   SHIELD_RECHARGE,
@@ -25,18 +26,21 @@ import {
 import { calculateDamage, canSeeFrom, computeShot } from './combat';
 import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai';
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
-import { chebyshev, distSq, getCoverAgainst, parseMap, samePos, tileAt } from './grid';
+import { chebyshev, distSq, getCoverAgainst, isWalkable, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
 import { evacZone, inArea, interactPoi, isAtPoi, missionVictory } from './objective';
 import {
+  activeRoster,
   activeSoldiers,
   createEnemy,
   createSoldier,
+  createTurret,
   getUnit,
   isOnBoard,
+  isTurret,
   livingEnemies,
 } from './units';
-import { getShootTargets } from './visibility';
+import { getShootTargets, isConcealed } from './visibility';
 import type {
   Action,
   ActionOption,
@@ -77,10 +81,17 @@ export function createBattle(setup: BattleSetup): BattleState {
   const squad = setup.squad ?? DEFAULT_SQUAD;
   if (squad.length > map.soldierSpawns.length) throw new Error('squad larger than spawn zone');
   const units: BattleUnit[] = squad.map((m, i) => createSoldier(m, map.soldierSpawns[i] as Pos));
+  (map.turrets ?? []).forEach((p, i) => units.push(createTurret(`t${i + 1}`, p)));
   const pods: Pod[] = [];
   let n = 1;
   for (const podDef of map.pods) {
-    const pod: Pod = { id: podDef.id, active: false, unitIds: [], leaderId: null, revealed: false };
+    const pod: Pod = {
+      id: podDef.id,
+      active: podDef.assault === true,
+      unitIds: [],
+      leaderId: null,
+      revealed: podDef.assault === true,
+    };
     for (const pu of podDef.units) {
       const id = `e${n++}`;
       units.push(createEnemy(id, pu.defId, pu.pos, pod.id));
@@ -203,7 +214,7 @@ function actorCheck(
   if (state.phase !== 'player') return fail('battle.error.not_player_phase');
   const unit = getUnit(state, unitId);
   if (!unit) return fail('battle.error.no_unit');
-  if (unit.team !== 'player') return fail('battle.error.not_your_unit');
+  if (unit.team !== 'player' || isTurret(unit)) return fail('battle.error.not_your_unit');
   if (unit.status !== 'active') return fail('battle.error.unit_down');
   if (unit.panicked) return fail('battle.error.panicked');
   if (unit.ap < needAp) return fail('battle.error.no_ap');
@@ -243,7 +254,9 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       if (!target || target.team !== 'enemy' || !isOnBoard(target))
         return fail('battle.error.bad_target');
       if (unit.ammo !== null && unit.ammo <= 0) return fail('battle.error.no_ammo');
-      if (!canSeeFrom(state, unit.pos, target.pos)) return fail('battle.error.no_los');
+      if (!canSeeFrom(state, unit.pos, target.pos) || isConcealed(state, target)) {
+        return fail('battle.error.no_los');
+      }
       return OK;
     }
     case 'overwatch':
@@ -576,7 +589,7 @@ function performMove(
       if (unit.status === 'dead') break;
       if (s.team !== 'player' || s.status !== 'active' || !s.overwatch || s.panicked) continue;
       if (s.ammo !== null && s.ammo <= 0) continue;
-      if (!canSeeFrom(state, s.pos, unit.pos)) continue;
+      if (!canSeeFrom(state, s.pos, unit.pos) || isConcealed(state, unit)) continue;
       flush();
       s.overwatch = false;
       emit(ctx, { type: 'overwatch_triggered', unitId: s.id, targetId: unit.id });
@@ -611,6 +624,7 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
   if (result === 'hit' && rng.int(1, 100) <= preview.crit) result = 'crit';
   if (result !== 'miss') {
     const dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
+    // Kel-Vas's overshield takes kinetic fire at half strength like any shield (energy 2x, explosives 1x).
     const res = calculateDamage({
       roll: dmgRoll,
       crit: result === 'crit',
@@ -664,7 +678,44 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
     emit(ctx, { type: 'shield_broken', unitId: target.id });
   }
   if (result !== 'miss' && target.hp <= 0) loseUnit(ctx, target, 'damage');
+  else if (target.boss && target.status !== 'dead') bossPhase(ctx, target);
   if (attacker.team === 'player') makeNoise(ctx, attacker.pos);
+}
+
+/** At half health Kel-Vas cloaks and calls `KEL_VAS_MOTES` Motes from the nearest free tiles. Once. */
+function bossPhase(ctx: Ctx, boss: BattleUnit): void {
+  const { state } = ctx;
+  if ((boss.phase ?? 1) >= 2 || boss.hp > boss.maxHp / 2) return;
+  boss.phase = 2;
+  boss.cloaked = true;
+  const taken = (p: Pos) =>
+    state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const near: Pos[] = [];
+  for (let radius = 1; radius <= 6 && near.length < KEL_VAS_MOTES; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const p = { x: boss.pos.x + dx, y: boss.pos.y + dy };
+        if (near.length < KEL_VAS_MOTES && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+      }
+    }
+  }
+  const pod: Pod = {
+    id: 'kel_vas_motes',
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true,
+  };
+  let n = state.units.filter((u) => u.team === 'enemy').length + 1;
+  for (const pos of near) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, 'mote', pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  if (pod.unitIds.length > 0) state.pods.push(pod);
+  emit(ctx, { type: 'boss_phase', unitId: boss.id, phase: 2, unitIds: [...pod.unitIds] });
 }
 
 /** Damage that ignores shields and armor (hazards, mote bursts). */
@@ -691,7 +742,7 @@ function loseUnit(
   unit.overwatch = false;
   unit.hunkered = false;
   unit.ap = 0;
-  if (unit.team === 'player' && cause !== 'bleed_out') {
+  if (unit.team === 'player' && cause !== 'bleed_out' && !isTurret(unit)) {
     unit.status = 'downed';
     unit.bleedTurns = BLEED_OUT_TURNS;
     emit(ctx, { type: 'unit_downed', unitId: unit.id });
@@ -702,7 +753,7 @@ function loseUnit(
   unit.bleedTurns = null;
   emit(ctx, { type: 'unit_died', unitId: unit.id, cause });
   if (unit.team === 'player') {
-    panicCheck(ctx, unit);
+    if (!isTurret(unit)) panicCheck(ctx, unit);
     return;
   }
   const pod = ctx.state.pods.find((p) => p.id === unit.podId);
@@ -752,7 +803,7 @@ function checkOutcome(ctx: Ctx): void {
   if (state.outcome !== 'ongoing') return;
   let outcome: EndedOutcome | null = null;
   if (missionVictory(state)) outcome = 'victory';
-  else if (activeSoldiers(state).length === 0) {
+  else if (activeRoster(state).length === 0) {
     const out = state.units.some((u) => u.team === 'player' && u.status === 'evacuated');
     outcome = !out ? 'defeat' : state.objectiveDone ? 'victory' : 'aborted';
   }
@@ -872,9 +923,9 @@ function startPlayerPhase(ctx: Ctx): void {
   emit(ctx, { type: 'turn_started', turn: state.turn, phase: 'player' });
   for (const u of state.units) {
     if (u.team !== 'player' || !isOnBoard(u)) continue;
-    u.ap = u.status === 'active' ? AP_PER_TURN : 0;
+    u.ap = u.status === 'active' && !isTurret(u) ? AP_PER_TURN : 0;
     u.hunkered = false;
-    u.overwatch = false;
+    u.overwatch = isTurret(u) && u.status === 'active'; // a turret is always on Overwatch
   }
   // Panicked soldiers act on their own: run from the enemy and hunker down. Then the panic ends.
   for (const u of state.units) {

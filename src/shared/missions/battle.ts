@@ -1,3 +1,4 @@
+import { getSite } from '../../data/campaign/chapters';
 import {
   AEGIS_SITE_BIOME,
   AEGIS_SITE_FEATURES,
@@ -39,6 +40,8 @@ export interface BattleSpec {
   supportId: string | null;
   /** A defense only: the crewed Turret Nests and Walls standing on the hex (see `defenseBattleSpec`). */
   defense?: { turrets: number; walls: number };
+  /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
+  story?: { site: string; boss: boolean };
 }
 
 /** The battle spec of a mission waiting at contact; null for any other mission (or none). */
@@ -80,5 +83,6 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
         : [];
     }),
     supportId: m.supportId,
+    ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
   };
 }
