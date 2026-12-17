@@ -101,6 +101,7 @@ export function defenseSpecOf(state: ColonyState, attackId: string): BattleSpec 
     squad: d.squad,
     supportId: null,
     defense: { turrets: d.turrets, walls: d.walls },
+    bonuses: d.bonuses,
   };
 }
 

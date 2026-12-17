@@ -19,6 +19,7 @@ import type { Colonist, ColonyState, Settlement } from '../colony/types';
 import { hexDistance, parseHexKey } from '../eden/hex';
 import { crewOf, edenIndex, ownerOf, settlementKey, settlementPops } from '../eden/rules';
 import { isWounded, soldierStrength } from '../missions/squad';
+import { fortressFactor } from '../research/effects';
 
 /** The soldiers stationed at a settlement, in colonist order (wounded ones included: they count half). */
 export function stationedAt(s: Pick<ColonyState, 'colonists'>, settlementId: string): Colonist[] {
@@ -109,8 +110,10 @@ export function hexGarrison(
   if (h?.improvement !== undefined) {
     const def = getImprovementDef(h.improvement);
     if (def.garrison !== undefined) {
-      if (def.crew === undefined) wall = def.garrison;
-      else if ((crewed ?? crewOf(s, owner)).has(key)) turret = def.garrison;
+      // Fortress Settlements (M4a): walls and crewed turrets count 50% more.
+      const g = Math.round(def.garrison * fortressFactor(s));
+      if (def.crew === undefined) wall = g;
+      else if ((crewed ?? crewOf(s, owner)).has(key)) turret = g;
     }
   }
   const hold = s.campaign.hold;

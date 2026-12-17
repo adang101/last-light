@@ -10,6 +10,15 @@ import type { ClassId, RankId } from '../types';
 export type ResourceId = 'rations' | 'alloys' | 'data' | 'cryo';
 export const RESOURCE_IDS: readonly ResourceId[] = ['rations', 'alloys', 'data', 'cryo'];
 
+/**
+ * Everything the ship stocks: the four resources that settlements make and the shuttle carries, and Precursor
+ * salvage (M4a), which only the ship holds (it comes from missions, Dig Sites, vaults and the shuttle's turret, and is
+ * spent on research, tier 3 rooms and the shuttle's upgrades). Settlement stockpiles and shuttle cargo stay `ResourceId`.
+ */
+export type StockId = ResourceId | 'salvage';
+export const STOCK_IDS: readonly StockId[] = [...RESOURCE_IDS, 'salvage'];
+export type Stock = Record<ResourceId, number> & { salvage: number };
+
 export type SkillId = 'engineering' | 'combat' | 'medicine' | 'agriculture' | 'command';
 export const SKILL_IDS: readonly SkillId[] = [
   'engineering',
@@ -32,10 +41,10 @@ export type RoomTypeId =
   | 'shield_array'
   | 'sensor_suite';
 
-export type Tier = 1 | 2;
+export type Tier = 1 | 2 | 3;
 
-/** A per-tier number: index 0 is tier 1, index 1 is tier 2. */
-export type PerTier = readonly [number, number];
+/** A per-tier number: index 0 is tier 1, index 1 is tier 2, index 2 is tier 3 (M4a, behind research). */
+export type PerTier = readonly [number, number, number];
 
 export interface RoomDef {
   id: RoomTypeId;
@@ -49,7 +58,7 @@ export interface RoomDef {
   crewSlots?: number;
   minCells: number;
   maxCells: number;
-  /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this). */
+  /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this, tier 3 `TIER3_COST_MULT` times). */
   cost: number;
   /** What it makes per cell per hour at full average staffing, by tier. */
   produces?: { resource: ResourceId | 'power'; perCellPerHour: PerTier };
@@ -144,8 +153,8 @@ export interface MissionResult {
   roll: number | null;
   chance: number | null;
   auto: boolean;
-  /** Loot delivered when the squad returns. */
-  loot: Partial<Record<ResourceId, number>>;
+  /** Loot delivered when the squad returns (Precursor salvage goes to the ship's stock). */
+  loot: Partial<Record<StockId, number>>;
   /** The target was already held land when the mission resolved, so there was nothing to loot. */
   held: boolean;
   /** XP, kills and wounds per surviving soldier id. */
@@ -518,13 +527,50 @@ export interface CampaignState {
   attacks: Record<string, string>;
   /** What the story has opened (`missions`, `research`, `briefings`, `walls`, `turret_nests`). */
   unlocks: string[];
-  /** Officer and Wren trust counters moved by event choices. */
+  /**
+   * Officer trust (M4a): each officer's meter, 0 to 100, from 50 (`wren`, `okafor`, `takeda`, `moreau`, `hale`). A
+   * missing key reads as 50. Moved by event choices, research and story choices (see `shared/campaign/trust.ts`).
+   */
   trust: Record<string, number>;
   events: CampaignEvents;
   wake?: WakeState;
   hold?: HoldState;
   /** Set when Act I ends: the act-complete flag. Act II is out of scope: the screens show "to be continued". */
   completedAt: number | null;
+}
+
+/** A running research node: paid when it started, `remaining` whole minutes of work left. */
+export interface ActiveResearch {
+  id: string;
+  startedAt: number;
+  remaining: number;
+  /** The minutes it started with (low trust makes them longer). */
+  total: number;
+}
+
+/** A node waiting in the queue; `rec` marks one that its officer had recommended when it was queued. */
+export interface QueuedResearch {
+  id: string;
+  rec?: boolean;
+}
+
+/** A finished Precursor Engineering node: a breakthrough, counted as Detection only from Act II (M4d). */
+export interface Breakthrough {
+  id: string;
+  minute: number;
+  /** The act it finished in: Act I breakthroughs count for nothing. */
+  act: number;
+}
+
+/** Research (bible: "Research tree"). Costs are paid when a node leaves the queue and starts. */
+export interface ResearchState {
+  /** Finished node ids, in the order they finished. */
+  done: string[];
+  /** Running nodes (one, two with a tier 3 Lab), in the order they started. */
+  active: ActiveResearch[];
+  /** Waiting nodes, in order; the first starts when a place and the cost are free. */
+  queue: QueuedResearch[];
+  breakthroughs: Breakthrough[];
 }
 
 export type IncidentKind = 'fire' | 'breach' | 'surge' | 'boarding' | 'lamprey' | 'probe';
@@ -615,7 +661,7 @@ export interface ColonyState {
   minute: number;
   /** Server day index (UTC, `Math.floor(minute / 1440)`) of the last Cryo-stock gift. */
   lastCryoDay: number;
-  resources: Record<ResourceId, number>;
+  resources: Stock;
   colonists: Colonist[];
   rooms: Room[];
   /** Underground layers open (2 at the start, up to MAX_LAYERS). */
@@ -636,6 +682,8 @@ export interface ColonyState {
   vault: VaultState;
   /** The Act I campaign (M3e part 2). */
   campaign: CampaignState;
+  /** The four research trees: what is finished, running and queued (M4a). */
+  research: ResearchState;
 }
 
 export interface PowerStatus {
@@ -705,7 +753,11 @@ export type ColonyAction =
   /** Call the night: Hold the Landfall begins. */
   | { type: 'startHold' }
   /** Commit the sacrifice Hold the Landfall asks for: `target` is a soldier id (rearguard) or a hex key (kill zone). */
-  | { type: 'holdSacrifice'; kind: HoldSacrifice; target?: string };
+  | { type: 'holdSacrifice'; kind: HoldSacrifice; target?: string }
+  /** Add a node to the research queue (M4a). Nothing is paid until it starts. */
+  | { type: 'queueResearch'; nodeId: string }
+  /** Take a waiting node out of the queue (a running node cannot be taken out). */
+  | { type: 'unqueueResearch'; nodeId: string };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -870,8 +922,32 @@ export type ColonyEvent =
   | { type: 'room_repaired'; minute: number; roomId: string }
   | { type: 'crew_injured'; minute: number; colonistId: string; roomId: string; until: number }
   | { type: 'crew_healed'; minute: number; colonistId: string }
+  /** A queued node started: its cost was paid and its clock runs (M4a). */
+  | { type: 'research_started'; minute: number; nodeId: string; minutes: number }
+  /** A node finished. A breakthrough adds `detection` (2 from Act II, 0 in Act I; M4d counts it). */
+  | {
+      type: 'research_done';
+      minute: number;
+      nodeId: string;
+      breakthrough: boolean;
+      detection: number;
+    }
+  /** Precursor salvage came to the ship: where from and how much (after the cap). */
+  | { type: 'salvage_found'; minute: number; source: SalvageSource; amount: number; hex?: string }
+  /** An officer's trust moved (M4a). */
+  | {
+      type: 'trust_changed';
+      minute: number;
+      who: string;
+      from: number;
+      to: number;
+      why: TrustReason;
+    }
   /** The story moved (M3e part 2): `what` names it, `id` is the chapter, site, event, wake or sacrifice it is about. */
   | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number };
+
+export type SalvageSource = 'dig_site' | 'vault' | 'turret' | 'boarding';
+export type TrustReason = 'event' | 'advice' | 'research' | 'story';
 
 export type StoryEventKind =
   | 'begun'
@@ -988,7 +1064,14 @@ export type ColonyErrorKey =
   | 'colony.error.story_bad_sacrifice'
   | 'colony.error.story_sacrifice_early'
   | 'colony.error.story_locked'
-  | 'colony.error.story_hale_stays';
+  | 'colony.error.story_hale_stays'
+  | 'colony.error.research_unknown'
+  | 'colony.error.research_done'
+  | 'colony.error.research_queued'
+  | 'colony.error.research_queue_full'
+  | 'colony.error.research_not_queued'
+  | 'colony.error.research_locked'
+  | 'colony.error.research_exclusive';
 
 export interface ColonyResult {
   ok: boolean;

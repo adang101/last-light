@@ -36,7 +36,7 @@ const report = (...a: unknown[]) => {
 
 /** Structural sanity that must hold in every reachable state. */
 function checkInvariants(s: ColonyState): void {
-  for (const k of ['rations', 'alloys', 'data', 'cryo'] as const) {
+  for (const k of ['rations', 'alloys', 'data', 'cryo', 'salvage'] as const) {
     expect(Number.isInteger(s.resources[k])).toBe(true);
     expect(s.resources[k]).toBeGreaterThanOrEqual(0);
   }

@@ -21,6 +21,7 @@ import { isAboard } from '../../src/shared/colony/colonists';
 import { createColony } from '../../src/shared/colony/state';
 import { canHoldRearguard, storySites, pendingEvent } from '../../src/shared/campaign';
 import { briefingOdds } from '../../src/shared/missions';
+import { researchView } from '../../src/shared/research';
 import { soldierStrength } from '../../src/shared/missions/squad';
 import { isWrecked } from '../../src/shared/vault';
 import { canRespond } from '../../src/shared/vault/incidents';
@@ -252,6 +253,26 @@ function handBattle(p: Played, minute: number, rng: Rng): boolean {
   return fought;
 }
 
+/**
+ * Research (from chapter 3, when the story opens it): the player follows the officers' advice, one node a visit. They
+ * take the recommended tier 1 node of the next of the three trees that need no salvage (in turn), if the Data to start
+ * it is there and nothing is running or waiting.
+ */
+function research(p: Played, minute: number): void {
+  const s = p.s;
+  if (s.campaign.mode !== 'story') return;
+  const view = researchView(s);
+  if (!view.open || view.active.length > 0 || view.queue.length > 0) return;
+  const trees = view.trees.filter((t) => t.tree !== 'precursor');
+  for (let i = 0; i < trees.length; i++) {
+    const tree = trees[(s.research.done.length + i) % trees.length]!;
+    const pick = tree.nodes.find(
+      (n) => n.tier === 1 && n.status === 'available' && n.recommended && n.affordable,
+    );
+    if (pick && p.act({ type: 'queueResearch', nodeId: pick.id }, minute)) return;
+  }
+}
+
 /** The goal asks for a Mine Shaft and a Lab aboard: build what is missing, with a builder taken from the Bridge if nobody is idle. */
 function salvage(p: Played, minute: number): void {
   const s = p.s;
@@ -421,6 +442,7 @@ export function runActOne(
       p.modes.add('eden');
     }
     salvage(p, minute);
+    research(p, minute);
     soldiers(p, minute);
     missions(p, minute);
     p.s = newPlayerSession(p.s, minute, p.log, rng);

@@ -414,7 +414,7 @@ describe('saves, sync and gates', () => {
     const loaded = migrateColony(raw);
     expect(loaded.vault.incidents).toEqual([]);
     expect(loaded.vault.vigils).toEqual([]);
-    expect(loaded.version).toBe(4);
+    expect(loaded.version).toBe(5);
   });
 
   it('checks the shape of the new actions', () => {

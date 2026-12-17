@@ -13,6 +13,7 @@ import {
   INJURY_BASE_MINUTES,
 } from '../../data/vault/balance';
 import { TRAY_HOURS } from '../../data/colony/balance';
+import { craftCostFactor } from '../campaign/trust';
 import { isAboard } from '../colony/colonists';
 import { fullRatePerHour, buildRuntime, isStriking, trayResource } from '../colony/core';
 import type {
@@ -23,6 +24,7 @@ import type {
   ColonyState,
   Room,
 } from '../colony/types';
+import { repairFactor } from '../research/effects';
 import { Rng, seedFromString } from '../rng';
 import { numeric, sendTo } from './crew';
 import { canRespond, startIncident } from './incidents';
@@ -79,9 +81,21 @@ function sendCrew(
   return ok(events);
 }
 
-/** The cost of repairing a Wrecked room: a quarter of its tier 1 build cost, in Alloys. */
-export const repairCost = (room: Pick<Room, 'type' | 'cells'>): number =>
-  Math.ceil(getRoomDef(room.type).cost * room.cells * REPAIR_COST_SHARE);
+/**
+ * The cost of repairing a Wrecked room: a quarter of its tier 1 build cost, in Alloys. With the colony's state: Damage
+ * Control (M4a) halves it, and Moreau's trust takes 15% off.
+ */
+export const repairCost = (
+  room: Pick<Room, 'type' | 'cells'>,
+  s?: Pick<ColonyState, 'research' | 'campaign'>,
+): number => {
+  const base = getRoomDef(room.type).cost * room.cells * REPAIR_COST_SHARE;
+  return Math.ceil(s ? base * repairFactor(s) * craftCostFactor(s) : base);
+};
+
+/** Minutes of one crew member's work a repair takes: half with Damage Control. */
+export const repairMinutes = (s: Pick<ColonyState, 'research'>): number =>
+  Math.ceil(REPAIR_MINUTES * repairFactor(s));
 
 /** Who can do a repair: aboard, well, not building, not on strike, not on the roster. */
 export function canRepair(s: ColonyState, c: Colonist, now: number): boolean {
@@ -120,11 +134,11 @@ function repairRoom(
     if (!builder) return fail('colony.error.unknown_colonist');
     if (!canRepair(s, builder, now)) return fail('colony.error.builder_busy');
   }
-  const cost = repairCost(room);
+  const cost = repairCost(room, s);
   if (s.resources.alloys < cost) return fail('colony.error.cannot_afford');
   s.resources.alloys -= cost;
   for (const c of s.colonists) if (c.roomId === room.id && !c.building) c.roomId = null;
-  room.construction = { kind: 'repair', remaining: REPAIR_MINUTES, builderId: builder.id };
+  room.construction = { kind: 'repair', remaining: repairMinutes(s), builderId: builder.id };
   builder.roomId = room.id;
   builder.building = true;
   return ok();

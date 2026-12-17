@@ -1,4 +1,5 @@
 import type { CampaignMode, CampaignState } from '../colony/types';
+import { newTrust } from './trust';
 
 /** A campaign that has not begun (a new colony), or the sandbox a colony from before the story gets. */
 export function newCampaign(mode: CampaignMode = 'unstarted'): CampaignState {
@@ -16,7 +17,7 @@ export function newCampaign(mode: CampaignMode = 'unstarted'): CampaignState {
     won: [],
     attacks: {},
     unlocks: [],
-    trust: {},
+    trust: newTrust(),
     events: { seen: [], pending: null, nextAt: 0 },
     completedAt: null,
   };

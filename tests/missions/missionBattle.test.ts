@@ -366,7 +366,7 @@ describe('the result builder', () => {
     const d = debriefOf(opened, spec, result, battle, names)!;
     expect(d).not.toBeNull();
     expect(d.outcome).toBe('success');
-    expect(d.loot).toEqual({ alloys: 80, rations: 60 });
+    expect(d.loot).toEqual({ alloys: 80, rations: 60, salvage: 5 });
     expect(d.soldiers[0]).toMatchObject({ kills: 2, xp: 25 + 20, promotedTo: 'private' });
     expect(d.soldiers[1]).toMatchObject({ kills: 0, xp: 25, promotedTo: null });
     const model = afterActionModel(d, 3);

@@ -1,6 +1,6 @@
 /**
- * The eight M2 room types (bible: "Building catalog" and "M2 plan: colony prototype"). Tier 3 waits for
- * research (M4). Numbers are first-pass and tuned in M2.
+ * The room types (bible: "Building catalog" and "M2 plan: colony prototype"). Tier 3 (M4a) is the catalog's third
+ * value and needs research (see `tier3Lock` in `shared/research/rules.ts`). Numbers are first-pass and tuned in M2.
  */
 import type { RoomDef, RoomTypeId } from '../../shared/colony/types';
 
@@ -30,7 +30,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 100,
-    bedsPerCell: [8, 12],
+    bedsPerCell: [8, 12, 16],
     drawsPower: true,
   }),
   room({
@@ -40,7 +40,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 2,
     maxCells: 2,
     cost: 150,
-    moraleBonus: [5, 10],
+    moraleBonus: [5, 10, 15],
     drawsPower: true,
     shutdownOrder: 3,
   }),
@@ -51,7 +51,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 120,
-    produces: { resource: 'power', perCellPerHour: [40, 90] },
+    produces: { resource: 'power', perCellPerHour: [40, 90, 150] },
     drawsPower: false,
   }),
   room({
@@ -61,7 +61,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 100,
-    produces: { resource: 'rations', perCellPerHour: [60, 140] },
+    produces: { resource: 'rations', perCellPerHour: [60, 140, 240] },
     drawsPower: true,
     shutdownOrder: 4,
   }),
@@ -72,7 +72,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 150,
-    produces: { resource: 'alloys', perCellPerHour: [40, 100] },
+    produces: { resource: 'alloys', perCellPerHour: [40, 100, 180] },
     drawsPower: true,
     shutdownOrder: 2,
   }),
@@ -83,7 +83,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 150,
-    produces: { resource: 'data', perCellPerHour: [20, 45] },
+    produces: { resource: 'data', perCellPerHour: [20, 45, 80] },
     drawsPower: true,
     shutdownOrder: 1,
   }),
@@ -93,7 +93,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 1,
     cost: 80,
-    storagePerCell: [500, 1200],
+    storagePerCell: [500, 1200, 2500],
     drawsPower: false,
   }),
   // M3e: the rooms that answer incidents. The Medbay heals the injured (tier 1: 1 patient per cell; tier 2: 2, 25%

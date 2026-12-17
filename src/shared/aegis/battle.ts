@@ -14,7 +14,10 @@ import type { ClassId, RankId } from '../types';
 import type { Attack, ColonyState } from '../colony/types';
 import { parseHexKey } from '../eden/hex';
 import { crewOf, edenIndex, ownerOf } from '../eden/rules';
+import { autoPoints } from '../campaign/trust';
 import { missionOdds } from '../missions/autoresolve';
+import { battleBonuses } from '../research/bonuses';
+import type { BattleBonuses } from '../research/bonuses';
 import type { Odds } from '../missions/autoresolve';
 import { attackPods, attackStrength } from './counterattack';
 import { hexGarrison } from './garrison';
@@ -38,6 +41,8 @@ export interface DefenseBattleSpec {
     armorMark: number;
     wounded: boolean;
   }[];
+  /** What research and officer trust add to the battle (M4a). */
+  bonuses: BattleBonuses;
   /** Defenses standing on the hex: crewed Turret Nests fire in the battle and a Wall gives cover. */
   turrets: number;
   walls: number;
@@ -79,6 +84,7 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
           ]
         : [];
     }),
+    bonuses: battleBonuses(state, a.soldierIds),
     turrets: h?.improvement === 'turret_nest' && crewed.has(a.hex) ? 1 : 0,
     walls: h?.improvement === 'wall' ? 1 : 0,
   };
@@ -108,6 +114,7 @@ export function defenseOdds(
     intel: DEFENSE_INTEL,
     doctrine: 'standard',
     alertTier: a.tier,
+    bonus: autoPoints(state),
   });
   return { ...odds, strength, force };
 }

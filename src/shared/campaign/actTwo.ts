@@ -1,0 +1,34 @@
+/**
+ * Act II's door (M4a). The story proper (chapters 5 to 8) comes in M4b onwards; this is only the switch that moves a
+ * finished Act I colony into Act II, so the research gates, the Detection count and the tests have a state to stand on.
+ */
+import type { ColonyState } from '../colony/types';
+import { activateVigil } from '../vault/selectors';
+import { hasFlag } from './state';
+
+export const ACT_TWO_VIGIL_ID = 'v2';
+export const ACT_TWO_FIRST_CHAPTER = 5;
+
+/** Act I is complete and Act II has not started. */
+export function canStartActTwo(s: ColonyState): boolean {
+  const c = s.campaign;
+  return (
+    c.mode === 'story' && c.phase === 'complete' && c.act === 1 && hasFlag(c, 'act_1_complete')
+  );
+}
+
+/**
+ * Begin Act II on a finished Act I colony: the act counters move on, a second Vigil appears overhead, and the story
+ * waits at chapter 5. Returns false (and changes nothing) when Act I is not done or Act II already began.
+ */
+export function startActTwo(s: ColonyState, now: number): boolean {
+  if (!canStartActTwo(s)) return false;
+  const c = s.campaign;
+  c.act = 2;
+  c.chapter = ACT_TWO_FIRST_CHAPTER;
+  c.chapterStartedAt = now;
+  if (!c.flags.includes('act_2_started')) c.flags.push('act_2_started');
+  s.aegis.act = 2;
+  activateVigil(s, ACT_TWO_VIGIL_ID, now);
+  return true;
+}

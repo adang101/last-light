@@ -260,7 +260,15 @@ describe('upgrade', () => {
     );
     const t2 = simulate(up, 121).state;
     t2.resources.alloys = 1000;
-    expectError(t2, { type: 'upgrade', roomId: h, builderId: 'c20' }, 'colony.error.max_tier');
+    // Tier 3 is a research prize (M4a): shut until two tier 2 rooms or the tree's node are done.
+    expectError(
+      t2,
+      { type: 'upgrade', roomId: h, builderId: 'c20' },
+      'colony.error.research_locked',
+    );
+    const t3 = structuredClone(t2);
+    t3.rooms.find((r) => r.id === h)!.tier = 3;
+    expectError(t3, { type: 'upgrade', roomId: h, builderId: 'c20' }, 'colony.error.max_tier');
   });
 });
 

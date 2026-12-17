@@ -63,6 +63,8 @@ export class SyncError extends Error {
 }
 
 const ACTION_TYPES = new Set([
+  'queueResearch',
+  'unqueueResearch',
   'build',
   'upgrade',
   'move',
@@ -177,6 +179,9 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return isStringList(a.colonistIds) && isString(a.settlementId);
     case 'recall':
       return isStringList(a.colonistIds);
+    case 'queueResearch':
+    case 'unqueueResearch':
+      return isString(a.nodeId);
     case 'cancelShuttle':
       return isString(a.colonistId);
     case 'station':

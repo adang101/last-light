@@ -13,9 +13,11 @@ import {
   MORALE_LOW_FACTOR,
   MORALE_STRIKE,
   POWER_PER_CELL,
+  SALVAGE_CAP,
 } from '../../data/colony/balance';
+import { rationsMult } from '../research/effects';
 import { workerContribution } from './colonists';
-import type { Colonist, ColonyState, ResourceId, Room, RoomDef } from './types';
+import type { Colonist, ColonyState, ResourceId, Room, RoomDef, StockId } from './types';
 
 export interface RoomRt {
   room: Room;
@@ -24,6 +26,8 @@ export interface RoomRt {
   workers: Colonist[];
   /** `workerContribution` of each worker, same order (skills never change, so it is cached). */
   contrib: number[];
+  /** Research's say on this room's output (Hydroponics II: Rations +10%); absent: 1. */
+  mult?: number;
 }
 
 /** A colonist below MORALE_STRIKE is on strike: no work, no building. */
@@ -38,7 +42,10 @@ export function moraleFactor(morale: number): number {
   return 1;
 }
 
-export function buildRuntime(state: Pick<ColonyState, 'rooms' | 'colonists'>): RoomRt[] {
+export function buildRuntime(
+  state: Pick<ColonyState, 'rooms' | 'colonists'> & Partial<Pick<ColonyState, 'research'>>,
+): RoomRt[] {
+  const rations = rationsMult(state);
   const byRoom = new Map<string, Colonist[]>();
   for (const c of state.colonists) {
     if (c.roomId === null || c.building) continue;
@@ -49,7 +56,14 @@ export function buildRuntime(state: Pick<ColonyState, 'rooms' | 'colonists'>): R
   return state.rooms.map((room) => {
     const def = getRoomDef(room.type);
     const workers = byRoom.get(room.id) ?? [];
-    return { room, def, workers, contrib: workers.map((w) => workerContribution(w, def)) };
+    const rt: RoomRt = {
+      room,
+      def,
+      workers,
+      contrib: workers.map((w) => workerContribution(w, def)),
+    };
+    if (rations !== 1 && def.produces?.resource === 'rations') rt.mult = rations;
+    return rt;
   });
 }
 
@@ -67,7 +81,10 @@ export function fullRatePerHour(rt: RoomRt): number {
     sum += (rt.contrib[i] as number) * moraleFactor((rt.workers[i] as Colonist).morale);
   }
   const base = def.produces.perCellPerHour[room.tier - 1] as number;
-  return (base * room.cells * (1 + MERGE_BONUS_PER_CELL * (room.cells - 1)) * sum) / capacity;
+  return (
+    (base * room.cells * (1 + MERGE_BONUS_PER_CELL * (room.cells - 1)) * sum * (rt.mult ?? 1)) /
+    capacity
+  );
 }
 
 /** Power drawn per hour by a room: 0 while under construction or upgrade, or for rooms that draw none. */
@@ -90,8 +107,9 @@ export function bedCount(rooms: readonly Room[]): number {
   return beds;
 }
 
-export function storageCap(rooms: readonly Room[], resource: ResourceId): number {
+export function storageCap(rooms: readonly Room[], resource: StockId): number {
   if (resource === 'cryo') return CRYO_CAP;
+  if (resource === 'salvage') return SALVAGE_CAP;
   let cap = BASE_STORAGE_CAP;
   for (const r of rooms) {
     const def = getRoomDef(r.type);

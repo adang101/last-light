@@ -4,7 +4,8 @@ export { createColony, serializeColony, deserializeColony, cloneState, dayOf } f
 export { powerStatus } from './power';
 export { simulate } from './sim';
 export type { SimResult } from './sim';
-export { applyAction, canPerform, buildCost, upgradeCost, paidFor } from './actions';
+export { applyAction, canPerform, buildCost, upgradeCost, paidFor, tier3Cost } from './actions';
+export * from '../research';
 export { generateColonists, isAboard, isCrew, workerContribution } from './colonists';
 export {
   fullRatePerHour,

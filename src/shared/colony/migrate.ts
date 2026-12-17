@@ -1,10 +1,13 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
 import { newAegis } from '../aegis/schedule';
+import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
 import { newCampaign } from '../campaign/state';
+import { clampTrust, newTrust } from '../campaign/trust';
+import { newResearch } from '../research/state';
 import { newVault } from '../vault/state';
 import type { ColonyState } from './types';
 
@@ -89,6 +92,38 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   },
   /** v3 -> v4 (M3c): no squads in the field and no scouting yet; colonists are not soldiers until they enlist. */
   3: (save) => ({ ...save, missions: [], intel: {} }),
+  /**
+   * v4 -> v5 (M4a): Precursor salvage joins the stores (none yet), nothing is researched, and officer trust becomes a
+   * 0 to 100 meter: 50 plus 5 for each point of the old counter, kept between 0 and 100 (an officer who never had a
+   * counter starts at 50). Stock, rooms and everything else are kept as they are; a room's tier is unchanged.
+   */
+  4: (save) => {
+    const resources = (
+      save.resources && typeof save.resources === 'object' ? save.resources : {}
+    ) as Record<string, unknown>;
+    const out: Record<string, unknown> = {
+      ...save,
+      resources: {
+        ...resources,
+        salvage: typeof resources.salvage === 'number' ? resources.salvage : 0,
+      },
+      research: newResearch(),
+    };
+    if (save.campaign && typeof save.campaign === 'object') {
+      const campaign = save.campaign as Record<string, unknown>;
+      const old = (
+        campaign.trust && typeof campaign.trust === 'object' ? campaign.trust : {}
+      ) as Record<string, unknown>;
+      const trust: Record<string, number> = newTrust();
+      for (const [who, n] of Object.entries(old)) {
+        if (typeof n === 'number' && Number.isFinite(n)) {
+          trust[who] = clampTrust(TRUST_START + TRUST_PER_OLD_POINT * n);
+        }
+      }
+      out.campaign = { ...campaign, trust };
+    }
+    return out;
+  },
 };
 
 /**
@@ -119,8 +154,13 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
     const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
     vault.unlocks = [...new Set([...have, 'shield_array', 'sensor_suite'])];
   }
+  const resources = (
+    save.resources && typeof save.resources === 'object' ? save.resources : {}
+  ) as Record<string, unknown>;
   return {
     ...save,
+    resources: 'salvage' in resources ? resources : { ...resources, salvage: 0 },
+    research: save.research && typeof save.research === 'object' ? save.research : newResearch(),
     aegis: fill(have, fresh as unknown as Record<string, unknown>),
     vault,
     campaign: sandbox ? newCampaign('sandbox') : save.campaign,
