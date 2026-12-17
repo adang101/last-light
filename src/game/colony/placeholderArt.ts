@@ -31,9 +31,14 @@ import {
   SLAB_H,
   colonyKeys,
   incidentTextures,
+  labActiveTextures,
   medbayBeds,
-  SHIELD_CAPACITORS,
+  MEDBAY_BED,
+  roomArtTiers,
+  shieldCapacitors,
+  stockTextures,
 } from './art';
+import { paintResearchRoomKey, RESEARCH_INK } from './researchArt';
 import type { ColonistPose, ColonyArtSource } from './art';
 import { paintIncidentKey } from './incidentArt';
 
@@ -60,6 +65,8 @@ export type TextureSpec =
   | { kind: 'tray'; key: string; w: number; h: number; resource: ResourceId }
   /** Vault incident art (M3e): painted by ./incidentArt, the same painters as the 3D source. */
   | { kind: 'incident'; key: string; w: number; h: number }
+  /** M4a: the Lab's research overlay and the stock icons, painted by ./researchArt. */
+  | { kind: 'research'; key: string; w: number; h: number }
   | { kind: 'colonist'; key: string; w: number; h: number; variant: number; frames: string[] };
 
 const roomW = (cells: number) => cells * CELL_W + 2 * ROOM_PAD_X;
@@ -70,7 +77,7 @@ export const TRAY_SIZE = 36;
 export function placeholderSpecs(): TextureSpec[] {
   const out: TextureSpec[] = [];
   for (const def of ROOMS) {
-    for (const tier of [1, 2] as const) {
+    for (const tier of roomArtTiers(def)) {
       for (let cells = def.minCells; cells <= def.maxCells; cells++) {
         out.push({
           kind: 'room',
@@ -121,6 +128,8 @@ export function placeholderSpecs(): TextureSpec[] {
     });
   }
   for (const t of incidentTextures()) out.push({ kind: 'incident', ...t });
+  for (const t of labActiveTextures()) out.push({ kind: 'research', ...t });
+  for (const t of stockTextures()) out.push({ kind: 'research', key: t.key, w: t.w, h: t.h });
   const frames = colonistFrameNames();
   for (let variant = 0; variant < COLONIST_VARIANTS; variant++) {
     out.push({
@@ -342,6 +351,7 @@ function decorate(
   y: number,
   i: number,
   cells: number,
+  tier: Tier = 1,
 ): void {
   const floor = y + CELL_H - 14;
   switch (type) {
@@ -427,7 +437,7 @@ function decorate(
       box(ctx, x + 10, y + 22, 18, 18, 0xe8ece6);
       box(ctx, x + 17, y + 25, 4, 12, 0x3fe07c);
       box(ctx, x + 13, y + 29, 12, 4, 0x3fe07c);
-      box(ctx, x + CELL_W - 30, floor - 50, 20, 50, 0xc8cfd0);
+      if (tier < 3) box(ctx, x + CELL_W - 30, floor - 50, 20, 50, 0xc8cfd0);
       break;
     case 'shield_array': {
       // The projector coil in the room's middle (drawn once, on the first cell's right edge).
@@ -439,12 +449,14 @@ function decorate(
         box(ctx, cx - 4, floor - 96, 8, 84, 0x5cc8e8, 0.85);
         box(ctx, cx - 18, y, 36, 16, C.concreteDark);
       }
-      // A dark capacitor column (the charge overlay lights it).
-      const cap = SHIELD_CAPACITORS[i] ?? SHIELD_CAPACITORS[0]!;
-      const capX = cap.x - i * CELL_W;
-      box(ctx, x + capX - 10, floor - 70, 20, 70, 0x1a2430);
-      box(ctx, x + capX - 12, floor - 8, 24, 8, C.concreteDark);
-      box(ctx, x + capX - 12, floor - 72, 24, 6, C.concreteDark);
+      // Dark capacitor columns (the charge overlay lights them): one per cell, and tier 3's reserve.
+      for (const cap of shieldCapacitors(tier)) {
+        const capX = cap.x - i * CELL_W;
+        if (capX < 0 || capX >= CELL_W) continue;
+        box(ctx, x + capX - 10, floor - 70, 20, 70, 0x1a2430);
+        box(ctx, x + capX - 12, floor - 8, 24, 8, C.concreteDark);
+        box(ctx, x + capX - 12, floor - 72, 24, 6, C.concreteDark);
+      }
       break;
     }
     case 'sensor_suite':
@@ -496,8 +508,16 @@ function decorate(
 /** The Medbay's beds at the spots the contract gives (`medbayBeds`), each with a vitals monitor above. */
 function drawMedbayBeds(ctx: Ctx, cells: number, tier: Tier): void {
   const floor = ROOM_PAD_TOP + CELL_H - 14;
-  const len = tier === 2 ? 60 : 68;
+  const len = tier >= 3 ? 44 : tier === 2 ? 60 : 68;
   for (const b of medbayBeds(cells, tier)) {
+    if (b.y === MEDBAY_BED.podBadgeY) {
+      // tier 3's regeneration pod: an upright capsule with a face window under the badge
+      box(ctx, b.x - 11, floor - 66, 22, 66, 0x2a3036);
+      box(ctx, b.x - 9, floor - 62, 18, 56, 0x9fe0b8, 0.75);
+      box(ctx, b.x - 5, b.y - 4, 10, 6, 0xeafff2);
+      box(ctx, b.x - 11, floor - 66, 22, 2, RESEARCH_INK.seam, 0.8);
+      continue;
+    }
     const bx = b.x - 8;
     box(ctx, bx, floor - 30, len, 6, 0xb4bcc2);
     box(ctx, bx + 2, floor - 36, len - 4, 7, 0xd8dcd6);
@@ -572,7 +592,7 @@ function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void 
   box(ctx, mid + 72, ROOM_PAD_TOP + 7, Math.max(0, mx1 - 6 - mid - 72), 2, FAMILY[type], 0.6);
   box(ctx, mid - 70, ROOM_PAD_TOP + 11, 140, 22, C.ink, 0.28);
   for (let i = 0; i < cells; i++) {
-    decorate(ctx, type, ROOM_PAD_X + i * CELL_W, ROOM_PAD_TOP, i, cells);
+    decorate(ctx, type, ROOM_PAD_X + i * CELL_W, ROOM_PAD_TOP, i, cells, tier);
   }
   if (type === 'medbay') drawMedbayBeds(ctx, cells, tier);
   // bulkhead bands over the ends again so nothing spills into the bay; chamfered top corners
@@ -593,7 +613,28 @@ function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void 
   }
   drawDoor(ctx, ROOM_PAD_X + 1, ROOM_PAD_TOP + CELL_H);
   drawDoor(ctx, ROOM_PAD_X + cells * CELL_W - BAY_INSET + 1, ROOM_PAD_TOP + CELL_H);
-  if (tier === 2) {
+  if (tier >= 3) {
+    // tier 3: the Precursor refit (pearl inlay with a thin teal seam on the frame) and three tier pips each side
+    for (const x of [mx0 - 1, mx1 - 2]) {
+      box(ctx, x, ROOM_PAD_TOP + 14, 3, CELL_H - 44, RESEARCH_INK.pearlDark);
+      box(ctx, x + 1, ROOM_PAD_TOP + 20, 1, CELL_H - 56, RESEARCH_INK.seam, 0.7);
+    }
+    for (const x of [ROOM_PAD_X + 2, mx1 + 2])
+      for (let k = 0; k < 3; k++)
+        box(ctx, x, ROOM_PAD_TOP + 16 + k * 5, BAY_INSET - 6, 2, 0xe8e2c8);
+    box(ctx, mx0 + 6, ROOM_PAD_TOP + 13, modW - 12, 1, RESEARCH_INK.seam, 0.55);
+    if (type === 'lab' || type === 'mine_shaft' || type === 'storage_depot') {
+      // salvage at work: a pearl shard on a lit cradle in the first cell
+      const sx = ROOM_PAD_X + (type === 'storage_depot' ? CELL_W - 40 : 96);
+      box(ctx, sx - 12, fy - 10, 24, 10, GUNMETAL);
+      box(ctx, sx - 10, fy - 11, 20, 2, RESEARCH_INK.seam, 0.8);
+      ctx.fillStyle = rgb(RESEARCH_INK.pearl);
+      ctx.beginPath();
+      ctx.ellipse(sx, fy - 22, 8, 5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (tier >= 2) {
     // tier 2: armour plates and a reinforced frame in the one muted accent
     box(ctx, mx0, fy - 2, modW, 3, C.ochre);
     box(ctx, mx0 - 2, ROOM_PAD_TOP + 12, 3, CELL_H - 40, C.ochre, 0.7);
@@ -827,6 +868,9 @@ export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
       return drawTray(ctx, spec.w, spec.resource);
     case 'incident':
       paintIncidentKey(ctx, spec.key);
+      return;
+    case 'research':
+      paintResearchRoomKey(ctx, spec.key);
       return;
     case 'colonist': {
       // The same chibi figures as the 3D path: only the sheet baking differs (no WebGL needed here).

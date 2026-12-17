@@ -694,9 +694,12 @@ export function paintRepairFlat(g: Ctx, cells: number): void {
 
 // --- the Shield Array's charge ------------------------------------------------------------------------------
 
-/** The two capacitors' light over the Shield Array room: lit (teal-cyan glow column) or dead (red lamp). */
+/**
+ * The capacitors' light over the Shield Array room: lit (teal-cyan glow column) or dead (red lamp). States 0..2 paint
+ * the two capacitors every tier has; state 3 lights tier 3's reserve capacitor too (below 3 it stays baked dark).
+ */
 export function paintShieldCharge(g: Ctx, charge: ShieldCharge): void {
-  SHIELD_CAPACITORS.forEach((p, i) => {
+  SHIELD_CAPACITORS.slice(0, charge >= 3 ? 3 : 2).forEach((p, i) => {
     const lit = i < charge;
     if (lit) {
       g.fillStyle = lin(g, 0, p.y - 46, 0, p.y + 30, [

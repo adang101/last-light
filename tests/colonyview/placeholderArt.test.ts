@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GRID_WIDTH } from '../../src/data/colony/balance';
 import { ROOMS } from '../../src/data/colony/rooms';
-import { RESOURCE_IDS } from '../../src/shared/colony/types';
+import { RESOURCE_IDS, STOCK_IDS } from '../../src/shared/colony/types';
 import {
   BACKDROP_H,
   CELL_H,
@@ -13,6 +13,7 @@ import {
   BREACH_FRAMES,
   FIRE_FRAMES,
   INCIDENT_ICONS,
+  LAB_ACTIVE_FRAMES,
   LANCE_FRAMES,
   SHIELD_CHARGE_STATES,
   SURGE_FRAMES,
@@ -40,7 +41,8 @@ import {
 function contractKeys(): string[] {
   const keys: string[] = [];
   for (const def of ROOMS) {
-    for (const tier of [1, 2] as const) {
+    // Rooms that upgrade reach tier 3 (M4a); the fixed rooms stop at 2.
+    for (const tier of def.fixed ? ([1, 2] as const) : ([1, 2, 3] as const)) {
       for (let cells = def.minCells; cells <= def.maxCells; cells++) {
         keys.push(colonyKeys.room(def.id, tier, cells));
       }
@@ -63,6 +65,11 @@ function contractKeys(): string[] {
   keys.push(colonyKeys.responders, colonyKeys.injured);
   for (const k of INCIDENT_ICONS) keys.push(colonyKeys.incident(k));
   for (let f = 0; f < VIGIL_FRAMES; f++) keys.push(colonyKeys.vigil(f));
+  // Research and salvage (M4a).
+  for (const cells of [1, 2, 3])
+    for (let f = 0; f < LAB_ACTIVE_FRAMES; f++) keys.push(colonyKeys.labActive(cells, f));
+  for (const id of STOCK_IDS)
+    for (const size of ['bar', 'inline'] as const) keys.push(colonyKeys.stock(id, size));
   return keys;
 }
 

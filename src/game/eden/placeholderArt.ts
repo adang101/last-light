@@ -57,6 +57,7 @@ import {
   paintTarget,
 } from './missionDecals';
 import { paintStoryBeacon, paintStorySiteFlat } from './storyDecals';
+import { paintSalvagePickup, paintSalvageSite } from './salvageDecals';
 import type { MissionKind, RunOrder, ShuttleUpgradeId } from '../../shared/colony/types';
 
 export interface EdenTextureSpec {
@@ -591,6 +592,8 @@ export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   if (k === 'eden.squad') return drawSquad(g, s);
   if (k === 'eden.beacon.battle') return paintBattleBeacon(g, s);
   if (k === 'eden.beacon.story') return paintStoryBeacon(g, s);
+  if (k === 'eden.salvage.site') return paintSalvageSite(g, s);
+  if (k === 'eden.salvage.pickup') return paintSalvagePickup(g, s);
   if (k.startsWith('eden.story.')) return paintStorySiteFlat(g, s, k.slice(11) as StorySite);
   if (k.startsWith('eden.target.')) return paintTarget(g, s, k.slice(12) as MissionKind);
   if (k.startsWith('eden.intel.')) return paintIntel(g, s, k.slice(11) as IntelOverlay);

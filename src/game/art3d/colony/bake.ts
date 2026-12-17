@@ -9,6 +9,9 @@ import {
   COLONIST_VARIANTS,
   colonyKeys,
   incidentTextures,
+  labActiveTextures,
+  roomArtTiers,
+  stockTextures,
   CELL_H,
   CELL_W,
   ROOM_PAD_TOP,
@@ -26,14 +29,15 @@ import type { Foundry } from '../foundry';
 import { BACKDROP_W, bakeBackdrop, bakeEmpty, bakeRock, bakeSlab, bakeSurface } from './cells';
 import { bakeLiftCar, bakeLiftHead, bakeLiftPit, bakeLiftShaft } from './lift';
 import { colonistFrameNames, makeColonistSheet } from '../../art2d/chibi/sheet';
-import { TRAY_ICON, bakeTrayIcon } from './icons';
+import { TRAY_ICON, bakeStockIcon, bakeTrayIcon } from './icons';
 import type { Mats } from './mats';
 import { bakeRoomImage } from './bakeRoom';
 import { bakeScaffold } from './scaffold';
 import { bakeRepair } from './repair';
 import { paintIncidentKey } from '../../colony/incidentArt';
+import { paintResearchRoomKey } from '../../colony/researchArt';
 
-/** A 2D job (the incident overlays and markers): the shared painter at the bake scale. */
+/** A 2D job (the incident overlays and markers, the Lab's research overlay): the shared painter at the bake scale. */
 function flatJob(key: string, w: number, h: number): ColonyJob {
   return {
     key,
@@ -46,14 +50,14 @@ function flatJob(key: string, w: number, h: number): ColonyJob {
       c.height = Math.round(h * s);
       const g = c.getContext('2d') as CanvasRenderingContext2D;
       g.scale(c.width / w, c.height / h);
-      paintIncidentKey(g, key);
+      if (!paintIncidentKey(g, key)) paintResearchRoomKey(g, key);
       return c;
     },
   };
 }
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 17;
+export const COLONY_ART_VERSION = 18;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {
@@ -81,7 +85,7 @@ export function roomSize(cells: number): { w: number; h: number } {
 export function colonyJobs(): ColonyJob[] {
   const jobs: ColonyJob[] = [];
   for (const r of ROOMS)
-    for (const tier of [1, 2] as const)
+    for (const tier of roomArtTiers(r))
       for (let n = r.minCells; n <= r.maxCells; n++)
         jobs.push({
           key: colonyKeys.room(r.id, tier, n),
@@ -153,6 +157,16 @@ export function colonyJobs(): ColonyJob[] {
       });
     } else jobs.push(flatJob(t.key, t.w, t.h));
   }
+  // M4a: the Lab's research overlay (2D) and the stock icons (3D, the tray icons' family).
+  for (const t of labActiveTextures()) jobs.push(flatJob(t.key, t.w, t.h));
+  for (const t of stockTextures())
+    jobs.push({
+      key: t.key,
+      what: `stock:${t.id}:${t.size}`,
+      w: t.w,
+      h: t.h,
+      run: (f, M, s) => bakeStockIcon(f, M, t.id, t.w, s),
+    });
   const names = colonistFrameNames();
   for (let v = 0; v < COLONIST_VARIANTS; v++)
     jobs.push({

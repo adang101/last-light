@@ -32,7 +32,7 @@ import { trayResource } from '../../shared/colony/core';
 import { answerOf, bridgeBonus } from '../../shared/vault/answer';
 import { canRespond } from '../../shared/vault/incidents';
 import { isInjured } from '../../shared/vault/rooms';
-import { medbayBeds } from './art';
+import { medbayBeds, shieldCapacitors, type ShieldCharge } from './art';
 import { colonyKeys } from './art';
 import type { IncidentIcon } from './art';
 import { fullName, jobText, roomName } from './colonyText';
@@ -260,9 +260,14 @@ function medbayRows(state: ColonyState, minute: number): Row[] {
 
 // --- the Shield Array ----------------------------------------------------------------------------------------------
 
-/** Shield Array charge lights to draw (0 to 2): the charges held, capped by what the array holds. */
-export function shieldLights(state: ColonyState): 0 | 1 | 2 {
-  return Math.max(0, Math.min(2, state.vault.shield.charges)) as 0 | 1 | 2;
+/**
+ * Shield Array charge lights to draw (0 to 3): the charges held, capped by the capacitors the art shows (two below
+ * tier 3, three on a finished tier 3 array).
+ */
+export function shieldLights(state: ColonyState): ShieldCharge {
+  const t3 = state.rooms.some((r) => r.type === 'shield_array' && r.tier >= 3 && !r.construction);
+  const max = shieldCapacitors(t3 ? 3 : 2).length;
+  return Math.max(0, Math.min(max, state.vault.shield.charges)) as ShieldCharge;
 }
 
 function shieldRows(state: ColonyState): Row[] {
@@ -286,8 +291,8 @@ function shieldRows(state: ColonyState): Row[] {
   return rows;
 }
 
-/** The most charges a tier-2 array holds (the art has two capacitors). */
-export const MAX_SHIELD_LIGHTS = SHIELD_CHARGES[1];
+/** The most charges an array holds (a tier 3 array's art has three capacitors). */
+export const MAX_SHIELD_LIGHTS = SHIELD_CHARGES[2];
 
 // --- Overclock -----------------------------------------------------------------------------------------------------
 
