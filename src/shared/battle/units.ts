@@ -1,6 +1,15 @@
 /** Build battle units from game data (class + weapon + armor, enemy defs) and query helpers. */
 import { ARMOR, CLASSES, ENEMIES, WEAPONS } from '../../data';
 import { BOSS_UNITS } from '../../data/enemies';
+import { abilitiesOf } from '../../data/abilities';
+import {
+  ARMOR_MARK_ARMOR,
+  ARMOR_MARK_HP,
+  ATTACHMENT_EFFECT,
+  UTILITY_EFFECT,
+  WEAPON_MARK_AIM,
+  WEAPON_MARK_DAMAGE,
+} from '../../data/gear/items';
 import {
   AP_PER_TURN,
   CLASS_STATS,
@@ -33,7 +42,28 @@ export function createSoldier(member: SquadMember, pos: Pos): BattleUnit {
   const weaponId = member.weaponId ?? stats.defaultWeaponId;
   const def = WEAPONS.find((w) => w.id === weaponId);
   if (!def) throw new Error(`unknown weapon ${weaponId}`);
-  const hp = SOLDIER_BASE_HP + armor.hp;
+  const wMark = Math.min(3, Math.max(1, Math.floor(member.weaponMark ?? 1))) - 1;
+  const aMark = Math.min(3, Math.max(1, Math.floor(member.armorMark ?? 1))) - 1;
+  const hp = SOLDIER_BASE_HP + armor.hp + ARMOR_MARK_HP * aMark;
+  // Attachments and the utility item fold into the stats (a Scope is +10 aim, a Plating +1 armor, ...).
+  let aim = stats.aim + WEAPON_MARK_AIM * wMark;
+  let crit = stats.crit;
+  let ammo = def.ammo;
+  let damageMod = WEAPON_MARK_DAMAGE * wMark;
+  let armorMod = ARMOR_MARK_ARMOR * aMark;
+  for (const a of member.attachments ?? []) {
+    const e = ATTACHMENT_EFFECT[a];
+    aim += e?.aim ?? 0;
+    crit += e?.crit ?? 0;
+    damageMod += e?.damage ?? 0;
+    if (ammo !== null) ammo += e?.ammo ?? 0;
+  }
+  const util = member.utility ? UTILITY_EFFECT[member.utility] : undefined;
+  armorMod += util?.armor ?? 0;
+  if (ammo !== null) ammo += util?.ammo ?? 0;
+  const abilities =
+    member.rank !== undefined ? abilitiesOf(member.classId, member.rank, member.picks ?? {}) : [];
+  const medkits = stats.medkits + (abilities.includes('field_triage') ? 1 : 0);
   const mobility =
     MOBILITY_BASE +
     armor.mobility +
@@ -52,15 +82,15 @@ export function createSoldier(member: SquadMember, pos: Pos): BattleUnit {
     maxHp: hp,
     shield: 0,
     maxShield: 0,
-    armor: armor.armor,
-    aim: stats.aim,
+    armor: armor.armor + armorMod,
+    aim,
     defense: SOLDIER_BASE_DEFENSE,
     mobility,
-    will: stats.will,
-    crit: stats.crit,
-    weapon: weaponOf(weaponId),
-    ammo: def.ammo,
-    maxAmmo: def.ammo,
+    will: stats.will + (util?.commsWill ?? 0),
+    crit,
+    weapon: withDamage(weaponOf(weaponId), damageMod),
+    ammo,
+    maxAmmo: ammo,
     ap: AP_PER_TURN,
     hunkered: false,
     overwatch: false,
@@ -69,10 +99,17 @@ export function createSoldier(member: SquadMember, pos: Pos): BattleUnit {
     bleedTurns: null,
     shieldBroken: 0,
     hitThisRound: false,
-    medkits: stats.medkits,
+    medkits,
     podId: null,
     fleeing: false,
+    ...(member.rank !== undefined ? { rank: member.rank } : {}),
+    ...(abilities.length > 0 ? { abilities } : {}),
   };
+}
+
+function withDamage(w: UnitWeapon, mod: number): UnitWeapon {
+  if (mod === 0) return w;
+  return { ...w, damage: [Math.max(1, w.damage[0] + mod), Math.max(1, w.damage[1] + mod)] };
 }
 
 /** The static defense a Turret Nest puts on the squad's side: HP, aim and weapon of a rifle-class gun, no moves. */
@@ -171,6 +208,7 @@ export function createEnemy(id: string, defId: string, pos: Pos, podId: string):
     medkits: 0,
     podId,
     ...(defId === 'kel_vas' ? { boss: true } : {}),
+    ...(defId === 'stalker' ? { cloaked: true } : {}),
     fleeing: false,
   };
 }

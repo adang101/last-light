@@ -25,6 +25,7 @@ import {
 import { distance, getCoverAgainst, hasLineOfSight, tileAt, withinVision } from './grid';
 import type { DamageType } from '../types';
 import { getUnit } from './units';
+import { attackModifiers, defenseBonus, sightOf } from './modifiers';
 import type { BattleState, BattleUnit, Modifier, Pos, ShotPreview } from './types';
 
 /** Round half up. */
@@ -80,7 +81,8 @@ export function computeShot(
   const breakdown: Modifier[] = [{ key: 'battle.mod.aim', value: attacker.aim }];
   const rangeMod = rangeModifier(attacker.weapon.range, dist);
   if (rangeMod !== 0) breakdown.push({ key: 'battle.mod.range', value: rangeMod });
-  if (target.defense !== 0) breakdown.push({ key: 'battle.mod.defense', value: -target.defense });
+  const defense = target.defense + defenseBonus(state, target);
+  if (defense !== 0) breakdown.push({ key: 'battle.mod.defense', value: -defense });
   if (cover.level !== 'none') {
     const base = cover.level === 'full' ? COVER_FULL : COVER_HALF;
     const value = hunkered ? base * HUNKER_COVER_MULTIPLIER : base;
@@ -90,10 +92,13 @@ export function computeShot(
   if (highGround) breakdown.push({ key: 'battle.mod.high_ground', value: HIGH_GROUND_BONUS });
   if (attacker.grit) breakdown.push({ key: 'battle.mod.grit', value: GRIT_BONUS });
   if (overwatch) breakdown.push({ key: 'battle.mod.overwatch', value: OVERWATCH_AIM_PENALTY });
+  const mods = attackModifiers(state, attacker, target, attackerPos, flanked);
+  breakdown.push(...mods.aim);
   const rawHit = breakdown.reduce((s, m) => s + m.value, 0);
 
   const critBreakdown: Modifier[] = [{ key: 'battle.mod.crit_base', value: attacker.crit }];
   if (flanked) critBreakdown.push({ key: 'battle.mod.flanked', value: FLANK_CRIT_BONUS });
+  critBreakdown.push(...mods.crit);
   let rawCrit = critBreakdown.reduce((s, m) => s + m.value, 0);
   if (overwatch) {
     critBreakdown.push({ key: 'battle.mod.overwatch_no_crit', value: -rawCrit });
@@ -113,7 +118,9 @@ export function computeShot(
     flanked,
     highGround,
     distance: dist,
-    visible: canSeeFrom(state, attackerPos, target.pos),
+    visible:
+      canSeeFrom(state, attackerPos, target.pos, sightOf(attacker)) &&
+      (attacker.weapon.range !== 'melee' || dist <= 1),
     damageMin: attacker.weapon.damage[0],
     damageMax: attacker.weapon.damage[1],
   };

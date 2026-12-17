@@ -63,6 +63,7 @@ export {
   applyAction,
   canPerform,
   getAvailableActions,
+  availableAbilities,
   serializeBattle,
   deserializeBattle,
 } from './engine';
@@ -82,3 +83,6 @@ export { describeEvent, unitLabel } from './describe';
 export { validateMap } from './mapcheck';
 export { defenseFortify } from './fortify';
 export type { FortifySpec } from './fortify';
+
+export { sightOf, hasAbility, mobilityOf, auraBonus } from './modifiers';
+export type { AbilityOption } from './abilities';

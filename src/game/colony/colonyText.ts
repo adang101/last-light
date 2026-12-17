@@ -2,6 +2,7 @@
  * What the colony view says: the detail rows of a room and of a colonist, the top bar numbers and the event
  * lines. Pure functions of the colony state and the string table, so they are tested without Phaser.
  */
+import { getGear } from '../../data/gear/items';
 import { TRAY_HOURS } from '../../data/colony/balance';
 import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import {
@@ -581,7 +582,7 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       );
     case 'craft_done':
       return t('colony.event.craft_done', {
-        item: `${t(`gear.${e.item}.name`)} Mk ${'I'.repeat(e.mark)}`,
+        item: `${t(getGear(e.item)?.nameKey ?? `gear.${e.item}.name`)} Mk ${'I'.repeat(e.mark)}`,
       });
     case 'hull_upgraded':
       return t('colony.event.hull_upgraded', { room: t(`room.${e.room}.name`), tier: e.tier });
