@@ -76,7 +76,7 @@ describe('reportBattle', () => {
     expect(m.result!.xp[ids[1]!]).toBe(25 + 10); // Gather 25 plus 10 per kill
     expect(m.result!.kills[ids[3]!]).toBe(3);
     // Hand-played: full loot (a 90% auto-resolve would give less).
-    expect(m.result!.loot).toEqual({ alloys: 80, rations: 60 });
+    expect(m.result!.loot).toEqual({ alloys: 80, rations: 60, salvage: 5 });
     const ev = r.events.filter((e) => e.type === 'mission_resolved');
     expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ auto: false, outcome: 'success', injured: [ids[0]] });
@@ -174,7 +174,7 @@ describe('reportBattle', () => {
     expect(out.colonists.some((c) => c.id === ids[2])).toBe(false);
     expect(mission(out).result!.dead).toEqual([ids[2]]);
     expect(mission(out).soldierIds).toEqual([ids[0], ids[1], ids[3]]);
-    expect(mission(out).result!.loot).toEqual({ alloys: 40, rations: 30 }); // half loot on a partial
+    expect(mission(out).result!.loot).toEqual({ alloys: 40, rations: 30, salvage: 2 }); // half loot on a partial
   });
 
   it('a failure brings no loot and the squad still comes home', () => {

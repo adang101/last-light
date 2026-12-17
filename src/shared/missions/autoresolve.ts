@@ -28,6 +28,8 @@ export interface OddsInput {
   alertTier: number;
   /** A lower ceiling than the usual one (story missions). */
   maxChance?: number;
+  /** Points added to the chance (Okafor-Reyes's trust: +2 on Auto, M4a). */
+  bonus?: number;
 }
 
 export interface Odds {
@@ -38,7 +40,7 @@ export interface Odds {
   /** P, the success chance in whole percent, kept between 5 and 95. */
   chance: number;
   /** The modifiers that made it up, in points (the briefing lists these). */
-  parts: { base: number; intel: number; doctrine: number; alert: number };
+  parts: { base: number; intel: number; doctrine: number; alert: number; officer?: number };
 }
 
 /** Margin used when there is nothing to fight (a garrison of 0 is a walkover, not a division by zero). */
@@ -54,13 +56,14 @@ export function missionOdds(i: OddsInput): Odds {
   const intel = INTEL_BONUS[i.intel];
   const doctrine = DOCTRINES[i.doctrine].chance;
   const alert = 0 - ALERT_PENALTY_PER_TIER * Math.max(0, i.alertTier - 1);
-  const raw = Math.round(base + intel + doctrine + alert);
+  const officer = i.bonus ?? 0;
+  const raw = Math.round(base + intel + doctrine + alert + officer);
   const max = Math.min(CHANCE_MAX, i.maxChance ?? CHANCE_MAX);
   return {
     margin,
     max,
     chance: Math.min(max, Math.max(CHANCE_MIN, raw)),
-    parts: { base: Math.round(base), intel, doctrine, alert },
+    parts: { base: Math.round(base), intel, doctrine, alert, ...(officer ? { officer } : {}) },
   };
 }
 

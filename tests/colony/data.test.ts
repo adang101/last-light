@@ -103,6 +103,13 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.room_wrecked': true,
   'colony.error.story_locked': true,
   'colony.error.story_hale_stays': true,
+  'colony.error.research_unknown': true,
+  'colony.error.research_done': true,
+  'colony.error.research_queued': true,
+  'colony.error.research_queue_full': true,
+  'colony.error.research_not_queued': true,
+  'colony.error.research_locked': true,
+  'colony.error.research_exclusive': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -145,6 +152,10 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   crew_injured: true,
   crew_healed: true,
   story: true,
+  research_started: true,
+  research_done: true,
+  salvage_found: true,
+  trust_changed: true,
 };
 
 describe('colony data and locale keys', () => {

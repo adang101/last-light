@@ -18,6 +18,7 @@ import type {
   MissionOutcome,
   ResourceId,
   RoomTypeId,
+  StockId,
 } from './types';
 
 /** The report is shown only after at least this long away (bible: M2e). */
@@ -67,7 +68,7 @@ export type ReportEntry =
       held: boolean;
       dead: number;
       injured: number;
-      loot: Partial<Record<ResourceId, number>>;
+      loot: Partial<Record<StockId, number>>;
     }
   /** The Aegis Alert changed tier (M3d). */
   | { kind: 'alert'; minute: number; from: number; to: number; footprint: number }
@@ -128,6 +129,10 @@ export type ReportEntry =
   /** A Vigil lance reached the ship; a Shield Array charge may have blocked it. */
   | { kind: 'lance'; minute: number; roomId: string; roomType: RoomTypeId; blocked: boolean }
   | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId }
+  /** A research node finished (M4a); a breakthrough carries the Detection it counts (0 in Act I). */
+  | { kind: 'research'; minute: number; nodeId: string; breakthrough: boolean; detection: number }
+  /** An officer's trust moved (M4a). */
+  | { kind: 'trust'; minute: number; who: string; from: number; to: number }
   /** A story beat (M3e part 2): `what` is the beat, `id` its subject (a chapter, goal, site or event), `n` a count. */
   | { kind: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number };
 
@@ -154,6 +159,8 @@ export interface ColonyReport {
   eaten: number;
   /** Shuttle runs while away (M3b1). */
   shuttle: ShuttleSummary;
+  /** Precursor salvage that came to the ship while away, whatever its source (M4a). */
+  salvage: number;
   /** Average colonist morale before and after (0..100, rounded to whole numbers). */
   moraleBefore: number;
   moraleAfter: number;
@@ -225,6 +232,7 @@ export function buildColonyReport(
   const openIncidents = new Map<string, Extract<ReportEntry, { kind: 'incident' }>>();
   const missionEntries = new Map<string, Extract<ReportEntry, { kind: 'mission' }>>();
   const shuttle: ShuttleSummary = { runs: 0, delivered: {}, down: 0, up: 0 };
+  let salvage = 0;
   // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
   const openStrike = new Map<string, { entry: Extract<ReportEntry, { kind: 'strike' }> }>();
   const stillStriking = new Map<ReportEntry, Set<string>>();
@@ -503,6 +511,23 @@ export function buildColonyReport(
           ...(e.n !== undefined ? { n: e.n } : {}),
         });
         break;
+      case 'research_done':
+        entries.push({
+          kind: 'research',
+          minute: e.minute,
+          nodeId: e.nodeId,
+          breakthrough: e.breakthrough,
+          detection: e.detection,
+        });
+        break;
+      case 'trust_changed':
+        entries.push({ kind: 'trust', minute: e.minute, who: e.who, from: e.from, to: e.to });
+        break;
+      case 'salvage_found':
+        salvage += e.amount;
+        break;
+      case 'research_started':
+        break;
       case 'incident_spread':
       case 'surge_to_fire':
       case 'lance_warning':
@@ -527,6 +552,7 @@ export function buildColonyReport(
   return {
     fromMinute: before.minute,
     toMinute: after.minute,
+    salvage,
     awayMinutes,
     capped: awayMinutes > MAX_OFFLINE_MINUTES,
     produced,

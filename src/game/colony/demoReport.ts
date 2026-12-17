@@ -36,6 +36,7 @@ export function demoReport(state: ColonyState): ColonyReport {
     awayMinutes: away,
     capped: false,
     produced: { rations: 184, alloys: 96, data: 41, cryo: 6 },
+    salvage: 0,
     eaten: 160,
     shuttle: { runs: 2, delivered: { rations: 96, alloys: 140, data: 18 }, down: 4, up: 1 },
     moraleBefore: 72,

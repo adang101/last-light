@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { getNode } from '../../src/data/research';
 import { runActOne } from './actOnePlayer';
 import type { ActOneRun } from './actOnePlayer';
 
@@ -29,6 +30,26 @@ describe('Act I gate: a first-time player finishes the act', () => {
     expect(sorted[Math.floor(sorted.length / 2)]!).toBeLessThanOrEqual(17);
     console.info(
       `Act I gate: finished in ${sorted[0]} to ${sorted.at(-1)} sessions (median ${sorted[Math.floor(sorted.length / 2)]}) over ${runs.length} seeds`,
+    );
+  });
+
+  it('researches 4 to 12 tier 1 nodes by the end of the act, and no tier 2 or tier 3', () => {
+    const counts: number[] = [];
+    for (const r of runs) {
+      const done = r.state.research.done.map((id) => getNode(id)!);
+      const n = done.filter((x) => x.tier === 1).length;
+      counts.push(n);
+      expect(n, `seed ${r.seed}`).toBeGreaterThanOrEqual(4);
+      expect(n, `seed ${r.seed}`).toBeLessThanOrEqual(12);
+      expect(
+        done.every((x) => x.tier === 1),
+        `seed ${r.seed}`,
+      ).toBe(true);
+      // Nothing done in Act I counts as Detection.
+      expect(r.state.research.breakthroughs.every((b) => b.act === 1)).toBe(true);
+    }
+    console.info(
+      `Act I gate: tier 1 nodes finished ${Math.min(...counts)} to ${Math.max(...counts)}`,
     );
   });
 

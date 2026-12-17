@@ -25,3 +25,25 @@ export { HALE, isSpared, spareHale } from './people';
 export { cloneCampaign, hasFlag, isUnlocked, newCampaign, storyOn } from './state';
 export { launchSite, pickSites, siteAtHex, siteOpen, storyGarrison } from './sites';
 export { canHoldRearguard, killableImprovement } from './hold';
+export {
+  aimBonus,
+  autoPoints,
+  briefs,
+  bridgeCap,
+  bridgeResponders,
+  craftCostFactor,
+  haleWill,
+  isHigh,
+  isLow,
+  medbaySpeed,
+  moveTrust,
+  newTrust,
+  officerOfTree,
+  researchMinutes,
+  researchSlow,
+  trustLevel,
+  trustOf,
+  trustView,
+} from './trust';
+export type { TrustLevel, TrustView } from './trust';
+export { ACT_TWO_FIRST_CHAPTER, ACT_TWO_VIGIL_ID, canStartActTwo, startActTwo } from './actTwo';

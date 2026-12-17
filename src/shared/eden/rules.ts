@@ -264,13 +264,15 @@ export function crewSummary(
 
 /**
  * Per-hour yield of a settlement: its centre (terrain only) while at least one colonist lives there, plus every
- * crewed hex. Unimproved and uncrewed hexes make nothing, and neither does a Contested one.
+ * crewed hex. Unimproved and uncrewed hexes make nothing, and neither does a Contested one. `rationsMult` is research's
+ * say on Rations (Hydroponics II).
  */
 export function settlementYield(
   index: HexIndex,
   settlement: Settlement,
   pop: number,
   crewed: ReadonlySet<string>,
+  rationsMult = 1,
 ): Yield {
   if (pop < 1) return { ...ZERO };
   const total: Yield = { ...ZERO };
@@ -289,6 +291,7 @@ export function settlementYield(
     total.alloys += y.alloys;
     total.data += y.data;
   }
+  total.rations *= rationsMult; // Hydroponics II (M4a): Rations +10% on Eden too
   return total;
 }
 

@@ -26,6 +26,8 @@ import {
 } from '../../data/aegis/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { garrisonValue } from '../../data/missions/garrison';
+import { autoPoints } from '../campaign/trust';
+import { healMinutes } from '../research/effects';
 import type { Pod } from '../../data/missions/garrison';
 import {
   AUTO_RESOLVE_DEATHS,
@@ -209,7 +211,7 @@ function applyToSoldiers(
     rec.xp += xp(id);
     rec.rank = promotedRank(rec.rank, rec.xp);
     if (injured.includes(id))
-      rec.woundedUntil = Math.max(rec.woundedUntil, now + WOUND_RECOVERY_MINUTES);
+      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
   }
 }
 
@@ -254,6 +256,7 @@ function autoResolve(
     intel: DEFENSE_INTEL,
     doctrine,
     alertTier: a.tier,
+    bonus: autoPoints(s), // Okafor-Reyes's trust (High)
   });
   const squad = fighters(s, a).map((c) => ({
     id: c.id,

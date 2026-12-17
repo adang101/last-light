@@ -232,6 +232,12 @@ describe('i18n', () => {
       attempts: 1,
       id: '1',
       kills: 1,
+      // research and trust (M4a)
+      node: 'Node',
+      who: 'Wren',
+      change: '+5',
+      detection: 2,
+      to: 55,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { onLocaleChange } from '../../i18n';
-import { stageBossBattle } from './devStory';
+import { devColonyStart, stageBossBattle } from './devStory';
 import { StoryUi } from '../story/StoryUi';
 import type { StoryHost } from '../story/StoryUi';
 import { storyArt } from '../story/artSource';
@@ -489,7 +489,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const setup = createColonyClock(location.search, import.meta.env.DEV);
     this.speed = setup.speed;
     this.session = new ColonySession({
-      sync: createColonySync(this.backend),
+      sync: createColonySync(this.backend, devColonyStart(location.search, import.meta.env.DEV)),
       slot: this.slot,
       storage: localStorage,
       signIn: () => this.backend.signInGuest(),
@@ -955,7 +955,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       let v = this.roomViews.get(room.id);
       const art = roomArtRect(room);
       const rect = roomRect(room);
-      const key = colonyKeys.room(room.type, room.tier, room.cells);
+      const key = colonyKeys.room(room.type, Math.min(room.tier, 2) as 1 | 2, room.cells);
       if (!v) {
         v = {
           img: this.add.image(0, 0, key).setOrigin(0, 0),

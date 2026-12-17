@@ -10,6 +10,8 @@ import type { Pod } from '../../data/missions/garrison';
 import type { ClassId, RankId } from '../types';
 import type { ColonyState, IntelLevel, MissionKind } from '../colony/types';
 import { edenIndex, hexAt } from '../eden/rules';
+import { battleBonuses } from '../research/bonuses';
+import type { BattleBonuses } from '../research/bonuses';
 import { garrisonOf } from './plan';
 
 /** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
@@ -38,6 +40,8 @@ export interface BattleSpec {
     wounded: boolean;
   }[];
   supportId: string | null;
+  /** What research and officer trust add to the battle (M4a). */
+  bonuses: BattleBonuses;
   /** A defense only: the crewed Turret Nests and Walls standing on the hex (see `defenseBattleSpec`). */
   defense?: { turrets: number; walls: number };
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
@@ -83,6 +87,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
         : [];
     }),
     supportId: m.supportId,
+    bonuses: battleBonuses(state, m.soldierIds),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
   };
 }

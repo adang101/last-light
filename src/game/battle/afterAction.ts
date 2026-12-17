@@ -1,6 +1,6 @@
 /** The after-action report as plain text rows (translated), built from a debrief. Free of Phaser, so tests can read it. */
 import { t } from '../../i18n';
-import { RESOURCE_IDS } from '../../shared/colony/types';
+import { STOCK_IDS } from '../../shared/colony/types';
 import type { Debrief } from './missionBattle';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
@@ -42,7 +42,7 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
     ];
     return { head, detail: bits.join('  '), tone: s.wounded ? 'warn' : 'ok' };
   });
-  const loot = RESOURCE_IDS.filter((id) => (d.loot[id] ?? 0) > 0)
+  const loot = STOCK_IDS.filter((id) => (d.loot[id] ?? 0) > 0)
     .map((id) => `${d.loot[id]} ${t(`resource.${id}.name`)}`)
     .join(', ');
   const xpTotal = d.soldiers.reduce((n, s) => n + (s.dead ? 0 : s.xp), 0);

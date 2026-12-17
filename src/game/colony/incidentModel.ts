@@ -404,7 +404,7 @@ export function incidentActions(host: IncidentHost, room: Room, minute: number):
   }
   if (view.wrecked && !view.repairing && !room.construction) {
     const builder = repairBuilder(state, minute);
-    const cost = repairCost(room);
+    const cost = repairCost(room, state);
     const have = Math.floor(state.resources.alloys);
     let reason: Pick<PanelAction, 'reasonKey' | 'reasonVars'> | undefined;
     if (have < cost) {

@@ -6,6 +6,7 @@ import type { Pod } from '../../data/missions/garrison';
 import { hexDistance, parseHexKey } from '../eden/hex';
 import { hexAt, edenIndex } from '../eden/rules';
 import type { ColonyState, Doctrine, IntelLevel, Mission, MissionKind } from '../colony/types';
+import { autoPoints } from '../campaign/trust';
 import { alertTier } from './alert';
 import { missionOdds } from './autoresolve';
 import type { Odds } from './autoresolve';
@@ -63,6 +64,7 @@ export function oddsFor(
     intel,
     doctrine: m.doctrine as Doctrine,
     alertTier: alertTier(s),
+    bonus: autoPoints(s), // Okafor-Reyes's trust (High): +2 points on Auto
   });
   return { ...odds, strength, garrison };
 }

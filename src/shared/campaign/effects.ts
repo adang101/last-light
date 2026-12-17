@@ -1,16 +1,18 @@
 /** Applying an event choice's effects (pure; callers pass their own copy of the state). */
 import type { EventChoice, EventEffect } from '../../data/campaign/events';
+import { TRUST_PER_EVENT_POINT } from '../../data/campaign/trust';
 import { MORALE_MAX } from '../../data/colony/balance';
 import { autoAssignColonists } from '../colony/autoassign';
 import { generateColonists } from '../colony/colonists';
 import { storageCap } from '../colony/core';
-import type { ColonyState } from '../colony/types';
+import type { ColonyEvent, ColonyState } from '../colony/types';
 import { hexDistance, hexKey, neighbours, parseHexKey } from '../eden/hex';
 import { edenIndex } from '../eden/rules';
 import { promotedRank } from '../missions/squad';
 import { Rng, seedFromString } from '../rng';
 import { nextColonistNo } from './people';
 import { addFlag } from './state';
+import { moveTrust } from './trust';
 
 /** Can the ship pay what the choice costs? */
 export function canAfford(s: ColonyState, choice: EventChoice): boolean {
@@ -36,7 +38,13 @@ function reveal(s: ColonyState, count: number): void {
   for (const h of edge.slice(0, count)) h.revealed = true;
 }
 
-function applyOne(s: ColonyState, e: EventEffect, id: string, now: number): void {
+function applyOne(
+  s: ColonyState,
+  e: EventEffect,
+  id: string,
+  now: number,
+  events: ColonyEvent[],
+): void {
   switch (e.kind) {
     case 'resource': {
       const cap = storageCap(s.rooms, e.resource);
@@ -67,7 +75,7 @@ function applyOne(s: ColonyState, e: EventEffect, id: string, now: number): void
       reveal(s, e.count);
       break;
     case 'trust':
-      s.campaign.trust[e.who] = (s.campaign.trust[e.who] ?? 0) + e.amount;
+      moveTrust(s, e.who, e.amount * TRUST_PER_EVENT_POINT, 'event', now, events);
       break;
     case 'flag':
       addFlag(s.campaign, e.id);
@@ -91,6 +99,7 @@ export function applyEffects(
   choice: EventChoice,
   eventId: string,
   now: number,
+  events: ColonyEvent[] = [],
 ): void {
-  for (const e of choice.effects) applyOne(s, e, eventId, now);
+  for (const e of choice.effects) applyOne(s, e, eventId, now, events);
 }

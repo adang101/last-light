@@ -5,7 +5,7 @@ import type {
   IntelLevel,
   MissionKind,
   MissionOutcome,
-  ResourceId,
+  StockId,
   TerrainId,
 } from '../../shared/colony/types';
 
@@ -158,12 +158,14 @@ export const AUTO_XP_FACTOR = 0.8;
 export const PARTIAL_LOOT_FACTOR = 0.5;
 export const PARTIAL_XP_FACTOR = 0.5;
 export const FAILURE_XP_FACTOR = 0.25;
-export const LOOT: Readonly<Record<MissionKind, Partial<Record<ResourceId, number>>>> = {
+/** Precursor salvage (M4a) rides with the loot: Gather 5, Capture 15, Assault 20 (Sabotage 25 in M4e), a boss 60. */
+export const LOOT: Readonly<Record<MissionKind, Partial<Record<StockId, number>>>> = {
   scout: { data: 15 },
-  gather: { alloys: 80, rations: 60 },
-  capture: { alloys: 100, data: 40 },
-  assault: { alloys: 200, data: 50 },
+  gather: { alloys: 80, rations: 60, salvage: 5 },
+  capture: { alloys: 100, data: 40, salvage: 15 },
+  assault: { alloys: 200, data: 50, salvage: 20 },
 };
+export const BOSS_SALVAGE = 60;
 /** Extra Data when a Ruin is captured (its one-time lore file). */
 export const RUIN_CAPTURE_DATA = 60;
 /** Mission XP (bible: Scout 20, Gather 25, Capture 60, Assault 100), plus `KILL_XP` per kill on a hand-played battle. */

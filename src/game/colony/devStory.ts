@@ -18,3 +18,19 @@ export function stageBossBattle(state: ColonyState): ColonyState {
   m.story = 'canyon_mouth';
   return next;
 }
+
+/** Builds the first colony of an empty slot, given a new seed and the clock's time in milliseconds. */
+export type DevStarter = (seed: number, nowMs: number) => Promise<ColonyState>;
+
+/**
+ * Dev only (`?story=act2`, M4a): a new colony starts already in Act II, so the research and Act II screens can be
+ * looked at without playing Act I. Undefined outside dev builds, and it only ever fills an empty slot.
+ */
+export function devColonyStart(search: string, dev: boolean): DevStarter | undefined {
+  if (!dev) return undefined;
+  if (new URLSearchParams(search).get('story') !== 'act2') return undefined;
+  return async (seed, nowMs) => {
+    const { actTwoStartTo } = await import('../../../tests/campaign/actTwoStart');
+    return actTwoStartTo(seed, Math.floor(nowMs / 60000));
+  };
+}

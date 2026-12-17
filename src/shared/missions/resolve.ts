@@ -9,6 +9,7 @@ import {
   MISSION_XP,
   PARTIAL_LOOT_FACTOR,
   PARTIAL_XP_FACTOR,
+  BOSS_SALVAGE,
   RUIN_CAPTURE_DATA,
   SCOUT_PARTIAL_REVEAL_RADIUS,
   SCOUT_REVEAL_RADIUS,
@@ -24,11 +25,13 @@ import type {
   Mission,
   MissionKind,
   MissionOutcome,
-  ResourceId,
+  StockId,
 } from '../colony/types';
 import { edenIndex, hexAt, heldKeys, nearestSettlement, revealAll } from '../eden/rules';
 import { hexKey, range } from '../eden/hex';
 import { isSuccess } from './autoresolve';
+import { healMinutes } from '../research/effects';
+import { getSite } from '../../data/campaign/chapters';
 import { promotedRank } from './squad';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
@@ -54,18 +57,20 @@ export function lootFor(
   auto: boolean,
   doctrine: Doctrine,
   feature?: string,
-): Partial<Record<ResourceId, number>> {
+  boss = false,
+): Partial<Record<StockId, number>> {
   // The doctrine's loot factor (and the auto haircut) belongs to auto-resolved results; a hand-played battle pays in full.
   const factor =
     outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) *
     (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1);
-  const out: Partial<Record<ResourceId, number>> = {};
+  const out: Partial<Record<StockId, number>> = {};
   if (factor <= 0) return out;
-  const table: Partial<Record<ResourceId, number>> = { ...LOOT[kind] };
+  const table: Partial<Record<StockId, number>> = { ...LOOT[kind] };
+  if (boss) table.salvage = BOSS_SALVAGE; // a boss drops 60 Precursor salvage, whatever the kind
   if (kind === 'capture' && feature === 'ruin' && isSuccess(outcome)) {
     table.data = (table.data ?? 0) + RUIN_CAPTURE_DATA;
   }
-  for (const [id, base] of Object.entries(table) as [ResourceId, number][]) {
+  for (const [id, base] of Object.entries(table) as [StockId, number][]) {
     const n = Math.floor(base * factor);
     if (n > 0) out[id] = n;
   }
@@ -183,7 +188,16 @@ export function resolveMission(
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: held ? {} : lootFor(m.kind, r.outcome, r.auto, m.doctrine, feature),
+    loot: held
+      ? {}
+      : lootFor(
+          m.kind,
+          r.outcome,
+          r.auto,
+          m.doctrine,
+          feature,
+          m.story !== undefined && getSite(m.story)?.boss === true,
+        ),
     held,
     xp,
     kills: { ...(r.kills ?? {}) },
@@ -210,11 +224,11 @@ export function resolveMission(
 }
 
 /** Add loot to the origin settlement's stockpile, or to the ship's stores when the squad flew from the ship. */
-function deliver(s: ColonyState, m: Mission, loot: Partial<Record<ResourceId, number>>): void {
+function deliver(s: ColonyState, m: Mission, loot: Partial<Record<StockId, number>>): void {
   const home =
     m.originId === null ? undefined : s.eden.settlements.find((x) => x.id === m.originId);
-  for (const [id, amount] of Object.entries(loot) as [ResourceId, number][]) {
-    if (home) {
+  for (const [id, amount] of Object.entries(loot) as [StockId, number][]) {
+    if (home && id !== 'salvage') {
       home.stockpile[id] = Math.max(
         home.stockpile[id],
         Math.min(STOCKPILE_CAP, home.stockpile[id] + amount),
@@ -251,7 +265,7 @@ export function finishMission(
       promoted.push(id);
     }
     if (result.injured.includes(id)) {
-      rec.woundedUntil = Math.max(rec.woundedUntil, now + WOUND_RECOVERY_MINUTES);
+      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
     }
   }
   const loot = result?.loot ?? {};

@@ -8,7 +8,7 @@ import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import { placeLabel, settlementName, settlementNameAt } from './placeText';
 import { storyVars } from './storyText';
-import { RESOURCE_IDS } from '../../shared/colony';
+import { RESOURCE_IDS, STOCK_IDS } from '../../shared/colony';
 import type {
   Colonist,
   ColonyState,
@@ -157,7 +157,7 @@ export function entryText(
         warn: false,
       };
     case 'mission': {
-      const list = RESOURCE_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
+      const list = STOCK_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
         .map((id) =>
           t('colony.report.made', { amount: e.loot[id], resource: t(`resource.${id}.name`) }),
         )
@@ -241,6 +241,23 @@ export function entryText(
       return {
         text: t('colony.report.room_repaired', { room: t(`room.${e.roomType}.name`) }),
         warn: false,
+      };
+    case 'research':
+      return {
+        text: t(
+          e.breakthrough ? 'colony.report.research_breakthrough' : 'colony.report.research_done',
+          { node: t(`research.node.${e.nodeId}.name`), detection: e.detection },
+        ),
+        warn: false,
+      };
+    case 'trust':
+      return {
+        text: t(e.to >= e.from ? 'colony.report.trust_up' : 'colony.report.trust_down', {
+          who: t(`research.officer.${e.who}.name`),
+          from: e.from,
+          to: e.to,
+        }),
+        warn: e.to < e.from,
       };
     case 'story':
       return {

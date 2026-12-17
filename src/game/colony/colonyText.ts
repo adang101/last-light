@@ -36,7 +36,14 @@ import { placeLabel, settlementNameAt } from './placeText';
 import { spanText } from '../squads/squadText';
 import { settlementName } from './reportText';
 import { storyVars } from './storyText';
-import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
+import type {
+  Colonist,
+  ColonyEvent,
+  ColonyState,
+  ResourceId,
+  Room,
+  StockId,
+} from '../../shared/colony';
 import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
 import { REPAIR_MINUTES } from '../../data/vault/balance';
 
@@ -67,7 +74,7 @@ export interface Row {
 
 export const fullName = (c: Colonist): string => colonistName(c, t);
 export const roomName = (room: Pick<Room, 'type'>): string => t(getRoomDef(room.type).nameKey);
-export const resourceName = (id: ResourceId): string => t(`resource.${id}.name`);
+export const resourceName = (id: StockId): string => t(`resource.${id}.name`);
 
 /** Whole-number display of a stock value. */
 export const whole = (n: number): number => Math.floor(n + 1e-9);
@@ -538,6 +545,20 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t(`colony.report.story.${e.what}`, storyVars(e));
     case 'crew_healed':
       return t('colony.event.crew_healed', { name: colonist(e.colonistId) });
+    case 'research_started':
+      return t('colony.event.research_started', { node: t(`research.node.${e.nodeId}.name`) });
+    case 'research_done':
+      return t(
+        e.breakthrough ? 'colony.event.research_breakthrough' : 'colony.event.research_done',
+        { node: t(`research.node.${e.nodeId}.name`) },
+      );
+    case 'salvage_found':
+      return t('colony.event.salvage_found', { amount: whole(e.amount) });
+    case 'trust_changed':
+      return t('colony.event.trust_changed', {
+        who: t(`research.officer.${e.who}.name`),
+        change: signed(e.to - e.from),
+      });
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),
