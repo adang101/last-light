@@ -1,3 +1,5 @@
+import { FORWARD_RECON_AUTO_POINTS } from '../../data/soldiers/balance';
+import { hasAbility as soldierHas } from '../soldiers/ranks';
 import { STORY_BOSS_CHANCE_MAX, STORY_CHANCE_MAX } from '../../data/missions/balance';
 import { siteAtHex, storyGarrison } from '../campaign/sites';
 import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
@@ -43,6 +45,8 @@ export interface MissionOdds extends Odds {
  * The odds of a squad against a target: S from the soldiers' records, G from the garrison, the intel level given,
  * the doctrine and the Alert tier. Used for the launch briefing and for the roll itself.
  */
+const forwardRecon = (r: Parameters<typeof soldierHas>[0]): boolean => soldierHas(r, 'forward_recon');
+
 export function oddsFor(
   s: ColonyState,
   m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'>,
@@ -64,7 +68,8 @@ export function oddsFor(
     intel,
     doctrine: m.doctrine as Doctrine,
     alertTier: alertTier(s),
-    bonus: autoPoints(s), // Okafor-Reyes's trust (High): +2 points on Auto
+    // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
+    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0),
   });
   return { ...odds, strength, garrison };
 }

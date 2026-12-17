@@ -2,6 +2,8 @@
  * Soldier and mission actions (M3c). Like Eden's, they run inside colony `applyAction` (which simulates first,
  * validates on a copy and applies), so this file only validates and changes the state it is given.
  */
+import { hasLeader, needsLeader, notReady, rosterCap, squadSlots } from '../soldiers/readiness';
+import { returnGear } from '../soldiers/gear';
 import { launchSite } from '../campaign/sites';
 import { isSpared } from '../campaign/people';
 import { isUnlocked } from '../campaign/state';
@@ -14,7 +16,6 @@ import {
   MAX_SQUAD,
   MIN_SQUAD,
   MISSION_MINUTES,
-  ROSTER_MAX,
   START_ARMOR_MARK,
   START_WEAPON_MARK,
   MIN_BATTLE_MINUTES,
@@ -79,7 +80,7 @@ function enlist(
   if (s.eden.shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
   if (c.soldier?.active) return fail('colony.error.soldier_enlisted');
   if (c.building) return fail('colony.error.builder_busy');
-  if (s.colonists.filter((x) => x.soldier?.active).length >= ROSTER_MAX) {
+  if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {
     return fail('colony.error.soldier_roster_full');
   }
   c.roomId = null; // off the crew lists
@@ -116,6 +117,8 @@ function standDown(
     return fail('colony.error.station_strike');
   }
   if (isSpared(s, c)) return fail('colony.error.story_hale_stays');
+  returnGear(s, c.soldier);
+  delete c.soldier.training;
   c.soldier.active = false; // rank and XP are kept for a later return
   c.soldier.stationedAt = null; // and the garrison it stood in is left
   delete c.soldier.arrivesAt;
@@ -186,12 +189,24 @@ function launch(
   const bad = site ? null : targetError(s, a.kind, a.hex);
   if (bad) return fail(bad);
   if (s.missions.some((m) => m.hex === a.hex)) return fail('colony.error.mission_hex_busy');
-  if (s.missions.length >= MAX_ACTIVE_MISSIONS) return fail('colony.error.mission_squad_limit');
+  if (s.missions.length >= Math.max(MAX_ACTIVE_MISSIONS, squadSlots(s))) {
+    return fail('colony.error.mission_squad_limit');
+  }
   // Support units come with the Hangar and vehicle inventory (later): until then none can be sent.
   if (a.supportId !== undefined && a.supportId !== null)
     return fail('colony.error.mission_no_support');
   const squad = squadOf(s, a.soldierIds);
   if (typeof squad === 'string') return fail(squad);
+  for (const c of squad) {
+    const why = notReady(c.soldier as NonNullable<Colonist['soldier']>, s.minute);
+    if (why) return fail(why);
+  }
+  if (
+    needsLeader(s) &&
+    !hasLeader(squad.map((c) => c.soldier as NonNullable<Colonist['soldier']>))
+  ) {
+    return fail('colony.error.mission_no_leader');
+  }
   if (a.kind === 'capture') {
     if (!squad.some((c) => c.soldier?.classId === 'engineer')) {
       return fail('colony.error.mission_no_engineer');

@@ -1,8 +1,10 @@
+import { tire } from '../soldiers/readiness';
 import { spareHale } from '../campaign/people';
 import {
   AUTO_LOOT_FACTOR,
   AUTO_XP_FACTOR,
   DOCTRINES,
+  MISSION_MINUTES,
   FAILURE_XP_FACTOR,
   KILL_XP,
   LOOT,
@@ -254,6 +256,7 @@ export function finishMission(
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
     if (!rec) continue;
     rec.missionId = null;
+    tire(s, rec, now, Math.ceil(MISSION_MINUTES[m.kind] * DOCTRINES[m.doctrine].duration));
     if (!result) continue;
     const gain = result.xp[id] ?? 0;
     xpTotal += gain;

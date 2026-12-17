@@ -315,22 +315,24 @@ var ONLINE_STRICT_MINUTES = 5;
 var WARNING_MINUTES = 30;
 var SENSOR_MAST_WARNING_MINUTES = 20;
 var ATTACK_POD = ["mote", "mote", "skitter"];
-var ATTACK_HEAVY = "walker";
-var ATTACK_CASTELLAN = "colossus";
+var ATTACK_LANCERS = ["sentry", "skiff"];
+var ATTACK_BULWARKS = ["colossus"];
+var ATTACK_BREAKER = ["walker"];
+var ATTACK_CASTELLAN = ["hierarch"];
 var ATTACK_FORCE = [
   [ATTACK_POD],
-  [ATTACK_POD, ATTACK_POD],
-  [ATTACK_POD, ATTACK_POD, [ATTACK_HEAVY]],
-  [ATTACK_POD, ATTACK_POD, ATTACK_POD, [ATTACK_HEAVY], [ATTACK_CASTELLAN]],
+  [ATTACK_POD, ATTACK_LANCERS],
+  [ATTACK_POD, ATTACK_POD, ATTACK_BULWARKS],
+  [ATTACK_POD, ATTACK_POD, ATTACK_POD, ATTACK_BREAKER, ATTACK_CASTELLAN],
   [
     ATTACK_POD,
     ATTACK_POD,
     ATTACK_POD,
     ATTACK_POD,
-    [ATTACK_HEAVY],
-    [ATTACK_HEAVY],
-    [ATTACK_CASTELLAN],
-    ["hierarch"]
+    ATTACK_BREAKER,
+    ATTACK_BULWARKS,
+    ATTACK_BULWARKS,
+    ATTACK_CASTELLAN
   ]
 ];
 var ATTACK_FORCE_SCALE = 1.3;
@@ -3506,6 +3508,63 @@ function fieldOdds(s, m, minute) {
   };
 }
 
+// src/shared/soldiers/readiness.ts
+function roomTier(s, type) {
+  let best = 0;
+  for (const r of s.rooms) {
+    if (r.type === type && !r.construction && !r.down && r.powered && r.tier > best) best = r.tier;
+  }
+  return best;
+}
+function bridgeTier(s) {
+  const t = s.rooms.find((r) => r.type === "command_bunker")?.tier ?? 1;
+  return t;
+}
+function squadSlots(s) {
+  const captain = s.colonists.some(
+    (c2) => c2.soldier?.active === true && RANK_LEVEL[c2.soldier.rank] >= RANK_LEVEL.captain
+  );
+  return Math.min(
+    MAX_SQUADS,
+    BRIDGE_SQUADS[bridgeTier(s) - 1] + (captain ? CAPTAIN_SQUAD_BONUS : 0)
+  );
+}
+function rosterCap(s) {
+  const t = roomTier(s, "barracks");
+  return ROSTER_MAX + (t > 0 ? BARRACKS_ROSTER[t - 1] : 0);
+}
+function fatigueMinutes(s, onTargetMinutes) {
+  const base = Math.min(
+    FATIGUE_MAX,
+    Math.max(FATIGUE_MIN, Math.ceil(onTargetMinutes * FATIGUE_FACTOR))
+  );
+  const t = roomTier(s, "barracks");
+  return t > 0 ? Math.ceil(base / (1 + BARRACKS_RECOVERY[t - 1])) : base;
+}
+var isFatigued = (r, minute) => (r.fatigueUntil ?? 0) > minute;
+var isResting = (r, minute) => (r.respecUntil ?? 0) > minute;
+function notReady(r, minute) {
+  if (isResting(r, minute)) return "colony.error.soldier_resting";
+  if (isFatigued(r, minute)) return "colony.error.soldier_fatigued";
+  return null;
+}
+function tire(s, r, now, onTargetMinutes) {
+  r.fatigueUntil = Math.max(r.fatigueUntil ?? 0, now + fatigueMinutes(s, onTargetMinutes));
+}
+var needsLeader = (s) => s.campaign.mode === "story" && s.campaign.act >= LEADER_FROM_ACT;
+var isLeader = (r) => RANK_LEVEL[r.rank] >= LEADER_RANK_LEVEL;
+var hasLeader = (records) => records.some(isLeader);
+function presetSquad(s, slot) {
+  const ids = s.military.presets[slot] ?? [];
+  return ids.flatMap((id) => {
+    const c2 = s.colonists.find((x) => x.id === id);
+    const r = c2?.soldier;
+    if (!c2 || !r?.active || r.missionId !== null || (r.stationedAt ?? null) !== null) return [];
+    if (c2.settlementId !== null || notReady(r, s.minute)) return [];
+    return [c2];
+  });
+}
+
 // src/shared/missions/resolve.ts
 var outcomeFactor = (o, partial, failure) => isSuccess(o) ? 1 : o === "partial" ? partial : failure;
 function lootFor(kind, outcome, auto, doctrine, feature, boss = false) {
@@ -3647,6 +3706,7 @@ function finishMission(s, m, now, events) {
     const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
     if (!rec) continue;
     rec.missionId = null;
+    tire(s, rec, now, Math.ceil(MISSION_MINUTES[m.kind] * DOCTRINES[m.doctrine].duration));
     if (!result) continue;
     const gain = result.xp[id] ?? 0;
     xpTotal += gain;
@@ -5154,66 +5214,47 @@ var CLASS_STATS = {
   rifleman: { aim: 82, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
   marksman: { aim: 92, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: "dmr11", medkits: 0 },
   heavy: { aim: 77, will: 75, crit: 5, mobilityMod: 0, defaultWeaponId: "hmg6", medkits: 0 },
-  medic: { aim: 72, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: "smg12", medkits: 2 }
+  medic: { aim: 72, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: "smg12", medkits: 2 },
+  engineer: { aim: 74, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
+  scout: { aim: 80, will: 65, crit: 10, mobilityMod: 1, defaultWeaponId: "br9", medkits: 0 }
 };
-var WALL_HALF_ARC = Math.PI / 3;
-
-// src/shared/soldiers/readiness.ts
-function roomTier(s, type) {
-  let best = 0;
-  for (const r of s.rooms) {
-    if (r.type === type && !r.construction && !r.down && r.powered && r.tier > best) best = r.tier;
+var ENEMY_STATS = {
+  mote: { aim: 65, defense: 10, mobility: 7, crit: 0, range: "short", damageType: "energy" },
+  skitter: { aim: 75, defense: 5, mobility: 6, crit: 5, range: "medium", damageType: "energy" },
+  warden: { aim: 80, defense: 0, mobility: 4, crit: 5, range: "medium", damageType: "energy" },
+  kel_vas: {
+    aim: 85,
+    defense: 5,
+    mobility: 4,
+    crit: 5,
+    range: "medium_long",
+    damageType: "energy"
   }
-  return best;
-}
-function bridgeTier(s) {
-  const t = s.rooms.find((r) => r.type === "command_bunker")?.tier ?? 1;
-  return t;
-}
-function squadSlots(s) {
-  const captain = s.colonists.some(
-    (c2) => c2.soldier?.active === true && RANK_LEVEL[c2.soldier.rank] >= RANK_LEVEL.captain
-  );
-  return Math.min(
-    MAX_SQUADS,
-    BRIDGE_SQUADS[bridgeTier(s) - 1] + (captain ? CAPTAIN_SQUAD_BONUS : 0)
-  );
-}
-function rosterCap(s) {
-  const t = roomTier(s, "barracks");
-  return ROSTER_MAX + (t > 0 ? BARRACKS_ROSTER[t - 1] : 0);
-}
-function fatigueMinutes(s, onTargetMinutes) {
-  const base = Math.min(
-    FATIGUE_MAX,
-    Math.max(FATIGUE_MIN, Math.ceil(onTargetMinutes * FATIGUE_FACTOR))
-  );
-  const t = roomTier(s, "barracks");
-  return t > 0 ? Math.ceil(base / (1 + BARRACKS_RECOVERY[t - 1])) : base;
-}
-var isFatigued = (r, minute) => (r.fatigueUntil ?? 0) > minute;
-var isResting = (r, minute) => (r.respecUntil ?? 0) > minute;
-function notReady(r, minute) {
-  if (isResting(r, minute)) return "colony.error.soldier_resting";
-  if (isFatigued(r, minute)) return "colony.error.soldier_fatigued";
-  return null;
-}
-function tire(s, r, now, onTargetMinutes) {
-  r.fatigueUntil = Math.max(r.fatigueUntil ?? 0, now + fatigueMinutes(s, onTargetMinutes));
-}
-var needsLeader = (s) => s.campaign.mode === "story" && s.campaign.act >= LEADER_FROM_ACT;
-var isLeader = (r) => RANK_LEVEL[r.rank] >= LEADER_RANK_LEVEL;
-var hasLeader = (records) => records.some(isLeader);
-function presetSquad(s, slot) {
-  const ids = s.military.presets[slot] ?? [];
-  return ids.flatMap((id) => {
-    const c2 = s.colonists.find((x) => x.id === id);
-    const r = c2?.soldier;
-    if (!c2 || !r?.active || r.missionId !== null || (r.stationedAt ?? null) !== null) return [];
-    if (c2.settlementId !== null || notReady(r, s.minute)) return [];
-    return [c2];
-  });
-}
+};
+var M4B_ENEMY_STATS = {
+  sentry: {
+    aim: 80,
+    defense: 5,
+    mobility: 4,
+    crit: 5,
+    range: "medium_long",
+    damageType: "kinetic"
+  },
+  stalker: { aim: 85, defense: 10, mobility: 6, crit: 15, range: "melee", damageType: "kinetic" },
+  colossus: { aim: 70, defense: 0, mobility: 3, crit: 0, range: "short", damageType: "kinetic" },
+  walker: { aim: 75, defense: 0, mobility: 3, crit: 5, range: "long", damageType: "explosive" },
+  skiff: { aim: 75, defense: 5, mobility: 0, crit: 0, range: "medium", damageType: "energy" },
+  hierarch: {
+    aim: 85,
+    defense: 5,
+    mobility: 3,
+    crit: 10,
+    range: "medium_long",
+    damageType: "energy"
+  }
+};
+Object.assign(ENEMY_STATS, M4B_ENEMY_STATS);
+var WALL_HALF_ARC = Math.PI / 3;
 
 // src/data/abilities.ts
 var ab = (id, classId, slot, kind, more = {}) => ({
@@ -5230,10 +5271,10 @@ var ab = (id, classId, slot, kind, more = {}) => ({
 var ABILITIES = [
   // Rifleman
   ab("suppress", "rifleman", "recruit", "active", { ap: 1, ammo: 2, target: "enemy" }),
-  ab("run_and_gun", "rifleman", "private", "active", { ap: 2, cooldown: 3, target: "enemy" }),
+  ab("run_and_gun", "rifleman", "private", "active", { ap: 0, cooldown: 3, target: "self" }),
   ab("hail_of_bullets", "rifleman", "private", "active", {
     ap: 1,
-    ammo: 3,
+    ammo: 2,
     cooldown: 3,
     target: "enemy"
   }),
@@ -5248,7 +5289,7 @@ var ABILITIES = [
   ab("breacher_drill", "rifleman", "branch", "passive", { branchId: "breacher" }),
   // Marksman
   ab("steady_aim", "marksman", "recruit", "active", { ap: 1, target: "self" }),
-  ab("deadeye", "marksman", "private", "active", { ap: 1, target: "enemy" }),
+  ab("deadeye", "marksman", "private", "active", { ap: 1, target: "self" }),
   ab("spotters_eye", "marksman", "private", "active", { ap: 1, target: "enemy" }),
   ab("spotter", "marksman", "corporal", "aura", { range: 6 }),
   ab("kill_zone", "marksman", "branch", "active", {
@@ -6642,7 +6683,7 @@ function enlist(s, a2) {
   if (s.eden.shuttle.down.includes(c2.id)) return fail4("colony.error.eden_queued");
   if (c2.soldier?.active) return fail4("colony.error.soldier_enlisted");
   if (c2.building) return fail4("colony.error.builder_busy");
-  if (s.colonists.filter((x) => x.soldier?.active).length >= ROSTER_MAX) {
+  if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {
     return fail4("colony.error.soldier_roster_full");
   }
   c2.roomId = null;
@@ -6673,6 +6714,8 @@ function standDown(s, a2) {
     return fail4("colony.error.station_strike");
   }
   if (isSpared(s, c2)) return fail4("colony.error.story_hale_stays");
+  returnGear(s, c2.soldier);
+  delete c2.soldier.training;
   c2.soldier.active = false;
   c2.soldier.stationedAt = null;
   delete c2.soldier.arrivesAt;
@@ -6731,11 +6774,20 @@ function launch(s, a2) {
   const bad = site2 ? null : targetError(s, a2.kind, a2.hex);
   if (bad) return fail4(bad);
   if (s.missions.some((m) => m.hex === a2.hex)) return fail4("colony.error.mission_hex_busy");
-  if (s.missions.length >= MAX_ACTIVE_MISSIONS) return fail4("colony.error.mission_squad_limit");
+  if (s.missions.length >= Math.max(MAX_ACTIVE_MISSIONS, squadSlots(s))) {
+    return fail4("colony.error.mission_squad_limit");
+  }
   if (a2.supportId !== void 0 && a2.supportId !== null)
     return fail4("colony.error.mission_no_support");
   const squad = squadOf(s, a2.soldierIds);
   if (typeof squad === "string") return fail4(squad);
+  for (const c2 of squad) {
+    const why = notReady(c2.soldier, s.minute);
+    if (why) return fail4(why);
+  }
+  if (needsLeader(s) && !hasLeader(squad.map((c2) => c2.soldier))) {
+    return fail4("colony.error.mission_no_leader");
+  }
   if (a2.kind === "capture") {
     if (!squad.some((c2) => c2.soldier?.classId === "engineer")) {
       return fail4("colony.error.mission_no_engineer");
@@ -7514,7 +7566,11 @@ function missionBattleSpec(state, missionId) {
           rank: rec.rank,
           weaponMark: rec.weaponMark,
           armorMark: rec.armorMark,
-          wounded: rec.woundedUntil > state.minute
+          wounded: rec.woundedUntil > state.minute,
+          ...rec.picks ? { picks: { ...rec.picks } } : {},
+          ...rec.weaponId ? { weaponId: rec.weaponId } : {},
+          ...rec.attachments && rec.attachments.length > 0 ? { attachments: [...rec.attachments] } : {},
+          ...rec.utility ? { utility: rec.utility } : {}
         }
       ] : [];
     }),
