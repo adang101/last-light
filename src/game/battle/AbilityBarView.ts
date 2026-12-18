@@ -21,6 +21,7 @@ class SlotView extends Phaser.GameObjects.Container {
   private readonly icon: Phaser.GameObjects.Image;
   private readonly dial: Phaser.GameObjects.Text;
   private readonly pips: Phaser.GameObjects.Graphics;
+  private readonly cost: Phaser.GameObjects.Text;
   private readonly hit: Phaser.GameObjects.Rectangle;
   private readonly pick: () => void;
 
@@ -42,8 +43,17 @@ class SlotView extends Phaser.GameObjects.Container {
       .setOrigin(0.5)
       .setResolution(DPR);
     this.pips = scene.add.graphics();
+    // The AP cost, small in the top-left corner (a long press on the bar names the ability in the toast).
+    this.cost = scene.add
+      .text(5, 3, '', {
+        fontFamily: FONT_DISPLAY,
+        fontStyle: 'bold',
+        fontSize: '11px',
+        color: COLORS.text,
+      })
+      .setResolution(DPR);
     this.hit = scene.add.rectangle(0, 0, SLOT, SLOT, 0xffffff, 0.01).setOrigin(0, 0);
-    this.add([this.frame, this.icon, this.pips, this.dial, this.hit]);
+    this.add([this.frame, this.icon, this.pips, this.cost, this.dial, this.hit]);
     this.setSize(SLOT, SLOT);
     this.hit.setInteractive({ useHandCursor: true });
     this.hit.on('pointerup', () => this.pick());
@@ -63,6 +73,7 @@ class SlotView extends Phaser.GameObjects.Container {
         .setAlpha(dim ? Math.min(s.iconAlpha, 0.55) : s.iconAlpha)
         .setTint(dim && s.frame === 'ready' ? 0x9aa4ac : s.iconTint);
     }
+    this.cost.setText(`${s.ap}`);
     this.dial.setText(s.frame === 'cooldown' && s.cooldown > 0 ? String(s.cooldown) : '');
     this.pips.clear();
     if (s.uses !== null && s.usesLeft !== null && s.frame !== 'spent') {

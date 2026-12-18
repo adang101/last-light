@@ -77,6 +77,7 @@ export {
   inArea,
   isAtPoi,
   objectivePhase,
+  needsHack,
   missionVictory,
 } from './objective';
 export type { ObjectivePhase } from './objective';

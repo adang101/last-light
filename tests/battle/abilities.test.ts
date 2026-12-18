@@ -291,7 +291,7 @@ describe('heavy', () => {
   it('shredder: each hit strips 1 armor', () => {
     let hits = 0;
     for (let seed = 1; seed <= 12; seed++) {
-      let s = scenario({
+      const s = scenario({
         soldiers: [soldier('shredder', S)],
         enemies: [foe({ x: 4, y: 5 }, 'colossus')],
         seed,

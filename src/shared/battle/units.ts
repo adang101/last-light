@@ -44,13 +44,13 @@ export function createSoldier(member: SquadMember, pos: Pos): BattleUnit {
   if (!def) throw new Error(`unknown weapon ${weaponId}`);
   const wMark = Math.min(3, Math.max(1, Math.floor(member.weaponMark ?? 1))) - 1;
   const aMark = Math.min(3, Math.max(1, Math.floor(member.armorMark ?? 1))) - 1;
-  const hp = SOLDIER_BASE_HP + armor.hp + ARMOR_MARK_HP * aMark;
+  const hp = SOLDIER_BASE_HP + armor.hp + (ARMOR_MARK_HP[aMark] as number);
   // Attachments and the utility item fold into the stats (a Scope is +10 aim, a Plating +1 armor, ...).
-  let aim = stats.aim + WEAPON_MARK_AIM * wMark;
+  let aim = stats.aim + (WEAPON_MARK_AIM[wMark] as number);
   let crit = stats.crit;
   let ammo = def.ammo;
-  let damageMod = WEAPON_MARK_DAMAGE * wMark;
-  let armorMod = ARMOR_MARK_ARMOR * aMark;
+  let damageMod: number = WEAPON_MARK_DAMAGE[wMark] as number;
+  let armorMod: number = ARMOR_MARK_ARMOR[aMark] as number;
   for (const a of member.attachments ?? []) {
     const e = ATTACHMENT_EFFECT[a];
     aim += e?.aim ?? 0;

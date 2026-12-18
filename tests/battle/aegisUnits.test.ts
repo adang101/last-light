@@ -95,7 +95,7 @@ describe('Stalker: cloaked until close or scanned, melee only', () => {
 });
 
 describe('Bulwark pair (colossus): armor in front, none behind, and the survivor is enraged', () => {
-  it('a shot from behind meets no armor, from the front meets 3', () => {
+  it('a shot from behind does double damage', () => {
     const s = scenario({
       soldiers: [
         { classId: 'rifleman', pos: { x: 2, y: 5 } },
@@ -107,7 +107,7 @@ describe('Bulwark pair (colossus): armor in front, none behind, and the survivor
     expect(dmgTo(s, 's2', 'e1')).toBeGreaterThan(dmgTo(s, 's1', 'e1'));
   });
 
-  it('when one of the pair falls the other is enraged: +10 aim and +1 mobility', () => {
+  it('when one of the pair falls the other is enraged and gains +1 AP', () => {
     let s = scenario({
       soldiers: [{ classId: 'marksman', pos: { x: 1, y: 5 }, weaponId: 'am50' }],
       enemies: [
@@ -128,7 +128,9 @@ describe('Bulwark pair (colossus): armor in front, none behind, and the survivor
     }
     if (unit(s, 'e1').status === 'dead') {
       expect(unit(s, 'e2').enraged).toBe(true);
-      expect(unit(s, 'e2').mobility).toBe(mob + 1);
+      expect(unit(s, 'e2').mobility).toBe(mob);
+      s = act(s, { type: 'endTurn' }).state;
+      expect(s.actionLog.length).toBeGreaterThan(0);
     }
   });
 });

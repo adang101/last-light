@@ -422,7 +422,7 @@ export function performAbility(
       hooks.move(unit, action.to as Pos);
       break;
     case 'ghost_strike':
-      hooks.shoot(unit, target as BattleUnit, { sureCrit: true });
+      hooks.shoot(unit, target as BattleUnit, { sureHit: true, sureCrit: true });
       unit.ap = unit.refundAp ?? 0;
       delete unit.refundAp;
       break;

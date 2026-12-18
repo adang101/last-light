@@ -587,6 +587,13 @@ export class BattleHud {
           ? t('battle.hud.unit_soldier', { name: u.callsign ?? '', class: t(u.nameKey) })
           : t('battle.hud.unit_enemy', { name: t(u.nameKey) }),
       );
+      // Ellipsize: the name must not run into the AP label's column (390 px wide screens).
+      const maxW = this.apLabel.x - this.nameText.x - 8;
+      let label = this.nameText.text;
+      while (maxW > 0 && this.nameText.width > maxW && label.length > 1) {
+        label = label.slice(0, -1);
+        this.nameText.setText(`${label.trimEnd()}\u2026`);
+      }
       this.hpText
         .setText(t('battle.hud.hp', { hp: u.hp, max: u.maxHp }))
         .setPosition(x + 8 + 96, y + 24);

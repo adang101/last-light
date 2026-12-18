@@ -13,6 +13,7 @@ import {
 } from '../../src/shared/battle';
 import type { Action, BattleState, BattleUnit, Pos } from '../../src/shared/battle';
 import { awakeEnemies } from './knowledge';
+import { computeShot } from '../../src/shared/battle';
 
 const ring = (p: Pos, r: number): Pos[] => {
   const out: Pos[] = [];
@@ -50,11 +51,21 @@ export function abilityAction(state: BattleState, s: BattleUnit): Action | null 
     if (has('coordinated_fire') && targets.length > 0) return act('coordinated_fire');
     if (has('fall_back') && hurt.length >= 2) return act('fall_back');
     if (has('shield_dome') && s.ap >= 1) {
-      const t = ring(s.pos, 1).find(
-        (p) =>
-          canPerform(state, { type: 'ability', unitId: s.id, abilityId: 'shield_dome', to: p }).ok,
-      );
-      if (t) return act('shield_dome', { to: t });
+      // The 3x3 that covers the most soldiers (the Heavy's own tile included).
+      const squad = state.units.filter((u) => u.team === 'player' && u.status === 'active');
+      let best: Pos | null = null;
+      let bestN = 0;
+      for (const p of [s.pos, ...ring(s.pos, 2)]) {
+        const n = squad.filter((u) => chebyshev(u.pos, p) <= 1).length;
+        if (
+          n > bestN &&
+          canPerform(state, { type: 'ability', unitId: s.id, abilityId: 'shield_dome', to: p }).ok
+        ) {
+          best = p;
+          bestN = n;
+        }
+      }
+      if (best && bestN >= 2) return act('shield_dome', { to: best });
     }
     for (const id of ['field_turret', 'fabricate_turrets']) {
       if (!has(id)) continue;
@@ -72,17 +83,20 @@ export function abilityAction(state: BattleState, s: BattleUnit): Action | null 
   ) {
     return act('scan');
   }
-  if (targets.length === 0) return null;
-  const biggest = [...targets].sort((a, b) => b.hp + b.shield - (a.hp + a.shield))[0] as BattleUnit;
-  if (has('run_and_gun') && s.ap >= 2) return act('run_and_gun');
-  if (has('spotters_eye') && !targets.some((e) => e.marked)) {
-    const o = has('spotters_eye')!;
-    if (o.targets.includes(biggest.id)) return act('spotters_eye', { targetId: biggest.id });
+  if (targets.length === 0) {
+    return null;
   }
+  const biggest = [...targets].sort((a, b) => b.hp + b.shield - (a.hp + a.shield))[0] as BattleUnit;
   const shielded = targets.find((e) => e.shield > 0 && has('shield_break')?.targets.includes(e.id));
   if (shielded) return act('shield_break', { targetId: shielded.id });
+  const hit = computeShot(state, s, biggest).hit;
+  // Certain hit when the odds are poor, a heavy blow when they are good.
+  if (has('hail_of_bullets') && hit < 70 && has('hail_of_bullets')!.targets.includes(biggest.id)) {
+    return act('hail_of_bullets', { targetId: biggest.id });
+  }
+  if (has('deadeye') && hit >= 75 && s.ap >= 2) return act('deadeye');
   if (s.ap >= 2) {
-    for (const id of ['steady_aim', 'deadeye']) if (has(id)) return act(id);
+    if (has('steady_aim')) return act('steady_aim');
     if (has('suppress') && has('suppress')!.targets.includes(biggest.id)) {
       return act('suppress', { targetId: biggest.id });
     }
@@ -95,7 +109,7 @@ export function abilityAction(state: BattleState, s: BattleUnit): Action | null 
       if (ally) return act('stim', { targetId: ally });
     }
   }
-  for (const id of ['ghost_strike', 'hail_of_bullets']) {
+  for (const id of ['ghost_strike']) {
     if (has(id) && has(id)!.targets.includes(biggest.id)) return act(id, { targetId: biggest.id });
   }
   return null;
