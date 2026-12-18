@@ -13,6 +13,7 @@ import { edenIndex, hexAt } from '../eden/rules';
 import { battleBonuses } from '../research/bonuses';
 import type { BattleBonuses } from '../research/bonuses';
 import { garrisonOf } from './plan';
+import { alertTier } from './alert';
 
 /** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
 export interface BattleSpec {
@@ -45,12 +46,39 @@ export interface BattleSpec {
     utility?: string;
   }[];
   supportId: string | null;
+  /** The Aegis Alert tier the garrison was built at (absent: 1); `buildMissionBattle` applies its stat rows. */
+  alertTier?: number;
   /** What research and officer trust add to the battle (M4a). */
   bonuses: BattleBonuses;
   /** A defense only: the crewed Turret Nests and Walls standing on the hex (see `defenseBattleSpec`). */
   defense?: { turrets: number; walls: number };
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
   story?: { site: string; boss: boolean };
+}
+
+/** The squad of a battle: each soldier with their gear, picks and wounds (missions and defenses alike). */
+export function battleSquad(state: ColonyState, ids: readonly string[]): BattleSpec['squad'] {
+  return ids.flatMap((id) => {
+    const rec = state.colonists.find((c) => c.id === id)?.soldier;
+    return rec
+      ? [
+          {
+            id,
+            classId: rec.classId,
+            rank: rec.rank,
+            weaponMark: rec.weaponMark,
+            armorMark: rec.armorMark,
+            wounded: rec.woundedUntil > state.minute,
+            ...(rec.picks ? { picks: { ...rec.picks } } : {}),
+            ...(rec.weaponId ? { weaponId: rec.weaponId } : {}),
+            ...(rec.attachments && rec.attachments.length > 0
+              ? { attachments: [...rec.attachments] }
+              : {}),
+            ...(rec.utility ? { utility: rec.utility } : {}),
+          },
+        ]
+      : [];
+  });
 }
 
 /** The battle spec of a mission waiting at contact; null for any other mission (or none). */
@@ -70,33 +98,14 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
     missionType: BATTLE_MISSION[m.kind],
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: garrisonOf(state, m.kind, m.hex),
+    alertTier: alertTier(state),
     intel: m.intel,
     marks: {
       objective: m.intel !== 'none',
       podCount: m.intel !== 'none',
       podDetail: m.intel === 'full',
     },
-    squad: m.soldierIds.flatMap((id) => {
-      const rec = state.colonists.find((c) => c.id === id)?.soldier;
-      return rec
-        ? [
-            {
-              id,
-              classId: rec.classId,
-              rank: rec.rank,
-              weaponMark: rec.weaponMark,
-              armorMark: rec.armorMark,
-              wounded: rec.woundedUntil > state.minute,
-              ...(rec.picks ? { picks: { ...rec.picks } } : {}),
-              ...(rec.weaponId ? { weaponId: rec.weaponId } : {}),
-              ...(rec.attachments && rec.attachments.length > 0
-                ? { attachments: [...rec.attachments] }
-                : {}),
-              ...(rec.utility ? { utility: rec.utility } : {}),
-            },
-          ]
-        : [];
-    }),
+    squad: battleSquad(state, m.soldierIds),
     supportId: m.supportId,
     bonuses: battleBonuses(state, m.soldierIds),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),

@@ -65,6 +65,18 @@ export type CraftRefusal =
   | 'colony.error.gear_stack'
   | 'colony.error.cannot_afford';
 
+/**
+ * Mk I armor and a class's own Mk I weapon are issued free to every soldier of the class (nothing is taken from the
+ * armory to carry them), so a crafted copy would be dead stock: they cannot be crafted or issued from stock.
+ */
+function isFree(def: GearDef, mark: number): boolean {
+  if (mark !== 1) return false;
+  if (def.kind === 'armor') return true;
+  if (def.kind !== 'weapon') return false;
+  const classes = def.classes === 'any' ? CLASSES.map((c) => c.id) : def.classes;
+  return classes.length > 0 && classes.every((c) => baseWeaponId(c) === def.id);
+}
+
 /** What keeps an item and mark from being queued now, or null. */
 export function craftRefusal(
   s: Pick<ColonyState, 'rooms' | 'military' | 'research' | 'resources' | 'campaign'>,
@@ -74,6 +86,7 @@ export function craftRefusal(
   const def = getGear(item);
   const cost = jobCost(s, item, mark);
   if (!def || !cost || !Number.isInteger(mark)) return 'colony.error.gear_unknown';
+  if (def.later || isFree(def, mark)) return 'colony.error.gear_unknown';
   if (queuesOf(s, def.room) === 0) return 'colony.error.gear_no_room';
   if (mark >= 2) {
     const need = mark === 2 ? MK2_ARMORY_TIER : MK3_ARMORY_TIER;
@@ -105,6 +118,7 @@ export function queueCraft(s: ColonyState, item: string, mark: number): CraftJob
     room: def.room,
     remaining: cost.minutes,
     total: cost.minutes,
+    paid: { alloys: cost.alloys, salvage: cost.salvage },
   };
   s.military.queue.push(job);
   return job;
@@ -155,7 +169,7 @@ export function cancelCraft(s: ColonyState, jobId: string): ColonyErrorKey | nul
   const job = s.military.queue.find((j) => j.id === jobId);
   if (!job) return 'colony.error.gear_unknown';
   if (isRunning(s, job)) return 'colony.error.gear_not_waiting';
-  const c = jobCost(s, job.item, job.mark);
+  const c = job.paid ?? jobCost(s, job.item, job.mark);
   if (c) {
     s.resources.alloys += c.alloys;
     s.resources.salvage += c.salvage;
@@ -213,7 +227,8 @@ export function equipRefusal(
     def.kind !== kindOf[slot] ||
     !Number.isInteger(mark) ||
     mark < 1 ||
-    mark > def.marks
+    mark > def.marks ||
+    (slot === 'armor' && mark === 1)
   ) {
     return 'colony.error.gear_unknown';
   }

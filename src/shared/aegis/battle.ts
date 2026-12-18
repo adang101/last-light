@@ -10,11 +10,12 @@ import {
   BIOME_BY_TERRAIN,
 } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
-import type { ClassId, RankId } from '../types';
 import type { Attack, ColonyState } from '../colony/types';
 import { parseHexKey } from '../eden/hex';
 import { crewOf, edenIndex, ownerOf } from '../eden/rules';
 import { autoPoints } from '../campaign/trust';
+import { battleSquad } from '../missions/battle';
+import type { BattleSpec } from '../missions/battle';
 import { missionOdds } from '../missions/autoresolve';
 import { battleBonuses } from '../research/bonuses';
 import type { BattleBonuses } from '../research/bonuses';
@@ -33,14 +34,9 @@ export interface DefenseBattleSpec {
   mapSize: { width: number; height: number };
   /** The attacking force as pods of M1 enemy ids. */
   pods: Pod[];
-  squad: {
-    id: string;
-    classId: ClassId;
-    rank: RankId;
-    weaponMark: number;
-    armorMark: number;
-    wounded: boolean;
-  }[];
+  squad: BattleSpec['squad'];
+  /** The Alert tier of the force (the tier rows of the escalation table apply in the battle). */
+  alertTier: number;
   /** What research and officer trust add to the battle (M4a). */
   bonuses: BattleBonuses;
   /** Defenses standing on the hex: crewed Turret Nests fire in the battle and a Wall gives cover. */
@@ -69,21 +65,8 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
     missionType: 'eliminate',
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: attackPods(a.tier),
-    squad: a.soldierIds.flatMap((id) => {
-      const rec = state.colonists.find((c) => c.id === id)?.soldier;
-      return rec
-        ? [
-            {
-              id,
-              classId: rec.classId,
-              rank: rec.rank,
-              weaponMark: rec.weaponMark,
-              armorMark: rec.armorMark,
-              wounded: rec.woundedUntil > state.minute,
-            },
-          ]
-        : [];
-    }),
+    squad: battleSquad(state, a.soldierIds),
+    alertTier: a.tier,
     bonuses: battleBonuses(state, a.soldierIds),
     turrets: h?.improvement === 'turret_nest' && crewed.has(a.hex) ? 1 : 0,
     walls: h?.improvement === 'wall' ? 1 : 0,

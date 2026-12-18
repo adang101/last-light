@@ -18,7 +18,7 @@ import { timeoutResolveAt } from './timeout';
 
 /** The garrison of a target hex for a mission kind (Gather scales with the distance from the nearest base). */
 export function garrisonOf(
-  s: Pick<ColonyState, 'eden' | 'campaign'>,
+  s: Pick<ColonyState, 'eden' | 'campaign' | 'aegis' | 'colonists' | 'minute'>,
   kind: MissionKind,
   hexKey: string,
 ): Pod[] {
@@ -33,7 +33,7 @@ export function garrisonOf(
     const from = bases.length > 0 ? bases : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
     distance = Math.min(...from.map((b) => hexDistance(b, target)));
   }
-  return garrisonPods(kind, h?.feature, distance);
+  return garrisonPods(kind, h?.feature, distance, alertTier(s));
 }
 
 export interface MissionOdds extends Odds {

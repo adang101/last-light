@@ -99,6 +99,7 @@ export function defenseSpecOf(state: ColonyState, attackId: string): BattleSpec 
     intel: 'partial',
     marks: { objective: false, podCount: true, podDetail: false },
     squad: d.squad,
+    alertTier: d.alertTier,
     supportId: null,
     defense: { turrets: d.turrets, walls: d.walls },
     bonuses: d.bonuses,

@@ -26,6 +26,8 @@ export interface GearDef {
   /** A weapon only a branch may carry (the SG-4 Breacher, the RL-3 Hammer). */
   branch?: string;
   room: CraftRoom;
+  /** The slice that gives it a battle effect; until then it cannot be crafted (`craftRefusal`). */
+  later?: string;
 }
 
 const ALL = 'any' as const;
@@ -54,7 +56,12 @@ const armor = (id: 'light' | 'medium' | 'heavy', classes: readonly ClassId[]): G
   room: 'foundry',
 });
 
-const small = (id: string, kind: GearKind, room: CraftRoom = 'fabricator'): GearDef => ({
+const small = (
+  id: string,
+  kind: GearKind,
+  room: CraftRoom = 'fabricator',
+  later?: string,
+): GearDef => ({
   id,
   kind,
   nameKey: `gear.${id}.name`,
@@ -62,7 +69,14 @@ const small = (id: string, kind: GearKind, room: CraftRoom = 'fabricator'): Gear
   marks: 1,
   classes: ALL,
   room,
+  ...(later ? { later } : {}),
 });
+
+/**
+ * Gadgets and the two utility items that act as abilities have no battle effect yet (the bible gives them to the
+ * ground war's slice, M4e, with the support units), so the Fabricator does not make them until then.
+ */
+const NO_EFFECT_YET = 'M4e';
 
 export const GEAR: readonly GearDef[] = [
   weapon('cr7'),
@@ -89,13 +103,16 @@ export const GEAR: readonly GearDef[] = [
     'pulse_sensor',
     'repulsor',
     'thruster_pack',
-  ].map((id) => small(id, 'gadget')),
-  ...['ammo_pouch', 'plating', 'trauma_kit', 'comms_unit'].map((id) => small(id, 'utility')),
+  ].map((id) => small(id, 'gadget', 'fabricator', NO_EFFECT_YET)),
+  small('ammo_pouch', 'utility'),
+  small('plating', 'utility'),
+  small('trauma_kit', 'utility', 'fabricator', NO_EFFECT_YET),
+  small('comms_unit', 'utility', 'fabricator', NO_EFFECT_YET),
   ...['scope', 'extended_mag', 'stock', 'laser_sight', 'suppressor'].map((id) =>
     small(id, 'attachment'),
   ),
-  small('recon_drone', 'support'),
-  small('turret_kit', 'support'),
+  small('recon_drone', 'support', 'fabricator', NO_EFFECT_YET),
+  small('turret_kit', 'support', 'fabricator', NO_EFFECT_YET),
 ];
 
 export const getGear = (id: string): GearDef | undefined => GEAR.find((g) => g.id === id);

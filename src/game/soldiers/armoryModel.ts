@@ -57,6 +57,8 @@ export function craftCatalog(state: ColonyState, room: CraftRoom, kind?: GearKin
   for (const def of GEAR) {
     if (def.room !== room || (kind && def.kind !== kind)) continue;
     for (let mark = 1; mark <= def.marks; mark++) {
+      // What cannot be made at all (free Mk I gear, items with no battle effect yet) is not offered.
+      if (craftRefusal(state, def.id, mark) === 'colony.error.gear_unknown') continue;
       out.push({
         item: def.id,
         mark,

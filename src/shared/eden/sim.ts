@@ -28,6 +28,7 @@ import { planShuttleRun, rollRunDetail } from './shuttle';
 import { isHereNow } from '../aegis/online';
 import { rationsMult } from '../research/effects';
 import { addSalvage, stepSalvage } from '../research/salvage';
+import { returnGear } from '../soldiers/gear';
 import { Rng, seedFromString } from '../rng';
 import {
   REBUILD_ALLOYS,
@@ -141,6 +142,8 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   }
   for (const id of injured) injure(byId.get(id)!, now);
   if (dead.size > 0) {
+    // A shuttle is not a mission: a soldier lost with it returns the gear to the armory.
+    for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);
     s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   }
 

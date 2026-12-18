@@ -49,12 +49,12 @@ export const SENSOR_MAST_WARNING_MINUTES = 20;
 /**
  * The force a counterattack brings, by tier, following the bible's escalation table (Alert 2: Lancers and Skiffs join
  * counterattacks; 3: Bulwarks appear; 4: Breakers join and a Castellan commands; 5: a full assault group). Pods and
- * units are battle enemy ids; their values are in `ENEMY_VALUE`. One `colossus` entry is the Bulwark pair as the
- * tables count it (value 45); two on one map fight as a pair (the survivor is enraged).
+ * units are battle enemy ids; their values are in `ENEMY_VALUE`. A Bulwark is always a pair: two
+ * `colossus` units in one pod, each worth half the pair's 45.
  */
 export const ATTACK_POD: readonly string[] = ['mote', 'mote', 'skitter'];
 export const ATTACK_LANCERS: readonly string[] = ['sentry', 'skiff'];
-export const ATTACK_BULWARKS: readonly string[] = ['colossus'];
+export const ATTACK_BULWARKS: readonly string[] = ['colossus', 'colossus'];
 export const ATTACK_BREAKER: readonly string[] = ['walker'];
 export const ATTACK_CASTELLAN: readonly string[] = ['hierarch'];
 export const ATTACK_FORCE: readonly (readonly (readonly string[])[])[] = [
@@ -116,3 +116,14 @@ export const DEFENSE_XP = 50;
 export const CONTESTED_MINUTES = 180;
 /** A garrison of this many strength-points per unit of the attack that took the hex is enough to keep it. */
 export const CONTESTED_HOLD_FACTOR = 1;
+
+/**
+ * The per-tier changes to the Aegis's units (bible: the escalation table), applied when a battle is built from a
+ * garrison or a counterattack: Sentinels gain shield from tier 2, Lancers start cloaked from tier 3, and every unit
+ * has +20% HP at tier 5.
+ */
+export const TIER_WARDEN_SHIELD = 2;
+export const TIER_WARDEN_SHIELD_FROM = 2;
+export const TIER_LANCER_CLOAK_FROM = 3;
+export const TIER_HP_FROM = 5;
+export const TIER_HP_MULT = 1.2;

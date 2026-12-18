@@ -50,6 +50,7 @@ import { hexKey, parseHexKey } from '../eden/hex';
 import { edenIndex, heldKeys, ownerOf, settlementKey } from '../eden/rules';
 import { missionOdds, rollMission } from '../missions/autoresolve';
 import { promotedRank } from '../missions/squad';
+import { returnGear } from '../soldiers/gear';
 import { Rng, seedFromString } from '../rng';
 import { extraAttacksFor, footprintOf, nextTier, pressureFor, tierCap } from './footprint';
 import { isOnline } from './online';
@@ -362,6 +363,10 @@ export function applyDefenseResult(
     .map((c) => c.id)
     .filter((id) => !dead.includes(id));
   const fallen = new Set(dead);
+  // A defense that fails costs the fallen their gear; otherwise it goes back to the armory.
+  if (result.outcome !== 'failure') {
+    for (const c of s.colonists) if (fallen.has(c.id) && c.soldier) returnGear(s, c.soldier);
+  }
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
   const held = result.outcome !== 'failure' && finalHeld(s, a);

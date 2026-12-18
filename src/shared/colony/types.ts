@@ -683,6 +683,8 @@ export interface CraftJob {
   remaining: number;
   /** Minutes it takes in all (for progress bars). */
   total: number;
+  /** What was paid when it was queued, refunded in full if cancelled (absent in older saves: today's price). */
+  paid?: { alloys: number; salvage: number };
 }
 
 /** The Shuttle Bay and the Cryo Bay are fixed rooms off the grid: their tier, and an upgrade under way (M4b). */

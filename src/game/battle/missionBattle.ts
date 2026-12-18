@@ -42,7 +42,14 @@ import { promotedRank } from '../../shared/missions';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';
 import { defenseMinMinutes } from '../../shared/aegis';
-import { DEFENSE_OPEN_MAX_MINUTES } from '../../data/aegis/balance';
+import {
+  DEFENSE_OPEN_MAX_MINUTES,
+  TIER_HP_FROM,
+  TIER_HP_MULT,
+  TIER_LANCER_CLOAK_FROM,
+  TIER_WARDEN_SHIELD,
+  TIER_WARDEN_SHIELD_FROM,
+} from '../../data/aegis/balance';
 import type { ColonyState } from '../../shared/colony';
 import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 
@@ -190,7 +197,7 @@ const UNIT_VALUE: Readonly<Record<string, number>> = {
   warden: 20,
   stalker: 22,
   skiff: 35,
-  colossus: 45,
+  colossus: 22.5,
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
@@ -254,11 +261,31 @@ export function squadFromSpec(spec: BattleSpec, names: SquadNames): SquadMember[
 }
 
 /**
+ * The escalation table's per-tier rows on the Aegis's units at the battle's start: Sentinels +2 shield from tier 2,
+ * Lancers cloaked from tier 3, all units +20% HP at tier 5 (the boss keeps his own numbers).
+ */
+export function applyAlertTier(state: BattleState, tier: number): void {
+  for (const u of state.units) {
+    if (u.team !== 'enemy' || u.boss) continue;
+    if (u.defId === 'warden' && tier >= TIER_WARDEN_SHIELD_FROM) {
+      u.shield += TIER_WARDEN_SHIELD;
+      u.maxShield += TIER_WARDEN_SHIELD;
+    }
+    if (u.defId === 'sentry' && tier >= TIER_LANCER_CLOAK_FROM) u.cloaked = true;
+    if (tier >= TIER_HP_FROM) {
+      u.maxHp = Math.ceil(u.maxHp * TIER_HP_MULT);
+      u.hp = u.maxHp;
+    }
+  }
+}
+
+/**
  * The battle a spec describes, at turn 1. Soldiers carry their gear (marks, attachments and utility), a wounded soldier starts the battle at half health, rounded up, and High trust adds its aim and Will. Rank gives the abilities of the rank (and counts in the odds and the XP).
  */
 export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleState {
   const map = buildMissionMap(spec);
   const state = createBattle({ seed: spec.battleSeed, map, squad: squadFromSpec(spec, names) });
+  applyAlertTier(state, spec.alertTier ?? 1);
   for (const s of spec.squad) {
     const unit = state.units.find((u) => u.id === s.id);
     if (!unit) continue;

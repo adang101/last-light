@@ -35,6 +35,7 @@ import { isSuccess } from './autoresolve';
 import { healMinutes } from '../research/effects';
 import { getSite } from '../../data/campaign/chapters';
 import { promotedRank } from './squad';
+import { returnGear } from '../soldiers/gear';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -176,6 +177,10 @@ export function resolveMission(
   // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
   const spared = r.dead.filter((id) => spareHale(s, id, now, events));
   const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
+  // Gear is lost only with a soldier who dies on a failed mission; any other death returns it to the armory.
+  if (r.outcome !== 'failure') {
+    for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);
+  }
   s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
