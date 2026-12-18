@@ -765,7 +765,7 @@ describe('the ability rules', () => {
     expect(availableAbilities(s, 's1')).toEqual([]);
   });
 
-  it('marks and attachments feed the stats: Mk III weapon +2 damage and +10 aim, Mk III armor +2 armor and +4 HP, a Scope +10 aim', () => {
+  it('marks and attachments feed the stats: Mk III weapon +4 aim, Mk III armor +1 armor, a Scope +3 aim, Plating +1 armor', () => {
     const plain = open({ soldiers: [{ classId: 'rifleman', pos: S }] });
     const gear = open({
       soldiers: [
@@ -781,10 +781,10 @@ describe('the ability rules', () => {
     });
     const a = unit(plain, 's1');
     const b = unit(gear, 's1');
-    expect(b.aim - a.aim).toBe(20);
-    expect(b.weapon.damage[0] - a.weapon.damage[0]).toBe(2);
-    expect(b.armor - a.armor).toBe(3);
-    expect(b.maxHp - a.maxHp).toBe(4);
+    expect(b.aim - a.aim).toBe(7);
+    expect(b.weapon.damage[0] - a.weapon.damage[0]).toBe(0);
+    expect(b.armor - a.armor).toBe(2);
+    expect(b.maxHp - a.maxHp).toBe(0);
   });
 
   it('abilities replay: the same action log gives the same battle', () => {

@@ -149,7 +149,7 @@ export const MARK_RESEARCH: Readonly<Record<'weapon' | 'armor', readonly [string
  * bands (tests/battle/gearBalance.test.ts): a squad in all Mk II gear wins at most 65% (competent) and 15% (careless) of
  * M1 skirmishes, in all Mk III gear at most 80% and 30%. One point of HP or damage moves a 4 to 6 HP soldier's fight more than any aim bonus, so marks give aim and armor only, and armor
  * comes at Mk III. Retuned in the M4b review (measured with the six-class squads over seeds 1 to 48: none 39.6%, Mk II 52%,
- * Mk III 77% for the competent bot; careless 0% and 4%).
+ * Mk III 77% for the competent bot; careless 0% and 0%).
  */
 export const WEAPON_MARK_DAMAGE: readonly [number, number, number] = [0, 0, 0];
 export const WEAPON_MARK_AIM: readonly [number, number, number] = [0, 2, 4];

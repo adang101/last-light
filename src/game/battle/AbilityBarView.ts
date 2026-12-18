@@ -73,7 +73,7 @@ class SlotView extends Phaser.GameObjects.Container {
         .setAlpha(dim ? Math.min(s.iconAlpha, 0.55) : s.iconAlpha)
         .setTint(dim && s.frame === 'ready' ? 0x9aa4ac : s.iconTint);
     }
-    this.cost.setText(`${s.ap}`);
+    this.cost.setText(String(s.ap));
     this.dial.setText(s.frame === 'cooldown' && s.cooldown > 0 ? String(s.cooldown) : '');
     this.pips.clear();
     if (s.uses !== null && s.usesLeft !== null && s.frame !== 'spent') {
