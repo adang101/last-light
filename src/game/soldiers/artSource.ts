@@ -4,6 +4,7 @@
  * research art. About 260 small canvases, painted on load.
  */
 import { makeCanvas } from '../art/draw';
+import { loadPixelKey } from '../pixel/icons/textures';
 import { soldierTextures, type SoldierArtSource } from './art';
 import { paintSoldierKey } from './paint';
 
@@ -16,6 +17,8 @@ export const soldierArt: SoldierArtSource = {
     for (const t of soldierTextures()) {
       // already painted (an earlier scene painted them): keep the texture
       if (scene.textures.exists(t.key)) continue;
+      // P3: icons and portraits are pixel art (native size, NEAREST); frames, meters and cards stay painted
+      if (loadPixelKey(scene, t.key, t.w, dpr)) continue;
       const canvas = makeCanvas(t.w * s, t.h * s);
       const g = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
       paintSoldierKey(g, s, t.key);

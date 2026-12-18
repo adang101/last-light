@@ -359,7 +359,7 @@ export class IncidentFx {
     // a marker with no countdown shows the incident's icon on the plate instead
     const icon = this.scene.add
       .image(px, py, colonyKeys.incident(w.icon))
-      .setDisplaySize(WARN_PLATE.h, WARN_PLATE.h)
+      .setDisplaySize(16, 16) // the 16 px pixel icon at 1x, on the plate
       .setVisible(w.text === '');
     const box = this.scene.add.container(0, 0, [img, plate, icon]);
     this.over.add(box);

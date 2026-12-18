@@ -85,7 +85,12 @@ import {
   rockVariant,
   roomArtTiers,
   LAB_ACTIVE_FRAMES,
+  ICON_INC,
+  INCIDENT_ICONS,
+  stockTextures,
 } from './art';
+import { replaceWithPixel } from '../pixel/icons/textures';
+import { RESOURCE_IDS } from '../../shared/colony/types';
 import { chooseColonyArt, loadColonyArt } from './artSource';
 import { createColonyClock } from './clock';
 import type { ColonyClock } from './clock';
@@ -164,7 +169,7 @@ import {
   zoomAround,
 } from './layout';
 import type { View, Viewport } from './layout';
-import { colonistFrameNames } from './placeholderArt';
+import { TRAY_SIZE, colonistFrameNames } from './placeholderArt';
 
 const SYNC_MS = 1000;
 /** The Eden art starts baking this long after the colony opens, so the Map tab is ready when tapped. */
@@ -538,6 +543,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     await storyArt.load(this, DPR);
     await researchArt.load(this, DPR);
     await soldierArt.load(this, DPR);
+    // P3: the stock, tray and incident icons are pixel art, whichever source made the rooms
+    replaceWithPixel(
+      this,
+      [
+        ...stockTextures(),
+        ...RESOURCE_IDS.map((r) => ({ key: colonyKeys.tray(r), w: TRAY_SIZE })),
+        ...INCIDENT_ICONS.map((k) => ({ key: colonyKeys.incident(k), w: ICON_INC })),
+      ],
+      DPR,
+    );
     this.makeUiTextures();
     if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();

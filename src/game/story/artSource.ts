@@ -4,6 +4,7 @@
  * placeholder build share this one source. Cheap: about 40 canvases, painted on load.
  */
 import { makeCanvas } from '../art/draw';
+import { loadPixelKey } from '../pixel/icons/textures';
 import { storyTextures, type StoryArtSource } from './art';
 import { paintStoryKey } from './paint';
 
@@ -16,6 +17,8 @@ export const storyArt: StoryArtSource = {
     for (const t of storyTextures()) {
       // already painted (the Colony painted them, or this is a second visit): keep the texture
       if (scene.textures.exists(t.key)) continue;
+      // P3: icons and portraits are pixel art (native size, NEAREST); frames, meters and cards stay painted
+      if (loadPixelKey(scene, t.key, t.w, dpr)) continue;
       const canvas = makeCanvas(t.w * s, t.h * s);
       const g = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
       paintStoryKey(g, s, t.key);

@@ -144,6 +144,19 @@ if (only === 'one') {
   if (!only || only === 'palette') palette();
 }
 
+// P3 portraits and icons (labSheets.ts): ?only=p3 for all, or one sheet by name; &s= the scale (default 4).
+const P3 = ['portraits', 'soldiers', 'soldierIcons', 'researchIcons', 'small'];
+if (only === 'p3' || (only && P3.includes(only)))
+  void import('./icons/labSheets').then((m) => {
+    const t0 = performance.now();
+    const k = Number(q.get('s') ?? 4);
+    for (const name of only === 'p3' ? P3 : [only]) {
+      const b = m.LAB_SHEETS[name]!();
+      section(`P3 ${name}  ${k}x`, `p3-${name}`).append(cell(b, k));
+    }
+    (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
+  });
+
 // P1 battle-unit sections live in labUnits.ts (loaded only when asked for: they bake whole atlases).
 if (only && ['roster', 'unit', 'classes', 'enemies', 'mock', 'timing'].includes(only))
   void import('./labUnits').then((m) => m.runUnitLab(only, q, out));

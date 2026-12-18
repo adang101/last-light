@@ -74,7 +74,7 @@ export {
 } from './units';
 
 /** Bump when any unit's look changes, to invalidate persisted atlases. */
-export const PIXEL_ATLAS_VERSION = 1;
+export const PIXEL_ATLAS_VERSION = 2;
 
 /**
  * The grid direction (soldier.ts facing name) a unit looks along in each screen facing column:

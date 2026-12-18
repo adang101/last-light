@@ -34,7 +34,7 @@ import {
 import type { ArtBiome } from '../art3d/shared';
 
 /** Bump when any board art changes (and run `npm run build:pixel`). */
-export const PIXEL_TILES_VERSION = 1;
+export const PIXEL_TILES_VERSION = 2;
 /** Where the files live, relative to the site base. */
 export const PIXEL_TILE_DIR = 'pixel/tiles/';
 

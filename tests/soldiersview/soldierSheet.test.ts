@@ -17,10 +17,11 @@ describe('the soldier sheet', () => {
     expect(soldierSheetModel(s, civ!.id, 0)).toBeNull();
   });
 
-  it('the record page carries the class mark and the rank insignia on its title rows', () => {
+  it('the record page carries the soldier bust and the rank insignia on its title rows', () => {
     const { s, ids: who } = soldierColony([], ['rifleman']);
     const m = soldierSheetModel(s, who[0]!, 0)!;
-    expect(m.rows[0]?.art?.key).toBe('soldier.class.rifleman');
+    expect(m.rows[0]?.art?.key).toBe(`soldier.portrait.rifleman.0.${who[0]!}`);
+    expect(m.rows[0]?.art?.large).toBe(true);
     expect(m.rows[1]?.art?.key).toBe(`soldier.rank.${rec(s, who[0]!).rank}`);
   });
 
