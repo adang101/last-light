@@ -4,22 +4,25 @@
  */
 import {
   AURA_BONUS,
+  BULWARK_BACK_MULT,
   CASTELLAN_AURA_AIM,
   CASTELLAN_AURA_RANGE,
-  DOME_DEFENSE,
-  ENRAGED_AIM,
-  FLANKER_AIM,
+  DEADEYE_AIM,
+  FLANKER_CRIT,
   FRONT_COS,
-  HAMMER_PIERCE,
-  HOLD_LINE_DEFENSE,
+  HOLD_LINE_ARMOR,
   LANCER_FRONT_ARMOR,
-  MARK_AIM_BONUS,
-  REAPER_CRIT,
+  RANGE_BANDS,
   SCOUT_VISION_RANGE,
-  SHREDDER_PIERCE,
+  SPOTTER_AIM,
+  SPOTTER_RANGE,
+  SPOTTERS_EYE_AIM,
+  STEADY_AIM_BONUS,
+  STEADY_AIM_CRIT,
   SUPPRESS_AIM,
   VISION_RANGE,
 } from './constants';
+import { canSeeFrom } from './combat';
 import { chebyshev } from './grid';
 import type { BattleState, BattleUnit, Modifier, Pos } from './types';
 
@@ -49,6 +52,7 @@ export function auraBonus(
     for (const id of a.abilities ?? []) {
       const def = AURA_BONUS[id];
       if (!def || chebyshev(a.pos, u.pos) > def.range) continue;
+      if (def.only && u.defId !== def.only) continue;
       sum.aim += def.aim ?? 0;
       sum.crit += def.crit ?? 0;
       sum.defense += def.defense ?? 0;
@@ -56,6 +60,22 @@ export function auraBonus(
     }
   }
   return sum;
+}
+
+/** Can `shooter` at `from` shoot `target`: it sees it, or (Spotter's Eye) an ally does and it is within weapon range. */
+export function canTarget(
+  state: BattleState,
+  shooter: BattleUnit,
+  target: BattleUnit,
+  from: Pos = shooter.pos,
+): boolean {
+  if (canSeeFrom(state, from, target.pos, sightOf(shooter))) return true;
+  return (
+    hasAbility(shooter, 'spotters_eye') &&
+    shooter.weapon.range !== 'melee' &&
+    chebyshev(from, target.pos) <= RANGE_BANDS[shooter.weapon.range].max &&
+    seenByAlly(state, shooter, target)
+  );
 }
 
 const dot = (a: Pos, b: Pos): number => a.x * b.x + a.y * b.y;
@@ -79,7 +99,14 @@ export function isFront(state: BattleState, u: BattleUnit, from: Pos): boolean {
   return dot(f, a) / (lf * la) >= FRONT_COS;
 }
 
-/** The armor a shot meets: Lancers add frontal plating against kinetic fire, Bulwarks have none at the back; piercing takes some off. */
+/** True when `from` is behind a Bulwark (the side it does not face): its back takes double damage. */
+export const isBulwarkBack = (state: BattleState, target: BattleUnit, from: Pos): boolean =>
+  target.defId === 'colossus' && !isFront(state, target, from);
+
+export const backMultiplier = (state: BattleState, target: BattleUnit, from: Pos): number =>
+  isBulwarkBack(state, target, from) ? BULWARK_BACK_MULT : 1;
+
+/** The armor a shot meets: Lancers add frontal plating against kinetic fire; a hunkered Hold the Line soldier adds 1. */
 export function effectiveArmor(
   state: BattleState,
   attacker: BattleUnit,
@@ -89,29 +116,33 @@ export function effectiveArmor(
   let armor = target.armor;
   if (target.defId === 'sentry' && attacker.weapon.type === 'kinetic') {
     if (isFront(state, target, from)) armor += LANCER_FRONT_ARMOR;
-  } else if (target.defId === 'colossus' && !isFront(state, target, from)) {
-    armor = 0;
   }
-  const pierce =
-    (hasAbility(attacker, 'shredder') ? SHREDDER_PIERCE : 0) +
-    (hasAbility(attacker, 'hammer_drill') ? HAMMER_PIERCE : 0);
-  return Math.max(0, armor - pierce);
+  if (target.hunkered && hasAbility(target, 'hold_the_line')) armor += HOLD_LINE_ARMOR;
+  return Math.max(0, armor);
 }
 
-/** Defense bonus a target has on top of its stat: domes, Anchor, Hold the Line and the turn's temporary bonus. */
+/** Defense bonus a target has on top of its stat: Anchor and the turn's temporary bonus. */
 export function defenseBonus(state: BattleState, u: BattleUnit): number {
   let d = u.temp?.defense ?? 0;
-  if (u.team === 'player') {
-    d += auraBonus(state, u).defense;
-    if (u.hunkered && hasAbility(u, 'hold_the_line')) d += HOLD_LINE_DEFENSE;
-    for (const dome of state.domes ?? []) {
-      if (chebyshev(dome.pos, u.pos) <= dome.radius) {
-        d += DOME_DEFENSE;
-        break;
-      }
-    }
-  }
+  if (u.team === 'player') d += auraBonus(state, u).defense;
   return d;
+}
+
+/** Is this unit inside a Shield Dome (every shot into it is blocked)? */
+export function inDome(state: BattleState, u: BattleUnit): boolean {
+  return (state.domes ?? []).some((d) => chebyshev(d.pos, u.pos) <= d.radius);
+}
+
+/** Can a Marksman with Spotter's Eye shoot `target` from `from` because an ally sees it? */
+export function seenByAlly(state: BattleState, shooter: BattleUnit, target: BattleUnit): boolean {
+  return state.units.some(
+    (o) =>
+      o.team === shooter.team &&
+      o.id !== shooter.id &&
+      o.status === 'active' &&
+      o.defId !== 'turret' &&
+      canSeeFrom(state, o.pos, target.pos, sightOf(o)),
+  );
 }
 
 /** Aim and crit modifiers an attacker's abilities, auras and statuses add against a target (as breakdown rows). */
@@ -136,14 +167,28 @@ export function attackModifiers(
     addCrit('battle.mod.aura', aura.crit);
     addAim('battle.mod.ability', attacker.temp?.aim ?? 0);
     addCrit('battle.mod.ability', attacker.temp?.crit ?? 0);
-    if (hasAbility(attacker, 'flanker') && flanked) addAim('battle.mod.flanker', FLANKER_AIM);
-    if (hasAbility(attacker, 'reaper_rush') && chebyshev(from, target.pos) <= 4) {
-      addCrit('battle.mod.reaper', REAPER_CRIT);
+    if (attacker.steady) {
+      addAim('battle.mod.steady_aim', STEADY_AIM_BONUS);
+      addCrit('battle.mod.steady_aim', STEADY_AIM_CRIT);
     }
-    if (target.marked) addAim('battle.mod.marked', MARK_AIM_BONUS);
+    if (attacker.deadeye) addAim('battle.mod.deadeye', DEADEYE_AIM);
+    if (hasAbility(attacker, 'flanker') && flanked) addCrit('battle.mod.flanker', FLANKER_CRIT);
+    if (
+      hasAbility(attacker, 'spotters_eye') &&
+      !canSeeFrom(state, from, target.pos, sightOf(attacker))
+    ) {
+      addAim('battle.mod.spotters_eye', SPOTTERS_EYE_AIM);
+    }
+    // Spotter: allies of a Marksman who sees the target aim better at it.
+    let spot = 0;
+    for (const m of allies(state, attacker)) {
+      if (m.id === attacker.id || !hasAbility(m, 'spotter')) continue;
+      if (chebyshev(m.pos, from) > SPOTTER_RANGE) continue;
+      if (canSeeFrom(state, m.pos, target.pos, sightOf(m))) spot += SPOTTER_AIM;
+    }
+    addAim('battle.mod.spotter', spot);
   } else {
     if (attacker.suppressed) addAim('battle.mod.suppressed', SUPPRESS_AIM);
-    if (attacker.enraged) addAim('battle.mod.enraged', ENRAGED_AIM);
     // The Castellan's aura: its allies fight sharper while it lives.
     if (attacker.defId !== 'hierarch') {
       const near = state.units.some(

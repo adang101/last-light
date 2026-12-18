@@ -26,6 +26,7 @@ export const ABILITY_ORDER: readonly Exclude<ActionType, 'endTurn'>[] = [
 ];
 
 /** Extra ability of missions with an interact objective (hotkey 0). */
+const ELLIPSIS = String.fromCharCode(0x2026);
 export const INTERACT_ABILITY = 'interact' as const;
 
 export const HOLD_MS = 500;
@@ -587,6 +588,13 @@ export class BattleHud {
           ? t('battle.hud.unit_soldier', { name: u.callsign ?? '', class: t(u.nameKey) })
           : t('battle.hud.unit_enemy', { name: t(u.nameKey) }),
       );
+      // Ellipsize: the name must not run into the AP label's column (390 px wide screens).
+      const maxW = this.apLabel.x - this.nameText.x - 8;
+      let label = this.nameText.text;
+      while (maxW > 0 && this.nameText.width > maxW && label.length > 1) {
+        label = label.slice(0, -1);
+        this.nameText.setText(label.trimEnd() + ELLIPSIS);
+      }
       this.hpText
         .setText(t('battle.hud.hp', { hp: u.hp, max: u.maxHp }))
         .setPosition(x + 8 + 96, y + 24);

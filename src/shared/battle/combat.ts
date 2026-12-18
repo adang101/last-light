@@ -1,6 +1,7 @@
 /** Hit chance and damage math. Pure functions; randomness is injected by the engine. */
 import {
   COVER_FULL,
+  DEADEYE_DAMAGE_MULT,
   COVER_HALF,
   CRIT_MULTIPLIER,
   ENERGY_HEALTH_MULT,
@@ -25,7 +26,7 @@ import {
 import { distance, getCoverAgainst, hasLineOfSight, tileAt, withinVision } from './grid';
 import type { DamageType } from '../types';
 import { getUnit } from './units';
-import { attackModifiers, defenseBonus, sightOf } from './modifiers';
+import { attackModifiers, canTarget, defenseBonus, inDome } from './modifiers';
 import type { BattleState, BattleUnit, Modifier, Pos, ShotPreview } from './types';
 
 /** Round half up. */
@@ -94,7 +95,12 @@ export function computeShot(
   if (overwatch) breakdown.push({ key: 'battle.mod.overwatch', value: OVERWATCH_AIM_PENALTY });
   const mods = attackModifiers(state, attacker, target, attackerPos, flanked);
   breakdown.push(...mods.aim);
-  const rawHit = breakdown.reduce((s, m) => s + m.value, 0);
+  let rawHit = breakdown.reduce((s, m) => s + m.value, 0);
+  const domed = target.team === 'player' && inDome(state, target);
+  if (domed) {
+    breakdown.push({ key: 'battle.mod.dome', value: -rawHit });
+    rawHit = 0;
+  }
 
   const critBreakdown: Modifier[] = [{ key: 'battle.mod.crit_base', value: attacker.crit }];
   if (flanked) critBreakdown.push({ key: 'battle.mod.flanked', value: FLANK_CRIT_BONUS });
@@ -104,12 +110,12 @@ export function computeShot(
     critBreakdown.push({ key: 'battle.mod.overwatch_no_crit', value: -rawCrit });
     rawCrit = 0;
   }
-  const hit = clamp(rawHit, HIT_MIN, HIT_MAX);
+  const hit = domed ? 0 : clamp(rawHit, HIT_MIN, HIT_MAX);
 
   return {
     hit,
-    graze: Math.min(GRAZE_BAND, 100 - hit),
-    crit: clamp(rawCrit, 0, 100),
+    graze: domed ? 0 : Math.min(GRAZE_BAND, 100 - hit),
+    crit: domed ? 0 : clamp(rawCrit, 0, 100),
     rawHit,
     breakdown,
     critBreakdown,
@@ -119,10 +125,14 @@ export function computeShot(
     highGround,
     distance: dist,
     visible:
-      canSeeFrom(state, attackerPos, target.pos, sightOf(attacker)) &&
+      canTarget(state, attacker, target, attackerPos) &&
       (attacker.weapon.range !== 'melee' || dist <= 1),
-    damageMin: attacker.weapon.damage[0],
-    damageMax: attacker.weapon.damage[1],
+    damageMin: roundHalfUp(
+      attacker.weapon.damage[0] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1),
+    ),
+    damageMax: roundHalfUp(
+      attacker.weapon.damage[1] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1),
+    ),
   };
 }
 

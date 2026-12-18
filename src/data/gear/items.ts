@@ -161,11 +161,17 @@ export const MARK_RESEARCH: Readonly<Record<'weapon' | 'armor', readonly [string
   armor: ['body_armor_i', 'body_armor_ii'],
 };
 
-/** What a mark above I adds: weapons +1 damage and +5 aim each, armor +1 armor and +2 HP each. */
-export const WEAPON_MARK_DAMAGE = 1;
-export const WEAPON_MARK_AIM = 5;
-export const ARMOR_MARK_ARMOR = 1;
-export const ARMOR_MARK_HP = 2;
+/**
+ * What a mark adds in battle, by mark (Mk I, II, III). Hand-played battles are tuned so gear helps without breaking the
+ * bands (tests/battle/gearBalance.test.ts): a squad in all Mk II gear wins at most 65% (competent) and 15% (careless) of
+ * M1 skirmishes, in all Mk III gear at most 80% and 30%. One point of HP or damage moves a 4 to 6 HP soldier's fight more than any aim bonus, so marks give aim and armor only, and armor
+ * comes at Mk III. Retuned in the M4b review (measured with the six-class squads over seeds 1 to 48: none 39.6%, Mk II 52%,
+ * Mk III 77% for the competent bot; careless 0% and 0%).
+ */
+export const WEAPON_MARK_DAMAGE: readonly [number, number, number] = [0, 0, 0];
+export const WEAPON_MARK_AIM: readonly [number, number, number] = [0, 2, 4];
+export const ARMOR_MARK_ARMOR: readonly [number, number, number] = [0, 0, 1];
+export const ARMOR_MARK_HP: readonly [number, number, number] = [0, 0, 0];
 
 /** Attachments (Armory, 1 to 3 slots): what each adds to a soldier in battle. */
 export interface AttachmentEffect {
@@ -175,10 +181,10 @@ export interface AttachmentEffect {
   damage?: number;
 }
 export const ATTACHMENT_EFFECT: Readonly<Record<string, AttachmentEffect>> = {
-  scope: { aim: 10 },
+  scope: { aim: 3 },
   extended_mag: { ammo: 1 },
-  stock: { crit: 10 },
-  laser_sight: { aim: 5, crit: 5 },
+  stock: { crit: 4 },
+  laser_sight: { aim: 1, crit: 3 },
   suppressor: { damage: -1 },
 };
 
