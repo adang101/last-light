@@ -209,47 +209,72 @@ export const WALL_HALF_ARC = Math.PI / 3;
 /** A Scout sees this far (every other soldier VISION_RANGE). */
 export const SCOUT_VISION_RANGE = 11;
 export const SUPPRESS_AIM = -25;
-export const STEADY_AIM_BONUS = 20;
-export const DEADEYE_AIM = 10;
-export const DEADEYE_CRIT = 25;
-export const MARK_AIM_BONUS = 15;
-export const HAIL_SHOTS = 2;
-export const HAIL_AIM = -10;
-export const GHOST_AIM = 30;
-export const GHOST_CRIT = 50;
+/** Steady Aim: the next shot, if the Marksman does not move first. */
+export const STEADY_AIM_BONUS = 15;
+export const STEADY_AIM_CRIT = 10;
+/** Deadeye: the next shot at -15 aim and +50% damage. */
+export const DEADEYE_AIM = -15;
+export const DEADEYE_DAMAGE_MULT = 1.5;
+/** Spotter's Eye: a shot at what only an ally sees. */
+export const SPOTTERS_EYE_AIM = -10;
+/** Spotter (aura): allies within this many tiles aim better at targets the Marksman sees. */
+export const SPOTTER_AIM = 10;
+export const SPOTTER_RANGE = 6;
+/** Hail of Bullets: one shot that cannot miss or graze (3 ammo). */
+export const HAIL_AMMO = 3;
+/** Kill Zone: an overwatch that fires at up to this many movers. */
+export const KILL_ZONE_SHOTS = 3;
+/** Ghost Strike: a certain crit from outside every enemy's sight. */
+export const GHOST_CRIT = 100;
 export const COORDINATED_AIM = 15;
 export const COORDINATED_CRIT = 10;
 export const RALLY_AIM = 10;
 export const FALL_BACK_DEFENSE = 20;
 export const FALL_BACK_MOBILITY = 2;
-export const DOME_RADIUS = 2;
-export const DOME_TURNS = 3;
-export const DOME_DEFENSE = 30;
-export const FIELD_TURRET_HP = 4;
+/** Suppressing Cone: its length in tiles, and the half-angle's cosine (about 45 degrees). */
+export const CONE_LENGTH = 3;
+export const CONE_COS = 0.7;
+/** Shield Dome: a 3x3 that blocks every shot into it for one enemy phase; placed within 6 tiles in sight. */
+export const DOME_RADIUS = 1;
+export const DOME_TURNS = 1;
+export const DOME_RANGE = 6;
+export const FIELD_TURRET_HP = 6;
+/** Turrets a Fabricator builds per battle (a plain Engineer builds one with Field Turret). */
+export const FABRICATOR_TURRETS = 2;
 export const FIELD_TURRET_RANGE = 3;
-export const REPAIR_RANGE = 2;
-export const SHADOWSTEP_RANGE = 4;
+/** Repair Cover: rebuild a destroyed cover tile within this many tiles (next to the Engineer). */
+export const REPAIR_RANGE = 1;
 export const SCAN_RANGE = 6;
-export const STIM_AIM = 10;
 export const REMOTE_REVIVE_RANGE = 4;
 export const SHIELD_BREAK_TURNS = 2;
 /** Passive and aura numbers. */
-export const SHREDDER_PIERCE = 1;
-export const HAMMER_PIERCE = 2;
-export const HOLD_LINE_DEFENSE = 10;
-export const REAPER_CRIT = 10;
-export const FLANKER_AIM = 10;
-export const STEADY_HANDS_HEAL = 2;
-export const FIELD_CARE_HEAL = 1;
-export const SURGEON_REVIVE_HP = 2;
+export const SHREDDER_STRIP = 1;
+export const HOLD_LINE_ARMOR = 1;
+export const FLANKER_CRIT = 20;
+/** Medkits: Field Triage heals 1 more, a Field Surgeon's heal 6. */
+export const TRIAGE_HEAL = 1;
+export const SURGEON_HEAL = 6;
+/** Field Care: allies within this many tiles bleed out this many turns later. */
+export const FIELD_CARE_RANGE = 4;
+export const FIELD_CARE_TURNS = 1;
+/** The Bulwark pair: the back takes double damage; when a partner falls the other gains this much AP each turn. */
+export const BULWARK_BACK_MULT = 2;
+export const BULWARK_ENRAGED_AP = 1;
 export const AURA_BONUS: Record<
   string,
-  { aim?: number; crit?: number; defense?: number; mobility?: number; range: number }
+  {
+    aim?: number;
+    crit?: number;
+    defense?: number;
+    mobility?: number;
+    range: number;
+    /** Only these units (by `defId`) gain it. */
+    only?: string;
+  }
 > = {
   steady: { aim: 5, range: 4 },
-  spotter: { crit: 10, range: 6 },
   anchor: { defense: 10, range: 2 },
-  tinker: { aim: 5, range: 4 },
+  tinker: { aim: 10, range: 4, only: 'turret' },
   pathfinding: { mobility: 1, range: 4 },
 };
 /** Lancer: a frontal shot sees armor +2 (kinetic only). Cosine of the front half-angle (about 50 degrees). */
@@ -257,8 +282,6 @@ export const LANCER_FRONT_ARMOR = 2;
 export const FRONT_COS = 0.64;
 export const BREAKER_SPLASH = 2;
 export const BREAKER_LEGS_AT = 0.5;
-export const ENRAGED_AIM = 10;
-export const ENRAGED_MOBILITY = 1;
 export const CASTELLAN_AURA_AIM = 15;
 export const CASTELLAN_AURA_RANGE = 6;
 /** Skiff and Castellan: Motes called every `every` rounds, up to `waves` times, `count` at a time. */
