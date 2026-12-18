@@ -1,0 +1,312 @@
+/**
+ * A tiny "sculpt then pixel" renderer for the style test's units. A unit is described as a handful of
+ * solid primitives (rounded boxes, ellipsoids, capsules) in model space; for a facing we sample it once
+ * per pixel centre through the battle's exact 2:1 isometric camera (orthographic, 30 degree elevation),
+ * so all 8 facings, the aim pose and the downed pose come from one description and keep correct
+ * handedness (no mirroring).
+ *
+ * The result is then treated like hand pixel art, not like a render:
+ * - light is fixed in screen space (upper left, toward the viewer) and quantised to 3-5 hard tones per
+ *   material ramp; no gradients, no dithering, no anti-aliasing;
+ * - single stray tone pixels are cleaned up;
+ * - where one part overlaps another, the part behind gets a 1 px line in its own darkest tone
+ *   (selective inner lines, the "plate seams" of the references);
+ * - a 1 px dark outline is grown around the silhouette.
+ */
+import { PixelBuffer, outline } from './buffer';
+import { OUTLINE, TRANSPARENT, type Ramp } from './palette';
+
+export type V3 = readonly [number, number, number];
+/** Rotation as three column vectors (local x, y, z axes in world space). */
+export type M3 = readonly [V3, V3, V3];
+
+export const I3: M3 = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
+export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+export const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V3, b: V3): V3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+export const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+export const norm = (a: V3): V3 => {
+  const l = len(a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+/** Matrix (columns) times vector. */
+export function mv(m: M3, v: V3): V3 {
+  return [
+    m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2],
+    m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2],
+    m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2],
+  ];
+}
+/** Transpose times vector (world to local for a rotation). */
+export function mtv(m: M3, v: V3): V3 {
+  return [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
+}
+export function mm(a: M3, b: M3): M3 {
+  return [mv(a, b[0]), mv(a, b[1]), mv(a, b[2])];
+}
+export function rotX(t: number): M3 {
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return [
+    [1, 0, 0],
+    [0, c, s],
+    [0, -s, c],
+  ];
+}
+export function rotY(t: number): M3 {
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return [
+    [c, 0, -s],
+    [0, 1, 0],
+    [s, 0, c],
+  ];
+}
+export function rotZ(t: number): M3 {
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return [
+    [c, s, 0],
+    [-s, c, 0],
+    [0, 0, 1],
+  ];
+}
+/** A frame whose local z axis points along `dir` (for limbs and barrels). */
+export function alongZ(dir: V3, up: V3 = [0, 0, 1]): M3 {
+  const z = norm(dir);
+  let x = cross(up, z);
+  if (len(x) < 1e-4) x = cross([1, 0, 0], z);
+  x = norm(x);
+  const y = cross(z, x);
+  return [x, y, z];
+}
+/** A frame whose local x axis points along `dir`. */
+export function alongX(dir: V3, up: V3 = [0, 0, 1]): M3 {
+  const x = norm(dir);
+  let y = cross(up, x);
+  if (len(y) < 1e-4) y = cross(x, [0, 1, 0]);
+  y = norm(y);
+  const z = cross(x, y);
+  return [x, y, z];
+}
+
+export type Shape = 'box' | 'ell' | 'cap';
+
+/**
+ * One solid. `size` is the box half extents, the ellipsoid radii, or for a capsule (radius, half
+ * length along local z, unused). `round` rounds a box's edges. `part` groups primitives that should
+ * not get seam lines between them. `glow` uses a fixed tone (emissive), `bias` shifts the lit tone.
+ */
+export interface Prim {
+  shape: Shape;
+  c: V3;
+  rot: M3;
+  size: V3;
+  round?: number;
+  ramp: Ramp;
+  part: number;
+  glow?: number;
+  bias?: number;
+  /** Minimum and maximum tone for lit shading (default 1 .. ramp length - 1). */
+  lo?: number;
+  hi?: number;
+}
+
+function sdLocal(p: Prim, q: V3): number {
+  const s = p.size;
+  if (p.shape === 'box') {
+    const r = p.round ?? 0;
+    const dx = Math.abs(q[0]) - (s[0] - r);
+    const dy = Math.abs(q[1]) - (s[1] - r);
+    const dz = Math.abs(q[2]) - (s[2] - r);
+    const o = Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0));
+    return o + Math.min(Math.max(dx, dy, dz), 0) - r;
+  }
+  if (p.shape === 'ell') {
+    const k0 = Math.hypot(q[0] / s[0], q[1] / s[1], q[2] / s[2]);
+    const k1 = Math.hypot(q[0] / (s[0] * s[0]), q[1] / (s[1] * s[1]), q[2] / (s[2] * s[2]));
+    return k1 === 0 ? -Math.min(s[0], s[1], s[2]) : (k0 * (k0 - 1)) / k1;
+  }
+  const z = Math.max(-s[1], Math.min(s[1], q[2]));
+  return Math.hypot(q[0], q[1], q[2] - z) - s[0];
+}
+
+function sd(p: Prim, w: V3): number {
+  return sdLocal(p, mtv(p.rot, sub(w, p.c)));
+}
+
+function radius(p: Prim): number {
+  if (p.shape === 'cap') return p.size[0] + p.size[1];
+  return len(p.size);
+}
+
+// --- the camera ----------------------------------------------------------------------------------
+// World: X and Y are the battle grid axes (X runs down-right on screen, Y down-left), Z is up. The
+// projection matches src/game/battle/iso.ts: 1 world unit along X is (+0.707, +0.354) screen px, so a
+// tile side of 45.25 units is a 64 x 32 diamond; Z is scaled by cos 30 = 0.866.
+const R2 = Math.SQRT1_2;
+export const CAM_RIGHT: V3 = [R2, -R2, 0];
+export const CAM_UP: V3 = [-0.5 * R2, -0.5 * R2, Math.cos(Math.PI / 6)];
+/** Into the scene (away from the viewer). */
+export const CAM_DIR: V3 = norm(cross(CAM_RIGHT, CAM_UP));
+/** World units a screen pixel is, vertically, for a Z offset. */
+export const Z_PER_PX = 1 / Math.cos(Math.PI / 6);
+
+export function project(w: V3): { x: number; y: number; depth: number } {
+  return { x: dot(w, CAM_RIGHT), y: -dot(w, CAM_UP), depth: dot(w, CAM_DIR) };
+}
+
+/** Light direction (toward the light), fixed in screen space: upper left and toward the viewer. */
+const LIGHT: V3 = norm(add(add(mul(CAM_RIGHT, -0.55), mul(CAM_UP, 0.75)), mul(CAM_DIR, -0.55)));
+
+export interface RenderOpts {
+  w: number;
+  h: number;
+  /** Screen pixel of the model origin (the feet). */
+  ox: number;
+  oy: number;
+  /** Model units to screen pixels (default 1). */
+  scale?: number;
+  /** Lit-tone thresholds on N.L (ascending). */
+  bands?: readonly number[];
+}
+
+const DEFAULT_BANDS = [-0.15, 0.3, 0.68, 0.9];
+
+interface Hit {
+  prim: number;
+  depth: number;
+  tone: number;
+}
+
+/** Sample the primitives at every pixel centre and return a finished, outlined pixel buffer. */
+export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer {
+  const bands = o.bands ?? DEFAULT_BANDS;
+  const k = o.scale ?? 1;
+  const boxes = prims.map((p) => {
+    const s = project(p.c);
+    const r = radius(p) + 0.5;
+    return { x0: s.x - r, x1: s.x + r, y0: s.y - r, y1: s.y + r, d: s.depth, r };
+  });
+  const hits: (Hit | null)[] = new Array(o.w * o.h).fill(null);
+  const cand: number[] = [];
+  for (let py = 0; py < o.h; py++)
+    for (let px = 0; px < o.w; px++) {
+      const sx = (px + 0.5 - o.ox) / k;
+      const sy = (py + 0.5 - o.oy) / k;
+      cand.length = 0;
+      let tmin = Infinity;
+      for (let i = 0; i < prims.length; i++) {
+        const b = boxes[i] as (typeof boxes)[number];
+        if (sx < b.x0 || sx > b.x1 || sy < b.y0 || sy > b.y1) continue;
+        cand.push(i);
+        tmin = Math.min(tmin, b.d - b.r);
+      }
+      if (!cand.length) continue;
+      // Ray: origin on the screen plane through (sx, sy), marching along CAM_DIR.
+      const org = add(mul(CAM_RIGHT, sx), mul(CAM_UP, -sy));
+      let t = tmin - 1;
+      let hit = -1;
+      for (let step = 0; step < 160; step++) {
+        const w = add(org, mul(CAM_DIR, t));
+        let best = Infinity;
+        let bi = -1;
+        for (const i of cand) {
+          const d = sd(prims[i] as Prim, w);
+          if (d < best) {
+            best = d;
+            bi = i;
+          }
+        }
+        if (best < 0.02) {
+          hit = bi;
+          break;
+        }
+        t += Math.max(best * 0.9, 0.02);
+        if (t > tmin + 400) break;
+      }
+      if (hit < 0) continue;
+      const p = prims[hit] as Prim;
+      const w = add(org, mul(CAM_DIR, t));
+      let tn: number;
+      if (p.glow !== undefined) tn = p.glow;
+      else {
+        const e = 0.05;
+        const n = norm([
+          sd(p, add(w, [e, 0, 0])) - sd(p, add(w, [-e, 0, 0])),
+          sd(p, add(w, [0, e, 0])) - sd(p, add(w, [0, -e, 0])),
+          sd(p, add(w, [0, 0, e])) - sd(p, add(w, [0, 0, -e])),
+        ]);
+        const l = dot(n, LIGHT);
+        let lit = 1;
+        for (const b of bands) if (l > b) lit++;
+        lit += p.bias ?? 0;
+        tn = Math.max(p.lo ?? 1, Math.min(p.hi ?? p.ramp.length - 1, lit));
+      }
+      hits[py * o.w + px] = { prim: hit, depth: t, tone: tn };
+    }
+
+  despeckle(hits, prims, o.w, o.h);
+
+  const out = new PixelBuffer(o.w, o.h);
+  for (let y = 0; y < o.h; y++)
+    for (let x = 0; x < o.w; x++) {
+      const h = hits[y * o.w + x];
+      if (!h) continue;
+      const p = prims[h.prim] as Prim;
+      let tn = h.tone;
+      // Seam: a nearer, different part right next to this pixel -> this pixel is the line.
+      if (p.glow === undefined) {
+        for (const [dx, dy] of NEIGH) {
+          const q = x + dx >= 0 && x + dx < o.w ? hits[(y + dy) * o.w + x + dx] : null;
+          if (!q || y + dy < 0 || y + dy >= o.h) continue;
+          const qp = prims[q.prim] as Prim;
+          if (qp.part !== p.part && q.depth < h.depth - 1.6 / k) {
+            tn = 0;
+            break;
+          }
+        }
+      }
+      out.set(x, y, p.ramp[Math.min(tn, p.ramp.length - 1)] as number);
+    }
+  outline(out, OUTLINE);
+  return out;
+}
+
+const NEIGH: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+/** A lit pixel whose 4 neighbours (same primitive) all share another tone takes that tone. */
+function despeckle(hits: (Hit | null)[], prims: readonly Prim[], w: number, h: number): void {
+  for (let pass = 0; pass < 2; pass++)
+    for (let y = 1; y < h - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const c = hits[y * w + x];
+        if (!c || (prims[c.prim] as Prim).glow !== undefined) continue;
+        const ns = NEIGH.map(([dx, dy]) => hits[(y + dy) * w + x + dx]);
+        const same = ns.filter((n): n is Hit => !!n && n.prim === c.prim);
+        if (same.length < 3) continue;
+        const t0 = (same[0] as Hit).tone;
+        if (t0 !== c.tone && same.every((n) => n.tone === t0)) c.tone = t0;
+      }
+}
+
+/** True when a buffer pixel is opaque. */
+export const opaque = (b: PixelBuffer, x: number, y: number): boolean =>
+  b.get(x, y) !== TRANSPARENT;
