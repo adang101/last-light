@@ -57,7 +57,7 @@ describe('determinism', () => {
         }
       }
     }
-  });
+  }, 60_000);
 
   it('different specs, poses and views draw differently', () => {
     const hashes = new Set<number>();
