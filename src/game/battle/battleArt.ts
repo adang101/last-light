@@ -1,7 +1,9 @@
 /**
- * Gets the art ready for one battle map: the light mood and art biome, and the 3D bake (or the 2D sheets when
- * WebGL or the bake is unavailable). The boot screen does it for the default map; a mission battle does it for
- * its generated map, because the biome and the board differ. Asking again for the map that is ready is free.
+ * Gets the art ready for one battle map: the light mood and art biome, the pixel unit atlases and the board art.
+ * The board is pixel art (prebuilt tile sets, battle/pixelBoard.ts); `?art=3d` still bakes the old pre-rendered 3D
+ * board and `?art=2d` uses the procedural 2D one (also the fallback if the others fail). The boot screen does it
+ * for the default map, along with the title key art; a mission battle does it for its generated map, because the
+ * biome and the board differ. Asking again for the map that is ready is free.
  */
 import type Phaser from 'phaser';
 import {
@@ -19,10 +21,14 @@ import { artKindFor, withVariants, type ArtKind } from '../art/unitArt';
 import { pixelKindFor, withPixelVariants, type PixelUnitKind } from '../pixel/atlas';
 import { DPR } from '../ui/display';
 import { ensurePixelKinds } from './pixelUnits';
+import { preparePixelBoard, setPixelTitleArt } from './pixelBoard';
 
 /** Longest the bake may take before the 2D art is used instead. */
 const BAKE_TIMEOUT_MS = 90_000;
-/** Registry key: 3D bake report ({ ms, fromCache, baked, frames }) or null when the 2D art path is in use. */
+/**
+ * Registry key (and `window.__bake`): how the board art was made, `{ mode, ms, parts }` (the 3D path's report adds
+ * cache and frame counts), or null when the 2D art path is in use.
+ */
 export const BAKE_KEY = 'bakeReport';
 
 let readyMapId: string | null = null;
@@ -74,10 +80,11 @@ export interface PrepareOptions {
   onProgress?: (fraction: number) => void;
 }
 
-/** Make the art match `map`. Resolves true when the 3D art is in use, false for the 2D fallback. */
+/** Make the art match `map`. Resolves true when the pixel (or 3D) board is in use, false for the 2D fallback. */
 export async function prepareBattleArt(o: PrepareOptions): Promise<boolean> {
   const search = o.search ?? location.search;
   const { scene, map } = o;
+  const t0 = performance.now();
   setLightMood(resolveMood(map, search));
   setArtBiome(resolveArtBiome(map, search));
   // The unit sprites are pixel atlases (prebuilt files), independent of the board art and fetched in parallel.
@@ -85,18 +92,82 @@ export async function prepareBattleArt(o: PrepareOptions): Promise<boolean> {
   // The art for this very map is in use already (the battle was left and resumed): nothing to bake again.
   if (isBattleArtReady(map)) {
     await units;
-    return getArt().mode === '3d';
+    return getArt().mode !== '2d';
   }
-  const want3d = new URLSearchParams(search).get('art') !== '2d';
-  const ok = want3d ? await bake3d(scene.game, o) : false;
+  // The shield bubble and unit glow of the pixel board are the shared 2D effects.
+  generateFx(scene);
+  const want = new URLSearchParams(search).get('art');
+  let ok = false;
+  if (want === '3d') ok = await bake3d(scene.game, o);
+  else if (want !== '2d') ok = await pixelBoard(o, units, t0);
   if (!ok) {
-    generateFx(scene);
     setArt(new Art2D());
     scene.registry.set(BAKE_KEY, null);
   }
   await units;
   readyMapId = map.id;
   return ok;
+}
+
+let titleTried = false;
+
+/**
+ * The title key art is still a 3D render (cached in the browser after the first run): made once per session, at
+ * boot, and only when the board is not the 2D art.
+ */
+async function titleArt(): Promise<void> {
+  if (titleTried) return;
+  titleTried = true;
+  try {
+    const mod = await import('../art3d/provider3d');
+    setPixelTitleArt(
+      await mod.bakeTitleArt({
+        dpr: DPR,
+        viewport: { w: window.innerWidth, h: window.innerHeight },
+      }),
+    );
+  } catch (err) {
+    console.warn('[art] title key art failed, using the 2D title', err);
+  }
+}
+
+async function pixelBoard(o: PrepareOptions, units: Promise<void>, t0: number): Promise<boolean> {
+  const { map } = o;
+  try {
+    const grid = parseMap(map);
+    const tBoard = performance.now();
+    const board = await preparePixelBoard({
+      tiles: grid.tiles as TileType[][],
+      biome: getArtBiome(),
+      mood: getLightMood(),
+      surfaces: map.surfaces ?? null,
+      buildings: map.buildings ?? null,
+    });
+    o.onProgress?.(0.5);
+    const tUnits = performance.now();
+    await units;
+    const unitsMs = performance.now() - tUnits;
+    const tTitle = performance.now();
+    await titleArt();
+    o.onProgress?.(1);
+    setArt(board.provider);
+    const report = {
+      mode: 'pixel',
+      ms: Math.round(performance.now() - t0),
+      parts: {
+        tiles: Math.round(board.ms),
+        unitsWait: Math.round(unitsMs),
+        title: Math.round(performance.now() - tTitle),
+        setup: Math.round(tBoard - t0),
+      },
+    };
+    o.scene.registry.set(BAKE_KEY, report);
+    (window as unknown as Record<string, unknown>).__bake = report;
+    return true;
+  } catch (err) {
+    console.warn('[art] pixel board failed, using the 2D art', err);
+    return false;
+  }
 }
 
 /** True when the art was prepared for this map already. */

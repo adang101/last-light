@@ -370,19 +370,20 @@ export class IsoRenderer {
     const tag = provider.blockTag?.(type, x, y) ?? '';
     // 3D sprites depend on the camera rotation and on the tile (its long axis); 2D art on neither.
     const tkey =
-      provider.mode === '3d'
+      provider.blockKey?.(type, x, y, this.rotation) ??
+      (provider.mode === '3d'
         ? `blk3_${type}_${variantFor(x, y)}_${alongOf(x, y) ? 1 : 0}_${tag}_${this.rotation}`
-        : `blk_${type}_${variant}`;
+        : `blk_${type}_${variant}`);
     if (!this.scene.textures.exists(tkey)) {
       const art = provider.block(
         type,
-        provider.mode === '3d' ? variantFor(x, y) : variant,
+        provider.mode === '2d' ? variant : variantFor(x, y),
         x,
         y,
         this.rotation,
         tileHeight(type),
       );
-      putCanvas(this.scene, tkey, art.canvas);
+      this.putTexture(tkey, art.canvas);
       IsoRenderer.blockMeta.set(tkey, {
         ox: art.ox,
         oy: art.oy,
@@ -408,7 +409,13 @@ export class IsoRenderer {
     this.blocks.push({ img, x, y });
   }
 
-  /** One roof sprite per building tile, above the units; faded by `updateRoofs`. 3D art only. */
+  /** A canvas as a texture; pixel art is drawn NEAREST-filtered (native size at an integer zoom). */
+  private putTexture(key: string, canvas: HTMLCanvasElement): void {
+    const tex = putCanvas(this.scene, key, canvas);
+    if (getArt().mode === 'pixel') tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  /** One roof sprite per building tile, above the units; faded by `updateRoofs`. Not in the 2D art. */
   private addRoofs(): void {
     const provider = getArt();
     if (!provider.roof) return;
@@ -422,7 +429,7 @@ export class IsoRenderer {
           let tkey = this.roofTex.get(art.canvas);
           if (!tkey) {
             tkey = `roof3_${this.roofTex.size}_${this.rotation}_${art.canvas.width}`;
-            putCanvas(this.scene, tkey, art.canvas);
+            this.putTexture(tkey, art.canvas);
             this.roofTex.set(art.canvas, tkey);
           }
           const s = art.scale;
@@ -544,7 +551,10 @@ export class IsoRenderer {
       const have = this.groundImgs.get(c.id);
       if (have && have.sig === csig) continue;
       let canvas = art.canvas;
-      if (bits.includes('0')) {
+      const provider = getArt();
+      if (bits.includes('0') && provider.fogChunk)
+        canvas = provider.fogChunk(this.grid.tiles, this.rotation, this.dims, c, this.visible);
+      else if (bits.includes('0')) {
         canvas = makeCanvas(art.canvas.width, art.canvas.height);
         const ctx = ctx2d(canvas);
         ctx.drawImage(art.canvas, 0, 0);
@@ -555,7 +565,7 @@ export class IsoRenderer {
         );
       }
       const gkey = `ground_${++this.seq}`;
-      putCanvas(this.scene, gkey, canvas);
+      this.putTexture(gkey, canvas);
       // Far chunks draw first so a near chunk's raised clutter is never covered by a far one's ground.
       const order = chunkCentre(this.rotation, this.dims, c).y * 1e-4;
       if (have) {

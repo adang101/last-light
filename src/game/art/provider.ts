@@ -1,12 +1,13 @@
 /**
  * The single seam between the game and its art. Everything that shows a unit, a cover object or the
- * ground asks the active ArtProvider: the pre-rendered 3D one (art3d, installed by BootScene after the
- * bake) or the original procedural 2D one (fallback when WebGL is unavailable or the bake fails).
+ * ground asks the active ArtProvider: the pixel board (battle/pixelBoard.ts, the default since P2 of the
+ * pixel art direction), the pre-rendered 3D one (art3d, `?art=3d`) or the original procedural 2D one
+ * (`?art=2d`, and the fallback when the others fail).
  */
 import type { TileType } from '../../shared/battle';
 import { rotateVector, type GridDims, type Rotation } from '../battle/iso';
 import { renderBlock, renderGround, type BlockArt, type GroundArt } from './envArt';
-import { sliceGround, type GroundChunkSet } from './chunks';
+import { sliceGround, type ChunkRect, type GroundChunkSet } from './chunks';
 import {
   ANCHOR_X,
   ANCHOR_Y,
@@ -42,7 +43,8 @@ export interface ShieldArt {
 }
 
 export interface ArtProvider {
-  readonly mode: '2d' | '3d';
+  /** 'pixel' art is native size and must be drawn NEAREST-filtered. */
+  readonly mode: '2d' | '3d' | 'pixel';
   /** Free what the provider holds (the 3D one's GPU resources); called when another provider replaces it. */
   dispose?(): void;
   /** Pre-rendered title key art, when the provider has one. */
@@ -75,9 +77,25 @@ export interface ArtProvider {
     rot: Rotation,
     height: number,
   ): BlockArt;
+  /**
+   * Texture key of a tile's cover sprite (tiles that share a key share a texture). Without it the renderer keys
+   * by type, variant, axis, building tag and rotation.
+   */
+  blockKey?(type: TileType, x: number, y: number, rot: Rotation): string;
+  /**
+   * A ground chunk with the tiles the squad cannot see darkened. Without it the renderer paints the fog over
+   * the chunk's image itself.
+   */
+  fogChunk?(
+    tiles: readonly (readonly TileType[])[],
+    rot: Rotation,
+    dims: GridDims,
+    c: ChunkRect,
+    visible: readonly (readonly boolean[])[],
+  ): HTMLCanvasElement;
   /** Art tag of a tile's cover sprite when it is part of a walk-in building ('' otherwise). 3D art only. */
   blockTag?(type: TileType, x: number, y: number): string;
-  /** Roof layer sprite of a walk-in building tile (null outside buildings). 3D art only. */
+  /** Roof layer sprite of a walk-in building tile (null outside buildings). Not in the 2D art. */
   roof?(x: number, y: number, rot: Rotation): BlockArt | null;
 }
 

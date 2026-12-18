@@ -127,6 +127,18 @@ export const BILE = ramp('#2c3410', '#56661c', '#9cb436', '#d4ec7a', '#f6ffd8');
 /** Unit contact shadow: the outline colour at half opacity (drawn under a unit, over the ground). */
 export const SHADOW = ramp('#0b0d1680')[0] as number;
 
+// --- P2: the battle board ----------------------------------------------------------------------------
+// The map recedes (bible: colour hierarchy): greys, rust and earth browns, muted olive, never a saturated hue
+// except the hazards' and the Aegis seams' emissives.
+/** Asphalt and tar: cool dark grey. */
+export const ASPHALT = ramp('#15161b', '#1e2027', '#292c34', '#363942', '#474a53');
+/** Corrugated steel gone to rust: containers, sheds, the van's body. */
+export const RUST = ramp('#25140f', '#3e2218', '#5b3222', '#7a462d', '#97603d');
+/** Vael fused glass: black glass with a violet sheen. */
+export const GLASS = ramp('#0c0b12', '#14121c', '#1d1a29', '#2a263a', '#3d3854', '#5a5478');
+/** Painted metal of the colony's prefabs: a faded dusty teal-grey (muted; the one painted accent). */
+export const PAINT = ramp('#141b1c', '#1f2a2b', '#2e3d3d', '#425553', '#5c706b');
+
 /** Every colour of the test, as CSS hex (index 0 is transparent). */
 export const PALETTE: readonly string[] = COLOURS;
 

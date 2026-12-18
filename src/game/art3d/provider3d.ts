@@ -640,6 +640,30 @@ export async function init3d(
   return { provider: p, report: p.report };
 }
 
+/**
+ * Only the title key art (the battle board is pixel art since P2, so the boot no longer bakes a board): from the
+ * persistent cache when it is there, else rendered once with a short-lived foundry that is disposed right after.
+ */
+export async function bakeTitleArt(opts: {
+  dpr: number;
+  viewport: { w: number; h: number };
+}): Promise<HTMLCanvasElement | null> {
+  if (!webglAvailable()) return null;
+  const cls = viewportClass(opts.viewport.w, opts.viewport.h);
+  const key = artKey({ map: 'title', dpr: opts.dpr, what: `title2d12:${cls}` });
+  const hit = await cacheGet(key);
+  if (hit) return hit;
+  const shop = new Workshop();
+  try {
+    const { f, lib } = shop.get();
+    const art = bakeTitle(f, lib, cls);
+    await cachePut(key, art);
+    return art;
+  } finally {
+    shop.dispose();
+  }
+}
+
 export { ART_KINDS };
 
 function chunkCentreOfTile(

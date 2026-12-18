@@ -226,6 +226,54 @@ export interface RenderOpts {
   decals?: readonly Decal[];
   /** Emissive pixel grids (muzzle flashes) stamped after the outline, hidden only behind nearer parts. */
   overlays?: readonly Overlay[];
+  /**
+   * World-space clip planes (board pieces that continue into the next tile: walls, cliffs, roofs). The model is
+   * intersected with the half-spaces x >= x0, x <= x1, y >= y0, y <= y1 (each optional); the cut faces are flat,
+   * and no outline or rim light is drawn along them, so neighbouring tiles' pieces join without a seam.
+   */
+  clip?: Clip;
+  /** Ray-march step budget a pixel (default 160; bigger scenes of many parts need more). */
+  steps?: number;
+}
+
+export interface Clip {
+  x0?: number;
+  x1?: number;
+  y0?: number;
+  y1?: number;
+}
+
+/** Signed distance to the clip box (positive outside) and the outward normal of the nearest plane. */
+function clipDist(c: Clip, wx: number, wy: number): { d: number; n: V3 } {
+  let d = -Infinity;
+  let n: V3 = [0, 0, 1];
+  if (c.x0 !== undefined && c.x0 - wx > d) {
+    d = c.x0 - wx;
+    n = [-1, 0, 0];
+  }
+  if (c.x1 !== undefined && wx - c.x1 > d) {
+    d = wx - c.x1;
+    n = [1, 0, 0];
+  }
+  if (c.y0 !== undefined && c.y0 - wy > d) {
+    d = c.y0 - wy;
+    n = [0, -1, 0];
+  }
+  if (c.y1 !== undefined && wy - c.y1 > d) {
+    d = wy - c.y1;
+    n = [0, 1, 0];
+  }
+  return { d, n };
+}
+
+/** True when a world point lies on (within `tol` of) one of the clip planes. */
+function onClip(c: Clip, w: V3, tol = 1.7): boolean {
+  return (
+    (c.x0 !== undefined && Math.abs(w[0] - c.x0) < tol) ||
+    (c.x1 !== undefined && Math.abs(w[0] - c.x1) < tol) ||
+    (c.y0 !== undefined && Math.abs(w[1] - c.y0) < tol) ||
+    (c.y1 !== undefined && Math.abs(w[1] - c.y1) < tol)
+  );
 }
 
 /**
@@ -260,12 +308,16 @@ interface Hit {
   prim: number;
   depth: number;
   tone: number;
+  /** World point (only kept when the render has clip planes). */
+  w?: V3;
 }
 
 /** Sample the primitives at every pixel centre and return a finished, outlined pixel buffer. */
 export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer {
   const bands = o.bands ?? DEFAULT_BANDS;
   const k = o.scale ?? 1;
+  const clip = o.clip;
+  const maxSteps = o.steps ?? 160;
   const boxes = prims.map((p) => {
     const s = project(p.c);
     const r = radius(p) + 0.5;
@@ -296,7 +348,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
       const cd0 = CAM_DIR[0];
       const cd1 = CAM_DIR[1];
       const cd2 = CAM_DIR[2];
-      for (let step = 0; step < 160; step++) {
+      for (let step = 0; step < maxSteps; step++) {
         const wx = org[0] + cd0 * t;
         const wy = org[1] + cd1 * t;
         const wz = org[2] + cd2 * t;
@@ -326,6 +378,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
             const pr = prims[i] as Prim;
             if (pr.cut) best = Math.max(best, -sdAt(pr, wx, wy, wz));
           }
+        if (clip) best = Math.max(best, clipDist(clip, wx, wy).d);
         if (best < 0.02) {
           hit = bi;
           break;
@@ -337,8 +390,15 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
       const p = prims[hit] as Prim;
       const w = add(org, mul(CAM_DIR, t));
       let tn: number;
+      const cutByClip = clip ? clipDist(clip, w[0], w[1]).d > -0.06 : false;
       if (p.glow !== undefined) tn = p.glow;
-      else {
+      else if (cutByClip && clip) {
+        const l = dot(clipDist(clip, w[0], w[1]).n, LIGHT);
+        let lit = 1;
+        for (const b of bands) if (l > b) lit++;
+        lit += p.bias ?? 0;
+        tn = Math.max(p.lo ?? 1, Math.min(p.hi ?? p.ramp.length - 1, lit));
+      } else {
         const e = 0.05;
         // The surface belongs to a cut when the carved volume is what stopped the ray.
         let src = p;
@@ -364,7 +424,9 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
         lit += p.bias ?? 0;
         tn = Math.max(p.lo ?? 1, Math.min(p.hi ?? p.ramp.length - 1, lit));
       }
-      hits[py * o.w + px] = { prim: hit, depth: t, tone: tn };
+      hits[py * o.w + px] = clip
+        ? { prim: hit, depth: t, tone: tn, w }
+        : { prim: hit, depth: t, tone: tn };
     }
 
   despeckle(hits, prims, o.w, o.h);
@@ -394,7 +456,8 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
         const lf = x > 0 ? hits[y * o.w + x - 1] : null;
         const edge = (q: Hit | null | undefined): boolean =>
           !q || ((prims[q.prim] as Prim).part !== p.part && q.depth > h.depth + 1.6 / k);
-        if (edge(up) || edge(lf)) tn = Math.min(tn + 1, p.ramp.length - 1);
+        const open = clip && h.w ? onClip(clip, h.w) : false;
+        if (!open && (edge(up) || edge(lf))) tn = Math.min(tn + 1, p.ramp.length - 1);
       }
       out.set(x, y, p.ramp[Math.min(tn, p.ramp.length - 1)] as number);
     }
@@ -417,7 +480,8 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
           out.set(x0 + i, y0 + j, c);
       }
   }
-  outline(out, OUTLINE);
+  if (clip) clipOutline(out, hits, clip);
+  else outline(out, OUTLINE);
   for (const ov of o.overlays ?? []) {
     const s = project(ov.at);
     const { w, h: gh } = gridSize(ov.grid);
@@ -437,6 +501,28 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
       }
   }
   return out;
+}
+
+/** The 1 px outline, except where every opaque neighbour lies on a clip plane (the piece runs on there). */
+function clipOutline(out: PixelBuffer, hits: readonly (Hit | null)[], clip: Clip): void {
+  const add: number[] = [];
+  for (let y = 0; y < out.h; y++)
+    for (let x = 0; x < out.w; x++) {
+      if (out.get(x, y) !== TRANSPARENT) continue;
+      let solid = false;
+      let open = true;
+      for (const [dx, dy] of NEIGH) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= out.w || ny >= out.h) continue;
+        if (out.get(nx, ny) === TRANSPARENT) continue;
+        solid = true;
+        const h = hits[ny * out.w + nx];
+        if (!h?.w || !onClip(clip, h.w)) open = false;
+      }
+      if (solid && !open) add.push(y * out.w + x);
+    }
+  for (const i of add) out.px[i] = OUTLINE;
 }
 
 const NEIGH: readonly (readonly [number, number])[] = [

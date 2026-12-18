@@ -1,15 +1,18 @@
 // Bakes every pixel battle unit (src/game/pixel) into public/pixel/units/<kind>.png (indexed PNG) and
-// <kind>.json (frame table, anchors, PIXEL_ATLAS_VERSION), plus index.json. The battle loads these instead
-// of ray-marching ~15 s of sprites at runtime. Run after changing any unit's look (and bump
-// PIXEL_ATLAS_VERSION in src/game/pixel/atlas.ts):
-//   npm run build:pixel            all kinds
-//   npm run build:pixel -- mote    only the named kinds
-// `npm test` checks the committed files are current (version, every kind present, one small kind's bytes).
+// <kind>.json (frame table, anchors, PIXEL_ATLAS_VERSION), plus index.json, and the battle board's tile sets
+// (ground textures, faces, hazards, props, walls, roofs: src/game/pixel/tileAtlas.ts) into
+// public/pixel/tiles/<set>.png + .json + index.json (PIXEL_TILES_VERSION). The battle loads these instead of
+// ray-marching sprites at runtime. Run after changing any unit's or tile's look (and bump the version):
+//   npm run build:pixel                 all kinds and all tile sets
+//   npm run build:pixel -- mote         only the named unit kinds
+//   npm run build:pixel -- tiles        only the tile sets (or name sets: tiles:ground,props)
+// `npm test` checks the committed files are current (version, every kind/set present, one small one's bytes).
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 export const OUT_DIR = 'public/pixel/units';
+export const TILE_DIR = 'public/pixel/tiles';
 
 const CRC = new Uint32Array(256).map((_, n) => {
   let c = n;
@@ -64,7 +67,7 @@ export function encodeIndexedPng(w, h, px, palette) {
 export async function loadPixel() {
   const res = await build({
     stdin: {
-      contents: `export * from './src/game/pixel/atlas.ts'; export * from './src/game/pixel/atlasFiles.ts'; export { PALETTE, rgba } from './src/game/pixel/palette.ts';`,
+      contents: `export * from './src/game/pixel/atlas.ts'; export * from './src/game/pixel/atlasFiles.ts'; export * from './src/game/pixel/tileAtlas.ts'; export { PALETTE, rgba } from './src/game/pixel/palette.ts';`,
       resolveDir: process.cwd(),
       loader: 'ts',
     },
@@ -92,9 +95,43 @@ export function bakeFiles(px, kind) {
   };
 }
 
+/** The PNG and JSON text a board tile set bakes to. */
+export function bakeTileFiles(px, set) {
+  const t0 = performance.now();
+  const { sheet, file } = px.bakeTileSet(set);
+  const palette = px.PALETTE.map((_, i) => px.rgba(i));
+  return {
+    png: encodeIndexedPng(sheet.w, sheet.h, sheet.px, palette),
+    json: JSON.stringify(file) + '\n',
+    ms: performance.now() - t0,
+  };
+}
+
+function buildTiles(px, sets) {
+  mkdirSync(TILE_DIR, { recursive: true });
+  let total = 0;
+  for (const set of sets) {
+    const { png, json, ms } = bakeTileFiles(px, set);
+    writeFileSync(`${TILE_DIR}/${set}.png`, png);
+    writeFileSync(`${TILE_DIR}/${set}.json`, json);
+    total += png.length;
+    console.log(`tiles ${set}: ${(png.length / 1024).toFixed(1)} KB png, ${Math.round(ms)} ms`);
+  }
+  writeFileSync(
+    `${TILE_DIR}/index.json`,
+    JSON.stringify({ version: px.PIXEL_TILES_VERSION, sets: [...px.TILE_SETS] }) + '\n',
+  );
+  console.log(`wrote ${sets.length} tile sets (${(total / 1024).toFixed(0)} KB) to ${TILE_DIR}`);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const px = await loadPixel();
-  const only = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const tileArg = args.find((a) => a === 'tiles' || a.startsWith('tiles:'));
+  if (tileArg || !args.length)
+    buildTiles(px, tileArg?.startsWith('tiles:') ? tileArg.slice(6).split(',') : px.TILE_SETS);
+  const only = args.filter((a) => a !== tileArg);
+  if (tileArg && !only.length) process.exit(0);
   const kinds = only.length ? only : px.PIXEL_UNIT_KINDS;
   mkdirSync(OUT_DIR, { recursive: true });
   let total = 0;

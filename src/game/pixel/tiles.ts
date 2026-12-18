@@ -223,7 +223,8 @@ function box(c: V3, s: V3, ramp: Ramp, part: number, x: Partial<Prim> = {}): Pri
   return { shape: 'box', c, size: s, rot: I3, ramp, part, round: 1, ...x };
 }
 
-function propPrims(kind: PropKind): Prim[] {
+/** The sculpt of a style-test cover prop (board pieces reuse them, see boardProps.ts). */
+export function propPrims(kind: PropKind): Prim[] {
   switch (kind) {
     case 'crates':
       return [
@@ -404,7 +405,7 @@ const G_STENCIL: Grid = {
   key: { k: CONCRETE[1] as number },
 };
 
-function propDecals(kind: PropKind): Decal[] {
+export function propDecals(kind: PropKind): Decal[] {
   const face: V3 = [0, 1, 0];
   if (kind === 'wall')
     return [

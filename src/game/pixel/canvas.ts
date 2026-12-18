@@ -4,8 +4,11 @@ import { PALETTE, rgba } from './palette';
 
 const LUT = PALETTE.map((_, i) => rgba(i));
 
-/** A canvas holding `b` at `scale` x (each pixel becomes a scale x scale block). */
-export function toCanvas(b: PixelBuffer, scale = 1): HTMLCanvasElement {
+/**
+ * A canvas holding `b` at `scale` x (each pixel becomes a scale x scale block), its colours first passed through
+ * `remap` (a palette-index lookup table, e.g. a light mood or the fog of war) when given.
+ */
+export function toCanvas(b: PixelBuffer, scale = 1, remap?: Uint8Array): HTMLCanvasElement {
   const s = Math.max(1, Math.round(scale));
   const c = document.createElement('canvas');
   c.width = b.w * s;
@@ -15,7 +18,8 @@ export function toCanvas(b: PixelBuffer, scale = 1): HTMLCanvasElement {
   const d = img.data;
   for (let y = 0; y < c.height; y++)
     for (let x = 0; x < c.width; x++) {
-      const col = LUT[b.px[((y / s) | 0) * b.w + ((x / s) | 0)] as number] as number[];
+      const i = b.px[((y / s) | 0) * b.w + ((x / s) | 0)] as number;
+      const col = LUT[remap ? (remap[i] as number) : i] as number[];
       const o = (y * c.width + x) * 4;
       d[o] = col[0] as number;
       d[o + 1] = col[1] as number;

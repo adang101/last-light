@@ -135,11 +135,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
           .setScale(this.shieldArt.scale)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setVisible(false)
-      : scene.add
-          .image(0, -this.chestPx + 2, 'fx_bubble')
-          .setScale((this.kind === 'warden' ? 58 : this.kind === 'skitter' ? 40 : 46) / 192)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setVisible(false);
+      : scene.add.image(0, 0, 'fx_bubble').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+    this.fitBubble();
     this.glow = scene.add
       .image(0, -this.chestPx, 'fx_glow')
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -234,6 +231,16 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const f = this.art.file;
     const [, , w, h] = f.frames.shadow as [number, number, number, number];
     this.shadow.setOrigin(f.shadowAnchor.x / w, f.shadowAnchor.y / h);
+  }
+
+  /**
+   * The 2D shield bubble (192 x 228 px) sized to the pixel figure: a little taller than the head, from just
+   * under the feet, so it reads the same around a Skitter, a Marine and a Warden.
+   */
+  private fitBubble(): void {
+    if (this.shieldArt) return;
+    const h = this.headTopPx + 12;
+    this.bubble.setScale(h / 228).setPosition(0, Math.round(-this.headTopPx / 2));
   }
 
   /** Head top above the feet in px (bars and hit tests sit above it), from the atlas. */
@@ -345,6 +352,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       .setScale(this.art.scale);
     this.shadow.setTexture(this.art.key, 'shadow');
     this.placeShadow();
+    this.fitBubble();
     if (shield && this.shieldArt) {
       this.bubble
         .setTexture(shield.key)
