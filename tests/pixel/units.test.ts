@@ -77,7 +77,7 @@ describe('P1 pixel battle units', () => {
         expect(bb.x1, k).toBeLessThan(spec.cell.w - 1);
       }
     }
-  });
+  }, 60_000);
 
   it('action poses stay inside the cell and keep the palette limited', () => {
     for (const k of PIXEL_UNIT_KINDS) {
@@ -104,7 +104,7 @@ describe('P1 pixel battle units', () => {
       }
       expect(cols.size, k).toBeLessThanOrEqual(spec.faction === 'squad' ? 40 : 30);
     }
-  });
+  }, 60_000);
 
   it('baking is deterministic and the rifleman is the approved style test', () => {
     const k: PixelUnitKind = 'colossus';

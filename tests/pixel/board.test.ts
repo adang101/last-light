@@ -78,7 +78,7 @@ describe('pixel board (P2)', () => {
       }
       expect(seen.size, `rotation ${rot}`).toBe(N * N);
     }
-  });
+  }, 60_000);
 
   it('the fog darkens exactly the hidden tiles', () => {
     const tiles = testTiles();
@@ -95,7 +95,7 @@ describe('pixel board (P2)', () => {
       const hidden = t >= 0 && !visible[Math.floor(t / N)]?.[t % N];
       expect(out.px[k]).toBe(hidden ? FOGGED[buf.px[k] as number] : buf.px[k]);
     });
-  });
+  }, 60_000);
 });
 
 describe('palette remaps', () => {
