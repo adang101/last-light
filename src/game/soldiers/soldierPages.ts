@@ -205,7 +205,7 @@ export function respecAction(
 ): SheetAction {
   const action = { type: 'respec', colonistId } as const;
   const base = availability(state, action, minute);
-  const nothing = !rec.picks && !rec.training;
+  const nothing = !rec.picks;
   return {
     id: 'respec',
     labelKey: armed ? 'ui.soldier.action.respec_confirm' : 'ui.soldier.action.respec',

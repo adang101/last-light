@@ -316,7 +316,7 @@ var WARNING_MINUTES = 30;
 var SENSOR_MAST_WARNING_MINUTES = 20;
 var ATTACK_POD = ["mote", "mote", "skitter"];
 var ATTACK_LANCERS = ["sentry", "skiff"];
-var ATTACK_BULWARKS = ["colossus"];
+var ATTACK_BULWARKS = ["colossus", "colossus"];
 var ATTACK_BREAKER = ["walker"];
 var ATTACK_CASTELLAN = ["hierarch"];
 var ATTACK_FORCE = [
@@ -1601,7 +1601,8 @@ var ENEMY_VALUE = {
   warden: 20,
   stalker: 22,
   skiff: 35,
-  colossus: 45,
+  colossus: 22.5,
+  // one of a Bulwark pair (the pair is 45)
   walker: 50,
   hierarch: 60,
   kel_vas: 100
@@ -1651,13 +1652,74 @@ var FEATURE_GARRISON = {
     ["stalker", "stalker", "colossus"]
   ]
 };
-function garrisonPods(kind, feature, distance) {
+var GARRISON_TIER_FROM = {
+  mote: 1,
+  skitter: 1,
+  warden: 1,
+  sentry: 2,
+  // a Lancer in every pod after the first
+  colossus: 3,
+  // the Bulwark pair
+  stalker: 3,
+  // one guards every stronghold
+  walker: 4,
+  // Breakers join counterattacks (Act III's tier)
+  hierarch: 4
+  // a Castellan commands every stronghold (never before Act III: tier 4 needs it)
+};
+function garrisonAtTier(pods, tier, feature) {
+  const out = pods.map((pod, i) => {
+    const units = [];
+    let lancers = 0;
+    for (const id of pod) {
+      if (id === "sentry") {
+        if (tier >= GARRISON_TIER_FROM.sentry && i > 0 && lancers === 0) {
+          units.push("sentry");
+          lancers++;
+        } else units.push("warden");
+      } else if (id === "colossus") {
+        if (tier >= GARRISON_TIER_FROM.colossus) units.push("colossus", "colossus");
+        else units.push("warden", "warden");
+      } else if (id === "skiff") units.push("warden");
+      else if (id === "stalker") {
+        units.push(tier >= GARRISON_TIER_FROM.stalker && feature === "stronghold" ? id : "warden");
+      } else if (id === "walker") {
+        if (tier >= GARRISON_TIER_FROM.walker) units.push(id);
+        else units.push("warden", "warden");
+      } else if (id === "hierarch") {
+        units.push(
+          tier >= GARRISON_TIER_FROM.hierarch && feature === "stronghold" ? id : "warden"
+        );
+      } else units.push(id);
+    }
+    return units;
+  });
+  if (feature === "stronghold" && out.length > 0) {
+    const all = out.flat();
+    if (tier >= GARRISON_TIER_FROM.stalker && !all.includes("stalker")) out[0].push("stalker");
+    if (tier >= GARRISON_TIER_FROM.hierarch && !all.includes("hierarch")) out[0].push("hierarch");
+    for (const id of ["stalker", "hierarch"]) {
+      let seen = false;
+      for (const pod of out)
+        for (let k = 0; k < pod.length; k++)
+          if (pod[k] === id) {
+            if (seen) pod[k] = "warden";
+            seen = true;
+          }
+    }
+  }
+  return out;
+}
+function garrisonPods(kind, feature, distance, tier = 1) {
   if (kind === "scout") return SCOUT_PATROL.map((p) => [...p]);
   if (kind === "gather" || feature === void 0) {
     const n = GATHER_BASE_PODS + Math.max(1, distance);
-    return Array.from({ length: n }, () => [...GATHER_POD]);
+    return garrisonAtTier(
+      Array.from({ length: n }, () => [...GATHER_POD]),
+      tier
+    );
   }
-  return FEATURE_GARRISON[feature].map((p) => [...p]);
+  return garrisonAtTier(FEATURE_GARRISON[feature], tier, feature);
 }
 function garrisonValue(pods) {
   let total = 0;
@@ -2354,6 +2416,710 @@ function promotedRank(current, xp) {
   return RANK_LEVEL[earned] > RANK_LEVEL[current] ? earned : current;
 }
 
+// src/data/classes.ts
+var RANKS = [
+  ["recruit", "recruit"],
+  ["private", "private"],
+  ["corporal", "corporal"],
+  ["sergeant", "sergeant"],
+  ["lieutenant", "lieutenant"],
+  ["captain", "captain"],
+  ["major", "major"]
+].map(([id, k]) => ({
+  id,
+  nameKey: `rank.${k}.name`,
+  roleKey: `rank.${k}.role`,
+  unlocksKey: `rank.${k}.unlocks`
+}));
+var branch = (id) => ({
+  id,
+  nameKey: `branch.${id}.name`,
+  descKey: `branch.${id}.desc`
+});
+var cls = (id, armorId, a2, b) => ({
+  id,
+  nameKey: `class.${id}.name`,
+  roleKey: `class.${id}.role`,
+  branches: [branch(a2), branch(b)],
+  armorId
+});
+var CLASSES = [
+  cls("rifleman", "medium", "fireteam_lead", "breacher"),
+  cls("marksman", "medium", "warden", "reaper"),
+  cls("heavy", "heavy", "bastion", "demolisher"),
+  cls("engineer", "medium", "fabricator", "saboteur"),
+  cls("medic", "light", "field_surgeon", "combat_chemist"),
+  cls("scout", "light", "pathfinder", "ghost")
+];
+var getClass = (id) => CLASSES.find((c2) => c2.id === id);
+var branchIdsOf = (id) => getClass(id)?.branches.map((b) => b.id) ?? [];
+
+// src/data/weapons.ts
+var w = (id, classes, damage, range2, ammo, type, requires) => ({
+  id,
+  nameKey: `weapon.${id}.name`,
+  notesKey: `weapon.${id}.notes`,
+  classes,
+  damage,
+  range: range2,
+  ammo,
+  type,
+  ...requires ? { requires } : {}
+});
+var WEAPONS = [
+  w("cr7", ["rifleman", "engineer"], [3, 5], "medium", 4, "kinetic"),
+  w("br9", ["rifleman", "scout"], [4, 6], "medium_long", 3, "kinetic"),
+  w("smg12", ["scout", "medic"], [2, 4], "short", 5, "kinetic"),
+  w("sg4", ["rifleman"], [5, 8], "short", 3, "kinetic", "breacher"),
+  w("dmr11", ["marksman"], [5, 7], "long", 3, "kinetic"),
+  w("am50", ["marksman"], [7, 10], "very_long", 1, "kinetic"),
+  w("hmg6", ["heavy"], [4, 6], "medium", 6, "kinetic"),
+  w("rl3", ["heavy"], [6, 9], "medium", 2, "explosive"),
+  w("p9", "any", [2, 3], "short", null, "kinetic"),
+  w("arc_caster", "any", [3, 5], "medium", 4, "energy", "salvage_research"),
+  w("beam_lance", ["marksman"], [6, 9], "long", 2, "energy", "salvage_research"),
+  w("grav_maul", [], [7, 10], "melee", null, "energy", "vanguard")
+];
+var a = (id, classes, armor2, mobility, hp, notes = false) => ({
+  id,
+  nameKey: `armor.${id}.name`,
+  ...notes ? { notesKey: `armor.${id}.notes` } : {},
+  classes,
+  armor: armor2,
+  mobility,
+  hp
+});
+var ARMOR = [
+  a("light", ["scout", "medic"], 1, 1, 0, true),
+  a("medium", ["rifleman", "marksman", "engineer"], 2, 0, 2),
+  a("heavy", ["heavy"], 3, -1, 4),
+  a("skyfall", ["skyfall"], 2, 0, 3, true),
+  a("powered", ["vanguard"], 4, 1, 6, true)
+];
+
+// src/data/gear/items.ts
+var ALL = "any";
+var weapon = (id, branch2) => {
+  const w2 = WEAPONS.find((x) => x.id === id);
+  return {
+    id,
+    kind: "weapon",
+    nameKey: w2.nameKey,
+    descKey: w2.notesKey,
+    marks: 3,
+    classes: w2.classes,
+    room: "fabricator",
+    ...branch2 ? { branch: branch2 } : {}
+  };
+};
+var armor = (id, classes) => ({
+  id,
+  kind: "armor",
+  nameKey: `armor.${id}.name`,
+  descKey: `armor.${id}.name`,
+  marks: 3,
+  classes,
+  room: "foundry"
+});
+var small = (id, kind, room2 = "fabricator", later) => ({
+  id,
+  kind,
+  nameKey: `gear.${id}.name`,
+  descKey: `gear.${id}.desc`,
+  marks: 1,
+  classes: ALL,
+  room: room2,
+  ...later ? { later } : {}
+});
+var NO_EFFECT_YET = "M4e";
+var GEAR = [
+  weapon("cr7"),
+  weapon("br9"),
+  weapon("smg12"),
+  weapon("sg4", "breacher"),
+  weapon("dmr11"),
+  weapon("am50"),
+  weapon("hmg6"),
+  weapon("rl3", "demolisher"),
+  armor("light", ["scout", "medic"]),
+  armor("medium", ["rifleman", "marksman", "engineer"]),
+  armor("heavy", ["heavy"]),
+  ...[
+    "frag_grenade",
+    "emp_grenade",
+    "smoke_grenade",
+    "flashbang",
+    "medkit",
+    "combat_stim",
+    "drop_wall",
+    "shield_dome",
+    "grapple_line",
+    "pulse_sensor",
+    "repulsor",
+    "thruster_pack"
+  ].map((id) => small(id, "gadget", "fabricator", NO_EFFECT_YET)),
+  small("ammo_pouch", "utility"),
+  small("plating", "utility"),
+  small("trauma_kit", "utility", "fabricator", NO_EFFECT_YET),
+  small("comms_unit", "utility", "fabricator", NO_EFFECT_YET),
+  ...["scope", "extended_mag", "stock", "laser_sight", "suppressor"].map(
+    (id) => small(id, "attachment")
+  ),
+  small("recon_drone", "support", "fabricator", NO_EFFECT_YET),
+  small("turret_kit", "support", "fabricator", NO_EFFECT_YET)
+];
+var getGear = (id) => GEAR.find((g) => g.id === id);
+var gearKey = (id, mark) => `${id}@${mark}`;
+function parseGearKey(key) {
+  const [id, m] = key.split("@");
+  const mark = Number(m);
+  if (!id || !Number.isInteger(mark) || mark < 1 || mark > 3) return null;
+  const def = getGear(id);
+  return def && mark <= def.marks ? { id, mark } : null;
+}
+var MARK_COST = {
+  1: { alloys: 100, salvage: 0, minutes: 30 },
+  2: { alloys: 300, salvage: 10, minutes: 120 },
+  3: { alloys: 800, salvage: 40, minutes: 240 }
+};
+var SMALL_COST = {
+  gadget: { alloys: 50, salvage: 0, minutes: 20 },
+  utility: { alloys: 50, salvage: 0, minutes: 20 },
+  attachment: { alloys: 80, salvage: 0, minutes: 30 },
+  support: { alloys: 150, salvage: 0, minutes: 30 }
+};
+function craftCost(id, mark) {
+  const def = getGear(id);
+  if (!def || mark < 1 || mark > def.marks) return null;
+  if (def.kind === "weapon" || def.kind === "armor") return MARK_COST[mark];
+  return SMALL_COST[def.kind];
+}
+var MARK_RESEARCH = {
+  weapon: ["ballistics_i", "ballistics_ii"],
+  armor: ["body_armor_i", "body_armor_ii"]
+};
+var ATTACHMENT_SLOTS = [1, 2, 3];
+
+// src/shared/battle/constants.ts
+var CLASS_STATS = {
+  rifleman: { aim: 82, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
+  marksman: { aim: 92, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: "dmr11", medkits: 0 },
+  heavy: { aim: 77, will: 75, crit: 5, mobilityMod: 0, defaultWeaponId: "hmg6", medkits: 0 },
+  medic: { aim: 72, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: "smg12", medkits: 2 },
+  engineer: { aim: 74, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
+  scout: { aim: 80, will: 65, crit: 10, mobilityMod: 1, defaultWeaponId: "br9", medkits: 0 }
+};
+var ENEMY_STATS = {
+  mote: { aim: 65, defense: 10, mobility: 7, crit: 0, range: "short", damageType: "energy" },
+  skitter: { aim: 75, defense: 5, mobility: 6, crit: 5, range: "medium", damageType: "energy" },
+  warden: { aim: 80, defense: 0, mobility: 4, crit: 5, range: "medium", damageType: "energy" },
+  kel_vas: {
+    aim: 85,
+    defense: 5,
+    mobility: 4,
+    crit: 5,
+    range: "medium_long",
+    damageType: "energy"
+  }
+};
+var M4B_ENEMY_STATS = {
+  sentry: {
+    aim: 80,
+    defense: 5,
+    mobility: 4,
+    crit: 5,
+    range: "medium_long",
+    damageType: "kinetic"
+  },
+  stalker: { aim: 85, defense: 10, mobility: 6, crit: 15, range: "melee", damageType: "kinetic" },
+  colossus: { aim: 70, defense: 0, mobility: 3, crit: 0, range: "short", damageType: "kinetic" },
+  walker: { aim: 75, defense: 0, mobility: 3, crit: 5, range: "long", damageType: "explosive" },
+  skiff: { aim: 75, defense: 5, mobility: 0, crit: 0, range: "medium", damageType: "energy" },
+  hierarch: {
+    aim: 85,
+    defense: 5,
+    mobility: 3,
+    crit: 10,
+    range: "medium_long",
+    damageType: "energy"
+  }
+};
+Object.assign(ENEMY_STATS, M4B_ENEMY_STATS);
+var WALL_HALF_ARC = Math.PI / 3;
+
+// src/shared/soldiers/readiness.ts
+function roomTier(s, type) {
+  let best = 0;
+  for (const r of s.rooms) {
+    if (r.type === type && !r.construction && !r.down && r.powered && r.tier > best) best = r.tier;
+  }
+  return best;
+}
+function bridgeTier(s) {
+  const t = s.rooms.find((r) => r.type === "command_bunker")?.tier ?? 1;
+  return t;
+}
+function squadSlots(s) {
+  const captain = s.colonists.some(
+    (c2) => c2.soldier?.active === true && RANK_LEVEL[c2.soldier.rank] >= RANK_LEVEL.captain
+  );
+  return Math.min(
+    MAX_SQUADS,
+    BRIDGE_SQUADS[bridgeTier(s) - 1] + (captain ? CAPTAIN_SQUAD_BONUS : 0)
+  );
+}
+function rosterCap(s) {
+  const t = roomTier(s, "barracks");
+  return ROSTER_MAX + (t > 0 ? BARRACKS_ROSTER[t - 1] : 0);
+}
+function fatigueMinutes(s, onTargetMinutes) {
+  const base = Math.min(
+    FATIGUE_MAX,
+    Math.max(FATIGUE_MIN, Math.ceil(onTargetMinutes * FATIGUE_FACTOR))
+  );
+  const t = roomTier(s, "barracks");
+  return t > 0 ? Math.ceil(base / (1 + BARRACKS_RECOVERY[t - 1])) : base;
+}
+var isFatigued = (r, minute) => (r.fatigueUntil ?? 0) > minute;
+var isResting = (r, minute) => (r.respecUntil ?? 0) > minute;
+function notReady(r, minute) {
+  if (isResting(r, minute)) return "colony.error.soldier_resting";
+  if (isFatigued(r, minute)) return "colony.error.soldier_fatigued";
+  return null;
+}
+function tire(s, r, now, onTargetMinutes) {
+  r.fatigueUntil = Math.max(r.fatigueUntil ?? 0, now + fatigueMinutes(s, onTargetMinutes));
+}
+var needsLeader = (s) => s.campaign.mode === "story" && s.campaign.act >= LEADER_FROM_ACT;
+var isLeader = (r) => RANK_LEVEL[r.rank] >= LEADER_RANK_LEVEL;
+var hasLeader = (records) => records.some(isLeader);
+function presetSquad(s, slot) {
+  const ids = s.military.presets[slot] ?? [];
+  return ids.flatMap((id) => {
+    const c2 = s.colonists.find((x) => x.id === id);
+    const r = c2?.soldier;
+    if (!c2 || !r?.active || r.missionId !== null || (r.stationedAt ?? null) !== null) return [];
+    if (c2.settlementId !== null || notReady(r, s.minute)) return [];
+    return [c2];
+  });
+}
+
+// src/data/abilities.ts
+var ab = (id, classId, slot, kind, more = {}) => ({
+  id,
+  classId,
+  slot,
+  kind,
+  ap: 0,
+  cooldown: 0,
+  ...more,
+  nameKey: `ability.${id}.name`,
+  descKey: `ability.${id}.desc`
+});
+var ABILITIES = [
+  // Rifleman
+  ab("suppress", "rifleman", "recruit", "active", { ap: 1, ammo: 2, target: "enemy" }),
+  ab("run_and_gun", "rifleman", "private", "active", { ap: 0, cooldown: 3, target: "self" }),
+  ab("hail_of_bullets", "rifleman", "private", "active", {
+    ap: 1,
+    ammo: 2,
+    cooldown: 3,
+    target: "enemy"
+  }),
+  ab("steady", "rifleman", "corporal", "aura", { range: 4 }),
+  ab("covering_advance", "rifleman", "branch", "active", {
+    branchId: "fireteam_lead",
+    ap: 1,
+    cooldown: 3,
+    target: "squad",
+    range: 4
+  }),
+  ab("breacher_drill", "rifleman", "branch", "passive", { branchId: "breacher" }),
+  // Marksman
+  ab("steady_aim", "marksman", "recruit", "active", { ap: 1, target: "self" }),
+  ab("deadeye", "marksman", "private", "active", { ap: 1, target: "self" }),
+  ab("spotters_eye", "marksman", "private", "active", { ap: 1, target: "enemy" }),
+  ab("spotter", "marksman", "corporal", "aura", { range: 6 }),
+  ab("kill_zone", "marksman", "branch", "active", {
+    branchId: "warden",
+    ap: 1,
+    cooldown: 3,
+    target: "self"
+  }),
+  ab("reaper_rush", "marksman", "branch", "passive", { branchId: "reaper" }),
+  // Heavy
+  ab("suppressing_cone", "heavy", "recruit", "active", {
+    ap: 1,
+    ammo: 2,
+    target: "cone",
+    range: 3
+  }),
+  ab("shredder", "heavy", "private", "passive"),
+  ab("hold_the_line", "heavy", "private", "passive"),
+  ab("anchor", "heavy", "corporal", "aura", { range: 2 }),
+  ab("shield_dome", "heavy", "branch", "active", {
+    branchId: "bastion",
+    ap: 1,
+    perBattle: 1,
+    target: "tile"
+  }),
+  ab("hammer_drill", "heavy", "branch", "passive", { branchId: "demolisher" }),
+  // Engineer
+  ab("hack", "engineer", "recruit", "passive"),
+  ab("field_turret", "engineer", "private", "active", { ap: 1, perBattle: 1, target: "tile" }),
+  ab("repair_cover", "engineer", "private", "active", { ap: 1, target: "tile" }),
+  ab("tinker", "engineer", "corporal", "aura", { range: 4 }),
+  ab("fabricate_turrets", "engineer", "branch", "active", {
+    branchId: "fabricator",
+    ap: 1,
+    perBattle: 2,
+    target: "tile"
+  }),
+  ab("shield_break", "engineer", "branch", "active", {
+    branchId: "saboteur",
+    ap: 1,
+    cooldown: 2,
+    target: "enemy",
+    range: 6
+  }),
+  // Medic
+  ab("field_triage", "medic", "recruit", "passive"),
+  ab("remote_revive", "medic", "private", "active", { ap: 1, target: "ally", range: 4 }),
+  ab("steady_hands", "medic", "private", "passive"),
+  ab("field_care", "medic", "corporal", "aura", { range: 4 }),
+  ab("field_surgeon", "medic", "branch", "passive", { branchId: "field_surgeon" }),
+  ab("stim", "medic", "branch", "active", {
+    branchId: "combat_chemist",
+    ap: 1,
+    target: "ally",
+    range: 4
+  }),
+  // Scout
+  ab("scan", "scout", "recruit", "active", { ap: 1, target: "self", range: 6 }),
+  ab("shadowstep", "scout", "private", "active", { ap: 1, cooldown: 2, target: "tile" }),
+  ab("flanker", "scout", "private", "passive"),
+  ab("pathfinding", "scout", "corporal", "aura", { range: 4 }),
+  ab("forward_recon", "scout", "branch", "passive", { branchId: "pathfinder" }),
+  ab("ghost_strike", "scout", "branch", "active", {
+    branchId: "ghost",
+    ap: 1,
+    cooldown: 3,
+    target: "enemy"
+  }),
+  // The Lieutenant's command abilities: one per battle for the whole team.
+  ab("rally", "command", "command", "active", { ap: 1, perBattle: 1, target: "ally" }),
+  ab("coordinated_fire", "command", "command", "active", {
+    ap: 1,
+    perBattle: 1,
+    target: "squad"
+  }),
+  ab("fall_back", "command", "command", "active", { ap: 1, perBattle: 1, target: "squad" })
+];
+var ABILITY_IDS = ABILITIES.map((a2) => a2.id);
+var SLOT_RANK_LEVEL = {
+  recruit: 1,
+  private: 2,
+  corporal: 3,
+  branch: 4,
+  command: 5
+};
+var COMMAND_ABILITIES = ["rally", "coordinated_fire", "fall_back"];
+var privateChoices = (classId) => ABILITIES.filter((a2) => a2.classId === classId && a2.slot === "private").map((a2) => a2.id);
+var branchAbility = (classId, branchId) => ABILITIES.find((a2) => a2.classId === classId && a2.slot === "branch" && a2.branchId === branchId)?.id;
+function abilitiesOf(classId, rankLevel, picks = {}) {
+  const branchIds = branchIdsOf(classId);
+  const out = [];
+  for (const a2 of ABILITIES) {
+    if (a2.classId !== classId || a2.slot !== "recruit") continue;
+    out.push(a2.id);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.private) {
+    const choices = privateChoices(classId);
+    const pick = picks.private && choices.includes(picks.private) ? picks.private : choices[0];
+    if (pick) out.push(pick);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.corporal) {
+    for (const a2 of ABILITIES) if (a2.classId === classId && a2.slot === "corporal") out.push(a2.id);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.branch) {
+    const branch2 = picks.branch && branchIds.includes(picks.branch) ? picks.branch : branchIds[0];
+    const id = branch2 ? branchAbility(classId, branch2) : void 0;
+    if (id) out.push(id);
+  }
+  if (rankLevel >= SLOT_RANK_LEVEL.command) {
+    out.push(picks.command && COMMAND_ABILITIES.includes(picks.command) ? picks.command : "rally");
+  }
+  return out;
+}
+
+// src/shared/soldiers/ranks.ts
+var rankLevelOf = (r) => RANK_LEVEL[r.rank];
+var abilitiesFor = (r) => abilitiesOf(r.classId, rankLevelOf(r), r.picks ?? {});
+function choicesFor(classId, slot) {
+  if (slot === "private") return privateChoices(classId);
+  if (slot === "branch") return branchIdsOf(classId);
+  return [...COMMAND_ABILITIES];
+}
+var SLOT_LEVEL = {
+  private: SLOT_RANK_LEVEL.private,
+  branch: SLOT_RANK_LEVEL.branch,
+  command: SLOT_RANK_LEVEL.command
+};
+function pendingPicks(r) {
+  const level = rankLevelOf(r);
+  return ["private", "branch", "command"].filter(
+    (slot) => level >= SLOT_LEVEL[slot] && !r.picks?.[slot]
+  );
+}
+function pickRefusal(r, slot, id) {
+  if (!["private", "branch", "command"].includes(slot)) {
+    return "colony.error.soldier_bad_pick";
+  }
+  if (rankLevelOf(r) < SLOT_LEVEL[slot]) return "colony.error.soldier_rank_low";
+  if (!choicesFor(r.classId, slot).includes(id) || r.picks?.[slot]) {
+    return "colony.error.soldier_bad_pick";
+  }
+  return null;
+}
+function applyPick(r, slot, id) {
+  r.picks = { ...r.picks ?? {}, [slot]: id };
+}
+var respecCost = (r) => RESPEC_DATA_PER_LEVEL * rankLevelOf(r);
+function branchOf(r) {
+  if (rankLevelOf(r) < SLOT_RANK_LEVEL.branch) return null;
+  const ids = branchIdsOf(r.classId);
+  return r.picks?.branch && ids.includes(r.picks.branch) ? r.picks.branch : ids[0] ?? null;
+}
+var hasAbility = (r, id) => abilitiesFor(r).includes(id);
+
+// src/shared/soldiers/gear.ts
+var armoryCount = (s, id, mark = 1) => s.military.armory[gearKey(id, mark)] ?? 0;
+var queuesOf = (s, room2) => {
+  const t = roomTier(s, room2);
+  return t > 0 ? CRAFT_QUEUES[t - 1] : 0;
+};
+var attachmentSlots = (s) => {
+  const t = roomTier(s, "armory");
+  return t > 0 ? ATTACHMENT_SLOTS[t - 1] : 0;
+};
+function jobCost(s, id, mark) {
+  const c2 = craftCost(id, mark);
+  if (!c2) return null;
+  return { ...c2, alloys: Math.ceil(c2.alloys * craftCostFactor(s)) };
+}
+function isFree(def, mark) {
+  if (mark !== 1) return false;
+  if (def.kind === "armor") return true;
+  if (def.kind !== "weapon") return false;
+  const classes = def.classes === "any" ? CLASSES.map((c2) => c2.id) : def.classes;
+  return classes.length > 0 && classes.every((c2) => baseWeaponId(c2) === def.id);
+}
+function craftRefusal(s, item, mark) {
+  const def = getGear(item);
+  const cost = jobCost(s, item, mark);
+  if (!def || !cost || !Number.isInteger(mark)) return "colony.error.gear_unknown";
+  if (def.later || isFree(def, mark)) return "colony.error.gear_unknown";
+  if (queuesOf(s, def.room) === 0) return "colony.error.gear_no_room";
+  if (mark >= 2) {
+    const need = mark === 2 ? MK2_ARMORY_TIER : MK3_ARMORY_TIER;
+    if (roomTier(s, "armory") < need) return "colony.error.gear_no_room";
+    const research = def.kind === "weapon" || def.kind === "armor" ? MARK_RESEARCH[def.kind] : null;
+    if (research && !hasNode(s, research[mark - 2])) return "colony.error.gear_locked";
+  }
+  const mine = s.military.queue.filter((j) => j.room === def.room).length;
+  if (mine >= queuesOf(s, def.room) + CRAFT_WAITING) return "colony.error.gear_queue_full";
+  const key = gearKey(item, mark);
+  const queued = s.military.queue.filter((j) => gearKey(j.item, j.mark) === key).length;
+  if ((s.military.armory[key] ?? 0) + queued >= ARMORY_STACK_MAX) return "colony.error.gear_stack";
+  if (s.resources.alloys < cost.alloys || s.resources.salvage < cost.salvage) {
+    return "colony.error.cannot_afford";
+  }
+  return null;
+}
+function queueCraft(s, item, mark) {
+  const def = getGear(item);
+  const cost = jobCost(s, item, mark);
+  s.resources.alloys -= cost.alloys;
+  s.resources.salvage -= cost.salvage;
+  const job = {
+    id: `j${s.nextId++}`,
+    item,
+    mark,
+    room: def.room,
+    remaining: cost.minutes,
+    total: cost.minutes,
+    paid: { alloys: cost.alloys, salvage: cost.salvage }
+  };
+  s.military.queue.push(job);
+  return job;
+}
+function isRunning(s, job) {
+  const queues = queuesOf(s, job.room);
+  let n = 0;
+  for (const j of s.military.queue) {
+    if (j.room !== job.room) continue;
+    if (j === job || j.id === job.id) return n < queues;
+    n++;
+  }
+  return false;
+}
+function stepCrafting(s, now, events) {
+  if (s.military.queue.length === 0) return false;
+  const slots = {
+    fabricator: queuesOf(s, "fabricator"),
+    foundry: queuesOf(s, "foundry")
+  };
+  const used = { fabricator: 0, foundry: 0 };
+  let finished = false;
+  const rest = [];
+  for (const j of s.military.queue) {
+    if (used[j.room] < slots[j.room]) {
+      used[j.room] = used[j.room] + 1;
+      j.remaining -= 1;
+      if (j.remaining <= 0) {
+        const key = gearKey(j.item, j.mark);
+        s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+        events.push({ type: "craft_done", minute: now, item: j.item, mark: j.mark });
+        finished = true;
+        continue;
+      }
+    }
+    rest.push(j);
+  }
+  s.military.queue = rest;
+  return finished;
+}
+function cancelCraft(s, jobId) {
+  const job = s.military.queue.find((j) => j.id === jobId);
+  if (!job) return "colony.error.gear_unknown";
+  if (isRunning(s, job)) return "colony.error.gear_not_waiting";
+  const c2 = job.paid ?? jobCost(s, job.item, job.mark);
+  if (c2) {
+    s.resources.alloys += c2.alloys;
+    s.resources.salvage += c2.salvage;
+  }
+  s.military.queue = s.military.queue.filter((j) => j.id !== jobId);
+  return null;
+}
+var baseWeaponId = (classId) => CLASS_STATS[classId]?.defaultWeaponId ?? "cr7";
+var takeFromArmory = (s, id, mark) => {
+  const key = gearKey(id, mark);
+  const n = s.military.armory[key] ?? 0;
+  if (n <= 0) return false;
+  if (n === 1) delete s.military.armory[key];
+  else s.military.armory[key] = n - 1;
+  return true;
+};
+var giveToArmory = (s, id, mark) => {
+  const key = gearKey(id, mark);
+  s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+};
+function equipRefusal(s, rec, slot, item, mark) {
+  const def = getGear(item);
+  const kindOf = {
+    weapon: "weapon",
+    armor: "armor",
+    gadget: "gadget",
+    utility: "utility",
+    attachment: "attachment"
+  };
+  if (!def || def.kind !== kindOf[slot] || !Number.isInteger(mark) || mark < 1 || mark > def.marks || slot === "armor" && mark === 1) {
+    return "colony.error.gear_unknown";
+  }
+  if (def.classes !== "any" && !def.classes.includes(rec.classId)) return "colony.error.gear_class";
+  if (def.branch && branchOf(rec) !== def.branch) return "colony.error.gear_class";
+  if (rec.missionId !== null) return "colony.error.soldier_not_aboard";
+  const base = slot === "weapon" && item === baseWeaponId(rec.classId) && mark === 1;
+  if (!base && armoryCount(s, item, mark) <= 0) return "colony.error.gear_none";
+  if (slot === "attachment") {
+    if ((rec.attachments?.length ?? 0) >= attachmentSlots(s)) return "colony.error.gear_slots";
+    if (rec.attachments?.includes(item)) return "colony.error.gear_slots";
+  }
+  return null;
+}
+var isBaseWeapon = (rec) => (rec.weaponId ?? baseWeaponId(rec.classId)) === baseWeaponId(rec.classId) && rec.weaponMark <= 1;
+var isBaseArmor = (rec) => rec.armorMark <= 1;
+function equip(s, rec, slot, item, mark) {
+  if (!(slot === "weapon" && item === baseWeaponId(rec.classId) && mark === 1)) {
+    takeFromArmory(s, item, mark);
+  }
+  switch (slot) {
+    case "weapon":
+      if (!isBaseWeapon(rec))
+        giveToArmory(s, rec.weaponId ?? baseWeaponId(rec.classId), rec.weaponMark);
+      rec.weaponId = item;
+      rec.weaponMark = mark;
+      break;
+    case "armor":
+      if (!isBaseArmor(rec)) giveToArmory(s, armorIdOf(rec.classId), rec.armorMark);
+      rec.armorMark = mark;
+      break;
+    case "gadget":
+      if (rec.gadget) giveToArmory(s, rec.gadget, 1);
+      rec.gadget = item;
+      break;
+    case "utility":
+      if (rec.utility) giveToArmory(s, rec.utility, 1);
+      rec.utility = item;
+      break;
+    case "attachment":
+      rec.attachments = [...rec.attachments ?? [], item];
+      break;
+  }
+}
+var armorIdOf = (classId) => CLASSES.find((c2) => c2.id === classId)?.armorId ?? "medium";
+function unequip(s, rec, slot, item) {
+  switch (slot) {
+    case "weapon":
+      if (isBaseWeapon(rec)) return false;
+      giveToArmory(s, rec.weaponId ?? baseWeaponId(rec.classId), rec.weaponMark);
+      delete rec.weaponId;
+      rec.weaponMark = 1;
+      return true;
+    case "armor":
+      if (isBaseArmor(rec)) return false;
+      giveToArmory(s, armorIdOf(rec.classId), rec.armorMark);
+      rec.armorMark = 1;
+      return true;
+    case "gadget":
+    case "utility": {
+      const have = rec[slot];
+      if (!have) return false;
+      giveToArmory(s, have, 1);
+      delete rec[slot];
+      return true;
+    }
+    case "attachment": {
+      const list = rec.attachments ?? [];
+      const at = item ? list.indexOf(item) : list.length - 1;
+      if (at < 0) return false;
+      giveToArmory(s, list[at], 1);
+      rec.attachments = list.filter((_, i) => i !== at);
+      if (rec.attachments.length === 0) delete rec.attachments;
+      return true;
+    }
+  }
+}
+function returnGear(s, rec) {
+  for (const slot of ["weapon", "armor", "gadget", "utility"]) unequip(s, rec, slot);
+  while (unequip(s, rec, "attachment")) {
+  }
+}
+var stockEntries = (s) => Object.entries(s.military.armory).flatMap(([key, count]) => {
+  const k = parseGearKey(key);
+  return k && count > 0 ? [{ ...k, count }] : [];
+});
+function convertSalvage(s, amount) {
+  if (!Number.isInteger(amount) || amount < 1) return "colony.error.gear_unknown";
+  if (roomTier(s, "foundry") === 0) return "colony.error.gear_no_room";
+  if (s.resources.salvage < amount) return "colony.error.cannot_afford";
+  const gain = amount * SALVAGE_TO_ALLOYS;
+  if (s.resources.alloys + gain > storageCap(s.rooms, "alloys")) return "colony.error.storage_full";
+  s.resources.salvage -= amount;
+  s.resources.alloys += gain;
+  return null;
+}
+
 // src/shared/aegis/online.ts
 var isOnline = (a2, now, within = ONLINE_MINUTES) => now - a2.lastSeen <= within;
 var isHereNow = (a2, now) => isOnline(a2, now, ONLINE_STRICT_MINUTES);
@@ -2664,6 +3430,9 @@ function applyDefenseResult(s, a2, result, now, events) {
   }
   const survivors = fighters(s, a2).map((c2) => c2.id).filter((id) => !dead.includes(id));
   const fallen = new Set(dead);
+  if (result.outcome !== "failure") {
+    for (const c2 of s.colonists) if (fallen.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
+  }
   s.colonists = s.colonists.filter((c2) => !fallen.has(c2.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
   const held = result.outcome !== "failure" && finalHeld(s, a2);
@@ -3184,6 +3953,7 @@ function flyShuttle(s, now, events) {
   }
   for (const id of injured) injure(byId2.get(id), now);
   if (dead.size > 0) {
+    for (const c2 of s.colonists) if (dead.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
     s.colonists = s.colonists.filter((c2) => !dead.has(c2.id));
   }
   const seated = plan.up.filter((id) => !dead.has(id));
@@ -3292,232 +4062,6 @@ function stepEden(s, now, events, index) {
   const moved = fly ? flyShuttle(s, now, events) : false;
   return moved || healed;
 }
-
-// src/data/classes.ts
-var RANKS = [
-  ["recruit", "recruit"],
-  ["private", "private"],
-  ["corporal", "corporal"],
-  ["sergeant", "sergeant"],
-  ["lieutenant", "lieutenant"],
-  ["captain", "captain"],
-  ["major", "major"]
-].map(([id, k]) => ({
-  id,
-  nameKey: `rank.${k}.name`,
-  roleKey: `rank.${k}.role`,
-  unlocksKey: `rank.${k}.unlocks`
-}));
-var branch = (id) => ({
-  id,
-  nameKey: `branch.${id}.name`,
-  descKey: `branch.${id}.desc`
-});
-var cls = (id, armorId, a2, b) => ({
-  id,
-  nameKey: `class.${id}.name`,
-  roleKey: `class.${id}.role`,
-  branches: [branch(a2), branch(b)],
-  armorId
-});
-var CLASSES = [
-  cls("rifleman", "medium", "fireteam_lead", "breacher"),
-  cls("marksman", "medium", "warden", "reaper"),
-  cls("heavy", "heavy", "bastion", "demolisher"),
-  cls("engineer", "medium", "fabricator", "saboteur"),
-  cls("medic", "light", "field_surgeon", "combat_chemist"),
-  cls("scout", "light", "pathfinder", "ghost")
-];
-var getClass = (id) => CLASSES.find((c2) => c2.id === id);
-var branchIdsOf = (id) => getClass(id)?.branches.map((b) => b.id) ?? [];
-
-// src/data/abilities.ts
-var ab = (id, classId, slot, kind, more = {}) => ({
-  id,
-  classId,
-  slot,
-  kind,
-  ap: 0,
-  cooldown: 0,
-  ...more,
-  nameKey: `ability.${id}.name`,
-  descKey: `ability.${id}.desc`
-});
-var ABILITIES = [
-  // Rifleman
-  ab("suppress", "rifleman", "recruit", "active", { ap: 1, ammo: 2, target: "enemy" }),
-  ab("run_and_gun", "rifleman", "private", "active", { ap: 0, cooldown: 3, target: "self" }),
-  ab("hail_of_bullets", "rifleman", "private", "active", {
-    ap: 1,
-    ammo: 2,
-    cooldown: 3,
-    target: "enemy"
-  }),
-  ab("steady", "rifleman", "corporal", "aura", { range: 4 }),
-  ab("covering_advance", "rifleman", "branch", "active", {
-    branchId: "fireteam_lead",
-    ap: 1,
-    cooldown: 3,
-    target: "squad",
-    range: 4
-  }),
-  ab("breacher_drill", "rifleman", "branch", "passive", { branchId: "breacher" }),
-  // Marksman
-  ab("steady_aim", "marksman", "recruit", "active", { ap: 1, target: "self" }),
-  ab("deadeye", "marksman", "private", "active", { ap: 1, target: "self" }),
-  ab("spotters_eye", "marksman", "private", "active", { ap: 1, target: "enemy" }),
-  ab("spotter", "marksman", "corporal", "aura", { range: 6 }),
-  ab("kill_zone", "marksman", "branch", "active", {
-    branchId: "warden",
-    ap: 1,
-    cooldown: 3,
-    target: "self"
-  }),
-  ab("reaper_rush", "marksman", "branch", "passive", { branchId: "reaper" }),
-  // Heavy
-  ab("suppressing_cone", "heavy", "recruit", "active", {
-    ap: 1,
-    ammo: 2,
-    target: "cone",
-    range: 3
-  }),
-  ab("shredder", "heavy", "private", "passive"),
-  ab("hold_the_line", "heavy", "private", "passive"),
-  ab("anchor", "heavy", "corporal", "aura", { range: 2 }),
-  ab("shield_dome", "heavy", "branch", "active", {
-    branchId: "bastion",
-    ap: 1,
-    perBattle: 1,
-    target: "tile"
-  }),
-  ab("hammer_drill", "heavy", "branch", "passive", { branchId: "demolisher" }),
-  // Engineer
-  ab("hack", "engineer", "recruit", "passive"),
-  ab("field_turret", "engineer", "private", "active", { ap: 1, perBattle: 1, target: "tile" }),
-  ab("repair_cover", "engineer", "private", "active", { ap: 1, target: "tile" }),
-  ab("tinker", "engineer", "corporal", "aura", { range: 4 }),
-  ab("fabricate_turrets", "engineer", "branch", "active", {
-    branchId: "fabricator",
-    ap: 1,
-    perBattle: 2,
-    target: "tile"
-  }),
-  ab("shield_break", "engineer", "branch", "active", {
-    branchId: "saboteur",
-    ap: 1,
-    cooldown: 2,
-    target: "enemy",
-    range: 6
-  }),
-  // Medic
-  ab("field_triage", "medic", "recruit", "passive"),
-  ab("remote_revive", "medic", "private", "active", { ap: 1, target: "ally", range: 4 }),
-  ab("steady_hands", "medic", "private", "passive"),
-  ab("field_care", "medic", "corporal", "aura", { range: 4 }),
-  ab("field_surgeon", "medic", "branch", "passive", { branchId: "field_surgeon" }),
-  ab("stim", "medic", "branch", "active", {
-    branchId: "combat_chemist",
-    ap: 1,
-    target: "ally",
-    range: 4
-  }),
-  // Scout
-  ab("scan", "scout", "recruit", "active", { ap: 1, target: "self", range: 6 }),
-  ab("shadowstep", "scout", "private", "active", { ap: 1, cooldown: 2, target: "tile" }),
-  ab("flanker", "scout", "private", "passive"),
-  ab("pathfinding", "scout", "corporal", "aura", { range: 4 }),
-  ab("forward_recon", "scout", "branch", "passive", { branchId: "pathfinder" }),
-  ab("ghost_strike", "scout", "branch", "active", {
-    branchId: "ghost",
-    ap: 1,
-    cooldown: 3,
-    target: "enemy"
-  }),
-  // The Lieutenant's command abilities: one per battle for the whole team.
-  ab("rally", "command", "command", "active", { ap: 1, perBattle: 1, target: "ally" }),
-  ab("coordinated_fire", "command", "command", "active", {
-    ap: 1,
-    perBattle: 1,
-    target: "squad"
-  }),
-  ab("fall_back", "command", "command", "active", { ap: 1, perBattle: 1, target: "squad" })
-];
-var ABILITY_IDS = ABILITIES.map((a2) => a2.id);
-var SLOT_RANK_LEVEL = {
-  recruit: 1,
-  private: 2,
-  corporal: 3,
-  branch: 4,
-  command: 5
-};
-var COMMAND_ABILITIES = ["rally", "coordinated_fire", "fall_back"];
-var privateChoices = (classId) => ABILITIES.filter((a2) => a2.classId === classId && a2.slot === "private").map((a2) => a2.id);
-var branchAbility = (classId, branchId) => ABILITIES.find((a2) => a2.classId === classId && a2.slot === "branch" && a2.branchId === branchId)?.id;
-function abilitiesOf(classId, rankLevel, picks = {}) {
-  const branchIds = branchIdsOf(classId);
-  const out = [];
-  for (const a2 of ABILITIES) {
-    if (a2.classId !== classId || a2.slot !== "recruit") continue;
-    out.push(a2.id);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.private) {
-    const choices = privateChoices(classId);
-    const pick = picks.private && choices.includes(picks.private) ? picks.private : choices[0];
-    if (pick) out.push(pick);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.corporal) {
-    for (const a2 of ABILITIES) if (a2.classId === classId && a2.slot === "corporal") out.push(a2.id);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.branch) {
-    const branch2 = picks.branch && branchIds.includes(picks.branch) ? picks.branch : branchIds[0];
-    const id = branch2 ? branchAbility(classId, branch2) : void 0;
-    if (id) out.push(id);
-  }
-  if (rankLevel >= SLOT_RANK_LEVEL.command) {
-    out.push(picks.command && COMMAND_ABILITIES.includes(picks.command) ? picks.command : "rally");
-  }
-  return out;
-}
-
-// src/shared/soldiers/ranks.ts
-var rankLevelOf = (r) => RANK_LEVEL[r.rank];
-var abilitiesFor = (r) => abilitiesOf(r.classId, rankLevelOf(r), r.picks ?? {});
-function choicesFor(classId, slot) {
-  if (slot === "private") return privateChoices(classId);
-  if (slot === "branch") return branchIdsOf(classId);
-  return [...COMMAND_ABILITIES];
-}
-var SLOT_LEVEL = {
-  private: SLOT_RANK_LEVEL.private,
-  branch: SLOT_RANK_LEVEL.branch,
-  command: SLOT_RANK_LEVEL.command
-};
-function pendingPicks(r) {
-  const level = rankLevelOf(r);
-  return ["private", "branch", "command"].filter(
-    (slot) => level >= SLOT_LEVEL[slot] && !r.picks?.[slot]
-  );
-}
-function pickRefusal(r, slot, id) {
-  if (!["private", "branch", "command"].includes(slot)) {
-    return "colony.error.soldier_bad_pick";
-  }
-  if (rankLevelOf(r) < SLOT_LEVEL[slot]) return "colony.error.soldier_rank_low";
-  if (!choicesFor(r.classId, slot).includes(id) || r.picks?.[slot]) {
-    return "colony.error.soldier_bad_pick";
-  }
-  return null;
-}
-function applyPick(r, slot, id) {
-  r.picks = { ...r.picks ?? {}, [slot]: id };
-}
-var respecCost = (r) => RESPEC_DATA_PER_LEVEL * rankLevelOf(r);
-function branchOf(r) {
-  if (rankLevelOf(r) < SLOT_RANK_LEVEL.branch) return null;
-  const ids = branchIdsOf(r.classId);
-  return r.picks?.branch && ids.includes(r.picks.branch) ? r.picks.branch : ids[0] ?? null;
-}
-var hasAbility = (r, id) => abilitiesFor(r).includes(id);
 
 // src/shared/missions/intel.ts
 function intelOf(s, key, minute) {
@@ -3691,7 +4235,7 @@ function garrisonOf(s, kind, hexKey2) {
     const from = bases.length > 0 ? bases : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
     distance = Math.min(...from.map((b) => hexDistance(b, target)));
   }
-  return garrisonPods(kind, h?.feature, distance);
+  return garrisonPods(kind, h?.feature, distance, alertTier(s));
 }
 var forwardRecon = (r) => hasAbility(r, "forward_recon");
 function oddsFor(s, m, intel, minute) {
@@ -3734,63 +4278,6 @@ function fieldOdds(s, m, minute) {
     odds: oddsFor(s, { ...m, doctrine }, intel, Math.max(minute, rollAt)),
     ifLeftAlone: manual
   };
-}
-
-// src/shared/soldiers/readiness.ts
-function roomTier(s, type) {
-  let best = 0;
-  for (const r of s.rooms) {
-    if (r.type === type && !r.construction && !r.down && r.powered && r.tier > best) best = r.tier;
-  }
-  return best;
-}
-function bridgeTier(s) {
-  const t = s.rooms.find((r) => r.type === "command_bunker")?.tier ?? 1;
-  return t;
-}
-function squadSlots(s) {
-  const captain = s.colonists.some(
-    (c2) => c2.soldier?.active === true && RANK_LEVEL[c2.soldier.rank] >= RANK_LEVEL.captain
-  );
-  return Math.min(
-    MAX_SQUADS,
-    BRIDGE_SQUADS[bridgeTier(s) - 1] + (captain ? CAPTAIN_SQUAD_BONUS : 0)
-  );
-}
-function rosterCap(s) {
-  const t = roomTier(s, "barracks");
-  return ROSTER_MAX + (t > 0 ? BARRACKS_ROSTER[t - 1] : 0);
-}
-function fatigueMinutes(s, onTargetMinutes) {
-  const base = Math.min(
-    FATIGUE_MAX,
-    Math.max(FATIGUE_MIN, Math.ceil(onTargetMinutes * FATIGUE_FACTOR))
-  );
-  const t = roomTier(s, "barracks");
-  return t > 0 ? Math.ceil(base / (1 + BARRACKS_RECOVERY[t - 1])) : base;
-}
-var isFatigued = (r, minute) => (r.fatigueUntil ?? 0) > minute;
-var isResting = (r, minute) => (r.respecUntil ?? 0) > minute;
-function notReady(r, minute) {
-  if (isResting(r, minute)) return "colony.error.soldier_resting";
-  if (isFatigued(r, minute)) return "colony.error.soldier_fatigued";
-  return null;
-}
-function tire(s, r, now, onTargetMinutes) {
-  r.fatigueUntil = Math.max(r.fatigueUntil ?? 0, now + fatigueMinutes(s, onTargetMinutes));
-}
-var needsLeader = (s) => s.campaign.mode === "story" && s.campaign.act >= LEADER_FROM_ACT;
-var isLeader = (r) => RANK_LEVEL[r.rank] >= LEADER_RANK_LEVEL;
-var hasLeader = (records) => records.some(isLeader);
-function presetSquad(s, slot) {
-  const ids = s.military.presets[slot] ?? [];
-  return ids.flatMap((id) => {
-    const c2 = s.colonists.find((x) => x.id === id);
-    const r = c2?.soldier;
-    if (!c2 || !r?.active || r.missionId !== null || (r.stationedAt ?? null) !== null) return [];
-    if (c2.settlementId !== null || notReady(r, s.minute)) return [];
-    return [c2];
-  });
 }
 
 // src/shared/missions/resolve.ts
@@ -3867,6 +4354,9 @@ function applyWorld(s, m, outcome, now) {
 function resolveMission(s, m, r, now, events) {
   const spared = r.dead.filter((id) => spareHale(s, id, now, events));
   const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
+  if (r.outcome !== "failure") {
+    for (const c2 of s.colonists) if (dead.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
+  }
   s.colonists = s.colonists.filter((c2) => !dead.has(c2.id));
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
@@ -5264,413 +5754,6 @@ function stepResearch(s, now, events) {
   return finished;
 }
 
-// src/data/weapons.ts
-var w = (id, classes, damage, range2, ammo, type, requires) => ({
-  id,
-  nameKey: `weapon.${id}.name`,
-  notesKey: `weapon.${id}.notes`,
-  classes,
-  damage,
-  range: range2,
-  ammo,
-  type,
-  ...requires ? { requires } : {}
-});
-var WEAPONS = [
-  w("cr7", ["rifleman", "engineer"], [3, 5], "medium", 4, "kinetic"),
-  w("br9", ["rifleman", "scout"], [4, 6], "medium_long", 3, "kinetic"),
-  w("smg12", ["scout", "medic"], [2, 4], "short", 5, "kinetic"),
-  w("sg4", ["rifleman"], [5, 8], "short", 3, "kinetic", "breacher"),
-  w("dmr11", ["marksman"], [5, 7], "long", 3, "kinetic"),
-  w("am50", ["marksman"], [7, 10], "very_long", 1, "kinetic"),
-  w("hmg6", ["heavy"], [4, 6], "medium", 6, "kinetic"),
-  w("rl3", ["heavy"], [6, 9], "medium", 2, "explosive"),
-  w("p9", "any", [2, 3], "short", null, "kinetic"),
-  w("arc_caster", "any", [3, 5], "medium", 4, "energy", "salvage_research"),
-  w("beam_lance", ["marksman"], [6, 9], "long", 2, "energy", "salvage_research"),
-  w("grav_maul", [], [7, 10], "melee", null, "energy", "vanguard")
-];
-var a = (id, classes, armor2, mobility, hp, notes = false) => ({
-  id,
-  nameKey: `armor.${id}.name`,
-  ...notes ? { notesKey: `armor.${id}.notes` } : {},
-  classes,
-  armor: armor2,
-  mobility,
-  hp
-});
-var ARMOR = [
-  a("light", ["scout", "medic"], 1, 1, 0, true),
-  a("medium", ["rifleman", "marksman", "engineer"], 2, 0, 2),
-  a("heavy", ["heavy"], 3, -1, 4),
-  a("skyfall", ["skyfall"], 2, 0, 3, true),
-  a("powered", ["vanguard"], 4, 1, 6, true)
-];
-
-// src/data/gear/items.ts
-var ALL = "any";
-var weapon = (id, branch2) => {
-  const w2 = WEAPONS.find((x) => x.id === id);
-  return {
-    id,
-    kind: "weapon",
-    nameKey: w2.nameKey,
-    descKey: w2.notesKey,
-    marks: 3,
-    classes: w2.classes,
-    room: "fabricator",
-    ...branch2 ? { branch: branch2 } : {}
-  };
-};
-var armor = (id, classes) => ({
-  id,
-  kind: "armor",
-  nameKey: `armor.${id}.name`,
-  descKey: `armor.${id}.name`,
-  marks: 3,
-  classes,
-  room: "foundry"
-});
-var small = (id, kind, room2 = "fabricator") => ({
-  id,
-  kind,
-  nameKey: `gear.${id}.name`,
-  descKey: `gear.${id}.desc`,
-  marks: 1,
-  classes: ALL,
-  room: room2
-});
-var GEAR = [
-  weapon("cr7"),
-  weapon("br9"),
-  weapon("smg12"),
-  weapon("sg4", "breacher"),
-  weapon("dmr11"),
-  weapon("am50"),
-  weapon("hmg6"),
-  weapon("rl3", "demolisher"),
-  armor("light", ["scout", "medic"]),
-  armor("medium", ["rifleman", "marksman", "engineer"]),
-  armor("heavy", ["heavy"]),
-  ...[
-    "frag_grenade",
-    "emp_grenade",
-    "smoke_grenade",
-    "flashbang",
-    "medkit",
-    "combat_stim",
-    "drop_wall",
-    "shield_dome",
-    "grapple_line",
-    "pulse_sensor",
-    "repulsor",
-    "thruster_pack"
-  ].map((id) => small(id, "gadget")),
-  ...["ammo_pouch", "plating", "trauma_kit", "comms_unit"].map((id) => small(id, "utility")),
-  ...["scope", "extended_mag", "stock", "laser_sight", "suppressor"].map(
-    (id) => small(id, "attachment")
-  ),
-  small("recon_drone", "support"),
-  small("turret_kit", "support")
-];
-var getGear = (id) => GEAR.find((g) => g.id === id);
-var gearKey = (id, mark) => `${id}@${mark}`;
-function parseGearKey(key) {
-  const [id, m] = key.split("@");
-  const mark = Number(m);
-  if (!id || !Number.isInteger(mark) || mark < 1 || mark > 3) return null;
-  const def = getGear(id);
-  return def && mark <= def.marks ? { id, mark } : null;
-}
-var MARK_COST = {
-  1: { alloys: 100, salvage: 0, minutes: 30 },
-  2: { alloys: 300, salvage: 10, minutes: 120 },
-  3: { alloys: 800, salvage: 40, minutes: 240 }
-};
-var SMALL_COST = {
-  gadget: { alloys: 50, salvage: 0, minutes: 20 },
-  utility: { alloys: 50, salvage: 0, minutes: 20 },
-  attachment: { alloys: 80, salvage: 0, minutes: 30 },
-  support: { alloys: 150, salvage: 0, minutes: 30 }
-};
-function craftCost(id, mark) {
-  const def = getGear(id);
-  if (!def || mark < 1 || mark > def.marks) return null;
-  if (def.kind === "weapon" || def.kind === "armor") return MARK_COST[mark];
-  return SMALL_COST[def.kind];
-}
-var MARK_RESEARCH = {
-  weapon: ["ballistics_i", "ballistics_ii"],
-  armor: ["body_armor_i", "body_armor_ii"]
-};
-var ATTACHMENT_SLOTS = [1, 2, 3];
-
-// src/shared/battle/constants.ts
-var CLASS_STATS = {
-  rifleman: { aim: 82, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
-  marksman: { aim: 92, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: "dmr11", medkits: 0 },
-  heavy: { aim: 77, will: 75, crit: 5, mobilityMod: 0, defaultWeaponId: "hmg6", medkits: 0 },
-  medic: { aim: 72, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: "smg12", medkits: 2 },
-  engineer: { aim: 74, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
-  scout: { aim: 80, will: 65, crit: 10, mobilityMod: 1, defaultWeaponId: "br9", medkits: 0 }
-};
-var ENEMY_STATS = {
-  mote: { aim: 65, defense: 10, mobility: 7, crit: 0, range: "short", damageType: "energy" },
-  skitter: { aim: 75, defense: 5, mobility: 6, crit: 5, range: "medium", damageType: "energy" },
-  warden: { aim: 80, defense: 0, mobility: 4, crit: 5, range: "medium", damageType: "energy" },
-  kel_vas: {
-    aim: 85,
-    defense: 5,
-    mobility: 4,
-    crit: 5,
-    range: "medium_long",
-    damageType: "energy"
-  }
-};
-var M4B_ENEMY_STATS = {
-  sentry: {
-    aim: 80,
-    defense: 5,
-    mobility: 4,
-    crit: 5,
-    range: "medium_long",
-    damageType: "kinetic"
-  },
-  stalker: { aim: 85, defense: 10, mobility: 6, crit: 15, range: "melee", damageType: "kinetic" },
-  colossus: { aim: 70, defense: 0, mobility: 3, crit: 0, range: "short", damageType: "kinetic" },
-  walker: { aim: 75, defense: 0, mobility: 3, crit: 5, range: "long", damageType: "explosive" },
-  skiff: { aim: 75, defense: 5, mobility: 0, crit: 0, range: "medium", damageType: "energy" },
-  hierarch: {
-    aim: 85,
-    defense: 5,
-    mobility: 3,
-    crit: 10,
-    range: "medium_long",
-    damageType: "energy"
-  }
-};
-Object.assign(ENEMY_STATS, M4B_ENEMY_STATS);
-var WALL_HALF_ARC = Math.PI / 3;
-
-// src/shared/soldiers/gear.ts
-var armoryCount = (s, id, mark = 1) => s.military.armory[gearKey(id, mark)] ?? 0;
-var queuesOf = (s, room2) => {
-  const t = roomTier(s, room2);
-  return t > 0 ? CRAFT_QUEUES[t - 1] : 0;
-};
-var attachmentSlots = (s) => {
-  const t = roomTier(s, "armory");
-  return t > 0 ? ATTACHMENT_SLOTS[t - 1] : 0;
-};
-function jobCost(s, id, mark) {
-  const c2 = craftCost(id, mark);
-  if (!c2) return null;
-  return { ...c2, alloys: Math.ceil(c2.alloys * craftCostFactor(s)) };
-}
-function craftRefusal(s, item, mark) {
-  const def = getGear(item);
-  const cost = jobCost(s, item, mark);
-  if (!def || !cost || !Number.isInteger(mark)) return "colony.error.gear_unknown";
-  if (queuesOf(s, def.room) === 0) return "colony.error.gear_no_room";
-  if (mark >= 2) {
-    const need = mark === 2 ? MK2_ARMORY_TIER : MK3_ARMORY_TIER;
-    if (roomTier(s, "armory") < need) return "colony.error.gear_no_room";
-    const research = def.kind === "weapon" || def.kind === "armor" ? MARK_RESEARCH[def.kind] : null;
-    if (research && !hasNode(s, research[mark - 2])) return "colony.error.gear_locked";
-  }
-  const mine = s.military.queue.filter((j) => j.room === def.room).length;
-  if (mine >= queuesOf(s, def.room) + CRAFT_WAITING) return "colony.error.gear_queue_full";
-  const key = gearKey(item, mark);
-  const queued = s.military.queue.filter((j) => gearKey(j.item, j.mark) === key).length;
-  if ((s.military.armory[key] ?? 0) + queued >= ARMORY_STACK_MAX) return "colony.error.gear_stack";
-  if (s.resources.alloys < cost.alloys || s.resources.salvage < cost.salvage) {
-    return "colony.error.cannot_afford";
-  }
-  return null;
-}
-function queueCraft(s, item, mark) {
-  const def = getGear(item);
-  const cost = jobCost(s, item, mark);
-  s.resources.alloys -= cost.alloys;
-  s.resources.salvage -= cost.salvage;
-  const job = {
-    id: `j${s.nextId++}`,
-    item,
-    mark,
-    room: def.room,
-    remaining: cost.minutes,
-    total: cost.minutes
-  };
-  s.military.queue.push(job);
-  return job;
-}
-function isRunning(s, job) {
-  const queues = queuesOf(s, job.room);
-  let n = 0;
-  for (const j of s.military.queue) {
-    if (j.room !== job.room) continue;
-    if (j === job || j.id === job.id) return n < queues;
-    n++;
-  }
-  return false;
-}
-function stepCrafting(s, now, events) {
-  if (s.military.queue.length === 0) return false;
-  const slots = {
-    fabricator: queuesOf(s, "fabricator"),
-    foundry: queuesOf(s, "foundry")
-  };
-  const used = { fabricator: 0, foundry: 0 };
-  let finished = false;
-  const rest = [];
-  for (const j of s.military.queue) {
-    if (used[j.room] < slots[j.room]) {
-      used[j.room] = used[j.room] + 1;
-      j.remaining -= 1;
-      if (j.remaining <= 0) {
-        const key = gearKey(j.item, j.mark);
-        s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
-        events.push({ type: "craft_done", minute: now, item: j.item, mark: j.mark });
-        finished = true;
-        continue;
-      }
-    }
-    rest.push(j);
-  }
-  s.military.queue = rest;
-  return finished;
-}
-function cancelCraft(s, jobId) {
-  const job = s.military.queue.find((j) => j.id === jobId);
-  if (!job) return "colony.error.gear_unknown";
-  if (isRunning(s, job)) return "colony.error.gear_not_waiting";
-  const c2 = jobCost(s, job.item, job.mark);
-  if (c2) {
-    s.resources.alloys += c2.alloys;
-    s.resources.salvage += c2.salvage;
-  }
-  s.military.queue = s.military.queue.filter((j) => j.id !== jobId);
-  return null;
-}
-var baseWeaponId = (classId) => CLASS_STATS[classId]?.defaultWeaponId ?? "cr7";
-var takeFromArmory = (s, id, mark) => {
-  const key = gearKey(id, mark);
-  const n = s.military.armory[key] ?? 0;
-  if (n <= 0) return false;
-  if (n === 1) delete s.military.armory[key];
-  else s.military.armory[key] = n - 1;
-  return true;
-};
-var giveToArmory = (s, id, mark) => {
-  const key = gearKey(id, mark);
-  s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
-};
-function equipRefusal(s, rec, slot, item, mark) {
-  const def = getGear(item);
-  const kindOf = {
-    weapon: "weapon",
-    armor: "armor",
-    gadget: "gadget",
-    utility: "utility",
-    attachment: "attachment"
-  };
-  if (!def || def.kind !== kindOf[slot] || !Number.isInteger(mark) || mark < 1 || mark > def.marks) {
-    return "colony.error.gear_unknown";
-  }
-  if (def.classes !== "any" && !def.classes.includes(rec.classId)) return "colony.error.gear_class";
-  if (def.branch && branchOf(rec) !== def.branch) return "colony.error.gear_class";
-  if (rec.missionId !== null) return "colony.error.soldier_not_aboard";
-  const base = slot === "weapon" && item === baseWeaponId(rec.classId) && mark === 1;
-  if (!base && armoryCount(s, item, mark) <= 0) return "colony.error.gear_none";
-  if (slot === "attachment") {
-    if ((rec.attachments?.length ?? 0) >= attachmentSlots(s)) return "colony.error.gear_slots";
-    if (rec.attachments?.includes(item)) return "colony.error.gear_slots";
-  }
-  return null;
-}
-var isBaseWeapon = (rec) => (rec.weaponId ?? baseWeaponId(rec.classId)) === baseWeaponId(rec.classId) && rec.weaponMark <= 1;
-var isBaseArmor = (rec) => rec.armorMark <= 1;
-function equip(s, rec, slot, item, mark) {
-  if (!(slot === "weapon" && item === baseWeaponId(rec.classId) && mark === 1)) {
-    takeFromArmory(s, item, mark);
-  }
-  switch (slot) {
-    case "weapon":
-      if (!isBaseWeapon(rec))
-        giveToArmory(s, rec.weaponId ?? baseWeaponId(rec.classId), rec.weaponMark);
-      rec.weaponId = item;
-      rec.weaponMark = mark;
-      break;
-    case "armor":
-      if (!isBaseArmor(rec)) giveToArmory(s, armorIdOf(rec.classId), rec.armorMark);
-      rec.armorMark = mark;
-      break;
-    case "gadget":
-      if (rec.gadget) giveToArmory(s, rec.gadget, 1);
-      rec.gadget = item;
-      break;
-    case "utility":
-      if (rec.utility) giveToArmory(s, rec.utility, 1);
-      rec.utility = item;
-      break;
-    case "attachment":
-      rec.attachments = [...rec.attachments ?? [], item];
-      break;
-  }
-}
-var armorIdOf = (classId) => CLASSES.find((c2) => c2.id === classId)?.armorId ?? "medium";
-function unequip(s, rec, slot, item) {
-  switch (slot) {
-    case "weapon":
-      if (isBaseWeapon(rec)) return false;
-      giveToArmory(s, rec.weaponId ?? baseWeaponId(rec.classId), rec.weaponMark);
-      delete rec.weaponId;
-      rec.weaponMark = 1;
-      return true;
-    case "armor":
-      if (isBaseArmor(rec)) return false;
-      giveToArmory(s, armorIdOf(rec.classId), rec.armorMark);
-      rec.armorMark = 1;
-      return true;
-    case "gadget":
-    case "utility": {
-      const have = rec[slot];
-      if (!have) return false;
-      giveToArmory(s, have, 1);
-      delete rec[slot];
-      return true;
-    }
-    case "attachment": {
-      const list = rec.attachments ?? [];
-      const at = item ? list.indexOf(item) : list.length - 1;
-      if (at < 0) return false;
-      giveToArmory(s, list[at], 1);
-      rec.attachments = list.filter((_, i) => i !== at);
-      if (rec.attachments.length === 0) delete rec.attachments;
-      return true;
-    }
-  }
-}
-function returnGear(s, rec) {
-  for (const slot of ["weapon", "armor", "gadget", "utility"]) unequip(s, rec, slot);
-  while (unequip(s, rec, "attachment")) {
-  }
-}
-var stockEntries = (s) => Object.entries(s.military.armory).flatMap(([key, count]) => {
-  const k = parseGearKey(key);
-  return k && count > 0 ? [{ ...k, count }] : [];
-});
-function convertSalvage(s, amount) {
-  if (!Number.isInteger(amount) || amount < 1) return "colony.error.gear_unknown";
-  if (roomTier(s, "foundry") === 0) return "colony.error.gear_no_room";
-  if (s.resources.salvage < amount) return "colony.error.cannot_afford";
-  const gain = amount * SALVAGE_TO_ALLOYS;
-  if (s.resources.alloys + gain > storageCap(s.rooms, "alloys")) return "colony.error.storage_full";
-  s.resources.salvage -= amount;
-  s.resources.alloys += gain;
-  return null;
-}
-
 // src/shared/soldiers/actions.ts
 var SOLDIER_ACTION_TYPES = [
   "pickAbility",
@@ -5714,6 +5797,7 @@ function performSoldier(s, a2) {
     case "pickAbility": {
       const who = soldierOf(s, a2.colonistId);
       if (typeof who === "string") return fail2(who);
+      if (who.rec.missionId !== null) return fail2("colony.error.soldier_not_aboard");
       const bad = pickRefusal(who.rec, a2.slot, a2.id);
       if (bad) return fail2(bad);
       applyPick(who.rec, a2.slot, a2.id);
@@ -5725,6 +5809,7 @@ function performSoldier(s, a2) {
       const { c: c2, rec } = who;
       if (rec.missionId !== null || !isAboard(s, c2)) return fail2("colony.error.soldier_not_aboard");
       if ((rec.respecUntil ?? 0) > s.minute) return fail2("colony.error.soldier_resting");
+      if (!rec.picks) return fail2("colony.error.soldier_bad_pick");
       const cost = respecCost(rec);
       if (s.resources.data < cost) return fail2("colony.error.cannot_afford");
       s.resources.data -= cost;
@@ -5745,7 +5830,9 @@ function performSoldier(s, a2) {
       if (rec.missionId !== null || !isAboard(s, c2)) return fail2("colony.error.soldier_not_aboard");
       if (roomTier(s, "training_range") === 0) return fail2("colony.error.soldier_no_range");
       if (rec.training) return ok2();
-      const training = s.colonists.filter((x) => x.soldier?.training).length;
+      const training = s.colonists.filter(
+        (x) => x.soldier?.training && x.soldier.missionId === null && isAboard(s, x)
+      ).length;
       if (training >= rangeCapacity(s)) return fail2("colony.error.soldier_range_full");
       rec.training = true;
       return ok2();
@@ -7546,6 +7633,25 @@ function battleBonuses(s, soldierIds) {
 }
 
 // src/shared/missions/battle.ts
+function battleSquad(state, ids) {
+  return ids.flatMap((id) => {
+    const rec = state.colonists.find((c2) => c2.id === id)?.soldier;
+    return rec ? [
+      {
+        id,
+        classId: rec.classId,
+        rank: rec.rank,
+        weaponMark: rec.weaponMark,
+        armorMark: rec.armorMark,
+        wounded: rec.woundedUntil > state.minute,
+        ...rec.picks ? { picks: { ...rec.picks } } : {},
+        ...rec.weaponId ? { weaponId: rec.weaponId } : {},
+        ...rec.attachments && rec.attachments.length > 0 ? { attachments: [...rec.attachments] } : {},
+        ...rec.utility ? { utility: rec.utility } : {}
+      }
+    ] : [];
+  });
+}
 function missionBattleSpec(state, missionId) {
   const m = state.missions.find((x) => x.id === missionId);
   if (!m || m.status !== "awaiting_battle") return null;
@@ -7559,29 +7665,14 @@ function missionBattleSpec(state, missionId) {
     missionType: BATTLE_MISSION[m.kind],
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: garrisonOf(state, m.kind, m.hex),
+    alertTier: alertTier(state),
     intel: m.intel,
     marks: {
       objective: m.intel !== "none",
       podCount: m.intel !== "none",
       podDetail: m.intel === "full"
     },
-    squad: m.soldierIds.flatMap((id) => {
-      const rec = state.colonists.find((c2) => c2.id === id)?.soldier;
-      return rec ? [
-        {
-          id,
-          classId: rec.classId,
-          rank: rec.rank,
-          weaponMark: rec.weaponMark,
-          armorMark: rec.armorMark,
-          wounded: rec.woundedUntil > state.minute,
-          ...rec.picks ? { picks: { ...rec.picks } } : {},
-          ...rec.weaponId ? { weaponId: rec.weaponId } : {},
-          ...rec.attachments && rec.attachments.length > 0 ? { attachments: [...rec.attachments] } : {},
-          ...rec.utility ? { utility: rec.utility } : {}
-        }
-      ] : [];
-    }),
+    squad: battleSquad(state, m.soldierIds),
     supportId: m.supportId,
     bonuses: battleBonuses(state, m.soldierIds),
     ...m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}
@@ -7830,19 +7921,8 @@ function defenseBattleSpec(state, attackId) {
     missionType: "eliminate",
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: attackPods(a2.tier),
-    squad: a2.soldierIds.flatMap((id) => {
-      const rec = state.colonists.find((c2) => c2.id === id)?.soldier;
-      return rec ? [
-        {
-          id,
-          classId: rec.classId,
-          rank: rec.rank,
-          weaponMark: rec.weaponMark,
-          armorMark: rec.armorMark,
-          wounded: rec.woundedUntil > state.minute
-        }
-      ] : [];
-    }),
+    squad: battleSquad(state, a2.soldierIds),
+    alertTier: a2.tier,
     bonuses: battleBonuses(state, a2.soldierIds),
     turrets: h?.improvement === "turret_nest" && crewed.has(a2.hex) ? 1 : 0,
     walls: h?.improvement === "wall" ? 1 : 0

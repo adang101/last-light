@@ -110,6 +110,7 @@ export function performSoldier(s: ColonyState, a: SoldierAction): SoldierOutcome
     case 'pickAbility': {
       const who = soldierOf(s, a.colonistId);
       if (typeof who === 'string') return fail(who);
+      if (who.rec.missionId !== null) return fail('colony.error.soldier_not_aboard');
       const bad = pickRefusal(who.rec, a.slot, a.id);
       if (bad) return fail(bad);
       applyPick(who.rec, a.slot, a.id);
@@ -121,6 +122,7 @@ export function performSoldier(s: ColonyState, a: SoldierAction): SoldierOutcome
       const { c, rec } = who;
       if (rec.missionId !== null || !isAboard(s, c)) return fail('colony.error.soldier_not_aboard');
       if ((rec.respecUntil ?? 0) > s.minute) return fail('colony.error.soldier_resting');
+      if (!rec.picks) return fail('colony.error.soldier_bad_pick');
       const cost = respecCost(rec);
       if (s.resources.data < cost) return fail('colony.error.cannot_afford');
       s.resources.data -= cost;
@@ -141,7 +143,10 @@ export function performSoldier(s: ColonyState, a: SoldierAction): SoldierOutcome
       if (rec.missionId !== null || !isAboard(s, c)) return fail('colony.error.soldier_not_aboard');
       if (roomTier(s, 'training_range') === 0) return fail('colony.error.soldier_no_range');
       if (rec.training) return ok();
-      const training = s.colonists.filter((x) => x.soldier?.training).length;
+      // a trainee away on a mission does not hold a seat (the hourly step skips them too)
+      const training = s.colonists.filter(
+        (x) => x.soldier?.training && x.soldier.missionId === null && isAboard(s, x),
+      ).length;
       if (training >= rangeCapacity(s)) return fail('colony.error.soldier_range_full');
       rec.training = true;
       return ok();

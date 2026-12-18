@@ -35,8 +35,11 @@ describe('crafting', () => {
     const { s } = soldierColony([
       ['fabricator', 1],
       ['foundry', 1],
+      ['armory', 1],
     ]);
-    const r = must(s, { type: 'craft', item: 'heavy', mark: 1 });
+    s.research.done.push('body_armor_i');
+    expect(fails(s, { type: 'craft', item: 'heavy', mark: 1 })).toBe('colony.error.gear_unknown');
+    const r = must(s, { type: 'craft', item: 'heavy', mark: 2 });
     expect(r.military.queue[0]!.room).toBe('foundry');
     expect(r.military.queue[0]!.item).toBe('heavy');
     expect(queuesOf(s, 'foundry')).toBe(1);
@@ -103,17 +106,58 @@ describe('crafting', () => {
     let { s } = soldierColony([
       ['fabricator', 2],
       ['foundry', 1],
+      ['armory', 1],
     ]);
+    s.research.done.push('body_armor_i');
     s = must(s, { type: 'craft', item: 'br9', mark: 1 });
-    s = must(s, { type: 'craft', item: 'dmr11', mark: 1 });
-    s = must(s, { type: 'craft', item: 'medium', mark: 1 });
+    s = must(s, { type: 'craft', item: 'smg12', mark: 1 });
+    s = must(s, { type: 'craft', item: 'medium', mark: 2 });
     const jump = simulate(s, s.minute + 300).state;
     let split = s;
     for (const to of [1, 29, 30, 31, 119, 200, 299, 300])
       split = simulate(split, s.minute + to).state;
     expect(split).toEqual(jump);
     expect(armoryCount(jump, 'br9')).toBe(1);
-    expect(armoryCount(jump, 'medium')).toBe(1);
+    expect(armoryCount(jump, 'medium', 2)).toBe(1);
+  });
+});
+
+describe('crafting limits (M4b review)', () => {
+  it('free Mk I gear and items with no battle effect yet cannot be crafted', () => {
+    const { s } = soldierColony([
+      ['fabricator', 1],
+      ['foundry', 1],
+    ]);
+    for (const item of [
+      'medium',
+      'light',
+      'heavy',
+      'cr7',
+      'frag_grenade',
+      'comms_unit',
+      'recon_drone',
+      'turret_kit',
+    ])
+      expect(fails(s, { type: 'craft', item, mark: 1 }), item).toBe('colony.error.gear_unknown');
+    expect(fails(s, { type: 'craft', item: 'br9', mark: 1 })).toBeNull();
+  });
+
+  it('cancelling a waiting job refunds exactly what was paid, whatever the price is now', () => {
+    let { s } = soldierColony([['fabricator', 1]]);
+    s = must(s, { type: 'craft', item: 'scope', mark: 1 });
+    s = must(s, { type: 'craft', item: 'scope', mark: 1 });
+    const paid = s.military.queue[1]!.paid!;
+    expect(paid.alloys).toBe(80);
+    s.military.queue[1]!.paid = { alloys: 68, salvage: 0 };
+    const before = s.resources.alloys;
+    s = must(s, { type: 'cancelCraft', jobId: s.military.queue[1]!.id });
+    expect(s.resources.alloys).toBe(before + 68);
+    // a job saved without `paid` falls back to today's price
+    s = must(s, { type: 'craft', item: 'scope', mark: 1 });
+    delete s.military.queue[1]!.paid;
+    const b2 = s.resources.alloys;
+    s = must(s, { type: 'cancelCraft', jobId: s.military.queue[1]!.id });
+    expect(s.resources.alloys).toBe(b2 + 80);
   });
 });
 
@@ -141,7 +185,7 @@ describe('equipping from the shared armory', () => {
     ).toBe('colony.error.gear_none');
     s.military.armory['dmr11@1'] = 1;
     expect(
-      fails(s, { type: 'equip', colonistId: ids[0]!, slot: 'weapon', item: 'dmr11', mark: 1 }),
+      fails(s, { type: 'equip', colonistId: ids[0]!, slot: 'weapon', item: 'smg12', mark: 1 }),
     ).toBe('colony.error.gear_class');
     s.military.armory['sg4@1'] = 1;
     expect(

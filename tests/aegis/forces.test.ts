@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ATTACK_FORCE, DEFENSE_XP } from '../../src/data/aegis/balance';
 import { ENEMY_VALUE } from '../../src/data/missions/garrison';
 import { ENEMY_STATS } from '../../src/shared/battle';
+import { battleSquad } from '../../src/shared/missions/battle';
+import { rec, soldierColony } from '../soldiers/helpers';
 import { attackPods, attackUnits } from '../../src/shared/aegis';
 
 const units = (tier: number) => attackPods(tier).flat();
@@ -24,6 +26,11 @@ describe('counterattack forces by Alert tier', () => {
     expect(has(3, 'colossus')).toBe(true);
     expect(has(3, 'walker')).toBe(false);
     expect(has(3, 'hierarch')).toBe(false);
+  });
+
+  it('tier 3: the Bulwarks are a pair in one pod', () => {
+    const pod = attackPods(3).find((p) => p.includes('colossus'))!;
+    expect(pod.filter((u) => u === 'colossus')).toHaveLength(2);
   });
 
   it('tier 4: Breakers join and a Castellan commands', () => {
@@ -53,5 +60,22 @@ describe('counterattack forces by Alert tier', () => {
 
   it('a defense pays 50 XP', () => {
     expect(DEFENSE_XP).toBe(50);
+  });
+});
+
+describe('a defense squad carries the same gear and picks as a mission squad', () => {
+  it('battleSquad passes picks, weapon, attachments and utility', () => {
+    const { s, ids } = soldierColony();
+    const r = rec(s, ids[0]!);
+    r.picks = { private: 'run_and_gun' };
+    r.weaponId = 'br9';
+    r.attachments = ['scope'];
+    r.utility = 'plating';
+    expect(battleSquad(s, [ids[0]!])[0]).toMatchObject({
+      picks: { private: 'run_and_gun' },
+      weaponId: 'br9',
+      attachments: ['scope'],
+      utility: 'plating',
+    });
   });
 });

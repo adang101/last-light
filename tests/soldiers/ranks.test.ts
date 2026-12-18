@@ -109,9 +109,17 @@ describe('respec', () => {
     expect(fails(s, launch('scout', hex, ids.slice(0, 4)))).toBeNull();
   });
 
+  it('is refused with nothing picked', () => {
+    const { s, ids } = soldierColony();
+    rec(s, ids[0]!).rank = 'captain';
+    s.resources.data = 1000;
+    expect(fails(s, { type: 'respec', colonistId: ids[0]! })).toBe('colony.error.soldier_bad_pick');
+  });
+
   it('is refused without the Data', () => {
     const { s, ids } = soldierColony();
     rec(s, ids[0]!).rank = 'captain';
+    rec(s, ids[0]!).picks = { private: 'run_and_gun' };
     s.resources.data = 10;
     expect(fails(s, { type: 'respec', colonistId: ids[0]! })).toBe('colony.error.cannot_afford');
   });

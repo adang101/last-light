@@ -111,7 +111,9 @@ export function garrisonAtTier(pods: readonly Pod[], tier: number, feature?: Fea
         if (tier >= GARRISON_TIER_FROM.walker!) units.push(id);
         else units.push('warden', 'warden');
       } else if (id === 'hierarch') {
-        units.push(tier >= GARRISON_TIER_FROM.hierarch! && feature === 'stronghold' ? id : 'warden');
+        units.push(
+          tier >= GARRISON_TIER_FROM.hierarch! && feature === 'stronghold' ? id : 'warden',
+        );
       } else units.push(id);
     }
     return units;

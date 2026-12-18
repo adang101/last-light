@@ -59,12 +59,12 @@ describe('the crafting catalog', () => {
 
   it('without the room every craft is refused', () => {
     const { s } = soldierColony([]);
-    expect(craftCatalog(s, 'fabricator', 'gadget').every((c) => c.refusal !== null)).toBe(true);
+    expect(craftCatalog(s, 'fabricator', 'attachment').every((c) => c.refusal !== null)).toBe(true);
   });
 
   it('a craft row queues the job, and the queue shows it with a cancel button', () => {
     const { s } = soldierColony([['fabricator', 1]]);
-    const rows = craftRows(s, 'fabricator', 'gadget');
+    const rows = craftRows(s, 'fabricator', 'attachment');
     const row = rows.find((r) => r.action)!;
     expect(row.keepOpen).toBe(true);
     const next = must(s, row.action!);
@@ -85,7 +85,7 @@ describe('the crafting catalog', () => {
 
   it('a refused row shows its reason and does nothing', () => {
     const { s } = soldierColony([]);
-    const row = craftRows(s, 'fabricator', 'gadget')[0]!;
+    const row = craftRows(s, 'fabricator', 'attachment')[0]!;
     expect(row.action).toBeUndefined();
     expect(row.note).toBeTruthy();
     expect(row.dim).toBe(true);
