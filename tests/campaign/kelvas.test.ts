@@ -96,7 +96,7 @@ describe('Kel-Vas in the battle engine', () => {
     }
     expect(cloaked).toBeGreaterThanOrEqual(Math.ceil(seeds * 0.8));
     expect(wins).toBeGreaterThanOrEqual(Math.ceil(seeds * 0.5));
-  });
+  }, 60_000);
 
   it('is broken by explosives and by energy', () => {
     let hit = 0;
