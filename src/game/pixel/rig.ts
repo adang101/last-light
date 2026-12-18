@@ -151,6 +151,43 @@ function sd(p: Prim, w: V3): number {
   return sdLocal(p, mtv(p.rot, sub(w, p.c)));
 }
 
+/** sd() without allocations (same arithmetic, so the same result to the last bit). */
+function sdAt(p: Prim, wx: number, wy: number, wz: number): number {
+  const v0 = wx - p.c[0];
+  const v1 = wy - p.c[1];
+  const v2 = wz - p.c[2];
+  const m = p.rot;
+  const q0 = m[0][0] * v0 + m[0][1] * v1 + m[0][2] * v2;
+  const q1 = m[1][0] * v0 + m[1][1] * v1 + m[1][2] * v2;
+  const q2 = m[2][0] * v0 + m[2][1] * v1 + m[2][2] * v2;
+  const s = p.size;
+  if (p.shape === 'box') {
+    const r = p.round ?? 0;
+    const dx = Math.abs(q0) - (s[0] - r);
+    const dy = Math.abs(q1) - (s[1] - r);
+    const dz = Math.abs(q2) - (s[2] - r);
+    const ex = dx > 0 ? dx : 0;
+    const ey = dy > 0 ? dy : 0;
+    const ez = dz > 0 ? dz : 0;
+    const o = Math.sqrt(ex * ex + ey * ey + ez * ez);
+    return o + Math.min(Math.max(dx, dy, dz), 0) - r;
+  }
+  if (p.shape === 'ell') {
+    const a0 = q0 / s[0];
+    const a1 = q1 / s[1];
+    const a2 = q2 / s[2];
+    const k0 = Math.sqrt(a0 * a0 + a1 * a1 + a2 * a2);
+    const b0 = q0 / (s[0] * s[0]);
+    const b1 = q1 / (s[1] * s[1]);
+    const b2 = q2 / (s[2] * s[2]);
+    const k1 = Math.sqrt(b0 * b0 + b1 * b1 + b2 * b2);
+    return k1 === 0 ? -Math.min(s[0], s[1], s[2]) : (k0 * (k0 - 1)) / k1;
+  }
+  const z = Math.max(-s[1], Math.min(s[1], q2));
+  const qz = q2 - z;
+  return Math.sqrt(q0 * q0 + q1 * q1 + qz * qz) - s[0];
+}
+
 function radius(p: Prim): number {
   if (p.shape === 'cap') return p.size[0] + p.size[1];
   return len(p.size);
@@ -187,6 +224,20 @@ export interface RenderOpts {
   bands?: readonly number[];
   /** Hand-authored pixel decals pinned to the model (world space), stamped after shading. */
   decals?: readonly Decal[];
+  /** Emissive pixel grids (muzzle flashes) stamped after the outline, hidden only behind nearer parts. */
+  overlays?: readonly Overlay[];
+}
+
+/**
+ * A hand-authored emissive grid pinned to a world point and stamped last, over the outline and into the
+ * empty space around the figure (a muzzle flash), except where a nearer part of the model hides it.
+ */
+export interface Overlay {
+  at: V3;
+  grid: Grid;
+  /** Screen offset of the grid's centre from the projected point, in pixels. */
+  dx?: number;
+  dy?: number;
 }
 
 /**
@@ -218,7 +269,8 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
   const boxes = prims.map((p) => {
     const s = project(p.c);
     const r = radius(p) + 0.5;
-    return { x0: s.x - r, x1: s.x + r, y0: s.y - r, y1: s.y + r, d: s.depth, r };
+    // `br` pads the bound radius a little: the ellipsoid distance is an approximation.
+    return { x0: s.x - r, x1: s.x + r, y0: s.y - r, y1: s.y + r, d: s.depth, r, br: r + 0.5 };
   });
   const hits: (Hit | null)[] = new Array(o.w * o.h).fill(null);
   const cand: number[] = [];
@@ -239,24 +291,41 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
       const org = add(mul(CAM_RIGHT, sx), mul(CAM_UP, -sy));
       let t = tmin - 1;
       let hit = -1;
+      let anyCut = false;
+      for (const i of cand) if ((prims[i] as Prim).cut) anyCut = true;
+      const cd0 = CAM_DIR[0];
+      const cd1 = CAM_DIR[1];
+      const cd2 = CAM_DIR[2];
       for (let step = 0; step < 160; step++) {
-        const w = add(org, mul(CAM_DIR, t));
+        const wx = org[0] + cd0 * t;
+        const wy = org[1] + cd1 * t;
+        const wz = org[2] + cd2 * t;
         let best = Infinity;
         let bi = -1;
         for (const i of cand) {
           const pr = prims[i] as Prim;
           if (pr.cut) continue;
-          const d = sd(pr, w);
+          // Bounding-sphere early out: a primitive whose sphere is farther than the best distance so
+          // far cannot be nearer (exact: the result is the same as evaluating every primitive).
+          const e = best + (boxes[i] as (typeof boxes)[number]).br;
+          if (e > 0 && e < Infinity) {
+            const d0 = wx - pr.c[0];
+            const d1 = wy - pr.c[1];
+            const d2 = wz - pr.c[2];
+            if (d0 * d0 + d1 * d1 + d2 * d2 >= e * e) continue;
+          }
+          const d = sdAt(pr, wx, wy, wz);
           if (d < best) {
             best = d;
             bi = i;
           }
         }
         // Cuts carve their volume out of everything (chipped concrete, broken tops).
-        for (const i of cand) {
-          const pr = prims[i] as Prim;
-          if (pr.cut) best = Math.max(best, -sd(pr, w));
-        }
+        if (anyCut)
+          for (const i of cand) {
+            const pr = prims[i] as Prim;
+            if (pr.cut) best = Math.max(best, -sdAt(pr, wx, wy, wz));
+          }
         if (best < 0.02) {
           hit = bi;
           break;
@@ -349,6 +418,24 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
       }
   }
   outline(out, OUTLINE);
+  for (const ov of o.overlays ?? []) {
+    const s = project(ov.at);
+    const { w, h: gh } = gridSize(ov.grid);
+    const tmp = new PixelBuffer(w, gh);
+    stamp(tmp, ov.grid, 0, 0);
+    const x0 = Math.floor(o.ox + s.x * k + (ov.dx ?? 0)) - (w >> 1);
+    const y0 = Math.floor(o.oy + s.y * k + (ov.dy ?? 0)) - (gh >> 1);
+    for (let j = 0; j < gh; j++)
+      for (let i = 0; i < w; i++) {
+        const c = tmp.get(i, j);
+        const x = x0 + i;
+        const y = y0 + j;
+        if (c === TRANSPARENT || x < 0 || y < 0 || x >= o.w || y >= o.h) continue;
+        const h = hits[y * o.w + x];
+        if (h && h.depth < s.depth - 2) continue;
+        out.set(x, y, c);
+      }
+  }
   return out;
 }
 

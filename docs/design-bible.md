@@ -1489,13 +1489,57 @@ A typical Act I colony (the Landfall Base, 4 improvements beyond its ring, one c
 - [ ] Free-to-play with timers, or a premium one-time purchase with no monetization pressure? Free to play. Players can purchase more cryo stock or watch ads to gain more.
 - [ ] Persistent single-player only, or a shared planet with other players' colonies? Persistent single player only
 - [ ] Is the Halo and XCOM influence a tone reference only, or should unit and enemy design stay clearly original? (This draft keeps everything original.) Unit and enemy design as well as campaign story are based on those games
-- [ ] Preferred art style: pixel, low-poly isometric or painterly 2D? Which fits Halo and Xcom styles best? Pixel/low poly isometric? Sci fi theme
+- [x] Preferred art style: pixel, low-poly isometric or painterly 2D? Which fits Halo and Xcom styles best? Pixel/low poly isometric? Sci fi theme. **Settled: 2D pixel art** (see Pixel art direction).
+
+## Pixel art direction
+
+**Decision.** *Ashes of Eden* switches to 2D pixel art. The style test (src/game/pixel, `pixel-lab.html`: a Rifleman, an Aegis Sentinel, Eden battle tiles and a Quarters cutaway) was approved, and its renderer and look are the reference for everything below. This section **supersedes** the 3D-baked and chibi notes under Art direction (Rendering approach, the chibi figure rules, the per-class 3D looks, the sprite-sheet bake). Those notes are kept, marked superseded, as the record of the earlier direction; the parts of them that are about *what* things are (class identities, Aegis shells and teal seams, the colour hierarchy, battlefield presentation, accessibility) still hold, only *how they are drawn* changes.
+
+**Scope.** Pixel art covers battle units, characters, the Eden war table, the title, portraits and icons. Ship rooms stay cutaways, now in pixel art **with a depth effect** (parallax layers, as in src/game/pixel/room.ts). Missions still play XCOM-style on the isometric grid. Soldiers are about 48 px tall in stocky power armour.
+
+**Style rules**
+
+- **Palette discipline.** One master palette (src/game/pixel/palette.ts), index 0 transparent. Colours come in short ramps of 3 to 6 tones per material, darkest first, hue-shifted (cool shadows, warmer lights), never pure black. New colours are appended (indices never move). A unit sheet uses at most ~40 colours (squad) or ~30 (enemies). No gradients, no dithering, no anti-aliasing, no alpha except the cloak shimmer, unit shadows and UI.
+- **Outline.** A 1 px outline in the shared deep blue-black (`OUTLINE`) around every unit and prop silhouette; inside, only *selective* lines: where one part overlaps another, the part behind gets a 1 px seam in its own darkest tone. The cloaked Stalker's outline is its ghost tone.
+- **Light.** Fixed in screen space, from the upper left and toward the viewer, for everything (units, props, rooms). 3 to 5 hard light bands a material; top and left edges of big plates catch a rim tone. Emissives (visors, seams, muzzle flashes) are fixed tones that ignore the light.
+- **Sizes.** Unit cells are 64 x 64 px (feet anchor at 32, 55) for Marines and anything that fits; taller or wider units take bigger cells in multiples of 8 (a Sentinel 64 x 80, a Bulwark 96 x 88, a Breaker 128 x 112). Battle tiles are 64 x 32 diamonds (the battle's own `TILE_W` x `TILE_H`). Rooms are 176 px a cell, 148 px tall (the colony's footprints).
+- **Integer-only scaling, NEAREST filtering.** Everything is painted at 1x and only ever shown at whole-number scales with nearest-neighbour sampling, at whole-pixel positions. No fractional zoom, no rotation, no smoothing.
+- **Readability at 1x.** Each class and each enemy must read at 1x by silhouette first, then weapon, then colour. Faction palettes never overlap: the squad is gunmetal plates with class accents (blue, gold, red, brown, green, orange) and cyan-family visors; the Aegis pearl, violet and teal; the Pale bone white and ash grey over oxblood sinew with a pale chartreuse drain glow.
+- **Original designs only.** As before: inspired by the tradition, a copy of nothing.
+
+**The rig pipeline (sculpt then pixel).** Units and props are not hand-drawn frame by frame. Each is sculpted once as a few dozen solid primitives (rounded boxes, ellipsoids, capsules, subtractive cuts) in model space, posed by parameters (feet, knee bend, weapon hold, lean), and sampled once per pixel centre through the battle's exact 2:1 isometric camera (src/game/pixel/rig.ts). The result is then treated as hand pixel art: quantised to the material's ramp, despeckled, seamed, rim-lit and outlined, and hand-authored pixel decals (pauldron markings, vents, crosses, hex lattices) and emissive overlays (muzzle flashes) are stamped on, only where the surface faces the viewer. So all 8 facings and every pose come from one description with correct handedness (no mirroring), and a new unit is a model plus a pose function. Rendering is deterministic.
+
+**Battle units (P1, done).** `src/game/pixel/atlas.ts` bakes a unit kind into one indexed sheet: 8 screen facings across (the battle's facing index, 0 toward the camera, then clockwise on screen) by 14 pose rows: idle (4 frames), walk (4), aim (1), shoot (2, the first with the muzzle flash), hit (1) and downed or destroyed (2). Every art kind the battle uses maps to a pixel kind (`PIXEL_KIND_OF_ART`); Kel-Vas and the four Pale units have their own. The six classes are kits on one Marine body:
+
+| Class | Plates / accent / visor | Silhouette and kit |
+| --- | --- | --- |
+| Rifleman | gunmetal / UTSC blue / cyan | the style test: faceted helmet with a crest, broad pauldrons, standard pack and antenna, bullpup rifle |
+| Marksman | gunmetal / ranger-brown duster / cyan | brimmed helmet, twin goggles and a respirator canister, open duster to the knees with a bandolier, long scoped rifle |
+| Heavy | gunmetal olive / red / red | bucket helmet with a T-slit, oversized pauldrons, a wider build, ammo pack with a drum feeding a belt-fed gun held at the hip |
+| Engineer | khaki / orange / orange | utility helmet with a band visor, mono lens and headlamp, a jointed tool arm over the shoulder and a docked drone on the pack, pump shotgun |
+| Medic | field white / green / green | smooth dome with a big faceplate, green crosses on shoulders and helmet and a big one on the white medical pack (never red), compact SMG |
+| Scout | charcoal / gold / gold | small tall helmet with a chevron visor, slimmer build and pauldrons, slim pack with a tall whip antenna, chest magazine pouches, suppressed carbine |
+
+The Rifleman's blue pauldrons are the approved style test; the UI's class accent for the Rifleman stays gold (`classAccent`). Rank and squad tints are an index remap at bake time (`rampSwap`).
+
+**Phased rollout**
+
+| Phase | Content | Notes |
+| --- | --- | --- |
+| P1 | Battle units: the six classes, the Field Turret, every Aegis unit (and the cloaked, enraged and crippled looks), Kel-Vas, the four Pale units | Done as a module (src/game/pixel/atlas.ts, units.ts); not yet wired into the battle scene |
+| P2 | Battle tiles, cover props and biomes: every tile type and cover kind, walk-in buildings with roof cutaway, the Ashfall and Glass Flats, night and dusk moods as palette swaps | Extends tiles.ts; ground baked in chunks like today |
+| P3 | Portraits and icons: soldier and officer portraits (helmet on and off), class, rank, ability, item and research icons | Same palette; portraits at 48 or 64 px, icons at 16 and 24 px |
+| P4 | The Eden war table: hex map tiles, settlements, sites, fronts and markers | Pixel hexes on the existing map plan |
+| P5 | The title: pixel key art of the *Ember* over Eden at dusk, with parallax layers | |
+| P6 | Ship rooms as pixel cutaways with depth (parallax back wall, mid set, foreground frame) for every room, and the colonist sprites that live in them | Extends room.ts; colonists on the Marine rig's scale family, civilian kits |
+
+**Integration notes.** The battle camera zoom must snap to integer scales (1x, 2x, 3x by viewport), with NEAREST filtering and sprite positions rounded to whole pixels; the current free zoom and the 3D bake's fractional scales do not apply to pixel art. Baking is ray-marched, so each atlas costs 0.15 to 1.4 s in the browser (about 15 s for all 24 kinds): atlases bake lazily per kind (only the kinds on the map, the squad first), asynchronously behind the loading bar, stay cached across battles, and can be persisted as indexed bytes in the art cache keyed by `PIXEL_ATLAS_VERSION`. Frames carry no shadow: the battle draws each unit's contact shadow (`unitShadow`). The hit flash is a runtime white tint.
 
 ## Art direction, audio and accessibility
 
 *Ashes of Eden* aims for the look and quality bar of **XCOM 2** (the tactical board, chunky readable units, saturated-but-grounded colour, strong sun and shadow) and **Halo: Reach / Infinite** (heavy layered armour, reflective visors, elegant glowing alien technology, cinematic dusk key art). The squad is human and military: plated body armour over fatigues, helmets and headsets, pouches and straps, rifles and machine guns with real-world silhouettes. The colony is built from familiar objects: prefab buildings, trucks, fences, crates, barriers and street lamps. The Aegis's constructs are smooth, pearlescent, digitigrade shells with teal emissive seams and hexagonal energy shields. The the Pale are their opposite: cold, industrial and functional. It must never look generic, procedural or "AI-made": every shape and colour has a design reason. Unit and enemy design is openly inspired by Halo, XCOM and Fallout Shelter, but every character, emblem and screen layout is our own: no exact copies of other games' named characters, armour sets, species, insignia, logos or fonts.
 
-**Rendering approach**
+**Rendering approach** *(superseded by Pixel art direction: kept as the record of the 3D-baked and chibi direction; what each unit and faction is still holds, how it is drawn does not)*
 
 - Cover, props, rooms and maps are detailed 3D models built in code (or later glTF), with physically based materials. They are made from designed 2D profiles that are extruded with multi-segment bevels, high-segment lathes and vertex deformation, and given procedural albedo, roughness and normal maps (panel lines, edge wear, fabric weave). Human gear is matte and worn; energy effects have sheen. (Units are 2D figures: see the next point.)
 - **Characters are 2D; the world is 3D.** The character style is an original fusion of Fallout Shelter's cartoon people and Halo's armoured soldiers: inspired by both, a copy of neither.
@@ -1519,7 +1563,7 @@ A typical Act I colony (the Landfall Base, 4 improvements beyond its ring, one c
 - **Gritty, not shiny.** Nothing human looks new or clean. The *Ember* and its settlements are the last of humanity, fighting with what they brought and what they salvage.
 - Each map has one strong key light (an XCOM-style sun, a sodium floodlight or a burning wreck), a cool fill and a rim light, with soft shadows, ambient occlusion and a shared colour grade so that units and ground sit in one world. The title screen uses cinematic dusk key art.
 - Models are pre-rendered to sprite sheets at the four camera angles (see Technical architecture). Small post effects are baked into the sprites or done cheaply: bloom on emissives, light atmospheric haze, film grain.
-- Pixel art is no longer the fallback; the low-res fallback is the same renders at a lower resolution.
+- *(Superseded: pixel art is now the main style, see Pixel art direction.)* Pixel art is no longer the fallback; the low-res fallback is the same renders at a lower resolution.
 
 **Colour hierarchy (map recedes, actors and UI pop)**
 

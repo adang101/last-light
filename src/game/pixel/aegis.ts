@@ -26,6 +26,7 @@ import {
   rotZ,
   sub,
   type Decal,
+  type Overlay,
   type M3,
   type Prim,
   type Shape,
@@ -42,7 +43,7 @@ let PART = 100;
 const parts: Record<string, number> = {};
 const part = (n: string): number => (parts[n] ??= ++PART);
 
-function p(
+export function p(
   shape: Shape,
   c: V3,
   size: V3,
@@ -54,7 +55,7 @@ function p(
 }
 
 /** An ellipsoid stretched between two points (its local z), with radii rx, ry across. */
-function pod(
+export function pod(
   a: V3,
   b: V3,
   rx: number,
@@ -70,7 +71,7 @@ function pod(
 }
 
 /** A blade-like plate: a thin, sharp-edged box spanning `a` to `b`, `w` wide and `t` thick. */
-function blade(
+export function blade(
   a: V3,
   b: V3,
   w: number,
@@ -89,7 +90,7 @@ function blade(
 }
 
 /** A glowing seam line between two points. */
-function seam(a: V3, b: V3, name: string, tone: number, r = 0.45): Prim {
+export function seam(a: V3, b: V3, name: string, tone: number, r = 0.45): Prim {
   return p('cap', mul(add(a, b), 0.5), [r, len(sub(b, a)) / 2, 0], TEAL, name, {
     rot: alongZ(sub(b, a)),
     glow: tone,
@@ -102,14 +103,34 @@ const G_HEX: Grid = {
   key: { t: TEAL[2] as number },
 };
 
+/** The arc rifle's discharge (emissive overlay). */
+export const ARC_FLASH: Grid = {
+  rows: ['..a..', '.bcb.', 'acdca', '.bcb.', '..a..'],
+  key: { a: TEAL[1] as number, b: TEAL[2] as number, c: TEAL[3] as number, d: TEAL[4] as number },
+};
+
 interface Model {
   prims: Prim[];
   decals: Decal[];
+  overlays?: Overlay[];
 }
 
-function sentinel(frame: number): Model {
-  const bob = frame === 1 || frame === 2 ? Z_PER_PX : 0;
-  const pulse = frame === 2 || frame === 3 ? 3 : 2;
+/** Battle poses of the Sentinel body (P1): idle, a 4-frame walk, the lance raised, and firing. */
+export type SentinelPose = 'idle' | 'walk' | 'aim' | 'shoot';
+
+export function sentinel(frame: number, pose: SentinelPose = 'idle'): Model {
+  const walking = pose === 'walk';
+  const aiming = pose === 'aim' || pose === 'shoot';
+  const bob = walking
+    ? frame % 2 === 0
+      ? Z_PER_PX
+      : 0
+    : aiming
+      ? 0
+      : frame === 1 || frame === 2
+        ? Z_PER_PX
+        : 0;
+  const pulse = pose === 'shoot' && frame === 0 ? 4 : frame === 2 || frame === 3 ? 3 : 2;
   const out: Prim[] = [];
   const decals: Decal[] = [];
   const hi = (v: V3): V3 => [v[0], v[1], v[2] - bob * 0.5];
@@ -119,9 +140,18 @@ function sentinel(frame: number): Model {
   for (const side of [-1, 1] as const) {
     const s = side < 0 ? 'R' : 'L';
     const hip: V3 = [-1, side * 6, 30];
-    const knee: V3 = [5, side * 7, 20];
-    const ankle: V3 = [-3, side * 7.5, 8];
-    const toe: V3 = [7.5, side * 7.5, 1.4];
+    let knee: V3 = [5, side * 7, 20];
+    let ankle: V3 = [-3, side * 7.5, 8];
+    let toe: V3 = [7.5, side * 7.5, 1.4];
+    if (walking || aiming) {
+      // Walk: contact, pass, contact, pass (the passing foot lifts); aim: a braced stagger.
+      const ph = side < 0 ? frame % 4 : (frame + 2) % 4;
+      const dx = walking ? ([5, 0, -5, 0][ph] as number) : side < 0 ? -3 : 3;
+      const lift = walking && ph === 3 ? 3.2 : 0;
+      knee = [5 + dx * 0.5 + lift * 0.4, side * 7, 20 + lift * 0.5];
+      ankle = [-3 + dx, side * 7.5, 8 + lift];
+      toe = [7.5 + dx, side * 7.5, 1.4 + lift];
+    }
     out.push(
       blade(hip, knee, 4, 4.8, PEARL, `thigh${s}`, [1, 0, 0]),
       seam(add(hip, [2.6, 0, -2]), add(knee, [2.4, 0, 1.5]), `thighseam${s}`, pulse, 0.4),
@@ -201,8 +231,8 @@ function sentinel(frame: number): Model {
   // Arms: slender violet upper arms; the right forearm is a lance emitter, the left carries the
   // shield gauntlet (a broad diamond plate with a teal rim and a hex lattice).
   const shR = hi([-1, -10.5, 47]);
-  const elR = hi([3, -12, 37]);
-  const handR = hi([11, -10, 33]);
+  const elR = aiming ? hi([5, -13, 41]) : hi([3, -12, 37]);
+  const handR = aiming ? hi([15, -9, 44]) : hi([11, -10, 33]);
   out.push(
     pod(shR, elR, 2, 2, VIOLET, 'upperR'),
     blade(elR, handR, 2.4, 2.8, PEARL, 'foreR', [0, 0, 1]),
@@ -211,8 +241,8 @@ function sentinel(frame: number): Model {
     }),
   );
   const shL = hi([-1, 10.5, 47]);
-  const elL = hi([2, 13, 37]);
-  const handL = hi([9, 11, 35]);
+  const elL = aiming ? hi([5, 13, 39]) : hi([2, 13, 37]);
+  const handL = aiming ? hi([12, 9, 39]) : hi([9, 11, 35]);
   out.push(
     pod(shL, elL, 2, 2, VIOLET, 'upperL'),
     blade(elL, handL, 2.4, 2.6, PEARL, 'foreL', [0, 0, 1]),
@@ -236,6 +266,12 @@ function sentinel(frame: number): Model {
     n: mv(shieldRot, [0, -1, 0]),
     grid: G_HEX,
   });
+  if (pose === 'shoot' && frame === 0)
+    return {
+      prims: out,
+      decals,
+      overlays: [{ at: add(handR, mul(sub(handR, elR), 0.45)), grid: ARC_FLASH }],
+    };
   return { prims: out, decals };
 }
 

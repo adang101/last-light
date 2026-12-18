@@ -84,6 +84,49 @@ export const STAR = ramp('#4a5577', '#9aa6c8', '#e8ecff');
 /** Skin for the crew in the cutaway. */
 export const SKIN = ramp('#3d2418', '#6b4330', '#9a6a4c', '#c49372');
 
+// --- P1: the class kits (appended so earlier indices never move) -----------------------------------
+// Each class keeps the Marine's suit, pouches and rifle steel and swaps its plate and accent ramps, so the
+// squad reads as one corps and each class by its colour as well as its silhouette (bible: class palettes).
+/** Scout plates: drop-trooper charcoal, warm-neutral. */
+export const CHARCOAL = ramp('#121214', '#1f2024', '#2f3036', '#44454c', '#62636b', '#8a8b92');
+/** Scout accent: worn gold (the Rifleman's UI accent). */
+export const GOLD = ramp('#3a2a0c', '#6e5114', '#a97f1f', '#dcb03a', '#f6dc86');
+/** Heavy plates: gunmetal olive. */
+export const OLIVE_PLATE = ramp('#14160f', '#23271a', '#363c27', '#4e5638', '#6c7650', '#97a073');
+/** Heavy accent: signal red. */
+export const RED = ramp('#2c0a0c', '#5e1418', '#9a2222', '#d23a2c', '#ff7a5c');
+/** Marksman duster: ranger brown leather. */
+export const DUSTER = ramp('#1c120c', '#311f14', '#4a301d', '#67452a', '#8a6038');
+/** Medic plates: field white, cool shadows. */
+export const IVORY = ramp('#2a2c34', '#4a4e5a', '#7a7f8a', '#a9adb4', '#d4d6d6', '#f2f1ea');
+/** Medic accent: med green (never a red cross). */
+export const GREEN = ramp('#0b2414', '#13482a', '#1f7a43', '#34b062', '#7fe59c');
+/** Engineer plates: khaki. */
+export const KHAKI = ramp('#1f1a10', '#3a311d', '#5a4c2c', '#7c6a40', '#a08b58', '#c6b37e');
+/** Engineer accent: work orange. */
+export const ORANGE = ramp('#341406', '#6c2a0a', '#ab4812', '#e8701f', '#ffb066');
+/** Muzzle flash and tracer heat: warm white to orange (emissive only). */
+export const FLASH = ramp('#a8481a', '#f08a2a', '#ffd25a', '#fff6d0');
+
+// --- P1: Aegis states ------------------------------------------------------------------------------
+/** An enraged Bulwark's seams run hot. */
+export const EMBER = ramp('#3a0c08', '#8a2410', '#e0561e', '#ffa040', '#ffe2a0');
+/** A cloaked Stalker: a translucent shimmer (alpha in the palette, so the board shows through). */
+export const GHOST = ramp('#0a2a2a66', '#1f6e6a55', '#58c8b844', '#b8fff066');
+
+// --- P1: the Pale -----------------------------------------------------------------------------------
+// Cold, industrial and organic: bone-white carapace over a grey, a dried-blood sinew under it, and a pale
+// chartreuse "drain" glow, so they share no hue with the Marines' blue-cyan or the Aegis's violet-teal.
+/** Carapace: ash grey to cold bone white. */
+export const BONE = ramp('#1d1c1e', '#343236', '#55525a', '#7f7c82', '#b4b0b2', '#e6e3dc');
+/** Sinew and inner flesh: desiccated oxblood. */
+export const SINEW = ramp('#1a0c10', '#2e141a', '#4a2026', '#6c3236', '#8e4c4a');
+/** Drain glow: sickly pale chartreuse. */
+export const BILE = ramp('#2c3410', '#56661c', '#9cb436', '#d4ec7a', '#f6ffd8');
+
+/** Unit contact shadow: the outline colour at half opacity (drawn under a unit, over the ground). */
+export const SHADOW = ramp('#0b0d1680')[0] as number;
+
 /** Every colour of the test, as CSS hex (index 0 is transparent). */
 export const PALETTE: readonly string[] = COLOURS;
 

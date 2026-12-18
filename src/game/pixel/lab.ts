@@ -143,3 +143,7 @@ if (only === 'one') {
   if (!only || only === 'room') room();
   if (!only || only === 'palette') palette();
 }
+
+// P1 battle-unit sections live in labUnits.ts (loaded only when asked for: they bake whole atlases).
+if (only && ['roster', 'unit', 'classes', 'enemies', 'mock', 'timing'].includes(only))
+  void import('./labUnits').then((m) => m.runUnitLab(only, q, out));
