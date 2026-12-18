@@ -65,7 +65,10 @@ export interface InitOptions {
   /** The map's art-only walk-in building footprints (`MapDef.buildings`). */
   buildings?: readonly BuildingDef[];
   dims: GridDims;
+  /** Unit kinds on the map: they size the shield bubbles (and are baked as 3D figures unless `units` is false). */
   kinds: ArtKind[];
+  /** False when the units are drawn by something else (the pixel atlases): no figure bake. Default true. */
+  units?: boolean;
   dpr: number;
   /** Tile the squad starts near: chunks around it bake first. */
   focus?: { x: number; y: number };
@@ -330,8 +333,9 @@ export class Provider3D implements ArtProvider {
     const progress = new Progress(opts.onProgress);
 
     // 1. Look in the cache for everything first (parallel).
+    const unitKinds = opts.units === false ? [] : kinds;
     const unitKeys = new Map(
-      kinds.map((k) => [k, artKey({ map: opts.mapId, dpr: opts.dpr, what: `unit2d12:${k}` })]),
+      unitKinds.map((k) => [k, artKey({ map: opts.mapId, dpr: opts.dpr, what: `unit2d12:${k}` })]),
     );
     const sizes: ShieldSize[] = [...new Set(kinds.map(shieldSize))];
     const shieldKeys = new Map(
@@ -353,13 +357,13 @@ export class Provider3D implements ArtProvider {
       }),
     );
     const [unitHits, shieldHits, objHits] = await Promise.all([
-      Promise.all(kinds.map((k) => cacheGet(unitKeys.get(k) as string))),
+      Promise.all(unitKinds.map((k) => cacheGet(unitKeys.get(k) as string))),
       Promise.all(sizes.map((s) => cacheGet(shieldKeys.get(s) as string))),
       Promise.all(objKeys.map((k) => cacheGet(k))),
     ]);
 
     const todoFrames =
-      kinds.filter((_, i) => !unitHits[i]).length * FRAMES_PER_KIND +
+      unitKinds.filter((_, i) => !unitHits[i]).length * FRAMES_PER_KIND +
       sizes.filter((_, i) => !shieldHits[i]).length +
       Math.min(BOOT_CHUNKS, planChunks(opts.dims.w, opts.dims.h).length) +
       objHits.filter((h) => !h).length;
@@ -374,9 +378,9 @@ export class Provider3D implements ArtProvider {
       tp = n;
     };
     // 2. Units.
-    for (let i = 0; i < kinds.length; i++) {
+    for (let i = 0; i < unitKinds.length; i++) {
       if (opts.cancelled?.()) throw new Error('3D bake cancelled');
-      const kind = kinds[i] as ArtKind;
+      const kind = unitKinds[i] as ArtKind;
       let atlas = unitHits[i] ?? null;
       if (atlas) this.report.fromCache++;
       else {

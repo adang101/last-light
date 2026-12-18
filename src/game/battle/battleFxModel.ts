@@ -9,6 +9,7 @@ import { canSeeFrom } from '../../shared/battle/combat';
 import { artKindOfUnit } from '../art/unitArt';
 import type { ArtKind } from '../art/unitArt';
 import { ABILITY_AURA } from './fxArt';
+import { pixelKindOfUnit, type PixelUnitKind } from '../pixel/atlas';
 import type { AuraId, DecalId, StatusId } from './fxArt';
 
 /** The art kind a unit wears now: a Stalker's cloak until a Scan reveals it, a Bulwark's rage, a Breaker's broken legs. */
@@ -16,6 +17,19 @@ export function unitArtKind(
   u: Pick<BattleUnit, 'defId' | 'team' | 'cloaked' | 'enraged' | 'legsDown' | 'revealed'>,
 ): ArtKind {
   return artKindOfUnit({
+    defId: u.defId,
+    team: u.team,
+    cloaked: u.cloaked === true && u.revealed !== true,
+    enraged: u.enraged === true,
+    legsDown: u.legsDown === true,
+  });
+}
+
+/** The pixel kind a unit wears now (same state looks as `unitArtKind`; Kel-Vas and the Pale have their own). */
+export function unitPixelKind(
+  u: Pick<BattleUnit, 'defId' | 'team' | 'cloaked' | 'enraged' | 'legsDown' | 'revealed'>,
+): PixelUnitKind {
+  return pixelKindOfUnit({
     defId: u.defId,
     team: u.team,
     cloaked: u.cloaked === true && u.revealed !== true,

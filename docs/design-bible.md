@@ -1526,14 +1526,14 @@ The Rifleman's blue pauldrons are the approved style test; the UI's class accent
 
 | Phase | Content | Notes |
 | --- | --- | --- |
-| P1 | Battle units: the six classes, the Field Turret, every Aegis unit (and the cloaked, enraged and crippled looks), Kel-Vas, the four Pale units | Done as a module (src/game/pixel/atlas.ts, units.ts); not yet wired into the battle scene |
+| P1 | Battle units: the six classes, the Field Turret, every Aegis unit (and the cloaked, enraged and crippled looks), Kel-Vas, the four Pale units | Done, and wired into the battle: atlases are prebuilt files (`npm run build:pixel` -> public/pixel/units/), loaded per kind by src/game/battle/pixelUnits.ts and drawn by UnitSprite |
 | P2 | Battle tiles, cover props and biomes: every tile type and cover kind, walk-in buildings with roof cutaway, the Ashfall and Glass Flats, night and dusk moods as palette swaps | Extends tiles.ts; ground baked in chunks like today |
 | P3 | Portraits and icons: soldier and officer portraits (helmet on and off), class, rank, ability, item and research icons | Same palette; portraits at 48 or 64 px, icons at 16 and 24 px |
 | P4 | The Eden war table: hex map tiles, settlements, sites, fronts and markers | Pixel hexes on the existing map plan |
 | P5 | The title: pixel key art of the *Ember* over Eden at dusk, with parallax layers | |
 | P6 | Ship rooms as pixel cutaways with depth (parallax back wall, mid set, foreground frame) for every room, and the colonist sprites that live in them | Extends room.ts; colonists on the Marine rig's scale family, civilian kits |
 
-**Integration notes.** The battle camera zoom must snap to integer scales (1x, 2x, 3x by viewport), with NEAREST filtering and sprite positions rounded to whole pixels; the current free zoom and the 3D bake's fractional scales do not apply to pixel art. Baking is ray-marched, so each atlas costs 0.15 to 1.4 s in the browser (about 15 s for all 24 kinds): atlases bake lazily per kind (only the kinds on the map, the squad first), asynchronously behind the loading bar, stay cached across battles, and can be persisted as indexed bytes in the art cache keyed by `PIXEL_ATLAS_VERSION`. Frames carry no shadow: the battle draws each unit's contact shadow (`unitShadow`). The hit flash is a runtime white tint.
+**Integration notes.** *(Done in P1: zoom levels are 1x, 2x and 3x canvas pixels per art pixel, 2x the phone default; the atlases are baked at build time, not in the browser, and a missing or out-of-date file falls back to a lazy browser bake.)* The battle camera zoom must snap to integer scales (1x, 2x, 3x by viewport), with NEAREST filtering and sprite positions rounded to whole pixels; the current free zoom and the 3D bake's fractional scales do not apply to pixel art. Baking is ray-marched, so each atlas costs 0.15 to 1.4 s in the browser (about 15 s for all 24 kinds): atlases bake lazily per kind (only the kinds on the map, the squad first), asynchronously behind the loading bar, stay cached across battles, and can be persisted as indexed bytes in the art cache keyed by `PIXEL_ATLAS_VERSION`. Frames carry no shadow: the battle draws each unit's contact shadow (`unitShadow`). The hit flash is a runtime white tint.
 
 ## Art direction, audio and accessibility
 

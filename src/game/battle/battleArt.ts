@@ -14,9 +14,11 @@ import {
 import { Art2D, getArt, setArt } from '../art/provider';
 import { biomeMapId, getArtBiome, resolveArtBiome, setArtBiome } from '../art/biome';
 import { getLightMood, moodMapId, setLightMood } from '../art/lightMood';
-import { generateSheets } from '../art/textures';
+import { generateFx } from '../art/textures';
 import { artKindFor, withVariants, type ArtKind } from '../art/unitArt';
+import { pixelKindFor, withPixelVariants, type PixelUnitKind } from '../pixel/atlas';
 import { DPR } from '../ui/display';
+import { ensurePixelKinds } from './pixelUnits';
 
 /** Longest the bake may take before the 2D art is used instead. */
 const BAKE_TIMEOUT_MS = 90_000;
@@ -35,6 +37,24 @@ export function battleKinds(
   for (const pod of map.pods) for (const u of pod.units) kinds.add(artKindFor(u.defId, 'enemy'));
   // a Stalker's cloak, an enraged Bulwark and a crippled Breaker are their own atlases: bake them with the unit
   return withVariants(kinds);
+}
+
+/**
+ * Pixel unit kinds a battle needs: the squad's classes, every enemy on the map (and the state looks that go with
+ * them), plus the Field Turret and the Motes Kel-Vas calls. Only these atlases are fetched.
+ */
+export function pixelBattleKinds(
+  map: MapDef,
+  squadClasses: readonly string[] = DEFAULT_SQUAD.map((m) => m.classId),
+): PixelUnitKind[] {
+  const kinds = new Set<PixelUnitKind>(['turret']);
+  for (const c of squadClasses) kinds.add(pixelKindFor(c, 'player'));
+  for (const pod of map.pods)
+    for (const u of pod.units) {
+      kinds.add(pixelKindFor(u.defId, 'enemy'));
+      if (u.defId === 'kel_vas') kinds.add('mote');
+    }
+  return withPixelVariants(kinds);
 }
 
 /** Mean of the squad's spawn tiles: the 3D bake renders the ground chunks around it first. */
@@ -60,15 +80,21 @@ export async function prepareBattleArt(o: PrepareOptions): Promise<boolean> {
   const { scene, map } = o;
   setLightMood(resolveMood(map, search));
   setArtBiome(resolveArtBiome(map, search));
+  // The unit sprites are pixel atlases (prebuilt files), independent of the board art and fetched in parallel.
+  const units = ensurePixelKinds(scene, pixelBattleKinds(map, o.squadClasses));
   // The art for this very map is in use already (the battle was left and resumed): nothing to bake again.
-  if (isBattleArtReady(map)) return getArt().mode === '3d';
+  if (isBattleArtReady(map)) {
+    await units;
+    return getArt().mode === '3d';
+  }
   const want3d = new URLSearchParams(search).get('art') !== '2d';
   const ok = want3d ? await bake3d(scene.game, o) : false;
   if (!ok) {
-    generateSheets(scene);
+    generateFx(scene);
     setArt(new Art2D());
     scene.registry.set(BAKE_KEY, null);
   }
+  await units;
   readyMapId = map.id;
   return ok;
 }
@@ -103,6 +129,7 @@ async function bake3d(game: Phaser.Game, o: PrepareOptions): Promise<boolean> {
       ...(map.buildings ? { buildings: map.buildings } : {}),
       dims: { w: grid.width, h: grid.height },
       kinds: battleKinds(map, o.squadClasses),
+      units: false,
       focus: spawnCentre(map.soldierSpawns),
       dpr: DPR,
       viewport: { w: window.innerWidth, h: window.innerHeight },

@@ -12,7 +12,7 @@ import {
 } from '../../shared/battle';
 import type { SpeedMode } from './BattleHud';
 import type { AbilityFx } from './AbilityFx';
-import { cuesFor, statusIds, unitArtKind } from './battleFxModel';
+import { cuesFor, statusIds, unitArtKind, unitPixelKind } from './battleFxModel';
 import { IsoRenderer, standHeight } from './IsoRenderer';
 import type { UnitSprite } from './UnitSprite';
 
@@ -100,7 +100,7 @@ export class EventPlayer {
     const s = this.sprite(id);
     const u = getUnit(after, id);
     if (!s || !u) return;
-    s.setLook(unitArtKind(u));
+    s.setLook(unitArtKind(u), unitPixelKind(u));
     s.setStatuses(statusIds(u));
   }
 
@@ -135,7 +135,7 @@ export class EventPlayer {
     force = false,
   ): Promise<void> {
     const r = this.renderer;
-    if (r.zoomLevel === 1 || (!force && r.isInView(target, 110))) return;
+    if (r.wholeBoard || (!force && r.isInView(target, 110))) return;
     const prev = r.getView();
     await this.tween(
       {
@@ -231,7 +231,7 @@ export class EventPlayer {
         if (shown.length) {
           const prev = r.getView();
           const target = first ? { x: first.x, y: first.y - 20 } : null;
-          const pan = !!target && r.zoomLevel !== 1 && !r.isInView(target, 110);
+          const pan = !!target && !r.wholeBoard && !r.isInView(target, 110);
           if (pan && target) await this.panIntoView(target, 350);
           this.flashPod(shown);
           await this.wait(pan ? 600 : 700);
@@ -539,6 +539,7 @@ export class EventPlayer {
       300,
     );
 
+    tg.playHit();
     if (!this.hooks.reduceMotion() && this.dur(1) > 0) {
       this.scene.tweens.add({
         targets: tg,

@@ -2,10 +2,13 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { BattleUnit } from '../../shared/battle';
 import type { ArtKind } from '../art/unitArt';
-import { hasOwnCloakArt, statusIds, unitArtKind } from './battleFxModel';
+import { hasOwnCloakArt, statusIds, unitArtKind, unitPixelKind } from './battleFxModel';
 import { fxKeys } from './fxArt';
 import type { StatusId } from './fxArt';
-import { getArt, type Pose, type UnitArt, type ShieldArt } from '../art/provider';
+import { facingIndex, getArt, type ShieldArt } from '../art/provider';
+import { frameName, type PixelUnitKind } from '../pixel/atlas';
+import { MOVE_HOLD_MS, idlePhase, isHitFlash, selectPose, type PoseInput } from './pixelPose';
+import { ensurePixelNow, pixelUnitArt, type PixelUnitArt } from './pixelUnits';
 import { DPR } from '../ui/display';
 import { FONT_MONO, PALETTE } from '../ui/theme';
 import { depthOf, gridToScreen, type GridDims, type Rotation } from './iso';
@@ -25,60 +28,12 @@ export const UNIT_COLORS = {
   stripShield: PALETTE.shieldPale,
 } as const;
 
-/** Height of the head above the feet in px at 1x, per art kind (bars and hit tests sit above it). A tile is 64 px wide, so a soldier (~0.95 tile) is ~38 px and a Warden (~1.2 tiles) ~47 px. */
-const HEAD_TOP: Record<ArtKind, number> = {
-  rifleman: 38,
-  marksman: 38,
-  heavy: 39,
-  medic: 37,
-  engineer: 38,
-  scout: 37,
-  mote: 23,
-  skitter: 20,
-  warden: 47,
-  kel_vas: 60,
-  sentry: 45,
-  stalker: 37,
-  stalker_cloak: 37,
-  colossus: 50,
-  colossus_enraged: 50,
-  walker: 60,
-  walker_crippled: 30,
-  skiff: 54,
-  hierarch: 56,
-  turret: 19,
-};
-
 /** Strip height and caps in px at 1x. The strip is at most about 0.8 of a tile wide. */
 /** Added to a unit's depth so its overlay sorts above every unit and block. */
 const OVERLAY_DEPTH = 9500;
 const STRIP_H = 5;
 const CAP_W = 5;
 const STRIP_MAX_HP_W = 38;
-
-/** Chest height used for tracers and floating numbers. */
-const CHEST: Record<ArtKind, number> = {
-  rifleman: 20,
-  marksman: 20,
-  heavy: 19,
-  medic: 20,
-  engineer: 20,
-  scout: 20,
-  mote: 15,
-  skitter: 9,
-  warden: 23,
-  kel_vas: 31,
-  sentry: 25,
-  stalker: 22,
-  stalker_cloak: 22,
-  colossus: 28,
-  colossus_enraged: 28,
-  walker: 36,
-  walker_crippled: 16,
-  skiff: 34,
-  hierarch: 30,
-  turret: 13,
-};
 
 /**
  * One unit on the board, drawn as a pre-rendered sprite (four screen facings) with a soft shadow, an
@@ -90,8 +45,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   readonly unitId: string;
   readonly team: BattleUnit['team'];
   readonly defId: string;
-  /** The art kind now worn: it changes with a Stalker's cloak, a Bulwark's rage and a Breaker's legs (`setLook`). */
+  /** The art kind now worn (sizes the shield bubble): it changes with a Stalker's cloak, a Bulwark's rage and a Breaker's legs (`setLook`). */
   kind: ArtKind;
+  /** The pixel kind drawn now (same state looks). */
+  pixelKind: PixelUnitKind;
   /** Continuous grid position (tweened while moving) and height in levels. */
   gx: number;
   gy: number;
@@ -111,10 +68,17 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   /** Shimmer on shield bubbles and Vael glow. Turned off by reduce motion. */
   animate = true;
   private frame = '';
-  private art: UnitArt;
+  private art: PixelUnitArt;
   private shieldArt: ShieldArt | null;
   /** Set by the event player while the unit fires (overwatch also holds the aim pose). */
   aiming = false;
+  private wasAiming = false;
+  private shotAt: number | null = null;
+  private hitAt: number | null = null;
+  private lastGx = 0;
+  private lastGy = 0;
+  private movedAt = -1e9;
+  private readonly phaseMs: number;
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly figure: Phaser.GameObjects.Image;
   private bubble: Phaser.GameObjects.Image;
@@ -142,6 +106,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.team = unit.team;
     this.defId = unit.defId;
     this.kind = unitArtKind(unit);
+    this.pixelKind = unitPixelKind(unit);
+    this.phaseMs = idlePhase(unit.id);
     this.gx = unit.pos.x + 0.5;
     this.gy = unit.pos.y + 0.5;
     this.hp = unit.hp;
@@ -154,14 +120,12 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.facing = unit.team === 'player' ? { x: 0, y: -1 } : { x: 0, y: 1 };
 
     const provider = getArt();
-    this.art = provider.unitArt(this.kind);
+    this.art = this.loadArt(this.pixelKind);
     this.shieldArt = provider.shieldArt(this.kind);
-    this.shadow = scene.add
-      .image(0, 0, 'fx_shadow')
-      .setScale(this.kind === 'warden' ? 0.62 : 0.5)
-      .setVisible(!this.art.baked); // 3D frames carry their own cast and contact shadow
+    this.shadow = scene.add.image(0, 0, this.art.key, 'shadow').setOrigin(0, 0);
+    this.placeShadow();
     this.figure = scene.add
-      .image(0, 0, this.art.key, this.art.frame('idle', this.facing.x, this.facing.y, 0))
+      .image(0, 0, this.art.key, this.frameNow(0))
       .setOrigin(this.art.originX, this.art.originY)
       .setScale(this.art.scale);
     this.bubble = this.shieldArt
@@ -172,12 +136,12 @@ export class UnitSprite extends Phaser.GameObjects.Container {
           .setBlendMode(Phaser.BlendModes.ADD)
           .setVisible(false)
       : scene.add
-          .image(0, -CHEST[this.kind] + 2, 'fx_bubble')
+          .image(0, -this.chestPx + 2, 'fx_bubble')
           .setScale((this.kind === 'warden' ? 58 : this.kind === 'skitter' ? 40 : 46) / 192)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setVisible(false);
     this.glow = scene.add
-      .image(0, -CHEST[this.kind], 'fx_glow')
+      .image(0, -this.chestPx, 'fx_glow')
       .setBlendMode(Phaser.BlendModes.ADD)
       .setTint(unit.team === 'enemy' ? PALETTE.vaelTeal : PALETTE.amber)
       .setScale(0.34)
@@ -213,12 +177,12 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   /** Top of the head in px above the feet (for hit tests). */
   get headTop(): number {
-    return HEAD_TOP[this.kind];
+    return this.headTopPx;
   }
 
   /** Copy mutable fields from engine state (used on sync after an animation). */
   syncFrom(u: BattleUnit, buffs: readonly StatusId[] = []): void {
-    this.setLook(unitArtKind(u));
+    this.setLook(unitArtKind(u), unitPixelKind(u));
     this.setStatuses(statusIds(u, new Map([[u.id, [...buffs]]])));
     this.hp = u.hp;
     this.maxHp = u.maxHp;
@@ -243,7 +207,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   /** Position and depth from the current grid position and camera rotation. */
   place(rot: Rotation, dims: GridDims): void {
     const p = gridToScreen(this.gx, this.gy, this.gz, rot, dims);
-    this.setPosition(p.x + this.fxX, p.y);
+    // Whole world px = whole screen px at the integer zooms, so the pixels never shimmer.
+    this.setPosition(Math.round(p.x + this.fxX), Math.round(p.y));
     // Slightly above blocks on the same tile so a unit never hides behind its own tile's object.
     this.setDepth(depthOf(this.gx, this.gy, rot, dims) + 0.02);
     this.overlay
@@ -255,34 +220,91 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   }
 
   /** Current pose: downed units lie down, units that are shooting or on overwatch hold their weapon up. */
-  get pose(): Pose {
-    if (this.status === 'downed') return 'downed';
-    return this.aiming || this.overwatch ? 'aim' : 'idle';
+  get pose(): string {
+    return selectPose(this.poseInput(this.scene.time.now)).pose;
+  }
+
+  /** The art for a pixel kind; one that was never prepared (a unit joining mid-battle) is baked on the spot. */
+  private loadArt(kind: PixelUnitKind): PixelUnitArt {
+    ensurePixelNow(this.scene, kind);
+    return pixelUnitArt(kind);
+  }
+
+  private placeShadow(): void {
+    const f = this.art.file;
+    const [, , w, h] = f.frames.shadow as [number, number, number, number];
+    this.shadow.setOrigin(f.shadowAnchor.x / w, f.shadowAnchor.y / h);
+  }
+
+  /** Head top above the feet in px (bars and hit tests sit above it), from the atlas. */
+  private get headTopPx(): number {
+    return this.art.file.headTop;
+  }
+
+  private get chestPx(): number {
+    return this.art.file.chest;
+  }
+
+  /** The unit was hit: show the hit frame and a white flash (the event player calls this). */
+  playHit(): void {
+    this.hitAt = this.scene.time.now;
+  }
+
+  private poseInput(now: number): PoseInput {
+    return {
+      status: this.status,
+      aiming: this.aiming,
+      overwatch: this.overwatch,
+      moving: now - this.movedAt < MOVE_HOLD_MS,
+      shotAgeMs: this.shotAt === null ? null : now - this.shotAt,
+      hitAgeMs: this.hitAt === null ? null : now - this.hitAt,
+      timeMs: now,
+      phaseMs: this.phaseMs,
+      animate: this.animate,
+    };
+  }
+
+  private frameNow(now: number): string {
+    const p = selectPose(this.poseInput(now));
+    return frameName(p.pose, facingIndex(this.facing.x, this.facing.y, this.lastRot), p.frame);
   }
 
   private updateFrame(): void {
-    const f = this.art.frame(this.pose, this.facing.x, this.facing.y, this.lastRot);
+    const now = this.scene.time.now;
+    if (this.aiming && !this.wasAiming) this.shotAt = now;
+    this.wasAiming = this.aiming;
+    if (Math.abs(this.gx - this.lastGx) + Math.abs(this.gy - this.lastGy) > 1e-4) {
+      this.movedAt = now;
+      this.lastGx = this.gx;
+      this.lastGy = this.gy;
+    }
+    const f = this.frameNow(now);
     if (f !== this.frame) {
       this.frame = f;
       this.figure.setFrame(f);
     }
+    if (isHitFlash(this.hitAt === null ? null : now - this.hitAt))
+      this.figure.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    else if (this.cloaked)
+      this.figure.setTint(PALETTE.vaelTeal).setTintMode(Phaser.TintModes.MULTIPLY);
+    else this.figure.clearTint();
   }
 
   /** Screen point of the unit's chest, in container-local px (for tracers and floating text). */
   get chestY(): number {
-    return -CHEST[this.kind];
+    return -this.chestPx;
   }
 
   tick(timeMs: number, reduceMotion: boolean): void {
     const anim = this.animate && !reduceMotion;
     if (this.bob && anim) {
       const b = Math.sin(timeMs / 300 + this.gx * 3) * 2.2;
-      this.figure.y = b;
-      this.glow.y = -CHEST[this.kind] + b;
+      this.figure.y = Math.round(b);
+      this.glow.y = -this.chestPx + b;
       if (this.shieldArt) this.bubble.y = b;
     } else {
       this.figure.y = 0;
-      this.glow.y = -CHEST[this.kind];
+      this.glow.y = -this.chestPx;
     }
     if (this.bubble.visible) {
       if (anim) {
@@ -308,19 +330,21 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.redraw();
   }
 
-  /** Wear another art kind (a Stalker's cloak on or off, an enraged Bulwark, a Breaker with its legs gone). */
-  setLook(kind: ArtKind): void {
-    if (kind === this.kind) return;
-    this.kind = kind;
+  /** Wear another look (a Stalker's cloak on or off, an enraged Bulwark, a Breaker with its legs gone). */
+  setLook(kind: ArtKind, pixelKind: PixelUnitKind): void {
+    if (kind === this.kind && pixelKind === this.pixelKind) return;
     const provider = getArt();
-    this.art = provider.unitArt(kind);
     const shield = provider.shieldArt(kind);
+    this.kind = kind;
+    this.pixelKind = pixelKind;
+    this.art = this.loadArt(pixelKind);
     this.frame = '';
     this.figure
-      .setTexture(this.art.key, this.art.frame('idle', this.facing.x, this.facing.y, this.lastRot))
+      .setTexture(this.art.key, this.frameNow(this.scene.time.now))
       .setOrigin(this.art.originX, this.art.originY)
       .setScale(this.art.scale);
-    this.shadow.setVisible(!this.art.baked);
+    this.shadow.setTexture(this.art.key, 'shadow');
+    this.placeShadow();
     if (shield && this.shieldArt) {
       this.bubble
         .setTexture(shield.key)
@@ -348,7 +372,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const k = this.overlayK;
     const size = 18 * k;
     const step = 15 * k;
-    const y = -(HEAD_TOP[this.kind] + 8) - this.overlayDy - 4 * k - size / 2;
+    const y = -(this.headTopPx + 8) - this.overlayDy - 4 * k - size / 2;
     const x0 = (-(show.length - 1) * step) / 2;
     show.forEach((id, i) => {
       const key = fxKeys.status(id);
@@ -374,17 +398,9 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   redraw(): void {
     const downed = this.status === 'downed';
-    if (this.art.baked) {
-      this.figure.setAngle(0).setAlpha(downed ? 0.92 : 1);
-      this.figure.x = 0;
-      this.updateFrame();
-    } else {
-      this.figure.setAngle(downed ? 84 : 0).setAlpha(downed ? 0.88 : 1);
-      // A downed body lies on its side: centre it on the tile marker instead of pivoting about the feet.
-      this.figure.x = downed ? -HEAD_TOP[this.kind] * 0.45 : 0;
-    }
-    if (this.cloaked) this.figure.setAlpha(0.55).setTint(PALETTE.vaelTeal);
-    else this.figure.clearTint();
+    this.figure.setAngle(0).setAlpha(this.cloaked ? 0.55 : 1);
+    this.figure.x = 0;
+    this.updateFrame();
     this.glow.setVisible(this.team === 'enemy' && this.status === 'active');
     this.bubble.setVisible(this.maxShield > 0 && this.shield > 0 && this.status === 'active');
     this.drawStatus();
@@ -415,7 +431,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     dy: number,
   ): { l: number; r: number; t: number; b: number } {
     const m = this.stripMetrics();
-    const y = -(HEAD_TOP[this.kind] + 8) * 1 - dy + this.y;
+    const y = -(this.headTopPx + 8) * 1 - dy + this.y;
     const half = (m.total * k) / 2;
     const left = this.x - half - (labelled ? 9 * k : 0);
     const right = this.x + half + this.statusIcons() * 9 * k;
@@ -449,7 +465,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const k = this.overlayK;
     const m = this.stripMetrics();
     const h = STRIP_H * k;
-    const y = -(HEAD_TOP[this.kind] + 8) - this.overlayDy;
+    const y = -(this.headTopPx + 8) - this.overlayDy;
     const x0 = (-m.total * k) / 2;
     const side = this.team === 'player' ? UNIT_COLORS.stripSquad : UNIT_COLORS.stripVael;
     const lostCol = 0x1b2530;

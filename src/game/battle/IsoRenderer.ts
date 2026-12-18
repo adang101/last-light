@@ -29,7 +29,7 @@ import { FONT_DISPLAY, PALETTE } from '../ui/theme';
 import {
   boardBounds,
   depthOf,
-  fitScale,
+  zoomScale,
   gridToScreen,
   pickTile,
   screenToGrid,
@@ -105,9 +105,8 @@ export interface PoiMarker {
 }
 
 export type ZoomLevel = 1 | 2 | 3;
-/** Zoom multipliers over the fit-to-board scale are derived per board size (see zoomScale). */
-const ZOOM_TILE_PX: Record<2 | 3, number> = { 2: 74, 3: 100 };
-// Standard: a soldier (~62 world px tall) is ~72 CSS px on screen; Close: ~97 px.
+// Zoom is integer only: pixel art is shown at 1x, 2x or 3x its native size (canvas pixels per art pixel,
+// see zoomScale in iso.ts). On a DPR 2 phone that is a 32, 64 or 96 CSS px tile.
 
 const DEPTH_GROUND = -1000;
 const DEPTH_FOG = -900;
@@ -136,7 +135,7 @@ export class IsoRenderer {
   readonly sprites = new Map<string, UnitSprite>();
   rotation: Rotation = 0;
   dims: GridDims = { w: 10, h: 10 };
-  /** 1 overview (whole board), 2 standard, 3 close. */
+  /** 1 overview (native size), 2 standard, 3 close: whole-number multiples of the 64 x 32 art tile. */
   zoomLevel: ZoomLevel = 1;
   reduceMotion = false;
 
@@ -177,7 +176,8 @@ export class IsoRenderer {
   private area = { x: 0, y: 0, w: 100, h: 100 };
   /** World-pixel point shown at the centre of the board area. */
   private view: Vec2 = { x: 0, y: 0 };
-  private baseScale = 1;
+  /** True when the whole board is on screen at the current zoom (then there is nothing to pan). */
+  wholeBoard = true;
   private pulseTarget: { pos: Pos; z: number; color: number } | null = null;
   private seq = 0;
 
@@ -749,18 +749,10 @@ export class IsoRenderer {
     return pts;
   }
 
-  /** Scale for a zoom level: overview fits the board; closer levels show a fixed tile size. */
-  private zoomScale(level: ZoomLevel): number {
-    if (level === 1) return this.baseScale;
-    const px = ZOOM_TILE_PX[level];
-    // Never zoom out past the fit scale (small boards), always at least a visible step above it.
-    return Math.max(this.baseScale * (level === 2 ? 1.15 : 1.9), px / 64);
-  }
-
   setZoom(level: ZoomLevel, focus?: Vec2): void {
     this.zoomLevel = level;
     if (focus) this.view = { ...focus };
-    else if (level === 1) this.resetView();
+    else if (level === 1 && this.wholeBoard) this.resetView();
     this.applyView();
   }
 
@@ -792,19 +784,21 @@ export class IsoRenderer {
 
   applyView(): void {
     const b = this.bounds();
-    this.baseScale = fitScale(b, this.area.w, this.area.h);
-    const s = this.zoomScale(this.zoomLevel);
+    const s = zoomScale(this.zoomLevel, DPR);
+    this.wholeBoard = (b.maxX - b.minX) * s <= this.area.w && (b.maxY - b.minY) * s <= this.area.h;
     // Keep the board on screen: the view centre may not leave the board bounds.
     this.view.x = Phaser.Math.Clamp(this.view.x, b.minX, b.maxX);
     this.view.y = Phaser.Math.Clamp(this.view.y, b.minY, b.maxY);
-    if (this.zoomLevel === 1) {
+    if (this.wholeBoard) {
       this.view = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
     }
     this.groundSet?.want(this.view);
     this.world.setScale(s);
+    // Whole canvas pixels, so every sprite lands on the pixel grid.
+    const snap = (v: number): number => Math.round(v * DPR) / DPR;
     this.world.setPosition(
-      this.area.x + this.area.w / 2 - this.view.x * s,
-      this.area.y + this.area.h / 2 - this.view.y * s,
+      snap(this.area.x + this.area.w / 2 - this.view.x * s),
+      snap(this.area.y + this.area.h / 2 - this.view.y * s),
     );
     this.cull();
   }

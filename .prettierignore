@@ -4,3 +4,4 @@ package-lock.json
 docs
 supabase/functions/_shared/colony.js
 .claude
+public/pixel/

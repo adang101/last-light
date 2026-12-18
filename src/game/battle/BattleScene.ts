@@ -487,7 +487,7 @@ export class BattleScene extends Phaser.Scene {
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);
     this.updateMinimap(false);
-    if (this.iso.zoomLevel !== 1 && this.keys) {
+    if (!this.iso.wholeBoard && this.keys) {
       const k = this.keys;
       const dx = (k.A?.isDown ? 1 : 0) - (k.D?.isDown ? 1 : 0);
       const dy = (k.W?.isDown ? 1 : 0) - (k.S?.isDown ? 1 : 0);
@@ -712,7 +712,7 @@ export class BattleScene extends Phaser.Scene {
     const opts = this.selectedOptions();
     const move = opts?.find((o) => o.type === 'move');
     this.mode = move?.available ? 'move' : null;
-    if (this.iso.zoomLevel !== 1) this.focusSelected();
+    if (!this.iso.wholeBoard) this.focusSelected();
   }
 
   private selectFirst(): void {
@@ -1160,7 +1160,7 @@ export class BattleScene extends Phaser.Scene {
 
   private setZoom(level: ZoomLevel): void {
     this.iso.setZoom(level);
-    if (level !== 1) this.focusSelected();
+    if (!this.iso.wholeBoard) this.focusSelected();
     this.refresh();
   }
 

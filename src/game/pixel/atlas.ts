@@ -1,7 +1,8 @@
 /**
  * Pixel battle-unit atlases (P1): bake a unit kind into one indexed sheet plus a frame table.
  *
- * INTEGRATION (for the battle scene; nothing here is wired in yet)
+ * INTEGRATION (wired in: the battle loads prebuilt files, see scripts/build-pixel.mjs, atlasFiles.ts and
+ * src/game/battle/pixelUnits.ts; the recipe below is the in-browser path those files replace)
  *
  *   import { bakeAtlasAsync, atlasCanvas, pixelKindOfUnit, frameName, POSE_MS } from '../pixel/atlas';
  *
