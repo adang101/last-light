@@ -53,6 +53,18 @@ export function rowText(row: SoldierRow): RowText {
   if (row.station && (row.status === 'wounded' || row.status === 'on_mission')) {
     status += ` ${t('ui.squads.status_station', { settlement: row.station })}`;
   }
+  if (row.status !== 'on_mission') {
+    if (row.restMinutes > 0) {
+      status = t('ui.squads.status_resting', { time: spanText(row.restMinutes) });
+      tone = 'warn';
+    } else if (row.fatigueMinutes > 0) {
+      status = t('ui.squads.status_tired', { time: spanText(row.fatigueMinutes) });
+      tone = 'warn';
+    } else if (row.training) {
+      status = t('ui.squads.status_training');
+    }
+  }
+  if (row.picks > 0) status += ` ${t('ui.squads.status_pick')}`;
   return {
     name: row.name,
     tag: t('ui.squads.class_rank', {

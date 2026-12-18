@@ -14,6 +14,8 @@ import { resourceName, whole } from './colonyText';
 import type { ColonyUiHost, PanelAction } from './interaction';
 import { incidentActions } from './incidentModel';
 import { openCrewList, roomPeopleActions } from './peopleActions';
+import { soldierRoomSheet } from '../soldiers/armoryModel';
+import type { SheetAction } from '../eden/sheetModel';
 
 /** How long the second tap on Demolish stays valid. */
 export const DEMOLISH_CONFIRM_MS = 3000;
@@ -148,7 +150,28 @@ export function roomPanelActions(
     });
   }
 
-  return [...out, ...overclock, ...roomPeopleActions(host, roomId)];
+  const soldier = soldierRoomSheet(state, room, state.minute)?.actions ?? [];
+  const soldierButtons = soldier.map((a) => soldierPanelAction(host, a));
+  return [...soldierButtons, ...out, ...overclock, ...roomPeopleActions(host, roomId)];
+}
+
+/** A soldier room's sheet action as a panel button: a colony action goes through the host, a screen opens in it. */
+function soldierPanelAction(host: ColonyUiHost, a: SheetAction): PanelAction {
+  return {
+    id: a.id,
+    labelKey: a.labelKey,
+    ...(a.vars ? { vars: a.vars } : {}),
+    enabled: a.enabled,
+    ...(a.reasonKey ? { reasonKey: a.reasonKey } : {}),
+    ...(a.reasonVars ? { reasonVars: a.reasonVars } : {}),
+    ...(a.primary ? { primary: true } : {}),
+    ...(a.danger ? { danger: true } : {}),
+    onClick: () => {
+      const c = a.command;
+      if (c.kind === 'dispatch') void host.dispatch(c.action);
+      else if (c.kind === 'ui') host.openSoldierUi?.(c.id, c.arg);
+    },
+  };
 }
 
 /** The cost line of a build, for the menu and tests. */

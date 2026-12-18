@@ -247,6 +247,14 @@ describe('i18n', () => {
       other: 'Node',
       queued: 1,
       running: 1,
+      // soldier screens (M4b)
+      busy: 1,
+      waiting: 1,
+      left: '1 h',
+      slot: 'Weapon',
+      branch: 1,
+      used: 1,
+      label: 1,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

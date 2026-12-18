@@ -41,6 +41,7 @@ import {
   type Vec2,
 } from './iso';
 import { UnitSprite } from './UnitSprite';
+import { turnBuffs } from './battleFxModel';
 
 /** Height of each tile's top face, in levels (1 level = one full wall). */
 export function tileHeight(type: TileType): number {
@@ -78,6 +79,9 @@ export interface OverlayModel {
   hover: Pos | null;
   /** Tiles that show their cover as shield icons on the edges. */
   coverTiles: Pos[];
+  /** Tiles a tile-aimed ability can be placed on, and the one picked (M4b). */
+  abilityTiles?: Pos[];
+  abilityPicked?: Pos | null;
 }
 
 export const EMPTY_OVERLAY: OverlayModel = {
@@ -592,13 +596,14 @@ export class IsoRenderer {
 
   syncUnits(state: BattleState, visible: boolean[][]): void {
     this.addMissingSprites(state);
+    const buffs = turnBuffs(state);
     for (const u of state.units) {
       const s = this.sprites.get(u.id);
       if (!s) continue;
       s.gx = u.pos.x + 0.5;
       s.gy = u.pos.y + 0.5;
       s.gz = standHeight(state.grid.tiles[u.pos.y]?.[u.pos.x] ?? 'open');
-      s.syncFrom(u);
+      s.syncFrom(u, buffs.get(u.id) ?? []);
       // a cloaked boss is hidden beyond the cloak's sight range, and shimmers faintly teal inside it
       const hidden = isConcealed(state, u);
       const seen = (visible[u.pos.y]?.[u.pos.x] ?? false) && !hidden;
@@ -896,6 +901,18 @@ export class IsoRenderer {
     if (dash.size > 0) this.regionOutline(low, either, YELLOW, false);
     if (move.size > 0) this.regionOutline(low, move, BLUE, false);
 
+    if (m.abilityTiles && m.abilityTiles.length > 0) {
+      const set = new Set(m.abilityTiles.map((p) => key(p.x, p.y)));
+      for (const p of m.abilityTiles) this.fillPoly(low, diamondAt(p, 0.06), AMBER, 0.16);
+      this.regionOutline(low, set, AMBER, false);
+    }
+    if (m.abilityPicked) {
+      const d = diamondAt(m.abilityPicked, 0.02);
+      this.fillPoly(g, d, AMBER, 0.3);
+      g.lineStyle(3, AMBER, 1);
+      this.strokePoly(g, d);
+      this.marker(g, d);
+    }
     if (m.path && m.path.length > 0) this.drawPath(g, m.path);
     if (m.dest) {
       const d = diamondAt(m.dest, 0.02);

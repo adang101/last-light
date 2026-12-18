@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { BattleUnit } from '../../shared/battle';
-import { artKindFor, type ArtKind } from '../art/unitArt';
+import type { ArtKind } from '../art/unitArt';
+import { hasOwnCloakArt, statusIds, unitArtKind } from './battleFxModel';
+import { fxKeys } from './fxArt';
+import type { StatusId } from './fxArt';
 import { getArt, type Pose, type UnitArt, type ShieldArt } from '../art/provider';
 import { DPR } from '../ui/display';
 import { FONT_MONO, PALETTE } from '../ui/theme';
@@ -87,7 +90,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   readonly unitId: string;
   readonly team: BattleUnit['team'];
   readonly defId: string;
-  readonly kind: ArtKind;
+  /** The art kind now worn: it changes with a Stalker's cloak, a Bulwark's rage and a Breaker's legs (`setLook`). */
+  kind: ArtKind;
   /** Continuous grid position (tweened while moving) and height in levels. */
   gx: number;
   gy: number;
@@ -107,13 +111,13 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   /** Shimmer on shield bubbles and Vael glow. Turned off by reduce motion. */
   animate = true;
   private frame = '';
-  private readonly art: UnitArt;
-  private readonly shieldArt: ShieldArt | null;
+  private art: UnitArt;
+  private shieldArt: ShieldArt | null;
   /** Set by the event player while the unit fires (overwatch also holds the aim pose). */
   aiming = false;
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly figure: Phaser.GameObjects.Image;
-  private readonly bubble: Phaser.GameObjects.Image;
+  private bubble: Phaser.GameObjects.Image;
   private readonly glow: Phaser.GameObjects.Image;
   private readonly statusGfx: Phaser.GameObjects.Graphics;
   private readonly bars: Phaser.GameObjects.Graphics;
@@ -124,7 +128,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
    * renderer) that sorts above every unit, so a nearer unit never hides a strip behind its body.
    */
   readonly overlay: Phaser.GameObjects.Container;
-  private readonly bob: boolean;
+  private bob: boolean;
   private lastRot: Rotation = 0;
   /** Overlay layout: class letter shown (selected / hovered), size factor and lift set by the declutter pass. */
   private labelled = false;
@@ -137,7 +141,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.unitId = unit.id;
     this.team = unit.team;
     this.defId = unit.defId;
-    this.kind = artKindFor(unit.defId, unit.team);
+    this.kind = unitArtKind(unit);
     this.gx = unit.pos.x + 0.5;
     this.gy = unit.pos.y + 0.5;
     this.hp = unit.hp;
@@ -213,7 +217,9 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   }
 
   /** Copy mutable fields from engine state (used on sync after an animation). */
-  syncFrom(u: BattleUnit): void {
+  syncFrom(u: BattleUnit, buffs: readonly StatusId[] = []): void {
+    this.setLook(unitArtKind(u));
+    this.setStatuses(statusIds(u, new Map([[u.id, [...buffs]]])));
     this.hp = u.hp;
     this.maxHp = u.maxHp;
     this.shield = u.shield;
@@ -296,9 +302,74 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   /** A cloaked unit that is in sight shows faint and teal (it is a shimmer, not a body). */
   setCloaked(on: boolean): void {
+    if (hasOwnCloakArt(this.kind)) on = false; // a Stalker's cloak is its own atlas (setLook), not a tint
     if (this.cloaked === on) return;
     this.cloaked = on;
     this.redraw();
+  }
+
+  /** Wear another art kind (a Stalker's cloak on or off, an enraged Bulwark, a Breaker with its legs gone). */
+  setLook(kind: ArtKind): void {
+    if (kind === this.kind) return;
+    this.kind = kind;
+    const provider = getArt();
+    this.art = provider.unitArt(kind);
+    const shield = provider.shieldArt(kind);
+    this.frame = '';
+    this.figure
+      .setTexture(this.art.key, this.art.frame('idle', this.facing.x, this.facing.y, this.lastRot))
+      .setOrigin(this.art.originX, this.art.originY)
+      .setScale(this.art.scale);
+    this.shadow.setVisible(!this.art.baked);
+    if (shield && this.shieldArt) {
+      this.bubble
+        .setTexture(shield.key)
+        .setOrigin(shield.originX, shield.originY)
+        .setScale(shield.scale);
+      this.shieldArt = shield;
+    }
+    this.bob = kind === 'mote';
+    this.redraw();
+  }
+
+  private statuses: StatusId[] = [];
+  private readonly statusImgs: Phaser.GameObjects.Image[] = [];
+
+  /** The status markers over the strip (suppressed, marked, enraged, ...). */
+  setStatuses(ids: StatusId[]): void {
+    if (ids.length === this.statuses.length && ids.every((id, i) => id === this.statuses[i]))
+      return;
+    this.statuses = ids;
+    this.drawStatusIcons();
+  }
+
+  private drawStatusIcons(): void {
+    const show = this.status === 'active' ? this.statuses : [];
+    const k = this.overlayK;
+    const size = 18 * k;
+    const step = 15 * k;
+    const y = -(HEAD_TOP[this.kind] + 8) - this.overlayDy - 4 * k - size / 2;
+    const x0 = (-(show.length - 1) * step) / 2;
+    show.forEach((id, i) => {
+      const key = fxKeys.status(id);
+      let img = this.statusImgs[i];
+      if (!img) {
+        img = this.scene.add.image(0, 0, key);
+        this.overlay.add(img);
+        this.statusImgs[i] = img;
+      }
+      if (!this.scene.textures.exists(key)) {
+        img.setVisible(false);
+        return;
+      }
+      img
+        .setTexture(key)
+        .setDisplaySize(size, size)
+        .setPosition(x0 + i * step, y)
+        .setVisible(true);
+    });
+    for (let i = show.length; i < this.statusImgs.length; i++)
+      this.statusImgs[i]?.setVisible(false);
   }
 
   redraw(): void {
@@ -372,6 +443,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const g = this.bars;
     g.clear();
     this.glyph.setVisible(false);
+    this.drawStatusIcons();
     // Only living, standing units carry a strip (downed units show the marker and bleed counter).
     if (this.status !== 'active') return;
     const k = this.overlayK;

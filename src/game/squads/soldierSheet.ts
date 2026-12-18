@@ -1,7 +1,7 @@
 /** The soldier sheet and the enlist confirm sheet (pure): rows to print and actions to offer, as the other sheets do. */
 import { t } from '../../i18n';
 import { RANK_XP } from '../../data/missions/balance';
-import type { ColonyState } from '../../shared/colony';
+import type { ColonyState, Colonist } from '../../shared/colony';
 import type { ClassId } from '../../shared/types';
 import type { Row } from '../colony/colonyText';
 import { availability } from '../eden/sheetModel';
@@ -12,12 +12,35 @@ import { soldierRow } from './rosterModel';
 import { spanText } from './squadText';
 import { colonistName } from '../../shared/colony/colonists';
 import { jobText } from '../colony/colonyText';
+import { soldierKeys } from '../soldiers/art';
+import {
+  loadoutActions,
+  loadoutRows,
+  pageAction,
+  pickPrompt,
+  readinessRows,
+  respecAction,
+  respecRows,
+  trainAction,
+  trainingRows,
+  treeRows,
+} from '../soldiers/soldierPages';
+import type { SoldierPage } from '../soldiers/soldierPages';
+
+export type { SoldierPage };
+
+export interface SoldierSheetOpts {
+  page?: SoldierPage;
+  /** The respec button was tapped once: the next tap confirms it. */
+  respecArmed?: boolean;
+}
 
 /** The sheet of a soldier on the roster; null when the colonist is not on it. */
 export function soldierSheetModel(
   state: ColonyState,
   colonistId: string,
   minute: number,
+  opts: SoldierSheetOpts = {},
 ): SheetModel | null {
   const c = state.colonists.find((x) => x.id === colonistId);
   if (!c?.soldier?.active) return null;
@@ -25,9 +48,15 @@ export function soldierSheetModel(
   if (!row) return null;
   const text = rowText(row);
   const rec = c.soldier;
+  const page = opts.page ?? 'record';
+  const head: Row[] = [
+    { kind: 'title', text: text.name, art: { key: soldierKeys.classMark(rec.classId) } },
+    { kind: 'sub', text: text.tag, art: { key: soldierKeys.rank(rec.rank) } },
+  ];
+  if (page === 'tree' || page === 'loadout')
+    return soldierPageModel(state, colonistId, rec, minute, page, opts, head);
   const rows: Row[] = [
-    { kind: 'title', text: text.name },
-    { kind: 'sub', text: text.tag },
+    ...head,
     // a sentence, not a label and value: "Out: Scout at Glass flats, 2 hexes SE of Landfall Base. Heading home." is long
     { kind: text.tone === 'warn' ? 'warn' : 'text', text: text.status },
     {
@@ -70,8 +99,11 @@ export function soldierSheetModel(
       text: t('ui.squads.sheet.wounded', { time: spanText(row.woundMinutes) }),
     });
   }
+  rows.push(...readinessRows(rec, minute));
+  const prompt = pickPrompt(state, colonistId, rec, minute);
+  rows.splice(2, 0, ...prompt.rows);
   const stand = { type: 'standDown', colonistId } as const;
-  const actions: SheetModel['actions'] = [];
+  const actions: SheetModel['actions'] = [...prompt.actions];
   if (row.mission) {
     actions.push({
       id: 'open_mission',
@@ -82,6 +114,10 @@ export function soldierSheetModel(
       command: { kind: 'mission', missionId: row.mission.id },
     });
   }
+  actions.push(
+    pageAction('tree', 'ui.soldier.action.page_tree'),
+    pageAction('loadout', 'ui.soldier.action.page_loadout'),
+  );
   actions.push({
     id: 'stand_down',
     labelKey: 'ui.squads.action.stand_down',
@@ -148,6 +184,48 @@ export function enlistConfirmModel(
         enabled: true,
         command: { kind: 'ui', id: 'enlist_back' },
       },
+    ],
+  };
+}
+
+/** The class tree page and the loadout page of the soldier sheet. */
+function soldierPageModel(
+  state: ColonyState,
+  colonistId: string,
+  rec: NonNullable<Colonist['soldier']>,
+  minute: number,
+  page: 'tree' | 'loadout',
+  opts: SoldierSheetOpts,
+  head: Row[],
+): SheetModel {
+  const back = pageAction('record', 'ui.soldier.action.page_record');
+  if (page === 'tree') {
+    const prompt = pickPrompt(state, colonistId, rec, minute);
+    const rows: Row[] = [
+      ...head,
+      ...prompt.rows,
+      ...treeRows(rec),
+      ...trainingRows(state, rec),
+      ...respecRows(rec),
+      ...readinessRows(rec, minute),
+    ];
+    return {
+      rows,
+      actions: [
+        ...prompt.actions,
+        trainAction(state, colonistId, rec, minute),
+        respecAction(state, colonistId, rec, minute, opts.respecArmed === true),
+        pageAction('loadout', 'ui.soldier.action.page_loadout'),
+        back,
+      ],
+    };
+  }
+  return {
+    rows: [...head, ...loadoutRows(state, rec)],
+    actions: [
+      ...loadoutActions(state, rec, colonistId, minute),
+      pageAction('tree', 'ui.soldier.action.page_tree'),
+      back,
     ],
   };
 }

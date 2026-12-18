@@ -19,6 +19,7 @@ const GAP = 6;
 const TAP_SLOP = 8;
 const WIDE_COLUMN_W = 380;
 const ROW_H = 58;
+const ICON = 40;
 
 export interface PickRow {
   /** Stable id, for tests and the dev hook. */
@@ -29,6 +30,8 @@ export interface PickRow {
   tag?: string;
   /** Draw the tag in the warning colour. */
   tagWarn?: boolean;
+  /** A loaded texture key drawn as a 40 px icon at the row's left edge (absent texture: no icon). */
+  art?: string;
   /** Dimmed row (still tappable). */
   dim?: boolean;
   /** Tapping the row leaves the list open (a toggle, or a refusal that only sets the notice). */
@@ -68,6 +71,7 @@ interface Slot {
   label: Phaser.GameObjects.Text;
   detail: Phaser.GameObjects.Text;
   tag: Phaser.GameObjects.Text;
+  icon: Phaser.GameObjects.Image;
 }
 
 const makeText = (
@@ -279,6 +283,7 @@ export class PickList {
       s.label.setVisible(false);
       s.detail.setVisible(false);
       s.tag.setVisible(false);
+      s.icon.setVisible(false);
     }
   }
 
@@ -365,6 +370,11 @@ export class PickList {
         tag: makeText(this.scene, FONT_MONO, 11, COLORS.holoCss)
           .setOrigin(1, 0)
           .setDepth(DEPTH + 5),
+        icon: this.scene.add
+          .image(0, 0, '__DEFAULT')
+          .setOrigin(0, 0)
+          .setDepth(DEPTH + 5)
+          .setVisible(false),
       });
     }
     return this.slots[i]!;
@@ -378,6 +388,7 @@ export class PickList {
       s.label.setVisible(false);
       s.detail.setVisible(false);
       s.tag.setVisible(false);
+      s.icon.setVisible(false);
     }
     if (!opts || !this.opened) return;
     const { x, w } = this.sheet;
@@ -405,16 +416,26 @@ export class PickList {
         .setColor(row.tagWarn ? COLORS.dangerCss : COLORS.holoCss)
         .setPosition(x + w - PAD - 8, y + 10)
         .setVisible(Boolean(row.tag));
+      const art = row.art && this.scene.textures.exists(row.art) ? row.art : null;
+      const indent = art ? ICON + 6 : 0;
+      if (art) {
+        s.icon
+          .setTexture(art)
+          .setDisplaySize(ICON, ICON)
+          .setAlpha(row.dim ? 0.5 : 1)
+          .setPosition(x + PAD + 6, y + (ROW_H - ICON) / 2)
+          .setVisible(true);
+      }
       s.label
         .setText(row.label)
         .setColor(row.dim ? COLORS.textDim : COLORS.text)
-        .setWordWrapWidth(w - PAD * 2 - 16 - tagW)
-        .setPosition(x + PAD + 8, y + 7)
+        .setWordWrapWidth(w - PAD * 2 - 16 - tagW - indent)
+        .setPosition(x + PAD + 8 + indent, y + 7)
         .setVisible(true);
       s.detail
         .setText(row.detail)
-        .setWordWrapWidth(w - PAD * 2 - 16)
-        .setPosition(x + PAD + 8, y + 32)
+        .setWordWrapWidth(w - PAD * 2 - 16 - indent)
+        .setPosition(x + PAD + 8 + indent, y + 32)
         .setVisible(true);
       s.label.setMaxLines(1);
       s.detail.setMaxLines(1);
