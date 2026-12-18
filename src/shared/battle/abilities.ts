@@ -6,33 +6,29 @@
 import { getAbility } from '../../data/abilities';
 import type { AbilityDef } from '../../data/abilities';
 import {
+  CONE_COS,
+  CONE_LENGTH,
   COORDINATED_AIM,
   COORDINATED_CRIT,
-  DEADEYE_AIM,
-  DEADEYE_CRIT,
   DOME_RADIUS,
+  DOME_RANGE,
   DOME_TURNS,
+  ENEMY_VISION_RANGE,
+  FABRICATOR_TURRETS,
   FALL_BACK_DEFENSE,
   FALL_BACK_MOBILITY,
   FIELD_TURRET_HP,
   FIELD_TURRET_RANGE,
-  GHOST_AIM,
-  GHOST_CRIT,
-  HAIL_AIM,
-  HAIL_SHOTS,
+  KILL_ZONE_SHOTS,
   RALLY_AIM,
   REPAIR_RANGE,
-  REVIVE_HP,
   SCAN_RANGE,
-  SHADOWSTEP_RANGE,
   SHIELD_BREAK_TURNS,
-  STEADY_AIM_BONUS,
-  STIM_AIM,
-  SURGEON_REVIVE_HP,
 } from './constants';
 import { canSeeFrom } from './combat';
 import { chebyshev, isWalkable, tileAt } from './grid';
-import { hasAbility, sightOf } from './modifiers';
+import { getReachableTiles } from './movement';
+import { canTarget, hasAbility } from './modifiers';
 import { createTurret, getUnit, isOnBoard, isTurret, unitAt } from './units';
 import { isConcealed } from './visibility';
 import type {
@@ -60,6 +56,33 @@ const DEFAULT_RANGE = 8;
 export const cooldownOf = (u: BattleUnit, id: string): number => u.cd?.[id] ?? 0;
 export const usesOf = (u: BattleUnit, id: string): number => u.uses?.[id] ?? 0;
 
+/** Abilities that fire a shot themselves (the shot spends 1 ammo; the rest of the cost is taken up front). */
+const SHOOTS = new Set(['hail_of_bullets', 'ghost_strike']);
+/** Turrets built so far; a Fabricator builds two in all, anyone else one with Field Turret. */
+const TURRET_IDS = ['field_turret', 'fabricate_turrets'];
+const turretsBuilt = (u: BattleUnit): number => TURRET_IDS.reduce((n, id) => n + usesOf(u, id), 0);
+const turretLimit = (u: BattleUnit): number =>
+  hasAbility(u, 'fabricate_turrets') ? FABRICATOR_TURRETS : 1;
+
+/** Uses left of a limited ability (null: not limited that way). */
+export function usesLeft(u: BattleUnit, def: AbilityDef): number | null {
+  if (TURRET_IDS.includes(def.id)) return Math.max(0, turretLimit(u) - turretsBuilt(u));
+  return def.perBattle === undefined ? null : Math.max(0, def.perBattle - usesOf(u, def.id));
+}
+
+/** Is `tile` inside the cone of length CONE_LENGTH from `from` aimed at `aim`? */
+export function inCone(from: Pos, aim: Pos, tile: Pos): boolean {
+  const d = chebyshev(from, tile);
+  if (d === 0 || d > CONE_LENGTH) return false;
+  const ax = aim.x - from.x;
+  const ay = aim.y - from.y;
+  const tx = tile.x - from.x;
+  const ty = tile.y - from.y;
+  const la = Math.hypot(ax, ay);
+  const lt = Math.hypot(tx, ty);
+  return la > 0 && (ax * tx + ay * ty) / (la * lt) >= CONE_COS;
+}
+
 /** Can this soldier use this ability on this target right now? (AP is checked by the caller.) */
 export function abilityCheck(
   state: BattleState,
@@ -71,12 +94,12 @@ export function abilityCheck(
     return fail('battle.error.no_ability');
   }
   if (cooldownOf(unit, def.id) > 0) return fail('battle.error.cooldown');
-  if (def.perBattle !== undefined && usesOf(unit, def.id) >= def.perBattle) {
-    return fail('battle.error.no_uses');
-  }
+  if (usesLeft(unit, def) === 0) return fail('battle.error.no_uses');
+  // Every ability that spends or fires ammo needs it in the magazine (the ammo never goes below 0).
   if (def.ammo !== undefined && unit.ammo !== null && unit.ammo < def.ammo) {
     return fail('battle.error.no_ammo');
   }
+  if (def.id === 'run_and_gun' && (unit.ap < 2 || unit.runGun)) return fail('battle.error.no_ap');
   const range = def.range ?? DEFAULT_RANGE;
   const target = action.targetId !== undefined ? getUnit(state, action.targetId) : undefined;
   switch (def.target) {
@@ -86,9 +109,11 @@ export function abilityCheck(
         return fail('battle.error.bad_target');
       }
       if (isConcealed(state, target)) return fail('battle.error.no_los');
-      if (!canSeeFrom(state, unit.pos, target.pos, sightOf(unit)))
-        return fail('battle.error.no_los');
+      if (!canTarget(state, unit, target)) return fail('battle.error.no_los');
       if (def.id === 'shield_break' && chebyshev(unit.pos, target.pos) > range) {
+        return fail('battle.error.out_of_range');
+      }
+      if (def.id === 'suppressing_cone' && chebyshev(unit.pos, target.pos) > CONE_LENGTH) {
         return fail('battle.error.out_of_range');
       }
       if (def.id === 'shield_break' && target.maxShield === 0)
@@ -96,11 +121,20 @@ export function abilityCheck(
       if (unit.weapon.range === 'melee' && chebyshev(unit.pos, target.pos) > 1) {
         return fail('battle.error.out_of_range');
       }
+      if (def.id === 'ghost_strike' && seenByEnemy(state, unit.pos)) {
+        return fail('battle.error.seen');
+      }
       return OK;
     }
     case 'ally': {
       if (!target || target.team !== 'player' || !isOnBoard(target) || isTurret(target)) {
         return fail('battle.error.bad_target');
+      }
+      if ((def.id === 'stim' || def.id === 'rally') && target.id === unit.id) {
+        return fail('battle.error.bad_target');
+      }
+      if (def.id === 'stim' && unit.stimmed?.includes(target.id)) {
+        return fail('battle.error.already_stimmed');
       }
       if (def.id === 'remote_revive') {
         if (target.status !== 'downed') return fail('battle.error.bad_target');
@@ -122,20 +156,38 @@ export function abilityCheck(
       if (tile === null) return fail('battle.error.bad_target');
       if (def.id === 'repair_cover') {
         if (tile !== 'open' || unitAt(state, to)) return fail('battle.error.bad_target');
+        if (!state.ruins?.some((r) => r.pos.x === to.x && r.pos.y === to.y)) {
+          return fail('battle.error.no_ruin');
+        }
         return chebyshev(unit.pos, to) <= REPAIR_RANGE ? OK : fail('battle.error.out_of_range');
       }
       if (def.id === 'shield_dome') {
-        return chebyshev(unit.pos, to) <= range + 4 ? OK : fail('battle.error.out_of_range');
+        if (chebyshev(unit.pos, to) > DOME_RANGE) return fail('battle.error.out_of_range');
+        return canSeeFrom(state, unit.pos, to, DOME_RANGE) ? OK : fail('battle.error.no_los');
+      }
+      if (def.id === 'shadowstep') {
+        return getReachableTiles(state, unit.id, 1).some((t) => t.x === to.x && t.y === to.y)
+          ? OK
+          : fail('battle.error.unreachable');
       }
       if (!isWalkable(state.grid, to) || unitAt(state, to)) return fail('battle.error.bad_target');
-      const reach = def.id === 'shadowstep' ? SHADOWSTEP_RANGE : FIELD_TURRET_RANGE;
-      if (chebyshev(unit.pos, to) > reach) return fail('battle.error.out_of_range');
-      if (!canSeeFrom(state, unit.pos, to, reach)) return fail('battle.error.no_los');
+      if (chebyshev(unit.pos, to) > FIELD_TURRET_RANGE) return fail('battle.error.out_of_range');
+      if (!canSeeFrom(state, unit.pos, to, FIELD_TURRET_RANGE)) return fail('battle.error.no_los');
       return OK;
     }
     default:
       return OK;
   }
+}
+
+/** Does any living enemy see this tile? (Ghost Strike needs a tile no enemy sees.) */
+export function seenByEnemy(state: BattleState, pos: Pos): boolean {
+  return state.units.some(
+    (e) =>
+      e.team === 'enemy' &&
+      e.status === 'active' &&
+      canSeeFrom(state, e.pos, pos, ENEMY_VISION_RANGE),
+  );
 }
 
 /** One row of the command bar for an ability: usable now, why not, and the ids it can be aimed at. */
@@ -182,7 +234,11 @@ export function getAbilityOptions(
         }
       } else if (def.target === 'tile') {
         // Any open tile near the soldier will do; the screen asks for one.
-        reasonKey = null;
+        const c = tileGate(state, unit, def);
+        if (!c.ok) {
+          available = false;
+          reasonKey = c.error.key;
+        }
       } else {
         const c = abilityCheck(state, unit, { type: 'ability', unitId, abilityId: id });
         if (!c.ok) {
@@ -198,16 +254,32 @@ export function getAbilityOptions(
       reasonKey,
       targets,
       cooldown: cooldownOf(unit, id),
-      usesLeft: def.perBattle === undefined ? null : Math.max(0, def.perBattle - usesOf(unit, id)),
+      usesLeft: usesLeft(unit, def),
     });
   }
   return out;
 }
 
-/** What the engine lends the effects: it owns shooting, standing up and noise. */
+/** The target-independent gates of a tile ability (cooldown, uses, ammo), so the bar greys it out. */
+function tileGate(state: BattleState, unit: BattleUnit, def: AbilityDef): CanPerform {
+  if (cooldownOf(unit, def.id) > 0) return fail('battle.error.cooldown');
+  if (usesLeft(unit, def) === 0) return fail('battle.error.no_uses');
+  if (def.id === 'repair_cover' && !(state.ruins ?? []).length) {
+    return fail('battle.error.no_ruin');
+  }
+  return OK;
+}
+
+/** What the engine lends the effects: it owns shooting, moving, standing up and noise. */
 export interface AbilityHooks {
   emit: (e: BattleEvent) => void;
-  shoot: (attacker: BattleUnit, target: BattleUnit) => void;
+  shoot: (
+    attacker: BattleUnit,
+    target: BattleUnit,
+    opts?: { sureHit?: boolean; sureCrit?: boolean },
+  ) => void;
+  /** A move of 1 AP's reach that draws no overwatch (Shadowstep). */
+  move: (unit: BattleUnit, to: Pos) => void;
   standUp: (healer: BattleUnit, target: BattleUnit, hp: number) => void;
   newId: (prefix: string) => string;
 }
@@ -228,6 +300,10 @@ function spawnTurret(state: BattleState, unit: BattleUnit, to: Pos, hooks: Abili
   hooks.emit({ type: 'turret_built', unitId: unit.id, turretId: id, pos: { ...to } });
 }
 
+/** The HP a revived soldier rises with: 1, or half their health from a Field Surgeon. */
+export const reviveHp = (healer: BattleUnit, target: BattleUnit): number =>
+  hasAbility(healer, 'field_surgeon') ? Math.ceil(target.maxHp / 2) : 1;
+
 /** Apply an ability that already passed `abilityCheck` and the AP check. Spends AP, ammo, cooldown and the use. */
 export function performAbility(
   state: BattleState,
@@ -240,8 +316,10 @@ export function performAbility(
   unit.ap -= def.ap;
   if (def.cooldown > 0) unit.cd = { ...unit.cd, [def.id]: def.cooldown };
   unit.uses = { ...unit.uses, [def.id]: usesOf(unit, def.id) + 1 };
-  const shoots = def.id === 'hail_of_bullets' || def.id === 'ghost_strike';
-  if (def.ammo !== undefined && unit.ammo !== null && !shoots) unit.ammo -= def.ammo;
+  // Ammo: a shooting ability spends the rest of its cost up front (the shot spends 1); Kill Zone's shots spend theirs later.
+  if (def.ammo !== undefined && unit.ammo !== null && def.id !== 'kill_zone') {
+    unit.ammo = Math.max(0, unit.ammo - (SHOOTS.has(def.id) ? def.ammo - 1 : def.ammo));
+  }
   hooks.emit({
     type: 'ability_used',
     unitId: unit.id,
@@ -257,39 +335,30 @@ export function performAbility(
     case 'suppressing_cone':
       for (const e of state.units) {
         if (e.team !== 'enemy' || e.status !== 'active') continue;
-        if (chebyshev(e.pos, (target as BattleUnit).pos) > 2) continue;
+        if (!inCone(unit.pos, (target as BattleUnit).pos, e.pos)) continue;
         e.suppressed = true;
         hooks.emit({ type: 'suppressed', unitId: unit.id, targetId: e.id });
       }
       break;
     case 'run_and_gun':
-      unit.ap = Math.min(3, unit.ap + 1);
+      unit.runGun = true;
       break;
-    case 'hail_of_bullets': {
-      addTemp(unit, 'aim', HAIL_AIM);
-      for (let i = 0; i < HAIL_SHOTS; i++) {
-        const t = target as BattleUnit;
-        if (t.status === 'dead' || (unit.ammo !== null && unit.ammo <= 0)) break;
-        hooks.shoot(unit, t);
-      }
-      addTemp(unit, 'aim', -HAIL_AIM);
-      unit.ap = 0;
+    case 'hail_of_bullets':
+      hooks.shoot(unit, target as BattleUnit, { sureHit: true });
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
       break;
-    }
     case 'steady_aim':
-      addTemp(unit, 'aim', STEADY_AIM_BONUS);
+      unit.steady = true;
       break;
     case 'deadeye':
-      addTemp(unit, 'aim', DEADEYE_AIM);
-      addTemp(unit, 'crit', DEADEYE_CRIT);
-      break;
-    case 'spotters_eye':
-      for (const e of state.units) if (e.team === 'enemy') e.marked = false;
-      (target as BattleUnit).marked = true;
+      unit.deadeye = true;
       break;
     case 'kill_zone':
       unit.overwatch = true;
       unit.killZone = true;
+      unit.kzLeft = KILL_ZONE_SHOTS;
+      unit.kzHit = [];
       unit.ap = 0;
       hooks.emit({ type: 'overwatch_set', unitId: unit.id });
       break;
@@ -315,7 +384,10 @@ export function performAbility(
       break;
     case 'repair_cover': {
       const to = action.to as Pos;
-      (state.grid.tiles[to.y] as TileType[])[to.x] = 'half';
+      const ruin = (state.ruins ?? []).find((r) => r.pos.x === to.x && r.pos.y === to.y);
+      (state.grid.tiles[to.y] as TileType[])[to.x] = ruin?.tile ?? 'half';
+      state.ruins = (state.ruins ?? []).filter((r) => r !== ruin);
+      if (state.ruins.length === 0) delete state.ruins;
       hooks.emit({ type: 'cover_built', unitId: unit.id, pos: { ...to } });
       break;
     }
@@ -327,16 +399,12 @@ export function performAbility(
       break;
     }
     case 'remote_revive':
-      hooks.standUp(
-        unit,
-        target as BattleUnit,
-        REVIVE_HP + (hasAbility(unit, 'field_surgeon') ? SURGEON_REVIVE_HP : 0),
-      );
+      hooks.standUp(unit, target as BattleUnit, reviveHp(unit, target as BattleUnit));
       break;
     case 'stim': {
       const t = target as BattleUnit;
       t.ap += 1;
-      addTemp(t, 'aim', STIM_AIM);
+      unit.stimmed = [...(unit.stimmed ?? []), t.id];
       break;
     }
     case 'scan':
@@ -350,20 +418,13 @@ export function performAbility(
         }
       }
       break;
-    case 'shadowstep': {
-      const from = { ...unit.pos };
-      const to = action.to as Pos;
-      unit.pos = { ...to };
-      hooks.emit({ type: 'moved', unitId: unit.id, from, path: [{ ...to }], dash: false });
+    case 'shadowstep':
+      hooks.move(unit, action.to as Pos);
       break;
-    }
     case 'ghost_strike':
-      addTemp(unit, 'aim', GHOST_AIM);
-      addTemp(unit, 'crit', GHOST_CRIT);
-      hooks.shoot(unit, target as BattleUnit);
-      addTemp(unit, 'aim', -GHOST_AIM);
-      addTemp(unit, 'crit', -GHOST_CRIT);
-      unit.ap = 0;
+      hooks.shoot(unit, target as BattleUnit, { sureCrit: true });
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
       break;
     case 'rally': {
       const t = target as BattleUnit;

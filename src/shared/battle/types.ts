@@ -104,8 +104,21 @@ export interface BattleUnit {
   suppressed?: boolean;
   marked?: boolean;
   revealed?: boolean;
-  /** Kill Zone: an overwatch without the aim penalty. */
+  /** Kill Zone: an overwatch without the aim penalty that fires at up to 3 movers (`kzLeft` shots left, `kzHit` already shot). */
   killZone?: boolean;
+  kzLeft?: number;
+  kzHit?: string[];
+  /** Steady Aim and Deadeye: armed for the next shot. Run and Gun: armed, the next Dash leaves a shot. */
+  steady?: boolean;
+  deadeye?: boolean;
+  runGun?: boolean;
+  /** After a Run and Gun dash: only a shot is left. */
+  dashShot?: boolean;
+  /** Breacher and Reaper: AP given back by a kill (once a turn). */
+  refunded?: boolean;
+  refundAp?: number;
+  /** Medic: ids of allies already stimmed this battle (once per ally per battle). */
+  stimmed?: string[];
   /** Enemies: Skiff and Castellan call Motes every few rounds; waves already called. */
   calls?: number;
   /** Breaker: legs destroyed (mobility halved for the rest of the battle). */
@@ -206,6 +219,10 @@ export interface BattleState {
   domes?: Dome[];
   /** Present only when the map drops reinforcements. */
   reinforce?: { def: ReinforcementDef; waves: number };
+  /** Cover tiles destroyed this battle (Repair Cover rebuilds them). */
+  ruins?: { pos: Pos; tile: TileType }[];
+  /** An Engineer's hack in progress: `left` turns to go, last worked on in round `turn`. */
+  hack?: { poiId: string; unitId: string; left: number; turn: number };
   /** Points of interest of a mission map. Absent on plain maps. */
   pois?: BattlePoi[];
   /** Mission objective. Absent = eliminate every enemy (the original rule). */
@@ -259,6 +276,8 @@ export interface BattleMission {
   objectiveKey: StringKey;
   /** The battle is lost when this many turns have passed without victory. */
   turnLimit?: number;
+  /** Turns of Interact a hack takes (2; 1 with Node Hacking). Absent: 2. */
+  hackTurns?: number;
 }
 
 export interface ReinforcementDef {

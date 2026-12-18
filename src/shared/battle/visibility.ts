@@ -1,7 +1,7 @@
 /** Fog of war and targeting helpers for the UI and the rules. */
 import { CLOAK_SIGHT_RANGE } from './constants';
 import { canSeeFrom } from './combat';
-import { sightOf } from './modifiers';
+import { canTarget, sightOf } from './modifiers';
 import { activeSoldiers, getUnit } from './units';
 import type { BattleState, BattleUnit, Pos } from './types';
 
@@ -60,6 +60,6 @@ export function getShootTargets(state: BattleState, unitId: string): BattleUnit[
       u.team === foe &&
       u.status === 'active' &&
       !isConcealed(state, u) &&
-      canSeeFrom(state, unit.pos, u.pos, sightOf(unit)),
+      canTarget(state, unit, u),
   );
 }

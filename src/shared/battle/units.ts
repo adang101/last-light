@@ -63,7 +63,9 @@ export function createSoldier(member: SquadMember, pos: Pos): BattleUnit {
   if (ammo !== null) ammo += util?.ammo ?? 0;
   const abilities =
     member.rank !== undefined ? abilitiesOf(member.classId, member.rank, member.picks ?? {}) : [];
-  const medkits = stats.medkits + (abilities.includes('field_triage') ? 1 : 0);
+  const medkits = stats.medkits + (abilities.includes('steady_hands') ? 1 : 0);
+  // Demolisher: one extra rocket.
+  if (ammo !== null && abilities.includes('hammer_drill')) ammo += 1;
   const mobility =
     MOBILITY_BASE +
     armor.mobility +

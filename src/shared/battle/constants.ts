@@ -289,3 +289,6 @@ export const CALLERS: Record<string, { every: number; waves: number; count: numb
   skiff: { every: 3, waves: 3, count: 3 },
   hierarch: { every: 3, waves: 3, count: 2 },
 };
+
+/** Turns of Interact a hack takes (1 with Node Hacking). */
+export const HACK_TURNS = 2;

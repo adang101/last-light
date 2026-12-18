@@ -85,5 +85,5 @@ export { validateMap } from './mapcheck';
 export { defenseFortify } from './fortify';
 export type { FortifySpec } from './fortify';
 
-export { sightOf, hasAbility, mobilityOf, auraBonus } from './modifiers';
+export { sightOf, hasAbility, mobilityOf, auraBonus, effectiveArmor } from './modifiers';
 export type { AbilityOption } from './abilities';

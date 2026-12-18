@@ -62,7 +62,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   ab('run_and_gun', 'rifleman', 'private', 'active', { ap: 0, cooldown: 3, target: 'self' }),
   ab('hail_of_bullets', 'rifleman', 'private', 'active', {
     ap: 1,
-    ammo: 2,
+    ammo: 3,
     cooldown: 3,
     target: 'enemy',
   }),
@@ -78,11 +78,12 @@ export const ABILITIES: readonly AbilityDef[] = [
   // Marksman
   ab('steady_aim', 'marksman', 'recruit', 'active', { ap: 1, target: 'self' }),
   ab('deadeye', 'marksman', 'private', 'active', { ap: 1, target: 'self' }),
-  ab('spotters_eye', 'marksman', 'private', 'active', { ap: 1, target: 'enemy' }),
+  ab('spotters_eye', 'marksman', 'private', 'passive'),
   ab('spotter', 'marksman', 'corporal', 'aura', { range: 6 }),
   ab('kill_zone', 'marksman', 'branch', 'active', {
     branchId: 'warden',
     ap: 1,
+    ammo: 1,
     cooldown: 3,
     target: 'self',
   }),
@@ -143,6 +144,7 @@ export const ABILITIES: readonly AbilityDef[] = [
   ab('ghost_strike', 'scout', 'branch', 'active', {
     branchId: 'ghost',
     ap: 1,
+    ammo: 1,
     cooldown: 3,
     target: 'enemy',
   }),
