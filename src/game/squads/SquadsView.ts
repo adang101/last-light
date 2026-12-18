@@ -9,9 +9,10 @@ import { t } from '../../i18n';
 import { isCrew } from '../../shared/colony';
 import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
 import type { ClassId } from '../../shared/types';
+import { PRESET_SLOTS } from '../../data/soldiers/balance';
 import { Button } from '../ui/Button';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, PALETTE } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
@@ -24,8 +25,17 @@ import type { RosterEntry, SoldierRow } from './rosterModel';
 import { rowText } from './rosterText';
 import type { Tone } from './rosterText';
 import { enlistConfirmModel, soldierSheetModel } from './soldierSheet';
+import { SoldierPickers } from '../soldiers/SoldierPickers';
+import { presetLabel, slotsLine, squadsHeader } from '../soldiers/squadsModel';
+import type { SquadsHeader } from '../soldiers/squadsModel';
+import type { SoldierPage } from '../soldiers/soldierPages';
+import { soldierKeys } from '../soldiers/art';
+import { LOADOUT_SLOTS } from '../soldiers/loadoutModel';
+import type { Slot } from '../../shared/soldiers/gear';
 
 const SHEET_FRAC = 0.42;
+/** The class tree and the loadout are longer: their sheet takes more of the screen. */
+const PAGE_SHEET_FRAC = 0.7;
 const PAD = 12;
 const ROW_H = 92;
 const ROW_GAP = 6;
@@ -34,6 +44,8 @@ const TAP_SLOP = 8;
 /** Room the event line keeps at the bottom of the roster. */
 export const EVENT_H = 40;
 const DEPTH = HUD_DEPTH + 1;
+/** Width the class mark and rank insignia take at a roster row's left edge. */
+const ICON_COL = 52;
 
 /** What the Squads tab needs from the scene that hosts it. */
 export interface SquadsHost {
@@ -76,6 +88,8 @@ interface RowSlot {
   tag: Phaser.GameObjects.Text;
   detail: Phaser.GameObjects.Text;
   status: Phaser.GameObjects.Text;
+  cls: Phaser.GameObjects.Image;
+  rank: Phaser.GameObjects.Image;
 }
 
 type Flow =
@@ -94,6 +108,15 @@ export class SquadsView {
   private readonly enlistBtn: Button;
   private readonly panel: DetailPanel;
   private readonly picker: PickList;
+  private readonly pickers: SoldierPickers;
+  private readonly slotsText: Phaser.GameObjects.Text;
+  private readonly warnText: Phaser.GameObjects.Text;
+  private readonly presetBtns: Button[] = [];
+  private readonly armoryBtn: Button;
+  private header: SquadsHeader | null = null;
+  private btnW = 80;
+  private page: SoldierPage = 'record';
+  private respecArmed = false;
   private readonly slots: RowSlot[] = [];
   private entries: RosterEntry[] = [];
   private flow: Flow = { kind: 'none' };
@@ -134,6 +157,27 @@ export class SquadsView {
       primary: true,
       onClick: () => this.openEnlist(),
     }).setDepth(DEPTH + 2);
+    this.slotsText = makeText(scene, FONT_MONO, 11, COLORS.textDim).setDepth(DEPTH + 1);
+    this.warnText = makeText(scene, FONT_MONO, 11, COLORS.amberCss).setDepth(DEPTH + 1);
+    for (let i = 0; i < PRESET_SLOTS; i++) {
+      this.presetBtns.push(
+        new Button(scene, 0, 0, {
+          labelKey: 'ui.squads.preset_empty',
+          vars: { n: i + 1 },
+          fontSize: 12,
+          width: 80,
+          padX: 4,
+          onClick: () => this.openPreset(i),
+        }).setDepth(DEPTH + 2),
+      );
+    }
+    this.armoryBtn = new Button(scene, 0, 0, {
+      labelKey: 'ui.squads.action.armory',
+      fontSize: 12,
+      width: 80,
+      padX: 4,
+      onClick: () => this.openArmory(),
+    }).setDepth(DEPTH + 2);
     this.objects.push(
       this.bg,
       this.zone,
@@ -142,9 +186,25 @@ export class SquadsView {
       this.sub,
       this.reason,
       this.enlistBtn,
+      this.slotsText,
+      this.warnText,
+      ...this.presetBtns,
+      this.armoryBtn,
     );
     this.panel = new DetailPanel(scene, () => this.closeSheet());
     this.picker = new PickList(scene);
+    this.pickers = new SoldierPickers(
+      scene,
+      {
+        get state() {
+          return host.state;
+        },
+        nowMinute: () => host.nowMinute(),
+        dispatch: (a) => host.dispatch(a),
+      },
+      () => this.pickPlace(),
+      this.picker,
+    );
     this.bindInput();
     this.setVisible(false);
   }
@@ -168,10 +228,12 @@ export class SquadsView {
       s.tag.setVisible(false);
       s.detail.setVisible(false);
       s.status.setVisible(false);
+      s.cls.setVisible(false);
+      s.rank.setVisible(false);
     }
     if (!v) {
       this.panel.hide();
-      this.picker.close_();
+      this.pickers.close();
       this.sheetSig = '';
       this.flow = { kind: 'none' };
     } else {
@@ -213,12 +275,46 @@ export class SquadsView {
     this.reason.setText(
       full ? t('colony.error.soldier_roster_full') : crew ? '' : t('ui.squads.reason.no_crew'),
     );
+    this.refreshHeader();
     const sig = JSON.stringify(this.entries) + this.scroll;
     if (sig !== this.rowSig) {
       this.rowSig = sig;
       this.drawRows();
     }
     this.refreshSheet();
+  }
+
+  /** The slots line, the leader-rule warning and the three preset buttons. */
+  private refreshHeader(): void {
+    const h = squadsHeader(this.host.state, this.minute());
+    this.header = h;
+    this.slotsText.setText(slotsLine(h));
+    const warn = h.rosterNoLeader
+      ? t('ui.squads.warn_no_leader')
+      : h.presets.some((p) => p.noLeader)
+        ? t('ui.squads.warn_preset_leader', {
+            n: (h.presets.find((p) => p.noLeader)?.slot ?? 0) + 1,
+          })
+        : '';
+    this.warnText.setText(warn);
+    h.presets.forEach((p, i) => {
+      const l = presetLabel(p);
+      this.presetBtns[i]?.setLabel(l.key, l.vars);
+    });
+    this.styleButtons();
+  }
+
+  /** The preset buttons' look (ready: amber, no leader: red) at the row's shared width. */
+  private styleButtons(): void {
+    this.presetBtns.forEach((b, i) => {
+      const p = this.header?.presets[i];
+      b.setStyle({
+        primary: !!p && !p.empty && !p.noLeader,
+        danger: !!p?.noLeader,
+        width: this.btnW,
+      });
+    });
+    this.armoryBtn.setStyle({ width: this.btnW });
   }
 
   // --- layout -------------------------------------------------------------------------------------------
@@ -247,7 +343,20 @@ export class SquadsView {
     const headH = 8 + this.title.height + 1 + this.sub.height + 6;
     this.reason.setPosition(x, vp.y + headH);
     const reasonH = this.reason.text ? this.reason.height + 4 : 0;
-    const top = vp.y + headH + reasonH + 4;
+    let sy = vp.y + headH + reasonH + 2;
+    this.slotsText.setWordWrapWidth(listW).setPosition(x, sy);
+    sy += this.slotsText.height + 2;
+    this.warnText.setWordWrapWidth(listW).setPosition(x, sy);
+    if (this.warnText.text) sy += this.warnText.height + 2;
+    const n = this.presetBtns.length + 1;
+    const gap = 6;
+    const bw = (listW - gap * (n - 1)) / n;
+    this.btnW = bw;
+    const btns = [...this.presetBtns, this.armoryBtn];
+    this.styleButtons();
+    const bh = Math.max(MIN_TAP, ...btns.map((b) => b.height));
+    btns.forEach((b, i) => b.setPosition(x + bw / 2 + i * (bw + gap), sy + bh / 2));
+    const top = sy + bh + 6;
     // the bottom strip is the event line's: the roster never runs under it
     this.list = { x, y: top, w: listW, h: Math.max(40, vp.y + vp.h - top - EVENT_H) };
     this.clampScroll();
@@ -274,6 +383,16 @@ export class SquadsView {
           .setDepth(DEPTH + 1),
         detail: makeText(this.scene, FONT_MONO, 11, COLORS.textDim).setDepth(DEPTH + 1),
         status: makeText(this.scene, FONT_MONO, 11, COLORS.text).setDepth(DEPTH + 1),
+        cls: this.scene.add
+          .image(0, 0, '__DEFAULT')
+          .setOrigin(0, 0)
+          .setDepth(DEPTH + 1)
+          .setVisible(false),
+        rank: this.scene.add
+          .image(0, 0, '__DEFAULT')
+          .setOrigin(0, 0)
+          .setDepth(DEPTH + 1)
+          .setVisible(false),
       });
     }
     return this.slots[i]!;
@@ -287,6 +406,8 @@ export class SquadsView {
       s.tag.setVisible(false);
       s.detail.setVisible(false);
       s.status.setVisible(false);
+      s.cls.setVisible(false);
+      s.rank.setVisible(false);
     }
     if (!this.shownFlag) return;
     const { x, y, w, h } = this.list;
@@ -328,10 +449,28 @@ export class SquadsView {
         selected ? COLORS.holo : 0x8a96a0,
         selected ? 0.9 : 0.35,
       ).strokeRect(x + 0.5, ry + 0.5, w - 1, ROW_H - 1);
+      // the class mark and the rank insignia stand at the left edge, the text beside them
+      const clsKey = soldierKeys.classMark(entry.classId);
+      const rankKey = soldierKeys.rank(entry.rank);
+      const hasArt = this.scene.textures.exists(clsKey);
+      const ix = hasArt ? ICON_COL : 0;
+      if (hasArt) {
+        s.cls
+          .setTexture(clsKey)
+          .setDisplaySize(38, 38)
+          .setPosition(x + 10, ry + 8)
+          .setVisible(true);
+        if (this.scene.textures.exists(rankKey))
+          s.rank
+            .setTexture(rankKey)
+            .setDisplaySize(32, 32)
+            .setPosition(x + 13, ry + 48)
+            .setVisible(true);
+      }
       s.name
         .setText(text.name)
         .setColor(COLORS.text)
-        .setPosition(x + 12, ry + 6)
+        .setPosition(x + 12 + ix, ry + 6)
         .setVisible(true);
       s.tag
         .setText(text.tag)
@@ -339,14 +478,14 @@ export class SquadsView {
         .setVisible(true);
       s.detail
         .setText(text.detail)
-        .setWordWrapWidth(w - 24)
-        .setPosition(x + 12, ry + 31)
+        .setWordWrapWidth(w - 24 - ix)
+        .setPosition(x + 12 + ix, ry + 31)
         .setVisible(true);
       s.status
         .setText(text.status)
         .setColor(toneColor(text.tone))
-        .setWordWrapWidth(w - 24)
-        .setPosition(x + 12, ry + 48)
+        .setWordWrapWidth(w - 24 - ix)
+        .setPosition(x + 12 + ix, ry + 48)
         .setVisible(true);
       s.name.setMaxLines(1);
       s.detail.setMaxLines(1);
@@ -377,6 +516,8 @@ export class SquadsView {
   }
 
   selectSoldier(id: string | null): void {
+    if (this.flow.kind === 'none' || !('id' in this.flow) || this.flow.id !== id)
+      this.setPage('record');
     this.flow = id ? { kind: 'soldier', id } : { kind: 'none' };
     this.sheetSig = '';
     this.panel.resetScroll();
@@ -385,7 +526,14 @@ export class SquadsView {
     this.layout();
   }
 
+  private setPage(page: SoldierPage): void {
+    this.page = page;
+    this.respecArmed = false;
+    this.panel.resetScroll();
+  }
+
   private closeSheet(): void {
+    this.setPage('record');
     this.flow = { kind: 'none' };
     this.sheetSig = '';
     this.panel.hide();
@@ -397,7 +545,11 @@ export class SquadsView {
   private sheetModel(): SheetModel | null {
     const f = this.flow;
     const minute = this.minute();
-    if (f.kind === 'soldier') return soldierSheetModel(this.host.state, f.id, minute);
+    if (f.kind === 'soldier')
+      return soldierSheetModel(this.host.state, f.id, minute, {
+        page: this.page,
+        respecArmed: this.respecArmed,
+      });
     if (f.kind === 'confirm') return enlistConfirmModel(this.host.state, f.id, f.classId, minute);
     return null;
   }
@@ -452,7 +604,8 @@ export class SquadsView {
       screenH: f.h,
       top: f.top,
       bottom: TAB_H,
-      sheetFrac: SHEET_FRAC,
+      sheetFrac:
+        this.flow.kind === 'soldier' && this.page !== 'record' ? PAGE_SHEET_FRAC : SHEET_FRAC,
       actionsFirst: true,
     });
     this.layout();
@@ -489,6 +642,24 @@ export class SquadsView {
       this.host.openMission(c.missionId);
       return;
     }
+    if (c.kind === 'ui' && c.id === 'soldier_page') {
+      this.setPage((c.arg as SoldierPage | undefined) ?? 'record');
+      this.sheetSig = '';
+      this.refresh();
+      return;
+    }
+    if (c.kind === 'ui' && c.id === 'respec_arm') {
+      this.respecArmed = true;
+      this.sheetSig = '';
+      this.refresh();
+      return;
+    }
+    if (c.kind === 'ui' && c.id === 'equip' && this.flow.kind === 'soldier') {
+      const slot = c.arg as Slot | undefined;
+      if (slot && LOADOUT_SLOTS.includes(slot)) this.pickers.openEquip(this.flow.id, slot);
+      this.layout();
+      return;
+    }
     if (c.kind === 'ui' && c.id === 'enlist_back') {
       this.flow = { kind: 'none' };
       this.sheetSig = '';
@@ -498,7 +669,14 @@ export class SquadsView {
     if (c.kind !== 'dispatch') return;
     const action = c.action;
     const err = this.host.dispatch(action);
-    if (err) return;
+    this.respecArmed = false;
+    if (err) {
+      this.sheetSig = '';
+      this.refresh();
+      return;
+    }
+    if (action.type === 'pickAbility') this.host.note(t('ui.soldier.pick.done'));
+    else if (action.type === 'respec') this.host.note(t('ui.soldier.respec_done'));
     if (action.type === 'enlist') {
       this.host.note(t('ui.squads.enlisted', { name: this.nameOf(action.colonistId) }));
       this.selectSoldier(action.colonistId);
@@ -519,8 +697,27 @@ export class SquadsView {
     return { w: f.w, h: f.h, top: f.top, bottom: f.bottom, wide: f.wide };
   }
 
+  /** A preset's member picker. */
+  openPreset(slot: number): void {
+    this.flow = { kind: 'none' };
+    this.sheetSig = '';
+    this.panel.hide();
+    this.pickers.openPreset(slot);
+    this.layout();
+  }
+
+  /** The armory's stock. */
+  openArmory(): void {
+    this.flow = { kind: 'none' };
+    this.sheetSig = '';
+    this.panel.hide();
+    this.pickers.openArmory();
+    this.layout();
+  }
+
   /** The picker of crew, sorted by fit for the class on the active tab. */
   openEnlist(classId: ClassId = this.pickClass, notice?: string): void {
+    this.pickers.close();
     this.pickClass = classId;
     this.flow = { kind: 'none' };
     this.sheetSig = '';
@@ -656,7 +853,7 @@ export class SquadsView {
   /** Close what is on top, one layer at a time. Returns false when nothing was open. */
   escape(): boolean {
     if (this.picker.isOpen) {
-      this.picker.close_();
+      this.pickers.close();
       return true;
     }
     if (this.flow.kind !== 'none') {
@@ -681,6 +878,15 @@ export class SquadsView {
       list: this.list,
       sheetRect: { ...this.panel.rect },
       enlistEnabled: this.enlistEnabled,
+      page: this.page,
+      header: this.header,
+      presetButtons: this.presetBtns.map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })),
+      armoryButton: {
+        x: this.armoryBtn.x,
+        y: this.armoryBtn.y,
+        w: this.armoryBtn.width,
+        h: this.armoryBtn.height,
+      },
       flow: this.flow,
       rows: this.rowIds(),
     };

@@ -7,6 +7,10 @@ import { StoryUi } from '../story/StoryUi';
 import type { StoryHost } from '../story/StoryUi';
 import { storyArt } from '../story/artSource';
 import { researchArt } from '../research/artSource';
+import { soldierArt } from '../soldiers/artSource';
+import { SoldierPickers } from '../soldiers/SoldierPickers';
+import { preferSoldier } from '../soldiers/soldierNews';
+import type { CraftRoom } from '../soldiers/armoryModel';
 import { ResearchView } from '../research/ResearchView';
 import type { ResearchHost } from '../research/ResearchView';
 import { RESEARCH_EVENT_H } from '../research/ResearchView';
@@ -329,6 +333,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private eventLine!: EventLine;
   /** M2d people: roster, room list and worker list overlays. */
   private people!: PeopleUi;
+  /** M4b: the craft, trainee and armory lists a room sheet opens. */
+  private soldierUi!: SoldierPickers;
   /** M2e: the "While you were away" sheet. */
   private report!: ReportPanel;
   /** M2f: first-time tips (engine remembers what was shown on this device; the card draws one). */
@@ -531,6 +537,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     await loadColonyArt(this, DPR, source);
     await storyArt.load(this, DPR);
     await researchArt.load(this, DPR);
+    await soldierArt.load(this, DPR);
     this.makeUiTextures();
     if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();
@@ -701,6 +708,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Close the sheets and menus a report opens over. */
   private closeOverlays(): void {
     this.people.close();
+    this.soldierUi.close();
     this.select(null);
     if (this.mode.kind !== 'browse') this.cancelMode();
     if (this.buildMenu.open) this.closeBuildMenu();
@@ -1429,7 +1437,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (this.eventLog.length > MAX_EVENTS)
         this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
       // an auto-resolved mission has its own toast: its line would only say the same again
-      const last = newsFor(lastNews(result.events), result.events);
+      const last = preferSoldier(result.events, newsFor(lastNews(result.events), result.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
       this.onResearchEvents(result.events);
       this.onMissionEvents(result.events, before);
@@ -1462,7 +1470,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
     if (!res.ok) this.eventLine.show(t(res.error as string), this.time.now);
     else {
-      const last = newsFor(lastNews(res.events), res.events);
+      const last = preferSoldier(res.events, newsFor(lastNews(res.events), res.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
       this.onResearchEvents(res.events);
     }
@@ -1613,6 +1621,21 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       (line) => this.eventLine.show(line, this.time.now),
     );
+    const state = (): ColonyState => this.state;
+    this.soldierUi = new SoldierPickers(
+      this,
+      {
+        get state() {
+          return state();
+        },
+        nowMinute: () => this.clock.nowMinute(),
+        dispatch: (action) => this.dispatch(action),
+      },
+      () => {
+        const { w, h } = viewSize(this);
+        return { w, h, top: this.topBar.height, bottom: TAB_H, wide: this.panelMode() === 'side' };
+      },
+    );
     this.report = new ReportPanel(this);
     this.missionUi = new MissionUi(this, {
       frame: () => this.edenHost().frame(),
@@ -1676,6 +1699,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.state.campaign.phase === 'prologue' || // the prologue is a clock: no tips over the struck rooms
       this.report.isOpen ||
       this.people.isOpen ||
+      this.soldierUi?.isOpen ||
       this.buildMenu.open ||
       this.mode.kind !== 'browse';
     if (evaluate) {
@@ -1768,6 +1792,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.view = clampView(this.view, this.viewport);
     this.applyView();
     this.people?.relayout();
+    this.soldierUi?.relayout();
     this.missionUi?.relayout();
     if (this.report?.isOpen) this.report.layout(this.reportPlace());
   }
@@ -1962,6 +1987,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const parts: string[] = [];
     if (this.report.isOpen) parts.push('report');
     if (this.people.isOpen) parts.push('people');
+    if (this.soldierUi?.isOpen) parts.push('soldiers');
     if (this.selection !== null) parts.push(`sel:${this.selection.kind}:${this.selection.id}`);
     if (this.mode.kind !== 'browse') parts.push(`mode:${this.mode.kind}`);
     if (this.buildMenu.open) parts.push('build');
@@ -2002,6 +2028,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.story.cardOpen ||
       this.report.isOpen ||
       this.people.isOpen ||
+      this.soldierUi?.isOpen ||
       this.buildMenu.open ||
       (this.tab === 'map' && !!this.eden?.isPickerOpen) ||
       (this.tab === 'squads' && this.squads.isPickerOpen);
@@ -2123,6 +2150,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
   }
 
+  /** A room sheet's soldier buttons: the craft list of a crafting room, the Training Range's trainees. */
+  openSoldierUi(id: string, arg?: string): void {
+    if (id === 'craft' && (arg === 'fabricator' || arg === 'foundry'))
+      this.soldierUi.openCraft(arg as CraftRoom);
+    else if (id === 'trainees') this.soldierUi.openTrainees();
+    else if (id === 'armory') this.soldierUi.openArmory();
+  }
+
   /** The Lab's button: open the Research tab. */
   openResearch(): void {
     this.setTab('research');
@@ -2190,6 +2225,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.story.isOpen ||
       this.report.isOpen ||
       this.people.isOpen ||
+      this.soldierUi?.isOpen ||
       this.selection !== null ||
       this.mode.kind !== 'browse' ||
       this.buildMenu.open;
@@ -3132,11 +3168,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       endStory: () => scene.story.escape(),
       openEnding: () => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }),
       pickList() {
+        if (scene.soldierUi.isOpen) return scene.soldierUi.list.labels();
         return scene.people.isOpen ? scene.people.list.labels() : null;
       },
       pickRow(i: number) {
+        if (scene.soldierUi.isOpen) return scene.soldierUi.list.pick(i);
         return scene.people.list.pick(i);
       },
+      openSoldierUi: (id: string, arg?: string) => scene.openSoldierUi(id, arg),
       /** M4a: the Research tab (page, tree, node), its buttons and the Lab overlay. */
       research: () => scene.research.debug(),
       researchGo: (to: Parameters<ResearchView['go']>[0]) => scene.research.go(to),

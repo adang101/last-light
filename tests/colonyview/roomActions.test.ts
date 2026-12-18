@@ -49,10 +49,14 @@ describe('room panel actions', () => {
     expect(by(a, 'upgrade')!.vars).toMatchObject({ amount: 500 });
   });
 
-  it('gives the bunker no build actions, only the crew posts of the Bridge (M3e)', () => {
+  it('gives the bunker no build actions: its upgrade, the Cryo Bay upgrade and the crew posts of the Bridge (M3e, M4b)', () => {
     const s = start();
     const b = s.rooms.find((r) => r.type === 'command_bunker')!;
-    expect(roomPanelActions(makeHost(s).host, b.id).map((a) => a.id)).toEqual(['add_worker']);
+    expect(roomPanelActions(makeHost(s).host, b.id).map((a) => a.id)).toEqual([
+      'upgrade',
+      'hull_cryo_bay',
+      'add_worker',
+    ]);
   });
 
   it('shows Collect only with a whole unit in the tray, labelled with the amount', () => {
@@ -141,7 +145,7 @@ describe('room panel actions', () => {
     s.resources.alloys = 0;
     for (const r of s.rooms) {
       for (const a of roomPanelActions(makeHost(s).host, r.id)) {
-        if (a.reasonKey) expect(t(a.reasonKey), a.reasonKey).not.toBe(a.reasonKey);
+        if (a.reasonKey) expect(t(a.reasonKey, a.reasonVars), a.reasonKey).not.toBe(a.reasonKey);
       }
     }
   });

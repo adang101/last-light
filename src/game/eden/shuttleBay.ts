@@ -17,6 +17,7 @@ import type { Row } from '../colony/colonyText';
 import { getNode } from '../../data/research/nodes';
 import { upgradeNode, upgradeUnlocked } from '../../shared/research/upgrades';
 import { spanText } from '../squads/squadText';
+import { hullAction, hullRows } from '../soldiers/armoryModel';
 import { edenKeys } from './art';
 import { orderOptions } from './shuttleStrip';
 import { availability } from './sheetModel';
@@ -155,5 +156,8 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       command: { kind: 'dispatch', action },
     });
   }
+  // M4b: the Shuttle Bay's own tier (the fixed room's upgrade, 500 Alloys then 1,500 and 20 salvage)
+  rows.push(...hullRows(state, 'shuttle_bay'));
+  actions.push(hullAction(state, 'shuttle_bay', minute));
   return { rows, actions };
 }

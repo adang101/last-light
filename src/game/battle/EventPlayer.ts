@@ -11,6 +11,8 @@ import {
   unitLabel,
 } from '../../shared/battle';
 import type { SpeedMode } from './BattleHud';
+import type { AbilityFx } from './AbilityFx';
+import { cuesFor, statusIds, unitArtKind } from './battleFxModel';
 import { IsoRenderer, standHeight } from './IsoRenderer';
 import type { UnitSprite } from './UnitSprite';
 
@@ -20,6 +22,8 @@ export interface EventPlayerHooks {
   log(line: string): void;
   banner(text: string): void;
   alive(): boolean;
+  /** The ability effects of the board (decals, domes, one-off effects); absent in tests. */
+  fx?(): AbilityFx | null;
 }
 
 /**
@@ -66,8 +70,10 @@ export class EventPlayer {
 
   async play(before: BattleState, after: BattleState, events: BattleEvent[]): Promise<void> {
     const seen = (p: Pos) => isTileVisible(before, p) || isTileVisible(after, p);
+    let lastTarget: string | null = null;
     for (const e of events) {
       if (!this.hooks.alive()) return;
+      if (e.type === 'shot') lastTarget = e.targetId;
       const line = describeEvent(after, e, t, (id) => this.nameFor(id, before, after, seen));
       const hideLine =
         e.type === 'moved' &&
@@ -75,7 +81,27 @@ export class EventPlayer {
         !e.path.some((p) => seen(p));
       if (line && !hideLine) this.hooks.log(line);
       await this.handle(e, before, after, seen);
+      const fx = this.hooks.fx?.() ?? null;
+      if (fx) {
+        for (const cue of cuesFor(e, after)) {
+          const who = cue.kind === 'splash' ? cue.unitId : 'unitId' in cue ? cue.unitId : null;
+          // effects of units in the fog are not shown (they would give the unit away)
+          const at = who ? getUnit(after, who) : undefined;
+          if (at && at.team === 'enemy' && !this.isSeen(at.id, before, after, seen)) continue;
+          await fx.play(cue, after, lastTarget);
+        }
+      }
+      if (e.type === 'turret_built') this.sprite(e.turretId)?.setVisible(true);
     }
+  }
+
+  /** Put a sprite's art and markers back in line with the state it is in after the event (cloak, rage, legs). */
+  private refreshLook(id: string, after: BattleState): void {
+    const s = this.sprite(id);
+    const u = getUnit(after, id);
+    if (!s || !u) return;
+    s.setLook(unitArtKind(u));
+    s.setStatuses(statusIds(u));
   }
 
   /** A unit the squad can currently see (or is part of). Fog-hidden enemies are not. */
@@ -372,6 +398,75 @@ export class EventPlayer {
       case 'grit_gained': {
         const s = this.sprite(e.unitId);
         if (s) void r.floatText(s.gx, s.gy, s.gz, t('battle.float.grit'), '#f2b84b', { size: 14 });
+        return;
+      }
+      case 'ability_used': {
+        const s = this.sprite(e.unitId);
+        if (s) {
+          void r.floatText(s.gx, s.gy, s.gz, t(`ability.${e.abilityId}.name`), '#ffe08a', {
+            size: 15,
+            ms: 1100,
+          });
+          await this.wait(220);
+        }
+        return;
+      }
+      case 'suppressed': {
+        this.refreshLook(e.targetId, after);
+        const s = this.sprite(e.targetId);
+        if (s && this.isSeen(e.targetId, before, after, seen)) {
+          void r.floatText(s.gx, s.gy, s.gz, t('battle.float.suppressed'), '#f2b84b', { size: 15 });
+          await this.wait(250);
+        }
+        return;
+      }
+      case 'turret_built': {
+        r.addMissingSprites(after);
+        this.sprite(e.turretId)?.setVisible(false); // the build sparks play first, then the turret stands there
+        return;
+      }
+      case 'dome_raised': {
+        this.hooks.fx?.()?.sync(after, null);
+        const s = this.sprite(e.unitId);
+        if (s) void r.floatText(s.gx, s.gy, s.gz, t('battle.float.dome'), '#7ff0e2', { size: 15 });
+        return;
+      }
+      case 'cover_built': {
+        const s = this.sprite(e.unitId);
+        if (s) void r.floatText(s.gx, s.gy, s.gz, t('battle.float.cover'), '#f2b84b', { size: 15 });
+        return;
+      }
+      case 'enemy_called': {
+        r.addMissingSprites(after);
+        for (const id of e.unitIds) this.sprite(id)?.setVisible(false); // the call-in beam plays first
+        const s = this.sprite(e.unitId);
+        if (s && this.isSeen(e.unitId, before, after, seen)) {
+          void r.floatText(s.gx, s.gy, s.gz, t('battle.float.called'), '#ff8a7a', { size: 16 });
+        }
+        return;
+      }
+      case 'legs_destroyed': {
+        this.refreshLook(e.unitId, after);
+        const s = this.sprite(e.unitId);
+        if (s && this.isSeen(e.unitId, before, after, seen)) {
+          void r.floatText(s.gx, s.gy, s.gz, t('battle.float.legs'), '#ffb06a', { size: 17 });
+          await this.wait(350);
+        }
+        return;
+      }
+      case 'enraged': {
+        this.refreshLook(e.unitId, after);
+        const s = this.sprite(e.unitId);
+        if (s && this.isSeen(e.unitId, before, after, seen)) {
+          void r.floatText(s.gx, s.gy, s.gz, t('battle.float.enraged'), '#ff9a3c', { size: 18 });
+          await this.wait(350);
+        }
+        return;
+      }
+      case 'splash': {
+        const s = this.sprite(e.unitId);
+        if (s)
+          void r.floatText(s.gx, s.gy, s.gz, t('battle.float.splash'), '#ffb06a', { size: 16 });
         return;
       }
       case 'shield_recharged': {
