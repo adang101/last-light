@@ -111,7 +111,7 @@ function room(): void {
   s.append(toCanvas(quartersRoom(2, 0, 0), 3));
   const s2 = section('parallax: camera panned left / right (2x)', 'parallax');
   const r = el('div', 'display:flex;gap:12px');
-  r.append(toCanvas(quartersRoom(2, -10, 1), 2), toCanvas(quartersRoom(2, 10, 1), 2));
+  r.append(toCanvas(quartersRoom(2, -12, 1), 2), toCanvas(quartersRoom(2, 12, 1), 2));
   s2.append(r);
 }
 

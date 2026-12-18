@@ -19,7 +19,7 @@ import {
   VIOLET,
   type Ramp,
 } from './palette';
-import { I3, mm, renderPrims, rotX, rotY, rotZ, type Prim, type V3 } from './rig';
+import { I3, mm, renderPrims, rotX, rotY, rotZ, type Decal, type Prim, type V3 } from './rig';
 
 export const TILE_W = 64;
 export const TILE_H = 32;
@@ -245,24 +245,75 @@ function propPrims(kind: PropKind): Prim[] {
     }
     case 'wall':
       return [
-        box([0, 0, 22], [TILE_SIDE - 1, 5.5, 22], CONCRETE, 20, { round: 1.5 }),
-        box([-T, 0, 47], [T - 2, 5.5, 3.5], CONCRETE, 21, { round: 1.5 }),
-        box([T + 6, 0, 45.5], [T - 9, 5.5, 2], CONCRETE, 22, { round: 1.5, rot: rotZ(0.02) }),
-        box([-TILE_SIDE + 8, 6.5, 8], [3, 1.2, 8], CONCRETE, 23, { bias: -1 }),
-        box([TILE_SIDE - 8, 6.5, 8], [3, 1.2, 8], CONCRETE, 24, { bias: -1 }),
-        box([-T, 5.9, 36], [T - 6, 0.4, 1], HAZARD, 25, { round: 0.3, hi: 1 }),
-        box([0, 5.8, 22], [0.5, 0.4, 20], CONCRETE, 26, { bias: -1 }),
-        box([T + 2, 5.8, 24], [0.5, 0.4, 18], CONCRETE, 27, { bias: -1 }),
+        box([0, 0, 22], [TILE_SIDE - 1, 5.5, 22], CONCRETE, 20, { round: 1.2, rim: true }),
+        box([-T, 0, 46.5], [T - 2, 5.8, 3], CONCRETE, 21, { round: 1.2, rim: true }),
+        box([-T - 6, 6.2, 37], [T - 8, 0.6, 1.1], HAZARD, 25, { round: 0.3, hi: 1 }),
+        // Pilasters at the ends and the middle.
+        box([-TILE_SIDE + 3, 0.5, 23], [3.2, 6.6, 23], CONCRETE, 23, {
+          round: 1,
+          bias: -1,
+          rim: true,
+        }),
+        box([TILE_SIDE - 3, 0.5, 21], [3.2, 6.6, 21], CONCRETE, 24, {
+          round: 1,
+          bias: -1,
+          rim: true,
+        }),
+        box([0, 0.5, 24], [2.6, 6.4, 24], CONCRETE, 26, { round: 1, rim: true }),
+        // Damage: a shell bite out of the right top corner, a chipped edge and a gouge.
+        {
+          shape: 'ell',
+          c: [T + 14, 0, 46],
+          size: [17, 12, 15],
+          rot: I3,
+          ramp: CONCRETE,
+          part: 0,
+          cut: true,
+        },
+        {
+          shape: 'ell',
+          c: [T - 4, 6, 30],
+          size: [5, 3, 4],
+          rot: I3,
+          ramp: CONCRETE,
+          part: 0,
+          cut: true,
+        },
+        {
+          shape: 'ell',
+          c: [-T + 6, 6.5, 14],
+          size: [6, 2.4, 3],
+          rot: I3,
+          ramp: CONCRETE,
+          part: 0,
+          cut: true,
+        },
+        // Exposed rebar in the broken corner, rubble at its foot.
+        {
+          shape: 'cap',
+          c: [T + 3, 0, 38],
+          size: [0.55, 6, 0],
+          rot: rotY(0.4),
+          ramp: SOIL,
+          part: 27,
+        },
+        {
+          shape: 'cap',
+          c: [T + 8, 1.5, 34],
+          size: [0.55, 5, 0],
+          rot: rotY(-0.5),
+          ramp: SOIL,
+          part: 27,
+        },
+        box([T + 10, 10, 2.4], [3.4, 2.8, 2.4], CONCRETE, 28, {
+          rot: mm(rotZ(0.5), rotX(0.3)),
+          round: 0.6,
+        }),
+        box([T + 18, 9, 1.8], [2.4, 2, 1.8], CONCRETE, 29, { rot: rotZ(1.1), round: 0.5 }),
+        box([T + 3, 12, 1.4], [1.8, 1.6, 1.4], CONCRETE, 30, { rot: rotZ(0.2), round: 0.4 }),
       ];
     case 'rocks':
-      return [
-        box([-3, 1, 15], [12, 10, 15], ROCK, 30, { rot: mm(rotZ(0.5), rotX(0.15)), round: 4 }),
-        box([4, -5, 29], [8, 7, 9], ROCK, 31, { rot: mm(rotZ(-0.35), rotY(0.3)), round: 3.5 }),
-        box([11, 9, 6], [8, 6, 6], ROCK, 32, { rot: mm(rotZ(0.9), rotX(-0.25)), round: 3 }),
-        box([-13, -9, 5], [6, 7, 5], ROCK, 33, { rot: mm(rotZ(0.2), rotY(0.3)), round: 2.5 }),
-        box([-7, 7, 33], [5.5, 4.5, 6], ROCK, 34, { rot: mm(rotZ(0.7), rotY(-0.4)), round: 2.5 }),
-        box([-15, 10, 3], [3.5, 3, 3], ROCK, 35, { rot: rotZ(0.4), round: 1.5 }),
-      ];
+      return rockCluster();
     case 'pylon':
       return [
         box([0, 0, 3], [9, 9, 3], VIOLET, 40, { rot: rotZ(Math.PI / 4), round: 2, hi: 3 }),
@@ -280,11 +331,110 @@ function propPrims(kind: PropKind): Prim[] {
   }
 }
 
+/** An irregular outcrop: overlapping, sharply faceted boulders tilted on every axis (seeded). */
+function rockCluster(): Prim[] {
+  const out: Prim[] = [];
+  const spots: [number, number, number, number][] = [
+    [-1, 0, 11, 14],
+    [10, -8, 8, 9],
+    [-12, 8, 7, 8.5],
+    [14, 9, 4, 5.5],
+    [-15, -9, 3.5, 5],
+    [3, 14, 3.5, 4.5],
+    [1, -3, 23, 7.5],
+  ];
+  spots.forEach(([x, y, z, r], i) => {
+    const a = hash(i, 1, 77) * Math.PI;
+    const b = (hash(i, 2, 77) - 0.5) * 1.3;
+    const c = (hash(i, 3, 77) - 0.5) * 1.3;
+    out.push({
+      shape: 'box',
+      c: [x, y, z],
+      size: [r * (0.9 + hash(i, 4, 77) * 0.5), r * (0.6 + hash(i, 5, 77) * 0.3), r * 0.85],
+      rot: mm(rotZ(a), mm(rotX(b), rotY(c))),
+      ramp: ROCK,
+      part: 30 + i,
+      round: r * 0.1,
+      rim: true,
+    });
+  });
+  // Chips carved off a few edges make the faces irregular.
+  out.push(
+    {
+      shape: 'box',
+      c: [9, 3, 18],
+      size: [5, 5, 5],
+      rot: mm(rotZ(0.7), rotX(0.6)),
+      ramp: ROCK,
+      part: 0,
+      cut: true,
+    },
+    {
+      shape: 'box',
+      c: [-10, -4, 16],
+      size: [4, 4, 4],
+      rot: mm(rotZ(0.3), rotY(0.7)),
+      ramp: ROCK,
+      part: 0,
+      cut: true,
+    },
+  );
+  return out;
+}
+
+/** Bullet pocks for the wall and cracks for the rocks (hand-authored, pinned with rig decals). */
+const G_POCK: Grid = {
+  rows: ['.d.', 'dkd', '.l.'],
+  key: { d: CONCRETE[2] as number, k: CONCRETE[0] as number, l: CONCRETE[4] as number },
+};
+const G_CRACK_A: Grid = {
+  rows: ['k...', '.k..', '.kk.', '...k'],
+  key: { k: ROCK[1] as number },
+};
+const G_CRACK_B: Grid = {
+  rows: ['..k', '.k.', 'kk.', 'k..'],
+  key: { k: ROCK[1] as number },
+};
+const G_MOSS: Grid = {
+  rows: ['.gg.', 'gGgg'],
+  key: { g: GRASS[3] as number, G: GRASS[4] as number },
+};
+const G_STENCIL: Grid = {
+  rows: ['kkk.kkk', 'k.k...k', 'k.k.kkk', 'k.k.k..', 'kkk.kkk'],
+  key: { k: CONCRETE[1] as number },
+};
+
+function propDecals(kind: PropKind): Decal[] {
+  const face: V3 = [0, 1, 0];
+  if (kind === 'wall')
+    return [
+      { at: [-T - 8, 5.6, 26], n: face, grid: G_POCK },
+      { at: [-T + 2, 5.6, 21], n: face, grid: G_POCK },
+      { at: [-T - 3, 5.6, 16], n: face, grid: G_POCK },
+      { at: [T - 10, 5.6, 22], n: face, grid: G_POCK },
+      { at: [-TILE_SIDE + 14, 5.6, 26], n: face, grid: G_STENCIL },
+    ];
+  if (kind === 'rocks')
+    return [
+      { at: [0, 12, 18], n: [0, 1, 0.2], grid: G_CRACK_A },
+      { at: [10, 4, 26], n: [1, 0.3, 0.3], grid: G_CRACK_B },
+      { at: [12, 10, 9], n: [0.6, 0.6, 0.4], grid: G_CRACK_A },
+      { at: [-3, 0, 30], n: [0, 0, 1], grid: G_MOSS, minFacing: 0.1 },
+      { at: [6, -6, 37], n: [0, 0, 1], grid: G_MOSS, minFacing: 0.1 },
+      { at: [-10, 6, 33], n: [0, 0, 1], grid: G_MOSS, minFacing: 0.1 },
+    ];
+  return [];
+}
+
 /** A rendered prop with its tile-centre anchor. */
 export function propSprite(kind: PropKind): { buf: PixelBuffer; ax: number; ay: number } {
   const w = kind === 'wall' ? 144 : 80;
   const h = 96;
   const ax = w / 2;
   const ay = h - 30;
-  return { buf: renderPrims(propPrims(kind), { w, h, ox: ax, oy: ay }), ax, ay };
+  return {
+    buf: renderPrims(propPrims(kind), { w, h, ox: ax, oy: ay, decals: propDecals(kind) }),
+    ax,
+    ay,
+  };
 }

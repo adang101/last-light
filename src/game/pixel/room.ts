@@ -22,6 +22,8 @@ import {
   SPACE,
   STAR,
   SUIT,
+  WARM,
+  WOOD,
   type Ramp,
 } from './palette';
 import { hash } from './tiles';
@@ -194,20 +196,36 @@ export function quartersRoom(cells = 2, parallax = 0, frame = 0): PixelBuffer {
     const c = lp([bl, bt], [br + 1, bt], t);
     b.line(Math.round(a[0]), T, Math.round(c[0]), bt - 1, HULL[0] as number);
   }
-  b.hline(bl + 6, br - 6, bt - 2, LAMP[3] as number);
-  b.hline(bl + 4, br - 4, bt - 1, LAMP[1] as number);
-
-  // Back wall: light pool under the strip in hard bands, panels, wainscot.
-  b.rect(bl, bt, br - bl + 1, 3, HULL[5] as number);
-  b.rect(bl, bt + 3, br - bl + 1, 5, HULL[4] as number);
+  // Back wall: warm light pools under three ceiling fixtures, in hard bands, then panels, wainscot.
   const wains = bb - 26;
+  const lamps = [0.18, 0.5, 0.82].map((t) => Math.round(lerp(bl, br, t)));
+  for (const lx0 of lamps) {
+    for (const [spread, depth, col] of [
+      [34, 40, WARM[2]],
+      [24, 26, WARM[3]],
+      [12, 10, WARM[4]],
+    ] as const)
+      fillPoly(
+        b,
+        [
+          [lx0 - 8, bt],
+          [lx0 + 8, bt],
+          [lx0 + spread, bt + depth],
+          [lx0 - spread, bt + depth],
+        ],
+        col as number,
+      );
+    b.rect(lx0 - 9, bt - 3, 18, 2, LAMP[3] as number);
+    b.hline(lx0 - 10, lx0 + 9, bt - 1, LAMP[1] as number);
+    b.hline(lx0 - 10, lx0 + 9, bt - 4, HULL[0] as number);
+  }
   b.rect(bl, wains, br - bl + 1, bb - wains + 1, HULL[2] as number);
   b.hline(bl, br, wains, HULL[4] as number);
   b.hline(bl, br, wains + 1, OLIVE[3] as number);
   b.hline(bl, br, wains + 2, OLIVE[1] as number);
   for (let x = bl + 30; x < br; x += 30) {
-    b.vline(x, bt + 8, wains - 1, HULL[2] as number);
-    b.vline(x + 1, bt + 8, wains - 1, HULL[4] as number);
+    b.vline(x, bt + 2, wains - 1, HULL[2] as number);
+    b.vline(x + 1, bt + 2, wains - 1, HULL[4] as number);
     b.vline(x, wains + 3, bb, HULL[1] as number);
   }
   b.hline(bl, br, bb, HULL[1] as number);
@@ -233,7 +251,7 @@ export function quartersRoom(cells = 2, parallax = 0, frame = 0): PixelBuffer {
     HULL[0] as number,
   );
   fillPoly(b, win, SPACE[1] as number);
-  const off = Math.round(-parallax * 0.5);
+  const off = Math.round(-parallax * 1.2);
   for (let y = wy0; y <= wy1; y++)
     for (let x = wx0; x <= wx1; x++) {
       if (b.get(x, y) !== SPACE[1]) continue;
@@ -284,16 +302,27 @@ export function quartersRoom(cells = 2, parallax = 0, frame = 0): PixelBuffer {
           [x0 + w / 2 + 14, y - 3],
           [x0 + w / 2 - 14, y - 3],
         ],
-        HULL[4] as number,
+        WARM[2] as number,
+      );
+      fillPoly(
+        b,
+        [
+          [x0 + w / 2 - 3, y - 17],
+          [x0 + w / 2 + 3, y - 17],
+          [x0 + w / 2 + 7, y - 9],
+          [x0 + w / 2 - 7, y - 9],
+        ],
+        WARM[3] as number,
       );
       b.rect(x0 + w / 2 - 3, y - 19, 6, 2, LAMP[3] as number);
       b.rect(x0 + w / 2 - 4, y - 20, 8, 1, HULL[0] as number);
       b.rect(x0, y - 3, w, 2, FABRIC[4] as number); // mattress top
       b.rect(x0, y - 1, w, 3, FABRIC[2] as number); // mattress front
-      b.rect(x0 + w - 20, y - 6, 20, 5, FABRIC[3] as number); // folded blanket
-      b.hline(x0 + w - 20, x0 + w - 1, y - 6, FABRIC[4] as number);
-      b.hline(x0 + w - 20, x0 + w - 1, y - 2, FABRIC[1] as number);
-      b.rect(x0 + w - 20, y - 1, 20, 3, FABRIC[1] as number);
+      const bl3 = tier === 0 && x0 < W / 2 ? WOOD : FABRIC; // one rust-red blanket
+      b.rect(x0 + w - 20, y - 6, 20, 5, bl3[2] as number); // folded blanket
+      b.hline(x0 + w - 20, x0 + w - 1, y - 6, bl3[3] as number);
+      b.hline(x0 + w - 20, x0 + w - 1, y - 2, bl3[1] as number);
+      b.rect(x0 + w - 20, y - 1, 20, 3, bl3[1] as number);
       stamp(b, PILLOW, x0 + 2, y - 6);
       b.rect(x0, y + 2, w, 2, HULL[1] as number); // frame
       b.rect(x0, y + 4, w, 1, OUTLINE);
@@ -372,17 +401,19 @@ export function quartersRoom(cells = 2, parallax = 0, frame = 0): PixelBuffer {
     b.hline(xl, xr, y, DECK[1] as number);
     b.hline(xl, xr, y + 1, DECK[3] as number);
   }
-  // Light pool on the floor below the strip, in a hard band.
-  fillPoly(
-    b,
-    [
-      [bl + 30, bb + 1],
-      [br - 30, bb + 1],
-      [br - 10, bb + 8],
-      [bl + 10, bb + 8],
-    ],
-    DECK[3] as number,
-  );
+  // Warm light pools on the deck under each fixture, in hard bands (seams stay visible in them).
+  for (const lx0 of lamps)
+    for (const [rx, ry, col] of [
+      [44, 9, WARM[1]],
+      [28, 5, WARM[2]],
+    ] as const)
+      for (let y = bb + 1; y <= bb + 1 + ry; y++)
+        for (let x = lx0 - rx; x <= lx0 + rx; x++) {
+          const d = ((x - lx0) / rx) ** 2 + ((y - bb - 1) / ry) ** 2;
+          if (d > 1) continue;
+          const c = b.get(x, y);
+          b.set(x, y, c === DECK[1] ? (WARM[0] as number) : (col as number));
+        }
   b.hline(bl, br, bb + 1, DECK[0] as number);
 
   // A table and stools mid-floor.
@@ -396,16 +427,20 @@ export function quartersRoom(cells = 2, parallax = 0, frame = 0): PixelBuffer {
       [tx + 40, ty],
       [tx, ty],
     ],
-    OLIVE[3] as number,
+    WOOD[2] as number,
   );
-  b.hline(tx + 3, tx + 37, ty - 4, OLIVE[4] as number);
-  b.rect(tx, ty, 41, 2, OLIVE[1] as number);
+  b.hline(tx + 3, tx + 37, ty - 4, WOOD[3] as number);
+  b.rect(tx, ty, 41, 2, WOOD[1] as number);
   b.rect(tx + 4, ty + 2, 2, 8, HULL[0] as number);
   b.rect(tx + 35, ty + 2, 2, 8, HULL[0] as number);
   b.rect(tx + 14, ty - 7, 7, 3, SCREEN[2] as number); // a data pad
   b.hline(tx + 14, tx + 20, ty - 7, SCREEN[3] as number);
-  b.rect(tx + 26, ty - 7, 3, 3, LAMP[1] as number); // a mug
-  b.rect(tx + 26, ty - 8, 3, 1, LAMP[2] as number);
+  b.rect(tx + 26, ty - 7, 3, 3, AMBER[1] as number); // a mug
+  b.rect(tx + 26, ty - 8, 3, 1, AMBER[2] as number);
+  // A desk lamp throwing a warm disc on the table top.
+  b.rect(tx + 6, ty - 10, 1, 6, HULL[3] as number);
+  b.rect(tx + 4, ty - 11, 5, 2, AMBER[1] as number);
+  b.hline(tx + 3, tx + 11, ty - 3, AMBER[2] as number);
 
   // Room frame: the cut edge of the module.
   for (let x = L; x <= R; x++) {
@@ -433,7 +468,7 @@ export function quartersRoom(cells = 2, parallax = 0, frame = 0): PixelBuffer {
   blitUnit(br - 84, B - 6, 'SW', (frame + 2) % 4);
 
   // Foreground layer: a hanging cable bundle and a supply crate, dark, overlapping the frame.
-  const fo = Math.round(parallax * 0.75);
+  const fo = Math.round(parallax * 1.6);
   for (let y = T; y < T + 22; y++) {
     const x = L + 22 + fo + Math.round(Math.sin(y * 0.18) * 2);
     b.rect(x, y, 3, 1, SUIT[1] as number);

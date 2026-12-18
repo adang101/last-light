@@ -13,7 +13,7 @@
  *   (selective inner lines, the "plate seams" of the references);
  * - a 1 px dark outline is grown around the silhouette.
  */
-import { PixelBuffer, outline } from './buffer';
+import { PixelBuffer, gridSize, outline, stamp, type Grid } from './buffer';
 import { OUTLINE, TRANSPARENT, type Ramp } from './palette';
 
 export type V3 = readonly [number, number, number];
@@ -119,6 +119,10 @@ export interface Prim {
   part: number;
   glow?: number;
   bias?: number;
+  /** Subtractive: carves its volume out of the other primitives (never drawn itself). */
+  cut?: boolean;
+  /** Top/left edge highlight: one tone lighter where the part meets empty space above or left. */
+  rim?: boolean;
   /** Minimum and maximum tone for lit shading (default 1 .. ramp length - 1). */
   lo?: number;
   hi?: number;
@@ -181,6 +185,22 @@ export interface RenderOpts {
   scale?: number;
   /** Lit-tone thresholds on N.L (ascending). */
   bands?: readonly number[];
+  /** Hand-authored pixel decals pinned to the model (world space), stamped after shading. */
+  decals?: readonly Decal[];
+}
+
+/**
+ * A hand-authored pixel grid pinned to a point on a model's surface. After the model is pixelled,
+ * the grid is stamped centred on the point's screen pixel, but only when the surface faces the viewer
+ * (`n` against the camera, above `minFacing`) and the point is not hidden behind another part. So a
+ * shoulder marking, a vent or a bullet hole appears in exactly the facings where it should, with
+ * the handedness of the model.
+ */
+export interface Decal {
+  at: V3;
+  n: V3;
+  grid: Grid;
+  minFacing?: number;
 }
 
 const DEFAULT_BANDS = [-0.15, 0.3, 0.68, 0.9];
@@ -224,11 +244,18 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
         let best = Infinity;
         let bi = -1;
         for (const i of cand) {
-          const d = sd(prims[i] as Prim, w);
+          const pr = prims[i] as Prim;
+          if (pr.cut) continue;
+          const d = sd(pr, w);
           if (d < best) {
             best = d;
             bi = i;
           }
+        }
+        // Cuts carve their volume out of everything (chipped concrete, broken tops).
+        for (const i of cand) {
+          const pr = prims[i] as Prim;
+          if (pr.cut) best = Math.max(best, -sd(pr, w));
         }
         if (best < 0.02) {
           hit = bi;
@@ -244,11 +271,24 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
       if (p.glow !== undefined) tn = p.glow;
       else {
         const e = 0.05;
-        const n = norm([
-          sd(p, add(w, [e, 0, 0])) - sd(p, add(w, [-e, 0, 0])),
-          sd(p, add(w, [0, e, 0])) - sd(p, add(w, [0, -e, 0])),
-          sd(p, add(w, [0, 0, e])) - sd(p, add(w, [0, 0, -e])),
-        ]);
+        // The surface belongs to a cut when the carved volume is what stopped the ray.
+        let src = p;
+        let sign = 1;
+        for (const i of cand) {
+          const pr = prims[i] as Prim;
+          if (pr.cut && -sd(pr, w) > sd(p, w) - 0.05) {
+            src = pr;
+            sign = -1;
+          }
+        }
+        const n = mul(
+          norm([
+            sd(src, add(w, [e, 0, 0])) - sd(src, add(w, [-e, 0, 0])),
+            sd(src, add(w, [0, e, 0])) - sd(src, add(w, [0, -e, 0])),
+            sd(src, add(w, [0, 0, e])) - sd(src, add(w, [0, 0, -e])),
+          ]),
+          sign,
+        );
         const l = dot(n, LIGHT);
         let lit = 1;
         for (const b of bands) if (l > b) lit++;
@@ -279,8 +319,35 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
           }
         }
       }
+      // Rim light: the upper-left edge of a rimmed part catches the light.
+      if (p.rim && tn > 0) {
+        const up = y > 0 ? hits[(y - 1) * o.w + x] : null;
+        const lf = x > 0 ? hits[y * o.w + x - 1] : null;
+        const edge = (q: Hit | null | undefined): boolean =>
+          !q || ((prims[q.prim] as Prim).part !== p.part && q.depth > h.depth + 1.6 / k);
+        if (edge(up) || edge(lf)) tn = Math.min(tn + 1, p.ramp.length - 1);
+      }
       out.set(x, y, p.ramp[Math.min(tn, p.ramp.length - 1)] as number);
     }
+  for (const d of o.decals ?? []) {
+    if (dot(norm(d.n), CAM_DIR) > -(d.minFacing ?? 0.2)) continue;
+    const s = project(d.at);
+    const cx = Math.floor(o.ox + s.x * k);
+    const cy = Math.floor(o.oy + s.y * k);
+    const h = cx >= 0 && cy >= 0 && cx < o.w && cy < o.h ? hits[cy * o.w + cx] : null;
+    if (!h || h.depth < s.depth - 2.5) continue;
+    const { w, h: gh } = gridSize(d.grid);
+    const tmp = new PixelBuffer(w, gh);
+    stamp(tmp, d.grid, 0, 0);
+    const x0 = cx - (w >> 1);
+    const y0 = cy - (gh >> 1);
+    for (let j = 0; j < gh; j++)
+      for (let i = 0; i < w; i++) {
+        const c = tmp.get(i, j);
+        if (c !== TRANSPARENT && out.get(x0 + i, y0 + j) !== TRANSPARENT)
+          out.set(x0 + i, y0 + j, c);
+      }
+  }
   outline(out, OUTLINE);
   return out;
 }

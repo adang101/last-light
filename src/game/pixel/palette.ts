@@ -73,6 +73,10 @@ export const FABRIC = ramp('#1a2232', '#25324a', '#334767', '#486088', '#6a82a8'
 /** Lights: the habitat family colour (warm white) and screen glow. */
 export const LAMP = ramp('#6b5a3a', '#c9b080', '#f5e6c0', '#fffaf0');
 export const SCREEN = ramp('#0b2a33', '#11505f', '#1f8aa0', '#5fd0e0');
+/** Lamp-lit bulkhead and deck: the warm habitat light falling on cool steel. */
+export const WARM = ramp('#2c2a31', '#423a3a', '#5f4f45', '#86694e', '#b48d5e');
+/** Wood and warm fabric: table tops, a footlocker, a rust-red blanket. */
+export const WOOD = ramp('#2a1a16', '#48291f', '#6c3c2a', '#925638');
 /** Space and Eden through a viewport. */
 export const SPACE = ramp('#05060c', '#0a0d1a', '#121a30', '#1f2c4a');
 export const PLANET = ramp('#1c2a24', '#2f4a36', '#4b6c46', '#7a9a5c', '#c6d39a');
