@@ -30,6 +30,8 @@ import { presetLabel, slotsLine, squadsHeader } from '../soldiers/squadsModel';
 import type { SquadsHeader } from '../soldiers/squadsModel';
 import type { SoldierPage } from '../soldiers/soldierPages';
 import { soldierKeys } from '../soldiers/art';
+import { soldierPortraitKey } from '../pixel/icons';
+import { ensurePixelTexture } from '../pixel/icons/textures';
 import { LOADOUT_SLOTS } from '../soldiers/loadoutModel';
 import type { Slot } from '../../shared/soldiers/gear';
 
@@ -46,6 +48,10 @@ export const EVENT_H = 40;
 const DEPTH = HUD_DEPTH + 1;
 /** Width the class mark and rank insignia take at a roster row's left edge. */
 const ICON_COL = 52;
+/** A soldier's pixel bust in a row: 64 x 72 (the portrait at 1x), and the text column beside it. */
+const BUST_W = 64;
+const BUST_H = 72;
+const BUST_COL = BUST_W + 6;
 
 /** What the Squads tab needs from the scene that hosts it. */
 export interface SquadsHost {
@@ -449,22 +455,37 @@ export class SquadsView {
         selected ? COLORS.holo : 0x8a96a0,
         selected ? 0.9 : 0.35,
       ).strokeRect(x + 0.5, ry + 0.5, w - 1, ROW_H - 1);
-      // the class mark and the rank insignia stand at the left edge, the text beside them
+      // the soldier's pixel bust (in the class kit) stands at the left edge with the rank insignia on its corner,
+      // the text beside them; the class mark stands in when there is no bust
+      const bustKey = soldierPortraitKey(entry.id, entry.classId);
       const clsKey = soldierKeys.classMark(entry.classId);
       const rankKey = soldierKeys.rank(entry.rank);
-      const hasArt = this.scene.textures.exists(clsKey);
-      const ix = hasArt ? ICON_COL : 0;
-      if (hasArt) {
+      const bust = ensurePixelTexture(this.scene, bustKey, BUST_W, DPR);
+      const hasArt = bust || this.scene.textures.exists(clsKey);
+      const ix = hasArt ? (bust ? BUST_COL : ICON_COL) : 0;
+      if (bust) {
+        s.cls
+          .setTexture(bustKey)
+          .setDisplaySize(BUST_W, BUST_H)
+          .setPosition(x + 6, ry + 6)
+          .setVisible(true);
+        if (this.scene.textures.exists(rankKey))
+          s.rank
+            .setTexture(rankKey)
+            .setDisplaySize(16, 16)
+            .setPosition(x + 6 + BUST_W - 17, ry + 6 + BUST_H - 17)
+            .setVisible(true);
+      } else if (hasArt) {
         s.cls
           .setTexture(clsKey)
-          .setDisplaySize(38, 38)
+          .setDisplaySize(32, 32)
           .setPosition(x + 10, ry + 8)
           .setVisible(true);
         if (this.scene.textures.exists(rankKey))
           s.rank
             .setTexture(rankKey)
             .setDisplaySize(32, 32)
-            .setPosition(x + 13, ry + 48)
+            .setPosition(x + 10, ry + 48)
             .setVisible(true);
       }
       s.name

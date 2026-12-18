@@ -9,6 +9,7 @@ import { getReduceMotion } from '../settings';
 import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
+import { ensurePixelTexture } from '../pixel/icons/textures';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
 import { AEGIS_INK, edenKeys } from '../eden/art';
@@ -635,7 +636,8 @@ export class DetailPanel {
     key: string,
     locked: boolean,
   ): [Phaser.GameObjects.Image, Phaser.GameObjects.Image | null] | null {
-    if (!this.scene.textures.exists(key)) return null;
+    // soldiers' pixel busts are made on demand (one per soldier)
+    if (!ensurePixelTexture(this.scene, key, PORTRAIT_W, DPR)) return null;
     while (this.arts.length <= i) {
       this.arts.push(
         this.scene.add

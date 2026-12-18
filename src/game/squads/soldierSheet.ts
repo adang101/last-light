@@ -13,6 +13,7 @@ import { spanText } from './squadText';
 import { colonistName } from '../../shared/colony/colonists';
 import { jobText } from '../colony/colonyText';
 import { soldierKeys } from '../soldiers/art';
+import { soldierPortraitKey } from '../pixel/icons';
 import {
   loadoutActions,
   loadoutRows,
@@ -50,7 +51,12 @@ export function soldierSheetModel(
   const rec = c.soldier;
   const page = opts.page ?? 'record';
   const head: Row[] = [
-    { kind: 'title', text: text.name, art: { key: soldierKeys.classMark(rec.classId) } },
+    // the soldier's own pixel bust in the class kit (made on demand by the sheet)
+    {
+      kind: 'title',
+      text: text.name,
+      art: { key: soldierPortraitKey(c.id, rec.classId), large: true },
+    },
     { kind: 'sub', text: text.tag, art: { key: soldierKeys.rank(rec.rank) } },
   ];
   if (page === 'tree' || page === 'loadout')

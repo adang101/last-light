@@ -19,7 +19,8 @@ const GAP = 6;
 const TAP_SLOP = 8;
 const WIDE_COLUMN_W = 380;
 const ROW_H = 58;
-const ICON = 40;
+/** Row icons are 16 px pixel art, shown at 2x. */
+const ICON = 32;
 
 export interface PickRow {
   /** Stable id, for tests and the dev hook. */

@@ -139,6 +139,14 @@ export const GLASS = ramp('#0c0b12', '#14121c', '#1d1a29', '#2a263a', '#3d3854',
 /** Painted metal of the colony's prefabs: a faded dusty teal-grey (muted; the one painted accent). */
 export const PAINT = ramp('#141b1c', '#1f2a2b', '#2e3d3d', '#425553', '#5c706b');
 
+// --- P3: portraits -----------------------------------------------------------------------------------------
+// Faces need the full range of skin: SKIN (above) is the middle, SOIL doubles as a warm tan; these two are the light
+// and the deep ends, hue-shifted like every ramp (cool, rosy shadows on light skin; warm umber on deep skin).
+/** Light skin: rosy shadows to a warm peach light. */
+export const SKIN_LIGHT = ramp('#5a3028', '#9a5e4c', '#cf9479', '#f0c3a2');
+/** Deep skin: umber shadows to a warm brown light. */
+export const SKIN_DEEP = ramp('#1f1210', '#3b221a', '#5d3a28', '#82573c');
+
 /** Every colour of the test, as CSS hex (index 0 is transparent). */
 export const PALETTE: readonly string[] = COLOURS;
 

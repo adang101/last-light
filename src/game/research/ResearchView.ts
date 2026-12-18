@@ -721,7 +721,7 @@ export class ResearchView {
         { size: 11, color: COLORS.textDim, wrap: b.w - 72, lines: 1 },
       );
       this.drawMeter(row.meter, b.x + 64, b.y + 44, 1);
-      this.img(row.badgeKey, b.x + 64 + 96 + 8, b.y + 40, 20, 20);
+      this.img(row.badgeKey, b.x + 64 + 96 + 10, b.y + 42, 16, 16);
       this.text(t(row.levelKey), b.x + 64 + 96 + 32, b.y + 44, {
         size: 11,
         color: hex(row.meter.color),
@@ -815,12 +815,15 @@ export class ResearchView {
   ): void {
     const k = size / NODE_FRAME.w;
     this.img(frameKey, x, y, size, size);
+    // the glyph is 16 px pixel art: show it at the largest whole-number scale that fits the icon slot, centred
+    const slot = ICON_SLOT.w * k;
+    const gs = slot >= 16 ? Math.floor(slot / 16) * 16 : slot;
     const gl = this.img(
       glyphKey,
-      x + ICON_SLOT.x * k,
-      y + ICON_SLOT.y * k,
-      ICON_SLOT.w * k,
-      ICON_SLOT.h * k,
+      Math.round(x + ICON_SLOT.x * k + (slot - gs) / 2),
+      Math.round(y + ICON_SLOT.y * k + (slot - gs) / 2),
+      gs,
+      gs,
       1.2,
     );
     if (look) {
