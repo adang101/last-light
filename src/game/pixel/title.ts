@@ -3,7 +3,7 @@
  * (portrait: the UI's panel over the sky, the scene in the lower third; landscape: the scene on the right), painted
  * back to front in parallax layers:
  *   sky     hard dusk bands (no gradients), stars, the small moon;
- *   ship    the UTSC Ember in orbit, a long gunmetal ark lit from below by the sunset, its drive burning;
+ *   ship    the UTSC Ember in orbit (P7: the naval-carrier redesign, ember/side.ts), its belly edged by the dusk;
  *   far     the mountains on the horizon, rim-lit by the dusk;
  *   aegis   the Precursor spires the Aegis holds, pearl shells backlit, teal seams and a beam into the sky;
  *   plain   the dusk plain with glass glints;
@@ -14,12 +14,8 @@
 import { PixelBuffer } from './buffer';
 import {
   AMBER,
-  EMBER,
-  FLASH,
   GLASS,
-  HULL,
   IVORY,
-  LAMP,
   OUTLINE,
   PEARL,
   ROCK,
@@ -31,6 +27,7 @@ import {
   WARM,
   type Ramp,
 } from './palette';
+import { emberSide } from './ember/side';
 import { marineFrame, UNIT_ANCHOR, type SoldierClass } from './soldier';
 
 const tn = (r: Ramp, t: number): number =>
@@ -131,9 +128,7 @@ function sky(L: TitleLayout): PixelBuffer {
     }
   }
   // the small moon, lit from the sunset side
-  const mx = Math.round(L.portrait ? L.w * 0.8 : L.w * 0.55);
-  const my = Math.round(L.horizon * (L.portrait ? 0.6 : 0.16));
-  const mr = Math.max(4, Math.round(Math.min(L.w, L.h) * 0.035));
+  const { x: mx, y: my, r: mr } = moonAt(L);
   for (let y = -mr; y <= mr; y++)
     for (let x = -mr; x <= mr; x++) {
       if (x * x + y * y > mr * mr) continue;
@@ -144,69 +139,45 @@ function sky(L: TitleLayout): PixelBuffer {
 }
 
 // --- the Ember ----------------------------------------------------------------------------------------------------
+/**
+ * The UTSC Ember in the Dark (P7, ember/side.ts) in high orbit, bow to the right, its plume short and blue-white and
+ * its belly edged warm by the dusk below. Landscape: a big hero silhouette across the upper right, the tower against
+ * the moon. Portrait (the menu covers the sky): smaller, low over the left of the spires.
+ */
 function ship(L: TitleLayout): PixelBuffer {
   const b = new PixelBuffer(L.w, L.h);
-  // portrait: the menu covers the sky, so the ship rides low and small to the left of the spires, in high orbit
-  const len = Math.round(Math.min(L.w * (L.portrait ? 0.22 : 0.3), 160));
-  const x0 = Math.round(L.portrait ? L.w * 0.08 : L.focus - len * 0.3);
-  const yc = Math.round(L.portrait ? L.horizon - L.h * 0.1 : L.h * 0.2);
-  const hh = Math.max(2, Math.round(len / 26));
-  const body = (x: number, y: number, c: number) => b.set(x, y, c);
-  // the spine: a long slab, tapering to the bow (right)
-  for (let i = 0; i < len; i++) {
-    const t = i / len;
-    const half = t > 0.9 ? Math.max(1, Math.round(hh * (1 - (t - 0.9) * 8))) : hh;
-    for (let y = -half; y <= half; y++) {
-      let c = tn(HULL, 1);
-      if (i % 7 === 0) c = tn(HULL, 0);
-      if (y === -half) c = tn(HULL, 3);
-      else if (y === half) c = tn(WARM, 3);
-      else if (y === half - 1) c = tn(WARM, 1);
-      body(x0 + i, yc + y, c);
-    }
-  }
-  // modules along the spine: cargo blocks over and under, a habitat ring, the bridge tower
-  for (let i = 0; i < 7; i++) {
-    if (i === 4) continue;
-    const mx = x0 + Math.round(len * (0.08 + i * 0.1));
-    const mw = Math.max(3, Math.round(len * 0.06));
-    const up = Math.max(1, Math.round(hh * (0.5 + hash(i, 0, 5) * 0.7)));
-    for (let x = mx; x < mx + mw; x++)
-      for (let y = 1; y <= up; y++) body(x, yc - hh - y, y === up ? tn(HULL, 4) : tn(HULL, 2));
-    if (i % 2 === 0)
-      for (let x = mx; x < mx + mw; x++)
-        for (let y = 1; y <= Math.round(up * 0.6); y++)
-          body(x, yc + hh + y, y === Math.round(up * 0.6) ? tn(WARM, 4) : tn(WARM, 1));
-  }
-  // the habitat ring (seen edge on, a tall ellipse)
-  const rx = x0 + Math.round(len * 0.55);
-  const rr = Math.round(hh * 2.4);
-  for (let a = 0; a < 64; a++) {
-    const t = (a / 64) * Math.PI * 2;
-    const x = Math.round(rx + Math.cos(t) * rr * 0.35);
-    const y = Math.round(yc + Math.sin(t) * rr);
-    body(x, y, Math.sin(t) > 0.3 ? tn(WARM, 3) : tn(HULL, 3));
-    body(x + 1, y, tn(HULL, 1));
-  }
-  // windows and running lights
-  for (let i = 0; i < len; i += 4)
-    if (hash(i, 9, 2) < 0.4) body(x0 + i, yc, hash(i, 8, 2) < 0.2 ? tn(LAMP, 3) : tn(LAMP, 1));
-  body(x0 + len - 2, yc - 1, tn(AMBER, 2));
-  // the drive: engine bells at the stern and a long plume
-  for (let y = -hh; y <= hh; y++) {
-    body(x0 - 1, yc + y, tn(HULL, 2));
-    body(x0 - 2, yc + y, tn(HULL, 0));
-  }
-  const plume = Math.round(len * 0.16);
-  for (let i = 0; i < plume; i++) {
-    const k = i / plume;
-    const half = Math.round((1 - k) * Math.max(0, hh - 1));
-    for (let y = -half; y <= half; y++)
-      body(x0 - 3 - i, yc + y, k < 0.2 ? tn(FLASH, 3) : k < 0.55 ? tn(FLASH, 2) : tn(EMBER, 2));
-  }
-  // the outline, then nothing else: it is a silhouette against the sky
-  outlineInto(b, OUTLINE);
+  const len = shipLen(L);
+  const e = emberSide(len, { brand: 0.35, underlight: true });
+  const bowX = L.portrait ? Math.round(L.w * 0.52) : L.w - Math.max(8, Math.round(L.w * 0.03));
+  const bowY = L.portrait ? Math.round(L.horizon - L.h * 0.09) : shipBowY(L, len);
+  b.blit(e.buf, bowX - e.bow.x, bowY - e.bow.y);
   return b;
+}
+
+/** The Ember's length on the title (hull px, stern face to bow). */
+function shipLen(L: TitleLayout): number {
+  return L.portrait
+    ? Math.round(Math.max(64, Math.min(L.w * 0.48, 180)))
+    : Math.round(Math.max(120, Math.min(L.w * 0.52, 300)));
+}
+
+/** The landscape Ember's bow line (its keel is ~0.12 of its length below it). */
+function shipBowY(L: TitleLayout, len: number): number {
+  return Math.round(L.h * 0.2 + len * 0.06);
+}
+
+/** Where the title's moon sits: just aft of and above the Ember's tower on landscape. */
+function moonAt(L: TitleLayout): { x: number; y: number; r: number } {
+  const r = Math.max(4, Math.round(Math.min(L.w, L.h) * (L.portrait ? 0.035 : 0.05)));
+  if (L.portrait) return { x: Math.round(L.w * 0.8), y: Math.round(L.horizon * 0.6), r };
+  const len = shipLen(L);
+  const bowX = L.w - Math.max(8, Math.round(L.w * 0.03));
+  // the tower's crown is ~0.7 of the hull's length aft of the bow, ~0.17 of it above the bow line
+  return {
+    x: Math.round(bowX - len * 0.8),
+    y: Math.max(r + 2, Math.round(shipBowY(L, len) - len * 0.2)),
+    r,
+  };
 }
 
 function outlineInto(b: PixelBuffer, c: number): void {
@@ -245,6 +216,7 @@ function spire(
   h: number,
   w: number,
   beam: boolean,
+  beamTop = 0,
 ): void {
   for (let y = 0; y < h; y++) {
     const k = y / h;
@@ -259,7 +231,7 @@ function spire(
   }
   b.set(cx, base - h, tn(TEAL, 4));
   if (beam)
-    for (let y = base - h - 1; y >= Math.round((base - h) * 0.45); y--) {
+    for (let y = base - h - 1; y >= Math.max(beamTop, Math.round((base - h) * 0.45)); y--) {
       if ((base - h - y) % 3 === 2) continue;
       b.set(cx, y, tn(TEAL, y > base - h - 20 ? 3 : 1));
     }
@@ -285,6 +257,8 @@ function aegis(L: TitleLayout): PixelBuffer {
       Math.round(s * hk),
       Math.max(2, Math.round(s * wk)),
       i === 2,
+      // on landscape the beam stops under the Ember's keel rather than crossing the ship
+      L.portrait ? 0 : shipBowY(L, shipLen(L)) + Math.round(shipLen(L) * 0.13),
     ),
   );
   // the arch joining the two inner spires
