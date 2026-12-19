@@ -20,24 +20,41 @@ import {
   getUpgradeDef,
 } from '../../data/eden/shuttle';
 import { getImprovementDef } from '../../data/eden/improvements';
-import { alertTierOf } from '../aegis/footprint';
+import { actOf, alertTierOf } from '../aegis/footprint';
+import { isUnlocked } from '../campaign/state';
+import { coveringReady } from '../vault/defense';
+import { START_REGION } from '../../data/eden/regions';
+import { VIGIL_INTERCEPT_ACT1 } from '../../data/vault/balance';
 import { isOnline } from '../aegis/online';
 import { storageCap } from '../colony/core';
 import { RESOURCE_IDS } from '../colony/types';
-import type { ColonyState, ResourceId, RunOrder, RunOutcome } from '../colony/types';
+import type { ColonyState, RegionId, ResourceId, RunOrder, RunOutcome } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
 import { hexKey } from './hex';
 import { heldKeys, housingOf } from './rules';
 
 export type { RunOutcome };
 
+/** The region the run lands in: where the landing hex is (the Landfall Base's region). */
+export function landingRegion(state: Pick<ColonyState, 'eden'>): RegionId {
+  return (
+    state.eden.hexes.find((h) => hexKey(h.q, h.r) === state.eden.landing)?.region ?? START_REGION
+  );
+}
+
 /**
- * Is a Vigil active over the run's landing region? The Vigils arrive with the vault incidents (M3e) and Uplink
- * nodes (M4); until then none is, so this is the hook the interception table's +15% reads.
+ * Is a Vigil active over the run's landing region (the +15% of the interception table)? Act II and later always;
+ * in Act I the data's `VIGIL_INTERCEPT_ACT1` decides (default: once the story has opened the Shield Array, chapter 3).
  */
-export function vigilActive(state: Pick<ColonyState, 'eden'>): boolean {
-  void state;
-  return false;
+export function vigilActive(
+  state: Pick<ColonyState, 'eden' | 'vault' | 'campaign' | 'aegis'>,
+): boolean {
+  const region = landingRegion(state);
+  if (!state.vault.vigils.some((v) => v.active && v.region === region)) return false;
+  if (actOf(state) >= 2) return true;
+  if (VIGIL_INTERCEPT_ACT1 === 'from_start') return true;
+  if (VIGIL_INTERCEPT_ACT1 === 'never') return false;
+  return isUnlocked(state, 'shield_array');
 }
 
 /** Does the Ember run dark (Act III, the Signal)? Not before M4. */
@@ -51,6 +68,7 @@ export function effectiveOrder(state: Readonly<ColonyState>, minute: number): Ru
   const order = state.eden.shuttle.order;
   if (order === 'standard') return order;
   if (!isOnline(state.aegis, minute)) return 'standard'; // a run that takes off offline flies Standard, free
+  if (order === 'covering') return coveringReady(state, minute) ? order : 'standard'; // needs a staffed Point Defense
   return state.resources.alloys >= RUN_ORDERS[order].cost ? order : 'standard';
 }
 

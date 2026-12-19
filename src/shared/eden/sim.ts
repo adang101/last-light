@@ -29,7 +29,9 @@ import { isHereNow } from '../aegis/online';
 import { rationsMult } from '../research/effects';
 import { addSalvage, stepSalvage } from '../research/salvage';
 import { returnGear } from '../soldiers/gear';
+import { recordFallen } from '../vault/fallen';
 import { Rng, seedFromString } from '../rng';
+import { COVERING_FIRE_MINUTES } from '../../data/vault/balance';
 import {
   REBUILD_ALLOYS,
   SALVAGE_REBUILD_ALLOYS,
@@ -98,6 +100,11 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   // The order is paid at takeoff and applies to this run only (one flown offline was Standard and cost nothing).
   const order = roll.odds.order;
   s.resources.alloys -= RUN_ORDERS[order].cost;
+  if (order === 'covering') {
+    // Covering fire: the Point Defense rooms stop nothing for the next 30 minutes.
+    s.vault.coveringUntil = now + COVERING_FIRE_MINUTES;
+    events.push({ type: 'covering_fire', minute: now, until: s.vault.coveringUntil });
+  }
   shuttle.order = 'standard';
   shuttle.chaffNext = order === 'chaff';
 
@@ -144,6 +151,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   if (dead.size > 0) {
     // A shuttle is not a mission: a soldier lost with it returns the gear to the armory.
     for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);
+    for (const c of s.colonists) if (dead.has(c.id)) recordFallen(s, c, 'shuttle', now);
     s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   }
 

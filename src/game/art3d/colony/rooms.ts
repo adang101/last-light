@@ -59,6 +59,9 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   armory: 0x9aa07a,
   fabricator: 0x78aec8,
   foundry: 0xc8864a,
+  // M4c: stand-ins until the art slice paints them.
+  point_defense: 0x9aa07a,
+  chapel: 0xcf9a62,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -79,6 +82,8 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   armory: 0xdbe8ff,
   fabricator: 0xe4f2ff,
   foundry: 0xffd8b0,
+  point_defense: 0xdbe8ff,
+  chapel: 0xffa957,
 };
 
 type Builder = (c: Ctx) => void;
@@ -2101,6 +2106,8 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   armory,
   fabricator,
   foundry,
+  point_defense: armory,
+  chapel: quarters,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

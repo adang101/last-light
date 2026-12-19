@@ -806,6 +806,8 @@ const ORDER_ICONS: Record<RunOrder, (g: Ctx) => void> = {
     }
     shuttleTop(g, 32, 16, 0.95);
   },
+  // Covering fire (M4c): the screens slice draws its own; until then it borrows the Chaff icon.
+  covering: (g) => ORDER_ICONS.chaff(g),
 };
 
 const UPGRADE_ICON: Record<ShuttleUpgradeId, (g: Ctx) => void> = {

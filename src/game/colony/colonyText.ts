@@ -554,6 +554,19 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         count: e.colonistIds.length,
         room: room(e.roomId),
       });
+    case 'boarding_launched':
+      return e.roomId === null
+        ? t('colony.event.boarding_stopped')
+        : t('colony.event.boarding_launched', { room: room(e.roomId) });
+    case 'boarders_advanced':
+      return t('colony.event.boarders_advanced', {
+        from: room(e.fromRoomId),
+        room: room(e.roomId),
+      });
+    case 'crew_died':
+      return t('colony.event.crew_died', { name: colonist(e.colonistId), room: room(e.roomId) });
+    case 'covering_fire':
+      return t('colony.event.covering_fire', { minutes: Math.max(0, e.until - e.minute) });
     case 'lance_hit':
       return t(e.blocked ? 'colony.event.lance_blocked' : 'colony.event.lance_hit', {
         room: room(e.roomId),

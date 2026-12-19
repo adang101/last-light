@@ -8,12 +8,18 @@ import { TRAITS } from '../../data/colony/traits';
 import {
   ANSWER_SKILL_NORM,
   ANSWER_TRAIT_MULT,
+  ARMED_BOARDER_MULT,
   BRIDGE_BONUS_CAP,
   INCIDENTS,
 } from '../../data/vault/balance';
 import { bridgeCap } from '../campaign/trust';
 import type { Colonist, ColonyState, Incident, Room, SkillId } from '../colony/types';
+import { armedIds } from './defense';
 import { crewIn, isInjured, respondersIn } from './rooms';
+
+/** Boarding parties: the incidents that Combat answers and armed crew fight at 1.5 times. */
+export const isBoarders = (kind: Incident['kind']): boolean =>
+  kind === 'boarding' || kind === 'lamprey';
 
 /** The Bridge's crew bonus as a fraction (0 to 0.3): their Command skills added up, in percent. */
 export function bridgeBonus(s: ColonyState): number {
@@ -51,7 +57,10 @@ export function answerPerMinute(
   if (!room) return 0;
   const skill = INCIDENTS[incident.kind].skill;
   const residents = incident.source !== 'prologue' || incident.contained === true;
+  const armed = isBoarders(incident.kind) ? armedIds(s) : null;
   let sum = 0;
-  for (const c of answerers(s, room, residents)) sum += answerOf(c, room, skill);
+  for (const c of answerers(s, room, residents)) {
+    sum += answerOf(c, room, skill) * (armed?.has(c.id) ? ARMED_BOARDER_MULT : 1);
+  }
   return sum * (1 + bridgeBonus(s));
 }

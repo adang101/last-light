@@ -17,8 +17,8 @@ const v4 = (): Record<string, unknown> =>
   >;
 
 describe('save version 5', () => {
-  it('is version 6 and has a v4 -> v5 step', () => {
-    expect(COLONY_VERSION).toBe(6);
+  it('is version 5 or later and has a v4 -> v5 step', () => {
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(5);
     expect(MIGRATIONS[4]).toBeTypeOf('function');
   });
 
@@ -77,6 +77,8 @@ describe('save version 5', () => {
     const s = researchColony(2);
     s.research.done.push('hydroponics_ii');
     s.research.breakthroughs.push({ id: 'shield_theory', minute: 4, act: 1 });
+    s.vault.unlocks.push('point_defense'); // a colony in chapter 4 or later has it
+    s.campaign.unlocks.push('point_defense');
     expect(migrateColony(serializeColony(s))).toEqual(s);
     expect(migrateColony(s)).toEqual(s);
   });

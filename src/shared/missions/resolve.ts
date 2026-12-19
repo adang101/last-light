@@ -36,6 +36,7 @@ import { healMinutes } from '../research/effects';
 import { getSite } from '../../data/campaign/chapters';
 import { promotedRank } from './squad';
 import { returnGear } from '../soldiers/gear';
+import { recordFallen } from '../vault/fallen';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -181,6 +182,7 @@ export function resolveMission(
   if (r.outcome !== 'failure') {
     for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);
   }
+  for (const c of s.colonists) if (dead.has(c.id)) recordFallen(s, c, 'mission', now);
   s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;

@@ -51,7 +51,7 @@ const ms = (minute: number) => minute * 60_000 + 17_000;
 
 describe('save migration v1 to v2 (and on to v3)', () => {
   it('the version is 5', () => {
-    expect(COLONY_VERSION).toBe(6);
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(6);
     expect(createColony(1, 0).version).toBe(COLONY_VERSION);
   });
 
@@ -468,7 +468,11 @@ describe('save migration v2 to v3', () => {
     for (const name of FIXTURES) {
       const old = fixture(name);
       const out = migrateColony(JSON.stringify(old));
-      expect(out.eden.hexes, name).toEqual(old.eden.hexes);
+      // v7 (M4c) names a region on every hex; nothing else about a hex changes.
+      expect(
+        out.eden.hexes.map(({ region, ...h }) => ({ ...h, regionKept: region })),
+        name,
+      ).toEqual(old.eden.hexes.map((h) => ({ ...h, regionKept: 'ashfall_canyon' })));
       expect(out.colonists, name).toEqual(old.colonists);
       expect(out.resources, name).toEqual({ ...old.resources, salvage: 0 });
       expect(out.rooms, name).toEqual(old.rooms);

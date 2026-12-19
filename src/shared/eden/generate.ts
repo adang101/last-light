@@ -15,6 +15,7 @@ import {
   START_REVEAL_RADIUS,
   TERRAIN_MIX,
 } from '../../data/eden/balance';
+import { START_REGION } from '../../data/eden/regions';
 import { Rng } from '../rng';
 import type { EdenHex, EdenState, FeatureId, TerrainId } from '../colony/types';
 import { HEX_DIRECTIONS, hex, hexDistance, hexKey, range, ring } from './hex';
@@ -84,6 +85,7 @@ export function generateEden(seed: number, minute: number): EdenState {
     return {
       q: c.q,
       r: c.r,
+      region: START_REGION,
       terrain,
       river: riverKeys.has(key),
       revealed: hexDistance(c, LANDING) <= START_REVEAL_RADIUS,

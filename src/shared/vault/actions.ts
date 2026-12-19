@@ -11,6 +11,7 @@ import {
   REPAIR_COST_SHARE,
   REPAIR_MINUTES,
   INJURY_BASE_MINUTES,
+  SHIP_UPGRADES,
 } from '../../data/vault/balance';
 import { TRAY_HOURS } from '../../data/colony/balance';
 import { craftCostFactor } from '../campaign/trust';
@@ -24,18 +25,23 @@ import type {
   ColonyState,
   Room,
 } from '../colony/types';
-import { repairFactor } from '../research/effects';
+import { hasNode, repairFactor } from '../research/effects';
 import { Rng, seedFromString } from '../rng';
 import { numeric, sendTo } from './crew';
 import { canRespond, startIncident } from './incidents';
 import { holdRoom } from './prologue';
 import { incidentsIn, isInjured, isWrecked } from './rooms';
 
-export type VaultAction = Extract<ColonyAction, { type: 'sendCrew' | 'repairRoom' | 'overclock' }>;
+export type VaultAction = Extract<
+  ColonyAction,
+  { type: 'sendCrew' | 'repairRoom' | 'overclock' | 'armCrew' | 'upgradeShip' }
+>;
 export const VAULT_ACTION_TYPES: readonly VaultAction['type'][] = [
   'sendCrew',
   'repairRoom',
   'overclock',
+  'armCrew',
+  'upgradeShip',
 ];
 export const isVaultAction = (a: ColonyAction): a is VaultAction =>
   (VAULT_ACTION_TYPES as readonly string[]).includes(a.type);
@@ -202,8 +208,48 @@ function overclock(
   return ok(events);
 }
 
+/** Most crew the player can ask to have armed first (the Armory's biggest tier arms 12 a room). */
+export const MAX_ARMED_REQUESTS = 24;
+
+/** Ask for crew to be armed first by the Armory (M4c); an empty list clears the request. Soldiers need no asking. */
+function armCrew(s: ColonyState, a: Extract<VaultAction, { type: 'armCrew' }>): VaultOutcome {
+  if (!Array.isArray(a.colonistIds) || a.colonistIds.length > MAX_ARMED_REQUESTS) {
+    return fail('colony.error.unknown_colonist');
+  }
+  const seen = new Set<string>();
+  for (const id of a.colonistIds) {
+    if (seen.has(id) || !s.colonists.some((c) => c.id === id)) {
+      return fail('colony.error.unknown_colonist');
+    }
+    seen.add(id);
+  }
+  s.vault.armed = [...a.colonistIds];
+  return ok();
+}
+
+/** Buy a ship upgrade (M4c: Pressure doors, 300 A, opened by Damage Control). */
+function upgradeShip(
+  s: ColonyState,
+  a: Extract<VaultAction, { type: 'upgradeShip' }>,
+): VaultOutcome {
+  if (!Object.prototype.hasOwnProperty.call(SHIP_UPGRADES, a.upgrade)) {
+    return fail('colony.error.ship_upgrade_unknown');
+  }
+  const def = SHIP_UPGRADES[a.upgrade];
+  if (s.vault.pressureDoors) return fail('colony.error.ship_upgrade_owned');
+  if (!hasNode(s, def.node)) return fail('colony.error.ship_upgrade_locked');
+  if (s.resources.alloys < def.cost) return fail('colony.error.cannot_afford');
+  s.resources.alloys -= def.cost;
+  s.vault.pressureDoors = true;
+  return ok();
+}
+
 export function performVault(s: ColonyState, a: VaultAction, now: number): VaultOutcome {
   switch (a.type) {
+    case 'armCrew':
+      return armCrew(s, a);
+    case 'upgradeShip':
+      return upgradeShip(s, a);
     case 'sendCrew':
       return sendCrew(s, a, now);
     case 'repairRoom':

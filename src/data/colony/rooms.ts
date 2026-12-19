@@ -155,7 +155,8 @@ export const ROOMS: readonly RoomDef[] = [
   }),
   room({
     id: 'armory',
-    workersPerCell: 0,
+    skill: 'combat',
+    workersPerCell: 1,
     minCells: 2,
     maxCells: 2,
     cost: 200,
@@ -179,6 +180,28 @@ export const ROOMS: readonly RoomDef[] = [
     cost: 250,
     drawsPower: true,
     shutdownOrder: 2,
+  }),
+  // M4c: Point Defense (hull ring; Combat crew stop boarding craft and give the shuttle Covering fire; it opens with
+  // chapter 4) and the Chapel (holds the Memorial Wall; no crew).
+  room({
+    id: 'point_defense',
+    skill: 'combat',
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 2,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 0,
+    gate: 'point_defense',
+  }),
+  room({
+    id: 'chapel',
+    workersPerCell: 0,
+    minCells: 1,
+    maxCells: 1,
+    cost: 120,
+    drawsPower: true,
+    shutdownOrder: 7,
   }),
 ];
 

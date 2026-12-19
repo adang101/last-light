@@ -12,6 +12,10 @@ export function newVault(): VaultState {
     shield: { charges: 0, progress: 0 },
     nextId: 1,
     unlocks: [],
+    fallen: [],
+    coveringUntil: 0,
+    armed: [],
+    pressureDoors: false,
   };
 }
 
@@ -24,6 +28,10 @@ export function cloneVault(v: VaultState): VaultState {
     shield: { ...v.shield },
     nextId: v.nextId,
     unlocks: [...v.unlocks],
+    fallen: v.fallen.map((f) => ({ ...f })),
+    coveringUntil: v.coveringUntil,
+    armed: [...v.armed],
+    pressureDoors: v.pressureDoors,
   };
   if (v.prologue) out.prologue = { ...v.prologue, roomIds: [...v.prologue.roomIds] };
   return out;

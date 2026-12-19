@@ -346,6 +346,8 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   armory: [0x4a5159, 0x2c3238],
   fabricator: [0x485560, 0x28323a],
   foundry: [0x4a4038, 0x2a241f],
+  point_defense: [0x4a5159, 0x2c3238],
+  chapel: [0x5a5448, 0x38342c],
 };
 
 /** Furniture and machinery inside one cell; (x, y) is the cell's top-left in the texture. */
@@ -379,6 +381,7 @@ function decorate(
       box(ctx, x + 30, floor - 30, CELL_W - 60, 4, C.screen, 0.6);
       break;
     }
+    case 'chapel':
     case 'quarters':
       for (let b = 0; b < 2; b++) {
         const bx = x + 14 + b * 70;
@@ -558,6 +561,7 @@ function decorate(
       }
       for (let k = 0; k < 6; k++) box(ctx, x + 6 + k * 28, y + 24, 24, 70, 0x4c4a3e, 0.6);
       break;
+    case 'point_defense':
     case 'armory':
       if (i === 0) {
         // rifle racks on the back wall
@@ -680,6 +684,8 @@ const FAMILY: Record<RoomTypeId, number> = {
   armory: 0xb7c0c8,
   fabricator: 0x8fd0e0,
   foundry: 0xc79a3a,
+  point_defense: 0xb7c0c8,
+  chapel: 0xe0a64a,
 };
 const GUNMETAL = 0x30363c;
 
@@ -1028,18 +1034,27 @@ export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
 export const placeholderColonyArt: ColonyArtSource = {
   baked: false,
   async load(scene, dpr) {
-    for (const spec of placeholderSpecs()) {
-      if (scene.textures.exists(spec.key)) scene.textures.remove(spec.key);
-      const canvas = makeCanvas(spec.w * dpr, spec.h * dpr);
-      const ctx = ctx2d(canvas);
-      ctx.scale(dpr, dpr);
-      drawSpec(ctx, spec);
-      const tex = scene.textures.addCanvas(spec.key, canvas);
-      if (spec.kind === 'colonist' && tex) {
-        spec.frames.forEach((name, i) => {
-          tex.add(name, 0, i * COLONIST_W * dpr, 0, COLONIST_W * dpr, COLONIST_H * dpr);
-        });
-      }
-    }
+    paintPlaceholderSpecs(scene, dpr, placeholderSpecs());
   },
 };
+
+/** Paint and register the given specs at the device pixel ratio (shared with the pixel source's UI markers). */
+export function paintPlaceholderSpecs(
+  scene: Phaser.Scene,
+  dpr: number,
+  specs: readonly TextureSpec[],
+): void {
+  for (const spec of specs) {
+    if (scene.textures.exists(spec.key)) scene.textures.remove(spec.key);
+    const canvas = makeCanvas(spec.w * dpr, spec.h * dpr);
+    const ctx = ctx2d(canvas);
+    ctx.scale(dpr, dpr);
+    drawSpec(ctx, spec);
+    const tex = scene.textures.addCanvas(spec.key, canvas);
+    if (spec.kind === 'colonist' && tex) {
+      spec.frames.forEach((name, i) => {
+        tex.add(name, 0, i * COLONIST_W * dpr, 0, COLONIST_W * dpr, COLONIST_H * dpr);
+      });
+    }
+  }
+}
