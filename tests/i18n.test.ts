@@ -255,6 +255,17 @@ describe('i18n', () => {
       branch: 1,
       used: 1,
       label: 1,
+      // ship defense screens (M4c)
+      stop: 20,
+      mult: 1.5,
+      injury: 3,
+      base: 5,
+      window: '14:00 to 22:00',
+      given: 'Ana',
+      family: 'Bo',
+      note: 'Point Defense offline',
+      region: 'Ashfall Canyon',
+      combat: 3,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

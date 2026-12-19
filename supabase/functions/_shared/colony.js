@@ -3525,12 +3525,19 @@ var boardersIn = (s, roomId) => incidentsIn(s, roomId).filter((i) => i.kind === 
 // src/shared/vault/fallen.ts
 function recordFallen(s, c2, cause, now) {
   if (s.vault.fallen.some((f) => f.id === c2.id)) return;
+  const skills = c2.skills;
+  let best;
+  if (skills) {
+    best = SKILL_IDS[0];
+    for (const id of SKILL_IDS) if (skills[id] > skills[best]) best = id;
+  }
   s.vault.fallen.push({
     id: c2.id,
     givenKey: c2.givenKey,
     familyKey: c2.familyKey,
     cause,
-    minute: now
+    minute: now,
+    ...best ? { skill: best } : {}
   });
   const bonus = chapelBonus(s);
   if (bonus > 0) {
@@ -8683,8 +8690,10 @@ function buildColonyReport(before, after, events) {
         });
         break;
       }
-      case "boarders_advanced":
       case "covering_fire":
+        entries.push({ kind: "covering", minute: e2.minute, until: e2.until });
+        break;
+      case "boarders_advanced":
         break;
       case "room_repaired": {
         const roomType = typeOf(e2.roomId);

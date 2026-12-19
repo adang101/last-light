@@ -3,6 +3,7 @@
  * run will carry (colonists down and up, and the cargo the settlements will send), and the last run.
  */
 import { REBUILD_ALLOYS, REBUILD_MINUTES, RUN_ORDERS } from '../../data/eden/shuttle';
+import { COVERING_FIRE_MINUTES } from '../../data/vault/balance';
 import { t } from '../../i18n';
 import { RESOURCE_IDS } from '../../shared/colony';
 import { isOnline } from '../../shared/aegis';
@@ -11,6 +12,7 @@ import { interceptionOdds, planShuttleRun } from '../../shared/eden/shuttle';
 import type { InterceptionOdds } from '../../shared/eden/shuttle';
 import { resourceName } from '../colony/colonyText';
 import { edenKeys } from './art';
+import { coveringFireView } from '../../shared/vault/view';
 import { spanText } from '../squads/squadText';
 
 export type ShuttleRun = Extract<ColonyEvent, { type: 'shuttle_run' }>;
@@ -67,6 +69,8 @@ export interface OrderOption {
   enabled: boolean;
   /** The Eden art key of its icon. */
   icon: string;
+  /** Covering fire (M4c): what flying it costs the ship and whether it can go now, on a line of its own. */
+  note?: string;
 }
 
 export interface StripModel {
@@ -104,7 +108,7 @@ export const stripNeedsLayout = (a: StripModel, b: StripModel): boolean =>
 
 /** What a change in the order buttons looks like (their words and choice; the countdown never changes it). */
 export const orderSig = (m: Pick<StripModel, 'orders'>): string =>
-  m.orders.map((o) => `${o.id}|${o.detail}|${o.selected}|${o.enabled}`).join(';');
+  m.orders.map((o) => `${o.id}|${o.detail}|${o.selected}|${o.enabled}|${o.note ?? ''}`).join(';');
 
 /** "+5" or "\u22125" for a signed number of percentage points. */
 const pts = (n: number): string => (n >= 0 ? `+${n}` : `\u2212${Math.abs(n)}`);
@@ -126,7 +130,7 @@ export function oddsParts(o: InterceptionOdds): string {
 /** The three run orders for the run that will fly next, each with the chance it would give. */
 export function orderOptions(state: ColonyState, minute: number, carries: boolean): OrderOption[] {
   const chosen = state.eden.shuttle.order;
-  return (['standard', 'burn', 'chaff'] as const).map((id): OrderOption => {
+  const options = (['standard', 'burn', 'chaff'] as const).map((id): OrderOption => {
     const def = RUN_ORDERS[id];
     const chance = interceptionOdds(state, minute, carries, id).chance;
     const standard = interceptionOdds(state, minute, carries, 'standard').chance;
@@ -145,6 +149,32 @@ export function orderOptions(state: ColonyState, minute: number, carries: boolea
       icon: edenKeys.runOrder(id),
     };
   });
+  return [...options, ...coveringOption(state, minute, carries)];
+}
+
+/** Covering fire (M4c): offered once a Point Defense room is built; it is chosen like any order but needs a staffed room. */
+function coveringOption(state: ColonyState, minute: number, carries: boolean): OrderOption[] {
+  if (!state.rooms.some((r) => r.type === 'point_defense' && !r.construction)) return [];
+  const view = coveringFireView(state);
+  const chance = interceptionOdds(state, minute, carries, 'covering').chance;
+  const chosen = state.eden.shuttle.order === 'covering';
+  const note =
+    view.cooldownUntil !== null
+      ? t('ui.eden.covering.cooling', { span: spanText(view.cooldownUntil - state.minute) })
+      : view.ready
+        ? t('ui.eden.covering.ready', { n: COVERING_FIRE_MINUTES })
+        : t('ui.eden.covering.needs');
+  return [
+    {
+      id: 'covering',
+      name: t('ui.eden.order.covering'),
+      detail: t('ui.eden.order.free', { chance }),
+      selected: chosen,
+      enabled: view.ready,
+      icon: edenKeys.runOrder('covering'),
+      note,
+    },
+  ];
 }
 
 export function stripModel(state: ColonyState, nowMs: number, last: ShuttleRun | null): StripModel {

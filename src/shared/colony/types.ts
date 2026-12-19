@@ -700,6 +700,8 @@ export interface FallenEntry {
   cause: FallenCause;
   /** The server minute of the death. */
   minute: number;
+  /** Their best skill when they fell: the role the wall names (absent on entries from before it was kept). */
+  skill?: SkillId;
 }
 
 /** One crafting job in a Fabricator's or Foundry's queue (M4b). It is paid when it is queued. */

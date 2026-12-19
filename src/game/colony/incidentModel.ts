@@ -39,6 +39,7 @@ import { fullName, jobText, roomName } from './colonyText';
 import type { Row } from './colonyText';
 import type { PanelAction } from './interaction';
 import { spanText } from '../squads/squadText';
+import { boarderRows } from './boardersModel';
 
 const oneDecimal = (n: number): string => (Math.round(n * 10) / 10).toString();
 
@@ -196,6 +197,7 @@ export function incidentRows(state: ColonyState, room: Room, minute: number): Ro
         max: MAX_RESPONDERS,
       }),
     });
+    rows.push(...boarderRows(state, room, minute));
   }
   if (room.type === 'medbay' && !room.construction) rows.push(...medbayRows(state, minute));
   if (room.type === 'shield_array' && !room.construction) rows.push(...shieldRows(state));

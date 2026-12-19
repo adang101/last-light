@@ -4,23 +4,31 @@
  */
 import { MORALE_MAX } from '../../data/colony/balance';
 import { returnGear } from '../soldiers/gear';
-import type { Colonist, ColonyEvent, ColonyState, FallenCause } from '../colony/types';
+import { SKILL_IDS } from '../colony/types';
+import type { Colonist, ColonyEvent, ColonyState, FallenCause, SkillId } from '../colony/types';
 import { chapelBonus } from './defense';
 
 /** Put a colonist on the Memorial Wall (they must already be gone from, or about to leave, the roster) and lift morale. */
 export function recordFallen(
   s: ColonyState,
-  c: Pick<Colonist, 'id' | 'givenKey' | 'familyKey'>,
+  c: Pick<Colonist, 'id' | 'givenKey' | 'familyKey'> & Partial<Pick<Colonist, 'skills'>>,
   cause: FallenCause,
   now: number,
 ): void {
   if (s.vault.fallen.some((f) => f.id === c.id)) return;
+  const skills = c.skills;
+  let best: SkillId | undefined;
+  if (skills) {
+    best = SKILL_IDS[0];
+    for (const id of SKILL_IDS) if (skills[id] > skills[best as SkillId]) best = id;
+  }
   s.vault.fallen.push({
     id: c.id,
     givenKey: c.givenKey,
     familyKey: c.familyKey,
     cause,
     minute: now,
+    ...(best ? { skill: best } : {}),
   });
   const bonus = chapelBonus(s);
   if (bonus > 0) {
