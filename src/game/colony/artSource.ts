@@ -1,9 +1,11 @@
 /**
- * Picks the colony art: the 3D bake when WebGL is available and it loads, the flat placeholder
- * otherwise. The 3D module is found with a glob, so the build and the tests work whether or not it exists.
+ * Picks the colony art: pixel art by default (P6, ./pixelArt); `?art=3d` keeps the legacy 3D bake when WebGL is
+ * available and it loads, `?art=2d` (or no WebGL for the 3D bake) the flat placeholder. The 3D module is found with
+ * a glob, so the build and the tests work whether or not it exists.
  */
 import type { ColonyArtSource } from './art';
 import { placeholderColonyArt } from './placeholderArt';
+import { pixelColonyArt } from './pixelArt';
 
 type Loader = () => Promise<{ colony3dArt?: ColonyArtSource }>;
 
@@ -21,9 +23,10 @@ export interface ArtChoice {
 
 /** The art source to try first. Never throws. */
 export async function chooseColonyArt(choice: ArtChoice): Promise<ColonyArtSource> {
-  if (!choice.webgl || new URLSearchParams(choice.search).get('art') === '2d') {
-    return placeholderColonyArt;
-  }
+  const art = new URLSearchParams(choice.search).get('art');
+  if (art === '2d') return placeholderColonyArt;
+  if (art !== '3d') return pixelColonyArt;
+  if (!choice.webgl) return placeholderColonyArt;
   const list = choice.loaders ?? (Object.values(loaders) as Loader[]);
   for (const load of list) {
     try {

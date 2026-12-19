@@ -1,0 +1,244 @@
+/**
+ * P6: the colony's default art source, pixel art (src/game/pixel/ship). Everything is painted in the browser as
+ * indexed buffers at 1 art px = 1 nominal px and registered NEAREST-filtered at native size, so the scene's
+ * `setDisplaySize(nominal)` shows it 1:1 and the view's zoom snaps to whole device px per art px
+ * (`pixelZoomLevels`).
+ *
+ * Painting is fast (a room ~5 ms), so nothing is baked at build time: the cutaway pieces, overlays and effects are
+ * painted at load, the rooms lazily per room key the colony actually has (`ensureRoomArt`), and the colonists'
+ * sheets per colonist and outfit (`ensureColonistArt`, ~35 ms each; `prepareColonists` paints the crew aboard in
+ * slices before the first frame). A room carries two extra things for the depth effect: its window holes (the scene
+ * puts a parallax starfield behind them) and a foreground layer drawn over the crew and shifted against the camera.
+ * The UI markers (warning, responders, injured) and the P3 icons keep their own painters.
+ */
+import type { ColonyArtSource } from './art';
+import {
+  LIFT_W,
+  ROCK_VARIANTS,
+  SIDE_MARGIN_R,
+  colonyKeys,
+  incidentTextures,
+  labActiveTextures,
+  type ShieldCharge,
+} from './art';
+import { GRID_W } from './layout';
+import { paintPlaceholderSpecs, placeholderSpecs, type TextureSpec } from './placeholderArt';
+import { PixelBuffer } from '../pixel/buffer';
+import { toCanvas } from '../pixel/canvas';
+import { shiftTable } from '../pixel/remap';
+import * as P from '../pixel/palette';
+import { shipRoom, type ShipRoomType } from '../pixel/ship/rooms';
+import { SPACE_TILE, spaceTile } from '../pixel/ship/space';
+import {
+  backdrop,
+  emptyCell,
+  liftCar,
+  liftHead,
+  liftPit,
+  liftShaft,
+  rockCell,
+  slab,
+  surfaceCell,
+} from '../pixel/ship/cells';
+import {
+  breach,
+  construction,
+  fire,
+  labActive,
+  lance,
+  shieldCharge,
+  surge,
+  vigil,
+  wrecked,
+} from '../pixel/ship/overlays';
+import {
+  COLONIST_W,
+  colonistFrameNames,
+  colonistLook,
+  colonistSheet,
+  outfitFor,
+  type Outfit,
+} from '../pixel/ship/colonist';
+import type { Rect } from '../pixel/ship/box';
+
+/** Phaser.Textures.FilterMode.NEAREST (a literal so the module stays light). */
+const NEAREST = 1;
+const SLICE_MS = 12;
+
+/** Bump when the pixel colony art changes (documents the look; nothing is cached across versions). */
+export const PIXEL_COLONY_VERSION = 1;
+
+/** The tiling starfield behind room windows. */
+export const SPACE_KEY = 'colony.px.space';
+export const SPACE_TILE_SIZE = SPACE_TILE;
+/** A room's foreground layer and its unpowered (lights out) variant. */
+export const roomFgKey = (key: string): string => `${key}.fg`;
+export const roomOffKey = (key: string): string => `${key}.off`;
+/** A colonist's sheet in an outfit. */
+export const colonistPixelKey = (id: string, outfit: Outfit): string =>
+  `colony.px.colonist.${outfit}.${id}`;
+
+function register(scene: Phaser.Scene, key: string, b: PixelBuffer, remap?: Uint8Array): void {
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  scene.textures.addCanvas(key, toCanvas(b, 1, remap))?.setFilter(NEAREST);
+}
+
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+/** The pixel painter for a contract key, or null (the painted 2D art then draws it). */
+export function pixelColonyKey(key: string, worldW: number): PixelBuffer | null {
+  let m: RegExpExecArray | null;
+  if (key === colonyKeys.empty) return emptyCell();
+  if (key === colonyKeys.surface) return surfaceCell();
+  if (key === colonyKeys.slab) return slab();
+  if (key === colonyKeys.backdrop) return backdrop(worldW);
+  if (key === colonyKeys.liftShaft) return liftShaft();
+  if (key === colonyKeys.liftPit) return liftPit();
+  if (key === colonyKeys.liftCar) return liftCar();
+  if (key === colonyKeys.liftHead) return liftHead();
+  if ((m = /^colony\.cell\.rock\.(\d)$/.exec(key))) return rockCell(Number(m[1]));
+  if ((m = /^colony\.construction\.(\d)$/.exec(key))) return construction(Number(m[1]));
+  if ((m = /^colony\.repair\.(\d)$/.exec(key))) return construction(Number(m[1]), true);
+  if ((m = /^colony\.wrecked\.(\d)$/.exec(key))) return wrecked(Number(m[1]));
+  if ((m = /^colony\.fx\.fire\.(\d)$/.exec(key))) return fire(Number(m[1]));
+  if ((m = /^colony\.fx\.breach\.(\d)$/.exec(key))) return breach(Number(m[1]));
+  if ((m = /^colony\.fx\.surge\.(\d)$/.exec(key))) return surge(Number(m[1]));
+  if ((m = /^colony\.fx\.lance\.(\d)$/.exec(key))) return lance(Number(m[1]));
+  if ((m = /^colony\.shield\.charge\.(\d)$/.exec(key)))
+    return shieldCharge(Number(m[1]) as ShieldCharge);
+  if ((m = /^colony\.lab\.active\.(\d)\.(\d)$/.exec(key)))
+    return labActive(Number(m[1]), Number(m[2]));
+  if ((m = /^colony\.vigil\.(\d)$/.exec(key))) return vigil(Number(m[1]));
+  return null;
+}
+
+/** Every eagerly painted key (cells, lift, backdrop, overlays and effects), in load order. */
+export function pixelColonyKeys(): string[] {
+  const keys: string[] = [
+    colonyKeys.backdrop,
+    colonyKeys.empty,
+    colonyKeys.surface,
+    colonyKeys.slab,
+    colonyKeys.liftShaft,
+    colonyKeys.liftPit,
+    colonyKeys.liftCar,
+    colonyKeys.liftHead,
+  ];
+  for (let v = 0; v < ROCK_VARIANTS; v++) keys.push(colonyKeys.rock(v));
+  for (let n = 1; n <= 3; n++) keys.push(colonyKeys.construction(n));
+  for (const t of incidentTextures()) keys.push(t.key);
+  for (const t of labActiveTextures()) keys.push(t.key);
+  return keys;
+}
+
+/** Room windows by room key (texture px), filled when a room is painted. */
+const windowsOf = new Map<string, Rect[]>();
+
+/** The window holes of a painted room (empty for a room with none, or one not painted by this source). */
+export function roomWindows(key: string): readonly Rect[] {
+  return windowsOf.get(key) ?? [];
+}
+
+/** Lights out: lamps, screens and pools go dark, everything a tone down (an unpowered room). */
+const UNLIT: Uint8Array = (() => {
+  const t = shiftTable(1, 0, false);
+  const dark = (r: P.Ramp, to: P.Ramp, k = 0) =>
+    r.forEach((c, i) => (t[c] = to[Math.max(0, Math.min(to.length - 1, i - 1 - k))] as number));
+  dark(P.WARM, P.HULL);
+  dark(P.LAMP, P.HULL, 1);
+  dark(P.SCREEN, P.HULL, 1);
+  dark(P.VISOR, P.HULL, 1);
+  dark(P.TEAL, P.HULL, 1);
+  dark(P.FLASH, P.RUST, 1);
+  dark(P.EMBER, P.RUST, 1);
+  dark(P.PEARL, P.GLASS);
+  dark(P.PAINT, P.HULL);
+  dark(P.KHAKI, P.HULL);
+  dark(P.FABRIC, P.HULL);
+  return t;
+})();
+
+/**
+ * Paint and register a room texture (and its foreground and unpowered variants) if it is not registered yet. True
+ * when the key exists after. Keys that are not rooms are left alone.
+ */
+export function ensureRoomArt(scene: Phaser.Scene, key: string): boolean {
+  if (scene.textures.exists(key) && (windowsOf.has(key) || !isPixelColony(scene))) return true;
+  const m = /^colony\.room\.([a-z_]+)\.(\d)\.(\d)$/.exec(key);
+  if (!m) return scene.textures.exists(key);
+  const art = shipRoom(m[1] as ShipRoomType, Number(m[2]), Number(m[3]));
+  register(scene, key, art.base);
+  register(scene, roomOffKey(key), art.base, UNLIT);
+  register(scene, roomFgKey(key), art.fg);
+  windowsOf.set(key, art.windows);
+  return true;
+}
+
+/** Register a colonist's sheet in an outfit (painted now if missing); returns its texture key. */
+export function ensureColonistArt(
+  scene: Phaser.Scene,
+  c: { id: string; named?: string },
+  outfit: Outfit,
+): string {
+  const key = colonistPixelKey(c.id, outfit);
+  if (scene.textures.exists(key)) return key;
+  const sheet = colonistSheet(colonistLook(c.id, outfit, c.named));
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const tex = scene.textures.addCanvas(key, toCanvas(sheet, 1));
+  tex?.setFilter(NEAREST);
+  colonistFrameNames().forEach((name, i) =>
+    tex?.add(name, 0, i * COLONIST_W, 0, COLONIST_W, sheet.h),
+  );
+  return key;
+}
+
+/** The outfit for a colonist (by the room type they work in; soldiers wear fatigues). */
+export { outfitFor };
+
+/** Paint the sheets of the given crew in slices (before the first frame). */
+export async function prepareColonists(
+  scene: Phaser.Scene,
+  crew: readonly { id: string; named?: string; outfit: Outfit }[],
+): Promise<void> {
+  let t0 = performance.now();
+  for (const c of crew) {
+    ensureColonistArt(scene, c, c.outfit);
+    if (performance.now() - t0 > SLICE_MS) {
+      await tick();
+      t0 = performance.now();
+    }
+  }
+}
+
+const loadedInto = new WeakSet<object>();
+
+/** True when this game's colony is drawn by the pixel source. */
+export function isPixelColony(scene: Phaser.Scene): boolean {
+  return loadedInto.has(scene.textures);
+}
+
+export const pixelColonyArt: ColonyArtSource = {
+  baked: false,
+  async load(scene, dpr) {
+    const worldW = LIFT_W + GRID_W + SIDE_MARGIN_R;
+    let t0 = performance.now();
+    register(scene, SPACE_KEY, spaceTile());
+    const flat: TextureSpec[] = [];
+    for (const spec of placeholderSpecs()) {
+      if (spec.kind === 'room') continue; // painted per room on demand (ensureRoomArt)
+      const b = pixelColonyKey(spec.key, worldW);
+      if (!b) {
+        // UI markers, tray and stock icons (P3 swaps those for pixel icons) and the legacy colonist variants
+        flat.push(spec);
+        continue;
+      }
+      register(scene, spec.key, b);
+      if (performance.now() - t0 > SLICE_MS) {
+        await tick();
+        t0 = performance.now();
+      }
+    }
+    paintPlaceholderSpecs(scene, dpr, flat);
+    loadedInto.add(scene.textures);
+  },
+};

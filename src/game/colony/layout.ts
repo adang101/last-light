@@ -40,6 +40,29 @@ export const WORLD_H = BACKDROP_H + MAX_LAYERS * LAYER_PITCH + CELL_H + BOTTOM_M
 export const ZOOM_LEVELS: readonly [number, number, number] = [0.5, 0.8, 1.25];
 export const DEFAULT_ZOOM_INDEX = 1;
 
+/**
+ * P6 pixel art: the three levels snapped to whole device px per art px (art is 1 px per world unit), each the
+ * nearest whole step to ZOOM_LEVELS and a step apart: DPR 2 gives 0.5 / 1 / 1.5, DPR 1.5 gives 2/3 / 4/3 / 2.
+ */
+export function pixelZoomLevels(dpr: number): [number, number, number] {
+  const out: number[] = [];
+  let k = 0;
+  for (const z of ZOOM_LEVELS) {
+    k = Math.max(k + 1, Math.round(z * dpr));
+    out.push(k / dpr);
+  }
+  return out as [number, number, number];
+}
+
+let levels: readonly number[] = ZOOM_LEVELS;
+/** The zoom levels in use (ZOOM_LEVELS, or `pixelZoomLevels` once the pixel art is loaded). */
+export function zoomLevels(): readonly number[] {
+  return levels;
+}
+export function useZoomLevels(next: readonly number[]): void {
+  levels = next;
+}
+
 export function layerTop(layer: number): number {
   return BACKDROP_H + layer * LAYER_PITCH;
 }
@@ -176,15 +199,15 @@ export function centerOn(view: View, vp: Viewport, wx: number, wy: number): View
 /** The zoom level index nearest to a zoom value. */
 export function nearestZoomIndex(zoom: number): number {
   let best = 0;
-  for (let i = 1; i < ZOOM_LEVELS.length; i++) {
-    if (Math.abs(ZOOM_LEVELS[i]! - zoom) < Math.abs(ZOOM_LEVELS[best]! - zoom)) best = i;
+  for (let i = 1; i < levels.length; i++) {
+    if (Math.abs(levels[i]! - zoom) < Math.abs(levels[best]! - zoom)) best = i;
   }
   return best;
 }
 
 /** Step the zoom index by `dir` (+1 closer), staying within the levels. */
 export function stepZoomIndex(index: number, dir: number): number {
-  return Math.min(ZOOM_LEVELS.length - 1, Math.max(0, index + Math.sign(dir)));
+  return Math.min(levels.length - 1, Math.max(0, index + Math.sign(dir)));
 }
 
 /** World rectangle of a colonist standing at x with feet at y (the sprite's origin is bottom-centre). */
