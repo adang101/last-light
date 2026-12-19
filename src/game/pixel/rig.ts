@@ -205,12 +205,35 @@ export const CAM_DIR: V3 = norm(cross(CAM_RIGHT, CAM_UP));
 /** World units a screen pixel is, vertically, for a Z offset. */
 export const Z_PER_PX = 1 / Math.cos(Math.PI / 6);
 
-export function project(w: V3): { x: number; y: number; depth: number } {
-  return { x: dot(w, CAM_RIGHT), y: -dot(w, CAM_UP), depth: dot(w, CAM_DIR) };
+/**
+ * An orthographic camera: screen right and up in world space, the view direction (into the scene) and the light
+ * (toward the light, fixed in screen space: upper left and toward the viewer). The battle's isometric camera is the
+ * default; the Eden war table (src/game/pixel/eden) looks from the south at its own tilt.
+ */
+export interface Cam {
+  right: V3;
+  up: V3;
+  dir: V3;
+  light: V3;
 }
 
-/** Light direction (toward the light), fixed in screen space: upper left and toward the viewer. */
-const LIGHT: V3 = norm(add(add(mul(CAM_RIGHT, -0.55), mul(CAM_UP, 0.75)), mul(CAM_DIR, -0.55)));
+/** A camera from its screen axes (the view direction is right x up; the light follows the style's rule). */
+export function makeCam(right: V3, up: V3): Cam {
+  const dir = norm(cross(right, up));
+  return {
+    right,
+    up,
+    dir,
+    light: norm(add(add(mul(right, -0.55), mul(up, 0.75)), mul(dir, -0.55))),
+  };
+}
+
+/** The battle's 2:1 isometric camera. */
+export const ISO_CAM: Cam = makeCam(CAM_RIGHT, CAM_UP);
+
+export function project(w: V3, cam: Cam = ISO_CAM): { x: number; y: number; depth: number } {
+  return { x: dot(w, cam.right), y: -dot(w, cam.up), depth: dot(w, cam.dir) };
+}
 
 export interface RenderOpts {
   w: number;
@@ -234,6 +257,8 @@ export interface RenderOpts {
   clip?: Clip;
   /** Ray-march step budget a pixel (default 160; bigger scenes of many parts need more). */
   steps?: number;
+  /** The camera (default: the battle's isometric one). */
+  cam?: Cam;
 }
 
 export interface Clip {
@@ -318,8 +343,13 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
   const k = o.scale ?? 1;
   const clip = o.clip;
   const maxSteps = o.steps ?? 160;
+  const cam = o.cam ?? ISO_CAM;
+  const CAM_RIGHT = cam.right;
+  const CAM_UP = cam.up;
+  const CAM_DIR = cam.dir;
+  const LIGHT = cam.light;
   const boxes = prims.map((p) => {
-    const s = project(p.c);
+    const s = project(p.c, cam);
     const r = radius(p) + 0.5;
     // `br` pads the bound radius a little: the ellipsoid distance is an approximation.
     return { x0: s.x - r, x1: s.x + r, y0: s.y - r, y1: s.y + r, d: s.depth, r, br: r + 0.5 };
@@ -463,7 +493,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
     }
   for (const d of o.decals ?? []) {
     if (dot(norm(d.n), CAM_DIR) > -(d.minFacing ?? 0.2)) continue;
-    const s = project(d.at);
+    const s = project(d.at, cam);
     const cx = Math.floor(o.ox + s.x * k);
     const cy = Math.floor(o.oy + s.y * k);
     const h = cx >= 0 && cy >= 0 && cx < o.w && cy < o.h ? hits[cy * o.w + cx] : null;
@@ -483,7 +513,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
   if (clip) clipOutline(out, hits, clip);
   else outline(out, OUTLINE);
   for (const ov of o.overlays ?? []) {
-    const s = project(ov.at);
+    const s = project(ov.at, cam);
     const { w, h: gh } = gridSize(ov.grid);
     const tmp = new PixelBuffer(w, gh);
     stamp(tmp, ov.grid, 0, 0);

@@ -112,12 +112,13 @@ export async function prepareBattleArt(o: PrepareOptions): Promise<boolean> {
 let titleTried = false;
 
 /**
- * The title key art is still a 3D render (cached in the browser after the first run): made once per session, at
- * boot, and only when the board is not the 2D art.
+ * The legacy 3D title key art (cached in the browser after the first run), only under `?art=3d`: the title is pixel
+ * art since P5 (src/game/pixel/title.ts, painted by the title scene itself in a few ms).
  */
 async function titleArt(): Promise<void> {
   if (titleTried) return;
   titleTried = true;
+  if (new URLSearchParams(location.search).get('art') !== '3d') return;
   try {
     const mod = await import('../art3d/provider3d');
     setPixelTitleArt(

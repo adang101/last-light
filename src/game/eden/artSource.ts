@@ -1,10 +1,11 @@
 /**
- * Picks Eden's art: the 3D bake when WebGL is available and it loads, the flat placeholder otherwise
- * (mirrors src/game/colony/artSource.ts). The 3D module is found with a glob, so the build and the tests
- * work whether or not it exists.
+ * Picks Eden's art: pixel art by default (P4, ./pixelArt); `?art=3d` keeps the legacy 3D bake when WebGL is
+ * available and it loads, `?art=2d` (or no WebGL for the 3D bake) the flat placeholder. The 3D module is found with
+ * a glob, so the build and the tests work whether or not it exists.
  */
 import type { EdenArtSource } from './art';
 import { placeholderEdenArt } from './placeholderArt';
+import { pixelEdenArt } from './pixelArt';
 
 type Loader = () => Promise<{ eden3dArt?: EdenArtSource }>;
 
@@ -22,9 +23,10 @@ export interface EdenArtChoice {
 
 /** The art source to try first. Never throws. */
 export async function chooseEdenArt(choice: EdenArtChoice): Promise<EdenArtSource> {
-  if (!choice.webgl || new URLSearchParams(choice.search).get('art') === '2d') {
-    return placeholderEdenArt;
-  }
+  const art = new URLSearchParams(choice.search).get('art');
+  if (art === '2d') return placeholderEdenArt;
+  if (art !== '3d') return pixelEdenArt;
+  if (!choice.webgl) return placeholderEdenArt;
   const list = choice.loaders ?? (Object.values(loaders) as Loader[]);
   for (const load of list) {
     try {
@@ -71,13 +73,18 @@ async function loadFresh(
   try {
     let timer = 0;
     const timeout = new Promise<never>((_, reject) => {
-      timer = window.setTimeout(() => reject(new Error('3D Eden bake timed out')), timeoutMs);
+      timer = window.setTimeout(() => reject(new Error('Eden art timed out')), timeoutMs);
     });
     await Promise.race([source.load(scene, dpr), timeout]).finally(() => clearTimeout(timer));
     return source;
   } catch (err) {
-    console.warn('[eden] 3D Eden art failed, using the placeholder', err);
+    console.warn('[eden] Eden art failed, using the placeholder', err);
     await placeholderEdenArt.load(scene, dpr);
     return placeholderEdenArt;
   }
+}
+
+/** True when this game's war table is the pixel art (the view then snaps its zoom and positions to art pixels). */
+export function isPixelEden(scene: Phaser.Scene): boolean {
+  return loadedInto.get(scene.textures) === pixelEdenArt;
 }

@@ -160,3 +160,6 @@ if (only === 'p3' || (only && P3.includes(only)))
 // P1 battle-unit sections live in labUnits.ts (loaded only when asked for: they bake whole atlases).
 if (only && ['roster', 'unit', 'classes', 'enemies', 'mock', 'timing'].includes(only))
   void import('./labUnits').then((m) => m.runUnitLab(only, q, out));
+
+// P4 war table (eden/lab.ts): ?only=eden[&frame=tile][&s=4]
+if (only === 'eden') void import('./eden/lab').then((m) => m.runEdenLab(out, q));

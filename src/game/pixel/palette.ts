@@ -147,6 +147,14 @@ export const SKIN_LIGHT = ramp('#5a3028', '#9a5e4c', '#cf9479', '#f0c3a2');
 /** Deep skin: umber shadows to a warm brown light. */
 export const SKIN_DEEP = ramp('#1f1210', '#3b221a', '#5d3a28', '#82573c');
 
+// --- P4: the Eden war table ---------------------------------------------------------------------------------
+// The table's overlays are holographic UI laid over the terrain (bible: "The board's look"): held land washes in
+// clean blue, an Aegis zone in a violet hatch, a Contested hex in red. These four are the palette's only other
+// translucent entries (like the unit shadow); everything else on the table is opaque. Water reuses ACCENT and
+// SCREEN (see src/game/pixel/eden/inks.ts), so the war table adds no other colour.
+/** Translucent washes: held land (blue), an Aegis zone (violet fill, then its denser hatch), Contested (red). */
+export const WASH = ramp('#4aa0ff30', '#a070ff2c', '#b48cff66', '#ff3a2a3c');
+
 /** Every colour of the test, as CSS hex (index 0 is transparent). */
 export const PALETTE: readonly string[] = COLOURS;
 
