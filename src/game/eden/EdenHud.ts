@@ -101,7 +101,7 @@ export class ShuttleStrip {
       this.odds,
       this.short,
     );
-    for (let i = 0; i < 3; i++) this.buttons.push(this.makeButton(() => this.tapOrder(i)));
+    for (let i = 0; i < 4; i++) this.buttons.push(this.makeButton(() => this.tapOrder(i)));
     this.bay = this.makeButton(() => this.host.bay());
     this.bay.name.setText(t('ui.eden.shuttle.bay'));
     this.setVisible(false);
@@ -281,29 +281,48 @@ export class ShuttleStrip {
     return h;
   }
 
-  /** The order buttons and the Bay button in one row; returns the row's height with its gap. */
+  /**
+   * The three order buttons and the Bay button in one row; returns the row's height with its gap. Covering fire (M4c),
+   * when the ship has a Point Defense, takes a row of its own under them with its note.
+   */
   private placeButtons(x: number, y: number, inner: number): number {
     const gap = 4;
     const orders = this.model?.orders ?? [];
-    const n = Math.max(1, orders.length);
+    const row = Math.min(3, orders.length);
+    const n = Math.max(1, row);
     const w = Math.floor((inner - BAY_W - gap * n) / n);
     let bx = x;
-    const place = (b: OrderButton, bw: number, withIcon: boolean, shown: boolean): void => {
+    const place = (b: OrderButton, bw: number, withIcon: boolean, shown: boolean, at = y): void => {
       for (const o of [b.box, b.name, b.detail, b.hit])
         (o as unknown as Phaser.GameObjects.Image).setVisible(shown);
       b.icon.setVisible(shown && withIcon && this.scene.textures.exists(b.icon.texture.key));
       if (!shown) return;
-      b.box.setSize(bw, ORDER_H).setPosition(bx, y);
-      b.icon.setPosition(bx + 4 + ICON / 2, y + 5 + ICON / 2);
-      b.name.setPosition(bx + (withIcon ? ICON + 8 : 6), y + 5);
-      b.detail.setPosition(bx + 6, y + 5 + ICON + 3);
-      b.hit.setPosition(bx, y).setSize(bw, Math.max(ORDER_H, MIN_TAP));
+      b.box.setSize(bw, ORDER_H).setPosition(bx, at);
+      b.icon.setPosition(bx + 4 + ICON / 2, at + 5 + ICON / 2);
+      b.name.setPosition(bx + (withIcon ? ICON + 8 : 6), at + 5);
+      b.detail.setPosition(bx + 6, at + 5 + ICON + 3);
+      b.hit.setPosition(bx, at).setSize(bw, Math.max(ORDER_H, MIN_TAP));
       b.hit.input?.hitArea.setTo(0, 0, bw, Math.max(ORDER_H, MIN_TAP));
       bx += bw + gap;
     };
-    this.buttons.forEach((b, i) => place(b, w, true, i < orders.length));
+    this.buttons.forEach((b, i) => {
+      if (i < 3) place(b, w, true, i < orders.length);
+    });
     this.bay.detail.setText('');
     place(this.bay, BAY_W, false, true);
-    return ORDER_H + GAP + 2;
+    let height = ORDER_H + GAP + 2;
+    const wide = this.buttons[3]!;
+    const cover = orders[3];
+    if (cover) {
+      bx = x;
+      place(wide, inner, true, true, y + height);
+      wide.detail
+        .setText(t('ui.eden.covering.detail', { detail: cover.detail, note: cover.note ?? '' }))
+        .setWordWrapWidth(inner - 12);
+      height += ORDER_H + GAP + 2;
+    } else {
+      place(wide, 0, false, false);
+    }
+    return height;
   }
 }

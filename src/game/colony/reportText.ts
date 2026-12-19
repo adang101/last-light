@@ -246,6 +246,11 @@ export function entryText(
             : t('colony.report.boarding', { room: t(`room.${e.roomType}.name`) }),
         warn: !e.stopped,
       };
+    case 'covering':
+      return {
+        text: t('colony.report.covering', { time: formatClock(e.until) }),
+        warn: false,
+      };
     case 'fallen':
       return {
         text: t('colony.report.fallen', { name: `${t(e.givenKey)} ${t(e.familyKey)}` }),
