@@ -91,7 +91,21 @@ import {
 } from './art';
 import { replaceWithPixel } from '../pixel/icons/textures';
 import { RESOURCE_IDS } from '../../shared/colony/types';
+import type { Colonist } from '../../shared/colony/types';
+import type { Outfit } from '../pixel/ship/colonist';
 import { chooseColonyArt, loadColonyArt } from './artSource';
+import {
+  SPACE_KEY,
+  SPACE_TILE_SIZE,
+  ensureColonistArt,
+  ensureRoomArt,
+  isPixelColony,
+  outfitFor,
+  prepareColonists,
+  roomFgKey,
+  roomOffKey,
+  roomWindows,
+} from './pixelArt';
 import { createColonyClock } from './clock';
 import type { ColonyClock } from './clock';
 import { planActors } from './colonyActors';
@@ -153,6 +167,9 @@ import {
   WORLD_H,
   WORLD_W,
   ZOOM_LEVELS,
+  pixelZoomLevels,
+  useZoomLevels,
+  zoomLevels,
   cellRect,
   centerOn,
   clampView,
@@ -213,6 +230,11 @@ interface RoomView {
   scaffoldKey: string;
   trayKey: string;
   dim: boolean;
+  /** P6 pixel art: the room's foreground (over the crew, shifted against the camera) and its windows' starfield. */
+  fg: Phaser.GameObjects.Image | null;
+  wins: Phaser.GameObjects.TileSprite[];
+  /** The room art key the foreground and windows belong to. */
+  artKey: string;
   /** The stencilled code and number on the sign plate; the plate itself is drawn in `drawSigns`. */
   sign: Phaser.GameObjects.Text;
   signText: string;
@@ -300,6 +322,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private world!: Phaser.GameObjects.Container;
   private layerBg!: Phaser.GameObjects.Container;
   private layerRooms!: Phaser.GameObjects.Container;
+  /** P6: the starfield behind room windows (under the rooms) and the rooms' foregrounds (over the crew). */
+  private layerWin!: Phaser.GameObjects.Container;
+  private layerFore!: Phaser.GameObjects.Container;
   private layerAmbient!: Phaser.GameObjects.Container;
   private layerActors!: Phaser.GameObjects.Container;
   private layerFx!: Phaser.GameObjects.Container;
@@ -352,6 +377,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private goal: View = { ...this.view };
   private viewport: Viewport = { x: 0, y: 0, w: 1, h: 1 };
   private zoomIndex = DEFAULT_ZOOM_INDEX;
+  /** P6: the colony is drawn by the pixel source (integer zoom, parallax windows, per-colonist sheets). */
+  private pixel = false;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private dragStart: { x: number; y: number; at: number } | null = null;
   // --- M2d people: long-press drag to assign
@@ -459,7 +486,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.lastTap = null;
     this.tips = new TipEngine();
     this.tipSelected = false;
-    this.view = { scrollX: 0, scrollY: 0, zoom: ZOOM_LEVELS[DEFAULT_ZOOM_INDEX] };
+    this.view = { scrollX: 0, scrollY: 0, zoom: zoomLevels()[DEFAULT_ZOOM_INDEX]! };
     this.goal = { ...this.view };
     this.viewport = { x: 0, y: 0, w: 1, h: 1 };
     this.zoomIndex = DEFAULT_ZOOM_INDEX;
@@ -540,6 +567,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const webgl = this.game.renderer.type === Phaser.WEBGL;
     const source = await chooseColonyArt({ webgl, search: location.search });
     await loadColonyArt(this, DPR, source);
+    this.pixel = isPixelColony(this);
+    useZoomLevels(this.pixel ? pixelZoomLevels(DPR) : ZOOM_LEVELS);
+    if (this.pixel)
+      await prepareColonists(
+        this,
+        this.state.colonists.map((c) => this.crewLook(c)),
+      );
     await storyArt.load(this, DPR);
     await researchArt.load(this, DPR);
     await soldierArt.load(this, DPR);
@@ -743,7 +777,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       y1 = Math.max(y1, r.y + r.h);
     }
     if (x1 <= x0) [x0, x1, y0, y1] = [0, WORLD_W, layerTop(1), layerTop(1) + CELL_H];
-    const zoomed = { ...this.goal, zoom: ZOOM_LEVELS[this.zoomIndex]! };
+    const zoomed = { ...this.goal, zoom: zoomLevels()[this.zoomIndex]! };
     this.goal = centerOn(zoomed, this.viewport, (x0 + x1) / 2, (y0 + y1) / 2);
     this.view = { ...this.goal };
     this.applyView();
@@ -831,7 +865,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private buildWorld(): void {
     this.world = this.add.container(0, 0);
     this.layerBg = this.add.container(0, 0);
+    this.layerWin = this.add.container(0, 0);
     this.layerRooms = this.add.container(0, 0);
+    this.layerFore = this.add.container(0, 0);
     this.layerAmbient = this.add.container(0, 0);
     this.layerActors = this.add.container(0, 0);
     this.layerFx = this.add.container(0, 0);
@@ -840,10 +876,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layerSky = this.add.container(0, 0);
     this.world.add([
       this.layerBg,
+      this.layerWin,
       this.layerRooms,
       this.layerIncUnder,
       this.layerAmbient,
       this.layerActors,
+      this.layerFore,
       this.layerFx,
       this.layerIncOver,
     ]);
@@ -996,11 +1034,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const art = roomArtRect(room);
       const rect = roomRect(room);
       const tiers = roomArtTiers(getRoomDef(room.type));
-      const key = colonyKeys.room(
+      const artKey = colonyKeys.room(
         room.type,
         Math.min(room.tier, tiers[tiers.length - 1]!) as Tier,
         room.cells,
       );
+      if (this.pixel) ensureRoomArt(this, artKey);
+      const dim = !room.powered && !room.construction;
+      // pixel art has a lights-out variant; the 3D bake is tinted
+      const key = this.pixel && dim ? roomOffKey(artKey) : artKey;
       if (!v) {
         v = {
           img: this.add.image(0, 0, key).setOrigin(0, 0),
@@ -1012,6 +1054,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           scaffoldKey: colonyKeys.construction(room.cells),
           trayKey: colonyKeys.tray('rations'),
           dim: false,
+          fg: null,
+          wins: [],
+          artKey: '',
           sign: this.add
             .text(0, 0, '', {
               fontFamily: FONT_MONO,
@@ -1043,11 +1088,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         .setPosition(art.x, art.y)
         .setDisplaySize(art.w, art.h)
         .setVisible(room.construction !== undefined);
-      const dim = !room.powered && !room.construction;
+      if (this.pixel)
+        this.syncRoomDepth(v, artKey, art, !building, !building && !isWrecked(room), dim);
       if (dim !== v.dim) {
         v.dim = dim;
-        if (dim) v.img.setTint(0x5c626b);
-        else v.img.clearTint();
+        if (!this.pixel) {
+          if (dim) v.img.setTint(0x5c626b);
+          else v.img.clearTint();
+        }
       }
       v.glyph.setPosition(rect.x + rect.w - 22, rect.y + 24).setVisible(dim);
       const res = trayResource(getRoomDef(room.type));
@@ -1078,11 +1126,71 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (const [id, v] of this.roomViews) {
       if (seen.has(id)) continue;
       v.img.destroy();
+      v.fg?.destroy();
+      for (const w of v.wins) w.destroy();
       v.scaffold.destroy();
       v.glyph.destroy();
       v.tray.destroy();
       v.sign.destroy();
       this.roomViews.delete(id);
+    }
+  }
+
+  /** P6: a pixel room's window starfield and foreground layer (made when its art key changes). */
+  private syncRoomDepth(
+    v: RoomView,
+    artKey: string,
+    art: { x: number; y: number; w: number; h: number },
+    shown: boolean,
+    fgShown: boolean,
+    dim: boolean,
+  ): void {
+    if (v.artKey !== artKey) {
+      v.artKey = artKey;
+      for (const w of v.wins) w.destroy();
+      v.wins = roomWindows(artKey).map((r) => {
+        const ts = this.add
+          .tileSprite(art.x + r.x, art.y + r.y, r.w, r.h, SPACE_KEY)
+          .setOrigin(0, 0);
+        this.layerWin.add(ts);
+        return ts;
+      });
+      if (!v.fg) {
+        v.fg = this.add.image(art.x, art.y, roomFgKey(artKey)).setOrigin(0, 0);
+        this.layerFore.add(v.fg);
+      } else v.fg.setTexture(roomFgKey(artKey));
+      v.fg.setData('room', art);
+    }
+    const wins = roomWindows(artKey);
+    v.wins.forEach((ts, i) => {
+      const r = wins[i]!;
+      ts.setPosition(art.x + r.x, art.y + r.y).setVisible(shown);
+    });
+    v.fg?.setData('room', art).setVisible(fgShown);
+    if (dim) v.fg?.setTint(0x6a7078);
+    else v.fg?.clearTint();
+    this.parallaxRoom(v);
+  }
+
+  /**
+   * P6 depth: the stars behind a room's windows drift with the camera (far away, they almost hold still on the
+   * screen) and its foreground slides a few px against it (near the viewer). Whole art px, so it stays crisp.
+   */
+  private parallaxRoom(v: RoomView): void {
+    const view = this.view;
+    const cx = view.scrollX + this.viewport.w / 2 / view.zoom;
+    const cy = view.scrollY + this.viewport.h / 2 / view.zoom;
+    for (const ts of v.wins) {
+      if (!ts.visible) continue;
+      ts.tilePositionX = Math.round(ts.x - cx * 0.8);
+      const dy = Math.max(-14, Math.min(14, Math.round((ts.y - cy) * 0.04)));
+      ts.tilePositionY = Math.max(0, SPACE_TILE_SIZE.horizon - Math.round(ts.height * 0.7)) + dy;
+    }
+    const fg = v.fg;
+    const art = fg?.getData('room') as { x: number; y: number; w: number } | undefined;
+    if (fg && art && fg.visible) {
+      const dx = Math.max(-4, Math.min(4, Math.round((art.x + art.w / 2 - cx) * 0.02)));
+      fg.setPosition(art.x + dx, art.y);
     }
   }
 
@@ -1132,6 +1240,23 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
   }
 
+  /** P6: a colonist's pixel sheet in what they wear for their post, or the legacy variant sheet. */
+  private crewLook(c: Colonist): { id: string; named?: string; outfit: Outfit } {
+    const room = c.roomId ? this.state.rooms.find((r) => r.id === c.roomId) : undefined;
+    const soldier = c.soldier?.active === true;
+    return {
+      id: c.id,
+      named: c.named,
+      outfit: outfitFor(c.building ? 'foundry' : room?.type, soldier),
+    };
+  }
+
+  private colonistKey(c: Colonist): string {
+    if (!this.pixel) return colonyKeys.colonist(colonistVariant(c.id));
+    const look = this.crewLook(c);
+    return ensureColonistArt(this, look, look.outfit);
+  }
+
   private syncActors(): void {
     const plans = planActors(this.state, this.idleHomes);
     this.idleHomes = new Map();
@@ -1147,7 +1272,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const y = floorY(plan.layer, plan.depth);
       if (!a) {
         const img = this.add
-          .image(0, y, colonyKeys.colonist(colonistVariant(c.id)), frame0)
+          .image(0, y, this.colonistKey(c), frame0)
           .setOrigin(0.5, 1)
           .setDisplaySize(COLONIST_W, COLONIST_H);
         const u = (salt: number) =>
@@ -1174,6 +1299,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.layerActors.add(img);
         this.actors.set(c.id, a);
       } else {
+        if (this.pixel) {
+          const key = this.colonistKey(c);
+          if (a.img.texture.key !== key) a.img.setTexture(key, a.frame);
+        }
         const moved = a.plan.layer !== plan.layer || a.plan.roomId !== plan.roomId;
         a.plan = plan;
         if (a.route) {
@@ -1193,7 +1322,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           a.tx = a.x;
         }
         if (!plan.active) a.working = false;
-        a.img.setPosition(a.x, y);
+        a.img.setPosition(this.pixel ? Math.round(a.x) : a.x, y);
       }
     }
     for (const [id, a] of this.actors) {
@@ -2290,7 +2419,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private applyView(): void {
     const v = this.view;
     const vp = this.viewport;
-    this.world.setScale(v.zoom).setPosition(vp.x - v.scrollX * v.zoom, vp.y - v.scrollY * v.zoom);
+    let wx = vp.x - v.scrollX * v.zoom;
+    let wy = vp.y - v.scrollY * v.zoom;
+    if (this.pixel) {
+      // whole device px, so every art px lands on the device grid at the snapped zooms
+      wx = Math.round(wx * DPR) / DPR;
+      wy = Math.round(wy * DPR) / DPR;
+      for (const rv of this.roomViews.values()) this.parallaxRoom(rv);
+    }
+    this.world.setScale(v.zoom).setPosition(wx, wy);
     this.incidentFx?.setZoom(v.zoom);
     const mini = v.zoom < PIPS_MIN_ZOOM;
     if (mini !== this.signsMini) {
@@ -2386,7 +2523,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const next = stepZoomIndex(this.zoomIndex, dir);
     if (next === this.zoomIndex) return;
     this.zoomIndex = next;
-    this.goal = zoomAround(this.goal, this.viewport, ZOOM_LEVELS[next]!, sx, sy);
+    this.goal = zoomAround(this.goal, this.viewport, zoomLevels()[next]!, sx, sy);
   }
 
   private twoFingersDown(): boolean {
@@ -2664,9 +2801,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Double-tap: zoom to the closest level centred on the room; at the closest level, back to the default. */
   private toggleRoomZoom(room: Room): void {
     const r = roomRect(room);
-    const closest = ZOOM_LEVELS.length - 1;
+    const closest = zoomLevels().length - 1;
     this.zoomIndex = this.zoomIndex === closest ? DEFAULT_ZOOM_INDEX : closest;
-    const zoomed = { ...this.goal, zoom: ZOOM_LEVELS[this.zoomIndex]! };
+    const zoomed = { ...this.goal, zoom: zoomLevels()[this.zoomIndex]! };
     this.goal = centerOn(zoomed, this.viewport, r.x + r.w / 2, r.y + r.h / 2);
   }
 
@@ -3063,7 +3200,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           a.x += Math.sign(dx) * step;
           a.dir = dx > 0 ? 1 : -1;
         }
-        a.img.x = a.x;
+        a.img.x = this.pixel ? Math.round(a.x) : a.x;
       } else {
         a.timer -= dt;
         if (a.timer <= 0) {

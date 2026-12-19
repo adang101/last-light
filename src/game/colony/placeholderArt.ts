@@ -1028,18 +1028,27 @@ export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
 export const placeholderColonyArt: ColonyArtSource = {
   baked: false,
   async load(scene, dpr) {
-    for (const spec of placeholderSpecs()) {
-      if (scene.textures.exists(spec.key)) scene.textures.remove(spec.key);
-      const canvas = makeCanvas(spec.w * dpr, spec.h * dpr);
-      const ctx = ctx2d(canvas);
-      ctx.scale(dpr, dpr);
-      drawSpec(ctx, spec);
-      const tex = scene.textures.addCanvas(spec.key, canvas);
-      if (spec.kind === 'colonist' && tex) {
-        spec.frames.forEach((name, i) => {
-          tex.add(name, 0, i * COLONIST_W * dpr, 0, COLONIST_W * dpr, COLONIST_H * dpr);
-        });
-      }
-    }
+    paintPlaceholderSpecs(scene, dpr, placeholderSpecs());
   },
 };
+
+/** Paint and register the given specs at the device pixel ratio (shared with the pixel source's UI markers). */
+export function paintPlaceholderSpecs(
+  scene: Phaser.Scene,
+  dpr: number,
+  specs: readonly TextureSpec[],
+): void {
+  for (const spec of specs) {
+    if (scene.textures.exists(spec.key)) scene.textures.remove(spec.key);
+    const canvas = makeCanvas(spec.w * dpr, spec.h * dpr);
+    const ctx = ctx2d(canvas);
+    ctx.scale(dpr, dpr);
+    drawSpec(ctx, spec);
+    const tex = scene.textures.addCanvas(spec.key, canvas);
+    if (spec.kind === 'colonist' && tex) {
+      spec.frames.forEach((name, i) => {
+        tex.add(name, 0, i * COLONIST_W * dpr, 0, COLONIST_W * dpr, COLONIST_H * dpr);
+      });
+    }
+  }
+}
