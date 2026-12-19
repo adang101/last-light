@@ -117,6 +117,8 @@ const RUN_ORDER: Readonly<Record<RunOrder, () => PixelBuffer>> = {
       },
       { w: IVORY },
     ),
+  // Covering fire (M4c): the screens slice draws its own; until then it borrows the Chaff icon.
+  covering: () => RUN_ORDER.chaff(),
 };
 
 const UPGRADE: Readonly<Record<ShuttleUpgradeId, () => PixelBuffer>> = {

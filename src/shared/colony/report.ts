@@ -129,6 +129,17 @@ export type ReportEntry =
   /** A Vigil lance reached the ship; a Shield Array charge may have blocked it. */
   | { kind: 'lance'; minute: number; roomId: string; roomType: RoomTypeId; blocked: boolean }
   | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId }
+  /** A Skiff boarding craft came (M4c): `roomType` is the room it clamped to, null when Point Defense stopped it. */
+  | { kind: 'boarding'; minute: number; stopped: boolean; roomType: RoomTypeId | null }
+  /** A crew member was killed by boarders and is on the Memorial Wall (M4c). */
+  | {
+      kind: 'fallen';
+      minute: number;
+      colonistId: string;
+      givenKey: string;
+      familyKey: string;
+      roomType: RoomTypeId | null;
+    }
   /** A research node finished (M4a); a breakthrough carries the Detection it counts (0 in Act I). */
   | { kind: 'research'; minute: number; nodeId: string; breakthrough: boolean; detection: number }
   /** An officer's trust moved (M4a). */
@@ -251,12 +262,11 @@ export function buildColonyReport(
       case 'upgrade_done': {
         const roomType = typeOf(e.roomId);
         if (roomType === undefined) break;
-        entries.push({
-          kind: e.type === 'build_done' ? 'build_done' : 'upgrade_done',
-          minute: e.minute,
-          roomId: e.roomId,
-          roomType,
-        });
+        if (e.type === 'build_done') {
+          entries.push({ kind: 'build_done', minute: e.minute, roomId: e.roomId, roomType });
+        } else {
+          entries.push({ kind: 'upgrade_done', minute: e.minute, roomId: e.roomId, roomType });
+        }
         break;
       }
       case 'dig_done':
@@ -496,6 +506,30 @@ export function buildColonyReport(
         }
         break;
       }
+      case 'boarding_launched':
+        entries.push({
+          kind: 'boarding',
+          minute: e.minute,
+          stopped: e.stopped,
+          roomType: e.roomId === null ? null : (typeOf(e.roomId) ?? null),
+        });
+        break;
+      case 'crew_died': {
+        const who = after.vault.fallen.find((f) => f.id === e.colonistId);
+        const c = before.colonists.find((x) => x.id === e.colonistId);
+        entries.push({
+          kind: 'fallen',
+          minute: e.minute,
+          colonistId: e.colonistId,
+          givenKey: who?.givenKey ?? c?.givenKey ?? '',
+          familyKey: who?.familyKey ?? c?.familyKey ?? '',
+          roomType: typeOf(e.roomId) ?? null,
+        });
+        break;
+      }
+      case 'boarders_advanced':
+      case 'covering_fire':
+        break;
       case 'room_repaired': {
         const roomType = typeOf(e.roomId);
         if (roomType !== undefined) {

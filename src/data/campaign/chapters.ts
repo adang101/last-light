@@ -36,7 +36,7 @@ export interface ChapterDef {
   introKey: string;
   outroKey: string;
   goals: readonly GoalDef[];
-  /** What the chapter opens when it begins: `missions`, `research`, `briefings`, `walls`, `turret_nests`, `shield_array`, `sensor_suite`. */
+  /** What the chapter opens when it begins: `missions`, `research`, `briefings`, `walls`, `turret_nests`, `shield_array`, `sensor_suite`, `point_defense`. */
   unlocks: readonly string[];
 }
 
@@ -95,7 +95,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       { id: 'thaw', kind: 'population', need: 40 },
       { id: 'sentinel', kind: 'story', story: 'sentinel_line' },
     ],
-    ['walls', 'turret_nests', 'sensor_suite'],
+    ['walls', 'turret_nests', 'sensor_suite', 'point_defense'],
   ),
 ];
 

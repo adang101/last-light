@@ -5,6 +5,7 @@ import type { ColonyState, RunOrder, ShuttleUpgradeId } from '../../src/shared/c
 import { markSeen } from '../../src/shared/aegis';
 import { effectiveOrder, interceptionOdds, rollRunDetail } from '../../src/shared/eden/shuttle';
 import { RUN_ORDERS, SHUTTLE_UPGRADES } from '../../src/data/eden/shuttle';
+import { scenario } from '../vault/scenarios';
 import { RING1, errorOf, founded, hexOf, must, setTerrain, settle } from './helpers';
 
 /** A colony in Act V (no tier cap) at the given Alert tier, the player here at `minute`. */
@@ -239,4 +240,54 @@ describe('a run is never fatal offline', () => {
     }
     expect(found).toBe(true);
   });
+});
+
+describe('Vigil and Covering fire (M4c)', () => {
+  /** An Act II ship at tier 3, a staffed Point Defense when `pd`, the player here for every roll below. */
+  function overhead(vigil: boolean, covering: boolean): ColonyState {
+    const s = scenario({
+      seed: 9,
+      act: 2,
+      tier: 3,
+      vigils: vigil ? ['v1'] : [],
+      chapter: 8,
+      defended: covering,
+    });
+    s.aegis.lastSeen = 1_000_000; // here at every minute the rolls use
+    if (covering) s.eden.shuttle.order = 'covering';
+    return s;
+  }
+
+  it('seeded runs land within 2 points of the table for Vigil, Covering fire and both', () => {
+    const cases: [boolean, boolean, number][] = [
+      [false, false, 15],
+      [true, false, 30],
+      [false, true, 7],
+      [true, true, 22],
+    ];
+    for (const [vigil, covering, expected] of cases) {
+      const s = overhead(vigil, covering);
+      expect(interceptionOdds(s, 1000, false).chance).toBe(expected);
+      expect(Math.abs(hitRate(s, false) - expected), `${vigil} ${covering}`).toBeLessThanOrEqual(2);
+    }
+  }, 60_000);
+
+  it('a silenced Vigil or one over another region gives nothing', () => {
+    const s = overhead(true, false);
+    s.vault.vigils[0]!.active = false;
+    expect(interceptionOdds(s, 1000, false).parts.vigil).toBe(0);
+    const t = overhead(true, false);
+    t.vault.vigils[0]!.region = 'silverrun_basin';
+    expect(interceptionOdds(t, 1000, false).parts.vigil).toBe(0);
+  });
+
+  it('in Act I the story opens the Vigil bonus with the Shield Array (the Act I targets hold)', () => {
+    const s = scenario({ seed: 9, act: 1, tier: 1, vigils: ['v1'] });
+    s.campaign.mode = 'story';
+    s.campaign.unlocks = [];
+    expect(interceptionOdds(s, 1000, false).parts.vigil).toBe(0);
+    s.campaign.unlocks = ['shield_array'];
+    expect(interceptionOdds(s, 1000, false).parts.vigil).toBe(15);
+    expect(Math.abs(hitRate(s, false) - 20)).toBeLessThanOrEqual(2);
+  }, 60_000);
 });

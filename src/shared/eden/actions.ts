@@ -4,6 +4,7 @@
  */
 import { isUnlocked } from '../campaign/state';
 import { upgradeUnlocked } from '../research/upgrades';
+import { coveringReady } from '../vault/defense';
 import {
   FOUND_COST_ALLOYS,
   MAX_SETTLEMENTS,
@@ -266,6 +267,7 @@ function runOrder(s: ColonyState, a: Extract<EdenAction, { type: 'runOrder' }>):
     return fail('colony.error.shuttle_bad_order');
   }
   if (s.resources.alloys < RUN_ORDERS[a.order].cost) return fail('colony.error.cannot_afford');
+  if (a.order === 'covering' && !coveringReady(s)) return fail('colony.error.no_point_defense');
   s.eden.shuttle.order = a.order; // paid when the run takes off; resets to Standard after it
   return ok;
 }

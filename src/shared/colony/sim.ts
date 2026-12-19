@@ -265,7 +265,16 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
     // 10. The vault (M3e): lances, incidents, wrecks, patching, healing. Sending and returning crew moves colonists
     // between rooms, so the room runtime is rebuilt when it did.
+    // A boarder's death removes a colonist, which changes what the ship eats (as in the steps above).
+    const aboard = s.colonists.length;
     if (stepVault(s, now, events)) refresh();
+    if (s.colonists.length !== aboard) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh();
+    }
 
     // 11. The campaign (M3e part 2): chapters, story missions and attacks, events, the wake, Hold the Landfall. Colonists
     // who come aboard (the pod, the wake) change what the ship eats.

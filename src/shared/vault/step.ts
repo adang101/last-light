@@ -7,7 +7,10 @@
  * incident), and nobody dies (incidents in Act I never kill).
  */
 import {
+  ARMED_INJURY_PERCENT,
   AUTO_RESPONDERS,
+  BOARDER_DEATH_PERCENT,
+  BOARDING_SALVAGE,
   INCIDENTS,
   INJURY_BASE_MINUTES,
   LANCE_BASE_PERCENT,
@@ -22,16 +25,27 @@ import {
   SHIELD_CHARGES,
   SHIELD_RECHARGE_MINUTES,
 } from '../../data/vault/balance';
-import { alertTierOf } from '../aegis/footprint';
+import { actOf, alertTierOf } from '../aegis/footprint';
 import { bridgeResponders, medbaySpeed } from '../campaign/trust';
 import { healSpeedBonus } from '../research/effects';
-import { isOnline } from '../aegis/online';
+import { isHereNow, isOnline } from '../aegis/online';
 import { autoAssignColonists } from '../colony/autoassign';
 import { isAboard } from '../colony/colonists';
 import type { Colonist, ColonyEvent, ColonyState, Incident, Room } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
-import { answerPerMinute, answerers } from './answer';
-import { damageRoom, lanceHit, resolveIncident, startIncident } from './incidents';
+import { answerPerMinute, answerers, isBoarders } from './answer';
+import { unfoughtMinutes } from './route';
+import { armedIds } from './defense';
+import { killColonist } from './fallen';
+import { addSalvage } from '../research/salvage';
+import {
+  damageRoom,
+  lanceHit,
+  releaseResponders,
+  resolveIncident,
+  startIncident,
+} from './incidents';
+import { advanceBoarders } from './route';
 import { chooseProloguePlace } from './prologue';
 import { numeric, pickIdle, sendTo } from './crew';
 import { incidentsIn, isCrewed, isWrecked, neighboursOnDeck } from './rooms';
@@ -170,26 +184,35 @@ function ageIncident(
   room: Room,
   now: number,
   events: ColonyEvent[],
-): void {
-  const after = INCIDENTS[inc.kind].spreadAfter;
+): boolean {
+  // Boarders nobody has fought for a while cut into the next room toward the Bridge (20 minutes with Pressure doors).
+  if (inc.kind === 'boarding') {
+    if (inc.contained || now - (inc.fought ?? inc.startedAt) < unfoughtMinutes(s)) return false;
+    if (!advanceBoarders(s, inc, now, events)) return false;
+    if (incidentsIn(s, room.id).length === 0) releaseResponders(s, room.id);
+    return true;
+  }
+  const doors = inc.kind === 'fire' && s.vault.pressureDoors ? 2 : 1; // Pressure doors: fire spreads after 20
+  const after = INCIDENTS[inc.kind].spreadAfter * doors;
   if (after <= 0 || now - inc.startedAt < after || inc.contained || inc.source === 'prologue')
-    return;
+    return false;
   if (inc.kind === 'surge') {
     resolveIncident(s, inc, now, events);
     startIncident(s, 'fire', room, 'surge', now, events);
     events.push({ type: 'surge_to_fire', minute: now, roomId: room.id });
-    return;
+    return false;
   }
-  if (inc.kind !== 'fire' || inc.spread) return;
+  if (inc.kind !== 'fire' || inc.spread) return false;
   inc.spread = true;
   const options = neighboursOnDeck(s, room).filter(
     (r) => !r.construction && !isWrecked(r) && !incidentsIn(s, r.id).some((i) => i.kind === 'fire'),
   );
-  if (options.length === 0) return;
+  if (options.length === 0) return false;
   const rng = new Rng(seedFromString(`${s.seed}:spread:${inc.id}`));
   const next = rng.pick(options);
   startIncident(s, 'fire', next, 'spread', now, events);
   events.push({ type: 'incident_spread', minute: now, fromRoomId: room.id, roomId: next.id });
+  return false;
 }
 
 function stepIncidents(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
@@ -223,21 +246,37 @@ function stepIncidents(s: ColonyState, now: number, events: ColonyEvent[]): bool
     const take = Math.min(inc.strength, pool);
     pools.set(key, pool - take);
     inc.strength -= take;
+    const boarders = isBoarders(inc.kind);
+    if (boarders && take > 0) inc.fought = now;
     if (inc.strength <= 1e-9) {
+      // A defeated boarding party leaves Precursor salvage (5).
+      if (inc.kind === 'boarding') {
+        addSalvage(s, BOARDING_SALVAGE, events, { source: 'boarding', minute: now });
+      }
       resolveIncident(s, inc, now, events);
       moved = true;
       continue;
     }
     const def = INCIDENTS[inc.kind];
-    // Injury: each crew member in the room, each minute, seeded by the incident, the minute and the person.
+    // Injury: each crew member in the room, each minute, seeded by the incident, the minute and the person. Armed
+    // crew are hurt less by boarders; while the player is here (and never in Act I) one boarder injury in five kills.
     if (def.injuryPercent > 0) {
+      const armed = boarders ? armedIds(s, now) : null;
+      const mayDie = boarders && actOf(s) >= 2 && isHereNow(s.aegis, now);
       const present = new Map<string, Colonist>();
       for (const c of answerers(s, room, true)) present.set(c.id, c);
       for (const c of [...present.values()].sort((a, b) => numeric(a.id) - numeric(b.id))) {
         const roll = new Rng(seedFromString(`${s.seed}:hurt:${inc.id}:${now}:${c.id}`));
-        if (roll.chance(def.injuryPercent)) {
+        const percent = armed?.has(c.id)
+          ? (def.injuryPercent * ARMED_INJURY_PERCENT) / INCIDENTS.boarding.injuryPercent
+          : def.injuryPercent;
+        if (!roll.chance(percent)) continue;
+        moved = true;
+        const fate = new Rng(seedFromString(`${s.seed}:death:${inc.id}:${now}:${c.id}`));
+        if (mayDie && fate.chance(BOARDER_DEATH_PERCENT)) {
+          killColonist(s, c, 'boarding', room.id, now, events);
+        } else {
           hurt(s, c, room, now, events);
-          moved = true;
         }
       }
     }
@@ -247,7 +286,7 @@ function stepIncidents(s: ColonyState, now: number, events: ColonyEvent[]): bool
         continue;
       }
     }
-    ageIncident(s, inc, room, now, events);
+    if (ageIncident(s, inc, room, now, events)) moved = true;
   }
   return moved;
 }

@@ -21,6 +21,7 @@ import type {
   Room,
 } from '../colony/types';
 import { crewIn, incidentsIn, integrityOf, isHullRing, isInjured } from './rooms';
+import { advanceBoarders } from './route';
 
 /** A new incident in a room. It starts acting on the next minute. */
 export function startIncident(
@@ -112,7 +113,11 @@ export function resolveIncident(
 export function wreckRoom(s: ColonyState, room: Room, now: number, events: ColonyEvent[]): void {
   room.integrity = 0;
   room.down = true;
-  for (const i of [...incidentsIn(s, room.id)]) resolveIncident(s, i, now, events, true);
+  // Boarders (M4c) cut into the next room toward the Bridge when their room is wrecked; everything else burns out.
+  for (const i of [...incidentsIn(s, room.id)]) {
+    if (i.kind === 'boarding' && advanceBoarders(s, i, now, events)) continue;
+    resolveIncident(s, i, now, events, true);
+  }
   releaseResponders(s, room.id);
   // Nobody keeps a post in a wreck: its crew go looking for work elsewhere (a repairer stays: they are the builder).
   const freed = s.colonists.filter((c) => c.roomId === room.id && !c.building).map((c) => c.id);

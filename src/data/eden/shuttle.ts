@@ -22,6 +22,8 @@ export const RUN_ORDERS: Readonly<Record<RunOrder, RunOrderDef>> = {
   standard: { chance: 0, cost: 0 },
   burn: { chance: -5, cost: 30 },
   chaff: { chance: -10, cost: 20 },
+  // Covering fire (M4c): free, but needs a staffed Point Defense room, which then stops nothing for 30 minutes.
+  covering: { chance: -8, cost: 0 },
 };
 
 /** What an interception does: the odds of Evaded, Damaged and Shot down (the rest). */

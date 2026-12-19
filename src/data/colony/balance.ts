@@ -15,7 +15,7 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * v6 (M4b): the shared armory, crafting queues, squad presets and the hull rooms' tiers (`military`); soldiers' picks,
  * fatigue and gear are optional fields, so a v5 save needs only the empty military state.
  */
-export const COLONY_VERSION = 6;
+export const COLONY_VERSION = 7;
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;

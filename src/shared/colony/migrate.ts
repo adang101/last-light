@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets); add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
@@ -9,6 +9,7 @@ import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { newResearch } from '../research/state';
 import { newMilitary } from '../soldiers/state';
+import { START_REGION, vigilRegion } from '../../data/eden/regions';
 import { newVault } from '../vault/state';
 import type { ColonyState } from './types';
 
@@ -127,7 +128,61 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   },
   /** v5 -> v6 (M4b): an empty armory, no crafting, no presets, and the Shuttle Bay and Cryo Bay at tier 1. */
   5: (save) => ({ ...save, military: newMilitary() }),
+  /**
+   * v6 -> v7 (M4c): every Eden hex and every Vigil names a region (Ashfall Canyon for the hexes, `v1` over Ashfall and
+   * `v2` over Silverrun), the vault gets the Memorial Wall, Covering fire, arming and Pressure doors (all empty), and a
+   * colony already past chapter 4 has Point Defense unlocked. Nothing is lost.
+   */
+  6: (save) => {
+    const eden = (save.eden ?? {}) as Record<string, unknown>;
+    const hexes = (Array.isArray(eden.hexes) ? eden.hexes : []) as Record<string, unknown>[];
+    const vault = (save.vault && typeof save.vault === 'object' ? save.vault : {}) as Record<
+      string,
+      unknown
+    >;
+    const vigils = (Array.isArray(vault.vigils) ? vault.vigils : []) as Record<string, unknown>[];
+    const fresh = newVault() as unknown as Record<string, unknown>;
+    const out: Record<string, unknown> = {
+      ...save,
+      eden: {
+        ...eden,
+        hexes: hexes.map((h) => ({ region: START_REGION, ...h })),
+      },
+    };
+    if (save.vault && typeof save.vault === 'object') {
+      out.vault = {
+        ...fresh,
+        ...vault,
+        vigils: vigils.map((v) => ({
+          ...v,
+          region: typeof v.region === 'string' ? v.region : vigilRegion(String(v.id)),
+        })),
+      };
+    }
+    return out;
+  },
 };
+
+/** Chapter 4 opens Point Defense; a colony that has reached it (or any later point of the story) has it on load. */
+const POINT_DEFENSE_CHAPTER = 4;
+
+function withPointDefense(save: Record<string, unknown>): Record<string, unknown> {
+  const campaign = save.campaign as Record<string, unknown> | undefined;
+  const vault = save.vault as Record<string, unknown> | undefined;
+  if (!campaign || !vault) return save;
+  const chapter = typeof campaign.chapter === 'number' ? campaign.chapter : 0;
+  const act = typeof campaign.act === 'number' ? campaign.act : 1;
+  if (chapter < POINT_DEFENSE_CHAPTER && act < 2) return save;
+  const add = (list: unknown): string[] => {
+    const have = Array.isArray(list) ? (list as string[]) : [];
+    return have.includes('point_defense') ? have : [...have, 'point_defense'];
+  };
+  return {
+    ...save,
+    vault: { ...vault, unlocks: add(vault.unlocks) },
+    campaign: { ...campaign, unlocks: add(campaign.unlocks) },
+  };
+}
 
 /**
  * Fill in what a save written before M3d lacks (the Aegis state and the shuttle's orders and upgrades) and before
@@ -155,12 +210,12 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
   const sandbox = !(save.campaign && typeof save.campaign === 'object');
   if (sandbox) {
     const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
-    vault.unlocks = [...new Set([...have, 'shield_array', 'sensor_suite'])];
+    vault.unlocks = [...new Set([...have, 'shield_array', 'sensor_suite', 'point_defense'])];
   }
   const resources = (
     save.resources && typeof save.resources === 'object' ? save.resources : {}
   ) as Record<string, unknown>;
-  return {
+  const out = {
     ...save,
     resources: 'salvage' in resources ? resources : { ...resources, salvage: 0 },
     research: save.research && typeof save.research === 'object' ? save.research : newResearch(),
@@ -179,6 +234,7 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
       }),
     },
   };
+  return withPointDefense(out);
 }
 
 /**

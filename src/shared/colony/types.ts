@@ -45,7 +45,9 @@ export type RoomTypeId =
   | 'training_range'
   | 'armory'
   | 'fabricator'
-  | 'foundry';
+  | 'foundry'
+  | 'point_defense'
+  | 'chapel';
 
 export type Tier = 1 | 2 | 3;
 
@@ -338,10 +340,15 @@ export interface ImprovementDef {
   interception?: number;
 }
 
+/** The regions of Eden (bible: "Regions of Eden"); the board grows into the others in M4f. */
+export type RegionId = 'ashfall_canyon' | 'silverrun_basin' | 'glass_flats';
+
 /** One hex of Eden's map; `"q,r"` (axial) is its key everywhere. */
 export interface EdenHex {
   q: number;
   r: number;
+  /** The region of Eden the hex belongs to (M4c); Act I has one, Ashfall Canyon. */
+  region: RegionId;
   terrain: TerrainId;
   river: boolean;
   feature?: FeatureId;
@@ -404,7 +411,7 @@ export interface ShuttleState {
   upgrades: ShuttleUpgradeId[];
 }
 
-export type RunOrder = 'standard' | 'burn' | 'chaff';
+export type RunOrder = 'standard' | 'burn' | 'chaff' | 'covering';
 export type ShuttleUpgradeId =
   'armor_plating' | 'countermeasure_pods' | 'tail_turret' | 'escort_drone' | 'baffled_hull';
 
@@ -595,7 +602,7 @@ export interface ResearchState {
 
 export type IncidentKind = 'fire' | 'breach' | 'surge' | 'boarding' | 'lamprey' | 'probe';
 /** What started an incident. `prologue` is the opening lance strike (see `shared/vault/prologue.ts`). */
-export type IncidentSource = 'overclock' | 'lance' | 'spread' | 'surge' | 'prologue';
+export type IncidentSource = 'overclock' | 'lance' | 'spread' | 'surge' | 'prologue' | 'boarding';
 
 /** A crew member sent to answer the incidents in a room, and the room they left (null: they were idle). */
 export interface Responder {
@@ -627,11 +634,15 @@ export interface Incident {
   contained?: boolean;
   /** Hold the Landfall's red-lined Reactor: nobody can put it out until the night is over. */
   redline?: boolean;
+  /** Boarders (M4c): the last minute somebody fought them (they cut into the next room when nobody has for a while). */
+  fought?: number;
 }
 
 /** An Aegis Vigil overhead (bible: "Incident sources overhead"). */
 export interface Vigil {
   id: string;
+  /** The region it hangs over (M4c): shuttle runs landing there are +15% to be intercepted while it is active. */
+  region: RegionId;
   /** False once its Uplink is captured: it no longer passes over. */
   active: boolean;
   /** The next pass (period index of `PASS_MINUTES`) not yet scheduled. */
@@ -670,6 +681,25 @@ export interface VaultState {
   /** Room (and other) unlocks the campaign has opened (`RoomDef.gate`). */
   unlocks: string[];
   prologue?: PrologueState;
+  /** The Memorial Wall (M4c): everyone the ship has lost, oldest first. */
+  fallen: FallenEntry[];
+  /** Covering fire (M4c): the Point Defense rooms stop nothing before this minute (0: ready). */
+  coveringUntil: number;
+  /** Crew the player has asked to be armed first (M4c), in order; the Armory arms as many as it can. */
+  armed: string[];
+  /** The Pressure doors upgrade (M4c): fire and boarders spread after 20 minutes instead of 10. */
+  pressureDoors: boolean;
+}
+
+/** Who died and how (the Memorial Wall, bible: "Chapel and Memorial"). `cause` is the incident, the run or the fight. */
+export type FallenCause = 'boarding' | 'shuttle' | 'mission' | 'defense';
+export interface FallenEntry {
+  id: string;
+  givenKey: string;
+  familyKey: string;
+  cause: FallenCause;
+  /** The server minute of the death. */
+  minute: number;
 }
 
 /** One crafting job in a Fabricator's or Foundry's queue (M4b). It is paid when it is queued. */
@@ -841,7 +871,13 @@ export type ColonyAction =
   /** The Foundry turns Precursor salvage into Alloys, 1 for 5 (M4b). */
   | { type: 'convertSalvage'; amount: number }
   /** Upgrade the Shuttle Bay or the Cryo Bay on its sheet: 500 A, then 1,500 A and 20 S (M4b). */
-  | { type: 'upgradeHull'; room: 'shuttle_bay' | 'cryo_bay' };
+  | { type: 'upgradeHull'; room: 'shuttle_bay' | 'cryo_bay' }
+  /** Ask for crew to be armed first by the Armory (M4c); an empty list clears the request. */
+  | { type: 'armCrew'; colonistIds: string[] }
+  /** Buy a ship upgrade on the Ship status sheet (M4c: Pressure doors, 300 A, needs Damage Control). */
+  | { type: 'upgradeShip'; upgrade: ShipUpgradeId };
+
+export type ShipUpgradeId = 'pressure_doors';
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -1027,6 +1063,28 @@ export type ColonyEvent =
       to: number;
       why: TrustReason;
     }
+  /** An Aegis Skiff came for the *Ember* (M4c): Point Defense may have stopped it before it clamped to `roomId`. */
+  | {
+      type: 'boarding_launched';
+      minute: number;
+      attackId: string;
+      tier: number;
+      /** The hull-ring room the craft clamped to; null when Point Defense destroyed it first. */
+      roomId: string | null;
+      stopped: boolean;
+    }
+  /** Boarders cut through the bulkhead into the next room toward the Bridge. */
+  | { type: 'boarders_advanced'; minute: number; fromRoomId: string; roomId: string }
+  /** A crew member was killed by boarders (online only, never in Act I): on the Memorial Wall. */
+  | {
+      type: 'crew_died';
+      minute: number;
+      colonistId: string;
+      roomId: string;
+      cause: FallenCause;
+    }
+  /** The shuttle flew with Covering fire: its Point Defense stops nothing for 30 minutes (M4c). */
+  | { type: 'covering_fire'; minute: number; until: number }
   /** A crafting job finished and the item is in the shared armory (M4b). */
   | { type: 'craft_done'; minute: number; item: string; mark: number }
   /** The Shuttle Bay or the Cryo Bay reached a new tier (M4b). */
@@ -1183,7 +1241,11 @@ export type ColonyErrorKey =
   | 'colony.error.gear_not_waiting'
   | 'colony.error.hull_max'
   | 'colony.error.hull_busy'
-  | 'colony.error.fixed_room_busy';
+  | 'colony.error.fixed_room_busy'
+  | 'colony.error.no_point_defense'
+  | 'colony.error.ship_upgrade_unknown'
+  | 'colony.error.ship_upgrade_owned'
+  | 'colony.error.ship_upgrade_locked';
 
 export interface ColonyResult {
   ok: boolean;

@@ -74,7 +74,7 @@ export function startChapter(s: ColonyState, n: number, now: number, events: Col
   c.chapterStartedAt = now;
   for (const id of getChapter(n)?.unlocks ?? []) {
     if (!c.unlocks.includes(id)) c.unlocks.push(id);
-    if (id === 'shield_array' || id === 'sensor_suite') unlockRoom(s, id);
+    if (id === 'shield_array' || id === 'sensor_suite' || id === 'point_defense') unlockRoom(s, id);
   }
   revealSites(s, n);
   if (n === 1) c.events.nextAt = now + EVENT_FIRST_MINUTES;

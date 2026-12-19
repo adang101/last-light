@@ -179,7 +179,7 @@ export const INTERCEPT_OUTCOMES = [
 ] as const satisfies readonly Exclude<RunOutcome, 'clear'>[];
 export type InterceptOutcome = (typeof INTERCEPT_OUTCOMES)[number];
 /** Run orders with an icon (src/data/eden/shuttle.ts: RUN_ORDERS). */
-export const RUN_ORDER_ICONS: readonly RunOrder[] = ['standard', 'burn', 'chaff'];
+export const RUN_ORDER_ICONS: readonly RunOrder[] = ['standard', 'burn', 'chaff', 'covering'];
 /** Shuttle upgrades with an icon (src/data/eden/shuttle.ts: SHUTTLE_UPGRADES). */
 export const UPGRADE_ICONS: readonly ShuttleUpgradeId[] = [
   'armor_plating',

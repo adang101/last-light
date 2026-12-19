@@ -132,6 +132,10 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.hull_max': true,
   'colony.error.hull_busy': true,
   'colony.error.fixed_room_busy': true,
+  'colony.error.no_point_defense': true,
+  'colony.error.ship_upgrade_unknown': true,
+  'colony.error.ship_upgrade_owned': true,
+  'colony.error.ship_upgrade_locked': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -181,11 +185,15 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   craft_done: true,
   hull_upgraded: true,
   soldier_promoted: true,
+  boarding_launched: true,
+  boarders_advanced: true,
+  crew_died: true,
+  covering_fire: true,
 };
 
 describe('colony data and locale keys', () => {
-  it('has all 16 rooms with keys', () => {
-    expect(ROOMS).toHaveLength(16);
+  it('has all 18 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(18);
     for (const r of ROOMS) {
       expect(has(r.nameKey), r.nameKey).toBe(true);
       expect(has(r.descKey), r.descKey).toBe(true);

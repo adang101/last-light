@@ -52,6 +52,8 @@ import { missionOdds, rollMission } from '../missions/autoresolve';
 import { promotedRank } from '../missions/squad';
 import { returnGear } from '../soldiers/gear';
 import { Rng, seedFromString } from '../rng';
+import { boardsInstead, launchBoarding } from '../vault/boarding';
+import { recordFallen } from '../vault/fallen';
 import { extraAttacksFor, footprintOf, nextTier, pressureFor, tierCap } from './footprint';
 import { isOnline } from './online';
 import { cadenceOf, scheduleAfter } from './schedule';
@@ -168,6 +170,11 @@ function fire(s: ColonyState, now: number, events: ColonyEvent[]): void {
   if (holdRunning(s)) return; // the night's own waves are the only attacks while Hold the Landfall runs
   const attack = newAttack(s, tierCapped(s), now);
   if (isOnline(a, now)) {
+    // From Act II's chapter 7 a share of counterattacks board the Ember instead of striking a hex (M4c).
+    if (boardsInstead(s, attack.id)) {
+      launchBoarding(s, attack.id, attack.tier, now, events);
+      return;
+    }
     if (startWarning(s, attack, now, events)) a.attacks.push(attack);
   } else if (!a.attacks.some((x) => x.status === 'waiting')) {
     a.attacks.push(attack);
@@ -367,6 +374,7 @@ export function applyDefenseResult(
   if (result.outcome !== 'failure') {
     for (const c of s.colonists) if (fallen.has(c.id) && c.soldier) returnGear(s, c.soldier);
   }
+  for (const c of s.colonists) if (fallen.has(c.id)) recordFallen(s, c, 'defense', now);
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
   const held = result.outcome !== 'failure' && finalHeld(s, a);
@@ -564,6 +572,11 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
     if (atk.status === 'waiting') {
       // The one attack that waited begins its warning at the first minute the player is back.
       if (holdRunning(s)) continue; // it waits for the night to be over
+      if (online && boardsInstead(s, atk.id)) {
+        launchBoarding(s, atk.id, atk.tier, now, events);
+        finish(s, atk);
+        continue;
+      }
       if (online && !startWarning(s, atk, now, events)) finish(s, atk);
     } else if (atk.status === 'warning') {
       if (now < atk.landAt) continue;

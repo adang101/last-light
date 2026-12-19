@@ -238,6 +238,19 @@ export function entryText(
         }),
         warn: !e.blocked,
       };
+    case 'boarding':
+      return {
+        text:
+          e.roomType === null
+            ? t('colony.report.boarding_stopped')
+            : t('colony.report.boarding', { room: t(`room.${e.roomType}.name`) }),
+        warn: !e.stopped,
+      };
+    case 'fallen':
+      return {
+        text: t('colony.report.fallen', { name: `${t(e.givenKey)} ${t(e.familyKey)}` }),
+        warn: true,
+      };
     case 'room_repaired':
       return {
         text: t('colony.report.room_repaired', { room: t(`room.${e.roomType}.name`) }),

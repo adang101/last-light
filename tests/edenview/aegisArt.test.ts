@@ -125,6 +125,7 @@ describe('planMap: Walls and Contested hexes', () => {
     range({ q: 0, r: 0 }, 2).map((c) => ({
       q: c.q,
       r: c.r,
+      region: 'ashfall_canyon',
       terrain: 'flats',
       river: false,
       revealed: true,

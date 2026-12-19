@@ -105,7 +105,9 @@ export type ShipRoomType =
   | 'training_range'
   | 'armory'
   | 'fabricator'
-  | 'foundry';
+  | 'foundry'
+  | 'point_defense'
+  | 'chapel';
 
 export interface ShipRoomArt {
   base: PixelBuffer;
@@ -1398,6 +1400,21 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   armory,
   fabricator,
   foundry,
+  // M4c rules stand-ins until the art slice paints them: Point Defense reads as an Armory, the Chapel as Quarters.
+  point_defense: {
+    ...armory,
+    dress: (box, tier, cells) => {
+      armory.dress(box, tier, cells);
+      box.b.rect(box.bl + 4, box.bt + 4, 10, 4, tn(AMBER, 2)); // a marker lamp until the real art
+    },
+  },
+  chapel: {
+    ...quarters,
+    dress: (box, tier, cells) => {
+      quarters.dress(box, tier, cells);
+      box.b.rect(box.bl + 4, box.bt + 4, 4, 10, tn(AMBER, 3));
+    },
+  },
 };
 
 /** Paint a room: type, tier (1..3) and width in cells (1..3). Deterministic. */
