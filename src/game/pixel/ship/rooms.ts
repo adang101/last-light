@@ -17,6 +17,7 @@ import {
   ALERT,
   AMBER,
   ARMOR,
+  CHARCOAL,
   CRATE,
   EMBER,
   FABRIC,
@@ -45,6 +46,7 @@ import {
   TEAL,
   VIOLET,
   VISOR,
+  WARM,
   WOOD,
   type Ramp,
 } from '../palette';
@@ -1383,6 +1385,381 @@ const bridge: RoomStyle = {
   },
 };
 
+// --- M4c: Point Defense and the Chapel ----------------------------------------------------------------------
+/** A brass shell standing up (4 x 9): a pointed tip, the case and a dark rim. */
+function shellUp(b: PixelBuffer, x: number, y: number, tip: Ramp = ALERT): void {
+  b.set(x + 1, y, tn(tip, 2));
+  b.set(x + 2, y, tn(tip, 1));
+  b.rect(x, y + 1, 4, 2, tn(tip, 1));
+  b.set(x, y + 1, tn(tip, 2));
+  b.rect(x, y + 3, 4, 5, tn(GOLD, 2));
+  b.vline(x, y + 3, y + 7, tn(GOLD, 4));
+  b.vline(x + 3, y + 3, y + 7, tn(GOLD, 1));
+  b.hline(x, x + 3, y + 8, tn(GOLD, 0));
+}
+
+/**
+ * The gun port: a slit window high on the back wall, and through it the barbette on the hull outside: a low turret
+ * dome with its barrels raised toward Eden (twin barrels, four at tier 3). The barrels cross the glass but leave most
+ * of it open.
+ */
+function gunPort(box: Box, cx: number, y: number, w: number, tier: number, seed: number): void {
+  const { b } = box;
+  const h = 22;
+  const x0 = cx - (w >> 1);
+  windowHole(box, x0, y, w, h, 5);
+  const shell = tier >= 3 ? PEARL : OLIVE;
+  // the barbette, drawn on its own layer and outlined as one silhouette
+  const t = new PixelBuffer(w, h + 4);
+  const dx = Math.round(w * 0.32) + (seed % 2) * 2;
+  const dy = h - 1;
+  const n = tier >= 3 ? 3 : 2;
+  for (let k = 0; k < n; k++) {
+    const bx = dx + 4;
+    const by = dy - 7 - k * 3;
+    const len = w - bx - 3 - k * 2;
+    for (let i = 0; i < len; i++) {
+      const yy = by - Math.round(i * 0.45);
+      t.set(bx + i, yy, tn(ARMOR, 4));
+      t.set(bx + i, yy + 1, tn(ARMOR, 2));
+    }
+    const mx = bx + len - 1;
+    const my = by - Math.round((len - 1) * 0.45);
+    t.rect(mx - 2, my - 1, 3, 4, tn(ARMOR, 3));
+    t.set(mx - 2, my - 1, tn(ARMOR, 5));
+  }
+  for (let j = -9; j <= 0; j++)
+    for (let i = -13; i <= 13; i++) {
+      if ((i / 13.5) ** 2 + (j / 9.5) ** 2 > 1) continue;
+      const lit = -i * 0.35 - j;
+      t.set(dx + i, dy + j, tn(shell, lit > 6 ? 4 : lit > 2.5 ? 3 : 2));
+    }
+  t.rect(dx - 4, dy - 6, 7, 3, tn(GUN, 1));
+  t.set(dx - 3, dy - 5, tier >= 3 ? tn(TEAL, 4) : tn(ALERT, 2));
+  t.set(dx - 2, dy - 5, tier >= 3 ? tn(TEAL, 3) : tn(ALERT, 1));
+  outline(t);
+  b.blit(t, x0, y);
+  // the port's armoured sill
+  b.rect(x0 + 1, y + h - 3, w - 2, 4, OUTLINE);
+  b.rect(x0 + 2, y + h - 2, w - 4, 3, tn(HULL, 3));
+  b.hline(x0 + 2, x0 + w - 3, y + h - 2, tn(HULL, 4));
+  for (let x = x0 + 5; x < x0 + w - 3; x += 6) b.set(x, y + h - 1, tn(HULL, 1));
+}
+
+/** The breech under the port: the turret ring's housing, the breech block, recoil buffers and a feed throat. */
+function breech(box: Box, cx: number, y: number, tier: number): { feedX: number; feedY: number } {
+  const { b } = box;
+  const w = 38;
+  const x0 = cx - (w >> 1);
+  // the turret ring overhead (a curved housing, olive drab with bolts)
+  b.rect(x0 - 3, y - 1, w + 6, 8, OUTLINE);
+  b.rect(x0 - 2, y, w + 4, 6, tn(OLIVE, 3));
+  b.hline(x0 - 2, x0 + w + 1, y, tn(OLIVE, 4));
+  b.hline(x0 - 2, x0 + w + 1, y + 5, tn(OLIVE, 1));
+  for (let x = x0; x < x0 + w; x += 5) b.set(x, y + 2, tn(OLIVE, 1));
+  // the breech block: a heavy dark box with a hazard edge and a loading tray
+  const top = y + 7;
+  b.rect(x0 + 4, top, w - 8, 20, OUTLINE);
+  b.rect(x0 + 5, top, w - 10, 19, tn(GUN, 3));
+  b.vline(x0 + 5, top, top + 18, tn(GUN, 4));
+  b.vline(x0 + w - 6, top, top + 18, tn(GUN, 1));
+  b.rect(x0 + 10, top + 4, w - 20, 9, tn(GUN, 1));
+  b.hline(x0 + 10, x0 + w - 11, top + 4, OUTLINE);
+  for (let x = x0 + 5; x < x0 + w - 5; x++)
+    b.set(x, top + 18, ((x >> 1) & 1) === 0 ? tn(HAZARD, 1) : OUTLINE);
+  // recoil buffers either side
+  for (const s of [-1, 1]) {
+    const px = s < 0 ? x0 : x0 + w - 4;
+    b.rect(px, top, 4, 14, OUTLINE);
+    b.rect(px + 1, top, 2, 13, tn(ARMOR, 4));
+    b.set(px + 1, top + 6, tn(ARMOR, 2));
+  }
+  // status: a ready light, a teal fire-control link at tier 3
+  b.rect(x0 + 12, top + 7, 3, 2, tn(GREEN, 4));
+  b.rect(x0 + 17, top + 7, 3, 2, tn(AMBER, 1));
+  if (tier >= 3) {
+    b.hline(x0 + 6, x0 + w - 7, top + 1, tn(TEAL, 3));
+    b.rect(x0 + w - 16, top + 7, 4, 2, tn(TEAL, 4));
+  }
+  return { feedX: x0 + 2, feedY: top + 12 };
+}
+
+/** The targeting scope: a dark red screen with a lead reticle on a contact, range rings and a bearing scale. */
+function targetScreen(box: Box, x: number, y: number, w: number, h: number, seed: number): void {
+  const { b } = box;
+  b.rect(x - 2, y - 2, w + 4, h + 4, OUTLINE);
+  b.rect(x - 1, y - 1, w + 2, h + 2, tn(HULL, 3));
+  b.hline(x - 1, x + w, y + h, tn(HULL, 1));
+  b.rect(x, y, w, h, tn(RED, 0));
+  const cx = x + (w >> 1);
+  const cy = y + (h >> 1);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const d = Math.hypot(x + i + 0.5 - cx, y + j + 0.5 - cy);
+      if (Math.abs(d - h * 0.42) < 0.55) b.set(x + i, y + j, tn(RED, 1));
+    }
+  b.hline(x + 1, x + w - 2, cy, tn(RED, 1));
+  b.vline(cx, y + 1, y + h - 2, tn(RED, 1));
+  // the contact and its lead reticle
+  const tx = x + 3 + Math.round(hash(seed, 1, 11) * (w - 8));
+  const ty = y + 2 + Math.round(hash(seed, 2, 11) * (h - 6));
+  b.set(tx, ty, tn(ALERT, 2));
+  b.set(tx + 1, ty, tn(ALERT, 2));
+  for (const [dx, dy] of [
+    [-2, -2],
+    [3, -2],
+    [-2, 2],
+    [3, 2],
+  ] as const)
+    b.set(tx + dx, ty + dy, tn(AMBER, 2));
+  for (let i = 0; i < 4; i++) b.set(x + 1 + i * 2, y + h - 2, tn(AMBER, i % 2 ? 0 : 1));
+  b.set(x, y, tn(RED, 4));
+}
+
+/** A rotating alarm beacon on a wall bracket. */
+function beacon(b: PixelBuffer, x: number, y: number): void {
+  b.rect(x - 3, y - 1, 7, 7, OUTLINE);
+  b.rect(x - 2, y, 5, 4, tn(ALERT, 1));
+  b.rect(x - 1, y, 2, 2, tn(ALERT, 2));
+  b.rect(x - 3, y + 4, 7, 2, tn(HULL, 3));
+  // the beam's hard-banded fan on the wall
+  for (let i = 1; i < 9; i++) {
+    b.set(x + 3 + i, y + 1 - (i >> 1), tn(RED, 2));
+    if (i < 6) b.set(x + 3 + i, y + 2 - (i >> 2), tn(RED, 1));
+  }
+}
+
+const pointDefense: RoomStyle = {
+  spec: { light: 'cold', wall: HULL, wallTone: 2, floor: 'grate' },
+  dress: (box, tier, cells) => {
+    const { b, bt, bb } = box;
+    for (let i = 0; i < cells; i++) {
+      const [x0, x1] = cellSpan(box, i);
+      const last = i === cells - 1;
+      // the gun station: port and breech in the middle of the bay (left of centre when the console shares it)
+      const cx = Math.round(x0 + (x1 - x0) * (last ? 0.42 : 0.55));
+      gunPort(box, cx, bt + 2, tier >= 2 ? 56 : 50, tier, i);
+      const br = breech(box, cx, bt + 26, tier);
+      // the magazine: a ready-ammo hopper on the floor at the left with shells on top, a stencil band
+      const mx = x0 + 2;
+      const mag = floorBlock(box, mx, 20, 34, 0.0, 0.2, OLIVE, 2);
+      for (let k = 0; k < 3; k++) shellUp(b, mag.x0 + 2 + k * 5, mag.y0 - 9);
+      b.rect(mag.x0 + 1, mag.y0 + 6, mag.x1 - mag.x0 - 1, 5, tn(HAZARD, 1));
+      stencil(box, 'AMMO', mag.x0 + 2, mag.y0 + 6, OUTLINE);
+      // the feed belt: a chain of shells from the hopper up into the breech's feed throat
+      const sx = mag.x0 + 8;
+      const sy = mag.y0 - 12;
+      const ex = br.feedX;
+      const ey = br.feedY;
+      const steps = Math.max(1, Math.round(Math.hypot(ex - sx, ey - sy) / 4));
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps;
+        const px = Math.round(sx + (ex - sx) * t);
+        const py = Math.round(sy + (ey - sy) * t - Math.sin(t * Math.PI) * 10);
+        b.rect(px - 1, py - 1, 5, 4, OUTLINE);
+        b.rect(px, py, 3, 2, tn(GOLD, k % 2 ? 2 : 3));
+        b.set(px + 2, py, tn(ALERT, 1));
+      }
+      if (tier >= 2) {
+        // a ready rack of shells along the wall between the hopper and the breech
+        const rx = mag.x1 + 4;
+        const rw = Math.max(0, cx - 22 - rx);
+        if (rw >= 8) {
+          plate(box, rx, bb - 30, rw, 26, HULL, 1);
+          for (let x = rx + 1; x + 4 <= rx + rw; x += 5) {
+            shellUp(b, x, bb - 28);
+            shellUp(b, x, bb - 16);
+          }
+        }
+        floorHazard(box, cx - 20, cx + 20, 0.02, 0.12);
+      }
+      if (last) {
+        // the gunner's station: a console, the targeting scope and a contact plot above it
+        const kx = x1 - 34;
+        consoleDesk(box, kx, 32, RED, i + 3);
+        targetScreen(box, kx + 3, bt + 34, 26, 18, i * 7 + tier);
+        if (tier >= 2) screen(box, kx + 3, bt + 10, 26, 14, 'radar', GREEN, 5);
+        else lights(box, kx + 6, bt + 12, [tn(ALERT, 2), tn(AMBER, 1), tn(GREEN, 3)]);
+        if (tier >= 3) {
+          // the Aegis-alloy fire control: a teal lead holo projected over the console
+          const hx = kx + 16;
+          const hy = bt + 62;
+          for (let a = 0; a < 48; a++) {
+            const t = (a / 48) * Math.PI * 2;
+            b.set(hx + Math.round(Math.cos(t) * 9), hy + Math.round(Math.sin(t) * 3), tn(TEAL, 3));
+          }
+          b.vline(hx, hy - 6, hy + 6, tn(TEAL, 4));
+          b.hline(hx - 3, hx + 3, hy, tn(TEAL, 4));
+          glowCone(box, hx, hy + 4, bb - 22, 2, 6, tn(TEAL, 1));
+        }
+      } else {
+        // a second hopper and a shell crate in the bay that has no console
+        const c = crate(box, x1 - 26, 22, 14, 0.06, 0.24, OLIVE);
+        stencil(box, '40', c.x0 + 4, c.y0 + 3, tn(HAZARD, 1));
+        if (tier >= 2) crateOn(box, c, 3, 14, 8, OLIVE);
+      }
+    }
+    beacon(b, box.bl + 4, bt + 4);
+    wallSign(box, 'PD', box.bl + 12, bt + 2);
+  },
+  fore: (f, box, tier) => {
+    // a stack of spent casings in a bin at the front and a feed cable from the ceiling
+    const x = box.R - 36;
+    const B = box.B;
+    f.rect(x - 1, B - 12, 28, box.H - B + 12, OUTLINE);
+    f.rect(x, B - 11, 26, box.H - B + 11, tn(OLIVE, 1));
+    f.hline(x, x + 25, B - 11, tn(OLIVE, 3));
+    for (let k = 0; k < 6; k++) {
+      f.rect(x + 2 + k * 4, B - 14 + (k % 2), 3, 3, tn(GOLD, 2 + (k % 2)));
+    }
+    fgCable(f, box.L + 22, box.T, tier >= 2 ? 18 : 12);
+  },
+};
+
+/**
+ * The Memorial Wall's name plates, in the Chapel's texture px (one-cell room): a grid of `cols` x `rows` recessed
+ * plates, filled from the top left by the memorial overlay (src/game/pixel/ship/defense.ts). Must match MEMORIAL_WALL
+ * in src/game/colony/art.ts.
+ */
+export const MEMORIAL_PLATES = {
+  x: 46,
+  y: 48,
+  cols: 5,
+  rows: 6,
+  dx: 9,
+  dy: 7,
+  w: 8,
+  h: 4,
+} as const;
+
+/** A candle on a stand: wax, wick and a two-tone flame, `h` tall. */
+function candle(b: PixelBuffer, x: number, y: number, h: number, holo = false): void {
+  const wax = holo ? TEAL : IVORY;
+  b.rect(x - 1, y - h, 3, h, OUTLINE);
+  b.vline(x, y - h + 1, y - 1, tn(wax, holo ? 2 : 4));
+  b.set(x, y - h, OUTLINE);
+  b.set(x, y - h - 1, holo ? tn(TEAL, 4) : tn(FLASH, 2));
+  b.set(x, y - h - 2, holo ? tn(TEAL, 3) : tn(LAMP, 3));
+}
+
+const chapel: RoomStyle = {
+  spec: { light: 'warm', wall: WARM, wallTone: 2, lamps: [0.82] },
+  dress: (box, tier) => {
+    const { b, bt, bb, bl, br } = box;
+    const M = MEMORIAL_PLATES;
+    // the Memorial Wall: a slate panel in a frame (steel, brass at tier 2, pearl at tier 3) with an emblem
+    const wx = M.x - 5;
+    const wy = M.y - 13;
+    const ww = M.cols * M.dx + 9;
+    const wh = M.rows * M.dy + 17;
+    const frame = tier >= 3 ? PEARL : tier >= 2 ? GOLD : HULL;
+    b.rect(wx - 2, wy - 2, ww + 4, wh + 4, OUTLINE);
+    b.rect(wx - 1, wy - 1, ww + 2, wh + 2, tn(frame, 3));
+    b.hline(wx - 1, wx + ww, wy - 1, tn(frame, 4));
+    b.vline(wx - 1, wy - 1, wy + wh, tn(frame, 4));
+    b.rect(wx, wy, ww, wh, tn(CHARCOAL, 1));
+    b.hline(wx, wx + ww - 1, wy, tn(CHARCOAL, 2));
+    // the emblem at the top: the Ember's rising sun over the horizon line, in brass
+    const ex = wx + (ww >> 1);
+    const ey = wy + 9;
+    for (let j = 0; j < 5; j++)
+      for (let i = -5; i <= 5; i++) if (Math.hypot(i, j) < 5.2) b.set(ex + i, ey - j, tn(GOLD, 3));
+    b.hline(ex - 9, ex + 9, ey + 1, tn(GOLD, 4));
+    for (const dx of [-8, -6, 6, 8]) b.set(ex + dx, ey - 2, tn(GOLD, 2));
+    // the recessed plate slots
+    for (let r = 0; r < M.rows; r++)
+      for (let c = 0; c < M.cols; c++) {
+        const px = M.x + c * M.dx;
+        const py = M.y + r * M.dy;
+        b.rect(px, py, M.w, M.h, tn(CHARCOAL, 0));
+        b.hline(px, px + M.w - 1, py + M.h, tn(CHARCOAL, 2));
+      }
+    // a votive shelf under the wall
+    const sy = wy + wh + 3;
+    b.rect(wx - 2, sy, ww + 4, 3, OUTLINE);
+    b.hline(wx - 1, wx + ww, sy + 1, tn(WOOD, 3));
+    for (let k = 0; k < (tier >= 2 ? 4 : 2); k++) candle(b, wx + 6 + k * 11, sy, 4 + (k % 2) * 2);
+    // the quiet window: a round port on the stars, a pearl arch at tier 3
+    const px = br - 30;
+    const py = bt + 10;
+    windowHole(box, px, py, 24, 24, 8);
+    if (tier >= 3) {
+      for (let a = 0; a <= 32; a++) {
+        const t = Math.PI + (a / 32) * Math.PI;
+        const ax = px + 12 + Math.round(Math.cos(t) * 18);
+        const ay = py + 14 + Math.round(Math.sin(t) * 19);
+        b.rect(ax - 1, ay - 1, 3, 3, tn(PEARL, a % 4 ? 3 : 5));
+      }
+      b.vline(px - 6, py + 14, py + 30, tn(PEARL, 4));
+      b.vline(px + 30, py + 14, py + 30, tn(PEARL, 2));
+    }
+    // the altar under it: a draped table with candles and a holo-light above
+    const t = table(box, px - 5, 34, 18, 0.0, 0.16, WOOD);
+    b.rect(t.x0 + 3, t.y0 + 1, t.x1 - t.x0 - 5, 8, tn(tier >= 2 ? FABRIC : KHAKI, 2));
+    b.hline(t.x0 + 3, t.x1 - 3, t.y0 + 1, tn(tier >= 2 ? FABRIC : KHAKI, 4));
+    if (tier >= 2) b.vline(Math.round((t.x0 + t.x1) / 2), t.y0 + 2, t.y0 + 8, tn(GOLD, 3));
+    const n = tier >= 2 ? 5 : 3;
+    for (let k = 0; k < n; k++)
+      candle(b, t.x0 + 6 + Math.round((k * (t.x1 - t.x0 - 12)) / (n - 1)), t.y0, 4 + ((k * 3) % 4), tier >= 3 && k % 2 === 1);
+    // the holo-light: a soft star of light hanging over the altar (warm, teal at tier 3)
+    const hx = Math.round((t.x0 + t.x1) / 2);
+    const hy = py + 34;
+    const hl = tier >= 3 ? TEAL : LAMP;
+    for (const [dx, dy] of [
+      [0, -3],
+      [0, 3],
+      [-3, 0],
+      [3, 0],
+      [-1, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+    ] as const)
+      b.set(hx + dx, hy + dy, tn(hl, 2));
+    b.set(hx, hy, tn(hl, 3));
+    glowCone(box, hx, hy + 4, t.y0 - 8, 2, 10, box.light.wall[1]);
+    // pews: two rows of short benches with backs, facing the wall
+    for (const [z0, z1] of [
+      [0.08, 0.16],
+      [0.2, 0.28],
+    ] as const) {
+      const r = floorBlock(box, bl + 6, 46, 9, z0, z1, WOOD, 2);
+      b.rect(r.x0 + 1, r.y0 + 3, r.x1 - r.x0 - 1, r.y1 - r.y0 - 2, tn(HULL, 0));
+      b.rect(r.x0, r.y0 - 8, r.x1 - r.x0 + 1, 3, OUTLINE);
+      b.hline(r.x0 + 1, r.x1 - 1, r.y0 - 7, tn(WOOD, 3));
+      b.vline(r.x0 + 2, r.y0 - 6, r.y0, tn(WOOD, 1));
+      b.vline(r.x1 - 2, r.y0 - 6, r.y0, tn(WOOD, 1));
+    }
+    if (tier >= 2) {
+      // a hanging banner either side of the wall: deep blue cloth with a brass band
+      for (const x of [bl + 1, wx + ww + 4]) {
+        if (x + 6 > px - 10) continue;
+        b.rect(x - 1, bt + 1, 8, 30, OUTLINE);
+        b.rect(x, bt + 2, 6, 27, tn(ACCENT, 1));
+        b.vline(x, bt + 2, bt + 28, tn(ACCENT, 2));
+        b.hline(x, x + 5, bt + 6, tn(GOLD, 3));
+        b.set(x + 2, bt + 29, OUTLINE);
+        b.set(x + 3, bt + 29, OUTLINE);
+      }
+      stamp(b, PLANT, br - 8, bb - 8);
+    }
+    void bb;
+  },
+  fore: (f, box, tier) => {
+    // a tall candle stand in the front corner, its flame lit
+    const x = box.L + 14;
+    const B = box.B;
+    f.rect(x - 1, B - 40, 4, box.H - B + 40, tn(SUIT, 1));
+    f.rect(x - 5, box.H - 3, 12, 3, tn(SUIT, 1));
+    f.rect(x - 4, B - 42, 10, 3, tn(SUIT, 2));
+    f.rect(x, B - 48, 2, 6, tn(IVORY, 4));
+    f.set(x, B - 49, tn(FLASH, 2));
+    f.set(x + 1, B - 50, tn(LAMP, 3));
+    f.set(x, B - 50, tn(FLASH, 3));
+    if (tier >= 2) fgCable(f, box.R - 24, box.T, 10);
+  },
+};
+
 export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   command_bunker: bridge,
   quarters,
@@ -1400,21 +1777,8 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   armory,
   fabricator,
   foundry,
-  // M4c rules stand-ins until the art slice paints them: Point Defense reads as an Armory, the Chapel as Quarters.
-  point_defense: {
-    ...armory,
-    dress: (box, tier, cells) => {
-      armory.dress(box, tier, cells);
-      box.b.rect(box.bl + 4, box.bt + 4, 10, 4, tn(AMBER, 2)); // a marker lamp until the real art
-    },
-  },
-  chapel: {
-    ...quarters,
-    dress: (box, tier, cells) => {
-      quarters.dress(box, tier, cells);
-      box.b.rect(box.bl + 4, box.bt + 4, 4, 10, tn(AMBER, 3));
-    },
-  },
+  point_defense: pointDefense,
+  chapel,
 };
 
 /** Paint a room: type, tier (1..3) and width in cells (1..3). Deterministic. */
