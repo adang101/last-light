@@ -10,6 +10,7 @@ import {
   EDEN_TERRAINS,
   ALERT_TIERS,
   CONTESTED_FRAMES,
+  COVERING_FRAMES,
   FOG_VARIANTS,
   FRAMES,
   INTERCEPT_OUTCOMES,
@@ -74,10 +75,11 @@ import type { EdenMats } from './mats';
 import { bakeTerrain } from './terrain';
 import { bakeStorySite } from './story';
 import { paintStoryBeacon } from '../../eden/storyDecals';
+import { paintCoveringFire } from '../../eden/placeholderArt';
 import { paintSalvagePickup, paintSalvageSite } from '../../eden/salvageDecals';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
-export const EDEN_ART_VERSION = 5;
+export const EDEN_ART_VERSION = 6;
 
 /** Bake pixels per nominal pixel for a device pixel ratio (kept modest: the map has many tiles). */
 export function edenScale(dpr: number): number {
@@ -182,6 +184,10 @@ export function edenJobs(): EdenJob[] {
   jobs.push(gpu(edenKeys.shuttle, 'shuttle', 'shuttle', bakeShuttle));
   jobs.push(gpu(edenKeys.squad, 'squad', 'marker', bakeSquad));
   jobs.push(gpu(edenKeys.dropship, 'dropship', 'shuttle', bakeDropship));
+  for (let f = 0; f < COVERING_FRAMES; f++)
+    jobs.push(
+      flat(edenKeys.covering(f), `covering:${f}`, 'shuttle', (g, s) => paintCoveringFire(g, s, f)),
+    );
   for (let v = 0; v < FOG_VARIANTS; v++)
     jobs.push(flat(edenKeys.fog(v), `fog:${v}`, 'tile', (g, s) => paintFog(g, s, v)));
   for (let d = 0; d < HEX_DIRS; d++) {

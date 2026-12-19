@@ -20,6 +20,8 @@ import {
   GOLD,
   GRASS,
   GREEN,
+  ARMOR as GUN_RAMP,
+  FLASH,
   HAZARD,
   HULL,
   IVORY,
@@ -118,6 +120,8 @@ export interface ColonistLook {
   legs: Ramp;
   /** Slimmer or broader (0.9 .. 1.1). */
   build: number;
+  /** Armed by the Armory (M4c): a plate carrier over the outfit and a rifle in both hands. */
+  armed?: boolean;
 }
 
 const SHIRTS: readonly Ramp[] = [RUST, GRASS, ACCENT, GOLD, DUSTER, FABRIC, KHAKI, PAINT];
@@ -129,7 +133,12 @@ function pick<T>(xs: readonly T[], seed: number, salt: number): T {
 }
 
 /** A colonist's look from their id (and the cast face for a named character such as Hale). */
-export function colonistLook(id: string, outfit: Outfit, named?: string): ColonistLook {
+export function colonistLook(
+  id: string,
+  outfit: Outfit,
+  named?: string,
+  armed = false,
+): ColonistLook {
   const seed = seedOf(id);
   const cast = named ? (CAST_FACES as Record<string, FaceSpec | undefined>)[named] : undefined;
   const f = cast ?? soldierFace(seed, 'rifleman', false);
@@ -142,6 +151,7 @@ export function colonistLook(id: string, outfit: Outfit, named?: string): Coloni
     shirt: pick(SHIRTS, seed, 1),
     legs: pick(TROUSERS, seed, 2),
     build: 0.92 + ((seed >>> 4) % 5) * 0.04,
+    ...(armed ? { armed: true } : {}),
   };
 }
 
@@ -257,7 +267,7 @@ export function colonistPrims(
   pose: ColonistPose,
   frame: number,
 ): { prims: Prim[]; decals: Decal[] } {
-  const p = poseOf(pose, frame);
+  const p = l.armed ? armedPose(poseOf(pose, frame), pose, frame) : poseOf(pose, frame);
   const k = kitOf(l);
   const w = l.build;
   const out: Prim[] = [];
@@ -348,7 +358,72 @@ export function colonistPrims(
       prim('ell', hand, [1.6, 1.4, 1.7], l.skin, `hand${s}`, {}),
     );
   }
+  if (l.armed) armedKit(out, l, pose, frame, p.bob);
   return { prims: out, decals: dec };
+}
+
+/** Where an armed colonist's rifle lies: stock and muzzle (model space) by pose; the hands hold it. */
+function rifleLine(pose: ColonistPose, frame: number): { stock: V3; muzzle: V3 } {
+  if (pose === 'work') {
+    // aimed and firing: the stock in the shoulder, level, a little recoil on frame 1
+    const r = frame % 2 ? -0.8 : 0;
+    return { stock: [0.8 + r, -3.6, 37], muzzle: [19 + r, -1.8, 37.6] };
+  }
+  // low ready: across the body, the muzzle forward and down
+  return { stock: [2.2, -5.2, 32], muzzle: [18.5, -3.4, 27] };
+}
+
+function armedPose(p: Pose, pose: ColonistPose, frame: number): Pose {
+  const { stock, muzzle } = rifleLine(pose, frame);
+  const at = (t: number): V3 => [
+    stock[0] + (muzzle[0] - stock[0]) * t,
+    stock[1] + (muzzle[1] - stock[1]) * t,
+    stock[2] + (muzzle[2] - stock[2]) * t,
+  ];
+  const grip = at(0.28);
+  const fore = at(0.58);
+  const sway = pose === 'walk' ? ([0, 0.4, 0, -0.4][frame % 4] as number) : 0;
+  return {
+    ...p,
+    handR: [grip[0], grip[1], grip[2] - 1 + sway],
+    handL: [fore[0], fore[1] + 1.4, fore[2] - 1 + sway],
+  };
+}
+
+/** The Armory's kit: an olive plate carrier with pouches, and the rifle (receiver, barrel, magazine, optic). */
+function armedKit(
+  out: Prim[],
+  l: ColonistLook,
+  pose: ColonistPose,
+  frame: number,
+  bob: number,
+): void {
+  const w = l.build;
+  const z = (v: V3): V3 => [v[0], v[1], v[2] - bob];
+  out.push(
+    prim('box', z([0.9, 0, 31]), [3.4, 5.6 * w, 4.6], OLIVE_PLATE, 'carrier', {
+      round: 1.2,
+      rim: true,
+    }),
+    prim('box', z([3.9, 0, 28.4]), [0.9, 4.4 * w, 1.6], POUCH, 'pouches', { round: 0.5 }),
+  );
+  const { stock, muzzle } = rifleLine(pose, frame);
+  const s = z(stock);
+  const m = z(muzzle);
+  const d = sub(m, s);
+  const at = (t: number): V3 => add(s, mul(d, t));
+  out.push(
+    cap(at(0), at(0.62), 1.15, GUN_RAMP, 'rifle', { rim: true }),
+    cap(at(0.62), at(1), 0.55, GUN_RAMP, 'barrel'),
+    prim('box', add(at(0.44), [0, 0, -1.8]), [0.7, 0.6, 1.4], GUN_RAMP, 'mag', { round: 0.3 }),
+    prim('box', add(at(0.36), [0, 0, 1.4]), [1.2, 0.5, 0.5], GUN_RAMP, 'optic', {
+      round: 0.3,
+      hi: 3,
+    }),
+  );
+  // the muzzle flash on the firing frame
+  if (pose === 'work' && frame % 2 === 1)
+    out.push(prim('ell', add(m, mul(norm(d), 1.6)), [1.6, 1.2, 1.2], FLASH, 'flash', { glow: 3 }));
 }
 
 function hair(out: Prim[], l: ColonistLook, head: V3, hat?: Ramp): void {

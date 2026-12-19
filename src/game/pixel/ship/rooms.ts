@@ -1400,7 +1400,7 @@ function shellUp(b: PixelBuffer, x: number, y: number, tip: Ramp = ALERT): void 
 
 /**
  * The gun port: a slit window high on the back wall, and through it the barbette on the hull outside: a low turret
- * dome with its barrels raised toward Eden (twin barrels, four at tier 3). The barrels cross the glass but leave most
+ * dome with its twin barrels raised toward Eden (a pearl dome at tier 3). The barrels cross the glass but leave most
  * of it open.
  */
 function gunPort(box: Box, cx: number, y: number, w: number, tier: number, seed: number): void {
@@ -1413,11 +1413,10 @@ function gunPort(box: Box, cx: number, y: number, w: number, tier: number, seed:
   const t = new PixelBuffer(w, h + 4);
   const dx = Math.round(w * 0.32) + (seed % 2) * 2;
   const dy = h - 1;
-  const n = tier >= 3 ? 3 : 2;
-  for (let k = 0; k < n; k++) {
+  for (let k = 0; k < 2; k++) {
     const bx = dx + 4;
     const by = dy - 7 - k * 3;
-    const len = w - bx - 3 - k * 2;
+    const len = w - bx - 6 - k * 3;
     for (let i = 0; i < len; i++) {
       const yy = by - Math.round(i * 0.45);
       t.set(bx + i, yy, tn(ARMOR, 4));
@@ -1428,9 +1427,9 @@ function gunPort(box: Box, cx: number, y: number, w: number, tier: number, seed:
     t.rect(mx - 2, my - 1, 3, 4, tn(ARMOR, 3));
     t.set(mx - 2, my - 1, tn(ARMOR, 5));
   }
-  for (let j = -9; j <= 0; j++)
-    for (let i = -13; i <= 13; i++) {
-      if ((i / 13.5) ** 2 + (j / 9.5) ** 2 > 1) continue;
+  for (let j = -8; j <= 0; j++)
+    for (let i = -11; i <= 11; i++) {
+      if ((i / 11.5) ** 2 + (j / 8) ** 2 > 1) continue;
       const lit = -i * 0.35 - j;
       t.set(dx + i, dy + j, tn(shell, lit > 6 ? 4 : lit > 2.5 ? 3 : 2));
     }
@@ -1440,10 +1439,10 @@ function gunPort(box: Box, cx: number, y: number, w: number, tier: number, seed:
   outline(t);
   b.blit(t, x0, y);
   // the port's armoured sill
-  b.rect(x0 + 1, y + h - 3, w - 2, 4, OUTLINE);
-  b.rect(x0 + 2, y + h - 2, w - 4, 3, tn(HULL, 3));
-  b.hline(x0 + 2, x0 + w - 3, y + h - 2, tn(HULL, 4));
-  for (let x = x0 + 5; x < x0 + w - 3; x += 6) b.set(x, y + h - 1, tn(HULL, 1));
+  b.rect(x0 + 1, y + h - 1, w - 2, 4, OUTLINE);
+  b.rect(x0 + 2, y + h, w - 4, 2, tn(HULL, 3));
+  b.hline(x0 + 2, x0 + w - 3, y + h, tn(HULL, 4));
+  for (let x = x0 + 5; x < x0 + w - 3; x += 6) b.set(x, y + h + 1, tn(HULL, 1));
 }
 
 /** The breech under the port: the turret ring's housing, the breech block, recoil buffers and a feed throat. */
@@ -1700,7 +1699,13 @@ const chapel: RoomStyle = {
     if (tier >= 2) b.vline(Math.round((t.x0 + t.x1) / 2), t.y0 + 2, t.y0 + 8, tn(GOLD, 3));
     const n = tier >= 2 ? 5 : 3;
     for (let k = 0; k < n; k++)
-      candle(b, t.x0 + 6 + Math.round((k * (t.x1 - t.x0 - 12)) / (n - 1)), t.y0, 4 + ((k * 3) % 4), tier >= 3 && k % 2 === 1);
+      candle(
+        b,
+        t.x0 + 6 + Math.round((k * (t.x1 - t.x0 - 12)) / (n - 1)),
+        t.y0,
+        4 + ((k * 3) % 4),
+        tier >= 3 && k % 2 === 1,
+      );
     // the holo-light: a soft star of light hanging over the altar (warm, teal at tier 3)
     const hx = Math.round((t.x0 + t.x1) / 2);
     const hy = py + 34;
@@ -1731,16 +1736,6 @@ const chapel: RoomStyle = {
       b.vline(r.x1 - 2, r.y0 - 6, r.y0, tn(WOOD, 1));
     }
     if (tier >= 2) {
-      // a hanging banner either side of the wall: deep blue cloth with a brass band
-      for (const x of [bl + 1, wx + ww + 4]) {
-        if (x + 6 > px - 10) continue;
-        b.rect(x - 1, bt + 1, 8, 30, OUTLINE);
-        b.rect(x, bt + 2, 6, 27, tn(ACCENT, 1));
-        b.vline(x, bt + 2, bt + 28, tn(ACCENT, 2));
-        b.hline(x, x + 5, bt + 6, tn(GOLD, 3));
-        b.set(x + 2, bt + 29, OUTLINE);
-        b.set(x + 3, bt + 29, OUTLINE);
-      }
       stamp(b, PLANT, br - 8, bb - 8);
     }
     void bb;

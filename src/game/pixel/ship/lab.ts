@@ -20,6 +20,11 @@ import {
   skiffDown,
 } from './defense';
 import { backdrop } from './cells';
+import { DEFENSE_ICON_IDS, defenseIcon } from '../icons/defenseIcons';
+import { scaleUp } from '../icons/sheet';
+import { COLONIST_W, colonistFrame, colonistLook, type ColonistPose } from './colonist';
+import { coveringFire } from '../eden/markers';
+import { runOrderIcon } from '../eden/ui';
 
 function el(tag: string, css: string, txt = ''): HTMLElement {
   const e = document.createElement(tag);
@@ -49,10 +54,10 @@ export interface LabItem {
 export function runShipLab(
   out: HTMLElement,
   q: URLSearchParams,
-  extra: () => { title: string; items: LabItem[] }[] = () => [],
+  extra: () => { sec: string; items: LabItem[] }[] = () => [],
 ): void {
   const k = Number(q.get('s') ?? 2);
-  const sections: { title: string; items: LabItem[] }[] = [];
+  const sections: { sec: string; items: LabItem[] }[] = [];
   for (const [type, widths] of [
     ['point_defense', [1, 2]],
     ['chapel', [1]],
@@ -61,7 +66,7 @@ export function runShipLab(
     for (const cells of widths)
       for (const tier of [1, 2, 3])
         items.push({ name: `${type} t${tier} w${cells}`, buf: composedRoom(type, tier, cells) });
-    sections.push({ title: type, items });
+    sections.push({ sec: type, items });
   }
   const chapelWith = (step: number) => {
     const r = composedRoom('chapel', 2, 1);
@@ -69,7 +74,7 @@ export function runShipLab(
     return r;
   };
   sections.push({
-    title: 'memorial wall (chapel t2 + steps)',
+    sec: 'memorial wall (chapel t2 + steps)',
     items: [0, 3, 6, 9, 12, 15]
       .filter((s) => s < MEMORIAL_FILL.length)
       .map((s) => ({ name: `step ${s} (${MEMORIAL_FILL[s]})`, buf: chapelWith(s) })),
@@ -80,9 +85,12 @@ export function runShipLab(
     return r;
   };
   sections.push({
-    title: 'boarders',
+    sec: 'boarders',
     items: [
-      ...Array.from({ length: BOARDER_FRAMES }, (_, f) => ({ name: `frame ${f}`, buf: boarders(f) })),
+      ...Array.from({ length: BOARDER_FRAMES }, (_, f) => ({
+        name: `frame ${f}`,
+        buf: boarders(f),
+      })),
       { name: 'in quarters (idle)', buf: inRoom('quarters', 0) },
       { name: 'in point defense (attack)', buf: inRoom('point_defense', 2) },
     ],
@@ -99,7 +107,7 @@ export function runShipLab(
     return out;
   };
   sections.push({
-    title: 'skiff, flak',
+    sec: 'skiff, flak',
     items: [
       ...Array.from({ length: SKIFF_FRAMES }, (_, f) => ({ name: `skiff ${f}`, buf: skiff(f) })),
       ...Array.from({ length: FLAK_FRAMES }, (_, f) => ({ name: `flak ${f}`, buf: flak(f) })),
@@ -108,12 +116,46 @@ export function runShipLab(
       { name: 'hull scene 1', buf: hull(1, true) },
     ],
   });
+  sections.push({
+    sec: 'icons (16 px, shown 2x more)',
+    items: [
+      ...DEFENSE_ICON_IDS.map((id) => ({ name: id, buf: scaleUp(defenseIcon(id), 2) })),
+      { name: 'eden order covering', buf: runOrderIcon('covering') },
+      { name: 'eden covering 0', buf: coveringFire(0) },
+      { name: 'eden covering 1', buf: coveringFire(1) },
+    ],
+  });
+  const crew: LabItem[] = [];
+  for (const [id, outfit] of [
+    ['c3', 'jumpsuit'],
+    ['c8', 'casual'],
+    ['c12', 'labcoat'],
+  ] as const) {
+    const frames: [ColonistPose, number][] = [
+      ['idle', 0],
+      ['walk', 1],
+      ['walk', 3],
+      ['work', 0],
+      ['work', 1],
+    ];
+    const strip = new PixelBuffer(COLONIST_W * (frames.length + 1), 72);
+    strip.blit(colonistFrame(colonistLook(id, outfit), 'idle', 0), 0, 0);
+    frames.forEach(([p, f], i) =>
+      strip.blit(
+        colonistFrame(colonistLook(id, outfit, undefined, true), p, f),
+        (i + 1) * COLONIST_W,
+        0,
+      ),
+    );
+    crew.push({ name: `${outfit}: unarmed, armed idle/walk/walk/aim/fire`, buf: strip });
+  }
+  sections.push({ sec: 'armed crew', items: crew });
   sections.push(...extra());
   const only = q.get('sec');
   for (const s of sections) {
-    if (only && !s.title.startsWith(only)) continue;
+    if (only && !s.sec.startsWith(only)) continue;
     const d = el('div', 'padding:10px 14px');
-    d.append(el('div', 'margin:0 0 8px;font-size:13px;color:#e6ebf5', s.title));
+    d.append(el('div', 'margin:0 0 8px;font-size:13px;color:#e6ebf5', s.sec));
     const row = el('div', 'display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end');
     for (const it of s.items) {
       const c = el('div', 'display:flex;flex-direction:column;gap:3px');

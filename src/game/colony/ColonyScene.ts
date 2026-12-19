@@ -85,6 +85,8 @@ import {
   rockVariant,
   roomArtTiers,
   LAB_ACTIVE_FRAMES,
+  DEFENSE_ICON,
+  DEFENSE_ICONS,
   ICON_INC,
   INCIDENT_ICONS,
   stockTextures,
@@ -584,6 +586,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         ...stockTextures(),
         ...RESOURCE_IDS.map((r) => ({ key: colonyKeys.tray(r), w: TRAY_SIZE })),
         ...INCIDENT_ICONS.map((k) => ({ key: colonyKeys.incident(k), w: ICON_INC })),
+        ...DEFENSE_ICONS.map((k) => ({ key: colonyKeys.defenseIcon(k), w: DEFENSE_ICON })),
       ],
       DPR,
     );

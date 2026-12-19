@@ -41,6 +41,8 @@ import {
   type ShieldCharge,
 } from './art';
 
+import { paintDefenseKey } from './defenseArt';
+
 type Ctx = CanvasRenderingContext2D;
 
 /** The incident palette. */
@@ -1120,7 +1122,7 @@ export function paintIncidentKey(g: Ctx, key: string): boolean {
   else if (key === 'colony.marker.injured') paintInjured(g);
   else if (key.startsWith('colony.icon.incident.')) paintIncidentIcon(g, last as IncidentIcon);
   else if (key.startsWith('colony.vigil.')) paintVigil(g, n);
-  else return false;
+  else return paintDefenseKey(g, key);
   return true;
 }
 

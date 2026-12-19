@@ -104,6 +104,8 @@ export const TILE: Frame = { w: 128, h: 160, anchor: { x: 64, y: 104 } };
 export const MODEL: Frame = { w: 128, h: 128, anchor: { x: 64, y: 88 } };
 /** Flat decals on the hex top: 128 x 112, centred on (64, 56). */
 export const DECAL: Frame = { w: 128, h: 112, anchor: { x: 64, y: 56 } };
+/** Covering fire frames over the shuttle (M4c). */
+export const COVERING_FRAMES = 2;
 /** The shuttle marker: 72 x 80, its ground shadow centred on (36, 66); the craft hovers above it. */
 export const SHUTTLE: Frame = { w: 72, h: 80, anchor: { x: 36, y: 66 } };
 /**
@@ -269,6 +271,11 @@ export const edenKeys = {
    */
   dropship: 'eden.dropship',
   /**
+   * SHUTTLE. Covering fire (M4c): tracers and flak over the shuttle, frame 0..COVERING_FRAMES-1. Draw it at the
+   * shuttle marker's position, over it, while a run flies with the Covering fire order (alternate ~120 ms).
+   */
+  covering: (frame: number) => `eden.covering.${frame}`,
+  /**
    * DECAL. A mission's target hex, white for tinting: scout (sweep and eye), gather (crate), capture (node
    * brackets), assault (crosshair). The emblem sits at the hex's front rim so a model on the hex leaves it
    * visible. Suggested tints: blue for the player's own mission, amber while awaiting battle.
@@ -419,6 +426,7 @@ export function edenTextures(): EdenTexture[] {
   // Missions on the war table.
   add(edenKeys.squad, 'marker');
   add(edenKeys.dropship, 'shuttle');
+  for (let f = 0; f < COVERING_FRAMES; f++) add(edenKeys.covering(f), 'shuttle');
   for (const k of MISSION_TARGETS) add(edenKeys.target(k), 'decal');
   for (const l of INTEL_OVERLAYS) add(edenKeys.intel(l), 'decal');
   for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.route(d), 'decal');

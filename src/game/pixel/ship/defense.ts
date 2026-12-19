@@ -81,7 +81,12 @@ const CAM = makeCam([1, 0, 0], norm([0, -0.28, 1]));
 /** Turned toward the viewer like the crew, facing right. */
 const YAW = rotZ((50 * Math.PI) / 180);
 
-function construct(build: Build, pose: 'idle' | 'shoot', frame: number, scale: number): PixelBuffer {
+function construct(
+  build: Build,
+  pose: 'idle' | 'shoot',
+  frame: number,
+  scale: number,
+): PixelBuffer {
   const m = xformModel(build(pose, frame), YAW, [0, 0, 0]);
   return renderPrims(m.prims, {
     w: 72,
@@ -238,7 +243,8 @@ function burst(b: PixelBuffer, cx: number, cy: number, stage: number, seed: numb
       if (d > 1) continue;
       let c: number;
       if (stage === 1) c = d < 0.45 ? tn(FLASH, 3) : d < 0.75 ? tn(FLASH, 1) : tn(EMBER, 2);
-      else if (stage === 2) c = d < 0.3 ? tn(EMBER, 3) : d < 0.6 ? tn(CHARCOAL, 2) : tn(CHARCOAL, 1);
+      else if (stage === 2)
+        c = d < 0.3 ? tn(EMBER, 3) : d < 0.6 ? tn(CHARCOAL, 2) : tn(CHARCOAL, 1);
       else {
         if ((x + y + seed) % 2) continue;
         c = d < 0.6 ? tn(CHARCOAL, 2) : tn(CHARCOAL, 1);

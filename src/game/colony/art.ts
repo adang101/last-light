@@ -224,6 +224,81 @@ export function labHolos(cells: number): { x: number; y: number }[] {
   return Array.from({ length: cells }, (_, i) => ({ x: Math.round(i * CELL_W + 62), y: 74 }));
 }
 
+// --- ship defense (M4c) -----------------------------------------------------------------------------------------
+/**
+ * The Memorial Wall in the Chapel (a one-cell room): a framed slate panel with name plates, in nominal px from the
+ * Chapel texture's top-left (the frame included): a tap target for "visit the wall". The names are an overlay sized
+ * like the Chapel (`memorial(step)`), drawn over the room texture like `shieldCharge`; `memorialStep(fallen)` picks
+ * the step for a count of the fallen. MEMORIAL_FILL[step] plates are lit; the wall holds 30, then stays full.
+ */
+export const MEMORIAL_WALL = { x: 39, y: 33, w: 58, h: 63 } as const;
+export const MEMORIAL_FILL: readonly number[] = [
+  0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24, 27, 30,
+];
+export const MEMORIAL_STEPS = MEMORIAL_FILL.length;
+export function memorialStep(fallen: number): number {
+  let step = 0;
+  MEMORIAL_FILL.forEach((n, i) => {
+    if (fallen >= n) step = i;
+  });
+  return step;
+}
+/**
+ * The boarding party in a room: three Aegis constructs, FX_W x FX_H, drawn like a fire frame (origin at a cell's
+ * top-left offset by -ROOM_PAD_TOP), once per party, on the room's middle cell. They face right: flip the image when
+ * the Bridge (where they head) is to the left. Frames BOARDERS_IDLE loop while nobody fights them (~400 ms), and
+ * BOARDERS_ATTACK while they fight (~180 ms). Draw them over the room and under the crew.
+ */
+export const BOARDER_FRAMES = 4;
+export const BOARDERS_IDLE: readonly number[] = [0, 1];
+export const BOARDERS_ATTACK: readonly number[] = [2, 3];
+/**
+ * The Skiff clamped to the outer hull above the boarded room (SKIFF_W x SKIFF_H). Its nose meets the hull at
+ * SKIFF_ANCHOR: put that point at (the room's centre x, layerTop(0) - HULL_TOP_ABOVE), so it sits on the outer hull
+ * whatever deck the room is on. Loop the SKIFF_FRAMES cutting-glow frames ~140 ms. Drawn in the backdrop band.
+ */
+export const SKIFF_W = 160;
+export const SKIFF_H = 112;
+export const SKIFF_ANCHOR = { x: 80, y: 100 } as const;
+export const SKIFF_FRAMES = 3;
+/** How far above the hull ring's top (layerTop(0)) the outer hull's surface is in the backdrop. */
+export const HULL_TOP_ABOVE = 60;
+/**
+ * Point Defense firing (FLAK_W x FLAK_H): tracers climbing from the hull and flak bursts. Draw it with its bottom
+ * centre on the hull surface over a Point Defense room (x = room centre, y = layerTop(0) - HULL_TOP_ABOVE); loop the
+ * FLAK_FRAMES ~90 ms while a boarding craft is engaged, or while the shuttle flies with Covering fire.
+ */
+export const FLAK_W = 192;
+export const FLAK_H = 240;
+export const FLAK_FRAMES = 4;
+/** An Aegis Skiff shot down (KILL_W x KILL_H, centred where it dies, inside the flak); play the frames once, ~110 ms. */
+export const KILL_W = 96;
+export const KILL_H = 72;
+export const KILL_FRAMES = 4;
+/**
+ * Ship defense icons (DEFENSE_ICON nominal px square, like the incident icons): the defensive rooms of the Ship status
+ * sheet, the Pressure doors upgrade, the Covering fire order, armed crew and boarders markers, the fallen (Memorial
+ * Wall), a Vigil pass and a region.
+ */
+export const DEFENSE_ICON = 32;
+export const DEFENSE_ICONS = [
+  'point_defense',
+  'chapel',
+  'shield_array',
+  'sensor_suite',
+  'armory',
+  'command_bunker',
+  'medbay',
+  'pressure_doors',
+  'covering',
+  'armed',
+  'boarders',
+  'fallen',
+  'vigil',
+  'region',
+] as const;
+export type DefenseIcon = (typeof DEFENSE_ICONS)[number];
+
 /** Texture keys. Rooms: one per type, tier and width (1..3 cells; fixed-width rooms only their own). */
 export const colonyKeys = {
   room: (type: RoomTypeId, tier: Tier, cells: number) => `colony.room.${type}.${tier}.${cells}`,
@@ -293,6 +368,19 @@ export const colonyKeys = {
   incident: (kind: IncidentIcon) => `colony.icon.incident.${kind}`,
   /** The Vigil overhead, frame 0..VIGIL_FRAMES-1 (watching, charging, firing). */
   vigil: (frame: number) => `colony.vigil.${frame}`,
+  // Ship defense (M4c).
+  /** The Memorial Wall's names over the Chapel, step 0..MEMORIAL_STEPS-1 (`memorialStep`). */
+  memorial: (step: number) => `colony.memorial.${step}`,
+  /** The boarding party, frame 0..BOARDER_FRAMES-1. */
+  boarders: (frame: number) => `colony.fx.boarders.${frame}`,
+  /** The Skiff clamped to the hull, frame 0..SKIFF_FRAMES-1. */
+  skiff: (frame: number) => `colony.fx.skiff.${frame}`,
+  /** Point Defense flak, frame 0..FLAK_FRAMES-1. */
+  flak: (frame: number) => `colony.fx.flak.${frame}`,
+  /** A Skiff shot down, frame 0..KILL_FRAMES-1. */
+  skiffDown: (frame: number) => `colony.fx.skiffdown.${frame}`,
+  /** A ship defense icon. */
+  defenseIcon: (id: DefenseIcon) => `colony.icon.defense.${id}`,
 } as const;
 
 /** Every incident texture of the contract with its nominal size, in bake order (both art sources use it). */
@@ -312,6 +400,19 @@ export function incidentTextures(): { key: string; w: number; h: number }[] {
   add(colonyKeys.injured, INJ, INJ);
   for (const k of INCIDENT_ICONS) add(colonyKeys.incident(k), ICON_INC, ICON_INC);
   for (let i = 0; i < VIGIL_FRAMES; i++) add(colonyKeys.vigil(i), VIGIL_W, VIGIL_H);
+  return out;
+}
+
+/** Every ship defense texture (M4c) with its nominal size: every source paints them from the pixel art. */
+export function defenseTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (let i = 0; i < MEMORIAL_STEPS; i++) add(colonyKeys.memorial(i), CELL_W, ROOM_H);
+  for (let i = 0; i < BOARDER_FRAMES; i++) add(colonyKeys.boarders(i), FX_W, FX_H);
+  for (let i = 0; i < SKIFF_FRAMES; i++) add(colonyKeys.skiff(i), SKIFF_W, SKIFF_H);
+  for (let i = 0; i < FLAK_FRAMES; i++) add(colonyKeys.flak(i), FLAK_W, FLAK_H);
+  for (let i = 0; i < KILL_FRAMES; i++) add(colonyKeys.skiffDown(i), KILL_W, KILL_H);
+  for (const id of DEFENSE_ICONS) add(colonyKeys.defenseIcon(id), DEFENSE_ICON, DEFENSE_ICON);
   return out;
 }
 

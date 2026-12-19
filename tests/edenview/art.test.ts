@@ -52,6 +52,8 @@ function contractKeys(): string[] {
   );
   // Missions on the war table.
   keys.push(edenKeys.squad, edenKeys.dropship, edenKeys.battleBeacon);
+  // M4c: Covering fire over the shuttle.
+  keys.push(edenKeys.covering(0), edenKeys.covering(1));
   for (const k of MISSION_KINDS) keys.push(edenKeys.target(k));
   keys.push(edenKeys.intel('partial'), edenKeys.intel('full'));
   for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.route(d));
