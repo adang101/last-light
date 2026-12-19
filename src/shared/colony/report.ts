@@ -140,6 +140,8 @@ export type ReportEntry =
       familyKey: string;
       roomType: RoomTypeId | null;
     }
+  /** The shuttle flew with Covering fire (M4c): the Point Defense rooms are offline until `until`. */
+  | { kind: 'covering'; minute: number; until: number }
   /** A research node finished (M4a); a breakthrough carries the Detection it counts (0 in Act I). */
   | { kind: 'research'; minute: number; nodeId: string; breakthrough: boolean; detection: number }
   /** An officer's trust moved (M4a). */
@@ -527,8 +529,10 @@ export function buildColonyReport(
         });
         break;
       }
-      case 'boarders_advanced':
       case 'covering_fire':
+        entries.push({ kind: 'covering', minute: e.minute, until: e.until });
+        break;
+      case 'boarders_advanced':
         break;
       case 'room_repaired': {
         const roomType = typeOf(e.roomId);

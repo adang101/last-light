@@ -20,7 +20,8 @@ import type { PickRow } from '../colony/PickList';
 import { settlementName } from '../colony/reportText';
 import type { PanelAction } from '../colony/interaction';
 import { LANDFALL_NIGHT, storyKeys } from '../story/art';
-import { FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
+import { COVERING_FRAMES, FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
+import { coveringReady } from '../../shared/vault';
 import { isPixelEden } from './artSource';
 import { EDEN_ART_PX, pixelZoomStep } from './pixelArt';
 import type { EdenFrameName } from './art';
@@ -87,6 +88,8 @@ const DRAG_THRESHOLD = 8;
 /** The phone sheet never takes more than this share of the screen: the table stays in sight above it. */
 const SHEET_FRAC = 0.42;
 const PULSE_MS = 2200;
+/** Covering fire alternates its two frames at this rate (art contract: ~120 ms). */
+const COVERING_MS = 120;
 const BOB_MS = 2600;
 /** Where the shuttle's shadow sits relative to the landing hex centre (beside the base model). */
 /** Crew pips sit on the hex top, below its model (hex-local px). */
@@ -140,6 +143,8 @@ export class EdenView {
   private readonly selectRing: Phaser.GameObjects.Image;
   private readonly hoverRing: Phaser.GameObjects.Image;
   private readonly shuttle: Phaser.GameObjects.Image;
+  /** Covering fire over the shuttle (M4c): tracers and flak while the next run will fly with it. */
+  private readonly covering: Phaser.GameObjects.Image;
   private readonly beaconLayer: Phaser.GameObjects.Container;
   private readonly squadLayer: Phaser.GameObjects.Container;
   private readonly shipLayer: Phaser.GameObjects.Container;
@@ -191,6 +196,7 @@ export class EdenView {
     this.selectRing = this.makeImage(edenKeys.select).setVisible(false);
     this.hoverRing = this.makeImage(edenKeys.hover).setVisible(false);
     this.shuttle = this.makeImage(edenKeys.shuttle);
+    this.covering = this.makeImage(edenKeys.covering(0)).setVisible(false);
     this.beaconLayer = scene.add.container(0, 0);
     this.squadLayer = scene.add.container(0, 0);
     this.shipLayer = scene.add.container(0, 0);
@@ -198,6 +204,7 @@ export class EdenView {
       this.hoverRing,
       this.selectRing,
       this.shuttle,
+      this.covering,
       this.beaconLayer,
       this.squadLayer,
       this.shipLayer,
@@ -1259,6 +1266,7 @@ export class EdenView {
   update(time: number): void {
     if (!this.shownFlag) return;
     this.syncMarkers(time);
+    this.syncCovering(time);
     if (getReduceMotion()) return;
     for (const p of this.pulses) {
       const k = 0.5 + 0.5 * Math.sin((time / PULSE_MS) * Math.PI * 2 + p.phase);
@@ -1272,6 +1280,18 @@ export class EdenView {
       this.snap(at.x + SHUTTLE_OFFSET.x),
       this.snap(at.y + SHUTTLE_OFFSET.y + bob),
     );
+  }
+
+  /** Covering fire frames over the shuttle while the next run will fly it (chosen, and a staffed Point Defense is ready). */
+  private syncCovering(time: number): void {
+    const state = this.host.state;
+    const on = state.eden.shuttle.order === 'covering' && coveringReady(state, state.minute);
+    this.covering.setVisible(on);
+    if (!on) return;
+    const frame = getReduceMotion() ? 0 : Math.floor(time / COVERING_MS) % COVERING_FRAMES;
+    const key = edenKeys.covering(frame);
+    if (this.covering.texture.key !== key) this.covering.setTexture(key);
+    this.covering.setPosition(this.shuttle.x, this.shuttle.y);
   }
 
   // --- dev hook -----------------------------------------------------------------------------------------

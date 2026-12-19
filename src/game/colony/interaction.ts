@@ -45,6 +45,12 @@ export interface ColonyUiHost {
   openResearch?(): void;
   /** Open a soldier screen from a room sheet (the craft picker, the trainees list); absent in hosts without one. */
   openSoldierUi?(id: string, arg?: string): void;
+  /** Open the Ship status sheet (M4c), at a tab; absent in hosts without one. */
+  openShip?(tab?: string): void;
+  /** Open the Memorial Wall's list of the fallen (M4c). */
+  openMemorial?(): void;
+  /** Open the list of crew to arm first (M4c). */
+  openArmList?(): void;
 }
 
 /**

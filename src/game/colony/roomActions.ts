@@ -16,6 +16,7 @@ import { incidentActions } from './incidentModel';
 import { openCrewList, roomPeopleActions } from './peopleActions';
 import { soldierRoomSheet } from '../soldiers/armoryModel';
 import type { SheetAction } from '../eden/sheetModel';
+import { boardersInRoom, hasChapel } from '../../shared/vault';
 
 /** How long the second tap on Demolish stays valid. */
 export const DEMOLISH_CONFIRM_MS = 3000;
@@ -152,7 +153,61 @@ export function roomPanelActions(
 
   const soldier = soldierRoomSheet(state, room, state.minute)?.actions ?? [];
   const soldierButtons = soldier.map((a) => soldierPanelAction(host, a));
-  return [...soldierButtons, ...out, ...overclock, ...roomPeopleActions(host, roomId)];
+  return [
+    ...defenseButtons(host, room),
+    ...soldierButtons,
+    ...out,
+    ...overclock,
+    ...roomPeopleActions(host, roomId),
+  ];
+}
+
+/**
+ * M4c: the Bridge opens the Ship status sheet, a room with boarders offers arming, the Armory lists who is armed first,
+ * and the Chapel opens its Memorial Wall.
+ */
+function defenseButtons(host: ColonyUiHost, room: Room): PanelAction[] {
+  const state = host.state;
+  const out: PanelAction[] = [];
+  if (room.construction) return out;
+  if (boardersInRoom(state, room.id).length > 0 && host.openArmList) {
+    out.push({
+      id: 'arm_crew',
+      labelKey: 'ui.ship.action.arm',
+      enabled: true,
+      onClick: () => host.openArmList?.(),
+    });
+  }
+  if (room.type === 'command_bunker' && host.openShip) {
+    out.push({
+      id: 'ship_status',
+      labelKey: 'ui.ship.action.open',
+      enabled: true,
+      primary: out.length === 0,
+      onClick: () => host.openShip?.(),
+    });
+  }
+  if (room.type === 'armory' && host.openArmList && boardersInRoom(state, room.id).length === 0) {
+    out.push({
+      id: 'arm_list',
+      labelKey: 'ui.ship.action.arm_list',
+      enabled: true,
+      onClick: () => host.openArmList?.(),
+    });
+  }
+  if (room.type === 'chapel' && host.openMemorial) {
+    const standing = hasChapel(state);
+    out.push({
+      id: 'memorial',
+      labelKey: 'ui.ship.action.memorial',
+      vars: { n: state.vault.fallen.length },
+      enabled: standing,
+      ...(standing ? {} : { reasonKey: 'ui.ship.memorial_none' }),
+      primary: true,
+      onClick: () => host.openMemorial?.(),
+    });
+  }
+  return out;
 }
 
 /** A soldier room's sheet action as a panel button: a colony action goes through the host, a screen opens in it. */

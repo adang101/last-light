@@ -150,6 +150,9 @@ import { colonistPanelActions } from './peopleActions';
 import { roomPanelActions } from './roomActions';
 // --- end M2d build half: imports
 import { PeopleUi } from './PeopleUi';
+import { ShipUi } from './ShipUi';
+import { wallHit } from './shipModel';
+import { armedIds, hasChapel } from '../../shared/vault';
 import { EdenView } from '../eden/EdenView';
 import type { EdenHost } from '../eden/EdenView';
 import { chooseEdenArt, loadEdenArt } from '../eden/artSource';
@@ -367,6 +370,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private people!: PeopleUi;
   /** M4b: the craft, trainee and armory lists a room sheet opens. */
   private soldierUi!: SoldierPickers;
+  private shipUi!: ShipUi;
   /** M2e: the "While you were away" sheet. */
   private report!: ReportPanel;
   /** M2f: first-time tips (engine remembers what was shown on this device; the card draws one). */
@@ -613,6 +617,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.topBar.refreshText();
       this.tabBar.refreshText();
       this.people.list.refreshText();
+      this.shipUi?.list.refreshText();
       this.report.refreshText();
       this.eden?.refreshText();
       this.squads.refreshText();
@@ -761,6 +766,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private closeOverlays(): void {
     this.people.close();
     this.soldierUi.close();
+    this.shipUi?.close();
     this.select(null);
     if (this.mode.kind !== 'browse') this.cancelMode();
     if (this.buildMenu.open) this.closeBuildMenu();
@@ -1257,7 +1263,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private colonistKey(c: Colonist): string {
     if (!this.pixel) return colonyKeys.colonist(colonistVariant(c.id));
     const look = this.crewLook(c);
-    return ensureColonistArt(this, look, look.outfit);
+    // M4c: while boarders are aboard, the crew the Armory arms (and soldiers) carry rifles
+    const armed =
+      this.state.vault.incidents.some((i) => i.kind === 'boarding') &&
+      armedIds(this.state).has(c.id);
+    return ensureColonistArt(this, look, look.outfit, armed);
   }
 
   private syncActors(): void {
@@ -1593,6 +1603,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.incidentFx.onEvents(result.events, this.state, this.time.now);
     }
     this.missionUi.refreshLive();
+    this.shipUi?.refresh();
     this.fileReport();
     this.sync(false);
   }
@@ -1783,6 +1794,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         return { w, h, top: this.topBar.height, bottom: TAB_H, wide: this.panelMode() === 'side' };
       },
     );
+    this.shipUi = new ShipUi(
+      this,
+      this,
+      () => {
+        const { w, h } = viewSize(this);
+        return { w, h, top: this.topBar.height, bottom: TAB_H, wide: this.panelMode() === 'side' };
+      },
+      (line) => this.eventLine.show(line, this.time.now),
+    );
     this.report = new ReportPanel(this);
     this.missionUi = new MissionUi(this, {
       frame: () => this.edenHost().frame(),
@@ -1847,6 +1867,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.report.isOpen ||
       this.people.isOpen ||
       this.soldierUi?.isOpen ||
+      this.shipUi?.isOpen ||
       this.buildMenu.open ||
       this.mode.kind !== 'browse';
     if (evaluate) {
@@ -1940,6 +1961,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.applyView();
     this.people?.relayout();
     this.soldierUi?.relayout();
+    this.shipUi?.relayout();
     this.missionUi?.relayout();
     if (this.report?.isOpen) this.report.layout(this.reportPlace());
   }
@@ -2135,6 +2157,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.report.isOpen) parts.push('report');
     if (this.people.isOpen) parts.push('people');
     if (this.soldierUi?.isOpen) parts.push('soldiers');
+    if (this.shipUi?.isOpen) parts.push('ship');
     if (this.selection !== null) parts.push(`sel:${this.selection.kind}:${this.selection.id}`);
     if (this.mode.kind !== 'browse') parts.push(`mode:${this.mode.kind}`);
     if (this.buildMenu.open) parts.push('build');
@@ -2176,6 +2199,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.report.isOpen ||
       this.people.isOpen ||
       this.soldierUi?.isOpen ||
+      this.shipUi?.isOpen ||
       this.buildMenu.open ||
       (this.tab === 'map' && !!this.eden?.isPickerOpen) ||
       (this.tab === 'squads' && this.squads.isPickerOpen);
@@ -2305,6 +2329,30 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     else if (id === 'armory') this.soldierUi.openArmory();
   }
 
+  /** The Ship status sheet (the Bridge's button), at a tab. */
+  openShip(tab?: string): void {
+    if (!this.ready) return;
+    this.closeColonyUi();
+    this.shipUi.openStatus(tab);
+    this.layoutBars();
+  }
+
+  /** The Memorial Wall's list of the fallen (a standing Chapel's button, or a tap on the wall). */
+  openMemorial(): void {
+    if (!this.ready || !hasChapel(this.state)) return;
+    this.closeColonyUi();
+    this.shipUi.openMemorial();
+    this.layoutBars();
+  }
+
+  /** The list of crew to arm first (a boarded room's or the Armory's button). */
+  openArmList(): void {
+    if (!this.ready) return;
+    this.closeColonyUi();
+    this.shipUi.openArm();
+    this.layoutBars();
+  }
+
   /** The Lab's button: open the Research tab. */
   openResearch(): void {
     this.setTab('research');
@@ -2373,6 +2421,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.report.isOpen ||
       this.people.isOpen ||
       this.soldierUi?.isOpen ||
+      this.shipUi?.isOpen ||
       this.selection !== null ||
       this.mode.kind !== 'browse' ||
       this.buildMenu.open;
@@ -2477,6 +2526,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
             this.people.close();
             return;
           }
+          if (this.shipUi?.isOpen) {
+            this.shipUi.close();
+            return;
+          }
           // --- M2d build half: escape
           if (this.mode.kind !== 'browse') {
             this.cancelMode();
@@ -2508,7 +2561,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
       const pos = pointerXY(p);
-      if (this.tab !== 'colony' || this.people.isOpen || !this.inViewport(pos.x, pos.y)) return;
+      if (
+        this.tab !== 'colony' ||
+        this.people.isOpen ||
+        this.shipUi?.isOpen ||
+        !this.inViewport(pos.x, pos.y)
+      )
+        return;
       this.wheelAcc += dy;
       if (Math.abs(this.wheelAcc) < WHEEL_STEP) return;
       const dir = this.wheelAcc < 0 ? 1 : -1;
@@ -2614,7 +2673,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   // --- M2d people: long-press (350 ms) a colonist, drag onto a room, release to assign ------------------
   private beginCarry(sx: number, sy: number): void {
     this.cancelCarry();
-    if (this.mode.kind !== 'browse' || this.people.isOpen) return;
+    if (this.mode.kind !== 'browse' || this.people.isOpen || this.shipUi?.isOpen) return;
     const hit = this.hitTest(sx, sy);
     if (hit?.kind !== 'colonist') return;
     const c = this.state.colonists.find((x) => x.id === hit.id);
@@ -2766,6 +2825,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // --- end M2d build half: tap by mode
     // the first tap selects at once; a second tap close by in time and place zooms
     const hit = this.hitTest(sx, sy);
+    // M4c: a tap on a standing Chapel's Memorial Wall reads the names (a colonist in front of it does not hide it)
+    const chapel = this.roomAtScreen(sx, sy);
+    if (chapel?.type === 'chapel' && !chapel.construction && hasChapel(this.state)) {
+      const w = screenToWorld(this.view, this.viewport, sx, sy);
+      if (wallHit(chapel, w.x, w.y)) {
+        this.lastTap = null;
+        this.openMemorial();
+        return;
+      }
+    }
     const now = this.time.now;
     const last = this.lastTap;
     this.lastTap = null;
@@ -2913,7 +2982,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.buildMenu.open) this.buildMenu.show(this.state, this.menuPlace());
     const sheetOpen = this.panel.visible && this.panelMode() === 'sheet';
     this.cluster.setVisible(
-      m.kind === 'browse' && !this.buildMenu.open && !this.people.isOpen && !sheetOpen,
+      m.kind === 'browse' &&
+        !this.buildMenu.open &&
+        !this.people.isOpen &&
+        !this.shipUi?.isOpen &&
+        !sheetOpen,
     );
     this.cluster.layout(vp, this.panelMode() === 'sheet');
     // a sheet on a short screen can leave no room for the cluster: hide it rather than cover the top bar
@@ -3322,11 +3395,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       endStory: () => scene.story.escape(),
       openEnding: () => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }),
+      openShip: (tab?: string) => scene.openShip(tab),
+      openMemorial: () => scene.openMemorial(),
+      openArmList: () => scene.openArmList(),
+      ship: () => scene.shipUi.debug(),
       pickList() {
+        if (scene.shipUi.isOpen) return scene.shipUi.list.labels();
         if (scene.soldierUi.isOpen) return scene.soldierUi.list.labels();
         return scene.people.isOpen ? scene.people.list.labels() : null;
       },
       pickRow(i: number) {
+        if (scene.shipUi.isOpen) return scene.shipUi.list.pick(i);
         if (scene.soldierUi.isOpen) return scene.soldierUi.list.pick(i);
         return scene.people.list.pick(i);
       },
