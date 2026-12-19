@@ -10,6 +10,7 @@ import {
   getAvailableActions,
   getReachableTiles,
   interactPoi,
+  needsHack,
   isExplored,
   objectivePhase,
 } from '../../src/shared/battle';
@@ -34,10 +35,14 @@ export function withObjective(inner: Bot): Bot {
       }
       if (!isExplored(state, poi.pos.x, poi.pos.y)) return inner(state);
       if (hasTargets(state)) return inner(state);
+      // A node console is hacked by an Engineer: only the Engineers walk to it.
+      const walkers = needsHack(state)
+        ? soldiers.filter((u) => u.classId === 'engineer')
+        : soldiers;
       return (
         walk(
           state,
-          soldiers,
+          walkers,
           [poi.pos],
           (p) => Math.max(Math.abs(p.x - poi.pos.x), Math.abs(p.y - poi.pos.y)) <= 1,
         ) ?? inner(state)

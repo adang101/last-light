@@ -7,6 +7,7 @@ import {
   MEDBAY_CAPACITY_PER_CELL,
   MEDBAY_SPEED_BONUS,
 } from '../../data/vault/balance';
+import { medbaySpeed } from '../campaign/trust';
 import type { ColonyState, IncidentKind, IncidentSource } from '../colony/types';
 import { answerPerMinute } from './answer';
 import { repairCost } from './actions';
@@ -80,7 +81,7 @@ export function roomIncidentView(s: ColonyState, roomId: string): RoomIncidentVi
     integrity: Math.floor(integrityOf(room)),
     wrecked: isWrecked(room),
     repairing: room.construction?.kind === 'repair',
-    repairCost: repairCost(room),
+    repairCost: repairCost(room, s),
     incidents: incidentView(s).filter((i) => i.roomId === roomId),
     responders,
     respondersFree: Math.max(0, MAX_RESPONDERS - responders.length),
@@ -109,6 +110,7 @@ export function medbayStatus(s: ColonyState): MedbayStatus {
     capacity += (MEDBAY_CAPACITY_PER_CELL[r.tier - 1] as number) * r.cells;
     bonus = Math.max(bonus, MEDBAY_SPEED_BONUS[r.tier - 1] as number);
   }
+  if (working) bonus += medbaySpeed(s);
   const injured = s.colonists
     .filter((c) => c.settlementId === null && isInjured(c, s.minute))
     .sort(

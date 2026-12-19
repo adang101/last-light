@@ -2,6 +2,7 @@
 import { COST_DIAGONAL, COST_ORTHOGONAL, DASH_MULTIPLIER } from './constants';
 import { inBounds, isBlockingTile, samePos } from './grid';
 import { isOnBoard } from './units';
+import { mobilityOf } from './modifiers';
 import type { BattleState, BattleUnit, Pos, ReachableTile } from './types';
 
 interface Node {
@@ -104,7 +105,7 @@ function search(state: BattleState, unit: BattleUnit, budget: number): Map<numbe
 /** Movement budget in tiles for a given AP: 1 AP = mobility, 2+ AP (dash) = double. */
 export function moveBudget(unit: BattleUnit, ap: number): number {
   if (ap < 1) return 0;
-  return ap >= 2 ? unit.mobility * DASH_MULTIPLIER : unit.mobility;
+  return ap >= 2 ? mobilityOf(unit) * DASH_MULTIPLIER : mobilityOf(unit);
 }
 
 /**
@@ -116,7 +117,7 @@ export function getReachableTiles(state: BattleState, unitId: string, ap: number
   if (!unit || !isOnBoard(unit)) return [];
   const budget = moveBudget(unit, ap) * COST_ORTHOGONAL;
   const found = search(state, unit, budget);
-  const normal = unit.mobility * COST_ORTHOGONAL;
+  const normal = mobilityOf(unit) * COST_ORTHOGONAL;
   const out: ReachableTile[] = [];
   for (const [k, node] of found) {
     if (node.prev === -1) continue;

@@ -21,12 +21,15 @@ import { settlementName } from '../colony/reportText';
 import type { PanelAction } from '../colony/interaction';
 import { LANDFALL_NIGHT, storyKeys } from '../story/art';
 import { FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
+import { isPixelEden } from './artSource';
+import { EDEN_ART_PX, pixelZoomStep } from './pixelArt';
 import type { EdenFrameName } from './art';
 import { ShuttleStrip } from './EdenHud';
 import { shuttleBayModel } from './shuttleBay';
 import { stationCandidates } from '../aegis/garrisonText';
 import { strikeLanes, strikeMarkers } from '../aegis/strikeMarkers';
 import { modelKey, planMap, settlementTier } from './mapPlan';
+import { salvageSites } from './salvageSites';
 import type { CrewPips, HexPlan } from './mapPlan';
 import {
   clampView,
@@ -37,6 +40,9 @@ import {
   panBy,
   pickHex,
   screenToTable,
+  snapLimits,
+  snapZoom,
+  stepZoom,
   tableToScreen,
   wheelFactor,
   zoomAt,
@@ -169,11 +175,14 @@ export class EdenView {
   /** The screen rectangle the table is shown in, between the bars and panels. */
   viewport: Rect = { x: 0, y: 0, w: 1, h: 1 };
   limits = { min: 0.1, max: 2 };
+  /** Pixel art (P4): zoom on whole device px per art px, sprites on whole art px. */
+  private readonly pixel: boolean;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly host: EdenHost,
   ) {
+    this.pixel = isPixelEden(scene);
     this.backdrop = scene.add.image(0, 0, edenKeys.backdrop).setOrigin(0.5).setDepth(-4000);
     this.root = scene.add.container(0, 0).setDepth(1);
     this.hexLayer = scene.add.container(0, 0);
@@ -205,6 +214,16 @@ export class EdenView {
   }
 
   // --- art ----------------------------------------------------------------------------------------------
+  /** A table coordinate on the art pixel grid (pixel art), unchanged otherwise. */
+  private snap(v: number): number {
+    return this.pixel ? Math.round(v / EDEN_ART_PX) * EDEN_ART_PX : v;
+  }
+
+  /** One zoom step (pixel art only). */
+  private get zoomStep(): number {
+    return pixelZoomStep(DPR);
+  }
+
   private makeImage(key: string): Phaser.GameObjects.Image {
     const f = FRAMES[frameOf.get(key) ?? 'decal'];
     return this.scene.add
@@ -221,6 +240,14 @@ export class EdenView {
     for (let i = 0; i < pips.need; i++) {
       const x = x0 + i * gap;
       const y = PIP_Y;
+      if (this.pixel) {
+        // pixel art: a 4 x 4 art px pip on the art grid (dark rim, lit or hollow core)
+        const px = this.snap(x) - 4;
+        g.fillStyle(0x0b0d16, 1).fillRect(px, y - 4, 8, 8);
+        g.fillStyle(pips.crewed ? COLORS.holo : COLORS.amber, 1).fillRect(px + 2, y - 2, 4, 4);
+        if (!pips.crewed) g.fillStyle(0x0b0d16, 1).fillRect(px + 3, y - 1, 2, 2);
+        continue;
+      }
       if (pips.crewed) {
         g.fillStyle(COLORS.holo, 1).fillCircle(x, y, 4);
         g.lineStyle(1.5, 0x0a0f18, 1).strokeCircle(x, y, 4);
@@ -233,7 +260,7 @@ export class EdenView {
   }
 
   private buildHex(plan: HexPlan): HexNode {
-    const box = this.scene.add.container(plan.x, plan.y);
+    const box = this.scene.add.container(this.snap(plan.x), this.snap(plan.y));
     this.hexLayer.add(box);
     return { sig: '', box };
   }
@@ -283,6 +310,11 @@ export class EdenView {
       targets: overlays.targets,
       lanes: strikeLanes(s),
       story: storySiteModels(s),
+      salvage: salvageSites(
+        eden.hexes,
+        new Set(eden.settlements.flatMap((x) => [...x.held])),
+        crew,
+      ),
     });
     this.known = new Set(this.plans.map((p) => p.key));
     const centres = new Map(
@@ -338,7 +370,10 @@ export class EdenView {
     if (box.w !== this.bounds.w || box.h !== this.bounds.h) this.bounds = box;
     const landing = eden.landing.split(',').map(Number) as [number, number];
     const at = hexToScreen(landing[0], landing[1]);
-    this.shuttle.setPosition(at.x + SHUTTLE_OFFSET.x, at.y + SHUTTLE_OFFSET.y);
+    this.shuttle.setPosition(
+      this.snap(at.x + SHUTTLE_OFFSET.x),
+      this.snap(at.y + SHUTTLE_OFFSET.y),
+    );
   }
 
   // --- show and hide -------------------------------------------------------------------------------------
@@ -420,13 +455,15 @@ export class EdenView {
     this.zone.setPosition(0, 0).setSize(f.w, f.h);
     this.zone.input?.hitArea.setTo(0, 0, f.w, f.h);
     this.limits = zoomLimits(this.bounds, this.viewport);
+    if (this.pixel) this.limits = snapLimits(this.limits, this.zoomStep);
     if (!this.fitted) {
       this.view = openView(this.host.state.eden.hexes, this.bounds, this.viewport);
       this.fitted = true;
     }
     this.setView(this.view);
-    // the backdrop covers the whole table area, behind everything
-    const cover = Math.max(f.w / FRAMES.backdrop.w, f.h / FRAMES.backdrop.h);
+    // the backdrop covers the whole table area, behind everything (pixel art: a whole device px per art px)
+    let cover = Math.max(f.w / FRAMES.backdrop.w, f.h / FRAMES.backdrop.h);
+    if (this.pixel) cover = Math.ceil(cover / this.zoomStep - 1e-6) * this.zoomStep;
     this.backdrop
       .setPosition(f.w / 2, f.h / 2)
       .setDisplaySize(FRAMES.backdrop.w * cover, FRAMES.backdrop.h * cover);
@@ -441,11 +478,20 @@ export class EdenView {
 
   private setView(v: MapView): void {
     this.view = clampView(v, this.bounds, this.viewport, this.limits);
+    if (this.pixel) {
+      const zoom = snapZoom(this.view.zoom, this.zoomStep, this.limits);
+      this.view = clampView({ ...this.view, zoom }, this.bounds, this.viewport, this.limits);
+    }
     const vp = this.viewport;
     const z = this.view.zoom;
-    this.root
-      .setScale(z)
-      .setPosition(vp.x + vp.w / 2 - this.view.cx * z, vp.y + vp.h / 2 - this.view.cy * z);
+    let x = vp.x + vp.w / 2 - this.view.cx * z;
+    let y = vp.y + vp.h / 2 - this.view.cy * z;
+    if (this.pixel) {
+      // the root on a whole device pixel, so every art pixel lands on whole device pixels
+      x = Math.round(x * DPR) / DPR;
+      y = Math.round(y * DPR) / DPR;
+    }
+    this.root.setScale(z).setPosition(x, y);
   }
 
   private placeRings(): void {
@@ -456,7 +502,7 @@ export class EdenView {
       }
       const [q, r] = key.split(',').map(Number) as [number, number];
       const p = hexToScreen(q, r);
-      img.setPosition(p.x, p.y).setVisible(true);
+      img.setPosition(this.snap(p.x), this.snap(p.y)).setVisible(true);
     };
     place(this.selectRing, this.selected);
     place(this.hoverRing, this.hover && this.hover !== this.selected ? this.hover : null);
@@ -1026,7 +1072,11 @@ export class EdenView {
 
   /** Zoom by a factor around a screen point (clamped). */
   zoomBy(factor: number, sx: number, sy: number): void {
-    this.setView(zoomAt(this.view, this.viewport, this.view.zoom * factor, sx, sy));
+    const zoom =
+      this.pixel && factor !== 1
+        ? stepZoom(this.view.zoom, this.zoomStep, factor > 1 ? 1 : -1, this.limits)
+        : this.view.zoom * factor;
+    this.setView(zoomAt(this.view, this.viewport, zoom, sx, sy));
   }
 
   /** Pan by a screen delta. */
@@ -1039,10 +1089,11 @@ export class EdenView {
     if (this.pinch) {
       const f = this.fingers();
       const start = this.pinch;
-      const zoom = Math.min(
+      let zoom = Math.min(
         this.limits.max,
         Math.max(this.limits.min, start.zoom * (f.dist / start.dist)),
       );
+      if (this.pixel) zoom = snapZoom(zoom, this.zoomStep, this.limits);
       const anchor = screenToTable(start.view, this.viewport, start.mid.x, start.mid.y);
       const vp = this.viewport;
       this.setView({
@@ -1167,7 +1218,7 @@ export class EdenView {
           : m.kind === 'story' && !still
             ? 0.8 + 0.2 * Math.sin((time / 900) * Math.PI * 2)
             : 1;
-      img.setPosition(m.x, m.y + bob).setAlpha(m.alpha * pulse);
+      img.setPosition(this.snap(m.x), this.snap(m.y + bob)).setAlpha(m.alpha * pulse);
     }
     for (const [id, img] of this.markerImgs) {
       if (live.has(id)) continue;
@@ -1176,18 +1227,51 @@ export class EdenView {
     }
   }
 
+  /**
+   * Salvage found on a hex (`salvage_found` with a hex, M4a): the pickup pops over it for about 2.5 s, rising 12 px and
+   * fading out (it only fades under reduced motion).
+   */
+  popSalvage(key: string): void {
+    const [q, r] = key.split(',').map(Number) as [number, number];
+    if (
+      !Number.isFinite(q) ||
+      !Number.isFinite(r) ||
+      !this.scene.textures.exists(edenKeys.salvagePickup)
+    )
+      return;
+    const at = hexToScreen(q, r);
+    const off = this.tall.has(key) ? { x: 22, y: -6 } : { x: 0, y: 0 };
+    const img = this.makeImage(edenKeys.salvagePickup).setPosition(
+      this.snap(at.x + off.x),
+      this.snap(at.y + off.y),
+    );
+    this.beaconLayer.add(img);
+    this.scene.tweens.add({
+      targets: img,
+      alpha: 0,
+      y: img.y - (getReduceMotion() ? 0 : 12),
+      duration: 2500,
+      ease: 'Sine.easeIn',
+      onComplete: () => img.destroy(),
+    });
+  }
+
   update(time: number): void {
     if (!this.shownFlag) return;
     this.syncMarkers(time);
     if (getReduceMotion()) return;
     for (const p of this.pulses) {
       const k = 0.5 + 0.5 * Math.sin((time / PULSE_MS) * Math.PI * 2 + p.phase);
-      p.img.setAlpha(p.base * (0.55 + 0.45 * k)).setScale(1 + 0.06 * k);
+      p.img.setAlpha(p.base * (0.55 + 0.45 * k));
+      if (!this.pixel) p.img.setScale(1 + 0.06 * k);
     }
     const bob = Math.sin((time / BOB_MS) * Math.PI * 2) * 2.5;
     const landing = this.host.state.eden.landing.split(',').map(Number) as [number, number];
     const at = hexToScreen(landing[0], landing[1]);
-    this.shuttle.setPosition(at.x + SHUTTLE_OFFSET.x, at.y + SHUTTLE_OFFSET.y + bob);
+    this.shuttle.setPosition(
+      this.snap(at.x + SHUTTLE_OFFSET.x),
+      this.snap(at.y + SHUTTLE_OFFSET.y + bob),
+    );
   }
 
   // --- dev hook -----------------------------------------------------------------------------------------

@@ -37,18 +37,27 @@ import {
   settle,
 } from './helpers';
 
+/** Make a current save look like one written before v5: no salvage, no research, trust counters at zero. */
+function asBeforeV5(raw: Record<string, unknown>): Record<string, unknown> {
+  delete raw.research;
+  delete (raw.resources as Record<string, unknown>).salvage;
+  const campaign = raw.campaign as { trust: Record<string, number> };
+  for (const k of Object.keys(campaign.trust)) campaign.trust[k] = 0;
+  return raw;
+}
+
 const T0 = 20_000_000;
 const ms = (minute: number) => minute * 60_000 + 17_000;
 
 describe('save migration v1 to v2 (and on to v3)', () => {
-  it('the version is 4', () => {
-    expect(COLONY_VERSION).toBe(4);
-    expect(createColony(1, 0).version).toBe(4);
+  it('the version is 5', () => {
+    expect(COLONY_VERSION).toBe(6);
+    expect(createColony(1, 0).version).toBe(COLONY_VERSION);
   });
 
   it('adds Eden (generated from the seed, the shuttle scheduled from the save minute) and settlementId', () => {
     const now = createColony(12, 5000);
-    const v1: Record<string, unknown> = JSON.parse(serializeColony(now));
+    const v1: Record<string, unknown> = asBeforeV5(JSON.parse(serializeColony(now)));
     delete v1.eden;
     v1.version = 1;
     v1.colonists = (v1.colonists as Record<string, unknown>[]).map((c) => {
@@ -57,7 +66,7 @@ describe('save migration v1 to v2 (and on to v3)', () => {
       return rest;
     });
     const migrated = migrateColony(JSON.stringify(v1));
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(COLONY_VERSION);
     expect(migrated.eden).toEqual(generateEden(12, 5000));
     expect(migrated.eden.shuttle.nextRun).toBe(5040);
     for (const c of migrated.colonists) expect(c.settlementId).toBeNull();
@@ -69,7 +78,7 @@ describe('save migration v1 to v2 (and on to v3)', () => {
 
   it('a v1 save leaves the ship exactly as it was (the rng and the colonists are untouched)', () => {
     const now = createColony(3, 0);
-    const v1: Record<string, unknown> = JSON.parse(serializeColony(now));
+    const v1: Record<string, unknown> = asBeforeV5(JSON.parse(serializeColony(now)));
     v1.version = 1;
     delete v1.eden;
     const migrated = migrateColony(v1);
@@ -424,7 +433,7 @@ describe('save migration v2 to v3', () => {
     for (const name of FIXTURES) {
       const old = fixture(name);
       const out = migrateColony(JSON.stringify(old));
-      expect(out.version, name).toBe(4);
+      expect(out.version, name).toBe(COLONY_VERSION);
       const settlements: { q: number; r: number; radius: number; worked: string[] }[] =
         old.eden.settlements;
       out.eden.settlements.forEach((x, i) => {
@@ -461,7 +470,7 @@ describe('save migration v2 to v3', () => {
       const out = migrateColony(JSON.stringify(old));
       expect(out.eden.hexes, name).toEqual(old.eden.hexes);
       expect(out.colonists, name).toEqual(old.colonists);
-      expect(out.resources, name).toEqual(old.resources);
+      expect(out.resources, name).toEqual({ ...old.resources, salvage: 0 });
       expect(out.rooms, name).toEqual(old.rooms);
       expect(out.eden.shuttle, name).toMatchObject(old.eden.shuttle as object); // plus the M3d orders and upgrades
       expect(out.eden.landing).toBe(old.eden.landing);
@@ -505,7 +514,7 @@ describe('save migration v2 to v3', () => {
       version: 2,
     };
     const { response } = processSync(row, { slot: 0, op: 'load' }, ms(out.minute + 60), 1);
-    expect(response.state.version).toBe(4);
+    expect(response.state.version).toBe(COLONY_VERSION);
     expect(response.state.eden.settlements[0]!.held.length).toBeGreaterThanOrEqual(7);
     expect(migrateColony(serializeColony(response.state))).toEqual(response.state);
   });
@@ -513,7 +522,7 @@ describe('save migration v2 to v3', () => {
   it('is idempotent for saves already at v3 and chains from v1', () => {
     const now = createColony(9, 100);
     expect(migrateColony(serializeColony(now))).toEqual(now);
-    const v1: Record<string, unknown> = JSON.parse(serializeColony(now));
+    const v1: Record<string, unknown> = asBeforeV5(JSON.parse(serializeColony(now)));
     v1.version = 1;
     delete v1.eden;
     expect(migrateColony(v1)).toEqual(now);

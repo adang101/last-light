@@ -2,7 +2,7 @@
  * Answer per minute (bible: "How an incident plays"): for each crew member in the room, their answering skill / 5
  * (an average 5 counts as 1; a matching trait doubles it), times 1.5 for armed crew against boarders, times
  * (1 + the Bridge bonus). The answering skill is Combat against boarders and Engineering against everything else.
- * The Bridge bonus is the sum of the Bridge crew's Command as a percentage, up to +30%.
+ * The Bridge bonus is the sum of the Bridge crew's Command as a percentage, up to +30% (+40% with Wren's trust).
  */
 import { TRAITS } from '../../data/colony/traits';
 import {
@@ -11,6 +11,7 @@ import {
   BRIDGE_BONUS_CAP,
   INCIDENTS,
 } from '../../data/vault/balance';
+import { bridgeCap } from '../campaign/trust';
 import type { Colonist, ColonyState, Incident, Room, SkillId } from '../colony/types';
 import { crewIn, isInjured, respondersIn } from './rooms';
 
@@ -22,7 +23,7 @@ export function bridgeBonus(s: ColonyState): number {
     if (room.type !== 'command_bunker' || room.construction || room.down) continue;
     for (const c of crewIn(s, room.id, now)) sum += c.skills.command;
   }
-  return Math.min(BRIDGE_BONUS_CAP, sum) / 100;
+  return Math.min(bridgeCap(s, BRIDGE_BONUS_CAP), sum) / 100; // Wren's trust raises the cap to 40%
 }
 
 /** One colonist's answer per minute in a room, before the Bridge bonus. */

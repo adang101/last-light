@@ -41,6 +41,10 @@ export interface ColonyUiHost {
   setMode(mode: Mode): void;
   /** Select a room or colonist (opens its panel), or null to close the panel. */
   select(sel: { kind: 'room' | 'colonist'; id: string } | null): void;
+  /** Open the Research tab (the Lab's button); absent in hosts without one. */
+  openResearch?(): void;
+  /** Open a soldier screen from a room sheet (the craft picker, the trainees list); absent in hosts without one. */
+  openSoldierUi?(id: string, arg?: string): void;
 }
 
 /**

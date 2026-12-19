@@ -4,6 +4,7 @@ import { migrateColony } from '../../src/shared/colony/migrate';
 import { parseSyncRequest } from '../../src/shared/colony/sync';
 import { simulate } from '../../src/shared/colony/sim';
 import { cloneState, serializeColony } from '../../src/shared/colony/state';
+import { COLONY_VERSION } from '../../src/data/colony/balance';
 import type { ColonyState, Room } from '../../src/shared/colony/types';
 import { markSeen } from '../../src/shared/aegis/online';
 import { buildColonyReport } from '../../src/shared/colony/report';
@@ -414,7 +415,7 @@ describe('saves, sync and gates', () => {
     const loaded = migrateColony(raw);
     expect(loaded.vault.incidents).toEqual([]);
     expect(loaded.vault.vigils).toEqual([]);
-    expect(loaded.version).toBe(4);
+    expect(loaded.version).toBe(COLONY_VERSION);
   });
 
   it('checks the shape of the new actions', () => {

@@ -13,7 +13,7 @@ export const ENEMY_VALUE: Readonly<Record<string, number>> = {
   warden: 20,
   stalker: 22,
   skiff: 35,
-  colossus: 45,
+  colossus: 22.5, // one of a Bulwark pair (the pair is 45)
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
@@ -71,18 +71,87 @@ export const FEATURE_GARRISON: Readonly<Record<FeatureId, readonly Pod[]>> = {
   ],
 };
 
-/** The garrison of a mission target. `distance` only matters for Gather. */
+/** The Alert tier at which each Aegis unit first garrisons (bible: the escalation table). */
+export const GARRISON_TIER_FROM: Readonly<Record<string, number>> = {
+  mote: 1,
+  skitter: 1,
+  warden: 1,
+  sentry: 2, // a Lancer in every pod after the first
+  colossus: 3, // the Bulwark pair
+  stalker: 3, // one guards every stronghold
+  walker: 4, // Breakers join counterattacks (Act III's tier)
+  hierarch: 4, // a Castellan commands every stronghold (never before Act III: tier 4 needs it)
+};
+/** Skiffs are dropships of the counterattacks: a garrison never fields one. */
+
+/**
+ * A garrison as it stands at an Alert tier. `FEATURE_GARRISON` lists the full roster; units that appear only at a
+ * higher tier stand in as Sentinels at the tier below (a Bulwark pair as two Sentinels, a Breaker as two, the rest
+ * one each), so the garrison's value stays close. Tier 2 puts one Lancer in each pod after the first, tier 3 a
+ * Stalker in every stronghold and the Bulwark pair, tier 4 a Castellan in every stronghold.
+ */
+export function garrisonAtTier(pods: readonly Pod[], tier: number, feature?: FeatureId): Pod[] {
+  const out: string[][] = pods.map((pod, i) => {
+    const units: string[] = [];
+    let lancers = 0;
+    for (const id of pod) {
+      if (id === 'sentry') {
+        if (tier >= GARRISON_TIER_FROM.sentry! && i > 0 && lancers === 0) {
+          units.push('sentry');
+          lancers++;
+        } else units.push('warden');
+      } else if (id === 'colossus') {
+        // an entry in the table is a pair
+        if (tier >= GARRISON_TIER_FROM.colossus!) units.push('colossus', 'colossus');
+        else units.push('warden', 'warden');
+      } else if (id === 'skiff') units.push('warden');
+      else if (id === 'stalker') {
+        units.push(tier >= GARRISON_TIER_FROM.stalker! && feature === 'stronghold' ? id : 'warden');
+      } else if (id === 'walker') {
+        if (tier >= GARRISON_TIER_FROM.walker!) units.push(id);
+        else units.push('warden', 'warden');
+      } else if (id === 'hierarch') {
+        units.push(
+          tier >= GARRISON_TIER_FROM.hierarch! && feature === 'stronghold' ? id : 'warden',
+        );
+      } else units.push(id);
+    }
+    return units;
+  });
+  if (feature === 'stronghold' && out.length > 0) {
+    const all = out.flat();
+    if (tier >= GARRISON_TIER_FROM.stalker! && !all.includes('stalker')) out[0]!.push('stalker');
+    if (tier >= GARRISON_TIER_FROM.hierarch! && !all.includes('hierarch')) out[0]!.push('hierarch');
+    // one Stalker per stronghold, one Castellan
+    for (const id of ['stalker', 'hierarch']) {
+      let seen = false;
+      for (const pod of out)
+        for (let k = 0; k < pod.length; k++)
+          if (pod[k] === id) {
+            if (seen) pod[k] = 'warden';
+            seen = true;
+          }
+    }
+  }
+  return out;
+}
+
+/** The garrison of a mission target at an Alert tier (default 1). `distance` only matters for Gather. */
 export function garrisonPods(
   kind: MissionKind,
   feature: FeatureId | undefined,
   distance: number,
+  tier = 1,
 ): Pod[] {
   if (kind === 'scout') return SCOUT_PATROL.map((p) => [...p]);
   if (kind === 'gather' || feature === undefined) {
     const n = GATHER_BASE_PODS + Math.max(1, distance);
-    return Array.from({ length: n }, () => [...GATHER_POD]);
+    return garrisonAtTier(
+      Array.from({ length: n }, () => [...GATHER_POD]),
+      tier,
+    );
   }
-  return FEATURE_GARRISON[feature].map((p) => [...p]);
+  return garrisonAtTier(FEATURE_GARRISON[feature], tier, feature);
 }
 
 /** G: the sum of the garrison's unit values. */

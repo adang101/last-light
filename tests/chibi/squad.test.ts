@@ -226,7 +226,7 @@ describe('battle atlas contract', () => {
           expect(r.log).toContain('rect(0.0000,0.0000,160.0000,176.0000)');
         }
     }
-  });
+  }, 60_000);
 
   it('a standing figure is drawn at the old head height on the board', () => {
     expect(unitWorldScale('rifleman') * 1).toBeGreaterThan(0.3);

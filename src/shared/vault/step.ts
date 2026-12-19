@@ -23,6 +23,8 @@ import {
   SHIELD_RECHARGE_MINUTES,
 } from '../../data/vault/balance';
 import { alertTierOf } from '../aegis/footprint';
+import { bridgeResponders, medbaySpeed } from '../campaign/trust';
+import { healSpeedBonus } from '../research/effects';
 import { isOnline } from '../aegis/online';
 import { autoAssignColonists } from '../colony/autoassign';
 import { isAboard } from '../colony/colonists';
@@ -84,10 +86,11 @@ const bridgeUp = (s: ColonyState): boolean =>
 function autoAnswer(s: ColonyState, room: Room, now: number, events: ColonyEvent[]): boolean {
   if (!bridgeUp(s)) return false;
   const here = s.vault.responders.filter((r) => r.roomId === room.id).length;
-  if (here >= AUTO_RESPONDERS) return false;
+  const send = Math.min(bridgeResponders(s, AUTO_RESPONDERS), MAX_RESPONDERS); // Wren's trust: 3 instead of 2
+  if (here >= send) return false;
   const lead = incidentsIn(s, room.id)[0] as Incident;
   const skill = INCIDENTS[lead.kind].skill;
-  const pick = pickIdle(s, Math.min(AUTO_RESPONDERS - here, MAX_RESPONDERS - here), skill, now);
+  const pick = pickIdle(s, Math.min(send - here, MAX_RESPONDERS - here), skill, now);
   if (pick.length === 0) return false;
   sendTo(
     s,
@@ -278,13 +281,17 @@ function stepHealing(s: ColonyState, now: number, events: ColonyEvent[]): boolea
     capacity += (MEDBAY_CAPACITY_PER_CELL[r.tier - 1] as number) * r.cells;
     bonus = Math.max(bonus, MEDBAY_SPEED_BONUS[r.tier - 1] as number);
   }
+  if (capacity > 0) bonus += medbaySpeed(s); // Takeda's trust: the Medbay heals 25% faster
+  const field = healSpeedBonus(s); // Field Hospital: everybody heals 25% faster
   const healed: string[] = [];
   let treated = 0;
   for (const c of injured) {
+    let faster = field;
     if (c.settlementId === null && treated < capacity) {
       treated++;
-      c.injuredUntil = (c.injuredUntil as number) - bonus;
+      faster += bonus;
     }
+    if (faster > 0) c.injuredUntil = (c.injuredUntil as number) - faster;
     if ((c.injuredUntil as number) <= now) {
       healed.push(c.id);
       events.push({ type: 'crew_healed', minute: now, colonistId: c.id });

@@ -80,6 +80,14 @@ import {
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
+import { getAbility } from '../../data/abilities';
+import { soldierArt } from '../soldiers/artSource';
+import { battleFxArt } from './fxArtSource';
+import { AbilityFx } from './AbilityFx';
+import { abilityBarModel, abilityTiles, aimOf, reasonOf, slotForKey } from './abilityBar';
+import type { BarSlot } from './abilityBar';
+import { areaTiles, previewDecal } from './battleFxModel';
+import type { Decal } from './battleFxModel';
 import { defenseMinMinutes } from '../../shared/aegis';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, type Rotation } from './iso';
@@ -105,11 +113,12 @@ export interface BattleSceneData {
 }
 
 type AbilityType = Exclude<ActionType, 'endTurn'>;
-type Mode = 'move' | 'dash' | 'shoot' | 'useItem' | 'revive' | null;
+type Mode = 'move' | 'dash' | 'shoot' | 'useItem' | 'revive' | 'ability' | null;
 
 type Pending =
   | { kind: 'move' | 'dash'; to: Pos; path: Pos[]; ap: number }
   | { kind: 'shoot' | 'useItem' | 'revive'; targetId: string }
+  | { kind: 'ability'; abilityId: string; targetId?: string; to?: Pos }
   | { kind: 'overwatch' | 'hunker' | 'reload' | 'interact' | 'evac'; poiId?: string };
 
 const SPEED_KEY = 'battleSpeed';
@@ -141,6 +150,10 @@ export class BattleScene extends Phaser.Scene {
   private hoverTile: Pos | null = null;
   private mode: Mode = null;
   private pending: Pending | null = null;
+  /** The ability whose slot is lit while the player aims it. */
+  private activeAbility: string | null = null;
+  private fx: AbilityFx | null = null;
+  private tilesCache: { state: BattleState; key: string; tiles: Pos[] } | null = null;
   private busy = false;
   private enemyPhase = false;
   private rotation: Rotation = 0;
@@ -182,6 +195,9 @@ export class BattleScene extends Phaser.Scene {
     this.hoverTile = null;
     this.mode = null;
     this.pending = null;
+    this.activeAbility = null;
+    this.fx = null;
+    this.tilesCache = null;
     this.busy = false;
     this.enemyPhase = false;
     this.rotation = 0;
@@ -234,6 +250,7 @@ export class BattleScene extends Phaser.Scene {
       onNext: () => this.selectNext(),
       onAction: (type) => this.pressAction(type),
       onDisabledAction: (key) => this.hud.toast(t(key)),
+      onAbility: (i) => this.pressAbility(i),
       onConfirm: () => void this.confirm(),
       onCancel: () => this.cancel(),
       onEndTurn: () => void this.endTurn(),
@@ -247,6 +264,7 @@ export class BattleScene extends Phaser.Scene {
       log: (line) => this.pushLog(line),
       banner: (text) => this.hud.banner(text, getReduceMotion()),
       alive: () => this.alive,
+      fx: () => this.fx,
     });
 
     this.minimap = new Minimap(this, {
@@ -261,8 +279,17 @@ export class BattleScene extends Phaser.Scene {
     });
     this.hud.setLogOpen(this.logOpen);
     this.hud.setInteractEnabled(!!interactPoi(this.state));
+    this.hud.setBarEnabled(
+      this.state.units.some((u) => u.team === 'player' && (u.abilities?.length ?? 0) > 0),
+    );
     if (night && NightFx.available(this)) this.night = new NightFx(this, getReduceMotion());
     this.iso.build(this.state, this.visible);
+    soldierArt.load(this, DPR);
+    battleFxArt.load(this, DPR);
+    this.fx = new AbilityFx(this, this.iso, {
+      speed: () => this.speed,
+      reduceMotion: () => getReduceMotion(),
+    });
     this.layout();
     this.bindInput();
     this.scale.on('resize', this.layout, this);
@@ -370,7 +397,8 @@ export class BattleScene extends Phaser.Scene {
           this.pending ||
           this.mode === 'shoot' ||
           this.mode === 'useItem' ||
-          this.mode === 'revive'
+          this.mode === 'revive' ||
+          this.mode === 'ability'
         )
           this.cancel();
         else this.goBack();
@@ -399,6 +427,10 @@ export class BattleScene extends Phaser.Scene {
         return;
       default:
         break;
+    }
+    if (e.shiftKey && slotForKey(e.code) >= 0) {
+      this.pressAbility(slotForKey(e.code));
+      return;
     }
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit) {
@@ -455,7 +487,7 @@ export class BattleScene extends Phaser.Scene {
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);
     this.updateMinimap(false);
-    if (this.iso.zoomLevel !== 1 && this.keys) {
+    if (!this.iso.wholeBoard && this.keys) {
       const k = this.keys;
       const dx = (k.A?.isDown ? 1 : 0) - (k.D?.isDown ? 1 : 0);
       const dy = (k.W?.isDown ? 1 : 0) - (k.S?.isDown ? 1 : 0);
@@ -550,6 +582,18 @@ export class BattleScene extends Phaser.Scene {
 
   /** A tap or click on the board at canvas coordinates. */
   private tap(x: number, y: number): void {
+    // Placing a tile-aimed ability: the tile under the finger counts, not the soldier standing near it.
+    if (
+      this.mode === 'ability' &&
+      this.activeAbility &&
+      this.abilitySlot(this.activeAbility)?.aim === 'tile'
+    ) {
+      const at = this.iso.tileAtCanvas(x, y);
+      if (at) {
+        this.tapTile(at);
+        return;
+      }
+    }
     const unitSprite = this.iso.unitAtCanvas(x, y);
     if (unitSprite) {
       const u = getUnit(this.state, unitSprite.unitId);
@@ -565,6 +609,23 @@ export class BattleScene extends Phaser.Scene {
 
   private tapUnit(u: BattleUnit): void {
     const sel = this.selected();
+    if (this.mode === 'ability' && this.activeAbility && sel) {
+      const slot = this.abilitySlot(this.activeAbility);
+      if (slot?.aim === 'tile') {
+        this.tapTile(u.pos);
+        return;
+      }
+      if (slot?.aim === 'unit' && slot.targets.includes(u.id)) {
+        const p = this.pending;
+        if (p && p.kind === 'ability' && p.targetId === u.id) {
+          void this.confirm();
+          return;
+        }
+        this.pending = { kind: 'ability', abilityId: slot.abilityId, targetId: u.id };
+        this.refresh();
+        return;
+      }
+    }
     if (u.team === 'player') {
       const opts = this.selectedOptions();
       const targeting = (this.mode === 'useItem' || this.mode === 'revive') && opts;
@@ -591,6 +652,24 @@ export class BattleScene extends Phaser.Scene {
 
   private tapTile(tile: Pos): void {
     const sel = this.selected();
+    if (sel && this.mode === 'ability' && this.activeAbility) {
+      const slot = this.abilitySlot(this.activeAbility);
+      if (
+        slot?.aim === 'tile' &&
+        this.aimTiles(sel.id, slot.abilityId).some((p) => samePos(p, tile))
+      ) {
+        const p = this.pending;
+        if (p && p.kind === 'ability' && samePos(p.to, tile)) {
+          void this.confirm();
+          return;
+        }
+        this.pending = { kind: 'ability', abilityId: slot.abilityId, to: tile };
+        this.refresh();
+        return;
+      }
+      this.clearPending();
+      return;
+    }
     if (!sel || (this.mode !== 'move' && this.mode !== 'dash')) {
       this.inspectId = null;
       this.clearPending();
@@ -629,10 +708,11 @@ export class BattleScene extends Phaser.Scene {
     this.selectedId = id;
     this.inspectId = null;
     this.pending = null;
+    this.activeAbility = null;
     const opts = this.selectedOptions();
     const move = opts?.find((o) => o.type === 'move');
     this.mode = move?.available ? 'move' : null;
-    if (this.iso.zoomLevel !== 1) this.focusSelected();
+    if (!this.iso.wholeBoard) this.focusSelected();
   }
 
   private selectFirst(): void {
@@ -664,13 +744,72 @@ export class BattleScene extends Phaser.Scene {
 
   private cancel(): void {
     if (this.pending) this.pending = null;
-    else if (this.mode === 'shoot' || this.mode === 'useItem' || this.mode === 'revive') {
+    else if (
+      this.mode === 'shoot' ||
+      this.mode === 'useItem' ||
+      this.mode === 'revive' ||
+      this.mode === 'ability'
+    ) {
+      this.activeAbility = null;
       this.mode = this.selectedOptions()?.find((o) => o.type === 'move')?.available ? 'move' : null;
     }
     this.refresh();
   }
 
   // ------------------------------------------------------------------ actions
+
+  /** The bar slot of one of the selected soldier's abilities. */
+  private abilitySlot(abilityId: string): BarSlot | undefined {
+    const sel = this.selected();
+    return sel
+      ? abilityBarModel(this.state, sel.id, this.activeAbility).find(
+          (s) => s.abilityId === abilityId,
+        )
+      : undefined;
+  }
+
+  /** Where a tile-aimed ability can go (the engine's own answer, kept until the state changes). */
+  private aimTiles(unitId: string, abilityId: string): Pos[] {
+    const key = `${unitId}:${abilityId}`;
+    const c = this.tilesCache;
+    if (c && c.state === this.state && c.key === key) return c.tiles;
+    const tiles = abilityTiles(this.state, unitId, abilityId);
+    this.tilesCache = { state: this.state, key, tiles };
+    return tiles;
+  }
+
+  /** A tap on slot `i` of the ability bar: aim it (or confirm it when it needs no aim). */
+  private pressAbility(i: number): void {
+    if (this.busy || this.state.phase !== 'player') return;
+    const sel = this.selected();
+    if (!sel) {
+      this.hud.toast(t('battle.hint.select'));
+      return;
+    }
+    const slot = abilityBarModel(this.state, sel.id, this.activeAbility)[i];
+    if (!slot) return;
+    // A second press of the aimed slot confirms it when a target is set, else it puts the aim down.
+    if (this.activeAbility === slot.abilityId) {
+      if (this.pending) void this.confirm();
+      else this.cancel();
+      return;
+    }
+    if (!slot.available) {
+      this.hud.toast(t(reasonOf(slot)));
+      return;
+    }
+    this.pending = null;
+    this.activeAbility = slot.abilityId;
+    this.mode = 'ability';
+    if (slot.aim === 'none') this.pending = { kind: 'ability', abilityId: slot.abilityId };
+    else if (slot.aim === 'unit' && slot.targets.length === 1)
+      this.pending = {
+        kind: 'ability',
+        abilityId: slot.abilityId,
+        targetId: slot.targets[0] as string,
+      };
+    this.refresh();
+  }
 
   private pressAction(type: AbilityType): void {
     if (this.busy || this.state.phase !== 'player') return;
@@ -690,6 +829,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     this.pending = null;
+    this.activeAbility = null;
     switch (type) {
       case 'move':
       case 'dash':
@@ -739,6 +879,14 @@ export class BattleScene extends Phaser.Scene {
         return { type: 'revive', unitId: sel.id, targetId: p.targetId };
       case 'interact':
         return { type: 'interact', unitId: sel.id, poiId: p.poiId as string };
+      case 'ability':
+        return {
+          type: 'ability',
+          unitId: sel.id,
+          abilityId: p.abilityId,
+          ...(p.targetId ? { targetId: p.targetId } : {}),
+          ...(p.to ? { to: p.to } : {}),
+        };
       case 'overwatch':
       case 'hunker':
       case 'reload':
@@ -797,6 +945,7 @@ export class BattleScene extends Phaser.Scene {
     if (action.type === 'endTurn') {
       void this.autosave();
       this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
+      this.fx?.newTurn();
       this.selectFirst();
     } else {
       this.afterAction();
@@ -807,6 +956,7 @@ export class BattleScene extends Phaser.Scene {
   /** Keep the selection useful: if the soldier is spent, hop to the next one with AP. */
   private afterAction(): void {
     const sel = this.selected();
+    this.activeAbility = null;
     if (sel && sel.ap > 0) {
       const opts = this.selectedOptions();
       this.mode = opts?.find((o) => o.type === 'move')?.available ? 'move' : null;
@@ -1010,7 +1160,7 @@ export class BattleScene extends Phaser.Scene {
 
   private setZoom(level: ZoomLevel): void {
     this.iso.setZoom(level);
-    if (level !== 1) this.focusSelected();
+    if (!this.iso.wholeBoard) this.focusSelected();
     this.refresh();
   }
 
@@ -1121,6 +1271,20 @@ export class BattleScene extends Phaser.Scene {
         lines.push(t('battle.confirm.ends_turn'));
         break;
       }
+      case 'ability': {
+        const def = getAbility(p.abilityId);
+        lines.push(
+          t('battle.confirm.ability', {
+            name: t(`ability.${p.abilityId}.name`),
+            ap: def?.ap ?? 1,
+          }),
+        );
+        lines.push(t(`ability.${p.abilityId}.desc`));
+        const tu = p.targetId ? getUnit(this.state, p.targetId) : undefined;
+        if (tu)
+          lines.push(t('battle.confirm.ability_on', { target: tu.callsign ?? t(tu.nameKey) }));
+        break;
+      }
       case 'overwatch':
       case 'hunker':
         lines.push(t(`battle.confirm.${p.kind}`));
@@ -1180,6 +1344,10 @@ export class BattleScene extends Phaser.Scene {
         return t('battle.hint.heal');
       case 'revive':
         return t('battle.hint.revive');
+      case 'ability': {
+        const aim = this.activeAbility ? aimOf(getAbility(this.activeAbility) ?? {}) : 'none';
+        return t(aim === 'tile' ? 'battle.hint.ability_tile' : 'battle.hint.ability_unit');
+      }
       default:
         return null;
     }
@@ -1219,12 +1387,31 @@ export class BattleScene extends Phaser.Scene {
           }
         }
       }
+      if (this.mode === 'ability' && this.activeAbility) {
+        const slot = this.abilitySlot(this.activeAbility);
+        const ally = getAbility(this.activeAbility)?.target === 'ally';
+        const p = this.pending && this.pending.kind === 'ability' ? this.pending : null;
+        if (slot?.aim === 'unit') {
+          for (const id of slot.targets) {
+            const u = getUnit(state, id);
+            if (u)
+              overlay.targets.push({
+                pos: u.pos,
+                kind: ally ? 'heal' : 'attack',
+                picked: p?.targetId === id,
+              });
+          }
+        } else if (slot?.aim === 'tile') {
+          overlay.abilityTiles = this.aimTiles(sel.id, slot.abilityId);
+          overlay.abilityPicked = p?.to ?? null;
+        }
+      }
       if (shown && (shown.kind === 'move' || shown.kind === 'dash')) {
         overlay.path = [sel.pos, ...shown.path];
         overlay.dest = shown.to;
         overlay.coverTiles.push(shown.to);
       }
-      if (shown && 'targetId' in shown) {
+      if (shown && 'targetId' in shown && shown.targetId) {
         const tu = getUnit(state, shown.targetId);
         if (tu && !overlay.targets.some((x) => samePos(x.pos, tu.pos))) {
           overlay.targets.push({
@@ -1243,11 +1430,13 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.iso.drawOverlay(overlay);
+    this.fx?.setPreview(this.previewDecals(sel));
+    this.fx?.sync(state, this.selectedId);
     this.iso.setRoofFocus([
       this.hoverTile,
       this.selected()?.pos ?? null,
       // A tapped (previewed) move destination counts as selected: tap-to-preview is how phones look inside.
-      this.pending && 'to' in this.pending ? this.pending.to : null,
+      this.pending && 'to' in this.pending ? (this.pending.to ?? null) : null,
     ]);
     this.iso.setEmphasis([
       this.selectedId,
@@ -1299,10 +1488,23 @@ export class BattleScene extends Phaser.Scene {
       zoom: this.iso.zoomLevel,
       logOpen: this.logOpen,
       objective: this.objectiveLine(),
+      bar: sel && !this.busy ? abilityBarModel(state, sel.id, this.activeAbility) : [],
     };
     this.iso.setPois(this.poiMarkers());
     this.hud.update(model);
     this.updateMinimap();
+  }
+
+  /** The area the picked ability target would affect, and the spot a placed thing would stand on. */
+  private previewDecals(sel: BattleUnit | null): Decal[] {
+    const p = this.pending;
+    if (!sel || this.busy || !p || p.kind !== 'ability') return [];
+    const at = p.to ?? (p.targetId ? getUnit(this.state, p.targetId)?.pos : undefined);
+    if (!at) return [];
+    const area = areaTiles(this.state, p.abilityId, at);
+    if (area) return area.tiles.map((pos) => ({ id: area.id, pos }));
+    const id = previewDecal(p.abilityId);
+    return id && p.to ? [{ id, pos: p.to }] : [];
   }
 
   /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
@@ -1421,6 +1623,12 @@ export class BattleScene extends Phaser.Scene {
         return { x: p.x, y: p.y - 18 * scene.iso.scale };
       },
       hud: () => scene.hud.debugRects(),
+      /** Dev: centre of ability bar slot `i`, and a press of it. */
+      barPoint: (i: number) => scene.hud.barPoint(i),
+      pressAbility: (i: number) => scene.pressAbility(i),
+      get activeAbility() {
+        return scene.activeAbility;
+      },
       setSpeed(mode: SpeedMode) {
         scene.registry.set(SPEED_KEY, mode);
         setBattleSpeed(mode);

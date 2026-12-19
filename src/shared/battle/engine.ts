@@ -8,8 +8,18 @@ import { Rng } from '../rng';
 import {
   AP_PER_TURN,
   BLEED_OUT_TURNS,
+  BREAKER_LEGS_AT,
+  BREAKER_SPLASH,
+  CALLERS,
   ENEMY_VISION_RANGE,
-  GRAZE_BAND,
+  BULWARK_ENRAGED_AP,
+  FIELD_CARE_RANGE,
+  FIELD_CARE_TURNS,
+  SHREDDER_STRIP,
+  SURGEON_HEAL,
+  TRIAGE_HEAL,
+  HACK_TURNS,
+  DEADEYE_DAMAGE_MULT,
   GRIT_THRESHOLD,
   HAZARD_DAMAGE,
   MEDKIT_HEAL,
@@ -18,17 +28,20 @@ import {
   PANIC_RADIUS,
   POD_NOISE_RADIUS,
   KEL_VAS_MOTES,
-  REVIVE_HP,
   SHIELD_BROKEN_TURNS,
   SHIELD_RECHARGE,
   STABILIZE_HP,
 } from './constants';
-import { calculateDamage, canSeeFrom, computeShot } from './combat';
+import { calculateDamage, canSeeFrom, computeShot, roundHalfUp } from './combat';
+import { abilityCheck, getAbilityOptions, performAbility, reviveHp } from './abilities';
+import type { AbilityHooks, AbilityOption } from './abilities';
+import { getAbility } from '../../data/abilities';
+import { auraBonus, backMultiplier, canTarget, effectiveArmor, hasAbility } from './modifiers';
 import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai';
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
 import { chebyshev, distSq, getCoverAgainst, isWalkable, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
-import { evacZone, inArea, interactPoi, isAtPoi, missionVictory } from './objective';
+import { evacZone, inArea, interactPoi, isAtPoi, missionVictory, needsHack } from './objective';
 import {
   activeRoster,
   activeSoldiers,
@@ -236,10 +249,18 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
     if (state.outcome !== 'ongoing') return fail('battle.error.battle_over');
     return state.phase === 'player' ? OK : fail('battle.error.not_player_phase');
   }
-  const need = action.type === 'dash' ? 2 : 1;
+  const need =
+    action.type === 'dash'
+      ? 2
+      : action.type === 'ability'
+        ? (getAbility(action.abilityId)?.ap ?? 1)
+        : 1;
   const a = actorCheck(state, action.unitId, need);
   if (!a.ok || !a.unit) return a;
   const unit = a.unit;
+  if (unit.dashShot && action.type !== 'shoot') {
+    return fail('battle.error.dash_shot_only');
+  }
   switch (action.type) {
     case 'move':
     case 'dash': {
@@ -254,11 +275,16 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       if (!target || target.team !== 'enemy' || !isOnBoard(target))
         return fail('battle.error.bad_target');
       if (unit.ammo !== null && unit.ammo <= 0) return fail('battle.error.no_ammo');
-      if (!canSeeFrom(state, unit.pos, target.pos) || isConcealed(state, target)) {
+      if (!canTarget(state, unit, target) || isConcealed(state, target)) {
         return fail('battle.error.no_los');
+      }
+      if (unit.weapon.range === 'melee' && chebyshev(unit.pos, target.pos) > 1) {
+        return fail('battle.error.out_of_range');
       }
       return OK;
     }
+    case 'ability':
+      return abilityCheck(state, unit, action);
     case 'overwatch':
       return unit.ammo !== null && unit.ammo <= 0 ? fail('battle.error.no_ammo') : OK;
     case 'hunker':
@@ -282,6 +308,9 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       const poi = interactPoi(state);
       if (!poi || poi.id !== action.poiId) return fail('battle.error.bad_target');
       if (state.objectiveDone) return fail('battle.error.objective_done');
+      if (needsHack(state) && !(unit.classId === 'engineer' && hasAbility(unit, 'hack'))) {
+        return fail('battle.error.needs_engineer');
+      }
       return isAtPoi(poi, unit.pos) ? OK : fail('battle.error.not_at_poi');
     }
     case 'evac': {
@@ -408,13 +437,22 @@ function perform(ctx: Ctx, action: Action): void {
       const dash = action.type === 'dash';
       const path = findPath(state, unit.id, action.to, dash ? 2 : 1) as Pos[];
       unit.ap -= dash ? 2 : 1;
+      delete unit.steady;
       performMove(ctx, unit, path, dash);
+      // Run and Gun: the Dash leaves one shot.
+      if (dash && unit.runGun && unit.status === 'active') {
+        delete unit.runGun;
+        unit.ap = 1;
+        unit.dashShot = true;
+      }
       break;
     }
     case 'shoot': {
       const target = getUnit(state, action.targetId) as BattleUnit;
       resolveShot(ctx, unit, target, false);
-      unit.ap = 0;
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
+      delete unit.dashShot;
       break;
     }
     case 'overwatch':
@@ -439,7 +477,10 @@ function perform(ctx: Ctx, action: Action): void {
       if (target.status === 'downed') {
         standUp(ctx, unit, target, STABILIZE_HP);
       } else {
-        const amount = Math.min(MEDKIT_HEAL, target.maxHp - target.hp);
+        const heal = hasAbility(unit, 'field_surgeon')
+          ? SURGEON_HEAL
+          : MEDKIT_HEAL + (hasAbility(unit, 'field_triage') ? TRIAGE_HEAL : 0);
+        const amount = Math.min(heal, target.maxHp - target.hp);
         target.hp += amount;
         emit(ctx, { type: 'healed', unitId: unit.id, targetId: target.id, amount });
       }
@@ -448,7 +489,7 @@ function perform(ctx: Ctx, action: Action): void {
     case 'revive': {
       const target = getUnit(state, action.targetId) as BattleUnit;
       unit.ap -= 1;
-      standUp(ctx, unit, target, REVIVE_HP);
+      standUp(ctx, unit, target, reviveHp(unit, target));
       break;
     }
     case 'evac': {
@@ -460,15 +501,70 @@ function perform(ctx: Ctx, action: Action): void {
       emit(ctx, { type: 'evacuated', unitId: unit.id, poiId: zone.id });
       break;
     }
+    case 'ability':
+      performAbility(state, unit, action, abilityHooks(ctx));
+      break;
     case 'interact': {
-      unit.ap -= 1;
-      state.objectiveDone = true;
-      emit(ctx, { type: 'interacted', unitId: unit.id, poiId: action.poiId });
-      emit(ctx, { type: 'objective_complete', poiId: action.poiId });
+      interact(ctx, unit, action.poiId);
       break;
     }
   }
   checkOutcome(ctx);
+}
+
+function abilityHooks(ctx: Ctx): AbilityHooks {
+  return {
+    emit: (e) => emit(ctx, e),
+    shoot: (attacker, target, opts) => resolveShot(ctx, attacker, target, false, opts),
+    move: (unit, to) => {
+      const path = findPath(ctx.state, unit.id, to, 1) as Pos[];
+      delete unit.steady;
+      performMove(ctx, unit, path, false, false, true);
+    },
+    standUp: (healer, target, hp) => standUp(ctx, healer, target, hp),
+    newId: (prefix) => {
+      let n = 1;
+      while (getUnit(ctx.state, `${prefix}${n}`)) n++;
+      return `${prefix}${n}`;
+    },
+  };
+}
+
+/**
+ * Interact: a plain objective takes 1 AP. A node or console (Capture node) is hacked by an Engineer, who works on it for
+ * `hackTurns` turns in a row (2; 1 with Node Hacking) and ends the turn doing so; a hit, a move or a fall interrupts it.
+ */
+function interact(ctx: Ctx, unit: BattleUnit, poiId: string): void {
+  const { state } = ctx;
+  emit(ctx, { type: 'interacted', unitId: unit.id, poiId });
+  if (!needsHack(state)) {
+    unit.ap -= 1;
+    state.objectiveDone = true;
+    emit(ctx, { type: 'objective_complete', poiId });
+    return;
+  }
+  const h = state.hack;
+  const goes = h && h.unitId === unit.id && h.poiId === poiId && h.turn === state.turn - 1;
+  const left = (goes ? h.left : (state.mission?.hackTurns ?? HACK_TURNS)) - 1;
+  if (left <= 0) {
+    delete state.hack;
+    unit.ap -= 1;
+    state.objectiveDone = true;
+    emit(ctx, { type: 'objective_complete', poiId });
+    return;
+  }
+  state.hack = { poiId, unitId: unit.id, left, turn: state.turn };
+  unit.ap = 0;
+}
+
+/** A hit, a move or a fall breaks the hack in progress. */
+function interruptHack(state: BattleState, unitId: string): void {
+  if (state.hack?.unitId === unitId) delete state.hack;
+}
+
+/** The soldier's active abilities with whether each can be used now (the HUD's ability bar). */
+export function availableAbilities(state: BattleState, unitId: string): AbilityOption[] {
+  return getAbilityOptions(state, unitId, (unit, ap) => actorCheck(state, unit.id, ap));
 }
 
 function standUp(ctx: Ctx, healer: BattleUnit, target: BattleUnit, hp: number): void {
@@ -555,8 +651,10 @@ function performMove(
   path: Pos[],
   dash: boolean,
   scamper = false,
+  quiet = false,
 ): void {
   const { state } = ctx;
+  if (unit.team === 'player') interruptHack(state, unit.id);
   let from: Pos = { ...unit.pos };
   let segment: Pos[] = [];
   const flush = () => {
@@ -585,14 +683,21 @@ function performMove(
       if (revealed.length > 0) break;
       continue;
     }
+    if (quiet) continue;
     for (const s of state.units) {
       if (unit.status === 'dead') break;
       if (s.team !== 'player' || s.status !== 'active' || !s.overwatch || s.panicked) continue;
       if (s.ammo !== null && s.ammo <= 0) continue;
       if (!canSeeFrom(state, s.pos, unit.pos) || isConcealed(state, unit)) continue;
+      if (s.killZone && s.kzHit?.includes(unit.id)) continue;
       flush();
-      s.overwatch = false;
       emit(ctx, { type: 'overwatch_triggered', unitId: s.id, targetId: unit.id });
+      if (s.killZone) {
+        // Kill Zone: up to 3 movers, one shot each.
+        s.kzHit = [...(s.kzHit ?? []), unit.id];
+        s.kzLeft = (s.kzLeft ?? 1) - 1;
+        if (s.kzLeft <= 0) s.overwatch = false;
+      } else s.overwatch = false;
       resolveShot(ctx, s, unit, true);
     }
     // A sleeping pod shot at mid-patrol woke up and scampered: its walk is over.
@@ -606,14 +711,34 @@ function performMove(
   }
 }
 
-function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwatch: boolean): void {
+function resolveShot(
+  ctx: Ctx,
+  attacker: BattleUnit,
+  target: BattleUnit,
+  overwatch: boolean,
+  opts: { sureHit?: boolean; sureCrit?: boolean } = {},
+): void {
   const { state, rng } = ctx;
-  const preview = computeShot(state, attacker, target, attacker.pos, overwatch);
+  const preview = computeShot(
+    state,
+    attacker,
+    target,
+    attacker.pos,
+    overwatch && !attacker.killZone,
+  );
   const roll = rng.int(1, 100);
   // One d100 roll: at or under the hit chance hits, a miss by GRAZE_BAND or less grazes.
-  let result: ShotResult =
-    roll <= preview.hit ? 'hit' : roll <= preview.hit + GRAZE_BAND ? 'graze' : 'miss';
-  if (attacker.ammo !== null) attacker.ammo -= 1;
+  let result: ShotResult = opts.sureHit
+    ? 'hit'
+    : roll <= preview.hit
+      ? 'hit'
+      : roll <= preview.hit + preview.graze
+        ? 'graze'
+        : 'miss';
+  if (attacker.ammo !== null) attacker.ammo = Math.max(0, attacker.ammo - 1);
+  const deadeye = attacker.deadeye === true;
+  delete attacker.deadeye;
+  delete attacker.steady;
   attacker.grit = false;
 
   let damage = 0;
@@ -621,16 +746,18 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
   let healthDamage = 0;
   let armorStripped = 0;
   let shieldBroke = false;
-  if (result === 'hit' && rng.int(1, 100) <= preview.crit) result = 'crit';
+  if (result === 'hit' && (rng.int(1, 100) <= preview.crit || opts.sureCrit)) result = 'crit';
   if (result !== 'miss') {
-    const dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
+    let dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
+    if (deadeye) dmgRoll = roundHalfUp(dmgRoll * DEADEYE_DAMAGE_MULT);
+    dmgRoll *= backMultiplier(state, target, attacker.pos);
     // Kel-Vas's overshield takes kinetic fire at half strength like any shield (energy 2x, explosives 1x).
     const res = calculateDamage({
       roll: dmgRoll,
       crit: result === 'crit',
       graze: result === 'graze',
       type: attacker.weapon.type,
-      armor: target.armor,
+      armor: effectiveArmor(state, attacker, target),
       shield: target.shield,
     });
     shieldDamage = res.shieldDamage;
@@ -642,6 +769,11 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
     target.hp -= healthDamage;
     target.armor -= armorStripped;
     target.hitThisRound = true;
+    // Shredder: each hit strips 1 armor for the rest of the battle.
+    if (hasAbility(attacker, 'shredder') && target.armor > 0) {
+      target.armor = Math.max(0, target.armor - SHREDDER_STRIP);
+    }
+    interruptHack(state, target.id);
   }
   const landed = result === 'hit' || result === 'crit';
   emit(ctx, {
@@ -670,16 +802,94 @@ function resolveShot(ctx: Ctx, attacker: BattleUnit, target: BattleUnit, overwat
   }
   if (attacker.weapon.type === 'explosive') {
     const sources = getCoverAgainst(state.grid, target.pos, attacker.pos).sources;
-    for (const p of sources) (state.grid.tiles[p.y] as TileType[])[p.x] = 'open';
+    for (const p of sources) {
+      const was = (state.grid.tiles[p.y] as TileType[])[p.x] as TileType;
+      (state.ruins ??= []).push({ pos: { ...p }, tile: was });
+      (state.grid.tiles[p.y] as TileType[])[p.x] = 'open';
+    }
     if (sources.length > 0) emit(ctx, { type: 'cover_destroyed', tiles: sources });
   }
+  if (attacker.defId === 'walker' && result !== 'miss') splash(ctx, attacker, target);
   if (shieldBroke) {
     target.shieldBroken = SHIELD_BROKEN_TURNS;
     emit(ctx, { type: 'shield_broken', unitId: target.id });
   }
-  if (result !== 'miss' && target.hp <= 0) loseUnit(ctx, target, 'damage');
-  else if (target.boss && target.status !== 'dead') bossPhase(ctx, target);
+  if (
+    target.defId === 'walker' &&
+    !target.legsDown &&
+    target.hp <= target.maxHp * BREAKER_LEGS_AT &&
+    target.hp > 0
+  ) {
+    target.legsDown = true;
+    emit(ctx, { type: 'legs_destroyed', unitId: target.id });
+  }
+  if (result !== 'miss' && target.hp <= 0) {
+    loseUnit(ctx, target, 'damage');
+    // Breacher (with the SG-4) and Reaper: a kill on your own turn gives 1 AP back, once a turn.
+    if (
+      state.phase === 'player' &&
+      attacker.team === 'player' &&
+      target.team === 'enemy' &&
+      !attacker.refunded &&
+      (hasAbility(attacker, 'reaper_rush') ||
+        (hasAbility(attacker, 'breacher_drill') && attacker.weapon.id === 'sg4'))
+    ) {
+      attacker.refunded = true;
+      attacker.refundAp = 1;
+    }
+  } else if (target.boss && target.status !== 'dead') bossPhase(ctx, target);
   if (attacker.team === 'player') makeNoise(ctx, attacker.pos);
+}
+
+/** The Breaker's mortar: soldiers next to the target take splash damage that ignores armor. */
+function splash(ctx: Ctx, attacker: BattleUnit, target: BattleUnit): void {
+  const hit = ctx.state.units.filter(
+    (u) =>
+      u.team === 'player' &&
+      u.status === 'active' &&
+      u.id !== target.id &&
+      !isTurret(u) &&
+      chebyshev(u.pos, target.pos) <= 1,
+  );
+  if (hit.length === 0) return;
+  emit(ctx, { type: 'splash', unitId: attacker.id, targetIds: hit.map((u) => u.id) });
+  for (const u of hit) applyDirectDamage(ctx, u, BREAKER_SPLASH, 'burst');
+}
+
+/** Skiff and Castellan: call Motes from the nearest free tiles, on schedule, a few times. */
+function callMotes(ctx: Ctx, unit: BattleUnit): void {
+  const cfg = CALLERS[unit.defId];
+  const { state } = ctx;
+  if (!cfg || (unit.calls ?? 0) >= cfg.waves || state.turn % cfg.every !== 0) return;
+  const taken = (p: Pos) => state.units.some((u) => isOnBoard(u) && samePos(u.pos, p));
+  const near: Pos[] = [];
+  for (let radius = 1; radius <= 4 && near.length < cfg.count; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const p = { x: unit.pos.x + dx, y: unit.pos.y + dy };
+        if (near.length < cfg.count && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+      }
+    }
+  }
+  if (near.length === 0) return;
+  unit.calls = (unit.calls ?? 0) + 1;
+  const pod: Pod = {
+    id: `call_${unit.id}_${unit.calls}`,
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true,
+  };
+  let n = state.units.filter((u) => u.team === 'enemy').length + 1;
+  for (const pos of near) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, 'mote', pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  state.pods.push(pod);
+  emit(ctx, { type: 'enemy_called', unitId: unit.id, unitIds: [...pod.unitIds] });
 }
 
 /** At half health Kel-Vas cloaks and calls `KEL_VAS_MOTES` Motes from the nearest free tiles. Once. */
@@ -728,6 +938,7 @@ function applyDirectDamage(
   if (unit.status !== 'active') return;
   unit.hp -= amount;
   unit.hitThisRound = true;
+  interruptHack(ctx.state, unit.id);
   if (cause === 'hazard') emit(ctx, { type: 'hazard_damage', unitId: unit.id, amount });
   if (unit.hp <= 0) loseUnit(ctx, unit, cause);
 }
@@ -739,12 +950,21 @@ function loseUnit(
   cause: 'damage' | 'hazard' | 'burst' | 'bleed_out',
 ): void {
   unit.hp = 0;
+  interruptHack(ctx.state, unit.id);
   unit.overwatch = false;
   unit.hunkered = false;
   unit.ap = 0;
   if (unit.team === 'player' && cause !== 'bleed_out' && !isTurret(unit)) {
     unit.status = 'downed';
-    unit.bleedTurns = BLEED_OUT_TURNS;
+    const care = ctx.state.units.some(
+      (m) =>
+        m.team === 'player' &&
+        m.status === 'active' &&
+        m.id !== unit.id &&
+        hasAbility(m, 'field_care') &&
+        chebyshev(m.pos, unit.pos) <= FIELD_CARE_RANGE,
+    );
+    unit.bleedTurns = BLEED_OUT_TURNS + (care ? FIELD_CARE_TURNS : 0);
     emit(ctx, { type: 'unit_downed', unitId: unit.id });
     panicCheck(ctx, unit);
     return;
@@ -764,6 +984,14 @@ function loseUnit(
     if (adjacent.length > 0) {
       emit(ctx, { type: 'burst', unitId: unit.id, targetIds: adjacent.map((u) => u.id) });
       for (const u of adjacent) applyDirectDamage(ctx, u, MOTE_BURST_DAMAGE, 'burst');
+    }
+  }
+  if (unit.defId === 'colossus') {
+    for (const u of ctx.state.units) {
+      if (u.team === 'enemy' && u.defId === 'colossus' && u.status === 'active' && !u.enraged) {
+        u.enraged = true;
+        emit(ctx, { type: 'enraged', unitId: u.id });
+      }
     }
   }
   if (pod && pod.leaderId === unit.id) {
@@ -836,7 +1064,9 @@ function runEndTurn(ctx: Ctx): void {
   // Enemy phase.
   state.phase = 'enemy';
   emit(ctx, { type: 'turn_started', turn: state.turn, phase: 'enemy' });
-  for (const u of state.units) if (u.team === 'enemy') u.ap = AP_PER_TURN;
+  for (const u of state.units) {
+    if (u.team === 'enemy') u.ap = AP_PER_TURN + (u.enraged ? BULWARK_ENRAGED_AP : 0);
+  }
   runPatrols(ctx);
   checkOutcome(ctx);
   if (state.outcome !== 'ongoing') return;
@@ -867,6 +1097,11 @@ function runEndTurn(ctx: Ctx): void {
     }
   }
   for (const u of state.units) u.hitThisRound = false;
+  if (state.domes) {
+    for (const d of state.domes) d.turns -= 1;
+    state.domes = state.domes.filter((d) => d.turns > 0);
+    if (state.domes.length === 0) delete state.domes;
+  }
   dropReinforcements(ctx);
   checkOutcome(ctx);
   if (state.outcome !== 'ongoing') return;
@@ -926,6 +1161,34 @@ function startPlayerPhase(ctx: Ctx): void {
     u.ap = u.status === 'active' && !isTurret(u) ? AP_PER_TURN : 0;
     u.hunkered = false;
     u.overwatch = isTurret(u) && u.status === 'active'; // a turret is always on Overwatch
+  }
+  for (const u of state.units) {
+    delete u.temp;
+    delete u.killZone;
+    delete u.kzLeft;
+    delete u.kzHit;
+    delete u.steady;
+    delete u.deadeye;
+    delete u.runGun;
+    delete u.dashShot;
+    delete u.refunded;
+    delete u.refundAp;
+    if (u.cd) {
+      for (const k of Object.keys(u.cd)) {
+        const left = (u.cd[k] as number) - 1;
+        if (left > 0) u.cd[k] = left;
+        else delete u.cd[k];
+      }
+    }
+    if (u.team === 'enemy') {
+      delete u.suppressed;
+      delete u.revealed;
+    }
+  }
+  for (const u of state.units) {
+    if (u.team !== 'player' || u.status !== 'active') continue;
+    const m = auraBonus(state, u).mobility;
+    if (m !== 0) u.temp = { ...u.temp, mobility: m };
   }
   // Panicked soldiers act on their own: run from the enemy and hunker down. Then the panic ends.
   for (const u of state.units) {
@@ -1003,6 +1266,7 @@ function walkToward(ctx: Ctx, unit: BattleUnit, goal: Pos): void {
 
 function runEnemyTurn(ctx: Ctx, unit: BattleUnit): void {
   const { state } = ctx;
+  callMotes(ctx, unit);
   // Each loop spends AP or holds, so it always terminates.
   while (unit.status !== 'dead' && unit.ap > 0 && state.outcome === 'ongoing') {
     const d = decideEnemy(state, unit);

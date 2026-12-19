@@ -5,15 +5,17 @@
  */
 import { DEMOLISH_REFUND } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
-import { buildCost, canPerform, paidFor, upgradeCost } from '../../shared/colony';
+import { buildCost, canPerform, paidFor } from '../../shared/colony';
 import type { ColonyAction, ColonyState, Room } from '../../shared/colony';
-import { isWrecked } from '../../shared/vault/rooms';
 import { trayResource } from '../../shared/colony/core';
+import { upgradeButton } from '../research/researchModel';
 import { pickBuilder, validMoveSpots } from './buildPlan';
 import { resourceName, whole } from './colonyText';
 import type { ColonyUiHost, PanelAction } from './interaction';
 import { incidentActions } from './incidentModel';
 import { openCrewList, roomPeopleActions } from './peopleActions';
+import { soldierRoomSheet } from '../soldiers/armoryModel';
+import type { SheetAction } from '../eden/sheetModel';
 
 /** How long the second tap on Demolish stays valid. */
 export const DEMOLISH_CONFIRM_MS = 3000;
@@ -86,20 +88,27 @@ export function roomPanelActions(
     });
   }
 
+  if (room.type === 'lab' && !room.construction && host.openResearch) {
+    out.push({
+      id: 'research',
+      labelKey: 'ui.research.action.open_lab',
+      enabled: true,
+      primary: out.length === 0,
+      onClick: () => host.openResearch?.(),
+    });
+  }
+
   if (!def.fixed) {
     const builderId = pickBuilder(state);
-    let upgradeError: string | undefined;
-    if (room.tier >= 2) upgradeError = 'colony.error.max_tier';
-    else if (room.construction) upgradeError = 'colony.error.room_busy';
-    else if (isWrecked(room)) upgradeError = 'colony.error.room_wrecked';
-    else if (builderId === null) upgradeError = 'ui.colony.build.no_builder';
-    else upgradeError = check(state, { type: 'upgrade', roomId, builderId }).error;
+    // Tier 3 (M4a) goes through the same button: its label, cost and the research it waits for come from the model
+    const up = upgradeButton(state, room, builderId);
     out.push({
       id: 'upgrade',
-      labelKey: 'ui.colony.action.upgrade',
-      vars: { amount: upgradeCost(def, room.cells), resource: resourceName('alloys') },
-      enabled: upgradeError === undefined,
-      ...(upgradeError ? { reasonKey: upgradeError } : {}),
+      labelKey: up.labelKey,
+      vars: up.vars,
+      enabled: up.enabled,
+      ...(up.reasonKey ? { reasonKey: up.reasonKey } : {}),
+      ...(up.reasonVars ? { reasonVars: up.reasonVars } : {}),
       onClick: () => {
         const b = pickBuilder(host.state);
         if (b !== null) void host.dispatch({ type: 'upgrade', roomId, builderId: b });
@@ -141,7 +150,28 @@ export function roomPanelActions(
     });
   }
 
-  return [...out, ...overclock, ...roomPeopleActions(host, roomId)];
+  const soldier = soldierRoomSheet(state, room, state.minute)?.actions ?? [];
+  const soldierButtons = soldier.map((a) => soldierPanelAction(host, a));
+  return [...soldierButtons, ...out, ...overclock, ...roomPeopleActions(host, roomId)];
+}
+
+/** A soldier room's sheet action as a panel button: a colony action goes through the host, a screen opens in it. */
+function soldierPanelAction(host: ColonyUiHost, a: SheetAction): PanelAction {
+  return {
+    id: a.id,
+    labelKey: a.labelKey,
+    ...(a.vars ? { vars: a.vars } : {}),
+    enabled: a.enabled,
+    ...(a.reasonKey ? { reasonKey: a.reasonKey } : {}),
+    ...(a.reasonVars ? { reasonVars: a.reasonVars } : {}),
+    ...(a.primary ? { primary: true } : {}),
+    ...(a.danger ? { danger: true } : {}),
+    onClick: () => {
+      const c = a.command;
+      if (c.kind === 'dispatch') void host.dispatch(c.action);
+      else if (c.kind === 'ui') host.openSoldierUi?.(c.id, c.arg);
+    },
+  };
 }
 
 /** The cost line of a build, for the menu and tests. */

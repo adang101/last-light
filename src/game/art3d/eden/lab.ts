@@ -44,8 +44,8 @@ const MISSION_KEY = /^eden\.(squad|dropship|target|intel|route|beacon|pod)\b/;
 /** The Aegis's answer (`only=aegis`). */
 const AEGIS_KEY =
   /^eden\.(wall|contested|attack|aegis|intercept|order|upgrade|icon|alert|improvement\.(wall|turret_nest))\b/;
-/** Act I's story pieces (`only=story`). */
-const STORY_KEY = /^eden\.(story|beacon\.story)\b/;
+/** Act I's story pieces and the M4a salvage pieces (`only=story`). */
+const STORY_KEY = /^eden\.(story|beacon\.story|salvage)\b/;
 const frameOf = new Map(edenTextures().map((t) => [t.key, t.frame]));
 
 async function bake3d(
@@ -381,6 +381,11 @@ function drawMap(
       put(b.q, b.r, edenKeys.route((d + 3) % 6), PALETTE.squad);
     }
   for (const mi of ms) put(mi.target.q, mi.target.r, edenKeys.target(mi.kind), mi.tint);
+  // Precursor salvage (M4a): every Dig Site and vault hex shows the salvage-site decal; one pops a pickup.
+  const salvageHexes = placed.filter(
+    (h) => h.revealed && (h.improvement === 'dig_site' || h.feature === 'vault'),
+  );
+  for (const h of salvageHexes) put(h.q, h.r, edenKeys.salvageSite);
   // The Aegis's answer: a counterattack inbound from the nearest Foundry on the outpost's land, with its
   // strike lane, and a landed force on the Landfall's rim (awaiting battle).
   const foundry = hexes
@@ -460,6 +465,11 @@ function drawMap(
     const t = hexToScreen(landed.q, landed.r);
     markers.push({ key: edenKeys.battleBeacon, x: t.x, y: t.y });
     markers.push({ key: edenKeys.aegisForce, x: t.x - 22, y: t.y + 10 });
+  }
+  const found = salvageHexes[0];
+  if (found) {
+    const t = hexToScreen(found.q, found.r);
+    markers.push({ key: edenKeys.salvagePickup, x: t.x + 22, y: t.y - 6 });
   }
   markers.sort((a, b) => a.y - b.y);
   for (const mk of markers) draw(mk.key, mk.x, mk.y);

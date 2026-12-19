@@ -1,6 +1,6 @@
 /**
- * The eight M2 room types (bible: "Building catalog" and "M2 plan: colony prototype"). Tier 3 waits for
- * research (M4). Numbers are first-pass and tuned in M2.
+ * The room types (bible: "Building catalog" and "M2 plan: colony prototype"). Tier 3 (M4a) is the catalog's third
+ * value and needs research (see `tier3Lock` in `shared/research/rules.ts`). Numbers are first-pass and tuned in M2.
  */
 import type { RoomDef, RoomTypeId } from '../../shared/colony/types';
 
@@ -30,7 +30,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 100,
-    bedsPerCell: [8, 12],
+    bedsPerCell: [8, 12, 16],
     drawsPower: true,
   }),
   room({
@@ -40,7 +40,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 2,
     maxCells: 2,
     cost: 150,
-    moraleBonus: [5, 10],
+    moraleBonus: [5, 10, 15],
     drawsPower: true,
     shutdownOrder: 3,
   }),
@@ -51,7 +51,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 120,
-    produces: { resource: 'power', perCellPerHour: [40, 90] },
+    produces: { resource: 'power', perCellPerHour: [40, 90, 150] },
     drawsPower: false,
   }),
   room({
@@ -61,7 +61,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 100,
-    produces: { resource: 'rations', perCellPerHour: [60, 140] },
+    produces: { resource: 'rations', perCellPerHour: [60, 140, 240] },
     drawsPower: true,
     shutdownOrder: 4,
   }),
@@ -72,7 +72,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 150,
-    produces: { resource: 'alloys', perCellPerHour: [40, 100] },
+    produces: { resource: 'alloys', perCellPerHour: [40, 100, 180] },
     drawsPower: true,
     shutdownOrder: 2,
   }),
@@ -83,7 +83,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 3,
     cost: 150,
-    produces: { resource: 'data', perCellPerHour: [20, 45] },
+    produces: { resource: 'data', perCellPerHour: [20, 45, 80] },
     drawsPower: true,
     shutdownOrder: 1,
   }),
@@ -93,7 +93,7 @@ export const ROOMS: readonly RoomDef[] = [
     minCells: 1,
     maxCells: 1,
     cost: 80,
-    storagePerCell: [500, 1200],
+    storagePerCell: [500, 1200, 2500],
     drawsPower: false,
   }),
   // M3e: the rooms that answer incidents. The Medbay heals the injured (tier 1: 1 patient per cell; tier 2: 2, 25%
@@ -130,6 +130,55 @@ export const ROOMS: readonly RoomDef[] = [
     drawsPower: true,
     shutdownOrder: 0,
     gate: 'sensor_suite',
+  }),
+  // M4b: the military and craft rooms. None takes crew: they work whenever they are finished, powered and not
+  // offline. Barracks: roster cap and fatigue recovery; Training Range: XP an hour; Armory: attachment slots and
+  // Mk II / Mk III crafting; Fabricator: weapons, gadgets, drones and turret kits (1 / 2 / 3 queues); Foundry (the
+  // catalog's armor workshop): armor, and 1 salvage into 5 Alloys.
+  room({
+    id: 'barracks',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 150,
+    drawsPower: true,
+    shutdownOrder: 6,
+  }),
+  room({
+    id: 'training_range',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 1,
+  }),
+  room({
+    id: 'armory',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 4,
+  }),
+  room({
+    id: 'fabricator',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 300,
+    drawsPower: true,
+    shutdownOrder: 2,
+  }),
+  room({
+    id: 'foundry',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 250,
+    drawsPower: true,
+    shutdownOrder: 2,
   }),
 ];
 

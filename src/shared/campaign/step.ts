@@ -299,7 +299,7 @@ export function resolveEvent(
   const pending = ev.pending;
   const def = pending ? getEvent(pending.id) : undefined;
   if (!pending || !def) return;
-  applyEffects(s, def.choices[choice] ?? def.choices[def.safe]!, def.id, now);
+  applyEffects(s, def.choices[choice] ?? def.choices[def.safe]!, def.id, now, events);
   ev.seen.push(def.id);
   ev.pending = null;
   story(events, now, 'event_answered', def.id, choice);

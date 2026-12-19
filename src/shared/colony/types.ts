@@ -1,4 +1,5 @@
 import type { ClassId, RankId } from '../types';
+import type { SoldierPicks } from '../../data/abilities';
 
 /**
  * Colony rules contract (bible: "M2 plan: colony prototype"). Pure data types shared by the game, the
@@ -9,6 +10,15 @@ import type { ClassId, RankId } from '../types';
 /** Stockpiled resources. Power is not stock: it is a rate that must balance (see `PowerStatus`). */
 export type ResourceId = 'rations' | 'alloys' | 'data' | 'cryo';
 export const RESOURCE_IDS: readonly ResourceId[] = ['rations', 'alloys', 'data', 'cryo'];
+
+/**
+ * Everything the ship stocks: the four resources that settlements make and the shuttle carries, and Precursor
+ * salvage (M4a), which only the ship holds (it comes from missions, Dig Sites, vaults and the shuttle's turret, and is
+ * spent on research, tier 3 rooms and the shuttle's upgrades). Settlement stockpiles and shuttle cargo stay `ResourceId`.
+ */
+export type StockId = ResourceId | 'salvage';
+export const STOCK_IDS: readonly StockId[] = [...RESOURCE_IDS, 'salvage'];
+export type Stock = Record<ResourceId, number> & { salvage: number };
 
 export type SkillId = 'engineering' | 'combat' | 'medicine' | 'agriculture' | 'command';
 export const SKILL_IDS: readonly SkillId[] = [
@@ -30,12 +40,17 @@ export type RoomTypeId =
   | 'storage_depot'
   | 'medbay'
   | 'shield_array'
-  | 'sensor_suite';
+  | 'sensor_suite'
+  | 'barracks'
+  | 'training_range'
+  | 'armory'
+  | 'fabricator'
+  | 'foundry';
 
-export type Tier = 1 | 2;
+export type Tier = 1 | 2 | 3;
 
-/** A per-tier number: index 0 is tier 1, index 1 is tier 2. */
-export type PerTier = readonly [number, number];
+/** A per-tier number: index 0 is tier 1, index 1 is tier 2, index 2 is tier 3 (M4a, behind research). */
+export type PerTier = readonly [number, number, number];
 
 export interface RoomDef {
   id: RoomTypeId;
@@ -49,7 +64,7 @@ export interface RoomDef {
   crewSlots?: number;
   minCells: number;
   maxCells: number;
-  /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this). */
+  /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this, tier 3 `TIER3_COST_MULT` times). */
   cost: number;
   /** What it makes per cell per hour at full average staffing, by tier. */
   produces?: { resource: ResourceId | 'power'; perCellPerHour: PerTier };
@@ -127,6 +142,20 @@ export interface SoldierRecord {
   stationedAt?: string | null;
   /** The minute a stationed soldier reaches their post and starts to count toward its garrison. Absent: there. */
   arrivesAt?: number;
+  /** What the soldier picked: the Private ability, the Sergeant branch and the Lieutenant's command ability (M4b). */
+  picks?: SoldierPicks;
+  /** Tired from the last mission until this minute: not ready for a squad (M4b). Absent: rested. */
+  fatigueUntil?: number;
+  /** Resting after a respec until this minute: off the roster's duties, picks cleared (M4b). Absent: not. */
+  respecUntil?: number;
+  /** Assigned to the Training Range (M4b). */
+  training?: boolean;
+  /** The weapon carried when it is not the class's own Mk I (M4b); `weaponMark` is its mark. */
+  weaponId?: string;
+  /** Gadget, utility item and attachments carried, all from the shared armory (M4b). */
+  gadget?: string;
+  utility?: string;
+  attachments?: string[];
 }
 
 export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
@@ -144,8 +173,8 @@ export interface MissionResult {
   roll: number | null;
   chance: number | null;
   auto: boolean;
-  /** Loot delivered when the squad returns. */
-  loot: Partial<Record<ResourceId, number>>;
+  /** Loot delivered when the squad returns (Precursor salvage goes to the ship's stock). */
+  loot: Partial<Record<StockId, number>>;
   /** The target was already held land when the mission resolved, so there was nothing to loot. */
   held: boolean;
   /** XP, kills and wounds per surviving soldier id. */
@@ -518,13 +547,50 @@ export interface CampaignState {
   attacks: Record<string, string>;
   /** What the story has opened (`missions`, `research`, `briefings`, `walls`, `turret_nests`). */
   unlocks: string[];
-  /** Officer and Wren trust counters moved by event choices. */
+  /**
+   * Officer trust (M4a): each officer's meter, 0 to 100, from 50 (`wren`, `okafor`, `takeda`, `moreau`, `hale`). A
+   * missing key reads as 50. Moved by event choices, research and story choices (see `shared/campaign/trust.ts`).
+   */
   trust: Record<string, number>;
   events: CampaignEvents;
   wake?: WakeState;
   hold?: HoldState;
   /** Set when Act I ends: the act-complete flag. Act II is out of scope: the screens show "to be continued". */
   completedAt: number | null;
+}
+
+/** A running research node: paid when it started, `remaining` whole minutes of work left. */
+export interface ActiveResearch {
+  id: string;
+  startedAt: number;
+  remaining: number;
+  /** The minutes it started with (low trust makes them longer). */
+  total: number;
+}
+
+/** A node waiting in the queue; `rec` marks one that its officer had recommended when it was queued. */
+export interface QueuedResearch {
+  id: string;
+  rec?: boolean;
+}
+
+/** A finished Precursor Engineering node: a breakthrough, counted as Detection only from Act II (M4d). */
+export interface Breakthrough {
+  id: string;
+  minute: number;
+  /** The act it finished in: Act I breakthroughs count for nothing. */
+  act: number;
+}
+
+/** Research (bible: "Research tree"). Costs are paid when a node leaves the queue and starts. */
+export interface ResearchState {
+  /** Finished node ids, in the order they finished. */
+  done: string[];
+  /** Running nodes (one, two with a tier 3 Lab), in the order they started. */
+  active: ActiveResearch[];
+  /** Waiting nodes, in order; the first starts when a place and the cost are free. */
+  queue: QueuedResearch[];
+  breakthroughs: Breakthrough[];
 }
 
 export type IncidentKind = 'fire' | 'breach' | 'surge' | 'boarding' | 'lamprey' | 'probe';
@@ -606,6 +672,37 @@ export interface VaultState {
   prologue?: PrologueState;
 }
 
+/** One crafting job in a Fabricator's or Foundry's queue (M4b). It is paid when it is queued. */
+export interface CraftJob {
+  id: string;
+  /** The item (`GearDef.id`) and its mark. */
+  item: string;
+  mark: number;
+  room: 'fabricator' | 'foundry';
+  /** Minutes of work left, whole. A job works only while it is among the first `queues` of its room. */
+  remaining: number;
+  /** Minutes it takes in all (for progress bars). */
+  total: number;
+  /** What was paid when it was queued, refunded in full if cancelled (absent in older saves: today's price). */
+  paid?: { alloys: number; salvage: number };
+}
+
+/** The Shuttle Bay and the Cryo Bay are fixed rooms off the grid: their tier, and an upgrade under way (M4b). */
+export interface HullRoom {
+  tier: Tier;
+  upgrading?: { remaining: number };
+}
+
+/** The shared armory, the crafting queues, squad presets and the fixed hull rooms' tiers (M4b, save v6). */
+export interface MilitaryState {
+  /** Items in the armory, by `id@mark`. */
+  armory: Record<string, number>;
+  queue: CraftJob[];
+  /** Saved squads (soldier ids): `PRESET_SLOTS` entries, null for an empty one. */
+  presets: (string[] | null)[];
+  hull: { shuttle_bay: HullRoom; cryo_bay: HullRoom };
+}
+
 export interface ColonyState {
   version: number;
   /** Seed for the colonist generator and any later rolls. */
@@ -615,7 +712,7 @@ export interface ColonyState {
   minute: number;
   /** Server day index (UTC, `Math.floor(minute / 1440)`) of the last Cryo-stock gift. */
   lastCryoDay: number;
-  resources: Record<ResourceId, number>;
+  resources: Stock;
   colonists: Colonist[];
   rooms: Room[];
   /** Underground layers open (2 at the start, up to MAX_LAYERS). */
@@ -636,6 +733,10 @@ export interface ColonyState {
   vault: VaultState;
   /** The Act I campaign (M3e part 2). */
   campaign: CampaignState;
+  /** The four research trees: what is finished, running and queued (M4a). */
+  research: ResearchState;
+  /** The shared armory, crafting, presets and the hull rooms' tiers (M4b). */
+  military: MilitaryState;
 }
 
 export interface PowerStatus {
@@ -705,7 +806,42 @@ export type ColonyAction =
   /** Call the night: Hold the Landfall begins. */
   | { type: 'startHold' }
   /** Commit the sacrifice Hold the Landfall asks for: `target` is a soldier id (rearguard) or a hex key (kill zone). */
-  | { type: 'holdSacrifice'; kind: HoldSacrifice; target?: string };
+  | { type: 'holdSacrifice'; kind: HoldSacrifice; target?: string }
+  /** Add a node to the research queue (M4a). Nothing is paid until it starts. */
+  | { type: 'queueResearch'; nodeId: string }
+  /** Take a waiting node out of the queue (a running node cannot be taken out). */
+  | { type: 'unqueueResearch'; nodeId: string }
+  /** Learn the ability a rank earned: `slot` private (one of two), branch (a branch id) or command (one of three) (M4b). */
+  | { type: 'pickAbility'; colonistId: string; slot: 'private' | 'branch' | 'command'; id: string }
+  /** Clear a soldier's picks for 50 Data per rank level and 12 hours off the roster's duties (M4b). */
+  | { type: 'respec'; colonistId: string }
+  /** Send a soldier to the Training Range, or take them off it (M4b). */
+  | { type: 'trainSoldier'; colonistId: string; training: boolean }
+  /** Save a squad as a preset (slot 0 to 2), or clear the slot with an empty list (M4b). */
+  | { type: 'setPreset'; slot: number; soldierIds: string[] }
+  /** Queue an item and mark at its crafting room (M4b). */
+  | { type: 'craft'; item: string; mark: number }
+  /** Take a waiting job out of a queue and get its cost back (M4b). */
+  | { type: 'cancelCraft'; jobId: string }
+  /** Take an item from the shared armory (`slot` weapon, armor, gadget, utility or attachment) (M4b). */
+  | {
+      type: 'equip';
+      colonistId: string;
+      slot: 'weapon' | 'armor' | 'gadget' | 'utility' | 'attachment';
+      item: string;
+      mark?: number;
+    }
+  /** Put a soldier's item back in the armory (an attachment by `item`) (M4b). */
+  | {
+      type: 'unequip';
+      colonistId: string;
+      slot: 'weapon' | 'armor' | 'gadget' | 'utility' | 'attachment';
+      item?: string;
+    }
+  /** The Foundry turns Precursor salvage into Alloys, 1 for 5 (M4b). */
+  | { type: 'convertSalvage'; amount: number }
+  /** Upgrade the Shuttle Bay or the Cryo Bay on its sheet: 500 A, then 1,500 A and 20 S (M4b). */
+  | { type: 'upgradeHull'; room: 'shuttle_bay' | 'cryo_bay' };
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -770,7 +906,7 @@ export type ColonyEvent =
       held: boolean;
       injured: number;
       dead: number;
-      loot: Partial<Record<ResourceId, number>>;
+      loot: Partial<Record<StockId, number>>;
       xp: number;
       promoted: string[];
     }
@@ -870,8 +1006,38 @@ export type ColonyEvent =
   | { type: 'room_repaired'; minute: number; roomId: string }
   | { type: 'crew_injured'; minute: number; colonistId: string; roomId: string; until: number }
   | { type: 'crew_healed'; minute: number; colonistId: string }
+  /** A queued node started: its cost was paid and its clock runs (M4a). */
+  | { type: 'research_started'; minute: number; nodeId: string; minutes: number }
+  /** A node finished. A breakthrough adds `detection` (2 from Act II, 0 in Act I; M4d counts it). */
+  | {
+      type: 'research_done';
+      minute: number;
+      nodeId: string;
+      breakthrough: boolean;
+      detection: number;
+    }
+  /** Precursor salvage came to the ship: where from and how much (after the cap). */
+  | { type: 'salvage_found'; minute: number; source: SalvageSource; amount: number; hex?: string }
+  /** An officer's trust moved (M4a). */
+  | {
+      type: 'trust_changed';
+      minute: number;
+      who: string;
+      from: number;
+      to: number;
+      why: TrustReason;
+    }
+  /** A crafting job finished and the item is in the shared armory (M4b). */
+  | { type: 'craft_done'; minute: number; item: string; mark: number }
+  /** The Shuttle Bay or the Cryo Bay reached a new tier (M4b). */
+  | { type: 'hull_upgraded'; minute: number; room: 'shuttle_bay' | 'cryo_bay'; tier: Tier }
+  /** A soldier earned a rank from training (a mission's promotions are in `mission_returned`) (M4b). */
+  | { type: 'soldier_promoted'; minute: number; colonistId: string; rank: RankId }
   /** The story moved (M3e part 2): `what` names it, `id` is the chapter, site, event, wake or sacrifice it is about. */
   | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number };
+
+export type SalvageSource = 'dig_site' | 'vault' | 'turret' | 'boarding';
+export type TrustReason = 'event' | 'advice' | 'research' | 'story';
 
 export type StoryEventKind =
   | 'begun'
@@ -988,7 +1154,36 @@ export type ColonyErrorKey =
   | 'colony.error.story_bad_sacrifice'
   | 'colony.error.story_sacrifice_early'
   | 'colony.error.story_locked'
-  | 'colony.error.story_hale_stays';
+  | 'colony.error.story_hale_stays'
+  | 'colony.error.research_unknown'
+  | 'colony.error.research_done'
+  | 'colony.error.research_queued'
+  | 'colony.error.research_queue_full'
+  | 'colony.error.research_not_queued'
+  | 'colony.error.research_locked'
+  | 'colony.error.deck_needs_research'
+  | 'colony.error.research_exclusive'
+  | 'colony.error.soldier_fatigued'
+  | 'colony.error.soldier_resting'
+  | 'colony.error.soldier_bad_pick'
+  | 'colony.error.soldier_rank_low'
+  | 'colony.error.soldier_not_aboard'
+  | 'colony.error.soldier_range_full'
+  | 'colony.error.soldier_no_range'
+  | 'colony.error.mission_no_leader'
+  | 'colony.error.preset_bad'
+  | 'colony.error.gear_unknown'
+  | 'colony.error.gear_no_room'
+  | 'colony.error.gear_locked'
+  | 'colony.error.gear_queue_full'
+  | 'colony.error.gear_none'
+  | 'colony.error.gear_class'
+  | 'colony.error.gear_slots'
+  | 'colony.error.gear_stack'
+  | 'colony.error.gear_not_waiting'
+  | 'colony.error.hull_max'
+  | 'colony.error.hull_busy'
+  | 'colony.error.fixed_room_busy';
 
 export interface ColonyResult {
   ok: boolean;

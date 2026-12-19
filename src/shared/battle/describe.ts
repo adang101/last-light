@@ -99,6 +99,30 @@ export function describeEvent(
       return translate('battle.log.objective_complete');
     case 'evacuated':
       return translate('battle.log.evacuated', { unit: name(e.unitId) });
+    case 'ability_used':
+      return translate('battle.log.ability_used', {
+        unit: name(e.unitId),
+        ability: translate(`ability.${e.abilityId}.name`),
+      });
+    case 'suppressed':
+      return translate('battle.log.suppressed', { unit: name(e.unitId), target: name(e.targetId) });
+    case 'turret_built':
+      return translate('battle.log.turret_built', { unit: name(e.unitId) });
+    case 'dome_raised':
+      return translate('battle.log.dome_raised', { unit: name(e.unitId) });
+    case 'cover_built':
+      return translate('battle.log.cover_built', { unit: name(e.unitId) });
+    case 'enemy_called':
+      return translate('battle.log.enemy_called', {
+        unit: name(e.unitId),
+        count: e.unitIds.length,
+      });
+    case 'legs_destroyed':
+      return translate('battle.log.legs_destroyed', { unit: name(e.unitId) });
+    case 'enraged':
+      return translate('battle.log.enraged', { unit: name(e.unitId) });
+    case 'splash':
+      return translate('battle.log.splash', { unit: name(e.unitId), count: e.targetIds.length });
     case 'battle_ended':
       return translate(`battle.log.battle_${e.outcome}`);
   }

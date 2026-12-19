@@ -41,6 +41,7 @@ export {
   allPodsRevealed,
   knownEnemyCount,
 } from './explore';
+export { isConcealed } from './visibility';
 export { getVisibleTiles, getVisibleEnemies, getShootTargets, isTileVisible } from './visibility';
 export {
   createSoldier,
@@ -63,6 +64,7 @@ export {
   applyAction,
   canPerform,
   getAvailableActions,
+  availableAbilities,
   serializeBattle,
   deserializeBattle,
 } from './engine';
@@ -75,6 +77,7 @@ export {
   inArea,
   isAtPoi,
   objectivePhase,
+  needsHack,
   missionVictory,
 } from './objective';
 export type { ObjectivePhase } from './objective';
@@ -82,3 +85,6 @@ export { describeEvent, unitLabel } from './describe';
 export { validateMap } from './mapcheck';
 export { defenseFortify } from './fortify';
 export type { FortifySpec } from './fortify';
+
+export { sightOf, hasAbility, mobilityOf, auraBonus, effectiveArmor } from './modifiers';
+export type { AbilityOption } from './abilities';

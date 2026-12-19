@@ -197,7 +197,7 @@ export function campaignView(s: ColonyState): CampaignView {
     nameKey: def ? def.nameKey : finale ? 'campaign.chapter.5.name' : null,
     introKey: def ? def.introKey : finale ? `campaign.chapter.5.intro.${c.phase}` : null,
     outroKey: def ? def.outroKey : null,
-    complete: c.mode === 'story' && c.phase === 'complete',
+    complete: c.mode === 'story' && c.phase === 'complete' && c.act < 2,
   };
 }
 

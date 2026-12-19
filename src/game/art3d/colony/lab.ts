@@ -2,12 +2,14 @@
  * Dev lab for the colony art (reach it with `art-lab.html?colony=...`):
  *  colony=rooms[&type=..&tiers=1,2&w=..]  every room as a contact sheet
  *  colony=cells                           sealed hull (rock keys), empty bay, hull ring (surface), deck floor (tiled), backdrop, scaffolds, trays
- *  colony=icons                           the four tray icons
+ *  colony=icons                           the four tray icons and the stock icons (bar and inline, M4a)
  *  colony=colonists                       all colonist sheets, enlarged
  *  colony=all                             everything, in one sheet
  *  colony=mock                            a 10 x 4 cutaway composed per the layout contract
  *  colony=incidents                       the same cutaway with the M3e rooms and every incident state (M3e)
  *  colony=fx                              every incident texture over a sample room, frame by frame (M3e)
+ *  colony=m4a                             tier 3 rooms with their overlays: the Lab at work (both frames), the
+ *                                         Shield Array at 3 charges, the Medbay's beds and pod with badges (M4a)
  * `scale` is the bake scale (default 1.5), `zoom` scales the mock.
  */
 import { ROOMS } from '../../../data/colony/rooms';
@@ -53,6 +55,7 @@ import {
   WARN_H,
   WARN_W,
   incidentTextures,
+  labActiveTextures,
   medbayBeds,
 } from '../../colony/art';
 import { Foundry } from '../foundry';
@@ -543,6 +546,40 @@ function flow(imgs: HTMLCanvasElement[], maxW: number, bg: string): HTMLCanvasEl
   return c;
 }
 
+/** `colony=m4a`: tier 3 rooms composed with their overlays, at the bake's pixels. */
+function m4aSheet(imgs: Baked): HTMLCanvasElement {
+  const get = (k: string) => imgs.get(k) as HTMLCanvasElement;
+  const lab2 = get(colonyKeys.room('lab', 3, 2));
+  const k = lab2.width / (2 * CELL_W);
+  const tiles: HTMLCanvasElement[] = [];
+  const over = (base: string, tops: string[], badges: { x: number; y: number }[] = []) => {
+    const b = get(base);
+    const c = document.createElement('canvas');
+    c.width = b.width;
+    c.height = b.height;
+    const g = c.getContext('2d') as CanvasRenderingContext2D;
+    g.drawImage(b, 0, 0);
+    for (const t of tops) g.drawImage(get(t), 0, 0, b.width, b.height);
+    for (const p of badges)
+      g.drawImage(
+        get(colonyKeys.injured),
+        (p.x - INJ / 2) * k,
+        (p.y - INJ / 2) * k,
+        INJ * k,
+        INJ * k,
+      );
+    tiles.push(c);
+  };
+  over(colonyKeys.room('lab', 3, 2), []);
+  over(colonyKeys.room('lab', 3, 2), [colonyKeys.labActive(2, 0)]);
+  over(colonyKeys.room('lab', 3, 1), [colonyKeys.labActive(1, 1)]);
+  over(colonyKeys.room('shield_array', 3, 2), [colonyKeys.shieldCharge(3)]);
+  over(colonyKeys.room('shield_array', 3, 2), [colonyKeys.shieldCharge(2)]);
+  over(colonyKeys.room('shield_array', 2, 2), [colonyKeys.shieldCharge(2)]);
+  over(colonyKeys.room('medbay', 3, 2), [], medbayBeds(2, 3));
+  return flow(tiles, 1900, '#2a2420');
+}
+
 /** `colony=load`: run the real art source on a throw-away Phaser scene and check every key and frame. */
 async function loadCheck(out: HTMLElement, params: URLSearchParams): Promise<void> {
   const Phaser = (await import('phaser')).default;
@@ -623,7 +660,7 @@ export async function colonyLab(out: HTMLElement, params: URLSearchParams): Prom
   } else if (mode === 'cells') {
     jobs = all.filter((j) => !j.what.startsWith('room:') && !j.what.startsWith('colonist:'));
   } else if (mode === 'icons') {
-    jobs = all.filter((j) => j.what.startsWith('tray:'));
+    jobs = all.filter((j) => j.what.startsWith('tray:') || j.what.startsWith('stock:'));
   } else if (mode === 'colonists') {
     jobs = all.filter((j) => j.what.startsWith('colonist:'));
   } else if (mode === 'fx') {
@@ -635,13 +672,27 @@ export async function colonyLab(out: HTMLElement, params: URLSearchParams): Prom
       ...incidentTextures().map((t) => t.key),
     ]);
     jobs = all.filter((j) => need.has(j.key));
+  } else if (mode === 'm4a') {
+    const need = new Set([
+      colonyKeys.room('lab', 3, 2),
+      colonyKeys.room('lab', 3, 1),
+      colonyKeys.room('shield_array', 3, 2),
+      colonyKeys.room('shield_array', 2, 2),
+      colonyKeys.room('medbay', 3, 2),
+      colonyKeys.injured,
+      ...SHIELD_CHARGE_STATES.map((c) => colonyKeys.shieldCharge(c)),
+      ...labActiveTextures().map((t) => t.key),
+    ]);
+    jobs = all.filter((j) => need.has(j.key));
   } else jobs = all;
   const { imgs, ms, perJob } = await bake(jobs, scale);
   const bg = '#2a2420';
   const get = (pred: (j: ColonyJob) => boolean) =>
     jobs.filter(pred).map((j) => ({ img: imgs.get(j.key) as HTMLCanvasElement }));
   let result: HTMLCanvasElement;
-  if (mode === 'mock' || mode === 'incidents') {
+  if (mode === 'm4a') {
+    result = m4aSheet(imgs);
+  } else if (mode === 'mock' || mode === 'incidents') {
     result = mock(imgs, scale, Number(params.get('zoom') ?? 1), mode === 'incidents');
   } else if (mode === 'fx') {
     result = fxSheet(imgs);

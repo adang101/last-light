@@ -90,6 +90,48 @@ export interface BattleUnit {
   cloaked?: boolean;
   /** The boss's phase (1, then 2 at half health). */
   phase?: number;
+  /** Soldiers (M4b): rank level 1..7, the abilities that rank has, cooldowns left (rounds) and uses spent this battle. */
+  rank?: number;
+  abilities?: string[];
+  cd?: Record<string, number>;
+  uses?: Record<string, number>;
+  /** Marks (1..3): weapon and armor, folded into the stats at creation; attachments and the utility item add to the shot. */
+  attachments?: string[];
+  utility?: string;
+  /** Temporary modifiers: set by abilities, cleared when the next player phase starts. */
+  temp?: { aim?: number; crit?: number; defense?: number; mobility?: number };
+  /** Suppressed: -aim until its next turn is over. Marked: every attacker gains aim against it. Revealed: a cloaked unit scanned out. */
+  suppressed?: boolean;
+  marked?: boolean;
+  revealed?: boolean;
+  /** Kill Zone: an overwatch without the aim penalty that fires at up to 3 movers (`kzLeft` shots left, `kzHit` already shot). */
+  killZone?: boolean;
+  kzLeft?: number;
+  kzHit?: string[];
+  /** Steady Aim and Deadeye: armed for the next shot. Run and Gun: armed, the next Dash leaves a shot. */
+  steady?: boolean;
+  deadeye?: boolean;
+  runGun?: boolean;
+  /** After a Run and Gun dash: only a shot is left. */
+  dashShot?: boolean;
+  /** Breacher and Reaper: AP given back by a kill (once a turn). */
+  refunded?: boolean;
+  refundAp?: number;
+  /** Medic: ids of allies already stimmed this battle (once per ally per battle). */
+  stimmed?: string[];
+  /** Enemies: Skiff and Castellan call Motes every few rounds; waves already called. */
+  calls?: number;
+  /** Breaker: legs destroyed (mobility halved for the rest of the battle). */
+  legsDown?: boolean;
+  /** Bulwark pair: the partner fell, this one is enraged (+aim, +mobility). */
+  enraged?: boolean;
+}
+
+/** A Bastion's Shield Dome: allies within `radius` of `pos` take fewer hits until `turns` rounds have passed. */
+export interface Dome {
+  pos: Pos;
+  radius: number;
+  turns: number;
 }
 
 /** A patrolling pod walks its leader along `waypoints` (looping) while it is unaware of the squad. */
@@ -137,6 +179,8 @@ export type Action =
   | { type: 'interact'; unitId: string; poiId: string }
   /** Spend 1 AP standing in the extraction zone: the soldier leaves the battle, safe. */
   | { type: 'evac'; unitId: string }
+  /** Use an ability (abilities.ts): the target is an enemy or ally id, or a tile. */
+  | { type: 'ability'; unitId: string; abilityId: string; targetId?: string; to?: Pos }
   | { type: 'endTurn' };
 
 export type ActionType = Action['type'];
@@ -171,8 +215,14 @@ export interface BattleState {
    * Use the helpers in explore.ts; the renderer hides unexplored terrain entirely.
    */
   explored: number[];
+  /** Shield Domes standing on the board (Bastion). */
+  domes?: Dome[];
   /** Present only when the map drops reinforcements. */
   reinforce?: { def: ReinforcementDef; waves: number };
+  /** Cover tiles destroyed this battle (Repair Cover rebuilds them). */
+  ruins?: { pos: Pos; tile: TileType }[];
+  /** An Engineer's hack in progress: `left` turns to go, last worked on in round `turn`. */
+  hack?: { poiId: string; unitId: string; left: number; turn: number };
   /** Points of interest of a mission map. Absent on plain maps. */
   pois?: BattlePoi[];
   /** Mission objective. Absent = eliminate every enemy (the original rule). */
@@ -226,6 +276,8 @@ export interface BattleMission {
   objectiveKey: StringKey;
   /** The battle is lost when this many turns have passed without victory. */
   turnLimit?: number;
+  /** Turns of Interact a hack takes (2; 1 with Node Hacking). Absent: 2. */
+  hackTurns?: number;
 }
 
 export interface ReinforcementDef {
@@ -291,6 +343,16 @@ export interface SquadMember {
   classId: ClassId;
   /** Defaults to the class loadout. */
   weaponId?: string;
+  /** M4b: rank level (1 Recruit .. 7 Major). Absent = a plain Recruit with no abilities (the old battles). */
+  rank?: number;
+  /** The Private pick, the branch and the command ability the soldier chose (see data/abilities.ts). */
+  picks?: { private?: string; branch?: string; command?: string };
+  /** Marks 1..3 of the weapon and the armor. */
+  weaponMark?: number;
+  armorMark?: number;
+  /** Equipped attachments and the utility item (gear ids). */
+  attachments?: readonly string[];
+  utility?: string;
 }
 
 // ---------- Shot preview ----------
@@ -382,6 +444,16 @@ export type BattleEvent =
   | { type: 'objective_complete'; poiId: string }
   /** A soldier left the battle through the extraction zone. */
   | { type: 'evacuated'; unitId: string; poiId: string }
+  /** An ability was used: `targetId` / `to` are what it was aimed at. */
+  | { type: 'ability_used'; unitId: string; abilityId: string; targetId?: string; to?: Pos }
+  | { type: 'suppressed'; unitId: string; targetId: string }
+  | { type: 'turret_built'; unitId: string; turretId: string; pos: Pos }
+  | { type: 'dome_raised'; unitId: string; pos: Pos; radius: number }
+  | { type: 'cover_built'; unitId: string; pos: Pos }
+  | { type: 'enemy_called'; unitId: string; unitIds: string[] }
+  | { type: 'legs_destroyed'; unitId: string }
+  | { type: 'enraged'; unitId: string }
+  | { type: 'splash'; unitId: string; targetIds: string[] }
   | { type: 'battle_ended'; outcome: EndedOutcome };
 
 export interface ErrorInfo {
@@ -400,7 +472,7 @@ export interface ActionResult {
 export type CanPerform = { ok: true } | { ok: false; error: ErrorInfo };
 
 export interface ActionOption {
-  type: Exclude<ActionType, 'endTurn'>;
+  type: Exclude<ActionType, 'endTurn' | 'ability'>;
   available: boolean;
   /** Why it is unavailable (string key), else null. */
   reasonKey: StringKey | null;

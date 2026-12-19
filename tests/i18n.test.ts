@@ -138,6 +138,9 @@ describe('i18n', () => {
       r: 1,
       cost: 1,
       desc: 'Desc',
+      item: 'Item',
+      ability: 'Ability',
+      mark: 1,
       hours: 1,
       limit: 1,
       pop: 1,
@@ -232,6 +235,26 @@ describe('i18n', () => {
       attempts: 1,
       id: '1',
       kills: 1,
+      // research and trust (M4a)
+      node: 'Node',
+      who: 'Wren',
+      change: '+5',
+      detection: 2,
+      to: 55,
+      // research screens (M4a)
+      officer: 'Wren',
+      data: 50,
+      other: 'Node',
+      queued: 1,
+      running: 1,
+      // soldier screens (M4b)
+      busy: 1,
+      waiting: 1,
+      left: '1 h',
+      slot: 'Weapon',
+      branch: 1,
+      used: 1,
+      label: 1,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

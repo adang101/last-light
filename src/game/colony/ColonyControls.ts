@@ -68,6 +68,8 @@ export class ActionCluster {
       });
     } else if (d.reasonKey === 'colony.error.max_layers') {
       this.dig.setLabel('ui.colony.action.dig_max');
+    } else if (d.reasonKey === 'colony.error.deck_needs_research') {
+      this.dig.setLabel('ui.colony.action.dig_needs_research', { layer: d.layer });
     } else {
       this.dig.setLabel('ui.colony.action.dig', {
         layer: d.layer,

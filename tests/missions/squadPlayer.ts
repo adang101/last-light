@@ -26,7 +26,9 @@ export interface Trial {
 }
 
 const wounded = (s: ColonyState, ids: string[]): boolean =>
-  ids.some((id) => soldier(s, id).woundedUntil > s.minute);
+  ids.some(
+    (id) => soldier(s, id).woundedUntil > s.minute || (soldier(s, id).fatigueUntil ?? 0) > s.minute,
+  );
 
 /** Run the colony until `ok(state)`, minute by minute (the player checking the app now and then). */
 function waitFor(s: ColonyState, ok: (s: ColonyState) => boolean, limit = 3000): ColonyState {

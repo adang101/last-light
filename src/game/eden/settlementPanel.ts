@@ -21,6 +21,7 @@ import {
   housingOf,
   settlementPops,
   settlementYield,
+  improveTerms,
 } from '../../shared/eden/rules';
 import { fullName, resourceName } from '../colony/colonyText';
 import type { Row } from '../colony/colonyText';
@@ -164,7 +165,8 @@ function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number):
       text: t(def.nameKey),
       value: at ? t(getTerrainDef(at.terrain).nameKey) : '',
     });
-    const done = Math.min(1, Math.max(0, 1 - s.job.remaining / def.minutes));
+    const total = improveTerms(state, s.job.hex, def).minutes;
+    const done = Math.min(1, Math.max(0, 1 - s.job.remaining / total));
     out.push({ kind: 'bar', text: '', frac: done });
     out.push({
       kind: 'text',

@@ -206,3 +206,11 @@ export function fitScale(bounds: Bounds, areaW: number, areaH: number, margin = 
 export function stepRotation(rot: Rotation, dir: 1 | -1): Rotation {
   return normalizeRotation(rot + dir);
 }
+
+/**
+ * World-container scale (CSS px per art px) for a zoom level on a canvas with `dpr` canvas pixels per CSS
+ * pixel. Level n shows each art pixel as exactly n canvas pixels, so pixel art stays crisp.
+ */
+export function zoomScale(level: 1 | 2 | 3, dpr: number): number {
+  return level / Math.max(1, dpr);
+}

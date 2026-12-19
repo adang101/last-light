@@ -476,7 +476,8 @@ export class StoryUi {
       text(bx, by + 24, card.title, 24, COLORS.text, bw, FONT_DISPLAY);
       y = ah + 10;
     } else {
-      const k = 1.6;
+      // the portrait is 64 x 72 pixel art: 1.5 x its nominal size is a whole 3x
+      const k = 1.5;
       const pw = PORTRAIT.w * k;
       const ph = PORTRAIT.h * k;
       y = Math.max(24, h * 0.1);
@@ -495,7 +496,7 @@ export class StoryUi {
     }
     // who speaks, with their small portrait beside the lines
     const who = card.speaker;
-    const pw = 48;
+    const pw = 64; // the pixel portrait at 1x
     const ph = (pw * PORTRAIT.h) / PORTRAIT.w;
     add(
       scene.add

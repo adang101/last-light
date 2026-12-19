@@ -19,7 +19,11 @@ describe('the Shuttle Bay sheet', () => {
     for (const u of SHUTTLE_UPGRADES) {
       const row = m.rows.find((r) => r.text === t(u.nameKey))!;
       expect(row.art!.key).toBe(edenKeys.upgrade(u.id));
-      expect(row.value).toBe(t('ui.eden.bay.cost', { cost: u.cost }));
+      expect(row.value).toBe(
+        u.salvage
+          ? t('ui.eden.bay.cost_salvage', { cost: u.cost, salvage: u.salvage })
+          : t('ui.eden.bay.cost', { cost: u.cost }),
+      );
       expect(m.rows.some((r) => r.text === t(u.descKey))).toBe(true);
     }
   });
@@ -27,15 +31,15 @@ describe('the Shuttle Bay sheet', () => {
   it('puts a padlock and the reason on the upgrades that wait for research or salvage', () => {
     const { s } = founded(2);
     const m = shuttleBayModel(s, s.minute);
-    const locked = SHUTTLE_UPGRADES.filter((u) => upgradeLock(u.id) !== null);
+    const locked = SHUTTLE_UPGRADES.filter((u) => upgradeLock(s, u.id) !== null);
     expect(locked.length).toBeGreaterThan(0);
     for (const u of locked) {
       const row = m.rows.find((r) => r.text === t(u.nameKey))!;
       expect(row.art).toMatchObject({ lock: true, dim: true });
-      expect(m.rows.some((r) => r.text === upgradeLock(u.id))).toBe(true);
+      expect(m.rows.some((r) => r.text === upgradeLock(s, u.id))).toBe(true);
       expect(m.actions.some((a) => a.id === `buy_${u.id}`)).toBe(false);
     }
-    const open = SHUTTLE_UPGRADES.filter((u) => upgradeLock(u.id) === null);
+    const open = SHUTTLE_UPGRADES.filter((u) => upgradeLock(s, u.id) === null);
     for (const u of open) {
       const buy = m.actions.find((a) => a.id === `buy_${u.id}`)!;
       expect(buy.command).toEqual({
@@ -47,7 +51,7 @@ describe('the Shuttle Bay sheet', () => {
 
   it('shows a bought upgrade as fitted and the buy button gone; a short purse is a disabled button with a reason', () => {
     const { s } = founded(2);
-    const open = SHUTTLE_UPGRADES.find((u) => upgradeLock(u.id) === null)!;
+    const open = SHUTTLE_UPGRADES.find((u) => upgradeLock(s, u.id) === null)!;
     s.resources.alloys = 0;
     const poor = shuttleBayModel(s, s.minute).actions.find((a) => a.id === `buy_${open.id}`)!;
     expect(poor.enabled).toBe(false);
@@ -65,6 +69,32 @@ describe('the Shuttle Bay sheet', () => {
     const m = shuttleBayModel(s, s.minute);
     expect(m.rows[1]!.text).toBe(t('ui.eden.bay.state_down'));
     expect(JSON.stringify(m.rows)).toContain(String(REBUILD_ALLOYS));
+  });
+});
+
+describe('the research upgrades (M4a)', () => {
+  it('stay locked, naming the node, until it is researched, then can be bought with salvage', () => {
+    const { s } = founded(2);
+    s.resources.alloys = 2000;
+    s.resources.salvage = 100;
+    const lock = upgradeLock(s, 'tail_turret');
+    expect(lock).toBe(t('ui.eden.bay.locked_node', { node: t('research.node.ballistics_i.name') }));
+    expect(shuttleBayModel(s, s.minute).actions.some((a) => a.id === 'buy_tail_turret')).toBe(
+      false,
+    );
+    s.research.done.push('ballistics_i', 'emission_discipline');
+    expect(upgradeLock(s, 'tail_turret')).toBeNull();
+    const m = shuttleBayModel(s, s.minute);
+    for (const id of ['tail_turret', 'baffled_hull']) {
+      const buy = m.actions.find((a) => a.id === `buy_${id}`)!;
+      expect(buy.enabled).toBe(true);
+    }
+    const hull = m.rows.find((r) => r.text === t('eden.upgrade.baffled_hull'))!;
+    expect(hull.value).toBe(t('ui.eden.bay.cost_salvage', { cost: 500, salvage: 30 }));
+    s.resources.salvage = 5;
+    const poor = shuttleBayModel(s, s.minute).actions.find((a) => a.id === 'buy_baffled_hull')!;
+    expect(poor.enabled).toBe(false);
+    expect(poor.reasonKey).toBe('ui.eden.bay.salvage_short');
   });
 });
 

@@ -3,6 +3,7 @@
  * applies), so this file only validates and changes the state it is given. Costs are paid from the ship's stores.
  */
 import { isUnlocked } from '../campaign/state';
+import { upgradeUnlocked } from '../research/upgrades';
 import {
   FOUND_COST_ALLOYS,
   MAX_SETTLEMENTS,
@@ -34,6 +35,7 @@ import {
   isCentre,
   isEdgeOf,
   ownerOf,
+  improveTerms,
   revealAll,
   settlementPops,
 } from './rules';
@@ -187,9 +189,11 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
     return fail('colony.error.eden_no_pop');
   if (settlement.job) return fail('colony.error.eden_job_busy');
-  if (s.resources.alloys < def.cost) return fail('colony.error.cannot_afford');
-  s.resources.alloys -= def.cost;
-  settlement.job = { hex: key, improvement: def.id, remaining: def.minutes };
+  // Open Frontier (M4a): on new land (a hex nobody holds yet) improvements cost 25% less and build 50% faster.
+  const { cost, minutes } = improveTerms(s, key, def);
+  if (s.resources.alloys < cost) return fail('colony.error.cannot_afford');
+  s.resources.alloys -= cost;
+  settlement.job = { hex: key, improvement: def.id, remaining: minutes };
   return ok;
 }
 
@@ -275,12 +279,17 @@ function upgradeShuttle(
   }
   const def = getUpgradeDef(a.upgrade);
   if (s.eden.shuttle.upgrades.includes(def.id)) return fail('colony.error.shuttle_upgrade_owned');
-  // The research ones arrive with the research tree (M4); the precursor salvage some cost is not stocked yet.
-  if (def.unlock === 'research' || (def.salvage ?? 0) > 0) {
+  // The research ones (M4a) need the node that names them: the Tail turret needs Ballistics I, the Escort drone Drone
+  // Hijack and the Baffled hull Emission Discipline. Their Precursor salvage is paid from the ship's stock.
+  if (def.unlock === 'research' && !upgradeUnlocked(s, def.id)) {
     return fail('colony.error.shuttle_upgrade_locked');
   }
-  if (s.resources.alloys < def.cost) return fail('colony.error.cannot_afford');
+  const salvage = def.salvage ?? 0;
+  if (s.resources.alloys < def.cost || s.resources.salvage < salvage) {
+    return fail('colony.error.cannot_afford');
+  }
   s.resources.alloys -= def.cost;
+  s.resources.salvage -= salvage;
   s.eden.shuttle.upgrades.push(def.id);
   return ok;
 }

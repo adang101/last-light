@@ -95,6 +95,8 @@ export const CLASS_STATS: Partial<Record<ClassId, ClassStats>> = {
   marksman: { aim: 92, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: 'dmr11', medkits: 0 },
   heavy: { aim: 77, will: 75, crit: 5, mobilityMod: 0, defaultWeaponId: 'hmg6', medkits: 0 },
   medic: { aim: 72, will: 70, crit: 5, mobilityMod: -1, defaultWeaponId: 'smg12', medkits: 2 },
+  engineer: { aim: 74, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: 'cr7', medkits: 0 },
+  scout: { aim: 80, will: 65, crit: 10, mobilityMod: 1, defaultWeaponId: 'br9', medkits: 0 },
 };
 
 // ---- Enemies (hp/shield/armor/damage come from src/data/enemies.ts) ----
@@ -120,6 +122,30 @@ export const ENEMY_STATS: Record<string, EnemyStats> = {
     damageType: 'energy',
   },
 };
+
+export const M4B_ENEMY_STATS: Record<string, EnemyStats> = {
+  sentry: {
+    aim: 80,
+    defense: 5,
+    mobility: 4,
+    crit: 5,
+    range: 'medium_long',
+    damageType: 'kinetic',
+  },
+  stalker: { aim: 85, defense: 10, mobility: 6, crit: 15, range: 'melee', damageType: 'kinetic' },
+  colossus: { aim: 70, defense: 0, mobility: 3, crit: 0, range: 'short', damageType: 'kinetic' },
+  walker: { aim: 75, defense: 0, mobility: 3, crit: 5, range: 'long', damageType: 'explosive' },
+  skiff: { aim: 75, defense: 5, mobility: 0, crit: 0, range: 'medium', damageType: 'energy' },
+  hierarch: {
+    aim: 85,
+    defense: 5,
+    mobility: 3,
+    crit: 10,
+    range: 'medium_long',
+    damageType: 'energy',
+  },
+};
+Object.assign(ENEMY_STATS, M4B_ENEMY_STATS);
 
 /** Kel-Vas (Act I boss): the Motes he calls at half health, and how close a soldier must be to see him cloaked. */
 export const KEL_VAS_MOTES = 6;
@@ -178,3 +204,91 @@ export const AI = {
 export const WALL_ARC_RADIUS = 4;
 /** Half the angle a single Wall covers, in radians (60 degrees each side); more Walls widen it. */
 export const WALL_HALF_ARC = Math.PI / 3;
+
+// ---- Abilities and the M4b units (see modifiers.ts, abilities.ts) ----
+/** A Scout sees this far (every other soldier VISION_RANGE). */
+export const SCOUT_VISION_RANGE = 11;
+export const SUPPRESS_AIM = -25;
+/** Steady Aim: the next shot, if the Marksman does not move first. */
+export const STEADY_AIM_BONUS = 15;
+export const STEADY_AIM_CRIT = 10;
+/** Deadeye: the next shot at -15 aim and +50% damage. */
+export const DEADEYE_AIM = -15;
+export const DEADEYE_DAMAGE_MULT = 1.5;
+/** Spotter's Eye: a shot at what only an ally sees. */
+export const SPOTTERS_EYE_AIM = -10;
+/** Spotter (aura): allies within this many tiles aim better at targets the Marksman sees. */
+export const SPOTTER_AIM = 10;
+export const SPOTTER_RANGE = 6;
+/** Hail of Bullets: one shot that cannot miss or graze (3 ammo). */
+export const HAIL_AMMO = 3;
+/** Kill Zone: an overwatch that fires at up to this many movers. */
+export const KILL_ZONE_SHOTS = 3;
+/** Ghost Strike: a certain crit from outside every enemy's sight. */
+export const GHOST_CRIT = 100;
+export const COORDINATED_AIM = 15;
+export const COORDINATED_CRIT = 10;
+export const RALLY_AIM = 10;
+export const FALL_BACK_DEFENSE = 20;
+export const FALL_BACK_MOBILITY = 2;
+/** Suppressing Cone: its length in tiles, and the half-angle's cosine (about 45 degrees). */
+export const CONE_LENGTH = 3;
+export const CONE_COS = 0.7;
+/** Shield Dome: a 3x3 that blocks every shot into it for one enemy phase; placed within 6 tiles in sight. */
+export const DOME_RADIUS = 1;
+export const DOME_TURNS = 1;
+export const DOME_RANGE = 6;
+export const FIELD_TURRET_HP = 6;
+/** Turrets a Fabricator builds per battle (a plain Engineer builds one with Field Turret). */
+export const FABRICATOR_TURRETS = 2;
+export const FIELD_TURRET_RANGE = 3;
+/** Repair Cover: rebuild a destroyed cover tile within this many tiles (next to the Engineer). */
+export const REPAIR_RANGE = 1;
+export const SCAN_RANGE = 6;
+export const REMOTE_REVIVE_RANGE = 4;
+export const SHIELD_BREAK_TURNS = 2;
+/** Passive and aura numbers. */
+export const SHREDDER_STRIP = 1;
+export const HOLD_LINE_ARMOR = 1;
+export const FLANKER_CRIT = 20;
+/** Medkits: Field Triage heals 1 more, a Field Surgeon's heal 6. */
+export const TRIAGE_HEAL = 1;
+export const SURGEON_HEAL = 6;
+/** Field Care: allies within this many tiles bleed out this many turns later. */
+export const FIELD_CARE_RANGE = 4;
+export const FIELD_CARE_TURNS = 1;
+/** The Bulwark pair: the back takes double damage; when a partner falls the other gains this much AP each turn. */
+export const BULWARK_BACK_MULT = 2;
+export const BULWARK_ENRAGED_AP = 1;
+export const AURA_BONUS: Record<
+  string,
+  {
+    aim?: number;
+    crit?: number;
+    defense?: number;
+    mobility?: number;
+    range: number;
+    /** Only these units (by `defId`) gain it. */
+    only?: string;
+  }
+> = {
+  steady: { aim: 5, range: 4 },
+  anchor: { defense: 10, range: 2 },
+  tinker: { aim: 10, range: 4, only: 'turret' },
+  pathfinding: { mobility: 1, range: 4 },
+};
+/** Lancer: a frontal shot sees armor +2 (kinetic only). Cosine of the front half-angle (about 50 degrees). */
+export const LANCER_FRONT_ARMOR = 2;
+export const FRONT_COS = 0.64;
+export const BREAKER_SPLASH = 2;
+export const BREAKER_LEGS_AT = 0.5;
+export const CASTELLAN_AURA_AIM = 15;
+export const CASTELLAN_AURA_RANGE = 6;
+/** Skiff and Castellan: Motes called every `every` rounds, up to `waves` times, `count` at a time. */
+export const CALLERS: Record<string, { every: number; waves: number; count: number }> = {
+  skiff: { every: 3, waves: 3, count: 3 },
+  hierarch: { every: 3, waves: 3, count: 2 },
+};
+
+/** Turns of Interact a hack takes (1 with Node Hacking). */
+export const HACK_TURNS = 2;

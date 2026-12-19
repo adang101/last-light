@@ -26,6 +26,8 @@ import {
 } from '../../data/aegis/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { garrisonValue } from '../../data/missions/garrison';
+import { autoPoints } from '../campaign/trust';
+import { healMinutes } from '../research/effects';
 import type { Pod } from '../../data/missions/garrison';
 import {
   AUTO_RESOLVE_DEATHS,
@@ -48,6 +50,7 @@ import { hexKey, parseHexKey } from '../eden/hex';
 import { edenIndex, heldKeys, ownerOf, settlementKey } from '../eden/rules';
 import { missionOdds, rollMission } from '../missions/autoresolve';
 import { promotedRank } from '../missions/squad';
+import { returnGear } from '../soldiers/gear';
 import { Rng, seedFromString } from '../rng';
 import { extraAttacksFor, footprintOf, nextTier, pressureFor, tierCap } from './footprint';
 import { isOnline } from './online';
@@ -209,7 +212,7 @@ function applyToSoldiers(
     rec.xp += xp(id);
     rec.rank = promotedRank(rec.rank, rec.xp);
     if (injured.includes(id))
-      rec.woundedUntil = Math.max(rec.woundedUntil, now + WOUND_RECOVERY_MINUTES);
+      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
   }
 }
 
@@ -254,6 +257,7 @@ function autoResolve(
     intel: DEFENSE_INTEL,
     doctrine,
     alertTier: a.tier,
+    bonus: autoPoints(s), // Okafor-Reyes's trust (High)
   });
   const squad = fighters(s, a).map((c) => ({
     id: c.id,
@@ -359,6 +363,10 @@ export function applyDefenseResult(
     .map((c) => c.id)
     .filter((id) => !dead.includes(id));
   const fallen = new Set(dead);
+  // A defense that fails costs the fallen their gear; otherwise it goes back to the armory.
+  if (result.outcome !== 'failure') {
+    for (const c of s.colonists) if (fallen.has(c.id) && c.soldier) returnGear(s, c.soldier);
+  }
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
   const held = result.outcome !== 'failure' && finalHeld(s, a);

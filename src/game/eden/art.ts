@@ -356,6 +356,18 @@ export const edenKeys = {
    * battle beacon is on the same hex, draw the battle beacon only.
    */
   storyBeacon: 'eden.beacon.story',
+  /**
+   * DECAL (M4a). A hex that yields Precursor salvage (a crewed Dig Site, a held Fabrication vault): a dashed pearl
+   * ring inside the hex edge, three shard glints on its near corners and a faint teal wash. Draw it with the zone
+   * edges, before the model; do not tint.
+   */
+  salvageSite: 'eden.salvage.site',
+  /**
+   * MODEL (M4a). Salvage found on this hex (`salvage_found` with a hex): a pearl shard over a teal ring with a light
+   * column and sparkles. Pop it on the marker layer for ~2.5 s (rise ~12 px, fade out); offset it about (+22, -6)
+   * when the hex has a model; do not tint.
+   */
+  salvagePickup: 'eden.salvage.pickup',
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
@@ -428,6 +440,9 @@ export function edenTextures(): EdenTexture[] {
   // Act I story (M3e).
   for (const id of STORY_SITES) add(edenKeys.storySite(id), 'model');
   add(edenKeys.storyBeacon, 'model');
+  // Precursor salvage (M4a).
+  add(edenKeys.salvageSite, 'decal');
+  add(edenKeys.salvagePickup, 'model');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }

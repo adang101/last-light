@@ -5,6 +5,7 @@
 import { VISION_RANGE } from './constants';
 import { canSeeFrom } from './combat';
 import { DIRECTIONS, DIR_VECTORS, coverOf, tileAt } from './grid';
+import { sightOf } from './modifiers';
 import { activeSoldiers } from './units';
 import type { BattleState, CoverLevel, Direction, Grid, Pos, TileType } from './types';
 
@@ -49,7 +50,7 @@ export function markExploredFrom(state: BattleState, pos: Pos, range = VISION_RA
 /** Mark what every active soldier sees right now. Returns the number of newly explored tiles. */
 export function refreshExplored(state: BattleState): number {
   let fresh = 0;
-  for (const s of activeSoldiers(state)) fresh += markExploredFrom(state, s.pos);
+  for (const s of activeSoldiers(state)) fresh += markExploredFrom(state, s.pos, sightOf(s));
   return fresh;
 }
 

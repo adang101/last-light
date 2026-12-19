@@ -70,6 +70,8 @@ function contractKeys(): string[] {
   for (const id of ['escape_pod', 'lander_wreck', 'sentinel_line'] as const)
     keys.push(edenKeys.storySite(id));
   keys.push(edenKeys.storyBeacon);
+  // M4a: Precursor salvage on Dig Sites and vault hexes.
+  keys.push(edenKeys.salvageSite, edenKeys.salvagePickup);
   return keys;
 }
 

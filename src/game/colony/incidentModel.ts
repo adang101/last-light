@@ -13,7 +13,6 @@ import {
   OVERCLOCK_COOLDOWN_MINUTES,
   OVERCLOCK_RISK_PERCENT,
   PROLOGUE_AUTO_MINUTES,
-  REPAIR_MINUTES,
   SHIELD_CHARGES,
   SHIELD_RECHARGE_MINUTES,
 } from '../../data/vault/balance';
@@ -31,8 +30,9 @@ import type { Colonist, ColonyState, IncidentKind, Room } from '../../shared/col
 import { trayResource } from '../../shared/colony/core';
 import { answerOf, bridgeBonus } from '../../shared/vault/answer';
 import { canRespond } from '../../shared/vault/incidents';
+import { repairMinutes } from '../../shared/vault/actions';
 import { isInjured } from '../../shared/vault/rooms';
-import { medbayBeds } from './art';
+import { medbayBeds, shieldCapacitors, type ShieldCharge } from './art';
 import { colonyKeys } from './art';
 import type { IncidentIcon } from './art';
 import { fullName, jobText, roomName } from './colonyText';
@@ -141,7 +141,7 @@ export function incidentRows(state: ColonyState, room: Room, minute: number): Ro
     rows.push({ kind: 'warn', text: t('ui.colony.incident.wrecked') });
     if (view.repairing) {
       const con = room.construction;
-      const frac = con ? Math.min(1, Math.max(0, 1 - con.remaining / REPAIR_MINUTES)) : 0;
+      const frac = con ? Math.min(1, Math.max(0, 1 - con.remaining / repairMinutes(state))) : 0;
       rows.push({ kind: 'bar', text: '', frac, tone: 'good' });
       rows.push({
         kind: 'text',
@@ -155,7 +155,7 @@ export function incidentRows(state: ColonyState, room: Room, minute: number): Ro
         kind: 'text',
         text: t('ui.colony.incident.repair_cost', {
           alloys: view.repairCost,
-          span: spanText(REPAIR_MINUTES),
+          span: spanText(repairMinutes(state)),
         }),
       });
       const builder = repairBuilder(state, minute);
@@ -260,9 +260,14 @@ function medbayRows(state: ColonyState, minute: number): Row[] {
 
 // --- the Shield Array ----------------------------------------------------------------------------------------------
 
-/** Shield Array charge lights to draw (0 to 2): the charges held, capped by what the array holds. */
-export function shieldLights(state: ColonyState): 0 | 1 | 2 {
-  return Math.max(0, Math.min(2, state.vault.shield.charges)) as 0 | 1 | 2;
+/**
+ * Shield Array charge lights to draw (0 to 3): the charges held, capped by the capacitors the art shows (two below
+ * tier 3, three on a finished tier 3 array).
+ */
+export function shieldLights(state: ColonyState): ShieldCharge {
+  const t3 = state.rooms.some((r) => r.type === 'shield_array' && r.tier >= 3 && !r.construction);
+  const max = shieldCapacitors(t3 ? 3 : 2).length;
+  return Math.max(0, Math.min(max, state.vault.shield.charges)) as ShieldCharge;
 }
 
 function shieldRows(state: ColonyState): Row[] {
@@ -286,8 +291,8 @@ function shieldRows(state: ColonyState): Row[] {
   return rows;
 }
 
-/** The most charges a tier-2 array holds (the art has two capacitors). */
-export const MAX_SHIELD_LIGHTS = SHIELD_CHARGES[1];
+/** The most charges an array holds (a tier 3 array's art has three capacitors). */
+export const MAX_SHIELD_LIGHTS = SHIELD_CHARGES[2];
 
 // --- Overclock -----------------------------------------------------------------------------------------------------
 
@@ -404,7 +409,7 @@ export function incidentActions(host: IncidentHost, room: Room, minute: number):
   }
   if (view.wrecked && !view.repairing && !room.construction) {
     const builder = repairBuilder(state, minute);
-    const cost = repairCost(room);
+    const cost = repairCost(room, state);
     const have = Math.floor(state.resources.alloys);
     let reason: Pick<PanelAction, 'reasonKey' | 'reasonVars'> | undefined;
     if (have < cost) {

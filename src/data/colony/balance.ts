@@ -2,7 +2,7 @@
  * Colony balance constants (bible: "M2 plan: colony prototype", colony rules table). First pass; tuned in
  * M2f. The rules read every number from here so a balance change is one edit.
  */
-import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
+import type { RoomTypeId, Stock } from '../../shared/colony/types';
 
 /**
  * v2 (M3b1): Eden's hex map, settlements and shuttle, and `settlementId` on every colonist.
@@ -10,8 +10,12 @@ import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
  * and worked hexes.
  * v4 (M3c): soldiers (`Colonist.soldier`), squads in the field (`missions`) and hex intel (`intel`). M3d (the Aegis)
  * and M3e (the vault: incidents, room integrity, `vault`) folded in with defaults for older saves, so it stays 4.
+ * v5 (M4a): Precursor salvage in the stores, the research state, tier 3 rooms, and officer trust as a 0 to 100 meter
+ * (the v4 counters become 50 plus 5 each).
+ * v6 (M4b): the shared armory, crafting queues, squad presets and the hull rooms' tiers (`military`); soldiers' picks,
+ * fatigue and gear are optional fields, so a v5 save needs only the empty military state.
  */
-export const COLONY_VERSION = 4;
+export const COLONY_VERSION = 6;
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;
@@ -37,6 +41,20 @@ export const TRAY_HOURS = 3;
 /** Base cap of every stock resource but cryo; Storage Depots add to it. */
 export const BASE_STORAGE_CAP = 1000;
 export const CRYO_CAP = 500;
+/** Precursor salvage (M4a): the ship holds at most this much, whatever its Storage Depots. */
+export const SALVAGE_CAP = 300;
+
+/** Tier 3 rooms (M4a): 6 times the base cost per cell plus a flat 20 Precursor salvage, 8 hours of work. */
+export const TIER3_COST_MULT = 6;
+export const TIER3_SALVAGE = 20;
+export const TIER3_MINUTES = 8 * 60;
+
+/** Where salvage comes from (bible: M4 numbers). Mission loot is in `data/missions/balance.ts`. */
+export const DIG_SITE_SALVAGE_CHANCE = 20; // percent, each hour a crewed Dig Site works
+export const DIG_SITE_SALVAGE = 5;
+export const VAULT_SALVAGE_PER_HOUR = 10; // a captured Fabrication vault (a held hex with a `vault` feature)
+export const TURRET_SALVAGE = 5; // a downed drone, for the shuttle's Tail turret
+export const BOARDING_SALVAGE = 5; // a defeated boarding party (M4c triggers it)
 
 /** Power demand per drawing room cell per hour; rooms below layer DEEP_LAYER draw +1 per cell. */
 export const POWER_PER_CELL = 3;
@@ -75,11 +93,12 @@ export const CRYO_PER_DAY = 5;
 
 /** The starting colony. */
 export const START_COLONISTS = 20;
-export const START_RESOURCES: Readonly<Record<ResourceId, number>> = {
+export const START_RESOURCES: Readonly<Stock> = {
   rations: 300,
   alloys: 500,
   data: 100,
   cryo: 25,
+  salvage: 0,
 };
 /** Starting rooms: [type, layer, x, cells]. All tier 1 and complete; `createColony` staffs them with auto-assign. */
 export const START_ROOMS: readonly (readonly [RoomTypeId, number, number, number])[] = [

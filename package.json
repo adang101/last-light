@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "balance": "BALANCE_REPORT=1 vitest run tests/battle/balance.report.test.ts --reporter=dot",
     "build:functions": "node scripts/build-functions.mjs",
+    "build:pixel": "node scripts/build-pixel.mjs",
     "balance:colony": "node scripts/balance-report.mjs"
   },
   "dependencies": {

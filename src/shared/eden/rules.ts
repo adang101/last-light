@@ -26,6 +26,7 @@ import type {
 } from '../colony/types';
 import { hexDistance, hexKey, neighbours, parseHexKey, range } from './hex';
 import type { Axial } from './hex';
+import { frontier } from '../research/effects';
 
 export type HexIndex = ReadonlyMap<string, EdenHex>;
 
@@ -264,13 +265,15 @@ export function crewSummary(
 
 /**
  * Per-hour yield of a settlement: its centre (terrain only) while at least one colonist lives there, plus every
- * crewed hex. Unimproved and uncrewed hexes make nothing, and neither does a Contested one.
+ * crewed hex. Unimproved and uncrewed hexes make nothing, and neither does a Contested one. `rationsMult` is research's
+ * say on Rations (Hydroponics II).
  */
 export function settlementYield(
   index: HexIndex,
   settlement: Settlement,
   pop: number,
   crewed: ReadonlySet<string>,
+  rationsMult = 1,
 ): Yield {
   if (pop < 1) return { ...ZERO };
   const total: Yield = { ...ZERO };
@@ -289,6 +292,7 @@ export function settlementYield(
     total.alloys += y.alloys;
     total.data += y.data;
   }
+  total.rations *= rationsMult; // Hydroponics II (M4a): Rations +10% on Eden too
   return total;
 }
 
@@ -333,4 +337,20 @@ export function revealAll(eden: EdenState, index: HexIndex): void {
 export function hexAt(index: HexIndex, key: unknown): EdenHex | undefined {
   const a = parseHexKey(key);
   return a ? index.get(hexKey(a.q, a.r)) : undefined;
+}
+
+/**
+ * What an improvement costs and how long it takes on a hex (M4a): Open Frontier takes 25% off the cost and 50% off the
+ * time on new land, a hex nobody holds yet (a hex is held only once its job is done, so a running job reads the same).
+ * The rules, the build list and the progress bars all read this one place.
+ */
+export function improveTerms(
+  state: Pick<ColonyState, 'research' | 'eden'>,
+  key: string,
+  def: { cost: number; minutes: number },
+): { cost: number; minutes: number } {
+  const at = parseHexKey(key);
+  const held = at !== null && ownerOf(state.eden, at.q, at.r) !== undefined;
+  const f = held ? { cost: 1, time: 1 } : frontier(state);
+  return { cost: Math.ceil(def.cost * f.cost), minutes: Math.ceil(def.minutes * f.time) };
 }

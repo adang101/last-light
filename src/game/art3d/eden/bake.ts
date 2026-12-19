@@ -74,9 +74,10 @@ import type { EdenMats } from './mats';
 import { bakeTerrain } from './terrain';
 import { bakeStorySite } from './story';
 import { paintStoryBeacon } from '../../eden/storyDecals';
+import { paintSalvagePickup, paintSalvageSite } from '../../eden/salvageDecals';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
-export const EDEN_ART_VERSION = 4;
+export const EDEN_ART_VERSION = 5;
 
 /** Bake pixels per nominal pixel for a device pixel ratio (kept modest: the map has many tiles). */
 export function edenScale(dpr: number): number {
@@ -245,6 +246,11 @@ export function edenJobs(): EdenJob[] {
       gpu(edenKeys.storySite(id), `story:${id}`, 'model', (f, M, s) => bakeStorySite(f, M, id, s)),
     );
   jobs.push(flat(edenKeys.storyBeacon, 'beacon:story', 'model', paintStoryBeacon));
+  // Precursor salvage (M4a).
+  jobs.push(
+    flat(edenKeys.salvageSite, 'salvage:site', 'decal', paintSalvageSite),
+    flat(edenKeys.salvagePickup, 'salvage:pickup', 'model', paintSalvagePickup),
+  );
   jobs.push(
     flat(edenKeys.backdrop, 'backdrop', 'backdrop', (g, s) =>
       paintBackdrop(g, s, FRAMES.backdrop.w, FRAMES.backdrop.h),

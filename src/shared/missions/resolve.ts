@@ -1,14 +1,17 @@
+import { tire } from '../soldiers/readiness';
 import { spareHale } from '../campaign/people';
 import {
   AUTO_LOOT_FACTOR,
   AUTO_XP_FACTOR,
   DOCTRINES,
+  MISSION_MINUTES,
   FAILURE_XP_FACTOR,
   KILL_XP,
   LOOT,
   MISSION_XP,
   PARTIAL_LOOT_FACTOR,
   PARTIAL_XP_FACTOR,
+  BOSS_SALVAGE,
   RUIN_CAPTURE_DATA,
   SCOUT_PARTIAL_REVEAL_RADIUS,
   SCOUT_REVEAL_RADIUS,
@@ -24,12 +27,15 @@ import type {
   Mission,
   MissionKind,
   MissionOutcome,
-  ResourceId,
+  StockId,
 } from '../colony/types';
 import { edenIndex, hexAt, heldKeys, nearestSettlement, revealAll } from '../eden/rules';
 import { hexKey, range } from '../eden/hex';
 import { isSuccess } from './autoresolve';
+import { healMinutes } from '../research/effects';
+import { getSite } from '../../data/campaign/chapters';
 import { promotedRank } from './squad';
+import { returnGear } from '../soldiers/gear';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -54,18 +60,20 @@ export function lootFor(
   auto: boolean,
   doctrine: Doctrine,
   feature?: string,
-): Partial<Record<ResourceId, number>> {
+  boss = false,
+): Partial<Record<StockId, number>> {
   // The doctrine's loot factor (and the auto haircut) belongs to auto-resolved results; a hand-played battle pays in full.
   const factor =
     outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) *
     (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1);
-  const out: Partial<Record<ResourceId, number>> = {};
+  const out: Partial<Record<StockId, number>> = {};
   if (factor <= 0) return out;
-  const table: Partial<Record<ResourceId, number>> = { ...LOOT[kind] };
+  const table: Partial<Record<StockId, number>> = { ...LOOT[kind] };
+  if (boss) table.salvage = BOSS_SALVAGE; // a boss drops 60 Precursor salvage, whatever the kind
   if (kind === 'capture' && feature === 'ruin' && isSuccess(outcome)) {
     table.data = (table.data ?? 0) + RUIN_CAPTURE_DATA;
   }
-  for (const [id, base] of Object.entries(table) as [ResourceId, number][]) {
+  for (const [id, base] of Object.entries(table) as [StockId, number][]) {
     const n = Math.floor(base * factor);
     if (n > 0) out[id] = n;
   }
@@ -169,6 +177,10 @@ export function resolveMission(
   // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
   const spared = r.dead.filter((id) => spareHale(s, id, now, events));
   const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
+  // Gear is lost only with a soldier who dies on a failed mission; any other death returns it to the armory.
+  if (r.outcome !== 'failure') {
+    for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);
+  }
   s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
@@ -183,7 +195,16 @@ export function resolveMission(
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: held ? {} : lootFor(m.kind, r.outcome, r.auto, m.doctrine, feature),
+    loot: held
+      ? {}
+      : lootFor(
+          m.kind,
+          r.outcome,
+          r.auto,
+          m.doctrine,
+          feature,
+          m.story !== undefined && getSite(m.story)?.boss === true,
+        ),
     held,
     xp,
     kills: { ...(r.kills ?? {}) },
@@ -210,11 +231,11 @@ export function resolveMission(
 }
 
 /** Add loot to the origin settlement's stockpile, or to the ship's stores when the squad flew from the ship. */
-function deliver(s: ColonyState, m: Mission, loot: Partial<Record<ResourceId, number>>): void {
+function deliver(s: ColonyState, m: Mission, loot: Partial<Record<StockId, number>>): void {
   const home =
     m.originId === null ? undefined : s.eden.settlements.find((x) => x.id === m.originId);
-  for (const [id, amount] of Object.entries(loot) as [ResourceId, number][]) {
-    if (home) {
+  for (const [id, amount] of Object.entries(loot) as [StockId, number][]) {
+    if (home && id !== 'salvage') {
       home.stockpile[id] = Math.max(
         home.stockpile[id],
         Math.min(STOCKPILE_CAP, home.stockpile[id] + amount),
@@ -240,6 +261,7 @@ export function finishMission(
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
     if (!rec) continue;
     rec.missionId = null;
+    tire(s, rec, now, Math.ceil(MISSION_MINUTES[m.kind] * DOCTRINES[m.doctrine].duration));
     if (!result) continue;
     const gain = result.xp[id] ?? 0;
     xpTotal += gain;
@@ -251,7 +273,7 @@ export function finishMission(
       promoted.push(id);
     }
     if (result.injured.includes(id)) {
-      rec.woundedUntil = Math.max(rec.woundedUntil, now + WOUND_RECOVERY_MINUTES);
+      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
     }
   }
   const loot = result?.loot ?? {};

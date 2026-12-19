@@ -13,7 +13,7 @@
 import { MAPGEN_REGISTRY } from '../../data/mapgen';
 import { MISSIONS } from '../../data/mapgen/missions';
 import { POD_TEMPLATES } from '../../data/mapgen/podTemplates';
-import { CLASSES, ENEMIES } from '../../data';
+import { CLASSES, ENEMIES, RANKS } from '../../data';
 import { BOSS_UNITS } from '../../data/enemies';
 import type { Pod as GarrisonPod } from '../../data/missions/garrison';
 import type { BattleResult, BattleSoldierResult, SoldierRecord } from '../../shared/colony';
@@ -42,40 +42,18 @@ import { promotedRank } from '../../shared/missions';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';
 import { defenseMinMinutes } from '../../shared/aegis';
-import { DEFENSE_OPEN_MAX_MINUTES } from '../../data/aegis/balance';
+import {
+  DEFENSE_OPEN_MAX_MINUTES,
+  TIER_HP_FROM,
+  TIER_HP_MULT,
+  TIER_LANCER_CLOAK_FROM,
+  TIER_WARDEN_SHIELD,
+  TIER_WARDEN_SHIELD_FROM,
+} from '../../data/aegis/balance';
 import type { ColonyState } from '../../shared/colony';
 import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 
 // ------------------------------------------------------------------------------------------------ mapping tables
-
-/**
- * The M1 battle fields mote, skitter and warden (ENEMY_STATS). A garrison unit with no battle stats yet fights as
- * the closest unit that has: one garrison unit is always one battle unit (the kill cap counts them), so the heavier
- * Aegis units are softer in a hand-played battle than their value in the auto-resolve formula says until M4 adds
- * their stats.
- */
-export const BATTLE_ENEMY: Readonly<Record<string, string>> = {
-  mote: 'mote',
-  skitter: 'skitter',
-  sentry: 'warden',
-  warden: 'warden',
-  stalker: 'warden',
-  skiff: 'warden',
-  colossus: 'warden',
-  walker: 'warden',
-  hierarch: 'warden',
-  kel_vas: 'kel_vas',
-};
-
-/** The battle has stats for four classes; the others fight with a close one's body and their own weapon. */
-export const BATTLE_CLASS: Readonly<Record<ClassId, { classId: ClassId; weaponId?: string }>> = {
-  rifleman: { classId: 'rifleman' },
-  marksman: { classId: 'marksman' },
-  heavy: { classId: 'heavy' },
-  medic: { classId: 'medic' },
-  engineer: { classId: 'rifleman', weaponId: 'cr7' },
-  scout: { classId: 'rifleman', weaponId: 'br9' },
-};
 
 /** Pods come out of the generator at its hardest difficulty so the map has the most pod positions to choose from. */
 const GEN_DIFFICULTY = 5;
@@ -198,7 +176,7 @@ export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): Ma
       stand.push(next);
     }
     const units = a.units.slice(0, stand.length).map((id, k) => ({
-      defId: BATTLE_ENEMY[id] ?? 'warden',
+      defId: id,
       pos: { ...(stand[k] as Pos) },
       ...(k === 0 ? { leader: true } : {}),
     }));
@@ -219,7 +197,7 @@ const UNIT_VALUE: Readonly<Record<string, number>> = {
   warden: 20,
   stalker: 22,
   skiff: 35,
-  colossus: 45,
+  colossus: 22.5,
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
@@ -267,30 +245,60 @@ export type SquadNames = Readonly<Record<string, string>>;
 /** The battle's squad: real soldiers with their class (or the close one the battle has), name and weapon. */
 export function squadFromSpec(spec: BattleSpec, names: SquadNames): SquadMember[] {
   return spec.squad.map((s) => {
-    const body = BATTLE_CLASS[s.classId];
     return {
       id: s.id,
       callsign: names[s.id] ?? s.id,
-      classId: body.classId,
-      ...(body.weaponId ? { weaponId: body.weaponId } : {}),
+      classId: s.classId,
+      rank: RANKS.findIndex((r) => r.id === s.rank) + 1,
+      weaponMark: s.weaponMark,
+      armorMark: s.armorMark,
+      ...(s.picks ? { picks: s.picks } : {}),
+      ...(s.weaponId ? { weaponId: s.weaponId } : {}),
+      ...(s.attachments ? { attachments: s.attachments } : {}),
+      ...(s.utility ? { utility: s.utility } : {}),
     };
   });
 }
 
 /**
- * The battle a spec describes, at turn 1. Soldiers carry their gear (every soldier is mark 1 until a gear system
- * exists) and a wounded soldier starts the battle at half health, rounded up. Rank gives no combat bonus yet (it
- * counts in the odds and in the XP only).
+ * The escalation table's per-tier rows on the Aegis's units at the battle's start: Sentinels +2 shield from tier 2,
+ * Lancers cloaked from tier 3, all units +20% HP at tier 5 (the boss keeps his own numbers).
+ */
+export function applyAlertTier(state: BattleState, tier: number): void {
+  for (const u of state.units) {
+    if (u.team !== 'enemy' || u.boss) continue;
+    if (u.defId === 'warden' && tier >= TIER_WARDEN_SHIELD_FROM) {
+      u.shield += TIER_WARDEN_SHIELD;
+      u.maxShield += TIER_WARDEN_SHIELD;
+    }
+    if (u.defId === 'sentry' && tier >= TIER_LANCER_CLOAK_FROM) u.cloaked = true;
+    if (tier >= TIER_HP_FROM) {
+      u.maxHp = Math.ceil(u.maxHp * TIER_HP_MULT);
+      u.hp = u.maxHp;
+    }
+  }
+}
+
+/**
+ * The battle a spec describes, at turn 1. Soldiers carry their gear (marks, attachments and utility), a wounded soldier starts the battle at half health, rounded up, and High trust adds its aim and Will. Rank gives the abilities of the rank (and counts in the odds and the XP).
  */
 export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleState {
   const map = buildMissionMap(spec);
   const state = createBattle({ seed: spec.battleSeed, map, squad: squadFromSpec(spec, names) });
+  applyAlertTier(state, spec.alertTier ?? 1);
   for (const s of spec.squad) {
     const unit = state.units.find((u) => u.id === s.id);
     if (!unit) continue;
     const cls = CLASSES.find((c) => c.id === s.classId);
     if (cls) unit.nameKey = cls.nameKey; // an Engineer is shown as an Engineer
     if (s.wounded) unit.hp = Math.max(1, Math.ceil(unit.maxHp / 2));
+    // High trust (M4a): Okafor-Reyes's aim and Hale's Will; `bonuses` is absent from battles saved before v5
+    unit.aim += spec.bonuses?.aim ?? 0;
+    unit.will += spec.bonuses?.will ?? 0;
+  }
+  // Node Hacking (M4a research): a hack takes 1 turn instead of 2.
+  if (state.mission && spec.bonuses?.hackTurns !== undefined) {
+    state.mission.hackTurns = spec.bonuses.hackTurns;
   }
   return state;
 }

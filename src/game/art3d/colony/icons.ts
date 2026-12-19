@@ -1,6 +1,10 @@
-/** Tray icons: Rations (green ration pack), Alloys (grey ingot), Data (cyan chip), Cryo (pale blue vial). */
-import { Scene } from 'three';
-import type { ResourceId } from '../../../shared/colony/types';
+/**
+ * Tray icons: Rations (green ration pack), Alloys (grey ingot), Data (cyan chip), Cryo (pale blue vial); and the stock
+ * icons (M4a), the same objects plus Precursor salvage (a pearl shell fragment with a teal seam on a steel clamp) at
+ * the top bar's and the inline size.
+ */
+import { IcosahedronGeometry, Scene } from 'three';
+import type { ResourceId, StockId } from '../../../shared/colony/types';
 import type { Foundry } from '../foundry';
 import { extrude } from '../kit/builder';
 import type { Mats } from './mats';
@@ -10,7 +14,28 @@ import { U, disposeGeometry, lightScene, renderView } from './stage';
 /** Layout size (px at zoom 1) of a tray icon texture. */
 export const TRAY_ICON = 40;
 
-function build(M: Mats, P: Parts, res: ResourceId): void {
+function build(M: Mats, P: Parts, res: StockId): void {
+  if (res === 'salvage') {
+    // A steel clamp holding a curved, faceted fragment of an Aegis shell (pearl-violet), its seam lit teal.
+    const shell = M.solid(0xbcaad8, { metal: 0.5, rough: 0.25, env: 1.2 });
+    P.box(M.solid(0x3a424c, { metal: 0.6, rough: 0.45 }), 0, 0.0, 0, 0.66, 0.1, 0.32, {
+      r: 0.03,
+      ry: -0.3,
+    });
+    P.b.add(shell, new IcosahedronGeometry(0.34, 0), {
+      p: [0, 0.4, 0],
+      s: [1.05, 0.8, 0.45],
+      r: [0.3, 0.5, 0.5],
+    });
+    P.box(M.glow(0x2fe0cc, 4.0), 0.0, 0.42, 0.2, 0.52, 0.05, 0.04, { rz: 0.45, r: 0 });
+    P.blob(M.glow(0x9ff4ea, 3.0), 0.0, 0.42, 0.21, 0.05, 1, 0);
+    for (const x of [-0.27, 0.27])
+      P.box(M.solid(0x2a3038, { metal: 0.6 }), x, 0.08, 0.02, 0.08, 0.26, 0.34, {
+        ry: -0.3,
+        r: 0.01,
+      });
+    return;
+  }
   if (res === 'rations') {
     const pack = M.solid(0x2f9a46, { rough: 0.6, env: 0.4 });
     P.box(pack, 0, 0.06, 0, 0.62, 0.7, 0.24, { r: 0.05, ry: -0.25 });
@@ -102,6 +127,18 @@ export function bakeTrayIcon(
   res: ResourceId,
   scale: number,
 ): HTMLCanvasElement {
+  return bakeStockIcon(f, M, res, TRAY_ICON, scale);
+}
+
+/** A stock icon `px` nominal px square: the tray icon's framing, rendered at that size. */
+export function bakeStockIcon(
+  f: Foundry,
+  M: Mats,
+  res: StockId,
+  px: number,
+  scale: number,
+): HTMLCanvasElement {
+  const k = px / TRAY_ICON;
   const scene = new Scene();
   const P = new Parts();
   build(M, P, res);
@@ -122,9 +159,9 @@ export function bakeTrayIcon(
     f,
     scene,
     { x0: -half, x1: half, y0: 0, y1: TRAY_ICON / U, shear: { x: 0.12, y: 0.22 } },
-    scale,
+    scale * k,
     {
-      ss: 2,
+      ss: k < 0.6 ? 4 : 2,
       shadows: false,
       envIntensity: 0.9,
       bloom: { strength: 0.5, radius: 0.4, threshold: 0.6 },
@@ -132,5 +169,5 @@ export function bakeTrayIcon(
   );
   rig.dispose();
   disposeGeometry(scene);
-  return outlined(img, Math.max(1, 1.1 * scale));
+  return outlined(img, Math.max(1, 1.1 * scale * Math.max(0.6, k)));
 }

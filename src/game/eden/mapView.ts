@@ -198,3 +198,24 @@ export function pickHex(
   }
   return has(h.q, h.r) ? h : null;
 }
+
+/**
+ * Pixel art (P4): zoom limits on whole steps (one step = one device px per art px), at least one step, so that the
+ * zoom-out that fits the map is still reachable at the smallest whole scale.
+ */
+export function snapLimits(l: ZoomLimits, step: number): ZoomLimits {
+  const lo = Math.max(1, Math.floor(l.min / step + 1e-6));
+  const hi = Math.max(lo, Math.floor(l.max / step + 1e-6));
+  return { min: lo * step, max: hi * step };
+}
+
+/** The whole step nearest a zoom, inside snapped limits. */
+export function snapZoom(zoom: number, step: number, l: ZoomLimits): number {
+  const k = Math.round(zoom / step);
+  return Math.min(l.max, Math.max(l.min, k * step));
+}
+
+/** The next whole step up (dir 1) or down (dir -1) from a zoom, inside snapped limits. */
+export function stepZoom(zoom: number, step: number, dir: 1 | -1, l: ZoomLimits): number {
+  return snapZoom(Math.round(zoom / step) * step + dir * step, step, l);
+}

@@ -1,0 +1,143 @@
+/** P4: which drawing makes each key of the Eden art contract (src/game/eden/art.ts: `edenKeys`). DOM-free. */
+import type {
+  FeatureId,
+  ImprovementId,
+  MissionKind,
+  RunOrder,
+  ShuttleUpgradeId,
+  TerrainId,
+} from '../../../shared/colony/types';
+import type {
+  AlertTierGlyph,
+  InterceptOutcome,
+  PodMark,
+  SettlementTier,
+  StorySite,
+} from '../../eden/art';
+import type { PixelBuffer } from '../buffer';
+import {
+  borderEdge,
+  borderFill,
+  contestedDecal,
+  hoverRing,
+  intelDecal,
+  pulseRing,
+  riverArm,
+  roadArm,
+  roadHub,
+  routeArm,
+  salvageSiteDecal,
+  selectRing,
+  targetDecal,
+  zoneEdge,
+  zoneFill,
+} from './decals';
+import {
+  aegisForce,
+  aegisInbound,
+  aegisLaunch,
+  attackWarning,
+  battleBeacon,
+  dropshipCraft,
+  salvagePickup,
+  shuttleCraft,
+  squadMarker,
+  storyBeacon,
+} from './markers';
+import {
+  constructionModel,
+  featureModel,
+  improvementModel,
+  settlementModel,
+  storyModel,
+  wallCore,
+  wallSegment,
+} from './models';
+import { fogTile, terrainTile } from './terrain';
+import {
+  alertTierIcon,
+  interceptCard,
+  lockIcon,
+  podGlyph,
+  runOrderIcon,
+  tableBackdrop,
+  upgradeIcon,
+} from './ui';
+
+/** The pixel art of one contract key, or null for a key this module does not know. */
+export function pieceArt(key: string): PixelBuffer | null {
+  const [, kind, a, b] = key.split('.');
+  const n = Number(a) || 0;
+  switch (kind) {
+    case 'terrain':
+      return a && b !== undefined
+        ? terrainTile(a as TerrainId, b === 'site' ? 'site' : Number(b))
+        : null;
+    case 'fog':
+      return fogTile(n);
+    case 'river':
+      return riverArm(n);
+    case 'road':
+      return a === 'hub' ? roadHub() : roadArm(n);
+    case 'feature':
+      return featureModel(a as FeatureId);
+    case 'improvement':
+      return improvementModel(a as Exclude<ImprovementId, 'road'>);
+    case 'construction':
+      return constructionModel();
+    case 'settlement':
+      return settlementModel(n as SettlementTier);
+    case 'shuttle':
+      return shuttleCraft();
+    case 'select':
+      return selectRing();
+    case 'hover':
+      return hoverRing();
+    case 'border':
+      return a === 'fill' ? borderFill() : borderEdge(n);
+    case 'zone':
+      return a === 'fill' ? zoneFill() : zoneEdge(n);
+    case 'pulse':
+      return pulseRing();
+    case 'squad':
+      return squadMarker();
+    case 'dropship':
+      return dropshipCraft();
+    case 'target':
+      return targetDecal(a as MissionKind);
+    case 'intel':
+      return intelDecal(a === 'full' ? 'full' : 'partial');
+    case 'route':
+      return routeArm(n);
+    case 'beacon':
+      return a === 'story' ? storyBeacon() : battleBeacon();
+    case 'pod':
+      return podGlyph(a as PodMark);
+    case 'wall':
+      return a === 'core' ? wallCore() : wallSegment(n);
+    case 'contested':
+      return contestedDecal(n);
+    case 'attack':
+      return attackWarning();
+    case 'aegis':
+      return a === 'inbound' ? aegisInbound() : a === 'force' ? aegisForce() : aegisLaunch();
+    case 'intercept':
+      return interceptCard(a as InterceptOutcome);
+    case 'order':
+      return runOrderIcon(a as RunOrder);
+    case 'upgrade':
+      return upgradeIcon(a as ShuttleUpgradeId);
+    case 'icon':
+      return lockIcon();
+    case 'alert':
+      return alertTierIcon(n as AlertTierGlyph);
+    case 'story':
+      return storyModel(a as StorySite);
+    case 'salvage':
+      return a === 'site' ? salvageSiteDecal() : salvagePickup();
+    case 'backdrop':
+      return tableBackdrop();
+    default:
+      return null;
+  }
+}

@@ -1,3 +1,5 @@
+import { FORWARD_RECON_AUTO_POINTS } from '../../data/soldiers/balance';
+import { hasAbility as soldierHas } from '../soldiers/ranks';
 import { STORY_BOSS_CHANCE_MAX, STORY_CHANCE_MAX } from '../../data/missions/balance';
 import { siteAtHex, storyGarrison } from '../campaign/sites';
 import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
@@ -6,6 +8,7 @@ import type { Pod } from '../../data/missions/garrison';
 import { hexDistance, parseHexKey } from '../eden/hex';
 import { hexAt, edenIndex } from '../eden/rules';
 import type { ColonyState, Doctrine, IntelLevel, Mission, MissionKind } from '../colony/types';
+import { autoPoints } from '../campaign/trust';
 import { alertTier } from './alert';
 import { missionOdds } from './autoresolve';
 import type { Odds } from './autoresolve';
@@ -15,7 +18,7 @@ import { timeoutResolveAt } from './timeout';
 
 /** The garrison of a target hex for a mission kind (Gather scales with the distance from the nearest base). */
 export function garrisonOf(
-  s: Pick<ColonyState, 'eden' | 'campaign'>,
+  s: Pick<ColonyState, 'eden' | 'campaign' | 'aegis' | 'colonists' | 'minute'>,
   kind: MissionKind,
   hexKey: string,
 ): Pod[] {
@@ -30,7 +33,7 @@ export function garrisonOf(
     const from = bases.length > 0 ? bases : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
     distance = Math.min(...from.map((b) => hexDistance(b, target)));
   }
-  return garrisonPods(kind, h?.feature, distance);
+  return garrisonPods(kind, h?.feature, distance, alertTier(s));
 }
 
 export interface MissionOdds extends Odds {
@@ -42,6 +45,9 @@ export interface MissionOdds extends Odds {
  * The odds of a squad against a target: S from the soldiers' records, G from the garrison, the intel level given,
  * the doctrine and the Alert tier. Used for the launch briefing and for the roll itself.
  */
+const forwardRecon = (r: Parameters<typeof soldierHas>[0]): boolean =>
+  soldierHas(r, 'forward_recon');
+
 export function oddsFor(
   s: ColonyState,
   m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'>,
@@ -63,6 +69,8 @@ export function oddsFor(
     intel,
     doctrine: m.doctrine as Doctrine,
     alertTier: alertTier(s),
+    // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
+    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0),
   });
   return { ...odds, strength, garrison };
 }

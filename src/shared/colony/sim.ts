@@ -5,7 +5,9 @@
  * Step order (bible: colony rules): 1 construction and dig, 2 power, 3 production, 4 upkeep, 5 morale, 6 cryo,
  * 7 Eden (M3b1: settlements, improvements, the shuttle; see shared/eden/sim.ts), 8 missions (M3c: squads, see
  * shared/missions/sim.ts), 9 the Aegis (M3d: the Alert, counterattacks, Contested hexes; see shared/aegis), 10 the
- * vault (M3e: Vigil lances, incidents, wrecks, healing; see shared/vault). Colonists living on Eden are not
+ * vault (M3e: Vigil lances, incidents, wrecks, healing; see shared/vault), 11 the campaign (M3e part 2), 12 research
+ * (M4a: the queue, finished nodes, breakthroughs; see shared/research), 13 soldiers (M4b: crafting, training,
+ * the hull rooms; see shared/soldiers). Colonists living on Eden are not
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -34,6 +36,9 @@ import { edenBedHolders, edenIndex } from '../eden/rules';
 import { stepEden } from '../eden/sim';
 import { stepMissions } from '../missions/sim';
 import { stepCampaign } from '../campaign/step';
+import { moraleBonusMult } from '../research/effects';
+import { stepResearch } from '../research/step';
+import { stepSoldiers } from '../soldiers/step';
 import { stepVault } from '../vault/step';
 import { autoAssignColonists } from './autoassign';
 import { bedCount, buildRuntime, fullRatePerHour, trayResource } from './core';
@@ -41,7 +46,7 @@ import type { RoomRt } from './core';
 import { mergeFinished } from './merge';
 import { powerOfRuntime } from './power';
 import { cloneState, dayOf } from './state';
-import type { ColonyEvent, ColonyState } from './types';
+import type { ColonyEvent, ColonyState, Tier } from './types';
 
 export interface SimResult {
   state: ColonyState;
@@ -71,10 +76,12 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
   const index = edenIndex(s.eden);
 
   let rts: RoomRt[] = buildRuntime(s);
+  let moraleMult = moraleBonusMult(s);
   let beds = bedCount(s.rooms);
   const refresh = (): void => {
     rts = buildRuntime(s);
     beds = bedCount(s.rooms);
+    moraleMult = moraleBonusMult(s);
   };
 
   const striking = s.colonists.map((c) => c.morale < MORALE_STRIKE);
@@ -107,7 +114,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       delete rt.room.construction;
       changed = true;
       if (con.kind === 'upgrade') {
-        rt.room.tier = 2;
+        rt.room.tier = (rt.room.tier + 1) as Tier; // 1 to 2, or (M4a, behind research) 2 to 3
         events.push({ type: 'upgrade_done', minute: now, roomId: rt.room.id });
       } else if (con.kind === 'repair') {
         // A repaired room is whole again; the idle crew (the room's old hands among them) take its places.
@@ -187,7 +194,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       let active = 0;
       for (const w of rt.workers) if (w.morale >= MORALE_STRIKE) active++;
       if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
-        messBonus = Math.max(messBonus, bonus[rt.room.tier - 1] as number);
+        messBonus = Math.max(messBonus, (bonus[rt.room.tier - 1] as number) * moraleMult);
       }
     }
     const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
@@ -269,6 +276,13 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
       refresh();
     }
+
+    // 12. Research (M4a): the queue runs, finished nodes take effect (Hydroponics II and Morale Programs change what
+    // steps 3 and 5 read, so the cached room runtime is rebuilt).
+    if (stepResearch(s, now, events)) refresh();
+
+    // 13. Soldiers (M4b): crafting queues, Training Range XP, the Shuttle Bay's and Cryo Bay's upgrades.
+    stepSoldiers(s, now, events);
   }
 
   // Beyond the offline cap the colony waits.

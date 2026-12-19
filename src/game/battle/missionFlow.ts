@@ -14,7 +14,7 @@ import { DPR, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY } from '../ui/theme';
 import { prepareBattleArt } from './battleArt';
 import type { SavedBattle } from './battleSave';
-import { BATTLE_CLASS, buildMissionMap, holdNight } from './missionBattle';
+import { buildMissionMap, holdNight } from './missionBattle';
 import { prepareMission, type MissionHost } from './missionHandoff';
 import type { MissionBattleStart } from './BattleScene';
 
@@ -64,7 +64,7 @@ export async function startMissionBattle(
   await prepareBattleArt({
     scene,
     map,
-    squadClasses: spec.squad.map((s) => BATTLE_CLASS[s.classId].classId),
+    squadClasses: spec.squad.map((s) => s.classId),
     onProgress: (f) => label.setText(t('ui.battle.preparing_pct', { pct: Math.round(f * 100) })),
   });
 

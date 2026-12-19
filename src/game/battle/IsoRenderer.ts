@@ -29,7 +29,7 @@ import { FONT_DISPLAY, PALETTE } from '../ui/theme';
 import {
   boardBounds,
   depthOf,
-  fitScale,
+  zoomScale,
   gridToScreen,
   pickTile,
   screenToGrid,
@@ -41,6 +41,7 @@ import {
   type Vec2,
 } from './iso';
 import { UnitSprite } from './UnitSprite';
+import { turnBuffs } from './battleFxModel';
 
 /** Height of each tile's top face, in levels (1 level = one full wall). */
 export function tileHeight(type: TileType): number {
@@ -78,6 +79,9 @@ export interface OverlayModel {
   hover: Pos | null;
   /** Tiles that show their cover as shield icons on the edges. */
   coverTiles: Pos[];
+  /** Tiles a tile-aimed ability can be placed on, and the one picked (M4b). */
+  abilityTiles?: Pos[];
+  abilityPicked?: Pos | null;
 }
 
 export const EMPTY_OVERLAY: OverlayModel = {
@@ -101,9 +105,8 @@ export interface PoiMarker {
 }
 
 export type ZoomLevel = 1 | 2 | 3;
-/** Zoom multipliers over the fit-to-board scale are derived per board size (see zoomScale). */
-const ZOOM_TILE_PX: Record<2 | 3, number> = { 2: 74, 3: 100 };
-// Standard: a soldier (~62 world px tall) is ~72 CSS px on screen; Close: ~97 px.
+// Zoom is integer only: pixel art is shown at 1x, 2x or 3x its native size (canvas pixels per art pixel,
+// see zoomScale in iso.ts). On a DPR 2 phone that is a 32, 64 or 96 CSS px tile.
 
 const DEPTH_GROUND = -1000;
 const DEPTH_FOG = -900;
@@ -132,7 +135,7 @@ export class IsoRenderer {
   readonly sprites = new Map<string, UnitSprite>();
   rotation: Rotation = 0;
   dims: GridDims = { w: 10, h: 10 };
-  /** 1 overview (whole board), 2 standard, 3 close. */
+  /** 1 overview (native size), 2 standard, 3 close: whole-number multiples of the 64 x 32 art tile. */
   zoomLevel: ZoomLevel = 1;
   reduceMotion = false;
 
@@ -173,7 +176,8 @@ export class IsoRenderer {
   private area = { x: 0, y: 0, w: 100, h: 100 };
   /** World-pixel point shown at the centre of the board area. */
   private view: Vec2 = { x: 0, y: 0 };
-  private baseScale = 1;
+  /** True when the whole board is on screen at the current zoom (then there is nothing to pan). */
+  wholeBoard = true;
   private pulseTarget: { pos: Pos; z: number; color: number } | null = null;
   private seq = 0;
 
@@ -366,19 +370,20 @@ export class IsoRenderer {
     const tag = provider.blockTag?.(type, x, y) ?? '';
     // 3D sprites depend on the camera rotation and on the tile (its long axis); 2D art on neither.
     const tkey =
-      provider.mode === '3d'
+      provider.blockKey?.(type, x, y, this.rotation) ??
+      (provider.mode === '3d'
         ? `blk3_${type}_${variantFor(x, y)}_${alongOf(x, y) ? 1 : 0}_${tag}_${this.rotation}`
-        : `blk_${type}_${variant}`;
+        : `blk_${type}_${variant}`);
     if (!this.scene.textures.exists(tkey)) {
       const art = provider.block(
         type,
-        provider.mode === '3d' ? variantFor(x, y) : variant,
+        provider.mode === '2d' ? variant : variantFor(x, y),
         x,
         y,
         this.rotation,
         tileHeight(type),
       );
-      putCanvas(this.scene, tkey, art.canvas);
+      this.putTexture(tkey, art.canvas);
       IsoRenderer.blockMeta.set(tkey, {
         ox: art.ox,
         oy: art.oy,
@@ -404,7 +409,13 @@ export class IsoRenderer {
     this.blocks.push({ img, x, y });
   }
 
-  /** One roof sprite per building tile, above the units; faded by `updateRoofs`. 3D art only. */
+  /** A canvas as a texture; pixel art is drawn NEAREST-filtered (native size at an integer zoom). */
+  private putTexture(key: string, canvas: HTMLCanvasElement): void {
+    const tex = putCanvas(this.scene, key, canvas);
+    if (getArt().mode === 'pixel') tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  /** One roof sprite per building tile, above the units; faded by `updateRoofs`. Not in the 2D art. */
   private addRoofs(): void {
     const provider = getArt();
     if (!provider.roof) return;
@@ -418,7 +429,7 @@ export class IsoRenderer {
           let tkey = this.roofTex.get(art.canvas);
           if (!tkey) {
             tkey = `roof3_${this.roofTex.size}_${this.rotation}_${art.canvas.width}`;
-            putCanvas(this.scene, tkey, art.canvas);
+            this.putTexture(tkey, art.canvas);
             this.roofTex.set(art.canvas, tkey);
           }
           const s = art.scale;
@@ -540,7 +551,10 @@ export class IsoRenderer {
       const have = this.groundImgs.get(c.id);
       if (have && have.sig === csig) continue;
       let canvas = art.canvas;
-      if (bits.includes('0')) {
+      const provider = getArt();
+      if (bits.includes('0') && provider.fogChunk)
+        canvas = provider.fogChunk(this.grid.tiles, this.rotation, this.dims, c, this.visible);
+      else if (bits.includes('0')) {
         canvas = makeCanvas(art.canvas.width, art.canvas.height);
         const ctx = ctx2d(canvas);
         ctx.drawImage(art.canvas, 0, 0);
@@ -551,7 +565,7 @@ export class IsoRenderer {
         );
       }
       const gkey = `ground_${++this.seq}`;
-      putCanvas(this.scene, gkey, canvas);
+      this.putTexture(gkey, canvas);
       // Far chunks draw first so a near chunk's raised clutter is never covered by a far one's ground.
       const order = chunkCentre(this.rotation, this.dims, c).y * 1e-4;
       if (have) {
@@ -592,13 +606,14 @@ export class IsoRenderer {
 
   syncUnits(state: BattleState, visible: boolean[][]): void {
     this.addMissingSprites(state);
+    const buffs = turnBuffs(state);
     for (const u of state.units) {
       const s = this.sprites.get(u.id);
       if (!s) continue;
       s.gx = u.pos.x + 0.5;
       s.gy = u.pos.y + 0.5;
       s.gz = standHeight(state.grid.tiles[u.pos.y]?.[u.pos.x] ?? 'open');
-      s.syncFrom(u);
+      s.syncFrom(u, buffs.get(u.id) ?? []);
       // a cloaked boss is hidden beyond the cloak's sight range, and shimmers faintly teal inside it
       const hidden = isConcealed(state, u);
       const seen = (visible[u.pos.y]?.[u.pos.x] ?? false) && !hidden;
@@ -744,18 +759,10 @@ export class IsoRenderer {
     return pts;
   }
 
-  /** Scale for a zoom level: overview fits the board; closer levels show a fixed tile size. */
-  private zoomScale(level: ZoomLevel): number {
-    if (level === 1) return this.baseScale;
-    const px = ZOOM_TILE_PX[level];
-    // Never zoom out past the fit scale (small boards), always at least a visible step above it.
-    return Math.max(this.baseScale * (level === 2 ? 1.15 : 1.9), px / 64);
-  }
-
   setZoom(level: ZoomLevel, focus?: Vec2): void {
     this.zoomLevel = level;
     if (focus) this.view = { ...focus };
-    else if (level === 1) this.resetView();
+    else if (level === 1 && this.wholeBoard) this.resetView();
     this.applyView();
   }
 
@@ -787,19 +794,21 @@ export class IsoRenderer {
 
   applyView(): void {
     const b = this.bounds();
-    this.baseScale = fitScale(b, this.area.w, this.area.h);
-    const s = this.zoomScale(this.zoomLevel);
+    const s = zoomScale(this.zoomLevel, DPR);
+    this.wholeBoard = (b.maxX - b.minX) * s <= this.area.w && (b.maxY - b.minY) * s <= this.area.h;
     // Keep the board on screen: the view centre may not leave the board bounds.
     this.view.x = Phaser.Math.Clamp(this.view.x, b.minX, b.maxX);
     this.view.y = Phaser.Math.Clamp(this.view.y, b.minY, b.maxY);
-    if (this.zoomLevel === 1) {
+    if (this.wholeBoard) {
       this.view = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
     }
     this.groundSet?.want(this.view);
     this.world.setScale(s);
+    // Whole canvas pixels, so every sprite lands on the pixel grid.
+    const snap = (v: number): number => Math.round(v * DPR) / DPR;
     this.world.setPosition(
-      this.area.x + this.area.w / 2 - this.view.x * s,
-      this.area.y + this.area.h / 2 - this.view.y * s,
+      snap(this.area.x + this.area.w / 2 - this.view.x * s),
+      snap(this.area.y + this.area.h / 2 - this.view.y * s),
     );
     this.cull();
   }
@@ -896,6 +905,18 @@ export class IsoRenderer {
     if (dash.size > 0) this.regionOutline(low, either, YELLOW, false);
     if (move.size > 0) this.regionOutline(low, move, BLUE, false);
 
+    if (m.abilityTiles && m.abilityTiles.length > 0) {
+      const set = new Set(m.abilityTiles.map((p) => key(p.x, p.y)));
+      for (const p of m.abilityTiles) this.fillPoly(low, diamondAt(p, 0.06), AMBER, 0.16);
+      this.regionOutline(low, set, AMBER, false);
+    }
+    if (m.abilityPicked) {
+      const d = diamondAt(m.abilityPicked, 0.02);
+      this.fillPoly(g, d, AMBER, 0.3);
+      g.lineStyle(3, AMBER, 1);
+      this.strokePoly(g, d);
+      this.marker(g, d);
+    }
     if (m.path && m.path.length > 0) this.drawPath(g, m.path);
     if (m.dest) {
       const d = diamondAt(m.dest, 0.02);

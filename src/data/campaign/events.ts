@@ -1,4 +1,7 @@
 import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
+import type { Officer } from './trust';
+
+export type { Officer };
 
 /**
  * The twelve Act I events (bible: "Engagement systems": short events with a choice). Each has two or three choices
@@ -6,7 +9,6 @@ import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
  * event is left unanswered for a day, so being away never punishes. Text: `campaign.event.<id>.title`, `.text`,
  * `.choice.<i>` and `.result.<i>`.
  */
-export type Officer = 'wren' | 'okafor' | 'takeda' | 'moreau' | 'hale';
 
 export type EventEffect =
   /** Add (or take) stock; a cost the ship cannot pay makes the choice unavailable. */
@@ -19,7 +21,7 @@ export type EventEffect =
   | { kind: 'colonists'; count: number }
   /** Reveal this many fogged hexes next to the revealed map, nearest the landing first. */
   | { kind: 'reveal'; count: number }
-  /** Trust with Wren or an officer (counters for the later acts). */
+  /** Trust with Wren or an officer, in points of the event data: each moves the meter by `TRUST_PER_EVENT_POINT` (5). */
   | { kind: 'trust'; who: Officer; amount: number }
   | { kind: 'flag'; id: string }
   /** The ship's injured are well at once. */

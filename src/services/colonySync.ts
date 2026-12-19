@@ -5,9 +5,10 @@
  * NOT cheat-proof (dev and offline play only).
  */
 import { COLONY_VERSION } from '../data/colony/balance';
-import { listSlots, processSync } from '../shared/colony';
+import { listSlots, processSync, serializeColony } from '../shared/colony';
 import type {
   ColonyRow,
+  ColonyState,
   DeleteResponse,
   ListResponse,
   StoredRow,
@@ -68,6 +69,8 @@ export class LocalColonySync implements ColonySync {
   constructor(
     private readonly backend: Backend,
     private readonly now: () => number = Date.now,
+    /** Dev only: builds the first colony of an empty slot (the `?story=act2` URL). */
+    private readonly starter?: (seed: number, nowMs: number) => Promise<ColonyState>,
   ) {}
 
   private async read(slot: number): Promise<{
@@ -109,8 +112,12 @@ export class LocalColonySync implements ColonySync {
 
   async request(request: SyncRequest): Promise<SyncResponse> {
     const { data, row: stored } = await this.read(request.slot);
-    const row: ColonyRow | null = stored;
+    let row: ColonyRow | null = stored;
     const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
+    if (row === null && this.starter) {
+      const st = await this.starter(seed, this.now());
+      row = { state: serializeColony(st), minute: st.minute, seq: 0, version: COLONY_VERSION };
+    }
     let result: ReturnType<typeof processSync>;
     try {
       result = processSync(row, request, this.now(), seed);
@@ -129,8 +136,11 @@ export class LocalColonySync implements ColonySync {
   }
 }
 
-export function createColonySync(backend: Backend): ColonySync {
+export function createColonySync(
+  backend: Backend,
+  starter?: (seed: number, nowMs: number) => Promise<ColonyState>,
+): ColonySync {
   return backend instanceof SupabaseBackend
     ? new SupabaseColonySync(backend)
-    : new LocalColonySync(backend);
+    : new LocalColonySync(backend, Date.now, starter);
 }

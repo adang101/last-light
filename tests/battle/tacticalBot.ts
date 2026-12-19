@@ -10,6 +10,7 @@ import {
   calculateDamage,
   computeShot,
   canSeeFrom,
+  isConcealed,
   getAvailableActions,
   getReachableTiles,
 } from '../../src/shared/battle';
@@ -267,6 +268,7 @@ export function nextTacticalAction(state: BattleState): Action | null {
       if (apAfter >= 1) {
         if (canShoot) {
           for (const e of enemies) {
+            if (isConcealed(state, e)) continue;
             const v = shotValue(state, s, e, pos);
             if (v < 0) continue;
             finish(v + 0.4, ex.open, { type: 'shoot', unitId: s.id, targetId: e.id }, SHOT_W);

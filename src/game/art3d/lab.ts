@@ -311,6 +311,8 @@ async function main(): Promise<void> {
   if (params.get('eden')) return (await import('./eden/lab')).edenLab(out, params);
   if (params.get('chibi')) return (await import('../art2d/chibi/lab')).chibiLab(out, params);
   if (params.get('story')) return (await import('../story/lab')).storyLab(out, params);
+  if (params.get('research')) return (await import('../research/lab')).researchLab(out, params);
+  if (params.get('soldiers')) return (await import('../soldiers/lab')).soldiersLab(out, params);
   if (params.get('board')) return board();
   if (params.get('title')) return title();
   if (params.get('props')) return props();

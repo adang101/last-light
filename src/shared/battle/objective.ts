@@ -59,3 +59,8 @@ export function missionVictory(state: BattleState): boolean {
   if (!o.thenExtract) return true;
   return livingEnemies(state).length === 0;
 }
+
+/** Capture node: the console must be hacked by an Engineer (a Hack relay terminal is a plain 1 AP Interact). */
+export function needsHack(state: BattleState): boolean {
+  return state.mission?.type === 'capture_node' && interactPoi(state) !== undefined;
+}

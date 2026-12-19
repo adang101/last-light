@@ -61,7 +61,24 @@ function vaelWorldScale(kind: VaelKind): number {
   return VAEL_TOP[kind] / vaelHeight(kind);
 }
 /** World px to the top of the figure; Kel-Vas towers over a warden (about 1.6 tiles to the crown). */
-const VAEL_TOP: Record<VaelKind, number> = { warden: 47, mote: 23, skitter: 20, kel_vas: 60 };
+const VAEL_TOP: Record<VaelKind, number> = {
+  warden: 47,
+  mote: 23,
+  skitter: 20,
+  kel_vas: 60,
+  // M4b: a Lancer stands a little under a Sentinel, a Stalker hunches low, a Bulwark is broad and tall, a Breaker
+  // nearly fills the frame, a Skiff hovers about a tile and a half up, the Castellan towers like Kel-Vas.
+  sentry: 45,
+  stalker: 37,
+  stalker_cloak: 37,
+  colossus: 50,
+  colossus_enraged: 50,
+  walker: 60,
+  walker_crippled: 60,
+  skiff: 50,
+  hierarch: 56,
+  turret: 19,
+};
 
 /**
  * Draws one atlas frame with its top-left at (ox, oy) in output pixels; `s` is output pixels per world px.

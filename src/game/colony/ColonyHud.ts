@@ -5,12 +5,15 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
+import { getReduceMotion } from '../settings';
 import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
+import { ensurePixelTexture } from '../pixel/icons/textures';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
 import { AEGIS_INK, edenKeys } from '../eden/art';
+import { STOCK_ICON } from './art';
 import { resourceName } from './colonyText';
 import type { Row, TopBarModel } from './colonyText';
 
@@ -19,6 +22,8 @@ const GAP = 4;
 /** The Alert chip's tier glyph (Eden art, 48 px nominal) and the words' inset beside it. */
 const ALERT_GLYPH = 26;
 const ALERT_INSET = ALERT_GLYPH + 8;
+/** The salvage chip carries its stock icon (28 px nominal) at the left. */
+const SALVAGE_INSET = STOCK_ICON.bar + 8;
 const PAD = 6;
 export const CHIP_H = 40;
 export const TAB_H = 56;
@@ -55,17 +60,24 @@ interface Chip {
   y: number;
 }
 
-const CHIP_DEFS: { id: string; w: number }[] = [
+/**
+ * The chips with their width, and the narrower one used on a phone (`cw`, below COMPACT_BELOW): with the salvage chip
+ * the second row would not fit in 390 px, so cryo, salvage, power, colonists and alert shrink (salvage shows only
+ * its amount, colonists a short label) and the bar stays two rows.
+ */
+const CHIP_DEFS: { id: string; w: number; cw?: number }[] = [
   { id: 'rations', w: 94 },
   { id: 'alloys', w: 94 },
   { id: 'data', w: 94 },
-  { id: 'cryo', w: 76 },
-  { id: 'power', w: 84 },
-  { id: 'pop', w: 104 },
-  { id: 'alert', w: 98 },
+  { id: 'cryo', w: 76, cw: 70 },
+  { id: 'salvage', w: 112, cw: 70 },
+  { id: 'power', w: 84, cw: 72 },
+  { id: 'pop', w: 104, cw: 70 },
+  { id: 'alert', w: 98, cw: 80 },
   { id: 'hungry', w: 98 },
   { id: 'sync', w: 84 },
 ];
+const COMPACT_BELOW = 420;
 
 export class TopBar {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
@@ -78,6 +90,9 @@ export class TopBar {
   private alertHit?: Phaser.GameObjects.Rectangle;
   private alertGlyph?: Phaser.GameObjects.Image;
   private alertTier = 0;
+  private salvageIcon?: Phaser.GameObjects.Image;
+  private compact = false;
+  private model?: TopBarModel;
   height = 0;
 
   constructor(
@@ -112,7 +127,7 @@ export class TopBar {
         label,
         value,
         shown: true,
-        inset: def.id === 'alert' ? ALERT_INSET : 6,
+        inset: def.id === 'alert' ? ALERT_INSET : def.id === 'salvage' ? SALVAGE_INSET : 6,
         x: 0,
         y: 0,
       });
@@ -126,6 +141,14 @@ export class TopBar {
         popHit.on('pointerup', () => this.onPop());
         this.popHit = popHit;
         this.objects.push(popHit);
+      }
+      if (def.id === 'salvage') {
+        this.salvageIcon = scene.add
+          .image(0, 0, '__MISSING')
+          .setDepth(HUD_DEPTH + 3)
+          .setDisplaySize(STOCK_ICON.bar, STOCK_ICON.bar)
+          .setVisible(false);
+        this.objects.push(this.salvageIcon);
       }
       if (def.id === 'alert') {
         const hit = scene.add
@@ -165,9 +188,18 @@ export class TopBar {
   }
 
   update(m: TopBarModel): void {
+    this.model = m;
     for (const s of m.stock) {
       this.set(s.id, resourceName(s.id), t('ui.colony.stock', { amount: s.amount, cap: s.cap }));
     }
+    const sv = m.salvage;
+    this.set(
+      'salvage',
+      t('ui.colony.salvage_short'),
+      this.compact ? String(sv.amount) : t('ui.colony.stock', { amount: sv.amount, cap: sv.cap }),
+    );
+    this.chip('salvage').shown = sv.shown;
+    this.syncSalvageIcon(sv.iconKey);
     this.set(
       'power',
       t(m.power.short ? 'ui.colony.power_short' : 'ui.colony.power'),
@@ -176,7 +208,7 @@ export class TopBar {
     );
     this.set(
       'pop',
-      t('ui.colony.pop'),
+      t(this.compact ? 'ui.colony.pop_short' : 'ui.colony.pop'),
       t('ui.colony.pop_value', { count: m.colonists, beds: m.beds }),
     );
     if (m.alert) {
@@ -191,6 +223,21 @@ export class TopBar {
     this.set('hungry', t('ui.colony.hungry'), t('ui.colony.hungry_value'), true);
     this.chip('hungry').shown = m.hungry;
     this.chip('pop').box.setVariant('button');
+  }
+
+  /** The salvage chip's icon, once the colony art has loaded. */
+  private syncSalvageIcon(key: string): void {
+    const g = this.salvageIcon;
+    const c = this.chip('salvage');
+    if (!g) return;
+    if (!this.scene.textures.exists(key)) {
+      g.setVisible(false);
+      return;
+    }
+    if (g.texture !== this.scene.textures.get(key)) {
+      g.setTexture(key).setDisplaySize(STOCK_ICON.bar, STOCK_ICON.bar);
+    }
+    g.setVisible(c.shown);
   }
 
   /** Show the tier glyph once its texture has loaded (Eden art streams in after the colony opens). */
@@ -235,14 +282,15 @@ export class TopBar {
   pulse(id: string): void {
     const c = this.chips.find((k) => k.id === id);
     if (!c || !c.shown) return;
+    const calm = getReduceMotion();
     const glow = this.scene.add
       .rectangle(c.x + c.w / 2, c.y + CHIP_H / 2, c.w, CHIP_H, COLORS.amber, 0.55)
       .setDepth(HUD_DEPTH + 4);
     this.scene.tweens.add({
       targets: glow,
       alpha: 0,
-      scaleX: 1.18,
-      scaleY: 1.35,
+      scaleX: calm ? 1 : 1.18,
+      scaleY: calm ? 1 : 1.35,
       duration: 360,
       ease: 'Sine.easeOut',
       onComplete: () => glow.destroy(),
@@ -255,6 +303,11 @@ export class TopBar {
     let x = PAD;
     let y = PAD;
     const rowH = CHIP_H;
+    const compact = w < COMPACT_BELOW;
+    if (compact !== this.compact) {
+      this.compact = compact;
+      if (this.model) this.update(this.model);
+    }
     this.backBox.setSize(backW, rowH).setPosition(-backW / 2, -rowH / 2);
     this.backLabel.setPosition(0, 0);
     const hit = this.back.getData('hit') as Phaser.GameObjects.Rectangle;
@@ -267,6 +320,8 @@ export class TopBar {
       c.label.setVisible(c.shown);
       c.value.setVisible(c.shown);
       if (!c.shown) continue;
+      const def = CHIP_DEFS.find((d) => d.id === c.id);
+      c.w = compact ? (def?.cw ?? c.w) : (def?.w ?? c.w);
       if (x + c.w > w - PAD) {
         x = PAD;
         y += rowH + GAP;
@@ -280,6 +335,9 @@ export class TopBar {
         this.popHit.setPosition(x, y).setSize(c.w, MIN_TAP);
         this.popHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
       }
+      if (c.id === 'salvage') {
+        this.salvageIcon?.setPosition(x + 4 + STOCK_ICON.bar / 2, y + rowH / 2).setVisible(true);
+      }
       if (c.id === 'alert' && this.alertHit) {
         this.alertHit.setPosition(x, y).setSize(c.w, MIN_TAP);
         this.alertHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
@@ -288,6 +346,7 @@ export class TopBar {
       x += c.w + GAP;
     }
     this.syncGlyph();
+    if (!this.chip('salvage').shown) this.salvageIcon?.setVisible(false);
     this.height = y + rowH + PAD;
     this.bg.setSize(w, this.height).setPosition(0, 0);
     return this.height;
@@ -299,7 +358,7 @@ export const TABS = ['colony', 'map', 'squads', 'research', 'ship'] as const;
 export type TabId = (typeof TABS)[number];
 
 /** Tabs that open a view today; the rest still say "Coming later". */
-export const OPEN_TABS: readonly TabId[] = ['colony', 'map', 'squads'];
+export const OPEN_TABS: readonly TabId[] = ['colony', 'map', 'squads', 'research'];
 
 export class TabBar {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
@@ -577,7 +636,8 @@ export class DetailPanel {
     key: string,
     locked: boolean,
   ): [Phaser.GameObjects.Image, Phaser.GameObjects.Image | null] | null {
-    if (!this.scene.textures.exists(key)) return null;
+    // soldiers' pixel busts are made on demand (one per soldier)
+    if (!ensurePixelTexture(this.scene, key, PORTRAIT_W, DPR)) return null;
     while (this.arts.length <= i) {
       this.arts.push(
         this.scene.add

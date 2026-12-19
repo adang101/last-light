@@ -5,6 +5,7 @@
  * the inset strips show the hull frame's bulkhead with half a pressure door each.
  */
 import { CylinderGeometry, ExtrudeGeometry, Shape, type Material } from 'three';
+import type { Tier } from '../../../shared/colony/types';
 import { BAY_INSET, CELL_H, CELL_W, ROOM_PAD_TOP } from '../../colony/art';
 import { Mats } from './mats';
 import { Parts } from './parts';
@@ -41,7 +42,7 @@ export interface Ctx {
   W: number;
   /** Cells wide. */
   n: number;
-  tier: 1 | 2;
+  tier: Tier;
   /** The family colour of the light strip. */
   acc: number;
   /** The room's main light colour. */
@@ -89,7 +90,7 @@ export function makeCtx(
   P: Parts,
   M: Mats,
   n: number,
-  tier: 1 | 2,
+  tier: Tier,
   acc: number,
   lamp: number,
   rnd: () => number,
@@ -324,7 +325,7 @@ export function shell(c: Ctx, back: Material | null = null): void {
   floorMarks(c);
   if (c.heavy) armourExterior(c);
   // Tier 2: bolted armour plates over the posts, extra lamps and a second strip lower on the posts.
-  if (tier === 2) {
+  if (tier >= 2) {
     const arm = steel(M, C.oliveDark, 1.2, { rough: 0.6, metal: 0.5 });
     for (const lx of [bx0 - 0.0, bx1 - POST]) {
       P.span(arm, lx + 0.01, lx + POST - 0.01, 2.6, 3.05, 0.12, 0.2, 0.01);
@@ -336,7 +337,85 @@ export function shell(c: Ctx, back: Material | null = null): void {
       P.tube(M.solid(C.gunLight, { metal: 0.6 }), x, F + 0.25, -D + 0.15, 0.03, 0.03, 6);
     P.span(M.glow(acc, 0.7), ix0 + 0.1, ix1 - 0.1, F + 0.58, F + 0.61, -D + 0.1, -D + 0.12, 0.002);
   }
+  if (tier >= 3) refitShell(c);
   void n;
+}
+
+// --- tier 3: the Precursor refit (M4a) -----------------------------------------------------------------------
+/**
+ * Tier 3 is bought with Precursor salvage, so every tier 3 room shows salvaged Aegis alloy worked into the human
+ * module: smooth pearl plates with a faint teal seam (the one place a room carries the Aegis's colours, kept
+ * thin and dim), plus three pale tier pips on each post's armour plate so the tier reads without colour.
+ */
+export const PEARL = 0xc9bfd8;
+export const SEAM = 0x2fe0cc;
+
+/** Pearlescent salvaged alloy: pale violet-silver, smooth and a little reflective. */
+export const pearl = (M: Mats) => M.solid(PEARL, { metal: 0.45, rough: 0.22, env: 1.0 });
+/** The thin teal light of an Aegis seam. */
+export const seam = (M: Mats, i = 1.4) => M.glow(SEAM, i);
+
+/** A salvaged pearl plate on the back wall with a teal seam along it (x0..x1, y0..y1). */
+export function pearlPlate(c: Ctx, x0: number, x1: number, y0: number, y1: number, z = -D): void {
+  const { P, M } = c;
+  P.span(pearl(M), x0, x1, y0, y1, z, z + 0.05, 0.03);
+  P.span(
+    seam(M, 1.2),
+    x0 + 0.08,
+    x1 - 0.08,
+    (y0 + y1) / 2 - 0.012,
+    (y0 + y1) / 2 + 0.012,
+    z + 0.05,
+    z + 0.06,
+    0,
+  );
+}
+
+/** A pearl shard: a curved, smooth fragment of an Aegis shell (a squashed blob) with a seam across it. */
+export function shard(c: Ctx, x: number, y: number, z: number, r: number, seed = 0): void {
+  const { P, M } = c;
+  P.blob(pearl(M), x, y, z, r, 0.55, 1, seed);
+  P.box(seam(M, 1.8), x, y + r * 0.1, z + r * 0.5, r * 1.6, 0.02, 0.02, {
+    rz: 0.35 + seed * 0.2,
+    r: 0,
+  });
+}
+
+function refitShell(c: Ctx): void {
+  const { P, M, W } = c;
+  const bx0 = INSET;
+  const bx1 = W - INSET;
+  const ix0 = bx0 + POST;
+  const ix1 = bx1 - POST;
+  // Pearl inlay down each post with its seam, under the tier 2 armour plate.
+  for (const lx of [bx0, bx1 - POST]) {
+    P.span(
+      M.solid(0x8a8399, { metal: 0.5, rough: 0.3 }),
+      lx + 0.1,
+      lx + POST - 0.1,
+      0.6,
+      2.5,
+      0.15,
+      0.17,
+      0.01,
+    );
+    P.span(seam(M, 0.55), lx + POST / 2 - 0.01, lx + POST / 2 + 0.01, 0.9, 2.2, 0.17, 0.18, 0);
+    // Three tier pips on the armour plate.
+    for (let k = 0; k < 3; k++)
+      P.span(
+        M.solid(0xe8e2c8, { rough: 0.6 }),
+        lx + 0.07,
+        lx + POST - 0.07,
+        2.66 + k * 0.11,
+        2.71 + k * 0.11,
+        0.2,
+        0.215,
+        0.004,
+      );
+  }
+  // A seam under the light strip and a pearl cornice along the top of the back wall.
+  P.span(seam(M, 0.9), ix0 + 0.1, ix1 - 0.1, CEIL - 0.24, CEIL - 0.22, -D + 0.02, -D + 0.04, 0);
+  P.span(pearl(M), ix0, ix1, CEIL - 0.08, CEIL, -D, -D + 0.12, 0.01);
 }
 
 /** A caged industrial lamp on the wall (or ceiling): housing, glowing disc and a wire cage. */

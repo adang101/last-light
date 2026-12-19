@@ -12,6 +12,7 @@ import {
   MANUAL_WAIT_MINUTES,
   MIN_BATTLE_MINUTES,
 } from '../../data/missions/balance';
+import { hasAbility } from '../soldiers/ranks';
 import { Rng } from '../rng';
 import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
 import { rollMission } from './autoresolve';
@@ -65,6 +66,16 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
     if (m.status === 'outbound') {
       if (now < m.arriveAt) continue;
       m.intel = intelOf(s, m.hex, now);
+      // A Pathfinder's Forward Recon: the squad reads the ground on landing (no intel becomes partial).
+      if (
+        m.intel === 'none' &&
+        m.soldierIds.some((id) => {
+          const r = s.colonists.find((c) => c.id === id)?.soldier;
+          return r !== undefined && hasAbility(r, 'forward_recon');
+        })
+      ) {
+        m.intel = 'partial';
+      }
       if (m.mode === 'manual') {
         m.status = 'awaiting_battle';
         m.contactAt = now;

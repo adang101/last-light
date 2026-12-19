@@ -1,6 +1,7 @@
 /** Hit chance and damage math. Pure functions; randomness is injected by the engine. */
 import {
   COVER_FULL,
+  DEADEYE_DAMAGE_MULT,
   COVER_HALF,
   CRIT_MULTIPLIER,
   ENERGY_HEALTH_MULT,
@@ -25,6 +26,7 @@ import {
 import { distance, getCoverAgainst, hasLineOfSight, tileAt, withinVision } from './grid';
 import type { DamageType } from '../types';
 import { getUnit } from './units';
+import { attackModifiers, canTarget, defenseBonus, inDome } from './modifiers';
 import type { BattleState, BattleUnit, Modifier, Pos, ShotPreview } from './types';
 
 /** Round half up. */
@@ -80,7 +82,8 @@ export function computeShot(
   const breakdown: Modifier[] = [{ key: 'battle.mod.aim', value: attacker.aim }];
   const rangeMod = rangeModifier(attacker.weapon.range, dist);
   if (rangeMod !== 0) breakdown.push({ key: 'battle.mod.range', value: rangeMod });
-  if (target.defense !== 0) breakdown.push({ key: 'battle.mod.defense', value: -target.defense });
+  const defense = target.defense + defenseBonus(state, target);
+  if (defense !== 0) breakdown.push({ key: 'battle.mod.defense', value: -defense });
   if (cover.level !== 'none') {
     const base = cover.level === 'full' ? COVER_FULL : COVER_HALF;
     const value = hunkered ? base * HUNKER_COVER_MULTIPLIER : base;
@@ -90,21 +93,29 @@ export function computeShot(
   if (highGround) breakdown.push({ key: 'battle.mod.high_ground', value: HIGH_GROUND_BONUS });
   if (attacker.grit) breakdown.push({ key: 'battle.mod.grit', value: GRIT_BONUS });
   if (overwatch) breakdown.push({ key: 'battle.mod.overwatch', value: OVERWATCH_AIM_PENALTY });
-  const rawHit = breakdown.reduce((s, m) => s + m.value, 0);
+  const mods = attackModifiers(state, attacker, target, attackerPos, flanked);
+  breakdown.push(...mods.aim);
+  let rawHit = breakdown.reduce((s, m) => s + m.value, 0);
+  const domed = target.team === 'player' && inDome(state, target);
+  if (domed) {
+    breakdown.push({ key: 'battle.mod.dome', value: -rawHit });
+    rawHit = 0;
+  }
 
   const critBreakdown: Modifier[] = [{ key: 'battle.mod.crit_base', value: attacker.crit }];
   if (flanked) critBreakdown.push({ key: 'battle.mod.flanked', value: FLANK_CRIT_BONUS });
+  critBreakdown.push(...mods.crit);
   let rawCrit = critBreakdown.reduce((s, m) => s + m.value, 0);
   if (overwatch) {
     critBreakdown.push({ key: 'battle.mod.overwatch_no_crit', value: -rawCrit });
     rawCrit = 0;
   }
-  const hit = clamp(rawHit, HIT_MIN, HIT_MAX);
+  const hit = domed ? 0 : clamp(rawHit, HIT_MIN, HIT_MAX);
 
   return {
     hit,
-    graze: Math.min(GRAZE_BAND, 100 - hit),
-    crit: clamp(rawCrit, 0, 100),
+    graze: domed ? 0 : Math.min(GRAZE_BAND, 100 - hit),
+    crit: domed ? 0 : clamp(rawCrit, 0, 100),
     rawHit,
     breakdown,
     critBreakdown,
@@ -113,9 +124,15 @@ export function computeShot(
     flanked,
     highGround,
     distance: dist,
-    visible: canSeeFrom(state, attackerPos, target.pos),
-    damageMin: attacker.weapon.damage[0],
-    damageMax: attacker.weapon.damage[1],
+    visible:
+      canTarget(state, attacker, target, attackerPos) &&
+      (attacker.weapon.range !== 'melee' || dist <= 1),
+    damageMin: roundHalfUp(
+      attacker.weapon.damage[0] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1),
+    ),
+    damageMax: roundHalfUp(
+      attacker.weapon.damage[1] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1),
+    ),
   };
 }
 

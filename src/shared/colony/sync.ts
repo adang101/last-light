@@ -7,6 +7,7 @@ import { COLONY_VERSION } from '../../data/colony/balance';
 import { CLASSES } from '../../data/classes';
 import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
+import { HULL_ROOMS, PRESET_SLOTS } from '../../data/soldiers/balance';
 import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../data/eden/shuttle';
 import { MAX_RESPONDERS } from '../../data/vault/balance';
 import { markSeen } from '../aegis/online';
@@ -63,6 +64,18 @@ export class SyncError extends Error {
 }
 
 const ACTION_TYPES = new Set([
+  'queueResearch',
+  'unqueueResearch',
+  'pickAbility',
+  'respec',
+  'trainSoldier',
+  'setPreset',
+  'craft',
+  'cancelCraft',
+  'equip',
+  'unequip',
+  'convertSalvage',
+  'upgradeHull',
   'build',
   'upgrade',
   'move',
@@ -99,6 +112,8 @@ const ACTION_TYPES = new Set([
   'startHold',
   'holdSacrifice',
 ]);
+
+const SLOT_NAMES: readonly string[] = ['weapon', 'armor', 'gadget', 'utility', 'attachment'];
 
 /** Most colonist ids one sendDown or recall may carry (a settlement holds 30; the ship starts with 20). */
 const MAX_IDS = 100;
@@ -177,8 +192,49 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return isStringList(a.colonistIds) && isString(a.settlementId);
     case 'recall':
       return isStringList(a.colonistIds);
+    case 'queueResearch':
+    case 'unqueueResearch':
+      return isString(a.nodeId);
     case 'cancelShuttle':
       return isString(a.colonistId);
+    case 'pickAbility':
+      return (
+        isString(a.colonistId) &&
+        (a.slot === 'private' || a.slot === 'branch' || a.slot === 'command') &&
+        isString(a.id)
+      );
+    case 'respec':
+      return isString(a.colonistId);
+    case 'trainSoldier':
+      return isString(a.colonistId) && typeof a.training === 'boolean';
+    case 'setPreset':
+      return (
+        isInt(a.slot, 0, PRESET_SLOTS - 1) &&
+        Array.isArray(a.soldierIds) &&
+        a.soldierIds.length <= MAX_SQUAD &&
+        a.soldierIds.every(isString)
+      );
+    case 'craft':
+      return isString(a.item) && isInt(a.mark, 1, 3);
+    case 'cancelCraft':
+      return isString(a.jobId);
+    case 'equip':
+      return (
+        isString(a.colonistId) &&
+        SLOT_NAMES.includes(a.slot as string) &&
+        isString(a.item) &&
+        (a.mark === undefined || isInt(a.mark, 1, 3))
+      );
+    case 'unequip':
+      return (
+        isString(a.colonistId) &&
+        SLOT_NAMES.includes(a.slot as string) &&
+        (a.item === undefined || isString(a.item))
+      );
+    case 'convertSalvage':
+      return isInt(a.amount, 1, 100_000);
+    case 'upgradeHull':
+      return (HULL_ROOMS as readonly unknown[]).includes(a.room);
     case 'station':
       return isString(a.settlementId) && isStringList(a.soldierIds);
     case 'relieve':

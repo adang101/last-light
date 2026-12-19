@@ -16,12 +16,24 @@ import { endingSeen } from '../story/storyMemory';
 import { BACKEND_KEY } from './BootScene';
 import { getArt } from '../art/provider';
 import { renderTitleArt } from '../art/titleArt';
+import { PixelBuffer } from '../pixel/buffer';
+import { toCanvas } from '../pixel/canvas';
+import { TITLE_DEPTH, titleArtScale, titleLayers, type TitleLayerName } from '../pixel/title';
 import { renderSky } from '../art/envArt';
 import { coverFit } from '../ui/backdrop';
 import { Ambience } from '../battle/Ambience';
 import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+
+/** Art px the parallax layers may slide (the nearest layer; farther ones less). */
+const PARALLAX_PX = 3;
+
+/** The title's key art is pixel art (P5) unless the URL asks for the legacy 3D (`?art=3d`) or 2D (`?art=2d`) one. */
+function pixelTitleWanted(): boolean {
+  const art = new URLSearchParams(location.search).get('art');
+  return art !== '3d' && art !== '2d';
+}
 
 /** Title screen: game name, Start, and the runtime language switcher. */
 export class TitleScene extends Phaser.Scene {
@@ -42,6 +54,14 @@ export class TitleScene extends Phaser.Scene {
   private artSize = { w: 0, h: 0 };
   private ambience!: Ambience;
   private scrim!: Phaser.GameObjects.Graphics;
+  /** P5 pixel key art: its layers (with a parallax margin), art px size and the current parallax shift. */
+  private pixelArt: {
+    layers: Map<TitleLayerName, PixelBuffer>;
+    scale: number;
+    w: number;
+    h: number;
+    shift: number;
+  } | null = null;
 
   constructor() {
     super('Title');
@@ -173,6 +193,16 @@ export class TitleScene extends Phaser.Scene {
     }
 
     this.scale.on('resize', this.layout, this);
+    // P5 parallax: the key art's layers slide a few art px against each other as the pointer moves
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!this.pixelArt || getReduceMotion()) return;
+      const { w } = viewSize(this);
+      const shift = Math.round(((p.x / Math.max(1, w)) * 2 - 1) * -PARALLAX_PX);
+      if (shift !== this.pixelArt.shift) {
+        this.pixelArt.shift = shift;
+        this.drawPixelArt();
+      }
+    });
     this.events.on(Phaser.Scenes.Events.UPDATE, () => this.ambience.update(this.time.now));
     const unsubscribe = onLocaleChange(() => {
       this.renderText();
@@ -233,8 +263,9 @@ export class TitleScene extends Phaser.Scene {
           ? (this.textures.get(key).getSourceImage() as HTMLCanvasElement)
           : null;
       };
-      const key = getArt().title?.() ?? null;
-      if (key) {
+      const key = pixelTitleWanted() ? null : (getArt().title?.() ?? null);
+      if (pixelTitleWanted()) this.makePixelArt(w, h);
+      else if (key) {
         // Key art renders on a transparent background: composite it over the plain dusk sky.
         const dpr = backdropDpr();
         const out = renderSky(w, h, dpr, 'dusk');
@@ -251,7 +282,7 @@ export class TitleScene extends Phaser.Scene {
     this.picker?.refresh();
     const portrait = h > w;
     const unit = Math.min(w, h);
-    const hasArt = !!getArt().title?.();
+    const hasArt = pixelTitleWanted() || !!getArt().title?.();
     // With 3D key art the UI lives in a panel (left on landscape, upper on portrait); the squad owns the rest.
     const panelW = hasArt && !portrait ? Phaser.Math.Clamp(w * 0.4, 340, 640) : w;
     const cx = hasArt && !portrait ? panelW / 2 + Math.max(16, w * 0.02) : w / 2;
@@ -301,6 +332,38 @@ export class TitleScene extends Phaser.Scene {
     this.footer.setPosition(cx, h - 12 - this.footer.height / 2);
     if (hasArt && portrait) this.footer.setVisible(false);
     else this.footer.setVisible(true);
+  }
+
+  /** P5: paint the pixel key art's layers for this viewport (whole device px per art px), then show it. */
+  private makePixelArt(w: number, h: number): void {
+    const dpr = backdropDpr();
+    const scale = titleArtScale(w * dpr, h * dpr);
+    const aw = Math.ceil((w * dpr) / scale);
+    const ah = Math.ceil((h * dpr) / scale);
+    this.pixelArt = {
+      layers: titleLayers(aw + 2 * PARALLAX_PX, ah),
+      scale,
+      w: aw,
+      h: ah,
+      shift: this.pixelArt?.shift ?? 0,
+    };
+    this.drawPixelArt();
+  }
+
+  private drawPixelArt(): void {
+    const a = this.pixelArt;
+    if (!a) return;
+    const flat = new PixelBuffer(a.w, a.h);
+    for (const [name, layer] of a.layers)
+      flat.blit(layer, -PARALLAX_PX + Math.round(a.shift * TITLE_DEPTH[name]), 0);
+    const big = toCanvas(flat, a.scale);
+    const { w, h } = viewSize(this);
+    const dpr = backdropDpr();
+    const out = document.createElement('canvas');
+    out.width = Math.round(w * dpr);
+    out.height = Math.round(h * dpr);
+    out.getContext('2d')?.drawImage(big, 0, 0);
+    setBackdropCanvas(out);
   }
 
   /** Left (landscape) or top (portrait) soft, plain dark gradient behind the UI. */

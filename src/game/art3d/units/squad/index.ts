@@ -27,6 +27,8 @@ export const SQUAD_CLASS: Record<string, SquadClass> = {
   scout: 'marksman',
   heavy: 'heavy',
   medic: 'medic',
+  // 3D toy stand-in only (labs): the turret's battle art is the 2D kit's.
+  turret: 'heavy',
 };
 
 export function makeSquadUnit(kind: ArtKind): SquadUnit {

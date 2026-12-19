@@ -107,15 +107,15 @@ export const LANCE_PER_TIER_PERCENT = 5;
 export const INJURY_BASE_MINUTES = 120;
 
 /** Medbay: patients treated at once per cell, and the healing speed bonus, by tier. */
-export const MEDBAY_CAPACITY_PER_CELL: readonly [number, number] = [1, 2];
-export const MEDBAY_SPEED_BONUS: readonly [number, number] = [0.25, 0.5];
+export const MEDBAY_CAPACITY_PER_CELL: readonly [number, number, number] = [1, 2, 3];
+export const MEDBAY_SPEED_BONUS: readonly [number, number, number] = [0.25, 0.5, 0.75];
 
 /** Shield Array: charges held per room by tier, and the staffed minutes for one to return. */
-export const SHIELD_CHARGES: readonly [number, number] = [1, 2];
+export const SHIELD_CHARGES: readonly [number, number, number] = [1, 2, 3];
 export const SHIELD_RECHARGE_MINUTES = 4 * 60;
 
 /** Sensor Suite: warning before a lance lands, by tier, in minutes. */
-export const SENSOR_WARNING_MINUTES: readonly [number, number] = [10, 20];
+export const SENSOR_WARNING_MINUTES: readonly [number, number, number] = [10, 20, 30];
 
 /**
  * The prologue's three strikes (bible: "Prologue: The Last Burn"): each room takes the lance's damage and a big

@@ -15,7 +15,15 @@ import type {
   Settlement,
 } from '../../shared/colony';
 import { hexKey } from '../../shared/eden/hex';
-import { crewOf, edenIndex, hexYield, isCentre, isEdgeOf, ownerOf } from '../../shared/eden/rules';
+import {
+  crewOf,
+  edenIndex,
+  hexYield,
+  improveTerms,
+  isCentre,
+  isEdgeOf,
+  ownerOf,
+} from '../../shared/eden/rules';
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
@@ -109,12 +117,13 @@ export function buildOptions(state: ColonyState, key: string, minute: number): B
       hex: key,
       improvement: id,
     };
+    const terms = improveTerms(state, key, def);
     return {
       id,
       nameKey: def.nameKey,
       descKey: def.descKey,
-      cost: def.cost,
-      minutes: def.minutes,
+      cost: terms.cost,
+      minutes: terms.minutes,
       action,
       ...availability(state, action, minute),
     };
@@ -182,7 +191,8 @@ function hexRows(
   if (job) {
     const def = getImprovementDef(job.job.improvement);
     rows.push({ kind: 'head', text: t('ui.eden.hex.building', { improvement: t(def.nameKey) }) });
-    const done = Math.min(1, Math.max(0, 1 - job.job.remaining / def.minutes));
+    const total = improveTerms(state, key, def).minutes;
+    const done = Math.min(1, Math.max(0, 1 - job.job.remaining / total));
     rows.push({ kind: 'bar', text: '', frac: done });
     rows.push({
       kind: 'text',

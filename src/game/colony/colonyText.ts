@@ -2,6 +2,7 @@
  * What the colony view says: the detail rows of a room and of a colonist, the top bar numbers and the event
  * lines. Pure functions of the colony state and the string table, so they are tested without Phaser.
  */
+import { getGear } from '../../data/gear/items';
 import { TRAY_HOURS } from '../../data/colony/balance';
 import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import {
@@ -28,16 +29,25 @@ import {
 } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import { isWrecked } from '../../shared/vault/rooms';
+import { repairMinutes } from '../../shared/vault/actions';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
 import { alertChipModel } from '../aegis/alertText';
 import type { AlertChipModel } from '../aegis/alertText';
+import { colonyKeys } from './art';
 import { placeLabel, settlementNameAt } from './placeText';
 import { spanText } from '../squads/squadText';
 import { settlementName } from './reportText';
 import { storyVars } from './storyText';
-import type { Colonist, ColonyEvent, ColonyState, ResourceId, Room } from '../../shared/colony';
-import { BUILD_MINUTES_BY_CELLS, UPGRADE_MINUTES } from '../../data/colony/balance';
+import type {
+  Colonist,
+  ColonyEvent,
+  ColonyState,
+  ResourceId,
+  Room,
+  StockId,
+} from '../../shared/colony';
+import { BUILD_MINUTES_BY_CELLS, TIER3_MINUTES, UPGRADE_MINUTES } from '../../data/colony/balance';
 import { REPAIR_MINUTES } from '../../data/vault/balance';
 
 export type RowKind = 'title' | 'sub' | 'head' | 'text' | 'dim' | 'kv' | 'bar' | 'warn' | 'card';
@@ -67,23 +77,25 @@ export interface Row {
 
 export const fullName = (c: Colonist): string => colonistName(c, t);
 export const roomName = (room: Pick<Room, 'type'>): string => t(getRoomDef(room.type).nameKey);
-export const resourceName = (id: ResourceId): string => t(`resource.${id}.name`);
+export const resourceName = (id: StockId): string => t(`resource.${id}.name`);
 
 /** Whole-number display of a stock value. */
 export const whole = (n: number): number => Math.floor(n + 1e-9);
 
 /** Minutes a construction takes in total, for the progress bar. */
-export function constructionTotal(room: Room): number {
-  if (room.construction?.kind === 'upgrade') return UPGRADE_MINUTES;
-  if (room.construction?.kind === 'repair') return REPAIR_MINUTES;
+export function constructionTotal(room: Room, state?: Pick<ColonyState, 'research'>): number {
+  // the tier only goes up on completion, so a tier 2 room under upgrade is on its way to tier 3 (8 hours)
+  if (room.construction?.kind === 'upgrade')
+    return room.tier >= 2 ? TIER3_MINUTES : UPGRADE_MINUTES;
+  if (room.construction?.kind === 'repair') return state ? repairMinutes(state) : REPAIR_MINUTES;
   return BUILD_MINUTES_BY_CELLS[Math.min(3, Math.max(1, room.cells)) - 1] as number;
 }
 
 /** 0..1 progress of a room's construction, 1 when there is none. */
-export function constructionProgress(room: Room): number {
+export function constructionProgress(room: Room, state?: Pick<ColonyState, 'research'>): number {
   const con = room.construction;
   if (!con) return 1;
-  return Math.min(1, Math.max(0, 1 - con.remaining / constructionTotal(room)));
+  return Math.min(1, Math.max(0, 1 - con.remaining / constructionTotal(room, state)));
 }
 
 export interface TopBarModel {
@@ -94,6 +106,28 @@ export interface TopBarModel {
   hungry: boolean;
   /** The Aegis Alert chip (M3d). */
   alert: AlertChipModel;
+  /** Precursor salvage (M4a): its chip shows once research is open or any is aboard. */
+  salvage: SalvageChipModel;
+}
+
+export interface SalvageChipModel {
+  shown: boolean;
+  amount: number;
+  cap: number;
+  /** The `bar` stock icon's texture key. */
+  iconKey: string;
+}
+
+/** The salvage chip: the stock with its cap, shown once the story opens research or any salvage is aboard. */
+export function salvageChip(state: ColonyState): SalvageChipModel {
+  const amount = whole(state.resources.salvage);
+  const open = state.campaign.mode !== 'story' || state.campaign.unlocks.includes('research');
+  return {
+    shown: open || amount > 0,
+    amount,
+    cap: storageCap(state.rooms, 'salvage'),
+    iconKey: colonyKeys.stock('salvage', 'bar'),
+  };
 }
 
 export function topBarModel(state: ColonyState): TopBarModel {
@@ -114,6 +148,7 @@ export function topBarModel(state: ColonyState): TopBarModel {
     beds: bedCount(state.rooms),
     hungry: state.hungry,
     alert: alertChipModel(state),
+    salvage: salvageChip(state),
   };
 }
 
@@ -141,7 +176,7 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
       kind: 'head',
       text: t(con.kind === 'upgrade' ? 'ui.colony.state_upgrading' : 'ui.colony.state_building'),
     });
-    const progress = constructionProgress(room);
+    const progress = constructionProgress(room, state);
     rows.push({ kind: 'bar', text: '', frac: progress });
     rows.push({
       kind: 'text',
@@ -538,6 +573,31 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t(`colony.report.story.${e.what}`, storyVars(e));
     case 'crew_healed':
       return t('colony.event.crew_healed', { name: colonist(e.colonistId) });
+    case 'research_started':
+      return t('colony.event.research_started', { node: t(`research.node.${e.nodeId}.name`) });
+    case 'research_done':
+      return t(
+        e.breakthrough ? 'colony.event.research_breakthrough' : 'colony.event.research_done',
+        { node: t(`research.node.${e.nodeId}.name`) },
+      );
+    case 'craft_done':
+      return t('colony.event.craft_done', {
+        item: `${t(getGear(e.item)?.nameKey ?? `gear.${e.item}.name`)} Mk ${'I'.repeat(e.mark)}`,
+      });
+    case 'hull_upgraded':
+      return t('colony.event.hull_upgraded', { room: t(`room.${e.room}.name`), tier: e.tier });
+    case 'soldier_promoted':
+      return t('colony.event.soldier_promoted', {
+        name: colonist(e.colonistId),
+        rank: t(`rank.${e.rank}.name`),
+      });
+    case 'salvage_found':
+      return t('colony.event.salvage_found', { amount: whole(e.amount) });
+    case 'trust_changed':
+      return t('colony.event.trust_changed', {
+        who: t(`research.officer.${e.who}.name`),
+        change: signed(e.to - e.from),
+      });
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

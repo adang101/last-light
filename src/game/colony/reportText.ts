@@ -8,8 +8,9 @@ import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import { placeLabel, settlementName, settlementNameAt } from './placeText';
 import { storyVars } from './storyText';
-import { RESOURCE_IDS } from '../../shared/colony';
+import { RESOURCE_IDS, STOCK_IDS } from '../../shared/colony';
 import type {
+  StockId,
   Colonist,
   ColonyState,
   ResourceId,
@@ -157,7 +158,7 @@ export function entryText(
         warn: false,
       };
     case 'mission': {
-      const list = RESOURCE_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
+      const list = STOCK_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
         .map((id) =>
           t('colony.report.made', { amount: e.loot[id], resource: t(`resource.${id}.name`) }),
         )
@@ -242,6 +243,23 @@ export function entryText(
         text: t('colony.report.room_repaired', { room: t(`room.${e.roomType}.name`) }),
         warn: false,
       };
+    case 'research':
+      return {
+        text: t(
+          e.breakthrough ? 'colony.report.research_breakthrough' : 'colony.report.research_done',
+          { node: t(`research.node.${e.nodeId}.name`), detection: e.detection },
+        ),
+        warn: false,
+      };
+    case 'trust':
+      return {
+        text: t(e.to >= e.from ? 'colony.report.trust_up' : 'colony.report.trust_down', {
+          who: t(`research.officer.${e.who}.name`),
+          from: e.from,
+          to: e.to,
+        }),
+        warn: e.to < e.from,
+      };
     case 'story':
       return {
         text: t(`colony.report.story.${e.what}`, storyVars(e)),
@@ -318,7 +336,7 @@ export interface ReportModel {
   away: string;
   /** Set when the colony waited at the 7 day cap. */
   capped: string | null;
-  produced: { id: ResourceId; amount: number }[];
+  produced: { id: StockId; amount: number }[];
   eaten: number;
   /** What the shuttle did while away; null when it did not fly. */
   shuttle: ShuttleModel | null;
@@ -333,10 +351,14 @@ export function reportModel(report: ColonyReport, lookup: ReportLookup): ReportM
     capped: report.capped
       ? t('colony.report.capped', { days: Math.round(MAX_OFFLINE_MINUTES / 1440) })
       : null,
-    produced: RESOURCE_IDS.filter((id) => (report.produced[id] ?? 0) > 0).map((id) => ({
-      id,
-      amount: report.produced[id] as number,
-    })),
+    produced: [
+      ...RESOURCE_IDS.filter((id) => (report.produced[id] ?? 0) > 0).map((id) => ({
+        id: id as StockId,
+        amount: report.produced[id] as number,
+      })),
+      // Precursor salvage came in without a tray (Dig Sites, vaults, the turret, mission loot)
+      ...(report.salvage > 0 ? [{ id: 'salvage' as StockId, amount: report.salvage }] : []),
+    ],
     eaten: report.eaten,
     shuttle:
       report.shuttle.runs === 0

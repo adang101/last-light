@@ -10,7 +10,7 @@ import {
   SHUTTLE_PERIOD_MINUTES,
   STOCKPILE_CAP,
 } from '../../data/eden/balance';
-import { STEP_MINUTES } from '../../data/colony/balance';
+import { STEP_MINUTES, TURRET_SALVAGE } from '../../data/colony/balance';
 import { autoAssignColonists } from '../colony/autoassign';
 import type { ColonyEvent, ColonyState, ResourceId, Settlement } from '../colony/types';
 import {
@@ -26,6 +26,9 @@ import type { HexIndex } from './rules';
 import { nextRunOf } from './generate';
 import { planShuttleRun, rollRunDetail } from './shuttle';
 import { isHereNow } from '../aegis/online';
+import { rationsMult } from '../research/effects';
+import { addSalvage, stepSalvage } from '../research/salvage';
+import { returnGear } from '../soldiers/gear';
 import { Rng, seedFromString } from '../rng';
 import {
   REBUILD_ALLOYS,
@@ -139,6 +142,8 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   }
   for (const id of injured) injure(byId.get(id)!, now);
   if (dead.size > 0) {
+    // A shuttle is not a mission: a soldier lost with it returns the gear to the armory.
+    for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);
     s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   }
 
@@ -176,6 +181,10 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
       injured: injured.filter((id) => !dead.has(id)),
       dead: [...dead],
     });
+  }
+  // The Tail turret (M4a) brings a drone down on every run the Aegis intercepts: 5 Precursor salvage.
+  if (outcome !== 'clear' && shuttle.upgrades.includes('tail_turret')) {
+    addSalvage(s, TURRET_SALVAGE, events, { source: 'turret', minute: now });
   }
   if (outcome === 'damaged') {
     shuttle.flyAt = nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now) + REPAIR_MINUTES;
@@ -245,6 +254,9 @@ export function stepEden(
   if (eden.settlements.length === 0) return healed;
   const pops = settlementPops(s.colonists);
   let reveal = false;
+  const hourly = now % HOUR === 0;
+  const allCrewed = new Set<string>(); // the crewed hexes of every settlement, for the hourly salvage rolls
+  const rations = rationsMult(s);
 
   for (const settlement of eden.settlements) {
     const pop = pops.get(settlement.id) ?? 0;
@@ -253,7 +265,8 @@ export function stepEden(
     // short). Production into the stockpile, then the settlement eats from it. A settlement with nobody in it
     // makes nothing, not even its centre (it still holds its land).
     const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
-    const y = settlementYield(index, settlement, pop, crewed);
+    const y = settlementYield(index, settlement, pop, crewed, rations);
+    if (hourly) for (const k of crewed) allCrewed.add(k);
     const stock = settlement.stockpile;
     stock.rations = Math.min(STOCKPILE_CAP, stock.rations + (y.rations * STEP_MINUTES) / HOUR);
     stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + (y.alloys * STEP_MINUTES) / HOUR);
@@ -273,6 +286,7 @@ export function stepEden(
     if (progressJob(s, index, settlement, now, events)) reveal = true;
   }
   if (reveal) revealAll(eden, index);
+  if (hourly) stepSalvage(s, now, events, allCrewed);
 
   // A damaged shuttle's next run flies late (at `flyAt`) instead of at the regular minute.
   const shuttle = eden.shuttle;

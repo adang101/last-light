@@ -1,18 +1,30 @@
 import Phaser from 'phaser';
+import { dropDeadFx, salvageFxBatch } from './salvageFx';
 import { t } from '../../i18n';
 import { onLocaleChange } from '../../i18n';
-import { stageBossBattle } from './devStory';
+import { devColonyStart, stageBossBattle } from './devStory';
 import { StoryUi } from '../story/StoryUi';
 import type { StoryHost } from '../story/StoryUi';
 import { storyArt } from '../story/artSource';
+import { researchArt } from '../research/artSource';
+import { soldierArt } from '../soldiers/artSource';
+import { SoldierPickers } from '../soldiers/SoldierPickers';
+import { preferSoldier } from '../soldiers/soldierNews';
+import type { CraftRoom } from '../soldiers/armoryModel';
+import { ResearchView } from '../research/ResearchView';
+import type { ResearchHost } from '../research/ResearchView';
+import { RESEARCH_EVENT_H } from '../research/ResearchView';
+import { labAtWork, newsFor } from '../research/researchModel';
 import { storyMemory } from '../story/storyMemory';
 import { topStoryNews } from '../story/storyNews';
 import { DIG_MINUTES_PER_LAYER, GRID_WIDTH, MAX_LAYERS } from '../../data/colony/balance';
 import { hash2 } from '../art/draw';
+import { isWrecked } from '../../shared/vault/rooms';
 import { type Backend, createBackend } from '../../services/backend';
 import { ColonySession, FLUSH_MS } from '../../services/colonySession';
 import { createColonySync } from '../../services/colonySync';
 import { applyAction, markSeen, simulate } from '../../shared/colony';
+import type { Tier } from '../../shared/colony';
 import { buildColonyReport, shouldReport } from '../../shared/colony/report';
 import type { ColonyReport } from '../../shared/colony/report';
 import type {
@@ -71,7 +83,14 @@ import {
   colonistVariant,
   colonyKeys,
   rockVariant,
+  roomArtTiers,
+  LAB_ACTIVE_FRAMES,
+  ICON_INC,
+  INCIDENT_ICONS,
+  stockTextures,
 } from './art';
+import { replaceWithPixel } from '../pixel/icons/textures';
+import { RESOURCE_IDS } from '../../shared/colony/types';
 import { chooseColonyArt, loadColonyArt } from './artSource';
 import { createColonyClock } from './clock';
 import type { ColonyClock } from './clock';
@@ -150,7 +169,7 @@ import {
   zoomAround,
 } from './layout';
 import type { View, Viewport } from './layout';
-import { colonistFrameNames } from './placeholderArt';
+import { TRAY_SIZE, colonistFrameNames } from './placeholderArt';
 
 const SYNC_MS = 1000;
 /** The Eden art starts baking this long after the colony opens, so the Map tab is ready when tapped. */
@@ -319,6 +338,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private eventLine!: EventLine;
   /** M2d people: roster, room list and worker list overlays. */
   private people!: PeopleUi;
+  /** M4b: the craft, trainee and armory lists a room sheet opens. */
+  private soldierUi!: SoldierPickers;
   /** M2e: the "While you were away" sheet. */
   private report!: ReportPanel;
   /** M2f: first-time tips (engine remembers what was shown on this device; the card draws one). */
@@ -391,6 +412,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private openMapHex: string | null = null;
   private autoBattle: string | null = null;
   private squads!: SquadsView;
+  private research!: ResearchView;
+  /** The Lab's research overlay per room id (M4a): shown while a node runs. */
+  private labFx = new Map<string, Phaser.GameObjects.Image>();
   private missionUi!: MissionUi;
   private strikeUi!: StrikeUi;
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
@@ -460,6 +484,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.mapMissionPending = null;
     this.mapHexPending = null;
     this.savedBattles = new Map();
+    this.labFx = new Map();
     this.starting = false;
   }
 
@@ -489,7 +514,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const setup = createColonyClock(location.search, import.meta.env.DEV);
     this.speed = setup.speed;
     this.session = new ColonySession({
-      sync: createColonySync(this.backend),
+      sync: createColonySync(this.backend, devColonyStart(location.search, import.meta.env.DEV)),
       slot: this.slot,
       storage: localStorage,
       signIn: () => this.backend.signInGuest(),
@@ -516,6 +541,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const source = await chooseColonyArt({ webgl, search: location.search });
     await loadColonyArt(this, DPR, source);
     await storyArt.load(this, DPR);
+    await researchArt.load(this, DPR);
+    await soldierArt.load(this, DPR);
+    // P3: the stock, tray and incident icons are pixel art, whichever source made the rooms
+    replaceWithPixel(
+      this,
+      [
+        ...stockTextures(),
+        ...RESOURCE_IDS.map((r) => ({ key: colonyKeys.tray(r), w: TRAY_SIZE })),
+        ...INCIDENT_ICONS.map((k) => ({ key: colonyKeys.incident(k), w: ICON_INC })),
+      ],
+      DPR,
+    );
     this.makeUiTextures();
     if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();
@@ -542,6 +579,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.report.refreshText();
       this.eden?.refreshText();
       this.squads.refreshText();
+      this.research.refreshText();
       this.story.refreshText();
       this.sync(false);
     });
@@ -685,6 +723,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Close the sheets and menus a report opens over. */
   private closeOverlays(): void {
     this.people.close();
+    this.soldierUi.close();
     this.select(null);
     if (this.mode.kind !== 'browse') this.cancelMode();
     if (this.buildMenu.open) this.closeBuildMenu();
@@ -723,6 +762,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.actors.clear();
     this.cellImages = [];
     this.cellKeys = [];
+    this.labFx.clear(); // its images die with the display list
     // the war table dies with the scene's display list: drop it (a loadEden still awaiting finds `run` moved on)
     this.eden = undefined;
     this.edenLoading = false;
@@ -955,7 +995,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       let v = this.roomViews.get(room.id);
       const art = roomArtRect(room);
       const rect = roomRect(room);
-      const key = colonyKeys.room(room.type, room.tier, room.cells);
+      const tiers = roomArtTiers(getRoomDef(room.type));
+      const key = colonyKeys.room(
+        room.type,
+        Math.min(room.tier, tiers[tiers.length - 1]!) as Tier,
+        room.cells,
+      );
       if (!v) {
         v = {
           img: this.add.image(0, 0, key).setOrigin(0, 0),
@@ -1038,6 +1083,52 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       v.tray.destroy();
       v.sign.destroy();
       this.roomViews.delete(id);
+    }
+  }
+
+  /** The Lab at work (M4a): the research overlay over each working Lab while a node runs. */
+  private syncLabFx(): void {
+    if (!this.ready || !this.layerRooms) return;
+    const working = labAtWork(this.state);
+    const seen = new Set<string>();
+    dropDeadFx(this.labFx);
+    for (const room of this.state.rooms) {
+      if (room.type !== 'lab') continue;
+      const on = working && !room.construction && room.powered && !isWrecked(room);
+      let img = this.labFx.get(room.id);
+      if (!on) {
+        img?.setVisible(false);
+        continue;
+      }
+      seen.add(room.id);
+      const key = colonyKeys.labActive(room.cells, 0);
+      if (!this.textures.exists(key)) continue;
+      const art = roomArtRect(room);
+      if (!img) {
+        img = this.add.image(0, 0, key).setOrigin(0, 0);
+        this.layerRooms.add(img);
+        this.labFx.set(room.id, img);
+      }
+      img.setPosition(art.x, art.y).setDisplaySize(art.w, art.h).setVisible(true);
+      this.layerRooms.bringToTop(img);
+    }
+    for (const [id, img] of this.labFx) {
+      if (this.state.rooms.some((r) => r.id === id)) continue;
+      img.destroy();
+      this.labFx.delete(id);
+    }
+  }
+
+  /** Alternate the overlay's two frames about twice a second (still under reduced motion). */
+  private updateLabFx(time: number): void {
+    if (this.labFx.size === 0) return;
+    const frame = getReduceMotion() ? 0 : Math.floor(time / 500) % LAB_ACTIVE_FRAMES;
+    for (const [id, img] of this.labFx) {
+      if (!img.visible) continue;
+      const room = this.state.rooms.find((r) => r.id === id);
+      if (!room) continue;
+      const key = colonyKeys.labActive(room.cells, frame);
+      if (img.texture.key !== key && this.textures.exists(key)) img.setTexture(key);
     }
   }
 
@@ -1266,7 +1357,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (const room of this.state.rooms) {
       if (!room.construction) continue;
       const r = roomRect(room);
-      const frac = constructionProgress(room);
+      const frac = constructionProgress(room, this.state);
       g.fillStyle(0x05080d, 0.92).fillRect(r.x + 14, r.y + 6, r.w - 28, 9);
       g.fillStyle(COLORS.amber, 1).fillRect(r.x + 16, r.y + 8, (r.w - 32) * frac, 5);
     }
@@ -1361,8 +1452,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (this.eventLog.length > MAX_EVENTS)
         this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
       // an auto-resolved mission has its own toast: its line would only say the same again
-      const last = lastNews(result.events);
+      const last = preferSoldier(result.events, newsFor(lastNews(result.events), result.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
+      this.onResearchEvents(result.events);
       this.onMissionEvents(result.events, before);
       this.onAegisEvents(result.events, before);
       this.onStoryEvents(result.events);
@@ -1393,8 +1485,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
     if (!res.ok) this.eventLine.show(t(res.error as string), this.time.now);
     else {
-      const last = lastNews(res.events);
+      const last = preferSoldier(res.events, newsFor(lastNews(res.events), res.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
+      this.onResearchEvents(res.events);
     }
     this.sync(false);
     this.onMissionEvents(res.events, before);
@@ -1543,6 +1636,21 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       (line) => this.eventLine.show(line, this.time.now),
     );
+    const state = (): ColonyState => this.state;
+    this.soldierUi = new SoldierPickers(
+      this,
+      {
+        get state() {
+          return state();
+        },
+        nowMinute: () => this.clock.nowMinute(),
+        dispatch: (action) => this.dispatch(action),
+      },
+      () => {
+        const { w, h } = viewSize(this);
+        return { w, h, top: this.topBar.height, bottom: TAB_H, wide: this.panelMode() === 'side' };
+      },
+    );
     this.report = new ReportPanel(this);
     this.missionUi = new MissionUi(this, {
       frame: () => this.edenHost().frame(),
@@ -1560,6 +1668,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       changed: () => this.layoutBars(),
     });
     this.squads = new SquadsView(this, this.squadsHost());
+    this.research = new ResearchView(this, this.researchHost());
     this.story = new StoryUi(
       this,
       this.storyHost(),
@@ -1579,8 +1688,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!this.topBar) return;
     this.topBar.update(topBarModel(this.state));
     const stripChanged = this.refreshMissionStrip();
-    if (this.tab === 'map' || this.tab === 'squads') {
+    this.syncLabFx();
+    if (this.tab === 'map' || this.tab === 'squads' || this.tab === 'research') {
       if (this.tab === 'map') this.eden?.refresh();
+      else if (this.tab === 'research') this.research.refresh();
       else this.squads.refresh();
       // The per-second tick only lays the screen out again when the frame it is laid out in has changed.
       const { w, h } = viewSize(this);
@@ -1603,6 +1714,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.state.campaign.phase === 'prologue' || // the prologue is a clock: no tips over the struck rooms
       this.report.isOpen ||
       this.people.isOpen ||
+      this.soldierUi?.isOpen ||
       this.buildMenu.open ||
       this.mode.kind !== 'browse';
     if (evaluate) {
@@ -1664,12 +1776,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const { w, h } = viewSize(this);
     const top = this.topBar.layout(w);
     this.tabBar.layout(w, h);
-    if (this.tab === 'map' || this.tab === 'squads') {
+    if (this.tab === 'map' || this.tab === 'squads' || this.tab === 'research') {
       this.mapSig = `${w}|${h}|${top}|${this.panelMode()}`;
       if (this.tab === 'map') this.layoutMap(w, h, top);
       else {
         this.placeMissionStrip();
-        this.squads.layout();
+        if (this.tab === 'research') this.research.layout();
+        else this.squads.layout();
         this.placeEventLine(this.time.now);
       }
       this.missionUi.relayout();
@@ -1694,6 +1807,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.view = clampView(this.view, this.viewport);
     this.applyView();
     this.people?.relayout();
+    this.soldierUi?.relayout();
     this.missionUi?.relayout();
     if (this.report?.isOpen) this.report.layout(this.reportPlace());
   }
@@ -1743,13 +1857,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       x = vp.x + 8;
       y = vp.y + 6;
       bw = vp.w - 16;
-    } else if (this.tab === 'squads') {
+    } else if (this.tab === 'squads' || this.tab === 'research') {
       // only the mission banner stays off this tab (its rows show the status); a strike must never expire unseen
       y = this.topBar.height + 4;
     }
     const h = this.strikeUi.place(x, y, bw, shown, { narrow, chip });
     this.missionUi.extraTop = h > 0 ? h + 6 : 0;
-    this.missionUi.place(x, y + this.missionUi.extraTop, bw, shown && this.tab !== 'squads');
+    this.missionUi.place(
+      x,
+      y + this.missionUi.extraTop,
+      bw,
+      shown && this.tab !== 'squads' && this.tab !== 'research',
+    );
   }
 
   /** Answer a strike inbound (Defend, Auto or Leave). Defend needs soldiers on the hex: the rules say so. */
@@ -1782,6 +1901,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   /** News of the Aegis (a strike resolved, a hex lost, an interception, the Alert moving): a toast and, for the weighty, its sheet. */
+  /** Research, salvage and trust news (M4a): the salvage chip pulses, and the war table pops a pickup over the hex. */
+  private onResearchEvents(events: readonly ColonyEvent[]): void {
+    const fx = salvageFxBatch(events);
+    if (fx.pulse) this.topBar.pulse('salvage');
+    for (const hex of fx.hexes) this.eden?.popSalvage(hex);
+  }
+
   private onAegisEvents(events: readonly ColonyEvent[], before: ColonyState): void {
     const news = topNews(events, this.state, before);
     if (!news) return;
@@ -1876,6 +2002,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const parts: string[] = [];
     if (this.report.isOpen) parts.push('report');
     if (this.people.isOpen) parts.push('people');
+    if (this.soldierUi?.isOpen) parts.push('soldiers');
     if (this.selection !== null) parts.push(`sel:${this.selection.kind}:${this.selection.id}`);
     if (this.mode.kind !== 'browse') parts.push(`mode:${this.mode.kind}`);
     if (this.buildMenu.open) parts.push('build');
@@ -1884,6 +2011,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         parts.push(`hex:${this.eden.selection}:${this.eden.sheetKind}`);
       if (this.eden.isPickerOpen) parts.push('edenpick');
       if (this.eden.sheetKind === 'bay') parts.push('bay');
+    }
+    if (this.tab === 'research' && this.research.isShown && this.research.selectedNode !== null) {
+      parts.push(`node:${this.research.selectedNode}`);
     }
     if (this.tab === 'squads' && this.squads.isShown) {
       const flow = this.squads.flowKey();
@@ -1906,11 +2036,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           : null
         : this.tab === 'map'
           ? (this.eden?.sheetBox() ?? null)
-          : this.squads.sheetBox();
+          : this.tab === 'research'
+            ? this.research.sheetBox()
+            : this.squads.sheetBox();
     const overlay =
       this.story.cardOpen ||
       this.report.isOpen ||
       this.people.isOpen ||
+      this.soldierUi?.isOpen ||
       this.buildMenu.open ||
       (this.tab === 'map' && !!this.eden?.isPickerOpen) ||
       (this.tab === 'squads' && this.squads.isPickerOpen);
@@ -1923,6 +2056,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.selection !== null) this.select(null);
     while (this.eden?.escape());
     while (this.squads.isShown && this.squads.escape());
+    while (this.research.isShown && this.research.escape());
     this.layoutBars();
     this.sheetKey = '';
   }
@@ -1956,6 +2090,24 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         return { ...f, top: f.top + (scene.tab === 'squads' && h > 0 ? h + 8 : 0) };
       },
       openMission: (id) => scene.openMission(id),
+    };
+  }
+
+  private researchHost(): ResearchHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
+    const scene = this;
+    return {
+      get state() {
+        return scene.state;
+      },
+      dispatch: (action) => scene.dispatch(action),
+      note: (line) => scene.eventLine.show(line, scene.time.now),
+      // the strike cards take the top of the tab, as on Squads
+      frame: () => {
+        const f = scene.edenHost().frame();
+        const h = scene.strikeUi.rect.h;
+        return { ...f, top: f.top + (scene.tab === 'research' && h > 0 ? h + 8 : 0) };
+      },
     };
   }
 
@@ -2013,6 +2165,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
   }
 
+  /** A room sheet's soldier buttons: the craft list of a crafting room, the Training Range's trainees. */
+  openSoldierUi(id: string, arg?: string): void {
+    if (id === 'craft' && (arg === 'fabricator' || arg === 'foundry'))
+      this.soldierUi.openCraft(arg as CraftRoom);
+    else if (id === 'trainees') this.soldierUi.openTrainees();
+    else if (id === 'armory') this.soldierUi.openArmory();
+  }
+
+  /** The Lab's button: open the Research tab. */
+  openResearch(): void {
+    this.setTab('research');
+  }
+
   /** Switch the bottom tab: Colony, Map (the war table) and Squads open a view today. */
   setTab(tab: TabId): void {
     if (!this.ready || tab === this.tab) return;
@@ -2026,6 +2191,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.edenLoadingLabel?.setVisible(false);
     }
     if (from === 'squads') this.squads.hide();
+    if (from === 'research') this.research.hide();
     if (tab === 'colony') {
       this.world.setVisible(true);
       this.zone.setInteractive();
@@ -2044,6 +2210,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.cancelCarry();
       }
       if (tab === 'squads') this.squads.show();
+      else if (tab === 'research') this.research.show();
       else if (this.eden) this.enterMap();
       else {
         const { w, h } = viewSize(this);
@@ -2073,6 +2240,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.story.isOpen ||
       this.report.isOpen ||
       this.people.isOpen ||
+      this.soldierUi?.isOpen ||
       this.selection !== null ||
       this.mode.kind !== 'browse' ||
       this.buildMenu.open;
@@ -2104,6 +2272,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   private placeEventLine(now: number): void {
+    if (this.tab === 'research') {
+      const vp = this.research.viewport;
+      this.eventLine.place(vp.x + 8, vp.y + vp.h - RESEARCH_EVENT_H + 4, vp.w - 16, now);
+      return;
+    }
     if (this.tab === 'squads') {
       const vp = this.squads.viewport;
       this.eventLine.place(vp.x + 8, vp.y + vp.h - EVENT_H + 4, vp.w - 16, now);
@@ -2140,6 +2313,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (e.code === 'Escape' && !sheetAbove && this.story.escape()) return;
         if (e.code === 'Escape' && this.missionUi.afterOpen) {
           this.missionUi.closeAfter();
+          return;
+        }
+        if (e.code === 'Escape' && this.tab === 'research') {
+          if (!this.research.escape()) this.setTab('colony');
           return;
         }
         if (e.code === 'Escape' && this.tab === 'squads') {
@@ -2774,7 +2951,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.placeEventLine(time);
       return;
     }
-    if (this.tab === 'squads') {
+    if (this.tab === 'squads' || this.tab === 'research') {
       this.placeEventLine(time);
       return;
     }
@@ -2783,6 +2960,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateActors(dt, time);
     this.updateTrays(time);
     this.updateAmbient(time);
+    this.updateLabFx(time);
     this.incidentFx.update(time);
     this.refreshTips(false);
     this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
@@ -3005,11 +3183,22 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       endStory: () => scene.story.escape(),
       openEnding: () => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }),
       pickList() {
+        if (scene.soldierUi.isOpen) return scene.soldierUi.list.labels();
         return scene.people.isOpen ? scene.people.list.labels() : null;
       },
       pickRow(i: number) {
+        if (scene.soldierUi.isOpen) return scene.soldierUi.list.pick(i);
         return scene.people.list.pick(i);
       },
+      openSoldierUi: (id: string, arg?: string) => scene.openSoldierUi(id, arg),
+      /** M4a: the Research tab (page, tree, node), its buttons and the Lab overlay. */
+      research: () => scene.research.debug(),
+      researchGo: (to: Parameters<ResearchView['go']>[0]) => scene.research.go(to),
+      researchTile: (id: string) => scene.research.tilePoint(id),
+      researchTap: (x: number, y: number) => scene.research.tapAt(x, y),
+      researchSheetPoint: (i: number) => scene.research.sheetActionPoint(i),
+      labFx: () =>
+        [...scene.labFx.values()].map((i) => ({ key: i.texture.key, visible: i.visible })),
       /** M2e: open the report built from a hand-made demo (every entry kind), or read the open one. */
       showDemoReport() {
         scene.showReport(demoReport(scene.state), scene.state);

@@ -6,6 +6,8 @@ import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
 import { HudButton } from './HudButton';
+import { AbilityBarView, SLOT, barWidth } from './AbilityBarView';
+import type { BarSlot } from './abilityBar';
 import { UNIT_COLORS } from './UnitSprite';
 
 export type SpeedMode = 'x1' | 'x2' | 'skip';
@@ -24,6 +26,7 @@ export const ABILITY_ORDER: readonly Exclude<ActionType, 'endTurn'>[] = [
 ];
 
 /** Extra ability of missions with an interact objective (hotkey 0). */
+const ELLIPSIS = String.fromCharCode(0x2026);
 export const INTERACT_ABILITY = 'interact' as const;
 
 export const HOLD_MS = 500;
@@ -38,6 +41,8 @@ export interface HudCallbacks {
   onNext(): void;
   onAction(type: Exclude<ActionType, 'endTurn'>): void;
   onDisabledAction(reasonKey: string): void;
+  /** A tap on slot `i` of the soldier ability bar. */
+  onAbility(i: number): void;
   onConfirm(): void;
   onCancel(): void;
   onEndTurn(): void;
@@ -63,6 +68,8 @@ export interface HudModel {
   logOpen: boolean;
   /** Mission objective line (already translated); null = the default eliminate line. */
   objective?: string | null;
+  /** The selected soldier's special abilities (up to six); empty or absent hides the bar. */
+  bar?: BarSlot[];
 }
 
 export interface Rect {
@@ -152,6 +159,9 @@ export class BattleHud {
   private readonly resultBackBtn: HudButton;
 
   private holdStartAt: number | null = null;
+  private readonly bar: AbilityBarView;
+  /** The battle has soldiers with special abilities: the bar's row is reserved. */
+  private barOn = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -343,6 +353,7 @@ export class BattleHud {
       this.againBtn,
       this.resultBackBtn,
     ]);
+    this.bar = new AbilityBarView(scene, this.root, { onTap: (i) => cb.onAbility(i) });
     this.root.setDepth(1000);
     this.showResult(null);
     this.logBg.on('wheel', (_p: unknown, _dx: number, dy: number) =>
@@ -363,6 +374,12 @@ export class BattleHud {
   /** Show the interact button (missions with an interact objective). Call before the first layout. */
   setInteractEnabled(on: boolean): void {
     this.order = on ? [...ABILITY_ORDER, INTERACT_ABILITY] : [...ABILITY_ORDER];
+    if (this.w > 0) this.layout(this.w, this.h);
+  }
+
+  /** Reserve a row for the ability bar (battles whose soldiers have special abilities). Call before the first layout. */
+  setBarEnabled(on: boolean): void {
+    this.barOn = on;
     if (this.w > 0) this.layout(this.w, this.h);
   }
 
@@ -405,6 +422,7 @@ export class BattleHud {
           .setPosition(startX + i * (bw + gap), bottomTop + (barH - 56) / 2);
       });
       this.placeActionRow(w - endW - pad, bottomTop + (barH - 56) / 2, endW);
+      this.bar.place(w - pad - barWidth(6), bottomTop - 4 - SLOT);
       this.detailAnchor = { x: pad, bottom: bottomTop - 8, w: 360 };
     } else {
       const rowH = 56;
@@ -412,9 +430,11 @@ export class BattleHud {
       const abilH = 48;
       const g = 6;
       const rows = Math.ceil(this.order.length / 4);
-      const stack = panelH + g + (abilH + g) * rows + g + rowH + pad;
+      const barH = this.barOn ? SLOT + g : 0;
+      const stack = panelH + g + barH + (abilH + g) * rows + g + rowH + pad;
       bottomTop = h - stack;
       this.placePanel(pad, bottomTop, w - pad * 2, panelH);
+      this.bar.place(Math.round((w - barWidth(6)) / 2), bottomTop + panelH + g);
       const cols = 4;
       const bw = (w - pad * 2 - g * (cols - 1)) / cols;
       this.order.forEach((type, i) => {
@@ -422,7 +442,7 @@ export class BattleHud {
         const row = Math.floor(i / cols);
         (this.abilityBtns.get(type) as HudButton)
           .resize(bw, abilH)
-          .setPosition(pad + col * (bw + g), bottomTop + panelH + g + row * (abilH + g));
+          .setPosition(pad + col * (bw + g), bottomTop + panelH + g + barH + row * (abilH + g));
       });
       this.placeActionRow(pad, h - pad - rowH, w - pad * 2);
       this.detailAnchor = { x: pad, bottom: bottomTop - 6, w: w - pad * 2 };
@@ -486,6 +506,7 @@ export class BattleHud {
         w: this.detailBg.width,
         h: this.detailBg.height,
       });
+    if (this.wide && this.barOn && this.bar.rect().w > 0) r.push(this.bar.rect());
     if (this.logOpen)
       r.push({ x: this.logBg.x, y: this.logBg.y, w: this.logBg.width, h: this.logBg.height });
     return r;
@@ -520,6 +541,8 @@ export class BattleHud {
 
   update(m: HudModel): void {
     this.model = m;
+    const slots = this.barOn ? (m.bar ?? []) : [];
+    this.bar.update(slots, m.busy || m.phase !== 'player');
     fitLine(
       this.turnText,
       t('battle.hud.turn_line', { turn: m.turn, phase: t(`battle.hud.phase_${m.phase}`) }),
@@ -565,6 +588,13 @@ export class BattleHud {
           ? t('battle.hud.unit_soldier', { name: u.callsign ?? '', class: t(u.nameKey) })
           : t('battle.hud.unit_enemy', { name: t(u.nameKey) }),
       );
+      // Ellipsize: the name must not run into the AP label's column (390 px wide screens).
+      const maxW = this.apLabel.x - this.nameText.x - 8;
+      let label = this.nameText.text;
+      while (maxW > 0 && this.nameText.width > maxW && label.length > 1) {
+        label = label.slice(0, -1);
+        this.nameText.setText(label.trimEnd() + ELLIPSIS);
+      }
       this.hpText
         .setText(t('battle.hud.hp', { hp: u.hp, max: u.maxHp }))
         .setPosition(x + 8 + 96, y + 24);
@@ -803,6 +833,13 @@ export class BattleHud {
       resultBack: rect(this.resultBackBtn),
     };
     for (const [k, b] of this.abilityBtns) out[k] = rect(b);
+    const br = this.bar.rect();
+    if (this.barOn && br.w > 0) out.bar = br;
     return out;
+  }
+
+  /** Centre of ability slot `i` (dev hook). */
+  barPoint(i: number): { x: number; y: number } | null {
+    return this.bar.point(i);
   }
 }

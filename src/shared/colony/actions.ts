@@ -11,6 +11,9 @@ import {
   DIG_MINUTES_PER_LAYER,
   GRID_WIDTH,
   MAX_LAYERS,
+  TIER3_COST_MULT,
+  TIER3_MINUTES,
+  TIER3_SALVAGE,
   UPGRADE_COST_MULT,
   UPGRADE_MINUTES,
 } from '../../data/colony/balance';
@@ -19,6 +22,10 @@ import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegi
 import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
 import { isCampaignAction, performCampaign } from '../campaign/actions';
+import { isResearchAction, performResearch } from '../research/actions';
+import { deckOpen } from '../research/effects';
+import { tier3Lock } from '../research/rules';
+import { fixedUpgrade, isSoldierAction, performSoldier } from '../soldiers/actions';
 import { isVaultAction, performVault } from '../vault/actions';
 import { isWrecked } from '../vault/rooms';
 import { isStriking, storageCap, trayResource } from './core';
@@ -51,10 +58,19 @@ export function upgradeCost(def: RoomDef, cells: number): number {
   return Math.ceil(def.cost * UPGRADE_COST_MULT) * cells;
 }
 
-/** What the room cost in total (tier 1 build, plus the upgrade at tier 2): the demolish refund base. */
+/** Tier 3 upgrade cost in Alloys (M4a): 6 times the base cost per cell. The 20 Precursor salvage is `TIER3_SALVAGE`. */
+export function tier3Cost(def: RoomDef, cells: number): number {
+  return def.cost * TIER3_COST_MULT * cells;
+}
+
+/** What the room cost in Alloys in total (tier 1 build, plus each upgrade it has had): the demolish refund base. */
 export function paidFor(room: Room): number {
   const def = getRoomDef(room.type);
-  return buildCost(def, room.cells) + (room.tier === 2 ? upgradeCost(def, room.cells) : 0);
+  return (
+    buildCost(def, room.cells) +
+    (room.tier >= 2 ? upgradeCost(def, room.cells) : 0) +
+    (room.tier >= 3 ? tier3Cost(def, room.cells) : 0)
+  );
 }
 
 function layerOpen(s: ColonyState, layer: number): boolean {
@@ -149,14 +165,51 @@ function upgrade(s: ColonyState, a: Extract<ColonyAction, { type: 'upgrade' }>):
   const room = s.rooms.find((r) => r.id === a.roomId);
   if (!room) return fail('colony.error.unknown_room');
   const def = getRoomDef(room.type);
-  if (def.fixed) return fail('colony.error.fixed');
-  if (room.tier >= 2) return fail('colony.error.max_tier');
+  if (def.fixed && room.type !== 'command_bunker') return fail('colony.error.fixed');
+  if (room.tier >= 3) return fail('colony.error.max_tier');
   if (room.construction) return fail('colony.error.room_busy');
   if (isWrecked(room)) return fail('colony.error.room_wrecked');
+  if (def.fixed) return upgradeFixed(s, room, a.builderId);
+  // Tier 3 (M4a): the node the tree names for the room (or any two finished tier 2 nodes), 6 times the base cost and
+  // 20 Precursor salvage, 8 hours of work.
+  const toThree = room.tier === 2;
+  if (toThree && tier3Lock(s, room.type) !== null) return fail('colony.error.research_locked');
   const builder = checkBuilder(s, a.builderId);
   if (typeof builder === 'string') return fail(builder);
-  if (!pay(s, upgradeCost(def, room.cells))) return fail('colony.error.cannot_afford');
-  room.construction = { kind: 'upgrade', remaining: UPGRADE_MINUTES, builderId: builder.id };
+  if (toThree) {
+    if (s.resources.alloys < tier3Cost(def, room.cells) || s.resources.salvage < TIER3_SALVAGE) {
+      return fail('colony.error.cannot_afford');
+    }
+    s.resources.alloys -= tier3Cost(def, room.cells);
+    s.resources.salvage -= TIER3_SALVAGE;
+  } else if (!pay(s, upgradeCost(def, room.cells))) {
+    return fail('colony.error.cannot_afford');
+  }
+  room.construction = {
+    kind: 'upgrade',
+    remaining: toThree ? TIER3_MINUTES : UPGRADE_MINUTES,
+    builderId: builder.id,
+  };
+  builder.roomId = room.id;
+  builder.building = true;
+  return done();
+}
+
+/**
+ * The Bridge is a fixed room, upgraded on its sheet (M4b): 500 Alloys to tier 2, then 1,500 Alloys and 20 salvage to
+ * tier 3, with no research. Its tier is the squads in the field (1 / 2 / 3).
+ */
+function upgradeFixed(s: ColonyState, room: Room, builderId: string): Outcome {
+  const next = fixedUpgrade(room.tier);
+  if (!next) return fail('colony.error.max_tier');
+  const builder = checkBuilder(s, builderId);
+  if (typeof builder === 'string') return fail(builder);
+  if (s.resources.alloys < next.alloys || s.resources.salvage < next.salvage) {
+    return fail('colony.error.cannot_afford');
+  }
+  s.resources.alloys -= next.alloys;
+  s.resources.salvage -= next.salvage;
+  room.construction = { kind: 'upgrade', remaining: next.minutes, builderId: builder.id };
   builder.roomId = room.id;
   builder.building = true;
   return done();
@@ -199,6 +252,7 @@ function dig(s: ColonyState): Outcome {
   if (s.dig) return fail('colony.error.dig_busy');
   const layer = s.layersOpen + 1;
   if (layer > MAX_LAYERS) return fail('colony.error.max_layers');
+  if (!deckOpen(s, layer)) return fail('colony.error.deck_needs_research'); // Deck Restoration (decks 4 to 6)
   if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail('colony.error.cannot_afford');
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
   return done();
@@ -299,6 +353,14 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   }
   if (isCampaignAction(action)) {
     const r = performCampaign(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isResearchAction(action)) {
+    const r = performResearch(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isSoldierAction(action)) {
+    const r = performSoldier(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isVaultAction(action)) {

@@ -18,6 +18,7 @@ import type { ClassId, RankId } from '../../shared/types';
 import { t } from '../../i18n';
 import { placeLabel } from './squadText';
 import { settlementName } from '../colony/placeText';
+import { isLeader, isFatigued, isResting, pendingPicks } from '../../shared/soldiers';
 
 export type SoldierStatus = 'ready' | 'wounded' | 'on_mission';
 
@@ -50,6 +51,12 @@ export interface SoldierRow {
   kills: number;
   /** The settlement the soldier is stationed at (its name), or null. */
   station: string | null;
+  /** M4b: minutes of fatigue and of respec rest left (0: none), open rank-up picks, a leader's rank, training. */
+  fatigueMinutes: number;
+  restMinutes: number;
+  picks: number;
+  leader: boolean;
+  training: boolean;
 }
 
 export interface EmptySlot {
@@ -113,6 +120,11 @@ export function soldierRow(state: ColonyState, c: Colonist, minute: number): Sol
     strength: soldierStrength(r, minute),
     kills: r.kills,
     station: r.stationedAt ? settlementName(r.stationedAt, state.eden.settlements) : null,
+    fatigueMinutes: isFatigued(r, minute) ? (r.fatigueUntil ?? 0) - minute : 0,
+    restMinutes: isResting(r, minute) ? (r.respecUntil ?? 0) - minute : 0,
+    picks: pendingPicks(r).length,
+    leader: isLeader(r),
+    training: r.training === true,
   };
 }
 

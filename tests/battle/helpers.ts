@@ -27,6 +27,12 @@ export interface SoldierSpec {
   classId: ClassId;
   pos: Pos;
   weaponId?: string;
+  rank?: number;
+  picks?: SquadMember['picks'];
+  weaponMark?: number;
+  armorMark?: number;
+  attachments?: string[];
+  utility?: string;
 }
 export interface EnemySpec {
   id?: string;
@@ -48,6 +54,12 @@ export function scenario(opts: {
     callsign: `S${i + 1}`,
     classId: s.classId,
     ...(s.weaponId ? { weaponId: s.weaponId } : {}),
+    ...(s.rank !== undefined ? { rank: s.rank } : {}),
+    ...(s.picks ? { picks: s.picks } : {}),
+    ...(s.weaponMark !== undefined ? { weaponMark: s.weaponMark } : {}),
+    ...(s.armorMark !== undefined ? { armorMark: s.armorMark } : {}),
+    ...(s.attachments ? { attachments: s.attachments } : {}),
+    ...(s.utility ? { utility: s.utility } : {}),
   }));
   const map: MapDef = {
     id: 'test',
