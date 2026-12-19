@@ -117,8 +117,20 @@ const RUN_ORDER: Readonly<Record<RunOrder, () => PixelBuffer>> = {
       },
       { w: IVORY },
     ),
-  // Covering fire (M4c): the screens slice draws its own; until then it borrows the Chaff icon.
-  covering: () => RUN_ORDER.chaff(),
+  // Covering fire (M4c): the shuttle diving under the ship's guns, tracers streaking past it, flak bursts behind
+  covering: () =>
+    icon(
+      (sk) => {
+        sk.line(1, 2, 9, 20, 'f').line(7, 0, 15, 16, 'f').line(14, 0, 22, 12, 'f');
+        for (const [x, y] of [
+          [3, 4],
+          [17, 3],
+        ] as const)
+          sk.put(['m.m.m', '.mMm.', 'mMFMm', '.mMm.', 'm.m.m'], x, y);
+        sk.put(SHUTTLE_ROWS, 7, 13);
+      },
+      { f: FLASH, m: AMBER },
+    ),
 };
 
 const UPGRADE: Readonly<Record<ShuttleUpgradeId, () => PixelBuffer>> = {

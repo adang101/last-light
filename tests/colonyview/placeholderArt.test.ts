@@ -28,6 +28,12 @@ import {
   ROOM_PAD_X,
   SIDE_MARGIN_R,
   SLAB_H,
+  BOARDER_FRAMES,
+  DEFENSE_ICONS,
+  FLAK_FRAMES,
+  KILL_FRAMES,
+  MEMORIAL_STEPS,
+  SKIFF_FRAMES,
   colonyKeys,
 } from '../../src/game/colony/art';
 import {
@@ -70,6 +76,13 @@ function contractKeys(): string[] {
     for (let f = 0; f < LAB_ACTIVE_FRAMES; f++) keys.push(colonyKeys.labActive(cells, f));
   for (const id of STOCK_IDS)
     for (const size of ['bar', 'inline'] as const) keys.push(colonyKeys.stock(id, size));
+  // Ship defense (M4c).
+  for (let s = 0; s < MEMORIAL_STEPS; s++) keys.push(colonyKeys.memorial(s));
+  for (let f = 0; f < BOARDER_FRAMES; f++) keys.push(colonyKeys.boarders(f));
+  for (let f = 0; f < SKIFF_FRAMES; f++) keys.push(colonyKeys.skiff(f));
+  for (let f = 0; f < FLAK_FRAMES; f++) keys.push(colonyKeys.flak(f));
+  for (let f = 0; f < KILL_FRAMES; f++) keys.push(colonyKeys.skiffDown(f));
+  for (const id of DEFENSE_ICONS) keys.push(colonyKeys.defenseIcon(id));
   return keys;
 }
 

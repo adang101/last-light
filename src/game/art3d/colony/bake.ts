@@ -8,6 +8,7 @@ import { RESOURCE_IDS } from '../../../shared/colony/types';
 import {
   COLONIST_VARIANTS,
   colonyKeys,
+  defenseTextures,
   incidentTextures,
   labActiveTextures,
   roomArtTiers,
@@ -57,7 +58,7 @@ function flatJob(key: string, w: number, h: number): ColonyJob {
 }
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 19;
+export const COLONY_ART_VERSION = 20;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {
@@ -159,6 +160,8 @@ export function colonyJobs(): ColonyJob[] {
   }
   // M4a: the Lab's research overlay (2D) and the stock icons (3D, the tray icons' family).
   for (const t of labActiveTextures()) jobs.push(flatJob(t.key, t.w, t.h));
+  // M4c: the ship defense textures, painted from the pixel art (src/game/colony/defenseArt.ts).
+  for (const t of defenseTextures()) jobs.push(flatJob(t.key, t.w, t.h));
   for (const t of stockTextures())
     jobs.push({
       key: t.key,

@@ -38,6 +38,7 @@ import {
   aegisLaunch,
   attackWarning,
   battleBeacon,
+  coveringFire,
   dropshipCraft,
   salvagePickup,
   shuttleCraft,
@@ -103,6 +104,8 @@ export function pieceArt(key: string): PixelBuffer | null {
       return squadMarker();
     case 'dropship':
       return dropshipCraft();
+    case 'covering':
+      return coveringFire(n);
     case 'target':
       return targetDecal(a as MissionKind);
     case 'intel':

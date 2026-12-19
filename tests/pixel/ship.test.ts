@@ -76,7 +76,7 @@ describe('P6 ship pixel art', () => {
 
   it('paints every cutaway, overlay and effect key at its contract size', () => {
     const covered =
-      /^colony\.(cell|slab|backdrop|lift|construction|repair|wrecked|fx|shield|lab\.active|vigil)/;
+      /^colony\.(cell|slab|backdrop|lift|construction|repair|wrecked|fx|shield|lab\.active|vigil|memorial)/;
     for (const spec of placeholderSpecs()) {
       if (spec.kind === 'room') continue;
       const b = pixelColonyKey(spec.key, WORLD_W);

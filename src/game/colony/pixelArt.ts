@@ -17,10 +17,12 @@ import {
   ROCK_VARIANTS,
   SIDE_MARGIN_R,
   colonyKeys,
+  defenseTextures,
   incidentTextures,
   labActiveTextures,
   type ShieldCharge,
 } from './art';
+import { defensePixelArt } from './defenseArt';
 import { GRID_W } from './layout';
 import { paintPlaceholderSpecs, placeholderSpecs, type TextureSpec } from './placeholderArt';
 import { PixelBuffer } from '../pixel/buffer';
@@ -66,7 +68,7 @@ const NEAREST = 1;
 const SLICE_MS = 12;
 
 /** Bump when the pixel colony art changes (documents the look; nothing is cached across versions). */
-export const PIXEL_COLONY_VERSION = 1;
+export const PIXEL_COLONY_VERSION = 2;
 
 /** The tiling starfield behind room windows. */
 export const SPACE_KEY = 'colony.px.space';
@@ -74,9 +76,12 @@ export const SPACE_TILE_SIZE = SPACE_TILE;
 /** A room's foreground layer and its unpowered (lights out) variant. */
 export const roomFgKey = (key: string): string => `${key}.fg`;
 export const roomOffKey = (key: string): string => `${key}.off`;
-/** A colonist's sheet in an outfit. */
-export const colonistPixelKey = (id: string, outfit: Outfit): string =>
-  `colony.px.colonist.${outfit}.${id}`;
+/**
+ * A colonist's sheet in an outfit; `armed` (M4c) is the same colonist armed by the Armory: a plate carrier and a rifle
+ * (idle and walk at low ready, `work` frames aiming and firing). Same frames and size as the plain sheet.
+ */
+export const colonistPixelKey = (id: string, outfit: Outfit, armed = false): string =>
+  `colony.px.colonist.${outfit}${armed ? '.armed' : ''}.${id}`;
 
 function register(scene: Phaser.Scene, key: string, b: PixelBuffer, remap?: Uint8Array): void {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -109,6 +114,8 @@ export function pixelColonyKey(key: string, worldW: number): PixelBuffer | null 
   if ((m = /^colony\.lab\.active\.(\d)\.(\d)$/.exec(key)))
     return labActive(Number(m[1]), Number(m[2]));
   if ((m = /^colony\.vigil\.(\d)$/.exec(key))) return vigil(Number(m[1]));
+  // M4c: the boarders, the Skiff, flak and the Memorial Wall (the icons go the P3 way: painted, then replaced)
+  if (!key.startsWith('colony.icon.')) return defensePixelArt(key);
   return null;
 }
 
@@ -128,6 +135,7 @@ export function pixelColonyKeys(): string[] {
   for (let n = 1; n <= 3; n++) keys.push(colonyKeys.construction(n));
   for (const t of incidentTextures()) keys.push(t.key);
   for (const t of labActiveTextures()) keys.push(t.key);
+  for (const t of defenseTextures()) keys.push(t.key);
   return keys;
 }
 
@@ -174,15 +182,16 @@ export function ensureRoomArt(scene: Phaser.Scene, key: string): boolean {
   return true;
 }
 
-/** Register a colonist's sheet in an outfit (painted now if missing); returns its texture key. */
+/** Register a colonist's sheet in an outfit, armed or not (painted now if missing); returns its texture key. */
 export function ensureColonistArt(
   scene: Phaser.Scene,
   c: { id: string; named?: string },
   outfit: Outfit,
+  armed = false,
 ): string {
-  const key = colonistPixelKey(c.id, outfit);
+  const key = colonistPixelKey(c.id, outfit, armed);
   if (scene.textures.exists(key)) return key;
-  const sheet = colonistSheet(colonistLook(c.id, outfit, c.named));
+  const sheet = colonistSheet(colonistLook(c.id, outfit, c.named, armed));
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.addCanvas(key, toCanvas(sheet, 1));
   tex?.setFilter(NEAREST);

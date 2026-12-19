@@ -12,6 +12,7 @@ import { RESEARCH_NODES } from '../../../data/research';
 import type { PixelBuffer } from '../buffer';
 import { castPortrait, soldierPortrait, type CastId, type Expression } from './portraits';
 import { nodeIcon, treeEmblem, treeMark, trustBadge } from './researchIcons';
+import { defenseIcon } from './defenseIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
 import {
   abilityIcon,
@@ -80,6 +81,7 @@ export function pixelArtFor(key: string): PixelBuffer | null {
     if (kind === 'stock' && a && b) return stockIcon(a, b === 'inline' ? 'inline' : 'bar');
     if (kind === 'tray' && a) return trayIcon(a);
     if (kind === 'icon' && a === 'incident' && b) return incidentIcon(b);
+    if (kind === 'icon' && a === 'defense' && b) return defenseIcon(b);
   }
   return null;
 }

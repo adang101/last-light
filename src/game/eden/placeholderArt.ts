@@ -5,6 +5,8 @@
  * colour language (blue-grey UTSC with warm lights, violet and teal Precursor, near-black and red hostile).
  * The flat pieces (fog, arms, edges, rings, backdrop) use the shared painters in ./decals.
  */
+import { coveringFire } from '../pixel/eden/markers';
+import { PALETTE as PIXEL_PALETTE, TRANSPARENT } from '../pixel/palette';
 import { PALETTE } from '../ui/theme';
 import { hash2, makeCanvas, rgb } from '../art/draw';
 import {
@@ -570,6 +572,22 @@ function drawCard(g: Ctx, s: number, outcome: InterceptOutcome): void {
   paintCardOver(g, s, outcome);
 }
 
+/**
+ * Covering fire (M4c) over the shuttle: every source draws the pixel art (1 art px = 2 nominal px), at `s` px per
+ * nominal px.
+ */
+export function paintCoveringFire(g: Ctx, s: number, frame: number): void {
+  const b = coveringFire(frame);
+  const k = 2 * s;
+  for (let y = 0; y < b.h; y++)
+    for (let x = 0; x < b.w; x++) {
+      const c = b.px[y * b.w + x] as number;
+      if (c === TRANSPARENT) continue;
+      g.fillStyle = PIXEL_PALETTE[c] as string;
+      g.fillRect(x * k, y * k, k, k);
+    }
+}
+
 /** Draw one texture onto a context with an identity transform, at `s` px per nominal px. */
 export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   const k = spec.key;
@@ -589,6 +607,7 @@ export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   if (k === 'eden.backdrop') return paintBackdrop(g, s, spec.w, spec.h);
   if (k === 'eden.shuttle') return drawShuttle(g, s);
   if (k === 'eden.dropship') return drawDropship(g, s);
+  if (k.startsWith('eden.covering.')) return paintCoveringFire(g, s, dir);
   if (k === 'eden.squad') return drawSquad(g, s);
   if (k === 'eden.beacon.battle') return paintBattleBeacon(g, s);
   if (k === 'eden.beacon.story') return paintStoryBeacon(g, s);

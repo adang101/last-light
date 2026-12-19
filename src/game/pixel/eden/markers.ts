@@ -245,6 +245,49 @@ export function shuttleCraft(): PixelBuffer {
   });
 }
 
+/**
+ * Covering fire (M4c), over the shuttle marker: Point Defense tracers streaking down past the craft from the ship
+ * above and flak bursts on its pursuers behind it. Two frames (alternate ~120 ms) while a run flies with it.
+ */
+export function coveringFire(frame: number): PixelBuffer {
+  const b = new PixelBuffer(S.w, S.h);
+  const f = frame % 2;
+  // tracer streaks: dashes along three diagonals, shifted each frame
+  for (const [x0, len] of [
+    [2, 22],
+    [12, 26],
+    [24, 16],
+  ] as const)
+    for (let i = 0; i < len; i++) {
+      if ((i + f * 3) % 6 > 2) continue;
+      b.set(x0 + Math.round(i * 0.45), i, (i + f * 3) % 6 === 0 ? tn(FLASH, 3) : tn(AMBER, 1));
+    }
+  // flak bursts behind the craft: a flash and a fireball, swapping each frame
+  const bursts: [number, number][] = [
+    [7, 8],
+    [29, 6],
+  ];
+  bursts.forEach(([x, y], i) => {
+    if ((i + f) % 2 === 0) {
+      b.rect(x - 1, y - 1, 3, 3, tn(FLASH, 3));
+      for (const [dx, dy] of [
+        [0, -2],
+        [0, 2],
+        [-2, 0],
+        [2, 0],
+      ] as const)
+        b.set(x + dx, y + dy, tn(FLASH, 2));
+    } else {
+      b.rect(x - 2, y - 1, 5, 3, tn(EMBER, 3));
+      b.rect(x - 1, y - 2, 3, 5, tn(EMBER, 3));
+      b.set(x, y, tn(FLASH, 3));
+      b.set(x + 2, y - 2, tn(SUIT, 2));
+      b.set(x - 2, y + 2, tn(SUIT, 2));
+    }
+  });
+  return b;
+}
+
 export function dropshipCraft(): PixelBuffer {
   const ps = hull(10, ARMOR, ACCENT, 'drop');
   ps.push(box([-10, 2.6, 3.4], [2, 0.4, 2.8], ARMOR, 'drop.fin1', { rim: true }));

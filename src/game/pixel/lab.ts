@@ -163,3 +163,6 @@ if (only && ['roster', 'unit', 'classes', 'enemies', 'mock', 'timing'].includes(
 
 // P4 war table (eden/lab.ts): ?only=eden[&frame=tile][&s=4]
 if (only === 'eden') void import('./eden/lab').then((m) => m.runEdenLab(out, q));
+
+// M4c ship defense art (ship/lab.ts): ?only=m4c[&s=2][&sec=chapel]
+if (only === 'm4c') void import('./ship/lab').then((m) => m.runShipLab(out, q));
