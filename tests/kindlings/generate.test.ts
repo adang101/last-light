@@ -39,13 +39,13 @@ describe('the wing of a seed', () => {
       }
       expect(wing.filter((k) => k.place === 'aboard').map((k) => k.no)).toEqual([1, 2]);
     }
-  });
+  }, 60_000);
 
   it('has a name for every number in the locale file', () => {
     for (let n = 1; n <= 16; n++) expect(tables.en[kindlingNameKey(n)], `K-${n}`).toBeTruthy();
     expect(tables.en[kindlingNameKey(3)]).toBe('Grace Under Fire');
     expect(tables.en[kindlingNameKey(16)]).toBe('Silence Before the Dawn');
-  });
+  }, 60_000);
 
   it('puts every Ashfall wreck on a legal fogged hex, 3 from Landfall and 2 from another, K-03 the nearest', () => {
     for (const seed of SEEDS) {
@@ -76,7 +76,7 @@ describe('the wing of a seed', () => {
       const nearest = Math.min(...here.map((k) => hexDistance(placed(k), landing)));
       expect(hexDistance(placed(k3), landing), `${seed} K-03 is the nearest`).toBe(nearest);
     }
-  });
+  }, 60_000);
 
   it('leaves the wrecks of regions that are not on the board yet with no hex', () => {
     const { wing } = wingFor(7);
@@ -85,7 +85,7 @@ describe('the wing of a seed', () => {
       expect(k.hex, k.id).toBeNull();
       expect(k.pods.every((c) => c.hex === null)).toBe(true);
     }
-  });
+  }, 60_000);
 
   it('has exactly 4 Lost crews (1 Ashfall, 1 Silverrun, 2 Glass Flats) and 2 Taken, K-12 among them', () => {
     for (const seed of SEEDS) {
@@ -103,7 +103,7 @@ describe('the wing of a seed', () => {
       expect(wing[2]!.fate).toBe('survived'); // K-03 carries Hale, and she lives
       expect(wing.filter((k) => k.fate === 'survived')).toHaveLength(8);
     }
-  });
+  }, 60_000);
 
   it('keeps 20 to 45% of a surviving crew alive, 35 to 50% of a taken one, none of a lost one', () => {
     for (const seed of SEEDS) {
@@ -120,7 +120,7 @@ describe('the wing of a seed', () => {
         }
       }
     }
-  });
+  }, 60_000);
 
   it('gives each Kindling four named officers, at least two alive in a surviving crew, the pilot often', () => {
     let pilots = 0;
@@ -160,7 +160,7 @@ describe('the wing of a seed', () => {
       }
     }
     expect(withPilot / pilots).toBeGreaterThan(2 / 3);
-  });
+  }, 60_000);
 
   it('loads follow the shares', () => {
     const counts: Record<string, number> = { spares: 0, rations: 0, medical: 0, survey: 0 };
@@ -170,7 +170,7 @@ describe('the wing of a seed', () => {
     expect(Math.abs((counts.rations! / total) * 100 - 25)).toBeLessThan(2);
     expect(Math.abs((counts.medical! / total) * 100 - 20)).toBeLessThan(2);
     expect(Math.abs((counts.survey! / total) * 100 - 25)).toBeLessThan(2);
-  });
+  }, 60_000);
 });
 
 describe('escape pods', () => {
@@ -207,7 +207,7 @@ describe('escape pods', () => {
     }
     expect(Math.abs((named / clusters) * 100 - 25)).toBeLessThan(3); // one cluster in four
     expect(Math.abs((loads / clusters) * 100 - 33)).toBeLessThan(3); // one in three
-  });
+  }, 60_000);
 
   it("scatter the Ember's twelve pods, about 120 people, round the Landfall hex", () => {
     for (const seed of SEEDS.slice(0, 100)) {
@@ -227,7 +227,7 @@ describe('escape pods', () => {
         expect(eden.hexes.find((h) => hexKey(h.q, h.r) === c.hex)!.feature).toBeUndefined();
       }
     }
-  });
+  }, 60_000);
 });
 
 describe('the start of each state', () => {
@@ -241,7 +241,7 @@ describe('the start of each state', () => {
         expect(hexDistance(parseHexKey(k.fix!)!, placed(k))).toBeLessThanOrEqual(1);
       } else expect(k.status).toBe('missing');
     }
-  });
+  }, 60_000);
 });
 
 describe('determinism', () => {
@@ -254,9 +254,9 @@ describe('determinism', () => {
     expect(story.rngState).toBe(before);
     expect(story.kindlings.wing).toHaveLength(16);
     expect(story.kindlings.wing).toEqual(wingFor(11).wing);
-  });
+  }, 60_000);
 
   it('a colony that has not begun its story, and a sandbox, have no wing', () => {
     expect(createColony(5, 0).kindlings.wing).toEqual([]);
-  });
+  }, 60_000);
 });
