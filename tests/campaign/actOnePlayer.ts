@@ -233,6 +233,7 @@ function recoveries(p: Played, minute: number): void {
   const ready = s.colonists
     .filter(
       (c) =>
+        c.named !== 'hale' &&
         c.soldier?.active &&
         isAboard(s, c) &&
         c.soldier.woundedUntil <= minute &&

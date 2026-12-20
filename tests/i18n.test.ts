@@ -79,6 +79,11 @@ describe('i18n', () => {
   it('every english message compiles as ICU', () => {
     const VARS = {
       count: 1,
+      survivors: 1,
+      officers: 1,
+      officersOf: 1,
+      of: 1,
+      people: 1,
       sent: 1,
       enemies: 1,
       weapons: 1,
