@@ -14,8 +14,10 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * (the v4 counters become 50 plus 5 each).
  * v6 (M4b): the shared armory, crafting queues, squad presets and the hull rooms' tiers (`military`); soldiers' picks,
  * fatigue and gear are optional fields, so a v5 save needs only the empty military state.
+ * v7 (M4c): regions and the vault's Memorial Wall, Covering fire and arming.
+ * v8 (M4j): the lost wing (`kindlings`) and the shuttle's pilot slot; a story colony gets its Kindlings from its seed.
  */
-export const COLONY_VERSION = 7;
+export const COLONY_VERSION = 8;
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;

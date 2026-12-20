@@ -5,6 +5,7 @@
  */
 import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import { ARMORY_ARMS, CHAPEL_MORALE, POINT_DEFENSE_STOP } from '../../data/vault/balance';
+import { spotterBlock } from '../kindlings/pilots';
 import { isAboard } from '../colony/colonists';
 import type { Colonist, ColonyState, Room } from '../colony/types';
 import { numeric } from './crew';
@@ -31,12 +32,14 @@ export const coveringCooling = (s: Pick<ColonyState, 'vault'>, now: number): boo
 export function pointDefenseStop(s: ColonyState, now: number = s.minute): number {
   if (coveringCooling(s, now)) return 0;
   let miss = 1;
+  let spotter = 0; // one Kindling pilot posted in a standing room adds its points (M4j), once
   for (const r of s.rooms) {
     if (r.type !== 'point_defense' || !standing(r)) continue;
     const share = ((POINT_DEFENSE_STOP[r.tier - 1] as number) / 100) * staffing(s, r, now);
     miss *= 1 - share;
+    if (spotter === 0) spotter = spotterBlock(crewIn(s, r.id, now));
   }
-  return Math.round((1 - miss) * 10000) / 100;
+  return Math.min(100, Math.round((1 - miss) * 10000 + spotter * 100) / 100);
 }
 
 /** Can the shuttle fly with Covering fire at `now`: a Point Defense room stands, has a crew member at its post, and is not cooling. */

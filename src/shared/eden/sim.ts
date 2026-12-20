@@ -7,7 +7,6 @@ import {
   EDEN_RATIONS_PER_COLONIST_HOUR,
   IMPROVE_FAST_SKILL,
   IMPROVE_FAST_SPEED,
-  SHUTTLE_PERIOD_MINUTES,
   STOCKPILE_CAP,
 } from '../../data/eden/balance';
 import { STEP_MINUTES, TURRET_SALVAGE } from '../../data/colony/balance';
@@ -28,6 +27,7 @@ import { planShuttleRun, rollRunDetail } from './shuttle';
 import { isHereNow } from '../aegis/online';
 import { rationsMult } from '../research/effects';
 import { addSalvage, stepSalvage } from '../research/salvage';
+import { shuttlePeriod, shuttlePilot } from '../kindlings/pilots';
 import { returnGear } from '../soldiers/gear';
 import { recordFallen } from '../vault/fallen';
 import { Rng, seedFromString } from '../rng';
@@ -120,7 +120,9 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
     const rng = new Rng(seedFromString(`${s.seed}:run:${now}:crew`));
     // Only a player who is really here (an action or heartbeat in the last 5 minutes) can lose someone.
     const online = isHereNow(s.aegis, now);
-    for (const id of [...plan.up, ...plan.down]) {
+    // The pilot at the stick is aboard too (last, so the draws of everyone before them are as they were).
+    const pilot = shuttlePilot(s, now)?.id;
+    for (const id of [...plan.up, ...plan.down, ...(pilot !== undefined ? [pilot] : [])]) {
       const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
       if (online && death) dead.add(id);
       else injured.push(id);
@@ -153,6 +155,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
     for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);
     for (const c of s.colonists) if (dead.has(c.id)) recordFallen(s, c, 'shuttle', now);
     s.colonists = s.colonists.filter((c) => !dead.has(c.id));
+    if (shuttle.pilot != null && dead.has(shuttle.pilot)) shuttle.pilot = null; // lost with the shuttle
   }
 
   // Back aboard: seat the returning colonists at free ship workstations (deterministic, no rng).
@@ -195,7 +198,8 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
     addSalvage(s, TURRET_SALVAGE, events, { source: 'turret', minute: now });
   }
   if (outcome === 'damaged') {
-    shuttle.flyAt = nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now) + REPAIR_MINUTES;
+    shuttle.flyAt =
+      nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now, shuttlePeriod(s)) + REPAIR_MINUTES;
   } else if (shotDown) {
     shuttle.destroyed = true;
     events.push({ type: 'shuttle_grounded', minute: now });
@@ -298,7 +302,7 @@ export function stepEden(
 
   // A damaged shuttle's next run flies late (at `flyAt`) instead of at the regular minute.
   const shuttle = eden.shuttle;
-  let fly = now % SHUTTLE_PERIOD_MINUTES === 0;
+  let fly = now % shuttlePeriod(s) === 0;
   if (shuttle.flyAt !== null) {
     fly = now >= shuttle.flyAt;
     if (fly) shuttle.flyAt = null;

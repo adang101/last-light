@@ -34,6 +34,7 @@ import { applyEffects } from './effects';
 import { goalProgress } from './goals';
 import { freeBeds, rescuePod, wakeBatch } from './people';
 import { failHold } from './hold';
+import { recoverStoryKindling } from '../kindlings/recover';
 import { addFlag, hasFlag } from './state';
 import { parseHexKey } from '../eden/hex';
 
@@ -257,6 +258,7 @@ function stepStoryMissions(s: ColonyState, now: number, events: ColonyEvent[]): 
     story(events, now, 'story_won', m.story);
     if (m.story === 'pod') {
       rescuePod(s, now, events);
+      recoverStoryKindling(s, now, events); // chapter 2's pod is K-03's crew (M4j)
       moved = true;
     } else if (m.story === 'canyon_mouth' && c.phase === 'boss') {
       c.phase = 'complete';

@@ -151,6 +151,11 @@ export function aegisZoneKeys(hexes: readonly EdenHex[]): Set<string> {
   return zone;
 }
 
+/** Does this hex lie inside an Aegis zone: within `AEGIS_ZONE_RADIUS` of a Foundry, known to the player or not? */
+export function inAegisZone(hexes: readonly EdenHex[], at: { q: number; r: number }): boolean {
+  return hexes.some((h) => h.feature === 'foundry' && hexDistance(h, at) <= AEGIS_ZONE_RADIUS);
+}
+
 /** A hex that no settlement holds yet but that touches land this settlement holds: it can be built on. */
 export function isEdgeOf(
   eden: Pick<EdenState, 'settlements'>,

@@ -22,6 +22,7 @@ import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegi
 import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
 import { isCampaignAction, performCampaign } from '../campaign/actions';
+import { isKindlingAction, performKindling } from '../kindlings/actions';
 import { isResearchAction, performResearch } from '../research/actions';
 import { deckOpen } from '../research/effects';
 import { tier3Lock } from '../research/rules';
@@ -369,6 +370,10 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   }
   if (isMissionAction(action)) {
     const r = performMission(s, action);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isKindlingAction(action)) {
+    const r = performKindling(s, action, minute);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   switch (action.type) {

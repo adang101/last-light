@@ -80,16 +80,21 @@ export function spareHale(
   return true;
 }
 
+/** Sgt. Hale comes aboard (once): returns her id, or null when she is already with the ship. */
+export function joinHale(s: ColonyState, now: number, events: ColonyEvent[]): string | null {
+  if (s.colonists.some((c) => c.named === HALE)) return null;
+  const hale = newHale(s);
+  s.colonists.push(hale);
+  addFlag(s.campaign, 'hale_joined');
+  events.push({ type: 'story', minute: now, what: 'hale_joined', id: hale.id });
+  return hale.id;
+}
+
 /** Hale and the pod's survivor come aboard. Returns their ids. */
 export function rescuePod(s: ColonyState, now: number, events: ColonyEvent[]): string[] {
   const ids: string[] = [];
-  if (!s.colonists.some((c) => c.named === HALE)) {
-    const hale = newHale(s);
-    s.colonists.push(hale);
-    ids.push(hale.id);
-    addFlag(s.campaign, 'hale_joined');
-    events.push({ type: 'story', minute: now, what: 'hale_joined', id: hale.id });
-  }
+  const hale = joinHale(s, now, events);
+  if (hale !== null) ids.push(hale);
   const rng = new Rng(seedFromString(`${s.seed}:pod`));
   const survivors = generateColonists(rng, 1, nextColonistNo(s));
   for (const c of survivors) {

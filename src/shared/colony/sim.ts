@@ -38,6 +38,8 @@ import { stepMissions } from '../missions/sim';
 import { stepCampaign } from '../campaign/step';
 import { moraleBonusMult } from '../research/effects';
 import { stepResearch } from '../research/step';
+import { stepKindlings } from '../kindlings/states';
+import { shuttlePeriod } from '../kindlings/pilots';
 import { stepSoldiers } from '../soldiers/step';
 import { stepVault } from '../vault/step';
 import { autoAssignColonists } from './autoassign';
@@ -60,7 +62,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
   const events: ColonyEvent[] = [];
   const span = toMinute - s.minute;
   if (span <= 0) {
-    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute);
+    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute, shuttlePeriod(s));
     return { state: s, events };
   }
 
@@ -251,6 +253,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       eaten = eatenBy(now);
       striking.length = 0;
       for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh(); // a recovery brings officers aboard and seats them
     }
 
     // 9. The Aegis (M3d): the Alert follows Footprint, counterattacks fall and are answered, Contested hexes count
@@ -292,10 +295,13 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
     // 13. Soldiers (M4b): crafting queues, Training Range XP, the Shuttle Bay's and Cryo Bay's upgrades.
     stepSoldiers(s, now, events);
+
+    // 14. The lost wing (M4j): wrecks and pods whose hex was revealed this minute are Located and found.
+    stepKindlings(s, now, events, index);
   }
 
   // Beyond the offline cap the colony waits.
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
-  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute); // always the next multiple after now, whatever happened
+  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute, shuttlePeriod(s)); // always the next multiple after now, whatever happened
   return { state: s, events };
 }

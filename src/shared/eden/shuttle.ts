@@ -23,6 +23,8 @@ import { getImprovementDef } from '../../data/eden/improvements';
 import { actOf, alertTierOf } from '../aegis/footprint';
 import { isUnlocked } from '../campaign/state';
 import { coveringReady } from '../vault/defense';
+import { pilotIntercept } from '../kindlings/pilots';
+import { swarmPoints } from '../kindlings/states';
 import { START_REGION } from '../../data/eden/regions';
 import { VIGIL_INTERCEPT_ACT1 } from '../../data/vault/balance';
 import { isOnline } from '../aegis/online';
@@ -85,6 +87,10 @@ export interface InterceptionOdds {
     order: number;
     chaff: number;
     upgrades: number;
+    /** The swarm study (M4j): every 3 recovered black boxes take 1 point off, up to 4. */
+    swarm: number;
+    /** A recovered Kindling pilot at the stick takes 2, 3 or 4 points off (M4j). */
+    pilot: number;
   };
   order: RunOrder;
 }
@@ -117,6 +123,8 @@ export function interceptionOdds(
     order: RUN_ORDERS[order].chance,
     chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
     upgrades,
+    swarm: -swarmPoints(state.kindlings),
+    pilot: pilotIntercept(state, minute),
   };
   const sum = Object.values(parts).reduce((a, b) => a + b, 0);
   return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum)), parts, order };

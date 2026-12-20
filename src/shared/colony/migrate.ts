@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings); add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
@@ -11,7 +11,9 @@ import { newResearch } from '../research/state';
 import { newMilitary } from '../soldiers/state';
 import { START_REGION, vigilRegion } from '../../data/eden/regions';
 import { newVault } from '../vault/state';
-import type { ColonyState } from './types';
+import { generateKindlings } from '../kindlings/generate';
+import { emptyKindlings } from '../kindlings/state';
+import type { ColonyState, EdenState, KindlingsState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
 export type Migration = (save: Record<string, unknown>) => Record<string, unknown>;
@@ -161,7 +163,41 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     }
     return out;
   },
+  /**
+   * v7 -> v8 (M4j): the lost wing and the shuttle's pilot slot. A story colony gets its Kindlings from its seed, as if
+   * the ambush had just happened: Ashfall's on fogged hexes away from held land (Located if their hex is already
+   * revealed), K-03 Recovered if Hale has joined; the regions that are not on the board yet leave their wrecks with no
+   * hex. A sandbox colony (and a colony that has not begun) gets none. Nothing is lost.
+   */
+  7: (save) => {
+    const eden = (save.eden ?? {}) as Record<string, unknown>;
+    const shuttle = (eden.shuttle ?? {}) as Record<string, unknown>;
+    const campaign = save.campaign as Record<string, unknown> | undefined;
+    const out: Record<string, unknown> = {
+      ...save,
+      eden: { ...eden, shuttle: { pilot: null, ...shuttle } },
+      kindlings: emptyKindlings(),
+    };
+    if (!campaign || campaign.mode !== 'story') return out;
+    const seed = typeof save.seed === 'number' ? save.seed : 0;
+    const minute = typeof save.minute === 'number' ? save.minute : 0;
+    const wing = generateKindlings(seed, eden as unknown as EdenState, minute);
+    const flags = Array.isArray(campaign.flags) ? (campaign.flags as string[]) : [];
+    const hale = wing.wing.find((k) => k.story === 'hale');
+    if (hale && flags.includes('hale_joined')) markHome(wing, hale, minute);
+    out.kindlings = wing;
+    return out;
+  },
 };
+
+/** A Kindling already brought home before the wing existed (K-03, when Hale has joined): Recovered, nothing new aboard. */
+function markHome(state: KindlingsState, k: KindlingsState['wing'][number], minute: number): void {
+  k.status = 'recovered';
+  k.box = true;
+  k.doneAt = minute;
+  k.home = k.survivors;
+  state.asleep += k.survivors;
+}
 
 /** Chapter 4 opens Point Defense; a colony that has reached it (or any later point of the story) has it on load. */
 const POINT_DEFENSE_CHAPTER = 4;
@@ -231,8 +267,11 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
         readyAt: 0,
         destroyed: false,
         upgrades: [],
+        pilot: null,
       }),
     },
+    kindlings:
+      save.kindlings && typeof save.kindlings === 'object' ? save.kindlings : emptyKindlings(),
   };
   return withPointDefense(out);
 }

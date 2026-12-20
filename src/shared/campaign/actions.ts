@@ -33,6 +33,7 @@ import { canAfford } from './effects';
 import { canHoldRearguard, killableImprovement } from './hold';
 import { resolveEvent, startChapter } from './step';
 import { pickSites } from './sites';
+import { generateKindlings } from '../kindlings/generate';
 
 export type CampaignAction = Extract<
   ColonyAction,
@@ -62,6 +63,9 @@ function beginStory(s: ColonyState, now: number): CampaignOutcome {
   c.phase = 'prologue';
   c.chapter = 0;
   c.sites = pickSites(s.seed, s.eden);
+  // TODO(M4j prologue slice): the Kindlings fall at the end of the Eden ambush, which moves `beginStory` there; until
+  // the prologue is rebuilt the wing is made here, when the story begins.
+  s.kindlings = generateKindlings(s.seed, s.eden, now);
   s.aegis.act = 1;
   s.resources.rations = Math.min(
     storageCap(s.rooms, 'rations'),

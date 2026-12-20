@@ -4,7 +4,7 @@ import {
   ROAD_SPEEDUP,
   TERRAIN_TRAVEL_MINUTES,
 } from '../../data/missions/balance';
-import { SHUTTLE_PERIOD_MINUTES } from '../../data/eden/balance';
+import { shuttlePeriod } from '../kindlings/pilots';
 import { hexDistance, hexKey, neighbours, parseHexKey } from '../eden/hex';
 import type { Axial } from '../eden/hex';
 import { nearestSettlement, ownerOf } from '../eden/rules';
@@ -86,7 +86,7 @@ export interface Departure {
  * With no settlement the squad takes the next shuttle run and lands on the landing hex.
  */
 export function departureFor(
-  s: Pick<ColonyState, 'eden'>,
+  s: Pick<ColonyState, 'eden' | 'colonists' | 'minute'>,
   target: Axial,
   minute: number,
 ): Departure {
@@ -103,7 +103,8 @@ export function departureFor(
   }
   if (candidates.length === 0) {
     const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
-    const next = Math.ceil(minute / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES;
+    const period = shuttlePeriod(s);
+    const next = Math.ceil(minute / period) * period;
     return {
       originId: null,
       origin: landing,

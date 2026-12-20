@@ -136,6 +136,11 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.ship_upgrade_unknown': true,
   'colony.error.ship_upgrade_owned': true,
   'colony.error.ship_upgrade_locked': true,
+  'colony.error.kindling_not_located': true,
+  'colony.error.kindling_no_pods': true,
+  'colony.error.kindling_not_pilot': true,
+  'colony.error.kindling_no_wake': true,
+  'colony.error.kindling_no_beds': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -189,6 +194,13 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   boarders_advanced: true,
   crew_died: true,
   covering_fire: true,
+  kindling_located: true,
+  kindling_heard: true,
+  kindling_recovered: true,
+  kindling_freed: true,
+  pods_found: true,
+  pods_home: true,
+  free_wake: true,
 };
 
 describe('colony data and locale keys', () => {

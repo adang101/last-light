@@ -38,6 +38,7 @@ import { departureFor } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
 import { strikeAt } from '../aegis/garrison';
+import { podsAt, recoveryTarget } from '../kindlings/recover';
 
 export type MissionAction = Extract<
   ColonyAction,
@@ -57,7 +58,14 @@ export type MissionOutcomeResult = { error: ColonyErrorKey } | { ok: true; event
 const fail = (error: ColonyErrorKey): MissionOutcomeResult => ({ error });
 const ok = (events: ColonyEvent[] = []): MissionOutcomeResult => ({ ok: true, events });
 
-export const MISSION_KINDS: readonly MissionKind[] = ['scout', 'gather', 'capture', 'assault'];
+export const MISSION_KINDS: readonly MissionKind[] = [
+  'scout',
+  'gather',
+  'capture',
+  'assault',
+  'recovery',
+  'pickup',
+];
 const CLASS_IDS: readonly string[] = CLASSES.map((c) => c.id);
 
 /** Most kills and HP a hand-played result may claim for one soldier (a sanity cap on untrusted input; XP is the server's). */
@@ -134,6 +142,11 @@ function targetError(
   const h = hexAt(edenIndex(s.eden), hexKeyValue);
   if (!h) return 'colony.error.mission_bad_hex';
   if (kind === 'scout') return null; // any hex on the map, fogged or not: scouting is how fog clears
+  // A Kindling recovery needs a Located wreck on the hex; a pod pickup a found cluster waiting there (M4j).
+  if (kind === 'recovery')
+    return recoveryTarget(s, hexKeyValue) ? null : 'colony.error.kindling_not_located';
+  if (kind === 'pickup')
+    return podsAt(s, hexKeyValue).length > 0 ? null : 'colony.error.kindling_no_pods';
   if (!h.revealed) return 'colony.error.mission_not_revealed';
   const held = heldKeys(s.eden).has(hexKeyValue);
   switch (kind) {
@@ -153,6 +166,8 @@ function targetError(
         return 'colony.error.mission_bad_target';
       }
       return null;
+    default:
+      return 'colony.error.mission_bad_target';
   }
 }
 
@@ -242,6 +257,7 @@ function launch(
     garrisonSize: 0,
     openedAt: null,
     ...(site ? { story: site.id } : {}),
+    ...(a.kind === 'recovery' ? { kindlingId: recoveryTarget(s, a.hex)?.id as string } : {}),
   };
   for (const c of squad) {
     (c.soldier as NonNullable<Colonist['soldier']>).missionId = id;

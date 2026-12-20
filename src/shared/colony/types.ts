@@ -120,6 +120,8 @@ export interface Colonist {
   soldier?: SoldierRecord;
   /** A named, unique character of the story (M3e: `hale`). Absent for the ordinary crew. */
   named?: string;
+  /** A Kindling officer brought home (M4j): which Kindling and post they held, and a pilot's flight rating (1 to 3). */
+  kindling?: { id: string; role: KindlingRole; rating?: number };
 }
 
 /** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
@@ -160,7 +162,8 @@ export interface SoldierRecord {
   attachments?: string[];
 }
 
-export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
+/** `recovery` is the Kindling recovery (M4j, replacing Rescue on the board); `pickup` a pod pickup (M4j). */
+export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault' | 'recovery' | 'pickup';
 export type MissionMode = 'auto' | 'manual';
 export type Doctrine = 'cautious' | 'standard' | 'aggressive';
 export type IntelLevel = 'none' | 'partial' | 'full';
@@ -228,6 +231,8 @@ export interface Mission {
   result?: MissionResult;
   /** The story site this mission fights for (M3e): a campaign story mission. Absent for an ordinary mission. */
   story?: string;
+  /** A Kindling recovery's wreck (M4j): the Kindling it brings home, fixed at launch. */
+  kindlingId?: string;
 }
 
 /** One soldier's result of a hand-played battle (bible: "write the result back"). */
@@ -409,6 +414,8 @@ export interface ShuttleState {
   destroyed: boolean;
   /** Transport upgrades bought in the Shuttle Bay. */
   upgrades: ShuttleUpgradeId[];
+  /** The recovered Kindling pilot at the stick (M4j, save v8); null or absent: nobody. */
+  pilot?: string | null;
 }
 
 export type RunOrder = 'standard' | 'burn' | 'chaff' | 'covering';
@@ -692,7 +699,7 @@ export interface VaultState {
 }
 
 /** Who died and how (the Memorial Wall, bible: "Chapel and Memorial"). `cause` is the incident, the run or the fight. */
-export type FallenCause = 'boarding' | 'shuttle' | 'mission' | 'defense';
+export type FallenCause = 'boarding' | 'shuttle' | 'mission' | 'defense' | 'ambush';
 export interface FallenEntry {
   id: string;
   givenKey: string;
@@ -769,6 +776,8 @@ export interface ColonyState {
   research: ResearchState;
   /** The shared armory, crafting, presets and the hull rooms' tiers (M4b). */
   military: MilitaryState;
+  /** The lost wing (M4j, save v8): empty until the story's Eden ambush, and for ever in a sandbox. */
+  kindlings: KindlingsState;
 }
 
 export interface PowerStatus {
@@ -877,7 +886,11 @@ export type ColonyAction =
   /** Ask for crew to be armed first by the Armory (M4c); an empty list clears the request. */
   | { type: 'armCrew'; colonistIds: string[] }
   /** Buy a ship upgrade on the Ship status sheet (M4c: Pressure doors, 300 A, needs Damage Control). */
-  | { type: 'upgradeShip'; upgrade: ShipUpgradeId };
+  | { type: 'upgradeShip'; upgrade: ShipUpgradeId }
+  /** Post a recovered Kindling pilot at the shuttle's stick (M4j); `null` stands the pilot down. */
+  | { type: 'assignPilot'; colonistId: string | null }
+  /** Spend one banked free wake: 5 colonists thaw from the survivors the Kindlings sent home (M4j). */
+  | { type: 'freeWake' };
 
 export type ShipUpgradeId = 'pressure_doors';
 
@@ -1094,7 +1107,121 @@ export type ColonyEvent =
   /** A soldier earned a rank from training (a mission's promotions are in `mission_returned`) (M4b). */
   | { type: 'soldier_promoted'; minute: number; colonistId: string; rank: RankId }
   /** The story moved (M3e part 2): `what` names it, `id` is the chapter, site, event, wake or sacrifice it is about. */
-  | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number };
+  | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number }
+  /** A Kindling's wreck hex was revealed (M4j): it is Located for good. */
+  | { type: 'kindling_located'; minute: number; kindlingId: string }
+  /** A Kindling's beacon was heard (M4j): a fix is on the board. */
+  | { type: 'kindling_heard'; minute: number; kindlingId: string }
+  /** A Kindling recovery came home (M4j): its survivors, box and load (`fate` is the wreck's: Recovered, Lost or Taken). */
+  | {
+      type: 'kindling_recovered';
+      minute: number;
+      kindlingId: string;
+      fate: 'recovered' | 'lost' | 'taken';
+      survivors: number;
+      officers: string[];
+      /** True when the survivors came home Wounded (the wreck waited more than 3 days). */
+      wounded: boolean;
+    }
+  /** A taken crew was freed by clearing the site that held it (M4j). */
+  | { type: 'kindling_freed'; minute: number; kindlingId: string; survivors: number }
+  /** Escape pods were found (their hex was revealed, or a recovered officer named them). */
+  | { type: 'pods_found'; minute: number; clusterIds: string[] }
+  /** Escape pods came home: `people` joined the headcount and `named` specialists joined awake. */
+  | { type: 'pods_home'; minute: number; clusterIds: string[]; people: number; named: string[] }
+  /** One banked free wake was spent (M4j): `n` colonists thawed. */
+  | { type: 'free_wake'; minute: number; n: number };
+
+/** The five numbers behind a Kindling's wreck: where it fell, its fate and its state (see `src/shared/kindlings`). */
+export type KindlingPlace = 'aboard' | RegionId | 'shardspine_mountains';
+export type KindlingFate = 'aboard' | 'survived' | 'lost' | 'taken';
+export type KindlingStatus =
+  'aboard' | 'missing' | 'heard' | 'located' | 'recovered' | 'lost' | 'taken';
+export type KindlingRole = 'captain' | 'pilot' | 'engineer' | 'gunnery';
+export type KindlingLoad = 'spares' | 'rations' | 'medical' | 'survey';
+/** A soldier class a pod's named specialist may carry (a Medic, an Engineer or a Marine). */
+export type PodSpecialist = 'medic' | 'engineer' | 'rifleman' | 'heavy' | 'marksman' | 'scout';
+
+/** A person made at the ambush and not yet home: a named officer, or a pod's named specialist. */
+export interface PodPerson {
+  givenKey: string;
+  familyKey: string;
+  age: number;
+  traits: string[];
+  skills: Record<SkillId, number>;
+}
+
+/** One of a Kindling's four named command crew, fixed at the ambush. */
+export interface KindlingOfficer extends PodPerson {
+  role: KindlingRole;
+  /** Alive when the Kindling fell (the dead are on the Memorial Wall once the wreck is reached). */
+  alive: boolean;
+  /** A pilot's flight rating, 1 to 3. */
+  rating?: number;
+  /** The colonist id once they are home (aboard from the start for K-01 and K-02). */
+  colonistId?: string;
+}
+
+/** A cluster of escape pods (2 to 4 pods, 8 to 30 people): what they carry and whether they are found and home. */
+export interface PodCluster {
+  id: string;
+  /** The Kindling whose pods these are; `ember` for the flagship's own twelve. */
+  from: string;
+  /** The hex they landed on; null until the region exists on the board. */
+  hex: string | null;
+  pods: number;
+  people: number;
+  /** A named specialist among them (a Medic, an Engineer or a Marine with a class). */
+  specialist?: { kind: PodSpecialist; person: PodPerson };
+  /** A small load (half a wreck's): one pod cluster in three. */
+  load: KindlingLoad | null;
+  found: boolean;
+  home: boolean;
+}
+
+/** One Kindling, K-01 to K-16. Everything but the state and the counters is fixed at the ambush. */
+export interface Kindling {
+  id: string;
+  no: number;
+  place: KindlingPlace;
+  /** The wreck's hex key; null until its region is on the board (and for K-01 and K-02, which are aboard). */
+  hex: string | null;
+  fate: KindlingFate;
+  status: KindlingStatus;
+  /** Alive at the wreck (or held in stasis) when it fell; 0 for a Lost crew and the aboard pair. */
+  survivors: number;
+  officers: KindlingOfficer[];
+  load: KindlingLoad;
+  pods: PodCluster[];
+  /** The Aegis site holding a taken crew (a hex key); null until its region is on the board. */
+  site: string | null;
+  /** A beacon fix: the centre of the dashed circle (radius 2), a hex within 1 of the wreck, fixed when the wreck is placed. Shown while the Kindling is Heard. */
+  fix: string | null;
+  heardAt: number | null;
+  locatedAt: number | null;
+  /** The minute its recovery came home (Recovered, Lost or Taken). */
+  doneAt: number | null;
+  /** The black box is out (always recoverable once the wreck is reached). */
+  box: boolean;
+  /** Survivors brought home from the wreck itself (pods are counted in their clusters). */
+  home: number;
+  /** Its survivors came home Wounded (the wreck waited more than 3 days and nothing healed them). */
+  wounded: boolean;
+  /** Story crew: Hale rides K-03, a sealed case K-07, an OAST team K-16. */
+  story?: 'hale' | 'courier_case' | 'taken_story' | 'oast';
+}
+
+/** The lost wing (M4j, save v8). */
+export interface KindlingsState {
+  /** K-01 to K-16 in order; empty before the story's ambush and in a sandbox. */
+  wing: Kindling[];
+  /** The Ember's own twelve pods, as cluster records (`from: 'ember'`). */
+  emberPods: PodCluster[];
+  /** Survivors returned to cold sleep, in all (wrecks, freed crews and pods): every 50 earns a free wake. */
+  asleep: number;
+  /** Free wakes already spent. */
+  wakesUsed: number;
+}
 
 export type SalvageSource = 'dig_site' | 'vault' | 'turret' | 'boarding';
 export type TrustReason = 'event' | 'advice' | 'research' | 'story';
@@ -1247,7 +1374,12 @@ export type ColonyErrorKey =
   | 'colony.error.no_point_defense'
   | 'colony.error.ship_upgrade_unknown'
   | 'colony.error.ship_upgrade_owned'
-  | 'colony.error.ship_upgrade_locked';
+  | 'colony.error.ship_upgrade_locked'
+  | 'colony.error.kindling_not_located'
+  | 'colony.error.kindling_no_pods'
+  | 'colony.error.kindling_not_pilot'
+  | 'colony.error.kindling_no_wake'
+  | 'colony.error.kindling_no_beds';
 
 export interface ColonyResult {
   ok: boolean;

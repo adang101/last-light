@@ -239,11 +239,39 @@ function assaultTarget(g: Ctx): void {
   });
 }
 
+/** A Kindling recovery: a ring round the wreck with a plus in the badge (placeholder until the P7 wreck marker lands). */
+function recoveryTarget(g: Ctx): void {
+  g.beginPath();
+  g.arc(0, 0, EDGE_R * 0.7, 0, Math.PI * 2);
+  inked(g, 2.4);
+  badge(g, () => {
+    g.beginPath();
+    g.moveTo(-6, 0);
+    g.lineTo(6, 0);
+    g.moveTo(0, -6);
+    g.lineTo(0, 6);
+    g.stroke();
+  });
+}
+
+/** A pod pickup: a small ring (the pods are weaker than a wreck's beacon). */
+function pickupTarget(g: Ctx): void {
+  g.beginPath();
+  g.arc(0, 0, EDGE_R * 0.45, 0, Math.PI * 2);
+  inked(g, 1.8);
+  badge(g, () => {
+    circle(g, 0, 0, 3);
+    g.fill();
+  });
+}
+
 const TARGETS: Record<MissionKind, (g: Ctx) => void> = {
   scout: scoutTarget,
   gather: gatherTarget,
   capture: captureTarget,
   assault: assaultTarget,
+  recovery: recoveryTarget,
+  pickup: pickupTarget,
 };
 
 /** DECAL. A mission target, white for tinting. */

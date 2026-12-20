@@ -37,6 +37,14 @@ import { getSite } from '../../data/campaign/chapters';
 import { promotedRank } from './squad';
 import { returnGear } from '../soldiers/gear';
 import { recordFallen } from '../vault/fallen';
+import {
+  applyPickup,
+  applyRecovery,
+  freeTakenAt,
+  kindlingLoot,
+  pickUpNear,
+} from '../kindlings/recover';
+import { kindlingById } from '../kindlings/states';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -191,22 +199,30 @@ export function resolveMission(
     xp[id] = r.auto ? autoXp(m.kind, r.outcome) : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
   }
   // A hex somebody else already holds has nothing left to loot (a Gather, Capture or Assault that came late).
-  const held = m.kind !== 'scout' && heldKeys(s.eden).has(m.hex);
+  // (A crash site is never held land in this sense: its goods are the wreck's, and a pod pickup's the pods'.)
+  const held =
+    m.kind !== 'scout' &&
+    m.kind !== 'recovery' &&
+    m.kind !== 'pickup' &&
+    heldKeys(s.eden).has(m.hex);
+  const kindling = m.kindlingId === undefined ? undefined : kindlingById(s, m.kindlingId);
   m.result = {
     outcome: r.outcome,
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: held
-      ? {}
-      : lootFor(
-          m.kind,
-          r.outcome,
-          r.auto,
-          m.doctrine,
-          feature,
-          m.story !== undefined && getSite(m.story)?.boss === true,
-        ),
+    loot: kindling
+      ? kindlingLoot(kindling, r.outcome)
+      : held
+        ? {}
+        : lootFor(
+            m.kind,
+            r.outcome,
+            r.auto,
+            m.doctrine,
+            feature,
+            m.story !== undefined && getSite(m.story)?.boss === true,
+          ),
     held,
     xp,
     kills: { ...(r.kills ?? {}) },
@@ -237,7 +253,7 @@ function deliver(s: ColonyState, m: Mission, loot: Partial<Record<StockId, numbe
   const home =
     m.originId === null ? undefined : s.eden.settlements.find((x) => x.id === m.originId);
   for (const [id, amount] of Object.entries(loot) as [StockId, number][]) {
-    if (home && id !== 'salvage') {
+    if (home && id !== 'salvage' && id !== 'cryo') {
       home.stockpile[id] = Math.max(
         home.stockpile[id],
         Math.min(STOCKPILE_CAP, home.stockpile[id] + amount),
@@ -280,6 +296,14 @@ export function finishMission(
   }
   const loot = result?.loot ?? {};
   deliver(s, m, loot);
+  // The lost wing (M4j): a recovery brings its wreck home, a pickup its pods, an Assault that clears the site holding a
+  // taken crew frees it, and any squad that finished next to a found pod cluster brings it home on the way.
+  if (result && result.outcome !== 'failure') {
+    if (m.kind === 'recovery') applyRecovery(s, m, result.outcome, now, events);
+    else if (m.kind === 'pickup') applyPickup(s, m, result.outcome, now, events);
+    else if (m.kind === 'assault' && isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
+    pickUpNear(s, m.hex, now, events);
+  }
   s.missions = s.missions.filter((x) => x.id !== m.id);
   events.push({
     type: 'mission_returned',

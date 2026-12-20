@@ -23,9 +23,9 @@ import type { Axial } from './hex';
 
 const LANDING: Axial = hex(0, 0);
 
-/** The next shuttle run strictly after `minute`. */
-export function nextShuttleRun(minute: number): number {
-  return (Math.floor(minute / SHUTTLE_PERIOD_MINUTES) + 1) * SHUTTLE_PERIOD_MINUTES;
+/** The next shuttle run strictly after `minute` (`period`: the minutes between runs; a pilot at the stick shortens it). */
+export function nextShuttleRun(minute: number, period: number = SHUTTLE_PERIOD_MINUTES): number {
+  return (Math.floor(minute / period) + 1) * period;
 }
 
 /**
@@ -35,11 +35,12 @@ export function nextShuttleRun(minute: number): number {
 export function nextRunOf(
   shuttle: { flyAt?: number | null; readyAt?: number },
   minute: number,
+  period: number = SHUTTLE_PERIOD_MINUTES,
 ): number {
   if (shuttle.flyAt != null) return shuttle.flyAt;
-  const next = nextShuttleRun(minute);
+  const next = nextShuttleRun(minute, period);
   const ready = shuttle.readyAt ?? 0;
-  return ready > next ? Math.ceil(ready / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES : next;
+  return ready > next ? Math.ceil(ready / period) * period : next;
 }
 
 /** The region's hex coordinates: radius 3 plus three hexes in the middle of one side of the next ring. */
@@ -126,6 +127,7 @@ export function generateEden(seed: number, minute: number): EdenState {
       readyAt: 0,
       destroyed: false,
       upgrades: [],
+      pilot: null,
     },
   };
 }

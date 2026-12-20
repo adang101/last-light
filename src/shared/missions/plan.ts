@@ -3,10 +3,10 @@ import { hasAbility as soldierHas } from '../soldiers/ranks';
 import { STORY_BOSS_CHANCE_MAX, STORY_CHANCE_MAX } from '../../data/missions/balance';
 import { siteAtHex, storyGarrison } from '../campaign/sites';
 import { BATTLE_MAX_MINUTES } from '../../data/missions/balance';
-import { garrisonPods, garrisonValue } from '../../data/missions/garrison';
+import { garrisonPods, garrisonValue, scavengerPods } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
 import { hexDistance, parseHexKey } from '../eden/hex';
-import { hexAt, edenIndex } from '../eden/rules';
+import { hexAt, edenIndex, inAegisZone } from '../eden/rules';
 import type { ColonyState, Doctrine, IntelLevel, Mission, MissionKind } from '../colony/types';
 import { autoPoints } from '../campaign/trust';
 import { alertTier } from './alert';
@@ -27,6 +27,10 @@ export function garrisonOf(
   if (story) return story;
   const h = hexAt(edenIndex(s.eden), hexKey);
   const target = parseHexKey(hexKey);
+  // A crash site or a pod landing is watched by scavengers, never a heavy (M4j).
+  if (kind === 'recovery' || kind === 'pickup') {
+    return scavengerPods(kind, alertTier(s), target !== null && inAegisZone(s.eden.hexes, target));
+  }
   let distance = 1;
   if (target) {
     const bases = s.eden.settlements.length > 0 ? s.eden.settlements : [];

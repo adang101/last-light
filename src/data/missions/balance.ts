@@ -93,6 +93,9 @@ export const MISSION_MINUTES: Readonly<Record<MissionKind, number>> = {
   gather: 90,
   capture: 120,
   assault: 240,
+  // M4j: a Kindling recovery takes 1 to 2 hours (the bible's range, 90 minutes between), a pod pickup 30 minutes.
+  recovery: 90,
+  pickup: 30,
 };
 
 /** Doctrines. Silent and Overwhelming force arrive with the Signal in Act II. */
@@ -164,16 +167,22 @@ export const LOOT: Readonly<Record<MissionKind, Partial<Record<StockId, number>>
   gather: { alloys: 80, rations: 60, salvage: 5 },
   capture: { alloys: 100, data: 40, salvage: 15 },
   assault: { alloys: 200, data: 50, salvage: 20 },
+  // A Kindling recovery's goods come from the wreck (its hull, black box and load; see shared/kindlings), a pickup's from the pods.
+  recovery: {},
+  pickup: {},
 };
 export const BOSS_SALVAGE = 60;
 /** Extra Data when a Ruin is captured (its one-time lore file). */
 export const RUIN_CAPTURE_DATA = 60;
-/** Mission XP (bible: Scout 20, Gather 25, Capture 60, Assault 100), plus `KILL_XP` per kill on a hand-played battle. */
+/** Mission XP (bible: Scout 20, Gather 25, Kindling recovery 40, Capture 60, Assault 100), plus `KILL_XP` per kill on a hand-played battle. */
 export const MISSION_XP: Readonly<Record<MissionKind, number>> = {
   scout: 20,
   gather: 25,
   capture: 60,
   assault: 100,
+  // M4j: the old Rescue's 40 becomes the Kindling recovery's; a pod pickup is a short errand.
+  recovery: 40,
+  pickup: 10,
 };
 export const KILL_XP = 10;
 

@@ -611,6 +611,23 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         who: t(`research.officer.${e.who}.name`),
         change: signed(e.to - e.from),
       });
+    case 'kindling_located':
+      return t('colony.event.kindling_located');
+    case 'kindling_heard':
+      return t('colony.event.kindling_heard');
+    case 'kindling_recovered':
+      return t(`colony.event.kindling_recovered.${e.fate}`, {
+        survivors: e.survivors,
+        officers: e.officers.length,
+      });
+    case 'kindling_freed':
+      return t('colony.event.kindling_freed', { survivors: e.survivors });
+    case 'pods_found':
+      return t('colony.event.pods_found');
+    case 'pods_home':
+      return t('colony.event.pods_home', { people: e.people });
+    case 'free_wake':
+      return t('colony.event.free_wake', { n: e.n });
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

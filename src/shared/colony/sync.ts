@@ -108,6 +108,8 @@ const ACTION_TYPES = new Set([
   'overclock',
   'armCrew',
   'upgradeShip',
+  'assignPilot',
+  'freeWake',
   'beginStory',
   'answerEvent',
   'chooseWake',
@@ -260,6 +262,10 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       );
     case 'upgradeShip':
       return a.upgrade === 'pressure_doors';
+    case 'assignPilot':
+      return a.colonistId === null || isString(a.colonistId);
+    case 'freeWake':
+      return true;
     case 'beginStory':
     case 'startHold':
       return true;

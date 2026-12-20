@@ -154,6 +154,19 @@ export function garrisonPods(
   return garrisonAtTier(FEATURE_GARRISON[feature], tier, feature);
 }
 
+/**
+ * The Aegis's scavengers at a crash site (bible: Kindling recovery missions): one pod of the current Alert tier's
+ * forces, never a heavy (Motes and Pickets at tier 1, a Sentinel added at tier 2, a Lancer at tier 3), and a second
+ * pod if the wreck lies inside an Aegis zone. A pod pickup meets one light pod at most (Motes, a Picket from tier 2).
+ */
+export function scavengerPods(kind: 'recovery' | 'pickup', tier: number, inZone: boolean): Pod[] {
+  if (kind === 'pickup') return [tier >= 2 ? ['mote', 'mote', 'skitter'] : ['mote', 'mote']];
+  const pod = ['mote', 'mote', 'skitter'];
+  if (tier >= 2) pod.push('warden');
+  if (tier >= 3) pod.push('sentry');
+  return inZone ? [pod, [...pod]] : [pod];
+}
+
 /** G: the sum of the garrison's unit values. */
 export function garrisonValue(pods: readonly Pod[]): number {
   let total = 0;
@@ -190,4 +203,8 @@ export const BATTLE_MISSION: Readonly<Record<MissionKind, string>> = {
   gather: 'eliminate',
   capture: 'capture_node',
   assault: 'eliminate',
+  // TODO(M4j mapgen slice): the Kindling recovery map type (crash-site parcel, black box, cargo crate). Until it
+  // exists a hand-played recovery or pickup is fought on the plain clear-the-garrison map.
+  recovery: 'eliminate',
+  pickup: 'eliminate',
 };
