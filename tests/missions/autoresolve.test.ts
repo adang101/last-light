@@ -20,6 +20,9 @@ import {
 import type { OddsInput } from '../../src/shared/missions';
 import type { MissionOutcome } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
+import { MISSION_XP } from '../../src/data/missions/balance';
+import { oddsFor } from '../../src/shared/missions/plan';
+import { baseWithSquad } from './helpers';
 import { soldierStrength } from '../../src/shared/missions/squad';
 
 const ROLLS = 20_000;
@@ -252,5 +255,44 @@ describe('the bands still hold with gear marks (M4b)', () => {
         rollMission(missionOdds(at(0.4, {})), MK3, false, new Rng(seed), AUTO_RESOLVE_DEATHS).dead,
       ).toEqual([]);
     }
+  });
+});
+
+describe('Kindling recovery (M4j) uses the same bands', () => {
+  it('rolls within 3 points of its chance at Alert 1 to 3, and pays 40 Mission XP', () => {
+    for (const tier of [1, 2, 3]) {
+      const { s: base, ids } = baseWithSquad(1);
+      base.aegis.tier = tier;
+      const hex = '0,-3';
+      const odds = oddsFor(
+        base,
+        { kind: 'recovery', hex, soldierIds: ids, supportId: null, doctrine: 'standard' },
+        'none',
+        base.minute,
+      );
+      expect(odds.chance).toBeGreaterThanOrEqual(CHANCE_MIN);
+      expect(odds.chance).toBeLessThanOrEqual(CHANCE_MAX);
+      const input = { ...at(odds.margin, {}), alertTier: tier };
+      const rate = successRate({ ...input, strength: odds.strength, garrison: odds.garrison });
+      expect(Math.abs(rate - odds.chance), `tier ${tier}`).toBeLessThanOrEqual(3);
+    }
+    expect(MISSION_XP.recovery).toBe(40);
+  });
+
+  it('is easier than an eliminate on the same ground (scavengers, never a heavy)', () => {
+    const { s, ids } = baseWithSquad(1);
+    const a = oddsFor(
+      s,
+      { kind: 'recovery', hex: '0,-3', soldierIds: ids, supportId: null, doctrine: 'standard' },
+      'none',
+      s.minute,
+    );
+    const b = oddsFor(
+      s,
+      { kind: 'assault', hex: '0,-3', soldierIds: ids, supportId: null, doctrine: 'standard' },
+      'none',
+      s.minute,
+    );
+    expect(a.garrison).toBeLessThan(b.garrison);
   });
 });

@@ -94,3 +94,27 @@ describe('nobody dies offline', () => {
     expect(deaths).toBeGreaterThan(0);
   }, 120_000);
 });
+
+describe('nobody in the lost wing dies offline (M4j)', () => {
+  it('no Kindling crew dies, changes fate or is harmed while the player is away, with wrecks found', () => {
+    for (const seed of SEEDS) {
+      let s = createColony(seed, 0);
+      s = applyAction(s, { type: 'beginStory' }, 0).state;
+      s.aegis.act = 2;
+      s.campaign.act = 2;
+      for (const h of s.eden.hexes) h.revealed = true; // every wreck and pod is out in the open
+      const before = s.kindlings;
+      const t = loose(s, true, `k-${seed}-`);
+      const r = simulate(t, t.minute + 4 * 1440);
+      for (const k of r.state.kindlings.wing) {
+        const was = before.wing.find((x) => x.id === k.id)!;
+        expect(k.fate, k.id).toBe(was.fate);
+        expect(k.survivors, k.id).toBe(was.survivors);
+        expect(k.wounded, k.id).toBe(false);
+        expect(['recovered', 'lost', 'taken'].includes(k.status), k.id).toBe(false);
+      }
+      expect(r.state.kindlings.asleep).toBe(before.asleep);
+      expect(r.events.filter((e) => e.type === 'crew_died')).toEqual([]);
+    }
+  }, 120_000);
+});

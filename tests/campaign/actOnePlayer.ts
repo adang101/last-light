@@ -222,6 +222,51 @@ function missions(p: Played, minute: number): void {
 }
 
 /**
+ * Kindling recoveries (M4j): the lost wing's wrecks that the player's own exploring has Located are the next errand once
+ * the story's squad is home. The same squad rules as `missions`: a healthy squad, odds of at least 72% on Auto, at most
+ * one recovery at a time so the story's own sites keep their soldiers.
+ */
+function recoveries(p: Played, minute: number): void {
+  const s = p.s;
+  if (s.campaign.mode !== 'story' || !s.campaign.unlocks.includes('missions')) return;
+  if (s.missions.length > 0) return;
+  const ready = s.colonists
+    .filter(
+      (c) =>
+        c.soldier?.active &&
+        isAboard(s, c) &&
+        c.soldier.woundedUntil <= minute &&
+        (c.injuredUntil ?? 0) <= minute,
+    )
+    .sort(
+      (a, b) =>
+        soldierStrength(b.soldier!, minute) - soldierStrength(a.soldier!, minute) ||
+        (a.id < b.id ? -1 : 1),
+    );
+  const squad = ready.slice(0, MAX_SQUAD).map((c) => c.id);
+  if (squad.length < MIN_SQUAD) return;
+  for (const k of s.kindlings.wing) {
+    if (k.status !== 'located' || k.hex === null) continue;
+    const m = {
+      kind: 'recovery' as const,
+      hex: k.hex,
+      soldierIds: squad,
+      supportId: null,
+      doctrine: 'standard' as const,
+    };
+    if (briefingOdds(s, m, minute).chance < 72) continue;
+    if (
+      p.act(
+        { type: 'launchMission', kind: 'recovery', hex: k.hex, soldierIds: squad, mode: 'auto' },
+        minute,
+      )
+    ) {
+      return;
+    }
+  }
+}
+
+/**
  * The hand-played finale: open the waiting battle and report it (a first-time player wins it four times in five; a loss
  * wounds the squad and they go again). Returns true when a battle was fought this session.
  */
@@ -445,6 +490,7 @@ export function runActOne(
     research(p, minute);
     soldiers(p, minute);
     missions(p, minute);
+    recoveries(p, minute);
     p.s = newPlayerSession(p.s, minute, p.log, rng);
     p.modes.add('vault');
     advance(p.s.minute);

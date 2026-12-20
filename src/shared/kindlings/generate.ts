@@ -300,6 +300,12 @@ const keyOf = (a: Axial): string => hexKey(a.q, a.r);
 /** Legal ground for a wreck or a pod: a hex of the region with no feature (no node, ruin or Aegis site). */
 const plain = (h: EdenHex): boolean => h.feature === undefined;
 
+/** The fogged hexes of a list if there are any (a pod is found by looking), else the whole list. */
+const fogFirst = (list: EdenHex[]): EdenHex[] => {
+  const fogged = list.filter((h) => !h.revealed);
+  return fogged.length > 0 ? fogged : list;
+};
+
 /**
  * Place every Kindling and pod cluster that has no hex yet, on the regions that exist on the board. A wreck lies on a
  * plain hex of its region at least `MIN_LANDFALL_DISTANCE` from the Landfall hex and `MIN_WRECK_SPACING` from every
@@ -373,17 +379,19 @@ export function placeKindlings(
   }
 
   // Pod clusters: near their wreck.
-  const used = new Set([...wrecks().map(keyOf), eden.landing]);
+  // A Kindling's clusters keep apart from each other and from every wreck; two crews' clusters may share a hex.
   for (const k of state.wing) {
     if (k.hex === null) continue;
+    const used = new Set([...wrecks().map(keyOf), eden.landing]);
     const at = parseHexKey(k.hex) as Axial;
     const rng = new Rng(seedFromString(`${seed}:kindlings:podhex:${k.id}`));
     for (const c of k.pods) {
       if (c.hex !== null) continue;
-      const cands = eden.hexes.filter((h) => {
+      const all = eden.hexes.filter((h) => {
         const d = hexDistance(h, at);
         return h.region === k.place && plain(h) && d >= 1 && d <= POD_RADIUS && !used.has(keyOf(h));
       });
+      const cands = fogFirst(all);
       if (cands.length === 0) continue;
       c.hex = keyOf(rng.pick(cands));
       used.add(c.hex);
@@ -393,14 +401,18 @@ export function placeKindlings(
   // The Ember's twelve pods: two or three hexes from the Landfall hex.
   const rng = new Rng(seedFromString(`${seed}:kindlings:podhex:ember`));
   const [near, far] = EMBER_POD_DISTANCE;
+  // Only wrecks and each other are kept apart: an Ember pod may share a hex with a crash cluster.
+  const emberUsed = new Set([...wrecks().map(keyOf), eden.landing]);
   for (const c of state.emberPods) {
     if (c.hex !== null) continue;
-    const cands = eden.hexes.filter((h) => {
-      const d = hexDistance(h, landing);
-      return plain(h) && d >= near && d <= far && !used.has(keyOf(h));
-    });
+    const cands = fogFirst(
+      eden.hexes.filter((h) => {
+        const d = hexDistance(h, landing);
+        return plain(h) && d >= near && d <= far && !emberUsed.has(keyOf(h));
+      }),
+    );
     if (cands.length === 0) continue;
     c.hex = keyOf(rng.pick(cands));
-    used.add(c.hex);
+    emberUsed.add(c.hex);
   }
 }

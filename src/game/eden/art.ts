@@ -164,7 +164,14 @@ export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
   'wall',
 ];
 /** The mission kinds with a target decal (src/shared/missions: MISSION_KINDS). */
-export const MISSION_TARGETS: readonly MissionKind[] = ['scout', 'gather', 'capture', 'assault'];
+export const MISSION_TARGETS: readonly MissionKind[] = [
+  'scout',
+  'gather',
+  'capture',
+  'assault',
+  'recovery',
+  'pickup',
+];
 /** Intel levels with an overlay ('none' draws nothing). */
 export const INTEL_OVERLAYS = ['partial', 'full'] as const satisfies readonly IntelLevel[];
 export type IntelOverlay = (typeof INTEL_OVERLAYS)[number];

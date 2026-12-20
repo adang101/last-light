@@ -11,7 +11,7 @@ var SKILL_IDS = [
 ];
 
 // src/data/colony/balance.ts
-var COLONY_VERSION = 7;
+var COLONY_VERSION = 8;
 var GRID_WIDTH = 10;
 var MAX_LAYERS = 6;
 var START_LAYERS_OPEN = 2;
@@ -220,14 +220,14 @@ function range(centre, radius) {
 
 // src/shared/eden/generate.ts
 var LANDING = hex(0, 0);
-function nextShuttleRun(minute) {
-  return (Math.floor(minute / SHUTTLE_PERIOD_MINUTES) + 1) * SHUTTLE_PERIOD_MINUTES;
+function nextShuttleRun(minute, period = SHUTTLE_PERIOD_MINUTES) {
+  return (Math.floor(minute / period) + 1) * period;
 }
-function nextRunOf(shuttle, minute) {
+function nextRunOf(shuttle, minute, period = SHUTTLE_PERIOD_MINUTES) {
   if (shuttle.flyAt != null) return shuttle.flyAt;
-  const next = nextShuttleRun(minute);
+  const next = nextShuttleRun(minute, period);
   const ready = shuttle.readyAt ?? 0;
-  return ready > next ? Math.ceil(ready / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES : next;
+  return ready > next ? Math.ceil(ready / period) * period : next;
 }
 function regionOf(rng) {
   const cells = range(LANDING, MAP_RADIUS);
@@ -297,7 +297,8 @@ function generateEden(seed, minute) {
       flyAt: null,
       readyAt: 0,
       destroyed: false,
-      upgrades: []
+      upgrades: [],
+      pilot: null
     }
   };
 }
@@ -501,6 +502,23 @@ function addFlag(c2, flag) {
   if (!c2.flags.includes(flag)) c2.flags.push(flag);
 }
 var isUnlocked = (s, id) => s.campaign.mode !== "story" || s.campaign.unlocks.includes(id);
+
+// src/shared/kindlings/state.ts
+var emptyKindlings = () => ({
+  wing: [],
+  emberPods: [],
+  asleep: 0,
+  wakesUsed: 0
+});
+var clonePod = (c2) => ({ ...c2 });
+var cloneKindling = (k) => ({
+  ...k,
+  officers: k.officers.map((o) => ({ ...o })),
+  pods: k.pods.map(clonePod)
+});
+function cloneKindlings(k) {
+  return { ...k, wing: k.wing.map(cloneKindling), emberPods: k.emberPods.map(clonePod) };
+}
 
 // src/shared/research/state.ts
 function newResearch() {
@@ -1331,6 +1349,679 @@ var CREWED_IMPROVEMENTS = IMPROVEMENTS.filter(
   (i) => (i.crew ?? 0) > 0
 ).map((i) => i.id);
 
+// src/data/kindlings/balance.ts
+var CREW_PER_KINDLING = 300;
+var OFFICERS_PER_KINDLING = 4;
+var TOTAL_CREW = 16 * CREW_PER_KINDLING;
+var TOTAL_OFFICERS = 16 * OFFICERS_PER_KINDLING;
+var SURVIVOR_PERCENT = [20, 45];
+var TAKEN_PERCENT = [35, 50];
+var PILOT_SURVIVES_PERCENT = 75;
+var OFFICER_SURVIVES_PERCENT = 60;
+var MIN_OFFICERS_ALIVE = 2;
+var LOST_BY_PLACE = {
+  ashfall_canyon: 1,
+  silverrun_basin: 1,
+  glass_flats: 2
+};
+var TAKEN_BY_PLACE = {
+  silverrun_basin: 1,
+  glass_flats: 1
+};
+var MIN_LANDFALL_DISTANCE = 3;
+var MIN_WRECK_SPACING = 2;
+var FIX_OFFSET = 1;
+var PLACEMENT_TRIES = 60;
+var LOAD_SHARES = [
+  ["spares", 30],
+  ["rations", 25],
+  ["medical", 20],
+  ["survey", 25]
+];
+var LOAD_REWARD = {
+  spares: { alloys: 100 },
+  rations: { rations: 150 },
+  medical: { cryo: 10 },
+  survey: { data: 40 }
+};
+var SURVEY_SCAN_RADIUS = 2;
+var LOAD_SHARE_BY_OUTCOME = {
+  clean: 1,
+  success: 1,
+  hard: 0.5,
+  partial: 0,
+  failure: 0
+};
+var BOX_DATA = 30;
+var HULL_ALLOYS = 60;
+var BOXES_PER_SWARM_POINT = 3;
+var SWARM_MAX_POINTS = 4;
+var WOUNDED_AFTER_MINUTES = 3 * 24 * 60;
+var WOUNDED_MINUTES = 6 * 60;
+var FREED_WOUNDED_MINUTES = 12 * 60;
+var SURVIVORS_PER_WAKE = 50;
+var WAKE_SIZE = 5;
+var OFFICER_SKILL = {
+  captain: { skill: "command", range: [7, 9] },
+  pilot: { skill: "command", range: [6, 8] },
+  engineer: { skill: "engineering", range: [6, 8] },
+  gunnery: { skill: "combat", range: [6, 8] }
+};
+var ROLES = ["captain", "pilot", "engineer", "gunnery"];
+var FLIGHT_RATING = [1, 3];
+var PILOT_INTERCEPT = [2, 3, 4];
+var PILOT_RUN_FACTOR = 0.9;
+var SPOTTER_BLOCK = 5;
+var POD_PERCENT = [5, 15];
+var POD_CLUSTERS = [2, 4];
+var POD_CLUSTER_PEOPLE = [8, 30];
+var POD_RADIUS = 3;
+var POD_SPECIALIST_ONE_IN = 4;
+var POD_LOAD_ONE_IN = 3;
+var POD_LOAD_REWARD = {
+  spares: { alloys: 50 },
+  rations: { rations: 75 },
+  medical: { cryo: 5 }
+};
+var POD_LOADS = [
+  "spares",
+  "rations",
+  "medical"
+];
+var POD_SPECIALISTS = [
+  "medic",
+  "engineer",
+  "rifleman",
+  "heavy",
+  "marksman",
+  "scout"
+];
+var EMBER_CLUSTERS = 4;
+var EMBER_PODS_PER_CLUSTER = 3;
+var EMBER_PEOPLE_PER_POD = [9, 11];
+var EMBER_POD_DISTANCE = [2, 3];
+var PICKUP_REACH = 1;
+
+// src/data/kindlings/wing.ts
+var WING_SIZE = 16;
+var kindlingId = (no) => `K-${String(no).padStart(2, "0")}`;
+var kindlingNameKey = (no) => `kindling.name.${no}`;
+var RECIPE = [
+  { place: "aboard", count: 2, fixed: [1, 2] },
+  { place: "ashfall_canyon", count: 5, fixed: [3] },
+  { place: "silverrun_basin", count: 4, fixed: [7] },
+  { place: "glass_flats", count: 4, fixed: [12] },
+  { place: "shardspine_mountains", count: 1, fixed: [16] }
+];
+var DOWN_PLACES = RECIPE.filter((r) => r.place !== "aboard").map(
+  (r) => r.place
+);
+var HEARD_FROM_START = ["ashfall_canyon"];
+var STORY_WRECKS = {
+  3: { story: "hale", pilotRating: 3 },
+  7: { story: "courier_case" },
+  12: { story: "taken_story" },
+  16: { story: "oast", pilotRating: 3 }
+};
+var HALE_KINDLING = 3;
+var STORY_TAKEN = 12;
+
+// src/data/eden/terrain.ts
+var TERRAINS = [
+  { id: "flats", nameKey: "eden.terrain.flats", rations: 30, alloys: 0, data: 0, riverRations: 10 },
+  {
+    id: "forest",
+    nameKey: "eden.terrain.forest",
+    rations: 15,
+    alloys: 10,
+    data: 5,
+    riverRations: 0
+  },
+  {
+    id: "canyon",
+    nameKey: "eden.terrain.canyon",
+    rations: 0,
+    alloys: 25,
+    data: 0,
+    riverRations: 0
+  },
+  {
+    id: "mountains",
+    nameKey: "eden.terrain.mountains",
+    rations: 0,
+    alloys: 35,
+    data: 0,
+    riverRations: 0
+  },
+  { id: "glass", nameKey: "eden.terrain.glass", rations: 0, alloys: 10, data: 10, riverRations: 0 },
+  { id: "ash", nameKey: "eden.terrain.ash", rations: 0, alloys: 0, data: 0, riverRations: 0 },
+  { id: "coast", nameKey: "eden.terrain.coast", rations: 20, alloys: 5, data: 0, riverRations: 0 }
+];
+var TERRAIN_IDS = TERRAINS.map((t) => t.id);
+function getTerrainDef(id) {
+  const def = TERRAINS.find((t) => t.id === id);
+  if (!def) throw new Error(`unknown terrain ${id}`);
+  return def;
+}
+
+// src/shared/eden/rules.ts
+function edenIndex(eden) {
+  return new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
+}
+function settlementPops(colonists) {
+  const pops = /* @__PURE__ */ new Map();
+  for (const c2 of colonists) {
+    if (c2.settlementId !== null) pops.set(c2.settlementId, (pops.get(c2.settlementId) ?? 0) + 1);
+  }
+  return pops;
+}
+var byId = (a2, b) => a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0);
+function edenBedHolders(eden, colonists) {
+  const out = /* @__PURE__ */ new Set();
+  for (const home of eden.settlements) {
+    const housing = housingOf(eden, home);
+    colonists.filter((c2) => c2.settlementId === home.id).sort(byId).slice(0, housing).forEach((c2) => out.add(c2.id));
+  }
+  return out;
+}
+var settlementKey = (s) => hexKey(s.q, s.r);
+function ownerOf(eden, q, r) {
+  const key = hexKey(q, r);
+  return eden.settlements.find((s) => s.held.includes(key));
+}
+function isCentre(eden, key) {
+  return eden.settlements.some((s) => settlementKey(s) === key);
+}
+function heldKeys(eden) {
+  const out = /* @__PURE__ */ new Set();
+  for (const s of eden.settlements) for (const k of s.held) out.add(k);
+  return out;
+}
+function nearestSettlement(eden, q, r) {
+  let best;
+  let bestDistance = Infinity;
+  for (const s of eden.settlements) {
+    const d = hexDistance(s, { q, r });
+    if (d < bestDistance) {
+      best = s;
+      bestDistance = d;
+    }
+  }
+  return best;
+}
+function holdableWithoutCapture(h) {
+  return !!h && (h.feature === void 0 || h.feature === "ruin");
+}
+function foundingLand(index, centre, busy = /* @__PURE__ */ new Set()) {
+  const own = hexKey(centre.q, centre.r);
+  return range(centre, HELD_RING_RADIUS).map((c2) => hexKey(c2.q, c2.r)).filter((k) => k === own || holdableWithoutCapture(index.get(k)) && !busy.has(k)).filter((k) => index.has(k));
+}
+function aegisZoneKeys(hexes) {
+  const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
+  const zone = /* @__PURE__ */ new Set();
+  for (const h of hexes) {
+    if (h.feature !== "foundry" || !h.revealed) continue;
+    for (const c2 of range(h, AEGIS_ZONE_RADIUS)) {
+      const k = hexKey(c2.q, c2.r);
+      if (known.has(k)) zone.add(k);
+    }
+  }
+  return zone;
+}
+function inAegisZone(hexes, at) {
+  return hexes.some((h) => h.feature === "foundry" && hexDistance(h, at) <= AEGIS_ZONE_RADIUS);
+}
+function isEdgeOf(eden, settlement, q, r) {
+  if (heldKeys(eden).has(hexKey(q, r))) return false;
+  const mine = new Set(settlement.held);
+  return neighbours({ q, r }).some((n) => mine.has(hexKey(n.q, n.r)));
+}
+var ZERO = { rations: 0, alloys: 0, data: 0 };
+function terrainYield(h) {
+  const t = getTerrainDef(h.terrain);
+  return { rations: t.rations + (h.river ? t.riverRations : 0), alloys: t.alloys, data: t.data };
+}
+function hexYield(h) {
+  const out = terrainYield(h);
+  if (h.improvement !== void 0) {
+    const y = getImprovementDef(h.improvement).yields;
+    if (y) {
+      out.rations += y.rations ?? 0;
+      out.alloys += y.alloys ?? 0;
+      out.data += y.data ?? 0;
+    }
+  }
+  return out;
+}
+function fullCrewOrder(settlement) {
+  const order = [...settlement.crewOrder];
+  for (const kind of CREWED_IMPROVEMENTS) if (!order.includes(kind)) order.push(kind);
+  return order;
+}
+function crewPriority(settlement, rationsShort) {
+  const order = fullCrewOrder(settlement);
+  if (!rationsShort) return [...order];
+  return ["farm", ...order.filter((id) => id !== "farm")];
+}
+function emberRationsShort(s) {
+  let aboard = 0;
+  for (const c2 of s.colonists) if (c2.settlementId === null) aboard++;
+  return s.resources.rations < aboard * RATIONS_PER_COLONIST_HOUR * EMBER_RATIONS_ALARM_HOURS;
+}
+var farmsFirst = (s, settlement) => settlement.hungry || emberRationsShort(s);
+function crewedHexes(index, settlement, pop, rationsShort) {
+  const crewed = /* @__PURE__ */ new Set();
+  let free = pop;
+  for (const kind of crewPriority(settlement, rationsShort)) {
+    const need = getImprovementDef(kind).crew ?? 0;
+    if (need <= 0) continue;
+    for (const key of settlement.held) {
+      const h = index.get(key);
+      if (h?.improvement !== kind || h.contested !== void 0) continue;
+      if (free < need) break;
+      free -= need;
+      crewed.add(key);
+    }
+  }
+  return crewed;
+}
+function crewOf(s, settlement) {
+  const pop = settlementPops(s.colonists).get(settlement.id) ?? 0;
+  return crewedHexes(edenIndex(s.eden), settlement, pop, farmsFirst(s, settlement));
+}
+function crewSummary(index, settlement, crewed) {
+  return fullCrewOrder(settlement).map((kind) => {
+    const keys2 = settlement.held.filter((k) => index.get(k)?.improvement === kind);
+    return { kind, built: keys2.length, crewed: keys2.filter((k) => crewed.has(k)).length };
+  });
+}
+function settlementYield(index, settlement, pop, crewed, rationsMult2 = 1) {
+  if (pop < 1) return { ...ZERO };
+  const total = { ...ZERO };
+  const centre = index.get(settlementKey(settlement));
+  if (centre && centre.contested === void 0) {
+    const y = terrainYield(centre);
+    total.rations += y.rations;
+    total.alloys += y.alloys;
+    total.data += y.data;
+  }
+  for (const key of crewed) {
+    const h = index.get(key);
+    if (!h || h.contested !== void 0) continue;
+    const y = hexYield(h);
+    total.rations += y.rations;
+    total.alloys += y.alloys;
+    total.data += y.data;
+  }
+  total.rations *= rationsMult2;
+  return total;
+}
+function housingOf(eden, settlement) {
+  let housing = HOUSING_BASE;
+  const held = new Set(settlement.held);
+  for (const h of eden.hexes) {
+    if (h.improvement === void 0) continue;
+    const add = getImprovementDef(h.improvement).housing;
+    if (add && held.has(hexKey(h.q, h.r))) housing += add;
+  }
+  return Math.min(HOUSING_MAX, housing);
+}
+function revealAll(eden, index) {
+  const reveal2 = (centre, radius) => {
+    for (const c2 of range(centre, radius)) {
+      const h = index.get(hexKey(c2.q, c2.r));
+      if (h) h.revealed = true;
+    }
+  };
+  for (const s of eden.settlements) {
+    reveal2(s, SETTLEMENT_SIGHT);
+    for (const key of s.held) {
+      const a2 = parseHexKey(key);
+      if (a2) reveal2(a2, HELD_SIGHT);
+    }
+  }
+  for (const h of eden.hexes) {
+    if (h.improvement !== void 0 && getImprovementDef(h.improvement).reveals) {
+      reveal2(h, SENSOR_MAST_SIGHT);
+    }
+  }
+}
+function hexAt(index, key) {
+  const a2 = parseHexKey(key);
+  return a2 ? index.get(hexKey(a2.q, a2.r)) : void 0;
+}
+function improveTerms(state, key, def) {
+  const at = parseHexKey(key);
+  const held = at !== null && ownerOf(state.eden, at.q, at.r) !== void 0;
+  const f = held ? { cost: 1, time: 1 } : frontier(state);
+  return { cost: Math.ceil(def.cost * f.cost), minutes: Math.ceil(def.minutes * f.time) };
+}
+
+// src/shared/kindlings/states.ts
+var kindlingById = (state, id) => state.kindlings.wing.find((k) => k.id === id);
+var kindlingAtHex = (state, hex2) => state.kindlings.wing.find((k) => k.hex === hex2);
+var allPods = (state) => [
+  ...state.emberPods,
+  ...state.wing.flatMap((k) => k.pods)
+];
+function locateRevealed(state, revealed, minute, events) {
+  let moved = false;
+  for (const k of state.wing) {
+    if (k.status !== "missing" && k.status !== "heard" || k.hex === null || !revealed(k.hex)) {
+      continue;
+    }
+    k.status = "located";
+    k.locatedAt = minute;
+    moved = true;
+    events?.push({ type: "kindling_located", minute, kindlingId: k.id });
+  }
+  const found2 = [];
+  for (const c2 of allPods(state)) {
+    if (c2.found || c2.home || c2.hex === null || !revealed(c2.hex)) continue;
+    c2.found = true;
+    found2.push(c2.id);
+  }
+  if (found2.length > 0) {
+    moved = true;
+    events?.push({ type: "pods_found", minute, clusterIds: found2 });
+  }
+  return moved;
+}
+function stepKindlings(s, now, events, index) {
+  const state = s.kindlings;
+  if (state.wing.length === 0) return;
+  locateRevealed(state, (key) => index.get(key)?.revealed === true, now, events);
+}
+function hearKindlings(s, place, now, events = []) {
+  let n = 0;
+  for (const k of s.kindlings.wing) {
+    if (k.place !== place || k.status !== "missing") continue;
+    k.status = "heard";
+    k.heardAt = now;
+    n++;
+    events.push({ type: "kindling_heard", minute: now, kindlingId: k.id });
+  }
+  return n;
+}
+var crewHome = (k) => k.home + k.pods.reduce((n, c2) => n + (c2.home ? c2.people : 0), 0);
+var officersHome = (k) => k.place === "aboard" ? k.officers.filter((o) => o.alive).length : k.officers.filter((o) => o.colonistId !== void 0).length;
+var boxesHome = (state) => state.wing.filter((k) => k.box).length;
+var swarmPoints = (state) => Math.min(SWARM_MAX_POINTS, Math.floor(boxesHome(state) / BOXES_PER_SWARM_POINT));
+var bankedWakes = (state) => Math.max(0, Math.floor(state.asleep / SURVIVORS_PER_WAKE) - state.wakesUsed);
+
+// src/shared/kindlings/generate.ts
+function placesOf(rng) {
+  const fixed = new Set(RECIPE.flatMap((r) => r.fixed));
+  const pool = rng.shuffle(
+    Array.from({ length: WING_SIZE }, (_, i) => i + 1).filter((n) => !fixed.has(n))
+  );
+  const out = /* @__PURE__ */ new Map();
+  for (const r of RECIPE) {
+    for (const n of r.fixed) out.set(n, r.place);
+    for (let i = r.fixed.length; i < r.count; i++) out.set(pool.shift(), r.place);
+  }
+  return out;
+}
+function fatesOf(rng, places) {
+  const fate = /* @__PURE__ */ new Map();
+  for (const [n, place] of places) fate.set(n, place === "aboard" ? "aboard" : "survived");
+  fate.set(STORY_TAKEN, "taken");
+  for (const place of Object.keys(LOST_BY_PLACE)) {
+    const nos = [...places].filter(([, p]) => p === place).map(([n]) => n);
+    const free = (n) => STORY_WRECKS[n] === void 0 && fate.get(n) === "survived";
+    const lost = rng.shuffle(nos.filter(free)).slice(0, LOST_BY_PLACE[place] ?? 0);
+    for (const n of lost) fate.set(n, "lost");
+    const takenHere = nos.filter((n) => fate.get(n) === "taken").length;
+    const more = (TAKEN_BY_PLACE[place] ?? 0) - takenHere;
+    for (const n of rng.shuffle(nos.filter(free)).slice(0, Math.max(0, more))) fate.set(n, "taken");
+  }
+  return fate;
+}
+var between = (rng, [lo, hi]) => rng.int(lo, hi);
+function personOf(base) {
+  return {
+    givenKey: base.givenKey,
+    familyKey: base.familyKey,
+    age: base.age,
+    traits: [...base.traits],
+    skills: { ...base.skills }
+  };
+}
+function officersOf(rng, people, no, fate) {
+  const pilotRating = STORY_WRECKS[no]?.pilotRating;
+  const alive = ROLES.map((role) => {
+    if (fate === "lost") return false;
+    if (fate === "aboard" || fate === "taken") return true;
+    return rng.chance(role === "pilot" ? PILOT_SURVIVES_PERCENT : OFFICER_SURVIVES_PERCENT);
+  });
+  if (fate === "survived") {
+    while (alive.filter(Boolean).length < MIN_OFFICERS_ALIVE) {
+      const dead = alive.map((a2, i) => a2 ? -1 : i).filter((i) => i >= 0);
+      alive[rng.pick(dead)] = true;
+    }
+  }
+  return ROLES.map((role, i) => {
+    const person = personOf(people[(no - 1) * OFFICERS_PER_KINDLING + i]);
+    const post = OFFICER_SKILL[role];
+    person.skills[post.skill] = Math.min(SKILL_MAX, between(rng, post.range));
+    const officer = { ...person, role, alive: alive[i] };
+    if (role === "pilot") officer.rating = pilotRating ?? between(rng, FLIGHT_RATING);
+    return officer;
+  });
+}
+function loadOf(rng) {
+  let roll = rng.int(1, 100);
+  for (const [load, share] of LOAD_SHARES) {
+    if (roll <= share) return load;
+    roll -= share;
+  }
+  return LOAD_SHARES[0][0];
+}
+function specialistOf(rng) {
+  const kind = rng.pick(POD_SPECIALISTS);
+  const base = generateColonists(rng, 1, 1)[0];
+  const person = personOf(base);
+  const skill = kind === "medic" ? "medicine" : kind === "engineer" ? "engineering" : "combat";
+  person.skills[skill] = rng.int(7, 9);
+  return { kind, person };
+}
+function clusterSizes(rng) {
+  const clusters = between(rng, POD_CLUSTERS);
+  const [minEach, maxEach] = POD_CLUSTER_PEOPLE;
+  const lo = Math.max(Math.ceil(CREW_PER_KINDLING * POD_PERCENT[0] / 100), minEach * clusters);
+  const hi = Math.min(Math.floor(CREW_PER_KINDLING * POD_PERCENT[1] / 100), maxEach * clusters);
+  let left = rng.int(lo, hi) - minEach * clusters;
+  const sizes = Array.from({ length: clusters }, () => minEach);
+  while (left > 0) {
+    const i = rng.int(0, clusters - 1);
+    if (sizes[i] >= maxEach) continue;
+    sizes[i] = sizes[i] + 1;
+    left--;
+  }
+  return sizes;
+}
+function podsOf(seed, id) {
+  const rng = new Rng(seedFromString(`${seed}:kindlings:pods:${id}`));
+  return clusterSizes(rng).map((people, i) => {
+    const cluster = {
+      id: `${id}:p${i + 1}`,
+      from: id,
+      hex: null,
+      pods: Math.ceil(people / 10),
+      people,
+      load: rng.int(1, POD_LOAD_ONE_IN) === 1 ? rng.pick(POD_LOADS) : null,
+      found: false,
+      home: false
+    };
+    if (rng.int(1, POD_SPECIALIST_ONE_IN) === 1) cluster.specialist = specialistOf(rng);
+    return cluster;
+  });
+}
+function emberPodsOf(seed) {
+  const rng = new Rng(seedFromString(`${seed}:kindlings:pods:ember`));
+  return Array.from({ length: EMBER_CLUSTERS }, (_, i) => {
+    let people = 0;
+    for (let p = 0; p < EMBER_PODS_PER_CLUSTER; p++) people += between(rng, EMBER_PEOPLE_PER_POD);
+    const cluster = {
+      id: `ember:p${i + 1}`,
+      from: "ember",
+      hex: null,
+      pods: EMBER_PODS_PER_CLUSTER,
+      people,
+      load: rng.int(1, POD_LOAD_ONE_IN) === 1 ? rng.pick(POD_LOADS) : null,
+      found: false,
+      home: false
+    };
+    if (rng.int(1, POD_SPECIALIST_ONE_IN) === 1) cluster.specialist = specialistOf(rng);
+    return cluster;
+  });
+}
+function generateKindlings(seed, eden, minute) {
+  const avoid = heldKeys(eden);
+  const rng = new Rng(seedFromString(`${seed}:kindlings:fall`));
+  const places = placesOf(rng);
+  const fates = fatesOf(rng, places);
+  const people = generateColonists(
+    new Rng(seedFromString(`${seed}:kindlings:officers`)),
+    WING_SIZE * OFFICERS_PER_KINDLING,
+    1
+  ).map((c2) => personOf(c2));
+  const wing = [];
+  for (let no = 1; no <= WING_SIZE; no++) {
+    const place = places.get(no);
+    const fate = fates.get(no);
+    const id = kindlingId(no);
+    const own = new Rng(seedFromString(`${seed}:kindlings:${id}`));
+    const officers = officersOf(own, people, no, fate);
+    const survivors = fate === "survived" ? Math.round(CREW_PER_KINDLING * between(own, SURVIVOR_PERCENT) / 100) : fate === "taken" ? Math.round(CREW_PER_KINDLING * between(own, TAKEN_PERCENT) / 100) : 0;
+    const story2 = STORY_WRECKS[no]?.story;
+    wing.push({
+      id,
+      no,
+      place,
+      hex: null,
+      fate,
+      status: place === "aboard" ? "aboard" : HEARD_FROM_START.includes(place) ? "heard" : "missing",
+      survivors,
+      officers,
+      load: loadOf(own),
+      pods: place === "aboard" ? [] : podsOf(seed, id),
+      site: null,
+      fix: null,
+      heardAt: HEARD_FROM_START.includes(place) ? minute : null,
+      locatedAt: null,
+      doneAt: null,
+      box: false,
+      home: 0,
+      wounded: false,
+      ...story2 ? { story: story2 } : {}
+    });
+  }
+  const state = {
+    wing,
+    emberPods: emberPodsOf(seed),
+    asleep: 0,
+    wakesUsed: 0
+  };
+  placeKindlings(state, seed, eden, avoid);
+  const revealed = new Set(eden.hexes.filter((h) => h.revealed).map((h) => hexKey(h.q, h.r)));
+  locateRevealed(state, (key) => revealed.has(key), minute);
+  return state;
+}
+var keyOf = (a2) => hexKey(a2.q, a2.r);
+var plain = (h) => h.feature === void 0;
+var fogFirst = (list) => {
+  const fogged = list.filter((h) => !h.revealed);
+  return fogged.length > 0 ? fogged : list;
+};
+function placeKindlings(state, seed, eden, avoid = /* @__PURE__ */ new Set()) {
+  const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
+  const wrecks = () => state.wing.flatMap((k) => k.hex === null ? [] : [parseHexKey(k.hex)]);
+  const regions = new Set(eden.hexes.map((h) => h.region));
+  for (const place of new Set(state.wing.map((k) => k.place))) {
+    if (place === "aboard" || !regions.has(place)) continue;
+    const todo = state.wing.filter((k) => k.place === place && k.hex === null);
+    if (todo.length === 0) continue;
+    const pool = eden.hexes.filter(
+      (h) => h.region === place && plain(h) && hexDistance(h, landing) >= MIN_LANDFALL_DISTANCE
+    );
+    const rng2 = new Rng(seedFromString(`${seed}:kindlings:place:${place}`));
+    const order = [...todo].sort(
+      (a2, b) => Number(b.story === "hale") - Number(a2.story === "hale") || a2.no - b.no
+    );
+    const others = wrecks();
+    let best = /* @__PURE__ */ new Map();
+    for (let attempt = 0; attempt < PLACEMENT_TRIES; attempt++) {
+      const got = /* @__PURE__ */ new Map();
+      const taken = [...others];
+      let nearest = 0;
+      for (const k of order) {
+        let cands = pool.filter(
+          (h) => !avoid.has(keyOf(h)) && taken.every((t) => hexDistance(t, h) >= MIN_WRECK_SPACING)
+        );
+        if (k.story === "hale") {
+          const d = Math.min(...cands.map((h) => hexDistance(h, landing)));
+          cands = cands.filter((h) => hexDistance(h, landing) === d);
+        } else if (nearest > 0) {
+          cands = cands.filter((h) => hexDistance(h, landing) >= nearest);
+        }
+        const fogged = cands.filter((h) => !h.revealed);
+        if (fogged.length > 0) cands = fogged;
+        if (cands.length === 0) break;
+        const at = rng2.pick(cands);
+        if (k.story === "hale") nearest = hexDistance(at, landing);
+        got.set(k.id, at);
+        taken.push(at);
+      }
+      if (got.size > best.size) best = got;
+      if (got.size === order.length) break;
+    }
+    for (const k of order) {
+      const at = best.get(k.id);
+      if (at) k.hex = keyOf(at);
+    }
+  }
+  const onBoard = new Set(eden.hexes.map((h) => hexKey(h.q, h.r)));
+  for (const k of state.wing) {
+    if (k.hex === null || k.fix !== null) continue;
+    const at = parseHexKey(k.hex);
+    const near2 = range(at, FIX_OFFSET).filter((c2) => onBoard.has(keyOf(c2)));
+    k.fix = keyOf(new Rng(seedFromString(`${seed}:kindlings:fix:${k.id}`)).pick(near2));
+  }
+  for (const k of state.wing) {
+    if (k.hex === null) continue;
+    const used = /* @__PURE__ */ new Set([...wrecks().map(keyOf), eden.landing]);
+    const at = parseHexKey(k.hex);
+    const rng2 = new Rng(seedFromString(`${seed}:kindlings:podhex:${k.id}`));
+    for (const c2 of k.pods) {
+      if (c2.hex !== null) continue;
+      const all = eden.hexes.filter((h) => {
+        const d = hexDistance(h, at);
+        return h.region === k.place && plain(h) && d >= 1 && d <= POD_RADIUS && !used.has(keyOf(h));
+      });
+      const cands = fogFirst(all);
+      if (cands.length === 0) continue;
+      c2.hex = keyOf(rng2.pick(cands));
+      used.add(c2.hex);
+    }
+  }
+  const rng = new Rng(seedFromString(`${seed}:kindlings:podhex:ember`));
+  const [near, far] = EMBER_POD_DISTANCE;
+  const emberUsed = /* @__PURE__ */ new Set([...wrecks().map(keyOf), eden.landing]);
+  for (const c2 of state.emberPods) {
+    if (c2.hex !== null) continue;
+    const cands = fogFirst(
+      eden.hexes.filter((h) => {
+        const d = hexDistance(h, landing);
+        return plain(h) && d >= near && d <= far && !emberUsed.has(keyOf(h));
+      })
+    );
+    if (cands.length === 0) continue;
+    c2.hex = keyOf(rng.pick(cands));
+    emberUsed.add(c2.hex);
+  }
+}
+
 // src/shared/colony/migrate.ts
 var MIGRATIONS = {
   /** v1 -> v2 (M3b1): add Eden (generated from the seed, its shuttle scheduled from the save's minute) and `settlementId`. */
@@ -1455,8 +2146,40 @@ var MIGRATIONS = {
       };
     }
     return out;
+  },
+  /**
+   * v7 -> v8 (M4j): the lost wing and the shuttle's pilot slot. A story colony gets its Kindlings from its seed, as if
+   * the ambush had just happened: Ashfall's on fogged hexes away from held land (Located if their hex is already
+   * revealed), K-03 Recovered if Hale has joined; the regions that are not on the board yet leave their wrecks with no
+   * hex. A sandbox colony (and a colony that has not begun) gets none. Nothing is lost.
+   */
+  7: (save) => {
+    const eden = save.eden ?? {};
+    const shuttle = eden.shuttle ?? {};
+    const campaign = save.campaign;
+    const out = {
+      ...save,
+      eden: { ...eden, shuttle: { pilot: null, ...shuttle } },
+      kindlings: emptyKindlings()
+    };
+    if (!campaign || campaign.mode !== "story") return out;
+    const seed = typeof save.seed === "number" ? save.seed : 0;
+    const minute = typeof save.minute === "number" ? save.minute : 0;
+    const wing = generateKindlings(seed, eden, minute);
+    const flags = Array.isArray(campaign.flags) ? campaign.flags : [];
+    const hale = wing.wing.find((k) => k.story === "hale");
+    if (hale && flags.includes("hale_joined")) markHome(wing, hale, minute);
+    out.kindlings = wing;
+    return out;
   }
 };
+function markHome(state, k, minute) {
+  k.status = "recovered";
+  k.box = true;
+  k.doneAt = minute;
+  k.home = k.survivors;
+  state.asleep += k.survivors;
+}
 var POINT_DEFENSE_CHAPTER = 4;
 function withPointDefense(save) {
   const campaign = save.campaign;
@@ -1512,9 +2235,11 @@ function withAegisDefaults(save) {
         flyAt: null,
         readyAt: 0,
         destroyed: false,
-        upgrades: []
+        upgrades: [],
+        pilot: null
       })
-    }
+    },
+    kindlings: save.kindlings && typeof save.kindlings === "object" ? save.kindlings : emptyKindlings()
   };
   return withPointDefense(out);
 }
@@ -1577,7 +2302,8 @@ function createColony(seed, minute) {
     vault: newVault(),
     campaign: newCampaign("unstarted"),
     research: newResearch(),
-    military: newMilitary()
+    military: newMilitary(),
+    kindlings: emptyKindlings()
   };
   autoAssignColonists(state);
   return state;
@@ -1654,7 +2380,8 @@ function cloneState(s) {
     vault: cloneVault(s.vault),
     campaign: cloneCampaign(s.campaign),
     research: cloneResearch(s.research),
-    military: cloneMilitary(s.military)
+    military: cloneMilitary(s.military),
+    kindlings: cloneKindlings(s.kindlings)
   };
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;
@@ -1826,6 +2553,13 @@ function garrisonPods(kind, feature, distance, tier = 1) {
   }
   return garrisonAtTier(FEATURE_GARRISON[feature], tier, feature);
 }
+function scavengerPods(kind, tier, inZone) {
+  if (kind === "pickup") return [tier >= 2 ? ["mote", "mote", "skitter"] : ["mote", "mote"]];
+  const pod = ["mote", "mote", "skitter"];
+  if (tier >= 2) pod.push("warden");
+  if (tier >= 3) pod.push("sentry");
+  return inZone ? [pod, [...pod]] : [pod];
+}
 function garrisonValue(pods) {
   let total = 0;
   for (const pod of pods) for (const id of pod) total += ENEMY_VALUE[id] ?? 0;
@@ -1853,7 +2587,11 @@ var BATTLE_MISSION = {
   scout: "eliminate",
   gather: "eliminate",
   capture: "capture_node",
-  assault: "eliminate"
+  assault: "eliminate",
+  // TODO(M4j mapgen slice): the Kindling recovery map type (crash-site parcel, black box, cargo crate). Until it
+  // exists a hand-played recovery or pickup is fought on the plain clear-the-garrison map.
+  recovery: "eliminate",
+  pickup: "eliminate"
 };
 
 // src/data/missions/balance.ts
@@ -1916,7 +2654,10 @@ var MISSION_MINUTES = {
   scout: 15,
   gather: 90,
   capture: 120,
-  assault: 240
+  assault: 240,
+  // M4j: a Kindling recovery takes 1 to 2 hours (the bible's range, 90 minutes between), a pod pickup 30 minutes.
+  recovery: 90,
+  pickup: 30
 };
 var DOCTRINES = {
   cautious: { chance: 10, loot: 0.75, duration: 1.5 },
@@ -1955,7 +2696,10 @@ var LOOT = {
   scout: { data: 15 },
   gather: { alloys: 80, rations: 60, salvage: 5 },
   capture: { alloys: 100, data: 40, salvage: 15 },
-  assault: { alloys: 200, data: 50, salvage: 20 }
+  assault: { alloys: 200, data: 50, salvage: 20 },
+  // A Kindling recovery's goods come from the wreck (its hull, black box and load; see shared/kindlings), a pickup's from the pods.
+  recovery: {},
+  pickup: {}
 };
 var BOSS_SALVAGE = 60;
 var RUIN_CAPTURE_DATA = 60;
@@ -1963,7 +2707,10 @@ var MISSION_XP = {
   scout: 20,
   gather: 25,
   capture: 60,
-  assault: 100
+  assault: 100,
+  // M4j: the old Rescue's 40 becomes the Kindling recovery's; a pod pickup is a short errand.
+  recovery: 40,
+  pickup: 10
 };
 var KILL_XP = 10;
 var SCOUT_REVEAL_RADIUS = 2;
@@ -1981,234 +2728,6 @@ var CAPTURE_FEATURES = [
   "ruin"
 ];
 var ASSAULT_FEATURES = ["stronghold"];
-
-// src/data/eden/terrain.ts
-var TERRAINS = [
-  { id: "flats", nameKey: "eden.terrain.flats", rations: 30, alloys: 0, data: 0, riverRations: 10 },
-  {
-    id: "forest",
-    nameKey: "eden.terrain.forest",
-    rations: 15,
-    alloys: 10,
-    data: 5,
-    riverRations: 0
-  },
-  {
-    id: "canyon",
-    nameKey: "eden.terrain.canyon",
-    rations: 0,
-    alloys: 25,
-    data: 0,
-    riverRations: 0
-  },
-  {
-    id: "mountains",
-    nameKey: "eden.terrain.mountains",
-    rations: 0,
-    alloys: 35,
-    data: 0,
-    riverRations: 0
-  },
-  { id: "glass", nameKey: "eden.terrain.glass", rations: 0, alloys: 10, data: 10, riverRations: 0 },
-  { id: "ash", nameKey: "eden.terrain.ash", rations: 0, alloys: 0, data: 0, riverRations: 0 },
-  { id: "coast", nameKey: "eden.terrain.coast", rations: 20, alloys: 5, data: 0, riverRations: 0 }
-];
-var TERRAIN_IDS = TERRAINS.map((t) => t.id);
-function getTerrainDef(id) {
-  const def = TERRAINS.find((t) => t.id === id);
-  if (!def) throw new Error(`unknown terrain ${id}`);
-  return def;
-}
-
-// src/shared/eden/rules.ts
-function edenIndex(eden) {
-  return new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
-}
-function settlementPops(colonists) {
-  const pops = /* @__PURE__ */ new Map();
-  for (const c2 of colonists) {
-    if (c2.settlementId !== null) pops.set(c2.settlementId, (pops.get(c2.settlementId) ?? 0) + 1);
-  }
-  return pops;
-}
-var byId = (a2, b) => a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0);
-function edenBedHolders(eden, colonists) {
-  const out = /* @__PURE__ */ new Set();
-  for (const home of eden.settlements) {
-    const housing = housingOf(eden, home);
-    colonists.filter((c2) => c2.settlementId === home.id).sort(byId).slice(0, housing).forEach((c2) => out.add(c2.id));
-  }
-  return out;
-}
-var settlementKey = (s) => hexKey(s.q, s.r);
-function ownerOf(eden, q, r) {
-  const key = hexKey(q, r);
-  return eden.settlements.find((s) => s.held.includes(key));
-}
-function isCentre(eden, key) {
-  return eden.settlements.some((s) => settlementKey(s) === key);
-}
-function heldKeys(eden) {
-  const out = /* @__PURE__ */ new Set();
-  for (const s of eden.settlements) for (const k of s.held) out.add(k);
-  return out;
-}
-function nearestSettlement(eden, q, r) {
-  let best;
-  let bestDistance = Infinity;
-  for (const s of eden.settlements) {
-    const d = hexDistance(s, { q, r });
-    if (d < bestDistance) {
-      best = s;
-      bestDistance = d;
-    }
-  }
-  return best;
-}
-function holdableWithoutCapture(h) {
-  return !!h && (h.feature === void 0 || h.feature === "ruin");
-}
-function foundingLand(index, centre, busy = /* @__PURE__ */ new Set()) {
-  const own = hexKey(centre.q, centre.r);
-  return range(centre, HELD_RING_RADIUS).map((c2) => hexKey(c2.q, c2.r)).filter((k) => k === own || holdableWithoutCapture(index.get(k)) && !busy.has(k)).filter((k) => index.has(k));
-}
-function aegisZoneKeys(hexes) {
-  const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
-  const zone = /* @__PURE__ */ new Set();
-  for (const h of hexes) {
-    if (h.feature !== "foundry" || !h.revealed) continue;
-    for (const c2 of range(h, AEGIS_ZONE_RADIUS)) {
-      const k = hexKey(c2.q, c2.r);
-      if (known.has(k)) zone.add(k);
-    }
-  }
-  return zone;
-}
-function isEdgeOf(eden, settlement, q, r) {
-  if (heldKeys(eden).has(hexKey(q, r))) return false;
-  const mine = new Set(settlement.held);
-  return neighbours({ q, r }).some((n) => mine.has(hexKey(n.q, n.r)));
-}
-var ZERO = { rations: 0, alloys: 0, data: 0 };
-function terrainYield(h) {
-  const t = getTerrainDef(h.terrain);
-  return { rations: t.rations + (h.river ? t.riverRations : 0), alloys: t.alloys, data: t.data };
-}
-function hexYield(h) {
-  const out = terrainYield(h);
-  if (h.improvement !== void 0) {
-    const y = getImprovementDef(h.improvement).yields;
-    if (y) {
-      out.rations += y.rations ?? 0;
-      out.alloys += y.alloys ?? 0;
-      out.data += y.data ?? 0;
-    }
-  }
-  return out;
-}
-function fullCrewOrder(settlement) {
-  const order = [...settlement.crewOrder];
-  for (const kind of CREWED_IMPROVEMENTS) if (!order.includes(kind)) order.push(kind);
-  return order;
-}
-function crewPriority(settlement, rationsShort) {
-  const order = fullCrewOrder(settlement);
-  if (!rationsShort) return [...order];
-  return ["farm", ...order.filter((id) => id !== "farm")];
-}
-function emberRationsShort(s) {
-  let aboard = 0;
-  for (const c2 of s.colonists) if (c2.settlementId === null) aboard++;
-  return s.resources.rations < aboard * RATIONS_PER_COLONIST_HOUR * EMBER_RATIONS_ALARM_HOURS;
-}
-var farmsFirst = (s, settlement) => settlement.hungry || emberRationsShort(s);
-function crewedHexes(index, settlement, pop, rationsShort) {
-  const crewed = /* @__PURE__ */ new Set();
-  let free = pop;
-  for (const kind of crewPriority(settlement, rationsShort)) {
-    const need = getImprovementDef(kind).crew ?? 0;
-    if (need <= 0) continue;
-    for (const key of settlement.held) {
-      const h = index.get(key);
-      if (h?.improvement !== kind || h.contested !== void 0) continue;
-      if (free < need) break;
-      free -= need;
-      crewed.add(key);
-    }
-  }
-  return crewed;
-}
-function crewOf(s, settlement) {
-  const pop = settlementPops(s.colonists).get(settlement.id) ?? 0;
-  return crewedHexes(edenIndex(s.eden), settlement, pop, farmsFirst(s, settlement));
-}
-function crewSummary(index, settlement, crewed) {
-  return fullCrewOrder(settlement).map((kind) => {
-    const keys2 = settlement.held.filter((k) => index.get(k)?.improvement === kind);
-    return { kind, built: keys2.length, crewed: keys2.filter((k) => crewed.has(k)).length };
-  });
-}
-function settlementYield(index, settlement, pop, crewed, rationsMult2 = 1) {
-  if (pop < 1) return { ...ZERO };
-  const total = { ...ZERO };
-  const centre = index.get(settlementKey(settlement));
-  if (centre && centre.contested === void 0) {
-    const y = terrainYield(centre);
-    total.rations += y.rations;
-    total.alloys += y.alloys;
-    total.data += y.data;
-  }
-  for (const key of crewed) {
-    const h = index.get(key);
-    if (!h || h.contested !== void 0) continue;
-    const y = hexYield(h);
-    total.rations += y.rations;
-    total.alloys += y.alloys;
-    total.data += y.data;
-  }
-  total.rations *= rationsMult2;
-  return total;
-}
-function housingOf(eden, settlement) {
-  let housing = HOUSING_BASE;
-  const held = new Set(settlement.held);
-  for (const h of eden.hexes) {
-    if (h.improvement === void 0) continue;
-    const add = getImprovementDef(h.improvement).housing;
-    if (add && held.has(hexKey(h.q, h.r))) housing += add;
-  }
-  return Math.min(HOUSING_MAX, housing);
-}
-function revealAll(eden, index) {
-  const reveal2 = (centre, radius) => {
-    for (const c2 of range(centre, radius)) {
-      const h = index.get(hexKey(c2.q, c2.r));
-      if (h) h.revealed = true;
-    }
-  };
-  for (const s of eden.settlements) {
-    reveal2(s, SETTLEMENT_SIGHT);
-    for (const key of s.held) {
-      const a2 = parseHexKey(key);
-      if (a2) reveal2(a2, HELD_SIGHT);
-    }
-  }
-  for (const h of eden.hexes) {
-    if (h.improvement !== void 0 && getImprovementDef(h.improvement).reveals) {
-      reveal2(h, SENSOR_MAST_SIGHT);
-    }
-  }
-}
-function hexAt(index, key) {
-  const a2 = parseHexKey(key);
-  return a2 ? index.get(hexKey(a2.q, a2.r)) : void 0;
-}
-function improveTerms(state, key, def) {
-  const at = parseHexKey(key);
-  const held = at !== null && ownerOf(state.eden, at.q, at.r) !== void 0;
-  const f = held ? { cost: 1, time: 1 } : frontier(state);
-  return { cost: Math.ceil(def.cost * f.cost), minutes: Math.ceil(def.minutes * f.time) };
-}
 
 // src/shared/campaign/hold.ts
 function failHold(s, now, events) {
@@ -2409,15 +2928,18 @@ function spareHale(s, id, now, events) {
   events?.push({ type: "story", minute: now, what: "hale_wounded", id: c2.id });
   return true;
 }
+function joinHale(s, now, events) {
+  if (s.colonists.some((c2) => c2.named === HALE)) return null;
+  const hale = newHale(s);
+  s.colonists.push(hale);
+  addFlag(s.campaign, "hale_joined");
+  events.push({ type: "story", minute: now, what: "hale_joined", id: hale.id });
+  return hale.id;
+}
 function rescuePod(s, now, events) {
   const ids = [];
-  if (!s.colonists.some((c2) => c2.named === HALE)) {
-    const hale = newHale(s);
-    s.colonists.push(hale);
-    ids.push(hale.id);
-    addFlag(s.campaign, "hale_joined");
-    events.push({ type: "story", minute: now, what: "hale_joined", id: hale.id });
-  }
+  const hale = joinHale(s, now, events);
+  if (hale !== null) ids.push(hale);
   const rng = new Rng(seedFromString(`${s.seed}:pod`));
   const survivors = generateColonists(rng, 1, nextColonistNo(s));
   for (const c2 of survivors) {
@@ -3407,6 +3929,26 @@ function sendTo(s, room2, ids, auto, now, events) {
   }
 }
 
+// src/shared/kindlings/pilots.ts
+var flightRating = (c2) => c2.kindling?.role === "pilot" ? c2.kindling.rating ?? 0 : 0;
+function shuttlePilot(s, now = s.minute) {
+  const id = s.eden.shuttle.pilot;
+  if (id === void 0 || id === null) return void 0;
+  const c2 = s.colonists.find((x) => x.id === id);
+  if (!c2 || flightRating(c2) <= 0 || c2.soldier?.active || isInjured(c2, now) || !isAboard(s, c2)) {
+    return void 0;
+  }
+  return c2;
+}
+function pilotIntercept(s, now) {
+  const pilot = shuttlePilot(s, now);
+  return pilot ? -PILOT_INTERCEPT[flightRating(pilot) - 1] : 0;
+}
+function shuttlePeriod(s) {
+  return shuttlePilot(s) ? Math.round(SHUTTLE_PERIOD_MINUTES * PILOT_RUN_FACTOR) : SHUTTLE_PERIOD_MINUTES;
+}
+var spotterBlock = (crew) => crew.some((c2) => flightRating(c2) > 0) ? SPOTTER_BLOCK : 0;
+
 // src/shared/vault/defense.ts
 var standing = (r) => !r.construction && !r.down && r.powered;
 function staffing(s, room2, now) {
@@ -3418,12 +3960,14 @@ var coveringCooling = (s, now) => now < s.vault.coveringUntil;
 function pointDefenseStop(s, now = s.minute) {
   if (coveringCooling(s, now)) return 0;
   let miss = 1;
+  let spotter = 0;
   for (const r of s.rooms) {
     if (r.type !== "point_defense" || !standing(r)) continue;
     const share = POINT_DEFENSE_STOP[r.tier - 1] / 100 * staffing(s, r, now);
     miss *= 1 - share;
+    if (spotter === 0) spotter = spotterBlock(crewIn(s, r.id, now));
   }
-  return Math.round((1 - miss) * 1e4) / 100;
+  return Math.min(100, Math.round((1 - miss) * 1e4 + spotter * 100) / 100);
 }
 function coveringReady(s, now = s.minute) {
   if (coveringCooling(s, now)) return false;
@@ -3486,12 +4030,12 @@ function boardsInstead(s, attackId) {
   return new Rng(seedFromString(`${s.seed}:boards:${attackId}`)).chance(share);
 }
 function clampTarget(s, rng) {
-  const ok7 = (r) => !r.construction && !isWrecked(r);
-  const ring2 = s.rooms.filter((r) => ok7(r) && isHullRing(r) && r.type !== "command_bunker");
+  const ok8 = (r) => !r.construction && !isWrecked(r);
+  const ring2 = s.rooms.filter((r) => ok8(r) && isHullRing(r) && r.type !== "command_bunker");
   if (ring2.length > 0) return rng.pick(ring2.sort((a2, b) => numeric2(a2.id) - numeric2(b.id)));
-  const any = s.rooms.filter((r) => ok7(r) && r.type !== "command_bunker");
+  const any = s.rooms.filter((r) => ok8(r) && r.type !== "command_bunker");
   if (any.length > 0) return rng.pick(any.sort((a2, b) => numeric2(a2.id) - numeric2(b.id)));
-  return s.rooms.find((r) => ok7(r));
+  return s.rooms.find((r) => ok8(r));
 }
 function launchBoarding(s, attackId, tier, now, events) {
   const rng = new Rng(seedFromString(`${s.seed}:boarding:${attackId}`));
@@ -4203,7 +4747,9 @@ function interceptionOdds(state, minute, carries, order = effectiveOrder(state, 
     dark: runsDark(state) ? INTERCEPT_DARK : 0,
     order: RUN_ORDERS[order].chance,
     chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
-    upgrades
+    upgrades,
+    swarm: -swarmPoints(state.kindlings),
+    pilot: pilotIntercept(state, minute)
   };
   const sum = Object.values(parts).reduce((a2, b) => a2 + b, 0);
   return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum)), parts, order };
@@ -4385,7 +4931,8 @@ function flyShuttle(s, now, events) {
   if (shotDown) {
     const rng = new Rng(seedFromString(`${s.seed}:run:${now}:crew`));
     const online = isHereNow(s.aegis, now);
-    for (const id of [...plan.up, ...plan.down]) {
+    const pilot = shuttlePilot(s, now)?.id;
+    for (const id of [...plan.up, ...plan.down, ...pilot !== void 0 ? [pilot] : []]) {
       const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
       if (online && death) dead.add(id);
       else injured.push(id);
@@ -4415,6 +4962,7 @@ function flyShuttle(s, now, events) {
     for (const c2 of s.colonists) if (dead.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
     for (const c2 of s.colonists) if (dead.has(c2.id)) recordFallen(s, c2, "shuttle", now);
     s.colonists = s.colonists.filter((c2) => !dead.has(c2.id));
+    if (shuttle.pilot != null && dead.has(shuttle.pilot)) shuttle.pilot = null;
   }
   const seated = plan.up.filter((id) => !dead.has(id));
   if (seated.length > 0) autoAssignColonists(s, new Set(seated));
@@ -4451,7 +4999,7 @@ function flyShuttle(s, now, events) {
     addSalvage(s, TURRET_SALVAGE, events, { source: "turret", minute: now });
   }
   if (outcome === "damaged") {
-    shuttle.flyAt = nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now) + REPAIR_MINUTES2;
+    shuttle.flyAt = nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now, shuttlePeriod(s)) + REPAIR_MINUTES2;
   } else if (shotDown) {
     shuttle.destroyed = true;
     events.push({ type: "shuttle_grounded", minute: now });
@@ -4494,13 +5042,13 @@ function stepEden(s, now, events, index) {
     const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
     const y = settlementYield(index, settlement, pop, crewed, rations);
     if (hourly) for (const k of crewed) allCrewed.add(k);
-    const stock = settlement.stockpile;
-    stock.rations = Math.min(STOCKPILE_CAP, stock.rations + y.rations * STEP_MINUTES / HOUR2);
-    stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + y.alloys * STEP_MINUTES / HOUR2);
-    stock.data = Math.min(STOCKPILE_CAP, stock.data + y.data * STEP_MINUTES / HOUR2);
+    const stock2 = settlement.stockpile;
+    stock2.rations = Math.min(STOCKPILE_CAP, stock2.rations + y.rations * STEP_MINUTES / HOUR2);
+    stock2.alloys = Math.min(STOCKPILE_CAP, stock2.alloys + y.alloys * STEP_MINUTES / HOUR2);
+    stock2.data = Math.min(STOCKPILE_CAP, stock2.data + y.data * STEP_MINUTES / HOUR2);
     const need = pop * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES / HOUR2;
-    const hungry = stock.rations < need;
-    stock.rations = hungry ? 0 : stock.rations - need;
+    const hungry = stock2.rations < need;
+    stock2.rations = hungry ? 0 : stock2.rations - need;
     if (hungry !== settlement.hungry) {
       settlement.hungry = hungry;
       events.push({
@@ -4514,7 +5062,7 @@ function stepEden(s, now, events, index) {
   if (reveal2) revealAll(eden, index);
   if (hourly) stepSalvage(s, now, events, allCrewed);
   const shuttle = eden.shuttle;
-  let fly = now % SHUTTLE_PERIOD_MINUTES === 0;
+  let fly = now % shuttlePeriod(s) === 0;
   if (shuttle.flyAt !== null) {
     fly = now >= shuttle.flyAt;
     if (fly) shuttle.flyAt = null;
@@ -4689,6 +5237,9 @@ function garrisonOf(s, kind, hexKey2) {
   if (story2) return story2;
   const h = hexAt(edenIndex(s.eden), hexKey2);
   const target = parseHexKey(hexKey2);
+  if (kind === "recovery" || kind === "pickup") {
+    return scavengerPods(kind, alertTier(s), target !== null && inAegisZone(s.eden.hexes, target));
+  }
   let distance = 1;
   if (target) {
     const bases = s.eden.settlements.length > 0 ? s.eden.settlements : [];
@@ -4738,6 +5289,228 @@ function fieldOdds(s, m, minute) {
     odds: oddsFor(s, { ...m, doctrine }, intel, Math.max(minute, rollAt)),
     ifLeftAlone: manual
   };
+}
+
+// src/shared/kindlings/recover.ts
+var loadShare = (outcome) => LOAD_SHARE_BY_OUTCOME[outcome];
+function kindlingLoot(k, outcome) {
+  if (outcome === "failure") return {};
+  const out = { alloys: HULL_ALLOYS, data: BOX_DATA };
+  const share = loadShare(outcome);
+  if (share <= 0) return out;
+  for (const [id, amount] of Object.entries(LOAD_REWARD[k.load])) {
+    out[id] = (out[id] ?? 0) + Math.floor(amount * share);
+  }
+  return out;
+}
+function stock(s, goods) {
+  for (const [id, amount] of Object.entries(goods)) {
+    const cap = storageCap(s.rooms, id);
+    s.resources[id] = Math.max(s.resources[id], Math.min(cap, s.resources[id] + amount));
+  }
+}
+function colonistOf(s, p, extra, injuredFor, now) {
+  const c2 = {
+    id: `c${nextColonistNo(s)}`,
+    givenKey: p.givenKey,
+    familyKey: p.familyKey,
+    age: p.age,
+    traits: [...p.traits],
+    skills: { ...p.skills },
+    morale: MORALE_START,
+    roomId: null,
+    building: false,
+    locked: false,
+    settlementId: null,
+    ...extra
+  };
+  if (injuredFor > 0) c2.injuredUntil = now + injuredFor;
+  s.colonists.push(c2);
+  return c2;
+}
+function officersAboard(s, k, injuredFor, now) {
+  const ids = [];
+  for (const o of k.officers) {
+    if (!o.alive || o.colonistId !== void 0) continue;
+    const c2 = colonistOf(
+      s,
+      o,
+      {
+        kindling: {
+          id: k.id,
+          role: o.role,
+          ...o.rating !== void 0 ? { rating: o.rating } : {}
+        }
+      },
+      injuredFor,
+      now
+    );
+    o.colonistId = c2.id;
+    ids.push(c2.id);
+  }
+  return ids;
+}
+function mournOfficers(s, k, now) {
+  for (const o of k.officers) {
+    recordFallen(
+      s,
+      { id: `${k.id}:${o.role}`, givenKey: o.givenKey, familyKey: o.familyKey, skills: o.skills },
+      "ambush",
+      now
+    );
+  }
+}
+function nameACluster(k, now, events) {
+  const c2 = k.pods.find((p) => !p.found && !p.home && p.hex !== null);
+  if (!c2) return;
+  c2.found = true;
+  events.push({ type: "pods_found", minute: now, clusterIds: [c2.id] });
+}
+function descentScan(s, k, now, events) {
+  const at = k.hex === null ? null : parseHexKey(k.hex);
+  if (!at) return;
+  const index = new Map(s.eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
+  for (const c2 of range(at, SURVEY_SCAN_RADIUS)) {
+    const h = index.get(hexKey(c2.q, c2.r));
+    if (h) h.revealed = true;
+  }
+  locateRevealed(s.kindlings, (key) => index.get(key)?.revealed === true, now, events);
+}
+function bringHome(s, k, how, now, events) {
+  const waited = k.locatedAt !== null && now - k.locatedAt > WOUNDED_AFTER_MINUTES;
+  const wounded = waited && !how.medic && k.load !== "medical";
+  const ids = [];
+  k.box = true;
+  k.doneAt = now;
+  let survivors = 0;
+  if (k.fate === "survived") {
+    k.status = "recovered";
+    k.home = k.survivors;
+    k.wounded = wounded;
+    survivors = k.survivors;
+    s.kindlings.asleep += survivors;
+    ids.push(...officersAboard(s, k, wounded ? WOUNDED_MINUTES : 0, now));
+  } else if (k.fate === "lost") {
+    k.status = "lost";
+    mournOfficers(s, k, now);
+  } else {
+    k.status = "taken";
+  }
+  if (k.story === "hale") {
+    const hale = joinHale(s, now, events);
+    if (hale !== null) ids.push(hale);
+  }
+  nameACluster(k, now, events);
+  if (loadShare(how.outcome) > 0 && k.load === "survey") descentScan(s, k, now, events);
+  if (ids.length > 0) autoAssignColonists(s, new Set(ids));
+  events.push({
+    type: "kindling_recovered",
+    minute: now,
+    kindlingId: k.id,
+    fate: k.status === "lost" ? "lost" : k.status === "taken" ? "taken" : "recovered",
+    survivors,
+    officers: ids,
+    wounded: k.fate === "survived" && wounded
+  });
+  return ids;
+}
+function applyRecovery(s, m, outcome, now, events) {
+  if (outcome === "failure" || m.kindlingId === void 0) return;
+  const k = kindlingById(s, m.kindlingId);
+  if (!k || k.status !== "located") return;
+  const medic = m.soldierIds.some(
+    (id) => s.colonists.find((c2) => c2.id === id)?.soldier?.classId === "medic"
+  );
+  bringHome(s, k, { outcome, medic }, now, events);
+}
+function recoverStoryKindling(s, now, events) {
+  const k = s.kindlings.wing.find((x) => x.no === HALE_KINDLING);
+  if (!k || k.status === "recovered" || k.status === "lost" || k.status === "taken") return;
+  bringHome(s, k, { outcome: "success", medic: true }, now, events);
+}
+function recoveryTarget(s, hex2) {
+  const k = kindlingAtHex(s, hex2);
+  return k && k.status === "located" ? k : void 0;
+}
+function freeTakenAt(s, hex2, now, events) {
+  const freed = [];
+  for (const k of s.kindlings.wing) {
+    if (k.status !== "taken" || k.site === null || k.site !== hex2) continue;
+    k.status = "recovered";
+    k.doneAt = now;
+    k.home = k.survivors;
+    s.kindlings.asleep += k.survivors;
+    const ids = officersAboard(s, k, FREED_WOUNDED_MINUTES, now);
+    if (ids.length > 0) autoAssignColonists(s, new Set(ids));
+    freed.push(k.id);
+    events.push({ type: "kindling_freed", minute: now, kindlingId: k.id, survivors: k.survivors });
+  }
+  return freed;
+}
+function specialistAboard(s, c2) {
+  if (!c2.specialist) return null;
+  const soldier = {
+    classId: c2.specialist.kind,
+    rank: "private",
+    xp: 100,
+    kills: 0,
+    weaponMark: 1,
+    armorMark: 1,
+    active: false,
+    missionId: null,
+    woundedUntil: 0
+  };
+  return colonistOf(s, c2.specialist.person, { soldier }, 0, s.minute).id;
+}
+function bringPodsHome(s, clusters, share, now, events) {
+  const home = clusters.filter((c2) => !c2.home);
+  if (home.length === 0) return false;
+  const named = [];
+  let people = 0;
+  for (const c2 of home) {
+    c2.home = true;
+    c2.found = true;
+    const id = specialistAboard(s, c2);
+    if (id !== null) named.push(id);
+    people += c2.people;
+    s.kindlings.asleep += c2.people - (id !== null ? 1 : 0);
+    if (c2.load !== null && c2.load !== "survey" && share > 0) {
+      const goods = {};
+      for (const [id2, amount] of Object.entries(POD_LOAD_REWARD[c2.load])) {
+        goods[id2] = Math.floor(amount * share);
+      }
+      stock(s, goods);
+    }
+  }
+  if (named.length > 0) autoAssignColonists(s, new Set(named));
+  events.push({
+    type: "pods_home",
+    minute: now,
+    clusterIds: home.map((c2) => c2.id),
+    people,
+    named
+  });
+  return true;
+}
+var podsOf2 = (s) => [
+  ...s.kindlings.emberPods,
+  ...s.kindlings.wing.flatMap((k) => k.pods)
+];
+function podsAt(s, hex2) {
+  return podsOf2(s).filter((c2) => c2.found && !c2.home && c2.hex === hex2);
+}
+function pickUpNear(s, hex2, now, events) {
+  const at = parseHexKey(hex2);
+  if (!at || s.kindlings.wing.length === 0) return false;
+  const near = podsOf2(s).filter((c2) => {
+    const there = c2.hex === null ? null : parseHexKey(c2.hex);
+    return c2.found && !c2.home && there !== null && hexDistance(at, there) <= PICKUP_REACH;
+  });
+  return bringPodsHome(s, near, 1, now, events);
+}
+function applyPickup(s, m, outcome, now, events) {
+  if (outcome === "failure") return;
+  bringPodsHome(s, podsAt(s, m.hex), loadShare(outcome), now, events);
 }
 
 // src/shared/missions/resolve.ts
@@ -4825,13 +5598,14 @@ function resolveMission(s, m, r, now, events) {
   for (const id of m.soldierIds) {
     xp[id] = r.auto ? autoXp(m.kind, r.outcome) : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
   }
-  const held = m.kind !== "scout" && heldKeys(s.eden).has(m.hex);
+  const held = m.kind !== "scout" && m.kind !== "recovery" && m.kind !== "pickup" && heldKeys(s.eden).has(m.hex);
+  const kindling = m.kindlingId === void 0 ? void 0 : kindlingById(s, m.kindlingId);
   m.result = {
     outcome: r.outcome,
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: held ? {} : lootFor(
+    loot: kindling ? kindlingLoot(kindling, r.outcome) : held ? {} : lootFor(
       m.kind,
       r.outcome,
       r.auto,
@@ -4866,7 +5640,7 @@ function resolveMission(s, m, r, now, events) {
 function deliver(s, m, loot) {
   const home = m.originId === null ? void 0 : s.eden.settlements.find((x) => x.id === m.originId);
   for (const [id, amount] of Object.entries(loot)) {
-    if (home && id !== "salvage") {
+    if (home && id !== "salvage" && id !== "cryo") {
       home.stockpile[id] = Math.max(
         home.stockpile[id],
         Math.min(STOCKPILE_CAP, home.stockpile[id] + amount)
@@ -4902,6 +5676,12 @@ function finishMission(s, m, now, events) {
   }
   const loot = result?.loot ?? {};
   deliver(s, m, loot);
+  if (result && result.outcome !== "failure") {
+    if (m.kind === "recovery") applyRecovery(s, m, result.outcome, now, events);
+    else if (m.kind === "pickup") applyPickup(s, m, result.outcome, now, events);
+    else if (m.kind === "assault" && isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
+    pickUpNear(s, m.hex, now, events);
+  }
   s.missions = s.missions.filter((x) => x.id !== m.id);
   events.push({
     type: "mission_returned",
@@ -5711,6 +6491,7 @@ function stepStoryMissions(s, now, events) {
     story(events, now, "story_won", m.story);
     if (m.story === "pod") {
       rescuePod(s, now, events);
+      recoverStoryKindling(s, now, events);
       moved = true;
     } else if (m.story === "canyon_mouth" && c2.phase === "boss") {
       c2.phase = "complete";
@@ -6654,7 +7435,7 @@ function simulate(state, toMinute) {
   const events = [];
   const span = toMinute - s.minute;
   if (span <= 0) {
-    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute);
+    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute, shuttlePeriod(s));
     return { state: s, events };
   }
   const steps = Math.floor(Math.min(span, MAX_OFFLINE_MINUTES) / STEP_MINUTES);
@@ -6812,6 +7593,7 @@ function simulate(state, toMinute) {
       eaten = eatenBy(now);
       striking.length = 0;
       for (const c2 of s.colonists) striking.push(c2.morale < MORALE_STRIKE);
+      refresh();
     }
     if (stepAegis(s, now, events)) {
       shipPop = shipPopulation();
@@ -6838,9 +7620,10 @@ function simulate(state, toMinute) {
     }
     if (stepResearch(s, now, events)) refresh();
     stepSoldiers(s, now, events);
+    stepKindlings(s, now, events, index);
   }
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
-  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute);
+  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute, shuttlePeriod(s));
   return { state: s, events };
 }
 
@@ -7134,7 +7917,8 @@ function departureFor(s, target, minute) {
   }
   if (candidates.length === 0) {
     const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
-    const next = Math.ceil(minute / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES;
+    const period = shuttlePeriod(s);
+    const next = Math.ceil(minute / period) * period;
     return {
       originId: null,
       origin: landing,
@@ -7169,7 +7953,14 @@ var MISSION_ACTION_TYPES = [
 ];
 var fail4 = (error) => ({ error });
 var ok4 = (events = []) => ({ ok: true, events });
-var MISSION_KINDS = ["scout", "gather", "capture", "assault"];
+var MISSION_KINDS = [
+  "scout",
+  "gather",
+  "capture",
+  "assault",
+  "recovery",
+  "pickup"
+];
 var CLASS_IDS = CLASSES.map((c2) => c2.id);
 var MAX_REPORT_KILLS = 99;
 var MAX_REPORT_HP = 999;
@@ -7225,6 +8016,10 @@ function targetError(s, kind, hexKeyValue) {
   const h = hexAt(edenIndex(s.eden), hexKeyValue);
   if (!h) return "colony.error.mission_bad_hex";
   if (kind === "scout") return null;
+  if (kind === "recovery")
+    return recoveryTarget(s, hexKeyValue) ? null : "colony.error.kindling_not_located";
+  if (kind === "pickup")
+    return podsAt(s, hexKeyValue).length > 0 ? null : "colony.error.kindling_no_pods";
   if (!h.revealed) return "colony.error.mission_not_revealed";
   const held = heldKeys(s.eden).has(hexKeyValue);
   switch (kind) {
@@ -7243,6 +8038,8 @@ function targetError(s, kind, hexKeyValue) {
         return "colony.error.mission_bad_target";
       }
       return null;
+    default:
+      return "colony.error.mission_bad_target";
   }
 }
 function squadOf(s, ids) {
@@ -7321,7 +8118,8 @@ function launch(s, a2) {
     contactAt: null,
     garrisonSize: 0,
     openedAt: null,
-    ...site2 ? { story: site2.id } : {}
+    ...site2 ? { story: site2.id } : {},
+    ...a2.kind === "recovery" ? { kindlingId: recoveryTarget(s, a2.hex)?.id } : {}
   };
   for (const c2 of squad) {
     c2.soldier.missionId = id;
@@ -7562,6 +8360,7 @@ function beginStory(s, now) {
   c2.phase = "prologue";
   c2.chapter = 0;
   c2.sites = pickSites(s.seed, s.eden);
+  s.kindlings = generateKindlings(s.seed, s.eden, now);
   s.aegis.act = 1;
   s.resources.rations = Math.min(
     storageCap(s.rooms, "rations"),
@@ -7699,18 +8498,67 @@ function performCampaign(s, a2, now) {
   }
 }
 
+// src/shared/kindlings/actions.ts
+var KINDLING_ACTION_TYPES = ["assignPilot", "freeWake"];
+var isKindlingAction = (a2) => KINDLING_ACTION_TYPES.includes(a2.type);
+var fail7 = (error) => ({ error });
+var ok7 = (events = []) => ({ ok: true, events });
+function assignPilot(s, a2) {
+  const shuttle = s.eden.shuttle;
+  const before = shuttle.pilot ?? null;
+  if (a2.colonistId === null) {
+    const old = before === null ? void 0 : s.colonists.find((c3) => c3.id === before);
+    if (old) old.locked = false;
+    shuttle.pilot = null;
+    return ok7();
+  }
+  const c2 = s.colonists.find((x) => x.id === a2.colonistId);
+  if (!c2) return fail7("colony.error.unknown_colonist");
+  if (flightRating(c2) <= 0) return fail7("colony.error.kindling_not_pilot");
+  if ((c2.injuredUntil ?? 0) > s.minute) return fail7("colony.error.injured");
+  if (c2.soldier?.active) return fail7("colony.error.soldier_enlisted");
+  if (c2.building) return fail7("colony.error.builder_busy");
+  if (!isAboard(s, c2)) return fail7("colony.error.eden_away");
+  if (before !== null && before !== c2.id) {
+    const old = s.colonists.find((x) => x.id === before);
+    if (old) old.locked = false;
+  }
+  c2.roomId = null;
+  c2.locked = true;
+  shuttle.pilot = c2.id;
+  return ok7();
+}
+function freeWake(s, now) {
+  if (bankedWakes(s.kindlings) < 1) return fail7("colony.error.kindling_no_wake");
+  if (bedCountOf(s) - s.colonists.length < WAKE_SIZE) return fail7("colony.error.kindling_no_beds");
+  const rng = new Rng(seedFromString(`${s.seed}:freewake:${s.kindlings.wakesUsed}`));
+  const fresh = generateColonists(rng, WAKE_SIZE, nextColonistNo(s));
+  s.colonists.push(...fresh);
+  s.kindlings.wakesUsed++;
+  autoAssignColonists(s, new Set(fresh.map((c2) => c2.id)));
+  return ok7([{ type: "free_wake", minute: now, n: fresh.length }]);
+}
+function performKindling(s, a2, now) {
+  switch (a2.type) {
+    case "assignPilot":
+      return assignPilot(s, a2);
+    case "freeWake":
+      return freeWake(s, now);
+  }
+}
+
 // src/shared/research/actions.ts
 var RESEARCH_ACTION_TYPES = [
   "queueResearch",
   "unqueueResearch"
 ];
 var isResearchAction = (a2) => RESEARCH_ACTION_TYPES.includes(a2.type);
-var fail7 = (error) => ({ error });
+var fail8 = (error) => ({ error });
 function performResearch(s, a2, now) {
   const events = [];
   if (a2.type === "queueResearch") {
     const refusal = queueRefusal(s, a2.nodeId);
-    if (refusal) return fail7(refusal);
+    if (refusal) return fail8(refusal);
     const def = getNode(a2.nodeId);
     const officer = officerOfTree(def.tree);
     const busy = s.research.queue.some((q) => getNode(q.id)?.tree === def.tree) || s.research.active.some((a3) => getNode(a3.id)?.tree === def.tree);
@@ -7720,13 +8568,13 @@ function performResearch(s, a2, now) {
     return { ok: true, events };
   }
   const at = s.research.queue.findIndex((q) => q.id === a2.nodeId);
-  if (at < 0) return fail7("colony.error.research_not_queued");
+  if (at < 0) return fail8("colony.error.research_not_queued");
   s.research.queue.splice(at, 1);
   return { ok: true, events };
 }
 
 // src/shared/colony/actions.ts
-var fail8 = (error) => ({ error });
+var fail9 = (error) => ({ error });
 var done = (events = []) => ({ events });
 function buildCost(def, cells) {
   return def.cost * cells;
@@ -7777,22 +8625,22 @@ function pay(s, cost) {
 }
 function build(s, a2) {
   const def = ROOMS.find((r) => r.id === a2.roomType);
-  if (!def) return fail8("colony.error.unknown_room");
-  if (def.fixed) return fail8("colony.error.fixed");
+  if (!def) return fail9("colony.error.unknown_room");
+  if (def.fixed) return fail9("colony.error.fixed");
   if (def.gate !== void 0 && !s.vault.unlocks.includes(def.gate)) {
-    return fail8("colony.error.room_locked");
+    return fail9("colony.error.room_locked");
   }
-  if (!layerOpen(s, a2.layer)) return fail8("colony.error.layer_closed");
+  if (!layerOpen(s, a2.layer)) return fail9("colony.error.layer_closed");
   if (!Number.isInteger(a2.cells) || a2.cells < def.minCells || a2.cells > def.maxCells) {
-    return fail8("colony.error.bad_cells");
+    return fail9("colony.error.bad_cells");
   }
   if (!Number.isInteger(a2.x) || a2.x < 0 || a2.x + a2.cells > GRID_WIDTH) {
-    return fail8("colony.error.bad_cells");
+    return fail9("colony.error.bad_cells");
   }
-  if (overlaps(s, a2.layer, a2.x, a2.cells)) return fail8("colony.error.occupied");
+  if (overlaps(s, a2.layer, a2.x, a2.cells)) return fail9("colony.error.occupied");
   const builder = checkBuilder(s, a2.builderId);
-  if (typeof builder === "string") return fail8(builder);
-  if (!pay(s, buildCost(def, a2.cells))) return fail8("colony.error.cannot_afford");
+  if (typeof builder === "string") return fail9(builder);
+  if (!pay(s, buildCost(def, a2.cells))) return fail9("colony.error.cannot_afford");
   const id = `r${s.nextId++}`;
   s.rooms.push({
     id,
@@ -7815,25 +8663,25 @@ function build(s, a2) {
 }
 function upgrade(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
+  if (!room2) return fail9("colony.error.unknown_room");
   const def = getRoomDef(room2.type);
-  if (def.fixed && room2.type !== "command_bunker") return fail8("colony.error.fixed");
-  if (room2.tier >= 3) return fail8("colony.error.max_tier");
-  if (room2.construction) return fail8("colony.error.room_busy");
-  if (isWrecked(room2)) return fail8("colony.error.room_wrecked");
+  if (def.fixed && room2.type !== "command_bunker") return fail9("colony.error.fixed");
+  if (room2.tier >= 3) return fail9("colony.error.max_tier");
+  if (room2.construction) return fail9("colony.error.room_busy");
+  if (isWrecked(room2)) return fail9("colony.error.room_wrecked");
   if (def.fixed) return upgradeFixed(s, room2, a2.builderId);
   const toThree = room2.tier === 2;
-  if (toThree && tier3Lock(s, room2.type) !== null) return fail8("colony.error.research_locked");
+  if (toThree && tier3Lock(s, room2.type) !== null) return fail9("colony.error.research_locked");
   const builder = checkBuilder(s, a2.builderId);
-  if (typeof builder === "string") return fail8(builder);
+  if (typeof builder === "string") return fail9(builder);
   if (toThree) {
     if (s.resources.alloys < tier3Cost(def, room2.cells) || s.resources.salvage < TIER3_SALVAGE) {
-      return fail8("colony.error.cannot_afford");
+      return fail9("colony.error.cannot_afford");
     }
     s.resources.alloys -= tier3Cost(def, room2.cells);
     s.resources.salvage -= TIER3_SALVAGE;
   } else if (!pay(s, upgradeCost(def, room2.cells))) {
-    return fail8("colony.error.cannot_afford");
+    return fail9("colony.error.cannot_afford");
   }
   room2.construction = {
     kind: "upgrade",
@@ -7846,11 +8694,11 @@ function upgrade(s, a2) {
 }
 function upgradeFixed(s, room2, builderId) {
   const next = fixedUpgrade(room2.tier);
-  if (!next) return fail8("colony.error.max_tier");
+  if (!next) return fail9("colony.error.max_tier");
   const builder = checkBuilder(s, builderId);
-  if (typeof builder === "string") return fail8(builder);
+  if (typeof builder === "string") return fail9(builder);
   if (s.resources.alloys < next.alloys || s.resources.salvage < next.salvage) {
-    return fail8("colony.error.cannot_afford");
+    return fail9("colony.error.cannot_afford");
   }
   s.resources.alloys -= next.alloys;
   s.resources.salvage -= next.salvage;
@@ -7861,24 +8709,24 @@ function upgradeFixed(s, room2, builderId) {
 }
 function move(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail8("colony.error.fixed");
-  if (room2.construction) return fail8("colony.error.room_busy");
-  if (workersIn(s, room2.id).length > 0) return fail8("colony.error.not_empty");
-  if (!layerOpen(s, a2.layer)) return fail8("colony.error.layer_closed");
+  if (!room2) return fail9("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail9("colony.error.fixed");
+  if (room2.construction) return fail9("colony.error.room_busy");
+  if (workersIn(s, room2.id).length > 0) return fail9("colony.error.not_empty");
+  if (!layerOpen(s, a2.layer)) return fail9("colony.error.layer_closed");
   if (!Number.isInteger(a2.x) || a2.x < 0 || a2.x + room2.cells > GRID_WIDTH) {
-    return fail8("colony.error.bad_cells");
+    return fail9("colony.error.bad_cells");
   }
-  if (overlaps(s, a2.layer, a2.x, room2.cells, room2.id)) return fail8("colony.error.occupied");
+  if (overlaps(s, a2.layer, a2.x, room2.cells, room2.id)) return fail9("colony.error.occupied");
   room2.layer = a2.layer;
   room2.x = a2.x;
   return done();
 }
 function demolish(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail8("colony.error.fixed");
-  if (room2.construction) return fail8("colony.error.room_busy");
+  if (!room2) return fail9("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail9("colony.error.fixed");
+  if (room2.construction) return fail9("colony.error.room_busy");
   const refund = Math.floor(DEMOLISH_REFUND * paidFor(room2));
   const cap = storageCap(
     s.rooms.filter((r) => r !== room2),
@@ -7890,33 +8738,33 @@ function demolish(s, a2) {
   return done();
 }
 function dig(s) {
-  if (s.dig) return fail8("colony.error.dig_busy");
+  if (s.dig) return fail9("colony.error.dig_busy");
   const layer = s.layersOpen + 1;
-  if (layer > MAX_LAYERS) return fail8("colony.error.max_layers");
-  if (!deckOpen(s, layer)) return fail8("colony.error.deck_needs_research");
-  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail8("colony.error.cannot_afford");
+  if (layer > MAX_LAYERS) return fail9("colony.error.max_layers");
+  if (!deckOpen(s, layer)) return fail9("colony.error.deck_needs_research");
+  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail9("colony.error.cannot_afford");
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
   return done();
 }
 function assign(s, a2) {
   const colonist = s.colonists.find((c2) => c2.id === a2.colonistId);
-  if (!colonist) return fail8("colony.error.unknown_colonist");
+  if (!colonist) return fail9("colony.error.unknown_colonist");
   const away = unavailable(s, colonist);
-  if (away) return fail8(away);
-  if (colonist.building) return fail8("colony.error.builder_busy");
-  if (s.vault.responders.some((r) => r.id === colonist.id)) return fail8("colony.error.responding");
+  if (away) return fail9(away);
+  if (colonist.building) return fail9("colony.error.builder_busy");
+  if (s.vault.responders.some((r) => r.id === colonist.id)) return fail9("colony.error.responding");
   if (a2.roomId === null) {
     colonist.roomId = null;
     return done();
   }
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
+  if (!room2) return fail9("colony.error.unknown_room");
   const def = getRoomDef(room2.type);
-  if (room2.construction) return fail8("colony.error.room_busy");
-  if (!takesCrew(def)) return fail8("colony.error.no_workers");
+  if (room2.construction) return fail9("colony.error.room_busy");
+  if (!takesCrew(def)) return fail9("colony.error.no_workers");
   if (colonist.roomId === room2.id) return done();
   if (workersIn(s, room2.id).length >= slotsOf(def, room2.cells)) {
-    return fail8("colony.error.room_full");
+    return fail9("colony.error.room_full");
   }
   colonist.roomId = room2.id;
   return done();
@@ -7927,7 +8775,7 @@ function autoAssign(s) {
 }
 function lock(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail8("colony.error.unknown_colonist");
+  if (!c2) return fail9("colony.error.unknown_colonist");
   c2.locked = a2.locked;
   return done();
 }
@@ -7945,9 +8793,9 @@ function collectRoom(s, room2, minute) {
 }
 function collect(s, a2, minute) {
   const room2 = s.rooms.find((r2) => r2.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
+  if (!room2) return fail9("colony.error.unknown_room");
   const r = collectRoom(s, room2, minute);
-  return "error" in r ? fail8(r.error) : done([r.event]);
+  return "error" in r ? fail9(r.error) : done([r.event]);
 }
 function collectAll(s, minute) {
   const events = [];
@@ -7957,40 +8805,44 @@ function collectAll(s, minute) {
     if ("event" in r) events.push(r.event);
     else if (r.error === "colony.error.storage_full") blocked = r.error;
   }
-  return events.length > 0 ? done(events) : fail8(blocked);
+  return events.length > 0 ? done(events) : fail9(blocked);
 }
 function perform(s, action, minute) {
   if (isEdenAction(action)) {
     const r = performEden(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   if ((action.type === "openBattle" || action.type === "reportBattle") && s.aegis.attacks.some((x) => x.id === action.missionId)) {
     const r = action.type === "openBattle" ? openDefense(s, action.missionId) : reportDefense(s, action.missionId, action.result);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   if (isCampaignAction(action)) {
     const r = performCampaign(s, action, minute);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   if (isResearchAction(action)) {
     const r = performResearch(s, action, minute);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   if (isSoldierAction(action)) {
     const r = performSoldier(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   if (isVaultAction(action)) {
     const r = performVault(s, action, minute);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   if (isMissionAction(action)) {
     const r = performMission(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail9(r.error) : done(r.events);
+  }
+  if (isKindlingAction(action)) {
+    const r = performKindling(s, action, minute);
+    return "error" in r ? fail9(r.error) : done(r.events);
   }
   switch (action.type) {
     case "build":
@@ -8014,7 +8866,7 @@ function perform(s, action, minute) {
     case "collectAll":
       return collectAll(s, minute);
     default:
-      return fail8("colony.error.unknown_action");
+      return fail9("colony.error.unknown_action");
   }
 }
 function applyAction(state, action, minute) {
@@ -8139,6 +8991,8 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "overclock",
   "armCrew",
   "upgradeShip",
+  "assignPilot",
+  "freeWake",
   "beginStory",
   "answerEvent",
   "chooseWake",
@@ -8224,6 +9078,10 @@ function validEdenShape(a2) {
       return Array.isArray(a2.colonistIds) && a2.colonistIds.length <= 24 && a2.colonistIds.every(isString);
     case "upgradeShip":
       return a2.upgrade === "pressure_doors";
+    case "assignPilot":
+      return a2.colonistId === null || isString(a2.colonistId);
+    case "freeWake":
+      return true;
     case "beginStory":
     case "startHold":
       return true;
@@ -9033,9 +9891,55 @@ function campaignView(s) {
     complete: c2.mode === "story" && c2.phase === "complete" && c2.act < 2
   };
 }
+
+// src/shared/kindlings/log.ts
+var MINUTES_PER_DAY2 = 1440;
+function rowOf(k, now) {
+  const pilot = k.officers.find((o) => o.role === "pilot");
+  const located = k.status === "located";
+  const known = k.status === "located" || k.status === "recovered" || k.status === "lost" || k.status === "taken";
+  return {
+    id: k.id,
+    no: k.no,
+    nameKey: kindlingNameKey(k.no),
+    place: k.place,
+    status: k.status,
+    pilot: pilot ? {
+      givenKey: pilot.givenKey,
+      familyKey: pilot.familyKey,
+      rating: pilot.rating ?? 0,
+      alive: pilot.alive
+    } : null,
+    load: known ? k.load : null,
+    daysLocated: located && k.locatedAt !== null ? Math.max(0, Math.floor((now - k.locatedAt) / MINUTES_PER_DAY2)) : null,
+    survivorsHome: crewHome(k),
+    officersHome: officersHome(k),
+    podsFound: k.pods.filter((c2) => c2.found || c2.home).length,
+    podsHome: k.pods.filter((c2) => c2.home).length,
+    podsTotal: k.pods.length,
+    fix: k.status === "heard" ? k.fix : null,
+    hex: located ? k.hex : null,
+    canLaunch: located && k.hex !== null
+  };
+}
+function kindlingLog(s) {
+  const wing = s.kindlings.wing;
+  return {
+    shown: wing.length > 0,
+    home: wing.reduce((n, k) => n + crewHome(k), 0),
+    of: TOTAL_CREW,
+    officersHome: wing.reduce((n, k) => n + officersHome(k), 0),
+    officersOf: TOTAL_OFFICERS,
+    swarmPoints: swarmPoints(s.kindlings),
+    boxes: boxesHome(s.kindlings),
+    freeWakes: bankedWakes(s.kindlings),
+    rows: wing.map((k) => rowOf(k, s.minute))
+  };
+}
 export {
   CAMPAIGN_ACTION_TYPES,
   HEX_DIRECTIONS,
+  KINDLING_ACTION_TYPES,
   MAX_BATCH,
   MIGRATIONS,
   MISSION_KINDS,
@@ -9065,12 +9969,14 @@ export {
   attachmentSlots,
   attackPods,
   autoXp,
+  bankedWakes,
   baseWeaponId,
   battleBonuses,
   bedCount,
   boardersInRoom,
   boardingShare,
   boardingsOpen,
+  boxesHome,
   branchOf,
   bridgeBonus,
   bridgeTier,
@@ -9094,6 +10000,7 @@ export {
   coveringReady,
   craftRefusal,
   createColony,
+  crewHome,
   crewOf,
   crewPriority,
   crewSummary,
@@ -9110,20 +10017,24 @@ export {
   edenIndex,
   effectiveOrder,
   emberRationsShort,
+  emptyKindlings,
   equipRefusal,
   farmsFirst,
   fatigueMinutes,
   fieldOdds,
   finishedTier2,
   fixedUpgrade,
+  flightRating,
   footprintBreakdown,
   footprintOf,
   fortressFactor,
+  freeTakenAt,
   frontier,
   fullRatePerHour,
   garrisonOf,
   generateColonists,
   generateEden,
+  generateKindlings,
   groundMinutes,
   groundRoute,
   hackTurns,
@@ -9132,6 +10043,7 @@ export {
   hasNode,
   healMinutes,
   healSpeedBonus,
+  hearKindlings,
   heldKeys,
   hexAt,
   hexDistance,
@@ -9151,6 +10063,7 @@ export {
   isCrew,
   isEdgeOf,
   isFatigued,
+  isKindlingAction,
   isLeader,
   isOnline,
   isResearchAction,
@@ -9164,9 +10077,14 @@ export {
   isWrecked,
   jobCost,
   killableImprovement,
+  kindlingAtHex,
+  kindlingById,
+  kindlingLog,
+  kindlingLoot,
   lanceChance,
   listSlots,
   localPressure,
+  locateRevealed,
   lootFor,
   markSeen,
   medbayStatus,
@@ -9191,6 +10109,7 @@ export {
   notReady,
   objectives,
   oddsFor,
+  officersHome,
   openSiteAt,
   ownerOf,
   paidFor,
@@ -9202,6 +10121,9 @@ export {
   performResearch,
   performSoldier,
   pickRefusal,
+  pilotIntercept,
+  placeKindlings,
+  podsAt,
   pointDefenseStop,
   powerStatus,
   presetSquad,
@@ -9216,6 +10138,7 @@ export {
   rationsMult,
   recommendedNode,
   reconcile,
+  recoveryTarget,
   repairCost,
   repairFactor,
   researchSlots,
@@ -9237,6 +10160,8 @@ export {
   shieldView,
   shipStatus,
   shouldReport,
+  shuttlePeriod,
+  shuttlePilot,
   silenceVigil,
   simulate,
   soldierStrength,
@@ -9253,6 +10178,7 @@ export {
   storySites,
   strikePrologue,
   summarizeRow,
+  swarmPoints,
   terrainYield,
   tier3Cost,
   tier3Lock,

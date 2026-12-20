@@ -283,7 +283,14 @@ describe('auto-resolve and the timeout', () => {
 
 describe('XP values', () => {
   it('Scout 20, Gather 25, Capture 60, Assault 100, and the rank thresholds 100/250/500/900/1500', () => {
-    expect(MISSION_XP).toEqual({ scout: 20, gather: 25, capture: 60, assault: 100 });
+    expect(MISSION_XP).toEqual({
+      scout: 20,
+      gather: 25,
+      capture: 60,
+      assault: 100,
+      recovery: 40, // the old Rescue's 40 (M4j)
+      pickup: 10,
+    });
     expect(RANK_XP.map(([, xp]) => xp)).toEqual([0, 100, 250, 500, 900, 1500]);
     expect(autoXp('assault', 'success')).toBe(80);
     expect(manualXp('assault', 'success', 3)).toBe(100 + 3 * KILL_XP);
