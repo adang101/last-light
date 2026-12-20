@@ -7,6 +7,7 @@
 import type { RunOrder, ShuttleUpgradeId } from '../../../shared/colony/types';
 import type { AlertTierGlyph, InterceptOutcome, PodMark } from '../../eden/art';
 import { PixelBuffer } from '../buffer';
+import { undyingFlame } from '../ember/marks';
 import { Sketch, ink, type Rows } from '../icons/ink';
 import {
   ACCENT,
@@ -402,5 +403,13 @@ export function tableBackdrop(): PixelBuffer {
         c = d < 0.5 ? tn(SCREEN, 0) : tn(HULL, 1);
       b.set(x, y, c);
     }
+  // the UTSC's Undying Flame projected faintly on the table's frame (P7), bottom right, in the holo's tones
+  const mark = new PixelBuffer(41, 41);
+  undyingFlame(mark, 0, 0, 41, {
+    ring: tn(SCREEN, 1),
+    blade: tn(SCREEN, 2),
+    bladeDark: tn(SCREEN, 1),
+  });
+  b.blit(mark, B.w - 64, B.h - 62);
   return b;
 }

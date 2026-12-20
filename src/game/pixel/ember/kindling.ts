@@ -2,7 +2,7 @@
  * P7: the Kindlings, the Ember's sixteen numbered gunships (K-01 to K-16), and what is left of them on Eden
  * (bible: Pixel art direction, The Ember; The Kindlings: the lost wing).
  *   in flight   a blunt arrowhead with stub wings and down-turned tips, a glazed cockpit band, a chin gun, one swept
- *               tail fin carrying the Lit Ring, twin engine glows, the number stencilled on the nose and the fin;
+ *               tail fin carrying the Undying Flame, twin engine glows, the number stencilled on the nose and the fin;
  *               sculpted with the rig and pixelled in any view (side, quarters, banking), plus a hand-drawn 16 x 8
  *               swarm sprite for the plot strip;
  *   war table   the wreck marker (an amber ground ring and column, a broken-wing badge and the number on a plate)
@@ -24,6 +24,7 @@ import {
   GUN,
   HULL,
   IVORY,
+  LAMP,
   ORANGE,
   OUTLINE,
   POUCH,
@@ -50,12 +51,31 @@ import {
   type V3,
 } from '../rig';
 import { hash } from '../tiles';
-import { litRing, micro, stencil, tn } from './marks';
+import { undyingFlame, micro, stencil, tn } from './marks';
 import { PLATE } from './side';
 
 /** The wing's numbers. */
 export const KINDLING_COUNT = 16;
 export const kindlingLabel = (n: number): string => `K-${String(n).padStart(2, '0')}`;
+/** The wing's names (bible: The Kindlings), K-01 first. Shown beside the number in the UI; art carries the number. */
+export const KINDLING_NAMES: readonly string[] = [
+  'Hope Beyond Ash',
+  'Song of Distant Shores',
+  'Grace Under Fire',
+  'Still Waters Rising',
+  'Promise Kept',
+  'Quiet Valor',
+  'Last Light Home',
+  'Patience of Stone',
+  'Voice in the Static',
+  'Mercy at the Edge',
+  'Heart of the Storm',
+  'Shepherd of Lost Stars',
+  'Iron Lullaby',
+  'Morning After Ruin',
+  'Second Sunrise',
+  'Silence Before the Dawn',
+];
 
 let partSeq = 7600;
 const ids = new Map<string, number>();
@@ -87,7 +107,14 @@ const ell = (c: V3, s: V3, ramp: Ramp, name: string, x: Partial<Prim> = {}): Pri
   ...x,
 });
 /** A capsule along world x. */
-const alongXCap = (c: V3, r: number, hl: number, ramp: Ramp, name: string, x: Partial<Prim> = {}): Prim => ({
+const alongXCap = (
+  c: V3,
+  r: number,
+  hl: number,
+  ramp: Ramp,
+  name: string,
+  x: Partial<Prim> = {},
+): Prim => ({
   shape: 'cap',
   c,
   size: [r, hl, 0],
@@ -135,10 +162,10 @@ function numberGrid(n: number): Grid {
   return bufGrid(b);
 }
 
-/** The fin's mark: the Lit Ring over the number in narrow figures. */
+/** The fin's mark: the Undying Flame over the number in narrow figures. */
 function finGrid(n: number): Grid {
   const b = new PixelBuffer(7, 13);
-  litRing(b, 0, 0, 7, { ring: tn(IVORY, 5) });
+  undyingFlame(b, 0, 0, 7, { ring: tn(IVORY, 5) });
   micro(b, String(n).padStart(2, '0'), 1, 8, tn(IVORY, 4));
   return bufGrid(b);
 }
@@ -155,8 +182,9 @@ export function kindlingModel(n: number): { prims: Prim[]; decals: Decal[] } {
     box([14, 0, -0.6], [5, 5.4, 3.2], G, 'nose', { round: 2.2, rot: rotY(0.28), rim: true }),
     // a hazard band behind the nose
     box([9.6, 0, 0.2], [0.9, 6.7, 4.3], ORANGE, 'band', { round: 0.5, lo: 2, hi: 3 }),
-    // the glazed cockpit band
-    box([10.5, 0, 3.7], [3.8, 4.4, 1.3], SCREEN, 'canopy', { round: 1, rot: rotY(0.32), glow: 2 }),
+    // a small warship, not a fighter (a crew of ~300): a raised bridge with a slit of windows, not a canopy
+    box([7, 0, 4.6], [4.4, 4, 1.6], G, 'bridge', { round: 0.8, rim: true }),
+    box([10.6, 0, 4.8], [0.9, 3.6, 0.5], SCREEN, 'bridgeGlass', { glow: 2, round: 0 }),
     // the dorsal spine and the swept tail fin
     box([-4, 0, 4.6], [8, 2.2, 1], G, 'spine', { round: 0.8 }),
     box([-10, 0, 8.5], [4.2, 0.7, 4.6], G, 'fin', { round: 0.4, rot: rotY(-0.42), rim: true }),
@@ -185,6 +213,13 @@ export function kindlingModel(n: number): { prims: Prim[]; decals: Decal[] } {
       }),
     );
   }
+  // a row of lit ports along each flank: the crew decks
+  for (const sgn of [1, -1])
+    for (let x = -10; x <= 6; x += 4)
+      if (x < -1 || x > 7)
+        prims.push(
+          box([x, sgn * 6.55, 2], [0.7, 0.3, 0.5], LAMP, `port${sgn}${x}`, { glow: 1, round: 0 }),
+        );
   const decals: Decal[] = [
     { at: [3, 6.6, 0], n: [0, 1, 0], grid: numberGrid(n), minFacing: 0.25 },
     { at: [3, -6.6, 0], n: [0, -1, 0], grid: numberGrid(n), minFacing: 0.25 },
@@ -369,7 +404,10 @@ export function kindlingWreckMarker(n: number, pulse = 0): PixelBuffer {
     for (let x = M.ax - 6; x <= M.ax + 6; x++) {
       if (snap[y * b.w + x] !== TRANSPARENT) continue;
       const near =
-        snap[y * b.w + x - 1] || snap[y * b.w + x + 1] || snap[(y - 1) * b.w + x] || snap[(y + 1) * b.w + x];
+        snap[y * b.w + x - 1] ||
+        snap[y * b.w + x + 1] ||
+        snap[(y - 1) * b.w + x] ||
+        snap[(y + 1) * b.w + x];
       if (near && y < M.ay - h + 1) b.set(x, y, OUTLINE);
     }
   return b;
@@ -381,7 +419,9 @@ const D = AF.decal;
 export function kindlingBeaconFix(): PixelBuffer {
   const b = new PixelBuffer(D.w, D.h);
   const r = 26;
-  planRing(b, D.ax, D.ay, r, r, (a) => (Math.floor((a / (Math.PI * 2)) * 20) % 2 ? null : tn(AMBER, 1)));
+  planRing(b, D.ax, D.ay, r, r, (a) =>
+    Math.floor((a / (Math.PI * 2)) * 20) % 2 ? null : tn(AMBER, 1),
+  );
   planRing(b, D.ax, D.ay, r - 1, r - 1, (a) =>
     Math.floor((a / (Math.PI * 2)) * 20) % 2 ? null : tn(AMBER, 0),
   );
@@ -421,20 +461,31 @@ function crashPrims(n: number): { prims: Prim[]; decals: Decal[] } {
   const hull: Prim[] = [
     box([0, 0, 0], [16, 8, 5.6], G, 'cHull', { round: 2.4, rim: true }),
     box([17, 0, -1.4], [6, 7, 4.2], G, 'cNose', { round: 2.6, rot: rotY(0.3), rim: true }),
-    box([12, 0, 4.8], [4.8, 5.4, 1.6], SCREEN, 'cCanopy', { round: 1, rot: rotY(0.34), glow: 1 }),
+    box([8, 0, 5.8], [4.6, 4.4, 1.8], G, 'cBridge', { round: 0.8, rim: true }),
+    box([11.8, 0, 6], [0.9, 4, 0.6], SCREEN, 'cGlass', { glow: 0, round: 0 }),
     box([11.5, 0, 0.2], [1, 8.2, 5.7], ORANGE, 'cBand', { round: 0.5, lo: 1, hi: 2 }),
     // the tear where the aft body broke away: a dark open end and a walk-in gash in the flank
     box([-16, 0, 0], [2.4, 6, 4], HULL, 'cTear', { cut: true, round: 0 }),
     box([-6, 8, 0.4], [5, 3, 4], HULL, 'cGash', { cut: true, round: 0.5 }),
     box([-6, 6.8, 0], [4.6, 0.6, 3.6], HULL, 'cInside', { bias: -2, round: 0 }),
     // the stub of the starboard wing, bent down into the dirt
-    box([-3, 13, -2.6], [7, 6, 1.1], G, 'cWing', { round: 0.4, rot: mul3(rotZ(0.35), rotX(0.5)), rim: true }),
+    box([-3, 13, -2.6], [7, 6, 1.1], G, 'cWing', {
+      round: 0.4,
+      rot: mul3(rotZ(0.35), rotX(0.5)),
+      rim: true,
+    }),
     // the fin, still standing, and the black box's socket glowing amber behind the cockpit
     box([-11, 0, 9.6], [4.4, 0.8, 4.6], G, 'cFin', { round: 0.4, rot: rotY(-0.42), rim: true }),
     box([6, -2, 5.6], [1.4, 1.4, 0.6], AMBER, 'cBox', { glow: 2, round: 0 }),
   ];
   prims.push(
-    ...turn(turn(hull.map((p) => grow(p, 1.5)), rotX(-0.22)), rotY(0.16)).map((p) => shift(p, [20, 0, 8])),
+    ...turn(
+      turn(
+        hull.map((p) => grow(p, 1.5)),
+        rotX(-0.22),
+      ),
+      rotY(0.16),
+    ).map((p) => shift(p, [20, 0, 8])),
   );
   // the aft body, thrown clear: the engine pod on fire
   const aft: Prim[] = [
@@ -490,7 +541,10 @@ function mul3(a: M3, b: M3): M3 {
 }
 /** Scale a primitive about the model origin. */
 function grow(p: Prim, k: number): Prim {
-  const size: V3 = p.shape === 'cap' ? [p.size[0] * k, p.size[1] * k, 0] : [p.size[0] * k, p.size[1] * k, p.size[2] * k];
+  const size: V3 =
+    p.shape === 'cap'
+      ? [p.size[0] * k, p.size[1] * k, 0]
+      : [p.size[0] * k, p.size[1] * k, p.size[2] * k];
   return {
     ...p,
     c: [p.c[0] * k, p.c[1] * k, p.c[2] * k],
@@ -529,7 +583,14 @@ export function kindlingCrashSite(n: number, rot = 0): CrashSitePiece {
       const half = 8 + k * 16 + (hash(Math.round(x / 3), 1, 31) - 0.5) * 6;
       const d = Math.abs(y + Math.sin(x * 0.05) * 3) / half;
       if (d > 1) continue;
-      const c = d < 0.35 ? tn(ROCK, 0) : d < 0.7 ? tn(SOIL, 0) : hash(px, py, 5) < 0.5 ? tn(SOIL, 1) : tn(ROCK, 1);
+      const c =
+        d < 0.35
+          ? tn(ROCK, 0)
+          : d < 0.7
+            ? tn(SOIL, 0)
+            : hash(px, py, 5) < 0.5
+              ? tn(SOIL, 1)
+              : tn(ROCK, 1);
       full.set(px, py, c);
     }
   const model = renderPrims(turn(m.prims, r), {
@@ -549,4 +610,3 @@ export function kindlingCrashSite(n: number, rot = 0): CrashSitePiece {
   // smoke from the engine pod: a broken grey column drifting up (screen space, over everything)
   return { buf, ax: ox - bd.x0, ay: oy - bd.y0 };
 }
-

@@ -3,7 +3,7 @@
  * direction, The Ember). One description in "master" units (the hull 448 units from the stern face to the upper
  * jaw's tip) is painted straight at the asked size, with detail that steps down as the ship gets smaller, so the hero
  * view (~440 px), the title (~120 to 300 px), the plot strip (96 px) and the war table's 24 px model all come from it:
- *   prow     a flat-bottomed wedge split into two armoured jaws (the tongs), the Brand's muzzle recessed between them;
+ *   prow     a flat-bottomed wedge split into two armoured jaws (the tongs), the Dawnbreaker's muzzle recessed between them;
  *   midships three dorsal armour terraces stepping up toward the tower, the flank Kindling gallery (eight cradles,
  *            hazard-banded doors) and under it the cryo keel, an armoured strongbox with rows of amber lights;
  *   tower    four decks, each narrower and set back so the stack leans aft, a band of bridge windows, masts and a dish,
@@ -11,7 +11,7 @@
  *   aft      an engine block taller than the hull, four drive bells (two show side-on) and two outriggers, ribbed
  *            radiators and gill fins, a short blue-white plume.
  * Finish: gunmetal plate (the ROCK ramp: cool neutral grey) with seams and worn edges, oxide-primer panels, hazard
- * orange on the cradles and clamp, white stencils (HC-77, EMBER IN THE DARK) and the Lit Ring on the tower. Light
+ * orange on the cradles and clamp, white stencils (CV-77, EMBER IN THE DARK) and the Undying Flame on the tower. Light
  * from the upper left, a 1 px outline, no gradients. DOM-free and deterministic.
  */
 import { PixelBuffer, outline } from '../buffer';
@@ -34,7 +34,7 @@ import {
   type Ramp,
 } from '../palette';
 import { hash } from '../tiles';
-import { litRing, stencil, stencilWidth, tn } from './marks';
+import { undyingFlame, stencil, stencilWidth, tn } from './marks';
 
 /** Gunmetal plate: the cool neutral grey ramp, darkest first. */
 export const PLATE: Ramp = ROCK;
@@ -48,8 +48,8 @@ const YMAX = 66;
 export const EMBER_MASTER_LEN = 448;
 
 export interface EmberSideOpt {
-  /** The Brand's charge, 0 (dark) to 1 (glowing). Default 0.6. */
-  brand?: number;
+  /** The Dawnbreaker's charge, 0 (dark) to 1 (glowing). Default 0.6. */
+  charge?: number;
   /** Cradles with a Kindling still docked (seen tail-on), counted from the bow. Default 0 (the wing is gone). */
   docked?: number;
   /** The drive plume (default true). */
@@ -116,7 +116,8 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
         const d = pts[(i + 1) % pts.length] as Pt;
         const ay = fy(a[1]);
         const dy = fy(d[1]);
-        if (ay <= yc !== dy <= yc) xs.push(fx(a[0]) + ((yc - ay) / (dy - ay)) * (fx(d[0]) - fx(a[0])));
+        if (ay <= yc !== dy <= yc)
+          xs.push(fx(a[0]) + ((yc - ay) / (dy - ay)) * (fx(d[0]) - fx(a[0])));
       }
       xs.sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2)
@@ -498,8 +499,8 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
     }
   }
 
-  // --- the split prow: the gap between the jaws and the Brand's muzzle ----------------------------------------------
-  const charge = Math.max(0, Math.min(1, o.brand ?? 0.6));
+  // --- the split prow: the gap between the jaws and the Dawnbreaker's muzzle ----------------------------------------------
+  const charge = Math.max(0, Math.min(1, o.charge ?? 0.6));
   rect(394, -4, 412, 5, tn(HULL, 1), Z_RECESS);
   for (let gx = 398; gx < 412; gx += 4) vl(gx, -4, 4, tn(HULL, 2), Z_RECESS);
   const glow = charge > 0.66 ? 4 : charge > 0.33 ? 3 : charge > 0 ? 2 : 0;
@@ -511,7 +512,7 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
   hl(412, 449, -5, G(1));
   hl(412, 442, 5, G(4));
   if (mid) {
-    // the spine of the Brand's housing running aft from the throat
+    // the spine of the Dawnbreaker's housing running aft from the throat
     hl(356, 393, -4, G(1));
     hl(356, 393, -3, G(4));
   }
@@ -558,13 +559,20 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
   put(X(4), Y(-53), tn(AMBER, 2), Z_GLOW);
 
   if (mid) {
-    // HC-77 large on the bow
+    // CV-77 large on the bow
     const k = Math.max(1, Math.round(s * 2));
-    stencil(b, 'HC-77', X(394) - stencilWidth('HC-77', k) - Math.max(1, Math.round(s * 2)), Y(-15), tn(IVORY, 5), k);
-    // the Lit Ring on the tower
-    litRing(b, X(112), Y(big ? -71 : -68), big ? 15 : 9, { backing: G(1) });
+    stencil(
+      b,
+      'CV-77',
+      X(394) - stencilWidth('CV-77', k) - Math.max(1, Math.round(s * 2)),
+      Y(-15),
+      tn(IVORY, 5),
+      k,
+    );
+    // the Undying Flame on the tower
+    undyingFlame(b, X(112), Y(big ? -71 : -68), big ? 15 : 9, { backing: G(1) });
     if (big) {
-      stencil(b, 'HC-77', X(138), Y(-62), tn(IVORY, 4));
+      stencil(b, 'CV-77', X(138), Y(-62), tn(IVORY, 4));
       const name = 'EMBER IN THE DARK';
       stencil(b, name, X(222), Y(-30), tn(IVORY, 4));
       for (const [fxm, lab] of [
@@ -576,7 +584,7 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
       for (let px = X(86); px < X(98); px++)
         put(px, Y(-51), (px >> 1) % 2 ? tn(ORANGE, 3) : OUTLINE, Z_PLATE);
     }
-  } else if (!tiny) litRing(b, X(112), Y(-70), 7);
+  } else if (!tiny) undyingFlame(b, X(112), Y(-70), 7);
 
   // worn edges: chips in the lit rims
   if (big)

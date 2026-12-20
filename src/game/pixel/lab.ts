@@ -166,3 +166,6 @@ if (only === 'eden') void import('./eden/lab').then((m) => m.runEdenLab(out, q))
 
 // M4c ship defense art (ship/lab.ts): ?only=m4c[&s=2][&sec=chapel]
 if (only === 'm4c') void import('./ship/lab').then((m) => m.runShipLab(out, q));
+
+// P7 the Ember and the Kindlings (ember/lab.ts): ?only=ember[&s=2]
+if (only === 'ember') void import('./ember/lab').then((m) => m.runEmberLab(out, q));

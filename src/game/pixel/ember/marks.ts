@@ -1,6 +1,6 @@
 /**
  * P7: the UTSC's markings for the Ember and its Kindlings. A 3 x 5 stencil font (hull numbers, deck numbers, the
- * ship's name) and the Lit Ring, the UTSC insignia: an open ring broken at the top, an upright flame-shaped blade
+ * ship's name) and the Undying Flame, the UTSC insignia: an open ring broken at the top, an upright flame-shaped blade
  * rising through the gap, over a short bar (bible: Pixel art direction, The Ember). Original: no eagle, wings,
  * globe or star field. DOM-free and deterministic.
  */
@@ -29,6 +29,11 @@ const FONT: Readonly<Record<string, readonly string[]>> = {
   S: ['.xx', 'x..', '.x.', '..x', 'xx.'],
   T: ['xxx', '.x.', '.x.', '.x.', '.x.'],
   U: ['x.x', 'x.x', 'x.x', 'x.x', 'xxx'],
+  V: ['x.x', 'x.x', 'x.x', 'x.x', '.x.'],
+  G: ['.xx', 'x..', 'x.x', 'x.x', '.xx'],
+  L: ['x..', 'x..', 'x..', 'x..', 'xxx'],
+  W: ['x.x', 'x.x', 'x.x', 'xxx', 'x.x'],
+  Y: ['x.x', 'x.x', '.x.', '.x.', '.x.'],
   '-': ['...', '...', 'xxx', '...', '...'],
   '0': ['xxx', 'x.x', 'x.x', 'x.x', 'xxx'],
   '1': ['.x.', 'xx.', '.x.', '.x.', 'xxx'],
@@ -101,10 +106,16 @@ export interface RingOpt {
 }
 
 /**
- * The Lit Ring at `size` px (odd sizes from 7 read best; 15 is the reference size), its top-left at (x, y).
+ * The Undying Flame at `size` px (odd sizes from 7 read best; 15 is the reference size), its top-left at (x, y).
  * Below 11 px the ring is 1 px thick, from 11 px 2 px; the blade is 1 px below 11 px, else 3 px with a shaded side.
  */
-export function litRing(b: PixelBuffer, x: number, y: number, size: number, o: RingOpt = {}): void {
+export function undyingFlame(
+  b: PixelBuffer,
+  x: number,
+  y: number,
+  size: number,
+  o: RingOpt = {},
+): void {
   const ringC = o.ring ?? tn(IVORY, 5);
   const blade = o.blade ?? tn(ORANGE, 4);
   const bladeDark = o.bladeDark ?? tn(EMBER, 2);

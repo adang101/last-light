@@ -1,16 +1,27 @@
 /**
  * P7: the Ember from its starboard bow quarter, above (a hero and lab view), sculpted with the rig (rig.ts) from the
  * same proportions as the side view (side.ts) and then finished as pixel art: hard light bands, seams, the outline,
- * emissive windows, keel lights, the Brand's glow and hand-authored decals (HC-77, the Lit Ring). World: x toward the
+ * emissive windows, keel lights, the Dawnbreaker's glow and hand-authored decals (CV-77, the Undying Flame). World: x toward the
  * bow, y to starboard, z up, in the side view's master units. Ray-marched, so it costs about a second: the lab and the
  * hero art use it, nothing paints it at load. DOM-free and deterministic.
  */
 import { PixelBuffer, type Grid } from '../buffer';
 import { partIds, primMaker } from '../model';
 import { AMBER, EMBER, HULL, IVORY, LAMP, ORANGE, RUST, STAR, type Ramp } from '../palette';
-import { cross, makeCam, norm, renderPrims, rotY, rotZ, type Cam, type Decal, type Prim, type V3 } from '../rig';
+import {
+  cross,
+  makeCam,
+  norm,
+  renderPrims,
+  rotY,
+  rotZ,
+  type Cam,
+  type Decal,
+  type Prim,
+  type V3,
+} from '../rig';
 import { hash } from '../tiles';
-import { litRing } from './marks';
+import { undyingFlame } from './marks';
 import { PLATE } from './side';
 
 const part = partIds(7000);
@@ -34,6 +45,7 @@ function textGrid(s: string, c: number): { rows: string[]; key: Record<string, n
   const F: Record<string, string[]> = {
     H: ['x.x', 'x.x', 'xxx', 'x.x', 'x.x'],
     C: ['.xx', 'x..', 'x..', 'x..', '.xx'],
+    V: ['x.x', 'x.x', 'x.x', 'x.x', '.x.'],
     '-': ['...', '...', 'xxx', '...', '...'],
     '7': ['xxx', '..x', '.x.', '.x.', '.x.'],
   };
@@ -83,11 +95,15 @@ function emberPrims(): Prim[] {
   ps.push(box([392, 0, 15], [58, 26, 11], G, 'jawU', { rim: true, rot: rotY(0.09), round: 2 }));
   ps.push(box([418, 0, -10], [26, 24, 6], G, 'jawL', { rim: true, bias: -1 }));
   ps.push(box([428, 0, 0], [40, 40, 4.5], G, 'gap', { cut: true, round: 0 }));
-  ps.push(P('ell', [397, 0, 0], [3, 7, 4], EMBER, 'brand', { glow: 4 }));
+  ps.push(P('ell', [397, 0, 0], [3, 7, 4], EMBER, 'dawnbreaker', { glow: 4 }));
   // the jaws taper toward the tips: bevel cuts on both cheeks
   for (const sgn of [1, -1])
     ps.push(
-      box([461, sgn * 23.9, 4], [70, 12, 40], G, `bevel${sgn}`, { cut: true, round: 0, rot: rotZ(-sgn * 0.2) }),
+      box([461, sgn * 23.9, 4], [70, 12, 40], G, `bevel${sgn}`, {
+        cut: true,
+        round: 0,
+        rot: rotZ(-sgn * 0.2),
+      }),
     );
   // the armour belt along the flank and the hull ring's dark band under the tower
   ps.push(box([208, 30.8, 18], [130, 1, 1.4], G, 'belt', { round: 0.5, rim: true }));
@@ -146,13 +162,19 @@ function lights(): Prim[] {
   const ps: Prim[] = [];
   for (let x = 92; x < 194; x += 7)
     if (hash(x, 1, 5) > 0.2)
-      ps.push(box([x, 31, 4], [2, 0.6, 1.6], LAMP, `win${x}`, { glow: hash(x, 2, 5) > 0.85 ? 2 : 1, round: 0 }));
+      ps.push(
+        box([x, 31, 4], [2, 0.6, 1.6], LAMP, `win${x}`, {
+          glow: hash(x, 2, 5) > 0.85 ? 2 : 1,
+          round: 0,
+        }),
+      );
   for (let x = 128; x < 304; x += 4)
     for (const z of [-24, -31])
       if (hash(x, z, 6) > 0.35)
         ps.push(box([x, 24.4, z], [0.6, 0.6, 0.6], AMBER, `keel${x}${z}`, { glow: 1, round: 0 }));
   for (let x = 120; x < 196; x += 5)
-    if (hash(x, 3, 5) > 0.3) ps.push(box([x, 6.4, 55], [1, 0.5, 0.8], LAMP, `tw${x}`, { glow: 1, round: 0 }));
+    if (hash(x, 3, 5) > 0.3)
+      ps.push(box([x, 6.4, 55], [1, 0.5, 0.8], LAMP, `tw${x}`, { glow: 1, round: 0 }));
   return ps;
 }
 
@@ -167,8 +189,8 @@ export function emberQuarter(scale = 0.8): EmberQuarter {
   const w = Math.round(560 * scale);
   const h = Math.round(330 * scale);
   const decals: Decal[] = [
-    { at: [366, 22, 14], n: [0, 1, 0], grid: textGrid('HC-77', tn0(IVORY, 5)) },
-    { at: [166, 6, 58], n: [0, 1, 0], grid: textGrid('HC-77', tn0(IVORY, 4)) },
+    { at: [366, 22, 14], n: [0, 1, 0], grid: textGrid('CV-77', tn0(IVORY, 5)) },
+    { at: [166, 6, 58], n: [0, 1, 0], grid: textGrid('CV-77', tn0(IVORY, 4)) },
     { at: [124, 6, 62], n: [0, 1, 0], grid: ringGrid(11) },
   ];
   const b = renderPrims(prims, {
@@ -184,10 +206,10 @@ export function emberQuarter(scale = 0.8): EmberQuarter {
   return { buf: b };
 }
 
-/** The Lit Ring as a decal grid. */
+/** The Undying Flame as a decal grid. */
 function ringGrid(size: number): Grid {
   const b = new PixelBuffer(size + 2, size + 2);
-  litRing(b, 1, 1, size, { backing: tn0(PLATE, 1) });
+  undyingFlame(b, 1, 1, size, { backing: tn0(PLATE, 1) });
   const key: Record<string, number> = {};
   const rows: string[] = [];
   for (let y = 0; y < b.h; y++) {
@@ -213,4 +235,3 @@ function ringGrid(size: number): Grid {
 function tn0(r: Ramp, t: number): number {
   return r[Math.max(0, Math.min(r.length - 1, t))] as number;
 }
-

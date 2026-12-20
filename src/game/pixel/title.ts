@@ -147,7 +147,7 @@ function sky(L: TitleLayout): PixelBuffer {
 function ship(L: TitleLayout): PixelBuffer {
   const b = new PixelBuffer(L.w, L.h);
   const len = shipLen(L);
-  const e = emberSide(len, { brand: 0.35, underlight: true });
+  const e = emberSide(len, { charge: 0.35, underlight: true });
   const bowX = L.portrait ? Math.round(L.w * 0.52) : L.w - Math.max(8, Math.round(L.w * 0.03));
   const bowY = L.portrait ? Math.round(L.horizon - L.h * 0.09) : shipBowY(L, len);
   b.blit(e.buf, bowX - e.bow.x, bowY - e.bow.y);

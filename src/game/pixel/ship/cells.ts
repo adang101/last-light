@@ -26,6 +26,8 @@ import { shiftTable } from '../remap';
 import { hash } from '../tiles';
 import { CELL_H, CELL_W, ROOM_PAD_TOP, fillPoly, finishBox, roomBox, tn } from './box';
 import { SPACE_TILE, edenPixel, spaceTile } from './space';
+import { paintOuterHull } from '../ember/hull';
+import { HULL_TOP_ABOVE } from '../../colony/art';
 
 export const SLAB_H = 44;
 export const LIFT_W = 112;
@@ -403,35 +405,8 @@ export function backdrop(w: number): PixelBuffer {
       const st = hash(x, y, 4);
       if (st < 0.008) b.set(x, y, tn(STAR, st < 0.0015 ? 2 : st < 0.004 ? 1 : 0));
     }
-  // the outer hull: a long armoured spine with plates, turrets, antennae and running lights
-  const hullTop = BACKDROP_H - 60;
-  for (let x = 0; x < w; x++) {
-    const bump = (x % 300 < 90 ? 12 : 0) + (x % 140 < 30 ? 5 : 0);
-    const y0 = hullTop - bump;
-    b.vline(x, y0, BACKDROP_H + 1, tn(HULL, 2));
-    b.set(x, y0, tn(HULL, 5));
-    b.set(x, y0 + 1, tn(HULL, 4));
-    if (x % 300 === 0 || x % 300 === 89) b.vline(x, y0, hullTop, tn(HULL, 1));
-    if (x % 40 === 0) b.vline(x, y0 + 3, BACKDROP_H, tn(HULL, 1));
-    if (x % 40 === 1) b.vline(x, y0 + 3, BACKDROP_H, tn(HULL, 3));
-    if (y0 > 0) b.set(x, y0 - 1, OUTLINE);
-  }
-  for (let y = hullTop + 14; y < BACKDROP_H; y += 14) b.hline(0, w - 1, y, tn(HULL, 1));
-  for (let x = 150; x < w; x += 300) {
-    // a point-defence turret
-    b.rect(x - 10, hullTop - 22, 20, 10, OUTLINE);
-    b.rect(x - 9, hullTop - 21, 18, 9, tn(OLIVE, 2));
-    b.hline(x - 9, x + 8, hullTop - 21, tn(OLIVE, 4));
-    b.rect(x + 8, hullTop - 19, 16, 2, tn(HULL, 4));
-    b.rect(x + 8, hullTop - 20, 16, 1, OUTLINE);
-  }
-  for (let x = 60; x < w; x += 220) {
-    b.vline(x, hullTop - 40, hullTop, tn(HULL, 4));
-    b.rect(x - 1, hullTop - 42, 3, 2, tn(ALERT, 2));
-  }
-  for (let x = 20; x < w; x += 60) b.set(x, hullTop + 6, x % 120 ? tn(AMBER, 2) : tn(SCREEN, 3));
-  // UTSC stencil band
-  for (let x = 0; x < w; x++) if (((x >> 3) & 1) === 0) b.set(x, BACKDROP_H - 8, tn(HAZARD, 0));
+  // the outer hull (P7): the Ember's port flank amidships, the tower over the lift, the empty Kindling cradles
+  paintOuterHull(b, w, BACKDROP_H - HULL_TOP_ABOVE, BACKDROP_H, 4, LIFT_W + 60);
   // the hull ring's inner wall and its windows, in the lower CELL_H band
   const y0 = BACKDROP_H;
   b.rect(0, y0, w, CELL_H, tn(HULL, 2));

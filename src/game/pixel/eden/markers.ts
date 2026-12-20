@@ -20,7 +20,6 @@ import {
   LAMP,
   ORANGE,
   OUTLINE,
-  PAINT,
   PEARL,
   RED,
   SHADOW,
@@ -32,6 +31,7 @@ import {
 } from '../palette';
 import type { Prim } from '../rig';
 import { AF, SQ, planDisc, planRing, tn } from './inks';
+import { PLATE } from '../ember/side';
 import { box, cap, ell, place, renderModel, strut } from './sculpt';
 
 const M = AF.model;
@@ -234,8 +234,9 @@ function hull(len: number, body: Ramp, stripe: Ramp, name: string): Prim[] {
 }
 
 export function shuttleCraft(): PixelBuffer {
-  const ps = hull(8, PAINT, ORANGE, 'shut');
-  ps.push(box([-9, 0, 3], [2, 0.4, 2.4], PAINT, 'shut.fin', { rim: true }));
+  // the Ember's shuttle in the flagship's gunmetal and hazard orange (P7)
+  const ps = hull(8, PLATE, ORANGE, 'shut');
+  ps.push(box([-9, 0, 3], [2, 0.4, 2.4], PLATE, 'shut.fin', { rim: true }));
   ps.push(ell([-10.4, 0, 0], [0.8, 1.6, 1], FLASH, 'shut.burn', { glow: 2 }));
   return renderModel(place(ps, -0.5), {
     frame: S,
