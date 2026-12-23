@@ -312,12 +312,16 @@ const fogFirst = (list: EdenHex[]): EdenHex[] => {
  * other wreck, on a fogged hex if there is one and off any land in `avoid`; the story's Hale wreck is the region's
  * nearest. A cluster lies within `POD_RADIUS` of its wreck, and the Ember's within reach of the Landfall hex. Every
  * region and Kindling has its own seeded stream, so placing the Act II regions later changes nothing already placed.
+ * `avoid` (default: the land the board's settlements hold) keeps wrecks and pod clusters off held ground. A Taken
+ * Kindling's `site` is a Foundry or stronghold of its region, set as soon as the region is on the board.
  */
 export function placeKindlings(
   state: KindlingsState,
   seed: number,
-  eden: EdenMap,
-  avoid: ReadonlySet<string> = new Set(),
+  eden: EdenMap & Partial<Pick<EdenState, 'settlements'>>,
+  avoid: ReadonlySet<string> = eden.settlements
+    ? heldKeys({ settlements: eden.settlements })
+    : new Set(),
 ): void {
   const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
   const wrecks = (): Axial[] =>
@@ -378,6 +382,16 @@ export function placeKindlings(
     k.fix = keyOf(new Rng(seedFromString(`${seed}:kindlings:fix:${k.id}`)).pick(near));
   }
 
+  // The site holding a taken crew: an Aegis Foundry or stronghold of its region (nothing is set while the region has none).
+  for (const k of state.wing) {
+    if (k.fate !== 'taken' || k.site !== null || !regions.has(k.place)) continue;
+    const sites = eden.hexes.filter(
+      (h) => h.region === k.place && (h.feature === 'foundry' || h.feature === 'stronghold'),
+    );
+    if (sites.length === 0) continue;
+    k.site = keyOf(new Rng(seedFromString(`${seed}:kindlings:site:${k.id}`)).pick(sites));
+  }
+
   // Pod clusters: near their wreck.
   // A Kindling's clusters keep apart from each other and from every wreck; two crews' clusters may share a hex.
   for (const k of state.wing) {
@@ -389,7 +403,14 @@ export function placeKindlings(
       if (c.hex !== null) continue;
       const all = eden.hexes.filter((h) => {
         const d = hexDistance(h, at);
-        return h.region === k.place && plain(h) && d >= 1 && d <= POD_RADIUS && !used.has(keyOf(h));
+        return (
+          h.region === k.place &&
+          plain(h) &&
+          d >= 1 &&
+          d <= POD_RADIUS &&
+          !used.has(keyOf(h)) &&
+          !avoid.has(keyOf(h))
+        );
       });
       const cands = fogFirst(all);
       if (cands.length === 0) continue;
@@ -408,7 +429,9 @@ export function placeKindlings(
     const cands = fogFirst(
       eden.hexes.filter((h) => {
         const d = hexDistance(h, landing);
-        return plain(h) && d >= near && d <= far && !emberUsed.has(keyOf(h));
+        return (
+          plain(h) && d >= near && d <= far && !emberUsed.has(keyOf(h)) && !avoid.has(keyOf(h))
+        );
       }),
     );
     if (cands.length === 0) continue;

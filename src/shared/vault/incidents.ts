@@ -170,6 +170,7 @@ export function canRespond(s: ColonyState, id: string, now: number): boolean {
     !c.building &&
     !isInjured(c, now) &&
     !isStriking(c) &&
+    s.eden.shuttle.pilot !== id && // the pilot at the stick answers nothing (M4j)
     !s.vault.responders.some((r) => r.id === id)
   );
 }

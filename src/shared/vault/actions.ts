@@ -111,6 +111,7 @@ export function canRepair(s: ColonyState, c: Colonist, now: number): boolean {
     !c.building &&
     !isInjured(c, now) &&
     !isStriking(c) &&
+    s.eden.shuttle.pilot !== c.id && // the pilot at the stick repairs nothing (M4j)
     !s.vault.responders.some((r) => r.id === c.id)
   );
 }

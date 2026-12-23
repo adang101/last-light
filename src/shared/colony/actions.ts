@@ -94,10 +94,11 @@ function workersIn(s: ColonyState, roomId: string): Colonist[] {
   return s.colonists.filter((c) => c.roomId === roomId && !c.building);
 }
 
-/** Colonists on Eden, waiting in the Shuttle Bay to go there, or on the soldier roster take no ship jobs. */
+/** Colonists on Eden, waiting in the Shuttle Bay, at the shuttle's stick, or on the soldier roster take no ship jobs. */
 function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
   if (c.settlementId !== null) return 'colony.error.eden_away';
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
+  if (s.eden.shuttle.pilot === c.id) return 'colony.error.kindling_at_stick'; // one post at a time (M4j)
   if (c.soldier?.missionId) return 'colony.error.mission_busy';
   if (c.soldier?.active) return 'colony.error.soldier_enlisted';
   if ((c.injuredUntil ?? 0) > s.minute) return 'colony.error.injured';

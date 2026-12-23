@@ -42,6 +42,7 @@ import {
   applyRecovery,
   freeTakenAt,
   kindlingLoot,
+  loadShare,
   pickUpNear,
 } from '../kindlings/recover';
 import { kindlingById } from '../kindlings/states';
@@ -212,7 +213,9 @@ export function resolveMission(
     chance: r.chance,
     auto: r.auto,
     loot: kindling
-      ? kindlingLoot(kindling, r.outcome)
+      ? kindling.status === 'located'
+        ? kindlingLoot(kindling, r.outcome)
+        : {} // the wreck was dealt with since the launch: nothing is left to strip
       : held
         ? {}
         : lootFor(
@@ -294,15 +297,22 @@ export function finishMission(
       rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
     }
   }
-  const loot = result?.loot ?? {};
+  // Two squads sent to one wreck: the second finds it stripped, so its goods (fixed when it resolved) are not paid twice.
+  const wreck =
+    m.kind === 'recovery' && m.kindlingId !== undefined ? kindlingById(s, m.kindlingId) : undefined;
+  const loot = wreck && wreck.status !== 'located' ? {} : (result?.loot ?? {});
   deliver(s, m, loot);
   // The lost wing (M4j): a recovery brings its wreck home, a pickup its pods, an Assault that clears the site holding a
-  // taken crew frees it, and any squad that finished next to a found pod cluster brings it home on the way.
+  // taken crew frees it, and any squad that finished a mission next to a found pod cluster brings it home on the way.
   if (result && result.outcome !== 'failure') {
     if (m.kind === 'recovery') applyRecovery(s, m, result.outcome, now, events);
     else if (m.kind === 'pickup') applyPickup(s, m, result.outcome, now, events);
     else if (m.kind === 'assault' && isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
-    pickUpNear(s, m.hex, now, events);
+    // TODO(M4e): a Sabotage of the Foundry that holds a taken crew frees it too (there is no Sabotage mission yet).
+  }
+  // A failed pod pickup brings nobody home (the grade's own rule); any other finished mission picks up on the way.
+  if (result && !(m.kind === 'pickup' && result.outcome === 'failure')) {
+    pickUpNear(s, m.hex, now, events, m.kind === 'pickup' ? loadShare(result.outcome) : 1);
   }
   s.missions = s.missions.filter((x) => x.id !== m.id);
   events.push({

@@ -34,6 +34,16 @@ export const DOWN_PLACES: readonly KindlingPlace[] = RECIPE.filter((r) => r.plac
 /** Whose beacon is heard from the start: Ashfall's (the crew watched them fall). The rest wait for the story. */
 export const HEARD_FROM_START: readonly KindlingPlace[] = ['ashfall_canyon'];
 
+/**
+ * The chapter (of Act II or later) in which a place's beacons are heard: Wren starts listening in chapter 5 for
+ * Silverrun and the Glass Flats, and the Shardspine's wing leader is silent until chapter 12.
+ */
+export const HEARD_AT_CHAPTER: Readonly<Partial<Record<KindlingPlace, number>>> = {
+  silverrun_basin: 5,
+  glass_flats: 5,
+  shardspine_mountains: 12,
+};
+
 /** Story wrecks (bible: story crews): Hale rides K-03, a sealed courier case K-07, K-12 is the story's taken crew, K-16 is the wing leader. */
 export const STORY_WRECKS: Readonly<
   Record<number, { story: 'hale' | 'courier_case' | 'taken_story' | 'oast'; pilotRating?: number }>

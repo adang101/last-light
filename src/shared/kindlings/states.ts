@@ -17,6 +17,7 @@ import type {
   KindlingsState,
   PodCluster,
 } from '../colony/types';
+import { HEARD_AT_CHAPTER } from '../../data/kindlings/wing';
 import type { HexIndex } from '../eden/rules';
 
 export const kindlingById = (
@@ -75,6 +76,25 @@ export function locateRevealed(
   return moved;
 }
 
+/**
+ * Hear every beacon whose chapter the story has reached (Act II onwards), so a colony that is already past a place's
+ * chapter (a save from before the wing, or one that skipped ahead) does not wait for a moment that has gone by.
+ * Idempotent: only Missing Kindlings of a due place change. Returns how many were heard.
+ */
+export function hearDueKindlings(
+  s: Pick<ColonyState, 'kindlings' | 'campaign'>,
+  now: number,
+  events: ColonyEvent[] = [],
+): number {
+  const c = s.campaign;
+  if (c.mode !== 'story' || c.act < 2) return 0;
+  let n = 0;
+  for (const [place, chapter] of Object.entries(HEARD_AT_CHAPTER) as [KindlingPlace, number][]) {
+    if (c.chapter >= chapter) n += hearKindlings(s, place, now, events);
+  }
+  return n;
+}
+
 /** One minute of locating (step 14): anything revealed since the last minute is found. Cheap once everything is found. */
 export function stepKindlings(
   s: ColonyState,
@@ -84,6 +104,7 @@ export function stepKindlings(
 ): void {
   const state = s.kindlings;
   if (state.wing.length === 0) return;
+  hearDueKindlings(s, now, events);
   locateRevealed(state, (key) => index.get(key)?.revealed === true, now, events);
 }
 
@@ -92,7 +113,7 @@ export function stepKindlings(
  * in Act III): every Missing Kindling of the place becomes Heard with its fix on the board. Located ones stay Located.
  */
 export function hearKindlings(
-  s: ColonyState,
+  s: Pick<ColonyState, 'kindlings'>,
   place: KindlingPlace,
   now: number,
   events: ColonyEvent[] = [],

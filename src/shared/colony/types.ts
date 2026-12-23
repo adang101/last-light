@@ -1379,7 +1379,8 @@ export type ColonyErrorKey =
   | 'colony.error.kindling_no_pods'
   | 'colony.error.kindling_not_pilot'
   | 'colony.error.kindling_no_wake'
-  | 'colony.error.kindling_no_beds';
+  | 'colony.error.kindling_no_beds'
+  | 'colony.error.kindling_at_stick';
 
 export interface ColonyResult {
   ok: boolean;

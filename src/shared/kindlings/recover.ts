@@ -67,7 +67,7 @@ function stock(s: ColonyState, goods: Loot): void {
 
 /** An officer or a pod specialist comes aboard as an awake colonist. */
 function colonistOf(
-  s: ColonyState,
+  s: Pick<ColonyState, 'colonists'>,
   p: PodPerson,
   extra: Partial<Colonist>,
   injuredFor: number,
@@ -93,7 +93,12 @@ function colonistOf(
 }
 
 /** The Kindling's alive officers come aboard (`wounded` minutes hurt), whatever the beds. Returns the new colonist ids. */
-function officersAboard(s: ColonyState, k: Kindling, injuredFor: number, now: number): string[] {
+export function officersAboard(
+  s: Pick<ColonyState, 'colonists'>,
+  k: Kindling,
+  injuredFor: number,
+  now: number,
+): string[] {
   const ids: string[] = [];
   for (const o of k.officers) {
     if (!o.alive || o.colonistId !== undefined) continue;
@@ -167,18 +172,25 @@ export function bringHome(
   events: ColonyEvent[],
 ): string[] {
   const waited = k.locatedAt !== null && now - k.locatedAt > WOUNDED_AFTER_MINUTES;
-  const wounded = waited && !how.medic && k.load !== 'medical';
+  // A Medical load heals the wait only if the grade brought the load home (a Partial one leaves it in the wreck).
+  const medical = k.load === 'medical' && loadShare(how.outcome) > 0;
+  const wounded = waited && !how.medic && !medical;
   const ids: string[] = [];
   k.box = true;
   k.doneAt = now;
   let survivors = 0;
-  if (k.fate === 'survived') {
+  // A taken crew whose site was cleared before the wreck was reached is not held any more: it comes home freed.
+  const freed = k.fate === 'taken' && siteCleared(s, k);
+  if (k.fate === 'survived' || freed) {
     k.status = 'recovered';
     k.home = k.survivors;
-    k.wounded = wounded;
+    k.wounded = freed || wounded;
     survivors = k.survivors;
     s.kindlings.asleep += survivors;
-    ids.push(...officersAboard(s, k, wounded ? WOUNDED_MINUTES : 0, now));
+    const hurt = freed ? FREED_WOUNDED_MINUTES : wounded ? WOUNDED_MINUTES : 0;
+    ids.push(...officersAboard(s, k, hurt, now));
+    // A recovered officer saw a cluster fall.
+    nameACluster(k, now, events);
   } else if (k.fate === 'lost') {
     k.status = 'lost';
     mournOfficers(s, k, now);
@@ -189,7 +201,6 @@ export function bringHome(
     const hale = joinHale(s, now, events);
     if (hale !== null) ids.push(hale);
   }
-  nameACluster(k, now, events);
   if (loadShare(how.outcome) > 0 && k.load === 'survey') descentScan(s, k, now, events);
   if (ids.length > 0) autoAssignColonists(s, new Set(ids));
   events.push({
@@ -199,7 +210,7 @@ export function bringHome(
     fate: k.status === 'lost' ? 'lost' : k.status === 'taken' ? 'taken' : 'recovered',
     survivors,
     officers: ids,
-    wounded: k.fate === 'survived' && wounded,
+    wounded: k.status === 'recovered' && k.wounded,
   });
   return ids;
 }
@@ -229,18 +240,31 @@ export function recoverStoryKindling(s: ColonyState, now: number, events: Colony
   const k = s.kindlings.wing.find((x) => x.no === HALE_KINDLING);
   if (!k || k.status === 'recovered' || k.status === 'lost' || k.status === 'taken') return;
   bringHome(s, k, { outcome: 'success', medic: true }, now, events);
+  stock(s, kindlingLoot(k, 'success')); // the story recovery brings the hull, the box's Data and the load home too
 }
 
 /** The Kindling that is Located on a hex: a recovery's target. */
 export function recoveryTarget(
-  s: Pick<ColonyState, 'kindlings'>,
+  s: Pick<ColonyState, 'kindlings' | 'campaign'>,
   hex: string,
 ): Kindling | undefined {
   const k = kindlingAtHex(s, hex);
-  return k && k.status === 'located' ? k : undefined;
+  if (!k || k.status !== 'located') return undefined;
+  // K-03 is chapter 2's story recovery until it is won: Hale's crew come home with the story's pod, not by an ordinary mission.
+  if (k.story === 'hale' && !s.campaign.won.includes('pod')) return undefined;
+  return k;
 }
 
 // ---- taken crews ---------------------------------------------------------------------------------------------------
+
+/** Has the Aegis site holding a taken crew been cleared (its feature is gone from the board)? */
+function siteCleared(s: Pick<ColonyState, 'eden'>, k: Kindling): boolean {
+  if (k.site === null) return false;
+  const at = parseHexKey(k.site);
+  if (!at) return false;
+  const h = s.eden.hexes.find((x) => x.q === at.q && x.r === at.r);
+  return h !== undefined && h.feature === undefined;
+}
 
 /**
  * The site holding a taken crew was cleared (a Sabotage of its Foundry or an Assault on its stronghold that ended in a
@@ -342,13 +366,15 @@ export function podsAt(s: ColonyState, hex: string): PodCluster[] {
 
 /**
  * Any squad that finishes a mission on or next to a found cluster picks it up for free (bible: "Brought home on the
- * way"). Returns whether any came home.
+ * way"). `share` is the share of each cluster's small load it brings (1 for a squad on some other errand, the
+ * mission's own grade for a pod pickup). Returns whether any came home.
  */
 export function pickUpNear(
   s: ColonyState,
   hex: string,
   now: number,
   events: ColonyEvent[],
+  share = 1,
 ): boolean {
   const at = parseHexKey(hex);
   if (!at || s.kindlings.wing.length === 0) return false;
@@ -356,7 +382,7 @@ export function pickUpNear(
     const there = c.hex === null ? null : parseHexKey(c.hex);
     return c.found && !c.home && there !== null && hexDistance(at, there) <= PICKUP_REACH;
   });
-  return bringPodsHome(s, near, 1, now, events);
+  return bringPodsHome(s, near, share, now, events);
 }
 
 /** A pod pickup mission has come home: every found cluster on its hex, by the grade's share of their loads. */

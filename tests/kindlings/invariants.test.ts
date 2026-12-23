@@ -20,7 +20,7 @@ describe('split invariance', () => {
 
   it('a recovery mission, its homecoming and the condition do not depend on how time is cut', () => {
     const base = missionColony(1);
-    const k = ashfall(base.s).find((x) => x.fate === 'survived')!;
+    const k = ashfall(base.s).find((x) => x.fate === 'survived' && x.story === undefined)!;
     const s = reveal(base.s, k.hex!);
     const sent = must(s, launch('recovery', k.hex!, base.ids, 'auto'));
     const end = sent.minute + 4000;

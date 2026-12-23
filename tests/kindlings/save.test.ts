@@ -5,7 +5,7 @@ import { COLONY_VERSION } from '../../src/data/colony/balance';
 import { migrateColony } from '../../src/shared/colony/migrate';
 import { cloneState } from '../../src/shared/colony/state';
 import { simulate } from '../../src/shared/colony/sim';
-import { generateKindlings, kindlingLog } from '../../src/shared/kindlings';
+import { generateKindlings, kindlingLog, officersHome } from '../../src/shared/kindlings';
 import { kindling } from './helpers';
 
 const load = (name: string): Record<string, unknown> =>
@@ -21,9 +21,30 @@ describe('save v8', () => {
       const raw = load(name);
       const s = migrateColony(raw);
       expect(s.version).toBe(8);
-      expect(s.colonists.map((c) => c.id)).toEqual(
-        (raw.colonists as { id: string }[]).map((c) => c.id),
-      );
+      // Everyone the save had is still there, in order; the only new people are K-03's officers (Hale's crew home).
+      const rawIds = (raw.colonists as { id: string }[]).map((c) => c.id);
+      expect(s.colonists.slice(0, rawIds.length).map((c) => c.id)).toEqual(rawIds);
+      const k3 = kindling(s, 3);
+      const extra = s.colonists.slice(rawIds.length);
+      if (k3.status === 'recovered') {
+        // K-03's living officers came aboard, unwounded and recorded on the wing, and the pods are untouched.
+        const alive = k3.officers.filter((o) => o.alive);
+        expect(alive.length).toBeGreaterThan(0);
+        expect(extra.map((c) => c.id)).toEqual(alive.map((o) => o.colonistId));
+        for (const o of alive) {
+          const c = s.colonists.find((x) => x.id === o.colonistId)!;
+          expect(c.kindling?.id).toBe('K-03');
+          expect(c.kindling?.role).toBe(o.role);
+          expect(c.injuredUntil).toBeUndefined();
+        }
+        expect(k3.officers.filter((o) => !o.alive).every((o) => o.colonistId === undefined)).toBe(
+          true,
+        );
+        expect(k3.pods).toEqual(generateKindlings(s.seed, s.eden, s.minute).wing[2]!.pods);
+        expect(officersHome(k3)).toBe(alive.length);
+      } else {
+        expect(extra).toEqual([]);
+      }
       expect(s.resources).toEqual(raw.resources);
       expect(s.minute).toBe(raw.minute);
       expect(s.eden.shuttle.pilot).toBeNull();

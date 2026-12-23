@@ -141,6 +141,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.kindling_not_pilot': true,
   'colony.error.kindling_no_wake': true,
   'colony.error.kindling_no_beds': true,
+  'colony.error.kindling_at_stick': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,

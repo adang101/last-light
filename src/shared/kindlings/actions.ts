@@ -41,6 +41,9 @@ function assignPilot(
   if (c.soldier?.active) return fail('colony.error.soldier_enlisted');
   if (c.building) return fail('colony.error.builder_busy');
   if (!isAboard(s, c)) return fail('colony.error.eden_away');
+  if (shuttle.down.includes(c.id) || shuttle.up.includes(c.id))
+    return fail('colony.error.eden_queued');
+  if (s.vault.responders.some((r) => r.id === c.id)) return fail('colony.error.responding');
   if (before !== null && before !== c.id) {
     const old = s.colonists.find((x) => x.id === before);
     if (old) old.locked = false;

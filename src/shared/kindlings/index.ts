@@ -6,6 +6,7 @@ export {
   bankedWakes,
   boxesHome,
   crewHome,
+  hearDueKindlings,
   hearKindlings,
   isLocated,
   kindlingAtHex,

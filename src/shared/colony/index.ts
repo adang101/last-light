@@ -207,6 +207,7 @@ export {
   flightRating,
   freeTakenAt,
   generateKindlings,
+  hearDueKindlings,
   hearKindlings,
   isKindlingAction,
   kindlingAtHex,

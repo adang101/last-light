@@ -13,7 +13,7 @@ import { isInjured } from '../vault/rooms';
 export const flightRating = (c: Pick<Colonist, 'kindling'>): number =>
   c.kindling?.role === 'pilot' ? (c.kindling.rating ?? 0) : 0;
 
-/** The pilot at the shuttle's stick, if there is one aboard and fit to fly. */
+/** The pilot at the shuttle's stick, if there is one aboard, fit to fly and at no other post (no room, not building). */
 export function shuttlePilot(
   s: Pick<ColonyState, 'eden' | 'colonists' | 'minute'>,
   now: number = s.minute,
@@ -21,7 +21,15 @@ export function shuttlePilot(
   const id = s.eden.shuttle.pilot;
   if (id === undefined || id === null) return undefined;
   const c = s.colonists.find((x) => x.id === id);
-  if (!c || flightRating(c) <= 0 || c.soldier?.active || isInjured(c, now) || !isAboard(s, c)) {
+  if (
+    !c ||
+    flightRating(c) <= 0 ||
+    c.soldier?.active ||
+    c.roomId !== null ||
+    c.building ||
+    isInjured(c, now) ||
+    !isAboard(s, c)
+  ) {
     return undefined;
   }
   return c;

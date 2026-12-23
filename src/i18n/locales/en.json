@@ -2504,6 +2504,7 @@
   "colony.error.kindling_not_pilot": "Only a recovered Kindling pilot can fly the shuttle.",
   "colony.error.kindling_no_wake": "No free wake is banked: every 50 survivors home earn one.",
   "colony.error.kindling_no_beds": "A free wake needs five free beds.",
+  "colony.error.kindling_at_stick": "At the stick: stand the pilot down from the shuttle first.",
   "colony.event.kindling_located": "A Kindling wreck has been found.",
   "colony.event.kindling_heard": "A Kindling's beacon is heard: a fix is on the board.",
   "colony.event.kindling_recovered.recovered": "A Kindling's crew are home: {survivors} survivors and {officers} officers. The black box is out.",

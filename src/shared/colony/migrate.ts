@@ -13,7 +13,9 @@ import { START_REGION, vigilRegion } from '../../data/eden/regions';
 import { newVault } from '../vault/state';
 import { generateKindlings } from '../kindlings/generate';
 import { emptyKindlings } from '../kindlings/state';
-import type { ColonyState, EdenState, KindlingsState } from './types';
+import { officersAboard } from '../kindlings/recover';
+import { hearDueKindlings } from '../kindlings/states';
+import type { Colonist, ColonyState, EdenState, KindlingsState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
 export type Migration = (save: Record<string, unknown>) => Record<string, unknown>;
@@ -184,7 +186,18 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     const wing = generateKindlings(seed, eden as unknown as EdenState, minute);
     const flags = Array.isArray(campaign.flags) ? (campaign.flags as string[]) : [];
     const hale = wing.wing.find((k) => k.story === 'hale');
-    if (hale && flags.includes('hale_joined')) markHome(wing, hale, minute);
+    if (hale && flags.includes('hale_joined')) {
+      // K-03's crew came home with Hale: its living officers are aboard too, as a recovery would have brought them.
+      const colonists = Array.isArray(save.colonists) ? [...(save.colonists as Colonist[])] : [];
+      markHome(wing, hale, minute);
+      officersAboard({ colonists }, hale, 0, minute);
+      out.colonists = colonists;
+    }
+    // A colony already past a region's chapter hears its beacons now (Silverrun's and the Glass Flats' from Act II).
+    hearDueKindlings(
+      { kindlings: wing, campaign: campaign as unknown as ColonyState['campaign'] },
+      minute,
+    );
     out.kindlings = wing;
     return out;
   },

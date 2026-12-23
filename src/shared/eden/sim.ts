@@ -122,7 +122,9 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
     const online = isHereNow(s.aegis, now);
     // The pilot at the stick is aboard too (last, so the draws of everyone before them are as they were).
     const pilot = shuttlePilot(s, now)?.id;
-    for (const id of [...plan.up, ...plan.down, ...(pilot !== undefined ? [pilot] : [])]) {
+    const aboard = [...plan.up, ...plan.down];
+    if (pilot !== undefined && !aboard.includes(pilot)) aboard.push(pilot); // never drawn twice
+    for (const id of aboard) {
       const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
       if (online && death) dead.add(id);
       else injured.push(id);
