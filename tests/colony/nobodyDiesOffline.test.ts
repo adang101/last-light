@@ -7,11 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { markSeen } from '../../src/shared/aegis/online';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
-import { createColony } from '../../src/shared/colony/state';
+import { cloneState, createColony } from '../../src/shared/colony/state';
 import type { ColonyState } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
 import { launchBoarding } from '../../src/shared/vault';
 import { actTwoStartAt } from '../campaign/actTwoStart';
+import { ashfall, missionColony, reveal, runAuto } from '../kindlings/helpers';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 const startOf = (seed: number): number => 1440 * (seed % 4) + ((seed * 197) % 1440);
@@ -115,6 +116,54 @@ describe('nobody in the lost wing dies offline (M4j)', () => {
       }
       expect(r.state.kindlings.asleep).toBe(before.asleep);
       expect(r.events.filter((e) => e.type === 'crew_died')).toEqual([]);
+    }
+  }, 120_000);
+
+  it('an Auto recovery and a failing one in flight while the player is away change no fate and harm no one', () => {
+    for (const seed of SEEDS) {
+      for (const outcome of [null, 'failure'] as const) {
+        const { s: base, ids } = missionColony(seed);
+        const k = ashfall(base).find((x) => x.fate === 'survived' && x.story === undefined)!;
+        const s = reveal(base, k.hex!);
+        const before = cloneState(s);
+        const { state, events } = runAuto(s, 'recovery', k.hex!, ids, outcome, true);
+        const tag = `seed ${seed} ${outcome ?? 'natural'}`;
+        expect(
+          events.filter((e) => e.type === 'crew_died'),
+          tag,
+        ).toEqual([]);
+        // Everyone aboard before is still aboard (soldiers are hurt at worst, never lost).
+        const after = new Set(state.colonists.map((c) => c.id));
+        for (const c of before.colonists) expect(after.has(c.id), `${tag} ${c.id}`).toBe(true);
+        expect(state.vault.fallen, tag).toEqual(before.vault.fallen);
+        for (const w of state.kindlings.wing) {
+          const was = before.kindlings.wing.find((x) => x.id === w.id)!;
+          expect(w.fate, `${tag} ${w.id}`).toBe(was.fate);
+          expect(w.survivors, `${tag} ${w.id}`).toBe(was.survivors);
+          expect(
+            w.officers.map((o) => [o.role, o.alive]),
+            `${tag} ${w.id}`,
+          ).toEqual(was.officers.map((o) => [o.role, o.alive]));
+          if (w.id !== k.id) expect(w.status, `${tag} ${w.id}`).toBe(was.status);
+        }
+        const target = state.kindlings.wing.find((x) => x.id === k.id)!;
+        if (outcome === 'failure') {
+          expect(target.status, tag).toBe('located');
+          expect(target.home, tag).toBe(0);
+          expect(
+            target.officers.every((o) => o.colonistId === undefined),
+            tag,
+          ).toBe(true);
+        } else if (target.status === 'recovered') {
+          // A recovery that came home brings every survivor and officer; Wounded (a long wait) is the worst it does.
+          expect(target.home, tag).toBe(k.survivors);
+          for (const o of target.officers.filter((x) => x.alive)) {
+            expect(after.has(o.colonistId as string), `${tag} ${o.role}`).toBe(true);
+          }
+        } else {
+          expect(target.status, tag).toBe('located');
+        }
+      }
     }
   }, 120_000);
 });

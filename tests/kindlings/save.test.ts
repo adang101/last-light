@@ -68,6 +68,24 @@ describe('save v8', () => {
     expect(kindling(early, 3).status).not.toBe('recovered');
   });
 
+  it('hears the Act II beacons a v7 chapter-5 save has already passed, and no others', () => {
+    const act2 = migrateColony(load('act2'));
+    expect(act2.campaign.act).toBe(2);
+    const at = (s: typeof act2, place: string) => s.kindlings.wing.filter((k) => k.place === place);
+    for (const place of ['silverrun_basin', 'glass_flats']) {
+      expect(at(act2, place).length).toBeGreaterThan(0);
+      for (const k of at(act2, place)) {
+        expect(k.status, k.id).toBe('heard');
+        expect(k.heardAt, k.id).toBe(act2.minute);
+      }
+    }
+    for (const k of at(act2, 'shardspine_mountains')) expect(k.status).toBe('missing');
+    const hale = migrateColony(load('act1-hale'));
+    for (const k of hale.kindlings.wing.filter((x) => x.place === 'silverrun_basin')) {
+      expect(k.status).toBe('missing');
+    }
+  });
+
   it('gives a sandbox colony no wing and a Located wreck only where the fog is already cleared', () => {
     const sb = migrateColony(load('sandbox'));
     expect(sb.kindlings.wing).toEqual([]);

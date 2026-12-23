@@ -7,11 +7,14 @@ import type {
   ColonyEvent,
   ColonyState,
   Kindling,
+  MissionKind,
+  MissionOutcome,
 } from '../../src/shared/colony/types';
+import { resolveMission } from '../../src/shared/missions/resolve';
 import { parseHexKey } from '../../src/shared/eden/hex';
 import { markSeen } from '../../src/shared/aegis/online';
 import { generateKindlings, kindlingById } from '../../src/shared/kindlings';
-import { baseWithSquad, launch } from '../missions/helpers';
+import { baseWithSquad, launch, stepTo } from '../missions/helpers';
 
 /** A new colony whose story has begun: the wing is made at once (until the prologue slice moves it). */
 export function storyColony(seed: number, minute = 0): ColonyState {
@@ -42,6 +45,41 @@ export function missionColony(seed = 1): { s: ColonyState; ids: string[] } {
   const { s, ids } = baseWithSquad(seed);
   s.kindlings = generateKindlings(s.seed, s.eden, s.minute);
   return { s, ids };
+}
+
+/**
+ * Fly an Auto mission and bring the squad home through `finishMission`. With an `outcome` the mission is taken to its
+ * roll and given that grade (the seeded roll itself cannot be steered); with `null` the seeded roll stands. `away`
+ * leaves the player gone from the launch on (offline rules). Returns the state at the homecoming and every event.
+ */
+export function runAuto(
+  s0: ColonyState,
+  kind: MissionKind,
+  hex: string,
+  ids: string[],
+  outcome: MissionOutcome | null,
+  away = false,
+): { state: ColonyState; events: ColonyEvent[] } {
+  const sent = must(s0, launch(kind, hex, ids, 'auto'));
+  if (away) sent.aegis.lastSeen = sent.minute - 120;
+  const events: ColonyEvent[] = [];
+  let s = sent;
+  if (outcome !== null) {
+    const on = stepTo(sent, (sent.missions[0]!.completeAt as number) - 1);
+    events.push(...on.events);
+    s = on.state;
+    const m = s.missions[0]!;
+    if (m.status !== 'working') throw new Error(`mission is ${m.status}, not working`);
+    const roll = { outcome, roll: 50, chance: 60, auto: true, injured: [], dead: [] };
+    resolveMission(s, m, roll, s.minute, events);
+  }
+  while (s.missions.length > 0 && s.minute < sent.minute + 6000) {
+    const step = stepTo(s, s.minute + 10);
+    events.push(...step.events);
+    s = step.state;
+  }
+  if (s.missions.length > 0) throw new Error('the squad is not home yet');
+  return { state: s, events };
 }
 
 export function must(s: ColonyState, a: ColonyAction, minute = s.minute): ColonyState {

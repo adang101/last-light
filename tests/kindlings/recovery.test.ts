@@ -12,8 +12,15 @@ import {
   FREED_WOUNDED_MINUTES,
 } from '../../src/data/kindlings/balance';
 import { SHUTTLE_PERIOD_MINUTES } from '../../src/data/eden/balance';
-import type { ColonyState, Kindling, MissionOutcome } from '../../src/shared/colony/types';
+import type {
+  ColonyEvent,
+  ColonyState,
+  Kindling,
+  MissionOutcome,
+} from '../../src/shared/colony/types';
+import { joinHale } from '../../src/shared/campaign/people';
 import {
+  allPods,
   bankedWakes,
   bringHome,
   bringPodsHome,
@@ -21,12 +28,24 @@ import {
   kindlingLoot,
   kindlingLog,
   pickUpNear,
+  recoveryTarget,
   shuttlePeriod,
   spotterBlock,
 } from '../../src/shared/kindlings';
-import { stepTo, mission } from '../missions/helpers';
 import { cloneState } from '../../src/shared/colony/state';
-import { ashfall, kindling, launch, missionColony, must, reveal } from './helpers';
+import { ashfall, kindling, launch, missionColony, must, reveal, runAuto } from './helpers';
+
+/** People of pod clusters that are home who went back to sleep, and the named specialists who joined awake. */
+const podSleepers = (s: ColonyState): number =>
+  allPods(s.kindlings)
+    .filter((c) => c.home)
+    .reduce((n, c) => n + c.people - (c.specialist ? 1 : 0), 0);
+const podNamed = (s: ColonyState): number =>
+  allPods(s.kindlings).filter((c) => c.home && c.specialist).length;
+
+/** A stock on the ship and in every settlement's stockpile. */
+const stored = (s: ColonyState, id: 'alloys' | 'data'): number =>
+  s.resources[id] + s.eden.settlements.reduce((n, x) => n + x.stockpile[id], 0);
 
 const OUTCOMES: MissionOutcome[] = ['clean', 'success', 'hard', 'partial', 'failure'];
 
@@ -46,23 +65,49 @@ describe('a recovery mission, end to end', () => {
     const before = {
       asleep: s.kindlings.asleep,
       colonists: s.colonists.length,
-      alloys: s.resources.alloys,
     };
-    const s2 = must(s, launch('recovery', k.hex!, ids, 'auto'));
-    expect(mission(s2).kindlingId).toBe(k.id);
-    const done = stepTo(s2, s2.minute + 2000);
-    const after = kindling(done.state, no);
-    if (after.status === 'recovered') {
-      expect(after.status).toBe('recovered');
-      expect(after.box).toBe(true);
-      expect(done.state.kindlings.asleep).toBeGreaterThanOrEqual(before.asleep + k.survivors);
-      expect(done.state.colonists.length).toBeGreaterThan(before.colonists);
-      expect(done.events.some((e) => e.type === 'kindling_recovered')).toBe(true);
-    } else {
-      expect(after.status).toBe('located');
-      expect(after.survivors).toBe(k.survivors);
-    }
-    expect(before.alloys).toBeGreaterThanOrEqual(0);
+    const { state, events } = runAuto(s, 'recovery', k.hex!, ids, 'success');
+    const after = kindling(state, no);
+    expect(after.status).toBe('recovered');
+    expect(after.box).toBe(true);
+    expect(after.home).toBe(k.survivors);
+    // (A squad that finishes next to a found pod cluster brings it home on the way: those sleepers count too.)
+    expect(state.kindlings.asleep).toBe(before.asleep + k.survivors + podSleepers(state));
+    const aliveOfficers = k.officers.filter((o) => o.alive).length;
+    expect(state.colonists.length).toBe(before.colonists + aliveOfficers + podNamed(state));
+    expect(after.officers.filter((o) => o.colonistId !== undefined)).toHaveLength(aliveOfficers);
+    expect(events.some((e) => e.type === 'kindling_recovered' && e.kindlingId === k.id)).toBe(true);
+    // The goods go to the stockpile of the settlement the squad flew from.
+    const loot = kindlingLoot(k, 'success');
+    expect(stored(state, 'data')).toBeGreaterThanOrEqual(stored(s, 'data') + (loot.data ?? 0));
+    expect(stored(state, 'alloys')).toBeGreaterThanOrEqual(stored(s, 'alloys') + HULL_ALLOYS);
+  }, 60_000);
+
+  it('a failed Auto recovery harms nobody and leaves the wreck Located with its crew waiting', () => {
+    const { s, ids, no } = located(1);
+    const k = kindling(s, no);
+    const before = cloneState(s);
+    const { state, events } = runAuto(s, 'recovery', k.hex!, ids, 'failure');
+    const after = kindling(state, no);
+    expect(after.status).toBe('located');
+    expect(after.survivors).toBe(k.survivors);
+    expect(after.box).toBe(false);
+    expect(after.home).toBe(0);
+    expect(after.wounded).toBe(false);
+    expect(state.kindlings.asleep).toBe(before.kindlings.asleep + podSleepers(state));
+    expect(state.kindlings.wing.map((x) => [x.id, x.fate, x.status])).toEqual(
+      before.kindlings.wing.map((x) => [x.id, x.fate, x.status]),
+    );
+    expect(state.colonists.slice(0, before.colonists.length).map((c) => c.id)).toEqual(
+      before.colonists.map((c) => c.id),
+    );
+    expect(state.colonists.length).toBe(before.colonists.length + podNamed(state));
+    expect(stored(state, 'alloys')).toBe(stored(before, 'alloys'));
+    expect(stored(state, 'data')).toBe(stored(before, 'data'));
+    expect(events.some((e) => e.type === 'kindling_recovered')).toBe(false);
+    expect(events.find((e) => e.type === 'mission_returned')).toMatchObject({ outcome: 'failure' });
+    // The wreck can be tried again.
+    expect(recoveryTarget(state, k.hex!)?.id).toBe(k.id);
   }, 60_000);
 
   it('cannot be launched at a wreck not yet located, or at an empty hex', () => {
@@ -173,15 +218,24 @@ describe('condition', () => {
 });
 
 describe('Hale (K-03)', () => {
-  it('joins when his Kindling is recovered, once', () => {
-    const { s, no } = located(3);
+  it('joins when his Kindling is recovered, once, with the flag set', () => {
+    const { s } = located(3);
     const k3 = kindling(s, 3);
     expect(k3.story).toBe('hale');
-    const t = cloneState(s);
-    reveal(t, k3.hex!);
-    bringHome(t, kindling(t, 3), { outcome: 'success', medic: true }, t.minute, []);
+    expect(s.colonists.some((c) => c.named === 'hale')).toBe(false);
+    expect(s.campaign.flags).not.toContain('hale_joined');
+    const t = cloneState(reveal(s, k3.hex!));
+    const events: ColonyEvent[] = [];
+    const ids = bringHome(t, kindling(t, 3), { outcome: 'success', medic: true }, t.minute, events);
+    const hale = t.colonists.filter((c) => c.named === 'hale');
+    expect(hale).toHaveLength(1);
+    expect(ids).toContain(hale[0]!.id);
+    expect(t.campaign.flags).toContain('hale_joined');
+    expect(events.some((e) => e.type === 'story' && e.what === 'hale_joined')).toBe(true);
     expect(t.colonists.filter((c) => c.kindling?.id === 'K-03').length).toBeGreaterThan(0);
-    expect(no).toBeGreaterThan(0);
+    // A second homecoming (or the story's own pod) never makes a second Hale.
+    expect(joinHale(t, t.minute, [])).toBeNull();
+    expect(t.colonists.filter((c) => c.named === 'hale')).toHaveLength(1);
   });
 });
 
