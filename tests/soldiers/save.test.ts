@@ -26,9 +26,15 @@ describe('save version 6', () => {
       expect(old.version).toBe(5);
       const out = migrateColony(JSON.stringify(old));
       expect(out.version).toBe(COLONY_VERSION);
-      for (const key of ['resources', 'rooms', 'colonists', 'research']) {
+      for (const key of ['resources', 'rooms', 'research']) {
         expect(out[key as keyof typeof out], key).toEqual(old[key]);
       }
+      // Everyone is kept; v8 only adds K-03's officers, who came home with Hale.
+      const oldPeople = old.colonists as unknown[];
+      expect(out.colonists.slice(0, oldPeople.length)).toEqual(oldPeople);
+      expect(out.colonists.slice(oldPeople.length).every((c) => c.kindling?.id === 'K-03')).toBe(
+        true,
+      );
       // v7 (M4c) names a region on every hex and opens Point Defense for a colony past chapter 4.
       expect(
         out.eden.hexes.map((h) => {
