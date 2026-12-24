@@ -3598,5 +3598,7 @@
   "battle.call.opening.no_dropship": "No dropship: walk out at the marked edge. No Medevac, no Extraction.",
   "ui.calls.after.won": "{call}: done. It pays when the squad is home.",
   "ui.calls.after.partial": "{call}: half done. It pays half when the squad is home.",
-  "ui.calls.after.failed": "{call}: not done."
+  "ui.calls.after.failed": "{call}: not done.",
+  "battle.call.edge_out": "Way out, {count, plural, one {# tile} other {# tiles}}",
+  "battle.call.edge_group": "Others, {count, plural, one {# tile} other {# tiles}}"
 }

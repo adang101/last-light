@@ -419,26 +419,55 @@ export class BattleScene extends Phaser.Scene {
     this.pushLog(line);
     if (this.state.actionLog.length > 0) return;
     this.hud.toast(line, 5200);
-    if (call.twist !== 'scattered') return;
-    const squad = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
-    const frame = openingFrame(
-      squad.map((u) => ({
-        gx: u.pos.x + 0.5,
-        gy: u.pos.y + 0.5,
-        half: 24,
-        up: 90,
-        down: 16,
-      })),
-      this.hud.boardArea,
-      this.hudCorner(),
-      { w: this.state.grid.width, h: this.state.grid.height },
-      (level) => zoomScale(level, DPR),
-      this.rotation,
-      [2, 1],
+    if (call.twist === 'scattered') this.frameGroups();
+  }
+
+  /**
+   * M4k: both groups of a scattered squad in one view, at the closest zoom that holds them. Too far apart for the
+   * widest: the camera stays put and the arrow at the edge points to the others.
+   */
+  private frameGroups(): void {
+    const at = this.state.units
+      .filter((u) => u.team === 'player' && u.status === 'active')
+      .map((u) => this.iso.worldOfTile(u.pos.x + 0.5, u.pos.y + 0.5));
+    if (at.length === 0) return;
+    const xs = at.map((p) => p.x);
+    const ys = at.map((p) => p.y);
+    const span = { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    const perLevel = this.iso.scale / this.iso.zoomLevel;
+    const area = this.hud.boardArea;
+    // a figure and its health bar take room round the point it stands on
+    const level = ([2, 1] as const).find(
+      (k) => span.w * perLevel * k <= area.w - 56 && span.h * perLevel * k <= area.h - 100,
     );
-    if (!frame) return;
-    this.iso.setZoom(frame.level, frame.view);
+    if (level === undefined) return;
+    this.iso.setZoom(level, {
+      x: (Math.min(...xs) + Math.max(...xs)) / 2,
+      y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    });
     this.refresh();
+  }
+
+  /**
+   * M4k: what the arrow at the screen's edge points to in a call's battle: the way out with no dropship, or the other
+   * group of a squad that came down scattered.
+   */
+  private callBearing(): { pos: Pos; key: string; dist: number } | null {
+    const call = this.mission?.context.spec.call;
+    const from = this.selected()?.pos;
+    if (!call || !from || this.state.phase !== 'player') return null;
+    const gap = (p: Pos): number => Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y));
+    if (call.twist === 'no_dropship') {
+      const way = this.state.pois?.find((p) => p.tag === 'extraction');
+      return way ? { pos: way.pos, key: 'battle.call.edge_out', dist: gap(way.pos) } : null;
+    }
+    if (call.twist !== 'scattered' || this.state.turn > 3) return null;
+    const far = this.state.units
+      .filter((u) => u.team === 'player' && u.status === 'active')
+      .sort((a, b) => gap(b.pos) - gap(a.pos))[0];
+    return far && gap(far.pos) >= 8
+      ? { pos: far.pos, key: 'battle.call.edge_group', dist: gap(far.pos) }
+      : null;
   }
 
   /**
@@ -514,7 +543,10 @@ export class BattleScene extends Phaser.Scene {
 
   /** The marker at the screen's edge while a landmark is out of view: which way, and how far. */
   private drawEdgeMarker(): void {
-    const bearing = ploughBearing(this.state);
+    const plough = ploughBearing(this.state);
+    const bearing = plough
+      ? { pos: plough.pos, dist: plough.dist, key: 'battle.plough.edge' }
+      : this.callBearing();
     let mark: ReturnType<typeof edgeMarker> = null;
     if (bearing && !this.hud.resultShown && !this.debriefPanel.shown) {
       const z = standHeight(this.state.grid.tiles[bearing.pos.y]?.[bearing.pos.x] ?? 'open');
@@ -522,7 +554,7 @@ export class BattleScene extends Phaser.Scene {
       mark = edgeMarker(
         this.hud.boardArea,
         // the hull, not the ground under it
-        { x: at.x, y: at.y - 90 * this.iso.scale },
+        { x: at.x, y: at.y - (plough ? 90 : 20) * this.iso.scale },
         34,
         [...this.hudCorner(), ...this.hud.avoidRects()],
       );
@@ -555,7 +587,7 @@ export class BattleScene extends Phaser.Scene {
       ...tip(angle + 2.5, 9),
       ...tip(angle - 2.5, 9),
     );
-    text.setText(t('battle.plough.edge', { count: bearing.dist })).setVisible(true);
+    text.setText(t(bearing.key, { count: bearing.dist })).setVisible(true);
     const area = this.hud.boardArea;
     const half = text.width / 2 + 2;
     text.setPosition(
