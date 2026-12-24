@@ -3,6 +3,7 @@
  * the state now and the events `simulate` returned in between. Pure and deterministic, like the rest of the
  * rules; every number in it can be checked against the two states to the unit.
  */
+import type { ArchetypeId } from '../../data/calls';
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { signalOn } from '../signal/state';
@@ -22,6 +23,7 @@ import type {
   SpikeSource,
   RegionId,
   StockId,
+  CallResult,
 } from './types';
 import { linkChanges } from '../eden/roads';
 import { actOfState } from '../signal/state';
@@ -156,6 +158,23 @@ export type ReportEntry =
   | { kind: 'covering'; minute: number; until: number }
   /** A research node finished (M4a); a breakthrough carries the Detection it counts (0 in Act I). */
   | { kind: 'research'; minute: number; nodeId: string; breakthrough: boolean; detection: number }
+  /**
+   * A call (M4k): `what` is that it came (`lead` after a won one) or how it ended; `away`: it closed while the player
+   * was gone, so it cost half; `colonists` came aboard from it.
+   */
+  | {
+      kind: 'call';
+      minute: number;
+      callId: string;
+      archetype: ArchetypeId;
+      hex: string;
+      what: 'opened' | 'lead' | CallResult;
+      away: boolean;
+      colonists: number;
+      closesAt: number | null;
+      /** It left a lead. */
+      lead: boolean;
+    }
   /** Detection rose at once (M4d, Act II only): what made the spike and what it added after the cap and a sweep's doubling. */
   | { kind: 'spike'; minute: number; source: SpikeSource; added: number; doubled: boolean }
   /** A Pale recon sweep passed over Harrow (M4d); the Aegis went still until `until`. */
@@ -355,6 +374,34 @@ export function buildColonyReport(
         break;
       case 'hex_restored':
         entries.push({ kind: 'restored', minute: e.minute, hex: e.hex });
+        break;
+      case 'call_opened':
+        entries.push({
+          kind: 'call',
+          minute: e.minute,
+          callId: e.callId,
+          archetype: e.archetype,
+          hex: e.hex,
+          what: e.lead ? 'lead' : 'opened',
+          away: false,
+          colonists: 0,
+          closesAt: e.closesAt,
+          lead: false,
+        });
+        break;
+      case 'call_closed':
+        entries.push({
+          kind: 'call',
+          minute: e.minute,
+          callId: e.callId,
+          archetype: e.archetype,
+          hex: e.hex,
+          what: e.result,
+          away: e.away,
+          colonists: e.colonists,
+          closesAt: null,
+          lead: e.lead,
+        });
         break;
       case 'vigil_silenced':
         entries.push({ kind: 'vigil_silenced', minute: e.minute, region: e.region });

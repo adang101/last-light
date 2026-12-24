@@ -36,6 +36,7 @@ import { heldKeys, settlementPops } from '../eden/rules';
 import { hasNode } from '../research/effects';
 import { crewIn } from '../vault/rooms';
 import { signalOn } from './state';
+import { callSignature } from '../calls/state';
 
 type Input = Pick<
   ColonyState,
@@ -49,6 +50,7 @@ type Input = Pick<
   | 'signal'
   | 'minute'
   | 'vault'
+  | 'calls'
 >;
 
 /** One kind of source, summed: what a Signal sheet lists ("Reactors 3 cells: +3"). */
@@ -87,6 +89,8 @@ export interface SignatureBreakdown {
   /** Every hex a Pylon or the dampener node covers, with the points taken off it, in key order (the overlay's quiet zones). */
   covered: { key: string; q: number; r: number; amount: number }[];
   lines: SignatureLine[];
+  /** What calls have added or taken off for a time (M4k). */
+  calls: number;
   total: number;
 }
 
@@ -98,6 +102,7 @@ const EMPTY: SignatureBreakdown = {
   hexes: [],
   covered: [],
   lines: [],
+  calls: 0,
   total: 0,
 };
 
@@ -237,7 +242,20 @@ export function signatureBreakdown(s: Input): SignatureBreakdown {
     if (sources > 0) hexes.push({ key, q: at.q, r: at.r, sources, dampening, net });
   }
   add('convoy', column, column > 0 ? 1 : 0);
-  return { ship, shipSources, core, eden, hexes, covered, lines, total: ship + eden + column };
+  // What calls have added or taken off for a time (M4k): never below silence.
+  const calls = callSignature(s);
+  if (calls !== 0) lines.push({ id: 'calls', amount: calls, count: 1 });
+  return {
+    ship,
+    shipSources,
+    core,
+    eden,
+    hexes,
+    covered,
+    lines,
+    calls,
+    total: Math.max(0, ship + eden + column + calls),
+  };
 }
 
 /**
@@ -268,6 +286,7 @@ function inputsOf(s: Input, out: (string | number | boolean | null)[]): void {
     hasNode(s, 'emission_discipline'),
     hasNode(s, 'dampener_pylons_ii'),
     s.signal !== undefined && s.signal.runUntil > s.minute,
+    callSignature(s),
   );
   for (const r of s.rooms) {
     if (r.type === 'reactor') out.push(r.cells, standing(r));

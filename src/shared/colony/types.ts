@@ -1,4 +1,5 @@
 import type { ClassId, RankId } from '../types';
+import type { ArchetypeId, TwistId } from '../../data/calls';
 import type { SoldierPicks } from '../../data/abilities';
 import type { MidEventId } from '../../data/missions/events';
 import type { ModifierId } from '../../data/missions/modifiers';
@@ -137,6 +138,8 @@ export interface Colonist {
   kindling?: { id: string; role: KindlingRole; rating?: number };
   /** A settler on the road with the Long Convoy (M4g): away from the ship's work until it arrives. */
   convoy?: true;
+  /** A guest out on a call (M4k): away from the ship's work until the squad is home. */
+  onCall?: true;
 }
 
 /** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
@@ -262,6 +265,12 @@ export interface Mission {
   result?: MissionResult;
   /** The story site this mission fights for (M3e): a campaign story mission. Absent for an ordinary mission. */
   story?: string;
+  /** The call this mission answers (M4k). Its garrison, terms and twist are the call's. */
+  callId?: string;
+  /** The colonist who comes along as a guest (M4k). */
+  guestId?: string;
+  /** A Silent-only call (M4k): the squad can be noticed even where the mission makes no noise. */
+  silentCall?: true;
   /** A Kindling recovery's wreck (M4j): the Kindling it brings home, fixed at launch. */
   kindlingId?: string;
   /** A Silent squad that was noticed on landing (M4d): the mission was made Standard, spike and all. */
@@ -593,6 +602,10 @@ export interface Attack {
   pendingResult?: BattleResult;
   /** A story attack (M3e): `first_light` (chapter 1's drone pack), `hold` or `hold_final` (Hold the Landfall). */
   story?: string;
+  /** A call's doing (M4k): the force's strength is this many times the usual. Absent: 1. */
+  force?: number;
+  /** A call let go (M4k): the held hex the patrol set out for. */
+  target?: string;
 }
 
 export interface AegisState {
@@ -653,6 +666,95 @@ export interface ConvoyState {
   soldierIds: string[];
   settlerIds: string[];
 }
+
+/** What a call pays on a success (M4k), fixed when it opens. */
+export interface CallPay {
+  alloys?: number;
+  data?: number;
+  salvage?: number;
+  colonists?: number;
+  /** One of the colonists carries this trait. */
+  trait?: string;
+  /** Hexes that get full intel. */
+  intel?: string[];
+  /** Every garrison of this region gets full intel. */
+  intelRegion?: RegionId;
+  detection?: number;
+  signature?: number;
+  stopsStrike?: true;
+  /** A piece of gear (an item id). */
+  gear?: string;
+}
+
+/** One call from Eden (M4k). Everything in it but `missionId` and `spent` is fixed when it opens. */
+export interface Call {
+  id: string;
+  /** Its number: with the campaign seed it is what every roll of the call is drawn from. */
+  n: number;
+  archetype: ArchetypeId;
+  twist: TwistId;
+  /** Which of the archetype's opening lines Wren says. */
+  line: number;
+  hex: string;
+  openedAt: number;
+  closesAt: number;
+  /** The Alert tier its garrison was built at. */
+  tier: number;
+  pay: CallPay;
+  modifier?: ModifierId;
+  /** The other call of a pair. */
+  pair?: string;
+  /** 1 for a call of its own, 2 and 3 for the leads that follow. */
+  chain: number;
+  /** A won call leaves a lead of this kind. */
+  lead?: ArchetypeId;
+  /** People who went to ground before are among these. */
+  theirs?: true;
+  guestId?: string;
+  /** False call: the odds Wren gives (percent), and what is true. Screens show only the odds. */
+  trapOdds?: number;
+  trap?: boolean;
+  /** Second wave: the turn it arrives and which pod it is. */
+  waveTurn?: number;
+  wave?: number;
+  /** Borrowed ground: the battle biome. */
+  biome?: string;
+  /** Garrison relief: the held hex the patrol means to strike. */
+  target?: string;
+  /** The squad on it. */
+  missionId?: string;
+  /** Soldiers who went on the other call of the pair: they cannot take this one. */
+  spent?: string[];
+}
+
+/** Something a call's end left behind for a while (M4k). */
+export type CallEffect =
+  | { kind: 'garrison'; region: RegionId; amount: number; until: number }
+  | { kind: 'signature'; amount: number; until: number }
+  | { kind: 'footprint'; amount: number; until: number };
+
+/** Calls from Eden (M4k, save v13). Absent until the story first makes calls possible, and for ever in a sandbox. */
+export interface CallsState {
+  /** Calls drawn so far (chain calls included). */
+  count: number;
+  open: Call[];
+  /** The minute the next draw is due; null until it is scheduled. */
+  nextAt: number | null;
+  /** A won call's lead, waiting for its minute. */
+  lead: { archetype: ArchetypeId; at: number; chain: number } | null;
+  /** The last call drawn: the same archetype with the same twist never comes twice running. */
+  last: { archetype: ArchetypeId; twist: TwistId } | null;
+  /** How often each archetype has come: the rarer ones are drawn first. */
+  seen: Partial<Record<ArchetypeId, number>>;
+  effects: CallEffect[];
+  /** The next counterattack is this share stronger. */
+  strikeBoost: number;
+  /** Survivor calls let go: the next one may be theirs. */
+  gone: number;
+}
+
+/** How a call ended. */
+export type CallResult = 'won' | 'partial' | 'failed' | 'let_go';
 
 /** Act II's own state (M4g, save v12). */
 export interface ActTwoState {
@@ -1014,6 +1116,8 @@ export interface ColonyState {
   priorities?: PriorityId[];
   /** The ground war (M4e, save v10): Weapons Deck Charge, Cinder drops, Hangar repairs. */
   ground: GroundState;
+  /** Calls from Eden (M4k, save v13). */
+  calls?: CallsState;
 }
 
 /** What made a spike (the bible's table, M4d). */
@@ -1029,7 +1133,9 @@ export type SpikeSource =
   | 'founding'
   | 'probe_escaped'
   | 'probe_wreck'
-  | 'convoy';
+  | 'convoy'
+  /** A call let go that left the Aegis listening (M4k). */
+  | 'call';
 
 export type PriorityId = 'food' | 'industry' | 'war' | 'science' | 'quiet';
 
@@ -1092,7 +1198,11 @@ export type ColonyAction =
       doctrine?: Doctrine;
       /** Cinder drop (M4e): every soldier must be a Cinder; the squad goes down in pods in 15 minutes. */
       drop?: boolean;
+      /** The call being answered (M4k): the kind and hex must be the call's. */
+      callId?: string;
     }
+  /** Let a call go now (M4k): it takes its consequence in full. */
+  | { type: 'letGoCall'; callId: string }
   /** `missionId` may also name a hand-played defense (an `Attack`'s id). */
   | { type: 'openBattle'; missionId: string }
   | { type: 'reportBattle'; missionId: string; result: BattleResult }
@@ -1431,6 +1541,32 @@ export type ColonyEvent =
   | { type: 'hull_upgraded'; minute: number; room: 'shuttle_bay' | 'cryo_bay'; tier: Tier }
   /** A soldier earned a rank from training (a mission's promotions are in `mission_returned`) (M4b). */
   | { type: 'soldier_promoted'; minute: number; colonistId: string; rank: RankId }
+  /** Eden calls (M4k). `lead` marks one that follows a won call. */
+  | {
+      type: 'call_opened';
+      minute: number;
+      callId: string;
+      archetype: ArchetypeId;
+      twist: TwistId;
+      hex: string;
+      closesAt: number;
+      lead: boolean;
+      paired: boolean;
+    }
+  /** A call ended. `away`: it closed while the player was gone, so its cost is half. */
+  | {
+      type: 'call_closed';
+      minute: number;
+      callId: string;
+      archetype: ArchetypeId;
+      hex: string;
+      result: CallResult;
+      away: boolean;
+      /** Colonists who came aboard. */
+      colonists: number;
+      /** It left a lead. */
+      lead: boolean;
+    }
   /** The story moved (M3e part 2): `what` names it, `id` is the chapter, site, event, wake or sacrifice it is about. */
   | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number }
   /** A Kindling's wreck hex was revealed (M4j): it is Located for good. */
@@ -1644,6 +1780,15 @@ export type StoryEventKind =
   | 'act_two_complete';
 
 export type ColonyErrorKey =
+  | 'colony.error.call_gone'
+  | 'colony.error.call_mismatch'
+  | 'colony.error.call_taken'
+  | 'colony.error.call_pair_spent'
+  | 'colony.error.call_guest_away'
+  | 'colony.error.call_silent_only'
+  | 'colony.error.call_no_drop'
+  | 'colony.error.call_no_squad'
+  | 'colony.error.call_no_dropship'
   | 'colony.error.story_act_two_not_ready'
   | 'colony.error.story_wreck_not_ready'
   | 'colony.error.story_wreck_chosen'

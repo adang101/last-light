@@ -24,6 +24,7 @@ import { dropRefusal, isCinder, vigilOverHex, weaponsDeckTier } from './rules';
 import { eventOpen, safeChoice } from './midMission';
 import { MEDEVAC_ALLOYS } from '../../data/ground/balance';
 import { resolveMission } from '../missions/resolve';
+import { callOf } from '../calls/mission';
 
 type Outcome = { error: ColonyErrorKey } | { ok: true; events: ColonyEvent[] };
 const fail = (error: ColonyErrorKey): Outcome => ({ error });
@@ -84,6 +85,8 @@ export function callSupport(
     events.push({ type: 'support_called', minute: now, missionId: m.id, option: 'reinforce' });
     addSpike(s, 'cinder_drop', SPIKES.cinder_drop, now, events, region);
   } else if (a.option === 'medevac') {
+    // Nothing flies to a call with no dropship (M4k).
+    if (callOf(s, m)?.twist === 'no_dropship') return fail('colony.error.call_no_dropship');
     if (called.medevac) return fail('colony.error.support_done');
     if (s.resources.alloys < MEDEVAC_ALLOYS) return fail('colony.error.cannot_afford');
     s.resources.alloys -= MEDEVAC_ALLOYS;
@@ -106,6 +109,7 @@ export function extractSquad(
 ): Outcome {
   const m = s.missions.find((x) => x.id === a.missionId);
   if (!m) return fail('colony.error.mission_unknown');
+  if (callOf(s, m)?.twist === 'no_dropship') return fail('colony.error.call_no_dropship');
   if (!groundWarOn(s)) return fail('colony.error.support_unknown');
   // A battle already opened or filed has happened: its dead cannot be called back.
   const live = ['outbound', 'working', 'awaiting_battle'];

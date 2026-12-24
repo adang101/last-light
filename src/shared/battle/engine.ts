@@ -335,6 +335,10 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       return chebyshev(unit.pos, target.pos) <= 1 ? OK : fail('battle.error.out_of_range');
     }
     case 'interact': {
+      const light = hardLightPoi(state);
+      if (light && action.poiId === light.id) {
+        return isAtPoi(light, unit.pos) ? OK : fail('battle.error.not_at_poi');
+      }
       const poi = interactPoi(state);
       if (!poi || poi.id !== action.poiId) return fail('battle.error.bad_target');
       if (state.objectiveDone) return fail('battle.error.objective_done');
@@ -413,7 +417,9 @@ export function getAvailableActions(state: BattleState, unitId: string): ActionO
     !base.ok ? base : reviveTargets.length ? OK : fail('battle.error.no_targets'),
     reviveTargets,
   );
-  const objectivePoi = interactPoi(state);
+  // One Interact button: the hard light's pylon when the soldier stands by it, else the objective.
+  const light = hardLightPoi(state);
+  const objectivePoi = light && isAtPoi(light, unit.pos) ? light : (interactPoi(state) ?? light);
   if (objectivePoi) {
     const check = canPerform(state, { type: 'interact', unitId, poiId: objectivePoi.id });
     add('interact', 1, check, check.ok ? [objectivePoi.id] : []);
@@ -569,6 +575,11 @@ function abilityHooks(ctx: Ctx): AbilityHooks {
 function interact(ctx: Ctx, unit: BattleUnit, poiId: string): void {
   const { state } = ctx;
   emit(ctx, { type: 'interacted', unitId: unit.id, poiId });
+  if (state.hardLight && poiId === state.hardLight.poiId) {
+    unit.ap -= 1;
+    breakHardLight(state);
+    return;
+  }
   if (!needsHack(state)) {
     unit.ap -= 1;
     state.objectiveDone = true;
@@ -589,6 +600,24 @@ function interact(ctx: Ctx, unit: BattleUnit, poiId: string): void {
   }
   state.hack = { poiId, unitId: unit.id, left, turn: state.turn };
   unit.ap = 0;
+}
+
+/** The pylon that still feeds a hard light, if any (M4k). */
+function hardLightPoi(state: BattleState): BattlePoi | undefined {
+  const h = state.hardLight;
+  return h && !h.broken ? state.pois?.find((p) => p.id === h.poiId) : undefined;
+}
+
+/** The pylon is down: the shields it fed go out. */
+function breakHardLight(state: BattleState): void {
+  const h = state.hardLight!;
+  h.broken = true;
+  for (const u of state.units) {
+    if (u.team !== 'enemy') continue;
+    const fed = Math.min(h.shield, u.maxShield);
+    u.maxShield -= fed;
+    u.shield = Math.min(u.shield, u.maxShield);
+  }
 }
 
 /** A mission whose objective is a beacon (the black box) wakes every dormant pod when it is done. */
@@ -1197,6 +1226,7 @@ function runEndTurn(ctx: Ctx): void {
   }
   ctx.events.push(...stepSurvivors(state));
   dropReinforcements(ctx);
+  dropWave(ctx);
   checkOutcome(ctx);
   if (state.outcome !== 'ongoing') return;
 
@@ -1209,6 +1239,33 @@ function runEndTurn(ctx: Ctx): void {
 
   state.turn += 1;
   startPlayerPhase(ctx);
+}
+
+/** A call's second wave (M4k): once, on its turn, at the far edge. */
+function dropWave(ctx: Ctx): void {
+  const { state } = ctx;
+  const w = state.wave;
+  if (!w || w.done || state.turn < w.turn) return;
+  const taken = (p: Pos) =>
+    state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const free = w.spawns.filter((p) => !taken(p));
+  const pod: Pod = { id: 'wave', active: true, unitIds: [], leaderId: null, revealed: true };
+  let n = state.units.filter((u) => u.team === 'enemy').length + 1;
+  w.units.slice(0, free.length).forEach((defId, i) => {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, defId, free[i] as Pos, pod.id));
+    pod.unitIds.push(id);
+  });
+  if (pod.unitIds.length === 0) return;
+  w.done = true;
+  state.pods.push(pod);
+  emit(ctx, {
+    type: 'pod_activated',
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: 'reinforce',
+  });
 }
 
 /** Environment phase: on schedule, a wave drops at the far edge and goes straight for the squad. */

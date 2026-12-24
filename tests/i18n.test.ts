@@ -122,6 +122,12 @@ describe('i18n', () => {
       alive: 1,
       total: 1,
       killed: 1,
+      // calls (M4k)
+      call: 'Call',
+      colonists: 1,
+      hexes: 1,
+      gear: 'yes',
+      lead: 'yes',
       // colony report
       room: 'Room',
       rooms: 'Rooms',

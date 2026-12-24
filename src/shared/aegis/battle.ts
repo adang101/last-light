@@ -59,7 +59,7 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
     biome,
     missionType: 'eliminate',
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: attackPods(a.tier),
+    pods: attackPods(a.tier, a.force),
     squad: battleSquad(state, a.soldierIds),
     alertTier: a.tier,
     bonuses: battleBonuses(state, a.soldierIds),
@@ -78,7 +78,7 @@ export interface DefenseOdds extends Odds {
 /** What Auto would give right now: the garrison's odds against the force, for the warning strip. */
 export function defenseOdds(
   state: ColonyState,
-  a: Pick<Attack, 'tier' | 'hex'> & Partial<Pick<Attack, 'garrison'>>,
+  a: Pick<Attack, 'tier' | 'hex'> & Partial<Pick<Attack, 'garrison' | 'force'>>,
 ): DefenseOdds | null {
   if (a.hex === null) return null;
   // Auto fights with the garrison as it stood when the warning began (an attack without one: as it stands).

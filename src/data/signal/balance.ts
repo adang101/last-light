@@ -105,6 +105,8 @@ export const SPIKES: Readonly<Record<Exclude<SpikeSource, MissionKind | 'breakth
     probe_escaped: 15,
     probe_wreck: 5,
     convoy: 4,
+    /** A call let go sets its own amount. */
+    call: 3,
   };
 /** Overwhelming force: three times the mission's spike. */
 export const OVERWHELMING_FACTOR = 3;

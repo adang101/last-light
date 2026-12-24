@@ -105,6 +105,32 @@ export interface ReportLine {
   warn: boolean;
 }
 
+/** A call's line (M4k): that it came, or how it ended and what that cost. */
+function callEntry(
+  e: Extract<ReportEntry, { kind: 'call' }>,
+  withDay: boolean,
+): { text: string; warn: boolean } {
+  const call = t(`call.${e.archetype}.name`);
+  if (e.what === 'opened' || e.what === 'lead') {
+    return {
+      text: t(`colony.report.call_${e.what}`, {
+        call,
+        until: formatClock(e.closesAt ?? e.minute, withDay),
+      }),
+      warn: false,
+    };
+  }
+  if (e.what === 'won' || e.what === 'partial') {
+    const line = t(`call.result.${e.what}`, { call });
+    const people = e.colonists > 0 ? ` ${t('call.result.people', { count: e.colonists })}` : '';
+    const lead = e.lead ? ` ${t('call.result.lead')}` : '';
+    return { text: `${line}${people}${lead}`, warn: false };
+  }
+  // What it cost, at half strength when nobody was there to decide.
+  const line = t(`call.result.${e.what}${e.away ? '_away' : ''}`, { call });
+  return { text: `${line} ${t(`call.${e.archetype}.cost`)}`, warn: true };
+}
+
 /** The text of one timeline entry. `withDay` puts the weekday on the "until" times. */
 export function entryText(
   e: ReportEntry,
@@ -323,6 +349,8 @@ export function entryText(
       };
     case 'noticed':
       return { text: t('colony.report.noticed'), warn: true };
+    case 'call':
+      return callEntry(e, withDay);
     case 'research':
       return {
         text: t(

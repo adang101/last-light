@@ -23,7 +23,7 @@ import type {
   MissionEvent,
 } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
-import { battlePods } from '../missions/plan';
+import { battleUnits } from '../missions/plan';
 import { usableTier } from './rules';
 import { groundWarOn } from './effects';
 
@@ -81,7 +81,7 @@ export function settleEvent(
     m.status = 'awaiting_battle';
     m.contactAt = now;
     m.completeAt = null;
-    m.garrisonSize = battlePods(s, m).reduce((n, pod) => n + pod.length, 0);
+    m.garrisonSize = battleUnits(s, m);
     events.push({ type: 'mission_contact', minute: now, missionId: m.id });
     return;
   }

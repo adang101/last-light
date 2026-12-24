@@ -691,6 +691,10 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.hex_restored');
     case 'vigil_silenced':
       return t('colony.event.vigil_silenced', { region: t(regionName(e.region)) });
+    case 'call_opened':
+      return t('colony.event.call_opened', { call: t(`call.${e.archetype}.name`) });
+    case 'call_closed':
+      return t(`colony.event.call_${e.result}`, { call: t(`call.${e.archetype}.name`) });
     case 'signal_spike':
       // At the act's cap nothing more is added: say so instead of "Detection +0".
       if (Math.round(e.added * 10) / 10 === 0) {

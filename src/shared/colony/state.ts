@@ -9,6 +9,7 @@ import {
 import { generateEden } from '../eden/generate';
 import { newAegis } from '../aegis/schedule';
 import { cloneCampaign, newCampaign } from '../campaign/state';
+import { cloneCalls } from '../calls/state';
 import { cloneSignal } from '../signal/state';
 import { cloneGround, newGround } from '../ground/state';
 import { cloneKindlings, emptyKindlings } from '../kindlings/state';
@@ -162,6 +163,7 @@ export function cloneState(s: ColonyState): ColonyState {
     ground: cloneGround(s.ground),
   };
   if (s.signal) out.signal = cloneSignal(s.signal);
+  if (s.calls) out.calls = cloneCalls(s.calls);
   if (s.priorities) out.priorities = [...s.priorities];
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;

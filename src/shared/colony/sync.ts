@@ -135,6 +135,7 @@ const ACTION_TYPES = new Set([
   'chooseWreck',
   'startConvoy',
   'abortConvoy',
+  'letGoCall',
 ]);
 
 const SLOT_NAMES: readonly string[] = ['weapon', 'armor', 'gadget', 'utility', 'attachment'];
@@ -193,8 +194,11 @@ function validEdenShape(a: Record<string, unknown>): boolean {
         (a.supportId === undefined || isOwn(SUPPORT_STRENGTH, a.supportId)) &&
         (a.mode === 'auto' || a.mode === 'manual') &&
         (a.doctrine === undefined || isOwn(DOCTRINES, a.doctrine)) &&
-        (a.drop === undefined || typeof a.drop === 'boolean')
+        (a.drop === undefined || typeof a.drop === 'boolean') &&
+        (a.callId === undefined || isString(a.callId))
       );
+    case 'letGoCall':
+      return isString(a.callId);
     case 'answerMissionEvent':
       return (
         isString(a.missionId) &&

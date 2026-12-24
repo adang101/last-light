@@ -10,6 +10,10 @@ import { hexAt, edenIndex, inAegisZone } from '../eden/rules';
 import type { ColonyState, Doctrine, IntelLevel, Mission, MissionKind } from '../colony/types';
 import { autoPoints } from '../campaign/trust';
 import { factorsOf } from '../ground/effects';
+import { HARD_LIGHT_ENGINEER } from '../../data/calls';
+import { callGarrisonShare } from '../calls/state';
+import { callPods, callStrength, callWave, scaledPods } from '../calls/garrison';
+import { callOddsFactors, callOf } from '../calls/mission';
 import { alertTier } from './alert';
 import { missionOdds } from './autoresolve';
 import type { Odds } from './autoresolve';
@@ -19,7 +23,7 @@ import { timeoutResolveAt } from './timeout';
 
 /** The garrison of a target hex for a mission kind (Gather scales with the distance from the nearest base). */
 export function garrisonOf(
-  s: Pick<ColonyState, 'eden' | 'campaign' | 'aegis' | 'colonists' | 'minute'>,
+  s: Pick<ColonyState, 'eden' | 'campaign' | 'aegis' | 'colonists' | 'minute' | 'calls'>,
   kind: MissionKind,
   hexKey: string,
 ): Pod[] {
@@ -38,17 +42,32 @@ export function garrisonOf(
     const from = bases.length > 0 ? bases : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
     distance = Math.min(...from.map((b) => hexDistance(b, target)));
   }
-  return garrisonPods(kind, h?.feature, distance, alertTier(s));
+  const pods = garrisonPods(kind, h?.feature, distance, alertTier(s));
+  // A call let go may have the region's garrisons up for a while (M4k).
+  const share = h ? callGarrisonShare(s, h.region) : 0;
+  return share > 0 ? scaledPods(pods, 1 + share) : pods;
 }
 
 /** The Aegis unit an Elite presence adds to a battle fought by hand (the formula counts it as a share instead). */
 export const ELITE_UNIT = 'hierarch';
 
+/** The units a mission's battle can put on the board: its pods, and a call's second wave. */
+export function battleUnits(
+  s: Parameters<typeof garrisonOf>[0],
+  m: Pick<Mission, 'kind' | 'hex' | 'modifiers' | 'callId'>,
+): number {
+  const call = callOf(s, m);
+  const wave = call ? (callWave(call)?.length ?? 0) : 0;
+  return battlePods(s, m).reduce((n, pod) => n + pod.length, wave);
+}
+
 /** The pods a mission's battle fields: the garrison, with a Castellan in the strongest pod under an Elite presence. */
 export function battlePods(
   s: Parameters<typeof garrisonOf>[0],
-  m: Pick<Mission, 'kind' | 'hex' | 'modifiers'>,
+  m: Pick<Mission, 'kind' | 'hex' | 'modifiers' | 'callId'>,
 ): Pod[] {
+  const call = callOf(s, m);
+  if (call) return callPods(call, true);
   const pods = garrisonOf(s, m.kind, m.hex);
   if (m.modifiers?.includes('elite') !== true || pods.length === 0) return pods;
   const value = (p: Pod) => garrisonValue([p]);
@@ -71,9 +90,11 @@ const forwardRecon = (r: Parameters<typeof soldierHas>[0]): boolean =>
 export function oddsFor(
   s: ColonyState,
   m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'> &
-    Partial<Pick<Mission, 'modifiers' | 'event' | 'support'>>,
+    Partial<Pick<Mission, 'modifiers' | 'event' | 'support' | 'callId'>>,
   intel: IntelLevel,
   minute: number,
+  /** The roll itself: what a false call hides is counted. Never true for what the player is shown. */
+  reveal = false,
 ): MissionOdds {
   const records = m.soldierIds.flatMap((id) => {
     const r = s.colonists.find((c) => c.id === id)?.soldier;
@@ -82,9 +103,18 @@ export function oddsFor(
   const strength = squadStrength(records, m.supportId, minute);
   // The ground war (M4e): modifiers (Night +10%, Storm +10%, Elite +25%, Hostages +15% of G), an event's choice and support.
   const f = factorsOf(m);
-  const garrison = garrisonValue(garrisonOf(s, m.kind, m.hex)) * (1 + f.garrison);
+  const call = callOf(s, m);
+  const extra = call ? callOddsFactors(call) : { garrison: 0, chance: 0 };
+  // An Engineer makes shorter work of a hard light pylon.
+  if (call?.twist === 'hard_light' && records.some((r) => r.classId === 'engineer')) {
+    extra.garrison -= HARD_LIGHT_ENGINEER;
+  }
+  const garrison =
+    (call ? callStrength(call, reveal) : garrisonValue(garrisonOf(s, m.kind, m.hex))) *
+    (1 + f.garrison + extra.garrison);
   // A story site's own mission is capped: 75% (the finale's boss, 50%).
-  const site = storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : undefined;
+  const site =
+    !call && storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : undefined;
   const odds = missionOdds({
     ...(site ? { maxChance: site.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {}),
     strength,
@@ -93,7 +123,11 @@ export function oddsFor(
     doctrine: m.doctrine as Doctrine,
     alertTier: alertTier(s),
     // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
-    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0) + f.chance,
+    bonus:
+      autoPoints(s) +
+      (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0) +
+      f.chance +
+      extra.chance,
   });
   return { ...odds, strength, garrison };
 }
@@ -105,7 +139,7 @@ export function oddsFor(
 export function briefingOdds(
   s: ColonyState,
   m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'> &
-    Partial<Pick<Mission, 'modifiers' | 'event' | 'support'>>,
+    Partial<Pick<Mission, 'modifiers' | 'event' | 'support' | 'callId'>>,
   minute: number,
   at: { intelAt?: number; rollAt?: number } = {},
 ): MissionOdds {
