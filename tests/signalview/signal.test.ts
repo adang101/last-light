@@ -9,7 +9,9 @@ import { MAX_PRIORITIES, PRIORITY_IDS } from '../../src/data/signal/priorities';
 import { SWEEP_FROM_DETECTION, SWEEP_MINUTES } from '../../src/data/signal/balance';
 import { hasKey, t } from '../../src/i18n';
 import { SIGNAL_SOURCE_IDS, colonyKeys } from '../../src/game/colony/art';
-import { topBarModel } from '../../src/game/colony/colonyText';
+import { eventText, topBarModel } from '../../src/game/colony/colonyText';
+import { addSpike } from '../../src/shared/signal/spikes';
+import type { ColonyEvent } from '../../src/shared/colony/types';
 import { lookupFrom, reportModel } from '../../src/game/colony/reportText';
 import { demoReport } from '../../src/game/colony/demoReport';
 import { kindlingRows } from '../../src/game/colony/shipModel';
@@ -551,6 +553,24 @@ describe('the report', () => {
     expect(lines).toContain('recon sweep');
     expect(lines).toContain('riled');
     expect(lines).toContain('noticed');
+  });
+
+  it('says a spike at the act cap changed nothing, instead of "Detection +0"', () => {
+    const s = act2();
+    s.signal!.detection = 50; // the act's cap
+    const events: ColonyEvent[] = [];
+    addSpike(s, 'assault', 3, s.minute, events);
+    const spike = events.find((e) => e.type === 'signal_spike')!;
+    expect(eventText(spike, s)).not.toMatch(/\+0/);
+    expect(eventText(spike, s)).toBe(
+      t('colony.event.signal_spike_capped', { source: t('signal.spike.assault') }),
+    );
+    const after = structuredClone(s);
+    after.minute = s.minute + 10;
+    const report = buildColonyReport(s, after, events);
+    const lines = reportModel(report, lookupFrom(s)).lines.map((l) => l.text);
+    expect(lines.join('\n')).not.toMatch(/Detection \+0/);
+    expect(lines).toContain(t('colony.report.spike_capped', { source: t('signal.spike.assault') }));
   });
 
   it('is built from a real spike and sweep: the report carries Detection from Act II on', () => {

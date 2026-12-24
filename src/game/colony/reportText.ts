@@ -263,6 +263,13 @@ export function entryText(
         warn: false,
       };
     case 'spike':
+      // At the act's cap nothing more is added: say so instead of "Detection +0".
+      if (Math.round(e.added * 10) / 10 === 0) {
+        return {
+          text: t('colony.report.spike_capped', { source: t(`signal.spike.${e.source}`) }),
+          warn: false,
+        };
+      }
       return {
         text: t(e.doubled ? 'colony.report.spike_doubled' : 'colony.report.spike', {
           added: Math.round(e.added * 10) / 10,
