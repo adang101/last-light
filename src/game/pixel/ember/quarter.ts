@@ -21,7 +21,7 @@ import {
   type V3,
 } from '../rig';
 import { hash } from '../tiles';
-import { undyingFlame } from './marks';
+import { stencil, stencilWidth, tn, undyingFlame } from './marks';
 import { PLATE } from './side';
 
 const part = partIds(7000);
@@ -154,6 +154,16 @@ function emberPrims(): Prim[] {
   // oxide primer: a panel on the block, one under the tower
   ps.push(box([66, 40.5, 20], [8, 0.6, 12], RUST, 'primer1', { round: 0 }));
   ps.push(box([96, 30.5, -2], [10, 0.6, 7], RUST, 'primer2', { round: 0 }));
+  // the drive plume: short and blue-white, out of the four bells and the outriggers
+  for (const [y, z] of [
+    [-20, 30],
+    [20, 30],
+    [-20, -16],
+    [20, -16],
+  ] as const) {
+    ps.push(P('ell', [-24, y, z], [13, 5.5, 5.5], STAR, `plume${y}${z}`, { glow: 1 }));
+    ps.push(P('ell', [-19, y, z], [7, 3.5, 3.5], IVORY, `core${y}${z}`, { glow: 3 }));
+  }
   return ps;
 }
 
@@ -189,6 +199,7 @@ export function emberQuarter(scale = 0.8): EmberQuarter {
   const w = Math.round(560 * scale);
   const h = Math.round(330 * scale);
   const decals: Decal[] = [
+    ...flankDecals(),
     { at: [366, 22, 14], n: [0, 1, 0], grid: textGrid('CV-77', tn0(IVORY, 5)) },
     { at: [166, 6, 58], n: [0, 1, 0], grid: textGrid('CV-77', tn0(IVORY, 4)) },
     { at: [124, 6, 62], n: [0, 1, 0], grid: ringGrid(11) },
@@ -203,13 +214,81 @@ export function emberQuarter(scale = 0.8): EmberQuarter {
     steps: 260,
     decals,
   });
+  wear(b);
   return { buf: b };
 }
 
-/** The Undying Flame as a decal grid. */
-function ringGrid(size: number): Grid {
-  const b = new PixelBuffer(size + 2, size + 2);
-  undyingFlame(b, 1, 1, size, { backing: tn0(PLATE, 1) });
+/** A string in the stencil font as a decal grid. */
+function stencilGrid(s: string, c: number, k = 1): Grid {
+  const w = stencilWidth(s, k);
+  const b = new PixelBuffer(w, 5 * k);
+  stencil(b, s, 0, 0, c, k);
+  return gridOf(b);
+}
+
+/**
+ * The flank's finish as screen-space decals (the flank faces the camera, so its vertical lines stay vertical):
+ * plate seams, the radiator ribs on the engine block, missile hatches along the terraces, the name, the hazard bands
+ * of the shuttle clamp and deck numbers on the keel.
+ */
+function flankDecals(): Decal[] {
+  const out: Decal[] = [];
+  const seam = (h: number): Grid => ({
+    rows: Array.from({ length: h }, () => 'a'),
+    key: { a: tn(PLATE, 2) },
+  });
+  // plate seams on the upper flank and the belt below it
+  let x = 96;
+  let k = 0;
+  while (x < 380) {
+    if (x < 196 || x > 360) out.push({ at: [x, 30.6, 20], n: [0, 1, 0], grid: seam(9) });
+    out.push({ at: [x, 30.6, -14], n: [0, 1, 0], grid: seam(5) });
+    x += 18 + Math.floor(hash(k++, 3, 61) * 16);
+  }
+  // radiator ribs on the engine block's starboard face
+  const ribs: Grid = {
+    rows: Array.from({ length: 26 }, (_, j) => (j % 13 === 12 ? '.........' : 'ab.ab.ab.')),
+    key: { a: tn(PLATE, 1), b: tn(PLATE, 4) },
+  };
+  out.push({ at: [30, 40.5, 30], n: [0, 1, 0], grid: ribs });
+  out.push({ at: [30, 40.5, -14], n: [0, 1, 0], grid: ribs });
+  // missile hatches along the terraces' starboard edges (lit sills)
+  for (let hx = 222; hx < 380; hx += 9) {
+    const zt = hx < 280 ? 34 : 27;
+    out.push({
+      at: [hx, 29.6, zt],
+      n: [0, 1, 0.4],
+      grid: { rows: ['aa.', 'bb.'], key: { a: tn(PLATE, 1), b: tn(PLATE, 4) } },
+      minFacing: 0.1,
+    });
+  }
+  // the name, small along the flank, and keel deck numbers
+  out.push({ at: [262, 30.8, 22], n: [0, 1, 0], grid: stencilGrid('EMBER IN THE DARK', tn(IVORY, 4)) });
+  for (const [kx, lab] of [
+    [160, '12'],
+    [216, '14'],
+    [272, '16'],
+  ] as const)
+    out.push({ at: [kx, 24.5, -20], n: [0, 1, 0], grid: stencilGrid(lab, tn(PLATE, 4)) });
+  // hazard bands on the shuttle clamp at the tower's aft foot
+  out.push({
+    at: [92, 12, 50],
+    n: [0, 1, 0],
+    grid: { rows: ['ab' .repeat(5), 'ba'.repeat(5)], key: { a: tn(ORANGE, 3), b: tn(HULL, 0) } },
+    minFacing: 0.05,
+  });
+  return out;
+}
+
+/** Worn edges: chips in the lit rims, as on the side view. */
+function wear(b: PixelBuffer): void {
+  const lit = tn(PLATE, 5);
+  for (let y = 0; y < b.h; y++)
+    for (let x = 0; x < b.w; x++)
+      if (b.get(x, y) === lit && hash(x, y, 77) < 0.12) b.set(x, y, tn(PLATE, 3));
+}
+
+function gridOf(b: PixelBuffer): Grid {
   const key: Record<string, number> = {};
   const rows: string[] = [];
   for (let y = 0; y < b.h; y++) {
@@ -220,7 +299,7 @@ function ringGrid(size: number): Grid {
         r += '.';
         continue;
       }
-      let ch = Object.keys(key).find((k) => key[k] === c);
+      let ch = Object.keys(key).find((q) => key[q] === c);
       if (!ch) {
         ch = String.fromCharCode(65 + Object.keys(key).length);
         key[ch] = c;
@@ -230,6 +309,13 @@ function ringGrid(size: number): Grid {
     rows.push(r);
   }
   return { rows, key };
+}
+
+/** The Undying Flame as a decal grid. */
+function ringGrid(size: number): Grid {
+  const b = new PixelBuffer(size + 2, size + 2);
+  undyingFlame(b, 1, 1, size, { backing: tn0(PLATE, 1) });
+  return gridOf(b);
 }
 
 function tn0(r: Ramp, t: number): number {

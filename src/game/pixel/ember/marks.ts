@@ -10,7 +10,10 @@ import { EMBER, IVORY, ORANGE, OUTLINE, type Ramp } from '../palette';
 export const tn = (r: Ramp, t: number): number =>
   r[Math.max(0, Math.min(r.length - 1, Math.round(t)))] as number;
 
-/** The stencil font: 3 x 5 cells, a stencil gap in the round letters (stencils have bridges). */
+/**
+ * The stencil font: 3 x 5 cells, a stencil gap in the round letters (stencils have bridges). N and M are 4 wide: a
+ * 3 px N cannot show its diagonal and reads as a D or an arch.
+ */
 const FONT: Readonly<Record<string, readonly string[]>> = {
   A: ['.x.', 'x.x', 'xxx', 'x.x', 'x.x'],
   B: ['xx.', 'x.x', 'xx.', 'x.x', 'xx.'],
@@ -21,8 +24,8 @@ const FONT: Readonly<Record<string, readonly string[]>> = {
   H: ['x.x', 'x.x', 'xxx', 'x.x', 'x.x'],
   I: ['xxx', '.x.', '.x.', '.x.', 'xxx'],
   K: ['x.x', 'x.x', 'xx.', 'x.x', 'x.x'],
-  M: ['x.x', 'xxx', 'xxx', 'x.x', 'x.x'],
-  N: ['xx.', 'x.x', 'x.x', 'x.x', 'x.x'],
+  M: ['x..x', 'xxxx', 'x.xx', 'x..x', 'x..x'],
+  N: ['x..x', 'xx.x', 'x.xx', 'x..x', 'x..x'],
   O: ['xxx', 'x.x', 'x.x', 'x.x', 'xxx'],
   P: ['xx.', 'x.x', 'xx.', 'x..', 'x..'],
   R: ['xx.', 'x.x', 'xx.', 'x.x', 'x.x'],
@@ -67,9 +70,14 @@ export const MARK_GLYPHS: readonly Grid[] = [
   ...Object.values(MICRO).map((rows) => ({ rows, key: { x: OUTLINE } })),
 ];
 
-/** The width in px of `s` in the stencil font at `k` x (3 px a glyph, 1 px between). */
+/** A glyph's width in font cells (3, or 4 for N and M; unknown characters take a 3-cell gap). */
+const glyphW = (ch: string): number => FONT[ch]?.[0]?.length ?? 3;
+
+/** The width in px of `s` in the stencil font at `k` x (3 or 4 px a glyph, 1 px between). */
 export function stencilWidth(s: string, k = 1): number {
-  return Math.max(0, s.length * 4 * k - k);
+  let w = 0;
+  for (const ch of s) w += (glyphW(ch) + 1) * k;
+  return Math.max(0, w - k);
 }
 
 /** Stencil `s` at (x, y) in colour `c`, each font pixel `k` px square. Unknown characters leave a gap. */
@@ -78,9 +86,10 @@ export function stencil(b: PixelBuffer, s: string, x: number, y: number, c: numb
     const g = FONT[ch];
     if (g)
       g.forEach((row, j) => {
-        for (let i = 0; i < 3; i++) if (row[i] === 'x') b.rect(x + i * k, y + j * k, k, k, c);
+        for (let i = 0; i < row.length; i++)
+          if (row[i] === 'x') b.rect(x + i * k, y + j * k, k, k, c);
       });
-    x += 4 * k;
+    x += (glyphW(ch) + 1) * k;
   }
 }
 
