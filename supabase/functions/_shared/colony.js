@@ -5337,7 +5337,6 @@ function startChapter(s, n, now, events) {
 
 // src/shared/campaign/actTwo.ts
 var ACT_TWO_VIGIL_ID = "v2";
-var ACT_TWO_CHAPTER_COUNT = ACT_TWO_CHAPTERS.length;
 function canStartActTwo(s) {
   const c2 = s.campaign;
   return c2.mode === "story" && c2.phase === "complete" && c2.act === 1 && hasFlag(c2, "act_1_complete");
