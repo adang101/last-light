@@ -320,3 +320,45 @@ describe('health strips under the controls', () => {
     expect(clearShift(moved, rects, area)).toEqual({ x: 0, y: 0 });
   });
 });
+
+describe("the board's strips", () => {
+  const sprite = (id: string, x: number) => {
+    const got = { shift: null as null | { x: number; y: number }, covered: null as null | boolean };
+    return {
+      got,
+      s: {
+        unitId: id,
+        visible: true,
+        silhouette: false,
+        status: 'active',
+        depth: 0,
+        overlayRect: () => ({ l: x, r: x + 40, t: 100, b: 108 }),
+        setOverlayLayout() {},
+        setOverlayShift: (dx: number, dy: number) => (got.shift = { x: dx, y: dy }),
+        setOverlayCovered: (v: boolean) => (got.covered = v),
+      },
+    };
+  };
+  it("always shows the selected soldier's, moved clear of the controls", () => {
+    const chosen = sprite('a', 20);
+    const other = sprite('b', 140); // a quarter under the control
+    const board = {
+      sprites: new Map([
+        ['a', chosen.s],
+        ['b', other.s],
+      ]),
+      emphasis: new Set(['a']),
+      scale: 1,
+      world: { x: 0, y: 0 },
+      area: { x: 0, y: 0, w: 390, h: 500 },
+      covered: [{ x: 0, y: 0, w: 150, h: 200 }],
+      toScreenBox: (IsoRenderer.prototype as unknown as { toScreenBox: unknown }).toScreenBox,
+      underControls: (IsoRenderer.prototype as unknown as { underControls?: unknown })
+        .underControls,
+    };
+    (IsoRenderer.prototype as unknown as { declutter(): void }).declutter.call(board);
+    expect(chosen.got.covered).toBe(false);
+    expect(chosen.got.shift).not.toEqual({ x: 0, y: 0 });
+    expect(other.got.covered).toBe(false);
+  });
+});

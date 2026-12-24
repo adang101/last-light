@@ -338,3 +338,21 @@ describe('the convoy and the panels', () => {
     expect(shown).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the words match the numbers', () => {
+  it('compares the two roads as their times do', () => {
+    const s = convoyReady();
+    const [river, highway] = convoyView(s)!.routes;
+    expect(river!.minutes / highway!.minutes).toBeGreaterThan(2);
+    expect(t('campaign.convoy.river.desc')).toMatch(/twice/);
+    expect(t('campaign.convoy.highway.desc')).toMatch(/Less than half/);
+  }, 60_000);
+
+  it('says what the numbers leave out, and nothing untrue', () => {
+    expect(t('ui.act2.convoy.moving', { span: '1 h' })).toContain('waits at ambushes');
+    expect(t('campaign.chapter.act2.9.intro.convoy')).toContain('eight people');
+    expect(t('campaign.site.plough.counter.range')).toContain('spotter');
+    expect(t('campaign.chapter.act2.6.outro')).not.toContain('Vault');
+    expect(t('ui.act2.plough.retry')).toContain('the dead do not come back');
+  });
+});
