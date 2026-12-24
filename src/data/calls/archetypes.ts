@@ -174,7 +174,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     kind: 'capture',
     hex: {},
     pods: [
-      ['skitter', 'skitter', 'warden'],
+      ['skitter', 'skitter', 'mote'],
       ['warden', 'mote', 'mote'],
     ],
     pay: { salvage: [30, 40] },
@@ -227,7 +227,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     kind: 'assault',
     hex: { nearHeld: true },
     pods: [
-      ['warden', 'sentry', 'skitter'],
+      ['warden', 'skitter', 'skitter'],
       ['mote', 'mote', 'warden'],
     ],
     pay: { stopsStrike: true },
@@ -247,7 +247,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     pay: { intelRegion: true },
     cost: { id: 'region_garrisons', amount: 0.1, minutes: 2 * DAY },
     twists: ['scattered', 'borrowed_ground', 'guest', 'hard_light'],
-    clock: { turns: 30, chance: -5 },
+    clock: { turns: 60, chance: -5 },
     objectiveKey: 'call.courier_hunt.objective',
   }),
   call({
@@ -257,7 +257,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     kind: 'gather',
     hex: { region: 'glass_flats', terrain: ['glass', 'ash', 'canyon'] },
     pods: [
-      ['skitter', 'sentry', 'warden'],
+      ['skitter', 'skitter', 'warden'],
       ['mote', 'mote', 'skitter'],
     ],
     pay: { alloys: [100, 140], salvage: [20, 30], gearPercent: 33 },

@@ -1547,6 +1547,7 @@ export type ColonyEvent =
       minute: number;
       callId: string;
       archetype: ArchetypeId;
+      twist: TwistId;
       hex: string;
       closesAt: number;
       lead: boolean;

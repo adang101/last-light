@@ -39,6 +39,7 @@ function announce(c: Call, lead: boolean, events: ColonyEvent[]): void {
     minute: c.openedAt,
     callId: c.id,
     archetype: c.archetype,
+    twist: c.twist,
     hex: c.hex,
     closesAt: c.closesAt,
     lead,
