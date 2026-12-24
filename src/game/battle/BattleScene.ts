@@ -78,6 +78,16 @@ import {
   type IntelMarks,
 } from './missionBattle';
 import { groundWarSprites } from './groundWar';
+import {
+  callAfterLines,
+  callMarks,
+  callNotes,
+  callOpening,
+  callPieces,
+  revealLine,
+} from './callBattle';
+import { callOf } from '../../shared/calls';
+import type { Call } from '../../shared/colony/types';
 import { queueReport } from './missionHandoff';
 import type { ColonyState } from '../../shared/colony';
 import { EventPlayer } from './EventPlayer';
@@ -304,6 +314,7 @@ export class BattleScene extends Phaser.Scene {
       reduceMotion: () => getReduceMotion(),
       log: (line) => this.pushLog(line),
       banner: (text) => this.hud.banner(text, getReduceMotion()),
+      contact: (podId) => this.callContact(podId),
       notice: (text) => this.hud.toast(text, 3200),
       alive: () => this.alive,
       fx: () => this.fx,
@@ -325,6 +336,8 @@ export class BattleScene extends Phaser.Scene {
       this.state.units.some((u) => u.team === 'player' && (u.abilities?.length ?? 0) > 0),
     );
     if (night && NightFx.available(this)) this.night = new NightFx(this, getReduceMotion());
+    const call = mission?.context.spec.call;
+    if (call) this.iso.unitMarks = callMarks(this.state, call);
     this.iso.build(this.state, this.visible);
     soldierArt.load(this, DPR);
     battleFxArt.load(this, DPR);
@@ -364,8 +377,68 @@ export class BattleScene extends Phaser.Scene {
     this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
     this.refresh();
     this.frameFirstSighting();
+    this.startCall();
     this.startIntro();
     if (import.meta.env.DEV) this.installDebugHook();
+  }
+
+  /** The guest's name in a call's battle, or null. */
+  private guestName(): string | null {
+    const spec = this.mission?.context.spec;
+    const id = spec?.call?.guest;
+    return id === undefined ? null : (this.mission!.context.names[id] ?? null);
+  }
+
+  private callOf(): Call | undefined {
+    const m = this.mission;
+    if (!m?.context.spec.call) return undefined;
+    const sent = m.colony.missions.find((x) => x.id === m.context.missionId);
+    return sent ? callOf(m.colony, sent) : undefined;
+  }
+
+  /** M4k: what a pod's appearance says in a call's battle: a second wave, or what a false call was. */
+  private callContact(podId: string): string | null {
+    const call = this.mission?.context.spec.call;
+    if (!call) return null;
+    let line: string | null = null;
+    if (podId === 'wave') line = t('battle.call.wave_here');
+    else if (!this.state.pods.some((p) => p.active)) line = revealLine(this.callOf());
+    if (line) this.pushLog(line);
+    return line;
+  }
+
+  /** M4k: the twist said once at the start, and two groups of a scattered squad in one view if they fit. */
+  private startCall(): void {
+    const call = this.mission?.context.spec.call;
+    if (!call) return;
+    const line = callOpening(call, {
+      guestName: this.guestName(),
+      odds: this.callOf()?.trapOdds ?? null,
+      wave: this.state.wave?.turn ?? null,
+    });
+    this.pushLog(line);
+    if (this.state.actionLog.length > 0) return;
+    this.hud.toast(line, 5200);
+    if (call.twist !== 'scattered') return;
+    const squad = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    const frame = openingFrame(
+      squad.map((u) => ({
+        gx: u.pos.x + 0.5,
+        gy: u.pos.y + 0.5,
+        half: 24,
+        up: 90,
+        down: 16,
+      })),
+      this.hud.boardArea,
+      this.hudCorner(),
+      { w: this.state.grid.width, h: this.state.grid.height },
+      (level) => zoomScale(level, DPR),
+      this.rotation,
+      [2, 1],
+    );
+    if (!frame) return;
+    this.iso.setZoom(frame.level, frame.view);
+    this.refresh();
   }
 
   /**
@@ -1261,7 +1334,16 @@ export class BattleScene extends Phaser.Scene {
       this.leaveToColony();
       return;
     }
-    this.debriefPanel.show(afterActionModel(debrief, wait), w, h);
+    const model = afterActionModel(debrief, wait);
+    model.summary.unshift(
+      ...callAfterLines(mission.colony, context.missionId, {
+        outcome: result.outcome,
+        auto: false,
+        dead: result.soldiers.filter((s) => s.dead).map((s) => s.id),
+        kills: Object.fromEntries(result.soldiers.map((s) => [s.id, s.kills])),
+      }),
+    );
+    this.debriefPanel.show(model, w, h);
     this.hexAfter = debrief.hex;
   }
 
@@ -1748,6 +1830,19 @@ export class BattleScene extends Phaser.Scene {
 
   /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
   private objectiveLine(): string | null {
+    const call = this.mission?.context.spec.call;
+    const own = this.baseObjectiveLine();
+    if (!call) return own;
+    const notes = callNotes(this.state, call, this.guestName());
+    if (notes.length === 0) return own;
+    const left = knownEnemyCount(this.state);
+    const base =
+      own ??
+      t(left === null ? 'battle.objective_unknown' : 'battle.objective', { count: left ?? 0 });
+    return [base, ...notes].join('  |  ');
+  }
+
+  private baseObjectiveLine(): string | null {
     if (knownLandmarks(this.state).length > 0) return t('battle.plough.objective');
     const line = this.missionLine();
     const bonus = this.mission?.context.spec.bonusTurns;
@@ -1792,13 +1887,28 @@ export class BattleScene extends Phaser.Scene {
     const ground = this.mission
       ? groundWarSprites(state, this.mission.colony, this.mission.context.spec, this.dropIntroAt)
       : [];
+    // M4k: a call's own pieces stand with them, and take the ground war's core or the cockpit's place.
+    const call = this.mission?.context.spec.call;
+    const pieces: SiteSprite[] = call
+      ? callPieces(state, call).map((p) => ({
+          id: p.id,
+          sprite: 'cockpit',
+          pos: p.pos,
+          call: { s: p.s, spent: p.spent },
+        }))
+      : [];
     if (ground.length > 0) {
-      return ground.map((g) => ({ id: g.id, sprite: 'survivor', pos: g.pos, war: g.war }));
+      const own =
+        call?.archetype === 'listening_post' ? ground.filter((g) => g.id !== 'core') : ground;
+      return [
+        ...pieces,
+        ...own.map((g): SiteSprite => ({ id: g.id, sprite: 'survivor', pos: g.pos, war: g.war })),
+      ];
     }
-    if (state.mission?.type !== 'kindling_recovery') return [];
-    const out: SiteSprite[] = [];
+    if (state.mission?.type !== 'kindling_recovery') return pieces;
+    const out: SiteSprite[] = [...pieces];
     const wreck = state.pois?.find((p) => p.tag === 'wreck');
-    if (wreck) out.push({ id: 'cockpit', sprite: 'cockpit', pos: wreck.pos });
+    if (wreck && !call) out.push({ id: 'cockpit', sprite: 'cockpit', pos: wreck.pos });
     if (this.camp) out.push({ id: 'camp', sprite: 'camp', pos: this.camp });
     for (const sv of state.survivors ?? []) {
       if (sv.status === 'out') continue;
@@ -1820,7 +1930,10 @@ export class BattleScene extends Phaser.Scene {
     const extraction = evacZone(state);
     const intel = this.marks?.objective ?? null;
     for (const poi of state.pois ?? []) {
-      const marked = !!intel && samePos(poi.pos, intel);
+      // M4k: with no dropship the way out is known from the start: it is across the map.
+      const walk =
+        poi.id === extraction?.id && this.mission?.context.spec.call?.twist === 'no_dropship';
+      const marked = walk || (!!intel && samePos(poi.pos, intel));
       if (!marked && !isExplored(state, poi.pos.x, poi.pos.y)) continue;
       const light = poi.id === state.hardLight?.poiId && !state.hardLight.broken;
       if (light || poi === objective || poi.id === objective?.id)

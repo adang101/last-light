@@ -13,7 +13,14 @@ import { CALL_ASIDE, callMarkers } from '../../src/game/calls/markers';
 import { callCardModel, callChipModel, callListModel, callNews } from '../../src/game/calls/model';
 import { parsePairings, withCalls } from '../../src/game/colony/devCalls';
 import { walkHomeMinutes } from '../../src/shared/calls/mission';
+import { getArchetype } from '../../src/data/calls';
+import { buildMissionBattle } from '../../src/game/battle/missionBattle';
+import { callMarks, callNotes, callPieces } from '../../src/game/battle/callBattle';
+import { groundWarSprites } from '../../src/game/battle/groundWar';
 import { canPerform } from '../../src/shared/colony';
+import { applyAction } from '../../src/shared/colony/actions';
+import { simulate } from '../../src/shared/colony/sim';
+import { missionBattleSpec } from '../../src/shared/missions/battle';
 import type { Call, ColonyState } from '../../src/shared/colony/types';
 import { colony, squad, STAGE_GEAR } from '../calls/helpers';
 
@@ -229,4 +236,56 @@ describe('the dev pairings', () => {
       { archetype: 'pod_beacon', twist: 'guest' },
     ]);
   });
+});
+
+describe('the battle of a call', () => {
+  /** The battle a call's hand-played squad meets. */
+  function fight(pairing: string) {
+    let s = board(pairing);
+    const c = first(s);
+    const draft = { ...openingCallDraft(s, c.id, s.minute)!, mode: 'manual' as const };
+    const sent = applyAction(
+      s,
+      launchAction(getArchetype(c.archetype).kind, c.hex, draft),
+      s.minute,
+    );
+    if (!sent.ok) throw new Error(sent.error);
+    s = simulate(sent.state, sent.state.missions[0]!.arriveAt).state;
+    const spec = missionBattleSpec(s, s.missions[0]!.id)!;
+    return { s, spec, state: buildMissionBattle(spec, {}) };
+  }
+
+  it('picks the listening post and its hard light by id, both of them pylons', () => {
+    const { s, spec, state } = fight('listening_post:hard_light');
+    const pieces = callPieces(state, spec.call!);
+    const light = pieces.find((p) => p.s === 'hard_light')!;
+    const post = pieces.find((p) => p.s === 'listening_core')!;
+    expect(post.pos).not.toEqual(light.pos);
+    const core = groundWarSprites(state, s, spec, null).find((g) => g.id === 'core')!;
+    expect(core.pos).toEqual(post.pos);
+    expect(callNotes(state, spec.call!, null)).toContain(t('battle.call.hard_light'));
+  }, 60_000);
+
+  it('marks the guest and says to bring them home', () => {
+    const { spec, state } = fight('pod_beacon:guest');
+    expect(callMarks(state, spec.call!).get(spec.call!.guest!)).toBe('guest');
+    expect(callNotes(state, spec.call!, 'Ana').join()).toContain('Ana');
+    expect(callPieces(state, spec.call!).map((p) => p.s)).toContain('call_pod');
+  }, 60_000);
+
+  it('shows the way out with no dropship and names the second wave by its turn', () => {
+    const walk = fight('storm_salvage:no_dropship');
+    expect(callPieces(walk.state, walk.spec.call!).map((p) => p.s)).toContain('walk_out');
+    const wave = fight('supply_column:second_wave');
+    expect(callNotes(wave.state, wave.spec.call!, null)).toContain(
+      t('battle.call.wave', { turn: wave.spec.call!.wave!.turn }),
+    );
+  }, 60_000);
+
+  it('marks the courier of a hunt', () => {
+    const { spec, state } = fight('courier_hunt:scattered');
+    const marks = [...callMarks(state, spec.call!)];
+    expect(marks).toHaveLength(1);
+    expect(marks[0]![1]).toBe('courier');
+  }, 60_000);
 });

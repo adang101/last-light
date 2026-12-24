@@ -8,7 +8,8 @@ import type { MapDef } from '../../shared/battle';
 import type { ColonyState } from '../../shared/colony';
 import type { BattleSpec } from '../../shared/missions';
 import type { BoardThemeId } from '../pixel/tileAtlas';
-import type { BoardTheme, GroundWarSprite } from '../pixel/boardThemes';
+import type { BoardTheme, CallSprite, GroundWarSprite } from '../pixel/boardThemes';
+import { callTheme } from './callBattle';
 import { cinderKindOf, pixelKindFor, type PixelUnitKind } from '../pixel/atlas';
 import { crashTheme } from './crashSite';
 
@@ -16,6 +17,8 @@ import { crashTheme } from './crashSite';
 export interface GroundLook {
   drop?: boolean;
   supportId?: string | null;
+  /** A call's second wave (M4k): enemies that arrive later. */
+  wave?: readonly string[];
 }
 
 /** The pixel kind a support unit (a mission's `supportId`) is drawn as in battle. */
@@ -39,7 +42,9 @@ export function groundKinds(squadClasses: readonly string[], ground: GroundLook)
 export interface WarSprite {
   id: string;
   pos: Pos;
-  war: {
+  /** A call's piece (M4k), of the `calls` set. */
+  call?: { s: CallSprite; spent: boolean };
+  war?: {
     s: GroundWarSprite;
     /** The core destroyed, or the pen opened. */
     spent?: boolean;
@@ -51,8 +56,10 @@ export interface WarSprite {
 /** The theme option for `prepareBattleArt`: the crash site's where the map has a wreck, else the ground war's `war` set. */
 export function missionTheme(
   map: MapDef,
-  spec: Pick<BattleSpec, 'drop'>,
+  spec: Pick<BattleSpec, 'drop' | 'call'>,
 ): { theme?: { id: BoardThemeId; def: BoardTheme } } {
+  // M4k: a call has its own dressing (and the ground war's pieces come with it).
+  if (spec.call) return callTheme(map, spec.call);
   const crash = crashTheme(map);
   if (crash.theme) return crash;
   const war =
@@ -95,7 +102,8 @@ export function groundWarSprites(
   const type = state.mission?.type;
   const done = state.objectiveDone === true;
   if (type === 'sabotage') {
-    const poi = state.pois?.find((p) => p.tag === 'pylon');
+    // a hard light's pylon (M4k) is a second one: the core is never that
+    const poi = state.pois?.find((p) => p.tag === 'pylon' && p.id !== state.hardLight?.poiId);
     if (poi) {
       const m = colony?.missions.find((x) => x.id === spec.missionId);
       const feature = m

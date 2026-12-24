@@ -10,6 +10,7 @@ import { isSuccess } from '../../shared/missions/autoresolve';
 import type { Row } from '../colony/colonyText';
 import type { PanelAction } from '../colony/interaction';
 import { resultRows } from './missionSheet';
+import { callAfterLines } from '../battle/callBattle';
 import type { Tone } from './rosterText';
 import { nameOf, placeLabel } from './squadText';
 
@@ -75,6 +76,14 @@ export function afterAction(
         ),
       },
       ...resultRows(m, names, state),
+      // M4k: what the call came to, and what a false call's beacon was
+      ...(m.result.extracted
+        ? []
+        : callAfterLines(state, m.id, {
+            outcome: m.result.outcome,
+            auto: m.result.auto,
+            dead: m.result.dead,
+          }).map((text): Row => ({ kind: 'text', text }))),
       ...winRows(m),
     ],
   };

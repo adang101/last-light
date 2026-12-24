@@ -59,6 +59,7 @@ export function pixelBattleKinds(
   const kinds = new Set<PixelUnitKind>(['turret']);
   for (const c of squadClasses) kinds.add(pixelKindFor(c, 'player'));
   for (const k of groundKinds(squadClasses, ground)) kinds.add(k);
+  for (const u of ground.wave ?? []) kinds.add(pixelKindFor(u, 'enemy'));
   for (const pod of map.pods)
     for (const u of pod.units) {
       kinds.add(pixelKindFor(u.defId, 'enemy'));

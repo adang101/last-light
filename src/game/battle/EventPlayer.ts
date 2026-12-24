@@ -37,6 +37,8 @@ export interface EventPlayerHooks {
   speed(): SpeedMode;
   reduceMotion(): boolean;
   log(line: string): void;
+  /** M4k: what a pod's appearance says instead of "Contact", or null. */
+  contact?(podId: string): string | null;
   banner(text: string): void;
   /** A line over the board for a moment; absent in tests. */
   notice?(text: string): void;
@@ -436,7 +438,10 @@ export class EventPlayer {
         const shown = sprites.filter((s) => this.isSeen(s.unitId, before, after, seen));
         for (const s of shown) s.setVisible(true);
         const first = shown[0];
-        if (shown.length) this.hooks.banner(t('battle.banner.contact'));
+        // M4k: a call's second wave says so, and the first contact says what a false call was.
+        const said = this.hooks.contact?.(e.podId) ?? null;
+        if (said) this.hooks.banner(said);
+        else if (shown.length) this.hooks.banner(t('battle.banner.contact'));
         if (shown.length) {
           const prev = r.getView();
           const target = first ? { x: first.x, y: first.y - 20 } : null;
@@ -571,6 +576,10 @@ export class EventPlayer {
       }
       case 'interacted': {
         const s = this.sprite(e.unitId);
+        if (after.hardLight?.poiId === e.poiId) {
+          this.hooks.banner(t('battle.call.light_out'));
+          this.hooks.log(t('battle.call.light_out'));
+        }
         if (s) {
           void r.floatText(s.gx, s.gy, s.gz, t('battle.float.interact'), '#ffb23e');
           await this.wait(550);

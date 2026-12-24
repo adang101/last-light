@@ -28,7 +28,12 @@ import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
 import { alongOf, variantFor } from '../art3d/shared';
-import { crashSiteSprite, groundWarSprite, type CrashSiteSprite } from '../pixel/boardThemes';
+import {
+  callSprite,
+  crashSiteSprite,
+  groundWarSprite,
+  type CrashSiteSprite,
+} from '../pixel/boardThemes';
 import { podStage } from './groundWar';
 import type { WarSprite } from './groundWar';
 import { FONT_DISPLAY, PALETTE } from '../ui/theme';
@@ -49,6 +54,7 @@ import {
 import { UnitSprite } from './UnitSprite';
 import { PLOUGH_CORE, PLOUGH_LEG, coreExposed, hullHides, ploughLinks } from './ploughRig';
 import { turnBuffs } from './battleFxModel';
+import type { StatusId } from './fxArt';
 
 /** Height of each tile's top face, in levels (1 level = one full wall). */
 export function tileHeight(type: TileType): number {
@@ -108,6 +114,7 @@ export interface SiteSprite {
   pos: Pos;
   /** M4e: a sprite of the `war` set (a Sabotage core, the Rescue pen, a captive, a drop pod) drawn in place of `sprite`. */
   war?: WarSprite['war'];
+  call?: WarSprite['call'];
 }
 
 /** A point of interest drawn on the board (the scene decides which are known and in what state). */
@@ -210,6 +217,9 @@ export class IsoRenderer {
   }
 
   /** The crash site's sprites (the screens draw them on the parcel's sockets); the pixel board only. */
+  /** M4k: marks a unit carries for the whole battle (the guest, the courier). */
+  unitMarks = new Map<string, StatusId>();
+
   setSite(sprites: SiteSprite[]): void {
     this.site = sprites;
   }
@@ -234,6 +244,11 @@ export class IsoRenderer {
           frame = groundWarSprite(stage.s, this.rotation, {
             ...(w.spent ? { spent: true } : {}),
             frame: stage.frame,
+          });
+        } else if (sp.call) {
+          frame = callSprite(sp.call.s, this.rotation, {
+            spent: sp.call.spent,
+            frame: this.reduceMotion ? 0 : Math.floor(timeMs / 600),
           });
         } else frame = crashSiteSprite(sp.sprite, this.rotation);
         const tkey = provider.propKey(frame);
@@ -695,6 +710,7 @@ export class IsoRenderer {
   syncUnits(state: BattleState, visible: boolean[][]): void {
     this.addMissingSprites(state);
     const buffs = turnBuffs(state);
+    for (const [id, mark] of this.unitMarks) buffs.set(id, [mark, ...(buffs.get(id) ?? [])]);
     const exposed = coreExposed(state);
     const known = new Set(knownLandmarks(state).map((l) => l.unitId));
     for (const u of state.units) {

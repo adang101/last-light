@@ -72,6 +72,8 @@ export async function startMissionBattle(
     ground: {
       drop: spec.drop === true || (spec.cinders?.length ?? 0) > 0,
       supportId: spec.supportId,
+      // M4k: a second wave is not on the map yet: its looks are fetched with the rest
+      ...(spec.call?.wave ? { wave: spec.call.wave.units } : {}),
     },
     ...missionTheme(map, spec),
     onProgress: (f) => label.setText(t('ui.battle.preparing_pct', { pct: Math.round(f * 100) })),
