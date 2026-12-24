@@ -6,7 +6,13 @@
  * (intel, route arms, target), model. A Wall's model is edge-aware (`wallLayers`): segments on the edges where its
  * settlement's land ends, round its watch post.
  */
-import type { ColonyState, EdenHex, ImprovementId, MissionKind } from '../../shared/colony/types';
+import type {
+  ColonyState,
+  ConvoyRoute,
+  EdenHex,
+  ImprovementId,
+  MissionKind,
+} from '../../shared/colony/types';
 import { AEGIS_ZONE_RADIUS, RESTORE_MINUTES } from '../../data/eden/balance';
 import { hasRoad } from '../../shared/eden/roads';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
@@ -15,6 +21,7 @@ import { aegisZoneKeys } from '../../shared/eden/rules';
 import { hasNode } from '../../shared/research/effects';
 import {
   AEGIS_INK,
+  CONVOY_ROUTE_ART,
   HEX_DIRS,
   LOOK_VARIANTS,
   edenKeys,
@@ -73,6 +80,13 @@ export interface MapInput {
   lanes?: ReadonlyMap<string, RouteMark>;
   /** Act I's story sites still to fight (M3e), by hex key: drawn as a model where the hex has none of its own. */
   story?: ReadonlyMap<string, StorySite>;
+  /**
+   * Act II's story models (M4g) by hex key, a contract key each: the probe wreck once the story has been at it (it
+   * replaces the feature's model), Takeda's camp and the Plough.
+   */
+  actTwo?: ReadonlyMap<string, string>;
+  /** The Long Convoy's lanes (M4g) by hex key: the arms of each route option, or of the road the column took. */
+  convoy?: ReadonlyMap<string, ConvoyLanes>;
   /** Hex keys that yield Precursor salvage (M4a): the salvage-site decal, drawn with the zone edges. */
   salvage?: ReadonlySet<string>;
   /** Ash hexes the player may restore now (M4f): the survey-stake decal. */
@@ -83,6 +97,9 @@ export interface MapInput {
    */
   kindlings?: { wrecks: ReadonlyMap<string, number>; fixes: ReadonlySet<string> };
 }
+
+/** The convoy's lanes over a hex: edge directions by route. */
+export type ConvoyLanes = Readonly<Partial<Record<ConvoyRoute, readonly number[]>>>;
 
 /** The squad's route over a hex: arms towards the previous and next hex. `back` is the way home (paler). */
 export interface RouteMark {
@@ -264,6 +281,9 @@ export function planMap(input: MapInput): HexPlan[] {
         const tint = route.back ? MISSION_TINT.routeBack : MISSION_TINT.route;
         for (const d of route.arms) add(edenKeys.route(d), 1, false, tint);
       }
+      const lanes = input.convoy?.get(key);
+      for (const r of CONVOY_ROUTE_ART)
+        for (const d of lanes?.[r] ?? []) add(edenKeys.convoyRoute(r, d));
       const lane = input.lanes?.get(key);
       if (lane) for (const d of lane.arms) add(edenKeys.route(d), 1, false, AEGIS_INK.strike);
       const target = input.targets?.get(key);
@@ -277,7 +297,9 @@ export function planMap(input: MapInput): HexPlan[] {
       }
       const wreck = input.kindlings?.wrecks.get(key);
       const wreckLayer = wreck === undefined ? null : edenKeys.kindlingWreck(wreck, 0);
+      const actTwo = input.actTwo?.get(key);
       if (model === edenKeys.improvement('wall')) for (const k of wallLayers(open)) add(k);
+      else if (actTwo && (model === null || h.feature === 'probe')) add(actTwo);
       else if (model) add(model);
       else {
         const story = input.story?.get(key);

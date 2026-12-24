@@ -461,6 +461,25 @@ export const REGION_ICONS = [
   'room.precursor_vault',
   'reactivation',
   'carry',
+  // Act II's story (M4g): src/game/pixel/icons/actTwoIcons.ts
+  'convoy',
+  'convoy.moving',
+  'convoy.halted',
+  'convoy.ambush',
+  'convoy.arrived',
+  'route.river',
+  'route.highway',
+  'wreck.strip',
+  'wreck.bury',
+  'wreck.skiff',
+  'trust',
+  'trust.up',
+  'trust.down',
+  'plough',
+  'boarding',
+  'drop',
+  'sweep',
+  'survey',
 ] as const;
 export type RegionIcon = (typeof REGION_ICONS)[number];
 

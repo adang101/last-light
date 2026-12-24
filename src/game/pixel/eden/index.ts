@@ -10,7 +10,7 @@ import { AF } from './inks';
 import { pieceArt } from './pieces';
 
 /** Bump when any war-table art changes (the prebuilt sheet is checked against it). */
-export const PIXEL_EDEN_VERSION = 2;
+export const PIXEL_EDEN_VERSION = 3;
 
 /** The art-px size of a contract frame. */
 export const artFrame = (f: EdenFrameName): { w: number; h: number } => AF[f];

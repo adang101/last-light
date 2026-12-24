@@ -8,9 +8,12 @@ import type {
   TerrainId,
 } from '../../../shared/colony/types';
 import type {
+  ActTwoSite,
   AlertTierGlyph,
+  ConvoyLook,
   InterceptOutcome,
   PodMark,
+  ProbeState,
   SettlementTier,
   StorySite,
   TerrainLook,
@@ -61,6 +64,7 @@ import { lookTile } from './regionTerrain';
 import { broadRiverArm, restorableDecal, restoringDecal, roadLoop, uplinkSilent } from './regions';
 import { kindlingBeaconFix, kindlingWreckMarker } from '../ember/kindling';
 import { field, pulse, quiet, quietEdge, reconCraft, sweep } from './signal';
+import { actTwoSite, convoyLane, convoyModel, probeState } from './actTwo';
 import { cinderDrop, foundryRuin, orbitalStrike } from './ground';
 import {
   alertTierIcon,
@@ -173,6 +177,14 @@ export function pieceArt(key: string): PixelBuffer | null {
       if (a === 'drop') return cinderDrop(Number(b) || 0);
       if (a === 'foundry_ruin') return foundryRuin();
       return null;
+    case 'act2': {
+      const [c, d] = key.split('.').slice(4);
+      if (a === 'site') return actTwoSite(b as ActTwoSite);
+      if (a === 'probe') return probeState(b as ProbeState);
+      if (a === 'convoy') return convoyModel(b as ConvoyLook, Number(c) || 0, d === 'w');
+      if (a === 'route') return convoyLane(b === 'river' ? 'river' : 'highway', Number(c) || 0);
+      return null;
+    }
     case 'backdrop':
       return tableBackdrop();
     default:

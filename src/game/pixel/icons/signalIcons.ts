@@ -7,6 +7,7 @@
  */
 import type { PixelBuffer } from '../buffer';
 import { ACCENT, ALERT, AMBER, BILE, GREEN, PEARL, TEAL, type Ramp } from '../palette';
+import { CRAWLER } from './actTwoIcons';
 import { Sketch, ink, type Rows } from './ink';
 import { SYM, WEAPON } from './parts';
 
@@ -63,16 +64,8 @@ const SOURCES: Readonly<Record<string, IconDef>> = {
       '...ssss.......',
     ],
   },
-  // the Long Convoy on the move: a placeholder (the shuttle's burn) until its own icon is drawn
-  convoy: {
-    ramp: AMBER,
-    rows: [
-      '..ssss..ssss..', //
-      '..ssss..ssss..',
-      'ssssssssssssss',
-      '.zz..zz..zz...',
-    ],
-  },
+  // the Long Convoy on the move: a crawler under its tarp
+  convoy: { ramp: AMBER, rows: CRAWLER },
   // a Reactor cell: a glass column with banded glow in a steel cage
   reactor: {
     ramp: AMBER,

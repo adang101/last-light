@@ -73,6 +73,15 @@ function contractKeys(): string[] {
   for (const id of ['escape_pod', 'lander_wreck', 'sentinel_line'] as const)
     keys.push(edenKeys.storySite(id));
   keys.push(edenKeys.storyBeacon);
+  // M4g: Act II's sites, the probe wreck's states, the Long Convoy and its two routes.
+  for (const id of ['survey_team', 'plough', 'plough_down'] as const)
+    keys.push(edenKeys.actTwoSite(id));
+  for (const p of ['skiff', 'stripped', 'buried'] as const) keys.push(edenKeys.probe(p));
+  for (const l of ['ready', 'halted', 'ambushed', 'arrived'] as const)
+    keys.push(edenKeys.convoy(l));
+  for (const f of [0, 1]) for (const w of [false, true]) keys.push(edenKeys.convoy('moving', f, w));
+  for (const r of ['river', 'highway'] as const)
+    for (let d = 0; d < HEX_DIRECTIONS.length; d++) keys.push(edenKeys.convoyRoute(r, d));
   // M4a: Precursor salvage on Dig Sites and vault hexes.
   keys.push(edenKeys.salvageSite, edenKeys.salvagePickup);
   // M4j: the Kindlings' wreck markers (sixteen numbers, two pulse frames) and the beacon fix.

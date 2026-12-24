@@ -252,6 +252,18 @@ export const AEGIS_INK = {
  */
 export const STORY_SITES = ['escape_pod', 'lander_wreck', 'sentinel_line'] as const;
 export type StorySite = (typeof STORY_SITES)[number];
+/** Act II's own story sites on the table (M4g); its other sites are features that stand there already. */
+export const ACT_TWO_SITE_ART = ['survey_team', 'plough', 'plough_down'] as const;
+export type ActTwoSite = (typeof ACT_TWO_SITE_ART)[number];
+/** What the story has done to the probe wreck (chapter 6); before that it is `feature('probe')`. */
+export const PROBE_STATES = ['skiff', 'stripped', 'buried'] as const;
+export type ProbeState = (typeof PROBE_STATES)[number];
+/** The Long Convoy: waiting at the base, rolling, stopped, under fire, unloaded. */
+export const CONVOY_LOOKS = ['ready', 'moving', 'halted', 'ambushed', 'arrived'] as const;
+export type ConvoyLook = (typeof CONVOY_LOOKS)[number];
+/** Frames of the rolling column (~320 ms each; reduced motion keeps frame 0). */
+export const CONVOY_FRAMES = 2;
+export const CONVOY_ROUTE_ART = ['river', 'highway'] as const;
 /** The Kindling wing (M4j): sixteen numbered wrecks, K-01 to K-16 (src/data/kindlings). */
 export const KINDLING_WRECKS = 16;
 /** Wreck marker pulse frames: alternate them (~500 ms) for the beacon's pulse; reduced motion keeps frame 0. */
@@ -516,6 +528,24 @@ export const edenKeys = {
    * place of `feature('foundry')` once the Foundry falls.
    */
   foundryRuin: 'eden.ground.foundry_ruin',
+  /**
+   * MODEL (M4g). An Act II story site: Takeda's `survey_team` in the glass, the `plough` standing in its furrows, or
+   * `plough_down` once it has fallen. Draw it like an Act I site (`storySite`).
+   */
+  actTwoSite: (id: ActTwoSite) => `eden.act2.site.${id}`,
+  /** MODEL (M4g). The probe wreck once the story has been at it, in place of `feature('probe')`. */
+  probe: (state: ProbeState) => `eden.act2.probe.${state}`,
+  /**
+   * MODEL (M4g). The Long Convoy, on the marker layer over its hex; `west` turns the column round. Only `moving` has
+   * more than one frame (0..CONVOY_FRAMES-1); the other looks take frame 0 and face east. Do not tint.
+   */
+  convoy: (look: ConvoyLook, frame = 0, west = false) =>
+    `eden.act2.convoy.${look}.${frame}.${west ? 'w' : 'e'}`,
+  /**
+   * DECAL (M4g). A route option's lane from the hex centre to edge `dir`: `river` (blue beads) and `highway` (amber
+   * dashes) keep to their own side of the way, so both can cross one hex. Draw with the routes; do not tint.
+   */
+  convoyRoute: (route: 'river' | 'highway', dir: number) => `eden.act2.route.${route}.${dir}`,
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
@@ -629,6 +659,17 @@ export function edenTextures(): EdenTexture[] {
   add(edenKeys.restorable, 'decal');
   for (let i = 0; i < RESTORE_STAGES; i++) add(edenKeys.restoring(i), 'decal');
   add(edenKeys.shuttleSecond, 'shuttle');
+  // Act II's story (M4g).
+  for (const id of ACT_TWO_SITE_ART) add(edenKeys.actTwoSite(id), 'model');
+  for (const p of PROBE_STATES) add(edenKeys.probe(p), 'model');
+  for (const l of CONVOY_LOOKS) {
+    if (l !== 'moving') add(edenKeys.convoy(l), 'model');
+    else
+      for (let f = 0; f < CONVOY_FRAMES; f++)
+        for (const west of [false, true]) add(edenKeys.convoy(l, f, west), 'model');
+  }
+  for (const r of CONVOY_ROUTE_ART)
+    for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.convoyRoute(r, d), 'decal');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }

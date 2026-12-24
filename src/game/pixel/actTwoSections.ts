@@ -4,7 +4,17 @@
  */
 import { PIXEL_UNITS, bakeFrame, unitShadow, type PixelUnitKind, type UnitPose } from './atlas';
 import { PixelBuffer } from './buffer';
+import {
+  ACT_TWO_SITE_ART,
+  CONVOY_LOOKS,
+  CONVOY_ROUTE_ART,
+  PROBE_STATES,
+  edenKeys,
+} from '../eden/art';
+import { pieceArt } from './eden/pieces';
 import type { LabSection } from './groundwarSections';
+import { ACT_TWO_DEFS } from './icons/actTwoIcons';
+import { regionIcon } from './icons/regionIcons';
 import { GRASS } from './palette';
 import { ploughFacing } from './plough';
 
@@ -160,7 +170,67 @@ function plough(): LabSection[] {
   ];
 }
 
-const ALL: Record<string, () => LabSection[]> = { plough };
+/** A war-table piece on its hex. */
+function onHex(tile: string, keys: readonly string[]): PixelBuffer {
+  const b = new PixelBuffer(68, 84);
+  const base = pieceArt(tile);
+  if (base) b.blit(base, 2, 2);
+  for (const k of keys) {
+    const p = pieceArt(k);
+    // tile, model and decal frames share the hex centre: (32, 52), (32, 44) and (32, 28)
+    if (p) b.blit(p, 2, 2 + 52 - (p.h === 64 ? 44 : 28));
+  }
+  return b;
+}
+
+function table(): LabSection[] {
+  const farm = edenKeys.look('farmland', 1);
+  const fused = edenKeys.lookSite('fused');
+  const lanes = (dirs: readonly number[]): string[] =>
+    CONVOY_ROUTE_ART.flatMap((r) => dirs.map((d) => edenKeys.convoyRoute(r, d)));
+  const item = (name: string, tile: string, ...keys: string[]) => ({
+    name,
+    buf: onHex(tile, keys),
+    k: 3,
+  });
+  return [
+    {
+      sec: 'The probe wreck and the story sites',
+      items: [
+        item('probe', fused, edenKeys.feature('probe')),
+        ...PROBE_STATES.map((p) => item(p, fused, edenKeys.probe(p))),
+        ...ACT_TWO_SITE_ART.map((id) =>
+          item(
+            id,
+            id === 'survey_team' ? fused : edenKeys.lookSite('farmland'),
+            edenKeys.actTwoSite(id),
+          ),
+        ),
+      ],
+    },
+    {
+      sec: 'The Long Convoy',
+      items: [
+        ...CONVOY_LOOKS.map((l) => item(l, farm, edenKeys.convoy(l))),
+        item('moving west', farm, edenKeys.convoy('moving', 1, true)),
+        item('routes', farm, ...lanes([0, 3])),
+        item('routes, a bend', farm, ...lanes([2, 5])),
+      ],
+    },
+  ];
+}
+
+const icons = (): LabSection[] => [
+  {
+    sec: 'Act II story icons',
+    items: Object.keys(ACT_TWO_DEFS).flatMap((id) => [
+      { name: id, buf: regionIcon(id), k: 4 },
+      { name: '', buf: regionIcon(id) },
+    ]),
+  },
+];
+
+const ALL: Record<string, () => LabSection[]> = { plough, table, icons };
 
 export function actTwoSections(only?: string | null): LabSection[] {
   return Object.entries(ALL).flatMap(([name, make]) => (!only || only === name ? make() : []));

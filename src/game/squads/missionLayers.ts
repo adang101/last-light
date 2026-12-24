@@ -67,6 +67,8 @@ export type MarkerKind =
   | 'beacon'
   /** An Act I story site's own beacon (M3e): a warm pulse over the next story mission. */
   | 'story'
+  /** The Long Convoy's column (M4g); a tap selects the hex it is on. */
+  | 'convoy'
   /** The Aegis strike (M3d): the warning ring, the inbound pods, the landed force and the launch flare. */
   | 'warn'
   | 'pods'
@@ -191,6 +193,7 @@ export function markerAt(
     warn: 0,
     force: 1,
     squad: 1,
+    convoy: 1,
     pods: 2,
     launch: 2,
     dropship: 2,

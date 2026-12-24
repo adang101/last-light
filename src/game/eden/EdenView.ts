@@ -115,6 +115,7 @@ import {
   storyMarkers,
   storySiteModels,
 } from '../squads/missionLayers';
+import { actTwoModels, convoyLanes, convoyMarkers } from '../squads/convoyLayers';
 import type { MarkerSprite } from '../squads/missionLayers';
 import { missionSheetModel } from '../squads/missionSheet';
 import { MAX_SQUAD } from '../../data/missions/balance';
@@ -436,6 +437,8 @@ export class EdenView {
       targets: overlays.targets,
       lanes: strikeLanes(s),
       story: storySiteModels(s),
+      actTwo: actTwoModels(s),
+      convoy: convoyLanes(s),
       restorable: restorableHexes(s),
       kindlings: kindlingMarks(s),
       salvage: salvageSites(
@@ -1778,6 +1781,7 @@ export class EdenView {
     const minute = this.host.nowMs() / 60_000;
     this.markers = [
       ...storyMarkers(this.host.state),
+      ...convoyMarkers(this.host.state, time, still),
       ...(this.host.state.missions.length ? missionMarkers(this.host.state, minute) : []),
       ...(this.host.state.aegis.attacks.length ? strikeMarkers(this.host.state, minute) : []),
     ];
@@ -1790,11 +1794,11 @@ export class EdenView {
         this.markerImgs.set(m.id, img);
         (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'story'
           ? this.beaconLayer
-          : m.kind === 'squad' || m.kind === 'force'
+          : m.kind === 'squad' || m.kind === 'force' || m.kind === 'convoy'
             ? this.squadLayer
             : this.shipLayer
         ).add(img);
-      }
+      } else if (m.kind === 'convoy' && img.texture.key !== m.key) img.setTexture(m.key);
       const bob =
         (m.kind === 'dropship' || m.kind === 'pods') && !still
           ? Math.sin((time / BOB_MS) * Math.PI * 2) * 2
