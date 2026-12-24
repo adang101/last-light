@@ -145,6 +145,8 @@ export class TitleScene extends Phaser.Scene {
       onClick: () => this.scene.start('Colony', { slot: getLastSlot() ?? 0, beginActTwo: true }),
     });
     this.actTwoButton.setVisible(cachedCanBeginActTwo(getLastSlot() ?? 0));
+    // one story door at a time (a short screen has room for no more): the replay stays in Wren's panel
+    if (this.actTwoButton.visible) this.endingButton.setVisible(false);
     this.motionButton = new Button(this, 0, 0, {
       labelKey: getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off',
       fontSize: 15,
@@ -332,8 +334,8 @@ export class TitleScene extends Phaser.Scene {
     const lastY = hasContinue ? skirmishY + 58 : skirmishY;
     const endY = this.endingButton.visible ? lastY + 52 : lastY;
     this.endingButton.setPosition(cx, endY);
-    // Act II waits for a finished Act I colony: its door sits under the replay
-    const actY = this.actTwoButton.visible ? endY + 54 : endY;
+    // Act II waits for a finished Act I colony: its door stands where the replay would
+    const actY = this.actTwoButton.visible ? lastY + 54 : endY;
     this.actTwoButton.setPosition(cx, actY);
     this.status.setPosition(cx, actY + 40);
     this.motionButton.setPosition(cx, actY + 68);
