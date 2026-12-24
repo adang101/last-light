@@ -13,7 +13,7 @@ import {
 } from '../../data/signal/balance';
 import type { ColonyEvent, ColonyState } from '../colony/types';
 import { hasNode } from '../research/effects';
-import { signatureOf } from './signature';
+import { signatureMemo } from './signature';
 import { detectionCap, ensureSignal, signalOn } from './state';
 import { sweepSlot, sweepsAt } from './sweeps';
 
@@ -65,6 +65,6 @@ export function stepSignal(s: ColonyState, now: number, events: ColonyEvent[]): 
   }
 
   // Detection follows Signature.
-  const rate = detectionRatePerHour(signatureOf(s), noiseFloorOf(s), inGrace(g, now));
+  const rate = detectionRatePerHour(signatureMemo(s), noiseFloorOf(s), inGrace(g, now));
   g.detection = Math.max(0, Math.min(detectionCap(s), g.detection + rate / HOUR));
 }

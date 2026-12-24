@@ -16,11 +16,11 @@ import { addSpike } from '../../src/shared/signal/spikes';
 import { sweepSlot } from '../../src/shared/signal/sweeps';
 import { activateVigil } from '../../src/shared/vault';
 import { priorityPull } from '../../src/shared/signal/priorities';
-import { signatureOf } from '../../src/shared/signal/signature';
+import { signatureMemo, signatureOf } from '../../src/shared/signal/signature';
 import { signalOn } from '../../src/shared/signal/state';
 import { signalMeter } from '../../src/shared/signal/view';
 import { colonist } from '../colony/helpers';
-import { DAY, act2, crewCore, dampened, loud, must, room } from './helpers';
+import { DAY, act2, crewCore, dampened, locate, loud, must, room } from './helpers';
 
 /** The Signal's own part of a state, to compare two ways of reaching the same minute. */
 const signalOf = (s: ColonyState) => ({
@@ -233,6 +233,45 @@ describe('the Signature stays a plain function of the state', () => {
     shuffled.rooms.reverse();
     shuffled.colonists.reverse();
     expect(signatureOf(shuffled)).toBe(v);
+  }, 60_000);
+
+  it('is cached by the step only while nothing it reads has changed: the cached value is always the fresh one', () => {
+    const s = dampened(act2(5), 2);
+    const comms = room(s, 'comms_array', 1);
+    const core = s.rooms.find((r) => r.type === 'dampener_core')!;
+    const changes: ((st: ColonyState) => void)[] = [
+      () => undefined,
+      (st) => room(st, 'reactor', 2),
+      (st) => void (st.rooms.find((r) => r.id === comms.id)!.tightBeam = true),
+      (st) => delete st.rooms.find((r) => r.id === comms.id)!.tightBeam,
+      (st) =>
+        void st.colonists.filter((c) => c.roomId === core.id).forEach((c) => (c.roomId = null)),
+      (st) => void (st.rooms.find((r) => r.id === core.id)!.down = true),
+      (st) => delete st.rooms.find((r) => r.id === core.id)!.down,
+      (st) => void (st.eden.hexes.find((h) => !h.improvement && !h.feature)!.improvement = 'mine'),
+      (st) =>
+        void (st.eden.hexes.find((h) => h.improvement === 'mine')!.improvement = 'dampener_pylon'),
+      (st) => locate(st, 4, '-2,2'),
+      (st) => void (st.kindlings.wing[3]!.quiet = true),
+      (st) => void st.research.done.push('emission_discipline'),
+      (st) => void st.research.done.push('dampener_pylons_ii'),
+      (st) => void (st.signal!.runUntil = st.minute + 30),
+      (st) =>
+        void st.colonists
+          .slice(0, 12)
+          .forEach((c) => (c.settlementId = st.eden.settlements[0]!.id)),
+      (st) => void st.eden.settlements[0]!.held.push('3,-3'),
+    ];
+    let st = s;
+    for (const change of changes) {
+      change(st);
+      expect(signatureMemo(st)).toBe(signatureOf(st));
+      st = simulate(st, st.minute + 61).state;
+      expect(signatureMemo(st)).toBe(signatureOf(st));
+    }
+    // the same object read again with nothing changed is the same number, and a clone is read afresh
+    expect(signatureMemo(st)).toBe(signatureMemo(st));
+    expect(signatureMemo(structuredClone(st))).toBe(signatureOf(st));
   }, 60_000);
 
   it('is recomputed on every change: each build, raze and dampener moves it at once', () => {

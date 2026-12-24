@@ -236,3 +236,53 @@ export function signatureBreakdown(s: Input): SignatureBreakdown {
 
 /** Signature now: 0 in Act I. */
 export const signatureOf = (s: Input): number => signatureBreakdown(s).total;
+
+// ---- the step's memo ---------------------------------------------------------------------------------------------------
+
+/**
+ * Everything `signatureBreakdown` reads, as a flat list of primitives: two states with the same list have the same
+ * Signature. The Core is read as the points it takes off now (its crew and its minute-dependent injuries are folded into
+ * that one number), the shuttle as "is a run still loud".
+ */
+function inputsOf(s: Input, out: (string | number | boolean | null)[]): void {
+  out.length = 0;
+  out.push(
+    s.aegis.act ?? 1,
+    hasNode(s, 'emission_discipline'),
+    hasNode(s, 'dampener_pylons_ii'),
+    s.signal !== undefined && s.signal.runUntil > s.minute,
+  );
+  for (const r of s.rooms) {
+    if (r.type === 'reactor') out.push(r.cells, standing(r));
+    else if (r.type === 'comms_array')
+      out.push(r.cells, standing(r), r.powered === true, r.tightBeam === true);
+    else if (r.type === 'dampener_core') out.push(r.id, coreDampening(s, r));
+  }
+  out.push(s.eden.settlements.length);
+  for (const st of s.eden.settlements) {
+    let pop = 0;
+    for (const c of s.colonists) if (c.settlementId === st.id) pop++;
+    out.push(st.id, st.q, st.r, pop, st.held.length, ...st.held);
+  }
+  out.push(s.eden.hexes.length);
+  for (const h of s.eden.hexes) out.push(h.improvement ?? null, h.feature ?? null);
+  for (const k of s.kindlings.wing) out.push(k.status, k.hex, k.quiet === true);
+}
+
+const memo = new WeakMap<object, { key: (string | number | boolean | null)[]; total: number }>();
+
+/**
+ * Signature now, for the step that asks every minute: the same answer as `signatureOf`, worked out again only when one of
+ * its inputs changed. The cache is exact (it compares the inputs themselves, not a hash of them) and lives beside the
+ * working state, never in it, so one long jump and any split still agree.
+ */
+export function signatureMemo(s: Input): number {
+  const have = memo.get(s);
+  const key: (string | number | boolean | null)[] = have ? have.key : [];
+  const next: (string | number | boolean | null)[] = [];
+  inputsOf(s, next);
+  if (have && next.length === key.length && next.every((v, i) => v === key[i])) return have.total;
+  const total = signatureOf(s);
+  memo.set(s, { key: next, total });
+  return total;
+}
