@@ -318,3 +318,23 @@ describe('no rerolls', () => {
     expect(again.missions[0]!.battleSeed).toBe(out.missions[0]!.battleSeed);
   });
 });
+
+describe('leads', () => {
+  it('name one of the kinds met least', () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = colony('done');
+      s.seed = seed;
+      s.calls = newCalls();
+      // Every kind met once but two.
+      for (const a of ARCHETYPES) s.calls.seen[a.id] = 1;
+      delete s.calls.seen.supply_column;
+      delete s.calls.seen.courier_hunt;
+      const call = openCall(s, s.minute, { archetype: 'quiet_ground' })!;
+      if (call.archetype !== 'quiet_ground') continue;
+      checked++;
+      expect(['supply_column', 'courier_hunt']).toContain(call.lead);
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+});

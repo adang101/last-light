@@ -469,6 +469,18 @@ describe('chains', () => {
   }, 60_000);
 });
 
+describe('the end of a chain', () => {
+  it('the third call leaves no lead, not even quiet ground', () => {
+    const { s } = withCall('done', 'quiet_ground', 'borrowed_ground');
+    for (let chain = 1; chain <= CALL_CHAIN_MAX; chain++) {
+      s.calls = newCalls();
+      const call = openCall(s, s.minute, { archetype: 'quiet_ground', chain })!;
+      expect(call.archetype).toBe('quiet_ground');
+      expect(call.lead !== undefined, `link ${chain}`).toBe(chain < CALL_CHAIN_MAX);
+    }
+  });
+});
+
 describe('a guest', () => {
   it('goes with the squad, is off the ship’s work meanwhile, and comes home', () => {
     const { s, call } = withCall('act2', 'supply_column', 'guest');
@@ -547,6 +559,7 @@ describe('what a screen is told', () => {
     const views = [true, false].map((trap) => {
       const x = cloneState(s);
       x.calls!.open[0]!.trap = trap;
+      x.intel[call.hex] = x.minute; // full intel: every pod the card knows of is listed
       const ids = squad(x, STAGE_GEAR.act2);
       return { cards: callCards(x), brief: callBriefing(x, call.id, ids) };
     });
