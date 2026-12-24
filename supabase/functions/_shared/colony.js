@@ -2095,6 +2095,12 @@ function mapSurvivors(k) {
   if (!k || k.fate !== "survived" || k.survivors <= 0) return 0;
   return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(k.survivors / CREW_PER_MAP_SURVIVOR)));
 }
+function takenSurvivorsAt(wing, hex2) {
+  const held = wing.filter((k) => k.status === "taken" && k.site === hex2);
+  if (held.length === 0) return 0;
+  const crew = held.reduce((n, k) => n + k.survivors, 0);
+  return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(crew / CREW_PER_MAP_SURVIVOR)));
+}
 
 // src/shared/kindlings/generate.ts
 function placesOf(rng) {
@@ -11455,12 +11461,13 @@ function missionBattleSpec(state, missionId) {
   if (!m || m.status !== "awaiting_battle") return null;
   const h = hexAt(edenIndex(state.eden), m.hex);
   const biome = biomeOf(h);
+  const captives = m.kind === "sabotage" || m.kind === "assault" ? takenSurvivorsAt(state.kindlings.wing, m.hex) : 0;
   return {
     missionId: m.id,
     kind: m.kind,
     battleSeed: m.battleSeed,
     biome,
-    missionType: BATTLE_MISSION[m.kind],
+    missionType: m.kind === "assault" && captives > 0 ? "rescue" : BATTLE_MISSION[m.kind],
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: garrisonOf(state, m.kind, m.hex),
     alertTier: alertTier(state),
@@ -11474,6 +11481,7 @@ function missionBattleSpec(state, missionId) {
     supportId: m.supportId,
     bonuses: battleBonuses(state, m.soldierIds),
     ...m.kind === "recovery" ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : void 0) } : {},
+    ...captives > 0 ? { survivors: captives } : {},
     ...m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {},
     ...m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {},
     ...m.drop ? { drop: true } : {}
@@ -11864,7 +11872,8 @@ function defenseBattleSpec(state, attackId) {
     alertTier: a2.tier,
     bonuses: battleBonuses(state, a2.soldierIds),
     turrets: h?.improvement === "turret_nest" && crewed.has(a2.hex) ? 1 : 0,
-    walls: h?.improvement === "wall" ? 1 : 0
+    walls: h?.improvement === "wall" ? 1 : 0,
+    ...a2.dropIds && a2.dropIds.length > 0 ? { cinders: [...a2.dropIds] } : {}
   };
 }
 function defenseOdds(state, a2) {

@@ -62,6 +62,15 @@ import { strikeLines } from '../aegis/strikeText';
 import type { StrikeActionId } from '../aegis/strikeText';
 import { StrikeUi } from '../aegis/StrikeUi';
 import { MissionUi } from '../squads/MissionUi';
+import { GroundRoomFxLayer } from '../ground/GroundRoomFx';
+import { groundWarOn } from '../../shared/ground/effects';
+import {
+  eventCardActions,
+  eventCardRows,
+  nextTimersMode,
+  razedFoundry,
+  timersMode,
+} from '../ground/groundModel';
 import { afterAction } from '../squads/afterAction';
 import type { ResolvedEvent } from '../squads/afterAction';
 import { missionStripLine } from '../squads/missionSheet';
@@ -462,6 +471,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private labFx = new Map<string, Phaser.GameObjects.Image>();
   /** The Signal's working frames over a Dampener Core and a Comms Array (M4d), by room id. */
   private signalFx = new Map<string, { img: Phaser.GameObjects.Image; fx: SignalRoomFx }>();
+  private groundFx!: GroundRoomFxLayer;
   private missionUi!: MissionUi;
   private strikeUi!: StrikeUi;
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
@@ -921,6 +931,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.cellKeys = [];
     this.labFx.clear(); // its images die with the display list
     this.signalFx.clear();
+    this.groundFx?.reset();
     // the war table dies with the scene's display list: drop it (a loadEden still awaiting finds `run` moved on)
     this.eden = undefined;
     this.edenLoading = false;
@@ -991,6 +1002,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layerBg = this.add.container(0, 0);
     this.layerWin = this.add.container(0, 0);
     this.layerRooms = this.add.container(0, 0);
+    this.groundFx = new GroundRoomFxLayer(this, () => this.layerRooms);
     this.layerFore = this.add.container(0, 0);
     this.layerAmbient = this.add.container(0, 0);
     this.layerActors = this.add.container(0, 0);
@@ -1362,6 +1374,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const key = colonyKeys.labActive(room.cells, frame);
       if (img.texture.key !== key && this.textures.exists(key)) img.setTexture(key);
     }
+  }
+
+  /** The colony minute the ground war's rooms are drawn at. */
+  private groundNow(): number {
+    return Math.max(this.state.minute, this.clock.nowMinute());
   }
 
   /** The key of a Signal room's working frame. */
@@ -1764,7 +1781,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       // an auto-resolved mission has its own toast: its line would only say the same again
       const last = preferSoldier(result.events, newsFor(lastNews(result.events), result.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
-      this.onResearchEvents(result.events);
+      this.onResearchEvents(result.events, before);
+      this.groundFx?.onEvents(result.events, this.state, this.groundNow(), this.time.now);
       this.onMissionEvents(result.events, before);
       this.onAegisEvents(result.events, before);
       this.onStoryEvents(result.events);
@@ -1798,7 +1816,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     else {
       const last = preferSoldier(res.events, newsFor(lastNews(res.events), res.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
-      this.onResearchEvents(res.events);
+      this.onResearchEvents(res.events, before);
     }
     this.sync(false);
     this.onMissionEvents(res.events, before);
@@ -1977,6 +1995,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       frame: () => this.edenHost().frame(),
       openMission: (id) => this.openMission(id),
       fight: (id) => void this.fightMission(id),
+      openEvent: (id) => this.openMissionEvent(id),
       avoid: () => this.sheetSpace(),
       closeOthers: () => this.closeOtherSheets(),
       openAlert: () => this.openAlert(),
@@ -1985,6 +2004,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       respond: (id, response) => this.respondStrike(id, response),
       fight: (id) => void this.fightMission(id),
       show: (hex) => this.showHex(hex),
+      dropDefend: (id) => this.openDropDefense(id),
       expand: () => this.closeOtherSheets(),
       changed: () => this.layoutBars(),
     });
@@ -2012,6 +2032,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const stripChanged = this.refreshMissionStrip();
     this.syncLabFx();
     this.syncSignalFx();
+    this.groundFx?.sync(this.state, this.groundNow());
     if (this.tab === 'map' || this.tab === 'squads' || this.tab === 'research') {
       if (this.tab === 'map') this.eden?.refresh();
       else if (this.tab === 'research') this.research.refresh();
@@ -2223,6 +2244,24 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.selectPendingHex();
   }
 
+  /** Go to the Map tab with the drop sheet of a counterattack's warning open (M4e). */
+  openDropDefense(attackId: string): void {
+    if (!this.ready) return;
+    this.mapDropPending = attackId;
+    this.setTab('map');
+    this.selectPendingDrop();
+  }
+
+  private mapDropPending: string | null = null;
+
+  private selectPendingDrop(): void {
+    if (!this.mapDropPending || !this.eden || this.tab !== 'map') return;
+    const id = this.mapDropPending;
+    this.mapDropPending = null;
+    this.eden.openDropDefense(id);
+    this.layoutBars();
+  }
+
   /** Go to a Located wreck on the Map tab with its recovery briefing open. */
   launchRecovery(hex: string): void {
     if (!this.ready) return;
@@ -2238,6 +2277,47 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const hex = this.mapBriefPending;
     this.mapBriefPending = null;
     if (!this.eden.openBriefing(hex, 'recovery')) this.eden.select(hex);
+    this.layoutBars();
+  }
+
+  /**
+   * A mid-mission decision (M4e): the card of what the squad met, its countdown and each choice with what it does,
+   * with Take Command (the hand-played battle at once). Live like the Alert sheet: it counts down while open and
+   * closes itself when the decision is settled.
+   */
+  openMissionEvent(missionId: string): void {
+    if (!this.ready) return;
+    const mission = () => this.state.missions.find((m) => m.id === missionId);
+    const now = () => Math.max(this.state.minute, this.clock.nowMinute());
+    const rows = () => {
+      const m = mission();
+      return m ? eventCardRows(this.state, m, this.serverMs()) : [];
+    };
+    const answer = (choice: number | 'command') => {
+      const err = this.dispatch({ type: 'answerMissionEvent', missionId, choice });
+      if (err) return;
+      this.missionUi.closeAfter();
+      if (choice === 'command') void this.fightMission(missionId);
+      this.layoutBars();
+    };
+    const cycle = () => {
+      this.dispatch({ type: 'setRelaxedTimers', mode: nextTimersMode(timersMode(this.state)) });
+    };
+    const actions = (): PanelAction[] => {
+      const m = mission();
+      return m ? eventCardActions(this.state, m, now(), answer, cycle) : [];
+    };
+    const first = rows();
+    if (first.length === 0) return;
+    this.missionUi.openInfo({
+      missionId,
+      toast: '',
+      tone: 'dim',
+      rows: first,
+      opens: 'event',
+      live: rows,
+      actions,
+    });
     this.layoutBars();
   }
 
@@ -2292,10 +2372,27 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** News of the Aegis (a strike resolved, a hex lost, an interception, the Alert moving): a toast and, for the weighty, its sheet. */
   /** Research, salvage and trust news (M4a): the salvage chip pulses, and the war table pops a pickup over the hex. */
-  private onResearchEvents(events: readonly ColonyEvent[]): void {
+  private onResearchEvents(events: readonly ColonyEvent[], before: ColonyState): void {
     const fx = salvageFxBatch(events);
     if (fx.pulse) this.topBar.pulse('salvage');
     for (const hex of fx.hexes) this.eden?.popSalvage(hex);
+    this.playGroundWar(events, before);
+  }
+
+  /** The ground war's markers on the war table (M4e): a strike or a landing plays once, a destroyed Foundry leaves its ruin. */
+  private playGroundWar(events: readonly ColonyEvent[], before: ColonyState): void {
+    if (!this.eden || !groundWarOn(this.state)) return;
+    for (const e of events) {
+      if (e.type === 'support_called') {
+        const hex = this.state.missions.find((m) => m.id === e.missionId)?.hex;
+        if (!hex) continue;
+        if (e.option === 'orbital') this.eden.playGround(hex, 'strike');
+        else if (e.option === 'reinforce') this.eden.playGround(hex, 'drop');
+      } else if (e.type === 'cinder_defense') this.eden.playGround(e.hex, 'drop');
+      else if (e.type === 'mission_resolved' && razedFoundry(before, this.state, e)) {
+        this.eden.playGround(e.hex, 'ruin');
+      }
+    }
   }
 
   private onAegisEvents(events: readonly ColonyEvent[], before: ColonyState): void {
@@ -2519,6 +2616,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           ? scene.session.clock.nowMs()
           : scene.clock.nowMinute() * 60_000,
       dispatch: (action) => scene.dispatch(action),
+      openEvent: (id) => scene.openMissionEvent(id),
       events: () => scene.eventLog,
       fight: (id) => void scene.fightMission(id),
       battleResultPending: () => scene.battleResultPending(),
@@ -2551,6 +2649,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (this.tab === 'map') this.enterMap();
       this.selectPendingHex();
       this.selectPendingBrief();
+      this.selectPendingDrop();
       this.selectPendingMission();
     } catch (err) {
       console.warn('[eden] the war table could not start', err);
@@ -3422,6 +3521,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateAmbient(time);
     this.updateLabFx(time);
     this.updateSignalFx(time);
+    this.groundFx?.update(time, getReduceMotion(), this.state);
     this.incidentFx.update(time);
     this.refreshTips(false);
     this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
@@ -3698,6 +3798,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       signalPoint: () => scene.topBar.signalPoint(),
       openSignal: () => scene.openSignal(),
       signalButton: (i: number) => scene.missionUi.actionPoint(i),
+      groundFx: () => scene.groundFx?.debug() ?? [],
       signalFx: () =>
         [...scene.signalFx.values()].map(({ img, fx }) => ({
           room: fx.roomId,

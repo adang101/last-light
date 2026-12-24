@@ -134,6 +134,7 @@ describe('the top bar chip', () => {
       t('ui.signal.chip.signature_short', { value: full.signature.replace(/^\D+/, '') }),
     );
     expect(short.signature.length).toBeLessThan(full.signature.length);
+    expect(short.detection.length).toBeLessThan(full.detection.length);
     const bar = topBarModel(s);
     expect(bar.signal).toEqual(full);
     expect(bar.signalCompact).toEqual(short);

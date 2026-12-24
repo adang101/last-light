@@ -294,14 +294,15 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
   const map = buildMissionMap(spec);
   const state = createBattle({ seed: spec.battleSeed, map, squad: squadFromSpec(spec, names) });
   applyAlertTier(state, spec.alertTier ?? 1);
-  // The ground war (M4e): the squad's support unit, then the drop's landing (which moves the squad).
-  applySupportUnit(state, spec.supportId);
+  // The ground war (M4e): the drop's landing (which moves the squad), then the support unit beside them.
   if (spec.drop) applyDrop(state);
+  applySupportUnit(state, spec.supportId);
   for (const s of spec.squad) {
     const unit = state.units.find((u) => u.id === s.id);
     if (!unit) continue;
     const cls = CLASSES.find((c) => c.id === s.classId);
     if (cls) unit.nameKey = cls.nameKey; // an Engineer is shown as an Engineer
+    if (spec.cinders?.includes(s.id)) unit.cinder = true;
     if (s.wounded) unit.hp = Math.max(1, Math.ceil(unit.maxHp / 2));
     // High trust (M4a): Okafor-Reyes's aim and Hale's Will; `bonuses` is absent from battles saved before v5
     unit.aim += spec.bonuses?.aim ?? 0;

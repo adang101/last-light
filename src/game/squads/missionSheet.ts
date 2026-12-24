@@ -13,6 +13,7 @@ import { t } from '../../i18n';
 import { fieldOdds, promotedRank, timeoutResolveAt } from '../../shared/colony';
 import type { ColonyState, Mission } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
+import { eventStripText, missionGroundActions, missionGroundRows } from '../ground/groundModel';
 import type { Row } from '../colony/colonyText';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
 import { chanceBand, lootText, placeLabel, spanText } from './squadText';
@@ -149,6 +150,8 @@ export interface MissionSheetContext {
   nowMs: number;
   /** A finished battle's result is still waiting to be filed: it cannot be fought again. */
   resultPending: boolean;
+  /** Extraction was tapped once and awaits its confirm (the ground war). */
+  extractArmed?: boolean;
 }
 
 /** Fight (or Continue battle) is offered when the mission is hand-played and a battle is waiting. */
@@ -197,6 +200,7 @@ export function missionSheetModel(
       command: { kind: 'fight', missionId },
     });
   }
+  actions.push(...missionGroundActions(state, m, minute, ctx.extractArmed === true));
   actions.push({
     id: 'target',
     labelKey: 'ui.squads.action.show_target',
@@ -233,6 +237,7 @@ export function missionSheetModel(
         : t('ui.squads.mission.loot_auto', { doctrine, loot: lootPercent(m.doctrine) }),
     });
   }
+  rows.push(...missionGroundRows(state, m));
   rows.push({ kind: 'head', text: t('ui.squads.mission.squad') });
   for (const id of m.soldierIds) {
     const c = state.colonists.find((x) => x.id === id);
@@ -258,6 +263,8 @@ export interface StripLine {
   tone: Tone;
   /** The battle can be fought (or resumed) straight from the banner; false while a result is still to be filed. */
   fight: boolean;
+  /** The line is a mid-mission decision (M4e): a tap opens its card, not a battle. */
+  event?: boolean;
 }
 
 /**
@@ -270,6 +277,11 @@ export function missionStripLine(
   nowMs: number,
   resultPending = false,
 ): StripLine | null {
+  // a squad waiting on a decision comes first: its card has a clock
+  for (const m of state.missions) {
+    const text = eventStripText(state, m, nowMs);
+    if (text !== null) return { missionId: m.id, tone: 'warn', fight: false, event: true, text };
+  }
   for (const m of state.missions) {
     if (m.mode !== 'manual') continue;
     if (m.status === 'awaiting_battle' && m.contactAt !== null) {

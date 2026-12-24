@@ -50,6 +50,21 @@ import type {
   MissionOdds,
 } from '../../shared/colony';
 import { openSiteAt } from '../../shared/colony';
+import { factorsOf } from '../../shared/ground/effects';
+import { isCinder } from '../../shared/ground/rules';
+import { DROP_MINUTES } from '../../data/ground/balance';
+import { DESCENT_MINUTES } from '../../data/missions/balance';
+import { supportTravelFactor } from '../../shared/ground/units';
+import {
+  availableUnits,
+  briefingGroundRows,
+  dropRows,
+  previewModifiers,
+  supportChoices,
+  unitName,
+} from '../ground/groundModel';
+import type { SupportChoices } from '../ground/groundModel';
+import { groundWarOn } from '../../shared/ground/effects';
 import { colonistName, isAboard } from '../../shared/colony/colonists';
 import { parseHexKey } from '../../shared/eden/hex';
 import { edenIndex, hexAt } from '../../shared/eden/rules';
@@ -87,6 +102,14 @@ export interface Draft {
   soldierIds: string[];
   doctrine: Doctrine;
   mode: MissionMode;
+  /** The Hangar's support unit that goes with the squad (M4e): a drone, a turret kit, a Mule or a Bulldog. */
+  supportId?: string | null;
+  /** A Cinder drop (M4e): the squad is Cinders only and goes down in pods, 15 minutes, with no evac zone. */
+  drop?: boolean;
+  /** Support planned with the launch (M4e, Auto only). */
+  orbital?: boolean;
+  medevac?: boolean;
+  reinforce?: boolean;
 }
 
 export interface SquadCandidate {
@@ -101,11 +124,16 @@ export interface SquadCandidate {
 }
 
 /** Soldiers who could go: on the roster, aboard and not out on a mission. Ready first (strongest first), then wounded. */
-export function squadCandidates(state: ColonyState, minute: number): SquadCandidate[] {
+export function squadCandidates(
+  state: ColonyState,
+  minute: number,
+  cindersOnly = false,
+): SquadCandidate[] {
   const out: SquadCandidate[] = [];
   for (const c of state.colonists) {
     const r = c.soldier;
     if (!r?.active || !isAboard(state, c)) continue;
+    if (cindersOnly && !isCinder(c)) continue;
     out.push({
       id: c.id,
       name: colonistName(c, t),
@@ -144,6 +172,37 @@ export function defaultDraft(state: ColonyState, kind: MissionKind, minute: numb
     pick = [...pick, ...hurt.slice(0, MIN_SQUAD - pick.length)];
   }
   return { soldierIds: pick.map((c) => c.id), doctrine: 'standard', mode: 'auto' };
+}
+
+/** The draft of a Cinder drop: the strongest ready Cinders (up to five), Auto, Standard. */
+export function dropDraft(state: ColonyState, minute: number): Draft {
+  const ready = squadCandidates(state, minute, true).filter((c) => !c.wounded);
+  return {
+    soldierIds: ready.slice(0, MAX_SQUAD).map((c) => c.id),
+    doctrine: 'standard',
+    mode: 'auto',
+    drop: true,
+  };
+}
+
+/**
+ * Whether a Cinder drop into this hex is on offer: the Drop Bay's drops and a Vigil's watch refuse it with the rule's
+ * reason, and fewer than four ready Cinders say so.
+ */
+export function dropGate(
+  state: ColonyState,
+  kind: MissionKind,
+  hex: string,
+  minute: number,
+): { enabled: boolean; reasonKey?: string } {
+  const draft = dropDraft(state, minute);
+  const check = canPerform(state, launchAction(kind, hex, draft), minute);
+  if (check.ok) return { enabled: true };
+  if (draft.soldierIds.length < MIN_SQUAD && check.error === 'colony.error.mission_bad_squad') {
+    return { enabled: false, reasonKey: 'ui.ground.reason.few_cinders' };
+  }
+  if (SQUAD_ERRORS.includes(check.error as string)) return { enabled: true };
+  return { enabled: false, reasonKey: check.error };
 }
 
 /** What a draft's wounded say: how many are ready and hurt, and when enough are fit to make a squad of four. */
@@ -219,6 +278,8 @@ export const launchAction = (kind: MissionKind, hex: string, d: Draft): ColonyAc
   hex,
   soldierIds: d.soldierIds,
   mode: d.mode,
+  ...(d.supportId ? { supportId: d.supportId } : {}),
+  ...(d.drop ? { drop: true } : {}),
   // Silent and Overwhelming mean nothing on a mission that makes no noise or is fought by hand: it goes out Standard.
   doctrine:
     SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, d.mode)
@@ -357,6 +418,23 @@ export function spikeRows(
   return rows;
 }
 
+/** The briefing's support toggles: each says whether it is ticked, and why it cannot be. */
+function supportToggles(c: SupportChoices): SheetAction[] {
+  const mark = (on: boolean) => t(on ? 'ui.ground.plan.on' : 'ui.ground.plan.off');
+  return (['orbital', 'reinforce', 'medevac'] as const).map((id): SheetAction => {
+    const choice = c[id];
+    return {
+      id: `plan_${id}`,
+      labelKey: `ui.ground.action.plan_${id}`,
+      vars: { state: mark(choice.on) },
+      enabled: choice.reasonKey === null,
+      ...(choice.reasonKey ? { reasonKey: choice.reasonKey } : {}),
+      primary: false,
+      command: { kind: 'ui', id: `brief_plan_${id}` },
+    };
+  });
+}
+
 /** A story mission's own words: the site's name and what the crew is told about it (Wren's brief). */
 export function storyBriefRows(state: ColonyState, hex: string): Row[] {
   const site = openSiteAt(state, hex);
@@ -380,9 +458,28 @@ export function briefingModel(
   if (!target || !h) return null;
   const doctrine = DOCTRINES[draft.doctrine];
   const dep = departureFor(state, target, minute);
-  const outMinutes = Math.max(0, dep.departAt - minute) + dep.descent + dep.ground;
-  const backMinutes = dep.descent + dep.ground;
+  // What the hex rolls (Act II): the modifiers a launch now would carry, and the pace they and the unit set.
+  const modifiers = previewModifiers(state, kind, hex);
+  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(draft.supportId);
+  const ground = Math.ceil(dep.ground * pace);
+  // a drop skips the dropship's leg and the walk: pods, 15 minutes; home on the next shuttle
+  const outMinutes = draft.drop
+    ? DROP_MINUTES
+    : Math.max(0, dep.departAt - minute) + dep.descent + ground;
+  const backMinutes = draft.drop ? DESCENT_MINUTES : dep.descent + ground;
   const arrival = minute + outMinutes;
+  // the support ticked on the briefing: it counts towards the odds and is called as the squad leaves
+  const choices =
+    groundWarOn(state) && draft.mode === 'auto'
+      ? supportChoices(state, draft, hex, modifiers, minute)
+      : null;
+  const planned = choices
+    ? {
+        ...(choices.orbital.on ? { orbital: true } : {}),
+        ...(choices.reinforce.on ? { reinforce: choices.reinforce.crew } : {}),
+        ...(choices.medevac.on ? { medevac: true } : {}),
+      }
+    : {};
   // The roll sees the hex as it is when the squad arrives, not as it is now.
   const intelNow = intelOf(state, hex, minute);
   const intel = intelOf(state, hex, arrival);
@@ -398,7 +495,15 @@ export function briefingModel(
     draft.soldierIds.length > 0
       ? briefingOdds(
           state,
-          { kind, hex, soldierIds: draft.soldierIds, supportId: null, doctrine: rollDoctrine },
+          {
+            kind,
+            hex,
+            soldierIds: draft.soldierIds,
+            supportId: draft.supportId ?? null,
+            doctrine: rollDoctrine,
+            ...(modifiers.length > 0 ? { modifiers } : {}),
+            ...(Object.keys(planned).length > 0 ? { support: planned } : {}),
+          },
           minute,
           { intelAt: arrival, rollAt },
         )
@@ -433,7 +538,7 @@ export function briefingModel(
   const rows: Row[] = [
     {
       kind: 'title',
-      text: t('ui.squads.brief.title', {
+      text: t(draft.drop ? 'ui.ground.drop.title' : 'ui.squads.brief.title', {
         kind: t(`mission.kind.${kind}`),
         place: placeLabel(state, hex),
       }),
@@ -586,6 +691,8 @@ export function briefingModel(
     text: t('ui.squads.brief.xp'),
     value: String(auto ? autoXp(kind, 'success') : MISSION_XP[kind]),
   });
+  if (draft.drop) rows.push(...dropRows(state, hex, minute));
+  rows.push(...briefingGroundRows(state, kind, hex, modifiers, draft.supportId, auto, minute));
   rows.push({ kind: 'head', text: t('ui.squads.brief.garrison') });
   rows.push(...garrisonRows(state, kind, hex, intel));
 
@@ -593,7 +700,7 @@ export function briefingModel(
   const actions: SheetAction[] = [
     act({
       id: 'launch',
-      labelKey: 'ui.squads.action.launch',
+      labelKey: draft.drop ? 'ui.ground.action.drop' : 'ui.squads.action.launch',
       enabled: launch.enabled,
       ...(launch.reasonKey ? { reasonKey: launch.reasonKey } : {}),
       primary: true,
@@ -619,6 +726,31 @@ export function briefingModel(
       enabled: true,
       command: { kind: 'ui', id: 'brief_mode' },
     }),
+    ...(draft.drop
+      ? [
+          act({
+            id: 'drop_kind',
+            labelKey: 'ui.ground.action.drop_kind',
+            vars: { kind: t(`mission.kind.${kind}`) },
+            enabled: true,
+            command: { kind: 'ui' as const, id: 'brief_kind' },
+          }),
+        ]
+      : []),
+    ...(availableUnits(state).length > 0 || draft.supportId
+      ? [
+          act({
+            id: 'support_unit',
+            labelKey: 'ui.ground.action.support_unit',
+            vars: {
+              unit: draft.supportId ? unitName(draft.supportId) : t('ui.ground.brief.unit_none'),
+            },
+            enabled: true,
+            command: { kind: 'ui' as const, id: 'brief_support' },
+          }),
+        ]
+      : []),
+    ...(choices ? supportToggles(choices).map(act) : []),
     act({
       id: 'back',
       labelKey: 'ui.squads.action.back',

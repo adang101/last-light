@@ -28,13 +28,14 @@ export function unitArtKind(
 /** The pixel kind a unit wears now (same state looks as `unitArtKind`; Kel-Vas and the Pale have their own). */
 export function unitPixelKind(
   u: Pick<BattleUnit, 'defId' | 'team' | 'cloaked' | 'enraged' | 'legsDown' | 'revealed'> &
-    Partial<Pick<BattleUnit, 'id' | 'nameKey'>>,
+    Partial<Pick<BattleUnit, 'id' | 'nameKey' | 'cinder'>>,
 ): PixelUnitKind {
   return pixelKindOfUnit({
     defId: u.defId,
     team: u.team,
     ...(u.id !== undefined ? { id: u.id } : {}),
     ...(u.nameKey !== undefined ? { nameKey: u.nameKey } : {}),
+    ...(u.cinder === true ? { cinder: true } : {}),
     cloaked: u.cloaked === true && u.revealed !== true,
     enraged: u.enraged === true,
     legsDown: u.legsDown === true,

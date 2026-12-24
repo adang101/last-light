@@ -46,6 +46,8 @@ export interface BattleUnit {
   defId: string;
   /** Soldiers only: ClassId (also in defId). */
   classId: ClassId | null;
+  /** A soldier who came down in a Cinder drop (M4e): drawn in drop armour. */
+  cinder?: boolean;
   nameKey: StringKey;
   /** Soldiers only (user-entered name, not a string key). */
   callsign: string | null;

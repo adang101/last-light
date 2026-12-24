@@ -9,7 +9,7 @@ import { battleBonuses } from '../research/bonuses';
 import type { BattleBonuses } from '../research/bonuses';
 import { garrisonOf } from './plan';
 import { alertTier } from './alert';
-import { kindlingById, mapSurvivors } from '../kindlings/states';
+import { kindlingById, mapSurvivors, takenSurvivorsAt } from '../kindlings/states';
 
 /** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
 export interface BattleSpec {
@@ -54,6 +54,8 @@ export interface BattleSpec {
   modifiers?: string[];
   /** A Cinder drop (M4e): the squad lands mid-map with +1 AP, 1 less ammo and no evac zone. */
   drop?: boolean;
+  /** A defense only: the soldiers who dropped in as Cinders (see `defenseBattleSpec`). */
+  cinders?: string[];
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
   story?: { site: string; boss: boolean };
 }
@@ -89,12 +91,17 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
   if (!m || m.status !== 'awaiting_battle') return null;
   const h = hexAt(edenIndex(state.eden), m.hex);
   const biome = biomeOf(h);
+  // A taken Kindling crew held at the site (M4e): a Sabotage carries its Rescue objective, an Assault is fought as one.
+  const captives =
+    m.kind === 'sabotage' || m.kind === 'assault'
+      ? takenSurvivorsAt(state.kindlings.wing, m.hex)
+      : 0;
   return {
     missionId: m.id,
     kind: m.kind,
     battleSeed: m.battleSeed,
     biome,
-    missionType: BATTLE_MISSION[m.kind],
+    missionType: m.kind === 'assault' && captives > 0 ? 'rescue' : BATTLE_MISSION[m.kind],
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: garrisonOf(state, m.kind, m.hex),
     alertTier: alertTier(state),
@@ -110,6 +117,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
     ...(m.kind === 'recovery'
       ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : undefined) }
       : {}),
+    ...(captives > 0 ? { survivors: captives } : {}),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
     ...(m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {}),
     ...(m.drop ? { drop: true } : {}),

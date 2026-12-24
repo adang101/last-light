@@ -86,6 +86,12 @@ export class Button extends Phaser.GameObjects.Container {
     return this.refresh();
   }
 
+  /** Change the minimum height (for buttons that share a row and should match the tallest) and re-fit. */
+  setMinHeight(h: number): this {
+    this.opts.minHeight = h;
+    return this.refresh();
+  }
+
   setActive(active: boolean): this {
     this.selected = active;
     return this.refresh();

@@ -52,7 +52,9 @@ export function signalChipModel(state: ColonyState, compact = false): SignalChip
     signature: t(compact ? 'ui.signal.chip.signature_short' : 'ui.signal.chip.signature', {
       value: signalNumber(m.signature),
     }),
-    detection: t('ui.signal.chip.detection', { value: Math.floor(m.detection + 1e-9) }),
+    detection: t(compact ? 'ui.signal.chip.detection_short' : 'ui.signal.chip.detection', {
+      value: Math.floor(m.detection + 1e-9),
+    }),
     detectionFrac: m.cap > 0 ? Math.max(0, Math.min(1, m.detection / m.cap)) : 0,
     loud: m.loud,
     band: m.band,

@@ -25,7 +25,9 @@ import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
 import { alongOf, variantFor } from '../art3d/shared';
-import { crashSiteSprite, type CrashSiteSprite } from '../pixel/boardThemes';
+import { crashSiteSprite, groundWarSprite, type CrashSiteSprite } from '../pixel/boardThemes';
+import { podStage } from './groundWar';
+import type { WarSprite } from './groundWar';
 import { FONT_DISPLAY, PALETTE } from '../ui/theme';
 import {
   boardBounds,
@@ -100,6 +102,8 @@ export interface SiteSprite {
   id: string;
   sprite: CrashSiteSprite;
   pos: Pos;
+  /** M4e: a sprite of the `war` set (a Sabotage core, the Rescue pen, a captive, a drop pod) drawn in place of `sprite`. */
+  war?: WarSprite['war'];
 }
 
 /** A point of interest drawn on the board (the scene decides which are known and in what state). */
@@ -206,14 +210,28 @@ export class IsoRenderer {
     this.site = sprites;
   }
 
-  private drawSite(): void {
+  private drawSite(timeMs: number): void {
     const provider = getArt();
     const live = new Set<string>();
     if (provider.prop && provider.propKey) {
       for (const sp of this.site) {
         const x = Math.floor(sp.pos.x);
         const y = Math.floor(sp.pos.y);
-        const frame = crashSiteSprite(sp.sprite, this.rotation);
+        let frame: string;
+        if (sp.war) {
+          const w = sp.war;
+          const stage =
+            w.introAt === undefined
+              ? { s: w.s, frame: this.reduceMotion ? 0 : Math.floor(timeMs / 320) }
+              : this.reduceMotion
+                ? null
+                : podStage(timeMs - w.introAt);
+          if (!stage) continue; // a drop pod that has not fallen yet, or has opened and gone
+          frame = groundWarSprite(stage.s, this.rotation, {
+            ...(w.spent ? { spent: true } : {}),
+            frame: stage.frame,
+          });
+        } else frame = crashSiteSprite(sp.sprite, this.rotation);
         const tkey = provider.propKey(frame);
         if (!this.scene.textures.exists(tkey)) {
           const art = provider.prop(frame);
@@ -1277,7 +1295,7 @@ export class IsoRenderer {
         .lineStyle(3, pt.color, 0.4 + 0.6 * k)
         .strokeEllipse(c.x, c.y, 40 + k * 8, 20 + k * 4);
     }
-    this.drawSite();
+    this.drawSite(timeMs);
     this.drawPois(timeMs);
     this.declutter();
     this.world.sort('depth');

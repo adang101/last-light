@@ -35,6 +35,8 @@ export interface StrikeUiHost {
   fight(attackId: string): void;
   /** Go to the target hex on the Map tab. */
   show(hex: string): void;
+  /** Open the drop sheet for this warning on the Map tab (M4e). */
+  dropDefend(attackId: string): void;
   /** The chip was tapped: close the sheets so the cards come back. */
   expand(): void;
   /** Something about the cards changed on its own (a Leave armed or expired): lay them out again. */
@@ -129,6 +131,7 @@ export class StrikeUi {
     }
     if (id === 'fight') this.host.fight(line.attackId);
     else if (id === 'show') this.host.show(line.hex);
+    else if (id === 'drop') this.host.dropDefend(line.attackId);
     else this.host.respond(line.attackId, id);
   }
 
@@ -257,9 +260,17 @@ export class StrikeUi {
             ...(a.danger !== undefined ? { danger: a.danger } : {}),
             width: bw,
           })
+          .setMinHeight(40)
           .setEnabled(a.enabled)
-          .setPosition(x + PAD + bw / 2 + k * (bw + BTN_GAP), cy + h + b.height / 2)
           .setVisible(true);
+      });
+      // one height for the row (a label that wraps makes its button taller than the others)
+      const rowH = Math.max(40, ...line.actions.map((_, k) => card.buttons[k]!.height));
+      line.actions.forEach((_, k) => {
+        card.buttons[k]!.setMinHeight(rowH).setPosition(
+          x + PAD + bw / 2 + k * (bw + BTN_GAP),
+          cy + h + rowH / 2,
+        );
       });
       for (let k = n; k < card.buttons.length; k++) card.buttons[k]!.setVisible(false);
       const bh = card.buttons[0]?.height ?? 44;

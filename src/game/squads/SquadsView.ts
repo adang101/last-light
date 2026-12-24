@@ -29,6 +29,8 @@ import { SoldierPickers } from '../soldiers/SoldierPickers';
 import { presetLabel, slotsLine, squadsHeader } from '../soldiers/squadsModel';
 import type { SquadsHeader } from '../soldiers/squadsModel';
 import type { SoldierPage } from '../soldiers/soldierPages';
+import { nextTimersMode, timersMode } from '../ground/groundModel';
+import { groundWarOn } from '../../shared/ground/effects';
 import { soldierKeys } from '../soldiers/art';
 import { soldierPortraitKey } from '../pixel/icons';
 import { ensurePixelTexture } from '../pixel/icons/textures';
@@ -119,6 +121,8 @@ export class SquadsView {
   private readonly warnText: Phaser.GameObjects.Text;
   private readonly presetBtns: Button[] = [];
   private readonly armoryBtn: Button;
+  /** The ground war's relaxed-timers setting: decision windows standard, doubled or off (Act II only). */
+  private readonly timersBtn: Button;
   private header: SquadsHeader | null = null;
   private btnW = 80;
   private page: SoldierPage = 'record';
@@ -184,6 +188,19 @@ export class SquadsView {
       padX: 4,
       onClick: () => this.openArmory(),
     }).setDepth(DEPTH + 2);
+    this.timersBtn = new Button(scene, 0, 0, {
+      labelKey: 'ui.ground.action.timers',
+      vars: { mode: '' },
+      fontSize: 12,
+      padX: 8,
+      onClick: () => {
+        const err = this.host.dispatch({
+          type: 'setRelaxedTimers',
+          mode: nextTimersMode(timersMode(this.host.state)),
+        });
+        if (!err) this.refresh();
+      },
+    }).setDepth(DEPTH + 2);
     this.objects.push(
       this.bg,
       this.zone,
@@ -196,6 +213,7 @@ export class SquadsView {
       this.warnText,
       ...this.presetBtns,
       this.armoryBtn,
+      this.timersBtn,
     );
     this.panel = new DetailPanel(scene, () => this.closeSheet());
     this.picker = new PickList(scene);
@@ -307,6 +325,12 @@ export class SquadsView {
       const l = presetLabel(p);
       this.presetBtns[i]?.setLabel(l.key, l.vars);
     });
+    const ground = groundWarOn(this.host.state);
+    this.timersBtn.setVisible(ground && this.shownFlag);
+    if (ground)
+      this.timersBtn.setLabel('ui.ground.action.timers', {
+        mode: t(`ui.ground.timers.${timersMode(this.host.state)}`),
+      });
     this.styleButtons();
   }
 
@@ -362,7 +386,12 @@ export class SquadsView {
     this.styleButtons();
     const bh = Math.max(MIN_TAP, ...btns.map((b) => b.height));
     btns.forEach((b, i) => b.setPosition(x + bw / 2 + i * (bw + gap), sy + bh / 2));
-    const top = sy + bh + 6;
+    let top = sy + bh + 6;
+    if (this.timersBtn.visible) {
+      this.timersBtn.refresh();
+      this.timersBtn.setPosition(x + this.timersBtn.width / 2, top + this.timersBtn.height / 2);
+      top += this.timersBtn.height + 6;
+    }
     // the bottom strip is the event line's: the roster never runs under it
     this.list = { x, y: top, w: listW, h: Math.max(40, vp.y + vp.h - top - EVENT_H) };
     this.clampScroll();
@@ -497,6 +526,12 @@ export class SquadsView {
         .setText(text.tag)
         .setPosition(x + w - 12, ry + 10)
         .setVisible(true);
+      // a long tag (the Cinder badge) must not run into a long name: the name shrinks, then gives way
+      const room = x + w - 12 - s.tag.width - 8 - s.name.x;
+      s.name.setFontSize(20);
+      if (s.name.width > room) s.name.setFontSize(15);
+      if (s.name.width > room) s.name.setCrop(0, 0, Math.max(20, room) * DPR, 40);
+      else s.name.setCrop();
       s.detail
         .setText(text.detail)
         .setWordWrapWidth(w - 24 - ix)

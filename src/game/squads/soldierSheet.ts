@@ -27,6 +27,7 @@ import {
   treeRows,
 } from '../soldiers/soldierPages';
 import type { SoldierPage } from '../soldiers/soldierPages';
+import { cinderActions, cinderRows } from '../ground/groundModel';
 
 export type { SoldierPage };
 
@@ -108,8 +109,9 @@ export function soldierSheetModel(
   rows.push(...readinessRows(rec, minute));
   const prompt = pickPrompt(state, colonistId, rec, minute);
   rows.splice(2, 0, ...prompt.rows);
+  rows.push(...cinderRows(state, c, minute));
   const stand = { type: 'standDown', colonistId } as const;
-  const actions: SheetModel['actions'] = [...prompt.actions];
+  const actions: SheetModel['actions'] = [...prompt.actions, ...cinderActions(state, c, minute)];
   if (row.mission) {
     actions.push({
       id: 'open_mission',

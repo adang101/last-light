@@ -38,6 +38,8 @@ export interface DefenseBattleSpec {
   /** Defenses standing on the hex: crewed Turret Nests fire in the battle and a Wall gives cover. */
   turrets: number;
   walls: number;
+  /** The soldiers of a Cinder team dropped to answer the warning (M4e): they fight in drop armour. */
+  cinders?: string[];
 }
 
 /** The defense battle of an attack at contact; null for any other attack (or none). */
@@ -63,6 +65,7 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
     bonuses: battleBonuses(state, a.soldierIds),
     turrets: h?.improvement === 'turret_nest' && crewed.has(a.hex) ? 1 : 0,
     walls: h?.improvement === 'wall' ? 1 : 0,
+    ...(a.dropIds && a.dropIds.length > 0 ? { cinders: [...a.dropIds] } : {}),
   };
 }
 

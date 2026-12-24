@@ -38,6 +38,7 @@ import { coveringReady } from '../../shared/vault';
 import { isPixelEden } from './artSource';
 import { EDEN_ART_PX, pixelZoomStep } from './pixelArt';
 import type { EdenFrameName } from './art';
+import { CINDER_DROP_FRAMES, ORBITAL_FRAMES } from './art';
 import { ShuttleStrip } from './EdenHud';
 import { shuttleBayModel } from './shuttleBay';
 import { stationCandidates } from '../aegis/garrisonText';
@@ -63,16 +64,28 @@ import {
   zoomLimits,
 } from './mapView';
 import type { MapView, Rect } from './mapView';
-import { buildOptions, hexSheetModel } from './hexSheet';
+import { buildOptions, hexOfKey, hexSheetModel, missionKindsFor } from './hexSheet';
 import {
   briefingModel,
   defaultDraft,
+  dropDraft,
   nextDoctrine,
   switchMode,
   squadCandidates,
   toggleSoldier,
 } from '../squads/briefingModel';
 import type { Draft } from '../squads/briefingModel';
+import { DEFENSE_DROP_MAX } from '../../data/ground/balance';
+import {
+  defenseCrew,
+  dropDefenseSheet,
+  nextUnit,
+  previewModifiers,
+  supportCalls,
+  supportChoices,
+} from '../ground/groundModel';
+import type { SupportChoices } from '../ground/groundModel';
+import { groundWarOn } from '../../shared/ground/effects';
 import {
   markerAt,
   missionMarkers,
@@ -95,7 +108,9 @@ type SheetMode =
   | { kind: 'hex' }
   | { kind: 'mission'; id: string }
   | { kind: 'bay' }
-  | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft };
+  | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft }
+  /** A Cinder drop to answer a counterattack's warning (M4e). */
+  | { kind: 'dropdef'; attackId: string; soldierIds: string[] };
 
 const DRAG_THRESHOLD = 8;
 /** The phone sheet never takes more than this share of the screen: the table stays in sight above it. */
@@ -128,6 +143,8 @@ export interface EdenHost {
   fight(missionId: string): void;
   /** A finished battle's result is waiting to be filed: no battle can be started until it is. */
   battleResultPending(): boolean;
+  /** Open a mission's mid-mission decision card (M4e). */
+  openEvent(missionId: string): void;
   /** Say something on the event line. */
   note(line: string): void;
   /** The screen: its size, the bottom of the top bar, the tab bar's height and whether it is wide. */
@@ -730,11 +747,19 @@ export class EdenView {
       const model = missionSheetModel(
         state,
         m.id,
-        { nowMs: this.host.nowMs(), resultPending: this.host.battleResultPending() },
+        {
+          nowMs: this.host.nowMs(),
+          resultPending: this.host.battleResultPending(),
+          extractArmed: this.extractArmed === m.id,
+        },
         minute,
       );
       if (model) return model;
       this.mode = { kind: 'hex' }; // the squad is home: back to the hex it flew to
+    } else if (m.kind === 'dropdef') {
+      const model = dropDefenseSheet(state, m, minute);
+      if (model) return model;
+      this.mode = { kind: 'hex' }; // the warning is over
     } else if (m.kind === 'briefing') {
       const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
       if (brief) return brief.sheet;
@@ -749,6 +774,7 @@ export class EdenView {
     const m = this.host.state.missions.find((x) => x.id === missionId);
     if (!m || !this.known.has(m.hex)) return false;
     this.panel.resetScroll();
+    this.extractArmed = null;
     this.mode = { kind: 'mission', id: missionId };
     this.selected = m.hex;
     this.afterModeChange();
@@ -763,7 +789,7 @@ export class EdenView {
   }
 
   /** Open the briefing for a mission kind against a hex, with the strongest ready soldiers chosen. */
-  openBriefing(hex: string, kind: MissionKind): boolean {
+  openBriefing(hex: string, kind: MissionKind, drop = false): boolean {
     if (!this.known.has(hex)) return false;
     const minute = checkMinute(this.host.state, this.host.nowMinute());
     this.panel.resetScroll();
@@ -771,12 +797,17 @@ export class EdenView {
       kind: 'briefing',
       hex,
       missionKind: kind,
-      draft: defaultDraft(this.host.state, kind, minute),
+      draft: drop
+        ? dropDraft(this.host.state, minute)
+        : defaultDraft(this.host.state, kind, minute),
     };
     this.selected = hex;
     this.afterModeChange();
     return true;
   }
+
+  /** The mission whose Extraction awaits its confirm tap. */
+  private extractArmed: string | null = null;
 
   private afterModeChange(): void {
     this.sheetSig = '';
@@ -793,6 +824,19 @@ export class EdenView {
   /** The screen box of the open sheet, or null (the mission toast keeps clear of it). */
   sheetBox(): { x: number; y: number; w: number; h: number } | null {
     return this.shownFlag && this.panel.visible ? { ...this.panel.rect } : null;
+  }
+
+  /** Open the drop sheet for a counterattack's warning, with the strongest ready Cinders named (M4e). */
+  openDropDefense(attackId: string): boolean {
+    const state = this.host.state;
+    const atk = state.aegis.attacks.find((a) => a.id === attackId);
+    if (!atk || atk.hex === null || !this.known.has(atk.hex)) return false;
+    const minute = checkMinute(state, this.host.nowMinute());
+    this.panel.resetScroll();
+    this.mode = { kind: 'dropdef', attackId, soldierIds: defenseCrew(state, minute) };
+    this.selected = atk.hex;
+    this.afterModeChange();
+    return true;
   }
 
   /** What the sheet is showing: 'hex', 'mission' or 'briefing' (dev hook and tests). */
@@ -871,13 +915,25 @@ export class EdenView {
     const c = a.command;
     switch (c.kind) {
       case 'dispatch': {
+        // the support ticked on a briefing is worked out before the launch (the squad is still aboard)
+        const planned =
+          c.action.type === 'launchMission' ? this.plannedSupport(c.action.hex) : null;
+        const before = new Set(this.host.state.missions.map((x) => x.id));
         const err = this.host.dispatch(c.action);
+        const sent = this.host.state.missions.find((x) => !before.has(x.id));
+        if (!err && planned && sent) {
+          for (const call of supportCalls(planned, sent.id)) this.host.dispatch(call);
+        }
         if (!err && c.action.type === 'found') this.select(this.selected);
         if (!err && c.action.type === 'launchMission') this.launched(c.action.hex);
+        if (!err && c.action.type === 'dropToDefend') {
+          this.host.note(t('ui.ground.drop.done'));
+          this.select(this.selected);
+        }
         break;
       }
       case 'brief':
-        this.openBriefing(c.hex, c.missionKind);
+        this.openBriefing(c.hex, c.missionKind, c.drop === true);
         break;
       case 'mission':
         this.openMission(c.missionId);
@@ -886,7 +942,7 @@ export class EdenView {
         this.host.fight(c.missionId);
         break;
       case 'ui':
-        this.runUi(c.id);
+        this.runUi(c.id, c.arg);
         break;
       case 'build':
         this.openBuild(c.hex);
@@ -922,11 +978,44 @@ export class EdenView {
     else this.select(hex);
   }
 
-  /** The briefing's own buttons: the squad picker, the doctrine and the mode, and the way back to the hex. */
-  private runUi(id: string): void {
+  /** The support the open briefing has ticked for this hex, or null (Act I, hand play, no briefing). */
+  private plannedSupport(hex: string): SupportChoices | null {
     const m = this.mode;
+    const state = this.host.state;
+    if (m.kind !== 'briefing' || m.hex !== hex || m.draft.mode !== 'auto') return null;
+    if (!groundWarOn(state)) return null;
+    const minute = checkMinute(state, this.host.nowMinute());
+    const mods = previewModifiers(state, m.missionKind, hex);
+    return supportChoices(state, m.draft, hex, mods, minute);
+  }
+
+  /** The briefing's own buttons: the squad picker, the doctrine and the mode, and the way back to the hex. */
+  private runUi(id: string, arg?: string): void {
+    const m = this.mode;
+    // the ground war's steps on a mission in the field: its decision card, and Extraction's confirm
+    if (id === 'mission_event' && arg) {
+      this.host.openEvent(arg);
+      return;
+    }
+    if (id === 'extract_arm' && arg) {
+      this.extractArmed = arg;
+      this.afterModeChange();
+      return;
+    }
+    if (m.kind === 'dropdef') {
+      if (id === 'dd_back') this.select(this.selected);
+      else if (id === 'dd_pick') this.openDropTeamPicker();
+      return;
+    }
     if (m.kind !== 'briefing') return;
-    if (id === 'brief_back') {
+    if (id === 'brief_kind') {
+      const h = hexOfKey(this.host.state, m.hex);
+      const kinds = h ? missionKindsFor(this.host.state, h, m.hex) : [];
+      const at = kinds.indexOf(m.missionKind);
+      const next = kinds[(at + 1) % Math.max(1, kinds.length)] ?? m.missionKind;
+      this.mode = { ...m, missionKind: next };
+      this.afterModeChange();
+    } else if (id === 'brief_back') {
       this.select(m.hex);
     } else if (id === 'brief_doctrine') {
       this.mode = {
@@ -935,6 +1024,16 @@ export class EdenView {
           ...m.draft,
           doctrine: nextDoctrine(m.draft.doctrine, this.host.state, m.missionKind, m.draft.mode),
         },
+      };
+      this.afterModeChange();
+    } else if (id.startsWith('brief_plan_')) {
+      const key = id.slice('brief_plan_'.length) as 'orbital' | 'reinforce' | 'medevac';
+      this.mode = { ...m, draft: { ...m.draft, [key]: !m.draft[key] } };
+      this.afterModeChange();
+    } else if (id === 'brief_support') {
+      this.mode = {
+        ...m,
+        draft: { ...m.draft, supportId: nextUnit(this.host.state, m.draft.supportId) },
       };
       this.afterModeChange();
     } else if (id === 'brief_mode') {
@@ -954,7 +1053,7 @@ export class EdenView {
     const minute = checkMinute(state, this.host.nowMinute());
     const rows = (): PickRow[] => {
       const cur = this.mode.kind === 'briefing' ? this.mode.draft : m.draft;
-      return squadCandidates(state, minute).map((c): PickRow => {
+      return squadCandidates(state, minute, cur.drop === true).map((c): PickRow => {
         const on = cur.soldierIds.includes(c.id);
         return {
           id: c.id,
@@ -1004,6 +1103,62 @@ export class EdenView {
         (m.missionKind === 'capture'
           ? t('ui.squads.pick.capture_note', { count: m.draft.soldierIds.length, max: MAX_SQUAD })
           : t('ui.squads.pick.count', { count: m.draft.soldierIds.length, max: MAX_SQUAD })),
+    );
+  }
+
+  /** The ready Cinders who could drop on a warning; a tap puts one in or out of the team (the list stays open). */
+  openDropTeamPicker(): void {
+    const m = this.mode;
+    if (m.kind !== 'dropdef') return;
+    const state = this.host.state;
+    const minute = checkMinute(state, this.host.nowMinute());
+    const rows = (): PickRow[] => {
+      const cur = this.mode.kind === 'dropdef' ? this.mode.soldierIds : m.soldierIds;
+      return squadCandidates(state, minute, true)
+        .filter((c) => !c.wounded)
+        .map((c): PickRow => {
+          const on = cur.includes(c.id);
+          return {
+            id: c.id,
+            label: c.name,
+            detail: t('ui.ground.pick.detail', {
+              class: t(`class.${c.classId}.name`),
+              rank: t(`rank.${c.rank}.name`),
+              strength: Math.round(c.strength),
+            }),
+            tag: on ? t('ui.squads.pick.in') : undefined,
+            dim: !on,
+            keepOpen: true,
+            onPick: () => {
+              if (this.mode.kind !== 'dropdef') return;
+              const have = this.mode.soldierIds;
+              const next = have.includes(c.id)
+                ? have.filter((x) => x !== c.id)
+                : have.length < DEFENSE_DROP_MAX
+                  ? [...have, c.id]
+                  : have;
+              this.mode = { ...this.mode, soldierIds: next };
+              this.picker.setRows(rows());
+              this.picker.setNotice(
+                t('ui.squads.pick.count', { count: next.length, max: DEFENSE_DROP_MAX }),
+              );
+              this.sheetSig = '';
+              this.refreshSheet();
+            },
+          };
+        });
+    };
+    this.picker.open(
+      {
+        title: t('ui.ground.pick.title'),
+        rows: rows(),
+        emptyText: t('ui.ground.drop.no_team'),
+        action: { labelKey: 'ui.squads.action.done', onClick: () => this.picker.close_() },
+      },
+      this.pickPlace(),
+    );
+    this.picker.setNotice(
+      t('ui.squads.pick.count', { count: m.soldierIds.length, max: DEFENSE_DROP_MAX }),
     );
   }
 
@@ -1450,6 +1605,49 @@ export class EdenView {
       y: img.y - (getReduceMotion() ? 0 : 12),
       duration: 2500,
       ease: 'Sine.easeIn',
+      onComplete: () => img.destroy(),
+    });
+  }
+
+  /**
+   * The ground war's one-shot markers over a hex (M4e): an orbital strike or Cinder landing plays its frames once on the
+   * marker layer, and a destroyed Foundry's ruin stands in its place for a while. Under reduced motion one still frame
+   * (the last) stays up briefly instead of the animation.
+   */
+  playGround(hexKey: string, what: 'strike' | 'drop' | 'ruin'): void {
+    const [q, r] = hexKey.split(',').map(Number) as [number, number];
+    if (!Number.isFinite(q) || !Number.isFinite(r)) return;
+    const at = hexToScreen(q, r);
+    const frames = what === 'strike' ? ORBITAL_FRAMES : what === 'drop' ? CINDER_DROP_FRAMES : 1;
+    const keyOf = (f: number): string =>
+      what === 'strike'
+        ? edenKeys.orbitalStrike(f)
+        : what === 'drop'
+          ? edenKeys.cinderDrop(f)
+          : edenKeys.foundryRuin;
+    if (!this.scene.textures.exists(keyOf(0))) return;
+    const still = getReduceMotion();
+    const img = this.makeImage(keyOf(still ? frames - 1 : 0)).setPosition(
+      this.snap(at.x),
+      this.snap(at.y),
+    );
+    this.beaconLayer.add(img);
+    if (!still && frames > 1) {
+      let f = 0;
+      this.scene.time.addEvent({
+        delay: 220,
+        repeat: frames - 2,
+        callback: () => {
+          f++;
+          if (img.active && this.scene.textures.exists(keyOf(f))) img.setTexture(keyOf(f));
+        },
+      });
+    }
+    this.scene.tweens.add({
+      targets: img,
+      alpha: 0,
+      delay: what === 'ruin' ? 5000 : 220 * frames + 600,
+      duration: 900,
       onComplete: () => img.destroy(),
     });
   }

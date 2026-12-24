@@ -1067,6 +1067,14 @@ function checkOutcome(ctx: Ctx): void {
     const out = state.units.some((u) => u.team === 'player' && u.status === 'evacuated');
     outcome = !out ? 'defeat' : state.objectiveDone ? 'victory' : 'aborted';
   }
+  // A drop's victory: the survivors following the squad leave with it (there is no evac zone to walk them into).
+  if (outcome === 'victory' && !evacZone(state)) {
+    for (const s of state.survivors ?? []) {
+      if (s.status !== 'following') continue;
+      s.status = 'out';
+      emit(ctx, { type: 'survivor_out', survivorId: s.id });
+    }
+  }
   if (outcome) endBattle(ctx, outcome);
 }
 

@@ -17,7 +17,7 @@ import {
 } from '../../data/ground/balance';
 import { refreshKnowledge } from './engine';
 import { markExploredFrom } from './explore';
-import { isWalkable } from './grid';
+import { isWalkable, stepNeighbors } from './grid';
 import { activeSoldiers, createTurret, unitAt } from './units';
 import type { BattleState, BattleUnit, Pos, UnitWeapon } from './types';
 
@@ -25,19 +25,18 @@ type Range2 = UnitWeapon['damage'];
 
 const key = (p: Pos): string => `${p.x},${p.y}`;
 
-/** Open tiles in order of distance from `from` (ties by row then column): walkable, empty, not a landing marker. */
-function openTilesNear(state: BattleState, from: Pos, taken: ReadonlySet<string>): Pos[] {
-  const out: Pos[] = [];
-  const { width, height } = state.grid;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const p = { x, y };
-      if (!isWalkable(state.grid, p) || unitAt(state, p) || taken.has(key(p))) continue;
+/** The walkable tiles a soldier at `from` can walk to, nearest by steps first (`from` itself leads). */
+function walkFrom(state: BattleState, from: Pos): Pos[] {
+  const seen = new Set<string>([key(from)]);
+  const out: Pos[] = [from];
+  for (let i = 0; i < out.length; i++) {
+    for (const p of stepNeighbors(state.grid, out[i] as Pos, (q) => isWalkable(state.grid, q))) {
+      if (seen.has(key(p))) continue;
+      seen.add(key(p));
       out.push(p);
     }
   }
-  const d = (p: Pos): number => (p.x - from.x) ** 2 + (p.y - from.y) ** 2;
-  return out.sort((a, b) => d(a) - d(b) || a.y - b.y || a.x - b.x);
+  return out;
 }
 
 function gunner(
@@ -67,15 +66,11 @@ export function applySupportUnit(state: BattleState, supportId: string | null | 
   const soldiers = activeSoldiers(state);
   const anchor = soldiers[0]?.pos;
   if (!anchor) return;
-  const taken = new Set<string>();
-  const place = (n: number): Pos[] => {
-    // Beside the squad, not on a spawn tile.
-    const spots = openTilesNear(state, anchor, taken)
-      .filter((p) => !soldiers.some((s) => s.pos.x === p.x && s.pos.y === p.y))
+  // Beside the squad by the walk (never the far side of a wall), on empty tiles.
+  const place = (n: number): Pos[] =>
+    walkFrom(state, anchor)
+      .filter((p) => !unitAt(state, p))
       .slice(0, n);
-    for (const p of spots) taken.add(key(p));
-    return spots;
-  };
   if (supportId === 'drone') {
     state.recon = DRONE_RANGE;
     refreshKnowledge(state);
@@ -106,22 +101,28 @@ export function applyDrop(state: BattleState): void {
   const enemies = state.units.filter((u) => u.team === 'enemy');
   const clear = (p: Pos): boolean =>
     enemies.every((e) => (e.pos.x - p.x) ** 2 + (e.pos.y - p.y) ** 2 > 25);
-  const taken = new Set<string>();
-  const tiles = openTilesNear(state, centre, taken);
-  const zone = tiles.filter(clear);
-  const pool = zone.length >= soldiers.length ? zone : tiles;
-  // A tight group: the first tile, then the open tiles nearest it.
-  const first = pool[0];
+  // Only ground joined to where the shuttle would have set them down, so a pod never lands somewhere sealed off.
+  const start = soldiers[0]?.pos;
+  if (!start) return;
+  const open = walkFrom(state, start).filter((p) => {
+    const u = unitAt(state, p);
+    return !u || soldiers.includes(u);
+  });
+  const d = (p: Pos): number => (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+  open.sort((a, b) => d(a) - d(b) || a.y - b.y || a.x - b.x);
+  // Open ground first (every neighbour free to step to), so the team is not packed into a corner behind walls.
+  const roomy = (p: Pos): boolean => stepNeighbors(state.grid, p).length === 8;
+  const first = open.find((p) => clear(p) && roomy(p)) ?? open.find(clear) ?? open[0];
   if (!first) return;
-  const near = [...pool].sort(
-    (a, b) =>
-      (a.x - first.x) ** 2 + (a.y - first.y) ** 2 - ((b.x - first.x) ** 2 + (b.y - first.y) ** 2) ||
-      a.y - b.y ||
-      a.x - b.x,
-  );
+  // A tight group: the first tile, then the tiles nearest it by the walk, out of the guards' sight where they can be.
+  const free = new Set(open.map(key));
+  const around = walkFrom(state, first).filter((p) => free.has(key(p)));
+  const zone = around.filter(clear);
+  const near = zone.length >= soldiers.length ? zone : around;
   soldiers.forEach((u, i) => {
     const at = near[i];
     if (at) u.pos = { ...at };
+    u.cinder = true;
     u.ap += DROP_LANDING_AP;
     if (u.ammo !== null && u.maxAmmo !== null) u.ammo = Math.max(1, u.ammo - DROP_AMMO_PENALTY);
   });
