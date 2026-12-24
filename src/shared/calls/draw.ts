@@ -58,7 +58,7 @@ export const untouched = (s: Pick<ColonyState, 'aegis'>, now: number): boolean =
 
 /**
  * No new call comes during a story mission's window (a story squad in the field, Hold the Landfall, the Kel-Vas fight, a
- * story strike, the first boarding), a convoy, the Plough, or the first 12 hours of a chapter (which also covers the
+ * story strike, the first boarding while aboard), a convoy, the Plough, or the first 12 hours of a chapter (which also covers the
  * race for the probe wreck).
  */
 export function callsBlocked(
@@ -72,8 +72,8 @@ export function callsBlocked(
   if (c.phase === 'chapter' && now - c.chapterStartedAt < CALL_CHAPTER_QUIET) return true;
   if (s.missions.some((m) => m.story !== undefined)) return true;
   if (Object.keys(c.attacks).length > 0) return true;
-  const boarding = c.act2?.boarding;
-  return boarding === 'pending' || boarding === 'active';
+  // The first boarding, while it is aboard (waiting for the player it can sit for days).
+  return c.act2?.boarding === 'active';
 }
 
 /** The hexes nothing else has a claim on: a call there blocks no capture, no strike and no story. */
@@ -81,7 +81,6 @@ function freeHex(s: ColonyState): (h: EdenHex) => boolean {
   const held = heldKeys(s.eden);
   const taken = new Set<string>([
     ...Object.values(s.campaign.sites),
-    ...s.missions.map((m) => m.hex),
     ...(s.calls?.open.map((c) => c.hex) ?? []),
     ...s.aegis.attacks.flatMap((a) => (a.hex === null ? [] : [a.hex])),
     ...s.kindlings.wing.flatMap((k) =>
@@ -110,7 +109,10 @@ function bases(s: Pick<ColonyState, 'eden'>): { q: number; r: number }[] {
   return [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
 }
 
-/** The hex the call stands on: the first legal one in a seeded order of the board, the revealed ones before the rest. */
+/**
+ * The hex the call stands on: the first legal one in a seeded order of the board. The fog has no say (or scouting before
+ * a call would move it), and nor has where the squads are: only what claims a hex for good rules it out.
+ */
 function pickHex(s: ColonyState, a: ArchetypeDef, n: number, apart: string | null): string | null {
   const free = freeHex(s);
   const from = bases(s);
@@ -128,7 +130,7 @@ function pickHex(s: ColonyState, a: ArchetypeDef, n: number, apart: string | nul
     return d >= CALL_HEX_RANGE[0] && d <= CALL_HEX_RANGE[1];
   };
   const order = callRng(s.seed, n, `hex:${a.id}`).shuffle(s.eden.hexes);
-  const found = order.find((h) => h.revealed && fits(h)) ?? order.find(fits);
+  const found = order.find(fits);
   return found ? hexKey(found.q, found.r) : null;
 }
 
@@ -150,16 +152,13 @@ function guestFor(s: ColonyState, n: number, now: number): string | undefined {
   return callRng(s.seed, n, 'guest').pick(pool).id;
 }
 
-/** The archetypes in the order they are tried: seeded, the ones seen least likeliest to come first. */
+/** The archetypes in the order they are tried: the ones met least often first, in a seeded order among equals. */
 function archetypeOrder(s: ColonyState, n: number): ArchetypeDef[] {
   const rng = callRng(s.seed, n, 'kind');
   const seen = s.calls?.seen ?? {};
   // One roll each, in the registry's order, so which ones are open never moves another's roll.
-  return ARCHETYPES.map((a) => ({
-    a,
-    key: -Math.log(1 - rng.next()) * (1 + 3 * (seen[a.id] ?? 0)),
-  }))
-    .sort((x, y) => x.key - y.key)
+  return ARCHETYPES.map((a) => ({ a, seen: seen[a.id] ?? 0, roll: rng.next() }))
+    .sort((x, y) => x.seen - y.seen || x.roll - y.roll)
     .map((x) => x.a)
     .filter((a) => archetypeOpen(s, a));
 }
@@ -184,7 +183,7 @@ function payOf(s: ColonyState, a: ArchetypeDef, twist: TwistId, n: number, hex: 
   if (a.pay.intelRegion && region) out.intelRegion = region;
   if (a.pay.intelHexes) {
     // Elsewhere, where knowing is worth something: sites first, then open ground.
-    const order = rng.shuffle(s.eden.hexes).filter((h) => h.revealed && hexKey(h.q, h.r) !== hex);
+    const order = rng.shuffle(s.eden.hexes).filter((h) => hexKey(h.q, h.r) !== hex);
     order.sort((x, y) => Number(y.feature !== undefined) - Number(x.feature !== undefined));
     out.intel = order.slice(0, a.pay.intelHexes).map((h) => hexKey(h.q, h.r));
   }
