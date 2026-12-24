@@ -3,6 +3,8 @@
  * continent, the words and crest beside each region, and where those labels go so that no two overlap. Act I's
  * board has one region and none of this: every function that would show something returns nothing there.
  */
+import { MIN_TAP } from '../ui/theme';
+import { HEX_H, HEX_W } from './art';
 import { REGIONS } from '../../data/eden/regions';
 import { t } from '../../i18n';
 import type { ColonyState, EdenHex, RegionId } from '../../shared/colony';
@@ -71,6 +73,13 @@ export function regionMapView(
 /** Is the camera far enough out to be reading the continent (nearer its zoom than a region's)? */
 export const isContinent = (zoom: number, continent: number, region: number): boolean =>
   region > continent && zoom < Math.sqrt(continent * region);
+
+/**
+ * Does a tap on a hex go to its region instead of selecting it? Only out on the continent, and only while a hex is
+ * smaller on screen than a finger (on a wide screen the continent's hexes can be tapped).
+ */
+export const tapGoesToRegion = (continent: boolean, zoom: number): boolean =>
+  continent && Math.min(HEX_W, HEX_H) * zoom < MIN_TAP;
 
 /** The table point in the middle of a region (of its hexes' centres). */
 export function regionCentre(

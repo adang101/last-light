@@ -29,6 +29,7 @@ import {
   hasRegions,
   homeRegion,
   isContinent,
+  tapGoesToRegion,
   labelPoint,
   nearestRegion,
   regionLabels,
@@ -1731,14 +1732,16 @@ export class EdenView {
       return;
     }
     if (hit && this.openMission(hit.missionId)) return;
-    // on the continent the hexes are too small to tap one: a tap on a region (or its name) goes to it
+    // on the continent a tap on a region's name goes to it; so does a tap on its ground while the hexes are too small
     if (this.continent) {
-      const under = this.pick(sx, sy);
-      const region =
-        this.regions.at(sx, sy) ??
-        (under
-          ? this.host.state.eden.hexes.find((h) => h.q === under.q && h.r === under.r)?.region
-          : undefined);
+      let region = this.regions.at(sx, sy);
+      if (!region && tapGoesToRegion(this.continent, this.view.zoom)) {
+        const under = this.pick(sx, sy);
+        region = under
+          ? (this.host.state.eden.hexes.find((h) => h.q === under.q && h.r === under.r)?.region ??
+            null)
+          : null;
+      }
       if (region) {
         if (this.selected !== null) this.select(null);
         this.zoomTo(this.viewOfRegion(region));

@@ -1,4 +1,6 @@
 /** The M4f screen models: the region map, the Act II rows of the Eden sheets, the hull bays and their sheets. */
+import { HEX_H } from '../../src/game/eden/art';
+import { MIN_TAP } from '../../src/game/ui/theme';
 import { describe, expect, it } from 'vitest';
 import { cryoSheetModel } from '../../src/game/colony/cryoSheet';
 import { hullBayAt, hullBayRect } from '../../src/game/colony/hullBays';
@@ -13,6 +15,7 @@ import {
   hasRegions,
   homeRegion,
   isContinent,
+  tapGoesToRegion,
   placeLabels,
   regionLabels,
   regionMapView,
@@ -91,6 +94,17 @@ describe('the region map', () => {
     expect(whole.w * all.zoom).toBeLessThanOrEqual(vp.w);
     expect(isContinent(all.zoom, all.zoom, home.zoom)).toBe(true);
     expect(isContinent(home.zoom, all.zoom, home.zoom)).toBe(false);
+  });
+
+  it('selects a hex out on the continent once it is a finger tall on screen', () => {
+    const { s } = actTwo(1);
+    const whole = mapBounds(s.eden.hexes);
+    const phone = continentView(whole, vp).zoom;
+    const wide = continentView(whole, { x: 0, y: 0, w: 1920, h: 1200 }).zoom;
+    expect(tapGoesToRegion(true, phone)).toBe(true);
+    expect(wide * HEX_H).toBeGreaterThanOrEqual(MIN_TAP);
+    expect(tapGoesToRegion(true, wide)).toBe(false);
+    expect(tapGoesToRegion(false, phone)).toBe(false);
   });
 
   it('never lays one name over another, even when they want one place', () => {
