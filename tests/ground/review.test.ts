@@ -341,6 +341,7 @@ describe('Extraction', () => {
       expect(JSON.stringify(report)).toContain('pulled out on your order');
       expect(all).not.toContain(t('mission.outcome.failure'));
       expect(all).not.toContain(t('ui.squads.after.how_hand'));
+      expect(all).not.toContain(t('ui.squads.mission.sub_manual', { status: '' }).split('.')[0]!);
       expect(all).not.toContain(t('ui.squads.result.xp_value', { each: 0 }));
     }
   }, 60_000);

@@ -1262,6 +1262,7 @@
   "ui.squads.pick.capture_note": "A Capture needs an Engineer. {count} of {max} chosen.",
   "ui.squads.mission.title": "{kind}: {place}",
   "ui.squads.mission.sub_manual": "By hand. {status}.",
+  "ui.squads.mission.sub_extracted": "Pulled out. {status}.",
   "ui.squads.mission.sub": "{mode}, {doctrine}. {status}.",
   "ui.squads.mission.departs": "Dropship leaves in",
   "ui.squads.mission.arrives": "Arrives in",

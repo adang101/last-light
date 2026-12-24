@@ -2685,6 +2685,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       events: () => scene.eventLog,
       fight: (id) => void scene.fightMission(id),
       battleResultPending: () => scene.battleResultPending(),
+      afterOpen: () => scene.missionUi.afterOpen,
       note: (line) => scene.eventLine.show(line, scene.time.now),
       frame: () => {
         const { w, h } = viewSize(scene);

@@ -176,6 +176,8 @@ export interface EdenHost {
   battleResultPending(): boolean;
   /** Open a mission's mid-mission decision card (M4e). */
   openEvent(missionId: string): void;
+  /** The after-action sheet is up: a notice waits for it, as two sheets never share the bottom. */
+  afterOpen(): boolean;
   /** Say something on the event line. */
   note(line: string): void;
   /** The screen: its size, the bottom of the top bar, the tab bar's height and whether it is wide. */
@@ -755,7 +757,7 @@ export class EdenView {
 
   /** Once per colony: say that the board has grown, the first time the table is looked at in Act II. */
   private offerNotice(): void {
-    if (this.mode.kind !== 'hex' || this.selected !== null) return;
+    if (this.mode.kind !== 'hex' || this.selected !== null || this.host.afterOpen()) return;
     const state = this.host.state;
     if (!hasRegions(state) || getBoardNoticeSeen(state.seed)) return;
     this.panel.resetScroll();

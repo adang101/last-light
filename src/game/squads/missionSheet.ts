@@ -186,8 +186,9 @@ export function missionSheetModel(
     },
     {
       kind: 'sub',
-      text:
-        m.mode === 'manual'
+      text: m.result?.extracted
+        ? t('ui.squads.mission.sub_extracted', { status: t(missionStatusKey(m)) })
+        : m.mode === 'manual'
           ? t('ui.squads.mission.sub_manual', { status: t(missionStatusKey(m)) })
           : t('ui.squads.mission.sub', {
               mode: t(`ui.squads.mode.${m.mode}`),
