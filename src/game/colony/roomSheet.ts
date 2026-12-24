@@ -9,6 +9,7 @@ import { colonyKeys } from './art';
 import type { Row } from './colonyText';
 import { incidentRows, overclockRows } from './incidentModel';
 import { soldierRoomSheet } from '../soldiers/armoryModel';
+import { groundRoomRows } from '../ground/groundModel';
 import { t } from '../../i18n';
 import { memorialWall } from '../../shared/vault/view';
 
@@ -25,6 +26,7 @@ export function roomSheetRows(state: ColonyState, roomId: string, minute: number
     ...overclockRows(room),
     ...(room.type === 'lab' ? labRows(state) : []),
     ...(soldierRoomSheet(state, room, minute)?.rows ?? []),
+    ...groundRoomRows(state, room, minute),
     ...(room.type === 'chapel' && !room.construction ? chapelRows(state) : []),
   ];
   let at = 0;

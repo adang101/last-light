@@ -7,22 +7,33 @@ import { getMidEvent } from '../../data/missions/events';
 import type { EventChoice } from '../../data/missions/events';
 import { getModifier } from '../../data/missions/modifiers';
 import type { ModifierId } from '../../data/missions/modifiers';
-import { ORBITAL_CHANCE, REINFORCE_CHANCE, SUPPORT_GEAR } from '../../data/ground/balance';
+import {
+  CHARGE_REFILL_MINUTES,
+  ORBITAL_CHANCE,
+  REINFORCE_CHANCE,
+  SUPPORT_GEAR,
+  SUPPORT_REPAIR_MINUTES,
+} from '../../data/ground/balance';
 import { SPIKES } from '../../data/signal/balance';
 import { gearKey } from '../../data/gear/items';
 import { t } from '../../i18n';
-import type { Colonist, ColonyState, Mission, MissionKind } from '../../shared/colony';
+import type { Colonist, ColonyState, Mission, MissionKind, Room } from '../../shared/colony';
 import { canPerform, isAboard } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import { factorsOf, groundWarOn, rollModifiers } from '../../shared/ground/effects';
 import {
+  DAY_MINUTES,
   chargeCap,
   dropsAllowed,
   dropsInDay,
+  hangarCapacity,
   hangarTier,
   isCinder,
+  supportHeld,
+  weaponsDeckStaffed,
   weaponsDeckTier,
 } from '../../shared/ground/rules';
+import { hasKey } from '../../i18n';
 import { eventOpen, eventWindow, safeChoice } from '../../shared/ground/midMission';
 import { MAX_REINFORCE } from '../../shared/ground/support';
 import { supportUnitError } from '../../shared/ground/units';
@@ -33,7 +44,7 @@ import type { GroundIcon } from '../colony/art';
 import type { Row } from '../colony/colonyText';
 import type { PanelAction } from '../colony/interaction';
 import type { SheetAction } from '../eden/sheetModel';
-import { placeLabel } from '../squads/squadText';
+import { placeLabel, spanText } from '../squads/squadText';
 
 /** The icon key of a ground war icon. */
 export const groundIconKey = (id: GroundIcon): string => colonyKeys.groundIcon(id);
@@ -506,4 +517,161 @@ export function eventStripText(state: ColonyState, m: Mission, nowMs: number): s
   return left === null
     ? t('ui.ground.strip.event_waits', { event, place })
     : t('ui.ground.strip.event', { event, place, time: clockText(left) });
+}
+
+// --- the rooms --------------------------------------------------------------------------------------------------------
+/** When the Drop Bay's next drop frees up (the oldest of today's drops leaves the rolling day), or null with one free. */
+function nextDropIn(state: ColonyState, now: number): number | null {
+  if (dropsLeft(state, now) > 0) return null;
+  const today = state.ground.drops.filter((d) => d > now - DAY_MINUTES);
+  const oldest = Math.min(...today);
+  return Number.isFinite(oldest) ? oldest + DAY_MINUTES - now : null;
+}
+
+/** The Drop Bay's section: drops today, Cinders ready, the course, and a Vigil that closes a region to drops. */
+function dropBayRows(state: ColonyState, minute: number): Row[] {
+  const rows: Row[] = [{ kind: 'head', text: t('ui.ground.room.drops') }];
+  const allowed = dropsAllowed(state);
+  const used = Math.min(dropsInDay(state, minute), allowed);
+  rows.push({
+    kind: 'kv',
+    text: t('ui.ground.room.drops_today'),
+    value: t('ui.ground.room.of', { n: used, max: allowed }),
+    art: { key: groundIconKey('cinder') },
+  });
+  const wait = nextDropIn(state, minute);
+  if (wait !== null) {
+    rows.push({ kind: 'dim', text: t('ui.ground.room.next_drop', { time: spanText(wait) }) });
+  }
+  const all = state.colonists.filter((c) => c.soldier?.active && isCinder(c));
+  const ready = readyCinders(state, minute);
+  rows.push({
+    kind: 'kv',
+    text: t('ui.ground.room.cinders_ready'),
+    value: t('ui.ground.room.of', { n: ready.length, max: all.length }),
+  });
+  for (const c of all) {
+    const ok = ready.includes(c);
+    rows.push({
+      kind: ok ? 'text' : 'dim',
+      text: cinderName(c),
+      art: { key: groundIconKey('cinder'), dim: !ok },
+    });
+  }
+  const course = state.colonists.filter(
+    (c) => c.soldier?.active && (c.soldier.cinderUntil ?? 0) > minute,
+  );
+  if (course.length > 0) {
+    rows.push({ kind: 'head', text: t('ui.ground.room.course') });
+    for (const c of course) {
+      rows.push({
+        kind: 'kv',
+        text: cinderName(c),
+        value: spanText((c.soldier?.cinderUntil ?? minute) - minute),
+      });
+    }
+  }
+  rows.push({ kind: 'dim', text: t('ui.ground.room.drops_note') });
+  for (const v of state.vault.vigils) {
+    if (!v.active) continue;
+    const key = `eden.region.${v.region}`;
+    rows.push({
+      kind: 'warn',
+      text: t('ui.ground.room.vigil', { region: hasKey(key) ? t(key) : v.region }),
+    });
+  }
+  return rows;
+}
+
+/** The Weapons Deck's section: Charge held, when the next one is made, and whether the Deck is staffed. */
+function weaponsRows(state: ColonyState, minute: number): Row[] {
+  const cap = chargeCap(state);
+  const held = Math.min(state.ground.charge, cap);
+  const rows: Row[] = [
+    { kind: 'head', text: t('ui.ground.room.charge') },
+    {
+      kind: 'kv',
+      text: t('ui.ground.room.charge_held'),
+      value: t('ui.ground.room.of', { n: held, max: cap }),
+      art: { key: groundIconKey(held > 0 ? 'charge' : 'charge_empty') },
+    },
+  ];
+  if (cap > 0)
+    rows.push({ kind: 'bar', text: '', frac: held / cap, tone: held > 0 ? 'good' : 'bad' });
+  if (cap > 0 && held >= cap) {
+    rows.push({ kind: 'dim', text: t('ui.ground.room.charge_full') });
+  } else if (cap > 0 && !weaponsDeckStaffed(state, minute)) {
+    rows.push({ kind: 'warn', text: t('ui.ground.room.charge_unstaffed') });
+  } else if (cap > 0) {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.ground.room.charge_next'),
+      value: spanText(Math.max(0, CHARGE_REFILL_MINUTES - state.ground.chargeProgress)),
+    });
+  }
+  rows.push({ kind: 'dim', text: t('ui.ground.room.charge_note') });
+  return rows;
+}
+
+/** The Hangar's section: the units it holds, what is out on a sortie or in repair, and its room. */
+function hangarRows(state: ColonyState, minute: number): Row[] {
+  const cap = hangarCapacity(state);
+  const rows: Row[] = [
+    { kind: 'head', text: t('ui.ground.room.hangar') },
+    {
+      kind: 'kv',
+      text: t('ui.ground.room.hangar_held'),
+      value: t('ui.ground.room.of', { n: supportHeld(state), max: cap }),
+    },
+  ];
+  const parked = new Map<string, number>();
+  for (const id of Object.keys(SUPPORT_GEAR)) {
+    const n = unitCount(state, id);
+    if (n > 0) parked.set(id, n);
+  }
+  for (const [id, n] of parked) {
+    rows.push({
+      kind: 'kv',
+      text: unitName(id),
+      value: t('ui.ground.room.parked', { n }),
+      art: { key: groundIconKey(`unit.${id}` as GroundIcon) },
+    });
+  }
+  if (parked.size === 0) rows.push({ kind: 'dim', text: t('ui.ground.room.hangar_empty') });
+  for (const m of state.missions) {
+    if (!m.supportId) continue;
+    rows.push({
+      kind: 'kv',
+      text: unitName(m.supportId),
+      value: t('ui.ground.room.out', { place: placeLabel(state, m.hex) }),
+      art: { key: groundIconKey(`unit.${m.supportId}` as GroundIcon) },
+    });
+  }
+  for (const r of state.ground.repair) {
+    const id = Object.keys(SUPPORT_GEAR).find((k) => SUPPORT_GEAR[k] === r.item);
+    rows.push({
+      kind: 'warn',
+      text: t('ui.ground.room.repair', {
+        unit: id ? unitName(id) : r.item,
+        time: spanText(Math.min(SUPPORT_REPAIR_MINUTES, Math.max(0, r.readyAt - minute))),
+      }),
+    });
+  }
+  rows.push({ kind: 'dim', text: t('ui.ground.room.hangar_note') });
+  return rows;
+}
+
+/** What the ground war's rooms add to their sheet (the Drop Bay, the Weapons Deck, the Hangar); nothing for others or in Act I. */
+export function groundRoomRows(state: ColonyState, room: Room, minute: number): Row[] {
+  if (!groundWarOn(state) || room.construction) return [];
+  switch (room.type) {
+    case 'drop_bay':
+      return dropBayRows(state, minute);
+    case 'weapons_deck':
+      return weaponsRows(state, minute);
+    case 'hangar':
+      return hangarRows(state, minute);
+    default:
+      return [];
+  }
 }

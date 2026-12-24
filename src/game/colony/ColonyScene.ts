@@ -62,6 +62,7 @@ import { strikeLines } from '../aegis/strikeText';
 import type { StrikeActionId } from '../aegis/strikeText';
 import { StrikeUi } from '../aegis/StrikeUi';
 import { MissionUi } from '../squads/MissionUi';
+import { GroundRoomFxLayer } from '../ground/GroundRoomFx';
 import { eventCardActions, eventCardRows, nextTimersMode, timersMode } from '../ground/groundModel';
 import { afterAction } from '../squads/afterAction';
 import type { ResolvedEvent } from '../squads/afterAction';
@@ -463,6 +464,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private labFx = new Map<string, Phaser.GameObjects.Image>();
   /** The Signal's working frames over a Dampener Core and a Comms Array (M4d), by room id. */
   private signalFx = new Map<string, { img: Phaser.GameObjects.Image; fx: SignalRoomFx }>();
+  private groundFx!: GroundRoomFxLayer;
   private missionUi!: MissionUi;
   private strikeUi!: StrikeUi;
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
@@ -922,6 +924,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.cellKeys = [];
     this.labFx.clear(); // its images die with the display list
     this.signalFx.clear();
+    this.groundFx?.reset();
     // the war table dies with the scene's display list: drop it (a loadEden still awaiting finds `run` moved on)
     this.eden = undefined;
     this.edenLoading = false;
@@ -992,6 +995,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layerBg = this.add.container(0, 0);
     this.layerWin = this.add.container(0, 0);
     this.layerRooms = this.add.container(0, 0);
+    this.groundFx = new GroundRoomFxLayer(this, () => this.layerRooms);
     this.layerFore = this.add.container(0, 0);
     this.layerAmbient = this.add.container(0, 0);
     this.layerActors = this.add.container(0, 0);
@@ -1363,6 +1367,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const key = colonyKeys.labActive(room.cells, frame);
       if (img.texture.key !== key && this.textures.exists(key)) img.setTexture(key);
     }
+  }
+
+  /** The colony minute the ground war's rooms are drawn at. */
+  private groundNow(): number {
+    return Math.max(this.state.minute, this.clock.nowMinute());
   }
 
   /** The key of a Signal room's working frame. */
@@ -1766,6 +1775,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const last = preferSoldier(result.events, newsFor(lastNews(result.events), result.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
       this.onResearchEvents(result.events);
+      this.groundFx?.onEvents(result.events, this.state, this.groundNow(), this.time.now);
       this.onMissionEvents(result.events, before);
       this.onAegisEvents(result.events, before);
       this.onStoryEvents(result.events);
@@ -2014,6 +2024,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const stripChanged = this.refreshMissionStrip();
     this.syncLabFx();
     this.syncSignalFx();
+    this.groundFx?.sync(this.state, this.groundNow());
     if (this.tab === 'map' || this.tab === 'squads' || this.tab === 'research') {
       if (this.tab === 'map') this.eden?.refresh();
       else if (this.tab === 'research') this.research.refresh();
@@ -3466,6 +3477,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateAmbient(time);
     this.updateLabFx(time);
     this.updateSignalFx(time);
+    this.groundFx?.update(time, getReduceMotion(), this.state);
     this.incidentFx.update(time);
     this.refreshTips(false);
     this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
@@ -3742,6 +3754,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       signalPoint: () => scene.topBar.signalPoint(),
       openSignal: () => scene.openSignal(),
       signalButton: (i: number) => scene.missionUi.actionPoint(i),
+      groundFx: () => scene.groundFx?.debug() ?? [],
       signalFx: () =>
         [...scene.signalFx.values()].map(({ img, fx }) => ({
           room: fx.roomId,
