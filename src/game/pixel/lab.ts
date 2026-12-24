@@ -185,3 +185,9 @@ if (only === 'regions')
   void Promise.all([import('./groundwarLab'), import('./regionsSections')]).then(([m, r]) =>
     m.runSections(out, q, r.regionsSections),
   );
+
+// M4g Act II's story (actTwoSections.ts): ?only=act2[&s=2][&sec=plough|table|cards|portraits|icons]
+if (only === 'act2')
+  void Promise.all([import('./groundwarLab'), import('./actTwoSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.actTwoSections),
+  );

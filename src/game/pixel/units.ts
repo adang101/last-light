@@ -29,6 +29,15 @@ import {
 } from './constructs';
 import { dimGlow, lowest, pivotModel, topple, xformModel, type Model } from './model';
 import { gleaner, hush, thresher, turret, winnower } from './pale';
+import {
+  HULL_SCALE,
+  ploughCore,
+  ploughCoreOpen,
+  ploughCoreWreck,
+  ploughLeg,
+  ploughLegDamaged,
+  ploughLegWreck,
+} from './plough';
 import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone } from './support';
 import { GHOST, OUTLINE, SHADOW } from './palette';
 import { I3, mm, renderPrims, rotX, rotY } from './rig';
@@ -100,6 +109,11 @@ export const PIXEL_UNIT_KINDS = [
   'kit_turret',
   'mule',
   'bulldog',
+  // M4g: the Plough's parts and their state looks (plough.ts)
+  'plough_core',
+  'plough_core_open',
+  'plough_leg',
+  'plough_leg_damaged',
 ] as const;
 export type PixelUnitKind = (typeof PIXEL_UNIT_KINDS)[number];
 
@@ -129,10 +143,13 @@ export interface PixelUnitSpec {
   /**
    * How it goes down: `topple` (falls onto its side, the default) or `settle` (drops where it is,
    * tilted: hovering drones and ships crash, a Breaker slumps onto its buckled legs). `wreck` is the
-   * body that settles (default: the unit's own idle body).
+   * body that settles (default: the unit's own idle body). `stand`: the wreck is drawn exactly as built (the Plough's
+   * parts, whose wrecks stay on the board).
    */
-  fall?: 'topple' | 'settle';
+  fall?: 'topple' | 'settle' | 'stand';
   wreck?: Build;
+  /** Where the strip and the hits sit, px above the feet, when the figure's own top is the wrong place (the Plough). */
+  marks?: { head: number; chest: number };
 }
 
 const marine = (cls: SoldierClass, cinder = false): PixelUnitSpec => ({
@@ -160,6 +177,29 @@ function unit(
 
 const SMALL = { cell: { w: 64, h: 64 }, anchor: { x: 32, y: 55 } };
 const TALL = { cell: { w: 64, h: 80 }, anchor: { x: 32, y: 72 } };
+
+const PLOUGH_CORE_SPEC = {
+  cell: { w: 144, h: 192 },
+  anchor: { x: 72, y: 170 },
+  scale: HULL_SCALE,
+  shadow: { rx: 40, ry: 19 },
+  hitPivot: 60,
+  fall: 'stand' as const,
+  wreck: ploughCoreWreck,
+  downedLift: 0,
+};
+/** The strip and the hits of a leg sit on its shin, clear of the hull and of its neighbours. */
+const PLOUGH_LEG_SPEC = {
+  cell: { w: 112, h: 152 },
+  anchor: { x: 56, y: 134 },
+  scale: 1,
+  shadow: { rx: 17, ry: 8 },
+  hitPivot: 20,
+  fall: 'stand' as const,
+  wreck: ploughLegWreck,
+  marks: { head: 26, chest: 24 },
+  downedLift: 0,
+};
 
 export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   rifleman: marine('rifleman'),
@@ -376,6 +416,19 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     wreck: bulldogWreck,
     downedLift: 0,
   }),
+  plough_core: unit('plough_core', 'aegis', ploughCore, {
+    ...PLOUGH_CORE_SPEC,
+    height: [120, 165],
+  }),
+  plough_core_open: unit('plough_core_open', 'aegis', ploughCoreOpen, {
+    ...PLOUGH_CORE_SPEC,
+    height: [105, 160],
+  }),
+  plough_leg: unit('plough_leg', 'aegis', ploughLeg, { ...PLOUGH_LEG_SPEC, height: [95, 135] }),
+  plough_leg_damaged: unit('plough_leg_damaged', 'aegis', ploughLegDamaged, {
+    ...PLOUGH_LEG_SPEC,
+    height: [90, 130],
+  }),
 };
 
 /** World-space model of a non-Marine frame (the generic hit and destroyed poses included). */
@@ -384,6 +437,8 @@ export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
   const yaw = facingFrame(f);
   if (pose === 'downed') {
     const m = (spec.wreck ?? build)('idle', 0);
+    if (spec.fall === 'stand')
+      return xformModel(frame === 0 ? m : { ...m, prims: dimGlow(m.prims, 1) }, yaw, [0, 0, 0]);
     const dim: Model = { prims: dimGlow(m.prims, frame === 0 ? 2 : 3), decals: [] };
     if (spec.fall !== 'settle') return topple(dim, yaw);
     const tilted = xformModel(dim, mm(yaw, mm(rotX(0.28), rotY(0.12))), [0, 0, 0]);

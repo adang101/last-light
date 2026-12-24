@@ -26,6 +26,10 @@ export interface PoseInput {
   timeMs: number;
   /** Per-unit offset so a squad's idle loops do not tick in step. */
   phaseMs: number;
+  /** Idle and walk run this many times slower (the Plough's slow stride); 1 when absent. */
+  pace?: number;
+  /** Laying a heavy weapon: hold the aim pose without a shot. */
+  laying?: boolean;
   /** False under reduce motion. */
   animate: boolean;
 }
@@ -46,12 +50,20 @@ export function selectPose(i: PoseInput): PoseFrame {
     return { pose: 'downed', frame: i.animate ? loop('downed', i.timeMs + i.phaseMs) : 0 };
   if (i.hitAgeMs !== null && i.hitAgeMs >= 0 && i.hitAgeMs < POSE_MS.hit)
     return { pose: 'hit', frame: 0 };
-  const firing = i.aiming || i.overwatch;
+  const firing = i.aiming || i.overwatch || i.laying === true;
+  const pace = i.pace ?? 1;
   if (i.aiming && i.animate && i.shotAgeMs !== null && i.shotAgeMs >= 0 && i.shotAgeMs < SHOOT_MS)
     return { pose: 'shoot', frame: Math.floor(i.shotAgeMs / POSE_MS.shoot) };
   if (firing) return { pose: 'aim', frame: 0 };
-  if (i.moving) return { pose: 'walk', frame: i.animate ? loop('walk', i.timeMs) : 0 };
-  return { pose: 'idle', frame: i.animate ? loop('idle', i.timeMs + i.phaseMs) : 0 };
+  if (i.moving)
+    return {
+      pose: 'walk',
+      frame: i.animate ? loop('walk', (i.timeMs + (pace > 1 ? i.phaseMs : 0)) / pace) : 0,
+    };
+  return {
+    pose: 'idle',
+    frame: i.animate ? loop('idle', (i.timeMs + (pace > 1 ? 0 : i.phaseMs)) / pace) : 0,
+  };
 }
 
 /** The frame name for a unit state and a screen facing (0 = toward the camera). */

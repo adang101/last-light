@@ -53,7 +53,7 @@ export function buildAtlasFile(a: PixelAtlas): { sheet: PixelBuffer; file: Atlas
   const frames: AtlasFile['frames'] = {};
   for (const f of a.frames) frames[f.name] = [f.x, f.y, f.w, f.h];
   frames[SHADOW_FRAME] = [0, stripY, sh.buf.w, sh.buf.h];
-  const headTop = measureHeadTop(a);
+  const headTop = a.spec.marks?.head ?? measureHeadTop(a);
   return {
     sheet,
     file: {
@@ -65,7 +65,7 @@ export function buildAtlasFile(a: PixelAtlas): { sheet: PixelBuffer; file: Atlas
       anchor: { ...a.anchor },
       shadowAnchor: { x: sh.ax, y: sh.ay },
       headTop,
-      chest: Math.round(headTop * CHEST_FRACTION),
+      chest: a.spec.marks?.chest ?? Math.round(headTop * CHEST_FRACTION),
       frames,
     },
   };

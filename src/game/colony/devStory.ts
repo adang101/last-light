@@ -1,16 +1,29 @@
 /**
  * Dev only (`?storyBoss=1` with `?missionBattle=demo`): make the demo colony's mission the Act I finale, so the Kel-Vas
- * battle (the cloak, the overshield, phase two) can be looked at without playing the whole act. Never reached in a
+ * battle (the cloak, the overshield, phase two) can be looked at without playing the whole act; `?storyBoss=plough` makes
+ * it Act II's (the Plough). Never reached in a
  * production build and never saved.
  */
 import type { ColonyState } from '../../shared/colony';
 
-export function stageBossBattle(state: ColonyState): ColonyState {
+export function stageBossBattle(
+  state: ColonyState,
+  boss: 'kel_vas' | 'plough' = 'kel_vas',
+): ColonyState {
   const next = structuredClone(state);
   const m = next.missions[0];
   if (!m) return state;
   const c = next.campaign;
   c.mode = 'story';
+  if (boss === 'plough') {
+    c.act = 2;
+    c.phase = 'plough';
+    c.chapter = 9;
+    c.sites = { plough: m.hex };
+    m.kind = 'assault';
+    m.story = 'plough';
+    return next;
+  }
   c.phase = 'boss';
   c.chapter = 5;
   c.sites = { pod: '9,9', lander: '9,8', sentinel_line: '9,7', canyon_mouth: m.hex };

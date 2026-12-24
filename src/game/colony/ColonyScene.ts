@@ -604,8 +604,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (!this.alive || run !== this.run) return;
       }
     }
-    if (import.meta.env.DEV && new URLSearchParams(location.search).get('storyBoss') === '1') {
-      this.state = stageBossBattle(this.state);
+    const boss = import.meta.env.DEV ? new URLSearchParams(location.search).get('storyBoss') : null;
+    if (boss === '1' || boss === 'plough') {
+      this.state = stageBossBattle(this.state, boss === 'plough' ? 'plough' : 'kel_vas');
     }
     // ?colonySpeed (dev) is a throwaway run on its own clock; otherwise the server clock rules.
     this.clock = this.speed > 1 ? setup.clock : this.session.clock;

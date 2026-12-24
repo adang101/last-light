@@ -7,6 +7,7 @@ import { fxKeys } from './fxArt';
 import type { StatusId } from './fxArt';
 import { facingIndex, getArt, type ShieldArt } from '../art/provider';
 import { frameName, type PixelUnitKind } from '../pixel/atlas';
+import { HULL_BOX, PLOUGH_CORE, PLOUGH_PACE, isPlough } from './ploughRig';
 import { MOVE_HOLD_MS, idlePhase, isHitFlash, selectPose, type PoseInput } from './pixelPose';
 import { ensurePixelNow, pixelUnitArt, type PixelUnitArt } from './pixelUnits';
 import { DPR } from '../ui/display';
@@ -34,6 +35,9 @@ const OVERLAY_DEPTH = 9500;
 const STRIP_H = 5;
 const CAP_W = 5;
 const STRIP_MAX_HP_W = 38;
+/** More hit points than this are one bar of STRIP_BOSS_W px, not pips. */
+const STRIP_MAX_PIPS = 19;
+const STRIP_BOSS_W = 72;
 
 /**
  * One unit on the board, drawn as a pre-rendered sprite (four screen facings) with a soft shadow, an
@@ -72,6 +76,13 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private shieldArt: ShieldArt | null;
   /** Set by the event player while the unit fires (overwatch also holds the aim pose). */
   aiming = false;
+  /** Laying the mortar (the Plough's wind-up): the aim pose, no shot yet. */
+  laying = false;
+  /** Extra px down the screen (the Plough's hull coming down). */
+  fall = 0;
+  /** Part of the Plough: its wreck stays on the board, and a leg always turns to its core. */
+  readonly machine: boolean;
+  private veil = 1;
   private wasAiming = false;
   private shotAt: number | null = null;
   private hitAt: number | null = null;
@@ -105,6 +116,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.unitId = unit.id;
     this.team = unit.team;
     this.defId = unit.defId;
+    this.machine = isPlough(unit);
     this.kind = unitArtKind(unit);
     this.pixelKind = unitPixelKind(unit);
     this.phaseMs = idlePhase(unit.id);
@@ -178,8 +190,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   }
 
   /** Copy mutable fields from engine state (used on sync after an animation). */
-  syncFrom(u: BattleUnit, buffs: readonly StatusId[] = []): void {
-    this.setLook(unitArtKind(u), unitPixelKind(u));
+  syncFrom(u: BattleUnit, buffs: readonly StatusId[] = [], exposed = false): void {
+    this.setLook(unitArtKind(u), unitPixelKind(u, exposed));
+    this.laying = false;
+    this.fall = 0;
     this.setStatuses(statusIds(u, new Map([[u.id, [...buffs]]])));
     this.hp = u.hp;
     this.maxHp = u.maxHp;
@@ -205,15 +219,36 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   place(rot: Rotation, dims: GridDims): void {
     const p = gridToScreen(this.gx, this.gy, this.gz, rot, dims);
     // Whole world px = whole screen px at the integer zooms, so the pixels never shimmer.
-    this.setPosition(Math.round(p.x + this.fxX), Math.round(p.y));
+    this.setPosition(Math.round(p.x + this.fxX), Math.round(p.y + this.fall));
     // Slightly above blocks on the same tile so a unit never hides behind its own tile's object.
-    this.setDepth(depthOf(this.gx, this.gy, rot, dims) + 0.02);
+    // A wreck of the Plough lies flat: whoever stands on its tile is drawn over it.
+    this.setDepth(depthOf(this.gx, this.gy, rot, dims) + (this.wrecked ? -0.3 : 0.02));
     this.overlay
       .setPosition(this.x, this.y)
       .setDepth(OVERLAY_DEPTH + this.depth)
       .setAlpha(this.alpha);
     this.lastRot = rot;
     this.updateFrame();
+  }
+
+  /** A fallen part of the Plough, still on the board. */
+  get wrecked(): boolean {
+    return this.machine && this.status === 'dead';
+  }
+
+  /** The box a finger hits, px from the feet: half width, top and bottom (up is positive). */
+  get hitBox(): { half: number; top: number; bottom: number } {
+    if (this.defId === PLOUGH_CORE) return { ...HULL_BOX };
+    if (this.machine) return { half: 17, top: 84, bottom: -10 };
+    // Units are small (about half a tile wide), so the box is generous: a finger lands on the figure or just above it.
+    return { half: 19, top: this.headTop + 6, bottom: -9 };
+  }
+
+  /** See-through (0..1) while a soldier stands behind the hull. */
+  setVeil(alpha: number): void {
+    if (alpha === this.veil) return;
+    this.veil = alpha;
+    this.figure.setAlpha(this.cloaked ? 0.55 : alpha);
   }
 
   /** Current pose: downed units lie down, units that are shooting or on overwatch hold their weapon up. */
@@ -239,6 +274,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
    */
   private fitBubble(): void {
     if (this.shieldArt) return;
+    if (this.defId === PLOUGH_CORE) {
+      this.bubble.setScale(0.5).setPosition(0, -88); // round the open hull only
+      return;
+    }
     const h = this.headTopPx + 12;
     this.bubble.setScale(h / 228).setPosition(0, Math.round(-this.headTopPx / 2));
   }
@@ -259,7 +298,9 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   private poseInput(now: number): PoseInput {
     return {
-      status: this.status,
+      status: this.wrecked ? 'downed' : this.status,
+      laying: this.laying,
+      ...(this.machine ? { pace: PLOUGH_PACE } : {}),
       aiming: this.aiming,
       overwatch: this.overwatch,
       moving: now - this.movedAt < MOVE_HOLD_MS,
@@ -406,11 +447,17 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   redraw(): void {
     const downed = this.status === 'downed';
-    this.figure.setAngle(0).setAlpha(this.cloaked ? 0.55 : 1);
+    this.figure.setAngle(0).setAlpha(this.cloaked ? 0.55 : this.veil);
     this.figure.x = 0;
     this.updateFrame();
     this.glow.setVisible(this.team === 'enemy' && this.status === 'active');
-    this.bubble.setVisible(this.maxShield > 0 && this.shield > 0 && this.status === 'active');
+    this.bubble.setVisible(
+      this.maxShield > 0 &&
+        this.shield > 0 &&
+        this.status === 'active' &&
+        // the Plough's shut carapace is its own shield
+        this.pixelKind !== 'plough_core',
+    );
     this.drawStatus();
     this.drawBars();
     this.glyph.setText(this.status === 'active' ? t(`battle.glyph.${this.defId}`) : '');
@@ -420,6 +467,12 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   /** Strip metrics in overlay units (before the size factor). */
   private stripMetrics(): { hpW: number; pipW: number; gap: number; shW: number; total: number } {
     const n = Math.max(1, this.maxHp);
+    if (n > STRIP_MAX_PIPS) {
+      // a boss of many hits: one long bar, quarter marks instead of pips
+      const shield = this.maxShield > 0 && this.shield > 0 ? 14 : 0;
+      const total = CAP_W + 2 + STRIP_BOSS_W + (shield > 0 ? 3 + shield : 0);
+      return { hpW: STRIP_BOSS_W, pipW: 0, gap: 0, shW: shield, total };
+    }
     const gap = 1;
     const pipW = Math.min(4.5, (STRIP_MAX_HP_W - (n - 1) * gap) / n);
     const hpW = n * pipW + (n - 1) * gap;
@@ -500,7 +553,13 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       );
     // HP pips.
     const px = x0 + (CAP_W + 2) * k;
-    for (let i = 0; i < this.maxHp; i++) {
+    if (m.pipW === 0) {
+      g.fillStyle(lostCol, 0.9).fillRect(px, y, m.hpW * k, h);
+      g.fillStyle(side, 1).fillRect(px, y, (m.hpW * k * this.hp) / this.maxHp, h);
+      g.fillStyle(PALETTE.backing, 1);
+      for (const q of [0.25, 0.5, 0.75]) g.fillRect(px + m.hpW * k * q - 0.5, y, 1, h);
+    }
+    for (let i = 0; m.pipW > 0 && i < this.maxHp; i++) {
       g.fillStyle(i < this.hp ? side : lostCol, i < this.hp ? 1 : 0.9);
       g.fillRect(px + i * (m.pipW + m.gap) * k, y, m.pipW * k, h);
     }

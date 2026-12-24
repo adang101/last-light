@@ -44,6 +44,7 @@ import {
   type Vec2,
 } from './iso';
 import { UnitSprite } from './UnitSprite';
+import { PLOUGH_CORE, PLOUGH_LEG, coreExposed, hullHides, ploughLinks } from './ploughRig';
 import { turnBuffs } from './battleFxModel';
 
 /** Height of each tile's top face, in levels (1 level = one full wall). */
@@ -691,17 +692,19 @@ export class IsoRenderer {
   syncUnits(state: BattleState, visible: boolean[][]): void {
     this.addMissingSprites(state);
     const buffs = turnBuffs(state);
+    const exposed = coreExposed(state);
     for (const u of state.units) {
       const s = this.sprites.get(u.id);
       if (!s) continue;
       s.gx = u.pos.x + 0.5;
       s.gy = u.pos.y + 0.5;
       s.gz = standHeight(state.grid.tiles[u.pos.y]?.[u.pos.x] ?? 'open');
-      s.syncFrom(u, buffs.get(u.id) ?? []);
+      s.syncFrom(u, buffs.get(u.id) ?? [], exposed);
       // a cloaked boss is hidden beyond the cloak's sight range, and shimmers faintly teal inside it
       const hidden = isConcealed(state, u);
       const seen = (visible[u.pos.y]?.[u.pos.x] ?? false) && !hidden;
-      s.setVisible(isOnBoard(u) && (u.team === 'player' || seen));
+      // the Plough's fallen parts lie where they fell
+      s.setVisible((isOnBoard(u) || s.wrecked) && (u.team === 'player' || seen));
       s.setAlpha(1);
       s.setCloaked(u.cloaked === true && !hidden);
     }
@@ -752,7 +755,50 @@ export class IsoRenderer {
     }
   }
 
+  /**
+   * Hold the Plough together: every leg turns to the core, a leg further out than its thigh reaches is linked to the
+   * hull, and the hull goes see-through while a soldier stands behind it.
+   */
+  private rigPlough(): void {
+    this.links?.clear();
+    let core: UnitSprite | undefined;
+    for (const s of this.sprites.values()) if (s.defId === PLOUGH_CORE) core = s;
+    if (!core) return;
+    let hidden = false;
+    for (const s of this.sprites.values()) {
+      if (s.defId === PLOUGH_LEG) {
+        s.faceToward(core.gx, core.gy);
+        const tiles = Math.max(Math.abs(s.gx - core.gx), Math.abs(s.gy - core.gy));
+        if (tiles > 1.5 && s.visible && core.visible && !s.wrecked && !core.wrecked) {
+          const k = 0.7 / tiles;
+          const hip = { x: s.x + (core.x - s.x) * k, y: s.y + (core.y - s.y) * k - 84 };
+          this.links ??= this.newLinks();
+          for (const [col, r] of [
+            [0x0b0d16, 5],
+            [0x6a6189, 4],
+            [0xcdcadf, 2],
+          ] as const) {
+            this.links.fillStyle(col, 1);
+            for (const p of ploughLinks(hip, { x: core.x, y: core.y - 88 }, tiles))
+              this.links.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+          }
+          this.links.setDepth(core.depth - 0.01);
+        }
+      } else if (s.team === 'player' && s.visible && s.status !== 'dead')
+        hidden ||= hullHides(core, s);
+    }
+    core.setVeil(hidden && !core.wrecked ? 0.4 : 1);
+  }
+
+  private links: Phaser.GameObjects.Graphics | null = null;
+  private newLinks(): Phaser.GameObjects.Graphics {
+    const g = this.scene.add.graphics();
+    this.world.add(g);
+    return g;
+  }
+
   placeAll(): void {
+    this.rigPlough();
     for (const s of this.sprites.values()) s.place(this.rotation, this.dims);
   }
 
@@ -935,9 +981,10 @@ export class IsoRenderer {
       if (!s.visible || s.status === 'dead' || s.status === 'evacuated') continue;
       const dx = wx - s.x;
       const dy = wy - s.y;
-      // Units are small (about half a tile wide), so the box is generous: a finger lands on the figure or just above it.
-      if (Math.abs(dx) > 19 || dy < -s.headTop - 6 || dy > 9) continue;
-      const d = dx * dx + (dy + s.headTop * 0.45) * (dy + s.headTop * 0.45);
+      const box = s.hitBox;
+      if (Math.abs(dx) > box.half || dy < -box.top || dy > -box.bottom) continue;
+      const mid = dy + (s.machine ? (box.top + box.bottom) / 2 : s.headTop * 0.45);
+      const d = dx * dx + mid * mid;
       if (d < bestD) {
         bestD = d;
         best = s;
@@ -1121,16 +1168,18 @@ export class IsoRenderer {
     const z = this.tileTopZ(t.pos);
     const c = this.toWorld(t.pos.x + 0.5, t.pos.y + 0.5, z);
     const sprite = this.spriteAt(t.pos);
-    const top = sprite ? sprite.headTop + 5 : 50;
+    // the Plough: the brackets hold a leg's shin or the hull, not the whole machine
+    const box = sprite?.machine ? sprite.hitBox : null;
+    const top = box ? box.top : sprite ? sprite.headTop + 5 : 50;
     const color = t.kind === 'attack' ? RED : GREEN;
     const w = t.picked ? 3 : 2;
     // Ground ring.
     g.lineStyle(w + 3, color, 0.18).strokeEllipse(c.x, c.y, 46, 23);
     g.lineStyle(w, color, 1).strokeEllipse(c.x, c.y, 46, 23);
     // Bracket box around the whole body.
-    const hw = 21;
+    const hw = box ? Math.max(21, box.half) : 21;
     const y0 = c.y - top;
-    const y1 = c.y + 4;
+    const y1 = c.y - Math.max(-4, box?.bottom ?? -4);
     const l = t.picked ? 10 : 8;
     g.lineStyle(w + 3, color, 0.2);
     this.bracketBox(g, c.x - hw, y0, c.x + hw, y1, l);
@@ -1281,6 +1330,7 @@ export class IsoRenderer {
 
   update(timeMs: number): void {
     this.updateRoofs(timeMs);
+    this.rigPlough();
     for (const s of this.sprites.values()) {
       s.animate = !this.reduceMotion;
       s.tick(timeMs, this.reduceMotion);

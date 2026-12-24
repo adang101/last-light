@@ -74,7 +74,7 @@ export {
 } from './units';
 
 /** Bump when any unit's look changes, to invalidate persisted atlases. */
-export const PIXEL_ATLAS_VERSION = 2;
+export const PIXEL_ATLAS_VERSION = 3;
 
 /**
  * The grid direction (soldier.ts facing name) a unit looks along in each screen facing column:
@@ -347,6 +347,10 @@ export function pixelKindOfUnit(u: {
   cloaked?: boolean;
   enraged?: boolean;
   legsDown?: boolean;
+  hp?: number;
+  maxHp?: number;
+  /** The Plough's core once two legs are down. */
+  exposed?: boolean;
 }): PixelUnitKind {
   const support = supportKindOf(u);
   if (support) return support;
@@ -355,6 +359,9 @@ export function pixelKindOfUnit(u: {
   if (k === 'stalker' && u.cloaked) return 'stalker_cloak';
   if (k === 'colossus' && u.enraged) return 'colossus_enraged';
   if (k === 'walker' && u.legsDown) return 'walker_crippled';
+  if (k === 'plough_core' && u.exposed) return 'plough_core_open';
+  if (k === 'plough_leg' && u.hp !== undefined && u.hp * 2 <= (u.maxHp ?? 0))
+    return 'plough_leg_damaged';
   return k;
 }
 
@@ -366,6 +373,8 @@ export function withPixelVariants(kinds: Iterable<PixelUnitKind>): PixelUnitKind
     if (k === 'stalker') out.add('stalker_cloak');
     if (k === 'colossus') out.add('colossus_enraged');
     if (k === 'walker') out.add('walker_crippled');
+    if (k === 'plough_core') out.add('plough_core_open');
+    if (k === 'plough_leg') out.add('plough_leg_damaged');
   }
   return [...out];
 }

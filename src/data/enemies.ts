@@ -76,8 +76,8 @@ export const BOSS_UNITS: readonly EnemyDef[] = [
 ];
 
 /**
- * The Plough (Act II's boss): a core its legs keep out of reach, and three of them. Listed apart until its own art is
- * made: it wears a Breaker's body (`artKindFor`).
+ * The Plough (Act II's boss): a core its legs keep out of reach, and three of them. Listed apart: only the
+ * finale places them, and the board draws the four as one machine (src/game/pixel/plough.ts).
  */
 export const PLOUGH_UNITS: readonly EnemyDef[] = [
   {

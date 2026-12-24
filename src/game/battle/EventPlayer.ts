@@ -15,6 +15,17 @@ import type { AbilityFx } from './AbilityFx';
 import { cuesFor, statusIds, unitArtKind, unitPixelKind } from './battleFxModel';
 import { IsoRenderer, standHeight } from './IsoRenderer';
 import type { UnitSprite } from './UnitSprite';
+import {
+  HULL_BOX,
+  PLOUGH_CORE,
+  PLOUGH_LEG,
+  PLOUGH_STEP_MS,
+  PLOUGH_WINDUP_MS,
+  coreExposed,
+  isPlough,
+  mortarMark,
+  strideOf,
+} from './ploughRig';
 
 export interface EventPlayerHooks {
   speed(): SpeedMode;
@@ -71,15 +82,23 @@ export class EventPlayer {
   async play(before: BattleState, after: BattleState, events: BattleEvent[]): Promise<void> {
     const seen = (p: Pos) => isTileVisible(before, p) || isTileVisible(after, p);
     let lastTarget: string | null = null;
+    let erased: Pos[] = [];
+    this.events = events;
+    this.strode.clear();
     for (const e of events) {
       if (!this.hooks.alive()) return;
       if (e.type === 'shot') lastTarget = e.targetId;
+      if (e.type === 'cover_destroyed') erased = e.tiles;
+      if (e.type === 'splash' && getUnit(after, e.unitId)?.defId === PLOUGH_CORE)
+        this.mark = lastTarget = mortarMark(after, e.targetIds, erased);
       const line = describeEvent(after, e, t, (id) => this.nameFor(id, before, after, seen));
       const hideLine =
         e.type === 'moved' &&
         getUnit(after, e.unitId)?.team === 'enemy' &&
         !e.path.some((p) => seen(p));
-      if (line && !hideLine) this.hooks.log(line);
+      // the machine walks as one: its core speaks for the legs
+      const legLine = e.type === 'moved' && getUnit(after, e.unitId)?.defId === PLOUGH_LEG;
+      if (line && !hideLine && !legLine) this.hooks.log(line);
       await this.handle(e, before, after, seen);
       const fx = this.hooks.fx?.() ?? null;
       if (fx) {
@@ -95,12 +114,134 @@ export class EventPlayer {
     }
   }
 
+  private events: readonly BattleEvent[] = [];
+  /** Who the Plough's mortar is falling on. */
+  private mark: string | null = null;
+  /** Moves already shown as part of the Plough's stride. */
+  private readonly strode = new Set<BattleEvent>();
+
+  /** The Plough walks: all its parts together, a tile at a time, the hull looking where it goes. */
+  private async walkPlough(
+    e: BattleEvent,
+    after: BattleState,
+    seen: (p: Pos) => boolean,
+  ): Promise<void> {
+    if (this.strode.has(e)) return;
+    const moves = strideOf(after, this.events, e);
+    const parts = moves.flatMap((m) => {
+      this.strode.add(m);
+      const s = this.sprite(m.unitId);
+      const to = m.path[m.path.length - 1];
+      return s && to ? [{ s, from: m.from, to }] : [];
+    });
+    const lead = parts.find((q) => q.s.defId === PLOUGH_CORE) ?? parts[0];
+    if (!lead) return;
+    const shown = parts.some((q) => seen(q.from) || seen(q.to));
+    const place = (k: number): void => {
+      for (const q of parts) {
+        q.s.gx = q.from.x + 0.5 + (q.to.x - q.from.x) * k;
+        q.s.gy = q.from.y + 0.5 + (q.to.y - q.from.y) * k;
+      }
+    };
+    for (const q of parts) q.s.setVisible(seen(q.to) || (shown && seen(q.from)));
+    if (shown) {
+      lead.s.faceToward(lead.to.x + 0.5, lead.to.y + 0.5);
+      const at = this.renderer.toWorld(lead.to.x + 0.5, lead.to.y + 0.5, 0);
+      await this.panIntoView({ x: at.x, y: at.y - 60 }, 260);
+      const tiles = Math.max(Math.abs(lead.to.x - lead.from.x), Math.abs(lead.to.y - lead.from.y));
+      await this.tween(
+        {
+          targets: { k: 0 },
+          k: 1,
+          ease: 'Sine.easeInOut',
+          onUpdate: (tw: Phaser.Tweens.Tween) => place(tw.getValue() ?? 0),
+        },
+        tiles * PLOUGH_STEP_MS,
+        () => place(1),
+      );
+    }
+    place(1);
+    for (const q of parts) {
+      q.s.gz = standHeight(after.grid.tiles[q.to.y]?.[q.to.x] ?? 'open');
+      q.s.setVisible(seen(q.to));
+      if (shown && q.s !== lead.s)
+        void this.renderer.burst(this.renderer.toWorld(q.s.gx, q.s.gy, 0), 0xbb8a5e, 26, 320);
+    }
+    if (shown) await this.wait(160);
+  }
+
+  /** The Plough's mortar: the hull turns to its mark, the tube lays and fires. */
+  private async layMortar(core: UnitSprite, mark: string | null): Promise<void> {
+    const t0 = mark ? this.sprite(mark) : undefined;
+    if (t0) core.faceToward(t0.gx, t0.gy);
+    core.laying = true;
+    await this.wait(PLOUGH_WINDUP_MS);
+    core.laying = false;
+    core.aiming = true;
+    const mouth = { x: core.x, y: core.y - HULL_BOX.top };
+    if (this.dur(1) > 0)
+      void this.renderer.tracer(mouth, { x: mouth.x + 14, y: mouth.y - 190 }, 0x7ff0e2, 240);
+    await this.wait(320);
+    core.aiming = false;
+  }
+
+  /** A part of the Plough breaks and stays on the board; the core brings what still stands down with it. */
+  private async fellPlough(s: UnitSprite, after: BattleState): Promise<void> {
+    if (s.wrecked) return;
+    const r = this.renderer;
+    const still = this.hooks.reduceMotion();
+    const snap = async (leg: UnitSprite): Promise<void> => {
+      void r.burst({ x: leg.x, y: leg.y - 40 }, 0xffa23a, 40, 380);
+      if (!still && this.dur(1) > 0)
+        this.scene.tweens.add({
+          targets: leg,
+          fxX: { from: 6, to: 0 },
+          duration: this.dur(260),
+          ease: 'Bounce.easeOut',
+        });
+      await this.wait(260);
+      leg.status = 'dead';
+      leg.redraw();
+      void r.burst({ x: leg.x, y: leg.y - 8 }, 0xbb8a5e, 46, 420);
+    };
+    if (s.defId === PLOUGH_LEG) {
+      await snap(s);
+      const core = [...r.sprites.values()].find((c) => c.defId === PLOUGH_CORE && !c.wrecked);
+      if (core?.pixelKind === 'plough_core' && coreExposed(after)) {
+        this.refreshLook(core.unitId, after);
+        if (core.visible) {
+          void r.floatText(core.gx, core.gy, core.gz + 2, t('battle.float.core_open'), '#ffb06a', {
+            size: 18,
+            ms: 1300,
+          });
+          void r.burst({ x: core.x, y: core.y - 92 }, 0xffa23a, 60, 520);
+        }
+        await this.wait(500);
+      }
+      return;
+    }
+    const legs = [...r.sprites.values()].filter((l) => l.defId === PLOUGH_LEG && !l.wrecked);
+    const ground = { x: s.x, y: s.y };
+    void r.burst({ x: s.x, y: s.y - 92 }, 0xffa23a, 80, 520);
+    await this.wait(360);
+    for (const l of legs) void snap(l);
+    await this.tween({ targets: s, fall: 70, ease: 'Quad.easeIn' }, 520, () => {
+      s.fall = 0;
+    });
+    s.fall = 0;
+    s.status = 'dead';
+    s.redraw();
+    for (const dx of [-34, 0, 34])
+      void r.burst({ x: ground.x + dx, y: ground.y - 6 + Math.abs(dx) / 6 }, 0xbb8a5e, 64, 620);
+    await this.wait(520);
+  }
+
   /** Put a sprite's art and markers back in line with the state it is in after the event (cloak, rage, legs). */
   private refreshLook(id: string, after: BattleState): void {
     const s = this.sprite(id);
     const u = getUnit(after, id);
     if (!s || !u) return;
-    s.setLook(unitArtKind(u), unitPixelKind(u));
+    s.setLook(unitArtKind(u), unitPixelKind({ ...u, hp: s.hp }, coreExposed(after)));
     s.setStatuses(statusIds(u));
   }
 
@@ -178,6 +319,7 @@ export class EventPlayer {
         const s = this.sprite(e.unitId);
         if (!s) return;
         const unit = getUnit(after, e.unitId);
+        if (unit && isPlough(unit)) return this.walkPlough(e, after, seen);
         const enemy = unit?.team === 'enemy';
         const anySeen = !enemy || seen(e.from) || e.path.some((p) => seen(p));
         const stepMs = e.dash ? 70 : 110;
@@ -299,6 +441,7 @@ export class EventPlayer {
         if (s && this.isSeen(e.unitId, before, after, seen)) {
           await this.panIntoView({ x: s.x, y: s.y - 20 });
         }
+        if (s?.machine) return this.fellPlough(s, after);
         if (s) {
           s.status = 'dead';
           s.redraw();
@@ -372,6 +515,7 @@ export class EventPlayer {
         if (s) {
           s.hp = Math.max(0, s.hp - e.amount);
           s.redraw();
+          if (s.machine) this.refreshLook(e.unitId, after);
           void r.floatText(s.gx, s.gy, s.gz, t('battle.float.damage', { n: e.amount }), '#e6a2ff');
           await this.wait(350);
         }
@@ -467,6 +611,8 @@ export class EventPlayer {
         const s = this.sprite(e.unitId);
         if (s)
           void r.floatText(s.gx, s.gy, s.gz, t('battle.float.splash'), '#ffb06a', { size: 16 });
+        if (s?.defId === PLOUGH_CORE && this.isSeen(e.unitId, before, after, seen))
+          await this.layMortar(s, this.mark);
         return;
       }
       case 'shield_recharged': {
@@ -502,6 +648,7 @@ export class EventPlayer {
     const a = this.sprite(e.attackerId);
     const tg = this.sprite(e.targetId);
     if (!a || !tg) return;
+    const tz = tg.gz + (tg.defId === PLOUGH_CORE ? 1.8 : 0); // numbers fly off the hull, not from under it
     // Keep the shot in view, but only count units the squad can actually see.
     const pts = [
       this.isSeen(e.attackerId, before, after, seen) ? a : null,
@@ -527,7 +674,7 @@ export class EventPlayer {
     if (this.dur(1) > 0) void r.tracer(from, aim, color, 260);
     await this.wait(170);
     if (e.result === 'miss') {
-      void r.floatText(tg.gx, tg.gy, tg.gz, t('battle.float.miss'), '#c8d2e6', { size: 17 });
+      void r.floatText(tg.gx, tg.gy, tz, t('battle.float.miss'), '#c8d2e6', { size: 17 });
       await this.wait(400);
       a.aiming = false;
       return;
@@ -553,7 +700,7 @@ export class EventPlayer {
       void r.floatText(
         tg.gx,
         tg.gy,
-        tg.gz,
+        tz,
         t(e.graze ? 'battle.float.graze_shield' : 'battle.float.shield_damage', {
           n: e.shieldDamage,
         }),
@@ -571,7 +718,7 @@ export class EventPlayer {
       void r.floatText(
         tg.gx,
         tg.gy,
-        tg.gz,
+        tz,
         t(key, { n: e.healthDamage }),
         e.crit ? '#ffa23a' : e.graze ? '#f2d27a' : '#ffffff',
         {
@@ -581,6 +728,7 @@ export class EventPlayer {
       );
     }
     tg.redraw();
+    if (tg.machine) this.refreshLook(tg.unitId, after);
     await this.wait(450);
     a.aiming = false;
   }
