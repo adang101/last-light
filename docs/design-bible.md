@@ -2314,7 +2314,7 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Rewards** are worth about one and a half times the same mission on a plain hex, never something the story hands out, and never needed for a goal.
 - **Balance.** Calls must not turn into chores. A player who answers about half of them should feel busy, not behind.
 
-*M4k rules as built.* Rules in `src/shared/calls` (and `src/shared/battle/twists.ts`), numbers in `src/data/calls`, save version 13. No art and no screens yet. The bible's numbers above are unchanged.
+*M4k rules as built.* Rules in `src/shared/calls` (and `src/shared/battle/twists.ts`), numbers in `src/data/calls`, save version 13 (its migration adds nothing: the calls' state is made on first use). No art and no screens yet. The bible's numbers above are unchanged.
 
 - **The draw.** Each roll has its own stream (campaign seed, call number, what is rolled), so nothing else in the game moves it. Fog and squads in the field have no say in a call's hex. Kinds met least are drawn first, and a lead names one of the least-met kinds. A lead takes the place of the next ordinary draw. A "story mission's launch window" is read as: a story squad in the field, Hold the Landfall, Kel-Vas, a story strike, the first boarding while aboard. An open story site alone does not block.
 - **Pairs.** At least 5 hexes apart, and a soldier who went on one cannot take the other. Distance alone cannot stop one squad doing both within 20 hours, so this is the rule that does.
