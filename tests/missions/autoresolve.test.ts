@@ -3,6 +3,7 @@
  * times from seeded generators and its success rate (clean, success and hard together) must land within 3 points
  * of the bible's target.
  */
+import { MODIFIERS_FOR } from '../../src/data/missions/modifiers';
 import { describe, expect, it } from 'vitest';
 import {
   AUTO_RESOLVE_DEATHS,
@@ -22,7 +23,7 @@ import type { MissionOutcome } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
 import { MISSION_XP } from '../../src/data/missions/balance';
 import { oddsFor } from '../../src/shared/missions/plan';
-import { baseWithSquad } from './helpers';
+import { baseWithSquad, target } from './helpers';
 import { soldierStrength } from '../../src/shared/missions/squad';
 
 const ROLLS = 20_000;
@@ -343,5 +344,54 @@ describe('the bands hold with modifiers and support (M4e)', () => {
     );
     expect(stacked.chance).toBeLessThanOrEqual(CHANCE_MAX);
     expect(stacked.chance).toBeGreaterThanOrEqual(CHANCE_MIN);
+  });
+});
+
+describe('hard missions with real modifiers and support (M4e)', () => {
+  /** A five of this rank and gear at Alert 2: the squad each hard target is a real fight for. */
+  function squadOf(rank: 'corporal' | 'sergeant', mark: 1 | 2) {
+    const { s, ids } = baseWithSquad(1);
+    s.aegis.act = 2;
+    s.aegis.tier = 2;
+    for (const id of ids) {
+      const rec = s.colonists.find((c) => c.id === id)!.soldier!;
+      rec.rank = rank;
+      rec.weaponMark = mark;
+      rec.armorMark = mark;
+    }
+    return { s, ids };
+  }
+
+  it('no modifier or pair of them, with any support, sits the chance on a flat cap', () => {
+    for (const [kind, feature, rank, mark] of [
+      ['assault', 'stronghold', 'sergeant', 2],
+      ['sabotage', 'foundry', 'corporal', 1],
+    ] as const) {
+      const { s, ids } = squadOf(rank, mark);
+      const hex = target(s, 2, 0, 'canyon', feature);
+      const pool = MODIFIERS_FOR[kind];
+      const sets = [
+        ...pool.map((a) => [a]),
+        ...pool.flatMap((a, i) => pool.slice(i + 1).map((b) => [a, b])),
+      ];
+      const chances = new Set<number>();
+      for (const modifiers of sets) {
+        for (const support of [{}, { orbital: true }, { orbital: true, reinforce: ['x'] }]) {
+          for (const supportId of [null, 'bulldog']) {
+            const odds = oddsFor(
+              s,
+              { kind, hex, soldierIds: ids, supportId, doctrine: 'standard', modifiers, support },
+              'partial',
+              0,
+            );
+            const what = `${kind} ${modifiers.join('+')} ${JSON.stringify(support)} ${supportId}`;
+            expect(odds.chance, what).toBeGreaterThan(CHANCE_MIN);
+            expect(odds.chance, what).toBeLessThan(CHANCE_MAX);
+            chances.add(odds.chance);
+          }
+        }
+      }
+      expect(chances.size).toBeGreaterThan(10);
+    }
   });
 });

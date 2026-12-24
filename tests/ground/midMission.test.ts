@@ -8,11 +8,11 @@ import {
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import { rollModifiers } from '../../src/shared/ground/effects';
-import { eventShowAt, rollEvent } from '../../src/shared/ground/midMission';
+import { commsLead, eventShowAt, rollEvent } from '../../src/shared/ground/midMission';
 import { missionBattleSpec } from '../../src/shared/missions/battle';
 import { launch, mission, stepTo, target } from '../missions/helpers';
 import { nextEvent } from './forcing';
-import { crew, put, stepOnline, warColony } from './helpers';
+import { put, stepOnline, warColony } from './helpers';
 
 /** A launched Auto gather that draws an event, with the squad still outbound. */
 function evented(seed = 1) {
@@ -230,11 +230,16 @@ describe('mid-mission events: while the player is away', () => {
   });
 });
 
-describe('mid-mission events: a Comms Array crewed', () => {
-  it('is only a built room (no crew needed)', () => {
+describe('mid-mission events: the Comms Array that counts', () => {
+  it('leads by 5 minutes when it is built, powered and standing (no crew needed), else not at all', () => {
     const { s } = warColony();
-    const r = put(s, 'comms_array', 1);
-    crew(s, r);
-    expect(s.rooms.some((x) => x.type === 'comms_array')).toBe(true);
+    expect(commsLead(s)).toBe(0);
+    const room = put(s, 'comms_array', 1);
+    expect(commsLead(s)).toBe(COMMS_EVENT_LEAD_MINUTES);
+    room.powered = false;
+    expect(commsLead(s)).toBe(0);
+    room.powered = true;
+    room.down = true;
+    expect(commsLead(s)).toBe(0);
   });
 });
