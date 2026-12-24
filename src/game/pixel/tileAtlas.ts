@@ -27,6 +27,7 @@ import {
 } from './ground';
 import {
   RANGE_PROP_KINDS,
+  CALL_PROP_KINDS,
   WAR_PROP_KINDS,
   WRECK_PROP_KINDS,
   PROP_KINDS,
@@ -41,13 +42,13 @@ import {
 import type { ArtBiome } from '../art3d/shared';
 
 /** Bump when any board art changes (and run `npm run build:pixel`). */
-export const PIXEL_TILES_VERSION = 3;
+export const PIXEL_TILES_VERSION = 4;
 /** Where the files live, relative to the site base. */
 export const PIXEL_TILE_DIR = 'pixel/tiles/';
 
 /**
  * The sets. `war` (M4e: the drop pod's frames, the Sabotage cores and charge, the Rescue pen and captives) is loaded
- * by the ground war's maps. `wreck` (P7: the Kindling crash site's furrow, hull, wing, debris, pod and objective sprites) and `range`
+ * by the ground war's maps, `calls` (M4k: boardCall.ts) by a call's. `wreck` (P7: the Kindling crash site's furrow, hull, wing, debris, pod and objective sprites) and `range`
  * (P7: the Anvil range's floor, lanes, barriers, blast walls and targets) are loaded on top of a biome's sets by the
  * maps that need them (`setsForTheme`).
  */
@@ -61,6 +62,7 @@ export const TILE_SETS = [
   'wreck',
   'range',
   'war',
+  'calls',
 ] as const;
 export type TileSet = (typeof TILE_SETS)[number];
 
@@ -74,6 +76,7 @@ const SET_RUNS: Record<TileSet, readonly RunKind[]> = {
   wreck: ['wreck_hull'],
   range: [],
   war: [],
+  calls: [],
 };
 
 /** Extra surfaces and props of the P7 sets. */
@@ -87,10 +90,11 @@ const SET_PROPS: Partial<Record<TileSet, readonly PropKind[]>> = {
   wreck: WRECK_PROP_KINDS,
   range: RANGE_PROP_KINDS,
   war: WAR_PROP_KINDS,
+  calls: CALL_PROP_KINDS,
 };
 
 /** A board theme over a biome (P7): the Kindling crash site or the Anvil range. */
-export type BoardThemeId = 'crash_site' | 'range' | 'ground_war';
+export type BoardThemeId = 'crash_site' | 'range' | 'ground_war' | 'call' | 'call_pod';
 
 /** The sets a map's battle loads: its biome's, plus its theme's. */
 export function setsForTheme(b: ArtBiome, theme?: BoardThemeId | null): TileSet[] {
@@ -99,6 +103,9 @@ export function setsForTheme(b: ArtBiome, theme?: BoardThemeId | null): TileSet[
   if (theme === 'range') return [...base, 'range'];
   // M4e: a Sabotage or Rescue map, or a Cinder drop: the cores, the pen, the pods (boardWar.ts).
   if (theme === 'ground_war') return [...base, 'war'];
+  // M4k: a call: its own pieces and the ground war's (cores, pen, charge); a lifeboat's needs the crash site's too.
+  if (theme === 'call') return [...base, 'war', 'calls'];
+  if (theme === 'call_pod') return [...base, 'wreck', 'war', 'calls'];
   return base;
 }
 

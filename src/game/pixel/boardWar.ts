@@ -99,15 +99,24 @@ const SCORCH: Ramp = [
 const z = (px: number): number => px * Z_PER_PX;
 
 let nextPart = 9000;
-const P = (): number => ++nextPart;
+export const P = (): number => ++nextPart;
+/** Start a model's part numbers again (every model does, so its bake never depends on what was made before it). */
+export const resetParts = (): void => void (nextPart = 9000);
 
-function box(c: V3, s: V3, ramp: Ramp, part: number, x: Partial<Prim> = {}): Prim {
+export function box(c: V3, s: V3, ramp: Ramp, part: number, x: Partial<Prim> = {}): Prim {
   return { shape: 'box', c, size: s, rot: I3, ramp, part, round: 0.8, ...x };
 }
-function ell(c: V3, s: V3, ramp: Ramp, part: number, x: Partial<Prim> = {}): Prim {
+export function ell(c: V3, s: V3, ramp: Ramp, part: number, x: Partial<Prim> = {}): Prim {
   return { shape: 'ell', c, size: s, rot: I3, ramp, part, ...x };
 }
-function cap(a: V3, b: V3, r: number, ramp: Ramp, part: number, x: Partial<Prim> = {}): Prim {
+export function cap(
+  a: V3,
+  b: V3,
+  r: number,
+  ramp: Ramp,
+  part: number,
+  x: Partial<Prim> = {},
+): Prim {
   return {
     shape: 'cap',
     c: mul(add(a, b), 0.5),
@@ -119,7 +128,7 @@ function cap(a: V3, b: V3, r: number, ramp: Ramp, part: number, x: Partial<Prim>
   };
 }
 
-const G_OAST: Grid = {
+export const G_OAST: Grid = {
   rows: ['a...a', 'aa.aa', '.aaa.', '..a..'],
   key: { a: ORANGE[3] as number },
 };
@@ -186,7 +195,7 @@ function wake(h: number, n: number): Prim[] {
 }
 
 /** A crater: a dark scorched bowl with a lip of thrown soil. */
-function crater(r: number): Prim[] {
+export function crater(r: number): Prim[] {
   return [
     ell([0, 0, 0.6], [r + 6, r + 6, 2], SOIL, P(), { rim: true }),
     ell([0, 0, 1.4], [r, r, 1.2], CHARCOAL, P(), { bias: -1 }),
@@ -447,7 +456,7 @@ function captive(free: boolean): Prim[] {
 
 /** The model of a ground-war piece (unrotated). */
 export function warPropModel(kind: WarPropKind): { prims: Prim[]; decals: Decal[] } {
-  nextPart = 9000;
+  resetParts();
   const m = /^(pod_fall|pod_impact|charge)(\d)$/.exec(kind);
   if (m) {
     const f = Number(m[2]);
