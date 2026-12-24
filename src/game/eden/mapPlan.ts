@@ -6,7 +6,7 @@
  * (intel, route arms, target), model. A Wall's model is edge-aware (`wallLayers`): segments on the edges where its
  * settlement's land ends, round its watch post.
  */
-import type { EdenHex, ImprovementId, MissionKind } from '../../shared/colony/types';
+import type { ColonyState, EdenHex, ImprovementId, MissionKind } from '../../shared/colony/types';
 import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
 import { aegisZoneKeys } from '../../shared/eden/rules';
@@ -61,6 +61,11 @@ export interface MapInput {
   story?: ReadonlyMap<string, StorySite>;
   /** Hex keys that yield Precursor salvage (M4a): the salvage-site decal, drawn with the zone edges. */
   salvage?: ReadonlySet<string>;
+  /**
+   * The Kindling wing's marks on the board (M4j): a located wreck's marker by hex key (the Kindling's number), and the
+   * hexes a heard beacon's fix circles. A fix is drawn even under fog: it says where to look.
+   */
+  kindlings?: { wrecks: ReadonlyMap<string, number>; fixes: ReadonlySet<string> };
 }
 
 /** The squad's route over a hex: arms towards the previous and next hex. `back` is the way home (paler). */
@@ -165,6 +170,7 @@ export function planMap(input: MapInput): HexPlan[] {
 
     if (!h.revealed) {
       add(edenKeys.fog((h.q + h.r) & 1));
+      if (input.kindlings?.fixes.has(key)) add(edenKeys.kindlingFix);
     } else {
       const tier = centres.get(key);
       const building = input.building?.has(key) ?? false;
@@ -209,6 +215,7 @@ export function planMap(input: MapInput): HexPlan[] {
         if (inZone && !zone.has(hexKey(nq, nr))) add(edenKeys.zone(d));
       }
       if (input.salvage?.has(key)) add(edenKeys.salvageSite);
+      if (input.kindlings?.fixes.has(key)) add(edenKeys.kindlingFix);
       // Contested (M3d): the hazard overlay breathes like the pulse.
       if (h.contested) add(edenKeys.contested(0), 1, true);
       if (h.improvement === 'mine' || (h.feature === 'foundry' && model !== null)) {
@@ -233,12 +240,16 @@ export function planMap(input: MapInput): HexPlan[] {
           target.attention ? MISSION_TINT.attention : MISSION_TINT.target,
         );
       }
+      const wreck = input.kindlings?.wrecks.get(key);
+      const wreckLayer = wreck === undefined ? null : edenKeys.kindlingWreck(wreck, 0);
       if (model === edenKeys.improvement('wall')) for (const k of wallLayers(open)) add(k);
       else if (model) add(model);
       else {
         const story = input.story?.get(key);
         if (story) add(edenKeys.storySite(story));
       }
+      // the wreck's marker stands on top, like a beacon (never tinted)
+      if (wreckLayer) add(wreckLayer);
     }
     const pips = h.revealed ? input.crew?.get(key) : undefined;
     const plan: HexPlan = {
@@ -257,4 +268,17 @@ export function planMap(input: MapInput): HexPlan[] {
     plans.push(plan);
   }
   return plans.sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+/** The wing's marks for the board: located wrecks (with their numbers) and heard beacons' fixes. */
+export function kindlingMarks(
+  s: Pick<ColonyState, 'kindlings'>,
+): NonNullable<MapInput['kindlings']> {
+  const wrecks = new Map<string, number>();
+  const fixes = new Set<string>();
+  for (const k of s.kindlings.wing) {
+    if (k.status === 'located' && k.hex) wrecks.set(k.hex, k.no);
+    else if (k.status === 'heard' && k.fix) fixes.add(k.fix);
+  }
+  return { wrecks, fixes };
 }

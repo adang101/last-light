@@ -29,7 +29,7 @@ import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
 import { ASSAULT_FEATURES, CAPTURE_FEATURES } from '../../data/missions/balance';
 import { hexLaunchGate } from '../squads/briefingModel';
-import { MISSION_KINDS, openSiteAt } from '../../shared/colony';
+import { MISSION_KINDS, openSiteAt, podsAt, recoveryTarget } from '../../shared/colony';
 import type { MissionKind } from '../../shared/colony';
 import { heldKeys } from '../../shared/eden/rules';
 import { contestedRows, garrisonRows, strikeRows } from '../aegis/garrisonText';
@@ -248,6 +248,9 @@ export function missionKindsFor(state: ColonyState, h: EdenHex, key: string): Mi
   const centre = isCentre(eden, key);
   const story = openSiteAt(state, key);
   return MISSION_KINDS.filter((kind) => {
+    // a Located Kindling wreck is recovered, a found cluster of pods picked up (M4j): whatever else the hex holds
+    if (kind === 'recovery') return recoveryTarget(state, key) !== undefined;
+    if (kind === 'pickup') return podsAt(state, key).length > 0;
     // a story site is fought as its own kind, whatever the hex holds
     if (story && kind === story.kind) return h.revealed || kind === 'scout';
     if (kind === 'scout') return !held && !centre;

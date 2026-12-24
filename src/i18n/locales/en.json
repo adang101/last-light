@@ -2629,5 +2629,7 @@
   "ui.kindling.wake": "Free wake",
   "ui.kindling.wake_detail": "Five colonists thaw from the survivors home, at no Cryo-stock cost.",
   "ui.kindling.wake_tag": "{n} banked",
-  "ui.kindling.wake_tag_none": "None banked"
+  "ui.kindling.wake_tag_none": "None banked",
+  "ui.squads.action.send_recovery": "Recover the Kindling",
+  "ui.squads.action.send_pickup": "Pick up the pods"
 }

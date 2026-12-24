@@ -29,7 +29,7 @@ import { ShuttleStrip } from './EdenHud';
 import { shuttleBayModel } from './shuttleBay';
 import { stationCandidates } from '../aegis/garrisonText';
 import { strikeLanes, strikeMarkers } from '../aegis/strikeMarkers';
-import { modelKey, planMap, settlementTier } from './mapPlan';
+import { kindlingMarks, modelKey, planMap, settlementTier } from './mapPlan';
 import { salvageSites } from './salvageSites';
 import type { CrewPips, HexPlan } from './mapPlan';
 import {
@@ -317,6 +317,7 @@ export class EdenView {
       targets: overlays.targets,
       lanes: strikeLanes(s),
       story: storySiteModels(s),
+      kindlings: kindlingMarks(s),
       salvage: salvageSites(
         eden.hexes,
         new Set(eden.settlements.flatMap((x) => [...x.held])),
