@@ -57,6 +57,12 @@ export function missionVictory(state: BattleState): boolean {
   if (o.kind === 'eliminate') return livingEnemies(state).length === 0;
   if (!state.objectiveDone) return false;
   if (!o.thenExtract) return true;
+  // A crash site is won with the box out and every survivor at the extraction point.
+  if (
+    state.mission?.type === 'kindling_recovery' &&
+    (state.survivors ?? []).some((s) => s.status !== 'out')
+  )
+    return false;
   return livingEnemies(state).length === 0;
 }
 

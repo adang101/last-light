@@ -40,7 +40,11 @@ export type ShipRowAction =
   /** Open the Memorial Wall's list. */
   | { kind: 'memorial' }
   /** Open the list of crew to arm first. */
-  | { kind: 'arm' };
+  | { kind: 'arm' }
+  /** Close the sheet and show a hex on the war table (a Kindling's beacon fix or wreck). */
+  | { kind: 'board'; hex: string }
+  /** Close the sheet and open the recovery briefing on a Located wreck's hex. */
+  | { kind: 'recover'; hex: string };
 
 /** One row of the sheet as plain data (the UI turns it into a `PickRow`). */
 export interface ShipRow {
@@ -392,17 +396,38 @@ export function kindlingRows(s: ColonyState): ShipRow[] {
           ? t('ui.kindling.row_detail_load', { status, place, load: t(`kindling.load.${k.load}`) })
           : t('ui.kindling.row_detail', { status, place });
     const bad = k.status === 'lost' || k.status === 'taken' || k.status === 'missing';
+    const pilot = k.pilot
+      ? t(k.pilot.alive ? 'ui.kindling.row_pilot' : 'ui.kindling.row_pilot_lost', {
+          name: t('ui.ship.fallen_name', {
+            given: t(k.pilot.givenKey),
+            family: t(k.pilot.familyKey),
+          }),
+        })
+      : null;
+    // Heard and Located wrecks are on the board: tapping the row shows them there (Located ones also launch a recovery).
+    const spot = k.hex ?? k.fix;
     rows.push({
       id: `kindling:${k.id}`,
       label: t('ui.kindling.row', { no: String(k.no).padStart(2, '0'), name: t(k.nameKey) }),
-      detail,
+      detail: pilot ? `${detail} · ${pilot}` : detail,
       ...(k.survivorsHome > 0
         ? { tag: t('ui.kindling.row_homecount', { n: k.survivorsHome }) }
-        : {}),
+        : spot !== null
+          ? { tag: t('ui.kindling.show_board') }
+          : {}),
       tagWarn: bad,
       dim: k.status === 'aboard' || k.status === 'recovered',
-      action: { kind: 'none' },
+      action: spot !== null ? { kind: 'board', hex: spot } : { kind: 'none' },
     });
+    if (k.canLaunch && k.hex !== null) {
+      rows.push({
+        id: `kindling-launch:${k.id}`,
+        label: t('ui.kindling.launch', { no: String(k.no).padStart(2, '0') }),
+        detail: t('ui.kindling.launch_detail'),
+        tag: t('ui.kindling.launch_tag'),
+        action: { kind: 'recover', hex: k.hex },
+      });
+    }
   }
   return rows;
 }

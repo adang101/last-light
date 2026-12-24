@@ -1572,6 +1572,7 @@ export class BattleScene extends Phaser.Scene {
   private objectiveLine(): string | null {
     const state = this.state;
     const mission = state.mission;
+    if (this.range) return t('ui.prologue.range.hud'); // the Anvil: training charges, nobody is hurt
     const short = viewSize(this).w < 600;
     const podCount = this.marks?.podCount ?? null;
     const intel =

@@ -224,7 +224,7 @@ export function resolveMission(
     chance: r.chance,
     auto: r.auto,
     loot: kindling
-      ? kindling.status === 'located'
+      ? kindling.status === 'located' && !kindling.box
         ? kindlingLoot(kindling, r.outcome)
         : {} // the wreck was dealt with since the launch: nothing is left to strip
       : held
@@ -312,7 +312,7 @@ export function finishMission(
   // Two squads sent to one wreck: the second finds it stripped, so its goods (fixed when it resolved) are not paid twice.
   const wreck =
     m.kind === 'recovery' && m.kindlingId !== undefined ? kindlingById(s, m.kindlingId) : undefined;
-  const loot = wreck && wreck.status !== 'located' ? {} : (result?.loot ?? {});
+  const loot = wreck && (wreck.status !== 'located' || wreck.box) ? {} : (result?.loot ?? {});
   deliver(s, m, loot);
   // The lost wing (M4j): a recovery brings its wreck home, a pickup its pods, an Assault that clears the site holding a
   // taken crew frees it, and any squad that finished a mission next to a found pod cluster brings it home on the way.

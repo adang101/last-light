@@ -7,7 +7,7 @@ import { crashTheme } from '../../src/game/battle/crashSite';
 import { crashSiteSprite } from '../../src/game/pixel/boardThemes';
 import { applyAction } from '../../src/shared/colony/actions';
 import type { BattleResult, ColonyState } from '../../src/shared/colony/types';
-import { crewHome } from '../../src/shared/kindlings';
+import { bringHome, crewHome } from '../../src/shared/kindlings';
 import { mapSurvivors } from '../../src/shared/kindlings/states';
 import { missionBattleSpec } from '../../src/shared/missions';
 import { t } from '../../src/i18n';
@@ -93,24 +93,72 @@ describe('a hand-played recovery brings home the survivors who reached the evac 
     return { k: kindling(after, no), s: after, before: kindling(s, no) };
   };
 
-  it('all of them with no count (an Auto result or an older client)', () => {
-    const { k, before } = home(undefined);
+  it('a hand-played result with no count is refused (never read as everyone home)', () => {
+    const { s } = recoveryAtContact();
+    const r = applyAction(
+      s,
+      { type: 'reportBattle', missionId: mission(s).id, result: resultOf(s, undefined) },
+      s.minute,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('colony.error.mission_bad_result');
+    // nor more than were on the map
+    const over = applyAction(
+      s,
+      { type: 'reportBattle', missionId: mission(s).id, result: resultOf(s, 4 + 1) },
+      s.minute,
+    );
+    expect(over.ok).toBe(false);
+    expect(mission(s).status).toBe('in_battle');
+  });
+
+  it('everyone home when all four reached the evac zone: the wreck is Recovered with all its officers', () => {
+    const { k, before } = home(4);
     expect(k.status).toBe('recovered');
     expect(k.home).toBe(before.survivors);
+    expect(k.officers.filter((o) => o.alive).every((o) => o.colonistId !== undefined)).toBe(true);
   });
 
-  it('half the crew when two of four reached the evac zone', () => {
+  it('half the crew when two of four reached the evac zone: the rest wait at the wreck, Located', () => {
     const { k, before, s } = home(2);
     expect(mapSurvivors(before)).toBe(4);
-    expect(k.status).toBe('recovered');
-    expect(k.home).toBe(Math.round(before.survivors / 2));
+    const half = Math.round(before.survivors / 2);
+    expect(k.status).toBe('located');
+    expect(k.home).toBe(half);
+    expect(k.survivors).toBe(before.survivors - half);
+    expect(mapSurvivors(k)).toBe(2);
+    expect(k.box).toBe(true);
     expect(crewHome(k)).toBeGreaterThanOrEqual(k.home);
     expect(s.kindlings.asleep).toBeGreaterThanOrEqual(k.home);
+    // officers come aboard in the same share, the rest stay at the wreck
+    const alive = before.officers.filter((o) => o.alive).length;
+    const aboard = k.officers.filter((o) => o.colonistId !== undefined).length;
+    expect(aboard).toBe(Math.round(alive / 2));
   });
 
-  it('none when nobody reached it, though the black box is still out', () => {
-    const { k } = home(0);
+  it('the left-behind crew can be recovered later: the wreck is finished when everyone is out', () => {
+    const { s, k: mid, before } = home(2);
+    const colonists = s.colonists.length;
+    // a second squad finds the rest at the wreck
+    const second = bringHome(
+      s,
+      mid,
+      { outcome: 'success', medic: true, out: mapSurvivors(mid) },
+      s.minute,
+      [],
+    );
+    expect(mid.status).toBe('recovered');
+    expect(mid.home).toBe(before.survivors);
+    expect(s.colonists.length).toBe(colonists + second.length);
+    expect(mid.officers.filter((o) => o.alive).every((o) => o.colonistId !== undefined)).toBe(true);
+  });
+
+  it('none when nobody reached it: the box is out, no officer comes aboard, the crew wait', () => {
+    const { k, before } = home(0);
     expect(k.home).toBe(0);
     expect(k.box).toBe(true);
+    expect(k.status).toBe('located');
+    expect(k.survivors).toBe(before.survivors);
+    expect(k.officers.every((o) => o.colonistId === undefined)).toBe(true);
   });
 });

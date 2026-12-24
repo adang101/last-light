@@ -41,7 +41,7 @@ import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai'
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
 import { chebyshev, distSq, getCoverAgainst, isWalkable, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
-import { stepSurvivors, survivorsFrom } from './survivors';
+import { extractSurvivors, stepSurvivors, survivorsFrom } from './survivors';
 import {
   evacZone,
   inArea,
@@ -509,6 +509,8 @@ function perform(ctx: Ctx, action: Action): void {
       unit.overwatch = false;
       unit.hunkered = false;
       emit(ctx, { type: 'evacuated', unitId: unit.id, poiId: zone.id });
+      // The last soldier out takes the survivors standing in or beside the zone with the squad.
+      if (activeRoster(state).length === 0) ctx.events.push(...extractSurvivors(state));
       break;
     }
     case 'ability':

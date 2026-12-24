@@ -521,6 +521,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.mapSig = '';
     this.mapMissionPending = null;
     this.mapHexPending = null;
+    this.mapBriefPending = null;
     this.savedBattles = new Map();
     this.labFx = new Map();
     this.starting = false;
@@ -717,7 +718,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const result = readRangeReport(localStorage, this.slot);
     if (!result) return;
     if (this.state.campaign.opening?.step === 'live_fire') {
-      this.dispatch({ type: 'reportBattle', missionId: 'live_fire', result });
+      // The result stays on this device until the colony has taken it (the action is queued for the server from here);
+      // only a result the rules can never take is thrown away.
+      const err = this.dispatch({ type: 'reportBattle', missionId: 'live_fire', result });
+      if (err && err !== 'colony.error.prologue_bad_result') return;
     }
     dropRangeReport(localStorage, this.slot);
   }
@@ -2142,11 +2146,29 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   /** Go to a hex on the Map tab, with its sheet open. */
-  private showHex(hex: string): void {
+  showHex(hex: string): void {
     if (!this.ready) return;
     this.mapHexPending = hex;
     this.setTab('map');
     this.selectPendingHex();
+  }
+
+  /** Go to a Located wreck on the Map tab with its recovery briefing open. */
+  launchRecovery(hex: string): void {
+    if (!this.ready) return;
+    this.mapBriefPending = hex;
+    this.setTab('map');
+    this.selectPendingBrief();
+  }
+
+  private mapBriefPending: string | null = null;
+
+  private selectPendingBrief(): void {
+    if (!this.mapBriefPending || !this.eden || this.tab !== 'map') return;
+    const hex = this.mapBriefPending;
+    this.mapBriefPending = null;
+    if (!this.eden.openBriefing(hex, 'recovery')) this.eden.select(hex);
+    this.layoutBars();
   }
 
   /** The Alert sheet: footprint, cap, Pressure and the strike cadence, counting down while it is open. */
@@ -2424,6 +2446,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.eden = new EdenView(this, this.edenHost());
       if (this.tab === 'map') this.enterMap();
       this.selectPendingHex();
+      this.selectPendingBrief();
       this.selectPendingMission();
     } catch (err) {
       console.warn('[eden] the war table could not start', err);
@@ -2471,9 +2494,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Switch the bottom tab: Colony, Map (the war table) and Squads open a view today. */
   setTab(tab: TabId): void {
-    if (!this.ready || tab === this.tab) return;
+    if (!this.ready) return;
     if (!OPEN_TABS.includes(tab)) return;
     if (tab !== 'colony' && this.state.campaign.opening) return; // the trials are all on the ship
+    if (tab === 'ship') {
+      // The Ship tab is the Ship status sheet, over the cutaway: the Colony tab shows behind it.
+      if (this.tab !== 'colony') this.setTab('colony');
+      if (this.tab === 'colony') this.openShip();
+      return;
+    }
+    if (tab === this.tab) return;
     if (this.missionUi.afterOpen) this.missionUi.closeAfter(); // one sheet at a time: it does not follow the tab
     const from = this.tab;
     this.tab = tab;

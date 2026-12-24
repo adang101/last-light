@@ -51,6 +51,10 @@ export interface ColonyUiHost {
   openMemorial?(): void;
   /** Open the list of crew to arm first (M4c). */
   openArmList?(): void;
+  /** Go to a hex on the war table with its sheet open (the Kindling log's Show on the board). */
+  showHex?(hex: string): void;
+  /** Go to a Located wreck's hex and open the recovery briefing (the Kindling log's Launch recovery). */
+  launchRecovery?(hex: string): void;
 }
 
 /**

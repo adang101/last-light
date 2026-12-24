@@ -130,7 +130,7 @@ describe('The Last Burn plays end to end', () => {
     let s = applyAction(createColony(3, 0), { type: 'beginPrologue' }, 0).state;
     const builder = () => s.colonists.find((c) => c.roomId === null && !c.building)!;
     // before the Reactor's turn nothing may be built (and nothing is spent)
-    for (const roomType of ['reactor', 'mess_hall', 'quarters']) {
+    for (const roomType of ['reactor', 'mess_hall', 'quarters'] as const) {
       const r = applyAction(
         s,
         {

@@ -3439,9 +3439,10 @@ function colonistOf(s, p, extra, injuredFor, now) {
   s.colonists.push(c2);
   return c2;
 }
-function officersAboard(s, k, injuredFor, now) {
+function officersAboard(s, k, injuredFor, now, limit = Infinity) {
   const ids = [];
   for (const o of k.officers) {
+    if (ids.length >= limit) break;
     if (!o.alive || o.colonistId !== void 0) continue;
     const c2 = colonistOf(
       s,
@@ -3495,18 +3496,27 @@ function bringHome(s, k, how, now, events) {
   k.box = true;
   k.doneAt = now;
   let survivors = 0;
+  let partial = false;
   const freed = k.fate === "taken" && siteCleared(s, k);
   if (k.fate === "survived" || freed) {
-    k.status = "recovered";
     const onMap = mapSurvivors(k);
-    const share = how.out === void 0 || onMap === 0 ? 1 : Math.min(how.out, onMap) / onMap;
-    k.home = Math.round(k.survivors * share);
-    k.wounded = freed || wounded;
-    survivors = k.home;
+    const out = how.out === void 0 || onMap === 0 ? onMap : Math.max(0, Math.min(how.out, onMap));
+    partial = out < onMap;
+    const share = onMap === 0 ? 1 : out / onMap;
+    const homeNow = partial ? Math.round(k.survivors * share) : k.survivors;
+    const waiting = k.officers.filter((o) => o.alive && o.colonistId === void 0).length;
+    const officerShare = partial ? Math.round(waiting * share) : waiting;
+    k.home += homeNow;
+    k.survivors -= partial ? homeNow : 0;
+    if (homeNow > 0 || !partial) k.wounded = freed || wounded;
+    survivors = homeNow;
     s.kindlings.asleep += survivors;
     const hurt2 = freed ? FREED_WOUNDED_MINUTES : wounded ? WOUNDED_MINUTES : 0;
-    ids.push(...officersAboard(s, k, hurt2, now));
-    nameACluster(k, now, events);
+    ids.push(...officersAboard(s, k, hurt2, now, officerShare));
+    if (partial) {
+      k.doneAt = null;
+    } else k.status = "recovered";
+    if (ids.length > 0 || !partial) nameACluster(k, now, events);
   } else if (k.fate === "lost") {
     k.status = "lost";
     mournOfficers(s, k, now);
@@ -3523,10 +3533,10 @@ function bringHome(s, k, how, now, events) {
     type: "kindling_recovered",
     minute: now,
     kindlingId: k.id,
-    fate: k.status === "lost" ? "lost" : k.status === "taken" ? "taken" : "recovered",
+    fate: k.status === "lost" ? "lost" : k.status === "taken" ? "taken" : partial ? "partial" : "recovered",
     survivors,
     officers: ids,
-    wounded: k.status === "recovered" && k.wounded
+    wounded: survivors > 0 && k.wounded
   });
   return ids;
 }
@@ -5677,7 +5687,7 @@ function resolveMission(s, m, r, now, events) {
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: kindling ? kindling.status === "located" ? kindlingLoot(kindling, r.outcome) : {} : held ? {} : lootFor(
+    loot: kindling ? kindling.status === "located" && !kindling.box ? kindlingLoot(kindling, r.outcome) : {} : held ? {} : lootFor(
       m.kind,
       r.outcome,
       r.auto,
@@ -5748,7 +5758,7 @@ function finishMission(s, m, now, events) {
     }
   }
   const wreck = m.kind === "recovery" && m.kindlingId !== void 0 ? kindlingById(s, m.kindlingId) : void 0;
-  const loot = wreck && wreck.status !== "located" ? {} : result?.loot ?? {};
+  const loot = wreck && (wreck.status !== "located" || wreck.box) ? {} : result?.loot ?? {};
   deliver(s, m, loot);
   if (result && result.outcome !== "failure") {
     if (m.kind === "recovery") applyRecovery(s, m, result.outcome, now, events, result.survivors);
@@ -8227,6 +8237,14 @@ function battleResultError(m, r) {
   }
   return null;
 }
+function survivorsError(s, m, r) {
+  if (m.kind !== "recovery") return null;
+  const k = m.kindlingId === void 0 ? void 0 : kindlingById(s, m.kindlingId);
+  const onMap = mapSurvivors(k);
+  const n = r.survivors;
+  if (onMap === 0 && n === void 0) return null;
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= onMap ? null : "colony.error.mission_bad_result";
+}
 function openBattle(s, a2) {
   const m = typeof a2.missionId === "string" ? s.missions.find((x) => x.id === a2.missionId) : void 0;
   if (!m) return fail4("colony.error.mission_unknown");
@@ -8242,7 +8260,7 @@ function reportBattle(s, a2) {
     return fail4("colony.error.mission_not_in_battle");
   }
   if (m.pendingResult) return ok4();
-  const bad = battleResultError(m, a2.result);
+  const bad = battleResultError(m, a2.result) ?? survivorsError(s, m, a2.result);
   if (bad) return fail4(bad);
   const result = cleanResult(a2.result);
   if (s.minute < m.openedAt + MIN_BATTLE_MINUTES) {
@@ -8967,6 +8985,15 @@ var OPENING_OPEN = /* @__PURE__ */ new Set([
   "reportBattle"
 ]);
 var openOnDuringOpening = (a2) => OPENING_OPEN.has(a2.type);
+function roomsTrialBuild(s, a2) {
+  const op = s.campaign.opening;
+  if (a2.type !== "build" || !op || op.step !== "rooms") return "open";
+  return op.stage === 1 && a2.roomType === "reactor" ? "free" : "blocked";
+}
+function isStartingReactor(s, r) {
+  const start = START_ROOMS.find((x) => x[0] === "reactor");
+  return start !== void 0 && r.layer === start[1] && r.x === start[2] && r.cells === start[3] && r.tier === 1 && s.rooms.indexOf(r) >= 0;
+}
 var SETTLE_MINUTES = 240;
 var DRILL_RESPONDERS = 2;
 function finishConstructions(s) {
@@ -9035,15 +9062,13 @@ function progressRooms(s, op, events) {
       const places = hydro ? slotsOf(getRoomDef("hydroponics"), hydro.cells) : 0;
       const crew = hydro ? s.colonists.filter((c2) => c2.roomId === hydro.id && !c2.building).length : 0;
       if (!hydro || crew < places) return;
-      for (const r of s.rooms.filter((x) => x.type === "reactor")) {
+      for (const r of s.rooms.filter((x) => x.type === "reactor" && isStartingReactor(s, x))) {
         for (const c2 of s.colonists) if (c2.roomId === r.id) c2.roomId = null;
         s.rooms.splice(s.rooms.indexOf(r), 1);
       }
       op.stage = 1;
     } else if (op.stage === 1) {
-      const reactor = s.rooms.find((r) => r.type === "reactor" && !r.construction);
-      if (!reactor) return;
-      s.resources.alloys += getRoomDef("reactor").cost * reactor.cells;
+      if (!s.rooms.some((r) => r.type === "reactor" && !r.construction)) return;
       op.stage = 2;
       if (!startDrill(s, op, events)) op.stage = 3;
     } else if (op.stage === 2) {
@@ -9106,10 +9131,19 @@ function finishOpening(s, real, events) {
     if (k.heardAt !== null) k.heardAt = real;
     if (k.locatedAt !== null) k.locatedAt = real;
   }
+  for (const i of s.vault.incidents) {
+    i.startedAt += delta;
+    if (i.fought !== void 0) i.fought += delta;
+  }
+  for (const p of s.vault.pending) {
+    p.warnAt += delta;
+    p.strikeAt += delta;
+  }
+  if (s.vault.coveringUntil > end) s.vault.coveringUntil += delta;
   if (s.vault.prologue) s.vault.prologue.startedAt = real;
   s.minute = real;
   s.lastCryoDay = Math.floor(real / 1440);
-  s.aegis.lastSeen = Math.max(s.aegis.lastSeen, real);
+  s.aegis.lastSeen = real;
   delete s.campaign.opening;
   startStory(s, real, events);
   autoAssignColonists(s);
@@ -9523,6 +9557,12 @@ function perform(s, action, minute) {
   }
   if (!op) return performAny(s, action, minute);
   if (!openOnDuringOpening(action)) return fail11("colony.error.story_locked");
+  const trial = roomsTrialBuild(s, action);
+  if (trial === "blocked") return fail11("colony.error.prologue_wrong_step");
+  if (trial === "free" && action.type === "build") {
+    const def = ROOMS.find((x) => x.id === action.roomType);
+    if (def && Number.isInteger(action.cells)) s.resources.alloys += buildCost(def, action.cells);
+  }
   const base = s.minute;
   s.minute = base + op.t;
   const r = performAny(s, action, s.minute);
@@ -9597,7 +9637,8 @@ function performAny(s, action, minute) {
 function applyAction(state, action, minute) {
   const sim = simulate(state, minute);
   const probe = cloneState(sim.state);
-  const outcome = perform(probe, action, sim.state.minute);
+  const real = probe.campaign.opening ? Math.max(sim.state.minute, minute) : sim.state.minute;
+  const outcome = perform(probe, action, real);
   if ("error" in outcome)
     return { ok: false, state: sim.state, events: sim.events, error: outcome.error };
   markSeen(probe, probe.minute);

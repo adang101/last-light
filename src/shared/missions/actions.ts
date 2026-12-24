@@ -37,6 +37,7 @@ import { isAboard } from '../colony/colonists';
 import { departureFor } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
+import { kindlingById, mapSurvivors } from '../kindlings/states';
 import { strikeAt } from '../aegis/garrison';
 import { podsAt, recoveryTarget } from '../kindlings/recover';
 
@@ -289,6 +290,21 @@ export function battleResultError(m: Mission, r: unknown): ColonyErrorKey | null
   return null;
 }
 
+/**
+ * A hand-played recovery must say how many of the wreck's map survivors reached the evac zone (never more than were
+ * there): a result with no count is refused, never read as "everyone is home".
+ */
+function survivorsError(s: ColonyState, m: Mission, r: unknown): ColonyErrorKey | null {
+  if (m.kind !== 'recovery') return null;
+  const k = m.kindlingId === undefined ? undefined : kindlingById(s, m.kindlingId);
+  const onMap = mapSurvivors(k);
+  const n = (r as { survivors?: unknown }).survivors;
+  if (onMap === 0 && n === undefined) return null;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= onMap
+    ? null
+    : 'colony.error.mission_bad_result';
+}
+
 function openBattle(
   s: ColonyState,
   a: Extract<MissionAction, { type: 'openBattle' }>,
@@ -313,7 +329,7 @@ function reportBattle(
     return fail('colony.error.mission_not_in_battle');
   }
   if (m.pendingResult) return ok(); // already filed and held until the floor: a retry changes nothing
-  const bad = battleResultError(m, a.result);
+  const bad = battleResultError(m, a.result) ?? survivorsError(s, m, a.result);
   if (bad) return fail(bad);
   const result = cleanResult(a.result as BattleResult);
   // The stored `openedAt` is the floor of every later action minute (sync clamps up to the stored minute), so a

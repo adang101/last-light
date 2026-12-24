@@ -115,7 +115,7 @@ export function rangeAfterModel(r: RangeReport): AfterActionModel {
       t('battle.after.enemies', { down: r.enemiesDown, total: r.enemies, turns: r.turns }),
       t('ui.prologue.range.nobody_hurt'),
     ],
-    note: t('battle.after.filed'),
+    note: t('ui.prologue.range.filing'), // it is filed when the ship takes it, not yet
     button: t('ui.prologue.range.back'),
   };
 }

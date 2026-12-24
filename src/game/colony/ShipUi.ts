@@ -75,6 +75,14 @@ export class ShipUi {
           case 'arm':
             this.openArm();
             break;
+          case 'board':
+            this.close();
+            this.host.showHex?.(a.hex);
+            break;
+          case 'recover':
+            this.close();
+            this.host.launchRecovery?.(a.hex);
+            break;
           default:
             break;
         }

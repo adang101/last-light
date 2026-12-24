@@ -1180,7 +1180,7 @@ export type ColonyEvent =
       type: 'kindling_recovered';
       minute: number;
       kindlingId: string;
-      fate: 'recovered' | 'lost' | 'taken';
+      fate: 'recovered' | 'partial' | 'lost' | 'taken';
       survivors: number;
       officers: string[];
       /** True when the survivors came home Wounded (the wreck waited more than 3 days). */

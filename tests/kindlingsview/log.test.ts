@@ -38,6 +38,37 @@ describe('the Kindling log tab', () => {
     expect(first.action).toEqual({ kind: 'none' });
   });
 
+  it('names the pilot and the region on every line, and shows a Heard or Located wreck on the board', () => {
+    const s = story();
+    const k = kindling(s, 4);
+    const pilot = k.officers.find((o) => o.role === 'pilot')!;
+    const name = t('ui.ship.fallen_name', { given: t(pilot.givenKey), family: t(pilot.familyKey) });
+    const plain = kindlingRows(s).find((r) => r.id === `kindling:${k.id}`)!;
+    expect(plain.detail).toContain(t(`kindling.place.${k.place}`));
+    expect(plain.detail).toContain(name);
+    // Located: the row shows it on the board, and a second row launches the recovery (opening the briefing)
+    k.status = 'located';
+    k.hex = k.hex ?? '3,3';
+    const located = kindlingRows(s);
+    expect(located.find((r) => r.id === `kindling:${k.id}`)!.action).toEqual({
+      kind: 'board',
+      hex: k.hex,
+    });
+    expect(located.find((r) => r.id === `kindling-launch:${k.id}`)!.action).toEqual({
+      kind: 'recover',
+      hex: k.hex,
+    });
+    // Heard: shows the beacon fix; nothing to launch yet
+    k.status = 'heard';
+    k.fix = '2,2';
+    const heard = kindlingRows(s);
+    expect(heard.find((r) => r.id === `kindling:${k.id}`)!.action).toEqual({
+      kind: 'board',
+      hex: '2,2',
+    });
+    expect(heard.some((r) => r.id === `kindling-launch:${k.id}`)).toBe(false);
+  });
+
   it('counts survivors home on a recovered Kindling and marks the lost', () => {
     const s = story();
     const k = kindling(s, 3);

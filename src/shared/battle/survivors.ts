@@ -111,3 +111,22 @@ export function stepSurvivors(state: BattleState): BattleEvent[] {
   }
   return events;
 }
+
+/**
+ * The last soldier has left through the evac zone: every survivor in the zone or beside it goes out with the squad
+ * (the walk of an environment phase is not needed to step the last tile).
+ */
+export function extractSurvivors(state: BattleState): BattleEvent[] {
+  const events: BattleEvent[] = [];
+  const zone = evacZone(state);
+  if (!zone) return events;
+  for (const s of state.survivors ?? []) {
+    if (s.status === 'out') continue;
+    const near =
+      inArea(zone, s.pos) || [zone.pos, ...zone.area].some((a) => chebyshev(a, s.pos) <= 1);
+    if (!near) continue;
+    s.status = 'out';
+    events.push({ type: 'survivor_out', survivorId: s.id });
+  }
+  return events;
+}

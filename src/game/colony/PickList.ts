@@ -19,6 +19,11 @@ const GAP = 6;
 const TAP_SLOP = 8;
 const WIDE_COLUMN_W = 380;
 const ROW_H = 58;
+/** A list with a detail that wraps (two lines of 11 px mono) gets taller rows. */
+const ROW_H_TALL = 72;
+/** The width of a mono glyph at 11 px, for deciding what wraps (a little generous). */
+const DETAIL_CHAR_W = 6.8;
+const DETAIL_LINES = 2;
 /** Row icons are 16 px pixel art, shown at 2x. */
 const ICON = 32;
 
@@ -75,6 +80,12 @@ interface Slot {
   icon: Phaser.GameObjects.Image;
 }
 
+/** Text cut with an ellipsis where it would not fit in `lines` lines of `width` (nothing is dropped silently). */
+const ellipsize = (text: string, width: number, lines: number): string => {
+  const max = Math.floor((width * lines) / DETAIL_CHAR_W) - 2;
+  return text.length <= max ? text : `${text.slice(0, Math.max(1, max - 1)).trimEnd()}\u2026`;
+};
+
 const makeText = (
   scene: Phaser.Scene,
   font: string,
@@ -109,6 +120,7 @@ export class PickList {
   private opts: PickOptions | null = null;
   private place: PickPlace | null = null;
   private scroll = 0;
+  private rowH = ROW_H;
   private listTop = 0;
   private listH = 0;
   private sheet = { x: 0, y: 0, w: 0, h: 0 };
@@ -288,6 +300,12 @@ export class PickList {
     }
   }
 
+  /** Does this row's detail need a second line at this sheet width? */
+  private detailWraps(row: PickRow, sheetW: number): boolean {
+    const indent = row.art ? ICON + 6 : 0;
+    return row.detail.length * DETAIL_CHAR_W > sheetW - PAD * 2 - 16 - indent;
+  }
+
   // --- layout ------------------------------------------------------------------------------------------
   layout(place: PickPlace): void {
     this.place = place;
@@ -297,9 +315,10 @@ export class PickList {
     const sheetW = wide ? Math.min(WIDE_COLUMN_W, w) : w;
     const hasTabs = this.tabButtons.length > 0;
     const head = PAD + MIN_TAP + (hasTabs ? GAP + MIN_TAP : 0) + (this.notice ? 22 : 0) + PAD / 2;
-    const want = head + this.opts.rows.length * ROW_H + PAD;
+    this.rowH = this.opts.rows.some((r) => this.detailWraps(r, sheetW)) ? ROW_H_TALL : ROW_H;
+    const want = head + this.opts.rows.length * this.rowH + PAD;
     const cap = wide ? areaH : Math.round(Math.min(areaH, Math.max(h * 0.74, 360)));
-    const sheetH = Math.min(cap, Math.max(want, head + ROW_H * 3));
+    const sheetH = Math.min(cap, Math.max(want, head + this.rowH * 3));
     const sx = 0;
     const sy = wide ? top : h - bottom - sheetH;
     this.sheet = { x: sx, y: sy, w: sheetW, h: sheetH };
@@ -355,7 +374,7 @@ export class PickList {
   // --- scrolling and drawing ---------------------------------------------------------------------------
   private maxScroll(): number {
     const n = this.opts?.rows.length ?? 0;
-    return Math.max(0, n * ROW_H - this.listH);
+    return Math.max(0, n * this.rowH - this.listH);
   }
 
   private scrollTo(y: number): void {
@@ -393,23 +412,28 @@ export class PickList {
     }
     if (!opts || !this.opened) return;
     const { x, w } = this.sheet;
-    const first = Math.floor(this.scroll / ROW_H);
-    const count = Math.ceil(this.listH / ROW_H) + 1;
+    const first = Math.floor(this.scroll / this.rowH);
+    const count = Math.ceil(this.listH / this.rowH) + 1;
     let used = 0;
     for (let i = first; i < Math.min(opts.rows.length, first + count); i++) {
       const row = opts.rows[i]!;
-      const y = this.listTop + i * ROW_H - this.scroll;
+      const y = this.listTop + i * this.rowH - this.scroll;
       // Rows under the header are covered by it; rows that would pass the bottom edge are not drawn.
-      if (y + ROW_H > this.listTop + this.listH + 0.5) continue;
-      if (y + ROW_H <= this.listTop) continue;
+      if (y + this.rowH > this.listTop + this.listH + 0.5) continue;
+      if (y + this.rowH <= this.listTop) continue;
       const pressed = this.press?.row === i && !this.press.moved;
       g.fillStyle(pressed ? COLORS.panelActive : COLORS.panel, 1).fillRect(
         x + PAD,
         y + 2,
         w - PAD * 2,
-        ROW_H - 4,
+        this.rowH - 4,
       );
-      g.lineStyle(1, 0x8a96a0, 0.35).strokeRect(x + PAD + 0.5, y + 2.5, w - PAD * 2 - 1, ROW_H - 5);
+      g.lineStyle(1, 0x8a96a0, 0.35).strokeRect(
+        x + PAD + 0.5,
+        y + 2.5,
+        w - PAD * 2 - 1,
+        this.rowH - 5,
+      );
       const s = this.slot(used++);
       const tagW = row.tag ? 96 : 0;
       s.tag
@@ -424,7 +448,7 @@ export class PickList {
           .setTexture(art)
           .setDisplaySize(ICON, ICON)
           .setAlpha(row.dim ? 0.5 : 1)
-          .setPosition(x + PAD + 6, y + (ROW_H - ICON) / 2)
+          .setPosition(x + PAD + 6, y + (this.rowH - ICON) / 2)
           .setVisible(true);
       }
       s.label
@@ -434,19 +458,19 @@ export class PickList {
         .setPosition(x + PAD + 8 + indent, y + 7)
         .setVisible(true);
       s.detail
-        .setText(row.detail)
+        .setText(ellipsize(row.detail, w - PAD * 2 - 16 - indent, DETAIL_LINES))
         .setWordWrapWidth(w - PAD * 2 - 16 - indent)
         .setPosition(x + PAD + 8 + indent, y + 32)
         .setVisible(true);
       s.label.setMaxLines(1);
-      s.detail.setMaxLines(1);
+      s.detail.setMaxLines(DETAIL_LINES);
     }
   }
 
   // --- pointer -----------------------------------------------------------------------------------------
   private rowAt(sy: number): number {
     const n = this.opts?.rows.length ?? 0;
-    const i = Math.floor((sy - this.listTop + this.scroll) / ROW_H);
+    const i = Math.floor((sy - this.listTop + this.scroll) / this.rowH);
     return i >= 0 && i < n ? i : -1;
   }
 

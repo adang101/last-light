@@ -98,9 +98,11 @@ export function officersAboard(
   k: Kindling,
   injuredFor: number,
   now: number,
+  limit = Infinity,
 ): string[] {
   const ids: string[] = [];
   for (const o of k.officers) {
+    if (ids.length >= limit) break;
     if (!o.alive || o.colonistId !== undefined) continue;
     const c = colonistOf(
       s,
@@ -184,20 +186,33 @@ export function bringHome(
   k.box = true;
   k.doneAt = now;
   let survivors = 0;
+  let partial = false;
   // A taken crew whose site was cleared before the wreck was reached is not held any more: it comes home freed.
   const freed = k.fate === 'taken' && siteCleared(s, k);
   if (k.fate === 'survived' || freed) {
-    k.status = 'recovered';
     const onMap = mapSurvivors(k);
-    const share = how.out === undefined || onMap === 0 ? 1 : Math.min(how.out, onMap) / onMap;
-    k.home = Math.round(k.survivors * share);
-    k.wounded = freed || wounded;
-    survivors = k.home;
+    const out =
+      how.out === undefined || onMap === 0 ? onMap : Math.max(0, Math.min(how.out, onMap));
+    // Those left standing on the map stay with the wreck, to be recovered by another squad: it stays Located, with
+    // the crew that is still there (the officers come in the same share).
+    partial = out < onMap;
+    const share = onMap === 0 ? 1 : out / onMap;
+    const homeNow = partial ? Math.round(k.survivors * share) : k.survivors;
+    const waiting = k.officers.filter((o) => o.alive && o.colonistId === undefined).length;
+    const officerShare = partial ? Math.round(waiting * share) : waiting;
+    k.home += homeNow;
+    k.survivors -= partial ? homeNow : 0;
+    if (homeNow > 0 || !partial) k.wounded = freed || wounded;
+    survivors = homeNow;
     s.kindlings.asleep += survivors;
     const hurt = freed ? FREED_WOUNDED_MINUTES : wounded ? WOUNDED_MINUTES : 0;
-    ids.push(...officersAboard(s, k, hurt, now));
+    ids.push(...officersAboard(s, k, hurt, now, officerShare));
+    if (partial) {
+      // the box is out, but the wreck is not finished with
+      k.doneAt = null;
+    } else k.status = 'recovered';
     // A recovered officer saw a cluster fall.
-    nameACluster(k, now, events);
+    if (ids.length > 0 || !partial) nameACluster(k, now, events);
   } else if (k.fate === 'lost') {
     k.status = 'lost';
     mournOfficers(s, k, now);
@@ -214,10 +229,17 @@ export function bringHome(
     type: 'kindling_recovered',
     minute: now,
     kindlingId: k.id,
-    fate: k.status === 'lost' ? 'lost' : k.status === 'taken' ? 'taken' : 'recovered',
+    fate:
+      k.status === 'lost'
+        ? 'lost'
+        : k.status === 'taken'
+          ? 'taken'
+          : partial
+            ? 'partial'
+            : 'recovered',
     survivors,
     officers: ids,
-    wounded: k.status === 'recovered' && k.wounded,
+    wounded: survivors > 0 && k.wounded,
   });
   return ids;
 }

@@ -94,7 +94,6 @@ export class PrologueUi {
   private scale = 1;
   private stripRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private focused = '';
-  private busyOpening = false;
   /** Where each tappable thing is (screen centres), for the dev hook and tests. */
   private points = new Map<string, { x: number; y: number }>();
 
@@ -408,7 +407,6 @@ export class PrologueUi {
       const err = this.host.dispatch(c.action);
       if (err) return;
     } else if (c.kind === 'range') {
-      this.busyOpening = true;
       this.host.startRange();
     } else {
       this.dismissed.add(card.id);
@@ -990,11 +988,6 @@ export class PrologueUi {
     for (const o of this.fxObjs) o.destroy();
     this.fxObjs = [];
     this.marks.destroy();
-  }
-
-  /** A hand-played range is loading: the colony waits. */
-  get leaving(): boolean {
-    return this.busyOpening;
   }
 }
 

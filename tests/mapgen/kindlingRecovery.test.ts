@@ -6,6 +6,7 @@ import { BATTLE_MISSION } from '../../src/data/missions/garrison';
 import {
   applyAction,
   createBattle,
+  missionVictory,
   objectivePhase,
   survivorsSaved,
   validateMap,
@@ -215,6 +216,51 @@ describe('the Kindling recovery battle', () => {
       s = endRound(s);
     }
     expect(survivorsSaved(s)).toBe(3);
+  }, 60_000);
+
+  it('is won with the box out and every survivor at the extraction point, not by clearing the map', () => {
+    const { map } = gen('outskirts', 6, 3);
+    const s = createBattle({ seed: 6, map });
+    s.units = s.units.filter((u) => u.team === 'player');
+    s.pods = [];
+    delete s.reinforce;
+    s.objectiveDone = true; // the box is out and the map is clear
+    expect(s.survivors).toHaveLength(3);
+    expect(missionVictory(s)).toBe(false);
+    for (const sv of s.survivors!) sv.status = 'out';
+    expect(missionVictory(s)).toBe(true);
+    s.survivors![0]!.status = 'waiting';
+    expect(missionVictory(s)).toBe(false);
+  }, 60_000);
+
+  it('the last soldier out takes the survivors in or beside the zone with the squad', () => {
+    const { map } = gen('outskirts', 6, 3);
+    let s = createBattle({ seed: 6, map });
+    s.units = s.units.filter((u) => u.team === 'player');
+    s.pods = [];
+    delete s.reinforce;
+    s.objectiveDone = true;
+    const zone = map.pois.find((p) => p.tag === 'extraction')!;
+    const wreck = map.pois.find((p) => p.tag === 'wreck')!;
+    const [a, b, c] = s.survivors!;
+    // one has reached the zone's edge, two wait at the wreck
+    const beside =
+      zone.area.find((p) => zone.area.every((q) => q.x !== p.x + 1 || q.y !== p.y)) ?? zone.pos;
+    a!.pos = { ...beside };
+    a!.status = 'following';
+    b!.pos = { ...wreck.pos };
+    c!.pos = { ...wreck.pos };
+    const soldiers = s.units.filter((u) => u.team === 'player');
+    for (const u of soldiers) {
+      place(s, u.id, zone.pos);
+      const r = applyAction(s, { type: 'evac', unitId: u.id });
+      expect(r.ok, u.id).toBe(true);
+      s = r.state;
+      if (u !== soldiers.at(-1)) expect(survivorsSaved(s)).toBe(0); // only the last one out takes them
+    }
+    expect(survivorsSaved(s)).toBe(1);
+    expect(s.survivors![0]!.status).toBe('out');
+    expect(s.survivors!.filter((x) => x.status === 'waiting')).toHaveLength(2);
   }, 60_000);
 
   it('a Lost crew has none: the map seats no survivors and the battle carries none', () => {
