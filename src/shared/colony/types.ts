@@ -474,6 +474,8 @@ export interface EdenHex {
   contested?: { left: number; force: number };
   /** Ash Restoration under way (M4f): whole minutes left before the ash is grassland again. */
   restoring?: number;
+  /** This grassland was ash and has been restored (M4f): it keeps its own look on the board. */
+  restored?: true;
 }
 
 export interface SettlementJob {

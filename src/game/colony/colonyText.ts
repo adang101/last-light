@@ -261,7 +261,13 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
       rows.push({
         kind: 'kv',
         text: t('ui.colony.morale_bonus'),
-        value: t('ui.colony.morale_bonus_value', { amount: def.moraleBonus[room.tier - 1]! }),
+        value: t(
+          // a room with no posts (the Rec Deck) gives its bonus without crew
+          slotsOf(def, room.cells) > 0
+            ? 'ui.colony.morale_bonus_value'
+            : 'ui.colony.morale_bonus_uncrewed',
+          { amount: def.moraleBonus[room.tier - 1]! },
+        ),
       });
     }
   }

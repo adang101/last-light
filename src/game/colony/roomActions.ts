@@ -89,7 +89,11 @@ export function roomPanelActions(
     });
   }
 
-  if (room.type === 'lab' && !room.construction && host.openResearch) {
+  if (
+    (room.type === 'lab' || room.type === 'precursor_vault') &&
+    !room.construction &&
+    host.openResearch
+  ) {
     out.push({
       id: 'research',
       labelKey: 'ui.research.action.open_lab',

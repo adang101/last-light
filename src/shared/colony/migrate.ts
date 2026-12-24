@@ -359,12 +359,32 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
         upgrades: [],
         pilot: null,
       }),
+      ...(Array.isArray(eden.hexes) ? { hexes: checkedHexes(eden.hexes) } : {}),
     },
     kindlings:
       save.kindlings && typeof save.kindlings === 'object' ? save.kindlings : emptyKindlings(),
   };
   const ground = (out as Record<string, unknown>).ground as GroundState | undefined;
   return withPointDefense(ground ? { ...out, ground: cleanRuns(ground) } : out);
+}
+
+/**
+ * The restored mark (M4f) is only ever `true`, and only on the grassland a restoration leaves; anything else is
+ * dropped on load. A board with nothing to drop is kept as it is.
+ */
+function checkedHexes(hexes: unknown[]): unknown[] {
+  const bad = (h: unknown): boolean => {
+    if (!h || typeof h !== 'object' || !('restored' in h)) return false;
+    const x = h as { restored?: unknown; terrain?: unknown };
+    return x.restored !== true || x.terrain !== 'flats';
+  };
+  if (!hexes.some(bad)) return hexes;
+  return hexes.map((h) => {
+    if (!bad(h)) return h;
+    const rest = { ...(h as Record<string, unknown>) };
+    delete rest.restored;
+    return rest;
+  });
 }
 
 /**

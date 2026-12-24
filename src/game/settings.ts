@@ -96,3 +96,22 @@ export function setSignalOverlay(on: boolean): void {
     /* storage unavailable */
   }
 }
+
+const BOARD_NOTICE_KEY = 'lastlight.boardGrown.';
+
+/** The one-time "the board has grown" notice (M4f), remembered per colony (its seed) on this device. */
+export function getBoardNoticeSeen(seed: number): boolean {
+  try {
+    return localStorage.getItem(BOARD_NOTICE_KEY + seed) === '1';
+  } catch {
+    return true; // without storage it would come back on every visit
+  }
+}
+
+export function setBoardNoticeSeen(seed: number): void {
+  try {
+    localStorage.setItem(BOARD_NOTICE_KEY + seed, '1');
+  } catch {
+    /* storage unavailable */
+  }
+}

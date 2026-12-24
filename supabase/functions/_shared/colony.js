@@ -2441,6 +2441,32 @@ function groupOf(eden, settlementId) {
   return linkedGroups(eden).find((g) => g.some((s) => s.id === settlementId)) ?? [];
 }
 var groupCap = (group) => STOCKPILE_CAP * group.length;
+function linkChanges(before, after) {
+  const was = linkedGroups(before).map((g) => g.map((x) => x.id));
+  const now = linkedGroups(after).map((g) => g.map((x) => x.id));
+  const alive = new Set(after.settlements.map((x) => x.id));
+  const changes = [];
+  const diff = (from, to, formed) => {
+    const root = /* @__PURE__ */ new Map();
+    const find = (id) => {
+      const up = root.get(id);
+      return up === void 0 || up === id ? id : find(up);
+    };
+    const join = (a2, b) => void root.set(find(a2), find(b));
+    for (const g of from) for (const id of g.slice(1)) join(g[0], id);
+    for (const g of to) {
+      const here = g.filter((id) => alive.has(id));
+      for (const id of here.slice(1)) {
+        if (find(here[0]) === find(id)) continue;
+        changes.push({ formed, a: here[0], b: id });
+        join(here[0], id);
+      }
+    }
+  };
+  diff(was, now, true);
+  diff(now, was, false);
+  return changes;
+}
 
 // src/shared/eden/regions.ts
 var ORIGIN = hex(0, 0);
@@ -5184,12 +5210,27 @@ function withAegisDefaults(save) {
         destroyed: false,
         upgrades: [],
         pilot: null
-      })
+      }),
+      ...Array.isArray(eden.hexes) ? { hexes: checkedHexes(eden.hexes) } : {}
     },
     kindlings: save.kindlings && typeof save.kindlings === "object" ? save.kindlings : emptyKindlings()
   };
   const ground = out.ground;
   return withPointDefense(ground ? { ...out, ground: cleanRuns(ground) } : out);
+}
+function checkedHexes(hexes) {
+  const bad = (h) => {
+    if (!h || typeof h !== "object" || !("restored" in h)) return false;
+    const x = h;
+    return x.restored !== true || x.terrain !== "flats";
+  };
+  if (!hexes.some(bad)) return hexes;
+  return hexes.map((h) => {
+    if (!bad(h)) return h;
+    const rest = { ...h };
+    delete rest.restored;
+    return rest;
+  });
 }
 function migrateColony(raw, migrations = MIGRATIONS, target = COLONY_VERSION) {
   let save = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -6921,6 +6962,7 @@ function stepRestoration(eden, now, events) {
     if (h.restoring > 0) continue;
     delete h.restoring;
     h.terrain = "flats";
+    h.restored = true;
     events.push({ type: "hex_restored", minute: now, hex: hexKey(h.q, h.r) });
   }
 }
@@ -12271,6 +12313,15 @@ function buildColonyReport(before, after, events) {
         break;
       case "collected":
         break;
+      case "wake_done":
+        entries.push({ kind: "wake", minute: e2.minute, n: e2.n });
+        break;
+      case "hex_restored":
+        entries.push({ kind: "restored", minute: e2.minute, hex: e2.hex });
+        break;
+      case "vigil_silenced":
+        entries.push({ kind: "vigil_silenced", minute: e2.minute, region: e2.region });
+        break;
       case "improve_done":
         entries.push({
           kind: "improve_done",
@@ -12551,6 +12602,15 @@ function buildColonyReport(before, after, events) {
             shuttle.delivered[id] = (shuttle.delivered[id] ?? 0) + e2.delivered[id];
         }
         break;
+    }
+  }
+  if (actOfState(after) >= 2) {
+    for (const change of linkChanges(before.eden, after.eden)) {
+      const cause = events.filter(
+        (e2) => change.formed ? e2.type === "improve_done" && e2.improvement === "road" || e2.type === "hex_contest_ended" : e2.type === "counterattack_resolved" || e2.type === "hex_contest_ended"
+      );
+      const minute = cause[cause.length - 1]?.minute ?? after.minute;
+      entries.push({ kind: "link", minute, ...change });
     }
   }
   entries.sort((x, y) => x.minute - y.minute);

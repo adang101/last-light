@@ -150,6 +150,28 @@ export function entryText(
         warn: true,
       };
     }
+    case 'wake':
+      return { text: t('colony.report.wake', { n: e.n }), warn: false };
+    case 'restored':
+      return {
+        text: t('colony.report.restored', {
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+        }),
+        warn: false,
+      };
+    case 'vigil_silenced':
+      return {
+        text: t('colony.report.vigil_silenced', { region: t(regionName(e.region)) }),
+        warn: false,
+      };
+    case 'link':
+      return {
+        text: t(e.formed ? 'colony.report.linked' : 'colony.report.unlinked', {
+          a: settlementName(e.a, lookup.settlements),
+          b: settlementName(e.b, lookup.settlements),
+        }),
+        warn: !e.formed,
+      };
     case 'improve_done':
       return {
         text: t('colony.report.improve_done', {
