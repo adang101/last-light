@@ -2611,6 +2611,7 @@
   "ui.signal.chip.signature": "Signature {value}",
   "ui.signal.chip.signature_short": "Sig. {value}",
   "ui.signal.chip.detection": "Detection {value}",
+  "ui.signal.chip.detection_short": "Det. {value}",
   "ui.signal.sheet.title": "The Signal",
   "ui.signal.sheet.sub": "Signature {signature} against a floor of {floor}. Detection {detection} of {cap}.",
   "ui.signal.sheet.what": "Signature is how loud Harrow is. Above the noise floor, Detection climbs and the Pale listen harder; at or below it, Detection falls.",
