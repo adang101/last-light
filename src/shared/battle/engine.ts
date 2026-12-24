@@ -117,12 +117,14 @@ export function createBattle(setup: BattleSetup): BattleState {
   const pods: Pod[] = [];
   let n = 1;
   for (const podDef of map.pods) {
+    // A counterattack's pods start awake; so does the Plough, which can be seen coming across the basin (M4g).
+    const awake = podDef.assault === true || podDef.units.some((u) => isPlough({ defId: u.defId }));
     const pod: Pod = {
       id: podDef.id,
-      active: podDef.assault === true,
+      active: awake,
       unitIds: [],
       leaderId: null,
-      revealed: podDef.assault === true,
+      revealed: awake,
     };
     for (const pu of podDef.units) {
       const id = `e${n++}`;
@@ -901,7 +903,7 @@ function splash(ctx: Ctx, attacker: BattleUnit, target: BattleUnit): void {
 
 /**
  * The Plough's turn (M4g): it takes a soldier, rips the cover out of the 3 by 3 area round them, drops its mortar on
- * it (armor counts, and the blast strips some), then walks on toward the squad.
+ * it (armor counts), then walks on toward the squad.
  */
 function ploughTurn(ctx: Ctx, core: BattleUnit): void {
   const { state, rng } = ctx;
@@ -917,12 +919,12 @@ function ploughTurn(ctx: Ctx, core: BattleUnit): void {
         roll: rng.int(core.weapon.damage[0], core.weapon.damage[1]),
         crit: false,
         graze: false,
-        type: 'explosive',
+        // Armor takes its share and is left whole: a mortar that stripped it every turn would leave no way to stand.
+        type: 'kinetic',
         armor: u.armor,
         shield: u.shield,
       });
       u.shield -= res.shieldDamage;
-      u.armor -= res.armorStripped;
       applyDirectDamage(ctx, u, res.healthDamage, 'burst');
     }
   }

@@ -58,13 +58,7 @@ export {
   startActTwo,
   wreckChoiceOpen,
 } from './actTwo';
-export {
-  convoyDestination,
-  convoyHex,
-  escortRefusal,
-  planConvoy,
-  settlerPool,
-} from './convoy';
+export { convoyDestination, convoyHex, escortRefusal, planConvoy, settlerPool } from './convoy';
 export { siteKind } from './sites';
 export {
   OPENING_ACTION_TYPES,

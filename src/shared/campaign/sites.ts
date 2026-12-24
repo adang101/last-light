@@ -101,15 +101,10 @@ export function launchSite(
  * until it is won; an Act II site only while the story has it open (the Foundry and the nodes are ordinary targets
  * before their chapter).
  */
-export function storyGarrison(
-  c: SiteState,
-  kind: MissionKind,
-  key: string,
-): Pod[] | undefined {
+export function storyGarrison(c: SiteState, kind: MissionKind, key: string): Pod[] | undefined {
   if (c.mode !== 'story') return undefined;
   const def = siteAtHex(c, key);
   if (!def || siteKind(c, def) !== kind || c.won.includes(def.id)) return undefined;
   if (def.act === 2 && !siteOpen(c, def)) return undefined;
   return sitePods(c, def);
 }
-

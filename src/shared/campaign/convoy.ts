@@ -79,7 +79,9 @@ export function convoyDestination(s: ColonyState): { q: number; r: number; found
       .sort((a, b) => off(a) - off(b) || a.q - b.q || a.r - b.r)[0];
     if (best) return { q: best.q, r: best.r, found: true };
   }
-  const far = [...s.eden.settlements].sort((a, b) => hexDistance(b, from) - hexDistance(a, from))[0];
+  const far = [...s.eden.settlements].sort(
+    (a, b) => hexDistance(b, from) - hexDistance(a, from),
+  )[0];
   return far ? { q: far.q, r: far.r, found: false } : { ...from, found: false };
 }
 
@@ -310,10 +312,12 @@ function arrive(s: ColonyState, v: ConvoyState, now: number, events: ColonyEvent
   let home: string | null = null;
   // The ground may have changed while the column walked: take the destination as it stands now.
   const spot = hex && settleable(s, hex) ? hex : undefined;
-  const chosen = spot ?? (() => {
-    const to = convoyDestination(s);
-    return to.found ? index.get(hexKey(to.q, to.r)) : undefined;
-  })();
+  const chosen =
+    spot ??
+    (() => {
+      const to = convoyDestination(s);
+      return to.found ? index.get(hexKey(to.q, to.r)) : undefined;
+    })();
   if (chosen) {
     chosen.revealed = true;
     events.push(...settle(s, index, chosen).events);
@@ -322,8 +326,7 @@ function arrive(s: ColonyState, v: ConvoyState, now: number, events: ColonyEvent
     home = founded.id;
   } else {
     const near =
-      (end && ownerOf(s.eden, end.q, end.r)) ??
-      s.eden.settlements[s.eden.settlements.length - 1];
+      (end && ownerOf(s.eden, end.q, end.r)) ?? s.eden.settlements[s.eden.settlements.length - 1];
     home = near?.id ?? null;
   }
   release(s, v, home);

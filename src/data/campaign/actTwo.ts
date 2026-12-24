@@ -123,18 +123,10 @@ export const ACT_TWO_SITES: readonly SiteDef[] = [
     ],
     { rescue: 3 },
   ),
-  // The Plough: three legs and a core, with two small escorts.
-  site(
-    'plough',
-    9,
-    'assault',
-    [
-      ['plough_core', 'plough_leg', 'plough_leg', 'plough_leg'],
-      ['skitter', 'sentry'],
-      ['mote', 'mote', 'mote'],
-    ],
-    { boss: true },
-  ),
+  // The Plough: three legs and a core, alone on the fields it is tearing up.
+  site('plough', 9, 'assault', [['plough_core', 'plough_leg', 'plough_leg', 'plough_leg']], {
+    boss: true,
+  }),
 ];
 
 // ---- the probe wreck -----------------------------------------------------------------------------------------------
@@ -182,11 +174,15 @@ export const CONVOY_ROUTES: Readonly<Record<ConvoyRoute, ConvoyRouteDef>> = {
 
 // ---- events ---------------------------------------------------------------------------------------------------------
 
-const res = (
-  resource: 'rations' | 'alloys' | 'data' | 'cryo',
+const res = (resource: 'rations' | 'alloys' | 'data' | 'cryo', amount: number): EventEffect => ({
+  kind: 'resource',
+  resource,
+  amount,
+});
+const trust = (
+  who: 'wren' | 'okafor' | 'takeda' | 'moreau' | 'hale',
   amount: number,
-): EventEffect => ({ kind: 'resource', resource, amount });
-const trust = (who: 'wren' | 'okafor' | 'takeda' | 'moreau' | 'hale', amount: number): EventEffect => ({
+): EventEffect => ({
   kind: 'trust',
   who,
   amount,
@@ -212,22 +208,13 @@ const event = (
 
 /** The twelve Act II events. Each has a free safe choice; every other choice moves somebody's trust. */
 export const ACT_TWO_EVENTS: readonly EventDef[] = [
-  event('sweep_echo', 5, 1, [
-    [res('data', -20), trust('wren', 1)],
-    [trust('okafor', 1)],
-  ]),
-  event('lamp_order', 5, 1, [
-    [morale(-4), trust('wren', 1)],
-    [morale(3)],
-  ]),
+  event('sweep_echo', 5, 1, [[res('data', -20), trust('wren', 1)], [trust('okafor', 1)]]),
+  event('lamp_order', 5, 1, [[morale(-4), trust('wren', 1)], [morale(3)]]),
   event('river_seed', 5, 1, [
     [res('rations', -40), morale(5), trust('takeda', 1)],
     [trust('okafor', 1)],
   ]),
-  event('dampener_hum', 5, 1, [
-    [res('data', 30), trust('moreau', 1)],
-    [trust('takeda', 1)],
-  ]),
+  event('dampener_hum', 5, 1, [[res('data', 30), trust('moreau', 1)], [trust('takeda', 1)]]),
   event('high_command_ping', 6, 1, [
     [res('data', 25), trust('okafor', 1), trust('wren', -1)],
     [trust('wren', 1)],
@@ -236,9 +223,15 @@ export const ACT_TWO_EVENTS: readonly EventDef[] = [
     [res('alloys', -40), trust('moreau', 1)],
     [{ kind: 'reveal', count: 2 }],
   ]),
-  event('wreck_dreams', 6, 1, [[res('cryo', -3), morale(5), trust('takeda', 1)], [trust('wren', 1)]], {
-    requires: 'wreck_chosen',
-  }),
+  event(
+    'wreck_dreams',
+    6,
+    1,
+    [[res('cryo', -3), morale(5), trust('takeda', 1)], [trust('wren', 1)]],
+    {
+      requires: 'wreck_chosen',
+    },
+  ),
   event('cinder_oath', 7, 1, [[res('alloys', -30), trust('hale', 2)], [trust('hale', 1)]]),
   event('home_letters', 7, 1, [
     [morale(6), trust('okafor', -1), trust('hale', 1)],
@@ -252,10 +245,7 @@ export const ACT_TWO_EVENTS: readonly EventDef[] = [
     [res('data', 40), trust('moreau', 1), trust('takeda', -1)],
     [trust('takeda', 1)],
   ]),
-  event('first_harvest', 8, 0, [
-    [morale(6)],
-    [res('rations', 80), trust('okafor', 1), morale(-3)],
-  ]),
+  event('first_harvest', 8, 0, [[morale(6)], [res('rations', 80), trust('okafor', 1), morale(-3)]]),
 ];
 
 /**

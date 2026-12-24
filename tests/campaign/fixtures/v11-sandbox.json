@@ -1,1 +1,712 @@
-{"version":11,"seed":9,"rngState":699107673,"minute":4000,"lastCryoDay":2,"resources":{"rations":0,"alloys":500,"data":100,"cryo":35,"salvage":0},"colonists":[{"id":"c1","givenKey":"colonist.given.10","familyKey":"colonist.family.41","age":24,"traits":["restless","night_owl","light_sleeper"],"skills":{"engineering":8,"medicine":10,"command":2,"combat":5,"agriculture":3},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c2","givenKey":"colonist.given.3","familyKey":"colonist.family.43","age":27,"traits":["light_sleeper","grudge_holder","thrifty"],"skills":{"command":10,"agriculture":9,"combat":5,"engineering":4,"medicine":5},"morale":35,"roomId":"r1","building":false,"locked":false,"settlementId":null},{"id":"c3","givenKey":"colonist.given.24","familyKey":"colonist.family.9","age":56,"traits":["light_sleeper","optimist","night_owl"],"skills":{"medicine":7,"combat":10,"engineering":5,"agriculture":5,"command":3},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c4","givenKey":"colonist.given.37","familyKey":"colonist.family.16","age":47,"traits":["claustrophobic","light_sleeper","thrifty"],"skills":{"medicine":7,"combat":8,"agriculture":6,"engineering":5,"command":2},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c5","givenKey":"colonist.given.23","familyKey":"colonist.family.5","age":26,"traits":["steady_hands","haunted","grudge_holder"],"skills":{"engineering":8,"agriculture":3,"command":6,"combat":4,"medicine":4},"morale":35,"roomId":"r3","building":false,"locked":false,"settlementId":null},{"id":"c6","givenKey":"colonist.given.40","familyKey":"colonist.family.36","age":41,"traits":["night_owl","optimist","restless"],"skills":{"command":7,"medicine":9,"agriculture":2,"combat":5,"engineering":4},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c7","givenKey":"colonist.given.32","familyKey":"colonist.family.31","age":26,"traits":["optimist","sharp_mind","loyal"],"skills":{"agriculture":10,"combat":5,"command":2,"engineering":2,"medicine":3},"morale":35,"roomId":"r4","building":false,"locked":false,"settlementId":null},{"id":"c8","givenKey":"colonist.given.31","familyKey":"colonist.family.34","age":42,"traits":["light_sleeper","sharp_mind","thrifty"],"skills":{"engineering":8,"medicine":7,"command":6,"combat":6,"agriculture":6},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c9","givenKey":"colonist.given.2","familyKey":"colonist.family.9","age":44,"traits":["grudge_holder","camp_cook","optimist"],"skills":{"engineering":7,"medicine":10,"agriculture":4,"combat":4,"command":3},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c10","givenKey":"colonist.given.35","familyKey":"colonist.family.37","age":47,"traits":["restless","claustrophobic","packrat"],"skills":{"engineering":8,"medicine":2,"combat":4,"agriculture":3,"command":5},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c11","givenKey":"colonist.given.43","familyKey":"colonist.family.31","age":49,"traits":["light_sleeper","loyal","claustrophobic"],"skills":{"engineering":10,"medicine":9,"command":3,"combat":4,"agriculture":3},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c12","givenKey":"colonist.given.24","familyKey":"colonist.family.27","age":51,"traits":["packrat","superstitious","optimist"],"skills":{"command":8,"combat":4,"engineering":4,"medicine":6,"agriculture":3},"morale":35,"roomId":"r1","building":false,"locked":false,"settlementId":null},{"id":"c13","givenKey":"colonist.given.21","familyKey":"colonist.family.5","age":29,"traits":["haunted","light_sleeper","restless"],"skills":{"engineering":8,"medicine":8,"agriculture":6,"combat":3,"command":5},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c14","givenKey":"colonist.given.19","familyKey":"colonist.family.32","age":25,"traits":["superstitious","grudge_holder","optimist"],"skills":{"combat":9,"agriculture":4,"engineering":6,"medicine":6,"command":2},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c15","givenKey":"colonist.given.33","familyKey":"colonist.family.29","age":41,"traits":["haunted","claustrophobic","steady_hands"],"skills":{"command":9,"combat":10,"medicine":6,"agriculture":4,"engineering":6},"morale":35,"roomId":"r3","building":false,"locked":false,"settlementId":null},{"id":"c16","givenKey":"colonist.given.43","familyKey":"colonist.family.20","age":47,"traits":["restless","loyal","sharp_mind"],"skills":{"engineering":7,"command":4,"agriculture":2,"combat":6,"medicine":6},"morale":35,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c17","givenKey":"colonist.given.13","familyKey":"colonist.family.6","age":49,"traits":["steady_hands","claustrophobic","superstitious"],"skills":{"agriculture":8,"command":2,"engineering":5,"medicine":5,"combat":3},"morale":10,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c18","givenKey":"colonist.given.44","familyKey":"colonist.family.7","age":44,"traits":["loyal","thrifty","haunted"],"skills":{"engineering":10,"combat":10,"command":2,"agriculture":3,"medicine":6},"morale":10,"roomId":null,"building":false,"locked":false,"settlementId":null},{"id":"c19","givenKey":"colonist.given.8","familyKey":"colonist.family.7","age":45,"traits":["superstitious","born_farmer","thrifty"],"skills":{"agriculture":10,"combat":2,"command":2,"engineering":2,"medicine":3},"morale":10,"roomId":"r4","building":false,"locked":false,"settlementId":null},{"id":"c20","givenKey":"colonist.given.48","familyKey":"colonist.family.36","age":58,"traits":["loyal","superstitious","haunted"],"skills":{"command":8,"agriculture":2,"medicine":3,"engineering":5,"combat":5},"morale":10,"roomId":null,"building":false,"locked":false,"settlementId":null}],"rooms":[{"id":"r1","type":"command_bunker","layer":0,"x":0,"cells":3,"tier":1,"tray":0,"powered":true},{"id":"r2","type":"quarters","layer":1,"x":0,"cells":2,"tier":1,"tray":0,"powered":true},{"id":"r3","type":"reactor","layer":1,"x":2,"cells":1,"tier":1,"tray":0,"powered":true},{"id":"r4","type":"hydroponics","layer":1,"x":3,"cells":1,"tier":1,"tray":540,"powered":true}],"layersOpen":2,"hungry":true,"nextId":5,"eden":{"hexes":[{"q":-3,"r":0,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":-3,"r":1,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":-3,"r":2,"region":"ashfall_canyon","terrain":"mountains","river":false,"revealed":false,"feature":"foundry"},{"q":-3,"r":3,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":-2,"r":-1,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":-2,"r":0,"region":"ashfall_canyon","terrain":"glass","river":false,"revealed":false},{"q":-2,"r":1,"region":"ashfall_canyon","terrain":"ash","river":false,"revealed":false},{"q":-2,"r":2,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":-2,"r":3,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":-1,"r":-2,"region":"ashfall_canyon","terrain":"mountains","river":false,"revealed":false},{"q":-1,"r":-1,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":-1,"r":0,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":true},{"q":-1,"r":1,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":true},{"q":-1,"r":2,"region":"ashfall_canyon","terrain":"glass","river":false,"revealed":false},{"q":-1,"r":3,"region":"ashfall_canyon","terrain":"forest","river":false,"revealed":false},{"q":0,"r":-3,"region":"ashfall_canyon","terrain":"canyon","river":true,"revealed":false},{"q":0,"r":-2,"region":"ashfall_canyon","terrain":"flats","river":true,"revealed":false},{"q":0,"r":-1,"region":"ashfall_canyon","terrain":"flats","river":true,"revealed":true},{"q":0,"r":0,"region":"ashfall_canyon","terrain":"flats","river":true,"revealed":true},{"q":0,"r":1,"region":"ashfall_canyon","terrain":"flats","river":true,"revealed":true},{"q":0,"r":2,"region":"ashfall_canyon","terrain":"flats","river":true,"revealed":false},{"q":0,"r":3,"region":"ashfall_canyon","terrain":"mountains","river":true,"revealed":false},{"q":1,"r":-3,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false,"feature":"dampener"},{"q":1,"r":-2,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":1,"r":-1,"region":"ashfall_canyon","terrain":"forest","river":false,"revealed":true},{"q":1,"r":0,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":true},{"q":1,"r":1,"region":"ashfall_canyon","terrain":"mountains","river":false,"revealed":false},{"q":1,"r":2,"region":"ashfall_canyon","terrain":"ash","river":false,"revealed":false},{"q":2,"r":-3,"region":"ashfall_canyon","terrain":"ash","river":false,"revealed":false,"feature":"stronghold"},{"q":2,"r":-2,"region":"ashfall_canyon","terrain":"forest","river":false,"revealed":false,"feature":"relay"},{"q":2,"r":-1,"region":"ashfall_canyon","terrain":"glass","river":false,"revealed":false},{"q":2,"r":0,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":2,"r":1,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":3,"r":-3,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":3,"r":-2,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false,"feature":"ruin"},{"q":3,"r":-1,"region":"ashfall_canyon","terrain":"canyon","river":false,"revealed":false},{"q":3,"r":0,"region":"ashfall_canyon","terrain":"mountains","river":false,"revealed":false},{"q":4,"r":-3,"region":"ashfall_canyon","terrain":"glass","river":false,"revealed":false},{"q":4,"r":-2,"region":"ashfall_canyon","terrain":"forest","river":false,"revealed":false},{"q":4,"r":-1,"region":"ashfall_canyon","terrain":"mountains","river":false,"revealed":false,"feature":"ruin"}],"landing":"0,0","settlements":[],"shuttle":{"nextRun":4140,"down":[],"bound":{},"up":[],"order":"standard","chaffNext":false,"flyAt":null,"readyAt":0,"destroyed":false,"upgrades":[],"pilot":null}},"missions":[],"intel":{},"aegis":{"tier":1,"tierChangedAt":1000,"lastSeen":1000,"nextAt":5119,"nextExtraAt":0,"extraRate":0,"foundriesDestroyed":0,"attacks":[]},"vault":{"incidents":[],"responders":[],"pending":[],"vigils":[],"shield":{"charges":0,"progress":0},"nextId":1,"unlocks":["shield_array","sensor_suite","point_defense"],"fallen":[],"coveringUntil":0,"armed":[],"pressureDoors":false},"research":{"done":[],"active":[],"queue":[],"breakthroughs":[]},"military":{"armory":{},"queue":[],"presets":[null,null,null],"hull":{"shuttle_bay":{"tier":1},"cryo_bay":{"tier":1}}},"kindlings":{"wing":[],"emberPods":[],"asleep":0,"wakesUsed":0},"ground":{"charge":0,"chargeProgress":0,"drops":[],"repair":[]},"campaign":{"mode":"sandbox","act":1,"chapter":0,"phase":"complete","startedAt":0,"chapterStartedAt":0,"done":[],"flags":[],"choices":{},"sites":{},"won":[],"attacks":{},"unlocks":[],"trust":{"okafor":50,"takeda":50,"moreau":50,"wren":50,"hale":50},"events":{"seen":[],"pending":null,"nextAt":0},"completedAt":null}}
+{
+  "version": 11,
+  "seed": 9,
+  "rngState": 699107673,
+  "minute": 4000,
+  "lastCryoDay": 2,
+  "resources": { "rations": 0, "alloys": 500, "data": 100, "cryo": 35, "salvage": 0 },
+  "colonists": [
+    {
+      "id": "c1",
+      "givenKey": "colonist.given.10",
+      "familyKey": "colonist.family.41",
+      "age": 24,
+      "traits": ["restless", "night_owl", "light_sleeper"],
+      "skills": { "engineering": 8, "medicine": 10, "command": 2, "combat": 5, "agriculture": 3 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c2",
+      "givenKey": "colonist.given.3",
+      "familyKey": "colonist.family.43",
+      "age": 27,
+      "traits": ["light_sleeper", "grudge_holder", "thrifty"],
+      "skills": { "command": 10, "agriculture": 9, "combat": 5, "engineering": 4, "medicine": 5 },
+      "morale": 35,
+      "roomId": "r1",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c3",
+      "givenKey": "colonist.given.24",
+      "familyKey": "colonist.family.9",
+      "age": 56,
+      "traits": ["light_sleeper", "optimist", "night_owl"],
+      "skills": { "medicine": 7, "combat": 10, "engineering": 5, "agriculture": 5, "command": 3 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c4",
+      "givenKey": "colonist.given.37",
+      "familyKey": "colonist.family.16",
+      "age": 47,
+      "traits": ["claustrophobic", "light_sleeper", "thrifty"],
+      "skills": { "medicine": 7, "combat": 8, "agriculture": 6, "engineering": 5, "command": 2 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c5",
+      "givenKey": "colonist.given.23",
+      "familyKey": "colonist.family.5",
+      "age": 26,
+      "traits": ["steady_hands", "haunted", "grudge_holder"],
+      "skills": { "engineering": 8, "agriculture": 3, "command": 6, "combat": 4, "medicine": 4 },
+      "morale": 35,
+      "roomId": "r3",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c6",
+      "givenKey": "colonist.given.40",
+      "familyKey": "colonist.family.36",
+      "age": 41,
+      "traits": ["night_owl", "optimist", "restless"],
+      "skills": { "command": 7, "medicine": 9, "agriculture": 2, "combat": 5, "engineering": 4 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c7",
+      "givenKey": "colonist.given.32",
+      "familyKey": "colonist.family.31",
+      "age": 26,
+      "traits": ["optimist", "sharp_mind", "loyal"],
+      "skills": { "agriculture": 10, "combat": 5, "command": 2, "engineering": 2, "medicine": 3 },
+      "morale": 35,
+      "roomId": "r4",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c8",
+      "givenKey": "colonist.given.31",
+      "familyKey": "colonist.family.34",
+      "age": 42,
+      "traits": ["light_sleeper", "sharp_mind", "thrifty"],
+      "skills": { "engineering": 8, "medicine": 7, "command": 6, "combat": 6, "agriculture": 6 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c9",
+      "givenKey": "colonist.given.2",
+      "familyKey": "colonist.family.9",
+      "age": 44,
+      "traits": ["grudge_holder", "camp_cook", "optimist"],
+      "skills": { "engineering": 7, "medicine": 10, "agriculture": 4, "combat": 4, "command": 3 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c10",
+      "givenKey": "colonist.given.35",
+      "familyKey": "colonist.family.37",
+      "age": 47,
+      "traits": ["restless", "claustrophobic", "packrat"],
+      "skills": { "engineering": 8, "medicine": 2, "combat": 4, "agriculture": 3, "command": 5 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c11",
+      "givenKey": "colonist.given.43",
+      "familyKey": "colonist.family.31",
+      "age": 49,
+      "traits": ["light_sleeper", "loyal", "claustrophobic"],
+      "skills": { "engineering": 10, "medicine": 9, "command": 3, "combat": 4, "agriculture": 3 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c12",
+      "givenKey": "colonist.given.24",
+      "familyKey": "colonist.family.27",
+      "age": 51,
+      "traits": ["packrat", "superstitious", "optimist"],
+      "skills": { "command": 8, "combat": 4, "engineering": 4, "medicine": 6, "agriculture": 3 },
+      "morale": 35,
+      "roomId": "r1",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c13",
+      "givenKey": "colonist.given.21",
+      "familyKey": "colonist.family.5",
+      "age": 29,
+      "traits": ["haunted", "light_sleeper", "restless"],
+      "skills": { "engineering": 8, "medicine": 8, "agriculture": 6, "combat": 3, "command": 5 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c14",
+      "givenKey": "colonist.given.19",
+      "familyKey": "colonist.family.32",
+      "age": 25,
+      "traits": ["superstitious", "grudge_holder", "optimist"],
+      "skills": { "combat": 9, "agriculture": 4, "engineering": 6, "medicine": 6, "command": 2 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c15",
+      "givenKey": "colonist.given.33",
+      "familyKey": "colonist.family.29",
+      "age": 41,
+      "traits": ["haunted", "claustrophobic", "steady_hands"],
+      "skills": { "command": 9, "combat": 10, "medicine": 6, "agriculture": 4, "engineering": 6 },
+      "morale": 35,
+      "roomId": "r3",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c16",
+      "givenKey": "colonist.given.43",
+      "familyKey": "colonist.family.20",
+      "age": 47,
+      "traits": ["restless", "loyal", "sharp_mind"],
+      "skills": { "engineering": 7, "command": 4, "agriculture": 2, "combat": 6, "medicine": 6 },
+      "morale": 35,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c17",
+      "givenKey": "colonist.given.13",
+      "familyKey": "colonist.family.6",
+      "age": 49,
+      "traits": ["steady_hands", "claustrophobic", "superstitious"],
+      "skills": { "agriculture": 8, "command": 2, "engineering": 5, "medicine": 5, "combat": 3 },
+      "morale": 10,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c18",
+      "givenKey": "colonist.given.44",
+      "familyKey": "colonist.family.7",
+      "age": 44,
+      "traits": ["loyal", "thrifty", "haunted"],
+      "skills": { "engineering": 10, "combat": 10, "command": 2, "agriculture": 3, "medicine": 6 },
+      "morale": 10,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c19",
+      "givenKey": "colonist.given.8",
+      "familyKey": "colonist.family.7",
+      "age": 45,
+      "traits": ["superstitious", "born_farmer", "thrifty"],
+      "skills": { "agriculture": 10, "combat": 2, "command": 2, "engineering": 2, "medicine": 3 },
+      "morale": 10,
+      "roomId": "r4",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c20",
+      "givenKey": "colonist.given.48",
+      "familyKey": "colonist.family.36",
+      "age": 58,
+      "traits": ["loyal", "superstitious", "haunted"],
+      "skills": { "command": 8, "agriculture": 2, "medicine": 3, "engineering": 5, "combat": 5 },
+      "morale": 10,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r1",
+      "type": "command_bunker",
+      "layer": 0,
+      "x": 0,
+      "cells": 3,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r2",
+      "type": "quarters",
+      "layer": 1,
+      "x": 0,
+      "cells": 2,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r3",
+      "type": "reactor",
+      "layer": 1,
+      "x": 2,
+      "cells": 1,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r4",
+      "type": "hydroponics",
+      "layer": 1,
+      "x": 3,
+      "cells": 1,
+      "tier": 1,
+      "tray": 540,
+      "powered": true
+    }
+  ],
+  "layersOpen": 2,
+  "hungry": true,
+  "nextId": 5,
+  "eden": {
+    "hexes": [
+      {
+        "q": -3,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -3,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -3,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false,
+        "feature": "foundry"
+      },
+      {
+        "q": -3,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -1,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -1,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -1,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -1,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 0,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": true,
+        "revealed": false
+      },
+      {
+        "q": 0,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": false
+      },
+      {
+        "q": 0,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": false
+      },
+      {
+        "q": 0,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": true,
+        "revealed": false
+      },
+      {
+        "q": 1,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false,
+        "feature": "dampener"
+      },
+      {
+        "q": 1,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 1,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 1,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 2,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": false,
+        "revealed": false,
+        "feature": "stronghold"
+      },
+      {
+        "q": 2,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": false,
+        "feature": "relay"
+      },
+      {
+        "q": 2,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 2,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 2,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 3,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 3,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false,
+        "feature": "ruin"
+      },
+      {
+        "q": 3,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 3,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 4,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 4,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 4,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false,
+        "feature": "ruin"
+      }
+    ],
+    "landing": "0,0",
+    "settlements": [],
+    "shuttle": {
+      "nextRun": 4140,
+      "down": [],
+      "bound": {},
+      "up": [],
+      "order": "standard",
+      "chaffNext": false,
+      "flyAt": null,
+      "readyAt": 0,
+      "destroyed": false,
+      "upgrades": [],
+      "pilot": null
+    }
+  },
+  "missions": [],
+  "intel": {},
+  "aegis": {
+    "tier": 1,
+    "tierChangedAt": 1000,
+    "lastSeen": 1000,
+    "nextAt": 5119,
+    "nextExtraAt": 0,
+    "extraRate": 0,
+    "foundriesDestroyed": 0,
+    "attacks": []
+  },
+  "vault": {
+    "incidents": [],
+    "responders": [],
+    "pending": [],
+    "vigils": [],
+    "shield": { "charges": 0, "progress": 0 },
+    "nextId": 1,
+    "unlocks": ["shield_array", "sensor_suite", "point_defense"],
+    "fallen": [],
+    "coveringUntil": 0,
+    "armed": [],
+    "pressureDoors": false
+  },
+  "research": { "done": [], "active": [], "queue": [], "breakthroughs": [] },
+  "military": {
+    "armory": {},
+    "queue": [],
+    "presets": [null, null, null],
+    "hull": { "shuttle_bay": { "tier": 1 }, "cryo_bay": { "tier": 1 } }
+  },
+  "kindlings": { "wing": [], "emberPods": [], "asleep": 0, "wakesUsed": 0 },
+  "ground": { "charge": 0, "chargeProgress": 0, "drops": [], "repair": [] },
+  "campaign": {
+    "mode": "sandbox",
+    "act": 1,
+    "chapter": 0,
+    "phase": "complete",
+    "startedAt": 0,
+    "chapterStartedAt": 0,
+    "done": [],
+    "flags": [],
+    "choices": {},
+    "sites": {},
+    "won": [],
+    "attacks": {},
+    "unlocks": [],
+    "trust": { "okafor": 50, "takeda": 50, "moreau": 50, "wren": 50, "hale": 50 },
+    "events": { "seen": [], "pending": null, "nextAt": 0 },
+    "completedAt": null
+  }
+}

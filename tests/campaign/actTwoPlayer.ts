@@ -33,12 +33,7 @@ import type {
 } from '../../src/shared/colony/types';
 import { hexDistance, hexKey, neighbours, parseHexKey } from '../../src/shared/eden/hex';
 import { hasRoad, linkedGroups } from '../../src/shared/eden/roads';
-import {
-  aegisZoneKeys,
-  edenIndex,
-  housingOf,
-  settlementPops,
-} from '../../src/shared/eden/rules';
+import { aegisZoneKeys, edenIndex, housingOf, settlementPops } from '../../src/shared/eden/rules';
 import { briefingOdds } from '../../src/shared/missions';
 import { soldierStrength } from '../../src/shared/missions/squad';
 import { notReady, rosterCap } from '../../src/shared/soldiers/readiness';
@@ -46,7 +41,12 @@ import { isWrecked } from '../../src/shared/vault';
 import { Rng } from '../../src/shared/rng';
 import { newLog } from '../colony/idlePlayer';
 import type { PlayerLog } from '../colony/idlePlayer';
-import { NEW_PLAYER_OFFSETS, SAMPLE_STEP, builderRules, newPlayerSession } from '../colony/newPlayer';
+import {
+  NEW_PLAYER_OFFSETS,
+  SAMPLE_STEP,
+  builderRules,
+  newPlayerSession,
+} from '../colony/newPlayer';
 import { landfallEdenSession } from '../eden/landfallPlayer';
 import type { LandfallRun } from '../eden/landfallPlayer';
 import { runActOne } from './actOnePlayer';
@@ -213,7 +213,8 @@ class Player {
 
   answerWarnings(minute: number): void {
     for (const a of this.s.aegis.attacks) {
-      if (a.status === 'warning') this.act({ type: 'respond', attackId: a.id, response: 'auto' }, minute);
+      if (a.status === 'warning')
+        this.act({ type: 'respond', attackId: a.id, response: 'auto' }, minute);
     }
   }
 
@@ -294,8 +295,7 @@ class Player {
     const out = this.roster().filter(
       (c) => c.soldier!.stationedAt && c.soldier!.stationedAt !== base,
     );
-    if (out.length > 0)
-      this.act({ type: 'relieve', soldierIds: out.map((c) => c.id) }, minute);
+    if (out.length > 0) this.act({ type: 'relieve', soldierIds: out.map((c) => c.id) }, minute);
   }
 
   /** A full roster, one of them an Engineer (a Capture needs one). */
@@ -336,7 +336,11 @@ class Player {
       if (this.can(a, minute)) this.act(a, minute);
     }
     // With nothing the story needs, a tier 2 node of the officers' trees keeps the labs busy.
-    if (c.chapter < 7 && this.s.research.active.length === 0 && this.s.research.queue.length === 0) {
+    if (
+      c.chapter < 7 &&
+      this.s.research.active.length === 0 &&
+      this.s.research.queue.length === 0
+    ) {
       for (const nodeId of ['ballistics_ii', 'body_armor_ii', 'settler_charter']) {
         const a = { type: 'queueResearch', nodeId } as const;
         if (this.can(a, minute)) {
@@ -363,7 +367,14 @@ class Player {
     );
     if (!builder) return;
     this.act(
-      { type: 'build', roomType: 'drop_bay', layer: 0, x, cells: def.minCells, builderId: builder.id },
+      {
+        type: 'build',
+        roomType: 'drop_bay',
+        layer: 0,
+        x,
+        cells: def.minCells,
+        builderId: builder.id,
+      },
       minute,
     );
   }
@@ -548,7 +559,9 @@ class Player {
         )
         .sort(
           (a, b) =>
-            fields(b) - fields(a) || road(a) - road(b) || hexDistance(a, home) - hexDistance(b, home),
+            fields(b) - fields(a) ||
+            road(a) - road(b) ||
+            hexDistance(a, home) - hexDistance(b, home),
         )[0];
       if (at) this.act({ type: 'found', q: at.q, r: at.r }, minute);
       else {
@@ -562,7 +575,8 @@ class Player {
     }
     if (!basin) return;
     // A garrison for the new land, then settlers, a road home and its own fields.
-    const posted = () => this.s.colonists.filter((c) => c.soldier?.stationedAt === basin!.id).length;
+    const posted = () =>
+      this.s.colonists.filter((c) => c.soldier?.stationedAt === basin!.id).length;
     for (const c of this.ready(minute).reverse()) {
       if (posted() >= BASIN_GARRISON) break;
       if (c.named !== undefined || c.soldier!.classId === 'engineer' || c.soldier!.cinder) continue;

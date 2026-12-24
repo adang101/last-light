@@ -63,8 +63,14 @@ describe('Act II gate: a player who finished Act I finishes Act II', () => {
     for (const seed of SEEDS) {
       const at = runOf(seed).chapterAt;
       const order = [5, 6, 7, 8, 9, 10].map((n) => at[n]!);
-      expect(order.every((n) => n !== undefined), `seed ${seed}`).toBe(true);
-      expect([...order].sort((a, b) => a - b), `seed ${seed}`).toEqual(order);
+      expect(
+        order.every((n) => n !== undefined),
+        `seed ${seed}`,
+      ).toBe(true);
+      expect(
+        [...order].sort((a, b) => a - b),
+        `seed ${seed}`,
+      ).toEqual(order);
     }
   }, 60_000);
 });

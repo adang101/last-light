@@ -3,7 +3,13 @@
  * are down. Each enemy turn it takes one soldier, erases every cover tile in the 3 by 3 area around them and drops
  * its mortar on that area, then walks on over whatever stands in its way. Pure helpers; the engine runs them.
  */
-import { PLOUGH_AREA, PLOUGH_CLOSE, PLOUGH_LEGS_TO_OPEN, PLOUGH_REACH, PLOUGH_STEPS } from './constants';
+import {
+  PLOUGH_AREA,
+  PLOUGH_CLOSE,
+  PLOUGH_LEGS_TO_OPEN,
+  PLOUGH_REACH,
+  PLOUGH_STEPS,
+} from './constants';
 import { chebyshev, inBounds, tileAt } from './grid';
 import { activeSoldiers, isTurret } from './units';
 import type { BattleState, BattleUnit, Pos, TileType } from './types';
@@ -18,8 +24,10 @@ export const legsDown = (state: Pick<BattleState, 'units'>): number =>
   state.units.filter((u) => u.defId === PLOUGH_LEG && u.status === 'dead').length;
 
 /** Is this unit the Plough's core with too many legs still under it? Nothing can touch it then. */
-export const isShielded = (state: Pick<BattleState, 'units'>, u: Pick<BattleUnit, 'defId'>): boolean =>
-  u.defId === PLOUGH_CORE && legsDown(state) < PLOUGH_LEGS_TO_OPEN;
+export const isShielded = (
+  state: Pick<BattleState, 'units'>,
+  u: Pick<BattleUnit, 'defId'>,
+): boolean => u.defId === PLOUGH_CORE && legsDown(state) < PLOUGH_LEGS_TO_OPEN;
 
 const isCover = (t: TileType | null): boolean =>
   t === 'half' || t === 'full' || t === 'destructible';

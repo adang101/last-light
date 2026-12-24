@@ -267,9 +267,7 @@ function launch(
   // A story mission waives the rule when nobody on the roster could lead (M4g: the story never locks).
   const nobodyCanLead =
     site !== undefined &&
-    !hasLeader(
-      s.colonists.flatMap((c) => (c.soldier?.active ? [c.soldier] : [])),
-    );
+    !hasLeader(s.colonists.flatMap((c) => (c.soldier?.active ? [c.soldier] : [])));
   if (
     needsLeader(s) &&
     !nobodyCanLead &&

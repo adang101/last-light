@@ -40,13 +40,7 @@ import { freeBeds, rescuePod, wakeBatch } from './people';
 import { failHold } from './hold';
 import { recoverStoryKindling } from '../kindlings/recover';
 import { addFlag, hasFlag } from './state';
-import {
-  completeActTwo,
-  courierFound,
-  firstDrop,
-  stepBoarding,
-  stepWreck,
-} from './actTwo';
+import { completeActTwo, courierFound, firstDrop, stepBoarding, stepWreck } from './actTwo';
 import { chapterId, revealSites, startChapter, story } from './chapterStart';
 import { newConvoy, stepConvoy } from './convoy';
 import { parseHexKey } from '../eden/hex';
@@ -188,7 +182,12 @@ function stepStoryAttacks(s: ColonyState, now: number, events: ColonyEvent[]): v
 
 function manageFirstAttack(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
-  if (c.act !== 1 || c.chapter !== 1 || hasFlag(c, 'first_light_launched') || c.won.includes('first_light'))
+  if (
+    c.act !== 1 ||
+    c.chapter !== 1 ||
+    hasFlag(c, 'first_light_launched') ||
+    c.won.includes('first_light')
+  )
     return;
   // The drones come once there are people on the ground to hold the base (the tip: send colonists down and post a garrison).
   const base = s.eden.settlements[0];

@@ -87,10 +87,7 @@ export function pickActTwoSites(
     out[id] = hex;
     used.add(hex);
   };
-  put(
-    'dampener_node',
-    feature('silverrun_basin', 'dampener') ?? plain('silverrun_basin', false),
-  );
+  put('dampener_node', feature('silverrun_basin', 'dampener') ?? plain('silverrun_basin', false));
   put('probe_wreck', feature('glass_flats', 'probe') ?? plain('glass_flats', false));
   put('uplink_v1', feature('ashfall_canyon', 'uplink') ?? plain('ashfall_canyon', true));
   const k12 = s.kindlings.wing.find((k) => k.no === 12);
