@@ -297,7 +297,7 @@ describe('the battle of a call', () => {
 describe("Wren's tip", () => {
   it('comes with the first call, not before it', () => {
     const tip = TIPS.find((x) => x.id === 'calls')!;
-    const ctx = { elapsedMs: 0, hasSelected: false, builtSomething: false };
+    const ctx = { busy: false, elapsedMs: 0, hasSelected: false, builtSomething: false };
     expect(tip.when(colony('act2'), ctx)).toBe(false);
     expect(tip.when(board('pod_beacon:guest'), ctx)).toBe(true);
   });
