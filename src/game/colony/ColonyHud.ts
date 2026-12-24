@@ -409,8 +409,10 @@ export class TopBar {
       c.box.setSize(c.w, rowH).setPosition(x, y);
       c.x = x;
       c.y = y;
-      c.label.setPosition(x + c.inset, y + 4);
-      c.value.setPosition(x + c.inset, y + 19);
+      // the Signal chip keeps its Detection bar along the foot, so its two lines sit a little higher
+      const lift = c.id === 'signal' ? 2 : 0;
+      c.label.setPosition(x + c.inset, y + 4 - lift);
+      c.value.setPosition(x + c.inset, y + 19 - lift);
       if (c.id === 'pop' && this.popHit) {
         this.popHit.setPosition(x, y).setSize(c.w, MIN_TAP);
         this.popHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);

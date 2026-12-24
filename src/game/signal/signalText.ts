@@ -99,38 +99,9 @@ export function signalSheetRows(state: ColonyState, now: number = state.minute):
       }),
     },
     { kind: 'dim', text: t('ui.signal.sheet.what') },
-    { kind: 'head', text: t('ui.signal.sheet.sources') },
   ];
-  for (const s of v.sources) {
-    const label = t(s.labelKey);
-    const art = sourceIcon(s.id);
-    rows.push({
-      kind: 'kv',
-      text: s.count > 1 ? t('ui.signal.sheet.source_many', { label, count: s.count }) : label,
-      value: signedPoints(s.amount),
-      ...(art ? { art: { key: art } } : {}),
-    });
-  }
-  rows.push({
-    kind: 'kv',
-    text: t('ui.signal.sheet.ship'),
-    value: signalNumber(v.ship),
-  });
-  rows.push({
-    kind: 'kv',
-    text: t('ui.signal.sheet.eden'),
-    value: signalNumber(v.eden),
-  });
-  if (v.eden > 0 || v.sources.some((s) => s.id === 'pylon' || s.id === 'dampener_node')) {
-    rows.push({ kind: 'dim', text: t('ui.signal.sheet.eden_note') });
-  }
-  rows.push({
-    kind: 'kv',
-    text: t('ui.signal.sheet.total'),
-    value: signalNumber(v.signature),
-    art: { key: colonyKeys.signalIcon('signature') },
-  });
-  rows.push({ kind: 'kv', text: t('ui.signal.sheet.floor'), value: signalNumber(v.floor) });
+
+  // Detection first: the rate a day, the act's cap and what the Pale are doing about it.
   const rate = Math.round(v.perDay * 10) / 10;
   rows.push({
     kind: 'kv',
@@ -157,7 +128,6 @@ export function signalSheetRows(state: ColonyState, now: number = state.minute):
       text: t('ui.signal.sheet.to_cap', { days: Math.max(0.1, Math.round(v.daysToCap * 10) / 10) }),
     });
   }
-  rows.push({ kind: 'head', text: t('ui.signal.sheet.band') });
   rows.push({ kind: 'text', text: t(`signal.band.${v.band}`) });
 
   rows.push({ kind: 'head', text: t('ui.signal.sheet.sweeps') });
@@ -170,29 +140,24 @@ export function signalSheetRows(state: ColonyState, now: number = state.minute):
       }),
     });
   } else if (sw.coming) {
+    const warning = sheetWarning(state, sw, now);
     rows.push({
       kind: 'kv',
       text: t('ui.signal.sheet.sweep_next'),
       value: t('ui.signal.sheet.sweep_next_value', { time: formatClock(sw.at, sw.at - now > 600) }),
     });
     rows.push({
-      kind: sheetWarning(state, sw, now) ? 'warn' : 'dim',
-      text: t(
-        sheetWarning(state, sw, now) ? 'ui.signal.recon_warning' : 'ui.signal.sheet.sweep_warn',
-        {
-          time: formatClock(sw.warnAt),
-        },
-      ),
+      kind: warning ? 'warn' : 'dim',
+      text: t(warning ? 'ui.signal.recon_warning' : 'ui.signal.sheet.sweep_warn', {
+        time: formatClock(sw.warnAt),
+      }),
     });
   } else {
     rows.push({
       kind: 'dim',
       text: t('ui.signal.sheet.sweep_none', { from: SWEEP_FROM_DETECTION }),
     });
-    rows.push({
-      kind: 'dim',
-      text: t('ui.signal.sheet.sweep_if', { from: SWEEP_FROM_DETECTION }),
-    });
+    rows.push({ kind: 'dim', text: t('ui.signal.sheet.sweep_if', { from: SWEEP_FROM_DETECTION }) });
   }
   for (const r of v.riled) {
     rows.push({
@@ -201,6 +166,44 @@ export function signalSheetRows(state: ColonyState, now: number = state.minute):
         region: t(regionName(r.region)),
         until: formatClock(r.until, r.until - now > 600),
       }),
+    });
+  }
+
+  // Then the Signature itself: every source, what the ship and Eden come to, and the floor.
+  rows.push({ kind: 'head', text: t('ui.signal.sheet.sources') });
+  for (const s of v.sources) {
+    const label = t(s.labelKey);
+    const art = sourceIcon(s.id);
+    rows.push({
+      kind: 'kv',
+      text: s.count > 1 ? t('ui.signal.sheet.source_many', { label, count: s.count }) : label,
+      value: signedPoints(s.amount),
+      ...(art ? { art: { key: art } } : {}),
+    });
+  }
+  rows.push({ kind: 'kv', text: t('ui.signal.sheet.ship'), value: signalNumber(v.ship) });
+  rows.push({ kind: 'kv', text: t('ui.signal.sheet.eden'), value: signalNumber(v.eden) });
+  if (v.eden > 0 || v.sources.some((x) => x.id === 'pylon' || x.id === 'dampener_node')) {
+    rows.push({ kind: 'dim', text: t('ui.signal.sheet.eden_note') });
+  }
+  rows.push({
+    kind: 'kv',
+    text: t('ui.signal.sheet.total'),
+    value: signalNumber(v.signature),
+    art: { key: colonyKeys.signalIcon('signature') },
+  });
+  rows.push({ kind: 'kv', text: t('ui.signal.sheet.floor'), value: signalNumber(v.floor) });
+
+  // What the buttons below do.
+  const notes = signalSheetNotes(state);
+  rows.push({ kind: 'head', text: t('ui.signal.sheet.actions') });
+  if (notes.comms) rows.push({ kind: 'dim', text: t('ui.signal.action.comms_hint') });
+  rows.push({ kind: 'dim', text: t('ui.signal.sheet.priorities_hint', { max: MAX_PRIORITIES }) });
+  if (notes.quiet) {
+    rows.push({
+      kind: 'dim',
+      text: t('ui.signal.action.go_quiet_hint'),
+      art: { key: colonyKeys.signalIcon('go_quiet') },
     });
   }
   return rows;

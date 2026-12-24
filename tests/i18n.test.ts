@@ -278,6 +278,8 @@ describe('i18n', () => {
       no: 1,
       // the Signal (M4d)
       added: 2,
+      signature: 18,
+      floor: 8,
       source: 'a Capture landing',
       until: '14:00',
     };

@@ -317,7 +317,6 @@ export function spikeRows(
       text: t('ui.squads.brief.silent_notice', {
         chance: silentNoticeChance(state, draft.soldierIds),
       }),
-      art: { key: colonyKeys.signalIcon('suppressor') },
     });
     const total = draft.soldierIds.length;
     const have = suppressorCarriers(state, draft.soldierIds);
@@ -328,6 +327,7 @@ export function spikeRows(
           have === total
             ? t('ui.squads.brief.suppressor_all')
             : t('ui.squads.brief.suppressor_some', { n: have, total }),
+        art: { key: colonyKeys.signalIcon('suppressor') },
       });
     }
   }

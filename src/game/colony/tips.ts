@@ -53,6 +53,8 @@ export interface TipContext {
 
 export interface TipDef {
   id: TipId;
+  /** The view must have been up this long before the tip shows, and no later tip jumps ahead of it while it waits. */
+  delayMs?: number;
   /** String key of the text (`colony.tip.<id>`). */
   key: string;
   when: (state: ColonyState, ctx: TipContext) => boolean;
@@ -80,13 +82,18 @@ export function openWorkstations(state: ColonyState): number {
   return open;
 }
 
-const tip = (id: TipId, when: TipDef['when']): TipDef => ({ id, key: `colony.tip.${id}`, when });
+const tip = (id: TipId, when: TipDef['when'], delayMs?: number): TipDef => ({
+  id,
+  key: `colony.tip.${id}`,
+  when,
+  ...(delayMs === undefined ? {} : { delayMs }),
+});
 
 /** In priority order: when several are due, the first one wins. */
 export const TIPS: readonly TipDef[] = [
-  // Wren's first word about the Signal (M4d): once, when Act II has begun, before anything else.
-  tip('signal', (s, c) => signalOn(s) && c.elapsedMs >= WELCOME_DELAY_MS),
   tip('welcome', (_s, c) => c.elapsedMs >= WELCOME_DELAY_MS),
+  // Wren's first word about the Signal (M4d): once, when Act II has begun, right after the welcome.
+  tip('signal', (s) => signalOn(s), WELCOME_DELAY_MS),
   // a wrecked Reactor is repaired, not built again
   tip('power_wrecked', (s) => {
     const p = powerStatus(s);
@@ -179,6 +186,7 @@ export class TipEngine {
     if (this.current || ctx.busy || nowMs - this.endedAt < TIP_GAP_MS) return this.active;
     for (const def of TIPS) {
       if (this.seen.has(def.id) || !def.when(state, ctx)) continue;
+      if (def.delayMs !== undefined && ctx.elapsedMs < def.delayMs) break; // it speaks first, once the view has settled
       this.start(def, nowMs);
       break;
     }

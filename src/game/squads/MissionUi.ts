@@ -300,7 +300,9 @@ export class MissionUi {
     const sig =
       rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n') +
       '\n#\n' +
-      actions.map((x) => `${x.id}|${x.labelKey}|${JSON.stringify(x.vars ?? {})}|${x.enabled}`).join('\n');
+      actions
+        .map((x) => `${x.id}|${x.labelKey}|${JSON.stringify(x.vars ?? {})}|${x.enabled}`)
+        .join('\n');
     if (sig === this.liveSig) return;
     this.liveSig = sig;
     a.rows = rows;

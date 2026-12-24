@@ -4728,10 +4728,13 @@ function riledTier(s, tier, region, now, cap) {
   const until = s.signal?.boosts[region];
   return until !== void 0 && now < until ? Math.min(cap, tier + 1) : tier;
 }
-function suppressed(s, m) {
-  return m.soldierIds.length > 0 && m.soldierIds.every(
+function suppressorCarriers(s, soldierIds) {
+  return soldierIds.filter(
     (id) => s.colonists.find((c2) => c2.id === id)?.soldier?.attachments?.includes(SUPPRESSOR_ID)
-  );
+  ).length;
+}
+function suppressed(s, m) {
+  return m.soldierIds.length > 0 && suppressorCarriers(s, m.soldierIds) === m.soldierIds.length;
 }
 function missionSpike(kind, doctrine) {
   const base = MISSION_SPIKE[kind] ?? 0;
