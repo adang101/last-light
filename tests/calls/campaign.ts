@@ -25,14 +25,14 @@ export interface Campaign {
 export function runCampaign(seed: number, answer: boolean, pace = 1): Campaign {
   const extra: ColonyEvent[] = [];
   let sent = 0;
-  const hook = (s: Parameters<typeof answerCalls>[0]): boolean => {
-    if (answer) sent += answerCalls(s, extra);
-    return false;
+  const hook = (s: Parameters<typeof answerCalls>[0], when: 'before' | 'after'): void => {
+    if (answer) sent += answerCalls(s, extra, when);
   };
   // Act II starts from the Act I gate player's end state, which ignored Eden: its calls so far are that run's own.
   const act1 = runActOne(seed, { startMinute: startOf(seed) });
   const act2 = runActTwo(seed, {
-    before: hook,
+    before: (s) => (hook(s, 'before'), false),
+    after: (s) => hook(s, 'after'),
     ...(pace > 1 ? { attend: (i: number) => i % pace === 0, maxSessions: 40 * pace } : {}),
   });
   const events = [...act1.log.events, ...act2.log.events, ...extra];

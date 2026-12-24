@@ -28,7 +28,10 @@ const pairOf = (seed: number): Pair => {
   if (!p) {
     let sent = 0;
     const ignoring = runActTwo(seed);
-    const answering = runActTwo(seed, { before: (s) => ((sent += answerCalls(s)), false) });
+    const answering = runActTwo(seed, {
+      before: (s) => ((sent += answerCalls(s, undefined, 'before')), false),
+      after: (s) => void (sent += answerCalls(s)),
+    });
     runs.set(seed, (p = { ignoring, answering, sent }));
   }
   return p;

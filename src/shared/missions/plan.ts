@@ -10,10 +10,10 @@ import { hexAt, edenIndex, inAegisZone } from '../eden/rules';
 import type { ColonyState, Doctrine, IntelLevel, Mission, MissionKind } from '../colony/types';
 import { autoPoints } from '../campaign/trust';
 import { factorsOf } from '../ground/effects';
-import { HARD_LIGHT_ENGINEER } from '../../data/calls';
+import { CALL_CHANCE_MAX, HARD_LIGHT_ENGINEER } from '../../data/calls';
 import { callGarrisonShare } from '../calls/state';
 import { callPods, callStrength, callWave, scaledPods } from '../calls/garrison';
-import { callOddsFactors, callOf } from '../calls/mission';
+import { callOddsChance, callOf } from '../calls/mission';
 import { alertTier } from './alert';
 import { missionOdds } from './autoresolve';
 import type { Odds } from './autoresolve';
@@ -104,19 +104,22 @@ export function oddsFor(
   // The ground war (M4e): modifiers (Night +10%, Storm +10%, Elite +25%, Hostages +15% of G), an event's choice and support.
   const f = factorsOf(m);
   const call = callOf(s, m);
-  const extra = call ? callOddsFactors(call) : { garrison: 0, chance: 0 };
   // An Engineer makes shorter work of a hard light pylon.
-  if (call?.twist === 'hard_light' && records.some((r) => r.classId === 'engineer')) {
-    extra.garrison -= HARD_LIGHT_ENGINEER;
-  }
+  const eased =
+    call?.twist === 'hard_light' && records.some((r) => r.classId === 'engineer')
+      ? HARD_LIGHT_ENGINEER
+      : 0;
   const garrison =
-    (call ? callStrength(call, reveal) : garrisonValue(garrisonOf(s, m.kind, m.hex))) *
-    (1 + f.garrison + extra.garrison);
+    (call
+      ? callStrength(call, s.campaign.act, reveal)
+      : garrisonValue(garrisonOf(s, m.kind, m.hex))) *
+    (1 + f.garrison - eased);
   // A story site's own mission is capped: 75% (the finale's boss, 50%).
   const site =
     !call && storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : undefined;
   const odds = missionOdds({
     ...(site ? { maxChance: site.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {}),
+    ...(call ? { maxChance: CALL_CHANCE_MAX } : {}),
     strength,
     garrison,
     intel,
@@ -127,7 +130,7 @@ export function oddsFor(
       autoPoints(s) +
       (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0) +
       f.chance +
-      extra.chance,
+      (call ? callOddsChance(call) : 0),
   });
   return { ...odds, strength, garrison };
 }

@@ -1,7 +1,9 @@
 /**
- * A sensible player of the calls (M4k): at the start of a session they look at what Eden is asking for and send a squad
- * where the odds are fair and the story does not want it. It rides on the scripted Act I and Act II players through
- * their `before` hook, so it plays by the same public rules as they do, and everything else is theirs.
+ * A sensible player of the calls (M4k). They answer twice over, as a person would: at the start of a session while the
+ * story has no site open (the story waits), and at its end, when the story has had its pick of the squads and one is
+ * still free (a second squad, or a story that could not go). They send one only where the odds are fair. It rides on the
+ * scripted Act II player through its `before` and `after` hooks, so it plays by the same public rules, and everything
+ * else is that player's.
  */
 import { MAX_SQUAD, MIN_SQUAD } from '../../src/data/missions/balance';
 import { storySites } from '../../src/shared/campaign';
@@ -12,8 +14,8 @@ import type { ColonyAction, ColonyEvent, ColonyState } from '../../src/shared/co
 import { soldierStrength } from '../../src/shared/missions/squad';
 import { isLeader, needsLeader, notReady } from '../../src/shared/soldiers/readiness';
 
-/** The player sends a squad when auto gives at least this. */
-export const ANSWER_CHANCE = 70;
+/** The player sends a squad when auto gives at least this: fair odds for a call. */
+export const ANSWER_CHANCE = 60;
 
 /** Apply an action to the state the scripted player holds (the hook hands us the object itself). */
 export function actInPlace(s: ColonyState, action: ColonyAction, events?: ColonyEvent[]): boolean {
@@ -61,13 +63,16 @@ export function squadFor(s: ColonyState, callId: string, strongest = false): str
   return squad.map((c) => c.id);
 }
 
-/** Answer what can be answered sensibly. Returns how many squads left. */
-export function answerCalls(s: ColonyState, events?: ColonyEvent[]): number {
+/** Answer what can be answered sensibly. Returns how many squads left. `when`: the start or the end of a session. */
+export function answerCalls(
+  s: ColonyState,
+  events?: ColonyEvent[],
+  when: 'before' | 'after' = 'after',
+): number {
   if (s.campaign.mode !== 'story') return 0;
-  // The finale takes everyone: Eden can wait. And while the story has a site to send a squad to, the story comes first
-  // (the scripted story players also send nothing while any squad is out, so a call taken then would hold them up).
+  // The finale takes everyone: Eden can wait.
   if (s.campaign.phase === 'convoy' || s.campaign.phase === 'plough') return 0;
-  if (storySites(s).some((x) => x.open)) return 0;
+  if (when === 'before' && storySites(s).some((x) => x.open)) return 0;
   let sent = 0;
   for (const card of callCards(s)) {
     if (card.refusal) continue;

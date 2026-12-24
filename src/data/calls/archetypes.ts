@@ -77,6 +77,8 @@ export interface ArchetypeDef {
   survivors?: number;
   hex: HexRule;
   pods: readonly Pod[];
+  /** How heavy its guards weigh on auto-resolve, against the act's call weight (see `CALL_GUARD_WEIGHT`). */
+  weight: number;
   pay: PayDef;
   cost: CostDef;
   twists: readonly TwistId[];
@@ -112,7 +114,11 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     kind: 'recovery',
     survivors: 4,
     hex: {},
-    pods: [['mote', 'mote', 'skitter']],
+    pods: [
+      ['mote', 'mote', 'skitter'],
+      ['mote', 'skitter', 'skitter'],
+    ],
+    weight: 0.95,
     pay: { colonists: [4, 10] },
     cost: { id: 'gone' },
     twists: ['scattered', 'guest', 'false_call', 'no_dropship', 'borrowed_ground', 'hard_light'],
@@ -128,6 +134,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
       ['mote', 'skitter', 'warden'],
       ['mote', 'mote', 'warden'],
     ],
+    weight: 1,
     pay: { alloys: [200, 260], salvage: [25, 30] },
     cost: { id: 'strike_boost', amount: 0.1 },
     twists: ['second_wave', 'double_prize', 'scattered', 'borrowed_ground', 'hard_light', 'guest'],
@@ -142,6 +149,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
       ['skitter', 'mote', 'warden'],
       ['mote', 'mote', 'skitter'],
     ],
+    weight: 1,
     pay: { data: [80, 100], intelHexes: 2 },
     cost: { id: 'noise', detection: 3, footprint: 2, minutes: 2 * DAY },
     twists: [
@@ -161,8 +169,9 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     hex: {},
     pods: [
       ['skitter', 'skitter', 'mote'],
-      ['warden', 'mote', 'mote'],
+      ['warden', 'mote'],
     ],
+    weight: 1.05,
     pay: { salvage: [30, 40] },
     cost: { id: 'seals' },
     twists: ['double_prize', 'hard_light', 'second_wave', 'already_looted', 'borrowed_ground'],
@@ -176,8 +185,9 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     hex: {},
     pods: [
       ['skitter', 'warden'],
-      ['mote', 'mote', 'skitter'],
+      ['mote', 'mote', 'skitter', 'skitter'],
     ],
+    weight: 0.95,
     pay: { signature: 3 },
     cost: { id: 'signature', amount: 2, minutes: 2 * DAY },
     twists: ['second_wave', 'hard_light', 'scattered', 'no_dropship', 'borrowed_ground'],
@@ -195,6 +205,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
       ['warden', 'skitter', 'skitter'],
       ['mote', 'mote', 'skitter'],
     ],
+    weight: 0.95,
     pay: { colonists: [3, 5], rareTrait: true },
     cost: { id: 'gone' },
     twists: ['second_wave', 'scattered', 'guest', 'false_call', 'no_dropship', 'borrowed_ground'],
@@ -209,6 +220,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
       ['warden', 'skitter', 'skitter'],
       ['mote', 'mote', 'warden'],
     ],
+    weight: 1,
     pay: { stopsStrike: true },
     cost: { id: 'strike' },
     twists: ['second_wave', 'hard_light', 'borrowed_ground', 'guest', 'scattered'],
@@ -220,9 +232,10 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     kind: 'assault',
     hex: {},
     pods: [
-      ['stalker', 'warden'],
-      ['mote', 'mote', 'skitter'],
+      ['stalker', 'skitter'],
+      ['mote', 'skitter'],
     ],
+    weight: 1,
     pay: { intelRegion: true },
     cost: { id: 'region_garrisons', amount: 0.1, minutes: 2 * DAY },
     twists: ['scattered', 'borrowed_ground', 'guest', 'hard_light'],
@@ -239,6 +252,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
       ['skitter', 'skitter', 'warden'],
       ['mote', 'mote', 'skitter'],
     ],
+    weight: 1,
     pay: { alloys: [100, 140], salvage: [20, 30], gearPercent: 33 },
     cost: { id: 'buried' },
     twists: ['already_looted', 'double_prize', 'no_dropship', 'false_call', 'borrowed_ground'],
@@ -252,9 +266,10 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     silent: true,
     hex: {},
     pods: [
-      ['mote', 'mote', 'skitter'],
+      ['mote', 'mote', 'skitter', 'warden'],
       ['mote', 'skitter', 'warden'],
     ],
+    weight: 1,
     pay: { detection: 5 },
     cost: { id: 'nothing' },
     twists: ['borrowed_ground', 'guest', 'no_dropship', 'scattered'],

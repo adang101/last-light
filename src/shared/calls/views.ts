@@ -165,7 +165,7 @@ function card(s: ColonyState, c: Call, minute: number): CallCard {
     },
     modifier: c.modifier && getModifier(c.modifier) ? c.modifier : null,
     garrison: {
-      strength: Math.round(callStrength(c, false)),
+      strength: Math.round(callStrength(c, s.campaign.act, false)),
       intel,
       podCount: intel === 'none' ? null : pods.length + (wave ? 1 : 0),
       pods: intel === 'full' ? [...pods, ...(wave ? [[...wave]] : [])] : null,

@@ -1,8 +1,17 @@
 /**
  * What holds a call's hex (M4k): the archetype's pods at the tier the call opened at, with what its twist adds or takes
- * away. The same pods are weighed by auto-resolve and fought by hand. Pure; data only.
+ * away, fought by hand; and what auto-resolve weighs them as. Pure; data only.
  */
-import { ELITE_PODS, getArchetype, TRAP_PODS, WAVE_UNITS } from '../../data/calls';
+import {
+  CALL_GUARD_WEIGHT,
+  CALL_PAIRING_WEIGHT,
+  ELITE_PODS,
+  getArchetype,
+  getTwist,
+  TRAP_PODS,
+  TRAP_WEIGHT,
+  WAVE_UNITS,
+} from '../../data/calls';
 import { ENEMY_VALUE, garrisonAtTier, garrisonValue } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
 import type { Call } from '../colony/types';
@@ -32,13 +41,23 @@ export function callWave(c: Pick<Call, 'twist' | 'wave'>): Pod | null {
   return WAVE_UNITS[c.wave] ?? null;
 }
 
-/** G of a call: everything that will come at the squad. */
+/**
+ * G of a call on auto-resolve: the calls' own weights (act, archetype, twist, and the pairing where it fights unlike
+ * the sum of the two), not the sum of its guards. `trap`: with the bait sprung, if the beacon is bait.
+ */
 export function callStrength(
-  c: Pick<Call, 'archetype' | 'twist' | 'tier' | 'trap' | 'wave'>,
+  c: Pick<Call, 'archetype' | 'twist' | 'trap'>,
+  act: number,
   trap: boolean,
 ): number {
-  const wave = callWave(c);
-  return garrisonValue(callPods(c, trap)) + (wave ? garrisonValue([wave]) : 0);
+  const sprung = trap && c.twist === 'false_call' && c.trap === true;
+  return (
+    CALL_GUARD_WEIGHT[act >= 2 ? 2 : 1] *
+    getArchetype(c.archetype).weight *
+    (1 + getTwist(c.twist).garrison) *
+    (1 + (CALL_PAIRING_WEIGHT[`${c.archetype}:${c.twist}`] ?? 0)) *
+    (sprung ? 1 + TRAP_WEIGHT : 1)
+  );
 }
 
 /**

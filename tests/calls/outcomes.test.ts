@@ -574,7 +574,9 @@ describe('what a screen is told', () => {
     expect(views[0]).toEqual(views[1]);
     const brief = views[0]!.brief!;
     expect(brief.chanceIfTrap).toBeLessThanOrEqual(brief.chance);
-    expect(callStrength({ ...call, trap: true }, true)).toBeGreaterThan(card.garrison.strength);
+    expect(callStrength({ ...call, trap: true }, s.campaign.act, true)).toBeGreaterThan(
+      card.garrison.strength,
+    );
     // Intel as the hex has it.
     expect(card.garrison.pods).toBeNull();
     s.intel[call.hex] = s.minute;

@@ -50,21 +50,25 @@ describe('calls over whole campaigns', () => {
     );
   }, 60_000);
 
-  it('at the gate players’ own pace: no two lists alike, never twice running, a new kind nearly every call', () => {
-    const all = SEEDS.map((seed) => campaign(seed, 1));
-    expect(new Set(all.map((c) => listOf(c).join(' '))).size).toBe(SEEDS.length);
-    for (const c of all) {
-      // The draw's part of the gate: up to 8 kinds, as many as the calls there were.
-      expect(kinds(c), `seed ${c.seed}`).toBeGreaterThanOrEqual(Math.min(8, c.opened.length));
-      for (let i = 1; i < c.opened.length; i++) {
-        const a = c.opened[i - 1]!;
-        const b = c.opened[i]!;
-        expect(`${b.archetype}/${b.twist}`).not.toBe(`${a.archetype}/${a.twist}`);
+  it(
+    'at the gate players’ own pace: no two lists alike, never twice running, a new kind nearly every call',
+    () => {
+      const all = SEEDS.map((seed) => campaign(seed, 1));
+      expect(new Set(all.map((c) => listOf(c).join(' '))).size).toBe(SEEDS.length);
+      for (const c of all) {
+        // The draw's part of the gate: up to 8 kinds, as many as the calls there were.
+        expect(kinds(c), `seed ${c.seed}`).toBeGreaterThanOrEqual(Math.min(8, c.opened.length));
+        for (let i = 1; i < c.opened.length; i++) {
+          const a = c.opened[i - 1]!;
+          const b = c.opened[i]!;
+          expect(`${b.archetype}/${b.twist}`).not.toBe(`${a.archetype}/${a.twist}`);
+        }
       }
-    }
-    console.info(
-      `Calls variety at the players’ pace: ${all.filter((c) => kinds(c) >= 8).length} of ${SEEDS.length} meet 8; ` +
-        `by seed (calls/kinds) ${all.map((c) => `${c.seed}:${c.opened.length}/${kinds(c)}`).join(' ')}`,
-    );
-  }, FULL ? 900_000 : 60_000);
+      console.info(
+        `Calls variety at the players’ pace: ${all.filter((c) => kinds(c) >= 8).length} of ${SEEDS.length} meet 8; ` +
+          `by seed (calls/kinds) ${all.map((c) => `${c.seed}:${c.opened.length}/${kinds(c)}`).join(' ')}`,
+      );
+    },
+    FULL ? 900_000 : 60_000,
+  );
 });
