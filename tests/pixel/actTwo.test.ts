@@ -21,7 +21,8 @@ import { ACT_TWO_DEFS } from '../../src/game/pixel/icons/actTwoIcons';
 import { pixelHash } from '../../src/game/pixel/icons/ink';
 import { REGION_ICON_IDS } from '../../src/game/pixel/icons/regionIcons';
 import { signalIcon } from '../../src/game/pixel/icons/signalIcons';
-import { PALETTE, TRANSPARENT } from '../../src/game/pixel/palette';
+import { PALETTE, TRANSPARENT, rgba } from '../../src/game/pixel/palette';
+import { ACT_TWO_PICTURES } from '../../src/game/pixel/story/actTwoCards';
 import {
   CONVOY_FRAME_MS,
   actTwoModels,
@@ -29,12 +30,27 @@ import {
   convoyLook,
   convoyMarkers,
 } from '../../src/game/squads/convoyLayers';
+import {
+  CARD_ART_PX,
+  ENDING_TEXT,
+  PORTRAIT_EXPRESSIONS,
+  STORY_CAST,
+  TITLE_BAND,
+  actTwoStoryTextures,
+  pixelCardScale,
+  portraitKey,
+  storyKeys,
+} from '../../src/game/story/art';
+import { EVENT_SPEAKER, chapterCardKey, nextCard } from '../../src/game/story/storyModel';
+import { ACT_TWO_EVENTS } from '../../src/data/campaign/actTwo';
 import { createColony } from '../../src/shared/colony';
 import type { ColonyState, ConvoyState } from '../../src/shared/colony';
 import { newConvoy } from '../../src/shared/campaign/convoy';
 
 const inPalette = (b: PixelBuffer): boolean => b.px.every((c) => c < PALETTE.length);
 const lit = (b: PixelBuffer): number => [...b.px].filter((c) => c !== TRANSPARENT).length;
+
+const isCard = (key: string): boolean => key.startsWith('story.act2.card.');
 
 /** The war-table keys of the story. */
 const TABLE_KEYS: string[] = [
@@ -192,6 +208,63 @@ describe('M4g icons', () => {
     expect(hashes.size).toBe(ids.length);
     // the Signal's convoy line wears the same crawler
     expect(lit(signalIcon('source.convoy'))).toBeGreaterThan(40);
+  });
+});
+
+describe('M4g story pictures and portraits', () => {
+  it('draws every card and ending at its size, distinct, with room for the words', () => {
+    const hashes = new Set<number>();
+    const keys = actTwoStoryTextures().filter((t) => !t.key.includes('.portrait.'));
+    expect(keys.map((t) => t.key.split('.').at(-1)).sort()).toEqual(
+      Object.keys(ACT_TWO_PICTURES).sort(),
+    );
+    for (const t of keys) {
+      const b = pixelArtFor(t.key)!;
+      expect([b.w * CARD_ART_PX, b.h * CARD_ART_PX], t.key).toEqual([t.w, t.h]);
+      expect(lit(b), t.key).toBe(b.px.length);
+      expect(inPalette(b)).toBe(true);
+      hashes.add(pixelHash(b));
+      const words = isCard(t.key) ? TITLE_BAND : ENDING_TEXT;
+      let bright = 0;
+      for (let y = words.y / 2; y < (words.y + words.h) / 2; y++)
+        for (let x = words.x / 2; x < (words.x + words.w) / 2; x++) {
+          const [r, g, bl] = rgba(b.get(x, y));
+          if (r * 0.3 + g * 0.59 + bl * 0.11 > 60) bright++;
+        }
+      // a card's band is dark; an ending's sky has a few stars
+      expect(bright, t.key).toBeLessThan(isCard(t.key) ? 1 : 120);
+    }
+    expect(hashes.size).toBe(keys.length);
+  }, 60_000);
+
+  it('dresses every officer for Act II and leaves Act I as it was', () => {
+    for (const who of STORY_CAST)
+      for (const e of PORTRAIT_EXPRESSIONS) {
+        const one = pixelArtFor(portraitKey(who, e, 1))!;
+        const two = pixelArtFor(portraitKey(who, e, 2))!;
+        expect(portraitKey(who, e)).toBe(storyKeys.portrait(who, e));
+        expect([two.w, two.h]).toEqual([one.w, one.h]);
+        expect(pixelHash(two), `${who} ${e}`).not.toBe(pixelHash(one));
+      }
+  });
+
+  it('shows Act II its own cards and faces', () => {
+    const s = actTwo((c) => (c.campaign.chapter = 5));
+    // Act I's finale card has been read; Act II's fifth chapter still shows
+    const card = nextCard(s, (id) => id === 'chapter:5')!;
+    expect(card).toMatchObject({ art: storyKeys.actTwoCard('chapter5'), act: 2 });
+    expect(chapterCardKey(5)).toBe(storyKeys.chapter(5));
+    expect(chapterCardKey(9, 2)).toBe(storyKeys.actTwoCard('chapter9'));
+    for (const e of ACT_TWO_EVENTS) expect(EVENT_SPEAKER[e.id], e.id).toBeDefined();
+  });
+
+  it('shows pixel cards at whole device pixels', () => {
+    for (const dpr of [1, 2, 3])
+      for (const k of [0.6, 1.02, 1.4]) {
+        const s = pixelCardScale(k, dpr) * CARD_ART_PX * dpr;
+        expect(s).toBeCloseTo(Math.round(s), 6);
+        expect(s).toBeGreaterThanOrEqual(1);
+      }
   });
 });
 

@@ -15,6 +15,7 @@ import type { NodeView, ResearchView as ResearchViewModel } from '../../shared/r
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { PanelAction } from '../colony/interaction';
 import { Button } from '../ui/Button';
+import { ensureStoryArt } from '../story/artSource';
 import { DPR, pointerXY } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
 import {
@@ -937,6 +938,7 @@ export class ResearchView {
       });
       this.img(c.cardKey, b.x, b.y, b.w, b.h);
       const p = at(PORTRAIT_SLOT);
+      ensureStoryArt(this.scene, c.portraitKey, DPR);
       this.img(c.portraitKey, p.x, p.y, p.w, p.h, 1.1);
       const bd = at(BADGE_SLOT);
       this.img(c.badgeKey, bd.x, bd.y, 24 * k, 24 * k, 1.1);

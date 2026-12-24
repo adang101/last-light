@@ -277,7 +277,12 @@ export const actTwoSite = (id: ActTwoSite): PixelBuffer => SITES[id]();
 
 // --- the Long Convoy ----------------------------------------------------------------------------------------------
 /** A crawler: a cab and a tarped bed on tracks, nose toward -x (west), centred on its tile point. */
-function crawler(name: string, t: V3, yaw: number, o: { lamps: boolean; tarp: boolean }): Prim[] {
+export function crawler(
+  name: string,
+  t: V3,
+  yaw: number,
+  o: { lamps: boolean; tarp: boolean },
+): Prim[] {
   return place(
     [
       box([0, 2.6, 1.4], [6.4, 0.9, 1.4], GUN, `${name}.trackA`, { round: 0.8, rim: true }),

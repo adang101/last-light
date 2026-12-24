@@ -93,10 +93,45 @@ export const LANDFALL_NIGHT = {
   tableGradeAlpha: 0.6,
 } as const;
 
+// --- Act II (M4g) -----------------------------------------------------------------------------------------
+/**
+ * Act II's pictures, pixel art only (src/game/pixel/story/actTwoCards.ts) and made when first shown
+ * (`ensureStoryArt`): the cards are CHAPTER_CARD with the same TITLE_BAND. `opening` begins the act, `chapter5` to
+ * `chapter9` begin its chapters (9 is the finale, the convoy), `plough` its last phase; `sweep`, `wreck` (the
+ * probe's choice), `drop` (Hale's first drop) and `boarding` (the first one) are for the moments themselves.
+ */
+export const ACT_TWO_CARDS = [
+  'opening',
+  'chapter5',
+  'chapter6',
+  'chapter7',
+  'chapter8',
+  'chapter9',
+  'plough',
+  'sweep',
+  'wreck',
+  'drop',
+  'boarding',
+] as const;
+export type ActTwoCard = (typeof ACT_TWO_CARDS)[number];
+/**
+ * Act II's two full screens, ENDING-sized: `cliffhanger` (the sweep over Harrow, every construct still) then `tbc`
+ * (the Long Dark). The sky at ENDING_TEXT is quiet in both.
+ */
+export const ACT_TWO_ENDINGS = ['cliffhanger', 'tbc'] as const;
+export type ActTwoEnding = (typeof ACT_TWO_ENDINGS)[number];
+
 // --- keys -------------------------------------------------------------------------------------------------
 export const storyKeys = {
   /** PORTRAIT. A speaker's bust with an expression. */
   portrait: (who: StoryCast, expr: PortraitExpression) => `story.portrait.${who}.${expr}`,
+  /** PORTRAIT. The same speaker as Act II dresses them (Hale in his Cinder armor); made when first shown. */
+  portraitActTwo: (who: StoryCast, expr: PortraitExpression) =>
+    `story.act2.portrait.${who}.${expr}`,
+  /** CHAPTER_CARD. An Act II card; made when first shown. */
+  actTwoCard: (id: ActTwoCard) => `story.act2.card.${id}`,
+  /** ENDING. An Act II full screen; made when first shown. */
+  actTwoEnding: (id: ActTwoEnding) => `story.act2.ending.${id}`,
   /** CHAPTER_CARD. The illustration for card 0 (prologue) .. 5 (finale). */
   chapter: (n: ChapterCard) => `story.chapter.${n}`,
   /** ENDING. The Act I ending art. */
@@ -110,6 +145,13 @@ export const storyKeys = {
   /** NIGHT_BEAM. A searchlight beam from the base. */
   nightBeam: 'story.night.beam',
 } as const;
+
+/** A speaker's picture as the act dresses them (Act I keeps its own). */
+export const portraitKey = (
+  who: StoryCast,
+  expr: PortraitExpression = 'neutral',
+  act: number = 1,
+): string => (act >= 2 ? storyKeys.portraitActTwo(who, expr) : storyKeys.portrait(who, expr));
 
 export interface StoryTexture {
   key: string;
@@ -130,6 +172,31 @@ export function storyTextures(): StoryTexture[] {
   out.push({ key: storyKeys.nightFlare, ...NIGHT_FLARE });
   out.push({ key: storyKeys.nightBeam, w: NIGHT_BEAM.w, h: NIGHT_BEAM.h });
   return out;
+}
+
+/** Act II's textures (not loaded up front: `ensureStoryArt` in ./artSource makes one when a screen shows it). */
+export function actTwoStoryTextures(): StoryTexture[] {
+  return [
+    ...STORY_CAST.flatMap((who) =>
+      PORTRAIT_EXPRESSIONS.map((e) => ({ key: storyKeys.portraitActTwo(who, e), ...PORTRAIT })),
+    ),
+    ...ACT_TWO_CARDS.map((id) => ({ key: storyKeys.actTwoCard(id), ...CHAPTER_CARD })),
+    ...ACT_TWO_ENDINGS.map((id) => ({ key: storyKeys.actTwoEnding(id), ...ENDING })),
+  ];
+}
+
+/** Is this card pixel art (shown at whole device px per art px)? */
+export const isPixelCard = (key: string): boolean =>
+  key.startsWith('story.act2.card.') || key.startsWith('story.act2.ending.');
+/** Nominal px per art px of the pixel cards and endings. */
+export const CARD_ART_PX = 2;
+
+/**
+ * The scale to show a pixel card at: the largest that fits `k` with every art px a whole number of device px.
+ */
+export function pixelCardScale(k: number, dpr: number): number {
+  const unit = CARD_ART_PX * dpr;
+  return Math.max(1, Math.floor(k * unit + 1e-6)) / unit;
 }
 
 export interface StoryArtSource {

@@ -4,12 +4,21 @@
  * placeholder build share this one source. Cheap: about 40 canvases, painted on load.
  */
 import { makeCanvas } from '../art/draw';
-import { loadPixelKey } from '../pixel/icons/textures';
-import { storyTextures, type StoryArtSource } from './art';
+import { ensurePixelTexture, loadPixelKey } from '../pixel/icons/textures';
+import { actTwoStoryTextures, storyTextures, type StoryArtSource } from './art';
 import { paintStoryKey } from './paint';
 
 /** Story art is never painted at more than this many px per nominal px (the ending is screen-sized). */
 const MAX_SCALE = 3;
+
+let actTwoWidth: Map<string, number> | null = null;
+
+/** Make sure a story texture is there before it is shown (Act II's are made on demand); true when it is. */
+export function ensureStoryArt(scene: Phaser.Scene, key: string, dpr: number): boolean {
+  actTwoWidth ??= new Map(actTwoStoryTextures().map((t) => [t.key, t.w]));
+  const w = actTwoWidth.get(key);
+  return w === undefined ? scene.textures.exists(key) : ensurePixelTexture(scene, key, w, dpr);
+}
 
 export const storyArt: StoryArtSource = {
   async load(scene, dpr) {

@@ -14,9 +14,11 @@ import {
 import { pieceArt } from './eden/pieces';
 import type { LabSection } from './groundwarSections';
 import { ACT_TWO_DEFS } from './icons/actTwoIcons';
+import { CAST, EXPRESSIONS, castPortrait } from './icons/portraits';
 import { regionIcon } from './icons/regionIcons';
+import { ACT_TWO_PICTURES } from './story/actTwoCards';
 import { GRASS } from './palette';
-import { ploughFacing } from './plough';
+import { facingOf, ploughFacing } from './plough';
 
 /** One figure on the patch, at a tile offset from the core. */
 interface Figure {
@@ -39,9 +41,7 @@ export interface MachineLook {
   men?: readonly (readonly [number, number])[];
 }
 
-/** The screen facing (0 = toward the camera, clockwise) of a grid direction. */
-export const facingOf = (d: { x: number; y: number }): number =>
-  (Math.round((Math.atan2(d.x + d.y, d.x - d.y) - Math.PI / 2) / (Math.PI / 4)) + 8) % 8;
+export { facingOf };
 
 /** The machine's parts on their tiles, back to front, as the battle stacks them. */
 export function machine(look: MachineLook): PixelBuffer {
@@ -230,7 +230,22 @@ const icons = (): LabSection[] => [
   },
 ];
 
-const ALL: Record<string, () => LabSection[]> = { plough, table, icons };
+const cards = (): LabSection[] => [
+  {
+    sec: 'Act II cards and endings',
+    items: Object.entries(ACT_TWO_PICTURES).map(([name, make]) => ({ name, buf: make(), k: 2 })),
+  },
+];
+
+const portraits = (): LabSection[] =>
+  CAST.map((who) => ({
+    sec: `${who}: Act I, then Act II`,
+    items: [1, 2].flatMap((act) =>
+      EXPRESSIONS.map((e) => ({ name: e, buf: castPortrait(who, e, act as 1 | 2), k: 2 })),
+    ),
+  }));
+
+const ALL: Record<string, () => LabSection[]> = { plough, table, cards, portraits, icons };
 
 export function actTwoSections(only?: string | null): LabSection[] {
   return Object.entries(ALL).flatMap(([name, make]) => (!only || only === name ? make() : []));

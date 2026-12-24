@@ -14,7 +14,16 @@ import type { Rect } from '../colony/layout';
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
-import { CAST_COLOR, CHAPTER_CARD, PORTRAIT, TITLE_BAND, storyKeys } from './art';
+import {
+  CAST_COLOR,
+  CHAPTER_CARD,
+  PORTRAIT,
+  TITLE_BAND,
+  isPixelCard,
+  pixelCardScale,
+  portraitKey,
+} from './art';
+import { ensureStoryArt } from './artSource';
 import type { HoldStep } from './storyModel';
 import {
   endingDue,
@@ -452,9 +461,11 @@ export class StoryUi {
     const col = Math.min(w - 24, 420);
     const left = (w - col) / 2;
     let y: number;
+    ensureStoryArt(scene, card.art, DPR);
     if (card.kind === 'chapter') {
       const maxH = h * 0.58;
-      const k = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
+      const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
+      const k = isPixelCard(card.art) ? pixelCardScale(fit, DPR) : fit;
       const aw = CHAPTER_CARD.w * k;
       const ah = CHAPTER_CARD.h * k;
       const ax = (w - aw) / 2;
@@ -493,11 +504,13 @@ export class StoryUi {
     }
     // who speaks, with their small portrait beside the lines
     const who = card.speaker;
+    const speakerKey = portraitKey(who, 'neutral', card.act);
+    ensureStoryArt(scene, speakerKey, DPR);
     const pw = 64; // the pixel portrait at 1x
     const ph = (pw * PORTRAIT.h) / PORTRAIT.w;
     add(
       scene.add
-        .image(left, y + 2, storyKeys.portrait(who, 'neutral'))
+        .image(left, y + 2, speakerKey)
         .setOrigin(0, 0)
         .setDisplaySize(pw, ph)
         .setDepth(CARD_DEPTH + 1),

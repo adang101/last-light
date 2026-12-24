@@ -22,7 +22,7 @@ import { colonyKeys } from '../colony/art';
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { spanText } from '../squads/squadText';
-import { storyKeys } from '../story/art';
+import { portraitKey } from '../story/art';
 import {
   BRIEFING_CARD,
   BRIEFING_EXPRESSION,
@@ -448,7 +448,11 @@ export function briefingCards(state: ColonyState): BriefingCardModel[] {
       officer,
       tree: b.tree,
       cardKey: researchKeys.briefing(officer),
-      portraitKey: storyKeys.portrait(OFFICER_PORTRAIT[officer], BRIEFING_EXPRESSION[badge]),
+      portraitKey: portraitKey(
+        OFFICER_PORTRAIT[officer],
+        BRIEFING_EXPRESSION[badge],
+        state.campaign.act,
+      ),
       badge,
       badgeKey: researchKeys.trustBadge(badge),
       levelKey: `ui.research.trust.${badge}`,

@@ -380,3 +380,7 @@ export const ploughFacing = (
   leg: { x: number; y: number },
   coreAt: { x: number; y: number },
 ): { x: number; y: number } => ({ x: coreAt.x - leg.x, y: coreAt.y - leg.y });
+
+/** The screen facing (0 = toward the camera, clockwise) of a grid direction. */
+export const facingOf = (d: { x: number; y: number }): number =>
+  (Math.round((Math.atan2(d.x + d.y, d.x - d.y) - Math.PI / 2) / (Math.PI / 4)) + 8) % 8;

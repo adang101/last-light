@@ -15,6 +15,7 @@ import { nodeIcon, treeEmblem, treeMark, trustBadge } from './researchIcons';
 import { defenseIcon } from './defenseIcons';
 import { signalIcon } from './signalIcons';
 import { groundIcon } from './groundIcons';
+import { actTwoPicture } from '../story/actTwoCards';
 import { regionIcon } from './regionIcons';
 import { engagementIcon } from './engagementIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
@@ -50,6 +51,12 @@ export const soldierPortraitKey = (id: string, cls: string, helmet = false): str
 export function pixelArtFor(key: string): PixelBuffer | null {
   const p = key.split('.');
   const [ns, kind, a, b] = p;
+  if (ns === 'story' && kind === 'act2' && b)
+    return a === 'portrait'
+      ? castPortrait(b as CastId, p[4] as Expression, 2)
+      : a === 'card' || a === 'ending'
+        ? actTwoPicture(b)
+        : null;
   if (ns === 'story' && kind === 'portrait' && a && b)
     return castPortrait(a as CastId, b as Expression);
   if (ns === 'research') {
