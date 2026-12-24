@@ -2,6 +2,7 @@
  * What the screens read (M3e part 2): the chapter and its objectives (Wren's panel), the waiting event, the wake, Hold
  * the Landfall, the open story sites and the ending. Pure reads of the state; nothing here changes it.
  */
+import { hasRoad } from '../eden/roads';
 import { WAKE_CRYO_COST, WAKE_TOTAL } from '../../data/campaign/balance';
 import { getChapter, getSite, SITES } from '../../data/campaign/chapters';
 import type { GoalDef, SiteDef } from '../../data/campaign/chapters';
@@ -44,6 +45,9 @@ export interface ObjectiveView {
   goal: GoalDef;
 }
 
+const roadContested = (s: ColonyState): boolean =>
+  s.eden.hexes.some((h) => h.contested !== undefined && hasRoad(h));
+
 /** The current chapter's goals with their progress: Wren's objectives panel. Empty outside a chapter. */
 export function objectives(s: ColonyState): ObjectiveView[] {
   const c = s.campaign;
@@ -54,7 +58,10 @@ export function objectives(s: ColonyState): ObjectiveView[] {
     return {
       id: goal.id,
       nameKey: `campaign.goal.${goal.id}`,
-      hintKey: `campaign.goal.${goal.id}.hint`,
+      hintKey:
+        goal.kind === 'linked' && roadContested(s)
+          ? 'campaign.goal.linked.hint_contested'
+          : `campaign.goal.${goal.id}.hint`,
       have: p.have,
       need: p.need,
       done: c.done.includes(goal.id) || p.done,
@@ -110,6 +117,8 @@ export interface StorySiteView {
   nameKey: string;
   briefKey: string;
   winKey: string;
+  /** The counters to name on the briefing (none for an ordinary site). */
+  counterKeys: readonly string[];
 }
 
 /** The story sites on the map (open ones first matter to the screen: they get the story marker). */
@@ -131,6 +140,7 @@ export function storySites(s: ColonyState): StorySiteView[] {
       nameKey: def.nameKey,
       briefKey: def.briefKey,
       winKey: def.winKey,
+      counterKeys: def.counterKeys ?? [],
     });
   }
   return out;

@@ -386,6 +386,8 @@ export function applyDefenseResult(
     room -= k;
   }
   const hex = a.hex as string;
+  // Nobody dies on the road (M4g): whoever fell in an ambush is carried on, wounded.
+  if (a.story === 'convoy') injured.push(...dead.splice(0));
   // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
   for (const id of [...dead]) {
     if (spareHale(s, id, now, events)) {

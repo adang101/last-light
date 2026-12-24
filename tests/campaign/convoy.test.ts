@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONVOY_SIGNATURE, CONVOY_SUPPLIES } from '../../src/data/campaign/actTwo';
 import { markSeen } from '../../src/shared/aegis/online';
-import { convoyView, settlerPool } from '../../src/shared/campaign';
+import { convoyView, planConvoy, settlerPool } from '../../src/shared/campaign';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import { cloneState } from '../../src/shared/colony/state';
@@ -11,7 +11,8 @@ import type {
   ColonyState,
   ConvoyRoute,
 } from '../../src/shared/colony/types';
-import { settlementPops } from '../../src/shared/eden/rules';
+import { aegisZoneKeys, settlementPops } from '../../src/shared/eden/rules';
+import { Rng } from '../../src/shared/rng';
 import { signatureBreakdown } from '../../src/shared/signal/signature';
 import { isAboard } from '../../src/shared/colony/colonists';
 import { at } from './actTwoStates';
@@ -78,7 +79,6 @@ describe('the Long Convoy', () => {
     expect(river).toMatchObject({ route: 'river', ambushes: 2, spike: 0 });
     expect(highway).toMatchObject({ route: 'highway', ambushes: 3, spike: 4 });
     expect(river!.minutes / highway!.minutes).toBeGreaterThan(1.9);
-    expect(river!.path).toEqual(highway!.path);
     s.signal!.detection = 10;
     Object.assign(s.campaign.trust, { okafor: 50, takeda: 50 });
     const squad = ready().squad;
@@ -270,4 +270,161 @@ describe('the Long Convoy', () => {
     },
     60_000,
   );
+});
+
+/** Where a colonist is: every place that claims them. */
+function places(s: ColonyState, id: string): string[] {
+  const c = s.colonists.find((x) => x.id === id)!;
+  const out: string[] = [];
+  if (c.convoy) out.push('road');
+  if (c.soldier?.missionId === 'convoy') out.push('escort');
+  else if (c.soldier?.missionId) out.push('mission');
+  if (c.settlementId !== null) out.push('eden');
+  if (c.roomId !== null) out.push('room');
+  if (s.eden.shuttle.down.includes(id)) out.push('shuttle bay');
+  if (s.eden.shuttle.pilot === id) out.push('pilot');
+  if (s.vault.responders.some((r) => r.id === id)) out.push('responder');
+  if (c.soldier?.stationedAt) out.push('garrison');
+  if (s.missions.some((m) => m.soldierIds.includes(id))) out.push('squad');
+  return out;
+}
+
+/** Any action a player could press at somebody on the road. */
+function pressed(s: ColonyState, rng: Rng, road: string[]): ColonyAction {
+  const id = rng.chance(75) ? rng.pick(road) : rng.pick(s.colonists).id;
+  const room = rng.pick(s.rooms).id;
+  const home = rng.pick(s.eden.settlements).id;
+  const hex = s.eden.landing;
+  const all: ColonyAction[] = [
+    { type: 'assign', colonistId: id, roomId: room },
+    { type: 'assign', colonistId: id, roomId: null },
+    { type: 'autoAssign' },
+    { type: 'lock', colonistId: id, locked: true },
+    { type: 'enlist', colonistId: id, classId: 'rifleman' },
+    { type: 'standDown', colonistId: id },
+    { type: 'sendDown', colonistIds: [id], settlementId: home },
+    { type: 'recall', colonistIds: [id] },
+    { type: 'station', settlementId: home, soldierIds: [id] },
+    { type: 'relieve', soldierIds: [id] },
+    { type: 'sendCrew', roomId: room, colonistIds: [id] },
+    { type: 'repairRoom', roomId: room, builderId: id },
+    { type: 'build', roomType: 'barracks', layer: 1, x: rng.int(0, 7), cells: 1, builderId: id },
+    { type: 'assignPilot', colonistId: id },
+    { type: 'trainCinder', colonistId: id },
+    { type: 'launchMission', kind: 'scout', hex, soldierIds: [id], mode: 'auto' },
+    { type: 'runOrder' } as unknown as ColonyAction,
+  ];
+  return rng.pick(all);
+}
+
+describe('nobody is in two places', () => {
+  it.each([1, 2, 3, 4])(
+    'holds through random actions during a column (%i)',
+    (n) => {
+      const { s: from } = start(n % 2 ? 'river' : 'highway');
+      const road = [...column(from).settlerIds, ...column(from).soldierIds];
+      let s = from;
+      // a room on fire, so there is somewhere to be sent
+      s.vault.incidents.push({
+        ...structuredClone(s.vault.incidents[0] ?? {}),
+        id: 'i999',
+        kind: 'fire',
+        roomId: s.rooms.find((r) => r.type === 'hydroponics')!.id,
+        strength: 1000,
+        startedAt: s.minute,
+        source: 'lance',
+      } as unknown as ColonyState['vault']['incidents'][number]);
+      const rng = new Rng(n);
+      for (let i = 0; i < 600 && column(s).status === 'moving'; i++) {
+        const a = pressed(s, rng, road);
+        const r = applyAction(s, a, s.minute);
+        if (r.ok) s = r.state;
+        if (rng.chance(20)) s = watch(s, rng.int(1, 5)).s;
+        if (column(s).status !== 'moving') break;
+        for (const id of column(s).settlerIds) {
+          if (s.colonists.some((c) => c.id === id)) expect(places(s, id), a.type).toEqual(['road']);
+        }
+        for (const id of column(s).soldierIds) {
+          if (s.colonists.some((c) => c.id === id))
+            expect(places(s, id), a.type).toEqual(['escort']);
+        }
+      }
+    },
+    60_000,
+  );
+
+  it('frees an arriving settler of a room and a lock it should never have had', () => {
+    const { s } = start();
+    const v = column(s);
+    const one = s.colonists.find((c) => c.id === v.settlerIds[0])!;
+    one.roomId = s.rooms[0]!.id;
+    one.locked = true;
+    const back = must(s, { type: 'abortConvoy' });
+    const free = back.colonists.find((c) => c.id === one.id)!;
+    expect(free.locked).toBeFalsy();
+  }, 60_000);
+});
+
+describe('the column in a fight and on the air', () => {
+  it('carries the fallen of a hand-fought ambush on, wounded', () => {
+    const { s } = start();
+    const hit = watch(s, 600, ambushed).s;
+    const attack = hit.aegis.attacks.find((a) => a.id === column(hit).attackId)!;
+    const sent = must(hit, { type: 'respond', attackId: attack.id, response: 'defend' });
+    const landed = watch(sent, attack.landAt - hit.minute).s;
+    const open = must(landed, { type: 'openBattle', missionId: attack.id });
+    const fought = open.aegis.attacks.find((a) => a.id === attack.id)!;
+    open.minute += 120; // past the battle's floor
+    const lost = must(open, {
+      type: 'reportBattle',
+      missionId: attack.id,
+      result: {
+        battleSeed: fought.battleSeed,
+        outcome: 'failure',
+        soldiers: fought.soldierIds.map((id) => ({
+          id,
+          hp: 0,
+          maxHp: 10,
+          wounded: false,
+          dead: true,
+          kills: 0,
+        })),
+      },
+    } as ColonyAction);
+    expect(lost.colonists).toHaveLength(open.colonists.length);
+    for (const id of fought.soldierIds) {
+      const c = lost.colonists.find((x) => x.id === id)!;
+      expect(c.soldier!.woundedUntil).toBeGreaterThan(lost.minute);
+    }
+  }, 60_000);
+
+  it('is heard only while the column moves', () => {
+    const { s } = start();
+    const lines = (x: ColonyState) => signatureBreakdown(x).lines.map((l) => l.id);
+    expect(lines(watch(s, 1).s)).toContain('convoy');
+    const hit = watch(s, 600, ambushed).s;
+    expect(lines(hit)).not.toContain('convoy');
+    const halted = structuredClone(hit);
+    column(halted).attackId = null; // waiting before the ambush, nothing launched
+    expect(lines(halted)).not.toContain('convoy');
+  }, 60_000);
+
+  it('keeps to seen ground outside Aegis zones, and the two roads differ', () => {
+    const { s } = ready();
+    for (const h of s.eden.hexes) h.revealed = true;
+    const river = planConvoy(s, 'river');
+    const highway = planConvoy(s, 'highway');
+    expect(river.path).not.toEqual(highway.path);
+    expect(river.total / highway.total).toBeCloseTo(1.5 / 0.7, 1);
+    const zone = aegisZoneKeys(s.eden.hexes);
+    // fog a hex of the highway: with a way round it, the road takes that
+    const mid = highway.path[Math.floor(highway.path.length / 2)]!;
+    s.eden.hexes.find((h) => `${h.q},${h.r}` === mid)!.revealed = false;
+    const after = planConvoy(s, 'highway').path;
+    expect(after).not.toContain(mid);
+    for (const key of after.slice(1, -1)) expect(zone.has(key), key).toBe(false);
+    for (const p of [river, highway]) {
+      expect(p.costs.reduce((n, c) => n + c, 0)).toBe(p.total);
+    }
+  }, 60_000);
 });

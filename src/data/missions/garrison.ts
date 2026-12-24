@@ -17,8 +17,8 @@ export const ENEMY_VALUE: Readonly<Record<string, number>> = {
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
-  plough_core: 120,
-  plough_leg: 30,
+  plough_core: 200, // the bible gives the machine no value: set so Auto judges a squad as the map does
+  plough_leg: 60,
 };
 
 export type Pod = readonly string[];

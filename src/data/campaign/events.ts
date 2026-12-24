@@ -32,6 +32,9 @@ export interface EventChoice {
   effects: readonly EventEffect[];
 }
 
+/** A held sensor dampener, a trained Cinder, Sgt. Hale aboard, a farm in Silverrun, people living on Eden. */
+export type EventNeed = 'dampener' | 'cinder' | 'hale' | 'basin_farm' | 'settlers';
+
 export interface EventDef {
   id: string;
   /** The first chapter it can appear in. */
@@ -44,6 +47,8 @@ export interface EventDef {
   requires?: string;
   /** A room that must stand (finished, not Wrecked) for the event to make sense. */
   needsRoom?: RoomTypeId;
+  /** Other things the colony must have for the event to make sense. */
+  needs?: readonly EventNeed[];
   titleKey: string;
   textKey: string;
   choices: readonly EventChoice[];

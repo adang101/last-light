@@ -240,9 +240,15 @@ export function signatureBreakdown(s: Input): SignatureBreakdown {
   return { ship, shipSources, core, eden, hexes, covered, lines, total: ship + eden + column };
 }
 
-/** Is the Long Convoy on the road with the player there to see it move? */
-export const convoyOnTheMove = (s: Pick<ColonyState, 'campaign' | 'aegis' | 'minute'>): boolean =>
-  s.campaign?.act2?.convoy?.status === 'moving' && isOnline(s.aegis, s.minute);
+/**
+ * Is the Long Convoy moving now: on the road, the player there to see it, no ambush on it and not halted before one?
+ */
+export function convoyOnTheMove(s: Pick<ColonyState, 'campaign' | 'aegis' | 'minute'>): boolean {
+  const v = s.campaign?.act2?.convoy;
+  if (v?.status !== 'moving' || v.attackId !== null || !isOnline(s.aegis, s.minute)) return false;
+  const halt = v.ambushAt[v.passed];
+  return halt === undefined || v.progress < halt;
+}
 
 /** Signature now: 0 in Act I. */
 export const signatureOf = (s: Input): number => signatureBreakdown(s).total;

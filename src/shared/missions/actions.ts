@@ -36,7 +36,7 @@ import type {
 } from '../colony/types';
 import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
 import { seedFromString } from '../rng';
-import { isAboard } from '../colony/colonists';
+import { isAboard, onConvoy } from '../colony/colonists';
 import { departureFor, dropOrigin } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
@@ -100,6 +100,7 @@ function enlist(
   if (!CLASS_IDS.includes(a.classId)) return fail('colony.error.soldier_bad_class');
   if (c.settlementId !== null) return fail('colony.error.eden_away');
   if (s.eden.shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
+  if (onConvoy(c)) return fail('colony.error.on_the_road');
   if (c.soldier?.active) return fail('colony.error.soldier_enlisted');
   if (c.building) return fail('colony.error.builder_busy');
   if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {
@@ -211,6 +212,12 @@ function squadOf(s: ColonyState, ids: unknown): Colonist[] | ColonyErrorKey {
   return out;
 }
 
+const HALE_WAITS = {
+  'colony.error.soldier_fatigued': 'colony.error.story_hale_fatigued',
+  'colony.error.soldier_resting': 'colony.error.story_hale_resting',
+  'colony.error.cinder_course': 'colony.error.story_hale_course',
+} as const;
+
 function launch(
   s: ColonyState,
   a: Extract<MissionAction, { type: 'launchMission' }>,
@@ -246,18 +253,19 @@ function launch(
   if (site?.drop === true && a.drop !== true) return fail('colony.error.story_needs_drop');
   const squad = squadOf(s, a.soldierIds);
   if (typeof squad === 'string') return fail(squad);
-  // Sgt. Hale leads it while she is fit to (away, hurt or gone, the team goes without her).
+  // Sgt. Hale leads it. Hurt, away or gone, the team goes without her; merely tired, resting or on a course, the drop
+  // waits for her, and says why.
   if (site?.id === 'cinderfall') {
     const hale = s.colonists.find((c) => c.named === 'hale');
     if (
       hale?.soldier?.active &&
       isAboard(s, hale) &&
       (hale.injuredUntil ?? 0) <= s.minute &&
-      hale.soldier.woundedUntil <= s.minute &&
-      notReady(hale.soldier, s.minute) === null &&
-      !squad.includes(hale)
+      hale.soldier.woundedUntil <= s.minute
     ) {
-      return fail('colony.error.story_hale_leads');
+      const why = notReady(hale.soldier, s.minute);
+      if (why) return fail(HALE_WAITS[why]);
+      if (!squad.includes(hale)) return fail('colony.error.story_hale_leads');
     }
   }
   for (const c of squad) {
