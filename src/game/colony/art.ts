@@ -340,6 +340,7 @@ export const SIGNAL_SOURCE_IDS = [
   'wreck',
   'pylon',
   'dampener_node',
+  'calls',
 ] as const;
 export const SIGNAL_ICONS = [
   'signature',

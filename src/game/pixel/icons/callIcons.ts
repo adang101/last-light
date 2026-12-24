@@ -66,15 +66,18 @@ const signal = (sk: Sketch, cx: number, cy: number, rs: readonly number[], ch: s
   for (const r of rs) sk.ring(cx, cy, r, ch, (a) => Math.abs(Math.abs(a) - Math.PI / 2) < 0.75);
 };
 
+/** The calls' own figure: a beacon on its stand, calling (the Signal's line for the calls wears it too). */
+export const beacon = (sk: Sketch): void => {
+  signal(sk, 7.5, 3.5, [3.5, 6], 'a');
+  sk.rect(6, 2, 4, 4, 'a').rect(7, 3, 2, 2, 'A');
+  sk.rect(7, 6, 2, 5, 's');
+  sk.put(['...ssss...', '.ssssssss.', 'gggggggggg'], 3, 11);
+};
+
 export const CALL_DEFS: Readonly<Record<string, IconDef>> = {
   calls: {
     ramp: ORANGE,
-    paint: (sk) => {
-      signal(sk, 7.5, 3.5, [3.5, 6], 'a');
-      sk.rect(6, 2, 4, 4, 'a').rect(7, 3, 2, 2, 'A');
-      sk.rect(7, 6, 2, 5, 's');
-      sk.put(['...ssss...', '.ssssssss.', 'gggggggggg'], 3, 11);
-    },
+    paint: beacon,
   },
   'call.time': {
     ramp: ALERT,
@@ -134,9 +137,9 @@ export const CALL_DEFS: Readonly<Record<string, IconDef>> = {
   'call.twist.double_prize': {
     ramp: GOLD,
     paint: (sk) => {
-      sk.put(['p......p', 'pp....pp', '.pppppp.', '.p7pp7p.', '..pppp..'], 4, 0);
+      sk.put(['p......p', 'pp....pp', '.pppppp.', '.p7pp7p.', '..pppp..'], 4, 1);
       const crate: Rows = ['iiiiii', 'iaaaai', 'iaaaai', 'iiiiii', 'i4444i', 'iiiiii'];
-      sk.put(crate, 1, 8).put(crate, 9, 8);
+      sk.put(crate, 1, 9).put(crate, 9, 9);
     },
   },
   // four figures flung to the corners
@@ -177,14 +180,14 @@ export const CALL_DEFS: Readonly<Record<string, IconDef>> = {
         7,
         6,
       );
-      sk.put(['..w..', '..w..', 'wwwww', '..w..', '..w..'], 8, 0);
+      sk.put(['.w.', 'www', '.w.'], 9, 2);
     },
   },
   // the beacon on a hook
   'call.twist.false_call': {
     ramp: ALERT,
     paint: (sk) => {
-      sk.rect(9, 0, 2, 9, 's');
+      sk.rect(9, 1, 2, 8, 's');
       sk.put(['.......ss', 'ss.....ss', 'sss...ss.', '.sssssss.', '...sss...'], 2, 9);
       sk.put(['.s', 'ss'], 1, 8);
       sk.rect(2, 3, 4, 4, 'a').rect(3, 4, 2, 2, 'A');
@@ -310,7 +313,7 @@ export const CALL_DEFS: Readonly<Record<string, IconDef>> = {
   'call.cost.gone': {
     ramp: ROCK,
     paint: (sk) => {
-      sk.put(FIGURE, 10, 0).swap('a', '5').swap('i', '5').swap('k', '5');
+      sk.put(FIGURE, 10, 1).swap('a', '5').swap('i', '5').swap('k', '5');
       for (const [x, y] of [
         [1, 13],
         [4, 11],
@@ -318,7 +321,7 @@ export const CALL_DEFS: Readonly<Record<string, IconDef>> = {
         [8, 11],
       ] as const)
         sk.rect(x, y, 2, 1, 'w');
-      sk.put(['aaaaaaaa'], 8, 8);
+      sk.put(['aaaaaaa'], 8, 9);
     },
   },
   'call.cost.strike_boost': {
@@ -374,9 +377,9 @@ export const CALL_DEFS: Readonly<Record<string, IconDef>> = {
           '...v..v.....',
         ].map((r) => [...r].reverse().join('')),
         3,
-        0,
+        1,
       );
-      sk.put(['..ssssss..', '.sssbbsss.', 'aaaaaaaaaaaa'], 2, 11);
+      sk.put(['..ssssss..', '.sssbbsss.', 'aaaaaaaaaaaa'], 2, 12);
     },
   },
   // more guards on every hex
@@ -385,8 +388,7 @@ export const CALL_DEFS: Readonly<Record<string, IconDef>> = {
     paint: (sk) => {
       const small: Rows = ['...pp', '.ppp.', 'pTTp.', 'pppp.', '.vv..'];
       sk.put(small, 0, 2).put(small, 5, 9).put(small, 0, 9);
-      sk.put(UP, 9, 0);
-      sk.put(['aa', 'aa'], 11, 5);
+      sk.put(UP, 9, 1);
       sk.put(small, 11, 9);
     },
   },

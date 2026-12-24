@@ -26,7 +26,7 @@ import { TILE_H, TILE_W } from './iso';
  *  - rallied:    an amber banner (a command ability's buff this turn).
  *  - covering:   a shield with a forward arrow (Covering Advance: +Mobility, +Defense).
  *  - shield_broken: a cracked teal hex (Shield Break, or a shield knocked out).
- *  - guest:      a green figure with a hand up (M4k: the survivor who fights with the squad for this call).
+ *  - guest:      a green head and shoulders (M4k: the survivor who fights with the squad for this call).
  *  - courier:    a gold running dart (M4k: the courier that must fall before the clock runs out).
  */
 export const STATUS_ICON = { w: 28, h: 28 } as const;

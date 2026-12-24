@@ -157,7 +157,7 @@ export function patch(soil: Ramp, things: readonly Standing[], burnt = false): P
           b.set(u, v, DARKER[b.get(u, v)] as number);
         }
     b.blit(bakeFrame(s.unit, 'idle', s.facing ?? 0, 0), x - spec.anchor.x, y - spec.anchor.y);
-    if (s.mark) b.blit(statusIcon(s.mark), x - 4, y - 66);
+    if (s.mark) b.blit(statusIcon(s.mark), x - 4, y - 60);
   }
   return b;
 }
@@ -223,7 +223,7 @@ function battle(): LabSection[] {
         item(
           'cut_off_crew',
           patch(SOIL, [
-            { piece: 'captive', at: [-0.1, -0.1] },
+            { piece: 'captive', at: [0.05, 0.05] },
             { piece: 'holding_pen', at: [0, 0] },
             { piece: 'captive_free', at: [1, 1] },
             { unit: 'warden', at: [-1, 1] },

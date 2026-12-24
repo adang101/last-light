@@ -22,7 +22,7 @@ const STATUS: Readonly<Record<string, { ramp: Ramp; rows: Rows }>> = {
   rallied: { ramp: AMBER, rows: ['wAAAA', 'wAAA.', 'wAAAA', 'w....', 'w....'] },
   covering: { ramp: VISOR, rows: ['www..', 'wAw.A', 'wAwAA', 'wAw.A', '.w...'] },
   shield_broken: { ramp: TEAL, rows: ['.AAA.', 'A.A.A', 'A..AA', 'AA..A', '.AAA.'] },
-  guest: { ramp: GREEN, rows: ['.WW.A', '.WW.A', 'AAAAA', 'AAAA.', '.AA..'] },
+  guest: { ramp: GREEN, rows: ['.WWW.', '.WWW.', '.....', '.AAA.', 'AAAAA'] },
   courier: { ramp: GOLD, rows: ['A.A..', '.A.A.', '..AAA', '.A.A.', 'A.A..'] },
 };
 
