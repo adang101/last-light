@@ -7,21 +7,25 @@ import { MAX_PRIORITIES, PRIORITY_FROM_ACT, PRIORITY_IDS } from '../../data/sign
 import { autoAssignColonists } from '../colony/autoassign';
 import type { ColonyAction, ColonyErrorKey, ColonyEvent, ColonyState } from '../colony/types';
 import { kindlingById } from '../kindlings/states';
+import { addFlag } from '../campaign/state';
 import { actOfState, signalOn } from './state';
 
 export type SignalAction = Extract<
   ColonyAction,
-  { type: 'tightBeam' | 'goQuiet' | 'setPriorities' }
+  { type: 'tightBeam' | 'goQuiet' | 'setPriorities' | 'tellSignal' }
 >;
 export const SIGNAL_ACTION_TYPES: readonly SignalAction['type'][] = [
   'tightBeam',
   'goQuiet',
   'setPriorities',
+  'tellSignal',
 ];
 export const isSignalAction = (a: ColonyAction): a is SignalAction =>
   (SIGNAL_ACTION_TYPES as readonly string[]).includes(a.type);
 
 export type SignalOutcome = { error: ColonyErrorKey } | { ok: true; events: ColonyEvent[] };
+/** The campaign flag that Wren has told this colony's commander about the Signal. */
+export const WREN_SIGNAL_FLAG = 'wren_signal_told';
 const fail = (error: ColonyErrorKey): SignalOutcome => ({ error });
 const ok = (events: ColonyEvent[] = []): SignalOutcome => ({ ok: true, events });
 
@@ -34,6 +38,11 @@ export function performSignal(s: ColonyState, a: SignalAction): SignalOutcome {
       if (typeof a.on !== 'boolean') return fail('colony.error.signal_no_comms');
       if (a.on) room.tightBeam = true;
       else delete room.tightBeam;
+      return ok();
+    }
+    case 'tellSignal': {
+      if (!signalOn(s)) return fail('colony.error.signal_locked');
+      addFlag(s.campaign, WREN_SIGNAL_FLAG);
       return ok();
     }
     case 'goQuiet': {

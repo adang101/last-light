@@ -1007,6 +1007,8 @@ export type ColonyAction =
   | { type: 'tightBeam'; roomId: string; on: boolean }
   /** Order a located Kindling wreck's crew to go quiet, or to stop (M4d, Act II). */
   | { type: 'goQuiet'; kindlingId: string; on: boolean }
+  /** Wren has said her piece about the Signal (M4d): the one-time prompt, remembered by the colony, not the device. */
+  | { type: 'tellSignal' }
   /** Set the ship-wide production priorities, first first; an empty list clears them (M4d). */
   | { type: 'setPriorities'; priorities: PriorityId[] };
 

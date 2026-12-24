@@ -52,6 +52,8 @@ import {
 import { EVENT_H, SquadsView } from '../squads/SquadsView';
 import type { SquadsHost } from '../squads/SquadsView';
 import { alertSheetRows } from '../aegis/alertText';
+import { hasFlag } from '../../shared/campaign/state';
+import { WREN_SIGNAL_FLAG } from '../../shared/signal/actions';
 import { signalOn } from '../../shared/signal/state';
 import { signalRoomFx, signalSheetButtons, signalSheetRows } from '../signal/signalText';
 import type { SignalRoomFx } from '../signal/signalText';
@@ -2054,6 +2056,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       );
     }
     const tip = this.tips.active;
+    // Wren's Signal prompt is the colony's: once it is up, the campaign remembers it (the tip's card stays until dismissed).
+    if (tip?.id === 'signal' && !hasFlag(this.state.campaign, WREN_SIGNAL_FLAG)) {
+      void this.dispatch({ type: 'tellSignal' });
+    }
     if (!tip || busy) {
       if (this.tipCard.visible) this.tipCard.hide();
     } else if (evaluate || !this.tipCard.visible) {

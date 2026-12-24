@@ -113,6 +113,7 @@ const ACTION_TYPES = new Set([
   'freeWake',
   'tightBeam',
   'goQuiet',
+  'tellSignal',
   'setPriorities',
   'beginPrologue',
   'engage',
@@ -277,6 +278,8 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return isString(a.roomId) && typeof a.on === 'boolean';
     case 'goQuiet':
       return isString(a.kindlingId) && typeof a.on === 'boolean';
+    case 'tellSignal':
+      return true;
     case 'setPriorities':
       return (
         Array.isArray(a.priorities) &&

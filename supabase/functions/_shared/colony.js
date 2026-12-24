@@ -3685,6 +3685,7 @@ function bringHome(s, k, how, now, events) {
   } else {
     k.status = "taken";
   }
+  if (k.status !== "located") delete k.quiet;
   if (k.story === "hale") {
     const hale = joinHale(s, now, events);
     if (hale !== null) ids.push(hale);
@@ -3735,6 +3736,7 @@ function freeTakenAt(s, hex2, now, events) {
   for (const k of s.kindlings.wing) {
     if (k.status !== "taken" || k.site === null || k.site !== hex2) continue;
     k.status = "recovered";
+    delete k.quiet;
     k.doneAt = now;
     k.home = k.survivors;
     s.kindlings.asleep += k.survivors;
@@ -4736,14 +4738,15 @@ function suppressorCarriers(s, soldierIds) {
 function suppressed(s, m) {
   return m.soldierIds.length > 0 && suppressorCarriers(s, m.soldierIds) === m.soldierIds.length;
 }
+var signalDoctrineFits = (kind, mode) => (MISSION_SPIKE[kind] ?? 0) > 0 && mode === "auto";
 function missionSpike(kind, doctrine) {
   const base = MISSION_SPIKE[kind] ?? 0;
   if (doctrine === "silent") return 0;
   return doctrine === "overwhelming" ? base * OVERWHELMING_FACTOR : base;
 }
 function missionLanded(s, m, now, events) {
-  if (!signalOn(s)) return;
-  if (m.doctrine === "silent") {
+  if (!signalOn(s) || m.signalLaunch !== true) return;
+  if (m.doctrine === "silent" && (MISSION_SPIKE[m.kind] ?? 0) > 0) {
     const pct = suppressed(s, m) ? SILENT_NOTICE_SUPPRESSED_PERCENT : SILENT_NOTICE_PERCENT;
     if (new Rng(seedFromString(`${s.seed}:noticed:${m.id}`)).chance(pct)) {
       m.doctrine = "standard";
@@ -5114,6 +5117,7 @@ function cachedFootprint(s, events) {
   });
   return value;
 }
+var dueBase = (due, now) => now - due <= SWEEP_MINUTES ? due : now;
 function stepAegis(s, now, events) {
   const a2 = s.aegis;
   const footprint = cachedFootprint(s, events);
@@ -5132,11 +5136,16 @@ function stepAegis(s, now, events) {
   const still = sweeping(s, now);
   if (!still && now >= a2.nextAt) {
     fire(s, now, events);
-    a2.nextAt = scheduleAfter(s.seed, "main", cadenceOf(a2.tier), now);
+    a2.nextAt = scheduleAfter(s.seed, "main", cadenceOf(a2.tier), dueBase(a2.nextAt, now));
   }
   if (!still && a2.extraRate > 0 && now >= a2.nextExtraAt) {
     fire(s, now, events);
-    a2.nextExtraAt = scheduleAfter(s.seed, "extra", Math.floor(DAY2 / a2.extraRate), now);
+    a2.nextExtraAt = scheduleAfter(
+      s.seed,
+      "extra",
+      Math.floor(DAY2 / a2.extraRate),
+      dueBase(a2.nextExtraAt, now)
+    );
   }
   const online = isOnline(a2, now);
   let moved = false;
@@ -7705,7 +7714,7 @@ function stepVigils(s, now, events) {
       vigil.nextPass++;
       const target = candidates[pick];
       if (!hit || !target) continue;
-      const strikeAt2 = Math.max(t, now);
+      const strikeAt2 = t >= now ? t : now + lead;
       s.vault.pending.push({
         id: `s${s.vault.nextId++}`,
         vigilId: vigil.id,
@@ -7720,6 +7729,7 @@ function stepVigils(s, now, events) {
   }
 }
 function stepStrikes(s, now, events) {
+  if (sweeping(s, now)) return;
   const due = s.vault.pending.filter((p) => p.strikeAt <= now);
   if (due.length === 0) return;
   s.vault.pending = s.vault.pending.filter((p) => p.strikeAt > now);
@@ -8615,6 +8625,8 @@ function launch(s, a2) {
   }
   if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
     return fail4("colony.error.signal_locked");
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !signalDoctrineFits(a2.kind, a2.mode))
+    return fail4("colony.error.doctrine_no_use");
   const target = typeof a2.hex === "string" ? parseHexKey(a2.hex) : null;
   if (!target) return fail4("colony.error.mission_bad_hex");
   if (!isUnlocked(s, "missions")) return fail4("colony.error.story_locked");
@@ -8652,6 +8664,7 @@ function launch(s, a2) {
     hex: a2.hex,
     mode: a2.mode,
     doctrine,
+    ...signalOn(s) ? { signalLaunch: true } : {},
     soldierIds: squad.map((c2) => c2.id),
     supportId: a2.supportId ?? null,
     originId: dep.originId,
@@ -9754,9 +9767,11 @@ function performKindling(s, a2, now) {
 var SIGNAL_ACTION_TYPES = [
   "tightBeam",
   "goQuiet",
-  "setPriorities"
+  "setPriorities",
+  "tellSignal"
 ];
 var isSignalAction = (a2) => SIGNAL_ACTION_TYPES.includes(a2.type);
+var WREN_SIGNAL_FLAG = "wren_signal_told";
 var fail10 = (error) => ({ error });
 var ok8 = (events = []) => ({ ok: true, events });
 function performSignal(s, a2) {
@@ -9768,6 +9783,11 @@ function performSignal(s, a2) {
       if (typeof a2.on !== "boolean") return fail10("colony.error.signal_no_comms");
       if (a2.on) room2.tightBeam = true;
       else delete room2.tightBeam;
+      return ok8();
+    }
+    case "tellSignal": {
+      if (!signalOn(s)) return fail10("colony.error.signal_locked");
+      addFlag(s.campaign, WREN_SIGNAL_FLAG);
       return ok8();
     }
     case "goQuiet": {
@@ -10275,6 +10295,7 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "freeWake",
   "tightBeam",
   "goQuiet",
+  "tellSignal",
   "setPriorities",
   "beginPrologue",
   "engage",
@@ -10372,6 +10393,8 @@ function validEdenShape(a2) {
       return isString(a2.roomId) && typeof a2.on === "boolean";
     case "goQuiet":
       return isString(a2.kindlingId) && typeof a2.on === "boolean";
+    case "tellSignal":
+      return true;
     case "setPriorities":
       return Array.isArray(a2.priorities) && a2.priorities.length <= MAX_PRIORITIES && a2.priorities.every((p) => isOwn(PRIORITY_ROOMS, p));
     case "beginPrologue":

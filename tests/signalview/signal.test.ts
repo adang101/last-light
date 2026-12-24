@@ -585,32 +585,72 @@ describe("Wren's first Signal prompt", () => {
     };
   };
 
+  /** A device that has seen every plain tip but the ones named. */
+  const seenExcept = (...left: string[]) => {
+    const st = storage();
+    st.setItem(
+      TIPS_SEEN_KEY,
+      JSON.stringify(TIPS.map((x) => x.id).filter((id) => !left.includes(id))),
+    );
+    return st;
+  };
+
   it('is the first tip of Act II, shown once, and has words', () => {
     const s = act2();
-    const st = storage();
-    st.setItem(TIPS_SEEN_KEY, JSON.stringify(['welcome']));
+    const st = seenExcept('signal');
     const eng = new TipEngine(st);
-    expect(eng.update(s, ctx(100), 100)).toBeNull(); // the view has not settled
+    // the view has not settled: nothing is due yet, and nothing else is held back by it either
+    expect(eng.update(s, ctx(100), 100)).toBeNull();
     expect(eng.update(s, ctx(2000), 2000)?.id).toBe('signal');
     expect(t('colony.tip.signal')).toMatch(/^Wren:/);
+    // the scene says so when it shows the card: the colony remembers it
+    const told = must(s, { type: 'tellSignal' });
     eng.dismiss(3000);
-    // later tips may come, never this one again
     for (let ms = 40_000; ms < 400_000; ms += 40_000) {
-      expect(eng.update(s, ctx(ms), ms)?.id).not.toBe('signal');
+      expect(eng.update(told, ctx(ms), ms)?.id).not.toBe('signal');
       eng.dismiss(ms);
     }
-    expect(eng.hasSeen('signal')).toBe(true);
   });
 
-  it('is remembered on the device, so a returning player does not see it again', () => {
+  it('is remembered by the colony, not the device: a new device does not see it again, a new colony does', () => {
     const s = act2();
-    const st = storage();
-    st.setItem(TIPS_SEEN_KEY, JSON.stringify(['welcome']));
-    const a = new TipEngine(st);
-    expect(a.update(s, ctx(2000), 2000)?.id).toBe('signal');
-    a.dismiss(3000);
-    const b = new TipEngine(st);
-    expect(b.update(s, ctx(2000), 2000)?.id).not.toBe('signal');
+    const told = must(s, { type: 'tellSignal' });
+    expect(told.campaign.flags).toContain('wren_signal_told');
+    const fresh = new TipEngine(seenExcept()); // another device
+    expect(fresh.update(told, ctx(2000), 2000)).toBeNull();
+    const again = new TipEngine(seenExcept('signal')); // the same device, another colony in Act II
+    expect(again.update(act2(), ctx(2000), 2000)?.id).toBe('signal');
+    // and it is not on the device's seen list
+    const st = seenExcept('signal');
+    const eng = new TipEngine(st);
+    eng.update(s, ctx(2000), 2000);
+    expect(st.getItem(TIPS_SEEN_KEY) ?? '').not.toContain('signal');
+  });
+
+  it('is not silenced by "Skip tips", which is a device choice about the plain tips', () => {
+    const s = act2();
+    const eng = new TipEngine(storage());
+    eng.skipAll();
+    expect(eng.update(s, ctx(2000), 2000)?.id).toBe('signal');
+    eng.dismiss(3000);
+    // the plain tips stay off
+    const hungry = act2();
+    hungry.hungry = true;
+    expect(eng.update(must(hungry, { type: 'tellSignal' }), ctx(60_000), 60_000)).toBeNull();
+  });
+
+  it('does not hold lower tips back while it waits for the view to settle', () => {
+    const s = act2();
+    s.hungry = true;
+    const eng = new TipEngine(seenExcept('signal', 'rations'));
+    expect(eng.update(s, ctx(100), 100)?.id).toBe('rations');
+  });
+
+  it('refuses to be told before Act II', () => {
+    const s = uniformColony(1, 0);
+    const r = applyAction(s, { type: 'tellSignal' }, s.minute);
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('colony.error.signal_locked');
   });
 });
 
