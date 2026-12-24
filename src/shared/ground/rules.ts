@@ -80,10 +80,15 @@ export function vigilOverHex(s: ColonyState, hex: string): boolean {
 }
 
 /** What keeps a Cinder drop into this hex from going now, or null. */
-export function dropRefusal(s: ColonyState, hex: string, now: number): ColonyErrorKey | null {
+export function dropRefusal(
+  s: ColonyState,
+  hex: string,
+  now: number,
+  guided = false,
+): ColonyErrorKey | null {
   if (dropBayTier(s) === 0) return 'colony.error.cinder_no_bay';
   if (dropsInDay(s, now) >= dropsAllowed(s)) return 'colony.error.cinder_no_drops';
-  if (vigilOverHex(s, hex)) return 'colony.error.support_vigil';
+  if (!guided && vigilOverHex(s, hex)) return 'colony.error.support_vigil';
   return null;
 }
 

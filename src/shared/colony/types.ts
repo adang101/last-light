@@ -135,6 +135,8 @@ export interface Colonist {
   named?: string;
   /** A Kindling officer brought home (M4j): which Kindling and post they held, and a pilot's flight rating (1 to 3). */
   kindling?: { id: string; role: KindlingRole; rating?: number };
+  /** A settler on the road with the Long Convoy (M4g): away from the ship's work until it arrives. */
+  convoy?: true;
 }
 
 /** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
@@ -621,8 +623,42 @@ export interface EdenState {
 
 /** `unstarted`: a new colony before the story begins; `story`: the Act I campaign; `sandbox`: a colony that predates it. */
 export type CampaignMode = 'unstarted' | 'story' | 'sandbox';
-/** Where Act I is: the opening strikes, a chapter (1 to 4), Hold the Landfall, the Kel-Vas fight, or done. */
-export type CampaignPhase = 'prologue' | 'chapter' | 'hold' | 'boss' | 'complete';
+/**
+ * Where the story is: the opening strikes, a chapter (Act I 1 to 4, Act II 5 to 8), Hold the Landfall, the Kel-Vas
+ * fight, Act II's Long Convoy and Plough, or done.
+ */
+export type CampaignPhase =
+  'prologue' | 'chapter' | 'hold' | 'boss' | 'convoy' | 'plough' | 'complete';
+export type ConvoyRoute = 'river' | 'highway';
+export type WreckChoice = 'strip' | 'bury';
+
+/** The Long Convoy (M4g): the settlers' column, counted in online minutes. */
+export interface ConvoyState {
+  /** `ready`: waiting for the player to send it; `moving`: on the road; `arrived`. */
+  status: 'ready' | 'moving' | 'arrived';
+  route: ConvoyRoute | null;
+  /** The road as hex keys, start and destination included, and the minutes to enter each hex after the first. */
+  path: string[];
+  costs: number[];
+  /** Online minutes the road takes, and how far along it the column is. */
+  total: number;
+  progress: number;
+  /** The progress at which each ambush waits, and how many have been beaten. */
+  ambushAt: number[];
+  passed: number;
+  /** The ambush in flight (an `Attack`'s id), if any. */
+  attackId: string | null;
+  soldierIds: string[];
+  settlerIds: string[];
+}
+
+/** Act II's own state (M4g, save v12). */
+export interface ActTwoState {
+  /** The first Skiff boarding: not yet due, waiting for the player, aboard, or beaten. */
+  boarding: 'none' | 'pending' | 'active' | 'repelled';
+  boardingId: string | null;
+  convoy: ConvoyState | null;
+}
 export type WakeChoice = 'needed' | 'volunteers';
 export type HoldSacrifice = 'rearguard' | 'kill_zone' | 'overclock';
 
@@ -745,6 +781,8 @@ export interface CampaignState {
   opening?: OpeningState;
   wake?: WakeState;
   hold?: HoldState;
+  /** Act II (M4g): present from the moment the act opens. */
+  act2?: ActTwoState;
   /** Set when Act I ends: the act-complete flag. Act II is out of scope: the screens show "to be continued". */
   completedAt: number | null;
 }
@@ -987,7 +1025,9 @@ export type SpikeSource =
   | 'fabrication_drop'
   | 'breakthrough'
   | 'founding'
-  | 'probe_escaped';
+  | 'probe_escaped'
+  | 'probe_wreck'
+  | 'convoy';
 
 export type PriorityId = 'food' | 'industry' | 'war' | 'science' | 'quiet';
 
@@ -1077,6 +1117,14 @@ export type ColonyAction =
   | { type: 'answerEvent'; eventId: string; choice: number }
   /** The irreversible wake choice of chapter 4: the 50 you need or the 50 who volunteered. */
   | { type: 'chooseWake'; choice: WakeChoice }
+  /** Open Act II on a finished Act I colony (M4g). */
+  | { type: 'beginActTwo' }
+  /** The irreversible choice over the Pale probe in the Glass Flats (M4g, chapter 6). */
+  | { type: 'chooseWreck'; choice: WreckChoice }
+  /** Send the Long Convoy out by a route with an escort squad (M4g). */
+  | { type: 'startConvoy'; route: ConvoyRoute; soldierIds: string[] }
+  /** Turn the convoy round (M4g): everyone comes home and it can set out again. */
+  | { type: 'abortConvoy' }
   /** Call the night: Hold the Landfall begins. */
   | { type: 'startHold' }
   /** Commit the sacrifice Hold the Landfall asks for: `target` is a soldier id (rearguard) or a hex key (kill zone). */
@@ -1571,9 +1619,36 @@ export type StoryEventKind =
   | 'hold_failed'
   | 'boss_open'
   | 'act_complete'
-  | 'hale_wounded';
+  | 'hale_wounded'
+  | 'act_two_started'
+  | 'wreck_reached'
+  | 'wreck_skiff'
+  | 'wreck_chosen'
+  | 'first_cinder'
+  | 'crew_freed'
+  | 'boarding_story'
+  | 'boarding_repelled'
+  | 'convoy_ready'
+  | 'convoy_started'
+  | 'convoy_ambush'
+  | 'convoy_ambush_won'
+  | 'convoy_lost_ground'
+  | 'convoy_turned_back'
+  | 'convoy_arrived'
+  | 'plough_open'
+  | 'act_two_complete';
 
 export type ColonyErrorKey =
+  | 'colony.error.story_act_two_not_ready'
+  | 'colony.error.story_wreck_not_ready'
+  | 'colony.error.story_wreck_chosen'
+  | 'colony.error.story_needs_drop'
+  | 'colony.error.story_hale_leads'
+  | 'colony.error.convoy_not_ready'
+  | 'colony.error.convoy_bad_route'
+  | 'colony.error.convoy_not_moving'
+  | 'colony.error.convoy_under_attack'
+  | 'colony.error.convoy_away'
   | 'colony.error.unknown_room'
   | 'colony.error.unknown_colonist'
   | 'colony.error.cannot_afford'

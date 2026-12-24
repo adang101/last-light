@@ -50,9 +50,35 @@ export function siteAtHex(c: Pick<CampaignState, 'sites'>, key: string): SiteDef
   return undefined;
 }
 
-/** Has the story opened this site yet (its chapter has begun, or the finale for the boss)? Not once it is won. */
-export function siteOpen(c: CampaignState, def: SiteDef): boolean {
-  if (c.mode !== 'story' || c.won.includes(def.id)) return false;
+/** What the site is fought as now: the probe wreck turns into an assault once the race for it is lost. */
+export const siteKind = (c: Pick<CampaignState, 'flags'>, def: SiteDef): MissionKind =>
+  def.lateKind !== undefined && c.flags.includes('wreck_skiff') ? def.lateKind : def.kind;
+
+const sitePods = (c: Pick<CampaignState, 'flags'>, def: SiteDef): Pod[] =>
+  (def.latePods !== undefined && c.flags.includes('wreck_skiff') ? def.latePods : def.pods).map(
+    (p) => [...p],
+  );
+
+type SiteState = Pick<
+  CampaignState,
+  'mode' | 'act' | 'phase' | 'chapter' | 'won' | 'sites' | 'flags' | 'done' | 'choices'
+>;
+
+/**
+ * Has the story opened this site yet (its chapter has begun, or the finale)? Not once it is won, or once the thing it
+ * is for is done some other way (its chapter goal is met).
+ */
+export function siteOpen(c: SiteState, def: SiteDef): boolean {
+  if (c.mode !== 'story' || c.won.includes(def.id) || (def.act ?? 1) !== c.act) return false;
+  if (def.act === 2) {
+    if (def.id === 'plough') return c.phase === 'plough';
+    if (c.phase !== 'chapter' || c.chapter !== def.chapter) return false;
+    if (def.id === 'dampener_node') return !c.done.includes('dampener');
+    if (def.id === 'probe_wreck') return !c.flags.includes('wreck_reached');
+    if (def.id === 'uplink_v1') return !c.done.includes('uplink');
+    if (def.id === 'cinderfall') return !c.done.includes('cinderfall');
+    return true;
+  }
   if (def.chapter <= 4) return c.phase === 'chapter' && c.chapter >= def.chapter;
   return c.phase === 'boss';
 }
@@ -67,18 +93,23 @@ export function launchSite(
   key: string,
 ): SiteDef | undefined {
   const def = siteAtHex(s.campaign, key);
-  return def && def.kind === kind && siteOpen(s.campaign, def) ? def : undefined;
+  return def && siteKind(s.campaign, def) === kind && siteOpen(s.campaign, def) ? def : undefined;
 }
 
-/** The garrison a story site puts up for its own mission kind; undefined for everything else. */
+/**
+ * The garrison a story site puts up for its own mission kind; undefined for everything else. An Act I site holds it
+ * until it is won; an Act II site only while the story has it open (the Foundry and the nodes are ordinary targets
+ * before their chapter).
+ */
 export function storyGarrison(
-  c: Pick<CampaignState, 'sites' | 'mode' | 'won'>,
+  c: SiteState,
   kind: MissionKind,
   key: string,
 ): Pod[] | undefined {
   if (c.mode !== 'story') return undefined;
   const def = siteAtHex(c, key);
-  return def && def.kind === kind && !c.won.includes(def.id)
-    ? def.pods.map((p) => [...p])
-    : undefined;
+  if (!def || siteKind(c, def) !== kind || c.won.includes(def.id)) return undefined;
+  if (def.act === 2 && !siteOpen(c, def)) return undefined;
+  return sitePods(c, def);
 }
+

@@ -16,6 +16,9 @@ import { incidentsIn, isHullRing, isWrecked } from './rooms';
 
 /** Do boardings happen yet: Act II or later and the story at chapter 7 or later. */
 export function boardingsOpen(s: Pick<ColonyState, 'aegis' | 'campaign'>): boolean {
+  // Act II's first Skiff is the story's (M4g): until it has been beaten, no counterattack boards.
+  const first = s.campaign.act2?.boarding;
+  if (first === 'pending' || first === 'active') return false;
   return actOf(s) >= 2 && s.campaign.chapter >= BOARDING_FROM_CHAPTER;
 }
 
@@ -34,7 +37,7 @@ export function boardsInstead(s: ColonyState, attackId: string): boolean {
 }
 
 /** The hull-ring room a craft clamps to: seeded among the finished rooms on the surface row, the Bridge last. */
-function clampTarget(s: ColonyState, rng: Rng): Room | undefined {
+export function clampTarget(s: ColonyState, rng: Rng): Room | undefined {
   const ok = (r: Room): boolean => !r.construction && !isWrecked(r);
   const ring = s.rooms.filter((r) => ok(r) && isHullRing(r) && r.type !== 'command_bunker');
   if (ring.length > 0) return rng.pick(ring.sort((a, b) => numeric(a.id) - numeric(b.id)));

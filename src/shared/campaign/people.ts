@@ -54,11 +54,11 @@ export function newHale(s: ColonyState): Colonist {
   };
 }
 
-/** Is this colonist a named character the act will not let die? Sgt. Hale, in Act I. */
+/** Is this colonist a named character the act will not let die? Sgt. Hale, in Acts I and II (her fate turns in III). */
 export const isSpared = (
   s: Pick<ColonyState, 'aegis'>,
   c: Pick<Colonist, 'named'> | undefined,
-): boolean => c?.named === HALE && actOf(s) <= 1;
+): boolean => c?.named === HALE && actOf(s) <= 2;
 
 /**
  * Hale would have died: she is gravely wounded instead, out for days. Returns true when she was spared (the caller

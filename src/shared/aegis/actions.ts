@@ -98,7 +98,7 @@ function respond(s: ColonyState, a: Extract<AegisAction, { type: 'respond' }>): 
     case 'defend': {
       const at = parseHexKey(atk.hex);
       const owner = at ? ownerOf(s.eden, at.q, at.r) : undefined;
-      if (!owner || atk.soldierIds.length === 0) {
+      if ((!owner && atk.story !== 'convoy') || atk.soldierIds.length === 0) {
         return fail('colony.error.aegis_no_garrison');
       }
       atk.choice = 'defend'; // the force lands at its time and the battle waits at contact

@@ -89,7 +89,8 @@ export function dropToDefend(
     if (why) return fail(why);
     crew.push(c);
   }
-  const refused = dropRefusal(s, atk.hex, s.minute);
+  // The column's beacon guides the pods down to a convoy ambush, Vigil or no Vigil (M4g).
+  const refused = dropRefusal(s, atk.hex, s.minute, atk.story === 'convoy');
   if (refused) return fail(refused);
   const strength = teamStrength(s, ids, s.minute);
   // A warning saved without its garrison counts the one standing there now, not the drop team alone.

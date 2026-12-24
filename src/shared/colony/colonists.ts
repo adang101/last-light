@@ -126,7 +126,7 @@ export function colonistName(c: Colonist, t: (key: string) => string): string {
  */
 export function isAboard(
   state: { eden: { shuttle: { down: readonly string[] } } },
-  c: Pick<Colonist, 'id' | 'settlementId'> & {
+  c: Pick<Colonist, 'id' | 'settlementId' | 'convoy'> & {
     soldier?: Pick<SoldierRecord, 'missionId'> & {
       stationedAt?: string | null;
       homeAt?: number;
@@ -135,6 +135,7 @@ export function isAboard(
 ): boolean {
   return (
     c.settlementId === null &&
+    c.convoy !== true &&
     !state.eden.shuttle.down.includes(c.id) &&
     (c.soldier?.missionId ?? null) === null &&
     (c.soldier?.stationedAt ?? null) === null &&

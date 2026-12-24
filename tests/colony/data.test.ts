@@ -181,6 +181,16 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.restore_locked': true,
   'colony.error.restore_not_ash': true,
   'colony.error.restore_busy': true,
+      'colony.error.story_act_two_not_ready': true,
+      'colony.error.story_wreck_not_ready': true,
+      'colony.error.story_wreck_chosen': true,
+      'colony.error.story_needs_drop': true,
+      'colony.error.story_hale_leads': true,
+      'colony.error.convoy_not_ready': true,
+      'colony.error.convoy_bad_route': true,
+      'colony.error.convoy_not_moving': true,
+      'colony.error.convoy_under_attack': true,
+      'colony.error.convoy_away': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
