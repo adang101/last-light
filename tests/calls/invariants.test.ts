@@ -51,7 +51,7 @@ describe('split invariance', () => {
 
   it('the same with a squad on a call, a relief strike coming and effects running out', () => {
     const { s, call } = withCall('act2', 'garrison_relief', 'second_wave');
-    let out = must(s, launchCall(s, call, squad(s, { rank: 'corporal', weapon: 1, armor: 1 })));
+    const out = must(s, launchCall(s, call, squad(s, { rank: 'corporal', weapon: 1, armor: 1 })));
     out.calls!.effects.push(
       { kind: 'signature', amount: 2, until: out.minute + 700 },
       { kind: 'footprint', amount: 2, until: out.minute + 900 },

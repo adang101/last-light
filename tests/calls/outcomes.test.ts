@@ -443,7 +443,7 @@ describe('chains', () => {
       for (const c of state.colonists) {
         if (c.soldier) Object.assign(c.soldier, { fatigueUntil: 0, woundedUntil: 0 });
       }
-      let out = applyAction(state, launchCall(state, current, ids), state.minute);
+      const out = applyAction(state, launchCall(state, current, ids), state.minute);
       if (!out.ok) throw new Error(out.error);
       delete out.state.missions[0]!.event;
       let next = out.state;

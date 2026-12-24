@@ -287,20 +287,20 @@ export function resolveMission(
       : call
         ? callLoot(call, outcome, r.auto, m.doctrine, factors)
         : kindling
-        ? kindling.status === 'located' && !kindling.box
-          ? kindlingLoot(kindling, outcome)
-          : {} // the wreck was dealt with since the launch: nothing is left to strip
-        : held
-          ? {}
-          : lootFor(
-              m.kind,
-              outcome,
-              r.auto,
-              m.doctrine,
-              feature,
-              m.story !== undefined && getSite(m.story)?.boss === true,
-              { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo },
-            ),
+          ? kindling.status === 'located' && !kindling.box
+            ? kindlingLoot(kindling, outcome)
+            : {} // the wreck was dealt with since the launch: nothing is left to strip
+          : held
+            ? {}
+            : lootFor(
+                m.kind,
+                outcome,
+                r.auto,
+                m.doctrine,
+                feature,
+                m.story !== undefined && getSite(m.story)?.boss === true,
+                { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo },
+              ),
     held,
     xp,
     kills: { ...(r.kills ?? {}) },

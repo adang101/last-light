@@ -31,7 +31,10 @@ const soldiersOf = (state: BattleState): BattleUnit[] =>
   state.units.filter((u) => u.team === 'player' && u.classId !== null);
 
 const enemyGap = (state: BattleState, p: Pos): number =>
-  Math.min(Infinity, ...state.units.filter((u) => u.team === 'enemy').map((e) => chebyshev(e.pos, p)));
+  Math.min(
+    Infinity,
+    ...state.units.filter((u) => u.team === 'enemy').map((e) => chebyshev(e.pos, p)),
+  );
 
 /** Tiles the second group may land within, by the walk from the first. */
 export const SCATTER_WALK: readonly [number, number] = [12, 22];
@@ -46,11 +49,14 @@ export function applyScattered(state: BattleState): void {
   const open = walk(state, start).filter((t) => !unitAt(state, t.at));
   const roomy = (p: Pos): boolean => stepNeighbors(state.grid, p).length === 8;
   const far = open.filter(
-    (t) => t.d >= SCATTER_WALK[0] && t.d <= SCATTER_WALK[1] && enemyGap(state, t.at) >= SCATTER_CLEAR,
+    (t) =>
+      t.d >= SCATTER_WALK[0] && t.d <= SCATTER_WALK[1] && enemyGap(state, t.at) >= SCATTER_CLEAR,
   );
   const first = far.find((t) => roomy(t.at)) ?? far[0];
   if (!first) return;
-  const free = new Set(open.filter((t) => enemyGap(state, t.at) >= SCATTER_CLEAR).map((t) => key(t.at)));
+  const free = new Set(
+    open.filter((t) => enemyGap(state, t.at) >= SCATTER_CLEAR).map((t) => key(t.at)),
+  );
   const near = walk(state, first.at).filter((t) => free.has(key(t.at)));
   const second = soldiers.filter((_, i) => i % 2 === 1);
   second.forEach((u, i) => {

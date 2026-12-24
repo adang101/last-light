@@ -7971,14 +7971,7 @@ var ARCHETYPES = [
     pods: [["mote", "mote", "skitter"]],
     pay: { colonists: [4, 10] },
     cost: { id: "gone" },
-    twists: [
-      "scattered",
-      "guest",
-      "false_call",
-      "no_dropship",
-      "borrowed_ground",
-      "hard_light"
-    ],
+    twists: ["scattered", "guest", "false_call", "no_dropship", "borrowed_ground", "hard_light"],
     objectiveKey: "call.pod_beacon.objective"
   }),
   call({
@@ -7993,14 +7986,7 @@ var ARCHETYPES = [
     ],
     pay: { alloys: [200, 260], salvage: [25, 30] },
     cost: { id: "strike_boost", amount: 0.1 },
-    twists: [
-      "second_wave",
-      "double_prize",
-      "scattered",
-      "borrowed_ground",
-      "hard_light",
-      "guest"
-    ]
+    twists: ["second_wave", "double_prize", "scattered", "borrowed_ground", "hard_light", "guest"]
   }),
   call({
     id: "downed_drone",
@@ -8067,14 +8053,7 @@ var ARCHETYPES = [
     ],
     pay: { colonists: [3, 5], rareTrait: true },
     cost: { id: "gone" },
-    twists: [
-      "second_wave",
-      "scattered",
-      "guest",
-      "false_call",
-      "no_dropship",
-      "borrowed_ground"
-    ]
+    twists: ["second_wave", "scattered", "guest", "false_call", "no_dropship", "borrowed_ground"]
   }),
   call({
     id: "garrison_relief",
@@ -8118,13 +8097,7 @@ var ARCHETYPES = [
     ],
     pay: { alloys: [100, 140], salvage: [20, 30], gearPercent: 33 },
     cost: { id: "buried" },
-    twists: [
-      "already_looted",
-      "double_prize",
-      "no_dropship",
-      "false_call",
-      "borrowed_ground"
-    ]
+    twists: ["already_looted", "double_prize", "no_dropship", "false_call", "borrowed_ground"]
   }),
   call({
     id: "quiet_ground",
@@ -8168,6 +8141,7 @@ var CALL_PARTIAL_PAY = 0.5;
 var CALL_AWAY_STRENGTH = 0.5;
 var CALL_WALK_FACTOR = 3;
 var CALL_WALK_MINUTES = 60;
+var CALL_WALK_FATIGUE = 2;
 var CALL_GUEST_INJURY = 8 * HOUR3;
 var CALL_GUEST_MARK = 1;
 var CALL_GEAR = ["ammo_pouch", "plating"];
@@ -8227,7 +8201,8 @@ var HARD_LIGHT_ENGINEER = 0.07;
 var byTier = (list, tier) => list[Math.min(list.length, Math.max(1, tier)) - 1];
 function callPods(c2, trap) {
   let pods = garrisonAtTier(getArchetype(c2.archetype).pods, c2.tier);
-  if (c2.twist === "already_looted") pods = pods.map((p) => p.length > 1 ? p.slice(0, -1) : [...p]);
+  if (c2.twist === "already_looted")
+    pods = pods.map((p) => p.length > 1 ? p.slice(0, -1) : [...p]);
   if (c2.twist === "double_prize") pods = [...pods, [...byTier(ELITE_PODS, c2.tier)]];
   if (trap && c2.twist === "false_call" && c2.trap === true) {
     pods = [...pods, [...byTier(TRAP_PODS, c2.tier)]];
@@ -8281,9 +8256,7 @@ function warningMinutes(s) {
   return WARNING_MINUTES + (mast ? SENSOR_MAST_WARNING_MINUTES : 0);
 }
 function attackStrength(s, a2) {
-  const base = Math.round(
-    garrisonValue(attackPods(a2.tier)) * ATTACK_FORCE_SCALE * (a2.force ?? 1)
-  );
+  const base = Math.round(garrisonValue(attackPods(a2.tier)) * ATTACK_FORCE_SCALE * (a2.force ?? 1));
   return a2.hex === null ? base : Math.round(base * localPressure(s, a2.hex));
 }
 function beginWarning(s, a2, hex2, now, events) {
@@ -8931,7 +8904,9 @@ function modifierOf(s, a2, twist2, n) {
   const pool = MODIFIERS_FOR[a2.kind].filter((m) => !never.includes(m));
   return pool.length > 0 ? rng.pick(pool) : void 0;
 }
-var BIOMES = [.../* @__PURE__ */ new Set([...Object.values(BIOME_BY_TERRAIN), AEGIS_SITE_BIOME])];
+var BIOMES = [
+  .../* @__PURE__ */ new Set([...Object.values(BIOME_BY_TERRAIN), AEGIS_SITE_BIOME])
+];
 function choose(s, n, now, o) {
   const order = archetypeOrder(s, n);
   if (o.archetype) {
@@ -8996,7 +8971,9 @@ function openCall(s, now, o = {}) {
   }
   const lead = callRng(s.seed, n, "lead");
   if (chain < CALL_CHAIN_MAX && (a2.silent || lead.chance(CALL_LEAD_PERCENT))) {
-    const kinds = ARCHETYPES.filter((x) => x.id !== a2.id && archetypeOpen(s, x));
+    const others = ARCHETYPES.filter((x) => x.id !== a2.id && archetypeOpen(s, x));
+    const least = Math.min(...others.map((x) => calls.seen[x.id] ?? 0));
+    const kinds = others.filter((x) => (calls.seen[x.id] ?? 0) === least);
     if (kinds.length > 0) call2.lead = lead.pick(kinds).id;
   }
   if (a2.survivors !== void 0 && calls.gone > 0) {
@@ -9117,7 +9094,8 @@ function consequence(s, c2, k, now, events) {
       calls.strikeBoost = Math.max(calls.strikeBoost, cost.amount * k);
       break;
     case "noise":
-      if (signalOn(s)) addSpike(s, "call", cost.detection * k, now, events, void 0, { flat: true });
+      if (signalOn(s))
+        addSpike(s, "call", cost.detection * k, now, events, void 0, { flat: true });
       else {
         calls.effects.push({
           kind: "footprint",
@@ -9172,8 +9150,11 @@ function reward(s, c2, share, saved, now) {
     s.intel[hex2] = now;
   }
   if (pay2.intelRegion) {
-    const sites = s.eden.hexes.filter((h) => h.region === pay2.intelRegion && h.feature !== void 0);
-    for (const h of sites.slice(0, Math.ceil(sites.length * share))) s.intel[hexKey(h.q, h.r)] = now;
+    const sites = s.eden.hexes.filter(
+      (h) => h.region === pay2.intelRegion && h.feature !== void 0
+    );
+    for (const h of sites.slice(0, Math.ceil(sites.length * share)))
+      s.intel[hexKey(h.q, h.r)] = now;
   }
   if (pay2.detection !== void 0 && signalOn(s)) {
     const g = ensureSignal(s, now);
@@ -9255,6 +9236,7 @@ function takeCall(s, c2, m) {
   }
 }
 var walkHomeMinutes = (groundOut) => groundOut * CALL_WALK_FACTOR + CALL_WALK_MINUTES;
+var callFatigue = (s, m) => callOf(s, m)?.twist === "no_dropship" ? CALL_WALK_FATIGUE : 1;
 function callOutcome(m, outcome, r) {
   if (!isSuccess(outcome)) return outcome;
   const guestLost = m.guestId !== void 0 && r.dead.includes(m.guestId);
@@ -9272,6 +9254,7 @@ function callLoot(c2, outcome, auto, doctrine, extra) {
     if (n > 0) out[id] = n;
   }
   if (isSuccess(outcome) && extra.salvage > 0) out.salvage = (out.salvage ?? 0) + extra.salvage;
+  if (isSuccess(outcome) && extra.cryo > 0) out.cryo = extra.cryo;
   return out;
 }
 function finishCall(s, m, now, events) {
@@ -9786,6 +9769,8 @@ function finishMission(s, m, now, events) {
     if (!rec) continue;
     rec.missionId = null;
     tire(s, rec, now, Math.ceil(MISSION_MINUTES[m.kind] * DOCTRINES[m.doctrine].duration));
+    const walked = callFatigue(s, m);
+    if (walked > 1) rec.fatigueUntil = now + (rec.fatigueUntil - now) * walked;
     if (!result) continue;
     const gain = result.xp[id] ?? 0;
     xpTotal += gain;

@@ -109,9 +109,7 @@ export function attackStrength(
   s: Pick<ColonyState, 'eden'>,
   a: Pick<Attack, 'tier' | 'hex' | 'force'>,
 ): number {
-  const base = Math.round(
-    garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE * (a.force ?? 1),
-  );
+  const base = Math.round(garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE * (a.force ?? 1));
   return a.hex === null ? base : Math.round(base * localPressure(s, a.hex));
 }
 

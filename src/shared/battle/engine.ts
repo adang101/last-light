@@ -419,8 +419,7 @@ export function getAvailableActions(state: BattleState, unitId: string): ActionO
   );
   // One Interact button: the hard light's pylon when the soldier stands by it, else the objective.
   const light = hardLightPoi(state);
-  const objectivePoi =
-    light && isAtPoi(light, unit.pos) ? light : (interactPoi(state) ?? light);
+  const objectivePoi = light && isAtPoi(light, unit.pos) ? light : (interactPoi(state) ?? light);
   if (objectivePoi) {
     const check = canPerform(state, { type: 'interact', unitId, poiId: objectivePoi.id });
     add('interact', 1, check, check.ok ? [objectivePoi.id] : []);
@@ -1261,7 +1260,12 @@ function dropWave(ctx: Ctx): void {
   if (pod.unitIds.length === 0) return;
   w.done = true;
   state.pods.push(pod);
-  emit(ctx, { type: 'pod_activated', podId: pod.id, unitIds: [...pod.unitIds], cause: 'reinforce' });
+  emit(ctx, {
+    type: 'pod_activated',
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: 'reinforce',
+  });
 }
 
 /** Environment phase: on schedule, a wave drops at the far edge and goes straight for the squad. */
