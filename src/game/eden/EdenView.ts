@@ -658,8 +658,10 @@ export class EdenView {
   private placeRegions(): void {
     const state = this.host.state;
     const on = this.shownFlag && hasRegions(state);
-    this.zoomButton.setVisible(on);
-    this.zoomIcon.setVisible(on);
+    // a phone's sheet leaves little table: the names and the button give the hex its room (pinch still zooms)
+    const clear = on && !(this.panel.visible && !this.host.frame().wide);
+    this.zoomButton.setVisible(clear);
+    this.zoomIcon.setVisible(clear);
     if (!on) {
       this.continent = false;
       this.regions.hide();
@@ -686,8 +688,7 @@ export class EdenView {
         .setDisplaySize(ZOOM_ICON, ZOOM_ICON)
         .setPosition(bx - this.zoomButton.width / 2 + ZOOM_ICON / 2 + 6, by);
     } else this.zoomIcon.setVisible(false);
-    // a short viewport (a tall sheet open) has no room for names over it
-    if (vp.h < 3 * FOOT_H) {
+    if (!clear || vp.h < 3 * FOOT_H) {
       this.regions.hide();
       return;
     }

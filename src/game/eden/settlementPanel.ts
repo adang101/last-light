@@ -123,7 +123,7 @@ function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number):
 
   // Act II (M4f): the road link, and the stockpile it shares
   const link = linkSection(state, s);
-  out.push(...foundingRows(state), ...link.rows);
+  out.push(...link.rows, ...foundingRows(state));
   if (link.stockpile) out.push(...link.stockpile);
   else {
     out.push({ kind: 'head', text: t('ui.eden.settlement.stock') });

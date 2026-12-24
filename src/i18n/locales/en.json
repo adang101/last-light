@@ -1391,7 +1391,7 @@
   "ui.eden.shuttle.numbered": "Shuttle {no}: {status}",
   "ui.eden.bay.state_lost": "Shot down.",
   "ui.eden.shuttle.line": "{countdown}: {manifest}",
-  "ui.eden.shuttle.line_down": "Shuttle grounded. Rebuild in the Bay ({countdown})",
+  "ui.eden.shuttle.line_down": "Shuttle grounded. Rebuild in the Bay.",
   "ui.eden.shuttle.repair": "Shuttle in repair: {span}.",
   "ui.eden.shuttle.late": "Next run held back: {span}.",
   "ui.eden.shuttle.down": "Shuttle grounded",
