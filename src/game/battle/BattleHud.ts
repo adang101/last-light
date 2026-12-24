@@ -492,6 +492,21 @@ export class BattleHud {
   }
 
   /** Screen rectangles of HUD panels floating over the map (detail card, and the log when it overlays). */
+  /** The board's part of the screen, as last laid out. */
+  get boardArea(): Rect {
+    return this.mapArea;
+  }
+
+  /** The camera buttons' rectangles (their positions are their top-left corners). */
+  cameraRects(): Rect[] {
+    return [this.rotateBtn, this.zoomBtn, this.mapBtn].map((b) => ({
+      x: b.x,
+      y: b.y,
+      w: b.width,
+      h: b.height,
+    }));
+  }
+
   /** Top-left of the free map corner under the camera buttons (where the minimap sits). */
   minimapAnchor(): { x: number; y: number } {
     return { x: this.zoomBtn.x, y: this.zoomBtn.y + 48 + 6 };

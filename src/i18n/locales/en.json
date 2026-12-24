@@ -3385,6 +3385,8 @@
   "ui.act2.job_convoy": "Away with the convoy",
   "ui.act2.end.continue": "Continue",
   "ui.act2.title.begin": "Begin Act II",
+  "battle.plough.shielded": "Legs {down}/{need} · shielded",
+  "battle.plough.exposed": "Legs {down}/{need} · core open",
   "ui.act2.strike.warning": "The convoy is ambushed at {place}. Contact in {time}.",
   "ui.act2.strike.chip": "Convoy ambush at {place}, contact in {time}",
   "ui.act2.strike.leave_note": "Leave and the column falls back a waypoint."
