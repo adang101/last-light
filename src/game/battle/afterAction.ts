@@ -58,6 +58,15 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
               ? t('battle.after.loot', { list: loot })
               : t('battle.after.loot_none'),
         ]),
+    ...(d.kindling
+      ? [
+          t(d.kindling.box ? 'battle.after.box_out' : 'battle.after.box_left'),
+          t('battle.after.survivors', { out: d.kindling.out, of: d.kindling.of }),
+          ...(d.kindling.load
+            ? [t('battle.after.wreck_load', { load: t(`kindling.load.${d.kindling.load}`) })]
+            : []),
+        ]
+      : []),
     t('battle.after.xp_total', { xp: xpTotal }),
     ...(fallen > 0 ? [t('battle.after.casualties', { count: fallen })] : []),
   ];

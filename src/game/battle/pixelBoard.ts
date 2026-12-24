@@ -240,6 +240,14 @@ export class PixelBoardArt implements ArtProvider {
     );
   }
 
+  prop(frame: string): BlockArt | null {
+    return this.art({ frame });
+  }
+
+  propKey(frame: string): string {
+    return `pxp${PIXEL_TILES_VERSION}_${this.map.mood}_${frame}`;
+  }
+
   roof(x: number, y: number, rot: Rotation): BlockArt | null {
     return this.art(this.board.roofFor(x, y, rot));
   }

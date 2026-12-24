@@ -58,6 +58,8 @@ export interface Resolution {
   dead: string[];
   /** Hand-played results carry their kills per soldier id (the server computes the XP); auto has no kills. */
   kills?: Record<string, number>;
+  /** A hand-played Kindling recovery: the wreck's survivors who reached the evac zone (absent: all of them come home). */
+  survivors?: number;
 }
 
 const outcomeFactor = (o: MissionOutcome, partial: number, failure: number): number =>
@@ -135,7 +137,16 @@ export function applyBattleResult(
   resolveMission(
     s,
     m,
-    { outcome: result.outcome, roll: null, chance: null, auto: false, injured, dead, kills },
+    {
+      outcome: result.outcome,
+      roll: null,
+      chance: null,
+      auto: false,
+      injured,
+      dead,
+      kills,
+      ...(result.survivors !== undefined ? { survivors: result.survivors } : {}),
+    },
     now,
     events,
   );
@@ -234,6 +245,7 @@ export function resolveMission(
       ...spared.filter((id) => !r.injured.includes(id)),
     ],
     dead: [...dead],
+    ...(r.survivors !== undefined && m.kind === 'recovery' ? { survivors: r.survivors } : {}),
   };
   applyWorld(s, m, r.outcome, now);
   m.status = 'returning';
@@ -305,7 +317,7 @@ export function finishMission(
   // The lost wing (M4j): a recovery brings its wreck home, a pickup its pods, an Assault that clears the site holding a
   // taken crew frees it, and any squad that finished a mission next to a found pod cluster brings it home on the way.
   if (result && result.outcome !== 'failure') {
-    if (m.kind === 'recovery') applyRecovery(s, m, result.outcome, now, events);
+    if (m.kind === 'recovery') applyRecovery(s, m, result.outcome, now, events, result.survivors);
     else if (m.kind === 'pickup') applyPickup(s, m, result.outcome, now, events);
     else if (m.kind === 'assault' && isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
     // TODO(M4e): a Sabotage of the Foundry that holds a taken crew frees it too (there is no Sabotage mission yet).

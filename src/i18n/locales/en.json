@@ -2631,5 +2631,9 @@
   "ui.kindling.wake_tag": "{n} banked",
   "ui.kindling.wake_tag_none": "None banked",
   "ui.squads.action.send_recovery": "Recover the Kindling",
-  "ui.squads.action.send_pickup": "Pick up the pods"
+  "ui.squads.action.send_pickup": "Pick up the pods",
+  "battle.after.box_out": "The black box is out.",
+  "battle.after.box_left": "The black box was left in the cockpit.",
+  "battle.after.survivors": "Survivors out: {out} of {of}",
+  "battle.after.wreck_load": "The wreck's load: {load}"
 }

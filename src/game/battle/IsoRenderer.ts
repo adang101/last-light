@@ -25,6 +25,7 @@ import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
 import { alongOf, variantFor } from '../art3d/shared';
+import { crashSiteSprite, type CrashSiteSprite } from '../pixel/boardThemes';
 import { FONT_DISPLAY, PALETTE } from '../ui/theme';
 import {
   boardBounds,
@@ -94,6 +95,13 @@ export const EMPTY_OVERLAY: OverlayModel = {
   coverTiles: [],
 };
 
+/** A crash site's objective sprite on the board (the cockpit, the survivors' camp, a survivor), at a grid position. */
+export interface SiteSprite {
+  id: string;
+  sprite: CrashSiteSprite;
+  pos: Pos;
+}
+
 /** A point of interest drawn on the board (the scene decides which are known and in what state). */
 export interface PoiMarker {
   id: string;
@@ -152,6 +160,8 @@ export class IsoRenderer {
   private readonly poiLow: Phaser.GameObjects.Graphics;
   private readonly poiTop: Phaser.GameObjects.Graphics;
   private poiMarkers: PoiMarker[] = [];
+  private site: SiteSprite[] = [];
+  private siteImgs = new Map<string, { img: Phaser.GameObjects.Image; frame: string }>();
   private blocks: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
   /** Walk-in building footprints (art only). Set before `build`. */
   buildings: readonly BuildingDef[] = [];
@@ -189,6 +199,62 @@ export class IsoRenderer {
     this.poiLow = scene.add.graphics().setDepth(DEPTH_OVERLAY_LOW + 1);
     this.poiTop = scene.add.graphics().setDepth(DEPTH_OVERLAY - 1);
     this.world.add([this.overlayLow, this.poiLow, this.poiTop, this.overlay, this.pulse]);
+  }
+
+  /** The crash site's sprites (the screens draw them on the parcel's sockets); the pixel board only. */
+  setSite(sprites: SiteSprite[]): void {
+    this.site = sprites;
+  }
+
+  private drawSite(): void {
+    const provider = getArt();
+    const live = new Set<string>();
+    if (provider.prop && provider.propKey) {
+      for (const sp of this.site) {
+        const x = Math.floor(sp.pos.x);
+        const y = Math.floor(sp.pos.y);
+        const frame = crashSiteSprite(sp.sprite, this.rotation);
+        const tkey = provider.propKey(frame);
+        if (!this.scene.textures.exists(tkey)) {
+          const art = provider.prop(frame);
+          if (!art) continue;
+          this.putTexture(tkey, art.canvas);
+          IsoRenderer.blockMeta.set(tkey, {
+            ox: art.ox,
+            oy: art.oy,
+            w: art.canvas.width,
+            h: art.canvas.height,
+            s: art.scale,
+          });
+        }
+        const m = IsoRenderer.blockMeta.get(tkey);
+        if (!m) continue;
+        live.add(sp.id);
+        let got = this.siteImgs.get(sp.id);
+        if (!got) {
+          const img = this.scene.add.image(0, 0, tkey);
+          this.world.add(img);
+          got = { img, frame };
+          this.siteImgs.set(sp.id, got);
+        }
+        if (got.frame !== frame || got.img.texture.key !== tkey) {
+          got.img.setTexture(tkey);
+          got.frame = frame;
+        }
+        const p = gridToScreen(sp.pos.x + 0.5, sp.pos.y + 0.5, 0, this.rotation, this.dims);
+        got.img
+          .setPosition(p.x, p.y)
+          .setOrigin((m.ox * m.s) / m.w, (m.oy * m.s) / m.h)
+          .setScale(1 / m.s)
+          .setDepth(depthOf(sp.pos.x + 0.5, sp.pos.y + 0.5, this.rotation, this.dims) + 0.1)
+          .setVisible(this.isExp(x, y));
+      }
+    }
+    for (const [id, got] of this.siteImgs) {
+      if (live.has(id)) continue;
+      got.img.destroy();
+      this.siteImgs.delete(id);
+    }
   }
 
   /** Markers for the points of interest the squad knows about; redrawn every frame (they pulse). */
@@ -1211,6 +1277,7 @@ export class IsoRenderer {
         .lineStyle(3, pt.color, 0.4 + 0.6 * k)
         .strokeEllipse(c.x, c.y, 40 + k * 8, 20 + k * 4);
     }
+    this.drawSite();
     this.drawPois(timeMs);
     this.declutter();
     this.world.sort('depth');

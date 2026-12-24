@@ -187,6 +187,8 @@ export interface MissionResult {
   kills: Record<string, number>;
   injured: string[];
   dead: string[];
+  /** A hand-played Kindling recovery: the wreck's survivors who reached the evac zone (0 to 4). Absent: the crew all come home. */
+  survivors?: number;
 }
 
 export interface Mission {

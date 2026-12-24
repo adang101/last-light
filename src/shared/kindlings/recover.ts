@@ -35,7 +35,7 @@ import type {
 import { hexDistance, hexKey, parseHexKey, range } from '../eden/hex';
 import { recordFallen } from '../vault/fallen';
 import { PICKUP_REACH } from '../../data/kindlings/balance';
-import { kindlingAtHex, kindlingById, locateRevealed } from './states';
+import { kindlingAtHex, kindlingById, locateRevealed, mapSurvivors } from './states';
 
 type Loot = Partial<Record<StockId, number>>;
 
@@ -157,6 +157,11 @@ export interface Homecoming {
   outcome: MissionOutcome;
   /** A Medic was in the squad (or the recovery is the story's): survivors come home healthy whatever the wait. */
   medic: boolean;
+  /**
+   * A hand-played recovery's count of the wreck's map survivors who reached the evac zone. The crew come home in that
+   * share (of `mapSurvivors`); those left standing on the map stay with the wreck. Absent: every survivor comes home.
+   */
+  out?: number;
 }
 
 /**
@@ -183,9 +188,11 @@ export function bringHome(
   const freed = k.fate === 'taken' && siteCleared(s, k);
   if (k.fate === 'survived' || freed) {
     k.status = 'recovered';
-    k.home = k.survivors;
+    const onMap = mapSurvivors(k);
+    const share = how.out === undefined || onMap === 0 ? 1 : Math.min(how.out, onMap) / onMap;
+    k.home = Math.round(k.survivors * share);
     k.wounded = freed || wounded;
-    survivors = k.survivors;
+    survivors = k.home;
     s.kindlings.asleep += survivors;
     const hurt = freed ? FREED_WOUNDED_MINUTES : wounded ? WOUNDED_MINUTES : 0;
     ids.push(...officersAboard(s, k, hurt, now));
@@ -225,6 +232,7 @@ export function applyRecovery(
   outcome: MissionOutcome,
   now: number,
   events: ColonyEvent[],
+  out?: number,
 ): void {
   if (outcome === 'failure' || m.kindlingId === undefined) return;
   const k = kindlingById(s, m.kindlingId);
@@ -232,7 +240,7 @@ export function applyRecovery(
   const medic = m.soldierIds.some(
     (id) => s.colonists.find((c) => c.id === id)?.soldier?.classId === 'medic',
   );
-  bringHome(s, k, { outcome, medic }, now, events);
+  bringHome(s, k, { outcome, medic, ...(out !== undefined ? { out } : {}) }, now, events);
 }
 
 /** Chapter 2's story recovery of K-03 (Hale's crew): the same homecoming, healthy, whatever the wreck's state. */

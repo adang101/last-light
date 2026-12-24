@@ -85,6 +85,7 @@ import {
   standHeight,
   type OverlayModel,
   type PoiMarker,
+  type SiteSprite,
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
@@ -174,6 +175,8 @@ export class BattleScene extends Phaser.Scene {
   /** Mission battles: the intel marks, the first state (kills are counted by replaying from it) and the report. */
   private mission: MissionBattleStart | null = null;
   private range: RangeBattleStart | null = null;
+  /** Where the survivors' camp stands (where the first waited at the start): a Kindling recovery. */
+  private camp: Pos | null = null;
   private night: NightFx | null = null;
   private marks: IntelMarks | null = null;
   private initial: BattleState | null = null;
@@ -248,6 +251,7 @@ export class BattleScene extends Phaser.Scene {
       this.marks = intelMarksOf(mission.context.spec, this.initial);
     }
     if (this.range) this.initial = buildRangeBattle(this.range);
+    this.camp = (this.initial ?? saved)?.survivors?.[0]?.pos ?? null;
     this.state = saved ?? this.initial ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
@@ -1547,6 +1551,7 @@ export class BattleScene extends Phaser.Scene {
       bar: sel && !this.busy ? abilityBarModel(state, sel.id, this.activeAbility) : [],
     };
     this.iso.setPois(this.poiMarkers());
+    this.iso.setSite(this.siteSprites());
     this.hud.update(model);
     this.updateMinimap();
   }
@@ -1581,6 +1586,25 @@ export class BattleScene extends Phaser.Scene {
     if (phase === 'interact')
       return t(short ? `${mission.objectiveKey}_short` : mission.objectiveKey) + intel;
     return t(short ? 'battle.objective_extract_short' : 'battle.objective_extract') + intel;
+  }
+
+  /** The crash site's objective sprites (M4j): the cockpit on its socket, the survivors' camp, each survivor waiting or following. */
+  private siteSprites(): SiteSprite[] {
+    const state = this.state;
+    if (state.mission?.type !== 'kindling_recovery') return [];
+    const out: SiteSprite[] = [];
+    const wreck = state.pois?.find((p) => p.tag === 'wreck');
+    if (wreck) out.push({ id: 'cockpit', sprite: 'cockpit', pos: wreck.pos });
+    if (this.camp) out.push({ id: 'camp', sprite: 'camp', pos: this.camp });
+    for (const sv of state.survivors ?? []) {
+      if (sv.status === 'out') continue;
+      out.push({
+        id: sv.id,
+        sprite: sv.status === 'waiting' ? 'survivor_wave' : 'survivor',
+        pos: sv.pos,
+      });
+    }
+    return out;
   }
 
   /** Board markers for the POIs the squad has seen (the landing zone is explored from the start). */

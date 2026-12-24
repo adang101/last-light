@@ -41,6 +41,7 @@ import { generateMapReport } from '../../shared/mapgen/generate';
 import { missionStage } from '../../shared/mapgen/mission';
 import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
+import { kindlingById } from '../../shared/kindlings';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';
 import { defenseMinMinutes } from '../../shared/aegis';
@@ -511,6 +512,11 @@ export interface Debrief {
    * not apply (the figures shown are what it would have been).
    */
   expired: boolean;
+  /**
+   * A Kindling recovery (M4j): the survivors who reached the evac zone of those the wreck had on the map, whether the
+   * black box came out, and the load the wreck's beacon reported (known once Located). Absent on every other battle.
+   */
+  kindling?: { out: number; of: number; box: boolean; load: string | null };
 }
 
 /**
@@ -572,6 +578,16 @@ export function debriefOf(
     hex: m.hex,
     kind: m.kind,
     expired,
+    ...(m.kind === 'recovery'
+      ? {
+          kindling: {
+            out: result.survivors ?? 0,
+            of: spec.survivors ?? 0,
+            box: state.objectiveDone === true,
+            load: (m.kindlingId ? kindlingById(colony, m.kindlingId)?.load : null) ?? null,
+          },
+        }
+      : {}),
   };
 }
 

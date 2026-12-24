@@ -19,6 +19,7 @@ import { prepareMission, type MissionHost } from './missionHandoff';
 import type { MissionBattleStart } from './BattleScene';
 import { LIVE_FIRE_CLASSES } from '../../shared/campaign';
 import { rangeTheme } from '../pixel/boardThemes';
+import { crashTheme } from './crashSite';
 import { rangeMap, type RangeBattleStart } from './rangeBattle';
 
 export type StartResult =
@@ -68,6 +69,7 @@ export async function startMissionBattle(
     scene,
     map,
     squadClasses: spec.squad.map((s) => s.classId),
+    ...crashTheme(map),
     onProgress: (f) => label.setText(t('ui.battle.preparing_pct', { pct: Math.round(f * 100) })),
   });
 

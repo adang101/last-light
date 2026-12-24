@@ -341,6 +341,7 @@ function cleanResult(r: BattleResult): BattleResult {
       dead: e.dead,
       kills: e.kills,
     })),
+    ...(r.survivors !== undefined ? { survivors: r.survivors } : {}),
   };
 }
 

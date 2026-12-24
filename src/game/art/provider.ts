@@ -95,6 +95,10 @@ export interface ArtProvider {
   ): HTMLCanvasElement;
   /** Art tag of a tile's cover sprite when it is part of a walk-in building ('' otherwise). 3D art only. */
   blockTag?(type: TileType, x: number, y: number): string;
+  /** A free-standing sprite by its frame name (the Kindling crash site's objective sprites). Pixel art only. */
+  prop?(frame: string): BlockArt | null;
+  /** Texture key of a `prop` sprite (sprites that share a key share a texture). */
+  propKey?(frame: string): string;
   /** Roof layer sprite of a walk-in building tile (null outside buildings). Not in the 2D art. */
   roof?(x: number, y: number, rot: Rotation): BlockArt | null;
 }
