@@ -219,6 +219,8 @@ export function bringHome(
   } else {
     k.status = 'taken';
   }
+  // Go quiet is an order for a wreck that is still out there: once it leaves `located` there is nothing left to silence.
+  if (k.status !== 'located') delete k.quiet;
   if (k.story === 'hale') {
     const hale = joinHale(s, now, events);
     if (hale !== null) ids.push(hale);
@@ -311,6 +313,7 @@ export function freeTakenAt(
   for (const k of s.kindlings.wing) {
     if (k.status !== 'taken' || k.site === null || k.site !== hex) continue;
     k.status = 'recovered';
+    delete k.quiet;
     k.doneAt = now;
     k.home = k.survivors;
     s.kindlings.asleep += k.survivors;

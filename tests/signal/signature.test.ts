@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { CORE_DAMPENING } from '../../src/data/signal/balance';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
+import type { ColonyState } from '../../src/shared/colony/types';
+import { bringHome, kindlingLog } from '../../src/shared/kindlings';
+import { signalSheetButtons } from '../../src/game/signal/signalText';
 import { signatureBreakdown, signatureOf } from '../../src/shared/signal/signature';
 import { signalMeter, signalOverlay, signalSheet } from '../../src/shared/signal/view';
 import { founded } from '../eden/helpers';
@@ -176,6 +179,23 @@ describe('Eden', () => {
     // a Missing or Heard wreck adds nothing
     back.kindlings.wing[3]!.status = 'heard';
     expect(delta(before, sig(back))).toBe(0);
+  });
+
+  it('clears Go quiet when the wreck is recovered, and offers no Stop quiet button for it afterwards', () => {
+    const { s } = loud();
+    locate(s, 4, '-2,2');
+    const quiet = must(s, { type: 'goQuiet', kindlingId: 'K-04', on: true });
+    const row = (st: ColonyState) => kindlingLog(st).rows.find((r) => r.id === 'K-04')!;
+    const buttons = (st: ColonyState) =>
+      signalSheetButtons(st).filter((b) => b.id === 'quiet:K-04');
+    expect(buttons(quiet)).toHaveLength(1);
+    expect(buttons(quiet)[0]!.labelKey).toBe('ui.signal.action.stop_quiet');
+    const k = quiet.kindlings.wing[3]!;
+    bringHome(quiet, k, { outcome: 'success', medic: true }, quiet.minute + 100, []);
+    expect(k.status).not.toBe('located');
+    expect(k.quiet).toBeUndefined();
+    expect(row(quiet).quiet).toBe(false);
+    expect(buttons(quiet)).toEqual([]);
   });
 
   it('refuses Go quiet for a wreck that is not Located, and in Act I', () => {

@@ -272,7 +272,8 @@ export function signalSheetButtons(state: ColonyState): SignalButton[] {
     });
   }
   for (const k of kindlingLog(state).rows) {
-    if (k.canGoQuiet !== true && k.quiet !== true) continue;
+    // Both orders are for a wreck that is still Located: going quiet, and the way back from it.
+    if (k.canGoQuiet !== true) continue;
     out.push({
       id: `quiet:${k.id}`,
       labelKey: k.quiet ? 'ui.signal.action.stop_quiet' : 'ui.signal.action.go_quiet',
