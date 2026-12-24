@@ -3,7 +3,6 @@
  * are offered when the hex could ever take them and enabled only when the shared rules would accept them now
  * (`canPerform`); a disabled one carries the rule's own error as its reason.
  */
-import { FOUND_COST_ALLOYS, MAX_SETTLEMENTS } from '../../data/eden/balance';
 import { IMPROVEMENT_IDS, getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
 import { t } from '../../i18n';
@@ -23,6 +22,8 @@ import {
   isCentre,
   isEdgeOf,
   ownerOf,
+  foundCost,
+  settlementCap,
 } from '../../shared/eden/rules';
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
@@ -337,7 +338,7 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
       actions.push({
         id: 'found',
         labelKey: 'ui.eden.action.found',
-        vars: { cost: FOUND_COST_ALLOYS },
+        vars: { cost: foundCost(state) },
         ...availability(state, foundAction, minute),
         command: { kind: 'dispatch', action: foundAction },
       });
@@ -370,11 +371,11 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
       command: { kind: 'select', hex: ownerKey },
     });
   }
-  if (!centre && eden.settlements.length < MAX_SETTLEMENTS) {
+  if (!centre && eden.settlements.length < settlementCap(state)) {
     actions.push({
       id: 'found',
       labelKey: 'ui.eden.action.found',
-      vars: { cost: FOUND_COST_ALLOYS },
+      vars: { cost: foundCost(state) },
       ...availability(state, foundAction, minute),
       command: { kind: 'dispatch', action: foundAction },
     });

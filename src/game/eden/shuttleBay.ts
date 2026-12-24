@@ -19,7 +19,7 @@ import { upgradeNode, upgradeUnlocked } from '../../shared/research/upgrades';
 import { spanText } from '../squads/squadText';
 import { hullAction, hullRows } from '../soldiers/armoryModel';
 import { edenKeys } from './art';
-import { orderOptions } from './shuttleStrip';
+import { hullsOf, oddsLines, orderOptions } from './shuttleStrip';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -46,18 +46,21 @@ function rebuildShortfall(state: ColonyState): { reasonKey?: string; reasonVars?
 
 export function shuttleBayModel(state: ColonyState, minute: number): SheetModel {
   const shuttle = state.eden.shuttle;
-  const rows: Row[] = [
-    { kind: 'title', text: t('ui.eden.bay.title') },
-    {
+  const hulls = hullsOf(state);
+  const lost = hulls.some((h) => h.destroyed);
+  const rows: Row[] = [{ kind: 'title', text: t('ui.eden.bay.title') }];
+  for (const hull of hulls) {
+    const text = hull.destroyed
+      ? t(hulls.every((h) => h.destroyed) ? 'ui.eden.bay.state_down' : 'ui.eden.bay.state_lost')
+      : hull.readyAt > minute
+        ? t('ui.eden.bay.state_repair', { span: spanText(hull.readyAt - minute) })
+        : t('ui.eden.bay.state_ready');
+    rows.push({
       kind: 'sub',
-      text: shuttle.destroyed
-        ? t('ui.eden.bay.state_down')
-        : shuttle.readyAt > minute
-          ? t('ui.eden.bay.state_repair', { span: spanText(shuttle.readyAt - minute) })
-          : t('ui.eden.bay.state_ready'),
-    },
-  ];
-  if (shuttle.destroyed) {
+      text: hulls.length > 1 ? t('ui.eden.shuttle.numbered', { no: hull.no, status: text }) : text,
+    });
+  }
+  if (lost) {
     rows.push({
       kind: 'warn',
       text: t('ui.eden.bay.rebuild', {
@@ -66,8 +69,6 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
         have: Math.floor(state.resources.alloys),
       }),
     });
-  }
-  if (shuttle.destroyed) {
     rows.push({
       kind: 'dim',
       text: t('ui.eden.bay.salvage', {
@@ -78,7 +79,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
     });
   }
   const actions: SheetAction[] = [];
-  if (shuttle.destroyed) {
+  if (lost) {
     const action = { type: 'rebuildShuttle' as const };
     actions.push({
       id: 'rebuild',
@@ -111,6 +112,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
   }
   const carries = shuttle.up.length + shuttle.down.length > 0;
   rows.push({ kind: 'head', text: t('ui.eden.bay.orders') });
+  for (const line of oddsLines(state, carries)) rows.push({ kind: 'dim', text: line });
   for (const o of orderOptions(state, shuttle.nextRun, carries)) {
     rows.push({ kind: 'kv', text: o.name, value: o.selected ? t('ui.eden.bay.chosen') : o.detail });
     if (o.selected || !o.enabled) continue;

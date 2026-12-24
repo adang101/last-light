@@ -9,7 +9,9 @@ import { RESOURCE_IDS } from '../../shared/colony';
 import { isOnline } from '../../shared/aegis';
 import type { ColonyEvent, ColonyState, ResourceId, RunOrder } from '../../shared/colony';
 import { interceptionOdds, planShuttleRun } from '../../shared/eden/shuttle';
-import type { InterceptionOdds } from '../../shared/eden/shuttle';
+import type { InterceptionOdds, ShuttleNo } from '../../shared/eden/shuttle';
+import { nextRunOf, nextRunOfSecond } from '../../shared/eden/generate';
+import { shuttlePeriod } from '../../shared/kindlings/pilots';
 import { resourceName } from '../colony/colonyText';
 import { edenKeys } from './art';
 import { coveringFireView } from '../../shared/vault/view';
@@ -87,7 +89,7 @@ export interface StripModel {
   last: string | null;
   /** The shuttle's own state: repairs under way, or shot down and waiting for a rebuild. Null when it is well. */
   status: string | null;
-  /** The shuttle is shot down: the Bay button asks for the rebuild. */
+  /** A shuttle is shot down: the Bay button asks for the rebuild. */
   grounded: boolean;
   /** "Interception chance 20%. Alert 10%, passengers +5." */
   odds: string;
@@ -127,13 +129,75 @@ export function oddsParts(o: InterceptionOdds): string {
   return out.join(', ');
 }
 
+/** One hull (the first, and the second once bought) with the minute it next leaves. */
+export interface Hull {
+  no: ShuttleNo;
+  destroyed: boolean;
+  readyAt: number;
+  flyAt: number | null;
+  nextRun: number;
+}
+
+export function hullsOf(state: ColonyState): Hull[] {
+  const { shuttle } = state.eden;
+  const out: Hull[] = [
+    { ...shuttle, no: 1, nextRun: nextRunOf(shuttle, state.minute, shuttlePeriod(state)) },
+  ];
+  if (shuttle.second) {
+    out.push({
+      ...shuttle.second,
+      no: 2,
+      nextRun: nextRunOfSecond(shuttle.second, state.minute),
+    });
+  }
+  return out;
+}
+
+/** The hull that flies the next run: the working one due first (the first when none is working). */
+export function nextHull(state: ColonyState): ShuttleNo {
+  const flying = hullsOf(state).filter((h) => !h.destroyed);
+  return flying.sort((a, b) => a.nextRun - b.nextRun)[0]?.no ?? 1;
+}
+
+/** "Interception chance 20% (...)": one line for each working shuttle's own next run. */
+export function oddsLines(state: ColonyState, carries: boolean): string[] {
+  const all = hullsOf(state);
+  const flying = all.filter((h) => !h.destroyed);
+  return (flying.length > 0 ? flying : all.slice(0, 1)).map((h) => {
+    const odds = interceptionOdds(state, h.nextRun, carries, undefined, h.no);
+    const vars = { no: h.no, chance: odds.chance, parts: oddsParts(odds) };
+    return t(all.length > 1 ? 'ui.eden.shuttle.odds_run' : 'ui.eden.shuttle.odds', vars);
+  });
+}
+
+/** What ails a hull: shot down, under repair, or held back; null when it is well. */
+function hullStatus(state: ColonyState, hull: Hull, minute: number, lone: boolean): string | null {
+  if (hull.destroyed) {
+    return t(lone ? 'ui.eden.shuttle.grounded' : 'ui.eden.shuttle.lost', {
+      no: hull.no,
+      alloys: REBUILD_ALLOYS,
+      span: spanText(REBUILD_MINUTES),
+      have: Math.floor(state.resources.alloys),
+    });
+  }
+  const held =
+    hull.readyAt > minute
+      ? t('ui.eden.shuttle.repair', { span: spanText(hull.readyAt - minute) })
+      : hull.flyAt !== null && hull.flyAt > minute
+        ? t('ui.eden.shuttle.late', { span: spanText(hull.flyAt - minute) })
+        : null;
+  if (held === null || !state.eden.shuttle.second) return held;
+  return t('ui.eden.shuttle.numbered', { no: hull.no, status: held });
+}
+
 /** The three run orders for the run that will fly next, each with the chance it would give. */
 export function orderOptions(state: ColonyState, minute: number, carries: boolean): OrderOption[] {
+  const which = nextHull(state);
   const chosen = state.eden.shuttle.order;
   const options = (['standard', 'burn', 'chaff'] as const).map((id): OrderOption => {
     const def = RUN_ORDERS[id];
-    const chance = interceptionOdds(state, minute, carries, id).chance;
-    const standard = interceptionOdds(state, minute, carries, 'standard').chance;
+    const chance = interceptionOdds(state, minute, carries, id, which).chance;
+    const standard = interceptionOdds(state, minute, carries, 'standard', which).chance;
     // At the lowest Alert the 2% floor eats the whole reduction: such an order buys nothing, so it is not offered.
     const noGain = id !== 'standard' && chance >= standard;
     return {
@@ -149,14 +213,19 @@ export function orderOptions(state: ColonyState, minute: number, carries: boolea
       icon: edenKeys.runOrder(id),
     };
   });
-  return [...options, ...coveringOption(state, minute, carries)];
+  return [...options, ...coveringOption(state, minute, carries, which)];
 }
 
 /** Covering fire (M4c): offered once a Point Defense room is built; it is chosen like any order but needs a staffed room. */
-function coveringOption(state: ColonyState, minute: number, carries: boolean): OrderOption[] {
+function coveringOption(
+  state: ColonyState,
+  minute: number,
+  carries: boolean,
+  which: ShuttleNo,
+): OrderOption[] {
   if (!state.rooms.some((r) => r.type === 'point_defense' && !r.construction)) return [];
   const view = coveringFireView(state);
-  const chance = interceptionOdds(state, minute, carries, 'covering').chance;
+  const chance = interceptionOdds(state, minute, carries, 'covering', which).chance;
   const chosen = state.eden.shuttle.order === 'covering';
   const note =
     view.cooldownUntil !== null
@@ -183,22 +252,15 @@ export function stripModel(state: ColonyState, nowMs: number, last: ShuttleRun |
   const shuttle = state.eden.shuttle;
   const minute = Math.floor(nowMs / MS_PER_MINUTE);
   const carries = shuttle.up.length + shuttle.down.length > 0;
-  const odds = interceptionOdds(state, shuttle.nextRun, carries);
-  let status: string | null = null;
-  if (shuttle.destroyed) {
-    status = t('ui.eden.shuttle.grounded', {
-      alloys: REBUILD_ALLOYS,
-      span: spanText(REBUILD_MINUTES),
-      have: Math.floor(state.resources.alloys),
-    });
-  } else if (shuttle.readyAt > minute) {
-    status = t('ui.eden.shuttle.repair', { span: spanText(shuttle.readyAt - minute) });
-  } else if (shuttle.flyAt !== null && shuttle.flyAt > minute) {
-    status = t('ui.eden.shuttle.late', { span: spanText(shuttle.flyAt - minute) });
-  }
+  const hulls = hullsOf(state);
+  const lost = hulls.filter((h) => h.destroyed).length;
+  const allDown = lost === hulls.length;
+  const ails = hulls.flatMap((h) => hullStatus(state, h, minute, allDown) ?? []);
+  // With every hull down, one line says so (the rebuild brings them back one at a time).
+  const status = (allDown ? ails.slice(0, 1) : ails).join('\n') || null;
   const short =
     shuttle.order !== 'standard' && state.resources.alloys < RUN_ORDERS[shuttle.order].cost;
-  const countdown = shuttle.destroyed
+  const countdown = allDown
     ? t('ui.eden.shuttle.down')
     : seconds > 0
       ? t('ui.eden.shuttle.next', { time: countdownText(seconds) })
@@ -209,13 +271,13 @@ export function stripModel(state: ColonyState, nowMs: number, last: ShuttleRun |
   });
   return {
     countdown,
-    line: shuttle.destroyed
+    line: allDown
       ? t('ui.eden.shuttle.line_down', { countdown })
       : t('ui.eden.shuttle.line', { countdown, manifest }),
-    due: seconds === 0 && !shuttle.destroyed,
+    due: seconds === 0 && !allDown,
     status,
-    grounded: shuttle.destroyed,
-    odds: t('ui.eden.shuttle.odds', { chance: odds.chance, parts: oddsParts(odds) }),
+    grounded: lost > 0,
+    odds: oddsLines(state, carries).join('\n'),
     orderShort: short
       ? t('ui.eden.shuttle.order_short', { order: t(`ui.eden.order.${shuttle.order}`) })
       : shuttle.order !== 'standard' && !isOnline(state.aegis, shuttle.nextRun)
