@@ -260,9 +260,17 @@ export class StrikeUi {
             ...(a.danger !== undefined ? { danger: a.danger } : {}),
             width: bw,
           })
+          .setMinHeight(40)
           .setEnabled(a.enabled)
-          .setPosition(x + PAD + bw / 2 + k * (bw + BTN_GAP), cy + h + b.height / 2)
           .setVisible(true);
+      });
+      // one height for the row (a label that wraps makes its button taller than the others)
+      const rowH = Math.max(40, ...line.actions.map((_, k) => card.buttons[k]!.height));
+      line.actions.forEach((_, k) => {
+        card.buttons[k]!.setMinHeight(rowH).setPosition(
+          x + PAD + bw / 2 + k * (bw + BTN_GAP),
+          cy + h + rowH / 2,
+        );
       });
       for (let k = n; k < card.buttons.length; k++) card.buttons[k]!.setVisible(false);
       const bh = card.buttons[0]?.height ?? 44;

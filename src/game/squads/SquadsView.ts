@@ -526,6 +526,12 @@ export class SquadsView {
         .setText(text.tag)
         .setPosition(x + w - 12, ry + 10)
         .setVisible(true);
+      // a long tag (the Cinder badge) must not run into a long name: the name shrinks, then gives way
+      const room = x + w - 12 - s.tag.width - 8 - s.name.x;
+      s.name.setFontSize(20);
+      if (s.name.width > room) s.name.setFontSize(15);
+      if (s.name.width > room) s.name.setCrop(0, 0, Math.max(20, room) * DPR, 40);
+      else s.name.setCrop();
       s.detail
         .setText(text.detail)
         .setWordWrapWidth(w - 24 - ix)

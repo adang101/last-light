@@ -2961,7 +2961,7 @@
   "ui.ground.drop.adds": "Strength added",
   "ui.ground.action.drop": "Drop",
   "ui.ground.action.drop_here": "Drop Cinders here",
-  "ui.ground.action.drop_strip": "Drop Cinders",
+  "ui.ground.action.drop_strip": "Drop",
   "ui.ground.action.team": "Drop team: {count}",
   "ui.ground.action.drop_kind": "Mission: {kind}",
   "ui.ground.reason.few_cinders": "A drop mission needs four ready Cinders.",
