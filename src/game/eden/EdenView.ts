@@ -43,7 +43,7 @@ import { ShuttleStrip } from './EdenHud';
 import { shuttleBayModel } from './shuttleBay';
 import { stationCandidates } from '../aegis/garrisonText';
 import { strikeLanes, strikeMarkers } from '../aegis/strikeMarkers';
-import { kindlingMarks, modelKey, planMap, settlementTier } from './mapPlan';
+import { kindlingMarks, modelKey, planMap, restorableHexes, settlementTier } from './mapPlan';
 import { salvageSites } from './salvageSites';
 import type { CrewPips, HexPlan } from './mapPlan';
 import {
@@ -128,6 +128,8 @@ const RECON_MS = 300;
 /** Crew pips sit on the hex top, below its model (hex-local px). */
 const PIP_Y = 22;
 const SHUTTLE_OFFSET = { x: 40, y: 18 };
+/** The second shuttle (M4f) hovers on the other side of the landing base. */
+const SECOND_OFFSET = { x: -42, y: 14 };
 
 /** What the war table needs from the scene that hosts it. */
 export interface EdenHost {
@@ -191,6 +193,8 @@ export class EdenView {
   private readonly selectRing: Phaser.GameObjects.Image;
   private readonly hoverRing: Phaser.GameObjects.Image;
   private readonly shuttle: Phaser.GameObjects.Image;
+  /** The second shuttle (M4f), once bought. */
+  private readonly second: Phaser.GameObjects.Image;
   /** Covering fire over the shuttle (M4c): tracers and flak while the next run will fly with it. */
   private readonly covering: Phaser.GameObjects.Image;
   private readonly beaconLayer: Phaser.GameObjects.Container;
@@ -246,6 +250,7 @@ export class EdenView {
     this.selectRing = this.makeImage(edenKeys.select).setVisible(false);
     this.hoverRing = this.makeImage(edenKeys.hover).setVisible(false);
     this.shuttle = this.makeImage(edenKeys.shuttle);
+    this.second = this.makeImage(edenKeys.shuttleSecond).setVisible(false);
     this.covering = this.makeImage(edenKeys.covering(0)).setVisible(false);
     this.beaconLayer = scene.add.container(0, 0);
     this.squadLayer = scene.add.container(0, 0);
@@ -254,6 +259,7 @@ export class EdenView {
       this.hoverRing,
       this.selectRing,
       this.shuttle,
+      this.second,
       this.covering,
       this.beaconLayer,
       this.squadLayer,
@@ -379,6 +385,7 @@ export class EdenView {
       targets: overlays.targets,
       lanes: strikeLanes(s),
       story: storySiteModels(s),
+      restorable: restorableHexes(s),
       kindlings: kindlingMarks(s),
       salvage: salvageSites(
         eden.hexes,
@@ -444,6 +451,11 @@ export class EdenView {
       this.snap(at.x + SHUTTLE_OFFSET.x),
       this.snap(at.y + SHUTTLE_OFFSET.y),
     );
+    // the second shuttle (M4f): there once bought, gone while it waits to be rebuilt
+    const second = eden.shuttle.second;
+    this.second
+      .setVisible(second !== undefined && !second.destroyed)
+      .setPosition(this.snap(at.x + SECOND_OFFSET.x), this.snap(at.y + SECOND_OFFSET.y));
   }
 
   // --- show and hide -------------------------------------------------------------------------------------
@@ -1527,11 +1539,14 @@ export class EdenView {
     this.select(h ? hexKey(h.q, h.r) : null);
   }
 
-  /** Is a screen point on the shuttle's shadow beside the landing base? */
+  /** Is a screen point on a shuttle's shadow beside the landing base? */
   private shuttleHit(sx: number, sy: number): boolean {
-    const p = tableToScreen(this.view, this.viewport, this.shuttle.x, this.shuttle.y);
     const r = Math.max(22, 26 * this.view.zoom);
-    return Math.hypot(sx - p.x, sy - p.y) <= r;
+    return [this.shuttle, this.second].some((craft) => {
+      if (!craft.visible) return false;
+      const p = tableToScreen(this.view, this.viewport, craft.x, craft.y);
+      return Math.hypot(sx - p.x, sy - p.y) <= r;
+    });
   }
 
   // --- per frame ----------------------------------------------------------------------------------------
@@ -1670,6 +1685,8 @@ export class EdenView {
       this.snap(at.x + SHUTTLE_OFFSET.x),
       this.snap(at.y + SHUTTLE_OFFSET.y + bob),
     );
+    // out of step with the first
+    this.second.y = this.snap(at.y + SECOND_OFFSET.y - bob);
   }
 
   /** Covering fire frames over the shuttle while the next run will fly it (chosen, and a staffed Point Defense is ready). */

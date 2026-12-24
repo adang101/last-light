@@ -15,8 +15,11 @@ export const isGroundPiece = (key: string): boolean =>
   key.startsWith('eden.ground.') || key === 'eden.feature.pylon';
 
 /** Paint a ground war piece; false for any other key. */
-export function paintGroundPiece(g: Ctx, s: number, key: string): boolean {
-  if (!isGroundPiece(key)) return false;
+export const paintGroundPiece = (g: Ctx, s: number, key: string): boolean =>
+  isGroundPiece(key) && paintPixelPiece(g, s, key);
+
+/** Paint any contract key's pixel art, scaled up by whole art px; false when there is none. */
+export function paintPixelPiece(g: Ctx, s: number, key: string): boolean {
   const b = pieceArt(key);
   if (!b) return false;
   const k = ART * s;

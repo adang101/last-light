@@ -13,6 +13,7 @@ import type {
   PodMark,
   SettlementTier,
   StorySite,
+  TerrainLook,
 } from '../../eden/art';
 import type { PixelBuffer } from '../buffer';
 import {
@@ -41,6 +42,7 @@ import {
   coveringFire,
   dropshipCraft,
   salvagePickup,
+  secondShuttleCraft,
   shuttleCraft,
   squadMarker,
   storyBeacon,
@@ -55,6 +57,8 @@ import {
   wallSegment,
 } from './models';
 import { fogTile, terrainTile } from './terrain';
+import { lookTile } from './regionTerrain';
+import { broadRiverArm, restorableDecal, restoringDecal, roadLoop, uplinkSilent } from './regions';
 import { kindlingBeaconFix, kindlingWreckMarker } from '../ember/kindling';
 import { field, pulse, quiet, quietEdge, reconCraft, sweep } from './signal';
 import { cinderDrop, foundryRuin, orbitalStrike } from './ground';
@@ -77,11 +81,20 @@ export function pieceArt(key: string): PixelBuffer | null {
       return a && b !== undefined
         ? terrainTile(a as TerrainId, b === 'site' ? 'site' : Number(b))
         : null;
+    case 'look':
+      return a && b !== undefined
+        ? lookTile(a as TerrainLook, b === 'site' ? 'site' : Number(b))
+        : null;
+    case 'restore':
+      return a === 'open' ? restorableDecal() : restoringDecal(Number(b) || 0);
+    case 'uplink':
+      return uplinkSilent();
     case 'fog':
       return fogTile(n);
     case 'river':
-      return riverArm(n);
+      return a === 'broad' ? broadRiverArm(Number(b) || 0) : riverArm(n);
     case 'road':
+      if (a === 'loop') return roadLoop();
       return a === 'hub' ? roadHub() : roadArm(n);
     case 'feature':
       return featureModel(a as FeatureId);
@@ -92,7 +105,7 @@ export function pieceArt(key: string): PixelBuffer | null {
     case 'settlement':
       return settlementModel(n as SettlementTier);
     case 'shuttle':
-      return shuttleCraft();
+      return a === 'second' ? secondShuttleCraft() : shuttleCraft();
     case 'select':
       return selectRing();
     case 'hover':

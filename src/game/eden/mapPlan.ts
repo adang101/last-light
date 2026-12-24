@@ -7,11 +7,24 @@
  * settlement's land ends, round its watch post.
  */
 import type { ColonyState, EdenHex, ImprovementId, MissionKind } from '../../shared/colony/types';
-import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
+import { AEGIS_ZONE_RADIUS, RESTORE_MINUTES } from '../../data/eden/balance';
 import { hasRoad } from '../../shared/eden/roads';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
+import { restoreRefusal } from '../../shared/eden/restore';
 import { aegisZoneKeys } from '../../shared/eden/rules';
-import { AEGIS_INK, HEX_DIRS, edenKeys, hexToScreen, terrainVariant, wallLayers } from './art';
+import { hasNode } from '../../shared/research/effects';
+import {
+  AEGIS_INK,
+  HEX_DIRS,
+  LOOK_VARIANTS,
+  edenKeys,
+  hexToScreen,
+  lookVariant,
+  restoreStage,
+  terrainLook,
+  terrainVariant,
+  wallLayers,
+} from './art';
 import type { IntelOverlay, SettlementTier, StorySite } from './art';
 
 /** Aegis zones surround a Foundry (bible: "Eden: the territory board"); the rules and the table share the radius. */
@@ -62,6 +75,8 @@ export interface MapInput {
   story?: ReadonlyMap<string, StorySite>;
   /** Hex keys that yield Precursor salvage (M4a): the salvage-site decal, drawn with the zone edges. */
   salvage?: ReadonlySet<string>;
+  /** Ash hexes the player may restore now (M4f): the survey-stake decal. */
+  restorable?: ReadonlySet<string>;
   /**
    * The Kindling wing's marks on the board (M4j): a located wreck's marker by hex key (the Kindling's number), and the
    * hexes a heard beacon's fix circles. A fix is drawn even under fog: it says where to look.
@@ -126,6 +141,17 @@ function ownerMap(settlements: readonly MapSettlement[]): Map<string, number> {
 /** Keys of every hex inside an Aegis zone: radius 2 around each Foundry the player has seen. */
 export const aegisZone = (hexes: readonly EdenHex[]): Set<string> => aegisZoneKeys(hexes);
 
+/** The tile a hex stands on: its regional look (M4f) or its terrain's own art, cleared for a model on a `site`. */
+export function tileKey(h: EdenHex, site: boolean): string {
+  const look = terrainLook(h);
+  if (look) {
+    return site
+      ? edenKeys.lookSite(look)
+      : edenKeys.look(look, lookVariant(h.q, h.r, LOOK_VARIANTS[look]));
+  }
+  return site ? edenKeys.site(h.terrain) : edenKeys.terrain(h.terrain, terrainVariant(h.q, h.r));
+}
+
 /** The model that stands on a hex, or null: settlement, construction, feature, then improvement. */
 export function modelKey(
   h: EdenHex,
@@ -175,14 +201,20 @@ export function planMap(input: MapInput): HexPlan[] {
     } else {
       const tier = centres.get(key);
       const building = input.building?.has(key) ?? false;
-      const model = modelKey(h, tier, building);
+      const own = owner(h.q, h.r);
+      // a held Uplink is a captured one: its light is out (M4f)
+      const model =
+        h.feature === 'uplink' && own >= 0 ? edenKeys.uplinkSilent : modelKey(h, tier, building);
       const site =
         model !== null ||
         input.story?.has(key) === true ||
         h.feature !== undefined ||
+        h.restoring !== undefined ||
         (h.river && h.terrain !== 'flats');
-      add(site ? edenKeys.site(h.terrain) : edenKeys.terrain(h.terrain, terrainVariant(h.q, h.r)));
-      const own = owner(h.q, h.r);
+      add(tileKey(h, site));
+      if (h.restoring !== undefined) {
+        add(edenKeys.restoring(restoreStage(h.restoring, RESTORE_MINUTES)));
+      } else if (input.restorable?.has(key)) add(edenKeys.restorable);
       if (own >= 0) add(edenKeys.borderFill);
       const inZone = zone.has(key);
       if (inZone) add(edenKeys.zoneFill);
@@ -194,10 +226,12 @@ export function planMap(input: MapInput): HexPlan[] {
         }
         // a river end with one neighbour runs off the map the other way
         if (arms.length === 1) arms.push((arms[0]! + 3) % 6);
-        for (const d of arms) add(edenKeys.river(d));
+        const arm = h.region === 'silverrun_basin' ? edenKeys.broadRiver : edenKeys.river;
+        for (const d of arms) add(arm(d));
       }
       if (roads.has(key)) {
-        add(edenKeys.roadHub);
+        // a Road past another improvement goes round it, so both read
+        add(model !== null && tier === undefined ? edenKeys.roadLoop : edenKeys.roadHub);
         for (let d = 0; d < HEX_DIRS; d++) {
           const n = HEX_DIRECTIONS[d]!;
           const nk = hexKey(h.q + n.q, h.r + n.r);
@@ -269,6 +303,22 @@ export function planMap(input: MapInput): HexPlan[] {
     plans.push(plan);
   }
   return plans.sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+/**
+ * The ash hexes the player may restore now (M4f): every rule but the price, so a hex does not lose its stakes while the
+ * colony saves up. Empty until the Ash Restoration node.
+ */
+export function restorableHexes(s: ColonyState): Set<string> {
+  const out = new Set<string>();
+  if (!hasNode(s, 'ash_restoration')) return out;
+  for (const h of s.eden.hexes) {
+    if (h.terrain !== 'ash' || !h.revealed) continue;
+    const key = hexKey(h.q, h.r);
+    const no = restoreRefusal(s, key);
+    if (no === null || no === 'colony.error.cannot_afford') out.add(key);
+  }
+  return out;
 }
 
 /** The wing's marks for the board: located wrecks (with their numbers) and heard beacons' fixes. */

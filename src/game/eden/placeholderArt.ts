@@ -8,6 +8,7 @@
 import { coveringFire } from '../pixel/eden/markers';
 import { paintSignalPiece } from './signalDecals';
 import { paintGroundPiece } from './groundDecals';
+import { LOOK_TERRAIN, paintRegionPiece } from './regionDecals';
 import { PALETTE as PIXEL_PALETTE, TRANSPARENT } from '../pixel/palette';
 import { PALETTE } from '../ui/theme';
 import { hash2, makeCanvas, rgb } from '../art/draw';
@@ -15,6 +16,7 @@ import {
   FRAMES,
   HEX_R,
   SQUASH,
+  TERRAIN_VARIANTS,
   edenTextures,
   type EdenArtSource,
   type EdenFrameName,
@@ -24,6 +26,7 @@ import {
   type IntelOverlay,
   type PodMark,
   type StorySite,
+  type TerrainLook,
 } from './art';
 import {
   paintAegisLaunch,
@@ -597,6 +600,13 @@ export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   const dir = Number(k.split('.').pop());
   if (paintSignalPiece(g, s, k)) return;
   if (paintGroundPiece(g, s, k)) return;
+  if (paintRegionPiece(g, s, k)) return;
+  if (k.startsWith('eden.look.')) {
+    // M4f: a regional look is its terrain here
+    const [, , look, v] = k.split('.');
+    const variant = v === 'site' ? v : Number(v) % TERRAIN_VARIANTS;
+    return drawTerrain(g, s, `eden.terrain.${LOOK_TERRAIN[look as TerrainLook]}.${variant}`);
+  }
   if (k.startsWith('eden.terrain.')) return drawTerrain(g, s, k);
   if (k.startsWith('eden.fog.')) return paintFog(g, s, dir);
   if (k.startsWith('eden.river.')) return paintRiverArm(g, s, dir);

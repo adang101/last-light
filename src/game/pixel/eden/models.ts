@@ -43,6 +43,7 @@ import type { Prim, V3 } from '../rig';
 import { AF, R_TOP, SQ, edgeNormal, fillPoly, hash, planDisc, tn } from './inks';
 import { box, cap, ell, place, renderModel, screenOf, strut, type RenderOpt } from './sculpt';
 import { pylonModel } from './ground';
+import { probeWreck } from './regions';
 
 const M = AF.model;
 
@@ -699,8 +700,8 @@ const FEATURES: Readonly<Record<FeatureId, () => PixelBuffer>> = {
   stronghold,
   // M4e: the Aegis pylon (./ground)
   pylon: pylonModel,
-  // M4f: the probe wreck stands as a ruin until its own art lands.
-  probe: ruin,
+  // M4f: the Pale whisper probe's wreck (./regions)
+  probe: probeWreck,
 };
 
 const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelBuffer>> = {

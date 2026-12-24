@@ -25,6 +25,8 @@ import {
   STORY_SITES,
   KINDLING_PULSE_FRAMES,
   KINDLING_WRECKS,
+  LOOK_VARIANTS,
+  TERRAIN_LOOKS,
   TERRAIN_VARIANTS,
   edenKeys,
   type EdenFrameName,
@@ -53,6 +55,7 @@ import {
 } from '../../eden/missionDecals';
 import { isSignalPiece, paintSignalPiece } from '../../eden/signalDecals';
 import { isGroundPiece, paintGroundPiece } from '../../eden/groundDecals';
+import { LOOK_TERRAIN, isRegionPiece, paintRegionPiece } from '../../eden/regionDecals';
 import {
   paintAegisLaunch,
   paintAlertTier,
@@ -85,7 +88,7 @@ import { paintSalvagePickup, paintSalvageSite } from '../../eden/salvageDecals';
 import { paintKindlingFix, paintKindlingWreck } from '../../eden/kindlingDecals';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
-export const EDEN_ART_VERSION = 7;
+export const EDEN_ART_VERSION = 8;
 
 /** Bake pixels per nominal pixel for a device pixel ratio (kept modest: the map has many tiles). */
 export function edenScale(dpr: number): number {
@@ -170,7 +173,9 @@ export function edenJobs(): EdenJob[] {
       gpu(edenKeys.site(t), `terrain:${t}:site`, 'tile', (f, M, s) => bakeTerrain(f, M, t, -1, s)),
     );
   }
-  for (const id of EDEN_FEATURES as FeatureId[])
+  for (const id of EDEN_FEATURES as FeatureId[]) {
+    // M4f: the probe wreck is the pixel model (with the other region pieces below)
+    if (isRegionPiece(edenKeys.feature(id))) continue;
     jobs.push(
       // M4e: the Aegis pylon has no 3D model: the pixel model, scaled (../../eden/groundDecals)
       isGroundPiece(edenKeys.feature(id))
@@ -181,6 +186,7 @@ export function edenJobs(): EdenJob[] {
             bakeFeature(f, M, id, s),
           ),
     );
+  }
   for (const id of MODEL_IMPROVEMENTS as ImprovementId[])
     jobs.push(
       // M4d: the Dampener Pylon has no 3D model: the pixel model, scaled (./signalDecals)
@@ -258,10 +264,12 @@ export function edenJobs(): EdenJob[] {
     jobs.push(
       flat(edenKeys.runOrder(o), `order:${o}`, 'icon', (g, s) => paintRunOrderIcon(g, s, o)),
     );
-  for (const u of UPGRADE_ICONS)
+  for (const u of UPGRADE_ICONS) {
+    if (isRegionPiece(edenKeys.upgrade(u))) continue;
     jobs.push(
       flat(edenKeys.upgrade(u), `upgrade:${u}`, 'icon', (g, s) => paintUpgradeIcon(g, s, u)),
     );
+  }
   for (const t of ALERT_TIERS)
     jobs.push(flat(edenKeys.alertTier(t), `alert:${t}`, 'icon', (g, s) => paintAlertTier(g, s, t)));
   // Act I story (M3e).
@@ -298,6 +306,30 @@ export function edenJobs(): EdenJob[] {
       jobs.push(
         flat(t.key, `ground:${t.key.slice(12).replace(/\./g, ':')}`, t.frame, (g, s) =>
           paintGroundPiece(g, s, t.key),
+        ),
+      );
+  // The Act II regions (M4f): each look is the 3D terrain it dresses, the rest the pixel pieces, scaled.
+  for (const l of TERRAIN_LOOKS) {
+    const t = LOOK_TERRAIN[l];
+    for (let v = 0; v < LOOK_VARIANTS[l]; v++)
+      jobs.push(
+        gpu(edenKeys.look(l, v), `look:${l}:${v}`, 'tile', (f, M, s) =>
+          bakeTerrain(f, M, t, v % TERRAIN_VARIANTS, s),
+        ),
+      );
+    jobs.push(
+      gpu(edenKeys.lookSite(l), `look:${l}:site`, 'tile', (f, M, s) => bakeTerrain(f, M, t, -1, s)),
+    );
+  }
+  for (let d = 0; d < HEX_DIRS; d++)
+    jobs.push(
+      flat(edenKeys.broadRiver(d), `river:broad:${d}`, 'decal', (g, s) => paintRiverArm(g, s, d)),
+    );
+  for (const t of edenTextures())
+    if (isRegionPiece(t.key))
+      jobs.push(
+        flat(t.key, `region:${t.key.slice(5).replace(/\./g, ':')}`, t.frame, (g, s) =>
+          paintRegionPiece(g, s, t.key),
         ),
       );
   jobs.push(

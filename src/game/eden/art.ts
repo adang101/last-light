@@ -35,7 +35,9 @@
  * Aegis, amber pending or attention, cyan the selection only. The target and route decals are white so the
  * scene tints them (`setTint`), as it does the pulse.
  */
+import { MAP_RADIUS } from '../../data/eden/balance';
 import type {
+  EdenHex,
   FeatureId,
   ImprovementId,
   IntelLevel,
@@ -45,6 +47,7 @@ import type {
   ShuttleUpgradeId,
   TerrainId,
 } from '../../shared/colony/types';
+import { hexDistance } from '../../shared/eden/hex';
 
 // --- projection and layout --------------------------------------------------------------------------------
 /** Plan circumradius of a hex (centre to corner) in nominal px. */
@@ -139,6 +142,23 @@ export const BACKDROP: Frame = { w: 1600, h: 1100, anchor: { x: 800, y: 550 } };
 
 /** Natural looks per terrain (pick with `terrainVariant`). */
 export const TERRAIN_VARIANTS = 3;
+/**
+ * Looks of the Act II regions (M4f), over the seven terrains: Silverrun's old farmland (flats) and river meadows
+ * (river flats), the Glass Flats' fused sheet (glass), the gorge country of the Canyon rim and Silverrun's canyons
+ * (canyon), and ash brought back to life (`restored`). `terrainLook` picks one for a hex.
+ */
+export const TERRAIN_LOOKS = ['farmland', 'meadow', 'fused', 'rim', 'restored'] as const;
+export type TerrainLook = (typeof TERRAIN_LOOKS)[number];
+/** Variants of each look (pick with `lookVariant`), besides its `site`. */
+export const LOOK_VARIANTS: Readonly<Record<TerrainLook, number>> = {
+  farmland: 6,
+  meadow: 3,
+  fused: 6,
+  rim: 3,
+  restored: 3,
+};
+/** Ash Restoration's stages on a hex: the ground broken, shoots up, nearly grass (`restoreStage`). */
+export const RESTORE_STAGES = 3;
 /** Fog frames: alternate them every ~150 ms for crawling static, or use one. */
 export const FOG_VARIANTS = 2;
 /** Settlement models grow with the border radius (1..3). */
@@ -275,6 +295,10 @@ export const edenKeys = {
    * (settlement, feature, improvement, construction) and for a river hex that is not flats.
    */
   site: (t: TerrainId) => `eden.terrain.${t}.site`,
+  /** TILE (M4f). A regional look of a terrain, variant 0..LOOK_VARIANTS[look]-1. */
+  look: (l: TerrainLook, variant: number) => `eden.look.${l}.${variant}`,
+  /** TILE (M4f). A look with its centre cleared and low for a model, as `site` is for a terrain. */
+  lookSite: (l: TerrainLook) => `eden.look.${l}.site`,
   /** TILE. Unrevealed hex: a dark plinth of static. */
   fog: (variant: number) => `eden.fog.${variant}`,
   /**
@@ -283,12 +307,25 @@ export const edenKeys = {
    * opposite arm, so the river runs off the map.
    */
   river: (dir: number) => `eden.river.${dir}`,
+  /** DECAL (M4f). `river`, as the Silverrun runs: broad and winding, with silt banks and silver on the water. */
+  broadRiver: (dir: number) => `eden.river.broad.${dir}`,
   /** DECAL. Half a road, centre to edge `dir`: one arm towards each neighbour with a road or settlement. */
   road: (dir: number) => `eden.road.${dir}`,
   /** DECAL. The road's centre patch (draw it under the arms on every road hex). */
   roadHub: 'eden.road.hub',
+  /**
+   * DECAL (M4f). A Road past another improvement: the lane runs round the hex, clear of the model, and the arms join
+   * it. Draw it in place of `roadHub` when a model stands on a road hex.
+   */
+  roadLoop: 'eden.road.loop',
   /** MODEL. Aegis and Precursor sites. */
   feature: (f: FeatureId) => `eden.feature.${f}`,
+  /** MODEL (M4f). A captured Uplink: its light out, the spire strapped and flagged by the UTSC. In place of the feature. */
+  uplinkSilent: 'eden.uplink.silent',
+  /** DECAL (M4f). Ash that may be restored now: survey stakes and the first shoots round the rim. Before the model. */
+  restorable: 'eden.restore.open',
+  /** DECAL (M4f). Ash Restoration under way, stage 0..RESTORE_STAGES-1 (`restoreStage`), over the ash `site`. */
+  restoring: (stage: number) => `eden.restore.work.${stage}`,
   /** MODEL. A finished improvement (not the road: see `road`). */
   improvement: (i: ImprovementId) => `eden.improvement.${i}`,
   /** MODEL. Scaffold, crane and hazard tape over a hex whose improvement is being built. */
@@ -297,6 +334,8 @@ export const edenKeys = {
   settlement: (tier: SettlementTier) => `eden.settlement.${tier}`,
   /** SHUTTLE. The Ember's shuttle on the table, for the landing hex or a run in flight. */
   shuttle: 'eden.shuttle',
+  /** SHUTTLE (M4f). The second shuttle: a boxy olive settler hauler with twin booms and a gold stripe. */
+  shuttleSecond: 'eden.shuttle.second',
   /** DECAL. The selected hex: a bright cyan double ring (UI colour, never on the map). */
   select: 'eden.select',
   /** DECAL. Hover / drag target: a thin pale ring. */
@@ -579,6 +618,17 @@ export function edenTextures(): EdenTexture[] {
   for (let f = 0; f < ORBITAL_FRAMES; f++) add(edenKeys.orbitalStrike(f), 'model');
   for (let f = 0; f < CINDER_DROP_FRAMES; f++) add(edenKeys.cinderDrop(f), 'model');
   add(edenKeys.foundryRuin, 'model');
+  // The Act II regions (M4f).
+  for (const l of TERRAIN_LOOKS) {
+    for (let v = 0; v < LOOK_VARIANTS[l]; v++) add(edenKeys.look(l, v), 'tile');
+    add(edenKeys.lookSite(l), 'tile');
+  }
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.broadRiver(d), 'decal');
+  add(edenKeys.roadLoop, 'decal');
+  add(edenKeys.uplinkSilent, 'model');
+  add(edenKeys.restorable, 'decal');
+  for (let i = 0; i < RESTORE_STAGES; i++) add(edenKeys.restoring(i), 'decal');
+  add(edenKeys.shuttleSecond, 'shuttle');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }
@@ -609,4 +659,36 @@ export interface EdenArtSource {
 export function terrainVariant(q: number, r: number): number {
   const h = Math.imul(q * 73856093 + r * 19349663 + 0x2545f491, 0x85ebca6b) >>> 0;
   return (h >>> 9) % TERRAIN_VARIANTS;
+}
+
+/** The regional look of a hex (M4f), or null where the terrain's own art stands. */
+export function terrainLook(
+  h: Pick<EdenHex, 'q' | 'r' | 'region' | 'terrain' | 'river'>,
+): TerrainLook | null {
+  switch (h.terrain) {
+    case 'flats':
+      // the Glass Flats are made without any grassland, so grass there is ash brought back to life
+      if (h.region === 'glass_flats') return 'restored';
+      if (h.region !== 'silverrun_basin') return null;
+      return h.river ? 'meadow' : 'farmland';
+    case 'glass':
+      return h.region === 'glass_flats' ? 'fused' : null;
+    case 'canyon':
+      return h.region !== 'ashfall_canyon' || hexDistance(h, ORIGIN) > MAP_RADIUS ? 'rim' : null;
+    default:
+      return null;
+  }
+}
+const ORIGIN = { q: 0, r: 0 };
+
+/** One of `n` variants for a hex (`n` a multiple of 3): stable, never the same on two neighbours, and not a pattern. */
+export function lookVariant(q: number, r: number, n: number): number {
+  const h = (Math.imul(q * 73856093 + r * 19349663 + 0x1b873593, 0x85ebca6b) >>> 0) >>> 9;
+  return ((((q - r) % 3) + 3) % 3) + 3 * (h % Math.max(1, Math.floor(n / 3)));
+}
+
+/** The picture of a restoration with `left` of its `total` minutes to go. */
+export function restoreStage(left: number, total: number): number {
+  const done = 1 - Math.max(0, Math.min(1, left / total));
+  return Math.min(RESTORE_STAGES - 1, Math.floor(done * RESTORE_STAGES));
 }

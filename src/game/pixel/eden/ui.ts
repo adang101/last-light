@@ -10,6 +10,9 @@ import { PixelBuffer } from '../buffer';
 import { undyingFlame } from '../ember/marks';
 import { Sketch, ink, type Rows } from '../icons/ink';
 import {
+  GOLD,
+  GREEN,
+  OLIVE_PLATE,
   ACCENT,
   ALERT,
   AMBER,
@@ -221,8 +224,32 @@ const UPGRADE: Readonly<Record<ShuttleUpgradeId, () => PixelBuffer>> = {
       },
       { c: SCREEN, r: ALERT },
     ),
-  // M4f: the second shuttle borrows the baffled hull's icon until its own art lands.
-  second_shuttle: () => UPGRADE.baffled_hull(),
+  // M4f: the hauler from above, two rotor pods, twin booms and a gold tail, with a plus: one more shuttle
+  second_shuttle: () =>
+    icon(
+      (sk) => {
+        sk.put(
+          [
+            '........cc........',
+            '.......iCCi.......',
+            '..g...iiiiii...g..',
+            '.ggg..iiiiii..ggg.',
+            '.gFgssiiiiiissgFg.',
+            '.gFgssyyyyyyssgFg.',
+            '.ggg..iiiiii..ggg.',
+            '..g...iiiiii...g..',
+            '......s....s......',
+            '......s....s......',
+            '......s....s......',
+            '.....yyyyyyyy.....',
+          ],
+          1,
+          3,
+        );
+        sk.put(['..e..', '..e..', 'eeeee', '..e..', '..e..'], 18, 17);
+      },
+      { i: OLIVE_PLATE, y: GOLD, g: GUN, s: ARMOR, c: VISOR, f: FLASH, e: GREEN },
+    ),
 };
 
 export const runOrderIcon = (o: RunOrder): PixelBuffer => RUN_ORDER[o]();

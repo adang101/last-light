@@ -18,6 +18,7 @@ import {
   GUN,
   HULL,
   LAMP,
+  OLIVE_PLATE,
   ORANGE,
   OUTLINE,
   PEARL,
@@ -241,6 +242,33 @@ export function shuttleCraft(): PixelBuffer {
   return renderModel(place(ps, -0.5), {
     frame: S,
     shadow: [9, 6],
+    lift: 13,
+    yaw: 0,
+  });
+}
+
+/**
+ * The second shuttle (M4f): a settler hauler, nothing like the first. A slab-sided olive cargo box slung between two
+ * tail booms, a high wing with a rotor pod at each tip, a gold stripe and a loading ramp; its nose points the other way.
+ */
+export function secondShuttleCraft(): PixelBuffer {
+  const ps: Prim[] = [
+    box([0, 0, 0], [7, 4, 3], OLIVE_PLATE, 'haul.box', { rim: true, round: 0.8, bias: 1 }),
+    box([-0.5, 0, 0.6], [5.6, 4.3, 0.6], GOLD, 'haul.stripe', { round: 0.2 }),
+    ell([7.4, 0, 0.8], [3, 3, 2.4], OLIVE_PLATE, 'haul.nose', { rim: true, bias: 1 }),
+    ell([8.6, 0, 1.8], [2, 2.2, 1.2], VISOR, 'haul.glass', { glow: 2 }),
+    box([1, 0, 3.6], [2, 12, 0.6], HULL, 'haul.wing', { rim: true, round: 0.3 }),
+    strut([-4, 4.4, 1.8], [-14, 4.4, 2.4], 1, PLATE, 'haul.boom1', { rim: true }),
+    strut([-4, -4.4, 1.8], [-14, -4.4, 2.4], 1, PLATE, 'haul.boom2', { rim: true }),
+    box([-14, 0, 4.2], [1.3, 6, 0.5], GOLD, 'haul.tail', { rim: true, round: 0.3 }),
+  ];
+  for (const y of [-12, 12]) {
+    ps.push(cap([1, y, 3], 2.2, 1.6, GUN, `haul.pod${y}`, { rim: true }));
+    ps.push(ell([1, y, 0.4], [1.3, 1.3, 1], FLASH, `haul.burn${y}`, { glow: 2 }));
+  }
+  return renderModel(place(ps, Math.PI + 0.45), {
+    frame: S,
+    shadow: [10, 7],
     lift: 13,
     yaw: 0,
   });
