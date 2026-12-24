@@ -710,7 +710,7 @@ export class IsoRenderer {
   syncUnits(state: BattleState, visible: boolean[][]): void {
     this.addMissingSprites(state);
     const buffs = turnBuffs(state);
-    for (const [id, mark] of this.unitMarks) buffs.set(id, [mark, ...(buffs.get(id) ?? [])]);
+    this.unitMarks?.forEach((mark, id) => buffs.set(id, [mark, ...(buffs.get(id) ?? [])]));
     const exposed = coreExposed(state);
     const known = new Set(knownLandmarks(state).map((l) => l.unitId));
     for (const u of state.units) {
