@@ -663,8 +663,10 @@ export function terrainVariant(q: number, r: number): number {
 
 /** The regional look of a hex (M4f), or null where the terrain's own art stands. */
 export function terrainLook(
-  h: Pick<EdenHex, 'q' | 'r' | 'region' | 'terrain' | 'river'>,
+  h: Pick<EdenHex, 'q' | 'r' | 'region' | 'terrain' | 'river' | 'restored'>,
 ): TerrainLook | null {
+  // ash brought back to life, in any region (Ashfall and Silverrun have grass of their own)
+  if (h.restored && h.terrain === 'flats') return 'restored';
   switch (h.terrain) {
     case 'flats':
       // the Glass Flats are made without any grassland, so grass there is ash brought back to life

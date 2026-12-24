@@ -295,6 +295,7 @@ function stepRestoration(eden: EdenState, now: number, events: ColonyEvent[]): v
     if (h.restoring > 0) continue;
     delete h.restoring;
     h.terrain = 'flats';
+    h.restored = true;
     events.push({ type: 'hex_restored', minute: now, hex: hexKey(h.q, h.r) });
   }
 }
