@@ -62,15 +62,22 @@ const EYE: Rows = [
 const FIGURE: Rows = ['.ii.', '.ii.', 'aaaa', 'aaaa', 'aaaa', '.aa.', '.kk.', '.kk.'];
 
 /** Arcs either side of (cx, cy): a signal going out. */
-const signal = (sk: Sketch, cx: number, cy: number, rs: readonly number[], ch: string): void => {
-  for (const r of rs) sk.ring(cx, cy, r, ch, (a) => Math.abs(Math.abs(a) - Math.PI / 2) < 0.75);
+const signal = (
+  sk: Sketch,
+  cx: number,
+  cy: number,
+  rs: readonly number[],
+  ch: string,
+  gap = 0.75,
+): void => {
+  for (const r of rs) sk.ring(cx, cy, r, ch, (a) => Math.abs(Math.abs(a) - Math.PI / 2) < gap);
 };
 
 /** The calls' own figure: a beacon on its stand, calling (the Signal's line for the calls wears it too). */
 export const beacon = (sk: Sketch): void => {
-  signal(sk, 7.5, 3.5, [3.5, 6], 'a');
-  sk.rect(6, 2, 4, 4, 'a').rect(7, 3, 2, 2, 'A');
-  sk.rect(7, 6, 2, 5, 's');
+  signal(sk, 7.5, 4.5, [3.5, 6], 'a', 0.95);
+  sk.rect(6, 3, 4, 4, 'a').rect(7, 4, 2, 2, 'A');
+  sk.rect(7, 7, 2, 4, 's');
   sk.put(['...ssss...', '.ssssssss.', 'gggggggggg'], 3, 11);
 };
 

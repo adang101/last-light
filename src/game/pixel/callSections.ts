@@ -142,7 +142,8 @@ export function patch(soil: Ramp, things: readonly Standing[], burnt = false): P
   const depth = (s: Standing): number => s.at[0] + s.at[1];
   const order = [...things].sort((p, q) => depth(p) - depth(q));
   for (const s of order) {
-    const [x, y] = [cx + (s.at[0] - s.at[1]) * 32, cy + (s.at[0] + s.at[1]) * 16];
+    const x = cx + Math.round((s.at[0] - s.at[1]) * 32);
+    const y = cy + Math.round((s.at[0] + s.at[1]) * 16);
     if ('piece' in s) {
       const p = propPiece(s.piece, s.rot ?? 0);
       b.blit(p.buf, x - p.ax, y - p.ay);
