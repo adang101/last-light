@@ -27,17 +27,6 @@ export function homeRegion(s: ColonyState): RegionId {
 export const regionHexes = (hexes: readonly EdenHex[], region: RegionId): EdenHex[] =>
   hexes.filter((h) => h.region === region);
 
-/** A region filling the viewport: what is surveyed of it and a ring of fog (all of it while nothing is). */
-export function regionMapView(
-  hexes: readonly EdenHex[],
-  region: RegionId,
-  whole: Rect,
-  vp: Rect,
-  limits: ZoomLimits,
-): MapView {
-  return clampView(fitView(openBounds(regionHexes(hexes, region)), vp), whole, vp, limits);
-}
-
 /**
  * The zoom that shows the whole continent. With pixel art (`step` > 0) it is the next whole step down, so that
  * nothing is cut off, and never under one step.
@@ -52,6 +41,32 @@ export function continentView(whole: Rect, vp: Rect, step = 0): MapView {
   return { ...v, zoom: continentZoom(whole, vp, step) };
 }
 
+/**
+ * A region's own view: what is surveyed of it and a ring of fog (all of it while nothing is), centred on the
+ * player's `held` land there if any. With pixel art (`step` > 0) the zoom is a whole step, and always at least one
+ * step closer than the continent's: on a phone both would otherwise round to the same step.
+ */
+export function regionMapView(
+  hexes: readonly EdenHex[],
+  region: RegionId,
+  whole: Rect,
+  vp: Rect,
+  limits: ZoomLimits,
+  step = 0,
+  held: ReadonlySet<string> = new Set(),
+): MapView {
+  const mine = regionHexes(hexes, region);
+  const fit = fitView(openBounds(mine), vp);
+  const zoom =
+    step > 0
+      ? Math.max(Math.round(fit.zoom / step) * step, continentZoom(whole, vp, step) + step)
+      : fit.zoom;
+  const land = mine.filter((h) => held.has(hexKey(h.q, h.r)));
+  const b = land.length > 0 ? mapBounds(land) : null;
+  const at = b ? { cx: b.x + b.w / 2, cy: b.y + b.h / 2 } : { cx: fit.cx, cy: fit.cy };
+  return clampView({ zoom, ...at }, whole, vp, limits);
+}
+
 /** Is the camera far enough out to be reading the continent (nearer its zoom than a region's)? */
 export const isContinent = (zoom: number, continent: number, region: number): boolean =>
   region > continent && zoom < Math.sqrt(continent * region);
@@ -63,6 +78,27 @@ export function regionCentre(
 ): { x: number; y: number } {
   const b = mapBounds(regionHexes(hexes, region));
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+}
+
+/** A label's room beyond a region's edge, in table px. */
+const LABEL_OFF = 40;
+
+/**
+ * Where a region's name wants to be on the continent view: over its middle, or, where the player holds land there,
+ * just past its edge on the side away from the rest of the board, so the name does not hide what is theirs.
+ */
+export function labelPoint(
+  s: ColonyState,
+  region: RegionId,
+  whole: Rect,
+): { x: number; y: number } {
+  const c = regionCentre(s.eden.hexes, region);
+  const held = new Set(s.eden.settlements.flatMap((x) => x.held));
+  const mine = regionHexes(s.eden.hexes, region);
+  if (!mine.some((h) => held.has(hexKey(h.q, h.r)))) return c;
+  const b = mapBounds(mine);
+  const below = c.y >= whole.y + whole.h / 2;
+  return { x: c.x, y: below ? b.y + b.h + LABEL_OFF : b.y - LABEL_OFF };
 }
 
 /** The region whose middle is nearest a table point. */

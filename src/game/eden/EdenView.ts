@@ -28,8 +28,8 @@ import {
   hasRegions,
   homeRegion,
   isContinent,
+  labelPoint,
   nearestRegion,
-  regionCentre,
   regionCrest,
   regionLabels,
   regionMapView,
@@ -649,7 +649,9 @@ export class EdenView {
   // --- regions (M4f) ------------------------------------------------------------------------------------
   private viewOfRegion(region: RegionId): MapView {
     const { hexes } = this.host.state.eden;
-    return regionMapView(hexes, region, this.bounds, this.viewport, this.limits);
+    const held = new Set(this.host.state.eden.settlements.flatMap((x) => x.held));
+    const step = this.pixel ? this.zoomStep : 0;
+    return regionMapView(hexes, region, this.bounds, this.viewport, this.limits, step, held);
   }
 
   /** The names over the table, and the zoom button's words; nothing of either in Act I. */
@@ -672,8 +674,10 @@ export class EdenView {
     );
     const vp = this.viewport;
     this.zoomButton.setLabel(this.continent ? 'ui.eden.zoom.region' : 'ui.eden.zoom.continent');
-    const bx = vp.x + 8 + this.zoomButton.width / 2;
-    const by = vp.y + vp.h - this.zoomButton.height / 2 - 8;
+    // at the foot's right, over the Signal's toggle (the Goals button has the left)
+    const foot = vp.y + vp.h - 8 - (this.signalPlan ? this.signalToggle.height + 6 : 0);
+    const bx = vp.x + vp.w - this.zoomButton.width / 2 - 8;
+    const by = foot - this.zoomButton.height / 2;
     this.zoomButton.setPosition(bx, by);
     const icon = colonyKeys.regionIcon(this.continent ? 'zoom.region' : 'zoom.continent');
     if (this.scene.textures.exists(icon)) {
@@ -688,14 +692,14 @@ export class EdenView {
       return;
     }
     if (this.continent) {
-      const room = { x: vp.x + 4, y: vp.y + 4, w: vp.w - 8, h: vp.h - FOOT_H - 8 };
+      const room = { x: vp.x + 4, y: vp.y + 4, w: vp.w - 8, h: vp.h - 2 * FOOT_H - 8 };
       this.regions.showAll(room, (id) => {
-        const c = regionCentre(state.eden.hexes, id);
+        const c = labelPoint(state, id, this.bounds);
         return tableToScreen(this.view, vp, c.x, c.y);
       });
     } else {
       const inSight = nearestRegion(state.eden.hexes, { x: this.view.cx, y: this.view.cy });
-      this.regions.showOne(inSight, vp.x + 8, by - this.zoomButton.height / 2 - 6);
+      this.regions.showOne(inSight, vp.x + 8, vp.y + vp.h - FOOT_H - 4);
     }
   }
 
