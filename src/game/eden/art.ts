@@ -35,6 +35,7 @@
  * Aegis, amber pending or attention, cyan the selection only. The target and route decals are white so the
  * scene tints them (`setTint`), as it does the pulse.
  */
+import { ARCHETYPES, CALL_OPEN, type ArchetypeId } from '../../data/calls';
 import { MAP_RADIUS } from '../../data/eden/balance';
 import type {
   EdenHex,
@@ -264,6 +265,18 @@ export type ConvoyLook = (typeof CONVOY_LOOKS)[number];
 /** Frames of the rolling column (~320 ms each; reduced motion keeps frame 0). */
 export const CONVOY_FRAMES = 2;
 export const CONVOY_ROUTE_ART = ['river', 'highway'] as const;
+/**
+ * Calls from Eden (M4k). A call's marker is a MODEL on its hex with the time ring (a DECAL) round it. The ring has
+ * CALL_RING_STEPS blocks that empty clockwise from the top; in a call's last CALL_LAST_HOURS it is the `last` ring.
+ * `callRingKey` picks one. Both pulse over CALL_FRAMES (~600 ms each); reduced motion keeps frame 0.
+ */
+export const CALL_ARCHETYPES: readonly ArchetypeId[] = ARCHETYPES.map((a) => a.id);
+export const CALL_RING_STEPS = 12;
+export const CALL_LAST_HOURS = 6;
+/** The most blocks a ring can have left in its last hours: six of the shortest call's twenty. */
+export const CALL_RING_LAST = Math.ceil(((CALL_LAST_HOURS * 60) / CALL_OPEN[0]) * CALL_RING_STEPS);
+export const CALL_FRAMES = 2;
+export const CALL_FRAME_MS = 600;
 /** The Kindling wing (M4j): sixteen numbered wrecks, K-01 to K-16 (src/data/kindlings). */
 export const KINDLING_WRECKS = 16;
 /** Wreck marker pulse frames: alternate them (~500 ms) for the beacon's pulse; reduced motion keeps frame 0. */
@@ -546,6 +559,21 @@ export const edenKeys = {
    * dashes) keep to their own side of the way, so both can cross one hex. Draw with the routes; do not tint.
    */
   convoyRoute: (route: 'river' | 'highway', dir: number) => `eden.act2.route.${route}.${dir}`,
+  /**
+   * MODEL (M4k). A call's marker on its hex, one silhouette an archetype, frame 0..CALL_FRAMES-1. On the marker layer
+   * over its ring; do not tint.
+   */
+  callMarker: (id: ArchetypeId, frame = 0) => `eden.call.marker.${id}.${frame}`,
+  /** MODEL (M4k). The place of a call that has closed: unlit and grey under a struck-out board. Draw it with no ring. */
+  callSpent: (id: ArchetypeId) => `eden.call.spent.${id}`,
+  /** DECAL (M4k). The time ring with `left` of CALL_RING_STEPS blocks still full (see `callRingKey`). */
+  callRing: (left: number) => `eden.call.ring.${left}`,
+  /** DECAL (M4k). The last hours' ring: red, its blocks broken in two, an hourglass at its front; frame 0..CALL_FRAMES-1. */
+  callRingLast: (left: number, frame = 0) => `eden.call.last.${left}.${frame}`,
+  /** MODEL (M4k). A paired call's link plate, at the ring's right shoulder: draw it over the marker. */
+  callLink: 'eden.call.mark.link',
+  /** MODEL (M4k). A follow-up's lead plate, at the ring's left shoulder: draw it over the marker. */
+  callLead: 'eden.call.mark.lead',
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
@@ -670,8 +698,33 @@ export function edenTextures(): EdenTexture[] {
   }
   for (const r of CONVOY_ROUTE_ART)
     for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.convoyRoute(r, d), 'decal');
+  // Calls from Eden (M4k).
+  for (const id of CALL_ARCHETYPES) {
+    for (let f = 0; f < CALL_FRAMES; f++) add(edenKeys.callMarker(id, f), 'model');
+    add(edenKeys.callSpent(id), 'model');
+  }
+  for (let n = 0; n <= CALL_RING_STEPS; n++) add(edenKeys.callRing(n), 'decal');
+  for (let n = 1; n <= CALL_RING_LAST; n++)
+    for (let f = 0; f < CALL_FRAMES; f++) add(edenKeys.callRingLast(n, f), 'decal');
+  add(edenKeys.callLink, 'model');
+  add(edenKeys.callLead, 'model');
   add(edenKeys.backdrop, 'backdrop');
   return out;
+}
+
+/** The blocks still full on a call's ring: rounded up, so an open call never shows an empty one. */
+export function callRingLeft(minutesLeft: number, openFor: number): number {
+  if (minutesLeft <= 0) return 0;
+  const n = Math.ceil((minutesLeft / Math.max(1, openFor)) * CALL_RING_STEPS);
+  return Math.max(1, Math.min(CALL_RING_STEPS, n));
+}
+
+/** The ring for a call with `minutesLeft` of the `openFor` minutes it opened for; `frame` pulses the last hours only. */
+export function callRingKey(minutesLeft: number, openFor: number, frame = 0): string {
+  const n = callRingLeft(minutesLeft, openFor);
+  return n > 0 && minutesLeft <= CALL_LAST_HOURS * 60
+    ? edenKeys.callRingLast(Math.min(n, CALL_RING_LAST), frame)
+    : edenKeys.callRing(n);
 }
 
 /**

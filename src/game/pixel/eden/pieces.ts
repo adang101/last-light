@@ -1,4 +1,5 @@
 /** P4: which drawing makes each key of the Eden art contract (src/game/eden/art.ts: `edenKeys`). DOM-free. */
+import type { ArchetypeId } from '../../../data/calls';
 import type {
   FeatureId,
   ImprovementId,
@@ -65,6 +66,7 @@ import { broadRiverArm, restorableDecal, restoringDecal, roadLoop, uplinkSilent 
 import { kindlingBeaconFix, kindlingWreckMarker } from '../ember/kindling';
 import { field, pulse, quiet, quietEdge, reconCraft, sweep } from './signal';
 import { actTwoSite, convoyLane, convoyModel, probeState } from './actTwo';
+import { callLeadMark, callLinkMark, callMarker, callRing, callRingLast, callSpent } from './calls';
 import { cinderDrop, foundryRuin, orbitalStrike } from './ground';
 import {
   alertTierIcon,
@@ -184,6 +186,14 @@ export function pieceArt(key: string): PixelBuffer | null {
       if (a === 'convoy') return convoyModel(b as ConvoyLook, Number(c) || 0, d === 'w');
       if (a === 'route') return convoyLane(b === 'river' ? 'river' : 'highway', Number(c) || 0);
       return null;
+    }
+    case 'call': {
+      const c = Number(key.split('.')[4]) || 0;
+      if (a === 'marker') return callMarker(b as ArchetypeId, c);
+      if (a === 'spent') return callSpent(b as ArchetypeId);
+      if (a === 'ring') return callRing(Number(b) || 0);
+      if (a === 'last') return callRingLast(Number(b) || 0, c);
+      return b === 'link' ? callLinkMark() : callLeadMark();
     }
     case 'backdrop':
       return tableBackdrop();
