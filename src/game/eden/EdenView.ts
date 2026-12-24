@@ -25,12 +25,12 @@ import { RegionLayer } from './RegionLayer';
 import {
   continentView,
   continentZoom,
+  grownSheetModel,
   hasRegions,
   homeRegion,
   isContinent,
   labelPoint,
   nearestRegion,
-  regionCrest,
   regionLabels,
   regionMapView,
 } from './regionMap';
@@ -763,33 +763,6 @@ export class EdenView {
     this.refreshSheet();
   }
 
-  private grownSheet(): SheetModel {
-    const state = this.host.state;
-    const rows: SheetModel['rows'] = [
-      { kind: 'title', text: t('ui.eden.grown.title') },
-      { kind: 'text', text: t('ui.eden.grown.text') },
-      ...regionLabels(state)
-        .filter((l) => l.id !== homeRegion(state))
-        .map((l): SheetModel['rows'][number] => ({
-          kind: 'head',
-          text: l.name,
-          art: { key: regionCrest(l.id) },
-        })),
-    ];
-    return {
-      rows,
-      actions: [
-        {
-          id: 'grown_see',
-          labelKey: 'ui.eden.grown.see',
-          enabled: true,
-          primary: true,
-          command: { kind: 'ui', id: 'grown_see' },
-        },
-      ],
-    };
-  }
-
   private placeRings(): void {
     const place = (img: Phaser.GameObjects.Image, key: string | null) => {
       if (!key || !this.known.has(key)) {
@@ -991,7 +964,7 @@ export class EdenView {
       this.mode = { kind: 'hex' };
     }
     if (m.kind === 'bay') return shuttleBayModel(state, minute);
-    if (m.kind === 'grown') return this.grownSheet();
+    if (m.kind === 'grown') return grownSheetModel(state);
     return this.selected ? hexSheetModel(state, this.selected, minute, this.host.nowMs()) : null;
   }
 

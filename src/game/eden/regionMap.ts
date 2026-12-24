@@ -12,6 +12,7 @@ import { actOfState } from '../../shared/signal/state';
 import { colonyKeys } from '../colony/art';
 import { clampView, fitView, mapBounds, openBounds } from './mapView';
 import type { MapView, Rect, ZoomLimits } from './mapView';
+import type { SheetModel } from './sheetModel';
 
 /** The board has its Act II regions: the zoom, the names and the crests show. */
 export function hasRegions(s: ColonyState): boolean {
@@ -140,6 +141,34 @@ export function regionLabels(s: ColonyState): RegionLabel[] {
       if (r.vigil === 'silenced') parts.push(t('ui.eden.region.vigil_silenced'));
       return { id: r.id, name: t(r.nameKey), note: parts.join(' · '), icon: regionCrest(r.id) };
     });
+}
+
+/** The one-time notice that Act II has grown the board: the new regions by name and crest. Null in Act I. */
+export function grownSheetModel(s: ColonyState): SheetModel | null {
+  if (!hasRegions(s)) return null;
+  const home = homeRegion(s);
+  return {
+    rows: [
+      { kind: 'title', text: t('ui.eden.grown.title') },
+      { kind: 'text', text: t('ui.eden.grown.text') },
+      ...regionLabels(s)
+        .filter((l) => l.id !== home)
+        .map((l): SheetModel['rows'][number] => ({
+          kind: 'head',
+          text: l.name,
+          art: { key: l.icon },
+        })),
+    ],
+    actions: [
+      {
+        id: 'grown_see',
+        labelKey: 'ui.eden.grown.see',
+        enabled: true,
+        primary: true,
+        command: { kind: 'ui', id: 'grown_see' },
+      },
+    ],
+  };
 }
 
 /** A label to place: where it would like its middle to be, and its size. */

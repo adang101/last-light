@@ -9,6 +9,7 @@ import { hexSheetModel } from '../../src/game/eden/hexSheet';
 import { mapBounds } from '../../src/game/eden/mapView';
 import {
   continentView,
+  grownSheetModel,
   hasRegions,
   homeRegion,
   isContinent,
@@ -52,6 +53,15 @@ describe('the region map', () => {
     const s = act1();
     expect(hasRegions(s)).toBe(false);
     expect(regionLabels(s)).toEqual([]);
+  });
+
+  it('announces the two new regions when the board has grown, never in Act I', () => {
+    expect(grownSheetModel(act1())).toBeNull();
+    const model = grownSheetModel(actTwo(1).s)!;
+    expect(words(model.rows)).toContain(t('eden.region.silverrun_basin'));
+    expect(words(model.rows)).toContain(t('eden.region.glass_flats'));
+    expect(words(model.rows)).not.toContain(t('eden.region.ashfall_canyon') + ' ');
+    expect(model.actions.map((a) => a.id)).toEqual(['grown_see']);
   });
 
   it('names every region, the unscouted ones as such', () => {
