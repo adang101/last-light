@@ -56,7 +56,7 @@ import { returnSupportUnit } from '../ground/units';
 import { MEDEVAC_HEAL_FACTOR } from '../../data/ground/balance';
 import { dropReturnAt } from './travel';
 import { getArchetype } from '../../data/calls';
-import { callLoot, callOf, callOutcome, finishCall } from '../calls/mission';
+import { callFatigue, callLoot, callOf, callOutcome, finishCall } from '../calls/mission';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -377,6 +377,9 @@ export function finishMission(
     if (!rec) continue;
     rec.missionId = null;
     tire(s, rec, now, Math.ceil(MISSION_MINUTES[m.kind] * DOCTRINES[m.doctrine].duration));
+    // The walk home tires (M4k).
+    const walked = callFatigue(s, m);
+    if (walked > 1) rec.fatigueUntil = now + (rec.fatigueUntil! - now) * walked;
     if (!result) continue;
     const gain = result.xp[id] ?? 0;
     xpTotal += gain;

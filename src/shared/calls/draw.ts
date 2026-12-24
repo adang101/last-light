@@ -283,7 +283,10 @@ export function openCall(s: ColonyState, now: number, o: DrawOptions = {}): Call
   }
   const lead = callRng(s.seed, n, 'lead');
   if (chain < CALL_CHAIN_MAX && (a.silent || lead.chance(CALL_LEAD_PERCENT))) {
-    const kinds = ARCHETYPES.filter((x) => x.id !== a.id && archetypeOpen(s, x));
+    // It names one of the kinds met least, so a chain brings something new where it can.
+    const others = ARCHETYPES.filter((x) => x.id !== a.id && archetypeOpen(s, x));
+    const least = Math.min(...others.map((x) => calls.seen[x.id] ?? 0));
+    const kinds = others.filter((x) => (calls.seen[x.id] ?? 0) === least);
     if (kinds.length > 0) call.lead = lead.pick(kinds).id;
   }
   if (a.survivors !== undefined && calls.gone > 0) {

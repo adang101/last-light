@@ -4,6 +4,7 @@
  */
 import {
   CALL_GUEST_INJURY,
+  CALL_WALK_FATIGUE,
   CALL_WALK_FACTOR,
   CALL_WALK_MINUTES,
   getArchetype,
@@ -95,6 +96,10 @@ export function takeCall(s: ColonyState, c: Call, m: Mission): void {
 export const walkHomeMinutes = (groundOut: number): number =>
   groundOut * CALL_WALK_FACTOR + CALL_WALK_MINUTES;
 
+/** A squad that walked home (no dropship) rests longer: how many times as long. */
+export const callFatigue = (s: Pick<ColonyState, 'calls'>, m: Pick<Mission, 'callId'>): number =>
+  callOf(s, m)?.twist === 'no_dropship' ? CALL_WALK_FATIGUE : 1;
+
 /** A call's outcome as the call judges it: a Silent call's patrol that woke, or a guest who fell, is half a job. */
 export function callOutcome(
   m: Pick<Mission, 'guestId' | 'noticed' | 'silentCall'>,
@@ -116,7 +121,7 @@ export function callLoot(
   outcome: MissionOutcome,
   auto: boolean,
   doctrine: Doctrine,
-  extra: { loot: number; salvage: number },
+  extra: { loot: number; salvage: number; cryo: number },
 ): Partial<Record<StockId, number>> {
   const grade = isSuccess(outcome) ? 1 : outcome === 'partial' ? PARTIAL_LOOT_FACTOR : 0;
   const factor = grade * (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1) * extra.loot;
@@ -128,6 +133,7 @@ export function callLoot(
     if (n > 0) out[id] = n;
   }
   if (isSuccess(outcome) && extra.salvage > 0) out.salvage = (out.salvage ?? 0) + extra.salvage;
+  if (isSuccess(outcome) && extra.cryo > 0) out.cryo = extra.cryo;
   return out;
 }
 

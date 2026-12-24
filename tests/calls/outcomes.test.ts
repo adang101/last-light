@@ -344,6 +344,40 @@ describe('a squad on its way', () => {
   });
 });
 
+describe('no dropship and events', () => {
+  it('rests the squad that walked home twice as long', () => {
+    const rest = (twist: TwistId): number => {
+      const { s, call } = withCall('act2', 'listening_post', twist);
+      delete s.calls!.open[0]!.modifier;
+      let out = must(s, launchCall(s, call, squad(s, STRONG)));
+      delete out.missions[0]!.event;
+      const id = out.missions[0]!.soldierIds[0]!;
+      let home = 0;
+      while (out.missions.length > 0) {
+        out = run(out, out.minute + 1).s;
+        home = out.minute;
+      }
+      return out.colonists.find((c) => c.id === id)!.soldier!.fatigueUntil! - home;
+    };
+    expect(rest('no_dropship')).toBe(2 * rest('borrowed_ground'));
+  }, 60_000);
+
+  it('pays the Cryo-stock a mid-mission choice promised', () => {
+    const { s, call } = withCall('act2', 'supply_column', 'borrowed_ground');
+    let out = must(s, launchCall(s, call, squad(s, STRONG)));
+    const m = out.missions[0]!;
+    m.event = { kind: 'stranded', at: m.arriveAt, done: { choice: 0, how: 'answered', at: m.arriveAt } };
+    const events: ColonyEvent[] = [];
+    while (out.missions.length > 0) {
+      const r = run(out, out.minute + 30);
+      out = r.s;
+      events.push(...r.events);
+    }
+    const home = events.find((e) => e.type === 'mission_returned');
+    expect(home?.type === 'mission_returned' ? home.loot.cryo : 0).toBe(5);
+  }, 60_000);
+});
+
 describe('pairs', () => {
   it('cannot both be taken by one squad, and can by two', () => {
     let tested = 0;
