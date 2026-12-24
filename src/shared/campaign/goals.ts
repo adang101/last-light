@@ -4,10 +4,10 @@ import { CREWED_NEEDED, STAFFED_SHARE } from '../../data/campaign/balance';
 import type { GoalDef } from '../../data/campaign/chapters';
 import { HELD_RING_RADIUS } from '../../data/eden/balance';
 import type { ColonyState, Room } from '../colony/types';
-import { hexDistance, hexKey, parseHexKey } from '../eden/hex';
+import { hexDistance, hexKey, neighbours, parseHexKey } from '../eden/hex';
 import { linkedGroups } from '../eden/roads';
 import { hasFlag } from './state';
-import { crewOf, edenIndex, heldKeys } from '../eden/rules';
+import { aegisZoneKeys, crewOf, edenIndex, heldKeys } from '../eden/rules';
 import { isWrecked } from '../vault/rooms';
 
 export interface GoalProgress {
@@ -60,6 +60,33 @@ export function hasNewMine(s: ColonyState): boolean {
       );
     }),
   );
+}
+
+/**
+ * Could held land ever come to an ash hex that can be restored: is there one, clear of the Aegis, that a road from the
+ * settlements (or the landing hex) over open ground would border? A board with none never holds the story up.
+ */
+export function ashInReach(s: Pick<ColonyState, 'eden'>): boolean {
+  const index = edenIndex(s.eden);
+  const zone = aegisZoneKeys(s.eden.hexes);
+  const held = heldKeys(s.eden);
+  const seen = new Set<string>([...held, s.eden.landing]);
+  const queue = [...seen];
+  for (let i = 0; i < queue.length; i++) {
+    const at = parseHexKey(queue[i]!);
+    if (!at) continue;
+    for (const n of neighbours(at)) {
+      const key = hexKey(n.q, n.r);
+      const h = index.get(key);
+      if (!h || h.feature !== undefined || zone.has(key)) continue;
+      if (h.terrain === 'ash') return true;
+      if (!seen.has(key)) {
+        seen.add(key);
+        queue.push(key);
+      }
+    }
+  }
+  return false;
 }
 
 export function goalProgress(s: ColonyState, goal: GoalDef): GoalProgress {
@@ -115,7 +142,18 @@ export function goalProgress(s: ColonyState, goal: GoalDef): GoalProgress {
       return once(met);
     }
     case 'linked': {
-      const together = Math.max(0, ...linkedGroups(s.eden).map((g) => g.length));
+      // The story counts the road once it is built: a contested hex stops the sharing until it is held again, but the
+      // Aegis probing one stretch of road does not hold the chapter up.
+      const roads = {
+        settlements: s.eden.settlements,
+        hexes: s.eden.hexes.map((h) => {
+          if (h.contested === undefined) return h;
+          const open = { ...h };
+          delete open.contested;
+          return open;
+        }),
+      };
+      const together = Math.max(0, ...linkedGroups(roads).map((g) => g.length));
       return { have: Math.min(2, together), need: 2, done: together >= 2 };
     }
     case 'flag':
@@ -124,10 +162,7 @@ export function goalProgress(s: ColonyState, goal: GoalDef): GoalProgress {
       return once(!s.vault.vigils.some((v) => v.id === goal.vigil && v.active));
     case 'research':
       return once(s.research.done.includes(goal.node));
-    case 'restored_ash': {
-      const restored = s.eden.hexes.some((h) => h.restored === true);
-      const possible = s.eden.hexes.some((h) => h.terrain === 'ash' && h.feature === undefined);
-      return once(restored || !possible);
-    }
+    case 'restored_ash':
+      return once(s.eden.hexes.some((h) => h.restored === true) || !ashInReach(s));
   }
 }

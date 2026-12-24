@@ -25,6 +25,12 @@ export function storyVars(e: { what: string; id?: string; n?: number }): {
     case 'prologue_done':
       name = id === '' ? '' : t(`room.${id}.name`);
       break;
+    case 'wreck_chosen':
+      name = t(`campaign.wreck.${id}`);
+      break;
+    case 'convoy_started':
+      name = t(`campaign.convoy.${id}`);
+      break;
     case 'wake_chosen':
       name = t(`campaign.wake.${id}`);
       break;

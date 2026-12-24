@@ -38,6 +38,16 @@ import type { AbilityHooks, AbilityOption } from './abilities';
 import { getAbility } from '../../data/abilities';
 import { auraBonus, backMultiplier, canTarget, effectiveArmor, hasAbility } from './modifiers';
 import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai';
+import {
+  PLOUGH_CORE,
+  PLOUGH_LEG,
+  caughtIn,
+  isPlough,
+  isShielded,
+  pickMark,
+  plough,
+  stride,
+} from './plough';
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
 import { chebyshev, distSq, getCoverAgainst, isWalkable, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
@@ -292,6 +302,7 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       if (!target || target.team !== 'enemy' || !isOnBoard(target))
         return fail('battle.error.bad_target');
       if (unit.ammo !== null && unit.ammo <= 0) return fail('battle.error.no_ammo');
+      if (isShielded(state, target)) return fail('battle.error.core_shielded');
       if (!canTarget(state, unit, target) || isConcealed(state, target)) {
         return fail('battle.error.no_los');
       }
@@ -658,7 +669,7 @@ function activatePods(ctx: Ctx, podIds: readonly string[], cause: PodWakeCause):
     });
     for (const id of pod.unitIds) {
       const u = getUnit(state, id) as BattleUnit;
-      if (u.status === 'dead') continue;
+      if (u.status === 'dead' || isPlough(u)) continue; // the Plough does not scatter for cover
       const soldiers = activeSoldiers(state);
       const to = pickScamperTile(state, u, soldiers);
       if (to) {
@@ -888,6 +899,40 @@ function splash(ctx: Ctx, attacker: BattleUnit, target: BattleUnit): void {
   for (const u of hit) applyDirectDamage(ctx, u, BREAKER_SPLASH, 'burst');
 }
 
+/**
+ * The Plough's turn (M4g): it takes a soldier, rips the cover out of the 3 by 3 area round them, drops its mortar on
+ * it (armor counts, and the blast strips some), then walks on toward the squad.
+ */
+function ploughTurn(ctx: Ctx, core: BattleUnit): void {
+  const { state, rng } = ctx;
+  const mark = pickMark(state, core);
+  if (mark) {
+    const at = { ...mark.pos };
+    const erased = plough(state, at);
+    if (erased.length > 0) emit(ctx, { type: 'cover_destroyed', tiles: erased });
+    const hit = caughtIn(state, at);
+    emit(ctx, { type: 'splash', unitId: core.id, targetIds: hit.map((u) => u.id) });
+    for (const u of hit) {
+      const res = calculateDamage({
+        roll: rng.int(core.weapon.damage[0], core.weapon.damage[1]),
+        crit: false,
+        graze: false,
+        type: 'explosive',
+        armor: u.armor,
+        shield: u.shield,
+      });
+      u.shield -= res.shieldDamage;
+      u.armor -= res.armorStripped;
+      applyDirectDamage(ctx, u, res.healthDamage, 'burst');
+    }
+  }
+  const walked = stride(state, core);
+  if (walked.erased.length > 0) emit(ctx, { type: 'cover_destroyed', tiles: walked.erased });
+  for (const m of walked.moves) {
+    emit(ctx, { type: 'moved', unitId: m.unit.id, from: m.from, path: [m.to], dash: false });
+  }
+}
+
 /** Skiff and Castellan: call Motes from the nearest free tiles, on schedule, a few times. */
 function callMotes(ctx: Ctx, unit: BattleUnit): void {
   const cfg = CALLERS[unit.defId];
@@ -1016,6 +1061,12 @@ function loseUnit(
     if (adjacent.length > 0) {
       emit(ctx, { type: 'burst', unitId: unit.id, targetIds: adjacent.map((u) => u.id) });
       for (const u of adjacent) applyDirectDamage(ctx, u, MOTE_BURST_DAMAGE, 'burst');
+    }
+  }
+  // The Plough's core down takes the whole machine with it (M4g).
+  if (unit.defId === PLOUGH_CORE) {
+    for (const u of ctx.state.units) {
+      if (u.defId === PLOUGH_LEG && u.status !== 'dead') loseUnit(ctx, u, cause);
     }
   }
   if (unit.defId === 'colossus') {
@@ -1307,6 +1358,11 @@ function walkToward(ctx: Ctx, unit: BattleUnit, goal: Pos): void {
 
 function runEnemyTurn(ctx: Ctx, unit: BattleUnit): void {
   const { state } = ctx;
+  if (isPlough(unit)) {
+    if (unit.defId === PLOUGH_CORE) ploughTurn(ctx, unit);
+    unit.ap = 0;
+    return;
+  }
   callMotes(ctx, unit);
   // Each loop spends AP or holds, so it always terminates.
   while (unit.status !== 'dead' && unit.ap > 0 && state.outcome === 'ongoing') {

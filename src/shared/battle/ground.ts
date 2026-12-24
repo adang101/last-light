@@ -2,6 +2,7 @@
  * The ground war in battle (M4e): the support units a squad brings (recon drone, turret kit, Mule, Bulldog) and the Cinder
  * drop's landing. Pure functions applied to a fresh battle by the mission builder; the same spec always gives the same battle.
  */
+import { isShielded } from './plough';
 import {
   BULLDOG_ARMOR,
   BULLDOG_DAMAGE,
@@ -149,6 +150,7 @@ export function applyOrbitalStrike(state: BattleState): void {
     if (target && weight(pod.unitIds) > weight(target.unitIds)) target = pod;
   }
   for (const u of unitsOf(target?.unitIds ?? [])) {
+    if (isShielded(state, u)) continue; // the Plough's core is under its legs (M4g)
     const soaked = Math.min(u.shield, ORBITAL_STRIKE_DAMAGE);
     u.shield -= soaked;
     u.hp = Math.max(1, u.hp - (ORBITAL_STRIKE_DAMAGE - soaked));

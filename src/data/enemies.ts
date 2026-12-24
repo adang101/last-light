@@ -73,6 +73,33 @@ export const BOSS_UNITS: readonly EnemyDef[] = [
     behaviorKey: 'boss.kel_vas.mechanic',
     counterKey: 'boss.kel_vas.mechanic',
   },
+  // The Plough (Act II's boss): a core its legs keep out of reach, and three of them.
+  {
+    id: 'plough_core',
+    faction: 'vael',
+    nameKey: 'boss.plough.core',
+    tier: 4,
+    firstSeenAct: 2,
+    hp: 40,
+    shield: 10,
+    armor: 3,
+    attack: { nameKey: 'enemy.walker.attack', damage: [4, 6] },
+    behaviorKey: 'boss.plough.mechanic',
+    counterKey: 'boss.plough.mechanic',
+  },
+  {
+    id: 'plough_leg',
+    faction: 'vael',
+    nameKey: 'boss.plough.leg',
+    tier: 3,
+    firstSeenAct: 2,
+    hp: 12,
+    shield: 0,
+    armor: 2,
+    attack: { nameKey: 'enemy.walker.attack', damage: [1, 1] },
+    behaviorKey: 'boss.plough.mechanic',
+    counterKey: 'boss.plough.mechanic',
+  },
 ];
 
 export const BOSSES: readonly BossDef[] = [

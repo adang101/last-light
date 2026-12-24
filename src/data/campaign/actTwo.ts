@@ -154,6 +154,8 @@ export const CONVOY_SETTLER_GARRISON = 5;
 export const CONVOY_AMBUSH_TIER = 3;
 /** A convoy on the move adds this much Signature. */
 export const CONVOY_SIGNATURE = 3;
+/** What the column carries in: the new settlement starts with this many Rations, so it never starts hungry. */
+export const CONVOY_SUPPLIES = 600;
 /** A lost ambush injures the settlers this long. */
 export const CONVOY_INJURY_MINUTES = 6 * 60;
 /** Each hex of the road takes this many times its travel time. */

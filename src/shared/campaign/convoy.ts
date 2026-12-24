@@ -11,6 +11,7 @@ import {
   CONVOY_ROUTES,
   CONVOY_SETTLERS,
   CONVOY_SETTLER_GARRISON,
+  CONVOY_SUPPLIES,
   CONVOY_TIME_FACTOR,
 } from '../../data/campaign/actTwo';
 import { MAX_SQUAD, MIN_SQUAD, RANK_LEVEL } from '../../data/missions/balance';
@@ -316,7 +317,9 @@ function arrive(s: ColonyState, v: ConvoyState, now: number, events: ColonyEvent
   if (chosen) {
     chosen.revealed = true;
     events.push(...settle(s, index, chosen).events);
-    home = s.eden.settlements[s.eden.settlements.length - 1]!.id;
+    const founded = s.eden.settlements[s.eden.settlements.length - 1]!;
+    founded.stockpile.rations = CONVOY_SUPPLIES;
+    home = founded.id;
   } else {
     const near =
       (end && ownerOf(s.eden, end.q, end.r)) ??

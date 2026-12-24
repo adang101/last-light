@@ -136,6 +136,16 @@ export const M4B_ENEMY_STATS: Record<string, EnemyStats> = {
   colossus: { aim: 70, defense: 0, mobility: 3, crit: 0, range: 'short', damageType: 'kinetic' },
   walker: { aim: 75, defense: 0, mobility: 3, crit: 5, range: 'long', damageType: 'explosive' },
   skiff: { aim: 75, defense: 5, mobility: 0, crit: 0, range: 'medium', damageType: 'energy' },
+  // The Plough (M4g) is run by its own rules (plough.ts): these are its numbers as a target.
+  plough_core: {
+    aim: 80,
+    defense: 0,
+    mobility: 0,
+    crit: 0,
+    range: 'very_long',
+    damageType: 'explosive',
+  },
+  plough_leg: { aim: 0, defense: 0, mobility: 0, crit: 0, range: 'melee', damageType: 'kinetic' },
   hierarch: {
     aim: 85,
     defense: 5,
@@ -281,6 +291,13 @@ export const AURA_BONUS: Record<
 export const LANCER_FRONT_ARMOR = 2;
 export const FRONT_COS = 0.64;
 export const BREAKER_SPLASH = 2;
+/** The Plough (M4g): legs down before the core can be hit, the radius of its 3 by 3 area, how far its mortar reaches,
+ * how close it walks and how many tiles a turn. */
+export const PLOUGH_LEGS_TO_OPEN = 2;
+export const PLOUGH_AREA = 1;
+export const PLOUGH_REACH = 20;
+export const PLOUGH_CLOSE = 7;
+export const PLOUGH_STEPS = 2;
 export const BREAKER_LEGS_AT = 0.5;
 export const CASTELLAN_AURA_AIM = 15;
 export const CASTELLAN_AURA_RANGE = 6;
