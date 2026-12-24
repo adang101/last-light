@@ -223,6 +223,10 @@ export interface BattleState {
   reinforce?: { def: ReinforcementDef; waves: number };
   /** Cover tiles destroyed this battle (Repair Cover rebuilds them). */
   ruins?: { pos: Pos; tile: TileType }[];
+  /** A call's hard light (M4k): the shield on the guards until the pylon at this POI is broken. */
+  hardLight?: { poiId: string; shield: number; broken?: boolean };
+  /** A call's second wave (M4k): these arrive at the far edge at the end of turn `turn`. */
+  wave?: { turn: number; units: string[]; spawns: Pos[]; done: boolean };
   /** An Engineer's hack in progress: `left` turns to go, last worked on in round `turn`. */
   hack?: { poiId: string; unitId: string; left: number; turn: number };
   /** Points of interest of a mission map. Absent on plain maps. */

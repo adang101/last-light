@@ -19,10 +19,11 @@ import { missionLanded } from '../signal/spikes';
 import { rollMission } from './autoresolve';
 import { stepEvent } from '../ground/midMission';
 import { intelOf } from './intel';
-import { battlePods, oddsFor } from './plan';
+import { battleUnits, oddsFor } from './plan';
 import { timeoutResolveAt } from './timeout';
 import { applyBattleResult, finishMission, resolveMission } from './resolve';
 import { fieldIds } from './field';
+import { CALL_GUEST_MARK } from '../../data/calls';
 
 function autoResolve(
   s: ColonyState,
@@ -33,9 +34,13 @@ function autoResolve(
 ): void {
   // A timed-out hand-played mission is fought on Cautious; the odds use that doctrine from here on.
   if (cautious) m.doctrine = 'cautious';
-  const odds = oddsFor(s, m, m.intel, now);
+  const odds = oddsFor(s, m, m.intel, now, true);
   // Reinforcing Cinders run the same risks as the squad they dropped in beside (their strength is the flat +10).
   const squad = fieldIds(m).flatMap((id) => {
+    // A call's guest runs the squad's risks, in the plainest armor.
+    if (id === m.guestId) {
+      return [{ id, armorMark: CALL_GUEST_MARK, classId: 'rifleman' as const }];
+    }
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
     return rec ? [{ id, armorMark: rec.armorMark, classId: rec.classId }] : [];
   });
@@ -85,7 +90,7 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
       if (m.mode === 'manual') {
         m.status = 'awaiting_battle';
         m.contactAt = now;
-        m.garrisonSize = battlePods(s, m).reduce((n, pod) => n + pod.length, 0);
+        m.garrisonSize = battleUnits(s, m);
         events.push({ type: 'mission_contact', minute: now, missionId: m.id });
       } else {
         m.status = 'working';

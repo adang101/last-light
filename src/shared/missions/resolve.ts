@@ -55,6 +55,8 @@ import { fieldIds } from './field';
 import { returnSupportUnit } from '../ground/units';
 import { MEDEVAC_HEAL_FACTOR } from '../../data/ground/balance';
 import { dropReturnAt } from './travel';
+import { getArchetype } from '../../data/calls';
+import { callLoot, callOf, callOutcome, finishCall } from '../calls/mission';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -241,7 +243,9 @@ export function resolveMission(
   const captives = r.auto ? 0 : captivesAt(s, m);
   const out = captives > 0 ? Math.min(captives, Math.max(0, r.survivors ?? 0)) : 0;
   const leftBehind = captives > 0 && out < captives;
-  const outcome: MissionOutcome = leftBehind && isSuccess(r.outcome) ? 'partial' : r.outcome;
+  let outcome: MissionOutcome = leftBehind && isSuccess(r.outcome) ? 'partial' : r.outcome;
+  const call = callOf(s, m);
+  if (call) outcome = callOutcome(m, outcome, r);
   // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
   const spared = r.dead.filter((id) => spareHale(s, id, now, events));
   const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
@@ -264,7 +268,9 @@ export function resolveMission(
   }
   // A hex somebody else already holds has nothing left to loot (a Gather, Capture or Assault that came late).
   // (A crash site is never held land in this sense: its goods are the wreck's, and a pod pickup's the pods'.)
+  // (A call's goods are its own: who holds the hex by then changes nothing.)
   const held =
+    !call &&
     m.kind !== 'scout' &&
     m.kind !== 'recovery' &&
     m.kind !== 'pickup' &&
@@ -277,7 +283,9 @@ export function resolveMission(
     auto: r.auto,
     loot: extracted
       ? {}
-      : kindling
+      : call
+        ? callLoot(call, outcome, r.auto, m.doctrine, factors)
+        : kindling
         ? kindling.status === 'located' && !kindling.box
           ? kindlingLoot(kindling, outcome)
           : {} // the wreck was dealt with since the launch: nothing is left to strip
@@ -300,13 +308,18 @@ export function resolveMission(
       ...spared.filter((id) => !r.injured.includes(id)),
     ],
     dead: [...dead],
-    ...(r.survivors !== undefined && m.kind === 'recovery' ? { survivors: r.survivors } : {}),
+    ...(r.survivors !== undefined && (m.kind === 'recovery' || call)
+      ? { survivors: r.survivors }
+      : {}),
     ...(captives > 0 ? { captives: { out, of: captives } } : {}),
     ...(extracted ? { extracted: true } : {}),
   };
-  applyWorld(s, m, outcome, now, events);
+  // A call takes no land and destroys nothing: only what a squad sees on a scout stays on the map.
+  if (!call || (getArchetype(call.archetype).kind === 'scout' && outcome !== 'failure')) {
+    applyWorld(s, m, outcome, now, events);
+  }
   // What the hex rolls moves on only when a mission is carried through.
-  if (!extracted && groundWarOn(s)) {
+  if (!extracted && !call && groundWarOn(s)) {
     const at = runKey(m.kind, m.hex);
     s.ground.runs = { ...(s.ground.runs ?? {}), [at]: (s.ground.runs?.[at] ?? 0) + 1 };
   }
@@ -393,7 +406,7 @@ export function finishMission(
   deliver(s, m, loot);
   // The lost wing (M4j): a recovery brings its wreck home, a pickup its pods, an Assault that clears the site holding a
   // taken crew frees it, and any squad that finished a mission next to a found pod cluster brings it home on the way.
-  if (result && result.outcome !== 'failure') {
+  if (result && result.outcome !== 'failure' && m.callId === undefined) {
     if (m.kind === 'recovery') applyRecovery(s, m, result.outcome, now, events, result.survivors);
     else if (m.kind === 'pickup') applyPickup(s, m, result.outcome, now, events);
     else if (m.kind === 'assault' || m.kind === 'sabotage') {
@@ -408,6 +421,7 @@ export function finishMission(
     pickUpNear(s, m.hex, now, events, m.kind === 'pickup' ? loadShare(result.outcome) : 1);
   }
   s.missions = s.missions.filter((x) => x.id !== m.id);
+  if (m.callId !== undefined) finishCall(s, m, now, events);
   events.push({
     type: 'mission_returned',
     minute: now,

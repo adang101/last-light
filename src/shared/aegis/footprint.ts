@@ -19,6 +19,7 @@ import {
 import type { AegisState, ColonyState } from '../colony/types';
 import { hexDistance, parseHexKey } from '../eden/hex';
 import { edenIndex } from '../eden/rules';
+import { callFootprint } from '../calls/state';
 
 /** What Footprint is made of, for the Alert sheet ("one dial, visible from both tabs"). */
 export interface FootprintBreakdown {
@@ -27,12 +28,14 @@ export interface FootprintBreakdown {
   nodes: number;
   soldiers: number;
   foundries: number;
+  /** What a call let go added for a time (M4k). */
+  calls: number;
   total: number;
   /** Counts behind the points: settlements, other held hexes, captured nodes, soldiers on the roster. */
   counts: { settlements: number; heldHexes: number; nodes: number; soldiers: number };
 }
 
-type FootprintInput = Pick<ColonyState, 'eden' | 'colonists' | 'aegis'>;
+type FootprintInput = Pick<ColonyState, 'eden' | 'colonists' | 'aegis' | 'calls'>;
 
 export function footprintBreakdown(s: FootprintInput): FootprintBreakdown {
   const index = edenIndex(s.eden);
@@ -69,10 +72,17 @@ export function footprintBreakdown(s: FootprintInput): FootprintBreakdown {
     nodes: nodePoints,
     soldiers: soldierPoints,
     foundries,
+    calls: callFootprint(s),
   };
   return {
     ...parts,
-    total: parts.settlements + parts.heldHexes + parts.nodes + parts.soldiers + parts.foundries,
+    total:
+      parts.settlements +
+      parts.heldHexes +
+      parts.nodes +
+      parts.soldiers +
+      parts.foundries +
+      parts.calls,
     counts: { settlements, heldHexes, nodes, soldiers },
   };
 }

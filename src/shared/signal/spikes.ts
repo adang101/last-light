@@ -149,7 +149,8 @@ export function missionLanded(
 ): void {
   // A squad sent out in Act I makes no noise that counts, even if it lands in Act II (nothing done in Act I counts).
   if (!signalOn(s) || m.signalLaunch !== true) return;
-  if (m.doctrine === 'silent' && (MISSION_SPIKE[m.kind] ?? 0) > 0) {
+  // A Silent-only call can be noticed even where its mission makes no noise (M4k).
+  if (m.doctrine === 'silent' && ((MISSION_SPIKE[m.kind] ?? 0) > 0 || m.silentCall === true)) {
     const pct = silentNoticeChance(s, m.soldierIds, factorsOf(m).stealth);
     // Seeded as the mission's roll is, so it cannot be rerolled either.
     if (new Rng(seedFromString(`${s.seed}:noticed:${m.battleSeed}`)).chance(pct)) {

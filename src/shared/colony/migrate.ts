@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II); add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION, EDEN_ACT_TWO_ROOMS, GROUND_WAR_ROOMS } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { growBoard } from '../eden/regions';
@@ -8,6 +8,7 @@ import { newAegis } from '../aegis/schedule';
 import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
 import { ACT_TWO_FIRST_CHAPTER, openActTwoStory } from '../campaign/actTwo';
 import { newCampaign } from '../campaign/state';
+import { newCalls } from '../calls/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
 import { newSignal } from '../signal/state';
@@ -293,6 +294,13 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     openActTwoStory(s, s.minute, []);
     // The board stays as saved: the story lifts the fog off its sites on its first minute, like any chapter's.
     return { ...(s as unknown as Record<string, unknown>), eden: structuredClone(save.eden) };
+  },
+  12: (save) => {
+    // v12 -> v13 (M4k): Calls from Eden. A story colony, at whatever chapter or act, starts with none drawn and draws
+    // them from here on by the usual rules; a sandbox colony never has any.
+    const campaign = save.campaign as ColonyState['campaign'] | undefined;
+    if (campaign?.mode !== 'story') return { ...save };
+    return { ...save, calls: newCalls() };
   },
 };
 

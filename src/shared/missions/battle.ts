@@ -13,6 +13,10 @@ import type { BattleBonuses } from '../research/bonuses';
 import { battlePods } from './plan';
 import { alertTier } from './alert';
 import { kindlingById, mapSurvivors, takenSurvivorsAt } from '../kindlings/states';
+import { CALL_GUEST_MARK, getArchetype, HARD_LIGHT_SHIELD } from '../../data/calls';
+import type { ArchetypeId, TwistId } from '../../data/calls';
+import { callWave } from '../calls/garrison';
+import { callOf } from '../calls/mission';
 
 /** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
 export interface BattleSpec {
@@ -65,6 +69,22 @@ export interface BattleSpec {
   bonusTurns?: number;
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
   story?: { site: string; boss: boolean };
+  /** A call (M4k) and what its twist does to the battle (see `shared/battle/twists`). */
+  call?: CallBattle;
+}
+
+export interface CallBattle {
+  archetype: ArchetypeId;
+  twist: TwistId;
+  /** The battle's objective line, when the map type's own would be wrong. */
+  objectiveKey?: string;
+  /** The battle is lost at the end of this turn. */
+  turnLimit?: number;
+  wave?: { turn: number; units: readonly string[] };
+  /** Hard light: the shield on every guard until the pylon is broken. */
+  hardLight?: number;
+  /** The colonist in the squad as a guest. */
+  guest?: string;
 }
 
 /** The squad of a battle: each soldier with their gear, picks and wounds (missions and defenses alike). */
@@ -102,11 +122,42 @@ export const captivesAt = (
     : 0;
 
 /** The battle spec of a mission waiting at contact; null for any other mission (or none). */
+function callBattle(state: ColonyState, m: Mission): CallBattle | undefined {
+  const c = callOf(state, m);
+  if (!c) return undefined;
+  const a = getArchetype(c.archetype);
+  const wave = callWave(c);
+  return {
+    archetype: c.archetype,
+    twist: c.twist,
+    ...(a.objectiveKey ? { objectiveKey: a.objectiveKey } : {}),
+    ...(a.clock ? { turnLimit: a.clock.turns } : {}),
+    ...(wave && c.waveTurn !== undefined ? { wave: { turn: c.waveTurn, units: wave } } : {}),
+    ...(c.twist === 'hard_light' ? { hardLight: HARD_LIGHT_SHIELD } : {}),
+    ...(m.guestId !== undefined ? { guest: m.guestId } : {}),
+  };
+}
+
+/** A call's guest as a soldier of the battle: an untrained rifleman. */
+function guestSoldier(state: ColonyState, id: string): BattleSpec['squad'][number] {
+  const c = state.colonists.find((x) => x.id === id);
+  return {
+    id,
+    classId: 'rifleman',
+    rank: 'recruit',
+    weaponMark: CALL_GUEST_MARK,
+    armorMark: CALL_GUEST_MARK,
+    wounded: (c?.injuredUntil ?? 0) > state.minute,
+  };
+}
+
 export function missionBattleSpec(state: ColonyState, missionId: string): BattleSpec | null {
   const m = state.missions.find((x) => x.id === missionId);
   if (!m || m.status !== 'awaiting_battle') return null;
   const h = hexAt(edenIndex(state.eden), m.hex);
-  const biome = biomeOf(h);
+  const call = callOf(state, m);
+  const archetype = call ? getArchetype(call.archetype) : undefined;
+  const biome = call?.biome ?? biomeOf(h);
   // A taken Kindling crew held at the site (M4e): a Sabotage carries its Rescue objective, an Assault is fought as one.
   const captives = captivesAt(state, m);
   // A story mission that brings people out (M4g: Takeda's survey team).
@@ -119,7 +170,8 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
     battleSeed: m.battleSeed,
     biome,
     missionType:
-      (m.kind === 'assault' && captives > 0) || rescue > 0 ? 'rescue' : BATTLE_MISSION[m.kind],
+      archetype?.battle ??
+      ((m.kind === 'assault' && captives > 0) || rescue > 0 ? 'rescue' : BATTLE_MISSION[m.kind]),
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: battlePods(state, m),
     alertTier: alertTier(state),
@@ -129,17 +181,25 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
       podCount: m.intel !== 'none',
       podDetail: m.intel === 'full',
     },
-    squad: battleSquad(state, field),
+    squad: [
+      ...battleSquad(
+        state,
+        field.filter((id) => id !== m.guestId),
+      ),
+      ...(m.guestId === undefined ? [] : [guestSoldier(state, m.guestId)]),
+    ],
     supportId: m.supportId,
     bonuses: battleBonuses(state, field),
     ...(cinders.length > 0 ? { cinders: [...cinders] } : {}),
     ...(m.support?.orbital ? { strike: true } : {}),
     ...(m.modifiers?.includes('timed') ? { bonusTurns: TIMED_BONUS_TURNS } : {}),
-    ...(m.kind === 'recovery'
+    ...(m.kind === 'recovery' && !call
       ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : undefined) }
       : {}),
     ...(captives > 0 ? { survivors: captives } : {}),
     ...(rescue > 0 ? { survivors: rescue } : {}),
+    ...(archetype?.survivors !== undefined ? { survivors: archetype.survivors } : {}),
+    ...(call ? { call: callBattle(state, m)! } : {}),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
     ...(m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {}),
     ...(m.drop ? { drop: true } : {}),

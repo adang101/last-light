@@ -320,7 +320,7 @@ export class BattleScene extends Phaser.Scene {
       return m ? [...this.hud.avoidRects(), m] : this.hud.avoidRects();
     });
     this.hud.setLogOpen(this.logOpen);
-    this.hud.setInteractEnabled(!!interactPoi(this.state));
+    this.hud.setInteractEnabled(!!interactPoi(this.state) || !!this.state.hardLight);
     this.hud.setBarEnabled(
       this.state.units.some((u) => u.team === 'player' && (u.abilities?.length ?? 0) > 0),
     );
@@ -1822,13 +1822,14 @@ export class BattleScene extends Phaser.Scene {
     for (const poi of state.pois ?? []) {
       const marked = !!intel && samePos(poi.pos, intel);
       if (!marked && !isExplored(state, poi.pos.x, poi.pos.y)) continue;
-      if (poi === objective || poi.id === objective?.id)
+      const light = poi.id === state.hardLight?.poiId && !state.hardLight.broken;
+      if (light || poi === objective || poi.id === objective?.id)
         out.push({
           id: poi.id,
           kind: 'objective',
           pos: poi.pos,
           area: poi.area,
-          state: state.objectiveDone ? 'done' : 'active',
+          state: !light && state.objectiveDone ? 'done' : 'active',
         });
       else if (extraction && poi.id === extraction.id)
         out.push({

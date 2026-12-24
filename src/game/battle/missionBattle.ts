@@ -50,6 +50,13 @@ import {
   applySupportUnit,
   makeRoom,
 } from '../../shared/battle/ground';
+import {
+  applyClock,
+  applyHardLight,
+  applyScattered,
+  applyWalkOut,
+  applyWave,
+} from '../../shared/battle/twists';
 import { kindlingById } from '../../shared/kindlings';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';
@@ -330,6 +337,19 @@ export function applyAlertTier(state: BattleState, tier: number): void {
   }
 }
 
+/** A call's twist on the battle (M4k). */
+function applyCall(state: BattleState, spec: BattleSpec): void {
+  const c = spec.call;
+  if (!c) return;
+  if (c.objectiveKey && state.mission) state.mission.objectiveKey = c.objectiveKey;
+  if (c.twist === 'scattered') applyScattered(state);
+  if (c.twist === 'no_dropship') applyWalkOut(state);
+  if (c.hardLight !== undefined) applyHardLight(state, c.hardLight);
+  if (c.wave) applyWave(state, c.wave.turn, c.wave.units);
+  if (c.turnLimit !== undefined) applyClock(state, c.turnLimit);
+  if (c.twist === 'scattered') makeRoom(state, []);
+}
+
 /**
  * The battle a spec describes, at turn 1. Soldiers carry their gear (marks, attachments and utility), a wounded soldier starts the battle at half health, rounded up, and High trust adds its aim and Will. Rank gives the abilities of the rank (and counts in the odds and the XP).
  */
@@ -345,6 +365,7 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
   if (spec.strike) applyOrbitalStrike(state);
   // Ten soldiers and their guns can pack one of them in: a drop has left the landing zone, so it has no say there.
   makeRoom(state, spec.drop ? [] : map.landingZone);
+  applyCall(state, spec);
   for (const s of spec.squad) {
     const unit = state.units.find((u) => u.id === s.id);
     if (!unit) continue;

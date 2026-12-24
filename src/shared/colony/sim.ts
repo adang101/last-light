@@ -37,6 +37,7 @@ import { stepCryo } from '../eden/cryo';
 import { stepEden } from '../eden/sim';
 import { stepMissions } from '../missions/sim';
 import { stepCampaign } from '../campaign/step';
+import { stepCalls } from '../calls/step';
 import { moraleBonusMult } from '../research/effects';
 import { stepResearch } from '../research/step';
 import { stepKindlings } from '../kindlings/states';
@@ -298,6 +299,9 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
       refresh();
     }
+
+    // Calls from Eden (M4k): expired ones close, the next one opens. People a call brought home came with step 8.
+    stepCalls(s, now, events);
 
     // 12. Research (M4a): the queue runs, finished nodes take effect (Hydroponics II and Morale Programs change what
     // steps 3 and 5 read, so the cached room runtime is rebuilt).

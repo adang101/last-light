@@ -195,6 +195,15 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.story_hale_fatigued': true,
   'colony.error.story_hale_resting': true,
   'colony.error.story_hale_course': true,
+  'colony.error.call_gone': true,
+  'colony.error.call_mismatch': true,
+  'colony.error.call_taken': true,
+  'colony.error.call_pair_spent': true,
+  'colony.error.call_guest_away': true,
+  'colony.error.call_silent_only': true,
+  'colony.error.call_no_drop': true,
+  'colony.error.call_no_squad': true,
+  'colony.error.call_no_dropship': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -270,6 +279,8 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   wake_done: true,
   hex_restored: true,
   vigil_silenced: true,
+  call_opened: true,
+  call_closed: true,
 };
 
 describe('colony data and locale keys', () => {

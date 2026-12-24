@@ -8,6 +8,7 @@ import { launchSite } from '../campaign/sites';
 import { isSpared } from '../campaign/people';
 import { isUnlocked } from '../campaign/state';
 import { CLASSES } from '../../data/classes';
+import { getArchetype } from '../../data/calls';
 import {
   ASSAULT_FEATURES,
   CAPTURE_FEATURES,
@@ -36,7 +37,7 @@ import type {
 } from '../colony/types';
 import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
 import { seedFromString } from '../rng';
-import { isAboard, onConvoy } from '../colony/colonists';
+import { isAboard, onTheRoad } from '../colony/colonists';
 import { departureFor, dropOrigin } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
@@ -52,6 +53,7 @@ import { rollEvent } from '../ground/midMission';
 import { dropRefusal, isCinder } from '../ground/rules';
 import { supportTravelFactor, supportUnitError, takeSupportUnit } from '../ground/units';
 import { DROP_MINUTES } from '../../data/ground/balance';
+import { callById, callLaunchError, callOf, takeCall, walkHomeMinutes } from '../calls/mission';
 
 export type MissionAction = Extract<
   ColonyAction,
@@ -100,7 +102,7 @@ function enlist(
   if (!CLASS_IDS.includes(a.classId)) return fail('colony.error.soldier_bad_class');
   if (c.settlementId !== null) return fail('colony.error.eden_away');
   if (s.eden.shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
-  if (onConvoy(c)) return fail('colony.error.on_the_road');
+  if (onTheRoad(c)) return fail('colony.error.on_the_road');
   if (c.soldier?.active) return fail('colony.error.soldier_enlisted');
   if (c.building) return fail('colony.error.builder_busy');
   if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {
@@ -228,19 +230,35 @@ function launch(
   if (!Object.prototype.hasOwnProperty.call(DOCTRINES, doctrine)) {
     return fail('colony.error.mission_bad_target');
   }
+  // A call (M4k) brings its own target, garrison, twist and terms; everything else is an ordinary launch.
+  const call = a.callId === undefined ? undefined : callById(s, a.callId);
   // Silent and Overwhelming force come with the Signal in Act II (M4d).
   if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
     return fail('colony.error.signal_locked');
   // ... and only mean something where the mission makes noise and the squad resolves it on its own.
-  if (SIGNAL_DOCTRINES.includes(doctrine) && !signalDoctrineFits(a.kind, a.mode))
+  const quiet = call !== undefined && getArchetype(call.archetype).silent === true;
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !quiet && !signalDoctrineFits(a.kind, a.mode))
     return fail('colony.error.doctrine_no_use');
   const target = typeof a.hex === 'string' ? parseHexKey(a.hex) : null;
   if (!target) return fail('colony.error.mission_bad_hex');
   if (!isUnlocked(s, 'missions')) return fail('colony.error.story_locked');
-  const site = launchSite(s, a.kind, a.hex);
-  const bad = site ? null : targetError(s, a.kind, a.hex);
+  if (a.callId !== undefined) {
+    const why = callLaunchError(s, call, {
+      kind: a.kind,
+      hex: a.hex,
+      doctrine,
+      drop: a.drop === true,
+      soldierIds: Array.isArray(a.soldierIds) ? a.soldierIds : [],
+    });
+    if (why) return fail(why);
+  }
+  const site = call ? undefined : launchSite(s, a.kind, a.hex);
+  const bad = site || call ? null : targetError(s, a.kind, a.hex);
   if (bad) return fail(bad);
-  if (s.missions.some((m) => m.hex === a.hex)) return fail('colony.error.mission_hex_busy');
+  // A squad out on a call never stands in the way of the player's own mission to that hex, nor the other way round.
+  if (s.missions.some((m) => m.hex === a.hex && (m.callId === undefined) === !call)) {
+    return fail('colony.error.mission_hex_busy');
+  }
   if (s.missions.length >= Math.max(MAX_ACTIVE_MISSIONS, squadSlots(s))) {
     return fail('colony.error.mission_squad_limit');
   }
@@ -301,8 +319,15 @@ function launch(
   const id = `m${s.nextId++}`;
   // What the hex rolled (modifiers; a story mission's scenes are authored, so it rolls none) and the pace it sets.
   // In Act II the roll is the hex's (`rollKey`), so it cannot be rerolled; Act I's stays the mission's own.
-  const key = groundWarOn(s) ? rollKey(s, a.kind, a.hex) : id;
-  const modifiers = groundWarOn(s) && !site ? rollModifiers(s.seed, key, a.kind) : [];
+  // A call's rolls were made when it opened: its own number seeds them.
+  const key = call ? `call:${call.n}` : groundWarOn(s) ? rollKey(s, a.kind, a.hex) : id;
+  const modifiers = call
+    ? call.modifier
+      ? [call.modifier]
+      : []
+    : groundWarOn(s) && !site
+      ? rollModifiers(s.seed, key, a.kind)
+      : [];
   const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a.supportId);
   const ground = drop ? 0 : Math.ceil(dep.ground * pace);
   const descent = drop ? DROP_MINUTES : dep.descent;
@@ -325,7 +350,12 @@ function launch(
     departAt,
     arriveAt,
     completeAt: a.mode === 'auto' ? arriveAt + duration : null,
-    travelBack: drop ? DESCENT_MINUTES : ground + descent,
+    // No dropship (M4k): the squad walks home.
+    travelBack: drop
+      ? DESCENT_MINUTES
+      : call?.twist === 'no_dropship'
+        ? walkHomeMinutes(ground)
+        : ground + descent,
     returnAt: null,
     status: 'outbound',
     intel: 'none',
@@ -335,7 +365,11 @@ function launch(
     garrisonSize: 0,
     openedAt: null,
     ...(site ? { story: site.id } : {}),
-    ...(a.kind === 'recovery' ? { kindlingId: recoveryTarget(s, a.hex)?.id as string } : {}),
+    ...(a.kind === 'recovery' && !call
+      ? { kindlingId: recoveryTarget(s, a.hex)?.id as string }
+      : {}),
+    ...(call ? { callId: call.id } : {}),
+    ...(quiet ? { silentCall: true as const } : {}),
     ...(modifiers.length > 0 ? { modifiers } : {}),
     ...(drop ? { drop: true } : {}),
   };
@@ -348,6 +382,7 @@ function launch(
     c.roomId = null;
   }
   s.missions.push(mission);
+  if (call) takeCall(s, call, mission);
   return ok([
     { type: 'mission_launched', minute: s.minute, missionId: id, kind: a.kind, hex: a.hex },
   ]);
@@ -382,8 +417,13 @@ export function battleResultError(m: Mission, r: unknown): ColonyErrorKey | null
 function survivorsError(s: ColonyState, m: Mission, r: unknown): ColonyErrorKey | null {
   const k = m.kindlingId === undefined ? undefined : kindlingById(s, m.kindlingId);
   const captives = captivesAt(s, m);
-  if (m.kind !== 'recovery' && captives === 0) return null;
-  const onMap = m.kind === 'recovery' ? mapSurvivors(k) : captives;
+  if (m.kind !== 'recovery' && captives === 0 && !m.callId) return null;
+  const call = callOf(s, m);
+  const onMap = call
+    ? (getArchetype(call.archetype).survivors ?? 0)
+    : m.kind === 'recovery'
+      ? mapSurvivors(k)
+      : captives;
   const { survivors: n, outcome } = r as { survivors?: unknown; outcome?: unknown };
   if (onMap === 0 && n === undefined) return null;
   // A lost assault need not count the captives it never reached.

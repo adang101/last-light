@@ -3,7 +3,7 @@
  * simulated state. Inputs are never mutated. On failure `ok` is false, `error` names the reason, and `state`
  * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
  */
-import { onConvoy } from './colonists';
+import { onTheRoad } from './colonists';
 import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
 import {
   BUILD_MINUTES_BY_CELLS,
@@ -41,6 +41,8 @@ import { tier3Lock } from '../research/rules';
 import { fixedUpgrade, isSoldierAction, performSoldier } from '../soldiers/actions';
 import { isVaultAction, performVault } from '../vault/actions';
 import { isWrecked } from '../vault/rooms';
+import { callById } from '../calls/mission';
+import { closeCall } from '../calls/step';
 import { isStriking, storageCap, trayResource } from './core';
 import { autoAssignColonists } from './autoassign';
 import { simulate } from './sim';
@@ -108,7 +110,7 @@ function workersIn(s: ColonyState, roomId: string): Colonist[] {
 
 /** Colonists on Eden, waiting in the Shuttle Bay, at the shuttle's stick, or on the soldier roster take no ship jobs. */
 function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
-  if (onConvoy(c)) return 'colony.error.on_the_road';
+  if (onTheRoad(c)) return 'colony.error.on_the_road';
   if (c.settlementId !== null) return 'colony.error.eden_away';
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
   if (s.eden.shuttle.pilot === c.id) return 'colony.error.kindling_at_stick'; // one post at a time (M4j)
@@ -433,6 +435,15 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
   if (isGroundAction(action)) {
     const r = performGround(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (action.type === 'letGoCall') {
+    // Letting a call go (M4k) costs what its card says, in full: the player is here to have chosen it.
+    const call = callById(s, action.callId);
+    if (!call) return fail('colony.error.call_gone');
+    if (call.missionId !== undefined) return fail('colony.error.call_taken');
+    const events: ColonyEvent[] = [];
+    closeCall(s, call, 'let_go', false, s.minute, events);
+    return done(events);
   }
   if (isSignalAction(action)) {
     const r = performSignal(s, action);

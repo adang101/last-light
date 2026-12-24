@@ -63,6 +63,8 @@ import { defendersAt, hexGarrison, localPressure, weakestHexes } from './garriso
 import { regionOfHex, riledTier } from '../signal/spikes';
 import { sweeping } from '../signal/sweeps';
 import { dropReturnAt } from '../missions/travel';
+import { scaledPods } from '../calls/garrison';
+import { callFootprint } from '../calls/state';
 
 const DAY = 1440;
 
@@ -73,9 +75,10 @@ const hexPair = (key: string): [number, number] => {
 
 export { isOnline };
 /** The force a tier brings: its pods of M1 enemy ids. */
-export function attackPods(tier: number): Pod[] {
+export function attackPods(tier: number, share = 1): Pod[] {
   const force = ATTACK_FORCE[Math.min(ATTACK_FORCE.length, Math.max(1, tier)) - 1] ?? [];
-  return force.map((p) => [...p]);
+  // A call let go can make a force stronger, or weaker, than the tier's (M4k).
+  return scaledPods(force, share);
 }
 
 export const attackUnits = (pods: readonly Pod[]): number =>
@@ -104,9 +107,11 @@ export function warningMinutes(s: Pick<ColonyState, 'eden'>): number {
 /** The strength of the force an attack brings at its target: its units' value times the hex's local pressure. */
 export function attackStrength(
   s: Pick<ColonyState, 'eden'>,
-  a: Pick<Attack, 'tier' | 'hex'>,
+  a: Pick<Attack, 'tier' | 'hex' | 'force'>,
 ): number {
-  const base = Math.round(garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE);
+  const base = Math.round(
+    garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE * (a.force ?? 1),
+  );
   return a.hex === null ? base : Math.round(base * localPressure(s, a.hex));
 }
 
@@ -124,6 +129,12 @@ export function beginWarning(
   now: number,
   events: ColonyEvent[],
 ): void {
+  // A supply column that got through (M4k) makes the next ordinary strike a little stronger.
+  if (s.calls && s.calls.strikeBoost > 0 && a.story === undefined) {
+    a.force = (a.force ?? 1) * (1 + s.calls.strikeBoost);
+    a.garrisonSize = attackUnits(attackPods(a.tier, a.force));
+    s.calls.strikeBoost = 0;
+  }
   a.hex = hex;
   a.status = 'warning';
   a.landAt = now + warningMinutes(s);
@@ -143,13 +154,15 @@ export function beginWarning(
 
 function startWarning(s: ColonyState, a: Attack, now: number, events: ColonyEvent[]): boolean {
   const skip = new Set(s.aegis.attacks.flatMap((x) => (x.hex !== null && x !== a ? [x.hex] : [])));
-  const target = weakestHexes(s, skip)[0];
+  const weakest = weakestHexes(s, skip);
+  // A patrol a call let go (M4k) goes for the hex it was forming up against, while that still stands.
+  const target = weakest.find((w) => w.hex === a.target) ?? weakest[0];
   if (!target) return false;
   // A noisy spike in the target's region raised its tier for a day (M4d, Act II): a heavier force, the same cadence.
   const riled = riledTier(s, a.tier, regionOfHex(s, target.hex), now, tierCap(s));
   if (riled !== a.tier) {
     a.tier = riled;
-    a.garrisonSize = attackUnits(attackPods(riled));
+    a.garrisonSize = attackUnits(attackPods(riled, a.force));
   }
   beginWarning(s, a, target.hex, now, events);
   return true;
@@ -187,7 +200,7 @@ function fire(s: ColonyState, now: number, events: ColonyEvent[]): void {
       return;
     }
     if (startWarning(s, attack, now, events)) a.attacks.push(attack);
-  } else if (!a.attacks.some((x) => x.status === 'waiting')) {
+  } else if (!a.attacks.some((x) => x.status === 'waiting' && x.target === undefined)) {
     a.attacks.push(attack);
   }
 }
@@ -540,7 +553,14 @@ function stepContested(s: ColonyState, now: number, events: ColonyEvent[]): bool
  */
 const footprintMemo = new WeakMap<
   ColonyEvent[],
-  { events: number; held: number; soldiers: number; foundries: number; value: number }
+  {
+    events: number;
+    held: number;
+    soldiers: number;
+    foundries: number;
+    calls: number;
+    value: number;
+  }
 >();
 
 function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
@@ -554,7 +574,8 @@ function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
     memo.events === events.length &&
     memo.held === held &&
     memo.soldiers === soldiers &&
-    memo.foundries === s.aegis.foundriesDestroyed
+    memo.foundries === s.aegis.foundriesDestroyed &&
+    memo.calls === callFootprint(s)
   ) {
     return memo.value;
   }
@@ -564,6 +585,7 @@ function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
     held,
     soldiers,
     foundries: s.aegis.foundriesDestroyed,
+    calls: callFootprint(s),
     value,
   });
   return value;
@@ -617,7 +639,7 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
     if (atk.status === 'waiting') {
       // The one attack that waited begins its warning at the first minute the player is back.
       if (holdRunning(s)) continue; // it waits for the night to be over
-      if (online && boardsInstead(s, atk.id)) {
+      if (online && atk.target === undefined && boardsInstead(s, atk.id)) {
         launchBoarding(s, atk.id, atk.tier, now, events);
         finish(s, atk);
         continue;
@@ -642,7 +664,7 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
         atk.status = 'awaiting_battle';
         atk.contactAt = now;
         atk.soldierIds = defenders.map((c) => c.id);
-        atk.garrisonSize = attackUnits(attackPods(atk.tier));
+        atk.garrisonSize = attackUnits(attackPods(atk.tier, atk.force));
         // The defenders are committed: no other tab can send them anywhere until the fight is over.
         for (const c of defenders)
           (c.soldier as NonNullable<Colonist['soldier']>).missionId = atk.id;
