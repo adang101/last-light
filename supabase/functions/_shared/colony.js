@@ -7708,7 +7708,9 @@ function startConvoy(s, route, soldierIds, events) {
     delete x.soldier.training;
   }
   const def2 = CONVOY_ROUTES[route];
-  if (def2.spike > 0) addSpike(s, "convoy", def2.spike, s.minute, events, "silverrun_basin");
+  if (def2.spike > 0) {
+    addSpike(s, "convoy", def2.spike, s.minute, events, "silverrun_basin", { flat: true });
+  }
   if (!hasFlag(c2, "convoy_route_chosen")) {
     addFlag(c2, "convoy_route_chosen");
     moveTrust(s, def2.trust.who, def2.trust.points * 5, "story", s.minute, events);
@@ -13950,21 +13952,24 @@ function convoyView(s) {
   const c2 = s.campaign;
   const v = c2.act2?.convoy;
   if (c2.mode !== "story" || !v) return null;
-  const routes = v.status === "ready" ? ["river", "highway"].map((route) => {
-    const plan = planConvoy(s, route);
+  let routes;
+  const plan = () => v.status !== "ready" ? [] : ["river", "highway"].map((route) => {
+    const p = planConvoy(s, route);
     const def2 = CONVOY_ROUTES[route];
     return {
       route,
-      minutes: plan.total,
+      minutes: p.total,
       ambushes: def2.ambushes,
       spike: def2.spike,
-      path: plan.path
+      path: p.path
     };
-  }) : [];
+  });
   const next = v.ambushAt[v.passed];
   return {
     status: v.status,
-    routes,
+    get routes() {
+      return routes ??= plan();
+    },
     route: v.route,
     path: [...v.path],
     hex: v.status === "moving" ? convoyHex(v) : null,
