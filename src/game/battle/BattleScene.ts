@@ -76,6 +76,7 @@ import {
   liveMarks,
   type IntelMarks,
 } from './missionBattle';
+import { groundWarSprites } from './groundWar';
 import { queueReport } from './missionHandoff';
 import type { ColonyState } from '../../shared/colony';
 import { EventPlayer } from './EventPlayer';
@@ -177,6 +178,8 @@ export class BattleScene extends Phaser.Scene {
   private range: RangeBattleStart | null = null;
   /** Where the survivors' camp stands (where the first waited at the start): a Kindling recovery. */
   private camp: Pos | null = null;
+  /** The time (ms) a Cinder drop's pods began to fall: set when a drop battle opens on its first turn (M4e). */
+  private dropIntroAt: number | null = null;
   private night: NightFx | null = null;
   private marks: IntelMarks | null = null;
   private initial: BattleState | null = null;
@@ -252,6 +255,8 @@ export class BattleScene extends Phaser.Scene {
     }
     if (this.range) this.initial = buildRangeBattle(this.range);
     this.camp = (this.initial ?? saved)?.survivors?.[0]?.pos ?? null;
+    this.dropIntroAt =
+      mission?.context.spec.drop === true && !saved && !getReduceMotion() ? this.time.now : null;
     this.state = saved ?? this.initial ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
@@ -1592,6 +1597,13 @@ export class BattleScene extends Phaser.Scene {
   /** The crash site's objective sprites (M4j): the cockpit on its socket, the survivors' camp, each survivor waiting or following. */
   private siteSprites(): SiteSprite[] {
     const state = this.state;
+    // M4e: a Sabotage's core, a Rescue's pen and captives, and a Cinder drop's pods (the `war` set)
+    const ground = this.mission
+      ? groundWarSprites(state, this.mission.colony, this.mission.context.spec, this.dropIntroAt)
+      : [];
+    if (ground.length > 0) {
+      return ground.map((g) => ({ id: g.id, sprite: 'survivor', pos: g.pos, war: g.war }));
+    }
     if (state.mission?.type !== 'kindling_recovery') return [];
     const out: SiteSprite[] = [];
     const wreck = state.pois?.find((p) => p.tag === 'wreck');

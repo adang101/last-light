@@ -38,6 +38,7 @@ import { coveringReady } from '../../shared/vault';
 import { isPixelEden } from './artSource';
 import { EDEN_ART_PX, pixelZoomStep } from './pixelArt';
 import type { EdenFrameName } from './art';
+import { CINDER_DROP_FRAMES, ORBITAL_FRAMES } from './art';
 import { ShuttleStrip } from './EdenHud';
 import { shuttleBayModel } from './shuttleBay';
 import { stationCandidates } from '../aegis/garrisonText';
@@ -1572,6 +1573,49 @@ export class EdenView {
       y: img.y - (getReduceMotion() ? 0 : 12),
       duration: 2500,
       ease: 'Sine.easeIn',
+      onComplete: () => img.destroy(),
+    });
+  }
+
+  /**
+   * The ground war's one-shot markers over a hex (M4e): an orbital strike or Cinder landing plays its frames once on the
+   * marker layer, and a destroyed Foundry's ruin stands in its place for a while. Under reduced motion one still frame
+   * (the last) stays up briefly instead of the animation.
+   */
+  playGround(hexKey: string, what: 'strike' | 'drop' | 'ruin'): void {
+    const [q, r] = hexKey.split(',').map(Number) as [number, number];
+    if (!Number.isFinite(q) || !Number.isFinite(r)) return;
+    const at = hexToScreen(q, r);
+    const frames = what === 'strike' ? ORBITAL_FRAMES : what === 'drop' ? CINDER_DROP_FRAMES : 1;
+    const keyOf = (f: number): string =>
+      what === 'strike'
+        ? edenKeys.orbitalStrike(f)
+        : what === 'drop'
+          ? edenKeys.cinderDrop(f)
+          : edenKeys.foundryRuin;
+    if (!this.scene.textures.exists(keyOf(0))) return;
+    const still = getReduceMotion();
+    const img = this.makeImage(keyOf(still ? frames - 1 : 0)).setPosition(
+      this.snap(at.x),
+      this.snap(at.y),
+    );
+    this.beaconLayer.add(img);
+    if (!still && frames > 1) {
+      let f = 0;
+      this.scene.time.addEvent({
+        delay: 220,
+        repeat: frames - 2,
+        callback: () => {
+          f++;
+          if (img.active && this.scene.textures.exists(keyOf(f))) img.setTexture(keyOf(f));
+        },
+      });
+    }
+    this.scene.tweens.add({
+      targets: img,
+      alpha: 0,
+      delay: what === 'ruin' ? 5000 : 220 * frames + 600,
+      duration: 900,
       onComplete: () => img.destroy(),
     });
   }

@@ -63,6 +63,7 @@ import type { StrikeActionId } from '../aegis/strikeText';
 import { StrikeUi } from '../aegis/StrikeUi';
 import { MissionUi } from '../squads/MissionUi';
 import { GroundRoomFxLayer } from '../ground/GroundRoomFx';
+import { groundWarOn } from '../../shared/ground/effects';
 import { eventCardActions, eventCardRows, nextTimersMode, timersMode } from '../ground/groundModel';
 import { afterAction } from '../squads/afterAction';
 import type { ResolvedEvent } from '../squads/afterAction';
@@ -2365,10 +2366,33 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** News of the Aegis (a strike resolved, a hex lost, an interception, the Alert moving): a toast and, for the weighty, its sheet. */
   /** Research, salvage and trust news (M4a): the salvage chip pulses, and the war table pops a pickup over the hex. */
+  /** Foundries destroyed as of the last events looked at (a new one leaves a ruin on the war table). */
+  private foundriesSeen = 0;
+
   private onResearchEvents(events: readonly ColonyEvent[]): void {
     const fx = salvageFxBatch(events);
     if (fx.pulse) this.topBar.pulse('salvage');
     for (const hex of fx.hexes) this.eden?.popSalvage(hex);
+    this.playGroundWar(events);
+  }
+
+  /** The ground war's markers on the war table (M4e): a strike or a landing plays once, a destroyed Foundry leaves its ruin. */
+  private playGroundWar(events: readonly ColonyEvent[]): void {
+    if (!this.eden || !groundWarOn(this.state)) return;
+    const razed = this.state.aegis.foundriesDestroyed;
+    const newRuin = razed > this.foundriesSeen;
+    this.foundriesSeen = razed;
+    for (const e of events) {
+      if (e.type === 'support_called') {
+        const hex = this.state.missions.find((m) => m.id === e.missionId)?.hex;
+        if (!hex) continue;
+        if (e.option === 'orbital') this.eden.playGround(hex, 'strike');
+        else if (e.option === 'reinforce') this.eden.playGround(hex, 'drop');
+      } else if (e.type === 'cinder_defense') this.eden.playGround(e.hex, 'drop');
+      else if (e.type === 'mission_returned' && e.kind === 'sabotage' && e.outcome !== null) {
+        if (newRuin && e.outcome !== 'failure') this.eden.playGround(e.hex, 'ruin');
+      }
+    }
   }
 
   private onAegisEvents(events: readonly ColonyEvent[], before: ColonyState): void {

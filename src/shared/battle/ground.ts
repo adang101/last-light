@@ -122,6 +122,7 @@ export function applyDrop(state: BattleState): void {
   soldiers.forEach((u, i) => {
     const at = near[i];
     if (at) u.pos = { ...at };
+    u.cinder = true;
     u.ap += DROP_LANDING_AP;
     if (u.ammo !== null && u.maxAmmo !== null) u.ammo = Math.max(1, u.ammo - DROP_AMMO_PENALTY);
   });
