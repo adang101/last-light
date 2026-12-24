@@ -191,7 +191,7 @@ export const MISSION_XP: Readonly<Record<MissionKind, number>> = {
   capture: 60,
   assault: 100,
   // M4e: a Sabotage is worth 80 XP (between a Capture and an Assault).
-  sabotage: 80,
+  sabotage: 60,
   // M4j: the old Rescue's 40 becomes the Kindling recovery's; a pod pickup is a short errand.
   recovery: 40,
   pickup: 10,

@@ -12,6 +12,7 @@ import {
   MULE_ARMOR,
   MULE_DAMAGE,
   MULE_HP,
+  ORBITAL_STRIKE_DAMAGE,
   TURRET_KIT_DAMAGE,
   TURRET_KIT_TURRETS,
 } from '../../data/ground/balance';
@@ -133,4 +134,23 @@ export function applyDrop(state: BattleState): void {
   }
   for (const u of soldiers) markExploredFrom(state, u.pos, 0);
   refreshKnowledge(state);
+}
+
+/**
+ * The orbital strike fired before Take Command lands as the squad makes contact: every unit of the strongest pod loses
+ * `ORBITAL_STRIKE_DAMAGE` (its shield first) and is left standing, on 1 HP at the least.
+ */
+export function applyOrbitalStrike(state: BattleState): void {
+  const unitsOf = (ids: readonly string[]) => state.units.filter((u) => ids.includes(u.id));
+  const weight = (ids: readonly string[]) =>
+    unitsOf(ids).reduce((n, u) => n + u.maxHp + u.maxShield, 0);
+  let target = state.pods[0];
+  for (const pod of state.pods) {
+    if (target && weight(pod.unitIds) > weight(target.unitIds)) target = pod;
+  }
+  for (const u of unitsOf(target?.unitIds ?? [])) {
+    const soaked = Math.min(u.shield, ORBITAL_STRIKE_DAMAGE);
+    u.shield -= soaked;
+    u.hp = Math.max(1, u.hp - (ORBITAL_STRIKE_DAMAGE - soaked));
+  }
 }

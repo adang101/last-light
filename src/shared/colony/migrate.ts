@@ -11,7 +11,8 @@ import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
 import { newSignal } from '../signal/state';
-import { newGround } from '../ground/state';
+import { cleanRuns, newGround } from '../ground/state';
+import type { GroundState } from './types';
 import { newResearch } from '../research/state';
 import { newMilitary } from '../soldiers/state';
 import { START_REGION, vigilRegion } from '../../data/eden/regions';
@@ -362,7 +363,8 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
     kindlings:
       save.kindlings && typeof save.kindlings === 'object' ? save.kindlings : emptyKindlings(),
   };
-  return withPointDefense(out);
+  const ground = (out as Record<string, unknown>).ground as GroundState | undefined;
+  return withPointDefense(ground ? { ...out, ground: cleanRuns(ground) } : out);
 }
 
 /**

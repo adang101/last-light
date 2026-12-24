@@ -15,6 +15,7 @@ import type {
 import { isAboard } from '../colony/colonists';
 import { addSpike, regionOfHex } from '../signal/spikes';
 import { soldierStrength } from '../missions/squad';
+import { hexGarrison } from '../aegis/garrison';
 import { notReady } from '../soldiers/readiness';
 import { groundWarOn } from './effects';
 import { dropBayTier, dropRefusal, isCinder } from './rules';
@@ -91,7 +92,18 @@ export function dropToDefend(
   const refused = dropRefusal(s, atk.hex, s.minute);
   if (refused) return fail(refused);
   const strength = teamStrength(s, ids, s.minute);
-  atk.garrison = (atk.garrison ?? 0) + strength;
+  // A warning saved without its garrison counts the one standing there now, not the drop team alone.
+  const standing =
+    atk.garrison !== undefined && atk.garrison > 0
+      ? atk.garrison
+      : hexGarrison(
+          s,
+          atk.hex,
+          s.minute,
+          undefined,
+          s.colonists.filter((c) => atk.soldierIds.includes(c.id)),
+        ).total;
+  atk.garrison = standing + strength;
   atk.dropIds = [...ids];
   for (const c of crew) (c.soldier as NonNullable<Colonist['soldier']>).missionId = atk.id;
   atk.soldierIds = [...atk.soldierIds, ...ids.filter((id) => !atk.soldierIds.includes(id))];

@@ -135,6 +135,7 @@ describe('doctrines', () => {
       doctrine,
       signalLaunch: true,
       soldierIds: real,
+      battleSeed: n + 1, // a real mission's is seeded from what the hex rolls
     } as unknown as Mission;
   }
 
@@ -171,7 +172,7 @@ describe('doctrines', () => {
     s.colonists[1]!.soldier!.attachments = [];
     let noticed = 0;
     for (let n = 0; n < 1000; n++) {
-      const x = { ...m, id: `q${n}` } as Mission;
+      const x = { ...m, id: `q${n}`, battleSeed: 5000 + n } as Mission;
       missionLanded(s, x, s.minute, []);
       if (x.noticed) noticed++;
     }

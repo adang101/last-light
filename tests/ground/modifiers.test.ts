@@ -128,11 +128,11 @@ describe('mission modifiers: what they do', () => {
     expect(factorsOf({ modifiers: ['storm'] }).travel).toBe(1.25);
     const a = warColony();
     const hex = target(a.s, 0, 3, 'flats');
-    nextRolls(a.s, 'gather', { only: ['storm'] });
+    nextRolls(a.s, 'gather', hex, { only: ['storm'] });
     const storm = applyAction(a.s, launch('gather', hex, a.ids), a.s.minute);
     const b = warColony();
     target(b.s, 0, 3, 'flats');
-    nextRolls(b.s, 'gather', { only: ['night'] });
+    nextRolls(b.s, 'gather', hex, { only: ['night'] });
     const calm = applyAction(b.s, launch('gather', hex, b.ids), b.s.minute);
     expect(storm.ok && calm.ok).toBe(true);
     if (!storm.ok || !calm.ok) return;
@@ -143,7 +143,7 @@ describe('mission modifiers: what they do', () => {
   it('Night makes the hand-played map a night map; the spec carries the modifiers', () => {
     const { s, ids } = warColony();
     const hex = target(s, 2, 0, 'flats', 'stronghold');
-    nextRolls(s, 'assault', { has: 'night' });
+    nextRolls(s, 'assault', hex, { has: 'night' });
     const sent = applyAction(s, launch('assault', hex, ids, 'manual'), s.minute);
     expect(sent.ok).toBe(true);
     if (!sent.ok) return;

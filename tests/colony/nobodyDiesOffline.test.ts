@@ -179,7 +179,7 @@ describe('nobody dies offline in the ground war (M4e)', () => {
         const feature =
           kind === 'sabotage' ? 'foundry' : kind === 'assault' ? 'stronghold' : undefined;
         const hex = target(s, 2, 0, 'canyon', feature);
-        nextEvent(s, kind, seed % 2 === 0);
+        nextEvent(s, kind, hex, seed % 2 === 0);
         const r = applyAction(
           s,
           launch(kind, hex, ids.slice(0, 4), 'auto', { drop: seed % 3 === 0 }),

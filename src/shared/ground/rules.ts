@@ -34,6 +34,19 @@ export const chargeCap = (s: Pick<ColonyState, 'rooms'>): number => {
   return t > 0 ? (CHARGE_CAP[t - 1] as number) : 0;
 };
 
+/**
+ * Charge the Deck that is built can keep: by the best Weapons Deck standing or wrecked, powered or not (an upgrade keeps the
+ * tier it upgrades from). Stored Charge is only lost with the Deck itself; refilling needs a working, staffed one.
+ */
+export const builtChargeCap = (s: Pick<ColonyState, 'rooms'>): number => {
+  let best = 0;
+  for (const r of s.rooms) {
+    if (r.type !== 'weapons_deck' || r.construction?.kind === 'build') continue;
+    if (r.tier > best) best = r.tier;
+  }
+  return best > 0 ? (CHARGE_CAP[best - 1] as number) : 0;
+};
+
 /** Is the Weapons Deck staffed: a finished, powered Deck with at least one worker at their post (the Charge refills only then). */
 export function weaponsDeckStaffed(s: ColonyState, now: number): boolean {
   return s.rooms.some(

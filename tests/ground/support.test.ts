@@ -13,6 +13,8 @@ import { chargeCap, supportHeld } from '../../src/shared/ground/rules';
 import { oddsFor } from '../../src/shared/missions/plan';
 import { resolveMission } from '../../src/shared/missions/resolve';
 import { buildMissionBattle } from '../../src/game/battle/missionBattle';
+import { isWalkable } from '../../src/shared/battle';
+import { refreshKnowledge } from '../../src/shared/battle/engine';
 import { missionBattleSpec } from '../../src/shared/missions/battle';
 import { launch, mission, stepTo, target } from '../missions/helpers';
 import { nextRolls } from './forcing';
@@ -41,7 +43,7 @@ function sortie(options: { deck?: boolean; charge?: number; storm?: boolean } = 
   if (options.deck !== false) crew(s, put(s, 'weapons_deck', 1));
   s.ground.charge = options.charge ?? 2;
   const hex = target(s, 2, 0, 'flats');
-  nextRolls(s, 'gather', options.storm ? { only: ['storm'] } : { none: 'storm' });
+  nextRolls(s, 'gather', hex, options.storm ? { only: ['storm'] } : { none: 'storm' });
   const sent = act(s, launch('gather', hex, ids.slice(0, 4), 'auto')).state;
   return { s: sent, ids, hex };
 }
@@ -373,11 +375,31 @@ describe('support units in battle', () => {
     expect([dog.maxHp, dog.armor]).toEqual([35, 3]);
   });
 
-  it('a recon drone shows the pods near the squad', () => {
-    const base = buildMissionBattle(spec(null), names);
-    const drone = buildMissionBattle(spec('drone'), names);
-    expect(drone.recon).toBe(12);
-    const shown = (st: typeof drone) => st.pods.filter((p) => p.revealed).length;
-    expect(shown(drone)).toBeGreaterThanOrEqual(shown(base));
-  });
+  it('a recon drone shows a pod within 12 tiles that nobody can see', () => {
+    const bare = spec(null);
+    const flown = spec('drone');
+    expect(buildMissionBattle(flown, names).recon).toBe(12);
+    // Walk one soldier to a tile 6 to 12 from a pod with no sight of any of it: only the drone reveals the pod.
+    const revealedFrom = (which: typeof bare, pos: { x: number; y: number }) => {
+      const st = buildMissionBattle(which, names);
+      st.units.find((u) => u.id === which.squad[0]!.id)!.pos = { ...pos };
+      refreshKnowledge(st);
+      return st.pods.filter((p) => p.revealed).length;
+    };
+    const start = buildMissionBattle(bare, names);
+    let found = false;
+    for (const enemy of start.units.filter((u) => u.team === 'enemy')) {
+      for (let dy = -12; dy <= 12 && !found; dy += 2) {
+        for (let dx = -12; dx <= 12 && !found; dx += 2) {
+          const pos = { x: enemy.pos.x + dx, y: enemy.pos.y + dy };
+          const d = dx * dx + dy * dy;
+          if (d < 36 || d > 144 || !start.grid.tiles[pos.y]?.[pos.x]) continue;
+          if (!isWalkable(start.grid, pos)) continue;
+          found = revealedFrom(flown, pos) > revealedFrom(bare, pos);
+        }
+      }
+      if (found) break;
+    }
+    expect(found).toBe(true);
+  }, 60_000);
 });

@@ -2203,6 +2203,17 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 
 *Ground war (M4e).* Cinders: a 12-hour course in the Drop Bay (the soldier keeps their class), drops 1 / 2 / 3 a day by the Drop Bay's tier, into any hex whose region has no active Vigil; the drop takes 15 minutes, the team lands on any open tile of the drop zone with +1 AP on the landing turn, carries 1 less ammo in each weapon and has no evac zone, and comes home on the next shuttle from the nearest settlement. A drop that answers a counterattack's warning adds the team's strength in full to the hex's garrison for that strike. The Weapons Deck holds 3 / 4 / 5 Charge and refills 1 every 6 hours while staffed. Every mission rolls one modifier, and one mission in three a second; mid-mission events come to one mission in three, wait 5 minutes (10 with relaxed timers) and take the leader's safe choice when unanswered, or at once while the player is offline. Escape pods are gone: the Kindlings replace them (M4j). A taken Kindling crew is freed when the site holding it is cleared by a Sabotage or Assault ending in a success or hard success. Sabotage takes 1 to 3 hours on Auto and pays 100 A and 25 S.
 
+*Review decisions (M4e), where the text above is silent:*
+
+- **Medevac** costs 40 Alloys, paid when it is called, once a mission. The wounded heal in half the time.
+- **Modifiers by hand:** Elite presence adds a Castellan to the strongest group; a Storm grounds the recon drone; Night darkens the map. Hostages and Precursor relic pay no bonus in a battle fought by hand. Timed pays its loot bonus by hand only when the battle is won by the end of turn 12.
+- **Take Command with support called:** reinforcements fight beside the squad. A strike already fired lands as the squad makes contact: every unit of the strongest group loses 6 (shield first) and stays standing on 1 HP at least.
+- **A held crew's pen:** captives who reach the evac zone free that share of the crew. While any are left behind the site still stands, the mission counts as partial and the rest stay Taken.
+- **What a hex rolls** (modifiers, event, odds roll, map) is seeded by the hex, the mission kind and the missions carried through there, so queuing, cancelling and extracting reroll nothing.
+- **Extraction** is possible until a battle is opened or a result filed. It pays no loot, XP or pods, and damages no support unit.
+- **A defense drop** comes home by the next shuttle and then rests like any squad.
+- Sabotage and the Rescue map open with Act II. Cinder reinforcements are a flat +10 points on Auto whatever their number (1 to 3).
+
 *Eden in Act II (M4f).*
 
 | Region | Hexes | Terrain | Features | Vigil |

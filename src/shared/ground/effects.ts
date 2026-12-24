@@ -15,12 +15,20 @@ import { actOfState } from '../signal/state';
 export const groundWarOn = (s: Pick<ColonyState, 'aegis'>): boolean => actOfState(s) >= 2;
 
 /**
- * What a mission rolls at launch: one modifier, and a second one mission in three. Seeded by the colony seed and the
- * mission id alone, so waiting does not reroll them. A story mission rolls none (its scenes are authored).
+ * What seeds everything a launch against this hex rolls in Act II (modifiers, the event, the odds roll, the battle): the
+ * hex, the kind and the missions carried through there. It does not move with the mission id or the minute, so queuing and
+ * cancelling a job, or launching and extracting, rerolls nothing, and the briefing shows what a launch will roll.
  */
-export function rollModifiers(seed: number, missionId: string, kind: MissionKind): ModifierId[] {
+export const rollKey = (s: Pick<ColonyState, 'ground'>, kind: MissionKind, hex: string): string =>
+  `${hex}:${kind}:${s.ground.runs?.[hex] ?? 0}`;
+
+/**
+ * What a mission rolls at launch: one modifier, and a second one mission in three, seeded by the colony seed and the
+ * `rollKey`. A story mission rolls none (its scenes are authored).
+ */
+export function rollModifiers(seed: number, key: string, kind: MissionKind): ModifierId[] {
   const pool = MODIFIERS_FOR[kind];
-  const rng = new Rng(seedFromString(`${seed}:mods:${missionId}`));
+  const rng = new Rng(seedFromString(`${seed}:mods:${key}`));
   const first = rng.pick(pool);
   const out: ModifierId[] = [first];
   const wantsSecond = rng.chance(SECOND_MODIFIER_PERCENT);
@@ -47,8 +55,14 @@ export interface Factors {
 
 type FactorInput = Pick<Mission, 'modifiers' | 'event' | 'support'>;
 
-/** Sum the modifiers, the event's choice and the support of a mission. */
-export function factorsOf(m: Partial<FactorInput>): Factors {
+/** The modifiers whose bonus has nothing to set against it in a battle fought by hand, so it is not paid there. */
+const NO_HAND_BONUS: readonly string[] = ['hostages', 'relic'];
+
+/**
+ * Sum the modifiers, the event's choice and the support of a mission. `hand` is a result fought by hand: Hostages and
+ * Relic pay no bonus, and Timed pays its bonus only when the battle beat the clock.
+ */
+export function factorsOf(m: Partial<FactorInput>, hand?: { beatClock?: boolean }): Factors {
   const f: Factors = {
     garrison: 0,
     chance: 0,
@@ -63,12 +77,15 @@ export function factorsOf(m: Partial<FactorInput>): Factors {
   for (const id of m.modifiers ?? []) {
     const d = getModifier(id);
     if (!d) continue;
+    const unpaid =
+      hand !== undefined &&
+      (NO_HAND_BONUS.includes(id) || (id === 'timed' && hand.beatClock !== true));
     f.garrison += d.garrison;
     f.chance += d.chance;
-    f.loot *= d.loot;
+    f.loot *= unpaid ? 1 : d.loot;
     f.xp *= d.xp;
-    f.salvage += d.salvage;
-    f.cryo += d.cryo;
+    f.salvage += unpaid ? 0 : d.salvage;
+    f.cryo += unpaid ? 0 : d.cryo;
     f.travel *= d.travel;
     f.noOrbital ||= d.noOrbital;
     f.stealth += d.stealth;

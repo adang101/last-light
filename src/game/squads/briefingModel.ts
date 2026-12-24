@@ -51,9 +51,10 @@ import type {
 } from '../../shared/colony';
 import { openSiteAt } from '../../shared/colony';
 import { factorsOf } from '../../shared/ground/effects';
+import { dropReturnAt } from '../../shared/missions/travel';
+import { notReady } from '../../shared/soldiers/readiness';
 import { isCinder } from '../../shared/ground/rules';
 import { DROP_MINUTES } from '../../data/ground/balance';
-import { DESCENT_MINUTES } from '../../data/missions/balance';
 import { supportTravelFactor } from '../../shared/ground/units';
 import {
   availableUnits,
@@ -152,13 +153,30 @@ export function squadCandidates(
   );
 }
 
+/** Why this candidate cannot be sent now (tired, resting, on the Cinder course), or null. */
+const holdUp = (state: ColonyState, id: string, minute: number) => {
+  const r = state.colonists.find((c) => c.id === id)?.soldier;
+  return r ? notReady(r, minute) : null;
+};
+
+/** The candidates who can be sent now. */
+const sendable = (state: ColonyState, list: SquadCandidate[], minute: number): SquadCandidate[] =>
+  list.filter((c) => holdUp(state, c.id, minute) === null);
+
+/** When the roster could field a squad but not enough are ready: why the first of them is held up, or null. */
+function notEnoughReady(state: ColonyState, minute: number, cindersOnly = false): string | null {
+  const all = squadCandidates(state, minute, cindersOnly);
+  if (all.length < MIN_SQUAD || sendable(state, all, minute).length >= MIN_SQUAD) return null;
+  return all.map((c) => holdUp(state, c.id, minute)).find((why) => why !== null) ?? null;
+}
+
 /**
  * The soldiers the briefing offers by default: the strongest `MAX_SQUAD` ready ones (an Engineer in for a Capture).
  * With fewer than `MIN_SQUAD` ready, the wounded who heal soonest fill the squad to four (they count half; the
  * briefing says when they will be fit).
  */
 export function defaultDraft(state: ColonyState, kind: MissionKind, minute: number): Draft {
-  const all = squadCandidates(state, minute);
+  const all = sendable(state, squadCandidates(state, minute), minute);
   const ready = all.filter((c) => !c.wounded);
   let pick = ready.slice(0, MAX_SQUAD);
   if (kind === 'capture' && !pick.some((c) => c.classId === 'engineer')) {
@@ -176,7 +194,9 @@ export function defaultDraft(state: ColonyState, kind: MissionKind, minute: numb
 
 /** The draft of a Cinder drop: the strongest ready Cinders (up to five), Auto, Standard. */
 export function dropDraft(state: ColonyState, minute: number): Draft {
-  const ready = squadCandidates(state, minute, true).filter((c) => !c.wounded);
+  const ready = sendable(state, squadCandidates(state, minute, true), minute).filter(
+    (c) => !c.wounded,
+  );
   return {
     soldierIds: ready.slice(0, MAX_SQUAD).map((c) => c.id),
     doctrine: 'standard',
@@ -199,7 +219,10 @@ export function dropGate(
   const check = canPerform(state, launchAction(kind, hex, draft), minute);
   if (check.ok) return { enabled: true };
   if (draft.soldierIds.length < MIN_SQUAD && check.error === 'colony.error.mission_bad_squad') {
-    return { enabled: false, reasonKey: 'ui.ground.reason.few_cinders' };
+    return {
+      enabled: false,
+      reasonKey: notEnoughReady(state, minute, true) ?? 'ui.ground.reason.few_cinders',
+    };
   }
   if (SQUAD_ERRORS.includes(check.error as string)) return { enabled: true };
   return { enabled: false, reasonKey: check.error };
@@ -227,6 +250,9 @@ const SQUAD_ERRORS: readonly string[] = [
   'colony.error.unknown_colonist',
   'colony.error.mission_busy',
   'colony.error.mission_no_engineer',
+  'colony.error.soldier_fatigued',
+  'colony.error.soldier_resting',
+  'colony.error.cinder_course',
 ];
 
 /**
@@ -248,7 +274,8 @@ export function hexLaunchGate(
   if (squadCandidates(state, minute).length < MIN_SQUAD) {
     return { enabled: false, reasonKey: 'ui.squads.reason.too_few' };
   }
-  return { enabled: true };
+  const why = notEnoughReady(state, minute);
+  return why ? { enabled: false, reasonKey: why } : { enabled: true };
 }
 
 /**
@@ -268,6 +295,8 @@ export function launchAvailability(
     if (squadCandidates(state, minute).length < MIN_SQUAD) {
       return { enabled: false, reasonKey: 'ui.squads.reason.too_few' };
     }
+    const why = notEnoughReady(state, minute, draft.drop === true);
+    if (why && draft.soldierIds.length < MIN_SQUAD) return { enabled: false, reasonKey: why };
   }
   return { enabled: false, reasonKey: check.error };
 }
@@ -371,6 +400,7 @@ export function spikeRows(
   kind: MissionKind,
   draft: Draft,
   minute: number,
+  stealth = 0,
 ): Row[] {
   if (!signalOn(state)) return [];
   const base = MISSION_SPIKE[kind] ?? 0;
@@ -396,7 +426,7 @@ export function spikeRows(
     rows.push({
       kind: 'dim',
       text: t('ui.squads.brief.silent_notice', {
-        chance: silentNoticeChance(state, draft.soldierIds),
+        chance: silentNoticeChance(state, draft.soldierIds, stealth),
       }),
     });
     const total = draft.soldierIds.length;
@@ -466,7 +496,6 @@ export function briefingModel(
   const outMinutes = draft.drop
     ? DROP_MINUTES
     : Math.max(0, dep.departAt - minute) + dep.descent + ground;
-  const backMinutes = draft.drop ? DESCENT_MINUTES : dep.descent + ground;
   const arrival = minute + outMinutes;
   // the support ticked on the briefing: it counts towards the odds and is called as the squad leaves
   const choices =
@@ -485,7 +514,16 @@ export function briefingModel(
   const intel = intelOf(state, hex, arrival);
   const auto = draft.mode === 'auto';
   const workMinutes = auto ? Math.ceil(MISSION_MINUTES[kind] * doctrine.duration) : null;
-  const loot = lootFor(kind, 'success', auto, draft.doctrine, h.feature);
+  // Home: the way back, or for a drop the walk to a settlement and the next shuttle from when the work ends.
+  const doneAt = arrival + (workMinutes ?? 0);
+  const backMinutes = draft.drop ? dropReturnAt(state, hex, doneAt) - doneAt : dep.descent + ground;
+  // What the modifiers make of the pay (a hand-played battle pays no Hostages or Relic bonus, Timed only if it is beaten).
+  const factors = factorsOf({ modifiers }, auto ? undefined : {});
+  const loot = lootFor(kind, 'success', auto, draft.doctrine, h.feature, false, {
+    loot: factors.loot,
+    salvage: factors.salvage,
+    cryo: factors.cryo,
+  });
   // Hand-played: the battle decides, and a battle nobody fights is rolled on Cautious when the wait runs out.
   const rollDoctrine: Doctrine = auto ? draft.doctrine : 'cautious';
   const rollAt = auto
@@ -593,7 +631,18 @@ export function briefingModel(
       text: t('ui.squads.brief.part_alert', { tier: alertTier(state) }),
       value: signed(p.alert),
     });
-    const raw = p.base + p.intel + p.doctrine + p.alert;
+    // What is added on top: the modifiers, the support ticked, and the officers and recon. The rows sum to the total.
+    const modPoints = factorsOf({ modifiers }).chance;
+    const supportPoints = factorsOf({ support: planned }).chance;
+    const officer = (p.officer ?? 0) - modPoints - supportPoints;
+    for (const [key, value] of [
+      ['ui.squads.brief.part_mods', modPoints],
+      ['ui.squads.brief.part_support', supportPoints],
+      ['ui.squads.brief.part_officer', officer],
+    ] as const) {
+      if (value !== 0) rows.push({ kind: 'kv', text: t(key), value: signed(value) });
+    }
+    const raw = p.base + p.intel + p.doctrine + p.alert + (p.officer ?? 0);
     if (raw > odds.max) {
       rows.push({
         kind: 'dim',
@@ -672,7 +721,7 @@ export function briefingModel(
     kind: 'dim',
     text: t(`ui.squads.mode.${draft.mode}.effect`, { wait: spanText(MANUAL_WAIT_MINUTES) }),
   });
-  rows.push(...spikeRows(state, kind, draft, minute));
+  rows.push(...spikeRows(state, kind, draft, minute, factors.stealth));
   rows.push({ kind: 'kv', text: t('ui.squads.brief.out'), value: spanText(outMinutes) });
   rows.push({
     kind: 'kv',
@@ -689,7 +738,7 @@ export function briefingModel(
   rows.push({
     kind: 'kv',
     text: t('ui.squads.brief.xp'),
-    value: String(auto ? autoXp(kind, 'success') : MISSION_XP[kind]),
+    value: String(Math.floor((auto ? autoXp(kind, 'success') : MISSION_XP[kind]) * factors.xp)),
   });
   if (draft.drop) rows.push(...dropRows(state, hex, minute));
   rows.push(...briefingGroundRows(state, kind, hex, modifiers, draft.supportId, auto, minute));

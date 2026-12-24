@@ -14,6 +14,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.unknown_room': true,
   'colony.error.unknown_colonist': true,
   'colony.error.cannot_afford': true,
+  'colony.error.sabotage_locked': true,
   'colony.error.bad_cells': true,
   'colony.error.occupied': true,
   'colony.error.layer_closed': true,

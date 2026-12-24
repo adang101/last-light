@@ -8,17 +8,17 @@ import {
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import { rollModifiers } from '../../src/shared/ground/effects';
-import { eventShowAt, rollEvent } from '../../src/shared/ground/midMission';
+import { commsLead, eventShowAt, rollEvent } from '../../src/shared/ground/midMission';
 import { missionBattleSpec } from '../../src/shared/missions/battle';
 import { launch, mission, stepTo, target } from '../missions/helpers';
 import { nextEvent } from './forcing';
-import { crew, put, stepOnline, warColony } from './helpers';
+import { put, stepOnline, warColony } from './helpers';
 
 /** A launched Auto gather that draws an event, with the squad still outbound. */
 function evented(seed = 1) {
   const { s, ids } = warColony(seed);
   const hex = target(s, 2, 0, 'flats');
-  nextEvent(s, 'gather', true);
+  nextEvent(s, 'gather', hex, true);
   const r = applyAction(s, launch('gather', hex, ids, 'auto'), s.minute);
   if (!r.ok) throw new Error(r.error);
   return { s: r.state, ids, hex };
@@ -127,7 +127,7 @@ describe('mid-mission events: waiting for an answer', () => {
     if (!bad.ok) expect(bad.error).toBe('colony.error.event_bad_choice');
   });
 
-  it('relaxed timers: the window doubles, or switches off and the squad waits for the answer', () => {
+  it('relaxed timers: the window doubles, or switches off and the leader decides at once', () => {
     expect(EVENT_WINDOW_RELAXED_MINUTES).toBe(2 * EVENT_WINDOW_MINUTES);
     const { s } = evented();
     const set = applyAction(s, { type: 'setRelaxedTimers', mode: 'doubled' }, s.minute);
@@ -141,12 +141,10 @@ describe('mid-mission events: waiting for an answer', () => {
 
     const off = applyAction(s, { type: 'setRelaxedTimers', mode: 'off' }, s.minute);
     if (!off.ok) throw new Error(off.error);
-    const open = stepOnline(off.state, due).state;
-    const end0 = mission(open).completeAt!;
-    const later = stepOnline(open, due + 20).state;
-    expect(mission(later).event!.done).toBeUndefined(); // no timer
-    expect(mission(later).completeAt).toBe(end0 + 20); // the squad's clock stood still
-    expect(mission(later).status).toBe('working');
+    const on = stepOnline(off.state, due);
+    expect(mission(on.state).event!.done).toMatchObject({ how: 'relaxed' });
+    expect(mission(on.state).event!.shownAt).toBeUndefined();
+    expect(on.events.some((e) => e.type === 'mid_event')).toBe(false);
   });
 
   it('a Comms Array shows it 5 minutes earlier', () => {
@@ -232,11 +230,16 @@ describe('mid-mission events: while the player is away', () => {
   });
 });
 
-describe('mid-mission events: a Comms Array crewed', () => {
-  it('is only a built room (no crew needed)', () => {
+describe('mid-mission events: the Comms Array that counts', () => {
+  it('leads by 5 minutes when it is built, powered and standing (no crew needed), else not at all', () => {
     const { s } = warColony();
-    const r = put(s, 'comms_array', 1);
-    crew(s, r);
-    expect(s.rooms.some((x) => x.type === 'comms_array')).toBe(true);
+    expect(commsLead(s)).toBe(0);
+    const room = put(s, 'comms_array', 1);
+    expect(commsLead(s)).toBe(COMMS_EVENT_LEAD_MINUTES);
+    room.powered = false;
+    expect(commsLead(s)).toBe(0);
+    room.powered = true;
+    room.down = true;
+    expect(commsLead(s)).toBe(0);
   });
 });

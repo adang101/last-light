@@ -20,7 +20,9 @@ import { notReady } from '../soldiers/readiness';
 import { regionOfHex } from '../signal/spikes';
 import { addSpike } from '../signal/spikes';
 import { factorsOf, groundWarOn } from './effects';
-import { dropRefusal, isCinder, weaponsDeckTier } from './rules';
+import { dropRefusal, isCinder, vigilOverHex, weaponsDeckTier } from './rules';
+import { eventOpen, safeChoice } from './midMission';
+import { MEDEVAC_ALLOYS } from '../../data/ground/balance';
 import { resolveMission } from '../missions/resolve';
 
 type Outcome = { error: ColonyErrorKey } | { ok: true; events: ColonyEvent[] };
@@ -48,6 +50,7 @@ export function callSupport(
   const region = regionOfHex(s, m.hex);
   if (a.option === 'orbital') {
     if (called.orbital) return fail('colony.error.support_done');
+    if (vigilOverHex(s, m.hex)) return fail('colony.error.support_vigil');
     if (weaponsDeckTier(s) === 0 || s.ground.charge < 1)
       return fail('colony.error.support_no_charge');
     if (factorsOf(m).noOrbital) return fail('colony.error.support_storm');
@@ -82,6 +85,8 @@ export function callSupport(
     addSpike(s, 'cinder_drop', SPIKES.cinder_drop, now, events, region);
   } else if (a.option === 'medevac') {
     if (called.medevac) return fail('colony.error.support_done');
+    if (s.resources.alloys < MEDEVAC_ALLOYS) return fail('colony.error.cannot_afford');
+    s.resources.alloys -= MEDEVAC_ALLOYS;
     called.medevac = true;
     m.support = called;
     events.push({ type: 'support_called', minute: now, missionId: m.id, option: 'medevac' });
@@ -91,7 +96,10 @@ export function callSupport(
   return { ok: true, events };
 }
 
-/** `extractSquad`: pull the squad out of a mission that is going wrong. They come home unharmed, with nothing. */
+/**
+ * `extractSquad`: pull the squad out of a mission that is going wrong. They come home unharmed, with nothing: no loot, no
+ * XP, no pods picked up on the way.
+ */
 export function extractSquad(
   s: ColonyState,
   a: Extract<ColonyAction, { type: 'extractSquad' }>,
@@ -99,10 +107,24 @@ export function extractSquad(
   const m = s.missions.find((x) => x.id === a.missionId);
   if (!m) return fail('colony.error.mission_unknown');
   if (!groundWarOn(s)) return fail('colony.error.support_unknown');
-  const live = ['outbound', 'working', 'awaiting_battle', 'in_battle'];
-  if (!live.includes(m.status) || m.result) return fail('colony.error.extract_late');
+  // A battle already opened or filed has happened: its dead cannot be called back.
+  const live = ['outbound', 'working', 'awaiting_battle'];
+  if (!live.includes(m.status) || m.result || m.pendingResult) {
+    return fail('colony.error.extract_late');
+  }
   const events: ColonyEvent[] = [];
-  delete m.pendingResult;
+  // An open decision is settled by the order to pull out.
+  if (eventOpen(m) && m.event) {
+    m.event.done = { choice: safeChoice(m.event), how: 'default', at: s.minute };
+    events.push({
+      type: 'mid_event_done',
+      minute: s.minute,
+      missionId: m.id,
+      kind: m.event.kind,
+      choice: m.event.done.choice,
+      how: 'default',
+    });
+  }
   m.support = { ...(m.support ?? {}), extracted: true };
   events.push({ type: 'support_called', minute: s.minute, missionId: m.id, option: 'extraction' });
   // From the dropship's leg out, the squad turns round at once: nothing is found, nobody is hurt.

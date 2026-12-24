@@ -1582,6 +1582,23 @@ export class BattleScene extends Phaser.Scene {
 
   /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
   private objectiveLine(): string | null {
+    const line = this.missionLine();
+    const bonus = this.mission?.context.spec.bonusTurns;
+    if (bonus === undefined) return line;
+    // A Timed mission: how long the bonus clock has left. It leads, as a phone's header cuts a line's end off.
+    const left = Math.max(0, bonus - this.state.turn + 1);
+    const clock = t(left > 0 ? 'battle.bonus_clock' : 'battle.bonus_clock_over', { count: left });
+    const count = knownEnemyCount(this.state);
+    const mission = this.state.mission;
+    // Clearing the map is all there is to say: the enemies left fit beside the clock on a phone.
+    if (!mission || mission.objective.kind === 'eliminate') {
+      const rest = count === null ? t('battle.bonus_clear') : t('battle.bonus_left', { count });
+      return `${clock}, ${rest}`;
+    }
+    return `${clock}  |  ${line}`;
+  }
+
+  private missionLine(): string | null {
     const state = this.state;
     const mission = state.mission;
     if (this.range) return t('ui.prologue.range.hud'); // the Anvil: training charges, nobody is hurt

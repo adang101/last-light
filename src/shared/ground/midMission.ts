@@ -1,8 +1,8 @@
 /**
  * Mid-mission events (M4e): about one auto mission in three sends the player a decision while the squad is out. The
  * card shows when the event comes due (5 minutes earlier with a Comms Array); the player has `EVENT_WINDOW_MINUTES`
- * (doubled with relaxed timers; with timers off the mission's clock stands still while the card is open) and an
- * unanswered event takes the leader's safe choice. An event that comes due while the player is away takes it at once.
+ * (doubled with relaxed timers) and an unanswered event takes the leader's safe choice. With timers switched off, or
+ * when the event comes due while the player is away, the leader takes it at once.
  * Every transition depends on the state and the minute only, so any split of time gives the same result.
  */
 import {
@@ -23,7 +23,7 @@ import type {
   MissionEvent,
 } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
-import { garrisonOf } from '../missions/plan';
+import { battlePods } from '../missions/plan';
 import { usableTier } from './rules';
 import { groundWarOn } from './effects';
 
@@ -32,10 +32,11 @@ export function rollEvent(
   s: ColonyState,
   m: Pick<Mission, 'id' | 'story' | 'mode' | 'modifiers' | 'arriveAt'>,
   duration: number,
+  key: string = m.id,
 ): MissionEvent | undefined {
   if (!groundWarOn(s) || m.story !== undefined || m.mode !== 'auto' || duration < 2)
     return undefined;
-  const rng = new Rng(seedFromString(`${s.seed}:event:${m.id}`));
+  const rng = new Rng(seedFromString(`${s.seed}:event:${key}`));
   const forced = m.modifiers?.includes('ambush_site') === true;
   const drawn = rng.chance(100 / EVENT_ONE_IN);
   const kind: MidEventId = forced ? 'ambush' : (rng.pick(MID_EVENTS).id as MidEventId);
@@ -57,7 +58,10 @@ export const eventShowAt = (s: Pick<ColonyState, 'rooms'>, m: Mission): number =
 
 /** Is an event card open on this mission (shown, not settled)? */
 export const eventOpen = (m: Mission): boolean =>
-  m.event !== undefined && m.event.shownAt !== undefined && m.event.done === undefined;
+  m.status !== 'returning' &&
+  m.event !== undefined &&
+  m.event.shownAt !== undefined &&
+  m.event.done === undefined;
 
 /** Settle the event with a choice (an index, or `command`). */
 export function settleEvent(
@@ -77,7 +81,7 @@ export function settleEvent(
     m.status = 'awaiting_battle';
     m.contactAt = now;
     m.completeAt = null;
-    m.garrisonSize = garrisonOf(s, m.kind, m.hex).reduce((n, pod) => n + pod.length, 0);
+    m.garrisonSize = battlePods(s, m).reduce((n, pod) => n + pod.length, 0);
     events.push({ type: 'mission_contact', minute: now, missionId: m.id });
     return;
   }
@@ -96,22 +100,23 @@ export function stepEvent(s: ColonyState, m: Mission, now: number, events: Colon
   if (ev.shownAt === undefined) {
     if (now < eventShowAt(s, m)) return;
     if (!online) return settleEvent(s, m, safeChoice(ev), 'offline', now, events);
+    // Timed events switched off (accessibility): the leader decides at once.
+    if (s.ground.relaxed === 'off') {
+      return settleEvent(s, m, safeChoice(ev), 'relaxed', now, events);
+    }
     ev.shownAt = now;
-    const open = s.ground.relaxed === 'off' ? now : now + eventWindow(s);
     events.push({
       type: 'mid_event',
       minute: now,
       missionId: m.id,
       kind: ev.kind,
-      closesAt: open,
+      closesAt: now + eventWindow(s),
     });
     return;
   }
   if (!online) return settleEvent(s, m, safeChoice(ev), 'offline', now, events);
   if (s.ground.relaxed === 'off') {
-    // Timers off: the squad waits for the answer, so its clock stands still while the card is open.
-    if (m.completeAt !== null) m.completeAt += 1;
-    return;
+    return settleEvent(s, m, safeChoice(ev), 'relaxed', now, events);
   }
   const over = now >= ev.shownAt + eventWindow(s);
   if (over || (m.completeAt !== null && now >= m.completeAt)) {
