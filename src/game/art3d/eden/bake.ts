@@ -88,7 +88,7 @@ import { paintSalvagePickup, paintSalvageSite } from '../../eden/salvageDecals';
 import { paintKindlingFix, paintKindlingWreck } from '../../eden/kindlingDecals';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
-export const EDEN_ART_VERSION = 8;
+export const EDEN_ART_VERSION = 9;
 
 /** Bake pixels per nominal pixel for a device pixel ratio (kept modest: the map has many tiles). */
 export function edenScale(dpr: number): number {

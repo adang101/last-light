@@ -4,6 +4,7 @@
  * placeholder build share this one source. Cheap: about 40 canvases, painted on load.
  */
 import { makeCanvas } from '../art/draw';
+import { callCardTextures } from '../calls/art';
 import { ensurePixelTexture, loadPixelKey } from '../pixel/icons/textures';
 import {
   actTwoStoryTextures,
@@ -17,7 +18,8 @@ import { paintStoryKey } from './paint';
 /** Story art is never painted at more than this many px per nominal px (the ending is screen-sized). */
 const MAX_SCALE = 3;
 
-let actTwoWidth: Map<string, number> | null = null;
+/** Pixel art made only when shown: Act II's pictures and portraits, and the calls' cards (M4k). */
+let onDemand: Map<string, number> | null = null;
 
 function paintInto(scene: Phaser.Scene, tex: StoryTexture, dpr: number): void {
   // already painted (the Colony painted them, or this is a second visit): keep the texture
@@ -32,12 +34,12 @@ function paintInto(scene: Phaser.Scene, tex: StoryTexture, dpr: number): void {
 }
 
 /**
- * Make sure a story texture is there before it is shown (Act II's, and every card and full screen, are made on
+ * Make sure a story texture is there before it is shown (Act II's, the calls' cards, and every card and full screen, are made on
  * demand, again after a release); true when it is.
  */
 export function ensureStoryArt(scene: Phaser.Scene, key: string, dpr: number): boolean {
-  actTwoWidth ??= new Map(actTwoStoryTextures().map((t) => [t.key, t.w]));
-  const w = actTwoWidth.get(key);
+  onDemand ??= new Map([...actTwoStoryTextures(), ...callCardTextures()].map((t) => [t.key, t.w]));
+  const w = onDemand.get(key);
   if (w !== undefined) return ensurePixelTexture(scene, key, w, dpr);
   if (!scene.textures.exists(key)) {
     const tex = storyTextures().find((t) => t.key === key);

@@ -6,8 +6,8 @@
  *   roadLoop()           DECAL. A Road past another improvement: a lane round the hex, clear of the model.
  *   restorableDecal()    DECAL. Ash that may be restored: survey stakes with green flags, the first shoots between.
  *   restoringDecal(s)    DECAL. Ash Restoration under way in three stages: furrows, shoots, nearly grass.
- *   probeWreck()         MODEL. The Pale whisper probe: a ten-thousand-year-old bone dart broken in its furrow of
- *                        glass, sinew hanging from its open ribs, one dead lens.
+ *   probeWreck()         MODEL. The Pale whisper probe, small, grey and smooth: a bone-grey teardrop nose down in its
+ *                        furrow of glass, one dead lens, one hairline seam, a short vane at the tail.
  *   uplinkSilent()       MODEL. A captured Uplink: the halo down, the tip dark, scaffolding and a blue UTSC flag.
  */
 import { PixelBuffer } from '../buffer';
@@ -29,10 +29,11 @@ import {
   SINEW,
   SOIL,
   STAR,
+  TRANSPARENT,
   VIOLET,
   WOOD,
 } from '../palette';
-import type { Prim } from '../rig';
+import { rotY, type Prim } from '../rig';
 import { RESTORE_STAGES } from '../../eden/art';
 import {
   AF,
@@ -48,7 +49,7 @@ import {
   planRing,
   tn,
 } from './inks';
-import { box, ell, place, renderModel, strut } from './sculpt';
+import { box, ell, place, renderModel, screenOf, strut } from './sculpt';
 
 const D = AF.decal;
 const M = AF.model;
@@ -214,31 +215,44 @@ export function probeWreck(): PixelBuffer {
       k > 0.82 ? (hash(x, y, 5) < 0.7 ? tn(GLASS, 5) : null) : tn(GLASS, 0),
     );
   };
-  // built along X, nose (left) in the ground, tail up
-  const ps: Prim[] = [
-    // the head: a long bone wedge with one dead lens
-    ell([-12, 0, 3], [8, 4.6, 4], BONE, 'prb.head', { rim: true }),
-    ell([-15, 3.6, 4], [2.6, 1.4, 2], SINEW, 'prb.socket', { rim: true }),
-    ell([-15, 4.8, 4.2], [1.3, 0.7, 1.1], BILE, 'prb.lens', { glow: 1 }),
-    // the spine, snapped behind the ribs and lifted
-    strut([-6, 0, 6], [4, 0, 10], 1.6, BONE, 'prb.spine1', { rim: true }),
-    strut([4, 0, 10], [12, -1, 16], 1.3, BONE, 'prb.spine2', { rim: true }),
-    ell([0, 0, 5], [7, 3, 3], SINEW, 'prb.gut'),
-    // the tail vane, standing like a gravestone
-    box([14, -1, 20], [1.4, 0.8, 7], BONE, 'prb.tail', { rim: true, round: 0.5 }),
-    box([13.4, -1, 24], [4, 0.7, 1.2], BONE, 'prb.cross', { rim: true, round: 0.4 }),
-    // a vane torn off and lying clear
-    strut([4, 11, 0.8], [15, 8, 2], 1.1, BONE, 'prb.torn', { rim: true }),
-  ];
-  // ribs arching over the open belly
-  for (let i = 0; i < 4; i++) {
-    const x = -5 + i * 3.6;
-    const h = 9 + i * 0.8;
-    ps.push(strut([x, 0, h], [x + 0.6, 4.6, h - 2.4], 0.7, BONE, `prb.ribA${i}`, { rim: true }));
-    ps.push(strut([x + 0.6, 4.6, h - 2.4], [x, 6, 1], 0.7, BONE, `prb.ribB${i}`, { rim: true }));
-  }
-  return renderModel(ps, { shadow: [16, 9], under, yaw: 0.22 });
+  const yaw = 0.24;
+  return renderModel(probeShell(), {
+    shadow: [16, 9],
+    under,
+    yaw,
+    over: (b) => {
+      // one hairline seam from the lens to the vane: the only line on it
+      for (let i = 0; i <= 18; i++) {
+        const p = screenOf([-6 + i, 6, 7.4 + i * 0.27], { yaw });
+        if (b.get(p.x, p.y) !== TRANSPARENT) b.set(p.x, p.y, tn(BONE, 1));
+      }
+    },
+  });
 }
+
+/**
+ * The probe's body, built along X with its nose (left) in the ground: small, grey and smooth, a long teardrop without a
+ * rib or a plate, one dead lens at its nose and a short vane at its tail (the same thing the story's cards show).
+ */
+export function probeShell(): Prim[] {
+  const lean = rotY(PROBE_LEAN);
+  return place(
+    [
+      ell([-3, 0, 5.4], [14, 5.4, 5.2], BONE, 'prb.shell', { rot: lean, bias: -1 }),
+      ell([7, 0, 8.2], [9, 3.4, 3.2], BONE, 'prb.shell', { rot: lean, bias: -1 }),
+      // the lens, dead: a dark socket with a last fleck in it
+      ell([-10.6, 5, 5.2], [2.7, 1.2, 2.3], SINEW, 'prb.socket', { hi: 0 }),
+      ell([-10.8, 6.2, 5.4], [1.2, 0.5, 1], BILE, 'prb.lens', { glow: 2 }),
+      // the vane
+      strut([12, 0, 10.4], [18, 0, 18], 1, BONE, 'prb.vane', { rim: true }),
+      strut([9.4, 0, 10.6], [15, 0, 18.4], 1, BONE, 'prb.vane', { rim: true }),
+    ],
+    0,
+    [0, 2, 0],
+  );
+}
+/** How far the tail lifts out of the furrow (radians). */
+const PROBE_LEAN = -0.28;
 
 // --- a captured Uplink -------------------------------------------------------------------------------------------
 export function uplinkSilent(): PixelBuffer {

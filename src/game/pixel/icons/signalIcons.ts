@@ -8,6 +8,7 @@
 import type { PixelBuffer } from '../buffer';
 import { ACCENT, ALERT, AMBER, BILE, GREEN, PEARL, TEAL, type Ramp } from '../palette';
 import { CRAWLER } from './actTwoIcons';
+import { beacon } from './callIcons';
 import { Sketch, ink, type Rows } from './ink';
 import { SYM, WEAPON } from './parts';
 
@@ -66,6 +67,8 @@ const SOURCES: Readonly<Record<string, IconDef>> = {
   },
   // the Long Convoy on the move: a crawler under its tarp
   convoy: { ramp: AMBER, rows: CRAWLER },
+  // what the calls from Eden left behind (M4k): the calls chip's beacon
+  calls: { ramp: BILE, paint: beacon },
   // a Reactor cell: a glass column with banded glow in a steel cage
   reactor: {
     ramp: AMBER,

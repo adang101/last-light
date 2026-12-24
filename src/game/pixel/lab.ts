@@ -191,3 +191,9 @@ if (only === 'act2')
   void Promise.all([import('./groundwarLab'), import('./actTwoSections')]).then(([m, r]) =>
     m.runSections(out, q, r.actTwoSections),
   );
+
+// M4k the calls from Eden (callSections.ts): ?only=calls[&s=2][&sec=table|cards|icons|battle|pieces|probe]
+if (only === 'calls')
+  void Promise.all([import('./groundwarLab'), import('./callSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.callSections),
+  );

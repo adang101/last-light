@@ -63,6 +63,7 @@ import {
   type V3,
 } from './rig';
 import { TILE_SIDE, hash, propDecals, propPrims } from './tiles';
+import { CALL_PROP_KINDS, callPropModel, type CallPropKind } from './boardCall';
 import { warPropModel, type WarPropKind } from './boardWar';
 import type { Grid } from './buffer';
 
@@ -120,9 +121,14 @@ export const WRECK_PROP_KINDS = [
 export const RANGE_PROP_KINDS = ['range_barrier', 'range_wall', 'range_target'] as const;
 /** M4e: the ground war's pieces (the `war` set): the drop pod, the Sabotage cores and charge, the Rescue pen (boardWar.ts). */
 export { WAR_PROP_KINDS } from './boardWar';
+/** M4k: the calls' pieces (the `calls` set, boardCall.ts). */
+export { CALL_PROP_KINDS };
+const isCallProp = (k: PropKind): k is CallPropKind =>
+  (CALL_PROP_KINDS as readonly string[]).includes(k);
 export type PropKind =
   | (typeof PROP_KINDS)[number]
   | WarPropKind
+  | CallPropKind
   | (typeof WRECK_PROP_KINDS)[number]
   | (typeof RANGE_PROP_KINDS)[number];
 
@@ -648,7 +654,7 @@ function propModel(kind: PropKind): { prims: Prim[]; decals: Decal[] } {
     case 'range_target':
       return rangeTarget();
     default:
-      return warPropModel(kind);
+      return isCallProp(kind) ? callPropModel(kind) : warPropModel(kind);
   }
 }
 

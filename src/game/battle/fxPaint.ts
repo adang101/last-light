@@ -286,6 +286,42 @@ const STATUS: Readonly<Record<StatusId, (g: Ctx) => void>> = {
       K.ink,
     );
   },
+  guest: (g) => {
+    backing(g, HEAL);
+    disc(g, 14, 9.5, 3, HEAL, 0);
+    seg(
+      g,
+      [
+        [14, 13],
+        [14, 21],
+      ],
+      5,
+      HEAL,
+    );
+    seg(
+      g,
+      [
+        [15, 15],
+        [20.5, 8],
+      ],
+      2,
+      HEAL,
+    );
+  },
+  courier: (g) => {
+    backing(g, AMBER);
+    arrow(g, 10, 14, 23, 14, 2.4, AMBER, 5);
+    for (const y of [9, 14, 19])
+      seg(
+        g,
+        [
+          [5, y],
+          [9, y],
+        ],
+        1.4,
+        AMBER,
+      );
+  },
 };
 
 // --- tile decals (64 x 32) ---------------------------------------------------------------------------------------------

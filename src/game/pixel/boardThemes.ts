@@ -11,6 +11,7 @@
  * The range claims every tile: gravel floor with painted target lanes, hazard barriers, blast walls and pop-up targets.
  * DOM-free and deterministic.
  */
+import type { ArchetypeId } from '../../data/calls';
 import type { Pos, TileType } from '../../shared/battle';
 import type { Rotation } from '../battle/iso';
 import { alongOf, tileHash } from '../art3d/shared';
@@ -45,15 +46,8 @@ export function rangeTheme(): BoardTheme {
 /** How far from the hull the furrow and the wreck's cover reach (tiles). */
 const SITE_REACH = 8;
 
-/**
- * The crash site round the wreck's cockpit socket `wreck`. `tiles` is the map's grid; `overlay` its surface overlay
- * (the parcel marks the furrow with its biome's mark, `d` or `x`), if the map has one.
- */
-export function crashSiteTheme(
-  tiles: readonly (readonly TileType[])[],
-  wreck: Pos,
-  overlay?: readonly string[] | null,
-): BoardTheme {
+/** The hull of a crash site: the full-cover tiles joined to its socket `wreck` (keys `y * 4096 + x`). */
+function hullTiles(tiles: readonly (readonly TileType[])[], wreck: Pos): Set<number> {
   const at = (x: number, y: number): TileType | null => tiles[y]?.[x] ?? null;
   const key = (x: number, y: number): number => y * 4096 + x;
   // the hull: full tiles joined to the cockpit socket
@@ -82,6 +76,21 @@ export function crashSiteTheme(
       { x: p.x, y: p.y - 1 },
     );
   }
+  return hull;
+}
+
+/**
+ * The crash site round the wreck's cockpit socket `wreck`. `tiles` is the map's grid; `overlay` its surface overlay
+ * (the parcel marks the furrow with its biome's mark, `d` or `x`), if the map has one.
+ */
+export function crashSiteTheme(
+  tiles: readonly (readonly TileType[])[],
+  wreck: Pos,
+  overlay?: readonly string[] | null,
+): BoardTheme {
+  const at = (x: number, y: number): TileType | null => tiles[y]?.[x] ?? null;
+  const key = (x: number, y: number): number => y * 4096 + x;
+  const hull = hullTiles(tiles, wreck);
   const isHull = (x: number, y: number): boolean => hull.has(key(x, y));
   const cells = [...hull].map((k) => ({ x: k % 4096, y: Math.floor(k / 4096) }));
   const near = (x: number, y: number, r: number): boolean =>
@@ -181,4 +190,118 @@ export function groundWarSprite(
   else if (o.spent && (s === 'foundry_core' || s === 'pylon_core')) k = `${s}_spent`;
   else if (o.spent && s === 'holding_pen') k = 'holding_pen_open';
   return `p:${k}:${rot % 4}`;
+}
+
+/**
+ * M4k: the pieces of a call from Eden, drawn by the screens like the ground war's (from the `calls` set, boardCall.ts).
+ * `listening_core` stands on the Sabotage parcel's 2x2 socket: draw it at the socket's centre.
+ *   hard_light       the twist's pylon, on its tile (`pois` id `hardlight1`); `spent` once it is broken
+ *   call_pod         the lifeboat, on the crash-site parcel's `wreck` socket; `spent` with everyone out
+ *   call_drone       the fallen recon drone; `spent` with its core pulled
+ *   call_cache       the Precursor store, on the `terminal` socket; `spent` emptied
+ *   listening_core   the new ear, in place of the pylon core on the `pylon` socket; `spent` after the charge
+ *   call_carrier     one carrier of a supply column under its load; `spent` broken open
+ *   call_console     the sleeping patrol's console, on the `terminal` socket; `spent` wiped
+ *   walk_out         the edge a squad with no dropship leaves by, on the extraction area
+ */
+export type CallSprite =
+  | 'hard_light'
+  | 'call_pod'
+  | 'call_drone'
+  | 'call_cache'
+  | 'listening_core'
+  | 'call_carrier'
+  | 'call_console'
+  | 'walk_out';
+
+/** Frames of the call pieces that pulse (~600 ms each; reduced motion keeps frame 0). */
+export const CALL_SPRITE_FRAMES: Readonly<Partial<Record<CallSprite, number>>> = {
+  hard_light: 2,
+  call_pod: 2,
+  call_drone: 2,
+  call_cache: 2,
+  listening_core: 2,
+  call_console: 2,
+};
+
+/** The frame of a call's piece at camera rotation `rot`; `spent` once its part in the battle is done. */
+export function callSprite(
+  s: CallSprite,
+  rot: Rotation,
+  o: { spent?: boolean; frame?: number } = {},
+): string {
+  const n = CALL_SPRITE_FRAMES[s];
+  const k =
+    s === 'walk_out' ? s : o.spent ? `${s}_spent` : n ? `${s}${(((o.frame ?? 0) % n) + n) % n}` : s;
+  return `p:${k}:${rot % 4}`;
+}
+
+/** The archetypes whose map changes some of its cover, and how many cover tiles nearest the focus change. */
+const CALL_COVER: Readonly<
+  Partial<Record<ArchetypeId, { half?: readonly string[]; full?: readonly string[] }>>
+> = {
+  supply_column: { half: ['call_carrier', 'call_carrier', 'call_carrier_spent'] },
+  downed_drone: { half: ['call_drone0'] },
+  storm_salvage: {
+    half: ['call_salvage_b', 'call_salvage_b'],
+    full: ['call_salvage', 'call_salvage'],
+  },
+};
+
+/**
+ * What a call lays over its biome's board. `focus` is the tile the call is about: the `wreck` socket for `pod_beacon`,
+ * else where its first pod stands. Only looks change: every tile keeps its cover.
+ *
+ * - `pod_beacon`: the crash-site parcel with the ship's hull drawn as earth thrown up round a lifeboat, on scorched
+ *   ground (draw `callSprite('call_pod')` on the socket, not the cockpit).
+ * - `supply_column`, `downed_drone`, `storm_salvage`: the cover tiles nearest the focus become the carriers, the drone,
+ *   the bared hull.
+ * - the rest have their own sockets and need no cover changed: null.
+ */
+export function callSiteTheme(
+  id: ArchetypeId,
+  tiles: readonly (readonly TileType[])[],
+  focus: Pos,
+): BoardTheme | null {
+  const key = (x: number, y: number): number => y * 4096 + x;
+  if (id === 'pod_beacon') {
+    const hull = hullTiles(tiles, focus);
+    const near = (x: number, y: number, r: number): boolean =>
+      [...hull].some(
+        (k) => Math.max(Math.abs((k % 4096) - x), Math.abs(Math.floor(k / 4096) - y)) <= r,
+      );
+    return {
+      surface: (x, y) =>
+        (x === focus.x && y === focus.y) ||
+        hull.has(key(x, y)) ||
+        (near(x, y, 1) && tileHash(x, y, 31) > 0.35)
+          ? 'scorch'
+          : null,
+      piece: (type, x, y, rot) => {
+        if (type === 'full' && hull.has(key(x, y))) return prop('call_berm', rot, alongOf(x, y));
+        if (type === 'half' && near(x, y, 3)) return prop('call_berm_low', rot, alongOf(x, y));
+        return null;
+      },
+    };
+  }
+  const cover = CALL_COVER[id];
+  if (!cover) return null;
+  const pieces = new Map<number, string>();
+  for (const type of ['half', 'full'] as const) {
+    const names = cover[type] ?? [];
+    const found: Pos[] = [];
+    tiles.forEach((row, y) => row.forEach((t, x) => t === type && found.push({ x, y })));
+    const d = (p: Pos): number => Math.abs(p.x - focus.x) + Math.abs(p.y - focus.y);
+    found.sort((a, b) => d(a) - d(b) || a.y - b.y || a.x - b.x);
+    names.forEach((n, i) => {
+      const p = found[i];
+      if (p) pieces.set(key(p.x, p.y), n);
+    });
+  }
+  return {
+    piece: (_type, x, y, rot) => {
+      const k = pieces.get(key(x, y));
+      return k ? prop(k, rot) : null;
+    },
+  };
 }

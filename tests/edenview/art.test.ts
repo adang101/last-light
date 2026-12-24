@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ARCHETYPES } from '../../src/data/calls';
 import { FEATURE_IDS, TERRAIN_IDS } from '../../src/data/eden/terrain';
 import { IMPROVEMENT_IDS } from '../../src/data/eden/improvements';
 import { HEX_DIRECTIONS } from '../../src/shared/eden/hex';
@@ -107,6 +108,12 @@ function contractKeys(): string[] {
   for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.broadRiver(d));
   for (let st = 0; st < 3; st++) keys.push(edenKeys.restoring(st));
   keys.push(edenKeys.roadLoop, edenKeys.uplinkSilent, edenKeys.restorable, edenKeys.shuttleSecond);
+  // M4k: the calls from Eden: ten markers (two pulse frames, and spent), the time ring and its last hours, two marks.
+  for (const { id } of ARCHETYPES)
+    keys.push(edenKeys.callMarker(id, 0), edenKeys.callMarker(id, 1), edenKeys.callSpent(id));
+  for (let n = 0; n <= 12; n++) keys.push(edenKeys.callRing(n));
+  for (let n = 1; n <= 4; n++) keys.push(edenKeys.callRingLast(n, 0), edenKeys.callRingLast(n, 1));
+  keys.push(edenKeys.callLink, edenKeys.callLead);
   return keys;
 }
 
