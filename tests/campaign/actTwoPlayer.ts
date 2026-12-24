@@ -609,7 +609,9 @@ class Player implements Hand {
       // The nearer by road the better: every hex of road is one more the Aegis can contest.
       const road = (h: EdenHex) => this.line(hexKey(h.q, h.r)).length || 99;
       const home = this.s.eden.settlements[0]!;
-      // Land that can feed itself (the hex sheet shows the terrain), then the shortest road.
+      // Land that can feed itself (the hex sheet shows the terrain), then the shortest road. A centre makes what its
+      // ground gives, and a new settlement has no stores: flats feed the first settlers before there is a Farm.
+      const feeds = (h: EdenHex) => Number(h.terrain === 'flats');
       const fields = (h: EdenHex) =>
         Math.min(
           2,
@@ -628,6 +630,7 @@ class Player implements Hand {
         )
         .sort(
           (a, b) =>
+            feeds(b) - feeds(a) ||
             fields(b) - fields(a) ||
             road(a) - road(b) ||
             hexDistance(a, home) - hexDistance(b, home),

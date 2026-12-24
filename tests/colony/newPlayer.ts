@@ -35,8 +35,8 @@ export const IDLE_PLAYER_OFFSETS = [0, 5 * 60, 12 * 60];
 
 /**
  * How one session of the new player reads the ship. Left out, it is what the older gates have always measured (with
- * `builderRules` below). The Act II player passes `AS_THE_APP_DOES`, so what it does never depends on which test ran
- * first.
+ * `builderRules` below). The Act I and Act II players pass `AS_THE_APP_DOES`, so what they do never depends on which
+ * test ran first.
  */
 export interface SessionRules {
   /** Who builds: the colonist the Build button would pick (`pickBuilder`), who may be at a post. */
@@ -47,7 +47,7 @@ export interface SessionRules {
 
 export const AS_THE_APP_DOES: SessionRules = { appBuilder: true, shipBeds: true };
 
-/** The Act I player (M3e) never picks a builder who lives on Eden or has enlisted; the older gates keep their rule. */
+/** Never a builder who lives on Eden or has enlisted. The older gates leave it off; `AS_THE_APP_DOES` replaces it. */
 export const builderRules = { strict: false };
 
 function freeBuilder(s: ColonyState, rules: SessionRules) {

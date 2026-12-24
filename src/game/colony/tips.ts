@@ -9,6 +9,7 @@ import { MORALE_STRIKE, RATIONS_PER_COLONIST_HOUR } from '../../data/colony/bala
 import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/core';
 import { isCrew } from '../../shared/colony/colonists';
 import { powerStatus } from '../../shared/colony/power';
+import { belowAMine, nothingMining } from '../../shared/eden/income';
 import { hasFlag } from '../../shared/campaign/state';
 import { WREN_SIGNAL_FLAG } from '../../shared/signal/actions';
 import { signalOn } from '../../shared/signal/state';
@@ -36,6 +37,7 @@ export type TipId =
   | 'rations'
   | 'strike'
   | 'beds'
+  | 'alloys'
   | 'trays'
   | 'idle'
   | 'power_close'
@@ -89,6 +91,15 @@ export function openWorkstations(state: ColonyState): number {
   return open;
 }
 
+/**
+ * No money and none coming: fewer Alloys than a Mine costs and nothing mining. Only once missions are open, since the
+ * way out the tip names is a Gather mission.
+ */
+export function alloysDry(s: ColonyState): boolean {
+  if (s.campaign.mode === 'story' && !s.campaign.unlocks.includes('missions')) return false;
+  return belowAMine(s.resources.alloys) && nothingMining(s);
+}
+
 const tip = (id: TipId, when: TipDef['when'], delayMs?: number, colonyBeat = false): TipDef => ({
   id,
   key: `colony.tip.${id}`,
@@ -124,6 +135,7 @@ export const TIPS: readonly TipDef[] = [
   }),
   tip('strike', (s) => s.colonists.some((c) => c.morale < MORALE_STRIKE)),
   tip('beds', (s) => s.colonists.filter((c) => c.settlementId === null).length > bedCount(s.rooms)),
+  tip('alloys', alloysDry),
   tip('trays', (s) => {
     for (const st of roomStatuses(s).values()) if (st.fill !== null && st.fill >= 0.5) return true;
     return false;
