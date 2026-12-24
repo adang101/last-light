@@ -18,8 +18,15 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * v8 (M4j): the lost wing (`kindlings`) and the shuttle's pilot slot; a story colony gets its Kindlings from its seed.
  * v9 (M4d): the Signal (`signal`, from Act II), the production priorities, tight-beam and go-quiet marks. A colony already
  * in Act II gets its Signal on load, with the grace day served and Detection at 0.
+ * v10 (M4e): the ground war (`ground`).
+ * v11 (M4f): Eden grows. A colony in Act II gets the Silverrun Basin, the Glass Flats and the Canyon rim added to its
+ * board, its Act II wrecks and pods placed on them, and the Rec Deck and Precursor Vault open for building. Act I
+ * colonies get them when Act II begins.
  */
-export const COLONY_VERSION = 10;
+export const COLONY_VERSION = 11;
+
+/** The rooms Act II opens for building besides the ground war's (M4f): their `RoomDef.gate`s. */
+export const EDEN_ACT_TWO_ROOMS: readonly string[] = ['rec_deck', 'precursor_vault_room'];
 
 /** The rooms Act II opens for building besides the Dampener Core (M4e): their `RoomDef.gate`s. */
 export const GROUND_WAR_ROOMS: readonly string[] = ['drop_bay', 'weapons_deck', 'hangar'];

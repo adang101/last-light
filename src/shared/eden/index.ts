@@ -1,9 +1,23 @@
 /** Public API of the Eden rules (pure, deterministic; part of the colony bundle). */
-export { generateEden, nextRunOf, nextShuttleRun } from './generate';
+export {
+  generateEden,
+  nextDeparture,
+  nextRunOf,
+  nextRunOfSecond,
+  nextSecondRun,
+  nextShuttleRun,
+} from './generate';
+export { actTwoHexes, growBoard, hasActTwoBoard, REGION_CENTRES } from './regions';
+export { groupCap, groupOf, linkedGroups } from './roads';
+export { orderWake, stepCryo, wakeRefusal, wakeSize } from './cryo';
+export { restoreRefusal } from './restore';
+export { cryoBayView, linkView, regionsView, restoreView, shuttleBayView } from './views';
+export type { CryoBayView, LinkView, RegionView, RestoreView, ShuttleBayView } from './views';
 export { stepEden } from './sim';
 export { performEden, isEdenAction, EDEN_ACTION_TYPES } from './actions';
 export type { EdenAction } from './actions';
 export {
+  carryCap,
   effectiveOrder,
   interceptionOdds,
   planShuttleRun,
@@ -24,6 +38,8 @@ export {
   hexAt,
   hexYield,
   heldKeys,
+  foundCost,
+  settlementCap,
   housingOf,
   isCentre,
   isEdgeOf,

@@ -389,7 +389,10 @@ export function placeKindlings(
       (h) => h.region === k.place && (h.feature === 'foundry' || h.feature === 'stronghold'),
     );
     if (sites.length === 0) continue;
-    k.site = keyOf(new Rng(seedFromString(`${seed}:kindlings:site:${k.id}`)).pick(sites));
+    // The story's taken crew waits in its region's Foundry, which chapter 7's Sabotage opens.
+    const foundries = sites.filter((h) => h.feature === 'foundry');
+    const held = k.no === STORY_TAKEN && foundries.length > 0 ? foundries : sites;
+    k.site = keyOf(new Rng(seedFromString(`${seed}:kindlings:site:${k.id}`)).pick(held));
   }
 
   // Pod clusters: near their wreck.

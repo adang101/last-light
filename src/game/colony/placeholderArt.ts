@@ -359,6 +359,8 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   drop_bay: [0x4a3a38, 0x2c2220],
   weapons_deck: [0x4a4636, 0x2c2a20],
   hangar: [0x3e4650, 0x262c34],
+  rec_deck: [0x5c5145, 0x3a3128],
+  precursor_vault: [0x485560, 0x28323a],
 };
 
 /** Furniture and machinery inside one cell; (x, y) is the cell's top-left in the texture. */
@@ -736,6 +738,8 @@ const FAMILY: Record<RoomTypeId, number> = {
   drop_bay: 0xd0603c,
   weapons_deck: 0xe6b84a,
   hangar: 0x8fa3b8,
+  rec_deck: 0xe0a64a,
+  precursor_vault: 0x8fd0e0,
 };
 const GUNMETAL = 0x30363c;
 

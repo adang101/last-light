@@ -10,12 +10,12 @@ import { founded, must } from '../eden/helpers';
 const MS = 60_000;
 
 describe('the Shuttle Bay sheet', () => {
-  it('lists all five upgrades with icons, costs and effects', () => {
+  it('lists all six upgrades with icons, costs and effects', () => {
     const { s } = founded(2);
     const m = shuttleBayModel(s, s.minute);
     const upgrades = m.rows.filter((r) => r.art && r.kind === 'kv');
     expect(upgrades).toHaveLength(SHUTTLE_UPGRADES.length);
-    expect(SHUTTLE_UPGRADES).toHaveLength(5);
+    expect(SHUTTLE_UPGRADES).toHaveLength(6); // the second shuttle came with M4f
     for (const u of SHUTTLE_UPGRADES) {
       const row = m.rows.find((r) => r.text === t(u.nameKey))!;
       expect(row.art!.key).toBe(edenKeys.upgrade(u.id));

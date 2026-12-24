@@ -58,7 +58,10 @@ function assignPilot(
 /** Spend one banked free wake: five colonists thaw from the survivors home (no Cryo-stock), if the beds are there. */
 function freeWake(s: ColonyState, now: number): KindlingOutcome {
   if (bankedWakes(s.kindlings) < 1) return fail('colony.error.kindling_no_wake');
-  if (bedCountOf(s) - s.colonists.length < WAKE_SIZE) return fail('colony.error.kindling_no_beds');
+  const promised = s.military.hull.cryo_bay.thawing?.count ?? 0; // beds a standard wake is thawing into
+  if (bedCountOf(s) - s.colonists.length - promised < WAKE_SIZE) {
+    return fail('colony.error.kindling_no_beds');
+  }
   const rng = new Rng(seedFromString(`${s.seed}:freewake:${s.kindlings.wakesUsed}`));
   const fresh = generateColonists(rng, WAKE_SIZE, nextColonistNo(s));
   s.colonists.push(...fresh);

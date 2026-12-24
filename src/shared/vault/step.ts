@@ -24,6 +24,7 @@ import {
   SENSOR_WARNING_MINUTES,
   SHIELD_CHARGES,
   SHIELD_RECHARGE_MINUTES,
+  REACTIVATION_PERCENT,
 } from '../../data/vault/balance';
 import { actOf, alertTierOf, tierCap } from '../aegis/footprint';
 import { riledTier } from '../signal/spikes';
@@ -55,6 +56,7 @@ import { passMinute } from './state';
 
 const HOUR = 60;
 
+const DAY_MINUTES = 24 * 60;
 /** A standing room that works: complete, not offline. */
 const operational = (r: Room): boolean => !r.construction && !r.down;
 
@@ -152,6 +154,22 @@ function stepVigils(s: ColonyState, now: number, events: ColonyEvent[]): void {
         events.push({ type: 'lance_warning', minute: now, roomId: target.id, strikeAt });
       }
     }
+  }
+}
+
+/**
+ * The Precursor Vault (M4f): once a day, at a minute of its own seeded from the campaign, each standing vault has a
+ * small chance of waking something: a power surge in its room, answered like any other.
+ */
+function stepReactivation(s: ColonyState, now: number, events: ColonyEvent[]): void {
+  const day = Math.floor(now / DAY_MINUTES);
+  for (const room of s.rooms) {
+    if (room.type !== 'precursor_vault' || room.construction || isWrecked(room)) continue;
+    const rng = new Rng(seedFromString(`${s.seed}:reactivation:${room.id}:${day}`));
+    const at = rng.int(0, DAY_MINUTES - 1);
+    if (now % DAY_MINUTES !== at || !rng.chance(REACTIVATION_PERCENT)) continue;
+    if (s.vault.incidents.some((i) => i.roomId === room.id)) continue;
+    startIncident(s, 'surge', room, 'reactivation', now, events);
   }
 }
 
@@ -395,6 +413,7 @@ export function stepVault(s: ColonyState, now: number, events: ColonyEvent[]): b
     v.responders = v.responders.filter((r) => s.colonists.some((c) => c.id === r.id));
     if (v.responders.length !== before) moved = true;
   }
+  stepReactivation(s, now, events);
   if (v.vigils.length > 0) stepVigils(s, now, events);
   if (v.pending.length > 0) stepStrikes(s, now, events);
   if (v.prologue && stepPrologue(s, now, events)) moved = true;

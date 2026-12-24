@@ -138,6 +138,7 @@ function cloneEden(e: EdenState): EdenState {
       bound: { ...e.shuttle.bound },
       up: [...e.shuttle.up],
       upgrades: [...e.shuttle.upgrades],
+      ...(e.shuttle.second ? { second: { ...e.shuttle.second } } : {}),
     },
   };
 }

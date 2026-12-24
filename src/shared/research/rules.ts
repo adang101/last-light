@@ -84,7 +84,10 @@ export function nodeLock(s: S, def: ResearchNodeDef): NodeLock | null {
     return { reason: 'chapter', key: 'research.lock.chapter', n: chapter };
   }
   const need = def.needs?.unlock;
-  if (need !== undefined && !isUnlocked(s, need) && !s.vault.unlocks.includes(need)) {
+  // The Precursor Vault (M4f): tier 2 needs the room aboard.
+  const aboard =
+    need === 'precursor_vault' && s.rooms.some((r) => r.type === need && !r.construction);
+  if (need !== undefined && !aboard && !isUnlocked(s, need) && !s.vault.unlocks.includes(need)) {
     return { reason: 'unlock', key: `research.lock.unlock.${need}` };
   }
   return null;

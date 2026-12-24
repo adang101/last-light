@@ -1,4 +1,4 @@
-import type { FeatureId, MissionKind, TerrainId } from '../../shared/colony/types';
+import type { FeatureId, MissionKind, RegionId, TerrainId } from '../../shared/colony/types';
 
 /**
  * Garrisons (bible: "Auto-resolve and manual play", the formula). A garrison is a list of pods, each a list of
@@ -66,6 +66,11 @@ export const FEATURE_GARRISON: Readonly<Record<FeatureId, readonly Pod[]>> = {
   pylon: [
     ['skitter', 'warden', 'sentry'],
     ['warden', 'sentry', 'sentry'],
+  ],
+  // The Pale probe (M4f): a few Aegis watchers circle the wreck (chapter 6 gives it its mission).
+  probe: [
+    ['warden', 'sentry'],
+    ['skitter', 'warden', 'sentry'],
   ],
   stronghold: [
     ['warden', 'warden', 'sentry', 'sentry', 'stalker'],
@@ -190,6 +195,12 @@ export const BIOME_BY_TERRAIN: Readonly<Record<TerrainId, string>> = {
   ash: 'outskirts',
 };
 export const AEGIS_SITE_BIOME = 'vael_site';
+/** The new regions' own ground (M4f): Silverrun's plain fights as farmland, the Glass Flats' glass as a precursor site. */
+export const REGION_BIOME: Readonly<Partial<Record<RegionId, Partial<Record<TerrainId, string>>>>> =
+  {
+    silverrun_basin: { flats: 'farmland', forest: 'farmland' },
+    glass_flats: { glass: 'vael_site' },
+  };
 /** Features that make the hex an Aegis site (the Vael biome); a Ruin keeps its terrain's biome. */
 export const AEGIS_SITE_FEATURES: readonly FeatureId[] = [
   'relay',
@@ -216,3 +227,12 @@ export const BATTLE_MISSION: Readonly<Record<MissionKind, string>> = {
   recovery: 'kindling_recovery',
   pickup: 'eliminate',
 };
+
+/** The battle map's biome for a hex: an Aegis site's, else the new region's own ground, else its terrain's. */
+export function biomeOf(
+  h: { terrain: TerrainId; region: RegionId; feature?: FeatureId } | undefined,
+): string {
+  if (!h) return BIOME_BY_TERRAIN.canyon;
+  if (h.feature !== undefined && AEGIS_SITE_FEATURES.includes(h.feature)) return AEGIS_SITE_BIOME;
+  return REGION_BIOME[h.region]?.[h.terrain] ?? BIOME_BY_TERRAIN[h.terrain];
+}

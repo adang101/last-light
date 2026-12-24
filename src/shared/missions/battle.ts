@@ -1,10 +1,5 @@
 import { getSite } from '../../data/campaign/chapters';
-import {
-  AEGIS_SITE_BIOME,
-  AEGIS_SITE_FEATURES,
-  BATTLE_MISSION,
-  BIOME_BY_TERRAIN,
-} from '../../data/missions/garrison';
+import { BATTLE_MISSION, biomeOf } from '../../data/missions/garrison';
 import { BATTLE_MAP_SIZE } from '../../data/missions/balance';
 import type { Pod } from '../../data/missions/garrison';
 import type { ClassId, RankId } from '../types';
@@ -93,10 +88,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
   const m = state.missions.find((x) => x.id === missionId);
   if (!m || m.status !== 'awaiting_battle') return null;
   const h = hexAt(edenIndex(state.eden), m.hex);
-  const biome =
-    h && h.feature !== undefined && AEGIS_SITE_FEATURES.includes(h.feature)
-      ? AEGIS_SITE_BIOME
-      : BIOME_BY_TERRAIN[h?.terrain ?? 'canyon'];
+  const biome = biomeOf(h);
   return {
     missionId: m.id,
     kind: m.kind,

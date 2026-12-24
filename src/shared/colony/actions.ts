@@ -18,6 +18,7 @@ import {
   UPGRADE_MINUTES,
 } from '../../data/colony/balance';
 import { isEdenAction, performEden } from '../eden/actions';
+import { orderWake, wakeRefusal } from '../eden/cryo';
 import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegis/actions';
 import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
@@ -150,7 +151,11 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
   if (overlaps(s, a.layer, a.x, a.cells)) return fail('colony.error.occupied');
   const builder = checkBuilder(s, a.builderId);
   if (typeof builder === 'string') return fail(builder);
+  // The Precursor Vault (M4f) also takes Precursor salvage.
+  const salvage = def.salvage ?? 0;
+  if (s.resources.salvage < salvage) return fail('colony.error.cannot_afford');
   if (!pay(s, buildCost(def, a.cells))) return fail('colony.error.cannot_afford');
+  s.resources.salvage -= salvage;
   // Merging happens when construction finishes (see merge.ts): the new cells are a room of their own until then,
   // so a neighbour keeps producing untouched and construction covers only the new cells' time.
   const id = `r${s.nextId++}`;
@@ -374,6 +379,12 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
 }
 
 function performAny(s: ColonyState, action: ColonyAction, minute: number): Outcome {
+  if (action.type === 'wake') {
+    const error = wakeRefusal(s);
+    if (error !== null) return fail(error);
+    orderWake(s, minute);
+    return done();
+  }
   if (isEdenAction(action)) {
     const r = performEden(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);

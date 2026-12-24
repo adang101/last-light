@@ -2,8 +2,9 @@
  * Act II's door (M4a). The story proper (chapters 5 to 8) comes in M4b onwards; this is only the switch that moves a
  * finished Act I colony into Act II, so the research gates, the Detection count and the tests have a state to stand on.
  */
-import { GROUND_WAR_ROOMS } from '../../data/colony/balance';
+import { EDEN_ACT_TWO_ROOMS, GROUND_WAR_ROOMS } from '../../data/colony/balance';
 import type { ColonyState } from '../colony/types';
+import { growBoard } from '../eden/regions';
 import { ensureSignal } from '../signal/state';
 import { activateVigil, unlockRoom } from '../vault/selectors';
 import { hasFlag } from './state';
@@ -37,5 +38,8 @@ export function startActTwo(s: ColonyState, now: number): boolean {
   unlockRoom(s, 'dampener_core');
   // The ground war's rooms (M4e).
   for (const gate of GROUND_WAR_ROOMS) unlockRoom(s, gate);
+  // Eden grows (M4f): the new regions, their wrecks, and Act II's two rooms.
+  growBoard(s);
+  for (const gate of EDEN_ACT_TWO_ROOMS) unlockRoom(s, gate);
   return true;
 }

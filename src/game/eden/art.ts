@@ -163,6 +163,7 @@ export const EDEN_FEATURES: readonly FeatureId[] = [
   'foundry',
   'stronghold',
   'pylon',
+  'probe',
 ];
 /** Improvements with a model. The road has none: it is drawn with `road` arms and `roadHub`. */
 export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
@@ -210,6 +211,7 @@ export const UPGRADE_ICONS: readonly ShuttleUpgradeId[] = [
   'tail_turret',
   'escort_drone',
   'baffled_hull',
+  'second_shuttle',
 ];
 /** The Aegis Alert's five tiers (Dormant, Watchful, Roused, Mobilized, Purge). */
 export const ALERT_TIERS = [1, 2, 3, 4, 5] as const;

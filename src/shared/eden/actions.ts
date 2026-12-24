@@ -9,8 +9,8 @@ import { actOfState } from '../signal/state';
 import { upgradeUnlocked } from '../research/upgrades';
 import { coveringReady } from '../vault/defense';
 import {
-  FOUND_COST_ALLOYS,
-  MAX_SETTLEMENTS,
+  RESTORE_COST_ALLOYS,
+  RESTORE_MINUTES,
   SETTLEMENT_MIN_DISTANCE,
 } from '../../data/eden/balance';
 import {
@@ -42,7 +42,10 @@ import {
   improveTerms,
   revealAll,
   settlementPops,
+  settlementCap,
+  foundCost,
 } from './rules';
+import { restoreRefusal } from './restore';
 
 export type EdenAction = Extract<
   ColonyAction,
@@ -56,7 +59,8 @@ export type EdenAction = Extract<
       | 'cancelShuttle'
       | 'runOrder'
       | 'upgradeShuttle'
-      | 'rebuildShuttle';
+      | 'rebuildShuttle'
+      | 'restore';
   }
 >;
 
@@ -70,6 +74,7 @@ export const EDEN_ACTION_TYPES: readonly EdenAction['type'][] = [
   'runOrder',
   'upgradeShuttle',
   'rebuildShuttle',
+  'restore',
 ];
 
 export type EdenOutcome = { error: ColonyErrorKey } | { ok: true; events?: ColonyEvent[] };
@@ -87,7 +92,9 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
   const key = hexKey(a.q, a.r);
   const h = index.get(key);
   if (!h) return fail('colony.error.eden_bad_hex');
-  if (eden.settlements.length >= MAX_SETTLEMENTS) return fail('colony.error.eden_max_settlements');
+  if (eden.settlements.length >= settlementCap(s)) {
+    return fail('colony.error.eden_max_settlements');
+  }
   const first = eden.settlements.length === 0;
   if (first) {
     if (key !== eden.landing) return fail('colony.error.eden_first_landing');
@@ -102,8 +109,9 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
       return fail('colony.error.eden_too_close');
     }
     if (heldKeys(eden).has(key)) return fail('colony.error.eden_hex_held');
-    if (s.resources.alloys < FOUND_COST_ALLOYS) return fail('colony.error.cannot_afford');
-    s.resources.alloys -= FOUND_COST_ALLOYS;
+    const cost = foundCost(s);
+    if (s.resources.alloys < cost) return fail('colony.error.cannot_afford');
+    s.resources.alloys -= cost;
   }
   const taken = heldKeys(eden);
   const working = new Set(eden.settlements.flatMap((x) => (x.job ? [x.job.hex] : [])));
@@ -163,6 +171,7 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   if (!h.revealed) return fail('colony.error.eden_not_revealed');
   if (isCentre(s.eden, key)) return fail('colony.error.eden_hex_blocked');
   if (h.improvement !== undefined) return fail('colony.error.eden_improved');
+  if (h.restoring !== undefined) return fail('colony.error.eden_hex_blocked');
   // One job per hex across every settlement.
   if (s.eden.settlements.some((x) => x.job?.hex === key))
     return fail('colony.error.eden_hex_blocked');
@@ -307,6 +316,9 @@ function upgradeShuttle(
   s.resources.alloys -= def.cost;
   s.resources.salvage -= salvage;
   s.eden.shuttle.upgrades.push(def.id);
+  if (def.id === 'second_shuttle') {
+    s.eden.shuttle.second = { flyAt: null, readyAt: 0, destroyed: false };
+  }
   return ok;
 }
 
@@ -318,6 +330,15 @@ function rebuild(s: ColonyState, salvage: boolean): EdenOutcome {
   if (done === 'not_salvage') return fail('colony.error.shuttle_salvage_rich');
   if (done === 'poor') return fail('colony.error.cannot_afford');
   return { ok: true, events };
+}
+
+/** Ash Restoration (M4f): the Alloys are paid now and the hex is grassland 24 hours later. */
+function restore(s: ColonyState, a: Extract<EdenAction, { type: 'restore' }>): EdenOutcome {
+  const error = restoreRefusal(s, a.hex);
+  if (error !== null) return fail(error);
+  s.resources.alloys -= RESTORE_COST_ALLOYS;
+  hexAt(edenIndex(s.eden), a.hex)!.restoring = RESTORE_MINUTES;
+  return ok;
 }
 
 export function isEdenAction(a: ColonyAction): a is EdenAction {
@@ -344,5 +365,7 @@ export function performEden(s: ColonyState, a: EdenAction): EdenOutcome {
       return upgradeShuttle(s, a);
     case 'rebuildShuttle':
       return rebuild(s, a.salvage === true);
+    case 'restore':
+      return restore(s, a);
   }
 }

@@ -1,6 +1,7 @@
 /** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II); add a step here whenever COLONY_VERSION goes up. */
-import { COLONY_VERSION, GROUND_WAR_ROOMS } from '../../data/colony/balance';
+import { COLONY_VERSION, EDEN_ACT_TWO_ROOMS, GROUND_WAR_ROOMS } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
+import { growBoard } from '../eden/regions';
 import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
 import { newAegis } from '../aegis/schedule';
@@ -249,6 +250,32 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
       };
     }
     return out;
+  },
+  10: (save) => {
+    // v10 -> v11 (M4f): Eden grows. A colony in Act II or later gets the new regions (added to its board; nothing on it
+    // changes), its Act II wrecks and pods placed on them (a wreck that already has a hex, a recovered one and a freed
+    // crew are left as they are), and Act II's two rooms. An Act I colony or a sandbox gets the board when Act II begins.
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
+    if (act < SIGNAL_FROM_ACT) return { ...save };
+    const vault = (save.vault ?? {}) as Record<string, unknown>;
+    const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+    const eden = structuredClone(save.eden) as EdenState;
+    const kindlings = structuredClone(save.kindlings ?? emptyKindlings()) as KindlingsState;
+    const seed = typeof save.seed === 'number' ? save.seed : 0;
+    const minute = typeof save.minute === 'number' ? save.minute : 0;
+    growBoard({ seed, eden, kindlings });
+    const campaign = save.campaign as ColonyState['campaign'] | undefined;
+    if (campaign) hearDueKindlings({ kindlings, campaign }, minute);
+    return {
+      ...save,
+      eden,
+      kindlings,
+      vault: {
+        ...vault,
+        unlocks: [...have, ...EDEN_ACT_TWO_ROOMS.filter((g) => !have.includes(g))],
+      },
+    };
   },
 };
 

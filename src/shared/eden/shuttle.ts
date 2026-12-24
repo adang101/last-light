@@ -19,6 +19,8 @@ import {
   RUN_ORDERS,
   getUpgradeDef,
 } from '../../data/eden/shuttle';
+import { SHUTTLE_CARRY_CAP } from '../../data/eden/balance';
+import { linkedGroups } from './roads';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { actOf, alertTierOf } from '../aegis/footprint';
 import { isUnlocked } from '../campaign/state';
@@ -33,7 +35,7 @@ import { RESOURCE_IDS } from '../colony/types';
 import type { ColonyState, RegionId, ResourceId, RunOrder, RunOutcome } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
 import { hexKey } from './hex';
-import { heldKeys, housingOf } from './rules';
+import { heldKeys, housingOf, settlementKey } from './rules';
 
 export type { RunOutcome };
 
@@ -44,15 +46,26 @@ export function landingRegion(state: Pick<ColonyState, 'eden'>): RegionId {
   );
 }
 
+/** The regions a run touches: the landing hex's, and every region a settlement it serves stands in. */
+export function runRegions(state: Pick<ColonyState, 'eden'>): Set<RegionId> {
+  const out = new Set<RegionId>([landingRegion(state)]);
+  for (const s of state.eden.settlements) {
+    const at = settlementKey(s);
+    const region = state.eden.hexes.find((h) => hexKey(h.q, h.r) === at)?.region;
+    if (region !== undefined) out.add(region);
+  }
+  return out;
+}
+
 /**
- * Is a Vigil active over the run's landing region (the +15% of the interception table)? Act II and later always;
+ * Is a Vigil active over a region the run lands in (the +15% of the interception table)? Act II and later always;
  * in Act I the data's `VIGIL_INTERCEPT_ACT1` decides (default: once the story has opened the Shield Array, chapter 3).
  */
 export function vigilActive(
   state: Pick<ColonyState, 'eden' | 'vault' | 'campaign' | 'aegis'>,
 ): boolean {
-  const region = landingRegion(state);
-  if (!state.vault.vigils.some((v) => v.active && v.region === region)) return false;
+  const regions = runRegions(state);
+  if (!state.vault.vigils.some((v) => v.active && regions.has(v.region))) return false;
   if (actOf(state) >= 2) return true;
   if (VIGIL_INTERCEPT_ACT1 === 'from_start') return true;
   if (VIGIL_INTERCEPT_ACT1 === 'never') return false;
@@ -104,6 +117,7 @@ export function interceptionOdds(
   minute: number,
   carries: boolean,
   order: RunOrder = effectiveOrder(state, minute),
+  which: ShuttleNo = 1,
 ): InterceptionOdds {
   const shuttle = state.eden.shuttle;
   const held = heldKeys(state.eden);
@@ -124,7 +138,7 @@ export function interceptionOdds(
     chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
     upgrades,
     swarm: -swarmPoints(state.kindlings),
-    pilot: pilotIntercept(state, minute),
+    pilot: which === 1 ? pilotIntercept(state, minute) : 0, // the one pilot flies the first shuttle
   };
   const sum = Object.values(parts).reduce((a, b) => a + b, 0);
   return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum)), parts, order };
@@ -155,18 +169,26 @@ function defenceOf(state: Readonly<ColonyState>): {
   return { steps, armor, keepsCargo };
 }
 
+/** Which shuttle: the first, or the second (M4f). */
+export type ShuttleNo = 1 | 2;
+
+/** The seed of one shuttle's run at `minute` (the first keeps the stream it has always had). */
+export const runSeed = (seed: number, minute: number, which: ShuttleNo): string =>
+  `${seed}:run:${minute}${which === 2 ? ':second' : ''}`;
+
 /**
- * Roll one shuttle run at `minute`. Pure and deterministic: three draws from a stream seeded by the campaign seed and
- * the minute (the interception, the outcome, the cargo lost). Upgrades then move the outcome toward Evaded, one
+ * Roll one shuttle run at `minute`. Pure and deterministic: three draws from a stream seeded by the campaign seed,
+ * the shuttle and the minute (the interception, the outcome, the cargo lost). Upgrades then move the outcome toward Evaded, one
  * step each, and Armor plating turns a remaining Shot down into Damaged (once per run).
  */
 export function rollRunDetail(
   state: Readonly<ColonyState>,
   minute: number,
   carries: boolean,
+  which: ShuttleNo = 1,
 ): RunRoll {
-  const odds = interceptionOdds(state, minute, carries);
-  const rng = new Rng(seedFromString(`${state.seed}:run:${minute}`));
+  const odds = interceptionOdds(state, minute, carries, effectiveOrder(state, minute), which);
+  const rng = new Rng(seedFromString(runSeed(state.seed, minute, which)));
   const hit = rng.int(1, 100) <= odds.chance;
   const pick = rng.next();
   const lost = DAMAGE_CARGO_MIN + rng.next() * (DAMAGE_CARGO_MAX - DAMAGE_CARGO_MIN);
@@ -196,18 +218,28 @@ export interface ShuttlePlan {
   stay: string[];
   /** Queued colonists that no longer have a valid target or are not aboard: dropped from the queue. */
   dead: string[];
-  /** Whole units each settlement sends (amounts under 1 are left out). */
-  takes: { settlementId: string; resource: ResourceId; amount: number }[];
+  /**
+   * Whole units each shared stockpile sends (amounts under 1 are left out). `settlementId` is the group's oldest
+   * settlement and `from` every settlement the units are drawn from, in order (just itself when no road links it).
+   */
+  takes: { settlementId: string; resource: ResourceId; amount: number; from: string[] }[];
   /** The takes added up per resource. */
   delivered: Record<ResourceId, number>;
 }
 
 const SHIPPED: readonly ResourceId[] = RESOURCE_IDS.filter((r) => r !== 'cryo');
 
+/** What one run carries of each surface resource: the Shuttle Bay's tier from Act II, no limit in Act I. */
+export function carryCap(state: Pick<ColonyState, 'aegis' | 'military'>): number {
+  if (actOf(state) < 2) return Infinity;
+  return SHUTTLE_CARRY_CAP[state.military.hull.shuttle_bay.tier - 1] as number;
+}
+
 /**
- * Plan a clear run in the run's own order: colonists up, colonists down (housing permitting), then each
- * settlement ships whole units above its Rations reserve (its upkeep for a few hours, counted on the
- * population after the moves), limited by the room left in the ship's stores. Pure.
+ * Plan a clear run in the run's own order: colonists up, colonists down (housing permitting), then each shared
+ * stockpile (a settlement, or several joined by road) ships whole units above its Rations reserve (its upkeep for a
+ * few hours, counted on the population after the moves), limited by the room left in the ship's stores and by what
+ * the shuttle carries. Older settlements load first. Pure.
  */
 export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
   const eden = state.eden;
@@ -248,20 +280,25 @@ export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
 
   const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 } as Record<ResourceId, number>;
   const takes: ShuttlePlan['takes'] = [];
-  for (const settlement of eden.settlements) {
+  const carry = carryCap(state);
+  for (const group of linkedGroups(eden)) {
+    const from = group.map((x) => x.id);
+    const people = from.reduce((n, id) => n + (pops.get(id) ?? 0), 0);
     for (const resource of SHIPPED) {
       const reserve =
         resource === 'rations'
-          ? (pops.get(settlement.id) ?? 0) * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR
+          ? people * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR
           : 0;
-      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
+      const stock = group.reduce((n, x) => n + x.stockpile[resource], 0);
+      // Shared shares are fractions of a whole: a hair under a unit still counts as the unit.
+      const whole = Math.floor(Math.max(0, stock - reserve) + 1e-9);
       const space = Math.max(
         0,
         storageCap(state.rooms, resource) - state.resources[resource] - delivered[resource],
       );
-      const amount = Math.min(whole, space);
+      const amount = Math.min(whole, space, carry - delivered[resource]);
       if (amount < 1) continue;
-      takes.push({ settlementId: settlement.id, resource, amount });
+      takes.push({ settlementId: from[0] as string, resource, amount, from });
       delivered[resource] += amount;
     }
   }

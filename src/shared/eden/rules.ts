@@ -14,6 +14,10 @@ import {
   HOUSING_BASE,
   HOUSING_MAX,
   SENSOR_MAST_SIGHT,
+  MAX_SETTLEMENTS,
+  MAX_SETTLEMENTS_ACT_TWO,
+  FOUND_COST_ALLOYS,
+  FOUND_COST_CHARTER,
 } from '../../data/eden/balance';
 import { RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS, getImprovementDef } from '../../data/eden/improvements';
@@ -28,7 +32,7 @@ import type {
 } from '../colony/types';
 import { hexDistance, hexKey, neighbours, parseHexKey, range } from './hex';
 import type { Axial } from './hex';
-import { frontier } from '../research/effects';
+import { frontier, hasNode } from '../research/effects';
 
 export type HexIndex = ReadonlyMap<string, EdenHex>;
 
@@ -237,6 +241,14 @@ export function emberRationsShort(s: Pick<ColonyState, 'colonists' | 'resources'
   for (const c of s.colonists) if (c.settlementId === null) aboard++;
   return s.resources.rations < aboard * RATIONS_PER_COLONIST_HOUR * EMBER_RATIONS_ALARM_HOURS;
 }
+
+/** How many settlements the act allows (M4f): 3 in Act I, 6 from Act II. */
+export const settlementCap = (s: Pick<ColonyState, 'aegis'>): number =>
+  (s.aegis.act ?? 1) >= 2 ? MAX_SETTLEMENTS_ACT_TWO : MAX_SETTLEMENTS;
+
+/** What founding the next settlement costs (the first is free): 300 Alloys, 200 with the Settler Charter. */
+export const foundCost = (s: Pick<ColonyState, 'research'>): number =>
+  hasNode(s, 'settler_charter') ? FOUND_COST_CHARTER : FOUND_COST_ALLOYS;
 
 /** Should this settlement serve its Farms first (it is Hungry, or the Ember's Rations are short)? */
 export const farmsFirst = (

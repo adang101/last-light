@@ -8,10 +8,19 @@ import {
   IMPROVE_FAST_SKILL,
   IMPROVE_FAST_SPEED,
   STOCKPILE_CAP,
+  SECOND_SHUTTLE_OFFSET,
+  SHUTTLE_PERIOD_MINUTES,
 } from '../../data/eden/balance';
 import { STEP_MINUTES, TURRET_SALVAGE } from '../../data/colony/balance';
 import { autoAssignColonists } from '../colony/autoassign';
-import type { ColonyEvent, ColonyState, ResourceId, Settlement } from '../colony/types';
+import type {
+  ColonyEvent,
+  ColonyState,
+  EdenState,
+  ResourceId,
+  Settlement,
+  ShuttleHull,
+} from '../colony/types';
 import {
   crewedHexes,
   farmsFirst,
@@ -21,8 +30,12 @@ import {
   settlementPops,
   settlementYield,
 } from './rules';
-import type { HexIndex } from './rules';
-import { nextRunOf } from './generate';
+import type { HexIndex, Yield } from './rules';
+import { hexKey } from './hex';
+import { linkedGroups } from './roads';
+import { runSeed } from './shuttle';
+import type { ShuttleNo } from './shuttle';
+import { nextRunOf, nextRunOfSecond } from './generate';
 import { planShuttleRun, rollRunDetail } from './shuttle';
 import { SHUTTLE_RUN_MINUTES } from '../../data/signal/balance';
 import { ensureSignal, signalOn } from '../signal/state';
@@ -87,15 +100,21 @@ function injure(c: ColonyState['colonists'][number], now: number): void {
   c.roomId = null;
 }
 
+/** A shuttle's own record: the first is the shuttle state itself, the second its `second`. */
+const hullOf = (s: ColonyState, which: ShuttleNo): ShuttleHull | undefined =>
+  which === 1 ? s.eden.shuttle : s.eden.shuttle.second;
+
 /**
- * The shuttle run at `now`: the interception roll, then colonists up, colonists down, then the stockpiles (see the
+ * A shuttle run at `now`: the interception roll, then colonists up, colonists down, then the stockpiles (see the
  * spec's order). Evaded or clear runs arrive on time; Damaged loses part of the cargo and the next run is late;
  * Shot down loses the cargo and the shuttle and hurts everyone aboard (online, each also has a 10% chance to die).
  */
-function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
+function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: ShuttleNo): boolean {
   const eden = s.eden;
   const shuttle = eden.shuttle;
-  if (shuttle.destroyed || now < shuttle.readyAt) return false; // no shuttle to fly: the run is skipped
+  const hull = hullOf(s, which);
+  if (!hull || hull.destroyed || now < hull.readyAt) return false; // no shuttle to fly: the run is skipped
+  const second = which === 2 ? { shuttle: 2 as const } : {};
 
   // A run is heard for the hour after it flies (M4d, Act II).
   if (signalOn(s)) {
@@ -103,7 +122,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
     if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
   }
   const plan = planShuttleRun(s);
-  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0);
+  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which);
   // The order is paid at takeoff and applies to this run only (one flown offline was Standard and cost nothing).
   const order = roll.odds.order;
   s.resources.alloys -= RUN_ORDERS[order].cost;
@@ -124,11 +143,11 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
 
   // Everyone aboard a shot-down shuttle is hurt; online, each also draws a 10% chance to die. Offline: injury only.
   if (shotDown) {
-    const rng = new Rng(seedFromString(`${s.seed}:run:${now}:crew`));
+    const rng = new Rng(seedFromString(`${runSeed(s.seed, now, which)}:crew`));
     // Only a player who is really here (an action or heartbeat in the last 5 minutes) can lose someone.
     const online = isHereNow(s.aegis, now);
     // The pilot at the stick is aboard too (last, so the draws of everyone before them are as they were).
-    const pilot = shuttlePilot(s, now)?.id;
+    const pilot = which === 1 ? shuttlePilot(s, now)?.id : undefined;
     const aboard = [...plan.up, ...plan.down];
     if (pilot !== undefined && !aboard.includes(pilot)) aboard.push(pilot); // never drawn twice
     for (const id of aboard) {
@@ -175,17 +194,25 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   // drones destroy still leaves the stockpile.
   const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 } as Record<ResourceId, number>;
   for (const take of plan.takes) {
-    const settlement = eden.settlements.find((x) => x.id === take.settlementId)!;
     const kept = Math.floor(take.amount * (1 - lostShare));
     s.resources[take.resource] += kept;
     delivered[take.resource] += kept;
-    settlement.stockpile[take.resource] -= take.amount; // the fractional rest (and any excess over the cap) stays
+    // Drawn from the group's settlements in order (the fractional rest, and any excess over the cap, stays).
+    let owed = take.amount;
+    for (const id of take.from) {
+      const stock = eden.settlements.find((x) => x.id === id)!.stockpile;
+      const drawn =
+        id === take.from[take.from.length - 1] ? owed : Math.min(owed, stock[take.resource]);
+      stock[take.resource] = Math.max(0, stock[take.resource] - drawn);
+      owed -= drawn;
+    }
   }
   const up = plan.up.filter((id) => !dead.has(id));
   const down = shotDown ? [] : plan.down;
   events.push({
     type: 'shuttle_run',
     minute: now,
+    ...second,
     delivered,
     down,
     up,
@@ -195,6 +222,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
     events.push({
       type: 'shuttle_intercepted',
       minute: now,
+      ...second,
       outcome,
       chance: roll.odds.chance,
       cargoLost: lostShare,
@@ -207,13 +235,70 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
     addSalvage(s, TURRET_SALVAGE, events, { source: 'turret', minute: now });
   }
   if (outcome === 'damaged') {
-    shuttle.flyAt =
-      nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now, shuttlePeriod(s)) + REPAIR_MINUTES;
+    const late =
+      which === 1
+        ? nextRunOf({ flyAt: null, readyAt: hull.readyAt }, now, shuttlePeriod(s))
+        : nextRunOfSecond({ flyAt: null, readyAt: hull.readyAt }, now);
+    hull.flyAt = late + REPAIR_MINUTES;
   } else if (shotDown) {
-    shuttle.destroyed = true;
-    events.push({ type: 'shuttle_grounded', minute: now });
+    hull.destroyed = true;
+    events.push({ type: 'shuttle_grounded', minute: now, ...second });
   }
   return up.length > 0 || down.length > 0 || dead.size > 0;
+}
+
+/**
+ * One minute of a shared stockpile: what its settlements make goes in (capped at 600 per settlement), they eat from
+ * it, and what is left is shared out evenly, so a broken road leaves each with its part. All are Hungry together.
+ */
+function feed(
+  group: readonly { settlement: Settlement; pop: number; y: Yield }[],
+  now: number,
+  events: ColonyEvent[],
+): void {
+  const cap = STOCKPILE_CAP * group.length;
+  const pool = (r: 'rations' | 'alloys' | 'data'): number => {
+    let held = 0;
+    for (const m of group) held += m.settlement.stockpile[r];
+    let made = 0;
+    for (const m of group) made += m.y[r];
+    return Math.min(cap, held + (made * STEP_MINUTES) / HOUR);
+  };
+  let rations = pool('rations');
+  const alloys = pool('alloys');
+  const data = pool('data');
+  let people = 0;
+  for (const m of group) people += m.pop;
+  const need = (people * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES) / HOUR;
+  const short = rations < need;
+  rations = short ? 0 : rations - need;
+  for (const { settlement, pop } of group) {
+    const stock = settlement.stockpile;
+    stock.rations = rations / group.length;
+    stock.alloys = alloys / group.length;
+    stock.data = data / group.length;
+    const hungry = short && pop > 0;
+    if (hungry !== settlement.hungry) {
+      settlement.hungry = hungry;
+      events.push({
+        type: hungry ? 'eden_hungry' : 'eden_fed',
+        minute: now,
+        settlementId: settlement.id,
+      });
+    }
+  }
+}
+
+/** Ash Restoration (M4f): one minute off every hex being restored; at the end the ash is grassland. */
+function stepRestoration(eden: EdenState, now: number, events: ColonyEvent[]): void {
+  for (const h of eden.hexes) {
+    if (h.restoring === undefined) continue;
+    h.restoring -= STEP_MINUTES;
+    if (h.restoring > 0) continue;
+    delete h.restoring;
+    h.terrain = 'flats';
+    events.push({ type: 'hex_restored', minute: now, hex: hexKey(h.q, h.r) });
+  }
 }
 
 /**
@@ -247,17 +332,32 @@ export function rebuildShuttle(
   events: ColonyEvent[],
   salvage = false,
 ): 'ok' | 'not_grounded' | 'poor' | 'not_salvage' {
-  const shuttle = s.eden.shuttle;
-  if (!shuttle.destroyed) return 'not_grounded';
+  // The first shuttle first: it is the one the pilot flies.
+  const which: ShuttleNo = s.eden.shuttle.destroyed ? 1 : 2;
+  const hull = hullOf(s, which);
+  if (!hull?.destroyed) return 'not_grounded';
   const cost = salvage ? SALVAGE_REBUILD_ALLOYS : REBUILD_ALLOYS;
   // The salvage rebuild is for a ship that cannot pay the full price.
   if (salvage && s.resources.alloys >= REBUILD_ALLOYS) return 'not_salvage';
   if (s.resources.alloys < cost) return 'poor';
   s.resources.alloys -= cost;
-  shuttle.destroyed = false;
-  shuttle.readyAt = now + (salvage ? SALVAGE_REBUILD_MINUTES : REBUILD_MINUTES);
-  events.push({ type: 'shuttle_rebuilt', minute: now, readyAt: shuttle.readyAt });
+  hull.destroyed = false;
+  hull.readyAt = now + (salvage ? SALVAGE_REBUILD_MINUTES : REBUILD_MINUTES);
+  events.push({
+    type: 'shuttle_rebuilt',
+    minute: now,
+    readyAt: hull.readyAt,
+    ...(which === 2 ? { shuttle: 2 as const } : {}),
+  });
   return 'ok';
+}
+
+/** Does this shuttle fly at `now`: on its schedule, or at the late minute a damaged one set. */
+function due(hull: ShuttleHull, scheduled: boolean, now: number): boolean {
+  if (hull.flyAt === null) return scheduled;
+  if (now < hull.flyAt) return false;
+  hull.flyAt = null;
+  return true;
 }
 
 /**
@@ -273,49 +373,39 @@ export function stepEden(
   const eden = s.eden;
   const healed = reseatHealed(s, now);
   if (eden.settlements.length === 0) return healed;
+  stepRestoration(eden, now, events);
   const pops = settlementPops(s.colonists);
   let reveal = false;
   const hourly = now % HOUR === 0;
   const allCrewed = new Set<string>(); // the crewed hexes of every settlement, for the hourly salvage rolls
   const rations = rationsMult(s);
 
-  for (const settlement of eden.settlements) {
-    const pop = pops.get(settlement.id) ?? 0;
-
-    // Crews: the settlement's colonists fill its improvements in priority order (Farms first while Rations are
-    // short). Production into the stockpile, then the settlement eats from it. A settlement with nobody in it
+  // Settlements joined by road share one stockpile (M4f); a settlement on its own is a group of one.
+  for (const group of linkedGroups(eden, index)) {
+    // Crews: each settlement's colonists fill its improvements in priority order (Farms first while Rations are
+    // short). Production into the stockpile, then the settlements eat from it. A settlement with nobody in it
     // makes nothing, not even its centre (it still holds its land).
-    const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
-    const y = settlementYield(index, settlement, pop, crewed, rations);
-    if (hourly) for (const k of crewed) allCrewed.add(k);
-    const stock = settlement.stockpile;
-    stock.rations = Math.min(STOCKPILE_CAP, stock.rations + (y.rations * STEP_MINUTES) / HOUR);
-    stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + (y.alloys * STEP_MINUTES) / HOUR);
-    stock.data = Math.min(STOCKPILE_CAP, stock.data + (y.data * STEP_MINUTES) / HOUR);
-    const need = (pop * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES) / HOUR;
-    const hungry = stock.rations < need;
-    stock.rations = hungry ? 0 : stock.rations - need;
-    if (hungry !== settlement.hungry) {
-      settlement.hungry = hungry;
-      events.push({
-        type: hungry ? 'eden_hungry' : 'eden_fed',
-        minute: now,
-        settlementId: settlement.id,
-      });
+    const made = group.map((settlement) => {
+      const pop = pops.get(settlement.id) ?? 0;
+      const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
+      if (hourly) for (const k of crewed) allCrewed.add(k);
+      return { settlement, pop, y: settlementYield(index, settlement, pop, crewed, rations) };
+    });
+    feed(made, now, events);
+    for (const { settlement } of made) {
+      if (progressJob(s, index, settlement, now, events)) reveal = true;
     }
-
-    if (progressJob(s, index, settlement, now, events)) reveal = true;
   }
   if (reveal) revealAll(eden, index);
   if (hourly) stepSalvage(s, now, events, allCrewed);
 
   // A damaged shuttle's next run flies late (at `flyAt`) instead of at the regular minute.
   const shuttle = eden.shuttle;
-  let fly = now % shuttlePeriod(s) === 0;
-  if (shuttle.flyAt !== null) {
-    fly = now >= shuttle.flyAt;
-    if (fly) shuttle.flyAt = null;
+  let moved = false;
+  if (due(shuttle, now % shuttlePeriod(s) === 0, now)) moved = flyShuttle(s, now, events, 1);
+  const second = shuttle.second;
+  if (second && due(second, (now - SECOND_SHUTTLE_OFFSET) % SHUTTLE_PERIOD_MINUTES === 0, now)) {
+    moved = flyShuttle(s, now, events, 2) || moved;
   }
-  const moved = fly ? flyShuttle(s, now, events) : false;
   return moved || healed;
 }

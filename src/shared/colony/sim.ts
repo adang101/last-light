@@ -30,9 +30,10 @@ import {
   TRAY_HOURS,
 } from '../../data/colony/balance';
 import { slotsOf } from '../../data/colony/rooms';
-import { nextRunOf } from '../eden/generate';
+import { nextDeparture } from '../eden/generate';
 import { stepAegis } from '../aegis/counterattack';
 import { edenBedHolders, edenIndex } from '../eden/rules';
+import { stepCryo } from '../eden/cryo';
 import { stepEden } from '../eden/sim';
 import { stepMissions } from '../missions/sim';
 import { stepCampaign } from '../campaign/step';
@@ -66,7 +67,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
   if (s.campaign.opening) return { state: s, events };
   const span = toMinute - s.minute;
   if (span <= 0) {
-    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute, shuttlePeriod(s));
+    s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s));
     return { state: s, events };
   }
 
@@ -297,8 +298,16 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     // steps 3 and 5 read, so the cached room runtime is rebuilt).
     if (stepResearch(s, now, events)) refresh();
 
-    // 13. Soldiers (M4b): crafting queues, Training Range XP, the Shuttle Bay's and Cryo Bay's upgrades.
+    // 13. Soldiers (M4b): crafting queues, Training Range XP, the Shuttle Bay's and Cryo Bay's upgrades; a standard
+    // wake's sleepers thaw here (M4f), which changes what the ship eats.
     stepSoldiers(s, now, events);
+    if (stepCryo(s, now, events)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh();
+    }
 
     // 14. The lost wing (M4j): wrecks and pods whose hex was revealed this minute are Located and found.
     stepKindlings(s, now, events, index);
@@ -312,6 +321,6 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
   // Beyond the offline cap the colony waits.
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
-  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute, shuttlePeriod(s)); // always the next multiple after now, whatever happened
+  s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s)); // always the next multiple after now, whatever happened
   return { state: s, events };
 }

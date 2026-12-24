@@ -5,7 +5,12 @@ import { COLONY_VERSION } from '../../src/data/colony/balance';
 import { migrateColony } from '../../src/shared/colony/migrate';
 import { cloneState } from '../../src/shared/colony/state';
 import { simulate } from '../../src/shared/colony/sim';
-import { generateKindlings, kindlingLog, officersHome } from '../../src/shared/kindlings';
+import {
+  generateKindlings,
+  kindlingLog,
+  officersHome,
+  placeKindlings,
+} from '../../src/shared/kindlings';
 import { kindling } from './helpers';
 
 const load = (name: string): Record<string, unknown> =>
@@ -40,7 +45,15 @@ describe('save v8', () => {
         expect(k3.officers.filter((o) => !o.alive).every((o) => o.colonistId === undefined)).toBe(
           true,
         );
-        expect(k3.pods).toEqual(generateKindlings(s.seed, s.eden, s.minute).wing[2]!.pods);
+        // v8 placed them on the Act I board; the regions v11 adds came later and move nothing.
+        const oldKeys = new Set(
+          (raw.eden as { hexes: { q: number; r: number }[] }).hexes.map((h) => `${h.q},${h.r}`),
+        );
+        const oldBoard = {
+          ...s.eden,
+          hexes: s.eden.hexes.filter((h) => oldKeys.has(`${h.q},${h.r}`)),
+        };
+        expect(k3.pods).toEqual(generateKindlings(s.seed, oldBoard, s.minute).wing[2]!.pods);
         expect(officersHome(k3)).toBe(alive.length);
       } else {
         expect(extra).toEqual([]);
@@ -50,8 +63,17 @@ describe('save v8', () => {
       expect(s.eden.shuttle.pilot).toBeNull();
       expect(s.kindlings.wing).toHaveLength(16);
       expect(kindlingLog(s).shown).toBe(true);
-      // The wing is the one the seed makes, whatever the save's age.
-      const fresh = generateKindlings(s.seed, s.eden, s.minute);
+      // The wing is the one the seed makes, whatever the save's age: made on the Act I board, with the Act II regions'
+      // wrecks placed when those regions joined it.
+      const had = new Set(
+        (raw.eden as { hexes: { q: number; r: number }[] }).hexes.map((h) => `${h.q},${h.r}`),
+      );
+      const fresh = generateKindlings(
+        s.seed,
+        { ...s.eden, hexes: s.eden.hexes.filter((h) => had.has(`${h.q},${h.r}`)) },
+        s.minute,
+      );
+      placeKindlings(fresh, s.seed, s.eden);
       expect(s.kindlings.wing.map((k) => [k.id, k.place, k.fate, k.hex])).toEqual(
         fresh.wing.map((k) => [k.id, k.place, k.fate, k.hex]),
       );

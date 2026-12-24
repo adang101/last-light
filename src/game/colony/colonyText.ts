@@ -665,6 +665,12 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.pods_home', { people: e.people });
     case 'free_wake':
       return t('colony.event.free_wake', { n: e.n });
+    case 'wake_done':
+      return t('colony.event.wake_done', { n: e.n });
+    case 'hex_restored':
+      return t('colony.event.hex_restored');
+    case 'vigil_silenced':
+      return t('colony.event.vigil_silenced', { region: t(regionName(e.region)) });
     case 'signal_spike':
       // At the act's cap nothing more is added: say so instead of "Detection +0".
       if (Math.round(e.added * 10) / 10 === 0) {

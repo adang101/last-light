@@ -70,6 +70,9 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   drop_bay: 0xd0603c,
   weapons_deck: 0xe6b84a,
   hangar: 0x8fa3b8,
+  // M4f: placeholders until the Rec Deck and Precursor Vault have their own art.
+  rec_deck: 0xcf9a62,
+  precursor_vault: 0x78aec8,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -97,6 +100,8 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   drop_bay: 0xffb27a,
   weapons_deck: 0xffe08a,
   hangar: 0xcfe0f2,
+  rec_deck: 0xffa957,
+  precursor_vault: 0xe4f2ff,
 };
 
 type Builder = (c: Ctx) => void;
@@ -2128,6 +2133,8 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   drop_bay: armory,
   weapons_deck: armory,
   hangar: armory,
+  rec_deck: messHall,
+  precursor_vault: lab,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

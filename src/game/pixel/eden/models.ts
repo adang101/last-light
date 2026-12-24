@@ -699,6 +699,8 @@ const FEATURES: Readonly<Record<FeatureId, () => PixelBuffer>> = {
   stronghold,
   // M4e: the Aegis pylon (./ground)
   pylon: pylonModel,
+  // M4f: the probe wreck stands as a ruin until its own art lands.
+  probe: ruin,
 };
 
 const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelBuffer>> = {

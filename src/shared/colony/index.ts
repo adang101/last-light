@@ -89,8 +89,25 @@ export {
   parseHexKey,
   range,
   ring,
+  carryCap,
+  cryoBayView,
+  foundCost,
+  groupCap,
+  groupOf,
+  growBoard,
+  hasActTwoBoard,
+  linkView,
+  linkedGroups,
+  regionsView,
+  restoreRefusal,
+  restoreView,
+  settlementCap,
+  shuttleBayView,
+  wakeRefusal,
+  wakeSize,
 } from '../eden';
 export type { Axial, EdenAction, HexIndex, InterceptionOdds, RunRoll, Yield } from '../eden';
+export type { CryoBayView, LinkView, RegionView, RestoreView, ShuttleBayView } from '../eden';
 export {
   MAX_BATCH,
   SyncError,

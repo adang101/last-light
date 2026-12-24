@@ -168,3 +168,6 @@ export const CHAPEL_MORALE: PerTier = [3, 6, 9];
  */
 export type VigilInterceptPolicy = 'from_start' | 'chapter3' | 'never';
 export const VIGIL_INTERCEPT_ACT1: VigilInterceptPolicy = 'chapter3';
+
+/** The Precursor Vault (M4f): the chance a day (percent) that something in it wakes, as a power surge in its room. */
+export const REACTIVATION_PERCENT = 2;

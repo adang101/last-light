@@ -36,8 +36,10 @@ describe('save version 6', () => {
         true,
       );
       // v7 (M4c) names a region on every hex and opens Point Defense for a colony past chapter 4.
+      // v11 (M4f) adds the Act II regions after them.
+      const had = (old.eden as { hexes: unknown[] }).hexes.length;
       expect(
-        out.eden.hexes.map((h) => {
+        out.eden.hexes.slice(0, had).map((h) => {
           const { region, ...rest } = h;
           void region;
           return rest;

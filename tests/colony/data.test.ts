@@ -175,6 +175,11 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.support_unavailable': true,
   'colony.error.relaxed_bad': true,
   'colony.error.hull_ring_only': true,
+  'colony.error.cryo_no_beds': true,
+  'colony.error.cryo_busy': true,
+  'colony.error.restore_locked': true,
+  'colony.error.restore_not_ash': true,
+  'colony.error.restore_busy': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -247,11 +252,14 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   cinder_trained: true,
   cinder_defense: true,
   support_repaired: true,
+  wake_done: true,
+  hex_restored: true,
+  vigil_silenced: true,
 };
 
 describe('colony data and locale keys', () => {
-  it('has all 23 rooms with keys', () => {
-    expect(ROOMS).toHaveLength(23); // the Drop Bay, Weapons Deck and Hangar came with M4e
+  it('has all 25 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(25); // the Rec Deck and the Precursor Vault came with M4f
     for (const r of ROOMS) {
       expect(has(r.nameKey), r.nameKey).toBe(true);
       expect(has(r.descKey), r.descKey).toBe(true);

@@ -12,14 +12,14 @@ const DAY = 1440;
 
 describe('save v10: the ground war', () => {
   it('is the version', () => {
-    expect(COLONY_VERSION).toBe(10);
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(10);
   });
 
   it('brings a v9 Act II save in with an empty ground state and the three rooms open', () => {
     const raw = load('v9-act2');
     expect(raw.version).toBe(9);
     const s = migrateColony(raw);
-    expect(s.version).toBe(10);
+    expect(s.version).toBe(COLONY_VERSION);
     expect(s.ground).toEqual(newGround());
     for (const g of GROUND_WAR_ROOMS) expect(s.vault.unlocks).toContain(g);
     // nothing the save had is lost, and it plays on, round-trips and migrates the same twice
@@ -41,7 +41,7 @@ describe('save v10: the ground war', () => {
 
   it('a later v9 Act II save migrates too', () => {
     const s = migrateColony(load('v9-act2-later'));
-    expect(s.version).toBe(10);
+    expect(s.version).toBe(COLONY_VERSION);
     expect(s.vault.unlocks).toContain('drop_bay');
   });
 });

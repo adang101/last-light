@@ -23,5 +23,9 @@ export function cloneMilitary(m: MilitaryState): MilitaryState {
   };
 }
 
-const cloneHull = (h: MilitaryState['hull']['shuttle_bay']) =>
-  h.upgrading ? { ...h, upgrading: { ...h.upgrading } } : { ...h };
+const cloneHull = (h: MilitaryState['hull']['shuttle_bay']) => {
+  const out = { ...h };
+  if (h.upgrading) out.upgrading = { ...h.upgrading };
+  if (h.thawing) out.thawing = { ...h.thawing };
+  return out;
+};

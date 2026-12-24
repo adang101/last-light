@@ -319,7 +319,9 @@ describe('the v6 to v7 migration', () => {
     expect(raw.vault.vigils.every((v) => !('region' in v))).toBe(true);
     const s = migrateColony(raw);
     expect(s.version).toBe(COLONY_VERSION);
-    expect(s.eden.hexes.every((h) => h.region === START_REGION)).toBe(true);
+    // Every hex the save had is Ashfall's (v11 adds other regions' hexes after them).
+    const had = (raw as unknown as { eden: { hexes: unknown[] } }).eden.hexes.length;
+    expect(s.eden.hexes.slice(0, had).every((h) => h.region === START_REGION)).toBe(true);
     expect(s.vault.vigils.map((v) => v.region)).toEqual(
       s.vault.vigils.map((v) => VIGIL_REGIONS[v.id as 'v1' | 'v2']),
     );

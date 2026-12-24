@@ -27,10 +27,12 @@ import type {
   Mission,
   MissionKind,
   MissionOutcome,
+  RegionId,
   StockId,
 } from '../colony/types';
 import { edenIndex, hexAt, heldKeys, nearestSettlement, revealAll } from '../eden/rules';
 import { hexKey, range } from '../eden/hex';
+import { groupOf } from '../eden/roads';
 import { isSuccess } from './autoresolve';
 import { healMinutes } from '../research/effects';
 import { getSite } from '../../data/campaign/chapters';
@@ -169,7 +171,13 @@ export function applyBattleResult(
  * nearest settlement; Assault on a success clears the stronghold; Sabotage destroys the Foundry or pylon. A partial Capture or Assault does not meet its
  * objective, but the hex gains full intel (bible: partial success).
  */
-function applyWorld(s: ColonyState, m: Mission, outcome: MissionOutcome, now: number): void {
+function applyWorld(
+  s: ColonyState,
+  m: Mission,
+  outcome: MissionOutcome,
+  now: number,
+  events: ColonyEvent[],
+): void {
   if (outcome === 'failure') return;
   const index = edenIndex(s.eden);
   const h = hexAt(index, m.hex);
@@ -190,12 +198,23 @@ function applyWorld(s: ColonyState, m: Mission, outcome: MissionOutcome, now: nu
     if (!owner) return;
     owner.held.push(m.hex);
     revealAll(s.eden, index);
+    if (h.feature === 'uplink') silenceVigils(s, h.region, now, events);
   } else if (m.kind === 'assault') {
     delete h.feature;
   } else if (m.kind === 'sabotage') {
     // M4e: the structure is gone. A destroyed Foundry takes its zone with it and adds to Footprint (the Aegis remembers).
     if (h.feature === 'foundry') s.aegis.foundriesDestroyed++;
     if (h.feature === 'foundry' || h.feature === 'pylon') delete h.feature;
+  }
+}
+
+/** A captured Uplink turns off the Vigil over its region, for good (M4f). */
+function silenceVigils(s: ColonyState, region: RegionId, now: number, events: ColonyEvent[]): void {
+  for (const v of s.vault.vigils) {
+    if (!v.active || v.region !== region) continue;
+    v.active = false;
+    s.vault.pending = s.vault.pending.filter((x) => x.vigilId !== v.id); // its lances never land
+    events.push({ type: 'vigil_silenced', minute: now, vigilId: v.id, region });
   }
 }
 
@@ -267,7 +286,7 @@ export function resolveMission(
     dead: [...dead],
     ...(r.survivors !== undefined && m.kind === 'recovery' ? { survivors: r.survivors } : {}),
   };
-  applyWorld(s, m, r.outcome, now);
+  applyWorld(s, m, r.outcome, now, events);
   m.status = 'returning';
   // A Cinder drop has no dropship waiting: the team walks to the nearest settlement and rides the next shuttle up.
   m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
@@ -290,10 +309,14 @@ function deliver(s: ColonyState, m: Mission, loot: Partial<Record<StockId, numbe
     m.originId === null ? undefined : s.eden.settlements.find((x) => x.id === m.originId);
   for (const [id, amount] of Object.entries(loot) as [StockId, number][]) {
     if (home && id !== 'salvage' && id !== 'cryo') {
-      home.stockpile[id] = Math.max(
-        home.stockpile[id],
-        Math.min(STOCKPILE_CAP, home.stockpile[id] + amount),
-      );
+      // Into the origin's stockpile, then into any settlement a road shares it with (M4f).
+      const group = groupOf(s.eden, home.id);
+      let left = amount;
+      for (const x of [home, ...group.filter((g) => g !== home)]) {
+        const add = Math.max(0, Math.min(STOCKPILE_CAP - x.stockpile[id], left));
+        x.stockpile[id] += add;
+        left -= add;
+      }
     } else {
       const cap = storageCap(s.rooms, id);
       s.resources[id] = Math.max(s.resources[id], Math.min(cap, s.resources[id] + amount));

@@ -260,6 +260,30 @@ export const ROOMS: readonly RoomDef[] = [
     shutdownOrder: 6,
     gate: 'hangar',
   }),
+  // M4f: Act II's two rooms. The Rec Deck lifts morale on top of the Mess Hall (no crew; its tier 3 trauma treatment
+  // waits for a trauma system). The Precursor Vault opens Precursor Engineering's tier 2 and now and then wakes something.
+  room({
+    id: 'rec_deck',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 250,
+    moraleBonus: [5, 10, 15],
+    drawsPower: true,
+    shutdownOrder: 6,
+    gate: 'rec_deck',
+  }),
+  room({
+    id: 'precursor_vault',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 400,
+    salvage: 50,
+    drawsPower: true,
+    shutdownOrder: 5,
+    gate: 'precursor_vault_room',
+  }),
 ];
 
 /** Crew places in a room of `cells` cells: the Bridge's fixed posts, else the workers per cell times the cells. */

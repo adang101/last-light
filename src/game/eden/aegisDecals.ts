@@ -956,6 +956,8 @@ const UPGRADE_ICON: Record<ShuttleUpgradeId, (g: Ctx) => void> = {
     g.lineTo(34, 16);
     line(g, 2, PALETTE.amber);
   },
+  // M4f: the second shuttle borrows the baffled hull's icon until its own art lands.
+  second_shuttle: (g) => UPGRADE_ICON.baffled_hull(g),
 };
 
 function onIcon(g: Ctx, s: number, draw: () => void): void {

@@ -4,11 +4,7 @@
  */
 import { DEFENSE_INTEL } from '../../data/aegis/balance';
 import { BATTLE_MAP_SIZE } from '../../data/missions/balance';
-import {
-  AEGIS_SITE_BIOME,
-  AEGIS_SITE_FEATURES,
-  BIOME_BY_TERRAIN,
-} from '../../data/missions/garrison';
+import { biomeOf } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
 import type { Attack, ColonyState } from '../colony/types';
 import { parseHexKey } from '../eden/hex';
@@ -53,10 +49,7 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
   const at = parseHexKey(a.hex);
   const owner = at ? ownerOf(state.eden, at.q, at.r) : undefined;
   const crewed = owner ? crewOf(state, owner) : new Set<string>();
-  const biome =
-    h && h.feature !== undefined && AEGIS_SITE_FEATURES.includes(h.feature)
-      ? AEGIS_SITE_BIOME
-      : BIOME_BY_TERRAIN[h?.terrain ?? 'canyon'];
+  const biome = biomeOf(h);
   return {
     missionId: a.id,
     kind: 'defense',

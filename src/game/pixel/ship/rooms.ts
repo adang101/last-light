@@ -115,7 +115,9 @@ export type ShipRoomType =
   | 'comms_array'
   | 'drop_bay'
   | 'weapons_deck'
-  | 'hangar';
+  | 'hangar'
+  | 'rec_deck'
+  | 'precursor_vault';
 
 export interface ShipRoomArt {
   base: PixelBuffer;
@@ -2074,7 +2076,21 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   drop_bay: dropBay,
   weapons_deck: weaponsDeck,
   hangar,
+  // M4f: placeholders until the Rec Deck and Precursor Vault have their own art.
+  rec_deck: placeholderOf(messHall, GOLD),
+  precursor_vault: placeholderOf(lab, PEARL),
 };
+
+/** A room that borrows another's furniture until its own art lands, told apart by a plain banner on its wall. */
+function placeholderOf(style: RoomStyle, banner: typeof GOLD): RoomStyle {
+  return {
+    ...style,
+    dress: (box, tier, cells) => {
+      style.dress(box, tier, cells);
+      box.b.rect(box.bl + 8, box.bt + 8, 24, 10, tn(banner, 3));
+    },
+  };
+}
 
 /** Paint a room: type, tier (1..3) and width in cells (1..3). Deterministic. */
 export function shipRoom(type: ShipRoomType, tier: number, cells: number): ShipRoomArt {

@@ -109,6 +109,14 @@ export const SHUTTLE_UPGRADES: readonly ShuttleUpgradeDef[] = [
     chance: -10,
     unlock: 'research',
   },
+  // M4f: a second hull on the same schedule, 90 minutes apart; it rolls, breaks and is rebuilt on its own.
+  {
+    id: 'second_shuttle',
+    nameKey: 'eden.upgrade.second_shuttle',
+    descKey: 'eden.upgrade.second_shuttle.desc',
+    cost: 600,
+    unlock: 'research',
+  },
 ];
 
 export const SHUTTLE_UPGRADE_IDS: readonly ShuttleUpgradeId[] = SHUTTLE_UPGRADES.map((u) => u.id);

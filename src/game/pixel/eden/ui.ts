@@ -221,6 +221,8 @@ const UPGRADE: Readonly<Record<ShuttleUpgradeId, () => PixelBuffer>> = {
       },
       { c: SCREEN, r: ALERT },
     ),
+  // M4f: the second shuttle borrows the baffled hull's icon until its own art lands.
+  second_shuttle: () => UPGRADE.baffled_hull(),
 };
 
 export const runOrderIcon = (o: RunOrder): PixelBuffer => RUN_ORDER[o]();

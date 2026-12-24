@@ -54,7 +54,9 @@ export type RoomTypeId =
   | 'comms_array'
   | 'drop_bay'
   | 'weapons_deck'
-  | 'hangar';
+  | 'hangar'
+  | 'rec_deck'
+  | 'precursor_vault';
 
 export type Tier = 1 | 2 | 3;
 
@@ -93,6 +95,8 @@ export interface RoomDef {
   gate?: string;
   /** Can only be built on the hull ring (the surface deck, layer 0): the Drop Bay (M4e). */
   hullRing?: boolean;
+  /** Precursor salvage paid with the Alloys for the whole room (the Precursor Vault, M4f). */
+  salvage?: number;
 }
 
 export interface TraitDef {
@@ -364,7 +368,16 @@ export interface DigJob {
 
 export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 'ash' | 'coast';
 export type FeatureId =
-  'ruin' | 'relay' | 'dampener' | 'vault' | 'uplink' | 'foundry' | 'stronghold' | 'pylon';
+  | 'ruin'
+  | 'relay'
+  | 'dampener'
+  | 'vault'
+  | 'uplink'
+  | 'foundry'
+  | 'stronghold'
+  | 'pylon'
+  /** The Pale probe wrecked in the Glass Flats (M4f places it; chapter 6 is M4g's). */
+  | 'probe';
 export type ImprovementId =
   | 'farm'
   | 'mine'
@@ -443,6 +456,8 @@ export interface EdenHex {
    * lost with its improvement unless its garrison has risen to `force` (the strength of the attack that took it).
    */
   contested?: { left: number; force: number };
+  /** Ash Restoration under way (M4f): whole minutes left before the ash is grassland again. */
+  restoring?: number;
 }
 
 export interface SettlementJob {
@@ -495,11 +510,28 @@ export interface ShuttleState {
   upgrades: ShuttleUpgradeId[];
   /** The recovered Kindling pilot at the stick (M4j, save v8); null or absent: nobody. */
   pilot?: string | null;
+  /**
+   * The second shuttle (M4f, Settler Charter): its own damage, repairs and loss. It shares the queues, the run order and
+   * the transport upgrades, and flies 90 minutes after the first. Present once the upgrade is bought.
+   */
+  second?: ShuttleHull;
+}
+
+/** What one shuttle has to itself. */
+export interface ShuttleHull {
+  flyAt: number | null;
+  readyAt: number;
+  destroyed: boolean;
 }
 
 export type RunOrder = 'standard' | 'burn' | 'chaff' | 'covering';
 export type ShuttleUpgradeId =
-  'armor_plating' | 'countermeasure_pods' | 'tail_turret' | 'escort_drone' | 'baffled_hull';
+  | 'armor_plating'
+  | 'countermeasure_pods'
+  | 'tail_turret'
+  | 'escort_drone'
+  | 'baffled_hull'
+  | 'second_shuttle';
 
 /** How a run crossed the orbit: clear (nobody came), evaded, damaged or shot down. */
 export type RunOutcome = 'clear' | 'evaded' | 'damaged' | 'shot_down';
@@ -740,6 +772,8 @@ export type IncidentSource =
   | 'lance'
   | 'spread'
   | 'surge'
+  /** The Precursor Vault woke something (M4f): a power surge in its own room. */
+  | 'reactivation'
   | 'prologue'
   | 'boarding'
   /** The prologue's trials (M4j): a drill fire that burns nothing and hurts nobody. */
@@ -866,6 +900,8 @@ export interface CraftJob {
 export interface HullRoom {
   tier: Tier;
   upgrading?: { remaining: number };
+  /** The Cryo Bay only (M4f): a standard wake under way, `count` colonists thawing. */
+  thawing?: { count: number; remaining: number; startedAt: number };
 }
 
 /** The shared armory, the crafting queues, squad presets and the fixed hull rooms' tiers (M4b, save v6). */
@@ -1068,6 +1104,10 @@ export type ColonyAction =
   | { type: 'upgradeShip'; upgrade: ShipUpgradeId }
   /** Post a recovered Kindling pilot at the shuttle's stick (M4j); `null` stands the pilot down. */
   | { type: 'assignPilot'; colonistId: string | null }
+  /** The Cryo Bay's standard wake (M4f): 25 Cryo-stock, 5 to 7 colonists by tier, thawed in an hour. */
+  | { type: 'wake' }
+  /** Ash Restoration (M4f): turn an ash hex back into grassland (300 Alloys, 24 hours). */
+  | { type: 'restore'; hex: string }
   /** Spend one banked free wake: 5 colonists thaw from the survivors the Kindlings sent home (M4j). */
   | { type: 'freeWake' }
   /** Set a Comms Array to tight-beam (no Signature) or back to broadcasting (M4d, Act II). */
@@ -1122,6 +1162,8 @@ export type ColonyEvent =
   | {
       type: 'shuttle_run';
       minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
       /** Whole units that reached the ship's stores, per resource. */
       delivered: Record<ResourceId, number>;
       /** Colonist ids landed on Eden / returned aboard. */
@@ -1207,14 +1249,27 @@ export type ColonyEvent =
   | {
       type: 'shuttle_intercepted';
       minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
       outcome: Exclude<RunOutcome, 'clear'>;
       chance: number;
       cargoLost: number;
       injured: string[];
       dead: string[];
     }
-  | { type: 'shuttle_grounded'; minute: number }
-  | { type: 'shuttle_rebuilt'; minute: number; readyAt: number }
+  | {
+      type: 'shuttle_grounded';
+      minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
+    }
+  | {
+      type: 'shuttle_rebuilt';
+      minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
+      readyAt: number;
+    }
   /** A vault incident began (M3e). */
   | {
       type: 'incident_started';
@@ -1373,7 +1428,13 @@ export type ColonyEvent =
   /** Escape pods came home: `people` joined the headcount and `named` specialists joined awake. */
   | { type: 'pods_home'; minute: number; clusterIds: string[]; people: number; named: string[] }
   /** One banked free wake was spent (M4j): `n` colonists thawed. */
-  | { type: 'free_wake'; minute: number; n: number };
+  | { type: 'free_wake'; minute: number; n: number }
+  /** A standard wake's colonists have thawed (M4f). */
+  | { type: 'wake_done'; minute: number; n: number }
+  /** An ash hex is grassland again (M4f). */
+  | { type: 'hex_restored'; minute: number; hex: string }
+  /** A captured Uplink silenced the Vigil over its region, for good (M4f). */
+  | { type: 'vigil_silenced'; minute: number; vigilId: string; region: RegionId };
 
 /** The five numbers behind a Kindling's wreck: where it fell, its fate and its state (see `src/shared/kindlings`). */
 export type KindlingPlace = 'aboard' | RegionId | 'shardspine_mountains';
@@ -1658,7 +1719,13 @@ export type ColonyErrorKey =
   | 'colony.error.hangar_full'
   | 'colony.error.support_unavailable'
   | 'colony.error.relaxed_bad'
-  | 'colony.error.hull_ring_only';
+  | 'colony.error.hull_ring_only'
+  // M4f: Eden grows.
+  | 'colony.error.cryo_no_beds'
+  | 'colony.error.cryo_busy'
+  | 'colony.error.restore_locked'
+  | 'colony.error.restore_not_ash'
+  | 'colony.error.restore_busy';
 
 export interface ColonyResult {
   ok: boolean;
