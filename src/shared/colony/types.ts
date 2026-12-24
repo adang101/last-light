@@ -1765,6 +1765,7 @@ export type ColonyErrorKey =
   | 'colony.error.soldier_not_aboard'
   | 'colony.error.soldier_range_full'
   | 'colony.error.soldier_no_range'
+  | 'colony.error.soldier_range_capped'
   | 'colony.error.mission_no_leader'
   | 'colony.error.preset_bad'
   | 'colony.error.gear_unknown'

@@ -119,6 +119,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.soldier_not_aboard': true,
   'colony.error.soldier_range_full': true,
   'colony.error.soldier_no_range': true,
+  'colony.error.soldier_range_capped': true,
   'colony.error.mission_no_leader': true,
   'colony.error.preset_bad': true,
   'colony.error.gear_unknown': true,
