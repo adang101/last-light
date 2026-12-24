@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../../src/shared/colony/actions';
 import { cloneState } from '../../src/shared/colony/state';
-import type { ColonyState } from '../../src/shared/colony/types';
+import type { ColonyAction, ColonyState } from '../../src/shared/colony/types';
 import { SHIP_TABS, kindlingRows, shipRows, shipTabList } from '../../src/game/colony/shipModel';
 import { kindlingLog } from '../../src/shared/kindlings/log';
 import { t } from '../../src/i18n';
@@ -42,7 +42,6 @@ describe('the Kindling log tab', () => {
     const s = story();
     const k = kindling(s, 3);
     k.status = 'recovered';
-    k.officers.forEach((o) => (o.home = true));
     const line = kindlingRows(s).find((r) => r.id === `kindling:${k.id}`)!;
     expect(line.detail).toContain(t('kindling.status.recovered'));
     const k2 = kindling(s, 5);
@@ -75,7 +74,11 @@ describe('the shuttle pilot and the free wake', () => {
       kind: 'dispatch',
       action: { type: 'assignPilot', colonistId: p.id },
     });
-    const r = applyAction(cloneState(s), (row.action as { action: never }).action, s.minute);
+    const r = applyAction(
+      cloneState(s),
+      (row.action as unknown as { action: ColonyAction }).action,
+      s.minute,
+    );
     expect(r.ok).toBe(true);
     const after = (r as { state: ColonyState }).state;
     expect(after.eden.shuttle.pilot).toBe(p.id);
