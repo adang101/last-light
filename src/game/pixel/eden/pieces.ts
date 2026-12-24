@@ -55,6 +55,7 @@ import {
   wallSegment,
 } from './models';
 import { fogTile, terrainTile } from './terrain';
+import { kindlingBeaconFix, kindlingWreckMarker } from '../ember/kindling';
 import {
   alertTierIcon,
   interceptCard,
@@ -138,6 +139,10 @@ export function pieceArt(key: string): PixelBuffer | null {
       return storyModel(a as StorySite);
     case 'salvage':
       return a === 'site' ? salvageSiteDecal() : salvagePickup();
+    case 'kindling':
+      return a === 'fix'
+        ? kindlingBeaconFix()
+        : kindlingWreckMarker(Number(b) || 1, Number(key.split('.')[4]) || 0);
     case 'backdrop':
       return tableBackdrop();
     default:

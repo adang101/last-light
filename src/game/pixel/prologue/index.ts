@@ -140,13 +140,19 @@ export function prologueTextures(): PrologueTexture[] {
   const add = (key: string, make: () => PixelBuffer): void => {
     out.push({ key, make });
   };
-  for (let s = 0; s < STEADFAST_STAGES; s++) add(prologueKeys.steadfast(s), () => steadfastBackdrop(s));
+  for (let s = 0; s < STEADFAST_STAGES; s++)
+    add(prologueKeys.steadfast(s), () => steadfastBackdrop(s));
   add(prologueKeys.band, stripBand);
   for (let c = 0; c < EMBER_CHARGE_STEPS; c++)
-    add(prologueKeys.ember(c), () => crop(emberSide(STRIP_EMBER_LEN, { charge: c / (EMBER_CHARGE_STEPS - 1) }).buf, 0));
-  add(prologueKeys.emberDocked, () => crop(emberSide(STRIP_EMBER_LEN, { charge: 0.3, docked: 8 }).buf, 0));
+    add(prologueKeys.ember(c), () =>
+      crop(emberSide(STRIP_EMBER_LEN, { charge: c / (EMBER_CHARGE_STEPS - 1) }).buf, 0),
+    );
+  add(prologueKeys.emberDocked, () =>
+    crop(emberSide(STRIP_EMBER_LEN, { charge: 0.3, docked: 8 }).buf, 0),
+  );
   for (const [id, states] of Object.entries(CONTACT_STATES))
-    for (const st of states) add(prologueKeys.contact(id, st), () => contactArt(id, st) as PixelBuffer);
+    for (const st of states)
+      add(prologueKeys.contact(id, st), () => contactArt(id, st) as PixelBuffer);
   for (const h of DEFENSE_HULLS)
     for (let d = 0; d < 3; d++) add(prologueKeys.defenseShip(h, d), () => defenseShip(h, d));
   for (const h of PALE_HULLS)
@@ -155,7 +161,8 @@ export function prologueTextures(): PrologueTexture[] {
     for (let f = 0; f < WING_FRAMES; f++) add(prologueKeys.wing(n, f), () => kindlingWing(n, f));
   for (let f = 0; f < FALL_FRAMES; f++) add(prologueKeys.kindlingFall(f), () => kindlingFalling(f));
   for (const k of ['drill', 'live'] as const)
-    for (let f = 0; f < VOLLEY_FRAMES; f++) add(prologueKeys.volley(k, f), () => volleyTracer(k, f));
+    for (let f = 0; f < VOLLEY_FRAMES; f++)
+      add(prologueKeys.volley(k, f), () => volleyTracer(k, f));
   for (let f = 0; f < LANCE_FRAMES; f++) {
     add(prologueKeys.lance(f), () => lanceBeam(f));
     add(prologueKeys.lanceImpact(f), () => lanceImpact(f));
@@ -171,5 +178,9 @@ export function prologueTextures(): PrologueTexture[] {
 
 /** The pixel art of one prologue key, or null for a key the contract does not have. */
 export function prologueArt(key: string): PixelBuffer | null {
-  return prologueTextures().find((t) => t.key === key)?.make() ?? null;
+  return (
+    prologueTextures()
+      .find((t) => t.key === key)
+      ?.make() ?? null
+  );
 }

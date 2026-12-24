@@ -263,7 +263,11 @@ function flankDecals(): Decal[] {
     });
   }
   // the name, small along the flank, and keel deck numbers
-  out.push({ at: [262, 30.8, 22], n: [0, 1, 0], grid: stencilGrid('EMBER IN THE DARK', tn(IVORY, 4)) });
+  out.push({
+    at: [262, 30.8, 22],
+    n: [0, 1, 0],
+    grid: stencilGrid('EMBER IN THE DARK', tn(IVORY, 4)),
+  });
   for (const [kx, lab] of [
     [160, '12'],
     [216, '14'],
@@ -274,7 +278,7 @@ function flankDecals(): Decal[] {
   out.push({
     at: [92, 12, 50],
     n: [0, 1, 0],
-    grid: { rows: ['ab' .repeat(5), 'ba'.repeat(5)], key: { a: tn(ORANGE, 3), b: tn(HULL, 0) } },
+    grid: { rows: ['ab'.repeat(5), 'ba'.repeat(5)], key: { a: tn(ORANGE, 3), b: tn(HULL, 0) } },
     minFacing: 0.05,
   });
   return out;

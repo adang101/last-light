@@ -35,7 +35,13 @@ export function runPrologueLab(out: HTMLElement, q: URLSearchParams): void {
     parent.append(r);
     return r;
   };
-  const cell = (r: HTMLElement, b: PixelBuffer, scale: number, label: string, bg = '#0a0d1a'): void => {
+  const cell = (
+    r: HTMLElement,
+    b: PixelBuffer,
+    scale: number,
+    label: string,
+    bg = '#0a0d1a',
+  ): void => {
     const box = el('div', 'display:flex;flex-direction:column;font-size:10px;color:#8a93a6');
     const c = toCanvas(b, scale);
     c.style.background = bg;
@@ -159,7 +165,8 @@ export function runPrologueLab(out: HTMLElement, q: URLSearchParams): void {
   if (want('fx')) {
     const s = section(`effects (${k + 1}x)`, 'fx');
     const r = row(s);
-    for (const [key, b] of art) if (key.startsWith('prologue.fx.')) cell(r, b, k + 1, key.replace('prologue.fx.', ''));
+    for (const [key, b] of art)
+      if (key.startsWith('prologue.fx.')) cell(r, b, k + 1, key.replace('prologue.fx.', ''));
   }
 
   if (want('icons')) {

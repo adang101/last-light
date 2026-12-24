@@ -162,7 +162,8 @@ export function steadfastBackdrop(stage = 0): PixelBuffer {
       const nz = Math.sqrt(1 - d2);
       const lam = (dx * L[0]! + dy * L[1]! + nz * L[2]!) / ln;
       // surface coordinates turn with the sphere (squeeze near the limb)
-      const u = Math.asin(Math.max(-1, Math.min(1, dx / Math.max(0.2, Math.sqrt(1 - dy * dy))))) * 70;
+      const u =
+        Math.asin(Math.max(-1, Math.min(1, dx / Math.max(0.2, Math.sqrt(1 - dy * dy))))) * 70;
       const v = Math.asin(dy) * 70;
       const land = fbm(u + 100, v + 40, 17);
       const isLand = land > 0.47;
@@ -174,7 +175,11 @@ export function steadfastBackdrop(stage = 0): PixelBuffer {
       const ash = k > 0;
       let c: number;
       if (isLand)
-        c = ash ? tn(BONE, Math.min(3, tone)) : land > 0.6 ? tn(ROCK, tone + 0.4) : tn(SOIL, tone + 0.3);
+        c = ash
+          ? tn(BONE, Math.min(3, tone))
+          : land > 0.6
+            ? tn(ROCK, tone + 0.4)
+            : tn(SOIL, tone + 0.3);
       else c = ash ? tn(ROCK, Math.max(0, tone - 1.5)) : tn(SEA, tone - 0.5);
       // the Anvil ranges: pale ground ruled into lanes
       const ax = x - anvil.x;
@@ -184,7 +189,8 @@ export function steadfastBackdrop(stage = 0): PixelBuffer {
       // the night side: foundry towns, yard lights and the arms works' glow
       if (night && isLand && !ash) {
         const town = fbm(u * 3, v * 3, 41);
-        if (town > 0.6 && hash(x, y, 43) < 0.55) c = hash(x, y, 44) < 0.2 ? tn(ORANGE, 3) : tn(LAMP, 1);
+        if (town > 0.6 && hash(x, y, 43) < 0.55)
+          c = hash(x, y, 44) < 0.2 ? tn(ORANGE, 3) : tn(LAMP, 1);
         else if (town > 0.66) c = tn(EMBER, 1);
       }
       if (!night && isLand && !ash && hash(x, y, 45) < 0.012) c = tn(LAMP, 1);

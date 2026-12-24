@@ -10,7 +10,18 @@
  * DOM-free and deterministic.
  */
 import { PixelBuffer } from '../buffer';
-import { ACCENT, EMBER, FLASH, IVORY, ORANGE, ROCK, SPACE as SPACE_RAMP, STAR, TEAL, VISOR } from '../palette';
+import {
+  ACCENT,
+  EMBER,
+  FLASH,
+  IVORY,
+  ORANGE,
+  ROCK,
+  SPACE as SPACE_RAMP,
+  STAR,
+  TEAL,
+  VISOR,
+} from '../palette';
 import { hash } from '../tiles';
 import { tn } from './kit';
 
@@ -63,7 +74,11 @@ export function lanceImpact(frame = 0): PixelBuffer {
     const a = (i / 12) * Math.PI * 2 + frame * 0.3;
     const len = r - (i % 2) * 2;
     for (let j = 1; j <= len; j++)
-      b.set(8 + Math.round(Math.cos(a) * j), 8 + Math.round(Math.sin(a) * j), j < 3 ? tn(TEAL, 4) : tn(TEAL, 2 + (j < len - 1 ? 1 : 0)));
+      b.set(
+        8 + Math.round(Math.cos(a) * j),
+        8 + Math.round(Math.sin(a) * j),
+        j < 3 ? tn(TEAL, 4) : tn(TEAL, 2 + (j < len - 1 ? 1 : 0)),
+      );
   }
   b.rect(7, 7, 2, 2, tn(IVORY, 5));
   return b;
@@ -150,7 +165,8 @@ export function hitFlash(frame = 0): PixelBuffer {
       if (frame === 0) {
         if (d < 3) b.set(x, y, tn(IVORY, 5));
         else if (d < 5) b.set(x, y, tn(FLASH, 3));
-        else if ((Math.abs(x - c) < 0.8 || Math.abs(y - c) < 0.8) && d < 10) b.set(x, y, tn(FLASH, 2));
+        else if ((Math.abs(x - c) < 0.8 || Math.abs(y - c) < 0.8) && d < 10)
+          b.set(x, y, tn(FLASH, 2));
       } else if (frame === 1) {
         if (d < 3.5) b.set(x, y, tn(FLASH, 3));
         else if (d < 6) b.set(x, y, tn(FLASH, 2));
@@ -176,7 +192,7 @@ export function stripBand(): PixelBuffer {
   const w = 160;
   const h = 56;
   const b = new PixelBuffer(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b.set(x, y, tn(SPACE_RAMP, y < 18 ? 0 : 1));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b.set(x, y, tn(SPACE_RAMP, 1));
   for (let i = 0; i < 70; i++) {
     const x = Math.floor(hash(i, 1, 81) * w);
     const y = Math.floor(hash(i, 2, 81) * (h - 6));

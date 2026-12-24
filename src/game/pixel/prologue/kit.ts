@@ -52,11 +52,16 @@ export class SideKit {
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i] as Pt;
         const d = pts[(i + 1) % pts.length] as Pt;
-        if (a[1] <= yc !== d[1] <= yc) xs.push(a[0] + ((yc - a[1]) / (d[1] - a[1])) * (d[0] - a[0]));
+        if (a[1] <= yc !== d[1] <= yc)
+          xs.push(a[0] + ((yc - a[1]) / (d[1] - a[1])) * (d[0] - a[0]));
       }
       xs.sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2)
-        for (let px = Math.ceil((xs[k] as number) - 0.5); px <= Math.floor((xs[k + 1] as number) - 0.5); px++) {
+        for (
+          let px = Math.ceil((xs[k] as number) - 0.5);
+          px <= Math.floor((xs[k + 1] as number) - 0.5);
+          px++
+        ) {
           const c = col(px, py);
           if (c !== TRANSPARENT) this.put(px, py, c, z);
         }

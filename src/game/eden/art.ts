@@ -216,6 +216,10 @@ export const AEGIS_INK = {
  */
 export const STORY_SITES = ['escape_pod', 'lander_wreck', 'sentinel_line'] as const;
 export type StorySite = (typeof STORY_SITES)[number];
+/** The Kindling wing (M4j): sixteen numbered wrecks, K-01 to K-16 (src/data/kindlings). */
+export const KINDLING_WRECKS = 16;
+/** Wreck marker pulse frames: alternate them (~500 ms) for the beacon's pulse; reduced motion keeps frame 0. */
+export const KINDLING_PULSE_FRAMES = 2;
 /** Story colour: warm white-gold, never used by the factions or the mission states. */
 export const STORY_INK = 0xffd98a;
 
@@ -382,6 +386,17 @@ export const edenKeys = {
    * when the hex has a model; do not tint.
    */
   salvagePickup: 'eden.salvage.pickup',
+  /**
+   * MODEL (M4j). Kindling `n`'s located wreck (1..KINDLING_WRECKS): an amber ground ring and broken light column, a
+   * broken-wing badge and the number on a plate. Pulse frame 0..KINDLING_PULSE_FRAMES-1 (frame 0 under reduced
+   * motion). On the marker layer like the beacons; do not tint.
+   */
+  kindlingWreck: (n: number, pulse: number) => `eden.kindling.wreck.${n}.${pulse}`,
+  /**
+   * DECAL (M4j). A heard beacon's fix: a dashed amber ring centred on the fix (where to look, not where the wreck is),
+   * with a tick at its centre. Draw it with the zone edges; do not tint.
+   */
+  kindlingFix: 'eden.kindling.fix',
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
@@ -458,6 +473,10 @@ export function edenTextures(): EdenTexture[] {
   // Precursor salvage (M4a).
   add(edenKeys.salvageSite, 'decal');
   add(edenKeys.salvagePickup, 'model');
+  // The Kindlings (M4j).
+  for (let n = 1; n <= KINDLING_WRECKS; n++)
+    for (let f = 0; f < KINDLING_PULSE_FRAMES; f++) add(edenKeys.kindlingWreck(n, f), 'model');
+  add(edenKeys.kindlingFix, 'decal');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }

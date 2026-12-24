@@ -177,8 +177,7 @@ function utscShip(o: UtscSpec): PixelBuffer {
     // the training livery: a checker band behind the prow and a drill-orange crown on the tower
     const cx = prow - 6;
     for (let x = cx; x < cx + 4; x++)
-      for (let y = yT + 1; y < yB; y++)
-        k.onPlate(x, y, (x + y) % 2 ? tn(ORANGE, 3) : tn(IVORY, 4));
+      for (let y = yT + 1; y < yB; y++) k.onPlate(x, y, (x + y) % 2 ? tn(ORANGE, 3) : tn(IVORY, 4));
     const tdx = sx + o.towerX + o.decks;
     for (let x = tdx; x < tdx + 6; x++) k.onPlate(x, topDeckY, tn(ORANGE, 4));
   }
@@ -296,15 +295,14 @@ export function defenseShip(h: DefenseHull, damage = 0): PixelBuffer {
   return utscShip({ ...DEFENSE_SPECS[h], damage, charge: damage > 1 ? 0 : 0.8 });
 }
 
-/** The defense fleet as one strip contact: a cruiser, two destroyers and corvettes in a loose line, bow right. */
+/** The defense fleet as one strip contact: a cruiser, a destroyer and two corvettes in a loose line, bow right. */
 export function defenseFleet(damage = 0): PixelBuffer {
-  const b = new PixelBuffer(170, 76);
+  const b = new PixelBuffer(140, 56);
   const put = (s: PixelBuffer, x: number, y: number): void => b.blit(s, x, y);
-  put(defenseShip('destroyer', Math.min(2, damage + 1)), 2, 0);
-  put(defenseShip('corvette', damage), 120, 6);
-  put(defenseShip('cruiser', damage), 40, 24);
-  put(defenseShip('corvette', Math.min(2, damage + 1)), 0, 58);
-  put(defenseShip('destroyer', damage), 104, 56);
+  put(defenseShip('destroyer', Math.min(2, damage + 1)), 0, 0);
+  put(defenseShip('corvette', damage), 96, 4);
+  put(defenseShip('cruiser', damage), 30, 18);
+  put(defenseShip('corvette', Math.min(2, damage + 1)), 4, 42);
   return crop(b);
 }
 
@@ -329,7 +327,13 @@ function paleSpine(len: number, arms: number, feeding: boolean, seed: number): P
       k.put(
         x,
         y + j,
-        joint && j > -th ? tn(SINEW, 2) : j < -th / 3 ? tn(BONE, 4) : j > th / 2 ? tn(BONE, 2) : tn(BONE, 3),
+        joint && j > -th
+          ? tn(SINEW, 2)
+          : j < -th / 3
+            ? tn(BONE, 4)
+            : j > th / 2
+              ? tn(BONE, 2)
+              : tn(BONE, 3),
       );
     // dorsal ribs: thin spines leaning aft
     if (x % 7 === 3 && t > 0.1 && t < 0.85) {
@@ -380,7 +384,15 @@ function paleSpine(len: number, arms: number, feeding: boolean, seed: number): P
   return crop(k.b);
 }
 
-function line(k: SideKit, x0: number, y0: number, x1: number, y1: number, c: number, c2: number): void {
+function line(
+  k: SideKit,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  c: number,
+  c2: number,
+): void {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
   for (let i = 0; i <= n; i++) {
     const x = Math.round(x0 + ((x1 - x0) * i) / n);
@@ -395,15 +407,14 @@ export const PALE_HULLS: readonly PaleHull[] = ['harvester', 'reaper'];
 
 /** A Pale ship, facing left (they come at Steadfast from the right of the strip). */
 export function paleShip(h: PaleHull, feeding = false): PixelBuffer {
-  return mirror(h === 'harvester' ? paleSpine(112, 4, feeding, 11) : paleSpine(52, 2, feeding, 23));
+  return mirror(h === 'harvester' ? paleSpine(100, 4, feeding, 11) : paleSpine(52, 2, feeding, 23));
 }
 
-/** The harvest fleet as one strip contact: a harvester over two reapers, facing left. `feeding` lights the drain. */
+/** The harvest fleet as one strip contact: a harvester with a reaper above it, facing left. `feeding` lights the drain. */
 export function harvestFleet(feeding = false): PixelBuffer {
-  const b = new PixelBuffer(150, 80);
-  b.blit(paleShip('reaper', feeding), 70, 2);
-  b.blit(paleShip('harvester', feeding), 8, 18);
-  b.blit(paleShip('reaper', feeding), 92, 52);
+  const b = new PixelBuffer(150, 64);
+  b.blit(paleShip('reaper', feeding), 74, 0);
+  b.blit(paleShip('harvester', feeding), 4, 10);
   return crop(b);
 }
 
@@ -434,7 +445,14 @@ export function vigilShip(state: VigilState = 'watching'): PixelBuffer {
       [x1 - 18, cy + 8],
       [x0 + 14, cy + 5],
     ],
-    (_x, y) => (y < cy - 4 ? tn(PEARL, 4) : y < cy + 2 ? tn(PEARL, 3) : y < cy + 5 ? tn(PEARL, 2) : tn(VIOLET, 2)),
+    (_x, y) =>
+      y < cy - 4
+        ? tn(PEARL, 4)
+        : y < cy + 2
+          ? tn(PEARL, 3)
+          : y < cy + 5
+            ? tn(PEARL, 2)
+            : tn(VIOLET, 2),
   );
   // the fins: swept aft above and below, violet
   for (const s of [-1, 1])
@@ -461,7 +479,8 @@ export function vigilShip(state: VigilState = 'watching'): PixelBuffer {
   for (let y = -18; y <= 18; y++)
     for (let x = -8; x <= 8; x++) {
       const d = Math.hypot(x / 7, y / 18);
-      if (d <= 1 && d > 0.62) k.put(lx + x, cy + y, y < -6 ? tn(PEARL, 4) : y < 8 ? tn(PEARL, 3) : tn(PEARL, 2));
+      if (d <= 1 && d > 0.62)
+        k.put(lx + x, cy + y, y < -6 ? tn(PEARL, 4) : y < 8 ? tn(PEARL, 3) : tn(PEARL, 2));
     }
   k.rim(PEARL);
   k.rim(VIOLET);
@@ -478,7 +497,12 @@ export function vigilShip(state: VigilState = 'watching'): PixelBuffer {
     for (let x = -3; x <= 3; x++) {
       const d = Math.hypot(x / 3, y / 6);
       if (d > 1) continue;
-      k.put(lx + x, cy + y, d < 0.4 ? tn(TEAL, Math.min(4, lvl + 1)) : tn(TEAL, lvl - (d > 0.75 ? 1 : 0)), Z_GLOW);
+      k.put(
+        lx + x,
+        cy + y,
+        d < 0.4 ? tn(TEAL, Math.min(4, lvl + 1)) : tn(TEAL, lvl - (d > 0.75 ? 1 : 0)),
+        Z_GLOW,
+      );
     }
   if (state !== 'watching') {
     // the charge gathers: motes drawn into the eye
@@ -532,7 +556,10 @@ const SWARM_SLOTS: readonly Pt[] = (() => {
 /** A Vigil swarm: a cloud of tiny teal-eyed drones (facing left), `strength` 0..1 of its drones, frame 0..1. */
 export function swarmCloud(strength = 1, frame = 0): PixelBuffer {
   const b = new PixelBuffer(SWARM_W, SWARM_H);
-  const n = Math.min(SWARM_SLOTS.length, Math.round(SWARM_MAX * Math.max(0, Math.min(1, strength))));
+  const n = Math.min(
+    SWARM_SLOTS.length,
+    Math.round(SWARM_MAX * Math.max(0, Math.min(1, strength))),
+  );
   for (let i = n - 1; i >= 0; i--) {
     const [sx, sy] = SWARM_SLOTS[i] as Pt;
     const jx = frame ? Math.round((hash(i, 3, 74) - 0.5) * 2.4) : 0;
@@ -545,7 +572,8 @@ export function swarmCloud(strength = 1, frame = 0): PixelBuffer {
     x < 0 || y < 0 || x >= b.w || y >= b.h ? 0 : (snap[y * b.w + x] as number);
   for (let y = 0; y < b.h; y++)
     for (let x = 0; x < b.w; x++)
-      if (!at(x, y) && (at(x + 1, y) || at(x - 1, y) || at(x, y + 1) || at(x, y - 1))) b.set(x, y, OUTLINE);
+      if (!at(x, y) && (at(x + 1, y) || at(x - 1, y) || at(x, y + 1) || at(x, y - 1)))
+        b.set(x, y, OUTLINE);
   return b;
 }
 
@@ -554,7 +582,10 @@ export function swarmCloud(strength = 1, frame = 0): PixelBuffer {
 const WING_SLOTS: readonly Pt[] = Array.from({ length: 16 }, (_, i) => {
   const row = i % 4;
   const col = Math.floor(i / 4);
-  return [84 - col * 22 - (row % 2) * 9 + Math.round(hash(i, 1, 91) * 4), 2 + row * 10 + Math.round(hash(i, 2, 91) * 3)] as const;
+  return [
+    84 - col * 22 - (row % 2) * 9 + Math.round(hash(i, 1, 91) * 4),
+    2 + row * 10 + Math.round(hash(i, 2, 91) * 3),
+  ] as const;
 });
 
 /** The Kindling wing in flight (bow right), `count` 0..16 of its craft still flying, engine flicker `frame` 0..1. */

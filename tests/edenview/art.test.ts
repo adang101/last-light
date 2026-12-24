@@ -74,6 +74,9 @@ function contractKeys(): string[] {
   keys.push(edenKeys.storyBeacon);
   // M4a: Precursor salvage on Dig Sites and vault hexes.
   keys.push(edenKeys.salvageSite, edenKeys.salvagePickup);
+  // M4j: the Kindlings' wreck markers (sixteen numbers, two pulse frames) and the beacon fix.
+  for (let n = 1; n <= 16; n++) for (let f = 0; f < 2; f++) keys.push(edenKeys.kindlingWreck(n, f));
+  keys.push(edenKeys.kindlingFix);
   return keys;
 }
 

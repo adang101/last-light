@@ -23,6 +23,8 @@ import {
   POD_MARKS,
   SETTLEMENT_TIERS,
   STORY_SITES,
+  KINDLING_PULSE_FRAMES,
+  KINDLING_WRECKS,
   TERRAIN_VARIANTS,
   edenKeys,
   type EdenFrameName,
@@ -77,6 +79,7 @@ import { bakeStorySite } from './story';
 import { paintStoryBeacon } from '../../eden/storyDecals';
 import { paintCoveringFire } from '../../eden/placeholderArt';
 import { paintSalvagePickup, paintSalvageSite } from '../../eden/salvageDecals';
+import { paintKindlingFix, paintKindlingWreck } from '../../eden/kindlingDecals';
 
 /** Bump when the Eden art changes (independent of the shared ART_VERSION and the colony's). */
 export const EDEN_ART_VERSION = 6;
@@ -257,6 +260,15 @@ export function edenJobs(): EdenJob[] {
     flat(edenKeys.salvageSite, 'salvage:site', 'decal', paintSalvageSite),
     flat(edenKeys.salvagePickup, 'salvage:pickup', 'model', paintSalvagePickup),
   );
+  // The Kindlings (M4j): the pixel marker and fix, scaled.
+  for (let n = 1; n <= KINDLING_WRECKS; n++)
+    for (let f = 0; f < KINDLING_PULSE_FRAMES; f++)
+      jobs.push(
+        flat(edenKeys.kindlingWreck(n, f), `kindling:${n}:${f}`, 'model', (g, s) =>
+          paintKindlingWreck(g, s, n, f),
+        ),
+      );
+  jobs.push(flat(edenKeys.kindlingFix, 'kindling:fix', 'decal', paintKindlingFix));
   jobs.push(
     flat(edenKeys.backdrop, 'backdrop', 'backdrop', (g, s) =>
       paintBackdrop(g, s, FRAMES.backdrop.w, FRAMES.backdrop.h),
