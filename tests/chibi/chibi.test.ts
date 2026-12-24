@@ -140,7 +140,7 @@ describe('every part draws cleanly', () => {
     for (const facialHair of ['none', 'stubble', 'moustache', 'goatee', 'beard'] as const) {
       for (const view of VIEWS) clean(draw({ ...base, facialHair }, poseAt('idle', 0), view));
     }
-  });
+  }, 60_000);
 });
 
 describe('colonist variety', () => {

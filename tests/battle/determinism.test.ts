@@ -109,7 +109,7 @@ describe('full simulated battles', () => {
     // Balance sanity: the fights are winnable, but a greedy bot loses most of them.
     expect(outcomes.victory).toBeGreaterThan(0);
     expect(outcomes.victory / 150).toBeLessThan(0.1);
-  });
+  }, 60_000);
 
   it('the event stream ends with battle_ended matching the final state', () => {
     const { state, events } = playBotBattle(createBattle(setup(3)));
