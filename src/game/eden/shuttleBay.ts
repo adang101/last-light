@@ -3,6 +3,7 @@
  * be bought has a Buy button (the rules' own `canPerform` says whether the Alloys are there); one that waits for
  * research or Precursor salvage is dimmed with the padlock on it and says what it waits for.
  */
+import { rebuildWouldStrand } from '../../shared/eden/income';
 import {
   REBUILD_ALLOYS,
   REBUILD_MINUTES,
@@ -39,6 +40,12 @@ export function upgradeLock(
     ? t('ui.eden.bay.locked_node', { node: t(getNode(node)?.nameKey ?? node) })
     : t('ui.eden.bay.locked_research');
 }
+
+/** Why the salvage rebuild is there: the purse is short, or (in the story) paying in full would strand the ship. */
+const salvageKey = (state: ColonyState): string =>
+  state.resources.alloys >= REBUILD_ALLOYS && rebuildWouldStrand(state)
+    ? 'ui.eden.bay.salvage_strand'
+    : 'ui.eden.bay.salvage';
 
 /** A rebuild the player cannot pay says how far short they are ("Need 300 Alloys; you have 120."), not a generic refusal. */
 function rebuildShortfall(state: ColonyState): { reasonKey?: string; reasonVars?: MessageVars } {
@@ -96,7 +103,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
     });
     rows.push({
       kind: 'dim',
-      text: t('ui.eden.bay.salvage', {
+      text: t(salvageKey(state), {
         full: REBUILD_ALLOYS,
         alloys: SALVAGE_REBUILD_ALLOYS,
         span: spanText(SALVAGE_REBUILD_MINUTES),
@@ -117,7 +124,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
     });
     const salvage = { type: 'rebuildShuttle' as const, salvage: true };
     const have = Math.floor(state.resources.alloys);
-    const offered = have < REBUILD_ALLOYS;
+    const offered = have < REBUILD_ALLOYS || rebuildWouldStrand(state);
     actions.push({
       id: 'salvage_rebuild',
       labelKey: 'ui.eden.bay.salvage_button',

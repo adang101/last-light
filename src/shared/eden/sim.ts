@@ -30,6 +30,7 @@ import {
   settlementPops,
   settlementYield,
 } from './rules';
+import { rebuildWouldStrand } from './income';
 import type { HexIndex, Yield } from './rules';
 import { hexKey } from './hex';
 import { linkedGroups } from './roads';
@@ -336,8 +337,10 @@ export function rebuildShuttle(
   const hull = hullOf(s, which);
   if (!hull?.destroyed) return 'not_grounded';
   const cost = salvage ? SALVAGE_REBUILD_ALLOYS : REBUILD_ALLOYS;
-  // The salvage rebuild is for a ship that cannot pay the full price.
-  if (salvage && s.resources.alloys >= REBUILD_ALLOYS) return 'not_salvage';
+  // The salvage rebuild is for a ship that cannot pay the full price, or that paying it would strand.
+  if (salvage && s.resources.alloys >= REBUILD_ALLOYS && !rebuildWouldStrand(s)) {
+    return 'not_salvage';
+  }
   if (s.resources.alloys < cost) return 'poor';
   s.resources.alloys -= cost;
   hull.destroyed = false;
