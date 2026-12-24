@@ -112,16 +112,13 @@ describe('the Sabotage and Rescue map types', () => {
     const { map } = gen('canyon', 5, 'sabotage');
     const core = map.pois.find((p) => p.tag === 'pylon')!;
     const zone = map.pois.find((p) => p.tag === 'extraction')!;
-    expect(map.mission.objective).toEqual(
-      {
-        kind: 'interact',
-        poiId: core.id,
-        thenExtract: true,
-        extractionPoiId: zone.id,
-        wakesPods: true,
-      },
-      60_000,
-    );
+    expect(map.mission.objective).toEqual({
+      kind: 'interact',
+      poiId: core.id,
+      thenExtract: true,
+      extractionPoiId: zone.id,
+      wakesPods: true,
+    });
     expect(map.mission.objectiveKey).toBe('mission.sabotage.objective');
   }, 60_000);
 
