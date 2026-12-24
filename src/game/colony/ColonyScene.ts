@@ -11,7 +11,7 @@ import { StoryUi } from '../story/StoryUi';
 import { ConvoyStrip } from '../story/ConvoyStrip';
 import { convoyStrip } from '../story/actTwoModel';
 import type { StoryHost } from '../story/StoryUi';
-import { storyArt } from '../story/artSource';
+import { loadStoryArt } from '../story/artSource';
 import { researchArt } from '../research/artSource';
 import { soldierArt } from '../soldiers/artSource';
 import { SoldierPickers } from '../soldiers/SoldierPickers';
@@ -634,7 +634,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this,
         this.state.colonists.map((c) => this.crewLook(c)),
       );
-    await storyArt.load(this, DPR);
+    await loadStoryArt(this, DPR);
     await researchArt.load(this, DPR);
     await soldierArt.load(this, DPR);
     // P3: the stock, tray and incident icons are pixel art, whichever source made the rooms
@@ -2549,12 +2549,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       busy: () => scene.starting || !scene.ready,
       sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen,
-      openEnding: () => {
+      openEnding: (act) => {
         const view = campaignView(scene.state);
         const data = {
           from: 'Colony',
           slot: scene.slot,
-          act: view.actTwoComplete ? 2 : 1,
+          act: act ?? (view.actTwoComplete ? 2 : 1),
           canBegin: view.canBeginActTwo,
         };
         void scene.flush().finally(() => scene.scene.start('Ending', data));

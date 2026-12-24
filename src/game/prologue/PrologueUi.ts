@@ -5,6 +5,7 @@
  * the commands it names (`engage`, `playLiveFire`, `beginPrologue`) through the host. The strip and the guide reserve
  * room under the top bar (`reserve()`): the scene lays the cutaway out in what is left.
  */
+import { ensureStoryArt, releaseStoryArt } from '../story/artSource';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
@@ -328,7 +329,12 @@ export class PrologueUi {
     const key =
       card.art.kind === 'steadfast' ? prologueKeys.steadfast(card.art.stage) : card.art.key;
     let y = 0;
+    if (this.cardArt !== key) this.dropCardArt();
     if (card.art.kind === 'steadfast') ensurePrologueTexture(scene, key);
+    else {
+      ensureStoryArt(scene, key, DPR);
+      this.cardArt = key;
+    }
     if (scene.textures.exists(key)) {
       const src = scene.textures.get(key).getSourceImage();
       const sw = src.width;
@@ -396,6 +402,14 @@ export class PrologueUi {
     });
   }
 
+  /** The story card illustration that is in memory. */
+  private cardArt: string | null = null;
+
+  private dropCardArt(): void {
+    if (this.cardArt) releaseStoryArt(this.scene, this.cardArt);
+    this.cardArt = null;
+  }
+
   private clearCardObjs(): void {
     for (const k of [...this.points.keys()]) if (k.startsWith('card:')) this.points.delete(k);
     for (const o of this.cardObjs) o.destroy();
@@ -412,6 +426,7 @@ export class PrologueUi {
       this.dismissed.add(card.id);
     }
     this.clearCardObjs();
+    this.dropCardArt();
     this.card = null;
     this.cardSig = '';
     this.sig = '';
@@ -985,6 +1000,7 @@ export class PrologueUi {
   destroy(): void {
     this.clearBand();
     this.clearCardObjs();
+    this.dropCardArt();
     for (const o of this.fxObjs) o.destroy();
     this.fxObjs = [];
     this.marks.destroy();

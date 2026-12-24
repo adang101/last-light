@@ -23,7 +23,7 @@ import {
   pixelCardScale,
   portraitKey,
 } from './art';
-import { ensureStoryArt } from './artSource';
+import { ensureStoryArt, releaseStoryArt } from './artSource';
 import {
   ENDING_ACT_TWO_ID,
   actTwoEndingDue,
@@ -63,7 +63,8 @@ export interface StoryHost {
   busy(): boolean;
   /** Any other sheet, list or mode is open: the chips would sit on top of it. */
   sheetOpen(): boolean;
-  openEnding(): void;
+  /** Show an act's ending; absent: the latest finished one. */
+  openEnding(act?: 1 | 2): void;
   /** The after-action sheet on screen: its mission, `''` for another sheet of that panel, null when closed. */
   resultOpen(): string | null;
   /** Open a resolved mission's after-action sheet. */
@@ -120,6 +121,10 @@ export class StoryUi {
       })
         .setDepth(HUD_DEPTH + 5)
         .setVisible(false);
+    scene.events.once('shutdown', () => {
+      this.clearCard();
+      this.dropCardArt();
+    });
     this.wren = chip(() => this.toggle({ kind: 'wren' }));
     this.event = chip(() => this.toggle({ kind: 'event' }));
   }
@@ -281,7 +286,7 @@ export class StoryUi {
         return;
       case 'ending':
         this.close();
-        this.host.openEnding();
+        this.host.openEnding(arg === '1' ? 1 : arg === '2' ? 2 : undefined);
         return;
       case 'go':
         this.go(arg ?? '');
@@ -547,6 +552,7 @@ export class StoryUi {
     this.memory.mark(this.card.id);
     this.card = null;
     this.clearCard();
+    this.dropCardArt();
     this.chipSig = '';
     this.host.changed();
     const s = this.host.state;
@@ -562,6 +568,14 @@ export class StoryUi {
   private clearCard(): void {
     for (const o of this.cardObjs) o.destroy();
     this.cardObjs = [];
+  }
+
+  /** The card illustration that is in memory. */
+  private cardArt: string | null = null;
+
+  private dropCardArt(): void {
+    if (this.cardArt) releaseStoryArt(this.scene, this.cardArt);
+    this.cardArt = null;
   }
 
   private drawCard(card: CardModel, artShare = 0.58): void {
@@ -603,7 +617,10 @@ export class StoryUi {
     const col = Math.min(w - 24, 420);
     const left = (w - col) / 2;
     let y: number;
+    // another card's picture goes as this one comes (a redraw of the same card keeps it)
+    if (this.cardArt !== card.art) this.dropCardArt();
     ensureStoryArt(scene, card.art, DPR);
+    this.cardArt = card.art;
     if (card.kind === 'chapter') {
       const maxH = h * artShare;
       const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);

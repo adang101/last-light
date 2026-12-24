@@ -1788,6 +1788,8 @@
   "ui.story.open_wake": "The wake",
   "ui.story.open_hold": "Hold the Landfall",
   "ui.story.replay_ending": "Replay the ending",
+  "ui.story.replay_ending_one": "Replay Act I's ending",
+  "ui.story.replay_ending_two": "Replay Act II's ending",
   "ui.story.choice": "{text}",
   "ui.story.choice_safe": "{text} (safe)",
   "ui.story.ok": "OK",

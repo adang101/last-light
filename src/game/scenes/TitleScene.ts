@@ -12,7 +12,7 @@ import { isBattleArtReady, prepareBattleArt } from '../battle/battleArt';
 import { DEMO_SLOT, seedMissionDemo } from '../battle/missionDemo';
 import { getReduceMotion, setReduceMotion } from '../settings';
 import { Button } from '../ui/Button';
-import { endingSeen } from '../story/storyMemory';
+import { beginActTwoStart, latestEnding } from '../story/storyMemory';
 import { BACKEND_KEY } from './BootScene';
 import { getArt } from '../art/provider';
 import { renderTitleArt } from '../art/titleArt';
@@ -128,21 +128,27 @@ export class TitleScene extends Phaser.Scene {
       fontSize: 16,
       minWidth: 200,
       minHeight: 44,
-      onClick: () =>
+      onClick: () => {
+        const act = latestEnding() ?? 1;
         this.scene.start('Ending', {
           from: 'Title',
           slot: getLastSlot() ?? 0,
-          canBegin: cachedCanBeginActTwo(getLastSlot() ?? 0),
-        }),
+          act,
+          canBegin: act === 1 && cachedCanBeginActTwo(getLastSlot() ?? 0),
+        });
+      },
     });
-    this.endingButton.setVisible(endingSeen());
+    this.endingButton.setVisible(latestEnding() !== null);
     this.actTwoButton = new Button(this, 0, 0, {
       labelKey: 'ui.act2.title.begin',
       fontSize: 18,
       minWidth: 200,
       minHeight: 48,
       primary: true,
-      onClick: () => this.scene.start('Colony', { slot: getLastSlot() ?? 0, beginActTwo: true }),
+      onClick: () => {
+        const to = beginActTwoStart(getLastSlot() ?? 0);
+        this.scene.start(to.scene, to.data);
+      },
     });
     this.actTwoButton.setVisible(cachedCanBeginActTwo(getLastSlot() ?? 0));
     // one story door at a time (a short screen has room for no more): the replay stays in Wren's panel

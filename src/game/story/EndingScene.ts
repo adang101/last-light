@@ -10,7 +10,7 @@ import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import { PULSE_RING, storyKeys } from './art';
 import { ENDING } from './art';
 import { actTwoEndingLayout, endingLayout } from './endingLayout';
-import { ensureStoryArt, storyArt } from './artSource';
+import { ensureStoryArt, loadStoryArt, releaseStoryArt } from './artSource';
 import { getReduceMotion } from '../settings';
 
 const RING_EVERY_MS = 1400;
@@ -60,8 +60,11 @@ export class EndingScene extends Phaser.Scene {
       this.build();
     };
     this.scale.on('resize', onResize);
-    this.events.once('shutdown', () => this.scale.off('resize', onResize));
-    void storyArt.load(this, DPR).then(() => {
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', onResize);
+      this.dropArt();
+    });
+    void loadStoryArt(this, DPR).then(() => {
       if (this.sys.isActive()) this.build();
     });
   }
@@ -70,7 +73,21 @@ export class EndingScene extends Phaser.Scene {
     this.page = 1;
     this.tweens.killAll();
     this.children.removeAll(true);
+    this.dropArt(); // the page turned: nothing draws the last one
     this.build();
+  }
+
+  /** The full screen being shown, made for this visit. */
+  private art: string | null = null;
+
+  private useArt(key: string): void {
+    ensureStoryArt(this, key, DPR);
+    this.art = key;
+  }
+
+  private dropArt(): void {
+    if (this.art) releaseStoryArt(this, this.art);
+    this.art = null;
   }
 
   /** Act II's two pages: the sweep over Harrow, then the Long Dark. */
@@ -78,7 +95,7 @@ export class EndingScene extends Phaser.Scene {
     const { w, h } = viewSize(this);
     const id = this.page === 0 ? 'cliffhanger' : 'tbc';
     const key = storyKeys.actTwoEnding(id);
-    ensureStoryArt(this, key, DPR);
+    this.useArt(key);
     const L = actTwoEndingLayout(w, h, DPR);
     this.add
       .image(L.x, L.y, key)
@@ -145,6 +162,7 @@ export class EndingScene extends Phaser.Scene {
     }
     const { w, h } = viewSize(this);
     const L = endingLayout(w, h);
+    this.useArt(storyKeys.ending);
     this.add
       .image(L.x, L.y, storyKeys.ending)
       .setOrigin(0, 0)

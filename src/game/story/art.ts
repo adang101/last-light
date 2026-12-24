@@ -185,6 +185,13 @@ export function actTwoStoryTextures(): StoryTexture[] {
   ];
 }
 
+/**
+ * A card or a full screen: megabytes each at a phone's pixel ratio, so made when it is shown and released when it is
+ * put away (`releaseStoryArt` in ./artSource).
+ */
+export const isLargeStoryArt = (key: string): boolean =>
+  key.startsWith('story.chapter.') || key === storyKeys.ending || isPixelCard(key);
+
 /** Is this card pixel art (shown at whole device px per art px)? */
 export const isPixelCard = (key: string): boolean =>
   key.startsWith('story.act2.card.') || key.startsWith('story.act2.ending.');

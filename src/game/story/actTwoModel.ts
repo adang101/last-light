@@ -3,6 +3,7 @@
  * and why something is waiting), the probe wreck's choice and the Long Convoy's sheet and strip. Everything is read
  * from the state; nothing here changes it.
  */
+import { ENDING_ACT_TWO_ID } from './storyMemory';
 import { getSite } from '../../data/campaign/chapters';
 import { isSuccess } from '../../shared/missions/autoresolve';
 import { isWounded } from '../../shared/missions/squad';
@@ -43,7 +44,7 @@ const art = (who: StoryCast, expr: 'neutral' | 'stern' | 'warm' | 'grave' = 'neu
 
 // --- cards -------------------------------------------------------------------------------------------------------
 
-export const ENDING_ACT_TWO_ID = 'act2:ending';
+export { ENDING_ACT_TWO_ID };
 
 /** Act II is over and its ending has not been seen. */
 export const actTwoEndingDue = (state: ColonyState, seen: (id: string) => boolean): boolean =>
@@ -442,12 +443,20 @@ export function actTwoWren(
     }
   } else if (view.actTwoComplete) {
     rows.push({ kind: 'text', text: t('campaign.act2.ending.tbc.text') });
-    actions.push({
-      id: 'ending',
-      labelKey: 'ui.story.replay_ending',
-      enabled: true,
-      command: { kind: 'step', id: 'ending' },
-    });
+    actions.push(
+      {
+        id: 'ending',
+        labelKey: 'ui.story.replay_ending_two',
+        enabled: true,
+        command: { kind: 'step', id: 'ending', arg: '2' },
+      },
+      {
+        id: 'ending_one',
+        labelKey: 'ui.story.replay_ending_one',
+        enabled: true,
+        command: { kind: 'step', id: 'ending', arg: '1' },
+      },
+    );
   }
   rows.push({ kind: 'head', text: t('ui.act2.trust.head') });
   rows.push({ kind: 'dim', text: trustLine(state) });

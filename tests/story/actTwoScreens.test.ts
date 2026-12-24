@@ -143,7 +143,9 @@ describe("Wren's panel in Act II", () => {
     );
     const done = at('done');
     expect(wrenChip(done, done.minute)?.text).toBe(t('ui.act2.chip.done'));
-    expect(wrenSheet(done, done.minute).actions.map((a) => a.id)).toContain('ending');
+    const replays = wrenSheet(done, done.minute).actions.map((a) => a.id);
+    expect(replays).toContain('ending');
+    expect(replays).toContain('ending_one');
   }, 60_000);
 
   it('says why the wreck race and the first drop are waiting', () => {
