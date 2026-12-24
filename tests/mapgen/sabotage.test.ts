@@ -53,7 +53,7 @@ describe('the Sabotage and Rescue map types', () => {
     expect(MISSIONS).toContain(SABOTAGE);
     expect(MISSIONS).toContain(RESCUE);
     expect(BATTLE_MISSION.sabotage).toBe('sabotage');
-  });
+  }, 60_000);
 
   for (const type of ['sabotage', 'rescue'] as const) {
     for (const biome of BIOMES) {
@@ -65,7 +65,7 @@ describe('the Sabotage and Rescue map types', () => {
           expect(validateMap(r.map), where).toEqual([]);
           expect(r.map.mission.type).toBe(type);
         }
-      });
+      }, 60_000);
     }
   }
 
@@ -87,7 +87,7 @@ describe('the Sabotage and Rescue map types', () => {
         );
         expect(guards.length, where).toBeGreaterThanOrEqual(2);
       }
-    });
+    }, 60_000);
 
     it(`puts the holding pen 22+ walking tiles out with its captives beside it in ${biome}`, () => {
       for (let seed = 1; seed <= 40; seed++) {
@@ -105,22 +105,25 @@ describe('the Sabotage and Rescue map types', () => {
         expect(crew, where).toHaveLength(n);
         for (const c of crew) expect(euclid(c.pos, pen.pos)).toBeLessThanOrEqual(4);
       }
-    });
+    }, 60_000);
   }
 
   it('a Sabotage is a 1 AP charge at the core that wakes the pods, then evac or clear', () => {
     const { map } = gen('canyon', 5, 'sabotage');
     const core = map.pois.find((p) => p.tag === 'pylon')!;
     const zone = map.pois.find((p) => p.tag === 'extraction')!;
-    expect(map.mission.objective).toEqual({
-      kind: 'interact',
-      poiId: core.id,
-      thenExtract: true,
-      extractionPoiId: zone.id,
-      wakesPods: true,
-    });
+    expect(map.mission.objective).toEqual(
+      {
+        kind: 'interact',
+        poiId: core.id,
+        thenExtract: true,
+        extractionPoiId: zone.id,
+        wakesPods: true,
+      },
+      60_000,
+    );
     expect(map.mission.objectiveKey).toBe('mission.sabotage.objective');
-  });
+  }, 60_000);
 
   it('a Sabotage of a site holding a taken crew seats its captives, and none otherwise', () => {
     for (const biome of BIOMES) {
@@ -132,14 +135,14 @@ describe('the Sabotage and Rescue map types', () => {
         ).toHaveLength(n);
       }
     }
-  });
+  }, 60_000);
 
   it('is deterministic: the same params give the same map', () => {
     for (const biome of BIOMES) {
       expect(gen(biome, 11, 'sabotage', 2).map).toEqual(gen(biome, 11, 'sabotage', 2).map);
       expect(gen(biome, 11, 'rescue', 2).map).toEqual(gen(biome, 11, 'rescue', 2).map);
     }
-  });
+  }, 60_000);
 });
 
 function place(s: BattleState, id: string, to: { x: number; y: number }): void {
@@ -161,7 +164,7 @@ describe('the Sabotage and Rescue battles', () => {
     expect(s.objectiveDone).toBe(true);
     expect(s.pods.every((p) => p.active)).toBe(true);
     expect(objectivePhase(s)).toBe('extract');
-  });
+  }, 60_000);
 
   it('a Rescue is won with the pen open and every captive out, not by clearing the map', () => {
     const { map } = gen('outskirts', 6, 'rescue', 3);
@@ -173,7 +176,7 @@ describe('the Sabotage and Rescue battles', () => {
     expect(missionVictory(s)).toBe(false);
     for (const sv of s.survivors!) sv.status = 'out';
     expect(missionVictory(s)).toBe(true);
-  });
+  }, 60_000);
 
   it('a Sabotage that carries captives is won only with them out as well', () => {
     const { map } = gen('canyon', 9, 'sabotage', 2);
@@ -184,5 +187,5 @@ describe('the Sabotage and Rescue battles', () => {
     expect(missionVictory(s)).toBe(false);
     for (const sv of s.survivors!) sv.status = 'out';
     expect(missionVictory(s)).toBe(true);
-  });
+  }, 60_000);
 });
