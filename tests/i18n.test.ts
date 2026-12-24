@@ -288,6 +288,8 @@ describe('i18n', () => {
       option: 'an orbital strike',
       held: 2,
       spike: 4,
+      ammo: 1,
+      tag: 1,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

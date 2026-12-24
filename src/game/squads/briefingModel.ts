@@ -60,8 +60,11 @@ import {
   briefingGroundRows,
   dropRows,
   previewModifiers,
+  supportChoices,
   unitName,
 } from '../ground/groundModel';
+import type { SupportChoices } from '../ground/groundModel';
+import { groundWarOn } from '../../shared/ground/effects';
 import { colonistName, isAboard } from '../../shared/colony/colonists';
 import { parseHexKey } from '../../shared/eden/hex';
 import { edenIndex, hexAt } from '../../shared/eden/rules';
@@ -103,6 +106,10 @@ export interface Draft {
   supportId?: string | null;
   /** A Cinder drop (M4e): the squad is Cinders only and goes down in pods, 15 minutes, with no evac zone. */
   drop?: boolean;
+  /** Support planned with the launch (M4e, Auto only). */
+  orbital?: boolean;
+  medevac?: boolean;
+  reinforce?: boolean;
 }
 
 export interface SquadCandidate {
@@ -411,6 +418,23 @@ export function spikeRows(
   return rows;
 }
 
+/** The briefing's support toggles: each says whether it is ticked, and why it cannot be. */
+function supportToggles(c: SupportChoices): SheetAction[] {
+  const mark = (on: boolean) => t(on ? 'ui.ground.plan.on' : 'ui.ground.plan.off');
+  return (['orbital', 'reinforce', 'medevac'] as const).map((id): SheetAction => {
+    const choice = c[id];
+    return {
+      id: `plan_${id}`,
+      labelKey: `ui.ground.action.plan_${id}`,
+      vars: { state: mark(choice.on) },
+      enabled: choice.reasonKey === null,
+      ...(choice.reasonKey ? { reasonKey: choice.reasonKey } : {}),
+      primary: false,
+      command: { kind: 'ui', id: `brief_plan_${id}` },
+    };
+  });
+}
+
 /** A story mission's own words: the site's name and what the crew is told about it (Wren's brief). */
 export function storyBriefRows(state: ColonyState, hex: string): Row[] {
   const site = openSiteAt(state, hex);
@@ -444,6 +468,18 @@ export function briefingModel(
     : Math.max(0, dep.departAt - minute) + dep.descent + ground;
   const backMinutes = draft.drop ? DESCENT_MINUTES : dep.descent + ground;
   const arrival = minute + outMinutes;
+  // the support ticked on the briefing: it counts towards the odds and is called as the squad leaves
+  const choices =
+    groundWarOn(state) && draft.mode === 'auto'
+      ? supportChoices(state, draft, hex, modifiers, minute)
+      : null;
+  const planned = choices
+    ? {
+        ...(choices.orbital.on ? { orbital: true } : {}),
+        ...(choices.reinforce.on ? { reinforce: choices.reinforce.crew } : {}),
+        ...(choices.medevac.on ? { medevac: true } : {}),
+      }
+    : {};
   // The roll sees the hex as it is when the squad arrives, not as it is now.
   const intelNow = intelOf(state, hex, minute);
   const intel = intelOf(state, hex, arrival);
@@ -466,6 +502,7 @@ export function briefingModel(
             supportId: draft.supportId ?? null,
             doctrine: rollDoctrine,
             ...(modifiers.length > 0 ? { modifiers } : {}),
+            ...(Object.keys(planned).length > 0 ? { support: planned } : {}),
           },
           minute,
           { intelAt: arrival, rollAt },
@@ -713,6 +750,7 @@ export function briefingModel(
           }),
         ]
       : []),
+    ...(choices ? supportToggles(choices).map(act) : []),
     act({
       id: 'back',
       labelKey: 'ui.squads.action.back',

@@ -76,7 +76,16 @@ import {
 } from '../squads/briefingModel';
 import type { Draft } from '../squads/briefingModel';
 import { DEFENSE_DROP_MAX } from '../../data/ground/balance';
-import { defenseCrew, dropDefenseSheet, nextUnit } from '../ground/groundModel';
+import {
+  defenseCrew,
+  dropDefenseSheet,
+  nextUnit,
+  previewModifiers,
+  supportCalls,
+  supportChoices,
+} from '../ground/groundModel';
+import type { SupportChoices } from '../ground/groundModel';
+import { groundWarOn } from '../../shared/ground/effects';
 import {
   markerAt,
   missionMarkers,
@@ -906,7 +915,14 @@ export class EdenView {
     const c = a.command;
     switch (c.kind) {
       case 'dispatch': {
+        // the support ticked on a briefing is worked out before the launch (the squad is still aboard)
+        const planned = c.action.type === 'launchMission' ? this.plannedSupport(c.action.hex) : null;
+        const before = new Set(this.host.state.missions.map((x) => x.id));
         const err = this.host.dispatch(c.action);
+        const sent = this.host.state.missions.find((x) => !before.has(x.id));
+        if (!err && planned && sent) {
+          for (const call of supportCalls(planned, sent.id)) this.host.dispatch(call);
+        }
         if (!err && c.action.type === 'found') this.select(this.selected);
         if (!err && c.action.type === 'launchMission') this.launched(c.action.hex);
         if (!err && c.action.type === 'dropToDefend') {
@@ -961,6 +977,17 @@ export class EdenView {
     else this.select(hex);
   }
 
+  /** The support the open briefing has ticked for this hex, or null (Act I, hand play, no briefing). */
+  private plannedSupport(hex: string): SupportChoices | null {
+    const m = this.mode;
+    const state = this.host.state;
+    if (m.kind !== 'briefing' || m.hex !== hex || m.draft.mode !== 'auto') return null;
+    if (!groundWarOn(state)) return null;
+    const minute = checkMinute(state, this.host.nowMinute());
+    const mods = previewModifiers(state, m.missionKind, hex);
+    return supportChoices(state, m.draft, hex, mods, minute);
+  }
+
   /** The briefing's own buttons: the squad picker, the doctrine and the mode, and the way back to the hex. */
   private runUi(id: string, arg?: string): void {
     const m = this.mode;
@@ -997,6 +1024,10 @@ export class EdenView {
           doctrine: nextDoctrine(m.draft.doctrine, this.host.state, m.missionKind, m.draft.mode),
         },
       };
+      this.afterModeChange();
+    } else if (id.startsWith('brief_plan_')) {
+      const key = id.slice('brief_plan_'.length) as 'orbital' | 'reinforce' | 'medevac';
+      this.mode = { ...m, draft: { ...m.draft, [key]: !m.draft[key] } };
       this.afterModeChange();
     } else if (id === 'brief_support') {
       this.mode = {

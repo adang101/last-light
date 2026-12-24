@@ -166,3 +166,11 @@ export function mapSurvivors(k: Pick<Kindling, 'survivors' | 'fate'> | undefined
   if (!k || k.fate !== 'survived' || k.survivors <= 0) return 0;
   return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(k.survivors / CREW_PER_MAP_SURVIVOR)));
 }
+
+/** How many captives stand on the map of the site holding taken crews (0 when it holds none, M4e). */
+export function takenSurvivorsAt(wing: readonly Kindling[], hex: string): number {
+  const held = wing.filter((k) => k.status === 'taken' && k.site === hex);
+  if (held.length === 0) return 0;
+  const crew = held.reduce((n, k) => n + k.survivors, 0);
+  return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(crew / CREW_PER_MAP_SURVIVOR)));
+}

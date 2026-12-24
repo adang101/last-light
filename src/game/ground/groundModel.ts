@@ -17,7 +17,7 @@ import {
 import { SPIKES } from '../../data/signal/balance';
 import { gearKey } from '../../data/gear/items';
 import { t } from '../../i18n';
-import type { Colonist, ColonyState, Mission, MissionKind, Room } from '../../shared/colony';
+import type { ColonyAction, Colonist, ColonyState, Mission, MissionKind, Room } from '../../shared/colony';
 import { canPerform, isAboard } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import { factorsOf, groundWarOn, rollModifiers } from '../../shared/ground/effects';
@@ -218,6 +218,72 @@ export function briefingGroundRows(
   return rows;
 }
 
+/** What the briefing has ticked: support called the moment the squad is sent (Auto only). */
+export interface SupportPlan {
+  orbital?: boolean;
+  medevac?: boolean;
+  reinforce?: boolean;
+}
+
+export interface SupportChoice {
+  /** Ticked, and the rules would take it. */
+  on: boolean;
+  /** Why it cannot be ticked now, or null. */
+  reasonKey: string | null;
+}
+
+export interface SupportChoices {
+  orbital: SupportChoice;
+  reinforce: SupportChoice & { crew: string[] };
+  medevac: SupportChoice;
+}
+
+/**
+ * The support a briefing can plan, each judged as `callSupport` will judge it after the launch: a strike needs Charge and
+ * no Storm; reinforcements need ready Cinders who are not in the squad, a drop left (a second one on a drop mission) and
+ * no Vigil over the region.
+ */
+export function supportChoices(
+  state: ColonyState,
+  plan: SupportPlan & { soldierIds: readonly string[]; drop?: boolean },
+  hex: string,
+  mods: readonly ModifierId[],
+  minute: number,
+): SupportChoices {
+  const orbitalWhy = factorsOf({ modifiers: [...mods] }).noOrbital
+    ? 'colony.error.support_storm'
+    : weaponsDeckTier(state) === 0 || state.ground.charge < 1
+      ? 'colony.error.support_no_charge'
+      : null;
+  const crew = reinforcementCrew(state, minute, plan.soldierIds);
+  const reinforceWhy =
+    crew.length === 0
+      ? 'colony.error.support_no_cinders'
+      : (dropRefusal(state, hex, minute) ??
+        (plan.drop && dropsLeft(state, minute) < 2 ? 'colony.error.cinder_no_drops' : null));
+  return {
+    orbital: { on: plan.orbital === true && orbitalWhy === null, reasonKey: orbitalWhy },
+    reinforce: {
+      on: plan.reinforce === true && reinforceWhy === null,
+      reasonKey: reinforceWhy,
+      crew,
+    },
+    medevac: { on: plan.medevac === true, reasonKey: null },
+  };
+}
+
+/** The `callSupport` actions that carry out a briefing's plan on the mission just launched. */
+export function supportCalls(choices: SupportChoices, missionId: string): ColonyAction[] {
+  const out: ColonyAction[] = [];
+  const call = { type: 'callSupport' as const, missionId };
+  if (choices.orbital.on) out.push({ ...call, option: 'orbital' });
+  if (choices.reinforce.on) {
+    out.push({ ...call, option: 'reinforce', soldierIds: choices.reinforce.crew });
+  }
+  if (choices.medevac.on) out.push({ ...call, option: 'medevac' });
+  return out;
+}
+
 function extractionRow(): Row {
   return {
     kind: 'text',
@@ -272,8 +338,13 @@ export function missionGroundRows(state: ColonyState, m: Mission): Row[] {
 }
 
 /** The Cinders a reinforcement would drop: the strongest ready ones, at most three. */
-export function reinforcementCrew(state: ColonyState, minute: number): string[] {
+export function reinforcementCrew(
+  state: ColonyState,
+  minute: number,
+  without: readonly string[] = [],
+): string[] {
   return readyCinders(state, minute)
+    .filter((c) => !without.includes(c.id))
     .sort((a, b) => (b.soldier?.xp ?? 0) - (a.soldier?.xp ?? 0) || a.id.localeCompare(b.id))
     .slice(0, MAX_REINFORCE)
     .map((c) => c.id);
@@ -799,6 +870,18 @@ export function dropDefenseSheet(
     },
   ];
   return { rows, actions };
+}
+
+// --- the war table ----------------------------------------------------------------------------------------------------
+/** Did this resolution destroy a Foundry: a Sabotage of a hex that held one before and holds none now? */
+export function razedFoundry(
+  before: ColonyState,
+  after: ColonyState,
+  e: { kind: MissionKind; hex: string },
+): boolean {
+  const feature = (s: ColonyState) =>
+    s.eden.hexes.find((h) => `${h.q},${h.r}` === e.hex)?.feature;
+  return e.kind === 'sabotage' && feature(before) === 'foundry' && feature(after) !== 'foundry';
 }
 
 // --- the soldier sheet -------------------------------------------------------------------------------------------------

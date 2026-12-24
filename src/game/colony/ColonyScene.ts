@@ -64,7 +64,13 @@ import { StrikeUi } from '../aegis/StrikeUi';
 import { MissionUi } from '../squads/MissionUi';
 import { GroundRoomFxLayer } from '../ground/GroundRoomFx';
 import { groundWarOn } from '../../shared/ground/effects';
-import { eventCardActions, eventCardRows, nextTimersMode, timersMode } from '../ground/groundModel';
+import {
+  eventCardActions,
+  eventCardRows,
+  nextTimersMode,
+  razedFoundry,
+  timersMode,
+} from '../ground/groundModel';
 import { afterAction } from '../squads/afterAction';
 import type { ResolvedEvent } from '../squads/afterAction';
 import { missionStripLine } from '../squads/missionSheet';
@@ -1775,7 +1781,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       // an auto-resolved mission has its own toast: its line would only say the same again
       const last = preferSoldier(result.events, newsFor(lastNews(result.events), result.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
-      this.onResearchEvents(result.events);
+      this.onResearchEvents(result.events, before);
       this.groundFx?.onEvents(result.events, this.state, this.groundNow(), this.time.now);
       this.onMissionEvents(result.events, before);
       this.onAegisEvents(result.events, before);
@@ -1810,7 +1816,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     else {
       const last = preferSoldier(res.events, newsFor(lastNews(res.events), res.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
-      this.onResearchEvents(res.events);
+      this.onResearchEvents(res.events, before);
     }
     this.sync(false);
     this.onMissionEvents(res.events, before);
@@ -2366,22 +2372,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** News of the Aegis (a strike resolved, a hex lost, an interception, the Alert moving): a toast and, for the weighty, its sheet. */
   /** Research, salvage and trust news (M4a): the salvage chip pulses, and the war table pops a pickup over the hex. */
-  /** Foundries destroyed as of the last events looked at (a new one leaves a ruin on the war table). */
-  private foundriesSeen = 0;
-
-  private onResearchEvents(events: readonly ColonyEvent[]): void {
+  private onResearchEvents(events: readonly ColonyEvent[], before: ColonyState): void {
     const fx = salvageFxBatch(events);
     if (fx.pulse) this.topBar.pulse('salvage');
     for (const hex of fx.hexes) this.eden?.popSalvage(hex);
-    this.playGroundWar(events);
+    this.playGroundWar(events, before);
   }
 
   /** The ground war's markers on the war table (M4e): a strike or a landing plays once, a destroyed Foundry leaves its ruin. */
-  private playGroundWar(events: readonly ColonyEvent[]): void {
+  private playGroundWar(events: readonly ColonyEvent[], before: ColonyState): void {
     if (!this.eden || !groundWarOn(this.state)) return;
-    const razed = this.state.aegis.foundriesDestroyed;
-    const newRuin = razed > this.foundriesSeen;
-    this.foundriesSeen = razed;
     for (const e of events) {
       if (e.type === 'support_called') {
         const hex = this.state.missions.find((m) => m.id === e.missionId)?.hex;
@@ -2389,8 +2389,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (e.option === 'orbital') this.eden.playGround(hex, 'strike');
         else if (e.option === 'reinforce') this.eden.playGround(hex, 'drop');
       } else if (e.type === 'cinder_defense') this.eden.playGround(e.hex, 'drop');
-      else if (e.type === 'mission_returned' && e.kind === 'sabotage' && e.outcome !== null) {
-        if (newRuin && e.outcome !== 'failure') this.eden.playGround(e.hex, 'ruin');
+      else if (e.type === 'mission_resolved' && razedFoundry(before, this.state, e)) {
+        this.eden.playGround(e.hex, 'ruin');
       }
     }
   }
