@@ -11,6 +11,9 @@
 import { HOLD_SACRIFICE_FROM_WAVE, WAKE_BATCH } from '../../src/data/campaign/balance';
 import { freeBeds } from '../../src/shared/campaign/people';
 import { MAX_SQUAD, MIN_SQUAD, ROSTER_MAX } from '../../src/data/missions/balance';
+import { CREWED_IMPROVEMENTS, getImprovementDef } from '../../src/data/eden/improvements';
+import { hexKey } from '../../src/shared/eden/hex';
+import { edenIndex, settlementPops } from '../../src/shared/eden/rules';
 import { GRID_WIDTH } from '../../src/data/colony/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { markSeen } from '../../src/shared/aegis/online';
@@ -33,7 +36,12 @@ import {
 } from '../colony/newPlayer';
 import { landfallEdenSession } from '../eden/landfallPlayer';
 import type { LandfallRun } from '../eden/landfallPlayer';
-import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
+import type {
+  ColonyAction,
+  ColonyState,
+  ImprovementId,
+  RoomTypeId,
+} from '../../src/shared/colony/types';
 import { playPrologue } from './prologuePlayer';
 import { Rng } from '../../src/shared/rng';
 
@@ -351,6 +359,51 @@ function salvage(p: Played, minute: number): void {
   }
 }
 
+/** Alloys a player keeps in hand before spending the rest: the quick shuttle rebuild (300) and a little more. */
+const KEEP_ALLOYS = 450;
+/** The surplus builds Mines until the base has this many (a player's own first Mines count). */
+const MAX_MINES = 5;
+
+/**
+ * A real player does not sit on a full Alloy store: once the story's needs are paid for (from chapter 3, with the shuttle's
+ * quick rebuild kept in hand), the surplus goes into the base: Mines when the crews can staff them, else the Habitat,
+ * Landing Pad and Sensor Mast, one job at a time (it takes the base's one job, ahead of the Landfall player's own pick of
+ * the visit). This is the colony the bible's Signature scale describes at the start of Act II.
+ */
+function spendSurplus(p: Played, minute: number): void {
+  const s = p.s;
+  if (s.campaign.mode !== 'story' || s.campaign.chapter < 3) return;
+  if (s.resources.alloys < KEEP_ALLOYS + 120) return;
+  const base = s.eden.settlements[0];
+  if (!base || base.job) return;
+  const index = edenIndex(s.eden);
+  const have = (id: ImprovementId): number =>
+    base.held.filter((k) => index.get(k)?.improvement === id).length;
+  const landed = settlementPops(s.colonists).get(base.id) ?? 0;
+  const crewed = CREWED_IMPROVEMENTS.reduce((n, k) => n + have(k), 0);
+  const wishes: ImprovementId[] = [];
+  if (landed >= 2 * (crewed + 1) && have('mine') < MAX_MINES) wishes.push('mine');
+  wishes.push('habitat', 'landing_pad', 'sensor_mast');
+  for (const id of wishes) {
+    if (id !== 'mine' && have(id) > 0) continue;
+    if (getImprovementDef(id).cost > s.resources.alloys - KEEP_ALLOYS) continue;
+    const hexes = s.eden.hexes
+      .filter((h) => h.revealed)
+      .map((h) => hexKey(h.q, h.r))
+      .sort();
+    // Look for a hex the rules accept before acting, so the player's log holds only real attempts.
+    const hex = hexes.find(
+      (h) =>
+        applyAction(s, { type: 'improve', settlementId: base.id, hex: h, improvement: id }, minute)
+          .ok,
+    );
+    if (hex !== undefined) {
+      p.act({ type: 'improve', settlementId: base.id, hex, improvement: id }, minute);
+      return;
+    }
+  }
+}
+
 function freeSpot(s: ColonyState, cells: number): { layer: number; x: number } | null {
   for (let layer = 1; layer <= s.layersOpen; layer++) {
     for (let x = 0; x + cells <= GRID_WIDTH; x++) {
@@ -478,6 +531,7 @@ export function runActOne(
       if (p.s.eden.shuttle.destroyed && !p.act({ type: 'rebuildShuttle' }, minute)) {
         p.act({ type: 'rebuildShuttle', salvage: true }, minute); // too poor for the quick rebuild: the slow one
       }
+      spendSurplus(p, minute);
       const log = newLog();
       p.s = landfallEdenSession(p.s, minute, log, built, { mineFirst: true });
       p.log.events.push(...log.events);
