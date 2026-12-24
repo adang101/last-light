@@ -229,6 +229,8 @@ export interface BattleState {
   mission?: BattleMission;
   /** Kindling recovery: the wreck's survivors (absent on every other map). */
   survivors?: Survivor[];
+  /** A recon drone's reach (M4e): pods this many tiles from any soldier are revealed. Absent: no drone. */
+  recon?: number;
   /** True once the `interact` objective has been completed (then evacuating the squad, or clearing the map, wins). */
   objectiveDone?: boolean;
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */

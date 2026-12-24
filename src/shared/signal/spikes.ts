@@ -159,4 +159,8 @@ export function missionLanded(
   if (amount > 0) {
     addSpike(s, m.kind as SpikeSource, amount, now, events, regionOfHex(s, m.hex));
   }
+  // A Cinder drop is a noise of its own (M4e): the pods come down through the Aegis's sky.
+  if (m.drop === true) {
+    addSpike(s, 'cinder_drop', SPIKES.cinder_drop, now, events, regionOfHex(s, m.hex));
+  }
 }

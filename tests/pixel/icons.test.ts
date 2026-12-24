@@ -58,7 +58,7 @@ describe('P3 pixel portraits and icons', () => {
       expect([b!.w, b!.h], k.key).toEqual([k.w, k.h]);
     }
     // 20 portraits, 51 nodes, 39 abilities, 56 gear marks and the rest
-    expect(keys.length).toBe(245);
+    expect(keys.length).toBe(247); // the Mule and the Bulldog came with M4e
     // generated at load, not baked: the whole set stays well under the budget (300 ms in the browser)
     expect(performance.now() - t0).toBeLessThan(1500);
   });

@@ -225,6 +225,41 @@ export const ROOMS: readonly RoomDef[] = [
     drawsPower: true,
     shutdownOrder: 6,
   }),
+  // M4e: the ground war's rooms (Act II). The Drop Bay sits on the hull ring (Cinder drops 1 / 2 / 3 a day), the Weapons
+  // Deck stores the Charge for orbital strikes while staffed, the Hangar holds the support units and repairs them.
+  room({
+    id: 'drop_bay',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 400,
+    drawsPower: true,
+    shutdownOrder: 5,
+    gate: 'drop_bay',
+    hullRing: true,
+  }),
+  room({
+    id: 'weapons_deck',
+    skill: 'combat',
+    workersPerCell: 1,
+    minCells: 2,
+    maxCells: 2,
+    cost: 300,
+    drawsPower: true,
+    shutdownOrder: 5,
+    gate: 'weapons_deck',
+  }),
+  room({
+    id: 'hangar',
+    skill: 'engineering',
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 350,
+    drawsPower: true,
+    shutdownOrder: 6,
+    gate: 'hangar',
+  }),
 ];
 
 /** Crew places in a room of `cells` cells: the Bridge's fixed posts, else the workers per cell times the cells. */

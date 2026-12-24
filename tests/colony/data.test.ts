@@ -153,6 +153,28 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.signal_no_comms': true,
   'colony.error.signal_bad_priorities': true,
   'colony.error.kindling_not_quiet': true,
+  'colony.error.event_none': true,
+  'colony.error.event_bad_choice': true,
+  'colony.error.event_no_command': true,
+  'colony.error.support_unknown': true,
+  'colony.error.support_done': true,
+  'colony.error.support_late': true,
+  'colony.error.support_no_charge': true,
+  'colony.error.support_storm': true,
+  'colony.error.support_vigil': true,
+  'colony.error.support_no_cinders': true,
+  'colony.error.extract_late': true,
+  'colony.error.cinder_no_bay': true,
+  'colony.error.cinder_course': true,
+  'colony.error.cinder_already': true,
+  'colony.error.cinder_not_cinder': true,
+  'colony.error.cinder_no_drops': true,
+  'colony.error.cinder_not_drop': true,
+  'colony.error.hangar_none': true,
+  'colony.error.hangar_full': true,
+  'colony.error.support_unavailable': true,
+  'colony.error.relaxed_bad': true,
+  'colony.error.hull_ring_only': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -218,11 +240,18 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   sweep_ended: true,
   aegis_riled: true,
   signal_noticed: true,
+  mid_event: true,
+  mid_event_done: true,
+  support_called: true,
+  charge_gained: true,
+  cinder_trained: true,
+  cinder_defense: true,
+  support_repaired: true,
 };
 
 describe('colony data and locale keys', () => {
-  it('has all 20 rooms with keys', () => {
-    expect(ROOMS).toHaveLength(20);
+  it('has all 23 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(23); // the Drop Bay, Weapons Deck and Hangar came with M4e
     for (const r of ROOMS) {
       expect(has(r.nameKey), r.nameKey).toBe(true);
       expect(has(r.descKey), r.descKey).toBe(true);

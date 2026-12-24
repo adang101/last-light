@@ -1,5 +1,7 @@
 import type { ClassId, RankId } from '../types';
 import type { SoldierPicks } from '../../data/abilities';
+import type { MidEventId } from '../../data/missions/events';
+import type { ModifierId } from '../../data/missions/modifiers';
 
 /**
  * Colony rules contract (bible: "M2 plan: colony prototype"). Pure data types shared by the game, the
@@ -49,7 +51,10 @@ export type RoomTypeId =
   | 'point_defense'
   | 'chapel'
   | 'dampener_core'
-  | 'comms_array';
+  | 'comms_array'
+  | 'drop_bay'
+  | 'weapons_deck'
+  | 'hangar';
 
 export type Tier = 1 | 2 | 3;
 
@@ -86,6 +91,8 @@ export interface RoomDef {
   fixed?: boolean;
   /** Cannot be built until `vault.unlocks` holds this id (the campaign opens it; M3e). Absent: open from the start. */
   gate?: string;
+  /** Can only be built on the hull ring (the surface deck, layer 0): the Drop Bay (M4e). */
+  hullRing?: boolean;
 }
 
 export interface TraitDef {
@@ -162,6 +169,10 @@ export interface SoldierRecord {
   gadget?: string;
   utility?: string;
   attachments?: string[];
+  /** A Cinder (M4e): trained in the Drop Bay, they keep their class and may be dropped into any hex. */
+  cinder?: boolean;
+  /** In the Drop Bay's 12-hour course until this minute; they become a Cinder then (M4e). */
+  cinderUntil?: number;
 }
 
 /** `recovery` is the Kindling recovery (M4j, replacing Rescue on the board); `pickup` a pod pickup (M4j). */
@@ -243,6 +254,55 @@ export interface Mission {
   kindlingId?: string;
   /** A Silent squad that was noticed on landing (M4d): the mission was made Standard, spike and all. */
   noticed?: boolean;
+  /** What the hex rolled (M4e): one modifier, and one mission in three a second. Absent on a story mission. */
+  modifiers?: ModifierId[];
+  /** The mid-mission event this auto mission draws (M4e): one mission in three. */
+  event?: MissionEvent;
+  /** Support called on this mission (M4e): see `SupportCalled`. */
+  support?: SupportCalled;
+  /** A Cinder drop (M4e): the Cinders went down in pods (15 minutes), land with +1 AP and come home by the next shuttle. */
+  drop?: boolean;
+}
+
+/** A mid-mission event as the mission carries it (M4e). */
+export interface MissionEvent {
+  kind: MidEventId;
+  /** The minute it comes due (a Comms Array shows it 5 minutes earlier). */
+  at: number;
+  /** The minute the card was shown to the player; absent until then. */
+  shownAt?: number;
+  /** How it ended: the choice's index, or `command` (the mission became a hand-played battle). */
+  done?: {
+    choice: number | 'command';
+    how: 'answered' | 'default' | 'offline' | 'relaxed';
+    at: number;
+  };
+}
+
+/** The support options a mission has used (M4e). */
+export interface SupportCalled {
+  orbital?: boolean;
+  /** Cinders dropped into the fight (their ids are on the squad too). */
+  reinforce?: string[];
+  medevac?: boolean;
+  /** The squad was pulled out (Extraction): it came home unharmed and empty-handed. */
+  extracted?: boolean;
+}
+
+export type SupportOption = 'orbital' | 'reinforce' | 'medevac';
+
+/** The ground war's own state (M4e, save v10): Weapons Deck Charge, the day's Cinder drops, Hangar repairs and the relaxed-timers setting. */
+export interface GroundState {
+  /** Charge stored in the Weapons Deck for orbital strikes. */
+  charge: number;
+  /** Minutes the next Charge has been refilling (counts only while the Deck is built, powered and staffed). */
+  chargeProgress: number;
+  /** The minutes of the Cinder drops in the last day (oldest first). */
+  drops: number[];
+  /** Support units being repaired (a failed mission brings them back damaged): item key and the minute they are ready. */
+  repair: { item: string; readyAt: number }[];
+  /** Relaxed timers (bible: Accessibility): mid-mission event windows doubled, or off (the leader always decides). Absent: standard. */
+  relaxed?: 'doubled' | 'off';
 }
 
 /** One soldier's result of a hand-played battle (bible: "write the result back"). */
@@ -469,6 +529,8 @@ export interface Attack {
   soldierIds: string[];
   /** The garrison's strength when the warning began: what Auto and the strip's odds use. Absent in older saves. */
   garrison?: number;
+  /** A Cinder team dropped to answer the warning (M4e): its strength is in `garrison`; they fight beside the defenders. */
+  dropIds?: string[];
   /** Units in the force, fixed at contact (a hand-played result cannot claim more kills). */
   garrisonSize: number;
   battleSeed: number;
@@ -856,6 +918,8 @@ export interface ColonyState {
   signal?: SignalState;
   /** The ship-wide production priorities, first first (M4d); absent or empty: none. Quiet is Act II's. */
   priorities?: PriorityId[];
+  /** The ground war (M4e, save v10): Weapons Deck Charge, Cinder drops, Hangar repairs. */
+  ground: GroundState;
 }
 
 /** What made a spike (the bible's table, M4d). */
@@ -930,6 +994,8 @@ export type ColonyAction =
       supportId?: string;
       mode: MissionMode;
       doctrine?: Doctrine;
+      /** Cinder drop (M4e): every soldier must be a Cinder; the squad goes down in pods in 15 minutes. */
+      drop?: boolean;
     }
   /** `missionId` may also name a hand-played defense (an `Attack`'s id). */
   | { type: 'openBattle'; missionId: string }
@@ -1011,7 +1077,19 @@ export type ColonyAction =
   /** Wren has said her piece about the Signal (M4d): the one-time prompt, remembered by the colony, not the device. */
   | { type: 'tellSignal' }
   /** Set the ship-wide production priorities, first first; an empty list clears them (M4d). */
-  | { type: 'setPriorities'; priorities: PriorityId[] };
+  | { type: 'setPriorities'; priorities: PriorityId[] }
+  /** Answer a mid-mission event with one of its choices, or `command` to Take Command of the mission (M4e). */
+  | { type: 'answerMissionEvent'; missionId: string; choice: number | 'command' }
+  /** Call support on a mission in the field: an orbital strike, Cinder reinforcements (their ids) or a Medevac (M4e). */
+  | { type: 'callSupport'; missionId: string; option: SupportOption; soldierIds?: string[] }
+  /** Pull a squad out: it comes home unharmed, with no loot (M4e). */
+  | { type: 'extractSquad'; missionId: string }
+  /** Send a soldier to the Drop Bay's 12-hour Cinder course (M4e). */
+  | { type: 'trainCinder'; colonistId: string }
+  /** Set the relaxed-timers setting: mid-mission event windows doubled, switched off, or standard (M4e). */
+  | { type: 'setRelaxedTimers'; mode: 'standard' | 'doubled' | 'off' }
+  /** Drop a Cinder team into a hex to answer a counterattack's warning: its strength joins the hex's garrison for that strike (M4e). */
+  | { type: 'dropToDefend'; attackId: string; soldierIds: string[] };
 
 export type ShipUpgradeId = 'pressure_doors';
 
@@ -1264,6 +1342,32 @@ export type ColonyEvent =
     }
   /** A taken crew was freed by clearing the site that held it (M4j). */
   | { type: 'kindling_freed'; minute: number; kindlingId: string; survivors: number }
+  /** A mid-mission event card was shown to the player (M4e). */
+  | { type: 'mid_event'; minute: number; missionId: string; kind: MidEventId; closesAt: number }
+  /** A mid-mission event was settled: answered, taken by the leader or taken at once (offline or relaxed). */
+  | {
+      type: 'mid_event_done';
+      minute: number;
+      missionId: string;
+      kind: MidEventId;
+      choice: number | 'command';
+      how: 'answered' | 'default' | 'offline' | 'relaxed';
+    }
+  /** Support was called on a mission (M4e). */
+  | {
+      type: 'support_called';
+      minute: number;
+      missionId: string;
+      option: SupportOption | 'extraction';
+    }
+  /** A Weapons Deck Charge refilled (M4e). */
+  | { type: 'charge_gained'; minute: number; charge: number }
+  /** A soldier finished the Cinder course (M4e). */
+  | { type: 'cinder_trained'; minute: number; colonistId: string }
+  /** A Cinder team was dropped to answer a counterattack's warning (M4e). */
+  | { type: 'cinder_defense'; minute: number; attackId: string; hex: string; strength: number }
+  /** A repaired support unit is back in the armory (M4e). */
+  | { type: 'support_repaired'; minute: number; item: string }
   /** Escape pods were found (their hex was revealed, or a recovered officer named them). */
   | { type: 'pods_found'; minute: number; clusterIds: string[] }
   /** Escape pods came home: `people` joined the headcount and `named` specialists joined awake. */
@@ -1532,7 +1636,29 @@ export type ColonyErrorKey =
   | 'colony.error.doctrine_no_use'
   | 'colony.error.signal_no_comms'
   | 'colony.error.signal_bad_priorities'
-  | 'colony.error.kindling_not_quiet';
+  | 'colony.error.kindling_not_quiet'
+  | 'colony.error.event_none'
+  | 'colony.error.event_bad_choice'
+  | 'colony.error.event_no_command'
+  | 'colony.error.support_unknown'
+  | 'colony.error.support_done'
+  | 'colony.error.support_late'
+  | 'colony.error.support_no_charge'
+  | 'colony.error.support_storm'
+  | 'colony.error.support_vigil'
+  | 'colony.error.support_no_cinders'
+  | 'colony.error.extract_late'
+  | 'colony.error.cinder_no_bay'
+  | 'colony.error.cinder_course'
+  | 'colony.error.cinder_already'
+  | 'colony.error.cinder_not_cinder'
+  | 'colony.error.cinder_no_drops'
+  | 'colony.error.cinder_not_drop'
+  | 'colony.error.hangar_none'
+  | 'colony.error.hangar_full'
+  | 'colony.error.support_unavailable'
+  | 'colony.error.relaxed_bad'
+  | 'colony.error.hull_ring_only';
 
 export interface ColonyResult {
   ok: boolean;

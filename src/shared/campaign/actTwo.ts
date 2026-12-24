@@ -2,6 +2,7 @@
  * Act II's door (M4a). The story proper (chapters 5 to 8) comes in M4b onwards; this is only the switch that moves a
  * finished Act I colony into Act II, so the research gates, the Detection count and the tests have a state to stand on.
  */
+import { GROUND_WAR_ROOMS } from '../../data/colony/balance';
 import type { ColonyState } from '../colony/types';
 import { ensureSignal } from '../signal/state';
 import { activateVigil, unlockRoom } from '../vault/selectors';
@@ -34,5 +35,7 @@ export function startActTwo(s: ColonyState, now: number): boolean {
   // The Signal begins (M4d): Detection at 0 with its grace day, and the Dampener Core opens for building.
   ensureSignal(s, now);
   unlockRoom(s, 'dampener_core');
+  // The ground war's rooms (M4e).
+  for (const gate of GROUND_WAR_ROOMS) unlockRoom(s, gate);
   return true;
 }

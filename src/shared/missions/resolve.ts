@@ -46,6 +46,10 @@ import {
   pickUpNear,
 } from '../kindlings/recover';
 import { kindlingById } from '../kindlings/states';
+import { factorsOf } from '../ground/effects';
+import { returnSupportUnit } from '../ground/units';
+import { MEDEVAC_HEAL_FACTOR } from '../../data/ground/balance';
+import { dropReturnAt } from './travel';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -73,6 +77,7 @@ export function lootFor(
   doctrine: Doctrine,
   feature?: string,
   boss = false,
+  extra?: { loot: number; salvage: number; cryo: number },
 ): Partial<Record<StockId, number>> {
   // The doctrine's loot factor (and the auto haircut) belongs to auto-resolved results; a hand-played battle pays in full.
   const factor =
@@ -85,9 +90,15 @@ export function lootFor(
   if (kind === 'capture' && feature === 'ruin' && isSuccess(outcome)) {
     table.data = (table.data ?? 0) + RUIN_CAPTURE_DATA;
   }
+  // What the mission's modifiers and its event's choice add (M4e): more or less of the usual, and a success's extras.
+  const more = extra?.loot ?? 1;
   for (const [id, base] of Object.entries(table) as [StockId, number][]) {
-    const n = Math.floor(base * factor);
+    const n = Math.floor(base * factor * more);
     if (n > 0) out[id] = n;
+  }
+  if (extra && isSuccess(outcome)) {
+    if (extra.salvage > 0) out.salvage = (out.salvage ?? 0) + extra.salvage;
+    if (extra.cryo > 0) out.cryo = (out.cryo ?? 0) + extra.cryo;
   }
   return out;
 }
@@ -211,8 +222,12 @@ export function resolveMission(
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
   const xp: Record<string, number> = {};
-  for (const id of m.soldierIds) {
-    xp[id] = r.auto ? autoXp(m.kind, r.outcome) : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
+  const factors = factorsOf(m);
+  for (const id of [...m.soldierIds, ...(m.support?.reinforce ?? [])]) {
+    const base = r.auto
+      ? autoXp(m.kind, r.outcome)
+      : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
+    xp[id] = Math.floor(base * factors.xp);
   }
   // A hex somebody else already holds has nothing left to loot (a Gather, Capture or Assault that came late).
   // (A crash site is never held land in this sense: its goods are the wreck's, and a pod pickup's the pods'.)
@@ -240,6 +255,7 @@ export function resolveMission(
             m.doctrine,
             feature,
             m.story !== undefined && getSite(m.story)?.boss === true,
+            { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo },
           ),
     held,
     xp,
@@ -253,7 +269,8 @@ export function resolveMission(
   };
   applyWorld(s, m, r.outcome, now);
   m.status = 'returning';
-  m.returnAt = now + m.travelBack;
+  // A Cinder drop has no dropship waiting: the team walks to the nearest settlement and rides the next shuttle up.
+  m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
   events.push({
     type: 'mission_resolved',
     minute: now,
@@ -294,7 +311,7 @@ export function finishMission(
   const result = m.result;
   const promoted: string[] = [];
   let xpTotal = 0;
-  for (const id of m.soldierIds) {
+  for (const id of [...m.soldierIds, ...(m.support?.reinforce ?? [])]) {
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
     if (!rec) continue;
     rec.missionId = null;
@@ -310,9 +327,16 @@ export function finishMission(
       promoted.push(id);
     }
     if (result.injured.includes(id)) {
-      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
+      // A Medevac (M4e) gets the wounded to the medbay in half the time.
+      const heal = healMinutes(s, WOUND_RECOVERY_MINUTES);
+      rec.woundedUntil = Math.max(
+        rec.woundedUntil,
+        now + (m.support?.medevac ? Math.ceil(heal * MEDEVAC_HEAL_FACTOR) : heal),
+      );
     }
   }
+  // The squad's support unit comes home with it, or goes into the Hangar's repair bay after a failure (M4e).
+  returnSupportUnit(s, m, result?.outcome === 'failure', now);
   // Two squads sent to one wreck: the second finds it stripped, so its goods (fixed when it resolved) are not paid twice.
   const wreck =
     m.kind === 'recovery' && m.kindlingId !== undefined ? kindlingById(s, m.kindlingId) : undefined;

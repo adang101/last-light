@@ -41,6 +41,7 @@ import { stepResearch } from '../research/step';
 import { stepKindlings } from '../kindlings/states';
 import { shuttlePeriod } from '../kindlings/pilots';
 import { stepSignal } from '../signal/step';
+import { stepGround } from '../ground/step';
 import { stepSoldiers } from '../soldiers/step';
 import { stepVault } from '../vault/step';
 import { autoAssignColonists } from './autoassign';
@@ -304,6 +305,9 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
     // 15. The Signal (M4d, Act II): sweeps pass, Detection follows Signature. Inert in Act I.
     stepSignal(s, now, events);
+
+    // 16. The ground war (M4e): Weapons Deck Charge, the day's Cinder drops, courses, Hangar repairs.
+    stepGround(s, now, events);
   }
 
   // Beyond the offline cap the colony waits.

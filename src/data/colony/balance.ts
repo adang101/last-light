@@ -19,7 +19,10 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * v9 (M4d): the Signal (`signal`, from Act II), the production priorities, tight-beam and go-quiet marks. A colony already
  * in Act II gets its Signal on load, with the grace day served and Detection at 0.
  */
-export const COLONY_VERSION = 9;
+export const COLONY_VERSION = 10;
+
+/** The rooms Act II opens for building besides the Dampener Core (M4e): their `RoomDef.gate`s. */
+export const GROUND_WAR_ROOMS: readonly string[] = ['drop_bay', 'weapons_deck', 'hangar'];
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;

@@ -17,6 +17,7 @@ import { Rng } from '../rng';
 import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
 import { missionLanded } from '../signal/spikes';
 import { rollMission } from './autoresolve';
+import { stepEvent } from '../ground/midMission';
 import { intelOf } from './intel';
 import { garrisonOf, oddsFor } from './plan';
 import { timeoutResolveAt } from './timeout';
@@ -41,7 +42,7 @@ function autoResolve(
     squad,
     squad.some((f) => f.classId === 'medic'),
     new Rng(m.battleSeed),
-    AUTO_RESOLVE_DEATHS,
+    AUTO_RESOLVE_DEATHS && m.support?.medevac !== true, // a Medevac: a failure loses no one to death
   );
   resolveMission(
     s,
@@ -88,7 +89,9 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
         m.status = 'working';
       }
     } else if (m.status === 'working') {
-      if (m.completeAt !== null && now >= m.completeAt) autoResolve(s, m, now, events, false);
+      stepEvent(s, m, now, events); // a mid-mission event may take the squad out of auto (Take Command) or move its end
+      if (m.status === 'working' && m.completeAt !== null && now >= m.completeAt)
+        autoResolve(s, m, now, events, false);
     } else if (m.status === 'awaiting_battle') {
       if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
         // Nobody opened the battle: the squad fights it on its own, Cautious, at the pace of an auto mission.

@@ -9,6 +9,7 @@ import { hexDistance, parseHexKey } from '../eden/hex';
 import { hexAt, edenIndex, inAegisZone } from '../eden/rules';
 import type { ColonyState, Doctrine, IntelLevel, Mission, MissionKind } from '../colony/types';
 import { autoPoints } from '../campaign/trust';
+import { factorsOf } from '../ground/effects';
 import { alertTier } from './alert';
 import { missionOdds } from './autoresolve';
 import type { Odds } from './autoresolve';
@@ -54,7 +55,8 @@ const forwardRecon = (r: Parameters<typeof soldierHas>[0]): boolean =>
 
 export function oddsFor(
   s: ColonyState,
-  m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'>,
+  m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'> &
+    Partial<Pick<Mission, 'modifiers' | 'event' | 'support'>>,
   intel: IntelLevel,
   minute: number,
 ): MissionOdds {
@@ -63,7 +65,9 @@ export function oddsFor(
     return r ? [r] : [];
   });
   const strength = squadStrength(records, m.supportId, minute);
-  const garrison = garrisonValue(garrisonOf(s, m.kind, m.hex));
+  // The ground war (M4e): modifiers (Night +10%, Storm +10%, Elite +25%, Hostages +15% of G), an event's choice and support.
+  const f = factorsOf(m);
+  const garrison = garrisonValue(garrisonOf(s, m.kind, m.hex)) * (1 + f.garrison);
   // A story site's own mission is capped: 75% (the finale's boss, 50%).
   const site = storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : undefined;
   const odds = missionOdds({
@@ -74,7 +78,7 @@ export function oddsFor(
     doctrine: m.doctrine as Doctrine,
     alertTier: alertTier(s),
     // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
-    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0),
+    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0) + f.chance,
   });
   return { ...odds, strength, garrison };
 }
@@ -85,7 +89,8 @@ export function oddsFor(
  */
 export function briefingOdds(
   s: ColonyState,
-  m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'>,
+  m: Pick<Mission, 'kind' | 'hex' | 'soldierIds' | 'supportId' | 'doctrine'> &
+    Partial<Pick<Mission, 'modifiers' | 'event' | 'support'>>,
   minute: number,
   at: { intelAt?: number; rollAt?: number } = {},
 ): MissionOdds {

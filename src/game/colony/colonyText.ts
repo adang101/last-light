@@ -629,6 +629,34 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         survivors: e.survivors,
         officers: e.officers.length,
       });
+    case 'mid_event':
+      return t('colony.event.mid_event', {
+        place: missionPlace(state, e.missionId),
+        event: t(`event.${e.kind}.name`),
+      });
+    case 'mid_event_done':
+      return t(`colony.event.mid_event_${e.how}`, {
+        place: missionPlace(state, e.missionId),
+        event: t(`event.${e.kind}.name`),
+        choice:
+          e.choice === 'command' ? t('event.command') : t(`event.${e.kind}.choice${e.choice}`),
+      });
+    case 'support_called':
+      return t('colony.event.support_called', {
+        place: missionPlace(state, e.missionId),
+        option: t(`support.option.${e.option}`),
+      });
+    case 'charge_gained':
+      return t('colony.event.charge_gained', { n: e.charge });
+    case 'cinder_trained':
+      return t('colony.event.cinder_trained', { name: colonist(e.colonistId) });
+    case 'cinder_defense':
+      return t('colony.event.cinder_defense', {
+        place: placeLabel(state, e.hex),
+        strength: e.strength,
+      });
+    case 'support_repaired':
+      return t('colony.event.support_repaired', { item: t(`support.unit.${e.item}`) });
     case 'kindling_freed':
       return t('colony.event.kindling_freed', { survivors: e.survivors });
     case 'pods_found':

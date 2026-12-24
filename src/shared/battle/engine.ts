@@ -183,14 +183,21 @@ function landingZonePoi(lz: readonly Pos[]): BattlePoi {
 }
 
 /** Fold what the squad can see right now into the explored set and the pods' revealed flags. */
-function refreshKnowledge(state: BattleState): void {
+export function refreshKnowledge(state: BattleState): void {
   refreshExplored(state);
   const soldiers = activeSoldiers(state);
   for (const pod of state.pods) {
     if (pod.revealed) continue;
     pod.revealed = pod.unitIds.some((id) => {
       const u = getUnit(state, id) as BattleUnit;
-      return u.status !== 'dead' && soldiers.some((s) => canSeeFrom(state, s.pos, u.pos));
+      return (
+        u.status !== 'dead' &&
+        soldiers.some(
+          (s) =>
+            canSeeFrom(state, s.pos, u.pos) ||
+            (state.recon !== undefined && distSq(s.pos, u.pos) <= state.recon * state.recon),
+        )
+      );
     });
   }
 }

@@ -966,6 +966,20 @@ const ATTACHMENT: Readonly<Record<string, Glyph>> = {
 
 const SUPPORT: Readonly<Record<string, Glyph>> = {
   recon_drone: (g) => drone(g, 24, 24, 1.3, K.squad),
+  // M4e: the Mule hauls a pack and carries a gun; the Bulldog is a tracked gun carrier.
+  mule: (g) => {
+    rect(g, 8, 24, 32, 12, 0x6d7a4c, 2);
+    rect(g, 12, 16, 14, 8, K.steelLight, 1);
+    rect(g, 28, 20, 12, 4, K.steel, 1);
+    rect(g, 10, 36, 6, 6, K.steel, 1);
+    rect(g, 32, 36, 6, 6, K.steel, 1);
+  },
+  bulldog: (g) => {
+    rect(g, 6, 30, 36, 10, K.steel, 2);
+    rect(g, 12, 20, 22, 10, K.steelLight, 2);
+    rect(g, 30, 22, 14, 3, K.steel, 1);
+    rect(g, 8, 40, 32, 4, 0x2c3138, 1);
+  },
   turret_kit: (g) => {
     rect(g, 6, 32, 36, 10, 0x5d6a3c, 2);
     turret(g, 24, 32, 1.1, K.steelLight, 0xffa040);

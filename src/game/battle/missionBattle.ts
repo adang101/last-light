@@ -41,6 +41,7 @@ import { generateMapReport } from '../../shared/mapgen/generate';
 import { missionStage } from '../../shared/mapgen/mission';
 import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
+import { applyDrop, applySupportUnit } from '../../shared/battle/ground';
 import { kindlingById } from '../../shared/kindlings';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';
@@ -80,6 +81,7 @@ const mapKey = (spec: BattleSpec, night: boolean): string =>
     spec.pods.map((p) => p.join('.')).join('|'),
     spec.defense ? `${spec.defense.turrets}/${spec.defense.walls}` : '',
     night ? 'night' : '',
+    (spec.modifiers ?? []).join('.'),
   ].join(':');
 
 /** Hold the Landfall's fights are at night: a hand-played defense while the night runs (M3e). */
@@ -102,6 +104,7 @@ export function buildMissionMap(spec: BattleSpec, night = false): MapDef {
       difficulty: GEN_DIFFICULTY,
       size: spec.mapSize,
       ...(spec.survivors !== undefined ? { survivors: spec.survivors } : {}),
+      ...(spec.modifiers ? { modifiers: spec.modifiers } : {}),
     },
     {
       registry: MAPGEN_REGISTRY,
@@ -291,6 +294,9 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
   const map = buildMissionMap(spec);
   const state = createBattle({ seed: spec.battleSeed, map, squad: squadFromSpec(spec, names) });
   applyAlertTier(state, spec.alertTier ?? 1);
+  // The ground war (M4e): the squad's support unit, then the drop's landing (which moves the squad).
+  applySupportUnit(state, spec.supportId);
+  if (spec.drop) applyDrop(state);
   for (const s of spec.squad) {
     const unit = state.units.find((u) => u.id === s.id);
     if (!unit) continue;

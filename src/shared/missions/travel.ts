@@ -128,3 +128,32 @@ export function departureFor(
   }
   return best as Departure;
 }
+
+/**
+ * A Cinder drop's way home (M4e): the team walks to the nearest settlement (or the landing hex), waits for the next
+ * shuttle run there and rides it up. Returns the minute they are aboard.
+ */
+export function dropReturnAt(
+  s: Pick<ColonyState, 'eden' | 'colonists' | 'minute'>,
+  hex: string,
+  now: number,
+): number {
+  const eden = s.eden;
+  const index: HexIndex = new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
+  const at = parseHexKey(hex) ?? { q: 0, r: 0 };
+  const home = nearestSettlement(eden, at.q, at.r) ?? parseHexKey(eden.landing) ?? { q: 0, r: 0 };
+  const walk = groundMinutes(index, at, home);
+  const period = shuttlePeriod(s);
+  const next = Math.ceil((now + walk) / period) * period;
+  return next + DESCENT_MINUTES;
+}
+
+/** Where a Cinder drop is set down from: the ship's own hex, the landing hex. */
+export function dropOrigin(
+  s: Pick<ColonyState, 'eden'>,
+  hex: string,
+): { id: string | null; at: Axial } {
+  const at = parseHexKey(hex) ?? { q: 0, r: 0 };
+  const owner = nearestSettlement(s.eden, at.q, at.r);
+  return { id: owner?.id ?? null, at: parseHexKey(s.eden.landing) ?? { q: 0, r: 0 } };
+}

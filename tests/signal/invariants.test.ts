@@ -292,13 +292,13 @@ describe('save v9', () => {
     JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 
   it('is the version, and every new field is optional', () => {
-    expect(COLONY_VERSION).toBe(9);
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(9); // v10 is M4e's
   });
 
   it('brings a v8 Act II save in with the Signal begun a day ago and the Core open', () => {
     const raw = load('v8-act2');
     const s = migrateColony(raw);
-    expect(s.version).toBe(9);
+    expect(s.version).toBe(COLONY_VERSION);
     expect(s.signal).toEqual({
       detection: 0,
       since: (raw.campaign as { chapterStartedAt: number }).chapterStartedAt, // Act II began this minute: the whole grace day
@@ -324,7 +324,7 @@ describe('save v9', () => {
   it('leaves a v8 Act I save with no Signal at all, and it stays inert as it plays', () => {
     const raw = load('v8-act1-early');
     const s = migrateColony(raw);
-    expect(s.version).toBe(9);
+    expect(s.version).toBe(COLONY_VERSION);
     expect(s.signal).toBeUndefined();
     expect(s.priorities).toBeUndefined();
     const later = simulate(s, s.minute + DAY);

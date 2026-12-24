@@ -282,6 +282,10 @@ describe('i18n', () => {
       floor: 8,
       source: 'a Capture landing',
       until: '14:00',
+      // the ground war (M4e)
+      event: 'Ambush',
+      choice: 'dug in',
+      option: 'an orbital strike',
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

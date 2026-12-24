@@ -111,7 +111,10 @@ export type ShipRoomType =
   | 'point_defense'
   | 'chapel'
   | 'dampener_core'
-  | 'comms_array';
+  | 'comms_array'
+  | 'drop_bay'
+  | 'weapons_deck'
+  | 'hangar';
 
 export interface ShipRoomArt {
   base: PixelBuffer;
@@ -2041,6 +2044,25 @@ const commsArray: RoomStyle = {
   },
 };
 
+/**
+ * M4e placeholders for the ground war's rooms until the art pass: each is an existing room's dressing with its own
+ * painted marker strip on the back wall (a hazard stripe for the Drop Bay, a gold bar for the Weapons Deck, a steel
+ * rail for the Hangar), so no two rooms read the same.
+ */
+function marked(base: RoomStyle, ramp: Ramp, row: number): RoomStyle {
+  return {
+    ...base,
+    dress: (box, tier, cells) => {
+      base.dress(box, tier, cells);
+      const { b, bl, br, bt } = box;
+      for (let x = bl + 8; x < br - 8; x += 6) b.rect(x, bt + 8 + row * 5, 4, 3, tn(ramp, 3));
+    },
+  };
+}
+const dropBay = marked(pointDefense, OLIVE, 0);
+const weaponsDeck = marked(armory, IVORY, 1);
+const hangar = marked(armory, GUN, 2);
+
 export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   command_bunker: bridge,
   quarters,
@@ -2062,6 +2084,10 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   chapel,
   dampener_core: dampenerCore,
   comms_array: commsArray,
+  // M4e placeholders until the art pass.
+  drop_bay: dropBay,
+  weapons_deck: weaponsDeck,
+  hangar,
 };
 
 /** Paint a room: type, tier (1..3) and width in cells (1..3). Deterministic. */

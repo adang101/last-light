@@ -55,6 +55,10 @@ export interface BattleSpec {
   defense?: { turrets: number; walls: number };
   /** Kindling recovery: crew alive at the wreck who stand on the map (0 to 4; none for a Lost crew). */
   survivors?: number;
+  /** The mission's modifiers (M4e): Night and the like shape the map's light. */
+  modifiers?: string[];
+  /** A Cinder drop (M4e): the squad lands mid-map with +1 AP, 1 less ammo and no evac zone. */
+  drop?: boolean;
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
   story?: { site: string; boss: boolean };
 }
@@ -115,5 +119,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
       ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : undefined) }
       : {}),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
+    ...(m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {}),
+    ...(m.drop ? { drop: true } : {}),
   };
 }

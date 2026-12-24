@@ -115,6 +115,12 @@ const ACTION_TYPES = new Set([
   'goQuiet',
   'tellSignal',
   'setPriorities',
+  'answerMissionEvent',
+  'callSupport',
+  'extractSquad',
+  'trainCinder',
+  'setRelaxedTimers',
+  'dropToDefend',
   'beginPrologue',
   'engage',
   'playLiveFire',
@@ -177,7 +183,33 @@ function validEdenShape(a: Record<string, unknown>): boolean {
         a.soldierIds.every(isString) &&
         (a.supportId === undefined || isOwn(SUPPORT_STRENGTH, a.supportId)) &&
         (a.mode === 'auto' || a.mode === 'manual') &&
-        (a.doctrine === undefined || isOwn(DOCTRINES, a.doctrine))
+        (a.doctrine === undefined || isOwn(DOCTRINES, a.doctrine)) &&
+        (a.drop === undefined || typeof a.drop === 'boolean')
+      );
+    case 'answerMissionEvent':
+      return (
+        isString(a.missionId) &&
+        (a.choice === 'command' || (typeof a.choice === 'number' && isInt(a.choice, 0, 9)))
+      );
+    case 'callSupport':
+      return (
+        isString(a.missionId) &&
+        (a.option === 'orbital' || a.option === 'reinforce' || a.option === 'medevac') &&
+        (a.soldierIds === undefined ||
+          (Array.isArray(a.soldierIds) && a.soldierIds.length <= 5 && a.soldierIds.every(isString)))
+      );
+    case 'extractSquad':
+      return isString(a.missionId);
+    case 'trainCinder':
+      return isString(a.colonistId);
+    case 'setRelaxedTimers':
+      return a.mode === 'standard' || a.mode === 'doubled' || a.mode === 'off';
+    case 'dropToDefend':
+      return (
+        isString(a.attackId) &&
+        Array.isArray(a.soldierIds) &&
+        a.soldierIds.length <= 5 &&
+        a.soldierIds.every(isString)
       );
     case 'openBattle':
       return isString(a.missionId);

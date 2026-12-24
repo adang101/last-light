@@ -128,18 +128,12 @@ describe('crafting limits (M4b review)', () => {
       ['fabricator', 1],
       ['foundry', 1],
     ]);
-    for (const item of [
-      'medium',
-      'light',
-      'heavy',
-      'cr7',
-      'frag_grenade',
-      'comms_unit',
-      'recon_drone',
-      'turret_kit',
-    ])
+    for (const item of ['medium', 'light', 'heavy', 'cr7', 'frag_grenade', 'comms_unit'])
       expect(fails(s, { type: 'craft', item, mark: 1 }), item).toBe('colony.error.gear_unknown');
     expect(fails(s, { type: 'craft', item: 'br9', mark: 1 })).toBeNull();
+    // M4e: the drone and the kit are made (the Hangar holds them), but only where a Hangar stands
+    for (const item of ['recon_drone', 'turret_kit', 'mule', 'bulldog'])
+      expect(fails(s, { type: 'craft', item, mark: 1 }), item).toBe('colony.error.hangar_none');
   });
 
   it('cancelling a waiting job refunds exactly what was paid, whatever the price is now', () => {

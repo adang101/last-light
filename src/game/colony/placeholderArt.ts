@@ -354,6 +354,9 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   chapel: [0x5a5448, 0x38342c],
   dampener_core: [0x3b4659, 0x252d3e],
   comms_array: [0x2e3748, 0x212837],
+  drop_bay: [0x4a3a38, 0x2c2220],
+  weapons_deck: [0x4a4636, 0x2c2a20],
+  hangar: [0x3e4650, 0x262c34],
 };
 
 /** Furniture and machinery inside one cell; (x, y) is the cell's top-left in the texture. */
@@ -728,6 +731,9 @@ const FAMILY: Record<RoomTypeId, number> = {
   chapel: 0xe0a64a,
   dampener_core: 0x3478cc,
   comms_array: 0x5fd0e0,
+  drop_bay: 0xd0603c,
+  weapons_deck: 0xe6b84a,
+  hangar: 0x8fa3b8,
 };
 const GUNMETAL = 0x30363c;
 

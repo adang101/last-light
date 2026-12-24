@@ -32,6 +32,7 @@ import {
 } from '../campaign/opening';
 import { isKindlingAction, performKindling } from '../kindlings/actions';
 import { isSignalAction, performSignal } from '../signal/actions';
+import { isGroundAction, performGround } from '../ground/actions';
 import { isResearchAction, performResearch } from '../research/actions';
 import { deckOpen } from '../research/effects';
 import { tier3Lock } from '../research/rules';
@@ -139,6 +140,7 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
     return fail('colony.error.room_locked');
   }
   if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
+  if (def.hullRing && a.layer !== 0) return fail('colony.error.hull_ring_only');
   if (!Number.isInteger(a.cells) || a.cells < def.minCells || a.cells > def.maxCells) {
     return fail('colony.error.bad_cells');
   }
@@ -413,6 +415,10 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
   }
   if (isKindlingAction(action)) {
     const r = performKindling(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isGroundAction(action)) {
+    const r = performGround(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isSignalAction(action)) {

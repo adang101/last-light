@@ -607,8 +607,11 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
         finish(s, atk); // the hex is no longer held: nothing to attack
         continue;
       }
+      // The garrison, and the Cinder team dropped to answer the warning (M4e), who fight beside it.
       const defenders = fighters(s, atk).filter(
-        (c) => (c.soldier as NonNullable<Colonist['soldier']>).stationedAt === owner.id,
+        (c) =>
+          (c.soldier as NonNullable<Colonist['soldier']>).stationedAt === owner.id ||
+          atk.dropIds?.includes(c.id) === true,
       );
       if (atk.choice === 'defend' && defenders.length > 0) {
         atk.status = 'awaiting_battle';

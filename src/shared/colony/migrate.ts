@@ -1,5 +1,5 @@
 /** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II); add a step here whenever COLONY_VERSION goes up. */
-import { COLONY_VERSION } from '../../data/colony/balance';
+import { COLONY_VERSION, GROUND_WAR_ROOMS } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
@@ -10,6 +10,7 @@ import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
 import { newSignal } from '../signal/state';
+import { newGround } from '../ground/state';
 import { newResearch } from '../research/state';
 import { newMilitary } from '../soldiers/state';
 import { START_REGION, vigilRegion } from '../../data/eden/regions';
@@ -231,6 +232,23 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
         unlocks: have.includes('dampener_core') ? have : [...have, 'dampener_core'],
       },
     };
+  },
+  9: (save) => {
+    // v9 -> v10 (M4e): the ground war. Every colony gets its `ground` state (no Charge, no drops, nothing in repair);
+    // a colony already in Act II or later has the Drop Bay, Weapons Deck and Hangar open for building, as Act II's
+    // start opens them. Nothing else changes: missions carry no modifiers or events, soldiers are no Cinders.
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
+    const out: Record<string, unknown> = { ...save, ground: newGround() };
+    if (act >= SIGNAL_FROM_ACT) {
+      const vault = (save.vault ?? {}) as Record<string, unknown>;
+      const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+      out.vault = {
+        ...vault,
+        unlocks: [...have, ...GROUND_WAR_ROOMS.filter((g) => !have.includes(g))],
+      };
+    }
+    return out;
   },
 };
 

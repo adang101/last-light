@@ -66,6 +66,10 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   // quiet deep blue, the Comms Array's screen cyan.
   dampener_core: 0x3478cc,
   comms_array: 0x6fb0c4,
+  // M4e: the ground war's rooms: pod-bay red, battery gold, hangar steel.
+  drop_bay: 0xd0603c,
+  weapons_deck: 0xe6b84a,
+  hangar: 0x8fa3b8,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -90,6 +94,9 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   chapel: 0xffa957,
   dampener_core: 0xdbe8ff,
   comms_array: 0xa6dcff,
+  drop_bay: 0xffb27a,
+  weapons_deck: 0xffe08a,
+  hangar: 0xcfe0f2,
 };
 
 type Builder = (c: Ctx) => void;
@@ -2117,6 +2124,10 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   // M4d: the Core's column is the Reactor's column; the Comms Array is the Sensor Suite's dish and screens.
   dampener_core: reactor,
   comms_array: sensorSuite,
+  // M4e placeholders until the art pass: the Point Defense's and the Armory's builds.
+  drop_bay: armory,
+  weapons_deck: armory,
+  hangar: armory,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

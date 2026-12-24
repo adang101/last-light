@@ -21,6 +21,7 @@ import {
   START_ARMOR_MARK,
   START_WEAPON_MARK,
   MIN_BATTLE_MINUTES,
+  DESCENT_MINUTES,
 } from '../../data/missions/balance';
 import type {
   BattleResult,
@@ -36,7 +37,7 @@ import type {
 import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
 import { seedFromString } from '../rng';
 import { isAboard } from '../colony/colonists';
-import { departureFor } from './travel';
+import { departureFor, dropOrigin } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
 import { signalDoctrineFits } from '../signal/spikes';
@@ -44,6 +45,11 @@ import { signalOn } from '../signal/state';
 import { kindlingById, mapSurvivors } from '../kindlings/states';
 import { strikeAt } from '../aegis/garrison';
 import { podsAt, recoveryTarget } from '../kindlings/recover';
+import { factorsOf, groundWarOn, rollModifiers } from '../ground/effects';
+import { rollEvent } from '../ground/midMission';
+import { dropRefusal, isCinder } from '../ground/rules';
+import { supportTravelFactor, supportUnitError, takeSupportUnit } from '../ground/units';
+import { DROP_MINUTES } from '../../data/ground/balance';
 
 export type MissionAction = Extract<
   ColonyAction,
@@ -224,9 +230,11 @@ function launch(
   if (s.missions.length >= Math.max(MAX_ACTIVE_MISSIONS, squadSlots(s))) {
     return fail('colony.error.mission_squad_limit');
   }
-  // Support units come with the Hangar and vehicle inventory (later): until then none can be sent.
-  if (a.supportId !== undefined && a.supportId !== null)
-    return fail('colony.error.mission_no_support');
+  // A support unit (M4e) comes from the Hangar's stock: a drone, a turret kit, a Mule or a Bulldog.
+  if (a.supportId !== undefined && a.supportId !== null) {
+    const why = supportUnitError(s, a.supportId);
+    if (why) return fail(why);
+  }
   const squad = squadOf(s, a.soldierIds);
   if (typeof squad === 'string') return fail(squad);
   for (const c of squad) {
@@ -246,10 +254,24 @@ function launch(
     if (s.eden.settlements.length === 0) return fail('colony.error.mission_no_base');
   }
 
+  // A Cinder drop (M4e): every soldier is a Cinder, the Drop Bay has a drop left today and no Vigil watches the hex.
+  const drop = a.drop === true;
+  if (drop) {
+    if (!groundWarOn(s) || !squad.every(isCinder)) return fail('colony.error.cinder_not_cinder');
+    const why = dropRefusal(s, a.hex, s.minute);
+    if (why) return fail(why);
+  }
   const dep = departureFor(s, target, s.minute);
   const id = `m${s.nextId++}`;
-  const arriveAt = dep.departAt + dep.descent + dep.ground;
+  // What the hex rolled (modifiers; a story mission's scenes are authored, so it rolls none) and the pace it sets.
+  const modifiers = groundWarOn(s) && !site ? rollModifiers(s.seed, id, a.kind) : [];
+  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a.supportId);
+  const ground = drop ? 0 : Math.ceil(dep.ground * pace);
+  const descent = drop ? DROP_MINUTES : dep.descent;
+  const departAt = drop ? s.minute : dep.departAt;
+  const arriveAt = departAt + descent + ground;
   const duration = Math.ceil(MISSION_MINUTES[a.kind] * DOCTRINES[doctrine].duration);
+  const home = drop ? dropOrigin(s, a.hex) : null;
   const mission: Mission = {
     id,
     kind: a.kind,
@@ -259,13 +281,13 @@ function launch(
     ...(signalOn(s) ? { signalLaunch: true } : {}),
     soldierIds: squad.map((c) => c.id),
     supportId: a.supportId ?? null,
-    originId: dep.originId,
-    origin: { q: dep.origin.q, r: dep.origin.r },
+    originId: home ? home.id : dep.originId,
+    origin: home ? { q: home.at.q, r: home.at.r } : { q: dep.origin.q, r: dep.origin.r },
     launchedAt: s.minute,
-    departAt: dep.departAt,
+    departAt,
     arriveAt,
     completeAt: a.mode === 'auto' ? arriveAt + duration : null,
-    travelBack: dep.ground + dep.descent,
+    travelBack: drop ? DESCENT_MINUTES : ground + descent,
     returnAt: null,
     status: 'outbound',
     intel: 'none',
@@ -276,7 +298,13 @@ function launch(
     openedAt: null,
     ...(site ? { story: site.id } : {}),
     ...(a.kind === 'recovery' ? { kindlingId: recoveryTarget(s, a.hex)?.id as string } : {}),
+    ...(modifiers.length > 0 ? { modifiers } : {}),
+    ...(drop ? { drop: true } : {}),
   };
+  const event = rollEvent(s, mission, duration);
+  if (event) mission.event = event;
+  if (a.supportId !== undefined && a.supportId !== null) takeSupportUnit(s, a.supportId);
+  if (drop) s.ground.drops.push(s.minute);
   for (const c of squad) {
     (c.soldier as NonNullable<Colonist['soldier']>).missionId = id;
     c.roomId = null;
