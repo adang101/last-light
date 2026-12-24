@@ -137,8 +137,7 @@ import { linkChanges } from '../../shared/eden/roads';
 import { settlementName } from './reportText';
 import { hullBayAt, hullBayRect } from './hullBays';
 import type { HullBayId } from './hullBays';
-import { cryoSheetModel } from './cryoSheet';
-import { shuttleBayModel } from '../eden/shuttleBay';
+import { baySheetModel } from './baySheet';
 import { actTwoOn } from '../eden/actTwoSheet';
 import type { SheetModel } from '../eden/sheetModel';
 import { roomSheetRows } from './roomSheet';
@@ -2164,11 +2163,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     });
   }
 
-  /** The sheet of a bay on the hull (M4f); null in Act I. */
+  /** The sheet of a bay on the hull (M4f). */
   private baySheet(id: HullBayId): SheetModel | null {
     const minute = Math.max(this.state.minute, this.clock.nowMinute());
-    if (!actTwoOn(this.state)) return null;
-    return id === 'cryo' ? cryoSheetModel(this.state, minute) : shuttleBayModel(this.state, minute);
+    return baySheetModel(this.state, id, minute);
   }
 
   private bayActions(id: HullBayId): PanelAction[] {

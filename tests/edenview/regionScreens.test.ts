@@ -1,4 +1,5 @@
 /** The M4f screen models: the region map, the Act II rows of the Eden sheets, the hull bays and their sheets. */
+import { baySheetModel } from '../../src/game/colony/baySheet';
 import { HEX_H } from '../../src/game/eden/art';
 import { MIN_TAP } from '../../src/game/ui/theme';
 import { describe, expect, it } from 'vitest';
@@ -270,6 +271,16 @@ describe('the hull bays', () => {
     s.campaign.phase = 'prologue';
     expect(hullBayAt(s, r.x + r.w / 2, r.y + r.h / 2, 1)).toBeNull();
     expect(cryoSheetModel(s, s.minute)).toBeNull();
+  });
+
+  it('show their sheet for the tapped bay in Act I', () => {
+    const s = act1();
+    s.campaign.phase = 'chapter';
+    for (const id of ['cryo', 'shuttle'] as const) {
+      expect(baySheetModel(s, id, s.minute)!.rows.length).toBeGreaterThan(0);
+    }
+    s.campaign.phase = 'prologue';
+    expect(baySheetModel(s, 'shuttle', s.minute)).toBeNull();
   });
 
   it('wake sleepers from the sheet in Act I', () => {
