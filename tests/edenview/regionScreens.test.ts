@@ -220,15 +220,30 @@ describe('the settlement sheet’s road link', () => {
 });
 
 describe('the hull bays', () => {
-  it('open from the module, with a finger-sized hit area, in Act II only', () => {
+  it('open from the module, with a finger-sized hit area, in Act I too', () => {
     const { s } = actTwo(1);
+    s.campaign.phase = 'chapter';
     const r = hullBayRect('cryo');
     expect(hullBayAt(s, r.x + r.w / 2, r.y + r.h / 2, 0.5)).toBe('cryo');
     // 44 screen px at zoom 0.5 is 88 world units: a little above the 78-high module still counts
     expect(hullBayAt(s, r.x + 10, r.y - 4, 0.5)).toBe('cryo');
     s.aegis.act = 1;
+    expect(hullBayAt(s, r.x + r.w / 2, r.y + r.h / 2, 1)).toBe('cryo');
+    const shuttle = hullBayRect('shuttle');
+    expect(hullBayAt(s, shuttle.x + shuttle.w / 2, shuttle.y + shuttle.h / 2, 1)).toBe('shuttle');
+    // not while the prologue guides the taps
+    s.campaign.phase = 'prologue';
     expect(hullBayAt(s, r.x + r.w / 2, r.y + r.h / 2, 1)).toBeNull();
     expect(cryoSheetModel(s, s.minute)).toBeNull();
+  });
+
+  it('wake sleepers from the sheet in Act I', () => {
+    const s = act1();
+    s.campaign.phase = 'chapter';
+    s.resources.cryo = 100;
+    s.colonists = s.colonists.slice(0, 2);
+    const wake = cryoSheetModel(s, s.minute)!.actions.find((a) => a.id === 'wake')!;
+    expect(wake).toMatchObject({ enabled: true, vars: { n: 5, cost: 25 } });
   });
 
   it('offer a wake with its count, price and beds, and say why not', () => {
@@ -248,7 +263,7 @@ describe('the hull bays', () => {
     expect(model.actions.find((a) => a.id === 'wake')!.reasonKey).toBe('colony.error.cryo_busy');
   });
 
-  it('show the carry cap by tier and the second shuttle in Act II only', () => {
+  it('show the carry cap, the tier and the second shuttle in Act II only', () => {
     const { s } = actTwo(1);
     const text = words(shuttleBayModel(s, s.minute).rows);
     expect(text).toContain(t('ui.eden.bay.carry_value', { n: 300 }));
@@ -257,6 +272,10 @@ describe('the hull bays', () => {
     const before = words(shuttleBayModel(early, early.minute).rows);
     expect(before).not.toContain(t('ui.eden.bay.carry'));
     expect(before).not.toContain(t('eden.upgrade.second_shuttle'));
+    expect(before).not.toContain(t('ui.hull.shuttle_bay.effect'));
+    const actions = shuttleBayModel(early, early.minute).actions.map((a) => a.id);
+    expect(actions).not.toContain('hull_shuttle_bay');
+    expect(shuttleBayModel(s, s.minute).actions.map((a) => a.id)).toContain('hull_shuttle_bay');
   });
 });
 

@@ -1,4 +1,4 @@
-/** Taps on the two bays on the outer hull (M4f, pure): the module drawn there opens its sheet, in Act II. */
+/** Taps on the two bays on the outer hull (M4f, pure): the module drawn there opens its sheet. */
 import type { ColonyState } from '../../shared/colony';
 import { actTwoOn } from '../eden/actTwoSheet';
 import { HULL_BAYS, HULL_BAY_SINK, HULL_TOP_ABOVE } from './art';
@@ -14,6 +14,10 @@ export function hullBayRect(id: HullBayId): Rect {
   return { x: b.x, y: layerTop(0) - HULL_TOP_ABOVE + HULL_BAY_SINK - b.h, w: b.w, h: b.h };
 }
 
+/** The bays answer in every act once the prologue (which guides its own taps) is over. */
+export const hullBaysOpen = (state: ColonyState): boolean =>
+  actTwoOn(state) || state.campaign.phase !== 'prologue';
+
 /** The bay under a world point at a zoom; its hit area is at least a finger tall and wide on screen. */
 export function hullBayAt(
   state: ColonyState,
@@ -21,7 +25,7 @@ export function hullBayAt(
   wy: number,
   zoom: number,
 ): HullBayId | null {
-  if (!actTwoOn(state)) return null;
+  if (!hullBaysOpen(state)) return null;
   for (const id of ['cryo', 'shuttle'] as const) {
     const r = hullBayRect(id);
     const gx = Math.max(0, MIN_TAP / zoom - r.w) / 2;

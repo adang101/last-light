@@ -42,7 +42,12 @@ import { generateMapReport } from '../../shared/mapgen/generate';
 import { missionStage } from '../../shared/mapgen/mission';
 import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
-import { applyDrop, applyOrbitalStrike, applySupportUnit, makeRoom } from '../../shared/battle/ground';
+import {
+  applyDrop,
+  applyOrbitalStrike,
+  applySupportUnit,
+  makeRoom,
+} from '../../shared/battle/ground';
 import { kindlingById } from '../../shared/kindlings';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';

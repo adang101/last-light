@@ -6,19 +6,19 @@ import { THAW_MINUTES } from '../../data/eden/cryo';
 import { t } from '../../i18n';
 import type { ColonyState } from '../../shared/colony';
 import { cryoBayView } from '../../shared/eden/views';
-import { actTwoOn } from '../eden/actTwoSheet';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
 import { hullAction, hullRows } from '../soldiers/armoryModel';
 import { spanText } from '../squads/squadText';
 import { colonyKeys } from './art';
 import type { RegionIcon } from './art';
+import { hullBaysOpen } from './hullBays';
 import type { Row } from './colonyText';
 
 const art = (id: RegionIcon): NonNullable<Row['art']> => ({ key: colonyKeys.regionIcon(id) });
 
-/** Null in Act I: the hull's bays open with Act II. */
+/** The standard wake works in any act; null only while the prologue runs. */
 export function cryoSheetModel(state: ColonyState, minute: number): SheetModel | null {
-  if (!actTwoOn(state)) return null;
+  if (!hullBaysOpen(state)) return null;
   const view = cryoBayView(state);
   const held = Math.floor(state.resources.cryo);
   const rows: Row[] = [

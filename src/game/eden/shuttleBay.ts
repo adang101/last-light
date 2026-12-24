@@ -182,8 +182,11 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       command: { kind: 'dispatch', action },
     });
   }
-  // M4b: the Shuttle Bay's own tier (the fixed room's upgrade, 500 Alloys then 1,500 and 20 salvage)
-  rows.push(...hullRows(state, 'shuttle_bay'));
-  actions.push(hullAction(state, 'shuttle_bay', minute));
+  // M4b: the Shuttle Bay's own tier (the fixed room's upgrade, 500 Alloys then 1,500 and 20 salvage). All it raises is
+  // the carry cap, which Act I does not have, so the tier is not offered there.
+  if (act2) {
+    rows.push(...hullRows(state, 'shuttle_bay'));
+    actions.push(hullAction(state, 'shuttle_bay', minute));
+  }
   return { rows, actions };
 }
