@@ -273,6 +273,9 @@ describe('i18n', () => {
       combat: 3,
       // prologue screens (M4j)
       grade: 'A',
+      rating: 1,
+      load: 'Spares',
+      no: 1,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

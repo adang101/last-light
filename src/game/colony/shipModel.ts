@@ -19,9 +19,12 @@ import { roomName } from './colonyText';
 import { formatClock } from './reportText';
 import { roomRect } from './layout';
 import { spanText } from '../squads/squadText';
+import { kindlingLog } from '../../shared/kindlings/log';
+import { flightRating } from '../../shared/kindlings/pilots';
+import { fullName } from './colonyText';
 
-/** The tabs of the Ship status sheet, left to right. M4j appends `kindlings`. */
-export const SHIP_TABS = ['defense', 'vigils'] as const;
+/** The tabs of the Ship status sheet, left to right. `kindlings` is the Kindling log (M4j). */
+export const SHIP_TABS = ['defense', 'vigils', 'kindlings'] as const;
 export type ShipTab = (typeof SHIP_TABS)[number];
 
 export const shipTabList = (): { id: ShipTab; labelKey: string }[] =>
@@ -294,9 +297,114 @@ export function shipRows(s: ColonyState, tab: ShipTab): ShipRow[] {
   switch (tab) {
     case 'vigils':
       return vigilRows(s);
+    case 'kindlings':
+      return kindlingRows(s);
     default:
       return defenseRows(s);
   }
+}
+
+// --- the Kindling log (M4j) ------------------------------------------------------------------------------------
+
+/**
+ * The Kindling log: a header "Home: n of 4,800 · officers m of 64" with the swarm study under it, the free wake, the
+ * shuttle's pilot (stand them down) and the recovered pilots who can take the stick, then one line per Kindling: its
+ * number, name and state. Empty until the wing has launched (a sandbox colony has none).
+ */
+export function kindlingRows(s: ColonyState): ShipRow[] {
+  const log = kindlingLog(s);
+  if (!log.shown) return [];
+  const rows: ShipRow[] = [
+    {
+      id: 'kindling:home',
+      label: t('ui.kindling.home', {
+        n: log.home.toLocaleString('en-US'),
+        of: log.of.toLocaleString('en-US'),
+        officers: log.officersHome,
+        officersOf: log.officersOf,
+      }),
+      detail: t('ui.kindling.swarm', { points: log.swarmPoints }),
+      action: { kind: 'none' },
+    },
+  ];
+  const wake: ColonyAction = { type: 'freeWake' };
+  const can = canPerform(s, wake, s.minute);
+  rows.push({
+    id: 'kindling:wake',
+    label: t('ui.kindling.wake'),
+    detail:
+      can.ok || log.freeWakes < 1 ? t('ui.kindling.wake_detail') : t(can.error ?? 'ui.ship.empty'),
+    tag:
+      log.freeWakes > 0
+        ? t('ui.kindling.wake_tag', { n: log.freeWakes })
+        : t('ui.kindling.wake_tag_none'),
+    tagWarn: !can.ok,
+    dim: !can.ok,
+    action: { kind: 'dispatch', action: wake },
+  });
+  const stick = s.eden.shuttle.pilot ?? null;
+  const at = stick === null ? undefined : s.colonists.find((c) => c.id === stick);
+  if (at) {
+    rows.push({
+      id: 'kindling:pilot',
+      label: t('ui.kindling.pilot_at', { name: fullName(at) }),
+      detail: t('ui.kindling.pilot_at_detail', { rating: flightRating(at) }),
+      tag: t('ui.kindling.pilot_tag'),
+      action: { kind: 'dispatch', action: { type: 'assignPilot', colonistId: null } },
+    });
+  } else {
+    rows.push({
+      id: 'kindling:pilot',
+      label: t('ui.kindling.pilot_none'),
+      detail: t('ui.kindling.pilot_none_detail'),
+      dim: true,
+      action: { kind: 'none' },
+    });
+  }
+  for (const c of s.colonists) {
+    if (flightRating(c) <= 0 || c.id === stick) continue;
+    const action: ColonyAction = { type: 'assignPilot', colonistId: c.id };
+    const ok = canPerform(s, action, s.minute);
+    rows.push({
+      id: `kindling:pick:${c.id}`,
+      label: t('ui.kindling.pilot_pick', { name: fullName(c) }),
+      detail: ok.ok
+        ? t('ui.kindling.pilot_pick_detail', { rating: flightRating(c) })
+        : t(ok.error ?? 'ui.ship.empty'),
+      tag: t('ui.kindling.pilot_tag'),
+      tagWarn: !ok.ok,
+      dim: !ok.ok,
+      action: { kind: 'dispatch', action },
+    });
+  }
+  for (const k of log.rows) {
+    const status = t(`kindling.status.${k.status}`);
+    const place = t(`kindling.place.${k.place}`);
+    const detail =
+      k.status === 'located' && k.load
+        ? t('ui.kindling.row_detail_located', {
+            status,
+            place,
+            load: t(`kindling.load.${k.load}`),
+            days: k.daysLocated ?? 0,
+          })
+        : k.load
+          ? t('ui.kindling.row_detail_load', { status, place, load: t(`kindling.load.${k.load}`) })
+          : t('ui.kindling.row_detail', { status, place });
+    const bad = k.status === 'lost' || k.status === 'taken' || k.status === 'missing';
+    rows.push({
+      id: `kindling:${k.id}`,
+      label: t('ui.kindling.row', { no: String(k.no).padStart(2, '0'), name: t(k.nameKey) }),
+      detail,
+      ...(k.survivorsHome > 0
+        ? { tag: t('ui.kindling.row_homecount', { n: k.survivorsHome }) }
+        : {}),
+      tagWarn: bad,
+      dim: k.status === 'aboard' || k.status === 'recovered',
+      action: { kind: 'none' },
+    });
+  }
+  return rows;
 }
 
 // --- the Memorial Wall ---------------------------------------------------------------------------------------------

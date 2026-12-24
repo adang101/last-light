@@ -2612,5 +2612,22 @@
   "ui.prologue.range.tagged": "Marines tagged out",
   "ui.prologue.range.hud": "Training charges: nobody is hurt, and the range cannot be lost.",
   "ui.prologue.range.tagged_out": "Tagged out",
-  "ui.prologue.range.nobody_hurt": "Training charges: nobody is hurt, and the range cannot be lost."
+  "ui.prologue.range.nobody_hurt": "Training charges: nobody is hurt, and the range cannot be lost.",
+  "ui.ship.tab.kindlings": "Kindlings",
+  "ui.kindling.row": "K-{no} {name}",
+  "ui.kindling.row_detail": "{status} · {place}",
+  "ui.kindling.row_detail_load": "{status} · {place} · {load}",
+  "ui.kindling.row_detail_located": "{status} · {place} · {load} · {days} d",
+  "ui.kindling.row_homecount": "{n} home",
+  "ui.kindling.pilot_at": "Shuttle pilot: {name}",
+  "ui.kindling.pilot_at_detail": "Flight rating {rating}. Tap to stand them down.",
+  "ui.kindling.pilot_none": "No pilot at the shuttle's stick",
+  "ui.kindling.pilot_none_detail": "Only a recovered Kindling pilot can fly it.",
+  "ui.kindling.pilot_pick": "Post {name} at the stick",
+  "ui.kindling.pilot_pick_detail": "Flight rating {rating}",
+  "ui.kindling.pilot_tag": "Pilot",
+  "ui.kindling.wake": "Free wake",
+  "ui.kindling.wake_detail": "Five colonists thaw from the survivors home, at no Cryo-stock cost.",
+  "ui.kindling.wake_tag": "{n} banked",
+  "ui.kindling.wake_tag_none": "None banked"
 }

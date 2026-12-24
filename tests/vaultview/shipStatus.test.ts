@@ -36,7 +36,7 @@ const row = (s: ColonyState, id: string) => defenseRows(s).find((r) => r.id === 
 
 describe('the sheet is tabbed', () => {
   it('lists its tabs, each with a label, so a later slice can add one', () => {
-    expect(SHIP_TABS).toEqual(['defense', 'vigils']);
+    expect(SHIP_TABS).toEqual(['defense', 'vigils', 'kindlings']);
     for (const tab of shipTabList()) expect(t(tab.labelKey)).not.toBe(tab.labelKey);
     for (const tab of SHIP_TABS) expect(Array.isArray(shipRows(defended(), tab))).toBe(true);
   });
