@@ -198,15 +198,12 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
     const kept = Math.floor(take.amount * (1 - lostShare));
     s.resources[take.resource] += kept;
     delivered[take.resource] += kept;
-    // Drawn from the group's settlements in order (the fractional rest, and any excess over the cap, stays).
-    let owed = take.amount;
-    for (const id of take.from) {
-      const stock = eden.settlements.find((x) => x.id === id)!.stockpile;
-      const drawn =
-        id === take.from[take.from.length - 1] ? owed : Math.min(owed, stock[take.resource]);
-      stock[take.resource] = Math.max(0, stock[take.resource] - drawn);
-      owed -= drawn;
-    }
+    // Drawn from the group as a whole, and what stays is shared out evenly: a road cut this minute leaves no
+    // settlement emptied (the fractional rest, and any excess over the cap, stays).
+    const stocks = take.from.map((id) => eden.settlements.find((x) => x.id === id)!.stockpile);
+    const total = stocks.reduce((n, x) => n + x[take.resource], 0);
+    for (const stock of stocks)
+      stock[take.resource] = Math.max(0, total - take.amount) / stocks.length;
   }
   const up = plan.up.filter((id) => !dead.has(id));
   const down = shotDown ? [] : plan.down;

@@ -8,6 +8,7 @@
  */
 import type { ColonyState, EdenHex, ImprovementId, MissionKind } from '../../shared/colony/types';
 import { AEGIS_ZONE_RADIUS } from '../../data/eden/balance';
+import { hasRoad } from '../../shared/eden/roads';
 import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
 import { aegisZoneKeys } from '../../shared/eden/rules';
 import { AEGIS_INK, HEX_DIRS, edenKeys, hexToScreen, terrainVariant, wallLayers } from './art';
@@ -145,7 +146,7 @@ export function planMap(input: MapInput): HexPlan[] {
   const at = new Map(input.hexes.map((h) => [hexKey(h.q, h.r), h]));
   const zone = aegisZone(input.hexes);
   const roads = new Set<string>(input.roads ?? []);
-  for (const h of input.hexes) if (h.improvement === 'road') roads.add(hexKey(h.q, h.r));
+  for (const h of input.hexes) if (hasRoad(h)) roads.add(hexKey(h.q, h.r));
   const centres = new Map(
     input.settlements.map((s) => [hexKey(s.q, s.r), settlementTier(s.held.length)]),
   );

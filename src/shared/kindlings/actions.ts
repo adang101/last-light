@@ -3,8 +3,7 @@
  * modules they run inside colony `applyAction`, which simulates first, validates on a copy and applies.
  */
 import { WAKE_SIZE } from '../../data/kindlings/balance';
-import { bedCountOf } from '../campaign/beds';
-import { nextColonistNo } from '../campaign/people';
+import { freeBeds, nextColonistNo } from '../campaign/people';
 import { autoAssignColonists } from '../colony/autoassign';
 import { isAboard } from '../colony/colonists';
 import { generateColonists } from '../colony/colonists';
@@ -58,8 +57,7 @@ function assignPilot(
 /** Spend one banked free wake: five colonists thaw from the survivors home (no Cryo-stock), if the beds are there. */
 function freeWake(s: ColonyState, now: number): KindlingOutcome {
   if (bankedWakes(s.kindlings) < 1) return fail('colony.error.kindling_no_wake');
-  const promised = s.military.hull.cryo_bay.thawing?.count ?? 0; // beds a standard wake is thawing into
-  if (bedCountOf(s) - s.colonists.length - promised < WAKE_SIZE) {
+  if (freeBeds(s) < WAKE_SIZE) {
     return fail('colony.error.kindling_no_beds');
   }
   const rng = new Rng(seedFromString(`${s.seed}:freewake:${s.kindlings.wakesUsed}`));

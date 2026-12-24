@@ -185,7 +185,7 @@ function basinSession(s: ColonyState, minute: number, log: PlayerLog): ColonySta
   const pops = settlementPops(s.colonists);
   const landed = pops.get(basin.id) ?? 0;
   const queued = s.eden.shuttle.down.filter((id) => s.eden.shuttle.bound[id] === basin.id).length;
-  const want = Math.min(SETTLERS, housingOf(s.eden, basin)) - landed - queued;
+  const want = Math.min(SETTLERS, housingOf(s, basin)) - landed - queued;
   if (want > 0) {
     const ids = s.colonists
       .filter(

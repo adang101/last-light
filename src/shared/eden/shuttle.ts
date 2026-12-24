@@ -269,7 +269,7 @@ export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
       dead.push(id);
       continue;
     }
-    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
+    if ((pops.get(target.id) ?? 0) >= housingOf(state, target)) {
       stay.push(id);
       continue;
     }

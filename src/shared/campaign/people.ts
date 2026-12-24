@@ -106,9 +106,12 @@ export function rescuePod(s: ColonyState, now: number, events: ColonyEvent[]): s
   return ids;
 }
 
-/** Beds free for a thaw: the ship's beds and every settlement's housing, less everyone who lives there. */
+/**
+ * Beds free for a thaw: the ship's beds and every settlement's housing, less everyone who lives there and everyone a
+ * standard wake is still thawing.
+ */
 export function freeBeds(s: ColonyState): number {
-  return bedCountOf(s) - s.colonists.length;
+  return bedCountOf(s) - s.colonists.length - (s.military.hull.cryo_bay.thawing?.count ?? 0);
 }
 
 const topSkills = (c: Colonist): SkillId[] =>

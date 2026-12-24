@@ -327,7 +327,7 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
   if (colonist.settlementId !== null) {
     // On Eden: the settlement's hunger and housing; the ship's Mess Hall and beds do not reach.
     const home = state.eden.settlements.find((x) => x.id === colonist.settlementId);
-    const crowded = !edenBedHolders(state.eden, state.colonists).has(colonist.id);
+    const crowded = !edenBedHolders(state).has(colonist.id);
     const parts = [
       { key: 'ui.colony.people.why_base', amount: MORALE_TARGET_BASE },
       home?.hungry

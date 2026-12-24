@@ -113,6 +113,7 @@ var RESTORE_MINUTES = 24 * 60;
 var CREW_SIZE = 2;
 var EMBER_RATIONS_ALARM_HOURS = 6;
 var HOUSING_BASE = 12;
+var HOUSING_BASE_CHARTER = 18;
 var HOUSING_MAX = 30;
 var STOCKPILE_CAP = 600;
 var EDEN_RATIONS_PER_COLONIST_HOUR = 1;
@@ -1834,10 +1835,11 @@ function settlementPops(colonists) {
   return pops;
 }
 var byId = (a2, b) => a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0);
-function edenBedHolders(eden, colonists) {
+function edenBedHolders(s) {
+  const { eden, colonists } = s;
   const out = /* @__PURE__ */ new Set();
   for (const home of eden.settlements) {
-    const housing = housingOf(eden, home);
+    const housing = housingOf(s, home);
     colonists.filter((c2) => c2.settlementId === home.id).sort(byId).slice(0, housing).forEach((c2) => out.add(c2.id));
   }
   return out;
@@ -1987,8 +1989,9 @@ function settlementYield(index, settlement, pop, crewed, rationsMult2 = 1) {
   total.rations *= rationsMult2;
   return total;
 }
-function housingOf(eden, settlement) {
-  let housing = HOUSING_BASE;
+function housingOf(s, settlement) {
+  const { eden } = s;
+  let housing = hasNode(s, "settler_charter") ? HOUSING_BASE_CHARTER : HOUSING_BASE;
   const held = new Set(settlement.held);
   for (const h of eden.hexes) {
     if (h.improvement === void 0) continue;
@@ -2385,6 +2388,47 @@ function placeKindlings(state, seed, eden, avoid = eden.settlements ? heldKeys({
   }
 }
 
+// src/shared/eden/roads.ts
+var hasRoad = (h) => h.improvement === "road" || h.road === true;
+function linkedGroups(eden, index = edenIndex(eden)) {
+  const all = eden.settlements;
+  if (all.length < 2) return all.map((s) => [s]);
+  const held = heldKeys(eden);
+  const centres = new Map(all.map((s) => [settlementKey(s), s]));
+  const passable = (key) => {
+    const h = index.get(key);
+    if (!h || h.contested !== void 0) return false;
+    return centres.has(key) || hasRoad(h) && held.has(key);
+  };
+  const seen = /* @__PURE__ */ new Set();
+  const groups = [];
+  for (const start of all) {
+    if (seen.has(start)) continue;
+    const found2 = /* @__PURE__ */ new Set([start]);
+    const from = settlementKey(start);
+    const visited = /* @__PURE__ */ new Set([from]);
+    const queue = passable(from) ? [from] : [];
+    while (queue.length > 0) {
+      const at = parseHexKey(queue.pop());
+      for (const n of neighbours(at)) {
+        const key = hexKey(n.q, n.r);
+        if (visited.has(key) || !passable(key)) continue;
+        visited.add(key);
+        queue.push(key);
+        const s = centres.get(key);
+        if (s) found2.add(s);
+      }
+    }
+    for (const s of found2) seen.add(s);
+    groups.push(all.filter((s) => found2.has(s)));
+  }
+  return groups;
+}
+function groupOf(eden, settlementId) {
+  return linkedGroups(eden).find((g) => g.some((s) => s.id === settlementId)) ?? [];
+}
+var groupCap = (group) => STOCKPILE_CAP * group.length;
+
 // src/shared/eden/regions.ts
 var ORIGIN = hex(0, 0);
 var REGION_CENTRES = (() => {
@@ -2460,25 +2504,98 @@ function buildRim(seed, centre) {
   rng.pick(far).feature = "uplink";
   return hexes;
 }
+var ROAD_REGIONS = [SILVERRUN.region, GLASS_FLATS.region];
+function roadGround(hexes, eden) {
+  const settlements = eden.settlements ?? [];
+  const held = heldKeys({ settlements });
+  const centres = new Set(settlements.map(settlementKey));
+  return (h) => {
+    const key = hexKey(h.q, h.r);
+    if (centres.has(key) || held.has(key) && hasRoad(h)) return true;
+    if (inAegisZone(hexes, h)) return false;
+    if (held.has(key)) return h.feature === void 0 || h.improvement !== void 0;
+    return h.feature === void 0 && h.terrain !== "ash";
+  };
+}
+function wayTo(hexes, region, road, clearable) {
+  const at = edenIndex({ hexes });
+  const seen = /* @__PURE__ */ new Set();
+  let round = [{ to: ORIGIN, cleared: [] }];
+  while (round.length > 0) {
+    const next = [];
+    for (let i = 0; i < round.length; i++) {
+      const { to, cleared } = round[i];
+      const key = hexKey(to.q, to.r);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (at.get(key)?.region === region) return cleared;
+      for (const n of neighbours(to)) {
+        const h = at.get(hexKey(n.q, n.r));
+        if (!h || seen.has(hexKey(n.q, n.r))) continue;
+        if (road(h)) round.push({ to: n, cleared });
+        else if (clearable(h)) next.push({ to: n, cleared: [...cleared, h] });
+      }
+    }
+    round = next;
+  }
+  return null;
+}
+function reachable(eden, added) {
+  const hexes = [...eden.hexes, ...added];
+  const road = roadGround(hexes, eden);
+  return ROAD_REGIONS.every((region) => wayTo(hexes, region, road, () => false) !== null);
+}
 function actTwoHexes(seed, eden) {
   const taken = new Set(eden.hexes.map((h) => hexKey(h.q, h.r)));
   const free = REGION_CENTRES.map(
     (c2) => range(c2, REGION_RADIUS).every((x) => !taken.has(hexKey(x.q, x.r)))
   );
   const rng = new Rng(seedFromString(`${seed ^ EDEN_SEED_SALT}:board`));
-  const pairs = [0, 1, 2, 3, 4, 5].filter((i) => free[i] && free[(i + 1) % 6]);
+  const tiles = [0, 1, 2, 3, 4, 5];
+  const pairs = tiles.filter((i) => free[i] && free[(i + 1) % 6]);
   const at = rng.pick(pairs);
   const [a2, b] = rng.chance(50) ? [at, (at + 1) % 6] : [(at + 1) % 6, at];
-  const rim = rng.pick([0, 1, 2, 3, 4, 5].filter((i) => free[i] && i !== a2 && i !== b));
-  return [
-    ...buildRegion(seed, SILVERRUN, REGION_CENTRES[a2]),
-    ...buildRegion(seed, GLASS_FLATS, REGION_CENTRES[b]),
-    ...buildRim(seed, REGION_CENTRES[rim])
+  const rim = rng.pick(tiles.filter((i) => free[i] && i !== a2 && i !== b));
+  const build2 = ([x, y, z]) => [
+    ...buildRegion(seed, SILVERRUN, REGION_CENTRES[x]),
+    ...buildRegion(seed, GLASS_FLATS, REGION_CENTRES[y]),
+    ...buildRim(seed, REGION_CENTRES[z])
   ];
+  const first = build2([a2, b, rim]);
+  if (reachable(eden, first)) return first;
+  const others = pairs.flatMap((i) => [
+    [i, (i + 1) % 6],
+    [(i + 1) % 6, i]
+  ]).flatMap(
+    ([x, y]) => tiles.filter((z) => free[z] && z !== x && z !== y).map((z) => [x, y, z])
+  );
+  for (const choice2 of rng.shuffle(others)) {
+    const added = build2(choice2);
+    if (reachable(eden, added)) return added;
+  }
+  return first;
+}
+function openWays(eden, kindlings) {
+  const held = heldKeys({ settlements: eden.settlements ?? [] });
+  const kept = new Set(
+    [
+      ...kindlings.wing.map((k) => k.hex),
+      ...kindlings.wing.flatMap((k) => k.pods.map((c2) => c2.hex)),
+      ...kindlings.emberPods.map((c2) => c2.hex)
+    ].filter((k) => k !== null)
+  );
+  for (const region of ROAD_REGIONS) {
+    const way = wayTo(eden.hexes, region, roadGround(eden.hexes, eden), (h) => {
+      const key = hexKey(h.q, h.r);
+      return h.terrain === "ash" && h.feature === void 0 && h.restoring === void 0 && !held.has(key) && !kept.has(key) && !inAegisZone(eden.hexes, h);
+    });
+    for (const h of way ?? []) h.terrain = "canyon";
+  }
 }
 function growBoard(s) {
   if (hasActTwoBoard(s.eden)) return false;
   s.eden.hexes.push(...actTwoHexes(s.seed, s.eden));
+  openWays(s.eden, s.kindlings);
   revealAll(s.eden, edenIndex(s.eden));
   if (s.kindlings.wing.length > 0) placeKindlings(s.kindlings, s.seed, s.eden);
   return true;
@@ -3104,7 +3221,7 @@ var REARGUARD_MINUTES = 3 * 24 * 60;
 var FIRST_LIGHT_POP = 4;
 
 // src/shared/campaign/beds.ts
-var bedCountOf = (s) => bedCount(s.rooms) + s.eden.settlements.reduce((n, st) => n + housingOf(s.eden, st), 0);
+var bedCountOf = (s) => bedCount(s.rooms) + s.eden.settlements.reduce((n, st) => n + housingOf(s, st), 0);
 
 // src/shared/aegis/footprint.ts
 function footprintBreakdown(s) {
@@ -3246,7 +3363,7 @@ function rescuePod(s, now, events) {
   return ids;
 }
 function freeBeds(s) {
-  return bedCountOf(s) - s.colonists.length;
+  return bedCountOf(s) - s.colonists.length - (s.military.hull.cryo_bay.thawing?.count ?? 0);
 }
 var topSkills = (c2) => [...SKILL_IDS].sort((a2, b) => c2.skills[b] - c2.skills[a2]).slice(0, 2);
 function wakeBatch(s, choice2, count, batch, now, events) {
@@ -6016,47 +6133,6 @@ function stepCryo(s, now, events) {
   return true;
 }
 
-// src/shared/eden/roads.ts
-var hasRoad = (h) => h.improvement === "road" || h.road === true;
-function linkedGroups(eden, index = edenIndex(eden)) {
-  const all = eden.settlements;
-  if (all.length < 2) return all.map((s) => [s]);
-  const held = heldKeys(eden);
-  const centres = new Map(all.map((s) => [settlementKey(s), s]));
-  const passable = (key) => {
-    const h = index.get(key);
-    if (!h || h.contested !== void 0) return false;
-    return centres.has(key) || hasRoad(h) && held.has(key);
-  };
-  const seen = /* @__PURE__ */ new Set();
-  const groups = [];
-  for (const start of all) {
-    if (seen.has(start)) continue;
-    const found2 = /* @__PURE__ */ new Set([start]);
-    const from = settlementKey(start);
-    const visited = /* @__PURE__ */ new Set([from]);
-    const queue = passable(from) ? [from] : [];
-    while (queue.length > 0) {
-      const at = parseHexKey(queue.pop());
-      for (const n of neighbours(at)) {
-        const key = hexKey(n.q, n.r);
-        if (visited.has(key) || !passable(key)) continue;
-        visited.add(key);
-        queue.push(key);
-        const s = centres.get(key);
-        if (s) found2.add(s);
-      }
-    }
-    for (const s of found2) seen.add(s);
-    groups.push(all.filter((s) => found2.has(s)));
-  }
-  return groups;
-}
-function groupOf(eden, settlementId) {
-  return linkedGroups(eden).find((g) => g.some((s) => s.id === settlementId)) ?? [];
-}
-var groupCap = (group) => STOCKPILE_CAP * group.length;
-
 // src/data/eden/shuttle.ts
 var INTERCEPT_BASE = [5, 10, 15, 20, 25];
 var INTERCEPT_VIGIL = 15;
@@ -6264,7 +6340,7 @@ function planShuttleRun(state) {
       dead.push(id);
       continue;
     }
-    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
+    if ((pops.get(target.id) ?? 0) >= housingOf(state, target)) {
       stay.push(id);
       continue;
     }
@@ -6438,13 +6514,10 @@ function flyShuttle(s, now, events, which) {
     const kept = Math.floor(take.amount * (1 - lostShare));
     s.resources[take.resource] += kept;
     delivered[take.resource] += kept;
-    let owed = take.amount;
-    for (const id of take.from) {
-      const stock2 = eden.settlements.find((x) => x.id === id).stockpile;
-      const drawn = id === take.from[take.from.length - 1] ? owed : Math.min(owed, stock2[take.resource]);
-      stock2[take.resource] = Math.max(0, stock2[take.resource] - drawn);
-      owed -= drawn;
-    }
+    const stocks = take.from.map((id) => eden.settlements.find((x) => x.id === id).stockpile);
+    const total = stocks.reduce((n, x) => n + x[take.resource], 0);
+    for (const stock2 of stocks)
+      stock2[take.resource] = Math.max(0, total - take.amount) / stocks.length;
   }
   const up = plan.up.filter((id) => !dead.has(id));
   const down = shotDown ? [] : plan.down;
@@ -7029,12 +7102,13 @@ function answerError(m, choice2) {
 // src/shared/missions/travel.ts
 function hexTravelMinutes(h) {
   const base = TERRAIN_TRAVEL_MINUTES[h.terrain];
-  return h.improvement === "road" ? Math.ceil(base / ROAD_SPEEDUP) : base;
+  return hasRoad(h) ? Math.ceil(base / ROAD_SPEEDUP) : base;
 }
 function groundRoute(index, from, to) {
   const path = [{ q: from.q, r: from.r }];
   const costs = [];
   let cur = from;
+  let gap = false;
   while (hexDistance(cur, to) > 0) {
     const d = hexDistance(cur, to);
     let best;
@@ -7051,12 +7125,45 @@ function groundRoute(index, from, to) {
       costs.push(best.cost);
       cur = best.at;
     } else {
+      gap = true;
       costs.push(TERRAIN_TRAVEL_MINUTES.flats);
       cur = fallback;
     }
     path.push({ q: cur.q, r: cur.r });
   }
+  const round = gap ? wayRound(index, from, to) : null;
+  if (round) return round;
   return { path, costs, minutes: costs.reduce((n, c2) => n + c2, 0) };
+}
+function wayRound(index, from, to) {
+  const start = { at: from, minutes: 0, cost: 0, prev: null, done: false };
+  const nodes = /* @__PURE__ */ new Map([[hexKey(from.q, from.r), start]]);
+  const goal = hexKey(to.q, to.r);
+  for (; ; ) {
+    let next;
+    for (const n of nodes.values()) if (!n.done && (!next || n.minutes < next.minutes)) next = n;
+    if (!next) return null;
+    if (hexKey(next.at.q, next.at.r) === goal) break;
+    next.done = true;
+    for (const at of neighbours(next.at)) {
+      const key = hexKey(at.q, at.r);
+      const h = index.get(key);
+      if (!h) continue;
+      const cost = hexTravelMinutes(h);
+      const minutes = next.minutes + cost;
+      const seen = nodes.get(key);
+      if (!seen) nodes.set(key, { at, minutes, cost, prev: next, done: false });
+      else if (!seen.done && minutes < seen.minutes)
+        Object.assign(seen, { minutes, cost, prev: next });
+    }
+  }
+  const path = [];
+  const costs = [];
+  for (let n = nodes.get(goal); n; n = n.prev) {
+    path.unshift({ q: n.at.q, r: n.at.r });
+    if (n.prev) costs.unshift(n.cost);
+  }
+  return { path, costs, minutes: nodes.get(goal).minutes };
 }
 function groundMinutes(index, from, to) {
   return groundRoute(index, from, to).minutes;
@@ -7105,10 +7212,22 @@ function dropReturnAt(s, hex2, now) {
   const index = new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
   const at = parseHexKey(hex2) ?? { q: 0, r: 0 };
   const home = nearestSettlement(eden, at.q, at.r) ?? parseHexKey(eden.landing) ?? { q: 0, r: 0 };
-  const walk = groundMinutes(index, at, home);
+  const ready = now + groundMinutes(index, at, home);
+  return nextPickup(s, ready) + DESCENT_MINUTES;
+}
+function nextPickup(s, minute) {
+  const shuttle = s.eden.shuttle;
   const period = shuttlePeriod(s);
-  const next = Math.ceil((now + walk) / period) * period;
-  return next + DESCENT_MINUTES;
+  const late = (flyAt) => flyAt !== null && flyAt >= minute ? flyAt : null;
+  const flights = [];
+  if (!shuttle.destroyed) {
+    flights.push(nextRunOf({ ...shuttle, flyAt: late(shuttle.flyAt) }, minute - 1, period));
+  }
+  const second = shuttle.second;
+  if (second && !second.destroyed) {
+    flights.push(nextRunOfSecond({ ...second, flyAt: late(second.flyAt) }, minute - 1));
+  }
+  return flights.length > 0 ? Math.min(...flights) : Math.ceil(minute / period) * period;
 }
 function dropOrigin(s, hex2) {
   const at = parseHexKey(hex2) ?? { q: 0, r: 0 };
@@ -9206,7 +9325,7 @@ function simulate(state, toMinute) {
     }
     const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus + recBonus;
     const homes = /* @__PURE__ */ new Map();
-    const edenBeds = edenBedHolders(s.eden, s.colonists);
+    const edenBeds = edenBedHolders(s);
     for (const home of s.eden.settlements) {
       homes.set(home.id, MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED));
     }
@@ -10092,6 +10211,7 @@ function holdSacrifice(s, a2, now) {
       return fail7("colony.error.story_bad_sacrifice");
     }
     delete hex2.improvement;
+    delete hex2.road;
     if (owner.job?.hex === key) delete owner.job;
     target = key;
   } else {
@@ -10850,8 +10970,7 @@ function assignPilot(s, a2) {
 }
 function freeWake(s, now) {
   if (bankedWakes(s.kindlings) < 1) return fail10("colony.error.kindling_no_wake");
-  const promised = s.military.hull.cryo_bay.thawing?.count ?? 0;
-  if (bedCountOf(s) - s.colonists.length - promised < WAKE_SIZE) {
+  if (freeBeds(s) < WAKE_SIZE) {
     return fail10("colony.error.kindling_no_beds");
   }
   const rng = new Rng(seedFromString(`${s.seed}:freewake:${s.kindlings.wakesUsed}`));

@@ -4,6 +4,7 @@
  */
 import type { ColonyState, Mission } from '../../shared/colony';
 import { intelOf, storySites } from '../../shared/colony';
+import { hasRoad } from '../../shared/eden/roads';
 import { hexKey, parseHexKey } from '../../shared/eden/hex';
 import { edenKeys, hexToScreen } from '../eden/art';
 import type { IntelOverlay, StorySite } from '../eden/art';
@@ -25,7 +26,7 @@ const routeCache = new Map<string, { sig: string; route: MissionRoute }>();
  */
 export function cachedRoute(state: ColonyState, m: Mission): MissionRoute {
   let roads = 0;
-  for (const h of state.eden.hexes) if (h.improvement === 'road') roads++;
+  for (const h of state.eden.hexes) if (hasRoad(h)) roads++;
   const sig = `${state.seed}|${m.hex}|${m.origin?.q},${m.origin?.r}|${m.originId}|${m.departAt}|${m.arriveAt}|${roads}`;
   const hit = routeCache.get(m.id);
   if (hit && hit.sig === sig) return hit.route;

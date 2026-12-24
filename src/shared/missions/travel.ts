@@ -5,16 +5,18 @@ import {
   TERRAIN_TRAVEL_MINUTES,
 } from '../../data/missions/balance';
 import { shuttlePeriod } from '../kindlings/pilots';
+import { nextRunOf, nextRunOfSecond } from '../eden/generate';
 import { hexDistance, hexKey, neighbours, parseHexKey } from '../eden/hex';
 import type { Axial } from '../eden/hex';
 import { nearestSettlement, ownerOf } from '../eden/rules';
+import { hasRoad } from '../eden/roads';
 import type { HexIndex } from '../eden/rules';
 import type { ColonyState, EdenHex } from '../colony/types';
 
 /** Minutes to cross one hex: its terrain, divided by `ROAD_SPEEDUP` (rounded up) where a Road lies. */
-export function hexTravelMinutes(h: Pick<EdenHex, 'terrain' | 'improvement'>): number {
+export function hexTravelMinutes(h: Pick<EdenHex, 'terrain' | 'improvement' | 'road'>): number {
   const base = TERRAIN_TRAVEL_MINUTES[h.terrain];
-  return h.improvement === 'road' ? Math.ceil(base / ROAD_SPEEDUP) : base;
+  return hasRoad(h) ? Math.ceil(base / ROAD_SPEEDUP) : base;
 }
 
 export interface GroundRoute {
@@ -28,7 +30,8 @@ export interface GroundRoute {
 
 /**
  * The cheapest straight way from one hex to another: each step moves one hex closer to the target and takes the
- * neighbour that costs least (ties keep the fixed direction order). Integer arithmetic only, so every platform
+ * neighbour that costs least (ties keep the fixed direction order). Where that walk would cross a gap in the board,
+ * it takes the cheapest way round over the board's hexes instead. Integer arithmetic only, so every platform
  * agrees. The one implementation of the walk: the minutes the rules charge and the hexes the war table draws both
  * come from it.
  */
@@ -36,6 +39,7 @@ export function groundRoute(index: HexIndex, from: Axial, to: Axial): GroundRout
   const path: Axial[] = [{ q: from.q, r: from.r }];
   const costs: number[] = [];
   let cur = from;
+  let gap = false;
   while (hexDistance(cur, to) > 0) {
     const d = hexDistance(cur, to);
     let best: { at: Axial; cost: number } | undefined;
@@ -52,13 +56,55 @@ export function groundRoute(index: HexIndex, from: Axial, to: Axial): GroundRout
       costs.push(best.cost);
       cur = best.at;
     } else {
-      // Off the map (cannot happen on a generated region): cross it at flats speed.
+      // Off the board: crossed at flats speed, unless there is a way round.
+      gap = true;
       costs.push(TERRAIN_TRAVEL_MINUTES.flats);
       cur = fallback as Axial;
     }
     path.push({ q: cur.q, r: cur.r });
   }
+  const round = gap ? wayRound(index, from, to) : null;
+  if (round) return round;
   return { path, costs, minutes: costs.reduce((n, c) => n + c, 0) };
+}
+
+/** The cheapest way over the board's own hexes (Dijkstra, ties to the hex found first), or null when there is none. */
+function wayRound(index: HexIndex, from: Axial, to: Axial): GroundRoute | null {
+  interface Node {
+    at: Axial;
+    minutes: number;
+    cost: number;
+    prev: Node | null;
+    done: boolean;
+  }
+  const start: Node = { at: from, minutes: 0, cost: 0, prev: null, done: false };
+  const nodes = new Map<string, Node>([[hexKey(from.q, from.r), start]]);
+  const goal = hexKey(to.q, to.r);
+  for (;;) {
+    let next: Node | undefined;
+    for (const n of nodes.values()) if (!n.done && (!next || n.minutes < next.minutes)) next = n;
+    if (!next) return null;
+    if (hexKey(next.at.q, next.at.r) === goal) break;
+    next.done = true;
+    for (const at of neighbours(next.at)) {
+      const key = hexKey(at.q, at.r);
+      const h = index.get(key);
+      if (!h) continue;
+      const cost = hexTravelMinutes(h);
+      const minutes = next.minutes + cost;
+      const seen = nodes.get(key);
+      if (!seen) nodes.set(key, { at, minutes, cost, prev: next, done: false });
+      else if (!seen.done && minutes < seen.minutes)
+        Object.assign(seen, { minutes, cost, prev: next });
+    }
+  }
+  const path: Axial[] = [];
+  const costs: number[] = [];
+  for (let n: Node | null = nodes.get(goal)!; n; n = n.prev) {
+    path.unshift({ q: n.at.q, r: n.at.r });
+    if (n.prev) costs.unshift(n.cost);
+  }
+  return { path, costs, minutes: nodes.get(goal)!.minutes };
 }
 
 /** Ground minutes from one hex to another along `groundRoute`. */
@@ -131,7 +177,7 @@ export function departureFor(
 
 /**
  * A Cinder drop's way home (M4e): the team walks to the nearest settlement (or the landing hex), waits for the next
- * shuttle run there and rides it up. Returns the minute they are aboard.
+ * shuttle run (either working shuttle's) there and rides it up. Returns the minute they are aboard.
  */
 export function dropReturnAt(
   s: Pick<ColonyState, 'eden' | 'colonists' | 'minute'>,
@@ -142,10 +188,26 @@ export function dropReturnAt(
   const index: HexIndex = new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
   const at = parseHexKey(hex) ?? { q: 0, r: 0 };
   const home = nearestSettlement(eden, at.q, at.r) ?? parseHexKey(eden.landing) ?? { q: 0, r: 0 };
-  const walk = groundMinutes(index, at, home);
+  const ready = now + groundMinutes(index, at, home);
+  return nextPickup(s, ready) + DESCENT_MINUTES;
+}
+
+/** The first flight of either working shuttle at or after `minute` (with both lost, the first's regular schedule). */
+function nextPickup(s: Pick<ColonyState, 'eden' | 'colonists' | 'minute'>, minute: number): number {
+  const shuttle = s.eden.shuttle;
   const period = shuttlePeriod(s);
-  const next = Math.ceil((now + walk) / period) * period;
-  return next + DESCENT_MINUTES;
+  // A late run already due before then is gone: from there on the hull is back on its schedule.
+  const late = (flyAt: number | null): number | null =>
+    flyAt !== null && flyAt >= minute ? flyAt : null;
+  const flights: number[] = [];
+  if (!shuttle.destroyed) {
+    flights.push(nextRunOf({ ...shuttle, flyAt: late(shuttle.flyAt) }, minute - 1, period));
+  }
+  const second = shuttle.second;
+  if (second && !second.destroyed) {
+    flights.push(nextRunOfSecond({ ...second, flyAt: late(second.flyAt) }, minute - 1));
+  }
+  return flights.length > 0 ? Math.min(...flights) : Math.ceil(minute / period) * period;
 }
 
 /** Where a Cinder drop is set down from: the ship's own hex, the landing hex. */

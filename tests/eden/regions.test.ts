@@ -65,7 +65,61 @@ function checkRecipe(hexes: readonly EdenHex[], recipe: RegionRecipe, seed: numb
   }
 }
 
+/** The regions a Road laid from the Landfall hex could reach at once: no feature, no ash, outside every Aegis zone. */
+function roadRegions(hexes: readonly EdenHex[]): Set<string> {
+  const at = new Map(hexes.map((h) => [hexKey(h.q, h.r), h]));
+  const out = new Set<string>();
+  const seen = new Set(['0,0']);
+  const queue = [ORIGIN];
+  while (queue.length > 0) {
+    for (const n of neighbours(queue.pop()!)) {
+      const h = at.get(hexKey(n.q, n.r));
+      if (!h || seen.has(hexKey(n.q, n.r))) continue;
+      if (h.feature !== undefined || h.terrain === 'ash' || inAegisZone(hexes, h)) continue;
+      seen.add(hexKey(n.q, n.r));
+      queue.push(n);
+      out.add(h.region);
+    }
+  }
+  return out;
+}
+
 describe('the Act II board (M4f)', () => {
+  it('leaves a road-legal way from the Landfall hex to Silverrun and the Glass Flats, over many seeds', () => {
+    const stuck: number[] = [];
+    for (let seed = 1; seed <= 400; seed++) {
+      const regions = roadRegions(board(seed).eden.hexes);
+      if (!regions.has('silverrun_basin') || !regions.has('glass_flats')) stuck.push(seed);
+    }
+    expect(stuck).toEqual([]);
+  }, 60_000);
+
+  it('clears ash for a road where no choice of tiles has one, and nothing held, featured or with a wreck', () => {
+    const eden = generateEden(1, 0);
+    const kindlings = generateKindlings(1, eden, 0);
+    // A board walled in by ash all round the Landfall hex.
+    for (const h of eden.hexes) if (hexDistance(h, ORIGIN) === 1) h.terrain = 'ash';
+    const before = structuredClone(eden.hexes);
+    const kept = new Set(
+      [
+        ...kindlings.wing.map((k) => k.hex),
+        ...kindlings.wing.flatMap((k) => k.pods.map((c) => c.hex)),
+        ...kindlings.emberPods.map((c) => c.hex),
+      ].filter((k) => k !== null),
+    );
+    expect(growBoard({ seed: 1, eden, kindlings })).toBe(true);
+    expect([...roadRegions(eden.hexes)]).toEqual(
+      expect.arrayContaining(['silverrun_basin', 'glass_flats']),
+    );
+    const changed = before.filter((h, i) => eden.hexes[i]!.terrain !== h.terrain);
+    expect(changed.length).toBeGreaterThan(0);
+    for (const h of changed) {
+      expect(h.terrain).toBe('ash');
+      expect(h.feature).toBeUndefined();
+      expect(kept.has(hexKey(h.q, h.r))).toBe(false);
+    }
+  });
+
   it('adds Silverrun, the Glass Flats and the rim to their recipes, over many seeds', () => {
     for (const seed of SEEDS) {
       const { eden, old } = board(seed);

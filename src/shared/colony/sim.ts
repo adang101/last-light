@@ -212,7 +212,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus + recBonus;
     // A colonist on Eden takes hunger and housing from their settlement; the ship's Mess Hall and beds do not reach.
     const homes = new Map<string, number>();
-    const edenBeds = edenBedHolders(s.eden, s.colonists); // beds per colonist: the first `housing` by id
+    const edenBeds = edenBedHolders(s); // beds per colonist: the first `housing` by id
     for (const home of s.eden.settlements) {
       homes.set(home.id, MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED));
     }

@@ -224,12 +224,9 @@ describe('building', () => {
     setTerrain(s, H, 'canyon');
     const built = simulate(must(s, improve(id, H, 'habitat')), 120).state;
     expect(hexOf(built, H).improvement).toBe('habitat');
-    expect(housingOf(built.eden, built.eden.settlements[0]!)).toBe(18);
+    expect(housingOf(built, built.eden.settlements[0]!)).toBe(18);
     expect(
-      housingOf(
-        simulate(must(s, improve(id, H, 'habitat')), 119).state.eden,
-        s.eden.settlements[0]!,
-      ),
+      housingOf(simulate(must(s, improve(id, H, 'habitat')), 119).state, s.eden.settlements[0]!),
     ).toBe(12);
   });
 

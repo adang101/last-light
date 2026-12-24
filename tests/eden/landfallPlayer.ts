@@ -265,7 +265,7 @@ export function landfallEdenSession(
     landed + queuedDown === 0
       ? FIRST_LANDING
       : Math.max(0, 2 * (crewables + 1) - (landed + queuedDown));
-  const room = housingOf(s.eden, base) - landed - queuedDown;
+  const room = housingOf(s, base) - landed - queuedDown;
   const count = Math.min(
     wanted > 0 && landed + queuedDown > 0 ? Math.max(wanted, TOP_UP) : wanted,
     room,

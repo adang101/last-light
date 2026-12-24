@@ -12,6 +12,7 @@ import {
   HELD_SIGHT,
   SETTLEMENT_SIGHT,
   HOUSING_BASE,
+  HOUSING_BASE_CHARTER,
   HOUSING_MAX,
   SENSOR_MAST_SIGHT,
   MAX_SETTLEMENTS,
@@ -37,7 +38,7 @@ import { frontier, hasNode } from '../research/effects';
 export type HexIndex = ReadonlyMap<string, EdenHex>;
 
 /** Hex lookup by key. Hexes are mutated in place by the simulation, so one index serves a whole run. */
-export function edenIndex(eden: Pick<EdenState, 'hexes'>): Map<string, EdenHex> {
+export function edenIndex(eden: { hexes: readonly EdenHex[] }): Map<string, EdenHex> {
   return new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
 }
 
@@ -59,12 +60,12 @@ const byId = (a: Colonist, b: Colonist): number =>
  * penalty. Colonists aboard the ship are not in the set (the ship counts its own beds).
  */
 export function edenBedHolders(
-  eden: EdenState,
-  colonists: readonly Colonist[],
+  s: Pick<ColonyState, 'eden' | 'colonists' | 'research'>,
 ): ReadonlySet<string> {
+  const { eden, colonists } = s;
   const out = new Set<string>();
   for (const home of eden.settlements) {
-    const housing = housingOf(eden, home);
+    const housing = housingOf(s, home);
     colonists
       .filter((c) => c.settlementId === home.id)
       .sort(byId)
@@ -334,9 +335,13 @@ export function settlementYield(
   return total;
 }
 
-/** Housing: 12 plus each finished Habitat on the settlement's land, at most 30. */
-export function housingOf(eden: EdenState, settlement: Settlement): number {
-  let housing = HOUSING_BASE;
+/** Housing: 12 (18 with the Settler Charter) plus each finished Habitat on the settlement's land, at most 30. */
+export function housingOf(
+  s: Pick<ColonyState, 'eden' | 'research'>,
+  settlement: Settlement,
+): number {
+  const { eden } = s;
+  let housing = hasNode(s, 'settler_charter') ? HOUSING_BASE_CHARTER : HOUSING_BASE;
   const held = new Set(settlement.held);
   for (const h of eden.hexes) {
     if (h.improvement === undefined) continue;

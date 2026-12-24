@@ -68,6 +68,8 @@ export const CREW_SIZE = 2;
  */
 export const EMBER_RATIONS_ALARM_HOURS = 6;
 export const HOUSING_BASE = 12;
+/** The base once the Settler Charter is researched. */
+export const HOUSING_BASE_CHARTER = 18;
 export const HOUSING_MAX = 30;
 export const STOCKPILE_CAP = 600;
 export const EDEN_RATIONS_PER_COLONIST_HOUR = 1;

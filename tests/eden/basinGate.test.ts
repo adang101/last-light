@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { isLinked, runBasin } from './basinPlayer';
 
-const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+// 55, 61, 84 and 111 had no road-legal way out of Ashfall before the board's tiles were chosen for one.
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 55, 61, 84, 111];
 
 describe('the basin gate (M4f)', () => {
   for (const seed of SEEDS) {

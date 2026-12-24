@@ -201,6 +201,18 @@ describe('M2: the Hold sacrifice costs something', () => {
     expect(tryOn('wall')).toBe('colony.error.story_bad_sacrifice');
     expect(tryOn('farm')).toBeUndefined();
     expect(tryOn('turret_nest')).toBeUndefined();
+    // A Road beside the razed works goes with them.
+    const t = cloneState(s);
+    const h = t.eden.hexes.find((x) => `${x.q},${x.r}` === key)!;
+    Object.assign(h, { improvement: 'farm', road: true });
+    const razed = applyAction(
+      t,
+      { type: 'holdSacrifice', kind: 'kill_zone', target: key },
+      t.minute,
+    );
+    const after = razed.state.eden.hexes.find((x) => `${x.q},${x.r}` === key)!;
+    expect(after.improvement).toBeUndefined();
+    expect(after.road).toBeUndefined();
   });
 
   it('the red-lined Reactor burns until the night is over', () => {

@@ -116,7 +116,7 @@ function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number):
   out.push({
     kind: 'kv',
     text: t('ui.eden.settlement.pop'),
-    value: t('ui.eden.settlement.pop_value', { pop, housing: housingOf(eden, s) }),
+    value: t('ui.eden.settlement.pop_value', { pop, housing: housingOf(state, s) }),
   });
   if (s.hungry) out.push({ kind: 'warn', text: t('ui.eden.settlement.hungry') });
 

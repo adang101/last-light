@@ -130,6 +130,7 @@ function holdSacrifice(
       return fail('colony.error.story_bad_sacrifice');
     }
     delete hex.improvement;
+    delete hex.road;
     if (owner.job?.hex === key) delete owner.job;
     target = key;
   } else {

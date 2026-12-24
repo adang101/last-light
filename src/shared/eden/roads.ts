@@ -9,7 +9,8 @@ import { hexKey, neighbours, parseHexKey } from './hex';
 import { edenIndex, heldKeys, settlementKey } from './rules';
 
 /** Does a Road run through this hex: on its own, or beside another improvement? */
-export const hasRoad = (h: EdenHex): boolean => h.improvement === 'road' || h.road === true;
+export const hasRoad = (h: Pick<EdenHex, 'improvement' | 'road'>): boolean =>
+  h.improvement === 'road' || h.road === true;
 
 /**
  * The settlements in groups that share a stockpile, each group in founding order and the groups in the order of their
