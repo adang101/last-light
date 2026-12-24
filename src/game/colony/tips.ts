@@ -9,6 +9,7 @@ import { MORALE_STRIKE, RATIONS_PER_COLONIST_HOUR } from '../../data/colony/bala
 import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/core';
 import { isCrew } from '../../shared/colony/colonists';
 import { powerStatus } from '../../shared/colony/power';
+import { signalOn } from '../../shared/signal/state';
 import type { ColonyState } from '../../shared/colony/types';
 import { isWrecked } from '../../shared/vault/rooms';
 import { roomStatuses } from './roomStatus';
@@ -25,6 +26,7 @@ export const WELCOME_DELAY_MS = 1500;
 export const TAP_ROOM_DELAY_MS = 20_000;
 
 export type TipId =
+  | 'signal'
   | 'welcome'
   | 'tap_room'
   | 'power_short'
@@ -82,6 +84,8 @@ const tip = (id: TipId, when: TipDef['when']): TipDef => ({ id, key: `colony.tip
 
 /** In priority order: when several are due, the first one wins. */
 export const TIPS: readonly TipDef[] = [
+  // Wren's first word about the Signal (M4d): once, when Act II has begun, before anything else.
+  tip('signal', (s, c) => signalOn(s) && c.elapsedMs >= WELCOME_DELAY_MS),
   tip('welcome', (_s, c) => c.elapsedMs >= WELCOME_DELAY_MS),
   // a wrecked Reactor is repaired, not built again
   tip('power_wrecked', (s) => {

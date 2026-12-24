@@ -383,6 +383,8 @@ export interface ReportModel {
   /** What the shuttle did while away; null when it did not fly. */
   shuttle: ShuttleModel | null;
   morale: { before: number; after: number };
+  /** "26 to 31" (Detection when the report began and ended, M4d); null in Act I, where nothing of the Signal shows. */
+  detection: string | null;
   lines: ReportLine[];
 }
 
@@ -419,6 +421,12 @@ export function reportModel(report: ColonyReport, lookup: ReportLookup): ReportM
                   }),
           },
     morale: { before: report.moraleBefore, after: report.moraleAfter },
+    detection: report.signal
+      ? t('colony.report.detection_value', {
+          before: Math.floor(report.signal.detectionBefore + 1e-9),
+          after: Math.floor(report.signal.detectionAfter + 1e-9),
+        })
+      : null,
     lines: report.entries.map((e) => ({
       time: formatClock(e.minute, withDay),
       after: formatAfter(e.minute - report.fromMinute),

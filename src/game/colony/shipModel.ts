@@ -419,6 +419,19 @@ export function kindlingRows(s: ColonyState): ShipRow[] {
       dim: k.status === 'aboard' || k.status === 'recovered',
       action: spot !== null ? { kind: 'board', hex: spot } : { kind: 'none' },
     });
+    // Act II's Go quiet (M4d): a located wreck's crew can keep silent, so it adds no Signature.
+    if (k.canGoQuiet === true) {
+      const quiet = k.quiet === true;
+      rows.push({
+        id: `kindling-quiet:${k.id}`,
+        label: t('ui.kindling.quiet', { no: String(k.no).padStart(2, '0') }),
+        detail: t(quiet ? 'ui.kindling.quiet_detail' : 'ui.kindling.quiet_detail_off'),
+        tag: t(quiet ? 'ui.kindling.quiet_tag_on' : 'ui.kindling.quiet_tag_off'),
+        art: colonyKeys.signalIcon('go_quiet'),
+        dim: !quiet,
+        action: { kind: 'dispatch', action: { type: 'goQuiet', kindlingId: k.id, on: !quiet } },
+      });
+    }
     if (k.canLaunch && k.hex !== null) {
       rows.push({
         id: `kindling-launch:${k.id}`,

@@ -6,6 +6,7 @@
 import { t } from '../../i18n';
 import type { ColonyEvent, ColonyState } from '../../shared/colony';
 import type { Row } from '../colony/colonyText';
+import type { PanelAction } from '../colony/interaction';
 import { resultRows } from './missionSheet';
 import type { Tone } from './rosterText';
 import { nameOf, placeLabel } from './squadText';
@@ -18,10 +19,12 @@ export interface AfterAction {
   toast: string;
   tone: Tone;
   rows: Row[];
-  /** A tap on the toast opens another sheet instead (the Alert sheet), when set. */
-  opens?: 'alert';
+  /** A tap on the toast opens another sheet instead (the Alert sheet), when set; `signal` marks the Signal sheet. */
+  opens?: 'alert' | 'signal';
   /** Rows worded again each second while the sheet is open (the Alert sheet's countdowns). */
   live?: () => Row[];
+  /** The sheet's buttons (the Signal sheet's), read again whenever the rows are. */
+  actions?: () => PanelAction[];
 }
 
 const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>

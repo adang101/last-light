@@ -77,3 +77,22 @@ export function setQuality(q: QualitySetting): void {
     /* storage unavailable */
   }
 }
+
+/** The war table's Signature overlay (M4d): shown unless the player hid it. Persisted on the device. */
+const SIGNAL_OVERLAY_KEY = 'lastlight.signalOverlay';
+
+export function getSignalOverlay(): boolean {
+  try {
+    return localStorage.getItem(SIGNAL_OVERLAY_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setSignalOverlay(on: boolean): void {
+  try {
+    localStorage.setItem(SIGNAL_OVERLAY_KEY, on ? '1' : '0');
+  } catch {
+    /* storage unavailable */
+  }
+}

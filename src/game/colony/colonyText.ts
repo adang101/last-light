@@ -34,6 +34,8 @@ import { repairMinutes } from '../../shared/vault/actions';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
 import { alertChipModel } from '../aegis/alertText';
+import { signalChipModel } from '../signal/signalText';
+import type { SignalChipModel } from '../signal/signalText';
 import type { AlertChipModel } from '../aegis/alertText';
 import { colonyKeys } from './art';
 import { placeLabel, settlementNameAt } from './placeText';
@@ -109,6 +111,8 @@ export interface TopBarModel {
   alert: AlertChipModel;
   /** Precursor salvage (M4a): its chip shows once research is open or any is aboard. */
   salvage: SalvageChipModel;
+  /** The Signal's meter (M4d): Signature with Detection under it. Null in Act I, where nothing of it shows. */
+  signal: SignalChipModel | null;
 }
 
 export interface SalvageChipModel {
@@ -150,6 +154,7 @@ export function topBarModel(state: ColonyState): TopBarModel {
     hungry: state.hungry,
     alert: alertChipModel(state),
     salvage: salvageChip(state),
+    signal: signalChipModel(state),
   };
 }
 

@@ -89,14 +89,28 @@ export function riledTier(
   return until !== undefined && now < until ? Math.min(cap, tier + 1) : tier;
 }
 
+/** How many of these soldiers carry a Suppressor (the briefing's note reads it before the squad is sent). */
+export function suppressorCarriers(
+  s: Pick<ColonyState, 'colonists'>,
+  soldierIds: string[],
+): number {
+  return soldierIds.filter((id) =>
+    s.colonists.find((c) => c.id === id)?.soldier?.attachments?.includes(SUPPRESSOR_ID),
+  ).length;
+}
+
+/** The chance (percent) a Silent squad is noticed on landing: halved when every soldier carries a Suppressor. */
+export function silentNoticeChance(
+  s: Pick<ColonyState, 'colonists'>,
+  soldierIds: string[],
+): number {
+  const all = soldierIds.length > 0 && suppressorCarriers(s, soldierIds) === soldierIds.length;
+  return all ? SILENT_NOTICE_SUPPRESSED_PERCENT : SILENT_NOTICE_PERCENT;
+}
+
 /** Does every soldier of the squad carry a Suppressor? */
 function suppressed(s: ColonyState, m: Pick<Mission, 'soldierIds'>): boolean {
-  return (
-    m.soldierIds.length > 0 &&
-    m.soldierIds.every((id) =>
-      s.colonists.find((c) => c.id === id)?.soldier?.attachments?.includes(SUPPRESSOR_ID),
-    )
-  );
+  return m.soldierIds.length > 0 && suppressorCarriers(s, m.soldierIds) === m.soldierIds.length;
 }
 
 /** The Detection a mission of this kind and doctrine adds on landing (0 for a Silent one that was not noticed). */

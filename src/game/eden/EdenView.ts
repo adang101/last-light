@@ -13,14 +13,27 @@ import { crewOf } from '../../shared/eden/rules';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { DPR, pointerXY } from '../ui/display';
 import { COLORS } from '../ui/theme';
-import { getReduceMotion } from '../settings';
-import { DetailPanel, TAB_H } from '../colony/ColonyHud';
+import { getReduceMotion, getSignalOverlay, setSignalOverlay } from '../settings';
+import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
+import { Button } from '../ui/Button';
+import { signalOverlayPlan, sweepPlan, sweepWindow } from '../signal/overlayPlan';
+import type { SignalOverlayPlan, SweepWindow } from '../signal/overlayPlan';
 import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
 import { settlementName } from '../colony/reportText';
 import type { PanelAction } from '../colony/interaction';
 import { LANDFALL_NIGHT, storyKeys } from '../story/art';
-import { COVERING_FRAMES, FRAMES, edenKeys, edenTextures, hexToScreen } from './art';
+import {
+  COVERING_FRAMES,
+  FIELD_FRAMES,
+  FRAMES,
+  PULSE_FRAMES,
+  RECON_FRAMES,
+  SWEEP_FRAMES,
+  edenKeys,
+  edenTextures,
+  hexToScreen,
+} from './art';
 import { coveringReady } from '../../shared/vault';
 import { isPixelEden } from './artSource';
 import { EDEN_ART_PX, pixelZoomStep } from './pixelArt';
@@ -91,6 +104,11 @@ const PULSE_MS = 2200;
 /** Covering fire alternates its two frames at this rate (art contract: ~120 ms). */
 const COVERING_MS = 120;
 const BOB_MS = 2600;
+/** The Signal's frame rates (art contract): pulse rings ~260 ms, the Pylon's field ~400 ms, the sweep ~160 ms, the recon lens ~300 ms. */
+const PULSE_MS_FRAME = 260;
+const FIELD_MS = 400;
+const SWEEP_MS = 160;
+const RECON_MS = 300;
 /** Where the shuttle's shadow sits relative to the landing hex centre (beside the base model). */
 /** Crew pips sit on the hex top, below its model (hex-local px). */
 const PIP_Y = 22;
@@ -135,6 +153,19 @@ export class EdenView {
   private readonly root: Phaser.GameObjects.Container;
   private readonly hexLayer: Phaser.GameObjects.Container;
   private readonly overlay: Phaser.GameObjects.Container;
+  /** The Signature overlay (M4d): pulses, quiet washes and edges, the Pylons' field; above the hexes, below the markers. */
+  private readonly signalLayer: Phaser.GameObjects.Container;
+  /** The Pale's recon sweep and craft over the sky of the table (M4d). */
+  private readonly skyLayer: Phaser.GameObjects.Container;
+  private readonly sweepImg: Phaser.GameObjects.Image;
+  private readonly reconImg: Phaser.GameObjects.Image;
+  private readonly signalToggle: Button;
+  private signalPlan: SignalOverlayPlan | null = null;
+  private signalSig = '\u0000';
+  private sweepSpan: SweepWindow | null = null;
+  private signalShown = getSignalOverlay();
+  private signalPulses: { img: Phaser.GameObjects.Image; level: number }[] = [];
+  private signalFields: Phaser.GameObjects.Image[] = [];
   private readonly backdrop: Phaser.GameObjects.Image;
   /** The Landfall night grade laid over the backdrop while the Hold runs. */
   private grade: Phaser.GameObjects.Image | null = null;
@@ -192,7 +223,9 @@ export class EdenView {
     this.root = scene.add.container(0, 0).setDepth(1);
     this.hexLayer = scene.add.container(0, 0);
     this.overlay = scene.add.container(0, 0);
-    this.root.add([this.hexLayer, this.overlay]);
+    this.signalLayer = scene.add.container(0, 0);
+    this.skyLayer = scene.add.container(0, 0);
+    this.root.add([this.hexLayer, this.signalLayer, this.overlay, this.skyLayer]);
     this.selectRing = this.makeImage(edenKeys.select).setVisible(false);
     this.hoverRing = this.makeImage(edenKeys.hover).setVisible(false);
     this.shuttle = this.makeImage(edenKeys.shuttle);
@@ -209,6 +242,18 @@ export class EdenView {
       this.squadLayer,
       this.shipLayer,
     ]);
+    this.sweepImg = this.makeImage(edenKeys.sweep(0)).setVisible(false);
+    this.reconImg = this.makeImage(edenKeys.recon(0)).setVisible(false);
+    this.skyLayer.add([this.sweepImg, this.reconImg]);
+    this.signalToggle = new Button(scene, 0, 0, {
+      labelKey: this.signalShown ? 'ui.signal.overlay.on' : 'ui.signal.overlay.off',
+      fontSize: 12,
+      minWidth: 96,
+      padX: 12,
+      onClick: () => this.toggleSignal(),
+    })
+      .setDepth(HUD_DEPTH + 1)
+      .setVisible(false);
     this.zone = scene.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-4500).setInteractive();
     this.strip = new ShuttleStrip(scene, {
       order: (order) => void this.host.dispatch({ type: 'runOrder', order }),
@@ -401,6 +446,7 @@ export class EdenView {
     if (v) this.zone.setInteractive();
     else this.zone.disableInteractive();
     this.strip.setVisible(v);
+    if (!v) this.signalToggle.setVisible(false);
     if (!v) {
       this.panel.hide();
       this.picker.close_();
@@ -428,6 +474,7 @@ export class EdenView {
   refresh(): void {
     if (!this.shownFlag) return;
     this.syncHexes();
+    this.syncSignal();
     this.tickSecond();
     this.refreshSheet();
     if (this.selected && !this.known.has(this.selected)) this.select(null);
@@ -476,6 +523,7 @@ export class EdenView {
       .setPosition(f.w / 2, f.h / 2)
       .setDisplaySize(FRAMES.backdrop.w * cover, FRAMES.backdrop.h * cover);
     this.picker.relayout();
+    this.placeSignalToggle();
   }
 
   /** Fit the whole map into the viewport. */
@@ -514,6 +562,142 @@ export class EdenView {
     };
     place(this.selectRing, this.selected);
     place(this.hoverRing, this.hover && this.hover !== this.selected ? this.hover : null);
+  }
+
+  // --- the Signal (M4d) ----------------------------------------------------------------------------------
+  /** Show or hide the Signature overlay (remembered on this device). */
+  toggleSignal(): void {
+    this.signalShown = !this.signalShown;
+    setSignalOverlay(this.signalShown);
+    this.signalToggle.setLabel(this.signalShown ? 'ui.signal.overlay.on' : 'ui.signal.overlay.off');
+    this.placeSignalToggle();
+    this.signalSig = '\u0000'; // not any plan's signature: the sprites are rebuilt (or cleared) now
+    this.syncSignal();
+  }
+
+  /** The toggle sits at the viewport's bottom right, in Act II and later only. */
+  private placeSignalToggle(): void {
+    const on = this.shownFlag && this.signalPlan !== null;
+    this.signalToggle.setVisible(on);
+    if (!on) return;
+    const vp = this.viewport;
+    this.signalToggle.setPosition(
+      vp.x + vp.w - this.signalToggle.width / 2 - 8,
+      vp.y + vp.h - this.signalToggle.height / 2 - 8,
+    );
+  }
+
+  /** Rebuild the overlay's sprites when what they show changed; nothing at all in Act I, or while hidden. */
+  private syncSignal(): void {
+    const plan = signalOverlayPlan(this.host.state);
+    const hadPlan = this.signalPlan !== null;
+    this.signalPlan = plan;
+    this.sweepSpan = plan ? sweepWindow(this.host.state) : null;
+    if (hadPlan !== (plan !== null)) this.placeSignalToggle();
+    const shown = plan !== null && this.signalShown;
+    const sig = shown
+      ? JSON.stringify([plan.pulses, plan.quiet, plan.fields, plan.ship]) + `|${this.pixel}`
+      : '';
+    if (sig === this.signalSig) return;
+    this.signalSig = sig;
+    this.signalLayer.removeAll(true);
+    this.signalPulses = [];
+    this.signalFields = [];
+    if (!shown) return;
+    const tex = this.scene.textures;
+    const add = (
+      key: string,
+      q: number,
+      r: number,
+      dx = 0,
+      dy = 0,
+    ): Phaser.GameObjects.Image | null => {
+      if (!tex.exists(key)) return null;
+      const at = hexToScreen(q, r);
+      const img = this.makeImage(key).setPosition(this.snap(at.x + dx), this.snap(at.y + dy));
+      this.signalLayer.add(img);
+      return img;
+    };
+    // quiet washes first, their edges on top, then the Pylons' fields, then the pulses
+    for (const c of plan.quiet) {
+      if (!this.known.has(c.key)) continue;
+      add(edenKeys.signalQuiet(c.level), c.q, c.r);
+      for (const d of c.edges) add(edenKeys.signalEdge(d), c.q, c.r);
+    }
+    for (const f of plan.fields) {
+      if (!this.known.has(f.key)) continue;
+      const img = add(edenKeys.pylonField(0), f.q, f.r);
+      if (img) this.signalFields.push(img);
+    }
+    for (const p of plan.pulses) {
+      if (!this.known.has(p.key)) continue;
+      const img = add(edenKeys.signalPulse(p.level, 0), p.q, p.r);
+      if (img) this.signalPulses.push({ img, level: p.level });
+    }
+    // the ship's own noise is at the Ember: the shuttle's berth at the landing hex
+    if (plan.ship > 0) {
+      const [q, r] = this.host.state.eden.landing.split(',').map(Number) as [number, number];
+      const img = add(edenKeys.signalPulse(plan.ship, 0), q, r, SHUTTLE_OFFSET.x, SHUTTLE_OFFSET.y);
+      if (img) this.signalPulses.push({ img, level: plan.ship });
+    }
+  }
+
+  /** Per frame: the pulse rings widen, the Pylons' field closes in (frame 0 under reduced motion). */
+  private updateSignal(time: number): void {
+    const still = getReduceMotion();
+    const pulse = still ? 0 : Math.floor(time / PULSE_MS_FRAME) % PULSE_FRAMES;
+    for (const p of this.signalPulses) {
+      const key = edenKeys.signalPulse(p.level, pulse);
+      if (p.img.texture.key !== key && this.scene.textures.exists(key)) p.img.setTexture(key);
+    }
+    const field = still ? 0 : Math.floor(time / FIELD_MS) % FIELD_FRAMES;
+    for (const img of this.signalFields) {
+      const key = edenKeys.pylonField(field);
+      if (img.texture.key !== key && this.scene.textures.exists(key)) img.setTexture(key);
+    }
+    this.syncSweep(time, still);
+  }
+
+  /**
+   * The Pale's recon sweep: while one passes, its curtain crosses the table from west to east over the sweep's two hours
+   * (placed from the server clock, so it moves whether or not motion is reduced; only its frames are motion). During
+   * Wren's warning the recon craft closes in from the west edge.
+   */
+  private syncSweep(time: number, still: boolean): void {
+    const plan = this.signalShown ? sweepPlan(this.sweepSpan, this.host.nowMs() / 60_000) : null;
+    this.sweepImg.setVisible(plan?.kind === 'sweep');
+    this.reconImg.setVisible(plan?.kind === 'warning');
+    if (!plan) return;
+    const b = this.bounds;
+    if (plan.kind === 'sweep') {
+      const key = edenKeys.sweep(still ? 0 : Math.floor(time / SWEEP_MS) % SWEEP_FRAMES);
+      if (this.sweepImg.texture.key !== key && this.scene.textures.exists(key)) {
+        this.sweepImg.setTexture(key);
+      }
+      this.sweepImg.setPosition(this.snap(b.x + plan.progress * b.w), this.snap(b.y + b.h * 0.3));
+    } else {
+      const key = edenKeys.recon(still ? 0 : Math.floor(time / RECON_MS) % RECON_FRAMES);
+      if (this.reconImg.texture.key !== key && this.scene.textures.exists(key)) {
+        this.reconImg.setTexture(key);
+      }
+      this.reconImg
+        .setPosition(this.snap(b.x + plan.progress * b.w * 0.12), this.snap(b.y + b.h * 0.3 - 40))
+        .setAlpha(0.35 + 0.65 * plan.progress);
+    }
+  }
+
+  /** What the overlay shows (dev hook and tests). */
+  signalDebug() {
+    return {
+      shown: this.signalShown,
+      available: this.signalPlan !== null,
+      pulses: this.signalPulses.length,
+      fields: this.signalFields.length,
+      sprites: this.signalLayer.length,
+      sweep: this.sweepImg.visible,
+      recon: this.reconImg.visible,
+      toggle: this.signalToggle.visible ? { x: this.signalToggle.x, y: this.signalToggle.y } : null,
+    };
   }
 
   // --- selection and the sheet --------------------------------------------------------------------------
@@ -745,7 +929,10 @@ export class EdenView {
     if (id === 'brief_back') {
       this.select(m.hex);
     } else if (id === 'brief_doctrine') {
-      this.mode = { ...m, draft: { ...m.draft, doctrine: nextDoctrine(m.draft.doctrine) } };
+      this.mode = {
+        ...m,
+        draft: { ...m.draft, doctrine: nextDoctrine(m.draft.doctrine, this.host.state) },
+      };
       this.afterModeChange();
     } else if (id === 'brief_mode') {
       this.mode = { ...m, draft: { ...m.draft, mode: nextMode(m.draft.mode) } };
@@ -1268,6 +1455,7 @@ export class EdenView {
     if (!this.shownFlag) return;
     this.syncMarkers(time);
     this.syncCovering(time);
+    this.updateSignal(time);
     if (getReduceMotion()) return;
     for (const p of this.pulses) {
       const k = 0.5 + 0.5 * Math.sin((time / PULSE_MS) * Math.PI * 2 + p.phase);

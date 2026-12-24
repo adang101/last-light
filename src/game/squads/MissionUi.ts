@@ -281,10 +281,11 @@ export class MissionUi {
 
   /** Open a sheet that is not a mission result (the Alert sheet): the same panel, no toast. */
   openInfo(after: AfterAction): void {
+    const next = after;
     this.after = after;
     this.host.closeOthers();
     this.setToast(false);
-    this.panel.setActions([], false);
+    this.panel.setActions(next.actions?.() ?? [], false);
     this.panel.resetScroll();
     this.liveSig = '';
     this.showSheet();
@@ -295,11 +296,26 @@ export class MissionUi {
     const a = this.after;
     if (!a?.live || !this.panel.visible) return;
     const rows = a.live();
-    const sig = rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n');
+    const actions = a.actions?.() ?? [];
+    const sig =
+      rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n') +
+      '\n#\n' +
+      actions.map((x) => `${x.id}|${x.labelKey}|${JSON.stringify(x.vars ?? {})}|${x.enabled}`).join('\n');
     if (sig === this.liveSig) return;
     this.liveSig = sig;
     a.rows = rows;
+    this.panel.setActions(actions, false);
     this.showSheet();
+  }
+
+  /** Is this open sheet the Signal sheet? */
+  get signalOpen(): boolean {
+    return this.panel.visible && this.after?.opens === 'signal';
+  }
+
+  /** Screen centre of the open sheet's action button `i` (dev hook and tests). */
+  actionPoint(i: number): { x: number; y: number } | null {
+    return this.panel.actionPoint(i);
   }
 
   /** Is this open sheet the Alert sheet? */
@@ -348,6 +364,7 @@ export class MissionUi {
       sheetRect: { ...this.panel.rect },
       banner: { ...this.bannerRect },
       alertOpen: this.alertOpen,
+      signalOpen: this.signalOpen,
     };
   }
 }

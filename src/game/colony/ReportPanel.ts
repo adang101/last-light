@@ -78,6 +78,9 @@ export class ReportPanel {
   private readonly eatenValue: Phaser.GameObjects.Text;
   private readonly moraleLabel: Phaser.GameObjects.Text;
   private readonly moraleValue: Phaser.GameObjects.Text;
+  /** Detection's change while away (M4d, Act II only). */
+  private readonly detectionLabel: Phaser.GameObjects.Text;
+  private readonly detectionValue: Phaser.GameObjects.Text;
   private readonly madeLabel: Phaser.GameObjects.Text;
   private readonly madeNone: Phaser.GameObjects.Text;
   private readonly head: Phaser.GameObjects.Text;
@@ -138,6 +141,12 @@ export class ReportPanel {
       .setDepth(DEPTH + 7);
     this.moraleLabel = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(DEPTH + 7);
     this.moraleValue = makeText(scene, FONT_MONO, 13, COLORS.text, true)
+      .setOrigin(1, 0)
+      .setDepth(DEPTH + 7);
+    this.detectionLabel = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(
+      DEPTH + 7,
+    );
+    this.detectionValue = makeText(scene, FONT_MONO, 13, COLORS.text, true)
       .setOrigin(1, 0)
       .setDepth(DEPTH + 7);
     this.head = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(DEPTH + 7);
@@ -247,6 +256,8 @@ export class ReportPanel {
       this.eatenValue,
       this.moraleLabel,
       this.moraleValue,
+      this.detectionLabel,
+      this.detectionValue,
       this.madeLabel,
       this.madeNone,
       this.head,
@@ -337,6 +348,12 @@ export class ReportPanel {
       'colony.report.morale',
       t('colony.report.morale_value', model.morale),
     );
+    const showDetection = model.detection !== null;
+    this.detectionLabel.setVisible(showDetection && this.opened);
+    this.detectionValue.setVisible(showDetection && this.opened);
+    if (model.detection !== null) {
+      rowKv(this.detectionLabel, this.detectionValue, 'colony.report.detection', model.detection);
+    }
     y += 4;
     const shuttle = model.shuttle;
     this.shuttleHead.setVisible(shuttle !== null);
@@ -391,8 +408,10 @@ export class ReportPanel {
     ]) {
       o.setPosition(o.x + cardX, o.y + cardY);
     }
-    for (const o of [this.eatenLabel, this.moraleLabel]) o.setPosition(o.x + cardX, o.y + cardY);
-    for (const o of [this.eatenValue, this.moraleValue]) o.setPosition(o.x + cardX, o.y + cardY);
+    for (const o of [this.eatenLabel, this.moraleLabel, this.detectionLabel])
+      o.setPosition(o.x + cardX, o.y + cardY);
+    for (const o of [this.eatenValue, this.moraleValue, this.detectionValue])
+      o.setPosition(o.x + cardX, o.y + cardY);
     this.chips.forEach((c, i) => {
       const p = chipPos[i] as { x: number; y: number };
       c.icon.setPosition(cardX + p.x, cardY + p.y + chipH / 2);

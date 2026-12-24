@@ -16,7 +16,12 @@ import {
   MISSION_MINUTES,
   MISSION_XP,
 } from '../../data/missions/balance';
+import { MISSION_SPIKE, OVERWHELMING_FACTOR } from '../../data/signal/balance';
 import { t } from '../../i18n';
+import { silentNoticeChance, suppressorCarriers } from '../../shared/signal/spikes';
+import { signalOn } from '../../shared/signal/state';
+import { sweeping } from '../../shared/signal/sweeps';
+import { colonyKeys } from '../colony/art';
 import {
   alertTier,
   autoXp,
@@ -50,6 +55,16 @@ import type { SheetAction, SheetModel } from '../eden/sheetModel';
 import { chanceBand, lootText, placeLabel, spanText } from './squadText';
 
 export const DOCTRINE_ORDER: readonly Doctrine[] = ['cautious', 'standard', 'aggressive'];
+/** Act II's two doctrines (M4d), after the three: the Signal makes them worth choosing. */
+export const SIGNAL_DOCTRINE_ORDER: readonly Doctrine[] = [
+  ...DOCTRINE_ORDER,
+  'silent',
+  'overwhelming',
+];
+
+/** The doctrines the briefing offers: the three of Act I, and from Act II Silent and Overwhelming force. */
+export const doctrinesFor = (state: Pick<ColonyState, 'aegis'>): readonly Doctrine[] =>
+  signalOn(state) ? SIGNAL_DOCTRINE_ORDER : DOCTRINE_ORDER;
 export const MODES: readonly MissionMode[] = ['auto', 'manual'];
 
 /** What the player has chosen so far in a briefing. */
@@ -266,6 +281,62 @@ export interface Briefing {
   launch: { enabled: boolean; reasonKey?: string };
 }
 
+/**
+ * The Signal's part of a briefing (Act II): the Detection spike the landing makes under this doctrine, a Silent squad's
+ * chance of being noticed and the Suppressor note, and the sweep's doubling when one is passing. Empty in Act I, and for
+ * a mission that makes no spike.
+ */
+export function spikeRows(
+  state: ColonyState,
+  kind: MissionKind,
+  draft: Draft,
+  minute: number,
+): Row[] {
+  if (!signalOn(state)) return [];
+  const base = MISSION_SPIKE[kind] ?? 0;
+  if (base <= 0) return [];
+  const silent = draft.doctrine === 'silent';
+  const spike = silent ? 0 : draft.doctrine === 'overwhelming' ? base * OVERWHELMING_FACTOR : base;
+  const rows: Row[] = [
+    {
+      kind: 'kv',
+      text: t('ui.squads.brief.spike'),
+      value:
+        spike > 0
+          ? t('ui.squads.brief.spike_value', { n: spike })
+          : t('ui.squads.brief.spike_none'),
+      art: { key: colonyKeys.signalIcon('spike') },
+    },
+  ];
+  if (draft.doctrine === 'overwhelming') {
+    rows.push({ kind: 'dim', text: t('ui.squads.brief.spike_overwhelming') });
+  }
+  if (silent) {
+    rows.push({
+      kind: 'dim',
+      text: t('ui.squads.brief.silent_notice', {
+        chance: silentNoticeChance(state, draft.soldierIds),
+      }),
+      art: { key: colonyKeys.signalIcon('suppressor') },
+    });
+    const total = draft.soldierIds.length;
+    const have = suppressorCarriers(state, draft.soldierIds);
+    if (total > 0) {
+      rows.push({
+        kind: 'dim',
+        text:
+          have === total
+            ? t('ui.squads.brief.suppressor_all')
+            : t('ui.squads.brief.suppressor_some', { n: have, total }),
+      });
+    }
+  }
+  if (spike > 0 && sweeping(state, minute)) {
+    rows.push({ kind: 'warn', text: t('ui.squads.brief.spike_sweep') });
+  }
+  return rows;
+}
+
 /** A story mission's own words: the site's name and what the crew is told about it (Wren's brief). */
 export function storyBriefRows(state: ColonyState, hex: string): Row[] {
   const site = openSiteAt(state, hex);
@@ -467,12 +538,16 @@ export function briefingModel(
         loot: Math.round(doctrine.loot * 100),
         time: Math.round(doctrine.duration * 100),
       }),
+      ...(draft.doctrine === 'silent' || draft.doctrine === 'overwhelming'
+        ? { art: { key: colonyKeys.signalIcon(draft.doctrine) } }
+        : {}),
     });
   }
   rows.push({
     kind: 'dim',
     text: t(`ui.squads.mode.${draft.mode}.effect`, { wait: spanText(MANUAL_WAIT_MINUTES) }),
   });
+  rows.push(...spikeRows(state, kind, draft, minute));
   rows.push({ kind: 'kv', text: t('ui.squads.brief.out'), value: spanText(outMinutes) });
   rows.push({
     kind: 'kv',
@@ -544,9 +619,12 @@ export function briefingModel(
   };
 }
 
-/** The next doctrine in the cycle (cautious, standard, aggressive). */
-export const nextDoctrine = (d: Doctrine): Doctrine =>
-  DOCTRINE_ORDER[(DOCTRINE_ORDER.indexOf(d) + 1) % DOCTRINE_ORDER.length]!;
+/** The next doctrine in the cycle (cautious, standard, aggressive; from Act II also silent and overwhelming). */
+export const nextDoctrine = (d: Doctrine, state?: Pick<ColonyState, 'aegis'>): Doctrine => {
+  const order = state ? doctrinesFor(state) : DOCTRINE_ORDER;
+  const at = order.indexOf(d);
+  return order[(at + 1) % order.length]!;
+};
 
 export const nextMode = (m: MissionMode): MissionMode => (m === 'auto' ? 'manual' : 'auto');
 

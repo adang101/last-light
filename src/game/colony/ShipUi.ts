@@ -93,9 +93,14 @@ export class ShipUi {
   private buy(action: Parameters<ColonyUiHost['dispatch']>[0]): void {
     const err = this.host.dispatch(action);
     if (err) return;
-    this.note(t('ui.ship.doors_bought'));
+    // Only the Pressure doors are "fitted"; the Kindling log's buttons (a free wake, a pilot, Go quiet) say nothing more.
+    const said =
+      action.type === 'goQuiet'
+        ? t(action.on ? 'ui.kindling.quiet_said' : 'ui.kindling.quiet_said_off')
+        : t('ui.ship.doors_bought');
+    this.note(said);
     this.rebuild();
-    this.list.setNotice(t('ui.ship.doors_bought'));
+    this.list.setNotice(said);
   }
 
   // --- Ship status -----------------------------------------------------------------------------------------

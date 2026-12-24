@@ -24,6 +24,9 @@ const ALERT_GLYPH = 26;
 const ALERT_INSET = ALERT_GLYPH + 8;
 /** The salvage chip carries its stock icon (28 px nominal) at the left. */
 const SALVAGE_INSET = STOCK_ICON.bar + 8;
+/** The Signal chip carries the Signature icon (32 px nominal) shown at this size, and the words' inset beside it. */
+const SIGNAL_GLYPH = 28;
+const SIGNAL_INSET = SIGNAL_GLYPH + 8;
 const PAD = 6;
 export const CHIP_H = 40;
 export const TAB_H = 56;
@@ -74,6 +77,7 @@ const CHIP_DEFS: { id: string; w: number; cw?: number }[] = [
   { id: 'power', w: 84, cw: 72 },
   { id: 'pop', w: 104, cw: 70 },
   { id: 'alert', w: 98, cw: 80 },
+  { id: 'signal', w: 150 },
   { id: 'hungry', w: 98 },
   { id: 'sync', w: 84 },
 ];
@@ -90,6 +94,11 @@ export class TopBar {
   private alertHit?: Phaser.GameObjects.Rectangle;
   private alertGlyph?: Phaser.GameObjects.Image;
   private alertTier = 0;
+  private signalHit?: Phaser.GameObjects.Rectangle;
+  private signalGlyph?: Phaser.GameObjects.Image;
+  private signalBar?: Phaser.GameObjects.Graphics;
+  private signalFrac = 0;
+  private signalBand = 0;
   private salvageIcon?: Phaser.GameObjects.Image;
   private compact = false;
   private model?: TopBarModel;
@@ -102,6 +111,8 @@ export class TopBar {
     private readonly onPop: () => void = () => {},
     /** Tapping the Alert chip opens the Alert sheet (M3d). */
     private readonly onAlert: () => void = () => {},
+    /** Tapping the Signal chip opens the Signal sheet (M4d). */
+    private readonly onSignal: () => void = () => {},
   ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
@@ -127,7 +138,14 @@ export class TopBar {
         label,
         value,
         shown: true,
-        inset: def.id === 'alert' ? ALERT_INSET : def.id === 'salvage' ? SALVAGE_INSET : 6,
+        inset:
+          def.id === 'alert'
+            ? ALERT_INSET
+            : def.id === 'salvage'
+              ? SALVAGE_INSET
+              : def.id === 'signal'
+                ? SIGNAL_INSET
+                : 6,
         x: 0,
         y: 0,
       });
@@ -166,8 +184,26 @@ export class TopBar {
         this.alertGlyph = glyph;
         this.objects.push(hit, glyph);
       }
+      if (def.id === 'signal') {
+        const hit = scene.add
+          .rectangle(0, 0, def.w, MIN_TAP, 0xffffff, 0.01)
+          .setOrigin(0, 0)
+          .setDepth(HUD_DEPTH + 4)
+          .setInteractive({ useHandCursor: true });
+        hit.on('pointerup', () => this.onSignal());
+        this.signalHit = hit;
+        const glyph = scene.add
+          .image(0, 0, '__MISSING')
+          .setDepth(HUD_DEPTH + 3)
+          .setDisplaySize(SIGNAL_GLYPH, SIGNAL_GLYPH)
+          .setVisible(false);
+        this.signalGlyph = glyph;
+        this.signalBar = scene.add.graphics().setDepth(HUD_DEPTH + 3);
+        this.objects.push(hit, glyph, this.signalBar);
+      }
     }
     this.chip('sync').shown = false;
+    this.chip('signal').shown = false;
     this.refreshText();
   }
 
@@ -220,6 +256,16 @@ export class TopBar {
       this.syncGlyph();
     }
     this.chip('alert').shown = !!m.alert;
+    const sig = m.signal;
+    if (sig) {
+      this.set('signal', sig.signature, sig.detection, sig.hot);
+      if (!sig.hot) this.chip('signal').label.setColor(sig.loud ? COLORS.amberCss : COLORS.textDim);
+      this.chip('signal').box.setVariant(sig.hot ? 'danger' : 'button');
+      this.signalFrac = sig.detectionFrac;
+      this.signalBand = sig.band;
+      this.syncSignalGlyph(sig.signatureIcon);
+    }
+    this.chip('signal').shown = !!sig;
     this.set('hungry', t('ui.colony.hungry'), t('ui.colony.hungry_value'), true);
     this.chip('hungry').shown = m.hungry;
     this.chip('pop').box.setVariant('button');
@@ -255,6 +301,40 @@ export class TopBar {
       g.setTexture(key).setDisplaySize(ALERT_GLYPH, ALERT_GLYPH);
     }
     g.setVisible(this.chip('alert').shown);
+  }
+
+  /** The Signal chip's Signature icon, once the colony art has loaded. */
+  private syncSignalGlyph(key: string): void {
+    const g = this.signalGlyph;
+    if (!g) return;
+    if (!this.scene.textures.exists(key)) {
+      g.setVisible(false);
+      return;
+    }
+    if (g.texture !== this.scene.textures.get(key)) {
+      g.setTexture(key).setDisplaySize(SIGNAL_GLYPH, SIGNAL_GLYPH);
+    }
+    g.setVisible(this.chip('signal').shown);
+  }
+
+  /** Detection as a thin bar along the foot of the Signal chip (amber, red from band 3). */
+  private drawSignalBar(): void {
+    const g = this.signalBar;
+    const c = this.chip('signal');
+    if (!g) return;
+    g.clear();
+    if (!c.shown) return;
+    const x = c.x + 4;
+    const w = c.w - 8;
+    const y = c.y + CHIP_H - 6;
+    g.fillStyle(0x05080d, 1).fillRect(x, y, w, 3);
+    const colour = this.signalBand >= 3 ? COLORS.danger : COLORS.amber;
+    g.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, this.signalFrac)) * w, 3);
+  }
+
+  /** Screen centre of the Signal chip's hit area (null while hidden, in Act I; dev hook and tests). */
+  signalPoint(): { x: number; y: number } | null {
+    return this.chipPoint('signal');
   }
 
   /** Screen centre of the Alert chip's hit area (dev hook and tests). */
@@ -338,6 +418,11 @@ export class TopBar {
       if (c.id === 'salvage') {
         this.salvageIcon?.setPosition(x + 4 + STOCK_ICON.bar / 2, y + rowH / 2).setVisible(true);
       }
+      if (c.id === 'signal' && this.signalHit) {
+        this.signalHit.setPosition(x, y).setSize(c.w, MIN_TAP);
+        this.signalHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
+        this.signalGlyph?.setPosition(x + 4 + SIGNAL_GLYPH / 2, y + rowH / 2 - 2);
+      }
       if (c.id === 'alert' && this.alertHit) {
         this.alertHit.setPosition(x, y).setSize(c.w, MIN_TAP);
         this.alertHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
@@ -346,6 +431,15 @@ export class TopBar {
       x += c.w + GAP;
     }
     this.syncGlyph();
+    const signal = this.chip('signal');
+    if (!signal.shown) {
+      this.signalGlyph?.setVisible(false);
+      this.signalHit?.setVisible(false);
+    } else {
+      this.signalHit?.setVisible(true);
+      this.signalGlyph?.setVisible(this.scene.textures.exists(this.signalGlyph.texture.key));
+    }
+    this.drawSignalBar();
     if (!this.chip('salvage').shown) this.salvageIcon?.setVisible(false);
     this.height = y + rowH + PAD;
     this.bg.setSize(w, this.height).setPosition(0, 0);

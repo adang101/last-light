@@ -52,6 +52,9 @@ import {
 import { EVENT_H, SquadsView } from '../squads/SquadsView';
 import type { SquadsHost } from '../squads/SquadsView';
 import { alertSheetRows } from '../aegis/alertText';
+import { signalOn } from '../../shared/signal/state';
+import { signalRoomFx, signalSheetButtons, signalSheetRows } from '../signal/signalText';
+import type { SignalRoomFx } from '../signal/signalText';
 import { topNews } from '../aegis/aegisNews';
 import { strikeLines } from '../aegis/strikeText';
 import type { StrikeActionId } from '../aegis/strikeText';
@@ -89,6 +92,8 @@ import {
   rockVariant,
   roomArtTiers,
   LAB_ACTIVE_FRAMES,
+  CORE_FRAMES,
+  COMMS_FRAMES,
   DEFENSE_ICON,
   DEFENSE_ICONS,
   ICON_INC,
@@ -453,6 +458,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private research!: ResearchView;
   /** The Lab's research overlay per room id (M4a): shown while a node runs. */
   private labFx = new Map<string, Phaser.GameObjects.Image>();
+  /** The Signal's working frames over a Dampener Core and a Comms Array (M4d), by room id. */
+  private signalFx = new Map<string, { img: Phaser.GameObjects.Image; fx: SignalRoomFx }>();
   private missionUi!: MissionUi;
   private strikeUi!: StrikeUi;
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
@@ -524,6 +531,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.mapBriefPending = null;
     this.savedBattles = new Map();
     this.labFx = new Map();
+    this.signalFx = new Map();
     this.starting = false;
   }
 
@@ -910,6 +918,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.cellImages = [];
     this.cellKeys = [];
     this.labFx.clear(); // its images die with the display list
+    this.signalFx.clear();
     // the war table dies with the scene's display list: drop it (a loadEden still awaiting finds `run` moved on)
     this.eden = undefined;
     this.edenLoading = false;
@@ -1349,6 +1358,59 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const room = this.state.rooms.find((r) => r.id === id);
       if (!room) continue;
       const key = colonyKeys.labActive(room.cells, frame);
+      if (img.texture.key !== key && this.textures.exists(key)) img.setTexture(key);
+    }
+  }
+
+  /** The key of a Signal room's working frame. */
+  private signalFxKey(fx: SignalRoomFx, frame: number): string {
+    return fx.kind === 'core'
+      ? colonyKeys.coreActive(frame)
+      : colonyKeys.commsActive(fx.mode, frame);
+  }
+
+  /**
+   * The Signal's rooms at work (M4d): the Dampener Core's working frames while it is dampening and the Comms Array's
+   * while it is on the air (a different set on tight-beam), drawn over their rooms. Nothing in Act I.
+   */
+  private syncSignalFx(): void {
+    if (!this.ready || !this.layerRooms) return;
+    const want = new Map(signalRoomFx(this.state).map((f) => [f.roomId, f]));
+    for (const [id, entry] of this.signalFx) {
+      if (entry.img.scene && want.has(id)) continue;
+      entry.img.destroy();
+      this.signalFx.delete(id);
+    }
+    for (const [id, fx] of want) {
+      const room = this.state.rooms.find((r) => r.id === id);
+      const key = this.signalFxKey(fx, 0);
+      if (!room || !this.textures.exists(key)) continue;
+      const art = roomArtRect(room);
+      let entry = this.signalFx.get(id);
+      if (!entry) {
+        const img = this.add.image(0, 0, key).setOrigin(0, 0);
+        this.layerRooms.add(img);
+        entry = { img, fx };
+        this.signalFx.set(id, entry);
+      }
+      entry.fx = fx;
+      entry.img.setPosition(art.x, art.y).setDisplaySize(art.w, art.h).setVisible(true);
+      this.layerRooms.bringToTop(entry.img);
+    }
+  }
+
+  /** Loop the working frames (the Core about every 180 ms, the Array every 220 ms); frame 0 under reduced motion. */
+  private updateSignalFx(time: number): void {
+    if (this.signalFx.size === 0) return;
+    const still = getReduceMotion();
+    for (const { img, fx } of this.signalFx.values()) {
+      if (!img.visible) continue;
+      const frame = still
+        ? 0
+        : fx.kind === 'core'
+          ? Math.floor(time / 180) % CORE_FRAMES
+          : Math.floor(time / 220) % COMMS_FRAMES;
+      const key = this.signalFxKey(fx, frame);
       if (img.texture.key !== key && this.textures.exists(key)) img.setTexture(key);
     }
   }
@@ -1854,6 +1916,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (this.tab === 'colony') this.people.openRoster(); // colony-only: nothing opens over the map
       },
       () => this.openAlert(),
+      () => this.openSignal(),
     );
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
     this.panel = new DetailPanel(this, () => this.select(null));
@@ -1946,6 +2009,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.topBar.update(topBarModel(this.state));
     const stripChanged = this.refreshMissionStrip();
     this.syncLabFx();
+    this.syncSignalFx();
     if (this.tab === 'map' || this.tab === 'squads' || this.tab === 'research') {
       if (this.tab === 'map') this.eden?.refresh();
       else if (this.tab === 'research') this.research.refresh();
@@ -2184,6 +2248,40 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       live: rows,
     });
     this.layoutBars();
+  }
+
+  /**
+   * The Signal sheet (M4d, Act II): where the noise comes from, the floor, Detection's rate a day, the cap and the next
+   * sweep, with the tight-beam switch, the production priorities and Go quiet under it. Live like the Alert sheet.
+   */
+  openSignal(): void {
+    if (!this.ready || !signalOn(this.state)) return;
+    const now = () => Math.max(this.state.minute, this.clock.nowMinute());
+    const rows = () => signalSheetRows(this.state, now()) ?? [];
+    const actions = (): PanelAction[] => this.signalActions();
+    this.missionUi.openInfo({
+      missionId: 'signal',
+      toast: '',
+      tone: 'dim',
+      rows: rows(),
+      opens: 'signal',
+      live: rows,
+      actions,
+    });
+    this.layoutBars();
+  }
+
+  /** The Signal sheet's buttons as panel actions: each runs its colony action through `dispatch`. */
+  private signalActions(): PanelAction[] {
+    return signalSheetButtons(this.state).map((b) => ({
+      id: b.id,
+      labelKey: b.labelKey,
+      ...(b.vars ? { vars: b.vars } : {}),
+      enabled: b.enabled,
+      ...(b.reasonKey ? { reasonKey: b.reasonKey } : {}),
+      ...(b.primary ? { primary: true } : {}),
+      onClick: () => void this.dispatch(b.action),
+    }));
   }
 
   /** News of the Aegis (a strike resolved, a hex lost, an interception, the Alert moving): a toast and, for the weighty, its sheet. */
@@ -3317,6 +3415,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateTrays(time);
     this.updateAmbient(time);
     this.updateLabFx(time);
+    this.updateSignalFx(time);
     this.incidentFx.update(time);
     this.refreshTips(false);
     this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
@@ -3589,6 +3688,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       strikeButton: (id: string, action: StrikeActionId) => scene.strikeUi.buttonPoint(id, action),
       alertPoint: () => scene.topBar.alertPoint(),
       openAlert: () => scene.openAlert(),
+      /** M4d: the Signal chip (null in Act I), the Signal sheet, its buttons and the rooms' working frames. */
+      signalPoint: () => scene.topBar.signalPoint(),
+      openSignal: () => scene.openSignal(),
+      signalButton: (i: number) => scene.missionUi.actionPoint(i),
+      signalFx: () =>
+        [...scene.signalFx.values()].map(({ img, fx }) => ({
+          room: fx.roomId,
+          key: img.texture.key,
+          visible: img.visible,
+        })),
       missionUi: () => scene.missionUi.debug(),
       /** Redraw the HUD from the state (dev). */
       refreshHud: () => scene.refreshHud(),
