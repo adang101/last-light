@@ -142,6 +142,10 @@ describe("Wren's panel in Act II", () => {
       t('campaign.site.plough.counter.legs'),
     );
     const done = at('done');
+    // The replayed campaign may end with the shuttle shot down and not yet rebuilt: that warning comes first.
+    done.eden.shuttle.destroyed = true;
+    expect(wrenChip(done, done.minute)?.text).toBe(t('ui.story.chip.grounded'));
+    done.eden.shuttle.destroyed = false;
     expect(wrenChip(done, done.minute)?.text).toBe(t('ui.act2.chip.done'));
     const replays = wrenSheet(done, done.minute).actions.map((a) => a.id);
     expect(replays).toContain('ending');
