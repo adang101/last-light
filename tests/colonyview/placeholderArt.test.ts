@@ -44,6 +44,9 @@ import {
   GROUND_ICONS,
   HANGAR_UNITS,
   WEAPONS_FIRE_FRAMES,
+  CRYO_THAW_FRAMES,
+  REGION_ICONS,
+  VAULT_SURGE_FRAMES,
   colonyKeys,
 } from '../../src/game/colony/art';
 import {
@@ -106,6 +109,14 @@ function contractKeys(): string[] {
   for (let f = 0; f < WEAPONS_FIRE_FRAMES; f++) keys.push(colonyKeys.weaponsFire(f));
   for (const u of HANGAR_UNITS) keys.push(colonyKeys.hangarUnit(u));
   for (const id of GROUND_ICONS) keys.push(colonyKeys.groundIcon(id));
+  // The Act II regions (M4f).
+  for (let f = 0; f < VAULT_SURGE_FRAMES; f++) keys.push(colonyKeys.vaultSurge(f));
+  for (const tier of [1, 2, 3] as const) {
+    keys.push(colonyKeys.cryoBay(tier, 'idle', 0));
+    for (let f = 0; f < CRYO_THAW_FRAMES; f++) keys.push(colonyKeys.cryoBay(tier, 'thaw', f));
+    keys.push(colonyKeys.shuttleBay(tier, 'home'), colonyKeys.shuttleBay(tier, 'lost'));
+  }
+  for (const id of REGION_ICONS) keys.push(colonyKeys.regionIcon(id));
   return keys;
 }
 

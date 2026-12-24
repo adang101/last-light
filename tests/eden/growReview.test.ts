@@ -67,9 +67,9 @@ describe('a Road beside an improvement', () => {
       arriveAt: 500,
     } as unknown as Mission;
     const before = cachedRoute(s, m);
-    expect(drawn()).not.toContain(edenKeys.roadHub);
+    expect(drawn()).not.toContain(edenKeys.roadLoop);
     hexOf(s, key).road = true;
-    expect(drawn()).toContain(edenKeys.roadHub);
+    expect(drawn()).toContain(edenKeys.roadLoop);
     expect(cachedRoute(s, m).ground).not.toBeUndefined();
     expect(cachedRoute(s, m)).not.toBe(before);
   });

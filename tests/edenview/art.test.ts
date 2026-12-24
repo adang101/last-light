@@ -26,6 +26,7 @@ import {
   screenToHex,
   terrainVariant,
   type AlertTierGlyph,
+  type TerrainLook,
 } from '../../src/game/eden/art';
 import { placeholderEdenSpecs } from '../../src/game/eden/placeholderArt';
 
@@ -88,6 +89,15 @@ function contractKeys(): string[] {
   for (let f = 0; f < 4; f++) keys.push(edenKeys.orbitalStrike(f));
   for (let f = 0; f < 4; f++) keys.push(edenKeys.cinderDrop(f));
   keys.push(edenKeys.foundryRuin);
+  // M4f: the Act II regions: regional looks, the Silverrun, a road past a building, restoration, the second shuttle.
+  for (const [look, n] of Object.entries({ farmland: 6, meadow: 3, fused: 6, rim: 3, restored: 3 }))
+    for (let v = 0; v <= n; v++)
+      keys.push(
+        v < n ? edenKeys.look(look as TerrainLook, v) : edenKeys.lookSite(look as TerrainLook),
+      );
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.broadRiver(d));
+  for (let st = 0; st < 3; st++) keys.push(edenKeys.restoring(st));
+  keys.push(edenKeys.roadLoop, edenKeys.uplinkSilent, edenKeys.restorable, edenKeys.shuttleSecond);
   return keys;
 }
 

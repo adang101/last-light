@@ -124,12 +124,12 @@ const PULSE_MS_FRAME = 260;
 const FIELD_MS = 400;
 const SWEEP_MS = 160;
 const RECON_MS = 300;
-/** Where the shuttle's shadow sits relative to the landing hex centre (beside the base model). */
 /** Crew pips sit on the hex top, below its model (hex-local px). */
 const PIP_Y = 22;
+/** Where the shuttle's shadow sits relative to the landing hex centre (beside the base model). */
 const SHUTTLE_OFFSET = { x: 40, y: 18 };
-/** The second shuttle (M4f) hovers on the other side of the landing base. */
-const SECOND_OFFSET = { x: -42, y: 14 };
+/** The second shuttle (M4f) hovers off the landing base's far shoulder, clear of its roofs. */
+const SECOND_OFFSET = { x: -56, y: -36 };
 
 /** What the war table needs from the scene that hosts it. */
 export interface EdenHost {
