@@ -24,6 +24,8 @@ export const PAIR_SIDE_WIDTH = 600;
 const PAD = 10;
 const ICON = 18;
 const DEPTH = HUD_DEPTH + 14;
+/** A list area shorter than this is laid out tighter. */
+const SHORT_LIST = 500;
 
 export interface CallsUiHost {
   state(): ColonyState;
@@ -49,6 +51,7 @@ export class CallsUi {
   private art: string[] = [];
   private listSig = '';
   private shown = false;
+  private readonly times = new Map<string, Phaser.GameObjects.Text>();
   /** Each block's screen rectangle, for the dev hook and tests. */
   blockRects: { id: string; x: number; y: number; w: number; h: number }[] = [];
   private scroll = 0;
@@ -152,13 +155,17 @@ export class CallsUi {
   private clearList(): void {
     for (const o of this.listObjects) o.destroy();
     this.listObjects = [];
+    this.times.clear();
     for (const key of this.art) releaseStoryArt(this.scene, key);
     this.art = [];
     this.blockRects = [];
     this.listSig = '';
   }
 
-  /** Per second (and on a resize): redrawn only when its words or its place changed. */
+  /**
+   * Per second (and on a resize): redrawn only when the calls or the place changed. The countdowns are written into
+   * the text already there, so a tap is never lost to a redraw.
+   */
   refresh(): void {
     if (!this.shown) return;
     const groups = callListModel(this.host.state(), this.host.minute());
@@ -167,10 +174,18 @@ export class CallsUi {
       return;
     }
     const area = this.host.area();
-    const sig = JSON.stringify([groups, area, this.scroll]);
-    if (sig === this.listSig) return;
+    const sig = JSON.stringify([
+      groups.map((g) => ({ ...g, blocks: g.blocks.map((b) => ({ ...b, time: '' })) })),
+      area,
+      this.scroll,
+    ]);
+    if (sig === this.listSig) {
+      for (const b of groups.flatMap((g) => g.blocks)) this.times.get(b.id)?.setText(b.time);
+      return;
+    }
     for (const o of this.listObjects) o.destroy();
     this.listObjects = [];
+    this.times.clear();
     this.blockRects = [];
     this.listSig = sig;
     this.build(groups, area);
@@ -268,6 +283,27 @@ export class CallsUi {
       if (side) cy += row + 8;
     }
     this.maxScroll = Math.max(0, cy + this.scroll - (y + h));
+    this.clip(area);
+  }
+
+  /** Scrolled or too long: nothing is drawn over the tabs or the bars above. */
+  private clip(area: { y: number; h: number }): void {
+    const bottom = area.y + area.h;
+    for (const o of this.listObjects.slice(1)) {
+      if (o instanceof Phaser.GameObjects.Rectangle) {
+        const h = Math.min(o.y + o.height, bottom) - Math.max(o.y, area.y);
+        const top = Math.max(o.y, area.y);
+        if (h <= 0) o.setVisible(false).disableInteractive();
+        else {
+          o.setPosition(o.x, top).setSize(o.width, h);
+          o.input?.hitArea.setTo(0, 0, o.width, h);
+        }
+        continue;
+      }
+      const b = o as Phaser.GameObjects.Text;
+      const r = b.getBounds();
+      if (r.bottom > bottom || r.top < area.y) b.setVisible(false);
+    }
   }
 
   private block(b: CallBlock, x: number, y: number, w: number): number {
@@ -283,6 +319,7 @@ export class CallsUi {
       b.urgent ? COLORS.dangerCss : COLORS.amberCss,
       inner - ICON - 6,
     );
+    this.times.set(b.id, time);
     cy += Math.max(ICON, time.height) + 6;
     // The picture, only where the screen has the height for both of a pair without scrolling far.
     if (this.host.area().h >= 640 && ensureStoryArt(this.scene, b.art, DPR)) {
@@ -297,14 +334,19 @@ export class CallsUi {
       );
       cy += img.displayHeight + 6;
     }
-    for (const line of b.lines) {
+    // A short screen keeps what tells two calls apart; the cost of letting go is on the card.
+    const lines = this.host.area().h >= SHORT_LIST ? b.lines : b.lines.slice(0, 2);
+    for (const line of lines) {
       if (line.icon) this.icon(line.icon, x + PAD, cy);
       const body = this.text(x + PAD + ICON + 6, cy + 1, line.text, COLORS.text, inner - ICON - 6);
       cy += Math.max(ICON, body.height) + 3;
     }
-    cy += 4;
-    const hint = this.text(x + PAD, cy, t('ui.calls.block_open'), COLORS.textDim, inner, 12);
-    cy += hint.height + PAD;
+    if (this.host.area().h >= SHORT_LIST) {
+      cy += 4;
+      const hint = this.text(x + PAD, cy, t('ui.calls.block_open'), COLORS.textDim, inner, 12);
+      cy += hint.height;
+    }
+    cy += PAD;
     const bh = cy - y;
     const box = this.add(
       this.scene.add

@@ -73,8 +73,8 @@ describe('the card', () => {
   it('asks before letting go, and the confirm is the colony rule', () => {
     const s = board('supply_column:scattered');
     const armed = callCardModel(s, first(s).id, s.minute, { letGoArmed: true })!;
-    expect(armed.actions.map((a) => a.id)).toEqual(['call_letgo_yes', 'call_keep']);
-    const yes = armed.actions[0]!.command;
+    expect(armed.actions.map((a) => a.id)).toEqual(['call_keep', 'call_letgo_yes']);
+    const yes = armed.actions[1]!.command;
     expect(yes.kind === 'dispatch' && canPerform(s, yes.action, s.minute).ok).toBe(true);
     expect(text(armed)).toContain(t('call.supply_column.cost'));
   });

@@ -86,6 +86,12 @@ export function twistLine(state: ColonyState, c: CallCard): string {
   });
 }
 
+/** The twist by its name alone (a guest by theirs). */
+export function shortTwist(state: ColonyState, c: CallCard): string {
+  const guest = guestName(state, c);
+  return guest ? t('ui.calls.guest_short', { name: guest }) : t(c.twist.nameKey);
+}
+
 /** The garrison as intel allows. */
 export function garrisonLine(c: CallCard): string {
   const g = c.garrison;
@@ -190,6 +196,9 @@ export function callCardModel(
     },
   ];
   if (!o.compact) rows.push(top(picture), top(wren));
+  // On a short screen only the clock, the twist's name, the pair, the price and the odds stand above the buttons.
+  const more = (row: Row): void => void (o.compact ? below.push(row) : rows.push(top(row)));
+  const below: Row[] = [];
   rows.push(
     top(
       withArt(
@@ -202,37 +211,32 @@ export function callCardModel(
     ),
     top(
       withArt(
-        { kind: 'text', text: twistLine(state, c) },
+        { kind: 'text', text: o.compact ? shortTwist(state, c) : twistLine(state, c) },
         colonyKeys.regionIcon(`call.twist.${c.twist.id}`),
       ),
     ),
   );
   if (c.modifier) {
     const m = getModifier(c.modifier)!;
-    rows.push(top({ kind: 'text', text: t('ui.calls.modifier', { name: t(m.nameKey) }) }));
+    more({ kind: 'text', text: t('ui.calls.modifier', { name: t(m.nameKey) }) });
   }
   if (c.pairedWith) {
     const other = callCard(state, c.pairedWith, minute);
     rows.push(
       top(
         withArt(
-          {
-            kind: 'warn',
-            text: t('ui.calls.pair_with', { call: other ? t(other.nameKey) : '' }),
-          },
+          { kind: 'warn', text: t('ui.calls.pair_with', { call: other ? t(other.nameKey) : '' }) },
           colonyKeys.regionIcon('call.pair'),
         ),
       ),
     );
   }
   if (c.chain > 1) {
-    rows.push(
-      top(withArt({ kind: 'text', text: t('call.lead') }, colonyKeys.regionIcon('call.lead'))),
-    );
+    more(withArt({ kind: 'text', text: t('call.lead') }, colonyKeys.regionIcon('call.lead')));
   }
-  if (c.theirs) rows.push(top({ kind: 'text', text: t('call.theirs') }));
+  if (c.theirs) more({ kind: 'text', text: t('call.theirs') });
+  more({ kind: 'text', text: garrisonLine(c) });
   rows.push(
-    top({ kind: 'text', text: garrisonLine(c) }),
     top(withArt({ kind: 'text', text: t('ui.calls.pays', { pay: payLine(c) }) }, payIconKey(c))),
     top(
       withArt(
@@ -260,7 +264,7 @@ export function callCardModel(
     );
   }
   // below the buttons: the rest, and on a short screen what was moved down
-  if (o.compact) rows.push(picture, wren);
+  if (o.compact) rows.push(...below, picture, wren);
   rows.push({
     kind: 'dim',
     text: t(getTwist(c.twist.id).descKey, {
@@ -280,21 +284,23 @@ export function callCardModel(
       command: { kind: 'mission', missionId: c.missionId },
     });
   } else if (o.letGoArmed) {
+    // Only the question stands above the two answers, so both are in sight on any screen.
+    for (const r of rows.slice(2)) delete r.top;
     rows.splice(2, 0, top({ kind: 'warn', text: t('ui.calls.confirm', { cost: costLine(c) }) }));
     actions.push(
-      {
-        id: 'call_letgo_yes',
-        labelKey: 'ui.calls.action.let_go_yes',
-        enabled: true,
-        danger: true,
-        command: { kind: 'dispatch', action: { type: 'letGoCall', callId: id } },
-      },
       {
         id: 'call_keep',
         labelKey: 'ui.calls.action.keep',
         enabled: true,
         primary: true,
         command: { kind: 'ui', id: 'call_keep' },
+      },
+      {
+        id: 'call_letgo_yes',
+        labelKey: 'ui.calls.action.let_go_yes',
+        enabled: true,
+        danger: true,
+        command: { kind: 'dispatch', action: { type: 'letGoCall', callId: id } },
       },
     );
   } else {
@@ -341,12 +347,7 @@ function block(state: ColonyState, c: CallCard): CallBlock {
     urgent: c.missionId === null && isLastHours(c.minutesLeft),
     art: cardArtKey(c),
     lines: [
-      {
-        icon: colonyKeys.regionIcon(`call.twist.${c.twist.id}`),
-        text: guestName(state, c)
-          ? t('ui.calls.guest_short', { name: guestName(state, c)! })
-          : t(c.twist.nameKey),
-      },
+      { icon: colonyKeys.regionIcon(`call.twist.${c.twist.id}`), text: shortTwist(state, c) },
       { icon: payIconKey(c), text: t('ui.calls.pays', { pay: payLine(c) }) },
       { icon: costIconKey(c), text: t('ui.calls.if_let_go', { cost: costLine(c) }) },
     ],

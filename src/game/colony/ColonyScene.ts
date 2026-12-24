@@ -2055,7 +2055,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       minute: () => Math.max(this.state.minute, this.clock.nowMinute()),
       area: () => {
         const { w, h } = viewSize(this);
-        const y = this.topBar.height;
+        // under the strike and mission banners: a strike must never expire unseen
+        const banner = this.missionUi.bannerRect.h;
+        const above = this.missionUi.extraTop + (banner > 0 ? banner + 6 : 0);
+        const y = this.topBar.height + (above > 0 ? above + 10 : 0);
         return { x: 0, y, w, h: h - y - TAB_H };
       },
       open: (id) => this.openCall(id),
