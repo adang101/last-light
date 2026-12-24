@@ -4,6 +4,7 @@
  * night after night with nothing but what costs nothing to give.
  */
 import { describe, expect, it } from 'vitest';
+import { HOLD_WAVES } from '../../src/data/campaign/balance';
 import { REBUILD_ALLOYS, SALVAGE_REBUILD_ALLOYS } from '../../src/data/eden/shuttle';
 import { getImprovementDef } from '../../src/data/eden/improvements';
 import { alloysDry, TIPS } from '../../src/game/colony/tips';
@@ -81,26 +82,33 @@ describe('the colony tip for a ship with no Alloys coming in', () => {
   });
 });
 
-/** Play one night online, answering every warning on Auto, and red-line the Reactor once the last wave stands. */
-function night(from: ColonyState): ColonyState {
+/**
+ * Play one night online, answering every warning on Auto, and red-line the Reactor once the last wave is in the air:
+ * before answering it, or only after it has been fought (when the sacrifice has to turn a broken line back).
+ */
+function night(from: ColonyState, give: 'before the answer' | 'after the answer'): ColonyState {
   let s = from;
   const act = (action: Parameters<typeof applyAction>[1]): void => {
     const r = applyAction(s, action, s.minute);
     expect(r.error, action.type).toBeUndefined();
     s = r.state;
   };
+  const sacrifice = (): void => {
+    const h = s.campaign.hold;
+    if (h?.status === 'running' && h.waves === HOLD_WAVES.length && !h.sacrifice) {
+      act({ type: 'holdSacrifice', kind: 'overclock' });
+    }
+  };
   act({ type: 'startHold' });
   for (let i = 0; i < 100 && s.campaign.hold?.status === 'running'; i++) {
     const next = cloneState(s);
     markSeen(next, s.minute + 5);
     s = simulate(next, s.minute + 5).state;
+    if (give === 'before the answer') sacrifice();
     for (const a of s.aegis.attacks) {
       if (a.status === 'warning') act({ type: 'respond', attackId: a.id, response: 'auto' });
     }
-    const h = s.campaign.hold;
-    if (h?.status === 'running' && h.waves === 3 && !h.sacrifice) {
-      act({ type: 'holdSacrifice', kind: 'overclock' });
-    }
+    sacrifice();
   }
   return s;
 }
@@ -108,16 +116,18 @@ function night(from: ColonyState): ColonyState {
 describe('Hold the Landfall can always still be won', () => {
   it('after 25 lost nights, with nobody enlisted: one sacrifice that costs nothing is enough', () => {
     for (const seed of [1, 7, 13]) {
-      const s = runActOne(seed, {
+      const found = runActOne(seed, {
         before: (x) => x.campaign.phase === 'hold',
         maxSessions: 40,
       }).state;
-      expect(s.campaign.phase, `seed ${seed}`).toBe('hold');
-      s.campaign.hold!.attempts = 25;
-      for (const c of s.colonists) if (c.soldier) c.soldier.active = false;
-      const end = night(s);
-      expect(end.campaign.hold?.status, `seed ${seed}`).toBe('won');
-      expect(end.eden.settlements.length, `seed ${seed}`).toBeGreaterThan(0);
+      expect(found.campaign.phase, `seed ${seed}`).toBe('hold');
+      found.campaign.hold!.attempts = 25;
+      for (const c of found.colonists) if (c.soldier) c.soldier.active = false;
+      for (const give of ['before the answer', 'after the answer'] as const) {
+        const end = night(cloneState(found), give);
+        expect(end.campaign.hold?.status, `seed ${seed}, ${give}`).toBe('won');
+        expect(end.eden.settlements.length, `seed ${seed}, ${give}`).toBeGreaterThan(0);
+      }
     }
   }, 60_000);
 });
