@@ -3498,9 +3498,11 @@ function bringHome(s, k, how, now, events) {
   const freed = k.fate === "taken" && siteCleared(s, k);
   if (k.fate === "survived" || freed) {
     k.status = "recovered";
-    k.home = k.survivors;
+    const onMap = mapSurvivors(k);
+    const share = how.out === void 0 || onMap === 0 ? 1 : Math.min(how.out, onMap) / onMap;
+    k.home = Math.round(k.survivors * share);
     k.wounded = freed || wounded;
-    survivors = k.survivors;
+    survivors = k.home;
     s.kindlings.asleep += survivors;
     const hurt2 = freed ? FREED_WOUNDED_MINUTES : wounded ? WOUNDED_MINUTES : 0;
     ids.push(...officersAboard(s, k, hurt2, now));
@@ -3528,14 +3530,14 @@ function bringHome(s, k, how, now, events) {
   });
   return ids;
 }
-function applyRecovery(s, m, outcome, now, events) {
+function applyRecovery(s, m, outcome, now, events, out) {
   if (outcome === "failure" || m.kindlingId === void 0) return;
   const k = kindlingById(s, m.kindlingId);
   if (!k || k.status !== "located") return;
   const medic = m.soldierIds.some(
     (id) => s.colonists.find((c2) => c2.id === id)?.soldier?.classId === "medic"
   );
-  bringHome(s, k, { outcome, medic }, now, events);
+  bringHome(s, k, { outcome, medic, ...out !== void 0 ? { out } : {} }, now, events);
 }
 function recoverStoryKindling(s, now, events) {
   const k = s.kindlings.wing.find((x) => x.no === HALE_KINDLING);
@@ -5615,7 +5617,16 @@ function applyBattleResult(s, m, result, now, events) {
   resolveMission(
     s,
     m,
-    { outcome: result.outcome, roll: null, chance: null, auto: false, injured, dead, kills },
+    {
+      outcome: result.outcome,
+      roll: null,
+      chance: null,
+      auto: false,
+      injured,
+      dead,
+      kills,
+      ...result.survivors !== void 0 ? { survivors: result.survivors } : {}
+    },
     now,
     events
   );
@@ -5681,7 +5692,8 @@ function resolveMission(s, m, r, now, events) {
       ...r.injured.filter((id) => !dead.has(id)),
       ...spared.filter((id) => !r.injured.includes(id))
     ],
-    dead: [...dead]
+    dead: [...dead],
+    ...r.survivors !== void 0 && m.kind === "recovery" ? { survivors: r.survivors } : {}
   };
   applyWorld(s, m, r.outcome, now);
   m.status = "returning";
@@ -5739,7 +5751,7 @@ function finishMission(s, m, now, events) {
   const loot = wreck && wreck.status !== "located" ? {} : result?.loot ?? {};
   deliver(s, m, loot);
   if (result && result.outcome !== "failure") {
-    if (m.kind === "recovery") applyRecovery(s, m, result.outcome, now, events);
+    if (m.kind === "recovery") applyRecovery(s, m, result.outcome, now, events, result.survivors);
     else if (m.kind === "pickup") applyPickup(s, m, result.outcome, now, events);
     else if (m.kind === "assault" && isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
   }
@@ -8252,7 +8264,8 @@ function cleanResult(r) {
       wounded: e2.wounded,
       dead: e2.dead,
       kills: e2.kills
-    }))
+    })),
+    ...r.survivors !== void 0 ? { survivors: r.survivors } : {}
   };
 }
 function isMissionAction(a2) {
