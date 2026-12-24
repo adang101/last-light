@@ -20,9 +20,20 @@ export interface BuildSpot {
   merges: boolean;
 }
 
-/** A free colonist (not building, not striking): unassigned ones first, then highest Engineering, then id. */
+/**
+ * A free colonist the rules would take as a builder (aboard and not enlisted, not building or striking, not hurt, not
+ * flying the shuttle, not answering an incident): unassigned ones first, then highest Engineering, then id.
+ */
 export function pickBuilder(state: ColonyState): string | null {
-  const free = state.colonists.filter((c) => isCrew(state, c) && !c.building && !isStriking(c));
+  const free = state.colonists.filter(
+    (c) =>
+      isCrew(state, c) &&
+      !c.building &&
+      !isStriking(c) &&
+      (c.injuredUntil ?? 0) <= state.minute &&
+      state.eden.shuttle.pilot !== c.id &&
+      !state.vault.responders.some((r) => r.id === c.id),
+  );
   if (free.length === 0) return null;
   free.sort((a, b) => {
     const ua = a.roomId === null ? 0 : 1;

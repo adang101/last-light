@@ -32,6 +32,14 @@ describe('Act II gate: a player who finished Act I finishes Act II', () => {
       expect(r.finishedSession).not.toBeNull();
       expect(r.finishedSession as number).toBeLessThanOrEqual(32);
       expect(r.longestHungry).toBeLessThan(60);
+      // Every builder the player names is one the Build button could have named: no build is silently lost.
+      expect(
+        r.log.failures.filter(
+          (f) =>
+            (f.action === 'build' || f.action === 'upgrade') &&
+            f.error !== 'colony.error.cannot_afford',
+        ),
+      ).toEqual([]);
       for (const x of r.sessions)
         expect(x.modes.length, `session ${x.index}`).toBeLessThanOrEqual(2);
       expect(r.maxDetection).toBeLessThanOrEqual(50);
@@ -163,7 +171,8 @@ function wiped(seed: number): ColonyState {
 }
 
 describe('a lost Plough is not the end', () => {
-  it.each([1, 2, 7])(
+  // Seed 4 did not win again while finished Sergeants held the Training Range's places.
+  it.each([1, 2, 4, 7])(
     'seed %i: with the whole squad dead, another is raised and wins',
     (seed) => {
       const from = wiped(seed);

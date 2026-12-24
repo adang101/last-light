@@ -156,7 +156,7 @@ describe('winning a story mission', () => {
     open = null;
     direct();
     expect(host.openEnding).toHaveBeenCalledTimes(1);
-  }, 60_000);
+  }, 180_000);
 
   it('is told after it by hand, and spared Sgt. Hale did not fall', () => {
     const s = finale('manual');

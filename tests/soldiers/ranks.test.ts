@@ -236,6 +236,39 @@ describe('the Training Range', () => {
     expect(rec(s, ids[0]!).rank).toBe('sergeant');
   });
 
+  it('lets a Sergeant go when there is no more to learn, so the place is not held for nothing', () => {
+    const sc = soldierColony([['training_range', 1]]);
+    let s = sc.s;
+    const ids = sc.ids;
+    for (const id of ids.slice(0, 4)) {
+      s = must(s, { type: 'trainSoldier', colonistId: id, training: true });
+    }
+    rec(s, ids[0]!).xp = 495;
+    const next = simulate(s, 60).state;
+    expect(rec(next, ids[0]!).xp).toBe(500);
+    expect(rec(next, ids[0]!).training).toBeUndefined();
+    // the place is free at once, and the finished soldier is told why they may not go back
+    const full = must(next, { type: 'trainSoldier', colonistId: ids[4]!, training: true });
+    expect(rec(full, ids[4]!).training).toBe(true);
+    expect(fails(next, { type: 'trainSoldier', colonistId: ids[0]!, training: true })).toBe(
+      'colony.error.soldier_range_capped',
+    );
+  });
+
+  it('frees the places a saved colony left held by finished soldiers, away or aboard', () => {
+    const sc = soldierColony([['training_range', 1]]);
+    const s = sc.s;
+    const ids = sc.ids;
+    // as an older save has it: four Sergeants still marked as training
+    for (const id of ids.slice(0, 4)) Object.assign(rec(s, id), { xp: 500, training: true });
+    // they hold no place even before the hour turns
+    const joined = must(s, { type: 'trainSoldier', colonistId: ids[4]!, training: true });
+    rec(joined, ids[1]!).missionId = 'm1'; // and one who is out on a mission is let go too
+    const after = simulate(joined, 60).state;
+    for (const id of ids.slice(0, 4)) expect(rec(after, id).training).toBeUndefined();
+    expect(rec(after, ids[4]!).xp).toBe(10);
+  });
+
   it('needs a Range; the same hours in one jump or in pieces give the same colony (split invariance)', () => {
     const { s, ids } = soldierColony();
     expect(fails(s, { type: 'trainSoldier', colonistId: ids[0]!, training: true })).toBe(
@@ -247,5 +280,7 @@ describe('the Training Range', () => {
     let split = a;
     for (const to of [41, 600, 601, 1234, 60 * 30 + 17]) split = simulate(split, to).state;
     expect(split).toEqual(jump);
+    rec(a, ids[0]!).xp = 470; // and across the hour they finish and leave
+    expect(simulate(simulate(a, 119).state, 600).state).toEqual(simulate(a, 600).state);
   });
 });

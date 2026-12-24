@@ -13,9 +13,13 @@ import {
 } from '../../data/abilities';
 import type { PickSlot } from '../../data/abilities';
 import { branchIdsOf } from '../../data/classes';
-import { RANK_LEVEL } from '../../data/missions/balance';
-import { RESPEC_DATA_PER_LEVEL } from '../../data/soldiers/balance';
+import { RANK_LEVEL, RANK_XP } from '../../data/missions/balance';
+import { RESPEC_DATA_PER_LEVEL, TRAINING_MAX_RANK } from '../../data/soldiers/balance';
 import type { SoldierRecord } from '../colony/types';
+
+/** The XP of the top rank the Training Range teaches to: a soldier with this much has nothing left to learn there. */
+export const TRAINING_CAP_XP = (RANK_XP.find(([id]) => id === TRAINING_MAX_RANK)?.[1] ??
+  500) as number;
 
 export const rankLevelOf = (r: Pick<SoldierRecord, 'rank'>): number => RANK_LEVEL[r.rank];
 

@@ -9,6 +9,7 @@
  * battle player (`ploughBot.ts`), and whoever falls stays fallen. It keeps the colony quiet as the act teaches: a
  * staffed Dampener Core, Pylons over its noisiest ground and the wrecks' beacons hushed (`actTwoWorks.ts`).
  */
+import { MARK_COST } from '../../src/data/gear/items';
 import { MAX_SQUAD, MIN_SQUAD, RANK_LEVEL } from '../../src/data/missions/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { GRID_WIDTH } from '../../src/data/colony/balance';
@@ -45,15 +46,23 @@ import { Rng } from '../../src/shared/rng';
 import { newLog } from '../colony/idlePlayer';
 import type { PlayerLog } from '../colony/idlePlayer';
 import {
+  AS_THE_APP_DOES,
   NEW_PLAYER_OFFSETS,
   SAMPLE_STEP,
-  builderRules,
   newPlayerSession,
 } from '../colony/newPlayer';
 import { landfallEdenSession } from '../eden/landfallPlayer';
 import type { LandfallRun } from '../eden/landfallPlayer';
 import { runActOne } from './actOnePlayer';
-import { arm, fightThePlough, ploughSquad, quiet, readyForThePlough, works } from './actTwoWorks';
+import {
+  arm,
+  fightThePlough,
+  noRecruits,
+  ploughSquad,
+  quiet,
+  readyForThePlough,
+  works,
+} from './actTwoWorks';
 import type { Hand } from './actTwoWorks';
 
 export type Mode = 'vault' | 'eden' | 'battle';
@@ -352,6 +361,8 @@ class Player implements Hand {
     const want: string[] = ['body_armor_i'];
     if (c.chapter >= 7) want.push('oast_program');
     if (c.chapter >= 8) want.push('ash_restoration');
+    // The open decks are full and Dig says it needs research: without it there is no Foundry, so no Mk II armor.
+    if (!this.spot(getRoomDef('foundry').minCells)) want.unshift('deck_restoration');
     for (const nodeId of want) {
       const a = { type: 'queueResearch', nodeId } as const;
       if (this.can(a, minute)) this.act(a, minute);
@@ -444,7 +455,12 @@ class Player implements Hand {
       const ids = site.boss ? ploughSquad(this, minute) : this.squad(pool, site.kind === 'capture');
       if (!ids) continue;
       // The Plough waits for a squad that can beat it, though not for ever.
-      if (site.boss && !readyForThePlough(this, ids) && this.stalled++ < PREPARE_VISITS) continue;
+      if (
+        site.boss &&
+        !readyForThePlough(this, ids) &&
+        (this.stalled++ < PREPARE_VISITS || !noRecruits(this, ids))
+      )
+        continue;
       const need = site.boss ? 0 : site.kind === 'scout' ? 20 : 60;
       if (
         this.launch(minute, site.kind, site.hex, ids, {
@@ -463,11 +479,30 @@ class Player implements Hand {
       if (k.status !== 'located' || k.hex === null) continue;
       if (this.launch(minute, 'recovery', k.hex, ids, { need: 72 })) return;
     }
+    // Mk II gear for the Plough takes salvage, and a squad that was lost took its gear with it: Gather for more.
+    if (this.wantsSalvage() && this.gather(minute, ids)) return;
     // And scout toward the wrecks Wren hears, or for Data.
     for (const k of this.s.kindlings.wing) {
       if (k.status !== 'heard' || k.fix === null) continue;
       if (this.launch(minute, 'scout', k.fix, ids, { need: 20 })) return;
     }
+  }
+
+  private wantsSalvage(): boolean {
+    return (
+      this.s.campaign.phase === 'plough' &&
+      this.s.resources.salvage < MARK_COST[2].salvage &&
+      this.roster().some((c) => c.soldier!.weaponMark < 2 || c.soldier!.armorMark < 2)
+    );
+  }
+
+  /** A Gather on the nearest ground the hex sheet offers it. */
+  private gather(minute: number, ids: string[]): boolean {
+    const origin = { q: 0, r: 0 };
+    return [...this.s.eden.hexes]
+      .filter((h) => h.revealed && h.feature === undefined)
+      .sort((a, b) => hexDistance(a, origin) - hexDistance(b, origin) || a.q - b.q || a.r - b.r)
+      .some((h) => this.launch(minute, 'gather', hexKey(h.q, h.r), ids, { need: 72 }));
   }
 
   // ---- Eden ------------------------------------------------------------------------------------------------------------
@@ -757,7 +792,7 @@ class Player implements Hand {
     this.train(minute);
     // The column may have come in while the player watched: the next errand is on the table at once.
     if (later > minute) this.missions(later);
-    this.s = newPlayerSession(this.s, later, this.log, this.rng);
+    this.s = newPlayerSession(this.s, later, this.log, this.rng, AS_THE_APP_DOES);
     this.modes.add('vault');
     this.advance(this.s.minute);
     return later;
@@ -776,9 +811,6 @@ export interface ActTwoOptions {
 
 export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
   const start = opts.from ?? actOneEnd(seed);
-  // Set after the start state is built (building it runs Act I, which sets and clears this itself), so a seed plays
-  // the same whether or not Act I was already built for it. The gate has always measured Act II on the older rule.
-  builderRules.strict = false;
   const p = new Player(start, seed);
   const sessions: SessionRecord[] = [];
   const chapterAt: Record<number, number> = {};
@@ -817,7 +849,6 @@ export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
       if (finished !== null) break;
       p.advance(minute);
       if (opts.before?.(p.s)) {
-        builderRules.strict = false;
         return result();
       }
       if (opts.attend && !opts.attend(index++)) continue;
@@ -828,7 +859,6 @@ export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
     }
     if (day - firstDay > max) break;
   }
-  builderRules.strict = false;
   return result();
 
   function result(): ActTwoRun {

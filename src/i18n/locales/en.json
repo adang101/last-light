@@ -2053,6 +2053,7 @@
   "colony.error.soldier_not_aboard": "That soldier is away from the ship.",
   "colony.error.soldier_range_full": "The Training Range is full.",
   "colony.error.soldier_no_range": "Build a Training Range first.",
+  "colony.error.soldier_range_capped": "The Range has no more to teach them.",
   "colony.error.mission_no_leader": "From Act II a squad needs a Corporal or higher to lead it.",
   "colony.error.preset_bad": "That preset cannot be saved.",
   "colony.error.gear_unknown": "There is no such item.",

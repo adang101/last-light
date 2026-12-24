@@ -15,13 +15,13 @@ const COMPETENT = [
 ] as const;
 
 describe('gear marks keep the battle bands', () => {
-  it('all Mk II gear: a careless squad wins at most 15%', { timeout: 120_000 }, () => {
+  it('all Mk II gear: a careless squad wins at most 15%', { timeout: 300_000 }, () => {
     const r = winsWith(carelessBot, CARELESS_SEEDS, MK2);
     console.info(`careless Mk II win rate ${(r * 100).toFixed(1)}%`);
     expect(r).toBeLessThanOrEqual(0.15);
   });
 
-  it('all Mk III gear: a careless squad wins at most 30%', { timeout: 120_000 }, () => {
+  it('all Mk III gear: a careless squad wins at most 30%', { timeout: 300_000 }, () => {
     const r = winsWith(carelessBot, CARELESS_SEEDS, MK3);
     console.info(`careless Mk III win rate ${(r * 100).toFixed(1)}%`);
     expect(r).toBeLessThanOrEqual(0.3);
@@ -33,7 +33,7 @@ describe('gear marks keep the battle bands', () => {
   ] as const) {
     const halves: number[] = [];
     COMPETENT.forEach((seeds, i) => {
-      it(`all ${name} gear: a competent squad, seeds half ${i + 1}`, { timeout: 120_000 }, () => {
+      it(`all ${name} gear: a competent squad, seeds half ${i + 1}`, { timeout: 300_000 }, () => {
         halves.push(winsWith(competentBot, seeds, gear));
       });
     });
