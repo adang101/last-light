@@ -264,7 +264,7 @@ function flankDecals(): Decal[] {
   }
   // the name, small along the flank, and keel deck numbers
   out.push({
-    at: [262, 30.8, 22],
+    at: [262, 30.8, 25.5],
     n: [0, 1, 0],
     grid: stencilGrid('EMBER IN THE DARK', tn(IVORY, 4)),
   });

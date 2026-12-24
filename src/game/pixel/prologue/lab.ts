@@ -9,6 +9,17 @@ import { ENGAGEMENT_ICONS, engagementIcon } from '../icons/engagementIcons';
 import { titleScene } from '../title';
 import { emberQuarter } from '../ember/quarter';
 import { prologueKeys as K, prologueTextures } from './index';
+import {
+  RANGE_PROP_KINDS,
+  WRECK_PROP_KINDS,
+  propPiece,
+  runPiece,
+  type PieceSprite,
+  type PropKind,
+} from '../boardProps';
+import { PATCH_H, PATCH_W, paintSurfacePatch, type SurfaceTex } from '../ground';
+import { bakeFrame } from '../atlas';
+import { RANGE_DRONE_KINDS, RANGE_DRONE_RECOLOUR } from '../rangeDrones';
 
 export function runPrologueLab(out: HTMLElement, q: URLSearchParams): void {
   const t0 = performance.now();
@@ -185,6 +196,141 @@ export function runPrologueLab(out: HTMLElement, q: URLSearchParams): void {
   if (want('quarter')) {
     const s = section('the Ember, 3/4 view (2x)', 'quarter');
     cell(row(s), emberQuarter(0.8).buf, 2, 'quarter');
+  }
+
+  /** A mock board: `surf(x, y)` per tile, pieces on tiles, back to front. */
+  const board = (
+    w: number,
+    h: number,
+    surf: (x: number, y: number) => SurfaceTex,
+    pieces: { x: number; y: number; p: PieceSprite }[],
+  ): PixelBuffer => {
+    const ox = h * 32 + 8;
+    const oy = 56;
+    const b = new PixelBuffer((w + h) * 32 + 16, (w + h) * 16 + oy + 8);
+    const patches = new Map<SurfaceTex, PixelBuffer>();
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const t = surf(x, y);
+        let pt = patches.get(t);
+        if (!pt) patches.set(t, (pt = paintSurfacePatch(t)));
+        const cx = ox + (x - y) * 32;
+        const cy = oy + (x + y) * 16;
+        for (let dy = -16; dy < 16; dy++) {
+          const half = 32 - Math.abs(dy + 0.5) * 2;
+          for (let dx = -half; dx < half; dx++) {
+            const sx = cx + dx;
+            const sy = cy + dy;
+            const c = pt.get(
+              ((sx % PATCH_W) + PATCH_W) % PATCH_W,
+              ((sy % PATCH_H) + PATCH_H) % PATCH_H,
+            );
+            b.set(sx, sy, c);
+          }
+        }
+      }
+    for (const q of [...pieces].sort((a, c) => a.x + a.y - (c.x + c.y) || a.x - c.x)) {
+      const cx = ox + (q.x - q.y) * 32;
+      const cy = oy + (q.x + q.y) * 16;
+      b.blit(q.p.buf, cx - q.p.ax, cy - q.p.ay);
+    }
+    return b;
+  };
+
+  if (want('board')) {
+    const s = section(`the crash site and the Anvil range on the board (${k - 1}x)`, 'board');
+    const r = row(s);
+    const hull = (
+      x: number,
+      y: number,
+      mask: number,
+      v = 0,
+    ): { x: number; y: number; p: PieceSprite } => ({
+      x,
+      y,
+      p: runPiece('wreck_hull', mask, v),
+    });
+    const prop = (
+      x: number,
+      y: number,
+      kind: PropKind,
+      rot = 0,
+    ): { x: number; y: number; p: PieceSprite } => ({
+      x,
+      y,
+      p: propPiece(kind, rot),
+    });
+    cell(
+      r,
+      board(
+        9,
+        7,
+        (x, y) =>
+          (Math.abs(y - 3) <= 1 && x < 8
+            ? 'scorch'
+            : (x + y) % 3
+              ? 'dust_canyon'
+              : 'dust') as SurfaceTex,
+        [
+          hull(1, 3, 2, 1),
+          hull(2, 3, 10, 0),
+          hull(3, 3, 10, 0),
+          hull(4, 3, 8, 2),
+          prop(5, 3, 'wreck_cockpit', 0),
+          prop(2, 1, 'wreck_wing', 0),
+          prop(4, 5, 'wreck_debris', 1),
+          prop(0, 5, 'wreck_pod', 0),
+          prop(7, 2, 'cargo_crate', 0),
+          prop(7, 5, 'survivor_camp', 0),
+          prop(6, 5, 'survivor_wave', 0),
+          prop(8, 5, 'survivor', 1),
+        ],
+      ),
+      k - 1,
+      'the crash site: hull (torn, plain, banded), cockpit, wing, debris, pod, crate, camp, survivors',
+    );
+    cell(
+      r,
+      board(8, 6, (_x, y) => (y % 5 === 2 ? 'range_lane' : 'range_floor') as SurfaceTex, [
+        prop(1, 1, 'range_wall', 0),
+        prop(2, 1, 'range_wall', 0),
+        prop(1, 4, 'range_barrier', 0),
+        prop(3, 4, 'range_barrier', 1),
+        prop(6, 1, 'range_target', 0),
+        prop(6, 3, 'range_target', 0),
+        prop(5, 5, 'range_barrier', 0),
+      ]),
+      k - 1,
+      'the Anvil range: floor, lanes, blast walls, barriers, targets',
+    );
+    const pr = row(s);
+    for (const kind of [...WRECK_PROP_KINDS, ...RANGE_PROP_KINDS])
+      for (let rot = 0; rot < 4; rot++) cell(pr, propPiece(kind, rot).buf, k - 1, `${kind} ${rot}`);
+    const hr = row(s);
+    for (const [m, v] of [
+      [0, 0],
+      [10, 0],
+      [10, 1],
+      [10, 2],
+      [5, 1],
+      [3, 0],
+    ] as const)
+      cell(hr, runPiece('wreck_hull', m, v).buf, k - 1, `hull ${m}:${v}`);
+  }
+
+  if (want('drones')) {
+    const s = section(`range drones: the Mote and Picket by index remap (${k}x)`, 'drones');
+    const r = row(s);
+    for (const kind of RANGE_DRONE_KINDS)
+      for (const f of [0, 1, 2, 3]) {
+        cell(r, bakeFrame(kind, 'idle', f), k, `${kind} ${f}`, '#3a3f35');
+        const b = bakeFrame(kind, 'idle', f);
+        for (let i = 0; i < b.px.length; i++) {
+          const m = RANGE_DRONE_RECOLOUR.get(b.px[i] as number);
+          if (m !== undefined) b.px[i] = m;
+        }
+        cell(r, b, k, `range ${f}`, '#3a3f35');
+      }
   }
 
   (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;

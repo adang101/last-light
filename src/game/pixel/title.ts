@@ -146,18 +146,27 @@ function sky(L: TitleLayout): PixelBuffer {
  */
 function ship(L: TitleLayout): PixelBuffer {
   const b = new PixelBuffer(L.w, L.h);
-  const len = shipLen(L);
-  const e = emberSide(len, { charge: 0.35, underlight: true });
-  const bowX = L.portrait ? Math.round(L.w * 0.52) : L.w - Math.max(8, Math.round(L.w * 0.03));
-  const bowY = L.portrait ? Math.round(L.horizon - L.h * 0.09) : shipBowY(L, len);
-  b.blit(e.buf, bowX - e.bow.x, bowY - e.bow.y);
+  let len = shipLen(L);
+  let e = emberSide(len, { charge: 0.35, underlight: true });
+  if (L.portrait) {
+    // The whole ship, plume and all, centred with a margin: the stern is never cut by the frame's edge.
+    while (e.buf.w > L.w - 8 && len > 48) {
+      len -= 4;
+      e = emberSide(len, { charge: 0.35, underlight: true });
+    }
+    const bowY = Math.round(L.horizon - L.h * 0.24);
+    b.blit(e.buf, Math.round((L.w - e.buf.w) / 2), bowY - e.bow.y);
+    return b;
+  }
+  const bowX = L.w - Math.max(8, Math.round(L.w * 0.03));
+  b.blit(e.buf, bowX - e.bow.x, shipBowY(L, len) - e.bow.y);
   return b;
 }
 
 /** The Ember's length on the title (hull px, stern face to bow). */
 function shipLen(L: TitleLayout): number {
   return L.portrait
-    ? Math.round(Math.max(64, Math.min(L.w * 0.48, 180)))
+    ? Math.round(Math.max(64, Math.min(L.w * 0.66, 200)))
     : Math.round(Math.max(120, Math.min(L.w * 0.52, 300)));
 }
 
@@ -169,7 +178,7 @@ function shipBowY(L: TitleLayout, len: number): number {
 /** Where the title's moon sits: just aft of and above the Ember's tower on landscape. */
 function moonAt(L: TitleLayout): { x: number; y: number; r: number } {
   const r = Math.max(4, Math.round(Math.min(L.w, L.h) * (L.portrait ? 0.035 : 0.05)));
-  if (L.portrait) return { x: Math.round(L.w * 0.8), y: Math.round(L.horizon * 0.6), r };
+  if (L.portrait) return { x: Math.round(L.w * 0.78), y: Math.round(L.horizon * 0.3), r };
   const len = shipLen(L);
   const bowX = L.w - Math.max(8, Math.round(L.w * 0.03));
   // the tower's crown is ~0.7 of the hull's length aft of the bow, ~0.17 of it above the bow line

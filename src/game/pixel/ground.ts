@@ -64,7 +64,16 @@ export const SURFACE_TEX = [
   'high_bank',
   'high_dais',
 ] as const;
-export type SurfaceTex = (typeof SURFACE_TEX)[number];
+/**
+ * P7 surfaces, baked into their own sets (tileAtlas.ts): the crash site's scorched furrow (`wreck`), and the Anvil
+ * range's floor and its painted target lanes (`range`).
+ */
+export const WRECK_SURFACE_TEX = ['scorch'] as const;
+export const RANGE_SURFACE_TEX = ['range_floor', 'range_lane'] as const;
+export type SurfaceTex =
+  | (typeof SURFACE_TEX)[number]
+  | (typeof WRECK_SURFACE_TEX)[number]
+  | (typeof RANGE_SURFACE_TEX)[number];
 
 /** Face styles (raised tiles and the board edge), each painted for the lit left and the shaded right face. */
 export const FACE_STYLES = ['plinth', 'mesa', 'bank', 'dais', 'earth', 'glassrock'] as const;
@@ -305,6 +314,34 @@ function paintSurface(tex: SurfaceTex, p: Px): number {
       let tn = t > 0.55 ? 5 : 4;
       tn += dash(p, 162, 0.1, 0.92);
       return R(GRASS, tn);
+    }
+    case 'scorch': {
+      // Burnt earth: charred streaks along the furrow, ash at the edges of cracks, a few embers still glowing.
+      const t = pfbm(u, v, 1.6, 171);
+      const streak = pnoise(u * 0.5, v * 3, 2, 172);
+      if (hash(mod(p.x, PATCH_W), mod(p.y, PATCH_H), 173) < 0.006) return R(EMBER, 2);
+      const c = pcells(u, v, 1.4, 174);
+      if (c.d2 - c.d1 < 0.05) return R(ROCK, 0);
+      if (c.d2 - c.d1 < 0.1 && t > 0.5) return R(ROCK, 3);
+      if (streak > 0.62) return R(ROCK, 1 + dash(p, 175));
+      return R(SOIL, (t > 0.55 ? 1 : 0) + dash(p, 176, 0.1, 0.95));
+    }
+    case 'range_floor':
+    case 'range_lane': {
+      // Packed range gravel over concrete: a slab joint every tile; the lane paints a dashed hazard line along it.
+      const j = joints(p, 1);
+      if (tex === 'range_lane') {
+        const along = mod(u, 1);
+        const lane = Math.abs(mod(v, 1) - 0.5);
+        if (lane < 0.035 && mod(along * 2, 1) < 0.6) return R(HAZARD, 1);
+        if (lane < 0.06 && lane >= 0.035 && mod(along * 2, 1) < 0.6) return R(HAZARD, 0);
+      }
+      if (j.du < 0.6 || j.dv < 0.6) return R(CONCRETE, 1);
+      const t = pfbm(u, v, 2.2, 181);
+      let tn = t > 0.58 ? 3 : 2;
+      if (hash(mod(p.x, PATCH_W) >> 1, mod(p.y, PATCH_H), 182) < 0.05) tn = 4;
+      if (pfbm(u, v, 1.2, 183) < 0.3) tn -= 1;
+      return R(CONCRETE, tn + dash(p, 184, 0.05, 0.96));
     }
     case 'high_dais': {
       const j = joints(p, 1);
