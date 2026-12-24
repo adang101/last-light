@@ -209,22 +209,35 @@ const event = (
   ...more,
 });
 
-/** The twelve Act II events. Each has a free safe choice; every other choice moves somebody's trust. */
+/**
+ * The twelve Act II events. Each has a safe choice that costs nothing, every choice moves somebody's trust, and each
+ * comes only when the colony has what it speaks of.
+ */
 export const ACT_TWO_EVENTS: readonly EventDef[] = [
-  event('sweep_echo', 5, 1, [[res('data', -20), trust('wren', 1)], [trust('okafor', 1)]]),
-  event('lamp_order', 5, 1, [[morale(-4), trust('wren', 1)], [morale(3)]]),
-  event('river_seed', 5, 1, [
-    [res('rations', -40), morale(5), trust('takeda', 1)],
-    [trust('okafor', 1)],
+  event('sweep_echo', 5, 1, [[res('data', -20), trust('wren', 1)], [trust('okafor', 1)]], {
+    needsRoom: 'lab',
+  }),
+  event('lamp_order', 5, 1, [
+    [morale(-4), trust('wren', 1)],
+    [morale(3), trust('takeda', 1)],
   ]),
-  event('dampener_hum', 5, 1, [[res('data', 30), trust('moreau', 1)], [trust('takeda', 1)]]),
+  event(
+    'river_seed',
+    5,
+    1,
+    [[res('rations', -40), morale(5), trust('takeda', 1)], [trust('okafor', 1)]],
+    { needsRoom: 'hydroponics' },
+  ),
+  event('dampener_hum', 5, 1, [[res('data', 30), trust('moreau', 1)], [trust('takeda', 1)]], {
+    needs: ['dampener'],
+  }),
   event('high_command_ping', 6, 1, [
     [res('data', 25), trust('okafor', 1), trust('wren', -1)],
     [trust('wren', 1)],
   ]),
   event('glass_storm', 6, 1, [
     [res('alloys', -40), trust('moreau', 1)],
-    [{ kind: 'reveal', count: 2 }],
+    [{ kind: 'reveal', count: 2 }, trust('wren', 1)],
   ]),
   event(
     'wreck_dreams',
@@ -235,20 +248,38 @@ export const ACT_TWO_EVENTS: readonly EventDef[] = [
       requires: 'wreck_chosen',
     },
   ),
-  event('cinder_oath', 7, 1, [[res('alloys', -30), trust('hale', 2)], [trust('hale', 1)]]),
+  event('cinder_oath', 7, 1, [[res('alloys', -30), trust('hale', 2)], [trust('hale', 1)]], {
+    needsRoom: 'drop_bay',
+    needs: ['cinder', 'hale'],
+  }),
   event('home_letters', 7, 1, [
     [morale(6), trust('okafor', -1), trust('hale', 1)],
     [trust('okafor', 1)],
   ]),
-  event('grey_patient', 7, 1, [
-    [res('rations', -30), { kind: 'heal' }, trust('takeda', 1)],
-    [{ kind: 'colonists', count: 1 }],
-  ]),
-  event('watching_mote', 8, 1, [
-    [res('data', 40), trust('moreau', 1), trust('takeda', -1)],
-    [trust('takeda', 1)],
-  ]),
-  event('first_harvest', 8, 0, [[morale(6)], [res('rations', 80), trust('okafor', 1), morale(-3)]]),
+  event(
+    'grey_patient',
+    7,
+    1,
+    [[res('rations', -30), { kind: 'heal' }, trust('takeda', 1)], [trust('okafor', 1)]],
+    { needs: ['settlers'] },
+  ),
+  event(
+    'watching_mote',
+    8,
+    1,
+    [[res('data', 40), trust('moreau', 1), trust('takeda', -1)], [trust('takeda', 1)]],
+    { needs: ['basin_farm'] },
+  ),
+  event(
+    'first_harvest',
+    8,
+    0,
+    [
+      [morale(6), trust('takeda', 1)],
+      [res('rations', 80), trust('okafor', 1), morale(-3)],
+    ],
+    { needs: ['basin_farm'] },
+  ),
 ];
 
 /**
