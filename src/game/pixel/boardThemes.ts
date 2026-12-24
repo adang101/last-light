@@ -141,3 +141,44 @@ export function crashSiteSprite(s: CrashSiteSprite, rot: Rotation): string {
           : s;
   return `p:${k}:${rot % 4}`;
 }
+
+/**
+ * M4e: the ground war's sprites, drawn by the screens like the crash site's (on a tile, at camera rotation `rot`, from
+ * the `war` set). A Sabotage core and the Rescue pen stand on 2x2 sockets: draw them at the socket's centre.
+ *   pod_fall (frame 0..2), pod_impact (frame 0..2), pod_landed, pod_open   a Cinder's drop pod coming down on its tile
+ *   foundry_core, pylon_core (+ `spent`)                                   the Sabotage target, before and after
+ *   charge (frame 0..1, blinking)                                          the charge planted on it (1 AP)
+ *   holding_pen (+ `open`), captive, captive_free                          the Rescue pen and the crew held in it
+ */
+export type GroundWarSprite =
+  | 'pod_fall'
+  | 'pod_impact'
+  | 'pod_landed'
+  | 'pod_open'
+  | 'foundry_core'
+  | 'pylon_core'
+  | 'charge'
+  | 'holding_pen'
+  | 'captive'
+  | 'captive_free';
+
+/** Frames of the animated ground-war sprites. */
+export const GROUND_WAR_FRAMES: Readonly<Partial<Record<GroundWarSprite, number>>> = {
+  pod_fall: 3,
+  pod_impact: 3,
+  charge: 2,
+};
+
+/** The frame of a ground-war sprite: `spent` the core destroyed (or the pen opened), `frame` for the animated ones. */
+export function groundWarSprite(
+  s: GroundWarSprite,
+  rot: Rotation,
+  o: { spent?: boolean; frame?: number } = {},
+): string {
+  const n = GROUND_WAR_FRAMES[s];
+  let k: string = s;
+  if (n) k = `${s}${(((o.frame ?? 0) % n) + n) % n}`;
+  else if (o.spent && (s === 'foundry_core' || s === 'pylon_core')) k = `${s}_spent`;
+  else if (o.spent && s === 'holding_pen') k = 'holding_pen_open';
+  return `p:${k}:${rot % 4}`;
+}

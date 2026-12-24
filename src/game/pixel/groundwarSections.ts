@@ -3,6 +3,25 @@
  */
 import { SCREEN_FACING_NAMES, bakeFrame, type PixelUnitKind, type UnitPose } from './atlas';
 import { SOLDIER_CLASSES } from './soldier';
+import { propPiece } from './boardProps';
+import { WAR_PROP_KINDS } from './boardWar';
+import { PixelBuffer as Buf } from './buffer';
+import { shipRoom, type ShipRoomType } from './ship/rooms';
+import { spaceTile } from './ship/space';
+import { DROP_BAY, HANGAR, capsAtTier, hangarCapacity } from './ship/groundRooms';
+import {
+  CHARGE_FRAMES,
+  FIRE_FRAMES,
+  HANGAR_UNITS,
+  TUBE_FRAMES,
+  TUBE_STATES,
+  TUBE_W,
+  dropTube,
+  hangarUnit,
+  weaponsCharge,
+  weaponsFire,
+  type TubeState,
+} from './ship/groundwar';
 import type { PixelBuffer } from './buffer';
 
 export interface LabItem {
@@ -61,8 +80,116 @@ function units(): LabSection[] {
   return out;
 }
 
+function board(): LabSection[] {
+  const pods = WAR_PROP_KINDS.filter((k) => k.startsWith('pod_'));
+  const rest = WAR_PROP_KINDS.filter((k) => !k.startsWith('pod_'));
+  return [
+    {
+      sec: 'drop pod: fall 0-2, impact 0-2, landed, open (rotation 0)',
+      items: pods.map((k) => ({ name: k, buf: propPiece(k, 0).buf })),
+    },
+    {
+      sec: 'objectives: cores, charge, pen, captives (rotation 0)',
+      items: rest.map((k) => ({ name: k, buf: propPiece(k, 0).buf })),
+    },
+    {
+      sec: 'every rotation',
+      items: (
+        ['pod_open', 'foundry_core', 'pylon_core', 'holding_pen', 'captive'] as const
+      ).flatMap((k) => [0, 1, 2, 3].map((r) => ({ name: `${k} r${r}`, buf: propPiece(k, r).buf }))),
+    },
+  ];
+}
+
+/** A room as the colony shows it (stars behind the windows, the base, overlays, the foreground). */
+function room(type: ShipRoomType, tier: number, over: (b: Buf) => void = () => {}): Buf {
+  const a = shipRoom(type, tier, 2);
+  const out = new Buf(a.base.w, a.base.h);
+  const sp = spaceTile();
+  for (const r of a.windows)
+    for (let y = r.y; y < r.y + r.h; y++)
+      for (let x = r.x; x < r.x + r.w; x++) out.set(x, y, sp.get(x % sp.w, (y + 40) % sp.h));
+  out.blit(a.base, 0, 0);
+  over(out);
+  out.blit(a.fg, 0, 0);
+  return out;
+}
+
+const tubesOver =
+  (tier: number, states: readonly TubeState[], frame = 0) =>
+  (b: Buf): void =>
+    DROP_BAY.tubes.forEach((t, i) => {
+      if (i < tier) b.blit(dropTube(states[i] ?? 'racked', frame), t.cx - TUBE_W / 2, 0);
+    });
+
+const parked =
+  (n: number) =>
+  (b: Buf): void => {
+    const order = ['mule', 'drone', 'bulldog', 'turret_kit', 'turret_kit', 'drone'] as const;
+    HANGAR.slots.slice(0, n).forEach((s, i) => {
+      const u = hangarUnit(order[i] ?? 'drone');
+      b.blit(u, s.x - (u.w >> 1), s.y - u.h);
+    });
+  };
+
+function rooms(): LabSection[] {
+  return [
+    {
+      sec: 'drop bay: tiers 1-3 (all tubes racked)',
+      items: [1, 2, 3].map((t) => ({
+        name: `t${t}`,
+        buf: room('drop_bay', t, tubesOver(t, ['racked', 'racked', 'racked'])),
+      })),
+    },
+    {
+      sec: 'drop bay t3: racked / arming / launch 0-3 / empty (middle tube)',
+      items: TUBE_STATES.flatMap((st) =>
+        Array.from({ length: TUBE_FRAMES[st] }, (_, f) => ({
+          name: `${st} ${f}`,
+          buf: room('drop_bay', 3, tubesOver(3, ['racked', st, 'empty'], f)),
+        })),
+      ),
+    },
+    {
+      sec: 'weapons deck: tiers 1-3, full charge',
+      items: [1, 2, 3].map((t) => ({
+        name: `t${t} charge ${capsAtTier(t)}`,
+        buf: room('weapons_deck', t, (b) => b.blit(weaponsCharge(capsAtTier(t), 0), 0, 0)),
+      })),
+    },
+    {
+      sec: 'weapons deck t3: charge 0-5 (frames), firing',
+      items: [
+        ...[0, 1, 2, 3, 4, 5].flatMap((lv) =>
+          Array.from({ length: lv === 5 ? CHARGE_FRAMES : 1 }, (_, f) => ({
+            name: `charge ${lv} f${f}`,
+            buf: room('weapons_deck', 3, (b) => b.blit(weaponsCharge(lv, f), 0, 0)),
+          })),
+        ),
+        ...Array.from({ length: FIRE_FRAMES }, (_, f) => ({
+          name: `fire ${f}`,
+          buf: room('weapons_deck', 3, (b) => b.blit(weaponsFire(f), 0, 0)),
+        })),
+      ],
+    },
+    {
+      sec: 'hangar: tiers 1-3 with their bays full',
+      items: [1, 2, 3].map((t) => ({
+        name: `t${t}`,
+        buf: room('hangar', t, parked(hangarCapacity(t))),
+      })),
+    },
+    {
+      sec: 'hangar units (2x more)',
+      items: HANGAR_UNITS.map((u) => ({ name: u, buf: hangarUnit(u), k: 2 })),
+    },
+  ];
+}
+
 const ALL: Record<string, () => LabSection[]> = {
+  rooms,
   units,
+  board,
 };
 
 export function groundwarSections(only?: string | null): LabSection[] {

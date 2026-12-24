@@ -27,6 +27,7 @@ import {
 } from './ground';
 import {
   RANGE_PROP_KINDS,
+  WAR_PROP_KINDS,
   WRECK_PROP_KINDS,
   PROP_KINDS,
   PROP_ROTATIONS,
@@ -45,7 +46,8 @@ export const PIXEL_TILES_VERSION = 3;
 export const PIXEL_TILE_DIR = 'pixel/tiles/';
 
 /**
- * The sets. `wreck` (P7: the Kindling crash site's furrow, hull, wing, debris, pod and objective sprites) and `range`
+ * The sets. `war` (M4e: the drop pod's frames, the Sabotage cores and charge, the Rescue pen and captives) is loaded
+ * by the ground war's maps. `wreck` (P7: the Kindling crash site's furrow, hull, wing, debris, pod and objective sprites) and `range`
  * (P7: the Anvil range's floor, lanes, barriers, blast walls and targets) are loaded on top of a biome's sets by the
  * maps that need them (`setsForTheme`).
  */
@@ -58,6 +60,7 @@ export const TILE_SETS = [
   'farmland',
   'wreck',
   'range',
+  'war',
 ] as const;
 export type TileSet = (typeof TILE_SETS)[number];
 
@@ -70,6 +73,7 @@ const SET_RUNS: Record<TileSet, readonly RunKind[]> = {
   farmland: ['hedge', 'stonewall', 'fence', 'drystone'],
   wreck: ['wreck_hull'],
   range: [],
+  war: [],
 };
 
 /** Extra surfaces and props of the P7 sets. */
@@ -82,16 +86,19 @@ const SET_PROPS: Partial<Record<TileSet, readonly PropKind[]>> = {
   props: PROP_KINDS,
   wreck: WRECK_PROP_KINDS,
   range: RANGE_PROP_KINDS,
+  war: WAR_PROP_KINDS,
 };
 
 /** A board theme over a biome (P7): the Kindling crash site or the Anvil range. */
-export type BoardThemeId = 'crash_site' | 'range';
+export type BoardThemeId = 'crash_site' | 'range' | 'ground_war';
 
 /** The sets a map's battle loads: its biome's, plus its theme's. */
 export function setsForTheme(b: ArtBiome, theme?: BoardThemeId | null): TileSet[] {
   const base = setsForBiome(b);
   if (theme === 'crash_site') return [...base, 'wreck'];
   if (theme === 'range') return [...base, 'range'];
+  // M4e: a Sabotage or Rescue map, or a Cinder drop: the cores, the pen, the pods (boardWar.ts).
+  if (theme === 'ground_war') return [...base, 'war'];
   return base;
 }
 

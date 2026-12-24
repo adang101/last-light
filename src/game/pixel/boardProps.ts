@@ -63,6 +63,7 @@ import {
   type V3,
 } from './rig';
 import { TILE_SIDE, hash, propDecals, propPrims } from './tiles';
+import { warPropModel, type WarPropKind } from './boardWar';
 import type { Grid } from './buffer';
 
 /** Half a tile side, in world units. */
@@ -117,8 +118,11 @@ export const WRECK_PROP_KINDS = [
   'survivor_wave',
 ] as const;
 export const RANGE_PROP_KINDS = ['range_barrier', 'range_wall', 'range_target'] as const;
+/** M4e: the ground war's pieces (the `war` set): the drop pod, the Sabotage cores and charge, the Rescue pen (boardWar.ts). */
+export { WAR_PROP_KINDS } from './boardWar';
 export type PropKind =
   | (typeof PROP_KINDS)[number]
+  | WarPropKind
   | (typeof WRECK_PROP_KINDS)[number]
   | (typeof RANGE_PROP_KINDS)[number];
 
@@ -643,6 +647,8 @@ function propModel(kind: PropKind): { prims: Prim[]; decals: Decal[] } {
       return rangeWall();
     case 'range_target':
       return rangeTarget();
+    default:
+      return warPropModel(kind);
   }
 }
 
