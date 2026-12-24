@@ -118,7 +118,7 @@ export function squad(s: ColonyState, gear: Gear, classes: readonly ClassId[] = 
 }
 
 export function launchCall(
-  s: ColonyState,
+  _s: ColonyState,
   call: Call,
   soldierIds: string[],
   extra: Partial<Extract<ColonyAction, { type: 'launchMission' }>> = {},

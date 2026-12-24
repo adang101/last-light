@@ -9,7 +9,7 @@ import { dropUnknownActions, parseSyncRequest } from '../../src/shared/colony/sy
 import type { ColonyEvent, ColonyState } from '../../src/shared/colony/types';
 import { heldKeys } from '../../src/shared/eden/rules';
 import { Rng } from '../../src/shared/rng';
-import { colony, launchCall, must, rawFixture, run, squad, STAGE_GEAR, withCall } from './helpers';
+import { colony, launchCall, must, rawFixture, run, squad, withCall } from './helpers';
 
 const DAY = 1440;
 

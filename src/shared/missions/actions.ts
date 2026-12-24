@@ -232,16 +232,6 @@ function launch(
   }
   // A call (M4k) brings its own target, garrison, twist and terms; everything else is an ordinary launch.
   const call = a.callId === undefined ? undefined : callById(s, a.callId);
-  // Silent and Overwhelming force come with the Signal in Act II (M4d).
-  if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
-    return fail('colony.error.signal_locked');
-  // ... and only mean something where the mission makes noise and the squad resolves it on its own.
-  const quiet = call !== undefined && getArchetype(call.archetype).silent === true;
-  if (SIGNAL_DOCTRINES.includes(doctrine) && !quiet && !signalDoctrineFits(a.kind, a.mode))
-    return fail('colony.error.doctrine_no_use');
-  const target = typeof a.hex === 'string' ? parseHexKey(a.hex) : null;
-  if (!target) return fail('colony.error.mission_bad_hex');
-  if (!isUnlocked(s, 'missions')) return fail('colony.error.story_locked');
   if (a.callId !== undefined) {
     const why = callLaunchError(s, call, {
       kind: a.kind,
@@ -252,6 +242,16 @@ function launch(
     });
     if (why) return fail(why);
   }
+  // Silent and Overwhelming force come with the Signal in Act II (M4d).
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
+    return fail('colony.error.signal_locked');
+  // ... and only mean something where the mission makes noise and the squad resolves it on its own.
+  const quiet = call !== undefined && getArchetype(call.archetype).silent === true;
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !quiet && !signalDoctrineFits(a.kind, a.mode))
+    return fail('colony.error.doctrine_no_use');
+  const target = typeof a.hex === 'string' ? parseHexKey(a.hex) : null;
+  if (!target) return fail('colony.error.mission_bad_hex');
+  if (!isUnlocked(s, 'missions')) return fail('colony.error.story_locked');
   const site = call ? undefined : launchSite(s, a.kind, a.hex);
   const bad = site || call ? null : targetError(s, a.kind, a.hex);
   if (bad) return fail(bad);

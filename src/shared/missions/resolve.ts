@@ -244,11 +244,12 @@ export function resolveMission(
   const out = captives > 0 ? Math.min(captives, Math.max(0, r.survivors ?? 0)) : 0;
   const leftBehind = captives > 0 && out < captives;
   let outcome: MissionOutcome = leftBehind && isSuccess(r.outcome) ? 'partial' : r.outcome;
-  const call = callOf(s, m);
-  if (call) outcome = callOutcome(m, outcome, r);
   // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
   const spared = r.dead.filter((id) => spareHale(s, id, now, events));
   const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
+  // A call judges its own job (M4k): a guest who fell (one who could be spared came home) makes it half.
+  const call = callOf(s, m);
+  if (call) outcome = callOutcome(m, outcome, { ...r, dead: [...dead] });
   // Gear is lost only with a soldier who dies on a failed mission; any other death returns it to the armory.
   if (r.outcome !== 'failure') {
     for (const c of s.colonists) if (dead.has(c.id) && c.soldier) returnGear(s, c.soldier);

@@ -125,16 +125,9 @@ describe('i18n', () => {
       // calls (M4k)
       call: 'Call',
       colonists: 1,
-      alloys: 1,
-      salvage: 1,
-      data: 1,
       hexes: 1,
-      detection: 1,
-      signature: 1,
       gear: 'yes',
       lead: 'yes',
-      region: 'ashfall_canyon',
-      odds: 20,
       // colony report
       room: 'Room',
       rooms: 'Rooms',
