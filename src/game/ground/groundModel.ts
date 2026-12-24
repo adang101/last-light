@@ -186,16 +186,16 @@ export function briefingGroundRows(
     vigilOverHex(state, hex)
       ? { kind: 'warn', text: t('colony.error.support_vigil') }
       : storm
-      ? { kind: 'warn', text: t('ui.ground.brief.orbital_storm') }
-      : weaponsDeckTier(state) === 0 || state.ground.charge < 1
-        ? { kind: 'dim', text: t('ui.ground.brief.orbital_none') }
-        : {
-            kind: 'dim',
-            text: t('ui.ground.brief.orbital_effect', {
-              chance: ORBITAL_CHANCE,
-              spike: SPIKES.orbital_strike,
-            }),
-          },
+        ? { kind: 'warn', text: t('ui.ground.brief.orbital_storm') }
+        : weaponsDeckTier(state) === 0 || state.ground.charge < 1
+          ? { kind: 'dim', text: t('ui.ground.brief.orbital_none') }
+          : {
+              kind: 'dim',
+              text: t('ui.ground.brief.orbital_effect', {
+                chance: ORBITAL_CHANCE,
+                spike: SPIKES.orbital_strike,
+              }),
+            },
   );
   // Cinder reinforcements: a drop, one of the Drop Bay's day
   const cinders = readyCinders(state, minute).length;
@@ -265,9 +265,9 @@ export function supportChoices(
     ? 'colony.error.support_storm'
     : vigilOverHex(state, hex)
       ? 'colony.error.support_vigil'
-    : weaponsDeckTier(state) === 0 || state.ground.charge < 1
-      ? 'colony.error.support_no_charge'
-      : null;
+      : weaponsDeckTier(state) === 0 || state.ground.charge < 1
+        ? 'colony.error.support_no_charge'
+        : null;
   const crew = reinforcementCrew(state, minute, plan.soldierIds);
   const reinforceWhy =
     crew.length === 0

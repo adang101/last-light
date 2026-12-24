@@ -19,11 +19,8 @@ export const groundWarOn = (s: Pick<ColonyState, 'aegis'>): boolean => actOfStat
  * hex, the kind and the missions carried through there. It does not move with the mission id or the minute, so queuing and
  * cancelling a job, or launching and extracting, rerolls nothing, and the briefing shows what a launch will roll.
  */
-export const rollKey = (
-  s: Pick<ColonyState, 'ground'>,
-  kind: MissionKind,
-  hex: string,
-): string => `${hex}:${kind}:${s.ground.runs?.[hex] ?? 0}`;
+export const rollKey = (s: Pick<ColonyState, 'ground'>, kind: MissionKind, hex: string): string =>
+  `${hex}:${kind}:${s.ground.runs?.[hex] ?? 0}`;
 
 /**
  * What a mission rolls at launch: one modifier, and a second one mission in three, seeded by the colony seed and the

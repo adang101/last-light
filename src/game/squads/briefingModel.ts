@@ -516,9 +516,7 @@ export function briefingModel(
   const workMinutes = auto ? Math.ceil(MISSION_MINUTES[kind] * doctrine.duration) : null;
   // Home: the way back, or for a drop the walk to a settlement and the next shuttle from when the work ends.
   const doneAt = arrival + (workMinutes ?? 0);
-  const backMinutes = draft.drop
-    ? dropReturnAt(state, hex, doneAt) - doneAt
-    : dep.descent + ground;
+  const backMinutes = draft.drop ? dropReturnAt(state, hex, doneAt) - doneAt : dep.descent + ground;
   // What the modifiers make of the pay (a hand-played battle pays no Hostages or Relic bonus, Timed only if it is beaten).
   const factors = factorsOf({ modifiers }, auto ? undefined : {});
   const loot = lootFor(kind, 'success', auto, draft.doctrine, h.feature, false, {

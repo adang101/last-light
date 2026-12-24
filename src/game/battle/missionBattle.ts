@@ -516,9 +516,7 @@ export function battleResultFrom(
     outcome,
     soldiers,
     ...(state.survivors ? { survivors: survivorsSaved(state) } : {}),
-    ...(spec.bonusTurns !== undefined
-      ? { beatClock: won && state.turn <= spec.bonusTurns }
-      : {}),
+    ...(spec.bonusTurns !== undefined ? { beatClock: won && state.turn <= spec.bonusTurns } : {}),
   };
 }
 

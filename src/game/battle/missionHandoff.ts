@@ -134,7 +134,11 @@ export function prepareMission(
       slot: host.slot,
       missionId,
       spec,
-      names: squadNames(state, spec.squad.map((s) => s.id), translate),
+      names: squadNames(
+        state,
+        spec.squad.map((s) => s.id),
+        translate,
+      ),
     },
   };
 }
