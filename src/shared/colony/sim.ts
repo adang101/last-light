@@ -194,17 +194,22 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     }
 
     // 5. Morale.
+    // The best Mess Hall, and on top of it the best Rec Deck (M4f): each kind counts once.
     let messBonus = 0;
+    let recBonus = 0;
     for (const rt of rts) {
       const bonus = rt.def.moraleBonus;
       if (!bonus || rt.room.construction || !rt.room.powered || rt.room.down) continue;
       let active = 0;
       for (const w of rt.workers) if (w.morale >= MORALE_STRIKE) active++;
       if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
-        messBonus = Math.max(messBonus, (bonus[rt.room.tier - 1] as number) * moraleMult);
+        const gain = (bonus[rt.room.tier - 1] as number) * moraleMult;
+        if (rt.def.id === 'rec_deck') recBonus = Math.max(recBonus, gain);
+        else messBonus = Math.max(messBonus, gain);
       }
     }
-    const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
+    const base =
+      MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus + recBonus;
     // A colonist on Eden takes hunger and housing from their settlement; the ship's Mess Hall and beds do not reach.
     const homes = new Map<string, number>();
     const edenBeds = edenBedHolders(s.eden, s.colonists); // beds per colonist: the first `housing` by id

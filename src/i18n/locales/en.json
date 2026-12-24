@@ -2886,5 +2886,6 @@
   "colony.error.restore_not_ash": "Only open ash can be restored.",
   "colony.error.restore_busy": "This ground is already being restored.",
   "ui.colony.sign.rec_deck": "REC",
-  "ui.colony.sign.precursor_vault": "VLT"
+  "ui.colony.sign.precursor_vault": "VLT",
+  "ui.colony.people.why_rec": "Rec Deck {amount}"
 }

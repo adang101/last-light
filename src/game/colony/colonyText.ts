@@ -341,12 +341,15 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
     return { target: Math.min(MORALE_MAX, Math.max(0, sum)), parts };
   }
   let mess = 0;
+  let rec = 0; // the Rec Deck counts on top of the Mess Hall (M4f)
   for (const rt of buildRuntime(state)) {
     const bonus = rt.def.moraleBonus;
     if (!bonus || rt.room.construction || !rt.room.powered) continue;
     const active = rt.workers.filter((w) => !isStriking(w)).length;
     if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
-      mess = Math.max(mess, bonus[rt.room.tier - 1] as number);
+      const gain = bonus[rt.room.tier - 1] as number;
+      if (rt.def.id === 'rec_deck') rec = Math.max(rec, gain);
+      else mess = Math.max(mess, gain);
     }
   }
   const shipSeat = state.colonists.slice(0, idx).filter((c) => c.settlementId === null).length;
@@ -361,6 +364,7 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
       : { key: 'ui.colony.people.why_no_bed', amount: MORALE_NO_BED },
   ];
   if (mess > 0) parts.push({ key: 'ui.colony.people.why_mess', amount: mess });
+  if (rec > 0) parts.push({ key: 'ui.colony.people.why_rec', amount: rec });
   const sum = parts.reduce((n, p) => n + p.amount, 0);
   return { target: Math.min(MORALE_MAX, Math.max(0, sum)), parts };
 }

@@ -2217,6 +2217,15 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - The Cryo Bay wakes 5 / 6 / 7 colonists for 25 Cryo-stock, only while there are beds; they thaw in 1 hour.
 - Ash Restoration turns an ash hex to grassland for 300 A and 24 hours.
 
+*M4f rules as built.* Choices made where the text above was silent:
+
+- **The board.** Silverrun and the Glass Flats are hexagons of 37 beside each other on Ashfall's edge; the Canyon rim is six hexes of Ashfall Canyon (so `v1` covers it) with the Uplink on its outer two. They are added when Act II begins, or by the v11 migration for a colony already in Act II. Aegis works stand on each region's far side, so no new zone reaches Ashfall.
+- **Roads.** A Road can also be laid beside an improvement that already stands: improvements cannot be removed, and an Act I base could otherwise be walled in. A Contested hex breaks the line until it is held. Linked settlements share the stockpile evenly each minute.
+- **Shuttle.** The second shuttle flies 90 minutes after the first, with its own damage, loss and rebuild; it shares the queues, run order and upgrades, and the pilot flies only the first. A run is +15% when any region it serves (the landing hex's or a settlement's) has an active Vigil. The carry cap applies from Act II, and older settlements load first.
+- **Cryo Bay.** A standard wake needs free beds for everyone it brings, one wake at a time, in any act.
+- **Rooms.** The Rec Deck's morale adds to the Mess Hall's; its tier 3 trauma treatment waits for a trauma system. The Precursor Vault (400 A a cell and 50 S) opens for building with Act II, and its reactivation is a power surge in its own room.
+- **The Kindlings.** K-12's crew is held in the Glass Flats' Foundry.
+
 *Act II (M4g).*
 
 - **Chapter 5, Across the River:** capture the basin's sensor-dampener node; found a second settlement and link it by road. Opens the Signal, the Dampener Core and the Dampener Pylon. Wren hears the beacons of Silverrun's and the Glass Flats' eight Kindlings with the first sweep; K-07's courier case is an Act II event once it is recovered.

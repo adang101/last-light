@@ -9186,16 +9186,19 @@ function simulate(state, toMinute) {
       events.push({ type: hungry ? "hungry" : "fed", minute: now });
     }
     let messBonus = 0;
+    let recBonus = 0;
     for (const rt of rts) {
       const bonus = rt.def.moraleBonus;
       if (!bonus || rt.room.construction || !rt.room.powered || rt.room.down) continue;
       let active = 0;
       for (const w2 of rt.workers) if (w2.morale >= MORALE_STRIKE) active++;
       if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
-        messBonus = Math.max(messBonus, bonus[rt.room.tier - 1] * moraleMult);
+        const gain = bonus[rt.room.tier - 1] * moraleMult;
+        if (rt.def.id === "rec_deck") recBonus = Math.max(recBonus, gain);
+        else messBonus = Math.max(messBonus, gain);
       }
     }
-    const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
+    const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus + recBonus;
     const homes = /* @__PURE__ */ new Map();
     const edenBeds = edenBedHolders(s.eden, s.colonists);
     for (const home of s.eden.settlements) {
