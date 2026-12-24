@@ -415,6 +415,54 @@ export const GROUND_ICONS = [
 ] as const;
 export type GroundIcon = (typeof GROUND_ICONS)[number];
 
+// --- the Act II regions (M4f) -----------------------------------------------------------------------------------
+/** The Precursor Vault waking (a two-cell overlay on its room, in place of the ordinary surge): loop ~130 ms. */
+export const VAULT_SURGE_FRAMES = 4;
+/**
+ * The hull bays, standing on the outer hull in the backdrop band (`HULL_BAYS` places them; their foot sits HULL_BAY_SINK
+ * into the hull): the Cryo Bay, `idle` or thawing a wake (CRYO_THAW_FRAMES, ~420 ms), and the Shuttle Bay, with its
+ * shuttle `home` or `lost`. Both change with their tier.
+ */
+export const CRYO_STATES = ['idle', 'thaw'] as const;
+export type CryoState = (typeof CRYO_STATES)[number];
+export const CRYO_THAW_FRAMES = 3;
+export const BAY_STATES = ['home', 'lost'] as const;
+export type BayState = (typeof BAY_STATES)[number];
+export const HULL_BAY_SINK = 6;
+/** World x and size of each hull bay (the Skiffs clamp on in front of them). */
+export const HULL_BAYS = {
+  cryo: { x: 196, w: 200, h: 78 },
+  shuttle: { x: 496, w: 264, h: 86 },
+} as const;
+/** Act II icons (REGION_ICON nominal px square): see src/game/pixel/icons/regionIcons.ts for the ids. */
+export const REGION_ICON = 32;
+export const REGION_ICONS = [
+  'wake',
+  'thaw',
+  'restore',
+  'restored',
+  'link',
+  'unlinked',
+  'zoom.region',
+  'zoom.continent',
+  'region.ashfall_canyon',
+  'region.silverrun_basin',
+  'region.glass_flats',
+  'uplink',
+  'uplink_silent',
+  'probe',
+  'pylon',
+  'shuttle_first',
+  'shuttle_second',
+  'bay.cryo',
+  'bay.shuttle',
+  'room.rec_deck',
+  'room.precursor_vault',
+  'reactivation',
+  'carry',
+] as const;
+export type RegionIcon = (typeof REGION_ICONS)[number];
+
 /** Texture keys. Rooms: one per type, tier and width (1..3 cells; fixed-width rooms only their own). */
 export const colonyKeys = {
   room: (type: RoomTypeId, tier: Tier, cells: number) => `colony.room.${type}.${tier}.${cells}`,
@@ -515,6 +563,16 @@ export const colonyKeys = {
   hangarUnit: (unit: HangarUnitId) => `colony.ground.hangar.${unit}`,
   /** A ground war icon. */
   groundIcon: (id: GroundIcon) => `colony.icon.ground.${id}`,
+  // The Act II regions (M4f).
+  /** The Precursor Vault's reactivation surge, frame 0..VAULT_SURGE_FRAMES-1 (a two-cell room overlay). */
+  vaultSurge: (frame: number) => `colony.region.vault.${frame}`,
+  /** The Cryo Bay on the hull; `idle` has frame 0 only. */
+  cryoBay: (tier: Tier, state: CryoState, frame: number) =>
+    `colony.region.cryo.${tier}.${state}.${frame}`,
+  /** The Shuttle Bay on the hull. */
+  shuttleBay: (tier: Tier, state: BayState) => `colony.region.bay.${tier}.${state}`,
+  /** An Act II icon. */
+  regionIcon: (id: RegionIcon) => `colony.icon.region.${id}`,
 } as const;
 
 /** Every incident texture of the contract with its nominal size, in bake order (both art sources use it). */
@@ -577,6 +635,23 @@ export function groundTextures(): { key: string; w: number; h: number }[] {
     add(colonyKeys.weaponsFire(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
   for (const u of HANGAR_UNITS) add(colonyKeys.hangarUnit(u), HANGAR_UNIT_W, HANGAR_UNIT_H);
   for (const id of GROUND_ICONS) add(colonyKeys.groundIcon(id), GROUND_ICON, GROUND_ICON);
+  return out;
+}
+
+/** Every Act II region texture (M4f) with its nominal size: every source paints them from the pixel art. */
+export function regionTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (let i = 0; i < VAULT_SURGE_FRAMES; i++)
+    add(colonyKeys.vaultSurge(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  const { cryo, shuttle } = HULL_BAYS;
+  for (const t of [1, 2, 3] as const) {
+    add(colonyKeys.cryoBay(t, 'idle', 0), cryo.w, cryo.h);
+    for (let i = 0; i < CRYO_THAW_FRAMES; i++)
+      add(colonyKeys.cryoBay(t, 'thaw', i), cryo.w, cryo.h);
+    for (const st of BAY_STATES) add(colonyKeys.shuttleBay(t, st), shuttle.w, shuttle.h);
+  }
+  for (const id of REGION_ICONS) add(colonyKeys.regionIcon(id), REGION_ICON, REGION_ICON);
   return out;
 }
 

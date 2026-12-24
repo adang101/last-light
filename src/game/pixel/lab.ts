@@ -179,3 +179,9 @@ if (only === 'signal') void import('./signalLab').then((m) => m.runSignalLab(out
 
 // M4e the ground war (groundwarLab.ts): ?only=groundwar[&s=2][&sec=units|pods|board|rooms|table|icons]
 if (only === 'groundwar') void import('./groundwarLab').then((m) => m.runGroundwarLab(out, q));
+
+// M4f the Act II regions (regionsSections.ts): ?only=regions[&s=2][&sec=table|rooms|bays|icons]
+if (only === 'regions')
+  void Promise.all([import('./groundwarLab'), import('./regionsSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.regionsSections),
+  );

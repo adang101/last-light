@@ -11,6 +11,7 @@ import {
   defenseTextures,
   signalTextures,
   groundTextures,
+  regionTextures,
   incidentTextures,
   labActiveTextures,
   roomArtTiers,
@@ -60,7 +61,7 @@ function flatJob(key: string, w: number, h: number): ColonyJob {
 }
 
 /** Bump when the colony art changes (the shared ART_VERSION only moves with the shared foundry, kit and materials). */
-export const COLONY_ART_VERSION = 21;
+export const COLONY_ART_VERSION = 22;
 
 /** Bake pixels per layout pixel for a device pixel ratio. */
 export function colonyScale(dpr: number): number {
@@ -168,6 +169,8 @@ export function colonyJobs(): ColonyJob[] {
   for (const t of signalTextures()) jobs.push(flatJob(t.key, t.w, t.h));
   // M4e: the ground war's overlays and icons (src/game/colony/groundArt.ts).
   for (const t of groundTextures()) jobs.push(flatJob(t.key, t.w, t.h));
+  // M4f: the Act II regions' overlays, hull bays and icons (src/game/colony/regionArt.ts).
+  for (const t of regionTextures()) jobs.push(flatJob(t.key, t.w, t.h));
   for (const t of stockTextures())
     jobs.push({
       key: t.key,

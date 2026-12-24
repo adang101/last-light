@@ -22,11 +22,13 @@ import {
   labActiveTextures,
   signalTextures,
   groundTextures,
+  regionTextures,
   type ShieldCharge,
 } from './art';
 import { defensePixelArt } from './defenseArt';
 import { signalPixelArt } from './signalArt';
 import { groundPixelArt } from './groundArt';
+import { regionPixelArt } from './regionArt';
 import { GRID_W } from './layout';
 import { paintPlaceholderSpecs, placeholderSpecs, type TextureSpec } from './placeholderArt';
 import { PixelBuffer } from '../pixel/buffer';
@@ -72,7 +74,7 @@ const NEAREST = 1;
 const SLICE_MS = 12;
 
 /** Bump when the pixel colony art changes (documents the look; nothing is cached across versions). */
-export const PIXEL_COLONY_VERSION = 2;
+export const PIXEL_COLONY_VERSION = 3;
 
 /** The tiling starfield behind room windows. */
 export const SPACE_KEY = 'colony.px.space';
@@ -119,9 +121,11 @@ export function pixelColonyKey(key: string, worldW: number): PixelBuffer | null 
     return labActive(Number(m[1]), Number(m[2]));
   if ((m = /^colony\.vigil\.(\d)$/.exec(key))) return vigil(Number(m[1]));
   // M4c: the boarders, the Skiff, flak and the Memorial Wall (the icons go the P3 way: painted, then replaced)
-  // M4d: the Signal's room overlays; M4e: the ground war's
+  // M4d: the Signal's room overlays; M4e: the ground war's; M4f: the regions'
   if (!key.startsWith('colony.icon.'))
-    return defensePixelArt(key) ?? signalPixelArt(key) ?? groundPixelArt(key);
+    return (
+      defensePixelArt(key) ?? signalPixelArt(key) ?? groundPixelArt(key) ?? regionPixelArt(key)
+    );
   return null;
 }
 
@@ -144,6 +148,7 @@ export function pixelColonyKeys(): string[] {
   for (const t of defenseTextures()) keys.push(t.key);
   for (const t of signalTextures()) keys.push(t.key);
   for (const t of groundTextures()) keys.push(t.key);
+  for (const t of regionTextures()) keys.push(t.key);
   return keys;
 }
 

@@ -52,6 +52,7 @@ import {
 } from '../palette';
 import { hash } from '../tiles';
 import { GROUND_ROOMS } from './groundRooms';
+import { REGION_ROOMS } from './regionRooms';
 import {
   CELL_W,
   fillPoly,
@@ -2076,21 +2077,10 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   drop_bay: dropBay,
   weapons_deck: weaponsDeck,
   hangar,
-  // M4f: placeholders until the Rec Deck and Precursor Vault have their own art.
-  rec_deck: placeholderOf(messHall, GOLD),
-  precursor_vault: placeholderOf(lab, PEARL),
+  // M4f: Act II's civil rooms (./regionRooms)
+  rec_deck: REGION_ROOMS.rec_deck,
+  precursor_vault: REGION_ROOMS.precursor_vault,
 };
-
-/** A room that borrows another's furniture until its own art lands, told apart by a plain banner on its wall. */
-function placeholderOf(style: RoomStyle, banner: typeof GOLD): RoomStyle {
-  return {
-    ...style,
-    dress: (box, tier, cells) => {
-      style.dress(box, tier, cells);
-      box.b.rect(box.bl + 8, box.bt + 8, 24, 10, tn(banner, 3));
-    },
-  };
-}
 
 /** Paint a room: type, tier (1..3) and width in cells (1..3). Deterministic. */
 export function shipRoom(type: ShipRoomType, tier: number, cells: number): ShipRoomArt {

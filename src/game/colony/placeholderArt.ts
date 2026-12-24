@@ -33,6 +33,7 @@ import {
   defenseTextures,
   signalTextures,
   groundTextures,
+  regionTextures,
   incidentTextures,
   labActiveTextures,
   medbayBeds,
@@ -134,6 +135,7 @@ export function placeholderSpecs(): TextureSpec[] {
   for (const t of defenseTextures()) out.push({ kind: 'incident', ...t });
   for (const t of signalTextures()) out.push({ kind: 'incident', ...t });
   for (const t of groundTextures()) out.push({ kind: 'incident', ...t });
+  for (const t of regionTextures()) out.push({ kind: 'incident', ...t });
   for (const t of labActiveTextures()) out.push({ kind: 'research', ...t });
   for (const t of stockTextures()) out.push({ kind: 'research', key: t.key, w: t.w, h: t.h });
   const frames = colonistFrameNames();

@@ -6,7 +6,7 @@
  * game strings.
  */
 import { toCanvas } from './canvas';
-import { groundwarSections } from './groundwarSections';
+import { groundwarSections, type LabSection } from './groundwarSections';
 
 function el(tag: string, css: string, txt = ''): HTMLElement {
   const e = document.createElement(tag);
@@ -16,9 +16,18 @@ function el(tag: string, css: string, txt = ''): HTMLElement {
 }
 
 export function runGroundwarLab(out: HTMLElement, q: URLSearchParams): void {
+  runSections(out, q, groundwarSections);
+}
+
+/** Lay a DOM-free list of sections out on the lab page (also the M4f regions lab's). */
+export function runSections(
+  out: HTMLElement,
+  q: URLSearchParams,
+  sections: (only: string | null) => LabSection[],
+): void {
   const k = Number(q.get('s') ?? 2);
   const only = q.get('sec');
-  for (const s of groundwarSections(only)) {
+  for (const s of sections(only)) {
     const d = el('div', 'padding:10px 14px');
     d.append(el('div', 'margin:0 0 8px;font-size:13px;color:#e6ebf5', s.sec));
     const row = el('div', 'display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end');

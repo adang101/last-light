@@ -70,9 +70,9 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   drop_bay: 0xd0603c,
   weapons_deck: 0xe6b84a,
   hangar: 0x8fa3b8,
-  // M4f: placeholders until the Rec Deck and Precursor Vault have their own art.
-  rec_deck: 0xcf9a62,
-  precursor_vault: 0x78aec8,
+  // M4f (the pixel art is the default look; the legacy bake borrows nearby builders): sunset amber, relic teal.
+  rec_deck: 0xe08a3c,
+  precursor_vault: 0x4fc4b4,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -2133,6 +2133,7 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   drop_bay: armory,
   weapons_deck: armory,
   hangar: armory,
+  // M4f: the Mess Hall's tables and the Lab's benches stand in, in the legacy bake only.
   rec_deck: messHall,
   precursor_vault: lab,
 };

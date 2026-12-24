@@ -15,6 +15,7 @@ import { nodeIcon, treeEmblem, treeMark, trustBadge } from './researchIcons';
 import { defenseIcon } from './defenseIcons';
 import { signalIcon } from './signalIcons';
 import { groundIcon } from './groundIcons';
+import { regionIcon } from './regionIcons';
 import { engagementIcon } from './engagementIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
 import {
@@ -87,6 +88,7 @@ export function pixelArtFor(key: string): PixelBuffer | null {
     if (kind === 'icon' && a === 'defense' && b) return defenseIcon(b);
     if (kind === 'icon' && a === 'signal' && b) return signalIcon(p.slice(3).join('.'));
     if (kind === 'icon' && a === 'ground' && b) return groundIcon(p.slice(3).join('.'));
+    if (kind === 'icon' && a === 'region' && b) return regionIcon(p.slice(3).join('.'));
     if (kind === 'icon' && a === 'engagement' && b) return engagementIcon(p.slice(3).join('.'));
   }
   return null;

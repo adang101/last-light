@@ -26,6 +26,9 @@ import {
   FLAK_W,
   FX_W,
   HULL_TOP_ABOVE,
+  HULL_BAYS,
+  HULL_BAY_SINK,
+  CRYO_THAW_FRAMES,
   INJ,
   KILL_FRAMES,
   KILL_H,
@@ -41,6 +44,7 @@ import {
   SKIFF_H,
   SKIFF_W,
   SURGE_FRAMES,
+  VAULT_SURGE_FRAMES,
   VIGIL_H,
   VIGIL_W,
   WARN_FRAMES,
@@ -75,7 +79,8 @@ const WARN_MAX_SCALE = 2.4;
 /** One thing the plan puts in the cutaway. */
 export interface FxItem {
   id: string;
-  layer: 'under' | 'over' | 'sky';
+  /** `hull` is the backdrop band behind everything `sky` holds (the hull bays, M4f). */
+  layer: 'under' | 'over' | 'sky' | 'hull';
   /** Mirror the image (boarders face the Bridge). */
   flip?: boolean;
   /** World px: the top-left of the image. */
@@ -97,6 +102,7 @@ const roomX = (room: Room, cell: number): number => roomRect(room).x + cell * CE
 const BOARDERS_IDLE_MS = 400;
 const BOARDERS_ATTACK_MS = 180;
 const SKIFF_MS = 140;
+const VAULT_SURGE_MS = 130;
 const FLAK_MS = 90;
 const KILL_MS = 110;
 /** How long the flak loops after a craft is engaged, and how long a shot-down Skiff's wreck lingers. */
@@ -173,6 +179,42 @@ export function planDefenseFx(state: ColonyState): FxItem[] {
   return items;
 }
 
+const CRYO_THAW_MS = 420;
+
+/**
+ * The two hull bays on the outer hull (M4f), behind any clamped Skiff: the Cryo Bay at its tier, warm while a wake is
+ * thawing, and the Shuttle Bay, its open door bare while the shuttle is lost.
+ */
+export function planHullFx(state: ColonyState): FxItem[] {
+  const { cryo_bay: cryo, shuttle_bay: bay } = state.military.hull;
+  const place = (b: { x: number; w: number; h: number }) => ({
+    layer: 'hull' as const,
+    x: b.x,
+    y: hullY() + HULL_BAY_SINK - b.h,
+    w: b.w,
+    h: b.h,
+    phase: 0,
+  });
+  return [
+    {
+      id: 'hull:cryo',
+      ...place(HULL_BAYS.cryo),
+      keys: cryo.thawing
+        ? Array.from({ length: CRYO_THAW_FRAMES }, (_, i) =>
+            colonyKeys.cryoBay(cryo.tier, 'thaw', i),
+          )
+        : [colonyKeys.cryoBay(cryo.tier, 'idle', 0)],
+      ms: cryo.thawing ? CRYO_THAW_MS : 0,
+    },
+    {
+      id: 'hull:shuttle',
+      ...place(HULL_BAYS.shuttle),
+      keys: [colonyKeys.shuttleBay(bay.tier, state.eden.shuttle.destroyed ? 'lost' : 'home')],
+      ms: 0,
+    },
+  ];
+}
+
 /** The images that belong over the rooms for this state: fire, breach, surge, Wrecked, repair, shield, badges. */
 export function planFx(state: ColonyState): FxItem[] {
   const items: FxItem[] = [];
@@ -222,7 +264,7 @@ export function planFx(state: ColonyState): FxItem[] {
       }
     }
   }
-  // fire, breach and surge: one frame per cell of the struck room
+  // fire, breach and surge: one frame per cell of the struck room (a Precursor Vault surges as one: its relic wakes)
   const seen = new Set<string>();
   for (const inc of state.vault.incidents) {
     const room = state.rooms.find((r) => r.id === inc.roomId);
@@ -240,6 +282,20 @@ export function planFx(state: ColonyState): FxItem[] {
             : null;
     if (!frames) continue;
     const art = roomArtRect(room);
+    if (inc.kind === 'surge' && room.type === 'precursor_vault' && !isWrecked(room)) {
+      items.push({
+        id: `${tag}:vault`,
+        layer: 'under',
+        x: art.x,
+        y: art.y,
+        w: art.w,
+        h: art.h,
+        keys: Array.from({ length: VAULT_SURGE_FRAMES }, (_, i) => colonyKeys.vaultSurge(i)),
+        ms: VAULT_SURGE_MS,
+        phase: 0,
+      });
+      continue;
+    }
     for (let c = 0; c < room.cells; c++) {
       items.push({
         id: `${tag}:${c}`,
@@ -273,7 +329,7 @@ export function planFx(state: ColonyState): FxItem[] {
       phase: 0,
     });
   }
-  items.push(...planDefenseFx(state));
+  items.push(...planHullFx(state), ...planDefenseFx(state));
   return items;
 }
 
@@ -405,9 +461,11 @@ export class IncidentFx {
           .setOrigin(0, 0)
           .setDisplaySize(item.w, item.h)
           .setFlipX(item.flip === true);
-        (item.layer === 'under' ? this.under : item.layer === 'sky' ? this.sky : this.over).add(
-          img,
-        );
+        if (item.layer === 'hull') this.sky.addAt(img, 0);
+        else
+          (item.layer === 'under' ? this.under : item.layer === 'sky' ? this.sky : this.over).add(
+            img,
+          );
         s = { img, item, frame: item.phase };
         this.sprites.set(item.id, s);
       } else {
@@ -416,7 +474,10 @@ export class IncidentFx {
           .setPosition(item.x, item.y)
           .setDisplaySize(item.w, item.h)
           .setFlipX(item.flip === true);
-        if (item.ms === 0) s.img.setTexture(item.keys[0]!).setDisplaySize(item.w, item.h);
+        // the item may have changed its look (a bay's tier, a thaw begun): show it now, not at the next frame step
+        s.frame = item.ms === 0 ? 0 : s.frame % item.keys.length;
+        const key = item.keys[s.frame]!;
+        if (s.img.texture.key !== key) s.img.setTexture(key).setDisplaySize(item.w, item.h);
       }
     }
     for (const [id, s] of this.sprites) {
