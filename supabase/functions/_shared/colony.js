@@ -10634,6 +10634,7 @@ function engagementView(s) {
     charge: e2.charge,
     chargeNeeded: DAWNBREAKER_FIRES_AT,
     brace: e2.brace,
+    launched: e2.launched,
     wing: e2.wing,
     wingSize: WING_SIZE2,
     spool: e2.spool,
