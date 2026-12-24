@@ -109,7 +109,9 @@ export type ShipRoomType =
   | 'fabricator'
   | 'foundry'
   | 'point_defense'
-  | 'chapel';
+  | 'chapel'
+  | 'dampener_core'
+  | 'comms_array';
 
 export interface ShipRoomArt {
   base: PixelBuffer;
@@ -1755,6 +1757,16 @@ const chapel: RoomStyle = {
   },
 };
 
+/** Placeholders for M4d's two rooms (the art pass paints them): the Sensor Suite's fittings under their own light and walls. */
+const dampenerCore: RoomStyle = {
+  ...sensorSuite,
+  spec: { light: 'cold', wall: ARMOR, wallTone: 2, floor: 'grate' },
+};
+const commsArray: RoomStyle = {
+  ...sensorSuite,
+  spec: { light: 'amber', wall: OLIVE, wallTone: 3 },
+};
+
 export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   command_bunker: bridge,
   quarters,
@@ -1774,6 +1786,8 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   foundry,
   point_defense: pointDefense,
   chapel,
+  dampener_core: dampenerCore,
+  comms_array: commsArray,
 };
 
 /** Paint a room: type, tier (1..3) and width in cells (1..3). Deterministic. */
