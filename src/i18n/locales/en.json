@@ -3540,7 +3540,6 @@
   "ui.calls.closes_last": "Last hours: closes in {time}",
   "ui.calls.taken": "A squad is on it. The clock has stopped.",
   "ui.calls.where": "{kind} · {place}",
-  "ui.calls.wren": "{wren}: {line}",
   "ui.calls.twist_line": "{name}: {desc}",
   "ui.calls.guest_named": "{name} comes along and must get home, or it only half counts.",
   "ui.calls.guest_short": "Guest: {name}",

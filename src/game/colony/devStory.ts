@@ -37,13 +37,22 @@ export type DevStarter = (seed: number, nowMs: number) => Promise<ColonyState>;
 
 /**
  * Dev only (`?story=act2`, M4a): a new colony starts already in Act II, so the research and Act II screens can be
- * looked at without playing Act I. Undefined outside dev builds, and it only ever fills an empty slot.
+ * looked at without playing Act I. Undefined outside dev builds, and it only ever fills an empty slot. With
+ * `&calls=` or `&fight=` (M4k, ./devCalls) it starts with those calls on the board.
  */
 export function devColonyStart(search: string, dev: boolean): DevStarter | undefined {
   if (!dev) return undefined;
-  if (new URLSearchParams(search).get('story') !== 'act2') return undefined;
+  const q = new URLSearchParams(search);
+  if (q.get('story') !== 'act2') return undefined;
   return async (seed, nowMs) => {
     const { actTwoStartTo } = await import('../../../tests/campaign/actTwoStart');
-    return actTwoStartTo(seed, Math.floor(nowMs / 60000));
+    const now = Math.floor(nowMs / 60000);
+    const calls = q.get('calls');
+    const fight = q.get('fight');
+    if (calls === null && fight === null) return actTwoStartTo(seed, now);
+    const { parsePairings, withCalls, withLanding, DEV_FIGHT_LEAD } = await import('./devCalls');
+    const s = actTwoStartTo(seed, fight === null ? now : now - DEV_FIGHT_LEAD);
+    const open = withCalls(s, parsePairings(fight ?? calls));
+    return fight === null ? open : withLanding(open, now);
   };
 }

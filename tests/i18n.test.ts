@@ -306,7 +306,6 @@ describe('i18n', () => {
       ammo: 1,
       tag: 1,
       // the calls' screens (M4k)
-      line: 'A beacon.',
       pay: '40 Alloys.',
       real: 70,
       trap: 40,

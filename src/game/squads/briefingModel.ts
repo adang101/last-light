@@ -973,12 +973,6 @@ function callBriefRows(
       text: t('ui.calls.brief_trap'),
       value: t('ui.calls.odds_both', { real: odds.chance, trap: chanceIfTrap }),
     });
-  } else if (odds) {
-    rows.push({
-      kind: 'kv',
-      text: t(draft.mode === 'auto' ? 'ui.squads.brief.chance' : 'ui.squads.brief.chance_alone'),
-      value: `${odds.chance}%`,
-    });
   }
   if (card.twist.id === 'no_dropship') {
     rows.push({ kind: 'warn', text: t('ui.calls.walk_home') });

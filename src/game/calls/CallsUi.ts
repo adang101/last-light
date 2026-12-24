@@ -14,6 +14,7 @@ import { colonyKeys } from '../colony/art';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { CALL_CARD } from './art';
 import { callListModel } from './model';
 import type { CallBlock, CallChipModel, CallGroup } from './model';
 import type { ColonyState } from '../../shared/colony';
@@ -286,15 +287,14 @@ export class CallsUi {
     // The picture, only where the screen has the height for both of a pair without scrolling far.
     if (this.host.area().h >= 640 && ensureStoryArt(this.scene, b.art, DPR)) {
       if (!this.art.includes(b.art)) this.art.push(b.art);
-      const scale = pixelCardScale(Math.min(1, inner / 360, 0.75), DPR);
-      this.add(
+      const k = pixelCardScale(Math.min(0.75, inner / CALL_CARD.w), DPR);
+      const img = this.add(
         this.scene.add
           .image(x + w / 2, cy, b.art)
           .setOrigin(0.5, 0)
-          .setScale(scale)
+          .setDisplaySize(CALL_CARD.w * k, CALL_CARD.h * k)
           .setDepth(DEPTH + 2),
       );
-      const img = this.listObjects[this.listObjects.length - 1] as Phaser.GameObjects.Image;
       cy += img.displayHeight + 6;
     }
     for (const line of b.lines) {

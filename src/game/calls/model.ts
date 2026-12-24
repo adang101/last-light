@@ -178,10 +178,7 @@ export function callCardModel(
   if (!c) return null;
   const top = (row: Row): Row => ({ ...row, top: true });
   const picture: Row = { kind: 'card', text: '', art: { key: cardArtKey(c), w: 360, h: 120 } };
-  const wren: Row = {
-    kind: 'dim',
-    text: t('ui.calls.wren', { line: t(c.lineKey) }),
-  };
+  const wren: Row = { kind: 'dim', text: t(c.lineKey) };
   const rows: Row[] = [
     { kind: 'title', text: t(c.nameKey) },
     {
@@ -344,12 +341,14 @@ function block(state: ColonyState, c: CallCard): CallBlock {
     urgent: c.missionId === null && isLastHours(c.minutesLeft),
     art: cardArtKey(c),
     lines: [
-      { icon: colonyKeys.regionIcon(`call.twist.${c.twist.id}`), text: t(c.twist.nameKey) },
+      {
+        icon: colonyKeys.regionIcon(`call.twist.${c.twist.id}`),
+        text: guestName(state, c)
+          ? t('ui.calls.guest_short', { name: guestName(state, c)! })
+          : t(c.twist.nameKey),
+      },
       { icon: payIconKey(c), text: t('ui.calls.pays', { pay: payLine(c) }) },
       { icon: costIconKey(c), text: t('ui.calls.if_let_go', { cost: costLine(c) }) },
-      ...(guestName(state, c)
-        ? [{ icon: null, text: t('ui.calls.guest_short', { name: guestName(state, c)! }) }]
-        : []),
     ],
   };
 }
