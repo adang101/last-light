@@ -2522,6 +2522,7 @@
   "colony.error.prologue_bad_result": "That is not the range's result.",
   "colony.event.kindling_located": "A Kindling wreck has been found.",
   "colony.event.kindling_heard": "A Kindling's beacon is heard: a fix is on the board.",
+  "colony.event.kindling_recovered": "A Kindling recovery is home.",
   "colony.event.kindling_recovered.recovered": "A Kindling's crew are home: {survivors} survivors and {officers} officers. The black box is out.",
   "colony.event.kindling_recovered.partial": "Part of a Kindling's crew are home: {survivors} survivors and {officers} officers. The rest wait at the wreck, and the black box is out.",
   "colony.event.kindling_recovered.lost": "A Kindling's crew did not survive the crash. Their names are on the Memorial Wall; the black box is out.",
