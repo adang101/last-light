@@ -2969,5 +2969,13 @@
   "ui.ground.pick.title": "Pick the drop team",
   "ui.ground.pick.detail": "{class}, {rank}, strength {strength}",
   "ui.ground.drop.done": "The Cinders are away. Their strength joins the garrison.",
-  "ui.ground.strip.dropped": "Cinders dropped: {n} on the hex."
+  "ui.ground.strip.dropped": "Cinders dropped: {n} on the hex.",
+  "ui.ground.cinder.tag": "{tag}, Cinder",
+  "ui.ground.cinder.head": "Cinder",
+  "ui.ground.cinder.is": "A Cinder: trained for orbital drops",
+  "ui.ground.cinder.is_note": "Can drop in pods into any hex outside a Vigil's watch, and answer a counterattack's warning.",
+  "ui.ground.cinder.course": "On the Cinder course, done in",
+  "ui.ground.cinder.train_note": "The Drop Bay's 12-hour course makes a Cinder. The soldier keeps their class and stays on the roster.",
+  "ui.ground.cinder.no_bay": "Needs a Drop Bay aboard.",
+  "ui.ground.action.train_cinder": "Train as a Cinder (12 h)"
 }

@@ -800,3 +800,52 @@ export function dropDefenseSheet(
   ];
   return { rows, actions };
 }
+
+// --- the soldier sheet -------------------------------------------------------------------------------------------------
+/** The Cinder section of a soldier's sheet: the badge, the course and its time, or the offer to train (Act II). */
+export function cinderRows(state: ColonyState, c: Colonist, minute: number): Row[] {
+  if (!groundWarOn(state) || !c.soldier) return [];
+  const rows: Row[] = [{ kind: 'head', text: t('ui.ground.cinder.head') }];
+  if (isCinder(c)) {
+    rows.push({
+      kind: 'text',
+      text: t('ui.ground.cinder.is'),
+      art: { key: groundIconKey('cinder') },
+    });
+    rows.push({ kind: 'dim', text: t('ui.ground.cinder.is_note') });
+    return rows;
+  }
+  const left = (c.soldier.cinderUntil ?? 0) - minute;
+  if (left > 0) {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.ground.cinder.course'),
+      value: spanText(left),
+      art: { key: groundIconKey('cinder'), dim: true },
+    });
+    return rows;
+  }
+  rows.push({ kind: 'dim', text: t('ui.ground.cinder.train_note') });
+  if (!state.rooms.some((r) => r.type === 'drop_bay')) {
+    rows.push({ kind: 'dim', text: t('ui.ground.cinder.no_bay') });
+  }
+  return rows;
+}
+
+/** The sheet's Train as a Cinder button: judged by the rules (a working Drop Bay, aboard, not already one). */
+export function cinderActions(state: ColonyState, c: Colonist, minute: number): SheetAction[] {
+  if (!groundWarOn(state) || !c.soldier || isCinder(c)) return [];
+  if ((c.soldier.cinderUntil ?? 0) > minute) return [];
+  if (!state.rooms.some((r) => r.type === 'drop_bay')) return [];
+  const action = { type: 'trainCinder' as const, colonistId: c.id };
+  const r = canPerform(state, action, minute);
+  return [
+    {
+      id: 'train_cinder',
+      labelKey: 'ui.ground.action.train_cinder',
+      enabled: r.ok,
+      ...(r.ok ? {} : { reasonKey: r.error as string }),
+      command: { kind: 'dispatch', action },
+    },
+  ];
+}

@@ -65,12 +65,14 @@ export function rowText(row: SoldierRow): RowText {
     }
   }
   if (row.picks > 0) status += ` ${t('ui.squads.status_pick')}`;
+  const tag = t('ui.squads.class_rank', {
+    class: t(`class.${row.classId}.name`),
+    rank: t(`rank.${row.rank}.name`),
+  });
   return {
     name: row.name,
-    tag: t('ui.squads.class_rank', {
-      class: t(`class.${row.classId}.name`),
-      rank: t(`rank.${row.rank}.name`),
-    }),
+    // a Cinder carries the badge (M4e, Act II)
+    tag: row.cinder === 'cinder' ? t('ui.ground.cinder.tag', { tag }) : tag,
     detail: t('ui.squads.row_detail', { xp, hp: row.hp, max: row.maxHp }),
     status,
     tone,

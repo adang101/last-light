@@ -2,6 +2,8 @@
  * The Squads tab's roster (pure): one row per enlisted soldier with class, rank, XP to the next rank, HP, wound timer
  * and status, then an empty slot for each place left up to `ROSTER_MAX`. Nothing here changes the colony.
  */
+import { groundWarOn } from '../../shared/ground/effects';
+import { isCinder } from '../../shared/ground/rules';
 import { ROSTER_MAX, RANK_XP } from '../../data/missions/balance';
 import { ARMOR, CLASSES } from '../../data';
 import { SOLDIER_BASE_HP } from '../../shared/battle';
@@ -57,6 +59,10 @@ export interface SoldierRow {
   picks: number;
   leader: boolean;
   training: boolean;
+  /** M4e (Act II): a finished Cinder, one on the Drop Bay's course, or neither (absent). */
+  cinder?: 'cinder' | 'course';
+  /** Minutes of the Cinder course left (0 when not on it). */
+  courseMinutes?: number;
 }
 
 export interface EmptySlot {
@@ -125,7 +131,20 @@ export function soldierRow(state: ColonyState, c: Colonist, minute: number): Sol
     picks: pendingPicks(r).length,
     leader: isLeader(r),
     training: r.training === true,
+    ...cinderOf(state, c, minute),
   };
+}
+
+/** The ground war's mark on a soldier's row: a Cinder, or on the course (nothing in Act I). */
+function cinderOf(
+  state: ColonyState,
+  c: Colonist,
+  minute: number,
+): Pick<SoldierRow, 'cinder' | 'courseMinutes'> {
+  if (!groundWarOn(state)) return {};
+  if (isCinder(c)) return { cinder: 'cinder' };
+  const until = c.soldier?.cinderUntil ?? 0;
+  return until > minute ? { cinder: 'course', courseMinutes: until - minute } : {};
 }
 
 /** The soldiers on the roster, in the colony's order. */
