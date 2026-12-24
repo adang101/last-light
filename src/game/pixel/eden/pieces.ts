@@ -57,6 +57,7 @@ import {
 import { fogTile, terrainTile } from './terrain';
 import { kindlingBeaconFix, kindlingWreckMarker } from '../ember/kindling';
 import { field, pulse, quiet, quietEdge, reconCraft, sweep } from './signal';
+import { cinderDrop, foundryRuin, orbitalStrike } from './ground';
 import {
   alertTierIcon,
   interceptCard,
@@ -154,6 +155,11 @@ export function pieceArt(key: string): PixelBuffer | null {
       return sweep(n);
     case 'recon':
       return reconCraft(n);
+    case 'ground':
+      if (a === 'strike') return orbitalStrike(Number(b) || 0);
+      if (a === 'drop') return cinderDrop(Number(b) || 0);
+      if (a === 'foundry_ruin') return foundryRuin();
+      return null;
     case 'backdrop':
       return tableBackdrop();
     default:

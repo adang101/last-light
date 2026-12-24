@@ -5,6 +5,8 @@ import { SCREEN_FACING_NAMES, bakeFrame, type PixelUnitKind, type UnitPose } fro
 import { SOLDIER_CLASSES } from './soldier';
 import { propPiece } from './boardProps';
 import { WAR_PROP_KINDS } from './boardWar';
+import { pieceArt } from './eden/pieces';
+import { CINDER_DROP_FRAMES, ORBITAL_FRAMES } from './eden/ground';
 import { GROUND_ICON_IDS, groundIcon } from './icons/groundIcons';
 import { PixelBuffer as Buf } from './buffer';
 import { shipRoom, type ShipRoomType } from './ship/rooms';
@@ -202,8 +204,46 @@ function icons(): LabSection[] {
   ];
 }
 
+function table(): LabSection[] {
+  const piece = (key: string): Buf => {
+    const t = pieceArt('eden.terrain.flats.site') ?? new Buf(64, 80);
+    const m = pieceArt(key) ?? new Buf(64, 64);
+    const out = new Buf(64, 80);
+    out.blit(t, 0, 0);
+    out.blit(m, 0, 52 - 44);
+    return out;
+  };
+  return [
+    {
+      sec: 'war table: Aegis pylon (vs relay), Foundry and its ruin (3x)',
+      items: [
+        'eden.feature.pylon',
+        'eden.feature.relay',
+        'eden.feature.foundry',
+        'eden.ground.foundry_ruin',
+      ].map((k) => ({ name: k.slice(5), buf: piece(k), k: 3 })),
+    },
+    {
+      sec: 'orbital strike frames, Cinder drop frames (3x)',
+      items: [
+        ...Array.from({ length: ORBITAL_FRAMES }, (_, f) => ({
+          name: `strike ${f}`,
+          buf: piece(`eden.ground.strike.${f}`),
+          k: 3,
+        })),
+        ...Array.from({ length: CINDER_DROP_FRAMES }, (_, f) => ({
+          name: `drop ${f}`,
+          buf: piece(`eden.ground.drop.${f}`),
+          k: 3,
+        })),
+      ],
+    },
+  ];
+}
+
 const ALL: Record<string, () => LabSection[]> = {
   rooms,
+  table,
   icons,
   units,
   board,
