@@ -61,10 +61,7 @@ export const untouched = (s: Pick<ColonyState, 'aegis'>, now: number): boolean =
  * story strike, the first boarding while aboard), a convoy, the Plough, or the first 12 hours of a chapter (which also covers the
  * race for the probe wreck).
  */
-export function callsBlocked(
-  s: Pick<ColonyState, 'campaign' | 'missions'>,
-  now: number,
-): boolean {
+export function callsBlocked(s: Pick<ColonyState, 'campaign' | 'missions'>, now: number): boolean {
   const c = s.campaign;
   if (c.phase === 'hold' || c.phase === 'boss' || c.phase === 'convoy' || c.phase === 'plough') {
     return true;
@@ -163,7 +160,14 @@ function archetypeOrder(s: ColonyState, n: number): ArchetypeDef[] {
     .filter((a) => archetypeOpen(s, a));
 }
 
-function payOf(s: ColonyState, a: ArchetypeDef, twist: TwistId, n: number, hex: string, chain: number) {
+function payOf(
+  s: ColonyState,
+  a: ArchetypeDef,
+  twist: TwistId,
+  n: number,
+  hex: string,
+  chain: number,
+) {
   const rng = callRng(s.seed, n, 'pay');
   const lead = chain > 1 ? CALL_LEAD_PAY : 1;
   const goods = lead * getTwist(twist).pay;
@@ -191,7 +195,12 @@ function payOf(s: ColonyState, a: ArchetypeDef, twist: TwistId, n: number, hex: 
 }
 
 /** At most one modifier, from Act II, never one the twist or the archetype would contradict. */
-function modifierOf(s: ColonyState, a: ArchetypeDef, twist: TwistId, n: number): ModifierId | undefined {
+function modifierOf(
+  s: ColonyState,
+  a: ArchetypeDef,
+  twist: TwistId,
+  n: number,
+): ModifierId | undefined {
   const rng = callRng(s.seed, n, 'mod');
   if (actOf(s) < 2 || !rng.chance(CALL_MODIFIER_PERCENT)) return undefined;
   const never: ModifierId[] = ['elite', 'hostages', ...getTwist(twist).conflicts];
@@ -201,7 +210,9 @@ function modifierOf(s: ColonyState, a: ArchetypeDef, twist: TwistId, n: number):
   return pool.length > 0 ? rng.pick(pool) : undefined;
 }
 
-const BIOMES: readonly string[] = [...new Set([...Object.values(BIOME_BY_TERRAIN), AEGIS_SITE_BIOME])];
+const BIOMES: readonly string[] = [
+  ...new Set([...Object.values(BIOME_BY_TERRAIN), AEGIS_SITE_BIOME]),
+];
 
 export interface DrawOptions {
   /** A lead: the kind it named, and its place in the chain. */

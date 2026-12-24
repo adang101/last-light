@@ -37,14 +37,10 @@ export const callOf = (
 ): Call | undefined => (m.callId === undefined ? undefined : callById(s, m.callId));
 
 /** Can the guest go now? Somebody no longer in the colony is no longer expected: the call goes without them. */
-export function guestState(
-  s: ColonyState,
-  c: Pick<Call, 'guestId'>,
-): 'none' | 'ready' | 'away' {
+export function guestState(s: ColonyState, c: Pick<Call, 'guestId'>): 'none' | 'ready' | 'away' {
   const g = c.guestId === undefined ? undefined : s.colonists.find((x) => x.id === c.guestId);
   if (!g) return 'none';
-  const free =
-    isAboard(s, g) && !g.building && !g.onCall && (g.injuredUntil ?? 0) <= s.minute;
+  const free = isAboard(s, g) && !g.building && !g.onCall && (g.injuredUntil ?? 0) <= s.minute;
   return free ? 'ready' : 'away';
 }
 
@@ -84,7 +80,11 @@ export function takeCall(s: ColonyState, c: Call, m: Mission): void {
   c.missionId = m.id;
   const partner = c.pair === undefined ? undefined : callById(s, c.pair);
   if (partner) partner.spent = [...new Set([...(partner.spent ?? []), ...m.soldierIds])];
-  if (c.guestId !== undefined && !m.soldierIds.includes(c.guestId) && guestState(s, c) === 'ready') {
+  if (
+    c.guestId !== undefined &&
+    !m.soldierIds.includes(c.guestId) &&
+    guestState(s, c) === 'ready'
+  ) {
     const g = s.colonists.find((x) => x.id === c.guestId)!;
     g.onCall = true;
     g.roomId = null;
@@ -141,12 +141,7 @@ export function callLoot(
  * The squad of a call is home: the guest is let go, and the call ends with what the battle came to. A squad pulled out
  * hands the call back while its clock still runs.
  */
-export function finishCall(
-  s: ColonyState,
-  m: Mission,
-  now: number,
-  events: ColonyEvent[],
-): void {
+export function finishCall(s: ColonyState, m: Mission, now: number, events: ColonyEvent[]): void {
   const g = m.guestId === undefined ? undefined : s.colonists.find((x) => x.id === m.guestId);
   if (g) {
     delete g.onCall;

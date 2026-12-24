@@ -123,9 +123,9 @@ describe('when and where', () => {
       }
       if (second) {
         pairs++;
-        expect(hexDistance(parseHexKey(first.hex)!, parseHexKey(second.hex)!)).toBeGreaterThanOrEqual(
-          CALL_PAIR_DISTANCE,
-        );
+        expect(
+          hexDistance(parseHexKey(first.hex)!, parseHexKey(second.hex)!),
+        ).toBeGreaterThanOrEqual(CALL_PAIR_DISTANCE);
       }
     }
     expect(pairs).toBeGreaterThan(20);

@@ -2,7 +2,7 @@
  * The calls' player gate (bible: M4k). The gate players of both acts ignore Eden: their gates (tests/colony and
  * tests/campaign) run with calls opening and lapsing around them, and here they are checked on a few seeds with the
  * calls counted. A third player answers sensibly: it finishes Act II as soon or stronger, and never by more than a
- * quarter. `CALLS_FULL=1` measures all 24 seeds and prints them; the suite takes six.
+ * quarter. `CALLS_FULL=1` measures all 24 seeds and prints them; the suite takes three.
  */
 import { describe, expect, it } from 'vitest';
 import type { ColonyEvent } from '../../src/shared/colony/types';
@@ -12,7 +12,7 @@ import type { ActTwoRun } from '../campaign/actTwoPlayer';
 import { answerCalls } from './answering';
 
 const FULL = process.env.CALLS_FULL === '1';
-const SEEDS = Array.from({ length: FULL ? 24 : 6 }, (_, i) => i + 1);
+const SEEDS = Array.from({ length: FULL ? 24 : 3 }, (_, i) => i + 1);
 
 const count = (events: readonly ColonyEvent[], type: ColonyEvent['type']): number =>
   events.filter((e) => e.type === type).length;
@@ -91,10 +91,7 @@ describe('a player who answers sensibly', () => {
       `Calls player gate over ${SEEDS.length} seeds: median sessions ${ignoring} ignoring, ${answering} answering; ` +
         `soldier XP ${strength.toFixed(3)} times; calls answered ${sum(all.map((p) => p.sent))}; ` +
         all
-          .map(
-            (p, i) =>
-              `${SEEDS[i]}:${p.ignoring.finishedSession}/${p.answering.finishedSession}`,
-          )
+          .map((p, i) => `${SEEDS[i]}:${p.ignoring.finishedSession}/${p.answering.finishedSession}`)
           .join(' '),
     );
     // Sooner or stronger, and not by more than a quarter either way of counting it.

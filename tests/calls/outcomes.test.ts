@@ -218,9 +218,9 @@ describe('letting go costs what the card said, half when nobody was there', () =
 
     const hunt = letGo('courier_hunt');
     const region = hunt.before.eden.hexes.find((h) => `${h.q},${h.r}` === hunt.call.hex)!.region;
-    const site = hunt.before.eden.hexes.find(
-      (h) => h.region === region && h.feature === 'stronghold',
-    ) ?? hunt.before.eden.hexes.find((h) => h.region === region && h.feature !== undefined)!;
+    const site =
+      hunt.before.eden.hexes.find((h) => h.region === region && h.feature === 'stronghold') ??
+      hunt.before.eden.hexes.find((h) => h.region === region && h.feature !== undefined)!;
     const hex = `${site.q},${site.r}`;
     const value = (s: ColonyState) => garrisonValue(garrisonOf(s, 'assault', hex));
     const up = value(hunt.after) - value(hunt.before);
@@ -366,7 +366,11 @@ describe('no dropship and events', () => {
     const { s, call } = withCall('act2', 'supply_column', 'borrowed_ground');
     let out = must(s, launchCall(s, call, squad(s, STRONG)));
     const m = out.missions[0]!;
-    m.event = { kind: 'stranded', at: m.arriveAt, done: { choice: 0, how: 'answered', at: m.arriveAt } };
+    m.event = {
+      kind: 'stranded',
+      at: m.arriveAt,
+      done: { choice: 0, how: 'answered', at: m.arriveAt },
+    };
     const events: ColonyEvent[] = [];
     while (out.missions.length > 0) {
       const r = run(out, out.minute + 30);
@@ -412,7 +416,11 @@ describe('pairs', () => {
       for (const c of fresh) Object.assign(c.soldier!, { rank: 'sergeant', stationedAt: null });
       const second = applyAction(
         home,
-        launchCall(home, other, fresh.map((c) => c.id)),
+        launchCall(
+          home,
+          other,
+          fresh.map((c) => c.id),
+        ),
         home.minute,
       );
       expect(second.ok, second.ok ? '' : second.error).toBe(true);

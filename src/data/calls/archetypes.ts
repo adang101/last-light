@@ -115,14 +115,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     pods: [['mote', 'mote', 'skitter']],
     pay: { colonists: [4, 10] },
     cost: { id: 'gone' },
-    twists: [
-      'scattered',
-      'guest',
-      'false_call',
-      'no_dropship',
-      'borrowed_ground',
-      'hard_light',
-    ],
+    twists: ['scattered', 'guest', 'false_call', 'no_dropship', 'borrowed_ground', 'hard_light'],
     objectiveKey: 'call.pod_beacon.objective',
   }),
   call({
@@ -137,14 +130,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     ],
     pay: { alloys: [200, 260], salvage: [25, 30] },
     cost: { id: 'strike_boost', amount: 0.1 },
-    twists: [
-      'second_wave',
-      'double_prize',
-      'scattered',
-      'borrowed_ground',
-      'hard_light',
-      'guest',
-    ],
+    twists: ['second_wave', 'double_prize', 'scattered', 'borrowed_ground', 'hard_light', 'guest'],
   }),
   call({
     id: 'downed_drone',
@@ -211,14 +197,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     ],
     pay: { colonists: [3, 5], rareTrait: true },
     cost: { id: 'gone' },
-    twists: [
-      'second_wave',
-      'scattered',
-      'guest',
-      'false_call',
-      'no_dropship',
-      'borrowed_ground',
-    ],
+    twists: ['second_wave', 'scattered', 'guest', 'false_call', 'no_dropship', 'borrowed_ground'],
   }),
   call({
     id: 'garrison_relief',
@@ -262,13 +241,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     ],
     pay: { alloys: [100, 140], salvage: [20, 30], gearPercent: 33 },
     cost: { id: 'buried' },
-    twists: [
-      'already_looted',
-      'double_prize',
-      'no_dropship',
-      'false_call',
-      'borrowed_ground',
-    ],
+    twists: ['already_looted', 'double_prize', 'no_dropship', 'false_call', 'borrowed_ground'],
   }),
   call({
     id: 'quiet_ground',

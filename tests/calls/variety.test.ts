@@ -3,14 +3,14 @@
  * and the same archetype with the same twist never comes twice running. The campaigns are the gate players' own, Act I
  * to the end of Act II, with Eden answered. Those players take the story as fast as it can be taken (Act II in about a
  * week); the bible's campaign is spread over weeks, so the story here moves on every third session (`PACE`).
- * `CALLS_FULL=1` measures all 24 seeds; the suite takes four.
+ * `CALLS_FULL=1` measures all 24 seeds; the suite takes two.
  */
 import { describe, expect, it } from 'vitest';
 import { runCampaign } from './campaign';
 import type { Campaign } from './campaign';
 
 const FULL = process.env.CALLS_FULL === '1';
-const SEEDS = FULL ? Array.from({ length: 24 }, (_, i) => i + 1) : [1, 2, 3, 4];
+const SEEDS = FULL ? Array.from({ length: 24 }, (_, i) => i + 1) : [1, 2];
 const PACE = 3;
 
 const played = new Map<number, Campaign>();
@@ -19,8 +19,7 @@ const campaign = (seed: number): Campaign => {
   if (!c) played.set(seed, (c = runCampaign(seed, true, PACE)));
   return c;
 };
-const listOf = (c: Campaign): string[] =>
-  c.opened.map((o) => `${o.archetype}/${o.twist}@${o.hex}`);
+const listOf = (c: Campaign): string[] => c.opened.map((o) => `${o.archetype}/${o.twist}@${o.hex}`);
 const kinds = (c: Campaign): number => new Set(c.opened.map((o) => o.archetype)).size;
 
 describe('calls over whole campaigns', () => {

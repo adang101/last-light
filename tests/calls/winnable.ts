@@ -2,7 +2,7 @@
  * The winnability gate (bible: M4k): a call fought in the real battle engine by the scripted battle player with a
  * sensible squad of the stage it first comes in (Act I: five Privates in Mk I; Act II: five Sergeants in Mk II). A false
  * call is fought as bait. Fights are slow, so the suite takes one pairing of each archetype (`SAMPLE`, with a battle
- * seed known to win tried first). `CALLS_FULL=1` fights every pairing with `CALLS_SEEDS` battle seeds (3 unless set)
+ * seed known to win tried first). `CALLS_FULL=1` fights every pairing with `CALLS_SEEDS` battle seeds (6 unless set)
  * and prints the counts; it is split over two files so they run side by side.
  */
 import { describe, expect, it } from 'vitest';
@@ -12,10 +12,21 @@ import { PAIRINGS } from './helpers';
 
 const FULL = process.env.CALLS_FULL === '1';
 const SEEDS = Array.from({ length: 6 }, (_, i) => (i + 1) * 101);
-const FULL_COUNT = Number(process.env.CALLS_SEEDS ?? 3);
+const FULL_COUNT = Number(process.env.CALLS_SEEDS ?? 6);
 
 /** One pairing of each archetype, and a seed it is known to be won with. */
-const SAMPLE: readonly [ArchetypeId, TwistId, number][] = [];
+const SAMPLE: readonly [ArchetypeId, TwistId, number][] = [
+  ['pod_beacon', 'guest', 101],
+  ['supply_column', 'second_wave', 101],
+  ['downed_drone', 'already_looted', 202],
+  ['precursor_cache', 'second_wave', 101],
+  ['listening_post', 'scattered', 202],
+  ['cut_off_crew', 'guest', 101],
+  ['garrison_relief', 'borrowed_ground', 101],
+  ['courier_hunt', 'scattered', 303],
+  ['storm_salvage', 'borrowed_ground', 101],
+  ['quiet_ground', 'guest', 101],
+];
 
 export function winnable(part: number): void {
   const list: readonly [ArchetypeId, TwistId, number?][] = FULL ? PAIRINGS : SAMPLE;

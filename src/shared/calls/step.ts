@@ -149,7 +149,8 @@ function consequence(s: ColonyState, c: Call, k: number, now: number, events: Co
       calls.strikeBoost = Math.max(calls.strikeBoost, cost.amount * k);
       break;
     case 'noise':
-      if (signalOn(s)) addSpike(s, 'call', cost.detection * k, now, events, undefined, { flat: true });
+      if (signalOn(s))
+        addSpike(s, 'call', cost.detection * k, now, events, undefined, { flat: true });
       else {
         calls.effects.push({
           kind: 'footprint',
@@ -215,8 +216,11 @@ function reward(
     s.intel[hex] = now;
   }
   if (pay.intelRegion) {
-    const sites = s.eden.hexes.filter((h) => h.region === pay.intelRegion && h.feature !== undefined);
-    for (const h of sites.slice(0, Math.ceil(sites.length * share))) s.intel[hexKey(h.q, h.r)] = now;
+    const sites = s.eden.hexes.filter(
+      (h) => h.region === pay.intelRegion && h.feature !== undefined,
+    );
+    for (const h of sites.slice(0, Math.ceil(sites.length * share)))
+      s.intel[hexKey(h.q, h.r)] = now;
   }
   if (pay.detection !== undefined && signalOn(s)) {
     const g = ensureSignal(s, now);

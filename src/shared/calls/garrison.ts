@@ -17,7 +17,8 @@ export function callPods(
 ): Pod[] {
   let pods = garrisonAtTier(getArchetype(c.archetype).pods, c.tier);
   // Scavengers got there first: one guard fewer in every pod.
-  if (c.twist === 'already_looted') pods = pods.map((p) => (p.length > 1 ? p.slice(0, -1) : [...p]));
+  if (c.twist === 'already_looted')
+    pods = pods.map((p) => (p.length > 1 ? p.slice(0, -1) : [...p]));
   if (c.twist === 'double_prize') pods = [...pods, [...byTier(ELITE_PODS, c.tier)]];
   if (trap && c.twist === 'false_call' && c.trap === true) {
     pods = [...pods, [...byTier(TRAP_PODS, c.tier)]];

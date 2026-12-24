@@ -97,10 +97,7 @@ describe('old saves (version 13)', () => {
       expect({ ...s, version: 12, calls: undefined }).toEqual({ ...raw, calls: undefined });
       const played = colony(stage);
       const out = run(played, played.minute + 2 * DAY);
-      expect(
-        out.events.filter((e) => e.type === 'call_opened').length,
-        stage,
-      ).toBeGreaterThan(0);
+      expect(out.events.filter((e) => e.type === 'call_opened').length, stage).toBeGreaterThan(0);
     }
   });
 
