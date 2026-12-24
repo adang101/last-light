@@ -77,7 +77,7 @@ const CHIP_DEFS: { id: string; w: number; cw?: number }[] = [
   { id: 'power', w: 84, cw: 72 },
   { id: 'pop', w: 104, cw: 70 },
   { id: 'alert', w: 98, cw: 80 },
-  { id: 'signal', w: 150 },
+  { id: 'signal', w: 150, cw: 104 },
   { id: 'hungry', w: 98 },
   { id: 'sync', w: 84 },
 ];
@@ -256,7 +256,7 @@ export class TopBar {
       this.syncGlyph();
     }
     this.chip('alert').shown = !!m.alert;
-    const sig = m.signal;
+    const sig = this.compact ? m.signalCompact : m.signal;
     if (sig) {
       this.set('signal', sig.signature, sig.detection, sig.hot);
       if (!sig.hot) this.chip('signal').label.setColor(sig.loud ? COLORS.amberCss : COLORS.textDim);

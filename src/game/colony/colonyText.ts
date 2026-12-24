@@ -113,6 +113,8 @@ export interface TopBarModel {
   salvage: SalvageChipModel;
   /** The Signal's meter (M4d): Signature with Detection under it. Null in Act I, where nothing of it shows. */
   signal: SignalChipModel | null;
+  /** The same chip with its short label, for the phone-width bar. */
+  signalCompact: SignalChipModel | null;
 }
 
 export interface SalvageChipModel {
@@ -155,6 +157,7 @@ export function topBarModel(state: ColonyState): TopBarModel {
     alert: alertChipModel(state),
     salvage: salvageChip(state),
     signal: signalChipModel(state),
+    signalCompact: signalChipModel(state, true),
   };
 }
 

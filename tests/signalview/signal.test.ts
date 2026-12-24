@@ -126,6 +126,20 @@ describe('nothing shows in Act I', () => {
 });
 
 describe('the top bar chip', () => {
+  it('has a short label for the phone-width bar, carried by the top bar model', () => {
+    const s = act2();
+    const full = signalChipModel(s)!;
+    const short = signalChipModel(s, true)!;
+    expect(short.signature).toBe(
+      t('ui.signal.chip.signature_short', { value: full.signature.replace(/^\D+/, '') }),
+    );
+    expect(short.signature.length).toBeLessThan(full.signature.length);
+    const bar = topBarModel(s);
+    expect(bar.signal).toEqual(full);
+    expect(bar.signalCompact).toEqual(short);
+    expect(topBarModel(act1()).signalCompact).toBeNull();
+  });
+
   it('shows Signature with Detection under it', () => {
     const s = act2();
     s.signal!.detection = 31.7;
