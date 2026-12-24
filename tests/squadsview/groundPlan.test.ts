@@ -28,9 +28,11 @@ const toggles = (brief: ReturnType<typeof briefingModel>) =>
 describe('the briefing support choices', () => {
   it('offers three on Auto, none by hand and none in Act I', () => {
     const { s, hex, draft } = setup();
-    expect(
-      toggles(briefingModel(s, 'sabotage', hex, draft, s.minute)).map((a) => a.id),
-    ).toEqual(['plan_orbital', 'plan_reinforce', 'plan_medevac']);
+    expect(toggles(briefingModel(s, 'sabotage', hex, draft, s.minute)).map((a) => a.id)).toEqual([
+      'plan_orbital',
+      'plan_reinforce',
+      'plan_medevac',
+    ]);
     const byHand: Draft = { ...draft, mode: 'manual' };
     expect(toggles(briefingModel(s, 'sabotage', hex, byHand, s.minute))).toEqual([]);
     s.aegis.act = 1;

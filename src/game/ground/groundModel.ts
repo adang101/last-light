@@ -17,7 +17,14 @@ import {
 import { SPIKES } from '../../data/signal/balance';
 import { gearKey } from '../../data/gear/items';
 import { t } from '../../i18n';
-import type { ColonyAction, Colonist, ColonyState, Mission, MissionKind, Room } from '../../shared/colony';
+import type {
+  ColonyAction,
+  Colonist,
+  ColonyState,
+  Mission,
+  MissionKind,
+  Room,
+} from '../../shared/colony';
 import { canPerform, isAboard } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
 import { factorsOf, groundWarOn, rollModifiers } from '../../shared/ground/effects';
@@ -879,8 +886,7 @@ export function razedFoundry(
   after: ColonyState,
   e: { kind: MissionKind; hex: string },
 ): boolean {
-  const feature = (s: ColonyState) =>
-    s.eden.hexes.find((h) => `${h.q},${h.r}` === e.hex)?.feature;
+  const feature = (s: ColonyState) => s.eden.hexes.find((h) => `${h.q},${h.r}` === e.hex)?.feature;
   return e.kind === 'sabotage' && feature(before) === 'foundry' && feature(after) !== 'foundry';
 }
 

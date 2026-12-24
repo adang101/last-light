@@ -916,7 +916,8 @@ export class EdenView {
     switch (c.kind) {
       case 'dispatch': {
         // the support ticked on a briefing is worked out before the launch (the squad is still aboard)
-        const planned = c.action.type === 'launchMission' ? this.plannedSupport(c.action.hex) : null;
+        const planned =
+          c.action.type === 'launchMission' ? this.plannedSupport(c.action.hex) : null;
         const before = new Set(this.host.state.missions.map((x) => x.id));
         const err = this.host.dispatch(c.action);
         const sent = this.host.state.missions.find((x) => !before.has(x.id));

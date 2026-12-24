@@ -73,7 +73,11 @@ describe('the drop zone', () => {
         const mule = state.units.find((u) => u.id === 'v1')!;
         const reached = walk(state, squad[0]!.pos);
         const goal = state.pois?.find((p) => p.tag === 'pylon' || p.tag === 'captive');
-        if (goal) expect(goal.area.some((a) => near(reached, a)), `${kind} ${seed}`).toBe(true);
+        if (goal)
+          expect(
+            goal.area.some((a) => near(reached, a)),
+            `${kind} ${seed}`,
+          ).toBe(true);
         for (const u of [...squad, mule]) expect(reached.has(`${u.pos.x},${u.pos.y}`)).toBe(true);
         expect(Math.abs(mule.pos.x - squad[0]!.pos.x)).toBeLessThan(6);
         expect(Math.abs(mule.pos.y - squad[0]!.pos.y)).toBeLessThan(6);
