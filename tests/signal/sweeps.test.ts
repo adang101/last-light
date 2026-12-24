@@ -10,10 +10,15 @@ import { markSeen } from '../../src/shared/aegis';
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyEvent, ColonyState } from '../../src/shared/colony/types';
 import { activateVigil } from '../../src/shared/vault';
+import { alertTierOf, tierCap } from '../../src/shared/aegis/footprint';
+import { Rng, seedFromString } from '../../src/shared/rng';
+import { riledTier } from '../../src/shared/signal/spikes';
+import { lanceChance, sensorLead } from '../../src/shared/vault/step';
+import { passMinute } from '../../src/shared/vault/state';
 import { bandOf, nextSweep, sweepSlot, sweeping, sweepsAt } from '../../src/shared/signal/sweeps';
 import { signalSheet } from '../../src/shared/signal/view';
 import { settle } from '../eden/helpers';
-import { DAY, loud, ticks } from './helpers';
+import { DAY, crewCore, loud, room, ticks } from './helpers';
 
 /** Hold Detection where it is for a while: a quiet Signature would drain it, so the tests set it high enough to ride out the day. */
 function riding(detection: number, seed = 1): ColonyState {
@@ -185,31 +190,76 @@ describe('the Aegis goes still', () => {
     for (const m of landed) expect(m < slot || m >= slot + SWEEP_MINUTES).toBe(true);
   }, 60_000);
 
-  it('holds a Vigil pass, and the pass is not lost', () => {
-    const run = (withSweep: boolean) => {
-      const s = riding(withSweep ? 60 : 0);
-      activateVigil(s, 'v1', s.minute);
-      const day = Math.floor(s.minute / DAY) + 1;
-      const slot = sweepSlot(s.seed, day);
-      const v = s.vault.vigils[0]!;
-      const during = withSweep ? simulate(s, slot + 10).state : s;
-      const mid = simulate(during, slot + 60).state;
-      const midPass = mid.vault.vigils[0]!.nextPass;
-      const end = simulate(mid, slot + SWEEP_MINUTES + 600).state;
-      return {
-        before: during.vault.vigils[0]!.nextPass,
-        midPass,
-        endPass: end.vault.vigils[0]!.nextPass,
-        v,
-      };
-    };
-    const swept = run(true);
-    expect(swept.midPass).toBe(swept.before); // nothing scheduled while it passes
-    const calm = run(false);
-    expect(calm.midPass).toBeGreaterThanOrEqual(calm.before);
-    // by the end, the swept colony has caught up on every pass the calm one made, as far as the clock ran
-    expect(swept.endPass).toBeGreaterThanOrEqual(swept.midPass);
-    expect(swept.endPass).toBeGreaterThanOrEqual(calm.endPass - 0);
+  /**
+   * A colony with a staffed Sensor Suite and one Vigil whose next hitting pass falls `into` minutes into a sweep that
+   * begins now and lasts `SWEEP_MINUTES`.
+   */
+  function swept(into: number, withSweep = true) {
+    const s = riding(60);
+    s.vault.unlocks.push('sensor_suite');
+    const suite = room(s, 'sensor_suite', 1);
+    crewCore(s, suite.id, 1, 0);
+    s.aegis.tier = 2;
+    activateVigil(s, 'v1', s.minute);
+    const v = s.vault.vigils[0]!;
+    const tier = riledTier(s, alertTierOf(s), v.region, s.minute, tierCap(s));
+    let k = v.nextPass;
+    const hits = (n: number) =>
+      new Rng(seedFromString(`${s.seed}:lance:v1:${n}`)).chance(lanceChance(tier));
+    while (!hits(k)) k++;
+    v.nextPass = k;
+    const t = passMinute(s.seed, 'v1', k);
+    s.minute = t - into; // the pass falls `into` minutes after the sweep began
+    s.signal!.sweepDay = Math.floor(s.minute / DAY);
+    if (withSweep) s.signal!.sweep = { start: s.minute, end: s.minute + SWEEP_MINUTES };
+    s.vault.pending = [];
+    return { s, t, lead: sensorLead(s) };
+  }
+
+  it('holds a Vigil pass during the sweep: no strike, and a warning after it, ahead of the strike', () => {
+    const { s, t, lead } = swept(30);
+    expect(lead).toBeGreaterThan(0);
+    const end = s.signal!.sweep!.end;
+    const r = ticks(s, end + 3 * 60);
+    const warnings = named(r.events, 'lance_warning');
+    const hits = named(r.events, 'lance_hit');
+    // nothing scheduled or landed while the sweep passes
+    expect(warnings.filter((w) => w.minute < end)).toEqual([]);
+    expect(hits.filter((h) => h.minute < end)).toEqual([]);
+    // after it the pass is scheduled with the Sensor Suite's lead, and the warning comes before the strike
+    const w = warnings.find((x) => x.minute >= end)!;
+    expect(w).toBeDefined();
+    expect(w.strikeAt).toBe(w.minute + lead);
+    expect(w.minute).toBe(end);
+    expect(hits.some((h) => h.minute === w.strikeAt)).toBe(true);
+    expect(t).toBeLessThan(end);
+  }, 60_000);
+
+  it('holds a lance already pending: it lands after the sweep, not during it', () => {
+    const { s } = swept(30);
+    const end = s.signal!.sweep!.end;
+    s.vault.vigils[0]!.active = false; // only the lance that was already warned
+    const target = s.rooms[0]!;
+    s.vault.pending.push({
+      id: 's99',
+      vigilId: 'v1',
+      roomId: target.id,
+      warnAt: s.minute - 5,
+      strikeAt: s.minute + 20,
+    });
+    const r = ticks(s, end + 30);
+    const hits = named(r.events, 'lance_hit');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.minute).toBeGreaterThanOrEqual(end);
+  }, 60_000);
+
+  it('a calm colony lands the same pass at its own minute', () => {
+    const { s, t } = swept(30, false);
+    const r = ticks(s, t + 2 * 60);
+    const warnings = named(r.events, 'lance_warning');
+    expect(warnings.length).toBeGreaterThan(0);
+    const hits = named(r.events, 'lance_hit');
+    expect(hits.some((h) => h.minute === t)).toBe(true);
   }, 60_000);
 
   it('does not apply in Act I', () => {

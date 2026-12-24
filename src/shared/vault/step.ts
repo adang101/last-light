@@ -138,7 +138,9 @@ function stepVigils(s: ColonyState, now: number, events: ColonyEvent[]): void {
       vigil.nextPass++;
       const target = candidates[pick];
       if (!hit || !target) continue;
-      const strikeAt = Math.max(t, now);
+      // A pass that came due while a sweep held the Aegis still lands one warning-lead after the sweep, so the
+      // Sensor Suite still gives its warning (with no Suite it lands at once).
+      const strikeAt = t >= now ? t : now + lead;
       s.vault.pending.push({
         id: `s${s.vault.nextId++}`,
         vigilId: vigil.id,
@@ -155,6 +157,8 @@ function stepVigils(s: ColonyState, now: number, events: ColonyEvent[]): void {
 
 /** Lances that are due: a Shield Array charge blocks the hit, else the room is struck. */
 function stepStrikes(s: ColonyState, now: number, events: ColonyEvent[]): void {
+  // Nothing lands while a Pale recon sweep passes: a lance that comes due waits for its end (M4d).
+  if (sweeping(s, now)) return;
   const due = s.vault.pending.filter((p) => p.strikeAt <= now);
   if (due.length === 0) return;
   s.vault.pending = s.vault.pending.filter((p) => p.strikeAt > now);
