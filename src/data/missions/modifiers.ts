@@ -51,7 +51,7 @@ const mod = (def: Partial<ModifierDef> & { id: ModifierId }): ModifierDef => ({
 });
 
 export const MODIFIERS: readonly ModifierDef[] = [
-  // Reduced vision in battle (the map is dark), a stealth bonus for a Silent squad.
+  // The battle map is dark (sight ranges are the day's), a stealth bonus for a Silent squad.
   mod({ id: 'night', garrison: 0.1, stealth: 10 }),
   // No air support, slower travel.
   mod({ id: 'storm', garrison: 0.1, travel: 1.25, noOrbital: true }),

@@ -26,6 +26,7 @@ import {
   buildMissionBattle,
   buildMissionMap,
 } from '../../src/game/battle/missionBattle';
+import { t } from '../../src/i18n';
 import { getReachableTiles } from '../../src/shared/battle/movement';
 import type { BattleState } from '../../src/shared/battle';
 import type { BattleSpec } from '../../src/shared/missions';
@@ -570,6 +571,8 @@ describe('the modifiers in a battle fought by hand', () => {
     const open = { ...assault([]).spec, biome: BIOME_BY_TERRAIN.flats, missionType: 'eliminate' };
     expect(buildMissionMap(open).mood).not.toBe('night');
     expect(buildMissionMap({ ...open, modifiers: ['night'] }).mood).toBe('night');
+    // the dark is all it is: its text promises no shorter sight
+    expect(t('modifier.night.desc')).not.toMatch(/vision|sight|see/i);
   }, 60_000);
 
   it('Hostages and Relic pay nothing by hand; Timed pays only when the clock is beaten', () => {
