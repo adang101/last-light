@@ -2259,6 +2259,8 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **The Plough:** a Breaker with three legs (12 HP, armor 2 each) and a core (40 HP, 10 shield, armor 3) that can only be hit once two legs are down. Each enemy turn it erases every cover tile in a 3 by 3 area around one soldier, and its mortar hits 4 to 6 in a 3 by 3 area. Auto is capped at 50%, as for Kel-Vas.
 - **Hale** cannot die in Act II, as in Act I: her fate turns from Act III.
 
+*M4g art as built.* All of it is pixel art in the existing palette (252 of 256 colors). The Plough is one machine of a hull on three towering legs, each leg a target with whole, damaged and fallen looks, and the hull turns see-through when it hides a soldier. The war table shows the Long Convoy (parked, rolling, halted, ambushed, unloaded) with a lane for each road, the probe wreck held by a Skiff, stripped or buried, Takeda's camp, and the Plough standing and fallen (`src/game/squads/convoyLayers.ts`). The story has eleven cards and two full screens (`src/game/story/art.ts`), made when first shown. Every officer has an Act II look, Hale in Cinder armor; Act I keeps its own.
+
 *M4g rules as built.* Choices made where the text above was silent, and what the gate measured.
 
 - **Opening.** A finished Act I colony opens Act II with the `beginActTwo` action (the screens offer it from the Act I ending). A story colony already waiting in Act II gets chapter 5 on load (save version 12), with the board and fog as saved; whatever it has already done counts at once. A sandbox colony stays on Act I's rules.
