@@ -63,6 +63,8 @@ async function start(): Promise<void> {
     const s = cssSize();
     game.scale.resize(s.w * DPR, s.h * DPR);
   };
+  // dev only: scripted browser checks find the on-screen buttons through this
+  if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
   window.addEventListener('resize', fit);
   window.addEventListener('orientationchange', () => setTimeout(fit, 200));
 }

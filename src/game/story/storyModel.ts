@@ -82,6 +82,8 @@ export interface StoryAction {
 export interface StorySheet {
   rows: Row[];
   actions: StoryAction[];
+  /** The buttons sit under the title, above the details (a long sheet whose choices must not be scrolled for). */
+  actionsFirst?: boolean;
 }
 
 const portrait = (who: StoryCast, expr: PortraitExpression = 'neutral', act: number = 1) => ({
@@ -278,7 +280,8 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
       command: { kind: 'step', id: 'ending' },
     });
   }
-  return { rows, actions };
+  // Act II's panel is long (its goals, what they wait on, trust): the jumps sit at the top of it
+  return view.act >= 2 ? { rows, actions, actionsFirst: true } : { rows, actions };
 }
 
 // --- event cards -------------------------------------------------------------------------------------------------

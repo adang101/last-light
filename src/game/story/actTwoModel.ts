@@ -576,17 +576,6 @@ export function convoySheet(
       text: t('ui.act2.convoy.pick_escort', { min: MIN_SQUAD, max: MAX_SQUAD }),
     });
     rows.push({ kind: 'kv', text: t('ui.act2.convoy.length'), value: spanText(route.minutes) });
-    for (const c of escortCandidates(state, minute)) {
-      const on = step.ids.includes(c.id);
-      actions.push({
-        id: `escort_${c.id}`,
-        labelKey: on ? 'ui.act2.convoy.picked' : 'ui.act2.convoy.unpicked',
-        vars: { text: soldierLine(c) },
-        enabled: on || step.ids.length < MAX_SQUAD,
-        primary: false,
-        command: { kind: 'step', id: 'escort_toggle', arg: c.id },
-      });
-    }
     const refusal = canPerform(
       state,
       { type: 'startConvoy', route: step.route, soldierIds: step.ids },
@@ -610,31 +599,35 @@ export function convoySheet(
       enabled: true,
       command: { kind: 'step', id: 'convoy_menu' },
     });
-    return { rows, actions };
+    for (const c of escortCandidates(state, minute)) {
+      const on = step.ids.includes(c.id);
+      actions.push({
+        id: `escort_${c.id}`,
+        labelKey: on ? 'ui.act2.convoy.picked' : 'ui.act2.convoy.unpicked',
+        vars: { text: soldierLine(c) },
+        enabled: on || step.ids.length < MAX_SQUAD,
+        primary: false,
+        command: { kind: 'step', id: 'escort_toggle', arg: c.id },
+      });
+    }
+    return { rows, actions, actionsFirst: true };
   }
   if (v.status === 'ready') {
-    rows.push({ kind: 'text', text: t('campaign.convoy.text') });
     const first = !state.campaign.flags.includes('convoy_route_chosen');
     for (const r of v.routes) {
       const def = CONVOY_ROUTES[r.route];
       rows.push({ kind: 'head', text: t(`campaign.convoy.${r.route}`) });
       rows.push({ kind: 'text', text: t(`campaign.convoy.${r.route}.desc`) });
-      rows.push({ kind: 'kv', text: t('ui.act2.convoy.length'), value: spanText(r.minutes) });
       rows.push({
-        kind: 'kv',
-        text: t('ui.act2.convoy.risk'),
-        value: t('ui.act2.convoy.ambushes', { n: r.ambushes }),
-      });
-      rows.push({
-        kind: 'kv',
-        text: t('ui.act2.convoy.signature'),
-        value: t('ui.act2.convoy.signature_value', { n: v.signature }),
+        kind: 'dim',
+        text: t('ui.act2.convoy.facts', {
+          span: spanText(r.minutes),
+          ambushes: r.ambushes,
+          signature: v.signature,
+        }),
       });
       if (r.spike > 0) {
-        rows.push({
-          kind: 'warn',
-          text: t('ui.act2.convoy.spike', { n: r.spike }),
-        });
+        rows.push({ kind: 'warn', text: t('ui.act2.convoy.spike', { n: r.spike }) });
       }
       if (first) {
         rows.push({
@@ -645,16 +638,16 @@ export function convoySheet(
         });
       }
     }
+    rows.push({ kind: 'text', text: t('campaign.convoy.text') });
     for (const r of v.routes) {
       actions.push({
         id: `route_${r.route}`,
-        labelKey: 'ui.act2.convoy.take',
-        vars: { name: t(`campaign.convoy.${r.route}`) },
+        labelKey: `campaign.convoy.${r.route}`,
         enabled: true,
         command: { kind: 'step', id: 'route_pick', arg: r.route },
       });
     }
-    return { rows, actions };
+    return { rows, actions, actionsFirst: true };
   }
   // on the road
   if (step.kind === 'abort') {

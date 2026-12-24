@@ -21,7 +21,8 @@ export function actTwoEndingLayout(
     k,
     x,
     y,
-    text: { x: (w - tw) / 2, y: Math.max(24, y + ENDING_TEXT.y * k), w: tw },
+    // the whole picture on a wide screen: its sky is short, so the words start higher in it
+    text: { x: (w - tw) / 2, y: Math.max(24, y + (wide ? 60 : ENDING_TEXT.y) * k), w: tw },
   };
 }
 

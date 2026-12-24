@@ -220,7 +220,7 @@ import {
   stepZoomIndex,
   zoomAround,
 } from './layout';
-import type { View, Viewport } from './layout';
+import type { Rect, View, Viewport } from './layout';
 import { TRAY_SIZE, colonistFrameNames } from './placeholderArt';
 
 const SYNC_MS = 1000;
@@ -2507,6 +2507,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (news) this.missionUi.announce(news, this.time.now);
   }
 
+  /** Where the story chips sit: the viewport, above the action buttons where those take its left corner (wide). */
+  private chipFrame(): Rect {
+    const vp = this.viewport;
+    const c = this.cluster.rect;
+    if (this.panelMode() !== 'side' || c.h === 0) return vp;
+    return { ...vp, h: Math.max(60, c.y - vp.y) };
+  }
+
   /** What the story screens need from this scene. */
   private storyHost(): StoryHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
@@ -2519,7 +2527,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       dispatch: (action) => scene.dispatch(action),
       frame: () =>
         scene.tab === 'colony'
-          ? scene.viewport
+          ? scene.chipFrame()
           : scene.tab === 'map'
             ? (scene.eden?.viewport ?? null)
             : null,

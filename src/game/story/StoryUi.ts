@@ -202,7 +202,10 @@ export class StoryUi {
     }
     const actions = sheet.actions.map((a) => this.panelAction(a));
     this.panel.setActions(actions, false);
-    this.panel.show(sheet.rows, this.host.place());
+    this.panel.show(sheet.rows, {
+      ...this.host.place(),
+      ...(sheet.actionsFirst ? { actionsFirst: true } : {}),
+    });
   }
 
   private panelAction(a: StoryAction): PanelAction {
@@ -527,7 +530,7 @@ export class StoryUi {
     this.cardObjs = [];
   }
 
-  private drawCard(card: CardModel): void {
+  private drawCard(card: CardModel, artShare = 0.58): void {
     this.clearCard();
     const scene = this.scene;
     const { w, h } = viewSize(scene);
@@ -568,7 +571,7 @@ export class StoryUi {
     let y: number;
     ensureStoryArt(scene, card.art, DPR);
     if (card.kind === 'chapter') {
-      const maxH = h * 0.58;
+      const maxH = h * artShare;
       const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
       const k = isPixelCard(card.art) ? pixelCardScale(fit, DPR) : fit;
       const aw = CHAPTER_CARD.w * k;
@@ -639,6 +642,11 @@ export class StoryUi {
     for (const g of card.goals) {
       const o = text(left, y, `> ${g}`, 12, COLORS.amberCss, col);
       y += o.height + 3;
+    }
+    // an Act II card whose words run past a short screen gets a smaller picture (M4g)
+    if (card.act === 2 && card.kind === 'chapter' && y + 56 > h && artShare > 0.3) {
+      this.drawCard(card, artShare - 0.07);
+      return;
     }
     const btn = add(
       new Button(scene, 0, 0, {
