@@ -282,6 +282,15 @@ describe('i18n', () => {
       floor: 8,
       source: 'a Capture landing',
       until: '14:00',
+      // the Act II regions (M4f)
+      t1: 300,
+      t2: 800,
+      t3: 2000,
+      per: 600,
+      people: 12,
+      names: 'Landfall Base',
+      a: 'Landfall Base',
+      b: 'Outpost',
       // the ground war (M4e)
       event: 'Ambush',
       choice: 'dug in',

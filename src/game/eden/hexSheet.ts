@@ -35,6 +35,14 @@ import { MISSION_KINDS, openSiteAt, podsAt, recoveryTarget } from '../../shared/
 import type { MissionKind } from '../../shared/colony';
 import { heldKeys } from '../../shared/eden/rules';
 import { contestedRows, garrisonRows, strikeRows } from '../aegis/garrisonText';
+import {
+  actTwoOn,
+  foundingRows,
+  restoreAction,
+  restoreRows,
+  roadAction,
+  siteRows,
+} from './actTwoSheet';
 import { aegisZone } from './mapPlan';
 import { garrisonAction, settlementPanelModel } from './settlementPanel';
 import { availability } from './sheetModel';
@@ -172,6 +180,7 @@ function hexRows(
     rows.push({ kind: 'text', text: t(story.briefKey) });
   }
   if (aegisZone(eden.hexes).has(key)) rows.push({ kind: 'warn', text: t('ui.eden.hex.aegis') });
+  rows.push(...siteRows(state, h, key), ...restoreRows(state, h, key));
   // the Aegis's own business here comes first: a strike inbound or landed, a countdown to hold the hex
   rows.push(...strikeRows(state, key, nowMs), ...contestedRows(state, key, minute));
 
@@ -244,6 +253,10 @@ function hexRows(
     }
   }
   rows.push(...garrisonRows(state, key, minute));
+  // founding's cap and price, on a hex that could take a settlement (Act II)
+  if (actTwoOn(state) && !isCentre(eden, key) && !h.feature && h.terrain !== 'ash') {
+    rows.push(...foundingRows(state));
+  }
   return rows;
 }
 
@@ -346,8 +359,12 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
     return [...actions, ...missionActions(state, h, key, minute)];
   }
 
+  const restore = restoreAction(state, h, key);
+  if (restore) actions.push(restore);
   const owner = builderOf(state, h, minute);
   if (owner && !centre) {
+    const road = roadAction(state, h, key, owner, minute);
+    if (road) actions.push(road);
     if (!h.improvement && !jobAt(state, key)) {
       const options = buildOptions(state, key, minute);
       const open = options.some((o) => o.enabled);

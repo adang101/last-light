@@ -181,8 +181,8 @@ export class ShuttleStrip {
     this.manifest.setText(model.manifest);
     this.cargo.setText(model.cargo);
     this.last.setText(model.last ?? '').setVisible(this.bg.visible && model.last !== null);
-    this.status.setText(model.status ?? '');
-    this.odds.setText(model.odds);
+    this.status.setText(model.brief === null ? (model.status ?? '') : '');
+    this.odds.setText(model.brief ?? model.odds);
     this.short.setText(model.orderShort ?? '');
     this.setOrders(model);
     if (this.bg.visible) this.place(this.box.x, this.box.y, this.box.w);
@@ -224,7 +224,7 @@ export class ShuttleStrip {
     let cy = y + 5 + this.countdown.height + GAP;
     this.cargo.setWordWrapWidth(inner).setPosition(x + PAD, cy);
     cy += this.cargo.height + GAP;
-    const hasStatus = (this.model?.status ?? '') !== '';
+    const hasStatus = this.model?.brief === null && (this.model.status ?? '') !== '';
     this.status
       .setWordWrapWidth(inner)
       .setPosition(x + PAD, cy)

@@ -18,6 +18,10 @@ import { getNode } from '../../data/research/nodes';
 import { upgradeNode, upgradeUnlocked } from '../../shared/research/upgrades';
 import { spanText } from '../squads/squadText';
 import { hullAction, hullRows } from '../soldiers/armoryModel';
+import { SHUTTLE_CARRY_CAP } from '../../data/eden/balance';
+import { carryCap } from '../../shared/eden/shuttle';
+import { colonyKeys } from '../colony/art';
+import { actTwoOn } from './actTwoSheet';
 import { edenKeys } from './art';
 import { hullsOf, oddsLines, orderOptions } from './shuttleStrip';
 import { availability } from './sheetModel';
@@ -48,7 +52,13 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
   const shuttle = state.eden.shuttle;
   const hulls = hullsOf(state);
   const lost = hulls.some((h) => h.destroyed);
-  const rows: Row[] = [{ kind: 'title', text: t('ui.eden.bay.title') }];
+  const act2 = actTwoOn(state);
+  const icon = (id: 'bay.shuttle' | 'shuttle_first' | 'shuttle_second') => ({
+    art: { key: colonyKeys.regionIcon(id) },
+  });
+  const rows: Row[] = [
+    { kind: 'title', text: t('ui.eden.bay.title'), ...(act2 ? icon('bay.shuttle') : {}) },
+  ];
   for (const hull of hulls) {
     const text = hull.destroyed
       ? t(hulls.every((h) => h.destroyed) ? 'ui.eden.bay.state_down' : 'ui.eden.bay.state_lost')
@@ -58,7 +68,20 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
     rows.push({
       kind: 'sub',
       text: hulls.length > 1 ? t('ui.eden.shuttle.numbered', { no: hull.no, status: text }) : text,
+      ...(act2 ? icon(hull.no === 1 ? 'shuttle_first' : 'shuttle_second') : {}),
     });
+  }
+  // Act II (M4f): the bay's tier is what one run can carry
+  const carry = carryCap(state);
+  if (Number.isFinite(carry)) {
+    const [t1, t2, t3] = SHUTTLE_CARRY_CAP;
+    rows.push({
+      kind: 'kv',
+      text: t('ui.eden.bay.carry'),
+      value: t('ui.eden.bay.carry_value', { n: carry }),
+    });
+    rows.push({ kind: 'dim', text: t('ui.eden.bay.carry_tiers', { t1, t2, t3 }) });
+    if (!shuttle.second) rows.push({ kind: 'dim', text: t('ui.eden.bay.second_note') });
   }
   if (lost) {
     rows.push({
@@ -126,6 +149,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
   }
   rows.push({ kind: 'head', text: t('ui.eden.bay.upgrades') });
   for (const u of SHUTTLE_UPGRADES) {
+    if (u.id === 'second_shuttle' && !act2) continue; // Act II's (Settler Charter): not listed before
     const owned = shuttle.upgrades.includes(u.id);
     const lock = owned ? null : upgradeLock(state, u.id);
     const name = t(u.nameKey);

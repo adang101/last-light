@@ -13,7 +13,28 @@ import { crewOf } from '../../shared/eden/rules';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { DPR, pointerXY } from '../ui/display';
 import { COLORS } from '../ui/theme';
-import { getReduceMotion, getSignalOverlay, setSignalOverlay } from '../settings';
+import {
+  getBoardNoticeSeen,
+  getReduceMotion,
+  getSignalOverlay,
+  setBoardNoticeSeen,
+  setSignalOverlay,
+} from '../settings';
+import { colonyKeys } from '../colony/art';
+import { RegionLayer } from './RegionLayer';
+import {
+  continentView,
+  continentZoom,
+  hasRegions,
+  homeRegion,
+  isContinent,
+  nearestRegion,
+  regionCentre,
+  regionCrest,
+  regionLabels,
+  regionMapView,
+} from './regionMap';
+import type { RegionId } from '../../shared/colony';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import { Button } from '../ui/Button';
 import { signalOverlayPlan, sweepPlan, sweepWindow } from '../signal/overlayPlan';
@@ -108,6 +129,8 @@ type SheetMode =
   | { kind: 'hex' }
   | { kind: 'mission'; id: string }
   | { kind: 'bay' }
+  /** The one-time notice that Act II has grown the board (M4f). */
+  | { kind: 'grown' }
   | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft }
   /** A Cinder drop to answer a counterattack's warning (M4e). */
   | { kind: 'dropdef'; attackId: string; soldierIds: string[] };
@@ -130,6 +153,11 @@ const PIP_Y = 22;
 const SHUTTLE_OFFSET = { x: 40, y: 18 };
 /** The second shuttle (M4f) hovers off the landing base's far shoulder, clear of its roofs. */
 const SECOND_OFFSET = { x: -56, y: -36 };
+/** The zoom between a region and the continent takes this long (at once under reduced motion). */
+const ZOOM_MS = 320;
+/** Room kept at the viewport's foot for the zoom button and the Signal's toggle. */
+const FOOT_H = 56;
+const ZOOM_ICON = 20;
 
 /** What the war table needs from the scene that hosts it. */
 export interface EdenHost {
@@ -179,6 +207,12 @@ export class EdenView {
   private readonly sweepImg: Phaser.GameObjects.Image;
   private readonly reconImg: Phaser.GameObjects.Image;
   private readonly signalToggle: Button;
+  /** Region names and the region/continent zoom (M4f), from Act II. */
+  private readonly regions: RegionLayer;
+  private readonly zoomButton: Button;
+  private readonly zoomIcon: Phaser.GameObjects.Image;
+  private zoomTween: Phaser.Tweens.Tween | null = null;
+  private continent = false;
   private signalPlan: SignalOverlayPlan | null = null;
   private signalSig = '\u0000';
   private sweepSpan: SweepWindow | null = null;
@@ -276,6 +310,20 @@ export class EdenView {
       onClick: () => this.toggleSignal(),
     })
       .setDepth(HUD_DEPTH + 1)
+      .setVisible(false);
+    this.regions = new RegionLayer(scene);
+    this.zoomButton = new Button(scene, 0, 0, {
+      labelKey: 'ui.eden.zoom.continent',
+      fontSize: 12,
+      minWidth: 132,
+      padX: ZOOM_ICON + 12,
+      onClick: () => this.toggleZoom(),
+    })
+      .setDepth(HUD_DEPTH + 1)
+      .setVisible(false);
+    this.zoomIcon = scene.add
+      .image(0, 0, '__MISSING')
+      .setDepth(HUD_DEPTH + 2)
       .setVisible(false);
     this.zone = scene.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-4500).setInteractive();
     this.strip = new ShuttleStrip(scene, {
@@ -475,7 +523,14 @@ export class EdenView {
     if (v) this.zone.setInteractive();
     else this.zone.disableInteractive();
     this.strip.setVisible(v);
-    if (!v) this.signalToggle.setVisible(false);
+    if (!v) {
+      this.signalToggle.setVisible(false);
+      this.zoomButton.setVisible(false);
+      this.zoomIcon.setVisible(false);
+      this.regions.hide();
+      this.zoomTween?.stop();
+      this.zoomTween = null;
+    }
     if (!v) {
       this.panel.hide();
       this.picker.close_();
@@ -503,8 +558,10 @@ export class EdenView {
   refresh(): void {
     if (!this.shownFlag) return;
     this.syncHexes();
+    this.regions.update(regionLabels(this.host.state));
     this.syncSignal();
     this.tickSecond();
+    this.offerNotice();
     this.refreshSheet();
     if (this.selected && !this.known.has(this.selected)) this.select(null);
     this.placeRings();
@@ -539,9 +596,18 @@ export class EdenView {
     this.zone.setPosition(0, 0).setSize(f.w, f.h);
     this.zone.input?.hitArea.setTo(0, 0, f.w, f.h);
     this.limits = zoomLimits(this.bounds, this.viewport);
+    const state = this.host.state;
+    const regions = hasRegions(state);
+    // on a grown board the closest zoom is still a region's, not three times the whole continent's
+    if (regions) {
+      const home = mapBounds(state.eden.hexes.filter((h) => h.region === homeRegion(state)));
+      this.limits = { ...this.limits, max: zoomLimits(home, this.viewport).max };
+    }
     if (this.pixel) this.limits = snapLimits(this.limits, this.zoomStep);
     if (!this.fitted) {
-      this.view = openView(this.host.state.eden.hexes, this.bounds, this.viewport);
+      this.view = regions
+        ? this.viewOfRegion(homeRegion(state))
+        : openView(state.eden.hexes, this.bounds, this.viewport);
       this.fitted = true;
     }
     this.setView(this.view);
@@ -577,6 +643,146 @@ export class EdenView {
       y = Math.round(y * DPR) / DPR;
     }
     this.root.setScale(z).setPosition(x, y);
+    this.placeRegions();
+  }
+
+  // --- regions (M4f) ------------------------------------------------------------------------------------
+  private viewOfRegion(region: RegionId): MapView {
+    const { hexes } = this.host.state.eden;
+    return regionMapView(hexes, region, this.bounds, this.viewport, this.limits);
+  }
+
+  /** The names over the table, and the zoom button's words; nothing of either in Act I. */
+  private placeRegions(): void {
+    const state = this.host.state;
+    const on = this.shownFlag && hasRegions(state);
+    this.zoomButton.setVisible(on);
+    this.zoomIcon.setVisible(on);
+    if (!on) {
+      this.continent = false;
+      this.regions.hide();
+      return;
+    }
+    this.regions.update(regionLabels(state));
+    const step = this.pixel ? this.zoomStep : 0;
+    this.continent = isContinent(
+      this.view.zoom,
+      continentZoom(this.bounds, this.viewport, step),
+      this.viewOfRegion(homeRegion(state)).zoom,
+    );
+    const vp = this.viewport;
+    this.zoomButton.setLabel(this.continent ? 'ui.eden.zoom.region' : 'ui.eden.zoom.continent');
+    const bx = vp.x + 8 + this.zoomButton.width / 2;
+    const by = vp.y + vp.h - this.zoomButton.height / 2 - 8;
+    this.zoomButton.setPosition(bx, by);
+    const icon = colonyKeys.regionIcon(this.continent ? 'zoom.region' : 'zoom.continent');
+    if (this.scene.textures.exists(icon)) {
+      this.zoomIcon
+        .setTexture(icon)
+        .setDisplaySize(ZOOM_ICON, ZOOM_ICON)
+        .setPosition(bx - this.zoomButton.width / 2 + ZOOM_ICON / 2 + 6, by);
+    } else this.zoomIcon.setVisible(false);
+    // a short viewport (a tall sheet open) has no room for names over it
+    if (vp.h < 3 * FOOT_H) {
+      this.regions.hide();
+      return;
+    }
+    if (this.continent) {
+      const room = { x: vp.x + 4, y: vp.y + 4, w: vp.w - 8, h: vp.h - FOOT_H - 8 };
+      this.regions.showAll(room, (id) => {
+        const c = regionCentre(state.eden.hexes, id);
+        return tableToScreen(this.view, vp, c.x, c.y);
+      });
+    } else {
+      const inSight = nearestRegion(state.eden.hexes, { x: this.view.cx, y: this.view.cy });
+      this.regions.showOne(inSight, vp.x + 8, by - this.zoomButton.height / 2 - 6);
+    }
+  }
+
+  /** Move the camera to another zoom: eased, or at once under reduced motion. */
+  private zoomTo(target: MapView): void {
+    this.zoomTween?.stop();
+    this.zoomTween = null;
+    if (getReduceMotion()) {
+      this.setView(target);
+      return;
+    }
+    const from = { ...this.view };
+    const at = { k: 0 };
+    this.regions.hide(); // the names come back where the camera lands
+    this.zoomTween = this.scene.tweens.add({
+      targets: at,
+      k: 1,
+      duration: ZOOM_MS,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        const mix = (a: number, b: number) => a + (b - a) * at.k;
+        // between the two zooms nothing is snapped, so the move is smooth
+        this.view = {
+          zoom: mix(from.zoom, target.zoom),
+          cx: mix(from.cx, target.cx),
+          cy: mix(from.cy, target.cy),
+        };
+        const vp = this.viewport;
+        const z = this.view.zoom;
+        this.root
+          .setScale(z)
+          .setPosition(vp.x + vp.w / 2 - this.view.cx * z, vp.y + vp.h / 2 - this.view.cy * z);
+      },
+      onComplete: () => {
+        this.zoomTween = null;
+        this.setView(target);
+      },
+    });
+  }
+
+  /** The zoom button: out to the continent, or back in to the player's own region. */
+  toggleZoom(): void {
+    if (!hasRegions(this.host.state)) return;
+    if (this.continent) this.zoomTo(this.viewOfRegion(homeRegion(this.host.state)));
+    else {
+      const step = this.pixel ? this.zoomStep : 0;
+      if (this.selected !== null) this.select(null);
+      this.zoomTo(continentView(this.bounds, this.viewport, step));
+    }
+  }
+
+  /** Once per colony: say that the board has grown, the first time the table is looked at in Act II. */
+  private offerNotice(): void {
+    if (this.mode.kind !== 'hex' || this.selected !== null) return;
+    const state = this.host.state;
+    if (!hasRegions(state) || getBoardNoticeSeen(state.seed)) return;
+    this.panel.resetScroll();
+    this.mode = { kind: 'grown' };
+    this.sheetSig = '';
+    this.refreshSheet();
+  }
+
+  private grownSheet(): SheetModel {
+    const state = this.host.state;
+    const rows: SheetModel['rows'] = [
+      { kind: 'title', text: t('ui.eden.grown.title') },
+      { kind: 'text', text: t('ui.eden.grown.text') },
+      ...regionLabels(state)
+        .filter((l) => l.id !== homeRegion(state))
+        .map((l): SheetModel['rows'][number] => ({
+          kind: 'head',
+          text: l.name,
+          art: { key: regionCrest(l.id) },
+        })),
+    ];
+    return {
+      rows,
+      actions: [
+        {
+          id: 'grown_see',
+          labelKey: 'ui.eden.grown.see',
+          enabled: true,
+          primary: true,
+          command: { kind: 'ui', id: 'grown_see' },
+        },
+      ],
+    };
   }
 
   private placeRings(): void {
@@ -735,6 +941,8 @@ export class EdenView {
   }
 
   select(key: string | null): void {
+    // the grown-board notice is read once it is put away
+    if (this.mode.kind === 'grown') setBoardNoticeSeen(this.host.state.seed);
     if (key !== null && !this.known.has(key)) key = null;
     if (key !== this.selected || this.mode.kind !== 'hex') this.panel.resetScroll();
     this.mode = { kind: 'hex' };
@@ -778,6 +986,7 @@ export class EdenView {
       this.mode = { kind: 'hex' };
     }
     if (m.kind === 'bay') return shuttleBayModel(state, minute);
+    if (m.kind === 'grown') return this.grownSheet();
     return this.selected ? hexSheetModel(state, this.selected, minute, this.host.nowMs()) : null;
   }
 
@@ -1004,6 +1213,11 @@ export class EdenView {
   /** The briefing's own buttons: the squad picker, the doctrine and the mode, and the way back to the hex. */
   private runUi(id: string, arg?: string): void {
     const m = this.mode;
+    if (id === 'grown_see') {
+      this.select(null);
+      this.toggleZoom();
+      return;
+    }
     // the ground war's steps on a mission in the field: its decision card, and Extraction's confirm
     if (id === 'mission_event' && arg) {
       this.host.openEvent(arg);
@@ -1375,7 +1589,7 @@ export class EdenView {
       this.select(this.mode.hex);
       return true;
     }
-    if (this.mode.kind === 'bay') {
+    if (this.mode.kind === 'bay' || this.mode.kind === 'grown') {
       this.select(this.selected);
       return true;
     }
@@ -1437,6 +1651,7 @@ export class EdenView {
 
   /** Zoom by a factor around a screen point (clamped). */
   zoomBy(factor: number, sx: number, sy: number): void {
+    this.stopZoom();
     const zoom =
       this.pixel && factor !== 1
         ? stepZoom(this.view.zoom, this.zoomStep, factor > 1 ? 1 : -1, this.limits)
@@ -1445,13 +1660,20 @@ export class EdenView {
   }
 
   /** Pan by a screen delta. */
+  private stopZoom(): void {
+    this.zoomTween?.stop();
+    this.zoomTween = null;
+  }
+
   pan(dx: number, dy: number): void {
+    this.stopZoom();
     this.setView(panBy(this.view, dx, dy));
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
     if (!this.shownFlag) return;
     if (this.pinch) {
+      this.stopZoom();
       const f = this.fingers();
       const start = this.pinch;
       let zoom = Math.min(
@@ -1531,6 +1753,20 @@ export class EdenView {
       return;
     }
     if (hit && this.openMission(hit.missionId)) return;
+    // on the continent the hexes are too small to tap one: a tap on a region (or its name) goes to it
+    if (this.continent) {
+      const under = this.pick(sx, sy);
+      const region =
+        this.regions.at(sx, sy) ??
+        (under
+          ? this.host.state.eden.hexes.find((h) => h.q === under.q && h.r === under.r)?.region
+          : undefined);
+      if (region) {
+        if (this.selected !== null) this.select(null);
+        this.zoomTo(this.viewOfRegion(region));
+        return;
+      }
+    }
     if (this.shuttleHit(sx, sy)) {
       this.openBay();
       return;
@@ -1736,6 +1972,15 @@ export class EdenView {
       this.markers.find((k) => k.missionId === missionId && k.kind === 'beacon') ??
       this.markers.find((k) => k.missionId === missionId && k.kind === 'squad');
     return m ? tableToScreen(this.view, this.viewport, m.x, m.y - 26) : null;
+  }
+
+  /** The region names on the table, the zoom button's centre and whether the continent is in view (dev hook). */
+  regionDebug() {
+    return {
+      continent: this.continent,
+      labels: this.regions.snapshot(),
+      zoomButton: this.zoomButton.visible ? { x: this.zoomButton.x, y: this.zoomButton.y } : null,
+    };
   }
 
   /** Screen centre of a shuttle-strip button: a run order or the Bay (dev hook and tests). */

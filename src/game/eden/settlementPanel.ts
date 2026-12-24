@@ -27,6 +27,7 @@ import { fullName, resourceName } from '../colony/colonyText';
 import type { Row } from '../colony/colonyText';
 import { formatDuration, settlementName } from '../colony/reportText';
 import { contestedRows, garrisonRows, stationedRows, strikeRows } from '../aegis/garrisonText';
+import { foundingRows, linkSection } from './actTwoSheet';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -120,16 +121,22 @@ function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number):
   });
   if (s.hungry) out.push({ kind: 'warn', text: t('ui.eden.settlement.hungry') });
 
-  out.push({ kind: 'head', text: t('ui.eden.settlement.stock') });
-  for (const id of RESOURCES) {
-    out.push({
-      kind: 'kv',
-      text: resourceName(id),
-      value: t('ui.eden.settlement.stock_value', {
-        amount: Math.floor(s.stockpile[id] + 1e-9),
-        cap: STOCKPILE_CAP,
-      }),
-    });
+  // Act II (M4f): the road link, and the stockpile it shares
+  const link = linkSection(state, s);
+  out.push(...foundingRows(state), ...link.rows);
+  if (link.stockpile) out.push(...link.stockpile);
+  else {
+    out.push({ kind: 'head', text: t('ui.eden.settlement.stock') });
+    for (const id of RESOURCES) {
+      out.push({
+        kind: 'kv',
+        text: resourceName(id),
+        value: t('ui.eden.settlement.stock_value', {
+          amount: Math.floor(s.stockpile[id] + 1e-9),
+          cap: STOCKPILE_CAP,
+        }),
+      });
+    }
   }
   out.push({
     kind: 'dim',

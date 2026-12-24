@@ -93,6 +93,11 @@ export interface StripModel {
   grounded: boolean;
   /** "Interception chance 20%. Alert 10%, passengers +5." */
   odds: string;
+  /**
+   * With two shuttles (M4f) the strip says one short line each, in place of the status and odds; the breakdown is on
+   * the Shuttle Bay sheet. Null with one.
+   */
+  brief: string | null;
   /** The chosen order cannot be paid: the run flies Standard. */
   orderShort: string | null;
   orders: OrderOption[];
@@ -105,6 +110,7 @@ export const stripNeedsLayout = (a: StripModel, b: StripModel): boolean =>
   a.last !== b.last ||
   a.status !== b.status ||
   a.odds !== b.odds ||
+  a.brief !== b.brief ||
   a.orderShort !== b.orderShort ||
   orderSig(a) !== orderSig(b);
 
@@ -188,6 +194,23 @@ function hullStatus(state: ColonyState, hull: Hull, minute: number, lone: boolea
         : null;
   if (held === null || !state.eden.shuttle.second) return held;
   return t('ui.eden.shuttle.numbered', { no: hull.no, status: held });
+}
+
+/** One line a shuttle for the narrow strip: the chance of its next run, or what keeps it on the ground. */
+export function briefLines(state: ColonyState, carries: boolean, minute: number): string[] {
+  return hullsOf(state).map((h) => {
+    if (h.destroyed) return t('ui.eden.shuttle.brief_lost', { no: h.no });
+    const { chance } = interceptionOdds(state, h.nextRun, carries, undefined, h.no);
+    if (h.readyAt > minute) {
+      const span = spanText(h.readyAt - minute);
+      return t('ui.eden.shuttle.brief_repair', { no: h.no, chance, span });
+    }
+    if (h.flyAt !== null && h.flyAt > minute) {
+      const span = spanText(h.flyAt - minute);
+      return t('ui.eden.shuttle.brief_late', { no: h.no, chance, span });
+    }
+    return t('ui.eden.shuttle.brief', { no: h.no, chance });
+  });
 }
 
 /** The three run orders for the run that will fly next, each with the chance it would give. */
@@ -278,6 +301,7 @@ export function stripModel(state: ColonyState, nowMs: number, last: ShuttleRun |
     status,
     grounded: lost > 0,
     odds: oddsLines(state, carries).join('\n'),
+    brief: hulls.length > 1 ? briefLines(state, carries, minute).join('\n') : null,
     orderShort: short
       ? t('ui.eden.shuttle.order_short', { order: t(`ui.eden.order.${shuttle.order}`) })
       : shuttle.order !== 'standard' && !isOnline(state.aegis, shuttle.nextRun)

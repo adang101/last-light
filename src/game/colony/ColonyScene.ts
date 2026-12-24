@@ -133,6 +133,14 @@ import type { ColonyClock } from './clock';
 import { planActors } from './colonyActors';
 import { IncidentFx } from './IncidentFx';
 import { crewCandidates, sendCrewBlock } from './incidentModel';
+import { linkChanges } from '../../shared/eden/roads';
+import { settlementName } from './reportText';
+import { hullBayAt, hullBayRect } from './hullBays';
+import type { HullBayId } from './hullBays';
+import { cryoSheetModel } from './cryoSheet';
+import { shuttleBayModel } from '../eden/shuttleBay';
+import { actTwoOn } from '../eden/actTwoSheet';
+import type { SheetModel } from '../eden/sheetModel';
 import { roomSheetRows } from './roomSheet';
 import type { ActorPlan } from './colonyActors';
 import { COMMUTE_WALK_SPEED, LiftCar, commuteMode, planCommute } from './commute';
@@ -243,7 +251,12 @@ const RESOURCE_COLOR: Record<string, number> = {
 const SIGN_W = 140;
 const SIGN_H = 22;
 
-type Selection = { kind: 'room' | 'colonist'; id: string } | null;
+type Selection =
+  | { kind: 'room'; id: string }
+  | { kind: 'colonist'; id: string }
+  /** A bay on the outer hull (M4f): the Cryo Bay or the Shuttle Bay. */
+  | { kind: 'bay'; id: HullBayId }
+  | null;
 
 interface RoomView {
   img: Phaser.GameObjects.Image;
@@ -528,6 +541,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.pinchStartDist = 1;
     this.wheelAcc = 0;
     this.selection = null;
+    this.linkBoard = null;
     this.mode = { kind: 'browse' };
     this.spotCache = null;
     this.spotNotes = [];
@@ -1717,6 +1731,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         g.lineStyle(4, COLORS.holo, 1).strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
       }
     }
+    if (sel?.kind === 'bay') {
+      const r = hullBayRect(sel.id);
+      g.lineStyle(4, COLORS.holo, 1).strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+    }
     this.drawModeGlow(g); // M2d build half
   }
 
@@ -2026,8 +2044,28 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.cameras.main.setBackgroundColor(COLORS.background);
   }
 
+  /** The road links as last seen (M4f): a change is said on the event line. */
+  private linkBoard: ColonyState['eden'] | null = null;
+
+  private noteLinks(): void {
+    const eden = this.state.eden;
+    const before = this.linkBoard;
+    this.linkBoard = eden;
+    if (!before || before === eden || !actTwoOn(this.state)) return;
+    const change = linkChanges(before, eden).at(-1);
+    if (!change) return;
+    this.eventLine.show(
+      t(change.formed ? 'colony.report.linked' : 'colony.report.unlinked', {
+        a: settlementName(change.a, eden.settlements),
+        b: settlementName(change.b, eden.settlements),
+      }),
+      this.time.now,
+    );
+  }
+
   private refreshHud(): void {
     if (!this.topBar) return;
+    this.noteLinks();
     this.topBar.update(topBarModel(this.state));
     const stripChanged = this.refreshMissionStrip();
     this.syncLabFx();
@@ -2105,7 +2143,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const rows =
       sel.kind === 'room'
         ? roomSheetRows(this.state, sel.id, this.state.minute)
-        : colonistRows(this.state, sel.id);
+        : sel.kind === 'colonist'
+          ? colonistRows(this.state, sel.id)
+          : (this.baySheet(sel.id)?.rows ?? null);
     if (!rows) {
       this.selection = null;
       this.panel.hide();
@@ -2119,7 +2159,32 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       screenH: h,
       top: this.topBar.height,
       bottom: TAB_H,
+      // a bay's button stands above its long sheet, as on the war table
+      ...(sel.kind === 'bay' ? { actionsFirst: true } : {}),
     });
+  }
+
+  /** The sheet of a bay on the hull (M4f); null in Act I. */
+  private baySheet(id: HullBayId): SheetModel | null {
+    const minute = Math.max(this.state.minute, this.clock.nowMinute());
+    if (!actTwoOn(this.state)) return null;
+    return id === 'cryo' ? cryoSheetModel(this.state, minute) : shuttleBayModel(this.state, minute);
+  }
+
+  private bayActions(id: HullBayId): PanelAction[] {
+    return (this.baySheet(id)?.actions ?? []).map((a) => ({
+      id: a.id,
+      labelKey: a.labelKey,
+      vars: a.vars,
+      enabled: a.enabled,
+      reasonKey: a.reasonKey,
+      reasonVars: a.reasonVars,
+      primary: a.primary,
+      danger: a.danger,
+      onClick: () => {
+        if (a.command.kind === 'dispatch') void this.dispatch(a.command.action);
+      },
+    }));
   }
 
   /** Top bar, tab bar and event line geometry; then the viewport that is left for the world. */
@@ -3212,6 +3277,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.select({ kind: 'room', id: tapped });
       return;
     }
+    if (!hit) {
+      const w = screenToWorld(this.view, this.viewport, sx, sy);
+      const bay = this.inViewport(sx, sy) ? hullBayAt(this.state, w.x, w.y, this.view.zoom) : null;
+      if (bay) {
+        this.select({ kind: 'bay', id: bay });
+        return;
+      }
+    }
     this.select(hit);
   }
 
@@ -3243,6 +3316,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (sel.kind === 'room') {
       const room = this.state.rooms.find((r) => r.id === sel.id) as Room;
       const r = roomRect(room);
+      wx = r.x + r.w / 2;
+      wy = r.y + r.h / 2;
+    } else if (sel.kind === 'bay') {
+      const r = hullBayRect(sel.id);
       wx = r.x + r.w / 2;
       wy = r.y + r.h / 2;
     } else {
@@ -3280,6 +3357,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   panelActions(): PanelAction[] {
     const sel = this.selection;
     if (!sel) return [];
+    if (sel.kind === 'bay') return this.bayActions(sel.id);
     return sel.kind === 'room'
       ? roomPanelActions(this, sel.id)
       : colonistPanelActions(this, sel.id);
@@ -3693,6 +3771,21 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           x: scene.viewport.x + (r.x + r.w / 2 - v.scrollX) * v.zoom,
           y: scene.viewport.y + (r.y + r.h * 0.4 - v.scrollY) * v.zoom,
         };
+      },
+      /** Screen (CSS px) centre of a bay on the hull (M4f). */
+      bayPoint(id: HullBayId) {
+        const r = hullBayRect(id);
+        const v = scene.view;
+        return {
+          x: scene.viewport.x + (r.x + r.w / 2 - v.scrollX) * v.zoom,
+          y: scene.viewport.y + (r.y + r.h / 2 - v.scrollY) * v.zoom,
+        };
+      },
+      /** The open colony sheet's buttons, with their screen centres. */
+      panelButtons() {
+        return scene
+          .panelActions()
+          .map((a, i) => ({ id: a.id, enabled: a.enabled, point: scene.panel.actionPoint(i) }));
       },
       /** Trips in progress: who, which stage, where. */
       commuting() {
