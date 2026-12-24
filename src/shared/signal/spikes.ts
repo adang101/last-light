@@ -59,11 +59,13 @@ export function addSpike(
   now: number,
   events: ColonyEvent[],
   region?: RegionId,
+  /** `flat`: a story choice costs exactly what its card says, sweep or no sweep. */
+  opts: { flat?: boolean } = {},
 ): number {
   if (!signalOn(s) || amount <= 0) return 0;
   const g = ensureSignal(s, now);
   if (!g) return 0;
-  const doubled = sweeping(s, now);
+  const doubled = opts.flat !== true && sweeping(s, now);
   const asked = amount * (doubled ? SWEEP_SPIKE_FACTOR : 1);
   const before = g.detection;
   g.detection = Math.min(detectionCap(s), before + asked);

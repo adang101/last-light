@@ -135,6 +135,8 @@ export interface SiteDef {
   nameKey: string;
   briefKey: string;
   winKey: string;
+  /** What beats it, named for the briefing (a boss with a trick to it). */
+  counterKeys?: readonly string[];
 }
 
 const site = (

@@ -2,7 +2,7 @@
 import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
 import { priorityPull } from '../signal/priorities';
 import { isWrecked } from '../vault/rooms';
-import { workerContribution } from './colonists';
+import { onConvoy, workerContribution } from './colonists';
 import { moraleFactor } from './core';
 import type { Colonist, ColonyState, Room, RoomDef } from './types';
 
@@ -49,6 +49,7 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
       (only === undefined || only.has(c.id)) &&
       !c.locked &&
       !c.building &&
+      !onConvoy(c) &&
       (c.injuredUntil ?? 0) <= s.minute &&
       c.settlementId === null &&
       !c.soldier?.active &&

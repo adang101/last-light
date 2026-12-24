@@ -25,11 +25,21 @@ import {
 } from '../../data/campaign/actTwo';
 import { getChapter } from '../../data/campaign/chapters';
 import { EVENTS, getEvent } from '../../data/campaign/events';
+import type { EventNeed } from '../../data/campaign/events';
 import { attackPods, attackUnits, beginWarning } from '../aegis/counterattack';
 import { isOnline } from '../aegis/online';
+import { isAboard } from '../colony/colonists';
 import { storageCap } from '../colony/core';
 import type { Attack, CampaignPhase, ColonyEvent, ColonyState } from '../colony/types';
-import { edenIndex, isCentre, ownerOf, settlementKey, settlementPops } from '../eden/rules';
+import {
+  edenIndex,
+  heldKeys,
+  isCentre,
+  ownerOf,
+  settlementKey,
+  settlementPops,
+} from '../eden/rules';
+import { isCinder } from '../ground/rules';
 import { isSuccess } from '../missions/autoresolve';
 import { Rng, seedFromString } from '../rng';
 import { performVault } from '../vault/actions';
@@ -40,10 +50,17 @@ import { freeBeds, rescuePod, wakeBatch } from './people';
 import { failHold } from './hold';
 import { recoverStoryKindling } from '../kindlings/recover';
 import { addFlag, hasFlag } from './state';
-import { completeActTwo, courierFound, firstDrop, stepBoarding, stepWreck } from './actTwo';
+import {
+  completeActTwo,
+  courierFound,
+  firstDrop,
+  moveSurveyOffHeld,
+  stepBoarding,
+  stepWreck,
+} from './actTwo';
 import { chapterId, revealSites, startChapter, story } from './chapterStart';
 import { newConvoy, stepConvoy } from './convoy';
-import { parseHexKey } from '../eden/hex';
+import { hexKey, parseHexKey } from '../eden/hex';
 
 // ---- chapters --------------------------------------------------------------------------------------------------
 
@@ -284,6 +301,44 @@ export function resolveEvent(
   story(events, now, 'event_answered', def.id, choice);
 }
 
+/** K-07's courier case, once its box is out. Returns true when it was put to the player. */
+function startCourier(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
+  const c = s.campaign;
+  const ev = c.events;
+  if (c.act < 2 || ev.pending || ev.seen.includes(COURIER_EVENT.id) || !courierFound(s)) {
+    return false;
+  }
+  ev.pending = { id: COURIER_EVENT.id, since: now };
+  story(events, now, 'event_started', COURIER_EVENT.id);
+  return true;
+}
+
+/** After the act: no new events, but one left open still lapses, and K-07 can still be reached. */
+function stepLateEvents(s: ColonyState, now: number, events: ColonyEvent[]): void {
+  if (s.campaign.events.pending) stepEvents(s, now, events);
+  else startCourier(s, now, events);
+}
+
+/** Does the colony have what the event is about? */
+function eventNeedMet(s: ColonyState, need: EventNeed): boolean {
+  switch (need) {
+    case 'dampener': {
+      const held = heldKeys(s.eden);
+      return s.eden.hexes.some((h) => h.feature === 'dampener' && held.has(hexKey(h.q, h.r)));
+    }
+    case 'cinder':
+      return s.colonists.some((x) => x.soldier?.active === true && isCinder(x));
+    case 'hale':
+      return s.colonists.some(
+        (x) => x.named === 'hale' && x.soldier?.active === true && isAboard(s, x),
+      );
+    case 'basin_farm':
+      return s.eden.hexes.some((h) => h.region === 'silverrun_basin' && h.improvement === 'farm');
+    case 'settlers':
+      return s.colonists.some((x) => x.settlementId !== null);
+  }
+}
+
 function stepEvents(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
   const ev = c.events;
@@ -297,18 +352,15 @@ function stepEvents(s: ColonyState, now: number, events: ColonyEvent[]): void {
   if (now < ev.nextAt) return;
   const pool = c.act >= 2 ? ACT_TWO_EVENTS : EVENTS;
   // The courier case comes first, as soon as K-07 has been reached: it is the story's.
-  if (c.act >= 2 && !ev.seen.includes(COURIER_EVENT.id) && courierFound(s)) {
-    ev.pending = { id: COURIER_EVENT.id, since: now };
-    story(events, now, 'event_started', COURIER_EVENT.id);
-    return;
-  }
+  if (startCourier(s, now, events)) return;
   const eligible = pool.filter(
     (e) =>
       !ev.seen.includes(e.id) &&
       e.minChapter <= Math.max(1, c.chapter) &&
       (e.requires === undefined || hasFlag(c, e.requires)) &&
       (e.needsRoom === undefined ||
-        s.rooms.some((r) => r.type === e.needsRoom && !r.construction && !isWrecked(r))),
+        s.rooms.some((r) => r.type === e.needsRoom && !r.construction && !isWrecked(r))) &&
+      (e.needs ?? []).every((need) => eventNeedMet(s, need)),
   );
   const gap = new Rng(seedFromString(`${s.seed}:eventgap:${ev.seen.length}:${now}`));
   ev.nextAt = now + gap.int(EVENT_GAP_MINUTES[0], EVENT_GAP_MINUTES[1]);
@@ -334,6 +386,7 @@ function stepChapter(s: ColonyState, now: number, events: ColonyEvent[]): void {
   story(events, now, 'chapter_done', chapterId(c.act, c.chapter));
   if (c.act >= 2) {
     if (c.chapter < ACT_TWO_LAST_CHAPTER) {
+      if (c.chapter + 1 === ACT_TWO_LAST_CHAPTER) moveSurveyOffHeld(s);
       startChapter(s, c.chapter + 1, now, events);
       return;
     }
@@ -378,12 +431,20 @@ export function stepCampaign(s: ColonyState, now: number, events: ColonyEvent[])
     stepPrologue(s, now, events);
     return false;
   }
-  if (c.phase === 'complete') return stepWake(s, now, events);
+  if (c.phase === 'complete') {
+    if (c.act >= 2) stepLateEvents(s, now, events);
+    return stepWake(s, now, events);
+  }
   if (Object.keys(c.attacks).length > 0) stepStoryAttacks(s, now, events);
   if (s.missions.length > 0 && stepStoryMissions(s, now, events)) moved = true;
   if (c.act === 1 && c.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
   if (c.act >= 2 && c.phase === 'chapter') {
-    revealSites(s, c.chapter); // (a save brought into Act II has them still in the fog)
+    // Once a chapter: a save brought into Act II has its sites still in the fog.
+    const shown = `act2_sites_${c.chapter}`;
+    if (!hasFlag(c, shown)) {
+      revealSites(s, c.chapter);
+      addFlag(c, shown);
+    }
     stepWreck(s, now, events);
     stepBoarding(s, now, events);
   }

@@ -3,6 +3,7 @@
  * simulated state. Inputs are never mutated. On failure `ok` is false, `error` names the reason, and `state`
  * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
  */
+import { onConvoy } from './colonists';
 import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
 import {
   BUILD_MINUTES_BY_CELLS,
@@ -107,6 +108,7 @@ function workersIn(s: ColonyState, roomId: string): Colonist[] {
 
 /** Colonists on Eden, waiting in the Shuttle Bay, at the shuttle's stick, or on the soldier roster take no ship jobs. */
 function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
+  if (onConvoy(c)) return 'colony.error.on_the_road';
   if (c.settlementId !== null) return 'colony.error.eden_away';
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
   if (s.eden.shuttle.pilot === c.id) return 'colony.error.kindling_at_stick'; // one post at a time (M4j)

@@ -24,6 +24,7 @@ import type {
 } from '../colony/types';
 import { growBoard } from '../eden/regions';
 import { hexDistance, hexKey, parseHexKey } from '../eden/hex';
+import { heldKeys } from '../eden/rules';
 import { freeTakenAt } from '../kindlings/recover';
 import { Rng, seedFromString } from '../rng';
 import { addSpike } from '../signal/spikes';
@@ -61,11 +62,17 @@ export function pickActTwoSites(
   const out: Record<string, string> = {};
   const key = (h: EdenHex): string => hexKey(h.q, h.r);
   const inRegion = (region: RegionId): EdenHex[] => s.eden.hexes.filter((h) => h.region === region);
+  const held = heldKeys(s.eden);
   const plain = (region: RegionId, far: boolean): string | undefined => {
-    const open = inRegion(region).filter(
-      (h) => !used.has(key(h)) && h.feature === undefined && h.terrain !== 'ash' && !h.river,
-    );
-    const pool = open.length > 0 ? open : inRegion(region).filter((h) => !used.has(key(h)));
+    const free = inRegion(region).filter((h) => !used.has(key(h)) && !held.has(key(h)));
+    const open = free.filter((h) => h.feature === undefined && h.terrain !== 'ash' && !h.river);
+    // Held land only where the region has nothing else.
+    const pool =
+      open.length > 0
+        ? open
+        : free.length > 0
+          ? free
+          : inRegion(region).filter((h) => !used.has(key(h)));
     const sorted = [...pool].sort(
       (a, b) =>
         (far ? -1 : 1) * (hexDistance(a, landing) - hexDistance(b, landing)) ||
@@ -130,6 +137,17 @@ export function startActTwo(s: ColonyState, now: number, events: ColonyEvent[] =
   return true;
 }
 
+/** Land taken since the act began may have swallowed the survey team's hex: they are pinned somewhere else. */
+export function moveSurveyOffHeld(s: ColonyState): void {
+  const c = s.campaign;
+  const at = c.sites.survey_team;
+  if (at === undefined || !heldKeys(s.eden).has(at)) return;
+  const others = { ...c.sites };
+  delete others.survey_team;
+  const next = pickActTwoSites(s).survey_team;
+  if (next !== undefined && !Object.values(others).includes(next)) c.sites.survey_team = next;
+}
+
 // ---- the probe wreck ---------------------------------------------------------------------------------------------------
 
 /** Chapter 6: a squad has been to the wreck, or a Skiff got there first. */
@@ -137,7 +155,9 @@ export function stepWreck(s: ColonyState, now: number, events: ColonyEvent[]): v
   const c = s.campaign;
   if (c.chapter !== 6 || hasFlag(c, 'wreck_reached')) return;
   const hex = c.sites.probe_wreck;
-  if (c.won.includes('probe_wreck') || (hex !== undefined && s.intel[hex] !== undefined)) {
+  // Once the Skiff is there, looking is not enough: the site has to be taken.
+  const seen = !hasFlag(c, 'wreck_skiff') && hex !== undefined && s.intel[hex] !== undefined;
+  if (c.won.includes('probe_wreck') || seen) {
     addFlag(c, 'wreck_reached');
     story(events, now, 'wreck_reached');
   } else if (!hasFlag(c, 'wreck_skiff') && now - c.chapterStartedAt >= WRECK_RACE_MINUTES) {
@@ -176,7 +196,7 @@ export function chooseWreck(
       s.resources.salvage,
       Math.min(SALVAGE_CAP, s.resources.salvage + WRECK_SALVAGE),
     );
-    addSpike(s, 'probe_wreck', WRECK_DETECTION, now, events, 'glass_flats');
+    addSpike(s, 'probe_wreck', WRECK_DETECTION, now, events, 'glass_flats', { flat: true });
   } else {
     if (s.signal) s.signal.detection = Math.max(0, s.signal.detection - WRECK_DETECTION);
     const at = s.eden.hexes.find((h) => hexKey(h.q, h.r) === c.sites.probe_wreck);

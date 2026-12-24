@@ -190,6 +190,8 @@ export interface LandfallOptions {
   onSession?: (s: ColonyState, minute: number) => void;
   /** Called with each strike in its warning, just before the Auto answer. */
   onWarning?: (s: ColonyState, a: ColonyState['aegis']['attacks'][number], minute: number) => void;
+  /** Build no more Mines: a player keeping quiet with its stores already full (Act II). */
+  noMoreMines?: (s: ColonyState) => boolean;
 }
 
 /** Soldiers the player keeps at the Landfall Base (M3d: the tips teach garrisoning before the first strike). */
@@ -284,7 +286,9 @@ export function landfallEdenSession(
   const canCrew = landed >= 2 * (crewables + 1);
   const farms = countOf(s, 'farm');
   const mines = countOf(s, 'mine');
-  const all = options(s, minute).sort(byNear(s));
+  const all = options(s, minute)
+    .filter((o) => o.id !== 'mine' || mines === 0 || on.noMoreMines?.(s) !== true)
+    .sort(byNear(s));
   const pick = (id: ImprovementId, edgeFirst = true) => {
     const of = all.filter((o) => o.id === id);
     return (edgeFirst ? of.find((o) => o.edge) : undefined) ?? of[0];
