@@ -5,6 +5,7 @@ import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
 import { newAegis } from '../aegis/schedule';
 import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
+import { ACT_TWO_FIRST_CHAPTER } from '../campaign/actTwo';
 import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
@@ -205,20 +206,26 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   },
   8: (save) => {
     // v8 -> v9 (M4d): the Signal. A colony in Act I gets nothing (everything is hidden and inert there). A colony already in
-    // Act II or later gets its Signal now with the grace day served and Detection at 0, and the Dampener Core unlocked.
+    // Act II or later gets its Signal now, with Detection at 0, and the Dampener Core unlocked. The act is the Aegis's (the one
+    // `signalOn` reads, so the Signal and the Core's unlock agree). The grace day runs from the minute Act II began when the
+    // save still knows it (the story waits at Act II's first chapter, whose start it is), else it counts as served.
     const campaign = (save.campaign ?? {}) as Record<string, unknown>;
     const aegis = (save.aegis ?? {}) as Record<string, unknown>;
-    const act = Math.max(
-      typeof campaign.act === 'number' ? campaign.act : 1,
-      typeof aegis.act === 'number' ? aegis.act : 1,
-    );
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
     if (act < SIGNAL_FROM_ACT) return { ...save };
     const minute = typeof save.minute === 'number' ? save.minute : 0;
+    const began = campaign.chapterStartedAt;
+    const known =
+      campaign.act === SIGNAL_FROM_ACT &&
+      campaign.chapter === ACT_TWO_FIRST_CHAPTER &&
+      typeof began === 'number' &&
+      began <= minute;
+    const since = known ? began : minute - GRACE_MINUTES;
     const vault = (save.vault ?? {}) as Record<string, unknown>;
     const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
     return {
       ...save,
-      signal: newSignal(minute - GRACE_MINUTES),
+      signal: newSignal(since),
       vault: {
         ...vault,
         unlocks: have.includes('dampener_core') ? have : [...have, 'dampener_core'],

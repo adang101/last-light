@@ -17,6 +17,7 @@ import { sweepSlot } from '../../src/shared/signal/sweeps';
 import { activateVigil } from '../../src/shared/vault';
 import { priorityPull } from '../../src/shared/signal/priorities';
 import { signatureOf } from '../../src/shared/signal/signature';
+import { signalOn } from '../../src/shared/signal/state';
 import { signalMeter } from '../../src/shared/signal/view';
 import { colonist } from '../colony/helpers';
 import { DAY, act2, crewCore, dampened, loud, must, room } from './helpers';
@@ -261,7 +262,7 @@ describe('save v9', () => {
     expect(s.version).toBe(9);
     expect(s.signal).toEqual({
       detection: 0,
-      since: (raw.minute as number) - GRACE_MINUTES,
+      since: (raw.campaign as { chapterStartedAt: number }).chapterStartedAt, // Act II began this minute: the whole grace day
       sweep: null,
       sweepDay: -1,
       boosts: {},
@@ -292,11 +293,38 @@ describe('save v9', () => {
     expect(signalEvents(later.events)).toEqual([]);
   }, 60_000);
 
-  it('a later v8 Act II save has its Signal begun a day before its own minute', () => {
+  it('a later v8 Act II save has its Signal begun when Act II began, so the grace day is over', () => {
     const raw = load('v8-act2-later');
     const s = migrateColony(raw);
-    expect(s.signal!.since).toBe((raw.minute as number) - GRACE_MINUTES);
+    expect(s.signal!.since).toBe((raw.campaign as { chapterStartedAt: number }).chapterStartedAt);
+    expect(s.signal!.since).toBeLessThan((raw.minute as number) - GRACE_MINUTES);
     expect(s.signal!.detection).toBe(0);
+  });
+
+  it('grants the rest of the grace day when Act II began only a while ago', () => {
+    const raw = load('v8-act2') as { minute: number; campaign: { chapterStartedAt: number } };
+    raw.minute += 600; // ten hours in
+    const s = migrateColony(raw);
+    expect(s.signal!.since).toBe(raw.campaign.chapterStartedAt);
+    expect(s.signal!.since + GRACE_MINUTES - s.minute).toBe(GRACE_MINUTES - 600);
+  });
+
+  it('counts the grace day as served when the save no longer knows when Act II began', () => {
+    const raw = load('v8-act2') as { minute: number; campaign: { chapter: number } };
+    raw.campaign.chapter = 6; // the story has moved on
+    expect(migrateColony(raw).signal!.since).toBe(raw.minute - GRACE_MINUTES);
+  });
+
+  it("reads the Aegis's act, as the Signal does: a save that is Act II only in the campaign gets neither Signal nor Core", () => {
+    const raw = load('v8-act2') as { aegis: { act?: number } };
+    raw.aegis.act = 1;
+    const s = migrateColony(raw);
+    expect(s.signal).toBeUndefined();
+    expect(s.vault.unlocks).not.toContain('dampener_core');
+    expect(signalOn(s)).toBe(false);
+    const on = migrateColony(load('v8-act2'));
+    expect(signalOn(on)).toBe(true);
+    expect(on.vault.unlocks).toContain('dampener_core');
   });
 });
 
