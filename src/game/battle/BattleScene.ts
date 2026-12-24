@@ -566,6 +566,12 @@ export class BattleScene extends Phaser.Scene {
 
   /** The HUD's line naming the landmark: how far, which way, and what is left of its legs. */
   private landmarkLine(): string | null {
+    // M4k: what a call's twist asks for, on the line under the header (the header is one line and cuts off).
+    const call = this.mission?.context.spec.call;
+    if (call) {
+      const notes = callNotes(this.state, call, this.guestName());
+      return notes.length > 0 ? notes.join('\n') : null;
+    }
     const b = ploughBearing(this.state);
     if (!b) return null;
     return t(b.shielded ? 'battle.plough.line_shielded' : 'battle.plough.line_exposed', {
@@ -1830,19 +1836,6 @@ export class BattleScene extends Phaser.Scene {
 
   /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
   private objectiveLine(): string | null {
-    const call = this.mission?.context.spec.call;
-    const own = this.baseObjectiveLine();
-    if (!call) return own;
-    const notes = callNotes(this.state, call, this.guestName());
-    if (notes.length === 0) return own;
-    const left = knownEnemyCount(this.state);
-    const base =
-      own ??
-      t(left === null ? 'battle.objective_unknown' : 'battle.objective', { count: left ?? 0 });
-    return [base, ...notes].join('  |  ');
-  }
-
-  private baseObjectiveLine(): string | null {
     if (knownLandmarks(this.state).length > 0) return t('battle.plough.objective');
     const line = this.missionLine();
     const bonus = this.mission?.context.spec.bonusTurns;

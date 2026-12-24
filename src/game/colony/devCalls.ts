@@ -14,8 +14,6 @@ import { cloneState } from '../../shared/colony/state';
 import type { Call, ColonyState } from '../../shared/colony';
 import { launchAction, openingCallDraft } from '../squads/briefingModel';
 
-/** How long before now the colony begins when a squad must have landed already. */
-export const DEV_FIGHT_LEAD = 8 * 60;
 /** How many rolls are tried for the twist asked for. */
 const TRIES = 400;
 
@@ -80,8 +78,8 @@ export function withCalls(state: ColonyState, wanted: readonly Pairing[]): Colon
   return s;
 }
 
-/** Send the best squad by hand to the first open call and carry the colony to `now`. */
-export function withLanding(state: ColonyState, now: number): ColonyState {
+/** Send the best squad by hand to the first open call and carry the colony to its landing. */
+export function withLanding(state: ColonyState): ColonyState {
   const c = state.calls?.open[0];
   if (!c) return state;
   const draft = openingCallDraft(state, c.id, state.minute);
@@ -91,5 +89,7 @@ export function withLanding(state: ColonyState, now: number): ColonyState {
     launchAction(getArchetype(c.archetype).kind, c.hex, { ...draft, mode: 'manual' }),
     state.minute,
   );
-  return sent.ok ? simulate(sent.state, now).state : state;
+  if (!sent.ok) return state;
+  const at = sent.state.missions[sent.state.missions.length - 1]!.arriveAt;
+  return simulate(sent.state, at).state;
 }

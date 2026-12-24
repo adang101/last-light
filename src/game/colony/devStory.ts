@@ -50,9 +50,11 @@ export function devColonyStart(search: string, dev: boolean): DevStarter | undef
     const calls = q.get('calls');
     const fight = q.get('fight');
     if (calls === null && fight === null) return actTwoStartTo(seed, now);
-    const { parsePairings, withCalls, withLanding, DEV_FIGHT_LEAD } = await import('./devCalls');
-    const s = actTwoStartTo(seed, fight === null ? now : now - DEV_FIGHT_LEAD);
-    const open = withCalls(s, parsePairings(fight ?? calls));
-    return fight === null ? open : withLanding(open, now);
+    const { parsePairings, withCalls, withLanding } = await import('./devCalls');
+    const open = (at: number) => withCalls(actTwoStartTo(seed, at), parsePairings(fight ?? calls));
+    if (fight === null) return open(now);
+    // The colony begins a walk's length ago, so the squad is waiting at the call now.
+    const landed = withLanding(open(now));
+    return withLanding(open(now - Math.max(0, landed.minute - now) - 1));
   };
 }
