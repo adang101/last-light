@@ -62,8 +62,9 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   // M4c: stand-ins until the art slice paints them.
   point_defense: 0x9aa07a,
   chapel: 0xcf9a62,
-  // M4d: stand-ins until the art slice paints the Signal's rooms.
-  dampener_core: 0x78aec8,
+  // M4d: the Signal's rooms (the pixel art is the default look; the legacy bake borrows nearby builders): the Core's
+  // quiet deep blue, the Comms Array's screen cyan.
+  dampener_core: 0x3478cc,
   comms_array: 0x6fb0c4,
 };
 
@@ -2113,7 +2114,8 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   foundry,
   point_defense: armory,
   chapel: quarters,
-  dampener_core: sensorSuite,
+  // M4d: the Core's column is the Reactor's column; the Comms Array is the Sensor Suite's dish and screens.
+  dampener_core: reactor,
   comms_array: sensorSuite,
 };
 

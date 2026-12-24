@@ -32,6 +32,7 @@ export const AF = {
   glyph: { w: 16, h: 16, ax: 8, ay: 8 },
   card: { w: 144, h: 80, ax: 72, ay: 40 },
   icon: { w: 24, h: 24, ax: 12, ay: 12 },
+  sweep: { w: 240, h: 200, ax: 120, ay: 22 },
   backdrop: { w: 800, h: 550, ax: 400, ay: 275 },
 } as const;
 export type ArtFrame = keyof typeof AF;

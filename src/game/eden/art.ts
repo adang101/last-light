@@ -123,6 +123,13 @@ export const GLYPH: Frame = { w: 32, h: 32, anchor: { x: 16, y: 16 } };
 export const CARD: Frame = { w: 288, h: 160, anchor: { x: 144, y: 80 } };
 /** UI icons (run orders, shuttle upgrades, the lock badge, Alert tiers): 48 x 48, centred. Not on the board. */
 export const ICON: Frame = { w: 48, h: 48, anchor: { x: 24, y: 24 } };
+/**
+ * A Pale recon sweep crossing the table's sky (M4d): 480 x 400, the craft at the anchor and its scanning curtain
+ * falling below it to the table. Not hex-anchored: put the anchor where the craft flies and move it across the map
+ * over the sweep's two hours (or in a few seconds as a flourish when one starts); loop SWEEP_FRAMES ~160 ms. On the
+ * marker layer, above every hex.
+ */
+export const SWEEP: Frame = { w: 480, h: 400, anchor: { x: 240, y: 44 } };
 /** The holo table under the map: 1600 x 1100, its centre on the map's centre. Stretch it to cover. */
 export const BACKDROP: Frame = { w: 1600, h: 1100, anchor: { x: 800, y: 550 } };
 
@@ -221,6 +228,30 @@ export type StorySite = (typeof STORY_SITES)[number];
 export const KINDLING_WRECKS = 16;
 /** Wreck marker pulse frames: alternate them (~500 ms) for the beacon's pulse; reduced motion keeps frame 0. */
 export const KINDLING_PULSE_FRAMES = 2;
+/**
+ * The Signal on the war table (M4d, from Act II). A noisy hex's pulse comes in SIGNAL_LEVELS by its net Signature
+ * (`signalLevel`); a dampened hex's quiet wash in QUIET_LEVELS by the dampening covering it (`quietLevel`). Frames:
+ * the pulse rings widen over PULSE_FRAMES (~260 ms each), the Pylon's field closes in over FIELD_FRAMES (~400 ms),
+ * the sweep's scan band runs down over SWEEP_FRAMES, the recon craft's lens blinks over RECON_FRAMES. Under reduced
+ * motion keep frame 0 of each.
+ */
+export const SIGNAL_LEVELS = 4;
+export const PULSE_FRAMES = 3;
+export const QUIET_LEVELS = 3;
+export const FIELD_FRAMES = 2;
+export const SWEEP_FRAMES = 4;
+export const RECON_FRAMES = 2;
+/** The pulse level (1..SIGNAL_LEVELS) for a hex's net Signature, or 0 for a silent hex (draw nothing). */
+export function signalLevel(net: number): number {
+  if (net <= 0) return 0;
+  return net <= 1 ? 1 : net <= 3 ? 2 : net <= 5 ? 3 : 4;
+}
+/** The quiet level (1..QUIET_LEVELS) for the dampening covering a hex, or 0 for none. */
+export function quietLevel(amount: number): number {
+  if (amount <= 0) return 0;
+  return amount <= 2 ? 1 : amount <= 4 ? 2 : 3;
+}
+
 /** Story colour: warm white-gold, never used by the factions or the mission states. */
 export const STORY_INK = 0xffd98a;
 
@@ -398,12 +429,46 @@ export const edenKeys = {
    * with a tick at its centre. Draw it with the zone edges; do not tint.
    */
   kindlingFix: 'eden.kindling.fix',
+  /**
+   * DECAL (M4d). A hex's Signature pulse: thin dashed rings in the Pale's bile, more and brighter by `level`
+   * (`signalLevel` of its net Signature), widening over frame 0..PULSE_FRAMES-1. Draw it where the old `pulse` went
+   * (after the edges, before the model); do not tint.
+   */
+  signalPulse: (level: number, frame: number) => `eden.signal.pulse.${level}.${frame}`,
+  /**
+   * DECAL (M4d). A hex under dampening (a Pylon's or the sensor-dampener node's reach): a muffling dither and blue
+   * hush ticks, denser by `level` (`quietLevel` of the dampening). Draw it with the zone fills; do not tint.
+   */
+  signalQuiet: (level: number) => `eden.signal.quiet.${level}`,
+  /**
+   * DECAL (M4d). The dampened area's edge on edge `dir`: a dotted blue line just inside the hex edge. Draw it on every
+   * edge of a dampened hex that faces a hex outside the area, with the zone edges.
+   */
+  signalEdge: (dir: number) => `eden.signal.edge.${dir}`,
+  /** DECAL (M4d). A Dampener Pylon's own hex: blue ripples closing in on it, frame 0..FIELD_FRAMES-1. */
+  pylonField: (frame: number) => `eden.signal.field.${frame}`,
+  /** SWEEP (M4d). A Pale recon sweep over the table, frame 0..SWEEP_FRAMES-1 (see SWEEP). */
+  sweep: (frame: number) => `eden.sweep.${frame}`,
+  /**
+   * SHUTTLE (M4d). The Pale recon craft alone, high over the table with no ground shadow (a bone ribcage round a
+   * spine, a bile lens under the head), frame 0..RECON_FRAMES-1: for the sweep's warning and the Signal sheet.
+   */
+  recon: (frame: number) => `eden.recon.${frame}`,
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
 
 export type EdenFrameName =
-  'tile' | 'model' | 'decal' | 'shuttle' | 'marker' | 'glyph' | 'card' | 'icon' | 'backdrop';
+  | 'tile'
+  | 'model'
+  | 'decal'
+  | 'shuttle'
+  | 'marker'
+  | 'glyph'
+  | 'card'
+  | 'icon'
+  | 'sweep'
+  | 'backdrop';
 
 export interface EdenTexture {
   key: string;
@@ -419,6 +484,7 @@ export const FRAMES: Readonly<Record<EdenFrameName, Frame>> = {
   glyph: GLYPH,
   card: CARD,
   icon: ICON,
+  sweep: SWEEP,
   backdrop: BACKDROP,
 };
 
@@ -478,6 +544,14 @@ export function edenTextures(): EdenTexture[] {
   for (let n = 1; n <= KINDLING_WRECKS; n++)
     for (let f = 0; f < KINDLING_PULSE_FRAMES; f++) add(edenKeys.kindlingWreck(n, f), 'model');
   add(edenKeys.kindlingFix, 'decal');
+  // The Signal (M4d).
+  for (let l = 1; l <= SIGNAL_LEVELS; l++)
+    for (let f = 0; f < PULSE_FRAMES; f++) add(edenKeys.signalPulse(l, f), 'decal');
+  for (let l = 1; l <= QUIET_LEVELS; l++) add(edenKeys.signalQuiet(l), 'decal');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.signalEdge(d), 'decal');
+  for (let f = 0; f < FIELD_FRAMES; f++) add(edenKeys.pylonField(f), 'decal');
+  for (let f = 0; f < SWEEP_FRAMES; f++) add(edenKeys.sweep(f), 'sweep');
+  for (let f = 0; f < RECON_FRAMES; f++) add(edenKeys.recon(f), 'shuttle');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }

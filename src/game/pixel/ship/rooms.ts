@@ -1784,7 +1784,9 @@ function noiseScope(box: Box, x: number, y: number, w: number, h: number, seed: 
   const mid = y + (h >> 1);
   b.hline(x + 1, x + w - 2, mid, tn(SCREEN, 2));
   for (let i = 1; i < w - 1; i++) {
-    const a = Math.round(Math.sin((i + seed) * 0.55) * (h * 0.3) * (0.6 + 0.4 * hash(i >> 2, seed, 3)));
+    const a = Math.round(
+      Math.sin((i + seed) * 0.55) * (h * 0.3) * (0.6 + 0.4 * hash(i >> 2, seed, 3)),
+    );
     b.set(x + i, mid - a, tn(AMBER, 2));
     b.set(x + i, mid + a, tn(SCREEN, 3));
   }
@@ -1888,7 +1890,8 @@ const dampenerCore: RoomStyle = {
         b.rect(dx, dy, 5, 5, tn(IVORY, 3));
         b.line(dx + 2, dy + 3, dx + (k === 1 ? 4 : 1), dy + 1, tn(ALERT, 1));
       }
-      if (tier >= 2) screen(box, s.x + (i === 0 ? -14 : s.w + 4), s.y + 2, 10, 16, 'graph', GREEN, 3 + i);
+      if (tier >= 2)
+        screen(box, s.x + (i === 0 ? -14 : s.w + 4), s.y + 2, 10, 16, 'graph', GREEN, 3 + i);
     });
     // a porthole on the stars over the right station, a status strip over the left
     windowHole(box, cx + 50, bt + 6, 22, 16, 5);
@@ -1956,7 +1959,8 @@ const commsArray: RoomStyle = {
         tn(PEARL, 3),
       );
       for (let j = 0; j < 4; j++)
-        for (let i = 0; i < 4; i++) b.rect(ex + 1 + i * 5, ey - 7 + j * 5 - i, 3, 3, tn(TEAL, j % 2 ? 2 : 3));
+        for (let i = 0; i < 4; i++)
+          b.rect(ex + 1 + i * 5, ey - 7 + j * 5 - i, 3, 3, tn(TEAL, j % 2 ? 2 : 3));
     } else {
       // a parabolic dish facing up and right, its rim lit
       for (let k = -12; k <= 12; k++) {

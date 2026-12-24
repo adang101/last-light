@@ -299,6 +299,61 @@ export const DEFENSE_ICONS = [
 ] as const;
 export type DefenseIcon = (typeof DEFENSE_ICONS)[number];
 
+// --- the Signal (M4d) -------------------------------------------------------------------------------------------
+/**
+ * The Dampener Core at work (two cells, the room's only width): an overlay sized like the room, drawn over the room
+ * texture like `labActive` while the Core is powered, standing and crewed (it is dampening). Ripples of the ship's
+ * noise close in on the column, its heart lights with a pulse running down it, and the stations' scopes show the
+ * noise and its inverse cancelling. Loop CORE_FRAMES ~180 ms; frame 0 under reduced motion.
+ */
+export const CORE_FRAMES = 4;
+/**
+ * The Comms Array on the air (one cell): `broadcast` (wide arcs from the dish into space, the amber lamp; it adds
+ * Signature) or `tight` (one narrow green beam with packets running up it, the green lamp; tight-beam). Drawn over
+ * the room while it is powered and standing; loop COMMS_FRAMES ~220 ms; frame 0 under reduced motion.
+ */
+export const COMMS_FRAMES = 3;
+export const COMMS_MODES = ['broadcast', 'tight'] as const;
+export type CommsMode = (typeof COMMS_MODES)[number];
+/**
+ * Signal icons (SIGNAL_ICON nominal px square, like the defense icons): Signature and Detection for the top bar's
+ * meter, a spike, the doctrines (Silent, Overwhelming force) and the Suppressor for the briefing, the Quiet priority,
+ * Go quiet for the Kindling log, tight-beam for the Comms Array's sheet, and one per Signature source of the Signal
+ * sheet as `source.<id>` (the rules' line ids: `signal.source.<id>` is its label).
+ */
+export const SIGNAL_ICON = 32;
+export const SIGNAL_SOURCE_IDS = [
+  'ember',
+  'reactor',
+  'comms',
+  'shuttle',
+  'core',
+  'settlement',
+  'mine',
+  'habitat',
+  'landing_pad',
+  'turret_nest',
+  'sensor_mast',
+  'node_relay',
+  'node_vault',
+  'wreck',
+  'pylon',
+  'dampener_node',
+] as const;
+export const SIGNAL_ICONS = [
+  'signature',
+  'detection',
+  'spike',
+  'silent',
+  'overwhelming',
+  'suppressor',
+  'quiet',
+  'go_quiet',
+  'tight_beam',
+  ...SIGNAL_SOURCE_IDS.map((id) => `source.${id}` as const),
+] as const;
+export type SignalIcon = (typeof SIGNAL_ICONS)[number];
+
 /** Texture keys. Rooms: one per type, tier and width (1..3 cells; fixed-width rooms only their own). */
 export const colonyKeys = {
   room: (type: RoomTypeId, tier: Tier, cells: number) => `colony.room.${type}.${tier}.${cells}`,
@@ -381,6 +436,13 @@ export const colonyKeys = {
   skiffDown: (frame: number) => `colony.fx.skiffdown.${frame}`,
   /** A ship defense icon. */
   defenseIcon: (id: DefenseIcon) => `colony.icon.defense.${id}`,
+  // The Signal (M4d).
+  /** The Dampener Core at work, frame 0..CORE_FRAMES-1 (a two-cell room overlay). */
+  coreActive: (frame: number) => `colony.signal.core.${frame}`,
+  /** The Comms Array on the air in a mode, frame 0..COMMS_FRAMES-1 (a one-cell room overlay). */
+  commsActive: (mode: CommsMode, frame: number) => `colony.signal.comms.${mode}.${frame}`,
+  /** A Signal icon. */
+  signalIcon: (id: SignalIcon) => `colony.icon.signal.${id}`,
 } as const;
 
 /** Every incident texture of the contract with its nominal size, in bake order (both art sources use it). */
@@ -413,6 +475,19 @@ export function defenseTextures(): { key: string; w: number; h: number }[] {
   for (let i = 0; i < FLAK_FRAMES; i++) add(colonyKeys.flak(i), FLAK_W, FLAK_H);
   for (let i = 0; i < KILL_FRAMES; i++) add(colonyKeys.skiffDown(i), KILL_W, KILL_H);
   for (const id of DEFENSE_ICONS) add(colonyKeys.defenseIcon(id), DEFENSE_ICON, DEFENSE_ICON);
+  return out;
+}
+
+/** Every Signal texture (M4d) with its nominal size: every source paints them from the pixel art. */
+export function signalTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (let i = 0; i < CORE_FRAMES; i++)
+    add(colonyKeys.coreActive(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (const m of COMMS_MODES)
+    for (let i = 0; i < COMMS_FRAMES; i++)
+      add(colonyKeys.commsActive(m, i), CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (const id of SIGNAL_ICONS) add(colonyKeys.signalIcon(id), SIGNAL_ICON, SIGNAL_ICON);
   return out;
 }
 

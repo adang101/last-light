@@ -70,7 +70,8 @@ export function commsActive(mode: CommsMode, frame: number): PixelBuffer {
   const f = ((frame % COMMS_FRAMES) + COMMS_FRAMES) % COMMS_FRAMES;
   const b = new PixelBuffer(CELL_W, ROOM_H);
   const { emitter: e, window: w, lamps } = COMMS;
-  const inWin = (x: number, y: number) => x > w.x && x < w.x + w.w - 1 && y > w.y && y < w.y + w.h - 1;
+  const inWin = (x: number, y: number) =>
+    x > w.x && x < w.x + w.w - 1 && y > w.y && y < w.y + w.h - 1;
   if (mode === 'broadcast') {
     // wide arcs into space, out of the dish's mouth (up and to the left), marching outward
     for (let k = 0; k < 3; k++) {

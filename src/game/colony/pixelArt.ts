@@ -20,9 +20,11 @@ import {
   defenseTextures,
   incidentTextures,
   labActiveTextures,
+  signalTextures,
   type ShieldCharge,
 } from './art';
 import { defensePixelArt } from './defenseArt';
+import { signalPixelArt } from './signalArt';
 import { GRID_W } from './layout';
 import { paintPlaceholderSpecs, placeholderSpecs, type TextureSpec } from './placeholderArt';
 import { PixelBuffer } from '../pixel/buffer';
@@ -115,7 +117,8 @@ export function pixelColonyKey(key: string, worldW: number): PixelBuffer | null 
     return labActive(Number(m[1]), Number(m[2]));
   if ((m = /^colony\.vigil\.(\d)$/.exec(key))) return vigil(Number(m[1]));
   // M4c: the boarders, the Skiff, flak and the Memorial Wall (the icons go the P3 way: painted, then replaced)
-  if (!key.startsWith('colony.icon.')) return defensePixelArt(key);
+  // M4d: the Signal's room overlays
+  if (!key.startsWith('colony.icon.')) return defensePixelArt(key) ?? signalPixelArt(key);
   return null;
 }
 
@@ -136,6 +139,7 @@ export function pixelColonyKeys(): string[] {
   for (const t of incidentTextures()) keys.push(t.key);
   for (const t of labActiveTextures()) keys.push(t.key);
   for (const t of defenseTextures()) keys.push(t.key);
+  for (const t of signalTextures()) keys.push(t.key);
   return keys;
 }
 

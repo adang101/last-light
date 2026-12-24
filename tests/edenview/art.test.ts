@@ -77,6 +77,13 @@ function contractKeys(): string[] {
   // M4j: the Kindlings' wreck markers (sixteen numbers, two pulse frames) and the beacon fix.
   for (let n = 1; n <= 16; n++) for (let f = 0; f < 2; f++) keys.push(edenKeys.kindlingWreck(n, f));
   keys.push(edenKeys.kindlingFix);
+  // M4d: the Signal: pulses by level, quiet washes and edges, the Pylon's field, the sweep and the recon craft.
+  for (let l = 1; l <= 4; l++) for (let f = 0; f < 3; f++) keys.push(edenKeys.signalPulse(l, f));
+  for (let l = 1; l <= 3; l++) keys.push(edenKeys.signalQuiet(l));
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.signalEdge(d));
+  for (let f = 0; f < 2; f++) keys.push(edenKeys.pylonField(f));
+  for (let f = 0; f < 4; f++) keys.push(edenKeys.sweep(f));
+  for (let f = 0; f < 2; f++) keys.push(edenKeys.recon(f));
   return keys;
 }
 

@@ -13,6 +13,7 @@ import type { PixelBuffer } from '../buffer';
 import { castPortrait, soldierPortrait, type CastId, type Expression } from './portraits';
 import { nodeIcon, treeEmblem, treeMark, trustBadge } from './researchIcons';
 import { defenseIcon } from './defenseIcons';
+import { signalIcon } from './signalIcons';
 import { engagementIcon } from './engagementIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
 import {
@@ -83,6 +84,7 @@ export function pixelArtFor(key: string): PixelBuffer | null {
     if (kind === 'tray' && a) return trayIcon(a);
     if (kind === 'icon' && a === 'incident' && b) return incidentIcon(b);
     if (kind === 'icon' && a === 'defense' && b) return defenseIcon(b);
+    if (kind === 'icon' && a === 'signal' && b) return signalIcon(p.slice(3).join('.'));
     if (kind === 'icon' && a === 'engagement' && b) return engagementIcon(p.slice(3).join('.'));
   }
   return null;

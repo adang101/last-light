@@ -34,6 +34,9 @@ import {
   KILL_FRAMES,
   MEMORIAL_STEPS,
   SKIFF_FRAMES,
+  CORE_FRAMES,
+  COMMS_FRAMES,
+  SIGNAL_ICONS,
   colonyKeys,
 } from '../../src/game/colony/art';
 import {
@@ -83,6 +86,11 @@ function contractKeys(): string[] {
   for (let f = 0; f < FLAK_FRAMES; f++) keys.push(colonyKeys.flak(f));
   for (let f = 0; f < KILL_FRAMES; f++) keys.push(colonyKeys.skiffDown(f));
   for (const id of DEFENSE_ICONS) keys.push(colonyKeys.defenseIcon(id));
+  // The Signal (M4d).
+  for (let f = 0; f < CORE_FRAMES; f++) keys.push(colonyKeys.coreActive(f));
+  for (const m of ['broadcast', 'tight'] as const)
+    for (let f = 0; f < COMMS_FRAMES; f++) keys.push(colonyKeys.commsActive(m, f));
+  for (const id of SIGNAL_ICONS) keys.push(colonyKeys.signalIcon(id));
   return keys;
 }
 

@@ -240,6 +240,30 @@ function sensorMast(): PixelBuffer {
   return renderModel(ps, { shadow: [10, 8] });
 }
 
+/**
+ * The Dampener Pylon (M4d): a tapered UTSC mast on a concrete footing, three dark baffle discs stacked up it with a
+ * dim blue field ring under each (the hush it throws over its hex and the six round it), a blue lamp on top and a
+ * squat power cell at its foot. Solid and quiet where the Sensor Mast is a lattice with a dish and a red light.
+ */
+function dampenerPylon(): PixelBuffer {
+  const h = 25;
+  const ps: Prim[] = [
+    pad(8, 7, 'dp.pad'),
+    box([0, 0, 2], [3.2, 3.2, 1.4], CONCRETE, 'dp.foot', { rim: true, round: 0.6 }),
+    strut([0, 0, 2], [0, 0, h], 1.3, ARMOR, 'dp.mast', { rim: true }),
+  ];
+  for (const [i, z] of [7.5, 13.5, 19].entries()) {
+    const r = 6.2 - i * 1.3;
+    ps.push(ell([0, 0, z], [r, r, 0.9], GUN, `dp.baffle${i}`, { rim: true }));
+    ps.push(ell([0, 0, z - 1.3], [r - 0.8, r - 0.8, 0.3], ACCENT, `dp.ring${i}`, { glow: 2 }));
+  }
+  ps.push(ell([0, 0, h + 1.4], [1.3, 1.3, 1.3], ACCENT, 'dp.lamp', { glow: 4 }));
+  ps.push(box([-6.5, 3.5, 1.6], [2, 1.6, 1.6], PAINT, 'dp.cell', { rim: true }));
+  ps.push(box([-6.5, 5.2, 2.2], [0.9, 0.2, 0.5], ACCENT, 'dp.cellLed', { glow: 2, round: 0 }));
+  ps.push(strut([-5, 3, 2.4], [-1.2, 0.6, 4], 0.3, GUN, 'dp.lead'));
+  return renderModel(ps, { shadow: [10, 8] });
+}
+
 function digSite(): PixelBuffer {
   const under = (b: PixelBuffer): void => {
     planDisc(b, M.ax - 2, M.ay - 1, 12, 9, (x, y, k) =>
@@ -683,7 +707,7 @@ const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelB
   dig_site: digSite,
   turret_nest: turretNest,
   wall: wallRing,
-  dampener_pylon: sensorMast, // a stand-in until the art slice draws the Pylon
+  dampener_pylon: dampenerPylon,
 };
 
 const STORY: Readonly<Record<StorySite, () => PixelBuffer>> = {

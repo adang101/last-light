@@ -9,6 +9,7 @@ import {
   COLONIST_VARIANTS,
   colonyKeys,
   defenseTextures,
+  signalTextures,
   incidentTextures,
   labActiveTextures,
   roomArtTiers,
@@ -162,6 +163,8 @@ export function colonyJobs(): ColonyJob[] {
   for (const t of labActiveTextures()) jobs.push(flatJob(t.key, t.w, t.h));
   // M4c: the ship defense textures, painted from the pixel art (src/game/colony/defenseArt.ts).
   for (const t of defenseTextures()) jobs.push(flatJob(t.key, t.w, t.h));
+  // M4d: the Signal's overlays and icons, painted from the pixel art (src/game/colony/signalArt.ts).
+  for (const t of signalTextures()) jobs.push(flatJob(t.key, t.w, t.h));
   for (const t of stockTextures())
     jobs.push({
       key: t.key,

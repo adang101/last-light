@@ -42,6 +42,7 @@ import {
 } from './art';
 
 import { paintDefenseKey } from './defenseArt';
+import { paintSignalKey } from './signalArt';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -1122,7 +1123,7 @@ export function paintIncidentKey(g: Ctx, key: string): boolean {
   else if (key === 'colony.marker.injured') paintInjured(g);
   else if (key.startsWith('colony.icon.incident.')) paintIncidentIcon(g, last as IncidentIcon);
   else if (key.startsWith('colony.vigil.')) paintVigil(g, n);
-  else return paintDefenseKey(g, key);
+  else return paintDefenseKey(g, key) || paintSignalKey(g, key);
   return true;
 }
 

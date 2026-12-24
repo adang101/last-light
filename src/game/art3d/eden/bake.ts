@@ -28,6 +28,7 @@ import {
   TERRAIN_VARIANTS,
   edenKeys,
   type EdenFrameName,
+  edenTextures,
 } from '../../eden/art';
 import {
   paintBackdrop,
@@ -50,6 +51,7 @@ import {
   paintRouteArm,
   paintTarget,
 } from '../../eden/missionDecals';
+import { isSignalPiece, paintSignalPiece } from '../../eden/signalDecals';
 import {
   paintAegisLaunch,
   paintAlertTier,
@@ -173,9 +175,14 @@ export function edenJobs(): EdenJob[] {
     );
   for (const id of MODEL_IMPROVEMENTS as ImprovementId[])
     jobs.push(
-      gpu(edenKeys.improvement(id), `improvement:${id}`, 'model', (f, M, s) =>
-        bakeImprovement(f, M, id, s),
-      ),
+      // M4d: the Dampener Pylon has no 3D model: the pixel model, scaled (./signalDecals)
+      id === 'dampener_pylon'
+        ? flat(edenKeys.improvement(id), `improvement:${id}`, 'model', (g, s) =>
+            paintSignalPiece(g, s, edenKeys.improvement(id)),
+          )
+        : gpu(edenKeys.improvement(id), `improvement:${id}`, 'model', (f, M, s) =>
+            bakeImprovement(f, M, id, s),
+          ),
     );
   jobs.push(gpu(edenKeys.construction, 'construction', 'model', bakeConstruction));
   for (const tier of SETTLEMENT_TIERS)
@@ -269,6 +276,14 @@ export function edenJobs(): EdenJob[] {
         ),
       );
   jobs.push(flat(edenKeys.kindlingFix, 'kindling:fix', 'decal', paintKindlingFix));
+  // The Signal (M4d): the pixel pieces, scaled.
+  for (const t of edenTextures())
+    if (isSignalPiece(t.key) && !t.key.startsWith('eden.improvement.'))
+      jobs.push(
+        flat(t.key, `signal:${t.key.slice(5).replace(/\./g, ':')}`, t.frame, (g, s) =>
+          paintSignalPiece(g, s, t.key),
+        ),
+      );
   jobs.push(
     flat(edenKeys.backdrop, 'backdrop', 'backdrop', (g, s) =>
       paintBackdrop(g, s, FRAMES.backdrop.w, FRAMES.backdrop.h),

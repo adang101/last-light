@@ -56,6 +56,7 @@ import {
 } from './models';
 import { fogTile, terrainTile } from './terrain';
 import { kindlingBeaconFix, kindlingWreckMarker } from '../ember/kindling';
+import { field, pulse, quiet, quietEdge, reconCraft, sweep } from './signal';
 import {
   alertTierIcon,
   interceptCard,
@@ -143,6 +144,16 @@ export function pieceArt(key: string): PixelBuffer | null {
       return a === 'fix'
         ? kindlingBeaconFix()
         : kindlingWreckMarker(Number(b) || 1, Number(key.split('.')[4]) || 0);
+    case 'signal':
+      if (a === 'pulse') return pulse(Number(b) || 1, Number(key.split('.')[4]) || 0);
+      if (a === 'quiet') return quiet(Number(b) || 1);
+      if (a === 'edge') return quietEdge(Number(b) || 0);
+      if (a === 'field') return field(Number(b) || 0);
+      return null;
+    case 'sweep':
+      return sweep(n);
+    case 'recon':
+      return reconCraft(n);
     case 'backdrop':
       return tableBackdrop();
     default:
