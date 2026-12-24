@@ -183,7 +183,7 @@ export interface StationEntry {
   here: boolean;
   /** Stationed at another settlement (its name). */
   elsewhere: string | null;
-  /** Away on a mission: cannot be stationed or relieved now. */
+  /** Away on a mission, or riding home from a drop: cannot be stationed or relieved now. */
   busy: boolean;
 }
 
@@ -208,7 +208,7 @@ export function stationCandidates(
       here: at === settlement.id,
       elsewhere:
         at !== null && at !== settlement.id ? settlementName(at, state.eden.settlements) : null,
-      busy: rec.missionId !== null,
+      busy: rec.missionId !== null || rec.homeAt !== undefined,
     });
   }
   // the roster's own order: a tap toggles a soldier, and the rows must not jump under the finger

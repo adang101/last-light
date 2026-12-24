@@ -177,7 +177,12 @@ export function oddsLines(state: ColonyState, carries: boolean): string[] {
 }
 
 /** What ails a hull: shot down, under repair, or held back; null when it is well. */
-function hullStatus(state: ColonyState, hull: Hull, minute: number, lone: boolean): string | null {
+export function hullStatus(
+  state: ColonyState,
+  hull: Hull,
+  minute: number,
+  lone: boolean,
+): string | null {
   if (hull.destroyed) {
     return t(lone ? 'ui.eden.shuttle.grounded' : 'ui.eden.shuttle.lost', {
       no: hull.no,

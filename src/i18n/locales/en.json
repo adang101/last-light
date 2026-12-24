@@ -1410,7 +1410,6 @@
   "ui.eden.shuttle.bay": "Bay",
   "ui.eden.bay.title": "Shuttle Bay",
   "ui.eden.bay.state_down": "Shuttle grounded.",
-  "ui.eden.bay.state_repair": "Shuttle in repair: {span}.",
   "ui.eden.bay.state_ready": "Shuttle ready.",
   "ui.eden.bay.rebuild": "Rebuild: {alloys} alloys, {span} (you have {have}).",
   "ui.eden.bay.rebuild_button": "Rebuild shuttle ({alloys} alloys)",

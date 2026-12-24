@@ -291,6 +291,22 @@ describe('two shuttles on a narrow strip', () => {
   });
 });
 
+describe('the strip and the Bay sheet', () => {
+  it('say the same of a held-back or repairing shuttle', () => {
+    for (const two of [false, true]) {
+      const { s } = actTwo(1);
+      if (two) s.eden.shuttle.second = { flyAt: null, readyAt: 0, destroyed: false };
+      for (const held of [{ flyAt: s.minute + 25 }, { flyAt: null, readyAt: s.minute + 40 }]) {
+        Object.assign(s.eden.shuttle, { readyAt: 0, ...held });
+        const status = stripModel(s, s.minute * 60_000, null).status!;
+        const bay = shuttleBayModel(s, s.minute).rows.filter((r) => r.kind === 'sub');
+        expect(bay[0]!.text).toBe(status);
+        expect(bay[0]!.text).not.toContain(t('ui.eden.bay.state_ready'));
+      }
+    }
+  });
+});
+
 describe('the Act II rooms', () => {
   it('explain the Vault’s surge and what to do', () => {
     const { s } = actTwo(1);

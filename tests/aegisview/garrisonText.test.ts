@@ -8,6 +8,7 @@ import {
 } from '../../src/game/aegis/garrisonText';
 import { hexSheetModel } from '../../src/game/eden/hexSheet';
 import { settlementPanelModel } from '../../src/game/eden/settlementPanel';
+import { applyAction } from '../../src/shared/colony';
 import { t } from '../../src/i18n';
 import { hexGarrison } from '../../src/shared/aegis';
 import { hexOf } from '../eden/helpers';
@@ -93,6 +94,19 @@ describe('stationing soldiers', () => {
     expect(off.enabled).toBe(false);
     expect(off.reasonKey).toBe('ui.aegis.reason.no_soldiers');
     void ids;
+  });
+
+  it('neither offers nor takes a Cinder who is still riding home from a drop', () => {
+    const { s, ids, base } = garrisoned();
+    s.colonists.find((c) => c.id === ids[0])!.soldier!.homeAt = s.minute + 100;
+    const list = stationCandidates(s, { id: base }, s.minute);
+    expect(list.filter((c) => c.busy).map((c) => c.id)).toEqual([ids[0]]);
+    const res = applyAction(
+      s,
+      { type: 'station', settlementId: base, soldierIds: [ids[0]!] },
+      s.minute,
+    );
+    expect(res).toMatchObject({ ok: false, error: 'colony.error.mission_busy' });
   });
 
   it('shows a wounded soldier with the time left', () => {

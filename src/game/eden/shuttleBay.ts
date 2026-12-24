@@ -23,7 +23,7 @@ import { carryCap } from '../../shared/eden/shuttle';
 import { colonyKeys } from '../colony/art';
 import { actTwoOn } from './actTwoSheet';
 import { edenKeys } from './art';
-import { hullsOf, oddsLines, orderOptions } from './shuttleStrip';
+import { hullStatus, hullsOf, oddsLines, orderOptions } from './shuttleStrip';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -60,14 +60,16 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
     { kind: 'title', text: t('ui.eden.bay.title'), ...(act2 ? icon('bay.shuttle') : {}) },
   ];
   for (const hull of hulls) {
+    // A held shuttle is worded by the strip's own rule, so the two never disagree (it numbers itself when there are two).
+    const held = hull.destroyed ? null : hullStatus(state, hull, minute, false);
     const text = hull.destroyed
       ? t(hulls.every((h) => h.destroyed) ? 'ui.eden.bay.state_down' : 'ui.eden.bay.state_lost')
-      : hull.readyAt > minute
-        ? t('ui.eden.bay.state_repair', { span: spanText(hull.readyAt - minute) })
-        : t('ui.eden.bay.state_ready');
+      : t('ui.eden.bay.state_ready');
     rows.push({
       kind: 'sub',
-      text: hulls.length > 1 ? t('ui.eden.shuttle.numbered', { no: hull.no, status: text }) : text,
+      text:
+        held ??
+        (hulls.length > 1 ? t('ui.eden.shuttle.numbered', { no: hull.no, status: text }) : text),
       ...(act2 ? icon(hull.no === 1 ? 'shuttle_first' : 'shuttle_second') : {}),
     });
   }

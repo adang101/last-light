@@ -51,6 +51,8 @@ function station(s: ColonyState, a: Extract<AegisAction, { type: 'station' }>): 
   for (const c of named) {
     // Soldiers waiting in the Shuttle Bay are not soldiers any more (enlisting needs them aboard); this cannot happen.
     if (c.settlementId !== null) return fail('colony.error.eden_away');
+    // A Cinder still riding home from a drop is not anywhere to be posted from.
+    if (c.soldier?.homeAt !== undefined) return fail('colony.error.mission_busy');
   }
   // The garrison is fixed from the warning until the strike is over, at the post they go to and the one they leave.
   if (strikeAt(s, home.id)) return fail('colony.error.station_strike');
