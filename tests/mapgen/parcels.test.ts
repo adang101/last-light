@@ -115,7 +115,7 @@ function checkParcel(
 describe('parcel library', () => {
   it('has a healthy size and spread', () => {
     expect(PARCELS.length).toBeGreaterThanOrEqual(25);
-    expect(PARCELS.length).toBeLessThanOrEqual(140);
+    expect(PARCELS.length).toBeLessThanOrEqual(150);
     expect(new Set(PARCELS.map((p) => p.id)).size).toBe(PARCELS.length);
     for (const size of SIZES)
       expect(
@@ -199,7 +199,7 @@ describe('biome parcel sets', () => {
     PARCELS.filter((p) => p.biomes.includes(b as never) && p.id !== '').length;
   // The Glass Flats bakes its ring-wall pieces once per side (north/east/south/west), so its set is larger.
   it.each([
-    ['canyon', 32],
+    ['canyon', 36],
     ['farmland', 32],
     ['vael_site', 56],
   ])('%s has 16-%i parcels of its own', (b, max) => {

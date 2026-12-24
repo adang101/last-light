@@ -288,6 +288,7 @@ describe('XP values', () => {
       gather: 25,
       capture: 60,
       assault: 100,
+      sabotage: 80, // M4e
       recovery: 40, // the old Rescue's 40 (M4j)
       pickup: 10,
     });

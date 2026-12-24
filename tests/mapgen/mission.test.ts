@@ -59,7 +59,7 @@ describe('mission stage', () => {
     expect(a.pois).toEqual(b.pois);
     const c = makeBlueprint(7);
     missionStage(c, 100, HACK_RELAY);
-    expect(MISSIONS.length).toBe(4);
+    expect(MISSIONS.length).toBe(6);
   });
 
   it('fails clearly (StageError + log) when no socket fits', () => {

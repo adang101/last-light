@@ -11,6 +11,7 @@ import { CLASSES } from '../../data/classes';
 import {
   ASSAULT_FEATURES,
   CAPTURE_FEATURES,
+  SABOTAGE_FEATURES,
   DOCTRINES,
   SIGNAL_DOCTRINES,
   MAX_ACTIVE_MISSIONS,
@@ -67,6 +68,7 @@ export const MISSION_KINDS: readonly MissionKind[] = [
   'gather',
   'capture',
   'assault',
+  'sabotage',
   'recovery',
   'pickup',
 ];
@@ -167,6 +169,11 @@ function targetError(
       return null;
     case 'assault':
       if (h.feature === undefined || !ASSAULT_FEATURES.includes(h.feature)) {
+        return 'colony.error.mission_bad_target';
+      }
+      return null;
+    case 'sabotage':
+      if (h.feature === undefined || !SABOTAGE_FEATURES.includes(h.feature)) {
         return 'colony.error.mission_bad_target';
       }
       return null;

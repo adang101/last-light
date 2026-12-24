@@ -62,6 +62,11 @@ export const FEATURE_GARRISON: Readonly<Record<FeatureId, readonly Pod[]>> = {
     ['sentry', 'sentry', 'stalker', 'colossus'],
     ['stalker', 'skiff', 'colossus', 'walker'],
   ],
+  // An Aegis pylon (M4e) is guarded by a small pod.
+  pylon: [
+    ['skitter', 'warden', 'sentry'],
+    ['warden', 'sentry', 'sentry'],
+  ],
   stronghold: [
     ['warden', 'warden', 'sentry', 'sentry', 'stalker'],
     ['warden', 'warden', 'sentry', 'sentry', 'stalker', 'skiff'],
@@ -192,6 +197,7 @@ export const AEGIS_SITE_FEATURES: readonly FeatureId[] = [
   'vault',
   'uplink',
   'foundry',
+  'pylon',
   'stronghold',
 ];
 /**
@@ -203,6 +209,8 @@ export const BATTLE_MISSION: Readonly<Record<MissionKind, string>> = {
   gather: 'eliminate',
   capture: 'capture_node',
   assault: 'eliminate',
+  // Sabotage (M4e): the pylon or Foundry core is charged and blown, then the squad evacuates.
+  sabotage: 'sabotage',
   // Kindling recovery: the crash-site map (wreck, black box, survivors, reinforcements). A pod pickup is still fought
   // on the plain clear-the-garrison map.
   recovery: 'kindling_recovery',

@@ -158,6 +158,7 @@ export const EDEN_FEATURES: readonly FeatureId[] = [
   'uplink',
   'foundry',
   'stronghold',
+  'pylon',
 ];
 /** Improvements with a model. The road has none: it is drawn with `road` arms and `roadHub`. */
 export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
@@ -177,6 +178,7 @@ export const MISSION_TARGETS: readonly MissionKind[] = [
   'gather',
   'capture',
   'assault',
+  'sabotage',
   'recovery',
   'pickup',
 ];

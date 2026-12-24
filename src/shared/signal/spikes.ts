@@ -14,16 +14,22 @@ import {
   SUPPRESSOR_ID,
   SWEEP_SPIKE_FACTOR,
 } from '../../data/signal/balance';
-import type { ColonyEvent, ColonyState, Mission, RegionId, SpikeSource } from '../colony/types';
+import type {
+  ColonyEvent,
+  ColonyState,
+  Mission,
+  MissionKind,
+  RegionId,
+  SpikeSource,
+} from '../colony/types';
 import { hexKey, parseHexKey } from '../eden/hex';
 import { Rng, seedFromString } from '../rng';
 import { sweeping } from './sweeps';
 import { detectionCap, ensureSignal, signalOn } from './state';
 
 /** What a spike source adds, from the bible's table; a breakthrough's is the research balance's (passed in). */
-export const spikeOf = (
-  source: Exclude<SpikeSource, 'assault' | 'capture' | 'gather' | 'breakthrough'>,
-): number => SPIKES[source];
+export const spikeOf = (source: Exclude<SpikeSource, MissionKind | 'breakthrough'>): number =>
+  SPIKES[source];
 
 /** The region a hex key lies in, or undefined for a hex off the board. */
 export function regionOfHex(s: Pick<ColonyState, 'eden'>, hex: string): RegionId | undefined {

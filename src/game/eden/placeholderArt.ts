@@ -284,7 +284,7 @@ function drawModel(g: Ctx, s: number, key: string): void {
       g.fill();
     }
   } else if (kind === 'feature') {
-    const hostile = id === 'foundry' || id === 'stronghold';
+    const hostile = id === 'foundry' || id === 'stronghold' || id === 'pylon';
     if (id === 'ruin') {
       block(g, ax - 20, ay, 10, 14, 0x8e8994, 0x5d5868);
       block(g, ax + 4, ay + 4, 18, 5, 0x8e8994, 0x5d5868);

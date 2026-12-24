@@ -696,6 +696,8 @@ const FEATURES: Readonly<Record<FeatureId, () => PixelBuffer>> = {
   ruin,
   foundry,
   stronghold,
+  // M4e: an Aegis pylon stands as a relay mast until its own art lands.
+  pylon: relay,
 };
 
 const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelBuffer>> = {

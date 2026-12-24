@@ -26,15 +26,16 @@ import { hexOf, loud, must } from './helpers';
 const spikesIn = (events: ColonyEvent[]) => events.filter((e) => e.type === 'signal_spike');
 
 describe('the spike table', () => {
-  it('is Assault 3, Capture 2, Gather 1, and nothing for the rest', () => {
+  it('is Assault 3, Capture and Sabotage 2, Gather 1, and nothing for the rest', () => {
     expect(MISSION_SPIKE).toMatchObject({
       assault: 3,
       capture: 2,
+      sabotage: 2,
       gather: 1,
       scout: 0,
       recovery: 0,
     });
-    expect(SPIKES).toMatchObject({ sabotage: 2, orbital_strike: 4, cinder_drop: 3, founding: 3 });
+    expect(SPIKES).toMatchObject({ orbital_strike: 4, cinder_drop: 3, founding: 3 });
     expect(SPIKES.probe_escaped).toBe(15);
   });
 

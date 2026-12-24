@@ -27,7 +27,7 @@ import {
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
-import { ASSAULT_FEATURES, CAPTURE_FEATURES } from '../../data/missions/balance';
+import { ASSAULT_FEATURES, CAPTURE_FEATURES, SABOTAGE_FEATURES } from '../../data/missions/balance';
 import { hexLaunchGate } from '../squads/briefingModel';
 import { MISSION_KINDS, openSiteAt, podsAt, recoveryTarget } from '../../shared/colony';
 import type { MissionKind } from '../../shared/colony';
@@ -264,6 +264,7 @@ export function missionKindsFor(state: ColonyState, h: EdenHex, key: string): Mi
     }
     if (h.feature === undefined) return false;
     if (kind === 'capture') return !held && CAPTURE_FEATURES.includes(h.feature);
+    if (kind === 'sabotage') return SABOTAGE_FEATURES.includes(h.feature);
     return ASSAULT_FEATURES.includes(h.feature);
   });
 }

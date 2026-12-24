@@ -47,12 +47,13 @@ function contactSpec(kind: MissionKind, intel: 'none' | 'partial' | 'full', seed
 }
 
 describe('the mapping of mission kinds to battle mission types', () => {
-  it('Capture is the capture node; Assault, Scout and Gather clear the garrison', () => {
+  it('Capture is the capture node, Sabotage its own map; Assault, Scout and Gather clear the garrison', () => {
     expect(BATTLE_MISSION).toEqual({
       scout: 'eliminate',
       gather: 'eliminate',
       capture: 'capture_node',
       assault: 'eliminate',
+      sabotage: 'sabotage',
       recovery: 'kindling_recovery',
       pickup: 'eliminate',
     });

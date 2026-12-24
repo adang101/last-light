@@ -90,6 +90,7 @@ export const MISSION_SPIKE: Readonly<Partial<Record<MissionKind, number>>> = {
   assault: 3,
   capture: 2,
   gather: 1,
+  sabotage: 2,
   scout: 0,
   recovery: 0,
   pickup: 0,
@@ -97,7 +98,6 @@ export const MISSION_SPIKE: Readonly<Partial<Record<MissionKind, number>>> = {
 /** The rest of the table; breakthroughs come from the research balance (`BREAKTHROUGH_DETECTION`). */
 export const SPIKES: Readonly<Record<Exclude<SpikeSource, MissionKind | 'breakthrough'>, number>> =
   {
-    sabotage: 2,
     orbital_strike: 4,
     cinder_drop: 3,
     fabrication_drop: 1,

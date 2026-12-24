@@ -5,6 +5,8 @@
  */
 import {
   AEGIS_ZONE_RADIUS,
+  PYLON_ZONE_EXTENSION,
+  PYLON_ZONE_REACH,
   EMBER_RATIONS_ALARM_HOURS,
   HELD_RING_RADIUS,
   HELD_SIGHT,
@@ -137,23 +139,42 @@ export function foundingLand(
     .filter((k) => index.has(k));
 }
 
-/** Keys of every hex inside an Aegis zone: `AEGIS_ZONE_RADIUS` around each Foundry the player has seen. */
+/** Is this pylon feeding a zone: a Foundry stands within `AEGIS_ZONE_RADIUS + PYLON_ZONE_REACH` of it? */
+function pylonLive(hexes: readonly EdenHex[], pylon: Axial): boolean {
+  return hexes.some(
+    (f) => f.feature === 'foundry' && hexDistance(f, pylon) <= AEGIS_ZONE_RADIUS + PYLON_ZONE_REACH,
+  );
+}
+
+/**
+ * Keys of every hex inside an Aegis zone: `AEGIS_ZONE_RADIUS` around each Foundry the player has seen, and one hex
+ * more around each pylon (M4e) that feeds a Foundry's zone. A destroyed Foundry takes its zone with it, pylons' share
+ * included.
+ */
 export function aegisZoneKeys(hexes: readonly EdenHex[]): Set<string> {
   const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
   const zone = new Set<string>();
-  for (const h of hexes) {
-    if (h.feature !== 'foundry' || !h.revealed) continue;
-    for (const c of range(h, AEGIS_ZONE_RADIUS)) {
+  const add = (centre: Axial, radius: number): void => {
+    for (const c of range(centre, radius)) {
       const k = hexKey(c.q, c.r);
       if (known.has(k)) zone.add(k);
     }
+  };
+  for (const h of hexes) {
+    if (!h.revealed) continue;
+    if (h.feature === 'foundry') add(h, AEGIS_ZONE_RADIUS);
+    else if (h.feature === 'pylon' && pylonLive(hexes, h)) add(h, PYLON_ZONE_EXTENSION);
   }
   return zone;
 }
 
-/** Does this hex lie inside an Aegis zone: within `AEGIS_ZONE_RADIUS` of a Foundry, known to the player or not? */
+/** Does this hex lie inside an Aegis zone: within `AEGIS_ZONE_RADIUS` of a Foundry (or one of its pylons' hex), known to the player or not? */
 export function inAegisZone(hexes: readonly EdenHex[], at: { q: number; r: number }): boolean {
-  return hexes.some((h) => h.feature === 'foundry' && hexDistance(h, at) <= AEGIS_ZONE_RADIUS);
+  return hexes.some(
+    (h) =>
+      (h.feature === 'foundry' && hexDistance(h, at) <= AEGIS_ZONE_RADIUS) ||
+      (h.feature === 'pylon' && hexDistance(h, at) <= PYLON_ZONE_EXTENSION && pylonLive(hexes, h)),
+  );
 }
 
 /** A hex that no settlement holds yet but that touches land this settlement holds: it can be built on. */

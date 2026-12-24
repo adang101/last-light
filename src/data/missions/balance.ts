@@ -93,6 +93,8 @@ export const MISSION_MINUTES: Readonly<Record<MissionKind, number>> = {
   gather: 90,
   capture: 120,
   assault: 240,
+  // M4e: a Sabotage takes 1 to 3 hours on Auto (the bible's range; 2 hours between).
+  sabotage: 120,
   // M4j: a Kindling recovery takes 1 to 2 hours (the bible's range, 90 minutes between), a pod pickup 30 minutes.
   recovery: 90,
   pickup: 30,
@@ -173,6 +175,8 @@ export const LOOT: Readonly<Record<MissionKind, Partial<Record<StockId, number>>
   gather: { alloys: 80, rations: 60, salvage: 5 },
   capture: { alloys: 100, data: 40, salvage: 15 },
   assault: { alloys: 200, data: 50, salvage: 20 },
+  // M4e: a Sabotage pays 100 Alloys and 25 Precursor salvage.
+  sabotage: { alloys: 100, salvage: 25 },
   // A Kindling recovery's goods come from the wreck (its hull, black box and load; see shared/kindlings), a pickup's from the pods.
   recovery: {},
   pickup: {},
@@ -186,6 +190,8 @@ export const MISSION_XP: Readonly<Record<MissionKind, number>> = {
   gather: 25,
   capture: 60,
   assault: 100,
+  // M4e: a Sabotage is worth 80 XP (between a Capture and an Assault).
+  sabotage: 80,
   // M4j: the old Rescue's 40 becomes the Kindling recovery's; a pod pickup is a short errand.
   recovery: 40,
   pickup: 10,
@@ -209,7 +215,7 @@ export const BATTLE_MAX_MINUTES = 24 * 60;
 /** Hand-played battle map, in tiles (bible: about 56 by 56 and up). */
 export const BATTLE_MAP_SIZE = 56;
 
-/** Targets. Capture takes these Aegis nodes (and Ruins); Assault clears these structures. */
+/** Targets. Capture takes these Aegis nodes (and Ruins); Assault clears these structures; Sabotage destroys these. */
 export const CAPTURE_FEATURES: readonly FeatureId[] = [
   'relay',
   'dampener',
@@ -218,3 +224,5 @@ export const CAPTURE_FEATURES: readonly FeatureId[] = [
   'ruin',
 ];
 export const ASSAULT_FEATURES: readonly FeatureId[] = ['stronghold'];
+/** Sabotage destroys a Foundry or a pylon (a Castellan from Act III); an Assault clears a stronghold. */
+export const SABOTAGE_FEATURES: readonly FeatureId[] = ['foundry', 'pylon'];

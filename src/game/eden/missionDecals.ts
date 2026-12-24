@@ -270,6 +270,8 @@ const TARGETS: Record<MissionKind, (g: Ctx) => void> = {
   gather: gatherTarget,
   capture: captureTarget,
   assault: assaultTarget,
+  // M4e: a Sabotage's target reads like an Assault's until its own art lands.
+  sabotage: assaultTarget,
   recovery: recoveryTarget,
   pickup: pickupTarget,
 };

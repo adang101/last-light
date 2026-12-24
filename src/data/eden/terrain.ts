@@ -49,6 +49,7 @@ export const FEATURE_IDS: readonly FeatureId[] = [
   'uplink',
   'foundry',
   'stronghold',
+  'pylon',
 ];
 
 export const featureNameKey = (id: string): string => `eden.feature.${id}`;

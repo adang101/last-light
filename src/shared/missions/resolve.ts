@@ -155,7 +155,7 @@ export function applyBattleResult(
 /**
  * The world's change when a mission resolves. Scout reveals hexes (success: radius 2, partial: 1) and, with any
  * Scout success or partial, gives the hex full intel. Capture on a success marks the node as held land for the
- * nearest settlement; Assault on a success clears the stronghold. A partial Capture or Assault does not meet its
+ * nearest settlement; Assault on a success clears the stronghold; Sabotage destroys the Foundry or pylon. A partial Capture or Assault does not meet its
  * objective, but the hex gains full intel (bible: partial success).
  */
 function applyWorld(s: ColonyState, m: Mission, outcome: MissionOutcome, now: number): void {
@@ -181,6 +181,10 @@ function applyWorld(s: ColonyState, m: Mission, outcome: MissionOutcome, now: nu
     revealAll(s.eden, index);
   } else if (m.kind === 'assault') {
     delete h.feature;
+  } else if (m.kind === 'sabotage') {
+    // M4e: the structure is gone. A destroyed Foundry takes its zone with it and adds to Footprint (the Aegis remembers).
+    if (h.feature === 'foundry') s.aegis.foundriesDestroyed++;
+    if (h.feature === 'foundry' || h.feature === 'pylon') delete h.feature;
   }
 }
 
@@ -319,8 +323,8 @@ export function finishMission(
   if (result && result.outcome !== 'failure') {
     if (m.kind === 'recovery') applyRecovery(s, m, result.outcome, now, events, result.survivors);
     else if (m.kind === 'pickup') applyPickup(s, m, result.outcome, now, events);
-    else if (m.kind === 'assault' && isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
-    // TODO(M4e): a Sabotage of the Foundry that holds a taken crew frees it too (there is no Sabotage mission yet).
+    else if ((m.kind === 'assault' || m.kind === 'sabotage') && isSuccess(result.outcome))
+      freeTakenAt(s, m.hex, now, events);
   }
   // A failed pod pickup brings nobody home (the grade's own rule); any other finished mission picks up on the way.
   if (result && !(m.kind === 'pickup' && result.outcome === 'failure')) {

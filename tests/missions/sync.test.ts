@@ -79,7 +79,8 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
   });
 
   it('rejects launchMission with bad kinds, hexes, squads, modes, supports and doctrines', () => {
-    expect(accepts(launchBody({ kind: 'sabotage' }))).toBe(false);
+    expect(accepts(launchBody({ kind: 'sabotage' }))).toBe(true); // M4e
+    expect(accepts(launchBody({ kind: 'raid' }))).toBe(false);
     expect(accepts(launchBody({ kind: '__proto__' }))).toBe(false);
     expect(accepts(launchBody({ kind: undefined }))).toBe(false);
     expect(accepts(launchBody({ hex: 5 }))).toBe(false);

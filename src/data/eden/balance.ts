@@ -46,6 +46,9 @@ export const SENSOR_MAST_SIGHT = 3;
 export const HELD_RING_RADIUS = 1;
 /** Aegis zones: hexes this close to a Foundry take no building and no founding. */
 export const AEGIS_ZONE_RADIUS = 2;
+/** An Aegis pylon (M4e) extends its Foundry's zone by this many hexes around itself; one that stands further than `AEGIS_ZONE_RADIUS + PYLON_ZONE_REACH` from every Foundry has no zone to extend. */
+export const PYLON_ZONE_EXTENSION = 1;
+export const PYLON_ZONE_REACH = 1;
 
 /** Settlements. */
 export const MAX_SETTLEMENTS = 3;

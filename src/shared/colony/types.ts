@@ -165,7 +165,8 @@ export interface SoldierRecord {
 }
 
 /** `recovery` is the Kindling recovery (M4j, replacing Rescue on the board); `pickup` a pod pickup (M4j). */
-export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault' | 'recovery' | 'pickup';
+export type MissionKind =
+  'scout' | 'gather' | 'capture' | 'assault' | 'sabotage' | 'recovery' | 'pickup';
 export type MissionMode = 'auto' | 'manual';
 /** `silent` and `overwhelming` arrive with the Signal in Act II (M4d). */
 export type Doctrine = 'cautious' | 'standard' | 'aggressive' | 'silent' | 'overwhelming';
@@ -303,7 +304,7 @@ export interface DigJob {
 
 export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 'ash' | 'coast';
 export type FeatureId =
-  'ruin' | 'relay' | 'dampener' | 'vault' | 'uplink' | 'foundry' | 'stronghold';
+  'ruin' | 'relay' | 'dampener' | 'vault' | 'uplink' | 'foundry' | 'stronghold' | 'pylon';
 export type ImprovementId =
   | 'farm'
   | 'mine'
