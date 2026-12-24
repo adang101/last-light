@@ -339,6 +339,42 @@ describe('no rerolls', () => {
 });
 
 describe('leads', () => {
+  it('take the place of the next draw, and come no sooner than it would', () => {
+    const s = colony('done');
+    s.calls = {
+      ...newCalls(),
+      count: 3,
+      nextAt: s.minute + 600,
+      lead: { archetype: 'supply_column', at: s.minute + 60, chain: 2 },
+    };
+    const early = run(s, s.minute + 590);
+    expect(early.events.filter((e) => e.type === 'call_opened')).toHaveLength(0);
+    const due = run(early.s, s.minute + 601);
+    const opened = due.events.filter((e) => e.type === 'call_opened');
+    expect(opened.map((e) => [e.archetype, e.lead])).toEqual([['supply_column', true]]);
+    expect(due.s.calls!.nextAt! - (s.minute + 600)).toBeGreaterThanOrEqual(CALL_GAP[0]);
+  });
+
+  it('keep an ordinary draw off the kind a standing call already names', () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = colony('done');
+      s.seed = seed;
+      s.calls = newCalls();
+      for (const a of ARCHETYPES) s.calls.seen[a.id] = 1;
+      delete s.calls.seen.supply_column;
+      delete s.calls.seen.courier_hunt;
+      const first = openCall(s, s.minute, { archetype: 'quiet_ground' })!;
+      first.lead = 'supply_column';
+      delete s.calls.seen.supply_column;
+      delete s.calls.seen.courier_hunt;
+      const next = openCall(s, s.minute)!;
+      expect(next.archetype, `seed ${seed}`).toBe('courier_hunt');
+      checked++;
+    }
+    expect(checked).toBe(40);
+  }, 60_000);
+
   it('name one of the kinds met least', () => {
     let checked = 0;
     for (let seed = 1; seed <= 60; seed++) {

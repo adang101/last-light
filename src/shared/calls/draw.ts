@@ -149,13 +149,22 @@ function guestFor(s: ColonyState, n: number, now: number): string | undefined {
   return callRng(s.seed, n, 'guest').pick(pool).id;
 }
 
-/** The archetypes in the order they are tried: the ones met least often first, in a seeded order among equals. */
+/**
+ * The archetypes in the order they are tried: the ones met least often first; among equals, one a standing call's lead
+ * already names waits behind the others (winning that call brings it), then a seeded order.
+ */
 function archetypeOrder(s: ColonyState, n: number): ArchetypeDef[] {
   const rng = callRng(s.seed, n, 'kind');
   const seen = s.calls?.seen ?? {};
   // One roll each, in the registry's order, so which ones are open never moves another's roll.
-  return ARCHETYPES.map((a) => ({ a, seen: seen[a.id] ?? 0, roll: rng.next() }))
-    .sort((x, y) => x.seen - y.seen || x.roll - y.roll)
+  const promised = new Set((s.calls?.open ?? []).map((c) => c.lead));
+  return ARCHETYPES.map((a) => ({
+    a,
+    seen: seen[a.id] ?? 0,
+    held: promised.has(a.id) ? 1 : 0,
+    roll: rng.next(),
+  }))
+    .sort((x, y) => x.seen - y.seen || x.held - y.held || x.roll - y.roll)
     .map((x) => x.a)
     .filter((a) => archetypeOpen(s, a));
 }
@@ -295,7 +304,10 @@ export function openCall(s: ColonyState, now: number, o: DrawOptions = {}): Call
   const lead = callRng(s.seed, n, 'lead');
   if (chain < CALL_CHAIN_MAX && (a.silent || lead.chance(CALL_LEAD_PERCENT))) {
     // It names one of the kinds met least, so a chain brings something new where it can.
-    const others = ARCHETYPES.filter((x) => x.id !== a.id && archetypeOpen(s, x));
+    const promised = new Set(calls.open.map((x) => x.lead));
+    const open = ARCHETYPES.filter((x) => x.id !== a.id && archetypeOpen(s, x));
+    const unspoken = open.filter((x) => !promised.has(x.id));
+    const others = unspoken.length > 0 ? unspoken : open;
     const least = Math.min(...others.map((x) => calls.seen[x.id] ?? 0));
     const kinds = others.filter((x) => (calls.seen[x.id] ?? 0) === least);
     if (kinds.length > 0) call.lead = lead.pick(kinds).id;
