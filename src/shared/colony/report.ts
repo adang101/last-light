@@ -23,6 +23,8 @@ import type {
   RegionId,
   StockId,
 } from './types';
+import { linkChanges } from '../eden/roads';
+import { actOfState } from '../signal/state';
 
 /** The report is shown only after at least this long away (bible: M2e). */
 export const REPORT_MIN_MINUTES = 10;
@@ -45,6 +47,12 @@ export type ReportEntry =
       colonistIds: string[];
     }
   | { kind: 'cryo_gift'; minute: number; amount: number }
+  /** A standard wake's sleepers joined the crew, a hex of ash grew back, a Vigil was silenced (M4f). */
+  | { kind: 'wake'; minute: number; n: number }
+  | { kind: 'restored'; minute: number; hex: string }
+  | { kind: 'vigil_silenced'; minute: number; region: RegionId }
+  /** A road link between two settlements formed or broke while away (M4f, from Act II). */
+  | { kind: 'link'; minute: number; formed: boolean; a: string; b: string }
   /** An Eden improvement was finished (M3b1). */
   | {
       kind: 'improve_done';
@@ -341,6 +349,15 @@ export function buildColonyReport(
         break;
       case 'collected':
         break;
+      case 'wake_done':
+        entries.push({ kind: 'wake', minute: e.minute, n: e.n });
+        break;
+      case 'hex_restored':
+        entries.push({ kind: 'restored', minute: e.minute, hex: e.hex });
+        break;
+      case 'vigil_silenced':
+        entries.push({ kind: 'vigil_silenced', minute: e.minute, region: e.region });
+        break;
       case 'improve_done':
         entries.push({
           kind: 'improve_done',
@@ -622,6 +639,20 @@ export function buildColonyReport(
             shuttle.delivered[id] = (shuttle.delivered[id] ?? 0) + e.delivered[id];
         }
         break;
+    }
+  }
+
+  // road links are a matter of how the board ends up (M4f): timed by the last thing that could have changed them
+  if (actOfState(after) >= 2) {
+    for (const change of linkChanges(before.eden, after.eden)) {
+      const cause = events.filter((e) =>
+        change.formed
+          ? (e.type === 'improve_done' && e.improvement === 'road') ||
+            e.type === 'hex_contest_ended'
+          : e.type === 'counterattack_resolved' || e.type === 'hex_contest_ended',
+      );
+      const minute = cause[cause.length - 1]?.minute ?? after.minute;
+      entries.push({ kind: 'link', minute, ...change });
     }
   }
 

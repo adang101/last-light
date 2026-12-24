@@ -64,3 +64,45 @@ export function groupOf(
 
 /** What a group's shared stockpile holds at most, per resource. */
 export const groupCap = (group: readonly Settlement[]): number => STOCKPILE_CAP * group.length;
+
+export interface LinkChange {
+  formed: boolean;
+  a: string;
+  b: string;
+}
+
+/**
+ * The road links that differ between two boards, for the report and the event line (M4f): one entry for each join or
+ * break, not one for every pair a longer line connects. A settlement that is gone altogether breaks nothing here
+ * (its loss is its own news).
+ */
+export function linkChanges(
+  before: Pick<EdenState, 'hexes' | 'settlements'>,
+  after: Pick<EdenState, 'hexes' | 'settlements'>,
+): LinkChange[] {
+  const was = linkedGroups(before).map((g) => g.map((x) => x.id));
+  const now = linkedGroups(after).map((g) => g.map((x) => x.id));
+  const alive = new Set(after.settlements.map((x) => x.id));
+  const changes: LinkChange[] = [];
+  const diff = (from: string[][], to: string[][], formed: boolean): void => {
+    // what the two boards already share counts as joined: each entry then joins two of those parts
+    const root = new Map<string, string>();
+    const find = (id: string): string => {
+      const up = root.get(id);
+      return up === undefined || up === id ? id : find(up);
+    };
+    const join = (a: string, b: string): void => void root.set(find(a), find(b));
+    for (const g of from) for (const id of g.slice(1)) join(g[0]!, id);
+    for (const g of to) {
+      const here = g.filter((id) => alive.has(id));
+      for (const id of here.slice(1)) {
+        if (find(here[0]!) === find(id)) continue;
+        changes.push({ formed, a: here[0]!, b: id });
+        join(here[0]!, id);
+      }
+    }
+  };
+  diff(was, now, true);
+  diff(now, was, false);
+  return changes;
+}
