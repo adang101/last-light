@@ -1,7 +1,8 @@
 /** A taken Kindling crew in a hand-played battle (M4e): the Sabotage or Assault on its site carries the Rescue. */
 import { describe, expect, it } from 'vitest';
 import { buildMissionBattle } from '../../src/game/battle/missionBattle';
-import { missionVictory } from '../../src/shared/battle';
+import { isWalkable, missionVictory, stepNeighbors } from '../../src/shared/battle';
+import type { BattleState, Pos } from '../../src/shared/battle';
 import { applyAction } from '../../src/shared/colony/actions';
 import type { ColonyAction, ColonyState, MissionKind } from '../../src/shared/colony/types';
 import { missionBattleSpec } from '../../src/shared/missions/battle';
@@ -58,3 +59,43 @@ describe('a held crew on the battle map', () => {
     expect(missionVictory(state)).toBe(true);
   }, 60_000);
 });
+
+describe('the drop zone', () => {
+  it('is joined to the rest of the map, and the support unit comes down with the squad', () => {
+    for (const kind of ['sabotage', 'assault'] as const) {
+      for (let seed = 0; seed < 6; seed++) {
+        const base = spec(kind, false, true);
+        const state = buildMissionBattle(
+          { ...base, battleSeed: base.battleSeed + seed, supportId: 'mule' },
+          {},
+        );
+        const squad = state.units.filter((u) => u.team === 'player' && u.classId !== null);
+        const mule = state.units.find((u) => u.id === 'v1')!;
+        const reached = walk(state, squad[0]!.pos);
+        const goal = state.pois?.find((p) => p.tag === 'pylon' || p.tag === 'captive');
+        if (goal) expect(goal.area.some((a) => near(reached, a)), `${kind} ${seed}`).toBe(true);
+        for (const u of [...squad, mule]) expect(reached.has(`${u.pos.x},${u.pos.y}`)).toBe(true);
+        expect(Math.abs(mule.pos.x - squad[0]!.pos.x)).toBeLessThan(6);
+        expect(Math.abs(mule.pos.y - squad[0]!.pos.y)).toBeLessThan(6);
+      }
+    }
+  }, 60_000);
+});
+
+/** Every tile a soldier can walk to from `from`. */
+function walk(state: BattleState, from: Pos): Set<string> {
+  const seen = new Set([`${from.x},${from.y}`]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i++) {
+    for (const p of stepNeighbors(state.grid, queue[i]!, (q) => isWalkable(state.grid, q))) {
+      if (seen.has(`${p.x},${p.y}`)) continue;
+      seen.add(`${p.x},${p.y}`);
+      queue.push(p);
+    }
+  }
+  return seen;
+}
+
+/** A socket's tile is blocked itself: reaching a tile beside it is enough. */
+const near = (reached: Set<string>, a: Pos): boolean =>
+  [-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) => reached.has(`${a.x + dx},${a.y + dy}`)));

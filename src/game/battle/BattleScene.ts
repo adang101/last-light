@@ -178,7 +178,10 @@ export class BattleScene extends Phaser.Scene {
   private range: RangeBattleStart | null = null;
   /** Where the survivors' camp stands (where the first waited at the start): a Kindling recovery. */
   private camp: Pos | null = null;
-  /** The time (ms) a Cinder drop's pods began to fall: set when a drop battle opens on its first turn (M4e). */
+  /**
+   * The time (ms) a Cinder drop's pods began to fall (M4e): `Infinity` from the opening of a drop battle until its
+   * first frame, whose time it takes (the scene's clock is not running yet in `create`).
+   */
   private dropIntroAt: number | null = null;
   private night: NightFx | null = null;
   private marks: IntelMarks | null = null;
@@ -256,7 +259,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.range) this.initial = buildRangeBattle(this.range);
     this.camp = (this.initial ?? saved)?.survivors?.[0]?.pos ?? null;
     this.dropIntroAt =
-      mission?.context.spec.drop === true && !saved && !getReduceMotion() ? this.time.now : null;
+      mission?.context.spec.drop === true && !saved && !getReduceMotion() ? Infinity : null;
     this.state = saved ?? this.initial ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
@@ -507,6 +510,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   update(time: number): void {
+    if (this.dropIntroAt === Infinity) {
+      this.dropIntroAt = time;
+      this.iso.setSite(this.siteSprites());
+    }
     this.iso.update(time);
     this.ambience.update(time);
     this.night?.update(time);

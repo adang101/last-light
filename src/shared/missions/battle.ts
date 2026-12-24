@@ -59,6 +59,8 @@ export interface BattleSpec {
   modifiers?: string[];
   /** A Cinder drop (M4e): the squad lands mid-map with +1 AP, 1 less ammo and no evac zone. */
   drop?: boolean;
+  /** A defense only: the soldiers who dropped in as Cinders (see `defenseBattleSpec`). */
+  cinders?: string[];
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
   story?: { site: string; boss: boolean };
 }
