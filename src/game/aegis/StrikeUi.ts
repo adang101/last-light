@@ -35,6 +35,8 @@ export interface StrikeUiHost {
   fight(attackId: string): void;
   /** Go to the target hex on the Map tab. */
   show(hex: string): void;
+  /** Open the drop sheet for this warning on the Map tab (M4e). */
+  dropDefend(attackId: string): void;
   /** The chip was tapped: close the sheets so the cards come back. */
   expand(): void;
   /** Something about the cards changed on its own (a Leave armed or expired): lay them out again. */
@@ -129,6 +131,7 @@ export class StrikeUi {
     }
     if (id === 'fight') this.host.fight(line.attackId);
     else if (id === 'show') this.host.show(line.hex);
+    else if (id === 'drop') this.host.dropDefend(line.attackId);
     else this.host.respond(line.attackId, id);
   }
 

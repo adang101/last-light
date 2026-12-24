@@ -28,7 +28,8 @@ import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
 import { ASSAULT_FEATURES, CAPTURE_FEATURES, SABOTAGE_FEATURES } from '../../data/missions/balance';
-import { hexLaunchGate } from '../squads/briefingModel';
+import { dropGate, hexLaunchGate } from '../squads/briefingModel';
+import { groundWarOn } from '../../shared/ground/effects';
 import { MISSION_KINDS, openSiteAt, podsAt, recoveryTarget } from '../../shared/colony';
 import type { MissionKind } from '../../shared/colony';
 import { heldKeys } from '../../shared/eden/rules';
@@ -294,12 +295,24 @@ function missionActions(
       },
     ];
   }
-  return missionKindsFor(state, h, key).map((kind): SheetAction => ({
+  const kinds = missionKindsFor(state, h, key);
+  const actions = kinds.map((kind): SheetAction => ({
     id: `mission_${kind}`,
     labelKey: `ui.squads.action.send_${kind}`,
     ...hexLaunchGate(state, kind, key, minute),
     command: { kind: 'brief', hex: key, missionKind: kind },
   }));
+  // The ground war (Act II): with a Drop Bay aboard, Cinders can go down into any hex a mission could take
+  const first = kinds[0];
+  if (first && groundWarOn(state) && state.rooms.some((r) => r.type === 'drop_bay')) {
+    actions.push({
+      id: 'drop_here',
+      labelKey: 'ui.ground.action.drop_here',
+      ...dropGate(state, first, key, minute),
+      command: { kind: 'brief', hex: key, missionKind: first, drop: true },
+    });
+  }
+  return actions;
 }
 
 function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number): SheetAction[] {

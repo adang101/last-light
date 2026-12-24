@@ -51,10 +51,14 @@ import type {
 } from '../../shared/colony';
 import { openSiteAt } from '../../shared/colony';
 import { factorsOf } from '../../shared/ground/effects';
+import { isCinder } from '../../shared/ground/rules';
+import { DROP_MINUTES } from '../../data/ground/balance';
+import { DESCENT_MINUTES } from '../../data/missions/balance';
 import { supportTravelFactor } from '../../shared/ground/units';
 import {
   availableUnits,
   briefingGroundRows,
+  dropRows,
   previewModifiers,
   unitName,
 } from '../ground/groundModel';
@@ -97,6 +101,8 @@ export interface Draft {
   mode: MissionMode;
   /** The Hangar's support unit that goes with the squad (M4e): a drone, a turret kit, a Mule or a Bulldog. */
   supportId?: string | null;
+  /** A Cinder drop (M4e): the squad is Cinders only and goes down in pods, 15 minutes, with no evac zone. */
+  drop?: boolean;
 }
 
 export interface SquadCandidate {
@@ -111,11 +117,16 @@ export interface SquadCandidate {
 }
 
 /** Soldiers who could go: on the roster, aboard and not out on a mission. Ready first (strongest first), then wounded. */
-export function squadCandidates(state: ColonyState, minute: number): SquadCandidate[] {
+export function squadCandidates(
+  state: ColonyState,
+  minute: number,
+  cindersOnly = false,
+): SquadCandidate[] {
   const out: SquadCandidate[] = [];
   for (const c of state.colonists) {
     const r = c.soldier;
     if (!r?.active || !isAboard(state, c)) continue;
+    if (cindersOnly && !isCinder(c)) continue;
     out.push({
       id: c.id,
       name: colonistName(c, t),
@@ -154,6 +165,37 @@ export function defaultDraft(state: ColonyState, kind: MissionKind, minute: numb
     pick = [...pick, ...hurt.slice(0, MIN_SQUAD - pick.length)];
   }
   return { soldierIds: pick.map((c) => c.id), doctrine: 'standard', mode: 'auto' };
+}
+
+/** The draft of a Cinder drop: the strongest ready Cinders (up to five), Auto, Standard. */
+export function dropDraft(state: ColonyState, minute: number): Draft {
+  const ready = squadCandidates(state, minute, true).filter((c) => !c.wounded);
+  return {
+    soldierIds: ready.slice(0, MAX_SQUAD).map((c) => c.id),
+    doctrine: 'standard',
+    mode: 'auto',
+    drop: true,
+  };
+}
+
+/**
+ * Whether a Cinder drop into this hex is on offer: the Drop Bay's drops and a Vigil's watch refuse it with the rule's
+ * reason, and fewer than four ready Cinders say so.
+ */
+export function dropGate(
+  state: ColonyState,
+  kind: MissionKind,
+  hex: string,
+  minute: number,
+): { enabled: boolean; reasonKey?: string } {
+  const draft = dropDraft(state, minute);
+  const check = canPerform(state, launchAction(kind, hex, draft), minute);
+  if (check.ok) return { enabled: true };
+  if (draft.soldierIds.length < MIN_SQUAD && check.error === 'colony.error.mission_bad_squad') {
+    return { enabled: false, reasonKey: 'ui.ground.reason.few_cinders' };
+  }
+  if (SQUAD_ERRORS.includes(check.error as string)) return { enabled: true };
+  return { enabled: false, reasonKey: check.error };
 }
 
 /** What a draft's wounded say: how many are ready and hurt, and when enough are fit to make a squad of four. */
@@ -230,6 +272,7 @@ export const launchAction = (kind: MissionKind, hex: string, d: Draft): ColonyAc
   soldierIds: d.soldierIds,
   mode: d.mode,
   ...(d.supportId ? { supportId: d.supportId } : {}),
+  ...(d.drop ? { drop: true } : {}),
   // Silent and Overwhelming mean nothing on a mission that makes no noise or is fought by hand: it goes out Standard.
   doctrine:
     SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, d.mode)
@@ -395,8 +438,11 @@ export function briefingModel(
   const modifiers = previewModifiers(state, kind, hex);
   const pace = factorsOf({ modifiers }).travel * supportTravelFactor(draft.supportId);
   const ground = Math.ceil(dep.ground * pace);
-  const outMinutes = Math.max(0, dep.departAt - minute) + dep.descent + ground;
-  const backMinutes = dep.descent + ground;
+  // a drop skips the dropship's leg and the walk: pods, 15 minutes; home on the next shuttle
+  const outMinutes = draft.drop
+    ? DROP_MINUTES
+    : Math.max(0, dep.departAt - minute) + dep.descent + ground;
+  const backMinutes = draft.drop ? DESCENT_MINUTES : dep.descent + ground;
   const arrival = minute + outMinutes;
   // The roll sees the hex as it is when the squad arrives, not as it is now.
   const intelNow = intelOf(state, hex, minute);
@@ -455,7 +501,7 @@ export function briefingModel(
   const rows: Row[] = [
     {
       kind: 'title',
-      text: t('ui.squads.brief.title', {
+      text: t(draft.drop ? 'ui.ground.drop.title' : 'ui.squads.brief.title', {
         kind: t(`mission.kind.${kind}`),
         place: placeLabel(state, hex),
       }),
@@ -608,6 +654,7 @@ export function briefingModel(
     text: t('ui.squads.brief.xp'),
     value: String(auto ? autoXp(kind, 'success') : MISSION_XP[kind]),
   });
+  if (draft.drop) rows.push(...dropRows(state, hex, minute));
   rows.push(...briefingGroundRows(state, kind, hex, modifiers, draft.supportId, auto, minute));
   rows.push({ kind: 'head', text: t('ui.squads.brief.garrison') });
   rows.push(...garrisonRows(state, kind, hex, intel));
@@ -616,7 +663,7 @@ export function briefingModel(
   const actions: SheetAction[] = [
     act({
       id: 'launch',
-      labelKey: 'ui.squads.action.launch',
+      labelKey: draft.drop ? 'ui.ground.action.drop' : 'ui.squads.action.launch',
       enabled: launch.enabled,
       ...(launch.reasonKey ? { reasonKey: launch.reasonKey } : {}),
       primary: true,
@@ -642,6 +689,17 @@ export function briefingModel(
       enabled: true,
       command: { kind: 'ui', id: 'brief_mode' },
     }),
+    ...(draft.drop
+      ? [
+          act({
+            id: 'drop_kind',
+            labelKey: 'ui.ground.action.drop_kind',
+            vars: { kind: t(`mission.kind.${kind}`) },
+            enabled: true,
+            command: { kind: 'ui' as const, id: 'brief_kind' },
+          }),
+        ]
+      : []),
     ...(availableUnits(state).length > 0 || draft.supportId
       ? [
           act({

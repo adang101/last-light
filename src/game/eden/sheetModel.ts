@@ -20,7 +20,7 @@ export type SheetCommand =
   /** Select another hex (a settlement centre). */
   | { kind: 'select'; hex: string }
   /** Open the briefing for a mission kind against a hex (M3c). */
-  | { kind: 'brief'; hex: string; missionKind: MissionKind }
+  | { kind: 'brief'; hex: string; missionKind: MissionKind; drop?: boolean }
   /** Open the sheet of a mission in the field. */
   | { kind: 'mission'; missionId: string }
   /** Fight (or resume) the hand-played battle of a mission. */

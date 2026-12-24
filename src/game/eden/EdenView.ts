@@ -63,17 +63,19 @@ import {
   zoomLimits,
 } from './mapView';
 import type { MapView, Rect } from './mapView';
-import { buildOptions, hexSheetModel } from './hexSheet';
+import { buildOptions, hexOfKey, hexSheetModel, missionKindsFor } from './hexSheet';
 import {
   briefingModel,
   defaultDraft,
+  dropDraft,
   nextDoctrine,
   switchMode,
   squadCandidates,
   toggleSoldier,
 } from '../squads/briefingModel';
 import type { Draft } from '../squads/briefingModel';
-import { nextUnit } from '../ground/groundModel';
+import { DEFENSE_DROP_MAX } from '../../data/ground/balance';
+import { defenseCrew, dropDefenseSheet, nextUnit } from '../ground/groundModel';
 import {
   markerAt,
   missionMarkers,
@@ -96,7 +98,9 @@ type SheetMode =
   | { kind: 'hex' }
   | { kind: 'mission'; id: string }
   | { kind: 'bay' }
-  | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft };
+  | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft }
+  /** A Cinder drop to answer a counterattack's warning (M4e). */
+  | { kind: 'dropdef'; attackId: string; soldierIds: string[] };
 
 const DRAG_THRESHOLD = 8;
 /** The phone sheet never takes more than this share of the screen: the table stays in sight above it. */
@@ -742,6 +746,10 @@ export class EdenView {
       );
       if (model) return model;
       this.mode = { kind: 'hex' }; // the squad is home: back to the hex it flew to
+    } else if (m.kind === 'dropdef') {
+      const model = dropDefenseSheet(state, m, minute);
+      if (model) return model;
+      this.mode = { kind: 'hex' }; // the warning is over
     } else if (m.kind === 'briefing') {
       const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
       if (brief) return brief.sheet;
@@ -771,7 +779,7 @@ export class EdenView {
   }
 
   /** Open the briefing for a mission kind against a hex, with the strongest ready soldiers chosen. */
-  openBriefing(hex: string, kind: MissionKind): boolean {
+  openBriefing(hex: string, kind: MissionKind, drop = false): boolean {
     if (!this.known.has(hex)) return false;
     const minute = checkMinute(this.host.state, this.host.nowMinute());
     this.panel.resetScroll();
@@ -779,7 +787,9 @@ export class EdenView {
       kind: 'briefing',
       hex,
       missionKind: kind,
-      draft: defaultDraft(this.host.state, kind, minute),
+      draft: drop
+        ? dropDraft(this.host.state, minute)
+        : defaultDraft(this.host.state, kind, minute),
     };
     this.selected = hex;
     this.afterModeChange();
@@ -804,6 +814,19 @@ export class EdenView {
   /** The screen box of the open sheet, or null (the mission toast keeps clear of it). */
   sheetBox(): { x: number; y: number; w: number; h: number } | null {
     return this.shownFlag && this.panel.visible ? { ...this.panel.rect } : null;
+  }
+
+  /** Open the drop sheet for a counterattack's warning, with the strongest ready Cinders named (M4e). */
+  openDropDefense(attackId: string): boolean {
+    const state = this.host.state;
+    const atk = state.aegis.attacks.find((a) => a.id === attackId);
+    if (!atk || atk.hex === null || !this.known.has(atk.hex)) return false;
+    const minute = checkMinute(state, this.host.nowMinute());
+    this.panel.resetScroll();
+    this.mode = { kind: 'dropdef', attackId, soldierIds: defenseCrew(state, minute) };
+    this.selected = atk.hex;
+    this.afterModeChange();
+    return true;
   }
 
   /** What the sheet is showing: 'hex', 'mission' or 'briefing' (dev hook and tests). */
@@ -885,10 +908,14 @@ export class EdenView {
         const err = this.host.dispatch(c.action);
         if (!err && c.action.type === 'found') this.select(this.selected);
         if (!err && c.action.type === 'launchMission') this.launched(c.action.hex);
+        if (!err && c.action.type === 'dropToDefend') {
+          this.host.note(t('ui.ground.drop.done'));
+          this.select(this.selected);
+        }
         break;
       }
       case 'brief':
-        this.openBriefing(c.hex, c.missionKind);
+        this.openBriefing(c.hex, c.missionKind, c.drop === true);
         break;
       case 'mission':
         this.openMission(c.missionId);
@@ -946,8 +973,20 @@ export class EdenView {
       this.afterModeChange();
       return;
     }
+    if (m.kind === 'dropdef') {
+      if (id === 'dd_back') this.select(this.selected);
+      else if (id === 'dd_pick') this.openDropTeamPicker();
+      return;
+    }
     if (m.kind !== 'briefing') return;
-    if (id === 'brief_back') {
+    if (id === 'brief_kind') {
+      const h = hexOfKey(this.host.state, m.hex);
+      const kinds = h ? missionKindsFor(this.host.state, h, m.hex) : [];
+      const at = kinds.indexOf(m.missionKind);
+      const next = kinds[(at + 1) % Math.max(1, kinds.length)] ?? m.missionKind;
+      this.mode = { ...m, missionKind: next };
+      this.afterModeChange();
+    } else if (id === 'brief_back') {
       this.select(m.hex);
     } else if (id === 'brief_doctrine') {
       this.mode = {
@@ -981,7 +1020,7 @@ export class EdenView {
     const minute = checkMinute(state, this.host.nowMinute());
     const rows = (): PickRow[] => {
       const cur = this.mode.kind === 'briefing' ? this.mode.draft : m.draft;
-      return squadCandidates(state, minute).map((c): PickRow => {
+      return squadCandidates(state, minute, cur.drop === true).map((c): PickRow => {
         const on = cur.soldierIds.includes(c.id);
         return {
           id: c.id,
@@ -1031,6 +1070,62 @@ export class EdenView {
         (m.missionKind === 'capture'
           ? t('ui.squads.pick.capture_note', { count: m.draft.soldierIds.length, max: MAX_SQUAD })
           : t('ui.squads.pick.count', { count: m.draft.soldierIds.length, max: MAX_SQUAD })),
+    );
+  }
+
+  /** The ready Cinders who could drop on a warning; a tap puts one in or out of the team (the list stays open). */
+  openDropTeamPicker(): void {
+    const m = this.mode;
+    if (m.kind !== 'dropdef') return;
+    const state = this.host.state;
+    const minute = checkMinute(state, this.host.nowMinute());
+    const rows = (): PickRow[] => {
+      const cur = this.mode.kind === 'dropdef' ? this.mode.soldierIds : m.soldierIds;
+      return squadCandidates(state, minute, true)
+        .filter((c) => !c.wounded)
+        .map((c): PickRow => {
+          const on = cur.includes(c.id);
+          return {
+            id: c.id,
+            label: c.name,
+            detail: t('ui.ground.pick.detail', {
+              class: t(`class.${c.classId}.name`),
+              rank: t(`rank.${c.rank}.name`),
+              strength: Math.round(c.strength),
+            }),
+            tag: on ? t('ui.squads.pick.in') : undefined,
+            dim: !on,
+            keepOpen: true,
+            onPick: () => {
+              if (this.mode.kind !== 'dropdef') return;
+              const have = this.mode.soldierIds;
+              const next = have.includes(c.id)
+                ? have.filter((x) => x !== c.id)
+                : have.length < DEFENSE_DROP_MAX
+                  ? [...have, c.id]
+                  : have;
+              this.mode = { ...this.mode, soldierIds: next };
+              this.picker.setRows(rows());
+              this.picker.setNotice(
+                t('ui.squads.pick.count', { count: next.length, max: DEFENSE_DROP_MAX }),
+              );
+              this.sheetSig = '';
+              this.refreshSheet();
+            },
+          };
+        });
+    };
+    this.picker.open(
+      {
+        title: t('ui.ground.pick.title'),
+        rows: rows(),
+        emptyText: t('ui.ground.drop.no_team'),
+        action: { labelKey: 'ui.squads.action.done', onClick: () => this.picker.close_() },
+      },
+      this.pickPlace(),
+    );
+    this.picker.setNotice(
+      t('ui.squads.pick.count', { count: m.soldierIds.length, max: DEFENSE_DROP_MAX }),
     );
   }
 

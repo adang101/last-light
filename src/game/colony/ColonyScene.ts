@@ -1997,6 +1997,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       respond: (id, response) => this.respondStrike(id, response),
       fight: (id) => void this.fightMission(id),
       show: (hex) => this.showHex(hex),
+      dropDefend: (id) => this.openDropDefense(id),
       expand: () => this.closeOtherSheets(),
       changed: () => this.layoutBars(),
     });
@@ -2234,6 +2235,24 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.mapHexPending = hex;
     this.setTab('map');
     this.selectPendingHex();
+  }
+
+  /** Go to the Map tab with the drop sheet of a counterattack's warning open (M4e). */
+  openDropDefense(attackId: string): void {
+    if (!this.ready) return;
+    this.mapDropPending = attackId;
+    this.setTab('map');
+    this.selectPendingDrop();
+  }
+
+  private mapDropPending: string | null = null;
+
+  private selectPendingDrop(): void {
+    if (!this.mapDropPending || !this.eden || this.tab !== 'map') return;
+    const id = this.mapDropPending;
+    this.mapDropPending = null;
+    this.eden.openDropDefense(id);
+    this.layoutBars();
   }
 
   /** Go to a Located wreck on the Map tab with its recovery briefing open. */
@@ -2606,6 +2625,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (this.tab === 'map') this.enterMap();
       this.selectPendingHex();
       this.selectPendingBrief();
+      this.selectPendingDrop();
       this.selectPendingMission();
     } catch (err) {
       console.warn('[eden] the war table could not start', err);

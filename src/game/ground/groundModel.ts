@@ -34,6 +34,12 @@ import {
   weaponsDeckTier,
 } from '../../shared/ground/rules';
 import { hasKey } from '../../i18n';
+import { DROP_AMMO_PENALTY, DROP_LANDING_AP } from '../../data/ground/balance';
+import { dropRefusal } from '../../shared/ground/rules';
+import { teamStrength } from '../../shared/ground/cinders';
+import { DEFENSE_DROP_MAX } from '../../data/ground/balance';
+import type { Attack } from '../../shared/colony';
+import type { SheetModel } from '../eden/sheetModel';
 import { eventOpen, eventWindow, safeChoice } from '../../shared/ground/midMission';
 import { MAX_REINFORCE } from '../../shared/ground/support';
 import { supportUnitError } from '../../shared/ground/units';
@@ -674,4 +680,123 @@ export function groundRoomRows(state: ColonyState, room: Room, minute: number): 
     default:
       return [];
   }
+}
+
+// --- the drop sheet ---------------------------------------------------------------------------------------------------
+/** Why a drop into this hex cannot go now, in words (a Vigil's watch, no drops left, no Bay), or null. */
+export function dropRefusalText(state: ColonyState, hex: string, minute: number): string | null {
+  const why = dropRefusal(state, hex, minute);
+  return why ? t(why) : null;
+}
+
+/** The drop's rows on a briefing: today's drops, what the landing is like, and a Vigil's refusal in plain words. */
+export function dropRows(state: ColonyState, hex: string, minute: number): Row[] {
+  if (!groundWarOn(state)) return [];
+  const allowed = dropsAllowed(state);
+  const rows: Row[] = [
+    { kind: 'head', text: t('ui.ground.drop.head') },
+    {
+      kind: 'kv',
+      text: t('ui.ground.room.drops_today'),
+      value: t('ui.ground.room.of', {
+        n: Math.min(dropsInDay(state, minute), allowed),
+        max: allowed,
+      }),
+      art: { key: groundIconKey('cinder') },
+    },
+    {
+      kind: 'dim',
+      text: t('ui.ground.drop.landing', { ap: DROP_LANDING_AP, ammo: DROP_AMMO_PENALTY }),
+    },
+  ];
+  const why = dropRefusalText(state, hex, minute);
+  if (why) rows.push({ kind: 'warn', text: why });
+  return rows;
+}
+
+/** A drop to answer a counterattack's warning: who goes. */
+export interface DropDefense {
+  attackId: string;
+  soldierIds: string[];
+}
+
+/** The strongest ready Cinders for a defense drop (at most five). */
+export function defenseCrew(state: ColonyState, minute: number): string[] {
+  return readyCinders(state, minute)
+    .sort((a, b) => (b.soldier?.xp ?? 0) - (a.soldier?.xp ?? 0) || a.id.localeCompare(b.id))
+    .slice(0, DEFENSE_DROP_MAX)
+    .map((c) => c.id);
+}
+
+/**
+ * The drop sheet for a counterattack's warning: the team's strength is added to the hex's garrison in full for that
+ * strike; the Drop Bay's day and a Vigil's watch refuse it with their reason. Null when the warning is gone.
+ */
+export function dropDefenseSheet(
+  state: ColonyState,
+  dd: DropDefense,
+  minute: number,
+): SheetModel | null {
+  const atk: Attack | undefined = state.aegis.attacks.find((a) => a.id === dd.attackId);
+  if (!atk || atk.status !== 'warning' || atk.hex === null || !groundWarOn(state)) return null;
+  const place = placeLabel(state, atk.hex);
+  const rows: Row[] = [
+    {
+      kind: 'title',
+      text: t('ui.ground.drop.defend_title', { place }),
+      art: { key: groundIconKey('cinder') },
+    },
+    {
+      kind: 'sub',
+      text: t('ui.ground.drop.defend_sub', { time: spanText(Math.max(0, atk.landAt - minute)) }),
+    },
+    { kind: 'text', text: t('ui.ground.drop.defend_note') },
+    ...dropRows(state, atk.hex, minute).slice(1),
+  ];
+  rows.push({
+    kind: 'head',
+    text: t('ui.ground.drop.team', { count: dd.soldierIds.length, max: DEFENSE_DROP_MAX }),
+  });
+  for (const id of dd.soldierIds) {
+    const c = state.colonists.find((x) => x.id === id);
+    if (c) rows.push({ kind: 'text', text: cinderName(c), art: { key: groundIconKey('cinder') } });
+  }
+  if (dd.soldierIds.length === 0) rows.push({ kind: 'dim', text: t('ui.ground.drop.no_team') });
+  else {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.ground.drop.adds'),
+      value: String(Math.round(teamStrength(state, dd.soldierIds, minute))),
+    });
+  }
+  const action = { type: 'dropToDefend' as const, attackId: atk.id, soldierIds: dd.soldierIds };
+  const r = dd.soldierIds.length === 0 ? null : canPerform(state, action, minute);
+  const actions: SheetAction[] = [
+    {
+      id: 'drop',
+      labelKey: 'ui.ground.action.drop',
+      enabled: r?.ok === true,
+      ...(r && !r.ok
+        ? { reasonKey: r.error as string }
+        : r === null
+          ? { reasonKey: 'ui.ground.reason.no_team' }
+          : {}),
+      primary: true,
+      command: { kind: 'dispatch', action },
+    },
+    {
+      id: 'team',
+      labelKey: 'ui.ground.action.team',
+      vars: { count: dd.soldierIds.length },
+      enabled: true,
+      command: { kind: 'ui', id: 'dd_pick' },
+    },
+    {
+      id: 'back',
+      labelKey: 'ui.squads.action.back',
+      enabled: true,
+      command: { kind: 'ui', id: 'dd_back' },
+    },
+  ];
+  return { rows, actions };
 }
