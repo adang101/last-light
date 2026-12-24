@@ -5,6 +5,8 @@ import { markSeen } from '../../src/shared/aegis/online';
 import type { ColonyState } from '../../src/shared/colony/types';
 import { strikePrologue } from '../../src/shared/vault';
 import { roomOf, runningColony } from '../colony/helpers';
+import { createColony } from '../../src/shared/colony/state';
+import { playPrologue } from '../campaign/prologuePlayer';
 
 /** Three rooms struck at once: Hydroponics, the Reactor and Quarters (the Barracks arrives with the campaign). */
 function struck(seed: number): { s: ColonyState; ids: string[] } {
@@ -66,5 +68,44 @@ describe('the prologue incident', () => {
     expect(r.rooms.find((x) => x.id === ids[1])!.integrity).toBe(0);
     expect(r.rooms.find((x) => x.id === ids[2])!.integrity).toBe(0);
     expect(r.colonists).toHaveLength(n);
+  });
+});
+
+describe('the prologue incident at the end of the Eden ambush (M4j)', () => {
+  const lastVolley = (seed: number) =>
+    playPrologue(createColony(seed, 0), 0, {
+      until: (s) => s.campaign.opening?.engagement?.last === true,
+    }).state;
+  const typeOf = (s: ColonyState, id: string) => s.rooms.find((r) => r.id === id)!.type;
+
+  it('strikes Hydroponics, the Reactor and Quarters once the wing is spent', () => {
+    const s = lastVolley(1);
+    expect(s.vault.prologue!.roomIds.map((id) => typeOf(s, id)).sort()).toEqual([
+      'hydroponics',
+      'quarters',
+      'reactor',
+    ]);
+  });
+
+  it('still saves exactly the room the crew were dragged into, whichever of the three', () => {
+    for (const seed of [1, 2]) {
+      for (let pick = 0; pick < 3; pick++) {
+        const end = playPrologue(createColony(seed, 0), 0, { save: pick }).state;
+        const kept = ['hydroponics', 'reactor', 'quarters'][pick]!;
+        expect(end.campaign.choices.saved, `seed ${seed} pick ${pick}`).toBe(kept);
+        const wrecked = end.rooms.filter((r) => r.integrity === 0).map((r) => r.type);
+        expect(wrecked.sort(), `seed ${seed} pick ${pick}`).toEqual(
+          ['hydroponics', 'reactor', 'quarters'].filter((t) => t !== kept).sort(),
+        );
+      }
+    }
+  });
+
+  it('lets the Bridge choose after three minutes if nobody does: the first room is held', () => {
+    const s = lastVolley(3);
+    expect(s.vault.prologue?.saved).toBeNull();
+    const end = playPrologue(s, 0, { bridge: true }).state;
+    expect(end.campaign.choices.saved).toBe('hydroponics');
+    expect(end.colonists).toHaveLength(s.colonists.length);
   });
 });

@@ -404,7 +404,7 @@ export class StoryUi {
     if (!this.card) return;
     const begin = this.card.id === 'prologue' && this.host.state.campaign.mode === 'unstarted';
     this.memory.mark(this.card.id);
-    if (begin) this.host.dispatch({ type: 'beginStory' });
+    if (begin) this.host.dispatch({ type: 'beginPrologue' });
     this.card = null;
     this.clearCard();
     this.chipSig = '';

@@ -60,6 +60,8 @@ const HOUR = 60;
 export function simulate(state: ColonyState, toMinute: number): SimResult {
   const s = cloneState(state);
   const events: ColonyEvent[] = [];
+  // The prologue (M4j) happens before the clock starts: the colony's minute stays where it was until the Eden ambush ends.
+  if (s.campaign.opening) return { state: s, events };
   const span = toMinute - s.minute;
   if (span <= 0) {
     s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute, shuttlePeriod(s));

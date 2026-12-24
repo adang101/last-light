@@ -6,11 +6,7 @@ import {
   HOLD_SACRIFICE_BONUS,
   HOLD_SACRIFICE_FROM_WAVE,
   HOLD_SACRIFICES,
-  PROLOGUE_ROOMS,
-  STORY_START_RATIONS,
   REARGUARD_MINUTES,
-  VIGIL_GRACE_MINUTES,
-  VIGIL_ID,
   WAKE_CRYO_COST,
   WAKE_TOTAL,
 } from '../../data/campaign/balance';
@@ -23,24 +19,18 @@ import type {
   HoldSacrifice,
   HoldState,
 } from '../colony/types';
-import { storageCap } from '../colony/core';
 import { edenIndex, isCentre, settlementKey } from '../eden/rules';
 import { startIncident } from '../vault/incidents';
-import { strikePrologue } from '../vault/prologue';
 import { isWrecked } from '../vault/rooms';
-import { activateVigil } from '../vault/selectors';
 import { canAfford } from './effects';
 import { canHoldRearguard, killableImprovement } from './hold';
-import { resolveEvent, startChapter } from './step';
-import { pickSites } from './sites';
-import { generateKindlings } from '../kindlings/generate';
+import { resolveEvent } from './step';
 
 export type CampaignAction = Extract<
   ColonyAction,
-  { type: 'beginStory' | 'answerEvent' | 'chooseWake' | 'startHold' | 'holdSacrifice' }
+  { type: 'answerEvent' | 'chooseWake' | 'startHold' | 'holdSacrifice' }
 >;
 export const CAMPAIGN_ACTION_TYPES: readonly CampaignAction['type'][] = [
-  'beginStory',
   'answerEvent',
   'chooseWake',
   'startHold',
@@ -52,39 +42,6 @@ export const isCampaignAction = (a: ColonyAction): a is CampaignAction =>
 export type CampaignOutcome = { error: ColonyErrorKey } | { ok: true; events: ColonyEvent[] };
 const fail = (error: ColonyErrorKey): CampaignOutcome => ({ error });
 const ok = (events: ColonyEvent[] = []): CampaignOutcome => ({ ok: true, events });
-
-function beginStory(s: ColonyState, now: number): CampaignOutcome {
-  const c = s.campaign;
-  if (c.mode !== 'unstarted') return fail('colony.error.story_started');
-  const events: ColonyEvent[] = [{ type: 'story', minute: now, what: 'begun' }];
-  c.mode = 'story';
-  c.act = 1;
-  c.startedAt = now;
-  c.phase = 'prologue';
-  c.chapter = 0;
-  c.sites = pickSites(s.seed, s.eden);
-  // TODO(M4j prologue slice): the Kindlings fall at the end of the Eden ambush, which moves `beginStory` there; until
-  // the prologue is rebuilt the wing is made here, when the story begins.
-  s.kindlings = generateKindlings(s.seed, s.eden, now);
-  s.aegis.act = 1;
-  s.resources.rations = Math.min(
-    storageCap(s.rooms, 'rations'),
-    s.resources.rations + STORY_START_RATIONS,
-  );
-  activateVigil(s, VIGIL_ID, now + VIGIL_GRACE_MINUTES);
-  const rooms = PROLOGUE_ROOMS.flatMap((type) => {
-    const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
-    return r ? [r.id] : [];
-  });
-  if (rooms.length < 2) {
-    // A ship without the rooms the strikes need: the story opens at chapter 1.
-    c.flags.push('prologue_done');
-    startChapter(s, 1, now, events);
-  } else {
-    strikePrologue(s, rooms, now, events);
-  }
-  return ok(events);
-}
 
 function answerEvent(
   s: ColonyState,
@@ -222,8 +179,6 @@ function commitSacrifice(
 
 export function performCampaign(s: ColonyState, a: CampaignAction, now: number): CampaignOutcome {
   switch (a.type) {
-    case 'beginStory':
-      return beginStory(s, now);
     case 'answerEvent':
       return answerEvent(s, a, now);
     case 'chooseWake':

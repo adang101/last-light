@@ -1,7 +1,6 @@
 /** Shared helpers for the Kindling tests: a story colony, wrecks revealed by hand and a squad that can go. */
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
-import { createColony } from '../../src/shared/colony/state';
 import type {
   ColonyAction,
   ColonyEvent,
@@ -15,13 +14,11 @@ import { parseHexKey } from '../../src/shared/eden/hex';
 import { markSeen } from '../../src/shared/aegis/online';
 import { generateKindlings, kindlingById } from '../../src/shared/kindlings';
 import { baseWithSquad, launch, stepTo } from '../missions/helpers';
+import { startedStory } from '../campaign/prologuePlayer';
 
 /** A new colony whose story has begun: the wing is made at once (until the prologue slice moves it). */
 export function storyColony(seed: number, minute = 0): ColonyState {
-  const s = createColony(seed, minute);
-  const r = applyAction(s, { type: 'beginStory' }, minute);
-  if (!r.ok) throw new Error(`beginStory refused: ${r.error}`);
-  return r.state;
+  return startedStory(seed, minute);
 }
 
 export const wingOf = (s: ColonyState): Kindling[] => s.kindlings.wing;

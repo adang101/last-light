@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { markSeen } from '../../src/shared/aegis/online';
-import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
-import { cloneState, createColony } from '../../src/shared/colony/state';
+import { cloneState } from '../../src/shared/colony/state';
 import type { ColonyState } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
+import { startedStory } from './prologuePlayer';
 import { runActOne } from './actOnePlayer';
 
 /** One long jump must equal any split of it (bible: one simulation, however it is cut up). */
@@ -27,16 +27,10 @@ const same = (a: ColonyState, b: ColonyState): void => {
 describe('split invariance: the campaign, the prologue and incidents', () => {
   it('the prologue and the first chapter, online and then away', () => {
     for (const seed of [1, 2, 3, 4]) {
-      let s = applyAction(createColony(seed, 0), { type: 'beginStory' }, 0).state;
-      // the player answers once, then leaves for two days
-      const room = s.vault.prologue!.roomIds[seed % 3]!;
-      s = applyAction(
-        s,
-        { type: 'sendCrew', roomId: room, colonistIds: s.colonists.slice(0, 4).map((c) => c.id) },
-        2,
-      ).state;
+      // the prologue is played through, then the player leaves for two days
+      const s = startedStory(seed, 0, { save: seed % 3 });
       const span = 2880;
-      const once = simulate(s, 2 + span).state;
+      const once = simulate(s, span).state;
       same(splits(s, span, seed), once);
       expect(once.campaign.chapter).toBeGreaterThanOrEqual(1);
     }

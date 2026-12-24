@@ -22,6 +22,13 @@ import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegi
 import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
 import { isCampaignAction, performCampaign } from '../campaign/actions';
+import {
+  isOpeningAction,
+  isRangeReport,
+  openOnDuringOpening,
+  performOpening,
+  progressOpening,
+} from '../campaign/opening';
 import { isKindlingAction, performKindling } from '../kindlings/actions';
 import { isResearchAction, performResearch } from '../research/actions';
 import { deckOpen } from '../research/effects';
@@ -333,7 +340,29 @@ function collectAll(s: ColonyState, minute: number): Outcome {
   return events.length > 0 ? done(events) : fail(blocked);
 }
 
+/**
+ * The prologue (M4j): its own actions, and while it runs only the ship's chores are open. Every rule runs on the
+ * prologue's sub-clock (the colony's minute is lent and put back), and the story begins when the ambush ends.
+ */
 function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
+  const op = s.campaign.opening;
+  if (isOpeningAction(action) || (op && isRangeReport(action))) {
+    const r = performOpening(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (!op) return performAny(s, action, minute);
+  if (!openOnDuringOpening(action)) return fail('colony.error.story_locked');
+  const base = s.minute;
+  s.minute = base + op.t;
+  const r = performAny(s, action, s.minute);
+  s.minute = base;
+  if ('error' in r) return r;
+  const events = [...r.events];
+  progressOpening(s, minute, events);
+  return done(events);
+}
+
+function performAny(s: ColonyState, action: ColonyAction, minute: number): Outcome {
   if (isEdenAction(action)) {
     const r = performEden(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);

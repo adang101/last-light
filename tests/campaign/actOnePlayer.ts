@@ -10,7 +10,6 @@
  */
 import { HOLD_SACRIFICE_FROM_WAVE, WAKE_BATCH } from '../../src/data/campaign/balance';
 import { freeBeds } from '../../src/shared/campaign/people';
-import { MAX_RESPONDERS } from '../../src/data/vault/balance';
 import { MAX_SQUAD, MIN_SQUAD, ROSTER_MAX } from '../../src/data/missions/balance';
 import { GRID_WIDTH } from '../../src/data/colony/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
@@ -24,7 +23,6 @@ import { briefingOdds } from '../../src/shared/missions';
 import { researchView } from '../../src/shared/research';
 import { soldierStrength } from '../../src/shared/missions/squad';
 import { isWrecked } from '../../src/shared/vault';
-import { canRespond } from '../../src/shared/vault/incidents';
 import { newLog } from '../colony/idlePlayer';
 import type { PlayerLog } from '../colony/idlePlayer';
 import {
@@ -36,6 +34,7 @@ import {
 import { landfallEdenSession } from '../eden/landfallPlayer';
 import type { LandfallRun } from '../eden/landfallPlayer';
 import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
+import { playPrologue } from './prologuePlayer';
 import { Rng } from '../../src/shared/rng';
 
 export type Mode = 'vault' | 'eden' | 'battle';
@@ -114,19 +113,13 @@ class Played {
   }
 }
 
-/** The prologue: drag the crew into the first room the strikes hit, then repair what burnt. */
+/** The prologue: play The Last Burn through (the colony's clock starts at its end), then repair what burnt. */
 function prologue(p: Played, minute: number): void {
-  const s = p.s;
-  if (s.campaign.mode === 'unstarted') p.act({ type: 'beginStory' }, minute);
-  const pr = p.s.vault.prologue;
-  if (pr && pr.saved === null) {
-    const room = pr.roomIds[0]!;
-    const ids = p.s.colonists
-      .filter((c) => canRespond(p.s, c.id, minute))
-      .slice(0, MAX_RESPONDERS)
-      .map((c) => c.id);
-    if (ids.length > 0) p.act({ type: 'sendCrew', roomId: room, colonistIds: ids }, minute);
-  }
+  if (p.s.campaign.mode !== 'unstarted') return;
+  const run = playPrologue(p.s, minute);
+  p.s = run.state;
+  p.log.events.push(...run.events);
+  p.modes.add('vault');
 }
 
 function repairs(p: Played, minute: number): void {
@@ -418,7 +411,7 @@ export function runActOne(
   builderRules.strict = true;
   const startMinute = opts.startMinute ?? 0;
   const p = new Played(createColony(seed, startMinute));
-  const rng = new Rng(seed * 7919 + 13);
+  const rng = new Rng(seed * 7919 + 17);
   const sessions: SessionRecord[] = [];
   const chapterAt: Record<number, number> = {};
   const built: LandfallRun['built'] = [];
@@ -471,16 +464,20 @@ export function runActOne(
     if (opts.before?.(p.s)) break;
     p.modes = new Set<Mode>();
     p.act({ type: 'collectAll' }, minute);
+    // The first session is the prologue's: the trials, the Fall and the ambush, the story's clock starting at its end.
+    const tutorial = p.s.campaign.mode === 'unstarted';
     prologue(p, minute);
     repairs(p, minute);
     answerEvents(p, minute);
     wakeAndHold(p, minute);
     const stayed = stayForTheNight(p, minute, advance);
     if (stayed > minute) minute = stayed;
-    if (p.s.campaign.phase !== 'prologue') {
+    if (!tutorial) {
       // The Eden visit (found, send colonists, build, garrison and answer warnings); its own act() is the landfall player's.
       // A shot-down shuttle stays down until the player rebuilds it (the Bay's Rebuild: 300 Alloys, 6 hours).
-      if (p.s.eden.shuttle.destroyed) p.act({ type: 'rebuildShuttle' }, minute);
+      if (p.s.eden.shuttle.destroyed && !p.act({ type: 'rebuildShuttle' }, minute)) {
+        p.act({ type: 'rebuildShuttle', salvage: true }, minute); // too poor for the quick rebuild: the slow one
+      }
       const log = newLog();
       p.s = landfallEdenSession(p.s, minute, log, built, { mineFirst: true });
       p.log.events.push(...log.events);

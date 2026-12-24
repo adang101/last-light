@@ -110,7 +110,9 @@ const ACTION_TYPES = new Set([
   'upgradeShip',
   'assignPilot',
   'freeWake',
-  'beginStory',
+  'beginPrologue',
+  'engage',
+  'playLiveFire',
   'answerEvent',
   'chooseWake',
   'startHold',
@@ -266,9 +268,19 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return a.colonistId === null || isString(a.colonistId);
     case 'freeWake':
       return true;
-    case 'beginStory':
+    case 'beginPrologue':
     case 'startHold':
       return true;
+    case 'engage':
+      return (
+        (a.card === undefined ||
+          a.card === 'dawnbreaker' ||
+          a.card === 'brace' ||
+          a.card === 'kindlings') &&
+        (a.target === undefined || isInt(a.target, 0, 3))
+      );
+    case 'playLiveFire':
+      return a.mode === 'auto' || a.mode === 'skip';
     case 'answerEvent':
       return isString(a.eventId) && isInt(a.choice, 0, 3);
     case 'chooseWake':

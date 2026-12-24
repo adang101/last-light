@@ -40,6 +40,13 @@ export function cloneCampaign(c: CampaignState): CampaignState {
       nextAt: c.events.nextAt,
     },
   };
+  if (c.opening) {
+    out.opening = { ...c.opening };
+    if (c.opening.squad) out.opening.squad = [...c.opening.squad];
+    if (c.opening.engagement) {
+      out.opening.engagement = { ...c.opening.engagement, hull: [...c.opening.engagement.hull] };
+    }
+  } else delete out.opening;
   if (c.wake) out.wake = { ...c.wake };
   else delete out.wake;
   if (c.hold)

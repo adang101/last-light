@@ -260,7 +260,7 @@ function stepIncidents(s: ColonyState, now: number, events: ColonyEvent[]): bool
     const def = INCIDENTS[inc.kind];
     // Injury: each crew member in the room, each minute, seeded by the incident, the minute and the person. Armed
     // crew are hurt less by boarders; while the player is here (and never in Act I) one boarder injury in five kills.
-    if (def.injuryPercent > 0) {
+    if (def.injuryPercent > 0 && inc.source !== 'drill') {
       const armed = boarders ? armedIds(s, now) : null;
       const mayDie = boarders && actOf(s) >= 2 && isHereNow(s.aegis, now);
       const present = new Map<string, Colonist>();

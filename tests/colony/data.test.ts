@@ -142,6 +142,12 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.kindling_no_wake': true,
   'colony.error.kindling_no_beds': true,
   'colony.error.kindling_at_stick': true,
+  'colony.error.prologue_not_started': true,
+  'colony.error.prologue_wrong_step': true,
+  'colony.error.prologue_bad_card': true,
+  'colony.error.prologue_no_charge': true,
+  'colony.error.prologue_final': true,
+  'colony.error.prologue_bad_result': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,

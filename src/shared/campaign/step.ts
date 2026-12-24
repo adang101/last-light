@@ -82,7 +82,7 @@ export function startChapter(s: ColonyState, n: number, now: number, events: Col
   story(events, now, 'chapter_started', String(n));
 }
 
-function endPrologue(s: ColonyState, now: number, events: ColonyEvent[]): void {
+export function endPrologue(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
   const p = s.vault.prologue;
   if (p) {

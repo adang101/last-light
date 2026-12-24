@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../../src/i18n';
-import { applyAction, cloneState, createColony } from '../../src/shared/colony';
+import { cloneState, createColony } from '../../src/shared/colony';
 import type { ColonyState } from '../../src/shared/colony';
 import { roomRows } from '../../src/game/colony/colonyText';
 import { placeLabel } from '../../src/game/colony/placeText';
 import { TIPS } from '../../src/game/colony/tips';
 import { holdSheet, nextCard } from '../../src/game/story/storyModel';
 import { roomPanelActions } from '../../src/game/colony/roomActions';
+import { startedStory } from '../campaign/prologuePlayer';
 
 const wreckReactor = (s: ColonyState): string => {
   const room = s.rooms.find((r) => r.type === 'reactor')!;
@@ -58,9 +59,7 @@ describe('review 10: the story screens', () => {
   });
 
   it('the Hold sheet shows the base strength, not its name', () => {
-    const r = applyAction(createColony(11, 0), { type: 'beginStory' }, 0);
-    if (!r.ok) throw new Error('refused');
-    const s = cloneState(r.state);
+    const s = cloneState(startedStory(11, 0));
     s.campaign.phase = 'hold';
     s.campaign.hold = {
       status: 'ready',
@@ -87,9 +86,7 @@ describe('review 10: the story screens', () => {
   });
 
   it('a story site is named in place labels', () => {
-    const r = applyAction(createColony(11, 0), { type: 'beginStory' }, 0);
-    if (!r.ok) throw new Error('refused');
-    const s = r.state;
+    const s = startedStory(11, 0);
     const [id, hex] = Object.entries(s.campaign.sites)[0]!;
     expect(placeLabel(s, hex)).toContain(t(`campaign.site.${id}.name`));
   });

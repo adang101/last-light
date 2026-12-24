@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../../src/i18n';
-import { applyAction, cloneState, createColony } from '../../src/shared/colony';
+import { cloneState, createColony } from '../../src/shared/colony';
 import type { ColonyState } from '../../src/shared/colony';
 import {
   eventChip,
@@ -17,11 +17,10 @@ import {
 } from '../../src/game/story/storyModel';
 import { storyMemory, endingSeen, ENDING_SEEN_KEY } from '../../src/game/story/storyMemory';
 import { storyNews, topStoryNews } from '../../src/game/story/storyNews';
+import { legacyPrologue } from '../campaign/prologuePlayer';
 
 const started = (): ColonyState => {
-  const r = applyAction(createColony(11, 0), { type: 'beginStory' }, 0);
-  if (!r.ok) throw new Error('beginStory refused');
-  return r.state;
+  return legacyPrologue(11, 0);
 };
 const chapter = (n: number): ColonyState => {
   const s = cloneState(started());

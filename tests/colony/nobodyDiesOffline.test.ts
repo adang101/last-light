@@ -5,14 +5,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { markSeen } from '../../src/shared/aegis/online';
-import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
-import { cloneState, createColony } from '../../src/shared/colony/state';
+import { cloneState } from '../../src/shared/colony/state';
 import type { ColonyState } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
 import { launchBoarding } from '../../src/shared/vault';
 import { actTwoStartAt } from '../campaign/actTwoStart';
 import { ashfall, missionColony, reveal, runAuto } from '../kindlings/helpers';
+import { startedStory } from '../campaign/prologuePlayer';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 const startOf = (seed: number): number => 1440 * (seed % 4) + ((seed * 197) % 1440);
@@ -53,8 +53,7 @@ describe('nobody dies offline', () => {
     for (const seed of SEEDS) {
       const rng = new Rng(seed * 101);
       const startMinute = rng.int(0, 6 * 1440);
-      let s = createColony(seed, startMinute);
-      s = applyAction(s, { type: 'beginStory' }, startMinute).state;
+      const s = startedStory(seed, startMinute);
       s.aegis.act = 2; // a hostile act so strikes and boardings run as hard as they ever do
       s.campaign.act = 2;
       s.aegis.foundriesDestroyed = 4;
@@ -74,8 +73,7 @@ describe('nobody dies offline', () => {
 
   it('never in Act I even with the player here', () => {
     for (const seed of SEEDS) {
-      let s = createColony(seed, 0);
-      s = applyAction(s, { type: 'beginStory' }, 0).state;
+      const s = startedStory(seed, 0);
       s.campaign.act = 1;
       s.aegis.act = 1;
       const t = loose(markSeen(s, 0), false, `h-${seed}-`);
@@ -99,8 +97,7 @@ describe('nobody dies offline', () => {
 describe('nobody in the lost wing dies offline (M4j)', () => {
   it('no Kindling crew dies, changes fate or is harmed while the player is away, with wrecks found', () => {
     for (const seed of SEEDS) {
-      let s = createColony(seed, 0);
-      s = applyAction(s, { type: 'beginStory' }, 0).state;
+      const s = startedStory(seed, 0);
       s.aegis.act = 2;
       s.campaign.act = 2;
       for (const h of s.eden.hexes) h.revealed = true; // every wreck and pod is out in the open

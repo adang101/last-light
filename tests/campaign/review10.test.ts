@@ -11,6 +11,7 @@ import { isWrecked } from '../../src/shared/vault';
 import { canHoldRearguard } from '../../src/shared/campaign';
 import { EVENTS } from '../../src/data/campaign/events';
 import { runActOne } from './actOnePlayer';
+import { playPrologue, startedStory } from './prologuePlayer';
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -237,15 +238,16 @@ describe('M5: normal counterattacks pause during the Hold', () => {
 describe('H5: a new player who walks away is not starved', () => {
   it('the Bridge saves Hydroponics by default, says so, and nobody is Hungry in the first 24 hours', () => {
     for (const seed of [1, 2, 3]) {
-      let s = applyAction(createColony(seed, 0), { type: 'beginStory' }, 0).state;
+      const run = playPrologue(createColony(seed, 0), 0, { bridge: true });
+      let s = run.state;
       const events: string[] = [];
+      for (const e of run.events)
+        if (e.type === 'story' && e.what === 'prologue_done') events.push(e.id ?? '');
       let hungry = false;
       for (let m = 10; m <= 24 * 60; m += 10) {
         const r = simulate(s, m);
         s = r.state;
         if (s.hungry) hungry = true;
-        for (const e of r.events)
-          if (e.type === 'story' && e.what === 'prologue_done') events.push(e.id ?? '');
       }
       expect(s.campaign.choices.saved, `seed ${seed}`).toBe('hydroponics');
       expect(events, `seed ${seed}`).toEqual(['hydroponics']);
@@ -254,10 +256,10 @@ describe('H5: a new player who walks away is not starved', () => {
   });
 
   it('damage control repairs the prologue wrecks while the player is away, never while they watch', () => {
-    let s = applyAction(createColony(1, 0), { type: 'beginStory' }, 0).state;
+    let s = startedStory(1, 0);
     s = simulate(markSeen(s, 600), 600).state; // online all along: nothing is repaired for them
     expect(s.rooms.filter(isWrecked).length).toBeGreaterThan(0);
-    let t = applyAction(createColony(1, 0), { type: 'beginStory' }, 0).state;
+    let t = startedStory(1, 0);
     t = simulate(t, 600).state;
     expect(t.rooms.filter(isWrecked)).toHaveLength(0);
   });
@@ -265,7 +267,7 @@ describe('H5: a new player who walks away is not starved', () => {
 
 describe('M3: a wreck holds nobody', () => {
   it('Wrecked rooms are emptied, never refilled by auto-assign, and a striker cannot respond', () => {
-    let s = applyAction(createColony(1, 0), { type: 'beginStory' }, 0).state;
+    let s = startedStory(1, 0);
     s = simulate(markSeen(s, 30), 30).state;
     const wrecked = s.rooms.filter(isWrecked);
     expect(wrecked.length).toBeGreaterThan(0);

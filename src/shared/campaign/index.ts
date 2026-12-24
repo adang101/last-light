@@ -47,3 +47,19 @@ export {
 } from './trust';
 export type { TrustLevel, TrustView } from './trust';
 export { ACT_TWO_FIRST_CHAPTER, ACT_TWO_VIGIL_ID, canStartActTwo, startActTwo } from './actTwo';
+export {
+  OPENING_ACTION_TYPES,
+  isOpeningAction,
+  isRangeReport,
+  openOnDuringOpening,
+  performOpening,
+  progressOpening,
+} from './opening';
+export {
+  LIVE_FIRE_CLASSES,
+  liveFireOutcome,
+  liveFireSeed,
+  liveFireSetup,
+  liveFireSquad,
+} from './liveFire';
+export type { LiveFireOutcome } from './liveFire';
