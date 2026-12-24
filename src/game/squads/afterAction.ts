@@ -49,19 +49,21 @@ export function afterAction(
     toast: t('ui.squads.after.toast', {
       kind,
       place,
-      outcome: t(`mission.outcome.${m.result.outcome}`),
+      outcome: t(`mission.outcome.${m.result.extracted ? 'extracted' : m.result.outcome}`),
     }),
-    tone: toneOf(m.result.outcome, m.result.dead.length),
+    tone: m.result.extracted ? 'warn' : toneOf(m.result.outcome, m.result.dead.length),
     rows: [
       { kind: 'title', text: t('ui.squads.after.title', { kind, place }) },
       {
         kind: 'sub',
         text: t(
-          m.mode === 'auto'
-            ? 'ui.squads.after.how_auto'
-            : m.result.auto
-              ? 'ui.squads.after.how_unattended'
-              : 'ui.squads.after.how_hand',
+          m.result.extracted
+            ? 'ui.squads.after.how_extracted'
+            : m.mode === 'auto'
+              ? 'ui.squads.after.how_auto'
+              : m.result.auto
+                ? 'ui.squads.after.how_unattended'
+                : 'ui.squads.after.how_hand',
         ),
       },
       ...resultRows(m, names, state),

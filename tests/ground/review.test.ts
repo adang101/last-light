@@ -26,6 +26,11 @@ import {
   buildMissionBattle,
   buildMissionMap,
 } from '../../src/game/battle/missionBattle';
+import { eventText } from '../../src/game/colony/colonyText';
+import { reportModel } from '../../src/game/colony/reportText';
+import { afterAction } from '../../src/game/squads/afterAction';
+import { missionSheetModel } from '../../src/game/squads/missionSheet';
+import { buildColonyReport } from '../../src/shared/colony/report';
 import { t } from '../../src/i18n';
 import { getReachableTiles } from '../../src/shared/battle/movement';
 import type { BattleState } from '../../src/shared/battle';
@@ -294,6 +299,50 @@ describe('Extraction', () => {
     expect(home.events.some((e) => e.type === 'pods_home')).toBe(false);
     expect(home.state.ground.repair).toEqual([]);
     expect(home.state.military.armory['mule@1']).toBe(1);
+  }, 60_000);
+
+  it('is told as pulling out, on either mode, never as a defeat or a battle', () => {
+    for (const mode of ['auto', 'manual'] as const) {
+      const { s, ids } = warColony();
+      const hex = target(s, 2, 0, 'canyon', 'stronghold');
+      let st = act(s, launch('assault', hex, ids.slice(0, 4), mode));
+      if (mode === 'manual') st = stepTo(st, mission(st).arriveAt).state;
+      const done = applyAction(st, { type: 'extractSquad', missionId: mission(st).id }, st.minute);
+      if (!done.ok) throw new Error(done.error);
+      const event = done.events.find((e) => e.type === 'mission_resolved')!;
+      if (event.type !== 'mission_resolved') throw new Error('unreachable');
+      expect(event.extracted).toBe(true);
+      expect(mission(done.state).result?.extracted).toBe(true);
+      const after = afterAction(done.state, st, event)!;
+      const sheet = missionSheetModel(
+        done.state,
+        event.missionId,
+        { nowMs: done.state.minute * 60_000, resultPending: false },
+        done.state.minute,
+      )!;
+      const back = stepTo(done.state, mission(done.state).returnAt!);
+      const home = back.events.find((e) => e.type === 'mission_returned')!;
+      const report = reportModel(
+        buildColonyReport(st, back.state, [...done.events, ...back.events]),
+        { colonists: back.state.colonists, eden: back.state.eden, rooms: back.state.rooms },
+      );
+      const said = [
+        after.toast,
+        ...after.rows.map((r) => `${r.text} ${r.value ?? ''}`),
+        ...sheet.rows.map((r) => `${r.text} ${r.value ?? ''}`),
+        eventText(event, done.state),
+        eventText(home, back.state),
+        JSON.stringify(report),
+      ];
+      const all = said.join('\n');
+      expect(after.tone).toBe('warn');
+      expect(all).toContain(t('mission.outcome.extracted'));
+      expect(all).toContain(t('colony.event.mission_returned_extracted'));
+      expect(JSON.stringify(report)).toContain('pulled out on your order');
+      expect(all).not.toContain(t('mission.outcome.failure'));
+      expect(all).not.toContain(t('ui.squads.after.how_hand'));
+      expect(all).not.toContain(t('ui.squads.result.xp_value', { each: 0 }));
+    }
   }, 60_000);
 
   it('settles an open decision and leaves no banner', () => {

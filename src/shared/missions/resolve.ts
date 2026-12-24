@@ -302,6 +302,7 @@ export function resolveMission(
     dead: [...dead],
     ...(r.survivors !== undefined && m.kind === 'recovery' ? { survivors: r.survivors } : {}),
     ...(captives > 0 ? { captives: { out, of: captives } } : {}),
+    ...(extracted ? { extracted: true } : {}),
   };
   applyWorld(s, m, outcome, now, events);
   // What the hex rolls moves on only when a mission is carried through.
@@ -322,6 +323,7 @@ export function resolveMission(
     auto: r.auto,
     injured: [...m.result.injured],
     dead: [...m.result.dead],
+    ...(extracted ? { extracted: true } : {}),
   });
 }
 
@@ -414,6 +416,7 @@ export function finishMission(
     hex: m.hex,
     outcome: result?.outcome ?? null,
     auto: result?.auto ?? false,
+    ...(extracted ? { extracted: true } : {}),
     held: result?.held ?? false,
     injured: result?.injured.length ?? 0,
     dead: result?.dead.length ?? 0,

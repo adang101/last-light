@@ -675,6 +675,52 @@ function ensureSignal(s, now) {
   return s.signal;
 }
 
+// src/data/missions/modifiers.ts
+var mod = (def2) => ({
+  nameKey: `modifier.${def2.id}.name`,
+  descKey: `modifier.${def2.id}.desc`,
+  garrison: 0,
+  chance: 0,
+  loot: 1,
+  xp: 1,
+  travel: 1,
+  salvage: 0,
+  cryo: 0,
+  noOrbital: false,
+  stealth: 0,
+  ...def2
+});
+var MODIFIERS = [
+  // The battle map is dark (sight ranges are the day's), a stealth bonus for a Silent squad.
+  mod({ id: "night", garrison: 0.1, stealth: 10 }),
+  // No air support, slower travel.
+  mod({ id: "storm", garrison: 0.1, travel: 1.25, noOrbital: true }),
+  // A Castellan buffs the garrison.
+  mod({ id: "elite", garrison: 0.25 }),
+  // A countdown for a bonus: a rush that pays a quarter more, and is a little harder to pull off.
+  mod({ id: "timed", chance: -5, loot: 1.25 }),
+  // Held colonists: more guards, and a success brings them out.
+  mod({ id: "hostages", garrison: 0.15, cryo: 10 }),
+  // Another squad's rival claim on the spoils: a quarter less loot, a harder-fought race (more XP).
+  mod({ id: "contested", loot: 0.75, xp: 1.25 }),
+  // The garrison lies in wait: an ambush, always, on the way in.
+  mod({ id: "ambush_site", event: "ambush" }),
+  // Extra salvage, with a risk.
+  mod({ id: "relic", chance: -5, salvage: 10 })
+];
+var getModifier = (id) => MODIFIERS.find((m) => m.id === id);
+var SECOND_MODIFIER_PERCENT = 100 / 3;
+var WEATHER = ["night", "storm", "ambush_site"];
+var MODIFIERS_FOR = {
+  scout: ["night", "storm", "elite", "ambush_site"],
+  gather: ["night", "storm", "elite", "timed", "contested", "ambush_site", "relic"],
+  capture: ["night", "storm", "elite", "timed", "contested", "ambush_site", "relic"],
+  assault: ["night", "storm", "elite", "timed", "hostages", "ambush_site", "relic"],
+  sabotage: ["night", "storm", "elite", "timed", "hostages", "ambush_site", "relic"],
+  recovery: WEATHER,
+  pickup: WEATHER
+};
+
 // src/shared/ground/state.ts
 var newGround = () => ({
   charge: 0,
@@ -688,17 +734,28 @@ var cloneGround = (g) => ({
   ...g.runs ? { runs: { ...g.runs } } : {},
   repair: g.repair.map((r) => ({ ...r }))
 });
+var runKey = (kind, hex2) => `${hex2}:${kind}`;
 function cleanRuns(g) {
   const raw = g.runs;
   if (raw === void 0) return g;
   const entries = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? Object.entries(raw) : [];
-  const good = entries.filter(
-    ([k, v]) => /^-?\d+,-?\d+$/.test(k) && Number.isSafeInteger(v) && v > 0
-  );
-  if (good.length === entries.length && entries.length > 0) return g;
+  const kinds = Object.keys(MODIFIERS_FOR);
+  const good = {};
+  let changed = entries.length === 0;
+  for (const [k, v] of entries) {
+    const at = /^(-?\d+,-?\d+)(?::([a-z]+))?$/.exec(k);
+    const kind = at?.[2];
+    if (!at || !Number.isSafeInteger(v) || v <= 0) changed = true;
+    else if (kind === void 0) {
+      changed = true;
+      for (const x of kinds) good[runKey(x, at[1])] ??= v;
+    } else if (kinds.includes(kind)) good[k] = v;
+    else changed = true;
+  }
+  if (!changed) return g;
   const rest = { ...g };
   delete rest.runs;
-  return good.length > 0 ? { ...rest, runs: Object.fromEntries(good) } : rest;
+  return Object.keys(good).length > 0 ? { ...rest, runs: good } : rest;
 }
 
 // src/shared/kindlings/state.ts
@@ -3950,55 +4007,9 @@ var EVENT_WINDOW_MINUTES = 5;
 var EVENT_WINDOW_RELAXED_MINUTES = 10;
 var COMMS_EVENT_LEAD_MINUTES = 5;
 
-// src/data/missions/modifiers.ts
-var mod = (def2) => ({
-  nameKey: `modifier.${def2.id}.name`,
-  descKey: `modifier.${def2.id}.desc`,
-  garrison: 0,
-  chance: 0,
-  loot: 1,
-  xp: 1,
-  travel: 1,
-  salvage: 0,
-  cryo: 0,
-  noOrbital: false,
-  stealth: 0,
-  ...def2
-});
-var MODIFIERS = [
-  // Reduced vision in battle (the map is dark), a stealth bonus for a Silent squad.
-  mod({ id: "night", garrison: 0.1, stealth: 10 }),
-  // No air support, slower travel.
-  mod({ id: "storm", garrison: 0.1, travel: 1.25, noOrbital: true }),
-  // A Castellan buffs the garrison.
-  mod({ id: "elite", garrison: 0.25 }),
-  // A countdown for a bonus: a rush that pays a quarter more, and is a little harder to pull off.
-  mod({ id: "timed", chance: -5, loot: 1.25 }),
-  // Held colonists: more guards, and a success brings them out.
-  mod({ id: "hostages", garrison: 0.15, cryo: 10 }),
-  // Another squad's rival claim on the spoils: a quarter less loot, a harder-fought race (more XP).
-  mod({ id: "contested", loot: 0.75, xp: 1.25 }),
-  // The garrison lies in wait: an ambush, always, on the way in.
-  mod({ id: "ambush_site", event: "ambush" }),
-  // Extra salvage, with a risk.
-  mod({ id: "relic", chance: -5, salvage: 10 })
-];
-var getModifier = (id) => MODIFIERS.find((m) => m.id === id);
-var SECOND_MODIFIER_PERCENT = 100 / 3;
-var WEATHER = ["night", "storm", "ambush_site"];
-var MODIFIERS_FOR = {
-  scout: ["night", "storm", "elite", "ambush_site"],
-  gather: ["night", "storm", "elite", "timed", "contested", "ambush_site", "relic"],
-  capture: ["night", "storm", "elite", "timed", "contested", "ambush_site", "relic"],
-  assault: ["night", "storm", "elite", "timed", "hostages", "ambush_site", "relic"],
-  sabotage: ["night", "storm", "elite", "timed", "hostages", "ambush_site", "relic"],
-  recovery: WEATHER,
-  pickup: WEATHER
-};
-
 // src/shared/ground/effects.ts
 var groundWarOn = (s) => actOfState(s) >= 2;
-var rollKey = (s, kind, hex2) => `${hex2}:${kind}:${s.ground.runs?.[hex2] ?? 0}`;
+var rollKey = (s, kind, hex2) => `${hex2}:${kind}:${s.ground.runs?.[runKey(kind, hex2)] ?? 0}`;
 function rollModifiers(seed, key, kind) {
   const pool = MODIFIERS_FOR[kind];
   const rng = new Rng(seedFromString(`${seed}:mods:${key}`));
@@ -7550,11 +7561,13 @@ function resolveMission(s, m, r, now, events) {
     ],
     dead: [...dead],
     ...r.survivors !== void 0 && m.kind === "recovery" ? { survivors: r.survivors } : {},
-    ...captives > 0 ? { captives: { out, of: captives } } : {}
+    ...captives > 0 ? { captives: { out, of: captives } } : {},
+    ...extracted ? { extracted: true } : {}
   };
   applyWorld(s, m, outcome, now, events);
   if (!extracted && groundWarOn(s)) {
-    s.ground.runs = { ...s.ground.runs ?? {}, [m.hex]: (s.ground.runs?.[m.hex] ?? 0) + 1 };
+    const at = runKey(m.kind, m.hex);
+    s.ground.runs = { ...s.ground.runs ?? {}, [at]: (s.ground.runs?.[at] ?? 0) + 1 };
   }
   m.status = "returning";
   m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
@@ -7567,7 +7580,8 @@ function resolveMission(s, m, r, now, events) {
     outcome,
     auto: r.auto,
     injured: [...m.result.injured],
-    dead: [...m.result.dead]
+    dead: [...m.result.dead],
+    ...extracted ? { extracted: true } : {}
   });
 }
 function deliver(s, m, loot) {
@@ -7640,6 +7654,7 @@ function finishMission(s, m, now, events) {
     hex: m.hex,
     outcome: result?.outcome ?? null,
     auto: result?.auto ?? false,
+    ...extracted ? { extracted: true } : {},
     held: result?.held ?? false,
     injured: result?.injured.length ?? 0,
     dead: result?.dead.length ?? 0,
@@ -10235,6 +10250,7 @@ function station(s, a2) {
   if (typeof named === "string") return fail6(named);
   for (const c2 of named) {
     if (c2.settlementId !== null) return fail6("colony.error.eden_away");
+    if (c2.soldier?.homeAt !== void 0) return fail6("colony.error.mission_busy");
   }
   if (strikeAt(s, home.id)) return fail6("colony.error.station_strike");
   for (const c2 of named) {
@@ -12358,6 +12374,7 @@ function buildColonyReport(before, after, events) {
           hex: e2.hex,
           outcome: e2.outcome,
           auto: e2.auto,
+          ...e2.extracted ? { extracted: true } : {},
           held: false,
           dead: e2.dead.length,
           injured: e2.injured.length,
@@ -12382,6 +12399,7 @@ function buildColonyReport(before, after, events) {
             hex: e2.hex,
             outcome: e2.outcome,
             auto: e2.auto,
+            ...e2.extracted ? { extracted: true } : {},
             held: e2.held,
             dead: e2.dead,
             injured: e2.injured,

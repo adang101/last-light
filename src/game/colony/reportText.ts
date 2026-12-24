@@ -181,6 +181,15 @@ export function entryText(
         warn: false,
       };
     case 'mission': {
+      if (e.extracted) {
+        return {
+          text: t('colony.report.mission_extracted', {
+            kind: t(`mission.kind.${e.missionKind}`),
+            place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+          }),
+          warn: false,
+        };
+      }
       const list = STOCK_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
         .map((id) =>
           t('colony.report.made', { amount: e.loot[id], resource: t(`resource.${id}.name`) }),

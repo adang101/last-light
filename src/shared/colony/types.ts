@@ -212,6 +212,8 @@ export interface MissionResult {
   captives?: { out: number; of: number };
   /** A hand-played Kindling recovery: the wreck's survivors who reached the evac zone (0 to 4). Absent: the crew all come home. */
   survivors?: number;
+  /** The squad was pulled out before it did anything: `outcome` is failure to the rules, never a defeat to the player. */
+  extracted?: true;
 }
 
 export interface Mission {
@@ -1203,6 +1205,8 @@ export type ColonyEvent =
       auto: boolean;
       injured: string[];
       dead: string[];
+      /** The squad was pulled out: no battle and no defeat (`outcome` reads failure to the rules). */
+      extracted?: true;
     }
   | {
       type: 'mission_returned';
@@ -1213,6 +1217,7 @@ export type ColonyEvent =
       hex: string;
       outcome: MissionOutcome | null;
       auto: boolean;
+      extracted?: true;
       held: boolean;
       injured: number;
       dead: number;

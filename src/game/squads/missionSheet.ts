@@ -85,6 +85,14 @@ export function resultRows(
 ): Row[] {
   const r = m.result;
   if (!r) return [];
+  // Pulled out: no battle, so no casualties, loot or XP to list.
+  if (r.extracted) {
+    return [
+      { kind: 'head', text: t('ui.squads.result.head') },
+      { kind: 'text', text: t('mission.outcome.extracted') },
+      { kind: 'dim', text: t('ui.squads.result.extracted') },
+    ];
+  }
   const rows: Row[] = [
     { kind: 'head', text: t('ui.squads.result.head') },
     {

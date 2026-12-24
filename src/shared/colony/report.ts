@@ -75,6 +75,7 @@ export type ReportEntry =
       hex: string;
       outcome: MissionOutcome;
       auto: boolean;
+      extracted?: true;
       /** The target was already held when the mission resolved: no loot. */
       held: boolean;
       dead: number;
@@ -394,6 +395,7 @@ export function buildColonyReport(
           hex: e.hex,
           outcome: e.outcome,
           auto: e.auto,
+          ...(e.extracted ? { extracted: true } : {}),
           held: false,
           dead: e.dead.length,
           injured: e.injured.length,
@@ -419,6 +421,7 @@ export function buildColonyReport(
             hex: e.hex,
             outcome: e.outcome,
             auto: e.auto,
+            ...(e.extracted ? { extracted: true } : {}),
             held: e.held,
             dead: e.dead,
             injured: e.injured,

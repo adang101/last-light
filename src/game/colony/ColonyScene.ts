@@ -328,7 +328,7 @@ const AEGIS_TOASTED: ReadonlySet<ColonyEvent['type']> = new Set([
   'alert_changed',
 ]);
 
-/** The last event worth a line: an auto-resolved mission has its own toast and a contact has its banner, so their lines would only say it again. */
+/** The last event worth a line: an auto-resolved or extracted mission has its own toast and a contact has its banner, so their lines would only say it again. */
 function lastNews(events: readonly ColonyEvent[]): ColonyEvent | undefined {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
@@ -336,7 +336,7 @@ function lastNews(events: readonly ColonyEvent[]): ColonyEvent | undefined {
     if (e.type === 'counterattack_warning') continue; // so does the strike banner
     if (AEGIS_TOASTED.has(e.type)) continue; // the Aegis news has its toast
     if (e.type === 'story' && topStoryNews([e])) continue; // so does the story's news: one toast, not two
-    if (!(e.type === 'mission_resolved' && e.auto)) return e;
+    if (!(e.type === 'mission_resolved' && (e.auto || e.extracted))) return e;
   }
   return undefined;
 }
@@ -1796,7 +1796,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       for (const e of result.events) this.eventLog.push(e);
       if (this.eventLog.length > MAX_EVENTS)
         this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
-      // an auto-resolved mission has its own toast: its line would only say the same again
+      // an auto-resolved or extracted mission has its own toast: its line would only say the same again
       const last = preferSoldier(result.events, newsFor(lastNews(result.events), result.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);
       this.onResearchEvents(result.events, before);
@@ -2530,10 +2530,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layoutBars();
   }
 
-  /** A mission resolved (auto): a toast, and the after-action sheet too when nothing else is open. */
+  /** A mission resolved (auto, or pulled out): a toast, and the after-action sheet too when nothing else is open. */
   private onMissionEvents(events: readonly ColonyEvent[], before: ColonyState): void {
     for (const e of events) {
-      if (e.type !== 'mission_resolved' || !e.auto) continue;
+      if (e.type !== 'mission_resolved' || !(e.auto || e.extracted)) continue;
       const after = afterAction(this.state, before, e as ResolvedEvent);
       if (!after) continue;
       this.missionUi.announce(after, this.time.now);

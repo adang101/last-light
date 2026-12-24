@@ -504,6 +504,12 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
     case 'mission_contact':
       return t('colony.event.mission_contact', { place: missionPlace(state, e.missionId) });
     case 'mission_resolved':
+      if (e.extracted) {
+        return t('colony.event.mission_extracted', {
+          kind: t(`mission.kind.${e.kind}`),
+          place: placeLabel(state, e.hex),
+        });
+      }
       return t('colony.event.mission_resolved', {
         kind: t(`mission.kind.${e.kind}`),
         place: placeLabel(state, e.hex),
@@ -512,6 +518,7 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         dead: e.dead.length,
       });
     case 'mission_returned':
+      if (e.extracted) return t('colony.event.mission_returned_extracted');
       return t('colony.event.mission_returned', {
         xp: e.xp,
         list:
