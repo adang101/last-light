@@ -2239,6 +2239,16 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Rooms.** The Rec Deck's morale adds to the Mess Hall's; its tier 3 trauma treatment waits for a trauma system. The Precursor Vault (400 A a cell and 50 S) opens for building with Act II, and its reactivation is a power surge in its own room.
 - **The Kindlings.** K-12's crew is held in the Glass Flats' Foundry.
 
+*M4e and M4f, second review.* Decisions taken while fixing its findings:
+
+- **Large squads.** Every soldier starts a battle with a legal move. When a squad and its support guns would pack one in, that soldier starts on the nearest open tile that leaves nobody boxed in.
+- **What a hex rolls.** Missions carried through are counted per hex and kind, so a Scout does not reroll an Assault. A count saved for a bare hex is given to every kind there.
+- **The hull bays in Act I.** Both open once the prologue is over, since the standard wake works in any act. The Shuttle Bay leaves out what is not live yet: the second shuttle, the carry cap and its own tier (the tier only raises the carry cap).
+- **Extraction** is reported as pulling out, not as a defeat, with no casualty, loot or XP rows. The rules still count it as a failed mission.
+- **A Cinder riding home** from a defense drop cannot be stationed until they are back.
+- **Night** makes a dark map and helps a Silent squad. It does not shorten sight in a battle fought by hand, and its text does not say it does.
+- **The continent view.** A tap selects a hex once a hex is at least a finger tall on screen; below that it goes to the region. A region's name always goes to the region.
+
 *Act II (M4g).*
 
 - **Chapter 5, Across the River:** capture the basin's sensor-dampener node; found a second settlement and link it by road. Opens the Signal, the Dampener Core and the Dampener Pylon. Wren hears the beacons of Silverrun's and the Glass Flats' eight Kindlings with the first sweep; K-07's courier case is an Act II event once it is recovered.
