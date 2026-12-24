@@ -14,7 +14,7 @@
  *   weaponsFire(frame)           an orbital strike leaving: the breech window white, the coil rings lighting one after
  *                                another down the barrel, the shot's flash at the bulkhead (FIRE_FRAMES, played once).
  *   hangarUnit(unit)             a support unit parked in the Hangar (`drone`, `turret_kit`, `mule`, `bulldog`), the
- *                                battle model seen from a little above the deck; draw its bottom centre on a
+ *                                battle model seen from a little above the deck, HANGAR_UNIT_W x HANGAR_UNIT_H with its ground point at (W / 2, H - 2) on a
  *                                `HANGAR.slots` point. Fill the slots in order, one per unit held.
  */
 import { PixelBuffer, outline } from '../buffer';
@@ -52,6 +52,9 @@ export const TUBE_FRAMES: Readonly<Record<TubeState, number>> = {
 export const CHARGE_LEVELS = 6; // 0..5
 export const CHARGE_FRAMES = 2;
 export const FIRE_FRAMES = 3;
+/** A parked unit's frame (every unit; its ground point is (W / 2, H - 2)). */
+export const HANGAR_UNIT_W = 80;
+export const HANGAR_UNIT_H = 52;
 export const HANGAR_UNITS = ['drone', 'turret_kit', 'mule', 'bulldog'] as const;
 export type HangarUnit = (typeof HANGAR_UNITS)[number];
 
@@ -301,12 +304,10 @@ export function hangarUnit(unit: HangarUnit): PixelBuffer {
     cam: HANGAR_CAM,
     steps: 300,
   });
-  // crop to the figure, keeping the ground point at the bottom centre
-  const bb = full.bounds();
-  if (!bb) return new PixelBuffer(1, 1);
-  const half = Math.max(W / 2 - bb.x0, bb.x1 - W / 2 + 1);
-  const out = new PixelBuffer(half * 2, H - 4 - bb.y0 + 2);
-  out.blit(full, -(W / 2 - half), -bb.y0);
+  // crop to the figure into the fixed frame, the ground point at the bottom centre
+  const out = new PixelBuffer(HANGAR_UNIT_W, HANGAR_UNIT_H);
+  out.blit(full, HANGAR_UNIT_W / 2 - W / 2, HANGAR_UNIT_H - 2 - (H - 4));
+  const half = HANGAR_UNIT_W / 2;
   if (unit === 'drone') {
     // its landing pad: a low hazard-ringed disc under it
     const cx = half;

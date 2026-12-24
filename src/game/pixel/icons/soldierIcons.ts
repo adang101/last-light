@@ -444,12 +444,13 @@ export const GEAR_DRAW: Readonly<Record<string, Draw>> = {
   recon_drone: mid(SYM.drone!.map((r) => r.replace(/a/g, 'c'))),
   // M4e: the Mule (a hauler with a pack and a gun) and the Bulldog (a tracked gun carrier with a long barrel).
   mule: mid([
-    '....gggg......',
-    '..ssssssssss..',
-    '.sggggssggggs.',
-    '.sggggssggggs.',
+    '...ii.ii......',
+    '..iiiiiiii....',
+    '.ssssssssssscc',
     '.ssssssssssss.',
-    '..cc..cc..cc..',
+    '..g..g..g..g..',
+    '.g..g..g..g...',
+    '.gg.gg.gg.gg..',
   ]),
   bulldog: mid([
     '........ggggggg',

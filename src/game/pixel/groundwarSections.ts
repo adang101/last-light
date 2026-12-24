@@ -5,6 +5,7 @@ import { SCREEN_FACING_NAMES, bakeFrame, type PixelUnitKind, type UnitPose } fro
 import { SOLDIER_CLASSES } from './soldier';
 import { propPiece } from './boardProps';
 import { WAR_PROP_KINDS } from './boardWar';
+import { GROUND_ICON_IDS, groundIcon } from './icons/groundIcons';
 import { PixelBuffer as Buf } from './buffer';
 import { shipRoom, type ShipRoomType } from './ship/rooms';
 import { spaceTile } from './ship/space';
@@ -128,7 +129,7 @@ const parked =
     const order = ['mule', 'drone', 'bulldog', 'turret_kit', 'turret_kit', 'drone'] as const;
     HANGAR.slots.slice(0, n).forEach((s, i) => {
       const u = hangarUnit(order[i] ?? 'drone');
-      b.blit(u, s.x - (u.w >> 1), s.y - u.h);
+      b.blit(u, s.x - (u.w >> 1), s.y - u.h + 2);
     });
   };
 
@@ -186,8 +187,24 @@ function rooms(): LabSection[] {
   ];
 }
 
+function icons(): LabSection[] {
+  const up = (b: Buf, k: number): Buf => {
+    const o = new Buf(b.w * k, b.h * k);
+    for (let y = 0; y < o.h; y++)
+      for (let x = 0; x < o.w; x++) o.set(x, y, b.get((x / k) | 0, (y / k) | 0));
+    return o;
+  };
+  return [
+    {
+      sec: 'ground war icons (16 px, 3x)',
+      items: GROUND_ICON_IDS.map((id) => ({ name: id, buf: up(groundIcon(id), 3) })),
+    },
+  ];
+}
+
 const ALL: Record<string, () => LabSection[]> = {
   rooms,
+  icons,
   units,
   board,
 };
