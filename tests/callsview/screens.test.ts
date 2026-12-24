@@ -12,6 +12,7 @@ import {
 import { CALL_ASIDE, callMarkers } from '../../src/game/calls/markers';
 import { callCardModel, callChipModel, callListModel, callNews } from '../../src/game/calls/model';
 import { parsePairings, withCalls } from '../../src/game/colony/devCalls';
+import { TIPS } from '../../src/game/colony/tips';
 import { walkHomeMinutes } from '../../src/shared/calls/mission';
 import { getArchetype } from '../../src/data/calls';
 import { buildMissionBattle } from '../../src/game/battle/missionBattle';
@@ -257,6 +258,9 @@ describe('the battle of a call', () => {
 
   it('picks the listening post and its hard light by id, both of them pylons', () => {
     const { s, spec, state } = fight('listening_post:hard_light');
+    // by id, whichever stands first in the list
+    state.pois!.sort((x) => (x.id === state.hardLight!.poiId ? -1 : 1));
+    expect(state.pois![0]!.id).toBe(state.hardLight!.poiId);
     const pieces = callPieces(state, spec.call!);
     const light = pieces.find((p) => p.s === 'hard_light')!;
     const post = pieces.find((p) => p.s === 'listening_core')!;
@@ -288,4 +292,13 @@ describe('the battle of a call', () => {
     expect(marks).toHaveLength(1);
     expect(marks[0]![1]).toBe('courier');
   }, 60_000);
+});
+
+describe("Wren's tip", () => {
+  it('comes with the first call, not before it', () => {
+    const tip = TIPS.find((x) => x.id === 'calls')!;
+    const ctx = { elapsedMs: 0, hasSelected: false, builtSomething: false };
+    expect(tip.when(colony('act2'), ctx)).toBe(false);
+    expect(tip.when(board('pod_beacon:guest'), ctx)).toBe(true);
+  });
 });
