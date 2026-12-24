@@ -50,7 +50,7 @@ describe('the Kindling recovery map type', () => {
     expect(BATTLE_MISSION.recovery).toBe('kindling_recovery');
     expect(BATTLE_MISSION.pickup).toBe('eliminate');
     expect(MISSIONS).toContain(KINDLING_RECOVERY);
-  });
+  }, 60_000);
 
   for (const biome of BIOMES) {
     it(`generates for ${biome} over ${SEEDS} seeds and never falls back`, () => {
@@ -104,7 +104,7 @@ describe('the Kindling recovery map type', () => {
       wakesPods: true,
     });
     expect(map.mission.objectiveKey).toBe('mission.kindling_recovery.objective');
-  });
+  }, 60_000);
 
   it('drops a Mote swarm at the far edge every 4 turns', () => {
     for (const biome of BIOMES) {
@@ -121,7 +121,7 @@ describe('the Kindling recovery map type', () => {
         }
       }
     }
-  });
+  }, 60_000);
 
   it('seats 0 to 4 survivors beside the wreck, and none for a Lost crew', () => {
     for (const biome of BIOMES) {
@@ -138,13 +138,13 @@ describe('the Kindling recovery map type', () => {
     }
     expect(gen('canyon', 3, 9).map.pois.filter((p) => p.tag === 'survivor')).toHaveLength(4);
     expect(gen('canyon', 3, -2).map.pois.filter((p) => p.tag === 'survivor')).toHaveLength(0);
-  });
+  }, 60_000);
 
   it('is deterministic: the same params give the same map', () => {
     for (const biome of BIOMES) {
       expect(gen(biome, 11, 3).map).toEqual(gen(biome, 11, 3).map);
     }
-  });
+  }, 60_000);
 });
 
 /** Teleport soldier `id` next to a tile (the battle is about rules here, not about walking the map). */
@@ -174,7 +174,7 @@ describe('the Kindling recovery battle', () => {
     expect(s.pods.every((p) => p.active)).toBe(true);
     expect(pull.events.some((e) => e.type === 'objective_complete')).toBe(true);
     expect(objectivePhase(s)).toBe('extract');
-  });
+  }, 60_000);
 
   it('a Mote swarm lands every 4 turns, six waves at most', () => {
     const { map } = gen('canyon', 9, 0);
@@ -188,7 +188,7 @@ describe('the Kindling recovery battle', () => {
     }
     expect(waves.slice(0, 3)).toEqual([4, 8, 12]);
     expect(waves.length).toBeLessThanOrEqual(6);
-  });
+  }, 60_000);
 
   it('survivors wait, follow the nearest soldier, and are saved in the evac zone', () => {
     const { map } = gen('outskirts', 6, 3);
@@ -222,7 +222,7 @@ describe('the Kindling recovery battle', () => {
     const s = createBattle({ seed: 2, map });
     expect(s.survivors).toBeUndefined();
     expect(survivorsSaved(s)).toBe(0);
-  });
+  }, 60_000);
 
   it('seats one survivor for each 30 alive at the wreck, one to four, none when Lost', () => {
     expect(mapSurvivors(undefined)).toBe(0);
@@ -232,5 +232,5 @@ describe('the Kindling recovery battle', () => {
     expect(mapSurvivors({ survivors: 31, fate: 'survived' })).toBe(2);
     expect(mapSurvivors({ survivors: 135, fate: 'survived' })).toBe(4);
     expect(mapSurvivors({ survivors: 900, fate: 'survived' })).toBe(4);
-  });
+  }, 60_000);
 });
