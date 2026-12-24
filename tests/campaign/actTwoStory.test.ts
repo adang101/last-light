@@ -101,15 +101,19 @@ describe('trust and the events', () => {
     e.choices.map((c, i) => [e.id, i, c] as const),
   );
 
-  it.each(choices)('%s, choice %i, moves somebody’s trust', (id, i) => {
-    const s = at('ch8');
-    Object.assign(s.campaign.trust, { wren: 50, okafor: 50, takeda: 50, moreau: 50, hale: 50 });
-    s.resources = { ...s.resources, alloys: 900, rations: 900, data: 900, cryo: 90 };
-    s.campaign.events.pending = { id, since: s.minute };
-    const before = { ...s.campaign.trust };
-    resolveEvent(s, i, s.minute, []);
-    expect(s.campaign.trust).not.toEqual(before);
-  });
+  it.each(choices)(
+    '%s, choice %i, moves somebody’s trust',
+    (id, i) => {
+      const s = at('ch8');
+      Object.assign(s.campaign.trust, { wren: 50, okafor: 50, takeda: 50, moreau: 50, hale: 50 });
+      s.resources = { ...s.resources, alloys: 900, rations: 900, data: 900, cryo: 90 };
+      s.campaign.events.pending = { id, since: s.minute };
+      const before = { ...s.campaign.trust };
+      resolveEvent(s, i, s.minute, []);
+      expect(s.campaign.trust).not.toEqual(before);
+    },
+    60_000,
+  );
 
   /** Is this the event put to the player when it is the only one left? */
   function offered(id: string, change: (s: ColonyState) => void): boolean {

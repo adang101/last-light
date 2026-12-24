@@ -1438,6 +1438,7 @@ function workerContribution(colonist, room2) {
 function isAboard(state, c2) {
   return c2.settlementId === null && c2.convoy !== true && !state.eden.shuttle.down.includes(c2.id) && (c2.soldier?.missionId ?? null) === null && (c2.soldier?.stationedAt ?? null) === null && c2.soldier?.homeAt === void 0;
 }
+var onConvoy = (c2) => c2.convoy === true || c2.soldier?.missionId === "convoy";
 function isCrew(state, c2) {
   return isAboard(state, c2) && !c2.soldier?.active;
 }
@@ -1597,7 +1598,7 @@ function autoAssignColonists(s, only) {
   const waiting = new Set(s.eden.shuttle.down);
   const responding = new Set(s.vault.responders.map((r) => r.id));
   const pool = s.colonists.filter(
-    (c2) => (only === void 0 || only.has(c2.id)) && !c2.locked && !c2.building && (c2.injuredUntil ?? 0) <= s.minute && c2.settlementId === null && !c2.soldier?.active && !waiting.has(c2.id) && !responding.has(c2.id) && !(c2.roomId !== null && underConstruction.has(c2.roomId))
+    (c2) => (only === void 0 || only.has(c2.id)) && !c2.locked && !c2.building && !onConvoy(c2) && (c2.injuredUntil ?? 0) <= s.minute && c2.settlementId === null && !c2.soldier?.active && !waiting.has(c2.id) && !responding.has(c2.id) && !(c2.roomId !== null && underConstruction.has(c2.roomId))
   );
   const inPool = new Set(pool.map((c2) => c2.id));
   const order = new Map(s.colonists.map((c2, i) => [c2.id, i]));
@@ -2477,14 +2478,14 @@ function placeKindlings(state, seed, eden, avoid = eden.settlements ? heldKeys({
 
 // src/shared/eden/roads.ts
 var hasRoad = (h) => h.improvement === "road" || h.road === true;
-function linkedGroups(eden, index = edenIndex(eden)) {
+function linkedGroups(eden, index = edenIndex(eden), built = false) {
   const all = eden.settlements;
   if (all.length < 2) return all.map((s) => [s]);
   const held = heldKeys(eden);
   const centres = new Map(all.map((s) => [settlementKey(s), s]));
   const passable = (key) => {
     const h = index.get(key);
-    if (!h || h.contested !== void 0) return false;
+    if (!h || !built && h.contested !== void 0) return false;
     return centres.has(key) || hasRoad(h) && held.has(key);
   };
   const seen = /* @__PURE__ */ new Set();
@@ -2815,7 +2816,10 @@ var ACT_TWO_SITES = [
   ),
   // The Plough: three legs and a core, alone on the fields it is tearing up.
   site("plough", 9, "assault", [["plough_core", "plough_leg", "plough_leg", "plough_leg"]], {
-    boss: true
+    boss: true,
+    counterKeys: ["legs", "anti_armor", "gear", "range"].map(
+      (id) => `campaign.site.plough.counter.${id}`
+    )
   })
 ];
 var WRECK_RACE_MINUTES = 12 * 60;
@@ -2857,20 +2861,30 @@ var event = (id, minChapter, safe, choices, more = {}) => ({
   ...more
 });
 var ACT_TWO_EVENTS = [
-  event("sweep_echo", 5, 1, [[res("data", -20), trust("wren", 1)], [trust("okafor", 1)]]),
-  event("lamp_order", 5, 1, [[morale(-4), trust("wren", 1)], [morale(3)]]),
-  event("river_seed", 5, 1, [
-    [res("rations", -40), morale(5), trust("takeda", 1)],
-    [trust("okafor", 1)]
+  event("sweep_echo", 5, 1, [[res("data", -20), trust("wren", 1)], [trust("okafor", 1)]], {
+    needsRoom: "lab"
+  }),
+  event("lamp_order", 5, 1, [
+    [morale(-4), trust("wren", 1)],
+    [morale(3), trust("takeda", 1)]
   ]),
-  event("dampener_hum", 5, 1, [[res("data", 30), trust("moreau", 1)], [trust("takeda", 1)]]),
+  event(
+    "river_seed",
+    5,
+    1,
+    [[res("rations", -40), morale(5), trust("takeda", 1)], [trust("okafor", 1)]],
+    { needsRoom: "hydroponics" }
+  ),
+  event("dampener_hum", 5, 1, [[res("data", 30), trust("moreau", 1)], [trust("takeda", 1)]], {
+    needs: ["dampener"]
+  }),
   event("high_command_ping", 6, 1, [
     [res("data", 25), trust("okafor", 1), trust("wren", -1)],
     [trust("wren", 1)]
   ]),
   event("glass_storm", 6, 1, [
     [res("alloys", -40), trust("moreau", 1)],
-    [{ kind: "reveal", count: 2 }]
+    [{ kind: "reveal", count: 2 }, trust("wren", 1)]
   ]),
   event(
     "wreck_dreams",
@@ -2881,20 +2895,38 @@ var ACT_TWO_EVENTS = [
       requires: "wreck_chosen"
     }
   ),
-  event("cinder_oath", 7, 1, [[res("alloys", -30), trust("hale", 2)], [trust("hale", 1)]]),
+  event("cinder_oath", 7, 1, [[res("alloys", -30), trust("hale", 2)], [trust("hale", 1)]], {
+    needsRoom: "drop_bay",
+    needs: ["cinder", "hale"]
+  }),
   event("home_letters", 7, 1, [
     [morale(6), trust("okafor", -1), trust("hale", 1)],
     [trust("okafor", 1)]
   ]),
-  event("grey_patient", 7, 1, [
-    [res("rations", -30), { kind: "heal" }, trust("takeda", 1)],
-    [{ kind: "colonists", count: 1 }]
-  ]),
-  event("watching_mote", 8, 1, [
-    [res("data", 40), trust("moreau", 1), trust("takeda", -1)],
-    [trust("takeda", 1)]
-  ]),
-  event("first_harvest", 8, 0, [[morale(6)], [res("rations", 80), trust("okafor", 1), morale(-3)]])
+  event(
+    "grey_patient",
+    7,
+    1,
+    [[res("rations", -30), { kind: "heal" }, trust("takeda", 1)], [trust("okafor", 1)]],
+    { needs: ["settlers"] }
+  ),
+  event(
+    "watching_mote",
+    8,
+    1,
+    [[res("data", 40), trust("moreau", 1), trust("takeda", -1)], [trust("takeda", 1)]],
+    { needs: ["basin_farm"] }
+  ),
+  event(
+    "first_harvest",
+    8,
+    0,
+    [
+      [morale(6), trust("takeda", 1)],
+      [res("rations", 80), trust("okafor", 1), morale(-3)]
+    ],
+    { needs: ["basin_farm"] }
+  )
 ];
 var COURIER_EVENT = event(
   "courier_case",
@@ -3720,11 +3752,11 @@ function regionOfHex(s, hex2) {
 function aegisHolds(s, region) {
   return s.vault.vigils.some((v) => v.active && v.region === region) || s.eden.hexes.some((h) => h.region === region && h.feature === "foundry");
 }
-function addSpike(s, source, amount, now, events, region) {
+function addSpike(s, source, amount, now, events, region, opts = {}) {
   if (!signalOn(s) || amount <= 0) return 0;
   const g = ensureSignal(s, now);
   if (!g) return 0;
-  const doubled = sweeping(s, now);
+  const doubled = opts.flat !== true && sweeping(s, now);
   const asked = amount * (doubled ? SWEEP_SPIKE_FACTOR : 1);
   const before = g.detection;
   g.detection = Math.min(detectionCap(s), before + asked);
@@ -5359,11 +5391,11 @@ function pickActTwoSites(s) {
   const out = {};
   const key = (h) => hexKey(h.q, h.r);
   const inRegion = (region) => s.eden.hexes.filter((h) => h.region === region);
+  const held = heldKeys(s.eden);
   const plain2 = (region, far) => {
-    const open = inRegion(region).filter(
-      (h) => !used.has(key(h)) && h.feature === void 0 && h.terrain !== "ash" && !h.river
-    );
-    const pool = open.length > 0 ? open : inRegion(region).filter((h) => !used.has(key(h)));
+    const free = inRegion(region).filter((h) => !used.has(key(h)) && !held.has(key(h)));
+    const open = free.filter((h) => h.feature === void 0 && h.terrain !== "ash" && !h.river);
+    const pool = open.length > 0 ? open : free.length > 0 ? free : inRegion(region).filter((h) => !used.has(key(h)));
     const sorted = [...pool].sort(
       (a2, b) => (far ? -1 : 1) * (hexDistance(a2, landing) - hexDistance(b, landing)) || a2.q - b.q || a2.r - b.r
     );
@@ -5414,11 +5446,21 @@ function startActTwo(s, now, events = []) {
   openActTwoStory(s, now, events);
   return true;
 }
+function moveSurveyOffHeld(s) {
+  const c2 = s.campaign;
+  const at = c2.sites.survey_team;
+  if (at === void 0 || !heldKeys(s.eden).has(at)) return;
+  const others = { ...c2.sites };
+  delete others.survey_team;
+  const next = pickActTwoSites(s).survey_team;
+  if (next !== void 0 && !Object.values(others).includes(next)) c2.sites.survey_team = next;
+}
 function stepWreck(s, now, events) {
   const c2 = s.campaign;
   if (c2.chapter !== 6 || hasFlag(c2, "wreck_reached")) return;
   const hex2 = c2.sites.probe_wreck;
-  if (c2.won.includes("probe_wreck") || hex2 !== void 0 && s.intel[hex2] !== void 0) {
+  const seen = !hasFlag(c2, "wreck_skiff") && hex2 !== void 0 && s.intel[hex2] !== void 0;
+  if (c2.won.includes("probe_wreck") || seen) {
     addFlag(c2, "wreck_reached");
     story(events, now, "wreck_reached");
   } else if (!hasFlag(c2, "wreck_skiff") && now - c2.chapterStartedAt >= WRECK_RACE_MINUTES) {
@@ -5441,7 +5483,7 @@ function chooseWreck(s, choice2, now, events) {
       s.resources.salvage,
       Math.min(SALVAGE_CAP, s.resources.salvage + WRECK_SALVAGE)
     );
-    addSpike(s, "probe_wreck", WRECK_DETECTION, now, events, "glass_flats");
+    addSpike(s, "probe_wreck", WRECK_DETECTION, now, events, "glass_flats", { flat: true });
   } else {
     if (s.signal) s.signal.detection = Math.max(0, s.signal.detection - WRECK_DETECTION);
     const at = s.eden.hexes.find((h) => hexKey(h.q, h.r) === c2.sites.probe_wreck);
@@ -6031,8 +6073,9 @@ var ENEMY_VALUE = {
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
-  plough_core: 120,
-  plough_leg: 30
+  plough_core: 200,
+  // the bible gives the machine no value: set so Auto judges a squad as the map does
+  plough_leg: 60
 };
 var GATHER_POD = ["skitter", "sentry", "warden"];
 var GATHER_BASE_PODS = 1;
@@ -7066,6 +7109,7 @@ function sendDown(s, a2) {
   const shuttle = s.eden.shuttle;
   for (const c2 of named) {
     if (c2.settlementId !== null) return fail2("colony.error.eden_away");
+    if (onConvoy(c2)) return fail2("colony.error.on_the_road");
     if (c2.soldier?.active) return fail2("colony.error.soldier_enlisted");
     if (c2.building) return fail2("colony.error.builder_busy");
     if (shuttle.down.includes(c2.id)) return fail2("colony.error.eden_queued");
@@ -7522,20 +7566,83 @@ function convoyDestination(s) {
   )[0];
   return far ? { q: far.q, r: far.r, found: false } : { ...from, found: false };
 }
+function cheapestWay(index, from, to, cost) {
+  const less = (a2, b) => {
+    const i = a2.findIndex((n, j) => n !== b[j]);
+    return i >= 0 && a2[i] < b[i];
+  };
+  const goal = hexKey(to.q, to.r);
+  const nodes = /* @__PURE__ */ new Map([
+    [hexKey(from.q, from.r), { at: from, total: null, prev: null, done: false }]
+  ]);
+  for (; ; ) {
+    let next;
+    for (const n of nodes.values()) {
+      if (!n.done && (!next || less(n.total ?? [], next.total ?? []))) next = n;
+    }
+    if (!next) return null;
+    if (hexKey(next.at.q, next.at.r) === goal) break;
+    next.done = true;
+    for (const at of neighbours(next.at)) {
+      const key = hexKey(at.q, at.r);
+      const h = index.get(key);
+      if (!h) continue;
+      const step = cost(h, key);
+      const total = step.map((n, i) => n + (next.total?.[i] ?? 0));
+      const seen = nodes.get(key);
+      if (!seen) nodes.set(key, { at, total, prev: next, done: false });
+      else if (!seen.done && seen.total && less(total, seen.total))
+        Object.assign(seen, { total, prev: next });
+    }
+  }
+  const path = [];
+  for (let n = nodes.get(goal); n; n = n.prev) path.unshift(n.at);
+  return path;
+}
 function planConvoy(s, route) {
   const def2 = CONVOY_ROUTES[route];
+  const from = originOf(s);
   const to = convoyDestination(s);
-  const way = groundRoute(edenIndex(s.eden), originOf(s), to);
-  const costs = way.costs.map((c2) => Math.ceil(c2 * CONVOY_TIME_FACTOR * def2.time));
+  const index = edenIndex(s.eden);
+  const zone = aegisZoneKeys(s.eden.hexes);
+  const goal = hexKey(to.q, to.r);
+  const unsafe = (h, key) => key !== goal && (!h.revealed || zone.has(key)) ? 1 : 0;
+  const highway = cheapestWay(index, from, to, (h, key) => [unsafe(h, key), hexTravelMinutes(h), 1]) ?? groundRoute(index, from, to).path;
+  let way = highway;
+  if (route === "river") {
+    const taken = new Set(highway.map((h) => hexKey(h.q, h.r)));
+    way = cheapestWay(index, from, to, (h, key) => [
+      unsafe(h, key),
+      key !== goal && taken.has(key) ? 1 : 0,
+      hexTravelMinutes(h) * (h.river ? 1 : 2),
+      1
+    ]) ?? highway;
+  }
+  const walk = (path) => path.slice(1).map((at) => {
+    const h = index.get(hexKey(at.q, at.r));
+    return h ? hexTravelMinutes(h) : TERRAIN_TRAVEL_MINUTES.flats;
+  });
+  const sum = (ns) => ns.reduce((n, c2) => n + c2, 0);
   const total = Math.max(
     def2.ambushes + 1,
-    costs.reduce((n, c2) => n + c2, 0)
+    Math.ceil(sum(walk(highway)) * CONVOY_TIME_FACTOR * def2.time)
   );
+  const raw = walk(way);
+  const whole = sum(raw) || 1;
+  let done2 = 0;
+  let spent = 0;
+  const costs = raw.map((c2) => {
+    done2 += c2;
+    const upTo = Math.round(total * done2 / whole);
+    const share = upTo - spent;
+    spent = upTo;
+    return share;
+  });
   const ambushAt = Array.from(
     { length: def2.ambushes },
     (_, i) => Math.floor(total * (i + 1) / (def2.ambushes + 1))
   );
-  return { path: way.path.map((h) => hexKey(h.q, h.r)), costs, total, ambushAt };
+  return { path: way.map((h) => hexKey(h.q, h.r)), costs, total, ambushAt };
 }
 function convoyHex(v) {
   let left = v.progress;
@@ -7592,6 +7699,7 @@ function startConvoy(s, route, soldierIds, events) {
   for (const x of settlers) {
     x.convoy = true;
     x.roomId = null;
+    x.locked = false;
   }
   for (const id of soldierIds) {
     const x = s.colonists.find((y) => y.id === id);
@@ -7614,6 +7722,8 @@ function release(s, v, settlementId) {
   for (const c2 of s.colonists) {
     if (v.settlerIds.includes(c2.id) && c2.convoy) {
       delete c2.convoy;
+      c2.roomId = null;
+      c2.locked = false;
       back.add(c2.id);
       if (settlementId !== null) c2.settlementId = settlementId;
     }
@@ -8020,6 +8130,7 @@ function applyDefenseResult(s, a2, result, now, events) {
     room2 -= k;
   }
   const hex2 = a2.hex;
+  if (a2.story === "convoy") injured.push(...dead.splice(0));
   for (const id of [...dead]) {
     if (spareHale(s, id, now, events)) {
       dead.splice(dead.indexOf(id), 1);
@@ -9097,11 +9208,36 @@ function hasNewMine(s) {
     })
   );
 }
-function ashInReach(s) {
-  const index = edenIndex(s.eden);
-  const zone = aegisZoneKeys(s.eden.hexes);
-  const held = heldKeys(s.eden);
-  const seen = /* @__PURE__ */ new Set([...held, s.eden.landing]);
+function boardKey(eden) {
+  const out = [eden.landing, eden.hexes.length];
+  for (const h of eden.hexes) {
+    out.push(h.terrain, h.feature, h.improvement, h.road, h.revealed);
+  }
+  for (const st of eden.settlements) out.push(st.id, st.q, st.r, st.held.length, ...st.held);
+  return out;
+}
+function byBoard(ask) {
+  const memo2 = /* @__PURE__ */ new WeakMap();
+  return (eden) => {
+    const key = boardKey(eden);
+    const have = memo2.get(eden);
+    if (have && have.key.length === key.length && key.every((v, i) => v === have.key[i])) {
+      return have.value;
+    }
+    const value = ask(eden);
+    memo2.set(eden, { key, value });
+    return value;
+  };
+}
+var joined = byBoard(
+  (eden) => Math.max(0, ...linkedGroups(eden, void 0, true).map((g) => g.length))
+);
+var ashInReach = (s) => ashReach(s.eden);
+var ashReach = byBoard((eden) => {
+  const index = edenIndex(eden);
+  const zone = aegisZoneKeys(eden.hexes);
+  const held = heldKeys(eden);
+  const seen = /* @__PURE__ */ new Set([...held, eden.landing]);
   const queue = [...seen];
   for (let i = 0; i < queue.length; i++) {
     const at = parseHexKey(queue[i]);
@@ -9118,7 +9254,7 @@ function ashInReach(s) {
     }
   }
   return false;
-}
+});
 function goalProgress(s, goal) {
   const c2 = s.campaign;
   switch (goal.kind) {
@@ -9170,16 +9306,7 @@ function goalProgress(s, goal) {
       return once(met);
     }
     case "linked": {
-      const roads = {
-        settlements: s.eden.settlements,
-        hexes: s.eden.hexes.map((h) => {
-          if (h.contested === void 0) return h;
-          const open = { ...h };
-          delete open.contested;
-          return open;
-        })
-      };
-      const together = Math.max(0, ...linkedGroups(roads).map((g) => g.length));
+      const together = s.eden.settlements.length < 2 ? s.eden.settlements.length : joined(s.eden);
       return { have: Math.min(2, together), need: 2, done: together >= 2 };
     }
     case "flag":
@@ -9378,6 +9505,38 @@ function resolveEvent(s, choice2, now, events) {
   ev.pending = null;
   story(events, now, "event_answered", def2.id, choice2);
 }
+function startCourier(s, now, events) {
+  const c2 = s.campaign;
+  const ev = c2.events;
+  if (c2.act < 2 || ev.pending || ev.seen.includes(COURIER_EVENT.id) || !courierFound(s)) {
+    return false;
+  }
+  ev.pending = { id: COURIER_EVENT.id, since: now };
+  story(events, now, "event_started", COURIER_EVENT.id);
+  return true;
+}
+function stepLateEvents(s, now, events) {
+  if (s.campaign.events.pending) stepEvents(s, now, events);
+  else startCourier(s, now, events);
+}
+function eventNeedMet(s, need) {
+  switch (need) {
+    case "dampener": {
+      const held = heldKeys(s.eden);
+      return s.eden.hexes.some((h) => h.feature === "dampener" && held.has(hexKey(h.q, h.r)));
+    }
+    case "cinder":
+      return s.colonists.some((x) => x.soldier?.active === true && isCinder(x));
+    case "hale":
+      return s.colonists.some(
+        (x) => x.named === "hale" && x.soldier?.active === true && isAboard(s, x)
+      );
+    case "basin_farm":
+      return s.eden.hexes.some((h) => h.region === "silverrun_basin" && h.improvement === "farm");
+    case "settlers":
+      return s.colonists.some((x) => x.settlementId !== null);
+  }
+}
 function stepEvents(s, now, events) {
   const c2 = s.campaign;
   const ev = c2.events;
@@ -9390,13 +9549,9 @@ function stepEvents(s, now, events) {
   }
   if (now < ev.nextAt) return;
   const pool = c2.act >= 2 ? ACT_TWO_EVENTS : EVENTS;
-  if (c2.act >= 2 && !ev.seen.includes(COURIER_EVENT.id) && courierFound(s)) {
-    ev.pending = { id: COURIER_EVENT.id, since: now };
-    story(events, now, "event_started", COURIER_EVENT.id);
-    return;
-  }
+  if (startCourier(s, now, events)) return;
   const eligible = pool.filter(
-    (e2) => !ev.seen.includes(e2.id) && e2.minChapter <= Math.max(1, c2.chapter) && (e2.requires === void 0 || hasFlag(c2, e2.requires)) && (e2.needsRoom === void 0 || s.rooms.some((r) => r.type === e2.needsRoom && !r.construction && !isWrecked(r)))
+    (e2) => !ev.seen.includes(e2.id) && e2.minChapter <= Math.max(1, c2.chapter) && (e2.requires === void 0 || hasFlag(c2, e2.requires)) && (e2.needsRoom === void 0 || s.rooms.some((r) => r.type === e2.needsRoom && !r.construction && !isWrecked(r))) && (e2.needs ?? []).every((need) => eventNeedMet(s, need))
   );
   const gap = new Rng(seedFromString(`${s.seed}:eventgap:${ev.seen.length}:${now}`));
   ev.nextAt = now + gap.int(EVENT_GAP_MINUTES[0], EVENT_GAP_MINUTES[1]);
@@ -9419,6 +9574,7 @@ function stepChapter(s, now, events) {
   story(events, now, "chapter_done", chapterId(c2.act, c2.chapter));
   if (c2.act >= 2) {
     if (c2.chapter < ACT_TWO_LAST_CHAPTER) {
+      if (c2.chapter + 1 === ACT_TWO_LAST_CHAPTER) moveSurveyOffHeld(s);
       startChapter(s, c2.chapter + 1, now, events);
       return;
     }
@@ -9460,12 +9616,19 @@ function stepCampaign(s, now, events) {
     stepPrologue(s, now, events);
     return false;
   }
-  if (c2.phase === "complete") return stepWake(s, now, events);
+  if (c2.phase === "complete") {
+    if (c2.act >= 2) stepLateEvents(s, now, events);
+    return stepWake(s, now, events);
+  }
   if (Object.keys(c2.attacks).length > 0) stepStoryAttacks(s, now, events);
   if (s.missions.length > 0 && stepStoryMissions(s, now, events)) moved = true;
   if (c2.act === 1 && c2.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
   if (c2.act >= 2 && c2.phase === "chapter") {
-    revealSites(s, c2.chapter);
+    const shown = `act2_sites_${c2.chapter}`;
+    if (!hasFlag(c2, shown)) {
+      revealSites(s, c2.chapter);
+      addFlag(c2, shown);
+    }
     stepWreck(s, now, events);
     stepBoarding(s, now, events);
   }
@@ -9832,7 +9995,12 @@ function signatureBreakdown(s) {
   add("convoy", column, column > 0 ? 1 : 0);
   return { ship, shipSources, core, eden, hexes, covered, lines, total: ship + eden + column };
 }
-var convoyOnTheMove = (s) => s.campaign?.act2?.convoy?.status === "moving" && isOnline(s.aegis, s.minute);
+function convoyOnTheMove(s) {
+  const v = s.campaign?.act2?.convoy;
+  if (v?.status !== "moving" || v.attackId !== null || !isOnline(s.aegis, s.minute)) return false;
+  const halt = v.ambushAt[v.passed];
+  return halt === void 0 || v.progress < halt;
+}
 var signatureOf = (s) => signatureBreakdown(s).total;
 function inputsOf(s, out) {
   out.length = 0;
@@ -10720,6 +10888,7 @@ function enlist(s, a2) {
   if (!CLASS_IDS.includes(a2.classId)) return fail5("colony.error.soldier_bad_class");
   if (c2.settlementId !== null) return fail5("colony.error.eden_away");
   if (s.eden.shuttle.down.includes(c2.id)) return fail5("colony.error.eden_queued");
+  if (onConvoy(c2)) return fail5("colony.error.on_the_road");
   if (c2.soldier?.active) return fail5("colony.error.soldier_enlisted");
   if (c2.building) return fail5("colony.error.builder_busy");
   if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {
@@ -10814,6 +10983,11 @@ function squadOf(s, ids) {
   }
   return out;
 }
+var HALE_WAITS = {
+  "colony.error.soldier_fatigued": "colony.error.story_hale_fatigued",
+  "colony.error.soldier_resting": "colony.error.story_hale_resting",
+  "colony.error.cinder_course": "colony.error.story_hale_course"
+};
 function launch(s, a2) {
   if (!MISSION_KINDS.includes(a2.kind)) return fail5("colony.error.mission_bad_target");
   if (a2.mode !== "auto" && a2.mode !== "manual") return fail5("colony.error.mission_bad_target");
@@ -10844,8 +11018,10 @@ function launch(s, a2) {
   if (typeof squad === "string") return fail5(squad);
   if (site3?.id === "cinderfall") {
     const hale = s.colonists.find((c2) => c2.named === "hale");
-    if (hale?.soldier?.active && isAboard(s, hale) && (hale.injuredUntil ?? 0) <= s.minute && hale.soldier.woundedUntil <= s.minute && notReady(hale.soldier, s.minute) === null && !squad.includes(hale)) {
-      return fail5("colony.error.story_hale_leads");
+    if (hale?.soldier?.active && isAboard(s, hale) && (hale.injuredUntil ?? 0) <= s.minute && hale.soldier.woundedUntil <= s.minute) {
+      const why = notReady(hale.soldier, s.minute);
+      if (why) return fail5(HALE_WAITS[why]);
+      if (!squad.includes(hale)) return fail5("colony.error.story_hale_leads");
     }
   }
   for (const c2 of squad) {
@@ -12275,6 +12451,7 @@ function workersIn(s, roomId) {
   return s.colonists.filter((c2) => c2.roomId === roomId && !c2.building);
 }
 function unavailable(s, c2) {
+  if (onConvoy(c2)) return "colony.error.on_the_road";
   if (c2.settlementId !== null) return "colony.error.eden_away";
   if (s.eden.shuttle.down.includes(c2.id)) return "colony.error.eden_queued";
   if (s.eden.shuttle.pilot === c2.id) return "colony.error.kindling_at_stick";
@@ -13644,6 +13821,7 @@ function memorialWall(s) {
 }
 
 // src/shared/campaign/selectors.ts
+var roadContested = (s) => s.eden.hexes.some((h) => h.contested !== void 0 && hasRoad(h));
 function objectives(s) {
   const c2 = s.campaign;
   const def2 = c2.phase === "chapter" ? getChapter(c2.chapter, c2.act) : void 0;
@@ -13653,7 +13831,7 @@ function objectives(s) {
     return {
       id: goal.id,
       nameKey: `campaign.goal.${goal.id}`,
-      hintKey: `campaign.goal.${goal.id}.hint`,
+      hintKey: goal.kind === "linked" && roadContested(s) ? "campaign.goal.linked.hint_contested" : `campaign.goal.${goal.id}.hint`,
       have: p.have,
       need: p.need,
       done: c2.done.includes(goal.id) || p.done,
@@ -13696,7 +13874,8 @@ function storySites(s) {
       won: c2.won.includes(def2.id),
       nameKey: def2.nameKey,
       briefKey: def2.briefKey,
-      winKey: def2.winKey
+      winKey: def2.winKey,
+      counterKeys: def2.counterKeys ?? []
     });
   }
   return out;
