@@ -295,7 +295,7 @@ export const BREAKER_SPLASH = 2;
  * how close it walks and how many tiles a turn. */
 export const PLOUGH_LEGS_TO_OPEN = 2;
 export const PLOUGH_AREA = 1;
-export const PLOUGH_REACH = 20;
+export const PLOUGH_REACH = 11;
 export const PLOUGH_CLOSE = 7;
 export const PLOUGH_STEPS = 3;
 export const BREAKER_LEGS_AT = 0.5;

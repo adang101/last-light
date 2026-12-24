@@ -332,8 +332,8 @@ describe('nobody is in two places', () => {
         roomId: s.rooms.find((r) => r.type === 'hydroponics')!.id,
         strength: 1000,
         startedAt: s.minute,
-        source: 'fire',
-      } as ColonyState['vault']['incidents'][number]);
+        source: 'lance',
+      } as unknown as ColonyState['vault']['incidents'][number]);
       const rng = new Rng(n);
       for (let i = 0; i < 600 && column(s).status === 'moving'; i++) {
         const a = pressed(s, rng, road);

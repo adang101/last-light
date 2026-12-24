@@ -472,6 +472,7 @@ export function storyBriefRows(state: ColonyState, hex: string): Row[] {
   return [
     { kind: 'head', text: t(site.nameKey) },
     { kind: 'text', text: t(site.briefKey) },
+    ...site.counterKeys.map((key): Row => ({ kind: 'text', text: t(key) })),
     { kind: 'dim', text: t(site.winKey) },
   ];
 }

@@ -126,6 +126,9 @@ export const ACT_TWO_SITES: readonly SiteDef[] = [
   // The Plough: three legs and a core, alone on the fields it is tearing up.
   site('plough', 9, 'assault', [['plough_core', 'plough_leg', 'plough_leg', 'plough_leg']], {
     boss: true,
+    counterKeys: ['legs', 'anti_armor', 'gear', 'range'].map(
+      (id) => `campaign.site.plough.counter.${id}`,
+    ),
   }),
 ];
 

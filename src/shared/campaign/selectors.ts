@@ -110,6 +110,8 @@ export interface StorySiteView {
   nameKey: string;
   briefKey: string;
   winKey: string;
+  /** The counters to name on the briefing (none for an ordinary site). */
+  counterKeys: readonly string[];
 }
 
 /** The story sites on the map (open ones first matter to the screen: they get the story marker). */
@@ -131,6 +133,7 @@ export function storySites(s: ColonyState): StorySiteView[] {
       nameKey: def.nameKey,
       briefKey: def.briefKey,
       winKey: def.winKey,
+      counterKeys: def.counterKeys ?? [],
     });
   }
   return out;
