@@ -68,7 +68,7 @@ import {
   briefingModel,
   defaultDraft,
   nextDoctrine,
-  nextMode,
+  switchMode,
   squadCandidates,
   toggleSoldier,
 } from '../squads/briefingModel';
@@ -931,11 +931,14 @@ export class EdenView {
     } else if (id === 'brief_doctrine') {
       this.mode = {
         ...m,
-        draft: { ...m.draft, doctrine: nextDoctrine(m.draft.doctrine, this.host.state) },
+        draft: {
+          ...m.draft,
+          doctrine: nextDoctrine(m.draft.doctrine, this.host.state, m.missionKind, m.draft.mode),
+        },
       };
       this.afterModeChange();
     } else if (id === 'brief_mode') {
-      this.mode = { ...m, draft: { ...m.draft, mode: nextMode(m.draft.mode) } };
+      this.mode = { ...m, draft: switchMode(m.draft, m.missionKind) };
       this.afterModeChange();
     } else if (id === 'brief_squad') {
       this.openSquadPicker();

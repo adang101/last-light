@@ -113,6 +113,14 @@ function suppressed(s: ColonyState, m: Pick<Mission, 'soldierIds'>): boolean {
   return m.soldierIds.length > 0 && suppressorCarriers(s, m.soldierIds) === m.soldierIds.length;
 }
 
+/**
+ * Do Silent and Overwhelming force mean anything for this mission? Only where the mission spikes at all (a scout, a Kindling
+ * recovery or a pickup makes no noise to hide or to multiply), and only when the squad's work is auto-resolved: a battle
+ * the player fights by hand is not shaped by the doctrine (its +15% is a roll modifier), so neither is its spike.
+ */
+export const signalDoctrineFits = (kind: Mission['kind'], mode: Mission['mode']): boolean =>
+  (MISSION_SPIKE[kind] ?? 0) > 0 && mode === 'auto';
+
 /** The Detection a mission of this kind and doctrine adds on landing (0 for a Silent one that was not noticed). */
 export function missionSpike(kind: Mission['kind'], doctrine: Mission['doctrine']): number {
   const base = MISSION_SPIKE[kind] ?? 0;
@@ -131,8 +139,9 @@ export function missionLanded(
   now: number,
   events: ColonyEvent[],
 ): void {
-  if (!signalOn(s)) return;
-  if (m.doctrine === 'silent') {
+  // A squad sent out in Act I makes no noise that counts, even if it lands in Act II (nothing done in Act I counts).
+  if (!signalOn(s) || m.signalLaunch !== true) return;
+  if (m.doctrine === 'silent' && (MISSION_SPIKE[m.kind] ?? 0) > 0) {
     const pct = suppressed(s, m) ? SILENT_NOTICE_SUPPRESSED_PERCENT : SILENT_NOTICE_PERCENT;
     if (new Rng(seedFromString(`${s.seed}:noticed:${m.id}`)).chance(pct)) {
       m.doctrine = 'standard';

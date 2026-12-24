@@ -38,6 +38,7 @@ import { isAboard } from '../colony/colonists';
 import { departureFor } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
+import { signalDoctrineFits } from '../signal/spikes';
 import { signalOn } from '../signal/state';
 import { kindlingById, mapSurvivors } from '../kindlings/states';
 import { strikeAt } from '../aegis/garrison';
@@ -203,6 +204,9 @@ function launch(
   // Silent and Overwhelming force come with the Signal in Act II (M4d).
   if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
     return fail('colony.error.signal_locked');
+  // ... and only mean something where the mission makes noise and the squad resolves it on its own.
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !signalDoctrineFits(a.kind, a.mode))
+    return fail('colony.error.doctrine_no_use');
   const target = typeof a.hex === 'string' ? parseHexKey(a.hex) : null;
   if (!target) return fail('colony.error.mission_bad_hex');
   if (!isUnlocked(s, 'missions')) return fail('colony.error.story_locked');
@@ -245,6 +249,7 @@ function launch(
     hex: a.hex,
     mode: a.mode,
     doctrine,
+    ...(signalOn(s) ? { signalLaunch: true } : {}),
     soldierIds: squad.map((c) => c.id),
     supportId: a.supportId ?? null,
     originId: dep.originId,

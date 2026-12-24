@@ -149,6 +149,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.prologue_final': true,
   'colony.error.prologue_bad_result': true,
   'colony.error.signal_locked': true,
+  'colony.error.doctrine_no_use': true,
   'colony.error.signal_no_comms': true,
   'colony.error.signal_bad_priorities': true,
   'colony.error.kindling_not_quiet': true,

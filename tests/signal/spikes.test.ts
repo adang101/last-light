@@ -10,7 +10,13 @@ import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyEvent, ColonyState, Mission } from '../../src/shared/colony/types';
 import { activateVigil } from '../../src/shared/vault';
-import { addSpike, missionLanded, missionSpike, riledTier } from '../../src/shared/signal/spikes';
+import {
+  addSpike,
+  missionLanded,
+  missionSpike,
+  riledTier,
+  signalDoctrineFits,
+} from '../../src/shared/signal/spikes';
 import { signalSheet } from '../../src/shared/signal/view';
 import { uniformColony } from '../colony/helpers';
 import { baseWithSquad, launch, target } from '../missions/helpers';
@@ -126,6 +132,7 @@ describe('doctrines', () => {
       kind: 'gather',
       hex: '1,0',
       doctrine,
+      signalLaunch: true,
       soldierIds: real,
     } as unknown as Mission;
   }
@@ -204,6 +211,51 @@ describe('doctrines', () => {
     ).toBe(true);
     expect(r.state.signal!.detection).toBeGreaterThanOrEqual(before + 3 - 1);
   }, 60_000);
+
+  it('refuses Silent and Overwhelming where there is no noise to hide or to multiply, and for a hand-played battle', () => {
+    const { s, ids } = baseWithSquad(1);
+    s.aegis.act = 2;
+    s.campaign.act = 2;
+    const key = target(s, 2, 0, 'flats');
+    for (const doctrine of ['silent', 'overwhelming'] as const) {
+      for (const kind of ['scout', 'recovery', 'pickup'] as const) {
+        const r = applyAction(s, launch(kind, key, ids, 'auto', { doctrine }), s.minute);
+        expect(r.ok, `${kind} ${doctrine}`).toBe(false);
+        expect(r.error).toBe('colony.error.doctrine_no_use');
+      }
+      const manual = applyAction(s, launch('gather', key, ids, 'manual', { doctrine }), s.minute);
+      expect(manual.ok).toBe(false);
+      expect(manual.error).toBe('colony.error.doctrine_no_use');
+    }
+    expect(signalDoctrineFits('gather', 'auto')).toBe(true);
+    expect(signalDoctrineFits('gather', 'manual')).toBe(false);
+    expect(signalDoctrineFits('scout', 'auto')).toBe(false);
+  });
+
+  it('a Silent mission of a quiet kind never rolls to be noticed', () => {
+    const { s } = loud();
+    const m = { ...landing(s, 3, 'silent', false), kind: 'scout' } as Mission;
+    const events: ColonyEvent[] = [];
+    for (let n = 0; n < 200; n++) {
+      const x = { ...m, id: `z${n}` } as Mission;
+      missionLanded(s, x, s.minute, events);
+      expect(x.noticed).toBeUndefined();
+    }
+    expect(events.filter((e) => e.type === 'signal_noticed')).toEqual([]);
+  });
+
+  it('a squad launched in Act I makes no spike when it lands in Act II', () => {
+    const { s } = loud();
+    const m = { ...landing(s, 4, 'standard', false), kind: 'assault' } as Mission;
+    delete m.signalLaunch;
+    const events: ColonyEvent[] = [];
+    missionLanded(s, m, s.minute, events);
+    expect(spikesIn(events)).toEqual([]);
+    expect(s.signal!.detection).toBe(0);
+    m.signalLaunch = true;
+    missionLanded(s, m, s.minute, events);
+    expect(spikesIn(events)).toHaveLength(1);
+  });
 
   it('is refused in Act I: Silent and Overwhelming do not launch', () => {
     const { s, ids } = baseWithSquad(1);

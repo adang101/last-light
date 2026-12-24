@@ -2533,6 +2533,7 @@
   "colony.error.prologue_final": "The lances are already falling: choose a room to hold.",
   "colony.error.prologue_bad_result": "That is not the range's result.",
   "colony.error.signal_locked": "The Signal has not begun: that comes with Act II.",
+  "colony.error.doctrine_no_use": "Silent and Overwhelming force only suit a hand-off the squad resolves itself, on a mission that makes noise.",
   "colony.error.signal_no_comms": "That is not a Comms Array.",
   "colony.error.signal_bad_priorities": "Those priorities cannot be set.",
   "colony.error.kindling_not_quiet": "Only a located wreck can be told to go quiet.",

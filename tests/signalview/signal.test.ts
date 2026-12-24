@@ -29,7 +29,9 @@ import {
   briefingModel,
   defaultDraft,
   doctrinesFor,
+  launchAction,
   nextDoctrine,
+  switchMode,
   spikeRows,
 } from '../../src/game/squads/briefingModel';
 import { applyAction } from '../../src/shared/colony';
@@ -461,6 +463,24 @@ describe('the briefing', () => {
     expect(nextDoctrine('aggressive', s)).toBe('silent');
     expect(nextDoctrine('silent', s)).toBe('overwhelming');
     expect(nextDoctrine('overwhelming', s)).toBe('cautious');
+  });
+
+  it('offers Silent and Overwhelming only for a mission that makes noise and that the squad resolves itself', () => {
+    const { s } = brief();
+    for (const kind of ['scout', 'recovery', 'pickup'] as const) {
+      expect(doctrinesFor(s, kind)).toEqual(['cautious', 'standard', 'aggressive']);
+      expect(nextDoctrine('aggressive', s, kind)).toBe('cautious');
+    }
+    expect(doctrinesFor(s, 'assault', 'auto')).toContain('silent');
+    expect(doctrinesFor(s, 'assault', 'manual')).toEqual(['cautious', 'standard', 'aggressive']);
+    // switching to a hand-played battle drops a doctrine it cannot use, and the launch goes out Standard
+    const auto = { ...defaultDraft(s, 'assault', 0), doctrine: 'overwhelming' as const };
+    const manual = switchMode(auto, 'assault');
+    expect(manual).toMatchObject({ mode: 'manual', doctrine: 'standard' });
+    expect(launchAction('assault', '1,0', { ...auto, mode: 'manual' })).toMatchObject({
+      doctrine: 'standard',
+    });
+    expect(switchMode(manual, 'assault').doctrine).toBe('standard');
   });
 
   it('shows the spike for each doctrine: standard, none for Silent, three times for Overwhelming', () => {

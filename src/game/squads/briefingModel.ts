@@ -8,6 +8,7 @@ import {
   CHANCE_MAX,
   CHANCE_MIN,
   DOCTRINES,
+  SIGNAL_DOCTRINES,
   INTEL_BONUS,
   INTEL_FULL_MINUTES,
   MANUAL_WAIT_MINUTES,
@@ -18,7 +19,11 @@ import {
 } from '../../data/missions/balance';
 import { MISSION_SPIKE, OVERWHELMING_FACTOR } from '../../data/signal/balance';
 import { t } from '../../i18n';
-import { silentNoticeChance, suppressorCarriers } from '../../shared/signal/spikes';
+import {
+  signalDoctrineFits,
+  silentNoticeChance,
+  suppressorCarriers,
+} from '../../shared/signal/spikes';
 import { signalOn } from '../../shared/signal/state';
 import { sweeping } from '../../shared/signal/sweeps';
 import { colonyKeys } from '../colony/art';
@@ -62,9 +67,19 @@ export const SIGNAL_DOCTRINE_ORDER: readonly Doctrine[] = [
   'overwhelming',
 ];
 
-/** The doctrines the briefing offers: the three of Act I, and from Act II Silent and Overwhelming force. */
-export const doctrinesFor = (state: Pick<ColonyState, 'aegis'>): readonly Doctrine[] =>
-  signalOn(state) ? SIGNAL_DOCTRINE_ORDER : DOCTRINE_ORDER;
+/**
+ * The doctrines the briefing offers: the three of Act I, and from Act II Silent and Overwhelming force, for a mission that
+ * makes noise (a Scout, a Kindling recovery or a pickup does not) and that the squad resolves itself (not a battle fought by
+ * hand). With no `kind` the full Act II list is returned.
+ */
+export const doctrinesFor = (
+  state: Pick<ColonyState, 'aegis'>,
+  kind?: MissionKind,
+  mode: MissionMode = 'auto',
+): readonly Doctrine[] =>
+  signalOn(state) && (kind === undefined || signalDoctrineFits(kind, mode))
+    ? SIGNAL_DOCTRINE_ORDER
+    : DOCTRINE_ORDER;
 export const MODES: readonly MissionMode[] = ['auto', 'manual'];
 
 /** What the player has chosen so far in a briefing. */
@@ -204,7 +219,11 @@ export const launchAction = (kind: MissionKind, hex: string, d: Draft): ColonyAc
   hex,
   soldierIds: d.soldierIds,
   mode: d.mode,
-  doctrine: d.doctrine,
+  // Silent and Overwhelming mean nothing on a mission that makes no noise or is fought by hand: it goes out Standard.
+  doctrine:
+    SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, d.mode)
+      ? 'standard'
+      : d.doctrine,
 });
 
 /** Does the draft hold an Engineer (a Capture needs one)? */
@@ -295,8 +314,9 @@ export function spikeRows(
   if (!signalOn(state)) return [];
   const base = MISSION_SPIKE[kind] ?? 0;
   if (base <= 0) return [];
-  const silent = draft.doctrine === 'silent';
-  const spike = silent ? 0 : draft.doctrine === 'overwhelming' ? base * OVERWHELMING_FACTOR : base;
+  const silent = draft.doctrine === 'silent' && signalDoctrineFits(kind, draft.mode);
+  const loud = draft.doctrine === 'overwhelming' && signalDoctrineFits(kind, draft.mode);
+  const spike = silent ? 0 : loud ? base * OVERWHELMING_FACTOR : base;
   const rows: Row[] = [
     {
       kind: 'kv',
@@ -308,7 +328,7 @@ export function spikeRows(
       art: { key: colonyKeys.signalIcon('spike') },
     },
   ];
-  if (draft.doctrine === 'overwhelming') {
+  if (loud) {
     rows.push({ kind: 'dim', text: t('ui.squads.brief.spike_overwhelming') });
   }
   if (silent) {
@@ -620,13 +640,25 @@ export function briefingModel(
 }
 
 /** The next doctrine in the cycle (cautious, standard, aggressive; from Act II also silent and overwhelming). */
-export const nextDoctrine = (d: Doctrine, state?: Pick<ColonyState, 'aegis'>): Doctrine => {
-  const order = state ? doctrinesFor(state) : DOCTRINE_ORDER;
+export const nextDoctrine = (
+  d: Doctrine,
+  state?: Pick<ColonyState, 'aegis'>,
+  kind?: MissionKind,
+  mode: MissionMode = 'auto',
+): Doctrine => {
+  const order = state ? doctrinesFor(state, kind, mode) : DOCTRINE_ORDER;
   const at = order.indexOf(d);
   return order[(at + 1) % order.length]!;
 };
 
 export const nextMode = (m: MissionMode): MissionMode => (m === 'auto' ? 'manual' : 'auto');
+
+/** The draft with its mode switched; Silent or Overwhelming force falls back to Standard where the new mode cannot use it. */
+export function switchMode(d: Draft, kind: MissionKind): Draft {
+  const mode = nextMode(d.mode);
+  const lost = SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, mode);
+  return { ...d, mode, doctrine: lost ? 'standard' : d.doctrine };
+}
 
 /** Toggle a soldier in or out of the draft; refuses a sixth. Returns the new draft and whether it changed. */
 export function toggleSoldier(d: Draft, id: string): { draft: Draft; changed: boolean } {

@@ -201,6 +201,8 @@ export interface Mission {
   hex: string;
   mode: MissionMode;
   doctrine: Doctrine;
+  /** Launched while the Signal was on (Act II): only such a mission's landing is heard. Missing on one sent in Act I. */
+  signalLaunch?: boolean;
   /** The squad (the fallen are removed when the mission resolves). */
   soldierIds: string[];
   supportId: string | null;
@@ -1524,6 +1526,7 @@ export type ColonyErrorKey =
   | 'colony.error.prologue_final'
   | 'colony.error.prologue_bad_result'
   | 'colony.error.signal_locked'
+  | 'colony.error.doctrine_no_use'
   | 'colony.error.signal_no_comms'
   | 'colony.error.signal_bad_priorities'
   | 'colony.error.kindling_not_quiet';
