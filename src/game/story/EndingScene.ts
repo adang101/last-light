@@ -9,8 +9,9 @@ import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import { PULSE_RING, storyKeys } from './art';
 import { ENDING } from './art';
-import { endingLayout } from './endingLayout';
-import { storyArt } from './artSource';
+import { actTwoEndingLayout, endingLayout } from './endingLayout';
+import { ensureStoryArt, storyArt } from './artSource';
+import { getReduceMotion } from '../settings';
 
 const RING_EVERY_MS = 1400;
 const RING_LIFE_MS = 4200;
@@ -19,12 +20,18 @@ export interface EndingData {
   /** The scene to go back to. */
   from?: 'Colony' | 'Title';
   slot?: number;
+  /** 2: Act II's cliffhanger and "to be continued" (M4g). */
+  act?: number;
+  /** A finished Act I colony waits in this slot: the ending offers Act II. */
+  canBegin?: boolean;
 }
 
 export class EndingScene extends Phaser.Scene {
   private data0: EndingData = {};
   private nextRing = 0;
   private rings = new Set<Phaser.GameObjects.Image>();
+  /** Act II's page: 0 the cliffhanger, 1 to be continued. */
+  private page = 0;
 
   constructor() {
     super('Ending');
@@ -36,6 +43,7 @@ export class EndingScene extends Phaser.Scene {
     this.rings = new Set();
     this.ready = false;
     this.core = { x: 0, y: 0 };
+    this.page = 0;
   }
 
   create(): void {
@@ -58,7 +66,83 @@ export class EndingScene extends Phaser.Scene {
     });
   }
 
+  private turnPage(): void {
+    this.page = 1;
+    this.tweens.killAll();
+    this.children.removeAll(true);
+    this.build();
+  }
+
+  /** Act II's two pages: the sweep over Harrow, then the Long Dark. */
+  private buildActTwo(): void {
+    const { w, h } = viewSize(this);
+    const id = this.page === 0 ? 'cliffhanger' : 'tbc';
+    const key = storyKeys.actTwoEnding(id);
+    ensureStoryArt(this, key, DPR);
+    const L = actTwoEndingLayout(w, h, DPR);
+    this.add
+      .image(L.x, L.y, key)
+      .setOrigin(0, 0)
+      .setDisplaySize(ENDING.w * L.k, ENDING.h * L.k);
+    const cx = L.text.x + L.text.w / 2;
+    const title = this.add
+      .text(
+        cx,
+        L.text.y,
+        t(this.page === 0 ? 'campaign.act2.ending.title' : 'campaign.act2.ending.tbc'),
+        {
+          fontFamily: FONT_DISPLAY,
+          fontStyle: 'bold',
+          fontSize: '30px',
+          color: '#e9f4f4',
+          align: 'center',
+          wordWrap: { width: L.text.w },
+        },
+      )
+      .setOrigin(0.5, 0)
+      .setResolution(DPR);
+    const words = this.add
+      .text(
+        cx,
+        title.y + title.height + 12,
+        t(this.page === 0 ? 'campaign.act2.ending.text' : 'campaign.act2.ending.tbc.text'),
+        {
+          fontFamily: FONT_MONO,
+          fontSize: '13px',
+          color: COLORS.text,
+          align: 'center',
+          wordWrap: { width: L.text.w },
+          stroke: '#04060a',
+          strokeThickness: 3,
+        },
+      )
+      .setOrigin(0.5, 0)
+      .setResolution(DPR);
+    const next = new Button(this, w / 2, h - 44, {
+      labelKey: this.page === 0 ? 'ui.act2.end.continue' : 'ui.story.back',
+      fontSize: 15,
+      minWidth: 160,
+      primary: this.page === 0,
+      onClick: () => (this.page === 0 ? this.turnPage() : this.leave()),
+    });
+    if (!getReduceMotion()) {
+      for (const [o, delay] of [
+        [title, 100],
+        [words, 500],
+        [next, 900],
+      ] as const) {
+        o.setAlpha(0);
+        this.tweens.add({ targets: o, alpha: 1, duration: 900, delay });
+      }
+    }
+    this.ready = true;
+  }
+
   private build(): void {
+    if (this.data0.act === 2) {
+      this.buildActTwo();
+      return;
+    }
     const { w, h } = viewSize(this);
     const L = endingLayout(w, h);
     this.add
@@ -87,8 +171,18 @@ export class EndingScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setResolution(DPR)
       .setAlpha(0);
+    const begin = this.data0.canBegin
+      ? new Button(this, w / 2, h - 104, {
+          labelKey: 'campaign.act2.begin',
+          fontSize: 16,
+          minWidth: 200,
+          primary: true,
+          onClick: () =>
+            this.scene.start('Colony', { slot: this.data0.slot ?? 0, beginActTwo: true }),
+        }).setAlpha(0)
+      : null;
     const tbc = this.add
-      .text(w / 2, h - 96, t('campaign.ending.tbc'), {
+      .text(w / 2, h - (begin ? 156 : 96), t('campaign.ending.tbc'), {
         fontFamily: FONT_DISPLAY,
         fontSize: '18px',
         color: COLORS.textDim,
@@ -105,7 +199,12 @@ export class EndingScene extends Phaser.Scene {
     }).setAlpha(0);
     this.tweens.add({ targets: word, alpha: 1, duration: 1800, delay: 600 });
     this.tweens.add({ targets: lines, alpha: 1, duration: 1600, delay: 2200 });
-    this.tweens.add({ targets: [tbc, back], alpha: 1, duration: 1400, delay: 4000 });
+    this.tweens.add({
+      targets: begin ? [tbc, begin, back] : [tbc, back],
+      alpha: 1,
+      duration: 1400,
+      delay: 4000,
+    });
     this.core = L.core;
     this.ready = true;
   }
@@ -119,7 +218,7 @@ export class EndingScene extends Phaser.Scene {
   }
 
   update(time: number): void {
-    if (!this.ready || time < this.nextRing) return;
+    if (!this.ready || this.data0.act === 2 || time < this.nextRing) return;
     this.nextRing = time + RING_EVERY_MS;
     const { w, h } = viewSize(this);
     const k = endingLayout(w, h).k;

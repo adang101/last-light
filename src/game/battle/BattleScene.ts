@@ -90,6 +90,8 @@ import {
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
+import { openingFrame, type FramePoint } from './openingFrame';
+import { HULL_BOX, PLOUGH_CORE, isPlough, ploughStatus } from './ploughRig';
 import { getAbility } from '../../data/abilities';
 import { soldierArt } from '../soldiers/artSource';
 import { battleFxArt } from './fxArtSource';
@@ -100,7 +102,7 @@ import { areaTiles, previewDecal } from './battleFxModel';
 import type { Decal } from './battleFxModel';
 import { defenseMinMinutes } from '../../shared/aegis';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
-import { stepRotation, type Rotation } from './iso';
+import { stepRotation, zoomScale, type Rotation } from './iso';
 
 /** How often a mission battle tells the server the player is here (well inside the 30-minute online window). */
 const HEARTBEAT_MS = 4 * 60_000;
@@ -348,9 +350,63 @@ export class BattleScene extends Phaser.Scene {
     if (big || viewSize(this).w < 600) this.iso.setZoom(2);
     this.mapShown = true;
     this.selectFirst();
+    this.frameBoss();
     this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
     this.refresh();
     if (import.meta.env.DEV) this.installDebugHook();
+  }
+
+  /**
+   * The Plough (M4g): at the opening and at each of the player's turns, a view with both the squad and it (as far as
+   * the squad sees or the intel marks it), clear of the top-left controls. Too far apart: the camera stays put.
+   */
+  private frameBoss(): void {
+    const parts = this.state.units.filter((u) => isPlough(u) && u.status !== 'dead');
+    const squad = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    if (parts.length === 0 || squad.length === 0) return;
+    const seen = (p: { x: number; y: number }): boolean => this.visible[p.y]?.[p.x] ?? false;
+    const point = (p: { x: number; y: number }, half: number, up: number): FramePoint => ({
+      gx: p.x + 0.5,
+      gy: p.y + 0.5,
+      half,
+      up,
+      down: 16,
+    });
+    let boss: FramePoint[] = [];
+    if (parts.some((u) => seen(u.pos))) {
+      boss = parts.map((u) =>
+        u.defId === PLOUGH_CORE
+          ? point(u.pos, HULL_BOX.half + 16, HULL_BOX.top + 30)
+          : point(u.pos, 28, 90),
+      );
+    } else if (this.marks) {
+      boss = liveMarks(this.marks, this.state, seen)
+        .filter((m) => m.mark.unitIds.some((id) => parts.some((u) => u.id === id)))
+        .map((m) => point(m.pos, HULL_BOX.half + 16, HULL_BOX.top + 30));
+    }
+    if (boss.length === 0) return;
+    this.refresh(); // the minimap is placed
+    const frame = openingFrame(
+      [...squad.map((u) => point(u.pos, 24, 90)), ...boss],
+      this.hud.boardArea,
+      this.hudCorner(),
+      { w: this.state.grid.width, h: this.state.grid.height },
+      (level) => zoomScale(level, DPR),
+      this.rotation,
+    );
+    if (!frame) return;
+    if (frame.rotation !== this.rotation) {
+      this.rotation = frame.rotation;
+      this.iso.setRotation(this.rotation, this.state, this.visible);
+    }
+    this.iso.setZoom(frame.level, frame.view);
+    this.refresh();
+  }
+
+  /** The camera buttons and the minimap, over the board's top-left corner. */
+  private hudCorner(): { x: number; y: number; w: number; h: number }[] {
+    const map = this.minimap.rect();
+    return map ? [...this.hud.cameraRects(), map] : this.hud.cameraRects();
   }
 
   private readonly saveNow = (): void => void this.autosave();
@@ -981,6 +1037,7 @@ export class BattleScene extends Phaser.Scene {
       this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
       this.fx?.newTurn();
       this.selectFirst();
+      this.frameBoss();
     } else {
       this.afterAction();
     }
@@ -1582,6 +1639,13 @@ export class BattleScene extends Phaser.Scene {
 
   /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
   private objectiveLine(): string | null {
+    const boss = ploughStatus(this.state);
+    if (boss) {
+      return t(boss.exposed ? 'battle.plough.exposed' : 'battle.plough.shielded', {
+        down: boss.down,
+        need: boss.need,
+      });
+    }
     const line = this.missionLine();
     const bonus = this.mission?.context.spec.bonusTurns;
     if (bonus === undefined) return line;
@@ -1683,6 +1747,7 @@ export class BattleScene extends Phaser.Scene {
 
   private updateMinimap(force = true): void {
     const iso = this.iso;
+    iso.setCovered(this.hudCorner());
     const v = iso.getView();
     const sig = `${v.x | 0},${v.y | 0},${iso.scale.toFixed(3)},${iso.zoomLevel}`;
     if (!force && sig === this.camSig) return;

@@ -42,6 +42,9 @@ export function rowText(row: SoldierRow): RowText {
       row.mission.status === 'awaiting_battle' || row.mission.status === 'in_battle'
         ? 'warn'
         : 'dim';
+  } else if (row.convoy) {
+    status = t('ui.act2.job_convoy');
+    tone = 'dim';
   } else if (row.returnMinutes > 0) {
     status = t('ui.squads.status_returning', { time: spanText(row.returnMinutes) });
     tone = 'dim';

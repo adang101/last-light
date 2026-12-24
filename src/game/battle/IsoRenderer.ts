@@ -711,6 +711,13 @@ export class IsoRenderer {
     this.placeAll();
   }
 
+  private covered: readonly { x: number; y: number; w: number; h: number }[] = [];
+
+  /** Screen rectangles of controls over the board: no health strip is drawn into them. */
+  setCovered(rects: readonly { x: number; y: number; w: number; h: number }[]): void {
+    this.covered = rects;
+  }
+
   private emphasis = new Set<string>();
 
   /** Units whose overlay is always shown in full (selected, hovered, targeted). */
@@ -750,9 +757,22 @@ export class IsoRenderer {
         const ok = tries.find(([f, dy]) => !hit(s.overlayRect(false, base * f, dy)));
         if (ok) choice = ok;
       }
-      placed.push(s.overlayRect(label, base * choice[0], choice[1]));
+      const box = s.overlayRect(label, base * choice[0], choice[1]);
+      placed.push(box);
       s.setOverlayLayout(label, base * choice[0], choice[1]);
+      s.setOverlayCovered(this.underControls(box));
     }
+  }
+
+  private underControls(q: { l: number; r: number; t: number; b: number }): boolean {
+    const k = this.scale;
+    return this.covered.some(
+      (c) =>
+        this.world.x + q.l * k < c.x + c.w &&
+        this.world.x + q.r * k > c.x &&
+        this.world.y + q.t * k < c.y + c.h &&
+        this.world.y + q.b * k > c.y,
+    );
   }
 
   /**

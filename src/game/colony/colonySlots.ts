@@ -1,7 +1,8 @@
 /** Client-side slot bookkeeping for the title screen: the last slot played and what this device remembers. */
-import { SLOT_COUNT, summarizeRow } from '../../shared/colony';
+import { SLOT_COUNT, deserializeColony, summarizeRow } from '../../shared/colony';
 import type { SlotSummary } from '../../shared/colony';
 import { colonyStorageKey } from '../../services/colonySession';
+import { canStartActTwo } from '../../shared/campaign';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -48,6 +49,17 @@ export function cachedSummary(slot: number, storage: Store = localStorage): Slot
     });
   } catch {
     return null;
+  }
+}
+
+/** Does the colony this device last saw in `slot` stand at Act I's end, ready for Act II (M4g)? */
+export function cachedCanBeginActTwo(slot: number, storage: Store = localStorage): boolean {
+  try {
+    const raw = storage.getItem(`${colonyStorageKey(slot)}.cache`);
+    const c = raw ? (JSON.parse(raw) as { state?: unknown }) : null;
+    return !!c && typeof c.state === 'string' && canStartActTwo(deserializeColony(c.state));
+  } catch {
+    return false;
   }
 }
 

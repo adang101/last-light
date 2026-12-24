@@ -499,6 +499,11 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     return { l: left - 1, r: right + 1, t: y - 3 * k, b: y + (STRIP_H + 2) * k };
   }
 
+  /** Hide the strip while a control is over it (it would show through, or peep out between buttons). */
+  setOverlayCovered(covered: boolean): void {
+    this.overlay.setAlpha(covered ? 0 : this.alpha);
+  }
+
   /** Set the strip size factor, label visibility and lift (the declutter pass decides). */
   setOverlayLayout(labelled: boolean, k: number, dy: number): void {
     if (labelled === this.labelled && k === this.overlayK && dy === this.overlayDy) return;

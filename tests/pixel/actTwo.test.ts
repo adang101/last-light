@@ -251,7 +251,7 @@ describe('M4g story pictures and portraits', () => {
   it('shows Act II its own cards and faces', () => {
     const s = actTwo((c) => (c.campaign.chapter = 5));
     // Act I's finale card has been read; Act II's fifth chapter still shows
-    const card = nextCard(s, (id) => id === 'chapter:5')!;
+    const card = nextCard(s, (id) => id === 'chapter:5' || id === 'act2:opening')!;
     expect(card).toMatchObject({ art: storyKeys.actTwoCard('chapter5'), act: 2 });
     expect(chapterCardKey(5)).toBe(storyKeys.chapter(5));
     expect(chapterCardKey(9, 2)).toBe(storyKeys.actTwoCard('chapter9'));
