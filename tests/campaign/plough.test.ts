@@ -12,7 +12,6 @@ import { act, eventsOfType, rowsWith, scenario, unit } from '../battle/helpers';
 import { actOneEnd } from './actTwoPlayer';
 import { nextPloughAction } from './ploughBot';
 import { pickMark } from '../../src/shared/battle/plough';
-import { PLOUGH_REACH } from '../../src/shared/battle/constants';
 import { storyBriefRows } from '../../src/game/squads/briefingModel';
 
 /** The Plough (M4g): three legs and a core; the core waits for two legs; cover is torn up; the mortar falls. */
@@ -246,9 +245,9 @@ describe('the finale on the map', () => {
   it('mortars nobody standing beyond its reach', () => {
     const s = machine([{ x: 5, y: 9 }]);
     const core = unit(s, 'e1');
-    core.pos = { x: 5, y: 9 - PLOUGH_REACH - 1 }; // the pick reads positions alone
+    core.pos = { x: 5, y: -3 }; // twelve tiles off: // the pick reads positions alone
     expect(pickMark(s, core)).toBeNull();
-    core.pos = { x: 5, y: 9 - PLOUGH_REACH };
+    core.pos = { x: 5, y: -2 }; // eleven
     expect(pickMark(s, core)?.id).toBe('s1');
   });
 
