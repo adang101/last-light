@@ -693,9 +693,7 @@ export function briefingModel(
           })
         : site,
     },
-    ...(card
-      ? callBriefRows(state, card, draft, chanceIfTrap(), odds)
-      : storyBriefRows(state, hex)),
+    ...(card ? callBriefRows(state, card, chanceIfTrap(), odds) : storyBriefRows(state, hex)),
     { kind: 'sub', text: summary },
     {
       kind: 'sub',
@@ -956,7 +954,6 @@ export function briefingModel(
 function callBriefRows(
   state: ColonyState,
   card: CallCard,
-  draft: Draft,
   chanceIfTrap: number | null,
   odds: MissionOdds | null,
 ): Row[] {
