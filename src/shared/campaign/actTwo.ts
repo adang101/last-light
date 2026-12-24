@@ -3,7 +3,8 @@
  * finished Act I colony into Act II, so the research gates, the Detection count and the tests have a state to stand on.
  */
 import type { ColonyState } from '../colony/types';
-import { activateVigil } from '../vault/selectors';
+import { ensureSignal } from '../signal/state';
+import { activateVigil, unlockRoom } from '../vault/selectors';
 import { hasFlag } from './state';
 
 export const ACT_TWO_VIGIL_ID = 'v2';
@@ -30,5 +31,8 @@ export function startActTwo(s: ColonyState, now: number): boolean {
   if (!c.flags.includes('act_2_started')) c.flags.push('act_2_started');
   s.aegis.act = 2;
   activateVigil(s, ACT_TWO_VIGIL_ID, now);
+  // The Signal begins (M4d): Detection at 0 with its grace day, and the Dampener Core opens for building.
+  ensureSignal(s, now);
+  unlockRoom(s, 'dampener_core');
   return true;
 }

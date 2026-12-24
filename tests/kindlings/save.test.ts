@@ -13,14 +13,14 @@ const load = (name: string): Record<string, unknown> =>
 
 describe('save v8', () => {
   it('is the current version', () => {
-    expect(COLONY_VERSION).toBe(8);
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(8);
   });
 
   for (const name of ['act1-early', 'act1-hale', 'act2']) {
     it(`migrates the v7 ${name} fixture and loses nothing`, () => {
       const raw = load(name);
       const s = migrateColony(raw);
-      expect(s.version).toBe(8);
+      expect(s.version).toBe(COLONY_VERSION);
       // Everyone the save had is still there, in order; the only new people are K-03's officers (Hale's crew home).
       const rawIds = (raw.colonists as { id: string }[]).map((c) => c.id);
       expect(s.colonists.slice(0, rawIds.length).map((c) => c.id)).toEqual(rawIds);

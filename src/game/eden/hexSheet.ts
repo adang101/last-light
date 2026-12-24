@@ -109,25 +109,29 @@ export function buildOptions(state: ColonyState, key: string, minute: number): B
   const h = hexOfKey(state, key);
   const owner = h ? builderOf(state, h, minute) : undefined;
   if (!h || !owner) return [];
-  const options = IMPROVEMENT_IDS.map((id): BuildOption => {
-    const def = getImprovementDef(id);
-    const action: ColonyAction = {
-      type: 'improve',
-      settlementId: owner.id,
-      hex: key,
-      improvement: id,
-    };
-    const terms = improveTerms(state, key, def);
-    return {
-      id,
-      nameKey: def.nameKey,
-      descKey: def.descKey,
-      cost: terms.cost,
-      minutes: terms.minutes,
-      action,
-      ...availability(state, action, minute),
-    };
-  });
+  // An improvement of a later act (the Dampener Pylon's) is not on the list until the act comes (M4d).
+  const act = state.aegis.act ?? 1;
+  const options = IMPROVEMENT_IDS.filter((id) => (getImprovementDef(id).fromAct ?? 1) <= act).map(
+    (id): BuildOption => {
+      const def = getImprovementDef(id);
+      const action: ColonyAction = {
+        type: 'improve',
+        settlementId: owner.id,
+        hex: key,
+        improvement: id,
+      };
+      const terms = improveTerms(state, key, def);
+      return {
+        id,
+        nameKey: def.nameKey,
+        descKey: def.descKey,
+        cost: terms.cost,
+        minutes: terms.minutes,
+        action,
+        ...availability(state, action, minute),
+      };
+    },
+  );
   return [...options.filter((o) => o.enabled), ...options.filter((o) => !o.enabled)];
 }
 

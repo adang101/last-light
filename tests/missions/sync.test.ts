@@ -101,7 +101,7 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
     expect(accepts(launchBody({ supportId: '__proto__' }))).toBe(false);
     expect(accepts(launchBody({ supportId: 'constructor' }))).toBe(false);
     expect(accepts(launchBody({ supportId: 3 }))).toBe(false);
-    expect(accepts(launchBody({ doctrine: 'silent' }))).toBe(false);
+    expect(accepts(launchBody({ doctrine: 'reckless' }))).toBe(false);
     expect(accepts(launchBody({ doctrine: 'toString' }))).toBe(false);
   });
 

@@ -16,8 +16,10 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * fatigue and gear are optional fields, so a v5 save needs only the empty military state.
  * v7 (M4c): regions and the vault's Memorial Wall, Covering fire and arming.
  * v8 (M4j): the lost wing (`kindlings`) and the shuttle's pilot slot; a story colony gets its Kindlings from its seed.
+ * v9 (M4d): the Signal (`signal`, from Act II), the production priorities, tight-beam and go-quiet marks. A colony already
+ * in Act II gets its Signal on load, with the grace day served and Detection at 0.
  */
-export const COLONY_VERSION = 8;
+export const COLONY_VERSION = 9;
 
 /** Cells per layer and the deepest layer (0 is the surface row). */
 export const GRID_WIDTH = 10;

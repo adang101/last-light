@@ -350,6 +350,8 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   foundry: [0x4a4038, 0x2a241f],
   point_defense: [0x4a5159, 0x2c3238],
   chapel: [0x5a5448, 0x38342c],
+  dampener_core: [0x44505c, 0x262f38],
+  comms_array: [0x485560, 0x28323a],
 };
 
 /** Furniture and machinery inside one cell; (x, y) is the cell's top-left in the texture. */
@@ -688,6 +690,8 @@ const FAMILY: Record<RoomTypeId, number> = {
   foundry: 0xc79a3a,
   point_defense: 0xb7c0c8,
   chapel: 0xe0a64a,
+  dampener_core: 0x8fd0e0,
+  comms_array: 0x6fc4d8,
 };
 const GUNMETAL = 0x30363c;
 

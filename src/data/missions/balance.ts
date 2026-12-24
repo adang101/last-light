@@ -109,7 +109,13 @@ export const DOCTRINES: Readonly<Record<Doctrine, DoctrineDef>> = {
   cautious: { chance: 10, loot: 0.75, duration: 1.5 },
   standard: { chance: 0, loot: 1, duration: 1 },
   aggressive: { chance: -5, loot: 1.25, duration: 0.75 },
+  // Act II (M4d): Silent adds no Signature spike but may be noticed on landing (then it is Standard); Overwhelming force
+  // is +15% to succeed and makes three times the spike.
+  silent: { chance: 0, loot: 1, duration: 1 },
+  overwhelming: { chance: 15, loot: 1, duration: 1 },
 };
+/** The doctrines the player may choose from Act I, and the two that arrive with the Signal. */
+export const SIGNAL_DOCTRINES: readonly Doctrine[] = ['silent', 'overwhelming'];
 
 /** Intel (bible: None +0, Partial +10, Full +20 success points). Full intel lasts 24 hours after a scouting. */
 export const INTEL_BONUS: Readonly<Record<IntelLevel, number>> = { none: 0, partial: 10, full: 20 };

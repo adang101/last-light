@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings); add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II); add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { generateEden } from '../eden/generate';
@@ -7,6 +7,8 @@ import { newAegis } from '../aegis/schedule';
 import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
 import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
+import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
+import { newSignal } from '../signal/state';
 import { newResearch } from '../research/state';
 import { newMilitary } from '../soldiers/state';
 import { START_REGION, vigilRegion } from '../../data/eden/regions';
@@ -200,6 +202,28 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     );
     out.kindlings = wing;
     return out;
+  },
+  8: (save) => {
+    // v8 -> v9 (M4d): the Signal. A colony in Act I gets nothing (everything is hidden and inert there). A colony already in
+    // Act II or later gets its Signal now with the grace day served and Detection at 0, and the Dampener Core unlocked.
+    const campaign = (save.campaign ?? {}) as Record<string, unknown>;
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = Math.max(
+      typeof campaign.act === 'number' ? campaign.act : 1,
+      typeof aegis.act === 'number' ? aegis.act : 1,
+    );
+    if (act < SIGNAL_FROM_ACT) return { ...save };
+    const minute = typeof save.minute === 'number' ? save.minute : 0;
+    const vault = (save.vault ?? {}) as Record<string, unknown>;
+    const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+    return {
+      ...save,
+      signal: newSignal(minute - GRACE_MINUTES),
+      vault: {
+        ...vault,
+        unlocks: have.includes('dampener_core') ? have : [...have, 'dampener_core'],
+      },
+    };
   },
 };
 

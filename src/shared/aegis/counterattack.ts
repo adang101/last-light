@@ -58,6 +58,8 @@ import { extraAttacksFor, footprintOf, nextTier, pressureFor, tierCap } from './
 import { isOnline } from './online';
 import { cadenceOf, scheduleAfter } from './schedule';
 import { defendersAt, hexGarrison, localPressure, weakestHexes } from './garrison';
+import { regionOfHex, riledTier } from '../signal/spikes';
+import { sweeping } from '../signal/sweeps';
 
 const DAY = 1440;
 
@@ -140,6 +142,12 @@ function startWarning(s: ColonyState, a: Attack, now: number, events: ColonyEven
   const skip = new Set(s.aegis.attacks.flatMap((x) => (x.hex !== null && x !== a ? [x.hex] : [])));
   const target = weakestHexes(s, skip)[0];
   if (!target) return false;
+  // A noisy spike in the target's region raised its tier for a day (M4d, Act II): a heavier force, the same cadence.
+  const riled = riledTier(s, a.tier, regionOfHex(s, target.hex), now, tierCap(s));
+  if (riled !== a.tier) {
+    a.tier = riled;
+    a.garrisonSize = attackUnits(attackPods(riled));
+  }
   beginWarning(s, a, target.hex, now, events);
   return true;
 }
@@ -557,11 +565,14 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
     a.nextExtraAt = extra > 0 ? scheduleAfter(s.seed, 'extra', Math.floor(DAY / extra), now) : 0;
   }
 
-  if (now >= a.nextAt) {
+  // While a Pale recon sweep passes the Aegis goes still (M4d): whatever came due waits, and nothing is lost. The schedule
+  // is not moved: the attack fires on the first minute after the sweep, and the next one is scheduled from there.
+  const still = sweeping(s, now);
+  if (!still && now >= a.nextAt) {
     fire(s, now, events);
     a.nextAt = scheduleAfter(s.seed, 'main', cadenceOf(a.tier), now);
   }
-  if (a.extraRate > 0 && now >= a.nextExtraAt) {
+  if (!still && a.extraRate > 0 && now >= a.nextExtraAt) {
     fire(s, now, events);
     a.nextExtraAt = scheduleAfter(s.seed, 'extra', Math.floor(DAY / a.extraRate), now);
   }
@@ -569,6 +580,7 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
   const online = isOnline(a, now);
   let moved = false;
   for (const atk of [...a.attacks]) {
+    if (still && (atk.status === 'waiting' || atk.status === 'warning')) continue; // the sweep passes (M4d)
     if (atk.status === 'waiting') {
       // The one attack that waited begins its warning at the first minute the player is back.
       if (holdRunning(s)) continue; // it waits for the night to be over

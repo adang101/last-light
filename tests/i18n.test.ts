@@ -276,6 +276,10 @@ describe('i18n', () => {
       rating: 1,
       load: 'Spares',
       no: 1,
+      // the Signal (M4d)
+      added: 2,
+      source: 'a Capture landing',
+      until: '14:00',
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

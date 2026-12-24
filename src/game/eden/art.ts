@@ -162,6 +162,7 @@ export const MODEL_IMPROVEMENTS: readonly ImprovementId[] = [
   'dig_site',
   'turret_nest',
   'wall',
+  'dampener_pylon',
 ];
 /** The mission kinds with a target decal (src/shared/missions: MISSION_KINDS). */
 export const MISSION_TARGETS: readonly MissionKind[] = [

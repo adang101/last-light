@@ -7,7 +7,7 @@
  * shared/missions/sim.ts), 9 the Aegis (M3d: the Alert, counterattacks, Contested hexes; see shared/aegis), 10 the
  * vault (M3e: Vigil lances, incidents, wrecks, healing; see shared/vault), 11 the campaign (M3e part 2), 12 research
  * (M4a: the queue, finished nodes, breakthroughs; see shared/research), 13 soldiers (M4b: crafting, training,
- * the hull rooms; see shared/soldiers). Colonists living on Eden are not
+ * the hull rooms; see shared/soldiers), 14 the lost wing (M4j), 15 the Signal (M4d). Colonists living on Eden are not
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -40,6 +40,7 @@ import { moraleBonusMult } from '../research/effects';
 import { stepResearch } from '../research/step';
 import { stepKindlings } from '../kindlings/states';
 import { shuttlePeriod } from '../kindlings/pilots';
+import { stepSignal } from '../signal/step';
 import { stepSoldiers } from '../soldiers/step';
 import { stepVault } from '../vault/step';
 import { autoAssignColonists } from './autoassign';
@@ -300,6 +301,9 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
     // 14. The lost wing (M4j): wrecks and pods whose hex was revealed this minute are Located and found.
     stepKindlings(s, now, events, index);
+
+    // 15. The Signal (M4d, Act II): sweeps pass, Detection follows Signature. Inert in Act I.
+    stepSignal(s, now, events);
   }
 
   // Beyond the offline cap the colony waits.

@@ -3,6 +3,9 @@
  * applies), so this file only validates and changes the state it is given. Costs are paid from the ship's stores.
  */
 import { isUnlocked } from '../campaign/state';
+import { SPIKES } from '../../data/signal/balance';
+import { addSpike } from '../signal/spikes';
+import { actOfState } from '../signal/state';
 import { upgradeUnlocked } from '../research/upgrades';
 import { coveringReady } from '../vault/defense';
 import {
@@ -115,7 +118,10 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
     hungry: false,
   });
   revealAll(eden, index);
-  return ok;
+  // Founding is heard (M4d, Act II): +3 Detection. Landfall, the first settlement, was founded in Act I.
+  const events: ColonyEvent[] = [];
+  addSpike(s, 'founding', SPIKES.founding, s.minute, events, h.region);
+  return events.length > 0 ? { ok: true, events } : ok;
 }
 
 function crewOrder(s: ColonyState, a: Extract<EdenAction, { type: 'crewOrder' }>): EdenOutcome {
@@ -147,6 +153,9 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   const gate =
     a.improvement === 'wall' ? 'walls' : a.improvement === 'turret_nest' ? 'turret_nests' : null;
   if (gate && !isUnlocked(s, gate)) return fail('colony.error.story_locked');
+  if (def.fromAct !== undefined && actOfState(s) < def.fromAct) {
+    return fail('colony.error.signal_locked');
+  }
   const index = edenIndex(s.eden);
   const h = hexAt(index, a.hex);
   if (!h) return fail('colony.error.eden_bad_hex');
@@ -193,7 +202,11 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   // Open Frontier (M4a): on new land (a hex nobody holds yet) improvements cost 25% less and build 50% faster.
   const { cost, minutes } = improveTerms(s, key, def);
   if (s.resources.alloys < cost) return fail('colony.error.cannot_afford');
+  if (def.salvage !== undefined && s.resources.salvage < def.salvage) {
+    return fail('colony.error.cannot_afford');
+  }
   s.resources.alloys -= cost;
+  if (def.salvage !== undefined) s.resources.salvage -= def.salvage;
   settlement.job = { hex: key, improvement: def.id, remaining: minutes };
   return ok;
 }

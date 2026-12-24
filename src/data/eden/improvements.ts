@@ -1,6 +1,12 @@
 /** Eden improvement catalog (bible: "Eden: the territory board", improvements table; M3b1 subset, crews from M3b3). */
 import type { ImprovementDef, ImprovementId } from '../../shared/colony/types';
 import { CREW_SIZE } from './balance';
+import {
+  PYLON_COST_ALLOYS,
+  PYLON_COST_SALVAGE,
+  PYLON_MINUTES,
+  SIGNAL_FROM_ACT,
+} from '../signal/balance';
 import { TURRET_NEST_GARRISON, WALL_GARRISON } from '../aegis/balance';
 
 export const IMPROVEMENTS: readonly ImprovementDef[] = [
@@ -85,6 +91,16 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     minutes: 45,
     border: true,
     garrison: WALL_GARRISON,
+  },
+  // M4d: Act II's Dampener Pylon takes 2 off the Signature of its hex and the six around it; no crew.
+  {
+    id: 'dampener_pylon',
+    nameKey: 'eden.improvement.dampener_pylon',
+    descKey: 'eden.improvement.dampener_pylon.desc',
+    cost: PYLON_COST_ALLOYS,
+    salvage: PYLON_COST_SALVAGE,
+    minutes: PYLON_MINUTES,
+    fromAct: SIGNAL_FROM_ACT,
   },
 ];
 

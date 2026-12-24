@@ -13,6 +13,7 @@ import type {
   KindlingPlace,
   KindlingStatus,
 } from '../colony/types';
+import { signalOn } from '../signal/state';
 import { boxesHome, crewHome, bankedWakes, officersHome, swarmPoints } from './states';
 
 const MINUTES_PER_DAY = 1440;
@@ -39,6 +40,10 @@ export interface KindlingRowView {
   /** The wreck marker is on the board (Located and not yet dealt with). */
   hex: string | null;
   canLaunch: boolean;
+  /** Act II's (M4d): this located wreck's crew were ordered to go quiet. Absent in Act I: the Signal is not shown there. */
+  quiet?: boolean;
+  /** Act II's (M4d): Go quiet is offered (the wreck is Located and still out there). Absent in Act I. */
+  canGoQuiet?: boolean;
 }
 
 export interface KindlingLogView {
@@ -55,7 +60,7 @@ export interface KindlingLogView {
   rows: KindlingRowView[];
 }
 
-function rowOf(k: Kindling, now: number): KindlingRowView {
+function rowOf(k: Kindling, now: number, signal: boolean): KindlingRowView {
   const pilot = k.officers.find((o) => o.role === 'pilot');
   const located = k.status === 'located';
   const known =
@@ -90,11 +95,15 @@ function rowOf(k: Kindling, now: number): KindlingRowView {
     fix: k.status === 'heard' ? k.fix : null,
     hex: located ? k.hex : null,
     canLaunch: located && k.hex !== null,
+    ...(signal ? { quiet: k.quiet === true, canGoQuiet: located } : {}),
   };
 }
 
-export function kindlingLog(s: Pick<ColonyState, 'kindlings' | 'minute'>): KindlingLogView {
+export function kindlingLog(
+  s: Pick<ColonyState, 'kindlings' | 'minute'> & Partial<Pick<ColonyState, 'aegis'>>,
+): KindlingLogView {
   const wing = s.kindlings.wing;
+  const signal = s.aegis !== undefined && signalOn({ aegis: s.aegis });
   return {
     shown: wing.length > 0,
     home: wing.reduce((n, k) => n + crewHome(k), 0),
@@ -104,6 +113,6 @@ export function kindlingLog(s: Pick<ColonyState, 'kindlings' | 'minute'>): Kindl
     swarmPoints: swarmPoints(s.kindlings),
     boxes: boxesHome(s.kindlings),
     freeWakes: bankedWakes(s.kindlings),
-    rows: wing.map((k) => rowOf(k, s.minute)),
+    rows: wing.map((k) => rowOf(k, s.minute, signal)),
   };
 }

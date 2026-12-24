@@ -24,6 +24,8 @@ import {
 import type { HexIndex } from './rules';
 import { nextRunOf } from './generate';
 import { planShuttleRun, rollRunDetail } from './shuttle';
+import { SHUTTLE_RUN_MINUTES } from '../../data/signal/balance';
+import { ensureSignal, signalOn } from '../signal/state';
 import { isHereNow } from '../aegis/online';
 import { rationsMult } from '../research/effects';
 import { addSalvage, stepSalvage } from '../research/salvage';
@@ -95,6 +97,11 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[]): boolean
   const shuttle = eden.shuttle;
   if (shuttle.destroyed || now < shuttle.readyAt) return false; // no shuttle to fly: the run is skipped
 
+  // A run is heard for the hour after it flies (M4d, Act II).
+  if (signalOn(s)) {
+    const g = ensureSignal(s, now);
+    if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
+  }
   const plan = planShuttleRun(s);
   const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0);
   // The order is paid at takeoff and applies to this run only (one flown offline was Standard and cost nothing).

@@ -203,6 +203,28 @@ export const ROOMS: readonly RoomDef[] = [
     drawsPower: true,
     shutdownOrder: 7,
   }),
+  // M4d: the Signal's rooms. The Dampener Core (Act II; Engineers on its two posts) takes Signature off the ship; the
+  // Comms Array adds 2 unless it is set to tight-beam (its mid-mission events come with M4e).
+  room({
+    id: 'dampener_core',
+    skill: 'engineering',
+    workersPerCell: 1,
+    minCells: 2,
+    maxCells: 2,
+    cost: 250,
+    drawsPower: true,
+    shutdownOrder: 3,
+    gate: 'dampener_core',
+  }),
+  room({
+    id: 'comms_array',
+    workersPerCell: 0,
+    minCells: 1,
+    maxCells: 1,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 6,
+  }),
 ];
 
 /** Crew places in a room of `cells` cells: the Bridge's fixed posts, else the workers per cell times the cells. */

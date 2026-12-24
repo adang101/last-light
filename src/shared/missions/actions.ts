@@ -12,6 +12,7 @@ import {
   ASSAULT_FEATURES,
   CAPTURE_FEATURES,
   DOCTRINES,
+  SIGNAL_DOCTRINES,
   MAX_ACTIVE_MISSIONS,
   MAX_SQUAD,
   MIN_SQUAD,
@@ -37,6 +38,7 @@ import { isAboard } from '../colony/colonists';
 import { departureFor } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
+import { signalOn } from '../signal/state';
 import { kindlingById, mapSurvivors } from '../kindlings/states';
 import { strikeAt } from '../aegis/garrison';
 import { podsAt, recoveryTarget } from '../kindlings/recover';
@@ -198,6 +200,9 @@ function launch(
   if (!Object.prototype.hasOwnProperty.call(DOCTRINES, doctrine)) {
     return fail('colony.error.mission_bad_target');
   }
+  // Silent and Overwhelming force come with the Signal in Act II (M4d).
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
+    return fail('colony.error.signal_locked');
   const target = typeof a.hex === 'string' ? parseHexKey(a.hex) : null;
   if (!target) return fail('colony.error.mission_bad_hex');
   if (!isUnlocked(s, 'missions')) return fail('colony.error.story_locked');

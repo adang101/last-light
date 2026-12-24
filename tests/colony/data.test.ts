@@ -148,6 +148,10 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.prologue_no_charge': true,
   'colony.error.prologue_final': true,
   'colony.error.prologue_bad_result': true,
+  'colony.error.signal_locked': true,
+  'colony.error.signal_no_comms': true,
+  'colony.error.signal_bad_priorities': true,
+  'colony.error.kindling_not_quiet': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,
@@ -208,11 +212,16 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   pods_found: true,
   pods_home: true,
   free_wake: true,
+  signal_spike: true,
+  sweep_started: true,
+  sweep_ended: true,
+  aegis_riled: true,
+  signal_noticed: true,
 };
 
 describe('colony data and locale keys', () => {
-  it('has all 18 rooms with keys', () => {
-    expect(ROOMS).toHaveLength(18);
+  it('has all 20 rooms with keys', () => {
+    expect(ROOMS).toHaveLength(20);
     for (const r of ROOMS) {
       expect(has(r.nameKey), r.nameKey).toBe(true);
       expect(has(r.descKey), r.descKey).toBe(true);

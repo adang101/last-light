@@ -25,7 +25,9 @@ import {
   SHIELD_CHARGES,
   SHIELD_RECHARGE_MINUTES,
 } from '../../data/vault/balance';
-import { actOf, alertTierOf } from '../aegis/footprint';
+import { actOf, alertTierOf, tierCap } from '../aegis/footprint';
+import { riledTier } from '../signal/spikes';
+import { sweeping } from '../signal/sweeps';
 import { bridgeResponders, medbaySpeed } from '../campaign/trust';
 import { healSpeedBonus } from '../research/effects';
 import { isHereNow, isOnline } from '../aegis/online';
@@ -119,6 +121,8 @@ function autoAnswer(s: ColonyState, room: Room, now: number, events: ColonyEvent
 
 /** Vigil passes: schedule each lance that is inside the warning window. */
 function stepVigils(s: ColonyState, now: number, events: ColonyEvent[]): void {
+  // The Aegis goes still while a Pale recon sweep passes (M4d): the pass waits, and is not lost.
+  if (sweeping(s, now)) return;
   const lead = sensorLead(s);
   for (const vigil of s.vault.vigils) {
     if (!vigil.active) continue;
@@ -126,7 +130,9 @@ function stepVigils(s: ColonyState, now: number, events: ColonyEvent[]): void {
       const t = passMinute(s.seed, vigil.id, vigil.nextPass);
       if (t > now + lead) break;
       const rng = new Rng(seedFromString(`${s.seed}:lance:${vigil.id}:${vigil.nextPass}`));
-      const hit = rng.chance(lanceChance(alertTierOf(s)));
+      // A noisy spike over the Vigil's region raised its tier for a day (M4d).
+      const tier = riledTier(s, alertTierOf(s), vigil.region, now, tierCap(s));
+      const hit = rng.chance(lanceChance(tier));
       const candidates = s.rooms.filter((r) => !r.construction && !isWrecked(r));
       const pick = rng.int(0, Math.max(0, candidates.length - 1));
       vigil.nextPass++;

@@ -9,6 +9,7 @@ import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
 import { HULL_ROOMS, PRESET_SLOTS } from '../../data/soldiers/balance';
 import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../data/eden/shuttle';
+import { MAX_PRIORITIES, PRIORITY_ROOMS } from '../../data/signal/priorities';
 import { MAX_RESPONDERS } from '../../data/vault/balance';
 import { markSeen } from '../aegis/online';
 import { MAX_REPORT_HP, MAX_REPORT_KILLS, MISSION_KINDS } from '../missions/actions';
@@ -110,6 +111,9 @@ const ACTION_TYPES = new Set([
   'upgradeShip',
   'assignPilot',
   'freeWake',
+  'tightBeam',
+  'goQuiet',
+  'setPriorities',
   'beginPrologue',
   'engage',
   'playLiveFire',
@@ -269,6 +273,16 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       return a.colonistId === null || isString(a.colonistId);
     case 'freeWake':
       return true;
+    case 'tightBeam':
+      return isString(a.roomId) && typeof a.on === 'boolean';
+    case 'goQuiet':
+      return isString(a.kindlingId) && typeof a.on === 'boolean';
+    case 'setPriorities':
+      return (
+        Array.isArray(a.priorities) &&
+        a.priorities.length <= MAX_PRIORITIES &&
+        a.priorities.every((p) => isOwn(PRIORITY_ROOMS, p))
+      );
     case 'beginPrologue':
     case 'startHold':
       return true;

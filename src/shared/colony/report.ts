@@ -5,6 +5,7 @@
  */
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
+import { signalOn } from '../signal/state';
 import { trayResource } from './core';
 import { RESOURCE_IDS } from './types';
 import type {
@@ -18,6 +19,8 @@ import type {
   MissionOutcome,
   ResourceId,
   RoomTypeId,
+  SpikeSource,
+  RegionId,
   StockId,
 } from './types';
 
@@ -144,6 +147,14 @@ export type ReportEntry =
   | { kind: 'covering'; minute: number; until: number }
   /** A research node finished (M4a); a breakthrough carries the Detection it counts (0 in Act I). */
   | { kind: 'research'; minute: number; nodeId: string; breakthrough: boolean; detection: number }
+  /** Detection rose at once (M4d, Act II only): what made the spike and what it added after the cap and a sweep's doubling. */
+  | { kind: 'spike'; minute: number; source: SpikeSource; added: number; doubled: boolean }
+  /** A Pale recon sweep passed over Harrow (M4d); the Aegis went still until `until`. */
+  | { kind: 'sweep'; minute: number; until: number }
+  /** A noisy spike riled the Aegis in a region for 24 hours (M4d). */
+  | { kind: 'riled'; minute: number; region: RegionId; until: number }
+  /** A Silent squad was noticed on landing and its mission became Standard (M4d). */
+  | { kind: 'noticed'; minute: number; missionId: string }
   /** An officer's trust moved (M4a). */
   | { kind: 'trust'; minute: number; who: string; from: number; to: number }
   /** A story beat (M3e part 2): `what` is the beat, `id` its subject (a chapter, goal, site or event), `n` a count. */
@@ -179,6 +190,8 @@ export interface ColonyReport {
   moraleAfter: number;
   /** Timeline, sorted by minute (ties keep the simulation's order). */
   entries: ReportEntry[];
+  /** Detection's part of the report (M4d): present from Act II and absent in Act I, where nothing of the Signal shows. */
+  signal?: { detectionBefore: number; detectionAfter: number; spikes: number; sweeps: number };
 }
 
 /** Sum of the trays of every room that makes `resource`, in `state`. */
@@ -246,6 +259,8 @@ export function buildColonyReport(
   const missionEntries = new Map<string, Extract<ReportEntry, { kind: 'mission' }>>();
   const shuttle: ShuttleSummary = { runs: 0, delivered: {}, down: 0, up: 0 };
   let salvage = 0;
+  let spikeTotal = 0;
+  let sweeps = 0;
   // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
   const openStrike = new Map<string, { entry: Extract<ReportEntry, { kind: 'strike' }> }>();
   const stillStriking = new Map<ReportEntry, Set<string>>();
@@ -565,6 +580,28 @@ export function buildColonyReport(
       case 'salvage_found':
         salvage += e.amount;
         break;
+      case 'signal_spike':
+        spikeTotal += e.added;
+        entries.push({
+          kind: 'spike',
+          minute: e.minute,
+          source: e.source,
+          added: e.added,
+          doubled: e.doubled,
+        });
+        break;
+      case 'sweep_started':
+        sweeps++;
+        entries.push({ kind: 'sweep', minute: e.minute, until: e.endsAt });
+        break;
+      case 'sweep_ended':
+        break;
+      case 'aegis_riled':
+        entries.push({ kind: 'riled', minute: e.minute, region: e.region, until: e.until });
+        break;
+      case 'signal_noticed':
+        entries.push({ kind: 'noticed', minute: e.minute, missionId: e.missionId });
+        break;
       case 'research_started':
       case 'craft_done':
       case 'hull_upgraded':
@@ -603,6 +640,16 @@ export function buildColonyReport(
     moraleBefore: averageMorale(before),
     moraleAfter: averageMorale(after),
     entries,
+    ...(signalOn(after)
+      ? {
+          signal: {
+            detectionBefore: before.signal?.detection ?? 0,
+            detectionAfter: after.signal?.detection ?? 0,
+            spikes: spikeTotal,
+            sweeps,
+          },
+        }
+      : {}),
   };
 }
 

@@ -15,6 +15,7 @@ import {
 } from '../../data/colony/balance';
 import { TRAITS } from '../../data/colony/traits';
 import { getImprovementDef } from '../../data/eden/improvements';
+import { regionName } from '../../data/eden/regions';
 import { t } from '../../i18n';
 import {
   RESOURCE_IDS,
@@ -628,6 +629,19 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.pods_home', { people: e.people });
     case 'free_wake':
       return t('colony.event.free_wake', { n: e.n });
+    case 'signal_spike':
+      return t('colony.event.signal_spike', {
+        added: Math.round(e.added * 10) / 10,
+        source: t(`signal.spike.${e.source}`),
+      });
+    case 'sweep_started':
+      return t('colony.event.sweep_started');
+    case 'sweep_ended':
+      return t('colony.event.sweep_ended');
+    case 'aegis_riled':
+      return t('colony.event.aegis_riled', { region: t(regionName(e.region)) });
+    case 'signal_noticed':
+      return t('colony.event.signal_noticed');
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

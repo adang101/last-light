@@ -15,6 +15,7 @@ import {
 import { hasAbility } from '../soldiers/ranks';
 import { Rng } from '../rng';
 import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
+import { missionLanded } from '../signal/spikes';
 import { rollMission } from './autoresolve';
 import { intelOf } from './intel';
 import { garrisonOf, oddsFor } from './plan';
@@ -76,6 +77,8 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
       ) {
         m.intel = 'partial';
       }
+      // M4d: the squad's landing is heard (Act II): its doctrine's spike, and a Silent squad may be noticed.
+      missionLanded(s, m, now, events);
       if (m.mode === 'manual') {
         m.status = 'awaiting_battle';
         m.contactAt = now;

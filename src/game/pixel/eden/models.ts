@@ -683,6 +683,7 @@ const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelB
   dig_site: digSite,
   turret_nest: turretNest,
   wall: wallRing,
+  dampener_pylon: sensorMast, // a stand-in until the art slice draws the Pylon
 };
 
 const STORY: Readonly<Record<StorySite, () => PixelBuffer>> = {

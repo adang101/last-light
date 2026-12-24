@@ -5,6 +5,7 @@
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getImprovementDef } from '../../data/eden/improvements';
+import { regionName } from '../../data/eden/regions';
 import { t } from '../../i18n';
 import { placeLabel, settlementName, settlementNameAt } from './placeText';
 import { storyVars } from './storyText';
@@ -261,6 +262,29 @@ export function entryText(
         text: t('colony.report.room_repaired', { room: t(`room.${e.roomType}.name`) }),
         warn: false,
       };
+    case 'spike':
+      return {
+        text: t(e.doubled ? 'colony.report.spike_doubled' : 'colony.report.spike', {
+          added: Math.round(e.added * 10) / 10,
+          source: t(`signal.spike.${e.source}`),
+        }),
+        warn: false,
+      };
+    case 'sweep':
+      return {
+        text: t('colony.report.sweep', { until: formatClock(e.until, withDay) }),
+        warn: true,
+      };
+    case 'riled':
+      return {
+        text: t('colony.report.riled', {
+          region: t(regionName(e.region)),
+          until: formatClock(e.until, withDay),
+        }),
+        warn: true,
+      };
+    case 'noticed':
+      return { text: t('colony.report.noticed'), warn: true };
     case 'research':
       return {
         text: t(

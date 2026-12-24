@@ -31,6 +31,7 @@ import {
   roomsTrialBuild,
 } from '../campaign/opening';
 import { isKindlingAction, performKindling } from '../kindlings/actions';
+import { isSignalAction, performSignal } from '../signal/actions';
 import { isResearchAction, performResearch } from '../research/actions';
 import { deckOpen } from '../research/effects';
 import { tier3Lock } from '../research/rules';
@@ -412,6 +413,10 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
   }
   if (isKindlingAction(action)) {
     const r = performKindling(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isSignalAction(action)) {
+    const r = performSignal(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   switch (action.type) {

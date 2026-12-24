@@ -47,7 +47,9 @@ export type RoomTypeId =
   | 'fabricator'
   | 'foundry'
   | 'point_defense'
-  | 'chapel';
+  | 'chapel'
+  | 'dampener_core'
+  | 'comms_array';
 
 export type Tier = 1 | 2 | 3;
 
@@ -165,7 +167,8 @@ export interface SoldierRecord {
 /** `recovery` is the Kindling recovery (M4j, replacing Rescue on the board); `pickup` a pod pickup (M4j). */
 export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault' | 'recovery' | 'pickup';
 export type MissionMode = 'auto' | 'manual';
-export type Doctrine = 'cautious' | 'standard' | 'aggressive';
+/** `silent` and `overwhelming` arrive with the Signal in Act II (M4d). */
+export type Doctrine = 'cautious' | 'standard' | 'aggressive' | 'silent' | 'overwhelming';
 export type IntelLevel = 'none' | 'partial' | 'full';
 export type MissionStatus = 'outbound' | 'working' | 'awaiting_battle' | 'in_battle' | 'returning';
 /** The five outcome grades of the bible's table: clean, success and hard are successes. */
@@ -235,6 +238,8 @@ export interface Mission {
   story?: string;
   /** A Kindling recovery's wreck (M4j): the Kindling it brings home, fixed at launch. */
   kindlingId?: string;
+  /** A Silent squad that was noticed on landing (M4d): the mission was made Standard, spike and all. */
+  noticed?: boolean;
 }
 
 /** One soldier's result of a hand-played battle (bible: "write the result back"). */
@@ -285,6 +290,8 @@ export interface Room {
   down?: boolean;
   /** The minute the room was last overclocked (absent: never). */
   overclockedAt?: number;
+  /** Comms Array (M4d): set to tight-beam, which adds no Signature (absent: broadcasting). */
+  tightBeam?: boolean;
 }
 
 export interface DigJob {
@@ -304,7 +311,8 @@ export type ImprovementId =
   | 'sensor_mast'
   | 'dig_site'
   | 'turret_nest'
-  | 'wall';
+  | 'wall'
+  | 'dampener_pylon';
 
 /** Terrain catalog entry: yields per hour when worked (`riverRations` is added on a river hex). */
 export interface TerrainDef {
@@ -339,6 +347,10 @@ export interface ImprovementDef {
   housing?: number;
   /** Reveals hexes within `SENSOR_MAST_SIGHT` (Sensor Mast). */
   reveals?: boolean;
+  /** Precursor salvage paid with the Alloys (the Dampener Pylon, M4d). */
+  salvage?: number;
+  /** Buildable only from this act (the Dampener Pylon: 2). */
+  fromAct?: number;
   /** Garrison strength added to its own hex (a Turret Nest only while crewed; a Wall always). */
   garrison?: number;
   /** Only on a border hex: held land with a neighbour nobody holds, or the edge hex being added (Wall). */
@@ -837,6 +849,41 @@ export interface ColonyState {
   military: MilitaryState;
   /** The lost wing (M4j, save v8): empty until the story's Eden ambush, and for ever in a sandbox. */
   kindlings: KindlingsState;
+  /** The Signal (M4d, save v9): Detection, the Pale's sweeps and the Aegis's anger. Absent in Act I: nothing there counts. */
+  signal?: SignalState;
+  /** The ship-wide production priorities, first first (M4d); absent or empty: none. Quiet is Act II's. */
+  priorities?: PriorityId[];
+}
+
+/** What made a spike (the bible's table, M4d). */
+export type SpikeSource =
+  | 'assault'
+  | 'capture'
+  | 'sabotage'
+  | 'gather'
+  | 'orbital_strike'
+  | 'cinder_drop'
+  | 'fabrication_drop'
+  | 'breakthrough'
+  | 'founding'
+  | 'probe_escaped';
+
+export type PriorityId = 'food' | 'industry' | 'war' | 'science' | 'quiet';
+
+/** What Detection is made of and when the Pale last passed (bible: "Signature and Detection"). */
+export interface SignalState {
+  /** 0 to the act's cap. */
+  detection: number;
+  /** The minute the Signal began (Act II's start): its first 24 hours are the grace day. */
+  since: number;
+  /** The sweep passing now, if any: from `start` to `end`. */
+  sweep: { start: number; end: number } | null;
+  /** The last server day whose sweep slot was settled (passed or not). -1: none yet. */
+  sweepDay: number;
+  /** Until which minute a region's attacks and lances are one tier higher (a noisy spike in it). */
+  boosts: Partial<Record<RegionId, number>>;
+  /** The shuttle's last run adds +1 Signature until this minute. */
+  runUntil: number;
 }
 
 export interface PowerStatus {
@@ -953,7 +1000,13 @@ export type ColonyAction =
   /** Post a recovered Kindling pilot at the shuttle's stick (M4j); `null` stands the pilot down. */
   | { type: 'assignPilot'; colonistId: string | null }
   /** Spend one banked free wake: 5 colonists thaw from the survivors the Kindlings sent home (M4j). */
-  | { type: 'freeWake' };
+  | { type: 'freeWake' }
+  /** Set a Comms Array to tight-beam (no Signature) or back to broadcasting (M4d, Act II). */
+  | { type: 'tightBeam'; roomId: string; on: boolean }
+  /** Order a located Kindling wreck's crew to go quiet, or to stop (M4d, Act II). */
+  | { type: 'goQuiet'; kindlingId: string; on: boolean }
+  /** Set the ship-wide production priorities, first first; an empty list clears them (M4d). */
+  | { type: 'setPriorities'; priorities: PriorityId[] };
 
 export type ShipUpgradeId = 'pressure_doors';
 
@@ -1173,6 +1226,24 @@ export type ColonyEvent =
   | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number }
   /** A Kindling's wreck hex was revealed (M4j): it is Located for good. */
   | { type: 'kindling_located'; minute: number; kindlingId: string }
+  /** Detection rose at once (M4d, Act II only): `amount` is what was asked, `added` what the cap and a sweep made of it. */
+  | {
+      type: 'signal_spike';
+      minute: number;
+      source: SpikeSource;
+      amount: number;
+      added: number;
+      detection: number;
+      /** True when a Pale sweep was passing and doubled it. */
+      doubled: boolean;
+    }
+  /** A Pale recon sweep began or ended over Harrow (M4d). */
+  | { type: 'sweep_started'; minute: number; endsAt: number }
+  | { type: 'sweep_ended'; minute: number }
+  /** A noisy spike in an Aegis region raised its attack tier for 24 hours (M4d). */
+  | { type: 'aegis_riled'; minute: number; region: RegionId; until: number }
+  /** A Silent squad was noticed on landing: the mission is Standard now, spike and all (M4d). */
+  | { type: 'signal_noticed'; minute: number; missionId: string }
   /** A Kindling's beacon was heard (M4j): a fix is on the board. */
   | { type: 'kindling_heard'; minute: number; kindlingId: string }
   /** A Kindling recovery came home (M4j): its survivors, box and load (`fate` is the wreck's: Recovered, Lost or Taken). */
@@ -1272,6 +1343,8 @@ export interface Kindling {
   wounded: boolean;
   /** Story crew: Hale rides K-03, a sealed case K-07, an OAST team K-16. */
   story?: 'hale' | 'courier_case' | 'taken_story' | 'oast';
+  /** Ordered to go quiet (M4d, Act II): a located wreck adds no Signature while its crew keep silent. */
+  quiet?: boolean;
 }
 
 /** The lost wing (M4j, save v8). */
@@ -1449,7 +1522,11 @@ export type ColonyErrorKey =
   | 'colony.error.prologue_bad_card'
   | 'colony.error.prologue_no_charge'
   | 'colony.error.prologue_final'
-  | 'colony.error.prologue_bad_result';
+  | 'colony.error.prologue_bad_result'
+  | 'colony.error.signal_locked'
+  | 'colony.error.signal_no_comms'
+  | 'colony.error.signal_bad_priorities'
+  | 'colony.error.kindling_not_quiet';
 
 export interface ColonyResult {
   ok: boolean;

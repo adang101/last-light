@@ -62,6 +62,9 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   // M4c: stand-ins until the art slice paints them.
   point_defense: 0x9aa07a,
   chapel: 0xcf9a62,
+  // M4d: stand-ins until the art slice paints the Signal's rooms.
+  dampener_core: 0x78aec8,
+  comms_array: 0x6fb0c4,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -84,6 +87,8 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   foundry: 0xffd8b0,
   point_defense: 0xdbe8ff,
   chapel: 0xffa957,
+  dampener_core: 0xdbe8ff,
+  comms_array: 0xa6dcff,
 };
 
 type Builder = (c: Ctx) => void;
@@ -2108,6 +2113,8 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   foundry,
   point_defense: armory,
   chapel: quarters,
+  dampener_core: sensorSuite,
+  comms_array: sensorSuite,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */
