@@ -170,7 +170,10 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   const key = hexKey(h.q, h.r);
   if (!h.revealed) return fail('colony.error.eden_not_revealed');
   if (isCentre(s.eden, key)) return fail('colony.error.eden_hex_blocked');
-  if (h.improvement !== undefined) return fail('colony.error.eden_improved');
+  // A Road may also be laid beside an improvement that already stands (M4f): nothing can be moved out of its way.
+  const beside =
+    def.id === 'road' && h.improvement !== undefined && h.improvement !== 'road' && !h.road;
+  if (h.improvement !== undefined && !beside) return fail('colony.error.eden_improved');
   if (h.restoring !== undefined) return fail('colony.error.eden_hex_blocked');
   // One job per hex across every settlement.
   if (s.eden.settlements.some((x) => x.job?.hex === key))
@@ -189,7 +192,7 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
     return fail('colony.error.eden_ruin_not_held');
   }
   // Terrain rule: a feature hex takes only the improvement made for it; a plain hex takes the rest.
-  if (def.feature !== undefined ? h.feature !== def.feature : h.feature !== undefined) {
+  if (def.feature !== undefined ? h.feature !== def.feature : h.feature !== undefined && !beside) {
     return fail('colony.error.eden_terrain');
   }
   if (def.terrains && !def.terrains.includes(h.terrain)) return fail('colony.error.eden_terrain');

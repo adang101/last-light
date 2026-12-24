@@ -8,6 +8,9 @@ import type { EdenHex, EdenState, Settlement } from '../colony/types';
 import { hexKey, neighbours, parseHexKey } from './hex';
 import { edenIndex, heldKeys, settlementKey } from './rules';
 
+/** Does a Road run through this hex: on its own, or beside another improvement? */
+export const hasRoad = (h: EdenHex): boolean => h.improvement === 'road' || h.road === true;
+
 /**
  * The settlements in groups that share a stockpile, each group in founding order and the groups in the order of their
  * oldest settlement. A settlement with no road to another is a group of one.
@@ -23,7 +26,7 @@ export function linkedGroups(
   const passable = (key: string): boolean => {
     const h = index.get(key);
     if (!h || h.contested !== undefined) return false;
-    return centres.has(key) || (h.improvement === 'road' && held.has(key));
+    return centres.has(key) || (hasRoad(h) && held.has(key));
   };
   const seen = new Set<Settlement>();
   const groups: Settlement[][] = [];

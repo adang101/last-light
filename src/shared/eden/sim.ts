@@ -76,7 +76,8 @@ function progressJob(
   if (job.remaining > 0) return false;
   const hex = index.get(job.hex);
   if (hex) {
-    hex.improvement = job.improvement;
+    if (job.improvement === 'road' && hex.improvement !== undefined) hex.road = true;
+    else hex.improvement = job.improvement;
     // The new hex joins the nearest settlement's land (ties to the older), unless somebody already holds it.
     if (!heldKeys(s.eden).has(job.hex)) {
       const home = nearestSettlement(s.eden, hex.q, hex.r) ?? settlement;

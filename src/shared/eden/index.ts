@@ -8,7 +8,7 @@ export {
   nextShuttleRun,
 } from './generate';
 export { actTwoHexes, growBoard, hasActTwoBoard, REGION_CENTRES } from './regions';
-export { groupCap, groupOf, linkedGroups } from './roads';
+export { groupCap, groupOf, hasRoad, linkedGroups } from './roads';
 export { orderWake, stepCryo, wakeRefusal, wakeSize } from './cryo';
 export { restoreRefusal } from './restore';
 export { cryoBayView, linkView, regionsView, restoreView, shuttleBayView } from './views';

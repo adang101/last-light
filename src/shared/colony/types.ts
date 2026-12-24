@@ -452,6 +452,11 @@ export interface EdenHex {
   revealed: boolean;
   improvement?: ImprovementId;
   /**
+   * A Road laid beside another improvement (M4f): the hex keeps what stands on it and carries the line too. A hex
+   * with nothing else on it has `improvement: 'road'` instead.
+   */
+  road?: true;
+  /**
    * Contested (M3d): an unanswered counterattack took the hex. `left` counts down in online minutes; at 0 the hex is
    * lost with its improvement unless its garrison has risen to `force` (the strength of the attack that took it).
    */

@@ -432,6 +432,7 @@ function loseSettlement(s: ColonyState, id: string, now: number, events: ColonyE
     const h = index.get(key);
     if (!h) continue;
     delete h.improvement;
+    delete h.road;
     delete h.contested;
   }
   s.eden.settlements = s.eden.settlements.filter((x) => x.id !== id);
@@ -493,6 +494,7 @@ function stepContested(s: ColonyState, now: number, events: ColonyEvent[]): bool
       continue;
     }
     delete h.improvement;
+    delete h.road;
     delete h.contested;
     owner.held = owner.held.filter((k) => k !== key);
     if (owner.job?.hex === key) delete owner.job;

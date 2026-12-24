@@ -5798,6 +5798,7 @@ function loseSettlement(s, id, now, events) {
     const h = index.get(key);
     if (!h) continue;
     delete h.improvement;
+    delete h.road;
     delete h.contested;
   }
   s.eden.settlements = s.eden.settlements.filter((x) => x.id !== id);
@@ -5856,6 +5857,7 @@ function stepContested(s, now, events) {
       continue;
     }
     delete h.improvement;
+    delete h.road;
     delete h.contested;
     owner.held = owner.held.filter((k) => k !== key);
     if (owner.job?.hex === key) delete owner.job;
@@ -6009,6 +6011,7 @@ function stepCryo(s, now, events) {
 }
 
 // src/shared/eden/roads.ts
+var hasRoad = (h) => h.improvement === "road" || h.road === true;
 function linkedGroups(eden, index = edenIndex(eden)) {
   const all = eden.settlements;
   if (all.length < 2) return all.map((s) => [s]);
@@ -6017,7 +6020,7 @@ function linkedGroups(eden, index = edenIndex(eden)) {
   const passable = (key) => {
     const h = index.get(key);
     if (!h || h.contested !== void 0) return false;
-    return centres.has(key) || h.improvement === "road" && held.has(key);
+    return centres.has(key) || hasRoad(h) && held.has(key);
   };
   const seen = /* @__PURE__ */ new Set();
   const groups = [];
@@ -6336,7 +6339,8 @@ function progressJob(s, index, settlement, now, events) {
   if (job.remaining > 0) return false;
   const hex2 = index.get(job.hex);
   if (hex2) {
-    hex2.improvement = job.improvement;
+    if (job.improvement === "road" && hex2.improvement !== void 0) hex2.road = true;
+    else hex2.improvement = job.improvement;
     if (!heldKeys(s.eden).has(job.hex)) {
       const home = nearestSettlement(s.eden, hex2.q, hex2.r) ?? settlement;
       home.held.push(job.hex);
@@ -9393,7 +9397,8 @@ function improve(s, a2) {
   const key = hexKey(h.q, h.r);
   if (!h.revealed) return fail4("colony.error.eden_not_revealed");
   if (isCentre(s.eden, key)) return fail4("colony.error.eden_hex_blocked");
-  if (h.improvement !== void 0) return fail4("colony.error.eden_improved");
+  const beside = def2.id === "road" && h.improvement !== void 0 && h.improvement !== "road" && !h.road;
+  if (h.improvement !== void 0 && !beside) return fail4("colony.error.eden_improved");
   if (h.restoring !== void 0) return fail4("colony.error.eden_hex_blocked");
   if (s.eden.settlements.some((x) => x.job?.hex === key))
     return fail4("colony.error.eden_hex_blocked");
@@ -9408,7 +9413,7 @@ function improve(s, a2) {
   if (def2.feature === "ruin" && h.feature === "ruin" && owner?.id !== settlement.id) {
     return fail4("colony.error.eden_ruin_not_held");
   }
-  if (def2.feature !== void 0 ? h.feature !== def2.feature : h.feature !== void 0) {
+  if (def2.feature !== void 0 ? h.feature !== def2.feature : h.feature !== void 0 && !beside) {
     return fail4("colony.error.eden_terrain");
   }
   if (def2.terrains && !def2.terrains.includes(h.terrain)) return fail4("colony.error.eden_terrain");
