@@ -19,6 +19,8 @@ export const hasRoad = (h: Pick<EdenHex, 'improvement' | 'road'>): boolean =>
 export function linkedGroups(
   eden: Pick<EdenState, 'hexes' | 'settlements'>,
   index: ReadonlyMap<string, EdenHex> = edenIndex(eden),
+  /** Count the roads as built, whether or not the Aegis is contesting a stretch (a story goal's reading). */
+  built = false,
 ): Settlement[][] {
   const all = eden.settlements;
   if (all.length < 2) return all.map((s) => [s]);
@@ -26,7 +28,7 @@ export function linkedGroups(
   const centres = new Map(all.map((s) => [settlementKey(s), s]));
   const passable = (key: string): boolean => {
     const h = index.get(key);
-    if (!h || h.contested !== undefined) return false;
+    if (!h || (!built && h.contested !== undefined)) return false;
     return centres.has(key) || (hasRoad(h) && held.has(key));
   };
   const seen = new Set<Settlement>();

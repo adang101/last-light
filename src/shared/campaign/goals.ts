@@ -62,15 +62,53 @@ export function hasNewMine(s: ColonyState): boolean {
   );
 }
 
+type Board = Pick<ColonyState['eden'], 'hexes' | 'settlements' | 'landing'>;
+type Part = string | number | boolean | undefined;
+
+/** Everything the road and ash goals read of the board, flat: equal lists give equal answers. */
+function boardKey(eden: Board): Part[] {
+  const out: Part[] = [eden.landing, eden.hexes.length];
+  for (const h of eden.hexes) {
+    out.push(h.terrain, h.feature, h.improvement, h.road, h.revealed);
+  }
+  for (const st of eden.settlements) out.push(st.id, st.q, st.r, st.held.length, ...st.held);
+  return out;
+}
+
+/**
+ * A board question asked every simulated minute, worked out again only when the board changes. The cache lives beside
+ * the working state, never in it, so one long jump and any split still agree.
+ */
+function byBoard<T>(ask: (eden: Board) => T): (eden: Board) => T {
+  const memo = new WeakMap<Board, { key: Part[]; value: T }>();
+  return (eden) => {
+    const key = boardKey(eden);
+    const have = memo.get(eden);
+    if (have && have.key.length === key.length && key.every((v, i) => v === have.key[i])) {
+      return have.value;
+    }
+    const value = ask(eden);
+    memo.set(eden, { key, value });
+    return value;
+  };
+}
+
+/** The most settlements one line of built Roads joins. */
+const joined = byBoard((eden) =>
+  Math.max(0, ...linkedGroups(eden, undefined, true).map((g) => g.length)),
+);
+
 /**
  * Could held land ever come to an ash hex that can be restored: is there one, clear of the Aegis, that a road from the
  * settlements (or the landing hex) over open ground would border? A board with none never holds the story up.
  */
-export function ashInReach(s: Pick<ColonyState, 'eden'>): boolean {
-  const index = edenIndex(s.eden);
-  const zone = aegisZoneKeys(s.eden.hexes);
-  const held = heldKeys(s.eden);
-  const seen = new Set<string>([...held, s.eden.landing]);
+export const ashInReach = (s: Pick<ColonyState, 'eden'>): boolean => ashReach(s.eden);
+
+const ashReach = byBoard((eden): boolean => {
+  const index = edenIndex(eden);
+  const zone = aegisZoneKeys(eden.hexes);
+  const held = heldKeys(eden);
+  const seen = new Set<string>([...held, eden.landing]);
   const queue = [...seen];
   for (let i = 0; i < queue.length; i++) {
     const at = parseHexKey(queue[i]!);
@@ -87,7 +125,7 @@ export function ashInReach(s: Pick<ColonyState, 'eden'>): boolean {
     }
   }
   return false;
-}
+});
 
 export function goalProgress(s: ColonyState, goal: GoalDef): GoalProgress {
   const c = s.campaign;
@@ -144,16 +182,7 @@ export function goalProgress(s: ColonyState, goal: GoalDef): GoalProgress {
     case 'linked': {
       // The story counts the road once it is built: a contested hex stops the sharing until it is held again, but the
       // Aegis probing one stretch of road does not hold the chapter up.
-      const roads = {
-        settlements: s.eden.settlements,
-        hexes: s.eden.hexes.map((h) => {
-          if (h.contested === undefined) return h;
-          const open = { ...h };
-          delete open.contested;
-          return open;
-        }),
-      };
-      const together = Math.max(0, ...linkedGroups(roads).map((g) => g.length));
+      const together = s.eden.settlements.length < 2 ? s.eden.settlements.length : joined(s.eden);
       return { have: Math.min(2, together), need: 2, done: together >= 2 };
     }
     case 'flag':

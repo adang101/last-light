@@ -3,6 +3,7 @@ import { ACT_TWO_EVENTS, COURIER_EVENT } from '../../src/data/campaign/actTwo';
 import { markSeen } from '../../src/shared/aegis/online';
 import { convoyView, objectives, resolveEvent } from '../../src/shared/campaign';
 import { chooseWreck, moveSurveyOffHeld } from '../../src/shared/campaign/actTwo';
+import { ashInReach, goalProgress } from '../../src/shared/campaign/goals';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import { cloneState } from '../../src/shared/colony/state';
@@ -207,5 +208,34 @@ describe('what the story says', () => {
   it('tells the player that Cinders drop into an ambush despite the Vigil', () => {
     expect(en['campaign.convoy.text']).toMatch(/Cinders can drop/);
     expect(convoyView(at('convoy'))).not.toBeNull();
+  }, 60_000);
+});
+
+describe('the board questions asked every minute', () => {
+  it('reveals a chapter’s sites once, not every minute', () => {
+    const s = later(at('ch5'), 1);
+    const site = s.campaign.sites.dampener_node!;
+    const hex = s.eden.hexes.find((h) => `${h.q},${h.r}` === site)!;
+    hex.revealed = false;
+    const t = later(s, 2);
+    expect(t.eden.hexes.find((h) => `${h.q},${h.r}` === site)!.revealed).toBe(false);
+  }, 60_000);
+
+  it('answers afresh when the same board changes under them', () => {
+    const s = at('ch8');
+    const before = ashInReach(s);
+    const ash = s.eden.hexes.filter((h) => h.terrain === 'ash');
+    for (const h of ash) h.terrain = 'flats';
+    expect(before).toBe(true);
+    expect(ashInReach(s)).toBe(false);
+    for (const h of ash) h.terrain = 'ash';
+    expect(ashInReach(s)).toBe(true);
+    const linked = { id: 'linked', kind: 'linked' } as const;
+    expect(goalProgress(s, linked).done).toBe(true);
+    for (const h of s.eden.hexes) {
+      delete h.road;
+      if (h.improvement === 'road') delete h.improvement;
+    }
+    expect(goalProgress(s, linked).done).toBe(false);
   }, 60_000);
 });
