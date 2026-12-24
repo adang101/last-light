@@ -73,6 +73,7 @@ import {
   toggleSoldier,
 } from '../squads/briefingModel';
 import type { Draft } from '../squads/briefingModel';
+import { nextUnit } from '../ground/groundModel';
 import {
   markerAt,
   missionMarkers,
@@ -128,6 +129,8 @@ export interface EdenHost {
   fight(missionId: string): void;
   /** A finished battle's result is waiting to be filed: no battle can be started until it is. */
   battleResultPending(): boolean;
+  /** Open a mission's mid-mission decision card (M4e). */
+  openEvent(missionId: string): void;
   /** Say something on the event line. */
   note(line: string): void;
   /** The screen: its size, the bottom of the top bar, the tab bar's height and whether it is wide. */
@@ -730,7 +733,11 @@ export class EdenView {
       const model = missionSheetModel(
         state,
         m.id,
-        { nowMs: this.host.nowMs(), resultPending: this.host.battleResultPending() },
+        {
+          nowMs: this.host.nowMs(),
+          resultPending: this.host.battleResultPending(),
+          extractArmed: this.extractArmed === m.id,
+        },
         minute,
       );
       if (model) return model;
@@ -749,6 +756,7 @@ export class EdenView {
     const m = this.host.state.missions.find((x) => x.id === missionId);
     if (!m || !this.known.has(m.hex)) return false;
     this.panel.resetScroll();
+    this.extractArmed = null;
     this.mode = { kind: 'mission', id: missionId };
     this.selected = m.hex;
     this.afterModeChange();
@@ -777,6 +785,9 @@ export class EdenView {
     this.afterModeChange();
     return true;
   }
+
+  /** The mission whose Extraction awaits its confirm tap. */
+  private extractArmed: string | null = null;
 
   private afterModeChange(): void {
     this.sheetSig = '';
@@ -886,7 +897,7 @@ export class EdenView {
         this.host.fight(c.missionId);
         break;
       case 'ui':
-        this.runUi(c.id);
+        this.runUi(c.id, c.arg);
         break;
       case 'build':
         this.openBuild(c.hex);
@@ -923,8 +934,18 @@ export class EdenView {
   }
 
   /** The briefing's own buttons: the squad picker, the doctrine and the mode, and the way back to the hex. */
-  private runUi(id: string): void {
+  private runUi(id: string, arg?: string): void {
     const m = this.mode;
+    // the ground war's steps on a mission in the field: its decision card, and Extraction's confirm
+    if (id === 'mission_event' && arg) {
+      this.host.openEvent(arg);
+      return;
+    }
+    if (id === 'extract_arm' && arg) {
+      this.extractArmed = arg;
+      this.afterModeChange();
+      return;
+    }
     if (m.kind !== 'briefing') return;
     if (id === 'brief_back') {
       this.select(m.hex);
@@ -935,6 +956,12 @@ export class EdenView {
           ...m.draft,
           doctrine: nextDoctrine(m.draft.doctrine, this.host.state, m.missionKind, m.draft.mode),
         },
+      };
+      this.afterModeChange();
+    } else if (id === 'brief_support') {
+      this.mode = {
+        ...m,
+        draft: { ...m.draft, supportId: nextUnit(this.host.state, m.draft.supportId) },
       };
       this.afterModeChange();
     } else if (id === 'brief_mode') {

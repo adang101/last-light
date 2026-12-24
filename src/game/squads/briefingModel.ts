@@ -50,6 +50,14 @@ import type {
   MissionOdds,
 } from '../../shared/colony';
 import { openSiteAt } from '../../shared/colony';
+import { factorsOf } from '../../shared/ground/effects';
+import { supportTravelFactor } from '../../shared/ground/units';
+import {
+  availableUnits,
+  briefingGroundRows,
+  previewModifiers,
+  unitName,
+} from '../ground/groundModel';
 import { colonistName, isAboard } from '../../shared/colony/colonists';
 import { parseHexKey } from '../../shared/eden/hex';
 import { edenIndex, hexAt } from '../../shared/eden/rules';
@@ -87,6 +95,8 @@ export interface Draft {
   soldierIds: string[];
   doctrine: Doctrine;
   mode: MissionMode;
+  /** The Hangar's support unit that goes with the squad (M4e): a drone, a turret kit, a Mule or a Bulldog. */
+  supportId?: string | null;
 }
 
 export interface SquadCandidate {
@@ -219,6 +229,7 @@ export const launchAction = (kind: MissionKind, hex: string, d: Draft): ColonyAc
   hex,
   soldierIds: d.soldierIds,
   mode: d.mode,
+  ...(d.supportId ? { supportId: d.supportId } : {}),
   // Silent and Overwhelming mean nothing on a mission that makes no noise or is fought by hand: it goes out Standard.
   doctrine:
     SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, d.mode)
@@ -380,8 +391,12 @@ export function briefingModel(
   if (!target || !h) return null;
   const doctrine = DOCTRINES[draft.doctrine];
   const dep = departureFor(state, target, minute);
-  const outMinutes = Math.max(0, dep.departAt - minute) + dep.descent + dep.ground;
-  const backMinutes = dep.descent + dep.ground;
+  // What the hex rolls (Act II): the modifiers a launch now would carry, and the pace they and the unit set.
+  const modifiers = previewModifiers(state, kind, hex);
+  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(draft.supportId);
+  const ground = Math.ceil(dep.ground * pace);
+  const outMinutes = Math.max(0, dep.departAt - minute) + dep.descent + ground;
+  const backMinutes = dep.descent + ground;
   const arrival = minute + outMinutes;
   // The roll sees the hex as it is when the squad arrives, not as it is now.
   const intelNow = intelOf(state, hex, minute);
@@ -398,7 +413,14 @@ export function briefingModel(
     draft.soldierIds.length > 0
       ? briefingOdds(
           state,
-          { kind, hex, soldierIds: draft.soldierIds, supportId: null, doctrine: rollDoctrine },
+          {
+            kind,
+            hex,
+            soldierIds: draft.soldierIds,
+            supportId: draft.supportId ?? null,
+            doctrine: rollDoctrine,
+            ...(modifiers.length > 0 ? { modifiers } : {}),
+          },
           minute,
           { intelAt: arrival, rollAt },
         )
@@ -586,6 +608,7 @@ export function briefingModel(
     text: t('ui.squads.brief.xp'),
     value: String(auto ? autoXp(kind, 'success') : MISSION_XP[kind]),
   });
+  rows.push(...briefingGroundRows(state, kind, hex, modifiers, draft.supportId, auto, minute));
   rows.push({ kind: 'head', text: t('ui.squads.brief.garrison') });
   rows.push(...garrisonRows(state, kind, hex, intel));
 
@@ -619,6 +642,19 @@ export function briefingModel(
       enabled: true,
       command: { kind: 'ui', id: 'brief_mode' },
     }),
+    ...(availableUnits(state).length > 0 || draft.supportId
+      ? [
+          act({
+            id: 'support_unit',
+            labelKey: 'ui.ground.action.support_unit',
+            vars: {
+              unit: draft.supportId ? unitName(draft.supportId) : t('ui.ground.brief.unit_none'),
+            },
+            enabled: true,
+            command: { kind: 'ui' as const, id: 'brief_support' },
+          }),
+        ]
+      : []),
     act({
       id: 'back',
       labelKey: 'ui.squads.action.back',

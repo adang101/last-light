@@ -62,6 +62,7 @@ import { strikeLines } from '../aegis/strikeText';
 import type { StrikeActionId } from '../aegis/strikeText';
 import { StrikeUi } from '../aegis/StrikeUi';
 import { MissionUi } from '../squads/MissionUi';
+import { eventCardActions, eventCardRows, nextTimersMode, timersMode } from '../ground/groundModel';
 import { afterAction } from '../squads/afterAction';
 import type { ResolvedEvent } from '../squads/afterAction';
 import { missionStripLine } from '../squads/missionSheet';
@@ -1977,6 +1978,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       frame: () => this.edenHost().frame(),
       openMission: (id) => this.openMission(id),
       fight: (id) => void this.fightMission(id),
+      openEvent: (id) => this.openMissionEvent(id),
       avoid: () => this.sheetSpace(),
       closeOthers: () => this.closeOtherSheets(),
       openAlert: () => this.openAlert(),
@@ -2238,6 +2240,47 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const hex = this.mapBriefPending;
     this.mapBriefPending = null;
     if (!this.eden.openBriefing(hex, 'recovery')) this.eden.select(hex);
+    this.layoutBars();
+  }
+
+  /**
+   * A mid-mission decision (M4e): the card of what the squad met, its countdown and each choice with what it does,
+   * with Take Command (the hand-played battle at once). Live like the Alert sheet: it counts down while open and
+   * closes itself when the decision is settled.
+   */
+  openMissionEvent(missionId: string): void {
+    if (!this.ready) return;
+    const mission = () => this.state.missions.find((m) => m.id === missionId);
+    const now = () => Math.max(this.state.minute, this.clock.nowMinute());
+    const rows = () => {
+      const m = mission();
+      return m ? eventCardRows(this.state, m, this.serverMs()) : [];
+    };
+    const answer = (choice: number | 'command') => {
+      const err = this.dispatch({ type: 'answerMissionEvent', missionId, choice });
+      if (err) return;
+      this.missionUi.closeAfter();
+      if (choice === 'command') void this.fightMission(missionId);
+      this.layoutBars();
+    };
+    const cycle = () => {
+      this.dispatch({ type: 'setRelaxedTimers', mode: nextTimersMode(timersMode(this.state)) });
+    };
+    const actions = (): PanelAction[] => {
+      const m = mission();
+      return m ? eventCardActions(this.state, m, now(), answer, cycle) : [];
+    };
+    const first = rows();
+    if (first.length === 0) return;
+    this.missionUi.openInfo({
+      missionId,
+      toast: '',
+      tone: 'dim',
+      rows: first,
+      opens: 'event',
+      live: rows,
+      actions,
+    });
     this.layoutBars();
   }
 
@@ -2519,6 +2562,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           ? scene.session.clock.nowMs()
           : scene.clock.nowMinute() * 60_000,
       dispatch: (action) => scene.dispatch(action),
+      openEvent: (id) => scene.openMissionEvent(id),
       events: () => scene.eventLog,
       fight: (id) => void scene.fightMission(id),
       battleResultPending: () => scene.battleResultPending(),

@@ -26,6 +26,8 @@ export interface MissionUiHost {
   openMission(missionId: string): void;
   /** Start (or resume) the hand-played battle of a mission. */
   fight(missionId: string): void;
+  /** Open a mission's mid-mission decision card (M4e). */
+  openEvent(missionId: string): void;
   /** What the toast must stay clear of: the box of the open sheet, and whether a full-screen list is open. */
   avoid(): { sheet: { x: number; y: number; w: number; h: number } | null; overlay: boolean };
   /** The other sheets are about to give way to the after-action sheet. */
@@ -81,7 +83,8 @@ export class MissionUi {
     this.bannerBox.on('pointerup', () => {
       const line = this.line;
       if (!line) return;
-      if (line.fight) this.host.fight(line.missionId);
+      if (line.event) this.host.openEvent(line.missionId);
+      else if (line.fight) this.host.fight(line.missionId);
       else this.host.openMission(line.missionId);
     });
     this.bannerText = scene.add
@@ -296,6 +299,11 @@ export class MissionUi {
     const a = this.after;
     if (!a?.live || !this.panel.visible) return;
     const rows = a.live();
+    // a mid-mission card whose decision was settled (answered, or taken by the leader) closes itself
+    if (a.opens === 'event' && rows.length === 0) {
+      this.closeAfter();
+      return;
+    }
     const actions = a.actions?.() ?? [];
     const sig =
       rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n') +
@@ -308,6 +316,11 @@ export class MissionUi {
     a.rows = rows;
     this.panel.setActions(actions, false);
     this.showSheet();
+  }
+
+  /** Is this open sheet a mid-mission decision card (and for which mission)? */
+  get eventOpenFor(): string | null {
+    return this.panel.visible && this.after?.opens === 'event' ? this.after.missionId : null;
   }
 
   /** Is this open sheet the Signal sheet? */
@@ -366,6 +379,7 @@ export class MissionUi {
       sheetRect: { ...this.panel.rect },
       banner: { ...this.bannerRect },
       alertOpen: this.alertOpen,
+      eventOpen: this.eventOpenFor,
       signalOpen: this.signalOpen,
     };
   }

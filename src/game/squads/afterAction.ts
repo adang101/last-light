@@ -19,8 +19,8 @@ export interface AfterAction {
   toast: string;
   tone: Tone;
   rows: Row[];
-  /** A tap on the toast opens another sheet instead (the Alert sheet), when set; `signal` marks the Signal sheet. */
-  opens?: 'alert' | 'signal';
+  /** A tap on the toast opens another sheet instead (the Alert sheet), when set; `signal` marks the Signal sheet, `event` a mid-mission decision card. */
+  opens?: 'alert' | 'signal' | 'event';
   /** Rows worded again each second while the sheet is open (the Alert sheet's countdowns). */
   live?: () => Row[];
   /** The sheet's buttons (the Signal sheet's), read again whenever the rows are. */
