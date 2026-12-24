@@ -6,15 +6,19 @@
  * screens need no change beyond sizes. `?art=3d` (the legacy look) keeps the painted icons.
  */
 import { ABILITIES } from '../../../data/abilities';
+import type { ArchetypeId } from '../../../data/calls';
 import { CLASSES } from '../../../data/classes';
 import { GEAR } from '../../../data/gear/items';
 import { RESEARCH_NODES } from '../../../data/research';
+import type { RegionId } from '../../../shared/colony/types';
+import type { CallTime } from '../../calls/art';
 import type { PixelBuffer } from '../buffer';
 import { castPortrait, soldierPortrait, type CastId, type Expression } from './portraits';
 import { nodeIcon, treeEmblem, treeMark, trustBadge } from './researchIcons';
 import { defenseIcon } from './defenseIcons';
 import { signalIcon } from './signalIcons';
 import { groundIcon } from './groundIcons';
+import { callPicture } from '../story/callCards';
 import { actTwoPicture } from '../story/actTwoCards';
 import { regionIcon } from './regionIcons';
 import { engagementIcon } from './engagementIcons';
@@ -57,6 +61,8 @@ export function pixelArtFor(key: string): PixelBuffer | null {
       : a === 'card' || a === 'ending'
         ? actTwoPicture(b)
         : null;
+  if (ns === 'story' && kind === 'call' && a && b)
+    return callPicture(a as ArchetypeId, b as RegionId, p[4] as CallTime);
   if (ns === 'story' && kind === 'portrait' && a && b)
     return castPortrait(a as CastId, b as Expression);
   if (ns === 'research') {

@@ -67,17 +67,17 @@ export const ENDING_PX = { w: 195, h: 422 } as const;
 /** The row a card's picture has faded out by; the words sit under it. */
 export const CARD_FOOT = 168;
 
-const tn = (r: Ramp, t: number): number =>
+export const tn = (r: Ramp, t: number): number =>
   r[Math.max(0, Math.min(r.length - 1, Math.round(t)))] as number;
 
-function hash(x: number, y: number, s = 0): number {
+export function hash(x: number, y: number, s = 0): number {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 /** A smooth 1D noise in [0, 1). */
-function noise(x: number, cell: number, s: number): number {
+export function noise(x: number, cell: number, s: number): number {
   const g = x / cell;
   const i = Math.floor(g);
   const f = g - i;
@@ -86,7 +86,7 @@ function noise(x: number, cell: number, s: number): number {
 }
 
 /** A buffer drawn on with computed places: every coordinate is rounded to its pixel. */
-class Sheet extends PixelBuffer {
+export class Sheet extends PixelBuffer {
   override set(x: number, y: number, c: number): void {
     super.set(Math.round(x), Math.round(y), c);
   }
@@ -95,9 +95,14 @@ class Sheet extends PixelBuffer {
   }
 }
 
-// --- the kit --------------------------------------------------------------------------------------------------------
+// --- the kit (the calls' cards use it too: ./callCards) --------------------------------------------------------------------------------------------------------
 /** Hard sky bands down to `horizon`; `cols[i]` starts at `stops[i]` of it. */
-function sky(b: PixelBuffer, cols: readonly number[], stops: readonly number[], hz: number): void {
+export function sky(
+  b: PixelBuffer,
+  cols: readonly number[],
+  stops: readonly number[],
+  hz: number,
+): void {
   for (let y = 0; y < b.h; y++)
     for (let x = 0; x < b.w; x++) {
       const k = (y + Math.sin(x * 0.06) * 1.6 + Math.sin(x * 0.17 + 1)) / hz;
@@ -106,8 +111,8 @@ function sky(b: PixelBuffer, cols: readonly number[], stops: readonly number[], 
       b.set(x, y, cols[i] as number);
     }
 }
-const NIGHT = [tn(SPACE, 0), tn(SPACE, 1), tn(SPACE, 2), tn(SPACE, 3)] as const;
-const DUSK = [
+export const NIGHT = [tn(SPACE, 0), tn(SPACE, 1), tn(SPACE, 2), tn(SPACE, 3)] as const;
+export const DUSK = [
   ...NIGHT.slice(1),
   tn(VIOLET, 1),
   tn(WARM, 1),
@@ -115,9 +120,9 @@ const DUSK = [
   tn(WARM, 3),
   tn(AMBER, 0),
 ];
-const DUSK_STOPS = [0, 0.32, 0.52, 0.66, 0.77, 0.85, 0.92, 0.97];
+export const DUSK_STOPS = [0, 0.32, 0.52, 0.66, 0.77, 0.85, 0.92, 0.97];
 
-function stars(b: PixelBuffer, n: number, maxY: number, s: number): void {
+export function stars(b: PixelBuffer, n: number, maxY: number, s: number): void {
   for (let i = 0; i < n; i++) {
     const x = Math.floor(hash(i, 1, s) * b.w);
     const y = Math.floor(hash(i, 2, s) * maxY);
@@ -135,7 +140,7 @@ function stars(b: PixelBuffer, n: number, maxY: number, s: number): void {
 }
 
 /** A ridge: its skyline rim-lit, the body flat with a few flecks, filled down to `foot`. */
-function ridge(
+export function ridge(
   b: PixelBuffer,
   o: {
     y: number;
@@ -162,7 +167,7 @@ function ridge(
 }
 
 /** A flat ground from `y` down: rows of dashes that lengthen toward the viewer. */
-function ground(b: PixelBuffer, y0: number, r: Ramp, t: number, s: number): void {
+export function ground(b: PixelBuffer, y0: number, r: Ramp, t: number, s: number): void {
   for (let y = y0; y < b.h; y++) {
     const d = (y - y0) / (b.h - y0);
     const len = 3 + Math.floor(d * 16);
@@ -193,7 +198,7 @@ function foot(b: PixelBuffer, y1 = CARD_FOOT): PixelBuffer {
 const HULL_LINE: Ramp = [tn(SPACE, 3)];
 
 /** One of the battle's figures, its feet on (x, y). */
-function unit(
+export function unit(
   b: PixelBuffer,
   kind: PixelUnitKind,
   x: number,
@@ -225,12 +230,18 @@ function unit(
 }
 
 /** A prop from rig primitives, seen from the front and a little above, its origin on (x, y). */
-const FRONT = makeCam([1, 0, 0], [0, -0.42, 0.9075]);
-function prop(b: PixelBuffer, ps: readonly Prim[], x: number, y: number, scale: number): void {
+export const FRONT = makeCam([1, 0, 0], [0, -0.42, 0.9075]);
+export function prop(
+  b: PixelBuffer,
+  ps: readonly Prim[],
+  x: number,
+  y: number,
+  scale: number,
+): void {
   b.blit(renderPrims(ps, { w: b.w, h: b.h, ox: x, oy: y, cam: FRONT, scale, steps: 200 }), 0, 0);
 }
 
-function disc(
+export function disc(
   b: PixelBuffer,
   cx: number,
   cy: number,
@@ -248,7 +259,15 @@ function disc(
 }
 
 /** A light cone from (x, y) down to a pool `w` wide at `y1`, in broken stripes. */
-function cone(b: PixelBuffer, x: number, y: number, x1: number, y1: number, w: number, c: number) {
+export function cone(
+  b: PixelBuffer,
+  x: number,
+  y: number,
+  x1: number,
+  y1: number,
+  w: number,
+  c: number,
+) {
   for (let j = y; j <= y1; j++) {
     const k = (j - y) / (y1 - y);
     const cx = x + (x1 - x) * k;
@@ -260,7 +279,7 @@ function cone(b: PixelBuffer, x: number, y: number, x1: number, y1: number, w: n
 }
 
 /** The Pale's sweep: a bright bile thread with a curtain hanging from it that thins as it falls. */
-function sweepBand(
+export function sweepBand(
   b: PixelBuffer,
   at: (x: number) => number,
   fall: number,
@@ -288,7 +307,7 @@ function sweepBand(
 }
 
 /** A lit prefab settlement along `y`: blocks, a dome, windows and a mast light. */
-function base(b: PixelBuffer, x: number, y: number, k: number, s: number): void {
+export function base(b: PixelBuffer, x: number, y: number, k: number, s: number): void {
   const t = new Sheet(b.w, b.h);
   for (let i = 0; i < 7; i++) {
     const w = Math.round((6 + hash(i, 1, s) * 8) * k);
@@ -310,7 +329,14 @@ function base(b: PixelBuffer, x: number, y: number, k: number, s: number): void 
 }
 
 /** A shard of the fused flats, lit down its left edge. */
-function shard(b: PixelBuffer, x: number, y: number, h: number, w: number, lean: number): void {
+export function shard(
+  b: PixelBuffer,
+  x: number,
+  y: number,
+  h: number,
+  w: number,
+  lean: number,
+): void {
   for (let j = 0; j < h; j++) {
     const k = j / h;
     const hw = (w / 2) * (1 - k * k);

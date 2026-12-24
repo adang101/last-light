@@ -194,7 +194,9 @@ export const isLargeStoryArt = (key: string): boolean =>
 
 /** Is this card pixel art (shown at whole device px per art px)? */
 export const isPixelCard = (key: string): boolean =>
-  key.startsWith('story.act2.card.') || key.startsWith('story.act2.ending.');
+  key.startsWith('story.act2.card.') ||
+  key.startsWith('story.act2.ending.') ||
+  key.startsWith('story.call.');
 /** Nominal px per art px of the pixel cards and endings. */
 export const CARD_ART_PX = 2;
 
