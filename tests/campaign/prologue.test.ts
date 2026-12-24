@@ -8,6 +8,7 @@ import {
   liveFireSetup,
   liveFireSquad,
 } from '../../src/shared/campaign';
+import { isOpeningAction, openOnDuringOpening } from '../../src/shared/campaign';
 import { applyAction, canPerform } from '../../src/shared/colony/actions';
 import { migrateColony } from '../../src/shared/colony/migrate';
 import { simulate } from '../../src/shared/colony/sim';
@@ -114,6 +115,73 @@ describe('The Last Burn plays end to end', () => {
     expect(applyAction(s, { type: 'engage', card: 'brace' }, 0).error).toBe(
       'colony.error.prologue_wrong_step',
     );
+  });
+
+  it('the open set is enough to finish: only the chores the trials ask for', () => {
+    // the scripted player uses nothing but assign, build (the Reactor) and the prologue's own actions
+    const run = playPrologue(createColony(2, 0), 0);
+    expect(run.state.campaign.mode).toBe('story');
+    for (const a of run.actions) {
+      expect(isOpeningAction(a) || openOnDuringOpening(a), a.type).toBe(true);
+    }
+  });
+
+  it('the rooms trial always completes: the Reactor is free and nothing else can be built before it', () => {
+    let s = applyAction(createColony(3, 0), { type: 'beginPrologue' }, 0).state;
+    const builder = () => s.colonists.find((c) => c.roomId === null && !c.building)!;
+    // before the Reactor's turn nothing may be built (and nothing is spent)
+    for (const roomType of ['reactor', 'mess_hall', 'quarters']) {
+      const r = applyAction(
+        s,
+        {
+          type: 'build',
+          roomType,
+          layer: 1,
+          x: 5,
+          cells: roomType === 'mess_hall' ? 2 : 1,
+          builderId: builder().id,
+        },
+        0,
+      );
+      expect(r.error, roomType).toBe('colony.error.prologue_wrong_step');
+    }
+    const hydro = s.rooms.find((r) => r.type === 'hydroponics')!;
+    for (const c of s.colonists.filter((x) => x.roomId === null).slice(0, 2)) {
+      s = applyAction(s, { type: 'assign', colonistId: c.id, roomId: hydro.id }, 0).state;
+    }
+    expect(s.campaign.opening!.stage).toBe(1);
+    // other builds stay shut at the Reactor's stage
+    expect(
+      applyAction(
+        s,
+        { type: 'build', roomType: 'quarters', layer: 1, x: 5, cells: 1, builderId: builder().id },
+        0,
+      ).error,
+    ).toBe('colony.error.prologue_wrong_step');
+    // with no alloys at all, the Reactor is built free
+    s.resources.alloys = 0;
+    const r = applyAction(
+      s,
+      { type: 'build', roomType: 'reactor', layer: 1, x: 2, cells: 1, builderId: builder().id },
+      0,
+    );
+    expect(r.ok).toBe(true);
+    expect(r.state.resources.alloys).toBe(0);
+    expect(r.state.campaign.opening!.stage).toBe(2);
+  });
+
+  it('a played colony keeps its upgraded Reactor when the trials begin', () => {
+    const s0 = createColony(2, 0);
+    const reactor = s0.rooms.find((r) => r.type === 'reactor')!;
+    reactor.tier = 2;
+    const s = applyAction(s0, { type: 'beginPrologue' }, 0).state;
+    const hydro = s.rooms.find((r) => r.type === 'hydroponics')!;
+    let t = s;
+    for (const c of t.colonists.filter((x) => x.roomId === null).slice(0, 2)) {
+      t = applyAction(t, { type: 'assign', colonistId: c.id, roomId: hydro.id }, 0).state;
+    }
+    expect(t.rooms.find((r) => r.id === reactor.id)?.tier).toBe(2);
+    expect(t.campaign.opening!.stage).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -256,6 +324,15 @@ describe('the prologue resumes at the step and exchange where it was left', () =
     }).state;
     const later = simulate(markSeen(mid, 50_000), 50_000).state;
     expect(JSON.stringify(later)).toBe(JSON.stringify(mid));
+    // and the player resumes much later and finishes: the story starts then, with nothing owed
+    const end = playPrologue(later, 50_000, {}).state;
+    expect(end.campaign.mode).toBe('story');
+    expect(end.minute).toBe(50_000);
+    expect(end.campaign.startedAt).toBe(50_000);
+    const soon = simulate(markSeen(end, 50_060), 50_060);
+    expect(soon.events.some((e) => e.type === 'lance_hit' || e.type === 'room_wrecked')).toBe(
+      false,
+    );
   });
 });
 

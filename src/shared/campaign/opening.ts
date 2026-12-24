@@ -4,6 +4,7 @@
  * colony's minute does not move (the vault's minute-by-minute rules run on the prologue's own sub-clock, `opening.t`),
  * the prologue cannot be lost, and it resumes at the step and exchange where it was left (it is all in the state).
  */
+import { START_ROOMS } from '../../data/colony/balance';
 import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import { STORY_START_RATIONS, VIGIL_GRACE_MINUTES, VIGIL_ID } from '../../data/campaign/balance';
 import { autoAssignColonists } from '../colony/autoassign';
@@ -53,6 +54,29 @@ const OPENING_OPEN: ReadonlySet<string> = new Set([
   'reportBattle',
 ]);
 export const openOnDuringOpening = (a: ColonyAction): boolean => OPENING_OPEN.has(a.type);
+
+/**
+ * The rooms trial leaves one build open: the new Reactor (stage 1), and the yard pays for it (the trials cost the ship
+ * nothing). Any other build waits until the trial is past, so no spending can strand the trial.
+ */
+export function roomsTrialBuild(s: ColonyState, a: ColonyAction): 'free' | 'blocked' | 'open' {
+  const op = s.campaign.opening;
+  if (a.type !== 'build' || !op || op.step !== 'rooms') return 'open';
+  return op.stage === 1 && a.roomType === 'reactor' ? 'free' : 'blocked';
+}
+
+/** Is this the Reactor the ship was fitted with (the first start room, untouched)? The trial's yard cuts only that one. */
+function isStartingReactor(s: ColonyState, r: ColonyState['rooms'][number]): boolean {
+  const start = START_ROOMS.find((x) => x[0] === 'reactor');
+  return (
+    start !== undefined &&
+    r.layer === start[1] &&
+    r.x === start[2] &&
+    r.cells === start[3] &&
+    r.tier === 1 &&
+    s.rooms.indexOf(r) >= 0
+  );
+}
 
 /** Prologue incidents the settle loop will wait out at most this many minutes of the prologue's sub-clock. */
 const SETTLE_MINUTES = 240;
@@ -146,16 +170,14 @@ function progressRooms(s: ColonyState, op: OpeningState, events: ColonyEvent[]):
         : 0;
       if (!hydro || crew < places) return;
       // The yard cuts shore power: the Reactor the ship was fitted with goes dark, and a new one must be built.
-      for (const r of s.rooms.filter((x) => x.type === 'reactor')) {
+      // Only the starting one (a colony that was already played may have upgraded or extra reactors).
+      for (const r of s.rooms.filter((x) => x.type === 'reactor' && isStartingReactor(s, x))) {
         for (const c of s.colonists) if (c.roomId === r.id) c.roomId = null;
         s.rooms.splice(s.rooms.indexOf(r), 1);
       }
       op.stage = 1;
     } else if (op.stage === 1) {
-      const reactor = s.rooms.find((r) => r.type === 'reactor' && !r.construction);
-      if (!reactor) return;
-      // The yard pays for the fit-out: the trials cost the ship nothing.
-      s.resources.alloys += getRoomDef('reactor').cost * reactor.cells;
+      if (!s.rooms.some((r) => r.type === 'reactor' && !r.construction)) return;
       op.stage = 2;
       if (!startDrill(s, op, events)) op.stage = 3;
     } else if (op.stage === 2) {
@@ -232,10 +254,20 @@ function finishOpening(s: ColonyState, real: number, events: ColonyEvent[]): voi
     if (k.heardAt !== null) k.heardAt = real;
     if (k.locatedAt !== null) k.locatedAt = real;
   }
+  // Incidents that outlived the settle loop keep their age on the colony's clock.
+  for (const i of s.vault.incidents) {
+    i.startedAt += delta;
+    if (i.fought !== undefined) i.fought += delta;
+  }
+  for (const p of s.vault.pending) {
+    p.warnAt += delta;
+    p.strikeAt += delta;
+  }
+  if (s.vault.coveringUntil > end) s.vault.coveringUntil += delta;
   if (s.vault.prologue) s.vault.prologue.startedAt = real;
   s.minute = real;
   s.lastCryoDay = Math.floor(real / 1440);
-  s.aegis.lastSeen = Math.max(s.aegis.lastSeen, real); // the player is here
+  s.aegis.lastSeen = real; // the player is here (the sub-clock stamped it ahead of the real minute)
   delete s.campaign.opening;
   startStory(s, real, events);
   autoAssignColonists(s); // the crew take their posts as the clock starts

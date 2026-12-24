@@ -28,6 +28,7 @@ import {
   openOnDuringOpening,
   performOpening,
   progressOpening,
+  roomsTrialBuild,
 } from '../campaign/opening';
 import { isKindlingAction, performKindling } from '../kindlings/actions';
 import { isResearchAction, performResearch } from '../research/actions';
@@ -352,6 +353,13 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   }
   if (!op) return performAny(s, action, minute);
   if (!openOnDuringOpening(action)) return fail('colony.error.story_locked');
+  const trial = roomsTrialBuild(s, action);
+  if (trial === 'blocked') return fail('colony.error.prologue_wrong_step');
+  if (trial === 'free' && action.type === 'build') {
+    // the yard pays for the Reactor: credit its cost so the ordinary build rules take it back
+    const def = ROOMS.find((x) => x.id === action.roomType);
+    if (def && Number.isInteger(action.cells)) s.resources.alloys += buildCost(def, action.cells);
+  }
   const base = s.minute;
   s.minute = base + op.t;
   const r = performAny(s, action, s.minute);
@@ -441,7 +449,9 @@ export function applyAction(
   const sim = simulate(state, minute);
   // Validation runs before any change on the simulated copy; on error the copy is returned as simulated.
   const probe = cloneState(sim.state);
-  const outcome = perform(probe, action, sim.state.minute);
+  // The prologue freezes the colony's minute: its actions still run at the player's real minute (the story's clock starts there).
+  const real = probe.campaign.opening ? Math.max(sim.state.minute, minute) : sim.state.minute;
+  const outcome = perform(probe, action, real);
   if ('error' in outcome)
     return { ok: false, state: sim.state, events: sim.events, error: outcome.error };
   markSeen(probe, probe.minute); // the player is here: counterattacks may start, Contested hexes count down

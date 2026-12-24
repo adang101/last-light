@@ -37,19 +37,43 @@ describe('the colony clock during the prologue', () => {
   });
 
   it('is the real minute when the ambush ends, whatever the player took to play it', () => {
-    // the player began at minute 50 and finished the prologue at minute 90: the story starts at 90, and no minute is owed
-    let s = createColony(4, 50);
-    const run = playPrologue(s, 90, {});
+    // begun at minute 50, finished at minute 5000 (a real gap of days): the story starts at 5000 and no minute is owed
+    let s = applyAction(createColony(4, 50), { type: 'beginPrologue' }, 50).state;
+    expect(s.minute).toBe(50);
+    const run = playPrologue(s, 5000, {});
     s = run.state;
     expect(s.campaign.mode).toBe('story');
-    expect(s.minute).toBe(90);
-    expect(s.campaign.startedAt ?? 90).toBe(90);
+    expect(s.minute).toBe(5000);
+    expect(s.campaign.startedAt).toBe(5000);
+    expect(s.vault.prologue?.startedAt).toBe(5000);
+    expect(s.aegis.lastSeen).toBe(5000);
     for (const k of s.kindlings.wing) {
-      expect(k.heardAt ?? 90).toBeGreaterThanOrEqual(90);
+      if (k.heardAt !== null) expect(k.heardAt).toBeGreaterThanOrEqual(5000);
     }
-    // nothing owed: simulating to the same minute is a no-op, and a day later is a day of colony time
-    expect(simulate(markSeen(s, 90), 90).state.minute).toBe(90);
-    expect(simulate(markSeen(s, 90 + 1440), 90 + 1440).state.minute).toBe(90 + 1440);
+    for (const i of s.vault.incidents) expect(i.startedAt).toBeGreaterThanOrEqual(5000);
+    // the vigil's grace starts at the real minute, not at the frozen one
+    const grace = s.vault.pending.map((p) => p.strikeAt);
+    for (const g of grace) expect(g).toBeGreaterThan(5000);
+    // nothing owed: no incident, wreck or hunger is replayed for the days the player took
+    const same = simulate(markSeen(s, 5000), 5000);
+    expect(same.state.minute).toBe(5000);
+    const soon = simulate(markSeen(s, 5030), 5030);
+    const types = new Set(soon.events.map((e) => e.type));
+    for (const bad of ['lance_hit', 'room_wrecked', 'hungry', 'incident_started']) {
+      expect(types.has(bad as never), bad).toBe(false);
+    }
+    expect(soon.state.minute).toBe(5030);
+    expect(simulate(markSeen(s, 5000 + 1440), 5000 + 1440).state.minute).toBe(5000 + 1440);
+  });
+
+  it('a leave-and-resume play (steps at different real minutes) ends at the last one', () => {
+    let s = applyAction(createColony(6, 10), { type: 'beginPrologue' }, 10).state;
+    s = playPrologue(s, 300, { until: (x) => x.campaign.opening?.step === 'fall' }).state;
+    expect(s.minute).toBe(10);
+    s = playPrologue(s, 9000, {}).state;
+    expect(s.campaign.startedAt).toBe(9000);
+    expect(s.minute).toBe(9000);
+    expect(s.aegis.lastSeen).toBe(9000);
   });
 
   it('keeps no one hurt across the rebase: injuries end by the real clock', () => {
