@@ -9,7 +9,8 @@ import { signalOn } from '../../src/shared/signal/state';
 import { signalMeter, signalOverlay, signalSheet } from '../../src/shared/signal/view';
 import { runActOne } from '../campaign/actOnePlayer';
 import { errorOf, founded } from '../eden/helpers';
-import { room } from './helpers';
+import { baseWithSquad, launch, target } from '../missions/helpers';
+import { act2, room } from './helpers';
 
 const SIGNAL_EVENTS = new Set([
   'signal_spike',
@@ -82,5 +83,43 @@ describe('Act I', () => {
     const quiet = applyAction(s, { type: 'setPriorities', priorities: ['quiet'] }, s.minute);
     expect(quiet.ok).toBe(false);
     expect(quiet.error).toBe('colony.error.signal_bad_priorities');
+  });
+
+  it('locks the Dampener Core build, which opens with Act II', () => {
+    const { s } = founded(1, 0);
+    s.resources.alloys = 5000;
+    const builder = s.colonists.find((c) => c.settlementId === null && !c.building)!;
+    const build = (st: ColonyState) =>
+      errorOf(st, {
+        type: 'build',
+        roomType: 'dampener_core',
+        layer: 1,
+        x: 0,
+        cells: 2,
+        builderId: builder.id,
+      });
+    expect(s.vault.unlocks).not.toContain('dampener_core');
+    expect(build(s)).toBe('colony.error.room_locked');
+    // the real end of Act I leaves it locked too
+    const end = runActOne(2, { startMinute: 0 }).state;
+    expect(end.vault.unlocks).not.toContain('dampener_core');
+    // and Act II's start opens it
+    const two = act2(2);
+    expect(two.vault.unlocks).toContain('dampener_core');
+    expect(build(two)).not.toBe('colony.error.room_locked');
+  }, 60_000);
+
+  it('refuses a Silent or Overwhelming launch', () => {
+    const { s, ids } = baseWithSquad(1);
+    const hex = target(s, 2, 0, 'flats');
+    for (const doctrine of ['silent', 'overwhelming'] as const) {
+      expect(errorOf(s, launch('gather', hex, ids, 'auto', { doctrine }))).toBe(
+        'colony.error.signal_locked',
+      );
+    }
+    // the ordinary doctrines launch
+    expect(
+      errorOf(s, launch('gather', hex, ids, 'auto', { doctrine: 'standard' })),
+    ).toBeUndefined();
   });
 });

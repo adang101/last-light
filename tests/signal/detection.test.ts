@@ -136,21 +136,13 @@ describe('the Act II start', () => {
   }, 60_000);
 
   it('with a Dampener Core, a Pylon and the dampener node, gains less than half as much in seven days', () => {
-    for (const seed of [1, 2, 4, 5, 6, 7, 8]) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const s = act2(seed);
       const calm = dampened(s, 1);
       const left = simulate(s, s.minute + 7 * DAY).state.signal!.detection;
       const held = simulate(calm, calm.minute + 7 * DAY).state.signal!.detection;
       expect(held, `seed ${seed}`).toBeLessThan(left / 2);
     }
-  }, 60_000);
-
-  it('needs a second Pylon on the loudest colony (seed 3), and then does the same', () => {
-    const s = act2(3);
-    const left = simulate(s, s.minute + 7 * DAY).state.signal!.detection;
-    const calm = dampened(s, 2);
-    const held = simulate(calm, calm.minute + 7 * DAY).state.signal!.detection;
-    expect(held).toBeLessThan(left / 2);
   }, 60_000);
 
   it('shows its rate and the cap on the Signal sheet', () => {

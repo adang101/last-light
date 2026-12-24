@@ -2,16 +2,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COLONY_VERSION } from '../../src/data/colony/balance';
-import { GRACE_MINUTES } from '../../src/data/signal/balance';
+import { GRACE_MINUTES, SWEEP_MINUTES } from '../../src/data/signal/balance';
 import { applyAction } from '../../src/shared/colony/actions';
 import { autoAssignColonists } from '../../src/shared/colony/autoassign';
 import { migrateColony } from '../../src/shared/colony/migrate';
 import { buildColonyReport } from '../../src/shared/colony/report';
 import { simulate } from '../../src/shared/colony/sim';
 import { deserializeColony, serializeColony } from '../../src/shared/colony/state';
-import type { ColonyEvent, ColonyState } from '../../src/shared/colony/types';
+import { GRID_WIDTH } from '../../src/data/colony/balance';
+import type { ColonyAction, ColonyEvent, ColonyState } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
 import { addSpike } from '../../src/shared/signal/spikes';
+import { sweepSlot } from '../../src/shared/signal/sweeps';
+import { activateVigil } from '../../src/shared/vault';
 import { priorityPull } from '../../src/shared/signal/priorities';
 import { signatureOf } from '../../src/shared/signal/signature';
 import { signalMeter } from '../../src/shared/signal/view';
@@ -60,17 +63,156 @@ describe('split invariance', () => {
     }
   }, 120_000);
 
-  it('holds with the player acting between the cuts (a Core staffed, a Pylon raised)', () => {
-    const base = dampened(act2(2), 1);
-    const end = base.minute + 2 * DAY;
-    const a = simulate(base, end).state;
-    let b = base;
-    for (let t = b.minute + 500; ; t += 500) {
-      b = simulate(b, Math.min(end, t)).state;
-      if (b.minute >= end) break;
+  it('holds with the player acting between the cuts (a Core built and staffed, a Pylon raised, a priority set)', () => {
+    const start = act2(2);
+    start.resources.alloys = 5000;
+    start.resources.salvage = 200;
+    /** The player's evening, each step picked from what the state shows (so both ways of cutting the time pick the same). */
+    const script: { at: number; act: (s: ColonyState) => ColonyAction | null }[] = [
+      // the decks are full at the end of Act I: dig the next one first, then build the Core on it
+      { at: 50, act: () => ({ type: 'dig' }) },
+      {
+        at: 300,
+        act: (s) => {
+          const builder = s.colonists.find(
+            (c) => !c.building && !c.locked && c.settlementId === null,
+          );
+          for (let layer = 1; layer <= s.layersOpen; layer++) {
+            for (let x = 0; x + 2 <= GRID_WIDTH; x++) {
+              if (!s.rooms.some((r) => r.layer === layer && x < r.x + r.cells && r.x < x + 2)) {
+                return {
+                  type: 'build',
+                  roomType: 'dampener_core',
+                  layer,
+                  x,
+                  cells: 2,
+                  builderId: builder!.id,
+                };
+              }
+            }
+          }
+          return null;
+        },
+      },
+      {
+        at: 400,
+        act: (s) => {
+          const home = s.eden.settlements[0]!;
+          const hex = s.eden.hexes
+            .filter((h) => h.revealed && !h.improvement && !h.feature)
+            .map((h) => `${h.q},${h.r}`)
+            .sort()
+            .find(
+              (key) =>
+                applyAction(
+                  s,
+                  {
+                    type: 'improve',
+                    settlementId: home.id,
+                    hex: key,
+                    improvement: 'dampener_pylon',
+                  },
+                  s.minute,
+                ).ok,
+            );
+          return hex
+            ? { type: 'improve', settlementId: home.id, hex, improvement: 'dampener_pylon' }
+            : null;
+        },
+      },
+      {
+        at: 1500, // the Core has been standing a while by now: the two best Engineers go to its posts
+        act: (s) => {
+          const core = s.rooms.find((r) => r.type === 'dampener_core' && !r.construction);
+          const crew = s.colonists
+            .filter((c) => c.settlementId === null && c.roomId !== core?.id)
+            .sort(
+              (a, b) => b.skills.engineering - a.skills.engineering || (a.id < b.id ? -1 : 1),
+            )[0];
+          return core && crew ? { type: 'assign', colonistId: crew.id, roomId: core.id } : null;
+        },
+      },
+      { at: 1600, act: () => ({ type: 'setPriorities', priorities: ['quiet', 'food'] }) },
+    ];
+    const play = (max: number, seed: number) => {
+      let s = start;
+      const taken: string[] = [];
+      const rng = new Rng(seed);
+      for (const step of script) {
+        const at = start.minute + step.at;
+        s = split(s, at, rng, max).state;
+        const a = step.act(s);
+        if (!a) continue;
+        s = must(s, a, at);
+        taken.push(a.type);
+      }
+      s = split(s, start.minute + 2 * DAY, rng, max).state;
+      return { s, taken };
+    };
+    const whole = play(10 * DAY, 1);
+    // the actions were really taken, and they matter: the Core stands and the Pylon is up
+    expect(whole.taken).toEqual(['dig', 'build', 'improve', 'assign', 'setPriorities']);
+    expect(whole.s.rooms.some((r) => r.type === 'dampener_core' && !r.construction)).toBe(true);
+    expect(
+      whole.s.eden.settlements[0]!.job?.improvement === 'dampener_pylon' ||
+        whole.s.eden.hexes.some((h) => h.improvement === 'dampener_pylon'),
+    ).toBe(true);
+    expect(whole.s.priorities).toEqual(['quiet', 'food']);
+    for (const max of [1, 37, 400]) {
+      const cut = play(max, max);
+      expect(cut.taken, `cuts of ${max}`).toEqual(whole.taken);
+      expect(signalOf(cut.s), `cuts of ${max}`).toEqual(signalOf(whole.s));
     }
-    expect(signalOf(b)).toEqual(signalOf(a));
-  }, 60_000);
+  }, 120_000);
+
+  it('holds for the Aegis and the Vigils across a sweep: attacks and lances wait for its end the same way however it is cut', () => {
+    const s = act2(1);
+    s.signal!.detection = 60;
+    s.signal!.since = s.minute - DAY;
+    s.vault.unlocks.push('sensor_suite');
+    const suite = room(s, 'sensor_suite', 1);
+    crewCore(s, suite.id, 1, 0);
+    activateVigil(s, 'v1', s.minute);
+    activateVigil(s, 'v2', s.minute);
+    s.aegis.tier = 3;
+    const day = Math.floor(s.minute / DAY) + 1;
+    const slot = sweepSlot(s.seed, day);
+    s.aegis.nextAt = slot + 30; // due while the sweep passes
+    const end = (day + 1) * DAY;
+    const kinds = new Set([
+      'counterattack_warning',
+      'counterattack_resolved',
+      'lance_warning',
+      'lance_hit',
+      'sweep_started',
+      'sweep_ended',
+      'crew_injured',
+    ]);
+    const pick = (events: ColonyEvent[]) => events.filter((e) => kinds.has(e.type));
+    const one = simulate(s, end);
+    const reference = pick(one.events);
+    expect(reference.some((e) => e.type === 'sweep_started')).toBe(true);
+    expect(reference.some((e) => e.type === 'lance_hit')).toBe(true);
+    expect(one.state.aegis.nextAt).toBeGreaterThan(slot + SWEEP_MINUTES); // the due attack fired and the chain went on
+    const aegis = (st: ColonyState) => ({
+      nextAt: st.aegis.nextAt,
+      attacks: st.aegis.attacks.length,
+      pending: st.vault.pending,
+      passes: st.vault.vigils.map((v) => v.nextPass),
+    });
+    // nothing of the Aegis's or the Vigils' lands inside the sweep
+    const slotEnd = slot + SWEEP_MINUTES;
+    for (const e of reference) {
+      if (e.type === 'lance_hit' || e.type === 'counterattack_warning') {
+        expect(e.minute < slot || e.minute >= slotEnd, e.type).toBe(true);
+      }
+    }
+    for (const max of [1, 13, 250, 3000]) {
+      const cut = split(s, end, new Rng(900 + max), max);
+      expect(pick(cut.events), `cuts of ${max}`).toEqual(reference);
+      expect(aegis(cut.state), `cuts of ${max}`).toEqual(aegis(one.state));
+    }
+  }, 120_000);
 
   it('does not change the state it is given', () => {
     const s = act2(1);
