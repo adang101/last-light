@@ -36,13 +36,13 @@ export const CRAWLER: Rows = [
 ];
 const crawler = (sk: Sketch, y = 6): Sketch => sk.put(CRAWLER, 1, y);
 
-/** The probe, side on: a bone dart with a dead lens and open ribs. */
+/** The probe, side on: small, grey and smooth, a dead lens at the nose and a short vane. */
 const PROBE: Rows = [
-  '...........2..', //
-  '..222......22.',
-  '.2jj2222222222',
-  '22jj2.2.2.2...',
-  '.2222.2.2.2...',
+  '..........2.2.', //
+  '..222222.2.2..',
+  '.22222222222..',
+  '2jj222222222..',
+  '.22222222.....',
 ];
 
 const HANDS: Rows = [

@@ -2,7 +2,7 @@
  * M4g: Act II's story on the war table (art px, the AF frames; keys in src/game/eden/art.ts under `eden.act2.`):
  *
  *   probeState(st)       MODEL. The probe wreck after the story has been at it: `skiff` (an Aegis Skiff moored over it),
- *                        `stripped` (opened to the spine, the salvage crated) or `buried` (a mound of glass and ash).
+ *                        `stripped` (its smooth shell cut in two and emptied, the salvage crated) or `buried` (a mound of glass and ash).
  *   actTwoSite(id)       MODEL. `survey_team` (Takeda's camp in the glass, its strobe going), `plough` (the machine in
  *                        its furrows) and `plough_down` (the same fields, the machine fallen).
  *   convoyModel(...)     MODEL. The Long Convoy: three crawlers under orange tarps. Parked, rolling (2 frames, either
@@ -75,10 +75,13 @@ function stripped(): PixelBuffer {
     );
   };
   const ps: Prim[] = [
-    // the spine bare, the head gone from its end
-    strut([-13, 0, 2], [3, 0, 3], 1.5, BONE, 'pst.spine', { rim: true }),
-    strut([3, 0, 3], [11, -1, 7], 1.2, BONE, 'pst.spine2', { rim: true }),
-    ell([-1, 1, 1], [6, 3, 1.2], SINEW, 'pst.gut', { bias: -1 }),
+    // the shell cut along its seam: the lower half still in the furrow, empty, the lens gone from its nose
+    ell([-4, 0, 4.4], [13, 6, 4.6], BONE, 'pst.shell', { bias: -1 }),
+    ell([6, 0, 6], [8, 4, 3], BONE, 'pst.shell', { bias: -1 }),
+    ell([-3, 1.4, 8.4], [11, 5.2, 4.4], SINEW, 'pst.cut', { cut: true }),
+    // the upper half, lifted off and set down beside it
+    ell([6, -10, 2], [10, 4.4, 4], BONE, 'pst.lid', { rim: true, bias: -1 }),
+    strut([13, 0, 8], [18, 0, 14], 1, BONE, 'pst.vane', { rim: true, bias: -1 }),
     // crates of what came out of it, one still open on a teal glow
     box([10, 9, 3], [4, 3, 3], KHAKI, 'pst.crateA', { rim: true }),
     box([10, 9, 3], [4.2, 0.8, 3.2], AMBER, 'pst.strapA', { bias: -1 }),
@@ -89,9 +92,19 @@ function stripped(): PixelBuffer {
     strut([-14, -5, 0], [-14, -5, 15], 0.7, ARMOR, 'pst.pole', { rim: true }),
     box([-12.6, -4.4, 16], [2.2, 1.4, 1.4], LAMP, 'pst.lamp', { glow: 3 }),
   ];
-  for (const x of [-8, -4.4, -0.6])
-    ps.push(strut([x, 1, 2.6], [x + 0.4, 4.4, 1.4], 0.7, BONE, `pst.rib${x}`, { rim: true }));
-  return renderModel(ps, { shadow: [18, 10], under, yaw: 0.22 });
+  const over = (b: PixelBuffer): void => {
+    // the hollow, dark, with a few cut cords left in it
+    const c = screenOf([-3.4, 0.6, 5.6], { yaw: 0.22 });
+    for (let y = -4; y <= 4; y++)
+      for (let x = -12; x <= 12; x++) {
+        const u = x - y * 0.4;
+        const k = (u / 11.4) ** 2 + ((y - x * 0.08) / 3.1) ** 2;
+        if (k > 1) continue;
+        const cord = y === 1 && x > -8 && x < 7 && x % 4 !== 0;
+        b.set(c.x + x, c.y + y, tn(SINEW, cord ? 4 : y < -1 ? 0 : 1));
+      }
+  };
+  return renderModel(ps, { shadow: [18, 10], under, over, yaw: 0.22 });
 }
 
 function buried(): PixelBuffer {
@@ -117,7 +130,8 @@ function buried(): PixelBuffer {
       box([x, y, z], [2, 1.6, 1.4], GLASS, `pbu.rock${i}`, { rim: true, bias: 1 }),
     ),
     // the tip of its vane still out of the ground
-    box([8, -4, 9], [1.2, 0.8, 4], BONE, 'pbu.vane', { rim: true, round: 0.5 }),
+    strut([7, -4, 7], [11, -4, 14], 0.9, BONE, 'pbu.vane', { rim: true, bias: -1 }),
+    strut([4, -4, 7], [8, -4, 14.4], 0.9, BONE, 'pbu.vane', { rim: true, bias: -1 }),
     // stakes and a rope round it, a warning board
     ...(
       [
