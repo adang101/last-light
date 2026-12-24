@@ -337,7 +337,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   recon_drone: unit('recon_drone', 'squad', reconDrone, {
     ...SMALL,
     scale: 1.1,
-    height: [26, 36],
+    height: [12, 22],
     shadow: { rx: 8, ry: 4 },
     hitPivot: 22,
     fall: 'settle',
@@ -345,8 +345,10 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   kit_turret: unit('kit_turret', 'squad', kitTurret, {
     ...SMALL,
+    // the outrigger feet reach toward the viewer: the ground point a little higher in the cell
+    anchor: { x: 32, y: 50 },
     scale: 1.25,
-    height: [16, 26],
+    height: [20, 32],
     shadow: { rx: 13, ry: 6 },
     hitPivot: 6,
     fall: 'settle',
@@ -367,7 +369,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     cell: { w: 96, h: 80 },
     anchor: { x: 48, y: 62 },
     scale: 1.05,
-    height: [22, 34],
+    height: [30, 42],
     shadow: { rx: 24, ry: 12 },
     hitPivot: 8,
     fall: 'settle',

@@ -43,7 +43,6 @@ import {
   POUCH,
   RED,
   RUST,
-  EMBER,
   SUIT,
   VISOR,
   type Ramp,
@@ -769,8 +768,8 @@ function backpack(out: Prim[], dec: Decal[], up: (v: V3) => V3, kit: MarineKit, 
 // --- M4e: Cinder drop armour ---------------------------------------------------------------------------------
 /** Ablative heat-shield material: charred black-brown with rust-red where the burn bit deepest (existing tones). */
 export const SCORCH: Ramp = [
-  CHARCOAL[0] as number,
-  CHARCOAL[1] as number,
+  SUIT[0] as number,
+  SUIT[1] as number,
   RUST[1] as number,
   RUST[2] as number,
   RUST[3] as number,
@@ -778,12 +777,12 @@ export const SCORCH: Ramp = [
 /** Scorch streaks on the chest and thighs: burnt edges with an ember fleck. */
 const G_SCORCH: Grid = {
   rows: ['s.s', 'ses', '.s.'],
-  key: { s: CHARCOAL[0] as number, e: EMBER[2] as number },
+  key: { s: SUIT[0] as number, e: FLASH[1] as number },
 };
 /** The Cinder flash on the heat shield: a downward ember chevron (the OAST mark). */
 const G_CINDER: Grid = {
   rows: ['e...e', '.e.e.', '..e..'],
-  key: { e: EMBER[3] as number },
+  key: { e: FLASH[2] as number },
 };
 
 /** A plate ramp sooted a tone down (its brightest tone lost), so a Cinder's plates read scorched in its own hue. */
@@ -835,7 +834,7 @@ function cinderRig(
         GUN,
         `cnozzle${s}`,
       ),
-      prim('ell', up([back - 0.4, side * 3.8, 26.2]), [1, 1, 0.6], EMBER, `cburn${s}`, {
+      prim('ell', up([back - 0.4, side * 3.8, 26.2]), [1, 1, 0.6], FLASH, `cburn${s}`, {
         glow: p.flash ? 4 : 2,
       }),
     );

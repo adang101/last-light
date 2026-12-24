@@ -37,6 +37,13 @@ import {
   CORE_FRAMES,
   COMMS_FRAMES,
   SIGNAL_ICONS,
+  CHARGE_FRAMES,
+  CHARGE_LEVELS,
+  DROP_TUBE_FRAMES,
+  DROP_TUBE_STATES,
+  GROUND_ICONS,
+  HANGAR_UNITS,
+  WEAPONS_FIRE_FRAMES,
   colonyKeys,
 } from '../../src/game/colony/art';
 import {
@@ -91,6 +98,14 @@ function contractKeys(): string[] {
   for (const m of ['broadcast', 'tight'] as const)
     for (let f = 0; f < COMMS_FRAMES; f++) keys.push(colonyKeys.commsActive(m, f));
   for (const id of SIGNAL_ICONS) keys.push(colonyKeys.signalIcon(id));
+  // The ground war (M4e).
+  for (const st of DROP_TUBE_STATES)
+    for (let f = 0; f < DROP_TUBE_FRAMES[st]; f++) keys.push(colonyKeys.dropTube(st, f));
+  for (let lv = 0; lv < CHARGE_LEVELS; lv++)
+    for (let f = 0; f < CHARGE_FRAMES; f++) keys.push(colonyKeys.weaponsCharge(lv, f));
+  for (let f = 0; f < WEAPONS_FIRE_FRAMES; f++) keys.push(colonyKeys.weaponsFire(f));
+  for (const u of HANGAR_UNITS) keys.push(colonyKeys.hangarUnit(u));
+  for (const id of GROUND_ICONS) keys.push(colonyKeys.groundIcon(id));
   return keys;
 }
 

@@ -193,7 +193,10 @@ export const mule: Build = (pose, frame) => {
     mk('box', [0, 0, hz - 1.4], [9.2, 4.6, 1.4], GUN, 'mu-belly', { round: 1 }),
     mk('box', [10.2, 0, hz + 1.6], [0.6, 4.4, 1.4], HAZARD, 'mu-bumper', { round: 0.4, hi: 2 }),
     // Kit strapped on the back: two crates and a rolled tarp.
-    mk('box', [-4.2, 0, hz + 7.4], [3.4, 4.6, 2.4], CRATE, 'mu-crate', { round: 0.6, rim: true }),
+    mk('box', [-4.2, 0, hz + 7.4], [3.4, 4.6, 2.4], OLIVE_PLATE, 'mu-crate', {
+      round: 0.6,
+      rim: true,
+    }),
     mk('box', [1.8, 1.6, hz + 6.8], [2.4, 2.4, 1.8], OLIVE_PLATE, 'mu-box', {
       round: 0.6,
       rim: true,
