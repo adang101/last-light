@@ -13,6 +13,12 @@ export function warColony(seed = 1): { s: ColonyState; ids: string[] } {
   s.campaign.act = 2;
   ensureSignal(s, s.minute);
   for (const g of GROUND_WAR_ROOMS) if (!s.vault.unlocks.includes(g)) s.vault.unlocks.push(g);
+  // Power for the war rooms: a big Reactor on its own deck, crewed.
+  const reactor = addRoom(s, 'reactor', 4, 0, 3, { tier: 3 });
+  const hands = s.colonists.filter(
+    (c) => !c.soldier && c.roomId === null && c.settlementId === null,
+  );
+  for (const c of hands.slice(0, 6)) c.roomId = reactor.id;
   return { s, ids };
 }
 
@@ -44,3 +50,22 @@ export function makeCinders(s: ColonyState, ids: readonly string[]): void {
 
 export const cindersOf = (s: ColonyState): string[] =>
   s.colonists.filter((c) => c.soldier && isCinder(c)).map((c) => c.id);
+
+import { simulate } from '../../src/shared/colony/sim';
+import type { ColonyEvent } from '../../src/shared/colony/types';
+
+/** Step minute by minute to `minute`, the player here the whole time (`lastSeen` follows the clock). */
+export function stepOnline(
+  s: ColonyState,
+  minute: number,
+): { state: ColonyState; events: ColonyEvent[] } {
+  let state = s;
+  const events: ColonyEvent[] = [];
+  while (state.minute < minute) {
+    state.aegis.lastSeen = state.minute;
+    const r = simulate(state, state.minute + 1);
+    state = r.state;
+    events.push(...r.events);
+  }
+  return { state, events };
+}

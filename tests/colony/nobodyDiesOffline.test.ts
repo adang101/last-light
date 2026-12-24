@@ -164,3 +164,41 @@ describe('nobody in the lost wing dies offline (M4j)', () => {
     }
   }, 120_000);
 });
+
+describe('nobody dies offline in the ground war (M4e)', () => {
+  it('Sabotage, an event on the way, a drop and a failing mission while the player is away lose no one', async () => {
+    const { warColony, put, makeCinders } = await import('../ground/helpers');
+    const { nextEvent } = await import('../ground/forcing');
+    const { launch, target } = await import('../missions/helpers');
+    const { applyAction } = await import('../../src/shared/colony/actions');
+    for (const seed of SEEDS) {
+      for (const kind of ['sabotage', 'gather', 'assault'] as const) {
+        const { s, ids } = warColony(seed);
+        put(s, 'drop_bay', 1);
+        makeCinders(s, ids.slice(0, 4));
+        const feature =
+          kind === 'sabotage' ? 'foundry' : kind === 'assault' ? 'stronghold' : undefined;
+        const hex = target(s, 2, 0, 'canyon', feature);
+        nextEvent(s, kind, seed % 2 === 0);
+        const r = applyAction(
+          s,
+          launch(kind, hex, ids.slice(0, 4), 'auto', { drop: seed % 3 === 0 }),
+          s.minute,
+        );
+        if (!r.ok) throw new Error(`${kind} ${seed}: ${r.error}`);
+        const sent = r.state;
+        sent.aegis.lastSeen = sent.minute - 120; // gone from the launch on
+        const before = sent.colonists.map((c) => c.id).sort();
+        const out = simulate(sent, sent.minute + 3 * 1440);
+        expect(
+          out.events.filter((e) => e.type === 'crew_died'),
+          `${kind} ${seed}`,
+        ).toEqual([]);
+        const resolved = out.events.filter((e) => e.type === 'mission_resolved');
+        for (const e of resolved) expect(e).toMatchObject({ dead: [] });
+        const after = new Set(out.state.colonists.map((c) => c.id));
+        for (const id of before) expect(after.has(id), `${kind} ${seed} ${id}`).toBe(true);
+      }
+    }
+  }, 120_000);
+});

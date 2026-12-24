@@ -296,3 +296,52 @@ describe('Kindling recovery (M4j) uses the same bands', () => {
     expect(a.garrison).toBeLessThan(b.garrison);
   });
 });
+
+describe('the bands hold with modifiers and support (M4e)', () => {
+  it('a modifier or a support call moves the chance by exactly its points, and the rate follows', () => {
+    // Elite presence (+25% garrison) at M 1.25 is M 1.0; an orbital strike and Cinder reinforcements add 10 each.
+    const elite = missionOdds(at(1.25 / 1.25, {}));
+    expect(elite.chance).toBe(50);
+    const struck = missionOdds({ ...at(1, {}), bonus: 10 });
+    const both = missionOdds({ ...at(1, {}), bonus: 20 });
+    expect(struck.chance).toBe(60);
+    expect(both.chance).toBe(70);
+    const target = (chance: number) => chance;
+    for (const [input, expected] of [
+      [{ ...at(1, {}), bonus: 10 }, 60],
+      [{ ...at(1, {}), bonus: 20 }, 70],
+      [{ ...at(1, { intel: 'partial' }), bonus: -5 }, 55], // Timed
+      [{ ...at(1, {}), bonus: 10 + 5 }, 65], // a strike and the leader's Dig in
+    ] as [OddsInput, number][]) {
+      expect(Math.abs(successRate(input) - target(expected))).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('a squad with a support unit and a modifier still lands in the bands the formula gives', () => {
+    const { s, ids } = baseWithSquad(1);
+    const hex = '2,0';
+    const base = {
+      kind: 'gather',
+      hex,
+      soldierIds: ids.slice(0, 3),
+      supportId: null,
+      doctrine: 'standard',
+    } as const;
+    const plain = oddsFor(s, base, 'none', 0);
+    const withBulldog = oddsFor(s, { ...base, supportId: 'bulldog' }, 'none', 0);
+    expect(withBulldog.strength - plain.strength).toBe(30);
+    expect(withBulldog.chance).toBeGreaterThanOrEqual(plain.chance);
+    const elite = oddsFor(s, { ...base, modifiers: ['elite', 'night'] }, 'none', 0);
+    expect(elite.garrison).toBeCloseTo(plain.garrison * 1.35, 5);
+    expect(elite.chance).toBeLessThanOrEqual(plain.chance);
+    // and the clamps hold with everything stacked
+    const stacked = oddsFor(
+      s,
+      { ...base, supportId: 'bulldog', support: { orbital: true, reinforce: ['x'] } },
+      'none',
+      0,
+    );
+    expect(stacked.chance).toBeLessThanOrEqual(CHANCE_MAX);
+    expect(stacked.chance).toBeGreaterThanOrEqual(CHANCE_MIN);
+  });
+});
