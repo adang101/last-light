@@ -17,6 +17,7 @@ import {
   isStriking,
   storageCap,
 } from '../../src/shared/colony/core';
+import { pickBuilder } from '../../src/game/colony/buildPlan';
 import { powerStatus } from '../../src/shared/colony/power';
 import { simulate } from '../../src/shared/colony/sim';
 import { createColony } from '../../src/shared/colony/state';
@@ -32,10 +33,28 @@ export const NEW_PLAYER_OFFSETS = [0, 5 * 60, 11 * 60 + 30];
 /** The idle player's sessions: 08:00, 13:00, 20:00 when the first one is at 08:00. */
 export const IDLE_PLAYER_OFFSETS = [0, 5 * 60, 12 * 60];
 
+/**
+ * How one session of the new player reads the ship. Left out, it is what the older gates have always measured (with
+ * `builderRules` below). The Act II player passes `AS_THE_APP_DOES`, so what it does never depends on which test ran
+ * first.
+ */
+export interface SessionRules {
+  /** Who builds: the colonist the Build button would pick (`pickBuilder`), who may be at a post. */
+  appBuilder?: boolean;
+  /** Beds are short only for the people who live aboard, as the game's own tip counts them: settlers have homes. */
+  shipBeds?: boolean;
+}
+
+export const AS_THE_APP_DOES: SessionRules = { appBuilder: true, shipBeds: true };
+
 /** The Act I player (M3e) never picks a builder who lives on Eden or has enlisted; the older gates keep their rule. */
 export const builderRules = { strict: false };
 
-function freeBuilder(s: ColonyState) {
+function freeBuilder(s: ColonyState, rules: SessionRules) {
+  if (rules.appBuilder) {
+    const id = pickBuilder(s);
+    return s.colonists.find((c) => c.id === id);
+  }
   return s.colonists.find(
     (c) =>
       c.roomId === null &&
@@ -76,11 +95,12 @@ function tryBuild(
   cells: number,
   minute: number,
   log: PlayerLog,
+  rules: SessionRules,
 ): ColonyState {
   const def = getRoomDef(type);
   cells = Math.max(def.minCells, Math.min(def.maxCells, cells));
   const spot = freeSpot(s, cells);
-  const builder = freeBuilder(s);
+  const builder = freeBuilder(s, rules);
   if (!spot || !builder || s.resources.alloys < def.cost * cells) return s;
   const r = act(
     s,
@@ -109,17 +129,19 @@ export function newPlayerSession(
   minute: number,
   log: PlayerLog,
   rng: Rng,
+  rules: SessionRules = {},
 ): ColonyState {
   const minutes = rng.int(5, 10);
   let s = act(state, { type: 'collectAll' }, minute, log).state;
   s = act(s, { type: 'autoAssign' }, minute, log).state;
   const power = powerStatus(s);
   const n = s.colonists.length;
+  const sleepers = rules.shipBeds ? s.colonists.filter((c) => c.settlementId === null).length : n;
 
   // What the tips and the top bar point at, in the order a newcomer notices it.
   let want: RoomTypeId | null = null;
   let cells = 1;
-  if (bedCount(s.rooms) < n && !pending(s, 'quarters')) {
+  if (bedCount(s.rooms) < sleepers && !pending(s, 'quarters')) {
     want = 'quarters';
     cells = rng.chance(25) ? 2 : 1; // sometimes a bigger room than needed
   } else if (power.shutdown.length > 0 || power.demand >= power.supply) {
@@ -137,7 +159,7 @@ export function newPlayerSession(
   if (!want && s.resources.alloys >= 450) {
     for (const type of ['hydroponics', 'mine_shaft', 'lab'] as const) {
       const room = s.rooms.find((r) => r.type === type && r.tier === 1 && !r.construction);
-      const builder = freeBuilder(s);
+      const builder = freeBuilder(s, rules);
       if (!room || !builder) continue;
       if (s.resources.alloys < upgradeCost(getRoomDef(type), room.cells) + 100) continue;
       s = act(s, { type: 'upgrade', roomId: room.id, builderId: builder.id }, minute, log).state;
@@ -163,7 +185,7 @@ export function newPlayerSession(
       want = null;
     }
   }
-  if (want) s = tryBuild(s, want, cells, minute, log);
+  if (want) s = tryBuild(s, want, cells, minute, log, rules);
 
   // Stay for the session, then staff what finished and leave.
   s = act(s, { type: 'autoAssign' }, minute + minutes, log).state;

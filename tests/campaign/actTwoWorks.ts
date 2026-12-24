@@ -194,12 +194,20 @@ export function ploughSquad(p: Hand, minute: number): string[] | null {
   return squad.length === MAX_SQUAD ? squad.map((c) => c.id) : null;
 }
 
-/** Five with two Heavies in Mk II weapons and armor, at Sergeant or near it. */
+/** Nobody sends a Recruit against the Plough, however long the wait has been (they are still on the Range). */
+export function noRecruits(p: Hand, ids: string[]): boolean {
+  return p.roster().every((c) => !ids.includes(c.id) || rankLevelOf(c.soldier!) >= 2);
+}
+
+/** Five with two Heavies in Mk II weapons and armor, at Sergeant or near it (Corporal or better). */
 export function readyForThePlough(p: Hand, ids: string[]): boolean {
   const squad = p.roster().filter((c) => ids.includes(c.id));
   return (
     squad.filter((c) => c.soldier!.classId === 'heavy').length >= 2 &&
-    squad.every((c) => c.soldier!.weaponMark >= 2 && c.soldier!.armorMark >= 2)
+    squad.every(
+      (c) =>
+        c.soldier!.weaponMark >= 2 && c.soldier!.armorMark >= 2 && rankLevelOf(c.soldier!) >= 3,
+    )
   );
 }
 
