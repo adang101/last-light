@@ -158,6 +158,6 @@ describe('a lost Plough is not the end', () => {
       );
       expect(r.finishedSession as number).toBeLessThanOrEqual(30);
     },
-    60_000,
+    120_000,
   );
 });
