@@ -56,6 +56,7 @@ import { boardsInstead, launchBoarding } from '../vault/boarding';
 import { recordFallen } from '../vault/fallen';
 import { extraAttacksFor, footprintOf, nextTier, pressureFor, tierCap } from './footprint';
 import { isOnline } from './online';
+import { SWEEP_MINUTES } from '../../data/signal/balance';
 import { cadenceOf, scheduleAfter } from './schedule';
 import { defendersAt, hexGarrison, localPressure, weakestHexes } from './garrison';
 import { regionOfHex, riledTier } from '../signal/spikes';
@@ -545,6 +546,9 @@ function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
   return value;
 }
 
+/** The minute to schedule the next attack after: the one just fired was due at `due` (late only by a sweep), else now. */
+const dueBase = (due: number, now: number): number => (now - due <= SWEEP_MINUTES ? due : now);
+
 /** Run the Aegis's step for the minute `now`. Returns true when the number of colonists aboard changed. */
 export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
   const a = s.aegis;
@@ -566,15 +570,21 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
   }
 
   // While a Pale recon sweep passes the Aegis goes still (M4d): whatever came due waits, and nothing is lost. The schedule
-  // is not moved: the attack fires on the first minute after the sweep, and the next one is scheduled from there.
+  // is not moved: the attack fires on the first minute after the sweep, and the next one is scheduled from the minute it was
+  // due (not the minute it fired), so the cadence does not drift and none is lost.
   const still = sweeping(s, now);
   if (!still && now >= a.nextAt) {
     fire(s, now, events);
-    a.nextAt = scheduleAfter(s.seed, 'main', cadenceOf(a.tier), now);
+    a.nextAt = scheduleAfter(s.seed, 'main', cadenceOf(a.tier), dueBase(a.nextAt, now));
   }
   if (!still && a.extraRate > 0 && now >= a.nextExtraAt) {
     fire(s, now, events);
-    a.nextExtraAt = scheduleAfter(s.seed, 'extra', Math.floor(DAY / a.extraRate), now);
+    a.nextExtraAt = scheduleAfter(
+      s.seed,
+      'extra',
+      Math.floor(DAY / a.extraRate),
+      dueBase(a.nextExtraAt, now),
+    );
   }
 
   const online = isOnline(a, now);

@@ -170,9 +170,27 @@ describe('the Aegis goes still', () => {
       }
       return seen;
     };
-    // the one that waited is fired after the sweep and the schedule goes on from there: never fewer by more than the wait
-    expect(count(true)).toBeGreaterThanOrEqual(count(false) - 1);
+    // the one that waited fires after the sweep and the schedule goes on from the minute it was due: none is lost
     expect(count(true)).toBeGreaterThan(0);
+    expect(count(true)).toBeGreaterThanOrEqual(count(false));
+  }, 60_000);
+
+  it('keeps the cadence: the next attack is scheduled from the minute the late one was due', () => {
+    const chain = (withSweep: boolean): { due: number; next: number } => {
+      const { s, slot } = aimed(withSweep);
+      const due = s.aegis.nextAt;
+      let state = s;
+      while (state.aegis.nextAt === due && state.minute < slot + 600) {
+        markSeen(state, state.minute + 5);
+        state = simulate(state, state.minute + 1).state;
+        for (const h of state.eden.hexes) delete h.contested;
+      }
+      return { due, next: state.aegis.nextAt };
+    };
+    const calm = chain(false);
+    const swept = chain(true);
+    expect(swept.due).toBe(calm.due);
+    expect(swept.next).toBe(calm.next);
   }, 60_000);
 
   it('holds a warned attack at its warning during the sweep, and lands it after', () => {
