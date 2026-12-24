@@ -143,6 +143,12 @@ export function isAboard(
   );
 }
 
+/** On the road with the Long Convoy (M4g), as a settler or as its escort: nowhere else until the column is in. */
+export const onConvoy = (c: {
+  convoy?: boolean;
+  soldier?: { missionId: string | null };
+}): boolean => c.convoy === true || c.soldier?.missionId === 'convoy';
+
 /**
  * Can the colonist work on the ship (a builder, a crew member, a hand to send down)? Aboard and not on the soldier
  * roster: a soldier is aboard between missions but does not take ship jobs.

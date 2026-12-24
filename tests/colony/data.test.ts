@@ -191,6 +191,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.convoy_not_moving': true,
   'colony.error.convoy_under_attack': true,
   'colony.error.convoy_away': true,
+  'colony.error.on_the_road': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,

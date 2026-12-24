@@ -1654,6 +1654,7 @@ export type ColonyErrorKey =
   | 'colony.error.convoy_not_moving'
   | 'colony.error.convoy_under_attack'
   | 'colony.error.convoy_away'
+  | 'colony.error.on_the_road'
   | 'colony.error.unknown_room'
   | 'colony.error.unknown_colonist'
   | 'colony.error.cannot_afford'

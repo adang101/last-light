@@ -36,7 +36,7 @@ import type {
 } from '../colony/types';
 import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
 import { seedFromString } from '../rng';
-import { isAboard } from '../colony/colonists';
+import { isAboard, onConvoy } from '../colony/colonists';
 import { departureFor, dropOrigin } from './travel';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
@@ -100,6 +100,7 @@ function enlist(
   if (!CLASS_IDS.includes(a.classId)) return fail('colony.error.soldier_bad_class');
   if (c.settlementId !== null) return fail('colony.error.eden_away');
   if (s.eden.shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
+  if (onConvoy(c)) return fail('colony.error.on_the_road');
   if (c.soldier?.active) return fail('colony.error.soldier_enlisted');
   if (c.building) return fail('colony.error.builder_busy');
   if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {

@@ -14,6 +14,7 @@ import {
   CONVOY_SUPPLIES,
   CONVOY_TIME_FACTOR,
 } from '../../data/campaign/actTwo';
+import { TERRAIN_TRAVEL_MINUTES } from '../../data/missions/balance';
 import { MAX_SQUAD, MIN_SQUAD, RANK_LEVEL } from '../../data/missions/balance';
 import { LEADER_RANK_LEVEL } from '../../data/soldiers/balance';
 import { attackPods, attackUnits, warningMinutes } from '../aegis/counterattack';
@@ -33,10 +34,12 @@ import type {
   RegionId,
 } from '../colony/types';
 import { settle, settleable } from '../eden/actions';
-import { hexDistance, hexKey, parseHexKey } from '../eden/hex';
-import { edenIndex, ownerOf, revealAll } from '../eden/rules';
+import { hexDistance, hexKey, neighbours, parseHexKey } from '../eden/hex';
+import type { Axial } from '../eden/hex';
+import { aegisZoneKeys, edenIndex, ownerOf, revealAll } from '../eden/rules';
+import type { HexIndex } from '../eden/rules';
 import { teamStrength } from '../ground/cinders';
-import { groundRoute } from '../missions/travel';
+import { groundRoute, hexTravelMinutes } from '../missions/travel';
 import { seedFromString } from '../rng';
 import { addSpike } from '../signal/spikes';
 import { sweeping } from '../signal/sweeps';
@@ -92,20 +95,112 @@ export interface ConvoyPlan {
   ambushAt: number[];
 }
 
-/** The road a route takes: the ground walk to the destination, at twice each hex's travel time and the route's pace. */
+type Way = Axial[];
+
+/**
+ * The cheapest way over the board's hexes by a cost compared part by part (ties to the hex found first), or null when
+ * the board has none.
+ */
+function cheapestWay(
+  index: HexIndex,
+  from: Axial,
+  to: Axial,
+  cost: (h: EdenHex, key: string) => number[],
+): Way | null {
+  interface Node {
+    at: Axial;
+    total: number[] | null;
+    prev: Node | null;
+    done: boolean;
+  }
+  const less = (a: number[], b: number[]): boolean => {
+    const i = a.findIndex((n, j) => n !== b[j]);
+    return i >= 0 && a[i]! < b[i]!;
+  };
+  const goal = hexKey(to.q, to.r);
+  const nodes = new Map<string, Node>([
+    [hexKey(from.q, from.r), { at: from, total: null, prev: null, done: false }],
+  ]);
+  for (;;) {
+    let next: Node | undefined;
+    for (const n of nodes.values()) {
+      if (!n.done && (!next || less(n.total ?? [], next.total ?? []))) next = n;
+    }
+    if (!next) return null;
+    if (hexKey(next.at.q, next.at.r) === goal) break;
+    next.done = true;
+    for (const at of neighbours(next.at)) {
+      const key = hexKey(at.q, at.r);
+      const h = index.get(key);
+      if (!h) continue;
+      const step = cost(h, key);
+      const total = step.map((n, i) => n + (next!.total?.[i] ?? 0));
+      const seen = nodes.get(key);
+      if (!seen) nodes.set(key, { at, total, prev: next, done: false });
+      else if (!seen.done && seen.total && less(total, seen.total))
+        Object.assign(seen, { total, prev: next });
+    }
+  }
+  const path: Way = [];
+  for (let n: Node | null = nodes.get(goal)!; n; n = n.prev) path.unshift(n.at);
+  return path;
+}
+
+/**
+ * The road a route takes. Both keep to revealed hexes outside Aegis zones, crossing others only when there is no way
+ * round. The highway is the quickest such way; the river road leaves the highway's hexes where the board allows and
+ * follows the water. The time on the road is the quickest way's, at twice each hex's travel time and the route's
+ * pace, so the river road is half again as long and the highway 30% quicker whatever ground each one crosses.
+ */
 export function planConvoy(s: ColonyState, route: ConvoyRoute): ConvoyPlan {
   const def = CONVOY_ROUTES[route];
+  const from = originOf(s);
   const to = convoyDestination(s);
-  const way = groundRoute(edenIndex(s.eden), originOf(s), to);
-  const costs = way.costs.map((c) => Math.ceil(c * CONVOY_TIME_FACTOR * def.time));
+  const index = edenIndex(s.eden);
+  const zone = aegisZoneKeys(s.eden.hexes);
+  const goal = hexKey(to.q, to.r);
+  const unsafe = (h: EdenHex, key: string): number =>
+    key !== goal && (!h.revealed || zone.has(key)) ? 1 : 0;
+  const highway =
+    cheapestWay(index, from, to, (h, key) => [unsafe(h, key), hexTravelMinutes(h), 1]) ??
+    groundRoute(index, from, to).path;
+  let way = highway;
+  if (route === 'river') {
+    const taken = new Set(highway.map((h) => hexKey(h.q, h.r)));
+    way =
+      cheapestWay(index, from, to, (h, key) => [
+        unsafe(h, key),
+        key !== goal && taken.has(key) ? 1 : 0,
+        hexTravelMinutes(h) * (h.river ? 1 : 2),
+        1,
+      ]) ?? highway;
+  }
+  const walk = (path: Way): number[] =>
+    path.slice(1).map((at) => {
+      const h = index.get(hexKey(at.q, at.r));
+      return h ? hexTravelMinutes(h) : TERRAIN_TRAVEL_MINUTES.flats;
+    });
+  const sum = (ns: number[]): number => ns.reduce((n, c) => n + c, 0);
   const total = Math.max(
     def.ambushes + 1,
-    costs.reduce((n, c) => n + c, 0),
+    Math.ceil(sum(walk(highway)) * CONVOY_TIME_FACTOR * def.time),
   );
+  // Each hex of this way takes its share of that time.
+  const raw = walk(way);
+  const whole = sum(raw) || 1;
+  let done = 0;
+  let spent = 0;
+  const costs = raw.map((c) => {
+    done += c;
+    const upTo = Math.round((total * done) / whole);
+    const share = upTo - spent;
+    spent = upTo;
+    return share;
+  });
   const ambushAt = Array.from({ length: def.ambushes }, (_, i) =>
     Math.floor((total * (i + 1)) / (def.ambushes + 1)),
   );
-  return { path: way.path.map((h) => hexKey(h.q, h.r)), costs, total, ambushAt };
+  return { path: way.map((h) => hexKey(h.q, h.r)), costs, total, ambushAt };
 }
 
 /** The hex the column is on. */
@@ -187,6 +282,7 @@ export function startConvoy(
   for (const x of settlers) {
     x.convoy = true;
     x.roomId = null;
+    x.locked = false;
   }
   for (const id of soldierIds) {
     const x = s.colonists.find((y) => y.id === id)!;
@@ -212,6 +308,8 @@ function release(s: ColonyState, v: ConvoyState, settlementId: string | null): v
   for (const c of s.colonists) {
     if (v.settlerIds.includes(c.id) && c.convoy) {
       delete c.convoy;
+      c.roomId = null;
+      c.locked = false;
       back.add(c.id);
       if (settlementId !== null) c.settlementId = settlementId;
     }

@@ -3280,6 +3280,7 @@
   "colony.error.convoy_bad_route": "That is not one of the roads.",
   "colony.error.convoy_not_moving": "No column is on the road.",
   "colony.error.convoy_under_attack": "The column is under attack. Deal with the ambush first.",
+  "colony.error.on_the_road": "They are on the road with the convoy.",
   "colony.error.convoy_away": "Eight crew free to travel are needed aboard. Recall some from Eden or free some hands.",
   "signal.source.convoy": "The convoy on the move",
   "signal.spike.probe_wreck": "the probe wreck being stripped",
