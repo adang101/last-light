@@ -93,8 +93,8 @@ describe('old saves (version 13)', () => {
       expect(raw.version).toBe(12);
       const s = deserializeColony(rawFixture(stage));
       expect(s.version).toBe(13);
-      expect(s.calls).toEqual(newCalls());
-      expect({ ...s, version: 12, calls: undefined }).toEqual({ ...raw, calls: undefined });
+      expect(s.calls).toBeUndefined();
+      expect({ ...s, version: 12 }).toEqual(raw);
       const played = colony(stage);
       const out = run(played, played.minute + 2 * DAY);
       expect(out.events.filter((e) => e.type === 'call_opened').length, stage).toBeGreaterThan(0);

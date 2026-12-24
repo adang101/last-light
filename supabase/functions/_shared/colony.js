@@ -5812,11 +5812,9 @@ var MIGRATIONS = {
     openActTwoStory(s, s.minute, []);
     return { ...s, eden: structuredClone(save.eden) };
   },
-  12: (save) => {
-    const campaign = save.campaign;
-    if (campaign?.mode !== "story") return { ...save };
-    return { ...save, calls: newCalls() };
-  }
+  // v12 -> v13 (M4k): Calls from Eden. Nothing to add: the calls' state is made the first minute a story colony can
+  // be called (at whatever chapter or act), and a sandbox colony never has it.
+  12: (save) => ({ ...save })
 };
 function markHome(state, k, minute) {
   k.status = "recovered";

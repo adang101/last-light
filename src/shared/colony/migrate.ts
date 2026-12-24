@@ -8,7 +8,6 @@ import { newAegis } from '../aegis/schedule';
 import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
 import { ACT_TWO_FIRST_CHAPTER, openActTwoStory } from '../campaign/actTwo';
 import { newCampaign } from '../campaign/state';
-import { newCalls } from '../calls/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
 import { newSignal } from '../signal/state';
@@ -295,13 +294,9 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     // The board stays as saved: the story lifts the fog off its sites on its first minute, like any chapter's.
     return { ...(s as unknown as Record<string, unknown>), eden: structuredClone(save.eden) };
   },
-  12: (save) => {
-    // v12 -> v13 (M4k): Calls from Eden. A story colony, at whatever chapter or act, starts with none drawn and draws
-    // them from here on by the usual rules; a sandbox colony never has any.
-    const campaign = save.campaign as ColonyState['campaign'] | undefined;
-    if (campaign?.mode !== 'story') return { ...save };
-    return { ...save, calls: newCalls() };
-  },
+  // v12 -> v13 (M4k): Calls from Eden. Nothing to add: the calls' state is made the first minute a story colony can
+  // be called (at whatever chapter or act), and a sandbox colony never has it.
+  12: (save) => ({ ...save }),
 };
 
 /** A Kindling already brought home before the wing existed (K-03, when Hale has joined): Recovered, nothing new aboard. */

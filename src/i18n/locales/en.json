@@ -3528,6 +3528,6 @@
   "colony.error.call_no_squad": "Not enough rested soldiers for this call.",
   "colony.error.call_no_dropship": "Nothing can fly to this squad.",
   "signal.spike.call": "a call let go",
-  "signal.source.calls": "Calls from Eden",
+  "signal.calls": "Calls from Eden",
   "ui.aegis.sheet.calls": "Calls from Eden"
 }
