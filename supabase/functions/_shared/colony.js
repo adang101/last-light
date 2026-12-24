@@ -4053,6 +4053,7 @@ function abilitiesOf(classId, rankLevel, picks = {}) {
 }
 
 // src/shared/soldiers/ranks.ts
+var TRAINING_CAP_XP = RANK_XP.find(([id]) => id === TRAINING_MAX_RANK)?.[1] ?? 500;
 var rankLevelOf = (r) => RANK_LEVEL[r.rank];
 var abilitiesFor = (r) => abilitiesOf(r.classId, rankLevelOf(r), r.picks ?? {});
 function choicesFor(classId, slot) {
@@ -10190,9 +10191,10 @@ function performSoldier(s, a2) {
       }
       if (rec.missionId !== null || !isAboard(s, c2)) return fail4("colony.error.soldier_not_aboard");
       if (roomTier(s, "training_range") === 0) return fail4("colony.error.soldier_no_range");
+      if (rec.xp >= TRAINING_CAP_XP) return fail4("colony.error.soldier_range_capped");
       if (rec.training) return ok3();
       const training = s.colonists.filter(
-        (x) => x.soldier?.training && x.soldier.missionId === null && isAboard(s, x)
+        (x) => x.soldier?.training && x.soldier.xp < TRAINING_CAP_XP && x.soldier.missionId === null && isAboard(s, x)
       ).length;
       if (training >= rangeCapacity(s)) return fail4("colony.error.soldier_range_full");
       rec.training = true;
@@ -10269,7 +10271,6 @@ function performSoldier(s, a2) {
 
 // src/shared/soldiers/step.ts
 var HOUR4 = 60;
-var TRAINING_CAP_XP = RANK_XP.find(([id]) => id === TRAINING_MAX_RANK)?.[1] ?? 500;
 function stepSoldiers(s, now, events) {
   stepCrafting(s, now, events);
   for (const key of ["shuttle_bay", "cryo_bay"]) {
@@ -10289,12 +10290,16 @@ function stepSoldiers(s, now, events) {
       const gain = TRAINING_XP_PER_HOUR[tier - 1];
       for (const c2 of s.colonists) {
         const rec = c2.soldier;
-        if (!rec?.training || !rec.active || seats <= 0) continue;
+        if (!rec?.training) continue;
+        if (rec.xp >= TRAINING_CAP_XP) {
+          delete rec.training;
+          continue;
+        }
+        if (!rec.active || seats <= 0) continue;
         if (rec.missionId !== null || !isAboard(s, c2)) continue;
         seats--;
-        const add = Math.min(gain, Math.max(0, TRAINING_CAP_XP - rec.xp));
-        if (add <= 0) continue;
-        rec.xp += add;
+        rec.xp += Math.min(gain, TRAINING_CAP_XP - rec.xp);
+        if (rec.xp >= TRAINING_CAP_XP) delete rec.training;
         const rank = promotedRank(rec.rank, rec.xp);
         if (rank !== rec.rank) {
           rec.rank = rank;
