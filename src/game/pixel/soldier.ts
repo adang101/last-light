@@ -42,6 +42,8 @@ import {
   ORANGE,
   POUCH,
   RED,
+  RUST,
+  EMBER,
   SUIT,
   VISOR,
   type Ramp,
@@ -237,6 +239,12 @@ export interface MarineKit {
   pauldron: number;
   /** The marksman's long open coat and bandolier. */
   duster?: boolean;
+  /**
+   * M4e: Cinder drop armour over the class kit: soot-darkened plate, an ablative heat shield on the back with two
+   * swept fins above the shoulders and twin retro nozzles under it, a charred brow plate on the helmet and scorch
+   * streaks. The class's helmet, pack, weapon and accent stay, so the silhouette and colour still say the class.
+   */
+  cinder?: boolean;
 }
 
 export const MARINE_KITS: Readonly<Record<SoldierClass, MarineKit>> = {
@@ -513,7 +521,7 @@ function body(p: BodyPose, kit: MarineKit): Model {
   const PL = kit.plate;
   const AC = kit.accent;
   const k = kit.bulk;
-  const isRef = kit === MARINE_KITS.rifleman;
+  const isRef = kit.helmet === 'standard' && kit.pack === 'standard';
   // The marksman's accent is the duster: shoulder plates and knee pads stay plate-coloured.
   const trim = kit.duster ? PL : AC;
 
@@ -577,6 +585,7 @@ function body(p: BodyPose, kit: MarineKit): Model {
   );
   decal(up([7.2, 0, 37.4]), [1, 0, 0.2], G_CHEST, 0.3);
   backpack(out, dec, up, kit, p);
+  if (kit.cinder) cinderRig(out, dec, up, kit, p);
 
   // Helmet.
   const h = add(up([0.6, 0, 48.2]), p.head);
@@ -757,7 +766,96 @@ function backpack(out: Prim[], dec: Decal[], up: (v: V3) => V3, kit: MarineKit, 
   decal(up([-11.9, 0, 38]), [-1, 0, 0], G_PACK);
 }
 
+// --- M4e: Cinder drop armour ---------------------------------------------------------------------------------
+/** Ablative heat-shield material: charred black-brown with rust-red where the burn bit deepest (existing tones). */
+export const SCORCH: Ramp = [
+  CHARCOAL[0] as number,
+  CHARCOAL[1] as number,
+  RUST[1] as number,
+  RUST[2] as number,
+  RUST[3] as number,
+];
+/** Scorch streaks on the chest and thighs: burnt edges with an ember fleck. */
+const G_SCORCH: Grid = {
+  rows: ['s.s', 'ses', '.s.'],
+  key: { s: CHARCOAL[0] as number, e: EMBER[2] as number },
+};
+/** The Cinder flash on the heat shield: a downward ember chevron (the OAST mark). */
+const G_CINDER: Grid = {
+  rows: ['e...e', '.e.e.', '..e..'],
+  key: { e: EMBER[3] as number },
+};
+
+/** A plate ramp sooted a tone down (its brightest tone lost), so a Cinder's plates read scorched in its own hue. */
+export function sootRamp(r: Ramp): Ramp {
+  return [r[0] as number, ...r.slice(0, r.length - 1)];
+}
+
+/** The Cinder version of a class kit. */
+export function cinderKit(cls: SoldierClass): MarineKit {
+  const k = MARINE_KITS[cls];
+  return { ...k, plate: sootRamp(k.plate), cinder: true };
+}
+
+function cinderRig(
+  out: Prim[],
+  dec: Decal[],
+  up: (v: V3) => V3,
+  kit: MarineKit,
+  p: BodyPose,
+): void {
+  const k = kit.bulk;
+  const back = kit.pack === 'ammo' ? -14.6 : kit.pack === 'slim' ? -10.6 : -12.4;
+  // The ablative shell over the pack: a curved shield plate, fins swept up past the shoulders.
+  out.push(
+    prim('box', up([back, 0, 37.6]), [1.4, 7.8 * k, 7.6], SCORCH, 'cshield', {
+      round: 1.2,
+      rim: true,
+      rot: rotY(-0.12),
+    }),
+  );
+  for (const side of [-1, 1] as const) {
+    const s = side < 0 ? 'R' : 'L';
+    out.push(
+      slab(
+        up([back + 0.4, side * 6 * k, 41]),
+        up([back - 3.6, side * 7 * k, 49]),
+        1.6,
+        0.6,
+        SCORCH,
+        `cfin${s}`,
+        {
+          rim: true,
+        },
+      ),
+      cap(
+        up([back + 0.4, side * 3.6, 30.4]),
+        up([back - 0.4, side * 3.8, 27]),
+        1.4,
+        GUN,
+        `cnozzle${s}`,
+      ),
+      prim('ell', up([back - 0.4, side * 3.8, 26.2]), [1, 1, 0.6], EMBER, `cburn${s}`, {
+        glow: p.flash ? 4 : 2,
+      }),
+    );
+  }
+  dec.push({ at: up([back - 1.5, 0, 40]), n: [-1, 0, 0], grid: G_CINDER, minFacing: 0.25 });
+  // Scorch on the chest plate and the thighs (only the faces turned to the viewer show them).
+  dec.push({ at: up([6.6, 3.4 * k, 34]), n: [1, 0.3, 0], grid: G_SCORCH, minFacing: 0.3 });
+  dec.push({ at: up([4.4, -5, 18]), n: [1, -0.2, 0], grid: G_SCORCH, minFacing: 0.35 });
+}
+
 function helmet(out: Prim[], dec: Decal[], h: V3, kit: MarineKit, p: BodyPose): void {
+  if (kit.cinder)
+    // The charred brow plate: a heat guard over the visor line, whatever the helmet.
+    out.push(
+      prim('box', add(h, [3.6, 0, 4.4]), [2.6, 5.2, 0.9], SCORCH, 'cbrow', {
+        round: 0.6,
+        rim: true,
+        rot: rotY(0.35),
+      }),
+    );
   const PL = kit.plate;
   const AC = kit.accent;
   const VI = kit.visor;
@@ -1031,8 +1129,14 @@ function xformModel(m: Model, r: M3, t: V3): Model {
 }
 
 /** World-space primitives and decals for one frame of a class (the rifleman by default). */
-export function marineModel(cls: SoldierClass, f: Facing, pose: MarinePose, frame = 0): Model {
-  const kit = MARINE_KITS[cls];
+export function marineModel(
+  cls: SoldierClass,
+  f: Facing,
+  pose: MarinePose,
+  frame = 0,
+  cinder = false,
+): Model {
+  const kit = cinder ? cinderKit(cls) : MARINE_KITS[cls];
   const yaw = facingFrame(f);
   let m = body(poseOf(pose, frame, kit), kit);
   if (pose !== 'downed') return xformModel(m, yaw, [0, 0, 0]);
@@ -1076,6 +1180,13 @@ export function marineModel(cls: SoldierClass, f: Facing, pose: MarinePose, fram
       'flap-1',
       'flap1',
       'drum',
+      'cfinL',
+      'cfinR',
+      'cnozzleL',
+      'cnozzleR',
+      'cburnL',
+      'cburnR',
+      'cbrow',
     ].map(part),
   );
   // Fewer seams: body parts merge by material, so the lying figure reads as a few big masses.
@@ -1128,8 +1239,9 @@ export function marineFrame(
   f: Facing,
   pose: MarinePose,
   frame = 0,
+  cinder = false,
 ): PixelBuffer {
-  const m = marineModel(cls, f, pose, frame);
+  const m = marineModel(cls, f, pose, frame, cinder);
   return renderPrims(m.prims, {
     w: UNIT_CELL,
     h: UNIT_CELL,

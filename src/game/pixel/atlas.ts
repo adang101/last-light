@@ -311,15 +311,47 @@ export function pixelKindFor(defId: string, team: 'player' | 'enemy'): PixelUnit
 }
 const PIXEL_UNIT_KINDS_SET: ReadonlySet<string> = new Set(Object.keys(PIXEL_UNITS));
 
-/** The pixel kind a unit wears right now (state looks as in unitArt.ts artKindOfUnit). */
+/**
+ * M4e: the look of a squad gun the Hangar sent (they are all engine `turret` units, told apart as
+ * src/shared/battle/ground.ts makes them): the Mule and the Bulldog by name, the turret kit's guns by their `k` ids.
+ * Null for any other unit (the Engineer's Field Turrets keep the tripod).
+ */
+export function supportKindOf(u: {
+  defId: string;
+  id?: string;
+  nameKey?: string;
+}): PixelUnitKind | null {
+  if (u.defId !== 'turret') return null;
+  if (u.nameKey === 'battle.unit.mule') return 'mule';
+  if (u.nameKey === 'battle.unit.bulldog') return 'bulldog';
+  if (u.id !== undefined && /^k\d+$/.test(u.id)) return 'kit_turret';
+  return null;
+}
+
+/** M4e: the Cinder look of a soldier class, or the class itself when it has none. */
+export function cinderKindOf(k: PixelUnitKind): PixelUnitKind {
+  const c = `cinder_${k}`;
+  return (PIXEL_UNIT_KINDS_SET as ReadonlySet<string>).has(c) ? (c as PixelUnitKind) : k;
+}
+
+/**
+ * The pixel kind a unit wears right now (state looks as in unitArt.ts artKindOfUnit; M4e: a support unit's own look,
+ * and a soldier who came down in a Cinder drop, `cinder`, in drop armour).
+ */
 export function pixelKindOfUnit(u: {
   defId: string;
   team: 'player' | 'enemy';
+  id?: string;
+  nameKey?: string;
+  cinder?: boolean;
   cloaked?: boolean;
   enraged?: boolean;
   legsDown?: boolean;
 }): PixelUnitKind {
+  const support = supportKindOf(u);
+  if (support) return support;
   const k = pixelKindFor(u.defId, u.team);
+  if (u.cinder && u.team === 'player') return cinderKindOf(k);
   if (k === 'stalker' && u.cloaked) return 'stalker_cloak';
   if (k === 'colossus' && u.enraged) return 'colossus_enraged';
   if (k === 'walker' && u.legsDown) return 'walker_crippled';

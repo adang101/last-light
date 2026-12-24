@@ -29,6 +29,7 @@ import {
 } from './constructs';
 import { dimGlow, lowest, pivotModel, topple, xformModel, type Model } from './model';
 import { gleaner, hush, thresher, turret, winnower } from './pale';
+import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone } from './support';
 import { GHOST, OUTLINE, SHADOW } from './palette';
 import { I3, mm, renderPrims, rotX, rotY } from './rig';
 import {
@@ -88,6 +89,17 @@ export const PIXEL_UNIT_KINDS = [
   'gleaner',
   'winnower',
   'thresher',
+  // M4e: the Cinders (each class in its drop armour) and the Hangar's support units.
+  'cinder_rifleman',
+  'cinder_marksman',
+  'cinder_heavy',
+  'cinder_engineer',
+  'cinder_medic',
+  'cinder_scout',
+  'recon_drone',
+  'kit_turret',
+  'mule',
+  'bulldog',
 ] as const;
 export type PixelUnitKind = (typeof PIXEL_UNIT_KINDS)[number];
 
@@ -109,6 +121,8 @@ export interface PixelUnitSpec {
   downedLift: number;
   /** A Marine class (soldier.ts), or the builder of a construct, alien or turret. */
   marine?: SoldierClass;
+  /** M4e: the Marine in Cinder drop armour (soldier.ts `cinderKit`). */
+  cinder?: boolean;
   build?: Build;
   /** Drawn translucent (the cloaked Stalker): its outline uses the ghost ramp too. */
   ghost?: boolean;
@@ -121,8 +135,8 @@ export interface PixelUnitSpec {
   wreck?: Build;
 }
 
-const marine = (cls: SoldierClass): PixelUnitSpec => ({
-  kind: cls,
+const marine = (cls: SoldierClass, cinder = false): PixelUnitSpec => ({
+  kind: cinder ? (`cinder_${cls}` as PixelUnitKind) : cls,
   faction: 'squad',
   cell: { w: UNIT_CELL, h: UNIT_CELL },
   anchor: { ...UNIT_ANCHOR },
@@ -132,6 +146,7 @@ const marine = (cls: SoldierClass): PixelUnitSpec => ({
   hitPivot: 21,
   downedLift: 8,
   marine: cls,
+  ...(cinder ? { cinder: true, height: [46, 56] as const } : {}),
 });
 
 function unit(
@@ -313,6 +328,52 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     hitPivot: 20,
     downedLift: 8,
   }),
+  cinder_rifleman: marine('rifleman', true),
+  cinder_marksman: marine('marksman', true),
+  cinder_heavy: marine('heavy', true),
+  cinder_engineer: marine('engineer', true),
+  cinder_medic: marine('medic', true),
+  cinder_scout: marine('scout', true),
+  recon_drone: unit('recon_drone', 'squad', reconDrone, {
+    ...SMALL,
+    scale: 1.1,
+    height: [26, 36],
+    shadow: { rx: 8, ry: 4 },
+    hitPivot: 22,
+    fall: 'settle',
+    downedLift: 2,
+  }),
+  kit_turret: unit('kit_turret', 'squad', kitTurret, {
+    ...SMALL,
+    scale: 1.25,
+    height: [16, 26],
+    shadow: { rx: 13, ry: 6 },
+    hitPivot: 6,
+    fall: 'settle',
+    downedLift: 0,
+  }),
+  mule: unit('mule', 'squad', mule, {
+    cell: { w: 80, h: 72 },
+    anchor: { x: 40, y: 58 },
+    scale: 1.1,
+    height: [26, 38],
+    shadow: { rx: 16, ry: 8 },
+    hitPivot: 14,
+    fall: 'settle',
+    wreck: muleWreck,
+    downedLift: 0,
+  }),
+  bulldog: unit('bulldog', 'squad', bulldog, {
+    cell: { w: 96, h: 80 },
+    anchor: { x: 48, y: 62 },
+    scale: 1.05,
+    height: [22, 34],
+    shadow: { rx: 24, ry: 12 },
+    hitPivot: 8,
+    fall: 'settle',
+    wreck: bulldogWreck,
+    downedLift: 0,
+  }),
 };
 
 /** World-space model of a non-Marine frame (the generic hit and destroyed poses included). */
@@ -336,7 +397,7 @@ export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
 
 /** One frame of a unit, `spec.cell` sized with the feet on `spec.anchor`. */
 export function unitFrame(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame = 0): PixelBuffer {
-  if (spec.marine) return marineFrame(spec.marine, f, pose, frame);
+  if (spec.marine) return marineFrame(spec.marine, f, pose, frame, spec.cinder === true);
   const m = unitModel(spec, f, pose, frame);
   const b = renderPrims(m.prims, {
     w: spec.cell.w,
