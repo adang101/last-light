@@ -45,6 +45,10 @@ const STRIP_BOSS_W = 72;
  * by SHAPE (wide Heavy, cloaked long-rifle Marksman, packed and banded Medic; floating orb Mote, hunched
  * Skitter, tall shield-bearing Warden) and by a class letter, so nothing relies on colour alone.
  */
+/** The known-but-unseen shape: a flat teal that reads over unexplored black and over ground. */
+const SILHOUETTE_TINT = 0x3e8f96;
+const SILHOUETTE_ALPHA = 0.85;
+
 export class UnitSprite extends Phaser.GameObjects.Container {
   readonly unitId: string;
   readonly team: BattleUnit['team'];
@@ -110,6 +114,9 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private overlayDy = 0;
   private overlayK = 1;
   bleedTurns: number | null;
+  /** Shown as a shape only: known, not seen. */
+  silhouette = false;
+  private shift = { x: 0, y: 0 };
 
   constructor(scene: Phaser.Scene, unit: BattleUnit) {
     super(scene, 0, 0);
@@ -175,8 +182,28 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   override setVisible(value: boolean): this {
     super.setVisible(value);
-    this.overlay?.setVisible(value);
+    this.overlay?.setVisible(value && !this.silhouette);
     return this;
+  }
+
+  /**
+   * Known but not seen (M4g: the Plough): a flat shape with no strip, over a ring on the ground it stands on. It
+   * cannot be tapped.
+   */
+  setSilhouette(on: boolean): void {
+    if (on === this.silhouette) return;
+    this.silhouette = on;
+    this.overlay.setVisible(this.visible && !on);
+    this.shadow.setVisible(!on);
+    this.figure.setAlpha(on ? SILHOUETTE_ALPHA : this.cloaked ? 0.55 : this.veil);
+    this.updateFrame();
+    this.redraw();
+  }
+
+  /** Screen-clear offset for the strip, in container-local px (a control is where it would be). */
+  setOverlayShift(x: number, y: number): void {
+    this.shift = { x, y };
+    this.overlay.setPosition(this.x + x, this.y + y);
   }
 
   override destroy(fromScene?: boolean): void {
@@ -224,7 +251,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     // A wreck of the Plough lies flat: whoever stands on its tile is drawn over it.
     this.setDepth(depthOf(this.gx, this.gy, rot, dims) + (this.wrecked ? -0.3 : 0.02));
     this.overlay
-      .setPosition(this.x, this.y)
+      .setPosition(this.x + this.shift.x, this.y + this.shift.y)
       .setDepth(OVERLAY_DEPTH + this.depth)
       .setAlpha(this.alpha);
     this.lastRot = rot;
@@ -248,7 +275,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   setVeil(alpha: number): void {
     if (alpha === this.veil) return;
     this.veil = alpha;
-    this.figure.setAlpha(this.cloaked ? 0.55 : alpha);
+    if (!this.silhouette) this.figure.setAlpha(this.cloaked ? 0.55 : alpha);
   }
 
   /** Current pose: downed units lie down, units that are shooting or on overwatch hold their weapon up. */
@@ -331,7 +358,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       this.frame = f;
       this.figure.setFrame(f);
     }
-    if (isHitFlash(this.hitAt === null ? null : now - this.hitAt))
+    if (this.silhouette) this.figure.setTint(SILHOUETTE_TINT).setTintMode(Phaser.TintModes.FILL);
+    else if (isHitFlash(this.hitAt === null ? null : now - this.hitAt))
       this.figure.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else if (this.cloaked)
       this.figure.setTint(PALETTE.vaelTeal).setTintMode(Phaser.TintModes.MULTIPLY);
@@ -447,10 +475,12 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   redraw(): void {
     const downed = this.status === 'downed';
-    this.figure.setAngle(0).setAlpha(this.cloaked ? 0.55 : this.veil);
+    this.figure
+      .setAngle(0)
+      .setAlpha(this.silhouette ? SILHOUETTE_ALPHA : this.cloaked ? 0.55 : this.veil);
     this.figure.x = 0;
     this.updateFrame();
-    this.glow.setVisible(this.team === 'enemy' && this.status === 'active');
+    this.glow.setVisible(this.team === 'enemy' && this.status === 'active' && !this.silhouette);
     this.bubble.setVisible(
       this.maxShield > 0 &&
         this.shield > 0 &&
@@ -516,6 +546,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private drawStatus(): void {
     const g = this.statusGfx;
     g.clear();
+    if (this.silhouette) {
+      g.lineStyle(2, SILHOUETTE_TINT, 0.9).strokeEllipse(0, 0, 56, 28);
+      g.strokeEllipse(0, 0, 24, 12);
+    }
     if (this.status !== 'downed') return;
     g.lineStyle(2, UNIT_COLORS.hpLow, 1).strokeEllipse(0, 0, 44, 20);
     g.lineBetween(-6, -4, 6, 4).lineBetween(-6, 4, 6, -4);

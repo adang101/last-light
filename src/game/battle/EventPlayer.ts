@@ -26,12 +26,20 @@ import {
   mortarMark,
   strideOf,
 } from './ploughRig';
+import { arcPoint, ploughBearing } from './landmark';
+import { knownLandmarks } from '../../shared/battle/plough';
+
+/** How long the mortar's traced arc stays up, and how long the camera takes to follow the shell. */
+const TRACE_HOLD_MS = 2000;
+const TRACE_FLIGHT_MS = 700;
 
 export interface EventPlayerHooks {
   speed(): SpeedMode;
   reduceMotion(): boolean;
   log(line: string): void;
   banner(text: string): void;
+  /** A line over the board for a moment; absent in tests. */
+  notice?(text: string): void;
   alive(): boolean;
   /** The ability effects of the board (decals, domes, one-off effects); absent in tests. */
   fx?(): AbilityFx | null;
@@ -56,6 +64,12 @@ export class EventPlayer {
     let d = speed === 'x2' ? ms / 2 : ms;
     if (this.hooks.reduceMotion()) d = Math.min(d, 120) * 0.5;
     return d;
+  }
+
+  /** A pause for the eye: kept under reduced motion (nothing moves in it), dropped at Skip. */
+  private hold(ms: number): Promise<void> {
+    if (this.hooks.speed() === 'skip') return Promise.resolve();
+    return new Promise((resolve) => this.scene.time.delayedCall(ms, resolve));
   }
 
   private wait(ms: number): Promise<void> {
@@ -106,7 +120,10 @@ export class EventPlayer {
           const who = cue.kind === 'splash' ? cue.unitId : 'unitId' in cue ? cue.unitId : null;
           // effects of units in the fog are not shown (they would give the unit away)
           const at = who ? getUnit(after, who) : undefined;
-          if (at && at.team === 'enemy' && !this.isSeen(at.id, before, after, seen)) continue;
+          // (the Plough is a known place: what its mortar does is shown)
+          const known = knownLandmarks(before).some((l) => l.unitId === who);
+          if (at && at.team === 'enemy' && !known && !this.isSeen(at.id, before, after, seen))
+            continue;
           await fx.play(cue, after, lastTarget);
         }
       }
@@ -143,11 +160,14 @@ export class EventPlayer {
         q.s.gy = q.from.y + 0.5 + (q.to.y - q.from.y) * k;
       }
     };
-    for (const q of parts) q.s.setVisible(seen(q.to) || (shown && seen(q.from)));
-    if (shown) {
+    // The core is known wherever it stands: it walks as a shape when out of sight, and the camera stays put.
+    const core = lead.s.defId === PLOUGH_CORE ? lead : null;
+    for (const q of parts) q.s.setVisible(q === core || seen(q.to) || (shown && seen(q.from)));
+    core?.s.setSilhouette(!shown);
+    if (shown || core) {
       lead.s.faceToward(lead.to.x + 0.5, lead.to.y + 0.5);
       const at = this.renderer.toWorld(lead.to.x + 0.5, lead.to.y + 0.5, 0);
-      await this.panIntoView({ x: at.x, y: at.y - 60 }, 260);
+      if (shown) await this.panIntoView({ x: at.x, y: at.y - 60 }, 260);
       const tiles = Math.max(Math.abs(lead.to.x - lead.from.x), Math.abs(lead.to.y - lead.from.y));
       await this.tween(
         {
@@ -163,8 +183,9 @@ export class EventPlayer {
     place(1);
     for (const q of parts) {
       q.s.gz = standHeight(after.grid.tiles[q.to.y]?.[q.to.x] ?? 'open');
-      q.s.setVisible(seen(q.to));
-      if (shown && q.s !== lead.s)
+      q.s.setSilhouette(q === core && !seen(q.to));
+      q.s.setVisible(q === core || seen(q.to));
+      if (shown && q.s !== lead.s && q.s.visible)
         void this.renderer.burst(this.renderer.toWorld(q.s.gx, q.s.gy, 0), 0xbb8a5e, 26, 320);
     }
     if (shown) await this.wait(160);
@@ -183,6 +204,49 @@ export class EventPlayer {
       void this.renderer.tracer(mouth, { x: mouth.x + 14, y: mouth.y - 190 }, 0x7ff0e2, 240);
     await this.wait(320);
     core.aiming = false;
+  }
+
+  /**
+   * A mortar fired from out of sight is traced home: its arc drawn from the machine to where it falls, the camera
+   * following the shell down, and the bearing said in words.
+   */
+  private async traceMortar(
+    core: UnitSprite,
+    mark: string | null,
+    before: BattleState,
+  ): Promise<void> {
+    const r = this.renderer;
+    const to = mark ? this.sprite(mark) : undefined;
+    if (!to) return;
+    const bearing = ploughBearing(before);
+    const from = { x: core.x, y: core.y - HULL_BOX.top };
+    const end = { x: to.x, y: to.y - 12 };
+    if (bearing) {
+      const line = t('battle.plough.fire_from', {
+        count: bearing.dist,
+        dir: t(`battle.dir.${bearing.dir}`),
+      });
+      this.hooks.log(line);
+      this.hooks.notice?.(line);
+    }
+    await this.panIntoView(from, 280, true);
+    await this.hold(350);
+    const lift = 90;
+    r.trace(from, end, lift, TRACE_HOLD_MS);
+    await this.tween(
+      {
+        targets: { k: 0 },
+        k: 1,
+        ease: 'Sine.easeInOut',
+        onUpdate: (tw: Phaser.Tweens.Tween) => {
+          if (!this.hooks.reduceMotion()) r.panTo(arcPoint(from, end, tw.getValue() ?? 0, 0));
+        },
+      },
+      TRACE_FLIGHT_MS,
+      () => undefined,
+    );
+    await this.panIntoView(end, 0, true);
+    await this.hold(550);
   }
 
   /** A part of the Plough breaks and stays on the board; the core brings what still stands down with it. */
@@ -262,7 +326,10 @@ export class EventPlayer {
     seen: (p: Pos) => boolean,
   ): string {
     const u = getUnit(after, id) ?? getUnit(before, id);
-    if (u && !this.isSeen(id, before, after, seen)) return t('battle.unit.unknown_contact');
+    // the Plough is known by name wherever it is (M4g)
+    const known = knownLandmarks(before).some((l) => l.unitId === id);
+    if (u && !known && !this.isSeen(id, before, after, seen))
+      return t('battle.unit.unknown_contact');
     return unitLabel(u, t);
   }
 
@@ -609,10 +676,15 @@ export class EventPlayer {
       }
       case 'splash': {
         const s = this.sprite(e.unitId);
-        if (s)
+        if (s && !s.silhouette)
           void r.floatText(s.gx, s.gy, s.gz, t('battle.float.splash'), '#ffb06a', { size: 16 });
-        if (s?.defId === PLOUGH_CORE && this.isSeen(e.unitId, before, after, seen))
+        if (s?.defId === PLOUGH_CORE) {
+          const core = getUnit(after, e.unitId);
+          // where it stood when it fired (it walks on afterwards)
+          const inSight = !!core && seen(getUnit(before, e.unitId)?.pos ?? core.pos);
           await this.layMortar(s, this.mark);
+          if (!inSight) await this.traceMortar(s, this.mark, before);
+        }
         return;
       }
       case 'shield_recharged': {

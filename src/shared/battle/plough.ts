@@ -29,6 +29,22 @@ export const isShielded = (
   u: Pick<BattleUnit, 'defId'>,
 ): boolean => u.defId === PLOUGH_CORE && legsDown(state) < PLOUGH_LEGS_TO_OPEN;
 
+/**
+ * What the squad knows of a thing it has not seen (M4g). The Plough is hangar-sized and awake, so where its core
+ * stands is always known: to the screens and to anyone playing from the player's side. Known is not seen: nothing
+ * here lets it be targeted, and it says nothing about the legs or about cover.
+ */
+export interface Landmark {
+  unitId: string;
+  defId: string;
+  pos: Pos;
+}
+
+export const knownLandmarks = (state: Pick<BattleState, 'units'>): Landmark[] =>
+  state.units
+    .filter((u) => u.defId === PLOUGH_CORE && u.status !== 'dead')
+    .map((u) => ({ unitId: u.id, defId: u.defId, pos: { ...u.pos } }));
+
 const isCover = (t: TileType | null): boolean =>
   t === 'half' || t === 'full' || t === 'destructible';
 

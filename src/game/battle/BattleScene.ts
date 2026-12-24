@@ -42,6 +42,7 @@ import {
   setupCamera,
   viewSize,
 } from '../ui/display';
+import { FONT_MONO } from '../ui/theme';
 import { NightFx } from '../story/NightFx';
 import { Ambience } from './Ambience';
 import { TargetReadout } from './TargetReadout';
@@ -90,8 +91,10 @@ import {
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
-import { openingFrame, type FramePoint } from './openingFrame';
-import { HULL_BOX, PLOUGH_CORE, isPlough, ploughStatus } from './ploughRig';
+import { FirstSighting, openingFrame, type FramePoint } from './openingFrame';
+import { HULL_BOX, PLOUGH_CORE, isPlough } from './ploughRig';
+import { LandmarkIntro, edgeMarker, ploughBearing } from './landmark';
+import { knownLandmarks } from '../../shared/battle/plough';
 import { getAbility } from '../../data/abilities';
 import { soldierArt } from '../soldiers/artSource';
 import { battleFxArt } from './fxArtSource';
@@ -190,6 +193,10 @@ export class BattleScene extends Phaser.Scene {
   private initial: BattleState | null = null;
   private debriefPanel!: AfterActionPanel;
   private reported = false;
+  /** M4g: the opening look at a landmark, its marker at the screen's edge, and the one framing of a first sighting. */
+  private intro: LandmarkIntro | null = null;
+  private edge: { g: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text } | null = null;
+  private sighting = new FirstSighting();
 
   private dragStart: { x: number; y: number } | null = null;
   private dragging = false;
@@ -209,6 +216,9 @@ export class BattleScene extends Phaser.Scene {
     this.marks = null;
     this.initial = null;
     this.reported = false;
+    this.intro = null;
+    this.edge = null;
+    this.sighting = new FirstSighting();
     this.hexAfter = null;
     this.reportToKeep = null;
     this.saving = Promise.resolve();
@@ -294,6 +304,7 @@ export class BattleScene extends Phaser.Scene {
       reduceMotion: () => getReduceMotion(),
       log: (line) => this.pushLog(line),
       banner: (text) => this.hud.banner(text, getReduceMotion()),
+      notice: (text) => this.hud.toast(text, 3200),
       alive: () => this.alive,
       fx: () => this.fx,
     });
@@ -350,57 +361,146 @@ export class BattleScene extends Phaser.Scene {
     if (big || viewSize(this).w < 600) this.iso.setZoom(2);
     this.mapShown = true;
     this.selectFirst();
-    this.frameBoss();
     this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
     this.refresh();
+    this.frameFirstSighting();
+    this.startIntro();
     if (import.meta.env.DEV) this.installDebugHook();
   }
 
   /**
-   * The Plough (M4g): at the opening and at each of the player's turns, a view with both the squad and it (as far as
-   * the squad sees or the intel marks it), clear of the top-left controls. Too far apart: the camera stays put.
+   * The Plough (M4g), the first time the squad really sees it: one view with both, at the zoom the player chose (or
+   * the closest that fits), never turning the board. Too far apart: the camera stays put. Never again after that.
    */
-  private frameBoss(): void {
+  private frameFirstSighting(): void {
     const parts = this.state.units.filter((u) => isPlough(u) && u.status !== 'dead');
     const squad = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
-    if (parts.length === 0 || squad.length === 0) return;
-    const seen = (p: { x: number; y: number }): boolean => this.visible[p.y]?.[p.x] ?? false;
-    const point = (p: { x: number; y: number }, half: number, up: number): FramePoint => ({
+    const seen = (p: Pos): boolean => this.visible[p.y]?.[p.x] ?? false;
+    const point = (p: Pos, half: number, up: number): FramePoint => ({
       gx: p.x + 0.5,
       gy: p.y + 0.5,
       half,
       up,
       down: 16,
     });
-    let boss: FramePoint[] = [];
-    if (parts.some((u) => seen(u.pos))) {
-      boss = parts.map((u) =>
-        u.defId === PLOUGH_CORE
-          ? point(u.pos, HULL_BOX.half + 16, HULL_BOX.top + 30)
-          : point(u.pos, 28, 90),
+    const sighted = squad.length > 0 && parts.some((u) => seen(u.pos));
+    const frame = this.sighting.take(sighted, (levels) => {
+      const boss = parts
+        .filter((u) => u.defId === PLOUGH_CORE || seen(u.pos))
+        .map((u) =>
+          u.defId === PLOUGH_CORE
+            ? point(u.pos, HULL_BOX.half + 16, HULL_BOX.top + 30)
+            : point(u.pos, 28, 90),
+        );
+      return openingFrame(
+        [...squad.map((u) => point(u.pos, 24, 90)), ...boss],
+        this.hud.boardArea,
+        this.hudCorner(),
+        { w: this.state.grid.width, h: this.state.grid.height },
+        (level) => zoomScale(level, DPR),
+        this.rotation,
+        levels,
       );
-    } else if (this.marks) {
-      boss = liveMarks(this.marks, this.state, seen)
-        .filter((m) => m.mark.unitIds.some((id) => parts.some((u) => u.id === id)))
-        .map((m) => point(m.pos, HULL_BOX.half + 16, HULL_BOX.top + 30));
-    }
-    if (boss.length === 0) return;
-    this.refresh(); // the minimap is placed
-    const frame = openingFrame(
-      [...squad.map((u) => point(u.pos, 24, 90)), ...boss],
-      this.hud.boardArea,
-      this.hudCorner(),
-      { w: this.state.grid.width, h: this.state.grid.height },
-      (level) => zoomScale(level, DPR),
-      this.rotation,
-    );
+    });
     if (!frame) return;
-    if (frame.rotation !== this.rotation) {
-      this.rotation = frame.rotation;
-      this.iso.setRotation(this.rotation, this.state, this.visible);
-    }
     this.iso.setZoom(frame.level, frame.view);
     this.refresh();
+  }
+
+  /** A battle that has not begun yet, against a landmark: over to it and back, so the squad knows what is coming. */
+  private startIntro(): void {
+    const mark = knownLandmarks(this.state)[0];
+    if (!mark || this.state.actionLog.length > 0 || this.iso.wholeBoard) return;
+    const at = this.iso.toWorld(mark.pos.x + 0.5, mark.pos.y + 0.5, 0);
+    this.intro = new LandmarkIntro({
+      home: this.iso.getView(),
+      target: { x: at.x, y: at.y - HULL_BOX.bottom },
+      reduceMotion: getReduceMotion(),
+      panTo: (p) => {
+        this.iso.panTo(p);
+        this.updateMinimap();
+      },
+      animate: (ms, step, done) => {
+        const tween = this.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: ms,
+          ease: 'Sine.easeInOut',
+          onUpdate: (tw) => step(tw.getValue() ?? 0),
+          onComplete: done,
+        });
+        return () => tween.stop();
+      },
+      wait: (ms, done) => {
+        const timer = this.time.delayedCall(ms, done);
+        return () => timer.remove();
+      },
+    });
+    this.intro.start();
+  }
+
+  /** The marker at the screen's edge while a landmark is out of view: which way, and how far. */
+  private drawEdgeMarker(): void {
+    const bearing = ploughBearing(this.state);
+    let mark: ReturnType<typeof edgeMarker> = null;
+    if (bearing && !this.hud.resultShown && !this.debriefPanel.shown) {
+      const z = standHeight(this.state.grid.tiles[bearing.pos.y]?.[bearing.pos.x] ?? 'open');
+      const at = this.iso.toCanvas(bearing.pos.x + 0.5, bearing.pos.y + 0.5, z);
+      mark = edgeMarker(
+        this.hud.boardArea,
+        // the hull, not the ground under it
+        { x: at.x, y: at.y - 90 * this.iso.scale },
+        34,
+        [...this.hudCorner(), ...this.hud.avoidRects()],
+      );
+    }
+    if (!mark || !bearing) {
+      this.edge?.g.setVisible(false);
+      this.edge?.text.setVisible(false);
+      return;
+    }
+    this.edge ??= {
+      g: this.add.graphics().setDepth(890),
+      text: this.add
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '11px', color: '#bdf4ee' })
+        .setOrigin(0.5)
+        .setResolution(Math.max(2, DPR * 1.5))
+        .setStroke('#05101a', 4)
+        .setDepth(891),
+    };
+    const { g, text } = this.edge;
+    const { x, y, angle } = mark;
+    const tip = (a: number, r: number): [number, number] => [
+      x + Math.cos(a) * r,
+      y + Math.sin(a) * r,
+    ];
+    g.clear().setVisible(true);
+    g.fillStyle(0x07181b, 0.92).fillCircle(x, y, 13);
+    g.lineStyle(2, 0x7ff0e2, 1).strokeCircle(x, y, 13);
+    g.fillStyle(0x7ff0e2, 1).fillTriangle(
+      ...tip(angle, 21),
+      ...tip(angle + 2.5, 9),
+      ...tip(angle - 2.5, 9),
+    );
+    text.setText(t('battle.plough.edge', { count: bearing.dist })).setVisible(true);
+    const area = this.hud.boardArea;
+    const half = text.width / 2 + 2;
+    text.setPosition(
+      Phaser.Math.Clamp(x, area.x + half, area.x + area.w - half),
+      y + (y > area.y + area.h - 46 ? -24 : 24),
+    );
+  }
+
+  /** The HUD's line naming the landmark: how far, which way, and what is left of its legs. */
+  private landmarkLine(): string | null {
+    const b = ploughBearing(this.state);
+    if (!b) return null;
+    return t(b.shielded ? 'battle.plough.line_shielded' : 'battle.plough.line_exposed', {
+      count: b.dist,
+      dir: t(`battle.dir.${b.dir}`),
+      down: b.down,
+      need: b.need,
+    });
   }
 
   /** The camera buttons and the minimap, over the board's top-left corner. */
@@ -449,6 +549,10 @@ export class BattleScene extends Phaser.Scene {
       });
     }
     this.input.addPointer(1); // second touch pointer for pinch-to-zoom
+    // A tap ends the opening look and is spent on that (this runs after the board's own pointerdown).
+    this.input.on('pointerdown', () => {
+      if (this.intro?.skip()) this.dragStart = null;
+    });
     this.zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.twoFingersDown()) {
         this.startPinch();
@@ -460,6 +564,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      this.intro?.skip();
       if (this.hud.resultShown || this.debriefPanel.shown) return;
       if (dy < 0 && this.iso.zoomLevel < 3) this.setZoom((this.iso.zoomLevel + 1) as ZoomLevel);
       else if (dy > 0 && this.iso.zoomLevel > 1)
@@ -469,6 +574,7 @@ export class BattleScene extends Phaser.Scene {
 
   private onKey(e: KeyboardEvent): void {
     if (e.repeat && e.code !== 'Tab') return;
+    if (this.intro?.skip() && e.code === 'Escape') return;
     if (this.debriefPanel.shown) {
       if (e.code === 'Escape' || e.code === 'Enter') this.leaveToColony();
       return;
@@ -577,6 +683,7 @@ export class BattleScene extends Phaser.Scene {
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);
     this.updateMinimap(false);
+    this.drawEdgeMarker();
     if (!this.iso.wholeBoard && this.keys) {
       const k = this.keys;
       const dx = (k.A?.isDown ? 1 : 0) - (k.D?.isDown ? 1 : 0);
@@ -1037,11 +1144,11 @@ export class BattleScene extends Phaser.Scene {
       this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
       this.fx?.newTurn();
       this.selectFirst();
-      this.frameBoss();
     } else {
       this.afterAction();
     }
     this.refresh();
+    this.frameFirstSighting();
   }
 
   /** Keep the selection useful: if the soldier is spent, hop to the next one with AP. */
@@ -1288,6 +1395,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private setZoom(level: ZoomLevel): void {
+    this.sighting.choose(level);
     this.iso.setZoom(level);
     if (!this.iso.wholeBoard) this.focusSelected();
     this.refresh();
@@ -1617,6 +1725,7 @@ export class BattleScene extends Phaser.Scene {
       zoom: this.iso.zoomLevel,
       logOpen: this.logOpen,
       objective: this.objectiveLine(),
+      landmark: this.landmarkLine(),
       bar: sel && !this.busy ? abilityBarModel(state, sel.id, this.activeAbility) : [],
     };
     this.iso.setPois(this.poiMarkers());
@@ -1639,13 +1748,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
   private objectiveLine(): string | null {
-    const boss = ploughStatus(this.state);
-    if (boss) {
-      return t(boss.exposed ? 'battle.plough.exposed' : 'battle.plough.shielded', {
-        down: boss.down,
-        need: boss.need,
-      });
-    }
+    if (knownLandmarks(this.state).length > 0) return t('battle.plough.objective');
     const line = this.missionLine();
     const bonus = this.mission?.context.spec.bonusTurns;
     if (bonus === undefined) return line;
@@ -1747,7 +1850,7 @@ export class BattleScene extends Phaser.Scene {
 
   private updateMinimap(force = true): void {
     const iso = this.iso;
-    iso.setCovered(this.hudCorner());
+    iso.setCovered([...this.hudCorner(), ...this.hud.avoidRects()]);
     const v = iso.getView();
     const sig = `${v.x | 0},${v.y | 0},${iso.scale.toFixed(3)},${iso.zoomLevel}`;
     if (!force && sig === this.camSig) return;

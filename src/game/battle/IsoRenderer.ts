@@ -16,6 +16,9 @@ import {
   type ReachableTile,
   type TileType,
 } from '../../shared/battle';
+import { knownLandmarks } from '../../shared/battle/plough';
+import { arcPoint } from './landmark';
+import { STRIP_HIDE_SHARE, clearShift, coveredShare, type Box } from './stripCover';
 import { isConcealed } from '../../shared/battle/visibility';
 import { drawFogRange, renderSkyVignette } from '../art/envArt';
 import { chunkCentre, type GroundChunkSet } from '../art/chunks';
@@ -545,7 +548,7 @@ export class IsoRenderer {
     this.roofClock = timeMs;
     const at: (Pos | null)[] = this.roofFocus.filter((p) => !p || this.isExp(p.x, p.y));
     for (const s of this.sprites.values())
-      if (s.visible) at.push({ x: Math.floor(s.gx), y: Math.floor(s.gy) });
+      if (s.visible && !s.silhouette) at.push({ x: Math.floor(s.gx), y: Math.floor(s.gy) });
     const cut = roofsCutAway(this.buildings, at);
     cut.forEach((c, b) => {
       const cur = this.roofAlpha[b] ?? 1;
@@ -693,6 +696,7 @@ export class IsoRenderer {
     this.addMissingSprites(state);
     const buffs = turnBuffs(state);
     const exposed = coreExposed(state);
+    const known = new Set(knownLandmarks(state).map((l) => l.unitId));
     for (const u of state.units) {
       const s = this.sprites.get(u.id);
       if (!s) continue;
@@ -703,8 +707,10 @@ export class IsoRenderer {
       // a cloaked boss is hidden beyond the cloak's sight range, and shimmers faintly teal inside it
       const hidden = isConcealed(state, u);
       const seen = (visible[u.pos.y]?.[u.pos.x] ?? false) && !hidden;
-      // the Plough's fallen parts lie where they fell
-      s.setVisible((isOnBoard(u) || s.wrecked) && (u.team === 'player' || seen));
+      // the Plough's fallen parts lie where they fell; its core is known even out of sight, and shows as a shape
+      const landmark = !seen && known.has(u.id);
+      s.setSilhouette(landmark);
+      s.setVisible((isOnBoard(u) || s.wrecked) && (u.team === 'player' || seen || landmark));
       s.setAlpha(1);
       s.setCloaked(u.cloaked === true && !hidden);
     }
@@ -713,7 +719,10 @@ export class IsoRenderer {
 
   private covered: readonly { x: number; y: number; w: number; h: number }[] = [];
 
-  /** Screen rectangles of controls over the board: no health strip is drawn into them. */
+  /**
+   * Screen rectangles of controls over the board: a strip mostly under one is put away, and the strips of the
+   * units in hand (selected, hovered, targeted) are moved clear of them.
+   */
   setCovered(rects: readonly { x: number; y: number; w: number; h: number }[]): void {
     this.covered = rects;
   }
@@ -733,7 +742,8 @@ export class IsoRenderer {
    */
   private declutter(): void {
     const live: UnitSprite[] = [];
-    for (const s of this.sprites.values()) if (s.visible && s.status === 'active') live.push(s);
+    for (const s of this.sprites.values())
+      if (s.visible && !s.silhouette && s.status === 'active') live.push(s);
     live.sort(
       (a, b) =>
         Number(this.emphasis.has(b.unitId)) - Number(this.emphasis.has(a.unitId)) ||
@@ -760,19 +770,26 @@ export class IsoRenderer {
       const box = s.overlayRect(label, base * choice[0], choice[1]);
       placed.push(box);
       s.setOverlayLayout(label, base * choice[0], choice[1]);
-      s.setOverlayCovered(this.underControls(box));
+      const screen = this.toScreenBox(box);
+      if (label) {
+        const by = clearShift(screen, this.covered, this.area);
+        s.setOverlayShift(by.x / this.scale, by.y / this.scale);
+        s.setOverlayCovered(false);
+      } else {
+        s.setOverlayShift(0, 0);
+        s.setOverlayCovered(coveredShare(screen, this.covered) >= STRIP_HIDE_SHARE);
+      }
     }
   }
 
-  private underControls(q: { l: number; r: number; t: number; b: number }): boolean {
+  private toScreenBox(q: Box): Box {
     const k = this.scale;
-    return this.covered.some(
-      (c) =>
-        this.world.x + q.l * k < c.x + c.w &&
-        this.world.x + q.r * k > c.x &&
-        this.world.y + q.t * k < c.y + c.h &&
-        this.world.y + q.b * k > c.y,
-    );
+    return {
+      l: this.world.x + q.l * k,
+      r: this.world.x + q.r * k,
+      t: this.world.y + q.t * k,
+      b: this.world.y + q.b * k,
+    };
   }
 
   /**
@@ -998,7 +1015,7 @@ export class IsoRenderer {
     let best: UnitSprite | null = null;
     let bestD = Infinity;
     for (const s of this.sprites.values()) {
-      if (!s.visible || s.status === 'dead' || s.status === 'evacuated') continue;
+      if (!s.visible || s.silhouette || s.status === 'dead' || s.status === 'evacuated') continue;
       const dx = wx - s.x;
       const dy = wy - s.y;
       const box = s.hitBox;
@@ -1415,6 +1432,29 @@ export class IsoRenderer {
         },
       });
     });
+  }
+
+  /**
+   * The path of a shot from something out of sight (M4g): a dashed arc from where it was fired to where it falls, with
+   * rings at both ends, left up for `ms` whatever the battle speed.
+   */
+  trace(from: Vec2, to: Vec2, lift: number, ms: number): void {
+    const g = this.scene.add.graphics().setDepth(DEPTH_FX - 1);
+    const steps = 28;
+    for (const [width, color, alpha] of [
+      [6, 0x05101a, 0.8],
+      [3, 0x7ff0e2, 1],
+    ] as const) {
+      g.lineStyle(width, color, alpha);
+      for (let i = 0; i < steps; i += 2) {
+        const a = arcPoint(from, to, i / steps, lift);
+        const b = arcPoint(from, to, (i + 1.3) / steps, lift);
+        g.lineBetween(a.x, a.y, b.x, b.y);
+      }
+      g.strokeCircle(from.x, from.y, 10).strokeEllipse(to.x, to.y + 12, 44, 22);
+    }
+    this.world.add(g);
+    this.scene.time.delayedCall(ms, () => g.destroy());
   }
 
   /** A short bright glowing line between two world points, with a muzzle flash and a hit flash. */

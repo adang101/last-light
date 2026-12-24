@@ -2,14 +2,7 @@
  * How the board holds the Plough together (M4g). The rules move and hurt four separate units, a core and three legs
  * (src/shared/battle/plough.ts); this module says what makes them one machine on screen. Pure, no Phaser.
  */
-import {
-  PLOUGH_CORE,
-  PLOUGH_LEG,
-  isPlough,
-  isShielded,
-  legsDown,
-} from '../../shared/battle/plough';
-import { PLOUGH_LEGS_TO_OPEN } from '../../shared/battle/constants';
+import { PLOUGH_CORE, PLOUGH_LEG, isPlough, isShielded } from '../../shared/battle/plough';
 import { getUnit, type BattleEvent, type BattleState, type Pos } from '../../shared/battle';
 
 export { PLOUGH_CORE, PLOUGH_LEG, isPlough };
@@ -17,15 +10,6 @@ export { PLOUGH_CORE, PLOUGH_LEG, isPlough };
 /** Two legs are down and the core stands open to fire. */
 export const coreExposed = (state: BattleState): boolean =>
   state.units.some((u) => u.defId === PLOUGH_CORE && !isShielded(state, u));
-
-/** The HUD's line on the machine: legs down of those needed to open the core. Null with no Plough standing. */
-export function ploughStatus(
-  state: BattleState,
-): { down: number; need: number; exposed: boolean } | null {
-  if (!state.units.some((u) => u.defId === PLOUGH_CORE && u.status !== 'dead')) return null;
-  const down = Math.min(legsDown(state), PLOUGH_LEGS_TO_OPEN);
-  return { down, need: PLOUGH_LEGS_TO_OPEN, exposed: coreExposed(state) };
-}
 
 /** Milliseconds the machine takes over one tile. */
 export const PLOUGH_STEP_MS = 420;

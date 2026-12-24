@@ -68,6 +68,8 @@ export interface HudModel {
   logOpen: boolean;
   /** Mission objective line (already translated); null = the default eliminate line. */
   objective?: string | null;
+  /** A landmark's line under the top bar (M4g: where the Plough is); null or absent = none. */
+  landmark?: string | null;
   /** The selected soldier's special abilities (up to six); empty or absent hides the bar. */
   bar?: BarSlot[];
 }
@@ -114,6 +116,7 @@ export class BattleHud {
   private readonly topBg: HoloRect;
   private readonly turnText: Phaser.GameObjects.Text;
   private readonly objectiveText: Phaser.GameObjects.Text;
+  private readonly landmarkText: Phaser.GameObjects.Text;
   private readonly backBtn: HudButton;
   private readonly logBtn: HudButton;
   private readonly speedBtn: HudButton;
@@ -184,6 +187,9 @@ export class BattleHud {
     this.topBg = new HoloRect(scene, 'bar', true);
     this.turnText = text(15, COLORS.text, true);
     this.objectiveText = text(12, COLORS.textDim);
+    this.landmarkText = text(12, '#bdf4ee');
+    this.landmarkText.setBackgroundColor('#07181b').setPadding(8, 5, 8, 5).setVisible(false);
+    this.landmarkText.setOrigin(1, 0).setAlign('right');
     this.backBtn = new HudButton(scene, {
       labelKey: 'battle.hud.back',
       width: 64,
@@ -341,6 +347,7 @@ export class BattleHud {
       this.cancelBtn,
       this.detailBg,
       this.detailText,
+      this.landmarkText,
       this.logBg,
       this.logTitle,
       this.logText,
@@ -481,6 +488,12 @@ export class BattleHud {
     // On wide screens an open log takes its own column so it never covers the board.
     const boardW = this.wide && this.logOpen ? this.logBg.x - 6 : mapW;
     this.mapArea = { x: 0, y: topH, w: boardW, h: bottomTop - topH - 4 };
+    // The landmark's line: under the top bar, right of the camera buttons.
+    const right = boardW - pad;
+    const left = this.mapBtn.x + this.mapBtn.width + pad;
+    this.landmarkText
+      .setPosition(right, topH + 8)
+      .setWordWrapWidth(Math.max(120, right - left - 16));
     this.applyLogVisibility();
     if (this.model) this.update(this.model);
     return this.mapArea;
@@ -522,9 +535,17 @@ export class BattleHud {
         h: this.detailBg.height,
       });
     if (this.wide && this.barOn && this.bar.rect().w > 0) r.push(this.bar.rect());
+    const line = this.landmarkRect();
+    if (line) r.push(line);
     if (this.logOpen)
       r.push({ x: this.logBg.x, y: this.logBg.y, w: this.logBg.width, h: this.logBg.height });
     return r;
+  }
+
+  /** Where the landmark's line stands, or null when it is not shown. */
+  landmarkRect(): Rect | null {
+    const o = this.landmarkText;
+    return o.visible ? { x: o.x - o.width, y: o.y, w: o.width, h: o.height } : null;
   }
 
   private detailAnchor = { x: 8, bottom: 300, w: 300 };
@@ -578,6 +599,8 @@ export class BattleHud {
       this.textW,
     );
     this.objectiveText.setY(this.turnText.y + this.turnText.height + 1);
+    const landmark = m.landmark ?? '';
+    this.landmarkText.setText(landmark).setVisible(!!landmark && (this.wide || !m.logOpen));
     this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
     this.zoomBtn.setLabel(`battle.hud.zoom_${m.zoom}`);
     this.mapBtn
@@ -850,6 +873,8 @@ export class BattleHud {
     for (const [k, b] of this.abilityBtns) out[k] = rect(b);
     const br = this.bar.rect();
     if (this.barOn && br.w > 0) out.bar = br;
+    const line = this.landmarkRect();
+    if (line) out.landmark = line;
     return out;
   }
 

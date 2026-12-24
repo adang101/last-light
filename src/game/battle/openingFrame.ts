@@ -1,6 +1,5 @@
 /**
- * The opening view of a boss battle (M4g, pure): a turn of the camera and a zoom that show the squad and the whole
- * boss at once, clear of the controls and the minimap in the top-left corner.
+ * The first sighting of a boss (M4g, pure): a zoom and a pan that show the squad and the whole boss at once, clear of the controls and the minimap in the top-left corner.
  */
 import { gridToScreen, type GridDims, type Rotation } from './iso';
 
@@ -22,7 +21,6 @@ export interface FrameRect {
 }
 
 export interface Frame {
-  rotation: Rotation;
   level: 1 | 2 | 3;
   /** The board point to put in the middle of the area. */
   view: { x: number; y: number };
@@ -35,8 +33,8 @@ const overlaps = (a: FrameRect, b: FrameRect): boolean =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /**
- * The closest zoom (then the smallest turn) at which every figure is inside `area` and under none of `avoid`, or null
- * when no view does that (the camera then stays on the squad).
+ * The closest of `levels` at which every figure is inside `area` and under none of `avoid`, or null when none does
+ * that (the camera then stays on the squad). The board is never turned for it: `rotation` is the player's.
  */
 export function openingFrame(
   points: readonly FramePoint[],
@@ -44,13 +42,13 @@ export function openingFrame(
   avoid: readonly FrameRect[],
   dims: GridDims,
   scaleOf: (level: 1 | 2 | 3) => number,
-  from: Rotation = 0,
+  rotation: Rotation = 0,
+  levels: readonly (1 | 2 | 3)[] = [2, 1],
 ): Frame | null {
   if (points.length === 0) return null;
-  const turns = [0, 1, 2, 3].map((k) => ((from + k) % 4) as Rotation);
-  const boxes = (rot: Rotation): FrameRect[] =>
+  const boxes = (): FrameRect[] =>
     points.map((p) => {
-      const at = gridToScreen(p.gx, p.gy, 0, rot, dims);
+      const at = gridToScreen(p.gx, p.gy, 0, rotation, dims);
       return { x: at.x - p.half, y: at.y - p.up, w: p.half * 2, h: p.up + p.down };
     });
   const span = (bs: readonly FrameRect[]) => {
@@ -63,10 +61,10 @@ export function openingFrame(
       h: Math.max(...bs.map((b) => b.y + b.h)) - y,
     };
   };
-  for (const level of [2, 1] as const) {
+  for (const level of levels) {
     const s = scaleOf(level);
-    for (const rotation of turns) {
-      const bs = boxes(rotation);
+    {
+      const bs = boxes();
       const all = span(bs);
       const centre = { x: all.x + all.w / 2, y: all.y + all.h / 2 };
       const slackX = (area.w - MARGIN * 2 - all.w * s) / 2;
@@ -87,11 +85,31 @@ export function openingFrame(
             h: b.h * s,
           }));
           if (onScreen.every((b) => avoid.every((a) => !overlaps(a, b)))) {
-            return { rotation, level, view: { x: centre.x - dx / s, y: centre.y - dy / s } };
+            return { level, view: { x: centre.x - dx / s, y: centre.y - dy / s } };
           }
         }
       }
     }
   }
   return null;
+}
+
+/**
+ * The one framing a boss gets: the first time the squad really sees it, at the zoom the player chose if they chose
+ * one. A sighting is spent whether or not a view could hold both.
+ */
+export class FirstSighting {
+  private spent = false;
+  private chosen: 1 | 2 | 3 | null = null;
+
+  /** The player picked a zoom: it is theirs from now on. */
+  choose(level: 1 | 2 | 3): void {
+    this.chosen = level;
+  }
+
+  take(seen: boolean, build: (levels: readonly (1 | 2 | 3)[]) => Frame | null): Frame | null {
+    if (this.spent || !seen) return null;
+    this.spent = true;
+    return build(this.chosen ? [this.chosen] : [2, 1]);
+  }
 }

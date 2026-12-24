@@ -1,15 +1,17 @@
 /**
- * The M4g scripted battle player for the Plough: what a player who read the briefing does, and nothing a player
- * cannot do. Its wounded come first (the tactical bot's own healing). Then each soldier goes for the core if the legs
- * no longer cover it, else for a leg, firing from a tile with the best odds that stands clear of the others, so one
- * mortar never catches two. With no shot it closes on the machine, which is in plain sight across the basin.
+ * The M4g scripted battle player for the Plough: what a player who read the briefing does, from what that player can
+ * know. It shoots only at parts the squad sees. Where the machine stands comes from the shared landmark knowledge
+ * (`knownLandmarks`: the core only, the same the screens mark), never from the units themselves; how many legs are
+ * down comes from the HUD's count. Its wounded come first. With no shot it closes on a leg it sees, else on the core.
  */
 import {
   applyAction,
   computeShot,
   getReachableTiles,
+  getVisibleEnemies,
   isShielded,
   isPlough,
+  knownLandmarks,
 } from '../../src/shared/battle';
 import type { Action, BattleState, BattleUnit, Pos } from '../../src/shared/battle';
 import { nextTacticalAction } from '../battle/tacticalBot';
@@ -18,10 +20,13 @@ const gap = (a: Pos, b: Pos): number => Math.max(Math.abs(a.x - b.x), Math.abs(a
 
 export function nextPloughAction(state: BattleState): Action | null {
   const soldiers = state.units.filter((u) => u.team === 'player' && u.status === 'active');
-  const parts = state.units.filter((u) => isPlough(u) && u.status === 'active');
-  const open = parts.filter((u) => !isShielded(state, u));
-  if (open.length === 0) return nextTacticalAction(state);
-  const goal = open.find((u) => u.defId === 'plough_core') ?? open[0]!;
+  const mark = knownLandmarks(state)[0];
+  if (!mark) return nextTacticalAction(state);
+  const open = getVisibleEnemies(state).filter(
+    (u) => isPlough(u) && u.status === 'active' && !isShielded(state, u),
+  );
+  const goal = open.find((u) => u.defId === 'plough_core') ?? open[0];
+  const heading = goal?.pos ?? mark.pos;
   const legal = (a: Action): boolean => applyAction(state, a).ok;
   for (const s of soldiers) {
     if (s.ap <= 0) continue;
@@ -43,7 +48,7 @@ export function nextPloughAction(state: BattleState): Action | null {
     }
     const spread = (p: Pos) => soldiers.filter((o) => o.id !== s.id && gap(o.pos, p) <= 2).length;
     const shot = (from: Pos, t: BattleUnit) => computeShot(state, s, t, from);
-    const targets = [goal, ...open.filter((u) => u !== goal)];
+    const targets = goal ? [goal, ...open.filter((u) => u !== goal)] : [];
     const here: Pos & { apCost?: number } = { x: s.pos.x, y: s.pos.y };
     const tiles = [here, ...(s.ap >= 2 ? getReachableTiles(state, s.id, 1) : [])];
     let best: { at: Pos; target: BattleUnit; score: number } | null = null;
@@ -65,9 +70,9 @@ export function nextPloughAction(state: BattleState): Action | null {
     }
     // No shot from anywhere in reach: close on it.
     const walk = getReachableTiles(state, s.id, 1)
-      .map((t) => ({ t, score: gap(t, goal.pos) + 3 * spread(t) }))
+      .map((t) => ({ t, score: gap(t, heading) + 3 * spread(t) }))
       .sort((a, b) => a.score - b.score || a.t.y - b.t.y || a.t.x - b.t.x)[0];
-    if (walk && walk.score < gap(s.pos, goal.pos) + 3 * spread(s.pos)) {
+    if (walk && walk.score < gap(s.pos, heading) + 3 * spread(s.pos)) {
       const move = { type: 'move', unitId: s.id, to: { x: walk.t.x, y: walk.t.y } } as const;
       if (legal(move)) return move;
     }

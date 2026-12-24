@@ -7,7 +7,10 @@ import { simulate } from '../../src/shared/colony/sim';
 import { markSeen } from '../../src/shared/aegis/online';
 import { strikeLines } from '../../src/game/aegis/strikeText';
 import { jobText } from '../../src/game/colony/colonyText';
-import { openingFrame } from '../../src/game/battle/openingFrame';
+import { buildMissionBattle } from '../../src/game/battle/missionBattle';
+import { ploughBearing } from '../../src/game/battle/landmark';
+import { getVisibleEnemies, knownLandmarks } from '../../src/shared/battle';
+import { missionBattleSpec } from '../../src/shared/missions';
 import { rosterSoldiers } from '../../src/game/squads/rosterModel';
 import { rowText } from '../../src/game/squads/rosterText';
 import {
@@ -237,15 +240,34 @@ describe("Act II's ending on screen", () => {
   });
 });
 
-describe("the Plough's opening view", () => {
-  const dims = { w: 56, h: 56 };
-  const area = { x: 0, y: 56, w: 390, h: 420 };
-  const corner = [{ x: 8, y: 64, w: 160, h: 204 }];
-  const squad = { gx: 36.5, gy: 52.5, half: 24, up: 90, down: 16 };
-  it('holds both clear of the controls, or leaves the camera alone', () => {
-    const near = { gx: 36.5, gy: 42.5, half: 66, up: 182, down: 16 };
-    expect(openingFrame([squad, near], area, corner, dims, (l) => l / 2)).not.toBeNull();
-    const far = { gx: 31.5, gy: 24.5, half: 66, up: 182, down: 16 };
-    expect(openingFrame([squad, far], area, corner, dims, (l) => l / 2)).toBeNull();
-  });
+describe('finding the Plough', () => {
+  it('knows where it stands from the first turn of the finale, before anyone can see it', () => {
+    let s = at('plough');
+    const squad = s.colonists.filter((c) => c.soldier?.active).slice(0, 5);
+    for (const c of squad) {
+      Object.assign(c.soldier!, { woundedUntil: 0, fatigueUntil: 0, stationedAt: null });
+      delete c.injuredUntil;
+      c.roomId = null;
+    }
+    const launch = applyAction(
+      s,
+      {
+        type: 'launchMission',
+        kind: 'assault',
+        hex: s.campaign.sites.plough!,
+        soldierIds: squad.map((c) => c.id),
+        mode: 'manual',
+      },
+      s.minute,
+    );
+    if (!launch.ok) throw new Error(launch.error);
+    s = simulate(launch.state, launch.state.missions[0]!.arriveAt).state;
+    const battle = buildMissionBattle(missionBattleSpec(s, s.missions[0]!.id)!, {});
+    expect(getVisibleEnemies(battle)).toEqual([]);
+    const core = battle.units.find((u) => u.defId === 'plough_core')!;
+    expect(knownLandmarks(battle)).toMatchObject([{ unitId: core.id, pos: core.pos }]);
+    const bearing = ploughBearing(battle)!;
+    expect(bearing.pos).toEqual(core.pos);
+    expect(bearing.dist).toBeGreaterThan(8);
+  }, 60_000);
 });
