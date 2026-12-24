@@ -1,6 +1,6 @@
 /**
  * The calls' minute (M4k; after the campaign's step): ended effects fall away, calls nobody answered close, and the
- * next call opens when its time comes. And what ending a call brings: the terms on a win, the consequence otherwise.
+ * next call opens when its time comes: a gap after the last draw opened, and only while a place is free. And what ending a call brings: the terms on a win, the consequence otherwise.
  * Every transition depends only on the state and the minute, so one long jump equals any split.
  */
 import {
@@ -22,7 +22,15 @@ import { isOnline } from '../aegis/online';
 import { nextColonistNo } from '../campaign/people';
 import { autoAssignColonists } from '../colony/autoassign';
 import { generateColonists } from '../colony/colonists';
-import type { Attack, Call, CallResult, ColonyEvent, ColonyState, RegionId } from '../colony/types';
+import type {
+  Attack,
+  Call,
+  CallResult,
+  CallsState,
+  ColonyEvent,
+  ColonyState,
+  RegionId,
+} from '../colony/types';
 import { hexKey, parseHexKey } from '../eden/hex';
 import { heldKeys } from '../eden/rules';
 import { seedFromString } from '../rng';
@@ -53,7 +61,9 @@ function draw(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
   const paired = callRng(s.seed, n, 'pair').chance(CALL_PAIR_PERCENT);
   const first = openCall(s, now);
   if (!first) return false;
-  const second = paired ? openCall(s, now, { apart: first.hex }) : null;
+  // A pair needs both places: with one call still standing the draw brings one.
+  const second =
+    paired && s.calls!.open.length < CALL_MAX_OPEN ? openCall(s, now, { apart: first.hex }) : null;
   if (second) {
     first.pair = second.id;
     second.pair = first.id;
@@ -82,7 +92,8 @@ export function stepCalls(s: ColonyState, now: number, events: ColonyEvent[]): v
 
   if (calls.lead) {
     const lead = calls.lead;
-    if (now < lead.at || calls.open.length >= CALL_MAX_OPEN) return;
+    // It takes the place of the next ordinary draw, so it keeps that draw's pace too.
+    if (now < Math.max(lead.at, calls.nextAt ?? 0) || calls.open.length >= CALL_MAX_OPEN) return;
     if (callsBlocked(s, now) || untouched(s, now)) return;
     const c = openCall(s, now, { archetype: lead.archetype, chain: lead.chain });
     if (!c) {
@@ -90,20 +101,31 @@ export function stepCalls(s: ColonyState, now: number, events: ColonyEvent[]): v
       return;
     }
     calls.lead = null;
+    calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
     announce(c, true, events);
     return;
   }
-  if (calls.open.length > 0) return;
   if (calls.nextAt === null) {
-    // The next gap starts when the last call closes.
-    const [lo, hi] = calls.count === 0 ? CALL_FIRST_DELAY : CALL_GAP;
-    calls.nextAt = now + callRng(s.seed, calls.count, 'gap').int(lo, hi);
+    // The first call of all, or a colony whose calls were saved before the gap was set at a draw's opening.
+    if (calls.count === 0) calls.nextAt = now + gapFrom(s, calls, CALL_FIRST_DELAY);
+    else calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
     return;
   }
-  if (now < calls.nextAt || callsBlocked(s, now) || untouched(s, now)) return;
-  // Nothing fits today (no free ground): look again in an hour.
-  calls.nextAt = draw(s, now, events) ? null : now + 60;
+  // Two already stand: the draw waits for a place.
+  if (now < calls.nextAt || calls.open.length >= CALL_MAX_OPEN) return;
+  if (callsBlocked(s, now) || untouched(s, now)) return;
+  if (!draw(s, now, events)) {
+    // Nothing fits today (no free ground): look again in an hour.
+    calls.nextAt = now + 60;
+    return;
+  }
+  // The gap runs from this draw's opening, whatever the player does with what it brought.
+  calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
 }
+
+/** The gap after the calls drawn so far: its own stream, keyed by their count. */
+const gapFrom = (s: ColonyState, calls: CallsState, [lo, hi]: readonly [number, number]): number =>
+  callRng(s.seed, calls.count, 'gap').int(lo, hi);
 
 /** An ordinary strike sent by a patrol nobody stopped: it waits for the player like any other, then warns. */
 function relief(s: ColonyState, c: Call, force: number, now: number): void {
@@ -260,7 +282,6 @@ export function closeCall(
     if (result === 'won' && c.lead !== undefined && !calls.lead) {
       const wait = callRng(s.seed, c.n, 'lead-at').int(CALL_LEAD_DELAY[0], CALL_LEAD_DELAY[1]);
       calls.lead = { archetype: c.lead, at: now + wait, chain: c.chain + 1 };
-      calls.nextAt = null;
       lead = true;
     }
   } else consequence(s, c, away ? CALL_AWAY_STRENGTH : 1, now, events);

@@ -8,7 +8,7 @@ const DAY = 24 * HOUR;
 
 /** Calls begin with this Act I chapter (and go on through every later chapter and act). */
 export const CALLS_FROM_CHAPTER = 3;
-/** Minutes after one call closes before the next one opens. */
+/** Minutes from one draw's opening to the next draw. With `CALL_MAX_OPEN` standing, the draw waits for a place. */
 export const CALL_GAP: readonly [number, number] = [18 * HOUR, 30 * HOUR];
 /** Minutes after calls first become possible before the first one, on top of the chapter's quiet. */
 export const CALL_FIRST_DELAY: readonly [number, number] = [0, 6 * HOUR];

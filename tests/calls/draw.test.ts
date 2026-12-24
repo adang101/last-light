@@ -4,6 +4,7 @@ import {
   ARCHETYPES,
   CALL_GAP,
   CALL_HEX_RANGE,
+  CALL_MAX_OPEN,
   CALL_OPEN,
   CALL_PAIR_DISTANCE,
   CALL_UNTOUCHED,
@@ -223,26 +224,44 @@ describe('when and where', () => {
     expect(opened(back.events).length).toBeGreaterThan(0);
   });
 
-  it('starts the next gap when the last call closes, and never stands more than two', () => {
-    let s = due();
-    let lastClosed: number | null = null;
+  it('runs each gap from the last draw opening, and waits for a place when two stand', () => {
     let gaps = 0;
-    for (let i = 0; i < 900 && gaps < 8; i++) {
-      const out = run(s, s.minute + 60);
-      s = out.s;
-      s.aegis.attacks = [];
-      expect(s.calls!.open.length).toBeLessThanOrEqual(2);
-      for (const e of out.events) {
-        if (e.type === 'call_closed' && s.calls!.open.length === 0) lastClosed = e.minute;
-        if (e.type === 'call_opened' && lastClosed !== null && !e.lead) {
-          expect(e.minute - lastClosed).toBeGreaterThanOrEqual(CALL_GAP[0]);
-          expect(e.minute - lastClosed).toBeLessThanOrEqual(CALL_GAP[1] + 2);
-          lastClosed = null;
-          gaps++;
+    let whileOpen = 0;
+    let waited = 0;
+    for (const seed of [1, 2, 3]) {
+      let s = due();
+      s.seed = seed;
+      let last: number | null = null;
+      // When a place next came free after being full.
+      let freed: number | null = null;
+      for (let i = 0; i < 24 * 14; i++) {
+        const out = run(s, s.minute + 60);
+        s = out.s;
+        s.aegis.attacks = [];
+        expect(s.calls!.open.length).toBeLessThanOrEqual(CALL_MAX_OPEN);
+        for (const e of out.events) {
+          if (e.type === 'call_closed') freed = e.minute;
+          if (e.type !== 'call_opened' || e.lead) continue;
+          if (last !== null && e.minute !== last) {
+            const gap: number = e.minute - last;
+            expect(gap).toBeGreaterThanOrEqual(CALL_GAP[0]);
+            gaps++;
+            // Later than the longest gap only because it was waiting for a place.
+            if (gap > CALL_GAP[1]) {
+              expect(freed).not.toBeNull();
+              expect(e.minute - freed!).toBeLessThanOrEqual(1);
+              waited++;
+            }
+            if (s.calls!.open.some((c) => c.openedAt < e.minute)) whileOpen++;
+          }
+          last = e.minute;
         }
       }
     }
-    expect(gaps).toBeGreaterThanOrEqual(8);
+    expect(gaps).toBeGreaterThanOrEqual(20);
+    // The pace holds whether or not the last draw has closed.
+    expect(whileOpen).toBeGreaterThan(0);
+    expect(waited).toBeGreaterThan(0);
   }, 60_000);
 
   it('never brings the same archetype with the same twist twice running', () => {
