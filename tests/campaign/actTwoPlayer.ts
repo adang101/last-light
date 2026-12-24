@@ -135,6 +135,8 @@ class Player {
   built: LandfallRun['built'] = [];
   spell = 0;
   longest = 0;
+  /** Hexes whose sheet has said "Aegis zone": no road goes there, seen source or not. */
+  barred = new Set<string>();
   /** Visits spent waiting for somewhere near enough to settle. */
   waited = 0;
   maxDetection = 0;
@@ -455,18 +457,24 @@ class Player {
     );
   }
 
+  /** The Aegis zones round the works the player has seen. */
+  private seenZones(): Set<string> {
+    return aegisZoneKeys(this.s.eden.hexes.filter((h) => h.revealed));
+  }
+
   /** The cheapest line of hexes toward `to` a road could take, the end left out. */
   line(to: string): string[] {
     const index = edenIndex(this.s.eden);
-    const zone = aegisZoneKeys(this.s.eden.hexes);
+    const zone = this.seenZones();
     const base = this.s.eden.settlements[0]!;
     const from = hexKey(base.q, base.r);
     const centres = new Set(this.s.eden.settlements.map((x) => hexKey(x.q, x.r)));
+    // Fogged ground is unknown: the line runs through it as if it were open, and bends when the fog lifts.
     const open = (h: EdenHex): boolean =>
-      h.feature === undefined &&
-      h.terrain !== 'ash' &&
       !zone.has(hexKey(h.q, h.r)) &&
-      !centres.has(hexKey(h.q, h.r));
+      !this.barred.has(hexKey(h.q, h.r)) &&
+      !centres.has(hexKey(h.q, h.r)) &&
+      (!h.revealed || (h.feature === undefined && h.terrain !== 'ash'));
     const best = new Map([[from, { cost: 0, path: [] as string[] }]]);
     const todo = [from];
     while (todo.length > 0) {
@@ -494,7 +502,10 @@ class Player {
       if (hasRoad(index.get(hex)!)) continue;
       for (const x of this.s.eden.settlements) {
         const a = { type: 'improve', settlementId: x.id, hex, improvement: 'road' } as const;
-        if (!x.job && this.can(a, minute)) return this.act(a, minute);
+        if (x.job) continue;
+        const why = applyAction(this.s, a, minute).error;
+        if (why === undefined) return this.act(a, minute);
+        if (why === 'colony.error.eden_aegis_zone') this.barred.add(hex);
       }
     }
     return false;
@@ -532,7 +543,8 @@ class Player {
         .filter((h) => h.region === 'silverrun_basin')
         .sort(
           (a, b) =>
-            Number(b.terrain !== 'canyon') - Number(a.terrain !== 'canyon') ||
+            Number(b.revealed && b.terrain !== 'canyon') -
+              Number(a.revealed && a.terrain !== 'canyon') ||
             hexDistance(a, origin) - hexDistance(b, origin) ||
             a.q - b.q ||
             a.r - b.r,
@@ -546,7 +558,7 @@ class Player {
           2,
           neighbours(h).filter((n) => {
             const x = edenIndex(s.eden).get(hexKey(n.q, n.r));
-            return x?.terrain === 'flats' && x.feature === undefined;
+            return x?.revealed === true && x.terrain === 'flats' && x.feature === undefined;
           }).length,
         );
       const at = spots
@@ -567,7 +579,7 @@ class Player {
       else {
         this.waited++;
         const near = [...spots]
-          .filter((h) => h.feature === undefined)
+          .filter((h) => !h.revealed || h.feature === undefined)
           .sort((a, b) => hexDistance(a, origin) - hexDistance(b, origin))[0]!;
         this.road(hexKey(near.q, near.r), minute);
       }
@@ -637,7 +649,7 @@ class Player {
     }
     if (!this.s.research.done.includes('ash_restoration') || this.s.resources.alloys < 300) return;
     // The hex sheet says why not (too far from the land): lay a road out toward the nearest ash.
-    const zone = aegisZoneKeys(this.s.eden.hexes);
+    const zone = this.seenZones();
     const near = ash
       .filter((h) => !zone.has(hexKey(h.q, h.r)))
       .map((h) => ({ h, way: this.line(hexKey(h.q, h.r)) }))

@@ -3,7 +3,6 @@
  * the first boarding and the end of the act. The Long Convoy is in `convoy.ts`. Pure functions of the state.
  */
 import {
-  ACT_TWO_CHAPTERS,
   ACT_TWO_FIRST_CHAPTER,
   ACT_TWO_SITES,
   COURIER_KINDLING,
@@ -40,7 +39,6 @@ import { moveTrust } from './trust';
 
 export { ACT_TWO_FIRST_CHAPTER };
 export const ACT_TWO_VIGIL_ID = 'v2';
-export const ACT_TWO_CHAPTER_COUNT = ACT_TWO_CHAPTERS.length;
 
 /** Act I is complete and Act II has not started. */
 export function canStartActTwo(s: ColonyState): boolean {
@@ -276,5 +274,3 @@ export function completeActTwo(s: ColonyState, now: number, events: ColonyEvent[
 /** K-07 has been reached (its box is out): the courier case is found. */
 export const courierFound = (s: Pick<ColonyState, 'kindlings'>): boolean =>
   s.kindlings.wing.some((k) => k.no === COURIER_KINDLING && k.box);
-
-export const actTwoSite = (id: string) => ACT_TWO_SITES.find((x) => x.id === id);
