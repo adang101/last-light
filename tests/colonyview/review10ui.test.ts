@@ -51,11 +51,10 @@ describe('review 10: words for a wrecked room', () => {
 });
 
 describe('review 10: the story screens', () => {
-  it('a colony that has not begun shows the Begin card, and beginning needs no card to be skipped', () => {
+  it('a colony that has not begun has no story card: the prologue screens (src/game/prologue) open it', () => {
     const s = createColony(11, 0);
     expect(s.campaign.mode).toBe('unstarted');
-    expect(nextCard(s, () => false)?.id).toBe('prologue');
-    expect(nextCard(s, (id) => id === 'prologue')).toBeNull();
+    expect(nextCard(s, () => false)).toBeNull();
   });
 
   it('the Hold sheet shows the base strength, not its name', () => {
