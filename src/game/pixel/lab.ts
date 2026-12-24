@@ -173,3 +173,6 @@ if (only === 'ember') void import('./ember/lab').then((m) => m.runEmberLab(out, 
 // P7 the prologue: Steadfast, the plot strip's ships and effects, the engagement icons (prologue/lab.ts):
 // ?only=prologue[&s=3][&sec=strip|steadfast|ships|fx|icons|title|quarter]
 if (only === 'prologue') void import('./prologue/lab').then((m) => m.runPrologueLab(out, q));
+
+// M4d the Signal (signalLab.ts): ?only=signal[&s=2][&sec=dampener_core|comms_array|pylon|pulse|sweep|icons]
+if (only === 'signal') void import('./signalLab').then((m) => m.runSignalLab(out, q));

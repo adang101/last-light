@@ -1757,14 +1757,284 @@ const chapel: RoomStyle = {
   },
 };
 
-/** Placeholders for M4d's two rooms (the art pass paints them): the Sensor Suite's fittings under their own light and walls. */
+// --- the Signal (M4d) ----------------------------------------------------------------------------------------
+/**
+ * The Dampener Core (two cells, fixed): the baffle column in the middle of the bay, where the ship's own noise is
+ * drawn down a stack of damping plates round a dark, quiet heart (deep UTSC blue, never the Reactor's cyan), between
+ * two Engineer stations whose scopes show the noise and its inverse cancelling. Positions the working overlay
+ * (./signal.ts) relies on.
+ */
+export const DAMPENER = {
+  /** The column's centre x and its glass heart (top and bottom y, half width). */
+  cx: 176,
+  heartTop: 52,
+  heartBottom: 100,
+  heartHw: 10,
+  /** The two stations' scopes (top-left, size), one per cell. */
+  scopes: [
+    { x: 64, y: 48, w: 34, h: 20 },
+    { x: 254, y: 48, w: 34, h: 20 },
+  ],
+} as const;
+
+/** A wall scope showing a noise trace (amber) and its inverse (screen blue) on one baseline. */
+function noiseScope(box: Box, x: number, y: number, w: number, h: number, seed: number): void {
+  const { b } = box;
+  screen(box, x, y, w, h, 'blank', SCREEN, seed);
+  const mid = y + (h >> 1);
+  b.hline(x + 1, x + w - 2, mid, tn(SCREEN, 2));
+  for (let i = 1; i < w - 1; i++) {
+    const a = Math.round(Math.sin((i + seed) * 0.55) * (h * 0.3) * (0.6 + 0.4 * hash(i >> 2, seed, 3)));
+    b.set(x + i, mid - a, tn(AMBER, 2));
+    b.set(x + i, mid + a, tn(SCREEN, 3));
+  }
+}
+
+/** Acoustic wedge panels on the back wall: a sawtooth relief of dark foam pyramids. */
+function wedgePanel(box: Box, x0: number, x1: number, y0: number, y1: number): void {
+  const { b } = box;
+  b.rect(x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3, OUTLINE);
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const u = (x - x0) % 8;
+      const v = (y - y0) % 8;
+      // each 8 x 8 tile is a pyramid: lit face up-left, shaded face down-right, alternate tiles turned
+      const flip = (((x - x0) >> 3) + ((y - y0) >> 3)) % 2 === 1;
+      const lit = flip ? u < v : u + v < 7;
+      const edge = flip ? u === v : u + v === 7;
+      b.set(x, y, edge ? tn(SUIT, 3) : lit ? tn(SUIT, 2) : tn(SUIT, 1));
+    }
+}
+
 const dampenerCore: RoomStyle = {
-  ...sensorSuite,
-  spec: { light: 'cold', wall: ARMOR, wallTone: 2, floor: 'grate' },
+  spec: { light: 'cold', wall: ARMOR, wallTone: 2, floor: 'grate', bare: true },
+  dress: (box, tier) => {
+    const { b, bt, bb, bl, br } = box;
+    const D = DAMPENER;
+    const cx = D.cx;
+    // the wedge foam: tier 1 a patch behind each station, tier 2 and up the whole wall either side of the column
+    if (tier >= 2) {
+      wedgePanel(box, bl + 2, cx - 46, bt + 4, bb - 30);
+      wedgePanel(box, cx + 46, br - 2, bt + 4, bb - 30);
+    } else {
+      wedgePanel(box, bl + 10, bl + 57, bt + 34, bb - 30);
+      wedgePanel(box, br - 57, br - 10, bt + 34, bb - 30);
+    }
+    // the heavy conduits that bring the ship's emitters' lines down into the column
+    pipeV(box, cx - 30, bt, bb - 8, tier >= 3 ? PEARL : HULL, 2);
+    pipeV(box, cx + 30, bt, bb - 8, tier >= 3 ? PEARL : HULL, 2);
+    pipeH(box, cx - 30, cx + 30, bt + 6, HULL, 2);
+    // the plinth
+    floorBlock(box, cx - 34, 68, 10, 0.0, 0.3, HULL, 2);
+    floorHazard(box, cx - 44, cx + 44, 0.32, 0.42);
+    // the column: a dark glass heart (deep blue, dimmer the quieter) inside a cage of damping plates
+    const hw = D.heartHw;
+    const y0 = D.heartTop;
+    const y1 = D.heartBottom;
+    b.rect(cx - hw - 1, y0 - 1, hw * 2 + 2, y1 - y0 + 2, OUTLINE);
+    for (let x = cx - hw; x < cx + hw; x++) {
+      const d = Math.abs(x + 0.5 - cx) / hw;
+      b.vline(x, y0, y1, d < 0.35 ? tn(ACCENT, 2) : d < 0.7 ? tn(ACCENT, 1) : tn(ACCENT, 0));
+    }
+    // the plates: wide flat baffles stacked up the column, each lit on its top edge, a gap of shadow between
+    const plateW = tier >= 2 ? 30 : 26;
+    const step = tier >= 2 ? 8 : 10;
+    const shell = tier >= 3 ? PEARL : ARMOR;
+    for (let y = y0 + 4; y <= y1 - 4; y += step) {
+      b.rect(cx - plateW - 1, y - 1, plateW * 2 + 2, 5, OUTLINE);
+      b.rect(cx - plateW, y, plateW * 2, 3, tn(shell, 2));
+      b.hline(cx - plateW, cx + plateW - 1, y, tn(shell, 4));
+      b.hline(cx - plateW + 1, cx + plateW - 2, y + 2, tn(shell, 1));
+      // the heart shows through the slot in each plate
+      b.rect(cx - 3, y + 1, 6, 1, tn(ACCENT, 3));
+    }
+    // the caps: a heavy crown and foot, coil rings in gold (tier 3: the Aegis-alloy field ring)
+    for (const [y, h] of [
+      [y0 - 12, 10],
+      [y1 + 1, 7],
+    ] as const) {
+      b.rect(cx - 21, y - 1, 42, h + 2, OUTLINE);
+      b.rect(cx - 20, y, 40, h, tn(HULL, 3));
+      b.hline(cx - 20, cx + 19, y, tn(HULL, 5));
+      b.hline(cx - 20, cx + 19, y + h - 1, tn(HULL, 1));
+      for (let x = cx - 16; x < cx + 16; x += 4) b.vline(x, y + 2, y + h - 2, tn(HULL, 2));
+    }
+    for (const y of [y0 + 1, y1 - 2]) {
+      b.hline(cx - hw - 3, cx + hw + 2, y, tier >= 3 ? tn(TEAL, 3) : tn(GOLD, 3));
+      b.hline(cx - hw - 3, cx + hw + 2, y + 1, tier >= 3 ? tn(TEAL, 1) : tn(GOLD, 1));
+    }
+    if (tier >= 3) {
+      // the refit's damping halo: a pearl ring clamped round the column with teal seams
+      for (let a = 0; a < 96; a++) {
+        const t = (a / 96) * Math.PI * 2;
+        const x = cx + Math.round(Math.cos(t) * 32);
+        const y = y0 + 22 + Math.round(Math.sin(t) * 6);
+        if (Math.sin(t) < 0 && Math.abs(Math.cos(t)) < 0.8) continue; // behind the column
+        b.set(x, y, tn(PEARL, 4));
+        b.set(x, y + 1, tn(PEARL, 2));
+        if (a % 8 === 0) b.set(x, y, tn(TEAL, 4));
+      }
+    }
+    // the two Engineer stations, one a cell: a desk, the noise scope, a dial bank
+    D.scopes.forEach((s, i) => {
+      const kx = s.x - 4 + (i === 0 ? 0 : 0);
+      consoleDesk(box, kx, s.w + 8, SCREEN, i + 2);
+      noiseScope(box, s.x, s.y, s.w, s.h, i * 5 + tier);
+      // the attenuation dials: amber needles
+      for (let k = 0; k < 3; k++) {
+        const dx = s.x + 4 + k * 11;
+        const dy = s.y + s.h + 8;
+        b.rect(dx - 1, dy - 1, 7, 7, OUTLINE);
+        b.rect(dx, dy, 5, 5, tn(IVORY, 3));
+        b.line(dx + 2, dy + 3, dx + (k === 1 ? 4 : 1), dy + 1, tn(ALERT, 1));
+      }
+      if (tier >= 2) screen(box, s.x + (i === 0 ? -14 : s.w + 4), s.y + 2, 10, 16, 'graph', GREEN, 3 + i);
+    });
+    // a porthole on the stars over the right station, a status strip over the left
+    windowHole(box, cx + 50, bt + 6, 22, 16, 5);
+    lights(box, bl + 6, bt + 8, [tn(GREEN, 3), tn(GREEN, 3), tn(AMBER, 1), tn(ACCENT, 3)]);
+    if (tier >= 2) {
+      // spare plates racked by the left station
+      const r = floorBlock(box, bl + 2, 12, 34, 0.0, 0.1, HULL, 1);
+      for (let y = r.y0 + 3; y < r.y1 - 2; y += 5) b.hline(r.x0 + 1, r.x1 - 1, y, tn(ARMOR, 4));
+    }
+    wallSign(box, 'DMP', cx - 7, bt + 2 - 0);
+  },
+  fore: (f, box, tier) => {
+    fgRail(f, box.L + 6, box.L + 44, box.B);
+    fgCable(f, box.R - 40, box.T, tier >= 2 ? 16 : 10);
+    fgDrum(f, box.R - 30, box.H, box.B, HULL);
+  },
 };
+
+/**
+ * The Comms Array (one cell, no crew): a transmitter cabinet of valves, the operator's desk with a headset, the
+ * waveguide from the ceiling and, through the big viewport, the dish on the hull (tier 3: a pearl phased array).
+ * The overlay (./signal.ts) draws it broadcasting (wide arcs) or on tight-beam (one narrow beam).
+ */
+export const COMMS = {
+  /** The emitter (the dish's feed horn) the overlay's waves and beam start from. */
+  emitter: { x: 112, y: 50 },
+  /** The viewport the dish is seen through. */
+  window: { x: 78, y: 34, w: 54, h: 34 },
+  /** The beam-mode lamps on the cabinet: broadcast (amber) and tight-beam (green). */
+  lamps: { x: 46, y: 64 },
+} as const;
+
 const commsArray: RoomStyle = {
-  ...sensorSuite,
-  spec: { light: 'amber', wall: OLIVE, wallTone: 3 },
+  spec: { light: 'blue', wall: HULL, wallTone: 3 },
+  dress: (box, tier) => {
+    const { b, bt, bb, bl, br } = box;
+    const C = COMMS;
+    const w = C.window;
+    windowHole(box, w.x, w.y, w.w, w.h, 6);
+    // the antenna on the hull outside, seen through the glass: a strut from below, the dish, the feed horn
+    const ex = C.emitter.x;
+    const ey = C.emitter.y;
+    b.rect(ex + 4, ey + 6, 3, w.y + w.h - ey - 6, tn(GUN, 3));
+    b.vline(ex + 4, ey + 6, w.y + w.h - 1, tn(GUN, 4));
+    if (tier >= 3) {
+      // a phased array: a tilted pearl panel of teal cells
+      fillPoly(
+        b,
+        [
+          [ex - 4, ey - 8],
+          [ex + 20, ey - 14],
+          [ex + 22, ey + 10],
+          [ex - 2, ey + 12],
+        ],
+        OUTLINE,
+      );
+      fillPoly(
+        b,
+        [
+          [ex - 3, ey - 7],
+          [ex + 19, ey - 13],
+          [ex + 21, ey + 9],
+          [ex - 1, ey + 11],
+        ],
+        tn(PEARL, 3),
+      );
+      for (let j = 0; j < 4; j++)
+        for (let i = 0; i < 4; i++) b.rect(ex + 1 + i * 5, ey - 7 + j * 5 - i, 3, 3, tn(TEAL, j % 2 ? 2 : 3));
+    } else {
+      // a parabolic dish facing up and right, its rim lit
+      for (let k = -12; k <= 12; k++) {
+        const x = ex + 6 + Math.round(k * 0.5) - Math.round((k * k) / 28);
+        const y = ey + 2 + k;
+        b.hline(x - 2, x + 2, y, tn(IVORY, Math.abs(k) > 9 ? 2 : 3));
+        b.set(x + 3, y, tn(IVORY, 5));
+        b.set(x - 3, y, OUTLINE);
+      }
+      b.line(ex + 9, ey - 9, ex + 1, ey, tn(GUN, 4));
+      b.line(ex + 9, ey + 13, ex + 1, ey, tn(GUN, 4));
+    }
+    b.rect(ex - 1, ey - 1, 3, 3, tn(tier >= 2 ? VISOR : SCREEN, 3)); // the feed horn
+    if (tier >= 2) {
+      // a second, smaller dish lower in the window
+      for (let k = -5; k <= 5; k++) {
+        const x = w.x + 44 + Math.round(k * 0.4) - Math.round((k * k) / 16);
+        b.hline(x - 1, x + 1, w.y + w.h - 9 + k * 0.6, tn(IVORY, 2));
+      }
+    }
+    // the waveguide: a square duct from the ceiling down the wall into the cabinet
+    const gx = bl + 10;
+    b.rect(gx - 1, bt - 1, 8, 36, OUTLINE);
+    b.rect(gx, bt, 6, 34, tn(GOLD, 2));
+    b.vline(gx, bt, bt + 33, tn(GOLD, 4));
+    b.vline(gx + 5, bt, bt + 33, tn(GOLD, 1));
+    for (let y = bt + 4; y < bt + 34; y += 7) b.hline(gx - 1, gx + 6, y, tn(GOLD, 0));
+    // the transmitter cabinet: valves behind a grille, a VU meter, the beam-mode lamps
+    const cab = floorBlock(box, bl + 2, 26, 54, 0.0, 0.14, OLIVE, 2);
+    for (let k = 0; k < (tier >= 2 ? 4 : 3); k++) {
+      const vx = cab.x0 + 3 + k * 5;
+      const vy = cab.y0 + 6;
+      b.rect(vx - 1, vy - 1, 5, 9, OUTLINE);
+      b.rect(vx, vy, 3, 7, tn(GLASS, 3));
+      b.rect(vx + 1, vy + 3, 1, 3, tn(FLASH, 1 + (k % 2)));
+    }
+    b.rect(cab.x0 + 3, cab.y0 + 18, 18, 8, OUTLINE);
+    b.rect(cab.x0 + 4, cab.y0 + 19, 16, 6, tn(LAMP, 2));
+    b.line(cab.x0 + 6, cab.y0 + 24, cab.x0 + 14, cab.y0 + 20, OUTLINE);
+    for (const [i, c] of [AMBER, GREEN].entries()) {
+      b.rect(C.lamps.x + i * 7 - 1, C.lamps.y - 1, 5, 5, OUTLINE);
+      b.rect(C.lamps.x + i * 7, C.lamps.y, 3, 3, tn(c, 0)); // dark: the overlay lights the mode in use
+    }
+    stencil(box, 'TB', C.lamps.x + 7, C.lamps.y + 5, tn(OLIVE, 4));
+    // the operator's station: a desk, the message log, a headset on its hook
+    const desk = consoleDesk(box, br - 40, 38, SCREEN, 5);
+    screen(box, br - 37, bt + 50, 30, 14, 'text', SCREEN, 3);
+    const hx = desk.x0 + 4;
+    const hy = desk.y0 - 7;
+    for (let a = 0; a <= 10; a++) {
+      const t = Math.PI * (a / 10);
+      b.set(hx + 4 - Math.round(Math.cos(t) * 4), hy - Math.round(Math.sin(t) * 4), tn(GUN, 4));
+    }
+    b.rect(hx - 1, hy - 1, 3, 4, tn(GUN, 2));
+    b.rect(hx + 7, hy - 1, 3, 4, tn(GUN, 2));
+    if (tier >= 2) {
+      // a patch bay: a jack field with looping cords
+      const px = bl + 32;
+      const py = bt + 44;
+      plate(box, px, py, 24, 14, HULL, 2);
+      for (let j = 0; j < 2; j++)
+        for (let i = 0; i < 5; i++) b.set(px + 3 + i * 4, py + 4 + j * 5, OUTLINE);
+      cableSag(box, px + 3, px + 19, py + 4, 18, tn(ALERT, 1));
+      cableSag(box, px + 7, px + 15, py + 9, 12, tn(ACCENT, 3));
+    }
+    if (tier >= 3) {
+      // the refit's beam former under the window: a pearl bar with teal tuning pips
+      b.rect(w.x - 1, w.y + w.h + 5, w.w + 2, 5, OUTLINE);
+      b.rect(w.x, w.y + w.h + 6, w.w, 3, tn(PEARL, 3));
+      for (let x = w.x + 3; x < w.x + w.w - 2; x += 6) b.set(x, w.y + w.h + 7, tn(TEAL, 4));
+    }
+    wallSign(box, 'COM', bl + 19, bt + 4);
+    void bb;
+  },
+  fore: (f, box, tier) => {
+    fgCable(f, box.L + 26, box.T, tier >= 2 ? 14 : 9);
+    fgCrate(f, box.R - 40, box.H, box.B, HULL, 30);
+  },
 };
 
 export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
