@@ -5,12 +5,13 @@
 import type { ModifierId } from '../../src/data/missions/modifiers';
 import type { ColonyState, MissionKind } from '../../src/shared/colony/types';
 import { rollKey, rollModifiers } from '../../src/shared/ground/effects';
+import { runKey } from '../../src/shared/ground/state';
 import { rollEvent } from '../../src/shared/ground/midMission';
 
-function search(s: ColonyState, hex: string, fits: () => boolean, what: string): void {
-  const from = s.ground.runs?.[hex] ?? 0;
+function search(s: ColonyState, at: string, fits: () => boolean, what: string): void {
+  const from = s.ground.runs?.[at] ?? 0;
   for (let n = from; n < from + 5000; n++) {
-    s.ground.runs = { ...(s.ground.runs ?? {}), [hex]: n };
+    s.ground.runs = { ...(s.ground.runs ?? {}), [at]: n };
     if (fits()) return;
   }
   throw new Error(what);
@@ -25,7 +26,7 @@ export function nextRolls(
 ): void {
   search(
     s,
-    hex,
+    runKey(kind, hex),
     () => {
       const mods = rollModifiers(s.seed, rollKey(s, kind, hex), kind);
       if (want.has && !mods.includes(want.has)) return false;
@@ -48,7 +49,7 @@ export function nextEvent(
 ): void {
   search(
     s,
-    hex,
+    runKey(kind, hex),
     () => {
       const key = rollKey(s, kind, hex);
       const modifiers = rollModifiers(s.seed, key, kind);

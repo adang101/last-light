@@ -310,7 +310,7 @@ export interface GroundState {
   /** Support units being repaired (a failed mission brings them back damaged): item key and the minute they are ready. */
   repair: { item: string; readyAt: number }[];
   /**
-   * Missions carried through on each hex since the ground war opened (never an extracted one). With the hex and the kind it
+   * Missions carried through since the ground war opened (never an extracted one), by `hex:kind`. With the hex and the kind it
    * seeds what a launch there rolls, so queuing, cancelling or extracting cannot reroll it. Absent: none yet.
    */
   runs?: Record<string, number>;

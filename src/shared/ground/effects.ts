@@ -10,17 +10,18 @@ import { ORBITAL_CHANCE, REINFORCE_CHANCE } from '../../data/ground/balance';
 import type { ColonyState, Mission, MissionKind } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
 import { actOfState } from '../signal/state';
+import { runKey } from './state';
 
 /** The ground war (modifiers, events, support, drops) is Act II's: Act I's missions are as they were. */
 export const groundWarOn = (s: Pick<ColonyState, 'aegis'>): boolean => actOfState(s) >= 2;
 
 /**
  * What seeds everything a launch against this hex rolls in Act II (modifiers, the event, the odds roll, the battle): the
- * hex, the kind and the missions carried through there. It does not move with the mission id or the minute, so queuing and
+ * hex, the kind and the missions of that kind carried through there. It does not move with the mission id or the minute, so queuing and
  * cancelling a job, or launching and extracting, rerolls nothing, and the briefing shows what a launch will roll.
  */
 export const rollKey = (s: Pick<ColonyState, 'ground'>, kind: MissionKind, hex: string): string =>
-  `${hex}:${kind}:${s.ground.runs?.[hex] ?? 0}`;
+  `${hex}:${kind}:${s.ground.runs?.[runKey(kind, hex)] ?? 0}`;
 
 /**
  * What a mission rolls at launch: one modifier, and a second one mission in three, seeded by the colony seed and the

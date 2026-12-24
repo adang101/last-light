@@ -49,6 +49,7 @@ import {
 } from '../kindlings/recover';
 import { kindlingById } from '../kindlings/states';
 import { factorsOf, groundWarOn } from '../ground/effects';
+import { runKey } from '../ground/state';
 import { captivesAt } from './battle';
 import { fieldIds } from './field';
 import { returnSupportUnit } from '../ground/units';
@@ -305,7 +306,8 @@ export function resolveMission(
   applyWorld(s, m, outcome, now, events);
   // What the hex rolls moves on only when a mission is carried through.
   if (!extracted && groundWarOn(s)) {
-    s.ground.runs = { ...(s.ground.runs ?? {}), [m.hex]: (s.ground.runs?.[m.hex] ?? 0) + 1 };
+    const at = runKey(m.kind, m.hex);
+    s.ground.runs = { ...(s.ground.runs ?? {}), [at]: (s.ground.runs?.[at] ?? 0) + 1 };
   }
   m.status = 'returning';
   // A Cinder drop has no dropship waiting: the team walks to the nearest settlement and rides the next shuttle up.

@@ -16,6 +16,8 @@ import { parseSyncRequest } from '../../src/shared/colony/sync';
 import type { Attack, ColonyAction, ColonyState } from '../../src/shared/colony/types';
 import { eventOpen, eventShowAt } from '../../src/shared/ground/midMission';
 import { rollKey } from '../../src/shared/ground/effects';
+import { MODIFIERS_FOR } from '../../src/data/missions/modifiers';
+import { previewModifiers } from '../../src/game/ground/groundModel';
 import { missionBattleSpec } from '../../src/shared/missions/battle';
 import { silentNoticeChance } from '../../src/shared/signal/spikes';
 import { defenseSpecOf } from '../../src/game/battle/missionHandoff';
@@ -140,13 +142,16 @@ describe('nine and ten soldiers', () => {
               marks: { objective: false, podCount: false, podDetail: false },
               squad: squad(n),
               supportId: way === 'turrets' ? 'turret_kit' : null,
+              bonuses: { aim: 0, will: 0, hackTurns: 2 },
               ...(way === 'drop' ? { drop: true } : {}),
               ...(kind === 'defense' ? { defense: { turrets: 1, walls: 1 } } : {}),
             };
             const b = buildMissionBattle(spec, {});
             const stuck = boxedIn(b);
             if (stuck.length > 0) bad.push(`${kind} ${biome} ${n} ${way}: ${stuck.join(',')}`);
-            const at = b.units.filter((u) => u.status !== 'dead').map((u) => `${u.pos.x},${u.pos.y}`);
+            const at = b.units
+              .filter((u) => u.status !== 'dead')
+              .map((u) => `${u.pos.x},${u.pos.y}`);
             expect(new Set(at).size).toBe(at.length);
           }
     expect(bad).toEqual([]);
@@ -362,14 +367,25 @@ describe('what a hex rolls cannot be rerolled', () => {
     let t = act(first.t, { type: 'extractSquad', missionId: mission(first.t).id });
     t = stepTo(t, mission(t).returnAt!).state;
     for (const id of squad) soldier(t, id).fatigueUntil = 0;
-    expect(t.ground.runs?.[hex]).toBeUndefined();
+    expect(t.ground.runs).toBeUndefined();
     expect(rolls(t, hex, squad).roll).toEqual(first.roll);
     // one carried through
     const done = stepTo(first.t, mission(first.t).completeAt! + 500).state;
-    expect(done.ground.runs?.[hex]).toBe(1);
+    expect(done.ground.runs).toEqual({ [`${hex}:gather`]: 1 });
     for (const id of squad) soldier(done, id).fatigueUntil = 0;
     expect(rolls(done, hex, squad).roll[1]).not.toBe(first.roll[1]);
     expect(rollKey(done, 'gather', hex)).not.toBe(rollKey(s, 'gather', hex));
+  }, 60_000);
+
+  it('not by another kind of mission at the same hex either', () => {
+    const { s, ids } = warColony();
+    const squad = ids.slice(0, 4);
+    const hex = target(s, 2, 0, 'canyon', 'stronghold');
+    const before = [rollKey(s, 'assault', hex), previewModifiers(s, 'assault', hex)];
+    let t = act(s, launch('scout', hex, squad, 'auto'));
+    t = stepTo(t, mission(t).completeAt! + 500).state;
+    expect([rollKey(t, 'assault', hex), previewModifiers(t, 'assault', hex)]).toEqual(before);
+    expect(t.ground.runs).toEqual({ [`${hex}:scout`]: 1 });
   }, 60_000);
 
   it('a saved count survives a v10 load, and a bad one is dropped', () => {
@@ -379,8 +395,14 @@ describe('what a hex rolls cannot be rerolled', () => {
       raw.ground.runs = runs;
       return migrateColony(raw).ground.runs;
     };
-    expect(load({ '2,0': 3 })).toEqual({ '2,0': 3 });
-    expect(load({ '2,0': 3, nonsense: 1, '1,0': -2, '0,1': 1.5 })).toEqual({ '2,0': 3 });
+    expect(load({ '2,0:scout': 3 })).toEqual({ '2,0:scout': 3 });
+    const bad = { nonsense: 1, '1,0:gather': -2, '0,1:gather': 1.5, '0,1:dance': 1 };
+    expect(load({ '2,0:scout': 3, ...bad })).toEqual({ '2,0:scout': 3 });
+    // a count saved for the bare hex stands for every kind there; a newer count of one kind wins
+    const old = load({ '2,0:scout': 4, '2,0': 3 })!;
+    expect(old['2,0:scout']).toBe(4);
+    expect(old['2,0:assault']).toBe(3);
+    expect(Object.keys(old)).toHaveLength(Object.keys(MODIFIERS_FOR).length);
     expect(load('lots')).toBeUndefined();
     expect(migrateColony(JSON.stringify(s)).ground.runs).toBeUndefined();
   });
@@ -453,9 +475,10 @@ function commanded() {
   nextEvent(s, 'gather', hex, true);
   nextRolls(s, 'gather', hex, { none: 'storm' });
   // (the two steer the same count: take the first that has both)
-  let n = s.ground.runs![hex]!;
+  const at = `${hex}:gather`;
+  let n = s.ground.runs![at]!;
   for (;;) {
-    s.ground.runs = { [hex]: n++ };
+    s.ground.runs = { [at]: n++ };
     const probe = act(s, launch('gather', hex, ids, 'auto'));
     const m = mission(probe);
     if (m.event && !m.modifiers!.includes('storm')) break;
