@@ -186,7 +186,7 @@ describe('the Long Convoy', () => {
     expect(menu.rows.filter((r) => r.text.includes('Signature +3'))).toHaveLength(2);
     const none = convoySheet(s, s.minute, { kind: 'escort', route: 'river', ids: [] })!;
     expect(none.actions[0]).toMatchObject({ id: 'convoy_start', enabled: false });
-    expect(none.rows.some((r) => r.kind === 'warn')).toBe(true);
+    expect(none.actions[0]?.reasonKey).toBe('ui.act2.convoy.need_more');
     const ids = escortCandidates(s, s.minute)
       .slice(0, 5)
       .map((c) => c.id);

@@ -27,6 +27,16 @@ import { t } from '../../src/i18n';
 import { afterActionModel } from '../../src/game/battle/afterAction';
 import { debriefOf, buildMissionBattle } from '../../src/game/battle/missionBattle';
 import { afterAction } from '../../src/game/squads/afterAction';
+import {
+  actTwoWren,
+  convoySheet,
+  convoyStatus,
+  escortCandidates,
+} from '../../src/game/story/actTwoModel';
+import { eventLineWidth } from '../../src/game/colony/eventLineFit';
+import { ColonyScene } from '../../src/game/colony/ColonyScene';
+import { convoyView } from '../../src/shared/campaign';
+import { markSeen } from '../../src/shared/aegis/online';
 import { briefingModel, openingDraft, storyBriefRows } from '../../src/game/squads/briefingModel';
 import { endingWaitsOn, resultSeenId } from '../../src/game/story/actTwoModel';
 import { StoryUi } from '../../src/game/story/StoryUi';
@@ -190,4 +200,141 @@ describe('the scripted Act II player', () => {
     };
     expect(run()).toEqual(run()); // the first builds Act I, the second has it
   }, 60_000);
+});
+
+/** The column ready, with a squad that could walk with it. */
+const convoyReady = (): ColonyState => at('convoy');
+
+/** The column out on the river road and stood at its first ambush. */
+function ambushed(): ColonyState {
+  const ready = convoyReady();
+  const ids = escortCandidates(ready, ready.minute)
+    .slice(0, 5)
+    .map((c) => c.id);
+  const r = applyAction(
+    ready,
+    { type: 'startConvoy', route: 'river', soldierIds: ids },
+    ready.minute,
+  );
+  if (!r.ok) throw new Error(r.error);
+  let s = r.state;
+  const v = s.campaign.act2!.convoy!;
+  v.progress = v.ambushAt[0]!;
+  s.aegis.attacks = [];
+  for (let i = 0; i < 40 && s.campaign.act2!.convoy!.attackId === null; i++) {
+    s = simulate(markSeen(s, s.minute + 1), s.minute + 1).state;
+  }
+  return s;
+}
+
+describe('the convoy and the panels', () => {
+  it("costs the highway's card price even in a sweep", () => {
+    const s = convoyReady();
+    s.signal!.detection = 10;
+    s.signal!.sweep = { start: s.minute, end: s.minute + 120 } as never;
+    const ids = escortCandidates(s, s.minute)
+      .slice(0, 5)
+      .map((c) => c.id);
+    const r = applyAction(s, { type: 'startConvoy', route: 'highway', soldierIds: ids }, s.minute);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.signal!.detection).toBe(14);
+  }, 60_000);
+
+  it('does not count the wounded as ready, and says which they are', () => {
+    const s = convoyReady();
+    const hurt = escortCandidates(s, s.minute)[0]!;
+    s.colonists.find((c) => c.id === hurt.id)!.soldier!.woundedUntil = s.minute + 600;
+    expect(escortCandidates(s, s.minute).map((c) => c.id)).not.toContain(hurt.id);
+    const sheet = convoySheet(s, s.minute, { kind: 'escort', route: 'river', ids: [] })!;
+    const row = sheet.actions.find((a) => a.id === `escort_${hurt.id}`)!;
+    expect(row).toMatchObject({ enabled: false, labelKey: 'ui.act2.convoy.wounded' });
+
+    const p = at('plough');
+    p.missions = [];
+    const soldiers = p.colonists.filter((c) => c.soldier?.active);
+    soldiers.forEach((c, i) => {
+      Object.assign(c.soldier!, { fatigueUntil: 0, woundedUntil: i < 3 ? 0 : p.minute + 600 });
+      c.soldier!.missionId = null;
+      c.soldier!.stationedAt = null;
+      delete c.soldier!.homeAt;
+    });
+    expect(actTwoWren(p, p.minute).rows.map((r) => r.text)).toContain(
+      t('ui.act2.wait.no_squad', { need: 4 }),
+    );
+  }, 60_000);
+
+  it('says why it cannot set out on the button, under the instruction', () => {
+    const s = convoyReady();
+    const sheet = convoySheet(s, s.minute, { kind: 'escort', route: 'river', ids: [] })!;
+    expect(sheet.actions[0]).toMatchObject({
+      id: 'convoy_start',
+      enabled: false,
+      reasonKey: 'ui.act2.convoy.need_more',
+    });
+    const at0 = sheet.rows.find(
+      (r) => r.text === t('ui.act2.convoy.pick_escort', { min: 4, max: 5 }),
+    );
+    expect(at0?.top).toBe(true);
+  }, 60_000);
+
+  it('plans the roads only when they are read', () => {
+    const s = convoyReady();
+    const view = convoyView({ ...s, eden: undefined } as never)!; // a board to search would throw
+    expect(view.status).toBe('ready');
+    expect(() => view.routes).toThrow();
+    expect(convoyView(s)!.routes).toHaveLength(2);
+  }, 60_000);
+
+  it('stops offering the answers once Defend is chosen', () => {
+    const s = ambushed();
+    expect(convoyStatus(s, s.minute)).toBe(t('ui.act2.convoy.ambushed'));
+    const id = s.campaign.act2!.convoy!.attackId!;
+    const r = applyAction(s, { type: 'respond', attackId: id, response: 'defend' }, s.minute);
+    if (!r.ok) throw new Error(r.error);
+    expect(convoyStatus(r.state, s.minute)).toBe(t('ui.act2.convoy.defending'));
+  }, 60_000);
+
+  it('says the beaten squad is walking home, and offers to ready the next', () => {
+    const s = finale('manual');
+    const m = s.missions[0]!;
+    Object.assign(m, { status: 'returning', returnAt: s.minute + 90 });
+    const wren = actTwoWren(s, s.minute);
+    const texts = wren.rows.map((r) => r.text);
+    expect(texts).not.toContain(t('ui.act2.wait.squad_out'));
+    expect(texts.some((x) => x.startsWith('The squad is on its way back'))).toBe(true);
+    expect(wren.actions.find((a) => a.primary)).toMatchObject({ id: 'ready_squad', enabled: true });
+  }, 60_000);
+
+  it('keeps the recent-events line off the buttons', () => {
+    const height = (w: number) => (w > 250 ? 30 : 60);
+    const cluster = { x: 180, y: 400, w: 170, h: 100 };
+    expect(eventLineWidth(8, 100, 344, height, [cluster])).toBe(344);
+    expect(eventLineWidth(8, 390, 344, height, [cluster])).toBe(166);
+    expect(eventLineWidth(8, 390, 344, height, [{ x: 0, y: 400, w: 360, h: 56 }])).toBeNull();
+  });
+
+  it('holds a tip while a strike banner is up', () => {
+    const shown = vi.fn();
+    const scene = (strikes: number) => ({
+      ready: true,
+      story: { isOpen: false, cardOpen: false },
+      prologue: { cardOpen: false },
+      report: { isOpen: false },
+      people: { isOpen: false },
+      buildMenu: { open: false },
+      mode: { kind: 'browse' },
+      state: { campaign: {} },
+      strikeUi: { current: new Array<unknown>(strikes).fill({}) },
+      tips: { active: { id: 'x', key: 'ui.colony.close' } },
+      tipCard: { visible: false, hide: () => {}, show: shown },
+      viewport: { x: 0, y: 0, w: 360, h: 600 },
+      bannerOffset: () => 0,
+    });
+    const refresh = (ColonyScene.prototype as unknown as { refreshTips(evaluate: boolean): void })
+      .refreshTips;
+    refresh.call(scene(1), false);
+    expect(shown).not.toHaveBeenCalled();
+    refresh.call(scene(0), false);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
 });

@@ -291,7 +291,10 @@ export function startConvoy(
     delete x.soldier!.training;
   }
   const def = CONVOY_ROUTES[route];
-  if (def.spike > 0) addSpike(s, 'convoy', def.spike, s.minute, events, 'silverrun_basin');
+  // The road's card says what it costs: exactly that, sweep or no sweep (as the wreck's does).
+  if (def.spike > 0) {
+    addSpike(s, 'convoy', def.spike, s.minute, events, 'silverrun_basin', { flat: true });
+  }
   // Trust moves with the first choice of road only, so turning back and setting out again earns nothing.
   if (!hasFlag(c, 'convoy_route_chosen')) {
     addFlag(c, 'convoy_route_chosen');

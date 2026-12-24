@@ -316,24 +316,29 @@ export function convoyView(s: ColonyState): ConvoyView | null {
   const c = s.campaign;
   const v = c.act2?.convoy;
   if (c.mode !== 'story' || !v) return null;
-  const routes: ConvoyRouteView[] =
-    v.status === 'ready'
-      ? (['river', 'highway'] as const).map((route) => {
-          const plan = planConvoy(s, route);
+  // Planning both roads searches the board: done only when a caller reads them (the sheet), not by every frame
+  // that asks where the column is.
+  let routes: ConvoyRouteView[] | undefined;
+  const plan = (): ConvoyRouteView[] =>
+    v.status !== 'ready'
+      ? []
+      : (['river', 'highway'] as const).map((route) => {
+          const p = planConvoy(s, route);
           const def = CONVOY_ROUTES[route];
           return {
             route,
-            minutes: plan.total,
+            minutes: p.total,
             ambushes: def.ambushes,
             spike: def.spike,
-            path: plan.path,
+            path: p.path,
           };
-        })
-      : [];
+        });
   const next = v.ambushAt[v.passed];
   return {
     status: v.status,
-    routes,
+    get routes() {
+      return (routes ??= plan());
+    },
     route: v.route,
     path: [...v.path],
     hex: v.status === 'moving' ? convoyHex(v) : null,

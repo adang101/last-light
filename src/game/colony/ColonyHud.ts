@@ -2,6 +2,8 @@
  * The colony view's screen-space UI: top bar, bottom tab bar, the room / colonist detail panel and the
  * recent-events line. Everything is drawn on the scene's UI camera in CSS pixels; all words are string keys.
  */
+import { eventLineWidth } from './eventLineFit';
+import type { Rect } from './layout';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
@@ -1111,6 +1113,8 @@ export class DetailPanel {
 
 // --- recent events line --------------------------------------------------------------------------------
 export class EventLine {
+  /** Screen rectangle of the line (zero size while hidden). */
+  rect = { x: 0, y: 0, w: 0, h: 0 };
   readonly objects: Phaser.GameObjects.GameObject[] = [];
   private readonly back: Phaser.GameObjects.Rectangle;
   private readonly label: Phaser.GameObjects.Text;
@@ -1132,24 +1136,44 @@ export class EventLine {
     this.label.setVisible(v);
   }
 
+  /** Wrap the text to `wrap` px and say how tall it is then. */
+  private wrapTo(wrap: number): number {
+    if (wrap !== this.wrapW) {
+      this.wrapW = wrap; // setting the width redraws the text: only when it changed
+      this.label.setWordWrapWidth(wrap);
+    }
+    return this.label.height;
+  }
+
   show(line: string, now: number): void {
     this.label.setText(line);
     this.shownAt = now;
   }
 
-  /** Place the line at the top-left of the viewport; fade out after a while. */
-  place(x: number, y: number, maxW: number, now: number): void {
+  /**
+   * Place the line at the top-left of the viewport; fade out after a while. It never stands on a button: it narrows
+   * beside one, or waits out of sight until the way is clear.
+   */
+  place(x: number, y: number, maxW: number, now: number, buttons: readonly Rect[] = []): void {
     const age = now - this.shownAt;
-    const visible = this.label.text !== '' && age < 14_000;
-    this.setVisible(visible);
-    if (!visible) return;
-    const wrap = Math.max(80, maxW - 16);
-    if (wrap !== this.wrapW) {
-      this.wrapW = wrap; // setting the width redraws the text: only when it changed
-      this.label.setWordWrapWidth(wrap);
+    let visible = this.label.text !== '' && age < 14_000;
+    if (visible) {
+      const fit = eventLineWidth(
+        x,
+        y,
+        maxW,
+        (w) => this.wrapTo(Math.max(80, w - 16)) + 10,
+        buttons,
+      );
+      if (fit === null) visible = false;
+      else this.wrapTo(Math.max(80, fit - 16));
     }
+    this.setVisible(visible);
+    this.rect = { x: 0, y: 0, w: 0, h: 0 };
+    if (!visible) return;
     this.label.setPosition(x + 8, y + 5);
     this.back.setPosition(x, y).setSize(this.label.width + 16, this.label.height + 10);
+    this.rect = { x, y, w: this.label.width + 16, h: this.label.height + 10 };
     const alpha = age > 11_000 ? 1 - (age - 11_000) / 3000 : 1;
     this.label.setAlpha(alpha);
     this.back.setAlpha(alpha);

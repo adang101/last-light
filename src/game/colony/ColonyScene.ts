@@ -2120,7 +2120,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.soldierUi?.isOpen ||
       this.shipUi?.isOpen ||
       this.buildMenu.open ||
-      this.mode.kind !== 'browse';
+      this.mode.kind !== 'browse' ||
+      this.strikeUi.current.length > 0; // a strike is up: the tip waits, and nothing stacks over the buttons
     if (evaluate) {
       this.tips.update(
         this.state,
@@ -2242,6 +2243,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.eventLineY(),
       this.viewport.w - 16,
       this.time.now,
+      this.actionButtons(),
     );
     this.goal = clampView(this.goal, this.viewport);
     this.view = clampView(this.view, this.viewport);
@@ -2565,6 +2567,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       showHex: (hex) => scene.showHex(hex),
       openBrief: (hex) => scene.openAssault(hex),
       openResearch: () => scene.setTab('research'),
+      openSquads: () => scene.setTab('squads'),
       openBuild: () => {
         scene.setTab('colony');
         if (!scene.buildMenu.open) scene.toggleBuildMenu();
@@ -2949,19 +2952,32 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     );
   }
 
+  /** The buttons on screen the recent-events line must not cover. */
+  private actionButtons(): Rect[] {
+    const { w, h } = viewSize(this);
+    const sheet = this.sheetSpace().sheet;
+    return [
+      { x: 0, y: h - TAB_H, w, h: TAB_H },
+      ...(this.tab === 'colony' ? [this.cluster.rect] : []),
+      ...(sheet ? [sheet] : []),
+      ...(this.story?.chipRects() ?? []),
+    ];
+  }
+
   private placeEventLine(now: number): void {
+    const buttons = this.actionButtons();
     if (this.tab === 'research') {
       const vp = this.research.viewport;
-      this.eventLine.place(vp.x + 8, vp.y + vp.h - RESEARCH_EVENT_H + 4, vp.w - 16, now);
+      this.eventLine.place(vp.x + 8, vp.y + vp.h - RESEARCH_EVENT_H + 4, vp.w - 16, now, buttons);
       return;
     }
     if (this.tab === 'squads') {
       const vp = this.squads.viewport;
-      this.eventLine.place(vp.x + 8, vp.y + vp.h - EVENT_H + 4, vp.w - 16, now);
+      this.eventLine.place(vp.x + 8, vp.y + vp.h - EVENT_H + 4, vp.w - 16, now, buttons);
       return;
     }
     const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w: 100 };
-    this.eventLine.place(vp.x + 8, vp.y + 8 + this.bannerOffset(), vp.w - 16, now);
+    this.eventLine.place(vp.x + 8, vp.y + 8 + this.bannerOffset(), vp.w - 16, now, buttons);
   }
 
   // --- camera and input ---------------------------------------------------------------------------------
@@ -3689,7 +3705,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.groundFx?.update(time, getReduceMotion(), this.state);
     this.incidentFx.update(time);
     this.refreshTips(false);
-    this.eventLine.place(this.viewport.x + 8, this.eventLineY(), this.viewport.w - 16, time);
+    this.eventLine.place(
+      this.viewport.x + 8,
+      this.eventLineY(),
+      this.viewport.w - 16,
+      time,
+      this.actionButtons(),
+    );
   }
 
   private keyboardPan(dt: number): void {

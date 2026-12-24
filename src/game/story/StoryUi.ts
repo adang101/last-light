@@ -73,6 +73,7 @@ export interface StoryHost {
   openBrief(hex: string): void;
   openResearch(): void;
   openBuild(): void;
+  openSquads(): void;
   showRoom(roomId: string): void;
   openMap(): void;
   /** The sheet moved or closed: lay the bars out again. */
@@ -358,6 +359,7 @@ export class StoryUi {
     else if (where === 'brief') this.host.openBrief(arg);
     else if (where === 'room') this.host.showRoom(arg);
     else if (where === 'research') this.host.openResearch();
+    else if (where === 'squads') this.host.openSquads();
     else if (where === 'build') this.host.openBuild();
     else if (where === 'map') this.host.openMap();
   }
@@ -448,6 +450,13 @@ export class StoryUi {
       y -= this.wren.height + 6;
     }
     if (e) this.event.setPosition(x + this.event.width / 2, y);
+  }
+
+  /** Screen rectangles of the chips on show (nothing else is laid over them). */
+  chipRects(): Rect[] {
+    return [this.wren, this.event]
+      .filter((b) => b.visible)
+      .map((b) => ({ x: b.x - b.width / 2, y: b.y - b.height / 2, w: b.width, h: b.height }));
   }
 
   relayout(): void {

@@ -5,6 +5,7 @@
  */
 import { getSite } from '../../data/campaign/chapters';
 import { isSuccess } from '../../shared/missions/autoresolve';
+import { isWounded } from '../../shared/missions/squad';
 import { CONVOY_ROUTES, CONVOY_SETTLERS } from '../../data/campaign/actTwo';
 import type { EventEffect } from '../../data/campaign/events';
 import { getEvent } from '../../data/campaign/events';
@@ -20,7 +21,7 @@ import {
   storySites,
   wreckView,
 } from '../../shared/colony';
-import type { ColonyState, Colonist, ConvoyRoute, WreckChoice } from '../../shared/colony';
+import type { ColonyState, Colonist, ConvoyRoute, WreckChoice, Mission } from '../../shared/colony';
 import { colonistName, isAboard } from '../../shared/colony/colonists';
 import { trustOf } from '../../shared/campaign/trust';
 import { dropRefusal } from '../../shared/ground/rules';
@@ -194,8 +195,15 @@ const siteHex = (s: ColonyState, id: string): string | undefined =>
   storySites(s).find((x) => x.id === id)?.hex;
 
 /** A squad out on this hex, on its way or fighting. */
-const squadOut = (s: ColonyState, hex: string | undefined): boolean =>
-  hex !== undefined && s.missions.some((m) => m.hex === hex);
+const missionOn = (s: ColonyState, hex: string | undefined): Mission | undefined =>
+  hex === undefined ? undefined : s.missions.find((m) => m.hex === hex);
+
+/** What a squad sent there is doing: on the job, or on its way home and when it gets in. */
+function squadLine(m: Mission, minute: number): string {
+  if (m.status !== 'returning' || m.returnAt === null) return t('ui.act2.wait.squad_out');
+  if (m.soldierIds.length === 0) return t('ui.act2.wait.squad_gone');
+  return t('ui.act2.wait.squad_back', { span: spanText(Math.max(1, m.returnAt - minute)) });
+}
 
 interface Where {
   target: string;
@@ -208,11 +216,11 @@ interface GoalHelp {
   waiting: string[];
 }
 
-function siteHelp(s: ColonyState, site: string, extra: string[] = []): GoalHelp {
+function siteHelp(s: ColonyState, site: string, minute: number, extra: string[] = []): GoalHelp {
   const hex = siteHex(s, site);
   return {
     where: hex === undefined ? null : { target: `hex:${hex}`, labelKey: `ui.act2.go.${site}` },
-    waiting: squadOut(s, hex) ? [t('ui.act2.wait.squad_out')] : extra,
+    waiting: ((m) => (m ? [squadLine(m, minute)] : extra))(missionOn(s, hex)),
   };
 }
 
@@ -256,7 +264,7 @@ function dropWaiting(s: ColonyState, minute: number): string[] {
 export function goalHelp(s: ColonyState, goalId: string, minute: number): GoalHelp {
   switch (goalId) {
     case 'dampener':
-      return siteHelp(s, 'dampener_node');
+      return siteHelp(s, 'dampener_node', minute);
     case 'linked':
       return { where: { target: 'map', labelKey: 'ui.act2.go.map' }, waiting: [] };
     case 'wreck': {
@@ -266,14 +274,14 @@ export function goalHelp(s: ColonyState, goalId: string, minute: number): GoalHe
         : w?.skiffAt !== null && w?.skiffAt !== undefined
           ? [t('ui.act2.wait.skiff', { span: spanText(Math.max(1, w.skiffAt - minute)) })]
           : [];
-      return siteHelp(s, 'probe_wreck', waiting);
+      return siteHelp(s, 'probe_wreck', minute, waiting);
     }
     case 'wreck_choice':
       return wreckView(s)?.choiceOpen
         ? { where: { target: 'wreck', labelKey: 'ui.act2.go.wreck_choice' }, waiting: [] }
         : { where: null, waiting: [t('colony.error.story_wreck_not_ready')] };
     case 'uplink':
-      return siteHelp(s, 'uplink_v1');
+      return siteHelp(s, 'uplink_v1', minute);
     case 'oast': {
       const running =
         s.research.active.some((a) => a.id === 'oast_program') ||
@@ -291,7 +299,7 @@ export function goalHelp(s: ColonyState, goalId: string, minute: number): GoalHe
           : [],
       };
     case 'cinderfall': {
-      const help = siteHelp(s, 'cinderfall');
+      const help = siteHelp(s, 'cinderfall', minute);
       if (help.waiting.length > 0) return help;
       return { ...help, waiting: dropWaiting(s, minute) };
     }
@@ -319,7 +327,7 @@ export function goalHelp(s: ColonyState, goalId: string, minute: number): GoalHe
       };
     }
     case 'survey':
-      return siteHelp(s, 'survey_team');
+      return siteHelp(s, 'survey_team', minute);
     case 'ash':
       return s.research.done.includes('ash_restoration')
         ? { where: { target: 'map', labelKey: 'ui.act2.go.map' }, waiting: [] }
@@ -417,18 +425,19 @@ export function actTwoWren(
     for (const key of storySites(state).find((x) => x.id === 'plough')?.counterKeys ?? []) {
       rows.push({ kind: 'dim', text: t(key) });
     }
-    if (squadOut(state, hex)) rows.push({ kind: 'warn', text: t('ui.act2.wait.squad_out') });
-    else {
-      const ready = state.colonists.filter(
-        (c) => c.soldier?.active && isAboard(state, c) && notReady(c.soldier, minute) === null,
-      ).length;
-      if (ready < MIN_SQUAD) {
-        rows.push({ kind: 'warn', text: t('ui.act2.wait.no_squad', { need: MIN_SQUAD }) });
-      }
+    const out = missionOn(state, hex);
+    if (out) rows.push({ kind: 'warn', text: squadLine(out, minute) });
+    else if (readySoldiers(state, minute).length < MIN_SQUAD) {
+      rows.push({ kind: 'warn', text: t('ui.act2.wait.no_squad', { need: MIN_SQUAD }) });
     }
     rows.push({ kind: 'dim', text: t('ui.act2.plough.retry') });
     if (hex !== undefined) {
-      actions.push(go('plan_plough', `brief:${hex}`, 'ui.act2.go.plough_plan', true));
+      // while a squad walks home the hex takes no other: what can be done is to get the next one ready
+      actions.push(
+        out?.status === 'returning'
+          ? go('ready_squad', 'squads', 'ui.act2.go.squads', true)
+          : go('plan_plough', `brief:${hex}`, 'ui.act2.go.plough_plan', true),
+      );
       actions.push(go('show_plough', `hex:${hex}`, 'ui.act2.go.plough'));
     }
   } else if (view.actTwoComplete) {
@@ -526,7 +535,13 @@ export function convoyStatus(state: ColonyState, minute: number): string {
   if (!v) return '';
   if (v.status === 'ready') return t('ui.act2.convoy.ready');
   if (v.status === 'arrived') return t('colony.report.story.convoy_arrived');
-  if (v.attackId !== null) return t('ui.act2.convoy.ambushed');
+  if (v.attackId !== null) {
+    const attack = state.aegis.attacks.find((a) => a.id === v.attackId);
+    if (attack?.status === 'awaiting_battle' || attack?.status === 'in_battle') {
+      return t('ui.act2.convoy.fight_now');
+    }
+    return t(attack?.choice === 'defend' ? 'ui.act2.convoy.defending' : 'ui.act2.convoy.ambushed');
+  }
   if (v.waiting) {
     return t(sweeping(state, minute) ? 'ui.act2.convoy.sweep' : 'campaign.convoy.waiting');
   }
@@ -560,12 +575,18 @@ export function convoyStrip(state: ColonyState, minute: number): ConvoyStripMode
   };
 }
 
-/** Soldiers who could walk with the column now. */
-export function escortCandidates(state: ColonyState, minute: number): Colonist[] {
-  return state.colonists.filter(
+/** Enlisted, aboard and free to go: not tired or resting. The wounded are among them. */
+const freeSoldiers = (state: ColonyState, minute: number): Colonist[] =>
+  state.colonists.filter(
     (c) => c.soldier?.active && isAboard(state, c) && notReady(c.soldier, minute) === null,
   );
-}
+
+/** Those who are ready: a wounded soldier is not. */
+const readySoldiers = (state: ColonyState, minute: number): Colonist[] =>
+  freeSoldiers(state, minute).filter((c) => !isWounded(c.soldier!, minute));
+
+/** Soldiers who could walk with the column now. */
+export const escortCandidates = readySoldiers;
 
 const soldierLine = (c: Colonist): string =>
   t('ui.act2.convoy.soldier', {
@@ -591,9 +612,11 @@ export function convoySheet(
   if (v.status === 'ready' && step.kind === 'escort') {
     const route = v.routes.find((r) => r.route === step.route)!;
     rows.push({ kind: 'sub', text: t(`campaign.convoy.${step.route}`) });
+    // above the list: the buttons are laid out after the rows marked for the top
     rows.push({
       kind: 'text',
       text: t('ui.act2.convoy.pick_escort', { min: MIN_SQUAD, max: MAX_SQUAD }),
+      top: true,
     });
     rows.push({ kind: 'kv', text: t('ui.act2.convoy.length'), value: spanText(route.minutes) });
     const refusal = canPerform(
@@ -601,12 +624,21 @@ export function convoySheet(
       { type: 'startConvoy', route: step.route, soldierIds: step.ids },
       minute,
     );
-    if (!refusal.ok) rows.push({ kind: 'warn', text: t(refusal.error!) });
+    // why it cannot set out stands on the button itself
+    const few = step.ids.length < MIN_SQUAD;
     actions.push({
       id: 'convoy_start',
       labelKey: 'ui.act2.convoy.set_out',
       vars: { n: step.ids.length },
       enabled: refusal.ok,
+      ...(refusal.ok
+        ? {}
+        : few
+          ? {
+              reasonKey: 'ui.act2.convoy.need_more',
+              reasonVars: { n: MIN_SQUAD - step.ids.length },
+            }
+          : { reasonKey: refusal.error! }),
       primary: true,
       command: {
         kind: 'dispatch',
@@ -626,6 +658,17 @@ export function convoySheet(
         labelKey: on ? 'ui.act2.convoy.picked' : 'ui.act2.convoy.unpicked',
         vars: { text: soldierLine(c) },
         enabled: on || step.ids.length < MAX_SQUAD,
+        primary: false,
+        command: { kind: 'step', id: 'escort_toggle', arg: c.id },
+      });
+    }
+    for (const c of freeSoldiers(state, minute)) {
+      if (!isWounded(c.soldier!, minute)) continue;
+      actions.push({
+        id: `escort_${c.id}`,
+        labelKey: 'ui.act2.convoy.wounded',
+        vars: { text: soldierLine(c) },
+        enabled: false,
         primary: false,
         command: { kind: 'step', id: 'escort_toggle', arg: c.id },
       });
