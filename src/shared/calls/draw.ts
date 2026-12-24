@@ -231,6 +231,10 @@ export interface DrawOptions {
   apart?: string;
 }
 
+/** A capture flies from a settlement: with none, no squad could be sent to it. */
+const launchable = (s: ColonyState, a: ArchetypeDef): boolean =>
+  a.kind !== 'capture' || s.eden.settlements.length > 0;
+
 /** Choose the archetype, twist and hex of call `n`, or null when nothing at all fits the colony today. */
 function choose(
   s: ColonyState,
@@ -245,6 +249,7 @@ function choose(
   }
   const last = s.calls?.last;
   for (const a of order) {
+    if (!launchable(s, a)) continue;
     const hex = pickHex(s, a, n, o.apart ?? null);
     if (hex === null) continue;
     for (const twist of callRng(s.seed, n, `twist:${a.id}`).shuffle(a.twists)) {

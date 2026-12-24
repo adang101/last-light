@@ -15,6 +15,7 @@ import {
   getArchetype,
 } from '../../data/calls';
 import { gearKey } from '../../data/gear/items';
+import { MIN_SQUAD } from '../../data/missions/balance';
 import { attackPods, attackUnits } from '../aegis/counterattack';
 import { weakestHexes } from '../aegis/garrison';
 import { tierCap } from '../aegis/footprint';
@@ -89,6 +90,8 @@ export function stepCalls(s: ColonyState, now: number, events: ColonyEvent[]): v
   }
   if (!callsPossible(s)) return;
   const calls = (s.calls ??= newCalls());
+  // With no squad to raise, nothing is offered (and so nothing is lost by it): the draw waits.
+  if (s.colonists.filter((c) => c.soldier?.active).length < MIN_SQUAD) return;
 
   if (calls.lead) {
     const lead = calls.lead;
@@ -277,6 +280,7 @@ export function closeCall(
   calls.open = calls.open.filter((x) => x.id !== c.id);
   let people = 0;
   let lead = false;
+  const unseen = result === 'let_go' && s.aegis.lastSeen < c.openedAt;
   if (result === 'won' || result === 'partial') {
     people = reward(s, c, result === 'won' ? 1 : CALL_PARTIAL_PAY, saved, now);
     if (result === 'won' && c.lead !== undefined && !calls.lead) {
@@ -284,7 +288,10 @@ export function closeCall(
       calls.lead = { archetype: c.lead, at: now + wait, chain: c.chain + 1 };
       lead = true;
     }
-  } else consequence(s, c, away ? CALL_AWAY_STRENGTH : 1, now, events);
+  } else if (!unseen) {
+    // Nobody is worse off for a call they never saw: one that opened and closed between two visits costs nothing.
+    consequence(s, c, away ? CALL_AWAY_STRENGTH : 1, now, events);
+  }
   events.push({
     type: 'call_closed',
     minute: now,
@@ -295,5 +302,6 @@ export function closeCall(
     away,
     colonists: people,
     lead,
+    ...(unseen ? { unseen: true as const } : {}),
   });
 }

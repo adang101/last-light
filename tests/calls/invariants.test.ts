@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COLONY_VERSION } from '../../src/data/colony/balance';
+import { buildColonyReport } from '../../src/shared/colony/report';
+import { openCall } from '../../src/shared/calls/draw';
 import { newCalls } from '../../src/shared/calls/state';
 import { simulate } from '../../src/shared/colony/sim';
 import { cloneState, deserializeColony, serializeColony } from '../../src/shared/colony/state';
@@ -82,6 +84,65 @@ describe('offline', () => {
       for (const k of held) expect(heldKeys(s.eden).has(k), k).toBe(true);
       expect(s.rooms.map((r) => r.id)).toEqual(expect.arrayContaining(rooms));
     }
+  }, 60_000);
+});
+
+describe('calls nobody saw, and calls nobody could take', () => {
+  const stands = (s: ColonyState) => ({
+    effects: s.calls!.effects,
+    strikeBoost: s.calls!.strikeBoost,
+    gone: s.calls!.gone,
+    attacks: s.aegis.attacks.length,
+  });
+  const nothing = { effects: [], strikeBoost: 0, gone: 0, attacks: 0 };
+
+  it('cost nothing: one that opened and closed between two visits, the first of them too', () => {
+    let paired = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = colony('done');
+      s.seed = seed;
+      // The first call of all opens after the player has left, and closes before they are back.
+      s.calls = { ...newCalls(), nextAt: s.minute + 60 };
+      s.aegis.nextAt = s.minute + 30 * 24 * 60;
+      const opened = simulate(s, s.minute + 61).state;
+      opened.calls!.nextAt = s.minute + 30 * 24 * 60;
+      if (opened.calls!.open.length === 2) paired++;
+      const r = simulate(opened, opened.minute + 37 * 60);
+      const closed = r.events.filter((e) => e.type === 'call_closed');
+      expect(closed.length, `seed ${seed}`).toBe(opened.calls!.open.length);
+      expect(stands(r.state), `seed ${seed}`).toEqual(nothing);
+      // And the report, which would name a price, passes over it.
+      const report = buildColonyReport(s, r.state, [
+        ...simulate(s, s.minute + 61).events,
+        ...r.events,
+      ]);
+      expect(report.entries.filter((e) => e.kind === 'call')).toHaveLength(0);
+    }
+    expect(paired).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('cost half once seen and left: the control', () => {
+    const { s, call } = withCall('act2', 'supply_column', 'scattered');
+    const r = simulate(s, call.closesAt + 1);
+    expect(r.state.calls!.strikeBoost).toBeCloseTo(0.05);
+  });
+
+  it('are not drawn where no squad could be launched at them', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = colony('act1');
+      s.seed = seed;
+      s.campaign.chapter = 4;
+      s.calls = newCalls();
+      s.eden.settlements = [];
+      expect(openCall(s, s.minute, { archetype: 'precursor_cache' })?.archetype).not.toBe(
+        'precursor_cache',
+      );
+    }
+    const few = colony('act2');
+    let kept = 0;
+    for (const c of few.colonists) if (c.soldier?.active && ++kept > 3) c.soldier.active = false;
+    few.calls = { ...newCalls(), nextAt: few.minute };
+    expect(simulate(few, few.minute + 24 * 60).state.calls!.open).toHaveLength(0);
   }, 60_000);
 });
 
