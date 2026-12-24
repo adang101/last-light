@@ -34,8 +34,8 @@ describe('the Wren chip and panel', () => {
   it('has no story screens for a sandbox or an unstarted colony', () => {
     const s = createColony(11, 0);
     expect(wrenChip(s, 0)).toBeNull();
-    // a new colony opens on the Begin card; the story starts when it is dismissed
-    expect(nextCard(s, none)?.id).toBe('prologue');
+    // a new colony opens on the prologue's own screens (src/game/prologue), not a story card
+    expect(nextCard(s, none)).toBeNull();
     const sandbox = cloneState(s);
     sandbox.campaign.mode = 'sandbox';
     expect(wrenChip(sandbox, 0)).toBeNull();
@@ -103,11 +103,9 @@ describe('event cards', () => {
 });
 
 describe('cards and the memory of them', () => {
-  it('shows the prologue first, then the chapter card once, in order', () => {
+  it('shows no card in the prologue phase, then the chapter card once, in order', () => {
     const memory = storyMemory(0, null);
     let s = started();
-    expect(nextCard(s, memory.has)?.id).toBe('prologue');
-    memory.mark('prologue');
     expect(nextCard(s, memory.has)).toBeNull();
     s = chapter(1);
     const card = nextCard(s, memory.has);

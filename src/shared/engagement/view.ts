@@ -23,6 +23,8 @@ export interface EngagementView {
   charge: number;
   chargeNeeded: number;
   brace: boolean;
+  /** The Kindlings have been launched (the wing may have broken since). */
+  launched: boolean;
   /** The Kindling wing's numbers still flying (0 until launched). */
   wing: number;
   wingSize: number;
@@ -54,6 +56,7 @@ export function engagementView(s: ColonyState): EngagementView | null {
     charge: e.charge,
     chargeNeeded: DAWNBREAKER_FIRES_AT,
     brace: e.brace,
+    launched: e.launched,
     wing: e.wing,
     wingSize: WING_SIZE,
     spool: e.spool,

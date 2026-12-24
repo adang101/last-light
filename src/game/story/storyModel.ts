@@ -333,28 +333,14 @@ function goalLines(state: ColonyState): string[] {
   return objectives(state).map((g) => t(g.nameKey));
 }
 
-/** The opening card: the story only begins (and the prologue clock only starts) when the player taps Begin on it. */
-const prologueCard = (): CardModel => ({
-  id: 'prologue',
-  art: chapterCardKey(0),
-  kind: 'chapter',
-  speaker: 'wren',
-  kicker: t('ui.story.card.prologue'),
-  title: t('campaign.prologue.title'),
-  lines: [t('campaign.prologue.text')],
-  goals: [],
-  buttonKey: 'ui.story.card.begin',
-});
-
 /**
- * The next card to show, or null: the prologue first, then the chapter that has begun (with the last chapter's outro),
+ * The next card to show, or null: the chapter that has begun (with the last chapter's outro),
  * Hale's arrival, and the ending. `seen` is what the player has already read.
  */
 export function nextCard(state: ColonyState, seen: (id: string) => boolean): CardModel | null {
   const view = campaignView(state);
-  if (view.mode === 'unstarted' && !seen('prologue')) return prologueCard();
+  // the prologue's own captions and cards are the prologue screens' (src/game/prologue); the story's first card is chapter 1's
   if (view.mode !== 'story') return null;
-  if (view.phase === 'prologue' && !seen('prologue')) return prologueCard();
   if (view.phase === 'chapter' && view.chapter >= 1 && !seen(`chapter:${view.chapter}`)) {
     const outro = outroOf(view.chapter - 1, state);
     return {

@@ -77,3 +77,36 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
     button: t('battle.after.return'),
   };
 }
+
+/** What the range's report is built from (the Anvil: nobody is ever hurt). */
+export interface RangeReport {
+  cleared: boolean;
+  turns: number;
+  enemiesDown: number;
+  enemies: number;
+  soldiers: { name: string; classId: string; kills: number; taggedOut: boolean }[];
+}
+
+/** The live-fire range's after-action: the Marines' kills, who was tagged out, and that nobody is hurt. */
+export function rangeAfterModel(r: RangeReport): AfterActionModel {
+  const rows = r.soldiers.map((s): AfterActionRow => ({
+    head: `${s.name}  ${t(`class.${s.classId}.name`)}`,
+    detail: [
+      t('battle.after.kills', { kills: s.kills }),
+      ...(s.taggedOut ? [t('ui.prologue.range.tagged_out')] : []),
+    ].join('  '),
+    tone: s.taggedOut ? 'warn' : 'ok',
+  }));
+  return {
+    title: t(r.cleared ? 'ui.prologue.range.cleared' : 'ui.prologue.range.tagged'),
+    tone: r.cleared ? 'ok' : 'warn',
+    subtitle: t('ui.prologue.range.title'),
+    rows,
+    summary: [
+      t('battle.after.enemies', { down: r.enemiesDown, total: r.enemies, turns: r.turns }),
+      t('ui.prologue.range.nobody_hurt'),
+    ],
+    note: t('battle.after.filed'),
+    button: t('ui.prologue.range.back'),
+  };
+}

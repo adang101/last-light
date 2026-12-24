@@ -3,6 +3,10 @@ import { dropDeadFx, salvageFxBatch } from './salvageFx';
 import { t } from '../../i18n';
 import { onLocaleChange } from '../../i18n';
 import { devColonyStart, stageBossBattle } from './devStory';
+import { PrologueUi } from '../prologue/PrologueUi';
+import type { PrologueHost } from '../prologue/PrologueUi';
+import { startRangeBattle } from '../battle/missionFlow';
+import { dropRangeReport, rangeStart, readRangeReport } from '../battle/rangeBattle';
 import { StoryUi } from '../story/StoryUi';
 import type { StoryHost } from '../story/StoryUi';
 import { storyArt } from '../story/artSource';
@@ -339,6 +343,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private layerSky!: Phaser.GameObjects.Container;
   private incidentFx!: IncidentFx;
   private story!: StoryUi;
+  private prologue!: PrologueUi;
   private cellImages: Phaser.GameObjects.Image[][] = [];
   private cellKeys: string[][] = [];
   private roomViews = new Map<string, RoomView>();
@@ -623,6 +628,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.squads.refreshText();
       this.research.refreshText();
       this.story.refreshText();
+      this.prologue.relayout();
       this.sync(false);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
@@ -651,6 +657,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private async afterStart(): Promise<void> {
     const run = this.run;
     this.fileReport();
+    this.fileRangeReport();
     try {
       const open = [...this.state.missions, ...this.state.aegis.attacks]; // a defense battle is saved the same way
       for (const m of open) {
@@ -703,6 +710,98 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     } catch (err) {
       console.warn('[battle] could not file the result', err);
     }
+  }
+
+  /** M4j: a hand-played live-fire range left its result on this device: the prologue takes it (nobody is hurt either way). */
+  private fileRangeReport(): void {
+    const result = readRangeReport(localStorage, this.slot);
+    if (!result) return;
+    if (this.state.campaign.opening?.step === 'live_fire') {
+      this.dispatch({ type: 'reportBattle', missionId: 'live_fire', result });
+    }
+    dropRangeReport(localStorage, this.slot);
+  }
+
+  /** Leave the ship for Sgt. Hale's range (the prologue's third trial, played by hand). */
+  private async startRange(): Promise<void> {
+    if (this.starting || !this.ready) return;
+    const range = rangeStart(this.state, this.slot, t);
+    if (!range) return;
+    this.starting = true;
+    const run = this.run;
+    try {
+      await this.flush(true); // the server must hold the trial the result belongs to
+      const res = await startRangeBattle(
+        this,
+        range,
+        () => this.alive && run === this.run && this.sys.isActive(),
+      );
+      if ('cancelled' in res) return;
+      if (!res.ok) {
+        this.eventLine.show(t(res.error), this.time.now);
+        this.starting = false;
+      }
+    } catch (err) {
+      console.warn('[battle] could not start the range', err);
+      this.eventLine.show(t('ui.colony.sync.rejected'), this.time.now);
+      this.starting = false;
+    }
+  }
+
+  /** What the prologue's screens need from this scene. */
+  private prologueHost(): PrologueHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
+    const scene = this;
+    return {
+      get state() {
+        return scene.state;
+      },
+      dispatch: (action) => scene.dispatch(action),
+      top: () => scene.topBar.height,
+      roomRect: (id) => {
+        const room = scene.state.rooms.find((r) => r.id === id);
+        if (!room || scene.tab !== 'colony') return null;
+        const r = roomRect(room);
+        const a = worldToScreen(scene.view, scene.viewport, r.x, r.y);
+        const k = scene.view.zoom;
+        const out = { x: a.x, y: a.y, w: r.w * k, h: r.h * k };
+        const vp = scene.viewport;
+        return out.x + out.w < vp.x ||
+          out.x > vp.x + vp.w ||
+          out.y + out.h < vp.y ||
+          out.y > vp.y + vp.h
+          ? null
+          : out;
+      },
+      buildRect: () => {
+        const b = scene.cluster?.build;
+        if (!b?.visible) return null;
+        return { x: b.x - b.width / 2, y: b.y - b.height / 2, w: b.width, h: b.height };
+      },
+      focusRoom: (id) => {
+        const room = scene.state.rooms.find((r) => r.id === id);
+        if (!room) return;
+        const r = roomRect(room);
+        let cx = r.x + r.w / 2;
+        // the crew to drag in stand next door: centre between the room and its busiest neighbour on the deck
+        const next = scene.state.rooms
+          .filter((o) => o.id !== id && o.layer === room.layer)
+          .map((o) => ({
+            rect: roomRect(o),
+            crew: scene.state.colonists.filter((c) => c.roomId === o.id).length,
+          }))
+          .filter(
+            (o) => Math.abs(o.rect.x + o.rect.w / 2 - cx) <= (r.w + o.rect.w) / 2 + 4 && o.crew > 0,
+          )
+          .sort((a, b) => b.crew - a.crew)[0];
+        if (next) cx = (cx + next.rect.x + next.rect.w / 2) / 2;
+        scene.goal = centerOn(scene.goal, scene.viewport, cx, r.y + r.h / 2);
+      },
+      startRange: () => void scene.startRange(),
+      changed: () => scene.layoutBars(),
+      busy: () => scene.starting || !scene.ready,
+      sheetOpen: () => scene.otherSheetKey() !== '',
+    };
   }
 
   /** A finished battle's result is waiting to be filed: no battle can be started until it is. */
@@ -796,6 +895,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.alive = false;
     this.people?.destroy();
     this.story?.destroy();
+    this.prologue?.destroy();
     document.removeEventListener('visibilitychange', this.hiddenHandler);
     window.removeEventListener('pagehide', this.hiddenHandler);
     this.scale.off('resize', this.layout, this);
@@ -1826,6 +1926,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.storyHost(),
       storyMemory(this.slot, this.speed > 1 ? null : localStorage),
     );
+    this.prologue = new PrologueUi(this, this.prologueHost());
     this.tipCard = new TipCard(
       this,
       () => this.tips.dismiss(this.time.now),
@@ -1863,6 +1964,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const busy =
       this.story.isOpen ||
       this.story.cardOpen ||
+      this.prologue.cardOpen ||
+      this.state.campaign.opening !== undefined || // the prologue guides itself
       this.state.campaign.phase === 'prologue' || // the prologue is a clock: no tips over the struck rooms
       this.report.isOpen ||
       this.people.isOpen ||
@@ -1944,7 +2047,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const p = this.panel.visible ? this.panel.rect : null;
     const side = p && this.panelMode() === 'side' ? SIDE_PANEL_W : 0;
     const sheet = p && this.panelMode() === 'sheet' ? p.h : 0;
-    this.viewport = { x: 0, y: top, w: w - side, h: h - top - TAB_H - sheet };
+    const reserve = this.prologue?.reserve() ?? 0; // M4j: the prologue's guide or plot strip sits under the top bar
+    this.viewport = {
+      x: 0,
+      y: top + reserve,
+      w: w - side,
+      h: Math.max(60, h - top - reserve - TAB_H - sheet),
+    };
     this.zone.setPosition(0, 0).setSize(w, h);
     this.zone.input?.hitArea.setTo(0, 0, w, h);
     this.layoutModeUi(); // M2d build half
@@ -1972,6 +2081,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.tab === 'colony') this.updatePanelRows();
     this.layoutBars();
     this.story.relayout();
+    this.prologue.relayout();
   }
 
   // --- M3c: the mission banner, the result toast and the Squads tab -----------------------------------------
@@ -2196,6 +2306,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
             : this.squads.sheetBox();
     const overlay =
       this.story.cardOpen ||
+      this.prologue.cardOpen ||
       this.report.isOpen ||
       this.people.isOpen ||
       this.soldierUi?.isOpen ||
@@ -2362,6 +2473,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   setTab(tab: TabId): void {
     if (!this.ready || tab === this.tab) return;
     if (!OPEN_TABS.includes(tab)) return;
+    if (tab !== 'colony' && this.state.campaign.opening) return; // the trials are all on the ship
     if (this.missionUi.afterOpen) this.missionUi.closeAfter(); // one sheet at a time: it does not follow the tab
     const from = this.tab;
     this.tab = tab;
@@ -3158,6 +3270,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const dt = Math.min(delta, 100);
     this.missionUi.update(time);
     this.watchSheets();
+    this.prologue.update(time);
     this.story.update();
     if (this.tab === 'map') {
       this.eden?.update(time);
@@ -3384,6 +3497,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       /** Dev only: what the incident art and the story chips show. */
       fx: () => scene.incidentFx.debug(),
       story: () => scene.story.debug(),
+      /** M4j: what the prologue's screens show, and a tap on one of its card buttons. */
+      prologue: () => scene.prologue.debug(),
+      prologueTap: (id: string) => scene.prologue.tapCard(id),
       openStory(kind: 'wren' | 'event' | 'wake' | 'hold') {
         scene.story.open(
           kind === 'wake'

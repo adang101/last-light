@@ -271,6 +271,8 @@ describe('i18n', () => {
       note: 'Point Defense offline',
       region: 'Ashfall Canyon',
       combat: 3,
+      // prologue screens (M4j)
+      grade: 'A',
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

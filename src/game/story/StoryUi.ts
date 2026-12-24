@@ -276,7 +276,6 @@ export class StoryUi {
   update(): void {
     const s = this.host.state;
     const story = s.campaign.mode === 'story';
-    if (s.campaign.mode === 'unstarted') this.direct(); // the opening card: the story begins when it is dismissed
     if (!story) {
       this.setChips(null, null);
       if (this.isOpen) this.close();
@@ -402,9 +401,7 @@ export class StoryUi {
 
   private dismissCard(): void {
     if (!this.card) return;
-    const begin = this.card.id === 'prologue' && this.host.state.campaign.mode === 'unstarted';
     this.memory.mark(this.card.id);
-    if (begin) this.host.dispatch({ type: 'beginPrologue' });
     this.card = null;
     this.clearCard();
     this.chipSig = '';

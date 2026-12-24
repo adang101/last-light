@@ -17,6 +17,9 @@ import type { SavedBattle } from './battleSave';
 import { buildMissionMap, holdNight } from './missionBattle';
 import { prepareMission, type MissionHost } from './missionHandoff';
 import type { MissionBattleStart } from './BattleScene';
+import { LIVE_FIRE_CLASSES } from '../../shared/campaign';
+import { rangeTheme } from '../pixel/boardThemes';
+import { rangeMap, type RangeBattleStart } from './rangeBattle';
 
 export type StartResult =
   { ok: true } | { ok: false; error: ColonyErrorKey } | { ok: false; cancelled: true };
@@ -79,5 +82,47 @@ export async function startMissionBattle(
   cover.destroy();
   label.destroy();
   scene.scene.start('Battle', { mission: start });
+  return { ok: true };
+}
+
+/**
+ * The prologue's live-fire range (M4j): the Anvil map under its P7 theme, the Marines against range drones. Nothing is
+ * opened on the colony (the range is not a mission) and nothing is kept: the scene files its result on this device.
+ */
+export async function startRangeBattle(
+  scene: Phaser.Scene,
+  range: RangeBattleStart,
+  current: () => boolean = () => scene.sys.isActive(),
+): Promise<StartResult> {
+  const { w, h } = viewSize(scene);
+  const cover = scene.add
+    .rectangle(0, 0, w, h, 0x05080d, 0.92)
+    .setOrigin(0, 0)
+    .setDepth(5000)
+    .setInteractive();
+  const label = scene.add
+    .text(w / 2, h / 2, t('ui.prologue.range.preparing'), {
+      fontFamily: FONT_DISPLAY,
+      fontSize: '22px',
+      color: COLORS.textDim,
+    })
+    .setOrigin(0.5)
+    .setResolution(DPR)
+    .setDepth(5001);
+  await new Promise((r) => setTimeout(r, 40));
+  if (!current()) return { ok: false, cancelled: true };
+  const map = rangeMap();
+  await prepareBattleArt({
+    scene,
+    map,
+    squadClasses: LIVE_FIRE_CLASSES,
+    theme: { id: 'range', def: rangeTheme() },
+    rangeDrones: true,
+    onProgress: (f) => label.setText(t('ui.battle.preparing_pct', { pct: Math.round(f * 100) })),
+  });
+  if (!current()) return { ok: false, cancelled: true };
+  cover.destroy();
+  label.destroy();
+  scene.scene.start('Battle', { range });
   return { ok: true };
 }

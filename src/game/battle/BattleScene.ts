@@ -55,7 +55,15 @@ import {
 import { getBattleMap } from './battleMap';
 import { saveBattle, type MissionBattleContext, type SavedReport } from './battleSave';
 import { AfterActionPanel } from './AfterActionPanel';
-import { afterActionModel } from './afterAction';
+import { afterActionModel, rangeAfterModel } from './afterAction';
+import {
+  buildRangeBattle,
+  queueRangeReport,
+  rangeMap,
+  rangeResult,
+  type RangeBattleStart,
+} from './rangeBattle';
+import { releaseRangeDrones } from './pixelUnits';
 import {
   battleResultFrom,
   buildMissionBattle,
@@ -110,6 +118,8 @@ export interface BattleSceneData {
   seed?: number;
   saved?: BattleState;
   mission?: MissionBattleStart;
+  /** M4j: Sgt. Hale's live-fire range on the Anvil (the prologue's third trial). */
+  range?: RangeBattleStart;
 }
 
 type AbilityType = Exclude<ActionType, 'endTurn'>;
@@ -163,6 +173,7 @@ export class BattleScene extends Phaser.Scene {
   private startData: BattleSceneData = {};
   /** Mission battles: the intel marks, the first state (kills are counted by replaying from it) and the report. */
   private mission: MissionBattleStart | null = null;
+  private range: RangeBattleStart | null = null;
   private night: NightFx | null = null;
   private marks: IntelMarks | null = null;
   private initial: BattleState | null = null;
@@ -183,6 +194,7 @@ export class BattleScene extends Phaser.Scene {
     this.night = null;
     this.startData = data ?? {};
     this.mission = this.startData.mission ?? null;
+    this.range = this.startData.range ?? null;
     this.marks = null;
     this.initial = null;
     this.reported = false;
@@ -222,7 +234,11 @@ export class BattleScene extends Phaser.Scene {
       (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
     const mission = this.mission;
     const night = !!mission && holdNight(mission.colony, mission.context.spec);
-    const map = mission ? buildMissionMap(mission.context.spec, night) : getBattleMap();
+    const map = this.range
+      ? rangeMap()
+      : mission
+        ? buildMissionMap(mission.context.spec, night)
+        : getBattleMap();
     // A save from another map (the default skirmish vs a generated one) cannot be resumed here.
     const savedState = mission ? mission.saved : this.startData.saved;
     const saved = savedState?.mapId === map.id ? savedState : undefined;
@@ -231,6 +247,7 @@ export class BattleScene extends Phaser.Scene {
       this.initial = buildMissionBattle(mission.context.spec, mission.context.names);
       this.marks = intelMarksOf(mission.context.spec, this.initial);
     }
+    if (this.range) this.initial = buildRangeBattle(this.range);
     this.state = saved ?? this.initial ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
@@ -302,6 +319,7 @@ export class BattleScene extends Phaser.Scene {
     window.addEventListener('pagehide', this.saveNow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
+      if (this.range) releaseRangeDrones(this);
       document.removeEventListener('visibilitychange', keep);
       window.removeEventListener('pagehide', this.saveNow);
       this.scale.off('resize', this.layout, this);
@@ -975,8 +993,42 @@ export class BattleScene extends Phaser.Scene {
 
   /** The battle is over: a skirmish shows its result panel, a mission battle files its result and shows the report. */
   private showEnd(): void {
-    if (this.mission) this.finishMission(this.mission);
+    if (this.range) this.finishRange(this.range);
+    else if (this.mission) this.finishMission(this.mission);
     else this.showResult();
+  }
+
+  /** The range is over: keep the result for the colony to file, and show who cleared what. Nobody is hurt. */
+  private finishRange(range: RangeBattleStart): void {
+    const initial = this.initial as BattleState;
+    const result = rangeResult(initial, this.state, range);
+    if (!this.reported) {
+      this.reported = true;
+      try {
+        queueRangeReport(localStorage, range.slot, result);
+      } catch (err) {
+        console.warn('[battle] could not queue the range result', err);
+      }
+    }
+    const enemies = this.state.units.filter((u) => u.team === 'enemy');
+    const { w, h } = viewSize(this);
+    this.hud.showResult(null);
+    this.debriefPanel.show(
+      rangeAfterModel({
+        cleared: result.outcome === 'success',
+        turns: this.state.turn,
+        enemiesDown: enemies.filter((u) => u.status === 'dead').length,
+        enemies: enemies.length,
+        soldiers: result.soldiers.map((x) => ({
+          name: range.names[x.id] ?? x.id,
+          classId: this.state.units.find((u) => u.id === x.id)?.classId ?? 'rifleman',
+          kills: x.kills,
+          taggedOut: x.dead || x.hp <= 0,
+        })),
+      }),
+      w,
+      h,
+    );
   }
 
   /**
@@ -1039,6 +1091,10 @@ export class BattleScene extends Phaser.Scene {
 
   /** Back to the colony on the Map tab, with the mission's hex selected (the colony files the queued result). */
   private leaveToColony(): void {
+    if (this.range) {
+      this.scene.start('Colony', { slot: this.range.slot });
+      return;
+    }
     const mission = this.mission;
     if (!mission) {
       this.scene.start('Title');
@@ -1100,7 +1156,7 @@ export class BattleScene extends Phaser.Scene {
 
   private autosave(): Promise<void> {
     const backend = this.backend;
-    if (!backend) return Promise.resolve();
+    if (!backend || this.range) return Promise.resolve(); // the range is never kept: leaving restarts it
     const { state } = this;
     const context = this.mission?.context;
     const report = this.reportToKeep ?? undefined;
@@ -1134,7 +1190,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private goBack(): void {
-    if (this.mission) this.leaveToColony();
+    if (this.mission || this.range) this.leaveToColony();
     else this.scene.start('Title');
   }
 
