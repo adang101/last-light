@@ -5,8 +5,8 @@
  * only draws them and runs the commands they name. One sheet at a time: the scene closes the others first.
  */
 import Phaser from 'phaser';
-import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
-import { campaignView, wakeView } from '../../shared/colony';
+import type { ColonyAction, ColonyErrorKey, ColonyState, WreckChoice } from '../../shared/colony';
+import { campaignView, convoyView, wakeView, wreckView } from '../../shared/colony';
 import { DetailPanel, HUD_DEPTH } from '../colony/ColonyHud';
 import type { PanelPlace } from '../colony/ColonyHud';
 import type { PanelAction } from '../colony/interaction';
@@ -24,6 +24,8 @@ import {
   portraitKey,
 } from './art';
 import { ensureStoryArt } from './artSource';
+import { ENDING_ACT_TWO_ID, actTwoEndingDue, convoySheet, wreckSheet } from './actTwoModel';
+import type { ConvoyStep } from './actTwoModel';
 import type { HoldStep } from './storyModel';
 import {
   endingDue,
@@ -55,6 +57,13 @@ export interface StoryHost {
   /** Any other sheet, list or mode is open: the chips would sit on top of it. */
   sheetOpen(): boolean;
   openEnding(): void;
+  /** Act II's jumps (M4g): a hex's sheet, its mission briefing, the Research tab, the build menu, a room, the Map. */
+  showHex(hex: string): void;
+  openBrief(hex: string): void;
+  openResearch(): void;
+  openBuild(): void;
+  showRoom(roomId: string): void;
+  openMap(): void;
   /** The sheet moved or closed: lay the bars out again. */
   changed(): void;
 }
@@ -65,7 +74,9 @@ type View =
   | { kind: 'event' }
   | { kind: 'result'; eventId: string; choice: number }
   | { kind: 'wake'; pick: WakeChoice | null }
-  | { kind: 'hold'; step: HoldStep };
+  | { kind: 'hold'; step: HoldStep }
+  | { kind: 'wreck'; pick: WreckChoice | null }
+  | { kind: 'convoy'; step: ConvoyStep };
 
 const CARD_DEPTH = HUD_DEPTH + 40;
 const EDGE = 8;
@@ -174,6 +185,10 @@ export class StoryUi {
         return wakeSheet(s, v.pick);
       case 'hold':
         return holdSheet(s, this.host.minute(), v.step);
+      case 'wreck':
+        return wreckSheet(s, v.pick);
+      case 'convoy':
+        return convoySheet(s, this.host.minute(), v.step);
       default:
         return null;
     }
@@ -226,6 +241,11 @@ export class StoryUi {
       this.view = { kind: 'wake', pick: null };
     } else if (action.type === 'holdSacrifice' || action.type === 'startHold') {
       this.view = { kind: 'hold', step: { kind: 'menu' } };
+    } else if (action.type === 'startConvoy' || action.type === 'abortConvoy') {
+      this.view = { kind: 'convoy', step: { kind: 'menu' } };
+    } else if (action.type === 'chooseWreck' || action.type === 'beginActTwo') {
+      this.close();
+      return;
     }
     this.sig = '';
     this.panel.resetScroll();
@@ -248,6 +268,38 @@ export class StoryUi {
         this.close();
         this.host.openEnding();
         return;
+      case 'go':
+        this.go(arg ?? '');
+        return;
+      case 'wreck_pick':
+        this.view = { kind: 'wreck', pick: arg === 'bury' ? 'bury' : 'strip' };
+        break;
+      case 'wreck_back':
+        this.view = { kind: 'wreck', pick: null };
+        break;
+      case 'route_pick':
+        this.view = {
+          kind: 'convoy',
+          step: { kind: 'escort', route: arg === 'highway' ? 'highway' : 'river', ids: [] },
+        };
+        break;
+      case 'escort_toggle': {
+        const v = this.view;
+        if (v.kind !== 'convoy' || v.step.kind !== 'escort' || !arg) return;
+        const ids = v.step.ids.includes(arg)
+          ? v.step.ids.filter((x) => x !== arg)
+          : [...v.step.ids, arg];
+        this.view = { kind: 'convoy', step: { ...v.step, ids } };
+        this.sig = '';
+        this.render();
+        return;
+      }
+      case 'convoy_menu':
+        this.view = { kind: 'convoy', step: { kind: 'menu' } };
+        break;
+      case 'convoy_abort':
+        this.view = { kind: 'convoy', step: { kind: 'abort' } };
+        break;
       case 'wake_pick':
         this.view = { kind: 'wake', pick: arg === 'volunteers' ? 'volunteers' : 'needed' };
         break;
@@ -278,6 +330,27 @@ export class StoryUi {
     this.panel.resetScroll();
     this.render();
     this.host.changed();
+  }
+
+  /** Follow a jump: `hex:<key>`, `brief:<key>`, `room:<id>`, `research`, `build`, `map`, `wreck`, `convoy`. */
+  private go(target: string): void {
+    const i = target.indexOf(':');
+    const where = i < 0 ? target : target.slice(0, i);
+    const arg = i < 0 ? '' : target.slice(i + 1);
+    if (where === 'wreck') return this.open({ kind: 'wreck', pick: null });
+    if (where === 'convoy') return this.open({ kind: 'convoy', step: { kind: 'menu' } });
+    this.close();
+    if (where === 'hex') this.host.showHex(arg);
+    else if (where === 'brief') this.host.openBrief(arg);
+    else if (where === 'room') this.host.showRoom(arg);
+    else if (where === 'research') this.host.openResearch();
+    else if (where === 'build') this.host.openBuild();
+    else if (where === 'map') this.host.openMap();
+  }
+
+  /** The convoy's sheet, from its strip over the Colony and Map tabs. */
+  openConvoy(): void {
+    this.open({ kind: 'convoy', step: { kind: 'menu' } });
   }
 
   // --- per frame ---------------------------------------------------------------------------------------------
@@ -330,6 +403,11 @@ export class StoryUi {
       c.completedAt ?? '',
       h ? `${h.status}${h.waves}${h.attempts}${h.bonus}${h.sacrifice?.kind ?? ''}` : '',
       w ? `${w.choice}${w.remaining}${w.arrived}` : '',
+      c.choices.wreck ?? '',
+      c.act2 ? `${c.act2.boarding}${c.act2.convoy?.status}${c.act2.convoy?.progress}` : '',
+      c.act2?.convoy?.attackId ?? '',
+      s.missions.length,
+      s.research.active.length + s.research.queue.length,
     ].join('.');
   }
 
@@ -385,6 +463,24 @@ export class StoryUi {
       this.host.openEnding();
       return;
     }
+    if (actTwoEndingDue(s, (id) => this.memory.has(id))) {
+      this.memory.mark(ENDING_ACT_TWO_ID);
+      this.host.openEnding();
+      return;
+    }
+    // the wreck's choice and the convoy's roads each open their sheet once, when nothing else is open
+    if (!this.isOpen && !this.host.sheetOpen()) {
+      if (wreckView(s)?.choiceOpen && !this.memory.has('act2:wreck_sheet')) {
+        this.memory.mark('act2:wreck_sheet');
+        this.open({ kind: 'wreck', pick: null });
+        return;
+      }
+      if (convoyView(s)?.status === 'ready' && !this.memory.has('act2:convoy_sheet')) {
+        this.memory.mark('act2:convoy_sheet');
+        this.openConvoy();
+        return;
+      }
+    }
     // the wake and the Hold open their sheet once, when their chapter begins
     const c = campaignView(s);
     if (
@@ -410,11 +506,20 @@ export class StoryUi {
 
   private dismissCard(): void {
     if (!this.card) return;
+    const then = this.card.then;
     this.memory.mark(this.card.id);
     this.card = null;
     this.clearCard();
     this.chipSig = '';
     this.host.changed();
+    const s = this.host.state;
+    if (then === 'wreck') {
+      this.memory.mark('act2:wreck_sheet');
+      this.open({ kind: 'wreck', pick: null });
+    } else if (then === 'boarding') {
+      const inc = s.vault.incidents.find((i) => i.id === s.campaign.act2?.boardingId);
+      if (inc) this.host.showRoom(inc.roomId);
+    }
   }
 
   private clearCard(): void {

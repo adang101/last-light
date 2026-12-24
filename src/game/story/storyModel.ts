@@ -27,6 +27,7 @@ import { edenIndex, isCentre } from '../../shared/eden/rules';
 import { PROLOGUE_AUTO_MINUTES } from '../../data/vault/balance';
 import type { Row } from '../colony/colonyText';
 import { placeLabel, spanText } from '../squads/squadText';
+import { actTwoChip, actTwoWren, eventTrust, nextActTwoCard } from './actTwoModel';
 import { portraitKey, storyKeys } from './art';
 import type { ActTwoCard, ChapterCard, PortraitExpression, StoryCast } from './art';
 
@@ -141,8 +142,13 @@ export function wrenChip(state: ColonyState, minute: number): ChipModel | null {
       tone: left === null ? 'plain' : 'alert',
     };
   }
+  if (c.canBeginActTwo) return { text: t('campaign.act2.begin'), tone: 'alert' };
   if (c.complete) return { text: t('ui.story.chip.done'), tone: 'plain' };
   if (shuttleGrounded(state)) return { text: t('ui.story.chip.grounded'), tone: 'alert' };
+  if (c.act >= 2) {
+    const chip = actTwoChip(state);
+    if (chip) return chip;
+  }
   if (c.phase === 'hold') {
     const h = holdView(state);
     return {
@@ -205,7 +211,11 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
       command: { kind: 'step', id: 'event' },
     });
   }
-  if (view.phase === 'chapter') {
+  if (view.act >= 2) {
+    const two = actTwoWren(state, minute);
+    rows.push(...two.rows);
+    actions.push(...two.actions);
+  } else if (view.phase === 'chapter') {
     rows.push({ kind: 'head', text: t('campaign.wren.objectives') });
     for (const g of objectives(state)) {
       rows.push({
@@ -252,6 +262,15 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
     rows.push({ kind: 'text', text: t('campaign.chapter.5.intro.boss') });
   } else if (view.complete) {
     rows.push({ kind: 'text', text: t('campaign.ending.tbc.text') });
+    if (view.canBeginActTwo) {
+      actions.push({
+        id: 'begin_act2',
+        labelKey: 'campaign.act2.begin',
+        enabled: true,
+        primary: true,
+        command: { kind: 'dispatch', action: { type: 'beginActTwo' } },
+      });
+    }
     actions.push({
       id: 'ending',
       labelKey: 'ui.story.replay_ending',
@@ -279,10 +298,20 @@ export function eventSheet(state: ColonyState): StorySheet | null {
     { kind: 'text', text: t(ev.textKey) },
     { kind: 'dim', text: t('campaign.event.safe') },
   ];
+  const trust = state.campaign.act >= 2 ? eventTrust(state) : [];
   const actions: StoryAction[] = ev.choices.map((ch) => ({
     id: `choice_${ch.index}`,
-    labelKey: ch.safe ? 'ui.story.choice_safe' : 'ui.story.choice',
-    vars: { text: t(ch.labelKey) },
+    labelKey: trust[ch.index]
+      ? 'ui.act2.event.choice'
+      : ch.safe
+        ? 'ui.story.choice_safe'
+        : 'ui.story.choice',
+    vars: trust[ch.index]
+      ? {
+          text: t(ch.safe ? 'ui.story.choice_safe' : 'ui.story.choice', { text: t(ch.labelKey) }),
+          trust: trust[ch.index]!,
+        }
+      : { text: t(ch.labelKey) },
     enabled: ch.affordable,
     ...(ch.affordable ? {} : { reasonKey: 'campaign.event.afford' }),
     primary: ch.safe,
@@ -338,6 +367,8 @@ export interface CardModel {
   /** The goal line under the title (chapter cards). */
   goals: string[];
   buttonKey: string;
+  /** What the button leads on to, once the card is read (Act II's moments). */
+  then?: string;
 }
 
 /** A chapter's card: Act I's 0 to 5, Act II's 5 to 9 (9 is its finale). */
@@ -370,14 +401,13 @@ export function nextCard(state: ColonyState, seen: (id: string) => boolean): Car
   const view = campaignView(state);
   // the prologue's own captions and cards are the prologue screens' (src/game/prologue); the story's first card is chapter 1's
   if (view.mode !== 'story') return null;
-  // Act II counts on from 5, which Act I's finale card already is
-  const chapterId = `${view.act >= 2 ? 'act2:' : ''}chapter:${view.chapter}`;
+  if (view.act >= 2) return nextActTwoCard(state, seen);
+  const chapterId = `chapter:${view.chapter}`;
   if (view.phase === 'chapter' && view.chapter >= 1 && !seen(chapterId)) {
     const outro = outroOf(view.chapter - 1, state);
     return {
       id: chapterId,
-      art: chapterCardKey(view.chapter, view.act),
-      act: view.act,
+      art: chapterCardKey(view.chapter),
       kind: 'chapter',
       speaker: 'wren',
       kicker: t('ui.story.card.chapter', { n: view.chapter }),

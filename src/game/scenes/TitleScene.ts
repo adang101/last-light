@@ -4,7 +4,7 @@ import { CLASSES, ENEMIES, WEAPONS } from '../../data';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type Locale } from '../../i18n';
 import type { Backend } from '../../services/backend';
 import { createColonySync } from '../../services/colonySync';
-import { getLastSlot } from '../colony/colonySlots';
+import { cachedCanBeginActTwo, getLastSlot } from '../colony/colonySlots';
 import { SlotPicker } from './SlotPicker';
 import { loadBattle } from '../battle/battleSave';
 import { getBattleMap } from '../battle/battleMap';
@@ -48,6 +48,7 @@ export class TitleScene extends Phaser.Scene {
   private startButton!: Button;
   private continueButton!: Button;
   private endingButton!: Button;
+  private actTwoButton!: Button;
   private motionButton!: Button;
   private langButtons = new Map<Locale, Button>();
   private savedBattle: BattleState | null = null;
@@ -127,9 +128,23 @@ export class TitleScene extends Phaser.Scene {
       fontSize: 16,
       minWidth: 200,
       minHeight: 44,
-      onClick: () => this.scene.start('Ending', { from: 'Title', slot: getLastSlot() ?? 0 }),
+      onClick: () =>
+        this.scene.start('Ending', {
+          from: 'Title',
+          slot: getLastSlot() ?? 0,
+          canBegin: cachedCanBeginActTwo(getLastSlot() ?? 0),
+        }),
     });
     this.endingButton.setVisible(endingSeen());
+    this.actTwoButton = new Button(this, 0, 0, {
+      labelKey: 'ui.act2.title.begin',
+      fontSize: 18,
+      minWidth: 200,
+      minHeight: 48,
+      primary: true,
+      onClick: () => this.scene.start('Colony', { slot: getLastSlot() ?? 0, beginActTwo: true }),
+    });
+    this.actTwoButton.setVisible(cachedCanBeginActTwo(getLastSlot() ?? 0));
     this.motionButton = new Button(this, 0, 0, {
       labelKey: getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off',
       fontSize: 15,
@@ -245,6 +260,7 @@ export class TitleScene extends Phaser.Scene {
     this.startButton.refresh();
     this.continueButton.refresh();
     this.endingButton.refresh();
+    this.actTwoButton.refresh();
     this.motionButton
       .setLabel(getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off')
       .setActive(getReduceMotion());
@@ -316,8 +332,11 @@ export class TitleScene extends Phaser.Scene {
     const lastY = hasContinue ? skirmishY + 58 : skirmishY;
     const endY = this.endingButton.visible ? lastY + 52 : lastY;
     this.endingButton.setPosition(cx, endY);
-    this.status.setPosition(cx, endY + 40);
-    this.motionButton.setPosition(cx, endY + 68);
+    // Act II waits for a finished Act I colony: its door sits under the replay
+    const actY = this.actTwoButton.visible ? endY + 54 : endY;
+    this.actTwoButton.setPosition(cx, actY);
+    this.status.setPosition(cx, actY + 40);
+    this.motionButton.setPosition(cx, actY + 68);
 
     const rowY = hasArt ? this.motionButton.y + 76 : Math.max(h * 0.89, this.motionButton.y + 70);
     this.languageLabel.setPosition(cx, rowY - 32);

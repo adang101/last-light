@@ -1,5 +1,29 @@
 /** Where the ending's picture and its marks land on a screen (pure). */
-import { ENDING, ENDING_CORE, ENDING_TEXT } from './art';
+import { CARD_ART_PX, ENDING, ENDING_CORE, ENDING_TEXT } from './art';
+
+/**
+ * Act II's two pages (M4g): pixel art at whole device px per art px. A tall screen is covered, as above; a wide one
+ * shows the whole picture in the middle, so the words in its sky stay on screen.
+ */
+export function actTwoEndingLayout(
+  w: number,
+  h: number,
+  dpr: number,
+): { k: number; x: number; y: number; text: { x: number; y: number; w: number } } {
+  const wide = w / h > (ENDING.w / ENDING.h) * 1.5;
+  const unit = CARD_ART_PX * dpr;
+  const fit = wide ? h / ENDING.h : Math.max(w / ENDING.w, h / ENDING.h);
+  const k = Math.max(1, (wide ? Math.floor : Math.ceil)(fit * unit - 1e-6)) / unit;
+  const x = (w - ENDING.w * k) / 2;
+  const y = h - ENDING.h * k;
+  const tw = Math.min(w - 32, Math.max(280, Math.min(ENDING_TEXT.w * k, 420)));
+  return {
+    k,
+    x,
+    y,
+    text: { x: (w - tw) / 2, y: Math.max(24, y + ENDING_TEXT.y * k), w: tw },
+  };
+}
 
 /** Where the picture and its marks land on a screen: it covers the screen, anchored at the bottom. */
 export function endingLayout(

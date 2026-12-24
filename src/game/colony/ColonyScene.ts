@@ -28,6 +28,7 @@ import { type Backend, createBackend } from '../../services/backend';
 import { ColonySession, FLUSH_MS } from '../../services/colonySession';
 import { createColonySync } from '../../services/colonySync';
 import { applyAction, markSeen, simulate } from '../../shared/colony';
+import { campaignView } from '../../shared/colony';
 import type { Tier } from '../../shared/colony';
 import { buildColonyReport, shouldReport } from '../../shared/colony/report';
 import type { ColonyReport } from '../../shared/colony/report';
@@ -492,7 +493,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private savedBattles = new Map<string, SavedBattle>();
   private starting = false;
 
-  init(data?: { slot?: number; openMapHex?: string | null; autoBattle?: string | null }): void {
+  /** Came from Act I's ending or the title to open Act II (M4g). */
+  private beginActTwo = false;
+
+  init(data?: {
+    slot?: number;
+    openMapHex?: string | null;
+    autoBattle?: string | null;
+    beginActTwo?: boolean;
+  }): void {
+    this.beginActTwo = data?.beginActTwo === true;
     this.openMapHex = data?.openMapHex ?? null;
     this.autoBattle = data?.autoBattle ?? null;
     this.savedBattles = new Map();
@@ -554,6 +564,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.mapMissionPending = null;
     this.mapHexPending = null;
     this.mapBriefPending = null;
+    this.mapAssaultPending = null;
     this.savedBattles = new Map();
     this.labFx = new Map();
     this.signalFx = new Map();
@@ -670,6 +681,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (import.meta.env.DEV) this.installDebugHook();
     this.time.delayedCall(EDEN_PRELOAD_MS, () => void this.loadEden());
     this.showAwayReport();
+    if (this.beginActTwo && campaignView(this.state).canBeginActTwo) {
+      this.dispatch({ type: 'beginActTwo' });
+    }
+    this.beginActTwo = false;
     void this.afterStart();
   }
 
@@ -2505,12 +2520,47 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       busy: () => scene.starting || !scene.ready,
       sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen,
       openEnding: () => {
-        void scene
-          .flush()
-          .finally(() => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }));
+        const view = campaignView(scene.state);
+        const data = {
+          from: 'Colony',
+          slot: scene.slot,
+          act: view.actTwoComplete ? 2 : 1,
+          canBegin: view.canBeginActTwo,
+        };
+        void scene.flush().finally(() => scene.scene.start('Ending', data));
       },
+      showHex: (hex) => scene.showHex(hex),
+      openBrief: (hex) => scene.openAssault(hex),
+      openResearch: () => scene.setTab('research'),
+      openBuild: () => {
+        scene.setTab('colony');
+        if (!scene.buildMenu.open) scene.toggleBuildMenu();
+      },
+      showRoom: (roomId) => {
+        scene.setTab('colony');
+        scene.select({ kind: 'room', id: roomId });
+      },
+      openMap: () => scene.setTab('map'),
       changed: () => scene.layoutBars(),
     };
+  }
+
+  /** The Map tab with the assault briefing of a story hex open (M4g). */
+  openAssault(hex: string): void {
+    if (!this.ready) return;
+    this.mapAssaultPending = hex;
+    this.setTab('map');
+    this.selectPendingAssault();
+  }
+
+  private mapAssaultPending: string | null = null;
+
+  private selectPendingAssault(): void {
+    if (!this.mapAssaultPending || !this.eden || this.tab !== 'map') return;
+    const hex = this.mapAssaultPending;
+    this.mapAssaultPending = null;
+    if (!this.eden.openBriefing(hex, 'assault')) this.eden.select(hex);
+    this.layoutBars();
   }
 
   /** Go to a mission: the Map tab, with its sheet open. */
@@ -2714,6 +2764,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (this.tab === 'map') this.enterMap();
       this.selectPendingHex();
       this.selectPendingBrief();
+      this.selectPendingAssault();
       this.selectPendingDrop();
       this.selectPendingMission();
     } catch (err) {
