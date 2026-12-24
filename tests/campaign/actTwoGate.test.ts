@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { applyAction } from '../../src/shared/colony/actions';
+import { simulate } from '../../src/shared/colony/sim';
+import type { ColonyState } from '../../src/shared/colony/types';
 import { runActTwo } from './actTwoPlayer';
 import type { ActTwoRun } from './actTwoPlayer';
+import { at } from './actTwoStates';
 
 /**
  * The M4g gate (bible: M4g Act II). A scripted player who finished Act I, three short sessions a day, plays Act II
  * from the Act I gate's end state: the four chapters, the Long Convoy and the Plough (capped at 50% on Auto, so it is
- * fought by hand). For every seed it finishes within 32 sessions (median 21 to 26), is never Hungry for a full hour,
+ * prepared for and fought for real: the battle engine, with real deaths). For every seed it finishes within 32 sessions (median 21 to 26), is never Hungry for a full hour,
  * touches at most two modes in every session, never sees Detection above 50, ends with at least 3 settlements and has
- * Sgt. Hale alive. The seeds are played a few per test so no single one is slow.
+ * Sgt. Hale alive. Over all seeds, most sessions open with Detection below the cap (the player dampens as the act
+ * teaches, and a colony that does not would fail this). Each seed is its own test so no single one is slow.
  */
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1);
-const BATCH = 4;
 const runs = new Map<number, ActTwoRun>();
 const runOf = (seed: number): ActTwoRun => {
   let r = runs.get(seed);
@@ -19,32 +23,23 @@ const runOf = (seed: number): ActTwoRun => {
 };
 
 describe('Act II gate: a player who finished Act I finishes Act II', () => {
-  const batches = Array.from({ length: SEEDS.length / BATCH }, (_, i) =>
-    SEEDS.slice(i * BATCH, (i + 1) * BATCH),
-  );
-  it.each(batches)(
-    'seeds %i, %i, %i, %i: finish in time, fed, quiet enough, three settlements, Hale alive',
-    (...seeds) => {
-      for (const seed of seeds as number[]) {
-        const r = runOf(seed);
-        const at = `seed ${seed}`;
-        expect(r.finishedSession, at).not.toBeNull();
-        expect(r.finishedSession as number, at).toBeLessThanOrEqual(32);
-        expect(r.longestHungry, at).toBeLessThan(60);
-        for (const x of r.sessions)
-          expect(x.modes.length, `${at} session ${x.index}`).toBeLessThanOrEqual(2);
-        expect(r.maxDetection, at).toBeLessThanOrEqual(50);
-        expect(r.state.eden.settlements.length, at).toBeGreaterThanOrEqual(3);
-        expect(
-          r.state.colonists.some((c) => c.named === 'hale'),
-          at,
-        ).toBe(true);
-        const c = r.state.campaign;
-        expect(c.flags, at).toEqual(
-          expect.arrayContaining(['act_2_complete', 'plough_down', 'first_drop', 'wreck_chosen']),
-        );
-        expect(['strip', 'bury'], at).toContain(c.choices.wreck);
-      }
+  it.each(SEEDS)(
+    'seed %i: finishes in time, fed, quiet enough, three settlements, Hale alive',
+    (seed) => {
+      const r = runOf(seed);
+      expect(r.finishedSession).not.toBeNull();
+      expect(r.finishedSession as number).toBeLessThanOrEqual(32);
+      expect(r.longestHungry).toBeLessThan(60);
+      for (const x of r.sessions)
+        expect(x.modes.length, `session ${x.index}`).toBeLessThanOrEqual(2);
+      expect(r.maxDetection).toBeLessThanOrEqual(50);
+      expect(r.state.eden.settlements.length).toBeGreaterThanOrEqual(3);
+      expect(r.state.colonists.some((c) => c.named === 'hale')).toBe(true);
+      const c = r.state.campaign;
+      expect(c.flags).toEqual(
+        expect.arrayContaining(['act_2_complete', 'plough_down', 'first_drop', 'wreck_chosen']),
+      );
+      expect(['strip', 'bury']).toContain(c.choices.wreck);
     },
     60_000,
   );
@@ -61,6 +56,28 @@ describe('Act II gate: a player who finished Act I finishes Act II', () => {
     );
     expect(median).toBeGreaterThanOrEqual(21);
     expect(median).toBeLessThanOrEqual(26);
+  }, 60_000);
+
+  it('opens most sessions with Detection below the cap', () => {
+    const all = SEEDS.map(runOf);
+    const share = all.map((r) =>
+      Math.round((100 * r.openedAt.filter((d) => d < 50).length) / r.openedAt.length),
+    );
+    const below = all.reduce((n, r) => n + r.openedAt.filter((d) => d < 50).length, 0);
+    const sessions = all.reduce((n, r) => n + r.openedAt.length, 0);
+    console.info(
+      `Act II gate: Detection below the cap as ${below} of ${sessions} sessions open; by seed (%): ${share.sort((a, b) => a - b).join(' ')}`,
+    );
+    expect(below / sessions).toBeGreaterThan(0.55);
+  }, 60_000);
+
+  it('fights the Plough for real', () => {
+    const fights = SEEDS.flatMap((s) => runOf(s).fights);
+    const won = fights.filter((f) => f.won).length;
+    console.info(
+      `Act II gate: the Plough won in ${won} of ${fights.length} battles, ${fights.reduce((n, f) => n + f.dead, 0)} soldiers lost`,
+    );
+    for (const s of SEEDS) expect(runOf(s).fights.at(-1)?.won, `seed ${s}`).toBe(true);
   }, 60_000);
 
   it('opens the chapters in order, then the convoy and the Plough', () => {
@@ -81,4 +98,66 @@ describe('Act II gate: a player who finished Act I finishes Act II', () => {
       expect(finale, `seed ${seed}`).toBeLessThan(Infinity);
     }
   }, 60_000);
+});
+
+/** The colony just after the whole squad was lost to the Plough, hand-fought, gear and all. */
+function wiped(seed: number): ColonyState {
+  const s = at('plough', seed);
+  const squad = s.colonists
+    .filter((c) => c.soldier?.active && c.soldier.missionId === null && !c.soldier.stationedAt)
+    .slice(0, 5);
+  for (const c of squad) {
+    Object.assign(c.soldier!, { woundedUntil: 0, fatigueUntil: 0 });
+    delete c.injuredUntil;
+  }
+  const must = (from: ColonyState, a: Parameters<typeof applyAction>[1]): ColonyState => {
+    const r = applyAction(from, a, from.minute);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+  const sent = must(s, {
+    type: 'launchMission',
+    kind: 'assault',
+    hex: s.campaign.sites.plough!,
+    soldierIds: squad.map((c) => c.id),
+    mode: 'manual',
+  });
+  const landed = simulate(sent, sent.missions[0]!.arriveAt).state;
+  const m = landed.missions[0]!;
+  const open = must(landed, { type: 'openBattle', missionId: m.id });
+  open.minute += 20; // past the battle's floor
+  return must(open, {
+    type: 'reportBattle',
+    missionId: m.id,
+    result: {
+      battleSeed: m.battleSeed,
+      outcome: 'failure',
+      soldiers: m.soldierIds.map((id) => ({
+        id,
+        hp: 0,
+        maxHp: 10,
+        wounded: false,
+        dead: true,
+        kills: 0,
+      })),
+    },
+  });
+}
+
+describe('a lost Plough is not the end', () => {
+  it.each([1, 2, 7])(
+    'seed %i: with the whole squad dead, another is raised and wins',
+    (seed) => {
+      const from = wiped(seed);
+      const lostAt = from.minute;
+      const r = runActTwo(seed, { from });
+      expect(r.finishedSession).not.toBeNull();
+      const days = (r.sessions.at(-1)!.minute - lostAt) / 1440;
+      console.info(
+        `Act II: back from a wipe, seed ${seed}: ${r.finishedSession} sessions (${days.toFixed(1)} days)`,
+      );
+      expect(r.finishedSession as number).toBeLessThanOrEqual(30);
+    },
+    60_000,
+  );
 });

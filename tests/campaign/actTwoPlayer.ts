@@ -3,8 +3,11 @@
  * from the Act I player's end state, presses Begin Act II, and follows Wren's objectives: it runs the ship as the
  * new player does, keeps the Landfall Base as the Landfall player does, settles the basin and links it by road, and
  * answers whatever the story asks. It uses only the public colony API (`applyAction`) and the story's read models,
- * looks only at revealed ground, and resolves every fight on Auto except the Plough, which is capped at 50% on Auto
- * and is fought by hand (won four times in five, as the Act I player wins Kel-Vas).
+ * looks only at revealed ground, and resolves every fight on Auto except the Plough, which is capped at 50% on Auto.
+ * It gets ready for that one as a sensible player would (a second Heavy, ability picks, the Training Range and Mk II
+ * gear bought with the Alloys that would sit idle) and then fights it for real: the battle engine, the scripted
+ * battle player (`ploughBot.ts`), and whoever falls stays fallen. It keeps the colony quiet as the act teaches: a
+ * staffed Dampener Core, Pylons over its noisiest ground and the wrecks' beacons hushed (`actTwoWorks.ts`).
  */
 import { MAX_SQUAD, MIN_SQUAD, RANK_LEVEL } from '../../src/data/missions/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
@@ -34,7 +37,7 @@ import type {
 import { hexDistance, hexKey, neighbours, parseHexKey } from '../../src/shared/eden/hex';
 import { hasRoad, linkedGroups } from '../../src/shared/eden/roads';
 import { aegisZoneKeys, edenIndex, housingOf, settlementPops } from '../../src/shared/eden/rules';
-import { briefingOdds } from '../../src/shared/missions';
+import { briefingOdds, missionBattleSpec } from '../../src/shared/missions';
 import { soldierStrength } from '../../src/shared/missions/squad';
 import { notReady, rosterCap } from '../../src/shared/soldiers/readiness';
 import { isWrecked } from '../../src/shared/vault';
@@ -50,11 +53,14 @@ import {
 import { landfallEdenSession } from '../eden/landfallPlayer';
 import type { LandfallRun } from '../eden/landfallPlayer';
 import { runActOne } from './actOnePlayer';
+import { arm, fightThePlough, ploughSquad, quiet, readyForThePlough, works } from './actTwoWorks';
+import type { Hand } from './actTwoWorks';
 
 export type Mode = 'vault' | 'eden' | 'battle';
 
 /** The war table's actions; the Research and Squads tabs and the story's own cards belong to the vault. */
 const EDEN_ACTIONS = new Set<string>([
+  'goQuiet',
   'found',
   'improve',
   'sendDown',
@@ -78,8 +84,9 @@ export const modeOf = (type: string): Mode =>
   BATTLE_ACTIONS.has(type) ? 'battle' : EDEN_ACTIONS.has(type) ? 'eden' : 'vault';
 
 export const MAX_ACT_TWO_SESSIONS = 40;
-/** The chance the player wins the hand-played Plough in one go. */
-const HAND_WIN_PERCENT = 80;
+/** Visits the player will spend getting a squad ready before going to the Plough with what it has. */
+const PREPARE_VISITS = 18;
+const FULL_ALLOYS = 700;
 /** How long a player stays at the screen with the column on the road, in one sitting. */
 const WATCH_MINUTES = 60;
 const BASIN_SETTLERS = 8;
@@ -87,10 +94,14 @@ const BASIN_SETTLERS = 8;
 const BASIN_FIRST_SETTLERS = 3;
 const BASIN_GARRISON = 3;
 /** How far from the base a player settles without first looking harder. */
-const FOUND_WITHIN = 7;
+const FOUND_WITHIN = 6;
 const FOUND_PATIENCE = 6;
 /** The roster a player keeps once the Barracks stands: two garrisons and two squads' worth. */
 const ROSTER_WANTED = 13;
+
+/** Mines are loud: once Act II's colony has Alloys to spare, it digs no more. */
+const storesFull = (s: ColonyState): boolean =>
+  s.campaign.act === 2 && s.resources.alloys >= FULL_ALLOYS;
 
 export const startOf = (seed: number): number => 1440 * (seed % 4) + ((seed * 197) % 1440);
 
@@ -126,9 +137,12 @@ export interface ActTwoRun {
   chapterAt: Record<number, number>;
   longestHungry: number;
   maxDetection: number;
+  /** Detection as each Act II session opened. */
+  openedAt: number[];
+  fights: { won: boolean; dead: number }[];
 }
 
-class Player {
+class Player implements Hand {
   s: ColonyState;
   log = newLog();
   modes = new Set<Mode>();
@@ -139,6 +153,10 @@ class Player {
   barred = new Set<string>();
   /** Visits spent waiting for somewhere near enough to settle. */
   waited = 0;
+  /** Visits with the Plough standing and no battle sent yet. */
+  stalled = 0;
+  /** The hand-fought battles: won or lost, and how many fell. */
+  fights: { won: boolean; dead: number }[] = [];
   maxDetection = 0;
   rng: Rng;
   constructor(
@@ -259,7 +277,7 @@ class Player {
   }
 
   /** A free spot in the open decks for a room of `cells`. */
-  private spot(cells: number): { layer: number; x: number } | null {
+  spot(cells: number): { layer: number; x: number } | null {
     for (let layer = 1; layer <= this.s.layersOpen; layer++) {
       for (let x = 0; x + cells <= GRID_WIDTH; x++) {
         if (!this.s.rooms.some((r) => r.layer === layer && x < r.x + r.cells && r.x < x + cells)) {
@@ -330,7 +348,8 @@ class Player {
   research(minute: number): void {
     const c = this.s.campaign;
     if (c.act !== 2) return;
-    const want: string[] = [];
+    // Mk II armor is the one node the Plough asks for beyond what Act I left.
+    const want: string[] = ['body_armor_i'];
     if (c.chapter >= 7) want.push('oast_program');
     if (c.chapter >= 8) want.push('ash_restoration');
     for (const nodeId of want) {
@@ -417,12 +436,15 @@ class Player {
 
   missions(minute: number): void {
     if (this.s.campaign.act !== 2) return;
-    if (storySites(this.s).some((x) => x.open)) this.muster(minute);
+    // The Plough can wait, so the new land keeps its garrison for it.
+    if (storySites(this.s).some((x) => x.open && !x.boss)) this.muster(minute);
     if (this.s.missions.length > 0) return;
     for (const site of storySites(this.s).filter((x) => x.open)) {
       const pool = this.ready(minute).filter((c) => !site.drop || isCinder(c));
-      const ids = this.squad(pool, site.kind === 'capture');
+      const ids = site.boss ? ploughSquad(this, minute) : this.squad(pool, site.kind === 'capture');
       if (!ids) continue;
+      // The Plough waits for a squad that can beat it, though not for ever.
+      if (site.boss && !readyForThePlough(this, ids) && this.stalled++ < PREPARE_VISITS) continue;
       const need = site.boss ? 0 : site.kind === 'scout' ? 20 : 60;
       if (
         this.launch(minute, site.kind, site.hex, ids, {
@@ -620,6 +642,7 @@ class Player {
       const home = this.s.eden.settlements.find((x) => x.id === id)!;
       if (home.job || (settlementPops(this.s.colonists).get(id) ?? 0) < 2) continue;
       for (const improvement of ['farm', 'mine'] as const) {
+        if (improvement === 'mine' && storesFull(this.s)) continue;
         if (home.held.some((k) => index.get(k)?.improvement === improvement)) continue;
         const hex = home.held.find((h) =>
           this.can({ type: 'improve', settlementId: id, hex: h, improvement }, minute),
@@ -683,32 +706,18 @@ class Player {
     return now;
   }
 
-  /** The Plough by hand: open the waiting battle and report it. */
+  /** The Plough by hand: open the waiting battle, fight it and report what happened. */
   plough(minute: number): boolean {
     let fought = false;
     for (const m of this.s.missions) {
       if (m.story !== 'plough' || m.status !== 'awaiting_battle') continue;
+      const spec = missionBattleSpec(this.s, m.id)!;
       if (!this.act({ type: 'openBattle', missionId: m.id }, minute)) continue;
-      const win = this.rng.chance(HAND_WIN_PERCENT);
-      this.act(
-        {
-          type: 'reportBattle',
-          missionId: m.id,
-          result: {
-            battleSeed: m.battleSeed,
-            outcome: win ? 'success' : 'failure',
-            soldiers: m.soldierIds.map((id, i) => ({
-              id,
-              hp: win ? 6 : 1,
-              maxHp: 10,
-              wounded: !win || i === 0,
-              dead: false,
-              kills: win ? 2 : 0,
-            })),
-          },
-        },
-        minute,
-      );
+      const result = fightThePlough(spec);
+      const dead = result.soldiers.filter((x) => x.dead).length;
+      this.fights.push({ won: result.outcome !== 'failure', dead });
+      this.stalled = 0;
+      this.act({ type: 'reportBattle', missionId: m.id, result }, minute);
       fought = true;
     }
     return fought;
@@ -723,16 +732,25 @@ class Player {
       this.act({ type: 'rebuildShuttle', salvage: true }, minute);
     }
     this.answerWarnings(minute);
+    // Before anything else takes a settlement's one job: the Pylons the act asks for.
+    if (this.s.campaign.act === 2) quiet(this, minute);
     this.settle(minute);
+    this.restore(minute); // the chapter's road goes ahead of another field
     const log = newLog();
-    this.s = landfallEdenSession(this.s, minute, log, this.built, { mineFirst: true });
+    this.s = landfallEdenSession(this.s, minute, log, this.built, {
+      mineFirst: true,
+      noMoreMines: storesFull,
+    });
     this.log.events.push(...log.events);
     this.modes.add('eden');
     this.research(minute);
     this.barracks(minute);
     this.dropBay(minute);
     this.recruit(minute);
-    this.restore(minute);
+    if (this.s.campaign.act === 2) {
+      works(this, minute);
+      arm(this, minute);
+    }
     // With the column waiting, it goes first; side errands would take its escort.
     const later = this.convoy(minute);
     this.missions(minute);
@@ -763,6 +781,7 @@ export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
   const sessions: SessionRecord[] = [];
   const chapterAt: Record<number, number> = {};
   let finished: number | null = null;
+  const openedAt: number[] = [];
   const max = opts.maxSessions ?? MAX_ACT_TWO_SESSIONS;
   const record = (minute: number): void => {
     const c = p.s.campaign;
@@ -801,6 +820,7 @@ export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
       }
       if (opts.attend && !opts.attend(index++)) continue;
       p.modes = new Set<Mode>();
+      if (p.s.campaign.act === 2) openedAt.push(p.s.signal?.detection ?? 0);
       const end = p.session(minute);
       record(end);
     }
@@ -819,6 +839,8 @@ export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
       chapterAt,
       longestHungry: p.longest,
       maxDetection: p.maxDetection,
+      openedAt,
+      fights: p.fights,
     };
   }
 }
