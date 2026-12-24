@@ -55,7 +55,6 @@ function actTwoRoom(state: ColonyState, room: Room, rows: Row[]): Row[] {
     ...woken,
     ...rest,
     { kind: 'head', text: t('ui.vault_room.head') },
-    { kind: 'dim', text: t('ui.vault_room.opens') },
     { kind: 'dim', text: t('ui.vault_room.surge', { percent: REACTIVATION_PERCENT }) },
   ];
 }

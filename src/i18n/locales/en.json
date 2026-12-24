@@ -3049,7 +3049,7 @@
   "ui.eden.link.stock_note": "{per} of each per settlement linked. {people} people eat from it.",
   "ui.eden.bay.carry": "Carry per run",
   "ui.eden.bay.carry_value": "{n} of each",
-  "ui.eden.bay.carry_tiers": "By bay tier: {t1}, {t2} or {t3} of each resource a run.",
+  "ui.eden.bay.carry_tiers": "By bay tier: {t1, number}, {t2, number} or {t3, number} of each resource a run.",
   "ui.eden.bay.second_note": "A second shuttle flies between the first's runs. It needs Settler Charter.",
   "ui.cryo.sub": "Tier {tier}",
   "ui.cryo.wake_head": "Standard wake",
@@ -3067,13 +3067,13 @@
   "ui.cryo.reason.beds": "Needs {need} free beds; there are {free}.",
   "ui.cryo.reason.cryo": "Need {cost} Cryo-stock; you have {have}.",
   "ui.rec_deck.note": "Its morale adds to the Mess Hall's. It needs power and no crew.",
-  "ui.vault_room.head": "The Vault",
-  "ui.vault_room.opens": "Opens Precursor Engineering's second tier of research.",
+  "ui.vault_room.head": "Reactivation",
   "ui.vault_room.surge": "About {percent}% a day, something in it wakes: a power surge in this room. Send crew to it at once, before it jumps to the next room or catches fire.",
   "ui.vault_room.woken": "The vault has woken. Send crew now to put the surge out.",
   "colony.report.wake": "{n} sleepers woke",
   "colony.report.restored": "Ash restored at {place}",
   "colony.report.vigil_silenced": "The Vigil over {region} was silenced",
   "colony.report.linked": "Road link formed: {a} and {b}",
-  "colony.report.unlinked": "Road link broken: {a} and {b}"
+  "colony.report.unlinked": "Road link broken: {a} and {b}",
+  "ui.colony.morale_bonus_uncrewed": "+{amount}"
 }
