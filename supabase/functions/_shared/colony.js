@@ -6485,6 +6485,17 @@ function getUpgradeDef(id) {
   return def2;
 }
 
+// src/shared/eden/income.ts
+function nothingMining(s) {
+  if (s.rooms.some((r) => r.type === "mine_shaft")) return false;
+  const index = edenIndex(s.eden);
+  return !s.eden.settlements.some(
+    (st) => st.job?.improvement === "mine" || [...crewOf(s, st)].some((key) => index.get(key)?.improvement === "mine")
+  );
+}
+var belowAMine = (alloys) => alloys < getImprovementDef("mine").cost;
+var rebuildWouldStrand = (s) => s.campaign.mode === "story" && nothingMining(s) && belowAMine(s.resources.alloys - REBUILD_ALLOYS);
+
 // src/shared/eden/shuttle.ts
 function landingRegion(state) {
   return state.eden.hexes.find((h) => hexKey(h.q, h.r) === state.eden.landing)?.region ?? START_REGION;
@@ -6878,7 +6889,9 @@ function rebuildShuttle(s, now, events, salvage = false) {
   const hull = hullOf(s, which);
   if (!hull?.destroyed) return "not_grounded";
   const cost = salvage ? SALVAGE_REBUILD_ALLOYS : REBUILD_ALLOYS;
-  if (salvage && s.resources.alloys >= REBUILD_ALLOYS) return "not_salvage";
+  if (salvage && s.resources.alloys >= REBUILD_ALLOYS && !rebuildWouldStrand(s)) {
+    return "not_salvage";
+  }
   if (s.resources.alloys < cost) return "poor";
   s.resources.alloys -= cost;
   hull.destroyed = false;
