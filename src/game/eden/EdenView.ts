@@ -1432,7 +1432,7 @@ export class EdenView {
       const tag = c.here
         ? t('ui.aegis.pick.here')
         : c.busy
-          ? t('ui.aegis.pick.busy')
+          ? t(c.convoy ? 'ui.act2.job_convoy' : 'ui.aegis.pick.busy')
           : c.woundMinutes > 0
             ? t('ui.squads.pick.wounded')
             : c.elsewhere

@@ -8,6 +8,8 @@ import type { PrologueHost } from '../prologue/PrologueUi';
 import { startRangeBattle } from '../battle/missionFlow';
 import { dropRangeReport, rangeStart, readRangeReport } from '../battle/rangeBattle';
 import { StoryUi } from '../story/StoryUi';
+import { ConvoyStrip } from '../story/ConvoyStrip';
+import { convoyStrip } from '../story/actTwoModel';
 import type { StoryHost } from '../story/StoryUi';
 import { storyArt } from '../story/artSource';
 import { researchArt } from '../research/artSource';
@@ -487,6 +489,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private groundFx!: GroundRoomFxLayer;
   private missionUi!: MissionUi;
   private strikeUi!: StrikeUi;
+  private convoyStrip!: ConvoyStrip;
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
   private mapMissionPending: string | null = null;
   /** The unfinished battles found for this colony's missions that are in battle, by mission. */
@@ -2041,6 +2044,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       expand: () => this.closeOtherSheets(),
       changed: () => this.layoutBars(),
     });
+    this.convoyStrip = new ConvoyStrip(this, () => this.story.openConvoy());
     this.squads = new SquadsView(this, this.squadsHost());
     this.research = new ResearchView(this, this.researchHost());
     this.story = new StoryUi(
@@ -2299,6 +2303,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       // only the mission banner stays off this tab (its rows show the status); a strike must never expire unseen
       y = this.topBar.height + 4;
     }
+    // on a wide screen an open side sheet takes the right edge: the banners stop short of it
+    const side = narrow ? null : this.sheetSpace().sheet;
+    if (side && side.x > x) bw = Math.min(bw, side.x - x - 8);
     const h = this.strikeUi.place(x, y, bw, shown, { narrow, chip });
     this.missionUi.extraTop = h > 0 ? h + 6 : 0;
     this.missionUi.place(
@@ -2306,6 +2313,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       y + this.missionUi.extraTop,
       bw,
       shown && this.tab !== 'squads' && this.tab !== 'research',
+    );
+    // the convoy's strip goes under the banners; it gives way to any open sheet
+    const banner = this.missionUi.bannerRect.h;
+    const under = y + this.missionUi.extraTop + (banner > 0 ? banner + 6 : 0);
+    const quiet =
+      (this.tab === 'colony' || this.tab === 'map') &&
+      !(narrow && this.anySheetOpen()) &&
+      !this.story.cardOpen;
+    this.convoyStrip.place(
+      quiet ? convoyStrip(this.state, this.state.minute) : null,
+      x,
+      under,
+      Math.min(bw, 420),
     );
   }
 
@@ -2910,7 +2930,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Room the mission banner takes at the top of the screen (zero when it is hidden). */
   private bannerOffset(): number {
     const r = this.missionUi?.bannerRect;
-    return (this.missionUi?.extraTop ?? 0) + (r && r.h > 0 ? r.h + 6 : 0);
+    const c = this.convoyStrip?.rect;
+    return (
+      (this.missionUi?.extraTop ?? 0) + (r && r.h > 0 ? r.h + 6 : 0) + (c && c.h > 0 ? c.h + 6 : 0)
+    );
   }
 
   private placeEventLine(now: number): void {

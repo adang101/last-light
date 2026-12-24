@@ -101,16 +101,23 @@ export function strikeLines(
         attackId: a.id,
         status: a.status,
         hex,
-        text: t('ui.strike.warning', { place, time: timeLeft(a.landAt, nowMs) }),
+        text: t(a.story === 'convoy' ? 'ui.act2.strike.warning' : 'ui.strike.warning', {
+          place,
+          time: timeLeft(a.landAt, nowMs),
+        }),
         detail: [
           oddsText(state, a),
           dropped ? t('ui.ground.strip.dropped', { n: a.dropIds?.length ?? 0 }) : '',
+          a.story === 'convoy' ? t('ui.act2.strike.leave_note') : '',
           defending ? t('ui.strike.defending') : garrisoned ? '' : t('ui.strike.no_garrison'),
         ]
           .filter((x) => x !== '')
           .join(' '),
         tone: 'bad',
-        chip: t('ui.strike.chip_warning', { place, time: timeLeft(a.landAt, nowMs) }),
+        chip: t(a.story === 'convoy' ? 'ui.act2.strike.chip' : 'ui.strike.chip_warning', {
+          place,
+          time: timeLeft(a.landAt, nowMs),
+        }),
         actions: [
           {
             id: 'defend',

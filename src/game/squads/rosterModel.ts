@@ -15,7 +15,7 @@ import type {
   SoldierRecord,
 } from '../../shared/colony';
 import { isWounded, soldierStrength } from '../../shared/colony';
-import { colonistName } from '../../shared/colony/colonists';
+import { colonistName, onConvoy } from '../../shared/colony/colonists';
 import type { ClassId, RankId } from '../../shared/types';
 import { t } from '../../i18n';
 import { placeLabel } from './squadText';
@@ -63,6 +63,8 @@ export interface SoldierRow {
   training: boolean;
   /** M4e (Act II): a finished Cinder, one on the Drop Bay's course, or neither (absent). */
   cinder?: 'cinder' | 'course';
+  /** Away with the Long Convoy (M4g). */
+  convoy?: boolean;
   /** Minutes of the Cinder course left (0 when not on it). */
   courseMinutes?: number;
 }
@@ -114,7 +116,13 @@ export function soldierRow(state: ColonyState, c: Colonist, minute: number): Sol
     hp: wounded ? Math.max(1, Math.ceil(maxHp / 2)) : maxHp,
     maxHp,
     woundMinutes: wounded ? r.woundedUntil - minute : 0,
-    status: mission || r.homeAt !== undefined ? 'on_mission' : wounded ? 'wounded' : 'ready',
+    status:
+      mission || r.homeAt !== undefined || onConvoy(c)
+        ? 'on_mission'
+        : wounded
+          ? 'wounded'
+          : 'ready',
+    ...(onConvoy(c) ? { convoy: true } : {}),
     returnMinutes: r.homeAt !== undefined ? Math.max(0, r.homeAt - minute) : 0,
     mission: mission
       ? {

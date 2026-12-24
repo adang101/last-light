@@ -28,7 +28,7 @@ import {
   storageCap,
   workerContribution,
 } from '../../shared/colony';
-import { colonistName } from '../../shared/colony/colonists';
+import { onConvoy, colonistName } from '../../shared/colony/colonists';
 import { isWrecked } from '../../shared/vault/rooms';
 import { repairMinutes } from '../../shared/vault/actions';
 import { powerDraw, trayResource } from '../../shared/colony/core';
@@ -308,6 +308,7 @@ export function jobText(state: ColonyState, c: Colonist): string {
       settlement: settlementName(c.settlementId, state.eden.settlements),
     });
   }
+  if (onConvoy(c)) return t('ui.act2.job_convoy');
   if (state.eden.shuttle.down.includes(c.id)) return t('ui.colony.job_shuttle');
   const hurt = injuredLeft(c, state.minute);
   if (hurt > 0) return t('ui.colony.job_injured', { span: spanText(hurt) });

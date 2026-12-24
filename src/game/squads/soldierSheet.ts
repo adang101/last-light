@@ -100,6 +100,7 @@ export function soldierSheetModel(
       }),
     });
   }
+  if (row.convoy) rows.push({ kind: 'warn', text: t('ui.act2.job_convoy') });
   if (row.status === 'wounded') {
     rows.push({
       kind: 'warn',
