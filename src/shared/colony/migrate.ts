@@ -291,7 +291,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     const s = structuredClone(save) as unknown as ColonyState;
     s.campaign.act = 2;
     openActTwoStory(s, s.minute, []);
-    return s as unknown as Record<string, unknown>;
+    // The board stays as saved: the story lifts the fog off its sites on its first minute, like any chapter's.
+    return { ...(s as unknown as Record<string, unknown>), eden: structuredClone(save.eden) };
   },
 };
 

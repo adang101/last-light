@@ -383,6 +383,7 @@ export function stepCampaign(s: ColonyState, now: number, events: ColonyEvent[])
   if (s.missions.length > 0 && stepStoryMissions(s, now, events)) moved = true;
   if (c.act === 1 && c.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
   if (c.act >= 2 && c.phase === 'chapter') {
+    revealSites(s, c.chapter); // (a save brought into Act II has them still in the fog)
     stepWreck(s, now, events);
     stepBoarding(s, now, events);
   }

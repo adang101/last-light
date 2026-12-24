@@ -309,7 +309,7 @@ function arrive(s: ColonyState, v: ConvoyState, now: number, events: ColonyEvent
   const index = edenIndex(s.eden);
   const end = parseHexKey(v.path[v.path.length - 1] ?? '');
   const hex = end ? index.get(hexKey(end.q, end.r)) : undefined;
-  let home: string | null = null;
+  let home: string | null;
   // The ground may have changed while the column walked: take the destination as it stands now.
   const spot = hex && settleable(s, hex) ? hex : undefined;
   const chosen =

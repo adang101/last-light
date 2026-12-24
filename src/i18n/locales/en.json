@@ -3276,7 +3276,7 @@
   "signal.source.convoy": "The convoy on the move",
   "signal.spike.probe_wreck": "the probe wreck being stripped",
   "signal.spike.convoy": "the convoy setting out",
-  "boss.plough.core": "The Plough’s core",
-  "boss.plough.leg": "A leg of the Plough",
+  "battle.unit.plough_core": "The Plough’s core",
+  "battle.unit.plough_leg": "A leg of the Plough",
   "battle.error.core_shielded": "The core cannot be reached while two of its legs stand."
 }

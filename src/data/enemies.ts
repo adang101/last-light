@@ -73,11 +73,17 @@ export const BOSS_UNITS: readonly EnemyDef[] = [
     behaviorKey: 'boss.kel_vas.mechanic',
     counterKey: 'boss.kel_vas.mechanic',
   },
-  // The Plough (Act II's boss): a core its legs keep out of reach, and three of them.
+];
+
+/**
+ * The Plough (Act II's boss): a core its legs keep out of reach, and three of them. Listed apart until its own art is
+ * made: it wears a Breaker's body (`artKindFor`).
+ */
+export const PLOUGH_UNITS: readonly EnemyDef[] = [
   {
     id: 'plough_core',
     faction: 'vael',
-    nameKey: 'boss.plough.core',
+    nameKey: 'battle.unit.plough_core',
     tier: 4,
     firstSeenAct: 2,
     hp: 40,
@@ -90,7 +96,7 @@ export const BOSS_UNITS: readonly EnemyDef[] = [
   {
     id: 'plough_leg',
     faction: 'vael',
-    nameKey: 'boss.plough.leg',
+    nameKey: 'battle.unit.plough_leg',
     tier: 3,
     firstSeenAct: 2,
     hp: 12,

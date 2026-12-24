@@ -63,6 +63,16 @@ const SOURCES: Readonly<Record<string, IconDef>> = {
       '...ssss.......',
     ],
   },
+  // the Long Convoy on the move: a placeholder (the shuttle's burn) until its own icon is drawn
+  convoy: {
+    ramp: AMBER,
+    rows: [
+      '..ssss..ssss..', //
+      '..ssss..ssss..',
+      'ssssssssssssss',
+      '.zz..zz..zz...',
+    ],
+  },
   // a Reactor cell: a glass column with banded glow in a steel cage
   reactor: {
     ramp: AMBER,
