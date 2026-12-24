@@ -106,6 +106,10 @@ export const MODEL: Frame = { w: 128, h: 128, anchor: { x: 64, y: 88 } };
 export const DECAL: Frame = { w: 128, h: 112, anchor: { x: 64, y: 56 } };
 /** Covering fire frames over the shuttle (M4c). */
 export const COVERING_FRAMES = 2;
+/** M4e: the orbital strike on a hex (MODEL frames, played once ~140 ms each, on the marker layer). */
+export const ORBITAL_FRAMES = 4;
+/** M4e: Cinder reinforcements landing on a hex (MODEL frames, played once ~140 ms each, on the marker layer). */
+export const CINDER_DROP_FRAMES = 4;
 /** The shuttle marker: 72 x 80, its ground shadow centred on (36, 66); the craft hovers above it. */
 export const SHUTTLE: Frame = { w: 72, h: 80, anchor: { x: 36, y: 66 } };
 /**
@@ -456,6 +460,21 @@ export const edenKeys = {
    * spine, a bile lens under the head), frame 0..RECON_FRAMES-1: for the sweep's warning and the Signal sheet.
    */
   recon: (frame: number) => `eden.recon.${frame}`,
+  /**
+   * MODEL (M4e). The orbital strike on a hex, frame 0..ORBITAL_FRAMES-1 played once: the gold targeting ring locks,
+   * the beam falls, the strike blooms, the scorch smokes. On the marker layer over the hex; do not tint.
+   */
+  orbitalStrike: (frame: number) => `eden.ground.strike.${frame}`,
+  /**
+   * MODEL (M4e). Cinder reinforcements landing on a hex, frame 0..CINDER_DROP_FRAMES-1 played once: the ember landing
+   * ring, a burning pod streaking in, the impact, the pod open and steaming. On the marker layer; do not tint.
+   */
+  cinderDrop: (frame: number) => `eden.ground.drop.${frame}`,
+  /**
+   * MODEL (M4e). A destroyed Foundry (its zone cleared): the carapace split open and cold, smoke rising. Draw it in
+   * place of `feature('foundry')` once the Foundry falls.
+   */
+  foundryRuin: 'eden.ground.foundry_ruin',
   /** BACKDROP. The holographic table surface, its rim and projector glow. */
   backdrop: 'eden.backdrop',
 } as const;
@@ -554,6 +573,10 @@ export function edenTextures(): EdenTexture[] {
   for (let f = 0; f < FIELD_FRAMES; f++) add(edenKeys.pylonField(f), 'decal');
   for (let f = 0; f < SWEEP_FRAMES; f++) add(edenKeys.sweep(f), 'sweep');
   for (let f = 0; f < RECON_FRAMES; f++) add(edenKeys.recon(f), 'shuttle');
+  // The ground war (M4e).
+  for (let f = 0; f < ORBITAL_FRAMES; f++) add(edenKeys.orbitalStrike(f), 'model');
+  for (let f = 0; f < CINDER_DROP_FRAMES; f++) add(edenKeys.cinderDrop(f), 'model');
+  add(edenKeys.foundryRuin, 'model');
   add(edenKeys.backdrop, 'backdrop');
   return out;
 }

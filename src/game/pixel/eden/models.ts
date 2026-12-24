@@ -42,6 +42,7 @@ import {
 import type { Prim, V3 } from '../rig';
 import { AF, R_TOP, SQ, edgeNormal, fillPoly, hash, planDisc, tn } from './inks';
 import { box, cap, ell, place, renderModel, screenOf, strut, type RenderOpt } from './sculpt';
+import { pylonModel } from './ground';
 
 const M = AF.model;
 
@@ -696,8 +697,8 @@ const FEATURES: Readonly<Record<FeatureId, () => PixelBuffer>> = {
   ruin,
   foundry,
   stronghold,
-  // M4e: an Aegis pylon stands as a relay mast until its own art lands.
-  pylon: relay,
+  // M4e: the Aegis pylon (./ground)
+  pylon: pylonModel,
 };
 
 const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelBuffer>> = {

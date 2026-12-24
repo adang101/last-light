@@ -51,6 +51,7 @@ import {
   type Ramp,
 } from '../palette';
 import { hash } from '../tiles';
+import { GROUND_ROOMS } from './groundRooms';
 import {
   CELL_W,
   fillPoly,
@@ -2044,24 +2045,10 @@ const commsArray: RoomStyle = {
   },
 };
 
-/**
- * M4e placeholders for the ground war's rooms until the art pass: each is an existing room's dressing with its own
- * painted marker strip on the back wall (a hazard stripe for the Drop Bay, a gold bar for the Weapons Deck, a steel
- * rail for the Hangar), so no two rooms read the same.
- */
-function marked(base: RoomStyle, ramp: Ramp, row: number): RoomStyle {
-  return {
-    ...base,
-    dress: (box, tier, cells) => {
-      base.dress(box, tier, cells);
-      const { b, bl, br, bt } = box;
-      for (let x = bl + 8; x < br - 8; x += 6) b.rect(x, bt + 8 + row * 5, 4, 3, tn(ramp, 3));
-    },
-  };
-}
-const dropBay = marked(pointDefense, OLIVE, 0);
-const weaponsDeck = marked(armory, IVORY, 1);
-const hangar = marked(armory, GUN, 2);
+/** M4e: the ground war's rooms (./groundRooms): the Drop Bay, the Weapons Deck and the Hangar. */
+const dropBay: RoomStyle = GROUND_ROOMS.drop_bay;
+const weaponsDeck: RoomStyle = GROUND_ROOMS.weapons_deck;
+const hangar: RoomStyle = GROUND_ROOMS.hangar;
 
 export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   command_bunker: bridge,
@@ -2084,7 +2071,6 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   chapel,
   dampener_core: dampenerCore,
   comms_array: commsArray,
-  // M4e placeholders until the art pass.
   drop_bay: dropBay,
   weapons_deck: weaponsDeck,
   hangar,

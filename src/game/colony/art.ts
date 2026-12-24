@@ -354,6 +354,67 @@ export const SIGNAL_ICONS = [
 ] as const;
 export type SignalIcon = (typeof SIGNAL_ICONS)[number];
 
+// --- the ground war (M4e) -------------------------------------------------------------------------------------
+/**
+ * The Drop Bay's tubes (one overlay a tube, DROP_TUBE_W x ROOM_H, drawn at the tube's x in the two-cell room: the
+ * pixel art's `DROP_BAY.tubes`; a tier opens tubes 0..tier-1): `racked` a pod in its cradle (loop), `arming` the
+ * clamps hot before a drop (loop), `launch` the drop (DROP_TUBE_FRAMES.launch frames ~120 ms, played once), `empty`
+ * the cradle bare while a pod is re-racked.
+ */
+export const DROP_TUBE_W = 48;
+export const DROP_TUBE_STATES = ['racked', 'arming', 'launch', 'empty'] as const;
+export type DropTubeState = (typeof DROP_TUBE_STATES)[number];
+export const DROP_TUBE_FRAMES: Readonly<Record<DropTubeState, number>> = {
+  racked: 2,
+  arming: 2,
+  launch: 4,
+  empty: 1,
+};
+/**
+ * The Weapons Deck's Charge (a two-cell overlay): `level` 0..5 capacitor columns lit, CHARGE_FRAMES shimmer (~200 ms);
+ * and the orbital strike leaving the gun, WEAPONS_FIRE_FRAMES (~100 ms, played once).
+ */
+export const CHARGE_LEVELS = 6;
+export const CHARGE_FRAMES = 2;
+export const WEAPONS_FIRE_FRAMES = 3;
+/**
+ * A support unit parked in the Hangar (HANGAR_UNIT_W x HANGAR_UNIT_H, its ground point at (W / 2, H - 2): draw it on
+ * the pixel art's `HANGAR.slots`, filled in order, one per unit held).
+ */
+export const HANGAR_UNIT_W = 80;
+export const HANGAR_UNIT_H = 52;
+export const HANGAR_UNITS = ['drone', 'turret_kit', 'mule', 'bulldog'] as const;
+export type HangarUnitId = (typeof HANGAR_UNITS)[number];
+/** Ground war icons (GROUND_ICON nominal px square): see src/game/pixel/icons/groundIcons.ts for the ids. */
+export const GROUND_ICON = 32;
+export const GROUND_ICONS = [
+  'mod.night',
+  'mod.storm',
+  'mod.elite',
+  'mod.timed',
+  'mod.hostages',
+  'mod.contested',
+  'mod.ambush_site',
+  'mod.relic',
+  'event.ambush',
+  'event.stranded',
+  'event.cache',
+  'event.castellan',
+  'support.orbital_strike',
+  'support.cinders',
+  'support.extraction',
+  'support.medevac',
+  'unit.drone',
+  'unit.turret_kit',
+  'unit.mule',
+  'unit.bulldog',
+  'cinder',
+  'charge',
+  'charge_empty',
+  'take_command',
+] as const;
+export type GroundIcon = (typeof GROUND_ICONS)[number];
+
 /** Texture keys. Rooms: one per type, tier and width (1..3 cells; fixed-width rooms only their own). */
 export const colonyKeys = {
   room: (type: RoomTypeId, tier: Tier, cells: number) => `colony.room.${type}.${tier}.${cells}`,
@@ -443,6 +504,17 @@ export const colonyKeys = {
   commsActive: (mode: CommsMode, frame: number) => `colony.signal.comms.${mode}.${frame}`,
   /** A Signal icon. */
   signalIcon: (id: SignalIcon) => `colony.icon.signal.${id}`,
+  // The ground war (M4e).
+  /** A Drop Bay tube in a state, frame 0..DROP_TUBE_FRAMES[state]-1. */
+  dropTube: (state: DropTubeState, frame: number) => `colony.ground.tube.${state}.${frame}`,
+  /** The Weapons Deck holding `level` Charge (0..5), frame 0..CHARGE_FRAMES-1 (a two-cell room overlay). */
+  weaponsCharge: (level: number, frame: number) => `colony.ground.charge.${level}.${frame}`,
+  /** An orbital strike leaving the Weapons Deck, frame 0..WEAPONS_FIRE_FRAMES-1 (a two-cell room overlay). */
+  weaponsFire: (frame: number) => `colony.ground.fire.${frame}`,
+  /** A support unit parked in the Hangar. */
+  hangarUnit: (unit: HangarUnitId) => `colony.ground.hangar.${unit}`,
+  /** A ground war icon. */
+  groundIcon: (id: GroundIcon) => `colony.icon.ground.${id}`,
 } as const;
 
 /** Every incident texture of the contract with its nominal size, in bake order (both art sources use it). */
@@ -488,6 +560,23 @@ export function signalTextures(): { key: string; w: number; h: number }[] {
     for (let i = 0; i < COMMS_FRAMES; i++)
       add(colonyKeys.commsActive(m, i), CELL_W + 2 * ROOM_PAD_X, ROOM_H);
   for (const id of SIGNAL_ICONS) add(colonyKeys.signalIcon(id), SIGNAL_ICON, SIGNAL_ICON);
+  return out;
+}
+
+/** Every ground war texture (M4e) with its nominal size: every source paints them from the pixel art. */
+export function groundTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (const st of DROP_TUBE_STATES)
+    for (let i = 0; i < DROP_TUBE_FRAMES[st]; i++)
+      add(colonyKeys.dropTube(st, i), DROP_TUBE_W, ROOM_H);
+  for (let lv = 0; lv < CHARGE_LEVELS; lv++)
+    for (let i = 0; i < CHARGE_FRAMES; i++)
+      add(colonyKeys.weaponsCharge(lv, i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (let i = 0; i < WEAPONS_FIRE_FRAMES; i++)
+    add(colonyKeys.weaponsFire(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (const u of HANGAR_UNITS) add(colonyKeys.hangarUnit(u), HANGAR_UNIT_W, HANGAR_UNIT_H);
+  for (const id of GROUND_ICONS) add(colonyKeys.groundIcon(id), GROUND_ICON, GROUND_ICON);
   return out;
 }
 

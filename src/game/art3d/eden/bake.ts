@@ -52,6 +52,7 @@ import {
   paintTarget,
 } from '../../eden/missionDecals';
 import { isSignalPiece, paintSignalPiece } from '../../eden/signalDecals';
+import { isGroundPiece, paintGroundPiece } from '../../eden/groundDecals';
 import {
   paintAegisLaunch,
   paintAlertTier,
@@ -171,7 +172,14 @@ export function edenJobs(): EdenJob[] {
   }
   for (const id of EDEN_FEATURES as FeatureId[])
     jobs.push(
-      gpu(edenKeys.feature(id), `feature:${id}`, 'model', (f, M, s) => bakeFeature(f, M, id, s)),
+      // M4e: the Aegis pylon has no 3D model: the pixel model, scaled (../../eden/groundDecals)
+      isGroundPiece(edenKeys.feature(id))
+        ? flat(edenKeys.feature(id), `feature:${id}`, 'model', (g, s) =>
+            paintGroundPiece(g, s, edenKeys.feature(id)),
+          )
+        : gpu(edenKeys.feature(id), `feature:${id}`, 'model', (f, M, s) =>
+            bakeFeature(f, M, id, s),
+          ),
     );
   for (const id of MODEL_IMPROVEMENTS as ImprovementId[])
     jobs.push(
@@ -282,6 +290,14 @@ export function edenJobs(): EdenJob[] {
       jobs.push(
         flat(t.key, `signal:${t.key.slice(5).replace(/\./g, ':')}`, t.frame, (g, s) =>
           paintSignalPiece(g, s, t.key),
+        ),
+      );
+  // The ground war (M4e): the pixel pieces, scaled.
+  for (const t of edenTextures())
+    if (t.key.startsWith('eden.ground.'))
+      jobs.push(
+        flat(t.key, `ground:${t.key.slice(12).replace(/\./g, ':')}`, t.frame, (g, s) =>
+          paintGroundPiece(g, s, t.key),
         ),
       );
   jobs.push(

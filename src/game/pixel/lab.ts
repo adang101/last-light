@@ -176,3 +176,6 @@ if (only === 'prologue') void import('./prologue/lab').then((m) => m.runPrologue
 
 // M4d the Signal (signalLab.ts): ?only=signal[&s=2][&sec=dampener_core|comms_array|pylon|pulse|sweep|icons]
 if (only === 'signal') void import('./signalLab').then((m) => m.runSignalLab(out, q));
+
+// M4e the ground war (groundwarLab.ts): ?only=groundwar[&s=2][&sec=units|pods|board|rooms|table|icons]
+if (only === 'groundwar') void import('./groundwarLab').then((m) => m.runGroundwarLab(out, q));

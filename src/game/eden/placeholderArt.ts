@@ -7,6 +7,7 @@
  */
 import { coveringFire } from '../pixel/eden/markers';
 import { paintSignalPiece } from './signalDecals';
+import { paintGroundPiece } from './groundDecals';
 import { PALETTE as PIXEL_PALETTE, TRANSPARENT } from '../pixel/palette';
 import { PALETTE } from '../ui/theme';
 import { hash2, makeCanvas, rgb } from '../art/draw';
@@ -595,6 +596,7 @@ export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   const k = spec.key;
   const dir = Number(k.split('.').pop());
   if (paintSignalPiece(g, s, k)) return;
+  if (paintGroundPiece(g, s, k)) return;
   if (k.startsWith('eden.terrain.')) return drawTerrain(g, s, k);
   if (k.startsWith('eden.fog.')) return paintFog(g, s, dir);
   if (k.startsWith('eden.river.')) return paintRiverArm(g, s, dir);

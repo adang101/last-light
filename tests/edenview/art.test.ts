@@ -84,6 +84,10 @@ function contractKeys(): string[] {
   for (let f = 0; f < 2; f++) keys.push(edenKeys.pylonField(f));
   for (let f = 0; f < 4; f++) keys.push(edenKeys.sweep(f));
   for (let f = 0; f < 2; f++) keys.push(edenKeys.recon(f));
+  // M4e: the ground war: the orbital strike, the Cinder drop, the destroyed Foundry.
+  for (let f = 0; f < 4; f++) keys.push(edenKeys.orbitalStrike(f));
+  for (let f = 0; f < 4; f++) keys.push(edenKeys.cinderDrop(f));
+  keys.push(edenKeys.foundryRuin);
   return keys;
 }
 
