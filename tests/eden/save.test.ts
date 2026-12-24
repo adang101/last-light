@@ -712,7 +712,12 @@ describe('save v11: Eden grows (M4f)', () => {
     .sort();
   type Old = {
     version?: number;
-    eden?: { hexes: { q: number; r: number }[]; settlements: OldSettlement[] };
+    eden?: {
+      hexes: { q: number; r: number }[];
+      settlements: OldSettlement[];
+      shuttle?: { down: string[]; up: string[]; bound: Record<string, string> };
+    };
+    missions?: { id: string }[];
     colonists: { id: string }[];
     resources: Record<string, number>;
     kindlings?: { wing: { id: string; hex: string | null; status: string }[]; asleep: number };
@@ -749,6 +754,27 @@ describe('save v11: Eden grows (M4f)', () => {
         const now = s.eden.settlements.find((x) => x.id === st.id)!;
         expect(now.stockpile, file).toEqual(st.stockpile);
       }
+      // What stands on each hex, the squads in the field and the shuttle's queues come through as they were. (Saves
+      // before v10 gain fields on the way, so theirs are matched on what they had.)
+      for (const h of raw.eden?.hexes ?? []) {
+        const now = s.eden.hexes.find((x) => x.q === h.q && x.r === h.r)!;
+        if (raw.version === 10) expect(now, file).toEqual(h);
+        else expect(now, file).toMatchObject(h);
+      }
+      for (const m of raw.missions ?? []) {
+        const now = s.missions.find((x) => x.id === m.id)!;
+        if (raw.version === 10) expect(now, file).toEqual(m);
+        else expect(now, file).toMatchObject(m);
+      }
+      const queues = raw.eden?.shuttle;
+      if (queues) {
+        const { down, up, bound } = s.eden.shuttle;
+        expect({ down, up, bound }, file).toEqual({
+          down: queues.down,
+          up: queues.up,
+          bound: queues.bound,
+        });
+      }
       const actTwoSave = (s.aegis.act ?? 1) >= 2;
       expect(
         s.eden.hexes.some((h) => h.region === 'glass_flats'),
@@ -768,12 +794,32 @@ describe('save v11: Eden grows (M4f)', () => {
       }
       if (raw.kindlings)
         expect(s.kindlings.asleep, file).toBeGreaterThanOrEqual(raw.kindlings.asleep);
-      // It runs on.
-      expect(simulate(s, s.minute + 200).state.minute).toBe(s.minute + 200);
+      // It runs on (the prologue's clock stands still until it is played).
+      const later = s.minute + (s.campaign.opening ? 0 : 200);
+      expect(simulate(s, s.minute + 200).state.minute).toBe(later);
     }
     expect(checked).toBeGreaterThan(10);
     expect(grown).toBeGreaterThan(2);
   }, 60_000);
+
+  it('carries a save from the middle of the prologue on where it was', () => {
+    const raw = readFileSync(join(__dirname, 'fixtures', 'v10-prologue.json'), 'utf8');
+    const old = JSON.parse(raw) as { campaign: { opening: unknown } };
+    const s = migrateColony(raw);
+    expect(s.campaign.opening).toEqual(old.campaign.opening);
+    expect(s.campaign.opening).toMatchObject({ step: 'fall' });
+    expect(s.eden.hexes.some((h) => h.region === 'glass_flats')).toBe(false);
+  });
+
+  it('carries a save from the middle of a sweep on, sweep and all', () => {
+    const raw = readFileSync(join(__dirname, 'fixtures', 'v10-sweep.json'), 'utf8');
+    const old = JSON.parse(raw) as { minute: number; signal: { sweep: { end: number } } };
+    expect(old.signal.sweep.end).toBeGreaterThan(old.minute);
+    const s = migrateColony(raw);
+    expect(s.signal).toEqual(old.signal);
+    const over = simulate(s, old.signal.sweep.end);
+    expect(over.events.some((e) => e.type === 'sweep_ended')).toBe(true);
+  });
 
   it('places the Act II wrecks of a v10 save already in Act II, and is stable on a second load', () => {
     const raw = readFileSync(join(__dirname, 'fixtures', 'v10-act2.json'), 'utf8');

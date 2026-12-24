@@ -95,6 +95,32 @@ describe('roads that link settlements', () => {
     for (const x of flown.eden.settlements) expect(x.stockpile.rations).toBeGreaterThanOrEqual(0);
   });
 
+  it('neither makes nor loses goods when a link breaks and forms again', () => {
+    const { s, base, roads } = withSecond();
+    layRoads(s, base, roads);
+    const [a, b] = s.eden.settlements;
+    a!.stockpile.alloys = 600;
+    b!.stockpile.alloys = 100;
+    a!.stockpile.rations = 0;
+    b!.stockpile.rations = 333.3;
+    s.eden.shuttle.destroyed = true; // nothing leaves, and nobody lives there to make or eat anything
+    const total = (x: ColonyState, r: 'alloys' | 'rations'): number =>
+      x.eden.settlements.reduce((n, st) => n + st.stockpile[r], 0);
+    let now = s;
+    let parted = 0;
+    for (let i = 0; i < 100; i++) {
+      now = simulate(now, now.minute + 1).state;
+      const middle = hexOf(now, roads[1]!);
+      if (i % 7 === 0) middle.contested = { left: 9999, force: 1 };
+      else delete middle.contested;
+      if (groupsOf(now).length === 2) parted++;
+      expect(total(now, 'alloys')).toBeCloseTo(700, 6);
+      expect(total(now, 'rations')).toBeCloseTo(333.3, 6);
+    }
+    expect(parted).toBeGreaterThan(5);
+    expect(now.eden.settlements[0]!.stockpile.alloys).toBeCloseTo(350);
+  }, 60_000);
+
   it('gives the same result however the time is split', () => {
     const { s, base, roads } = withSecond();
     layRoads(s, base, roads);
