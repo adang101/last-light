@@ -227,6 +227,8 @@ export interface BattleState {
   pois?: BattlePoi[];
   /** Mission objective. Absent = eliminate every enemy (the original rule). */
   mission?: BattleMission;
+  /** Kindling recovery: the wreck's survivors (absent on every other map). */
+  survivors?: Survivor[];
   /** True once the `interact` objective has been completed (then evacuating the squad, or clearing the map, wins). */
   objectiveDone?: boolean;
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
@@ -267,7 +269,25 @@ export interface BattlePoi {
 /** What the battle checks to decide victory. `eliminate` = every enemy dead. */
 export type BattleObjective =
   | { kind: 'eliminate' }
-  | { kind: 'interact'; poiId: string; thenExtract: boolean; extractionPoiId?: string };
+  | {
+      kind: 'interact';
+      poiId: string;
+      thenExtract: boolean;
+      extractionPoiId?: string;
+      /** Completing it wakes every dormant pod (a Kindling's black box beacon). */
+      wakesPods?: boolean;
+    };
+
+/**
+ * A crew member alive at a Kindling's wreck (a `survivor` POI of the map). Waiting until a soldier comes near, then
+ * following the nearest soldier toward the evac zone; out of the battle once standing in it. Never harmed: the
+ * Aegis's scavengers are after the wreck, not the people.
+ */
+export interface Survivor {
+  id: string;
+  pos: Pos;
+  status: 'waiting' | 'following' | 'out';
+}
 
 export interface BattleMission {
   type: string;
@@ -433,6 +453,9 @@ export type BattleEvent =
   | { type: 'revived'; unitId: string; targetId: string; hp: number }
   | { type: 'hazard_damage'; unitId: string; amount: number }
   | { type: 'burst'; unitId: string; targetIds: string[] }
+  | { type: 'survivor_following'; survivorId: string }
+  | { type: 'survivor_moved'; survivorId: string; from: Pos; to: Pos }
+  | { type: 'survivor_out'; survivorId: string }
   | { type: 'unit_downed'; unitId: string }
   | { type: 'unit_died'; unitId: string; cause: 'damage' | 'bleed_out' | 'hazard' | 'burst' }
   | { type: 'bleed_tick'; unitId: string; remaining: number }

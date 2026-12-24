@@ -31,6 +31,8 @@ export { StageError } from './stage-util';
 /** POIs of one mission keep at least this many tiles apart (Euclidean) where candidates allow. */
 export const POI_SPACING = 10;
 const DEFAULT_GUARD_RADIUS = 8;
+/** Survivors stand within this many tiles of the wreck's black box. */
+const NEAR_RADIUS = 4;
 /** Used when a requirement gives no walking-distance cap. */
 const POI_CLEARANCE_FROM_LZ = 6;
 
@@ -97,10 +99,39 @@ export function missionStage(bp: Blueprint, seed: number, def: MissionTypeDef): 
     };
   }
 
-  for (const req of def.pois) {
+  /** `near` requirements (survivors): open ground close to a POI already placed, never on another POI's tiles. */
+  function nearPoi(req: PoiRequirement, n: number): Poi {
+    const anchor = pois.find((p) => p.tag === req.near);
+    if (!anchor) return fail(`no '${req.near}' POI to place '${req.tag}' beside`);
+    const used = new Set(pois.flatMap((p) => [p.pos, ...p.area]).map((p) => `${p.x},${p.y}`));
+    const around: Pos[] = [];
+    for (let y = anchor.pos.y - NEAR_RADIUS; y <= anchor.pos.y + NEAR_RADIUS; y++)
+      for (let x = anchor.pos.x - NEAR_RADIUS; x <= anchor.pos.x + NEAR_RADIUS; x++) {
+        const p = { x, y };
+        if (euclid(p, anchor.pos) > NEAR_RADIUS || used.has(`${x},${y}`)) continue;
+        if (isStandable(grid, p) && Number.isFinite(dist[y]?.[x])) around.push(p);
+      }
+    around.sort((a, b) => a.y - b.y || a.x - b.x);
+    if (around.length === 0) return fail(`no open tile for '${req.tag}' beside '${req.near}'`);
+    const pos = rng.pick(around);
+    return {
+      id: `${req.tag}${n}`,
+      tag: req.tag,
+      pos,
+      area: [{ ...pos }],
+      socketId: 'near',
+      labelKey: `poi.${req.tag}`,
+    };
+  }
+
+  for (const req of def.poisFor?.(bp.params) ?? def.pois) {
     for (let n = 1; n <= req.count; n++) {
       if (req.atLz) {
         pois.push(lzPoi(req, n));
+        continue;
+      }
+      if (req.near) {
+        pois.push(nearPoi(req, n));
         continue;
       }
       const radius = req.guardRadius ?? DEFAULT_GUARD_RADIUS;
@@ -169,5 +200,39 @@ export function missionStage(bp: Blueprint, seed: number, def: MissionTypeDef): 
     objectiveKey: def.objectiveKey,
     ...(def.turnLimit !== undefined ? { turnLimit: def.turnLimit } : {}),
     ...(def.pods ? { pods: def.pods } : {}),
+    ...(def.reinforce ? { reinforce: { ...def.reinforce } } : {}),
   };
+}
+
+/**
+ * Where a reinforcement wave drops: open tiles at the far edge of the map (within `EDGE_BAND` of it), farthest from the
+ * landing zone first, spread at least 2 tiles apart, none that a pod, a POI or the landing zone uses. Run on the dressed
+ * blueprint so no scatter cover lands on a drop tile.
+ */
+export const EDGE_BAND = 3;
+export function reinforcementSpawns(bp: Blueprint, count: number): Pos[] {
+  const grid = blueprintGrid(bp);
+  const dist = walkDistances(grid, bp.landingZone);
+  const taken = new Set<string>();
+  for (const p of bp.landingZone) taken.add(`${p.x},${p.y}`);
+  for (const p of bp.soldierSpawns) taken.add(`${p.x},${p.y}`);
+  for (const poi of bp.pois) for (const p of [poi.pos, ...poi.area]) taken.add(`${p.x},${p.y}`);
+  for (const pod of bp.pods) for (const u of pod.units) taken.add(`${u.pos.x},${u.pos.y}`);
+  const cands: { p: Pos; d: number }[] = [];
+  for (let y = 0; y < bp.height; y++)
+    for (let x = 0; x < bp.width; x++) {
+      const onEdge = Math.min(x, y, bp.width - 1 - x, bp.height - 1 - y) < EDGE_BAND;
+      const p = { x, y };
+      const d = dist[y]?.[x];
+      if (!onEdge || d === undefined || !Number.isFinite(d) || !isStandable(grid, p)) continue;
+      if (taken.has(`${x},${y}`)) continue;
+      cands.push({ p, d });
+    }
+  cands.sort((a, b) => b.d - a.d || a.p.y - b.p.y || a.p.x - b.p.x);
+  const out: Pos[] = [];
+  for (const c of cands) {
+    if (out.every((q) => euclid(q, c.p) >= 2)) out.push(c.p);
+    if (out.length >= count) break;
+  }
+  return out;
 }

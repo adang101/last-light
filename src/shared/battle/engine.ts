@@ -41,7 +41,16 @@ import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai'
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
 import { chebyshev, distSq, getCoverAgainst, isWalkable, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
-import { evacZone, inArea, interactPoi, isAtPoi, missionVictory, needsHack } from './objective';
+import { stepSurvivors, survivorsFrom } from './survivors';
+import {
+  evacZone,
+  inArea,
+  interactPoi,
+  isAtPoi,
+  missionVictory,
+  needsHack,
+  objectiveOf,
+} from './objective';
 import {
   activeRoster,
   activeSoldiers,
@@ -147,6 +156,7 @@ export function createBattle(setup: BattleSetup): BattleState {
     explored,
     ...(map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {}),
     ...(pois.length > 0 ? { pois } : {}),
+    ...(pois.some((p) => p.tag === 'survivor') ? { survivors: survivorsFrom(pois) } : {}),
     ...(map.mission ? { mission: structuredClone(map.mission) as BattleMission } : {}),
     actionLog: [],
   };
@@ -541,6 +551,7 @@ function interact(ctx: Ctx, unit: BattleUnit, poiId: string): void {
     unit.ap -= 1;
     state.objectiveDone = true;
     emit(ctx, { type: 'objective_complete', poiId });
+    wakeAtObjective(ctx);
     return;
   }
   const h = state.hack;
@@ -551,10 +562,22 @@ function interact(ctx: Ctx, unit: BattleUnit, poiId: string): void {
     unit.ap -= 1;
     state.objectiveDone = true;
     emit(ctx, { type: 'objective_complete', poiId });
+    wakeAtObjective(ctx);
     return;
   }
   state.hack = { poiId, unitId: unit.id, left, turn: state.turn };
   unit.ap = 0;
+}
+
+/** A mission whose objective is a beacon (the black box) wakes every dormant pod when it is done. */
+function wakeAtObjective(ctx: Ctx): void {
+  const o = objectiveOf(ctx.state);
+  if (o.kind !== 'interact' || !o.wakesPods) return;
+  activatePods(
+    ctx,
+    ctx.state.pods.filter((p) => !p.active).map((p) => p.id),
+    'noise',
+  );
 }
 
 /** A hit, a move or a fall breaks the hack in progress. */
@@ -1102,6 +1125,7 @@ function runEndTurn(ctx: Ctx): void {
     state.domes = state.domes.filter((d) => d.turns > 0);
     if (state.domes.length === 0) delete state.domes;
   }
+  ctx.events.push(...stepSurvivors(state));
   dropReinforcements(ctx);
   checkOutcome(ctx);
   if (state.outcome !== 'ongoing') return;

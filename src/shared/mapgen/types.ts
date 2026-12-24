@@ -27,6 +27,8 @@ export interface MapGenParams {
   modifiers?: readonly string[];
   /** Overrides the plot's default size. */
   size?: { width: number; height: number };
+  /** Kindling recovery: crew alive at the wreck (0 to 4; 0 for a Lost crew). Other mission types ignore it. */
+  survivors?: number;
 }
 
 // ---------- Registries ----------
@@ -88,7 +90,18 @@ export type SocketKind = 'poi' | 'pod' | 'lz' | 'scatter';
 
 /** What a `poi` socket can host. */
 export type PoiTag =
-  'terminal' | 'cache' | 'captive' | 'pylon' | 'vehicle' | 'defend' | 'extraction' | 'landmark';
+  | 'terminal'
+  | 'cache'
+  | 'captive'
+  | 'pylon'
+  | 'vehicle'
+  | 'defend'
+  | 'extraction'
+  | 'landmark'
+  /** A Kindling's black box, in the wreck's cockpit (Kindling recovery). */
+  | 'wreck'
+  /** A crew member alive at the wreck: follows the nearest soldier to extraction (Kindling recovery). */
+  | 'survivor';
 
 export interface SocketDef {
   kind: SocketKind;
@@ -104,6 +117,8 @@ export interface SocketDef {
 export interface ParcelDef {
   id: string;
   kind: ParcelKind;
+  /** Only maps whose mission asks for this POI tag use the parcel (the crash site for a Kindling recovery). */
+  onlyForPoi?: PoiTag;
   biomes: readonly BiomeId[];
   /** ASCII terrain rows (legend: src/data/maps/ascii.ts), parcel-local. */
   rows: readonly string[];
@@ -178,6 +193,8 @@ export interface PoiRequirement {
   guardRadius?: number;
   /** Place at the landing zone instead of on a socket (extraction at the dropship). */
   atLz?: boolean;
+  /** Placed beside the POI of this tag (within 4 tiles), on open ground, not on a socket (survivors at the wreck). */
+  near?: PoiTag;
 }
 
 /** Pod rules a mission adds on top of the biome/difficulty defaults. */
@@ -193,7 +210,14 @@ export interface PodRules {
 /** Engine-side objective the battle checks each turn; the engine implements each `kind`. */
 export type MissionObjective =
   | { kind: 'eliminate' }
-  | { kind: 'interact'; poiId: string; thenExtract: boolean; extractionPoiId?: string };
+  | {
+      kind: 'interact';
+      poiId: string;
+      thenExtract: boolean;
+      extractionPoiId?: string;
+      /** Pulling it wakes every dormant pod (the black box's beacon). */
+      wakesPods?: boolean;
+    };
 
 export interface MissionTypeDef {
   id: MissionTypeId;
@@ -206,6 +230,18 @@ export interface MissionTypeDef {
   objective: (pois: readonly Poi[]) => MissionObjective;
   /** Turn limit, if timed. */
   turnLimit?: number;
+  /** Waves that drop at the far edge on a schedule (every `every` turns from the first `every`). */
+  reinforce?: ReinforcePlan;
+  /** The POI requirements for these params (a count that depends on the battle, e.g. survivors); default `pois`. */
+  poisFor?: (params: MapGenParams) => readonly PoiRequirement[];
+}
+
+/** A reinforcement schedule: the generator adds drop tiles at the far edge once the map is dressed. */
+export interface ReinforcePlan {
+  every: number;
+  maxWaves: number;
+  defId: string;
+  count: number;
 }
 
 export interface MissionInfo {
@@ -215,6 +251,8 @@ export interface MissionInfo {
   turnLimit?: number;
   /** Pod rules of the mission type, copied by the mission stage so the pod stage needs no definition. */
   pods?: PodRules;
+  /** Copied from the mission type; the generator turns it into `MapDef.reinforcements`. */
+  reinforce?: ReinforcePlan;
 }
 
 /** A pod composition template; the pod stage scales and picks these by difficulty. */

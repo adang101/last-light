@@ -8,7 +8,8 @@
  * Mapping of the colony's mission kinds to battle mission types (the spec's `missionType`, from
  * `BATTLE_MISSION` in src/data/missions/garrison.ts):
  *   Capture -> capture_node (hack the node console, the battle is won on the spot),
- *   Assault -> eliminate (clear the stronghold's pods), Scout and Gather -> eliminate (the closest type).
+ *   Assault -> eliminate (clear the stronghold's pods), Scout and Gather -> eliminate (the closest type),
+ *   Recovery -> kindling_recovery (the crash site: pull the black box, bring the survivors out).
  */
 import { MAPGEN_REGISTRY } from '../../data/mapgen';
 import { MISSIONS } from '../../data/mapgen/missions';
@@ -25,6 +26,7 @@ import {
   defenseFortify,
   isWalkable,
   parseMap,
+  survivorsSaved,
   type Action,
   type BattleEvent,
   type BattleState,
@@ -73,6 +75,7 @@ const mapKey = (spec: BattleSpec, night: boolean): string =>
     spec.missionType,
     spec.mapSize.width,
     spec.mapSize.height,
+    spec.survivors ?? '',
     spec.pods.map((p) => p.join('.')).join('|'),
     spec.defense ? `${spec.defense.turrets}/${spec.defense.walls}` : '',
     night ? 'night' : '',
@@ -97,6 +100,7 @@ export function buildMissionMap(spec: BattleSpec, night = false): MapDef {
       missionType: spec.missionType,
       difficulty: GEN_DIFFICULTY,
       size: spec.mapSize,
+      ...(spec.survivors !== undefined ? { survivors: spec.survivors } : {}),
     },
     {
       registry: MAPGEN_REGISTRY,
@@ -462,7 +466,12 @@ export function battleResultFrom(
       kills: kills[s.id] ?? 0,
     };
   });
-  return { battleSeed: spec.battleSeed, outcome, soldiers };
+  return {
+    battleSeed: spec.battleSeed,
+    outcome,
+    soldiers,
+    ...(state.survivors ? { survivors: survivorsSaved(state) } : {}),
+  };
 }
 
 // ------------------------------------------------------------------------------------------------ the debrief

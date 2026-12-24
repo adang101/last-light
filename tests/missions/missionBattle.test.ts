@@ -53,7 +53,7 @@ describe('the mapping of mission kinds to battle mission types', () => {
       gather: 'eliminate',
       capture: 'capture_node',
       assault: 'eliminate',
-      recovery: 'eliminate',
+      recovery: 'kindling_recovery',
       pickup: 'eliminate',
     });
   });

@@ -143,6 +143,7 @@ function validBattleResult(r: unknown): boolean {
   if (!isInt(r.battleSeed, 0, 0xffffffff)) return false;
   if (r.outcome !== 'success' && r.outcome !== 'partial' && r.outcome !== 'failure') return false;
   if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD) return false;
+  if (r.survivors !== undefined && !isInt(r.survivors, 0, 4)) return false;
   return r.soldiers.every(
     (e: unknown) =>
       isObject(e) &&

@@ -203,8 +203,8 @@ export const BATTLE_MISSION: Readonly<Record<MissionKind, string>> = {
   gather: 'eliminate',
   capture: 'capture_node',
   assault: 'eliminate',
-  // TODO(M4j mapgen slice): the Kindling recovery map type (crash-site parcel, black box, cargo crate). Until it
-  // exists a hand-played recovery or pickup is fought on the plain clear-the-garrison map.
-  recovery: 'eliminate',
+  // Kindling recovery: the crash-site map (wreck, black box, survivors, reinforcements). A pod pickup is still fought
+  // on the plain clear-the-garrison map.
+  recovery: 'kindling_recovery',
   pickup: 'eliminate',
 };

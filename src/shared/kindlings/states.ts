@@ -152,3 +152,17 @@ export const swarmPoints = (state: Pick<KindlingsState, 'wing'>): number =>
 /** Free wakes banked on the Cryo Bay: every 50 survivors returned to cold sleep earn one, less those spent. */
 export const bankedWakes = (state: Pick<KindlingsState, 'asleep' | 'wakesUsed'>): number =>
   Math.max(0, Math.floor(state.asleep / SURVIVORS_PER_WAKE) - state.wakesUsed);
+
+/** The most crew a recovery map seats at the wreck. */
+export const MAP_SURVIVORS_MAX = 4;
+/** Crew alive at a wreck per soldier-guarded survivor standing on the map. */
+const CREW_PER_MAP_SURVIVOR = 30;
+
+/**
+ * Survivors standing at a wreck on the hand-played recovery map: none for a Lost crew, a Taken one (held at an Aegis site) or a wreck with no record,
+ * else one for each 30 alive, from one to four.
+ */
+export function mapSurvivors(k: Pick<Kindling, 'survivors' | 'fate'> | undefined): number {
+  if (!k || k.fate !== 'survived' || k.survivors <= 0) return 0;
+  return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(k.survivors / CREW_PER_MAP_SURVIVOR)));
+}

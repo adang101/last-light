@@ -16,6 +16,8 @@ const POI_TAGS = new Set([
   'defend',
   'extraction',
   'landmark',
+  'wreck',
+  'survivor',
 ]);
 const SOLID = new Set(['h', 'F', 'D']);
 

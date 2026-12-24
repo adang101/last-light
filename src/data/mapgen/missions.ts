@@ -64,7 +64,49 @@ export const CAPTURE_NODE: MissionTypeDef = {
   }),
 };
 
-export const MISSIONS: readonly MissionTypeDef[] = [ELIMINATE, HACK_RELAY, CAPTURE_NODE];
+/** Crew alive at a wreck: at most four stand on the map. */
+export const MAX_SURVIVORS = 4;
+
+/**
+ * Kindling recovery (bible: "Kindling recovery"): a crashed Kindling's wreck in its scorched furrow, 24+ walking tiles
+ * from the landing zone, with a scavenger pod on it. A soldier pulls the black box from the cockpit for 1 AP; its beacon
+ * wakes every dormant pod, and from the fourth turn a Mote swarm lands at the far edge every 4 turns. The survivors
+ * (`params.survivors`, 0 to 4; none for a Lost crew) follow the nearest soldier to the evac zone. The battle is won by
+ * evacuating the squad (or clearing the map) once the box is out.
+ */
+export const KINDLING_RECOVERY: MissionTypeDef = {
+  id: 'kindling_recovery',
+  nameKey: 'mission.kindling_recovery.name',
+  objectiveKey: 'mission.kindling_recovery.objective',
+  pois: [
+    { tag: 'wreck', count: 1, minDistFromLz: 24, guards: 1, guardRadius: 7 },
+    { tag: 'extraction', count: 1, atLz: true },
+  ],
+  poisFor: (params) => {
+    const n = Math.max(0, Math.min(MAX_SURVIVORS, Math.round(params.survivors ?? 0)));
+    return [
+      { tag: 'wreck', count: 1, minDistFromLz: 24, guards: 1, guardRadius: 7 },
+      ...(n > 0 ? [{ tag: 'survivor' as const, count: n, near: 'wreck' as const }] : []),
+      { tag: 'extraction', count: 1, atLz: true },
+    ];
+  },
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.25 },
+  reinforce: { every: 4, maxWaves: 6, defId: 'mote', count: 3 },
+  objective: (pois): MissionObjective => ({
+    kind: 'interact',
+    poiId: need(pois, 'wreck').id,
+    thenExtract: true,
+    extractionPoiId: need(pois, 'extraction').id,
+    wakesPods: true,
+  }),
+};
+
+export const MISSIONS: readonly MissionTypeDef[] = [
+  ELIMINATE,
+  HACK_RELAY,
+  CAPTURE_NODE,
+  KINDLING_RECOVERY,
+];
 
 export function getMissionType(id: string): MissionTypeDef | undefined {
   return MISSIONS.find((m) => m.id === id);

@@ -1770,6 +1770,12 @@ var officersHome = (k) => k.place === "aboard" ? k.officers.filter((o) => o.aliv
 var boxesHome = (state) => state.wing.filter((k) => k.box).length;
 var swarmPoints = (state) => Math.min(SWARM_MAX_POINTS, Math.floor(boxesHome(state) / BOXES_PER_SWARM_POINT));
 var bankedWakes = (state) => Math.max(0, Math.floor(state.asleep / SURVIVORS_PER_WAKE) - state.wakesUsed);
+var MAP_SURVIVORS_MAX = 4;
+var CREW_PER_MAP_SURVIVOR = 30;
+function mapSurvivors(k) {
+  if (!k || k.fate !== "survived" || k.survivors <= 0) return 0;
+  return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(k.survivors / CREW_PER_MAP_SURVIVOR)));
+}
 
 // src/shared/kindlings/generate.ts
 function placesOf(rng) {
@@ -4206,9 +4212,9 @@ var BATTLE_MISSION = {
   gather: "eliminate",
   capture: "capture_node",
   assault: "eliminate",
-  // TODO(M4j mapgen slice): the Kindling recovery map type (crash-site parcel, black box, cargo crate). Until it
-  // exists a hand-played recovery or pickup is fought on the plain clear-the-garrison map.
-  recovery: "eliminate",
+  // Kindling recovery: the crash-site map (wreck, black box, survivors, reinforcements). A pod pickup is still fought
+  // on the plain clear-the-garrison map.
+  recovery: "kindling_recovery",
   pickup: "eliminate"
 };
 
@@ -9638,6 +9644,7 @@ function missionBattleSpec(state, missionId) {
     squad: battleSquad(state, m.soldierIds),
     supportId: m.supportId,
     bonuses: battleBonuses(state, m.soldierIds),
+    ...m.kind === "recovery" ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : void 0) } : {},
     ...m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}
   };
 }
@@ -9719,6 +9726,7 @@ function validBattleResult(r) {
   if (!isInt2(r.battleSeed, 0, 4294967295)) return false;
   if (r.outcome !== "success" && r.outcome !== "partial" && r.outcome !== "failure") return false;
   if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD) return false;
+  if (r.survivors !== void 0 && !isInt2(r.survivors, 0, 4)) return false;
   return r.soldiers.every(
     (e2) => isObject2(e2) && isString(e2.id) && isInt2(e2.maxHp, 1, MAX_REPORT_HP) && isInt2(e2.hp, 0, MAX_REPORT_HP) && typeof e2.wounded === "boolean" && typeof e2.dead === "boolean" && isInt2(e2.kills, 0, MAX_REPORT_KILLS)
   );

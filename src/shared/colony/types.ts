@@ -250,6 +250,8 @@ export interface BattleResult {
   battleSeed: number;
   outcome: 'success' | 'partial' | 'failure';
   soldiers: BattleSoldierResult[];
+  /** Kindling recovery: the wreck's survivors who reached the evac zone (0 to 4); absent on every other battle. */
+  survivors?: number;
 }
 
 export interface Construction {

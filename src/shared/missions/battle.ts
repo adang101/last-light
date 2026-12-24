@@ -14,6 +14,7 @@ import { battleBonuses } from '../research/bonuses';
 import type { BattleBonuses } from '../research/bonuses';
 import { garrisonOf } from './plan';
 import { alertTier } from './alert';
+import { kindlingById, mapSurvivors } from '../kindlings/states';
 
 /** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
 export interface BattleSpec {
@@ -52,6 +53,8 @@ export interface BattleSpec {
   bonuses: BattleBonuses;
   /** A defense only: the crewed Turret Nests and Walls standing on the hex (see `defenseBattleSpec`). */
   defense?: { turrets: number; walls: number };
+  /** Kindling recovery: crew alive at the wreck who stand on the map (0 to 4; none for a Lost crew). */
+  survivors?: number;
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
   story?: { site: string; boss: boolean };
 }
@@ -108,6 +111,9 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
     squad: battleSquad(state, m.soldierIds),
     supportId: m.supportId,
     bonuses: battleBonuses(state, m.soldierIds),
+    ...(m.kind === 'recovery'
+      ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : undefined) }
+      : {}),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
   };
 }
