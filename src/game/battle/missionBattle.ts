@@ -42,7 +42,7 @@ import { generateMapReport } from '../../shared/mapgen/generate';
 import { missionStage } from '../../shared/mapgen/mission';
 import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
-import { applyDrop, applyOrbitalStrike, applySupportUnit } from '../../shared/battle/ground';
+import { applyDrop, applyOrbitalStrike, applySupportUnit, makeRoom } from '../../shared/battle/ground';
 import { kindlingById } from '../../shared/kindlings';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';
@@ -334,6 +334,8 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
   const grounded = spec.supportId === 'drone' && spec.modifiers?.includes('storm') === true;
   if (!grounded) applySupportUnit(state, spec.supportId);
   if (spec.strike) applyOrbitalStrike(state);
+  // Ten soldiers and their guns can pack one of them in: a drop has left the landing zone, so it has no say there.
+  makeRoom(state, spec.drop ? [] : map.landingZone);
   for (const s of spec.squad) {
     const unit = state.units.find((u) => u.id === s.id);
     if (!unit) continue;

@@ -2,6 +2,7 @@
  * The ground war in battle (M4e): the support units a squad brings (recon drone, turret kit, Mule, Bulldog) and the Cinder
  * drop's landing. Pure functions applied to a fresh battle by the mission builder; the same spec always gives the same battle.
  */
+import { getReachableTiles } from './movement';
 import {
   BULLDOG_ARMOR,
   BULLDOG_DAMAGE,
@@ -133,6 +134,48 @@ export function applyDrop(state: BattleState): void {
     if (state.pois.length === 0) delete state.pois;
   }
   for (const u of soldiers) markExploredFrom(state, u.pos, 0);
+  refreshKnowledge(state);
+}
+
+/** How near an enemy a soldier who is moved to make room may be set down (tiles, Chebyshev). */
+const ROOM_ENEMY_DIST = 6;
+
+/**
+ * Every soldier starts with a move. A large squad (and its support guns) can pack a tile in on all sides, as living units
+ * block movement: such a soldier is set down on the nearest open tile by the walk from where they stood (the landing
+ * zone's first) that leaves nobody boxed in, and no nearer an enemy than the squad already stands.
+ */
+export function makeRoom(state: BattleState, landingZone: readonly Pos[] = []): void {
+  const soldiers = state.units.filter((u) => u.team === 'player' && u.classId !== null);
+  const enemies = state.units.filter((u) => u.team === 'enemy');
+  const enemyDist = (p: Pos): number =>
+    Math.min(
+      ...enemies.map((e) => Math.max(Math.abs(e.pos.x - p.x), Math.abs(e.pos.y - p.y))),
+      Infinity,
+    );
+  const nearest = Math.min(ROOM_ENEMY_DIST, ...soldiers.map((u) => enemyDist(u.pos)));
+  const boxed = () => soldiers.filter((u) => getReachableTiles(state, u.id, 1).length === 0);
+  const zone = new Set(landingZone.map(key));
+  const moved: BattleUnit[] = [];
+  let stuck = boxed();
+  while (stuck.length > 0) {
+    const u = stuck[0]!;
+    const from = u.pos;
+    const open = walkFrom(state, from).filter((p) => !unitAt(state, p) && enemyDist(p) >= nearest);
+    open.sort((a, b) => Number(zone.has(key(b))) - Number(zone.has(key(a))));
+    const to = open.find((p) => {
+      u.pos = { ...p };
+      return boxed().length < stuck.length && getReachableTiles(state, u.id, 1).length > 0;
+    });
+    if (!to) {
+      u.pos = from;
+      break;
+    }
+    moved.push(u);
+    stuck = boxed();
+  }
+  if (moved.length === 0) return;
+  for (const u of moved) markExploredFrom(state, u.pos, 0);
   refreshKnowledge(state);
 }
 

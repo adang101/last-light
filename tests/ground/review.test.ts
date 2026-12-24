@@ -24,6 +24,9 @@ import {
   buildMissionBattle,
   buildMissionMap,
 } from '../../src/game/battle/missionBattle';
+import { getReachableTiles } from '../../src/shared/battle/movement';
+import type { BattleState } from '../../src/shared/battle';
+import type { BattleSpec } from '../../src/shared/missions';
 import { playBotBattle } from '../battle/bot';
 import { kindling } from '../kindlings/helpers';
 import { launch, mission, soldier, stepTo, target } from '../missions/helpers';
@@ -94,6 +97,62 @@ function warned() {
 
 const attackOf = (s: ColonyState) => s.aegis.attacks.find((a) => a.id === 'a99')!;
 
+/** The soldiers who start with no legal move at all. */
+const boxedIn = (b: BattleState) =>
+  b.units
+    .filter((u) => u.team === 'player' && u.classId !== null)
+    .filter((u) => getReachableTiles(b, u.id, 1).length === 0)
+    .map((u) => u.id);
+
+describe('nine and ten soldiers', () => {
+  const squad = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `s${i}`,
+      classId: 'rifleman' as const,
+      rank: 'private' as const,
+      weaponMark: 1,
+      armorMark: 1,
+      wounded: false,
+    }));
+  const KINDS = [
+    ['defense', 'eliminate'],
+    ['assault', 'eliminate'],
+    ['sabotage', 'sabotage'],
+    ['capture', 'capture_node'],
+  ] as const;
+
+  it('every one has a move, on every biome and mission kind, on foot or dropped', () => {
+    const bad: string[] = [];
+    for (const [kind, missionType] of KINDS)
+      for (const biome of new Set(Object.values(BIOME_BY_TERRAIN)))
+        for (const n of [9, 10])
+          for (const way of ['foot', 'turrets', 'drop'] as const) {
+            if (way === 'drop' && kind === 'defense') continue;
+            const spec: BattleSpec = {
+              missionId: 'm1',
+              kind,
+              biome,
+              missionType,
+              battleSeed: 977 * n,
+              mapSize: { width: 56, height: 56 },
+              pods: [['warden', 'mote'], ['mote', 'mote'], ['sentry']],
+              intel: 'none',
+              marks: { objective: false, podCount: false, podDetail: false },
+              squad: squad(n),
+              supportId: way === 'turrets' ? 'turret_kit' : null,
+              ...(way === 'drop' ? { drop: true } : {}),
+              ...(kind === 'defense' ? { defense: { turrets: 1, walls: 1 } } : {}),
+            };
+            const b = buildMissionBattle(spec, {});
+            const stuck = boxedIn(b);
+            if (stuck.length > 0) bad.push(`${kind} ${biome} ${n} ${way}: ${stuck.join(',')}`);
+            const at = b.units.filter((u) => u.status !== 'dead').map((u) => `${u.pos.x},${u.pos.y}`);
+            expect(new Set(at).size).toBe(at.length);
+          }
+    expect(bad).toEqual([]);
+  }, 60_000);
+});
+
 describe('a garrison with a full drop team', () => {
   it('builds, is played to the end, and its report is taken', () => {
     const { s, ids, cinders } = warned();
@@ -107,6 +166,7 @@ describe('a garrison with a full drop team', () => {
     expect(new Set(map.soldierSpawns.map((p) => `${p.x},${p.y}`)).size).toBeGreaterThanOrEqual(10);
     const battle = buildMissionBattle(spec, {});
     expect(battle.units.filter((u) => u.cinder)).toHaveLength(cinders.length);
+    expect(boxedIn(battle)).toEqual([]);
     const end = playBotBattle(battle).state;
     const result = battleResultFrom(end, spec, {});
     const report: ColonyAction = { type: 'reportBattle', missionId: 'a99', result };
