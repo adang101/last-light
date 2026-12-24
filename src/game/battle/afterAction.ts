@@ -58,6 +58,12 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
               ? t('battle.after.loot', { list: loot })
               : t('battle.after.loot_none'),
         ]),
+    ...(d.captives
+      ? [
+          t('battle.after.captives', { out: d.captives.out, of: d.captives.of }),
+          ...(d.captives.out < d.captives.of ? [t('battle.after.captives_held')] : []),
+        ]
+      : []),
     ...(d.kindling
       ? [
           t(d.kindling.box ? 'battle.after.box_out' : 'battle.after.box_left'),

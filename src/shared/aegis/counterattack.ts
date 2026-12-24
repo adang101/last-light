@@ -61,6 +61,7 @@ import { cadenceOf, scheduleAfter } from './schedule';
 import { defendersAt, hexGarrison, localPressure, weakestHexes } from './garrison';
 import { regionOfHex, riledTier } from '../signal/spikes';
 import { sweeping } from '../signal/sweeps';
+import { dropReturnAt } from '../missions/travel';
 
 const DAY = 1440;
 
@@ -205,8 +206,17 @@ function contest(s: ColonyState, hex: string, force: number): void {
 const finalHeld = (s: Pick<ColonyState, 'campaign'>, a: Pick<Attack, 'story'>): boolean =>
   a.story !== 'hold_final' || (s.campaign.hold?.sacrifice ?? null) !== null;
 
-/** The attack is over: its defenders are free again and it leaves the list. */
+/**
+ * The attack is over: its defenders are free again and it leaves the list. The Cinders who dropped in have no pod back up:
+ * they walk to the nearest settlement and ride the next shuttle home.
+ */
 function finish(s: ColonyState, a: Attack): void {
+  if (a.hex !== null) {
+    for (const id of a.dropIds ?? []) {
+      const rec = s.colonists.find((c) => c.id === id)?.soldier;
+      if (rec) rec.homeAt = dropReturnAt(s, a.hex, s.minute);
+    }
+  }
   for (const id of a.soldierIds) {
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
     if (rec && rec.missionId === a.id) rec.missionId = null;

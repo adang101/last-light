@@ -3,6 +3,7 @@
  * `processSync`; the client runs `reconcile` to lay its unacknowledged actions on top of the server's state.
  * All time comes from the caller (`serverMs`): nothing here reads a clock.
  */
+import { DEFENSE_DROP_MAX } from '../../data/ground/balance';
 import { COLONY_VERSION } from '../../data/colony/balance';
 import { CLASSES } from '../../data/classes';
 import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
@@ -153,8 +154,10 @@ function validBattleResult(r: unknown): boolean {
   if (!isObject(r)) return false;
   if (!isInt(r.battleSeed, 0, 0xffffffff)) return false;
   if (r.outcome !== 'success' && r.outcome !== 'partial' && r.outcome !== 'failure') return false;
-  if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD) return false;
+  // A defense fields the garrison's squad and a drop team; a mission its squad and its reinforcements.
+  if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD + DEFENSE_DROP_MAX) return false;
   if (r.survivors !== undefined && !isInt(r.survivors, 0, 4)) return false;
+  if (r.beatClock !== undefined && typeof r.beatClock !== 'boolean') return false;
   return r.soldiers.every(
     (e: unknown) =>
       isObject(e) &&

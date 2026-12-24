@@ -25,6 +25,7 @@ import type {
 import { hexKey, parseHexKey } from '../eden/hex';
 import { Rng, seedFromString } from '../rng';
 import { sweeping } from './sweeps';
+import { factorsOf } from '../ground/effects';
 import { detectionCap, ensureSignal, signalOn } from './state';
 
 /** What a spike source adds, from the bible's table; a breakthrough's is the research balance's (passed in). */
@@ -105,18 +106,17 @@ export function suppressorCarriers(
   ).length;
 }
 
-/** The chance (percent) a Silent squad is noticed on landing: halved when every soldier carries a Suppressor. */
+/**
+ * The chance (percent) a Silent squad is noticed on landing: halved when every soldier carries a Suppressor, and `stealth`
+ * points lower under cover of a modifier (Night).
+ */
 export function silentNoticeChance(
   s: Pick<ColonyState, 'colonists'>,
   soldierIds: string[],
+  stealth = 0,
 ): number {
   const all = soldierIds.length > 0 && suppressorCarriers(s, soldierIds) === soldierIds.length;
-  return all ? SILENT_NOTICE_SUPPRESSED_PERCENT : SILENT_NOTICE_PERCENT;
-}
-
-/** Does every soldier of the squad carry a Suppressor? */
-function suppressed(s: ColonyState, m: Pick<Mission, 'soldierIds'>): boolean {
-  return m.soldierIds.length > 0 && suppressorCarriers(s, m.soldierIds) === m.soldierIds.length;
+  return Math.max(0, (all ? SILENT_NOTICE_SUPPRESSED_PERCENT : SILENT_NOTICE_PERCENT) - stealth);
 }
 
 /**
@@ -148,8 +148,9 @@ export function missionLanded(
   // A squad sent out in Act I makes no noise that counts, even if it lands in Act II (nothing done in Act I counts).
   if (!signalOn(s) || m.signalLaunch !== true) return;
   if (m.doctrine === 'silent' && (MISSION_SPIKE[m.kind] ?? 0) > 0) {
-    const pct = suppressed(s, m) ? SILENT_NOTICE_SUPPRESSED_PERCENT : SILENT_NOTICE_PERCENT;
-    if (new Rng(seedFromString(`${s.seed}:noticed:${m.id}`)).chance(pct)) {
+    const pct = silentNoticeChance(s, m.soldierIds, factorsOf(m).stealth);
+    // Seeded as the mission's roll is, so it cannot be rerolled either.
+    if (new Rng(seedFromString(`${s.seed}:noticed:${m.battleSeed}`)).chance(pct)) {
       m.doctrine = 'standard';
       m.noticed = true;
       events.push({ type: 'signal_noticed', minute: now, missionId: m.id });

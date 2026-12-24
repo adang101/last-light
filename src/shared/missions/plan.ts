@@ -41,6 +41,21 @@ export function garrisonOf(
   return garrisonPods(kind, h?.feature, distance, alertTier(s));
 }
 
+/** The Aegis unit an Elite presence adds to a battle fought by hand (the formula counts it as a share instead). */
+export const ELITE_UNIT = 'hierarch';
+
+/** The pods a mission's battle fields: the garrison, with a Castellan in the strongest pod under an Elite presence. */
+export function battlePods(
+  s: Parameters<typeof garrisonOf>[0],
+  m: Pick<Mission, 'kind' | 'hex' | 'modifiers'>,
+): Pod[] {
+  const pods = garrisonOf(s, m.kind, m.hex);
+  if (m.modifiers?.includes('elite') !== true || pods.length === 0) return pods;
+  const value = (p: Pod) => garrisonValue([p]);
+  const host = pods.reduce((best, p, i) => (value(p) > value(pods[best]!) ? i : best), 0);
+  return pods.map((p, i) => (i === host ? [...p, ELITE_UNIT] : [...p]));
+}
+
 export interface MissionOdds extends Odds {
   strength: number;
   garrison: number;

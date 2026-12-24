@@ -27,21 +27,23 @@ import type {
 } from '../../shared/colony';
 import { canPerform, isAboard } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
-import { factorsOf, groundWarOn, rollModifiers } from '../../shared/ground/effects';
+import { factorsOf, groundWarOn, rollKey, rollModifiers } from '../../shared/ground/effects';
 import {
   DAY_MINUTES,
   chargeCap,
   dropsAllowed,
   dropsInDay,
+  builtChargeCap,
   hangarCapacity,
   hangarTier,
   isCinder,
   supportHeld,
+  vigilOverHex,
   weaponsDeckStaffed,
   weaponsDeckTier,
 } from '../../shared/ground/rules';
 import { hasKey } from '../../i18n';
-import { DROP_AMMO_PENALTY, DROP_LANDING_AP } from '../../data/ground/balance';
+import { DROP_AMMO_PENALTY, DROP_LANDING_AP, MEDEVAC_ALLOYS } from '../../data/ground/balance';
 import { dropRefusal } from '../../shared/ground/rules';
 import { teamStrength } from '../../shared/ground/cinders';
 import { DEFENSE_DROP_MAX } from '../../data/ground/balance';
@@ -62,10 +64,10 @@ import { placeLabel, spanText } from '../squads/squadText';
 /** The icon key of a ground war icon. */
 export const groundIconKey = (id: GroundIcon): string => colonyKeys.groundIcon(id);
 
-/** The modifiers a launch against this hex rolls now (the next mission id is fixed, so it is what the launch will roll). */
+/** The modifiers a launch against this hex rolls now: the same key the launch uses. */
 export function previewModifiers(state: ColonyState, kind: MissionKind, hex: string): ModifierId[] {
   if (!groundWarOn(state) || openSiteAt(state, hex)) return [];
-  return rollModifiers(state.seed, `m${state.nextId}`, kind);
+  return rollModifiers(state.seed, rollKey(state, kind, hex), kind);
 }
 
 /** The ids of the support units the Hangar can send now (a Hangar stands and the armory holds one). */
@@ -181,7 +183,9 @@ export function briefingGroundRows(
     art: { key: groundIconKey('support.orbital_strike') },
   });
   rows.push(
-    storm
+    vigilOverHex(state, hex)
+      ? { kind: 'warn', text: t('colony.error.support_vigil') }
+      : storm
       ? { kind: 'warn', text: t('ui.ground.brief.orbital_storm') }
       : weaponsDeckTier(state) === 0 || state.ground.charge < 1
         ? { kind: 'dim', text: t('ui.ground.brief.orbital_none') }
@@ -259,6 +263,8 @@ export function supportChoices(
 ): SupportChoices {
   const orbitalWhy = factorsOf({ modifiers: [...mods] }).noOrbital
     ? 'colony.error.support_storm'
+    : vigilOverHex(state, hex)
+      ? 'colony.error.support_vigil'
     : weaponsDeckTier(state) === 0 || state.ground.charge < 1
       ? 'colony.error.support_no_charge'
       : null;
@@ -275,7 +281,10 @@ export function supportChoices(
       reasonKey: reinforceWhy,
       crew,
     },
-    medevac: { on: plan.medevac === true, reasonKey: null },
+    medevac: {
+      on: plan.medevac === true && state.resources.alloys >= MEDEVAC_ALLOYS,
+      reasonKey: state.resources.alloys >= MEDEVAC_ALLOYS ? null : 'colony.error.cannot_afford',
+    },
   };
 }
 
@@ -425,7 +434,7 @@ export function missionGroundActions(
       },
     });
   }
-  const live = ['outbound', 'working', 'awaiting_battle', 'in_battle'].includes(m.status);
+  const live = ['outbound', 'working', 'awaiting_battle'].includes(m.status) && !m.pendingResult;
   if (live && !called.extracted) {
     out.push(
       extractArmed
@@ -532,6 +541,11 @@ export function eventCardRows(state: ColonyState, m: Mission, nowMs: number): Ro
     value: t('ui.ground.event.command_fx'),
     art: { key: groundIconKey('take_command') },
   });
+  if (m.support?.orbital) rows.push({ kind: 'dim', text: t('ui.ground.event.command_strike') });
+  const drafted = m.support?.reinforce?.length ?? 0;
+  if (drafted > 0) {
+    rows.push({ kind: 'dim', text: t('ui.ground.event.command_cinders', { count: drafted }) });
+  }
   return rows;
 }
 
@@ -669,7 +683,8 @@ function dropBayRows(state: ColonyState, minute: number): Row[] {
 
 /** The Weapons Deck's section: Charge held, when the next one is made, and whether the Deck is staffed. */
 function weaponsRows(state: ColonyState, minute: number): Row[] {
-  const cap = chargeCap(state);
+  // What the Deck keeps does not drop with its power.
+  const cap = builtChargeCap(state);
   const held = Math.min(state.ground.charge, cap);
   const rows: Row[] = [
     { kind: 'head', text: t('ui.ground.room.charge') },

@@ -24,8 +24,8 @@ describe('the briefing in the ground war', () => {
     const { s } = warColony();
     put(s, 'weapons_deck', 1);
     s.ground.charge = 2;
-    nextRolls(s, 'gather', { has: 'storm' });
     const hex = target(s, 2, 0, 'flats');
+    nextRolls(s, 'gather', hex, { has: 'storm' });
     const d = defaultDraft(s, 'gather', s.minute);
     const mods = previewModifiers(s, 'gather', hex);
     expect(mods).toContain('storm');
@@ -46,8 +46,8 @@ describe('the briefing in the ground war', () => {
     const { s } = warColony();
     put(s, 'weapons_deck', 1);
     s.ground.charge = 1;
-    nextRolls(s, 'gather', { none: 'storm' });
     const hex = target(s, 2, 0, 'flats');
+    nextRolls(s, 'gather', hex, { none: 'storm' });
     const d = defaultDraft(s, 'gather', s.minute);
     const rows = briefingModel(s, 'gather', hex, d, s.minute)!.sheet.rows;
     expect(rows.some((r) => r.text === t('ui.ground.brief.orbital_storm'))).toBe(false);
@@ -110,9 +110,9 @@ describe('the mission sheet: support in the field', () => {
     const { s, ids } = warColony();
     put(s, 'weapons_deck', 1);
     s.ground.charge = 2;
-    nextEvent(s, 'gather', false);
-    nextRolls(s, 'gather', { none: 'storm' });
     const hex = target(s, 2, 0, 'flats');
+    nextEvent(s, 'gather', hex, false);
+    nextRolls(s, 'gather', hex, { none: 'storm' });
     const r = applyAction(s, launch('gather', hex, ids, 'auto'), s.minute);
     if (!r.ok) throw new Error(r.error);
     return { s: r.state, ids };
@@ -179,8 +179,8 @@ describe('the mission sheet: support in the field', () => {
 describe('the mid-mission event card', () => {
   function evented() {
     const { s, ids } = warColony();
-    nextEvent(s, 'gather', true);
     const hex = target(s, 2, 0, 'flats');
+    nextEvent(s, 'gather', hex, true);
     const r = applyAction(s, launch('gather', hex, ids, 'auto'), s.minute);
     if (!r.ok) throw new Error(r.error);
     const due = eventShowAt(r.state, mission(r.state));

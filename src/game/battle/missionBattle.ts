@@ -26,6 +26,7 @@ import {
   defenseFortify,
   isWalkable,
   parseMap,
+  stepNeighbors,
   survivorsSaved,
   type Action,
   type BattleEvent,
@@ -41,7 +42,7 @@ import { generateMapReport } from '../../shared/mapgen/generate';
 import { missionStage } from '../../shared/mapgen/mission';
 import { podStage } from '../../shared/mapgen/pods';
 import { promotedRank } from '../../shared/missions';
-import { applyDrop, applySupportUnit } from '../../shared/battle/ground';
+import { applyDrop, applyOrbitalStrike, applySupportUnit } from '../../shared/battle/ground';
 import { kindlingById } from '../../shared/kindlings';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
 import { LANDFALL_NIGHT } from '../story/art';
@@ -82,6 +83,7 @@ const mapKey = (spec: BattleSpec, night: boolean): string =>
     spec.defense ? `${spec.defense.turrets}/${spec.defense.walls}` : '',
     night ? 'night' : '',
     (spec.modifiers ?? []).join('.'),
+    spec.squad.length,
   ].join(':');
 
 /** Hold the Landfall's fights are at night: a hand-played defense while the night runs (M3e). */
@@ -127,11 +129,43 @@ export function buildMissionMap(spec: BattleSpec, night = false): MapDef {
     spec.kind === 'defense'
       ? defenseFortify(placed, spec.defense ?? { turrets: 0, walls: 0 })
       : placed;
+  const roomy = withSpawns(map, spec.squad.length);
   const lit: MapDef = night
-    ? { ...map, id: `${map.id}_night`, mood: LANDFALL_NIGHT.battleMood }
-    : map;
+    ? { ...roomy, id: `${roomy.id}_night`, mood: LANDFALL_NIGHT.battleMood }
+    : roomy;
   mapCache = { key, map: lit };
   return lit;
+}
+
+/**
+ * A spawn tile for every soldier. A generated map offers up to eight, but a garrison with a drop team (or a squad with
+ * reinforcements) can be more: the extra ones stand on the open tiles nearest the spawns by the walk, the landing
+ * zone's first.
+ */
+export function withSpawns(map: MapDef, count: number): MapDef {
+  const have = map.soldierSpawns;
+  const start = have[0];
+  if (count <= have.length || !start) return map;
+  const grid = parseMap(map);
+  const taken = new Set<string>(have.map(posKey));
+  for (const p of map.turrets ?? []) taken.add(posKey(p));
+  for (const pod of map.pods) for (const u of pod.units) taken.add(posKey(u.pos));
+  const inZone = new Set((map.landingZone ?? []).map(posKey));
+  const reach: Pos[] = [start];
+  const seen = new Set<string>([posKey(start)]);
+  for (let i = 0; i < reach.length && reach.length < count * 8; i++) {
+    for (const p of stepNeighbors(grid, reach[i] as Pos, (q) => isWalkable(grid, q))) {
+      if (seen.has(posKey(p))) continue;
+      seen.add(posKey(p));
+      reach.push(p);
+    }
+  }
+  const free = reach.filter((p) => !taken.has(posKey(p)));
+  const ordered = [
+    ...free.filter((p) => inZone.has(posKey(p))),
+    ...free.filter((p) => !inZone.has(posKey(p))),
+  ];
+  return { ...map, soldierSpawns: [...have, ...ordered.slice(0, count - have.length)] };
 }
 
 /**
@@ -296,7 +330,10 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
   applyAlertTier(state, spec.alertTier ?? 1);
   // The ground war (M4e): the drop's landing (which moves the squad), then the support unit beside them.
   if (spec.drop) applyDrop(state);
-  applySupportUnit(state, spec.supportId);
+  // A Storm grounds the recon drone (no air support).
+  const grounded = spec.supportId === 'drone' && spec.modifiers?.includes('storm') === true;
+  if (!grounded) applySupportUnit(state, spec.supportId);
+  if (spec.strike) applyOrbitalStrike(state);
   for (const s of spec.squad) {
     const unit = state.units.find((u) => u.id === s.id);
     if (!unit) continue;
@@ -447,7 +484,7 @@ function credit(
  */
 export function battleResultFrom(
   state: BattleState,
-  spec: Pick<BattleSpec, 'battleSeed' | 'squad'>,
+  spec: Pick<BattleSpec, 'battleSeed' | 'squad' | 'bonusTurns'>,
   kills: Readonly<Record<string, number>>,
 ): BattleResult {
   const won = state.outcome === 'victory';
@@ -479,6 +516,9 @@ export function battleResultFrom(
     outcome,
     soldiers,
     ...(state.survivors ? { survivors: survivorsSaved(state) } : {}),
+    ...(spec.bonusTurns !== undefined
+      ? { beatClock: won && state.turn <= spec.bonusTurns }
+      : {}),
   };
 }
 
@@ -524,6 +564,8 @@ export interface Debrief {
    * black box came out, and the load the wreck's beacon reported (known once Located). Absent on every other battle.
    */
   kindling?: { out: number; of: number; box: boolean; load: string | null };
+  /** A held crew's pen: the captives brought out of those on the map (left behind, the site still holds the crew). */
+  captives?: { out: number; of: number };
 }
 
 /**
@@ -575,7 +617,8 @@ export function debriefOf(
   });
   const enemies = state.units.filter((u) => u.team === 'enemy');
   return {
-    outcome: result.outcome,
+    outcome: after.captives && after.outcome === 'partial' ? 'partial' : result.outcome,
+    ...(after.captives ? { captives: { ...after.captives } } : {}),
     loot: after.loot,
     held: after.held,
     soldiers,

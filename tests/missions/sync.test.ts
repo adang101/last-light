@@ -123,7 +123,7 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
     expect(report(result({ outcome: 'victory' }))).toBe(false);
     expect(report(result({ soldiers: 'x' }))).toBe(false);
     expect(
-      report(result({ soldiers: Array.from({ length: 6 }, () => result().soldiers[0]) })),
+      report(result({ soldiers: Array.from({ length: 11 }, () => result().soldiers[0]) })),
     ).toBe(false);
     const one = result().soldiers[0]!;
     for (const bad of [

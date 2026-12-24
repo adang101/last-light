@@ -154,8 +154,8 @@ export const SMALL_COST: Readonly<
 
 /** The vehicles cost more than a drone or a kit (bible: the Mule and the Bulldog are the Hangar's own work). */
 export const VEHICLE_COST: Readonly<Record<string, CraftCost>> = {
-  mule: { alloys: 300, salvage: 0, minutes: 60 },
-  bulldog: { alloys: 600, salvage: 10, minutes: 120 },
+  mule: { alloys: 400, salvage: 0, minutes: 60 },
+  bulldog: { alloys: 800, salvage: 20, minutes: 120 },
 };
 
 export function craftCost(id: string, mark: number): CraftCost | null {

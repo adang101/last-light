@@ -173,6 +173,8 @@ export interface SoldierRecord {
   cinder?: boolean;
   /** In the Drop Bay's 12-hour course until this minute; they become a Cinder then (M4e). */
   cinderUntil?: number;
+  /** A Cinder coming home after a drop to defend a hex: the minute the shuttle brings them aboard. */
+  homeAt?: number;
 }
 
 /** `recovery` is the Kindling recovery (M4j, replacing Rescue on the board); `pickup` a pod pickup (M4j). */
@@ -202,6 +204,8 @@ export interface MissionResult {
   kills: Record<string, number>;
   injured: string[];
   dead: string[];
+  /** A hand-played Sabotage or Assault on a site holding a taken crew: captives brought out, of those on the map. */
+  captives?: { out: number; of: number };
   /** A hand-played Kindling recovery: the wreck's survivors who reached the evac zone (0 to 4). Absent: the crew all come home. */
   survivors?: number;
 }
@@ -301,6 +305,11 @@ export interface GroundState {
   drops: number[];
   /** Support units being repaired (a failed mission brings them back damaged): item key and the minute they are ready. */
   repair: { item: string; readyAt: number }[];
+  /**
+   * Missions carried through on each hex since the ground war opened (never an extracted one). With the hex and the kind it
+   * seeds what a launch there rolls, so queuing, cancelling or extracting cannot reroll it. Absent: none yet.
+   */
+  runs?: Record<string, number>;
   /** Relaxed timers (bible: Accessibility): mid-mission event windows doubled, or off (the leader always decides). Absent: standard. */
   relaxed?: 'doubled' | 'off';
 }
@@ -320,8 +329,10 @@ export interface BattleResult {
   battleSeed: number;
   outcome: 'success' | 'partial' | 'failure';
   soldiers: BattleSoldierResult[];
-  /** Kindling recovery: the wreck's survivors who reached the evac zone (0 to 4); absent on every other battle. */
+  /** Survivors who reached the evac zone (0 to 4): a Kindling recovery's crew, or the captives of a held crew's pen. */
   survivors?: number;
+  /** A Timed mission won before the bonus clock ran out (M4e). */
+  beatClock?: boolean;
 }
 
 export interface Construction {
@@ -1654,6 +1665,7 @@ export type ColonyErrorKey =
   | 'colony.error.cinder_not_cinder'
   | 'colony.error.cinder_no_drops'
   | 'colony.error.cinder_not_drop'
+  | 'colony.error.sabotage_locked'
   | 'colony.error.hangar_none'
   | 'colony.error.hangar_full'
   | 'colony.error.support_unavailable'

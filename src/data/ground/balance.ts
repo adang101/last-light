@@ -30,6 +30,12 @@ export const HALE_NAMED = 'hale';
 /** Hangar: vehicles and drones held by tier, repair time of a support unit a failed mission damaged. */
 export const HANGAR_CAPACITY: readonly [number, number, number] = [2, 4, 6];
 export const SUPPORT_REPAIR_MINUTES = 90;
+/** A Timed mission fought by hand pays its bonus when it is won by the end of this turn. */
+export const TIMED_BONUS_TURNS = 12;
+/** An orbital strike fired before Take Command: what each unit of the strongest pod loses (shield first, never below 1 HP). */
+export const ORBITAL_STRIKE_DAMAGE = 6;
+/** Alloys a Medevac flight costs, paid when it is called, wounded or not. */
+export const MEDEVAC_ALLOYS = 40;
 /** The Mule hauls the squad's kit: this much less ground travel. */
 export const MULE_TRAVEL_FACTOR = 0.8;
 

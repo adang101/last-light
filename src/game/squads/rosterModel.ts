@@ -53,6 +53,8 @@ export interface SoldierRow {
   kills: number;
   /** The settlement the soldier is stationed at (its name), or null. */
   station: string | null;
+  /** A Cinder dropped to a defense and coming home: minutes until the shuttle brings them aboard (0 otherwise). */
+  returnMinutes: number;
   /** M4b: minutes of fatigue and of respec rest left (0: none), open rank-up picks, a leader's rank, training. */
   fatigueMinutes: number;
   restMinutes: number;
@@ -112,7 +114,8 @@ export function soldierRow(state: ColonyState, c: Colonist, minute: number): Sol
     hp: wounded ? Math.max(1, Math.ceil(maxHp / 2)) : maxHp,
     maxHp,
     woundMinutes: wounded ? r.woundedUntil - minute : 0,
-    status: mission ? 'on_mission' : wounded ? 'wounded' : 'ready',
+    status: mission || r.homeAt !== undefined ? 'on_mission' : wounded ? 'wounded' : 'ready',
+    returnMinutes: r.homeAt !== undefined ? Math.max(0, r.homeAt - minute) : 0,
     mission: mission
       ? {
           id: mission.id,

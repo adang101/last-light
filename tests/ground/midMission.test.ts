@@ -18,7 +18,7 @@ import { crew, put, stepOnline, warColony } from './helpers';
 function evented(seed = 1) {
   const { s, ids } = warColony(seed);
   const hex = target(s, 2, 0, 'flats');
-  nextEvent(s, 'gather', true);
+  nextEvent(s, 'gather', hex, true);
   const r = applyAction(s, launch('gather', hex, ids, 'auto'), s.minute);
   if (!r.ok) throw new Error(r.error);
   return { s: r.state, ids, hex };
@@ -127,7 +127,7 @@ describe('mid-mission events: waiting for an answer', () => {
     if (!bad.ok) expect(bad.error).toBe('colony.error.event_bad_choice');
   });
 
-  it('relaxed timers: the window doubles, or switches off and the squad waits for the answer', () => {
+  it('relaxed timers: the window doubles, or switches off and the leader decides at once', () => {
     expect(EVENT_WINDOW_RELAXED_MINUTES).toBe(2 * EVENT_WINDOW_MINUTES);
     const { s } = evented();
     const set = applyAction(s, { type: 'setRelaxedTimers', mode: 'doubled' }, s.minute);
@@ -141,12 +141,10 @@ describe('mid-mission events: waiting for an answer', () => {
 
     const off = applyAction(s, { type: 'setRelaxedTimers', mode: 'off' }, s.minute);
     if (!off.ok) throw new Error(off.error);
-    const open = stepOnline(off.state, due).state;
-    const end0 = mission(open).completeAt!;
-    const later = stepOnline(open, due + 20).state;
-    expect(mission(later).event!.done).toBeUndefined(); // no timer
-    expect(mission(later).completeAt).toBe(end0 + 20); // the squad's clock stood still
-    expect(mission(later).status).toBe('working');
+    const on = stepOnline(off.state, due);
+    expect(mission(on.state).event!.done).toMatchObject({ how: 'relaxed' });
+    expect(mission(on.state).event!.shownAt).toBeUndefined();
+    expect(on.events.some((e) => e.type === 'mid_event')).toBe(false);
   });
 
   it('a Comms Array shows it 5 minutes earlier', () => {

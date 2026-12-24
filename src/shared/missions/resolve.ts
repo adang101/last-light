@@ -46,7 +46,9 @@ import {
   pickUpNear,
 } from '../kindlings/recover';
 import { kindlingById } from '../kindlings/states';
-import { factorsOf } from '../ground/effects';
+import { factorsOf, groundWarOn } from '../ground/effects';
+import { captivesAt } from './battle';
+import { fieldIds } from './field';
 import { returnSupportUnit } from '../ground/units';
 import { MEDEVAC_HEAL_FACTOR } from '../../data/ground/balance';
 import { dropReturnAt } from './travel';
@@ -62,8 +64,10 @@ export interface Resolution {
   dead: string[];
   /** Hand-played results carry their kills per soldier id (the server computes the XP); auto has no kills. */
   kills?: Record<string, number>;
-  /** A hand-played Kindling recovery: the wreck's survivors who reached the evac zone (absent: all of them come home). */
+  /** Hand-played: survivors or captives who reached the evac zone (absent: all of them come home). */
   survivors?: number;
+  /** Hand-played Timed mission: the bonus clock was beaten. */
+  beatClock?: boolean;
 }
 
 const outcomeFactor = (o: MissionOutcome, partial: number, failure: number): number =>
@@ -157,6 +161,7 @@ export function applyBattleResult(
       dead,
       kills,
       ...(result.survivors !== undefined ? { survivors: result.survivors } : {}),
+      ...(result.beatClock !== undefined ? { beatClock: result.beatClock } : {}),
     },
     now,
     events,
@@ -210,6 +215,13 @@ export function resolveMission(
   now: number,
   events: ColonyEvent[],
 ): void {
+  const extracted = m.support?.extracted === true;
+  // A held crew's captives (by hand only): anyone left behind means the Rescue was not done, so the site still stands
+  // and the fight counts as partial.
+  const captives = r.auto ? 0 : captivesAt(s, m);
+  const out = captives > 0 ? Math.min(captives, Math.max(0, r.survivors ?? 0)) : 0;
+  const leftBehind = captives > 0 && out < captives;
+  const outcome: MissionOutcome = leftBehind && isSuccess(r.outcome) ? 'partial' : r.outcome;
   // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
   const spared = r.dead.filter((id) => spareHale(s, id, now, events));
   const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
@@ -220,14 +232,15 @@ export function resolveMission(
   for (const c of s.colonists) if (dead.has(c.id)) recordFallen(s, c, 'mission', now);
   s.colonists = s.colonists.filter((c) => !dead.has(c.id));
   m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
+  if (m.support?.reinforce) {
+    m.support = { ...m.support, reinforce: m.support.reinforce.filter((id) => !dead.has(id)) };
+  }
   const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
   const xp: Record<string, number> = {};
-  const factors = factorsOf(m);
-  for (const id of [...m.soldierIds, ...(m.support?.reinforce ?? [])]) {
-    const base = r.auto
-      ? autoXp(m.kind, r.outcome)
-      : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
-    xp[id] = Math.floor(base * factors.xp);
+  const factors = factorsOf(m, r.auto ? undefined : { beatClock: r.beatClock === true });
+  for (const id of fieldIds(m)) {
+    const base = r.auto ? autoXp(m.kind, outcome) : manualXp(m.kind, outcome, r.kills?.[id] ?? 0);
+    xp[id] = extracted ? 0 : Math.floor(base * factors.xp);
   }
   // A hex somebody else already holds has nothing left to loot (a Gather, Capture or Assault that came late).
   // (A crash site is never held land in this sense: its goods are the wreck's, and a pod pickup's the pods'.)
@@ -238,19 +251,21 @@ export function resolveMission(
     heldKeys(s.eden).has(m.hex);
   const kindling = m.kindlingId === undefined ? undefined : kindlingById(s, m.kindlingId);
   m.result = {
-    outcome: r.outcome,
+    outcome,
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: kindling
+    loot: extracted
+      ? {}
+      : kindling
       ? kindling.status === 'located' && !kindling.box
-        ? kindlingLoot(kindling, r.outcome)
+        ? kindlingLoot(kindling, outcome)
         : {} // the wreck was dealt with since the launch: nothing is left to strip
       : held
         ? {}
         : lootFor(
             m.kind,
-            r.outcome,
+            outcome,
             r.auto,
             m.doctrine,
             feature,
@@ -266,8 +281,13 @@ export function resolveMission(
     ],
     dead: [...dead],
     ...(r.survivors !== undefined && m.kind === 'recovery' ? { survivors: r.survivors } : {}),
+    ...(captives > 0 ? { captives: { out, of: captives } } : {}),
   };
-  applyWorld(s, m, r.outcome, now);
+  applyWorld(s, m, outcome, now);
+  // What the hex rolls moves on only when a mission is carried through.
+  if (!extracted && groundWarOn(s)) {
+    s.ground.runs = { ...(s.ground.runs ?? {}), [m.hex]: (s.ground.runs?.[m.hex] ?? 0) + 1 };
+  }
   m.status = 'returning';
   // A Cinder drop has no dropship waiting: the team walks to the nearest settlement and rides the next shuttle up.
   m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
@@ -277,7 +297,7 @@ export function resolveMission(
     missionId: m.id,
     kind: m.kind,
     hex: m.hex,
-    outcome: r.outcome,
+    outcome,
     auto: r.auto,
     injured: [...m.result.injured],
     dead: [...m.result.dead],
@@ -311,7 +331,7 @@ export function finishMission(
   const result = m.result;
   const promoted: string[] = [];
   let xpTotal = 0;
-  for (const id of [...m.soldierIds, ...(m.support?.reinforce ?? [])]) {
+  for (const id of fieldIds(m)) {
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
     if (!rec) continue;
     rec.missionId = null;
@@ -336,7 +356,9 @@ export function finishMission(
     }
   }
   // The squad's support unit comes home with it, or goes into the Hangar's repair bay after a failure (M4e).
-  returnSupportUnit(s, m, result?.outcome === 'failure', now);
+  const extracted = m.support?.extracted === true;
+  // (A squad that was pulled out brings its unit back unharmed.)
+  returnSupportUnit(s, m, result?.outcome === 'failure' && !extracted, now);
   // Two squads sent to one wreck: the second finds it stripped, so its goods (fixed when it resolved) are not paid twice.
   const wreck =
     m.kind === 'recovery' && m.kindlingId !== undefined ? kindlingById(s, m.kindlingId) : undefined;
@@ -347,11 +369,15 @@ export function finishMission(
   if (result && result.outcome !== 'failure') {
     if (m.kind === 'recovery') applyRecovery(s, m, result.outcome, now, events, result.survivors);
     else if (m.kind === 'pickup') applyPickup(s, m, result.outcome, now, events);
-    else if ((m.kind === 'assault' || m.kind === 'sabotage') && isSuccess(result.outcome))
-      freeTakenAt(s, m.hex, now, events);
+    else if (m.kind === 'assault' || m.kind === 'sabotage') {
+      // By hand only those who reached the evac zone are freed; an auto success frees the crew.
+      const held = result.captives;
+      if (held) freeTakenAt(s, m.hex, now, events, held.out / held.of);
+      else if (isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
+    }
   }
   // A failed pod pickup brings nobody home (the grade's own rule); any other finished mission picks up on the way.
-  if (result && !(m.kind === 'pickup' && result.outcome === 'failure')) {
+  if (result && !extracted && !(m.kind === 'pickup' && result.outcome === 'failure')) {
     pickUpNear(s, m.hex, now, events, m.kind === 'pickup' ? loadShare(result.outcome) : 1);
   }
   s.missions = s.missions.filter((x) => x.id !== m.id);

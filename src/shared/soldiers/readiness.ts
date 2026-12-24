@@ -108,6 +108,7 @@ export function presetSquad(s: ColonyState, slot: number): Colonist[] {
     const c = s.colonists.find((x) => x.id === id);
     const r = c?.soldier;
     if (!c || !r?.active || r.missionId !== null || (r.stationedAt ?? null) !== null) return [];
+    if (r.homeAt !== undefined) return [];
     if (c.settlementId !== null || notReady(r, s.minute)) return [];
     return [c];
   });

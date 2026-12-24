@@ -6,13 +6,16 @@ import {
   BIOME_BY_TERRAIN,
 } from '../../data/missions/garrison';
 import { BATTLE_MAP_SIZE } from '../../data/missions/balance';
+import { TIMED_BONUS_TURNS } from '../../data/ground/balance';
+import { groundWarOn } from '../ground/effects';
+import { fieldIds } from './field';
 import type { Pod } from '../../data/missions/garrison';
 import type { ClassId, RankId } from '../types';
-import type { ColonyState, IntelLevel, MissionKind } from '../colony/types';
+import type { ColonyState, IntelLevel, Mission, MissionKind } from '../colony/types';
 import { edenIndex, hexAt } from '../eden/rules';
 import { battleBonuses } from '../research/bonuses';
 import type { BattleBonuses } from '../research/bonuses';
-import { garrisonOf } from './plan';
+import { battlePods } from './plan';
 import { alertTier } from './alert';
 import { kindlingById, mapSurvivors, takenSurvivorsAt } from '../kindlings/states';
 
@@ -59,8 +62,12 @@ export interface BattleSpec {
   modifiers?: string[];
   /** A Cinder drop (M4e): the squad lands mid-map with +1 AP, 1 less ammo and no evac zone. */
   drop?: boolean;
-  /** A defense only: the soldiers who dropped in as Cinders (see `defenseBattleSpec`). */
+  /** The soldiers who dropped in as Cinders: a defense's drop team, or a mission's reinforcements. */
   cinders?: string[];
+  /** An orbital strike was fired before Take Command: the strongest pod starts the battle broken. */
+  strike?: boolean;
+  /** A Timed mission: win by the end of this turn for the bonus. */
+  bonusTurns?: number;
   /** A story mission (M3e): the site it fights for, and whether its garrison holds the boss (Kel-Vas). */
   story?: { site: string; boss: boolean };
 }
@@ -90,6 +97,15 @@ export function battleSquad(state: ColonyState, ids: readonly string[]): BattleS
   });
 }
 
+/** The captives a mission's battle holds: a taken crew at the site of a Sabotage or an Assault, from Act II. */
+export const captivesAt = (
+  s: Pick<ColonyState, 'aegis' | 'kindlings'>,
+  m: Pick<Mission, 'kind' | 'hex'>,
+): number =>
+  groundWarOn(s) && (m.kind === 'sabotage' || m.kind === 'assault')
+    ? takenSurvivorsAt(s.kindlings.wing, m.hex)
+    : 0;
+
 /** The battle spec of a mission waiting at contact; null for any other mission (or none). */
 export function missionBattleSpec(state: ColonyState, missionId: string): BattleSpec | null {
   const m = state.missions.find((x) => x.id === missionId);
@@ -100,10 +116,9 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
       ? AEGIS_SITE_BIOME
       : BIOME_BY_TERRAIN[h?.terrain ?? 'canyon'];
   // A taken Kindling crew held at the site (M4e): a Sabotage carries its Rescue objective, an Assault is fought as one.
-  const captives =
-    m.kind === 'sabotage' || m.kind === 'assault'
-      ? takenSurvivorsAt(state.kindlings.wing, m.hex)
-      : 0;
+  const captives = captivesAt(state, m);
+  const field = fieldIds(m);
+  const cinders = m.support?.reinforce ?? [];
   return {
     missionId: m.id,
     kind: m.kind,
@@ -111,7 +126,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
     biome,
     missionType: m.kind === 'assault' && captives > 0 ? 'rescue' : BATTLE_MISSION[m.kind],
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: garrisonOf(state, m.kind, m.hex),
+    pods: battlePods(state, m),
     alertTier: alertTier(state),
     intel: m.intel,
     marks: {
@@ -119,9 +134,12 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
       podCount: m.intel !== 'none',
       podDetail: m.intel === 'full',
     },
-    squad: battleSquad(state, m.soldierIds),
+    squad: battleSquad(state, field),
     supportId: m.supportId,
-    bonuses: battleBonuses(state, m.soldierIds),
+    bonuses: battleBonuses(state, field),
+    ...(cinders.length > 0 ? { cinders: [...cinders] } : {}),
+    ...(m.support?.orbital ? { strike: true } : {}),
+    ...(m.modifiers?.includes('timed') ? { bonusTurns: TIMED_BONUS_TURNS } : {}),
     ...(m.kind === 'recovery'
       ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : undefined) }
       : {}),

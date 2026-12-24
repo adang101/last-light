@@ -14,6 +14,14 @@ import { MISSION_SPIKE } from '../../src/data/signal/balance';
 import { kindling, missionColony, runAuto } from '../kindlings/helpers';
 import { hexOf, launch, mission, stepTo, target } from './helpers';
 
+/** Sabotage opens with the ground war, in Act II. */
+function sabotageColony(seed = 1) {
+  const c = missionColony(seed);
+  c.s.aegis.act = 2;
+  c.s.campaign.act = 2;
+  return c;
+}
+
 const errorOf = (s: Parameters<typeof applyAction>[0], a: Parameters<typeof applyAction>[1]) => {
   const r = applyAction(s, a, s.minute);
   return r.ok ? null : r.error;
@@ -34,7 +42,7 @@ describe('Sabotage: the mission', () => {
   });
 
   it('targets a revealed Foundry or pylon, and nothing else', () => {
-    const { s, ids } = missionColony();
+    const { s, ids } = sabotageColony();
     expect(SABOTAGE_FEATURES).toEqual(['foundry', 'pylon']);
     expect(errorOf(s, launch('sabotage', target(s, 0, 2, 'canyon', 'foundry'), ids))).toBeNull();
     expect(errorOf(s, launch('sabotage', target(s, 2, 0, 'canyon', 'pylon'), ids))).toBeNull();
@@ -54,7 +62,7 @@ describe('Sabotage: the mission', () => {
   });
 
   it('fights the Foundry garrison, a small pod at a pylon, and is a hand-played sabotage map', () => {
-    const { s, ids } = missionColony();
+    const { s, ids } = sabotageColony();
     const f = target(s, 0, 2, 'canyon', 'foundry');
     const p = target(s, 2, 0, 'canyon', 'pylon');
     const foundry = garrisonOf(s, 'sabotage', f);
@@ -76,7 +84,7 @@ describe('Sabotage: the mission', () => {
 
 describe('Sabotage: destroying a Foundry', () => {
   it('clears its zone and adds 4 Footprint (the Aegis remembers)', () => {
-    const { s, ids } = missionColony();
+    const { s, ids } = sabotageColony();
     const key = target(s, 0, 2, 'canyon', 'foundry');
     const foundry = s.eden.hexes.find((h) => h.feature === 'foundry' && hexKey(h.q, h.r) !== key);
     // the map's own Foundry stands somewhere else; only the one we target is under test
@@ -99,7 +107,7 @@ describe('Sabotage: destroying a Foundry', () => {
 
   it('a partial success or a failure leaves it standing', () => {
     for (const outcome of ['partial', 'failure'] as const) {
-      const { s, ids } = missionColony();
+      const { s, ids } = sabotageColony();
       const key = target(s, 0, 2, 'canyon', 'foundry');
       const { state } = runAuto(s, 'sabotage', key, ids, outcome);
       expect(hexOf(state, key).feature, outcome).toBe('foundry');
@@ -108,7 +116,7 @@ describe('Sabotage: destroying a Foundry', () => {
   });
 
   it('a destroyed pylon is gone but adds no Footprint', () => {
-    const { s, ids } = missionColony();
+    const { s, ids } = sabotageColony();
     const key = target(s, 2, 0, 'canyon', 'pylon');
     const before = footprintOf(s);
     const { state } = runAuto(s, 'sabotage', key, ids, 'hard');
@@ -118,7 +126,7 @@ describe('Sabotage: destroying a Foundry', () => {
   });
 
   it('a pylon extends its Foundry zone by one hex while the Foundry stands, and only then', () => {
-    const { s } = missionColony();
+    const { s } = sabotageColony();
     for (const h of s.eden.hexes)
       if (h.feature === 'foundry' || h.feature === 'pylon') delete h.feature;
     const foundry = target(s, 0, 2, 'canyon', 'foundry');
@@ -140,7 +148,7 @@ describe('Sabotage: destroying a Foundry', () => {
 
 describe('Sabotage frees a taken Kindling crew', () => {
   it('a won Sabotage of the Foundry that holds a crew frees it, Wounded for 12 hours', () => {
-    const { s, ids } = missionColony();
+    const { s, ids } = sabotageColony();
     const key = target(s, 0, 2, 'canyon', 'foundry');
     const k = kindling(s, 4);
     k.status = 'taken';
@@ -154,7 +162,7 @@ describe('Sabotage frees a taken Kindling crew', () => {
 
   it('a failed or partial Sabotage leaves them as they were', () => {
     for (const outcome of ['partial', 'failure'] as const) {
-      const { s, ids } = missionColony();
+      const { s, ids } = sabotageColony();
       const key = target(s, 0, 2, 'canyon', 'foundry');
       const k = kindling(s, 4);
       k.status = 'taken';
@@ -167,7 +175,7 @@ describe('Sabotage frees a taken Kindling crew', () => {
 
 describe('Sabotage resolves like any mission', () => {
   it('the same seed gives the same roll however the clock is split', () => {
-    const { s, ids } = missionColony(3);
+    const { s, ids } = sabotageColony(3);
     const key = target(s, 0, 2, 'canyon', 'foundry');
     const sent = applyAction(s, launch('sabotage', key, ids, 'auto'), s.minute);
     expect(sent.ok).toBe(true);

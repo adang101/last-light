@@ -45,7 +45,9 @@ import { signalOn } from '../signal/state';
 import { kindlingById, mapSurvivors } from '../kindlings/states';
 import { strikeAt } from '../aegis/garrison';
 import { podsAt, recoveryTarget } from '../kindlings/recover';
-import { factorsOf, groundWarOn, rollModifiers } from '../ground/effects';
+import { factorsOf, groundWarOn, rollKey, rollModifiers } from '../ground/effects';
+import { captivesAt } from './battle';
+import { fieldIds } from './field';
 import { rollEvent } from '../ground/midMission';
 import { dropRefusal, isCinder } from '../ground/rules';
 import { supportTravelFactor, supportUnitError, takeSupportUnit } from '../ground/units';
@@ -131,7 +133,9 @@ function standDown(
   const c = s.colonists.find((x) => x.id === a.colonistId);
   if (!c) return fail('colony.error.unknown_colonist');
   if (!c.soldier?.active) return fail('colony.error.soldier_not_enlisted');
-  if (c.soldier.missionId !== null) return fail('colony.error.mission_busy');
+  if (c.soldier.missionId !== null || c.soldier.homeAt !== undefined) {
+    return fail('colony.error.mission_busy');
+  }
   // A garrison is fixed from the warning of a strike until it is over.
   if (c.soldier.stationedAt && strikeAt(s, c.soldier.stationedAt)) {
     return fail('colony.error.station_strike');
@@ -139,6 +143,7 @@ function standDown(
   if (isSpared(s, c)) return fail('colony.error.story_hale_stays');
   returnGear(s, c.soldier);
   delete c.soldier.training;
+  delete c.soldier.cinderUntil; // a Cinder course is cancelled with the enlistment
   c.soldier.active = false; // rank and XP are kept for a later return
   c.soldier.stationedAt = null; // and the garrison it stood in is left
   delete c.soldier.arrivesAt;
@@ -179,6 +184,8 @@ function targetError(
       }
       return null;
     case 'sabotage':
+      // Sabotage is part of the ground war, which opens with Act II.
+      if (!groundWarOn(s)) return 'colony.error.sabotage_locked';
       if (h.feature === undefined || !SABOTAGE_FEATURES.includes(h.feature)) {
         return 'colony.error.mission_bad_target';
       }
@@ -264,7 +271,9 @@ function launch(
   const dep = departureFor(s, target, s.minute);
   const id = `m${s.nextId++}`;
   // What the hex rolled (modifiers; a story mission's scenes are authored, so it rolls none) and the pace it sets.
-  const modifiers = groundWarOn(s) && !site ? rollModifiers(s.seed, id, a.kind) : [];
+  // In Act II the roll is the hex's (`rollKey`), so it cannot be rerolled; Act I's stays the mission's own.
+  const key = groundWarOn(s) ? rollKey(s, a.kind, a.hex) : id;
+  const modifiers = groundWarOn(s) && !site ? rollModifiers(s.seed, key, a.kind) : [];
   const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a.supportId);
   const ground = drop ? 0 : Math.ceil(dep.ground * pace);
   const descent = drop ? DROP_MINUTES : dep.descent;
@@ -291,8 +300,8 @@ function launch(
     returnAt: null,
     status: 'outbound',
     intel: 'none',
-    // The roll depends on the colony seed and the mission only, so waiting for a better launch minute cannot reroll it.
-    battleSeed: seedFromString(`${s.seed}:${id}`),
+    // The roll does not depend on the launch minute, so waiting cannot reroll it.
+    battleSeed: seedFromString(`${s.seed}:${key}`),
     contactAt: null,
     garrisonSize: 0,
     openedAt: null,
@@ -301,7 +310,7 @@ function launch(
     ...(modifiers.length > 0 ? { modifiers } : {}),
     ...(drop ? { drop: true } : {}),
   };
-  const event = rollEvent(s, mission, duration);
+  const event = rollEvent(s, mission, duration, key);
   if (event) mission.event = event;
   if (a.supportId !== undefined && a.supportId !== null) takeSupportUnit(s, a.supportId);
   if (drop) s.ground.drops.push(s.minute);
@@ -321,11 +330,13 @@ export function battleResultError(m: Mission, r: unknown): ColonyErrorKey | null
   if (!isObject(r)) return bad;
   if (r.battleSeed !== m.battleSeed) return bad;
   if (r.outcome !== 'success' && r.outcome !== 'partial' && r.outcome !== 'failure') return bad;
-  if (!Array.isArray(r.soldiers) || r.soldiers.length !== m.soldierIds.length) return bad;
+  const field = fieldIds(m);
+  if (!Array.isArray(r.soldiers) || r.soldiers.length !== field.length) return bad;
+  if (r.beatClock !== undefined && typeof r.beatClock !== 'boolean') return bad;
   const seen = new Set<string>();
   for (const e of r.soldiers as unknown[]) {
     if (!isObject(e)) return bad;
-    if (typeof e.id !== 'string' || !m.soldierIds.includes(e.id) || seen.has(e.id)) return bad;
+    if (typeof e.id !== 'string' || !field.includes(e.id) || seen.has(e.id)) return bad;
     seen.add(e.id);
     if (!isInt(e.maxHp, 1, MAX_REPORT_HP) || !isInt(e.hp, 0, e.maxHp)) return bad;
     if (typeof e.wounded !== 'boolean' || typeof e.dead !== 'boolean') return bad;
@@ -340,11 +351,14 @@ export function battleResultError(m: Mission, r: unknown): ColonyErrorKey | null
  * there): a result with no count is refused, never read as "everyone is home".
  */
 function survivorsError(s: ColonyState, m: Mission, r: unknown): ColonyErrorKey | null {
-  if (m.kind !== 'recovery') return null;
   const k = m.kindlingId === undefined ? undefined : kindlingById(s, m.kindlingId);
-  const onMap = mapSurvivors(k);
-  const n = (r as { survivors?: unknown }).survivors;
+  const captives = captivesAt(s, m);
+  if (m.kind !== 'recovery' && captives === 0) return null;
+  const onMap = m.kind === 'recovery' ? mapSurvivors(k) : captives;
+  const { survivors: n, outcome } = r as { survivors?: unknown; outcome?: unknown };
   if (onMap === 0 && n === undefined) return null;
+  // A lost assault need not count the captives it never reached.
+  if (m.kind !== 'recovery' && outcome === 'failure' && n === undefined) return null;
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= onMap
     ? null
     : 'colony.error.mission_bad_result';
@@ -403,6 +417,7 @@ function cleanResult(r: BattleResult): BattleResult {
       kills: e.kills,
     })),
     ...(r.survivors !== undefined ? { survivors: r.survivors } : {}),
+    ...(r.beatClock !== undefined ? { beatClock: r.beatClock } : {}),
   };
 }
 

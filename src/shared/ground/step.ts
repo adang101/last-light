@@ -7,12 +7,15 @@ import { CHARGE_REFILL_MINUTES } from '../../data/ground/balance';
 import { gearKey } from '../../data/gear/items';
 import type { ColonyEvent, ColonyState } from '../colony/types';
 import { stepCinderCourses } from './cinders';
-import { chargeCap, DAY_MINUTES, weaponsDeckStaffed } from './rules';
+import { builtChargeCap, chargeCap, DAY_MINUTES, weaponsDeckStaffed } from './rules';
+import { tire } from '../soldiers/readiness';
+import { MISSION_MINUTES } from '../../data/missions/balance';
 
 export function stepGround(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const g = s.ground;
+  const built = builtChargeCap(s);
+  if (g.charge > built) g.charge = built;
   const cap = chargeCap(s);
-  if (g.charge > cap) g.charge = cap;
   if (cap > 0 && g.charge < cap && weaponsDeckStaffed(s, now)) {
     g.chargeProgress += 1;
     if (g.chargeProgress >= CHARGE_REFILL_MINUTES) {
@@ -20,7 +23,7 @@ export function stepGround(s: ColonyState, now: number, events: ColonyEvent[]): 
       g.charge += 1;
       events.push({ type: 'charge_gained', minute: now, charge: g.charge });
     }
-  } else if (g.charge >= cap) {
+  } else if (g.charge >= built) {
     g.chargeProgress = 0;
   }
   if (g.drops.length > 0) g.drops = g.drops.filter((t) => t > now - DAY_MINUTES);
@@ -34,6 +37,13 @@ export function stepGround(s: ColonyState, now: number, events: ColonyEvent[]): 
       } else rest.push(r);
     }
     g.repair = rest;
+  }
+  // Cinders who dropped to a defense are aboard again when their shuttle docks, tired from the fight.
+  for (const c of s.colonists) {
+    const rec = c.soldier;
+    if (!rec || rec.homeAt === undefined || rec.homeAt > now) continue;
+    delete rec.homeAt;
+    tire(s, rec, now, MISSION_MINUTES.assault);
   }
   stepCinderCourses(s, now, events);
 }

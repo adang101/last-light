@@ -41,7 +41,7 @@ function sortie(options: { deck?: boolean; charge?: number; storm?: boolean } = 
   if (options.deck !== false) crew(s, put(s, 'weapons_deck', 1));
   s.ground.charge = options.charge ?? 2;
   const hex = target(s, 2, 0, 'flats');
-  nextRolls(s, 'gather', options.storm ? { only: ['storm'] } : { none: 'storm' });
+  nextRolls(s, 'gather', hex, options.storm ? { only: ['storm'] } : { none: 'storm' });
   const sent = act(s, launch('gather', hex, ids.slice(0, 4), 'auto')).state;
   return { s: sent, ids, hex };
 }

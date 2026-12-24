@@ -308,19 +308,34 @@ export function freeTakenAt(
   hex: string,
   now: number,
   events: ColonyEvent[],
+  share = 1,
 ): string[] {
   const freed: string[] = [];
+  if (share <= 0) return freed;
   for (const k of s.kindlings.wing) {
     if (k.status !== 'taken' || k.site === null || k.site !== hex) continue;
-    k.status = 'recovered';
-    delete k.quiet;
-    k.doneAt = now;
-    k.home = k.survivors;
-    s.kindlings.asleep += k.survivors;
-    const ids = officersAboard(s, k, FREED_WOUNDED_MINUTES, now);
+    // A part of the crew: those who came out go home, the rest stay Taken at the site.
+    const partial = share < 1 && Math.round(k.survivors * share) < k.survivors;
+    const homeNow = partial ? Math.round(k.survivors * share) : k.survivors;
+    const waiting = k.officers.filter((o) => o.alive && o.colonistId === undefined).length;
+    k.home += homeNow;
+    s.kindlings.asleep += homeNow;
+    const ids = officersAboard(
+      s,
+      k,
+      FREED_WOUNDED_MINUTES,
+      now,
+      partial ? Math.round(waiting * share) : waiting,
+    );
     if (ids.length > 0) autoAssignColonists(s, new Set(ids));
+    if (partial) k.survivors -= homeNow;
+    else {
+      k.status = 'recovered';
+      delete k.quiet;
+      k.doneAt = now;
+    }
     freed.push(k.id);
-    events.push({ type: 'kindling_freed', minute: now, kindlingId: k.id, survivors: k.survivors });
+    events.push({ type: 'kindling_freed', minute: now, kindlingId: k.id, survivors: homeNow });
   }
   return freed;
 }

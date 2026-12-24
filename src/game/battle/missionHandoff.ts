@@ -103,6 +103,7 @@ export function defenseSpecOf(state: ColonyState, attackId: string): BattleSpec 
     supportId: null,
     defense: { turrets: d.turrets, walls: d.walls },
     bonuses: d.bonuses,
+    ...(d.cinders ? { cinders: d.cinders } : {}),
   };
 }
 
@@ -133,7 +134,7 @@ export function prepareMission(
       slot: host.slot,
       missionId,
       spec,
-      names: squadNames(state, m.soldierIds, translate),
+      names: squadNames(state, spec.squad.map((s) => s.id), translate),
     },
   };
 }
