@@ -45,9 +45,13 @@ const STRIP_BOSS_W = 72;
  * by SHAPE (wide Heavy, cloaked long-rifle Marksman, packed and banded Medic; floating orb Mote, hunched
  * Skitter, tall shield-bearing Warden) and by a class letter, so nothing relies on colour alone.
  */
-/** The known-but-unseen shape: a flat teal that reads over unexplored black and over ground. */
+/**
+ * The known-but-unseen machine: a dim teal ghost of itself, its plates still readable, over a teal ring. It reads
+ * over unexplored black and over ground, and cannot be taken for a part that is seen.
+ */
+const SILHOUETTE_SHADE = 0x4fb8c0;
 const SILHOUETTE_TINT = 0x3e8f96;
-const SILHOUETTE_ALPHA = 0.85;
+const SILHOUETTE_ALPHA = 0.8;
 
 export class UnitSprite extends Phaser.GameObjects.Container {
   readonly unitId: string;
@@ -358,7 +362,8 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       this.frame = f;
       this.figure.setFrame(f);
     }
-    if (this.silhouette) this.figure.setTint(SILHOUETTE_TINT).setTintMode(Phaser.TintModes.FILL);
+    if (this.silhouette)
+      this.figure.setTint(SILHOUETTE_SHADE).setTintMode(Phaser.TintModes.MULTIPLY);
     else if (isHitFlash(this.hitAt === null ? null : now - this.hitAt))
       this.figure.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else if (this.cloaked)

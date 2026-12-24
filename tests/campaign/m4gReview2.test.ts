@@ -104,6 +104,7 @@ describe("a boss's briefing", () => {
     expect(top).toContain(t('ui.squads.brief.boss_cap', { max: 50 }));
     expect(top.join(' ')).toContain(t('campaign.site.plough.counter.legs'));
     expect(brief.sheet.sheetFrac).toBeGreaterThan(0.6);
+    expect(brief.sheet.actions.slice(0, 2).map((a) => a.id)).toEqual(['launch', 'mode']);
     expect(brief.sheet.rows.map((r) => r.text)).toContain(t('ui.squads.brief.lost_for_good'));
     expect(brief.sheet.actions.find((a) => a.id === 'mode')?.noteKey).toBe(
       'ui.squads.brief.lost_for_good',

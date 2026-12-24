@@ -189,7 +189,7 @@ export class BattleHud {
     this.objectiveText = text(12, COLORS.textDim);
     this.landmarkText = text(12, '#bdf4ee');
     this.landmarkText.setBackgroundColor('#07181b').setPadding(8, 5, 8, 5).setVisible(false);
-    this.landmarkText.setOrigin(1, 0).setAlign('right');
+    this.landmarkText.setOrigin(1, 0);
     this.backBtn = new HudButton(scene, {
       labelKey: 'battle.hud.back',
       width: 64,
@@ -491,6 +491,7 @@ export class BattleHud {
     // The landmark's line: under the top bar, right of the camera buttons.
     const right = boardW - pad;
     const left = this.mapBtn.x + this.mapBtn.width + pad;
+    this.landmarkText.setFontSize(w < 380 ? 11 : 12);
     this.landmarkText
       .setPosition(right, topH + 8)
       .setWordWrapWidth(Math.max(120, right - left - 16));

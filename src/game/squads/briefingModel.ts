@@ -848,6 +848,11 @@ export function briefingModel(
       command: { kind: 'ui', id: 'brief_back' },
     }),
   ];
+  // against a boss, Mode and what it risks sit beside Launch: on a short phone the next row is below the fold
+  if (boss) {
+    const at = actions.findIndex((a) => a.id === 'mode');
+    actions.splice(1, 0, ...actions.splice(at, 1));
+  }
   return {
     // a boss's brief, cap and counters are read before anything is pressed: the sheet takes more of the screen
     sheet: { rows, actions, ...(boss ? { sheetFrac: BOSS_SHEET_FRAC } : {}) },
