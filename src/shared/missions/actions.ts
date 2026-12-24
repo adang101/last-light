@@ -242,14 +242,35 @@ function launch(
     const why = supportUnitError(s, a.supportId);
     if (why) return fail(why);
   }
+  // The first drop (M4g) goes in by pod or not at all.
+  if (site?.drop === true && a.drop !== true) return fail('colony.error.story_needs_drop');
   const squad = squadOf(s, a.soldierIds);
   if (typeof squad === 'string') return fail(squad);
+  // Sgt. Hale leads it while she is fit to (away, hurt or gone, the team goes without her).
+  if (site?.id === 'cinderfall') {
+    const hale = s.colonists.find((c) => c.named === 'hale');
+    if (
+      hale?.soldier?.active &&
+      isAboard(s, hale) &&
+      (hale.injuredUntil ?? 0) <= s.minute &&
+      hale.soldier.woundedUntil <= s.minute &&
+      notReady(hale.soldier, s.minute) === null &&
+      !squad.includes(hale)
+    ) {
+      return fail('colony.error.story_hale_leads');
+    }
+  }
   for (const c of squad) {
     const why = notReady(c.soldier as NonNullable<Colonist['soldier']>, s.minute);
     if (why) return fail(why);
   }
+  // A story mission waives the rule when nobody on the roster could lead (M4g: the story never locks).
+  const nobodyCanLead =
+    site !== undefined &&
+    !hasLeader(s.colonists.flatMap((c) => (c.soldier?.active ? [c.soldier] : [])));
   if (
     needsLeader(s) &&
+    !nobodyCanLead &&
     !hasLeader(squad.map((c) => c.soldier as NonNullable<Colonist['soldier']>))
   ) {
     return fail('colony.error.mission_no_leader');

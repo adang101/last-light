@@ -22,19 +22,35 @@ import type {
 import { edenIndex, isCentre, settlementKey } from '../eden/rules';
 import { startIncident } from '../vault/incidents';
 import { isWrecked } from '../vault/rooms';
+import { chooseWreck, startActTwo, wreckChoiceOpen } from './actTwo';
+import { abortConvoy, startConvoy } from './convoy';
 import { canAfford } from './effects';
 import { canHoldRearguard, killableImprovement } from './hold';
 import { resolveEvent } from './step';
 
 export type CampaignAction = Extract<
   ColonyAction,
-  { type: 'answerEvent' | 'chooseWake' | 'startHold' | 'holdSacrifice' }
+  {
+    type:
+      | 'answerEvent'
+      | 'chooseWake'
+      | 'startHold'
+      | 'holdSacrifice'
+      | 'beginActTwo'
+      | 'chooseWreck'
+      | 'startConvoy'
+      | 'abortConvoy';
+  }
 >;
 export const CAMPAIGN_ACTION_TYPES: readonly CampaignAction['type'][] = [
   'answerEvent',
   'chooseWake',
   'startHold',
   'holdSacrifice',
+  'beginActTwo',
+  'chooseWreck',
+  'startConvoy',
+  'abortConvoy',
 ];
 export const isCampaignAction = (a: ColonyAction): a is CampaignAction =>
   (CAMPAIGN_ACTION_TYPES as readonly string[]).includes(a.type);
@@ -188,5 +204,29 @@ export function performCampaign(s: ColonyState, a: CampaignAction, now: number):
       return startHold(s, now);
     case 'holdSacrifice':
       return holdSacrifice(s, a, now);
+    case 'beginActTwo': {
+      const events: ColonyEvent[] = [];
+      return startActTwo(s, now, events)
+        ? ok(events)
+        : fail('colony.error.story_act_two_not_ready');
+    }
+    case 'chooseWreck': {
+      if (s.campaign.choices.wreck !== undefined) return fail('colony.error.story_wreck_chosen');
+      if (!wreckChoiceOpen(s)) return fail('colony.error.story_wreck_not_ready');
+      if (a.choice !== 'strip' && a.choice !== 'bury') return fail('colony.error.story_bad_choice');
+      const events: ColonyEvent[] = [];
+      chooseWreck(s, a.choice, now, events);
+      return ok(events);
+    }
+    case 'startConvoy': {
+      const events: ColonyEvent[] = [];
+      const error = startConvoy(s, a.route, a.soldierIds, events);
+      return error ? fail(error) : ok(events);
+    }
+    case 'abortConvoy': {
+      const events: ColonyEvent[] = [];
+      const error = abortConvoy(s, events);
+      return error ? fail(error) : ok(events);
+    }
   }
 }

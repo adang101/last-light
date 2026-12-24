@@ -27,6 +27,7 @@ import {
   REACTIVATION_PERCENT,
 } from '../../data/vault/balance';
 import { actOf, alertTierOf, tierCap } from '../aegis/footprint';
+import { isSpared } from '../campaign/people';
 import { riledTier } from '../signal/spikes';
 import { sweeping } from '../signal/sweeps';
 import { bridgeResponders, medbaySpeed } from '../campaign/trust';
@@ -301,7 +302,7 @@ function stepIncidents(s: ColonyState, now: number, events: ColonyEvent[]): bool
         if (!roll.chance(percent)) continue;
         moved = true;
         const fate = new Rng(seedFromString(`${s.seed}:death:${inc.id}:${now}:${c.id}`));
-        if (mayDie && fate.chance(BOARDER_DEATH_PERCENT)) {
+        if (mayDie && !isSpared(s, c) && fate.chance(BOARDER_DEATH_PERCENT)) {
           killColonist(s, c, 'boarding', room.id, now, events);
         } else {
           hurt(s, c, room, now, events);

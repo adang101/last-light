@@ -29,6 +29,8 @@ import {
   WRECK_SIGNATURE,
 } from '../../data/signal/balance';
 import type { Colonist, ColonyState, Room } from '../colony/types';
+import { CONVOY_SIGNATURE } from '../../data/campaign/actTwo';
+import { isOnline } from '../aegis/online';
 import { hexKey, parseHexKey, range } from '../eden/hex';
 import { heldKeys, settlementPops } from '../eden/rules';
 import { hasNode } from '../research/effects';
@@ -38,6 +40,7 @@ import { signalOn } from './state';
 type Input = Pick<
   ColonyState,
   | 'aegis'
+  | 'campaign'
   | 'rooms'
   | 'eden'
   | 'colonists'
@@ -149,6 +152,8 @@ export function signatureBreakdown(s: Input): SignatureBreakdown {
     }
   }
   const shuttle = s.signal && s.signal.runUntil > s.minute ? SHUTTLE_RUN_SIGNATURE : 0;
+  // The Long Convoy on the move (M4g): it camps, and is not heard, while the player is away.
+  const column = convoyOnTheMove(s) ? CONVOY_SIGNATURE : 0;
   const shipSources = ember + reactorCells * REACTOR_CELL_SIGNATURE + comms + shuttle;
   add('ember', ember, 1);
   add('reactor', reactorCells * REACTOR_CELL_SIGNATURE, reactorCells);
@@ -231,8 +236,13 @@ export function signatureBreakdown(s: Input): SignatureBreakdown {
     // A dampened hex with nothing to dampen is not worth a row.
     if (sources > 0) hexes.push({ key, q: at.q, r: at.r, sources, dampening, net });
   }
-  return { ship, shipSources, core, eden, hexes, covered, lines, total: ship + eden };
+  add('convoy', column, column > 0 ? 1 : 0);
+  return { ship, shipSources, core, eden, hexes, covered, lines, total: ship + eden + column };
 }
+
+/** Is the Long Convoy on the road with the player there to see it move? */
+export const convoyOnTheMove = (s: Pick<ColonyState, 'campaign' | 'aegis' | 'minute'>): boolean =>
+  s.campaign?.act2?.convoy?.status === 'moving' && isOnline(s.aegis, s.minute);
 
 /** Signature now: 0 in Act I. */
 export const signatureOf = (s: Input): number => signatureBreakdown(s).total;
@@ -248,6 +258,7 @@ function inputsOf(s: Input, out: (string | number | boolean | null)[]): void {
   out.length = 0;
   out.push(
     s.aegis.act ?? 1,
+    convoyOnTheMove(s),
     hasNode(s, 'emission_discipline'),
     hasNode(s, 'dampener_pylons_ii'),
     s.signal !== undefined && s.signal.runUntil > s.minute,

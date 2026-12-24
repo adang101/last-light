@@ -109,6 +109,8 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
   const biome = biomeOf(h);
   // A taken Kindling crew held at the site (M4e): a Sabotage carries its Rescue objective, an Assault is fought as one.
   const captives = captivesAt(state, m);
+  // A story mission that brings people out (M4g: Takeda's survey team).
+  const rescue = m.story ? (getSite(m.story)?.rescue ?? 0) : 0;
   const field = fieldIds(m);
   const cinders = m.support?.reinforce ?? [];
   return {
@@ -116,7 +118,8 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
     kind: m.kind,
     battleSeed: m.battleSeed,
     biome,
-    missionType: m.kind === 'assault' && captives > 0 ? 'rescue' : BATTLE_MISSION[m.kind],
+    missionType:
+      (m.kind === 'assault' && captives > 0) || rescue > 0 ? 'rescue' : BATTLE_MISSION[m.kind],
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: battlePods(state, m),
     alertTier: alertTier(state),
@@ -136,6 +139,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
       ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : undefined) }
       : {}),
     ...(captives > 0 ? { survivors: captives } : {}),
+    ...(rescue > 0 ? { survivors: rescue } : {}),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
     ...(m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {}),
     ...(m.drop ? { drop: true } : {}),

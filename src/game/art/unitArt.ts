@@ -111,6 +111,7 @@ export function artKindOfUnit(u: {
 
 export function artKindFor(defId: string, team: 'player' | 'enemy'): ArtKind {
   if (defId === 'kel_vas') return 'warden'; // the boss wears a Warden's body until it has its own art
+  if (defId === 'plough_core' || defId === 'plough_leg') return 'walker'; // placeholder until the Plough's art
   if ((ART_KINDS as readonly string[]).includes(defId)) return defId as ArtKind;
   return team === 'player' ? 'rifleman' : 'skitter';
 }

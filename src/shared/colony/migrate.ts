@@ -6,7 +6,7 @@ import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
 import { newAegis } from '../aegis/schedule';
 import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
-import { ACT_TWO_FIRST_CHAPTER } from '../campaign/actTwo';
+import { ACT_TWO_FIRST_CHAPTER, openActTwoStory } from '../campaign/actTwo';
 import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
 import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
@@ -277,6 +277,22 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
         unlocks: [...have, ...EDEN_ACT_TWO_ROOMS.filter((g) => !have.includes(g))],
       },
     };
+  },
+  11: (save) => {
+    // v11 -> v12 (M4g): Act II gets its story. A story colony already standing in Act II (it waited at chapter 5 with
+    // nothing to do) gets the story's sites and opens chapter 5 now; whatever it has already done counts at once.
+    // Everything else is as it was: an Act I colony begins Act II by `beginActTwo`, and a sandbox has no story.
+    const campaign = save.campaign as ColonyState['campaign'] | undefined;
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
+    if (!campaign || campaign.mode !== 'story' || act < SIGNAL_FROM_ACT || campaign.act2) {
+      return { ...save };
+    }
+    const s = structuredClone(save) as unknown as ColonyState;
+    s.campaign.act = 2;
+    openActTwoStory(s, s.minute, []);
+    // The board stays as saved: the story lifts the fog off its sites on its first minute, like any chapter's.
+    return { ...(s as unknown as Record<string, unknown>), eden: structuredClone(save.eden) };
   },
 };
 

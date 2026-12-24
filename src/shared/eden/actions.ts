@@ -25,6 +25,8 @@ import type {
   ColonyEvent,
   ColonyState,
   Colonist,
+  EdenHex,
+  RegionId,
   Settlement,
 } from '../colony/types';
 import { hexDistance, hexKey, neighbours } from './hex';
@@ -45,6 +47,7 @@ import {
   settlementCap,
   foundCost,
 } from './rules';
+import type { HexIndex } from './rules';
 import { restoreRefusal } from './restore';
 
 export type EdenAction = Extract<
@@ -113,6 +116,35 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
     if (s.resources.alloys < cost) return fail('colony.error.cannot_afford');
     s.resources.alloys -= cost;
   }
+  return settle(s, index, h);
+}
+
+/**
+ * Could a settlement ever stand on this hex, leaving aside the fog and the cost? Clear ground away from the Aegis and
+ * from every other settlement, under the act's cap. The Long Convoy picks its destination by this.
+ */
+export function settleable(s: ColonyState, h: EdenHex): boolean {
+  const eden = s.eden;
+  const key = hexKey(h.q, h.r);
+  return (
+    eden.settlements.length < settlementCap(s) &&
+    h.feature === undefined &&
+    h.terrain !== 'ash' &&
+    h.improvement === undefined &&
+    !eden.settlements.some((x) => x.job?.hex === key) &&
+    !aegisZoneKeys(eden.hexes).has(key) &&
+    !eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE) &&
+    !heldKeys(eden).has(key)
+  );
+}
+
+/** Found the settlement on `h` (the rules have allowed it): its land, its stores, the fog it lifts and the noise. */
+export function settle(
+  s: ColonyState,
+  index: HexIndex,
+  a: { q: number; r: number; region: RegionId },
+): { ok: true; events: ColonyEvent[] } {
+  const eden = s.eden;
   const taken = heldKeys(eden);
   const working = new Set(eden.settlements.flatMap((x) => (x.job ? [x.job.hex] : [])));
   eden.settlements.push({
@@ -128,8 +160,8 @@ function found(s: ColonyState, a: Extract<EdenAction, { type: 'found' }>): EdenO
   revealAll(eden, index);
   // Founding is heard (M4d, Act II): +3 Detection. Landfall, the first settlement, was founded in Act I.
   const events: ColonyEvent[] = [];
-  addSpike(s, 'founding', SPIKES.founding, s.minute, events, h.region);
-  return events.length > 0 ? { ok: true, events } : ok;
+  addSpike(s, 'founding', SPIKES.founding, s.minute, events, a.region);
+  return { ok: true, events };
 }
 
 function crewOrder(s: ColonyState, a: Extract<EdenAction, { type: 'crewOrder' }>): EdenOutcome {

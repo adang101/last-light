@@ -95,3 +95,4 @@ export {
   survivorsFrom,
   survivorsSaved,
 } from './survivors';
+export * from './plough';

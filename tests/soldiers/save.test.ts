@@ -45,10 +45,26 @@ describe('save version 6', () => {
           return rest;
         }),
       ).toEqual((old.eden as { hexes: unknown[] }).hexes);
-      expect({
-        ...out.campaign,
-        unlocks: out.campaign.unlocks.filter((u) => u !== 'point_defense'),
-      }).toEqual(old.campaign);
+      // v12 (M4g) gives a colony waiting in Act II its story: chapter 5 opens, with the act's sites added.
+      const story = out.campaign;
+      const was = old.campaign as typeof story;
+      const waiting = was.act >= 2;
+      if (waiting) {
+        expect(story).toMatchObject({ phase: 'chapter', chapter: 5, done: [] });
+        expect(story.sites).toMatchObject(was.sites);
+        expect(story.act2).toEqual({ boarding: 'none', boardingId: null, convoy: null });
+      }
+      const rest = { ...story, unlocks: story.unlocks.filter((u) => u !== 'point_defense') };
+      if (waiting) {
+        delete rest.act2;
+        Object.assign(rest, {
+          phase: was.phase,
+          sites: was.sites,
+          chapterStartedAt: was.chapterStartedAt,
+          events: was.events,
+        });
+      }
+      expect(rest).toEqual(old.campaign);
       expect(out.military).toEqual({
         armory: {},
         queue: [],

@@ -37,6 +37,7 @@ import {
 } from '../../data/missions/balance';
 import { failHold } from '../campaign/hold';
 import { spareHale } from '../campaign/people';
+import { ambushResolved } from '../campaign/convoy';
 import { autoAssignColonists } from '../colony/autoassign';
 import type {
   Attack,
@@ -217,9 +218,13 @@ function finish(s: ColonyState, a: Attack): void {
       if (rec) rec.homeAt = dropReturnAt(s, a.hex, s.minute);
     }
   }
+  const escort = a.story === 'convoy' ? (s.campaign.act2?.convoy?.soldierIds ?? []) : [];
   for (const id of a.soldierIds) {
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
-    if (rec && rec.missionId === a.id) rec.missionId = null;
+    // A convoy's escort goes back to the column (M4g).
+    if (rec && (rec.missionId === a.id || (escort.includes(id) && rec.missionId === null))) {
+      rec.missionId = escort.includes(id) ? 'convoy' : null;
+    }
   }
   s.aegis.attacks = s.aegis.attacks.filter((x) => x.id !== a.id);
 }
@@ -249,7 +254,8 @@ function fighters(s: ColonyState, a: Attack): Colonist[] {
     const c = s.colonists.find((x) => x.id === id);
     const rec = c?.soldier;
     if (!c || !rec?.active) continue;
-    if (rec.missionId !== null && rec.missionId !== a.id) continue;
+    const escorting = a.story === 'convoy' && rec.missionId === 'convoy';
+    if (rec.missionId !== null && rec.missionId !== a.id && !escorting) continue;
     out.push(c);
   }
   return out;
@@ -307,7 +313,7 @@ function autoResolve(
     () => xp,
     now,
   );
-  if (!held) contest(s, hex, force);
+  if (!held && a.story !== 'convoy') contest(s, hex, force);
   events.push({
     type: 'counterattack_resolved',
     minute: now,
@@ -320,6 +326,7 @@ function autoResolve(
     dead: roll.dead,
   });
   finish(s, a);
+  if (a.story === 'convoy') ambushResolved(s, held, now, events);
 }
 
 /**
@@ -334,7 +341,7 @@ export function leaveHex(s: ColonyState, a: Attack, now: number, events: ColonyE
     autoResolve(s, a, now, events, 'standard');
     return;
   }
-  contest(s, hex, force);
+  if (a.story !== 'convoy') contest(s, hex, force);
   events.push({
     type: 'counterattack_resolved',
     minute: now,
@@ -347,6 +354,7 @@ export function leaveHex(s: ColonyState, a: Attack, now: number, events: ColonyE
     dead: [],
   });
   finish(s, a);
+  if (a.story === 'convoy') ambushResolved(s, false, now, events);
 }
 
 /** Resolve the garrison's own fight now (the Auto button, and what happens to an unanswered attack). */
@@ -397,7 +405,7 @@ export function applyDefenseResult(
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
   const held = result.outcome !== 'failure' && finalHeld(s, a);
-  if (!held) contest(s, hex, attackStrength(s, a));
+  if (!held && a.story !== 'convoy') contest(s, hex, attackStrength(s, a));
   events.push({
     type: 'counterattack_resolved',
     minute: now,
@@ -410,6 +418,7 @@ export function applyDefenseResult(
     dead,
   });
   finish(s, a);
+  if (a.story === 'convoy') ambushResolved(s, held, now, events);
   return dead.length > 0;
 }
 
@@ -615,14 +624,16 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
     } else if (atk.status === 'warning') {
       if (now < atk.landAt) continue;
       const owner = atk.hex === null ? undefined : ownerOf(s.eden, ...hexPair(atk.hex));
-      if (!owner) {
+      const column = atk.story === 'convoy'; // an ambush on the road holds no land (M4g)
+      if (!owner && !column) {
         finish(s, atk); // the hex is no longer held: nothing to attack
         continue;
       }
       // The garrison, and the Cinder team dropped to answer the warning (M4e), who fight beside it.
       const defenders = fighters(s, atk).filter(
         (c) =>
-          (c.soldier as NonNullable<Colonist['soldier']>).stationedAt === owner.id ||
+          column ||
+          (c.soldier as NonNullable<Colonist['soldier']>).stationedAt === owner?.id ||
           atk.dropIds?.includes(c.id) === true,
       );
       if (atk.choice === 'defend' && defenders.length > 0) {

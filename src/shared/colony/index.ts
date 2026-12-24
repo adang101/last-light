@@ -195,6 +195,8 @@ export {
   CAMPAIGN_ACTION_TYPES,
   campaignView,
   canHoldRearguard,
+  canStartActTwo,
+  convoyView,
   killableImprovement,
   holdView,
   isCampaignAction,
@@ -204,6 +206,7 @@ export {
   pendingEvent,
   storySites,
   wakeView,
+  wreckView,
 } from '../campaign';
 export {
   OPENING_ACTION_TYPES,

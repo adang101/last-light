@@ -52,6 +52,22 @@ export function cloneCampaign(c: CampaignState): CampaignState {
   if (c.hold)
     out.hold = { ...c.hold, sacrifice: c.hold.sacrifice ? { ...c.hold.sacrifice } : null };
   else delete out.hold;
+  if (c.act2) {
+    const v = c.act2.convoy;
+    out.act2 = {
+      ...c.act2,
+      convoy: v
+        ? {
+            ...v,
+            path: [...v.path],
+            costs: [...v.costs],
+            ambushAt: [...v.ambushAt],
+            soldierIds: [...v.soldierIds],
+            settlerIds: [...v.settlerIds],
+          }
+        : null,
+    };
+  } else delete out.act2;
   return out;
 }
 

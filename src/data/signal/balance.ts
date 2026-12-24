@@ -103,6 +103,8 @@ export const SPIKES: Readonly<Record<Exclude<SpikeSource, MissionKind | 'breakth
     fabrication_drop: 1,
     founding: 3,
     probe_escaped: 15,
+    probe_wreck: 5,
+    convoy: 4,
   };
 /** Overwhelming force: three times the mission's spike. */
 export const OVERWHELMING_FACTOR = 3;

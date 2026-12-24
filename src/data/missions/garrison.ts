@@ -17,6 +17,8 @@ export const ENEMY_VALUE: Readonly<Record<string, number>> = {
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
+  plough_core: 120,
+  plough_leg: 30,
 };
 
 export type Pod = readonly string[];

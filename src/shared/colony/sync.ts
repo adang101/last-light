@@ -131,6 +131,10 @@ const ACTION_TYPES = new Set([
   'chooseWake',
   'startHold',
   'holdSacrifice',
+  'beginActTwo',
+  'chooseWreck',
+  'startConvoy',
+  'abortConvoy',
 ]);
 
 const SLOT_NAMES: readonly string[] = ['weapon', 'armor', 'gadget', 'utility', 'attachment'];
@@ -328,7 +332,18 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       );
     case 'beginPrologue':
     case 'startHold':
+    case 'beginActTwo':
+    case 'abortConvoy':
       return true;
+    case 'chooseWreck':
+      return a.choice === 'strip' || a.choice === 'bury';
+    case 'startConvoy':
+      return (
+        (a.route === 'river' || a.route === 'highway') &&
+        Array.isArray(a.soldierIds) &&
+        a.soldierIds.length <= MAX_SQUAD &&
+        a.soldierIds.every(isString)
+      );
     case 'engage':
       return (
         (a.card === undefined ||

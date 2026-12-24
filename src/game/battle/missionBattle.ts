@@ -15,7 +15,7 @@ import { MAPGEN_REGISTRY } from '../../data/mapgen';
 import { MISSIONS } from '../../data/mapgen/missions';
 import { POD_TEMPLATES } from '../../data/mapgen/podTemplates';
 import { CLASSES, ENEMIES, RANKS } from '../../data';
-import { BOSS_UNITS } from '../../data/enemies';
+import { BOSS_UNITS, PLOUGH_UNITS } from '../../data/enemies';
 import type { Pod as GarrisonPod } from '../../data/missions/garrison';
 import type { BattleResult, BattleSoldierResult, SoldierRecord } from '../../shared/colony';
 import type { ClassId, RankId } from '../../shared/types';
@@ -248,6 +248,8 @@ const UNIT_VALUE: Readonly<Record<string, number>> = {
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
+  plough_core: 120,
+  plough_leg: 30,
 };
 
 const posKey = (p: Pos): string => `${p.x},${p.y}`;
@@ -710,5 +712,5 @@ function defenseDebriefOf(
 
 /** Name of an enemy battle id (for the intel line); falls back to the id. */
 export function enemyNameKey(id: string): string {
-  return (ENEMIES.find((e) => e.id === id) ?? BOSS_UNITS.find((e) => e.id === id))?.nameKey ?? id;
+  return [...ENEMIES, ...BOSS_UNITS, ...PLOUGH_UNITS].find((e) => e.id === id)?.nameKey ?? id;
 }

@@ -323,6 +323,7 @@ export type CommsMode = (typeof COMMS_MODES)[number];
  */
 export const SIGNAL_ICON = 32;
 export const SIGNAL_SOURCE_IDS = [
+  'convoy',
   'ember',
   'reactor',
   'comms',

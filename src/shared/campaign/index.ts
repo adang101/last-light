@@ -3,15 +3,20 @@ export type { CampaignAction, CampaignOutcome } from './actions';
 export { stepCampaign, startChapter, launchStoryAttack, resolveEvent } from './step';
 export {
   campaignView,
+  convoyView,
   holdView,
   objectives,
   openSiteAt,
   pendingEvent,
   storySites,
   wakeView,
+  wreckView,
 } from './selectors';
 export type {
   CampaignView,
+  ConvoyRouteView,
+  ConvoyView,
+  WreckView,
   EventChoiceView,
   HoldView,
   ObjectiveView,
@@ -46,7 +51,15 @@ export {
   trustView,
 } from './trust';
 export type { TrustLevel, TrustView } from './trust';
-export { ACT_TWO_FIRST_CHAPTER, ACT_TWO_VIGIL_ID, canStartActTwo, startActTwo } from './actTwo';
+export {
+  ACT_TWO_FIRST_CHAPTER,
+  ACT_TWO_VIGIL_ID,
+  canStartActTwo,
+  startActTwo,
+  wreckChoiceOpen,
+} from './actTwo';
+export { convoyDestination, convoyHex, escortRefusal, planConvoy, settlerPool } from './convoy';
+export { siteKind } from './sites';
 export {
   OPENING_ACTION_TYPES,
   isOpeningAction,

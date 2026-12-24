@@ -243,7 +243,7 @@ describe('Sgt. Kestrel Hale', () => {
     });
   });
 
-  it('is gravely wounded instead of dying in Act I, and can die from Act II', () => {
+  it('is gravely wounded instead of dying in Acts I and II, and can die from Act III', () => {
     const s = reached((x) => x.colonists.some((c) => c.named === 'hale'));
     const hale = s.colonists.find((c) => c.named === 'hale')!;
     const t = cloneState(s);
@@ -253,7 +253,10 @@ describe('Sgt. Kestrel Hale', () => {
     expect(spared.soldier!.woundedUntil).toBeGreaterThan(t.minute + 4000);
     const later = cloneState(s);
     later.aegis.act = 2;
-    expect(spareHale(later, hale.id, later.minute)).toBe(false);
+    expect(spareHale(later, hale.id, later.minute)).toBe(true);
+    const third = cloneState(s);
+    third.aegis.act = 3;
+    expect(spareHale(third, hale.id, third.minute)).toBe(false);
   });
 });
 

@@ -82,6 +82,8 @@ describe('i18n', () => {
       survivors: 1,
       officers: 1,
       officersOf: 1,
+      // the probe wreck (M4g)
+      trust: 1,
       of: 1,
       people: 1,
       sent: 1,
