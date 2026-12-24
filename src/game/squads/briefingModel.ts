@@ -51,6 +51,11 @@ import type {
   MissionOdds,
 } from '../../shared/colony';
 import { openSiteAt } from '../../shared/colony';
+import { getArchetype } from '../../data/calls';
+import { callBriefing, callById, callCard } from '../../shared/calls';
+import type { CallCard } from '../../shared/calls';
+import { callLoot, walkHomeMinutes } from '../../shared/calls/mission';
+import { garrisonLine, twistLine } from '../calls/model';
 import { factorsOf } from '../../shared/ground/effects';
 import { dropReturnAt } from '../../shared/missions/travel';
 import { notReady } from '../../shared/soldiers/readiness';
@@ -112,6 +117,8 @@ export interface Draft {
   orbital?: boolean;
   medevac?: boolean;
   reinforce?: boolean;
+  /** The call from Eden this squad answers (M4k): its garrison, terms, twist and clock are the call's. */
+  callId?: string;
 }
 
 export interface SquadCandidate {
@@ -207,6 +214,35 @@ export function dropDraft(state: ColonyState, minute: number): Draft {
     mode: 'auto',
     drop: true,
   };
+}
+
+/** Those who may answer this call: a soldier who went on the other call of a pair cannot. */
+export function callCandidates(
+  state: ColonyState,
+  minute: number,
+  callId: string,
+): SquadCandidate[] {
+  const spent = callById(state, callId)?.spent ?? [];
+  return squadCandidates(state, minute).filter((c) => !spent.includes(c.id));
+}
+
+/**
+ * The draft a call's briefing opens with: the strongest ready soldiers who may go (a Capture's Engineer and Act II's
+ * leader in), Auto, Standard, or Silent where the call asks for nothing else. Null when the call has gone.
+ */
+export function openingCallDraft(state: ColonyState, callId: string, minute: number): Draft | null {
+  const c = callById(state, callId);
+  if (!c) return null;
+  const def = getArchetype(c.archetype);
+  const spent = c.spent ?? [];
+  const draft = defaultDraft(
+    spent.length > 0
+      ? { ...state, colonists: state.colonists.filter((x) => !spent.includes(x.id)) }
+      : state,
+    def.kind,
+    minute,
+  );
+  return { ...draft, callId, ...(def.silent ? { doctrine: 'silent' as const } : {}) };
 }
 
 /** A boss is waiting on this hex and this mission is the one against it. */
@@ -334,9 +370,13 @@ export const launchAction = (kind: MissionKind, hex: string, d: Draft): ColonyAc
   mode: d.mode,
   ...(d.supportId ? { supportId: d.supportId } : {}),
   ...(d.drop ? { drop: true } : {}),
+  ...(d.callId ? { callId: d.callId } : {}),
   // Silent and Overwhelming mean nothing on a mission that makes no noise or is fought by hand: it goes out Standard.
+  // A call that asks for Silent keeps it.
   doctrine:
-    SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, d.mode)
+    SIGNAL_DOCTRINES.includes(d.doctrine) &&
+    !signalDoctrineFits(kind, d.mode) &&
+    !(d.callId && d.doctrine === 'silent')
       ? 'standard'
       : d.doctrine,
 });
@@ -526,8 +566,15 @@ export function briefingModel(
   if (!target || !h) return null;
   const doctrine = DOCTRINES[draft.doctrine];
   const dep = departureFor(state, target, minute);
+  const call = draft.callId ? callById(state, draft.callId) : undefined;
+  if (draft.callId && !call) return null;
+  const card = call ? callCard(state, call.id, minute) : null;
   // What the hex rolls (Act II): the modifiers a launch now would carry, and the pace they and the unit set.
-  const modifiers = previewModifiers(state, kind, hex);
+  const modifiers = call
+    ? call.modifier
+      ? [call.modifier]
+      : []
+    : previewModifiers(state, kind, hex);
   const pace = factorsOf({ modifiers }).travel * supportTravelFactor(draft.supportId);
   const ground = Math.ceil(dep.ground * pace);
   // a drop skips the dropship's leg and the walk: pods, 15 minutes; home on the next shuttle
@@ -554,14 +601,19 @@ export function briefingModel(
   const workMinutes = auto ? Math.ceil(MISSION_MINUTES[kind] * doctrine.duration) : null;
   // Home: the way back, or for a drop the walk to a settlement and the next shuttle from when the work ends.
   const doneAt = arrival + (workMinutes ?? 0);
-  const backMinutes = draft.drop ? dropReturnAt(state, hex, doneAt) - doneAt : dep.descent + ground;
+  // With no dropship the squad walks home.
+  const walkHome = call?.twist === 'no_dropship';
+  const backMinutes = draft.drop
+    ? dropReturnAt(state, hex, doneAt) - doneAt
+    : walkHome
+      ? walkHomeMinutes(ground)
+      : dep.descent + ground;
   // What the modifiers make of the pay (a hand-played battle pays no Hostages or Relic bonus, Timed only if it is beaten).
   const factors = factorsOf({ modifiers }, auto ? undefined : {});
-  const loot = lootFor(kind, 'success', auto, draft.doctrine, h.feature, false, {
-    loot: factors.loot,
-    salvage: factors.salvage,
-    cryo: factors.cryo,
-  });
+  const extra = { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo };
+  const loot = call
+    ? callLoot(call, 'success', auto, draft.doctrine, extra)
+    : lootFor(kind, 'success', auto, draft.doctrine, h.feature, false, extra);
   // Hand-played: the battle decides, and a battle nobody fights is rolled on Cautious when the wait runs out.
   const rollDoctrine: Doctrine = auto ? draft.doctrine : 'cautious';
   const rollAt = auto
@@ -579,6 +631,7 @@ export function briefingModel(
             doctrine: rollDoctrine,
             ...(modifiers.length > 0 ? { modifiers } : {}),
             ...(Object.keys(planned).length > 0 ? { support: planned } : {}),
+            ...(call ? { callId: call.id } : {}),
           },
           minute,
           { intelAt: arrival, rollAt },
@@ -586,6 +639,16 @@ export function briefingModel(
       : null;
 
   const launch = launchAvailability(state, kind, hex, draft, minute);
+
+  // False call: both chances, from the rules' own briefing (the screens never read which is true).
+  const chanceIfTrap = (): number | null =>
+    call?.twist === 'false_call' && draft.soldierIds.length > 0
+      ? (callBriefing(state, call.id, draft.soldierIds, {
+          doctrine: rollDoctrine,
+          mode: draft.mode,
+          ...(draft.supportId ? { supportId: draft.supportId } : {}),
+        })?.chanceIfTrap ?? null)
+      : null;
 
   const terrain = t(getTerrainDef(h.terrain).nameKey);
   const site = h.feature ? `${t(`eden.feature.${h.feature}`)}, ${terrain}` : terrain;
@@ -614,13 +677,25 @@ export function briefingModel(
   const rows: Row[] = [
     {
       kind: 'title',
-      text: t(draft.drop ? 'ui.ground.drop.title' : 'ui.squads.brief.title', {
-        kind: t(`mission.kind.${kind}`),
-        place: placeLabel(state, hex),
-      }),
+      text: card
+        ? t('ui.calls.brief_title', { call: t(card.nameKey) })
+        : t(draft.drop ? 'ui.ground.drop.title' : 'ui.squads.brief.title', {
+            kind: t(`mission.kind.${kind}`),
+            place: placeLabel(state, hex),
+          }),
     },
-    { kind: 'sub', text: site },
-    ...storyBriefRows(state, hex),
+    {
+      kind: 'sub',
+      text: card
+        ? t('ui.calls.where', {
+            kind: t(`mission.kind.${kind}`),
+            place: placeLabel(state, hex),
+          })
+        : site,
+    },
+    ...(card
+      ? callBriefRows(state, card, draft, chanceIfTrap(), odds)
+      : storyBriefRows(state, hex)),
     { kind: 'sub', text: summary },
     {
       kind: 'sub',
@@ -760,7 +835,9 @@ export function briefingModel(
     text: t(`ui.squads.mode.${draft.mode}.effect`, { wait: spanText(MANUAL_WAIT_MINUTES) }),
   });
   const boss = bossSite(state, kind, hex);
-  if (boss) rows.push({ kind: 'warn', text: t('ui.squads.brief.lost_for_good') });
+  if (boss || (card && !auto)) {
+    rows.push({ kind: 'warn', text: t('ui.squads.brief.lost_for_good') });
+  }
   rows.push(...spikeRows(state, kind, draft, minute, factors.stealth));
   rows.push({ kind: 'kv', text: t('ui.squads.brief.out'), value: spanText(outMinutes) });
   rows.push({
@@ -783,7 +860,11 @@ export function briefingModel(
   if (draft.drop) rows.push(...dropRows(state, hex, minute));
   rows.push(...briefingGroundRows(state, kind, hex, modifiers, draft.supportId, auto, minute));
   rows.push({ kind: 'head', text: t('ui.squads.brief.garrison') });
-  rows.push(...garrisonRows(state, kind, hex, intel));
+  rows.push(
+    ...(card
+      ? [{ kind: 'text' as const, text: garrisonLine(card) }]
+      : garrisonRows(state, kind, hex, intel)),
+  );
 
   const act = (a: SheetAction): SheetAction => a;
   const actions: SheetAction[] = [
@@ -806,14 +887,15 @@ export function briefingModel(
       id: 'doctrine',
       labelKey: 'ui.squads.action.doctrine',
       vars: { doctrine: t(`ui.squads.doctrine.${draft.doctrine}`) },
-      enabled: true,
+      enabled: !card?.silentOnly,
+      ...(card?.silentOnly ? { reasonKey: 'colony.error.call_silent_only' } : {}),
       command: { kind: 'ui', id: 'brief_doctrine' },
     }),
     act({
       id: 'mode',
       labelKey: `ui.squads.action.mode_${draft.mode}`,
       enabled: true,
-      ...(boss ? { noteKey: 'ui.squads.brief.lost_for_good' } : {}),
+      ...(boss || (card && !auto) ? { noteKey: 'ui.squads.brief.lost_for_good' } : {}),
       command: { kind: 'ui', id: 'brief_mode' },
     }),
     ...(draft.drop
@@ -855,7 +937,7 @@ export function briefingModel(
   }
   return {
     // a boss's brief, cap and counters are read before anything is pressed: the sheet takes more of the screen
-    sheet: { rows, actions, ...(boss ? { sheetFrac: BOSS_SHEET_FRAC } : {}) },
+    sheet: { rows, actions, ...(boss || card ? { sheetFrac: BOSS_SHEET_FRAC } : {}) },
     odds,
     intel,
     ifLeftAlone: !auto,
@@ -865,6 +947,43 @@ export function briefingModel(
     loot,
     launch,
   };
+}
+
+/**
+ * What a call's briefing says above the buttons: the twist, a guest by name, both chances for a false call and the long
+ * walk home.
+ */
+function callBriefRows(
+  state: ColonyState,
+  card: CallCard,
+  draft: Draft,
+  chanceIfTrap: number | null,
+  odds: MissionOdds | null,
+): Row[] {
+  const rows: Row[] = [
+    {
+      kind: 'text',
+      text: twistLine(state, card),
+      art: { key: colonyKeys.regionIcon(`call.twist.${card.twist.id}`) },
+    },
+  ];
+  if (odds && chanceIfTrap !== null) {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.calls.brief_trap'),
+      value: t('ui.calls.odds_both', { real: odds.chance, trap: chanceIfTrap }),
+    });
+  } else if (odds) {
+    rows.push({
+      kind: 'kv',
+      text: t(draft.mode === 'auto' ? 'ui.squads.brief.chance' : 'ui.squads.brief.chance_alone'),
+      value: `${odds.chance}%`,
+    });
+  }
+  if (card.twist.id === 'no_dropship') {
+    rows.push({ kind: 'warn', text: t('ui.calls.walk_home') });
+  }
+  return rows.map((r) => ({ ...r, top: true }));
 }
 
 /** The next doctrine in the cycle (cautious, standard, aggressive; from Act II also silent and overwhelming). */

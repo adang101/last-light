@@ -3,6 +3,8 @@
  * are offered when the hex could ever take them and enabled only when the shared rules would accept them now
  * (`canPerform`); a disabled one carries the rule's own error as its reason.
  */
+import { colonyKeys } from '../colony/art';
+import { getArchetype } from '../../data/calls';
 import { IMPROVEMENT_IDS, getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
 import { t } from '../../i18n';
@@ -422,5 +424,34 @@ export function hexSheetModel(
       text: t(at ? 'ui.eden.action.found_first_free' : 'ui.eden.hex.first'),
     });
   }
+  // M4k: a call standing on this hex is opened from here too (the other way is a tap on its marker).
+  const call = state.calls?.open.find((c) => c.hex === key && c.closesAt > minute);
+  if (call) {
+    const name = t(getArchetype(call.archetype).nameKey);
+    rows.splice(headerEnd(rows), 0, {
+      kind: 'warn',
+      text: t('ui.calls.hex_row', { call: name }),
+      art: { key: colonyKeys.regionIcon('calls') },
+      top: true,
+    });
+    actions.unshift({
+      id: 'open_call',
+      labelKey: 'ui.calls.action.open',
+      enabled: true,
+      primary: true,
+      command: { kind: 'ui', id: 'open_call', arg: call.id },
+    });
+  }
+  // A founding says what the new settlement will not have.
+  if (actions.some((a) => a.id === 'found')) {
+    rows.splice(headerEnd(rows), 0, { kind: 'dim', text: t('ui.eden.hex.no_food'), top: true });
+  }
   return { rows, actions };
+}
+
+/** Where the title and the rows that stand with it end. */
+function headerEnd(rows: readonly Row[]): number {
+  let i = 0;
+  while (i < rows.length && (['title', 'sub'].includes(rows[i]!.kind) || rows[i]!.top)) i++;
+  return i;
 }

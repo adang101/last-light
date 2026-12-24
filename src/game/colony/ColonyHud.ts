@@ -12,6 +12,7 @@ import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
 import { ensurePixelTexture } from '../pixel/icons/textures';
+import { pixelCardScale } from '../story/art';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
 import { AEGIS_INK, edenKeys } from '../eden/art';
@@ -688,7 +689,7 @@ export class DetailPanel {
     const sig = actions
       .map(
         (a) =>
-          `${a.id}|${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.enabled}|${a.reasonKey ?? ''}|${JSON.stringify(a.reasonVars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${a.noteKey ?? ''}`,
+          `${a.id}|${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.enabled}|${a.reasonKey ?? ''}|${JSON.stringify(a.reasonVars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${a.noteKey ?? ''}|${a.small ?? ''}`,
       )
       .join('\n');
     const changed = sig !== this.actionSig;
@@ -808,12 +809,14 @@ export class DetailPanel {
         for (let c = 0; c < cols && i + c < acts.length; c++) {
           const a = acts[i + c]!;
           const entry = this.buttonAt(i + c);
-          const sig = `${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${bw}`;
+          const sig = `${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${a.small ?? ''}|${bw}`;
           if (sig !== entry.sig) {
             entry.sig = sig;
-            entry.btn
-              .setLabel(a.labelKey, a.vars)
-              .setStyle({ primary: a.primary, danger: a.danger, width: bw });
+            entry.btn.setLabel(a.labelKey, a.vars).setStyle({
+              primary: a.primary,
+              danger: a.danger,
+              width: a.small ? Math.round(bw * 0.6) : bw,
+            });
           }
           entry.btn.setEnabled(a.enabled);
           let reason: Phaser.GameObjects.Text | undefined;
@@ -875,8 +878,12 @@ export class DetailPanel {
         const pair = row.art ? this.artAt(artUsed, row.art.key, false) : null;
         if (pair) {
           artUsed++;
-          const cw = Math.min(inner, CARD_W);
-          const ch = Math.round((cw * CARD_H) / CARD_W);
+          const own = row.art?.w && row.art.h ? { w: row.art.w, h: row.art.h } : null;
+          // A pixel picture with its own size keeps its art px whole.
+          const cw = own
+            ? Math.round(own.w * pixelCardScale(Math.min(1, inner / own.w), DPR))
+            : Math.min(inner, CARD_W);
+          const ch = Math.round((cw * (own?.h ?? CARD_H)) / (own?.w ?? CARD_W));
           placed.push({
             t: 'art',
             img: pair[0],

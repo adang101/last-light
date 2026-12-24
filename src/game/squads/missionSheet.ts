@@ -9,7 +9,9 @@ import {
   DOCTRINES,
   MANUAL_WAIT_MINUTES,
 } from '../../data/missions/balance';
+import { getArchetype } from '../../data/calls';
 import { t } from '../../i18n';
+import { callOf } from '../../shared/calls';
 import { fieldOdds, promotedRank, timeoutResolveAt } from '../../shared/colony';
 import type { ColonyState, Mission } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
@@ -197,6 +199,13 @@ export function missionSheetModel(
             }),
     },
   ];
+  const call = callOf(state, m);
+  if (call) {
+    rows.push({
+      kind: 'sub',
+      text: t('ui.calls.mission_for', { call: t(getArchetype(call.archetype).nameKey) }),
+    });
+  }
   const actions: SheetAction[] = [];
   if (canFight(m)) {
     const resume = m.status === 'in_battle';

@@ -63,6 +63,9 @@ export interface RowArt {
   key: string;
   dim?: boolean;
   lock?: boolean;
+  /** A `card` picture's own nominal size (a call's illustration is wider than the story's cards). */
+  w?: number;
+  h?: number;
   /** A speaker's portrait: drawn 64 x 72 at the left instead of the 32 px icon (story cards). */
   large?: boolean;
 }

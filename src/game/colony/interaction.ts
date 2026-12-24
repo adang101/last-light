@@ -31,6 +31,8 @@ export interface PanelAction {
   noteKey?: string;
   primary?: boolean;
   danger?: boolean;
+  /** A second choice: a narrower button. */
+  small?: boolean;
   onClick: () => void;
 }
 

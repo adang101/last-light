@@ -41,6 +41,8 @@ export interface SheetAction {
   noteKey?: string;
   primary?: boolean;
   danger?: boolean;
+  /** A second choice: a narrower button. */
+  small?: boolean;
   command: SheetCommand;
 }
 

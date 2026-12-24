@@ -30,6 +30,7 @@ export const TAP_ROOM_DELAY_MS = 20_000;
 
 export type TipId =
   | 'signal'
+  | 'calls'
   | 'welcome'
   | 'tap_room'
   | 'power_short'
@@ -118,6 +119,8 @@ export const TIPS: readonly TipDef[] = [
     WELCOME_DELAY_MS,
     true,
   ),
+  // Wren's word on the first call from Eden (M4k).
+  tip('calls', (s) => (s.calls?.open.length ?? 0) > 0, undefined, true),
   // a wrecked Reactor is repaired, not built again
   tip('power_wrecked', (s) => {
     const p = powerStatus(s);

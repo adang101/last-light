@@ -9,6 +9,8 @@ import { startRangeBattle } from '../battle/missionFlow';
 import { dropRangeReport, rangeStart, readRangeReport } from '../battle/rangeBattle';
 import { StoryUi } from '../story/StoryUi';
 import { ConvoyStrip } from '../story/ConvoyStrip';
+import { CallsUi } from '../calls/CallsUi';
+import { callChipModel, callNews } from '../calls/model';
 import { convoyStrip } from '../story/actTwoModel';
 import type { StoryHost } from '../story/StoryUi';
 import { loadStoryArt } from '../story/artSource';
@@ -490,6 +492,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private missionUi!: MissionUi;
   private strikeUi!: StrikeUi;
   private convoyStrip!: ConvoyStrip;
+  private callsUi!: CallsUi;
+  /** Which calls' notices have been said this session. */
+  private readonly callsSaid = new Set<string>();
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
   private mapMissionPending: string | null = null;
   /** The unfinished battles found for this colony's missions that are in battle, by mission. */
@@ -2045,6 +2050,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       changed: () => this.layoutBars(),
     });
     this.convoyStrip = new ConvoyStrip(this, () => this.story.openConvoy());
+    this.callsUi = new CallsUi(this, {
+      state: () => this.state,
+      minute: () => Math.max(this.state.minute, this.clock.nowMinute()),
+      area: () => {
+        const { w, h } = viewSize(this);
+        const y = this.topBar.height;
+        return { x: 0, y, w, h: h - y - TAB_H };
+      },
+      open: (id) => this.openCall(id),
+      closeOthers: () => this.closeOtherSheets(),
+      changed: () => this.layoutBars(),
+    });
     this.squads = new SquadsView(this, this.squadsHost());
     this.research = new ResearchView(this, this.researchHost());
     this.story = new StoryUi(
@@ -2087,6 +2104,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.noteLinks();
     this.topBar.update(topBarModel(this.state));
     const stripChanged = this.refreshMissionStrip();
+    this.callsUi?.refresh();
+    this.sayCallNews();
     this.syncLabFx();
     this.syncSignalFx();
     this.groundFx?.sync(this.state, this.groundNow());
@@ -2260,6 +2279,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.paintBackdrop();
     if (this.tab === 'colony') this.updatePanelRows();
     this.layoutBars();
+    this.callsUi?.refresh();
     this.story.relayout();
     this.prologue.relayout();
   }
@@ -2329,6 +2349,46 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       under,
       Math.min(bw, 420),
     );
+    // M4k: the calls' chip, under the rest. It gives way to a strike banner.
+    const strip = this.convoyStrip.rect.h;
+    this.callsUi.placeChip(
+      quiet && this.strikeUi.current.length === 0
+        ? callChipModel(this.state, Math.max(this.state.minute, this.clock.nowMinute()))
+        : null,
+      x,
+      under + (strip > 0 ? strip + 6 : 0),
+    );
+  }
+
+  /** M4k: a call's card, on the war table. */
+  openCall(id: string): void {
+    if (!this.ready) return;
+    this.mapCallPending = id;
+    this.setTab('map');
+    this.selectPendingCall();
+  }
+
+  private mapCallPending: string | null = null;
+
+  private selectPendingCall(): void {
+    if (!this.mapCallPending || !this.eden || this.tab !== 'map') return;
+    const id = this.mapCallPending;
+    this.mapCallPending = null;
+    this.eden.openCall(id);
+    this.layoutBars();
+  }
+
+  /** M4k: the quiet word that a call has opened or is closing. Never over a sheet, a card or a tip. */
+  private sayCallNews(): void {
+    if (this.tab !== 'colony' && this.tab !== 'map') return;
+    if (this.anySheetOpen() || this.story.cardOpen || this.prologue.cardOpen) return;
+    if (this.report.isOpen || this.buildMenu.open || this.tipCard.visible) return;
+    const line = callNews(
+      this.state,
+      Math.max(this.state.minute, this.clock.nowMinute()),
+      this.callsSaid,
+    );
+    if (line) this.eventLine.show(line, this.time.now);
   }
 
   /** Answer a strike inbound (Defend, Auto or Leave). Defend needs soldiers on the hex: the rules say so. */
@@ -2644,6 +2704,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.selection !== null) parts.push(`sel:${this.selection.kind}:${this.selection.id}`);
     if (this.mode.kind !== 'browse') parts.push(`mode:${this.mode.kind}`);
     if (this.buildMenu.open) parts.push('build');
+    if (this.callsUi?.isOpen) parts.push('calls');
     if (this.tab === 'map' && this.eden) {
       if (this.eden.selection !== null)
         parts.push(`hex:${this.eden.selection}:${this.eden.sheetKind}`);
@@ -2678,6 +2739,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
             ? this.research.sheetBox()
             : this.squads.sheetBox();
     const overlay =
+      this.callsUi?.isOpen ||
       this.story.cardOpen ||
       this.prologue.cardOpen ||
       this.report.isOpen ||
@@ -2692,6 +2754,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Close every sheet, list and mode but the after-action sheet (the toast is about to open it). */
   private closeOtherSheets(): void {
+    this.callsUi?.close();
     this.closeColonyUi();
     if (this.selection !== null) this.select(null);
     while (this.eden?.escape());
@@ -2802,6 +2865,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.selectPendingBrief();
       this.selectPendingAssault();
       this.selectPendingDrop();
+      this.selectPendingCall();
       this.selectPendingMission();
     } catch (err) {
       console.warn('[eden] the war table could not start', err);
@@ -2858,6 +2922,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (this.tab === 'colony') this.openShip();
       return;
     }
+    this.callsUi?.close();
     if (tab === this.tab) return;
     if (this.missionUi.afterOpen) this.missionUi.closeAfter(); // one sheet at a time: it does not follow the tab
     const from = this.tab;
@@ -2947,8 +3012,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private bannerOffset(): number {
     const r = this.missionUi?.bannerRect;
     const c = this.convoyStrip?.rect;
+    const k = this.callsUi?.chipRect;
     return (
-      (this.missionUi?.extraTop ?? 0) + (r && r.h > 0 ? r.h + 6 : 0) + (c && c.h > 0 ? c.h + 6 : 0)
+      (this.missionUi?.extraTop ?? 0) +
+      (r && r.h > 0 ? r.h + 6 : 0) +
+      (c && c.h > 0 ? c.h + 6 : 0) +
+      (k && k.h > 0 ? k.h + 6 : 0)
     );
   }
 
@@ -3012,6 +3081,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (this.starting) return; // a battle is being built: nothing may leave the colony under it
         // a sheet opened above the story card closes first; the card itself closes last
         const sheetAbove = this.otherSheetKey() !== '' && !this.story.isOpen;
+        if (e.code === 'Escape' && this.callsUi.isOpen) {
+          this.callsUi.close();
+          return;
+        }
         if (e.code === 'Escape' && !sheetAbove && this.story.escape()) return;
         if (e.code === 'Escape' && this.missionUi.afterOpen) {
           this.missionUi.closeAfter();

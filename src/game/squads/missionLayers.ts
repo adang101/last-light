@@ -67,6 +67,10 @@ export type MarkerKind =
   | 'beacon'
   /** An Act I story site's own beacon (M3e): a warm pulse over the next story mission. */
   | 'story'
+  /** A call from Eden (M4k): its marker, the time ring under it and the link and lead marks over it. */
+  | 'call'
+  | 'call_ring'
+  | 'call_mark'
   /** The Long Convoy's column (M4g); a tap selects the hex it is on. */
   | 'convoy'
   /** The Aegis strike (M3d): the warning ring, the inbound pods, the landed force and the launch flare. */
@@ -86,6 +90,8 @@ export interface MarkerSprite {
   alpha: number;
   /** A strike marker's target hex: a tap on it selects that hex (it belongs to no mission). */
   hex?: string;
+  /** A call's marker (M4k): a tap on it opens the call's card. */
+  callId?: string;
 }
 
 /** What each story site looks like on the war table (the pod, the lander, and the Sentinel line twice over). */
@@ -197,10 +203,14 @@ export function markerAt(
     pods: 2,
     launch: 2,
     dropship: 2,
+    // M4k: a call gives way to anything else under the same finger; its ring and marks are not tapped.
+    call: 3,
+    call_ring: 9,
+    call_mark: 9,
   };
   let best: { m: MarkerSprite; d: number } | null = null;
   for (const m of markers) {
-    if (m.alpha < 0.3) continue;
+    if (m.alpha < 0.3 || m.kind === 'call_ring' || m.kind === 'call_mark') continue;
     const p = toScreen(m.x, m.y - MARKER_BODY_LIFT);
     const d = Math.hypot(p.x - sx, p.y - sy);
     if (d > radius) continue;

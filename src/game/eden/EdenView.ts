@@ -94,6 +94,8 @@ import {
   switchMode,
   squadCandidates,
   toggleSoldier,
+  callCandidates,
+  openingCallDraft,
 } from '../squads/briefingModel';
 import type { Draft } from '../squads/briefingModel';
 import { DEFENSE_DROP_MAX } from '../../data/ground/balance';
@@ -117,6 +119,11 @@ import {
 import { actTwoModels, convoyLanes, convoyMarkers } from '../squads/convoyLayers';
 import type { MarkerSprite } from '../squads/missionLayers';
 import { missionSheetModel } from '../squads/missionSheet';
+import { callById, callCard } from '../../shared/calls';
+import type { Call } from '../../shared/colony/types';
+import { callMarkers, type SpentCall } from '../calls/markers';
+import { callCardModel } from '../calls/model';
+import { ensureStoryArt, releaseStoryArt } from '../story/artSource';
 import { MAX_SQUAD } from '../../data/missions/balance';
 import { placeLabel } from '../squads/squadText';
 import type { MissionKind } from '../../shared/colony';
@@ -130,6 +137,8 @@ type SheetMode =
   | { kind: 'hex' }
   | { kind: 'mission'; id: string }
   | { kind: 'bay' }
+  /** A call's card (M4k); `armed`: letting it go was tapped once and awaits its confirm. */
+  | { kind: 'call'; id: string; armed: boolean }
   /** The one-time notice that Act II has grown the board (M4f). */
   | { kind: 'grown' }
   | { kind: 'briefing'; hex: string; missionKind: MissionKind; draft: Draft }
@@ -137,6 +146,8 @@ type SheetMode =
   | { kind: 'dropdef'; attackId: string; soldierIds: string[] };
 
 const DRAG_THRESHOLD = 8;
+/** A screen shorter than this puts a call's picture under its buttons. */
+const SHORT_SCREEN = 700;
 /** The phone sheet never takes more than this share of the screen: the table stays in sight above it. */
 const SHEET_FRAC = 0.42;
 const PULSE_MS = 2200;
@@ -234,6 +245,10 @@ export class EdenView {
   private readonly second: Phaser.GameObjects.Image;
   /** Covering fire over the shuttle (M4c): tracers and flak while the next run will fly with it. */
   private readonly covering: Phaser.GameObjects.Image;
+  private readonly callLayer: Phaser.GameObjects.Container;
+  /** Calls that closed while this view was up: their hexes show them struck out. */
+  private spentCalls: SpentCall[] = [];
+  private openCalls: Call[] = [];
   private readonly beaconLayer: Phaser.GameObjects.Container;
   private readonly squadLayer: Phaser.GameObjects.Container;
   private readonly shipLayer: Phaser.GameObjects.Container;
@@ -289,6 +304,7 @@ export class EdenView {
     this.shuttle = this.makeImage(edenKeys.shuttle);
     this.second = this.makeImage(edenKeys.shuttleSecond).setVisible(false);
     this.covering = this.makeImage(edenKeys.covering(0)).setVisible(false);
+    this.callLayer = scene.add.container(0, 0);
     this.beaconLayer = scene.add.container(0, 0);
     this.squadLayer = scene.add.container(0, 0);
     this.shipLayer = scene.add.container(0, 0);
@@ -298,6 +314,7 @@ export class EdenView {
       this.shuttle,
       this.second,
       this.covering,
+      this.callLayer,
       this.beaconLayer,
       this.squadLayer,
       this.shipLayer,
@@ -555,6 +572,8 @@ export class EdenView {
     this.dragStart = null;
     this.dragging = false;
     this.pinch = null;
+    this.holdCardArt(null);
+    this.sheetSig = '';
     this.setVisible(false);
   }
 
@@ -963,6 +982,13 @@ export class EdenView {
       const model = dropDefenseSheet(state, m, minute);
       if (model) return model;
       this.mode = { kind: 'hex' }; // the warning is over
+    } else if (m.kind === 'call') {
+      const card = callCardModel(state, m.id, minute, {
+        letGoArmed: m.armed,
+        compact: this.host.frame().h < SHORT_SCREEN,
+      });
+      if (card) return card;
+      this.mode = { kind: 'hex' }; // the call has closed
     } else if (m.kind === 'briefing') {
       const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
       if (brief) return brief.sheet;
@@ -1050,12 +1076,15 @@ export class EdenView {
     if (!this.shownFlag) return;
     const model = this.sheet();
     if (!model) {
+      this.holdCardArt(null);
       this.panel.hide();
       this.sheetActions = [];
       this.sheetSig = '';
       return;
     }
     const f = this.host.frame();
+    // a call's picture is made when its card shows it, and let go with the card
+    this.holdCardArt(model.rows.find((r) => r.kind === 'card')?.art?.key ?? null);
     const sig = JSON.stringify([
       model.rows,
       model.actions.map((a) => ({ ...a, command: 0 })),
@@ -1082,6 +1111,44 @@ export class EdenView {
     this.layout();
   }
 
+  private cardArt: string | null = null;
+
+  private holdCardArt(key: string | null): void {
+    if (key !== null && key.startsWith('story.call.')) {
+      if (key === this.cardArt) return;
+      this.holdCardArt(null);
+      ensureStoryArt(this.scene, key, DPR);
+      this.cardArt = key;
+    } else if (this.cardArt !== null) {
+      releaseStoryArt(this.scene, this.cardArt);
+      this.cardArt = null;
+    }
+  }
+
+  /** Open a call's card (M4k), with its hex selected and in sight. False when the call has gone. */
+  openCall(id: string): boolean {
+    const call = callById(this.host.state, id);
+    if (!call) return false;
+    this.picker.close_();
+    this.panel.resetScroll();
+    this.mode = { kind: 'call', id, armed: false };
+    this.selected = call.hex;
+    this.afterModeChange();
+    return this.sheetKind === 'call';
+  }
+
+  /** The ordinary briefing, told which call the squad answers (M4k). */
+  private briefCall(id: string): void {
+    const minute = checkMinute(this.host.state, this.host.nowMinute());
+    const card = callCard(this.host.state, id, minute);
+    const draft = openingCallDraft(this.host.state, id, minute);
+    if (!card || !draft) return;
+    this.panel.resetScroll();
+    this.mode = { kind: 'briefing', hex: card.hex, missionKind: card.kind, draft };
+    this.selected = card.hex;
+    this.afterModeChange();
+  }
+
   private toPanelAction(a: SheetAction): PanelAction {
     return {
       id: a.id,
@@ -1093,6 +1160,7 @@ export class EdenView {
       noteKey: a.noteKey,
       primary: a.primary,
       danger: a.danger,
+      small: a.small,
       onClick: () => this.run(a),
     };
   }
@@ -1128,7 +1196,8 @@ export class EdenView {
           for (const call of supportCalls(planned, sent.id)) this.host.dispatch(call);
         }
         if (!err && c.action.type === 'found') this.select(this.selected);
-        if (!err && c.action.type === 'launchMission') this.launched(c.action.hex);
+        if (!err && c.action.type === 'letGoCall') this.select(null);
+        if (!err && c.action.type === 'launchMission') this.launched(c.action.hex, sent?.id);
         if (!err && c.action.type === 'dropToDefend') {
           this.host.note(t('ui.ground.drop.done'));
           this.select(this.selected);
@@ -1169,8 +1238,10 @@ export class EdenView {
   }
 
   /** A squad was launched: say so and show its mission. */
-  private launched(hex: string): void {
-    const m = this.host.state.missions.find((x) => x.hex === hex);
+  private launched(hex: string, missionId?: string): void {
+    const m = this.host.state.missions.find((x) =>
+      missionId ? x.id === missionId : x.hex === hex,
+    );
     this.host.note(
       t('ui.squads.launched', {
         kind: m ? t(`mission.kind.${m.kind}`) : '',
@@ -1200,6 +1271,20 @@ export class EdenView {
       this.toggleZoom();
       return;
     }
+    // M4k: the calls' own steps (from the hex sheet and the card)
+    if (id === 'open_call' && arg) {
+      this.openCall(arg);
+      return;
+    }
+    if (m.kind === 'call') {
+      if (id === 'call_send') this.briefCall(m.id);
+      else if (id === 'call_letgo' || id === 'call_keep') {
+        this.mode = { ...m, armed: id === 'call_letgo' };
+        this.panel.resetScroll();
+        this.afterModeChange();
+      }
+      return;
+    }
     // the ground war's steps on a mission in the field: its decision card, and Extraction's confirm
     if (id === 'mission_event' && arg) {
       this.host.openEvent(arg);
@@ -1224,7 +1309,7 @@ export class EdenView {
       this.mode = { ...m, missionKind: next };
       this.afterModeChange();
     } else if (id === 'brief_back') {
-      this.select(m.hex);
+      if (!m.draft.callId || !this.openCall(m.draft.callId)) this.select(m.hex);
     } else if (id === 'brief_doctrine') {
       this.mode = {
         ...m,
@@ -1261,7 +1346,10 @@ export class EdenView {
     const minute = checkMinute(state, this.host.nowMinute());
     const rows = (): PickRow[] => {
       const cur = this.mode.kind === 'briefing' ? this.mode.draft : m.draft;
-      return squadCandidates(state, minute, cur.drop === true).map((c): PickRow => {
+      const pool = cur.callId
+        ? callCandidates(state, minute, cur.callId)
+        : squadCandidates(state, minute, cur.drop === true);
+      return pool.map((c): PickRow => {
         const on = cur.soldierIds.includes(c.id);
         return {
           id: c.id,
@@ -1730,6 +1818,7 @@ export class EdenView {
       sy,
       Math.min(52, Math.max(26, 34 * this.view.zoom)),
     );
+    if (hit?.callId !== undefined && this.openCall(hit.callId)) return;
     if (hit?.hex !== undefined) {
       this.select(hit.hex); // a strike marker belongs to no mission: its hex's sheet says what is coming
       return;
@@ -1774,15 +1863,51 @@ export class EdenView {
    * Squads, dropships and beacons: placed from the server clock every frame (a squad's walk is the mission's own
    * minutes), so they move whether or not motion is reduced; only the beacon's pulse and the dropship's bob are motion.
    */
+  /** The hex a marker stands on (markers are placed on hex centres, or a little off them). */
+  private hexUnder(x: number, y: number): string {
+    let best = '';
+    let d = Infinity;
+    for (const c of this.host.state.calls?.open ?? []) {
+      const [q, r] = c.hex.split(',').map(Number) as [number, number];
+      const p = hexToScreen(q, r);
+      const k = Math.hypot(p.x - x, p.y - y);
+      if (k < d && k < 30) {
+        d = k;
+        best = c.hex;
+      }
+    }
+    return best;
+  }
+
+  /** A call that was on the board a moment ago and is gone leaves its struck-out place behind. */
+  private noteSpentCalls(): void {
+    const open = this.host.state.calls?.open ?? [];
+    for (const was of this.openCalls) {
+      if (!open.some((c) => c.id === was.id)) {
+        this.spentCalls.push({ hex: was.hex, archetype: was.archetype });
+      }
+    }
+    this.openCalls = [...open];
+  }
+
   private syncMarkers(time: number): void {
     const still = getReduceMotion();
     const minute = this.host.nowMs() / 60_000;
+    this.noteSpentCalls();
     this.markers = [
       ...storyMarkers(this.host.state),
       ...convoyMarkers(this.host.state, time, still),
       ...(this.host.state.missions.length ? missionMarkers(this.host.state, minute) : []),
       ...(this.host.state.aegis.attacks.length ? strikeMarkers(this.host.state, minute) : []),
     ];
+    // Calls (M4k) lie under everything else, and step aside on a hex something else is on.
+    if (this.host.state.calls?.open.length || this.spentCalls.length) {
+      const taken = new Set<string>();
+      for (const s of this.markers) taken.add(s.hex ?? this.hexUnder(s.x, s.y));
+      this.markers.push(
+        ...callMarkers(this.host.state, minute, time, still, taken, this.spentCalls),
+      );
+    }
     const live = new Set<string>();
     for (const m of this.markers) {
       live.add(m.id);
@@ -1790,13 +1915,15 @@ export class EdenView {
       if (!img) {
         img = this.makeImage(m.key);
         this.markerImgs.set(m.id, img);
-        (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'story'
-          ? this.beaconLayer
-          : m.kind === 'squad' || m.kind === 'force' || m.kind === 'convoy'
-            ? this.squadLayer
-            : this.shipLayer
+        (m.kind === 'call' || m.kind === 'call_ring' || m.kind === 'call_mark'
+          ? this.callLayer
+          : m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'story'
+            ? this.beaconLayer
+            : m.kind === 'squad' || m.kind === 'force' || m.kind === 'convoy'
+              ? this.squadLayer
+              : this.shipLayer
         ).add(img);
-      } else if (m.kind === 'convoy' && img.texture.key !== m.key) img.setTexture(m.key);
+      } else if (img.texture.key !== m.key) img.setTexture(m.key);
       const bob =
         (m.kind === 'dropship' || m.kind === 'pods') && !still
           ? Math.sin((time / BOB_MS) * Math.PI * 2) * 2

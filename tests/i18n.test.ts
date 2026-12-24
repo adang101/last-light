@@ -305,6 +305,11 @@ describe('i18n', () => {
       spike: 4,
       ammo: 1,
       tag: 1,
+      // the calls' screens (M4k)
+      line: 'A beacon.',
+      pay: '40 Alloys.',
+      real: 70,
+      trap: 40,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();
