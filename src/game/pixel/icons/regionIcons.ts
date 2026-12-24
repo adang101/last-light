@@ -15,7 +15,7 @@
  *   reactivation                 a relic splitting open
  *   carry                        what one run can lift
  *
- * and the story's own (M4g): actTwoIcons.ts. DOM-free.
+ * and the story's own (M4g): actTwoIcons.ts; the calls' (M4k): callIcons.ts. DOM-free.
  */
 import type { PixelBuffer } from '../buffer';
 import {
@@ -33,6 +33,7 @@ import {
   type Ramp,
 } from '../palette';
 import { ACT_TWO_DEFS } from './actTwoIcons';
+import { CALL_DEFS } from './callIcons';
 import { Sketch, ink, type Rows } from './ink';
 
 interface IconDef {
@@ -64,6 +65,7 @@ const glass = (sk: Sketch): void => {
 
 export const REGION_DEFS: Readonly<Record<string, IconDef>> = {
   ...ACT_TWO_DEFS,
+  ...CALL_DEFS,
   // a pod on end, its lid swung aside, the sleeper sitting up in warm light
   wake: {
     ramp: AMBER,
