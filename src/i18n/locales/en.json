@@ -922,6 +922,8 @@
   "ui.eden.settlement.empty": "Nobody down here. Send colonists on the shuttle.",
   "ui.eden.settlement.pop": "Colonists",
   "ui.eden.settlement.pop_value": "{pop} of {housing} beds",
+  "ui.eden.settlement.no_beds": "{n, plural, one {# colonist has} other {# colonists have}} no bed, and morale suffers. Build a Habitat next to the centre, or recall them.",
+  "ui.eden.settlement.no_beds_full": "{n, plural, one {# colonist has} other {# colonists have}} no bed, and morale suffers. This settlement cannot house more: recall them.",
   "ui.eden.settlement.hungry": "Hungry. Stockpile out of Rations.",
   "ui.eden.settlement.stock": "Stockpile",
   "ui.eden.settlement.stock_value": "{amount} / {cap}",

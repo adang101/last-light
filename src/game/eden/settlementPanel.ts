@@ -6,6 +6,7 @@ import {
   EDEN_RATIONS_PER_COLONIST_HOUR,
   SHUTTLE_RESERVE_HOURS,
   STOCKPILE_CAP,
+  HOUSING_MAX,
 } from '../../data/eden/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
@@ -114,11 +115,16 @@ function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number):
   const centre = hexKey(s.q, s.r);
   out.push(...strikeRows(state, centre, nowMs), ...contestedRows(state, centre, minute));
   if (pop === 0) out.push({ kind: 'warn', text: t('ui.eden.settlement.empty') });
+  const housing = housingOf(state, s);
   out.push({
     kind: 'kv',
     text: t('ui.eden.settlement.pop'),
-    value: t('ui.eden.settlement.pop_value', { pop, housing: housingOf(state, s) }),
+    value: t('ui.eden.settlement.pop_value', { pop, housing }),
   });
+  if (pop > housing) {
+    const key = housing < HOUSING_MAX ? 'no_beds' : 'no_beds_full';
+    out.push({ kind: 'warn', text: t(`ui.eden.settlement.${key}`, { n: pop - housing }) });
+  }
   if (s.hungry) out.push({ kind: 'warn', text: t('ui.eden.settlement.hungry') });
 
   // Act II (M4f): the road link, and the stockpile it shares

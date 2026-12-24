@@ -28,6 +28,7 @@ import { simulate } from '../../src/shared/colony/sim';
 import { hexKey } from '../../src/shared/eden/hex';
 import { linkChanges } from '../../src/shared/eden/roads';
 import { actTwo, layRoads, withSecond } from '../eden/actTwoBoard';
+import { housingOf } from '../../src/shared/eden/rules';
 import { founded, hexOf, must } from '../eden/helpers';
 
 const words = (rows: readonly { text: string; value?: string }[]): string =>
@@ -183,6 +184,26 @@ describe('the settlement sheet’s road link', () => {
     expect(text).toContain(t('ui.eden.link.none'));
     expect(text).toContain(t('ui.eden.settlement.count_value', { n: 2, cap: 6 }));
     expect(text).toContain(t('ui.eden.settlement.next_cost', { cost: 300 }));
+  });
+
+  it('warns when there are more colonists than beds, and says what to do', () => {
+    const { s, base } = withSecond(1);
+    const home = s.eden.settlements[0]!;
+    const fill = (n: number) =>
+      s.colonists.forEach((c, i) => (c.settlementId = i < n ? base : null));
+    while (s.colonists.length < 33) {
+      s.colonists.push({ ...structuredClone(s.colonists[0]!), id: `c${900 + s.colonists.length}` });
+    }
+    const beds = housingOf(s, home);
+    fill(beds);
+    expect(sheet(s, base)).not.toContain('no bed');
+    fill(beds + 6);
+    expect(sheet(s, base)).toContain(t('ui.eden.settlement.no_beds', { n: 6 }));
+    // at the most a settlement can house, a Habitat is no answer
+    for (const key of home.held) hexOf(s, key).improvement = 'habitat';
+    expect(housingOf(s, home)).toBe(30);
+    fill(32);
+    expect(sheet(s, base)).toContain(t('ui.eden.settlement.no_beds_full', { n: 2 }));
   });
 
   it('shows who it is linked to, the shared stockpile and shared hunger', () => {
