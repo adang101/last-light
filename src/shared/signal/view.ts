@@ -64,11 +64,7 @@ export function signalSheet(s: ColonyState): SignalSheetView | null {
     detection: g.detection,
     cap,
     band: bandOf(g.detection),
-    // (`signal.source.*` keys each have an icon; what calls add has none yet.)
-    sources: b.lines.map((l) => ({
-      ...l,
-      labelKey: l.id === 'calls' ? 'signal.calls' : `signal.source.${l.id}`,
-    })),
+    sources: b.lines.map((l) => ({ ...l, labelKey: `signal.source.${l.id}` })),
     ship: b.ship,
     eden: b.eden,
     perHour,
