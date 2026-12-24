@@ -24,7 +24,14 @@ import {
   portraitKey,
 } from './art';
 import { ensureStoryArt } from './artSource';
-import { ENDING_ACT_TWO_ID, actTwoEndingDue, convoySheet, wreckSheet } from './actTwoModel';
+import {
+  ENDING_ACT_TWO_ID,
+  actTwoEndingDue,
+  convoySheet,
+  endingWaitsOn,
+  resultSeenId,
+  wreckSheet,
+} from './actTwoModel';
 import type { ConvoyStep } from './actTwoModel';
 import type { HoldStep } from './storyModel';
 import {
@@ -57,6 +64,10 @@ export interface StoryHost {
   /** Any other sheet, list or mode is open: the chips would sit on top of it. */
   sheetOpen(): boolean;
   openEnding(): void;
+  /** The after-action sheet on screen: its mission, `''` for another sheet of that panel, null when closed. */
+  resultOpen(): string | null;
+  /** Open a resolved mission's after-action sheet. */
+  showResult(missionId: string): void;
   /** Act II's jumps (M4g): a hex's sheet, its mission briefing, the Research tab, the build menu, a room, the Map. */
   showHex(hex: string): void;
   openBrief(hex: string): void;
@@ -461,16 +472,7 @@ export class StoryUi {
       this.showCard(card);
       return;
     }
-    if (endingDue(s, (id) => this.memory.has(id))) {
-      this.memory.mark('ending');
-      this.host.openEnding();
-      return;
-    }
-    if (actTwoEndingDue(s, (id) => this.memory.has(id))) {
-      this.memory.mark(ENDING_ACT_TWO_ID);
-      this.host.openEnding();
-      return;
-    }
+    if (this.directEnding(s)) return;
     // the wreck's choice and the convoy's roads each open their sheet once, when nothing else is open
     if (!this.isOpen && !this.host.sheetOpen()) {
       if (wreckView(s)?.choiceOpen && !this.memory.has('act2:wreck_sheet')) {
@@ -499,6 +501,29 @@ export class StoryUi {
       this.memory.mark('hold');
       this.open({ kind: 'hold', step: { kind: 'menu' } });
     }
+  }
+
+  /**
+   * An act's ending, after the result that won it has been seen and closed. True when there is one to wait for or
+   * to show (nothing else opens then).
+   */
+  private directEnding(s: ColonyState): boolean {
+    const seen = (id: string): boolean => this.memory.has(id);
+    const one = endingDue(s, seen);
+    if (!one && !actTwoEndingDue(s, seen)) return false;
+    const open = this.host.resultOpen();
+    const waits = endingWaitsOn(s, seen);
+    if (waits) {
+      if (open === waits) this.memory.mark(resultSeenId(waits));
+      else if (open === null && !this.isOpen && !this.host.sheetOpen()) {
+        this.host.showResult(waits);
+      }
+      return true;
+    }
+    if (open !== null) return true;
+    this.memory.mark(one ? 'ending' : ENDING_ACT_TWO_ID);
+    this.host.openEnding();
+    return true;
   }
 
   // --- cards -------------------------------------------------------------------------------------------------

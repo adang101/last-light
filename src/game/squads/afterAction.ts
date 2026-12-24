@@ -4,7 +4,9 @@
  * before. The loot and XP are delivered, and ranks given, when the squad is home (the sheet says so).
  */
 import { t } from '../../i18n';
-import type { ColonyEvent, ColonyState } from '../../shared/colony';
+import { getSite } from '../../data/campaign/chapters';
+import type { ColonyEvent, ColonyState, Mission } from '../../shared/colony';
+import { isSuccess } from '../../shared/missions/autoresolve';
 import type { Row } from '../colony/colonyText';
 import type { PanelAction } from '../colony/interaction';
 import { resultRows } from './missionSheet';
@@ -30,6 +32,12 @@ export interface AfterAction {
 const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>
   dead > 0 || outcome === 'failure' ? 'bad' : outcome === 'partial' ? 'warn' : 'ok';
 
+/** What a story mission's win meant, told with the result. */
+function winRows(m: Mission): Row[] {
+  const key = m.story && m.result && isSuccess(m.result.outcome) ? getSite(m.story)?.winKey : null;
+  return key ? [{ kind: 'text', text: t(key) }] : [];
+}
+
 /**
  * The after-action of a resolution. `state` is the colony after it (the mission is still listed, heading home);
  * `before` the colony just before, where the fallen can still be named. Null when the mission is not in `state`.
@@ -37,7 +45,7 @@ const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>
 export function afterAction(
   state: ColonyState,
   before: ColonyState,
-  e: ResolvedEvent,
+  e: Pick<ResolvedEvent, 'missionId'>,
 ): AfterAction | null {
   const m = state.missions.find((x) => x.id === e.missionId);
   if (!m?.result) return null;
@@ -67,6 +75,7 @@ export function afterAction(
         ),
       },
       ...resultRows(m, names, state),
+      ...winRows(m),
     ],
   };
 }

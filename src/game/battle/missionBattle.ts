@@ -11,6 +11,8 @@
  *   Assault -> eliminate (clear the stronghold's pods), Scout and Gather -> eliminate (the closest type),
  *   Recovery -> kindling_recovery (the crash site: pull the black box, bring the survivors out).
  */
+import { getSite } from '../../data/campaign/chapters';
+import { isSuccess } from '../../shared/missions/autoresolve';
 import { MAPGEN_REGISTRY } from '../../data/mapgen';
 import { MISSIONS } from '../../data/mapgen/missions';
 import { POD_TEMPLATES } from '../../data/mapgen/podTemplates';
@@ -573,6 +575,8 @@ export interface Debrief {
   kindling?: { out: number; of: number; box: boolean; load: string | null };
   /** A held crew's pen: the captives brought out of those on the map (left behind, the site still holds the crew). */
   captives?: { out: number; of: number };
+  /** A story mission won: what that meant (the site's win line). */
+  winKey?: string;
 }
 
 /**
@@ -608,22 +612,26 @@ export function debriefOf(
     const r = result.soldiers.find((x) => x.id === s.id) as BattleSoldierResult;
     const rec: SoldierRecord | undefined = colony.colonists.find((c) => c.id === s.id)?.soldier;
     const xp = after.xp[s.id] ?? 0;
-    const rank = rec && !r.dead ? promotedRank(rec.rank, rec.xp + xp) : null;
+    // who the rules say died or was hurt: Sgt. Hale is spared what the battle did to her
+    const dead = after.dead.includes(s.id);
+    const rank = rec && !dead ? promotedRank(rec.rank, rec.xp + xp) : null;
     return {
       id: s.id,
       name: names[s.id] ?? s.id,
       classId: s.classId,
       hp: r.hp,
       maxHp: r.maxHp,
-      wounded: r.wounded,
-      dead: r.dead,
+      wounded: !dead && (r.wounded || after.injured.includes(s.id)),
+      dead,
       kills: after.kills[s.id] ?? 0,
       xp,
       promotedTo: rec && rank && rank !== rec.rank ? rank : null,
     };
   });
   const enemies = state.units.filter((u) => u.team === 'enemy');
+  const winKey = m.story && isSuccess(after.outcome) ? getSite(m.story)?.winKey : undefined;
   return {
+    ...(winKey ? { winKey } : {}),
     outcome: after.captives && after.outcome === 'partial' ? 'partial' : result.outcome,
     ...(after.captives ? { captives: { ...after.captives } } : {}),
     loot: after.loot,
@@ -687,8 +695,9 @@ function defenseDebriefOf(
       classId: s.classId,
       hp: r.hp,
       maxHp: r.maxHp,
-      wounded: r.wounded,
-      dead: r.dead,
+      // nobody dies on the convoy's road, and Sgt. Hale is spared: the report says what the rules did
+      wounded: !ended.dead.includes(s.id) && (r.wounded || ended.injured.includes(s.id)),
+      dead: ended.dead.includes(s.id),
       kills: r.kills,
       xp: before && after ? after.xp - before.xp : 0,
       promotedTo: before && after && after.rank !== before.rank ? after.rank : null,

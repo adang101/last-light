@@ -2557,6 +2557,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         };
         void scene.flush().finally(() => scene.scene.start('Ending', data));
       },
+      resultOpen: () => scene.missionUi.openResultFor,
+      showResult: (missionId) => {
+        const after = afterAction(scene.state, scene.state, { missionId });
+        if (after) scene.missionUi.openInfo(after);
+      },
       showHex: (hex) => scene.showHex(hex),
       openBrief: (hex) => scene.openAssault(hex),
       openResearch: () => scene.setTab('research'),

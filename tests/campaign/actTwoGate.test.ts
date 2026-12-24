@@ -16,6 +16,8 @@ import { at } from './actTwoStates';
  */
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1);
 const runs = new Map<number, ActTwoRun>();
+/** A summary run by itself plays every seed first: long enough for that, not only for one. */
+const ALL_SEEDS_MS = SEEDS.length * 20_000;
 const runOf = (seed: number): ActTwoRun => {
   let r = runs.get(seed);
   if (!r) runs.set(seed, (r = runActTwo(seed)));
@@ -44,60 +46,76 @@ describe('Act II gate: a player who finished Act I finishes Act II', () => {
     60_000,
   );
 
-  it('has a median of 21 to 26 sessions', () => {
-    const sorted = SEEDS.map((s) => runOf(s).finishedSession as number).sort((a, b) => a - b);
-    const median = sorted[Math.floor(sorted.length / 2)] as number;
-    console.info(
-      `Act II gate: finished in ${sorted[0]} to ${sorted.at(-1)} sessions (median ${median}) over ${sorted.length} seeds`,
-    );
-    const all = SEEDS.map(runOf);
-    console.info(
-      `Act II gate: longest Hungry spell ${Math.max(...all.map((r) => r.longestHungry))} min, Detection at most ${Math.max(...all.map((r) => r.maxDetection))}, modes a session at most ${Math.max(...all.flatMap((r) => r.sessions.map((x) => x.modes.length)))}, settlements at least ${Math.min(...all.map((r) => r.state.eden.settlements.length))}, Hale alive in ${all.filter((r) => r.state.colonists.some((c) => c.named === 'hale')).length} of ${all.length}; sessions ${sorted.join(' ')}`,
-    );
-    expect(median).toBeGreaterThanOrEqual(21);
-    expect(median).toBeLessThanOrEqual(26);
-  }, 60_000);
+  it(
+    'has a median of 21 to 26 sessions',
+    () => {
+      const sorted = SEEDS.map((s) => runOf(s).finishedSession as number).sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)] as number;
+      console.info(
+        `Act II gate: finished in ${sorted[0]} to ${sorted.at(-1)} sessions (median ${median}) over ${sorted.length} seeds`,
+      );
+      const all = SEEDS.map(runOf);
+      console.info(
+        `Act II gate: longest Hungry spell ${Math.max(...all.map((r) => r.longestHungry))} min, Detection at most ${Math.max(...all.map((r) => r.maxDetection))}, modes a session at most ${Math.max(...all.flatMap((r) => r.sessions.map((x) => x.modes.length)))}, settlements at least ${Math.min(...all.map((r) => r.state.eden.settlements.length))}, Hale alive in ${all.filter((r) => r.state.colonists.some((c) => c.named === 'hale')).length} of ${all.length}; sessions ${sorted.join(' ')}`,
+      );
+      expect(median).toBeGreaterThanOrEqual(21);
+      expect(median).toBeLessThanOrEqual(26);
+    },
+    ALL_SEEDS_MS,
+  );
 
-  it('opens most sessions with Detection below the cap', () => {
-    const all = SEEDS.map(runOf);
-    const share = all.map((r) =>
-      Math.round((100 * r.openedAt.filter((d) => d < 50).length) / r.openedAt.length),
-    );
-    const below = all.reduce((n, r) => n + r.openedAt.filter((d) => d < 50).length, 0);
-    const sessions = all.reduce((n, r) => n + r.openedAt.length, 0);
-    console.info(
-      `Act II gate: Detection below the cap as ${below} of ${sessions} sessions open; by seed (%): ${share.sort((a, b) => a - b).join(' ')}`,
-    );
-    expect(below / sessions).toBeGreaterThan(0.55);
-  }, 60_000);
+  it(
+    'opens most sessions with Detection below the cap',
+    () => {
+      const all = SEEDS.map(runOf);
+      const share = all.map((r) =>
+        Math.round((100 * r.openedAt.filter((d) => d < 50).length) / r.openedAt.length),
+      );
+      const below = all.reduce((n, r) => n + r.openedAt.filter((d) => d < 50).length, 0);
+      const sessions = all.reduce((n, r) => n + r.openedAt.length, 0);
+      console.info(
+        `Act II gate: Detection below the cap as ${below} of ${sessions} sessions open; by seed (%): ${share.sort((a, b) => a - b).join(' ')}`,
+      );
+      expect(below / sessions).toBeGreaterThan(0.55);
+    },
+    ALL_SEEDS_MS,
+  );
 
-  it('fights the Plough for real', () => {
-    const fights = SEEDS.flatMap((s) => runOf(s).fights);
-    const won = fights.filter((f) => f.won).length;
-    console.info(
-      `Act II gate: the Plough won in ${won} of ${fights.length} battles, ${fights.reduce((n, f) => n + f.dead, 0)} soldiers lost`,
-    );
-    for (const s of SEEDS) expect(runOf(s).fights.at(-1)?.won, `seed ${s}`).toBe(true);
-  }, 60_000);
+  it(
+    'fights the Plough for real',
+    () => {
+      const fights = SEEDS.flatMap((s) => runOf(s).fights);
+      const won = fights.filter((f) => f.won).length;
+      console.info(
+        `Act II gate: the Plough won in ${won} of ${fights.length} battles, ${fights.reduce((n, f) => n + f.dead, 0)} soldiers lost`,
+      );
+      for (const s of SEEDS) expect(runOf(s).fights.at(-1)?.won, `seed ${s}`).toBe(true);
+    },
+    ALL_SEEDS_MS,
+  );
 
-  it('opens the chapters in order, then the convoy and the Plough', () => {
-    for (const seed of SEEDS) {
-      const at = runOf(seed).chapterAt;
-      const order = [5, 6, 7, 8].map((n) => at[n]!);
-      expect(
-        order.every((n) => n !== undefined),
-        `seed ${seed}`,
-      ).toBe(true);
-      expect(
-        [...order].sort((a, b) => a - b),
-        `seed ${seed}`,
-      ).toEqual(order);
-      // the finale: the column or the Plough is seen after the fourth chapter (one visit can hold both)
-      const finale = Math.min(at[9] ?? Infinity, at[10] ?? Infinity);
-      expect(finale, `seed ${seed}`).toBeGreaterThanOrEqual(order[3]!);
-      expect(finale, `seed ${seed}`).toBeLessThan(Infinity);
-    }
-  }, 60_000);
+  it(
+    'opens the chapters in order, then the convoy and the Plough',
+    () => {
+      for (const seed of SEEDS) {
+        const at = runOf(seed).chapterAt;
+        const order = [5, 6, 7, 8].map((n) => at[n]!);
+        expect(
+          order.every((n) => n !== undefined),
+          `seed ${seed}`,
+        ).toBe(true);
+        expect(
+          [...order].sort((a, b) => a - b),
+          `seed ${seed}`,
+        ).toEqual(order);
+        // the finale: the column or the Plough is seen after the fourth chapter (one visit can hold both)
+        const finale = Math.min(at[9] ?? Infinity, at[10] ?? Infinity);
+        expect(finale, `seed ${seed}`).toBeGreaterThanOrEqual(order[3]!);
+        expect(finale, `seed ${seed}`).toBeLessThan(Infinity);
+      }
+    },
+    ALL_SEEDS_MS,
+  );
 });
 
 /** The colony just after the whole squad was lost to the Plough, hand-fought, gear and all. */

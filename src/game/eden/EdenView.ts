@@ -89,8 +89,7 @@ import type { MapView, Rect } from './mapView';
 import { buildOptions, hexOfKey, hexSheetModel, missionKindsFor } from './hexSheet';
 import {
   briefingModel,
-  defaultDraft,
-  dropDraft,
+  openingDraft,
   nextDoctrine,
   switchMode,
   squadCandidates,
@@ -1002,9 +1001,7 @@ export class EdenView {
       kind: 'briefing',
       hex,
       missionKind: kind,
-      draft: drop
-        ? dropDraft(this.host.state, minute)
-        : defaultDraft(this.host.state, kind, minute),
+      draft: openingDraft(this.host.state, kind, hex, minute, drop),
     };
     this.selected = hex;
     this.afterModeChange();
@@ -1079,7 +1076,7 @@ export class EdenView {
       screenH: f.h,
       top: f.top,
       bottom: TAB_H,
-      sheetFrac: SHEET_FRAC,
+      sheetFrac: model.sheetFrac ?? SHEET_FRAC,
       actionsFirst: true,
     });
     this.layout();
@@ -1093,6 +1090,7 @@ export class EdenView {
       enabled: a.enabled,
       reasonKey: a.reasonKey,
       reasonVars: a.reasonVars,
+      noteKey: a.noteKey,
       primary: a.primary,
       danger: a.danger,
       onClick: () => this.run(a),

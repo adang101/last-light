@@ -16,6 +16,7 @@ import {
   MIN_SQUAD,
   MISSION_MINUTES,
   MISSION_XP,
+  STORY_BOSS_CHANCE_MAX,
 } from '../../data/missions/balance';
 import { MISSION_SPIKE, OVERWHELMING_FACTOR } from '../../data/signal/balance';
 import { t } from '../../i18n';
@@ -159,6 +160,9 @@ const holdUp = (state: ColonyState, id: string, minute: number) => {
   return r ? notReady(r, minute) : null;
 };
 
+/** A boss briefing's share of a phone's screen. */
+const BOSS_SHEET_FRAC = 0.8;
+
 /** The candidates who can be sent now. */
 const sendable = (state: ColonyState, list: SquadCandidate[], minute: number): SquadCandidate[] =>
   list.filter((c) => holdUp(state, c.id, minute) === null);
@@ -203,6 +207,27 @@ export function dropDraft(state: ColonyState, minute: number): Draft {
     mode: 'auto',
     drop: true,
   };
+}
+
+/** A boss is waiting on this hex and this mission is the one against it. */
+const bossSite = (state: ColonyState, kind: MissionKind, hex: string): boolean => {
+  const site = openSiteAt(state, hex);
+  return site?.boss === true && site.kind === kind;
+};
+
+/**
+ * The draft a briefing opens with. Against a boss it is fought by hand unless the player says otherwise: Auto is
+ * capped there, and should be a choice.
+ */
+export function openingDraft(
+  state: ColonyState,
+  kind: MissionKind,
+  hex: string,
+  minute: number,
+  drop = false,
+): Draft {
+  const draft = drop ? dropDraft(state, minute) : defaultDraft(state, kind, minute);
+  return bossSite(state, kind, hex) ? { ...draft, mode: 'manual' } : draft;
 }
 
 /**
@@ -465,15 +490,27 @@ function supportToggles(c: SupportChoices): SheetAction[] {
   });
 }
 
-/** A story mission's own words: the site's name and what the crew is told about it (Wren's brief). */
+/**
+ * A story mission's own words: the site's name and what the crew is told about it (Wren's brief). What the win means
+ * is told after it, not here. A boss's brief, Auto's cap and its counters stand above the buttons.
+ */
 export function storyBriefRows(state: ColonyState, hex: string): Row[] {
   const site = openSiteAt(state, hex);
   if (!site) return [];
+  const top = site.boss ? { top: true } : {};
   return [
-    { kind: 'head', text: t(site.nameKey) },
-    { kind: 'text', text: t(site.briefKey) },
-    ...site.counterKeys.map((key): Row => ({ kind: 'text', text: t(key) })),
-    { kind: 'dim', text: t(site.winKey) },
+    { kind: 'head', text: t(site.nameKey), ...top },
+    { kind: 'text', text: t(site.briefKey), ...top },
+    ...(site.boss
+      ? [
+          {
+            kind: 'warn' as const,
+            text: t('ui.squads.brief.boss_cap', { max: STORY_BOSS_CHANCE_MAX }),
+            top: true,
+          },
+        ]
+      : []),
+    ...site.counterKeys.map((key): Row => ({ kind: 'text', text: t(key), ...top })),
   ];
 }
 
@@ -722,6 +759,8 @@ export function briefingModel(
     kind: 'dim',
     text: t(`ui.squads.mode.${draft.mode}.effect`, { wait: spanText(MANUAL_WAIT_MINUTES) }),
   });
+  const boss = bossSite(state, kind, hex);
+  if (boss) rows.push({ kind: 'warn', text: t('ui.squads.brief.lost_for_good') });
   rows.push(...spikeRows(state, kind, draft, minute, factors.stealth));
   rows.push({ kind: 'kv', text: t('ui.squads.brief.out'), value: spanText(outMinutes) });
   rows.push({
@@ -774,6 +813,7 @@ export function briefingModel(
       id: 'mode',
       labelKey: `ui.squads.action.mode_${draft.mode}`,
       enabled: true,
+      ...(boss ? { noteKey: 'ui.squads.brief.lost_for_good' } : {}),
       command: { kind: 'ui', id: 'brief_mode' },
     }),
     ...(draft.drop
@@ -809,7 +849,8 @@ export function briefingModel(
     }),
   ];
   return {
-    sheet: { rows, actions },
+    // a boss's brief, cap and counters are read before anything is pressed: the sheet takes more of the screen
+    sheet: { rows, actions, ...(boss ? { sheetFrac: BOSS_SHEET_FRAC } : {}) },
     odds,
     intel,
     ifLeftAlone: !auto,

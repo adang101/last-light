@@ -76,6 +76,8 @@ export interface Row {
   /** A `bar`'s colour band: good (green), mid (amber, the default) or bad (red). */
   tone?: 'good' | 'mid' | 'bad';
   art?: RowArt;
+  /** Read before anything is pressed: it stands with the title, above buttons laid out first. */
+  top?: boolean;
 }
 
 export const fullName = (c: Colonist): string => colonistName(c, t);

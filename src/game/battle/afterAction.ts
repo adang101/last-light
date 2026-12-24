@@ -48,6 +48,7 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
   const xpTotal = d.soldiers.reduce((n, s) => n + (s.dead ? 0 : s.xp), 0);
   const fallen = d.soldiers.filter((s) => s.dead).length;
   const summary = [
+    ...(d.winKey ? [t(d.winKey)] : []),
     t('battle.after.enemies', { down: d.enemiesDown, total: d.enemies, turns: d.turns }),
     ...(d.defense
       ? [t(d.defense.held ? 'battle.after.defense_held' : 'battle.after.defense_lost')]

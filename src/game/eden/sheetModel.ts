@@ -37,6 +37,8 @@ export interface SheetAction {
   reasonKey?: ColonyErrorKey | string;
   /** Variables of the reason line (a shortfall that names the amount). */
   reasonVars?: MessageVars;
+  /** A warning under the button while it can be pressed. */
+  noteKey?: string;
   primary?: boolean;
   danger?: boolean;
   command: SheetCommand;
@@ -45,6 +47,8 @@ export interface SheetAction {
 export interface SheetModel {
   rows: Row[];
   actions: SheetAction[];
+  /** How much of a phone's screen the sheet may take, when it needs more than usual. */
+  sheetFrac?: number;
 }
 
 /** Whether the shared rules would accept an action now, and why not. */

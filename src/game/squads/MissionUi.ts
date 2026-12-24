@@ -328,6 +328,12 @@ export class MissionUi {
     return this.panel.visible && this.after?.opens === 'signal';
   }
 
+  /** The sheet on screen: its mission's id, `''` for any other sheet of this panel, null when closed. */
+  get openResultFor(): string | null {
+    if (!this.panel.visible) return null;
+    return this.after && this.after.opens === undefined ? this.after.missionId : '';
+  }
+
   /** Screen centre of the open sheet's action button `i` (dev hook and tests). */
   actionPoint(i: number): { x: number; y: number } | null {
     return this.panel.actionPoint(i);

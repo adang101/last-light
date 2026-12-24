@@ -27,6 +27,8 @@ export interface PanelAction {
   reasonKey?: string;
   /** Variables of the reason line (a shortfall that names the amount: "Need 300 Alloys; you have 120"). */
   reasonVars?: MessageVars;
+  /** A warning under an enabled button: what pressing it risks. */
+  noteKey?: string;
   primary?: boolean;
   danger?: boolean;
   onClick: () => void;

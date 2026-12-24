@@ -775,8 +775,10 @@ export interface ActTwoOptions {
 }
 
 export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
-  builderRules.strict = true;
   const start = opts.from ?? actOneEnd(seed);
+  // Set after the start state is built (building it runs Act I, which sets and clears this itself), so a seed plays
+  // the same whether or not Act I was already built for it. The gate has always measured Act II on the older rule.
+  builderRules.strict = false;
   const p = new Player(start, seed);
   const sessions: SessionRecord[] = [];
   const chapterAt: Record<number, number> = {};

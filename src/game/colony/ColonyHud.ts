@@ -686,7 +686,7 @@ export class DetailPanel {
     const sig = actions
       .map(
         (a) =>
-          `${a.id}|${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.enabled}|${a.reasonKey ?? ''}|${JSON.stringify(a.reasonVars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}`,
+          `${a.id}|${a.labelKey}|${JSON.stringify(a.vars ?? {})}|${a.enabled}|${a.reasonKey ?? ''}|${JSON.stringify(a.reasonVars ?? {})}|${a.primary ?? ''}|${a.danger ?? ''}|${a.noteKey ?? ''}`,
       )
       .join('\n');
     const changed = sig !== this.actionSig;
@@ -817,8 +817,13 @@ export class DetailPanel {
           let reason: Phaser.GameObjects.Text | undefined;
           if (!a.enabled && a.reasonKey && !shared.includes(a.reasonKey)) {
             usedReasons.add(i + c);
-            reason = this.reasonAt(i + c);
+            reason = this.reasonAt(i + c).setColor(COLORS.textDim);
             reason.setWordWrapWidth(bw - 4).setText(t(a.reasonKey, a.reasonVars));
+          } else if (a.enabled && a.noteKey) {
+            // what pressing it risks, under the button that chooses it
+            usedReasons.add(i + c);
+            reason = this.reasonAt(i + c).setColor(COLORS.amberCss);
+            reason.setWordWrapWidth(bw - 4).setText(t(a.noteKey));
           }
           group.push({ btn: entry.btn, reason, col: c });
           rowH = Math.max(rowH, entry.btn.height + (reason ? reason.height + 2 : 0));
@@ -843,7 +848,7 @@ export class DetailPanel {
       shared.forEach((key, k) => {
         const idx = acts.length + k;
         usedReasons.add(idx);
-        const r = this.reasonAt(idx);
+        const r = this.reasonAt(idx).setColor(COLORS.textDim);
         r.setWordWrapWidth(inner - 4).setText(t(key));
         placed.push({ t: 'reason', text: r, x: PANEL_PAD + 2, y, h: r.height });
         y += r.height + 6;
@@ -853,7 +858,10 @@ export class DetailPanel {
     let artUsed = 0;
     let actionsDone = false;
     let headerRows = 0;
-    while (headerRows < this.rows.length && ['title', 'sub'].includes(this.rows[headerRows]!.kind))
+    while (
+      headerRows < this.rows.length &&
+      (['title', 'sub'].includes(this.rows[headerRows]!.kind) || this.rows[headerRows]!.top)
+    )
       headerRows++;
     for (const [rowIndex, row] of this.rows.entries()) {
       if (place.actionsFirst && !actionsDone && rowIndex === headerRows) {

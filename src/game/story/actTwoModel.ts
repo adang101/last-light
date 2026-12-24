@@ -3,6 +3,8 @@
  * and why something is waiting), the probe wreck's choice and the Long Convoy's sheet and strip. Everything is read
  * from the state; nothing here changes it.
  */
+import { getSite } from '../../data/campaign/chapters';
+import { isSuccess } from '../../shared/missions/autoresolve';
 import { CONVOY_ROUTES, CONVOY_SETTLERS } from '../../data/campaign/actTwo';
 import type { EventEffect } from '../../data/campaign/events';
 import { getEvent } from '../../data/campaign/events';
@@ -45,6 +47,24 @@ export const ENDING_ACT_TWO_ID = 'act2:ending';
 /** Act II is over and its ending has not been seen. */
 export const actTwoEndingDue = (state: ColonyState, seen: (id: string) => boolean): boolean =>
   campaignView(state).actTwoComplete && !seen(ENDING_ACT_TWO_ID);
+
+/**
+ * The auto-resolved fight that ended an act, while its result has not been shown: the ending waits for it. (One fought
+ * by hand showed its result on the battle's own screen.) Null once seen, or once the squad is home.
+ */
+export function endingWaitsOn(state: ColonyState, seen: (id: string) => boolean): string | null {
+  const m = state.missions.find(
+    (x) =>
+      x.story !== undefined &&
+      getSite(x.story)?.boss === true &&
+      x.result?.auto === true &&
+      isSuccess(x.result.outcome) &&
+      !seen(resultSeenId(x.id)),
+  );
+  return m?.id ?? null;
+}
+
+export const resultSeenId = (missionId: string): string => `result:${missionId}`;
 
 function card(
   id: string,
