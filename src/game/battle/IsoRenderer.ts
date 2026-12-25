@@ -18,7 +18,7 @@ import {
 } from '../../shared/battle';
 import { knownLandmarks } from '../../shared/battle/plough';
 import { arcPoint } from './landmark';
-import { STRIP_HIDE_SHARE, clearShift, coveredShare, type Box } from './stripCover';
+import { STRIP_HIDE_SHARE, clearShift, coveredShare, pickPlace, type Box } from './stripCover';
 import { isConcealed } from '../../shared/battle/visibility';
 import { drawFogRange, renderSkyVignette } from '../art/envArt';
 import { chunkCentre, type GroundChunkSet } from '../art/chunks';
@@ -134,6 +134,8 @@ export type ZoomLevel = 1 | 2 | 3;
 // Zoom is integer only: pixel art is shown at 1x, 2x or 3x its native size (canvas pixels per art pixel,
 // see zoomScale in iso.ts). On a DPR 2 phone that is a 32, 64 or 96 CSS px tile.
 
+/** How far a health strip may step sideways to keep off a face, in board px. */
+const STRIP_ASIDE = 12;
 const DEPTH_GROUND = -1000;
 const DEPTH_FOG = -900;
 const FOG_BLACK = 0x03050b;
@@ -791,10 +793,10 @@ export class IsoRenderer {
   }
 
   /**
-   * Keep the health strips readable when units are close. Emphasised units (selected, hovered, targeted)
-   * are placed first at full size with their class letter; every other unit, front-most first, tries the
-   * normal strip, then a shrunken one, then lifts a little, and never climbs into a tower. Overlays live
-   * inside their unit's container, so they share its depth and its visibility.
+   * Keep the health strips readable when units are close, and off their neighbours' faces. Emphasised units
+   * (selected, hovered, targeted) are placed first at full size with their class letter; every other unit, front-most
+   * first, tries the normal strip over its head, then a shrunken one, then a little higher, then under its feet
+   * (`pickPlace`). Overlays live inside their unit's container, so they share its depth and its visibility.
    */
   private declutter(): void {
     const live: UnitSprite[] = [];
@@ -807,25 +809,28 @@ export class IsoRenderer {
     );
     // Keep strips readable when zoomed out: grow them as the board shrinks on screen.
     const base = Math.min(1.7, Math.max(1, 1 / this.scale));
-    const placed: { l: number; r: number; t: number; b: number }[] = [];
-    const hit = (q: { l: number; r: number; t: number; b: number }) =>
-      placed.some((p) => q.l < p.r && q.r > p.l && q.t < p.b && q.b > p.t);
-    const tries = [
-      [1, 0],
-      [0.7, 0],
-      [0.7, 7],
-      [0.7, 14],
-    ] as const;
+    const placed: Box[] = [];
+    const faces = new Map<UnitSprite, Box>();
+    for (const s of live) {
+      const face = s.faceBox?.();
+      if (face) faces.set(s, face);
+    }
     for (const s of live) {
       const label = this.emphasis.has(s.unitId);
-      let choice: readonly [number, number] = label ? [1, 0] : [0.7, 14];
-      if (!label) {
-        const ok = tries.find(([f, dy]) => !hit(s.overlayRect(false, base * f, dy)));
-        if (ok) choice = ok;
-      }
-      const box = s.overlayRect(label, base * choice[0], choice[1]);
+      const under = s.underDy;
+      // [size, lift, step aside]
+      const tries: readonly (readonly [number, number, number])[] = [
+        ...(label ? [] : [[1, 0, 0] as const]),
+        ...[0, 7, 14].map((dy) => [label ? 1 : 0.7, dy, 0] as const),
+        ...[-STRIP_ASIDE, STRIP_ASIDE].map((dx) => [label ? 1 : 0.7, 0, dx] as const),
+        [label ? 1 : 0.7, under, 0],
+      ];
+      const others = [...faces].filter(([o]) => o !== s).map(([, face]) => face);
+      const boxes = tries.map(([f, dy, dx]) => s.overlayRect(label, base * f, dy, dx));
+      const choice = tries[pickPlace(boxes, placed, others)]!;
+      const box = s.overlayRect(label, base * choice[0], choice[1], choice[2]);
       placed.push(box);
-      s.setOverlayLayout(label, base * choice[0], choice[1]);
+      s.setOverlayLayout(label, base * choice[0], choice[1], choice[2]);
       const screen = this.toScreenBox(box);
       if (label) {
         const by = clearShift(screen, this.covered, this.area);

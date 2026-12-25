@@ -24,6 +24,35 @@ export function coveredShare(box: Box, rects: readonly Rect[]): number {
 /** Past this share of it covered, another unit's strip is put away; less than that and it shows what it can. */
 export const STRIP_HIDE_SHARE = 0.6;
 
+const overlapArea = (a: Box, b: Box): number =>
+  Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) *
+  Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+
+/**
+ * Which of a strip's places to take, in the order of preference: the first that is on no other strip and over no other
+ * unit's face; failing that, clear of the strips and over as little face as can be. Strips come first, since a strip
+ * under another cannot be read at all.
+ */
+export function pickPlace(
+  places: readonly Box[],
+  strips: readonly Box[],
+  faces: readonly Box[],
+): number {
+  let best = 0;
+  let bestScore = Infinity;
+  for (const [i, box] of places.entries()) {
+    const onStrip = strips.reduce((sum, s) => sum + overlapArea(box, s), 0);
+    const onFace = faces.reduce((sum, f) => sum + overlapArea(box, f), 0);
+    const score = onStrip * 1000 + onFace;
+    if (score < bestScore) {
+      best = i;
+      bestScore = score;
+    }
+    if (score === 0) break;
+  }
+  return best;
+}
+
 const GAP = 2;
 
 /**

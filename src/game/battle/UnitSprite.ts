@@ -53,6 +53,11 @@ const OVERLAY_DEPTH = 9500;
 const STRIP_H = 5;
 const CAP_W = 5;
 const STRIP_MAX_HP_W = 38;
+/** The face of a figure, which other units' strips keep off: half its width, and how far below the head top. */
+const FACE_HALF_W = 13;
+const FACE_H = 18;
+/** How far under the feet a strip sits when over the head it would cover a face. */
+const UNDER_Y = 10;
 /** More hit points than this are one bar of STRIP_BOSS_W px, not pips. */
 const STRIP_MAX_PIPS = 19;
 const STRIP_BOSS_W = 72;
@@ -134,6 +139,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   /** Overlay layout: class letter shown (selected / hovered), size factor and lift set by the declutter pass. */
   private labelled = false;
   private overlayDy = 0;
+  private overlayDx = 0;
   private overlayK = 1;
   bleedTurns: number | null;
   /** Shown as a shape only: known, not seen. */
@@ -477,7 +483,9 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const k = this.overlayK;
     const size = 18 * k;
     const step = 15 * k;
-    const y = -(this.headTopPx + 8) - this.overlayDy - 4 * k - size / 2;
+    const bar = -(this.headTopPx + 8) - this.overlayDy;
+    // over the strip; under it when the strip is under the feet
+    const y = bar > 0 ? bar + (STRIP_H + 3) * k + size / 2 : bar - 4 * k - size / 2;
     const x0 = (-(show.length - 1) * step) / 2;
     show.forEach((id, i) => {
       const key = fxKeys.status(id);
@@ -494,7 +502,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       img
         .setTexture(key)
         .setDisplaySize(size, size)
-        .setPosition(x0 + i * step, y)
+        .setPosition(this.overlayDx + x0 + i * step, y)
         .setVisible(true);
     });
     for (let i = show.length; i < this.statusImgs.length; i++)
@@ -520,6 +528,17 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.drawBars();
     this.glyph.setText(this.status === 'active' ? t(`battle.glyph.${this.defId}`) : '');
     this.bleedText.setText(downed && this.bleedTurns !== null ? String(this.bleedTurns) : '');
+  }
+
+  /** Where the face is, in the same coordinates as `overlayRect`. */
+  faceBox(): { l: number; r: number; t: number; b: number } {
+    const t = this.y - this.headTopPx;
+    return { l: this.x - FACE_HALF_W, r: this.x + FACE_HALF_W, t, b: t + FACE_H };
+  }
+
+  /** The `dy` that puts the strip under the feet. */
+  get underDy(): number {
+    return -(this.headTopPx + 8) - UNDER_Y;
   }
 
   /** Strip metrics in overlay units (before the size factor). */
@@ -548,12 +567,13 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     labelled: boolean,
     k: number,
     dy: number,
+    dx = 0,
   ): { l: number; r: number; t: number; b: number } {
     const m = this.stripMetrics();
     const y = -(this.headTopPx + 8) * 1 - dy + this.y;
     const half = (m.total * k) / 2;
-    const left = this.x - half - (labelled ? 9 * k : 0);
-    const right = this.x + half + this.statusIcons() * 9 * k;
+    const left = this.x + dx - half - (labelled ? 9 * k : 0);
+    const right = this.x + dx + half + this.statusIcons() * 9 * k;
     return { l: left - 1, r: right + 1, t: y - 3 * k, b: y + (STRIP_H + 2) * k };
   }
 
@@ -562,9 +582,16 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     this.overlay.setAlpha(covered ? 0 : this.alpha);
   }
 
-  /** Set the strip size factor, label visibility and lift (the declutter pass decides). */
-  setOverlayLayout(labelled: boolean, k: number, dy: number): void {
-    if (labelled === this.labelled && k === this.overlayK && dy === this.overlayDy) return;
+  /** Set the strip size factor, label visibility, lift and step aside (the declutter pass decides). */
+  setOverlayLayout(labelled: boolean, k: number, dy: number, dx = 0): void {
+    if (
+      labelled === this.labelled &&
+      k === this.overlayK &&
+      dy === this.overlayDy &&
+      dx === this.overlayDx
+    )
+      return;
+    this.overlayDx = dx;
     this.labelled = labelled;
     this.overlayK = k;
     this.overlayDy = dy;
@@ -594,7 +621,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const m = this.stripMetrics();
     const h = STRIP_H * k;
     const y = -(this.headTopPx + 8) - this.overlayDy;
-    const x0 = (-m.total * k) / 2;
+    const x0 = this.overlayDx + (-m.total * k) / 2;
     const side = this.team === 'player' ? UNIT_COLORS.stripSquad : UNIT_COLORS.stripVael;
     const lostCol = 0x1b2530;
     // Dark outline so the strip reads over bright ground.
