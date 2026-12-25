@@ -186,6 +186,8 @@ export interface Habits {
   fogCost?: number;
   /** How much the expected enemy fire at a tile weighs. */
   fireWeight?: number;
+  /** In a fight, a soldier with nothing to shoot from anywhere it can walk closes up (the price of each tile short). */
+  closeUp?: number;
 }
 
 export function nextTacticalAction(state: BattleState, habits: Habits = {}): Action | null {
@@ -274,6 +276,10 @@ export function nextTacticalAction(state: BattleState, habits: Habits = {}): Act
       return (cohesionField[p.y] as number[])[p.x] as number;
     };
 
+    const noShot =
+      !!habits.closeUp &&
+      engaged &&
+      !tiles.some((t) => enemies.some((e) => shotValue(state, s, e, t.pos) >= 0));
     for (const { pos, moved } of tiles) {
       const apAfter = s.ap - (moved ? 1 : 0);
       const ex = exposureAt(state, template, pos);
@@ -287,6 +293,7 @@ export function nextTacticalAction(state: BattleState, habits: Habits = {}): Act
         // Creep cover to cover, bounding forward one hop at a time.
         positional += EXPLORE_COVER * coverAt(pos);
       }
+      if (noShot) positional -= (habits.closeUp as number) * Math.max(0, nearestEnemy(pos) - 6);
       if (allies.length) positional -= COHESION_W * Math.max(0, cohesionDist(pos) - slack);
       if (habits.fogCost && moved && awake.length > 0)
         positional -= habits.fogCost * Math.max(0, fog(state, pos) - fog(state, s.pos));

@@ -21,7 +21,7 @@ import { withObjective } from './objectiveBot';
 import { fog, nextTacticalAction } from './tacticalBot';
 import type { Habits } from './tacticalBot';
 
-export const FAIR_HABITS: Habits = { noBlindDash: true };
+export const FAIR_HABITS: Habits = { noBlindDash: true, closeUp: 1 };
 
 /**
  * The abilities it uses: those that measured no worse than plain fire in the calls' fights. (The older ability habits,
