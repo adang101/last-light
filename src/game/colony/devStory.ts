@@ -25,6 +25,7 @@ export function stageBossBattle(
     m.story = 'plough';
     return next;
   }
+  m.kind = 'assault';
   c.phase = 'boss';
   c.chapter = 5;
   c.sites = { pod: '9,9', lander: '9,8', sentinel_line: '9,7', canyon_mouth: m.hex };
