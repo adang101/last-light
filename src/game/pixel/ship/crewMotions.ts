@@ -759,16 +759,19 @@ function shotOf(m: CrewMotion, f: number): Shot {
       };
     }
     case 'signal': {
-      // two lit wands, for somebody backing a boat into a cradle
-      const wide = f % 2 === 0;
-      const hr: V3 = wide ? [3, -13, 40] : [4, -7, 47];
-      const hl: V3 = wide ? [3, 13, 40] : [4, 7, 47];
+      // two lit wands, for somebody backing a boat into a cradle: out, up, crossed overhead, up
+      const y = [13, 10.4, 6.4, 9][f] as number;
+      const z = [40, 44.5, 47.5, 46][f] as number;
+      const out = [7, 3.6, -5, 0.6][f] as number;
+      const up = [3, 6.4, 6.4, 7.4][f] as number;
+      const hr: V3 = [3 + f * 0.3, -y, z];
+      const hl: V3 = [3 + f * 0.3, y, z];
       return {
         yaw: rotZ(deg(76)),
-        stance: { ...STAND, handR: hr, handL: hl, bob: wide ? 0.4 : 0 },
+        stance: { ...STAND, handR: hr, handL: hl, bob: [0.5, 0.2, 0, 0.2][f] as number },
         props: [
-          rod(hr, add(hr, wide ? [0.4, -7, 3] : [0, 3.6, 7]), 1.1, ORANGE, 'wandR', { glow: 4 }),
-          rod(hl, add(hl, wide ? [0.4, 7, 3] : [0, -3.6, 7]), 1.1, ORANGE, 'wandL', { glow: 4 }),
+          rod(hr, add(hr, [0.4, -out, up]), 1.1, ORANGE, 'wandR', { glow: 4 }),
+          rod(hl, add(hl, [0.4, out, up]), 1.1, ORANGE, 'wandL', { glow: 4 }),
         ],
       };
     }

@@ -4,11 +4,11 @@ import { defineMap } from './ascii';
 /**
  * The hangar deck (M4k part 3, docs/prologue-script.md step 4): the Ember's own hangar with a neat round hole cut in the
  * outer door, hand made on the Anvil range's pattern and size class (32 by 20). Three Marines start in the south-west corner
- * against Motes (`M`) and Pickets (`K`), and the deck teaches in the order the script does:
+ * against Motes (`M`) and Pickets (`K`, the rules' `skitter`), and the deck teaches in the order the script does:
  *
  *   move       ten open tiles between the start and the first crates, with nothing that can see them
  *   cover      low crates across the way, a tile or two short of where the first lone Mote can be seen
- *   flank      the loader and the crates by it cover the second pod from the west only: a lane runs round the south
+ *   flank      the loader and the crates by it hide the second pod from the west only: a lane runs round the south
  *   overwatch  the last pod comes in from the hole through the gap between K-01 and the crates
  *
  * The burnt K-01 and K-02, three tiles each, break the sight lines. Legend in src/data/maps/ascii.ts; what stands where is
@@ -22,12 +22,12 @@ export const HANGAR_DECK: MapDef = defineMap({
     'FFFFFFFFFFFFFFFFFFFFFFF...FFFFFF',
     'F......D........................',
     'F..........F................hh..',
-    'F....hh....F.........MM....h....',
-    'F.....................K......D..',
+    'F....hh....F...........MM..h....',
+    'F.......................K....D..',
     'F.............FFF...............',
     'F......D..h.....................',
     'F.........h.......h.hh......FF..',
-    'F...................hF....MK....',
+    'F...................hFMK........',
     'F..hhh..............hh..........',
     'F........F......................',
     'F........F......D......hhh......',
