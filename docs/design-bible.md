@@ -941,6 +941,7 @@ A Medic in the squad halves the death chance, and each armor mark lowers it by 1
 
 - **Proven** (the replay ends where the client says): the replay's result is used. A claim that differs is overruled.
 - **Not proven** (no log, too long, a battle opened before this, or a replay that disagrees): the result is taken as claimed and pays no Cryo-stock, and the reply and the server's log say why. An honest player keeps a won battle; a cheat gains nothing by breaking the log. A cheat can still claim a result without a log for everything but Cryo-stock, as before.
+- The client and the server must build the same map from the same seed, so map content is listed by name, never taken from a module's export order (tools order it differently). The test suite had been building other maps than the game did; it now builds the game's.
 - A log is proof that the battle could be played so, not that a person played it so: the engine is seeded, so a modified client could search for a winning line.
 - The prologue's live-fire range is not replayed: it pays nothing.
 - Set-piece and boss missions are manual by default. Story mode lets them auto-resolve at half rewards.

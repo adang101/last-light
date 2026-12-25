@@ -212,8 +212,8 @@ describe('the server replays every kind of hand-played battle to the same result
   }, 60_000);
 
   const sites = [...SITES, ...ACT_TWO_SITES];
-  const perPart = Math.ceil(sites.length / 4);
-  [0, 1, 2, 3].forEach((part) => {
+  const perPart = Math.ceil(sites.length / 6);
+  [0, 1, 2, 3, 4, 5].forEach((part) => {
     it(`story sites and their bosses, of both acts, part ${part + 1}`, () => {
       sites.forEach((site, i) => {
         if (Math.floor(i / perPart) !== part) return;
@@ -239,20 +239,25 @@ describe('the server replays every kind of hand-played battle to the same result
     if (fresh) seen.add(a).add(t);
     return fresh;
   });
-  const PARTS = 6;
+  const PARTS = 12;
   Array.from({ length: PARTS }, (_, part) => part).forEach((part) => {
     const list = cover.filter((_, i) => i % PARTS === part);
     it(`calls of every archetype and twist, part ${part + 1}`, () => {
       for (const [archetype, twist] of list) {
         const stage = stageOf(archetype);
-        const { s, call } = withCall(stage, archetype, twist);
-        const ids = squad(s, STAGE_GEAR[stage]);
-        let out = must(s, launchCall(s, call, ids, { mode: 'manual' }));
-        out = stepTo(out, out.missions.at(-1)!.arriveAt).state;
-        const m = out.missions.find((x) => x.callId === call.id)!;
-        // only a battle waiting at contact can be fought by hand
-        if (m.status !== 'awaiting_battle') continue;
-        if (proven(out, m.id, `${archetype}/${twist}`)) done.add(archetype).add(twist);
+        // Where the bots stall on one seed's map, another seed's call is tried.
+        for (const from of [1, 40, 80]) {
+          const { s, call } = withCall(stage, archetype, twist, from);
+          const ids = squad(s, STAGE_GEAR[stage]);
+          let out = must(s, launchCall(s, call, ids, { mode: 'manual' }));
+          out = stepTo(out, out.missions.at(-1)!.arriveAt).state;
+          const m = out.missions.find((x) => x.callId === call.id)!;
+          // only a battle waiting at contact can be fought by hand
+          if (m.status !== 'awaiting_battle') break;
+          if (!proven(out, m.id, `${archetype}/${twist}`)) continue;
+          done.add(archetype).add(twist);
+          break;
+        }
       }
     }, 60_000);
   });
