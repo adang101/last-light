@@ -2402,6 +2402,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.zoomBtn.setVisible(quiet);
     if (quiet) {
       this.zoomBtn.setPosition(x + bw - this.zoomBtn.width / 2, under + this.zoomBtn.height / 2);
+      // large text under a tall banner: no room above the action buttons, so it waits (pinch still zooms)
+      const c = this.cluster.rect;
+      if (textScale() > 1 && this.tab === 'colony' && c.h > 0 && under + this.zoomBtn.height > c.y)
+        this.zoomBtn.setVisible(false);
     }
     // M4k: the calls' chip, under the rest, a strike banner included: a call can run out during a warning.
     const strip = this.convoyStrip.rect.h;
@@ -2796,6 +2800,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         parts.push(`hex:${this.eden.selection}:${this.eden.sheetKind}`);
       if (this.eden.isPickerOpen) parts.push('edenpick');
       if (this.eden.sheetKind === 'bay') parts.push('bay');
+      // (the grown-board notice opens with no hex chosen: banners must still make room for it)
+      if (this.eden.sheetKind === 'grown') parts.push('grown');
     }
     if (this.tab === 'research' && this.research.isShown && this.research.selectedNode !== null) {
       parts.push(`node:${this.research.selectedNode}`);
