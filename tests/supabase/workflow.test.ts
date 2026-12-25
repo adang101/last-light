@@ -8,7 +8,9 @@ const yml = readFileSync('.github/workflows/supabase.yml', 'utf8');
 describe('the Supabase deploy', () => {
   it('refuses, first of all, any ref but main', () => {
     const steps = yml.slice(yml.indexOf('    steps:'));
-    const first = /^ {6}- name: Refuse any ref but main\n {8}run: \|\n((?: {10}.*\n)+)/m.exec(steps);
+    const first = /^ {6}- name: Refuse any ref but main\n {8}run: \|\n((?: {10}.*\n)+)/m.exec(
+      steps,
+    );
     expect(steps.indexOf('      - ')).toBe(first?.index);
     const run = (ref: string) =>
       spawnSync('bash', ['-e', '-c', first![1]!], {
