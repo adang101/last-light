@@ -124,7 +124,10 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
     if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
   }
   const plan = planShuttleRun(s);
-  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which);
+  // A repair a speed-up shortened keeps the dice of the minute the run was due (M4i): paying never rerolls.
+  const dice = hull.rollAt ?? now;
+  delete hull.rollAt;
+  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which, dice);
   // The order is paid at takeoff and applies to this run only (one flown offline was Standard and cost nothing).
   const order = roll.odds.order;
   s.resources.alloys -= RUN_ORDERS[order].cost;

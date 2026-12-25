@@ -1,4 +1,6 @@
 import type { ClassId, RankId } from '../types';
+import type { SpeedLedger, StoreState } from '../store/types';
+import type { StoreAction } from '../store/actions';
 import type { ArchetypeId, TwistId } from '../../data/calls';
 import type { SoldierPicks } from '../../data/abilities';
 import type { MidEventId } from '../../data/missions/events';
@@ -140,6 +142,8 @@ export interface Colonist {
   convoy?: true;
   /** A guest out on a call (M4k): away from the ship's work until the squad is home. */
   onCall?: true;
+  /** Speed-ups of the current injury or wound (M4i). */
+  healSped?: SpeedLedger;
 }
 
 /** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
@@ -184,6 +188,8 @@ export interface SoldierRecord {
   cinderUntil?: number;
   /** A Cinder coming home after a drop to defend a hex: the minute the shuttle brings them aboard. */
   homeAt?: number;
+  /** Speed-ups of a dropped Cinder team's way home (M4i). */
+  dropSped?: SpeedLedger;
 }
 
 /** `recovery` is the Kindling recovery (M4j, replacing Rescue on the board); `pickup` a pod pickup (M4j). */
@@ -285,6 +291,10 @@ export interface Mission {
   support?: SupportCalled;
   /** A Cinder drop (M4e): the Cinders went down in pods (15 minutes), land with +1 AP and come home by the next shuttle. */
   drop?: boolean;
+  /** A Cinder drop's whole way home in minutes (M4i): its walk and shuttle, fixed when it turned back. */
+  homeMinutes?: number;
+  /** Minutes speed-ups have removed from the way home (M4i). */
+  homeSped?: number;
 }
 
 /** A mid-mission event as the mission carries it (M4e). */
@@ -323,7 +333,7 @@ export interface GroundState {
   /** The minutes of the Cinder drops in the last day (oldest first). */
   drops: number[];
   /** Support units being repaired (a failed mission brings them back damaged): item key and the minute they are ready. */
-  repair: { item: string; readyAt: number }[];
+  repair: { item: string; readyAt: number; sped?: SpeedLedger }[];
   /**
    * Missions carried through since the ground war opened (never an extracted one), by `hex:kind`. With the hex and the kind it
    * seeds what a launch there rolls, so queuing, cancelling or extracting cannot reroll it. Absent: none yet.
@@ -360,6 +370,8 @@ export interface Construction {
   /** Whole minutes of work left at normal speed (a fast builder removes 1.5 per minute). */
   remaining: number;
   builderId: string;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 export interface Room {
@@ -390,6 +402,8 @@ export interface Room {
 export interface DigJob {
   layer: number;
   remaining: number;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 'ash' | 'coast';
@@ -499,6 +513,8 @@ export interface SettlementJob {
   improvement: ImprovementId;
   /** Whole minutes of work left at normal speed (fast builders remove 1.5 per minute). */
   remaining: number;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 export interface Settlement {
@@ -548,6 +564,11 @@ export interface ShuttleState {
    * the transport upgrades, and flies 90 minutes after the first. Present once the upgrade is bought.
    */
   second?: ShuttleHull;
+  /** Speed-ups of its rebuild and of a damaged run's repair (M4i). */
+  rebuildSped?: SpeedLedger;
+  repairSped?: SpeedLedger;
+  /** The minute a late run was due before a speed-up moved it (M4i): its dice stay that minute's. */
+  rollAt?: number;
 }
 
 /** What one shuttle has to itself. */
@@ -555,6 +576,11 @@ export interface ShuttleHull {
   flyAt: number | null;
   readyAt: number;
   destroyed: boolean;
+  /** Speed-ups of its rebuild and of a damaged run's repair (M4i). */
+  rebuildSped?: SpeedLedger;
+  repairSped?: SpeedLedger;
+  /** The minute a late run was due before a speed-up moved it (M4i): its dice stay that minute's. */
+  rollAt?: number;
 }
 
 export type RunOrder = 'standard' | 'burn' | 'chaff' | 'covering';
@@ -900,6 +926,8 @@ export interface ActiveResearch {
   remaining: number;
   /** The minutes it started with (low trust makes them longer). */
   total: number;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 /** A node waiting in the queue; `rec` marks one that its officer had recommended when it was queued. */
@@ -1056,14 +1084,16 @@ export interface CraftJob {
   total: number;
   /** What was paid when it was queued, refunded in full if cancelled (absent in older saves: today's price). */
   paid?: { alloys: number; salvage: number };
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 /** The Shuttle Bay and the Cryo Bay are fixed rooms off the grid: their tier, and an upgrade under way (M4b). */
 export interface HullRoom {
   tier: Tier;
-  upgrading?: { remaining: number };
+  upgrading?: { remaining: number; sped?: number };
   /** The Cryo Bay only (M4f): a standard wake under way, `count` colonists thawing. */
-  thawing?: { count: number; remaining: number; startedAt: number };
+  thawing?: { count: number; remaining: number; startedAt: number; sped?: number };
 }
 
 /** The shared armory, the crafting queues, squad presets and the fixed hull rooms' tiers (M4b, save v6). */
@@ -1120,6 +1150,8 @@ export interface ColonyState {
   ground: GroundState;
   /** Calls from Eden (M4k, save v13). */
   calls?: CallsState;
+  /** The store (M4i): the server's switch and wallet bookkeeping. Absent until the server first opens it. */
+  store?: StoreState;
 }
 
 /** What made a spike (the bible's table, M4d). */
@@ -1165,6 +1197,7 @@ export interface PowerStatus {
 }
 
 export type ColonyAction =
+  | StoreAction
   | {
       type: 'build';
       roomType: RoomTypeId;
@@ -1987,7 +2020,20 @@ export type ColonyErrorKey =
   | 'colony.error.cryo_busy'
   | 'colony.error.restore_locked'
   | 'colony.error.restore_not_ash'
-  | 'colony.error.restore_busy';
+  | 'colony.error.restore_busy'
+  // M4i: the store and rewarded ads.
+  | 'colony.error.store_off'
+  | 'colony.error.store_no_provider'
+  | 'colony.error.store_unverified'
+  | 'colony.error.store_unknown_pack'
+  | 'colony.error.speed_bad'
+  | 'colony.error.speed_no_timer'
+  | 'colony.error.speed_floor'
+  | 'colony.error.ad_cap'
+  | 'colony.error.ad_first_session'
+  | 'colony.error.ad_battle'
+  | 'colony.error.ad_incident'
+  | 'colony.error.ad_story';
 
 export interface ColonyResult {
   ok: boolean;

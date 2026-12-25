@@ -10,6 +10,10 @@ import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
 import { HULL_ROOMS, PRESET_SLOTS } from '../../data/soldiers/balance';
 import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../data/eden/shuttle';
+import { SPEED_MAX_CRYO } from '../../data/store';
+import { applyGrants } from '../store/grants';
+import { setStore } from '../store/server';
+import type { ServerStore } from '../store/server';
 import { MAX_PRIORITIES, PRIORITY_ROOMS } from '../../data/signal/priorities';
 import { MAX_RESPONDERS } from '../../data/vault/balance';
 import { markSeen } from '../aegis/online';
@@ -136,7 +140,11 @@ const ACTION_TYPES = new Set([
   'startConvoy',
   'abortConvoy',
   'letGoCall',
+  'speedUp',
 ]);
+
+/** Every action type a client may send. */
+export const SYNC_ACTION_TYPES: readonly string[] = [...ACTION_TYPES];
 
 const SLOT_NAMES: readonly string[] = ['weapon', 'armor', 'gadget', 'utility', 'attachment'];
 
@@ -199,6 +207,8 @@ function validEdenShape(a: Record<string, unknown>): boolean {
       );
     case 'letGoCall':
       return isString(a.callId);
+    case 'speedUp':
+      return isString(a.timer) && isInt(a.cryo, 1, SPEED_MAX_CRYO);
     case 'answerMissionEvent':
       return (
         isString(a.missionId) &&
@@ -443,11 +453,13 @@ export function processSync(
   request: SyncRequest,
   serverMs: number,
   seed: number,
+  store?: ServerStore,
 ): { row: ColonyRow; response: SyncResponse } {
   const serverMinute = minuteOf(serverMs);
   let state = row ? migrateColony(row.state) : createColony(seed, serverMinute);
   let seq = row?.seq ?? 0;
   const rejected: RejectedAction[] = [];
+  setStore(state, store, serverMinute); // the server's switch, before any action is judged
 
   if (request.op === 'actions') {
     for (const a of request.actions) {
@@ -472,6 +484,7 @@ export function processSync(
     }
   }
   state = markSeen(simulate(state, serverMinute).state, serverMinute); // a sync is the player being here
+  if (store?.grants) applyGrants(state, store.grants); // paid and watched rewards, once each
   const out: ColonyRow = {
     state: serializeColony(state),
     minute: state.minute,

@@ -205,6 +205,18 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.call_no_drop': true,
   'colony.error.call_no_squad': true,
   'colony.error.call_no_dropship': true,
+  'colony.error.store_off': true,
+  'colony.error.store_no_provider': true,
+  'colony.error.store_unverified': true,
+  'colony.error.store_unknown_pack': true,
+  'colony.error.speed_bad': true,
+  'colony.error.speed_no_timer': true,
+  'colony.error.speed_floor': true,
+  'colony.error.ad_cap': true,
+  'colony.error.ad_first_session': true,
+  'colony.error.ad_battle': true,
+  'colony.error.ad_incident': true,
+  'colony.error.ad_story': true,
 };
 const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   tray_full: true,

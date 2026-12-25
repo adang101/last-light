@@ -6604,9 +6604,9 @@ function defenceOf(state) {
   return { steps, armor: armor2, keepsCargo };
 }
 var runSeed = (seed, minute, which) => `${seed}:run:${minute}${which === 2 ? ":second" : ""}`;
-function rollRunDetail(state, minute, carries, which = 1) {
+function rollRunDetail(state, minute, carries, which = 1, diceMinute = minute) {
   const odds = interceptionOdds(state, minute, carries, effectiveOrder(state, minute), which);
-  const rng = new Rng(seedFromString(runSeed(state.seed, minute, which)));
+  const rng = new Rng(seedFromString(runSeed(state.seed, diceMinute, which)));
   const hit = rng.int(1, 100) <= odds.chance;
   const pick = rng.next();
   const lost = DAMAGE_CARGO_MIN + rng.next() * (DAMAGE_CARGO_MAX - DAMAGE_CARGO_MIN);
@@ -6767,7 +6767,9 @@ function flyShuttle(s, now, events, which) {
     if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
   }
   const plan = planShuttleRun(s);
-  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which);
+  const dice = hull.rollAt ?? now;
+  delete hull.rollAt;
+  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which, dice);
   const order = roll.odds.order;
   s.resources.alloys -= RUN_ORDERS[order].cost;
   if (order === "covering") {
@@ -9786,6 +9788,7 @@ function resolveMission(s, m, r, now, events) {
   }
   m.status = "returning";
   m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
+  if (m.drop === true) m.homeMinutes = m.returnAt - now;
   events.push({
     type: "mission_resolved",
     minute: now,
@@ -13187,6 +13190,290 @@ function performKindling(s, a2, now) {
   }
 }
 
+// src/data/store/index.ts
+var SPEED_MINUTES_PER_CRYO = 15;
+var SPEED_FLOOR_DIVISOR = 4;
+var SPEED_MAX_CRYO = 1e5;
+var AD_CRYO = 5;
+var AD_SPEED_MINUTES = 30;
+var AD_SPEED_DIVISOR = 2;
+var AD_DAILY_CAP = 5;
+var CRYO_PACKS = [];
+
+// src/shared/store/timers.ts
+function allowance(full, sped, left) {
+  const floor = Math.floor(full * (SPEED_FLOOR_DIVISOR - 1) / SPEED_FLOOR_DIVISOR);
+  return Math.max(0, Math.min(floor - sped, left - 1));
+}
+function countdown(key, kind, work, full, sped, pace, write) {
+  return {
+    key,
+    kind,
+    left: Math.ceil(work / pace),
+    removable: Math.floor(allowance(full, sped, work) / pace),
+    remove: (minutes) => {
+      const off = Math.floor(minutes * pace);
+      write(work - off, sped + off);
+    }
+  };
+}
+function deadline(key, kind, now, until, full, ledger, write) {
+  const left = until - now;
+  const same = ledger !== void 0 && until <= ledger.until;
+  const length = same ? ledger.full : full ?? left;
+  const removed = same ? ledger.removed : 0;
+  return {
+    key,
+    kind,
+    left,
+    removable: allowance(length, removed, left),
+    remove: (minutes) => write(until - minutes, { full: length, removed: removed + minutes, until: until - minutes })
+  };
+}
+function roomWork(s, room2) {
+  const kind = room2.construction.kind;
+  if (kind === "build") return BUILD_MINUTES_BY_CELLS[room2.cells - 1];
+  if (kind === "repair") return repairMinutes(s);
+  if (getRoomDef(room2.type).fixed) return fixedUpgrade(room2.tier)?.minutes ?? UPGRADE_MINUTES;
+  return room2.tier === 2 ? TIER3_MINUTES : UPGRADE_MINUTES;
+}
+function speedTimers(s) {
+  const out = [];
+  const now = s.minute;
+  for (const room2 of s.rooms) {
+    const con = room2.construction;
+    if (!con) continue;
+    const builder = s.colonists.find((c2) => c2.id === con.builderId);
+    const fast = builder !== void 0 && builder.skills.engineering >= FAST_BUILDER_SKILL;
+    out.push(
+      countdown(
+        `room:${room2.id}`,
+        con.kind,
+        con.remaining,
+        roomWork(s, room2),
+        con.sped ?? 0,
+        fast ? FAST_BUILDER_SPEED : 1,
+        (work, sped) => {
+          con.remaining = work;
+          con.sped = sped;
+        }
+      )
+    );
+  }
+  const dig2 = s.dig;
+  if (dig2) {
+    const full = DIG_MINUTES_PER_LAYER * dig2.layer;
+    out.push(
+      countdown("dig", "dig", dig2.remaining, full, dig2.sped ?? 0, 1, (work, sped) => {
+        dig2.remaining = work;
+        dig2.sped = sped;
+      })
+    );
+  }
+  for (const st of s.eden.settlements) {
+    const job = st.job;
+    if (!job) continue;
+    const fast = s.colonists.some(
+      (c2) => c2.settlementId === st.id && c2.skills.engineering >= IMPROVE_FAST_SKILL
+    );
+    out.push(
+      countdown(
+        `eden:${st.id}`,
+        "eden_build",
+        job.remaining,
+        getImprovementDef(job.improvement).minutes,
+        job.sped ?? 0,
+        fast ? IMPROVE_FAST_SPEED : 1,
+        (work, sped) => {
+          job.remaining = work;
+          job.sped = sped;
+        }
+      )
+    );
+  }
+  for (const a2 of s.research.active) {
+    out.push(
+      countdown(
+        `research:${a2.id}`,
+        "research",
+        a2.remaining,
+        a2.total,
+        a2.sped ?? 0,
+        1,
+        (work, sped) => {
+          a2.remaining = work;
+          a2.sped = sped;
+        }
+      )
+    );
+  }
+  for (const job of s.military.queue) {
+    if (!isRunning(s, job)) continue;
+    out.push(
+      countdown(
+        `craft:${job.id}`,
+        "craft",
+        job.remaining,
+        job.total,
+        job.sped ?? 0,
+        1,
+        (work, sped) => {
+          job.remaining = work;
+          job.sped = sped;
+        }
+      )
+    );
+  }
+  for (const id of ["shuttle_bay", "cryo_bay"]) {
+    const up = s.military.hull[id].upgrading;
+    if (!up) continue;
+    const full = fixedUpgrade(s.military.hull[id].tier)?.minutes ?? up.remaining;
+    out.push(
+      countdown(`hull:${id}`, "hull_upgrade", up.remaining, full, up.sped ?? 0, 1, (work, sped) => {
+        up.remaining = work;
+        up.sped = sped;
+      })
+    );
+  }
+  const thaw = s.military.hull.cryo_bay.thawing;
+  if (thaw) {
+    out.push(
+      countdown("thaw", "thaw", thaw.remaining, THAW_MINUTES, thaw.sped ?? 0, 1, (work, sped) => {
+        thaw.remaining = work;
+        thaw.sped = sped;
+      })
+    );
+  }
+  for (const c2 of s.colonists) {
+    const injured = c2.injuredUntil ?? 0;
+    const wounded = c2.soldier?.woundedUntil ?? 0;
+    const until = Math.max(injured, wounded);
+    if (until <= now) continue;
+    out.push(
+      deadline(`heal:${c2.id}`, "healing", now, until, null, c2.healSped, (to, ledger) => {
+        if (injured > now) c2.injuredUntil = Math.min(injured, to);
+        if (c2.soldier && wounded > now) c2.soldier.woundedUntil = Math.min(wounded, to);
+        c2.healSped = ledger;
+      })
+    );
+  }
+  s.ground.repair.forEach((r) => {
+    if (r.readyAt <= now) return;
+    out.push(
+      deadline(
+        `hangar:${r.item}:${r.readyAt}`,
+        "hangar_repair",
+        now,
+        r.readyAt,
+        SUPPORT_REPAIR_MINUTES,
+        r.sped,
+        (to, ledger) => {
+          s.ground.repair = s.ground.repair.map(
+            (x) => x === r ? { ...x, readyAt: to, sped: ledger } : x
+          );
+        }
+      )
+    );
+  });
+  const hulls = [s.eden.shuttle, s.eden.shuttle.second];
+  hulls.forEach((hull, i) => {
+    if (!hull || hull.destroyed) return;
+    if (hull.readyAt > now) {
+      out.push(
+        deadline(
+          `shuttle:${i + 1}`,
+          "shuttle_rebuild",
+          now,
+          hull.readyAt,
+          REBUILD_MINUTES,
+          hull.rebuildSped,
+          (to, ledger) => {
+            hull.readyAt = to;
+            hull.rebuildSped = ledger;
+          }
+        )
+      );
+    } else if (hull.flyAt !== null && hull.flyAt > now) {
+      const flyAt = hull.flyAt;
+      out.push(
+        deadline(
+          `shuttle:${i + 1}`,
+          "shuttle_repair",
+          now,
+          flyAt,
+          REPAIR_MINUTES2,
+          hull.repairSped,
+          (to, ledger) => {
+            hull.rollAt ??= flyAt;
+            hull.flyAt = to;
+            hull.repairSped = ledger;
+          }
+        )
+      );
+    }
+  });
+  for (const m of s.missions) {
+    const returnAt = m.returnAt;
+    if (m.status !== "returning" || returnAt === null || returnAt <= now) continue;
+    const left = returnAt - now;
+    const full = Math.max(m.homeMinutes ?? m.travelBack, left);
+    out.push(
+      countdown(`squad:${m.id}`, "squad_home", left, full, m.homeSped ?? 0, 1, (work, sped) => {
+        m.returnAt = now + work;
+        m.homeSped = sped;
+      })
+    );
+  }
+  const teams = /* @__PURE__ */ new Set();
+  for (const c2 of s.colonists) {
+    const homeAt = c2.soldier?.homeAt;
+    if (homeAt === void 0 || homeAt <= now || teams.has(homeAt)) continue;
+    teams.add(homeAt);
+    out.push(
+      deadline(
+        `drop:${c2.id}`,
+        "squad_home",
+        now,
+        homeAt,
+        null,
+        c2.soldier.dropSped,
+        (to, ledger) => {
+          for (const x of s.colonists) {
+            if (x.soldier?.homeAt !== homeAt) continue;
+            x.soldier.homeAt = to;
+            x.soldier.dropSped = ledger;
+          }
+        }
+      )
+    );
+  }
+  return out;
+}
+var speedTimer = (s, key) => speedTimers(s).find((t) => t.key === key);
+
+// src/shared/store/actions.ts
+var STORE_ACTION_TYPES = ["speedUp"];
+var isStoreAction = (a2) => STORE_ACTION_TYPES.includes(a2.type);
+function speedQuote(removable, cryo) {
+  const minutes = Math.min(removable, cryo * SPEED_MINUTES_PER_CRYO);
+  return { minutes, cost: Math.ceil(minutes / SPEED_MINUTES_PER_CRYO) };
+}
+function performStore(s, a2) {
+  const fail15 = (error) => ({ ok: false, error });
+  if (!s.store?.on) return fail15("colony.error.store_off");
+  if (!Number.isInteger(a2.cryo) || a2.cryo < 1 || a2.cryo > SPEED_MAX_CRYO) {
+    return fail15("colony.error.speed_bad");
+  }
+  const timer = speedTimer(s, a2.timer);
+  if (!timer) return fail15("colony.error.speed_no_timer");
+  const { minutes, cost } = speedQuote(timer.removable, a2.cryo);
+  if (minutes < 1) return fail15("colony.error.speed_floor");
+  if (s.resources.cryo < cost) return fail15("colony.error.cannot_afford");
+  s.resources.cryo -= cost;
+  timer.remove(minutes);
+  return { ok: true, events: [] };
+}
+
 // src/shared/signal/actions.ts
 var SIGNAL_ACTION_TYPES = [
   "tightBeam",
@@ -13685,6 +13972,10 @@ function performAny(s, action, minute) {
     const r = performEden(s, action);
     return "error" in r ? fail14(r.error) : done(r.events);
   }
+  if (isStoreAction(action)) {
+    const r = performStore(s, action);
+    return r.ok ? done(r.events) : fail14(r.error);
+  }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);
     return "error" in r ? fail14(r.error) : done(r.events);
@@ -13857,6 +14148,106 @@ function restoreView(s, key) {
   };
 }
 
+// src/shared/store/grants.ts
+function adSpeedMinutes(timer) {
+  return Math.max(
+    0,
+    Math.min(AD_SPEED_MINUTES, Math.floor(timer.left / AD_SPEED_DIVISOR), timer.removable)
+  );
+}
+function applyGrant(s, g) {
+  if (g.kind === "ad_speed") {
+    const timer = g.timer === void 0 ? void 0 : speedTimer(s, g.timer);
+    const minutes = timer ? adSpeedMinutes(timer) : 0;
+    if (timer && minutes > 0) timer.remove(minutes);
+    else s.resources.cryo += AD_CRYO;
+    return;
+  }
+  if (Number.isInteger(g.cryo) && g.cryo > 0) s.resources.cryo += g.cryo;
+}
+function applyGrants(s, grants) {
+  const seen = new Set(s.store?.applied ?? []);
+  const ids = [];
+  for (const g of grants) {
+    if (ids.includes(g.id)) continue;
+    if (!seen.has(g.id)) applyGrant(s, g);
+    ids.push(g.id);
+  }
+  if (ids.length > 0) s.store = { ...s.store, applied: ids };
+  else if (s.store) delete s.store.applied;
+}
+
+// src/shared/store/server.ts
+function setStore(s, server, minute) {
+  if (server?.on) {
+    const next = { ...s.store, on: true };
+    if (server.buy) next.buy = true;
+    else delete next.buy;
+    if (server.ads) next.adsOn = true;
+    else delete next.adsOn;
+    if (server.adsUsed !== void 0) {
+      next.ads = { day: Math.floor(minute / MINUTES_PER_DAY), used: server.adsUsed };
+    }
+    s.store = next;
+  } else if (s.store) {
+    delete s.store.on;
+    delete s.store.buy;
+    delete s.store.adsOn;
+  }
+}
+var refuse = (status, error) => ({
+  status,
+  body: { granted: false, error }
+});
+var granted = { status: 200, body: { granted: true } };
+var already = { status: 200, body: { granted: false, duplicate: true } };
+var validId = (v) => typeof v === "string" && v.length > 0 && v.length <= 512;
+var validSlot = (v) => v === 0 || v === 1 || v === 2;
+async function handleReceipt(env, request) {
+  if (!env.enabled) return refuse(403, "colony.error.store_off");
+  if (!env.verifier) return refuse(503, "colony.error.store_no_provider");
+  const v = await env.verifier.verifyReceipt(request).catch(() => null);
+  if (!v || !validId(v.receiptId) || !validId(v.userId) || !validSlot(v.slot)) {
+    return refuse(400, "colony.error.store_unverified");
+  }
+  const pack = (env.packs ?? CRYO_PACKS).find((p) => p.id === v.productId);
+  if (!pack) return refuse(400, "colony.error.store_unknown_pack");
+  const result = await env.db.insertReceipt({
+    provider: env.verifier.provider,
+    receiptId: v.receiptId,
+    userId: v.userId,
+    slot: v.slot,
+    productId: pack.id,
+    cryo: pack.cryo
+  });
+  return result === "ok" ? granted : already;
+}
+async function handleAdView(env, request, serverMs) {
+  if (!env.enabled) return refuse(403, "colony.error.store_off");
+  if (!env.verifier) return refuse(503, "colony.error.store_no_provider");
+  const v = await env.verifier.verifyAdView(request).catch(() => null);
+  if (!v || !validId(v.viewId) || !validId(v.userId) || !validSlot(v.slot)) {
+    return refuse(400, "colony.error.store_unverified");
+  }
+  const day = Math.floor(serverMs / 6e4 / MINUTES_PER_DAY);
+  const timer = typeof v.timer === "string" && v.timer.length <= 64 ? v.timer : null;
+  for (let n = 1; n <= AD_DAILY_CAP; n++) {
+    const result = await env.db.insertAdView({
+      provider: env.verifier.provider,
+      viewId: v.viewId,
+      userId: v.userId,
+      slot: v.slot,
+      day,
+      n,
+      timer,
+      cryo: AD_CRYO
+    });
+    if (result === "ok") return granted;
+    if (result === "duplicate") return already;
+  }
+  return refuse(429, "colony.error.ad_cap");
+}
+
 // src/shared/colony/sync.ts
 var MAX_BATCH = 200;
 var MS_PER_MINUTE = 6e4;
@@ -13937,8 +14328,10 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "chooseWreck",
   "startConvoy",
   "abortConvoy",
-  "letGoCall"
+  "letGoCall",
+  "speedUp"
 ]);
+var SYNC_ACTION_TYPES = [...ACTION_TYPES];
 var SLOT_NAMES = ["weapon", "armor", "gadget", "utility", "attachment"];
 var MAX_IDS = 100;
 var MAX_ORDER = 8;
@@ -13967,6 +14360,8 @@ function validEdenShape(a2) {
       return MISSION_KINDS.includes(a2.kind) && isString(a2.hex) && Array.isArray(a2.soldierIds) && a2.soldierIds.length <= MAX_SQUAD && a2.soldierIds.every(isString) && (a2.supportId === void 0 || isOwn(SUPPORT_STRENGTH, a2.supportId)) && (a2.mode === "auto" || a2.mode === "manual") && (a2.doctrine === void 0 || isOwn(DOCTRINES, a2.doctrine)) && (a2.drop === void 0 || typeof a2.drop === "boolean") && (a2.callId === void 0 || isString(a2.callId));
     case "letGoCall":
       return isString(a2.callId);
+    case "speedUp":
+      return isString(a2.timer) && isInt2(a2.cryo, 1, SPEED_MAX_CRYO);
     case "answerMissionEvent":
       return isString(a2.missionId) && (a2.choice === "command" || typeof a2.choice === "number" && isInt2(a2.choice, 0, 9));
     case "callSupport":
@@ -14106,11 +14501,12 @@ function parseSyncRequest(body) {
   return { slot, op: "actions", baseSeq, actions };
 }
 var minuteOf = (ms) => Math.floor(ms / MS_PER_MINUTE);
-function processSync(row, request, serverMs, seed) {
+function processSync(row, request, serverMs, seed, store) {
   const serverMinute = minuteOf(serverMs);
   let state = row ? migrateColony(row.state) : createColony(seed, serverMinute);
   let seq = row?.seq ?? 0;
   const rejected = [];
+  setStore(state, store, serverMinute);
   if (request.op === "actions") {
     for (const a2 of request.actions) {
       if (a2.seq <= seq) continue;
@@ -14133,6 +14529,7 @@ function processSync(row, request, serverMs, seed) {
     }
   }
   state = markSeen(simulate(state, serverMinute).state, serverMinute);
+  if (store?.grants) applyGrants(state, store.grants);
   const out = {
     state: serializeColony(state),
     minute: state.minute,
@@ -15108,6 +15505,7 @@ export {
   SLOT_COUNT,
   SOLDIER_ACTION_TYPES,
   STOCK_IDS,
+  SYNC_ACTION_TYPES,
   SyncError,
   VAULT_ACTION_TYPES,
   abilitiesFor,
@@ -15120,6 +15518,7 @@ export {
   alertTierOf,
   answerPerMinute,
   applyAction,
+  applyGrants,
   applyPick,
   armedIds,
   armorIdOf,
@@ -15205,6 +15604,8 @@ export {
   groupOf,
   growBoard,
   hackTurns,
+  handleAdView,
+  handleReceipt,
   hasAbility,
   hasActTwoBoard,
   hasLeader,
@@ -15333,6 +15734,7 @@ export {
   rosterCap,
   sensorLead,
   serializeColony,
+  setStore,
   settlementCap,
   settlementPops,
   settlementYield,
