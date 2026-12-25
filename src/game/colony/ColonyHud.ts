@@ -153,6 +153,8 @@ export class TopBar {
   /** The short bar was opened to show every chip. */
   private expanded = false;
   private last = { w: 0, h: 0 };
+  /** `layout` is running (it fills the chips again itself). */
+  private laying = false;
   private model?: TopBarModel;
   height = 0;
 
@@ -167,8 +169,8 @@ export class TopBar {
     private readonly onSignal: () => void = () => {},
     /** The Settings button (M4h). */
     onSettings: () => void = () => {},
-    /** The bar changed its own height (More was tapped). */
-    onResize: () => void = () => {},
+    /** The bar changed its own height (More was tapped, or its numbers grew). */
+    private readonly onResize: () => void = () => {},
     /** The notification bell (M4h). */
     onBell: () => void = () => {},
   ) {
@@ -314,6 +316,24 @@ export class TopBar {
     c.value.setText(value).setColor(danger ? COLORS.dangerCss : COLORS.text);
     c.box.setVariant(danger ? 'danger' : 'panel');
     this.fitLabel(c);
+    this.fitValue(c);
+  }
+
+  /** Shrink a chip's number to stand inside its box, as its name is (`layout` widens a box that would need more). */
+  private fitValue(c: Chip): void {
+    const room = c.w - c.inset - 4;
+    c.value.setScale(1);
+    if (room > 0 && c.value.width > room) c.value.setScale(room / c.value.width);
+  }
+
+  /** Has a chip on screen got words its box can only hold by shrinking them past reading? */
+  private crowded(): boolean {
+    return this.chips.some(
+      (c) =>
+        this.visible(c) &&
+        c.w > 0 &&
+        (c.value.scaleX < LABEL_MIN || c.label.width * LABEL_MIN > c.w - c.inset - 4 + 0.5),
+    );
   }
 
   /** Shrink a chip's name a little when its font runs wide; false when even LABEL_MIN of its size does not fit. */
@@ -440,6 +460,12 @@ export class TopBar {
     this.set('hungry', t('ui.colony.hungry'), t('ui.colony.hungry_value'), true);
     this.chip('hungry').shown = m.hungry;
     this.chip('pop').box.setVariant('button');
+    // numbers that have outgrown their boxes: flow the bar again, so the boxes grow with them
+    if (!this.laying && this.last.w > 0 && this.crowded()) {
+      const before = this.height;
+      this.layout(this.last.w, this.last.h);
+      if (this.height !== before) this.onResize();
+    }
   }
 
   /** The salvage chip's icon, once the colony art has loaded. */
@@ -579,7 +605,9 @@ export class TopBar {
     if (compact !== this.compact || amountsOnly !== this.amountsOnly) {
       this.compact = compact;
       this.amountsOnly = amountsOnly;
+      this.laying = true;
       if (this.model) this.update(this.model);
+      this.laying = false;
     }
     // large text: the chips stand as tall as their two lines, and the back button as wide as its word
     const rowH = large
@@ -630,10 +658,13 @@ export class TopBar {
         const words = Math.max(c.label.setScale(1).width, c.value.width);
         c.w = Math.max(MIN_TAP, Math.min(c.w, Math.ceil(c.inset + words + 6)));
       }
+      // no narrower than its number can be read in
+      if (c.w > 0) c.w = Math.max(c.w, Math.ceil(c.inset + c.value.width * LABEL_MIN + 4));
       if (x + c.w > w - PAD) wrap();
       c.box.setSize(c.w, rowH).setPosition(x, y);
       if (c.id === 'alert') this.nameAlert();
       else this.fitLabel(c);
+      this.fitValue(c);
       c.x = x;
       c.y = y;
       // the Signal chip keeps its Detection bar along the foot, so its two lines sit a little higher
