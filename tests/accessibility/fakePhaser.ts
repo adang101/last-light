@@ -137,6 +137,9 @@ export class Obj {
   setCrop(): this {
     return this;
   }
+  setTileScale(): this {
+    return this;
+  }
   setFlipX(): this {
     return this;
   }
@@ -481,7 +484,7 @@ export function fakeScene(w: number, h: number): FakeScene {
     textures: {
       // every texture is there: nothing is ever painted
       exists: () => true,
-      get: (k: string) => ({ key: k }),
+      get: (k: string) => ({ key: k, getSourceImage: () => ({ width: 390, height: 260 }) }),
       remove: () => {},
       addCanvas: () => null,
     },

@@ -18,7 +18,7 @@ import { HoloRect } from '../ui/holo';
 import type { HoloVariant } from '../ui/holo';
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
 import { prologueKeys } from '../pixel/prologue';
 import { CAST_COLOR, PORTRAIT, storyKeys } from '../story/art';
 import { speakerName } from '../story/storyModel';
@@ -213,6 +213,7 @@ export class PrologueUi {
     if (cardSig !== this.cardSig) {
       this.clearCardObjs();
       this.cardSig = cardSig;
+      this.cardFrom = 0;
       if (model) this.drawCard(model);
     }
     this.card = model;
@@ -340,17 +341,28 @@ export class PrologueUi {
       const src = scene.textures.get(key).getSourceImage();
       const sw = src.width;
       const sh = src.height;
-      const k = Math.min(w / sw, (h * 0.44) / sh);
+      // large text: a smaller picture leaves the words their room
+      const k = Math.min(w / sw, (h * (textScale() > 1 ? 0.3 : 0.44)) / sh);
       const aw = Math.round(sw * k);
       const ah = Math.round(sh * k);
       this.image(list, key, (w - aw) / 2, 0, aw, ah, CARD_DEPTH + 1);
       y = ah + 12;
     }
     y = Math.max(y, 24);
-    this.text(list, left, y, card.kicker, 12, COLORS.textDim, col, CARD_DEPTH + 2);
-    y += 18;
-    this.text(list, left, y, card.title, 24, COLORS.text, col, CARD_DEPTH + 2, FONT_DISPLAY);
-    y += 34;
+    const kicker = this.text(list, left, y, card.kicker, 12, COLORS.textDim, col, CARD_DEPTH + 2);
+    y += Math.max(18, kicker.height + 3);
+    const title = this.text(
+      list,
+      left,
+      y,
+      card.title,
+      24,
+      COLORS.text,
+      col,
+      CARD_DEPTH + 2,
+      FONT_DISPLAY,
+    );
+    y += Math.max(34, title.height + 6);
     // who speaks, with their small portrait beside the lines
     const pw = 64;
     const ph = (pw * PORTRAIT.h) / PORTRAIT.w;
@@ -376,18 +388,48 @@ export class PrologueUi {
       CARD_DEPTH + 2,
     );
     let ty = y + name.height + 4;
-    for (const line of card.lines) {
+    // large text: the lines that do not fit above the buttons wait on the next page
+    const floor = textScale() > 1 ? h - 90 : Infinity;
+    let shown = 0;
+    for (const line of card.lines.slice(this.cardFrom)) {
       const o = this.text(list, tx, ty, line, 13, COLORS.text, tw, CARD_DEPTH + 2);
+      if (shown > 0 && ty + o.height > floor) {
+        o.destroy();
+        break;
+      }
       ty += o.height + 6;
+      shown++;
+    }
+    const next = this.cardFrom + shown;
+    if (next < card.lines.length) {
+      const more = this.add(
+        list,
+        new Button(scene, w / 2, h - 40, {
+          labelKey: 'ui.access.more_words',
+          fontSize: 15,
+          minWidth: 160,
+          primary: true,
+          onClick: () => {
+            this.cardFrom = next;
+            this.drawCard(card);
+          },
+        }).setDepth(CARD_DEPTH + 3),
+      );
+      more.setScrollFactor(0);
+      return;
     }
     y = Math.max(ty, y + ph) + 14;
-    // buttons: one primary, others beside it
-    const n = card.buttons.length;
-    const bw = Math.min(150, (col - (n - 1) * 8) / n);
+    // buttons: one primary, others beside it (with large text, each on its own line)
+    const stacked = textScale() > 1 && card.buttons.length > 1;
+    const n = stacked ? 1 : card.buttons.length;
+    const bw = stacked ? col : Math.min(150, (col - (n - 1) * 8) / n);
     const total = n * bw + (n - 1) * 8;
-    const by = Math.min(h - 34, y + 22);
+    const step = textScale() > 1 ? 62 : 0;
+    const under = stacked ? (card.buttons.length - 1) * step : 0;
+    const by0 = Math.min(h - 34 - under, y + (step ? 30 : 22));
     card.buttons.forEach((b, i) => {
-      const bx = (w - total) / 2 + bw / 2 + i * (bw + 8);
+      const bx = (w - total) / 2 + bw / 2 + (stacked ? 0 : i * (bw + 8));
+      const by = by0 + (stacked ? i * step : 0);
       this.points.set(`card:${b.id}`, { x: bx, y: by });
       const btn = this.add(
         list,
@@ -410,6 +452,9 @@ export class PrologueUi {
     if (this.cardArt) releaseStoryArt(this.scene, this.cardArt);
     this.cardArt = null;
   }
+
+  /** The first of the card's lines on its page. */
+  private cardFrom = 0;
 
   private clearCardObjs(): void {
     for (const k of [...this.points.keys()]) if (k.startsWith('card:')) this.points.delete(k);
@@ -445,9 +490,19 @@ export class PrologueUi {
     const y0 = top;
     const hold = this.panel(list, { x: EDGE, y: y0, w: w - 2 * EDGE, h: 10 }, 'alert', BAND_DEPTH);
     let y = y0 + 6;
-    this.text(list, EDGE + 12, y, g.title, 10, COLORS.textDim, inner, BAND_DEPTH + 1);
+    const heading = this.text(
+      list,
+      EDGE + 12,
+      y,
+      g.title,
+      10,
+      COLORS.textDim,
+      inner,
+      BAND_DEPTH + 1,
+    );
+    let below = heading.height + 1;
     if (g.progress) {
-      this.text(
+      const count = this.text(
         list,
         w - EDGE - 12,
         y - 1,
@@ -457,8 +512,13 @@ export class PrologueUi {
         200,
         BAND_DEPTH + 1,
       ).setOrigin(1, 0);
+      // large text: on its own line when the two do not fit side by side
+      if (heading.width + count.width + 8 > inner) {
+        count.setY(y + below);
+        below += count.height;
+      }
     }
-    y += 14;
+    y += Math.max(14, below);
     const goal = this.text(
       list,
       EDGE + 12,
@@ -489,8 +549,10 @@ export class PrologueUi {
             onClick: () => this.host.dispatch(act.action),
           }).setDepth(BAND_DEPTH + 2),
         );
-        y += 38;
-        void b;
+        // a button taller or wider than designed (large text) moves to stay whole
+        b.setPosition(Math.min(b.x, w - EDGE - 12 - b.width / 2), y + Math.max(17, b.height / 2));
+        this.points.set('guide:action', { x: b.x, y: b.y });
+        y += Math.max(38, b.height + 4);
       }
     }
     const height = Math.round(y + 6 - y0);
@@ -524,18 +586,8 @@ export class PrologueUi {
     const head = stripHeadline(s, v);
     // title row
     let y = top + 2;
-    this.panel(
-      list,
-      {
-        x: 0,
-        y: top,
-        w,
-        h: TITLE_H + HEADER_H + STRIP_H * scale + 4,
-      },
-      'bar',
-      BAND_DEPTH,
-    );
-    this.text(
+    const back = this.panel(list, { x: 0, y: top, w, h: 10 }, 'bar', BAND_DEPTH);
+    const titleText = this.text(
       list,
       EDGE,
       y + 2,
@@ -548,16 +600,21 @@ export class PrologueUi {
       true,
     );
     const right = [head.counter, head.tracker].filter(Boolean).join(' \u00b7 ');
-    this.text(list, w - EDGE, y + 4, right, 11, COLORS.textDim, w, BAND_DEPTH + 1).setOrigin(1, 0);
-    y += TITLE_H;
+    const count = this.text(list, w - EDGE, y + 4, right, 11, COLORS.textDim, w, BAND_DEPTH + 1);
+    count.setOrigin(1, 0);
+    // large text: the count takes its own line when the two do not fit side by side
+    const wraps = titleText.width + count.width + 3 * EDGE > w;
+    if (wraps) count.setY(y + 2 + titleText.height);
+    y += Math.max(TITLE_H, titleText.height + (wraps ? count.height : 0) + 4);
     // header row: intent marker and the contacts' hull pips
     const layout = stripLayout(v, Math.floor(w / scale), { frame });
     this.layout = layout;
-    const headY = y;
+    let headY = y;
+    let wordsH = 0;
     if (head.intent && !v.last) {
       const mk = this.icon(list, 'intent', EDGE, headY, 24, BAND_DEPTH + 2);
       if (mk)
-        this.text(
+        wordsH = this.text(
           list,
           EDGE + 28,
           headY + 5,
@@ -566,9 +623,9 @@ export class PrologueUi {
           COLORS.dangerCss,
           w * 0.55,
           BAND_DEPTH + 2,
-        );
+        ).height;
     } else if (v.last) {
-      this.text(
+      wordsH = this.text(
         list,
         EDGE,
         headY + 5,
@@ -577,8 +634,10 @@ export class PrologueUi {
         COLORS.dangerCss,
         w * 0.5,
         BAND_DEPTH + 2,
-      );
+      ).height;
     }
+    // large text: the hull pips go under the words
+    if (textScale() > 1 && wordsH > 0) headY += wordsH + 2;
     for (const hd of layout.headers) {
       if (hd.maxHull <= 0) continue;
       const n = Math.min(hd.maxHull, 10);
@@ -592,7 +651,8 @@ export class PrologueUi {
         if (ic) this.image(list, ic.key, px + i * PIP, headY + 7, PIP, PIP, BAND_DEPTH + 2);
       }
     }
-    y += HEADER_H;
+    y = headY + HEADER_H;
+    back.setSize(w, y - top + STRIP_H * scale + 4);
     // the strip art over its starfield
     const sx = 0;
     const sw = w;
@@ -717,17 +777,29 @@ export class PrologueUi {
     const row = cardRow(v, this.target, online);
     const n = row.length;
     const gap = 6;
-    const cw = Math.floor((w - 2 * EDGE - (n - 1) * gap) / n);
-    row.forEach((c, i) => this.drawCardButton(list, c, EDGE + i * (cw + gap), y, cw));
+    // large text: two cards to a row
+    const cols = textScale() > 1 ? Math.min(2, n) : n;
+    const cw = Math.floor((w - 2 * EDGE - (cols - 1) * gap) / cols);
+    let rowY = y;
+    let rowH = 0;
+    row.forEach((c, i) => {
+      if (i > 0 && i % cols === 0) {
+        rowY += rowH + gap;
+        rowH = 0;
+      }
+      const x = EDGE + (i % cols) * (cw + gap);
+      rowH = Math.max(rowH, this.drawCardButton(list, c, x, rowY, cw));
+    });
     // a hint under the contact the gun is aimed at is the bracket in the strip
-    return y + CARD_H;
+    return rowY + rowH;
   }
 
-  private drawCardButton(list: Obj[], c: CardRowEntry, x: number, y: number, w: number): void {
+  /** One card of the row; returns its height. */
+  private drawCardButton(list: Obj[], c: CardRowEntry, x: number, y: number, w: number): number {
     const d = BAND_DEPTH + 2;
     this.points.set(`cards:${c.id}`, { x: x + w / 2, y: y + CARD_H / 2 });
     const variant: HoloVariant = c.enabled ? (c.id === 'hold' ? 'button' : 'primary') : 'panel';
-    this.panel(list, { x, y, w, h: CARD_H }, variant, d);
+    const panel = this.panel(list, { x, y, w, h: CARD_H }, variant, d);
     const ink = c.enabled && variant === 'primary' ? COLORS.textOnAccent : COLORS.text;
     const dim = c.enabled && variant === 'primary' ? COLORS.textOnAccent : COLORS.textDim;
     let ty = y + 5;
@@ -761,20 +833,25 @@ export class PrologueUi {
         const ic = ensureEngagementIcon(this.scene, `charge.${p}`, DPR);
         if (ic) this.image(list, ic.key, x + (w - pw) / 2 + i * PIP, ty, PIP, PIP, d + 1);
       });
+      ty += PIP;
     } else if (c.note) {
       const note = this.text(list, x + w / 2, ty, c.note, 10, dim, w - 8, d + 1);
       note.setOrigin(0.5, 0).setAlign('center');
+      ty += note.height;
     }
+    const h = textScale() > 1 ? Math.max(CARD_H, Math.ceil(ty - y) + 6) : CARD_H;
+    panel.setSize(w, h);
     // the hit area
     const hit = this.add(
       list,
       this.scene.add
-        .rectangle(x, y, w, CARD_H, 0xffffff, 0.01)
+        .rectangle(x, y, w, h, 0xffffff, 0.01)
         .setOrigin(0, 0)
         .setDepth(d + 2)
         .setInteractive({ useHandCursor: c.enabled }),
     );
     hit.on('pointerup', () => this.play(c));
+    return h;
   }
 
   /** Play a card: one exchange. */
@@ -906,7 +983,7 @@ export class PrologueUi {
     const held = p?.saved ? this.host.state.rooms.find((r) => r.id === p.saved) : undefined;
     if (!held) {
       this.points.set('last:wait', { x: w / 2, y: ty + 17 });
-      this.add(
+      const wait = this.add(
         list,
         new Button(this.scene, w / 2, ty + 17, {
           labelKey: last.waitKey,
@@ -916,7 +993,9 @@ export class PrologueUi {
           onClick: () => this.letBridgeChoose(last.minutes),
         }).setDepth(BAND_DEPTH + 4),
       );
-      ty += 40;
+      wait.setWrap(wait.width > w - 2 * EDGE ? w - 2 * EDGE - 8 : undefined);
+      wait.setY(ty + Math.max(17, wait.height / 2));
+      ty += Math.max(40, wait.height + 6);
     }
     bg.setSize(w - 2 * EDGE, Math.round(ty - h0));
     return ty;

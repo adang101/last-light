@@ -13,7 +13,7 @@ import type { PanelAction } from '../colony/interaction';
 import type { Rect } from '../colony/layout';
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
 import {
   CAST_COLOR,
   CHAPTER_CARD,
@@ -570,6 +570,10 @@ export class StoryUi {
     this.cardObjs = [];
   }
 
+  /** With large text, which card is on screen and where its page starts. */
+  private pageCard = '';
+  private pageFrom = 0;
+
   /** The card illustration that is in memory. */
   private cardArt: string | null = null;
 
@@ -622,7 +626,8 @@ export class StoryUi {
     ensureStoryArt(scene, card.art, DPR);
     this.cardArt = card.art;
     if (card.kind === 'chapter') {
-      const maxH = h * artShare;
+      // large text: a smaller picture leaves the words their room
+      const maxH = h * (textScale() > 1 ? Math.min(artShare, 0.3) : artShare);
       const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
       const k = isPixelCard(card.art) ? pixelCardScale(fit, DPR) : fit;
       const aw = CHAPTER_CARD.w * k;
@@ -639,9 +644,24 @@ export class StoryUi {
       const bx = ax + TITLE_BAND.x * k;
       const by = TITLE_BAND.y * k;
       const bw = TITLE_BAND.w * k;
-      text(bx, by + 4, card.kicker, 12, COLORS.textDim, bw);
-      text(bx, by + 24, card.title, 24, COLORS.text, bw, FONT_DISPLAY);
-      y = ah + 10;
+      if (textScale() > 1) {
+        // the band on the art is too small for large words: they stand under the picture
+        const kicker = text(left, ah + 8, card.kicker, 12, COLORS.textDim, col);
+        const title = text(
+          left,
+          kicker.y + kicker.height + 2,
+          card.title,
+          24,
+          COLORS.text,
+          col,
+          FONT_DISPLAY,
+        );
+        y = title.y + title.height + 8;
+      } else {
+        text(bx, by + 4, card.kicker, 12, COLORS.textDim, bw);
+        text(bx, by + 24, card.title, 24, COLORS.text, bw, FONT_DISPLAY);
+        y = ah + 10;
+      }
     } else {
       // the portrait is 64 x 72 pixel art: 1.5 x its nominal size is a whole 3x
       const k = 1.5;
@@ -656,10 +676,10 @@ export class StoryUi {
           .setDepth(CARD_DEPTH + 1),
       );
       y += ph + 12;
-      text(left, y, card.kicker, 12, COLORS.textDim, col);
-      y += 18;
-      text(left, y, card.title, 22, COLORS.text, col, FONT_DISPLAY);
-      y += 34;
+      const kicker = text(left, y, card.kicker, 12, COLORS.textDim, col);
+      y += Math.max(18, kicker.height + 3);
+      const title = text(left, y, card.title, 22, COLORS.text, col, FONT_DISPLAY);
+      y += Math.max(34, title.height + 6);
     }
     // who speaks, with their small portrait beside the lines
     const who = card.speaker;
@@ -685,30 +705,60 @@ export class StoryUi {
       tw,
     );
     let ty = y + name.height + 4;
-    for (const line of card.lines) {
-      const o = text(tx, ty, line, 13, COLORS.text, tw);
-      ty += o.height + 6;
+    // large text: what does not fit above the button waits on the next page
+    const floor = textScale() > 1 ? h - 70 : Infinity;
+    const blocks = [
+      ...card.lines.map((words) => ({ words, goal: false })),
+      ...card.goals.map((words) => ({ words: `> ${words}`, goal: true })),
+    ];
+    if (this.pageCard !== card.id) {
+      this.pageCard = card.id;
+      this.pageFrom = 0;
     }
-    y = Math.max(ty, y + ph) + 4;
-    for (const g of card.goals) {
-      const o = text(left, y, `> ${g}`, 12, COLORS.amberCss, col);
-      y += o.height + 3;
+    let next = this.pageFrom;
+    let goalsAt = false;
+    for (const b of blocks.slice(this.pageFrom)) {
+      if (b.goal && !goalsAt) {
+        goalsAt = true;
+        ty = Math.max(ty, y + ph) + 4;
+      }
+      const o = b.goal
+        ? text(left, ty, b.words, 12, COLORS.amberCss, col)
+        : text(tx, ty, b.words, 13, COLORS.text, tw);
+      if (next > this.pageFrom && ty + o.height > floor) {
+        o.destroy();
+        break;
+      }
+      ty += o.height + (b.goal ? 3 : 6);
+      next++;
     }
+    const more = next < blocks.length;
+    y = goalsAt ? ty : Math.max(ty, y + ph) + 4;
     // an Act II card whose words run past a short screen gets a smaller picture (M4g)
-    if (card.act === 2 && card.kind === 'chapter' && y + 56 > h && artShare > 0.3) {
+    if (
+      textScale() <= 1 &&
+      card.act === 2 &&
+      card.kind === 'chapter' &&
+      y + 56 > h &&
+      artShare > 0.3
+    ) {
       this.drawCard(card, artShare - 0.07);
       return;
     }
     const btn = add(
       new Button(scene, 0, 0, {
-        labelKey: card.buttonKey,
+        labelKey: more ? 'ui.access.more_words' : card.buttonKey,
         fontSize: 15,
         minWidth: 160,
         primary: true,
-        onClick: () => this.dismissCard(),
+        onClick: () => {
+          if (!more) return this.dismissCard();
+          this.pageFrom = next;
+          this.drawCard(card, artShare);
+        },
       }).setDepth(CARD_DEPTH + 3),
     );
-    btn.setPosition(w / 2, Math.min(h - 30, y + 30));
+    btn.setPosition(w / 2, Math.min(h - Math.max(30, btn.height / 2 + 4), y + 30));
   }
 
   destroy(): void {
