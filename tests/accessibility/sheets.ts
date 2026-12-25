@@ -34,7 +34,7 @@ export const SHEETS: Record<string, Build> = {
         title: 'Assign a worker to the Hydroponics Bay',
         rows: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({
           id: `r${i}`,
-          label: 'Specialist Okonkwo-Vance',
+          label: 'Specialist Okonkwo-Vance of the Second Watch',
           detail: long,
           tag: 'Trait x2',
           onPick: () => {},
