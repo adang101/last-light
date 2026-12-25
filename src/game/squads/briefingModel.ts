@@ -49,13 +49,15 @@ import type {
   MissionKind,
   MissionMode,
   MissionOdds,
+  StockId,
 } from '../../shared/colony';
 import { openSiteAt } from '../../shared/colony';
 import { getArchetype } from '../../data/calls';
 import { callBriefing, callById, callCard } from '../../shared/calls';
 import type { CallCard } from '../../shared/calls';
 import { callLoot, walkHomeMinutes } from '../../shared/calls/mission';
-import { garrisonLine, twistLine } from '../calls/model';
+import { garrisonLine, payLine, twistLine } from '../calls/model';
+import { resourceName } from '../colony/colonyText';
 import { factorsOf } from '../../shared/ground/effects';
 import { dropReturnAt } from '../../shared/missions/travel';
 import { notReady } from '../../shared/soldiers/readiness';
@@ -612,7 +614,7 @@ export function briefingModel(
   const factors = factorsOf({ modifiers }, auto ? undefined : {});
   const extra = { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo };
   const loot = call
-    ? callLoot(call, 'success', auto, draft.doctrine, extra)
+    ? callLoot({ ...call, trap: false }, 'success', auto, draft.doctrine, extra)
     : lootFor(kind, 'success', auto, draft.doctrine, h.feature, false, extra);
   // Hand-played: the battle decides, and a battle nobody fights is rolled on Cautious when the wait runs out.
   const rollDoctrine: Doctrine = auto ? draft.doctrine : 'cautious';
@@ -844,12 +846,14 @@ export function briefingModel(
     value: workMinutes === null ? t('ui.squads.brief.by_hand') : spanText(workMinutes),
   });
   rows.push({ kind: 'kv', text: t('ui.squads.brief.back'), value: spanText(backMinutes) });
-  const lootLine = lootText(loot);
-  rows.push({
-    kind: 'kv',
-    text: t('ui.squads.brief.loot'),
-    value: lootLine || t('ui.squads.brief.loot_none'),
-  });
+  if (card) rows.push(...callPayRows(card, loot));
+  else {
+    rows.push({
+      kind: 'kv',
+      text: t('ui.squads.brief.loot'),
+      value: lootText(loot) || t('ui.squads.brief.loot_none'),
+    });
+  }
   rows.push({
     kind: 'kv',
     text: t('ui.squads.brief.xp'),
@@ -945,6 +949,26 @@ export function briefingModel(
     loot,
     launch,
   };
+}
+
+/**
+ * A call's pay, in the card's own words; and, where this way of going brings home other goods than the terms name
+ * (Auto's share, a modifier), what comes home.
+ */
+function callPayRows(card: CallCard, loot: Partial<Record<StockId, number>>): Row[] {
+  const rows: Row[] = [{ kind: 'text', text: t('ui.calls.pays', { pay: payLine(card) }) }];
+  const goods = ['alloys', 'data', 'salvage', 'cryo'] as const;
+  const terms = (id: StockId): number =>
+    id === 'cryo' ? 0 : (card.pay[id as 'alloys' | 'data' | 'salvage'] ?? 0);
+  if (goods.some((id) => (loot[id] ?? 0) !== terms(id))) {
+    const list = goods
+      .filter((id) => (loot[id] ?? 0) > 0)
+      .map((id) => t('colony.report.made', { amount: loot[id], resource: resourceName(id) }));
+    if (list.length > 0) {
+      rows.push({ kind: 'dim', text: t('ui.calls.brief_goods', { loot: list.join(', ') }) });
+    }
+  }
+  return rows;
 }
 
 /**

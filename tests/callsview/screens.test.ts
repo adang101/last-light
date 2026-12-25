@@ -15,7 +15,7 @@ import { callCardModel, callChipModel, callListModel, callNews } from '../../src
 import { parsePairings, withCalls } from '../../src/game/colony/devCalls';
 import { TIPS } from '../../src/game/colony/tips';
 import { walkHomeMinutes } from '../../src/shared/calls/mission';
-import { getArchetype } from '../../src/data/calls';
+import { ARCHETYPES, getArchetype } from '../../src/data/calls';
 import { buildMissionBattle } from '../../src/game/battle/missionBattle';
 import { callMarks, callNotes, callPieces } from '../../src/game/battle/callBattle';
 import { groundWarSprites } from '../../src/game/battle/groundWar';
@@ -322,5 +322,43 @@ describe('a Silent-only call', () => {
       const action = launchAction('scout', call.hex, d);
       expect(applyAction(structuredClone(s), action, s.minute).ok).toBe(true);
     }
+  });
+});
+
+describe('the briefing', () => {
+  const paid = (rows: { text: string }[]): string[] =>
+    rows.map((r) => r.text).filter((x) => x.startsWith(t('ui.calls.pays', { pay: '' }).trim()));
+
+  it('says the pay in the card words for every kind of call, by hand and on Auto', () => {
+    for (const a of ARCHETYPES) {
+      const s = board(a.id);
+      const call = first(s);
+      const card = paid(callCardModel(s, call.id, s.minute)!.rows);
+      expect(card, a.id).toHaveLength(1);
+      const opening = openingCallDraft(s, call.id, s.minute)!;
+      for (const mode of ['auto', 'manual'] as const) {
+        const m = briefingModel(s, a.kind, call.hex, { ...opening, mode }, s.minute)!;
+        expect(paid(m.sheet.rows), `${a.id} ${mode}`).toEqual(card);
+        expect(text(m.sheet)).not.toContain(t('ui.squads.brief.loot'));
+      }
+    }
+  }, 60_000);
+
+  it('says what Auto brings home of the goods, salvage too, and never whether a false call is bait', () => {
+    const s = board('storm_salvage');
+    const call = first(s);
+    call.pay = { alloys: 200, salvage: 40 };
+    const draft = openingCallDraft(s, call.id, s.minute)!;
+    const rows = (mode: 'auto' | 'manual'): string =>
+      text(briefingModel(s, 'gather', call.hex, { ...draft, mode }, s.minute)!.sheet);
+    expect(rows('auto')).toContain(
+      t('ui.calls.brief_goods', { loot: '+180 Alloys, +36 Precursor salvage' }),
+    );
+    call.twist = 'false_call';
+    call.trapOdds = 25;
+    call.trap = false;
+    const honest = rows('auto');
+    call.trap = true;
+    expect(rows('auto')).toBe(honest);
   });
 });
