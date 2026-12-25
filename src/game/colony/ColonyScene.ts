@@ -37,7 +37,7 @@ import { createColonySync, NewerGameError } from '../../services/colonySync';
 import { showSetAsideNotice, showUpdateNotice } from '../ui/pageNotice';
 import { SupabaseBackend } from '../../services/backend';
 import type { StoreServer } from '../../services/colonySync';
-import { applyAction, markSeen, simulate } from '../../shared/colony';
+import { applyAction, isCrew, markSeen, simulate } from '../../shared/colony';
 import { campaignView } from '../../shared/colony';
 import type { Tier } from '../../shared/colony';
 import { buildColonyReport, shouldReport } from '../../shared/colony/report';
@@ -51,8 +51,8 @@ import type {
   RoomTypeId,
 } from '../../shared/colony';
 import { trayResource } from '../../shared/colony/core';
-import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
-import { easeShare, loopFrame, motionStep, motionTween, reducedMotion, wave } from '../motion';
+import { getRoomDef } from '../../data/colony/rooms';
+import { loopFrame, motionStep, motionTween, reducedMotion, wave } from '../motion';
 import { relaxedTimersAction, rememberRelaxedTimers } from './relaxedPreference';
 import { BACKEND_KEY } from '../scenes/BootScene';
 import {
@@ -95,7 +95,7 @@ import {
 } from '../battle/missionHandoff';
 import { setBackdropCanvas } from '../ui/backdrop';
 import { HoloRect } from '../ui/holo';
-import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
+import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx, textScale } from '../ui/theme';
 import {
   BAY_INSET,
@@ -154,7 +154,7 @@ import { actTwoOn } from '../eden/actTwoSheet';
 import type { SheetModel } from '../eden/sheetModel';
 import { roomSheetRows } from './roomSheet';
 import type { ActorPlan } from './colonyActors';
-import { COMMUTE_WALK_SPEED, LiftCar, commuteMode, planCommute } from './commute';
+import { LiftCar, commuteMode, planCommute } from './commute';
 import type { Spot, Step } from './commute';
 import { COLONY_SLOT } from './colonySave';
 import { setLastSlot } from './colonySlots';
@@ -169,16 +169,7 @@ import {
   roomName,
   topBarModel,
 } from './colonyText';
-import {
-  DetailPanel,
-  EventLine,
-  HUD_DEPTH,
-  OPEN_TABS,
-  SIDE_PANEL_W,
-  TAB_H,
-  TabBar,
-  TopBar,
-} from './ColonyHud';
+import { DetailPanel, EventLine, HUD_DEPTH, OPEN_TABS, TAB_H, TabBar, TopBar } from './ColonyHud';
 import type { TabId } from './ColonyHud';
 // --- M2d build half: imports
 import { BuildMenu } from './BuildMenu';
@@ -222,8 +213,8 @@ import {
   useZoomLevels,
   zoomLevels,
   cellRect,
+  colonistBounds,
   centerOn,
-  clampView,
   floorY,
   layerTop,
   liftStopY,
@@ -234,11 +225,51 @@ import {
   screenToWorld,
   slabRect,
   stepZoomIndex,
-  zoomAround,
 } from './layout';
 import type { Rect, View, Viewport } from './layout';
 import { TRAY_SIZE, colonistFrameNames } from './placeholderArt';
-import { mute } from '../access/model';
+import {
+  clampScroll,
+  drive,
+  flyTo,
+  goTo as camGoTo,
+  newCamera,
+  openingZoom,
+  rectShows,
+  stepCamera,
+  zoomTo,
+  type Camera,
+  type Cover,
+} from './feel/camera';
+import { ShipInput, type ShipInputHost, type Target } from './feel/ShipInput';
+import { CarryView, type Offer } from './feel/CarryView';
+import { dropPlan, type DropPlan } from './feel/assign';
+import { HoverCard } from './feel/HoverCard';
+import { personHover, roomHover, type HoverModel } from './feel/hoverModel';
+import { KeysCard } from './feel/KeysCard';
+import { nextUrgent, shortcutFor, type Shortcut, type Urgent } from './feel/shortcuts';
+import {
+  CHEER_MS,
+  CLIMB_MS,
+  RUN_FRAME_MS,
+  RUN_SPEED,
+  TURN_MS,
+  WALK_FRAME_MS,
+  WALK_SPEED,
+  cheerLift,
+  climbLift,
+  fallDone,
+  landSquash,
+  startFall,
+  stepFall,
+  turnWidth,
+  turnedOver,
+  workMotion,
+  workPose,
+  type Fall,
+} from './feel/crewMotion';
+import { collectAllModel } from './buildPlan';
+import { modalUp, mute } from '../access/model';
 import { setCursor, step, type BoardCursor, type CursorSpot } from '../access/cursor';
 import { HULL_BAYS } from './art';
 import { announceWarnings } from '../access/announce';
@@ -246,13 +277,8 @@ import { announceWarnings } from '../access/announce';
 const SYNC_MS = 1000;
 /** The Eden art starts baking this long after the colony opens, so the Map tab is ready when tapped. */
 const EDEN_PRELOAD_MS = 2500;
-const DRAG_THRESHOLD = 8;
-/** Long-press time before a colonist can be dragged onto a room. */
-const CARRY_MS = 350;
-const PAN_SPEED = 720;
 /** Wide layout (side panel) from this width up. */
 const WIDE_W = 820;
-const WHEEL_STEP = 50;
 const UI_POWEROFF_KEY = 'colony.ui.poweroff';
 const MAX_EVENTS = 500;
 /** Two taps this close in time and place are a double-tap. */
@@ -262,6 +288,10 @@ const DOUBLE_TAP_PX = 40;
 const COLLECT_FX_MS = 600;
 /** Below this zoom the sign plates drop their staffing pips. */
 const PIPS_MIN_ZOOM = 0.65;
+/** A tray at least this full makes a collect worth a cheer. */
+const GOOD_TRAY = 0.75;
+/** A tapped room's bounce of light. */
+const TAP_FX_MS = 260;
 const AMBIENT_MS = 90;
 const RESOURCE_COLOR: Record<string, number> = {
   rations: 0x9bb35c,
@@ -330,6 +360,20 @@ interface Actor {
   /** The layer the colonist is on now (the plan's layer except on a trip). */
   layer: number;
   route: Route | null;
+  /** The sprite's own scale: squashes and turns are shares of it. */
+  sx: number;
+  sy: number;
+  /** The way the sprite faces on screen, and how far into turning round it is (ms; -1: not turning). */
+  face: 1 | -1;
+  turn: number;
+  /** Dropped from the hand, falling to the floor. */
+  fall: Fall | null;
+  /** Ms into a hop of joy, or -1. */
+  cheer: number;
+  /** Stepping up into the lift car. */
+  climb: { t: number; x: number; y: number } | null;
+  /** How many spells of work they have done (which motion comes next). */
+  spell: number;
 }
 
 const FRAMES: Record<'idle' | 'walk' | 'work', string[]> = {
@@ -361,6 +405,15 @@ function lastNews(events: readonly ColonyEvent[]): ColonyEvent | undefined {
   }
   return undefined;
 }
+
+/** A mouse or trackpad is at hand: buttons show their keys. */
+const hasMouse = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+const typingNow = (): boolean => {
+  const el = document.activeElement;
+  return !!el?.closest?.('input, textarea, select, [contenteditable="true"]');
+};
 
 /** The colony cutaway: rooms, colonists, the top bar and the read-only detail panels (M2c). */
 export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
@@ -438,28 +491,31 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private tipSelected = false;
   private signalTold = false;
 
-  // camera
-  private view: View = { scrollX: 0, scrollY: 0, zoom: ZOOM_LEVELS[DEFAULT_ZOOM_INDEX] };
-  private goal: View = { ...this.view };
+  // camera and the hand (M4k)
+  private cam: Camera = newCamera({
+    scrollX: 0,
+    scrollY: 0,
+    zoom: ZOOM_LEVELS[DEFAULT_ZOOM_INDEX],
+  });
   private viewport: Viewport = { x: 0, y: 0, w: 1, h: 1 };
-  private zoomIndex = DEFAULT_ZOOM_INDEX;
+  /** The zoom the ship opens at (F goes back to it). */
+  private openZoom: number = ZOOM_LEVELS[DEFAULT_ZOOM_INDEX];
   /** P6: the colony is drawn by the pixel source (integer zoom, parallax windows, per-colonist sheets). */
   private pixel = false;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
-  private dragStart: { x: number; y: number; at: number } | null = null;
-  // --- M2d people: long-press drag to assign
-  private carry: {
-    id: string;
-    active: boolean;
-    timer: Phaser.Time.TimerEvent;
-    x: number;
-    y: number;
-  } | null = null;
-  // --- end M2d people: long-press drag
-  private dragging = false;
-  private pinching = false;
-  private pinchStartDist = 1;
-  private wheelAcc = 0;
+  private shipInput: ShipInput | null = null;
+  /** The person in the hand: who, and where the pointer is. */
+  private carry: { id: string; x: number; y: number; offered: boolean } | null = null;
+  private carryView!: CarryView;
+  private layerCarry!: Phaser.GameObjects.Container;
+  private hoverG!: Phaser.GameObjects.Graphics;
+  private hoverCard!: HoverCard;
+  private hovered: (Target & { x: number; y: number }) | null = null;
+  private keysCard!: KeysCard;
+  private keysBtn!: Button;
+  /** Rooms answering a tap with a bounce of light: the room and how long ago. */
+  private taps: { roomId: string; t: number }[] = [];
+  private urgent: Urgent | null = null;
   private selection: Selection = null;
   // --- M2d build half: fields
   /** What a tap means right now. Change it with `setMode`. */
@@ -575,17 +631,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.tips = new TipEngine();
     this.tipSelected = false;
     this.signalTold = false;
-    this.view = { scrollX: 0, scrollY: 0, zoom: zoomLevels()[DEFAULT_ZOOM_INDEX]! };
-    this.goal = { ...this.view };
+    this.cam = newCamera({ scrollX: 0, scrollY: 0, zoom: zoomLevels()[DEFAULT_ZOOM_INDEX]! });
     this.viewport = { x: 0, y: 0, w: 1, h: 1 };
-    this.zoomIndex = DEFAULT_ZOOM_INDEX;
+    this.openZoom = zoomLevels()[DEFAULT_ZOOM_INDEX]!;
     this.keys = {};
-    this.dragStart = null;
+    this.shipInput = null;
     this.carry = null;
-    this.dragging = false;
-    this.pinching = false;
-    this.pinchStartDist = 1;
-    this.wheelAcc = 0;
+    this.hovered = null;
+    this.taps = [];
+    this.urgent = null;
     this.selection = null;
     this.linkBoard = null;
     this.mode = { kind: 'browse' };
@@ -917,7 +971,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           )
           .sort((a, b) => b.crew - a.crew)[0];
         if (next) cx = (cx + next.rect.x + next.rect.w / 2) / 2;
-        scene.goal = centerOn(scene.goal, scene.viewport, cx, r.y + r.h / 2);
+        camGoTo(
+          scene.cam,
+          centerOn(scene.view, scene.clearRect(), cx, r.y + r.h / 2),
+          reducedMotion(),
+        );
       },
       startRange: () => void scene.startRange(),
       changed: () => scene.layoutBars(),
@@ -997,27 +1055,40 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   /** First view: phones start zoomed out; both centre on the rooms the colony has built. */
-  private frameColony(): void {
-    this.zoomIndex = this.viewport.w < 600 ? 0 : DEFAULT_ZOOM_INDEX;
-    let x0 = 0;
+  /**
+   * The opening view (and F): the open decks across the screen where that stays readable, centred on the rooms.
+   */
+  private framedView(): View {
+    let x0 = WORLD_W;
     let x1 = 0;
     let y0 = WORLD_H;
     let y1 = 0;
     for (const room of this.state.rooms) {
       const r = roomRect(room);
+      x0 = Math.min(x0, r.x);
       x1 = Math.max(x1, r.x + r.w);
       y0 = Math.min(y0, r.y);
       y1 = Math.max(y1, r.y + r.h);
     }
     if (x1 <= x0) [x0, x1, y0, y1] = [0, WORLD_W, layerTop(1), layerTop(1) + CELL_H];
-    const zoomed = { ...this.goal, zoom: zoomLevels()[this.zoomIndex]! };
-    this.goal = centerOn(zoomed, this.viewport, (x0 + x1) / 2, (y0 + y1) / 2);
-    this.view = { ...this.goal };
+    const deck = GRID_X0 + GRID_W;
+    const vp = this.viewport;
+    const zoom = openingZoom(deck, vp.w, zoomLevels(), zoomLevels()[DEFAULT_ZOOM_INDEX]!);
+    this.openZoom = zoom;
+    // the whole deck when it fits, otherwise the middle of what is built
+    const cx = deck * zoom <= vp.w ? deck / 2 : (x0 + x1) / 2;
+    return centerOn({ zoom, scrollX: 0, scrollY: 0 }, vp, cx, (y0 + y1) / 2);
+  }
+
+  private frameColony(): void {
+    this.cam = newCamera(this.framedView());
     this.applyView();
   }
 
   private onShutdown(): void {
     this.alive = false;
+    this.shipInput?.destroy();
+    this.shipInput = null;
     this.people?.destroy();
     this.story?.destroy();
     this.prologue?.destroy();
@@ -1122,6 +1193,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.layerFx,
       this.layerIncOver,
     ]);
+    this.hoverG = this.add.graphics();
+    this.layerFx.add(this.hoverG);
+    this.layerCarry = this.add.container(0, 0);
+    this.world.add(this.layerCarry);
+    this.carryView = new CarryView(this, this.layerCarry);
     const bg = this.add
       .image(0, 0, colonyKeys.backdrop)
       .setOrigin(0, 0)
@@ -1584,11 +1660,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           timer: 500 + u(5) * 6000,
           tx: x,
           dir: 1,
-          speed: 26 + u(7) * 16,
+          speed: WALK_SPEED.min + u(7) * WALK_SPEED.spread,
           seed: Math.floor(u(9) * 10_000),
           frame: frame0,
           layer: plan.layer,
           route: null,
+          sx: img.scaleX,
+          sy: img.scaleY,
+          face: 1,
+          turn: -1,
+          fall: null,
+          cheer: -1,
+          climb: null,
+          spell: 0,
         };
         img.setPosition(x, y);
         this.layerActors.add(img);
@@ -1600,6 +1684,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         }
         const moved = a.plan.layer !== plan.layer || a.plan.roomId !== plan.roomId;
         a.plan = plan;
+        // in the air: they land first, then run to the new post
+        if (a.fall) continue;
         if (a.route) {
           // on a trip already: a new destination re-plans from where they are (unless in the car)
           if (moved && a.route.stage !== 'ride') this.startCommute(a, true);
@@ -1630,7 +1716,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Trips are only shown for a colonist who is standing in the colony (not being dragged). */
   private commuteOk(a: Actor): boolean {
-    return !(this.carry?.active && this.carry.id === a.id);
+    return this.carry?.id !== a.id;
   }
 
   private roomAtWorld(layer: number, x: number): Room | undefined {
@@ -1726,7 +1812,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         return;
       }
       const dx = step.x - a.x;
-      const mv = (COMMUTE_WALK_SPEED * dt) / 1000;
+      const mv = (RUN_SPEED * dt) / 1000;
       if (Math.abs(dx) <= mv) {
         a.x = step.x;
         r.i++;
@@ -1761,6 +1847,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         continue;
       }
       if (e.type === 'board') {
+        if (!reducedMotion()) a.climb = { t: 0, x: a.x, y: a.y };
         a.route.stage = 'ride';
         a.layer = e.layer;
       } else {
@@ -1908,6 +1995,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (res.ok && this.speed === 1) this.session.record(action, minute);
     if (res.ok && (action.type === 'collect' || action.type === 'collectAll')) {
       this.collectFx(res.events); // before the sync hides the tray icons
+      this.cheer(res.events);
     }
     this.state = res.state;
     if (res.ok) rememberRelaxedTimers(action);
@@ -1926,6 +2014,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.onStoryEvents(res.events);
     this.incidentFx.onEvents(res.events, this.state, this.time.now);
     return res.ok ? null : (res.error as ColonyErrorKey);
+  }
+
+  /** A good collect (a tray that was nearly full): the crew there hop. */
+  private cheer(events: readonly ColonyEvent[]): void {
+    if (reducedMotion()) return;
+    for (const e of events) {
+      if (e.type !== 'collected' || (this.statuses.get(e.roomId)?.fill ?? 0) < GOOD_TRAY) continue;
+      let n = 0;
+      for (const a of this.actors.values()) {
+        if (a.plan.roomId === e.roomId && !a.route && !a.fall) a.cheer = -90 * n++;
+        if (a.cheer < -1) a.cheer = Math.min(a.cheer, -1);
+      }
+    }
   }
 
   /** "+N" pops above the room and the tray icon flies to its chip, which pulses (about 600 ms). */
@@ -2159,6 +2260,25 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     })
       .setDepth(HUD_DEPTH + 3)
       .setVisible(false);
+    this.hoverCard = new HoverCard(this);
+    this.keysCard = new KeysCard(this);
+    this.keysBtn = new Button(this, 0, 0, {
+      labelKey: 'ui.keys.button',
+      fontSize: 14,
+      minWidth: MIN_TAP,
+      minHeight: MIN_TAP,
+      padX: 6,
+      spoken: () => t('ui.keys.button_spoken'),
+      onClick: () => this.keysCard.open(),
+    })
+      .setDepth(HUD_DEPTH + 3)
+      .setVisible(false);
+    if (hasMouse()) {
+      this.cluster.build.setHotkey('B');
+      this.cluster.collectAll.setHotkey('C');
+      this.tabBar.showHotkeys(this);
+      this.zoomBtn.setHotkey('Q E');
+    }
     this.squads = new SquadsView(this, this.squadsHost());
     this.research = new ResearchView(this, this.researchHost());
     this.story = new StoryUi(
@@ -2359,15 +2479,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.missionUi.relayout();
       return;
     }
-    const p = this.panel.visible ? this.panel.rect : null;
-    const side = p && this.panelMode() === 'side' ? SIDE_PANEL_W : 0;
-    const sheet = p && this.panelMode() === 'sheet' ? p.h : 0;
     const reserve = this.prologue?.reserve() ?? 0; // M4j: the prologue's guide or plot strip sits under the top bar
+    // a panel lies over the ship: it never squeezes or shifts it (M4k)
     this.viewport = {
       x: 0,
       y: top + reserve,
-      w: w - side,
-      h: Math.max(60, h - top - reserve - TAB_H - sheet),
+      w,
+      h: Math.max(60, h - top - reserve - TAB_H),
     };
     this.zone.setPosition(0, 0).setSize(w, h);
     this.zone.input?.hitArea.setTo(0, 0, w, h);
@@ -2377,12 +2495,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.eventLine.place(
       this.viewport.x + 8,
       this.eventLineY(),
-      this.viewport.w - 16,
+      this.clearRect().w - 16,
       this.time.now,
       this.actionButtons(),
     );
-    this.goal = clampView(this.goal, this.viewport);
-    this.view = clampView(this.view, this.viewport);
     this.applyView();
     this.people?.relayout();
     this.soldierUi?.relayout();
@@ -2391,10 +2507,39 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.report?.isOpen) this.report.layout(this.reportPlace());
   }
 
+  /** How much of the view the open panel lies over. */
+  private cover(): Cover {
+    const p = this.tab === 'colony' && this.panel.visible ? this.panel.rect : null;
+    if (!p) return { right: 0, bottom: 0 };
+    const vp = this.viewport;
+    return this.panelMode() === 'side'
+      ? { right: Math.max(0, vp.x + vp.w - p.x), bottom: 0 }
+      : { right: 0, bottom: Math.max(0, vp.y + vp.h - p.y) };
+  }
+
+  /** The part of the view no panel lies over: where buttons stand and taps reach the ship. */
+  private clearRect(): Viewport {
+    const vp = this.viewport;
+    const c = this.cover();
+    return { x: vp.x, y: vp.y, w: vp.w - c.right, h: Math.max(0, vp.h - c.bottom) };
+  }
+
   private layout(): void {
     if (!this.ready) return;
+    this.shipInput?.cancel();
+    this.keysCard.close();
     this.paintBackdrop();
     if (this.tab === 'colony') this.updatePanelRows();
+    this.layoutBars();
+    if (this.tab === 'colony') {
+      this.cam.view = clampScroll(
+        this.cam.view,
+        { w: WORLD_W, h: WORLD_H },
+        this.viewport,
+        this.cover(),
+      );
+      this.applyView();
+    }
     this.layoutBars();
     this.callsUi?.refresh();
     this.story.relayout();
@@ -2475,6 +2620,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (textScale() > 1 && this.tab === 'colony' && c.h > 0 && under + this.zoomBtn.height > c.y)
         this.zoomBtn.setVisible(false);
     }
+    this.keysBtn.setVisible(hasMouse() && this.zoomBtn.visible && this.tab === 'colony');
+    this.keysBtn.setPosition(this.zoomBtn.x - this.zoomBtn.width / 2 - 26, this.zoomBtn.y);
     // M4k: the calls' chip, under the rest, a strike banner included: a call can run out during a warning.
     const strip = this.convoyStrip.rect.h;
     this.callsUi.placeChip(
@@ -3226,9 +3373,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.cluster.setVisible(false);
         this.banner.hide();
         this.tipCard.hide();
-        this.dragStart = null;
-        this.dragging = false;
-        this.cancelCarry();
+        this.shipInput?.cancel();
+        this.hover(null, 0, 0);
+        this.zoomBtn.setVisible(false);
       }
       if (tab === 'squads') this.squads.show();
       else if (tab === 'research') this.research.show();
@@ -3316,6 +3463,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       ...(this.tab === 'colony' ? [this.cluster.rect] : []),
       ...(sheet ? [sheet] : []),
       ...(this.zoomBtn?.visible ? [this.zoomRect()] : []),
+      ...(this.keysBtn?.visible
+        ? [{ x: this.keysBtn.x - 22, y: this.keysBtn.y - 22, w: 44, h: 44 }]
+        : []),
       ...(this.story?.chipRects() ?? []),
     ];
   }
@@ -3342,6 +3492,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   // --- camera and input ---------------------------------------------------------------------------------
+  private get view(): View {
+    return this.cam.view;
+  }
+
   private applyView(): void {
     const v = this.view;
     const vp = this.viewport;
@@ -3426,8 +3580,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           cell = step(spots, from, centre, dx, dy, first) ?? from;
           const here = cellSpot();
           if (cell) {
-            const c = centre(cell);
-            this.goal = clampView(centerOn(this.view, this.viewport, c.x, c.y), this.viewport);
+            const r = cellRect(cell.layer, cell.x);
+            this.reveal({ ...r, w: r.w * this.modeSpots().width });
           }
           return here;
         }
@@ -3443,7 +3597,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (!next) return null;
         at = next.id;
         // choosing who goes where: the cursor only points, and Enter drops them there
-        if (this.mode.kind === 'assign') return roomSpot();
+        if (this.mode.kind === 'assign') {
+          this.reveal(next.box);
+          return roomSpot();
+        }
         this.select({ kind: next.kind, id: next.id } as Selection);
         return roomSpot();
       },
@@ -3482,266 +3639,475 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       >;
       kb.on('keydown', (e: KeyboardEvent) => {
         if (this.starting) return; // a battle is being built: nothing may leave the colony under it
-        // a sheet opened above the story card closes first; the card itself closes last
-        const sheetAbove = this.otherSheetKey() !== '' && !this.story.isOpen;
-        if (e.code === 'Escape' && this.callsUi.isOpen) {
-          this.callsUi.close();
-          return;
-        }
-        if (e.code === 'Escape' && !sheetAbove && this.story.escape()) return;
-        if (e.code === 'Escape' && this.missionUi.afterOpen) {
-          this.missionUi.closeAfter();
-          return;
-        }
-        if (e.code === 'Escape' && this.tab === 'research') {
-          if (!this.research.escape()) this.setTab('colony');
-          return;
-        }
-        if (e.code === 'Escape' && this.tab === 'squads') {
-          if (!this.squads.escape()) this.setTab('colony');
-          return;
-        }
-        if (e.code === 'Escape' && this.tab === 'map') {
-          if (this.closeColonyUi()) return;
-          if (!this.eden?.escape()) this.setTab('colony');
-          return;
-        }
         if (e.code === 'Escape') {
-          if (this.report.isOpen) {
-            this.report.close();
-            return;
-          }
-          if (this.people.isOpen) {
-            this.people.close();
-            return;
-          }
-          if (this.shipUi?.isOpen) {
-            this.shipUi.close();
-            return;
-          }
-          // --- M2d build half: escape
-          if (this.mode.kind !== 'browse') {
-            this.cancelMode();
-            return;
-          }
-          if (this.buildMenu.open) {
-            this.closeBuildMenu();
-            return;
-          }
-          // --- end M2d build half: escape
-          if (this.selection) this.select(null);
-          else this.scene.start('Title');
+          if (this.keysCard.isOpen) this.keysCard.close();
+          else this.escape();
+          return;
         }
+        if (this.keysCard.isOpen) {
+          if (e.key === '?') this.keysCard.close();
+          return;
+        }
+        const key = shortcutFor(
+          { key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, repeat: e.repeat },
+          { dialog: this.dialogUp(), typing: typingNow(), menu: this.buildMenu.open },
+        );
+        if (!key) return;
+        e.preventDefault();
+        this.shortcut(key);
       });
     }
-    if (this.input.manager.pointersTotal < 3) this.input.addPointer(1); // the manager outlives a restart
-    this.zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.tab !== 'colony') return;
-      if (this.twoFingersDown()) {
-        this.startPinch();
-        return;
+    this.shipInput = new ShipInput(this, this.inputHost());
+  }
+
+  private escape(): void {
+    // a sheet opened above the story card closes first; the card itself closes last
+    const sheetAbove = this.otherSheetKey() !== '' && !this.story.isOpen;
+    if (this.callsUi.isOpen) {
+      this.callsUi.close();
+      return;
+    }
+    if (!sheetAbove && this.story.escape()) return;
+    if (this.missionUi.afterOpen) {
+      this.missionUi.closeAfter();
+      return;
+    }
+    if (this.tab === 'research') {
+      if (!this.research.escape()) this.setTab('colony');
+      return;
+    }
+    if (this.tab === 'squads') {
+      if (!this.squads.escape()) this.setTab('colony');
+      return;
+    }
+    if (this.tab === 'map') {
+      if (this.closeColonyUi()) return;
+      if (!this.eden?.escape()) this.setTab('colony');
+      return;
+    }
+    if (this.report.isOpen) {
+      this.report.close();
+      return;
+    }
+    if (this.people.isOpen) {
+      this.people.close();
+      return;
+    }
+    if (this.shipUi?.isOpen) {
+      this.shipUi.close();
+      return;
+    }
+    // --- M2d build half: escape
+    if (this.mode.kind !== 'browse') {
+      this.cancelMode();
+      return;
+    }
+    if (this.buildMenu.open) {
+      this.closeBuildMenu();
+      return;
+    }
+    // --- end M2d build half: escape
+    if (this.selection) this.select(null);
+    else this.scene.start('Title');
+  }
+
+  /** A card, a list or a full-screen sheet is up, here or on the page: keys, wheel and hover leave the ship alone. */
+  private dialogUp(): boolean {
+    return (
+      this.story.cardOpen ||
+      this.prologue.cardOpen ||
+      this.report.isOpen ||
+      this.people.isOpen ||
+      !!this.soldierUi?.isOpen ||
+      !!this.shipUi?.isOpen ||
+      !!this.callsUi?.isOpen ||
+      modalUp(this.children.list) ||
+      !!document.querySelector('[role="alertdialog"]')
+    );
+  }
+
+  private shortcut(key: Shortcut): void {
+    switch (key.kind) {
+      case 'zoom':
+        this.stepZoom(key.dir);
+        break;
+      case 'frame':
+        if (this.tab === 'map') this.eden?.frameAll();
+        else if (this.tab === 'colony')
+          flyTo(this.cam, this.framedView(), this.viewport, reducedMotion());
+        break;
+      case 'tab': {
+        const tab = OPEN_TABS[key.index];
+        if (tab) this.setTab(tab);
+        break;
       }
-      const pos = pointerXY(p);
-      this.dragStart = { x: pos.x, y: pos.y, at: this.time.now };
-      this.dragging = false;
-      this.beginCarry(pos.x, pos.y); // M2d people
-    });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
-    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
-    this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
-      const pos = pointerXY(p);
-      if (
-        this.tab !== 'colony' ||
-        this.people.isOpen ||
-        this.shipUi?.isOpen ||
-        !this.inViewport(pos.x, pos.y)
+      case 'build':
+        if (this.tab !== 'colony') this.setTab('colony');
+        if (this.tab !== 'colony') break;
+        if (this.mode.kind !== 'browse') this.setMode({ kind: 'browse' });
+        this.toggleBuildMenu();
+        break;
+      case 'collect':
+        if (collectAllModel(this.state).enabled) void this.dispatch({ type: 'collectAll' });
+        break;
+      case 'urgent':
+        this.jumpToUrgent();
+        break;
+      case 'help':
+        this.keysCard.open();
+        break;
+    }
+  }
+
+  /** Space: an incident, then a full tray, then an idle person; again for the next one. */
+  private jumpToUrgent(): void {
+    if (this.tab !== 'colony') this.setTab('colony');
+    if (this.tab !== 'colony') return;
+    if (this.mode.kind !== 'browse') this.setMode({ kind: 'browse' });
+    const trays = this.state.rooms
+      .filter((r) => this.statuses.get(r.id)?.trayFull)
+      .map((r) => r.id);
+    // someone who could take a post: not a soldier, not hurt, not on the way down
+    const idle = this.state.colonists
+      .filter(
+        (c) =>
+          c.roomId === null &&
+          !c.building &&
+          isCrew(this.state, c) &&
+          (c.injuredUntil ?? 0) <= this.state.minute &&
+          this.actors.has(c.id),
       )
-        return;
-      this.wheelAcc += dy;
-      if (Math.abs(this.wheelAcc) < WHEEL_STEP) return;
-      const dir = this.wheelAcc < 0 ? 1 : -1;
-      this.wheelAcc = 0;
-      this.stepZoom(dir, pos.x, pos.y);
-    });
+      .map((c) => c.id);
+    const next = nextUrgent(this.state, trays, idle, this.urgent);
+    this.urgent = next;
+    if (!next) return;
+    if (next.kind === 'incident') this.select({ kind: 'room', id: next.roomId });
+    else if (next.kind === 'idle') this.select({ kind: 'colonist', id: next.colonistId });
+    else {
+      // a full tray is shown, not opened: one tap on the room collects it
+      this.select(null);
+      const room = this.state.rooms.find((r) => r.id === next.roomId);
+      if (room) this.reveal(roomRect(room), true);
+      this.bounce(next.roomId);
+    }
+  }
+
+  private inputHost(): ShipInputHost {
+    return {
+      active: () => this.ready && this.tab === 'colony' && !this.starting,
+      dialog: () => this.dialogUp(),
+      camera: () => this.cam,
+      world: () => ({ w: WORLD_W, h: WORLD_H }),
+      viewport: () => this.viewport,
+      cover: () => this.cover(),
+      steps: () => zoomLevels(),
+      moved: () => this.applyView(),
+      target: (x, y) => this.targetAt(x, y),
+      browsing: () => this.mode.kind === 'browse' && !this.buildMenu.open,
+      canCarry: (id) => {
+        const c = this.state.colonists.find((x) => x.id === id);
+        return !!c && !c.building;
+      },
+      tap: (x, y) => this.tap(x, y),
+      tapOff: (p) => this.tapOff(p),
+      rightClick: (x, y, overShip) => this.rightClick(x, y, overShip),
+      carryStart: (id, x, y) => this.carryStart(id, x, y),
+      carryMove: (x, y) => {
+        if (this.carry) Object.assign(this.carry, { x, y });
+      },
+      carryEnd: (x, y) => this.carryEnd(x, y),
+      carryCancel: () => this.cancelCarry(),
+      sweep: (x, y, taken) => this.sweepAt(x, y, taken),
+      hover: (target, x, y) => this.hover(target, x, y),
+      zone: () => this.zone,
+    };
+  }
+
+  private targetAt(x: number, y: number): Target {
+    if (this.mode.kind === 'browse' && !this.buildMenu.open) {
+      const tray = this.trayAt(x, y);
+      if (tray) return { kind: 'tray', id: tray };
+    }
+    const hit = this.hitTest(x, y);
+    if (hit?.kind === 'colonist') return { kind: 'person', id: hit.id };
+    if (hit) return { kind: 'room', id: hit.id };
+    if (!this.inViewport(x, y)) return { kind: 'empty', id: '' };
+    const w = screenToWorld(this.view, this.viewport, x, y);
+    const bay = hullBayAt(this.state, w.x, w.y, this.view.zoom);
+    return bay ? { kind: 'room', id: bay } : { kind: 'empty', id: '' };
   }
 
   private inViewport(x: number, y: number): boolean {
-    const vp = this.viewport;
+    const vp = this.clearRect();
     return x >= vp.x && x <= vp.x + vp.w && y >= vp.y && y <= vp.y + vp.h;
   }
 
   private cycleZoom(): void {
     if (this.tab === 'map') return void this.eden?.cycleZoom();
     const levels = zoomLevels();
-    this.zoomIndex = (this.zoomIndex + 1) % levels.length;
-    const vp = this.viewport;
-    this.goal = zoomAround(
-      this.goal,
-      vp,
-      levels[this.zoomIndex]!,
-      vp.x + vp.w / 2,
-      vp.y + vp.h / 2,
-    );
+    this.zoomStepTo((nearestZoomIndex(this.zoomTarget()) + 1) % levels.length);
   }
 
-  private stepZoom(dir: number, sx: number, sy: number): void {
-    const next = stepZoomIndex(this.zoomIndex, dir);
-    if (next === this.zoomIndex) return;
-    this.zoomIndex = next;
-    this.goal = zoomAround(this.goal, this.viewport, zoomLevels()[next]!, sx, sy);
+  private zoomTarget(): number {
+    return this.cam.zoom?.target ?? this.view.zoom;
   }
 
-  private twoFingersDown(): boolean {
-    return this.input.pointer1.isDown && this.input.pointer2.isDown;
-  }
-
-  private fingerDistance(): number {
-    const a = this.input.pointer1;
-    const b = this.input.pointer2;
-    return Math.hypot(a.x - b.x, a.y - b.y) / DPR;
-  }
-
-  private startPinch(): void {
-    this.pinching = true;
-    this.dragStart = null;
-    this.dragging = false;
-    this.pinchStartDist = Math.max(1, this.fingerDistance());
-  }
-
-  private updatePinch(): void {
-    const ratio = this.fingerDistance() / this.pinchStartDist;
-    if (ratio > 1.3 || ratio < 1 / 1.3) {
-      const a = this.input.pointer1;
-      const b = this.input.pointer2;
-      this.stepZoom(ratio > 1 ? 1 : -1, (a.x + b.x) / 2 / DPR, (a.y + b.y) / 2 / DPR);
-      this.pinchStartDist = Math.max(1, this.fingerDistance());
-    }
-  }
-
-  private onPointerMove(p: Phaser.Input.Pointer): void {
+  /** One crisp step closer or further, about the middle of what shows. */
+  private stepZoom(dir: 1 | -1): void {
+    if (this.tab === 'map') return void this.eden?.stepZoom(dir);
     if (this.tab !== 'colony') return;
-    if (this.pinching) {
-      this.updatePinch();
-      return;
-    }
-    if (this.moveCarry(p)) return; // M2d people
-    const start = this.dragStart;
-    if (!start || !p.isDown) return;
-    const pos = pointerXY(p);
-    if (!this.dragging && Math.hypot(pos.x - start.x, pos.y - start.y) > DRAG_THRESHOLD) {
-      this.dragging = true;
-    }
-    if (this.dragging) {
-      const dx = (p.x - p.prevPosition.x) / DPR;
-      const dy = (p.y - p.prevPosition.y) / DPR;
-      this.panBy(-dx / this.view.zoom, -dy / this.view.zoom, true);
-    }
+    this.zoomStepTo(stepZoomIndex(nearestZoomIndex(this.zoomTarget()), dir));
   }
 
-  private onPointerUp(p: Phaser.Input.Pointer): void {
-    if (this.tab !== 'colony') return;
-    if (this.pinching) {
-      if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinching = false;
-      this.dragStart = null;
-      this.dragging = false;
-      this.cancelCarry();
-      return;
-    }
-    if (this.endCarry(p)) return; // M2d people
-    const started = this.dragStart;
-    const wasDrag = this.dragging;
-    this.dragStart = null;
-    this.dragging = false;
+  private zoomStepTo(index: number): void {
+    const vp = this.clearRect();
+    zoomTo(this.cam, zoomLevels()[index]!, vp.x + vp.w / 2, vp.y + vp.h / 2, zoomLevels());
+  }
+
+  /** A second tap on a sheet or bar: the first opened it over the room, and the two together zoom. */
+  private tapOff(p: Phaser.Input.Pointer): void {
     if (
-      !started &&
-      !wasDrag &&
-      this.mode.kind === 'browse' &&
-      this.lastTap &&
-      !tapHitsControl(this.input.hitTestPointer(p), (o) => o === this.zone || o instanceof HoloRect)
-    ) {
-      // the first tap opened the bottom sheet: a second tap anywhere (even on the sheet) zooms
-      const last = this.lastTap;
-      const room = this.state.rooms.find((r) => r.id === last.roomId);
-      if (room && this.time.now - last.at <= DOUBLE_TAP_MS) {
-        this.lastTap = null;
-        this.toggleRoomZoom(room);
-      }
+      this.mode.kind !== 'browse' ||
+      !this.lastTap ||
+      tapHitsControl(this.input.hitTestPointer(p), (o) => o === this.zone || o instanceof HoloRect)
+    )
+      return;
+    const last = this.lastTap;
+    const room = this.state.rooms.find((r) => r.id === last.roomId);
+    if (room && this.time.now - last.at <= DOUBLE_TAP_MS) {
+      this.lastTap = null;
+      this.toggleRoomZoom(room);
+    }
+  }
+
+  /**
+   * The right button: send the selected person to the room under it; otherwise leave the mode or close what is
+   * open. It never leaves for the title.
+   */
+  private rightClick(x: number, y: number, overShip: boolean): void {
+    if (this.keysCard.isOpen) return this.keysCard.close();
+    if (this.tab !== 'colony' || this.story.cardOpen || this.prologue.cardOpen) return;
+    if (this.mode.kind !== 'browse') return this.cancelMode();
+    const sel = this.selection;
+    const room = overShip && !this.dialogUp() ? this.roomAtScreen(x, y) : null;
+    if (sel?.kind === 'colonist' && room) {
+      this.dropCrew(sel.id, room);
+      this.bounce(room.id);
       return;
     }
-    if (!started || wasDrag) return;
-    const at = pointerXY(p);
-    this.tap(at.x, at.y);
+    this.callsUi.close();
+    this.closeColonyUi();
+    this.select(null);
   }
 
-  // --- M2d people: long-press (350 ms) a colonist, drag onto a room, release to assign ------------------
-  private beginCarry(sx: number, sy: number): void {
+  // --- M4k: the person in the hand -------------------------------------------------------------------------
+  private carryStart(id: string, x: number, y: number): void {
     this.cancelCarry();
-    if (this.mode.kind !== 'browse' || this.people.isOpen || this.shipUi?.isOpen) return;
-    const hit = this.hitTest(sx, sy);
-    if (hit?.kind !== 'colonist') return;
-    const c = this.state.colonists.find((x) => x.id === hit.id);
-    if (!c || c.building) return;
-    this.carry = {
-      id: hit.id,
-      active: false,
-      x: sx,
-      y: sy,
-      timer: this.time.delayedCall(CARRY_MS, () => {
-        const cur = this.carry;
-        if (!cur || this.dragging || this.pinching) return;
-        cur.active = true;
-        this.dragStart = null;
-      }),
-    };
+    const a = this.actors.get(id);
+    if (!a) return;
+    a.route = null;
+    a.fall = null;
+    a.climb = null;
+    a.cheer = -1;
+    this.lift.cancel(id);
+    this.layerCarry.addAt(a.img, 1);
+    a.img.setOrigin(0.5, 0.18).setAlpha(1);
+    this.carry = { id, x, y, offered: false };
+    this.carryView.start(x);
+    this.drawCarry(16); // under the finger at once; the rooms light on the next frame
   }
 
-  /** While carrying, the pointer moves the colonist; returns true when it consumed the move. */
-  private moveCarry(p: Phaser.Input.Pointer): boolean {
-    const cur = this.carry;
-    if (!cur) return false;
-    const pos = pointerXY(p);
-    cur.x = pos.x;
-    cur.y = pos.y;
-    if (cur.active) return true;
-    const start = this.dragStart;
-    if (start && Math.hypot(pos.x - start.x, pos.y - start.y) > DRAG_THRESHOLD) this.cancelCarry();
-    return false;
-  }
-
-  private endCarry(p: Phaser.Input.Pointer): boolean {
-    const cur = this.carry;
-    if (!cur?.active) {
-      this.cancelCarry();
-      return false;
+  /** Which rooms would take the person in the hand, and what they would add. */
+  private offers(colonistId: string): Offer[] {
+    const out: Offer[] = [];
+    const minute = this.state.minute;
+    for (const room of this.state.rooms) {
+      const rect = roomRect(room);
+      if (this.state.vault.incidents.some((i) => i.roomId === room.id)) {
+        const ok =
+          sendCrewBlock(this.state, room.id, minute) === undefined &&
+          crewCandidates(this.state, room.id, minute).some((c) => c.id === colonistId);
+        if (ok) out.push({ roomId: room.id, rect, respond: true, plan: null });
+        continue;
+      }
+      const plan = dropPlan(this.state, colonistId, room);
+      if (plan) out.push({ roomId: room.id, rect, respond: false, plan });
     }
-    const pos = pointerXY(p);
-    const room = this.roomAtScreen(pos.x, pos.y);
-    const id = cur.id;
-    this.cancelCarry();
-    if (room) this.dropCrew(id, room);
-    this.dragStart = null;
-    this.dragging = false;
-    return true;
+    return out;
   }
 
-  /** A colonist dropped on a room: a room with an incident takes them as a responder, any other as a worker. */
+  private drawCarry(dt: number): void {
+    const cur = this.carry;
+    const a = cur && this.actors.get(cur.id);
+    if (!cur || !a) return;
+    const still = reducedMotion();
+    const w = screenToWorld(this.view, this.viewport, cur.x, cur.y);
+    // held by the collar: the feet swing and dangle
+    const angle = this.carryView.angle(cur.x, dt, still);
+    a.x = w.x;
+    a.y = w.y + COLONIST_H * 0.82;
+    const frame = FRAMES.walk[1 + 2 * loopFrame(this.time.now, 260, 2)]!;
+    a.frame = frame;
+    a.img.setFrame(frame).setPosition(w.x, w.y).setRotation(angle).setScale(a.sx, a.sy);
+    const room = this.roomAtScreen(cur.x, cur.y);
+    this.carryView.draw(room ? { id: room.id, rect: roomRect(room) } : null, this.view.zoom);
+  }
+
+  /** Back onto the floor's layer, standing as usual. */
+  private putDown(a: Actor): void {
+    this.layerActors.add(a.img);
+    a.img.setOrigin(0.5, 1).setRotation(0).setScale(a.sx, a.sy);
+  }
+
+  private carryEnd(x: number, y: number): void {
+    const cur = this.carry;
+    if (!cur) return;
+    const a = this.actors.get(cur.id);
+    const room = this.roomAtScreen(x, y);
+    this.carry = null;
+    this.carryView.clear();
+    if (!a) return;
+    this.putDown(a);
+    const w = screenToWorld(this.view, this.viewport, x, y);
+    const takes =
+      !!room &&
+      (this.state.vault.incidents.some((i) => i.roomId === room.id) ||
+        dropPlan(this.state, cur.id, room) !== null);
+    if (!reducedMotion()) {
+      if (room && takes) {
+        const r = roomRect(room);
+        a.layer = room.layer;
+        a.x = Math.min(r.x + r.w - COLONIST_W / 2, Math.max(r.x + COLONIST_W / 2, w.x));
+      } else {
+        // nowhere to go: back to their own floor, under the hand's release only if that is their room
+        a.layer = a.plan.layer;
+        a.x = Math.min(a.plan.x1, Math.max(a.plan.x0, w.x));
+      }
+      a.y = floorY(a.layer, a.plan.depth);
+      const from = Math.min(a.y, w.y + COLONIST_H * 0.82);
+      a.fall = startFall(from);
+      a.img.setPosition(a.x, from);
+    } else {
+      a.y = floorY(a.plan.layer, a.plan.depth);
+      a.x = Math.min(a.plan.x1, Math.max(a.plan.x0, a.x));
+      a.img.setPosition(a.x, a.y);
+    }
+    a.phase = 'stand';
+    a.tx = a.x;
+    if (room) this.dropCrew(cur.id, room);
+  }
+
+  /** A colonist sent to a room: an incident takes them as a responder, a full room swaps out its weakest. */
   private dropCrew(colonistId: string, room: Room): void {
     if (this.state.vault.incidents.some((i) => i.roomId === room.id)) {
       this.people.sendCrew(room.id, [colonistId]);
       return;
     }
-    this.people.assign(colonistId, room.id);
+    const plan = dropPlan(this.state, colonistId, room);
+    if (!plan?.swapId) {
+      this.people.assign(colonistId, room.id);
+      return;
+    }
+    this.swap(colonistId, room, plan);
+  }
+
+  private swap(colonistId: string, room: Room, plan: DropPlan): void {
+    const name = (id: string): string => {
+      const c = this.state.colonists.find((x) => x.id === id);
+      return c ? fullName(c) : '';
+    };
+    for (const action of plan.actions) if (this.dispatch(action)) return;
+    this.eventLine.show(
+      t('ui.drop.swapped', {
+        name: name(colonistId),
+        other: name(plan.swapId!),
+        room: roomName(room),
+      }),
+      this.time.now,
+    );
   }
 
   private cancelCarry(): void {
     const cur = this.carry;
     if (!cur) return;
-    cur.timer.remove(false);
     this.carry = null;
+    this.carryView.clear();
     const a = this.actors.get(cur.id);
-    if (a) {
-      a.img.setAlpha(1).setPosition(a.x, a.y);
+    if (!a) return;
+    this.putDown(a);
+    a.layer = a.plan.layer;
+    a.x = Math.min(a.plan.x1, Math.max(a.plan.x0, a.x));
+    a.y = floorY(a.layer, a.plan.depth);
+    a.tx = a.x;
+    a.phase = 'stand';
+    a.img.setPosition(a.x, a.y);
+  }
+
+  /** A drag that began on a full tray takes every full tray it crosses. */
+  private sweepAt(x: number, y: number, taken: Set<string>): void {
+    const id =
+      this.trayAt(x, y) ??
+      (() => {
+        const room = this.roomAtScreen(x, y);
+        return room && this.roomViews.get(room.id)?.tray.visible ? room.id : null;
+      })();
+    if (id && !taken.has(id) && this.roomViews.get(id)?.tray.visible) {
+      taken.add(id);
+      this.bounce(id);
+      void this.dispatch({ type: 'collect', roomId: id });
     }
+  }
+
+  private bounce(roomId: string): void {
+    this.taps = this.taps.filter((x) => x.roomId !== roomId);
+    this.taps.push({ roomId, t: 0 });
+  }
+
+  // --- M4k: hover ------------------------------------------------------------------------------------------
+  private hover(target: Target | null, x: number, y: number): void {
+    this.hovered = target && target.kind !== 'empty' ? { ...target, x, y } : null;
+  }
+
+  /** The light under the mouse, the bounce of a tap and the small card. */
+  private drawHover(dt: number): void {
+    const g = this.hoverG.clear();
+    for (const tap of this.taps) {
+      tap.t += dt;
+      const room = this.state.rooms.find((r) => r.id === tap.roomId);
+      if (!room) continue;
+      const k = Math.min(1, tap.t / TAP_FX_MS);
+      const r = roomRect(room);
+      const grow = reducedMotion() ? 0 : 6 * Math.sin(Math.PI * k);
+      g.fillStyle(0xfff2c8, 0.22 * (1 - k)).fillRect(r.x, r.y, r.w, r.h);
+      g.lineStyle(3, 0xfff2c8, 0.9 * (1 - k)).strokeRect(
+        r.x - grow,
+        r.y - grow,
+        r.w + 2 * grow,
+        r.h + 2 * grow,
+      );
+    }
+    this.taps = this.taps.filter((x) => x.t < TAP_FX_MS);
+    const h = this.hovered;
+    if (!h || this.carry || this.dialogUp()) return this.hoverCard.hide();
+    let model: HoverModel | null;
+    if (h.kind === 'person') {
+      const a = this.actors.get(h.id);
+      if (a) {
+        g.lineStyle(2, 0xffffff, 0.9).strokeEllipse(a.x, a.y - 2, 40, 12);
+        g.fillStyle(0xffffff, 0.14).fillEllipse(a.x, a.y - 2, 40, 12);
+      }
+      model = personHover(this.state, h.id);
+    } else {
+      const room = this.state.rooms.find((r) => r.id === h.id);
+      const box = room ? roomRect(room) : hullBayRect(h.id as HullBayId);
+      g.fillStyle(0xffffff, 0.07).fillRect(box.x, box.y, box.w, box.h);
+      g.lineStyle(2, 0xffffff, 0.75).strokeRect(box.x + 1, box.y + 1, box.w - 2, box.h - 2);
+      model = room ? roomHover(this.state, h.id) : null;
+    }
+    // the open sheet already says all this
+    if (!model || this.selection?.id === h.id || this.mode.kind !== 'browse')
+      return this.hoverCard.hide();
+    this.hoverCard.show(model, h.x, h.y, this.clearRect());
   }
 
   private moveSelectedColonist(): void {
@@ -3767,45 +4133,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   private otherListOpen(): boolean {
     return this.people.isOpen || this.shipUi.isOpen || this.buildMenu.open;
-  }
-
-  /** Draw the carried colonist under the pointer and outline the room they would join. */
-  private drawCarry(): void {
-    const cur = this.carry;
-    if (!cur?.active) return;
-    const a = this.actors.get(cur.id);
-    if (!a) return;
-    const w = screenToWorld(this.view, this.viewport, cur.x, cur.y);
-    a.img.setAlpha(0.85).setPosition(w.x, w.y + COLONIST_H / 2);
-    const room = this.roomAtScreen(cur.x, cur.y);
-    if (!room) return;
-    const def = getRoomDef(room.type);
-    const staffed = this.state.colonists.filter((c) => c.roomId === room.id && !c.building).length;
-    const struck = this.state.vault.incidents.some((i) => i.roomId === room.id);
-    const ok = struck
-      ? sendCrewBlock(this.state, room.id, this.state.minute) === undefined &&
-        crewCandidates(this.state, room.id, this.state.minute).some((c) => c.id === cur.id)
-      : !room.construction &&
-        takesCrew(def) &&
-        (staffed < slotsOf(def, room.cells) ||
-          this.state.colonists.find((c) => c.id === cur.id)?.roomId === room.id);
-    const r = roomRect(room);
-    this.ring
-      .lineStyle(4, ok ? COLORS.amber : COLORS.danger, 1)
-      .strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
-  }
-  // --- end M2d people: long-press drag
-
-  /** Pan by world pixels. `now` moves the view at once (dragging); otherwise it eases. */
-  private panBy(dx: number, dy: number, now: boolean): void {
-    this.goal = clampView(
-      { ...this.goal, scrollX: this.goal.scrollX + dx, scrollY: this.goal.scrollY + dy },
-      this.viewport,
-    );
-    if (now) {
-      this.view = { ...this.view, scrollX: this.goal.scrollX, scrollY: this.goal.scrollY };
-      this.applyView();
-    }
   }
 
   // --- selecting ---------------------------------------------------------------------------------------
@@ -3847,6 +4174,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const trayRoom = this.trayAt(sx, sy);
     if (trayRoom) {
       this.lastTap = null;
+      this.bounce(trayRoom);
       void this.dispatch({ type: 'collect', roomId: trayRoom });
       return;
     }
@@ -3877,6 +4205,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         return;
       }
     }
+    // one tap on a room with a full tray collects it, and its sheet stays shut (M4k)
+    if (
+      hit?.kind === 'room' &&
+      this.statuses.get(hit.id)?.trayFull &&
+      this.roomViews.get(hit.id)?.tray.visible &&
+      !this.state.vault.incidents.some((i) => i.roomId === hit.id)
+    ) {
+      this.bounce(hit.id);
+      void this.dispatch({ type: 'collect', roomId: hit.id });
+      return;
+    }
+    if (hit?.kind === 'room') this.bounce(hit.id);
     // a tap on a colonist counts for the room they stand in, so double-tapping a busy room works too
     const tapped =
       hit?.kind === 'room'
@@ -3892,30 +4232,32 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       tapped &&
       this.state.vault.incidents.some((i) => i.roomId === tapped)
     ) {
-      this.select({ kind: 'room', id: tapped });
+      this.select({ kind: 'room', id: tapped }, false);
       return;
     }
     if (!hit) {
       const w = screenToWorld(this.view, this.viewport, sx, sy);
       const bay = this.inViewport(sx, sy) ? hullBayAt(this.state, w.x, w.y, this.view.zoom) : null;
       if (bay) {
-        this.select({ kind: 'bay', id: bay });
+        this.select({ kind: 'bay', id: bay }, false);
         return;
       }
     }
-    this.select(hit);
+    // tapped where it is seen: nothing moves
+    this.select(hit, false);
   }
 
-  /** Double-tap: zoom to the closest level centred on the room; at the closest level, back to the default. */
+  /** Double-tap: zoom to the closest level centred on the room; at the closest level, back to the opening one. */
   private toggleRoomZoom(room: Room): void {
     const r = roomRect(room);
-    const closest = zoomLevels().length - 1;
-    this.zoomIndex = this.zoomIndex === closest ? DEFAULT_ZOOM_INDEX : closest;
-    const zoomed = { ...this.goal, zoom: zoomLevels()[this.zoomIndex]! };
-    this.goal = centerOn(zoomed, this.viewport, r.x + r.w / 2, r.y + r.h / 2);
+    const closest = zoomLevels()[zoomLevels().length - 1]!;
+    const zoom = this.zoomTarget() === closest ? this.openZoom : closest;
+    const to = centerOn({ ...this.view, zoom }, this.clearRect(), r.x + r.w / 2, r.y + r.h / 2);
+    flyTo(this.cam, to, this.viewport, reducedMotion());
   }
 
-  select(sel: Selection): void {
+  /** `reveal`: bring it into view if it is hidden (a tap never does: it was tapped where it is). */
+  select(sel: Selection, reveal = true): void {
     if (sel?.kind !== this.selection?.kind || sel?.id !== this.selection?.id) {
       this.panel.resetScroll();
     }
@@ -3924,30 +4266,27 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.drawFx();
     this.updatePanelRows();
     this.layoutBars();
-    if (sel) this.focusSelection(sel);
+    if (sel && reveal) this.revealSelection(sel);
   }
 
-  /** Scroll so the selected thing is visible in the space the panel leaves. */
-  private focusSelection(sel: NonNullable<Selection>): void {
-    let wx: number;
-    let wy: number;
+  private revealSelection(sel: NonNullable<Selection>): void {
     if (sel.kind === 'room') {
-      const room = this.state.rooms.find((r) => r.id === sel.id) as Room;
-      const r = roomRect(room);
-      wx = r.x + r.w / 2;
-      wy = r.y + r.h / 2;
-    } else if (sel.kind === 'bay') {
-      const r = hullBayRect(sel.id);
-      wx = r.x + r.w / 2;
-      wy = r.y + r.h / 2;
-    } else {
+      const room = this.state.rooms.find((r) => r.id === sel.id);
+      if (room) this.reveal(roomRect(room));
+    } else if (sel.kind === 'bay') this.reveal(hullBayRect(sel.id));
+    else {
       const a = this.actors.get(sel.id);
-      if (!a) return;
-      wx = a.x;
-      wy = a.y - COLONIST_H / 2;
+      if (a) this.reveal(colonistBounds(a.x, a.y, COLONIST_W));
     }
-    const target = centerOn(this.goal, this.viewport, wx, wy);
-    this.goal = target;
+  }
+
+  /** Scroll until a world rectangle shows clear of any panel; nothing moves when it already does. */
+  private reveal(r: Rect, always = false): void {
+    const cover = this.cover();
+    if (!always && rectShows(this.view, this.viewport, r, cover)) return;
+    const to = centerOn(this.view, this.clearRect(), r.x + r.w / 2, r.y + r.h / 2);
+    camGoTo(this.cam, to, reducedMotion());
+    if (reducedMotion()) this.applyView();
   }
 
   // --- M2d build half: modes, build menu, room actions ---------------------------------------------------
@@ -4018,7 +4357,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Banner, action cluster and menu geometry for the current mode (called from `layoutBars`). */
   private layoutModeUi(): void {
-    const vp = this.viewport;
+    const vp = this.clearRect();
     const m = this.mode;
     if (m.kind === 'place') {
       this.banner.show('ui.colony.mode.place', { room: t(getRoomDef(m.roomType).nameKey) }, vp);
@@ -4159,12 +4498,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     };
     if (m.kind === 'assign') {
       for (const room of this.state.rooms) {
-        const ok = applyAction(
-          this.state,
-          { type: 'assign', colonistId: m.colonistId, roomId: room.id },
-          this.state.minute,
-        ).ok;
-        if (ok) glow(roomRect(room));
+        const plan = dropPlan(this.state, m.colonistId, room);
+        if (plan && plan.actions.length > 0) glow(roomRect(room));
       }
     } else if (m.kind === 'place' || m.kind === 'move') {
       const sp = this.modeSpots();
@@ -4225,8 +4560,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.placeEventLine(time);
       return;
     }
-    this.keyboardPan(dt);
-    this.easeView(dt);
+    this.moveCamera(dt);
+    this.shipInput?.update();
     this.updateActors(dt, time);
     this.updateTrays(time);
     this.placeColonistMore();
@@ -4235,48 +4570,51 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateSignalFx(time);
     this.groundFx?.update(time, reducedMotion(), this.state);
     this.incidentFx.update(time);
+    this.drawHover(dt);
     this.refreshTips(false);
     this.eventLine.place(
       this.viewport.x + 8,
       this.eventLineY(),
-      this.viewport.w - 16,
+      this.clearRect().w - 16,
       time,
       this.actionButtons(),
     );
   }
 
-  private keyboardPan(dt: number): void {
+  /** Nothing moving and nothing left to spring back. */
+  private camSettled(): boolean {
+    const c = this.cam;
+    if (c.zoom || c.goal || c.vx || c.vy) return false;
+    const v = clampScroll(c.view, { w: WORLD_W, h: WORLD_H }, this.viewport, this.cover());
+    return (
+      Math.abs(v.scrollX - c.view.scrollX) < 0.01 && Math.abs(v.scrollY - c.view.scrollY) < 0.01
+    );
+  }
+
+  /** WASD (and the arrows when the cursor leaves them), then glide, spring and zoom. */
+  private moveCamera(dt: number): void {
     const k = this.keys;
     const down = (a?: Phaser.Input.Keyboard.Key, b?: Phaser.Input.Keyboard.Key) =>
       Boolean(a?.isDown || b?.isDown);
-    const dx = (down(k.D, k.RIGHT) ? 1 : 0) - (down(k.A, k.LEFT) ? 1 : 0);
-    const dy = (down(k.S, k.DOWN) ? 1 : 0) - (down(k.W, k.UP) ? 1 : 0);
-    if (dx === 0 && dy === 0) return;
-    const step = (PAN_SPEED * dt) / 1000 / this.view.zoom;
-    this.panBy(dx * step, dy * step, true);
-  }
-
-  private easeView(dt: number): void {
-    const v = this.view;
-    const g = this.goal;
-    const same =
-      Math.abs(v.zoom - g.zoom) < 0.001 &&
-      Math.abs(v.scrollX - g.scrollX) < 0.3 &&
-      Math.abs(v.scrollY - g.scrollY) < 0.3;
-    if (same) {
-      if (v.zoom !== g.zoom || v.scrollX !== g.scrollX || v.scrollY !== g.scrollY) {
-        this.view = { ...g };
-        this.applyView();
-      }
-      return;
+    const still = reducedMotion();
+    if (!this.dialogUp() && !this.buildMenu.open) {
+      const dx = (down(k.D, k.RIGHT) ? 1 : 0) - (down(k.A, k.LEFT) ? 1 : 0);
+      const dy = (down(k.S, k.DOWN) ? 1 : 0) - (down(k.W, k.UP) ? 1 : 0);
+      drive(this.cam, dx, dy, dt, still);
     }
-    const k = easeShare(dt, 70);
-    this.view = {
-      zoom: v.zoom + (g.zoom - v.zoom) * k,
-      scrollX: v.scrollX + (g.scrollX - v.scrollX) * k,
-      scrollY: v.scrollY + (g.scrollY - v.scrollY) * k,
-    };
-    this.applyView();
+    const changed = stepCamera(
+      this.cam,
+      dt,
+      { w: WORLD_W, h: WORLD_H },
+      this.viewport,
+      zoomLevels(),
+      {
+        still,
+        held: this.shipInput?.holding ?? false,
+        cover: this.cover(),
+      },
+    );
+    if (changed) this.applyView();
   }
 
   /** Reactor glow and hydroponics lamp flicker: a few light overlays, redrawn about 11 times a second. */
@@ -4325,9 +4663,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     ring.clear();
     this.updateLift(dt);
     for (const a of this.actors.values()) {
-      if (this.carry?.active && this.carry.id === a.id) continue; // M2d people: carried
+      if (this.carry?.id === a.id) continue; // in the hand
       const plan = a.plan;
-      if (a.route) this.stepRoute(a, dt);
+      if (a.fall) this.stepLanding(a, dt);
+      else if (a.route) this.stepRoute(a, dt);
       else if (a.phase === 'walk') {
         const step = (a.speed * dt) / 1000;
         const dx = a.tx - a.x;
@@ -4336,11 +4675,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           a.phase = 'stand';
           a.timer = 2500 + Math.random() * 6000;
           a.working = plan.active && Math.random() < 0.75;
+          if (a.working) a.spell++;
         } else {
           a.x += Math.sign(dx) * step;
           a.dir = dx > 0 ? 1 : -1;
         }
-        a.img.x = this.pixel ? Math.round(a.x) : a.x;
       } else {
         a.timer -= dt;
         if (a.timer <= 0) {
@@ -4350,23 +4689,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           } else {
             a.timer = 3000 + Math.random() * 5000;
             a.working = plan.active && (!plan.wander || Math.random() < 0.75);
+            if (a.working) a.spell++;
           }
         }
       }
-      let pose: 'idle' | 'walk' | 'work';
-      if (a.route) pose = a.route.stage === 'walk' ? 'walk' : 'idle';
-      else if (a.phase === 'walk') pose = 'walk';
-      else pose = a.working && plan.active ? 'work' : 'idle';
-      const names = FRAMES[pose];
-      const period = pose === 'walk' ? 130 : pose === 'work' ? 340 : 800;
-      const i = still ? 0 : Math.floor((time + a.seed) / period) % names.length;
-      const name = names[i]!;
-      if (name !== a.frame) {
-        a.frame = name;
-        a.img.setFrame(name);
-      }
-      const flip = a.dir < 0;
-      if (a.img.flipX !== flip) a.img.setFlipX(flip);
+      this.poseActor(a, dt, time, still);
     }
     const sel = this.selection;
     if (sel?.kind === 'colonist') {
@@ -4375,7 +4702,78 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         ring.lineStyle(3, COLORS.holo, 1).strokeEllipse(a.x, a.y - 2, 40, 12);
       }
     }
-    this.drawCarry(); // M2d people
+    if (this.carry) {
+      if (!this.carry.offered) {
+        this.carry.offered = true;
+        this.carryView.offer(this.offers(this.carry.id));
+      }
+      this.drawCarry(dt);
+    }
+  }
+
+  /** A dropped person falls, takes it in the knees, then runs to their post. */
+  private stepLanding(a: Actor, dt: number): void {
+    const floor = floorY(a.layer, a.plan.depth);
+    a.fall = stepFall(a.fall!, floor, dt);
+    a.y = a.fall.y;
+    if (!fallDone(a.fall)) return;
+    a.fall = null;
+    a.y = floor;
+    this.startCommute(a, false);
+  }
+
+  /** The picture for this frame: which frame, which way, and the small offsets of weight. */
+  private poseActor(a: Actor, dt: number, time: number, still: boolean): void {
+    const plan = a.plan;
+    const running = a.route?.stage === 'walk';
+    let pose: 'idle' | 'walk' | 'work';
+    if (a.route) pose = running ? 'walk' : 'idle';
+    else if (a.phase === 'walk') pose = 'walk';
+    else pose = a.working && plan.active && !a.fall ? 'work' : 'idle';
+    let name: string;
+    let dip = 0;
+    if (still) name = FRAMES[pose][0]!;
+    else if (pose === 'work') {
+      const w = workPose(workMotion(a.seed, a.spell), time + a.seed);
+      name = FRAMES.work[w.frame % FRAMES.work.length]!;
+      dip = w.dip;
+    } else {
+      const period = pose === 'walk' ? (running ? RUN_FRAME_MS : WALK_FRAME_MS) : 800;
+      name = FRAMES[pose][Math.floor((time + a.seed) / period) % FRAMES[pose].length]!;
+    }
+    if (name !== a.frame) {
+      a.frame = name;
+      a.img.setFrame(name);
+    }
+    // turning round takes a moment
+    if (a.dir !== a.face && a.turn < 0) a.turn = still ? TURN_MS : 0;
+    let width = 1;
+    if (a.turn >= 0) {
+      a.turn += dt;
+      if (turnedOver(a.turn)) a.face = a.dir;
+      width = turnWidth(a.turn);
+      if (a.turn >= TURN_MS) a.turn = -1;
+    }
+    if (a.img.flipX !== a.face < 0) a.img.setFlipX(a.face < 0);
+    let x = a.x;
+    let y = a.y + dip;
+    if (a.cheer !== -1) {
+      a.cheer += dt;
+      y -= cheerLift(a.cheer);
+      if (a.cheer >= CHEER_MS) a.cheer = -1;
+    }
+    if (a.climb) {
+      a.climb.t += dt;
+      const k = a.climb.t / CLIMB_MS;
+      if (k >= 1 || still) a.climb = null;
+      else {
+        x = a.climb.x + (x - a.climb.x) * k;
+        y = a.climb.y + (y - a.climb.y) * k - climbLift(k);
+      }
+    }
+    const squash = a.fall ? landSquash(a.fall.landed) : { sx: 1, sy: 1 };
+    a.img.setScale(a.sx * width * squash.sx, a.sy * squash.sy);
+    a.img.setPosition(this.pixel ? Math.round(x) : x, this.pixel ? Math.round(y) : y);
   }
 
   // --- dev hook ----------------------------------------------------------------------------------------
@@ -4390,6 +4788,24 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       get view() {
         return scene.view;
       },
+      /** M4k: what the hand and the camera are doing. */
+      feel: () => ({
+        clear: scene.clearRect(),
+        cover: scene.cover(),
+        steps: [...zoomLevels()],
+        openZoom: scene.openZoom,
+        carrying: scene.carry?.id ?? null,
+        offers: scene.carryView.offered.map((o) => ({
+          room: o.roomId,
+          label: scene.carryView.labelFor(o.roomId),
+        })),
+        hover: scene.hoverCard.rect.w > 0 ? { ...scene.hoverCard.rect } : null,
+        keys: scene.keysCard.isOpen,
+        buildOpen: scene.buildMenu.open,
+        dialog: scene.dialogUp(),
+        atRest: scene.camSettled(),
+        world: { x: scene.world.x, y: scene.world.y },
+      }),
       get viewport() {
         return scene.viewport;
       },
@@ -4542,7 +4958,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       missionUi: () => scene.missionUi.debug(),
       /** Redraw the HUD from the state (dev). */
       refreshHud: () => scene.refreshHud(),
-      zoomIndex: () => scene.zoomIndex,
+      zoomIndex: () => nearestZoomIndex(scene.zoomTarget()),
       /** M3b2: the Map tab and the war table. */
       get tab() {
         return scene.tab;

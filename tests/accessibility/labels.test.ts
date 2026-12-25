@@ -151,7 +151,8 @@ describe('every hold has a tap alternative', () => {
  * Every place that follows a moving finger, and its tap path. A new one fails here until it has one.
  */
 const DRAGS: Readonly<Record<string, string>> = {
-  'colony/ColonyScene.ts': 'carry: ⋯ or the sheet, then tap a room. pan: tap a room to centre it',
+  'colony/feel/ShipInput.ts':
+    'carry: ⋯ or the sheet, then tap a room. pan: the arrows, or WASD. sweep: tap each tray',
   'colony/scrollDrag.ts': 'the page button (TapScroll)',
   'colony/PickList.ts': 'the page button (TapScroll)',
   'colony/ReportPanel.ts': 'the page button (TapScroll)',
@@ -203,8 +204,8 @@ describe('every long-press and drag has a tap path', () => {
   it('has a ⋯ for the colonist a long-press would pick up', () => {
     expect(en['ui.access.more']).toBe('⋯');
     expect(source('colony/ColonyScene.ts')).toContain('new ColonistMore(');
-    // the one long-press in the game
+    // nothing is held still any more (M4k): a drag that starts on a person carries at once
     const presses = files.filter((f) => /CARRY_MS|longpress|longPress\(/.test(source(f)));
-    expect(presses).toEqual(['colony/ColonyScene.ts']);
+    expect(presses).toEqual([]);
   });
 });

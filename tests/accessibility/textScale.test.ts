@@ -89,6 +89,7 @@ const ELSEWHERE: Record<string, string> = {
   'battle/BattleScene.ts': 'a marker label on the board',
   'battle/missionFlow.ts': 'one centred line on a plain cover',
   'colony/IncidentFx.ts': 'plates on the cutaway art',
+  'colony/feel/CarryView.ts': 'one short label inside each lit room, sized from its own words',
   'colony/ColonyScene.ts': 'single centred lines, room labels on the art, and one Zoom button',
   'eden/EdenView.ts': 'two buttons on the war table art (checked in the browser)',
   'eden/RegionLayer.ts': 'region tags on the war table, sized from their own words',

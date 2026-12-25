@@ -22,6 +22,8 @@ export interface ButtonOptions {
   spoken?: () => string;
 }
 
+const HOVER_ALPHA = 0.1;
+
 /** Tappable button with a hit area of at least MIN_TAP x MIN_TAP. Text comes from a string key. */
 export class Button extends Phaser.GameObjects.Container {
   private readonly bg: Phaser.GameObjects.Rectangle;
@@ -31,6 +33,7 @@ export class Button extends Phaser.GameObjects.Container {
   private vars?: MessageVars;
   private selected = false;
   private enabled = true;
+  private hint: Phaser.GameObjects.Text | null = null;
   private readonly opts: ButtonOptions;
 
   constructor(scene: Phaser.Scene, x: number, y: number, opts: ButtonOptions) {
@@ -53,10 +56,18 @@ export class Button extends Phaser.GameObjects.Container {
     this.add([this.box, this.label, this.bg]);
     this.bg.setInteractive({ useHandCursor: true });
     this.bg.on('pointerdown', () => this.box.setAlpha(0.7));
-    this.bg.on('pointerout', () => this.box.setAlpha(1));
-    this.bg.on('pointerup', () => {
+    // a mouse over it lights it (a finger has no hover)
+    this.bg.on('pointerover', (p: Phaser.Input.Pointer) => {
+      if (this.enabled && !p.wasTouch) this.bg.setFillStyle(0xffffff, HOVER_ALPHA);
+    });
+    this.bg.on('pointerout', () => {
       this.box.setAlpha(1);
-      if (this.enabled) opts.onClick();
+      this.bg.setFillStyle(0xffffff, 0.01);
+    });
+    this.bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      this.box.setAlpha(1);
+      // the right and middle buttons close and pan: they press nothing
+      if (this.enabled && !(p.button > 0)) opts.onClick();
     });
     scene.add.existing(this);
     this.refresh();
@@ -74,6 +85,17 @@ export class Button extends Phaser.GameObjects.Container {
         return { x: x - this.width / 2, y: y - this.height / 2, w: this.width, h: this.height };
       },
     }));
+  }
+
+  /** Show the key that does this, in the corner (only asked for on devices with a mouse). */
+  setHotkey(key: string): this {
+    this.hint ??= this.scene.add
+      .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontSize: fontPx(11), color: COLORS.textDim })
+      .setOrigin(1, 0)
+      .setResolution(DPR);
+    this.hint.setText(key).setColor(this.opts.primary ? COLORS.textOnAccent : COLORS.textDim);
+    this.addAt(this.hint, 2);
+    return this.refresh();
   }
 
   setLabel(key: string, vars?: MessageVars): this {
@@ -149,6 +171,7 @@ export class Button extends Phaser.GameObjects.Container {
       )
       .setSize(w, h);
     this.box.setPosition(-w / 2, -h / 2);
+    this.hint?.setPosition(w / 2 - 4, -h / 2 + 2);
     this.setSize(w, h);
     return this;
   }

@@ -769,9 +769,13 @@ export class TabBar {
         .setOrigin(0, 0)
         .setDepth(HUD_DEPTH + 3)
         .setInteractive({ useHandCursor: OPEN_TABS.includes(id) });
-      hit.on('pointerup', () => {
-        if (OPEN_TABS.includes(id)) this.onSelect(id);
+      hit.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (OPEN_TABS.includes(id) && !(p.button > 0)) this.onSelect(id);
       });
+      hit.on('pointerover', (p: Phaser.Input.Pointer) => {
+        if (OPEN_TABS.includes(id) && !p.wasTouch) hit.setFillStyle(0xffffff, 0.1);
+      });
+      hit.on('pointerout', () => hit.setFillStyle(0xffffff, 0.01));
       speaks(hit, () => ({
         id: hit,
         label:
@@ -793,6 +797,19 @@ export class TabBar {
 
   get current(): TabId {
     return this.active;
+  }
+
+  private readonly hints: Phaser.GameObjects.Text[] = [];
+
+  /** Number each tab with the key that opens it (devices with a mouse). */
+  showHotkeys(scene: Phaser.Scene): void {
+    this.tabs.forEach((_, i) => {
+      const hint = text(scene, FONT_DISPLAY, 11, COLORS.textDim)
+        .setText(String(i + 1))
+        .setDepth(HUD_DEPTH + 2);
+      this.hints.push(hint);
+      this.objects.push(hint);
+    });
   }
 
   /** Highlight a tab. */
@@ -823,6 +840,7 @@ export class TabBar {
       const locked = !OPEN_TABS.includes(tab.id);
       fitText(tab.label, tw - 4);
       tab.label.setPosition(x + tw / 2, y + (locked ? 16 : (TAB_H - PAD) / 2));
+      this.hints[this.tabs.indexOf(tab)]?.setPosition(x + 5, y + 3);
       tab.note.setPosition(x + tw / 2, y + 36);
       tab.hit.setPosition(x, y).setSize(tw, TAB_H - PAD);
       tab.hit.input?.hitArea.setTo(0, 0, tw, TAB_H - PAD);
