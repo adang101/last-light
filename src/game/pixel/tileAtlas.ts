@@ -13,6 +13,7 @@
  */
 import { PixelBuffer } from './buffer';
 import {
+  HANGAR_SURFACE_TEX,
   RANGE_SURFACE_TEX,
   WRECK_SURFACE_TEX,
   FACE_STYLES,
@@ -26,6 +27,7 @@ import {
   type SurfaceTex,
 } from './ground';
 import {
+  HANGAR_PROP_KINDS,
   RANGE_PROP_KINDS,
   CALL_PROP_KINDS,
   WAR_PROP_KINDS,
@@ -50,7 +52,7 @@ export const PIXEL_TILE_DIR = 'pixel/tiles/';
  * The sets. `war` (M4e: the drop pod's frames, the Sabotage cores and charge, the Rescue pen and captives) is loaded
  * by the ground war's maps, `calls` (M4k: boardCall.ts) by a call's. `wreck` (P7: the Kindling crash site's furrow, hull, wing, debris, pod and objective sprites) and `range`
  * (P7: the Anvil range's floor, lanes, barriers, blast walls and targets) are loaded on top of a biome's sets by the
- * maps that need them (`setsForTheme`).
+ * maps that need them (`setsForTheme`). `hangar` (K3, boardHangar.ts) is the Ember's hangar deck, with `ground` alone under it.
  */
 export const TILE_SETS = [
   'ground',
@@ -63,6 +65,7 @@ export const TILE_SETS = [
   'range',
   'war',
   'calls',
+  'hangar',
 ] as const;
 export type TileSet = (typeof TILE_SETS)[number];
 
@@ -77,6 +80,7 @@ const SET_RUNS: Record<TileSet, readonly RunKind[]> = {
   range: [],
   war: [],
   calls: [],
+  hangar: [],
 };
 
 /** Extra surfaces and props of the P7 sets. */
@@ -84,6 +88,7 @@ const SET_SURFACES: Partial<Record<TileSet, readonly SurfaceTex[]>> = {
   ground: SURFACE_TEX,
   wreck: WRECK_SURFACE_TEX,
   range: RANGE_SURFACE_TEX,
+  hangar: HANGAR_SURFACE_TEX,
 };
 const SET_PROPS: Partial<Record<TileSet, readonly PropKind[]>> = {
   props: PROP_KINDS,
@@ -91,16 +96,19 @@ const SET_PROPS: Partial<Record<TileSet, readonly PropKind[]>> = {
   range: RANGE_PROP_KINDS,
   war: WAR_PROP_KINDS,
   calls: CALL_PROP_KINDS,
+  hangar: HANGAR_PROP_KINDS,
 };
 
 /** A board theme over a biome (P7): the Kindling crash site or the Anvil range. */
-export type BoardThemeId = 'crash_site' | 'range' | 'ground_war' | 'call' | 'call_pod';
+export type BoardThemeId = 'crash_site' | 'range' | 'ground_war' | 'call' | 'call_pod' | 'hangar';
 
 /** The sets a map's battle loads: its biome's, plus its theme's. */
 export function setsForTheme(b: ArtBiome, theme?: BoardThemeId | null): TileSet[] {
   const base = setsForBiome(b);
   if (theme === 'crash_site') return [...base, 'wreck'];
   if (theme === 'range') return [...base, 'range'];
+  // K3: the hangar deck is all its own: nothing of a biome is drawn but the board's edge.
+  if (theme === 'hangar') return ['ground', 'hangar'];
   // M4e: a Sabotage or Rescue map, or a Cinder drop: the cores, the pen, the pods (boardWar.ts).
   if (theme === 'ground_war') return [...base, 'war'];
   // M4k: a call: its own pieces and the ground war's (cores, pen, charge); a lifeboat's needs the crash site's too.

@@ -344,7 +344,7 @@ describe('dropping a person on a room', () => {
     s = structuredClone(s);
     const staff = s.colonists.filter((c) => c.roomId === room.id);
     staff.forEach((c, i) => {
-      c.skills[def.skill!] = 9 - i * 2;
+      c.skills = { ...c.skills, [def.skill!]: 9 - i * 2 };
       c.traits = [];
       c.morale = 70;
     });

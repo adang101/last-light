@@ -15,7 +15,8 @@
     "balance:act2": "node scripts/balance-act2.mjs",
     "build:functions": "node scripts/build-functions.mjs",
     "build:pixel": "node scripts/build-pixel.mjs",
-    "balance:colony": "node scripts/balance-report.mjs"
+    "balance:colony": "node scripts/balance-report.mjs",
+    "balance:battle": "node scripts/ship-battle-balance.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
