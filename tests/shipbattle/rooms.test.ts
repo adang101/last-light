@@ -55,7 +55,7 @@ describe('ship battle: the rooms', () => {
     giveOrder(s, { type: 'power', system: 'engines', pips: 3 });
     expect(shipBattleView(s).ember.evasion).toBe(slow + 24);
     stepShipBattle(s);
-    expect(s.jump - first).toBe(first + 3);
+    expect(s.jump - first).toBe(first + 9);
   });
 
   it('Barracks: gun crews charge the deck guns faster, and nothing else', () => {

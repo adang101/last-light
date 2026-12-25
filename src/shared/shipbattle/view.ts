@@ -16,6 +16,7 @@ import {
   evasion,
   flakMax,
   holdsOf,
+  jumpRate,
   livePower,
   postsOf,
   sensorsLevel,
@@ -106,7 +107,14 @@ export function shipBattleView(s: ShipBattleState) {
       },
       flak: { layers: s.flakLayers, max: flakMax(power) },
       evasion: evasion(s, power),
-      jump: { progress: share(s.jump, def.jump), bridge: bridgeState(s), shown: !def.script },
+      jump: {
+        progress: share(s.jump, def.jump),
+        /** Points a tick now, and the seconds left at that rate (null: it is not spooling). */
+        rate: jumpRate(s, power),
+        secondsLeft: jumpRate(s, power) > 0 ? Math.ceil((def.jump - s.jump) / jumpRate(s, power) / 10) : null, // prettier-ignore
+        bridge: bridgeState(s),
+        shown: !def.script,
+      },
       weapons: s.weapons.map((w, i) => {
         const d = EMBER_WEAPONS[i] as (typeof EMBER_WEAPONS)[number];
         return {
@@ -136,7 +144,7 @@ export function shipBattleView(s: ShipBattleState) {
         index: i,
         kind: r.kind,
         integrity: r.integrity / FULL,
-        wrecked: r.integrity <= 0,
+        wrecked: r.wrecked,
         warned: shots.some((x) => x.side === 'ember' && x.target === String(i)),
         repairing: sensors > 0 && s.enemy.repairRoom === i && s.tick >= s.enemy.repairArrives,
       })),

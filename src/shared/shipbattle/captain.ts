@@ -27,13 +27,20 @@ export const CAPTAIN_EVERY = 5;
 export interface CaptainStyle {
   crew: boolean;
   power: boolean;
+  /** Ticks between looks, and the most orders given at one. */
+  every?: number;
+  most?: number;
+  /** The Kindlings are not sent out before this tick. */
+  wingFrom?: number;
 }
 export const PLAIN_CAPTAIN: CaptainStyle = { crew: true, power: true };
+/** Somebody learning the ship: one order every ten seconds. */
+export const BEGINNER_CAPTAIN: CaptainStyle = { crew: true, power: true, every: 100, most: 1 };
 
 type Step = readonly [PowerSystem, number];
 /** Which pips come first, against a ship to be sunk and one to be outlasted. */
 const ATTACK: readonly Step[] = [['flak', 2], ['guns', 2], ['guns', 3], ['engines', 1], ['flak', 4], ['dawnbreaker', 2], ['engines', 3], ['dawnbreaker', 3]]; // prettier-ignore
-const ESCAPE: readonly Step[] = [['flak', 2], ['engines', 2], ['guns', 1], ['flak', 4], ['engines', 3], ['guns', 3], ['dawnbreaker', 3]]; // prettier-ignore
+const ESCAPE: readonly Step[] = [['flak', 2], ['engines', 2], ['guns', 1], ['engines', 3], ['guns', 2], ['flak', 4], ['guns', 3], ['dawnbreaker', 3]]; // prettier-ignore
 
 function wantedPower(s: ShipBattleState): Record<PowerSystem, number> {
   const want: Record<PowerSystem, number> = { flak: 0, guns: 0, engines: 0, dawnbreaker: 0 };
@@ -76,14 +83,20 @@ function aimOrders(s: ShipBattleState): Order[] {
     out.push({ type: 'aim', weapon, room });
   };
   for (const def of EMBER_WEAPONS) {
-    if (def.kind === 'deck') aim(def.id, enemyRoom(s, ['guns', 'bays', 'core', 'drive']));
+    // Against the story's Vigil the swarm comes first: two of its three weapons are in the bays.
+    const swarm = enemyDef(s).script !== undefined;
+    if (def.kind === 'deck')
+      aim(
+        def.id,
+        enemyRoom(s, swarm ? ['bays', 'guns', 'core'] : ['guns', 'drive', 'bays', 'core']),
+      );
     else if (def.kind === 'missile') aim(def.id, enemyRoom(s, ['screen', 'guns', 'bays', 'core']));
-    else aim(def.id, enemyRoom(s, ['guns', 'core', 'bays']));
+    else aim(def.id, enemyRoom(s, swarm ? ['bays', 'guns', 'core'] : ['guns', 'drive', 'bays']));
   }
   return out;
 }
 
-/** The posts the captain fills, most wanted first. */
+/** The posts the captain fills, most wanted first. Running for it, the Bridge's second pair of hands comes first. */
 const POSTS_ORDER: readonly (readonly [RoomRole, number])[] = [
   ['bridge', 1],
   ['reactor', 1],
@@ -131,8 +144,9 @@ function crewOrders(s: ShipBattleState): Order[] {
   const resting = (p: PersonState): boolean =>
     medbay !== undefined && bound.get(p.id) === medbay.id && p.health < 700;
 
+  const order = enemyDef(s).survive ? [['bridge', 2] as const, ...POSTS_ORDER] : POSTS_ORDER;
   const posts = new Map<string, number>();
-  for (const [role, n] of POSTS_ORDER) {
+  for (const [role, n] of order) {
     for (const r of s.rooms) {
       if (r.role !== role || r.integrity <= 0) continue;
       posts.set(r.id, Math.max(posts.get(r.id) ?? 0, Math.min(n, postsOf(r))));
@@ -182,7 +196,7 @@ function crewOrders(s: ShipBattleState): Order[] {
     }
   }
   // Fill the posts.
-  for (const [role, n] of POSTS_ORDER) {
+  for (const [role, n] of order) {
     for (const r of s.rooms) {
       if (r.role !== role || r.integrity <= 0 || hazardNeed(r) > 0) continue;
       if (inRoom(r.id).length >= Math.min(n, postsOf(r))) continue;
@@ -195,13 +209,18 @@ function crewOrders(s: ShipBattleState): Order[] {
       if (p) send(p, r);
     }
   }
-  // Mend what matters.
-  for (const r of s.rooms) {
-    if (r.role === 'shelter' || r.integrity >= 600 || hazardNeed(r) > 0) continue;
+  // Mend what is hurt, the working rooms first.
+  for (const r of [...s.rooms].sort(
+    (a, b) => Number(a.role === 'shelter') - Number(b.role === 'shelter'),
+  )) {
+    if (r.integrity >= 900 || hazardNeed(r) > 0) continue;
     if (inRoom(r.id).length >= 2) continue;
     const p = nearest(
       r,
-      free().filter((x) => roomById(s, bound.get(x.id) as string)?.role === 'shelter'),
+      free().filter(
+        (x) =>
+          roomById(s, bound.get(x.id) as string)?.role === 'shelter' && bound.get(x.id) !== r.id,
+      ),
     );
     if (p) send(p, r);
   }
@@ -211,7 +230,10 @@ function crewOrders(s: ShipBattleState): Order[] {
 /** What the captain would order now. */
 export function captainOrders(s: ShipBattleState, style: CaptainStyle = PLAIN_CAPTAIN): Order[] {
   if (s.result !== null) return [];
-  const wing: Order[] = s.wingAboard > 0 && s.wingAt === null ? [{ type: 'wing' }] : [];
+  const wing: Order[] =
+    s.wingAboard > 0 && s.wingAt === null && s.tick >= (style.wingFrom ?? 0)
+      ? [{ type: 'wing' }]
+      : [];
   return [
     ...wing,
     ...(style.power ? powerOrders(s) : []),
@@ -227,6 +249,7 @@ export function captainTurn(
 ): LoggedOrder[] {
   const given: LoggedOrder[] = [];
   for (const order of captainOrders(s, style)) {
+    if (given.length >= (style.most ?? Infinity)) break;
     if (orderError(s, order) === null && !('error' in giveOrder(s, order)))
       given.push([s.tick, order]);
   }
@@ -243,7 +266,7 @@ export function autoShipBattle(
   const log: LoggedOrder[] = [];
   while (state.result === null) {
     // A log has a limit: a captain near it leaves the ship as it is.
-    if (state.tick % CAPTAIN_EVERY === 0 && log.length < MAX_ORDERS - 100)
+    if (state.tick % (style.every ?? CAPTAIN_EVERY) === 0 && log.length < MAX_ORDERS - 100)
       log.push(...captainTurn(state, style));
     stepShipBattle(state);
   }

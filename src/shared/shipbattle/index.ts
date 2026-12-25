@@ -31,6 +31,7 @@ export {
   autoShipBattle,
   captainOrders,
   captainTurn,
+  BEGINNER_CAPTAIN,
   CAPTAIN_EVERY,
   PLAIN_CAPTAIN,
 } from './captain';
