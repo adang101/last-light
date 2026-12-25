@@ -182,3 +182,12 @@ applyTheme();
 onSettingsChange((key) => {
   if (key === 'palette' || key === 'highContrast') applyTheme();
 });
+
+/**
+ * Text size (M4h): every font size the UI draws goes through `textPx` or `fontPx`, so the player's choice reaches all
+ * of them from the next scene start. Buttons scale their own, so their `fontSize` option stays the designed size.
+ * Labels on the pixel art keep their designed size. `tests/accessibility/textScale.test.ts` holds the sources to this.
+ */
+export const textScale = (): number => readSetting('textSize');
+export const textPx = (designed: number): number => Math.round(designed * textScale());
+export const fontPx = (designed: number): string => `${textPx(designed)}px`;

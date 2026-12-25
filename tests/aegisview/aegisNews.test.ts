@@ -56,7 +56,7 @@ describe('the Aegis news', () => {
     expect(news.tone).toBe('bad');
     const card = news.rows.find((r) => r.kind === 'card')!;
     expect(card.art!.key).toBe(edenKeys.intercept('shot_down'));
-    expect(news.rows.some((r) => r.value === '20%')).toBe(true);
+    expect(news.rows.some((r) => r.value === '20% (good)')).toBe(true);
     expect(JSON.stringify(news.rows)).toContain(String(REBUILD_ALLOYS));
     const evaded = aegisNews({ ...e, outcome: 'evaded', cargoLost: 0 }, s, s)!;
     expect(evaded.tone).toBe('ok');

@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
@@ -90,7 +90,7 @@ export class MissionUi {
     this.bannerText = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '15px',
+        fontSize: fontPx(15),
         fontStyle: 'bold',
         color: COLORS.amberCss,
       })
@@ -108,7 +108,7 @@ export class MissionUi {
     this.openText = scene.add
       .text(0, 0, t('ui.squads.banner.open'), {
         fontFamily: FONT_DISPLAY,
-        fontSize: '13px',
+        fontSize: fontPx(13),
         color: COLORS.amberCss,
       })
       .setResolution(DPR)
@@ -124,7 +124,7 @@ export class MissionUi {
       else this.openAfter();
     });
     this.toastText = scene.add
-      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px', color: COLORS.text })
+      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12), color: COLORS.text })
       .setResolution(DPR)
       .setDepth(HUD_DEPTH + 21);
     this.panel = new DetailPanel(scene, () => this.closeAfter());
@@ -175,14 +175,17 @@ export class MissionUi {
     }
     this.setBanner(true);
     const fight = this.line.fight;
-    const textW = Math.max(80, w - 20 - (fight ? OPEN_W + 8 : 0));
+    // large text: the small button is as large as its words
+    const openW = Math.max(OPEN_W, this.openText.width + 12);
+    const openH = Math.max(28, this.openText.height + 6);
+    const textW = Math.max(80, w - 20 - (fight ? openW + 8 : 0));
     const sig = `${this.line.text}|${textW}`;
     // re-wrapping redraws the text's texture: only when the words or the width changed
     if (sig !== this.bannerSig) {
       this.bannerSig = sig;
       this.bannerText.setWordWrapWidth(textW);
     }
-    const h = Math.max(BANNER_H, this.bannerText.height + 14, fight ? 28 + 14 : 0);
+    const h = Math.max(BANNER_H, this.bannerText.height + 14, fight ? openH + 14 : 0);
     if (w !== this.bannerRect.w || h !== this.bannerRect.h) {
       this.bannerBox.setSize(w, h);
       this.bannerBox.input?.hitArea.setTo(0, 0, w, h);
@@ -190,8 +193,9 @@ export class MissionUi {
     this.bannerBox.setPosition(x, y);
     this.bannerText.setPosition(x + 10, y + (h - this.bannerText.height) / 2);
     if (fight) {
-      this.openBox.setPosition(x + w - OPEN_W - 8, y + (h - 28) / 2);
-      this.openText.setPosition(x + w - OPEN_W / 2 - 8, y + h / 2);
+      this.openBox.setPosition(x + w - openW - 8, y + (h - openH) / 2).setSize(openW, openH);
+      this.openBox.input?.hitArea.setTo(0, 0, openW, openH);
+      this.openText.setPosition(x + w - openW / 2 - 8, y + h / 2);
     }
     this.bannerRect = { x, y, w, h };
   }

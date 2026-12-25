@@ -15,7 +15,7 @@ import { colonyKeys } from '../colony/art';
 import { CALL_LAST_HOURS } from '../eden/art';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
 import { openingCallDraft } from '../squads/briefingModel';
-import { placeLabel, spanText } from '../squads/squadText';
+import { placeLabel, spanText, chanceText } from '../squads/squadText';
 import { callCardKey, callTime } from './art';
 
 export const isLastHours = (minutesLeft: number): boolean => minutesLeft <= CALL_LAST_HOURS * 60;
@@ -264,12 +264,15 @@ export function callCardModel(
           ? {
               kind: 'kv',
               text: t('ui.calls.odds', { count: odds.squad }),
-              value: `${odds.chance}%`,
+              value: chanceText(odds.chance),
             }
           : {
               kind: 'kv',
               text: t('ui.calls.odds_trap', { count: odds.squad }),
-              value: t('ui.calls.odds_both', { real: odds.chance, trap: odds.chanceIfTrap }),
+              value: t('ui.calls.odds_both', {
+                real: chanceText(odds.chance),
+                trap: chanceText(odds.chanceIfTrap),
+              }),
             },
       ),
     );

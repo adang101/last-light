@@ -29,6 +29,10 @@ export const chanceBand = (chance: number): 'good' | 'mid' | 'bad' =>
 export const chanceText = (chance: number): string =>
   t('ui.odds.value', { chance, band: t(`ui.odds.band.${chanceBand(chance)}`) });
 
+/** A risk in the same words: the band is how good the number is for the player, so a low risk reads "good". */
+export const riskText = (chance: number): string =>
+  t('ui.odds.value', { chance, band: t(`ui.odds.band.${chanceBand(100 - chance)}`) });
+
 /** "90 Alloys, 54 Rations" for the amounts above zero (empty when none). */
 /** What a mission is called: a call's own name (M4k), else its kind's. */
 export const kindName = (m: { kind: MissionKind | 'defense'; callKind?: ArchetypeId }): string =>

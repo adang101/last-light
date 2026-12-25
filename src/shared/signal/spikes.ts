@@ -136,6 +136,42 @@ export function missionSpike(kind: Mission['kind'], doctrine: Mission['doctrine'
   return doctrine === 'overwhelming' ? base * OVERWHELMING_FACTOR : base;
 }
 
+/** The chance that a Silent squad nobody is steering is noticed: the mission then becomes Standard. */
+function noticeRoll(s: ColonyState, m: Mission, now: number, events: ColonyEvent[]): boolean {
+  // A Silent-only call can be noticed even where its mission makes no noise (M4k).
+  if (m.doctrine !== 'silent' || ((MISSION_SPIKE[m.kind] ?? 0) === 0 && m.silentCall !== true)) {
+    return false;
+  }
+  const pct = silentNoticeChance(s, m.soldierIds, factorsOf(m).stealth);
+  // Seeded as the mission's roll is, so it cannot be rerolled either.
+  if (!new Rng(seedFromString(`${s.seed}:noticed:${m.battleSeed}`)).chance(pct)) return false;
+  m.doctrine = 'standard';
+  m.noticed = true;
+  events.push({ type: 'signal_noticed', minute: now, missionId: m.id });
+  return true;
+}
+
+/**
+ * A by-hand Silent-only call whose battle is left to resolve itself: the roll that landing held back is made now, with
+ * its spike if the squad is noticed. A save that rolled at landing has no Silent doctrine left to roll for, or draws the
+ * same seed again.
+ */
+export function missionUnattended(
+  s: ColonyState,
+  m: Mission,
+  now: number,
+  events: ColonyEvent[],
+): void {
+  if (!signalOn(s) || m.signalLaunch !== true || m.silentCall !== true || m.mode !== 'manual') {
+    return;
+  }
+  if (!noticeRoll(s, m, now, events)) return;
+  const amount = missionSpike(m.kind, m.doctrine);
+  if (amount > 0) {
+    addSpike(s, m.kind as SpikeSource, amount, now, events, regionOfHex(s, m.hex));
+  }
+}
+
 /**
  * The squad has landed: a Silent one may be noticed (20%, or 10% when every soldier carries a Suppressor), which makes the
  * mission Standard, spike and all; then the doctrine's spike is added. Seeded by the mission, so it is the same however
@@ -149,16 +185,8 @@ export function missionLanded(
 ): void {
   // A squad sent out in Act I makes no noise that counts, even if it lands in Act II (nothing done in Act I counts).
   if (!signalOn(s) || m.signalLaunch !== true) return;
-  // A Silent-only call can be noticed even where its mission makes no noise (M4k).
-  if (m.doctrine === 'silent' && ((MISSION_SPIKE[m.kind] ?? 0) > 0 || m.silentCall === true)) {
-    const pct = silentNoticeChance(s, m.soldierIds, factorsOf(m).stealth);
-    // Seeded as the mission's roll is, so it cannot be rerolled either.
-    if (new Rng(seedFromString(`${s.seed}:noticed:${m.battleSeed}`)).chance(pct)) {
-      m.doctrine = 'standard';
-      m.noticed = true;
-      events.push({ type: 'signal_noticed', minute: now, missionId: m.id });
-    }
-  }
+  // A Silent-only call fought by hand is judged by what the squad does there, so nothing is rolled for it.
+  if (!(m.silentCall === true && m.mode === 'manual')) noticeRoll(s, m, now, events);
   const amount = missionSpike(m.kind, m.doctrine);
   if (amount > 0) {
     addSpike(s, m.kind as SpikeSource, amount, now, events, regionOfHex(s, m.hex));

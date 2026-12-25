@@ -13,7 +13,7 @@ import type { Row } from '../colony/colonyText';
 import { settlementNameAt } from '../colony/placeText';
 import { edenKeys } from '../eden/art';
 import type { AfterAction } from '../squads/afterAction';
-import { nameOf, placeLabel, spanText } from '../squads/squadText';
+import { nameOf, placeLabel, spanText, riskText } from '../squads/squadText';
 import { contestedRows } from './garrisonText';
 
 type Of<T extends ColonyEvent['type']> = Extract<ColonyEvent, { type: T }>;
@@ -112,7 +112,7 @@ function intercepted(
     { kind: 'title', text: t(`ui.eden.card.title.${e.outcome}`) },
     { kind: 'card', text: '', art: { key: edenKeys.intercept(e.outcome) } },
     { kind: 'text', text: line },
-    { kind: 'kv', text: t('ui.eden.card.chance'), value: `${e.chance}%` },
+    { kind: 'kv', text: t('ui.eden.card.chance'), value: riskText(e.chance) },
   ];
   if (e.outcome === 'damaged') {
     rows.push({ kind: 'dim', text: t('ui.eden.card.damaged_note') });

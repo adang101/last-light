@@ -10,7 +10,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textPx } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import type { StrikeActionId, StrikeLine } from './strikeText';
 
@@ -81,14 +81,14 @@ export class StrikeUi {
       text: scene.add
         .text(0, 0, '', {
           fontFamily: FONT_DISPLAY,
-          fontSize: '15px',
+          fontSize: fontPx(15),
           fontStyle: 'bold',
           color: COLORS.dangerCss,
         })
         .setResolution(DPR)
         .setDepth(HUD_DEPTH + 7),
       detail: scene.add
-        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '11px', color: COLORS.textDim })
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(11), color: COLORS.textDim })
         .setResolution(DPR)
         .setDepth(HUD_DEPTH + 7),
       buttons: [],
@@ -195,7 +195,7 @@ export class StrikeUi {
         if (textSig !== card.sig) {
           card.sig = textSig;
           card.text
-            .setFontSize(13)
+            .setFontSize(textPx(13))
             .setText(line.chip + tail)
             .setColor(toneCss(line.tone))
             .setWordWrapWidth(w - PAD * 2);
@@ -217,7 +217,7 @@ export class StrikeUi {
       if (textSig !== card.sig) {
         card.sig = textSig;
         card.text
-          .setFontSize(15)
+          .setFontSize(textPx(15))
           .setText(line.text)
           .setColor(toneCss(line.tone))
           .setWordWrapWidth(w - PAD * 2);

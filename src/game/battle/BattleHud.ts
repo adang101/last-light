@@ -6,7 +6,8 @@ import type { ActionOption, ActionType, BattlePhase, BattleUnit } from '../../sh
 import { isTouchPrimary } from '../settings';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx, textPx, textScale } from '../ui/theme';
+import { fitText } from '../ui/fit';
 import { HudButton } from './HudButton';
 import { AbilityBarView, SLOT, barWidth, barFit } from './AbilityBarView';
 import type { BarSlot } from './abilityBar';
@@ -181,7 +182,7 @@ export class BattleHud {
         .text(0, 0, '', {
           fontFamily: bold ? FONT_DISPLAY : FONT_MONO,
           fontStyle: bold ? 'bold' : 'normal',
-          fontSize: `${bold ? Math.round(size * 1.15) : size}px`,
+          fontSize: fontPx(bold ? Math.round(size * 1.15) : size),
           letterSpacing: bold ? 1 : 0,
           color,
         })
@@ -401,7 +402,8 @@ export class BattleHud {
     this.h = h;
     this.wide = w >= 900 && w > h * 1.15;
     const pad = 8;
-    const topH = TOP_H;
+    const topH = this.topBarHeight(w);
+    this.topH = topH;
     this.topBg.setPosition(0, 0).setSize(w, topH);
     this.backBtn.setPosition(pad, 6);
     this.speedBtn.setPosition(w - pad - 72, 6);
@@ -409,8 +411,7 @@ export class BattleHud {
     const textX = pad + 64 + 10;
     const textW = this.logBtn.x - 8 - textX;
     this.textW = textW;
-    this.turnText.setPosition(textX, 6).setWordWrapWidth(0);
-    this.objectiveText.setPosition(textX, 28).setWordWrapWidth(0);
+    this.turnText.setPosition(textX, 6);
 
     let bottomTop: number;
     const mapW = w;
@@ -437,17 +438,18 @@ export class BattleHud {
       this.detailAnchor = { x: pad, bottom: bottomTop - 8, w: 360 };
     } else {
       const rowH = 56;
-      const panelH = 64;
-      const abilH = 48;
+      const panelH = textScale() > 1 ? this.largePanelH() : 64;
+      // with large text a button holds its name over its cost
+      const abilH = textScale() > 1 ? 58 : 48;
       const g = 6;
-      const rows = Math.ceil(this.order.length / 4);
+      const cols = this.abilityCols(w, h);
+      const rows = Math.ceil(this.order.length / cols);
       const barH = this.barOn ? SLOT + g : 0;
       const stack = panelH + g + barH + (abilH + g) * rows + g + rowH + pad;
       bottomTop = h - stack;
       this.placePanel(pad, bottomTop, w - pad * 2, panelH);
       const fit = barFit(w);
       this.bar.place(fit.x, bottomTop + panelH + g, fit.gap);
-      const cols = 4;
       const bw = (w - pad * 2 - g * (cols - 1)) / cols;
       this.order.forEach((type, i) => {
         const col = i % cols;
@@ -461,7 +463,9 @@ export class BattleHud {
     }
     // Camera buttons sit at the top-left of the map, out of the way of the detail card.
     this.rotateBtn.setPosition(pad, topH + 8);
-    this.zoomBtn.setPosition(pad, topH + 8 + 48 + 6);
+    // large text leaves the board less height: the three camera buttons share one row
+    const oneRow = textScale() > 1;
+    this.zoomBtn.setPosition(oneRow ? pad + (76 + 6) * 2 : pad, oneRow ? topH + 8 : topH + 62);
     this.mapBtn.setPosition(pad + 76 + 6, topH + 8);
 
     // Log panel
@@ -495,17 +499,31 @@ export class BattleHud {
     this.mapArea = { x: 0, y: topH, w: boardW, h: bottomTop - topH - 4 };
     // The landmark's line: under the top bar, right of the camera buttons.
     const right = boardW - pad;
-    const left = this.mapBtn.x + this.mapBtn.width + pad;
-    this.landmarkText.setFontSize(w < 380 ? 11 : 12);
+    const last = this.zoomBtn.y === this.mapBtn.y ? this.zoomBtn : this.mapBtn;
+    const left = last.x + last.width + pad;
+    this.landmarkText.setFontSize(textPx(w < 380 ? 11 : 12));
+    // with large text the camera row leaves it too little width: it goes under the buttons
+    const under = textScale() > 1 && !this.wide;
     this.landmarkText
-      .setPosition(right, topH + 8)
-      .setWordWrapWidth(Math.max(120, right - left - 16));
+      .setPosition(right, under ? topH + 60 : topH + 8)
+      .setWordWrapWidth(under ? boardW - 3 * pad : Math.max(120, right - left - 16));
     this.applyLogVisibility();
     if (this.model) this.update(this.model);
     return this.mapArea;
   }
 
   /** Open or close the log column; the caller re-runs layout() to refit the board. */
+  /**
+   * Four abilities to a row, or five with large text on a short screen, so the board keeps a strip of its own; not where
+   * a name would then not fit its button.
+   */
+  private abilityCols(w: number, h: number): number {
+    if (textScale() <= 1 || h >= 700) return 4;
+    const room = (w - 16 - 6 * 4) / 5 - 6;
+    const names = this.order.map((type) => this.abilityBtns.get(type)?.labelNeeds ?? 0);
+    return Math.max(...names) <= room ? 5 : 4;
+  }
+
   setLogOpen(open: boolean): void {
     this.logOpen = open;
   }
@@ -528,7 +546,7 @@ export class BattleHud {
 
   /** Top-left of the free map corner under the camera buttons (where the minimap sits). */
   minimapAnchor(): { x: number; y: number } {
-    return { x: this.zoomBtn.x, y: this.zoomBtn.y + 48 + 6 };
+    return { x: this.rotateBtn.x, y: this.zoomBtn.y + 48 + 6 };
   }
 
   avoidRects(): Rect[] {
@@ -554,6 +572,70 @@ export class BattleHud {
     return o.visible ? { x: o.x - o.width, y: o.y, w: o.width, h: o.height } : null;
   }
 
+  private topH = TOP_H;
+  /** The objective takes a line of its own, under the buttons. */
+  private objectiveBelow = false;
+
+  private turnLine(): string {
+    const m = this.model;
+    return m
+      ? t('battle.hud.turn_line', { turn: m.turn, phase: t(`battle.hud.phase_${m.phase}`) })
+      : '';
+  }
+
+  private objectiveLine(): string {
+    const m = this.model;
+    if (!m) return '';
+    const short = this.w < 600;
+    const key =
+      m.enemiesLeft === null
+        ? short
+          ? 'battle.objective_short_unknown'
+          : 'battle.objective_unknown'
+        : short
+          ? 'battle.objective_short'
+          : 'battle.objective';
+    return m.objective ?? t(key, { count: m.enemiesLeft ?? 0 });
+  }
+
+  /** The header holds its two lines beside the buttons, or grows to show them whole. */
+  private topBarHeight(w: number): number {
+    const textX = 8 + 64 + 10;
+    const textW = w - 8 - 72 - 6 - 52 - 8 - textX;
+    this.turnText.setWordWrapWidth(textScale() > 1 ? textW : null).setText(this.turnLine());
+    const turnH = this.turnText.height;
+    this.objectiveText.setWordWrapWidth(null).setText(this.objectiveLine());
+    this.objectiveBelow =
+      this.objectiveText.width > textW || 6 + turnH + 1 + this.objectiveText.height > TOP_H;
+    if (!this.objectiveBelow) return TOP_H;
+    this.objectiveText.setWordWrapWidth(w - 16);
+    return Math.max(TOP_H, 6 + turnH + 4) + this.objectiveText.height + 4;
+  }
+
+  private placeHeader(): void {
+    this.turnText.setText(this.turnLine());
+    if (textScale() <= 1) fitLine(this.turnText, this.turnLine(), this.textW);
+    this.objectiveText.setText(this.objectiveLine());
+    const under = this.turnText.y + this.turnText.height;
+    if (this.objectiveBelow) this.objectiveText.setPosition(8, Math.max(TOP_H - 4, under + 3));
+    else this.objectiveText.setPosition(this.turnText.x, under + 1);
+  }
+
+  /** The unit card with large text: four rows, their words flowing left to right beside the Next button. */
+  private largePanelH(): number {
+    const row = Math.ceil(textPx(12) * 1.35);
+    return Math.ceil(textPx(16) * 1.35) + row * 4 + 8;
+  }
+
+  /** Where the unit card's rows stand: the designed places, or one under another with large text. */
+  private panelRows(): { hp: number; shield: number; ap: number; flags: number } {
+    const { y } = this.panelRect;
+    if (textScale() <= 1) return { hp: y + 24, shield: y + 42, ap: y + 6, flags: y + 42 };
+    const row = Math.ceil(textPx(12) * 1.35);
+    const hp = y + 3 + Math.ceil(textPx(16) * 1.35);
+    return { hp, shield: hp + row, ap: hp + row * 2, flags: hp + row * 3 };
+  }
+
   private detailAnchor = { x: 8, bottom: 300, w: 300 };
   private panelRect: Rect = { x: 0, y: 0, w: 100, h: 60 };
 
@@ -566,6 +648,7 @@ export class BattleHud {
     this.nameText.setPosition(x + 8, y + 5);
     this.hpText.setPosition(x + 8, y + 24);
     this.shieldText.setPosition(x + 8, y + 42);
+    if (textScale() > 1) return; // large text: `flowPanel` places the words when it knows them
     const c2 = x + split + 24;
     this.apLabel.setPosition(c2, y + 6);
     this.statText.setPosition(c2, y + 24);
@@ -585,26 +668,9 @@ export class BattleHud {
     this.model = m;
     const slots = this.barOn ? (m.bar ?? []) : [];
     this.bar.update(slots, m.busy || m.phase !== 'player');
-    fitLine(
-      this.turnText,
-      t('battle.hud.turn_line', { turn: m.turn, phase: t(`battle.hud.phase_${m.phase}`) }),
-      this.textW,
-    );
-    const short = this.w < 600;
-    const objKey =
-      m.enemiesLeft === null
-        ? short
-          ? 'battle.objective_short_unknown'
-          : 'battle.objective_unknown'
-        : short
-          ? 'battle.objective_short'
-          : 'battle.objective';
-    fitLine(
-      this.objectiveText,
-      m.objective ?? t(objKey, { count: m.enemiesLeft ?? 0 }),
-      this.textW,
-    );
-    this.objectiveText.setY(this.turnText.y + this.turnText.height + 1);
+    // a header that grew or shrank moves the board and the camera buttons with it
+    if (this.topBarHeight(this.w) !== this.topH) return this.layout(this.w, this.h) as never;
+    this.placeHeader();
     const landmark = m.landmark ?? '';
     this.landmarkText.setText(landmark).setVisible(!!landmark && (this.wide || !m.logOpen));
     this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
@@ -633,7 +699,9 @@ export class BattleHud {
           : t('battle.hud.unit_enemy', { name: t(u.nameKey) }),
       );
       // Ellipsize: the name must not run into the AP label's column (390 px wide screens).
-      const maxW = this.apLabel.x - this.nameText.x - 8;
+      const large = textScale() > 1;
+      const rows = this.panelRows();
+      const maxW = large ? this.panelRect.w - 60 - 24 : this.apLabel.x - this.nameText.x - 8;
       let label = this.nameText.text;
       while (maxW > 0 && this.nameText.width > maxW && label.length > 1) {
         label = label.slice(0, -1);
@@ -641,7 +709,7 @@ export class BattleHud {
       }
       this.hpText
         .setText(t('battle.hud.hp', { hp: u.hp, max: u.maxHp }))
-        .setPosition(x + 8 + 96, y + 24);
+        .setPosition(x + 8 + 96, rows.hp);
       const frac = u.maxHp > 0 ? u.hp / u.maxHp : 0;
       const col =
         frac > 0.6 ? UNIT_COLORS.hpGood : frac > 0.3 ? UNIT_COLORS.hpMid : UNIT_COLORS.hpLow;
@@ -652,28 +720,34 @@ export class BattleHud {
       const lit = frac > 0 ? Math.max(1, Math.ceil(frac * pips)) : 0;
       for (let i = 0; i < pips; i++) {
         const px = x + 8 + i * (pw + gap);
-        if (i < lit) this.panelGfx.fillStyle(col, 1).fillRect(px, y + 27, pw, 8);
-        else this.panelGfx.fillStyle(0x2a323a, 1).fillRect(px, y + 27, pw, 8);
+        if (i < lit) this.panelGfx.fillStyle(col, 1).fillRect(px, rows.hp + 3, pw, 8);
+        else this.panelGfx.fillStyle(0x2a323a, 1).fillRect(px, rows.hp + 3, pw, 8);
       }
       if (u.maxShield > 0) {
-        this.panelGfx.fillStyle(0x2a323a, 1).fillRect(x + 8, y + 44, 90, 8);
+        this.panelGfx.fillStyle(0x2a323a, 1).fillRect(x + 8, rows.shield + 2, 90, 8);
         this.panelGfx
           .fillStyle(UNIT_COLORS.teal, 1)
-          .fillRect(x + 8, y + 44, 90 * Phaser.Math.Clamp(u.shield / u.maxShield, 0, 1), 8);
+          .fillRect(
+            x + 8,
+            rows.shield + 2,
+            90 * Phaser.Math.Clamp(u.shield / u.maxShield, 0, 1),
+            8,
+          );
         this.shieldText
           .setText(t('battle.hud.shield', { n: u.shield, max: u.maxShield }))
-          .setPosition(x + 8 + 96, y + 42);
+          .setPosition(x + 8 + 96, rows.shield);
       } else
         this.shieldText
           .setText(u.armor > 0 ? t('battle.hud.armor', { n: u.armor }) : '')
-          .setPosition(x + 8, y + 42);
+          .setPosition(x + 8, rows.shield);
       // AP pips: filled = left, hollow = spent.
-      const c2 = this.apLabel.x;
+      const c2 = large ? x + 8 : this.apLabel.x;
+      if (large) this.apLabel.setPosition(c2, rows.ap);
       this.apLabel.setText(soldier ? t('battle.hud.ap') : '');
       if (soldier) {
         for (let i = 0; i < 2; i++) {
           const cx = c2 + this.apLabel.width + 14 + i * 20;
-          const cy = y + 14;
+          const cy = large ? rows.ap + this.apLabel.height / 2 : y + 14;
           if (i < u.ap) this.panelGfx.fillStyle(COLORS.amber, 1).fillCircle(cx, cy, 7);
           else this.panelGfx.lineStyle(2, COLORS.amber, 1).strokeCircle(cx, cy, 7);
         }
@@ -695,6 +769,12 @@ export class BattleHud {
       if (u.shieldBroken > 0) flags.push(t('battle.status.shield_broken'));
       if (u.fleeing) flags.push(t('battle.status.fleeing'));
       this.flagText.setText(flags.join(' · '));
+      if (large) {
+        // ammo beside the action points, the states on the row under them
+        this.statText.setPosition(soldier ? x + 8 + this.apLabel.width + 54 : x + 8, rows.ap);
+        fitText(this.statText, this.panelRect.w - 72 - (this.statText.x - x));
+        this.flagText.setPosition(x + 8, rows.flags).setWordWrapWidth(this.panelRect.w - 16);
+      }
     }
     this.nextBtn.setVisible(true).setEnabled(!m.busy && m.phase === 'player');
 
@@ -725,8 +805,16 @@ export class BattleHud {
     this.confirmBtn.setEnabled(!m.busy);
 
     // Detail card (hints, previews)
-    if (m.detail) {
+    // large text on a short screen: the standing how-to-move hint would cover the board and the camera buttons
+    const standing = textScale() > 1 && this.h < 700 && m.detail === t('battle.hint.move');
+    if (m.detail && !standing) {
       this.detailText.setText(m.detail).setWordWrapWidth(this.detailAnchor.w - 16);
+      // a long hint in large text must not climb over the header
+      const room = this.detailAnchor.bottom - this.topH - 14;
+      for (let size = textPx(13); size >= 13; size--) {
+        this.detailText.setFontSize(size);
+        if (this.detailText.height <= room) break;
+      }
       const hh = this.detailText.height + 12;
       this.detailBg
         .setVisible(true)

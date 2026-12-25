@@ -36,7 +36,7 @@ import {
 } from '../pixel/boardThemes';
 import { podStage } from './groundWar';
 import type { WarSprite } from './groundWar';
-import { FONT_DISPLAY, FONT_MONO, PALETTE } from '../ui/theme';
+import { FONT_DISPLAY, FONT_MONO, PALETTE, fontPx } from '../ui/theme';
 import { t } from '../../i18n';
 import {
   boardBounds,
@@ -1459,7 +1459,7 @@ export class IsoRenderer {
     const label = this.scene.add
       .text(p.x, p.y - 76, text, {
         fontFamily: FONT_DISPLAY,
-        fontSize: `${opts.size ?? 18}px`,
+        fontSize: fontPx(opts.size ?? 18),
         color,
         stroke: '#05070c',
         strokeThickness: 4,

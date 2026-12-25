@@ -15,7 +15,7 @@ import { shuttlePeriod } from '../../shared/kindlings/pilots';
 import { resourceName } from '../colony/colonyText';
 import { edenKeys } from './art';
 import { coveringFireView } from '../../shared/vault/view';
-import { spanText } from '../squads/squadText';
+import { spanText, riskText } from '../squads/squadText';
 
 export type ShuttleRun = Extract<ColonyEvent, { type: 'shuttle_run' }>;
 
@@ -171,7 +171,7 @@ export function oddsLines(state: ColonyState, carries: boolean): string[] {
   const flying = all.filter((h) => !h.destroyed);
   return (flying.length > 0 ? flying : all.slice(0, 1)).map((h) => {
     const odds = interceptionOdds(state, h.nextRun, carries, undefined, h.no);
-    const vars = { no: h.no, chance: odds.chance, parts: oddsParts(odds) };
+    const vars = { no: h.no, odds: riskText(odds.chance), parts: oddsParts(odds) };
     return t(all.length > 1 ? 'ui.eden.shuttle.odds_run' : 'ui.eden.shuttle.odds', vars);
   });
 }

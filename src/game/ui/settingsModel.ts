@@ -1,11 +1,12 @@
 /**
- * The Settings sheet's rows (M4h), pure: one row for each option that does something today. Text size, legible font,
- * colour-blind palette and high contrast are stored (see `settings.ts`) and have no row yet.
- * A tap moves a row to its next value and the change applies at once.
+ * The Settings sheet's rows (M4h), pure: one row for each option. A tap moves a row to its next value. The change
+ * applies at once; a row marked `restart` changes how everything is drawn, so its scene starts again.
  */
 import { t } from '../../i18n';
 import {
   BATTLE_SPEEDS,
+  PALETTES,
+  TEXT_SIZES,
   RELAXED_TIMERS,
   readSettings,
   writeSetting,
@@ -13,7 +14,9 @@ import {
 } from '../settings';
 
 export interface SettingRow {
-  id: 'motion' | 'speed' | 'timers' | 'overlay';
+  id: 'textSize' | 'font' | 'palette' | 'contrast' | 'motion' | 'speed' | 'timers' | 'overlay';
+  /** The scene draws itself again to show the new value. */
+  restart?: boolean;
   label: string;
   detail: string;
   /** The value now. */
@@ -38,6 +41,38 @@ export function settingsRows(ctx: SettingsContext = {}): SettingRow[] {
   const s = readSettings();
   const mode = ctx.timers?.mode ?? s.relaxedTimers;
   const rows: SettingRow[] = [
+    {
+      id: 'textSize',
+      restart: true,
+      label: t('ui.settings.text_size'),
+      detail: t('ui.settings.text_size_detail'),
+      value: t('ui.settings.percent', { n: Math.round(s.textSize * 100) }),
+      next: () => writeSetting('textSize', after(TEXT_SIZES, s.textSize)),
+    },
+    {
+      id: 'font',
+      restart: true,
+      label: t('ui.settings.font'),
+      detail: t('ui.settings.font_detail'),
+      value: onOff(s.legibleFont),
+      next: () => writeSetting('legibleFont', !s.legibleFont),
+    },
+    {
+      id: 'palette',
+      restart: true,
+      label: t('ui.settings.palette'),
+      detail: t('ui.settings.palette_detail'),
+      value: t(`ui.settings.palette_${s.palette}`),
+      next: () => writeSetting('palette', after(PALETTES, s.palette)),
+    },
+    {
+      id: 'contrast',
+      restart: true,
+      label: t('ui.settings.contrast'),
+      detail: t('ui.settings.contrast_detail'),
+      value: onOff(s.highContrast),
+      next: () => writeSetting('highContrast', !s.highContrast),
+    },
     {
       id: 'motion',
       label: t('ui.settings.motion'),

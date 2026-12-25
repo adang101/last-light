@@ -5,13 +5,22 @@
  * Rows are drawn from a small pool and scrolled by vertical drag or the wheel; a tap on a row runs its
  * callback and closes the list. All words arrive as already-translated strings or string keys.
  */
-import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
+import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import type { MessageVars } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, lineAlpha } from '../ui/theme';
+import {
+  COLORS,
+  FONT_DISPLAY,
+  FONT_MONO,
+  MIN_TAP,
+  lineAlpha,
+  fontPx,
+  textPx,
+  textScale,
+} from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 
 const DEPTH = HUD_DEPTH + 30;
@@ -83,7 +92,7 @@ interface Slot {
 
 /** Text cut with an ellipsis where it would not fit in `lines` lines of `width` (nothing is dropped silently). */
 const ellipsize = (text: string, width: number, lines: number): string => {
-  const max = Math.floor((width * lines) / DETAIL_CHAR_W) - 2;
+  const max = Math.floor((width * lines) / (DETAIL_CHAR_W * textScale())) - 2;
   return text.length <= max ? text : `${text.slice(0, Math.max(1, max - 1)).trimEnd()}\u2026`;
 };
 
@@ -97,7 +106,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -110,6 +119,7 @@ export class PickList {
   private readonly listHit: Phaser.GameObjects.Rectangle;
   private readonly rowGfx: Phaser.GameObjects.Graphics;
   private readonly headCover: Phaser.GameObjects.Rectangle;
+  private readonly footCover: Phaser.GameObjects.Rectangle;
   private readonly title: Phaser.GameObjects.Text;
   private readonly empty: Phaser.GameObjects.Text;
   private readonly noticeText: Phaser.GameObjects.Text;
@@ -122,6 +132,10 @@ export class PickList {
   private place: PickPlace | null = null;
   private scroll = 0;
   private rowH = ROW_H;
+  /** Each row's top from the list's top, and the end of the last: rows grow with large text. */
+  private rowTops: number[] = [0];
+  /** Where a row's detail starts under its top. */
+  private detailY: number[] = [];
   private listTop = 0;
   private listH = 0;
   private sheet = { x: 0, y: 0, w: 0, h: 0 };
@@ -153,6 +167,10 @@ export class PickList {
       .setOrigin(0, 0)
       .setDepth(DEPTH + 6)
       .setInteractive();
+    this.footCover = scene.add
+      .rectangle(0, 0, 10, 10, COLORS.background, 1)
+      .setOrigin(0, 0)
+      .setDepth(DEPTH + 6);
     this.title = makeText(scene, FONT_DISPLAY, 24, COLORS.text, true).setDepth(DEPTH + 7);
     this.empty = makeText(scene, FONT_MONO, 12, COLORS.textDim).setDepth(DEPTH + 5);
     this.noticeText = makeText(scene, FONT_MONO, 11, COLORS.amberCss).setDepth(DEPTH + 7);
@@ -173,6 +191,15 @@ export class PickList {
       void p;
     });
     this.setShown(false);
+  }
+
+  /** How far the rows are scrolled; setting it moves them (a sheet reopened where the player was). */
+  get scrolled(): number {
+    return this.scroll;
+  }
+
+  set scrolled(v: number) {
+    this.scrollTo(v);
   }
 
   get isOpen(): boolean {
@@ -282,6 +309,7 @@ export class PickList {
       this.listHit,
       this.rowGfx,
       this.headCover,
+      this.footCover,
       this.title,
       this.empty,
       this.noticeText,
@@ -307,25 +335,86 @@ export class PickList {
   /** Does this row's detail need a second line at this sheet width? */
   private detailWraps(row: PickRow, sheetW: number): boolean {
     const indent = row.art ? ICON + 6 : 0;
-    return row.detail.length * DETAIL_CHAR_W > sheetW - PAD * 2 - 16 - indent;
+    return row.detail.length * DETAIL_CHAR_W * textScale() > sheetW - PAD * 2 - 16 - indent;
+  }
+
+  /** Row heights: the designed one, or with large text as tall as the words wrap to. */
+  private measureRows(sheetW: number): void {
+    const rows = this.opts?.rows ?? [];
+    this.rowTops = [0];
+    this.detailY = [];
+    const s = textScale() > 1 ? this.slot(0) : null;
+    for (const row of rows) {
+      let h = this.rowH;
+      let detailY = 32;
+      if (s) {
+        const indent = row.art ? ICON + 6 : 0;
+        const width = sheetW - PAD * 2 - 16 - indent;
+        const tagH = row.tag ? s.tag.setWordWrapWidth(width).setText(row.tag).height : 0;
+        s.label.setMaxLines(0).setWordWrapWidth(width).setText(row.label);
+        // the tag has its own line under the name: beside it there is no room
+        detailY = 7 + s.label.height + tagH;
+        s.detail.setMaxLines(0).setWordWrapWidth(width).setText(row.detail);
+        h = Math.max(h, detailY + s.detail.height + 8);
+      }
+      this.detailY.push(detailY);
+      this.rowTops.push(this.rowTops[this.rowTops.length - 1]! + h);
+    }
+  }
+
+  /** The height of everything in the list. */
+  private contentH(): number {
+    return this.rowTops[this.rowTops.length - 1]!;
   }
 
   // --- layout ------------------------------------------------------------------------------------------
   layout(place: PickPlace): void {
     this.place = place;
     if (!this.opened || !this.opts) return;
-    const { w, h, top, bottom, wide } = place;
+    const { w, h, wide } = place;
+    // large text needs the room: on a phone the sheet takes the whole screen (it is a modal)
+    const full = textScale() > 1 && !wide;
+    const top = full ? 0 : place.top;
+    const bottom = full ? 0 : place.bottom;
     const areaH = h - top - bottom;
     const sheetW = wide ? Math.min(WIDE_COLUMN_W, w) : w;
     const hasTabs = this.tabButtons.length > 0;
     // the notice is as tall as it wraps to
     this.noticeText.setText(this.notice).setWordWrapWidth(sheetW - PAD * 2);
     const noticeH = this.notice ? Math.max(22, Math.ceil(this.noticeText.height) + 8) : 0;
-    const head = PAD + MIN_TAP + (hasTabs ? GAP + MIN_TAP : 0) + noticeH + PAD / 2;
     this.rowH = this.opts.rows.some((r) => this.detailWraps(r, sheetW)) ? ROW_H_TALL : ROW_H;
-    const want = head + this.opts.rows.length * this.rowH + PAD;
+    this.measureRows(sheetW);
+
+    // header sizes first: the close and action buttons, the title beside or above them, then the tabs
+    const inner = sheetW - PAD * 2;
+    this.action?.refresh();
+    const btnH = Math.max(MIN_TAP, this.close.height, this.action?.height ?? 0);
+    const buttonsW = this.close.width + GAP + (this.action ? this.action.width + GAP : 0);
+    const beside = inner - buttonsW;
+    // a long title shrinks to fit its row beside the buttons instead of wrapping over the list
+    this.title.setFontSize(textPx(24)).setWordWrapWidth(Math.max(60, beside));
+    for (let size = 22; this.title.height > btnH && size >= 14; size -= 2) {
+      if (textScale() > 1) break;
+      this.title.setFontSize(textPx(size));
+    }
+    // with large text, a title with no room beside the buttons takes its own line above them
+    const above = textScale() > 1 && (beside < 160 || this.title.height > btnH);
+    if (above) this.title.setWordWrapWidth(inner);
+    const titleH = above ? this.title.height + GAP : 0;
+    let tabCols = this.tabButtons.length;
+    let tabH = MIN_TAP;
+    if (hasTabs) {
+      const natural = this.tabButtons.map((tab) => tab.button.setMinWidth(MIN_TAP).width);
+      const widest = Math.max(...natural);
+      while (tabCols > 1 && widest > (inner - GAP * (tabCols - 1)) / tabCols) tabCols--;
+      tabH = Math.max(MIN_TAP, ...this.tabButtons.map((tab) => tab.button.height));
+    }
+    const tabRows = hasTabs ? Math.ceil(this.tabButtons.length / tabCols) : 0;
+    const head = PAD + titleH + btnH + tabRows * (GAP + tabH) + noticeH + PAD / 2;
+
+    const want = head + this.contentH() + PAD;
     const cap = wide ? areaH : Math.round(Math.min(areaH, Math.max(h * 0.74, 360)));
-    const sheetH = Math.min(cap, Math.max(want, head + this.rowH * 3));
+    const sheetH = full ? areaH : Math.min(cap, Math.max(want, head + this.rowH * 3));
     const sx = 0;
     const sy = wide ? top : h - bottom - sheetH;
     this.sheet = { x: sx, y: sy, w: sheetW, h: sheetH };
@@ -336,33 +425,35 @@ export class PickList {
     this.box.setSize(sheetW, sheetH).setPosition(sx, sy);
     this.listTop = sy + head;
     this.listH = sheetH - head - 4;
+    // a list with more than fits gives its foot to the page button, which then covers no words
+    if (this.contentH() > this.listH) this.listH -= this.tap.room;
     this.listHit.setPosition(sx, this.listTop).setSize(sheetW, this.listH);
     this.listHit.input?.hitArea.setTo(0, 0, sheetW, this.listH);
     this.headCover.setPosition(sx, sy).setSize(sheetW, head);
     this.headCover.input?.hitArea.setTo(0, 0, sheetW, head);
+    // with large text a row may be taller than the list: its rest scrolls in from under this
+    const foot = this.listTop + this.listH;
+    this.footCover.setPosition(sx, foot).setSize(sheetW, sy + sheetH - foot);
+    this.footCover.setVisible(textScale() > 1);
 
     // header: title row, then tabs
-    const inner = sheetW - PAD * 2;
-    this.close.setPosition(sx + sheetW - PAD - this.close.width / 2, sy + PAD + MIN_TAP / 2);
-    let right = sx + sheetW - PAD - this.close.width - GAP;
+    const buttonY = sy + PAD + titleH + btnH / 2;
+    this.close.setPosition(sx + sheetW - PAD - this.close.width / 2, buttonY);
     if (this.action) {
-      this.action.refresh();
-      this.action.setPosition(right - this.action.width / 2, sy + PAD + MIN_TAP / 2);
-      right -= this.action.width + GAP;
+      const right = sx + sheetW - PAD - this.close.width - GAP;
+      this.action.setPosition(right - this.action.width / 2, buttonY);
     }
-    // a long title shrinks to fit its row beside the buttons instead of wrapping over the list
-    this.title.setFontSize(24).setWordWrapWidth(Math.max(60, right - (sx + PAD)));
-    for (let size = 22; this.title.height > MIN_TAP && size >= 14; size -= 2) {
-      this.title.setFontSize(size);
-    }
-    this.title.setPosition(sx + PAD, sy + PAD + (MIN_TAP - this.title.height) / 2);
+    this.title.setPosition(sx + PAD, above ? sy + PAD : sy + PAD + (btnH - this.title.height) / 2);
     if (hasTabs) {
-      const n = this.tabButtons.length;
-      const bw = (inner - GAP * (n - 1)) / n;
-      const ty = sy + PAD + MIN_TAP + GAP + MIN_TAP / 2;
+      const bw = (inner - GAP * (tabCols - 1)) / tabCols;
+      const first = sy + PAD + titleH + btnH + GAP + tabH / 2;
       this.tabButtons.forEach((tab, i) => {
         tab.button.setMinWidth(bw);
-        tab.button.setPosition(sx + PAD + bw / 2 + i * (bw + GAP), ty);
+        tab.button.setMinHeight(tabH);
+        tab.button.setPosition(
+          sx + PAD + bw / 2 + (i % tabCols) * (bw + GAP),
+          first + Math.floor(i / tabCols) * (tabH + GAP),
+        );
       });
     }
     this.noticeText
@@ -378,9 +469,15 @@ export class PickList {
 
   // --- scrolling and drawing ---------------------------------------------------------------------------
   private maxScroll(): number {
-    const n = this.opts?.rows.length ?? 0;
-    const over = n * this.rowH - this.listH;
-    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
+    return Math.max(0, this.contentH() - this.listH);
+  }
+
+  /** A page of the tap path: up to the first row that does not show whole. */
+  private page(): number {
+    const end = this.scroll + this.listH;
+    const next = this.rowTops.findIndex((top, i) => i > 0 && top > end + 0.5);
+    const top = next > 0 ? this.rowTops[next - 1]! : end;
+    return Math.max(1, top - this.scroll) || this.listH;
   }
 
   private scrollTo(y: number): void {
@@ -422,36 +519,36 @@ export class PickList {
       { x, y: this.listTop, w, h: this.listH },
       this.scroll,
       this.maxScroll(),
-      this.listH - this.rowH,
+      this.page(),
     );
-    const first = Math.floor(this.scroll / this.rowH);
-    const count = Math.ceil(this.listH / this.rowH) + 1;
+    const large = textScale() > 1;
     let used = 0;
-    for (let i = first; i < Math.min(opts.rows.length, first + count); i++) {
+    for (let i = 0; i < opts.rows.length; i++) {
       const row = opts.rows[i]!;
-      const y = this.listTop + i * this.rowH - this.scroll;
+      const y = this.listTop + this.rowTops[i]! - this.scroll;
+      const rowH = this.rowTops[i + 1]! - this.rowTops[i]!;
       // Rows under the header are covered by it; rows that would pass the bottom edge are not drawn.
-      if (y + this.rowH > this.listTop + this.listH + 0.5) continue;
-      if (y + this.rowH <= this.listTop) continue;
+      if (large ? y >= this.listTop + this.listH : y + rowH > this.listTop + this.listH + 0.5)
+        continue;
+      if (y + rowH <= this.listTop) continue;
       const pressed = this.press?.row === i && !this.press.moved;
       g.fillStyle(pressed ? COLORS.panelActive : COLORS.panel, 1).fillRect(
         x + PAD,
         y + 2,
         w - PAD * 2,
-        this.rowH - 4,
+        rowH - 4,
       );
       g.lineStyle(1, COLORS.steel, lineAlpha(0.35)).strokeRect(
         x + PAD + 0.5,
         y + 2.5,
         w - PAD * 2 - 1,
-        this.rowH - 5,
+        rowH - 5,
       );
       const s = this.slot(used++);
-      const tagW = row.tag ? 96 : 0;
+      const tagW = row.tag && !large ? 96 : 0;
       s.tag
         .setText(row.tag ?? '')
         .setColor(row.tagWarn ? COLORS.dangerCss : COLORS.holoCss)
-        .setPosition(x + w - PAD - 8, y + 10)
         .setVisible(Boolean(row.tag));
       const art = row.art && this.scene.textures.exists(row.art) ? row.art : null;
       const indent = art ? ICON + 6 : 0;
@@ -460,7 +557,7 @@ export class PickList {
           .setTexture(art)
           .setDisplaySize(ICON, ICON)
           .setAlpha(row.dim ? 0.5 : 1)
-          .setPosition(x + PAD + 6, y + (this.rowH - ICON) / 2)
+          .setPosition(x + PAD + 6, y + (rowH - ICON) / 2)
           .setVisible(true);
       }
       s.label
@@ -469,21 +566,31 @@ export class PickList {
         .setWordWrapWidth(w - PAD * 2 - 16 - tagW - indent)
         .setPosition(x + PAD + 8 + indent, y + 7)
         .setVisible(true);
+      // large text: the tag on its own line under the name, and nothing cut off
+      s.label.setMaxLines(large ? 0 : 1);
+      s.detail.setMaxLines(large ? 0 : DETAIL_LINES);
+      const detailY = this.detailY[i]!;
+      if (large) {
+        s.tag.setOrigin(0, 0).setPosition(x + PAD + 8 + indent, y + 7 + s.label.height);
+      } else s.tag.setOrigin(1, 0).setPosition(x + w - PAD - 8, y + 10);
       s.detail
-        .setText(ellipsize(row.detail, w - PAD * 2 - 16 - indent, DETAIL_LINES))
+        .setText(
+          large ? row.detail : ellipsize(row.detail, w - PAD * 2 - 16 - indent, DETAIL_LINES),
+        )
         .setWordWrapWidth(w - PAD * 2 - 16 - indent)
-        .setPosition(x + PAD + 8 + indent, y + 32)
+        .setPosition(x + PAD + 8 + indent, y + detailY)
         .setVisible(true);
-      s.label.setMaxLines(1);
-      s.detail.setMaxLines(DETAIL_LINES);
+      // words that start under the list are scrolled out: they are not drawn at all
+      const end = this.listTop + this.listH;
+      if (large && y + detailY >= end) s.detail.setVisible(false);
+      if (large && row.tag && s.tag.y >= end) s.tag.setVisible(false);
     }
   }
 
   // --- pointer -----------------------------------------------------------------------------------------
   private rowAt(sy: number): number {
-    const n = this.opts?.rows.length ?? 0;
-    const i = Math.floor((sy - this.listTop + this.scroll) / this.rowH);
-    return i >= 0 && i < n ? i : -1;
+    const at = sy - this.listTop + this.scroll;
+    return this.rowTops.findIndex((top, i) => at >= top && at < (this.rowTops[i + 1] ?? top));
   }
 
   private onDown(p: Phaser.Input.Pointer): void {

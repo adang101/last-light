@@ -5,7 +5,7 @@
  * old saves need no migration. Without storage (or when a write fails) a choice holds for the session.
  *
  * `ui/theme.ts` draws the palette and high contrast, `ui/fonts.ts` the legible font; what is already on screen changes
- * when its scene starts again. Text size is stored but not yet drawn. None of the four has a Settings row yet.
+ * when its scene starts again. All have a Settings row (ui/settingsModel.ts).
  */
 export type BattleSpeed = 'x1' | 'x2' | 'skip';
 /** Mid-mission event windows: standard, doubled, or off (the leader always decides). */

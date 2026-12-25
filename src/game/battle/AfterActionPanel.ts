@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textPx } from '../ui/theme';
 import { HudButton } from './HudButton';
 import type { AfterActionModel, Tone } from './afterAction';
 
@@ -37,7 +37,7 @@ export class AfterActionPanel {
         .text(0, 0, '', {
           fontFamily: display ? FONT_DISPLAY : FONT_MONO,
           fontStyle: display ? 'bold' : 'normal',
-          fontSize: `${size}px`,
+          fontSize: fontPx(size),
           color,
         })
         .setResolution(DPR);
@@ -53,7 +53,11 @@ export class AfterActionPanel {
       height: 52,
       fontSize: 18,
       primary: true,
-      onClick: () => this.onReturn(),
+      onClick: () => {
+        if (this.next === null) return this.onReturn();
+        this.from = this.next;
+        this.layout(this.size.w, this.size.h);
+      },
     });
     this.root = scene.add.container(0, 0, [
       this.dim,
@@ -67,12 +71,18 @@ export class AfterActionPanel {
     this.root.setDepth(1500).setVisible(false);
   }
 
+  /** A report taller than the screen is read a page at a time: the first row shown, and where the next page starts. */
+  private from = 0;
+  private next: number | null = null;
+  private size = { w: 0, h: 0 };
+
   get shown(): boolean {
     return this.root.visible;
   }
 
   show(model: AfterActionModel, w: number, h: number): void {
     this.model = model;
+    this.from = 0;
     this.root.setVisible(true);
     this.layout(w, h);
   }
@@ -93,14 +103,14 @@ export class AfterActionPanel {
     this.title
       .setText(m.title)
       .setColor(toneCss(m.tone))
-      .setFontSize(narrow ? 32 : 40);
+      .setFontSize(textPx(narrow ? 32 : 40));
     this.subtitle.setText(m.subtitle.toUpperCase());
     while (this.heads.length < m.rows.length) {
       const head = this.scene.add
-        .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontStyle: 'bold', fontSize: '18px' })
+        .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontStyle: 'bold', fontSize: fontPx(18) })
         .setResolution(DPR);
       const detail = this.scene.add
-        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px' })
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12) })
         .setResolution(DPR);
       this.heads.push(head);
       this.details.push(detail);
@@ -109,36 +119,60 @@ export class AfterActionPanel {
     this.summary.setText(m.summary.join('\n')).setWordWrapWidth(inner);
     this.note.setText(m.note ?? '').setWordWrapWidth(inner);
 
+    this.size = { w, h };
     let y = pad;
     this.title.setPosition(pw / 2, y);
     y += this.title.height + 2;
     this.subtitle.setPosition(pw / 2, y);
     y += this.subtitle.height + 12;
-    m.rows.forEach((row, i) => {
+    // the rows, the summary and the note are blocks; those that do not fit above the button wait for the next page
+    const blocks: {
+      texts: Phaser.GameObjects.Text[];
+      height: number;
+      place: (at: number) => void;
+    }[] = m.rows.map((row, i) => {
       const head = this.heads[i] as Phaser.GameObjects.Text;
       const detail = this.details[i] as Phaser.GameObjects.Text;
-      head.setText(row.head).setColor(toneCss(row.tone)).setVisible(true).setPosition(pad, y);
-      y += head.height;
-      detail
-        .setText(row.detail)
-        .setColor('#cfd8ea')
-        .setWordWrapWidth(inner)
-        .setVisible(true)
-        .setPosition(pad + 8, y);
-      y += detail.height + 7;
+      head.setWordWrapWidth(inner).setText(row.head).setColor(toneCss(row.tone));
+      detail.setText(row.detail).setColor('#cfd8ea').setWordWrapWidth(inner);
+      return {
+        texts: [head, detail],
+        height: head.height + detail.height + 7,
+        place: (at) => {
+          head.setPosition(pad, at);
+          detail.setPosition(pad + 8, at + head.height);
+        },
+      };
     });
-    for (let i = m.rows.length; i < this.heads.length; i++) {
-      this.heads[i]?.setVisible(false);
-      this.details[i]?.setVisible(false);
-    }
-    y += 4;
-    this.summary.setPosition(pad, y);
-    y += this.summary.height + 8;
+    blocks.push({
+      texts: [this.summary],
+      height: this.summary.height + 12,
+      place: (at) => this.summary.setPosition(pad, at + 4),
+    });
     if (m.note) {
-      this.note.setVisible(true).setPosition(pad, y);
-      y += this.note.height + 8;
-    } else this.note.setVisible(false);
-    y += 6;
+      blocks.push({
+        texts: [this.note],
+        height: this.note.height + 8,
+        place: (at) => this.note.setPosition(pad, at),
+      });
+    }
+    for (const t_ of [...this.heads, ...this.details, this.summary, this.note])
+      t_.setVisible(false);
+    const room = h - 16 - y - 6 - 52 - pad;
+    const all = blocks.reduce((sum, block) => sum + block.height, 0);
+    if (all <= room) this.from = 0;
+    let used = 0;
+    let i = this.from;
+    for (; i < blocks.length; i++) {
+      const block = blocks[i]!;
+      if (i > this.from && used + block.height > room) break;
+      for (const t_ of block.texts) t_.setVisible(true);
+      block.place(y + used);
+      used += block.height;
+    }
+    this.next = i < blocks.length ? i : null;
+    y += used + 6;
+    this.button.setLabel(this.next === null ? 'battle.after.return' : 'ui.access.more_words');
     this.button.resize(Math.min(260, inner), 52);
     this.button.setPosition(pw / 2 - this.button.width / 2, y);
     y += 52 + pad;

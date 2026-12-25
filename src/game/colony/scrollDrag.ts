@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { TAP_SCROLL_ROOM, TapScroll, type ScrollArea } from '../ui/TapScroll';
+import { TapScroll, type ScrollArea } from '../ui/TapScroll';
 import { pointerXY } from '../ui/display';
 
 const DRAG_THRESHOLD = 8;
@@ -48,9 +48,14 @@ export class ScrollDrag {
 
   /** Set the largest offset (content height minus the visible height); keeps the offset in range. */
   setMax(max: number): void {
-    this.max = max > 0 ? max + (this.tap ? TAP_SCROLL_ROOM : 0) : 0;
+    this.max = max > 0 ? max + (this.tap?.room ?? 0) : 0;
     this.offset = Math.min(this.max, Math.max(0, this.offset));
     this.placePager();
+  }
+
+  /** The foot of the area kept for the page button while there is more than fits: nothing is drawn there. */
+  get reserve(): number {
+    return this.max > 0 ? (this.tap?.room ?? 0) : 0;
   }
 
   /** The area is not shown. */
@@ -59,7 +64,9 @@ export class ScrollDrag {
   }
 
   private placePager(): void {
-    if (this.pager) this.tap?.place(this.pager.area(), this.offset, this.max);
+    if (!this.pager) return;
+    const area = this.pager.area();
+    this.tap?.place({ ...area, h: area.h - this.reserve }, this.offset, this.max);
   }
 
   reset(): void {

@@ -81,7 +81,7 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
   const outcomeKey =
     d.outcome === 'success' ? 'victory' : d.outcome === 'partial' ? 'partial' : 'defeat';
   return {
-    title: t(`battle.after.${outcomeKey}`),
+    title: t(d.callFailed ? 'battle.after.call_failed' : `battle.after.${outcomeKey}`),
     tone: d.outcome === 'success' ? 'ok' : d.outcome === 'partial' ? 'warn' : 'bad',
     subtitle: kindName(d),
     rows,
