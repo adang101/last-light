@@ -33,7 +33,7 @@ import type { Row } from '../colony/colonyText';
 import { readyCinders } from '../ground/groundModel';
 import { spanText } from '../squads/squadText';
 import { portraitKey, storyKeys, type ActTwoCard, type StoryCast } from './art';
-import { onOneSheet } from './pages';
+import { sheetRows } from './pages';
 import { actTwoScene } from './scenes';
 import type { CardModel, ChipModel, StoryAction, StorySheet } from './storyModel';
 
@@ -414,7 +414,7 @@ export function actTwoWren(
     }
   } else if (view.phase === 'plough') {
     const hex = siteHex(state, 'plough');
-    rows.push({ kind: 'text', text: t('campaign.site.plough.brief') });
+    rows.push(...sheetRows(t('campaign.site.plough.brief')));
     rows.push({ kind: 'head', text: t('ui.act2.plough.counters') });
     for (const key of storySites(state).find((x) => x.id === 'plough')?.counterKeys ?? []) {
       rows.push({ kind: 'dim', text: t(key) });
@@ -493,7 +493,7 @@ export function wreckSheet(state: ColonyState, pick: WreckChoice | null): StoryS
   const rows: Row[] = [{ kind: 'title', text: t('campaign.wreck.title'), art: art('moreau') }];
   const actions: StoryAction[] = [];
   if (pick === null) {
-    rows.push({ kind: 'text', text: onOneSheet(t('campaign.wreck.text')) });
+    rows.push(...sheetRows(t('campaign.wreck.text')));
     for (const id of ['strip', 'bury'] as const) {
       rows.push({ kind: 'head', text: t(`campaign.wreck.${id}`) });
       rows.push({ kind: 'text', text: t(`campaign.wreck.${id}.desc`, vars) });
@@ -679,7 +679,7 @@ export function convoySheet(
     return { rows, actions, actionsFirst: true };
   }
   if (v.status === 'ready') {
-    rows.push({ kind: 'text', text: t('campaign.convoy.text') });
+    rows.push(...sheetRows(t('campaign.convoy.text')));
     const first = !state.campaign.flags.includes('convoy_route_chosen');
     for (const r of v.routes) {
       const def = CONVOY_ROUTES[r.route];

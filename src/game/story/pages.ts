@@ -21,6 +21,31 @@ export const onOneSheet = (text: string): string => text.split(PAGE).join('\n\n'
 /** Sentences: never broken after a title (Dr., Mr.) or between a question and who asked it. */
 const SENTENCE = /(?<=[.!?]|\.”)(?<!\b(?:Dr|Mr|Sgt|Cmdr)\.)\s+/;
 
+/** The words one row of a sheet holds before the next begins. */
+const ROW_WORDS = 34;
+
+/**
+ * A text for a side panel or a bottom sheet, as short paragraphs of whole sentences. A sheet shows a row only when
+ * all of it is in view, so a text in one row would leave a small phone with an empty sheet.
+ */
+export const sheetText = (text: string): string[] =>
+  onOneSheet(text)
+    .split(PARAGRAPH)
+    .flatMap((paragraph) => {
+      const rows: string[] = [];
+      for (const sentence of paragraph.split(SENTENCE)) {
+        const last = rows.at(-1);
+        const grown = last === undefined ? sentence : `${last} ${sentence}`;
+        if (last === undefined || grown.split(/\s+/).length > ROW_WORDS) rows.push(sentence);
+        else rows[rows.length - 1] = grown;
+      }
+      return rows;
+    });
+
+/** `sheetText` as the panel's rows. */
+export const sheetRows = (text: string): { kind: 'text'; text: string }[] =>
+  sheetText(text).map((row) => ({ kind: 'text', text: row }));
+
 /**
  * The written pages, cut again wherever one is too long for the screen: between paragraphs where that is enough,
  * between sentences where it is not, and inside a sentence only when it is longer than a whole page. `fits` is asked

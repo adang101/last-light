@@ -24,6 +24,7 @@ export class AfterActionPanel {
   private readonly subtitle: Phaser.GameObjects.Text;
   private readonly heads: Phaser.GameObjects.Text[] = [];
   private readonly details: Phaser.GameObjects.Text[] = [];
+  private readonly story: Phaser.GameObjects.Text[] = [];
   private readonly summary: Phaser.GameObjects.Text;
   private readonly note: Phaser.GameObjects.Text;
   private readonly button: HudButton;
@@ -118,6 +119,14 @@ export class AfterActionPanel {
       this.details.push(detail);
       this.root.add([head, detail]);
     }
+    const story = m.story ?? [];
+    while (this.story.length < story.length) {
+      const line = this.scene.add
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(13), color: COLORS.text })
+        .setResolution(DPR);
+      this.story.push(line);
+      this.root.add(line);
+    }
     this.summary.setText(m.summary.join('\n')).setWordWrapWidth(inner);
     this.note.setText(m.note ?? '').setWordWrapWidth(inner);
 
@@ -146,6 +155,14 @@ export class AfterActionPanel {
         },
       };
     });
+    story.forEach((words, i) => {
+      const line = this.story[i]!.setWordWrapWidth(inner).setText(words);
+      blocks.push({
+        texts: [line],
+        height: line.height + 8,
+        place: (at) => line.setPosition(pad, at + 4),
+      });
+    });
     blocks.push({
       texts: [this.summary],
       height: this.summary.height + 12,
@@ -158,7 +175,7 @@ export class AfterActionPanel {
         place: (at) => this.note.setPosition(pad, at),
       });
     }
-    for (const t_ of [...this.heads, ...this.details, this.summary, this.note])
+    for (const t_ of [...this.heads, ...this.details, ...this.story, this.summary, this.note])
       t_.setVisible(false);
     const room = h - 16 - y - 6 - 52 - pad;
     const all = blocks.reduce((sum, block) => sum + block.height, 0);

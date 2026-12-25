@@ -5,6 +5,7 @@
  */
 import { nobodyOut } from '../../shared/calls/mission';
 import { t } from '../../i18n';
+import { sheetRows } from '../story/pages';
 import { getSite } from '../../data/campaign/chapters';
 import type { ColonyEvent, ColonyState, Mission } from '../../shared/colony';
 import { isSuccess } from '../../shared/missions/autoresolve';
@@ -41,7 +42,7 @@ const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>
 /** What a story mission's win meant, told with the result. */
 function winRows(m: Mission): Row[] {
   const key = m.story && m.result && isSuccess(m.result.outcome) ? getSite(m.story)?.winKey : null;
-  return key ? [{ kind: 'text', text: t(key) }] : [];
+  return key ? sheetRows(t(key)) : [];
 }
 
 /**

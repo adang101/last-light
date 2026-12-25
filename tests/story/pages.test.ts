@@ -4,13 +4,14 @@ import { codexSections } from '../../src/game/codex/model';
 import { seenCards } from '../../src/game/codex/cards';
 import { onSay, forgetAnnouncements } from '../../src/game/access/announce';
 import { writeSetting } from '../../src/game/settings';
+import { AfterActionPanel } from '../../src/game/battle/AfterActionPanel';
 import { EndingScene } from '../../src/game/story/EndingScene';
-import { fitPages, onOneSheet, writtenPages } from '../../src/game/story/pages';
+import { fitPages, onOneSheet, sheetText, writtenPages } from '../../src/game/story/pages';
 import { StoryUi } from '../../src/game/story/StoryUi';
 import { storyMemory } from '../../src/game/story/storyMemory';
 import type { CardModel } from '../../src/game/story/storyModel';
 import { fontPx } from '../../src/game/ui/theme';
-import { t } from '../../src/i18n';
+import { t, tables } from '../../src/i18n';
 import { audit } from '../accessibility/audit';
 import { fakeScene, Text, type FakeScene, type Obj } from '../accessibility/fakePhaser';
 import { at } from '../campaign/actTwoStates';
@@ -229,5 +230,54 @@ describe('a text on a sheet', () => {
     );
     expect(bodies.length).toBeGreaterThan(50);
     expect(bodies.filter((b) => b.includes('---'))).toEqual([]);
+  });
+});
+
+describe('a text on a side panel or a bottom sheet', () => {
+  const long = Object.entries(tables.en).filter(([k]) =>
+    /^campaign\.(site\.\w+\.(brief|win)|event\.\w+\.(text|result\.\d)|wreck\.text|convoy\.text)$/.test(
+      k,
+    ),
+  );
+
+  it('is told in rows that a small phone can show whole, and loses nothing', () => {
+    expect(long.length).toBeGreaterThan(80);
+    for (const [key] of long) {
+      const said = t(key);
+      const rows = sheetText(said);
+      expect(rows.join(' '), key).toBe(said.replace(/\n---\n|\n+/g, ' '));
+      for (const row of rows)
+        expect(row.split(/\s+/).length, `${key}: ${row}`).toBeLessThanOrEqual(45);
+    }
+  });
+});
+
+describe('a won mission after a battle', () => {
+  it.each([
+    [360, 640],
+    [1440, 900],
+  ])('tells the whole of its win at %i by %i with large text', (w, h) => {
+    writeSetting('textSize', 1.5 as 1);
+    const scene = fakeScene(w, h);
+    const panel = new AfterActionPanel(scene as unknown as Phaser.Scene, () => {});
+    const won = t('campaign.site.cinderfall.win');
+    const story = sheetText(won);
+    const rows = [1, 2, 3, 4, 5].map((n) => ({
+      head: `Soldier ${n}`,
+      detail: 'HP 6/8',
+      tone: 'ok' as const,
+    }));
+    panel.show({ title: 'Won', subtitle: 'x', tone: 'ok', rows, story, summary: ['Loot'] }, w, h);
+    const inside = panel as unknown as { from: number; next: number | null };
+    const read: string[] = [];
+    for (let guard = 0; guard < 9; guard++) {
+      expect(audit(scene, w, h)).toEqual([]);
+      read.push(...texts(scene).flatMap((o) => (story.includes(o.text) ? [o.text] : [])));
+      if (inside.next === null) break;
+      inside.from = inside.next;
+      panel.layout(w, h);
+    }
+    expect(read.join(' ')).toBe(won);
+    writeSetting('textSize', 1);
   });
 });

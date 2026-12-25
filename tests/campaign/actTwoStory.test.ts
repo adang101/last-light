@@ -216,7 +216,7 @@ describe('what the story says', () => {
     expect(convoyView(s)).not.toBeNull();
     const shown = convoySheet(s, s.minute, { kind: 'menu' })!.rows.map((r) => r.text);
     expect(shown).toContain(en['campaign.convoy.rules']);
-    expect(shown).toContain(en['campaign.convoy.text']);
+    expect(shown.join(' ')).toContain(en['campaign.convoy.text']);
   }, 60_000);
 });
 

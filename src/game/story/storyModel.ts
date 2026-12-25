@@ -10,6 +10,7 @@ import { REBUILD_ALLOYS, REBUILD_MINUTES } from '../../data/eden/shuttle';
 import { ACT_TWO_EVENTS } from '../../data/campaign/actTwo';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
+import { sheetRows } from './pages';
 import type { MessageVars } from '../../i18n';
 import {
   campaignView,
@@ -300,7 +301,7 @@ export function eventSheet(state: ColonyState): StorySheet | null {
       ...(who ? { art: portrait(who, 'neutral', state.campaign.act) } : {}),
     },
     { kind: 'sub', text: eventPlace(ev.id) },
-    { kind: 'text', text: t(ev.textKey) },
+    ...sheetRows(t(ev.textKey)),
     { kind: 'dim', text: t('campaign.event.safe') },
   ];
   const trust = state.campaign.act >= 2 ? eventTrust(state) : [];
@@ -339,7 +340,7 @@ export function eventResultSheet(eventId: string, choice: number): StorySheet {
         ...(who ? { art: portrait(who, 'warm', ACT_TWO_EVENT_IDS.has(eventId) ? 2 : 1) } : {}),
       },
       { kind: 'sub', text: eventPlace(eventId) },
-      { kind: 'text', text: t(`campaign.event.${eventId}.result.${choice}`) },
+      ...sheetRows(t(`campaign.event.${eventId}.result.${choice}`)),
     ],
     actions: [
       {
