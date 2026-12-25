@@ -376,6 +376,8 @@ export class ShipBattleScene extends Phaser.Scene {
       this.game.events.off('prerender', pre);
       this.game.events.off('postrender', post);
       this.events.off('addedtoscene', this.onAdded, this);
+      // whoever teaches over this screen listens again when it stands again
+      this.events.off(BATTLE_EVENTS);
       this.shipInput.destroy();
       this.crewArt.destroy();
     });
@@ -383,6 +385,8 @@ export class ShipBattleScene extends Phaser.Scene {
     // the enemy's end is painted behind the fight, so that it does not stall when it comes
     void prepareBattleArt(this, [...enemyDeathKeys(this.session.setup.enemy), ...jumpKeys()], { slice: 4 }); // prettier-ignore
     this.save();
+    // left or turned over on the results card: the card comes back, or there would be no way on
+    if (this.session.state.result !== null) this.endAt = 1;
     cue('battle.start');
     if (this.data.get('resumed')) this.hud.toast(t('shipbattle.ui.resumed'), false);
     if (import.meta.env.DEV) (window as unknown as { __battle: ShipBattleScene }).__battle = this;

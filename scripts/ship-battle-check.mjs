@@ -552,6 +552,15 @@ async function resume() {
   await page.waitForTimeout(200);
   check(last(await read(page)).type === 'break_off', 'break off, after asking');
   await fastForward(page);
+  await page.waitForFunction(() => window.__battle.hud.cardOpen, null, { timeout: 60000 });
+  await page.reload();
+  await ready();
+  await page
+    .waitForFunction(() => window.__battle.hud.cardOpen, null, { timeout: 30000 })
+    .then(
+      () => check(true, 'leave on the results card and return: the card is there again'),
+      () => check(false, 'leave on the results card and return: the card is there again'),
+    );
   await finish(page, 'landscape', (x, y) => page.touchscreen.tap(x, y));
   check(
     await page.evaluate(() =>
