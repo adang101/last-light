@@ -669,7 +669,7 @@ export class Hud {
     this.closeCard();
     const scene = this.scene;
     const W = this.lay.top.w;
-    const H = this.lay.weapons.y + this.lay.weapons.h > 0 ? scene.scale.height / DPR : 0;
+    const H = scene.scale.height / DPR;
     const c = scene.add.container(0, 0).setDepth(DEPTH_CARD);
     this.card = c;
     this.layer.add(c);
@@ -715,10 +715,9 @@ export class Hud {
     const bh = made.length > 0 ? Math.max(...made.map((b) => b.height)) : 0;
     const rows = Math.ceil(made.length / perRow);
     // long words are drawn smaller rather than off the card
-    let room = H - 24 - head.height - rows * (bh + 6) - 30;
+    const room = H - 24 - head.height - rows * (bh + 6) - 30;
     for (let size = small ? 12 : 15; words.height > room && size >= 10; size--)
       words.setFontSize(fontPx(size));
-    room = Math.min(room, words.height);
     const ch = 14 + head.height + 8 + words.height + 12 + rows * (bh + 6) + 6;
     const x = (W - cw) / 2;
     const y = Math.max(6, (H - ch) / 2);
