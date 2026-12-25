@@ -31,6 +31,13 @@ export interface ColonySync {
 
 export const FUNCTION_NAME = 'colony-sync';
 
+/** The colony has been written by a newer game than this one, which can neither read it nor safely write it. */
+export class NewerGameError extends Error {
+  constructor(readonly version: number) {
+    super(`the colony is from a newer game (v${version})`);
+  }
+}
+
 /** The server's side of the store, for the local backend's dev switch (M4i). */
 export interface StoreServer {
   server(): ServerStore;
@@ -68,6 +75,15 @@ export class SupabaseColonySync implements ColonySync {
     })) as Partial<DeleteResponse> | null;
     if (!data || data.deleted !== true)
       throw new FunctionCallError('bad response from colony-sync');
+  }
+}
+
+/** The save version a stored colony says it is, or 0 when it cannot be told. */
+function versionOf(state: string): number {
+  try {
+    return Number((JSON.parse(state) as { version?: unknown }).version) || 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -121,6 +137,8 @@ export class LocalColonySync implements ColonySync {
 
   async request(request: SyncRequest): Promise<SyncResponse> {
     const { data, row: stored } = await this.read(request.slot);
+    const version = stored ? versionOf(stored.state) : 0;
+    if (version > COLONY_VERSION) throw new NewerGameError(version);
     let row: ColonyRow | null = stored;
     const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
     if (row === null && this.starter) {

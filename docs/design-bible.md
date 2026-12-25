@@ -1882,6 +1882,8 @@ Every milestone build is played on at least one real Android phone, one iPhone, 
 - A guest account is created on first launch. Linking email, Google or Apple keeps progress across phone and desktop.
 - The game saves after every action, and tactical battles save at each player turn.
 - Three campaign slots per account.
+- A client that gets a colony saved by a newer version of the game says so, offers to reload, keeps its unsent actions and sends nothing more; it does not play offline on the older cache either.
+- Before the version 13 server, the deploy copies the colonies, saves and battles once into an unexposed `backup` schema; the migration says how to restore.
 
 **Payments and ads.** Web payments through a processor such as Stripe. If the game is later wrapped for the App Store or Google Play, purchases must move to their in-app billing. Rewarded video ads come from a web ad network that supports HTML5 games.
 

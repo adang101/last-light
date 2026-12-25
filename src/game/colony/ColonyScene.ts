@@ -33,7 +33,8 @@ import { hash2 } from '../art/draw';
 import { isWrecked } from '../../shared/vault/rooms';
 import { type Backend, createBackend } from '../../services/backend';
 import { ColonySession, FLUSH_MS } from '../../services/colonySession';
-import { createColonySync } from '../../services/colonySync';
+import { createColonySync, NewerGameError } from '../../services/colonySync';
+import { showUpdateNotice } from '../ui/updateNotice';
 import { SupabaseBackend } from '../../services/backend';
 import type { StoreServer } from '../../services/colonySync';
 import { applyAction, markSeen, simulate } from '../../shared/colony';
@@ -663,6 +664,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         setLastSlot(this.slot);
         break;
       } catch (err) {
+        if (err instanceof NewerGameError) {
+          // trying again cannot help: only the newer page can read this colony
+          this.loadingLabel?.setText('');
+          showUpdateNotice();
+          return;
+        }
         console.warn('[colony] could not reach the server', err);
         this.loadingLabel?.setText(t('ui.colony.sync.need_connection'));
         await new Promise((r) => setTimeout(r, 3000));
@@ -1984,7 +1991,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.speed > 1 || !this.session) return true;
     const result = await this.session.flush(() => this.state, force);
     if (!this.alive || !this.ready) return true;
-    if (!result.attempted) return false; // one is already on its way
+    if (result.newer) showUpdateNotice();
+    if (!result.attempted) return !!result.newer; // one is already on its way
     if (result.adopted) {
       this.state = result.adopted;
       this.sync(false);

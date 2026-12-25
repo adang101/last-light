@@ -4,6 +4,7 @@
  * Time comes only from the ServerClock (server time plus a monotonic offset).
  */
 import { ServerClock } from '../game/colony/clock';
+import { COLONY_VERSION } from '../data/colony/balance';
 import {
   MAX_BATCH,
   deserializeColony,
@@ -24,7 +25,7 @@ import type {
   SyncResponse,
 } from '../shared/colony';
 import { FunctionCallError } from './backend';
-import type { ColonySync } from './colonySync';
+import { type ColonySync, NewerGameError } from './colonySync';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -51,6 +52,8 @@ export interface FlushResult {
   /** The reconciled colony to show, when it differs from the one the caller has. */
   adopted: ColonyState | null;
   rejected: RejectedEntry[];
+  /** The server answers as a newer game: this session sends nothing more, and the player must reload. */
+  newer?: boolean;
 }
 
 interface Cache {
@@ -82,6 +85,7 @@ function withoutStore(s: ColonyState): ColonyState {
 export class ColonySession {
   clock!: ServerClock;
   offline = false;
+  private newer = false;
   /**
    * The colony as the player last saw it before this session (the previous session's cached server state
    * with its unacknowledged actions on top), or null on a first launch. The colony report (M2e) is
@@ -146,6 +150,8 @@ export class ColonySession {
     try {
       await this.o.signIn?.();
       const res = await this.o.sync.request({ slot: this.o.slot, op: 'load' });
+      // before anything is taken from the answer: the outbox and the cache stay as they are
+      if (res.state.version > COLONY_VERSION) throw new NewerGameError(res.state.version);
       this.clock = new ServerClock(res.serverMs, this.mono);
       this.adoptAck(res);
       this.writeCache(res);
@@ -153,6 +159,13 @@ export class ColonySession {
       this.lastSync = this.mono();
       return reconcile(migrateColony(res.state), this.outbox, this.clock.nowMinute());
     } catch (err) {
+      if (err instanceof NewerGameError) {
+        this.markNewer(err.version);
+        throw err;
+      }
+      // Offline after a newer game has answered: the cache is behind it, and its action numbers may be used.
+      const seen = this.newerSeen();
+      if (seen > COLONY_VERSION) throw new NewerGameError(seen);
       const cache = this.readCache();
       if (!cache) throw err;
       // Offline start. Never earlier than the last server time seen; the server clamps whatever we send.
@@ -207,6 +220,7 @@ export class ColonySession {
       adopted: null,
       rejected: [],
     };
+    if (this.newer) return { ...idle, newer: true };
     if (this.inFlight) return idle;
     const now = this.mono();
     const due = this.outbox.length > 0 || force || now - this.lastSync >= HEARTBEAT_MS;
@@ -236,7 +250,15 @@ export class ColonySession {
             if (this.outbox.length === 0) break;
             continue;
           }
-          throw err;
+          if (!(err instanceof NewerGameError)) throw err;
+          this.markNewer(err.version);
+          break;
+        }
+        if (res.state.version > COLONY_VERSION) {
+          // What it says it has taken, it has: that much leaves the outbox. Nothing else of it can be read.
+          this.markNewer(res.state.version);
+          this.adoptAck(res);
+          break;
         }
         const byseq = new Map(batch.map((a) => [a.seq, a.action]));
         for (const r of res.rejected) rejected.push({ ...r, action: byseq.get(r.seq) ?? null });
@@ -272,10 +294,33 @@ export class ColonySession {
       if (!same(theirs, predicted)) adopted = theirs;
       else markSeen(mine, minute); // the sync is the player being here: the local prediction stays online
     }
-    return { attempted: true, offline: this.offline, adopted, rejected };
+    return {
+      attempted: true,
+      offline: this.offline,
+      adopted,
+      rejected,
+      ...(this.newer ? { newer: true } : {}),
+    };
   }
 
   // --- persistence -------------------------------------------------------------------------------------
+  private markNewer(version: number): void {
+    this.newer = true;
+    try {
+      this.o.storage.setItem(`${this.key}.newer`, String(version));
+    } catch {
+      /* without storage there is no offline start either */
+    }
+  }
+
+  private newerSeen(): number {
+    try {
+      return Number(this.o.storage.getItem(`${this.key}.newer`)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
   private adoptAck(res: SyncResponse): void {
     this.ackedSeq = res.seq;
     this.outbox = this.outbox.filter((a) => a.seq > res.seq);
