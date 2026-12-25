@@ -186,7 +186,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
   // The part of the garrison a squad under command meets (never a call's, nor the Plough's).
   const site = m.story ? getSite(m.story) : undefined;
   const share =
-    fieldShare(site?.boss === true ? 'boss' : m.kind, !groundWarOn(state)) *
+    fieldShare(site ? (site.boss === true ? 'boss' : 'story') : m.kind, !groundWarOn(state)) *
     HAND_FIELD_INTEL[m.intel];
   return {
     missionId: m.id,

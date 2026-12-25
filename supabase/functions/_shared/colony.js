@@ -3764,6 +3764,8 @@ var HAND_FIELD = {
   recovery: 1,
   pickup: 1,
   defense: 0.75,
+  /** A story mission's own share, whatever its kind: its garrison is smaller than a hex's, and it must stay a set piece. */
+  story: 0.65,
   /** Kel-Vas's site: the share of the escort. The boss is never taken off the field. */
   boss: 0.35
 };
@@ -9874,7 +9876,7 @@ function missionBattleSpec(state, missionId) {
   const field = fieldIds(m);
   const cinders = m.support?.reinforce ?? [];
   const site4 = m.story ? getSite(m.story) : void 0;
-  const share = fieldShare(site4?.boss === true ? "boss" : m.kind, !groundWarOn(state)) * HAND_FIELD_INTEL[m.intel];
+  const share = fieldShare(site4 ? site4.boss === true ? "boss" : "story" : m.kind, !groundWarOn(state)) * HAND_FIELD_INTEL[m.intel];
   return {
     missionId: m.id,
     kind: m.kind,

@@ -246,7 +246,7 @@ export const MAX_REPLAY_MS = 900;
  * the player takes command; the rest is away. Auto-resolve's formula counts the whole garrison and is not changed by it.
  * Calls have garrisons of their own and the Plough and the Long Convoy are set pieces: none of them is cut.
  */
-export const HAND_FIELD: Readonly<Record<MissionKind | 'defense' | 'boss', number>> = {
+export const HAND_FIELD: Readonly<Record<MissionKind | 'defense' | 'story' | 'boss', number>> = {
   scout: 0.72,
   gather: 0.45,
   capture: 0.36,
@@ -255,6 +255,8 @@ export const HAND_FIELD: Readonly<Record<MissionKind | 'defense' | 'boss', numbe
   recovery: 1,
   pickup: 1,
   defense: 0.75,
+  /** A story mission's own share, whatever its kind: its garrison is smaller than a hex's, and it must stay a set piece. */
+  story: 0.65,
   /** Kel-Vas's site: the share of the escort. The boss is never taken off the field. */
   boss: 0.35,
 };

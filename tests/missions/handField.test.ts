@@ -12,10 +12,16 @@ import { applyAction, KEL_VAS_MOTES } from '../../src/shared/battle';
 import type { BattleState } from '../../src/shared/battle';
 import { fieldShare, handField } from '../../src/shared/missions/handField';
 import { kelVasSpec, plain } from '../balance/measure';
-import { colony } from '../calls/helpers';
+import { applyAction as colonyAction } from '../../src/shared/colony/actions';
+import { missionBattleSpec } from '../../src/shared/missions/battle';
+import { SITES } from '../../src/data/campaign/chapters';
+import { ACT_TWO_SITES } from '../../src/data/campaign/actTwo';
+import { colony, squad, STAGE_GEAR } from '../calls/helpers';
 import { hexKey } from '../../src/shared/eden/hex';
 import { battlePods, ELITE_UNIT } from '../../src/shared/missions/plan';
 import type { BattleSpec } from '../../src/shared/missions';
+
+const STORY_SITES = [...SITES, ...ACT_TWO_SITES];
 
 describe('the field of a hand-played battle', () => {
   const full = garrisonPods('capture', 'relay', 1, 1);
@@ -68,6 +74,47 @@ describe('the field of a hand-played battle', () => {
     expect(fieldShare('defense', true)).toBe(1);
     expect(whole('act1')).toBeGreaterThan(0);
   }, 60_000);
+
+  it('gives a story mission its own share, whatever its kind, and never fewer than three enemies', () => {
+    for (const def of STORY_SITES.filter((x) => x.boss !== true && x.id !== 'plough')) {
+      const left = handField(def.pods, fieldShare('story', def.act !== 2)).flat();
+      expect([def.id, left.length >= Math.min(3, def.pods.flat().length - 1)]).toEqual([
+        def.id,
+        true,
+      ]);
+      expect(garrisonValue([left])).toBeLessThan(garrisonValue(def.pods));
+    }
+  });
+
+  it('fields a story mission by the story share, not by its kind', () => {
+    const s = colony('act1');
+    const def = STORY_SITES.find((x) => x.id === 'sentinel_line')!;
+    const key = s.eden.hexes
+      .filter((h) => h.revealed && !h.feature && !h.improvement)
+      .map((h) => hexKey(h.q, h.r))
+      .sort()[0]!;
+    Object.assign(s.campaign, { mode: 'story', phase: 'chapter', chapter: def.chapter, done: [] });
+    s.campaign.won = s.campaign.won.filter((x) => x !== def.id);
+    s.campaign.sites[def.id] = key;
+    delete s.intel[key];
+    const out = colonyAction(
+      s,
+      {
+        type: 'launchMission',
+        kind: def.kind,
+        hex: key,
+        soldierIds: squad(s, STAGE_GEAR.act1),
+        mode: 'manual',
+      },
+      s.minute,
+    );
+    if (!out.ok) throw new Error(String(out.error));
+    const m = out.state.missions.at(-1)!;
+    m.status = 'awaiting_battle';
+    const spec = missionBattleSpec(out.state, m.id)!;
+    expect(spec.story?.site).toBe('sentinel_line');
+    expect(spec.pods).toEqual(handField(def.pods, HAND_FIELD.story));
+  });
 
   it('cuts the rest further for an Elite presence, and its Castellan hits less hard by hand', () => {
     const of = (elite: boolean): BattleSpec => {
