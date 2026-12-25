@@ -975,6 +975,8 @@
   "ui.eden.settlement.farms_first": "Rations are short. Farms are crewed first.",
   "ui.eden.settlement.manifest": "Manifest: {down} down, {up} up. Cancel below.",
   "ui.eden.send.title": "Send down to {settlement}",
+  "ui.eden.send.contested": "This settlement is Contested: its centre makes nothing. People sent now may go hungry.",
+  "ui.eden.send.no_rations": "No Rations here, and none are made. People sent now will go hungry.",
   "ui.eden.send.empty": "Nobody free to send. Builders and queued crew stay.",
   "ui.eden.send.sent": "{name} queued for the shuttle.",
   "ui.eden.send.sent_many": "{count} colonists queued for the shuttle.",

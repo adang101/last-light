@@ -126,7 +126,7 @@ import { ensureStoryArt, releaseStoryArt } from '../story/artSource';
 import { MAX_SQUAD } from '../../data/missions/balance';
 import { placeLabel, kindName } from '../squads/squadText';
 import type { MissionKind } from '../../shared/colony';
-import { recallCandidates, sendCandidates } from './settlementPanel';
+import { recallCandidates, sendCandidates, sendWarning } from './settlementPanel';
 import { checkMinute } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 import { lastShuttleRun, stripModel } from './shuttleStrip';
@@ -1632,7 +1632,8 @@ export class EdenView {
       },
       this.pickPlace(),
     );
-    if (notice) this.picker.setNotice(notice);
+    const line = [notice, sendWarning(state, settlementId)].filter(Boolean).join(' ');
+    if (line) this.picker.setNotice(line);
   }
 
   /** The settlement's colonists; a tap queues one for the ride up. */

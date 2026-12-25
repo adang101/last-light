@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { REPORT_LIST_MIN, reportWindow, timeColumnWidth } from '../../src/game/colony/reportLayout';
 import { BAR_MAX, BAR_SLOT, barFit } from '../../src/game/battle/abilityBar';
+import { t } from '../../src/i18n';
+import { sendWarning } from '../../src/game/eden/settlementPanel';
+import { hexKey } from '../../src/shared/eden/hex';
+import { edenIndex } from '../../src/shared/eden/rules';
+import { colony } from '../calls/helpers';
 import { rosterWindow, rowIndexAt } from '../../src/game/squads/rosterModel';
 
 describe('the away report on a 360x640 phone', () => {
@@ -63,4 +68,26 @@ describe('the ability bar on a 360 px phone', () => {
     expect(x + BAR_MAX * BAR_SLOT + (BAR_MAX - 1) * gap).toBeLessThanOrEqual(360);
     expect(barFit(390).gap).toBe(6);
   });
+});
+
+describe('the send-down sheet’s warning', () => {
+  it('speaks of a Contested centre, and of a settlement with no Rations that makes none', () => {
+    const s = colony('act2');
+    const at = s.eden.settlements[0]!;
+    const centre = edenIndex(s.eden).get(hexKey(at.q, at.r))!;
+    at.stockpile.rations = 50;
+    expect(sendWarning(s, at.id)).toBeNull();
+
+    centre.contested = { left: 100, force: 10 };
+    expect(sendWarning(s, at.id)).toBe(t('ui.eden.send.contested'));
+    delete centre.contested;
+
+    at.stockpile.rations = 0;
+    centre.terrain = 'ash';
+    centre.river = false;
+    for (const h of s.eden.hexes) if (h.improvement === 'farm') delete h.improvement;
+    expect(sendWarning(s, at.id)).toBe(t('ui.eden.send.no_rations'));
+    centre.terrain = 'flats';
+    expect(sendWarning(s, at.id)).toBeNull();
+  }, 60_000);
 });

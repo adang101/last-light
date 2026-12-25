@@ -318,7 +318,10 @@ export class PickList {
     const areaH = h - top - bottom;
     const sheetW = wide ? Math.min(WIDE_COLUMN_W, w) : w;
     const hasTabs = this.tabButtons.length > 0;
-    const head = PAD + MIN_TAP + (hasTabs ? GAP + MIN_TAP : 0) + (this.notice ? 22 : 0) + PAD / 2;
+    // the notice is as tall as it wraps to
+    this.noticeText.setText(this.notice).setWordWrapWidth(sheetW - PAD * 2);
+    const noticeH = this.notice ? Math.max(22, Math.ceil(this.noticeText.height) + 8) : 0;
+    const head = PAD + MIN_TAP + (hasTabs ? GAP + MIN_TAP : 0) + noticeH + PAD / 2;
     this.rowH = this.opts.rows.some((r) => this.detailWraps(r, sheetW)) ? ROW_H_TALL : ROW_H;
     const want = head + this.opts.rows.length * this.rowH + PAD;
     const cap = wide ? areaH : Math.round(Math.min(areaH, Math.max(h * 0.74, 360)));
@@ -363,9 +366,7 @@ export class PickList {
       });
     }
     this.noticeText
-      .setText(this.notice)
-      .setWordWrapWidth(inner)
-      .setPosition(sx + PAD, sy + head - PAD / 2 - 18)
+      .setPosition(sx + PAD, sy + head - PAD / 2 - noticeH + 4)
       .setVisible(this.notice !== '');
     this.empty
       .setText(this.opts.rows.length === 0 ? (this.opts.emptyText ?? '') : '')

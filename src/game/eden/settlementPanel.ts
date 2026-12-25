@@ -23,6 +23,7 @@ import {
   settlementPops,
   settlementYield,
   improveTerms,
+  crewedHexes,
 } from '../../shared/eden/rules';
 import { fullName, resourceName } from '../colony/colonyText';
 import type { Row } from '../colony/colonyText';
@@ -68,6 +69,22 @@ export function sendCandidates(state: ColonyState): PickerEntry[] {
     .filter((c) => isCrew(state, c) && !c.building)
     .map(entry)
     .sort(byName);
+}
+
+/**
+ * What the send-down sheet warns of before people ride down: a settlement whose centre is Contested, or one with no
+ * Rations in store that would make none with them there. Null when they would be fed.
+ */
+export function sendWarning(state: ColonyState, settlementId: string): string | null {
+  const s = state.eden.settlements.find((x) => x.id === settlementId);
+  if (!s) return null;
+  const index = edenIndex(state.eden);
+  if (index.get(hexKey(s.q, s.r))?.contested !== undefined) return t('ui.eden.send.contested');
+  if (s.stockpile.rations >= 1) return null;
+  // with everybody aboard down there, so an empty settlement's farms count
+  const pop = Math.max(1, state.colonists.length);
+  const made = settlementYield(index, s, pop, crewedHexes(index, s, pop, true)).rations;
+  return made > 0 ? null : t('ui.eden.send.no_rations');
 }
 
 /** Colonists of a settlement who can be recalled: not already queued to come up. */
