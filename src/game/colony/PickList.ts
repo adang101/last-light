@@ -48,6 +48,8 @@ export interface PickRow {
   tagWarn?: boolean;
   /** A loaded texture key drawn as a 40 px icon at the row's left edge (absent texture: no icon). */
   art?: string;
+  /** The picture's size where it is not a square icon (a unit, a portrait). */
+  artSize?: { w: number; h: number };
   /** Dimmed row (still tappable). */
   dim?: boolean;
   /** Tapping the row leaves the list open (a toggle, or a refusal that only sets the notice). */
@@ -70,6 +72,10 @@ export interface PickOptions {
   action?: { labelKey: string; vars?: MessageVars; onClick: () => void };
   /** Shown when there are no rows. */
   emptyText?: string;
+  /** A page to read: every detail shows in full, wrapped, whatever the text size. */
+  reading?: boolean;
+  /** The list was closed or replaced by another (M4h: give a picture's texture back). */
+  onClose?: () => void;
 }
 
 export interface PickPlace {
@@ -229,7 +235,9 @@ export class PickList {
   }
 
   open(opts: PickOptions, place: PickPlace): void {
+    const before = this.opened ? this.opts?.onClose : undefined;
     this.destroyHeader();
+    before?.();
     this.opts = opts;
     this.place = place;
     this.scroll = 0;
@@ -287,7 +295,9 @@ export class PickList {
     this.tap.hide();
     this.setShown(false);
     this.destroyHeader();
+    const closed = this.opts?.onClose;
     this.opts = null;
+    closed?.();
   }
 
   private setActiveTab(id?: string): void {
@@ -332,9 +342,18 @@ export class PickList {
     }
   }
 
+  private indentOf(row: PickRow): number {
+    return row.art ? (row.artSize?.w ?? ICON) + 6 : 0;
+  }
+
+  /** Large text, or a page to read: rows wrap to their words. */
+  private roomy(): boolean {
+    return textScale() > 1 || this.opts?.reading === true;
+  }
+
   /** Does this row's detail need a second line at this sheet width? */
   private detailWraps(row: PickRow, sheetW: number): boolean {
-    const indent = row.art ? ICON + 6 : 0;
+    const indent = this.indentOf(row);
     return row.detail.length * DETAIL_CHAR_W * textScale() > sheetW - PAD * 2 - 16 - indent;
   }
 
@@ -343,12 +362,12 @@ export class PickList {
     const rows = this.opts?.rows ?? [];
     this.rowTops = [0];
     this.detailY = [];
-    const s = textScale() > 1 ? this.slot(0) : null;
+    const s = this.roomy() ? this.slot(0) : null;
     for (const row of rows) {
       let h = this.rowH;
       let detailY = 32;
       if (s) {
-        const indent = row.art ? ICON + 6 : 0;
+        const indent = this.indentOf(row);
         const width = sheetW - PAD * 2 - 16 - indent;
         const tagH = row.tag ? s.tag.setWordWrapWidth(width).setText(row.tag).height : 0;
         s.label.setMaxLines(0).setWordWrapWidth(width).setText(row.label);
@@ -357,6 +376,7 @@ export class PickList {
         s.detail.setMaxLines(0).setWordWrapWidth(width).setText(row.detail);
         h = Math.max(h, detailY + s.detail.height + 8);
       }
+      if (row.artSize) h = Math.max(h, row.artSize.h + 16);
       this.detailY.push(detailY);
       this.rowTops.push(this.rowTops[this.rowTops.length - 1]! + h);
     }
@@ -373,7 +393,7 @@ export class PickList {
     if (!this.opened || !this.opts) return;
     const { w, h, wide } = place;
     // large text needs the room: on a phone the sheet takes the whole screen (it is a modal)
-    const full = textScale() > 1 && !wide;
+    const full = (textScale() > 1 && !wide) || this.opts.reading === true;
     const top = full ? 0 : place.top;
     const bottom = full ? 0 : place.bottom;
     const areaH = h - top - bottom;
@@ -434,7 +454,7 @@ export class PickList {
     // with large text a row may be taller than the list: its rest scrolls in from under this
     const foot = this.listTop + this.listH;
     this.footCover.setPosition(sx, foot).setSize(sheetW, sy + sheetH - foot);
-    this.footCover.setVisible(textScale() > 1);
+    this.footCover.setVisible(this.roomy());
 
     // header: title row, then tabs
     const buttonY = sy + PAD + titleH + btnH / 2;
@@ -477,7 +497,8 @@ export class PickList {
     const end = this.scroll + this.listH;
     const next = this.rowTops.findIndex((top, i) => i > 0 && top > end + 0.5);
     const top = next > 0 ? this.rowTops[next - 1]! : end;
-    return Math.max(1, top - this.scroll) || this.listH;
+    // a row taller than the list is read a screenful at a time
+    return top - this.scroll >= 1 ? top - this.scroll : Math.max(1, this.listH - 24);
   }
 
   private scrollTo(y: number): void {
@@ -521,7 +542,7 @@ export class PickList {
       this.maxScroll(),
       this.page(),
     );
-    const large = textScale() > 1;
+    const large = this.roomy();
     let used = 0;
     for (let i = 0; i < opts.rows.length; i++) {
       const row = opts.rows[i]!;
@@ -551,13 +572,13 @@ export class PickList {
         .setColor(row.tagWarn ? COLORS.dangerCss : COLORS.holoCss)
         .setVisible(Boolean(row.tag));
       const art = row.art && this.scene.textures.exists(row.art) ? row.art : null;
-      const indent = art ? ICON + 6 : 0;
+      const indent = art ? this.indentOf(row) : 0;
       if (art) {
         s.icon
           .setTexture(art)
-          .setDisplaySize(ICON, ICON)
+          .setDisplaySize(row.artSize?.w ?? ICON, row.artSize?.h ?? ICON)
           .setAlpha(row.dim ? 0.5 : 1)
-          .setPosition(x + PAD + 6, y + (rowH - ICON) / 2)
+          .setPosition(x + PAD + 6, y + (row.artSize ? 8 : (rowH - ICON) / 2))
           .setVisible(true);
       }
       s.label

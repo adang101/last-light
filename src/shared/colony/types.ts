@@ -1167,6 +1167,8 @@ export interface ColonyState {
   priorities?: PriorityId[];
   /** The ground war (M4e, save v10): Weapons Deck Charge, Cinder drops, Hangar repairs. */
   ground: GroundState;
+  /** Aegis unit ids the colony has met, sorted (M4h, the Codex's files). Absent: none yet. */
+  met?: string[];
   /** Calls from Eden (M4k, save v13). */
   calls?: CallsState;
   /** The store (M4i): the server's switch and wallet bookkeeping. Absent until the server first opens it. */

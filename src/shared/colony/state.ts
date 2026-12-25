@@ -163,6 +163,7 @@ export function cloneState(s: ColonyState): ColonyState {
     ground: cloneGround(s.ground),
   };
   if (s.signal) out.signal = cloneSignal(s.signal);
+  if (s.met) out.met = [...s.met];
   if (s.calls) out.calls = cloneCalls(s.calls);
   if (s.priorities) out.priorities = [...s.priorities];
   if (s.dig) out.dig = { ...s.dig };

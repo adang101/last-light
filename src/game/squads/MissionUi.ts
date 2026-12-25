@@ -69,6 +69,8 @@ export class MissionUi {
   /** Height taken at the top by banners above this one (the strike cards): the overlay toast sits below them. */
   extraTop = 0;
   private liveSig = '';
+  /** Every toast as it is shown (M4h: the bell's history). */
+  onAnnounce?: (after: AfterAction) => void;
 
   constructor(
     scene: Phaser.Scene,
@@ -211,6 +213,7 @@ export class MissionUi {
 
   /** A mission resolved: show its toast, and keep its after-action for the sheet. */
   announce(after: AfterAction, now: number): void {
+    this.onAnnounce?.(after);
     this.toastAfter = after;
     if (!this.panel.visible) this.after = after;
     this.toastAt = now;

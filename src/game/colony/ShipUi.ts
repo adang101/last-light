@@ -7,7 +7,7 @@ import type Phaser from 'phaser';
 import { t } from '../../i18n';
 import { armPlaces, armRows, togglePin } from './boardersModel';
 import { PickList } from './PickList';
-import type { PickPlace, PickRow } from './PickList';
+import type { PickOptions, PickPlace, PickRow } from './PickList';
 import type { ColonyUiHost } from './interaction';
 import { SHIP_TABS, memorialRows, shipRows, shipTabList } from './shipModel';
 import type { ShipRow, ShipTab } from './shipModel';
@@ -16,13 +16,26 @@ import { signalOn } from '../../shared/signal/state';
 import { settingsRows, type SettingsContext } from '../ui/settingsModel';
 import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
 
-type View = 'status' | 'memorial' | 'arm' | 'settings' | 'leave' | null;
+type View = 'status' | 'memorial' | 'arm' | 'settings' | 'leave' | 'page' | null;
+
+/** A sheet another module words and fills (M4h: the bell's list and the Codex). */
+export interface SheetPage {
+  name: string;
+  options(): PickOptions;
+  /** A line under the header. */
+  notice?: string | undefined;
+  /** Changes when the rows would: the open sheet is filled again. */
+  sig(): string;
+}
 
 export class ShipUi {
   readonly list: PickList;
   private tab: ShipTab = 'defense';
   private view: View = null;
   private sig = '';
+  private page: SheetPage | null = null;
+  /** Open the Codex (M4h): the Ship status and Settings sheets have a button for it once this is set. */
+  onCodex?: () => void;
 
   constructor(
     scene: Phaser.Scene,
@@ -40,6 +53,26 @@ export class ShipUi {
 
   get current(): View {
     return this.list.isOpen ? this.view : null;
+  }
+
+  private codexAction(): Pick<PickOptions, 'action'> {
+    return this.onCodex
+      ? { action: { labelKey: 'ui.codex.title', onClick: () => this.onCodex?.() } }
+      : {};
+  }
+
+  openPage(page: SheetPage): void {
+    this.host.setMode({ kind: 'browse' });
+    this.list.open(page.options(), this.placeFn());
+    this.view = 'page';
+    this.page = page;
+    if (page.notice) this.list.setNotice(page.notice);
+    this.sig = this.signature();
+  }
+
+  /** The open page's name (dev hook and tests). */
+  get pageName(): string | null {
+    return this.current === 'page' ? (this.page?.name ?? null) : null;
   }
 
   close(): void {
@@ -126,6 +159,7 @@ export class ShipUi {
           this.list.setRows(this.statusRows(), id);
         },
         emptyText: t('ui.ship.empty'),
+        ...this.codexAction(),
       },
       this.placeFn(),
     );
@@ -271,11 +305,14 @@ export class ShipUi {
   openSettings(): void {
     this.view = 'settings';
     this.list.open(
-      settingsSheetOptions(
-        this.settingsContext(),
-        () => this.rebuild(),
-        () => this.host.restartForSettings?.(),
-      ),
+      {
+        ...settingsSheetOptions(
+          this.settingsContext(),
+          () => this.rebuild(),
+          () => this.host.restartForSettings?.(),
+        ),
+        ...this.codexAction(),
+      },
       this.placeFn(),
     );
     this.sig = this.signature();
@@ -287,6 +324,7 @@ export class ShipUi {
     if (this.view === 'status') this.list.setRows(this.statusRows());
     else if (this.view === 'memorial') this.list.setRows(this.memorialPickRows());
     else if (this.view === 'arm') this.list.setRows(this.armPickRows());
+    else if (this.view === 'page') this.list.setRows(this.page!.options().rows);
     else if (this.view === 'settings')
       this.list.setRows(
         settingsPickRows(
@@ -300,6 +338,7 @@ export class ShipUi {
 
   private signature(): string {
     const s = this.host.state;
+    if (this.view === 'page') return this.page!.sig();
     if (this.view === 'settings')
       return settingsRows(this.settingsContext())
         .map((r) => `${r.id}|${r.value}`)

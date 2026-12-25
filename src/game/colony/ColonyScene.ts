@@ -188,6 +188,8 @@ import { roomPanelActions } from './roomActions';
 // --- end M2d build half: imports
 import { PeopleUi } from './PeopleUi';
 import { ShipUi } from './ShipUi';
+import { CodexFlow, type FlowHost } from '../codex/flow';
+import { goTo, type Places } from '../notices/go';
 import { wallHit } from './shipModel';
 import { armedIds, hasChapel } from '../../shared/vault';
 import { EdenView } from '../eden/EdenView';
@@ -414,6 +416,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** M4b: the craft, trainee and armory lists a room sheet opens. */
   private soldierUi!: SoldierPickers;
   private shipUi!: ShipUi;
+  /** The bell and the Codex (M4h). */
+  private codex!: CodexFlow;
   private colonistMore!: ColonistMore;
   /** M2e: the "While you were away" sheet. */
   private report!: ReportPanel;
@@ -927,7 +931,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.eventLog.length > MAX_EVENTS)
       this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
     const report = buildColonyReport(seen, r.state, r.events);
-    if (shouldReport(report)) this.showReport(report, seen, r.state);
+    if (shouldReport(report)) {
+      this.codex.report(reportModel(report, lookupFrom(this.state, seen, r.state)));
+      this.showReport(report, seen, r.state);
+    }
   }
 
   /** Open the report sheet over the colony. `states` are what room and colonist names are looked up in. */
@@ -1995,6 +2002,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => this.openSignal(),
       () => this.openSettings(),
       () => this.layout(),
+      () => this.codex.openNotices(),
     );
     this.colonistMore = new ColonistMore(this, () => this.moveSelectedColonist());
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
@@ -2050,6 +2058,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       (line) => this.eventLine.show(line, this.time.now),
     );
     this.report = new ReportPanel(this);
+    this.codex = new CodexFlow(this.codexHost());
     this.missionUi = new MissionUi(this, {
       frame: () => this.edenHost().frame(),
       openMission: (id) => this.openMission(id),
@@ -2059,6 +2068,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       closeOthers: () => this.closeOtherSheets(),
       openAlert: () => this.openAlert(),
     });
+    this.missionUi.onAnnounce = (after) => this.codex.toast(after);
     this.strikeUi = new StrikeUi(this, {
       respond: (id, response) => this.respondStrike(id, response),
       fight: (id) => void this.fightMission(id),
@@ -2138,6 +2148,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!this.topBar) return;
     this.noteLinks();
     this.topBar.update(topBarModel(this.state));
+    this.topBar.bell.setCount(this.codex.count());
     const stripChanged = this.refreshMissionStrip();
     this.callsUi?.refresh();
     this.sayCallNews();
@@ -2982,6 +2993,43 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       .then(() => {
         if (this.alive) this.scene.start('Colony', { slot: this.slot, settings });
       });
+  }
+
+  /** What the bell and the Codex need from this scene (M4h). */
+  private codexHost(): FlowHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
+    const scene = this;
+    const places: Places = {
+      showHex: (hex) => scene.showHex(hex),
+      openMission: (id) => scene.openMission(id),
+      openMissionEvent: (id) => scene.openMissionEvent(id),
+      openCall: (id) => scene.openCall(id),
+      showRoom: (roomId) => scene.storyHost().showRoom(roomId),
+      openStory: (view) => scene.story.openView(view),
+      openResearch: () => scene.setTab('research'),
+      openCraft: (room) => scene.openSoldierUi('craft', room),
+      openBuild: () => scene.storyHost().openBuild(),
+    };
+    return {
+      scene,
+      state: () => scene.state,
+      nowMs: () => scene.serverMs(),
+      slot: scene.slot,
+      store: scene.speed > 1 ? null : localStorage,
+      ship: () => scene.shipUi,
+      closeOthers: () => scene.storyHost().closeOthers(),
+      go: (target) => {
+        goTo(places, target);
+        scene.layoutBars();
+      },
+      openSheet: (after) => scene.missionUi.openInfo(after),
+      openReport: (model) => {
+        scene.closeOtherSheets();
+        scene.report.open(model, scene.reportPlace());
+      },
+      replay: (card, after) => scene.story.replay(card, after),
+      changed: () => scene.layoutBars(),
+    };
   }
 
   /** The Memorial Wall's list of the fallen (a standing Chapel's button, or a tap on the wall). */

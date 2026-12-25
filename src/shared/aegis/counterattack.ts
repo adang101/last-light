@@ -28,6 +28,7 @@ import { getImprovementDef } from '../../data/eden/improvements';
 import { garrisonValue } from '../../data/missions/garrison';
 import { autoPoints } from '../campaign/trust';
 import { healMinutes } from '../research/effects';
+import { meetUnits } from '../codex/met';
 import type { Pod } from '../../data/missions/garrison';
 import {
   AUTO_RESOLVE_DEATHS,
@@ -651,6 +652,7 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
         finish(s, atk); // the hex is no longer held: nothing to attack
         continue;
       }
+      meetUnits(s, attackPods(atk.tier, atk.force).flat());
       // The garrison, and the Cinder team dropped to answer the warning (M4e), who fight beside it.
       const defenders = fighters(s, atk).filter(
         (c) =>

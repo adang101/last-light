@@ -19,7 +19,8 @@ import { missionLanded, missionUnattended } from '../signal/spikes';
 import { rollMission } from './autoresolve';
 import { stepEvent } from '../ground/midMission';
 import { intelOf } from './intel';
-import { battleUnits, oddsFor } from './plan';
+import { meetUnits } from '../codex/met';
+import { battlePods, battleUnits, oddsFor } from './plan';
 import { timeoutResolveAt } from './timeout';
 import { applyBattleResult, finishMission, resolveMission } from './resolve';
 import { fieldIds } from './field';
@@ -87,6 +88,7 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
       }
       // M4d: the squad's landing is heard (Act II): its doctrine's spike, and a Silent squad may be noticed.
       missionLanded(s, m, now, events);
+      meetUnits(s, battlePods(s, m).flat());
       if (m.mode === 'manual') {
         m.status = 'awaiting_battle';
         m.contactAt = now;

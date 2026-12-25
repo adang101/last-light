@@ -6257,6 +6257,7 @@ function cloneState(s) {
     ground: cloneGround(s.ground)
   };
   if (s.signal) out.signal = cloneSignal(s.signal);
+  if (s.met) out.met = [...s.met];
   if (s.calls) out.calls = cloneCalls(s.calls);
   if (s.priorities) out.priorities = [...s.priorities];
   if (s.dig) out.dig = { ...s.dig };
@@ -6493,6 +6494,13 @@ function biomeOf(h) {
   if (!h) return BIOME_BY_TERRAIN.canyon;
   if (h.feature !== void 0 && AEGIS_SITE_FEATURES.includes(h.feature)) return AEGIS_SITE_BIOME;
   return REGION_BIOME[h.region]?.[h.terrain] ?? BIOME_BY_TERRAIN[h.terrain];
+}
+
+// src/shared/codex/met.ts
+function meetUnits(s, ids) {
+  const fresh = ids.filter((id) => !s.met?.includes(id));
+  if (fresh.length === 0) return;
+  s.met = [.../* @__PURE__ */ new Set([...s.met ?? [], ...fresh])].sort();
 }
 
 // src/shared/campaign/hold.ts
@@ -8913,6 +8921,7 @@ function stepAegis(s, now, events) {
         finish(s, atk);
         continue;
       }
+      meetUnits(s, attackPods(atk.tier, atk.force).flat());
       const defenders = fighters(s, atk).filter(
         (c2) => column || c2.soldier.stationedAt === owner?.id || atk.dropIds?.includes(c2.id) === true
       );
@@ -10157,6 +10166,7 @@ function stepMissions(s, now, events) {
         m.intel = "partial";
       }
       missionLanded(s, m, now, events);
+      meetUnits(s, battlePods(s, m).flat());
       if (m.mode === "manual") {
         m.status = "awaiting_battle";
         m.contactAt = now;

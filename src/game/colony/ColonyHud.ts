@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { fitText } from '../ui/fit';
 import { motionTween, reducedMotion } from '../motion';
 import { SETTINGS_W, SettingsButton } from '../ui/SettingsButton';
+import { BELL_W, BellButton } from '../ui/BellButton';
 import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
@@ -120,6 +121,8 @@ export class TopBar {
   private readonly backLabel: Phaser.GameObjects.Text;
   private readonly chips: Chip[] = [];
   private settings!: SettingsButton;
+  /** The notification bell (M4h). */
+  readonly bell: BellButton;
   private popHit?: Phaser.GameObjects.Rectangle;
   private alertHit?: Phaser.GameObjects.Rectangle;
   private alertGlyph?: Phaser.GameObjects.Image;
@@ -152,6 +155,8 @@ export class TopBar {
     onSettings: () => void = () => {},
     /** The bar changed its own height (More was tapped). */
     onResize: () => void = () => {},
+    /** The notification bell (M4h). */
+    onBell: () => void = () => {},
   ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
@@ -243,6 +248,8 @@ export class TopBar {
     }
     this.settings = new SettingsButton(scene, HUD_DEPTH + 1, onSettings);
     this.objects.push(...this.settings.objects);
+    this.bell = new BellButton(scene, HUD_DEPTH + 1, onBell);
+    this.objects.push(this.bell);
     this.more = new Button(scene, 0, 0, {
       labelKey: 'ui.colony.more',
       fontSize: 13,
@@ -498,6 +505,13 @@ export class TopBar {
     const backW = large ? Math.max(56, this.backLabel.width + 14) : short ? 56 : 74;
     let x = PAD;
     let y = PAD;
+    // where each row's chips end, for the bell to find a free corner
+    const rowEnds: { y: number; x: number }[] = [];
+    const wrap = (): void => {
+      rowEnds.push({ y, x });
+      x = PAD;
+      y += rowH + GAP;
+    };
     this.backBox.setSize(backW, rowH).setPosition(-backW / 2, -rowH / 2);
     this.backLabel.setPosition(0, 0);
     const hit = this.back.getData('hit') as Phaser.GameObjects.Rectangle;
@@ -527,10 +541,7 @@ export class TopBar {
         const words = Math.max(c.label.setScale(1).width, c.value.width);
         c.w = Math.min(w - 2 * PAD, Math.max(c.w, c.inset + words + 6));
       }
-      if (x + c.w > w - PAD) {
-        x = PAD;
-        y += rowH + GAP;
-      }
+      if (x + c.w > w - PAD) wrap();
       c.box.setSize(c.w, rowH).setPosition(x, y);
       if (c.id === 'alert') this.nameAlert();
       else this.fitLabel(c);
@@ -562,16 +573,21 @@ export class TopBar {
     this.more.setVisible(short);
     if (short) {
       this.more.setLabel(this.expanded ? 'ui.colony.less' : 'ui.colony.more').setMinHeight(rowH);
-      if (x + this.more.width > w - PAD) {
-        x = PAD;
-        y += rowH + GAP;
-      }
+      if (x + this.more.width > w - PAD) wrap();
       this.more.setPosition(x + this.more.width / 2, y + rowH / 2);
       x += this.more.width + GAP;
     }
-    // the Settings button closes the flow, at the right edge of the last row it fits on
-    if (x + SETTINGS_W > w - PAD) y += rowH + GAP;
+    // the bell and the Settings button close the flow, at the right edge of the last row; where that row has room
+    // for the gear only, the bell takes a free corner of a row above, so it never adds a row of its own
+    const fits = (from: number, width: number): boolean => from + width <= w - PAD;
+    let spare: { y: number } | undefined;
+    if (!fits(x, BELL_W + GAP + SETTINGS_W)) {
+      if (fits(x, SETTINGS_W)) spare = [...rowEnds].reverse().find((r) => fits(r.x, BELL_W));
+      if (!spare) wrap();
+    }
     this.settings.place(w - PAD - SETTINGS_W, y, rowH);
+    const bellX = spare ? w - PAD - BELL_W : w - PAD - SETTINGS_W - GAP - BELL_W;
+    this.bell.setMinHeight(rowH).setPosition(bellX + BELL_W / 2, (spare?.y ?? y) + rowH / 2);
     this.syncGlyph();
     const signal = this.chip('signal');
     if (!signal.shown) {

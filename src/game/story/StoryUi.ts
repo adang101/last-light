@@ -101,6 +101,8 @@ export class StoryUi {
   private readonly event: Button;
   private view: View = { kind: 'none' };
   private card: CardModel | null = null;
+  /** The card on screen is played again from the Codex (M4h): reading it changes nothing. */
+  private replayed: (() => void) | null = null;
   private cardObjs: Phaser.GameObjects.GameObject[] = [];
   private sig = '';
   private chipSig = '';
@@ -370,6 +372,14 @@ export class StoryUi {
     else if (where === 'map') this.host.openMap();
   }
 
+  /** A sheet by name, from a notice (M4h). */
+  openView(view: 'event' | 'wake' | 'hold' | 'wreck' | 'convoy' | 'wren'): void {
+    if (view === 'wake' || view === 'wreck') this.open({ kind: view, pick: null });
+    else if (view === 'hold' || view === 'convoy')
+      this.open({ kind: view, step: { kind: 'menu' } });
+    else this.open({ kind: view });
+  }
+
   /** The convoy's sheet, from its strip over the Colony and Map tabs. */
   openConvoy(): void {
     this.open({ kind: 'convoy', step: { kind: 'menu' } });
@@ -547,15 +557,28 @@ export class StoryUi {
     this.drawCard(card);
   }
 
+  /** Show a card again (M4h): no memory is written and nothing follows it but `after`. */
+  replay(card: CardModel, after: () => void): void {
+    if (this.card) return;
+    this.close();
+    this.replayed = after;
+    this.pageCard = '';
+    this.showCard(card);
+    this.host.changed();
+  }
+
   private dismissCard(): void {
     if (!this.card) return;
     const then = this.card.then;
-    this.memory.mark(this.card.id);
+    const replayed = this.replayed;
+    this.replayed = null;
+    if (!replayed) this.memory.mark(this.card.id);
     this.card = null;
     this.clearCard();
     this.dropCardArt();
     this.chipSig = '';
     this.host.changed();
+    if (replayed) return replayed();
     const s = this.host.state;
     if (then === 'wreck') {
       this.memory.mark('act2:wreck_sheet');
