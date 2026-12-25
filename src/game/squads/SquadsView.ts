@@ -506,7 +506,7 @@ export class SquadsView {
   }
 
   private pager(): TapScroll {
-    return (this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => {
+    return (this.tap ??= new TapScroll(this.scene, DEPTH + 3, (v) => {
       this.scroll = v;
       this.rowSig = '';
       this.refresh();
