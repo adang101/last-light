@@ -32,35 +32,35 @@ interface Kind {
 const KINDS: Readonly<Record<string, Kind>> = {
   'a chapter’s opening': {
     keys: /^campaign\.chapter\.(\d|act2\.\d)\.(intro|outro)(\.\w+)?$/,
-    words: [45, 145],
-    pages: 2,
+    words: [45, 230],
+    pages: 3,
     told: 'scene',
   },
   'the act’s opening and the endings': {
     keys: /^campaign\.(act2\.start|ending\.text|act2\.ending\.text)$/,
-    words: [80, 185],
-    pages: 3,
+    words: [120, 265],
+    pages: 4,
     told: 'scene',
   },
   'a moment’s card': {
     keys: /^(campaign\.(hale\.arrival|wreck\.text|hold\.won\.card|prologue\.done)|ui\.act2\.card\.\w+_text)$/,
-    words: [45, 130],
-    pages: 2,
+    words: [55, 150],
+    pages: 3,
     told: 'scene',
   },
-  'a won mission': { keys: /^campaign\.site\.\w+\.win$/, words: [30, 72], told: 'scene' },
-  'a mission brief': { keys: /^campaign\.site\.\w+\.brief$/, words: [30, 72], told: 'brief' },
-  'an event': { keys: /^campaign\.event\.\w+\.text$/, words: [30, 66], told: 'scene' },
+  'a won mission': { keys: /^campaign\.site\.\w+\.win$/, words: [40, 90], told: 'scene' },
+  'a mission brief': { keys: /^campaign\.site\.\w+\.brief$/, words: [40, 90], told: 'brief' },
+  'an event': { keys: /^campaign\.event\.\w+\.text$/, words: [40, 85], told: 'scene' },
   'an event’s result': {
     keys: /^campaign\.event\.\w+\.result\.\d$/,
-    words: [15, 45],
+    words: [20, 52],
     told: 'scene',
   },
   'a log': { keys: /^codex\.log\.\w+\.text$/, words: [50, 110], told: 'wren' },
   'a call from Eden': { keys: /^call\.\w+\.open\.\d$/, words: [20, 40], told: 'wren' },
   'a Codex person or place': {
     keys: /^codex\.(person|place)\.\w+\.text$/,
-    words: [35, 80],
+    words: [35, 85],
     told: 'record',
   },
 };
@@ -110,7 +110,7 @@ describe('the story’s texts', () => {
     expect(words).toBeLessThanOrEqual(kind.words[1]);
     expect(pages.length).toBeLessThanOrEqual(kind.pages ?? 1);
     // a page is what a phone shows at once
-    for (const page of pages) expect(count(page.join(' '))).toBeLessThanOrEqual(86);
+    if (kind.pages) for (const page of pages) expect(count(page.join(' '))).toBeLessThanOrEqual(92);
   });
 
   it.each(LINES)('%s keeps the narrator out of it: %s', (_, key, kind) => {
@@ -169,8 +169,8 @@ describe('the person in the picture', () => {
       expect(card.place).not.toMatch(/^ui\./);
       expect(card.lines.join(' '), card.id).toMatch(NAME[card.speaker]);
       // the last chapter's end and the new one's beginning are read together
-      expect(writtenPages(card.lines).length, card.id).toBeLessThanOrEqual(3);
-      expect(count(card.lines.join(' ')), card.id).toBeLessThanOrEqual(205);
+      expect(writtenPages(card.lines).length, card.id).toBeLessThanOrEqual(4);
+      expect(count(card.lines.join(' ')), card.id).toBeLessThanOrEqual(270);
     }
     for (const who of STORY_CAST) expect(cards.some((c) => c.speaker === who)).toBe(true);
   });

@@ -26,6 +26,19 @@ The first rewrite gave everybody something to say and left out the telling. Line
 - Humour is dry and rare: about once in a chapter, and mostly Moreau's or Hale's. Nobody is funny in a disaster.
 - End on something done, seen or said that leads on. If the last line would look good on a poster, cut it and see whether the one before it was the end.
 
+## The reader knows nothing
+
+Write for somebody who opened the game a minute ago.
+
+- The first time a place, a person, a machine, a rank or a word of ours matters, say in plain words what it is and why it matters to the people in the scene. A clause is usually enough: “Moreau, the chief engineer”, “a Skiff, one of the flying transports of the Aegis”.
+- Whatever a screen shows, say what it stands for.
+- When a plan, a deadline or a mood changes, the reason is on the page: what somebody saw, what they made of it, and what happens if they are wrong.
+- Texts that can come in any order (events, calls, logs, the Codex) carry their own reminder. Chapter cards may lean on the chapter before.
+- No lecture. Context comes through what somebody in the scene notices, needs or fears, and never twice in neighbouring texts.
+- At the end ask of every scene: who are these people, where are they, what is that thing, why now, and why does it matter?
+
+**It has to be true in its own world.** Every distance, time, number and inference follows [story-facts.md](story-facts.md), where the sums are. Ask of each claim: could that happen in that time, at that distance? How do they know, and how long did the signal take? Why did nobody see it or stop it? Is the cause big enough? Change the event before adding an excuse. Keep the sums off the page unless somebody in the scene would do them.
+
 ## Viewpoint, by kind of text
 
 | Text | How it is told |
@@ -53,7 +66,7 @@ Professional first, personality second. On duty they report, ask, decide and ack
 
 **Wren**, the ship's AI, reports exactly: the reading, how sure she is, and what she recommends. She says “Dr. Takeda”, “Mr. Moreau”, “Sergeant Hale” and “Commander Okafor-Reyes”. She never lies. When she is hiding the sealed orders she says something true and stops, and the person listening may or may not notice. She counts things when she is worried.
 
-- “Outer Three missed its own ninety seconds later.”
+- “Outer Five was due two minutes later, and it has missed its own.”
 - “I have the name, Commander. I have very little else.”
 
 **Okafor-Reyes**, executive officer, gives orders in whole sentences and never raises her voice. She has already thought about the worst case and has it written down. She does not joke. She corrects herself in front of the crew if she was wrong. When she is hiding something she becomes courteous. To her, Wren is “the AI”.
@@ -91,8 +104,45 @@ Small things that come back. Build on them before inventing new ones. Those mark
 - **Wren and the orders.** The order came in two parts. She knew the word Aegis when nobody else did; the lander was not on the list she gave; its log is damaged, and some of it is; the courier case was addressed to this ship before the launch. Each is true, and each looks different after Act III. Neither she nor Okafor-Reyes ever says what the orders are.
 - **Takeda and the ash.** The grains are too even; then the grey patch on a settler's arm; then she knows. She must not know before the end of Act II.
 - **Takeda and Moreau** argue about whether to open things. They are friends, and eat together.
-- **The tug and the town lights.\*** What the crew remember of Steadfast: a harbour tug that pushed them out unasked, and the towns going dark from the coast inwards.
+- **The tug and the town lights.\*** What the crew remember of Steadfast: a harbour tug that pushed them out unasked, and the towns putting out their lights so as not to be seen.
 - **Pots and kettles.\*** The first thing Wren finds working is a kettle; the convoy argues over a cooking pot.
+
+## Where each thing is explained
+
+The opening is not in the game yet, so Act I explains again, in a clause, what a player of the finished game will already know.
+
+| Name or thing | In the opening | In the campaign |
+| --- | --- | --- |
+| Steadfast, the Cradle, the Corps (UTSC) | The Last Burn | Chapter 1's card (Steadfast only); Codex, the Ember |
+| The Pale | The Last Burn | Chapter 1's card; Act II's opening says how they search |
+| The sleepers, or colonists | The Last Burn | Chapter 1's card |
+| Harrow IV, called Eden | The Last Burn; Harrow | Chapter 1's card |
+| Okafor-Reyes, executive officer | The Last Burn | Chapter 1's card |
+| Wren, the ship's AI | Outer Four | Chapter 1's card; “A pulse in the canyon” |
+| Moreau, chief engineer | 1a, first caption | Chapter 1's card; “Moreau's still” |
+| Hale, sergeant of Marines | 1c, the fire | “The wreck of K-03”; Hale's card |
+| Takeda, chief of life sciences | Harrow | “Ash samples”; chapter 4's card |
+| The plot, the Outers, Calder | Outer Four | Act II's opening shows the plot again |
+| High Command | The Pale | “A tone on the old band”; Codex, Okafor-Reyes |
+| The jump | The Pale; The jump | Not needed later |
+| The Vigil | Step 3, lesson 1 | Chapter 1's card, page 1; chapter 2's card; “The canyon Uplink” |
+| The Dawnbreaker | Step 3, lesson 4 | Not named in Acts I and II |
+| The Kindlings and their numbers | The wing goes | Chapter 2's card, page 1; chapter 5's card |
+| The Aegis |  | Chapter 1's card, page 3 |
+| Ashfall Canyon, the Landfall Base |  | Chapter 1's card |
+| Motes, Pickets |  | Brief: the wreck of K-03; “A downed Mote”; the first log at the base |
+| Cold sleep, Cryo | The Last Burn | “A cradle alarm”; chapter 4's card |
+| Salvage Bay, Lab, Mine, Alloys |  | Chapter 3's card says what each is for |
+| A lander |  | Chapter 3's card |
+| Sentinels, Lancers |  | Brief: the wrecked lander; again in the Sentinel line |
+| Kel-Vas |  | The canyon mouth's card |
+| A sweep, the Signature |  | Act II's opening; again in “An echo of the sweep” and the sweep's card |
+| Silverrun Basin, the Precursors, the dampener |  | Chapter 5's card; again in its brief |
+| Stalker |  | Brief: the basin dampener; again in each later brief |
+| The Glass Flats, a whisper probe, a Skiff |  | Chapter 6's card |
+| A Foundry, the Uplink, Cinders, the Drop Bay |  | Chapter 7's card; again in its briefs |
+| The Precursor record |  | Chapter 9's card; Archive fragment 1 |
+| The Plough, a Breaker |  | The Plough's card; again in its brief |
 
 ## Before and after
 
@@ -139,19 +189,19 @@ Contractions are normal in speech and rare in narration. A plain sentence is a g
 
 ## Size
 
-In words. A blank line in the text (`\n\n`) starts a paragraph and `\n---\n` starts a new page. A page is at most 75 words so that it fits a phone; the card cuts a longer one by itself, but it cuts better where the writer chose.
+In words. A blank line in the text (`\n\n`) starts a paragraph and `\n---\n` starts a new page. A page is about 75 words and never more than 90, so that it fits a phone; the card cuts a longer one by itself, but it cuts better where the writer chose.
 
 | Text | Words | Pages |
 | --- | --- | --- |
-| Act opening, chapter opening (the last chapter's end and the new one together), finale, ending | 80 to 180 | up to 3 |
-| A moment's card (Hale aboard, the boarders, the probe, the sweep, the Plough) | 45 to 120 | up to 2 |
-| Mission brief, won mission | 30 to 70 | 1 |
-| Event | 30 to 60 | 1 |
-| Event result | 15 to 40 | 1 |
+| Act opening, chapter opening (the last chapter's end and the new one together), set piece, ending | 120 to 260 | up to 4 |
+| A moment's card (Hale aboard, the boarders, the probe, the sweep, the Plough) | 60 to 150 | up to 3 |
+| Mission brief, won mission | 40 to 90 | 1 |
+| Event | 40 to 80 | 1 |
+| Event result | 20 to 50 | 1 |
 | Wren's log | 50 to 110 | 1 |
-| Codex person or place | 35 to 80 | 1 |
+| Codex person or place | 35 to 85 | 1 |
 | Call from Eden | 20 to 40 | 1 |
-| Caption over a running game | up to 30 | |
+| Caption over a running game | up to 40 | |
 | Bark | up to 14 | |
 
 Keep every `{placeholder}`. A literal `'{` breaks the message format, so use ’ for an apostrophe in story text. If a mission has rules to explain, they go in a note of their own (`campaign.convoy.rules`), never inside the scene.

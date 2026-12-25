@@ -15,7 +15,7 @@ The words for the five steps in part 3 of "M4k" in the [design bible](design-bib
 
 **What the player knows at the end:** the Pale came to Steadfast; every other ship stayed; the _Ember_ was ordered to Eden; the Aegis was waiting there. **What nobody says:** what the orders are for.
 
-**Clock.** Ship time, 24 hours. The watch begins at 1310, the first station is lost at 1321, the ship leaves the dock at 1352 and jumps at 1412. The two o'clock whistle blows in between.
+**Clock.** Ship time, 24 hours. The watch begins at 1310, the first report is missed at 1321 and the fifth at 1329, the Pale are seen at 1341, the ship leaves the dock at 1352 and jumps at 1412, and comes out over Eden at 1540. The two o'clock whistle blows on the way out. The sums are in [story-facts.md](story-facts.md).
 
 ---
 
@@ -58,9 +58,9 @@ _Button: **Take the watch**_
 
 ### 1b. The dock's power (build)
 
-**PAGES. Outer Four.** _Kicker: The Bridge. 1322. Eyes: Okafor-Reyes._
+**PAGES. Outer Four.** _Kicker: The Bridge. 1321. Eyes: Okafor-Reyes._
 
-> The plot was a lit table in the middle of the Bridge, on which the ship drew the space around her. Five green markers stood on it in a ring round Steadfast. They were listening stations, a full day's travel out, and the crews called them the Outers. They were there to see the Pale coming in time for the fleet to meet them, and every ten minutes each one sent a short signal home.
+> Five listening stations stood in a ring round Steadfast, eighteen million kilometres out, a full day's flight from the Cradle. The crews called them the Outers. They were there to see the Pale coming in time for the fleet to meet them, and they reported in turn, one every two minutes. On the plot, the lit table where the _Ember_ drew the space around her, they showed as five green markers.
 >
 > \---
 >
@@ -68,23 +68,25 @@ _Button: **Take the watch**_
 >
 > “Outer Four has missed its check-in,” said Wren, the ship's AI, from the speaker over the console.
 >
-> Stations missed check-ins. A relay failed, or somebody slept through a watch. “Instrument fault?”
+> Stations missed check-ins. Somebody slept through a watch. “Instrument fault?”
 >
-> “That was my first assumption. Outer Three missed its own ninety seconds later.”
->
-> \---
->
-> She looked up then. Two of the markers had gone dark, and while she watched, a third went out. The stations were hours apart by the fastest ship in the fleet, and something had silenced three of them in under five minutes. Only the Pale had ever done that. At every world they had taken, the outposts had gone quiet first.
+> “That was my first assumption. Outer Five was due two minutes later, and it has missed its own.”
 >
 > \---
 >
-> The _Ember_ could not fight, and she could not leave. Her reactor had never been lit. She drew her power from the dock, and once the alarm was given the Cradle would want it for its guns. After that the sleepers had batteries for an hour.
+> She watched the clock run to the next report, and Outer One went dark as well.
+>
+> The stations were more than a day's flight apart. No ship could have gone from one to the next, so there was an enemy beside each of them, and nobody had seen it come. Only the Pale could drift in like that, without lights or engines, and if they had reached the stations unseen they could be past them already. At Calder, the last colony to fall, they had been overhead within the hour.
+>
+> \---
+>
+> The _Ember_ could neither fight nor leave. Her reactor had never been lit. She drew her power from the dock, and the Cradle would soon want it for its guns. After that the sleepers had batteries for an hour.
 >
 > “How long until our own reactor can carry us?”
 >
 > “Mr. Moreau's estimate was six days, with the full safety checks.”
 >
-> “The sleepers have an hour. Tell him to leave out the checks and light it.”
+> “We may not have an hour. Tell him to leave out the checks and light it.”
 
 _Button: **Carry on**_
 
@@ -139,19 +141,19 @@ _Smoke thinning. People aboard have stopped where they stand and are looking up.
 | Okafor-Reyes | Cradle Command, this is _Ember_. Request status of the outer stations. |
 | Okafor-Reyes | Cradle Command, _Ember_. Please respond. |
 | Slip Control | _Ember_, Slip Control. Command isn't answering us either. Stand by, please. |
-| Wren | All five stations are silent. The last was Outer Two, at thirteen twenty-nine. None of them sent a distress call. |
+| Wren | All five stations are silent. Outer Three was the last to be missed, at thirteen twenty-nine. None of them sent a distress call. |
 
 **PAGES. The Pale.** _Kicker: The Bridge. 1341. Picture: Steadfast, the sky going pale at one edge. Eyes: Okafor-Reyes._
 
-> Wren had power for the telescope now, and she put its picture on the main screen. For a few seconds it seemed to show only stars. Then a patch of them went out, and came back, and the patch beside it went out.
+> Wren had power for the telescope now, and she put its picture on the main screen. At first it showed only stars. Then a patch of them went out, and came back, and the patch beside it went out.
 >
-> Something was crossing in front of them, without lights or heat. Wren measured it by its edges. It was twelve times the length of the _Ember_, and there were others behind it.
+> Something was crossing in front of them. It gave off no heat, and radar did not come back from it. Wren measured it by its edges. It was twelve times the length of the _Ember_, and there were others behind it.
 >
 > \---
 >
-> Everyone there had seen the recordings from the lost worlds. Okafor-Reyes said it aloud anyway, for the log. “It's the Pale.”
+> Everyone there had seen the recordings from Calder. Okafor-Reyes said it aloud anyway, for the log. “It's the Pale.”
 >
-> “They have come half the way from the stations in twenty minutes,” said Wren. “They will be at the Cradle by ten past two.”
+> “They are eighteen thousand kilometres out,” said Wren. “They will be at the Cradle in half an hour.”
 >
 > \---
 >
@@ -161,9 +163,9 @@ _Smoke thinning. People aboard have stopped where they stand and are looking up.
 >
 > \---
 >
-> The _Ember_ had forty thousand people in her holds and half of her guns. Nobody asked why she should be the one ship told to go.
+> She had forty thousand people in her holds and half of her guns. Nobody asked why the _Ember_ should be the one ship told to go.
 >
-> “The fleet will hold them for as long as it can,” Okafor-Reyes said. “The jump drive needs half an hour to charge, and we can't use it inside a dock. I want us clear in ten minutes, Commander.”
+> “The fleet will hold them for as long as it can,” Okafor-Reyes said. “The jump drive needs half an hour to charge, and it would tear the dock apart if we used it in here. I want us clear in ten minutes, Commander.”
 >
 > Behind her the status board showed two whole decks in red, open to the slip.
 
@@ -234,10 +236,10 @@ These run on the drive's progress, one at a time, and give way to barks.
 | --- | --- | --- | --- |
 | 10% | _A tug pushes at the Ember's stern._ | CAPTION | A harbour tug had put its nose against the _Ember_'s stern and was pushing. Nobody had asked it to. |
 | 25% | _The fleet passes overhead, outward, lights on._ | RADIO, Slip Control | Slip Control to all ships. Every lane is open. Go when you're ready. |
-| 40% | _The slip lamps come back for a moment, then go out for good. The shift whistle blows._ | CAPTION | At 1400 the yard whistle blew for the change of shift. It ran on its own battery. |
+| 40% | _The slip lamps come back for a moment, then go out for good. The shift whistle blows._ | CAPTION | At 1400 the yard whistle blew for the change of shift. They heard it over Slip Control's open channel. Nobody had thought to turn it off. |
 | 55% | _Far off, the lights of the fleet are fewer._ | RADIO, Wren | Sixty-one ships were answering on the fleet channel. I now have thirty-eight. |
 | 70% | _The tug lets go and turns back._ | CAPTION | The tug pushed until it was down to the fuel it needed to get home. Then it flashed its lamps twice, dropped astern and turned back. |
-| 85% | _The town lights on Steadfast go out from the coast inwards._ | CAPTION | Below them it was evening on the southern continent. The towns were going dark in order, from the coast inwards, and the ground behind the dark was grey. |
+| 85% | _The town lights on Steadfast go out from the coast inwards._ | CAPTION | Below them it was evening on the southern continent. The towns were putting out their lights so as not to be seen, one after another, from the coast inwards. |
 | 90% | | RADIO, Slip Control | _Ember_, you're crossing my outer line. I should hand you over to Command here. I'll stay on with you instead. |
 | 100% | _Everything holds still for a breath._ | RADIO, Okafor-Reyes | Drive is ready. Jump. |
 
@@ -267,7 +269,7 @@ _Button: **Carry on**_
 
 **PAGES. Harrow.** _Kicker: Harrow IV, high approach. Picture: Eden, blue and green and enormous, with a grey scar down one side. Eyes: Takeda._
 
-> Dr. Imani Takeda, who was chief of life sciences, had studied Harrow IV for six years, from the pictures that a few old probes had sent home. Most of them were blurred. When the _Ember_ came out of the jump, it filled the forward screens from edge to edge, blue and white and very green, with weather moving over it.
+> Dr. Imani Takeda, who was chief of life sciences, had studied Harrow IV for six years, from the pictures that a few old probes had brought home. Most of them were blurred. When the _Ember_ came out of the jump, it filled the forward screens from edge to edge, blue and white and very green, with weather moving over it.
 >
 > She had meant to take readings. Instead she counted the rivers, and somewhere after thirty she found that half the Bridge was counting with her.
 >
@@ -304,7 +306,7 @@ _Okafor-Reyes is not surprised. Takeda sees only that she was quick. Leave it at
 
 _The hangar galleries, both flanks. Sixteen small ships in their cradles, numbers painted large on the nose._
 
-**CAPTION 1:** The _Ember_ carried sixteen small gunships to fight around her, called Kindlings and known by their numbers. Their crews, three hundred to a ship, had been woken from the holds during the jump.
+**CAPTION 1:** The _Ember_ carried sixteen small gunships to fight around her, called Kindlings and known by their numbers. Their crews, three hundred to a ship, had been asleep at their stations, and had been woken when the Pale were sighted.
 
 **CAPTION 2:** K-03 was short of a door gunner. Hale had come down to the hangar to post her Marines, and when she heard that she handed her clipboard to a corporal and climbed in.
 
@@ -420,11 +422,11 @@ _The clock starts here. The ship climbs, listing. Eden fills the lower half of t
 
 **PAGES. First orbit.** _Kicker: High orbit over Eden. Eyes: Moreau. Before chapter one's card; skippable._
 
-> They climbed until the Vigil had dropped behind the curve of the planet and its light was gone. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
+> They ran on past the Vigil and round the planet, until the curve of Eden stood between them and its light was gone. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
 >
 > \---
 >
-> On the plot, five lights were blinking in one long canyon. They were distress beacons. “Those are five of our Kindlings,” Wren was saying. “One of them is K-03. The other nine I can't hear.”
+> On the plot, five lights were blinking in one long canyon. They were distress beacons. “They have only just come down,” Wren was saying. “Those are five of our Kindlings, and one of them is K-03. The other nine I can't hear.”
 >
 > Takeda had come up behind him with soot to the elbows. “People are asking when we go back for the others,” she said. “At home, I mean. What should I tell them?”
 >
@@ -499,7 +501,7 @@ One RADIO line over the jump, before the pages.
 
 | How | Who | Words |
 | --- | --- | --- |
-| The cutter was destroyed | Hale | It's breaking up. It never made a sound. |
+| The cutter was destroyed | Hale | It's breaking up. It never once called for help. |
 | Barely scratched | Moreau | No new damage, Commander. The old damage is all still here. |
 | Badly hurt | Moreau | She'll jump. I can't promise the lights. |
 
