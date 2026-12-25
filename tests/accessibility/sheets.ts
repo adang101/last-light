@@ -5,6 +5,9 @@ import { PickList } from '../../src/game/colony/PickList';
 import { DetailPanel, TabBar, TopBar, EventLine, TAB_H } from '../../src/game/colony/ColonyHud';
 import { BuildMenu } from '../../src/game/colony/BuildMenu';
 import { TipCard } from '../../src/game/colony/TipCard';
+import { HoverCard } from '../../src/game/colony/feel/HoverCard';
+import { KeysCard } from '../../src/game/colony/feel/KeysCard';
+import { roomHover } from '../../src/game/colony/feel/hoverModel';
 import { ActionCluster, ModeBanner } from '../../src/game/colony/ColonyControls';
 import { ColonistMore } from '../../src/game/colony/ColonistMore';
 import { ReportPanel } from '../../src/game/colony/ReportPanel';
@@ -108,6 +111,21 @@ export const SHEETS: Record<string, Build> = {
       () => {},
     );
     card.show('ui.settings.motion_detail', vp);
+  },
+  'colony/feel/KeysCard.ts': (scene) => {
+    new KeysCard(s(scene)).open();
+    return { shows: ['Keys', 'Move the view', 'Close'] };
+  },
+  'colony/feel/HoverCard.ts': (scene) => {
+    const state = runningColony(3);
+    const room = state.rooms.find((r) => r.type === 'hydroponics')!;
+    new HoverCard(s(scene)).show(roomHover(state, room.id)!, W - 4, H - 4, {
+      x: 0,
+      y: 0,
+      w: W,
+      h: H,
+    });
+    return { shows: ['Crew'] };
   },
   'colony/ColonyControls.ts#cluster': (scene) => {
     const cluster = new ActionCluster(s(scene), {

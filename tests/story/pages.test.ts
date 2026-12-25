@@ -100,6 +100,7 @@ const SCREENS = [
   [390, 844],
   [360, 640],
   [1440, 900],
+  [820, 640],
 ] as const;
 
 describe('a story card', () => {
@@ -110,7 +111,8 @@ describe('a story card', () => {
     { timeout: 60_000 },
     (w, h, size) => {
       writeSetting('textSize', size as 1);
-      const px = parseFloat(fontPx(13));
+      // the narrow card's words, or a wide one's: at least as large
+      const px = (w >= 820 ? [18, 16, 14] : [13]).map((n) => parseFloat(fontPx(n)));
       const goals = ['Build a Salvage Bay', 'Take the wrecked lander']; // (a replayed card has none)
       for (const seen of cards) {
         const card = seen.id.startsWith('chapter') ? { ...seen, goals } : seen;
@@ -119,7 +121,9 @@ describe('a story card', () => {
         const whole = wholeOf(card.lines);
         for (let guard = 0; ui.cardOpen && guard < 40; guard++) {
           expect(audit(scene, w, h), `${card.id}, page ${guard + 1}`).toEqual([]);
-          const page = texts(scene).filter((o) => whole.includes(flat(o.text)) && o.size === px);
+          const page = texts(scene).filter(
+            (o) => whole.includes(flat(o.text)) && px.includes(o.size),
+          );
           expect(page.length > 0 || inside.page === inside.pages - 1, card.id).toBe(true);
           read.push(...page.map((o) => o.text));
           const words = texts(scene).map((o) => o.text);
@@ -141,12 +145,19 @@ describe('a story card', () => {
     },
   );
 
-  it('keeps the pages the writer chose on a phone at the usual size', { timeout: 60_000 }, () => {
-    for (const card of cards) {
-      const { inside } = open(card, 390, 844);
-      expect(inside.pages, card.id).toBe(writtenPages(card.lines).length);
-    }
-  });
+  it.each([
+    [390, 844],
+    [1440, 900],
+  ])(
+    'keeps the pages the writer chose at %i by %i at the usual size',
+    { timeout: 60_000 },
+    (w, h) => {
+      for (const card of cards) {
+        const { inside } = open(card, w, h);
+        expect(inside.pages, card.id).toBe(writtenPages(card.lines).length);
+      }
+    },
+  );
 
   it('is left at once by Esc from any page', () => {
     const { ui, inside } = open(cards[1]!, 390, 844);
