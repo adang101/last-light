@@ -2372,7 +2372,7 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Screen reader and keyboard, as far as a Phaser canvas allows:** a hidden live region reads out reports, toasts, incident and counterattack warnings, sweeps and the start of each battle turn; an off-screen mirror of the open sheet gives each action a labelled button, so a screen reader and the keyboard (Tab, Enter, Esc) can work any sheet; the canvas has a focus ring for the selected room, hex or unit.
 - **Captions** for key sounds once audio lands (the sound cues do not exist yet).
 
-*M4h as built, part 1* (Settings, motion, holds, relaxed timers; palettes, high contrast and the font are in the second note; text scaling, their Settings rows, the screen reader mirror, keyboard focus, the Codex and the notification list are still to come):
+*M4h as built, part 1* (Settings, motion, holds, relaxed timers; palettes, high contrast and the font are in the second note; text scaling and their Settings rows in the third; the screen reader mirror, keyboard focus, the Codex and the notification list are still to come):
 
 - **Settings** are stored a key each in `src/game/settings.ts` (old keys unchanged). The sheet opens from the title and from a gear in the top bar, with rows only for what works: reduced motion, battle speed, decision timers and, in an Act II colony, the Signature overlay.
 - **Motion** is decided in `src/game/motion.ts`. No looping picture changes more often than every 167 ms in any mode, which is 3 flashes a second. Under reduced motion, whatever a tween moves jumps to its end, fades stay, and each room with an incident has a steady red outline.
@@ -2381,14 +2381,25 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Zoom and lists:** a Zoom button on the cutaway and the war table goes through three zooms in turn, in every act; the Calls list has the page button.
 - **Not met yet:** dragging the camera has no full tap path on the war table or the cutaway.
 
-*M4h as built, art and colour* (the options work from storage; their Settings rows come with text scaling):
+*M4h as built, art and colour:*
 
 - **Palettes.** `src/game/ui/palettes.ts` holds the colours that carry a meaning, once as designed and once for each of deuteranopia, protanopia and tritanopia; `theme.ts` puts the chosen set into the shared colours. Within a group (odds bands, health, sides, Alert tiers, the table's borders, intel, lanes) every pair stays at least 20 CIEDE2000 apart as that player sees it (18 for the Alert's five tiers). The pixel art keeps its 256-colour palette: only the war table's borders, zones, Signature rings, intel frames and Alert medallions are recoloured, as they become textures, and only when a palette is on.
 - **Nothing by colour alone.** Odds in the Squads tab and mission sheets carry a word (good, fair, poor), the poor band and high Detection are hatched, the Alert chip shows its tier's number, strike lanes are crosses where routes are dashes, room lights are a disc, a triangle or a square, and Aegis units are diamonds on the minimap.
 - **High contrast** makes panels solid with thick bright edges and lifts words to 7:1 (4.5:1 otherwise). The map and sprites do not change.
 - **Legible font:** Atkinson Hyperlegible Next (SIL Open Font License, two Latin weights, 25 KB), fetched only when chosen. Data text runs about a quarter narrower than Plex Mono, headings about a fifth wider than Barlow Condensed.
 - **Lab:** `pixel-lab.html?only=access` shows every group as designed, as a colour-blind player sees it, and with the option on. `tests/accessibility/palettes.test.ts` measures the same.
-- **Not met yet:** a Call's card and the strike banner give their odds as a plain percentage, float texts in battle and the resource colours in reports keep fixed colours, and long headings wrap sooner in the legible font.
+- **Not met yet:** float texts in battle and the resource colours in reports keep fixed colours, and long headings wrap sooner in the legible font.
+
+*M4h as built, part 2* (text size, the remaining Settings rows, leftovers):
+
+- **Settings** has a row for text size, the legible font, the palette and high contrast. Choosing one starts the scene again (the colony saves first) and reopens the sheet where it was. Settings is not reached from a battle.
+- **Text size** is 80, 100, 125 or 150%. Every UI font size goes through `textPx` / `fontPx` (`ui/theme.ts`); labels on the pixel art keep their size. Sheets measure their rows; lists, story cards and long results page; a box that cannot grow shrinks its word, never below its size at 100%.
+- **Large text on a phone:** lists take the whole screen; Squads and Research show a strike as its one line (a tap opens the Colony tab); with a strike card up the colony's call and story chips wait; on a screen under 700 px high the battle drops the standing how-to-move hint and may put five abilities to a row.
+- **The top bar** on a narrow screen that is low (under 700 px) or set to large text shows stocks, power, the dials and warnings, the rest behind **More**: at 360 by 640, three rows with a warning (about 140 px, from four and 185) and about 180 px at 150%.
+- **The page button** has its own strip under a scrolling area.
+- **Leftovers:** a rescue call with nobody brought out says *Call failed*; a Silent call fought by hand rolls no notice (left to resolve itself, the roll is made then); odds carry their band word (a risk is worded from the player's side, so a low one is *good*); the move hint names the tiles' look.
+- **Test:** `tests/accessibility/textScale.test.ts` lays the screens out at 150% on 360 by 640 with both fonts on a stand-in for Phaser with average glyph widths, and names every file that draws words. It is not a render: the war table's two buttons and the cutaway's labels are checked by eye only.
+- **Not met yet:** the board is a narrow band in battle at 150% on 360 by 640; the colony's tip card and action buttons crowd the cutaway there; the Squads roster shows one soldier a page; the shuttle's order buttons give a plain percentage.
 
 **Cohesion in M4.**
 
