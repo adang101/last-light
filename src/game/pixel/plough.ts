@@ -16,7 +16,7 @@
 import type { Grid } from './buffer';
 import type { Model } from './model';
 import { EMBER, PEARL, SOIL, TEAL, VIOLET, type Ramp } from './palette';
-import { blade, p, seam } from './aegis';
+import { blade, light, p, plate, pulseAt, recoil, step } from './aegis';
 import type { Build, BodyPose } from './constructs';
 import {
   Z_PER_PX,
@@ -41,124 +41,158 @@ export const HIP_REACH = 31;
 /** The hull is sculpted small and drawn up to size (its spec's scale). */
 export const HULL_SCALE = 1.16;
 
-const pulseOf = (pose: BodyPose, frame: number): number =>
-  pose === 'shoot' && frame === 0 ? 4 : pose === 'aim' ? 3 : frame >= 2 ? 3 : 2;
-
-/** A swept fin: a flat spindle that comes to a point. */
-const fin = (a: V3, b: V3, w: number, t: number, name: string, up: V3): Prim =>
-  p(
-    'ell',
-    mul(add(a, b), 0.5),
-    [w, t, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2],
-    PEARL,
-    name,
-    {
-      rot: alongZ(add(b, mul(a, -1)), up),
-      rim: true,
-    },
+/** Two plates down either side of a spar with the light between them. */
+const pair = (a: V3, b: V3, out: number, w: number, t: number, k: number, n: string): Prim[] =>
+  ([-1, 1] as const).map((s) =>
+    plate(add(a, [0, s * out, 0]), add(b, [0, s * out, 0]), t, w, [0.8, k], `${n}${s}`, [0, s, 0]),
   );
 
 // --- the leg ------------------------------------------------------------------------------------------------------
+/** The foot: a black pad and four long claws, each with a plated knuckle. */
 function foot(out: Prim[], at: V3, spread = 1): void {
-  out.push(
-    p('ell', add(at, [0, 0, 5]), [7, 7, 5], PEARL, 'pl-pad', { bias: -1 }),
-    ...[0.55, -0.55, Math.PI - 0.5, Math.PI + 0.5].map((a, i) => {
-      const dir: V3 = [Math.cos(a), Math.sin(a), 0];
-      return blade(
-        add(at, add(mul(dir, 4), [0, 0, 6])),
-        add(at, add(mul(dir, 14 * spread), [0, 0, 1.6])),
-        2.2,
-        3.2,
-        PEARL,
-        `pl-toe${i}`,
+  out.push(p('ell', add(at, [0, 0, 5]), [6.6, 6.6, 5], VIOLET, 'pl-pad', { hi: 2, rim: true }));
+  [0.6, -0.6, Math.PI - 0.6, Math.PI + 0.6].forEach((a, i) => {
+    const d: V3 = [Math.cos(a), Math.sin(a), 0];
+    const k = add(at, add(mul(d, 9.4 * spread), [0, 0, 7.4]));
+    out.push(
+      plate(add(at, add(mul(d, 2), [0, 0, 8.6])), k, 3.4, 2.2, 0.9, `pl-toe${i}`, [0, 0, 1], {
+        bias: 1,
+      }),
+      plate(
+        add(k, [0, 0, 0.6]),
+        add(at, add(mul(d, 17 * spread), [0, 0, 0])),
+        2.6,
+        2,
+        [0.3, 0.5],
+        `pl-claw${i}`,
         [0, 0, 1],
-      );
-    }),
-  );
+      ),
+    );
+  });
 }
 
-function leg(pose: BodyPose, frame: number, hurt: boolean): Model {
+function leg(pose: BodyPose, frame: number, phase: number, hurt: boolean): Model {
   const out: Prim[] = [];
-  const pulse = pulseOf(pose, frame);
-  // walk: lift, swing, plant, stand
-  const lift = pose === 'walk' ? ([6, 11, 3, 0][frame] as number) : 0;
-  const swing = pose === 'walk' ? ([-3, 1, 3, 0][frame] as number) : 0;
-  const f: V3 = [swing, 0, lift];
-  const ankle: V3 = [swing - 1, 0, 15 + lift];
-  const knee: V3 = [-15, 0, 96 + lift * 0.4];
+  const pulse = hurt ? 1 : pulseAt(pose, frame);
+  const st = pose === 'walk' ? step(phase, 4, 11, 0.4, 1.4) : { dx: 0, lift: 0, up: 0 };
+  const f: V3 = [st.dx, 0, st.lift];
+  const ankle: V3 = [st.dx - 1, 0, 15 + st.lift];
+  const knee: V3 = [-15, 0, 96 + st.lift * 0.4];
   const hip: V3 = [HIP_REACH, 0, HULL_Z - 4];
-  const mid = add(ankle, mul(add(knee, mul(ankle, -1)), 0.5));
+  const on = (t: number, x = 0, y = 0): V3 => {
+    const q = add(mul(ankle, 1 - t), mul(knee, t));
+    return [q[0] + x, q[1] + y, q[2]];
+  };
   foot(out, f);
-  out.push(p('ell', ankle, [5, 5.4, 5], VIOLET, 'pl-ankle'));
-  // the frame inside the shin, then its plates
-  out.push(blade(ankle, knee, 3.4, 4.2, VIOLET, 'pl-bone', [1, 0, 0]));
+  // the frame inside the shin: two black spars and the light that runs up between them
+  out.push(
+    p('ell', ankle, [5, 5.6, 5], VIOLET, 'pl-ankle', { hi: 2, rim: true }),
+    p('box', on(0.5), [3, 4.4, 40], VIOLET, 'pl-bone', {
+      rot: alongZ(add(knee, mul(ankle, -1)), [1, 0, 0]),
+      hi: 1,
+      round: 1,
+    }),
+  );
   if (!hurt) {
     out.push(
-      blade(
-        add(ankle, [-1.5, 0, 5]),
-        add(mid, [-2.4, 0, 2]),
-        3.8,
-        5,
-        PEARL,
-        'pl-greave',
-        [1, 0, 0],
-      ),
-      blade(add(mid, [-2, 0, -9]), add(knee, [-3, 0, -3]), 5, 8.6, PEARL, 'pl-shin', [1, 0, 0]),
-      fin(add(mid, [-5, 0, -22]), add(knee, [-7, 0, 4]), 3.4, 6, 'pl-spine', [1, 0, 0]),
-      seam(add(mid, [3.4, 0, 0]), add(knee, [2.4, 0, -8]), 'pl-seam', pulse, 1),
-      seam(add(ankle, [-1, 6.4, 8]), add(knee, [-2, 8.4, -8]), 'pl-seamL', pulse, 0.7),
-      seam(add(ankle, [-1, -6.4, 8]), add(knee, [-2, -8.4, -8]), 'pl-seamR', pulse, 0.7),
+      // three lames down the front, the light in the two gaps between them, a blade down the calf
+      plate(on(0.98, 4), on(0.66, 5), 7.4, 2.4, 0.86, 'pl-shin1', [1, 0, 0], { bias: 1 }),
+      plate(on(0.6, 4.4), on(0.34, 4.6), 6.6, 2.2, 0.82, 'pl-shin2'),
+      plate(on(0.28, 4), on(0.02, 3.4), 5.6, 2.2, 1.2, 'pl-shin3'),
+      ...pair(on(0.92, -1), on(0.42, -1), 5.4, 4.6, 1.4, 0.5, 'pl-side'),
+      ...pair(on(0.36, -1), on(0.06, -1), 4.6, 3.4, 1.3, 1, 'pl-calfside'),
+      plate(on(0.9, -5), on(0.24, -6), 3.6, 2.2, [0.3, 0.5], 'pl-calf', [1, 0, 0]),
+      light(on(0.63, 1.6), [3.4, 6.6, 1.7], 'pl-seam', pulse),
+      light(on(0.31, 1.2), [3.2, 5.6, 1.6], 'pl-seam2', pulse),
     );
   } else {
-    // half the shin's plate is torn off: the frame shows, burning
+    // The plates are torn off the middle of the shin: the frame shows, bent and burning, one plate hanging.
     out.push(
-      blade(add(ankle, [-1.5, 0, 5]), add(mid, [-3, 1, -8]), 4.2, 6, PEARL, 'pl-greave', [1, 0, 0]),
-      blade(add(mid, [-2, 3, 14]), add(knee, [-3, 1, -3]), 5, 6, PEARL, 'pl-shin', [1, 0, 0]),
-      p('ell', add(mid, [0, 0, 3]), [5, 6, 8.5], EMBER, 'pl-burn', { glow: frame % 2 ? 3 : 2 }),
-      p('box', add(mid, [0, 0, 3]), [5.6, 2.2, 10], VIOLET, 'pl-rib', { round: 0.8 }),
-      seam(add(mid, [3.4, 0, 14]), add(knee, [2.4, 0, -8]), 'pl-seam', 1, 0.8),
-      blade(add(mid, [2, -6, -4]), add(mid, [8, -10, -16]), 1.2, 3, PEARL, 'pl-shard', [1, 0, 0]),
+      plate(on(0.98, 4, 1), on(0.76, 5, 2), 6.6, 2.2, [0.6, 0.8], 'pl-shin1', [1, 0.2, 0]),
+      plate(on(0.24, 4, -1), on(0.02, 3.4), 5.4, 2.2, 1.2, 'pl-shin3'),
+      plate(on(0.62, 6, -6), on(0.4, 11, -11), 4.6, 1.6, [0.4, 0.7], 'pl-shard', [1, -0.5, 0]),
+      ...pair(on(0.92, -1), on(0.74, -1), 5.4, 4, 1.4, 0.4, 'pl-side'),
+      plate(on(0.3, -5), on(0.1, -5), 3, 1.8, 0.6, 'pl-calf'),
+      p('ell', on(0.5), [5.4, 6.4, 11], EMBER, 'pl-burn', { glow: frame % 4 >= 2 ? 3 : 2 }),
+      p('ell', on(0.5, 2.6), [4, 3.6, 5.6], EMBER, 'pl-burn', { glow: frame % 4 >= 2 ? 4 : 3 }),
+      p('box', on(0.52, 3, 3.4), [2.6, 1.3, 13], VIOLET, 'pl-rib', { round: 0.5, rot: rotX(0.12) }),
+      p('box', on(0.46, 3, -3.6), [2.6, 1.3, 11], VIOLET, 'pl-rib', {
+        round: 0.5,
+        rot: rotX(-0.2),
+      }),
     );
   }
-  // the knee and its fin, above the hull
+  // the knee: a lamp in a black joint, a guard before it and a horn standing over the hull
   out.push(
-    p('ell', knee, [8, 8.6, 8], VIOLET, 'pl-knee'),
-    p('ell', add(knee, [-7.4, 0, 1]), [2.4, 4.6, 4.6], hurt ? EMBER : TEAL, 'pl-kneeglow', {
+    p('ell', knee, [7.4, 8, 7.4], VIOLET, 'pl-knee', { hi: 2, rim: true }),
+    p('cap', knee, [4.4, 5.4, 0], hurt ? EMBER : TEAL, 'pl-kneeglow', {
       glow: hurt ? 2 : pulse,
+      rot: alongZ([0, 1, 0]),
     }),
-    fin(add(knee, [-1, 0, -8]), add(knee, [-17, 0, hurt ? 14 : 24]), 3.4, 6.4, 'pl-fin', [1, 0, 0]),
+    plate(
+      add(knee, [-4, 0, -9]),
+      add(knee, [-9, 0, 6]),
+      6.6,
+      2.4,
+      [0.8, 0.8],
+      'pl-guard',
+      [1, 0, 0.3],
+      {
+        bias: 1,
+      },
+    ),
+    plate(
+      add(knee, [-7, 0, 2]),
+      add(knee, hurt ? [-13, 3, 15] : [-15, 0, 30]),
+      5,
+      2.8,
+      hurt ? 0.7 : [0.2, 0.4],
+      'pl-horn',
+      [1, 0, 0.4],
+      { bias: 1 },
+    ),
   );
   // the thigh, in to the hull
   const top = add(knee, [1, 0, 4]);
+  const T = (t: number, y = 0, z = 0): V3 => {
+    const q = add(mul(top, 1 - t), mul(hip, t));
+    return [q[0], q[1] + y, q[2] + z];
+  };
   out.push(
     blade(top, hip, 3.6, 5, VIOLET, 'pl-thighbone', [0, 0, 1]),
-    blade(add(top, [1, 0, 3]), add(hip, [-6, 0, 5]), 3.6, 6.6, PEARL, 'pl-thigh', [0, 0, 1]),
-    seam(add(top, [4, 6.4, 1]), add(hip, [-6, 6.4, 1]), 'pl-thighseam', hurt ? 1 : pulse, 0.7),
-    seam(add(top, [4, -6.4, 1]), add(hip, [-6, -6.4, 1]), 'pl-thighseam2', hurt ? 1 : pulse, 0.7),
-    p('ell', hip, [6.4, 7.4, 6.4], VIOLET, 'pl-hip'),
+    plate(T(0.02, 0, 5), T(0.5, 0, 5.4), 7, 2.2, 0.9, 'pl-thigh1', [0, 0, 1], { bias: 1 }),
+    plate(T(0.52, 0, 4.4), T(0.92, 0, 4), 6.2, 2, [0.7, 0.8], 'pl-thigh2', [0, 0, 1]),
+    ...pair(T(0.08, 0, -1), T(0.46, 0, -1), 6, 3, 1.2, 0.8, 'pl-thighside'),
+    ...pair(T(0.54, 0, -1), T(0.88, 0, -1), 5.4, 2.6, 1.2, 0.6, 'pl-thighside2'),
+    light(T(0.5), [1.6, 6.4, 5], 'pl-thighseam', pulse),
+    p('ell', hip, [6.4, 7.4, 6.4], VIOLET, 'pl-hip', { hi: 2 }),
   );
   return { prims: out, decals: [] };
 }
 
-export const ploughLeg: Build = (pose, frame) => leg(pose, frame, false);
-export const ploughLegDamaged: Build = (pose, frame) => leg(pose, frame, true);
+export const ploughLeg: Build = (pose, frame, phase = frame / 4) => leg(pose, frame, phase, false);
+export const ploughLegDamaged: Build = (pose, frame, phase = frame / 4) =>
+  leg(pose, frame, phase, true);
 
-/** The leg cut down: its foot still planted, the stump burning, the shin and the knee fin lying by it. */
+/** The leg cut down: its foot still planted, the stump burning, the shin, the guard and the horn lying by it. */
 export const ploughLegWreck: Build = () => {
   const out: Prim[] = [];
   foot(out, [0, 0, 0], 0.9);
-  const stump: V3 = [-4, 0, 25];
+  const stump: V3 = [-4, 0, 27];
   out.push(
-    p('ell', [-1, 0, 13], [5, 5.4, 5], VIOLET, 'pl-ankle'),
-    blade([-1, 0, 13], stump, 3.4, 4.2, VIOLET, 'pl-bone', [1, 0, 0]),
-    blade([-3, 0, 14], [-5, 0, 23], 3.6, 5.6, PEARL, 'pl-greave', [1, 0, 0]),
-    p('ell', add(stump, [0, 0, 1]), [3, 3.6, 2.2], EMBER, 'pl-burn', { glow: 3 }),
-    // the shin, fallen across the tile
-    blade([8, -14, 5], [-12, 17, 4.4], 4, 5.6, PEARL, 'pl-shin', [0, 0, 1]),
-    blade([10, -17, 5], [4, -8, 5], 2.8, 3.4, VIOLET, 'pl-frame', [0, 0, 1]),
-    p('ell', [-13, 18, 5], [5.4, 5.4, 5], VIOLET, 'pl-knee'),
-    fin([-13, 20, 7], [-23, 0, 3], 2.4, 5, 'pl-fin', [0, 0, 1]),
-    p('ell', [13, 8, 1], [6, 4, 2], SOIL, 'pl-clod', { bias: -1 }),
+    p('ell', [-1, 0, 13], [5, 5.6, 5], VIOLET, 'pl-ankle', { hi: 2, rim: true }),
+    blade([-1, 0, 13], stump, 3.2, 4.4, VIOLET, 'pl-bone', [1, 0, 0]),
+    plate([2, 0, 14], [0.6, 0.6, 27], 5, 1.8, [0.3, 0.8], 'pl-shin3'),
+    plate([-5, 0, 14], [-8, -1, 23], 3, 1.6, 0.4, 'pl-calf'),
+    p('ell', add(stump, [0, 0, 0.6]), [2.8, 3.4, 2.2], EMBER, 'pl-burn', { glow: 3 }),
+    // the shin, fallen across the tile and split along its lames
+    blade([12, -17, 4], [-12, 16, 4], 3.4, 4, VIOLET, 'pl-frame', [0, 0, 1]),
+    plate([9, -15, 7.6], [0.6, -3, 7.6], 6, 1.8, 0.86, 'pl-shin2', [0.2, 0.2, 1], { bias: 1 }),
+    plate([-2, 1.4, 7.4], [-9, 13, 6.4], 6.6, 1.8, 0.9, 'pl-shin1', [-0.2, 0.1, 1]),
+    p('ell', [-14, 18, 5], [5.6, 5.6, 5], VIOLET, 'pl-knee', { hi: 2, rim: true }),
+    plate([-12, 23, 3], [-27, 6, 2.4], 4, 2, [0.2, 0.5], 'pl-horn', [0, 0, 1], { bias: 1 }),
+    plate([17, 4, 2], [12, 13, 2], 4, 1.4, 0.6, 'pl-shard', [0.3, 0, 1]),
+    p('ell', [13, 8, 0.6], [6, 4, 1.8], SOIL, 'pl-clod', { bias: -1 }),
   );
   return { prims: out, decals: [] };
 };
@@ -186,118 +220,225 @@ function core(l: CoreLook): Model {
   const c: V3 = [0, 0, l.z / HULL_SCALE];
   const H = (v: V3): V3 => add(c, mv(l.tilt, v));
   const put = (r: M3 = rotZ(0)): M3 => mm(l.tilt, r);
-  // the keel and the share it drives through the ground
+  const hp = (
+    a: V3,
+    b: V3,
+    w: number,
+    t: number,
+    k: number | readonly [number, number],
+    n: string,
+    up: V3 = [0, 0, 1],
+    x: Partial<Prim> = {},
+  ): Prim => plate(H(a), H(b), w, t, k, n, mv(l.tilt, up), x);
+  const lit = (v: V3, size: V3, n: string, r: M3 = rotZ(0)): Prim =>
+    light(H(v), size, n, l.pulse, { rot: put(r) });
+  // the keel and the share it drives through the ground: one great blade, its edge forward
   if (l.share) {
     const root = H([-4, 0, -9]);
     out.push(
-      blade(root, [-1, 0, 30], 3, 3, VIOLET, 'pc-spar', [1, 0, 0]),
-      blade([-4, 0, 40], [3, 0, 13], 3, 5, PEARL, 'pc-shareroot', [1, 0, 0]),
-      blade([2, 0, 17], [13, 0, 1], 2.4, 6.4, PEARL, 'pc-share', [0, 0, 1]),
-      seam([-1.4, 0, 60], [-1, 0, 42], 'pc-sparseam', l.pulse, 1),
-      p('ell', [15, 5, 0.6], [6, 4.4, 2.6], SOIL, 'pc-clodL'),
-      p('ell', [13, -6, 0.6], [5, 4, 2.2], SOIL, 'pc-clodR'),
+      blade(root, [-1, 0, 28], 3, 3, VIOLET, 'pc-spar', [1, 0, 0]),
+      plate([1.4, 0, 72], [2, 0, 44], 3.4, 1.4, 0.7, 'pc-sparplate'),
+      light([1.6, 0, 40], [1.4, 1.6, 4], 'pc-sparseam', l.pulse),
+      plate([-3, 0, 37], [2, 0, 14], 3, 6, [1, 0.9], 'pc-shareroot', [1, 0, 0]),
+      plate([1, 0, 21], [17, 0, -1], 3, 7, [0.3, 0.45], 'pc-share', [0.6, 0, 0.8], { bias: 1 }),
+      p('ell', [15, 6, 0.4], [6, 4.4, 2.4], SOIL, 'pc-clodL'),
+      p('ell', [13, -7, 0.4], [5, 4, 2], SOIL, 'pc-clodR'),
     );
   }
-  // the hull: a violet underbody in a pearl skirt
+  // the hull: a black underbody, and a skirt of five plates a side with the light between them
   out.push(
-    p('ell', H([0, 0, -5]), [31, 27, 9.5], VIOLET, 'pc-under', { rot: l.tilt }),
-    p('box', H([0, 0, 0]), [27, 25, 4.4], PEARL, 'pc-skirt', {
+    p('ell', H([0, 0, -4]), [31, 27, 9.5], VIOLET, 'pc-under', { rot: l.tilt, hi: 1 }),
+    p('box', H([-1, 0, 0]), [26, 25, 4], VIOLET, 'pc-frame', { rot: l.tilt, round: 4, hi: 2 }),
+    p('ell', H([-2, 0, -12]), [9, 9, 3.6], l.pulse ? TEAL : VIOLET, 'pc-belly', {
       rot: l.tilt,
-      round: 4.2,
-      rim: true,
+      ...(l.pulse ? { glow: Math.min(3, l.pulse) } : {}),
     }),
-    p('box', H([-2, 0, 0]), [18, 30, 3.6], PEARL, 'pc-skirt', {
-      rot: l.tilt,
-      round: 3.4,
-      rim: true,
-    }),
-    seam(H([-20, -26, -2.6]), H([16, -26, -2.6]), 'pc-seamR', l.pulse, 0.9),
-    seam(H([-20, 26, -2.6]), H([16, 26, -2.6]), 'pc-seamL', l.pulse, 0.9),
   );
-  // the prow: a wide brow with one slit eye, and the harrow, five tines under it
+  for (const s of [-1, 1] as const) {
+    (
+      [
+        [22, 19, 11, 26.4],
+        [8, 26.6, -5, 28.6],
+        [-8, 28.6, -21, 24],
+      ] as const
+    ).forEach(([x0, y0, x1, y1], i) => {
+      out.push(
+        hp([x0, s * y0, 0.6], [x1, s * y1, 0.6], 5.4, 2, 0.94, `pc-skirt${s}${i}`, [
+          0.1 - i * 0.1,
+          s,
+          0.24,
+        ]),
+      );
+    });
+    out.push(
+      lit([9.6, s * 25.6, 0], [1.6, 2.6, 4], `pc-gap${s}a`),
+      lit([-6.6, s * 27, 0], [1.6, 2.6, 4], `pc-gap${s}b`),
+    );
+  }
+  // the prow: a wide low wedge over one slit of an eye, and the harrow, five hooked tines, under it
   out.push(
-    p('box', H([29, 0, 1]), [7, 14, 5], PEARL, 'pc-brow', {
-      rot: put(rotY(0.22)),
-      round: 2.4,
-      rim: true,
-    }),
-    p('box', H([35.6, 0, -1.6]), [1, 11, 1.4], l.pulse ? TEAL : VIOLET, 'pc-eye', {
-      rot: put(rotY(0.22)),
+    hp([22, 0, 9.4], [30.4, 0, 6.2], 13, 2.6, [1.1, 0.8], 'pc-browtop', [0.35, 0, 1], { bias: 1 }),
+    hp([33.4, 0, 4.4], [42, 0, -1], 14.6, 2.8, [0.6, 0.6], 'pc-brow', [0.5, 0, 1]),
+    hp([24, 0, -4.6], [36, 0, -4.4], 13, 2.4, [0.7, 0.7], 'pc-jaw', [0, 0, 1], { bias: -1 }),
+    p('box', H([31.6, 0, 4]), [2.6, 12.4, 2.6], VIOLET, 'pc-socket', { rot: l.tilt, hi: 1 }),
+    p('box', H([32.4, 0, 5.4]), [1.7, 9.4, 1.6], l.pulse ? TEAL : VIOLET, 'pc-eye', {
+      rot: l.tilt,
       round: 0.4,
       glow: l.pulse ? 4 : 0,
     }),
   );
-  for (let i = -2; i <= 2; i++)
+  for (let i = -2; i <= 2 && l.share; i++) {
+    const k = Math.abs(i);
+    const y = i * 7;
     out.push(
-      blade(
-        H([30 - Math.abs(i) * 2.4, i * 8, -5]),
-        H([35 - Math.abs(i) * 3, i * 8.6, -25 + Math.abs(i) * 2.6]),
-        1.7,
-        2.5,
-        PEARL,
+      hp(
+        [31 - k * 2.4, y, -5],
+        [37 - k * 2.4, y * 1.1, -15 + k],
+        1.9,
+        2.8,
+        0.85,
         `pc-tine${i}`,
-        [0, 1, 0],
-        { bias: -1 },
+        [1, 0, 0.4],
+      ),
+      hp(
+        [37 - k * 2.4, y * 1.1, -14 + k],
+        [31 - k * 2.6, y * 1.12, -27 + k * 2.4],
+        1.7,
+        2.6,
+        [0.4, 0.2],
+        `pc-tinetip${i}`,
+        [1, 0, -0.3],
       ),
     );
-  // the heart, and the two halves of the carapace over it
-  const heart: V3 = [2, 0, 7];
+  }
+  // the heart in its cradle, and the two halves of the carapace over it
   out.push(
-    p('ell', H(heart), [11, 10, 9.6], l.heart, 'pc-heart', { glow: l.heartTone }),
-    p('box', H([2, 0, 5]), [14, 13, 2.4], VIOLET, 'pc-cradle', { rot: l.tilt, round: 2 }),
+    p('box', H([2, 0, 4]), [16, 14, 3], VIOLET, 'pc-cradle', { rot: l.tilt, round: 2, hi: 2 }),
+    p('ell', H([2, 0, 8]), [12.4, 10.6, 10], l.heart, 'pc-heart', { glow: l.heartTone }),
   );
-  if (l.open > 0 && l.heartTone > 1)
-    out.push(
-      p('ell', H([4, 0, 13]), [5, 4.6, 5], l.heart, 'pc-heart', {
-        glow: Math.min(4, l.heartTone + 1),
-      }),
-    );
+  if (l.open > 0) {
+    if (l.heartTone > 1)
+      out.push(
+        p('ell', H([4, 0, 13.6]), [6.4, 5.6, 6], l.heart, 'pc-heart', {
+          glow: Math.min(4, l.heartTone + 1),
+        }),
+      );
+    // the cage that held it, broken open
+    for (const x of [-7, 2, 11])
+      for (const s of [-1, 1] as const)
+        out.push(
+          hp(
+            [x, s * 11, 5],
+            [x + 1, s * 7.6, 18 - (x === 2 ? 5 : 0)],
+            1.2,
+            1.4,
+            0.4,
+            `pc-cage${x}${s}`,
+            [1, 0, 0],
+          ),
+        );
+  }
   for (const s of [-1, 1] as const) {
-    // each half hinges along the hull's flank
+    // each half hinges along the hull's flank: three lames, each riding over the one behind
     const swing = rotX(-s * l.open * 0.95);
     const hinge: V3 = [0, s * 22, 3];
     const at = (v: V3): V3 => H(add(hinge, mv(swing, v)));
+    const up = (v: V3): V3 => mv(put(swing), v);
+    (
+      [
+        [15, 3, 8.4, 11],
+        [0, 1, 12.6, 9.6],
+        [-15, 0, 9.4, 8.6],
+      ] as const
+    ).forEach(([x, lo, hiZ, half], i) => {
+      out.push(
+        plate(
+          at([x, s * 3, lo - 3]),
+          at([x - 1.6, -s * 12, hiZ - 0.6]),
+          half,
+          2.4,
+          [0.94, 0.9],
+          `pc-shell${s}${i}`,
+          up([0.22 - i * 0.22, s * 0.62, 1]),
+          { bias: i === 1 ? 1 : 0 },
+        ),
+        plate(
+          at([x, -s * 11, hiZ]),
+          at([x - 1.6, -s * 21, hiZ + 3.4]),
+          half * 0.9,
+          2.2,
+          [0.8, 0.9],
+          `pc-shelltop${s}${i}`,
+          up([0.3 - i * 0.3, s * 0.3, 1]),
+          { bias: i === 1 ? 1 : 0 },
+        ),
+      );
+    });
     out.push(
-      p('ell', at([0, -s * 9.4, 5]), [29, 14, 9.4], PEARL, `pc-shell${s}`, {
-        rot: put(swing),
-        rim: true,
+      light(at([7.4, -s * 7, 7.4]), [1.4, 9, 2.2], `pc-shellseam${s}`, l.pulse, {
+        rot: put(mm(swing, rotX(-s * 0.4))),
       }),
-      seam(at([-20, -s * 6, 13]), at([20, -s * 6, 13]), `pc-shellseam${s}`, l.pulse, 0.7),
-    );
-    // the swept fins behind
-    out.push(
-      // low and swept back, a beetle's wing cases more than horns
-      fin(H([-4, s * 21, 1]), H([-41, s * 33, 7]), 6, 3, `pc-fin${s}`, [0, 1, 0]),
-      fin(H([-14, s * 12, 9]), H([-41, s * 17, 13]), 4.4, 3, `pc-finb${s}`, [0, 1, 0]),
+      light(at([-9, -s * 7, 6.8]), [1.4, 9, 2.2], `pc-shellseam${s}`, l.pulse, {
+        rot: put(mm(swing, rotX(-s * 0.4))),
+      }),
+      // the swept fins behind, low, a beetle's wing cases more than horns
+      hp([-8, s * 23, 2], [-46, s * 34, 8], 6.4, 2, [0.2, 0.5], `pc-fin${s}`, [0, s * 0.2, 1]),
+      hp([-14, s * 13, 8], [-46, s * 19, 16], 5, 1.8, [0.2, 0.5], `pc-finb${s}`, [0, s * 0.2, 1], {
+        bias: 1,
+      }),
     );
   }
   // two plates down the spine, over the seam of the carapace
   if (!l.open)
-    for (const [x, w, z] of [
-      [23, 17, 9],
-      [13, 13, 14.6],
-    ] as const)
-      out.push(
-        p('box', H([x, 0, z]), [7.4, w, 2.6], PEARL, `pc-plate${x}`, {
-          rot: put(rotY(0.5)),
-          round: 1.2,
-          rim: true,
-        }),
-      );
-  // the mortar at the back
+    out.push(
+      hp([20, 0, 13], [31, 0, 6.4], 9, 2.2, [0.6, 0.8], 'pc-plate1', [0.5, 0, 1], { bias: 1 }),
+      hp([-9, 0, 20], [19, 0, 14.6], 4.4, 2, [1.3, 0.8], 'pc-plate2', [0.2, 0, 1], { bias: 1 }),
+    );
+  // the mortar at the back: a black tube in three staves, ringed at the mouth
   const m0 = H([-19, 0, 6]);
   const dir = mv(l.tilt, l.mdir);
-  const m1 = add(m0, mul(dir, 27 + l.kick));
+  const reach = 27 + l.kick;
+  const m1 = add(m0, mul(dir, reach));
+  const mrot = alongZ(dir);
   out.push(
-    p('ell', m0, [9, 9, 7], VIOLET, 'pc-mount', { rot: l.tilt }),
-    p('cap', mul(add(m0, m1), 0.5), [5.4, 11 + l.kick * 0.5, 0], PEARL, 'pc-mortar', {
-      rot: alongZ(dir),
-      rim: true,
+    p('ell', m0, [10, 10, 7], VIOLET, 'pc-mount', { rot: l.tilt, hi: 2, rim: true }),
+    p('cap', mul(add(m0, m1), 0.5), [5, 11 + l.kick * 0.5, 0], VIOLET, 'pc-mortar', {
+      rot: mrot,
+      hi: 2,
     }),
-    p('ell', add(m0, mul(dir, 13)), [6.6, 6.6, 2], VIOLET, 'pc-band', { rot: alongZ(dir) }),
-    p('ell', m1, [7, 7, 2.6], VIOLET, 'pc-ring', { rot: alongZ(dir) }),
-    p('ell', add(m1, mul(dir, 1.8)), [4.4, 4.4, 1.2], l.mouth ? TEAL : VIOLET, 'pc-mouth', {
-      rot: alongZ(dir),
+    p('ell', add(m0, mul(dir, reach * 0.52)), [6.4, 6.4, 2.4], l.pulse ? TEAL : VIOLET, 'pc-band', {
+      rot: mrot,
+      ...(l.pulse ? { glow: l.pulse } : {}),
+    }),
+  );
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const r = mv(mrot, [Math.cos(a), Math.sin(a), 0]);
+    out.push(
+      plate(
+        add(add(m0, mul(dir, 3)), mul(r, 5.6)),
+        add(add(m0, mul(dir, reach * 0.44)), mul(r, 5.6)),
+        4,
+        1.5,
+        0.94,
+        `pc-stave${i}`,
+        r,
+      ),
+      plate(
+        add(add(m0, mul(dir, reach * 0.6)), mul(r, 5.4)),
+        add(add(m0, mul(dir, reach * 0.92)), mul(r, 5.8)),
+        3.8,
+        1.5,
+        1.1,
+        `pc-staveb${i}`,
+        r,
+      ),
+    );
+  }
+  out.push(
+    p('ell', m1, [8, 8, 2.8], PEARL, 'pc-ring', { rot: mrot, rim: true, under: true, bias: 1 }),
+    p('ell', add(m1, mul(dir, 2.2)), [4.8, 4.8, 1.4], l.mouth ? TEAL : VIOLET, 'pc-mouth', {
+      rot: mrot,
       glow: l.mouth,
     }),
   );
@@ -327,26 +468,26 @@ const BLAST: Grid = {
 const REST: V3 = [0.24, 0, 0.97];
 const LAID: V3 = [0.5, 0, 0.87];
 
-function standing(pose: BodyPose, frame: number, open: boolean): Model {
+function standing(pose: BodyPose, frame: number, phase: number, open: boolean): Model {
   const aiming = pose === 'aim' || pose === 'shoot';
-  const bob =
-    pose === 'walk'
-      ? ([0, 2.4, 1.2, 0][frame] as number)
-      : pose === 'idle' && (frame === 1 || frame === 2)
-        ? Z_PER_PX
-        : 0;
-  const roll = pose === 'walk' ? ([0.03, 0, -0.03, 0][frame] as number) : 0;
-  const pulse = pulseOf(pose, frame);
+  const walking = pose === 'walk';
+  const bob = walking
+    ? 1.2 - 1.2 * Math.cos(phase * 4 * Math.PI)
+    : pose === 'idle' && (frame % 4 === 1 || frame % 4 === 2)
+      ? Z_PER_PX
+      : 0;
+  const roll = walking ? 0.03 * Math.cos(phase * 2 * Math.PI) : 0;
+  const pulse = pulseAt(pose, frame);
   const m = core({
     z: HULL_Z - (open ? HULL_SAG : 0) - (aiming ? 3 : 0) + bob,
     tilt: open ? mm(rotX(0.1 + roll), rotY(0.1)) : rotX(roll),
     open: open ? 1 : 0,
     heart: open ? EMBER : TEAL,
-    heartTone: open ? (frame >= 2 ? 3 : 2) : 1,
+    heartTone: open ? (frame % 4 >= 2 ? 3 : 2) : 1,
     pulse: open ? 1 : pulse,
     share: true,
     mdir: aiming ? LAID : REST,
-    kick: pose === 'shoot' ? (frame === 0 ? -7 : -3) : aiming ? 2 : 0,
+    kick: pose === 'shoot' ? -7 * recoil(pose, frame) : aiming ? 2 : 0,
     mouth: aiming ? 4 : pulse - 1,
   });
   if (pose === 'shoot' && frame === 0) {
@@ -356,13 +497,15 @@ function standing(pose: BodyPose, frame: number, open: boolean): Model {
   return m;
 }
 
-export const ploughCore: Build = (pose, frame) => standing(pose, frame, false);
-export const ploughCoreOpen: Build = (pose, frame) => standing(pose, frame, true);
+export const ploughCore: Build = (pose, frame, phase = frame / 4) =>
+  standing(pose, frame, phase, false);
+export const ploughCoreOpen: Build = (pose, frame, phase = frame / 4) =>
+  standing(pose, frame, phase, true);
 
 /** The hull on the ground, broken open, its heart going out. */
 export const ploughCoreWreck: Build = () =>
   core({
-    z: 15,
+    z: 17,
     tilt: mm(rotX(0.2), rotY(0.16)),
     open: 0.8,
     heart: EMBER,

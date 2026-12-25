@@ -15,34 +15,27 @@
  * UTSC kit: a tripod, a boxy gun with a blue shield plate and a cyan sensor.
  */
 import { step, stepBob, type Step } from './aegis';
-import { flashGrid, partIds, podOf, primMaker, slabOf, capOf, type Model } from './model';
+import { flashGrid, partIds, primMaker, capOf, type Model } from './model';
 import type { BodyPose, Build } from './constructs';
 import { ACCENT, ARMOR, BILE, BONE, FLASH, GUN, POUCH, SINEW, VISOR, type Ramp } from './palette';
-import { Z_PER_PX, add, alongZ, len, mm, mul, rotY, rotZ, sub, type Prim, type V3 } from './rig';
+import {
+  Z_PER_PX,
+  add,
+  alongZ,
+  len,
+  mm,
+  mul,
+  mv,
+  rotY,
+  rotZ,
+  sub,
+  type Prim,
+  type V3,
+} from './rig';
 
 const mk = primMaker(partIds(600));
-const slab = (
-  a: V3,
-  b: V3,
-  w: number,
-  d: number,
-  r: Ramp,
-  n: string,
-  x: Partial<Prim> = {},
-  up: V3 = [1, 0, 0],
-): Prim => slabOf(mk, a, b, w, d, r, n, x, up);
 const cap = (a: V3, b: V3, r: number, ramp: Ramp, n: string, x: Partial<Prim> = {}): Prim =>
   capOf(mk, a, b, r, ramp, n, x);
-const pod = (
-  a: V3,
-  b: V3,
-  rx: number,
-  ry: number,
-  r: Ramp,
-  n: string,
-  x: Partial<Prim> = {},
-): Prim => podOf(mk, a, b, rx, ry, r, n, x);
-
 // --- the kit ------------------------------------------------------------------------------------
 /** A grown plate of bone from `a` to `b`: half width `w`, half thickness `t` along `up`, `taper` left at `b`. */
 const bone = (
@@ -115,48 +108,98 @@ const bile4: Ramp = [BILE[1], BILE[2], BILE[3], BILE[4]] as Ramp;
 const shot = (at: V3, big = false): Model['overlays'] => [{ at, grid: flashGrid(bile4, big) }];
 
 // --- Hush ---------------------------------------------------------------------------------------
-export const hush: Build = (pose, frame) => {
+/**
+ * A listening thing: no face, only a great pale bell of bone turned toward the sound, split like a moth's wings, with
+ * a wet hollow in the middle. It hangs in the air from nothing and trails its feeding cords.
+ */
+export const hush: Build = (pose, frame, phase = frame / 4) => {
   const out: Prim[] = [];
   const g = drain(pose, frame);
-  const z = 22 + sag(pose, frame) * (pose === 'walk' ? -1 : 1);
-  const pitch = rotY(pose === 'walk' ? 0.32 : 0.18);
-  const c: V3 = [0, 0, z];
+  const walking = pose === 'walk';
+  const aiming = pose === 'aim' || pose === 'shoot';
+  const tw = twitch(pose, frame);
+  const pull = pose === 'shoot' ? ([1, 0.6][frame] ?? 0.2) : 0;
+  const z = 23 + (walking ? stepBob(phase / 2 + 0.1) : -sag(pose, frame));
+  const pitch = rotY(walking ? 0.3 : aiming ? -0.05 : 0.08);
+  const at = (x: number, y: number, h: number): V3 => {
+    const q = mv(pitch, [x, y, h]);
+    return [q[0], q[1], q[2] + z];
+  };
+  // the hollow, and what listens in it
   out.push(
-    mk('ell', c, [7, 4.8, 4.4], BONE, 'hu-shell', { rot: pitch, rim: true }),
-    mk('ell', add(c, [-0.6, 0, -2.6]), [5.4, 3.6, 2.2], SINEW, 'hu-belly', { rot: pitch }),
+    mk('ell', at(-2.4, 0, -0.6), [4.4, 3.4, 5.6], SINEW, 'hu-body', {
+      rot: pitch,
+      hi: 2,
+      rim: true,
+    }),
+    hollow(at(1.6, 0, 0.6), [1.8, 3, 4.6], 'hu-pit', { rot: pitch }),
+    gland(at(3, 0, 0), [0.9, 1.1, aiming ? 2.8 : 1.7], 'hu-ear', g + (aiming ? 1 : 0), {
+      rot: pitch,
+    }),
   );
-  for (const x of [-3.2, 0, 3.2])
-    out.push(
-      mk('box', add(c, [x, 0, 0.4 - x * 0.18]), [0.7, 5.2, 4.8], BONE, 'hu-rib', {
-        rot: pitch,
-        round: 0.6,
-        bias: 1,
-      }),
-    );
-  for (const side of [-1, 1] as const)
-    out.push(mk('ell', add(c, [5.4, side * 2, 0.4]), [0.8, 0.8, 0.8], BILE, 'hu-eye', { glow: g }));
-  const reach = pose === 'aim' || pose === 'shoot' ? 2.4 : 0;
-  const tip = add(c, [12 + reach, 0, -4.2 + reach * 0.6]);
+  // Two wings of bone a side, cupped round the hollow: wide to listen, folding forward to feed.
+  const cup = aiming ? 0.75 : 0.28 + tw * 0.2;
+  for (const side of [-1, 1] as const) {
+    const fan = (
+      a: V3,
+      b: V3,
+      w: number,
+      k: readonly [number, number],
+      n: string,
+      x: Partial<Prim> = {},
+    ): void => {
+      const f = rotZ(side * cup);
+      const m = (v: V3): V3 => {
+        const q = mv(f, sub(v, [0, side * 2, 0]));
+        return at(q[0], q[1] + side * 2, q[2]);
+      };
+      out.push(bone(m(a), m(b), w, 0.9, k, n, [1, 0, 0], x));
+    };
+    fan([0.4, side * 2.4, 2.4], [-1.4, side * 11.4, 9.6], 3.9, [0.34, 0.8], `hu-fan${side}`, {
+      bias: 1,
+    });
+    fan([0.6, side * 2.6, 0.4], [-1, side * 12.4, 1.4], 2.9, [0.3, 0.8], `hu-fan2${side}`);
+    fan([0.6, side * 2.4, -2], [-0.6, side * 8.4, -7.4], 2.6, [0.25, 0.8], `hu-fan3${side}`, {
+      bias: -1,
+    });
+  }
+  // a ridge over the top and a keel below hold the bell together
   out.push(
-    cap(add(c, [5.6, 0, -1.6]), tip, 1, SINEW, 'hu-siphon'),
-    mk('ell', tip, [1.2, 1.2, 1.2], BILE, 'hu-tip', { glow: g + 1 }),
+    bone(at(2.2, 0, 5), at(-7, 0, 9.4), 1.9, 1.7, [0.3, 0.3], 'hu-crest', [0, 0, 1], { bias: 1 }),
+    bone(at(1.6, 0, -4), at(-1, 0, -9.4), 1.6, 1.4, [0.3, 0.5], 'hu-chin'),
   );
-  // Three hanging tendrils, swaying.
-  const sway = ([0, 1, 0, -1][frame % 4] as number) * (pose === 'walk' ? 2 : 1);
-  [-2.2, 0, 2.2].forEach((y, i) => {
-    const a = add(c, [-2.4 - Math.abs(y) * 0.3, y, -3]);
-    const m = add(a, [-1.6 + sway * 0.4, y * 0.3, -5]);
-    const b = add(m, [-1.4 + sway * (i === 1 ? -0.6 : 0.8), y * 0.2, -5]);
-    out.push(
-      cap(a, m, 0.75, SINEW, 'hu-tendril'),
-      cap(m, b, 0.55, SINEW, 'hu-tendril'),
-      mk('ell', b, [0.6, 0.6, 0.6], BILE, 'hu-tendriltip', { glow: 1 }),
-    );
+  // The cords: they hang in still air and lag behind it when it drifts; the middle one is the siphon.
+  const lag = walking ? 3.4 + Math.sin(phase * 2 * Math.PI) : 0;
+  [-3, -1.4, 1.4, 3].forEach((y, i) => {
+    const sway =
+      Math.sin(phase * 2 * Math.PI + i * 1.7) * (walking ? 1.6 : 1) + (i === 2 ? tw * 2 : 0);
+    const a = at(-2.6, y, -4.4);
+    const m = add(a, [-1 - lag * 0.6, y * 0.4 + sway * 0.5, -5.4]);
+    const b = add(m, [-0.6 - lag, y * 0.3 + sway, i % 2 ? -6 : -3.6]);
+    out.push(cord(a, m, 1.1, 0.8, `hu-cord${i}`), cord(m, b, 0.9, 0.5, `hu-cord${i}`));
   });
+  const root = at(0.6, 0, -5);
+  const bend = aiming ? at(7, 0, -9 + pull * 2) : add(root, [2 - lag, tw, -5.4]);
+  const tip = aiming
+    ? at(15 + pull * 3, 0, -4 + pull * 2)
+    : add(bend, [2.4 - lag * 0.6, tw * 2, -5]);
+  out.push(
+    cord(root, bend, 1.5, 0.85, 'hu-siphon'),
+    cord(bend, tip, 1.3, 0.7, 'hu-siphon'),
+    bone(
+      add(tip, mul(sub(bend, tip), 0.2)),
+      add(tip, mul(sub(tip, bend), 0.24)),
+      1,
+      1,
+      0.3,
+      'hu-barb',
+    ),
+  );
+  if (aiming) out.push(gland(tip, [1.5, 1.5, 1.5], 'hu-tip', g + 1));
   return {
     prims: out,
     decals: [],
-    ...(pose === 'shoot' && frame === 0 ? { overlays: shot(add(tip, [2.6, 0, -1])) } : {}),
+    ...(pose === 'shoot' && frame === 0 ? { overlays: shot(add(tip, [2.4, 0, 0])) } : {}),
   };
 };
 
@@ -348,141 +391,255 @@ export const gleaner: Build = (pose, frame, phase = frame / 4) => {
 };
 
 // --- Winnower -----------------------------------------------------------------------------------
-export const winnower: Build = (pose, frame) => {
+/**
+ * A rooted spire: ribs of bone grown up round a throat of light and hooked together at the top, one of them broken
+ * short. It has no front. Its roots lie across the ground and draw.
+ */
+export const winnower: Build = (pose, frame, phase = frame / 4) => {
   const out: Prim[] = [];
   const g = drain(pose, frame);
-  // Splayed roots: five sinew tendrils into the ground, their tips glowing faintly.
-  for (let i = 0; i < 5; i++) {
-    const a = (i * 2 * Math.PI) / 5 + 0.3;
+  const wake = pose === 'aim' || pose === 'shoot' ? 1 : 0;
+  const tw = twitch(pose, frame);
+  // Roots: they rise, bend and go under; bone has grown on their knuckles.
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 + 0.3 + (i % 2) * 0.16;
     const d: V3 = [Math.cos(a), Math.sin(a), 0];
-    const m = add(mul(d, 8.6), [0, 0, 3.2]);
-    const e = add(mul(d, 14), [0, 0, 0.8]);
+    const side: V3 = [-d[1], d[0], 0];
+    const r = i % 2 ? 13 : 16.4;
+    const m = add(mul(d, 8.6), add(mul(side, 1.4), [0, 0, 5.6]));
+    const e = add(mul(d, r), add(mul(side, -1.6), [0, 0, 0.6]));
     out.push(
-      cap(add(mul(d, 3), [0, 0, 5]), m, 1.8, SINEW, 'wi-root'),
-      cap(m, e, 1.3, SINEW, 'wi-root'),
+      cord(add(mul(d, 3), [0, 0, 6]), m, 2.7, 0.8, `wi-root${i}`),
+      cord(m, e, 2.1, 0.35, `wi-root${i}`),
+      bone(
+        add(m, add(mul(d, -2.4), [0, 0, 1.8])),
+        add(m, add(mul(d, 3), [0, 0, -0.4])),
+        1.9,
+        1,
+        0.4,
+        `wi-knuckle${i}`,
+        [0, 0, 1],
+      ),
     );
-    out.push(mk('ell', e, [0.9, 0.9, 0.7], BILE, 'wi-roottip', { glow: Math.max(1, g - 2) }));
   }
-  // The spike: stacked tapering bone, three fins, two drain rings that pulse in turn.
+  // The throat: a column of dark sinew with the drain climbing it, one swallow a cycle.
   out.push(
-    mk('ell', [0, 0, 6], [7.6, 7.6, 5], BONE, 'wi-base', { rim: true }),
-    mk('ell', [0, 0, 16], [5.8, 5.8, 8.4], BONE, 'wi-s1', { rim: true }),
-    mk('ell', [0, 0, 30], [4.4, 4.4, 9], BONE, 'wi-s2', { rim: true }),
-    mk('ell', [0, 0, 43], [3, 3, 8.4], BONE, 'wi-s3', { rim: true }),
-    cap([0, 0, 50], [0.6, 0, 59], 1.1, BONE, 'wi-tip', { rim: true }),
+    cord([0, 0, 4], [0, 0, 47], 5.4, 0.4, 'wi-throat'),
+    mk('ell', [0, 0, 6], [7.4, 7.4, 4.4], SINEW, 'wi-base', { hi: 2, rim: true }),
   );
-  for (let i = 0; i < 3; i++) {
-    const a = (i * 2 * Math.PI) / 3;
+  const climb = pose === 'idle' ? frame % 4 : wake ? 3 : Math.floor(phase * 4) % 4;
+  for (let i = 0; i < 4; i++)
+    out.push(
+      gland(
+        [0, 0, 13 + i * 9.4],
+        [6 - i * 0.9, 6 - i * 0.9, 2.9],
+        `wi-gulp${i}`,
+        wake ? g : i === climb ? 3 : i === (climb + 3) % 4 ? 2 : 1,
+      ),
+    );
+  // The ribs: four hooked staves round it. They lean apart when it draws.
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + 0.5;
+    const d: V3 = [Math.cos(a), Math.sin(a), 0];
+    const R = (r: number, z: number, t = 0): V3 =>
+      add(add(mul(d, r), mul([-d[1], d[0], 0], t)), [0, 0, z]);
+    const o = wake * 1.6;
+    const pts: V3[] =
+      i === 1
+        ? [R(6.4, 3), R(8, 14), R(6.6, 25, 0.8), R(6 + tw, 33, 1.8)]
+        : [
+            R(6.4, 3),
+            R(8.2, 15),
+            R(6.2 + o * 0.5, 30, 0.8),
+            R(4.4 + o, 45, 1.4),
+            R(3 + o * 1.4, 54 + (i % 2) * 3, -0.4),
+            R(-1.4 + o, 60 + i * 1.6, -2),
+          ];
+    out.push(
+      ...hook(pts, 3.6, i === 1 ? 2.2 : 0.8, 1.15, `wi-rib${i}`, d).map((q, n) => ({
+        ...q,
+        bias: n > 1 ? 1 : 0,
+      })),
+    );
+    // thorns up the outside, for climbing things to be caught on
+    for (const [z, l] of [
+      [16, 5],
+      [29, 4.2],
+    ] as const)
+      if (!(i === 1 && z > 20))
+        out.push(
+          bone(
+            R(8.6 - z * 0.06, z),
+            R(8.6 - z * 0.06 + l, z + 4.6),
+            1.4,
+            1.3,
+            0.2,
+            `wi-thorn${i}${z}`,
+            [0, 0, 1],
+          ),
+        );
+  }
+  return {
+    prims: out,
+    decals: [],
+    ...(pose === 'shoot' && frame === 0 ? { overlays: shot([0, 0, 52], true) } : {}),
+  };
+};
+
+/** Cut through, the ribs fall open round the stump like a dead flower, and the throat goes dark. */
+export const winnowerWreck: Build = () => {
+  const out: Prim[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 + 0.3;
     const d: V3 = [Math.cos(a), Math.sin(a), 0];
     out.push(
-      slab(
-        add(mul(d, 5.4), [0, 0, 10]),
-        add(mul(d, 2.6), [0, 0, 47]),
-        0.7,
-        1.8,
-        BONE,
-        `wi-fin${i}`,
-        { bias: 1 },
+      cord(add(mul(d, 3), [0, 0, 5]), add(mul(d, 8), [0, 0, 3]), 2.6, 0.8, `wi-root${i}`),
+      cord(add(mul(d, 8), [0, 0, 3]), add(mul(d, 13), [0, 0, 0.6]), 2, 0.35, `wi-root${i}`),
+    );
+  }
+  out.push(
+    mk('ell', [0, 0, 5], [7.4, 7.4, 4.4], SINEW, 'wi-base', { hi: 2, rim: true }),
+    cord([0, 0, 4], [1.6, 1, 17], 5.2, 0.8, 'wi-throat'),
+    hollow([1.7, 1, 17], [3.4, 3.4, 1.4], 'wi-cut'),
+    cord([10, 3, 2], [18, -7, 1.6], 2.6, 0.6, 'wi-throatend'),
+  );
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + 0.5 + (i % 2) * 0.2;
+    const d: V3 = [Math.cos(a), Math.sin(a), 0];
+    const n: V3 = [-d[1], d[0], 0];
+    const R = (r: number, z: number, t = 0): V3 => add(add(mul(d, r), mul(n, t)), [0, 0, z]);
+    out.push(
+      ...hook([R(5, 3), R(8.4, 10), R(11, i === 1 ? 15 : 13)], 3.6, 2.8, 1.15, `wi-rib${i}`, d),
+      // the length above the break lies where it fell
+      ...hook([R(12, 3, -4), R(17, 3.4, 5), R(15, 2.4, 14)], 3, 0.7, 1, `wi-fallen${i}`, [0, 0, 1]),
+    );
+  }
+  return { prims: out, decals: [] };
+};
+
+// --- Thresher -----------------------------------------------------------------------------------
+/**
+ * A mass of limbs that feeds: a hunched carapace of overlapping slabs carried on six bent legs that do not match, and
+ * for a head only a mouth, a ring of hooked jaws round the drain.
+ */
+const reaper = (pose: BodyPose, frame: number, phase: number, dead: boolean): Model => {
+  const out: Prim[] = [];
+  const g = drain(pose, frame);
+  const walking = pose === 'walk';
+  const aiming = pose === 'aim' || pose === 'shoot';
+  const tw = twitch(pose, frame);
+  const pull = pose === 'shoot' ? ([1, 0.6][frame] ?? 0.2) : 0;
+  const bob = walking ? stepBob(phase - 0.12) : sag(pose, frame);
+  const roll = walking ? Math.sin(phase * 2 * Math.PI) * 1.2 : 0;
+  const b: V3 = [-1 - pull * 1.4, roll, dead ? 7 : 27 - bob + (aiming ? 1.4 : 0)];
+  const B = (x: number, y: number, z: number): V3 => add(b, [x, y, z]);
+  out.push(
+    mk('ell', B(0, 0, -1), [11.6, 7.6, 7.4], SINEW, 't-body', { hi: 2, rim: true }),
+    mk('ell', B(-2, 0, -6), [8, 5, 3.6], SINEW, 't-belly', { hi: 1 }),
+  );
+  // The carapace: four slabs, each riding over the one behind it, cracked down the middle; spines off the ridge.
+  for (let i = 0; i < 4; i++) {
+    const x = 7.4 - i * 5.6;
+    const h = [8.4, 11.4, 10, 5.4][i] as number;
+    const w = [6, 7.6, 7, 5][i] as number;
+    for (const side of [-1, 1] as const)
+      out.push(
+        bone(
+          B(x + 1, side * 0.4, h),
+          B(x - 1.6, side * (w + 3.4), h - 9.4 + i * 0.6),
+          3.9,
+          1.5,
+          [0.8, 0.9],
+          `t-slab${i}${side}`,
+          [0.3 - i * 0.24, side * 0.8, 1],
+        ),
+      );
+    if (i < 3)
+      out.push(
+        bone(
+          B(x, 0, h),
+          B(x - 5 - i, (i - 1) * 1.6, h + 6.4 - i * 0.6),
+          1.9,
+          2.1,
+          0.2,
+          `t-spine${i}`,
+          [1, 0, 1],
+          { bias: 1 },
+        ),
+      );
+  }
+  // Legs: three a side, hip up to a high backward knee, then a long hooked shank. Tripod gait, dragged.
+  for (const side of [-1, 1] as const)
+    [8, 0.6, -8].forEach((x, i) => {
+      const tri = (i + (side < 0 ? 0 : 1)) % 2;
+      const st = walking
+        ? drag(phase + tri * 0.5, 3.4, 5)
+        : { dx: aiming ? (i - 1) * -1.2 : 0, lift: 0, up: 0 };
+      const odd = side > 0 && i === 1 ? 3 : 0; // one leg has grown wrong
+      const hip = B(x * 0.8, side * 6, -2);
+      const knee: V3 = dead
+        ? [x * 1.1, side * (15 - Math.abs(i - 1) * 2), 13 + ((i * 5 + (side > 0 ? 2 : 0)) % 7)]
+        : [
+            x * 1.25 + st.dx * 0.6,
+            side * (14 + odd * 0.3),
+            26 + odd + st.lift * 0.8 + (i === 1 ? 2.4 : 0) + tw * (tri ? 0.6 : 0),
+          ];
+      // dead, the shanks draw in over the body, as a spider's do
+      const foot: V3 = dead
+        ? [x * 0.7 + side, side * (5 + i), 16 + i * 1.4]
+        : [x * 1.42 + st.dx, side * (17 - Math.abs(i - 1) * 2.4), 0.8 + st.lift];
+      const mid = add(mul(add(knee, foot), 0.5), [x * 0.08, side * 2.4, 0]);
+      const n = `${side}${i}`;
+      out.push(
+        cord(hip, knee, 2.9, 0.75, `t-thigh${n}`),
+        bone(
+          add(hip, [0, side, 2.6]),
+          add(knee, [0, side * 0.8, 1.6]),
+          2.4,
+          1.3,
+          0.8,
+          `t-thighp${n}`,
+          [0, 0, 1],
+        ),
+        ...hook([add(knee, [0, 0, 2]), mid, foot], 2.8, 0.8, 0.9, `t-shin${n}`, [0, side, 0]),
+      );
+    });
+  // The mouth. No eyes: a wet pit, the lens in it, and five jaws that open like a hand.
+  const open = dead ? 0.7 : aiming ? 1 : 0.25 + tw * 0.2;
+  const m = B(12.4 + (aiming ? 2 : 0) + pull * 3, 0, -1.6);
+  out.push(
+    mk('ell', add(m, [-2.4, 0, 0]), [4, 6.2, 6.2], SINEW, 't-neck', { hi: 2, rim: true }),
+    hollow(add(m, [0.8, 0, 0]), [2.2, 4.6, 4.6], 't-pit'),
+    gland(add(m, [2, 0, 0]), [1.4, aiming ? 3.6 : 2.6, aiming ? 3.6 : 2.6], 't-lens', g),
+  );
+  if (aiming) out.push(gland(add(m, [3, 0, 0]), [1, 1.8, 1.8], 't-lens', 4));
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI / 2 + (i * 2 * Math.PI) / 5;
+    const d: V3 = [0, Math.cos(a), Math.sin(a)];
+    out.push(
+      ...hook(
+        [
+          add(m, mul(d, 5)),
+          add(m, add(mul(d, 6.4 + open * 3.6), [4.4, 0, 0])),
+          add(m, add(mul(d, 1.8 + open * 6.4), [9.6 - open * 1.4, 0, 0])),
+        ],
+        2.1,
+        0.6,
+        0.8,
+        `t-jaw${i}`,
         d,
       ),
     );
   }
-  const ringA = frame % 2 === 0 ? g : g - 1;
-  const ringB = frame % 2 === 0 ? g - 1 : g;
-  out.push(
-    mk('ell', [0, 0, 22], [6.3, 6.3, 0.9], BILE, 'wi-ring', { glow: ringA }),
-    mk('ell', [0, 0, 36], [5, 5, 0.8], BILE, 'wi-ring', { glow: ringB }),
-    mk('ell', [0, 0, 47.4], [3.3, 3.3, 0.7], BILE, 'wi-ring', { glow: g }),
-  );
   return {
     prims: out,
     decals: [],
-    ...(pose === 'shoot' && frame === 0 ? { overlays: shot([0.6, 0, 61], true) } : {}),
+    ...(pose === 'shoot' && frame === 0 ? { overlays: shot(add(m, [8, 0, 0]), true) } : {}),
   };
 };
-
-// --- Thresher -----------------------------------------------------------------------------------
-export const thresher: Build = (pose, frame) => {
-  const out: Prim[] = [];
-  const g = drain(pose, frame);
-  const bob = sag(pose, frame);
-  const hi = (v: V3): V3 => [v[0], v[1], v[2] - bob];
-  const b = hi([0, 0, 25]);
-  out.push(
-    mk('ell', b, [12.6, 9, 8.4], BONE, 't-body', { rim: true }),
-    mk('ell', add(b, [1, 0, -6]), [10, 7, 3.6], SINEW, 't-belly'),
-  );
-  for (let i = 0; i < 3; i++)
-    out.push(
-      mk(
-        'box',
-        add(b, [-6 + i * 5, 0, 7.6 - Math.abs(i - 1) * 1.2]),
-        [2, 7.6 - Math.abs(i - 1), 1.2],
-        BONE,
-        `t-plate${i}`,
-        {
-          rot: rotY(-0.2 + i * 0.2),
-          round: 0.8,
-          rim: true,
-          bias: 1,
-        },
-      ),
-    );
-  // Two exhaust chimneys venting drain glow.
-  for (const side of [-1, 1] as const) {
-    const top = add(b, [-6, side * 3.6, 15]);
-    out.push(
-      cap(add(b, [-4, side * 3.2, 7]), top, 1.6, BONE, 't-chimney', { rim: true }),
-      mk('ell', add(top, [0, 0, 1.2]), [1.1, 1.1, 0.6], BILE, 't-vent', { glow: g }),
-    );
-  }
-  // Four thick legs on a diagonal gait.
-  const legs: readonly (readonly [number, -1 | 1])[] = [
-    [1, -1],
-    [1, 1],
-    [-1, -1],
-    [-1, 1],
-  ];
-  legs.forEach(([fx, side], i) => {
-    const diag = fx > 0 === side > 0 ? 0 : 1;
-    const up = pose === 'walk' && frame % 2 === 1 && diag === (frame === 1 ? 0 : 1);
-    const dx = pose === 'walk' ? (diag === (frame < 2 ? 0 : 1) ? 2 : -2) : 0;
-    const hip = add(b, [fx * 7, side * 6.4, -2]);
-    const knee: V3 = [fx * 10 + dx * 0.5, side * 13, 17 + (up ? 2 : 0)];
-    const foot: V3 = [fx * 11 + dx, side * 13.6, 1.4 + (up ? 3 : 0)];
-    out.push(
-      pod(hip, knee, 2.6, 2.6, SINEW, `t-thigh${i}`),
-      slab(knee, foot, 2.2, 2.6, BONE, `t-shin${i}`, { rim: true }),
-      mk('ell', knee, [2.6, 2.6, 2.6], BONE, `t-knee${i}`, { rim: true }),
-    );
-  });
-  // The extraction lens on the front, flanked by mandibles.
-  const aiming = pose === 'aim' || pose === 'shoot';
-  const head = add(b, [13, 0, aiming ? 1 : -1]);
-  out.push(
-    mk('ell', head, [3.4, 5.8, 5.8], BONE, 't-head', { rot: rotY(aiming ? 0 : 0.2), rim: true }),
-    mk('ell', add(head, [2.4, 0, 0]), [1.2, 4, 4], BILE, 't-lens', { glow: g + 1 }),
-    mk('ell', add(head, [3, 0, 0]), [0.8, 2, 2], BILE, 't-lenscore', { glow: 4 }),
-  );
-  for (const side of [-1, 1] as const)
-    out.push(
-      cap(
-        add(head, [1, side * 4.6, -4]),
-        add(head, [6.4, side * 2.4, -8.6]),
-        1.1,
-        BONE,
-        `t-mandible${side}`,
-        {
-          rim: true,
-        },
-      ),
-    );
-  return {
-    prims: out,
-    decals: [],
-    ...(pose === 'shoot' && frame === 0 ? { overlays: shot(add(head, [6, 0, 0]), true) } : {}),
-  };
-};
+export const thresher: Build = (pose, frame, phase = frame / 4) =>
+  reaper(pose, frame, phase, false);
+export const thresherWreck: Build = () => reaper('idle', 0, 0, true);
 
 // --- Field Turret -------------------------------------------------------------------------------
 export const turret: Build = (pose, frame) => {

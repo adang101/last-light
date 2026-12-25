@@ -3,14 +3,15 @@
  * src/game/art/unitArt.ts, plus Kel-Vas's own body and the Pale), each with its frame cell, feet anchor,
  * model scale and the builder that sculpts it. `unitFrame` renders any frame of any unit; the hit
  * pose and the downed / destroyed pose are generic for every non-Marine body (a knock-back from the
- * hips, and the topple of the Marine's downed rule with the emissives dimmed).
+ * hips with a split in the shell, and the topple of the Marine's downed rule with the emissives dimmed, the
+ * constructs' plates coming apart as they fall).
  *
  * Cells are whole multiples of 8 px and as small as the unit allows (64 x 64 for a Marine), so atlases
  * stay small; anything that would not fit (a Breaker on its three legs, a Skiff's wings) gets a bigger
  * cell. Facing names are the grid directions of soldier.ts (`FACINGS`); see atlas.ts for the screen
  * facing order the battle uses.
  */
-import { PixelBuffer } from './buffer';
+import { PixelBuffer, type Grid } from './buffer';
 import {
   colossus,
   colossusEnraged,
@@ -27,8 +28,8 @@ import {
   warden,
   type Build,
 } from './constructs';
-import { dimGlow, lowest, pivotModel, topple, xformModel, type Model } from './model';
-import { gleaner, hush, thresher, turret, winnower } from './pale';
+import { comeApart, dimGlow, lowest, pivotModel, topple, xformModel, type Model } from './model';
+import { gleaner, hush, thresher, thresherWreck, turret, winnower, winnowerWreck } from './pale';
 import {
   HULL_SCALE,
   ploughCore,
@@ -39,7 +40,7 @@ import {
   ploughLegWreck,
 } from './plough';
 import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone } from './support';
-import { GHOST, OUTLINE, SHADOW } from './palette';
+import { EMBER, GHOST, OUTLINE, PEARL, SHADOW, SINEW, TEAL, VIOLET } from './palette';
 import { I3, mm, renderPrims, rotX, rotY } from './rig';
 import { AEGIS_SHADE, BONE_BANDS, PALE_SHADE, SHELL_BANDS, shadeOf, type ShadeSpec } from './shade';
 import {
@@ -148,6 +149,10 @@ export interface PixelUnitSpec {
    * parts, whose wrecks stay on the board).
    */
   fall?: 'topple' | 'settle' | 'stand';
+  /** The fallen body comes apart (model.ts `comeApart`): the constructs, whose plates nothing holds any more. */
+  apart?: { spread: number; tip: number; sink: number };
+  /** Where a hit shows on the body: model height of the split, and its picture. */
+  crack?: { z: number; grid: Grid };
   wreck?: Build;
   /** Where the strip and the hits sit, px above the feet, when the figure's own top is the wrong place (the Plough). */
   marks?: { head: number; chest: number };
@@ -185,7 +190,39 @@ const TALL = { cell: { w: 64, h: 80 }, anchor: { x: 32, y: 72 } };
 /** How the constructs are lit (shade.ts). */
 const SHELL = { shade: AEGIS_SHADE, bands: SHELL_BANDS } as const;
 const GROWN = { shade: PALE_SHADE, bands: BONE_BANDS } as const;
+/** A hit splits a shell: a black crack with the light coming through it. */
+const SPLIT: Grid = {
+  rows: [
+    '..k....k.',
+    '..kk..kk.',
+    '...ktkk..',
+    'kkktTtk..',
+    '..ktTTtkk',
+    '...ktTk..',
+    '..kkktk..',
+    '.kk..kk..',
+    '.k....k..',
+  ],
+  key: { k: VIOLET[0] as number, t: TEAL[3] as number, T: TEAL[4] as number },
+};
+const SPLIT_SMALL: Grid = {
+  rows: ['k...k', '.ktk.', 'ktTtk', '.ktk.', 'k..k.'],
+  key: SPLIT.key,
+};
+/** The enraged and the damaged run ember. */
+const SPLIT_HOT: Grid = {
+  ...SPLIT,
+  key: { k: VIOLET[0] as number, t: EMBER[2] as number, T: EMBER[4] as number },
+};
+/** Bone breaks dull: a dark hole and the sinew under it, no light. */
+const BREAK: Grid = {
+  rows: ['.k...k.', '.kk.kk.', '..kskk.', 'kkssk..', '.ksskkk', '..kk...', '.kk....'],
+  key: { k: SINEW[0] as number, s: SINEW[2] as number },
+};
+const APART = { spread: 3.4, tip: 0.32, sink: 0.8 };
+
 const PLOUGH_CORE_SPEC = {
+  ...SHELL,
   cell: { w: 144, h: 192 },
   anchor: { x: 72, y: 170 },
   scale: HULL_SCALE,
@@ -197,6 +234,7 @@ const PLOUGH_CORE_SPEC = {
 };
 /** The strip and the hits of a leg sit on its shin, clear of the hull and of its neighbours. */
 const PLOUGH_LEG_SPEC = {
+  ...SHELL,
   cell: { w: 112, h: 152 },
   anchor: { x: 56, y: 134 },
   scale: 1,
@@ -231,6 +269,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     shadow: { rx: 6, ry: 3 },
     hitPivot: 20,
     fall: 'settle',
+    apart: { spread: 4, tip: 0.8, sink: 0.2 },
+    crack: { z: 22, grid: SPLIT_SMALL },
     downedLift: 2,
   }),
   skitter: unit('skitter', 'aegis', skitter, {
@@ -240,6 +280,9 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [22, 33],
     shadow: { rx: 12, ry: 5 },
     hitPivot: 10,
+    apart: { spread: 2.4, tip: 0.5, sink: 0.7 },
+    crack: { z: 13, grid: SPLIT_SMALL },
+    fall: 'settle',
     downedLift: 2,
   }),
   warden: unit('warden', 'aegis', warden, {
@@ -249,6 +292,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [51, 64],
     shadow: { rx: 12, ry: 6 },
     hitPivot: 30,
+    apart: APART,
+    crack: { z: 40, grid: SPLIT },
     downedLift: 10,
   }),
   sentry: unit('sentry', 'aegis', sentry, {
@@ -259,6 +304,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [49, 62],
     shadow: { rx: 11, ry: 5 },
     hitPivot: 30,
+    apart: APART,
+    crack: { z: 41, grid: SPLIT },
     downedLift: 10,
   }),
   stalker: unit('stalker', 'aegis', stalker, {
@@ -268,6 +315,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [36, 50],
     shadow: { rx: 12, ry: 5 },
     hitPivot: 24,
+    apart: APART,
+    crack: { z: 28, grid: SPLIT },
     downedLift: 6,
   }),
   stalker_cloak: unit('stalker_cloak', 'aegis', stalkerCloak, {
@@ -287,6 +336,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [58, 72],
     shadow: { rx: 18, ry: 8 },
     hitPivot: 20,
+    apart: { spread: 3.6, tip: 0.22, sink: 0.88 },
+    crack: { z: 37, grid: SPLIT },
     downedLift: 10,
   }),
   colossus_enraged: unit('colossus_enraged', 'aegis', colossusEnraged, {
@@ -297,6 +348,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [58, 72],
     shadow: { rx: 18, ry: 8 },
     hitPivot: 20,
+    apart: { spread: 3.6, tip: 0.22, sink: 0.88 },
+    crack: { z: 37, grid: SPLIT_HOT },
     downedLift: 10,
   }),
   walker: unit('walker', 'aegis', walker, {
@@ -309,6 +362,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     hitPivot: 40,
     fall: 'settle',
     wreck: walkerCrippled,
+    crack: { z: 48, grid: SPLIT },
     downedLift: 0,
   }),
   walker_crippled: unit('walker_crippled', 'aegis', walkerCrippled, {
@@ -320,6 +374,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     shadow: { rx: 28, ry: 13 },
     hitPivot: 12,
     fall: 'settle',
+    crack: { z: 18, grid: SPLIT },
     downedLift: 0,
   }),
   skiff: unit('skiff', 'aegis', skiff, {
@@ -331,6 +386,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     shadow: { rx: 22, ry: 10 },
     hitPivot: 34,
     fall: 'settle',
+    apart: { spread: 4, tip: 0.2, sink: 0.7 },
+    crack: { z: 36, grid: SPLIT },
     downedLift: 0,
   }),
   hierarch: unit('hierarch', 'aegis', hierarch, {
@@ -341,6 +398,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [56, 68],
     shadow: { rx: 14, ry: 6 },
     hitPivot: 30,
+    apart: { spread: 4, tip: 0.3, sink: 0.7 },
+    crack: { z: 42, grid: SPLIT },
     downedLift: 12,
   }),
   kel_vas: unit('kel_vas', 'aegis', kelVas, {
@@ -351,16 +410,19 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [72, 90],
     shadow: { rx: 16, ry: 7 },
     hitPivot: 30,
+    apart: { spread: 3.6, tip: 0.24, sink: 0.8 },
+    crack: { z: 40, grid: SPLIT },
     downedLift: 12,
   }),
   hush: unit('hush', 'pale', hush, {
+    ...GROWN,
     ...SMALL,
     scale: 1.15,
     height: [19, 31],
     shadow: { rx: 7, ry: 3 },
     hitPivot: 22,
-    fall: 'settle',
-    downedLift: 2,
+    crack: { z: 27, grid: BREAK },
+    downedLift: 4,
   }),
   gleaner: unit('gleaner', 'pale', gleaner, {
     ...TALL,
@@ -369,25 +431,34 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     height: [42, 54],
     shadow: { rx: 11, ry: 5 },
     hitPivot: 29,
+    crack: { z: 33, grid: BREAK },
     downedLift: 10,
   }),
   winnower: unit('winnower', 'pale', winnower, {
+    ...GROWN,
     cell: { w: 64, h: 88 },
     anchor: { x: 32, y: 78 },
     scale: 1,
     height: [54, 70],
     shadow: { rx: 15, ry: 7 },
     hitPivot: 6,
-    downedLift: 12,
+    fall: 'settle',
+    wreck: winnowerWreck,
+    crack: { z: 32, grid: BREAK },
+    downedLift: 2,
   }),
   thresher: unit('thresher', 'pale', thresher, {
+    ...GROWN,
     cell: { w: 96, h: 88 },
     anchor: { x: 48, y: 72 },
     scale: 1.3,
     height: [56, 68],
     shadow: { rx: 20, ry: 9 },
     hitPivot: 20,
-    downedLift: 8,
+    fall: 'settle',
+    wreck: thresherWreck,
+    crack: { z: 30, grid: BREAK },
+    downedLift: 2,
   }),
   cinder_rifleman: marine('rifleman', true),
   cinder_marksman: marine('marksman', true),
@@ -439,15 +510,22 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   plough_core: unit('plough_core', 'aegis', ploughCore, {
     ...PLOUGH_CORE_SPEC,
+    crack: { z: 86, grid: SPLIT },
     height: [120, 165],
   }),
   plough_core_open: unit('plough_core_open', 'aegis', ploughCoreOpen, {
     ...PLOUGH_CORE_SPEC,
+    crack: { z: 72, grid: SPLIT_HOT },
     height: [105, 160],
   }),
-  plough_leg: unit('plough_leg', 'aegis', ploughLeg, { ...PLOUGH_LEG_SPEC, height: [95, 135] }),
+  plough_leg: unit('plough_leg', 'aegis', ploughLeg, {
+    ...PLOUGH_LEG_SPEC,
+    crack: { z: 40, grid: SPLIT },
+    height: [95, 135],
+  }),
   plough_leg_damaged: unit('plough_leg_damaged', 'aegis', ploughLegDamaged, {
     ...PLOUGH_LEG_SPEC,
+    crack: { z: 40, grid: SPLIT_HOT },
     height: [90, 130],
   }),
 };
@@ -460,15 +538,21 @@ export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
     const m = (spec.wreck ?? build)('idle', 0);
     if (spec.fall === 'stand')
       return xformModel(frame === 0 ? m : { ...m, prims: dimGlow(m.prims, 1) }, yaw, [0, 0, 0]);
+    // an own `wreck` is lit as its builder says; a body that merely fell keeps one ember of light, then none
     const dim: Model = { prims: dimGlow(m.prims, frame === 0 ? 2 : 3), decals: [] };
-    if (spec.fall !== 'settle') return topple(dim, yaw);
+    const loose = (x: Model): Model => (spec.apart ? comeApart(x, PEARL, spec.apart) : x);
+    if (spec.fall !== 'settle') return loose(topple(dim, yaw));
     const tilted = xformModel(dim, mm(yaw, mm(rotX(0.28), rotY(0.12))), [0, 0, 0]);
-    return xformModel(tilted, I3, [0, 0, -lowest(tilted.prims) - 0.4]);
+    return loose(xformModel(tilted, I3, [0, 0, -lowest(tilted.prims) - 0.4]));
   }
   if (pose === 'hit') {
-    const m = build('idle', 0);
+    const m = build('idle', 0, 0);
     const knocked = pivotModel(m, rotY(-0.24), [0, 0, spec.hitPivot]);
-    return xformModel(knocked, yaw, [0, 0, 0]);
+    const out = xformModel(knocked, yaw, [0, 0, 0]);
+    // the split is drawn on the side we see, whichever way the body faces
+    return spec.crack
+      ? { ...out, overlays: [{ at: [4, 4, spec.crack.z], grid: spec.crack.grid }] }
+      : out;
   }
   return xformModel(build(pose, frame, frame / POSE_FRAMES[pose]), yaw, [0, 0, 0]);
 }

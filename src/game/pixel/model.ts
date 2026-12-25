@@ -142,6 +142,47 @@ export function topple(m: Model, yaw: M3, opts: { roll?: number; along?: number 
   return out;
 }
 
+/** A steady number in [0, 1) for a part (its scatter is the same in every bake). */
+const chance = (part: number, salt: number): number => {
+  const v = Math.sin(part * 12.9898 + salt * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/**
+ * What held the shells on is gone: a fallen body (world space) lies whole in its frame while its plates (the parts of
+ * `shell`'s ramp) slip off it. Each slides up to `spread` along the ground, tips by up to `tip` radians, and comes to
+ * rest at `sink` of the height it had (0 on the ground, 1 where it was).
+ */
+export function comeApart(
+  m: Model,
+  shell: Ramp,
+  o: { spread: number; tip: number; sink: number },
+): Model {
+  const parts = new Map<number, Prim[]>();
+  for (const q of m.prims) parts.set(q.part, [...(parts.get(q.part) ?? []), q]);
+  const out: Prim[] = [];
+  for (const [id, ps] of parts) {
+    if (ps[0]?.ramp !== shell) {
+      out.push(...ps);
+      continue;
+    }
+    const c = mul(
+      ps.reduce<V3>((t, q) => add(t, q.c), [0, 0, 0]),
+      1 / ps.length,
+    );
+    const a = chance(id, 1) * 2 * Math.PI;
+    const d = o.spread * chance(id, 2);
+    const r = mm(
+      rotX((chance(id, 3) * 2 - 1) * o.tip),
+      mm(rotY((chance(id, 4) * 2 - 1) * o.tip), rotZ((chance(id, 5) * 2 - 1) * o.tip)),
+    );
+    const at: V3 = [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d, 0];
+    const moved = xform(xform(ps, I3, mul(c, -1)), r, at);
+    out.push(...xform(moved, I3, [0, 0, Math.max(0, lowest(ps)) * o.sink - lowest(moved)]));
+  }
+  return { ...m, prims: out };
+}
+
 /** A rounded box spanning `a` to `b` (its local z), `w` x `d` half thickness. */
 export function slabOf(
   mk: ReturnType<typeof primMaker>,
