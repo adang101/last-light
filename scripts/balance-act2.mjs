@@ -96,11 +96,19 @@ want('callauto');
 for (const v of quick ? ['prepared'] : Object.keys(lib.PLOUGH_SQUADS)) {
   want(`plough:${v}`, N.plough);
 }
-for (const seed of range(quick ? 1 : 8)) want(`kelvas:${seed}`, N.kelvas);
+for (const seed of range(quick ? 1 : 8)) {
+  for (const k of ['kelvas', 'kelvasold', 'kelvasfull', 'kelvasprep'])
+    want(`${k}:${seed}`, N.kelvas);
+}
 for (const seed of range(quick ? 1 : 6)) want(`convoy:${seed}`, N.convoy);
 for (const stage of ['act1', 'act2']) {
   for (const kind of lib.KINDS[stage]) {
-    if (!quick || kind === 'assault') want(`plain:${stage}:${kind}`, N.plain);
+    if (quick && kind !== 'assault') continue;
+    for (const k of ['plain', 'plainold', 'plainfull', 'plainscout']) {
+      // A counterattack is not scouted.
+      if (k === 'plainscout' && kind === 'defense') continue;
+      want(`${k}:${stage}:${kind}`, N.plain);
+    }
   }
 }
 
@@ -275,9 +283,14 @@ if (callJobs.length) {
 }
 
 const bosses = [];
-const kel = of('kelvas:');
-if (kel.length)
-  bosses.push(rateRow(`Kel-Vas (${kel.length} Act I colonies)`, merge(kel), bands.KEL_VAS));
+const kelRow = (job, name, band) => {
+  const list = of(`${job}:`);
+  if (list.length) bosses.push(rateRow(`${name} (${list.length} colonies)`, merge(list), band));
+};
+kelRow('kelvas', 'Kel-Vas', bands.KEL_VAS);
+kelRow('kelvasprep', 'Kel-Vas, well prepared', bands.KEL_VAS_PREPARED);
+kelRow('kelvasfull', 'Kel-Vas under the older rules', null);
+kelRow('kelvasold', 'Kel-Vas, the old test player', null);
 const conv = of('convoy:');
 if (conv.length)
   bosses.push(rateRow(`Long Convoy ambush (${conv.length} colonies)`, merge(conv), null));
@@ -289,7 +302,7 @@ if (bosses.length) {
   say(
     '## Bosses and the convoy',
     '',
-    "Kel-Vas: the squad, research and gear the Act I gate player brings on that seed (one Sergeant, three Corporals and a Private or Recruit, mostly in Mk I gear), fought by the calls' battle player (it does not single the boss out). The bible gives Kel-Vas no band; the one shown is the engine test's floor, set on a small map with the boss alone. In a probe (M4h), singling the boss out, using abilities or bringing five Sergeants in Mk II did not move the figure off zero, so it says more about this battle player than about a person, but nobody has shown the fight can be won by hand: it needs a human playtest. Auto is the briefing's figure, capped at 50. Convoy: the first ambush of that seed's column, the same battle player; Auto is the strike's odds. Plough: its own battle player (`tests/campaign/ploughBot.ts`), which knows where the core stands and shoots only what the squad sees, with High trust's Will. Auto on the Plough is capped at 50.",
+    "Kel-Vas: the squad, research and gear the Act I gate player brings on that seed (one Sergeant, three Corporals and a Private or Recruit, mostly in Mk I gear); well prepared: the same five, every one a Sergeant in Mk II. Fought by the competent battle player (`tests/battle/fairBot.ts`). Under the older rules: the whole garrison, 4 to 6 damage and 6 Motes. The old test player is the calls' bot. Auto is the briefing's figure, capped at 50. Convoy: the first ambush of that seed's column, the competent player; Auto is the strike's odds. Plough: its own battle player (`tests/campaign/ploughBot.ts`), which knows where the core stands and shoots only what the squad sees, with High trust's Will. Auto on the Plough is capped at 50.",
     '',
   );
   table(RATE_HEAD, bosses);
@@ -300,12 +313,25 @@ if (plainJobs.length) {
   say(
     '## Plain missions, by kind',
     '',
-    "The calls' battle player with the stage's squad of five, unscouted, against a hex's own garrison (defense: a counterattack on the settlement the squad guards, with whatever works the hex has). The bible gives no band by kind; the figures are for watching. A hex's garrison is four pods of about three, far heavier than a call's two, and this battle player does not survive it. Story sites other than the bosses were not measured by hand. Recovery and Rescue are met in the calls above.",
+    "The stage's squad of five (Act I: Privates in Mk I; Act II: Sergeants in Mk II) against a hex's own garrison (defense: a counterattack on the settlement the squad guards). By hand is the competent player (`tests/battle/fairBot.ts`), unscouted; scouted is the same with full intel; older rules is that player against the whole garrison; old player is the calls' bot under today's rules. A battle still going after 80 turns counts as not won. Story sites other than Kel-Vas were not measured by hand. Recovery and Rescue are met in the calls above.",
     '',
   );
+  const cell = (job, key) => {
+    const r = results.get(`${job}:${key}`);
+    return r ? `${pct(r.won, r.n)}%` : '';
+  };
   table(
-    RATE_HEAD,
-    plainJobs.map(([id, r]) => rateRow(id.slice(6).replace(':', ' '), r, null)),
+    [...RATE_HEAD, 'scouted', 'older rules', 'old player'],
+    plainJobs.map(([id, r]) => {
+      const key = id.slice(6);
+      const band = key.endsWith('assault') ? bands.ASSAULT_HAND : bands.PLAIN_HAND;
+      return [
+        ...rateRow(key.replace(':', ' '), r, band),
+        cell('plainscout', key),
+        cell('plainfull', key),
+        cell('plainold', key),
+      ];
+    }),
   );
 }
 if (failed.length) say('## Jobs that failed', '', ...failed.map((f) => `- ${f}`), '');

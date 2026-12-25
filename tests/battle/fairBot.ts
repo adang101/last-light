@@ -27,9 +27,14 @@ export const FAIR_HABITS: Habits = { noBlindDash: true, closeUp: 1 };
  * The abilities it uses: those that measured no worse than plain fire in the calls' fights. (The older ability habits,
  * buffing before every shot and building turrets on sight, lose the calls' player about 14 points.)
  */
-const USED = new Set(
-  (process.env.ABIL ?? 'remote_revive,rally,shield_break,hail_of_bullets,shield_dome,scan').split(','),
-);
+const USED: ReadonlySet<string> = new Set([
+  'remote_revive',
+  'rally',
+  'shield_break',
+  'hail_of_bullets',
+  'shield_dome',
+  'scan',
+]);
 
 type Player = (state: BattleState) => Action | null;
 

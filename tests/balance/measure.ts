@@ -20,6 +20,7 @@ import type {
   FeatureId,
   MissionKind,
 } from '../../src/shared/colony/types';
+import { HAND_FIELD, KEL_VAS_HAND } from '../../src/data/missions/balance';
 import { hexKey } from '../../src/shared/eden/hex';
 import { briefingOdds } from '../../src/shared/missions/plan';
 import type { BattleSpec } from '../../src/shared/missions';
@@ -85,13 +86,9 @@ const byHand: Play = (spec, seed) => won(hand(spec, seed));
 /** The competent player of the hand-played balance (`tests/battle/fairBot.ts`), taught a call's own objectives too. */
 export const byFairPlayer: Play = (spec, seed) =>
   won(
-    fight(
-      buildMissionBattle({ ...spec, battleSeed: seed }, {}),
-      80,
-      callPlayer(createFairPlayer(process.env.H ? JSON.parse(process.env.H) : undefined)),
-    ).state,
+    fight(buildMissionBattle({ ...spec, battleSeed: seed }, {}), 80, callPlayer(createFairPlayer()))
+      .state,
   );
-
 
 // ------------------------------------------------------------------------------------------------ campaigns
 
@@ -296,7 +293,7 @@ export function kelVas(
   seed: number,
   n: number,
   offset = 0,
-  play: Play = byHand,
+  play: Play = byFairPlayer,
   gear?: (spec: BattleSpec) => BattleSpec,
 ): Rate {
   const { spec, auto } = kelVasSpec(seed);
@@ -367,7 +364,7 @@ export function convoy(seed: number, n: number, offset = 0): Rate {
     }
   }
   const spec = specFor(s, attack()!.id);
-  for (let i = 0; i < n; i++) add(r, hand(spec, seed * 1000 + offset + i).outcome === 'victory');
+  for (let i = 0; i < n; i++) add(r, byFairPlayer(spec, seed * 1000 + offset + i));
   return r;
 }
 
@@ -393,7 +390,7 @@ export function plain(
   kind: PlainKind,
   n: number,
   offset = 0,
-  play: Play = byHand,
+  play: Play = byFairPlayer,
   intel: 0 | 1 | 2 = 0,
 ): Rate {
   const base = colony(stage);
@@ -447,6 +444,31 @@ export function plain(
   return r;
 }
 
+// ------------------------------------------------------------------------------------------------ for comparison
+
+/** The same job under the rules before a squad under command met only part of a garrison (and Kel-Vas by hand). */
+export function asBefore<T>(run: () => T): T {
+  const shares = HAND_FIELD as Record<string, number>;
+  const kept = { ...shares };
+  const boss = { ...KEL_VAS_HAND };
+  for (const k of Object.keys(shares)) shares[k] = 1;
+  Object.assign(KEL_VAS_HAND, { damage: [4, 6], motes: 6 });
+  kelSpecs.clear();
+  try {
+    return run();
+  } finally {
+    Object.assign(shares, kept);
+    Object.assign(KEL_VAS_HAND, boss);
+    kelSpecs.clear();
+  }
+}
+
+/** Kel-Vas's squad well prepared: the same five, every one a Sergeant in Mk II gear. */
+export const prepared = (spec: BattleSpec): BattleSpec => ({
+  ...spec,
+  squad: spec.squad.map((m) => ({ ...m, rank: 'sergeant', weaponMark: 2, armorMark: 2 })),
+});
+
 // ------------------------------------------------------------------------------------------------ the runner's door
 
 /** One job by name, as `scripts/balance-act2.mjs` asks for it: `kind:arg:arg`, its trials `n`, its seeds moved by `offset`. */
@@ -457,6 +479,14 @@ export function job(id: string, n: number, offset: number): unknown {
   if (kind === 'callauto') return callAuto();
   if (kind === 'plough') return plough(a!, n, offset);
   if (kind === 'kelvas') return kelVas(Number(a), n, offset);
+  if (kind === 'kelvasold') return kelVas(Number(a), n, offset, byHand);
+  if (kind === 'kelvasfull') return asBefore(() => kelVas(Number(a), n, offset));
+  if (kind === 'kelvasprep') return kelVas(Number(a), n, offset, byFairPlayer, prepared);
+  if (kind === 'plainold') return plain(a as Stage, b as PlainKind, n, offset, byHand);
+  if (kind === 'plainfull') return asBefore(() => plain(a as Stage, b as PlainKind, n, offset));
+  if (kind === 'plainscout') return plain(a as Stage, b as PlainKind, n, offset, byFairPlayer, 2);
+  if (kind === 'callfair')
+    return callPairing(a as ArchetypeId, b as TwistId, n, offset, byFairPlayer);
   if (kind === 'convoy') return convoy(Number(a), n, offset);
   if (kind === 'plain') return plain(a as Stage, b as PlainKind, n, offset);
   throw new Error(`no such job: ${id}`);
