@@ -420,7 +420,7 @@ _The clock starts here. The ship climbs, listing. Eden fills the lower half of t
 
 **PAGES. First orbit.** _Kicker: High orbit over Eden. Eyes: Moreau. Before chapter one's card; skippable._
 
-> They climbed until the Vigil was too far below to reach them, and its ring went dim. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
+> They climbed until the Vigil had dropped behind the curve of the planet and its light was gone. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
 >
 > \---
 >
