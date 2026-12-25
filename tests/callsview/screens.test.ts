@@ -13,7 +13,7 @@ import {
 import { CALL_ASIDE, callMarkers } from '../../src/game/calls/markers';
 import { callCardModel, callChipModel, callListModel, callNews } from '../../src/game/calls/model';
 import { parsePairings, withCalls } from '../../src/game/colony/devCalls';
-import { TIPS } from '../../src/game/colony/tips';
+import { TipEngine, TIPS } from '../../src/game/colony/tips';
 import { walkHomeMinutes } from '../../src/shared/calls/mission';
 import { ARCHETYPES, getArchetype } from '../../src/data/calls';
 import { buildMissionBattle } from '../../src/game/battle/missionBattle';
@@ -312,11 +312,39 @@ describe('the battle of a call', () => {
 });
 
 describe("Wren's tip", () => {
-  it('comes with the first call, not before it', () => {
+  const ctx = { busy: false, elapsedMs: 0, hasSelected: false, builtSomething: false };
+  const memory = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  };
+  /** Every tip the engine shows over half an hour, each closed with "Got it" at once. */
+  const shown = (engine: TipEngine, state: ColonyState, from = 0): string[] => {
+    const ids: string[] = [];
+    for (let at = from; at < from + 30 * 60_000; at += 1000) {
+      const def = engine.update(state, ctx, at);
+      if (def) ids.push(def.id);
+      engine.dismiss(at);
+    }
+    return ids;
+  };
+
+  it('comes with a call, not before it, once on the device', () => {
     const tip = TIPS.find((x) => x.id === 'calls')!;
-    const ctx = { busy: false, elapsedMs: 0, hasSelected: false, builtSomething: false };
     expect(tip.when(colony('act2'), ctx)).toBe(false);
-    expect(tip.when(board('pod_beacon:guest'), ctx)).toBe(true);
+    const open = board('pod_beacon:guest');
+    const storage = memory();
+    expect(shown(new TipEngine(storage), open).filter((id) => id === 'calls')).toEqual(['calls']);
+    expect(shown(new TipEngine(storage), open)).not.toContain('calls');
+  });
+
+  it('is silenced by "Skip tips"', () => {
+    const engine = new TipEngine(memory());
+    engine.skipAll();
+    expect(shown(engine, board('pod_beacon:guest'))).not.toContain('calls');
   });
 });
 

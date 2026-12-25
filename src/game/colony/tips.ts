@@ -119,8 +119,8 @@ export const TIPS: readonly TipDef[] = [
     WELCOME_DELAY_MS,
     true,
   ),
-  // Wren's word on the first call from Eden (M4k).
-  tip('calls', (s) => (s.calls?.open.length ?? 0) > 0, undefined, true),
+  // Wren's word on calls from Eden (M4k): an ordinary tip, once on the device, at the first open call.
+  tip('calls', (s) => (s.calls?.open.length ?? 0) > 0),
   // a wrecked Reactor is repaired, not built again
   tip('power_wrecked', (s) => {
     const p = powerStatus(s);
