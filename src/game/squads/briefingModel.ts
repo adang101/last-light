@@ -56,7 +56,7 @@ import { getArchetype } from '../../data/calls';
 import { callBriefing, callById, callCard } from '../../shared/calls';
 import type { CallCard } from '../../shared/calls';
 import { callLoot, walkHomeMinutes } from '../../shared/calls/mission';
-import { garrisonLine, payLine, twistLine } from '../calls/model';
+import { garrisonLine, payLine, soldiersOutRows, twistLine } from '../calls/model';
 import { resourceName } from '../colony/colonyText';
 import { factorsOf } from '../../shared/ground/effects';
 import { dropReturnAt } from '../../shared/missions/travel';
@@ -542,6 +542,8 @@ export function storyBriefRows(state: ColonyState, hex: string): Row[] {
   const top = site.boss ? { top: true } : {};
   return [
     { kind: 'head', text: t(site.nameKey), ...top },
+    // M4k: before the Plough, who is still out on a call.
+    ...(site.id === 'plough' ? soldiersOutRows(state) : []),
     { kind: 'text', text: t(site.briefKey), ...top },
     ...(site.boss
       ? [

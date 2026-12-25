@@ -4,6 +4,7 @@
  * Hold the Landfall's night and its sacrifice chooser, and the Act I ending. Every number and flag is read from the
  * state through the campaign selectors; nothing here changes it. An existing colony (sandbox) has no story screens.
  */
+import { soldiersOutRows } from '../calls/model';
 import { HOLD_SACRIFICE_FROM_WAVE, REARGUARD_MINUTES } from '../../data/campaign/balance';
 import { REBUILD_ALLOYS, REBUILD_MINUTES } from '../../data/eden/shuttle';
 import { ACT_TWO_EVENTS } from '../../data/campaign/actTwo';
@@ -623,6 +624,7 @@ export function holdSheet(state: ColonyState, minute: number, step: HoldStep): S
           })
         : t('ui.story.hold.no_base'),
     });
+    rows.push(...soldiersOutRows(state));
     actions.push({
       id: 'start_hold',
       labelKey: 'campaign.hold.call',

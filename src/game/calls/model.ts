@@ -95,6 +95,14 @@ export function shortTwist(state: ColonyState, c: CallCard): string {
   return c.twist.id === 'guest' ? t('ui.calls.guest_gone') : t(c.twist.nameKey);
 }
 
+/** One line for the buttons that start a chapter's finale, while soldiers are out answering a call. */
+export function soldiersOutRows(state: Pick<ColonyState, 'missions'>): Row[] {
+  const n = state.missions
+    .filter((m) => m.callId !== undefined)
+    .reduce((sum, m) => sum + m.soldierIds.length, 0);
+  return n > 0 ? [{ kind: 'warn', text: t('ui.calls.soldiers_out', { n }), top: true }] : [];
+}
+
 /** The garrison as intel allows. */
 export function garrisonLine(c: CallCard): string {
   const g = c.garrison;

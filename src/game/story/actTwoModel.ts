@@ -3,6 +3,7 @@
  * and why something is waiting), the probe wreck's choice and the Long Convoy's sheet and strip. Everything is read
  * from the state; nothing here changes it.
  */
+import { soldiersOutRows } from '../calls/model';
 import { ENDING_ACT_TWO_ID } from './storyMemory';
 import { getSite } from '../../data/campaign/chapters';
 import { isSuccess } from '../../shared/missions/autoresolve';
@@ -628,6 +629,7 @@ export function convoySheet(
       top: true,
     });
     rows.push({ kind: 'kv', text: t('ui.act2.convoy.length'), value: spanText(route.minutes) });
+    rows.push(...soldiersOutRows(state));
     const refusal = canPerform(
       state,
       { type: 'startConvoy', route: step.route, soldierIds: step.ids },

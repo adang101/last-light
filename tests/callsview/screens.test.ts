@@ -29,6 +29,12 @@ import { rowText } from '../../src/game/squads/rosterText';
 import { eventText } from '../../src/game/colony/colonyText';
 import { lookupFrom, reportModel } from '../../src/game/colony/reportText';
 import { buildColonyReport } from '../../src/shared/colony/report';
+import { stageBossBattle } from '../../src/game/colony/devStory';
+import { holdSheet } from '../../src/game/story/storyModel';
+import { convoySheet } from '../../src/game/story/actTwoModel';
+import { soldiersOutRows } from '../../src/game/calls/model';
+import { storyBriefRows } from '../../src/game/squads/briefingModel';
+import { at } from '../campaign/actTwoStates';
 import type { Call, ColonyState } from '../../src/shared/colony/types';
 import { colony, squad, STAGE_GEAR } from '../calls/helpers';
 
@@ -432,4 +438,41 @@ describe('Back in a briefing', () => {
     expect(ids.indexOf('back')).toBeGreaterThanOrEqual(0);
     expect(ids.indexOf('back')).toBeLessThan(6);
   });
+});
+
+describe('a finale’s start button', () => {
+  it('says how many soldiers are out answering a call, and the card says nothing of it', () => {
+    const s = board('pod_beacon');
+    expect(soldiersOutRows(s)).toEqual([]);
+    const call = first(s);
+    const d = openingCallDraft(s, call.id, s.minute)!;
+    const sent = applyAction(s, launchAction('recovery', call.hex, d), s.minute).state;
+    const n = sent.missions[0]!.soldierIds.length;
+    expect(soldiersOutRows(sent).map((r) => r.text)).toEqual([t('ui.calls.soldiers_out', { n })]);
+
+    const plough = stageBossBattle(sent, 'plough');
+    const hex = plough.campaign.sites!.plough!;
+    const line = t('ui.calls.soldiers_out', { n });
+    expect(text({ rows: storyBriefRows(plough, hex) })).toContain(line);
+
+    const night = structuredClone(sent);
+    night.campaign.phase = 'hold';
+    night.campaign.hold = {
+      status: 'ready',
+      hex: night.eden.landing,
+      elapsed: 0,
+      waves: 0,
+      sacrifice: null,
+      bonus: 0,
+      attempts: 0,
+    };
+    expect(text(holdSheet(night, night.minute, { kind: 'menu' }))).toContain(line);
+
+    const road = structuredClone(at('convoy'));
+    road.missions = sent.missions;
+    const escort = { kind: 'escort' as const, route: 'river' as const, ids: [] };
+    expect(text(convoySheet(road, road.minute, escort)!)).toContain(line);
+    road.missions = [];
+    expect(text(convoySheet(road, road.minute, escort)!)).not.toContain(line);
+  }, 60_000);
 });
