@@ -25,7 +25,7 @@ import type {
   SyncResponse,
 } from '../shared/colony';
 import { FunctionCallError } from './backend';
-import { type ColonySync, NewerGameError } from './colonySync';
+import { type ColonyAnswer, type ColonySync, NewerGameError } from './colonySync';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -86,6 +86,8 @@ export class ColonySession {
   clock!: ServerClock;
   offline = false;
   private newer = false;
+  /** The local backend could not read the save, set it aside and started a new colony. The player is told. */
+  setAside = false;
   /**
    * The colony as the player last saw it before this session (the previous session's cached server state
    * with its unacknowledged actions on top), or null on a first launch. The colony report (M2e) is
@@ -152,6 +154,7 @@ export class ColonySession {
       const res = await this.o.sync.request({ slot: this.o.slot, op: 'load' });
       // before anything is taken from the answer: the outbox and the cache stay as they are
       if (res.state.version > COLONY_VERSION) throw new NewerGameError(res.state.version);
+      if (res.setAside) this.setAside = true;
       this.clock = new ServerClock(res.serverMs, this.mono);
       this.adoptAck(res);
       this.writeCache(res);
@@ -231,7 +234,7 @@ export class ColonySession {
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
         const batch = this.outbox.slice(0, MAX_BATCH);
-        let res: SyncResponse;
+        let res: ColonyAnswer;
         try {
           res = await this.o.sync.request({
             slot: this.o.slot,
@@ -260,6 +263,7 @@ export class ColonySession {
           this.adoptAck(res);
           break;
         }
+        if (res.setAside) this.setAside = true;
         const byseq = new Map(batch.map((a) => [a.seq, a.action]));
         for (const r of res.rejected) rejected.push({ ...r, action: byseq.get(r.seq) ?? null });
         this.clock.resync(res.serverMs);

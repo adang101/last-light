@@ -34,7 +34,7 @@ import { isWrecked } from '../../shared/vault/rooms';
 import { type Backend, createBackend } from '../../services/backend';
 import { ColonySession, FLUSH_MS } from '../../services/colonySession';
 import { createColonySync, NewerGameError } from '../../services/colonySync';
-import { showUpdateNotice } from '../ui/updateNotice';
+import { showSetAsideNotice, showUpdateNotice } from '../ui/pageNotice';
 import { SupabaseBackend } from '../../services/backend';
 import type { StoreServer } from '../../services/colonySync';
 import { applyAction, markSeen, simulate } from '../../shared/colony';
@@ -661,6 +661,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (;;) {
       try {
         this.state = await this.session.open();
+        if (this.session.setAside) showSetAsideNotice();
         setLastSlot(this.slot);
         break;
       } catch (err) {

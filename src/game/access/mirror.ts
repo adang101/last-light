@@ -197,7 +197,7 @@ export class Mirror {
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // a page dialog over the game (ui/updateNotice.ts) has its own keys
+    // a page dialog over the game (ui/pageNotice.ts) has its own keys
     if ((e.target as Element | null)?.closest?.('[role="alertdialog"]')) return;
     const button = this.focused();
     const arrow = ARROWS[e.key];

@@ -480,3 +480,33 @@ describe('an answer from a newer game', () => {
     expect(storage.getItem('lastlight.save.0')).toBe(before);
   });
 });
+
+describe('a save the local backend cannot read', () => {
+  it('is kept under its own key before a new colony starts, and the session says so', async () => {
+    const storage = memoryStorage();
+    const backend = new LocalBackend(storage);
+    const colony = '{"version":6,"rooms":"broken"';
+    await backend.writeSave(0, { colony, other: 1 });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const open = async () => {
+      const session = new ColonySession({
+        sync: new LocalColonySync(backend),
+        slot: 0,
+        storage,
+        mono: () => 0,
+      });
+      await session.open();
+      return session;
+    };
+    const kept = async () => (await backend.loadSave(0))!.data as Record<string, unknown>;
+    expect((await open()).setAside).toBe(true);
+    expect(await kept()).toMatchObject({ colonyUnreadable: [colony], other: 1 });
+    // the new colony reads; a second bad save does not push the first one out, nor does emptying the slot
+    expect((await open()).setAside).toBe(false);
+    await backend.writeSave(0, { ...(await kept()), colony: 'junk' });
+    await open();
+    await new LocalColonySync(backend).remove(0);
+    expect((await kept()).colonyUnreadable).toEqual([colony, 'junk']);
+    warn.mockRestore();
+  });
+});
