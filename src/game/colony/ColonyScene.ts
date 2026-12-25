@@ -34,6 +34,8 @@ import { isWrecked } from '../../shared/vault/rooms';
 import { type Backend, createBackend } from '../../services/backend';
 import { ColonySession, FLUSH_MS } from '../../services/colonySession';
 import { createColonySync } from '../../services/colonySync';
+import { SupabaseBackend } from '../../services/backend';
+import type { StoreServer } from '../../services/colonySync';
 import { applyAction, markSeen, simulate } from '../../shared/colony';
 import { campaignView } from '../../shared/colony';
 import type { Tier } from '../../shared/colony';
@@ -189,6 +191,9 @@ import { roomPanelActions } from './roomActions';
 import { PeopleUi } from './PeopleUi';
 import { ShipUi } from './ShipUi';
 import { CodexFlow, type FlowHost } from '../codex/flow';
+import { setStoreClient } from '../store/client';
+import { devStoreMode } from '../store/devStore';
+import { StoreUi, type StoreHost } from '../store/StoreUi';
 import { goTo, type Places } from '../notices/go';
 import { wallHit } from './shipModel';
 import { armedIds, hasChapel } from '../../shared/vault';
@@ -422,6 +427,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private shipUi!: ShipUi;
   /** The bell and the Codex (M4h). */
   private codex!: CodexFlow;
+  private storeUi!: StoreUi;
   private colonistMore!: ColonistMore;
   /** M2e: the "While you were away" sheet. */
   private report!: ReportPanel;
@@ -627,8 +633,25 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.backend = (this.registry.get(BACKEND_KEY) as Backend | undefined) ?? createBackend();
     const setup = createColonyClock(location.search, import.meta.env.DEV);
     this.speed = setup.speed;
+    // The dev switch for the store's screens (local backend only). The test keeps the fake provider out of builds.
+    let server: StoreServer | undefined;
+    setStoreClient(null);
+    if (import.meta.env.DEV) {
+      const mode = devStoreMode(location.search, true, !(this.backend instanceof SupabaseBackend));
+      if (mode) {
+        const { fakeStore } = await import('../store/fakeStore');
+        const fake = fakeStore(mode);
+        setStoreClient(fake.client);
+        server = fake;
+      }
+    }
+    if (!this.alive || run !== this.run) return;
     this.session = new ColonySession({
-      sync: createColonySync(this.backend, devColonyStart(location.search, import.meta.env.DEV)),
+      sync: createColonySync(
+        this.backend,
+        devColonyStart(location.search, import.meta.env.DEV),
+        server,
+      ),
       slot: this.slot,
       storage: localStorage,
       signIn: () => this.backend.signInGuest(),
@@ -1957,10 +1980,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
    * (with anything still unacknowledged re-applied on top); refused actions show their error; a failed
    * call keeps the outbox and shows Offline.
    */
-  private async flush(force = false): Promise<void> {
-    if (this.speed > 1 || !this.session) return;
+  private async flush(force = false): Promise<boolean> {
+    if (this.speed > 1 || !this.session) return true;
     const result = await this.session.flush(() => this.state, force);
-    if (!this.alive || !this.ready || !result.attempted) return;
+    if (!this.alive || !this.ready) return true;
+    if (!result.attempted) return false; // one is already on its way
     if (result.adopted) {
       this.state = result.adopted;
       this.sync(false);
@@ -1974,6 +1998,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     if (this.topBar.setOffline(result.offline)) this.layout();
     this.fileReport(); // an acknowledged battle report leaves the queue; one the server did not take is sent again
+    return true;
+  }
+
+  /** A sync of its own: after the one on its way, if there is one (a store grant arrives with it). */
+  private async syncNow(): Promise<void> {
+    for (let i = 0; i < 50 && !(await this.flush(true)); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
 
   /** Bring every drawn thing up to date with the colony state. */
@@ -2012,6 +2044,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => this.layout(),
       () => this.codex.openNotices(),
     );
+    this.storeUi = new StoreUi(this.storeHost());
     this.colonistMore = new ColonistMore(this, () => this.moveSelectedColonist());
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
     this.panel = new DetailPanel(this, () => this.select(null));
@@ -2020,7 +2053,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.cluster = new ActionCluster(this, {
       onBuild: () => this.toggleBuildMenu(),
       onCollectAll: () => void this.dispatch({ type: 'collectAll' }),
-      onDig: () => void this.dispatch({ type: 'dig' }),
+      // while a deck is being dug the button is the dig's own: it opens its speed-up (with a store to show)
+      onDig: () =>
+        this.state.dig ? this.storeUi.openSpeed('dig') : void this.dispatch({ type: 'dig' }),
     });
     this.banner = new ModeBanner(this, () => this.cancelMode());
     this.buildMenu = new BuildMenu(
@@ -2157,6 +2192,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!this.topBar) return;
     this.noteLinks();
     this.topBar.update(topBarModel(this.state));
+    this.topBar.setStore(this.storeUi.shown(), () => this.storeUi.openStore());
     this.topBar.bell.setCount(this.codex.count());
     const stripChanged = this.refreshMissionStrip();
     this.callsUi?.refresh();
@@ -2174,7 +2210,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (sig !== this.mapSig || stripChanged) this.layoutBars();
       return;
     }
-    this.cluster.update(this.state); // M2d build half
+    this.cluster.update(this.state, this.storeUi.shown()); // M2d build half
     this.buildMenu.update(this.state); // M2d build half
     this.updatePanelRows();
     this.layoutBars();
@@ -2912,6 +2948,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
     const scene = this;
     return {
+      storeButtons: (subject) => scene.storeUi.buttons(subject),
       get state() {
         return scene.state;
       },
@@ -2932,6 +2969,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
     const scene = this;
     return {
+      storeButtons: (subject) => scene.storeUi.buttons(subject),
       get state() {
         return scene.state;
       },
@@ -2952,6 +2990,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
     const scene = this;
     return {
+      storeButtons: (subject) => scene.storeUi.buttons(subject),
       clearTop: () => scene.clearTop(),
       get state() {
         return scene.state;
@@ -3054,6 +3093,26 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       .then(() => {
         if (this.alive) this.scene.start('Colony', { slot: this.slot, settings });
       });
+  }
+
+  /** What the store's screens need from this scene (M4i). */
+  private storeHost(): StoreHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
+    const scene = this;
+    return {
+      scene,
+      slot: scene.slot,
+      state: () => scene.state,
+      nowMinute: () => Math.max(scene.state.minute, scene.clock.nowMinute()),
+      openInfo: (after) => {
+        scene.missionUi.openInfo(after);
+        scene.layoutBars();
+      },
+      refreshSheet: () => scene.missionUi.refreshLive(),
+      dispatch: (action) => scene.dispatch(action),
+      sync: () => scene.syncNow(),
+      say: (line) => scene.eventLine.show(line, scene.time.now),
+    };
   }
 
   /** What the bell and the Codex need from this scene (M4h). */
@@ -3905,10 +3964,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   panelActions(): PanelAction[] {
     const sel = this.selection;
     if (!sel) return [];
-    if (sel.kind === 'bay') return this.bayActions(sel.id);
+    if (sel.kind === 'bay') {
+      const bay = sel.id === 'cryo' ? 'cryo_bay' : 'shuttle_bay';
+      return [...this.bayActions(sel.id), ...this.storeUi.buttons({ kind: 'hullBay', bay })];
+    }
     return sel.kind === 'room'
-      ? roomPanelActions(this, sel.id)
-      : colonistPanelActions(this, sel.id);
+      ? [
+          ...roomPanelActions(this, sel.id),
+          ...this.storeUi.buttons({ kind: 'room', roomId: sel.id }),
+        ]
+      : [
+          ...colonistPanelActions(this, sel.id),
+          ...this.storeUi.buttons({ kind: 'colonist', colonistId: sel.id }),
+        ];
   }
 
   private menuPlace() {

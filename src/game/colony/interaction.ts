@@ -33,6 +33,8 @@ export interface PanelAction {
   danger?: boolean;
   /** A second choice: a narrower button. */
   small?: boolean;
+  /** A 16 px picture at the button's left (a texture already made). */
+  icon?: string;
   onClick: () => void;
 }
 

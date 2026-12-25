@@ -318,7 +318,9 @@ export class MissionUi {
   /** Open a sheet that is not a mission result (the Alert sheet): the same panel, no toast. */
   openInfo(after: AfterAction): void {
     const next = after;
+    const before = this.after;
     this.after = after;
+    if (before && before !== next) before.onClose?.();
     this.host.closeOthers();
     this.setToast(false);
     this.panel.setActions(next.actions?.() ?? [], false);
@@ -332,8 +334,9 @@ export class MissionUi {
     const a = this.after;
     if (!a?.live || !this.panel.visible) return;
     const rows = a.live();
-    // a mid-mission card whose decision was settled (answered, or taken by the leader) closes itself
-    if (a.opens === 'event' && rows.length === 0) {
+    // a mid-mission card whose decision was settled (answered, or taken by the leader) closes itself, and a store
+    // sheet closes once there is no store to show
+    if ((a.opens === 'event' || a.opens === 'store') && rows.length === 0) {
       this.closeAfter();
       return;
     }
@@ -342,7 +345,10 @@ export class MissionUi {
       rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n') +
       '\n#\n' +
       actions
-        .map((x) => `${x.id}|${x.labelKey}|${JSON.stringify(x.vars ?? {})}|${x.enabled}`)
+        .map(
+          (x) =>
+            `${x.id}|${x.labelKey}|${JSON.stringify(x.vars ?? {})}|${x.enabled}|${x.reasonKey ?? ''}`,
+        )
         .join('\n');
     if (sig === this.liveSig) return;
     this.liveSig = sig;
@@ -393,7 +399,9 @@ export class MissionUi {
 
   closeAfter(): void {
     this.panel.hide();
+    const gone = this.after;
     this.after = null;
+    gone?.onClose?.();
   }
 
   /** Lay the open sheet out again for a new screen size. */
