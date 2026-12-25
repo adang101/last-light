@@ -10,7 +10,7 @@ import { IMPROVEMENT_IDS } from '../../data/eden/improvements';
 import { DOCTRINES, MAX_SQUAD, SUPPORT_STRENGTH } from '../../data/missions/balance';
 import { HULL_ROOMS, PRESET_SLOTS } from '../../data/soldiers/balance';
 import { RUN_ORDERS, SHUTTLE_UPGRADE_IDS } from '../../data/eden/shuttle';
-import { SPEED_MAX_CRYO } from '../../data/store';
+import { SPEED_MAX_AGE_MINUTES, SPEED_MAX_CRYO } from '../../data/store';
 import { applyGrants } from '../store/grants';
 import { setStore } from '../store/server';
 import type { ServerStore } from '../store/server';
@@ -470,6 +470,11 @@ export function processSync(
         rejected.push({ seq: a.seq, error: 'colony.error.unknown_action' });
         continue;
       }
+      // Bought time is never backdated. Free actions keep their own minute, so offline play is not lost.
+      if (a.action.type === 'speedUp' && !(a.minute >= serverMinute - SPEED_MAX_AGE_MINUTES)) {
+        rejected.push({ seq: a.seq, error: 'colony.error.speed_stale' });
+        continue;
+      }
       const lo = state.minute;
       const hi = Math.max(serverMinute, lo);
       const wanted = Number.isFinite(a.minute) ? Math.floor(a.minute) : hi;
@@ -484,7 +489,7 @@ export function processSync(
     }
   }
   state = markSeen(simulate(state, serverMinute).state, serverMinute); // a sync is the player being here
-  if (store?.grants) applyGrants(state, store.grants); // paid and watched rewards, once each
+  if (store?.grants) applyGrants(state, store.grants, store.marked); // paid and watched rewards, once each
   const out: ColonyRow = {
     state: serializeColony(state),
     minute: state.minute,

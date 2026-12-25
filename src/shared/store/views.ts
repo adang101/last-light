@@ -104,7 +104,7 @@ export function storeView(s: ColonyState, minute: number = s.minute): StoreView 
     open,
     cryo: Math.floor(s.resources.cryo),
     freePerDay: CRYO_PER_DAY,
-    packs: open && s.store?.buy ? CRYO_PACKS : [],
+    packs: open && s.store?.buy ? CRYO_PACKS.filter((p) => !p.retired) : [],
     ads: adOffer(s, undefined, minute),
   };
   if (!open) out.refusal = 'colony.error.store_off';

@@ -17,10 +17,10 @@ import {
 } from '../../data/colony/balance';
 import { IMPROVE_FAST_SKILL, IMPROVE_FAST_SPEED } from '../../data/eden/balance';
 import { THAW_MINUTES } from '../../data/eden/cryo';
-import { getImprovementDef } from '../../data/eden/improvements';
 import { REBUILD_MINUTES, REPAIR_MINUTES } from '../../data/eden/shuttle';
 import { SUPPORT_REPAIR_MINUTES } from '../../data/ground/balance';
 import { SPEED_FLOOR_DIVISOR } from '../../data/store';
+import { interceptionOdds } from '../eden/shuttle';
 import { getRoomDef } from '../../data/colony/rooms';
 import type { ColonyState, Room } from '../colony/types';
 import { fixedUpgrade } from '../soldiers/actions';
@@ -107,8 +107,9 @@ function deadline(
   return {
     key,
     kind,
-    left,
-    removable: allowance(length, removed, left),
+    // A Medbay leaves fractions of a minute: what is shown and what is removed stay whole.
+    left: Math.ceil(left),
+    removable: Math.floor(allowance(length, removed, left)),
     remove: (minutes) =>
       write(until - minutes, { full: length, removed: removed + minutes, until: until - minutes }),
   };
@@ -171,7 +172,8 @@ export function speedTimers(s: ColonyState): TimerHandle[] {
         `eden:${st.id}`,
         'eden_build',
         job.remaining,
-        getImprovementDef(job.improvement).minutes,
+        // Without it (a job older than the store), what is known of the job: never more than its true length.
+        job.total ?? job.remaining + (job.sped ?? 0),
         job.sped ?? 0,
         fast ? IMPROVE_FAST_SPEED : 1,
         (work, sped) => {
@@ -306,6 +308,11 @@ export function speedTimers(s: ColonyState): TimerHandle[] {
           hull.repairSped,
           (to, ledger) => {
             hull.rollAt ??= flyAt;
+            if (!hull.rollThreat) {
+              const which = i === 0 ? 1 : 2;
+              const { base, vigil, dark } = interceptionOdds(s, now, false, 'standard', which).parts;
+              hull.rollThreat = { base, vigil, dark };
+            }
             hull.flyAt = to;
             hull.repairSped = ledger;
           },
@@ -318,38 +325,45 @@ export function speedTimers(s: ColonyState): TimerHandle[] {
     const returnAt = m.returnAt;
     if (m.status !== 'returning' || returnAt === null || returnAt <= now) continue;
     const left = returnAt - now;
-    const full = Math.max(m.homeMinutes ?? m.travelBack, left);
+    // A Cinder drop walks home, so without its recorded length nothing longer than what is left is known.
+    const full = Math.max(m.homeMinutes ?? (m.drop ? left : m.travelBack), left);
     out.push(
       countdown(`squad:${m.id}`, 'squad_home', left, full, m.homeSped ?? 0, 1, (work, sped) => {
         m.returnAt = now + work;
         m.homeSped = sped;
+        if (m.drop) m.homeMinutes ??= full;
       }),
     );
   }
 
-  // Cinders walking home after dropping to a defense: one timer for the team that shares a shuttle.
+  // Cinders walking home after dropping to a defense: one timer for those due back together, who share a shuttle.
+  // Each keeps their own ledger and the strictest one decides, so teams sped onto the same minute reset no floor.
   const teams = new Set<number>();
   for (const c of s.colonists) {
     const homeAt = c.soldier?.homeAt;
     if (homeAt === undefined || homeAt <= now || teams.has(homeAt)) continue;
     teams.add(homeAt);
-    out.push(
-      deadline(
-        `drop:${c.id}`,
-        'squad_home',
-        now,
-        homeAt,
-        null,
-        c.soldier!.dropSped,
-        (to, ledger) => {
-          for (const x of s.colonists) {
-            if (x.soldier?.homeAt !== homeAt) continue;
-            x.soldier.homeAt = to;
-            x.soldier.dropSped = ledger;
-          }
-        },
-      ),
-    );
+    const members = s.colonists
+      .filter((x) => x.soldier?.homeAt === homeAt)
+      .map((x) =>
+        deadline(
+          `drop:${c.id}`,
+          'squad_home',
+          now,
+          homeAt,
+          null,
+          x.soldier!.dropSped,
+          (to, ledger) => {
+            x.soldier!.homeAt = to;
+            x.soldier!.dropSped = ledger;
+          },
+        ),
+      );
+    out.push({
+      ...members[0]!,
+      removable: Math.min(...members.map((m) => m.removable)),
+      remove: (minutes) => members.forEach((m) => m.remove(minutes)),
+    });
   }
   return out;
 }

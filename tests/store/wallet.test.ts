@@ -12,6 +12,10 @@ import type { SyncAction, SyncRequest } from '../../src/shared/colony/sync';
 import type { ColonyAction, ColonyState } from '../../src/shared/colony/types';
 import { speedTimers } from '../../src/shared/store/timers';
 import { speedUpViews, storeView } from '../../src/shared/store/views';
+import { SPEED_MAX_AGE_MINUTES } from '../../src/data/store';
+import { interceptionOdds } from '../../src/shared/eden/shuttle';
+import { hexKey, neighbours } from '../../src/shared/eden/hex';
+import { setStore } from '../../src/shared/store/server';
 import { everyTimer, START, storeColony } from './helpers';
 
 const MS = 60_000;
@@ -22,6 +26,14 @@ const ok = (s: ColonyState, a: ColonyAction): ColonyState => {
   expect(r.error).toBeUndefined();
   return r.state;
 };
+/** Try an improvement; when it starts, check the job carries its length exactly if the store is open. */
+function ok_(s: ColonyState, a: ColonyAction): boolean {
+  const r = applyAction(s, a, s.minute);
+  if (!r.ok) return false;
+  const job = r.state.eden.settlements[0]!.job!;
+  expect(job.total).toBe(r.state.store?.on ? job.remaining : undefined);
+  return true;
+}
 const left = (s: ColonyState, key: string) => speedTimers(s).find((t) => t.key === key)?.left;
 
 /** The kind and full length of each fresh timer `everyTimer` starts, keys that carry a colonist left out. */
@@ -360,13 +372,24 @@ describe('speed-ups', () => {
     for (let m = s.minute + 1; m <= START + 500; m++) steps = simulate(steps, m).state;
     expect(steps).toEqual(jump);
 
-    const server = processSync(
-      row,
-      { slot: 0, op: 'actions', baseSeq: 0, actions },
-      (START + 500) * MS,
-      5,
-      { on: true },
-    ).response;
+    // the player is here for each: a sync a minute after it, and one at the end
+    let stored = row;
+    let seq = 0;
+    for (const a of actions) {
+      const sent = processSync(
+        stored,
+        { slot: 0, op: 'actions', baseSeq: seq, actions: [a] },
+        (a.minute + 1) * MS,
+        5,
+        { on: true },
+      );
+      expect(sent.response.rejected).toEqual([]);
+      stored = sent.row;
+      seq = sent.response.seq;
+    }
+    const server = processSync(stored, { slot: 0, op: 'load' }, (START + 500) * MS, 5, {
+      on: true,
+    }).response;
     expect(server.rejected).toEqual([]);
     const client = reconcile(migrateColony(row.state), actions, START + 500);
     expect(server.state.resources).toEqual(client.resources);
@@ -385,5 +408,126 @@ describe('speed-ups', () => {
       expect(state.store, f).toBeUndefined();
       expect(() => speedTimers(state)).not.toThrow();
     }
+  });
+});
+
+describe('the review findings', () => {
+  const load = (s: ColonyState): { state: string; minute: number; seq: number; version: number } => ({
+    state: serializeColony(s),
+    minute: s.minute,
+    seq: 0,
+    version: s.version,
+  });
+
+  it('refuses a backdated speed-up and applies the rest of the sync', () => {
+    const row = load(everyTimer());
+    const now = START + 100;
+    const send = (minute: number) =>
+      processSync(
+        row,
+        {
+          slot: 0,
+          op: 'actions',
+          baseSeq: 0,
+          actions: [
+            { seq: 1, minute, action: speed('dig', 1) },
+            { seq: 2, minute, action: { type: 'setRelaxedTimers', mode: 'off' } },
+          ],
+        },
+        now * MS,
+        5,
+        { on: true },
+      ).response;
+    const old = send(START);
+    expect(old.rejected).toEqual([{ seq: 1, error: 'colony.error.speed_stale' }]);
+    expect(old.seq).toBe(2);
+    expect(old.rejected.map((r) => r.seq)).not.toContain(2);
+    expect(send(now - SPEED_MAX_AGE_MINUTES - 1).rejected).toHaveLength(1);
+    expect(send(now - SPEED_MAX_AGE_MINUTES).rejected).toEqual([]);
+    expect(send(Number.NaN).rejected).toHaveLength(1);
+  });
+
+  it('holds the quarter floor on an improvement that Open Frontier halved', () => {
+    const s = everyTimer();
+    const job = s.eden.settlements[0]!.job!;
+    const full = getImprovementDef(job.improvement).minutes;
+    const half = Math.ceil(full / 2);
+    // as `improve` leaves it: a shortened job part done, longer than the floor of the unshortened one
+    job.remaining = half - 10;
+    job.total = half;
+    const cut = speedTimers(s).find((t) => t.key === 'eden:s1')!;
+    expect(job.remaining - cut.removable).toBe(half - 10 - Math.floor((half * 3) / 4));
+    // a job from before the store: only what is known of it
+    delete job.total;
+    const old = speedTimers(s).find((t) => t.key === 'eden:s1')!;
+    expect(old.removable).toBe(Math.floor(((half - 10) * 3) / 4));
+  });
+
+  it('starts every improvement with its own full length while the store is open', () => {
+    for (const on of [true, false]) {
+      const s = everyTimer();
+      if (!on) setStore(s, { on: false }, s.minute);
+      const st = s.eden.settlements[0]!;
+      delete st.job;
+      s.colonists[5]!.settlementId = st.id;
+      s.colonists[5]!.roomId = null;
+      const at = neighbours(st).find((n) =>
+        ok_(s, { type: 'improve', settlementId: st.id, hex: hexKey(n.q, n.r), improvement: 'road' }),
+      );
+      expect(at).toBeDefined();
+    }
+  });
+
+  it('keeps one dropped team under its own floor when another lands on the same minute', () => {
+    const s = everyTimer();
+    const [a, b] = s.colonists.filter((c) => c.soldier?.homeAt !== undefined);
+    // the team listed first has no ledger: the other one is sped onto its minute
+    a!.soldier!.homeAt = s.minute + 100;
+    b!.soldier!.homeAt = s.minute + 400;
+    const sped = ok(s, speed(`drop:${b!.id}`, 20)); // 300 minutes: to the quarter floor
+    const merged = speedTimers(sped).filter((t) => t.kind === 'squad_home' && t.key.startsWith('drop:'));
+    expect(merged).toHaveLength(1);
+    expect([merged[0]!.left, merged[0]!.removable]).toEqual([100, 0]);
+  });
+
+  it('shows and removes whole minutes of healing with a Medbay', () => {
+    const s = everyTimer();
+    const c = s.colonists[1]!;
+    c.injuredUntil = s.minute + 200.6;
+    const t = speedTimers(s).find((x) => x.key === `heal:${c.id}`)!;
+    expect([t.left, t.removable]).toEqual([201, 150]);
+    c.injuredUntil = s.minute + 1.5;
+    expect(speedTimers(s).find((x) => x.key === `heal:${c.id}`)!.removable).toBe(0);
+  });
+
+  it('records a Cinder walk only while the store is open', () => {
+    expect(readFileSync('src/shared/missions/resolve.ts', 'utf8')).toContain(
+      'if (m.drop === true && s.store?.on) m.homeMinutes',
+    );
+  });
+
+  it('keeps the odds of a paid repair as they stood, through the flight', () => {
+    const s = everyTimer();
+    const flyAt = s.eden.shuttle.second!.flyAt!;
+    const before = interceptionOdds(s, s.minute, false, 'standard', 2);
+    const sped = ok(s, speed('shuttle:2', 2));
+    const worse = structuredClone(sped);
+    worse.aegis.tier = 5;
+    worse.vault.vigils = [];
+    const after = interceptionOdds(worse, flyAt, false, 'standard', 2);
+    expect(after.parts.base).toBe(before.parts.base);
+    expect(after.parts.vigil).toBe(before.parts.vigil);
+    // the unsped hull has nothing frozen, and the figures are spent by the flight
+    expect(sped.eden.shuttle.rollThreat).toBeUndefined();
+    const flown = simulate(sped, flyAt + 1).state;
+    expect(flown.eden.shuttle.second!.rollThreat).toBeUndefined();
+    expect(flown.eden.shuttle.second!.rollAt).toBeUndefined();
+  });
+
+  it('shuts spending on a colony whose switch can no longer be heard', () => {
+    const s = everyTimer();
+    setStore(s, undefined, s.minute);
+    expect(speedUpViews(s)).toEqual([]);
+    expect(act(s, speed('dig')).error).toBe('colony.error.store_off');
   });
 });

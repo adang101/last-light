@@ -36,7 +36,7 @@ export function serveStore(
       if (body.length > MAX_BODY) return json({ error: 'too large' }, 413);
       // Only a verifier needs the session, so nothing is looked up without one.
       let userId: string | null = null;
-      if (verifier && storeEnabled()) {
+      if (verifier) {
         const caller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
           global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
           auth: { persistSession: false },

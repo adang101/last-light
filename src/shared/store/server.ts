@@ -20,8 +20,10 @@ export interface ServerStore {
   ads?: boolean;
   /** Verified ad views of this user on the server's day. */
   adsUsed?: number;
-  /** Every grant of this colony not yet marked applied. */
+  /** This colony's grants not yet marked applied, oldest first and at most a page of them. */
   grants?: readonly Grant[];
+  /** Grant ids the colony still holds whose mark the database has confirmed. */
+  marked?: readonly string[];
 }
 
 /** Write the server's switch into the colony (in place). Off leaves a colony that never had the store untouched. */
@@ -40,6 +42,8 @@ export function setStore(s: ColonyState, server: ServerStore | undefined, minute
     delete s.store.on;
     delete s.store.buy;
     delete s.store.adsOn;
+    delete s.store.ads;
+    if (Object.keys(s.store).length === 0) delete s.store;
   }
 }
 
@@ -98,7 +102,17 @@ export interface AdViewRow {
   cryo: number;
 }
 
+/** A verified receipt that cannot be turned into a grant: kept for someone to settle by hand. */
+export interface UnmatchedReceiptRow {
+  provider: string;
+  receiptId: string;
+  userId: string;
+  slot: number;
+  productId: string;
+}
+
 export interface StoreDb {
+  insertUnmatched(row: UnmatchedReceiptRow): Promise<'ok' | 'duplicate'>;
   /** `duplicate`: this provider and receipt id are already there (nothing written). */
   insertReceipt(row: ReceiptRow): Promise<'ok' | 'duplicate'>;
   /** `duplicate`: this view is already there; `slot_taken`: (user, day, n) is. Nothing written either way. */
@@ -114,7 +128,7 @@ export interface StoreHandlerEnv {
 
 export interface StoreReply {
   status: number;
-  body: { granted: boolean; duplicate?: true; error?: string };
+  body: { granted: boolean; duplicate?: true; held?: true; error?: string };
 }
 
 const refuse = (status: number, error: string): StoreReply => ({
@@ -129,20 +143,50 @@ const validId = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= 512;
 const validSlot = (v: unknown): boolean => v === 0 || v === 1 || v === 2;
 
+/**
+ * A provider's receipt. The switch does not reach it: it stops selling and spending, and money already paid is always
+ * recorded. A verifier that throws is a server error, so the provider sends it again. A verified receipt that names no
+ * pack, player or slot we know is kept for manual handling.
+ */
 export async function handleReceipt(
   env: StoreHandlerEnv,
   request: ProviderRequest,
 ): Promise<StoreReply> {
-  if (!env.enabled) return refuse(403, 'colony.error.store_off');
   if (!env.verifier) return refuse(503, 'colony.error.store_no_provider');
-  const v = await env.verifier.verifyReceipt(request).catch(() => null);
-  if (!v || !validId(v.receiptId) || !validId(v.userId) || !validSlot(v.slot)) {
-    return refuse(400, 'colony.error.store_unverified');
+  let v: VerifiedReceipt | null;
+  try {
+    v = await env.verifier.verifyReceipt(request);
+  } catch (err) {
+    console.error('receipt verifier failed', err);
+    return refuse(502, 'colony.error.store_unverified');
   }
-  const pack = (env.packs ?? CRYO_PACKS).find((p) => p.id === v.productId);
-  if (!pack) return refuse(400, 'colony.error.store_unknown_pack');
+  if (!v || !validId(v.receiptId)) return refuse(400, 'colony.error.store_unverified');
+  const provider = env.verifier.provider;
+  const known = validId(v.userId) && validSlot(v.slot);
+  const pack = known ? (env.packs ?? CRYO_PACKS).find((p) => p.id === v.productId) : undefined;
+  if (!pack) {
+    const result = await env.db.insertUnmatched({
+      provider,
+      receiptId: v.receiptId,
+      userId: String(v.userId ?? '').slice(0, 512),
+      slot: Number.isInteger(v.slot) ? v.slot : -1,
+      productId: String(v.productId ?? '').slice(0, 512),
+    });
+    console.error('receipt held for manual handling', provider, v.receiptId);
+    if (!known) return refuse(400, 'colony.error.store_unverified');
+    // Recorded, so the provider may stop sending it.
+    return {
+      status: 200,
+      body: {
+        granted: false,
+        held: true,
+        error: 'colony.error.store_unknown_pack',
+        ...(result === 'duplicate' ? { duplicate: true as const } : {}),
+      },
+    };
+  }
   const result = await env.db.insertReceipt({
-    provider: env.verifier.provider,
+    provider,
     receiptId: v.receiptId,
     userId: v.userId,
     slot: v.slot,
@@ -159,7 +203,13 @@ export async function handleAdView(
 ): Promise<StoreReply> {
   if (!env.enabled) return refuse(403, 'colony.error.store_off');
   if (!env.verifier) return refuse(503, 'colony.error.store_no_provider');
-  const v = await env.verifier.verifyAdView(request).catch(() => null);
+  let v: VerifiedAdView | null;
+  try {
+    v = await env.verifier.verifyAdView(request);
+  } catch (err) {
+    console.error('ad verifier failed', err);
+    return refuse(502, 'colony.error.store_unverified');
+  }
   if (!v || !validId(v.viewId) || !validId(v.userId) || !validSlot(v.slot)) {
     return refuse(400, 'colony.error.store_unverified');
   }

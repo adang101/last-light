@@ -253,6 +253,8 @@ function improve(s: ColonyState, a: Extract<EdenAction, { type: 'improve' }>): E
   s.resources.alloys -= cost;
   if (def.salvage !== undefined) s.resources.salvage -= def.salvage;
   settlement.job = { hex: key, improvement: def.id, remaining: minutes };
+  // The quarter floor needs the job's own length (Open Frontier may halve it). Only a colony with the store open.
+  if (s.store?.on) settlement.job.total = minutes;
   return ok;
 }
 

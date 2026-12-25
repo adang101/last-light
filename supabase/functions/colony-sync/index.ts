@@ -3,7 +3,7 @@
 // All logic lives in processSync; this file only does I/O.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { SyncError, listSlots, parseColonyRequest, processSync } from '../_shared/colony.js';
-import { adsUsed, markApplied, pendingGrants, storeEnabled } from '../_shared/storeDb.ts';
+import { colonyLock, markApplied, readStore, storeEnabled } from '../_shared/storeDb.ts';
 import { adVerifier, purchaseVerifier } from '../_shared/verifier.ts';
 
 const cors = {
@@ -57,7 +57,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     const { data: stored, error: readError } = await db
       .from('colonies')
-      .select('state, minute, seq, version, updated_at')
+      // Every column, so this works before the revision column exists too.
+      .select('*')
       .eq('user_id', userId)
       .eq('slot', request.slot)
       .maybeSingle();
@@ -65,17 +66,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     const serverMs = Date.now();
     const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
-    // The store (M4i): the switch is this server's. Off, its tables are never touched. Grants are read after the
-    // colony (the order `applyGrants` relies on).
-    const store = storeEnabled()
-      ? {
-          on: true,
-          buy: purchaseVerifier !== null,
-          ads: adVerifier !== null,
-          adsUsed: await adsUsed(db, userId, Math.floor(serverMs / 86_400_000)),
-          grants: await pendingGrants(db, userId, request.slot),
-        }
-      : undefined;
+    // The store (M4i): the switch is this server's. Grants are read after the colony (the order `applyGrants`
+    // relies on).
+    const store = await readStore(
+      db,
+      {
+        userId,
+        slot: request.slot,
+        day: Math.floor(serverMs / 86_400_000),
+        state: stored?.state ?? null,
+      },
+      { on: storeEnabled(), buy: purchaseVerifier !== null, ads: adVerifier !== null },
+    );
     const { row, response } = processSync(stored ?? null, request, serverMs, seed, store);
     const now = new Date(serverMs).toISOString();
 
@@ -86,7 +88,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .update({ ...row, updated_at: now })
         .eq('user_id', userId)
         .eq('slot', request.slot)
-        .eq('updated_at', stored.updated_at)
+        .eq(...colonyLock(stored))
         .select('id');
       if (error) throw error;
       if (!updated || updated.length === 0) return json({ error: 'conflict, retry' }, 409);
@@ -100,7 +102,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
     // Only now that the colony holding them is stored.
-    if (store) await markApplied(db, store.grants);
+    if (store.grants) await markApplied(db, store.grants);
     return json(response);
   } catch (err) {
     if (err instanceof SyncError) return json({ error: err.message }, err.status);

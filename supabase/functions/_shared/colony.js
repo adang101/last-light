@@ -6576,12 +6576,14 @@ function interceptionOdds(state, minute, carries, order = effectiveOrder(state, 
   }
   let upgrades = 0;
   for (const id of shuttle.upgrades) upgrades += getUpgradeDef(id).chance ?? 0;
+  const hull = which === 1 ? shuttle : shuttle.second;
+  const frozen = hull && hull.flyAt !== null ? hull.rollThreat : void 0;
   const parts = {
-    base: INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1],
-    vigil: vigilActive(state) ? INTERCEPT_VIGIL : 0,
+    base: frozen?.base ?? INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1],
+    vigil: frozen?.vigil ?? (vigilActive(state) ? INTERCEPT_VIGIL : 0),
     pad,
     passengers: carries ? INTERCEPT_PASSENGERS : 0,
-    dark: runsDark(state) ? INTERCEPT_DARK : 0,
+    dark: frozen?.dark ?? (runsDark(state) ? INTERCEPT_DARK : 0),
     order: RUN_ORDERS[order].chance,
     chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
     upgrades,
@@ -6771,6 +6773,7 @@ function flyShuttle(s, now, events, which) {
   const dice = hull.rollAt ?? now;
   delete hull.rollAt;
   const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which, dice);
+  delete hull.rollThreat;
   const order = roll.odds.order;
   s.resources.alloys -= RUN_ORDERS[order].cost;
   if (order === "covering") {
@@ -7142,6 +7145,7 @@ function improve(s, a2) {
   s.resources.alloys -= cost;
   if (def2.salvage !== void 0) s.resources.salvage -= def2.salvage;
   settlement.job = { hex: key, improvement: def2.id, remaining: minutes };
+  if (s.store?.on) settlement.job.total = minutes;
   return ok2;
 }
 function colonistsNamed(s, ids) {
@@ -9797,7 +9801,7 @@ function resolveMission(s, m, r, now, events) {
   }
   m.status = "returning";
   m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
-  if (m.drop === true) m.homeMinutes = m.returnAt - now;
+  if (m.drop === true && s.store?.on) m.homeMinutes = m.returnAt - now;
   events.push({
     type: "mission_resolved",
     minute: now,
@@ -13203,6 +13207,7 @@ function performKindling(s, a2, now) {
 var SPEED_MINUTES_PER_CRYO = 15;
 var SPEED_FLOOR_DIVISOR = 4;
 var SPEED_MAX_CRYO = 1e5;
+var SPEED_MAX_AGE_MINUTES = 5;
 var AD_CRYO = 5;
 var AD_SPEED_MINUTES = 30;
 var AD_SPEED_DIVISOR = 2;
@@ -13234,8 +13239,9 @@ function deadline(key, kind, now, until, full, ledger, write) {
   return {
     key,
     kind,
-    left,
-    removable: allowance(length, removed, left),
+    // A Medbay leaves fractions of a minute: what is shown and what is removed stay whole.
+    left: Math.ceil(left),
+    removable: Math.floor(allowance(length, removed, left)),
     remove: (minutes) => write(until - minutes, { full: length, removed: removed + minutes, until: until - minutes })
   };
 }
@@ -13290,7 +13296,8 @@ function speedTimers(s) {
         `eden:${st.id}`,
         "eden_build",
         job.remaining,
-        getImprovementDef(job.improvement).minutes,
+        // Without it (a job older than the store), what is known of the job: never more than its true length.
+        job.total ?? job.remaining + (job.sped ?? 0),
         job.sped ?? 0,
         fast ? IMPROVE_FAST_SPEED : 1,
         (work, sped) => {
@@ -13414,6 +13421,11 @@ function speedTimers(s) {
           hull.repairSped,
           (to, ledger) => {
             hull.rollAt ??= flyAt;
+            if (!hull.rollThreat) {
+              const which = i === 0 ? 1 : 2;
+              const { base, vigil, dark } = interceptionOdds(s, now, false, "standard", which).parts;
+              hull.rollThreat = { base, vigil, dark };
+            }
             hull.flyAt = to;
             hull.repairSped = ledger;
           }
@@ -13425,11 +13437,12 @@ function speedTimers(s) {
     const returnAt = m.returnAt;
     if (m.status !== "returning" || returnAt === null || returnAt <= now) continue;
     const left = returnAt - now;
-    const full = Math.max(m.homeMinutes ?? m.travelBack, left);
+    const full = Math.max(m.homeMinutes ?? (m.drop ? left : m.travelBack), left);
     out.push(
       countdown(`squad:${m.id}`, "squad_home", left, full, m.homeSped ?? 0, 1, (work, sped) => {
         m.returnAt = now + work;
         m.homeSped = sped;
+        if (m.drop) m.homeMinutes ??= full;
       })
     );
   }
@@ -13438,23 +13451,25 @@ function speedTimers(s) {
     const homeAt = c2.soldier?.homeAt;
     if (homeAt === void 0 || homeAt <= now || teams.has(homeAt)) continue;
     teams.add(homeAt);
-    out.push(
-      deadline(
+    const members = s.colonists.filter((x) => x.soldier?.homeAt === homeAt).map(
+      (x) => deadline(
         `drop:${c2.id}`,
         "squad_home",
         now,
         homeAt,
         null,
-        c2.soldier.dropSped,
+        x.soldier.dropSped,
         (to, ledger) => {
-          for (const x of s.colonists) {
-            if (x.soldier?.homeAt !== homeAt) continue;
-            x.soldier.homeAt = to;
-            x.soldier.dropSped = ledger;
-          }
+          x.soldier.homeAt = to;
+          x.soldier.dropSped = ledger;
         }
       )
     );
+    out.push({
+      ...members[0],
+      removable: Math.min(...members.map((m) => m.removable)),
+      remove: (minutes) => members.forEach((m) => m.remove(minutes))
+    });
   }
   return out;
 }
@@ -14174,16 +14189,19 @@ function applyGrant(s, g) {
   }
   if (Number.isInteger(g.cryo) && g.cryo > 0) s.resources.cryo += g.cryo;
 }
-function applyGrants(s, grants) {
+function applyGrants(s, grants, marked = []) {
   const seen = new Set(s.store?.applied ?? []);
-  const ids = [];
+  const confirmed = new Set(marked);
+  const ids = new Set([...seen].filter((id) => !confirmed.has(id)));
   for (const g of grants) {
-    if (ids.includes(g.id)) continue;
-    if (!seen.has(g.id)) applyGrant(s, g);
-    ids.push(g.id);
+    if (!seen.has(g.id) && !ids.has(g.id)) applyGrant(s, g);
+    ids.add(g.id);
   }
-  if (ids.length > 0) s.store = { ...s.store, applied: ids };
-  else if (s.store) delete s.store.applied;
+  if (ids.size > 0) s.store = { ...s.store, applied: [...ids] };
+  else if (s.store) {
+    delete s.store.applied;
+    if (Object.keys(s.store).length === 0) delete s.store;
+  }
 }
 
 // src/shared/store/server.ts
@@ -14202,6 +14220,8 @@ function setStore(s, server, minute) {
     delete s.store.on;
     delete s.store.buy;
     delete s.store.adsOn;
+    delete s.store.ads;
+    if (Object.keys(s.store).length === 0) delete s.store;
   }
 }
 var refuse = (status, error) => ({
@@ -14213,16 +14233,40 @@ var already = { status: 200, body: { granted: false, duplicate: true } };
 var validId = (v) => typeof v === "string" && v.length > 0 && v.length <= 512;
 var validSlot = (v) => v === 0 || v === 1 || v === 2;
 async function handleReceipt(env, request) {
-  if (!env.enabled) return refuse(403, "colony.error.store_off");
   if (!env.verifier) return refuse(503, "colony.error.store_no_provider");
-  const v = await env.verifier.verifyReceipt(request).catch(() => null);
-  if (!v || !validId(v.receiptId) || !validId(v.userId) || !validSlot(v.slot)) {
-    return refuse(400, "colony.error.store_unverified");
+  let v;
+  try {
+    v = await env.verifier.verifyReceipt(request);
+  } catch (err) {
+    console.error("receipt verifier failed", err);
+    return refuse(502, "colony.error.store_unverified");
   }
-  const pack = (env.packs ?? CRYO_PACKS).find((p) => p.id === v.productId);
-  if (!pack) return refuse(400, "colony.error.store_unknown_pack");
+  if (!v || !validId(v.receiptId)) return refuse(400, "colony.error.store_unverified");
+  const provider = env.verifier.provider;
+  const known = validId(v.userId) && validSlot(v.slot);
+  const pack = known ? (env.packs ?? CRYO_PACKS).find((p) => p.id === v.productId) : void 0;
+  if (!pack) {
+    const result2 = await env.db.insertUnmatched({
+      provider,
+      receiptId: v.receiptId,
+      userId: String(v.userId ?? "").slice(0, 512),
+      slot: Number.isInteger(v.slot) ? v.slot : -1,
+      productId: String(v.productId ?? "").slice(0, 512)
+    });
+    console.error("receipt held for manual handling", provider, v.receiptId);
+    if (!known) return refuse(400, "colony.error.store_unverified");
+    return {
+      status: 200,
+      body: {
+        granted: false,
+        held: true,
+        error: "colony.error.store_unknown_pack",
+        ...result2 === "duplicate" ? { duplicate: true } : {}
+      }
+    };
+  }
   const result = await env.db.insertReceipt({
-    provider: env.verifier.provider,
+    provider,
     receiptId: v.receiptId,
     userId: v.userId,
     slot: v.slot,
@@ -14234,7 +14278,13 @@ async function handleReceipt(env, request) {
 async function handleAdView(env, request, serverMs) {
   if (!env.enabled) return refuse(403, "colony.error.store_off");
   if (!env.verifier) return refuse(503, "colony.error.store_no_provider");
-  const v = await env.verifier.verifyAdView(request).catch(() => null);
+  let v;
+  try {
+    v = await env.verifier.verifyAdView(request);
+  } catch (err) {
+    console.error("ad verifier failed", err);
+    return refuse(502, "colony.error.store_unverified");
+  }
   if (!v || !validId(v.viewId) || !validId(v.userId) || !validSlot(v.slot)) {
     return refuse(400, "colony.error.store_unverified");
   }
@@ -14524,6 +14574,10 @@ function processSync(row, request, serverMs, seed, store) {
         rejected.push({ seq: a2.seq, error: "colony.error.unknown_action" });
         continue;
       }
+      if (a2.action.type === "speedUp" && !(a2.minute >= serverMinute - SPEED_MAX_AGE_MINUTES)) {
+        rejected.push({ seq: a2.seq, error: "colony.error.speed_stale" });
+        continue;
+      }
       const lo = state.minute;
       const hi = Math.max(serverMinute, lo);
       const wanted = Number.isFinite(a2.minute) ? Math.floor(a2.minute) : hi;
@@ -14538,7 +14592,7 @@ function processSync(row, request, serverMs, seed, store) {
     }
   }
   state = markSeen(simulate(state, serverMinute).state, serverMinute);
-  if (store?.grants) applyGrants(state, store.grants);
+  if (store?.grants) applyGrants(state, store.grants, store.marked);
   const out = {
     state: serializeColony(state),
     minute: state.minute,

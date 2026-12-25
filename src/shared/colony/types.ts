@@ -515,6 +515,8 @@ export interface SettlementJob {
   remaining: number;
   /** Minutes speed-ups have removed from this timer (M4i). */
   sped?: number;
+  /** The job's full length as it started (M4i), for the quarter floor. */
+  total?: number;
 }
 
 export interface Settlement {
@@ -569,6 +571,8 @@ export interface ShuttleState {
   repairSped?: SpeedLedger;
   /** The minute a late run was due before a speed-up moved it (M4i): its dice stay that minute's. */
   rollAt?: number;
+  /** The Aegis's side of that run's odds as they stood when first paid (M4i): paying never changes them. */
+  rollThreat?: { base: number; vigil: number; dark: number };
 }
 
 /** What one shuttle has to itself. */
@@ -581,6 +585,8 @@ export interface ShuttleHull {
   repairSped?: SpeedLedger;
   /** The minute a late run was due before a speed-up moved it (M4i): its dice stay that minute's. */
   rollAt?: number;
+  /** The Aegis's side of that run's odds as they stood when first paid (M4i): paying never changes them. */
+  rollThreat?: { base: number; vigil: number; dark: number };
 }
 
 export type RunOrder = 'standard' | 'burn' | 'chaff' | 'covering';
@@ -2031,6 +2037,7 @@ export type ColonyErrorKey =
   | 'colony.error.speed_bad'
   | 'colony.error.speed_no_timer'
   | 'colony.error.speed_floor'
+  | 'colony.error.speed_stale'
   | 'colony.error.ad_cap'
   | 'colony.error.ad_first_session'
   | 'colony.error.ad_battle'

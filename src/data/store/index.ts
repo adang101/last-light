@@ -13,6 +13,9 @@ export const SPEED_FLOOR_DIVISOR = 4;
 /** The most Cryo-stock one speed-up action may name (a shape limit, not a price). */
 export const SPEED_MAX_CRYO = 100_000;
 
+/** A bought speed-up must be this fresh at the server, in minutes: nothing bought acts while the player is away. */
+export const SPEED_MAX_AGE_MINUTES = 5;
+
 /** A rewarded ad gives this much Cryo-stock ... */
 export const AD_CRYO = 5;
 /** ... or takes this many minutes off one timer, ... */
@@ -32,6 +35,8 @@ export interface CryoPack {
   id: string;
   nameKey: string;
   cryo: number;
+  /** No longer for sale. It stays listed, so a late receipt for it is still granted. */
+  retired?: boolean;
 }
 
 /** Nothing is for sale until packs are configured. */

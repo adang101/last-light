@@ -13,6 +13,7 @@ import {
   reconcile,
   dropUnknownActions,
   serializeColony,
+  setStore,
   simulate,
 } from '../shared/colony';
 import type {
@@ -67,6 +68,15 @@ export interface SessionOptions {
   mono?: () => number;
   deviceNow?: () => number;
   prefix?: string;
+}
+
+/**
+ * Offline, the server's switch is not known and a bought speed-up would be refused as stale, so spending is shut
+ * until the next sync brings the switch back.
+ */
+function withoutStore(s: ColonyState): ColonyState {
+  setStore(s, undefined, s.minute);
+  return s;
 }
 
 export class ColonySession {
@@ -157,7 +167,7 @@ export class ColonySession {
       this.failures = 1;
       this.backoffUntil = this.mono() + BACKOFF_BASE_MS;
       const state = deserializeColony(cache.state); // a cache from before an update is migrated
-      return reconcile(state, this.outbox, this.clock.nowMinute());
+      return withoutStore(reconcile(state, this.outbox, this.clock.nowMinute()));
     }
   }
 
@@ -245,6 +255,7 @@ export class ColonySession {
       this.backoffUntil =
         this.mono() + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** (this.failures - 1));
       this.offline = true;
+      withoutStore(current());
     } finally {
       this.inFlight = false;
     }

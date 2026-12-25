@@ -173,7 +173,15 @@ export function memoryDb() {
   const receipts = new Map<string, ReceiptRow>();
   const views = new Map<string, AdViewRow>();
   const places = new Set<string>();
+  const unmatched = new Map<string, unknown>();
   const db: StoreDb = {
+    async insertUnmatched(row) {
+      await Promise.resolve();
+      const key = `${row.provider}/${row.receiptId}`;
+      if (unmatched.has(key)) return 'duplicate';
+      unmatched.set(key, row);
+      return 'ok';
+    },
     async insertReceipt(row) {
       await Promise.resolve();
       const key = `${row.provider}/${row.receiptId}`;
@@ -192,5 +200,5 @@ export function memoryDb() {
       return 'ok';
     },
   };
-  return { db, receipts, views };
+  return { db, receipts, views, unmatched };
 }

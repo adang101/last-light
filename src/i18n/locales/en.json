@@ -2962,6 +2962,7 @@
   "colony.error.speed_bad": "That is not a valid speed-up.",
   "colony.error.speed_no_timer": "There is no timer there to speed up.",
   "colony.error.speed_floor": "This timer cannot be shortened any further.",
+  "colony.error.speed_stale": "That speed-up was not confirmed in time, so nothing was spent.",
   "colony.error.ad_cap": "No more ads today. More tomorrow.",
   "colony.error.ad_first_session": "Ads are not offered in your first session.",
   "colony.error.ad_battle": "Ads are not offered during a battle.",

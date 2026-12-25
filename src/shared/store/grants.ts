@@ -29,18 +29,25 @@ function applyGrant(s: ColonyState, g: Grant): void {
 }
 
 /**
- * Apply `grants` (every one the server has not marked applied) to the colony, in place. The ids are recorded in the
- * state, which is stored in one write with the Cryo-stock, so a grant whose mark was lost is skipped next time. The
- * server must read the colony before it reads the grants (an id is dropped once its grant stops coming back).
+ * Apply `grants` (unmarked ones, possibly only a page of them) to the colony, in place. The ids are recorded in the
+ * state, which is stored in one write with the Cryo-stock, so a grant whose mark was lost is skipped next time. An id
+ * is dropped only once the database confirms its mark (`marked`), never because a query did not return it.
  */
-export function applyGrants(s: ColonyState, grants: readonly Grant[]): void {
+export function applyGrants(
+  s: ColonyState,
+  grants: readonly Grant[],
+  marked: readonly string[] = [],
+): void {
   const seen = new Set(s.store?.applied ?? []);
-  const ids: string[] = [];
+  const confirmed = new Set(marked);
+  const ids = new Set([...seen].filter((id) => !confirmed.has(id)));
   for (const g of grants) {
-    if (ids.includes(g.id)) continue;
-    if (!seen.has(g.id)) applyGrant(s, g);
-    ids.push(g.id);
+    if (!seen.has(g.id) && !ids.has(g.id)) applyGrant(s, g);
+    ids.add(g.id);
   }
-  if (ids.length > 0) s.store = { ...s.store, applied: ids };
-  else if (s.store) delete s.store.applied;
+  if (ids.size > 0) s.store = { ...s.store, applied: [...ids] };
+  else if (s.store) {
+    delete s.store.applied;
+    if (Object.keys(s.store).length === 0) delete s.store;
+  }
 }

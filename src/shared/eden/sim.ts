@@ -128,6 +128,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
   const dice = hull.rollAt ?? now;
   delete hull.rollAt;
   const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which, dice);
+  delete hull.rollThreat; // read by the roll, then spent
   // The order is paid at takeoff and applies to this run only (one flown offline was Standard and cost nothing).
   const order = roll.odds.order;
   s.resources.alloys -= RUN_ORDERS[order].cost;

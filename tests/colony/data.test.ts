@@ -212,6 +212,7 @@ const ERROR_KEYS: Record<ColonyErrorKey, true> = {
   'colony.error.speed_bad': true,
   'colony.error.speed_no_timer': true,
   'colony.error.speed_floor': true,
+  'colony.error.speed_stale': true,
   'colony.error.ad_cap': true,
   'colony.error.ad_first_session': true,
   'colony.error.ad_battle': true,

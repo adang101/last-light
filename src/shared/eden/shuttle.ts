@@ -128,12 +128,17 @@ export function interceptionOdds(
   }
   let upgrades = 0;
   for (const id of shuttle.upgrades) upgrades += getUpgradeDef(id).chance ?? 0;
+  // A repair a speed-up shortened keeps the Aegis's figures of the moment it was paid for (M4i).
+  const hull = which === 1 ? shuttle : shuttle.second;
+  const frozen = hull && hull.flyAt !== null ? hull.rollThreat : undefined;
   const parts = {
-    base: INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1] as number,
-    vigil: vigilActive(state) ? INTERCEPT_VIGIL : 0,
+    base:
+      frozen?.base ??
+      (INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1] as number),
+    vigil: frozen?.vigil ?? (vigilActive(state) ? INTERCEPT_VIGIL : 0),
     pad,
     passengers: carries ? INTERCEPT_PASSENGERS : 0,
-    dark: runsDark(state) ? INTERCEPT_DARK : 0,
+    dark: frozen?.dark ?? (runsDark(state) ? INTERCEPT_DARK : 0),
     order: RUN_ORDERS[order].chance,
     chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
     upgrades,
