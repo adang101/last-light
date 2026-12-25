@@ -478,9 +478,29 @@ const started = Date.now();
     await page.mouse.move(target.x, target.y, { steps: 4 });
     await h.frames(2);
     await shot(page, 'desk-carry');
+    const held = await h.g(
+      ([id, room]) => ({
+        label: window.__colony.scene.carryView.labelFor(room),
+        person: window.__colony.state.colonists.find((c) => c.id === id),
+        incidents: window.__colony.state.vault.incidents.map((i) => i.roomId),
+        line: null,
+      }),
+      [who.id, target.id],
+    );
     await page.mouse.up();
     await page.waitForTimeout(100);
     const now = (await h.state()).colonists.find((c) => c.id === who.id).roomId;
+    if (now !== target.id)
+      console.log(
+        '    DBG',
+        target.id,
+        JSON.stringify({
+          ...held,
+          after: (await h.state()).colonists.find((c) => c.id === who.id),
+          responders: (await h.state()).vault.responders,
+          under: await h.g((p) => window.__colony.scene.roomAtScreen(p.x, p.y)?.id, target),
+        }),
+      );
     check(now === target.id, 'the drop assigns them', `${who.id} into ${target.id}, now in ${now}`);
   } else {
     check(false, 'a room with a free post is on screen for the drop');
@@ -636,7 +656,8 @@ const started = Date.now();
     'one tap on a room with a full tray collects it, no panel',
     `${full0.toFixed(0)} to ${full1.toFixed(0)}`,
   );
-  const rest2 = trayRooms.filter((id) => id !== first.id);
+  // every tray room, the tapped one filled again
+  const rest2 = [...trayRooms];
   if (rest2.length >= 2) {
     // from one tray icon, across the others
     // small trays for the sweep and C, so the storage holds them all
@@ -666,7 +687,7 @@ const started = Date.now();
       'a drag across full trays collects them all',
       `${rest2.length} trays, the view stayed`,
     );
-  } else check(false, 'three tray rooms are on screen', String(trayRooms.length));
+  } else check(false, 'two tray rooms are on screen', String(trayRooms.length));
 
   // the keys
   await calm(page);
@@ -730,6 +751,7 @@ const started = Date.now();
   await page.keyboard.press('b');
   await h.frames(2);
   check(!(await h.feel()).buildOpen, 'B closes it');
+  await calm(page);
   await fillTrays(page, ['hydroponics'], 20);
   await h.frames(2);
   await page.keyboard.press('c');
@@ -915,6 +937,10 @@ const started = Date.now();
     `${z0}, ${pinched.toFixed(3)} held, ${z1}`,
   );
 
+  // back to the opening view: after the pinch a room can be wider than the phone
+  await page.keyboard.press('f');
+  await calm(page);
+  await h.settle();
   const room = await h.g(() => {
     const c = window.__colony;
     for (const r of c.state.rooms) {
