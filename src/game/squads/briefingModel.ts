@@ -815,6 +815,16 @@ export function briefingModel(
     });
   }
 
+  // M4k: the call's guest goes too, outside the squad's five.
+  const guest = state.colonists.find((x) => x.id === call?.guestId);
+  if (guest && !draft.soldierIds.includes(guest.id)) {
+    rows.push({
+      kind: 'kv',
+      text: colonistName(guest, t),
+      value: t('call.twist.guest.name'),
+    });
+  }
+
   rows.push({ kind: 'head', text: t('ui.squads.brief.plan') });
   // a battle you fight yourself is not shaped by the doctrine: its note belongs to auto-resolve
   if (auto) {

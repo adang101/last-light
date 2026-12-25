@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REPORT_LIST_MIN, reportWindow, timeColumnWidth } from '../../src/game/colony/reportLayout';
+import { BAR_MAX, BAR_SLOT, barFit } from '../../src/game/battle/abilityBar';
 import { rosterWindow, rowIndexAt } from '../../src/game/squads/rosterModel';
 
 describe('the away report on a 360x640 phone', () => {
@@ -52,5 +53,14 @@ describe('the squads roster on a 360x640 phone', () => {
     expect(rowIndexAt(list, 0 - lead, 5, 92, 6, 50, 150)).toBe(-1); // on the header
     expect(rowIndexAt(list, 0 - lead, 5, 92, 6, 50, 230)).toBe(0);
     expect(rowIndexAt(list, lead - lead, 5, 92, 6, 50, 150)).toBe(0); // the header scrolled away
+  });
+});
+
+describe('the ability bar on a 360 px phone', () => {
+  it('has all its slots on screen, and keeps its spacing where there is room', () => {
+    const { x, gap } = barFit(360);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x + BAR_MAX * BAR_SLOT + (BAR_MAX - 1) * gap).toBeLessThanOrEqual(360);
+    expect(barFit(390).gap).toBe(6);
   });
 });

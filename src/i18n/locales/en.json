@@ -3571,6 +3571,7 @@
   "ui.calls.twist_line": "{name}: {desc}",
   "ui.calls.guest_named": "{name} comes along and must get home, or it only half counts.",
   "ui.calls.guest_short": "Guest: {name}",
+  "ui.calls.guest_gone": "The guest has left the colony. Nobody extra comes.",
   "ui.calls.modifier": "Also: {name}",
   "ui.calls.pair_with": "Paired with {call}: one squad cannot do both.",
   "ui.calls.pair_note": "A pair: one squad cannot do both.",

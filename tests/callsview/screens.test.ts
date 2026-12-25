@@ -401,3 +401,21 @@ describe('a call mission’s name', () => {
     expect(report.lines.map((l) => l.text).join('\n')).toContain(own);
   });
 });
+
+describe('a call with a guest', () => {
+  it('names the guest on the short card and in the briefing’s squad list', () => {
+    const s = board('pod_beacon:guest');
+    const call = first(s);
+    const g = s.colonists.find((c) => c.id === call.guestId)!;
+    const short = callCardModel(s, call.id, s.minute, { compact: true })!;
+    expect(above(short)).toContain(t(g.givenKey));
+    const draft = openingCallDraft(s, call.id, s.minute)!;
+    const m = briefingModel(s, 'recovery', call.hex, draft, s.minute)!;
+    const row = m.sheet.rows.find((r) => r.value === t('call.twist.guest.name'));
+    expect(row?.text).toContain(t(g.givenKey));
+    s.colonists = s.colonists.filter((c) => c.id !== g.id);
+    expect(above(callCardModel(s, call.id, s.minute, { compact: true })!)).toContain(
+      t('ui.calls.guest_gone'),
+    );
+  });
+});

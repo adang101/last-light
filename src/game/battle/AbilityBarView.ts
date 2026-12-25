@@ -7,14 +7,14 @@ import Phaser from 'phaser';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY } from '../ui/theme';
 import { ABILITY_FRAME, ABILITY_ICON_SLOT, COOLDOWN_PLATE, USES_PIPS } from '../soldiers/art';
-import { BAR_MAX } from './abilityBar';
+import { BAR_MAX, barFit, SLOT_GAP } from './abilityBar';
 import type { BarSlot } from './abilityBar';
 
 export const SLOT = ABILITY_FRAME.w;
-export const SLOT_GAP = 6;
+export { barFit, SLOT_GAP };
 
 /** Width of a bar with `n` slots. */
-export const barWidth = (n: number): number => n * SLOT + Math.max(0, n - 1) * SLOT_GAP;
+export const barWidth = (n: number, gap = SLOT_GAP): number => n * SLOT + Math.max(0, n - 1) * gap;
 
 class SlotView extends Phaser.GameObjects.Container {
   private readonly frame: Phaser.GameObjects.Image;
@@ -106,6 +106,7 @@ export class AbilityBarView {
   private shown: BarSlot[] = [];
   private x = 0;
   private y = 0;
+  private gap = SLOT_GAP;
 
   constructor(scene: Phaser.Scene, root: Phaser.GameObjects.Container, hooks: BarHooks) {
     for (let i = 0; i < BAR_MAX; i++) {
@@ -117,15 +118,16 @@ export class AbilityBarView {
   }
 
   /** The bar's top-left corner on screen. */
-  place(x: number, y: number): void {
+  place(x: number, y: number, gap = SLOT_GAP): void {
     this.x = x;
     this.y = y;
-    this.slots.forEach((s, i) => s.setPosition(x + i * (SLOT + SLOT_GAP), y));
+    this.gap = gap;
+    this.slots.forEach((s, i) => s.setPosition(x + i * (SLOT + gap), y));
   }
 
   /** Screen rectangle taken by the slots that are shown (zero width when none). */
   rect(): { x: number; y: number; w: number; h: number } {
-    return { x: this.x, y: this.y, w: barWidth(this.shown.length), h: SLOT };
+    return { x: this.x, y: this.y, w: barWidth(this.shown.length, this.gap), h: SLOT };
   }
 
   /** Show these slots; `off` dims the whole bar (the enemy's phase, an action playing). */
@@ -141,7 +143,7 @@ export class AbilityBarView {
   /** Centre of slot `i` (dev hook and tests). */
   point(i: number): { x: number; y: number } | null {
     return i < this.shown.length
-      ? { x: this.x + i * (SLOT + SLOT_GAP) + SLOT / 2, y: this.y + SLOT / 2 }
+      ? { x: this.x + i * (SLOT + this.gap) + SLOT / 2, y: this.y + SLOT / 2 }
       : null;
   }
 }

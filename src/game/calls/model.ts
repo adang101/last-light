@@ -82,14 +82,17 @@ export function twistLine(state: ColonyState, c: CallCard): string {
     name: t(c.twist.nameKey),
     desc: guest
       ? t('ui.calls.guest_named', { name: guest })
-      : t(c.twist.descKey, { turn: c.twist.vars.turn ?? 0, odds: c.twist.vars.odds ?? 0 }),
+      : c.twist.id === 'guest'
+        ? t('ui.calls.guest_gone')
+        : t(c.twist.descKey, { turn: c.twist.vars.turn ?? 0, odds: c.twist.vars.odds ?? 0 }),
   });
 }
 
 /** The twist by its name alone (a guest by theirs). */
 export function shortTwist(state: ColonyState, c: CallCard): string {
   const guest = guestName(state, c);
-  return guest ? t('ui.calls.guest_short', { name: guest }) : t(c.twist.nameKey);
+  if (guest) return t('ui.calls.guest_short', { name: guest });
+  return c.twist.id === 'guest' ? t('ui.calls.guest_gone') : t(c.twist.nameKey);
 }
 
 /** The garrison as intel allows. */

@@ -8,7 +8,7 @@ import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
 import { HudButton } from './HudButton';
-import { AbilityBarView, SLOT, barWidth } from './AbilityBarView';
+import { AbilityBarView, SLOT, barWidth, barFit } from './AbilityBarView';
 import type { BarSlot } from './abilityBar';
 import { UNIT_COLORS } from './UnitSprite';
 import { motionTween } from '../motion';
@@ -445,7 +445,8 @@ export class BattleHud {
       const stack = panelH + g + barH + (abilH + g) * rows + g + rowH + pad;
       bottomTop = h - stack;
       this.placePanel(pad, bottomTop, w - pad * 2, panelH);
-      this.bar.place(Math.round((w - barWidth(6)) / 2), bottomTop + panelH + g);
+      const fit = barFit(w);
+      this.bar.place(fit.x, bottomTop + panelH + g, fit.gap);
       const cols = 4;
       const bw = (w - pad * 2 - g * (cols - 1)) / cols;
       this.order.forEach((type, i) => {
