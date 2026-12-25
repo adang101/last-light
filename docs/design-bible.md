@@ -1260,6 +1260,97 @@ The prologue never kills: crew hurt in an engagement are injured and in the Medb
 
 **What is new and what is reused.** New: the plot strip and its card row, the engagement scripts (data: exchanges, contacts with hull pips, volleys naming rooms, the cards allowed), the Dawnbreaker's charge, Brace and the Kindling screen. Reused: every incident rule and how incidents are answered, room staffing and power as the gun's input, the Bridge bonus, and the M3e prologue's three-lance strike as the ambush's last volley. It is not the real-time ship combat cut in the cohesion pass: there are no crew stations, no pause-and-plan, and no use after the prologue.
 
+## M4k: ship feel, real ship battles and the voice (Dec 25, 2026)
+
+The owner played the build and gave four verdicts: running the ship is not fluid (worst on desktop), ship battles do not feel like ship battles, the story text does not read like a story, and the opening should have the Pale arrive before any trial begins. This section **replaces** "Ship engagements (the prologue only)", the Trials steps of the onboarding, and the prologue's three parts wherever they disagree. The browser build on the current engine stays; app store packaging comes at the end of development, and the store last of all.
+
+### 1. The ship under the hand
+
+What was measured on a 1440 x 900 desktop: the ship opens showing about three rooms, the nearest zoom shows one, nothing answers the pointer (no hover, no cursor change), a room's panel squeezes the view sideways, a mouse must hold still for 350 ms before a drag, the wheel ignores small scrolls and then jumps a whole level, and Build, Collect and the tabs have no keys.
+
+**Both.** Crew are picked up the moment a drag starts on them: dragging a person always carries, dragging anything else always pans. The camera follows the finger or pointer exactly, glides to a stop, and gives softly at its edges. Zoom is continuous towards the pointer or pinch centre, settling on a crisp pixel step when it stops. The opening view fits the ship's open decks across the screen where that stays readable. A carried person dangles and swings, every room that can take them lights up with what they would add there, and on release they drop, land and **run** to their post. Dropping on a full room swaps with its weakest worker. Collecting is one tap on the room with a full tray (the panel does not open), and a drag across full trays collects them all.
+
+**Mouse.** Hovering lights a room or person, shows a small card (name, staffing, output, best skill) and changes the cursor (hand, grab, grabbing). Left-drag on a person carries; left-drag elsewhere, middle-drag and right-drag pan. Right click cancels a mode or closes the open panel. The wheel zooms smoothly; a trackpad's two-finger scroll pans and its pinch zooms. Selecting a person then right clicking a room sends them there. Panels lie **over** the ship's edge and never squeeze or shift it. Buttons react to hover.
+
+**Keyboard.** WASD pan with a run-up and a glide; Q and E or - and + zoom; Home or F frames the ship; B build, C collect all, 1 to 5 the tabs; Space jumps to the most urgent problem (an incident, then a full tray, then an idle person); Tab, arrows, Enter and Esc as today. A "?" card lists the keys, and buttons show their key on devices with a mouse. Keys never fire while a dialog or a text field has the focus.
+
+**Life.** People have weight: they walk and run at different speeds, turn round, climb into the lift, work at their room's fixture with at least two work motions, and celebrate a good collect. Rooms answer a tap with a small bounce of light. Reduced motion removes the swing, glide, bounces and overshoot, never information.
+
+**Feel budget:** input to visible response within one frame; 60 frames a second on a mid-range phone; no layout shift when a panel opens.
+
+### 2. Ship battles
+
+A ship battle is a **real-time fight that can be paused at any moment** and commanded while paused. The *Ember*'s own cutaway is the player's half of the screen: the rooms the player built and the people who staff them are what fights. The enemy ship is a cutaway of its own beside it (above it on a phone).
+
+**The loop.** Weapons charge; the player aims each at an enemy room; enemy shots are seen coming; hits hurt the hull, damage a room and may start a fire or breach; the player drags crew between rooms with the same hands they run the ship with, and moves Power to what matters now.
+
+**The Ember's rooms in a fight**
+
+| Room | What it does | Its crew |
+| --- | --- | --- |
+| Reactor | Makes the battle's Power pips, by tier and size | Staffed: one more pip |
+| Bridge | Evasion; the jump drive | Raise evasion |
+| Barracks | Gun crews for the deck guns | Faster charging |
+| Salvage Bay | Damage control: slowly mends the hull | Faster |
+| Medbay | Heals the hurt who are brought there | Faster |
+| Lab | Sensors: shows the enemy's charging and crew | Shows the next target |
+| Point Defense (when built) | Shoots down incoming missiles | More shots |
+| Any other room | Shelter, and a place that can burn | None |
+
+A room missing from the ship is simply a system it lacks; the Bridge and Reactor always exist, and a wrecked room does nothing until it is mended. Power is moved in pips between **Flak** (a screen that stops one shot per layer and rebuilds), **Guns**, **Engines** (evasion) and the **Dawnbreaker**.
+
+**Weapons.** The *Deck guns* (fast, one damage, stopped by Flak), the *Missile rack* (few, ignores Flak, can be shot down) and the *Dawnbreaker* (long charge, pierces everything, hits a line of rooms). The *Kindlings*, when aboard, are launched as a wing that keeps the enemy's guns busy.
+
+**The enemy.** Each hostile ship is data: hull, four to six rooms (guns, core, screen, drive, bays), weapons with their charge times, a crew that repairs, and two or three behaviours (switches target when hurt, runs its screen hard, launches boarders). Knocking out a room knocks out what it does. No enemy strikes what the player had no warning of: every shot shows its target room before it lands.
+
+**Fires, breaches and boarders** spread and are answered as they are aboard: by people standing in the room. Fires spread to neighbours, breaches hurt whoever stays, boarders fight the room's crew. Crew at zero health are carried to the Medbay injured; in the prologue nobody dies.
+
+**Ending.** The enemy's hull reaches zero, it is outlasted (the jump drive spools), or the *Ember* breaks off. Losing costs damaged rooms and injuries, never the campaign. A battle lasts 2 to 5 minutes. Auto resolves it by the same rules with a plain captain. Speeds: pause, 1x, 2x; a setting pauses by itself on a hit or a fire.
+
+**Rules.** The simulation is pure, seeded and stepped in fixed ticks of 100 ms: a battle is its setup, its seed and the list of orders with their ticks. The client plays it; the server replays the same list and accepts only that result. Time in the colony does not pass during it.
+
+**Controls.** Pick a weapon (1 to 4, or tap) then an enemy room; it keeps firing at it until told otherwise. Drag crew exactly as aboard. Space pauses. Nothing needs precise timing: everything can be done while paused.
+
+**Where they happen.** Built first for the prologue's two battles. Whether they return in every act is the owner's choice (open).
+
+### 3. The new opening: The Last Burn
+
+No trial is ever held. The *Ember* is a half-built ship in the Cradle, her trials a week away.
+
+1. **The slip (4 min).** An ordinary shift on an unfinished ship: put people in Hydroponics. The dock's power drops, because the outer stations have gone: build the Reactor the yard never lit. A weld line bursts and a fire starts: put it out. Then the news arrives. Same lessons as before (drag, build, power, incident), all of them real work.
+2. **Get us off this dock (4 min, ship battle).** The *Ember* tears loose with half a hull. One Pale cutter turns towards her. Hold until the jump drive spools; the guns can hurt it but it need not be sunk. Around them the fleet stays behind. Lessons: Power, Flak, crew and fires, pause.
+3. **Over Eden (5 min, ship battle).** She drops out over Eden into an Aegis Vigil. Lessons: aiming at rooms, the Kindlings, the Dawnbreaker. The end is fixed: the wing breaks, sixteen launch and fourteen fall, Hale's K-03 among them.
+4. **The hangar deck (5 min, ground battle, can be automatic or skipped).** An Aegis boarding party cuts into the hangar and three Marines hold it: Motes and Pickets, a hand-made map of the *Ember*'s own hangar. Lessons: move, shoot, cover, overwatch. Marines who go down are injured, never dead.
+5. **Three lances.** Hydroponics, the Reactor and Quarters are struck at once and the crew can reach one, as before. The clock starts.
+
+The Pale still never land before Act V, and no longer "never fire on the *Ember*": one cutter does, once. Hale serves aboard from the start as the Marines' sergeant and leaves in K-03. The Anvil, the fleet exercise, the grades and live fire are cut. Saves in the old steps move to the nearest new one.
+
+### 4. The voice
+
+The story is told by people under pressure who know each other, in plain words. The owner approved this sample:
+
+> The dockhands were still welding when the outer stations stopped answering. Okafor-Reyes tried the fleet channel twice. "Commander, get us off this dock." "We don't have half a hull." "Then we leave with half."
+
+- **Start in the scene.** Someone is doing something. No summaries, no announcing the theme.
+- **People talk to people.** Interrupt, dodge, joke, get it wrong. Leave the important thing half said.
+- **One concrete detail beats three adjectives.** A mug, a glove, a number, a smell.
+- **Cut:** neat closing maxims, "not X but Y", lists of three, "something is out there", colons that set up a reveal, fragments for drama, and narrators explaining feelings.
+- **Never have a speaker talk about themselves in the third person.** What stands beside Wren's portrait is what Wren says.
+- **Each voice is different.** *Wren*: exact, dry, answers the question asked and lets you notice the one that wasn't. *Okafor-Reyes*: short orders, no comfort, tired. *Takeda*: talks fast, corrects herself, forgets rank. *Moreau*: jokes when worried, names machines, swears mildly. *Hale*: few words, teases people she likes, never says she is hurt. *Kel-Vas and the Archive*: old machines translated badly by Wren, plain and strange.
+- **What to do stays clear.** Goals, costs, buttons, errors, reports and tooltips are plain instructions, not prose. A story text still says, somewhere, what happened and where.
+- Same length or shorter than what it replaces.
+
+### 5. Slices
+
+| Slice | Work | By |
+| --- | --- | --- |
+| K1 | The ship under the hand | Code |
+| K2 | Ship battle rules, enemy data, captain for Auto, balance harness | Code |
+| K3 | Ship battle art: the *Ember* in battle, the Pale cutter, the Vigil, shots, hits; the hangar map; crew motions | Art |
+| K4 | Ship battle screen and the new opening | Code |
+| K5 | The voice, across the whole campaign, and the new opening's script | Writing |
+| K6 | Review, fixes, a full play from the title on desktop and phone | Review |
+
 ## Campaign in five acts
 
 The campaign is a **hidden-truth story told through play**: each act answers one question and raises a bigger one. Every act has four chapters, one set-piece mission, one irreversible choice, a boss and a cliffhanger. Roughly 6 to 10 hours of active play per act, spread over weeks.
