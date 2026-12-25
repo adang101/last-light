@@ -11,6 +11,7 @@ import { isWounded } from '../../shared/missions/squad';
 import { CONVOY_ROUTES, CONVOY_SETTLERS } from '../../data/campaign/actTwo';
 import type { EventEffect } from '../../data/campaign/events';
 import { getEvent } from '../../data/campaign/events';
+import { STORY_TAKEN } from '../../data/kindlings';
 import { OFFICERS, TRUST_PER_EVENT_POINT, type Officer } from '../../data/campaign/trust';
 import { MAX_SQUAD, MIN_SQUAD } from '../../data/missions/balance';
 import { t } from '../../i18n';
@@ -36,6 +37,18 @@ import { portraitKey, storyKeys, type ActTwoCard, type StoryCast } from './art';
 import { sheetRows } from './pages';
 import { actTwoScene } from './scenes';
 import type { CardModel, ChipModel, StoryAction, StorySheet } from './storyModel';
+
+/**
+ * K-12's crew were brought out of their Foundry before chapter 7 could send the first drop for them (the Foundry is an
+ * ordinary target until then): the chapter is told without a crew still to be rescued.
+ */
+const freedEarly = (s: ColonyState): boolean =>
+  !s.campaign.flags.includes('first_drop') &&
+  s.kindlings.wing.some((k) => k.no === STORY_TAKEN && k.status === 'recovered');
+
+/** The opening or the end of Act II's chapter `n`, as it went in this colony. */
+export const actTwoText = (s: ColonyState, n: number, part: 'intro' | 'outro'): string =>
+  t(`campaign.chapter.act2.${n}.${part}${n === 7 && freedEarly(s) ? '.freed' : ''}`);
 
 export const isActTwo = (s: ColonyState): boolean =>
   s.campaign.mode === 'story' && s.campaign.act >= 2;
@@ -129,13 +142,13 @@ export function nextActTwoCard(
   }
   if (view.phase === 'chapter' && unseen(`chapter:${view.chapter}`)) {
     const n = view.chapter;
-    const outro = n > 5 ? t(`campaign.chapter.act2.${n - 1}.outro`) : null;
+    const outro = n > 5 ? actTwoText(state, n - 1, 'outro') : null;
     return card(
       `chapter:${n}`,
       `chapter${Math.max(5, Math.min(8, n))}` as ActTwoCard,
       'ui.act2.card.act',
       view.nameKey ? t(view.nameKey) : '',
-      [...(outro ? [outro] : []), view.introKey ? t(view.introKey) : ''].filter(Boolean),
+      [...(outro ? [outro] : []), actTwoText(state, n, 'intro')],
       {
         kicker: t('ui.story.card.chapter', { n }),
         goals: objectives(state).map((g) => t(g.nameKey)),

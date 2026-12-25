@@ -5,6 +5,7 @@
 import { t } from '../../i18n';
 import type { ColonyState } from '../../shared/colony';
 import type { CardModel } from '../story/storyModel';
+import { actTwoText } from '../story/actTwoModel';
 import { chapterCardKey, speakerName } from '../story/storyModel';
 import { actOneScene, actTwoScene, scene as sceneAt, type Scene } from '../story/scenes';
 import { storyKeys } from '../story/art';
@@ -128,10 +129,7 @@ export function seenCards(state: ColonyState): CardModel[] {
         `chapter${n}` as ActTwoCard,
         'ui.act2.card.act',
         t(`campaign.chapter.act2.${n}.name`),
-        [
-          n > 5 ? t(`campaign.chapter.act2.${n - 1}.outro`) : '',
-          t(`campaign.chapter.act2.${n}.intro`),
-        ],
+        [n > 5 ? actTwoText(state, n - 1, 'outro') : '', actTwoText(state, n, 'intro')],
       ),
       kicker: t('ui.story.card.chapter', { n }),
     });

@@ -22,6 +22,7 @@ import {
   nextActTwoCard,
   wreckSheet,
 } from '../../src/game/story/actTwoModel';
+import { seenCards } from '../../src/game/codex/cards';
 import { eventSheet, nextCard, wrenChip, wrenSheet } from '../../src/game/story/storyModel';
 import { actTwoEndingLayout } from '../../src/game/story/endingLayout';
 import { ENDING } from '../../src/game/story/art';
@@ -162,6 +163,37 @@ describe("Wren's panel in Act II", () => {
     expect(wrenSheet(seven, seven.minute).rows.map((r) => r.text)).toContain(
       t('ui.act2.wait.no_bay'),
     );
+  }, 60_000);
+});
+
+describe("K-12's crew, freed on foot before chapter 7", () => {
+  const text = (n: number, part: string): string => t(`campaign.chapter.act2.${n}.${part}`);
+  const cardOf = (s: ColonyState): string =>
+    nextActTwoCard(s, (id) => id !== `act2:chapter:${s.campaign.chapter}`)!.lines.join('\n');
+  const home = (s: ColonyState): ColonyState => {
+    const k = s.kindlings.wing.find((x) => x.no === 12)!;
+    k.status = 'recovered';
+    s.campaign.flags = s.campaign.flags.filter((f) => f !== 'first_drop');
+    return s;
+  };
+
+  it('are not captive in its opening, nor brought up at its end, nor when the Codex plays it again', () => {
+    expect(cardOf(at('ch7'))).toContain(text(7, 'intro'));
+    expect(cardOf(at('ch8'))).toContain(text(7, 'outro'));
+    const seven = home(at('ch7'));
+    expect(cardOf(seven)).toContain(text(7, 'intro.freed'));
+    expect(cardOf(seven)).not.toContain(text(7, 'intro'));
+    const eight = home(at('ch8'));
+    expect(cardOf(eight)).toContain(text(7, 'outro.freed'));
+    const replayed = seenCards(eight).flatMap((c) => c.lines);
+    expect(replayed).toContain(text(7, 'intro.freed'));
+    expect(replayed).toContain(text(7, 'outro.freed'));
+  }, 60_000);
+
+  it('come home by the drop otherwise, and the cards keep to it', () => {
+    const lines = seenCards(at('done')).flatMap((c) => c.lines);
+    expect(lines).toContain(text(7, 'intro'));
+    expect(lines).toContain(text(7, 'outro'));
   }, 60_000);
 });
 

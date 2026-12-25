@@ -121,7 +121,7 @@ _A gas line whips loose, spitting. Fire takes Quarters._
 
 | When | Kind | Words |
 | --- | --- | --- |
-| First responder in | CAPTION | The first person through the hatch was a sergeant of Marines named Hale, with her sleeves rolled up and a hose over her shoulder. She pointed people to the corners and they went. |
+| First responder in | CAPTION | The first person through the hatch was Hale, a sergeant of the Marines, the ship's infantry, with her sleeves rolled up and a hose over her shoulder. She pointed people to the corners and they went. |
 | Fire half out | RADIO, Hale | It's holding on the port side. Two more would finish it. |
 | Fire out | RADIO, Hale | Bridge, Hale. Fire's out. Four with burnt hands, and none of them bad. |
 | 30 s with nobody sent | RADIO, Hale | Bridge, Hale. I can keep it off the corridor but I can't put it out by myself. Send me people. |
@@ -306,7 +306,7 @@ _Okafor-Reyes is not surprised. Takeda sees only that she was quick. Leave it at
 
 _The hangar galleries, both flanks. Sixteen small ships in their cradles, numbers painted large on the nose._
 
-**CAPTION 1:** The _Ember_ carried sixteen small gunships to fight around her, called Kindlings and known by their numbers. Their crews, three hundred to a ship, had been asleep at their stations, and had been woken when the Pale were sighted.
+**CAPTION 1:** The _Ember_ carried sixteen small gunships to fight around her, called Kindlings and known by their numbers. Their crews, three hundred to a ship, were some of the forty thousand. They had slept at their stations and been woken when the Pale were sighted.
 
 **CAPTION 2:** K-03 was short of a door gunner. Hale had come down to the hangar to post her Marines, and when she heard that she handed her clipboard to a corporal and climbed in.
 
@@ -418,15 +418,15 @@ _The lances land. White, then the sound. Two rooms go dark._
 
 ## The first minutes in orbit
 
-_The clock starts here. The ship climbs, listing. Eden fills the lower half of the screen. Small lights blink on it, five in one long canyon._
+_The clock starts here. The ship climbs, listing. Eden fills the lower half of the screen, its night side: the canyon and the Vigil are behind the planet by now. The five lights are on the plot, not on the ground below._
 
 **PAGES. First orbit.** _Kicker: High orbit over Eden. Eyes: Moreau. Before chapter one's card; skippable._
 
-> They ran on past the Vigil and round the planet, until the curve of Eden stood between them and its light was gone. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
+> They ran on past the Vigil and round the planet, until the curve of Eden stood between them and its light was gone. Wren had dropped a string of radio buoys behind the ship, so that she could still hear the side they had left. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
 >
 > \---
 >
-> On the plot, five lights were blinking in one long canyon. They were distress beacons. “They have only just come down,” Wren was saying. “Those are five of our Kindlings, and one of them is K-03. The other nine I can't hear.”
+> On the plot, five lights were blinking in one long canyon on that far side. They were distress beacons. “They have only just come down,” Wren was saying. “Those are five of our Kindlings, and one of them is K-03. The other nine I can't hear.”
 >
 > Takeda had come up behind him with soot to the elbows. “People are asking when we go back for the others,” she said. “At home, I mean. What should I tell them?”
 >
