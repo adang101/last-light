@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { endingLayout, actOneClosingKey } from '../../src/game/story/endingLayout';
+import {
+  actOneEndingLayout,
+  endingLayout,
+  actOneClosingKey,
+} from '../../src/game/story/endingLayout';
 import { t } from '../../src/i18n';
 import { ENDING, ENDING_CORE } from '../../src/game/story/art';
 
@@ -15,6 +19,21 @@ describe('the ending layout', () => {
     expect(L.k).toBeGreaterThanOrEqual(1200 / ENDING.w);
     expect(L.y + ENDING.h * L.k).toBeCloseTo(800);
     expect(L.x).toBeLessThanOrEqual(0);
+  });
+});
+
+describe("Act I's ending on this screen", () => {
+  it('shows the whole picture and its words on a desktop', () => {
+    const L = actOneEndingLayout(1440, 900, 1);
+    expect(L.y).toBeGreaterThanOrEqual(0);
+    expect(L.text.w).toBeLessThanOrEqual(420);
+    expect(L.core.y).toBeGreaterThan(L.text.y);
+    expect(L.core.y).toBeLessThan(900);
+  });
+
+  it('covers a phone as before, and never starts the words over the top edge', () => {
+    expect(actOneEndingLayout(390, 844, 1)).toEqual(endingLayout(390, 844));
+    expect(actOneEndingLayout(800, 1200, 1).text.y).toBeGreaterThanOrEqual(24);
   });
 });
 

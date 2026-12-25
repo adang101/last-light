@@ -110,16 +110,16 @@ describe('a story card', () => {
     (w, h, size) => {
       writeSetting('textSize', size as 1);
       const px = parseFloat(fontPx(13));
-      for (const card of cards) {
+      const goals = ['Build a Salvage Bay', 'Take the wrecked lander']; // (a replayed card has none)
+      for (const seen of cards) {
+        const card = seen.id.startsWith('chapter') ? { ...seen, goals } : seen;
         const { scene, ui, inside } = open(card, w, h);
-        const paragraphs = new Set<string>();
         const read: string[] = [];
         const whole = wholeOf(card.lines);
         for (let guard = 0; ui.cardOpen && guard < 40; guard++) {
           expect(audit(scene, w, h), `${card.id}, page ${guard + 1}`).toEqual([]);
           const page = texts(scene).filter((o) => whole.includes(flat(o.text)) && o.size === px);
           expect(page.length > 0 || inside.page === inside.pages - 1, card.id).toBe(true);
-          for (const o of page) paragraphs.add(o.text);
           read.push(...page.map((o) => o.text));
           const words = texts(scene).map((o) => o.text);
           expect(words).toContain(
