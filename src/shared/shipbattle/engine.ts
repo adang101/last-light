@@ -39,6 +39,7 @@ import {
   PD_SHOT_PERCENT,
   PD_SHOTS_PER_WORTH,
   REPAIR_RATE,
+  SALVAGE_IDLE_WORTH,
   SALVAGE_POINTS_PER_HULL,
   SALVAGE_RATE,
   SOLDIER_BOARD_MULT,
@@ -51,6 +52,7 @@ import {
   WALK_PER_TICK,
   WING_SIZE,
   WING_SLOW_PERCENT,
+  WRECK_MENDED_AT,
 } from '../../data/shipbattle/balance';
 import { Rng } from '../rng';
 import { linked, nextTowardBridge } from '../vault/route';
@@ -59,7 +61,6 @@ import {
   availablePips,
   bridgeState,
   condition,
-  crewAt,
   enemyDef,
   enemyEvasion,
   enemyScreenMax,
@@ -125,6 +126,7 @@ export function createShipBattle(setup: ShipBattleSetup, seed: number): ShipBatt
     rooms: setup.rooms.map((r) => ({
       ...r,
       startIntegrity: r.integrity,
+      wrecked: r.integrity <= 0,
       fire: 0,
       breach: 0,
       boarders: 0,
@@ -235,7 +237,12 @@ function charge(s: ShipBattleState): void {
   for (const w of s.weapons) {
     const def = EMBER_WEAPONS.find((d) => d.id === w.id);
     if (!def || !weaponPowered(w.id, power) || w.ammo === 0) continue;
-    const rate = def.kind === 'dawnbreaker' ? CHARGE_PER_TICK * power.dawnbreaker : gunRate;
+    const rate =
+      def.kind === 'dawnbreaker'
+        ? CHARGE_PER_TICK * power.dawnbreaker
+        : def.kind === 'deck'
+          ? gunRate
+          : CHARGE_PER_TICK;
     w.charge = Math.min(def.charge, w.charge + rate);
   }
 
@@ -322,6 +329,7 @@ function damageRoom(s: ShipBattleState, r: RoomState, amount: number): void {
   if (r.integrity <= 0 || amount <= 0) return;
   r.integrity = Math.max(0, r.integrity - amount);
   if (r.integrity > 0) return;
+  r.wrecked = true;
   s.events.push({ type: 'room_wrecked', roomId: r.id });
   if (r.fire > 0) endHazard(s, r, 'fire'); // a wreck has nothing left to burn
   if (r.boarders > 0) moveBoarders(s, r);
@@ -505,9 +513,11 @@ function tend(s: ShipBattleState, r: RoomState): void {
     }
   }
   if (r.fire <= 0 && r.breach <= 0 && r.boarders <= 0 && r.integrity < FULL && engineers > 0) {
-    const wreck = r.integrity <= 0;
     r.integrity = Math.min(FULL, r.integrity + Math.max(1, Math.round(engineers * REPAIR_RATE)));
-    if (wreck) s.events.push({ type: 'room_mended', roomId: r.id });
+    if (r.wrecked && r.integrity >= WRECK_MENDED_AT) {
+      r.wrecked = false;
+      s.events.push({ type: 'room_mended', roomId: r.id });
+    }
   }
 }
 
@@ -536,10 +546,9 @@ function mendHull(s: ShipBattleState): void {
   if (s.hull >= s.hullMax) return;
   for (const r of roomsOfRole(s, 'salvage')) {
     const c = condition(r);
-    if (c === 0 || crewAt(s, r).length === 0) continue;
-    s.mendPoints += Math.round(
-      (SALVAGE_RATE[r.tier - 1] as number) * postWorth(s, r, 'engineering') * c,
-    );
+    if (c === 0) continue;
+    const hands = SALVAGE_IDLE_WORTH + postWorth(s, r, 'engineering');
+    s.mendPoints += Math.round((SALVAGE_RATE[r.tier - 1] as number) * hands * c);
   }
   while (s.mendPoints >= SALVAGE_POINTS_PER_HULL && s.hull < s.hullMax) {
     s.mendPoints -= SALVAGE_POINTS_PER_HULL;

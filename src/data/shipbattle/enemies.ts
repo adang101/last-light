@@ -134,7 +134,7 @@ export const ENEMIES: Readonly<Record<EnemyId, EnemyDef>> = {
   aegis_harrier: {
     id: 'aegis_harrier',
     nameKey: 'shipbattle.enemy.aegis_harrier',
-    hull: 64,
+    hull: 54,
     evasion: 12,
     screen: 2,
     screenRebuild: 90,

@@ -30,7 +30,8 @@ export function shipBattleOutcome(s: ShipBattleState): ShipBattleOutcome | null 
     result: s.result,
     rooms: s.rooms.flatMap((r) => {
       // A story fight leaves every room at least partly whole (a room that began worse stays as it began).
-      const at = Math.ceil(Math.max(r.integrity, def.keepRoomsAt) / 10);
+      // A room still out of action is left wrecked.
+      const at = Math.ceil(Math.max(r.wrecked ? 0 : r.integrity, def.keepRoomsAt) / 10);
       return at < Math.ceil(r.startIntegrity / 10) ? [{ id: r.id, integrity: at }] : [];
     }),
     injured: s.crew.filter((p) => p.hurt || p.health < INJURED_BELOW).map((p) => p.id),

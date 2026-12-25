@@ -76,7 +76,7 @@ export function postWorth(s: ShipBattleState, room: RoomState, skill: keyof Wort
 
 /** 0 for a wreck or a room given over to space or boarders, 0.5 badly damaged, else 1. */
 export function condition(r: RoomState): number {
-  if (r.integrity <= 0 || r.venting || r.boarders > 0) return 0;
+  if (r.wrecked || r.venting || r.boarders > 0) return 0;
   return r.integrity <= HALF_WORKING_AT ? 0.5 : 1;
 }
 

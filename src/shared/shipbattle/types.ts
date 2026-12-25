@@ -61,6 +61,8 @@ export type Hazard = 'fire' | 'breach' | 'boarders';
 
 export interface RoomState extends SetupRoom {
   startIntegrity: number;
+  /** At 0 integrity, and until mended part of the way: it does nothing. */
+  wrecked: boolean;
   /** Strength of each hazard, 0: none. */
   fire: number;
   breach: number;

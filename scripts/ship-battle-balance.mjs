@@ -25,10 +25,13 @@ try {
     outfile: out,
     logLevel: 'error',
   });
-  const { report } = await import(pathToFileURL(out).href);
+  const { report, measure } = await import(pathToFileURL(out).href);
   const started = Date.now();
   console.log(report(Number(arg('n', 80)), arg('only', undefined)));
-  console.log(`\n${((Date.now() - started) / 1000).toFixed(1)} s`);
+  // The one target stated as a number, on enough battles to read it.
+  const r = measure('aegis_harrier', 'normal', 'plain', 600);
+  console.log(`\nraider, normal ship, plain captain, 600 battles: ${r.win}% won`);
+  console.log(`${((Date.now() - started) / 1000).toFixed(1)} s`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

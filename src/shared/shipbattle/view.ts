@@ -70,7 +70,7 @@ export function shipBattleView(s: ShipBattleState) {
           x: r.x,
           cells: r.cells,
           integrity: r.integrity / FULL,
-          wrecked: r.integrity <= 0,
+          wrecked: r.wrecked,
           working: condition(r),
           fire: r.fire / FULL,
           breach: r.breach / FULL,

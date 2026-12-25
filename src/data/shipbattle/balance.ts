@@ -42,6 +42,8 @@ export const POSTS: Readonly<Record<RoomRole, number>> = {
 /** A room holds this many people for each cell, and this many more. */
 export const ROOM_HOLDS_PER_CELL = 2;
 export const ROOM_HOLDS_EXTRA = 3;
+/** A wrecked room works again once it has been mended to this. */
+export const WRECK_MENDED_AT = 300;
 /** A damaged room at or below this integrity works at half. */
 export const HALF_WORKING_AT = 500;
 
@@ -131,9 +133,10 @@ export const EMBER_WEAPONS: readonly EmberWeapon[] = [
 export const PD_SHOT_PERCENT: readonly [number, number, number] = [25, 35, 45];
 export const PD_SHOTS_PER_WORTH = 1;
 
-/** Damage control: points a tick per crew worth (by tier), and the points that mend one hull. */
+/** Damage control: points a tick per crew worth (by tier), what the bay does with nobody in it, and a hull's points. */
 export const SALVAGE_RATE: readonly [number, number, number] = [10, 14, 18];
-export const SALVAGE_POINTS_PER_HULL = 4000;
+export const SALVAGE_IDLE_WORTH = 0.5;
+export const SALVAGE_POINTS_PER_HULL = 5000;
 
 /** Healing, tenths of health a tick: in a Medbay (plus per crew worth), and lying anywhere else. */
 export const MEDBAY_HEAL: readonly [number, number, number] = [3, 4, 5];
