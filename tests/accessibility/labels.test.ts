@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { tables } from '../../src/i18n';
 import { EndTurnControl, HOLD_MS } from '../../src/game/battle/endTurnControl';
 import { nextPage } from '../../src/game/ui/tapPage';
+import { cycleZoom } from '../../src/game/eden/mapView';
 import { settingsRows } from '../../src/game/ui/settingsModel';
 import { writeSetting } from '../../src/game/settings';
 
@@ -125,12 +126,23 @@ const DRAGS: Readonly<Record<string, string>> = {
   'battle/BattleScene.ts':
     'camera: tap the minimap, Next unit, the zoom button. no hold or long-press',
   'battle/Minimap.ts': 'a tap on the minimap moves the camera too',
-  'eden/EdenView.ts': 'camera: no full tap path (the Act II zoom button only)',
+  'eden/EdenView.ts': 'camera: the Zoom button zooms; panning has no full tap path',
   'scenes/TitleScene.ts': 'parallax only: nothing to do',
-  'calls/CallsUi.ts': 'owned by another change; reported, not covered here',
+  'calls/CallsUi.ts': 'the page button (TapScroll)',
 };
 
 describe('every long-press and drag has a tap path', () => {
+  it('zooms the cutaway and the war table at a tap, in every act', () => {
+    const scene = source('colony/ColonyScene.ts');
+    expect(scene).toContain("labelKey: 'ui.access.zoom'");
+    expect(scene).toContain('this.eden?.cycleZoom()');
+    const limits = { min: 0.5, max: 1.5 };
+    const seen = [limits.min];
+    for (let i = 0; i < 3; i++) seen.push(cycleZoom(seen[i]!, 0.5, limits));
+    expect(seen).toEqual([0.5, 1, 1.5, 0.5]);
+    expect(cycleZoom(0.8, 0, limits)).toBeCloseTo(Math.sqrt(0.75));
+  });
+
   it('knows each place that follows a finger', () => {
     const found = files.filter((f) => source(f).includes("'pointermove'")).sort();
     expect(found).toEqual(Object.keys(DRAGS).sort());

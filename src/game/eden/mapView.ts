@@ -215,6 +215,16 @@ export function snapZoom(zoom: number, step: number, l: ZoomLimits): number {
   return Math.min(l.max, Math.max(l.min, k * step));
 }
 
+/**
+ * The zoom the war table's Zoom button goes to: the farthest, one between and the closest, in turn. `step` is the pixel
+ * art's whole step (0: none to snap to).
+ */
+export function cycleZoom(zoom: number, step: number, l: ZoomLimits): number {
+  const between = Math.sqrt(l.min * l.max);
+  const stops = [l.min, step > 0 ? snapZoom(between, step, l) : between, l.max];
+  return stops.find((z) => z > zoom + 1e-6) ?? l.min;
+}
+
 /** The next whole step up (dir 1) or down (dir -1) from a zoom, inside snapped limits. */
 export function stepZoom(zoom: number, step: number, dir: 1 | -1, l: ZoomLimits): number {
   return snapZoom(Math.round(zoom / step) * step + dir * step, step, l);

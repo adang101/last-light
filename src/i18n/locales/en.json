@@ -250,6 +250,7 @@
   "battle.log.battle_defeat": "Defeat. The squad is down.",
   "battle.log.battle_aborted": "Mission aborted. Everyone who could leave is out.",
   "ui.title.continue": "Continue battle",
+  "ui.access.zoom": "Zoom",
   "ui.access.more": "⋯",
   "ui.access.colonist_more": "Move this colonist",
   "ui.access.page_down": "▼",

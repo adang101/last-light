@@ -78,6 +78,7 @@ import {
   screenToTable,
   snapLimits,
   snapZoom,
+  cycleZoom,
   stepZoom,
   tableToScreen,
   wheelFactor,
@@ -1734,6 +1735,12 @@ export class EdenView {
   }
 
   /** Zoom by a factor around a screen point (clamped). */
+  /** The tap path for pinch and wheel (M4k): the next of three zooms about the table's middle. */
+  cycleZoom(): void {
+    const step = this.pixel ? this.zoomStep : 0;
+    this.zoomTo({ ...this.view, zoom: cycleZoom(this.view.zoom, step, this.limits) });
+  }
+
   zoomBy(factor: number, sx: number, sy: number): void {
     this.stopZoom();
     const zoom =

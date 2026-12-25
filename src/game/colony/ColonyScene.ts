@@ -12,6 +12,7 @@ import { dropRangeReport, rangeStart, readRangeReport } from '../battle/rangeBat
 import { StoryUi } from '../story/StoryUi';
 import { ConvoyStrip } from '../story/ConvoyStrip';
 import { CallsUi } from '../calls/CallsUi';
+import { Button } from '../ui/Button';
 import { callChipModel, callNews } from '../calls/model';
 import { convoyStrip } from '../story/actTwoModel';
 import type { StoryHost } from '../story/StoryUi';
@@ -92,7 +93,7 @@ import {
 import { setBackdropCanvas } from '../ui/backdrop';
 import { HoloRect } from '../ui/holo';
 import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
 import {
   BAY_INSET,
   CELL_H,
@@ -497,6 +498,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private strikeUi!: StrikeUi;
   private convoyStrip!: ConvoyStrip;
   private callsUi!: CallsUi;
+  /** The tap path for pinch and wheel, over the cutaway and the war table. */
+  private zoomBtn!: Button;
   /** Which calls' notices have been said this session. */
   private readonly callsSaid = new Set<string>();
   /** A mission to open on the Map tab once the war table has loaded (the banner, or a soldier's sheet). */
@@ -2070,6 +2073,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       closeOthers: () => this.closeOtherSheets(),
       changed: () => this.layoutBars(),
     });
+    this.zoomBtn = new Button(this, 0, 0, {
+      labelKey: 'ui.access.zoom',
+      fontSize: 12,
+      minWidth: MIN_TAP,
+      minHeight: MIN_TAP,
+      padX: 6,
+      onClick: () => this.cycleZoom(),
+    })
+      .setDepth(HUD_DEPTH + 3)
+      .setVisible(false);
     this.squads = new SquadsView(this, this.squadsHost());
     this.research = new ResearchView(this, this.researchHost());
     this.story = new StoryUi(
@@ -2357,6 +2370,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       under,
       Math.min(bw, 420),
     );
+    // The zoom button stands at the right, under the banners.
+    this.zoomBtn.setVisible(quiet);
+    if (quiet) {
+      this.zoomBtn.setPosition(x + bw - this.zoomBtn.width / 2, under + this.zoomBtn.height / 2);
+    }
     // M4k: the calls' chip, under the rest, a strike banner included: a call can run out during a warning.
     const strip = this.convoyStrip.rect.h;
     this.callsUi.placeChip(
@@ -3057,8 +3075,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       { x: 0, y: h - TAB_H, w, h: TAB_H },
       ...(this.tab === 'colony' ? [this.cluster.rect] : []),
       ...(sheet ? [sheet] : []),
+      ...(this.zoomBtn?.visible ? [this.zoomRect()] : []),
       ...(this.story?.chipRects() ?? []),
     ];
+  }
+
+  private zoomRect(): Rect {
+    const b = this.zoomBtn;
+    return { x: b.x - b.width / 2, y: b.y - b.height / 2, w: b.width, h: b.height };
   }
 
   private placeEventLine(now: number): void {
@@ -3193,6 +3217,20 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private inViewport(x: number, y: number): boolean {
     const vp = this.viewport;
     return x >= vp.x && x <= vp.x + vp.w && y >= vp.y && y <= vp.y + vp.h;
+  }
+
+  private cycleZoom(): void {
+    if (this.tab === 'map') return void this.eden?.cycleZoom();
+    const levels = zoomLevels();
+    this.zoomIndex = (this.zoomIndex + 1) % levels.length;
+    const vp = this.viewport;
+    this.goal = zoomAround(
+      this.goal,
+      vp,
+      levels[this.zoomIndex]!,
+      vp.x + vp.w / 2,
+      vp.y + vp.h / 2,
+    );
   }
 
   private stepZoom(dir: number, sx: number, sy: number): void {

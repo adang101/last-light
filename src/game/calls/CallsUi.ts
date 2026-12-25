@@ -12,6 +12,7 @@ import { releaseStoryArt, ensureStoryArt } from '../story/artSource';
 import { pixelCardScale } from '../story/art';
 import { colonyKeys } from '../colony/art';
 import { Button } from '../ui/Button';
+import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
 import { CALL_CARD } from './art';
@@ -57,6 +58,8 @@ export class CallsUi {
   private scroll = 0;
   private maxScroll = 0;
   private drag: { y: number; from: number; moved: boolean } | null = null;
+  /** The tap path for the drag that scrolls the list. */
+  private tap: TapScroll | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -153,6 +156,7 @@ export class CallsUi {
   }
 
   private clearList(): void {
+    this.tap?.hide();
     for (const o of this.listObjects) o.destroy();
     this.listObjects = [];
     this.times.clear();
@@ -282,8 +286,15 @@ export class CallsUi {
       });
       if (side) cy += row + 8;
     }
-    this.maxScroll = Math.max(0, cy + this.scroll - (y + h));
+    const over = cy + this.scroll - (y + h);
+    this.maxScroll = over > 0 ? over + TAP_SCROLL_ROOM : 0;
     this.clip(area);
+    this.tap ??= new TapScroll(this.scene, DEPTH + 4, (v) => {
+      this.scroll = v;
+      this.listSig = '';
+      this.refresh();
+    });
+    this.tap.place(area, this.scroll, this.maxScroll);
   }
 
   /** Scrolled or too long: nothing is drawn over the tabs or the bars above. */
