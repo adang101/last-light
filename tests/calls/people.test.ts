@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { getArchetype } from '../../src/data/calls';
 import type { ArchetypeId, TwistId } from '../../src/data/calls';
 import { t } from '../../src/i18n';
+import { chebyshev } from '../../src/shared/battle/grid';
+import { LIGHT_CLEAR } from '../../src/shared/battle/twists';
 import { buildMissionBattle, intelMarksOf } from '../../src/game/battle/missionBattle';
 import { callCards } from '../../src/shared/calls/views';
 import { cloneState } from '../../src/shared/colony/state';
@@ -11,7 +13,7 @@ import { callAfterLines, callNotes, leftByLeaving } from '../../src/game/battle/
 import type { ColonyEvent } from '../../src/shared/colony/types';
 import { fieldIds } from '../../src/shared/missions/field';
 import { contact } from './fight';
-import { launchCall, must, run, squad, withCall } from './helpers';
+import { launchCall, must, run, squad, STAGE_GEAR, stageOf, withCall } from './helpers';
 
 const ALL = { objective: true, podCount: true, podDetail: true };
 const STRONG = { rank: 'captain', weapon: 3, armor: 3 } as const;
@@ -157,5 +159,26 @@ describe('a false call that is bait', () => {
     const at = run(sent, sent.missions[0]!.arriveAt).s;
     const spec = missionBattleSpec(at, at.missions[0]!.id)!;
     expect(callCards(s)[0]!.garrison.podCount).toBe(buildMissionBattle(spec, {}).pods.length);
+  }, 60_000);
+});
+
+const contactFrom = (a: ArchetypeId, twist: TwistId, from: number) =>
+  contact(a, twist, stageOf(a), STAGE_GEAR[stageOf(a)], from);
+
+describe('the hard light', () => {
+  it('stands well clear of the post’s own pylon, on the way to it', () => {
+    let checked = 0;
+    for (let from = 1; checked < 8; from += 101) {
+      const spec = contactFrom('listening_post', 'hard_light', from);
+      const state = buildMissionBattle(spec, {});
+      const light = state.pois!.find((p) => p.id === state.hardLight!.poiId)!;
+      for (const p of state.pois!) {
+        if (p.tag !== 'pylon' || p.id === light.id) continue;
+        expect(chebyshev(p.pos, light.pos), `seed ${from}`).toBeGreaterThanOrEqual(LIGHT_CLEAR);
+      }
+      // The button it names is the button there is.
+      expect(t('battle.call.opening.hard_light')).toContain(t('battle.action.interact'));
+      checked++;
+    }
   }, 60_000);
 });

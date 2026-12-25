@@ -36,7 +36,8 @@ import {
 } from '../pixel/boardThemes';
 import { podStage } from './groundWar';
 import type { WarSprite } from './groundWar';
-import { FONT_DISPLAY, PALETTE } from '../ui/theme';
+import { FONT_DISPLAY, FONT_MONO, PALETTE } from '../ui/theme';
+import { t } from '../../i18n';
 import {
   boardBounds,
   depthOf,
@@ -120,7 +121,8 @@ export interface SiteSprite {
 /** A point of interest drawn on the board (the scene decides which are known and in what state). */
 export interface PoiMarker {
   id: string;
-  kind: 'objective' | 'extraction' | 'pod';
+  /** `light`: the hard light's pylon (M4k), teal, a square head and its name. */
+  kind: 'objective' | 'extraction' | 'pod' | 'light';
   pos: Pos;
   area: readonly Pos[];
   /** active: the thing to do now; done: finished; idle: not needed yet. */
@@ -144,6 +146,7 @@ const AMBER = PALETTE.amber;
 const YELLOW = PALETTE.dash;
 const RED = PALETTE.vael;
 const GREEN = PALETTE.heal;
+const TEAL = 0x3fd9c8;
 
 const lerp = (a: Vec2, b: Vec2, f: number): Vec2 => ({
   x: a.x + (b.x - a.x) * f,
@@ -175,6 +178,7 @@ export class IsoRenderer {
   private readonly poiLow: Phaser.GameObjects.Graphics;
   private readonly poiTop: Phaser.GameObjects.Graphics;
   private poiMarkers: PoiMarker[] = [];
+  private lightLabel: Phaser.GameObjects.Text | null = null;
   private site: SiteSprite[] = [];
   private siteImgs = new Map<string, { img: Phaser.GameObjects.Image; frame: string }>();
   private blocks: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
@@ -304,6 +308,7 @@ export class IsoRenderer {
     const top = this.poiTop;
     low.clear();
     top.clear();
+    this.lightLabel?.setVisible(false);
     if (this.poiMarkers.length === 0) return;
     const k = this.reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeMs / 320);
     for (const m of this.poiMarkers) {
@@ -324,6 +329,10 @@ export class IsoRenderer {
         top.lineStyle(2, RED, 0.95).lineBetween(c.x, c.y, c.x, c.y - h + 8);
         top.lineStyle(2, RED, 1);
         this.strokePoly(top, dm);
+        continue;
+      }
+      if (m.kind === 'light') {
+        this.drawLight(m.pos, k);
         continue;
       }
       const color = m.state === 'done' ? GREEN : m.kind === 'extraction' ? GREEN : AMBER;
@@ -355,6 +364,36 @@ export class IsoRenderer {
       top.lineStyle(2, 0x05080d, alpha);
       this.strokePoly(top, dm);
     }
+  }
+
+  /** The hard light's pylon: a teal ring, a square head (a shape of its own, not a colour alone) and its name. */
+  private drawLight(pos: Pos, k: number): void {
+    const c = this.toWorld(pos.x + 0.5, pos.y + 0.5, this.tileTopZ(pos));
+    const ring = 36 + k * 10;
+    this.poiLow.lineStyle(3, TEAL, 1).strokeEllipse(c.x, c.y, ring, ring / 2);
+    const h = 40 + k * 4;
+    const top = this.poiTop;
+    top.lineStyle(3, TEAL, 0.95).lineBetween(c.x, c.y, c.x, c.y - h);
+    top.fillStyle(TEAL, 1).fillRect(c.x - 6, c.y - h - 6, 12, 12);
+    top.lineStyle(2, 0x05080d, 1).strokeRect(c.x - 6, c.y - h - 6, 12, 12);
+    if (!this.lightLabel) {
+      this.lightLabel = this.scene.add
+        .text(0, 0, t('call.poi.hard_light'), {
+          fontFamily: FONT_MONO,
+          fontSize: '11px',
+          color: '#bdf4ee',
+          backgroundColor: '#07181b',
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5, 1)
+        .setResolution(DPR);
+      this.world.add(this.lightLabel);
+    }
+    // The same size on the screen at every zoom.
+    this.lightLabel
+      .setScale(1 / this.world.scaleX)
+      .setPosition(c.x, c.y - h - 8)
+      .setVisible(true);
   }
 
   // ---------------------------------------------------------------- backdrop

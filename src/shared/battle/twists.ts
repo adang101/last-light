@@ -7,6 +7,7 @@ import { refreshKnowledge } from './engine';
 import { markExploredFrom } from './explore';
 import { chebyshev, isWalkable, stepNeighbors } from './grid';
 import { getReachableTiles } from './movement';
+import { interactPoi } from './objective';
 import { activeSoldiers, unitAt } from './units';
 import type { BattleState, BattleUnit, Pos } from './types';
 
@@ -26,6 +27,9 @@ function walk(state: BattleState, from: Pos): { at: Pos; d: number }[] {
   }
   return out;
 }
+
+/** The objective's tile, on a map that has one to work. */
+const interactPos = (state: BattleState): Pos | undefined => interactPoi(state)?.pos;
 
 const soldiersOf = (state: BattleState): BattleUnit[] =>
   state.units.filter((u) => u.team === 'player' && u.classId !== null);
@@ -86,24 +90,45 @@ export function applyWalkOut(state: BattleState): void {
   zone.area = area;
 }
 
+/** The light pylon stands at least this far from any other pylon, where the map allows. */
+export const LIGHT_CLEAR = 6;
+/** A tile is "on the approach" when the way through it is no longer than the shortest way plus this. */
+const LIGHT_DETOUR = 4;
+
 /**
- * Hard light: every guard carries a shield until the pylon is broken. The pylon stands a fair walk in, on the side of
- * the guards, and breaking it takes one AP beside it.
+ * Hard light: every guard carries a shield until the pylon is broken. The pylon stands a fair walk in, on the squad's
+ * way to the objective (or to the guards' middle) and well apart from any other pylon, and breaking it takes one AP
+ * beside it.
  */
 export function applyHardLight(state: BattleState, shield: number): void {
   const start = soldiersOf(state)[0]?.pos;
   if (!start) return;
-  const reach = walk(state, start).filter((t) => !unitAt(state, t.at) && t.d >= 12);
+  const from = walk(state, start);
+  const reach = from.filter((t) => !unitAt(state, t.at) && t.d >= 12);
   const enemies = state.units.filter((u) => u.team === 'enemy');
   if (enemies.length === 0) return;
-  // Among the guards but not under them: the walkable tile nearest their middle that none stands within 3 of.
   const mid = {
     x: enemies.reduce((n, e) => n + e.pos.x, 0) / enemies.length,
     y: enemies.reduce((n, e) => n + e.pos.y, 0) / enemies.length,
   };
   const gap = (p: Pos): number => (p.x - mid.x) ** 2 + (p.y - mid.y) ** 2;
-  const clear = reach.filter((t) => enemyGap(state, t.at) >= 3);
-  const best = (clear.length > 0 ? clear : reach).sort(
+  const pylons = (state.pois ?? []).filter((p) => p.tag === 'pylon');
+  // Keep what the map allows: clear of the guards, then of other pylons, then on the approach.
+  const narrow = <T>(list: T[], keep: (t: T) => boolean): T[] => {
+    const out = list.filter(keep);
+    return out.length > 0 ? out : list;
+  };
+  let pool = narrow(reach, (t) => enemyGap(state, t.at) >= 3);
+  pool = narrow(pool, (t) => pylons.every((p) => chebyshev(p.pos, t.at) >= LIGHT_CLEAR));
+  const goal =
+    interactPos(state) ??
+    [...from].sort((a, b) => gap(a.at) - gap(b.at) || a.at.y - b.at.y || a.at.x - b.at.x)[0]!.at;
+  const back = new Map(walk(state, goal).map((t) => [key(t.at), t.d]));
+  const whole = back.get(key(start));
+  if (whole !== undefined) {
+    pool = narrow(pool, (t) => t.d + (back.get(key(t.at)) ?? Infinity) <= whole + LIGHT_DETOUR);
+  }
+  const best = [...pool].sort(
     (a, b) => gap(a.at) - gap(b.at) || a.at.y - b.at.y || a.at.x - b.at.x,
   )[0];
   if (!best) return;

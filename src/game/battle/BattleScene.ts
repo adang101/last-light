@@ -1991,13 +1991,15 @@ export class BattleScene extends Phaser.Scene {
       const marked = walk || (!!intel && samePos(poi.pos, intel));
       if (!marked && !isExplored(state, poi.pos.x, poi.pos.y)) continue;
       const light = poi.id === state.hardLight?.poiId && !state.hardLight.broken;
-      if (light || poi === objective || poi.id === objective?.id)
+      if (light) {
+        out.push({ id: poi.id, kind: 'light', pos: poi.pos, area: poi.area, state: 'active' });
+      } else if (poi === objective || poi.id === objective?.id)
         out.push({
           id: poi.id,
           kind: 'objective',
           pos: poi.pos,
           area: poi.area,
-          state: !light && state.objectiveDone ? 'done' : 'active',
+          state: state.objectiveDone ? 'done' : 'active',
         });
       else if (extraction && poi.id === extraction.id)
         out.push({

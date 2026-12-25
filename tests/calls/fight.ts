@@ -12,8 +12,9 @@ export function contact(
   twist: TwistId,
   stage: Stage = stageOf(archetype),
   gear: Gear = STAGE_GEAR[stage],
+  from = 1,
 ): BattleSpec {
-  const { s, call } = withCall(stage, archetype, twist);
+  const { s, call } = withCall(stage, archetype, twist, from);
   // The worst a call can be: a false call that is bait.
   if (twist === 'false_call') s.calls!.open[0]!.trap = true;
   const ids = squad(s, gear);

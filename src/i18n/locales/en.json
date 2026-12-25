@@ -3600,7 +3600,7 @@
   "battle.call.opening.guest": "{name} is with us, marked in green, and must get home.",
   "battle.call.opening.false_call": "This may be bait: {odds} in 100.",
   "battle.call.opening.already_looted": "Picked over: fewer guards, and less to take.",
-  "battle.call.opening.hard_light": "Hard light: their shields hold until a soldier beside the pylon uses Interact.",
+  "battle.call.opening.hard_light": "Hard light: their shields hold until a soldier beside the pylon uses Hack.",
   "battle.call.opening.no_dropship": "No dropship: walk out at the marked edge. No Medevac, no Extraction.",
   "ui.calls.after.won": "{call}: done. It pays when the squad is home.",
   "ui.calls.after.partial": "{call}: half done. It pays half when the squad is home.",
