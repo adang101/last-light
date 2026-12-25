@@ -224,6 +224,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 2,
   }),
   mote: unit('mote', 'aegis', mote, {
+    ...SHELL,
     ...SMALL,
     scale: 0.9,
     height: [17, 24],
@@ -233,6 +234,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 2,
   }),
   skitter: unit('skitter', 'aegis', skitter, {
+    ...SHELL,
     ...SMALL,
     scale: 0.9,
     height: [22, 33],
@@ -260,6 +262,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 10,
   }),
   stalker: unit('stalker', 'aegis', stalker, {
+    ...SHELL,
     ...SMALL,
     scale: 1,
     height: [36, 50],
@@ -277,6 +280,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     ghost: true,
   }),
   colossus: unit('colossus', 'aegis', colossus, {
+    ...SHELL,
     cell: { w: 96, h: 88 },
     anchor: { x: 48, y: 72 },
     scale: 1.15,
@@ -286,6 +290,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 10,
   }),
   colossus_enraged: unit('colossus_enraged', 'aegis', colossusEnraged, {
+    ...SHELL,
     cell: { w: 96, h: 88 },
     anchor: { x: 48, y: 72 },
     scale: 1.15,
@@ -295,6 +300,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 10,
   }),
   walker: unit('walker', 'aegis', walker, {
+    ...SHELL,
     cell: { w: 128, h: 112 },
     anchor: { x: 64, y: 90 },
     scale: 0.95,
@@ -306,6 +312,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 0,
   }),
   walker_crippled: unit('walker_crippled', 'aegis', walkerCrippled, {
+    ...SHELL,
     cell: { w: 128, h: 112 },
     anchor: { x: 64, y: 90 },
     scale: 0.95,
@@ -316,6 +323,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 0,
   }),
   skiff: unit('skiff', 'aegis', skiff, {
+    ...SHELL,
     cell: { w: 112, h: 96 },
     anchor: { x: 56, y: 84 },
     scale: 1.1,
@@ -326,6 +334,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 0,
   }),
   hierarch: unit('hierarch', 'aegis', hierarch, {
+    ...SHELL,
     cell: { w: 96, h: 112 },
     anchor: { x: 48, y: 100 },
     scale: 1,
@@ -335,6 +344,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 12,
   }),
   kel_vas: unit('kel_vas', 'aegis', kelVas, {
+    ...SHELL,
     cell: { w: 96, h: 104 },
     anchor: { x: 48, y: 94 },
     scale: 1.2,

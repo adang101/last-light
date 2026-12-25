@@ -22,6 +22,7 @@ import {
   mul,
   mv,
   renderPrims,
+  rotX,
   rotY,
   rotZ,
   sub,
@@ -314,8 +315,8 @@ function kite(pulse: number): Prim[] {
   }
   out.push(
     frameBox([-1.8, 0, 1], [1, 5, 15], 'kiteback'),
-    light([0.6, 0, 9.4], [0.7, 1.1, 7.6], 'kiteglow', pulse),
-    light([0.9, 0, -8], [0.6, 0.8, 6], 'kiteglow', pulse),
+    light([0.6, 0, 9.4], [0.8, 1.9, 7], 'kiteglow', pulse),
+    light([0.9, 0, -8], [0.6, 1.1, 5], 'kiteglow', pulse),
     plate([2.2, 0, 3.4], [2, 0, -4.6], 2.6, 1.2, [0.3, 0.8], 'kiteboss', [1, 0, 0], { bias: 1 }),
   );
   return out;
@@ -347,7 +348,13 @@ export function shoulder(side: -1 | 1, name: string, pulse: number, k: number): 
   ];
 }
 
-export function sentinel(frame: number, pose: SentinelPose = 'idle', phase = frame / 4): Model {
+/** The Sentinel's body; `prime` leaves off the crest and the arms, which Kel-Vas has of its own (constructs.ts). */
+export function sentinel(
+  frame: number,
+  pose: SentinelPose = 'idle',
+  phase = frame / 4,
+  prime = false,
+): Model {
   const walking = pose === 'walk';
   const aiming = pose === 'aim' || pose === 'shoot';
   const kick = recoil(pose, frame) * 2;
@@ -398,7 +405,7 @@ export function sentinel(frame: number, pose: SentinelPose = 'idle', phase = fra
   const chest = hi([0, 0, 45]);
   out.push(
     frameBox(add(chest, [-0.8, 0, 0]), [4, 7, 6.6], 'drum', { round: 2 }),
-    light(add(chest, [3.9, 0, 0.6]), [0.8, 1.5, 5.6], 'keel', pulse + 1),
+    light(add(chest, [4.6, 0, 1.6]), [0.9, 2.1, 4.8], 'keel', pulse + 1),
     light(add(chest, [-4.8, 0, 1]), [0.8, 1.3, 4.6], 'backglow', pulse),
   );
   for (const side of [-1, 1] as const)
@@ -433,28 +440,29 @@ export function sentinel(frame: number, pose: SentinelPose = 'idle', phase = fra
       ),
     );
 
-  // Head: a narrow helm under a tall swept crest, one wide eye in a black face.
-  const head = hi([2.2, 0, 57.4]);
+  // Head: a broad helm with a black face, and across it a chevron of light, two slits raked down to the middle: it
+  // scowls from the front and shows a hard slash from the side. The crest starts behind the brow and sweeps back.
+  const head = hi([2.4, 0, 57.6]);
   out.push(
-    strut(add(head, [-1.4, 0, -6]), add(head, [-0.4, 0, -1]), 1.9, 'neck'),
-    frameBox(add(head, [0.9, 0, -0.6]), [2.8, 3, 3.4], 'face'),
-    light(add(head, [3.8, 0, 0.3]), [0.6, 2.7, 1.1], 'eye', 4),
+    strut(add(head, [-1.6, 0, -6]), add(head, [-0.6, 0, -1]), 2.2, 'neck'),
+    frameBox(add(head, [0.6, 0, -0.6]), [3.4, 4, 3.8], 'face', { hi: 1 }),
     plate(
-      add(head, [4.4, 0, 2.8]),
-      add(head, [-4.8, 0, 3.4]),
-      3.4,
+      add(head, [4, 0, 3.8]),
+      add(head, [-5.6, 0, 4]),
+      4.4,
       1.7,
-      [0.9, 1.2],
+      [0.9, 1.1],
       'helm',
       [0, 0, 1],
+      { bias: 1 },
     ),
-    plate(add(head, [3.8, 0, -1.9]), add(head, [2.8, 0, -6]), 1.8, 1.1, [0.4, 0.8], 'chin'),
+    plate(add(head, [4.6, 0, -2.6]), add(head, [3, 0, -7]), 2.2, 1.2, [0.4, 0.8], 'chin'),
     plate(
-      add(head, [2.4, 0, 4]),
-      add(head, [-13, 0, 11.4]),
-      1.2,
+      add(head, [-0.6, 0, 5]),
+      add(head, [-14.4, 0, 9.6]),
+      1.3,
       3.2,
-      [0.5, 0.25],
+      [0.5, 0.2],
       'crest',
       [0, 0, 1],
       { bias: 1 },
@@ -462,12 +470,15 @@ export function sentinel(frame: number, pose: SentinelPose = 'idle', phase = fra
   );
   for (const side of [-1, 1] as const)
     out.push(
+      light(add(head, [4.3, side * 2, 0.5]), [0.7, 2.3, 1.05], 'eye', 2, {
+        rot: rotX(side * 0.5),
+      }),
       plate(
-        add(head, [1, side * 3.2, 2]),
-        add(head, [-0.2, side * 3, -4.6]),
-        2.4,
+        add(head, [1.4, side * 4.2, 2.6]),
+        add(head, [1, side * 3.6, -5.6]),
+        2.8,
         0.9,
-        [0.6, 0.8],
+        [0.55, 0.8],
         `cheek${side}`,
         [0, side, 0],
       ),
@@ -483,6 +494,8 @@ export function sentinel(frame: number, pose: SentinelPose = 'idle', phase = fra
         hi([-0.8, side * (8 + flare), 54.6]),
       ),
     );
+
+  if (prime) return { prims: out.filter((q) => q.part !== part('crest')), decals: [] };
 
   // Right arm: the arc lance, two long prongs closing on a bar of light.
   const shR = hi([-1, -11, 49]);

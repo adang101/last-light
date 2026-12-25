@@ -19,7 +19,7 @@ export interface ShadeSpec {
 
 /** The Aegis finish: deep shade under the plates, the far side down a tone, the brightest tone for edges only. */
 export const AEGIS_SHADE: ShadeSpec = { cast: 1, reach: 18, far: 7 };
-export const SHELL_BANDS: readonly number[] = [-0.1, 0.36, 0.76, 0.97];
+export const SHELL_BANDS: readonly number[] = [-0.12, 0.28, 0.62, 0.86];
 
 /** The Pale finish: the same shadows, harder: bone is dull until an edge catches the light. */
 export const PALE_SHADE: ShadeSpec = { cast: 1, reach: 14, far: 6 };
