@@ -18,6 +18,15 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     setupCamera(this);
+    const link = new URLSearchParams(location.search);
+    // the ship battle's dev link (local backend only) needs none of the ground battle's art
+    if (link.has('shipBattle') && link.get('backend') === 'local') {
+      void import('../shipbattle/open').then(({ openShipBattle }) => {
+        if (openShipBattle(this.game, location.search)) this.scene.stop();
+        else this.scene.start('Title');
+      });
+      return;
+    }
     const label = this.add
       .text(0, 0, t('ui.boot.loading'), {
         fontFamily: FONT_FAMILY,
