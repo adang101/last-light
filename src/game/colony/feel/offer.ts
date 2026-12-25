@@ -9,9 +9,12 @@ export interface Offer {
   /** An incident: they would answer it. */
   respond: boolean;
   plan: DropPlan | null;
+  /** A screen that says its own thing (the ship battle). */
+  words?: string;
 }
 
 export function offerText(o: Offer): string {
+  if (o.words !== undefined) return o.words;
   if (o.respond) return t('ui.drop.respond');
   const p = o.plan!;
   if (p.actions.length === 0) return t('ui.drop.here');

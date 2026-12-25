@@ -199,7 +199,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this,
       [
         ...iconKeys(),
-        ...battleKeys({ enemy, cells: this.geo.cells, layers: this.geo.layers, half: true, flak: 2, screen: screens, layerHeight: 260 }), // prettier-ignore
+        ...battleKeys({ enemy, cells: this.geo.cells, layers: this.geo.layers, half: true, flak: 2, screen: screens, layerHeight: 200 }), // prettier-ignore
         ...Array.from({ length: 2 }, (_, l) => [0, 1, 2, 3].map((f) => shipbattleKeys.screen('flak', this.geo.hull.inner.h + 110, f, l))).flat(), // prettier-ignore
       ],
       {
@@ -246,7 +246,7 @@ export class ShipBattleScene extends Phaser.Scene {
         press: (key) => this.press(key),
         weapon: (id) => this.pickWeapon(id),
         pips: (system, pips) => this.order({ type: 'power', system: system as 'flak', pips }),
-        system: (system) => this.addPip(system, 1),
+        system: (system) => this.addPip(system, 1, true),
       },
       this.weaponIds().map((id) => ({ id })),
       ['flak', 'guns', 'engines', 'dawnbreaker'],
@@ -354,6 +354,11 @@ export class ShipBattleScene extends Phaser.Scene {
     // anything put straight on the scene after the screen was built is a card over it
     this.cameras.main.ignore(o);
     this.emberCam.ignore(o);
+  }
+
+  /** Labels made after the screen was built belong to the camera of the layer they went into. */
+  private adopt(layer: Phaser.GameObjects.Container): void {
+    for (const o of layer.list as Phaser.GameObjects.GameObject[]) o.cameraFilter &= ~this.emberCam.id;
   }
 
   /** The window changed: draw it all again from the record. */
@@ -511,6 +516,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this.ember.hand(this.carried, this.carriedId, at.x, at.y, angle, performance.now());
       const over = this.ember.roomAt(at.x, at.y);
       this.carry.draw(over ? { id: over, rect: this.ember.roomRect(over)! } : null, zoom);
+      this.adopt(this.ember.layer);
     }
     this.ember.draw({
       dt: adt,
@@ -654,7 +660,7 @@ export class ShipBattleScene extends Phaser.Scene {
         announce(words, 'polite', Date.now());
       }
       // over the fight, clear of the controls, and it takes no press
-      this.lineText.setOrigin(0.5, 1).setPosition(this.lay.kind === 'desktop' ? vp.x + vp.w / 2 : w / 2, (this.hud.actionsRect?.y ?? vp.y + vp.h) - 4); // prettier-ignore
+      this.lineText.setOrigin(0.5, 1).setPosition(this.lay.kind === 'desktop' ? vp.x + vp.w / 2 : w / 2, this.lay.kind === 'desktop' ? vp.y + vp.h - 4 : (this.hud.actionsRect?.y ?? vp.y + vp.h) - 4); // prettier-ignore
     }
     if (this.teach.card && !this.hud.cardOpen) {
       const card = this.teach.card;
@@ -858,16 +864,17 @@ export class ShipBattleScene extends Phaser.Scene {
     announce(words, 'assertive', Date.now(), true);
   }
 
-  private addPip(system: string, by: 1 | -1): void {
+  private addPip(system: string, by: 1 | -1, wrap = false): void {
     const e = this.view.ember.power;
     const id = system as keyof typeof e.pips;
     let pips = e.pips[id] + by;
-    // a tap on a system that can take no more gives its pips back
-    if (by > 0 && (pips > e.max[id] || (e.free <= 0 && e.pips[id] > 0))) pips = 0;
-    this.order({ type: 'power', system: id, pips: Math.max(0, pips) });
+    // a tap on a full system gives its pips back
+    if (wrap && pips > e.max[id]) pips = 0;
+    this.order({ type: 'power', system: id, pips: Math.max(0, Math.min(e.max[id], pips)) });
   }
 
   private select(sel: { weapon?: string; person?: string; room?: string }): void {
+    this.hoverCard.hide();
     this.selWeapon = sel.weapon ?? null;
     this.selPerson = sel.person ?? null;
     this.selRoom = sel.room ?? null;
@@ -963,8 +970,8 @@ export class ShipBattleScene extends Phaser.Scene {
           roomId: r.id,
           rect: this.ember.roomRect(r.id)!,
           respond: r.fire > 0 || r.breach > 0 || r.boarders > 0,
-          plan: { actions: [], gain: null, resource: null, swapId: null } as never,
-          words: '',
+          plan: null,
+          words: r.fire > 0 || r.breach > 0 || r.boarders > 0 ? t('shipbattle.ui.drop.hazard') : t(`shipbattle.ui.drop.${r.role}`),
         })),
     );
   }
@@ -1320,7 +1327,11 @@ export class ShipBattleScene extends Phaser.Scene {
         cue('crew.down');
         this.hud.toast(t('shipbattle.ui.down', { name: this.personName(e.personId) }));
       } else if (e.type === 'crew_up') cue('crew.up');
-      else if (e.type === 'vent') cue('vent');
+      else if (e.type === 'vent') {
+        cue('vent');
+        const room = this.roomTitle(e.roomId);
+        this.hud.toast(t(e.open ? 'shipbattle.ui.vent_on' : 'shipbattle.ui.vent_off', { room }), false);
+      }
       else if (e.type === 'wing_launched') cue('wing.launch');
       else if (e.type === 'craft_lost') {
         cue('wing.lost');

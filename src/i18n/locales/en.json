@@ -4100,5 +4100,16 @@
   "shipbattle.ui.key.clock": "Speed, Auto, break off",
   "shipbattle.ui.key.view": "Pan, zoom, show the ship",
   "shipbattle.ui.key.back": "Menu; cancel",
-  "shipbattle.ui.enemy_weapons": "Their weapons"
+  "shipbattle.ui.enemy_weapons": "Their weapons",
+  "shipbattle.ui.drop.bridge": "Evasion, drive",
+  "shipbattle.ui.drop.reactor": "+1 Power",
+  "shipbattle.ui.drop.barracks": "Faster guns",
+  "shipbattle.ui.drop.salvage": "Mends hull",
+  "shipbattle.ui.drop.medbay": "Healing",
+  "shipbattle.ui.drop.sensors": "Sensors",
+  "shipbattle.ui.drop.point_defense": "More shots",
+  "shipbattle.ui.drop.shelter": "Shelter",
+  "shipbattle.ui.drop.hazard": "Fight it",
+  "shipbattle.ui.vent_on": "{room}: venting. It does nothing until the vent is closed.",
+  "shipbattle.ui.vent_off": "{room}: vent closed."
 }

@@ -39,7 +39,8 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
     const enemy = r(w * 0.42, top.h, w * 0.58, Math.max(210, h * 0.34));
     const ey = top.h + enemy.h - 60;
     const ember = r(0, ey, w, h - low - ey);
-    const actions = r(12, h - low - 62 * s, w - 24, 58 * s);
+    // in the open space above the ship, under their weapons
+    const actions = r(12, top.h + 172 * s, w * 0.42 - 20, 82 * s);
     return { kind: 'desktop', top, enemy, ember, weapons, power, actions, columns: true };
   }
   if (h >= w) {

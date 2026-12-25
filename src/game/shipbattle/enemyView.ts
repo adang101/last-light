@@ -263,7 +263,7 @@ export class EnemyView {
     });
     // the screen's layers, facing the Ember
     const kind = enemyScreen(id);
-    const h = 260;
+    const h = 200;
     this.screens.forEach((img, i) => {
       const on = i < e.screen.layers;
       img.setVisible(on);
