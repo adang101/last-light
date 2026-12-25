@@ -50,6 +50,7 @@ import {
 import type { CardModel, ChipModel, StoryAction, StorySheet } from './storyModel';
 import type { StoryMemory } from './storyMemory';
 import type { WakeChoice, HoldSacrifice } from '../../shared/colony';
+import { isModal, mute } from '../access/model';
 
 export interface StoryHost {
   readonly state: ColonyState;
@@ -604,6 +605,7 @@ export class StoryUi {
         .setInteractive(),
     );
     veil.setScrollFactor(0);
+    isModal(mute(veil));
     const text = (
       x: number,
       y: number,

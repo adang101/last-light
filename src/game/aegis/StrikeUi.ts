@@ -13,6 +13,7 @@ import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textPx } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import type { StrikeActionId, StrikeLine } from './strikeText';
+import { mute, objectRect, speaks } from '../access/model';
 
 const MAX_CARDS = 2;
 const PAD = 10;
@@ -97,14 +98,28 @@ export class StrikeUi {
       wrapW: 0,
       chip: false,
     };
-    bg.on('pointerup', () => {
+    const open = (): void => {
       if (card.chip) {
         this.host.expand();
         return;
       }
       const tap = card.line?.tap;
       if (card.line && tap) this.run(card.line, tap);
-    });
+    };
+    bg.on('pointerup', open);
+    // the card is an action while a tap on it does something; its words are read beside it
+    speaks(bg, () =>
+      card.chip || card.line?.tap
+        ? {
+            id: bg,
+            label: t('ui.access.open_strike'),
+            enabled: true,
+            press: open,
+            rect: () => objectRect(bg),
+          }
+        : null,
+    );
+    mute(bg);
     return card;
   }
 

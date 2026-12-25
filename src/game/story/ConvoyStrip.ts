@@ -7,6 +7,7 @@ import { HUD_DEPTH } from '../colony/ColonyHud';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx } from '../ui/theme';
 import type { ConvoyStripModel } from './actTwoModel';
+import { objectRect, speaks, spokenText } from '../access/model';
 
 const PAD = 10;
 const BAR_H = 5;
@@ -28,6 +29,12 @@ export class ConvoyStrip {
       .setDepth(HUD_DEPTH + 4)
       .setInteractive({ useHandCursor: true });
     this.bg.on('pointerup', onTap);
+    speaks(this.bg, () => ({
+      label: spokenText(`${this.title.text}. ${this.line.text}`),
+      enabled: true,
+      press: onTap,
+      rect: () => objectRect(this.bg),
+    }));
     const text = (font: string, size: number, color: string): Phaser.GameObjects.Text =>
       scene.add
         .text(0, 0, '', { fontFamily: font, fontSize: fontPx(size), color })

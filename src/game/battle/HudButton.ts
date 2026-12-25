@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
+import { speaks, spokenText } from '../access/model';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { fitText } from '../ui/fit';
@@ -35,6 +36,8 @@ export class HudButton extends Phaser.GameObjects.Container {
   private readonly opts: HudButtonOptions;
   /** Reason shown (by the scene) when a disabled button is tapped. */
   disabledClick?: () => void;
+  /** Why it is disabled, in words (for a screen reader). */
+  reason?: () => string | undefined;
 
   constructor(scene: Phaser.Scene, opts: HudButtonOptions) {
     super(scene, 0, 0);
@@ -90,6 +93,22 @@ export class HudButton extends Phaser.GameObjects.Container {
     scene.add.existing(this);
     this.resize(opts.width, opts.height);
     this.refresh();
+    speaks(this, () => ({
+      id: this,
+      label: spokenText([this.label.text, this.subLabel.text].filter(Boolean).join(', ')),
+      enabled: this.enabled,
+      ...(this.enabled ? {} : { reason: this.reason?.() }),
+      press: () => {
+        if (this.enabled) opts.onClick?.();
+        else this.disabledClick?.();
+      },
+      rect: () => {
+        const m = this.getWorldTransformMatrix?.();
+        const x = m ? m.tx : this.x;
+        const y = m ? m.ty : this.y;
+        return { x, y, w: this.width, h: this.height };
+      },
+    }));
   }
 
   resize(w: number, h: number): this {

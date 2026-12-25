@@ -12,6 +12,7 @@ import { MIN_TAP } from '../ui/theme';
 import { stripNeedsLayout } from './shuttleStrip';
 import type { StripModel } from './shuttleStrip';
 import type { RunOrder } from '../../shared/colony';
+import { objectRect, speaks, spokenText } from '../access/model';
 
 const PAD = 8;
 const GAP = 2;
@@ -122,8 +123,20 @@ export class ShuttleStrip {
       .setDepth(HUD_DEPTH + 5)
       .setInteractive({ useHandCursor: true });
     hit.on('pointerup', onTap);
+    speaks(hit, () => ({
+      id: hit,
+      label: spokenText([name.text, detail.text].filter(Boolean).join(', ')),
+      enabled: this.spokenEnabled(hit),
+      press: onTap,
+      rect: () => objectRect(hit),
+    }));
     this.objects.push(box, icon, name, detail, hit);
     return { box, icon, name, detail, hit, id: null };
+  }
+
+  private spokenEnabled(hit: Phaser.GameObjects.Rectangle): boolean {
+    const i = this.buttons.findIndex((b) => b.hit === hit);
+    return i < 0 || (this.model?.orders[i]?.enabled ?? false);
   }
 
   private tapOrder(i: number): void {

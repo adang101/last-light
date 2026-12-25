@@ -22,6 +22,7 @@ import {
   textScale,
 } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
+import { isModal, mute, speaksSheet, spokenText, type SpokenSheet } from '../access/model';
 
 const DEPTH = HUD_DEPTH + 30;
 const PAD = 12;
@@ -150,23 +151,29 @@ export class PickList {
       .setDepth(DEPTH)
       .setInteractive();
     this.scrim.on('pointerup', () => this.close_());
+    isModal(this.scrim);
+    mute(this.scrim);
+    speaksSheet(this.scrim, () => this.speech());
     this.solid = scene.add
       .rectangle(0, 0, 10, 10, COLORS.background, 1)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 1)
       .setInteractive();
+    mute(this.solid);
     this.box = new HoloRect(scene, 'panel').setDepth(DEPTH + 2);
     this.listHit = scene.add
       .rectangle(0, 0, 10, 10, 0xffffff, 0.001)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 3)
       .setInteractive();
+    mute(this.listHit);
     this.rowGfx = scene.add.graphics().setDepth(DEPTH + 4);
     this.headCover = scene.add
       .rectangle(0, 0, 10, 10, COLORS.background, 1)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 6)
       .setInteractive();
+    mute(this.headCover);
     this.footCover = scene.add
       .rectangle(0, 0, 10, 10, COLORS.background, 1)
       .setOrigin(0, 0)
@@ -288,6 +295,29 @@ export class PickList {
     this.setShown(false);
     this.destroyHeader();
     this.opts = null;
+  }
+
+  /** The list as a screen reader has it: every row, in view or not. */
+  private speech(): SpokenSheet | null {
+    const opts = this.opts;
+    if (!this.opened || !opts) return null;
+    return {
+      heading: spokenText(opts.title),
+      rows: [this.notice, opts.rows.length === 0 ? (opts.emptyText ?? '') : ''].filter(Boolean),
+      actions: opts.rows.map((row, i) => ({
+        id: `row:${row.id}`,
+        label: spokenText([row.label, row.detail, row.tag].filter(Boolean).join(', ')),
+        enabled: true,
+        press: () => void this.pick(i),
+        rect: () => {
+          const top = this.listTop + this.rowTops[i]! - this.scroll;
+          const h = this.rowTops[i + 1]! - this.rowTops[i]!;
+          const inside = top >= this.listTop - 1 && top + h <= this.listTop + this.listH + 1;
+          return inside ? { x: this.sheet.x + 4, y: top, w: this.sheet.w - 8, h } : null;
+        },
+      })),
+      owns: [this.title, this.noticeText, this.empty, ...this.slots.flatMap((s) => [s.label, s.detail, s.tag])],
+    };
   }
 
   private setActiveTab(id?: string): void {

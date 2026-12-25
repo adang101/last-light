@@ -60,6 +60,7 @@ import {
   treesLayout,
 } from './researchModel';
 import type { Box, MeterModel, NodeSheet } from './researchModel';
+import { mute, speaksSheet } from '../access/model';
 
 const DEPTH = HUD_DEPTH - 40;
 const TAP_SLOP = 8;
@@ -76,7 +77,8 @@ export interface ResearchHost {
 }
 
 type Page = 'trees' | 'officers';
-type Hit = { box: Box; run: () => void };
+/** A thing on the tab that takes a tap: where it is, what it does, and what a screen reader calls it. */
+type Hit = { box: Box; run: () => void; label: string };
 
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -143,6 +145,19 @@ export class ResearchView {
       .setOrigin(0, 0)
       .setDepth(DEPTH + 5)
       .setInteractive();
+    mute(this.zone);
+    // the tab's own tap targets, as buttons (those in view: the page button brings the rest)
+    speaksSheet(this.zone, () => ({
+      heading: t('ui.colony.tab.research'),
+      rows: [],
+      actions: this.hits.map((h) => ({
+        label: h.label,
+        enabled: true,
+        press: h.run,
+        rect: () => h.box,
+      })),
+      owns: [],
+    }));
     this.topCover = scene.add
       .rectangle(0, 0, 10, 10, COLORS.background, 1)
       .setOrigin(0, 0)
@@ -686,7 +701,11 @@ export class ResearchView {
         g.fillStyle(0x05080d, 1).fillRect(b.x + 58, b.y + b.h - 8, wrapW, 4);
         g.fillStyle(PALETTE.squad, 1).fillRect(b.x + 58, b.y + b.h - 8, wrapW * m.progress, 4);
       }
-      this.hits.push({ box: b, run: () => this.openFromQueue(m.id) });
+      this.hits.push({
+        box: b,
+        run: () => this.openFromQueue(m.id),
+        label: `${t(m.nameKey)}, ${t(m.detailKey, m.detailVars)}`,
+      });
       if (row.remove) {
         const rb = shift(row.remove);
         g.lineStyle(1, COLORS.steel, lineAlpha(0.6)).strokeRect(
@@ -703,6 +722,7 @@ export class ResearchView {
         });
         this.hits.unshift({
           box: rb,
+          label: `${t('ui.research.queue.remove')}: ${t(m.nameKey)}`,
           run: () => {
             this.host.dispatch({ type: 'unqueueResearch', nodeId: m.id });
             this.sig = '';
@@ -742,7 +762,15 @@ export class ResearchView {
           originX: 0.5,
         },
       );
-      this.hits.push({ box: b, run: () => this.selectTree(tab.tree) });
+      this.hits.push({
+        box: b,
+        run: () => this.selectTree(tab.tree),
+        label: t(on ? 'ui.access.selected' : 'ui.access.tree', {
+          label: t(`research.tree.${tab.tree}.name`),
+          done: tv.done,
+          total: tv.total,
+        }),
+      });
     }
     // --- the tree's header: emblem, name, officer, meter
     const tv = view.trees.find((x) => x.tree === this.tree)!;
@@ -853,7 +881,11 @@ export class ResearchView {
         align: 'center',
         color: m.state === 'locked' || m.state === 'excluded' ? COLORS.textDim : COLORS.text,
       });
-      this.hits.push({ box: cell, run: () => this.select(this.selected === pl.id ? null : pl.id) });
+      this.hits.push({
+        box: cell,
+        run: () => this.select(this.selected === pl.id ? null : pl.id),
+        label: `${t(m.nameKey)}, ${t(`ui.access.node_${m.state}`)}`,
+      });
     }
   }
 
@@ -1043,7 +1075,11 @@ export class ResearchView {
       this.drawMeter(c.meter, tr.x, tr.y, k);
       if (c.nodeId) {
         const nodeId = c.nodeId;
-        this.hits.push({ box: b, run: () => this.openNode(nodeId) });
+        this.hits.push({
+          box: b,
+          run: () => this.openNode(nodeId),
+          label: t(c.nodeNameKey ?? ''),
+        });
       }
     }
   }

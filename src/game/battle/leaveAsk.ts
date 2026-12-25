@@ -7,6 +7,7 @@ import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_MONO, fontPx } from '../ui/theme';
 import { HudButton } from './HudButton';
+import { isModal, mute } from '../access/model';
 
 export class LeaveAsk {
   private root: Phaser.GameObjects.Container | null = null;
@@ -31,6 +32,7 @@ export class LeaveAsk {
     this.hide();
     const dim = this.scene.add.rectangle(0, 0, 10, 10, 0x000000, 0.6).setOrigin(0, 0);
     dim.setInteractive();
+    isModal(mute(dim));
     const box = new HoloRect(this.scene, 'alert', true);
     const text = this.scene.add
       .text(0, 0, o.text, {

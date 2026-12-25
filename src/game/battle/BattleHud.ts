@@ -13,6 +13,7 @@ import { AbilityBarView, SLOT, barWidth, barFit } from './AbilityBarView';
 import type { BarSlot } from './abilityBar';
 import { UNIT_COLORS } from './UnitSprite';
 import { motionTween } from '../motion';
+import { isModal, mute } from '../access/model';
 
 export type SpeedMode = 'x1' | 'x2' | 'skip';
 
@@ -350,6 +351,7 @@ export class BattleHud {
       .rectangle(0, 0, 10, 10, 0x000000, 0.65)
       .setOrigin(0, 0)
       .setInteractive();
+    isModal(mute(this.resultBg));
     this.resultPanel = new HoloRect(scene, 'alert', true);
     this.resultTitle = text(38, '#ffb23e', true).setOrigin(0.5);
     this.resultStats = text(14).setOrigin(0.5).setAlign('center');

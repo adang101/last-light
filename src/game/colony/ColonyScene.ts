@@ -230,6 +230,7 @@ import {
 } from './layout';
 import type { Rect, View, Viewport } from './layout';
 import { TRAY_SIZE, colonistFrameNames } from './placeholderArt';
+import { mute } from '../access/model';
 
 const SYNC_MS = 1000;
 /** The Eden art starts baking this long after the colony opens, so the Map tab is ready when tapped. */
@@ -2111,6 +2112,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => this.tips.skipAll(),
     );
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
+    mute(this.zone);
     this.world.setDepth(0);
     this.cameras.main.setBackgroundColor(COLORS.background);
   }

@@ -9,6 +9,8 @@ import { COLORS, FONT_DISPLAY } from '../ui/theme';
 import { ABILITY_FRAME, ABILITY_ICON_SLOT, COOLDOWN_PLATE, USES_PIPS } from '../soldiers/art';
 import { BAR_MAX, barFit, SLOT_GAP } from './abilityBar';
 import type { BarSlot } from './abilityBar';
+import { objectRect, speaks } from '../access/model';
+import { t } from '../../i18n';
 
 export const SLOT = ABILITY_FRAME.w;
 export { barFit, SLOT_GAP };
@@ -24,6 +26,7 @@ class SlotView extends Phaser.GameObjects.Container {
   private readonly cost: Phaser.GameObjects.Text;
   private readonly hit: Phaser.GameObjects.Rectangle;
   private readonly pick: () => void;
+  private slotNow: BarSlot | null = null;
 
   constructor(scene: Phaser.Scene, onTap: () => void) {
     super(scene, 0, 0);
@@ -57,10 +60,23 @@ class SlotView extends Phaser.GameObjects.Container {
     this.setSize(SLOT, SLOT);
     this.hit.setInteractive({ useHandCursor: true });
     this.hit.on('pointerup', () => this.pick());
+    speaks(this.hit, () => {
+      const s = this.slotNow;
+      if (!s) return null;
+      return {
+        id: this.hit,
+        label: t('ui.access.ability', { name: t(`ability.${s.abilityId}.name`), ap: s.ap }),
+        enabled: s.available,
+        ...(s.reasonKey ? { reason: t(s.reasonKey) } : {}),
+        press: () => this.pick(),
+        rect: () => objectRect(this.hit),
+      };
+    });
     scene.add.existing(this);
   }
 
   show(s: BarSlot, dim: boolean): void {
+    this.slotNow = s;
     const scene = this.scene;
     const ok = scene.textures.exists(s.frameKey) && scene.textures.exists(s.iconKey);
     this.frame.setVisible(ok);

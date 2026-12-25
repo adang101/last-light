@@ -16,6 +16,7 @@ import type { BuildMenuItem } from './buildPlan';
 import { resourceName } from './colonyText';
 import { ScrollDrag } from './scrollDrag';
 import type { Rect } from './layout';
+import { objectRect, speaks, spokenText } from '../access/model';
 
 const PAD = 10;
 const CARD_H = 100;
@@ -143,6 +144,18 @@ export class BuildMenu {
       .setInteractive({ useHandCursor: true });
     hit.on('pointerup', () => {
       if (!this.scroll.moved) this.pick(def.id);
+    });
+    speaks(hit, () => {
+      const card = this.cards.find((c) => c.hit === hit);
+      const item = this.items.find((i) => i.type === def.id);
+      if (!card || !item) return null;
+      return {
+        id: hit,
+        label: spokenText([card.name.text, card.cost.text, card.info.text].join(', ')),
+        enabled: item.enabled,
+        press: () => this.pick(def.id),
+        rect: () => objectRect(hit),
+      };
     });
     const step = (dir: number) => () => {
       if (this.scroll.moved) return;

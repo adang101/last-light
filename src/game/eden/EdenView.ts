@@ -134,6 +134,7 @@ import { checkMinute } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 import { lastShuttleRun, stripModel } from './shuttleStrip';
 import { loopFrame, motionTween, reducedMotion, wave } from '../motion';
+import { mute } from '../access/model';
 
 /** What the sheet on the table shows: the selected hex, a mission in the field, or a mission briefing in the making. */
 type SheetMode =
@@ -351,6 +352,7 @@ export class EdenView {
       .setDepth(HUD_DEPTH + 2)
       .setVisible(false);
     this.zone = scene.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-4500).setInteractive();
+    mute(this.zone);
     this.strip = new ShuttleStrip(scene, {
       order: (order) => void this.host.dispatch({ type: 'runOrder', order }),
       bay: () => this.openBay(),

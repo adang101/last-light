@@ -46,6 +46,7 @@ import { soldierPortraitKey } from '../pixel/icons';
 import { ensurePixelTexture } from '../pixel/icons/textures';
 import { LOADOUT_SLOTS } from '../soldiers/loadoutModel';
 import type { Slot } from '../../shared/soldiers/gear';
+import { mute, speaksSheet, spokenText, type SpokenSheet } from '../access/model';
 
 const SHEET_FRAC = 0.42;
 /** The class tree and the loadout are longer: their sheet takes more of the screen. */
@@ -179,6 +180,8 @@ export class SquadsView {
       .setOrigin(0, 0)
       .setDepth(DEPTH - 1)
       .setInteractive();
+    mute(this.zone);
+    speaksSheet(this.zone, () => this.speech());
     this.gfx = scene.add.graphics().setDepth(DEPTH);
     this.title = makeText(scene, FONT_DISPLAY, 28, COLORS.text, true).setDepth(DEPTH + 1);
     this.sub = makeText(scene, FONT_MONO, 12, COLORS.textDim).setDepth(DEPTH + 1);
@@ -943,6 +946,33 @@ export class SquadsView {
   }
 
   // --- input --------------------------------------------------------------------------------------------
+  /** The roster as a screen reader has it: every soldier, in view or not. */
+  private speech(): SpokenSheet {
+    return {
+      heading: t('ui.colony.tab.squads'),
+      rows: [],
+      actions: this.entries.map((e, i) => {
+        let label = t('ui.squads.empty_slot');
+        if (e.kind === 'soldier') {
+          const r = rowText(e);
+          label = spokenText([r.name, r.tag, r.detail, r.status].filter(Boolean).join(', '));
+        }
+        return {
+          id: e.kind === 'soldier' ? e.id : `empty:${i}`,
+          label,
+          enabled: true,
+          press: () => this.tapRow(i),
+          rect: () => {
+            const top = this.list.y + this.lead + i * (rowH() + ROW_GAP) - this.scroll;
+            const inside = top >= this.list.y - 0.5 && top + rowH() <= this.list.y + this.list.h + 0.5;
+            return inside ? { x: this.list.x, y: top, w: this.list.w, h: rowH() } : null;
+          },
+        };
+      }),
+      owns: this.slots.flatMap((s) => [s.name, s.tag, s.detail, s.status]),
+    };
+  }
+
   /** The roster row under a screen point; -1 off the list (the title, the header and the margins hold none). */
   private rowAt(sx: number, sy: number): number {
     const rows = this.scroll - this.lead;

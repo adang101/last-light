@@ -14,6 +14,7 @@ import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
+import { isModal, mute } from '../access/model';
 
 const DEPTH = 200;
 const PAD = 14;
@@ -68,6 +69,7 @@ export class SlotPicker {
         .setResolution(DPR);
     this.dim = scene.add.rectangle(0, 0, 10, 10, 0x05070a, 0.8).setOrigin(0, 0);
     this.dim.setInteractive(); // swallow taps behind the panel
+    isModal(mute(this.dim));
     this.panel = new HoloRect(scene, 'panel', true);
     this.heading = text(26, COLORS.text, FONT_DISPLAY).setFontStyle('bold').setOrigin(0.5, 0);
     this.heading.setLetterSpacing(2);

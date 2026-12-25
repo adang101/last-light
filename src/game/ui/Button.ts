@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
+import { speaks, spokenText } from '../access/model';
 import { DPR } from './display';
 import { HoloRect } from './holo';
 import { COLORS, FONT_DISPLAY, MIN_TAP, fontPx } from './theme';
@@ -17,6 +18,8 @@ export interface ButtonOptions {
   width?: number;
   primary?: boolean;
   danger?: boolean;
+  /** What a screen reader calls it, when the words on it are a symbol. */
+  spoken?: () => string;
 }
 
 /** Tappable button with a hit area of at least MIN_TAP x MIN_TAP. Text comes from a string key. */
@@ -57,6 +60,20 @@ export class Button extends Phaser.GameObjects.Container {
     });
     scene.add.existing(this);
     this.refresh();
+    speaks(this, () => ({
+      id: this,
+      label: opts.spoken?.() ?? spokenText(this.label.text),
+      enabled: this.enabled,
+      press: () => {
+        if (this.enabled) opts.onClick();
+      },
+      rect: () => {
+        const m = this.getWorldTransformMatrix?.();
+        const x = m ? m.tx : this.x;
+        const y = m ? m.ty : this.y;
+        return { x: x - this.width / 2, y: y - this.height / 2, w: this.width, h: this.height };
+      },
+    }));
   }
 
   setLabel(key: string, vars?: MessageVars): this {

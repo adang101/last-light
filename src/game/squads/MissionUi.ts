@@ -14,6 +14,7 @@ import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
 import type { Tone } from './rosterText';
+import { objectRect, speaks, spokenText } from '../access/model';
 
 const BANNER_H = 36;
 const OPEN_W = 96;
@@ -87,6 +88,7 @@ export class MissionUi {
       else if (line.fight) this.host.fight(line.missionId);
       else this.host.openMission(line.missionId);
     });
+    this.speakBox(this.bannerBox, () => this.bannerText.text);
     this.bannerText = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
@@ -105,6 +107,7 @@ export class MissionUi {
     this.openBox.on('pointerup', () => {
       if (this.line) this.host.openMission(this.line.missionId);
     });
+    this.speakBox(this.openBox, () => this.openText.text);
     this.openText = scene.add
       .text(0, 0, t('ui.squads.banner.open'), {
         fontFamily: FONT_DISPLAY,
@@ -123,6 +126,7 @@ export class MissionUi {
       if (this.toastAfter?.opens === 'alert') this.host.openAlert();
       else this.openAfter();
     });
+    this.speakBox(this.toastBox, () => this.toastText.text);
     this.toastText = scene.add
       .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12), color: COLORS.text })
       .setResolution(DPR)
@@ -133,6 +137,17 @@ export class MissionUi {
   }
 
   // --- banner ---------------------------------------------------------------------------------------------
+  /** A box that opens something: called what is written on it, and pressed as a tap would. */
+  private speakBox(box: Phaser.GameObjects.Rectangle, words: () => string): void {
+    speaks(box, () => ({
+      id: box,
+      label: spokenText(words()),
+      enabled: true,
+      press: () => void box.emit('pointerup'),
+      rect: () => objectRect(box),
+    }));
+  }
+
   private setBanner(v: boolean): void {
     this.bannerBox.setVisible(v);
     this.bannerText.setVisible(v);

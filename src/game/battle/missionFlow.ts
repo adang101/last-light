@@ -21,6 +21,7 @@ import { LIVE_FIRE_CLASSES } from '../../shared/campaign';
 import { rangeTheme } from '../pixel/boardThemes';
 import { missionTheme } from './groundWar';
 import { rangeMap, type RangeBattleStart } from './rangeBattle';
+import { isModal, mute } from '../access/model';
 
 export type StartResult =
   { ok: true } | { ok: false; error: ColonyErrorKey } | { ok: false; cancelled: true };
@@ -52,6 +53,7 @@ export async function startMissionBattle(
     .setOrigin(0, 0)
     .setDepth(5000)
     .setInteractive();
+  isModal(mute(cover));
   const label = scene.add
     .text(w / 2, h / 2, t('ui.battle.preparing'), {
       fontFamily: FONT_DISPLAY,
@@ -108,6 +110,7 @@ export async function startRangeBattle(
     .setOrigin(0, 0)
     .setDepth(5000)
     .setInteractive();
+  isModal(mute(cover));
   const label = scene.add
     .text(w / 2, h / 2, t('ui.prologue.range.preparing'), {
       fontFamily: FONT_DISPLAY,

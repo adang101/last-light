@@ -45,6 +45,7 @@ import type {
   StripLayout,
 } from './prologueModel';
 import { loopFrame, motionTween, wave } from '../motion';
+import { isModal, mute, objectRect, speaks, spokenText } from '../access/model';
 
 export interface PrologueHost {
   readonly state: ColonyState;
@@ -326,6 +327,7 @@ export class PrologueUi {
         .setInteractive(),
     );
     veil.setScrollFactor(0);
+    isModal(mute(veil));
     const col = Math.min(w - 24, 420);
     const left = (w - col) / 2;
     // the art: a Steadfast backdrop at its stage, or a chapter card
@@ -671,6 +673,23 @@ export class PrologueUi {
     );
     band.setInteractive({ useHandCursor: false });
     band.on('pointerup', (p: Phaser.Input.Pointer) => this.tapStrip(p.x - sx, p.y - y));
+    mute(band);
+    // each contact of the engagement is a target to choose
+    for (const sp of layout.sprites) {
+      const i = sp.contact;
+      if (i === undefined) continue;
+      const mark = this.add(list, this.scene.add.zone(sx + sp.x * scale, y + sp.y * scale, 1, 1));
+      speaks(mark, () => ({
+        id: `contact:${i}`,
+        label: t(this.target === i ? 'ui.access.contact_on' : 'ui.access.contact', { n: i + 1 }),
+        enabled: true,
+        press: () => {
+          this.target = i;
+          this.sig = '';
+        },
+        rect: () => ({ x: sx + sp.x * scale, y: y + sp.y * scale, w: sp.w * scale, h: sp.h * scale }),
+      }));
+    }
     for (const sp of layout.sprites) {
       if (sp.contact !== undefined) {
         this.points.set(`contact:${sp.contact}`, {
@@ -853,6 +872,13 @@ export class PrologueUi {
         .setInteractive({ useHandCursor: c.enabled }),
     );
     hit.on('pointerup', () => this.play(c));
+    speaks(hit, () => ({
+      id: c.id,
+      label: spokenText([t(c.labelKey), c.note].filter(Boolean).join(', ')),
+      enabled: c.enabled,
+      press: () => this.play(c),
+      rect: () => objectRect(hit),
+    }));
     return h;
   }
 

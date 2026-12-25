@@ -3,6 +3,7 @@ import { ctx2d, makeCanvas } from '../art/draw';
 import { DPR } from './display';
 import { panelScheme, type PanelVariant } from './palettes';
 import { THEME } from './theme';
+import { mute } from '../access/model';
 
 /** Look of a panel (the file keeps its old "holo" name). */
 export type HoloVariant = PanelVariant;
@@ -66,9 +67,11 @@ export class HoloRect extends Phaser.GameObjects.Container {
     this.add(this.img);
     scene.add.existing(this);
     this.setSize(10, 10);
-    if (swallow)
+    if (swallow) {
       // A container's hit area is measured from its centre (its display origin is half its size).
       this.setInteractive(new Phaser.Geom.Rectangle(5, 5, 10, 10), Phaser.Geom.Rectangle.Contains);
+      mute(this);
+    }
   }
 
   setVariant(v: HoloVariant): this {

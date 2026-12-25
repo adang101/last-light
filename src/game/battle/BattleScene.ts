@@ -121,6 +121,7 @@ import { defenseMinMinutes } from '../../shared/aegis';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, zoomScale, type Rotation } from './iso';
 import { motionCounter, reducedMotion } from '../motion';
+import { mute } from '../access/model';
 
 /** How often a mission battle tells the server the player is here (well inside the 30-minute online window). */
 const HEARTBEAT_MS = 4 * 60_000;
@@ -295,6 +296,7 @@ export class BattleScene extends Phaser.Scene {
     this.ambience = new Ambience(this);
     this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
+    mute(this.zone);
     this.hud = new BattleHud(this, {
       onBack: () => this.goBack(),
       onRotate: () => this.rotate(1),
