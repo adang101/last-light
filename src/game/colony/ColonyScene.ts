@@ -233,6 +233,7 @@ import { TRAY_SIZE, colonistFrameNames } from './placeholderArt';
 import { mute } from '../access/model';
 import { setCursor, step, type BoardCursor, type CursorSpot } from '../access/cursor';
 import { HULL_BAYS } from './art';
+import { announceWarnings } from '../access/announce';
 
 const SYNC_MS = 1000;
 /** The Eden art starts baking this long after the colony opens, so the Map tab is ready when tapped. */
@@ -1836,6 +1837,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       for (const e of result.events) this.eventLog.push(e);
       if (this.eventLog.length > MAX_EVENTS)
         this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
+      announceWarnings(result.events, (e) => eventText(e, this.state));
       // an auto-resolved or extracted mission has its own toast: its line would only say the same again
       const last = preferSoldier(result.events, newsFor(lastNews(result.events), result.events));
       if (last) this.eventLine.show(eventText(last, this.state), this.time.now);

@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   announce,
+  announceWarnings,
   BATCH_MS,
   forgetAnnouncements,
   onSay,
@@ -195,5 +196,20 @@ describe('the arrow keys', () => {
     expect(step(all, a, at, 1, 0, a)).toBe(right);
     expect(step(all, a, at, 0, -1, a)).toBe(up);
     expect(step(all, a, at, -1, 0, a)).toBeNull();
+  });
+});
+
+describe('warnings', () => {
+  it('are all spoken, not only the newest of a tick', () => {
+    vi.useFakeTimers();
+    forgetAnnouncements();
+    const heard: string[] = [];
+    onSay((text, urgency) => heard.push(`${urgency}: ${text}`));
+    const events = [{ type: 'incident_started' }, { type: 'sweep_started' }, { type: 'collected' }];
+    announceWarnings(events, (e) => e.type);
+    vi.advanceTimersByTime(BATCH_MS);
+    expect(heard).toEqual(['assertive: incident_started. sweep_started']);
+    onSay(null);
+    vi.useRealTimers();
   });
 });

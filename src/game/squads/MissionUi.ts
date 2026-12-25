@@ -47,6 +47,13 @@ const toneColour = (tone: Tone): number =>
         ? COLORS.holo
         : COLORS.steel;
 
+/**
+ * How much of a phone the sheet may take. A decision card with large text takes the screen under the header, so its
+ * choices are in view.
+ */
+export const sheetFracFor = (opens: AfterAction['opens']): number =>
+  opens === 'event' && textScale() > 1 ? 1 : SHEET_FRAC;
+
 /** Height kept clear above the bottom bar for the Goals and story chips when the toast has no sheet to sit on. */
 const CHIP_CLEAR = 56;
 
@@ -377,8 +384,7 @@ export class MissionUi {
       screenH: f.h,
       top: f.top,
       bottom: TAB_H,
-      // large text: a decision card takes the screen under the header, so its choices are in view
-      sheetFrac: a.opens === 'event' && textScale() > 1 ? 1 : SHEET_FRAC,
+      sheetFrac: sheetFracFor(a.opens),
     });
   }
 

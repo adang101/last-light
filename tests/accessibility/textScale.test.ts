@@ -13,8 +13,14 @@ import { HudButton } from '../../src/game/battle/HudButton';
 import { DetailPanel, TAB_H } from '../../src/game/colony/ColonyHud';
 import { briefingFirst, briefingModel, defaultDraft } from '../../src/game/squads/briefingModel';
 import { orderOptions } from '../../src/game/eden/shuttleStrip';
-import { warColony } from '../ground/helpers';
-import { target } from '../missions/helpers';
+import { stepOnline, warColony } from '../ground/helpers';
+import { nextEvent } from '../ground/forcing';
+import { applyAction } from '../../src/shared/colony/actions';
+import { eventShowAt } from '../../src/shared/ground/midMission';
+import { eventCardActions, eventCardRows } from '../../src/game/ground/groundModel';
+import { t } from '../../src/i18n';
+import { sheetFracFor } from '../../src/game/squads/MissionUi';
+import { launch, target } from '../missions/helpers';
 import { BATTLE_SHEETS, squadsView } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
 
@@ -322,5 +328,41 @@ describe('large text on a phone', () => {
     for (const o of orderOptions(state, state.minute, true)) {
       if (o.enabled) expect(o.detail).toMatch(/% \((good|fair|poor)\)/);
     }
+  });
+});
+
+describe('a mid-mission decision card at large text', () => {
+  it.each(FONTS)('has its first choice on the first screen (%s font)', (font) => {
+    writeSetting('textSize', 1.5);
+    useLegibleFonts(font === 'legible');
+    const { s, ids } = warColony();
+    const hex = target(s, 2, 0, 'flats');
+    nextEvent(s, 'gather', hex, true);
+    const sent = applyAction(s, launch('gather', hex, ids, 'auto'), s.minute);
+    if (!sent.ok) throw new Error(sent.error);
+    const state = stepOnline(sent.state, eventShowAt(sent.state, sent.state.missions[0]!)!).state;
+    const m = state.missions[0]!;
+    const actions = eventCardActions(
+      state,
+      m,
+      state.minute,
+      () => {},
+      () => {},
+    );
+    const scene = fakeScene(W, H);
+    const panel = new DetailPanel(scene as unknown as Phaser.Scene, () => {});
+    panel.setActions(actions, false);
+    // as MissionUi places it: the screen under the tallest header
+    panel.show(eventCardRows(state, m, state.minute * 60_000), {
+      mode: 'sheet',
+      screenW: W,
+      screenH: H,
+      top: 190,
+      bottom: TAB_H,
+      sheetFrac: sheetFracFor('event'),
+    });
+    const shown = scene.all.filter((o): o is Text => o instanceof Text && o.shown);
+    const first = t(actions[0]!.labelKey, actions[0]!.vars);
+    expect(shown.map((o) => o.text)).toContain(first);
   });
 });

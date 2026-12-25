@@ -109,7 +109,7 @@ export class Mirror {
     if (reading.heading !== this.headingNow) {
       this.headingNow = reading.heading;
       this.heading.textContent = reading.heading;
-      announce(reading.heading);
+      if (reading.titled) announce(reading.heading);
     }
     this.rows.replaceChildren(
       ...reading.rows.map((row) => {
@@ -150,6 +150,8 @@ export class Mirror {
   }
 
   private placeRing(): void {
+    // the view the cursor belonged to has gone: so has the ring
+    if (this.cursor && this.cursor !== this.activeCursor()) this.clearCursor();
     const button = this.focused();
     const rect = button
       ? (this.actions.get(button)?.rect() ?? null)
@@ -189,6 +191,8 @@ export class Mirror {
     const button = this.focused();
     const arrow = ARROWS[e.key];
     const activate = e.key === 'Enter' || e.key === ' ';
+    // Esc is the game's (close, go back); the ring goes with whatever it closes
+    if (e.key === 'Escape') this.clearCursor();
     if (e.key === 'Tab') {
       // the browser moves the focus; the game is not told
       e.stopImmediatePropagation();

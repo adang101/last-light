@@ -36,6 +36,8 @@ export interface SpokenSheet {
 
 export interface Reading {
   heading: string;
+  /** The heading names a sheet or a card (it is announced when it changes), not just the first words on screen. */
+  titled: boolean;
   rows: string[];
   actions: Spoken[];
 }
@@ -145,6 +147,7 @@ export function collect(roots: readonly unknown[]): Reading {
   );
   return {
     heading: open[0]?.sheet.heading ?? rows[0] ?? '',
+    titled: open.length > 0 || modal > -Infinity,
     rows,
     actions: [...open.flatMap((s) => s.sheet.actions), ...reach(actions).map((a) => a.spoken)],
   };

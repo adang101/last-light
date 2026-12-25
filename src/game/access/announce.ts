@@ -75,3 +75,22 @@ export function prepareLiveRegions(): void {
   region('polite');
   region('assertive');
 }
+
+/** The events a screen reader must not miss, and how urgently: the recent-events line shows only the newest. */
+const WARNINGS: Readonly<Record<string, Urgency>> = {
+  incident_started: 'assertive',
+  incident_spread: 'assertive',
+  sweep_started: 'assertive',
+  sweep_ended: 'polite',
+  call_opened: 'polite',
+};
+
+export function announceWarnings<E extends { type: string }>(
+  events: readonly E[],
+  words: (e: E) => string,
+): void {
+  for (const e of events) {
+    const urgency = WARNINGS[e.type];
+    if (urgency) announce(words(e), urgency);
+  }
+}
