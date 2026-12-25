@@ -419,3 +419,17 @@ describe('a call with a guest', () => {
     );
   });
 });
+
+describe('Back in a briefing', () => {
+  it('stands within the first three rows of buttons, before the support ones', () => {
+    const s = board('pod_beacon');
+    const call = first(s);
+    const draft = openingCallDraft(s, call.id, s.minute)!;
+    const ids = briefingModel(s, 'recovery', call.hex, draft, s.minute)!.sheet.actions.map(
+      (a) => a.id,
+    );
+    // two to a row on a phone
+    expect(ids.indexOf('back')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('back')).toBeLessThan(6);
+  });
+});

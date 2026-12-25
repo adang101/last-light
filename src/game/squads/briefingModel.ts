@@ -910,6 +910,13 @@ export function briefingModel(
       ...(boss || (card && !auto) ? { noteKey: 'ui.squads.brief.lost_for_good' } : {}),
       command: { kind: 'ui', id: 'brief_mode' },
     }),
+    // Back stands before the support buttons: with their reasons under them it fell below a short phone's fold.
+    act({
+      id: 'back',
+      labelKey: 'ui.squads.action.back',
+      enabled: true,
+      command: { kind: 'ui', id: 'brief_back' },
+    }),
     ...(draft.drop
       ? [
           act({
@@ -935,12 +942,6 @@ export function briefingModel(
         ]
       : []),
     ...(choices ? supportToggles(choices).map(act) : []),
-    act({
-      id: 'back',
-      labelKey: 'ui.squads.action.back',
-      enabled: true,
-      command: { kind: 'ui', id: 'brief_back' },
-    }),
   ];
   // against a boss, Mode and what it risks sit beside Launch: on a short phone the next row is below the fold
   if (boss) {
