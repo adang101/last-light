@@ -200,3 +200,9 @@ if (only === 'calls')
 
 // M4h the accessibility options (accessLab.ts): ?only=access[&s=2][&sec=groups|contrast|fonts]
 if (only === 'access') void import('./accessLab').then((m) => m.runAccessLab(out, q));
+
+// M4i the Store (storeSections.ts): ?only=store[&s=2][&sec=packs|icons|header|contrast]
+if (only === 'store')
+  void Promise.all([import('./groundwarLab'), import('./storeSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.storeSections),
+  );

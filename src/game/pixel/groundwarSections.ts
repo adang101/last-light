@@ -32,6 +32,8 @@ export interface LabItem {
   buf: PixelBuffer;
   /** Extra whole-number scale for this item (small pieces). */
   k?: number;
+  /** The colour behind it (default: the lab's panel). */
+  bg?: string;
 }
 export interface LabSection {
   sec: string;

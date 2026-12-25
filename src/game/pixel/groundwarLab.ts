@@ -34,7 +34,7 @@ export function runSections(
     for (const it of s.items) {
       const c = el('div', 'display:flex;flex-direction:column;gap:3px;align-items:flex-start');
       const cv = toCanvas(it.buf, k * (it.k ?? 1));
-      cv.style.background = '#1d212c';
+      cv.style.background = it.bg ?? '#1d212c';
       c.append(cv, el('div', 'color:#8a93a6', it.name));
       row.append(c);
     }

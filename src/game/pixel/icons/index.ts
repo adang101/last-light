@@ -21,6 +21,8 @@ import { groundIcon } from './groundIcons';
 import { callPicture } from '../story/callCards';
 import { actTwoPicture } from '../story/actTwoCards';
 import { regionIcon } from './regionIcons';
+import { storeIcon } from './storeIcons';
+import { storeHeader } from '../story/storeCard';
 import { engagementIcon } from './engagementIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
 import {
@@ -93,6 +95,7 @@ export function pixelArtFor(key: string): PixelBuffer | null {
       return soldierPortrait(p.slice(4).join('.'), a, b === '1');
     return null;
   }
+  if (ns === 'store' && kind) return kind === 'header' ? storeHeader() : storeIcon(kind, a);
   if (ns === 'battlefx' && kind === 'status' && a) return statusIcon(a);
   if (ns === 'colony') {
     if (kind === 'stock' && a && b) return stockIcon(a, b === 'inline' ? 'inline' : 'bar');

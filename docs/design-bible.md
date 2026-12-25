@@ -2373,6 +2373,13 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **A limit of the fairness rule:** a purchase changes no roll, odds, garrison, Alert or Detection at the moment it is made. A build or a heal that finishes sooner still has its ordinary effect sooner (a Dampener Core lowers Detection earlier, a healed soldier stands in a garrison earlier). That follows from the list of timers above.
 - **Before switching on:** apply the migration before deploying the functions, choose providers and write their verifiers, and let the provider's callback through without a player session.
 
+*M4i art as built.* Pixel art in the existing palette, no colour added (`src/game/store/art.ts`, made by `ensureStoreArt` in `src/game/store/artSource.ts` when a screen first shows it, so nothing is painted while the store is off).
+
+- **Packs:** the top bar's Cryo-stock canister drawn large and always at one size, so a bigger pack is only more canisters: one, three on a tray, six in a carry frame, twelve in a ship's case. Plain steel: no gold, sparkle, ribbon or alarm colour, and a test holds them to it. A pack's exact amount is the card's number, never the picture. `packStep` picks the picture for any number of packs.
+- **Icons:** the speed-up is a dial with two chevrons (the calls' last hours keep the hourglass), the ad offer a ship's screen with a film ready to play. Neither moves.
+- **Header:** the Ember's cryo stores, with racks of the same canisters, a porthole on Eden and a crew member at the counter. A store room, not a shop.
+- **Lab:** `pixel-lab.html?only=store`, on the sheets' own colours at 1x and 2x and in high contrast. `tests/pixel/store.test.ts` measures the same.
+
 **Accessibility (M4h).**
 
 - **Text size** from 80% to 150% in four steps, applied to every text style, with sheets that reflow (no clipped text at 150% on a 360 by 640 portrait screen). A legible font option.
