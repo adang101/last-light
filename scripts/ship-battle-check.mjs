@@ -2,9 +2,9 @@
 // Run against a dev server: `npx vite --port 6602 --strictPort` and `node scripts/ship-battle-check.mjs
 // http://localhost:6602/`. An optional second argument is a folder for screenshots. Needs Playwright
 // (`PLAYWRIGHT=/path/to/playwright` when it is not installed here). Three parts run side by side. To end a battle in
-// seconds the script turns the clock up (`session.speed`); every tick still goes through the game's own loop. Frame
+// seconds the script runs many of the game's ticks a frame, through the same calls its clock makes. Frame
 // times in a browser without a GPU are far slower than on a device: compare them, do not read them as the frame rate.
-/* global window, localStorage -- the functions handed to the page run in the browser */
+/* global window, requestAnimationFrame -- the functions handed to the page run in the browser */
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
@@ -137,6 +137,17 @@ async function until(page, predicate, speed = 8) {
   });
   await page.waitForTimeout(150);
 }
+
+/** Fight out the rest, many ticks a frame, through the same calls the game's own clock makes. */
+const fastForward = (page) =>
+  page.evaluate(async () => {
+    const s = window.__battle;
+    s.session.paused = false;
+    while (s.session.state.result === null) {
+      for (let i = 0; i < 25 && s.session.state.result === null; i++) s.onTick(s.session.tick());
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  });
 
 /** The end: the card, the handover, and the same battle replayed from it. */
 async function finish(page, label, press) {
@@ -350,14 +361,7 @@ async function desktop() {
   await key('o');
   check((await read(page)).auto === false, 'desktop: Auto off again');
   await key('o');
-  await page.evaluate(() => {
-    const s = window.__battle.session;
-    s.speed = 30;
-    s.paused = false;
-  });
-  await page.waitForFunction(() => window.__battle.session.state.result !== null, null, {
-    timeout: 120000,
-  });
+  await fastForward(page);
   const stats = await page.evaluate(() => window.__battle.stats);
   console.log(
     `     desktop ms per frame: rules ${stats.rules.toFixed(2)}, drawing ${stats.draw.toFixed(2)}, all ${stats.total.toFixed(2)}, renderer ${stats.render.toFixed(2)}`,
@@ -490,14 +494,7 @@ async function phone() {
   await page.waitForTimeout(1100);
   await shot(page, 'phone-dawnbreaker');
   await tap(await where.control(page, 'auto'));
-  await page.evaluate(() => {
-    const s = window.__battle.session;
-    s.speed = 30;
-    s.paused = false;
-  });
-  await page.waitForFunction(() => window.__battle.session.state.result !== null, null, {
-    timeout: 120000,
-  });
+  await fastForward(page);
   await finish(page, 'phone', (x, y) => page.touchscreen.tap(x, y));
 }
 
@@ -540,18 +537,11 @@ async function resume() {
   await page.touchscreen.tap(yes.x, yes.y);
   await page.waitForTimeout(200);
   check(last(await read(page)).type === 'break_off', 'break off, after asking');
-  await page.evaluate(() => {
-    const s = window.__battle.session;
-    s.speed = 8;
-    s.paused = false;
-  });
-  await page.waitForFunction(() => window.__battle.session.state.result !== null, null, {
-    timeout: 60000,
-  });
+  await fastForward(page);
   await finish(page, 'landscape', (x, y) => page.touchscreen.tap(x, y));
   check(
     await page.evaluate(() =>
-      Object.keys(localStorage).every((k) => !k.startsWith('lastlight.shipbattle.aegis')),
+      Object.keys(window.localStorage).every((k) => !k.startsWith('lastlight.shipbattle.aegis')),
     ),
     'a finished battle is no longer kept',
   );
