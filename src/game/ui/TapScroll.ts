@@ -7,9 +7,6 @@ import { Button } from './Button';
 import { nextPage } from './tapPage';
 import { MIN_TAP } from './theme';
 
-/** Scrolled content runs this much further, so its last line can clear the button. */
-export const TAP_SCROLL_ROOM = MIN_TAP + 4;
-
 export interface ScrollArea {
   x: number;
   y: number;
@@ -19,6 +16,11 @@ export interface ScrollArea {
 
 export class TapScroll {
   private readonly button: Button;
+  /** The height to keep free for the button under a scrolling area, so that it covers no words. */
+  get room(): number {
+    return this.button.height + 4;
+  }
+
   private state = { offset: 0, max: 0, page: 1 };
 
   constructor(scene: Phaser.Scene, depth: number, onScroll: (offset: number) => void) {
@@ -44,7 +46,11 @@ export class TapScroll {
     if (!show) return;
     const end = offset >= max - 0.5;
     this.button.setLabel(end ? 'ui.access.page_up' : 'ui.access.page_down');
-    this.button.setPosition(area.x + area.w - MIN_TAP / 2 - 4, area.y + area.h - MIN_TAP / 2 - 2);
+    // in the strip the area's owner kept free below it (`room`)
+    this.button.setPosition(
+      area.x + area.w - this.button.width / 2 - 4,
+      area.y + area.h + this.room - this.button.height / 2 - 2,
+    );
   }
 
   hide(): void {

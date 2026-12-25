@@ -188,5 +188,6 @@ onSettingsChange((key) => {
  * of them from the next scene start. Buttons scale their own, so their `fontSize` option stays the designed size.
  * Labels on the pixel art keep their designed size. `tests/accessibility/textScale.test.ts` holds the sources to this.
  */
-export const textPx = (designed: number): number => Math.round(designed * readSetting('textSize'));
+export const textScale = (): number => readSetting('textSize');
+export const textPx = (designed: number): number => Math.round(designed * textScale());
 export const fontPx = (designed: number): string => `${textPx(designed)}px`;
