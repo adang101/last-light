@@ -148,7 +148,6 @@ type Pending =
   | { kind: 'ability'; abilityId: string; targetId?: string; to?: Pos }
   | { kind: 'overwatch' | 'hunker' | 'reload' | 'interact' | 'evac'; poiId?: string };
 
-const SPEED_KEY = 'battleSpeed';
 /** Two-finger pinch: finger distance ratio past which the zoom level flips (once per gesture). */
 const PINCH_IN = 1.25;
 const PINCH_OUT = 0.8;
@@ -627,12 +626,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private get speed(): SpeedMode {
-    let speed = this.registry.get(SPEED_KEY) as SpeedMode | undefined;
-    if (!speed) {
-      speed = getBattleSpeed();
-      this.registry.set(SPEED_KEY, speed);
-    }
-    return speed;
+    return getBattleSpeed();
   }
 
   private layout(): void {
@@ -1543,7 +1537,6 @@ export class BattleScene extends Phaser.Scene {
   private cycleSpeed(): void {
     const order: SpeedMode[] = ['x1', 'x2', 'skip'];
     const next = order[(order.indexOf(this.speed) + 1) % order.length] as SpeedMode;
-    this.registry.set(SPEED_KEY, next);
     setBattleSpeed(next);
     this.refresh();
   }
@@ -2054,7 +2047,6 @@ export class BattleScene extends Phaser.Scene {
         return scene.activeAbility;
       },
       setSpeed(mode: SpeedMode) {
-        scene.registry.set(SPEED_KEY, mode);
         setBattleSpeed(mode);
         scene.refresh();
       },

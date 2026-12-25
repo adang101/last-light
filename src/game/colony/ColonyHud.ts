@@ -8,6 +8,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { getReduceMotion } from '../settings';
+import { SETTINGS_W, SettingsButton } from '../ui/SettingsButton';
 import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
@@ -93,6 +94,7 @@ export class TopBar {
   private readonly backBox: HoloRect;
   private readonly backLabel: Phaser.GameObjects.Text;
   private readonly chips: Chip[] = [];
+  private settings!: SettingsButton;
   private popHit?: Phaser.GameObjects.Rectangle;
   private alertHit?: Phaser.GameObjects.Rectangle;
   private alertGlyph?: Phaser.GameObjects.Image;
@@ -116,6 +118,8 @@ export class TopBar {
     private readonly onAlert: () => void = () => {},
     /** Tapping the Signal chip opens the Signal sheet (M4d). */
     private readonly onSignal: () => void = () => {},
+    /** The Settings button (M4h). */
+    onSettings: () => void = () => {},
   ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
@@ -205,6 +209,8 @@ export class TopBar {
         this.objects.push(hit, glyph, this.signalBar);
       }
     }
+    this.settings = new SettingsButton(scene, HUD_DEPTH + 1, onSettings);
+    this.objects.push(...this.settings.objects);
     this.chip('sync').shown = false;
     this.chip('signal').shown = false;
     this.refreshText();
@@ -335,6 +341,11 @@ export class TopBar {
     g.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, this.signalFrac)) * w, 3);
   }
 
+  /** Screen centre of the Settings button (dev hook and tests). */
+  settingsPoint(): { x: number; y: number } {
+    return this.settings.centre;
+  }
+
   /** Screen centre of the Signal chip's hit area (null while hidden, in Act I; dev hook and tests). */
   signalPoint(): { x: number; y: number } | null {
     return this.chipPoint('signal');
@@ -435,6 +446,12 @@ export class TopBar {
       }
       x += c.w + GAP;
     }
+    // the Settings button closes the flow, at the right edge of the last row it fits on
+    if (x + SETTINGS_W > w - PAD) {
+      x = PAD;
+      y += rowH + GAP;
+    }
+    this.settings.place(w - PAD - SETTINGS_W, y, rowH);
     this.syncGlyph();
     const signal = this.chip('signal');
     if (!signal.shown) {

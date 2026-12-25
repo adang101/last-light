@@ -10,7 +10,9 @@ import { loadBattle } from '../battle/battleSave';
 import { getBattleMap } from '../battle/battleMap';
 import { isBattleArtReady, prepareBattleArt } from '../battle/battleArt';
 import { DEMO_SLOT, seedMissionDemo } from '../battle/missionDemo';
-import { getReduceMotion, setReduceMotion } from '../settings';
+import { getReduceMotion, onSettingsChange } from '../settings';
+import { PickList } from '../colony/PickList';
+import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
 import { Button } from '../ui/Button';
 import { beginActTwoStart, latestEnding } from '../story/storyMemory';
 import { BACKEND_KEY } from './BootScene';
@@ -49,7 +51,8 @@ export class TitleScene extends Phaser.Scene {
   private continueButton!: Button;
   private endingButton!: Button;
   private actTwoButton!: Button;
-  private motionButton!: Button;
+  private settingsButton!: Button;
+  private settingsList!: PickList;
   private langButtons = new Map<Locale, Button>();
   private savedBattle: BattleState | null = null;
   private artSize = { w: 0, h: 0 };
@@ -153,15 +156,13 @@ export class TitleScene extends Phaser.Scene {
     this.actTwoButton.setVisible(cachedCanBeginActTwo(getLastSlot() ?? 0));
     // one story door at a time (a short screen has room for no more): the replay stays in Wren's panel
     if (this.actTwoButton.visible) this.endingButton.setVisible(false);
-    this.motionButton = new Button(this, 0, 0, {
-      labelKey: getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off',
+    this.settingsButton = new Button(this, 0, 0, {
+      labelKey: 'ui.settings.open',
       fontSize: 15,
-      onClick: () => {
-        setReduceMotion(!getReduceMotion());
-        this.renderText();
-        this.layout();
-      },
+      minWidth: 160,
+      onClick: () => this.openSettings(),
     });
+    this.settingsList = new PickList(this);
 
     for (const locale of LOCALES) {
       this.langButtons.set(
@@ -188,7 +189,10 @@ export class TitleScene extends Phaser.Scene {
         },
       });
     }
-    this.input.keyboard?.on('keydown-ESC', () => this.picker?.close());
+    this.input.keyboard?.on('keydown-ESC', () => {
+      this.picker?.close();
+      this.settingsList.close_();
+    });
     // Dev: ?missionBattle=demo seeds a local colony with a mission at contact and goes straight to its battle;
     // ?missionBattle=resume opens that colony again as it is (a reload mid-battle offers "Continue battle").
     const demo = import.meta.env.DEV
@@ -231,11 +235,25 @@ export class TitleScene extends Phaser.Scene {
       this.renderText();
       this.layout();
     });
+    // the title's own effects follow a changed setting at once
+    const unheard = onSettingsChange(() => this.drawPixelArt());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
+      unheard();
       this.picker?.destroy();
       this.scale.off('resize', this.layout, this);
     });
+  }
+
+  private settingsPlace() {
+    const { w, h } = viewSize(this);
+    return { w, h, top: 0, bottom: 0, wide: false };
+  }
+
+  private openSettings(): void {
+    this.picker?.close();
+    const rebuild = (): void => this.settingsList.setRows(settingsPickRows({}, rebuild));
+    this.settingsList.open(settingsSheetOptions({}, rebuild), this.settingsPlace());
   }
 
   /** The skirmish's art is the default map's: after a mission battle it is baked again first. */
@@ -269,9 +287,7 @@ export class TitleScene extends Phaser.Scene {
     this.continueButton.refresh();
     this.endingButton.refresh();
     this.actTwoButton.refresh();
-    this.motionButton
-      .setLabel(getReduceMotion() ? 'ui.title.reduce_motion_on' : 'ui.title.reduce_motion_off')
-      .setActive(getReduceMotion());
+    this.settingsButton.refresh();
     for (const [locale, button] of this.langButtons) {
       button.refresh().setActive(locale === getLocale());
     }
@@ -304,6 +320,7 @@ export class TitleScene extends Phaser.Scene {
     }
     this.ambience.resize(w, h);
     this.picker?.refresh();
+    this.settingsList.layout(this.settingsPlace());
     const portrait = h > w;
     const unit = Math.min(w, h);
     const hasArt = pixelTitleWanted() || !!getArt().title?.();
@@ -344,9 +361,11 @@ export class TitleScene extends Phaser.Scene {
     const actY = this.actTwoButton.visible ? lastY + 54 : endY;
     this.actTwoButton.setPosition(cx, actY);
     this.status.setPosition(cx, actY + 40);
-    this.motionButton.setPosition(cx, actY + 68);
+    this.settingsButton.setPosition(cx, actY + 68);
 
-    const rowY = hasArt ? this.motionButton.y + 76 : Math.max(h * 0.89, this.motionButton.y + 70);
+    const rowY = hasArt
+      ? this.settingsButton.y + 76
+      : Math.max(h * 0.89, this.settingsButton.y + 70);
     this.languageLabel.setPosition(cx, rowY - 32);
     const gap = 10;
     const buttons = [...this.langButtons.values()];

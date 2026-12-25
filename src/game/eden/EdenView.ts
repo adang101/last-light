@@ -804,8 +804,14 @@ export class EdenView {
   // --- the Signal (M4d) ----------------------------------------------------------------------------------
   /** Show or hide the Signature overlay (remembered on this device). */
   toggleSignal(): void {
+    setSignalOverlay(!this.signalShown);
+    this.applySignalOverlay();
+  }
+
+  /** The overlay follows its setting, whether this button or the Settings sheet changed it. */
+  private applySignalOverlay(): void {
+    if (getSignalOverlay() === this.signalShown) return;
     this.signalShown = !this.signalShown;
-    setSignalOverlay(this.signalShown);
     this.signalToggle.setLabel(this.signalShown ? 'ui.signal.overlay.on' : 'ui.signal.overlay.off');
     this.placeSignalToggle();
     this.signalSig = '\u0000'; // not any plan's signature: the sprites are rebuilt (or cleared) now
@@ -2019,6 +2025,7 @@ export class EdenView {
     if (!this.shownFlag) return;
     this.syncMarkers(time);
     this.syncCovering(time);
+    this.applySignalOverlay();
     this.updateSignal(time);
     if (getReduceMotion()) return;
     for (const p of this.pulses) {

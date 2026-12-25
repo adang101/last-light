@@ -47,6 +47,7 @@ import type {
 import { trayResource } from '../../shared/colony/core';
 import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
 import { getReduceMotion } from '../settings';
+import { relaxedTimersAction, rememberRelaxedTimers } from './relaxedPreference';
 import { BACKEND_KEY } from '../scenes/BootScene';
 import {
   clearSavedBattle,
@@ -667,6 +668,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layout();
     this.frameColony();
     this.applyView();
+    const relaxed = relaxedTimersAction(this.state); // chosen on this device, perhaps from the title (M4h)
+    if (relaxed) this.dispatch(relaxed);
     this.time.addEvent({ delay: SYNC_MS, loop: true, callback: () => this.tick() });
     this.time.addEvent({ delay: FLUSH_MS, loop: true, callback: () => void this.flush() });
     document.addEventListener('visibilitychange', this.hiddenHandler);
@@ -1850,6 +1853,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.collectFx(res.events); // before the sync hides the tray icons
     }
     this.state = res.state;
+    if (res.ok) rememberRelaxedTimers(action);
     for (const e of res.events) this.eventLog.push(e);
     if (this.eventLog.length > MAX_EVENTS)
       this.eventLog.splice(0, this.eventLog.length - MAX_EVENTS);
@@ -1978,6 +1982,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       () => this.openAlert(),
       () => this.openSignal(),
+      () => this.openSettings(),
     );
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
     this.panel = new DetailPanel(this, () => this.select(null));
@@ -2890,6 +2895,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!this.ready) return;
     this.closeColonyUi();
     this.shipUi.openStatus(tab);
+    this.layoutBars();
+  }
+
+  /** The Settings sheet (M4h), over whichever tab is open. */
+  openSettings(): void {
+    if (!this.ready) return;
+    this.closeOtherSheets();
+    this.shipUi.openSettings();
     this.layoutBars();
   }
 
@@ -4025,6 +4038,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       endStory: () => scene.story.escape(),
       openEnding: () => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }),
       openShip: (tab?: string) => scene.openShip(tab),
+      openSettings: () => scene.openSettings(),
+      settingsPoint: () => scene.topBar.settingsPoint(),
       openMemorial: () => scene.openMemorial(),
       openArmList: () => scene.openArmList(),
       ship: () => scene.shipUi.debug(),

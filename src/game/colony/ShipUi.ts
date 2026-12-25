@@ -12,8 +12,11 @@ import type { ColonyUiHost } from './interaction';
 import { SHIP_TABS, memorialRows, shipRows, shipTabList } from './shipModel';
 import type { ShipRow, ShipTab } from './shipModel';
 import { colonyKeys } from './art';
+import { signalOn } from '../../shared/signal/state';
+import { settingsRows, type SettingsContext } from '../ui/settingsModel';
+import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
 
-type View = 'status' | 'memorial' | 'arm' | null;
+type View = 'status' | 'memorial' | 'arm' | 'settings' | null;
 
 export class ShipUi {
   readonly list: PickList;
@@ -216,17 +219,44 @@ export class ShipUi {
     if (this.host.dispatch({ type: 'armCrew', colonistIds: ids }) === null) this.rebuild();
   }
 
+  // --- Settings (M4h) --------------------------------------------------------------------------------------
+  private settingsContext(): SettingsContext {
+    const state = this.host.state;
+    return {
+      signal: signalOn(state),
+      timers: {
+        mode: state.ground.relaxed ?? 'standard',
+        set: (mode) => void this.host.dispatch({ type: 'setRelaxedTimers', mode }),
+      },
+    };
+  }
+
+  openSettings(): void {
+    this.view = 'settings';
+    this.list.open(
+      settingsSheetOptions(this.settingsContext(), () => this.rebuild()),
+      this.placeFn(),
+    );
+    this.sig = this.signature();
+  }
+
   // --- keeping an open list in step with the colony ----------------------------------------------------------
   private rebuild(): void {
     if (!this.isOpen) return;
     if (this.view === 'status') this.list.setRows(this.statusRows());
     else if (this.view === 'memorial') this.list.setRows(this.memorialPickRows());
     else if (this.view === 'arm') this.list.setRows(this.armPickRows());
+    else if (this.view === 'settings')
+      this.list.setRows(settingsPickRows(this.settingsContext(), () => this.rebuild()));
     this.sig = this.signature();
   }
 
   private signature(): string {
     const s = this.host.state;
+    if (this.view === 'settings')
+      return settingsRows(this.settingsContext())
+        .map((r) => `${r.id}|${r.value}`)
+        .join('\n');
     if (this.view === 'status')
       return shipRows(s, this.tab)
         .map((r) => `${r.id}|${r.detail}|${r.tag ?? ''}`)
