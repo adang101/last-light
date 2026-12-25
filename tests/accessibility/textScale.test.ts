@@ -1,12 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { writeSetting } from '../../src/game/settings';
+import { writeSetting, type TextSize } from '../../src/game/settings';
+import { nextPage } from '../../src/game/ui/tapPage';
 import { useLegibleFonts } from '../../src/game/ui/theme';
 import { audit } from './audit';
 import { fakeScene, Text } from './fakePhaser';
 import { H, SHEETS, W } from './sheets';
-import { BATTLE_SHEETS } from './sheets2';
+import { BATTLE_SHEETS, squadsView } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
 
 vi.mock('phaser', () => import('./fakePhaser'));
@@ -107,5 +108,35 @@ describe('every screen that draws words is checked', () => {
         raw.push(`${f}: ${match}`);
     }
     expect(raw).toEqual([]);
+  });
+});
+
+/** What the roster's page button moves (private to the view). */
+interface Paged {
+  scroll: number;
+  pageStep(): number;
+  entries: { name: string }[];
+  maxScroll(): number;
+  rowSig: string;
+  refresh(): void;
+}
+
+describe('paging the roster', () => {
+  it.each([1, 1.5])('steps over no soldier at text size %s', (size) => {
+    writeSetting('textSize', size as TextSize);
+    useLegibleFonts(false);
+    const scene = fakeScene(W, H);
+    const view = squadsView(scene) as unknown as Paged;
+    const seen = new Set<string>();
+    for (let i = 0; i < 16; i++) {
+      for (const o of scene.all) if (o instanceof Text && o.shown) seen.add(o.text);
+      view.scroll = nextPage(view.scroll, view.maxScroll(), view.pageStep());
+      view.rowSig = '';
+      view.refresh();
+    }
+    expect(view.entries.length).toBeGreaterThan(5);
+    // (an empty slot has no name)
+    const names = view.entries.flatMap((e) => (e.name ? [e.name] : []));
+    expect(names.filter((n) => !seen.has(n))).toEqual([]);
   });
 });

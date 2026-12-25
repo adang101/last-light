@@ -80,6 +80,22 @@ function hideCamera(scene: FakeScene): void {
   }
 }
 
+/** The Squads tab open on a war colony. */
+export function squadsView(scene: FakeScene): SquadsView {
+  const { s: state } = warColony(3);
+  const view = new SquadsView(s(scene), {
+    state,
+    nowMinute: () => state.minute,
+    dispatch: () => null,
+    note: nothing,
+    frame: () => frame,
+    openMission: nothing,
+  } as never);
+  view.show();
+  view.layout();
+  return view;
+}
+
 export const BATTLE_SHEETS: Record<string, Build> = {
   'battle/BattleHud.ts': (scene) => {
     hud(scene, {});
@@ -148,17 +164,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
     } as never);
   },
   'squads/SquadsView.ts': (scene) => {
-    const { s: state } = warColony(3);
-    const view = new SquadsView(s(scene), {
-      state,
-      nowMinute: () => state.minute,
-      dispatch: () => null,
-      note: nothing,
-      frame: () => frame,
-      openMission: nothing,
-    } as never);
-    view.show();
-    view.layout();
+    squadsView(scene);
     return { shows: ['Squad'] };
   },
   'squads/MissionUi.ts': (scene) => {

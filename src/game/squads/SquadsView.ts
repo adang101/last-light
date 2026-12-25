@@ -55,7 +55,7 @@ const ROW_H = 92;
 const ROW_GAP = 6;
 /** A roster row's height: with large text, a name, two lines of detail, two of status and the health bar. */
 const rowH = (): number =>
-  textScale() > 1 ? Math.ceil(textPx(20) * 1.3 + textPx(12) * 1.35 * 4) + 24 : ROW_H;
+  textScale() > 1 ? Math.ceil(textPx(20) * 1.3 + textPx(12) * 1.35 * 5) + 24 : ROW_H;
 const LIST_MAX_W = 760;
 const TAP_SLOP = 8;
 /** Room the event line keeps at the bottom of the roster. */
@@ -153,7 +153,6 @@ export class SquadsView {
   private list = { x: 0, y: 0, w: 0, h: 0 };
   /** The header's place in the list's content (short screens): `lead` px before the first row, and each item's own. */
   private lead = 0;
-  private page_ = 1;
   private headerItems: { o: Header; y: number; h: number }[] = [];
   private timersOn = false;
   private sheetSig = '';
@@ -441,10 +440,11 @@ export class SquadsView {
       gap: ROW_GAP,
     });
     this.list = { x, y: win.y, w: listW, h: win.h };
-    // with more than fits, the foot of the list is the page button's
-    if (this.contentH() > win.h) this.list.h -= this.pager().room;
     this.lead = win.lead;
-    this.page_ = win.page;
+    // with more than fits, the foot of the list is the page button's
+    if (this.contentH() > win.h) {
+      this.list.h -= this.pager().room;
+    }
     this.headerItems = [this.slotsText, this.warnText, ...btns, this.timersBtn].map((o) => ({
       o,
       y: o.y,
@@ -471,6 +471,18 @@ export class SquadsView {
 
   private tap: TapScroll | null = null;
 
+  /**
+   * What a tap moves: up to the first row that does not show whole, so none is stepped over. A header taller than the
+   * window before it is gone through in parts.
+   */
+  private pageStep(): number {
+    const pitch = rowH() + ROW_GAP;
+    const end = this.scroll + this.list.h;
+    const k = Math.max(0, Math.ceil((end - this.lead - rowH() + 0.5) / pitch));
+    const to = this.lead + k * pitch - this.scroll;
+    return to > this.list.h ? this.list.h * 0.7 : Math.max(1, to);
+  }
+
   private pager(): TapScroll {
     return (this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => {
       this.scroll = v;
@@ -483,7 +495,7 @@ export class SquadsView {
   private placeTap(): void {
     const tap = this.pager();
     const shown = this.isShown && this.flow.kind === 'none';
-    tap.place(shown ? this.list : null, this.scroll, this.maxScroll(), this.page_);
+    tap.place(shown ? this.list : null, this.scroll, this.maxScroll(), this.pageStep());
   }
 
   // --- drawing ------------------------------------------------------------------------------------------
@@ -601,12 +613,16 @@ export class SquadsView {
         .setColor(COLORS.text)
         .setPosition(x + 12 + ix, ry + 6)
         .setVisible(true);
+      const large = textScale() > 1;
       s.tag
         .setText(text.tag)
         .setPosition(x + w - 12, ry + 10)
         .setVisible(true);
+      // large text: the tag takes its own line under the name, so neither is cut
+      if (large) s.tag.setOrigin(0, 0).setPosition(x + 12 + ix, ry + 6 + s.name.height);
+      else s.tag.setOrigin(1, 0);
       // a long tag (the Cinder badge) must not run into a long name: the name shrinks, then gives way
-      const room = x + w - 12 - s.tag.width - 8 - s.name.x;
+      const room = x + w - 12 - (large ? 0 : s.tag.width + 8) - s.name.x;
       s.name.setFontSize(textPx(20));
       if (s.name.width > room) s.name.setFontSize(textPx(15));
       if (s.name.width > room) s.name.setCrop(0, 0, Math.max(20, room) * DPR, 40);
@@ -614,7 +630,7 @@ export class SquadsView {
       s.detail
         .setText(text.detail)
         .setWordWrapWidth(w - 24 - ix)
-        .setPosition(x + 12 + ix, textScale() > 1 ? s.name.y + s.name.height : ry + 31)
+        .setPosition(x + 12 + ix, large ? s.tag.y + s.tag.height : ry + 31)
         .setVisible(true);
       s.status
         .setText(text.status)
