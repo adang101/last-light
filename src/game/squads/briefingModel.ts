@@ -21,6 +21,7 @@ import {
 } from '../../data/missions/balance';
 import { MISSION_SPIKE, OVERWHELMING_FACTOR } from '../../data/signal/balance';
 import { t } from '../../i18n';
+import { sheetRows } from '../story/pages';
 import {
   signalDoctrineFits,
   silentNoticeChance,
@@ -545,7 +546,7 @@ export function storyBriefRows(state: ColonyState, hex: string): Row[] {
     { kind: 'head', text: t(site.nameKey), ...top },
     // M4k: before the Plough, who is still out on a call.
     ...(site.id === 'plough' ? soldiersOutRows(state) : []),
-    { kind: 'text', text: t(site.briefKey), ...top },
+    ...sheetRows(t(site.briefKey)).map((row): Row => ({ ...row, ...top })),
     ...(site.boss
       ? [
           {

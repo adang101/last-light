@@ -83,7 +83,7 @@ export const CODEX_SHEETS: Record<string, Build> = {
   },
   'codex/pages.ts#log': (scene) => {
     show(scene, codexEntry(codex(scene), 'logs', 'log:word'));
-    return { shows: ['Nine seconds, I said'] };
+    return { shows: ['I said nine seconds'] };
   },
   'codex/pages.ts#card': (scene) => {
     show(scene, codexEntry(codex(scene), 'tutorials', 'card:chapter:1'));
