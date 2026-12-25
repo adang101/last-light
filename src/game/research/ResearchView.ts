@@ -16,6 +16,7 @@ import type { NodeView, ResearchView as ResearchViewModel } from '../../shared/r
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { PanelAction } from '../colony/interaction';
 import { Button } from '../ui/Button';
+import { fitText } from '../ui/fit';
 import { ensureStoryArt } from '../story/artSource';
 import { DPR, pointerXY } from '../ui/display';
 import {
@@ -570,6 +571,7 @@ export class ResearchView {
       .setFontStyle(st.bold ? 'bold' : '')
       .setColor(st.color ?? COLORS.text)
       .setAlign(st.align ?? 'left')
+      .setScale(1)
       .setWordWrapWidth(st.wrap ?? 10000)
       .setMaxLines(st.lines ?? 0)
       .setOrigin(st.originX ?? 0, 0)
@@ -759,15 +761,17 @@ export class ResearchView {
         lines: k_ > 1 ? 0 : 1,
       });
       const row = officerRows(this.host.state).find((r) => r.officer === tv.officer)!;
-      this.text(
+      const officerLine = this.text(
         t('ui.research.officer_line', { officer: t(row.nameKey), value: row.value }),
         b.x + 64,
-        b.y + 28 * k_,
-        { size: 11, color: COLORS.textDim, wrap: b.w - 72, lines: k_ > 1 ? 0 : 1 },
+        b.y + (k_ > 1 ? 30 : 28) * k_,
+        { size: 11, color: COLORS.textDim, lines: 1 },
       );
-      this.drawMeter(row.meter, b.x + 64, b.y + 44 * k_, 1);
-      this.img(row.badgeKey, b.x + 64 + 96 + 10, b.y + 42 * k_, 16, 16);
-      this.text(t(row.levelKey), b.x + 64 + 96 + 32, b.y + 44 * k_, {
+      // one line, shrunk to the head when large text makes it long
+      fitText(officerLine, b.w - 72);
+      this.drawMeter(row.meter, b.x + 64, b.y + (k_ > 1 ? 46 : 44) * k_, 1);
+      this.img(row.badgeKey, b.x + 64 + 96 + 10, b.y + (k_ > 1 ? 44 : 42) * k_, 16, 16);
+      this.text(t(row.levelKey), b.x + 64 + 96 + 32, b.y + (k_ > 1 ? 46 : 44) * k_, {
         size: 11,
         color: hex(row.meter.color),
       });
@@ -950,7 +954,7 @@ export class ResearchView {
       this.text(
         `${t(r.levelKey)} · ${t('ui.research.trust.value', { value: r.value })}`,
         b.x + 48,
-        b.y + 28 * k_,
+        b.y + (k_ > 1 ? 30 : 28) * k_,
         {
           size: 11,
           color: hex(r.meter.color),

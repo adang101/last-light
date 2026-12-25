@@ -119,6 +119,7 @@ export class PickList {
   private readonly listHit: Phaser.GameObjects.Rectangle;
   private readonly rowGfx: Phaser.GameObjects.Graphics;
   private readonly headCover: Phaser.GameObjects.Rectangle;
+  private readonly footCover: Phaser.GameObjects.Rectangle;
   private readonly title: Phaser.GameObjects.Text;
   private readonly empty: Phaser.GameObjects.Text;
   private readonly noticeText: Phaser.GameObjects.Text;
@@ -166,6 +167,10 @@ export class PickList {
       .setOrigin(0, 0)
       .setDepth(DEPTH + 6)
       .setInteractive();
+    this.footCover = scene.add
+      .rectangle(0, 0, 10, 10, COLORS.background, 1)
+      .setOrigin(0, 0)
+      .setDepth(DEPTH + 6);
     this.title = makeText(scene, FONT_DISPLAY, 24, COLORS.text, true).setDepth(DEPTH + 7);
     this.empty = makeText(scene, FONT_MONO, 12, COLORS.textDim).setDepth(DEPTH + 5);
     this.noticeText = makeText(scene, FONT_MONO, 11, COLORS.amberCss).setDepth(DEPTH + 7);
@@ -304,6 +309,7 @@ export class PickList {
       this.listHit,
       this.rowGfx,
       this.headCover,
+      this.footCover,
       this.title,
       this.empty,
       this.noticeText,
@@ -365,7 +371,11 @@ export class PickList {
   layout(place: PickPlace): void {
     this.place = place;
     if (!this.opened || !this.opts) return;
-    const { w, h, top, bottom, wide } = place;
+    const { w, h, wide } = place;
+    // large text needs the room: on a phone the sheet takes the whole screen (it is a modal)
+    const full = textScale() > 1 && !wide;
+    const top = full ? 0 : place.top;
+    const bottom = full ? 0 : place.bottom;
     const areaH = h - top - bottom;
     const sheetW = wide ? Math.min(WIDE_COLUMN_W, w) : w;
     const hasTabs = this.tabButtons.length > 0;
@@ -403,9 +413,8 @@ export class PickList {
     const head = PAD + titleH + btnH + tabRows * (GAP + tabH) + noticeH + PAD / 2;
 
     const want = head + this.contentH() + PAD;
-    const large = textScale() > 1;
-    const cap = wide || large ? areaH : Math.round(Math.min(areaH, Math.max(h * 0.74, 360)));
-    const sheetH = Math.min(cap, Math.max(want, head + this.rowH * 3));
+    const cap = wide ? areaH : Math.round(Math.min(areaH, Math.max(h * 0.74, 360)));
+    const sheetH = full ? areaH : Math.min(cap, Math.max(want, head + this.rowH * 3));
     const sx = 0;
     const sy = wide ? top : h - bottom - sheetH;
     this.sheet = { x: sx, y: sy, w: sheetW, h: sheetH };
@@ -422,6 +431,10 @@ export class PickList {
     this.listHit.input?.hitArea.setTo(0, 0, sheetW, this.listH);
     this.headCover.setPosition(sx, sy).setSize(sheetW, head);
     this.headCover.input?.hitArea.setTo(0, 0, sheetW, head);
+    // with large text a row may be taller than the list: its rest scrolls in from under this
+    const foot = this.listTop + this.listH;
+    this.footCover.setPosition(sx, foot).setSize(sheetW, sy + sheetH - foot);
+    this.footCover.setVisible(textScale() > 1);
 
     // header: title row, then tabs
     const buttonY = sy + PAD + titleH + btnH / 2;
@@ -515,7 +528,8 @@ export class PickList {
       const y = this.listTop + this.rowTops[i]! - this.scroll;
       const rowH = this.rowTops[i + 1]! - this.rowTops[i]!;
       // Rows under the header are covered by it; rows that would pass the bottom edge are not drawn.
-      if (y + rowH > this.listTop + this.listH + 0.5) continue;
+      if (large ? y >= this.listTop + this.listH : y + rowH > this.listTop + this.listH + 0.5)
+        continue;
       if (y + rowH <= this.listTop) continue;
       const pressed = this.press?.row === i && !this.press.moved;
       g.fillStyle(pressed ? COLORS.panelActive : COLORS.panel, 1).fillRect(
@@ -566,6 +580,10 @@ export class PickList {
         .setWordWrapWidth(w - PAD * 2 - 16 - indent)
         .setPosition(x + PAD + 8 + indent, y + detailY)
         .setVisible(true);
+      // words that start under the list are scrolled out: they are not drawn at all
+      const end = this.listTop + this.listH;
+      if (large && y + detailY >= end) s.detail.setVisible(false);
+      if (large && row.tag && s.tag.y >= end) s.tag.setVisible(false);
     }
   }
 

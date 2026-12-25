@@ -14,7 +14,7 @@ import { colonyKeys } from '../colony/art';
 import { Button } from '../ui/Button';
 import { TapScroll } from '../ui/TapScroll';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx, textScale } from '../ui/theme';
 import { CALL_CARD } from './art';
 import { callListModel } from './model';
 import type { CallBlock, CallChipModel, CallGroup } from './model';
@@ -262,7 +262,12 @@ export class CallsUi {
       onClick: () => this.close(),
     }).setDepth(DEPTH + 3);
     this.add(close);
-    let cy = top + Math.max(MIN_TAP, title.height + 12) + PAD;
+    // large text: the button stays whole at the column's edge, and the title wraps short of it
+    if (textScale() > 1) {
+      close.setPosition(left + width - close.width / 2, top + Math.max(MIN_TAP, close.height) / 2);
+      title.setWordWrapWidth(width - close.width - 8);
+    }
+    let cy = top + Math.max(MIN_TAP, close.height, title.height + 12) + PAD;
     for (const group of groups) {
       const side = group.paired && width >= PAIR_SIDE_WIDTH;
       if (group.paired) {

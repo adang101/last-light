@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { writeSetting } from '../../src/game/settings';
 import { useLegibleFonts } from '../../src/game/ui/theme';
 import { audit } from './audit';
-import { fakeScene } from './fakePhaser';
+import { fakeScene, Text } from './fakePhaser';
 import { H, SHEETS, W } from './sheets';
 import { BATTLE_SHEETS } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
@@ -50,6 +50,10 @@ describe('text at 150% on a 360 by 640 screen', () => {
       const scene = fakeScene(W, H);
       const built = build(scene);
       expect(audit(scene, W, H)).toEqual([]);
+      // a screen with nothing drawn would pass the checks above: what must be read is named
+      const read = scene.all.filter((o): o is Text => o instanceof Text && o.shown);
+      for (const words of built?.shows ?? [])
+        expect(read.map((o) => o.text).join('\n')).toContain(words);
       built?.then?.();
       expect(audit(scene, W, H)).toEqual([]);
     });

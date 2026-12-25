@@ -17,6 +17,8 @@ export const W = 360;
 export const H = 640;
 
 export interface Built {
+  /** Words that must be on screen. */
+  shows?: string[];
   /** Run before the audit, for a second state worth checking (scrolled to the end, opened). */
   then?: () => void;
 }
@@ -45,6 +47,7 @@ export const SHEETS: Record<string, Build> = {
       { w: W, h: H, top: 150, bottom: TAB_H, wide: false },
     );
     list.setNotice(long);
+    return { shows: ['Specialist Okonkwo-Vance', 'A long line', 'Trait x2'] };
   },
   'colony/ColonyHud.ts#top': (scene) => {
     const state = runningColony(3);
@@ -52,6 +55,7 @@ export const SHEETS: Record<string, Build> = {
     bar.update({ ...topBarModel(state), hungry: true });
     bar.setOffline(true);
     bar.layout(W, H);
+    return { shows: ['Rations', 'Hungry', 'More', 'Offline'] };
   },
   'colony/ColonyHud.ts#tabs': (scene) => {
     new TabBar(s(scene)).layout(W, H);
@@ -81,6 +85,7 @@ export const SHEETS: Record<string, Build> = {
       ],
       { mode: 'sheet', screenW: W, screenH: H, top: 150, bottom: TAB_H },
     );
+    return { shows: ['Hydroponics Bay', 'Workers'] };
   },
   'colony/ColonyHud.ts#events': (scene) => {
     const line = new EventLine(s(scene));
@@ -94,6 +99,7 @@ export const SHEETS: Record<string, Build> = {
       () => {},
     );
     menu.show(runningColony(3), { mode: 'sheet', screenW: W, screenH: H, top: 150, bottom: TAB_H });
+    return { shows: ['Build', 'Alloys'] };
   },
   'colony/TipCard.ts': (scene) => {
     const card = new TipCard(
@@ -112,6 +118,7 @@ export const SHEETS: Record<string, Build> = {
     cluster.setVisible(true);
     cluster.update(runningColony(3));
     cluster.layout(vp, false);
+    return { shows: ['Collect all'] };
   },
   'colony/ColonyControls.ts#banner': (scene) => {
     new ModeBanner(s(scene), () => {}).show('ui.settings.motion_detail', undefined, vp);
@@ -130,5 +137,6 @@ export const SHEETS: Record<string, Build> = {
       wide: false,
     });
     void t;
+    return { shows: ['Made'] };
   },
 };

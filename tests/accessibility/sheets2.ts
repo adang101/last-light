@@ -11,6 +11,8 @@ import { StrikeUi } from '../../src/game/aegis/StrikeUi';
 import { ConvoyStrip } from '../../src/game/story/ConvoyStrip';
 import { ShuttleStrip } from '../../src/game/eden/EdenHud';
 import { SlotPicker } from '../../src/game/scenes/SlotPicker';
+import { getArchetype } from '../../src/data/calls';
+import { withCall } from '../calls/helpers';
 import { researchColony } from '../research/helpers';
 import { warColony } from '../ground/helpers';
 import { H, W, type Build } from './sheets';
@@ -126,6 +128,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
       W,
       H,
     );
+    return { shows: ['Victory', 'Okonkwo', 'Return'] };
   },
   'battle/leaveAsk.ts': (scene) => {
     new LeaveAsk(s(scene)).show({
@@ -156,6 +159,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
     } as never);
     view.show();
     view.layout();
+    return { shows: ['Squad'] };
   },
   'squads/MissionUi.ts': (scene) => {
     const ui = new MissionUi(s(scene), {
@@ -170,6 +174,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
     ui.setLine({ missionId: 'm1', text: long, fight: true } as never);
     ui.place(8, 196, W - 16, true);
     ui.announce({ missionId: 'm1', toast: long, tone: 'good', rows: [] } as never, 0);
+    return { shows: ['A long line', 'Open mission'] };
   },
   'research/ResearchView.ts': (scene) => {
     const state = researchColony(1);
@@ -182,17 +187,28 @@ export const BATTLE_SHEETS: Record<string, Build> = {
     view.viewport = { x: 0, y: 190, w: W, h: H - 246 };
     view.show();
     view.layout();
+    const scroll = view as unknown as { scroll: number; draw(): void };
+    return {
+      shows: ['Research', 'Queue'],
+      // a page on, where the trees stand
+      then: () => {
+        scroll.scroll = 180;
+        scroll.draw();
+      },
+    };
   },
   'calls/CallsUi.ts': (scene) => {
+    const call = withCall('act2', 'listening_post', getArchetype('listening_post').twists[0]!).s;
     const ui = new CallsUi(s(scene), {
-      state: () => warColony(3).s,
-      minute: () => 0,
+      state: () => call,
+      minute: () => call.minute,
       area: () => ({ x: 0, y: 190, w: W, h: H - 246 }),
       open: nothing,
       closeOthers: nothing,
       changed: nothing,
     });
     ui.openList();
+    return { shows: ['Close'] };
   },
   'aegis/StrikeUi.ts': (scene) => {
     const ui = new StrikeUi(s(scene), {} as never);
@@ -214,6 +230,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
       } as never,
     ]);
     ui.place(8, 196, W - 16, true);
+    return { shows: ['Aegis strike inbound'] };
   },
   'story/ConvoyStrip.ts': (scene) => {
     new ConvoyStrip(s(scene), nothing).place(
@@ -246,6 +263,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
       })),
     } as never);
     strip.place(8, 196, W - 16);
+    return { shows: ['Next run', 'Cargo'] };
   },
   'scenes/SlotPicker.ts': (scene) => {
     new SlotPicker({
@@ -255,5 +273,6 @@ export const BATTLE_SHEETS: Record<string, Build> = {
       onPlay: nothing,
       onChange: nothing,
     }).open();
+    return { shows: ['COLONIES', 'Back'] };
   },
 };

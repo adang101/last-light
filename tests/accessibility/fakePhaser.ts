@@ -56,6 +56,12 @@ export class Obj {
   set height(v: number) {
     this.h = v;
   }
+  get originX(): number {
+    return this.ox;
+  }
+  get originY(): number {
+    return this.oy;
+  }
   get displayWidth(): number {
     return this.width * this.scaleX;
   }
@@ -407,6 +413,8 @@ export class Text extends Obj {
   }
 }
 
+export class Rectangle extends Obj {}
+
 /** Every drawing call is accepted and ignored. */
 export class Graphics extends Obj {}
 for (const name of [
@@ -470,13 +478,13 @@ export function fakeScene(w: number, h: number): FakeScene {
       circle: (x: number, y: number, r = 0) => keep(origin(new Obj(), x, y, r * 2, r * 2)),
       tileSprite: (x: number, y: number) => keep(origin(new Obj(), x, y)),
       rectangle: (x: number, y: number, rw = 0, rh = 0, _c?: number, a = 1) => {
-        const r = keep(origin(new Obj(), x, y, rw, rh));
+        const r = keep(origin(new Rectangle(), x, y, rw, rh));
         r.opaque = a >= 0.99;
         return r;
       },
       zone: (x: number, y: number, rw = 0, rh = 0) => keep(origin(new Obj(), x, y, rw, rh)),
-      image: (x: number, y: number) => keep(origin(new Obj(), x, y)),
-      sprite: (x: number, y: number) => keep(origin(new Obj(), x, y)),
+      image: (x: number, y: number) => keep(origin(new Obj(), x, y, 16, 16)),
+      sprite: (x: number, y: number) => keep(origin(new Obj(), x, y, 16, 16)),
       graphics: () => keep(new Graphics()),
       container: (x = 0, y = 0, c: Obj[] = []) => keep(new Container(scene, x, y, c)),
     },
@@ -519,7 +527,7 @@ export class Scene {}
 export default {
   Scene,
   BlendModes: { ADD: 1, SCREEN: 2, MULTIPLY: 3, NORMAL: 0 },
-  GameObjects: { Container, Text, Graphics },
+  GameObjects: { Container, Text, Graphics, Rectangle },
   Math: {
     Clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
     Linear: (a: number, b: number, t: number) => a + (b - a) * t,
