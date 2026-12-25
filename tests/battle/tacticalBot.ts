@@ -13,6 +13,7 @@ import {
   isConcealed,
   getAvailableActions,
   getReachableTiles,
+  isExplored,
 } from '../../src/shared/battle';
 import { getKnownCoverEdges } from '../../src/shared/battle';
 import type { Action, BattleState, BattleUnit, Pos } from '../../src/shared/battle';
@@ -131,6 +132,20 @@ function exposureAt(
   return { open, hunker, woken };
 }
 
+/** Unseen tiles around `p` (sampled): how much new ground standing there would open. */
+export function fog(state: BattleState, p: Pos): number {
+  let n = 0;
+  for (let dy = -8; dy <= 8; dy += 2) {
+    for (let dx = -8; dx <= 8; dx += 2) {
+      const x = p.x + dx;
+      const y = p.y + dy;
+      if (x < 0 || y < 0 || x >= state.grid.width || y >= state.grid.height) continue;
+      if (dx * dx + dy * dy <= 64 && !isExplored(state, x, y)) n++;
+    }
+  }
+  return n;
+}
+
 // ---- shot value ----
 function shotValue(state: BattleState, s: BattleUnit, e: BattleUnit, from: Pos): number {
   const p = computeShot(state, s, e, from);
@@ -161,7 +176,23 @@ interface Candidate {
   action: Action;
 }
 
-export function nextTacticalAction(state: BattleState): Action | null {
+/** What a more careful player does differently; the plain bot (all off) is kept for the older gates. */
+export interface Habits {
+  /** Never dash onto ground that would open new fog (a dash leaves no action for what it finds). */
+  noBlindDash?: boolean;
+  /** Tiles a soldier may stray from the squad before being pulled back. */
+  slack?: number;
+  /** While a pod is up, stay out of the fog: the price of each unseen tile a move would open. */
+  fogCost?: number;
+  /** How much the expected enemy fire at a tile weighs. */
+  fireWeight?: number;
+  /** In a fight, a soldier with nothing to shoot from anywhere it can walk closes up (the price of each tile short). */
+  closeUp?: number;
+}
+
+export function nextTacticalAction(state: BattleState, habits: Habits = {}): Action | null {
+  const slack = habits.slack ?? COHESION_SLACK;
+  const fire = habits.fireWeight ?? W_EXPO;
   const soldiers = state.units.filter((u) => u.team === 'player' && u.status === 'active');
   const acting = soldiers.filter((s) => s.ap > 0);
   if (acting.length === 0) return null;
@@ -245,6 +276,10 @@ export function nextTacticalAction(state: BattleState): Action | null {
       return (cohesionField[p.y] as number[])[p.x] as number;
     };
 
+    const noShot =
+      !!habits.closeUp &&
+      engaged &&
+      !tiles.some((t) => enemies.some((e) => shotValue(state, s, e, t.pos) >= 0));
     for (const { pos, moved } of tiles) {
       const apAfter = s.ap - (moved ? 1 : 0);
       const ex = exposureAt(state, template, pos);
@@ -258,9 +293,12 @@ export function nextTacticalAction(state: BattleState): Action | null {
         // Creep cover to cover, bounding forward one hop at a time.
         positional += EXPLORE_COVER * coverAt(pos);
       }
-      if (allies.length) positional -= COHESION_W * Math.max(0, cohesionDist(pos) - COHESION_SLACK);
+      if (noShot) positional -= (habits.closeUp as number) * Math.max(0, nearestEnemy(pos) - 6);
+      if (allies.length) positional -= COHESION_W * Math.max(0, cohesionDist(pos) - slack);
+      if (habits.fogCost && moved && awake.length > 0)
+        positional -= habits.fogCost * Math.max(0, fog(state, pos) - fog(state, s.pos));
       const finish = (finalValue: number, exposure: number, first: Action | null, w = 1) => {
-        const wExpo = engaged ? W_EXPO : W_EXPO * 0.4;
+        const wExpo = engaged ? fire : fire * 0.4;
         const total = finalValue * w - wExpo * danger(exposure) + positional - wakeCost;
         const act: Action | null = moved ? { type: 'move', unitId: s.id, to: pos } : first;
         if (act) consider(total, act);
@@ -289,7 +327,7 @@ export function nextTacticalAction(state: BattleState): Action | null {
         }
       } else if (moved) {
         // Last AP spent on the move itself.
-        consider(-W_EXPO * danger(ex.open) + positional - wakeCost - 0.5, {
+        consider(-fire * danger(ex.open) + positional - wakeCost - 0.5, {
           type: 'move',
           unitId: s.id,
           to: pos,
@@ -301,11 +339,11 @@ export function nextTacticalAction(state: BattleState): Action | null {
       const hunting2 = awake.length > 0;
       if (!hunting2 && DASH_WHEN_EXPLORING) {
         for (const t of getReachableTiles(state, s.id, 2)) {
-          if (t.apCost !== 2) continue;
+          if (t.apCost !== 2 || (habits.noBlindDash && fog(state, t) > 0)) continue;
           const score =
             -EXPLORE_W * frontierAt(t) +
             EXPLORE_COVER * coverAt(t) -
-            (allies.length ? COHESION_W * Math.max(0, cohesionDist(t) - COHESION_SLACK) : 0) -
+            (allies.length ? COHESION_W * Math.max(0, cohesionDist(t) - slack) : 0) -
             DASH_COST;
           consider(score, { type: 'dash', unitId: s.id, to: { x: t.x, y: t.y } });
         }

@@ -29,6 +29,7 @@ import {
   type Pos,
   type SquadMember,
 } from '../battle';
+import { ELITE_UNIT } from './plan';
 import { generateMapReport } from '../mapgen/generate';
 import { missionStage } from '../mapgen/mission';
 import { podStage } from '../mapgen/pods';
@@ -389,6 +390,17 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
     // High trust (M4a): Okafor-Reyes's aim and Hale's Will; `bonuses` is absent from battles saved before v5
     unit.aim += spec.bonuses?.aim ?? 0;
     unit.will += spec.bonuses?.will ?? 0;
+  }
+  if (spec.boss) {
+    for (const u of state.units) {
+      if (u.boss) u.weapon = { ...u.weapon, damage: [...spec.boss.damage] };
+    }
+    state.bossMotes = spec.boss.motes;
+  }
+  if (spec.elite) {
+    for (const u of state.units) {
+      if (u.defId === ELITE_UNIT) u.weapon = { ...u.weapon, damage: [...spec.elite.damage] };
+    }
   }
   // Node Hacking (M4a research): a hack takes 1 turn instead of 2.
   if (state.mission && spec.bonuses?.hackTurns !== undefined) {

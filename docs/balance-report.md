@@ -3,6 +3,8 @@
 Written by `npm run balance:act2`; do not edit by hand. Margins are 95%. **out** means outside the band by more than the margin.
 
 
+**Which rows are old.** The story, the calls and the Plough rows are from the run before the hand-play pass: the rules they measure did not change, and they were not re-run. Kel-Vas, the convoy and the plain missions are from the hand-play passes. The calls fought by the new competent player instead of the calls' bot won 72% of 104 (all pairings, two each).
+
 ## The story (24 seeds)
 
 Players: the Act I gate player (a first-time player, three short sessions a day, every fight on Auto but Kel-Vas, which it wins four times in five by a die roll) and the Act II gate player (from that end state; it prepares for the Plough and fights it in the engine). The answering player is the same, and also sends squads to calls where Auto offers 60% or more.
@@ -95,12 +97,15 @@ By pairing (52, 16 fights each): median 75%, 19 to 100%; 23 in 55 to 80, 9 under
 
 ## Bosses and the convoy
 
-Kel-Vas: the squad, research and gear the Act I gate player brings on that seed (one Sergeant, three Corporals and a Private or Recruit, mostly in Mk I gear), fought by the calls' battle player (it does not single the boss out). The bible gives Kel-Vas no band; the one shown is the engine test's floor, set on a small map with the boss alone. In a probe (M4h), singling the boss out, using abilities or bringing five Sergeants in Mk II did not move the figure off zero, so it says more about this battle player than about a person, but nobody has shown the fight can be won by hand: it needs a human playtest. Auto is the briefing's figure, capped at 50. Convoy: the first ambush of that seed's column, the same battle player; Auto is the strike's odds. Plough: its own battle player (`tests/campaign/ploughBot.ts`), which knows where the core stands and shoots only what the squad sees, with High trust's Will. Auto on the Plough is capped at 50.
+Kel-Vas: the squad, research and gear the Act I gate player brings on that seed (one Sergeant, three Corporals and a Private or Recruit, mostly in Mk I gear); well prepared: the same five, every one a Sergeant in Mk II. Fought by the competent battle player (`tests/battle/fairBot.ts`). Under the older rules: the whole garrison, 4 to 6 damage and 6 Motes. The old test player is the calls' bot. Auto is the briefing's figure, capped at 50. Convoy: the first ambush of that seed's column, the competent player; Auto is the strike's odds. Plough: its own battle player (`tests/campaign/ploughBot.ts`), which knows where the core stands and shoots only what the squad sees, with High trust's Will. Auto on the Plough is capped at 50.
 
 |  | by hand | seeds | margin | band |  | Auto |
 | --- | --- | --- | --- | --- | --- | --- |
-| Kel-Vas (8 Act I colonies) | 0% | 64 | ±5 | 50 to 100 (kelvas.test floor) | **out** | 50% |
-| Long Convoy ambush (6 colonies) | 71% | 48 | ±13 | none given |  | 95% |
+| Kel-Vas (8 colonies) | 63% | 64 | ±12 | 45 to 65 (hand play) | in | 50% |
+| Kel-Vas, well prepared (8 colonies) | 67% | 64 | ±12 | 65 to 85 (hand play) | in | 50% |
+| Kel-Vas under the older rules (8 colonies) | 0% | 64 | ±5 | none given |  | 50% |
+| Kel-Vas, the old test player (8 colonies) | 20% | 64 | ±10 | none given |  | 50% |
+| Long Convoy ambush (6 colonies) | 77% | 48 | ±12 | none given |  | 95% |
 | Plough, recruits | 0% | 48 | ±6 | 0 to 9 (plough.test) | in |  |
 | Plough, recruits_mk2 | 38% | 48 | ±14 | 20 to 100 (plough.test) | in |  |
 | Plough, unprepared | 42% | 48 | ±14 | 35 to 55 (plough.test) | in |  |
@@ -109,19 +114,38 @@ Kel-Vas: the squad, research and gear the Act I gate player brings on that seed 
 
 ## Plain missions, by kind
 
-The calls' battle player with the stage's squad of five, unscouted, against a hex's own garrison (defense: a counterattack on the settlement the squad guards, with whatever works the hex has). The bible gives no band by kind; the figures are for watching. A hex's garrison is four pods of about three, far heavier than a call's two, and this battle player does not survive it. Story sites other than the bosses were not measured by hand. Recovery and Rescue are met in the calls above.
+The stage's squad of five (Act I: Privates in Mk I; Act II: Sergeants in Mk II) against a hex's own garrison (defense: a counterattack on the settlement the squad guards). By hand is the competent player (`tests/battle/fairBot.ts`), unscouted, the draws as the game makes them; plain draws and Elite draws are the same draws with an Elite presence forced off or on (Act II only); scouted is with full intel; older rules is that player against the whole garrison; old player is the calls' bot under today's rules. A blank was not measured: scouted and old player were not re-run for rows whose rules changed last, nor were most Elite splits on these seeds (see the fresh seeds). A battle still going after 80 turns counts as not won. Story sites other than Kel-Vas are not in this report. Recovery and Rescue are met in the calls above.
 
-|  | by hand | seeds | margin | band |  | Auto |
-| --- | --- | --- | --- | --- | --- | --- |
-| act1 gather | 0% | 48 | ±6 | none given |  | 91% |
-| act1 scout | 71% | 48 | ±13 | none given |  | 95% |
-| act1 assault | 4% | 48 | ±6 | none given |  | 14% |
-| act1 capture | 0% | 48 | ±6 | none given |  | 95% |
-| act2 scout | 42% | 48 | ±14 | none given |  | 95% |
-| act1 defense | 15% | 48 | ±10 | none given |  | 95% |
-| act2 gather | 0% | 48 | ±6 | none given |  | 95% |
-| act2 assault | 0% | 48 | ±6 | none given |  | 40% |
-| act2 capture | 0% | 48 | ±6 | none given |  | 95% |
-| act2 sabotage | 0% | 48 | ±6 | none given |  | 95% |
-| act2 defense | 48% | 48 | ±14 | none given |  | 86% |
+|  | by hand | seeds | margin | band |  | Auto | plain draws | Elite draws | scouted | older rules | old player |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| act1 scout | 83% | 48 | ±11 | 55 to 80 (hand play) | in | 95% |  |  | 92% | 67% | 88% |
+| act1 gather | 73% | 48 | ±13 | 55 to 80 (hand play) | in | 84% |  |  |  | 0% |  |
+| act1 capture | 65% | 48 | ±13 | 55 to 80 (hand play) | in | 95% |  |  | 79% | 0% | 50% |
+| act1 assault | 31% | 48 | ±13 | 15 to 55 (hand play) | in | 13% |  |  | 73% | 2% | 25% |
+| act1 defense | 54% | 48 | ±14 | 55 to 80 (hand play) | in | 95% |  |  |  | 54% |  |
+| act2 scout | 81% | 48 | ±11 | 55 to 80 (hand play) | in | 95% | 83% |  |  | 40% |  |
+| act2 gather | 77% | 48 | ±12 | 55 to 80 (hand play) | in | 95% | 81% |  |  | 4% |  |
+| act2 capture | 69% | 48 | ±13 | 55 to 80 (hand play) | in | 95% |  |  |  | 2% |  |
+| act2 assault | 58% | 48 | ±14 | 15 to 55 (hand play) | in | 33% |  |  | 94% | 0% | 46% |
+| act2 sabotage | 85% | 48 | ±10 | 55 to 80 (hand play) | in | 95% |  |  |  | 0% |  |
+| act2 defense | 73% | 48 | ±13 | 55 to 80 (hand play) | in | 86% |  |  |  | 50% | 71% |
 
+## Fresh seeds
+
+The same shares on seeds they were not tuned on (`--offset=500`: other hexes and battle seeds of the same colony; Kel-Vas on 48 other Act I colonies, one fight each). Added by hand to this report.
+
+|  | by hand | seeds | margin | band |  | plain draws | Elite draws |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| act1 scout | 83% | 48 | ±11 | 55 to 80 (hand play) | in |  |  |
+| act1 gather | 79% | 48 | ±12 | 55 to 80 (hand play) | in |  |  |
+| act1 capture | 56% | 48 | ±14 | 55 to 80 (hand play) | in |  |  |
+| act1 assault | 25% | 48 | ±12 | 15 to 55 (hand play) | in |  |  |
+| act1 defense | 46% | 48 | ±14 | 55 to 80 (hand play) | in |  |  |
+| act2 scout | 81% | 48 | ±11 | 55 to 80 (hand play) | in | 77% | 81% |
+| act2 gather | 73% | 48 | ±13 | 55 to 80 (hand play) | in | 81% | 71% |
+| act2 capture | 71% | 48 | ±13 | 55 to 80 (hand play) | in | 73% | 54% |
+| act2 assault | 58% | 48 | ±14 | 15 to 55 (hand play) | in | 58% | 23% |
+| act2 sabotage | 83% | 48 | ±11 | 55 to 80 (hand play) | in | 79% | 85% |
+| act2 defense | 67% | 48 | ±13 | 55 to 80 (hand play) | in |  |  |
+| Kel-Vas (48 new colonies) | 73% | 48 | ±13 | 45 to 65 (hand play) | in |  |  |
+| Kel-Vas, well prepared (48 new colonies) | 56% | 48 | ±14 | 65 to 85 (hand play) | in |  |  |

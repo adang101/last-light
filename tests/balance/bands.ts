@@ -28,8 +28,14 @@ export const PLOUGH = {
   mk3: band(86, 100, 'plough.test'),
 } as const;
 
-/** Kel-Vas: the bible gives no number; the engine test asks that a plain squad wins at least half. */
-export const KEL_VAS = band(50, 100, 'kelvas.test floor');
+/** Kel-Vas by hand (bible: "Battles by hand"): the squad the Act I player brings, and the same five well prepared. */
+export const KEL_VAS = band(45, 65, 'hand play');
+export const KEL_VAS_PREPARED = band(65, 85, 'hand play');
+
+/** An ordinary mission by hand where Auto offers 85% or more (bible: "Battles by hand"). */
+export const PLAIN_HAND = band(55, 80, 'hand play');
+/** An assault: about in line with Auto, never under this in Act I. */
+export const ASSAULT_HAND = band(15, 55, 'hand play');
 
 /** Auto on a call never passes the cap (bible: M4k). */
 export const CALL_AUTO = band(0, 90, 'M4k cap');

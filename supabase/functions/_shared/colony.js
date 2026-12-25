@@ -3755,6 +3755,33 @@ var MAX_LOG_ACTIONS = 1500;
 var MAX_LOG_BYTES = 1e5;
 var MAX_REPLAY_ACTIONS = 1800;
 var MAX_REPLAY_MS = 900;
+var HAND_FIELD = {
+  scout: 0.72,
+  gather: 0.45,
+  capture: 0.36,
+  assault: 0.225,
+  sabotage: 0.315,
+  recovery: 1,
+  pickup: 1,
+  defense: 0.75,
+  /** Kel-Vas's site: the share of the escort. The boss is never taken off the field. */
+  boss: 0.35
+};
+var HAND_FIELD_ACT_ONE = {
+  gather: 0.55,
+  // Act I's counterattack is small: any cut leaves it won nine times in ten.
+  defense: 1
+};
+var HAND_FIELD_ELITE = { counted: 1, floor: 0.4, damage: [3, 5] };
+var HAND_FIELD_INTEL = {
+  none: 1,
+  partial: 0.9,
+  full: 0.8
+};
+var KEL_VAS_HAND = {
+  damage: [2, 4],
+  motes: 4
+};
 
 // src/shared/soldiers/readiness.ts
 function roomTier(s, type) {
@@ -9586,6 +9613,35 @@ function timeoutResolveAt(m) {
   );
 }
 
+// src/shared/missions/handField.ts
+var KEPT = /* @__PURE__ */ new Set(["kel_vas", "plough_core", "plough_leg"]);
+function handField(pods, share) {
+  const out = pods.map((p) => [...p]);
+  const value = (p) => p.reduce((n, id) => n + (ENEMY_VALUE[id] ?? 0), 0);
+  let total = out.reduce((n, p) => n + value(p.filter((id) => !KEPT.has(id))), 0);
+  const target = total * share;
+  let units = out.reduce((n, p) => n + p.length, 0);
+  while (total > target && units > 1) {
+    let pod;
+    for (const p of out) {
+      if (!p.some((id) => !KEPT.has(id))) continue;
+      if (!pod || value(p) > value(pod) || value(p) === value(pod) && p.length > pod.length)
+        pod = p;
+    }
+    if (!pod) break;
+    let at = -1;
+    pod.forEach((id, i) => {
+      if (!KEPT.has(id) && (at < 0 || (ENEMY_VALUE[id] ?? 0) > (ENEMY_VALUE[pod[at]] ?? 0)))
+        at = i;
+    });
+    total -= ENEMY_VALUE[pod[at]] ?? 0;
+    pod.splice(at, 1);
+    units--;
+  }
+  return out.filter((p) => p.length > 0);
+}
+var fieldShare = (kind, actOne) => (actOne ? HAND_FIELD_ACT_ONE[kind] : void 0) ?? HAND_FIELD[kind];
+
 // src/shared/missions/plan.ts
 function garrisonOf(s, kind, hexKey2) {
   const story2 = storyGarrison(s.campaign, kind, hexKey2);
@@ -9611,11 +9667,15 @@ function battleUnits(s, m) {
   const wave = call2 ? callWave(call2)?.length ?? 0 : 0;
   return battlePods(s, m).reduce((n, pod) => n + pod.length, wave);
 }
-function battlePods(s, m) {
+function battlePods(s, m, share = 1) {
   const call2 = callOf(s, m);
   if (call2) return callPods(call2, true);
-  const pods = garrisonOf(s, m.kind, m.hex);
-  if (m.modifiers?.includes("elite") !== true || pods.length === 0) return pods;
+  const garrison = garrisonOf(s, m.kind, m.hex);
+  const elite = m.modifiers?.includes("elite") === true;
+  const total = garrisonValue(garrison);
+  const taken = elite && total > 0 ? HAND_FIELD_ELITE.counted * garrisonValue([[ELITE_UNIT]]) : 0;
+  const pods = share < 1 ? handField(garrison, Math.max(share * HAND_FIELD_ELITE.floor, share - taken / total)) : garrison;
+  if (!elite || pods.length === 0) return pods;
   const value = (p) => garrisonValue([p]);
   const host = pods.reduce((best, p, i) => value(p) > value(pods[best]) ? i : best, 0);
   return pods.map((p, i) => i === host ? [...p, ELITE_UNIT] : [...p]);
@@ -9813,6 +9873,8 @@ function missionBattleSpec(state, missionId) {
   const rescue = m.story ? getSite(m.story)?.rescue ?? 0 : 0;
   const field = fieldIds(m);
   const cinders = m.support?.reinforce ?? [];
+  const site4 = m.story ? getSite(m.story) : void 0;
+  const share = fieldShare(site4?.boss === true ? "boss" : m.kind, !groundWarOn(state)) * HAND_FIELD_INTEL[m.intel];
   return {
     missionId: m.id,
     kind: m.kind,
@@ -9820,7 +9882,7 @@ function missionBattleSpec(state, missionId) {
     biome,
     missionType: archetype?.battle ?? (m.kind === "assault" && captives2 > 0 || rescue > 0 ? "rescue" : BATTLE_MISSION[m.kind]),
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: call2 ? callPods(call2, false) : battlePods(state, m),
+    pods: call2 ? callPods(call2, false) : m.story === "plough" ? battlePods(state, m) : battlePods(state, m, share),
     alertTier: alertTier(state),
     intel: m.intel,
     marks: {
@@ -9846,6 +9908,8 @@ function missionBattleSpec(state, missionId) {
     ...archetype?.survivors !== void 0 ? { survivors: archetype.survivors } : {},
     ...call2 ? { call: callBattle(state, m) } : {},
     ...m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {},
+    ...site4?.boss === true && m.story !== "plough" ? { boss: { ...KEL_VAS_HAND } } : {},
+    ...!call2 && m.modifiers?.includes("elite") ? { elite: { damage: HAND_FIELD_ELITE.damage } } : {},
     ...m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {},
     ...m.drop ? { drop: true } : {}
   };
@@ -12072,7 +12136,8 @@ function defenseBattleSpec(state, attackId) {
     biome,
     missionType: "eliminate",
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: attackPods(a2.tier, a2.force),
+    // The Long Convoy's ambushes are set pieces; a strike's squad meets the part of it that comes against them.
+    pods: a2.story ? attackPods(a2.tier, a2.force) : handField(attackPods(a2.tier, a2.force), fieldShare("defense", !groundWarOn(state))),
     squad: battleSquad(state, a2.soldierIds),
     alertTier: a2.tier,
     bonuses: battleBonuses(state, a2.soldierIds),
@@ -17047,13 +17112,14 @@ function bossPhase(ctx, boss) {
   boss.phase = 2;
   boss.cloaked = true;
   const taken = (p) => state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const count = state.bossMotes ?? KEL_VAS_MOTES;
   const near = [];
-  for (let radius = 1; radius <= 6 && near.length < KEL_VAS_MOTES; radius++) {
+  for (let radius = 1; radius <= 6 && near.length < count; radius++) {
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
         const p = { x: boss.pos.x + dx, y: boss.pos.y + dy };
-        if (near.length < KEL_VAS_MOTES && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+        if (near.length < count && isWalkable(state.grid, p) && !taken(p)) near.push(p);
       }
     }
   }
@@ -23026,6 +23092,17 @@ function buildMissionBattle(spec, names) {
     if (s.wounded) unit.hp = Math.max(1, Math.ceil(unit.maxHp / 2));
     unit.aim += spec.bonuses?.aim ?? 0;
     unit.will += spec.bonuses?.will ?? 0;
+  }
+  if (spec.boss) {
+    for (const u of state.units) {
+      if (u.boss) u.weapon = { ...u.weapon, damage: [...spec.boss.damage] };
+    }
+    state.bossMotes = spec.boss.motes;
+  }
+  if (spec.elite) {
+    for (const u of state.units) {
+      if (u.defId === ELITE_UNIT) u.weapon = { ...u.weapon, damage: [...spec.elite.damage] };
+    }
   }
   if (state.mission && spec.bonuses?.hackTurns !== void 0) {
     state.mission.hackTurns = spec.bonuses.hackTurns;
