@@ -6,6 +6,10 @@ import { buildMissionDemo } from '../../src/game/battle/missionDemo';
 import { withCalls } from '../../src/game/colony/devCalls';
 import { answerCount, waitingList, type Notice } from '../../src/game/notices/model';
 import { HISTORY_LIMIT, NoticeHistory, historyKey } from '../../src/game/notices/history';
+import { lookupFrom, reportModel } from '../../src/game/colony/reportText';
+import { ReadMarks } from '../../src/game/codex/read';
+import { buildColonyReport } from '../../src/shared/colony/report';
+import { simulate } from '../../src/shared/colony/sim';
 import { strike } from '../aegisview/helpers';
 import { begun } from '../campaign/actTwoStates';
 
@@ -236,5 +240,31 @@ describe('the history', () => {
     const device = store();
     device.setItem(historyKey(0), '{not json');
     expect(new NoticeHistory(0, device).entries).toEqual([]);
+  });
+});
+
+describe('what stays on the device', () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+    };
+  };
+
+  it('keeps an away report in the history', () => {
+    const device = store();
+    const s = createColony(2, 0);
+    const later = simulate(s, 600).state;
+    const model = reportModel(buildColonyReport(s, later, []), lookupFrom(later, s));
+    new NoticeHistory(0, device).report('Away report', model, 600);
+    expect(new NoticeHistory(0, device).entries[0]!.report).toEqual(model);
+  });
+
+  it('remembers what was read, per slot', () => {
+    const device = store();
+    new ReadMarks(0, device).mark('log:base');
+    expect(new ReadMarks(0, device).has('log:base')).toBe(true);
+    expect(new ReadMarks(1, device).has('log:base')).toBe(false);
   });
 });

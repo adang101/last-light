@@ -2405,7 +2405,7 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Screen reader and keyboard, as far as a Phaser canvas allows:** a hidden live region reads out reports, toasts, incident and counterattack warnings, sweeps and the start of each battle turn; an off-screen mirror of the open sheet gives each action a labelled button, so a screen reader and the keyboard (Tab, Enter, Esc) can work any sheet; the canvas has a focus ring for the selected room, hex or unit.
 - **Captions** for key sounds once audio lands (the sound cues do not exist yet).
 
-*M4h as built, part 1* (Settings, motion, holds, relaxed timers; palettes, high contrast and the font are in the second note; text scaling and their Settings rows in the third; the screen reader mirror, keyboard focus, the Codex and the notification list are still to come):
+*M4h as built, part 1* (Settings, motion, holds, relaxed timers; palettes, high contrast and the font are in the second note; text scaling and their Settings rows in the third; the screen reader mirror and keyboard focus are still to come):
 
 - **Settings** are stored a key each in `src/game/settings.ts` (old keys unchanged). The sheet opens from the title and from a gear in the top bar, with rows only for what works: reduced motion, battle speed, decision timers and, in an Act II colony, the Signature overlay.
 - **Motion** is decided in `src/game/motion.ts`. No looping picture changes more often than every 167 ms in any mode, which is 3 flashes a second. Under reduced motion, whatever a tween moves jumps to its end, fades stay, and each room with an incident has a steady red outline.
@@ -2433,6 +2433,14 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Leftovers:** a rescue call with nobody brought out says *Call failed*; a Silent call fought by hand rolls no notice (left to resolve itself, the roll is made then); odds carry their band word (a risk is worded from the player's side, so a low one is *good*); the move hint names the tiles' look.
 - **Test:** `tests/accessibility/textScale.test.ts` lays the screens out at 150% on 360 by 640 with both fonts on a stand-in for Phaser with average glyph widths, and names every file that draws words. It is not a render: the war table's two buttons and the cutaway's labels are checked by eye only.
 - **Not met yet:** the board is a narrow band in battle at 150% on 360 by 640; the colony's tip card and action buttons crowd the cutaway there; the Squads roster shows one soldier a page; the shuttle's order buttons give a plain percentage.
+
+*M4h as built, the notification list and the first Codex:*
+
+- **The bell** sits beside the gear. It counts what needs an answer: strikes, squads in contact and battles left open, mid-mission decisions, calls in their last hours, rooms with incidents, story choices, and a grounded shuttle that can be rebuilt. Idle research, idle workshops, wrecked rooms and no work under way are listed but not counted. The list is read from the state (`src/game/notices`); only the last 20 toasts and away reports are kept, per colony, on the device. Where the bell would add a row to the top bar, the chips narrow to their words, then take their short names.
+- **The Codex** (`src/game/codex`) opens from the Ship status sheet and from the colony's Settings, not from the title (no colony is loaded there) and not from a Wren button (there is none yet). Sections: Archive fragments (one, after chapter 8), Aegis files, Wren's 13 logs, the Kindling log, places, people, and tips with story cards. Only what was met is listed; counts stop at the act the story is in. "New" marks are kept on the device.
+- **Units met** are the one thing added to the save: `ColonyState.met`, optional, noted when a squad reaches its target and when a force lands on held land. A save from before it starts from the garrisons of the story missions it won.
+- **Replays** show a card again and write nothing. The prologue's cards and the endings are not in the Codex (the title replays the endings).
+- **Not met yet:** a strike notice goes to the strike cards, which show the most urgent first; a finished build or research leaves no entry of its own, only the idle one.
 
 **Cohesion in M4.**
 

@@ -480,7 +480,7 @@ export class TopBar {
   private folded: readonly string[] = [];
 
   /** Flow the back button and chips over `w`; returns the bar height. */
-  layout(w: number, h = SHORT_BELOW_H): number {
+  layout(w: number, h = SHORT_BELOW_H, squeeze = 0): number {
     this.last = { w, h };
     const large = textScale() > 1;
     const short = w < SHORT_BELOW_W && (h < SHORT_BELOW_H || large);
@@ -490,7 +490,10 @@ export class TopBar {
           ? SHORT_HIDES_WITH_SIGNAL
           : SHORT_HIDES
         : [];
-    const compact = w < COMPACT_BELOW;
+    // the bell's last resort: the colonists join the chips behind More
+    if (squeeze > 1 && this.folded.length > 0 && !this.folded.includes('pop'))
+      this.folded = [...this.folded, 'pop'];
+    const compact = w < COMPACT_BELOW || squeeze > 1;
     const amountsOnly = short && large && !this.expanded;
     if (compact !== this.compact || amountsOnly !== this.amountsOnly) {
       this.compact = compact;
@@ -541,6 +544,11 @@ export class TopBar {
         const words = Math.max(c.label.setScale(1).width, c.value.width);
         c.w = Math.min(w - 2 * PAD, Math.max(c.w, c.inset + words + 6));
       }
+      // where the bell would not fit, every chip is only as wide as its words
+      if (squeeze > 0 && c.w > 0) {
+        const words = Math.max(c.label.setScale(1).width, c.value.width);
+        c.w = Math.max(MIN_TAP, Math.min(c.w, Math.ceil(c.inset + words + 6)));
+      }
       if (x + c.w > w - PAD) wrap();
       c.box.setSize(c.w, rowH).setPosition(x, y);
       if (c.id === 'alert') this.nameAlert();
@@ -583,6 +591,8 @@ export class TopBar {
     let spare: { y: number } | undefined;
     if (!fits(x, BELL_W + GAP + SETTINGS_W)) {
       if (fits(x, SETTINGS_W)) spare = [...rowEnds].reverse().find((r) => fits(r.x, BELL_W));
+      // the gear alone would have stayed on this row: make room rather than add one for the bell
+      if (!spare && fits(x, SETTINGS_W) && squeeze < 2) return this.layout(w, h, squeeze + 1);
       if (!spare) wrap();
     }
     this.settings.place(w - PAD - SETTINGS_W, y, rowH);

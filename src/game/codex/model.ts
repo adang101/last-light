@@ -213,9 +213,12 @@ function tutorials(state: ColonyState, ctx: CodexContext): CodexSection {
   const cards = seenCards(state).map((card) =>
     entry(
       `card:${card.id}`,
-      card.id === 'boss' || card.id === 'act2:plough'
-        ? t('ui.codex.card.boss', { name: card.title })
-        : card.title,
+      // a boss's introduction is named for the boss, not for the ground it stands on
+      card.id === 'boss'
+        ? t('ui.codex.card.boss', { name: t('boss.kel_vas.name') })
+        : card.id === 'act2:plough'
+          ? t('ui.codex.card.boss', { name: card.title })
+          : card.title,
       card.lines,
       { replay: card, detail: card.kicker },
     ),
