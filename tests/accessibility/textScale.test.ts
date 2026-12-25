@@ -9,6 +9,34 @@ import { STORY_SHEETS } from './sheets3';
 
 vi.mock('phaser', () => import('./fakePhaser'));
 
+const stored = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => stored.get(k) ?? null,
+  setItem: (k: string, v: string) => stored.set(k, v),
+  removeItem: (k: string) => stored.delete(k),
+});
+vi.stubGlobal('location', { search: '' });
+// painting canvases are accepted and left blank
+const ink: object = new Proxy(() => ink, { get: () => ink, apply: () => ink });
+vi.stubGlobal('document', {
+  createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => ink }),
+});
+vi.stubGlobal(
+  'ImageData',
+  class {
+    data: Uint8ClampedArray;
+    constructor(a: unknown, b: number) {
+      this.data = a instanceof Uint8ClampedArray ? a : new Uint8ClampedArray((a as number) * b * 4);
+    }
+  },
+);
+// the title's painted backdrop is not drawn here
+vi.mock('../../src/game/ui/backdrop', () => ({
+  backdropDpr: () => 1,
+  setBackdropCanvas: () => {},
+  clearBackdrop: () => {},
+}));
+
 const FONTS = ['standard', 'legible'] as const;
 
 describe('text at 150% on a 360 by 640 screen', () => {

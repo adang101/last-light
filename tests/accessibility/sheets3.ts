@@ -4,6 +4,7 @@ import { applyAction } from '../../src/shared/colony/actions';
 import { PrologueUi } from '../../src/game/prologue/PrologueUi';
 import { StoryUi } from '../../src/game/story/StoryUi';
 import { EndingScene } from '../../src/game/story/EndingScene';
+import { TitleScene } from '../../src/game/scenes/TitleScene';
 import { playPrologue } from '../campaign/prologuePlayer';
 import { H, W, type Build } from './sheets';
 import type { FakeScene } from './fakePhaser';
@@ -85,4 +86,17 @@ export const STORY_SHEETS: Record<string, Build> = {
     (ending as unknown as Private).useArt = nothing;
     (ending as unknown as Private).build!.call(ending);
   },
+};
+
+STORY_SHEETS['scenes/TitleScene.ts'] = (scene) => {
+  const title = new TitleScene();
+  Object.assign(title, scene);
+  title.create();
+};
+STORY_SHEETS['scenes/TitleScene.ts#settings'] = (scene) => {
+  const title = new TitleScene();
+  Object.assign(title, scene);
+  title.create({ settingsAt: 0 });
+  // the sheet covers the title under it
+  for (const o of scene.all) if (o.depth < 100) o.setVisible(false);
 };

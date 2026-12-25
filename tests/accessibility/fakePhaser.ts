@@ -493,8 +493,23 @@ export function fakeScene(w: number, h: number): FakeScene {
     time: { now: 0, delayedCall: () => ({ remove: () => {} }), addEvent: () => ({ remove() {} }) },
     tweens: { add: () => ({ stop() {}, remove() {} }), killTweensOf: () => {} },
     scale: { width: w, height: h, on: () => {}, off: () => {} },
-    cameras: { main: { setBackgroundColor: () => {} } },
+    cameras: {
+      main: {
+        setBackgroundColor: () => {},
+        setOrigin() {
+          return this;
+        },
+        setZoom() {
+          return this;
+        },
+        setScroll() {
+          return this;
+        },
+      },
+    },
     sys: { game: { device: { os: { desktop: false } } }, isActive: () => true },
+    registry: { get: () => undefined, set: () => {} },
+    game: { events },
   });
   return scene;
 }
@@ -505,6 +520,7 @@ export class Scene {
 
 export default {
   Scene,
+  BlendModes: { ADD: 1, SCREEN: 2, MULTIPLY: 3, NORMAL: 0 },
   GameObjects: { Container, Text, Graphics },
   Math: {
     Clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
