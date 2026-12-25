@@ -31,7 +31,17 @@ import { reducedMotion } from '../motion';
 import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
 import { emberDawnbreaker, emberMuzzle } from './muzzles';
-import { battleKeys, enemyDeathKeys, iconKeys, shipbattleKeys } from '../pixel/shipbattle';
+import {
+  battleKeys,
+  enemyDeathKeys,
+  iconKeys,
+  jumpAt,
+  jumpKeys,
+  JUMP_MS,
+  JUMP_STILL_MS,
+  RIFT,
+  shipbattleKeys,
+} from '../pixel/shipbattle';
 import { outfitFor } from '../pixel/ship/colonist';
 import type { BattleIconId } from '../pixel/icons/battleIcons';
 import {
@@ -46,7 +56,7 @@ import {
 import { EMBER_WEAPONS } from '../../data/shipbattle/balance';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
-import { prepareBattleArt } from './battleArt';
+import { ensureBattleTexture, prepareBattleArt } from './battleArt';
 import { prepareCutaway, starField } from './art';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
@@ -129,6 +139,9 @@ export class ShipBattleScene extends Phaser.Scene {
   private savedLog = -1;
   private endAt = -1;
   private hudSig = '';
+  /** Ms into the jump away, or -1. */
+  private jumping = -1;
+  private rift!: Phaser.GameObjects.Image;
   private aimedFor: ShipBattleView | null = null;
   private aimed: number[][] = [];
   private closeMenu: (() => void) | null = null;
@@ -148,6 +161,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.cursorAt = null;
     this.endAt = -1;
     this.hudSig = '';
+    this.jumping = -1;
     this.closeMenu = null;
     this.anim = 0;
     this.holdFor = 0;
@@ -252,7 +266,8 @@ export class ShipBattleScene extends Phaser.Scene {
     this.top = this.add.container(0, 0);
     this.fx = new Effects(this);
     this.aim = this.add.graphics();
-    this.top.add([this.fx.layer, this.aim]);
+    this.rift = this.add.image(0, 0, '__DEFAULT').setVisible(false);
+    this.top.add([this.rift, this.fx.layer, this.aim]);
     this.hud = new Hud(
       this,
       this.lay,
@@ -366,7 +381,7 @@ export class ShipBattleScene extends Phaser.Scene {
     });
     this.built = true;
     // the enemy's end is painted behind the fight, so that it does not stall when it comes
-    void prepareBattleArt(this, enemyDeathKeys(this.session.setup.enemy), { slice: 4 });
+    void prepareBattleArt(this, [...enemyDeathKeys(this.session.setup.enemy), ...jumpKeys()], { slice: 4 }); // prettier-ignore
     this.save();
     cue('battle.start');
     if (this.data.get('resumed')) this.hud.toast(t('shipbattle.ui.resumed'), false);
@@ -500,6 +515,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.crewArt.update(this.carriedId !== null);
     this.drawCameraAndInput(dt);
     this.drawWorld(adt, dt, moving);
+    if (this.jumping >= 0) this.drawJump(dt);
     if (this.endAt > 0) {
       this.endAt -= dt;
       if (this.endAt <= 0) this.showResults();
@@ -1438,11 +1454,32 @@ export class ShipBattleScene extends Phaser.Scene {
       }
       if (!reducedMotion()) this.emberShake = 14;
       wait = 1800;
-    } else if (result === 'escaped') {
-      this.fx.flash();
-      wait = 1400;
+    } else if (result === 'escaped' || result === 'broke_off') {
+      this.jumping = 0;
+      wait = (reducedMotion() ? JUMP_STILL_MS : JUMP_MS) + 300;
     }
     this.endAt = wait;
+  }
+
+  /** The drive takes her: the bells spool, a rift opens at her bow, and she is gone. */
+  private drawJump(dt: number): void {
+    const before = jumpAt(this.jumping, reducedMotion());
+    this.jumping += dt;
+    const m = jumpAt(this.jumping, reducedMotion());
+    this.ember.layer.setPosition(m.dx, 0).setVisible(m.ship);
+    if (m.white && !before.white) this.fx.flash();
+    const key = m.rift === null ? '' : shipbattleKeys.jump(m.rift);
+    if (!key || !ensureBattleTexture(this, key)) {
+      this.rift.setVisible(false);
+      return;
+    }
+    const at = this.project(this.geo.hull.w - 40, this.geo.hull.centre.y);
+    this.rift
+      .setTexture(key)
+      .setOrigin(RIFT.ax / RIFT.w, RIFT.ay / RIFT.h)
+      .setPosition(Math.min(at.x, this.lay.top.w - 40), at.y)
+      .setScale(Math.max(1, this.cam.view.zoom * 1.5))
+      .setVisible(true);
   }
 
   private showResults(): void {
