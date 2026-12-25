@@ -92,10 +92,15 @@ describe('every hold has a tap alternative', () => {
   });
 
   it('gives every hold button a click as well', () => {
+    let seen = 0;
     for (const f of files.filter((x) => x !== 'battle/HudButton.ts')) {
-      const holds = source(f).match(/onHoldStart:[\s\S]*?\n\s*\}\)/g) ?? [];
-      for (const block of holds) expect({ f, block }).toMatchObject({ block: /onClick:/ });
+      for (const [block] of source(f).matchAll(/new HudButton\([\s\S]*?\}\);/g)) {
+        if (!block.includes('onHoldStart')) continue;
+        seen++;
+        expect(block, f).toContain('onClick:');
+      }
     }
+    expect(seen).toBe(1);
   });
 
   it('asks for Leave on a sheet, not inside a few seconds', () => {
