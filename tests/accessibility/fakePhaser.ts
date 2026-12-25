@@ -514,9 +514,7 @@ export function fakeScene(w: number, h: number): FakeScene {
   return scene;
 }
 
-export class Scene {
-  constructor(_key?: unknown) {}
-}
+export class Scene {}
 
 export default {
   Scene,

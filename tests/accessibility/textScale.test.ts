@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { writeSetting } from '../../src/game/settings';
 import { useLegibleFonts } from '../../src/game/ui/theme';
@@ -38,9 +40,10 @@ vi.mock('../../src/game/ui/backdrop', () => ({
 }));
 
 const FONTS = ['standard', 'legible'] as const;
+const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS };
 
 describe('text at 150% on a 360 by 640 screen', () => {
-  for (const [sheet, build] of Object.entries({ ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS })) {
+  for (const [sheet, build] of Object.entries(ALL)) {
     it.each(FONTS)(`${sheet} fits with the %s font`, (font) => {
       writeSetting('textSize', 1.5);
       useLegibleFonts(font === 'legible');
@@ -51,4 +54,54 @@ describe('text at 150% on a 360 by 640 screen', () => {
       expect(audit(scene, W, H)).toEqual([]);
     });
   }
+});
+
+/** Files that draw words and are not laid out above, each with the reason. */
+const ELSEWHERE: Record<string, string> = {
+  'ui/Button.ts': 'the button itself: laid out in every sheet above',
+  'ui/TapScroll.ts': 'one button, placed by the list it pages',
+  'battle/HudButton.ts': 'the button itself: laid out in the battle HUD',
+  'battle/AbilityBarView.ts': 'numbers on the pixel art slots, at their designed size',
+  'battle/UnitSprite.ts': 'labels over the figures on the pixel art',
+  'battle/IsoRenderer.ts': 'words floating over the board',
+  'battle/Minimap.ts': 'letters on the minimap picture',
+  'battle/BattleScene.ts': 'a marker label on the board',
+  'battle/missionFlow.ts': 'one centred line on a plain cover',
+  'colony/IncidentFx.ts': 'plates on the cutaway art',
+  'colony/ColonyScene.ts': 'single centred lines, room labels on the art, and one Zoom button',
+  'eden/EdenView.ts': 'two buttons on the war table art (checked in the browser)',
+  'eden/RegionLayer.ts': 'region tags on the war table, sized from their own words',
+  'scenes/BootScene.ts': 'one centred loading line',
+};
+
+describe('every screen that draws words is checked', () => {
+  const root = join(__dirname, '../../src/game');
+  const drawing = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .map((f) => f.replaceAll('\\', '/'))
+    .filter((f) => f.endsWith('.ts') && !f.startsWith('art'))
+    .filter((f) => /\.text\(|new (Button|HudButton)\(/.test(readFileSync(join(root, f), 'utf8')));
+  const laidOut = new Set(Object.keys(ALL).map((k) => k.split('#')[0]));
+
+  it('lays each one out, or says why not', () => {
+    expect(drawing.filter((f) => !laidOut.has(f) && !(f in ELSEWHERE))).toEqual([]);
+    expect(Object.keys(ELSEWHERE).filter((f) => !drawing.includes(f))).toEqual([]);
+  });
+
+  it('takes every font size through textPx or fontPx', () => {
+    const raw: string[] = [];
+    // labels on the pixel art keep their designed size; the hard light's label stands on the board
+    const onArt = [
+      'colony/IncidentFx.ts',
+      'battle/UnitSprite.ts',
+      'battle/AbilityBarView.ts',
+      'battle/IsoRenderer.ts',
+    ];
+    for (const f of drawing.filter((f) => !onArt.includes(f))) {
+      const source = readFileSync(join(root, f), 'utf8');
+      // a size written out: `fontSize: '12px'`, or setFontSize with a number
+      for (const [match] of source.matchAll(/fontSize: ['`][^,\n]*|setFontSize\(\s*['`\d][^)]*\)/g))
+        raw.push(`${f}: ${match}`);
+    }
+    expect(raw).toEqual([]);
+  });
 });
