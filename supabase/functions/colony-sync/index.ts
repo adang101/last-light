@@ -3,6 +3,8 @@
 // All logic lives in processSync; this file only does I/O.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { SyncError, listSlots, parseColonyRequest, processSync } from '../_shared/colony.js';
+import { adsUsed, markApplied, pendingGrants, storeEnabled } from '../_shared/storeDb.ts';
+import { adVerifier, purchaseVerifier } from '../_shared/verifier.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -63,7 +65,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     const serverMs = Date.now();
     const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
-    const { row, response } = processSync(stored ?? null, request, serverMs, seed);
+    // The store (M4i): the switch is this server's. Off, its tables are never touched. Grants are read after the
+    // colony (the order `applyGrants` relies on).
+    const store = storeEnabled()
+      ? {
+          on: true,
+          buy: purchaseVerifier !== null,
+          ads: adVerifier !== null,
+          adsUsed: await adsUsed(db, userId, Math.floor(serverMs / 86_400_000)),
+          grants: await pendingGrants(db, userId, request.slot),
+        }
+      : undefined;
+    const { row, response } = processSync(stored ?? null, request, serverMs, seed, store);
     const now = new Date(serverMs).toISOString();
 
     if (stored) {
@@ -86,6 +99,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
         throw error;
       }
     }
+    // Only now that the colony holding them is stored.
+    if (store) await markApplied(db, store.grants);
     return json(response);
   } catch (err) {
     if (err instanceof SyncError) return json({ error: err.message }, err.status);

@@ -124,7 +124,10 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
     if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
   }
   const plan = planShuttleRun(s);
-  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which);
+  // A repair a speed-up shortened keeps the dice of the minute the run was due (M4i): paying never rerolls.
+  const dice = hull.rollAt ?? now;
+  delete hull.rollAt;
+  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which, dice);
   // The order is paid at takeoff and applies to this run only (one flown offline was Standard and cost nothing).
   const order = roll.odds.order;
   s.resources.alloys -= RUN_ORDERS[order].cost;
@@ -145,7 +148,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
 
   // Everyone aboard a shot-down shuttle is hurt; online, each also draws a 10% chance to die. Offline: injury only.
   if (shotDown) {
-    const rng = new Rng(seedFromString(`${runSeed(s.seed, now, which)}:crew`));
+    const rng = new Rng(seedFromString(`${runSeed(s.seed, dice, which)}:crew`));
     // Only a player who is really here (an action or heartbeat in the last 5 minutes) can lose someone.
     const online = isHereNow(s.aegis, now);
     // The pilot at the stick is aboard too (last, so the draws of everyone before them are as they were).

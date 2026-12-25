@@ -33,6 +33,7 @@ import {
   roomsTrialBuild,
 } from '../campaign/opening';
 import { isKindlingAction, performKindling } from '../kindlings/actions';
+import { isStoreAction, performStore } from '../store/actions';
 import { isSignalAction, performSignal } from '../signal/actions';
 import { isGroundAction, performGround } from '../ground/actions';
 import { isResearchAction, performResearch } from '../research/actions';
@@ -392,6 +393,10 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
   if (isEdenAction(action)) {
     const r = performEden(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isStoreAction(action)) {
+    const r = performStore(s, action);
+    return r.ok ? done(r.events) : fail(r.error);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);

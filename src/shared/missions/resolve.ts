@@ -335,6 +335,7 @@ export function resolveMission(
   m.status = 'returning';
   // A Cinder drop has no dropship waiting: the team walks to the nearest settlement and rides the next shuttle up.
   m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
+  if (m.drop === true) m.homeMinutes = m.returnAt - now;
   events.push({
     type: 'mission_resolved',
     minute: now,

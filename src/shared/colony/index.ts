@@ -255,3 +255,6 @@ export {
   swarmPoints,
 } from '../kindlings';
 export type { KindlingAction, KindlingLogView, KindlingRowView } from '../kindlings';
+export { SYNC_ACTION_TYPES } from './sync';
+export { applyGrants, handleAdView, handleReceipt, setStore } from '../store';
+export type { Grant, ProviderRequest, ServerStore, StoreDb, StoreVerifier } from '../store';

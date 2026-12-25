@@ -186,9 +186,10 @@ export function rollRunDetail(
   minute: number,
   carries: boolean,
   which: ShuttleNo = 1,
+  diceMinute: number = minute,
 ): RunRoll {
   const odds = interceptionOdds(state, minute, carries, effectiveOrder(state, minute), which);
-  const rng = new Rng(seedFromString(runSeed(state.seed, minute, which)));
+  const rng = new Rng(seedFromString(runSeed(state.seed, diceMinute, which)));
   const hit = rng.int(1, 100) <= odds.chance;
   const pick = rng.next();
   const lost = DAMAGE_CARGO_MIN + rng.next() * (DAMAGE_CARGO_MAX - DAMAGE_CARGO_MIN);
