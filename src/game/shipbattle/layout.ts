@@ -43,7 +43,7 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
     return { kind: 'desktop', top, enemy, ember, weapons, power, actions, columns: true };
   }
   if (h >= w) {
-    const top = r(0, 0, w, 76 * s);
+    const top = r(0, 0, w, 94 * s);
     const power = r(0, h - 78 * s, w, 78 * s);
     const weapons = r(0, power.y - 92 * s, w, 92 * s);
     const enemy = r(0, top.h, w, Math.max(170, h * 0.25));

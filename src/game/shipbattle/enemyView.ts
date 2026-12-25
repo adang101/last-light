@@ -63,6 +63,8 @@ export class EnemyView {
   private knocked = -1;
   private knockFor = 0;
   private dying = -1;
+  private readonly spots: { x: number; y: number }[] = [];
+  private readonly placed: { x: number; y: number; w: number }[] = [];
   private bob = { dx: 0, dy: 0 };
 
   constructor(
@@ -280,16 +282,15 @@ export class EnemyView {
     const k = this.scale;
     this.view.enemy.rooms.forEach((room, i) => {
       const r = d_(this.design.rooms, i);
-      const cx = this.ox + (r.x + r.w / 2) * k;
-      const low = i % 2 === 1;
-      const top = this.oy + (r.y + r.h) * k + 3 + (low ? this.labelDrop : 0);
       const label = this.labels[i]!;
       const name = t(`shipbattle.enemy_room.${room.kind}`);
       const text = room.wrecked ? t('shipbattle.ui.enemy_wrecked', { room: name }) : name;
       if (label.text !== text) label.setText(text).setColor(room.wrecked ? '#7d8798' : '#dbe3ee');
-      label.setVisible(true).setPosition(cx, top);
+      const spot = this.labelSpot(i, label.width, label.height + 8);
+      const cx = spot.x;
+      label.setVisible(true).setPosition(cx, spot.y);
       const w = Math.max(30, Math.min(r.w * k, 60));
-      const y = top + label.height + 1;
+      const y = spot.y + label.height + 1;
       g.fillStyle(0x05080d, 0.95).fillRect(cx - w / 2, y, w, 6);
       if (room.integrity > 0) {
         g.fillStyle(room.integrity <= 0.5 ? COLORS.amber : 0xc4d0e4, 1);
@@ -311,14 +312,30 @@ export class EnemyView {
       if (list.length > 0) {
         const words = list.join(' ');
         if (badge.text !== words) badge.setText(words);
-        badge.setPosition(cx, this.oy + r.y * k - badge.height - 2);
+        // the weapons' numbers sit on the opening itself, at its top edge
+        badge.setPosition(this.ox + (r.x + r.w / 2) * k, this.oy + r.y * k - badge.height / 2);
       }
     });
   }
 
-  /** Every other label hangs lower where the rooms stand closer than their names are wide. */
-  private get labelDrop(): number {
-    return this.scale < 0.95 ? 24 : 0;
+  /**
+   * Where a room's name hangs: under its opening, else over it, else further down, clear of the names already placed.
+   * Worked out once, with the widths the names have then.
+   */
+  private labelSpot(i: number, w: number, h: number): { x: number; y: number } {
+    const found = this.spots[i];
+    if (found) return found;
+    const r = d_(this.design.rooms, i);
+    const k = this.scale;
+    const x = this.ox + (r.x + r.w / 2) * k;
+    const under = this.oy + (r.y + r.h) * k + 2;
+    const over = this.oy + r.y * k - h - 2;
+    const tries = [under, over, under + h, over - h, under + h * 2];
+    const clear = (y: number): boolean =>
+      this.placed.every((p) => Math.abs(p.x - x) >= (p.w + w) / 2 + 2 || Math.abs(p.y - y) >= h);
+    const y = tries.find(clear) ?? under;
+    this.placed.push({ x, y, w });
+    return (this.spots[i] = { x, y });
   }
 }
 

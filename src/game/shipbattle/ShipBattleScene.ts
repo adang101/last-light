@@ -1276,8 +1276,9 @@ export class ShipBattleScene extends Phaser.Scene {
         if (e.side === 'enemy') {
           cue('hit.ember');
           const at = this.roomPoint(e.target);
-          this.fx.burst(hit, at, big * (hard > 1 ? 1.4 : 1.1));
-          this.fx.burst('smoke', { x: at.x, y: at.y - 20 }, big, 0, 120);
+          // over their heads, and small: a hit is seen without anybody being hidden by it
+          this.fx.burst(hit, { x: at.x, y: at.y - 28 }, big * (hard > 1 ? 0.95 : 0.7));
+          this.fx.burst('smoke', { x: at.x, y: at.y - 44 }, big * 0.8, 0, 120);
           this.fx.debris('chip.steel', at, Math.round(6 * hard), big);
           this.ember.knock(e.target, hard);
           if (!still) this.emberShake = Math.max(this.emberShake, 7 * hard);

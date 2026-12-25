@@ -524,7 +524,7 @@ export class Hud {
 
   private drawEnemyWeapons(model: HudModel): void {
     const head = this.text('e.head', 13, '#93a0aa');
-    this.put(head, this.lay.kind === 'desktop' ? t('shipbattle.ui.enemy_weapons') : '').setPosition(10, this.lay.enemy.y - 6 + 2); // prettier-ignore
+    this.put(head, this.lay.kind === 'desktop' ? t('shipbattle.ui.enemy_weapons') : '').setPosition(10, this.lay.enemy.y + 6); // prettier-ignore
     const { enemy, kind } = this.lay;
     const list = model.enemyWeapons;
     const s = Math.min(textScale(), 1.4);
@@ -542,7 +542,7 @@ export class Hud {
         continue;
       }
       const x = column ? 10 : enemy.x + 4 + w * i;
-      const y = column ? enemy.y + 16 + i * (h + 5) : enemy.y + enemy.h - 2;
+      const y = column ? enemy.y + 26 + i * (h + 5) : enemy.y + enemy.h - 2;
       this.g.fillStyle(m.urgent ? 0x4a1410 : 0x0d111e, 0.95).fillRect(x, y, w - 4, h);
       this.g.lineStyle(m.urgent ? 2 : 1, m.urgent ? 0xff6a55 : 0x31405e, 1).strokeRect(x, y, w - 4, h); // prettier-ignore
       this.put(title, m.title).setPosition(x + 4, y + 1);
