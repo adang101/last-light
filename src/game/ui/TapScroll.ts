@@ -5,7 +5,7 @@
 import type Phaser from 'phaser';
 import { Button } from './Button';
 import { nextPage } from './tapPage';
-import { MIN_TAP } from './theme';
+import { MIN_TAP, textScale } from './theme';
 
 export interface ScrollArea {
   x: number;
@@ -39,7 +39,13 @@ export class TapScroll {
   }
 
   /** Follow the area: `null`, nothing to scroll, or no window to scroll it in, hides the button. */
-  place(area: ScrollArea | null, offset: number, max: number, page = (area?.h ?? 0) * 0.7): void {
+  place(
+    area: ScrollArea | null,
+    offset: number,
+    max: number,
+    // things are drawn whole, so large (and so tall) words are paged in shorter steps
+    page = (area?.h ?? 0) * (textScale() > 1 ? 0.4 : 0.7),
+  ): void {
     this.state = { offset, max, page };
     const show = area !== null && area.h >= MIN_TAP && max > 0;
     this.button.setVisible(show);
