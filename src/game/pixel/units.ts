@@ -185,7 +185,6 @@ function unit(
 }
 
 const SMALL = { cell: { w: 64, h: 64 }, anchor: { x: 32, y: 55 } };
-const TALL = { cell: { w: 64, h: 80 }, anchor: { x: 32, y: 72 } };
 
 /** How the constructs are lit (shade.ts). */
 const SHELL = { shade: AEGIS_SHADE, bands: SHELL_BANDS } as const;
@@ -223,8 +222,8 @@ const APART = { spread: 3.4, tip: 0.32, sink: 0.8 };
 
 const PLOUGH_CORE_SPEC = {
   ...SHELL,
-  cell: { w: 144, h: 192 },
-  anchor: { x: 72, y: 170 },
+  cell: { w: 160, h: 192 },
+  anchor: { x: 80, y: 170 },
   scale: HULL_SCALE,
   shadow: { rx: 40, ry: 19 },
   hitPivot: 60,
@@ -235,8 +234,8 @@ const PLOUGH_CORE_SPEC = {
 /** The strip and the hits of a leg sit on its shin, clear of the hull and of its neighbours. */
 const PLOUGH_LEG_SPEC = {
   ...SHELL,
-  cell: { w: 112, h: 152 },
-  anchor: { x: 56, y: 134 },
+  cell: { w: 120, h: 152 },
+  anchor: { x: 60, y: 134 },
   scale: 1,
   shadow: { rx: 17, ry: 8 },
   hitPivot: 20,
@@ -275,7 +274,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   skitter: unit('skitter', 'aegis', skitter, {
     ...SHELL,
-    ...SMALL,
+    cell: { w: 64, h: 64 },
+    anchor: { x: 32, y: 52 },
     scale: 0.9,
     height: [22, 33],
     shadow: { rx: 12, ry: 5 },
@@ -286,8 +286,9 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 2,
   }),
   warden: unit('warden', 'aegis', warden, {
-    ...TALL,
     ...SHELL,
+    cell: { w: 80, h: 88 },
+    anchor: { x: 40, y: 76 },
     scale: UNIT_SCALE,
     height: [51, 64],
     shadow: { rx: 12, ry: 6 },
@@ -301,7 +302,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     anchor: { x: 40, y: 72 },
     ...SHELL,
     scale: UNIT_SCALE,
-    height: [49, 62],
+    height: [52, 66],
     shadow: { rx: 11, ry: 5 },
     hitPivot: 30,
     apart: APART,
@@ -310,7 +311,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   stalker: unit('stalker', 'aegis', stalker, {
     ...SHELL,
-    ...SMALL,
+    cell: { w: 72, h: 72 },
+    anchor: { x: 36, y: 62 },
     scale: 1,
     height: [36, 50],
     shadow: { rx: 12, ry: 5 },
@@ -320,7 +322,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 6,
   }),
   stalker_cloak: unit('stalker_cloak', 'aegis', stalkerCloak, {
-    ...SMALL,
+    cell: { w: 72, h: 72 },
+    anchor: { x: 36, y: 62 },
     scale: 1,
     height: [36, 50],
     shadow: { rx: 12, ry: 5 },
@@ -333,7 +336,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     cell: { w: 96, h: 88 },
     anchor: { x: 48, y: 72 },
     scale: 1.15,
-    height: [58, 72],
+    height: [56, 74],
     shadow: { rx: 18, ry: 8 },
     hitPivot: 20,
     apart: { spread: 3.6, tip: 0.22, sink: 0.88 },
@@ -345,7 +348,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     cell: { w: 96, h: 88 },
     anchor: { x: 48, y: 72 },
     scale: 1.15,
-    height: [58, 72],
+    height: [58, 80],
     shadow: { rx: 18, ry: 8 },
     hitPivot: 20,
     apart: { spread: 3.6, tip: 0.22, sink: 0.88 },
@@ -357,7 +360,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     cell: { w: 128, h: 112 },
     anchor: { x: 64, y: 90 },
     scale: 0.95,
-    height: [68, 82],
+    height: [78, 90],
     shadow: { rx: 28, ry: 13 },
     hitPivot: 40,
     fall: 'settle',
@@ -367,10 +370,10 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   walker_crippled: unit('walker_crippled', 'aegis', walkerCrippled, {
     ...SHELL,
-    cell: { w: 128, h: 112 },
+    cell: { w: 128, h: 120 },
     anchor: { x: 64, y: 90 },
     scale: 0.95,
-    height: [40, 52],
+    height: [50, 64],
     shadow: { rx: 28, ry: 13 },
     hitPivot: 12,
     fall: 'settle',
@@ -379,10 +382,10 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   skiff: unit('skiff', 'aegis', skiff, {
     ...SHELL,
-    cell: { w: 112, h: 96 },
-    anchor: { x: 56, y: 84 },
+    cell: { w: 112, h: 104 },
+    anchor: { x: 56, y: 88 },
     scale: 1.1,
-    height: [20, 38],
+    height: [26, 44],
     shadow: { rx: 22, ry: 10 },
     hitPivot: 34,
     fall: 'settle',
@@ -395,7 +398,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     cell: { w: 96, h: 112 },
     anchor: { x: 48, y: 100 },
     scale: 1,
-    height: [56, 68],
+    height: [66, 78],
     shadow: { rx: 14, ry: 6 },
     hitPivot: 30,
     apart: { spread: 4, tip: 0.3, sink: 0.7 },
@@ -404,10 +407,10 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   kel_vas: unit('kel_vas', 'aegis', kelVas, {
     ...SHELL,
-    cell: { w: 96, h: 104 },
-    anchor: { x: 48, y: 94 },
+    cell: { w: 112, h: 112 },
+    anchor: { x: 56, y: 98 },
     scale: 1.2,
-    height: [72, 90],
+    height: [74, 97],
     shadow: { rx: 16, ry: 7 },
     hitPivot: 30,
     apart: { spread: 3.6, tip: 0.24, sink: 0.8 },
@@ -418,17 +421,18 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     ...GROWN,
     ...SMALL,
     scale: 1.15,
-    height: [19, 31],
+    height: [28, 40],
     shadow: { rx: 7, ry: 3 },
     hitPivot: 22,
     crack: { z: 27, grid: BREAK },
     downedLift: 4,
   }),
   gleaner: unit('gleaner', 'pale', gleaner, {
-    ...TALL,
     ...GROWN,
+    cell: { w: 80, h: 88 },
+    anchor: { x: 40, y: 76 },
     scale: 1,
-    height: [42, 54],
+    height: [48, 60],
     shadow: { rx: 11, ry: 5 },
     hitPivot: 29,
     crack: { z: 33, grid: BREAK },
@@ -436,8 +440,8 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   winnower: unit('winnower', 'pale', winnower, {
     ...GROWN,
-    cell: { w: 64, h: 88 },
-    anchor: { x: 32, y: 78 },
+    cell: { w: 64, h: 96 },
+    anchor: { x: 32, y: 80 },
     scale: 1,
     height: [54, 70],
     shadow: { rx: 15, ry: 7 },
@@ -452,7 +456,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     cell: { w: 96, h: 88 },
     anchor: { x: 48, y: 72 },
     scale: 1.3,
-    height: [56, 68],
+    height: [56, 72],
     shadow: { rx: 20, ry: 9 },
     hitPivot: 20,
     fall: 'settle',
@@ -511,7 +515,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   plough_core: unit('plough_core', 'aegis', ploughCore, {
     ...PLOUGH_CORE_SPEC,
     crack: { z: 86, grid: SPLIT },
-    height: [120, 165],
+    height: [114, 165],
   }),
   plough_core_open: unit('plough_core_open', 'aegis', ploughCoreOpen, {
     ...PLOUGH_CORE_SPEC,
