@@ -25,7 +25,8 @@ import { briefingOdds } from '../../src/shared/missions/plan';
 import type { BattleSpec } from '../../src/shared/missions';
 import type { BattleState } from '../../src/shared/battle';
 import { answerCalls } from '../calls/answering';
-import { fight } from '../calls/bot';
+import { createFairPlayer } from '../battle/fairBot';
+import { callPlayer, fight } from '../calls/bot';
 import { contact, fightCall } from '../calls/fight';
 import { colony, PAIRINGS, squad, stageOf, STAGE_GEAR, withCall } from '../calls/helpers';
 import type { Stage } from '../calls/helpers';
@@ -77,6 +78,26 @@ export function specFor(state: ColonyState, id: string): BattleSpec {
 
 const hand = (spec: BattleSpec, seed: number): BattleState =>
   fight(buildMissionBattle({ ...spec, battleSeed: seed }, {})).state;
+
+/** How a battle of a spec is played, with the seed given: was it won? */
+export type Play = (spec: BattleSpec, seed: number) => boolean;
+const byHand: Play = (spec, seed) => won(hand(spec, seed));
+/** The competent player of the hand-played balance (`tests/battle/fairBot.ts`), taught a call's own objectives too. */
+export const byFairPlayer: Play = (spec, seed) =>
+  won(
+    fight(
+      buildMissionBattle({ ...spec, battleSeed: seed }, {}),
+      80,
+      callPlayer(createFairPlayer(process.env.H ? JSON.parse(process.env.H) : undefined)),
+    ).state,
+  );
+
+/** The spec as it would be with the target scouted (the map's marks; the garrison is the same). */
+export const scouted = (spec: BattleSpec, intel: 1 | 2): BattleSpec => ({
+  ...spec,
+  intel: intel === 2 ? 'full' : 'partial',
+  marks: { objective: true, podCount: true, podDetail: intel === 2 },
+});
 
 // ------------------------------------------------------------------------------------------------ campaigns
 
@@ -155,13 +176,19 @@ export function campaign(seed: number): Campaign {
 // ------------------------------------------------------------------------------------------------ calls
 
 /** One pairing by hand: `n` fights, each on its own draw of the call, the stage's squad, unscouted. */
-export function callPairing(archetype: ArchetypeId, twist: TwistId, n: number, offset = 0): Rate {
+export function callPairing(
+  archetype: ArchetypeId,
+  twist: TwistId,
+  n: number,
+  offset = 0,
+  play?: Play,
+): Rate {
   const r = rate();
   const stage = stageOf(archetype);
   for (let i = 0; i < n; i++) {
     const seed = offset + i + 1;
     const spec = contact(archetype, twist, stage, STAGE_GEAR[stage], 1 + seed * 37);
-    add(r, won(fightCall(spec, seed * 101).state));
+    add(r, play ? play(spec, seed * 101) : won(fightCall(spec, seed * 101).state));
   }
   return r;
 }
@@ -271,7 +298,25 @@ export function plough(variant: string, n: number, offset = 0): Rate {
 // ------------------------------------------------------------------------------------------------ Kel-Vas
 
 /** Kel-Vas as the Act I player reaches them (that seed's own squad, research and gear), fought `n` times. */
-export function kelVas(seed: number, n: number, offset = 0): Rate {
+export function kelVas(
+  seed: number,
+  n: number,
+  offset = 0,
+  play: Play = byHand,
+  gear?: (spec: BattleSpec) => BattleSpec,
+): Rate {
+  const { spec, auto } = kelVasSpec(seed);
+  const r = rate();
+  addAuto(r, Math.min(50, auto));
+  const fought = gear ? gear(spec) : spec;
+  for (let i = 0; i < n; i++) add(r, play(fought, seed * 1000 + offset + i));
+  return r;
+}
+
+const kelSpecs = new Map<number, { spec: BattleSpec; auto: number }>();
+export function kelVasSpec(seed: number): { spec: BattleSpec; auto: number } {
+  const kept = kelSpecs.get(seed);
+  if (kept) return kept;
   let found: BattleSpec | null = null;
   let auto = 0;
   runActOne(seed, {
@@ -284,10 +329,9 @@ export function kelVas(seed: number, n: number, offset = 0): Rate {
     },
   });
   if (!found) throw new Error(`seed ${seed} never met Kel-Vas`);
-  const r = rate();
-  addAuto(r, Math.min(50, auto));
-  for (let i = 0; i < n; i++) add(r, hand(found, seed * 1000 + offset + i).outcome === 'victory');
-  return r;
+  const out = { spec: found as BattleSpec, auto };
+  kelSpecs.set(seed, out);
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ the convoy
@@ -350,7 +394,14 @@ const FEATURES: Partial<Record<PlainKind, FeatureId>> = {
  * A plain mission of a kind, unscouted, by the stage's sensible squad of five, against the hex's own garrison: each
  * trial on another free hex of the board (the feature laid on it where the kind needs one) and another battle seed.
  */
-export function plain(stage: Stage, kind: PlainKind, n: number, offset = 0): Rate {
+export function plain(
+  stage: Stage,
+  kind: PlainKind,
+  n: number,
+  offset = 0,
+  play: Play = byHand,
+  intel: 0 | 1 | 2 = 0,
+): Rate {
   const base = colony(stage);
   const free = base.eden.hexes
     .filter((h) => h.revealed && h.feature === undefined && h.improvement === undefined)
@@ -375,7 +426,7 @@ export function plain(stage: Stage, kind: PlainKind, n: number, offset = 0): Rat
       });
       if (a.soldierIds.length === 0) throw new Error('nobody on guard');
       addAuto(r, defenseOdds(posted, a)!.chance);
-      add(r, hand(specFor(posted, a.id), seed * 131).outcome === 'victory');
+      add(r, play(specFor(posted, a.id), seed * 131));
       continue;
     }
     const key = free[(seed * 7) % free.length]!;
@@ -397,7 +448,8 @@ export function plain(stage: Stage, kind: PlainKind, n: number, offset = 0): Rat
     const mission = landed.missions.at(-1);
     if (mission?.status !== 'awaiting_battle') continue;
     addAuto(r, chance);
-    add(r, won(hand(specFor(landed, mission.id), seed * 131)));
+    const spec = specFor(landed, mission.id);
+    add(r, play(intel === 0 ? spec : scouted(spec, intel), seed * 131));
   }
   return r;
 }

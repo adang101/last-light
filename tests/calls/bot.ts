@@ -16,9 +16,16 @@ import { fieldFrom } from '../battle/knowledge';
 import { withObjective } from '../battle/objectiveBot';
 import { nextTacticalAction } from '../battle/tacticalBot';
 
-const inner = withObjective(nextTacticalAction);
+type Player = (state: BattleState) => Action | null;
 
-export function nextCallAction(state: BattleState): Action | null {
+export const nextCallAction: Player = callPlayer(withObjective(nextTacticalAction));
+
+/** What a call asks beyond the fight (the pylon, the people), taught to any battle player. */
+export function callPlayer(inner: Player): Player {
+  return (state) => next(state, inner);
+}
+
+function next(state: BattleState, inner: Player): Action | null {
   const light = state.hardLight;
   const poi = light && !light.broken ? state.pois?.find((p) => p.id === light.poiId) : undefined;
   if (poi && isExplored(state, poi.pos.x, poi.pos.y)) {
@@ -39,14 +46,14 @@ export function nextCallAction(state: BattleState): Action | null {
       }
     }
   }
-  return escort(state) ?? inner(state);
+  return escort(state, inner) ?? inner(state);
 }
 
 /**
  * A player who cares about the people: fetches any still waiting once the objective is done (or as soon as their camp
  * is in the explored ground and nothing is in sight), and holds the way out until everybody has walked into it.
  */
-function escort(state: BattleState): Action | null {
+function escort(state: BattleState, inner: Player): Action | null {
   const left = (state.survivors ?? []).filter((s) => s.status !== 'out');
   if (left.length === 0) return null;
   const soldiers = state.units.filter(
@@ -85,11 +92,11 @@ export interface Fight {
 }
 
 /** Play a battle to its end (or to `cap` turns, which counts as not won). */
-export function fight(start: BattleState, cap = 80): Fight {
+export function fight(start: BattleState, cap = 80, player: Player = nextCallAction): Fight {
   let state = start;
   let actions = 0;
   while (state.outcome === 'ongoing' && state.turn <= cap && actions < 4000) {
-    const a = nextCallAction(state) ?? ({ type: 'endTurn' } as const);
+    const a = player(state) ?? ({ type: 'endTurn' } as const);
     let r = applyAction(state, a);
     if (!r.ok) r = applyAction(state, { type: 'endTurn' });
     if (!r.ok) throw new Error(`stuck: ${r.error?.key}`);
