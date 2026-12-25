@@ -105,7 +105,7 @@ describe('ship battle: the rooms', () => {
       const s = quiet(battle());
       arrange(s);
       s.hull = 5;
-      steps(s, 1200);
+      steps(s, 1600);
       return s.hull - 5;
     };
     const crewed = mended(() => {});

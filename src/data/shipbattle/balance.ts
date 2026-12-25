@@ -141,7 +141,7 @@ export const PD_SHOTS_PER_WORTH = 1;
 /** Damage control: points a tick per crew worth (by tier), what the bay does with nobody in it, and a hull's points. */
 export const SALVAGE_RATE: readonly [number, number, number] = [10, 14, 18];
 export const SALVAGE_IDLE_WORTH = 1;
-export const SALVAGE_POINTS_PER_HULL = 12000;
+export const SALVAGE_POINTS_PER_HULL = 14400;
 
 /** Healing, tenths of health a tick: in a Medbay (plus per crew worth), and lying anywhere else. */
 export const MEDBAY_HEAL: readonly [number, number, number] = [3, 4, 5];
