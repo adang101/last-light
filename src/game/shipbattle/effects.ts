@@ -208,7 +208,7 @@ export class Effects {
             x: s.from.x + (s.to.x - s.from.x) * k,
             y: s.from.y + (s.to.y - s.from.y) * k,
           };
-          this.beam(beam, 'dawn.beam', s.from, tip, s.scale * 1.4, time, 1);
+          this.beam(beam, 'dawn.beam', s.from, tip, s.scale * 2.2, time, 1);
           beams++;
         }
         continue;

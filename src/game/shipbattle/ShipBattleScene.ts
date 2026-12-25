@@ -286,6 +286,9 @@ export class ShipBattleScene extends Phaser.Scene {
     topCam.ignore([back, this.enemy.layer, this.ember.layer]);
     // cards made later (the hover, the keys) belong to the top camera alone
     this.events.on('addedtoscene', this.onAdded, this);
+    // and so do those already standing loose (the hover card)
+    const parts: Phaser.GameObjects.GameObject[] = [back, this.enemy.layer, this.ember.layer, this.top]; // prettier-ignore
+    for (const o of this.children.list) if (!parts.includes(o)) this.onAdded(o);
 
     this.setupCameraSteps();
     this.shipInput = new ShipInput(this, {
@@ -705,8 +708,11 @@ export class ShipBattleScene extends Phaser.Scene {
       let state: string;
       let tone: 'ready' | 'idle' | 'bad' | 'plain' = 'plain';
       if (w.ammo === 0) [state, tone] = [t('shipbattle.ui.weapon.empty'), 'bad'];
-      else if (!w.powered) [state, tone] = [t('shipbattle.ui.weapon.no_power'), 'bad'];
-      else if (w.held)
+      else if (!w.powered) {
+        const mount = EMBER_WEAPONS[i]!.mount;
+        state = w.kind === 'dawnbreaker' ? t('shipbattle.ui.weapon.no_power') : t('shipbattle.ui.weapon.needs_guns', { n: mount }); // prettier-ignore
+        tone = 'bad';
+      } else if (w.held)
         [state, tone] = [t('shipbattle.ui.weapon.held', { target: target ?? '-' }), 'idle']; // prettier-ignore
       else if (!target)
         [state, tone] = [t('shipbattle.ui.weapon.no_target'), w.charge >= 1 ? 'ready' : 'idle']; // prettier-ignore
@@ -765,7 +771,9 @@ export class ShipBattleScene extends Phaser.Scene {
             ? t('shipbattle.ui.enemy_silent')
             : next
               ? t('shipbattle.ui.enemy_next', { room: next })
-              : '',
+              : view.enemy.sensors === 0
+                ? t('shipbattle.ui.enemy_unseen')
+                : '',
         charge: 'charge' in w ? (w.charge as number) : null,
         urgent: !!first,
       };
@@ -1312,7 +1320,7 @@ export class ShipBattleScene extends Phaser.Scene {
           if (info?.kind === 'dawnbreaker') {
             const from = this.muzzle('dawnbreaker');
             const past = { x: from.x + (at.x - from.x) * 1.35, y: from.y + (at.y - from.y) * 1.35 };
-            this.fx.linger(from, past, s * 1.6, 'dawn.beam');
+            this.fx.linger(from, past, s * 2, 'dawn.beam');
             this.fx.burst('dawn.hit', at, s * 1.8);
             this.fx.burst('dawn.after', at, s * 1.6, 0, 600);
             this.fx.flash();
