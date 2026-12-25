@@ -15,7 +15,7 @@ import {
 import { hasAbility } from '../soldiers/ranks';
 import { Rng } from '../rng';
 import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
-import { missionLanded } from '../signal/spikes';
+import { missionLanded, missionUnattended } from '../signal/spikes';
 import { rollMission } from './autoresolve';
 import { stepEvent } from '../ground/midMission';
 import { intelOf } from './intel';
@@ -103,6 +103,7 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
       if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
         // Nobody opened the battle: the squad fights it on its own, Cautious, at the pace of an auto mission.
         m.status = 'working';
+        missionUnattended(s, m, now, events);
         m.doctrine = 'cautious';
         m.completeAt = timeoutResolveAt(m);
       }
@@ -112,6 +113,7 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
         // A result filed before the floor is applied at the first minute the floor allows (always before the cap).
         applyBattleResult(s, m, m.pendingResult, now, events);
       } else if (now >= m.openedAt + BATTLE_MAX_MINUTES) {
+        missionUnattended(s, m, now, events);
         autoResolve(s, m, now, events, true);
       }
     } else if (m.returnAt !== null && now >= m.returnAt) {

@@ -1,3 +1,7 @@
+import { debriefOf } from '../../src/game/battle/missionBattle';
+import { battleResultFrom } from '../../src/game/battle/missionBattle';
+import { afterActionModel } from '../../src/game/battle/afterAction';
+import { afterAction } from '../../src/game/squads/afterAction';
 /** Calls that bring people out (M4k): what a hand-played battle pays by who walked out, and what it asks first. */
 import { describe, expect, it } from 'vitest';
 import { ARCHETYPES, getArchetype } from '../../src/data/calls';
@@ -56,6 +60,7 @@ function byHand(
     out.minute + 6,
   );
   const resolved = out.missions[0]!.result!;
+  const reported = out;
   const events: ColonyEvent[] = [];
   while (out.missions.length > 0) {
     const r = run(out, out.minute + 30);
@@ -64,7 +69,7 @@ function byHand(
   }
   const closed = events.find((e) => e.type === 'call_closed');
   if (closed?.type !== 'call_closed') throw new Error('not closed');
-  return { out, call, closed, resolved, came: out.colonists.length - before };
+  return { out, call, closed, resolved, reported, came: out.colonists.length - before };
 }
 
 describe('a people call fought by hand', () => {
@@ -81,6 +86,41 @@ describe('a people call fought by hand', () => {
       expect(none.resolved.xp).toEqual(all.resolved.xp);
       expect(all.closed.result).toBe('won');
       expect(all.came).toBe(all.call.pay.colonists);
+    }
+  }, 60_000);
+
+  it('headlines the failure on the after-action, not the won battle', () => {
+    const failed = byHand('pod_beacon', 'borrowed_ground', 0);
+    const id = failed.reported.missions[0]!.id;
+    const after = afterAction(failed.reported, failed.reported, { missionId: id })!;
+    expect(after.tone).toBe('bad');
+    expect(after.toast).toContain(t('mission.outcome.failure'));
+    expect(after.rows.map((r) => r.text)).toContain(t('battle.after.call_failed'));
+    const won = byHand('pod_beacon', 'borrowed_ground', 2);
+    const good = afterAction(won.reported, won.reported, {
+      missionId: won.reported.missions[0]!.id,
+    })!;
+    expect(good.tone).toBe('ok');
+    expect(good.rows.map((r) => r.text)).not.toContain(t('battle.after.call_failed'));
+  }, 60_000);
+
+  it('headlines the failure on the battle result too', () => {
+    const { s, call } = withCall('act1', 'pod_beacon', 'borrowed_ground');
+    const sent = must(s, launchCall(s, call, squad(s, STRONG), { mode: 'manual' }));
+    const at = run(sent, sent.missions[0]!.arriveAt).s;
+    const b = missionBattleSpec(at, at.missions[0]!.id)!;
+    const colony = must(at, { type: 'openBattle', missionId: at.missions[0]!.id });
+    for (const [survivors, title, tone] of [
+      [0, 'battle.after.call_failed', 'bad'],
+      [2, 'battle.after.victory', 'ok'],
+    ] as const) {
+      const battle = buildMissionBattle(b, {});
+      for (const u of battle.units) if (u.team === 'enemy') u.status = 'dead';
+      battle.outcome = 'victory';
+      const result = { ...battleResultFrom(battle, b, {}), survivors };
+      const model = afterActionModel(debriefOf(colony, b, result, battle, {})!, 0);
+      expect(model.title).toBe(t(title));
+      expect(model.tone).toBe(tone);
     }
   }, 60_000);
 

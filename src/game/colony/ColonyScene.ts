@@ -93,7 +93,7 @@ import {
 import { setBackdropCanvas } from '../ui/backdrop';
 import { HoloRect } from '../ui/holo';
 import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx, textScale } from '../ui/theme';
 import {
   BAY_INSET,
   CELL_H,
@@ -194,6 +194,7 @@ import { EdenView } from '../eden/EdenView';
 import type { EdenHost } from '../eden/EdenView';
 import { chooseEdenArt, loadEdenArt } from '../eden/artSource';
 import { TipCard } from './TipCard';
+import { applyFontChoice } from '../ui/fonts';
 import { TipEngine } from './tips';
 import type { TipId } from './tips';
 import { ReportPanel } from './ReportPanel';
@@ -510,13 +511,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Came from Act I's ending or the title to open Act II (M4g). */
   private beginActTwo = false;
+  /** Set by a restart out of Settings (M4h): the tab and the list's place to come back to. */
+  private reopenSettings: { tab: TabId; at: number } | null = null;
 
   init(data?: {
     slot?: number;
     openMapHex?: string | null;
     autoBattle?: string | null;
     beginActTwo?: boolean;
+    settings?: { tab: TabId; at: number };
   }): void {
+    this.reopenSettings = data?.settings ?? null;
     this.beginActTwo = data?.beginActTwo === true;
     this.openMapHex = data?.openMapHex ?? null;
     this.autoBattle = data?.autoBattle ?? null;
@@ -597,7 +602,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.loadingLabel = this.add
       .text(w / 2, h / 2, t('ui.boot.loading'), {
         fontFamily: FONT_DISPLAY,
-        fontSize: '20px',
+        fontSize: fontPx(20),
         color: COLORS.textDim,
       })
       .setOrigin(0.5)
@@ -698,6 +703,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (import.meta.env.DEV) this.installDebugHook();
     this.time.delayedCall(EDEN_PRELOAD_MS, () => void this.loadEden());
     this.showAwayReport();
+    if (this.reopenSettings) {
+      this.setTab(this.reopenSettings.tab);
+      this.openSettings();
+      this.shipUi.list.scrolled = this.reopenSettings.at;
+    }
     if (this.beginActTwo && campaignView(this.state).canBeginActTwo) {
       this.dispatch({ type: 'beginActTwo' });
     }
@@ -1162,7 +1172,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.digLabel = this.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '22px',
+        fontSize: fontPx(22),
         fontStyle: 'bold',
         color: COLORS.amberCss,
       })
@@ -1242,7 +1252,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           sign: this.add
             .text(0, 0, '', {
               fontFamily: FONT_MONO,
-              fontSize: '13px',
+              fontSize: fontPx(13),
               fontStyle: 'bold',
               color: '#e8e2c8',
             })
@@ -1886,7 +1896,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const pop = this.add
         .text(wx, wy - 6, t('ui.colony.view.collect_pop', { amount: e.amount }), {
           fontFamily: FONT_DISPLAY,
-          fontSize: '26px',
+          fontSize: fontPx(26),
           fontStyle: 'bold',
           color: COLORS.amberCss,
           stroke: '#05080d',
@@ -1984,6 +1994,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => this.openAlert(),
       () => this.openSignal(),
       () => this.openSettings(),
+      () => this.layout(),
     );
     this.colonistMore = new ColonistMore(this, () => this.moveSelectedColonist());
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
@@ -2053,7 +2064,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       fight: (id) => void this.fightMission(id),
       show: (hex) => this.showHex(hex),
       dropDefend: (id) => this.openDropDefense(id),
-      expand: () => this.closeOtherSheets(),
+      expand: () => {
+        this.closeOtherSheets();
+        // large text keeps only the chip over these two tabs: the card and its answers are on the Colony tab
+        if (this.shortTab()) this.setTab('colony');
+      },
       confirmLeave: (line) => this.confirmLeave(line),
     });
     this.convoyStrip = new ConvoyStrip(this, () => this.story.openConvoy());
@@ -2135,7 +2150,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       else this.squads.refresh();
       // The per-second tick only lays the screen out again when the frame it is laid out in has changed.
       const { w, h } = viewSize(this);
-      const sig = `${w}|${h}|${this.topBar.layout(w)}|${this.panelMode()}`;
+      const sig = `${w}|${h}|${this.topBar.layout(w, h)}|${this.panelMode()}`;
       if (sig !== this.mapSig || stripChanged) this.layoutBars();
       return;
     }
@@ -2248,7 +2263,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Top bar, tab bar and event line geometry; then the viewport that is left for the world. */
   private layoutBars(): void {
     const { w, h } = viewSize(this);
-    const top = this.topBar.layout(w);
+    const top = this.topBar.layout(w, h);
     this.tabBar.layout(w, h);
     if (this.tab === 'map' || this.tab === 'squads' || this.tab === 'research') {
       this.mapSig = `${w}|${h}|${top}|${this.panelMode()}`;
@@ -2335,7 +2350,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const shown = true;
     const narrow = this.panelMode() === 'sheet';
     // While a sheet is open the cards shrink to a chip, so the sheet never covers a live button.
-    const chip = narrow && this.anySheetOpen();
+    const chip = narrow && (this.anySheetOpen() || this.shortTab());
     if (this.tab === 'map') {
       const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w };
       x = vp.x + 8;
@@ -2377,7 +2392,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // M4k: the calls' chip, under the rest, a strike banner included: a call can run out during a warning.
     const strip = this.convoyStrip.rect.h;
     this.callsUi.placeChip(
-      quiet ? callChipModel(this.state, Math.max(this.state.minute, this.clock.nowMinute())) : null,
+      quiet && !this.crowded()
+        ? callChipModel(this.state, Math.max(this.state.minute, this.clock.nowMinute()))
+        : null,
       x,
       under + (strip > 0 ? strip + 6 : 0),
     );
@@ -2593,6 +2610,28 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   /** Where the story chips sit: the viewport, above the action buttons where those take its left corner (wide). */
+  /**
+   * Large text on a phone with a strike card up: the cutaway has room for the card and its action buttons only, so the
+   * calls and story chips wait until the strike is answered (the Map tab still has them).
+   */
+  private crowded(): boolean {
+    return (
+      this.tab === 'colony' &&
+      textScale() > 1 &&
+      this.panelMode() === 'sheet' &&
+      (this.strikeUi?.rect.h ?? 0) > 0
+    );
+  }
+
+  /** Squads or Research with large text on a phone: no room there for a strike card under the header. */
+  private shortTab(): boolean {
+    return (
+      (this.tab === 'squads' || this.tab === 'research') &&
+      textScale() > 1 &&
+      this.panelMode() === 'sheet'
+    );
+  }
+
   private chipFrame(): Rect {
     const vp = this.viewport;
     const c = this.cluster.rect;
@@ -2631,7 +2670,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (scene.missionUi.afterOpen) scene.missionUi.closeAfter(); // two sheets never share the bottom
       },
       busy: () => scene.starting || !scene.ready,
-      sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen,
+      sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen || scene.crowded(),
       openEnding: (act) => {
         const view = campaignView(scene.state);
         const data = {
@@ -2935,6 +2974,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layoutBars();
   }
 
+  /** A choice that changes how things are drawn: save, then start again with Settings where it was. */
+  restartForSettings(): void {
+    const settings = { tab: this.tab, at: this.shipUi.list.scrolled };
+    void this.flush(true)
+      .then(applyFontChoice)
+      .then(() => {
+        if (this.alive) this.scene.start('Colony', { slot: this.slot, settings });
+      });
+  }
+
   /** The Memorial Wall's list of the fallen (a standing Chapel's button, or a tap on the wall). */
   openMemorial(): void {
     if (!this.ready || !hasChapel(this.state)) return;
@@ -3004,7 +3053,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.edenLoadingLabel ??= this.add
           .text(w / 2, h / 2, t('ui.eden.loading'), {
             fontFamily: FONT_DISPLAY,
-            fontSize: '20px',
+            fontSize: fontPx(20),
             color: COLORS.textDim,
           })
           .setOrigin(0.5)
@@ -3821,7 +3870,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         note = this.add
           .text(0, 0, '', {
             fontFamily: FONT_DISPLAY,
-            fontSize: '16px',
+            fontSize: fontPx(16),
             fontStyle: 'bold',
             color: COLORS.amberCss,
           })

@@ -14,6 +14,7 @@ import { onSettingsChange } from '../settings';
 import { reducedMotion } from '../motion';
 import { PickList } from '../colony/PickList';
 import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
+import { applyFontChoice } from '../ui/fonts';
 import { Button } from '../ui/Button';
 import { beginActTwoStart, latestEnding } from '../story/storyMemory';
 import { BACKEND_KEY } from './BootScene';
@@ -27,7 +28,7 @@ import { coverFit } from '../ui/backdrop';
 import { Ambience } from '../battle/Ambience';
 import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { DPR, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, textPx, textScale } from '../ui/theme';
 
 /** Art px the parallax layers may slide (the nearest layer; farther ones less). */
 const PARALLAX_PX = 3;
@@ -72,7 +73,7 @@ export class TitleScene extends Phaser.Scene {
     super('Title');
   }
 
-  create(): void {
+  create(data?: { settingsAt?: number }): void {
     setupCamera(this);
     const dpr = DPR;
     const text = (color: string) =>
@@ -210,6 +211,10 @@ export class TitleScene extends Phaser.Scene {
     }
     this.renderText();
     this.layout();
+    if (data?.settingsAt !== undefined) {
+      this.openSettings();
+      this.settingsList.scrolled = data.settingsAt;
+    }
 
     if (backend) {
       void loadBattle(backend).then((saved) => {
@@ -257,8 +262,12 @@ export class TitleScene extends Phaser.Scene {
 
   private openSettings(): void {
     this.picker?.close();
-    const rebuild = (): void => this.settingsList.setRows(settingsPickRows({}, rebuild));
-    this.settingsList.open(settingsSheetOptions({}, rebuild), this.settingsPlace());
+    const restart = (): void =>
+      void applyFontChoice().then(() => {
+        if (this.sys.isActive()) this.scene.restart({ settingsAt: this.settingsList.scrolled });
+      });
+    const rebuild = (): void => this.settingsList.setRows(settingsPickRows({}, rebuild, restart));
+    this.settingsList.open(settingsSheetOptions({}, rebuild, restart), this.settingsPlace());
   }
 
   /** The skirmish's art is the default map's: after a mission battle it is baked again first. */
@@ -335,18 +344,24 @@ export class TitleScene extends Phaser.Scene {
     const wrap = Math.min(panelW * 0.92, 680);
     this.drawScrim(w, h, portrait, hasArt, panelW);
 
-    this.title.setFontSize(Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.17 : 0.14), 44, 120)));
+    // the wordmark is a display size already: large text does not grow it, small text shrinks it
+    const mark = Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.17 : 0.14), 44, 120));
+    this.title.setFontSize(Math.min(mark, textPx(mark)));
     this.title.setWordWrapWidth(wrap);
     this.tagline.setFontSize(
-      Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.03 : 0.036), 13, 22)),
+      textPx(Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.03 : 0.036), 13, 22))),
     );
     this.tagline.setWordWrapWidth(wrap);
-    this.status.setFontSize(16).setWordWrapWidth(wrap);
+    this.status.setFontSize(textPx(16)).setWordWrapWidth(wrap);
     // the footer sits under the panel, so it wraps to the panel (it ran off the left edge on wide screens)
-    this.footer.setFontSize(12).setWordWrapWidth(hasArt && !portrait ? panelW * 0.92 : w * 0.94);
-    this.languageLabel.setFontSize(12);
+    this.footer
+      .setFontSize(textPx(12))
+      .setWordWrapWidth(hasArt && !portrait ? panelW * 0.92 : w * 0.94);
+    this.languageLabel.setFontSize(textPx(12));
 
     const top = portrait ? h * 0.05 : h * (hasArt ? 0.14 : 0.06);
+    if (textScale() > 1)
+      return this.layoutLarge(cx, h, Math.min(panelW, w) - 16, !(hasArt && portrait));
     this.title.setPosition(cx, top);
     this.tagline.setPosition(cx, this.title.y + this.title.height - 4);
     const hasContinue = this.continueButton.visible;
@@ -383,6 +398,61 @@ export class TitleScene extends Phaser.Scene {
     this.footer.setPosition(cx, h - 12 - this.footer.height / 2);
     if (hasArt && portrait) this.footer.setVisible(false);
     else this.footer.setVisible(true);
+  }
+
+  /** Large text: everything one under another by its own height, so nothing meets on a short screen. */
+  private layoutLarge(cx: number, h: number, width: number, footer: boolean): void {
+    // the wordmark gives up size before it takes a third line
+    this.title.setWordWrapWidth(width - 60).setLetterSpacing(8);
+    for (let size = 48; size >= 28; size -= 4) {
+      this.title.setFontSize(size).setPosition(cx, 4);
+      if (this.title.height <= size * 2.8 && this.title.width <= width + 16) break;
+    }
+    this.tagline.setPosition(cx, this.title.y + this.title.height);
+    let y = this.tagline.y + this.tagline.height + 8;
+    const gap = 6;
+    const column = [
+      this.colonyButton,
+      this.coloniesButton,
+      this.startButton,
+      this.continueButton,
+      this.endingButton,
+      this.actTwoButton,
+      this.settingsButton,
+    ].filter((b) => b.visible);
+    for (const b of column) {
+      b.setMinHeight(48);
+      b.setPosition(cx, y + b.height / 2);
+      y += b.height + gap;
+    }
+    this.status.setPosition(cx, y + this.status.height / 2);
+    if (this.status.text) y += this.status.height + gap;
+    // the languages in as many rows as they need
+    this.languageLabel.setPosition(cx, y + this.languageLabel.height / 2);
+    y += this.languageLabel.height + gap;
+    const rows: Button[][] = [[]];
+    let used = 0;
+    for (const b of this.langButtons.values()) {
+      if (used > 0 && used + b.width > width) {
+        rows.push([]);
+        used = 0;
+      }
+      rows[rows.length - 1]!.push(b);
+      used += b.width + gap;
+    }
+    for (const row of rows) {
+      const total = row.reduce((sum, b) => sum + b.width, 0) + gap * (row.length - 1);
+      let x = cx - total / 2;
+      const tall = Math.max(...row.map((b) => b.height));
+      for (const b of row) {
+        b.setPosition(x + b.width / 2, y + tall / 2);
+        x += b.width + gap;
+      }
+      y += tall + gap;
+    }
+    this.footer.setPosition(cx, h - 4 - this.footer.height / 2);
+    // the footer gives way when there is no room left for it
+    this.footer.setVisible(footer && y <= h - 4 - this.footer.height);
   }
 
   /** P5: paint the pixel key art's layers for this viewport (whole device px per art px), then show it. */

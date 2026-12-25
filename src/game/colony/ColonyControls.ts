@@ -9,7 +9,7 @@ import type { MessageVars } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_MONO, fontPx } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 import { collectAllModel, digModel } from './buildPlan';
 import { resourceName } from './colonyText';
@@ -94,6 +94,12 @@ export class ActionCluster {
   /** Place the buttons in the viewport's bottom corner (`right` on phones, left in the wide layout). */
   layout(vp: Rect, right: boolean): void {
     if (!this.shown) return;
+    // large text: a button wider than the screen wraps, and two that cannot share a row stand one over the other
+    const widest = vp.w - EDGE * 2;
+    for (const b of [this.build, this.collectAll, this.dig]) {
+      b.setWrap(undefined);
+      if (b.width > widest) b.setWrap(widest);
+    }
     const bw = this.build.width;
     const cw = this.collectAll.width;
     const dw = this.dig.width;
@@ -107,6 +113,22 @@ export class ActionCluster {
     const y0 = vp.y + vp.h - EDGE - totalH;
     const put = (b: Button, x: number, y: number, rowHeight: number) =>
       b.setPosition(x + b.width / 2, y + rowHeight / 2);
+    if (!oneRow && bw + cw + GAP > widest) {
+      let y = vp.y + vp.h - EDGE;
+      for (const b of [this.dig, this.collectAll, this.build]) {
+        y -= b.height;
+        put(b, right ? vp.x + vp.w - EDGE - b.width : vp.x + EDGE, y, b.height);
+        y -= GAP;
+      }
+      const span = Math.max(bw, cw, dw);
+      this.rect = {
+        x: right ? vp.x + vp.w - EDGE - span : vp.x + EDGE,
+        y: y + GAP,
+        w: span,
+        h: vp.y + vp.h - EDGE - y - GAP,
+      };
+      return;
+    }
     if (oneRow) {
       put(this.build, x0, y0, rowH);
       put(this.collectAll, x0 + bw + GAP, y0, rowH);
@@ -136,7 +158,7 @@ export class ModeBanner {
   constructor(scene: Phaser.Scene, onCancel: () => void) {
     this.box = new HoloRect(scene, 'alert', true).setDepth(HUD_DEPTH + 6);
     this.label = scene.add
-      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '13px', color: COLORS.text })
+      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(13), color: COLORS.text })
       .setResolution(DPR)
       .setDepth(HUD_DEPTH + 7);
     this.cancel = new Button(scene, 0, 0, {

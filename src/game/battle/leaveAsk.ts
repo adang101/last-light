@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_MONO, fontPx } from '../ui/theme';
 import { HudButton } from './HudButton';
 
 export class LeaveAsk {
@@ -35,7 +35,7 @@ export class LeaveAsk {
     const text = this.scene.add
       .text(0, 0, o.text, {
         fontFamily: FONT_MONO,
-        fontSize: '14px',
+        fontSize: fontPx(14),
         color: COLORS.text,
         align: 'center',
       })

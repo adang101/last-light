@@ -9,7 +9,7 @@ import type { ColonyState, RoomDef, RoomTypeId } from '../../shared/colony';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale, MIN_TAP } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 import { buildMenuItems, BUILDABLE } from './buildPlan';
 import type { BuildMenuItem } from './buildPlan';
@@ -94,7 +94,7 @@ export class BuildMenu {
     this.title = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '24px',
+        fontSize: fontPx(24),
         fontStyle: 'bold',
         color: COLORS.text,
       })
@@ -112,7 +112,7 @@ export class BuildMenu {
       scene,
       (x, y) => {
         const r = this.rect;
-        return this.open && x >= r.x && x <= r.x + r.w && y >= r.y + HEADER_H && y <= r.y + r.h;
+        return this.open && x >= r.x && x <= r.x + r.w && y >= r.y + this.head && y <= r.y + r.h;
       },
       () => this.applyScroll(),
       { area: () => this.rect, depth: HUD_DEPTH + 40 },
@@ -120,13 +120,17 @@ export class BuildMenu {
     this.setVisible(false);
   }
 
+  private head = HEADER_H;
+  /** Each card's top under the header, and the end of the last. */
+  private tops: number[] = [0];
+
   private makeCard(def: RoomDef, depth: number): Card {
     const scene = this.scene;
     const txt = (font: string, size: number, color: string, bold = false) =>
       scene.add
         .text(0, 0, '', {
           fontFamily: font,
-          fontSize: `${size}px`,
+          fontSize: fontPx(size),
           color,
           ...(bold ? { fontStyle: 'bold' } : {}),
         })
@@ -247,32 +251,59 @@ export class BuildMenu {
     const w = wide ? 420 : place.screenW;
     const x = 0;
     const maxH = place.screenH - place.top - place.bottom;
-    const contentH = HEADER_H + this.items.length * (CARD_H + CARD_GAP) + PAD;
+    const cw = w - PAD * 2;
+    const large = textScale() > 1;
+    // the words first: with large text a card is as tall as they are, and its stepper stands under them
+    this.title.setText(t('ui.colony.build.title')).setWordWrapWidth(w - this.close.width - PAD * 3);
+    const heads = large
+      ? Math.max(HEADER_H, this.close.height + 8, this.title.height + 24)
+      : HEADER_H;
+    this.head = heads;
+    this.tops = [0];
+    this.items.forEach((item, i) => {
+      const c = this.cards[i]!;
+      const stepper = item.maxCells > item.minCells;
+      const stepW = stepper ? STEP_W * 2 + COUNT_W : COUNT_W;
+      const textW = large ? cw - PAD * 2 : cw - stepW - PAD * 3;
+      c.name.setWordWrapWidth(large ? textW : null).setText(t(item.def.nameKey));
+      c.info.setWordWrapWidth(textW).setText(buildInfoLine(item.def));
+      c.reason.setWordWrapWidth(textW).setText(item.reasonKey ? t(item.reasonKey) : '');
+      c.cost
+        .setWordWrapWidth(large ? textW : null)
+        .setText(
+          t('ui.colony.build.cost', { amount: item.cost, resource: resourceName('alloys') }),
+        );
+      c.count.setText(t('ui.colony.build.cells', { cells: item.cells }));
+      const words =
+        8 +
+        c.name.height +
+        2 +
+        c.cost.height +
+        3 +
+        c.info.height +
+        2 +
+        (item.reasonKey ? c.reason.height : 0) +
+        8;
+      const cardH = large ? Math.max(CARD_H, words + Math.max(MIN_TAP, c.less.height) + 6) : CARD_H;
+      this.tops.push(this.tops[i]! + cardH + CARD_GAP);
+    });
+    const contentH = heads + this.tops[this.items.length]! + PAD;
     const h = Math.min(contentH, wide ? maxH : Math.round(place.screenH * 0.72), maxH);
     const py = place.screenH - place.bottom - h;
     this.rect = { x, y: py, w, h };
     this.scroll.setMax(contentH - h);
     this.solid.setPosition(x, py).setSize(w, h);
     this.box.setSize(w, h).setPosition(x, py);
-    this.title.setText(t('ui.colony.build.title')).setPosition(x + PAD + 4, py + 12);
-    this.close.setPosition(x + w - PAD - this.close.width / 2, py + HEADER_H / 2);
+    this.title.setPosition(x + PAD + 4, py + 12);
+    this.close.setPosition(x + w - PAD - this.close.width / 2, py + heads / 2);
     this.rect = { x, y: py, w, h };
-    const cw = w - PAD * 2;
     this.items.forEach((item, i) => {
       const c = this.cards[i]!;
       const stepper = item.maxCells > item.minCells;
-      const stepW = stepper ? STEP_W * 2 + COUNT_W : COUNT_W;
-      c.hit.setSize(cw, CARD_H);
-      c.hit.input?.hitArea.setTo(0, 0, cw, CARD_H);
-      c.box.setVariant(item.enabled ? 'button' : 'panel').setSize(cw, CARD_H);
-      const textW = cw - stepW - PAD * 3;
-      c.name.setText(t(item.def.nameKey));
-      c.info.setWordWrapWidth(textW).setText(buildInfoLine(item.def));
-      c.reason.setWordWrapWidth(textW).setText(item.reasonKey ? t(item.reasonKey) : '');
-      c.cost.setText(
-        t('ui.colony.build.cost', { amount: item.cost, resource: resourceName('alloys') }),
-      );
-      c.count.setText(t('ui.colony.build.cells', { cells: item.cells }));
+      const cardH = this.tops[i + 1]! - this.tops[i]! - CARD_GAP;
+      c.hit.setSize(cw, cardH);
+      c.hit.input?.hitArea.setTo(0, 0, cw, cardH);
+      c.box.setVariant(item.enabled ? 'button' : 'panel').setSize(cw, cardH);
       c.less.setVisible(stepper).setEnabled(item.cells > item.minCells);
       c.more.setVisible(stepper).setEnabled(item.cells < item.maxCells);
       const dim = item.enabled ? 1 : 0.5;
@@ -280,6 +311,11 @@ export class BuildMenu {
         (o as unknown as Phaser.GameObjects.Image).setAlpha(dim);
       }
     });
+    // a room the campaign has not opened has no card: its parts do not stay behind
+    for (const c of this.cards.slice(this.items.length)) {
+      for (const o of this.cardObjects(c))
+        (o as unknown as Phaser.GameObjects.Image).setVisible(false);
+    }
     this.applyScroll();
   }
 
@@ -290,8 +326,9 @@ export class BuildMenu {
     const off = this.scroll.offset;
     this.items.forEach((item, i) => {
       const c = this.cards[i]!;
-      const top = HEADER_H + i * (CARD_H + CARD_GAP) - off;
-      const show = top >= HEADER_H - 2 && top + CARD_H <= h - 2;
+      const top = this.head + this.tops[i]! - off;
+      const cardH = this.tops[i + 1]! - this.tops[i]! - CARD_GAP;
+      const show = top >= this.head - 2 && top + cardH <= h - 2 - this.scroll.reserve;
       for (const o of this.cardObjects(c))
         (o as unknown as Phaser.GameObjects.Image).setVisible(show);
       const stepper = item.maxCells > item.minCells;
@@ -307,15 +344,19 @@ export class BuildMenu {
       c.cost.setPosition(cx + 12, cy + 8 + c.name.height + 2);
       c.info.setPosition(cx + 12, cy + 8 + c.name.height + 2 + c.cost.height + 3);
       c.reason.setPosition(cx + 12, c.info.y + c.info.height + 2);
-      const stepW = stepper ? STEP_W * 2 + COUNT_W : COUNT_W;
+      const stepW_ = Math.max(STEP_W, c.less.width);
+      const countW = Math.max(COUNT_W, c.count.width + 8);
+      const stepW = stepper ? stepW_ * 2 + countW : countW;
       const sx = cx + cw - PAD - stepW;
-      const sy = cy + CARD_H / 2;
+      // large text: the stepper sits at the card's foot, under the words
+      const sy =
+        textScale() > 1 ? cy + cardH - Math.max(MIN_TAP, c.less.height) / 2 - 4 : cy + cardH / 2;
       if (stepper) {
-        c.less.setPosition(sx + STEP_W / 2, sy);
-        c.count.setPosition(sx + STEP_W + COUNT_W / 2, sy);
-        c.more.setPosition(sx + STEP_W + COUNT_W + STEP_W / 2, sy);
+        c.less.setPosition(sx + stepW_ / 2, sy);
+        c.count.setPosition(sx + stepW_ + countW / 2, sy);
+        c.more.setPosition(sx + stepW_ + countW + stepW_ / 2, sy);
       } else {
-        c.count.setPosition(sx + COUNT_W / 2, sy);
+        c.count.setPosition(sx + countW / 2, sy);
       }
     });
   }

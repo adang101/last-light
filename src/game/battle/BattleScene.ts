@@ -42,7 +42,7 @@ import {
   setupCamera,
   viewSize,
 } from '../ui/display';
-import { FONT_MONO } from '../ui/theme';
+import { FONT_MONO, fontPx } from '../ui/theme';
 import { NightFx } from '../story/NightFx';
 import { Ambience } from './Ambience';
 import { TargetReadout } from './TargetReadout';
@@ -566,7 +566,7 @@ export class BattleScene extends Phaser.Scene {
     this.edge ??= {
       g: this.add.graphics().setDepth(890),
       text: this.add
-        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '11px', color: '#bdf4ee' })
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(11), color: '#bdf4ee' })
         .setOrigin(0.5)
         .setResolution(Math.max(2, DPR * 1.5))
         .setStroke('#05101a', 4)

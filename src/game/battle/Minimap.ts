@@ -8,7 +8,7 @@ import {
 } from '../../shared/battle';
 import { knownLandmarks } from '../../shared/battle/plough';
 import { t } from '../../i18n';
-import { COLORS, FONT_MONO, PALETTE } from '../ui/theme';
+import { COLORS, FONT_MONO, PALETTE, fontPx } from '../ui/theme';
 import { DPR, pointerXY } from '../ui/display';
 import { rotatePoint, unrotatePoint, type GridDims, type Rotation, type Vec2 } from './iso';
 
@@ -63,7 +63,7 @@ export class Minimap {
     this.north = scene.add
       .text(0, 0, t('battle.dir.n_mark'), {
         fontFamily: FONT_MONO,
-        fontSize: '11px',
+        fontSize: fontPx(11),
         color: '#ffffff',
       })
       .setOrigin(0.5)

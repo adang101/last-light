@@ -6,7 +6,7 @@ import { EndTurnControl, HOLD_MS } from '../../src/game/battle/endTurnControl';
 import { nextPage } from '../../src/game/ui/tapPage';
 import { cycleZoom } from '../../src/game/eden/mapView';
 import { settingsRows } from '../../src/game/ui/settingsModel';
-import { writeSetting } from '../../src/game/settings';
+import { readSetting, writeSetting } from '../../src/game/settings';
 
 const root = join(__dirname, '../../src/game');
 const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
@@ -40,11 +40,28 @@ describe('every action has a label key', () => {
     expect(abilities.length).toBeGreaterThan(5);
     for (const type of [...abilities, 'interact']) expect(en[`battle.action.${type}`]).toBeTruthy();
     const rows = settingsRows({ signal: true });
-    expect(rows.map((r) => r.id)).toEqual(['motion', 'speed', 'timers', 'overlay']);
+    const always = ['textSize', 'font', 'palette', 'contrast', 'motion', 'speed', 'timers'];
+    expect(rows.map((r) => r.id)).toEqual([...always, 'overlay']);
     for (const r of rows)
       expect([r.label, r.detail, r.value].every((s) => s && !s.includes('ui.'))).toBe(true);
-    // the four options that do nothing yet have no row
-    expect(settingsRows().map((r) => r.id)).toEqual(['motion', 'speed', 'timers']);
+    expect(settingsRows().map((r) => r.id)).toEqual(always);
+  });
+
+  it('stores each look option at a tap, and says its scene must start again', () => {
+    const cases = [
+      ['textSize', 'textSize', 1.25],
+      ['font', 'legibleFont', true],
+      ['palette', 'palette', 'deuteranopia'],
+      ['contrast', 'highContrast', true],
+    ] as const;
+    for (const [id, key, value] of cases) {
+      const before = readSetting(key);
+      const row = settingsRows().find((r) => r.id === id)!;
+      expect(row.restart).toBe(true);
+      row.next();
+      expect(readSetting(key)).toBe(value);
+      writeSetting(key, before);
+    }
   });
 
   it('changes a setting at a tap', () => {

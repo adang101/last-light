@@ -11,7 +11,7 @@ import { cloneState } from '../../shared/colony';
 import type { ColonyErrorKey } from '../../shared/colony';
 import type { BattleState } from '../../shared/battle';
 import { DPR, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
 import { prepareBattleArt } from './battleArt';
 import type { SavedBattle } from './battleSave';
 import { buildMissionMap, holdNight } from './missionBattle';
@@ -55,7 +55,7 @@ export async function startMissionBattle(
   const label = scene.add
     .text(w / 2, h / 2, t('ui.battle.preparing'), {
       fontFamily: FONT_DISPLAY,
-      fontSize: '22px',
+      fontSize: fontPx(22),
       color: COLORS.textDim,
     })
     .setOrigin(0.5)
@@ -111,7 +111,7 @@ export async function startRangeBattle(
   const label = scene.add
     .text(w / 2, h / 2, t('ui.prologue.range.preparing'), {
       fontFamily: FONT_DISPLAY,
-      fontSize: '22px',
+      fontSize: fontPx(22),
       color: COLORS.textDim,
     })
     .setOrigin(0.5)

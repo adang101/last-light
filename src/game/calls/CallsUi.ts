@@ -12,9 +12,9 @@ import { releaseStoryArt, ensureStoryArt } from '../story/artSource';
 import { pixelCardScale } from '../story/art';
 import { colonyKeys } from '../colony/art';
 import { Button } from '../ui/Button';
-import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
+import { TapScroll } from '../ui/TapScroll';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx, textScale } from '../ui/theme';
 import { CALL_CARD } from './art';
 import { callListModel } from './model';
 import type { CallBlock, CallChipModel, CallGroup } from './model';
@@ -77,7 +77,7 @@ export class CallsUi {
       this.chipIcon = scene.add.image(0, 0, key).setDepth(HUD_DEPTH + 5);
     }
     this.chipText = scene.add
-      .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontSize: '14px', color: COLORS.amberCss })
+      .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontSize: fontPx(14), color: COLORS.amberCss })
       .setResolution(DPR)
       .setDepth(HUD_DEPTH + 5);
     this.hideChip();
@@ -213,7 +213,7 @@ export class CallsUi {
       this.scene.add
         .text(x, y, words, {
           fontFamily: display ? FONT_DISPLAY : FONT_MONO,
-          fontSize: `${size}px`,
+          fontSize: fontPx(size),
           fontStyle: display ? 'bold' : 'normal',
           color,
           wordWrap: { width: wrap },
@@ -262,7 +262,12 @@ export class CallsUi {
       onClick: () => this.close(),
     }).setDepth(DEPTH + 3);
     this.add(close);
-    let cy = top + Math.max(MIN_TAP, title.height + 12) + PAD;
+    // large text: the button stays whole at the column's edge, and the title wraps short of it
+    if (textScale() > 1) {
+      close.setPosition(left + width - close.width / 2, top + Math.max(MIN_TAP, close.height) / 2);
+      title.setWordWrapWidth(width - close.width - 8);
+    }
+    let cy = top + Math.max(MIN_TAP, close.height, title.height + 12) + PAD;
     for (const group of groups) {
       const side = group.paired && width >= PAIR_SIDE_WIDTH;
       if (group.paired) {
@@ -287,14 +292,16 @@ export class CallsUi {
       if (side) cy += row + 8;
     }
     const over = cy + this.scroll - (y + h);
-    this.maxScroll = over > 0 ? over + TAP_SCROLL_ROOM : 0;
-    this.clip(area);
     this.tap ??= new TapScroll(this.scene, DEPTH + 4, (v) => {
       this.scroll = v;
       this.listSig = '';
       this.refresh();
     });
-    this.tap.place(area, this.scroll, this.maxScroll);
+    // with more than fits, the foot of the area is the page button's
+    const shown = over > 0 ? { ...area, h: h - this.tap.room } : area;
+    this.maxScroll = over > 0 ? over + this.tap.room : 0;
+    this.clip(shown);
+    this.tap.place(shown, this.scroll, this.maxScroll);
   }
 
   /** Scrolled or too long: nothing is drawn over the tabs or the bars above. */

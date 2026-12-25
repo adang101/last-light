@@ -4,7 +4,7 @@
  * The pure parts (roster rows, enlist plan, sheet models) live in sibling modules and are tested without Phaser; this
  * class only draws them and routes taps.
  */
-import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
+import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { isCrew } from '../../shared/colony';
@@ -13,7 +13,16 @@ import type { ClassId } from '../../shared/types';
 import { PRESET_SLOTS } from '../../data/soldiers/balance';
 import { Button } from '../ui/Button';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import {
+  COLORS,
+  FONT_DISPLAY,
+  FONT_MONO,
+  MIN_TAP,
+  PALETTE,
+  fontPx,
+  textScale,
+  textPx,
+} from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
@@ -44,6 +53,9 @@ const PAGE_SHEET_FRAC = 0.7;
 const PAD = 12;
 const ROW_H = 92;
 const ROW_GAP = 6;
+/** A roster row's height: with large text, a name, two lines of detail, two of status and the health bar. */
+const rowH = (): number =>
+  textScale() > 1 ? Math.ceil(textPx(20) * 1.3 + textPx(12) * 1.35 * 5) + 24 : ROW_H;
 const LIST_MAX_W = 760;
 const TAP_SLOP = 8;
 /** Room the event line keeps at the bottom of the roster. */
@@ -86,7 +98,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -141,7 +153,6 @@ export class SquadsView {
   private list = { x: 0, y: 0, w: 0, h: 0 };
   /** The header's place in the list's content (short screens): `lead` px before the first row, and each item's own. */
   private lead = 0;
-  private page_ = 1;
   private headerItems: { o: Header; y: number; h: number }[] = [];
   private timersOn = false;
   private sheetSig = '';
@@ -425,12 +436,15 @@ export class SquadsView {
       fixedBottom,
       bottom: vp.y + vp.h - EVENT_H,
       headerH: top - fixedBottom,
-      rowH: ROW_H,
+      rowH: rowH(),
       gap: ROW_GAP,
     });
     this.list = { x, y: win.y, w: listW, h: win.h };
     this.lead = win.lead;
-    this.page_ = win.page;
+    // with more than fits, the foot of the list is the page button's
+    if (this.contentH() > win.h) {
+      this.list.h -= this.pager().room;
+    }
     this.headerItems = [this.slotsText, this.warnText, ...btns, this.timersBtn].map((o) => ({
       o,
       y: o.y,
@@ -443,7 +457,7 @@ export class SquadsView {
   }
 
   private contentH(): number {
-    return this.lead + this.entries.length * (ROW_H + ROW_GAP);
+    return this.lead + this.entries.length * (rowH() + ROW_GAP);
   }
 
   private clampScroll(): void {
@@ -452,20 +466,36 @@ export class SquadsView {
 
   private maxScroll(): number {
     const over = this.contentH() - this.list.h;
-    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
+    return over > 0 ? over : 0;
   }
 
   private tap: TapScroll | null = null;
 
-  /** The tap path for the drag that scrolls the roster (M4h). */
-  private placeTap(): void {
-    this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => {
+  /**
+   * What a tap moves: up to the first row that does not show whole, so none is stepped over. A header taller than the
+   * window before it is gone through in parts.
+   */
+  private pageStep(): number {
+    const pitch = rowH() + ROW_GAP;
+    const end = this.scroll + this.list.h;
+    const k = Math.max(0, Math.ceil((end - this.lead - rowH() + 0.5) / pitch));
+    const to = this.lead + k * pitch - this.scroll;
+    return to > this.list.h ? this.list.h * 0.7 : Math.max(1, to);
+  }
+
+  private pager(): TapScroll {
+    return (this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => {
       this.scroll = v;
       this.rowSig = '';
       this.refresh();
-    });
+    }));
+  }
+
+  /** The tap path for the drag that scrolls the roster (M4h). */
+  private placeTap(): void {
+    const tap = this.pager();
     const shown = this.isShown && this.flow.kind === 'none';
-    this.tap.place(shown ? this.list : null, this.scroll, this.maxScroll(), this.page_);
+    tap.place(shown ? this.list : null, this.scroll, this.maxScroll(), this.pageStep());
   }
 
   // --- drawing ------------------------------------------------------------------------------------------
@@ -509,8 +539,8 @@ export class SquadsView {
     let used = 0;
     this.placeHeader();
     this.entries.forEach((entry, i) => {
-      const ry = y + this.lead + i * (ROW_H + ROW_GAP) - this.scroll;
-      if (ry + ROW_H > y + h + 0.5 || ry < y - 0.5) return; // rows are drawn whole, never half under the header
+      const ry = y + this.lead + i * (rowH() + ROW_GAP) - this.scroll;
+      if (ry + rowH() > y + h + 0.5 || ry < y - 0.5) return; // rows are drawn whole, never half under the header
       const pressed = this.press?.row === i && !this.press.moved;
       const selected =
         entry.kind === 'soldier' &&
@@ -519,8 +549,8 @@ export class SquadsView {
         this.flow.id === entry.id;
       const s = this.slot(used++);
       if (entry.kind === 'empty') {
-        g.fillStyle(COLORS.panel, 0.45).fillRect(x, ry, w, ROW_H);
-        g.lineStyle(1, 0x8a96a0, 0.3).strokeRect(x + 0.5, ry + 0.5, w - 1, ROW_H - 1);
+        g.fillStyle(COLORS.panel, 0.45).fillRect(x, ry, w, rowH());
+        g.lineStyle(1, 0x8a96a0, 0.3).strokeRect(x + 0.5, ry + 0.5, w - 1, rowH() - 1);
         s.name
           .setText(t('ui.squads.empty_slot'))
           .setColor(COLORS.textDim)
@@ -538,13 +568,13 @@ export class SquadsView {
         x,
         ry,
         w,
-        ROW_H,
+        rowH(),
       );
       g.lineStyle(
         selected ? 2 : 1,
         selected ? COLORS.holo : 0x8a96a0,
         selected ? 0.9 : 0.35,
-      ).strokeRect(x + 0.5, ry + 0.5, w - 1, ROW_H - 1);
+      ).strokeRect(x + 0.5, ry + 0.5, w - 1, rowH() - 1);
       // the soldier's pixel bust (in the class kit) stands at the left edge with the rank insignia on its corner,
       // the text beside them; the class mark stands in when there is no bust
       const bustKey = soldierPortraitKey(entry.id, entry.classId);
@@ -583,20 +613,24 @@ export class SquadsView {
         .setColor(COLORS.text)
         .setPosition(x + 12 + ix, ry + 6)
         .setVisible(true);
+      const large = textScale() > 1;
       s.tag
         .setText(text.tag)
         .setPosition(x + w - 12, ry + 10)
         .setVisible(true);
+      // large text: the tag takes its own line under the name, so neither is cut
+      if (large) s.tag.setOrigin(0, 0).setPosition(x + 12 + ix, ry + 6 + s.name.height);
+      else s.tag.setOrigin(1, 0);
       // a long tag (the Cinder badge) must not run into a long name: the name shrinks, then gives way
-      const room = x + w - 12 - s.tag.width - 8 - s.name.x;
-      s.name.setFontSize(20);
-      if (s.name.width > room) s.name.setFontSize(15);
+      const room = x + w - 12 - (large ? 0 : s.tag.width + 8) - s.name.x;
+      s.name.setFontSize(textPx(20));
+      if (s.name.width > room) s.name.setFontSize(textPx(15));
       if (s.name.width > room) s.name.setCrop(0, 0, Math.max(20, room) * DPR, 40);
       else s.name.setCrop();
       s.detail
         .setText(text.detail)
         .setWordWrapWidth(w - 24 - ix)
-        .setPosition(x + 12 + ix, ry + 31)
+        .setPosition(x + 12 + ix, large ? s.tag.y + s.tag.height : ry + 31)
         .setVisible(true);
       s.status
         .setText(text.status)
@@ -605,7 +639,8 @@ export class SquadsView {
         .setPosition(x + 12 + ix, ry + 48)
         .setVisible(true);
       s.name.setMaxLines(1);
-      s.detail.setMaxLines(1);
+      s.detail.setMaxLines(textScale() > 1 ? 2 : 1);
+      if (textScale() > 1) s.status.setY(s.detail.y + s.detail.height);
       s.status.setMaxLines(2);
       // the HP bar along the bottom: green when ready, amber when wounded, blue while out
       const frac = Math.max(0, Math.min(1, entry.hp / entry.maxHp));
@@ -615,8 +650,8 @@ export class SquadsView {
           : entry.status === 'wounded'
             ? PALETTE.hpMid
             : PALETTE.squad;
-      g.fillStyle(0x05080d, 1).fillRect(x + 12, ry + ROW_H - 10, w - 24, 4);
-      g.fillStyle(colour, 1).fillRect(x + 12, ry + ROW_H - 10, (w - 24) * frac, 4);
+      g.fillStyle(0x05080d, 1).fillRect(x + 12, ry + rowH() - 10, w - 24, 4);
+      g.fillStyle(colour, 1).fillRect(x + 12, ry + rowH() - 10, (w - 24) * frac, 4);
     });
     this.placeTap();
     if (this.contentH() > h) {
@@ -895,7 +930,7 @@ export class SquadsView {
   /** The roster row under a screen point; -1 off the list (the title, the header and the margins hold none). */
   private rowAt(sx: number, sy: number): number {
     const rows = this.scroll - this.lead;
-    return rowIndexAt(this.list, rows, this.entries.length, ROW_H, ROW_GAP, sx, sy);
+    return rowIndexAt(this.list, rows, this.entries.length, rowH(), ROW_GAP, sx, sy);
   }
 
   private insidePanel(x: number, y: number): boolean {

@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_MONO, FONT_DISPLAY, MIN_TAP } from '../ui/theme';
+import { fitText } from '../ui/fit';
+import { COLORS, FONT_MONO, FONT_DISPLAY, MIN_TAP, fontPx, textScale } from '../ui/theme';
 
 export interface HudButtonOptions {
   labelKey: string;
@@ -48,7 +49,7 @@ export class HudButton extends Phaser.GameObjects.Container {
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
-        fontSize: `${Math.round((opts.fontSize ?? 15) * 1.05)}px`,
+        fontSize: fontPx(Math.round((opts.fontSize ?? 15) * 1.05)),
         letterSpacing: 0.5,
         color: opts.primary ? COLORS.textOnAccent : COLORS.text,
         align: 'center',
@@ -58,7 +59,7 @@ export class HudButton extends Phaser.GameObjects.Container {
     this.subLabel = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_MONO,
-        fontSize: '11px',
+        fontSize: fontPx(11),
         color: opts.primary ? COLORS.textOnAccent : COLORS.textDim,
         align: 'center',
       })
@@ -100,9 +101,26 @@ export class HudButton extends Phaser.GameObjects.Container {
     this.setSize(width, height);
     this.label.setPosition(width / 2, this.opts.sub !== undefined ? height * 0.38 : height / 2);
     this.subLabel.setPosition(width / 2, height * 0.74);
+    this.fitWords();
     this.fill.setSize(0, height);
     this.redrawSlash();
     return this;
+  }
+
+  /** The width the label needs at the smallest it may be drawn: what a row of buttons is planned by. */
+  get labelNeeds(): number {
+    return this.label.width * Math.min(1, 1 / textScale());
+  }
+
+  /** A long word shrinks to fit (never below its size at 100% text), and only then wraps. */
+  private fitWords(): void {
+    const room = this.bg.width - 6;
+    this.label.setWordWrapWidth(null);
+    fitText(this.label, room);
+    if (this.label.displayWidth > room + 0.5) {
+      this.label.setWordWrapWidth(room / this.label.scaleX);
+    }
+    fitText(this.subLabel, room);
   }
 
   private redrawSlash(): void {
@@ -145,8 +163,7 @@ export class HudButton extends Phaser.GameObjects.Container {
   refresh(): this {
     this.label.setText(t(this.labelKey, this.vars));
     this.subLabel.setText(this.opts.sub ?? '');
-    const w = this.bg.width;
-    this.label.setWordWrapWidth(w - 8);
+    this.fitWords();
     // An active button gets a bright thick outline (shape cue), a normal one a thin outline.
     this.box.setVariant(this.opts.primary ? 'primary' : this.toggled ? 'active' : 'button');
     this.setAlpha(this.enabled ? 1 : 0.5);

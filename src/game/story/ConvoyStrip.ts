@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx } from '../ui/theme';
 import type { ConvoyStripModel } from './actTwoModel';
 
 const PAD = 10;
@@ -30,7 +30,7 @@ export class ConvoyStrip {
     this.bg.on('pointerup', onTap);
     const text = (font: string, size: number, color: string): Phaser.GameObjects.Text =>
       scene.add
-        .text(0, 0, '', { fontFamily: font, fontSize: `${size}px`, color })
+        .text(0, 0, '', { fontFamily: font, fontSize: fontPx(size), color })
         .setResolution(DPR)
         .setDepth(HUD_DEPTH + 5);
     this.title = text(FONT_DISPLAY, 14, COLORS.amberCss).setFontStyle('bold');
