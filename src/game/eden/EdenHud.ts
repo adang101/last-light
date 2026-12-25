@@ -257,10 +257,11 @@ export class ShuttleStrip {
 
   /** The one-line strip: the countdown and manifest, and the Bay button (which holds the run orders) at its end. */
   private placeCompact(x: number, y: number, w: number): number {
-    const h = 38;
-    this.countdown
-      .setWordWrapWidth(w - PAD * 2 - BAY_W - 8)
-      .setPosition(x + PAD, y + (h - this.countdown.height) / 2);
+    // large text: the button is as wide as its word, and the strip as tall as the countdown wraps to
+    const bayW = Math.max(BAY_W, this.bay.name.width + 12);
+    this.countdown.setWordWrapWidth(w - PAD * 2 - bayW - 8);
+    const h = Math.max(38, this.countdown.height + 8, this.bay.name.height + 12);
+    this.countdown.setPosition(x + PAD, y + (h - this.countdown.height) / 2);
     for (const o of [this.manifest, this.cargo, this.last, this.status, this.odds, this.short])
       o.setVisible(false);
     for (const b of this.buttons) {
@@ -275,11 +276,11 @@ export class ShuttleStrip {
     }
     b.icon.setVisible(false);
     b.hit.setInteractive();
-    const bx = x + w - PAD - BAY_W;
-    b.box.setSize(BAY_W, h - 6).setPosition(bx, y + 3);
+    const bx = x + w - PAD - bayW;
+    b.box.setSize(bayW, h - 6).setPosition(bx, y + 3);
     b.name.setPosition(bx + 6, y + (h - b.name.height) / 2);
-    b.hit.setPosition(bx - 8, y).setSize(BAY_W + 16, Math.max(h, MIN_TAP));
-    b.hit.input?.hitArea.setTo(0, 0, BAY_W + 16, Math.max(h, MIN_TAP));
+    b.hit.setPosition(bx - 8, y).setSize(bayW + 16, Math.max(h, MIN_TAP));
+    b.hit.input?.hitArea.setTo(0, 0, bayW + 16, Math.max(h, MIN_TAP));
     this.bg.setSize(w, h).setPosition(x, y);
     this.rect = { x, y, w, h };
     return h;

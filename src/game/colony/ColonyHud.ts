@@ -131,6 +131,7 @@ export class TopBar {
   private signalBand = 0;
   private salvageIcon?: Phaser.GameObjects.Image;
   private compact = false;
+  private amountsOnly = false;
   private readonly more: Button;
   /** The short bar was opened to show every chip. */
   private expanded = false;
@@ -298,7 +299,11 @@ export class TopBar {
   update(m: TopBarModel): void {
     this.model = m;
     for (const s of m.stock) {
-      this.set(s.id, resourceName(s.id), t('ui.colony.stock', { amount: s.amount, cap: s.cap }));
+      // the short bar in large text says what there is; the caps are behind More
+      const value = this.amountsOnly
+        ? String(s.amount)
+        : t('ui.colony.stock', { amount: s.amount, cap: s.cap });
+      this.set(s.id, resourceName(s.id), value);
     }
     const sv = m.salvage;
     this.set(
@@ -479,8 +484,10 @@ export class TopBar {
           : SHORT_HIDES
         : [];
     const compact = w < COMPACT_BELOW;
-    if (compact !== this.compact) {
+    const amountsOnly = short && large && !this.expanded;
+    if (compact !== this.compact || amountsOnly !== this.amountsOnly) {
       this.compact = compact;
+      this.amountsOnly = amountsOnly;
       if (this.model) this.update(this.model);
     }
     // large text: the chips stand as tall as their two lines, and the back button as wide as its word
@@ -511,7 +518,8 @@ export class TopBar {
       const def = CHIP_DEFS.find((d) => d.id === c.id);
       c.w = compact ? (def?.cw ?? c.w) : (def?.w ?? c.w);
       // the short bar's three stocks share their row
-      if (short && RESOURCE_CHIPS.includes(c.id)) {
+      if (amountsOnly && RESOURCE_CHIPS.includes(c.id)) c.w = 0;
+      else if (short && RESOURCE_CHIPS.includes(c.id)) {
         c.w = Math.min(c.w, Math.floor((w - 2 * PAD - backW - 3 * GAP) / 3));
       }
       if (large) {

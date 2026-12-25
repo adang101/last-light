@@ -93,7 +93,7 @@ import {
 import { setBackdropCanvas } from '../ui/backdrop';
 import { HoloRect } from '../ui/holo';
 import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx, textScale } from '../ui/theme';
 import {
   BAY_INSET,
   CELL_H,
@@ -2388,7 +2388,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // M4k: the calls' chip, under the rest, a strike banner included: a call can run out during a warning.
     const strip = this.convoyStrip.rect.h;
     this.callsUi.placeChip(
-      quiet ? callChipModel(this.state, Math.max(this.state.minute, this.clock.nowMinute())) : null,
+      quiet && !this.crowded()
+        ? callChipModel(this.state, Math.max(this.state.minute, this.clock.nowMinute()))
+        : null,
       x,
       under + (strip > 0 ? strip + 6 : 0),
     );
@@ -2604,6 +2606,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   /** Where the story chips sit: the viewport, above the action buttons where those take its left corner (wide). */
+  /**
+   * Large text on a phone with a strike card up: the cutaway has room for the card and its action buttons only, so the
+   * calls and story chips wait until the strike is answered (the Map tab still has them).
+   */
+  private crowded(): boolean {
+    return (
+      this.tab === 'colony' &&
+      textScale() > 1 &&
+      this.panelMode() === 'sheet' &&
+      (this.strikeUi?.rect.h ?? 0) > 0
+    );
+  }
+
   private chipFrame(): Rect {
     const vp = this.viewport;
     const c = this.cluster.rect;
@@ -2642,7 +2657,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (scene.missionUi.afterOpen) scene.missionUi.closeAfter(); // two sheets never share the bottom
       },
       busy: () => scene.starting || !scene.ready,
-      sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen,
+      sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen || scene.crowded(),
       openEnding: (act) => {
         const view = campaignView(scene.state);
         const data = {
