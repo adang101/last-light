@@ -190,7 +190,7 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     hex: {},
     pods: [
       ['skitter', 'warden'],
-      ['mote', 'mote', 'skitter', 'skitter'],
+      ['mote', 'warden', 'skitter', 'skitter'],
     ],
     weight: 0.95,
     pay: { signature: 3 },
