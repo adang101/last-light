@@ -447,10 +447,7 @@ export class TopBar {
       x += c.w + GAP;
     }
     // the Settings button closes the flow, at the right edge of the last row it fits on
-    if (x + SETTINGS_W > w - PAD) {
-      x = PAD;
-      y += rowH + GAP;
-    }
+    if (x + SETTINGS_W > w - PAD) y += rowH + GAP;
     this.settings.place(w - PAD - SETTINGS_W, y, rowH);
     this.syncGlyph();
     const signal = this.chip('signal');
