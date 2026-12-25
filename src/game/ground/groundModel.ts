@@ -59,7 +59,7 @@ import type { GroundIcon } from '../colony/art';
 import type { Row } from '../colony/colonyText';
 import type { PanelAction } from '../colony/interaction';
 import type { SheetAction } from '../eden/sheetModel';
-import { placeLabel, spanText } from '../squads/squadText';
+import { placeLabel, spanText, kindName } from '../squads/squadText';
 
 /** The icon key of a ground war icon. */
 export const groundIconKey = (id: GroundIcon): string => colonyKeys.groundIcon(id);
@@ -505,7 +505,7 @@ export function eventCardRows(state: ColonyState, m: Mission, nowMs: number): Ro
     {
       kind: 'sub',
       text: t('ui.ground.event.where', {
-        kind: t(`mission.kind.${m.kind}`),
+        kind: kindName(m),
         place: placeLabel(state, m.hex),
       }),
     },

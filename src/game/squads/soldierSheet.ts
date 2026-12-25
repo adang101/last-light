@@ -9,7 +9,7 @@ import type { SheetModel } from '../eden/sheetModel';
 import { classFit, CLASS_SKILLS, lossText, roomLoss } from './enlistPlan';
 import { rowText } from './rosterText';
 import { soldierRow } from './rosterModel';
-import { spanText } from './squadText';
+import { spanText, kindName } from './squadText';
 import { colonistName } from '../../shared/colony/colonists';
 import { jobText } from '../colony/colonyText';
 import { soldierKeys } from '../soldiers/art';
@@ -117,7 +117,7 @@ export function soldierSheetModel(
     actions.push({
       id: 'open_mission',
       labelKey: 'ui.squads.action.open_mission',
-      vars: { kind: t(`mission.kind.${row.mission.kind}`) },
+      vars: { kind: kindName(row.mission) },
       enabled: true,
       primary: true,
       command: { kind: 'mission', missionId: row.mission.id },

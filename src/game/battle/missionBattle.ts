@@ -11,6 +11,7 @@
  *   Assault -> eliminate (clear the stronghold's pods), Scout and Gather -> eliminate (the closest type),
  *   Recovery -> kindling_recovery (the crash site: pull the black box, bring the survivors out).
  */
+import type { ArchetypeId } from '../../data/calls';
 import { getSite } from '../../data/campaign/chapters';
 import { isSuccess } from '../../shared/missions/autoresolve';
 import { MAPGEN_REGISTRY } from '../../data/mapgen';
@@ -582,6 +583,8 @@ export interface Debrief {
   /** The mission's hex (the map tab selects it on return). */
   hex: string;
   kind: BattleSpec['kind'];
+  /** The call this mission answered (M4k), for its name. */
+  callKind?: ArchetypeId;
   /** A defense: how the counterattack ended (the hex held or Contested). Absent for a mission. */
   defense?: { held: boolean };
   /**
@@ -663,6 +666,7 @@ export function debriefOf(
     turns: state.turn,
     hex: m.hex,
     kind: m.kind,
+    ...(m.callKind ? { callKind: m.callKind } : {}),
     expired,
     ...(m.kind === 'recovery'
       ? {

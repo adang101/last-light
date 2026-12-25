@@ -190,7 +190,7 @@ export function callCardModel(
     {
       kind: 'sub',
       text: t('ui.calls.where', {
-        kind: t(`mission.kind.${c.kind}`),
+        kind: t('ui.calls.from_eden'),
         place: placeLabel(state, c.hex),
       }),
     },

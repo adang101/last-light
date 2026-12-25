@@ -18,7 +18,7 @@ import { colonistName } from '../../shared/colony/colonists';
 import { eventStripText, missionGroundActions, missionGroundRows } from '../ground/groundModel';
 import type { Row } from '../colony/colonyText';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
-import { chanceBand, lootText, placeLabel, spanText } from './squadText';
+import { chanceBand, lootText, placeLabel, spanText, kindName } from './squadText';
 import { missionStatusKey } from './rosterText';
 import type { Tone } from './rosterText';
 
@@ -182,7 +182,7 @@ export function missionSheetModel(
     {
       kind: 'title',
       text: t('ui.squads.mission.title', {
-        kind: t(`mission.kind.${m.kind}`),
+        kind: kindName(m),
         place: placeLabel(state, m.hex),
       }),
     },

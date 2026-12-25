@@ -124,7 +124,7 @@ import { callMarkers, type SpentCall } from '../calls/markers';
 import { callCardModel } from '../calls/model';
 import { ensureStoryArt, releaseStoryArt } from '../story/artSource';
 import { MAX_SQUAD } from '../../data/missions/balance';
-import { placeLabel } from '../squads/squadText';
+import { placeLabel, kindName } from '../squads/squadText';
 import type { MissionKind } from '../../shared/colony';
 import { recallCandidates, sendCandidates } from './settlementPanel';
 import { checkMinute } from './sheetModel';
@@ -1249,7 +1249,7 @@ export class EdenView {
     );
     this.host.note(
       t('ui.squads.launched', {
-        kind: m ? t(`mission.kind.${m.kind}`) : '',
+        kind: m ? kindName(m) : '',
         place: placeLabel(this.host.state, hex),
       }),
     );
@@ -1395,7 +1395,12 @@ export class EdenView {
     };
     this.picker.open(
       {
-        title: t('ui.squads.pick.title', { kind: t(`mission.kind.${m.missionKind}`) }),
+        title: t('ui.squads.pick.title', {
+          kind: kindName({
+            kind: m.missionKind,
+            callKind: callById(this.host.state, m.draft.callId ?? '')?.archetype,
+          }),
+        }),
         rows: rows(),
         emptyText: t('ui.squads.reason.too_few'),
         action: { labelKey: 'ui.squads.action.done', onClick: () => this.picker.close_() },

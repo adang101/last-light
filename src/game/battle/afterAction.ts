@@ -2,6 +2,7 @@
 import { t } from '../../i18n';
 import { STOCK_IDS } from '../../shared/colony/types';
 import type { Debrief } from './missionBattle';
+import { kindName } from '../squads/squadText';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
 
@@ -82,7 +83,7 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
   return {
     title: t(`battle.after.${outcomeKey}`),
     tone: d.outcome === 'success' ? 'ok' : d.outcome === 'partial' ? 'warn' : 'bad',
-    subtitle: t(`mission.kind.${d.kind}`),
+    subtitle: kindName(d),
     rows,
     summary,
     note: d.expired

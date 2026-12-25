@@ -43,6 +43,7 @@ export interface SoldierRow {
   mission: {
     id: string;
     kind: Mission['kind'];
+    callKind?: Mission['callKind'];
     hex: string;
     /** Where it is, in words (a feature or terrain and the way from the nearest settlement). */
     place: string;
@@ -128,6 +129,7 @@ export function soldierRow(state: ColonyState, c: Colonist, minute: number): Sol
       ? {
           id: mission.id,
           kind: mission.kind,
+          ...(mission.callKind ? { callKind: mission.callKind } : {}),
           hex: mission.hex,
           place: placeLabel(state, mission.hex),
           mode: mission.mode,

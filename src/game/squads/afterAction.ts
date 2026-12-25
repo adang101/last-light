@@ -12,7 +12,7 @@ import type { PanelAction } from '../colony/interaction';
 import { resultRows } from './missionSheet';
 import { callAfterLines } from '../battle/callBattle';
 import type { Tone } from './rosterText';
-import { nameOf, placeLabel } from './squadText';
+import { nameOf, placeLabel, kindName } from './squadText';
 
 export type ResolvedEvent = Extract<ColonyEvent, { type: 'mission_resolved' }>;
 
@@ -51,7 +51,7 @@ export function afterAction(
   const m = state.missions.find((x) => x.id === e.missionId);
   if (!m?.result) return null;
   const names = (id: string) => nameOf(id, state, before);
-  const kind = t(`mission.kind.${m.kind}`);
+  const kind = kindName(m);
   const place = placeLabel(state, m.hex);
   return {
     missionId: m.id,

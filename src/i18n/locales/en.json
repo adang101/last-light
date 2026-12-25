@@ -3582,6 +3582,7 @@
   "ui.calls.odds": "Best squad of {count}, Auto",
   "ui.calls.odds_trap": "Best squad of {count}",
   "ui.calls.odds_both": "{real}% · bait {trap}%",
+  "ui.calls.from_eden": "Call from Eden",
   "ui.calls.brief_trap": "Chance · if it is bait",
   "ui.calls.brief_goods": "Goods home on success, going this way: {loot}.",
   "ui.calls.walk_home": "No dropship: a long walk home, and twice the rest.",

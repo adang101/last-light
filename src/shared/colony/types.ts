@@ -267,6 +267,8 @@ export interface Mission {
   story?: string;
   /** The call this mission answers (M4k). Its garrison, terms and twist are the call's. */
   callId?: string;
+  /** That call's archetype, so the mission is named for it after the call has closed. */
+  callKind?: ArchetypeId;
   /** The colonist who comes along as a guest (M4k). */
   guestId?: string;
   /** A Silent-only call (M4k): the squad can be noticed even where the mission makes no noise. */
@@ -1350,7 +1352,14 @@ export type ColonyEvent =
       /** How the run crossed the orbit; absent for a clear run (M3d). */
       outcome?: Exclude<RunOutcome, 'clear'>;
     }
-  | { type: 'mission_launched'; minute: number; missionId: string; kind: MissionKind; hex: string }
+  | {
+      type: 'mission_launched';
+      minute: number;
+      missionId: string;
+      kind: MissionKind;
+      hex: string;
+      callKind?: ArchetypeId;
+    }
   /** A hand-played mission has reached its target and waits for the battle. */
   | { type: 'mission_contact'; minute: number; missionId: string }
   | {
@@ -1358,6 +1367,7 @@ export type ColonyEvent =
       minute: number;
       missionId: string;
       kind: MissionKind;
+      callKind?: ArchetypeId;
       hex: string;
       outcome: MissionOutcome;
       auto: boolean;
@@ -1372,6 +1382,7 @@ export type ColonyEvent =
       missionId: string;
       /** The mission's record, carried so a report that missed the resolution still shows it. */
       kind: MissionKind;
+      callKind?: ArchetypeId;
       hex: string;
       outcome: MissionOutcome | null;
       auto: boolean;

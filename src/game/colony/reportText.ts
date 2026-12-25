@@ -21,6 +21,7 @@ import type {
 } from '../../shared/colony';
 import type { ColonyReport, ReportEntry } from '../../shared/colony/report';
 import { colonistName } from '../../shared/colony/colonists';
+import { kindName } from '../squads/squadText';
 
 const MS_PER_MINUTE = 60_000;
 /** Strike lines name the colonists up to this many; beyond it they give a count. */
@@ -210,7 +211,7 @@ export function entryText(
       if (e.extracted) {
         return {
           text: t('colony.report.mission_extracted', {
-            kind: t(`mission.kind.${e.missionKind}`),
+            kind: kindName({ kind: e.missionKind, callKind: e.callKind }),
             place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
           }),
           warn: false,
@@ -223,7 +224,7 @@ export function entryText(
         .join(', ');
       return {
         text: t('colony.report.mission', {
-          kind: t(`mission.kind.${e.missionKind}`),
+          kind: kindName({ kind: e.missionKind, callKind: e.callKind }),
           place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
           outcome: t(`mission.outcome.${e.outcome}`),
           injured: e.injured,

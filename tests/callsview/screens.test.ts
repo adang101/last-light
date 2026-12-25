@@ -23,6 +23,12 @@ import { canPerform } from '../../src/shared/colony';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
 import { missionBattleSpec } from '../../src/shared/missions/battle';
+import { kindName } from '../../src/game/squads/squadText';
+import { rosterModel, type SoldierRow } from '../../src/game/squads/rosterModel';
+import { rowText } from '../../src/game/squads/rosterText';
+import { eventText } from '../../src/game/colony/colonyText';
+import { lookupFrom, reportModel } from '../../src/game/colony/reportText';
+import { buildColonyReport } from '../../src/shared/colony/report';
 import type { Call, ColonyState } from '../../src/shared/colony/types';
 import { colony, squad, STAGE_GEAR } from '../calls/helpers';
 
@@ -360,5 +366,38 @@ describe('the briefing', () => {
     const honest = rows('auto');
     call.trap = true;
     expect(rows('auto')).toBe(honest);
+  });
+});
+
+describe('a call mission’s name', () => {
+  it('is the call’s own in the event lines, the sheets and the report, never a Kindling recovery', () => {
+    const s = board('pod_beacon');
+    const call = first(s);
+    const d = { ...openingCallDraft(s, call.id, s.minute)!, mode: 'auto' as const };
+    const sent = applyAction(s, launchAction('recovery', call.hex, d), s.minute);
+    expect(sent.ok).toBe(true);
+    const m = sent.state.missions[0]!;
+    const own = t('call.pod_beacon.name');
+    const borrowed = t('mission.kind.recovery');
+    expect(kindName(m)).toBe(own);
+    expect(
+      rowText(
+        rosterModel(sent.state, s.minute).entries.find(
+          (e) => e.kind === 'soldier' && e.mission,
+        ) as SoldierRow,
+      ).status,
+    ).toContain(own);
+    const done = simulate(sent.state, s.minute + 3000);
+    const events = [...sent.events, ...done.events];
+    const lines = events
+      .filter((e) => e.type === 'mission_launched' || e.type === 'mission_resolved')
+      .map((e) => eventText(e, done.state));
+    expect(lines).toHaveLength(2);
+    const report = reportModel(buildColonyReport(s, done.state, events), lookupFrom(s, done.state));
+    for (const line of [...lines, ...report.lines.map((l) => l.text)]) {
+      expect(line).not.toContain(borrowed);
+    }
+    expect(lines.join('\n')).toContain(own);
+    expect(report.lines.map((l) => l.text).join('\n')).toContain(own);
   });
 });

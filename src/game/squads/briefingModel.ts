@@ -682,7 +682,7 @@ export function briefingModel(
       text: card
         ? t('ui.calls.brief_title', { call: t(card.nameKey) })
         : t(draft.drop ? 'ui.ground.drop.title' : 'ui.squads.brief.title', {
-            kind: t(`mission.kind.${kind}`),
+            kind: card ? t('ui.calls.from_eden') : t(`mission.kind.${kind}`),
             place: placeLabel(state, hex),
           }),
     },
@@ -690,7 +690,7 @@ export function briefingModel(
       kind: 'sub',
       text: card
         ? t('ui.calls.where', {
-            kind: t(`mission.kind.${kind}`),
+            kind: card ? t('ui.calls.from_eden') : t(`mission.kind.${kind}`),
             place: placeLabel(state, hex),
           })
         : site,

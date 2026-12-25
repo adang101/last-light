@@ -49,6 +49,7 @@ import { aegisZone } from './mapPlan';
 import { garrisonAction, settlementPanelModel } from './settlementPanel';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
+import { kindName } from '../squads/squadText';
 
 const YIELD_RESOURCES = ['rations', 'alloys', 'data'] as const;
 
@@ -304,7 +305,7 @@ function missionActions(
       {
         id: 'open_mission',
         labelKey: 'ui.squads.action.open_mission',
-        vars: { kind: t(`mission.kind.${here.kind}`) },
+        vars: { kind: kindName(here) },
         enabled: true,
         primary: true,
         command: { kind: 'mission', missionId: here.id },

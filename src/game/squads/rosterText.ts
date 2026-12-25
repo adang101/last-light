@@ -2,7 +2,7 @@
 import { t } from '../../i18n';
 import type { Mission } from '../../shared/colony';
 import type { SoldierRow } from './rosterModel';
-import { spanText } from './squadText';
+import { spanText, kindName } from './squadText';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
 
@@ -34,7 +34,7 @@ export function rowText(row: SoldierRow): RowText {
   let tone: Tone = 'ok';
   if (row.status === 'on_mission' && row.mission) {
     status = t('ui.squads.status_mission', {
-      kind: t(`mission.kind.${row.mission.kind}`),
+      kind: kindName(row.mission),
       place: row.mission.place,
       state: t(missionStatusKey(row.mission)),
     });

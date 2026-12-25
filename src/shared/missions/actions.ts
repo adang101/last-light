@@ -368,7 +368,7 @@ function launch(
     ...(a.kind === 'recovery' && !call
       ? { kindlingId: recoveryTarget(s, a.hex)?.id as string }
       : {}),
-    ...(call ? { callId: call.id } : {}),
+    ...(call ? { callId: call.id, callKind: call.archetype } : {}),
     ...(quiet ? { silentCall: true as const } : {}),
     ...(modifiers.length > 0 ? { modifiers } : {}),
     ...(drop ? { drop: true } : {}),
@@ -384,7 +384,14 @@ function launch(
   s.missions.push(mission);
   if (call) takeCall(s, call, mission);
   return ok([
-    { type: 'mission_launched', minute: s.minute, missionId: id, kind: a.kind, hex: a.hex },
+    {
+      type: 'mission_launched',
+      minute: s.minute,
+      missionId: id,
+      kind: a.kind,
+      hex: a.hex,
+      ...(call ? { callKind: call.archetype } : {}),
+    },
   ]);
 }
 

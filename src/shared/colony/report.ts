@@ -74,6 +74,7 @@ export type ReportEntry =
       minute: number;
       missionId: string;
       missionKind: MissionKind;
+      callKind?: ArchetypeId;
       hex: string;
       outcome: MissionOutcome;
       auto: boolean;
@@ -446,6 +447,7 @@ export function buildColonyReport(
           minute: e.minute,
           missionId: e.missionId,
           missionKind: e.kind,
+          ...(e.callKind ? { callKind: e.callKind } : {}),
           hex: e.hex,
           outcome: e.outcome,
           auto: e.auto,
@@ -472,6 +474,7 @@ export function buildColonyReport(
             minute: e.minute,
             missionId: e.missionId,
             missionKind: e.kind,
+            ...(e.callKind ? { callKind: e.callKind } : {}),
             hex: e.hex,
             outcome: e.outcome,
             auto: e.auto,

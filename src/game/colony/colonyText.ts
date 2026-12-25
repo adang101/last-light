@@ -39,7 +39,7 @@ import type { SignalChipModel } from '../signal/signalText';
 import type { AlertChipModel } from '../aegis/alertText';
 import { colonyKeys } from './art';
 import { placeLabel, settlementNameAt } from './placeText';
-import { spanText } from '../squads/squadText';
+import { spanText, kindName } from '../squads/squadText';
 import { settlementName } from './reportText';
 import { storyVars } from './storyText';
 import type {
@@ -504,7 +504,7 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       });
     case 'mission_launched':
       return t('colony.event.mission_launched', {
-        kind: t(`mission.kind.${e.kind}`),
+        kind: kindName(e),
         place: placeLabel(state, e.hex),
       });
     case 'mission_contact':
@@ -512,12 +512,12 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
     case 'mission_resolved':
       if (e.extracted) {
         return t('colony.event.mission_extracted', {
-          kind: t(`mission.kind.${e.kind}`),
+          kind: kindName(e),
           place: placeLabel(state, e.hex),
         });
       }
       return t('colony.event.mission_resolved', {
-        kind: t(`mission.kind.${e.kind}`),
+        kind: kindName(e),
         place: placeLabel(state, e.hex),
         outcome: t(`mission.outcome.${e.outcome}`),
         injured: e.injured.length,
