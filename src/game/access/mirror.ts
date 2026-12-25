@@ -108,7 +108,8 @@ export class Mirror {
   private write(reading: Reading, order: HTMLButtonElement[]): void {
     if (reading.heading !== this.headingNow) {
       this.headingNow = reading.heading;
-      this.heading.textContent = reading.heading;
+      // with no sheet or card up, the heading is the region's own name, not whatever words stand first
+      this.heading.textContent = reading.titled ? reading.heading : t('ui.access.mirror');
       if (reading.titled) announce(reading.heading);
     }
     this.rows.replaceChildren(
