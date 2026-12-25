@@ -54,10 +54,8 @@ export const SKILL_NORM = 5;
 export const WORTH_MIN = 0.4;
 export const WORTH_MAX = 2;
 
-/** The Ember's hull: a base and a point per room, up to a limit. */
-export const HULL_BASE = 22;
-export const HULL_PER_ROOM = 1;
-export const HULL_MAX_ROOMS = 8;
+/** The Ember's hull, the same whatever is aboard: what her rooms give is what they do. */
+export const HULL = 34;
 
 /** Power pips: the ship's own cells, then each working Reactor by tier, size and staffing. */
 export const PIPS_BASE = 2;
@@ -109,7 +107,7 @@ export const BREAK_OFF_TICKS = 80;
 /** Charge points a tick before bonuses. */
 export const CHARGE_PER_TICK = 10;
 /** Barracks gun crews: percent faster per point of crew worth, and per tier above 1. */
-export const GUN_CREW_PERCENT = 18;
+export const GUN_CREW_PERCENT = 10;
 export const BARRACKS_TIER_PERCENT = 10;
 
 export interface EmberWeapon {
@@ -142,8 +140,8 @@ export const PD_SHOTS_PER_WORTH = 1;
 
 /** Damage control: points a tick per crew worth (by tier), what the bay does with nobody in it, and a hull's points. */
 export const SALVAGE_RATE: readonly [number, number, number] = [10, 14, 18];
-export const SALVAGE_IDLE_WORTH = 0.5;
-export const SALVAGE_POINTS_PER_HULL = 5000;
+export const SALVAGE_IDLE_WORTH = 1;
+export const SALVAGE_POINTS_PER_HULL = 12000;
 
 /** Healing, tenths of health a tick: in a Medbay (plus per crew worth), and lying anywhere else. */
 export const MEDBAY_HEAL: readonly [number, number, number] = [3, 4, 5];

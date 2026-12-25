@@ -155,3 +155,14 @@ describe('ship battle: the rooms', () => {
     expect(out.enemy.weapons[0]!.charge).toBeLessThan(without.enemy.weapons[0]!.charge);
   });
 });
+
+describe('ship battle: hazards', () => {
+  it('a Salvage Bay with nobody in it still mends the hull, slowly', () => {
+    const s = quiet(battle());
+    empty(s, 'mine_shaft');
+    s.hull = 5;
+    steps(s, 2000);
+    expect(s.hull).toBeGreaterThan(5);
+    expect(s.hull).toBeLessThan(10);
+  });
+});

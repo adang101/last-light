@@ -32,6 +32,8 @@ export interface CaptainStyle {
   most?: number;
   /** The Kindlings are not sent out before this tick. */
   wingFrom?: number;
+  /** Outlasting would do, but this one puts the pips into the guns and tries to sink it. */
+  hunt?: boolean;
 }
 export const PLAIN_CAPTAIN: CaptainStyle = { crew: true, power: true };
 /** Somebody learning the ship: one order every ten seconds. */
@@ -42,10 +44,10 @@ type Step = readonly [PowerSystem, number];
 const ATTACK: readonly Step[] = [['flak', 2], ['guns', 2], ['guns', 3], ['engines', 1], ['flak', 4], ['dawnbreaker', 2], ['engines', 3], ['dawnbreaker', 3]]; // prettier-ignore
 const ESCAPE: readonly Step[] = [['flak', 2], ['engines', 2], ['guns', 1], ['engines', 3], ['guns', 2], ['flak', 4], ['guns', 3], ['dawnbreaker', 3]]; // prettier-ignore
 
-function wantedPower(s: ShipBattleState): Record<PowerSystem, number> {
+function wantedPower(s: ShipBattleState, hunt: boolean): Record<PowerSystem, number> {
   const want: Record<PowerSystem, number> = { flak: 0, guns: 0, engines: 0, dawnbreaker: 0 };
   let free = availablePips(s);
-  const steps = enemyDef(s).survive ? ESCAPE : ATTACK;
+  const steps = enemyDef(s).survive && !hunt ? ESCAPE : ATTACK;
   const missiles = s.weapons.some((w) => w.id === 'missiles' && w.ammo !== 0);
   for (const [system, upTo] of [
     ...steps,
@@ -59,9 +61,9 @@ function wantedPower(s: ShipBattleState): Record<PowerSystem, number> {
   return want;
 }
 
-function powerOrders(s: ShipBattleState): Order[] {
+function powerOrders(s: ShipBattleState, hunt: boolean): Order[] {
   const have = livePower(s);
-  const want = wantedPower(s);
+  const want = wantedPower(s, hunt);
   // Give up pips first, so there are some to hand out.
   return [...POWER_SYSTEMS]
     .filter((k) => have[k] !== want[k])
@@ -236,7 +238,7 @@ export function captainOrders(s: ShipBattleState, style: CaptainStyle = PLAIN_CA
       : [];
   return [
     ...wing,
-    ...(style.power ? powerOrders(s) : []),
+    ...(style.power ? powerOrders(s, style.hunt === true) : []),
     ...aimOrders(s),
     ...(style.crew ? crewOrders(s) : []),
   ];

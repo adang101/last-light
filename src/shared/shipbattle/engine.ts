@@ -129,6 +129,11 @@ function open(s: ShipBattleState): void {
       Object.assign(p, roomSpot(quarters));
     }
   }
+  for (const w of s.enemy.weapons) {
+    const d = enemyDef(s).weapons.find((x) => x.id === w.id);
+    if (d && opening.enemyCharged !== undefined)
+      w.charge = Math.round((d.charge * CHARGE_PER_TICK * opening.enemyCharged) / 100);
+  }
   if (opening.reactor !== undefined) {
     for (const r of roomsOfRole(s, 'reactor')) r.integrity = Math.min(r.integrity, opening.reactor);
   }

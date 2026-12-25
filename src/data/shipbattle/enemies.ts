@@ -81,6 +81,8 @@ export interface EnemyDef {
     bridgeHands?: number;
     /** The Reactor starts at this integrity. */
     reactor?: number;
+    /** The enemy arrives with its weapons this charged, in percent: the first shot is not long coming. */
+    enemyCharged?: number;
     /** The Dawnbreaker starts this charged, in percent. */
     dawnCharged?: number;
   };
@@ -96,21 +98,21 @@ export const ENEMIES: Readonly<Record<EnemyId, EnemyDef>> = {
   pale_cutter: {
     id: 'pale_cutter',
     nameKey: 'shipbattle.enemy.pale_cutter',
-    hull: 40,
+    hull: 66,
     evasion: 20,
     screen: 1,
     screenRebuild: 200,
     pointDefense: 25,
     rooms: ORDINARY_ROOMS,
     weapons: [
-      { id: 'shard_fore', kind: 'deck', from: 'guns', charge: 135, flight: 40, hull: 1, room: 220, harm: 110, firePercent: 22, breachPercent: 10 },
-      { id: 'shard_aft', kind: 'deck', from: 'guns', charge: 177, flight: 40, hull: 1, room: 220, harm: 110, firePercent: 22, breachPercent: 10 },
-      { id: 'cold_spine', kind: 'missile', from: 'bays', charge: 302, flight: 55, hull: 2, room: 320, harm: 200, firePercent: 20, breachPercent: 40 },
+      { id: 'shard_fore', kind: 'deck', from: 'guns', charge: 169, flight: 40, hull: 1, room: 220, harm: 110, firePercent: 22, breachPercent: 10 },
+      { id: 'shard_aft', kind: 'deck', from: 'guns', charge: 221, flight: 40, hull: 1, room: 220, harm: 110, firePercent: 22, breachPercent: 10 },
+      { id: 'cold_spine', kind: 'missile', from: 'bays', charge: 378, flight: 55, hull: 1, room: 320, harm: 200, firePercent: 20, breachPercent: 40 },
     ],
     repair: 2,
     repairTravel: 30,
     behaviours: { retargetBelow: 60, screenSurgeBelow: 70 },
-    jump: 18000,
+    jump: 18500,
     survive: true,
     canBreakOff: false,
     salvage: 0,
@@ -118,7 +120,7 @@ export const ENEMIES: Readonly<Record<EnemyId, EnemyDef>> = {
     keepRoomsAt: 400,
     hullFloor: 2,
     roomDamage: 150,
-    opening: { power: [['flak', 2], ['guns', 1], ['engines', 1]], bridgeHands: 1, reactor: 700 },
+    opening: { power: [['flak', 2], ['guns', 1], ['engines', 1]], bridgeHands: 1, reactor: 700, enemyCharged: 50 },
     wing: 0,
     wingLossEvery: 0,
   },
@@ -133,12 +135,12 @@ export const ENEMIES: Readonly<Record<EnemyId, EnemyDef>> = {
     pointDefense: 30,
     rooms: ORDINARY_ROOMS,
     weapons: [
-      { id: 'swarm_left', kind: 'deck', from: 'bays', charge: 90, flight: 35, hull: 1, room: 180, harm: 90, firePercent: 18, breachPercent: 8 },
-      { id: 'swarm_right', kind: 'deck', from: 'bays', charge: 120, flight: 35, hull: 1, room: 180, harm: 90, firePercent: 18, breachPercent: 8 },
-      { id: 'vigil_gun', kind: 'deck', from: 'guns', charge: 180, flight: 45, hull: 2, room: 260, harm: 130, firePercent: 25, breachPercent: 15 },
+      { id: 'swarm_left', kind: 'deck', from: 'bays', charge: 50, flight: 35, hull: 1, room: 180, harm: 90, firePercent: 18, breachPercent: 8 },
+      { id: 'swarm_right', kind: 'deck', from: 'bays', charge: 66, flight: 35, hull: 1, room: 180, harm: 90, firePercent: 18, breachPercent: 8 },
+      { id: 'vigil_gun', kind: 'deck', from: 'guns', charge: 99, flight: 45, hull: 1, room: 260, harm: 130, firePercent: 25, breachPercent: 15 },
     ],
-    repair: 2,
-    repairTravel: 30,
+    repair: 6,
+    repairTravel: 20,
     behaviours: {},
     jump: 1_000_000,
     survive: false,
@@ -148,7 +150,7 @@ export const ENEMIES: Readonly<Record<EnemyId, EnemyDef>> = {
     keepRoomsAt: 400,
     hullFloor: 4,
     script: { launchAt: 450, wear: 6, wearBays: 4, craftWear: 750, fireAtCraft: 6, breakAtCraft: 2, warning: 60, breakBy: 1900 },
-    roomDamage: 150,
+    roomDamage: 100,
     opening: { power: [['flak', 2], ['guns', 1], ['engines', 1]], dawnCharged: 50 },
     wing: 16,
     wingLossEvery: 0,
@@ -160,13 +162,13 @@ export const ENEMIES: Readonly<Record<EnemyId, EnemyDef>> = {
     hull: 54,
     evasion: 12,
     screen: 2,
-    screenRebuild: 90,
+    screenRebuild: 320,
     pointDefense: 20,
     rooms: ORDINARY_ROOMS,
     weapons: [
-      { id: 'pulse_left', kind: 'deck', from: 'guns', charge: 69, flight: 35, hull: 2, room: 240, harm: 120, firePercent: 24, breachPercent: 10 },
-      { id: 'pulse_right', kind: 'deck', from: 'guns', charge: 94, flight: 35, hull: 2, room: 240, harm: 120, firePercent: 24, breachPercent: 10 },
-      { id: 'harrier_dart', kind: 'missile', from: 'bays', charge: 151, flight: 50, hull: 3, room: 360, harm: 220, firePercent: 40, breachPercent: 25 },
+      { id: 'pulse_left', kind: 'deck', from: 'guns', charge: 72, flight: 35, hull: 2, room: 240, harm: 120, firePercent: 24, breachPercent: 10 },
+      { id: 'pulse_right', kind: 'deck', from: 'guns', charge: 98, flight: 35, hull: 2, room: 240, harm: 120, firePercent: 24, breachPercent: 10 },
+      { id: 'harrier_dart', kind: 'missile', from: 'bays', charge: 157, flight: 50, hull: 4, room: 360, harm: 220, firePercent: 40, breachPercent: 25 },
     ],
     repair: 3,
     repairTravel: 40,

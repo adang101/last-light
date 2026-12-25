@@ -4,9 +4,7 @@ import { TRAITS } from '../../data/colony/traits';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import {
   FULL,
-  HULL_BASE,
-  HULL_MAX_ROOMS,
-  HULL_PER_ROOM,
+  HULL,
   MAX_CREW,
   MAX_ROOMS,
   ROOM_ROLE,
@@ -107,7 +105,7 @@ export function shipBattleSetup(
       worth: worthOf(c, room),
     });
   }
-  const hullMax = HULL_BASE + HULL_PER_ROOM * Math.min(HULL_MAX_ROOMS, rooms.length);
+  const hullMax = HULL;
   return {
     enemy,
     rooms,

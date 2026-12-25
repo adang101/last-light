@@ -21,8 +21,11 @@ import { SHIP_IDS, shipColony } from './ships';
 import type { ShipId } from './ships';
 
 export const CAPTAINS = ['plain', 'beginner', 'nothing', 'no_crew', 'no_power'] as const;
-/** `late_wing`: the plain captain, but the Kindlings go out half a minute in (the Vigil only). */
-export type CaptainId = (typeof CAPTAINS)[number] | 'late_wing';
+/**
+ * `late_wing`: the plain captain, but the Kindlings go out half a minute in (the Vigil only). `hunter`: the plain
+ * captain, going for the kill where outlasting would do (the cutter only).
+ */
+export type CaptainId = (typeof CAPTAINS)[number] | 'late_wing' | 'hunter';
 
 const STYLES: Readonly<Record<CaptainId, CaptainStyle | null>> = {
   plain: PLAIN_CAPTAIN,
@@ -31,6 +34,7 @@ const STYLES: Readonly<Record<CaptainId, CaptainStyle | null>> = {
   no_crew: { crew: false, power: true },
   no_power: { crew: true, power: false },
   late_wing: { crew: true, power: true, wingFrom: 300 },
+  hunter: { crew: true, power: true, hunt: true },
 };
 
 /** Something a player would look up from: what the enemy does and what it costs, not the guns' own routine. */
@@ -183,9 +187,11 @@ export function jobs(n: number, only?: string): Job[] {
     .filter((enemy) => !only || enemy === only)
     .flatMap((enemy) =>
       SHIP_IDS.flatMap((ship) =>
-        [...CAPTAINS, ...(ENEMIES[enemy].script ? (['late_wing'] as const) : [])].map(
-          (captain) => ({ enemy, ship, captain, from: 0, n }),
-        ),
+        [
+          ...CAPTAINS,
+          ...(ENEMIES[enemy].script ? (['late_wing'] as const) : []),
+          ...(ENEMIES[enemy].survive ? (['hunter'] as const) : []),
+        ].map((captain) => ({ enemy, ship, captain, from: 0, n })),
       ),
     );
 }
