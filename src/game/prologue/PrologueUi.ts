@@ -17,6 +17,7 @@ import type { Rect } from '../colony/layout';
 import { HoloRect } from '../ui/holo';
 import type { HoloVariant } from '../ui/holo';
 import { Button } from '../ui/Button';
+import { pageBlocks } from '../ui/fit';
 import { DPR, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
 import { prologueKeys } from '../pixel/prologue';
@@ -391,7 +392,8 @@ export class PrologueUi {
     // large text: the lines that do not fit above the buttons wait on the next page
     const floor = textScale() > 1 ? h - 90 : Infinity;
     let shown = 0;
-    for (const line of card.lines.slice(this.cardFrom)) {
+    const blocks = pageBlocks(card.lines);
+    for (const line of blocks.slice(this.cardFrom)) {
       const o = this.text(list, tx, ty, line, 13, COLORS.text, tw, CARD_DEPTH + 2);
       if (shown > 0 && ty + o.height > floor) {
         o.destroy();
@@ -401,7 +403,7 @@ export class PrologueUi {
       shown++;
     }
     const next = this.cardFrom + shown;
-    if (next < card.lines.length) {
+    if (next < blocks.length) {
       const more = this.add(
         list,
         new Button(scene, w / 2, h - 40, {

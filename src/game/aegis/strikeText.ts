@@ -10,7 +10,7 @@ import type { Attack, ColonyState } from '../../shared/colony';
 import { defenseOdds } from '../../shared/aegis';
 import type { Tone } from '../squads/rosterText';
 import { timeLeft } from '../squads/missionSheet';
-import { placeLabel } from '../squads/squadText';
+import { placeLabel, chanceText } from '../squads/squadText';
 import { groundWarOn } from '../../shared/ground/effects';
 import { dropRefusal } from '../../shared/ground/rules';
 import { readyCinders } from '../ground/groundModel';
@@ -51,7 +51,7 @@ function oddsText(state: ColonyState, a: Attack): string {
   return t('ui.strike.odds', {
     strength: odds.strength,
     force: odds.force,
-    chance: odds.chance,
+    odds: chanceText(odds.chance),
   });
 }
 

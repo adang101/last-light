@@ -658,8 +658,8 @@ export function briefingModel(
   const site = h.feature ? `${t(`eden.feature.${h.feature}`)}, ${terrain}` : terrain;
   const oddsWord = odds
     ? auto
-      ? t('ui.squads.brief.odds_word', { chance: odds.chance })
-      : t('ui.squads.brief.odds_word_alone', { chance: odds.chance })
+      ? t('ui.squads.brief.odds_word', { odds: chanceText(odds.chance) })
+      : t('ui.squads.brief.odds_word_alone', { odds: chanceText(odds.chance) })
     : '';
   const decays = intelNow !== intel;
   const summary = !odds
@@ -1005,7 +1005,10 @@ function callBriefRows(
     rows.push({
       kind: 'kv',
       text: t('ui.calls.brief_trap'),
-      value: t('ui.calls.odds_both', { real: odds.chance, trap: chanceIfTrap }),
+      value: t('ui.calls.odds_both', {
+        real: chanceText(odds.chance),
+        trap: chanceText(chanceIfTrap),
+      }),
     });
   }
   if (card.twist.id === 'no_dropship') {

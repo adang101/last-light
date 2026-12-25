@@ -12,6 +12,7 @@ import type { PanelPlace } from '../colony/ColonyHud';
 import type { PanelAction } from '../colony/interaction';
 import type { Rect } from '../colony/layout';
 import { Button } from '../ui/Button';
+import { pageBlocks } from '../ui/fit';
 import { DPR, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
 import {
@@ -708,7 +709,7 @@ export class StoryUi {
     // large text: what does not fit above the button waits on the next page
     const floor = textScale() > 1 ? h - 70 : Infinity;
     const blocks = [
-      ...card.lines.map((words) => ({ words, goal: false })),
+      ...pageBlocks(card.lines).map((words) => ({ words, goal: false })),
       ...card.goals.map((words) => ({ words: `> ${words}`, goal: true })),
     ];
     if (this.pageCard !== card.id) {

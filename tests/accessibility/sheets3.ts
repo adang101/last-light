@@ -60,7 +60,8 @@ function storyCard(scene: FakeScene, kind: 'chapter' | 'portrait'): void {
     act: 1,
     kicker: 'Chapter 4',
     title: 'The Long Way Down to the Relay',
-    lines: [long, long],
+    // as long as the longest of the story's cards, in one paragraph
+    lines: [Array.from({ length: 6 }, () => long).join(' ')],
     goals: ['Build a Comms Array', 'Reach the Relay'],
     buttonKey: 'ui.story.back',
   });
