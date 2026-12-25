@@ -65,6 +65,20 @@ const read = (page) =>
   });
 const last = (r) => r.log[r.log.length - 1] ?? {};
 
+/** The camera has come to rest (a busy machine draws few frames a second). */
+const settled = async (page) => {
+  await page.waitForTimeout(120);
+  await page.waitForFunction(
+    () => {
+      const c = window.__battle.cam;
+      return !c.goal && !c.zoom && c.vx === 0 && c.vy === 0;
+    },
+    null,
+    { timeout: 30000, polling: 100 },
+  );
+  await page.waitForTimeout(120);
+};
+
 /** Screen points of the things to press. */
 const where = {
   control: (page, target) =>
@@ -91,7 +105,7 @@ const where = {
   /** Bare floor of a room, brought into view first. */
   room: async (page, id) => {
     await page.evaluate((id) => window.__battle.lookAt(id), id);
-    await page.waitForTimeout(450);
+    await settled(page);
     return page.evaluate((id) => {
       const s = window.__battle;
       const r = s.ember.roomRect(id);
@@ -112,7 +126,7 @@ const where = {
       return { id: p.id, from: p.roomId, to: room.id };
     }, skip);
     await page.evaluate((id) => window.__battle.lookAt(id), pick.from);
-    await page.waitForTimeout(450);
+    await settled(page);
     const at = await page.evaluate((id) => {
       const s = window.__battle;
       const f = s.ember.feet(id);
