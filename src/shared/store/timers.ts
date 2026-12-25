@@ -310,7 +310,13 @@ export function speedTimers(s: ColonyState): TimerHandle[] {
             hull.rollAt ??= flyAt;
             if (!hull.rollThreat) {
               const which = i === 0 ? 1 : 2;
-              const { base, vigil, dark } = interceptionOdds(s, now, false, 'standard', which).parts;
+              const { base, vigil, dark } = interceptionOdds(
+                s,
+                now,
+                false,
+                'standard',
+                which,
+              ).parts;
               hull.rollThreat = { base, vigil, dark };
             }
             hull.flyAt = to;
