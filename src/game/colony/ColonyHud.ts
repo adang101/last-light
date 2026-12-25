@@ -14,8 +14,17 @@ import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
 import { ensurePixelTexture } from '../pixel/icons/textures';
 import { pixelCardScale } from '../story/art';
+import { hatch } from '../ui/hatch';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import {
+  COLORS,
+  FONT_DISPLAY,
+  FONT_MONO,
+  MIN_TAP,
+  PALETTE,
+  cssColor,
+  lineAlpha,
+} from '../ui/theme';
 import { AEGIS_INK, edenKeys } from '../eden/art';
 import { STOCK_ICON } from './art';
 import { resourceName } from './colonyText';
@@ -258,8 +267,13 @@ export class TopBar {
     );
     if (m.alert) {
       const tint = AEGIS_INK.tiers[m.alert.tier - 1] ?? AEGIS_INK.tiers[0]!;
-      this.set('alert', m.alert.name, m.alert.value, m.alert.hot);
-      if (!m.alert.hot) this.chip('alert').label.setColor(`#${tint.toString(16).padStart(6, '0')}`);
+      this.set(
+        'alert',
+        t('ui.aegis.chip.name', { tier: m.alert.tier, name: m.alert.name }),
+        m.alert.value,
+        m.alert.hot,
+      );
+      if (!m.alert.hot) this.chip('alert').label.setColor(cssColor(tint));
       this.chip('alert').box.setVariant(m.alert.hot ? 'danger' : 'button');
       this.alertTier = m.alert.tier;
       this.syncGlyph();
@@ -339,6 +353,7 @@ export class TopBar {
     g.fillStyle(0x05080d, 1).fillRect(x, y, w, 3);
     const colour = this.signalBand >= 3 ? COLORS.danger : COLORS.amber;
     g.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, this.signalFrac)) * w, 3);
+    if (this.signalBand >= 3) hatch(g, x, y, Math.max(0, Math.min(1, this.signalFrac)) * w, 3);
   }
 
   /** Screen centre of the Settings button (dev hook and tests). */
@@ -1060,7 +1075,8 @@ export class DetailPanel {
     const colour = tone === 'good' ? PALETTE.hpGood : tone === 'bad' ? COLORS.danger : COLORS.amber;
     this.bars.fillStyle(0x05080d, 1).fillRect(x, y, w, 8);
     this.bars.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, 8);
-    this.bars.lineStyle(1, 0x8a96a0, 0.6).strokeRect(x + 0.5, y + 0.5, w - 1, 7);
+    if (tone === 'bad') hatch(this.bars, x, y, Math.max(0, Math.min(1, frac)) * w, 8);
+    this.bars.lineStyle(1, COLORS.steel, lineAlpha(0.6)).strokeRect(x + 0.5, y + 0.5, w - 1, 7);
   }
 
   private slot(i: number): Slot {
