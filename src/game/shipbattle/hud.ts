@@ -240,7 +240,7 @@ export class Hud {
     const { weapons: area, columns, kind } = this.lay;
     const n = weapons.length;
     weapons.forEach((w, i) => {
-      const box = columns && kind === 'portrait'
+      const box = columns && kind !== 'landscape'
         ? { x: area.x + (area.w / n) * i + 2, y: area.y + 2, w: area.w / n - 4, h: area.h - 4 }
         : { x: area.x + 2, y: area.y + (area.h / n) * i + 1, w: area.w - 4, h: area.h / n - 2 };
       const zone = this.scene.add
@@ -456,18 +456,21 @@ export class Hud {
       const full = m.charge >= 0.999;
       const color = m.tone === 'bad' ? 0x6b748a : full ? 0x7fd6a0 : COLORS.accent;
       const cx = box.x + box.w / 2;
-      if (kind === 'portrait') {
-        this.icon(slot.icon, m.icon, 1.5);
-        slot.icon.setPosition(cx, box.y + 21);
-        this.put(slot.num, `${m.number}`).setPosition(box.x + 3, box.y + 2);
-        this.put(slot.name, m.short).setOrigin(0.5, 0).setPosition(cx, box.y + 39);
-        const y = box.y + 39 + slot.name.height;
-        this.bar(box.x + 5, y, box.w - 10, 7, m.charge, color);
+      if (kind !== 'landscape') {
+        const big = kind === 'desktop';
+        const iconH = big ? 48 : 36;
+        this.icon(slot.icon, m.icon, iconH / 24);
+        slot.icon.setPosition(cx, box.y + iconH / 2 + 3);
+        this.put(slot.num, `${m.number}`).setPosition(box.x + (big ? 8 : 3), box.y + 2);
+        const ny = box.y + iconH + 3;
+        this.put(slot.name, big ? m.name : m.short).setOrigin(0.5, 0).setPosition(cx, ny);
+        const y = ny + slot.name.height;
+        this.bar(box.x + (big ? 12 : 5), y, box.w - (big ? 24 : 10), big ? 9 : 7, m.charge, color);
         slot.state.setWordWrapWidth(box.w - 4).setAlign('center').setLineSpacing(-2);
-        this.put(slot.state, m.state).setOrigin(0.5, 0).setColor(HEX[m.tone]).setPosition(cx, y + 9); // prettier-ignore
+        this.put(slot.state, m.state).setOrigin(0.5, 0).setColor(HEX[m.tone]).setPosition(cx, y + (big ? 11 : 9)); // prettier-ignore
       } else {
-        const small = kind === 'landscape';
-        const scale = small ? 1 : 2;
+        const small = true;
+        const scale = 1;
         this.icon(slot.icon, m.icon, scale);
         const iw = 24 * scale;
         slot.icon.setPosition(box.x + 6 + iw / 2, box.y + box.h / 2);
@@ -520,12 +523,15 @@ export class Hud {
   }
 
   private drawEnemyWeapons(model: HudModel): void {
+    const head = this.text('e.head', 13, '#93a0aa');
+    this.put(head, this.lay.kind === 'desktop' ? t('shipbattle.ui.enemy_weapons') : '').setPosition(10, this.lay.enemy.y - 6 + 2); // prettier-ignore
     const { enemy, kind } = this.lay;
     const list = model.enemyWeapons;
     const s = Math.min(textScale(), 1.4);
-    const h = (kind === 'desktop' ? 40 : 30) * s;
-    const y = enemy.y + enemy.h + (kind === 'desktop' ? 2 : -2);
-    const w = (enemy.w - 8) / Math.max(1, list.length);
+    const h = (kind === 'desktop' ? 42 : 30) * s;
+    // on a wide screen they stand in the open space left of the enemy, clear of the ship below
+    const column = kind === 'desktop';
+    const w = column ? Math.min(280 * s, enemy.x - 24) : (enemy.w - 8) / Math.max(1, list.length);
     for (let i = 0; i < 4; i++) {
       const m = list[i];
       const title = this.text(`e.title.${i}`, kind === 'desktop' ? 14 : 11, '#c9d4e4');
@@ -535,7 +541,8 @@ export class Hud {
         detail.setVisible(false);
         continue;
       }
-      const x = enemy.x + 4 + w * i;
+      const x = column ? 10 : enemy.x + 4 + w * i;
+      const y = column ? enemy.y + 16 + i * (h + 5) : enemy.y + enemy.h - 2;
       this.g.fillStyle(m.urgent ? 0x4a1410 : 0x0d111e, 0.95).fillRect(x, y, w - 4, h);
       this.g.lineStyle(m.urgent ? 2 : 1, m.urgent ? 0xff6a55 : 0x31405e, 1).strokeRect(x, y, w - 4, h); // prettier-ignore
       this.put(title, m.title).setPosition(x + 4, y + 1);

@@ -391,11 +391,11 @@ export class ShipBattleScene extends Phaser.Scene {
   private setupCameraSteps(): void {
     const vp = this.lay.ember;
     const g = this.geo.hull.inner;
-    const boxW = g.w + 130;
-    const boxH = g.h + 110;
+    const boxW = g.w + 80;
+    const boxH = g.h + 100;
     const fit = Math.min(vp.w / boxW, vp.h / boxH);
     // the ship whole where that stays readable, else near enough to read, and panned
-    const floor = this.lay.kind === 'desktop' ? 0.7 : 0.55;
+    const floor = this.lay.kind === 'desktop' ? 0.75 : 0.55;
     const open = Math.min(1.5, Math.max(floor, fit));
     const least = Math.min(open, Math.max(0.3, fit));
     this.steps = [...new Set([least, open, 0.75, 1, 1.5, 2])].filter((z) => z >= least).sort((a, b) => a - b); // prettier-ignore

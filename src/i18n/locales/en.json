@@ -4099,5 +4099,6 @@
   "shipbattle.ui.key.room": "Send help to a room; vent it",
   "shipbattle.ui.key.clock": "Speed, Auto, break off",
   "shipbattle.ui.key.view": "Pan, zoom, show the ship",
-  "shipbattle.ui.key.back": "Menu; cancel"
+  "shipbattle.ui.key.back": "Menu; cancel",
+  "shipbattle.ui.enemy_weapons": "Their weapons"
 }

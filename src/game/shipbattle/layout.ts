@@ -30,17 +30,17 @@ const r = (x: number, y: number, w: number, h: number): Rect => ({
 export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
   const s = Math.min(scale, 1.4);
   if (w >= 900 && h >= 560) {
+    // weapons and Power along the foot, so the Ember has the whole width and her people can be read
     const top = r(0, 0, w, 56 * s);
-    const col = Math.min(360 * s, w * 0.32);
-    const enemy = r(w * 0.45, top.h, w * 0.55, Math.max(220, h * 0.36));
-    const px = w - col - 10;
-    const py = enemy.y + enemy.h + 46;
-    const powerH = Math.min(150 * s, h * 0.2);
-    const power = r(px, h - powerH - 10, col, powerH);
-    const weapons = r(px, py, col, power.y - py - 8);
-    const ember = r(0, top.h + (enemy.h - 90), px - 8, h - top.h - (enemy.h - 90));
-    const actions = r(12, h - 58 * s - 8, px - 32, 58 * s);
-    return { kind: 'desktop', top, enemy, ember, weapons, power, actions, columns: false };
+    const low = Math.min(150 * s, h * 0.24);
+    const powerW = Math.min(380 * s, w * 0.3);
+    const weapons = r(0, h - low, w - powerW, low);
+    const power = r(w - powerW, h - low, powerW, low);
+    const enemy = r(w * 0.42, top.h, w * 0.58, Math.max(210, h * 0.34));
+    const ey = top.h + enemy.h - 60;
+    const ember = r(0, ey, w, h - low - ey);
+    const actions = r(12, h - low - 62 * s, w - 24, 58 * s);
+    return { kind: 'desktop', top, enemy, ember, weapons, power, actions, columns: true };
   }
   if (h >= w) {
     const top = r(0, 0, w, 76 * s);
