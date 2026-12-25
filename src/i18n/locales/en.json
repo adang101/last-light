@@ -729,7 +729,7 @@
   "trait.restless.desc": "Cannot sit still for long.",
   "trait.loyal.name": "Loyal",
   "trait.loyal.desc": "Stays through the worst of it.",
-  "colony.tip.welcome": "Welcome home. Drag to look around, pinch or scroll to zoom.",
+  "colony.tip.welcome": "Welcome home. Drag to look around; pinch or use the wheel to zoom.",
   "colony.tip.tap_room": "Tap a room to see who works there and what it makes.",
   "colony.tip.power_wrecked": "The Reactor is wrecked, so rooms are shutting down. Open it and repair it.",
   "colony.tip.power_short": "Power is short, so rooms are shutting down. Build a Reactor.",

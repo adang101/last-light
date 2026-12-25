@@ -94,6 +94,18 @@ type View =
   | { kind: 'convoy'; step: ConvoyStep };
 
 const CARD_DEPTH = HUD_DEPTH + 40;
+/** From this width (and wider than tall) a card is laid out in two columns. */
+const WIDE_CARD_W = 820;
+
+type CardText = (
+  x: number,
+  y: number,
+  s: string,
+  size: number,
+  color: string,
+  width: number,
+  font?: string,
+) => Phaser.GameObjects.Text;
 const EDGE = 8;
 
 export class StoryUi {
@@ -612,6 +624,13 @@ export class StoryUi {
     this.cardArt = null;
   }
 
+  /** Start the card's objects again (the layout did not fit). */
+  private redraw(): void {
+    const veil = this.cardObjs.shift();
+    this.clearCard();
+    if (veil) this.cardObjs.push(veil);
+  }
+
   private drawCard(card: CardModel, artShare = 0.58): void {
     this.clearCard();
     const scene = this.scene;
@@ -649,13 +668,15 @@ export class StoryUi {
           .setResolution(DPR)
           .setDepth(CARD_DEPTH + 2),
       );
-    const col = Math.min(w - 24, 420);
-    const left = (w - col) / 2;
-    let y: number;
     // another card's picture goes as this one comes (a redraw of the same card keeps it)
     if (this.cardArt !== card.art) this.dropCardArt();
     ensureStoryArt(scene, card.art, DPR);
     this.cardArt = card.art;
+    // a wide screen (M4k): the picture large on one side, the words beside it
+    if (w >= WIDE_CARD_W && w > h) return this.drawWideCard(card, add, text, w, h);
+    const col = Math.min(w - 24, 420);
+    const left = (w - col) / 2;
+    let y: number;
     if (card.kind === 'chapter') {
       // large text: a smaller picture leaves the words their room
       const maxH = h * (textScale() > 1 ? Math.min(artShare, 0.3) : artShare);
@@ -790,6 +811,127 @@ export class StoryUi {
       }).setDepth(CARD_DEPTH + 3),
     );
     btn.setPosition(w / 2, Math.min(h - Math.max(30, btn.height / 2 + 4), y + 30));
+  }
+
+  /** The card from 820 px up: two columns, the same words at a reading size. */
+  private drawWideCard(
+    card: CardModel,
+    add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
+    text: CardText,
+    w: number,
+    h: number,
+    body = 18,
+  ): void {
+    const scene = this.scene;
+    const gap = Math.round(Math.max(24, w * 0.035));
+    const chapter = card.kind === 'chapter';
+    const nominal = chapter ? CHAPTER_CARD : PORTRAIT;
+    const fit = Math.min(
+      (w * (chapter ? 0.46 : 0.36)) / nominal.w,
+      (h - 32) / nominal.h,
+      chapter ? 2 : 7,
+    );
+    // whole device px per art px, so the pixel art stays crisp
+    const k = !chapter
+      ? Math.max(1, Math.floor(fit * DPR)) / DPR
+      : isPixelCard(card.art)
+        ? pixelCardScale(fit, DPR)
+        : fit;
+    const aw = nominal.w * k;
+    const ah = nominal.h * k;
+    const col = Math.round(Math.min(560, w - aw - gap * 3));
+    const ax = Math.round((w - aw - gap - col) / 2);
+    const ay = Math.round((h - ah) / 2);
+    add(
+      scene.add
+        .image(ax, ay, card.art)
+        .setOrigin(0, 0)
+        .setDisplaySize(aw, ah)
+        .setDepth(CARD_DEPTH + 1),
+    );
+    const left = ax + aw + gap;
+    const column: Phaser.GameObjects.Text[] = [];
+    let y = 0;
+    const line = (o: Phaser.GameObjects.Text, after: number): Phaser.GameObjects.Text => {
+      o.setY(y);
+      y += o.height + after;
+      column.push(o);
+      return o;
+    };
+    line(text(left, 0, card.kicker, 15, COLORS.textDim, col), 4);
+    line(text(left, 0, card.title, 34, COLORS.text, col, FONT_DISPLAY), 18);
+    const who = card.speaker;
+    const speakerKey = portraitKey(who, 'neutral', card.act);
+    ensureStoryArt(scene, speakerKey, DPR);
+    const pw = chapter ? 64 : 0;
+    const ph = (pw * PORTRAIT.h) / PORTRAIT.w;
+    const speakerTop = y;
+    const face = chapter
+      ? add(
+          scene.add
+            .image(left, y, speakerKey)
+            .setOrigin(0, 0)
+            .setDisplaySize(pw, ph)
+            .setDepth(CARD_DEPTH + 1),
+        )
+      : null;
+    const tx = left + (chapter ? pw + 14 : 0);
+    const tw = col - (chapter ? pw + 14 : 0);
+    const color = `#${CAST_COLOR[who].toString(16).padStart(6, '0')}`;
+    line(text(tx, 0, speakerName(who), 15, color, tw), 6);
+    // words too long for a short screen are set a little smaller, then cut into sentences and paged
+    const lines =
+      body > 14 ? pageBlocks(card.lines) : card.lines.flatMap((l) => l.split(/(?<=[.!?:])\s+/));
+    const blocks = [
+      ...lines.map((words) => ({ words, goal: false })),
+      ...card.goals.map((words) => ({ words: `> ${words}`, goal: true })),
+    ];
+    if (this.pageCard !== card.id) {
+      this.pageCard = card.id;
+      this.pageFrom = 0;
+    }
+    const floor = h - 90;
+    let next = this.pageFrom;
+    let goalsAt = false;
+    for (const b of blocks.slice(this.pageFrom)) {
+      if (b.goal && !goalsAt) {
+        goalsAt = true;
+        y = Math.max(y, speakerTop + ph) + 8;
+      }
+      const o = b.goal
+        ? text(left, 0, b.words, 16, COLORS.amberCss, col)
+        : text(tx, 0, b.words, body, COLORS.text, tw);
+      if (next > this.pageFrom && y + o.height > floor) {
+        o.destroy();
+        break;
+      }
+      line(o, b.goal ? 5 : 10);
+      next++;
+    }
+    if (body > 14 && (next < blocks.length || y > floor)) {
+      this.redraw();
+      return this.drawWideCard(card, add, text, w, h, body - 2);
+    }
+    y = Math.max(y, speakerTop + ph) + 14;
+    const more = next < blocks.length;
+    const btn = add(
+      new Button(scene, 0, 0, {
+        labelKey: more ? 'ui.access.more_words' : card.buttonKey,
+        fontSize: 18,
+        minWidth: 200,
+        primary: true,
+        onClick: () => {
+          if (!more) return this.dismissCard();
+          this.pageFrom = next;
+          this.drawCard(card);
+        },
+      }).setDepth(CARD_DEPTH + 3),
+    );
+    // the column sits level with the middle of the picture
+    const top = Math.round(Math.max(16, (h - y - btn.height) / 2));
+    for (const o of column) o.setY(o.y + top);
+    face?.setY(speakerTop + top);
+    btn.setPosition(left + btn.width / 2, top + y + btn.height / 2);
   }
 
   destroy(): void {

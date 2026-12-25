@@ -77,6 +77,35 @@ describe('text at 150% on a 360 by 640 screen', () => {
   }
 });
 
+// M4k: from 820 px up the story card is two columns, the picture large on one side and the words beside it
+describe('the wide story card', () => {
+  for (const [w, h] of [
+    [1440, 900],
+    [820, 640],
+  ] as const) {
+    for (const kind of ['chapter', 'portrait'] as const) {
+      it.each([1, 1.5] as const)(`${kind} at ${w} by ${h}, text %s`, (size) => {
+        writeSetting('textSize', size);
+        useLegibleFonts(false);
+        const scene = fakeScene(w, h);
+        ALL[`story/StoryUi.ts#${kind}`]!(scene);
+        expect(audit(scene, w, h)).toEqual([]);
+        const all = scene.all.filter((o) => o.shown);
+        // the images are the fake's plain objects: the biggest is the card's picture
+        const art = all
+          .filter((o) => o.constructor.name === 'Obj')
+          .map((o) => o.bounds())
+          .sort((a, b) => b.w * b.h - a.w * a.h)[0]!;
+        expect(art.h).toBeGreaterThan(h * 0.4);
+        const words = all.filter((o): o is Text => o instanceof Text && o.text !== '');
+        const inText = words.filter((o) => !o.parentContainer);
+        expect(inText.length).toBeGreaterThan(3);
+        for (const o of inText) expect(o.bounds().x).toBeGreaterThanOrEqual(art.x + art.w);
+      });
+    }
+  }
+});
+
 /** Files that draw words and are not laid out above, each with the reason. */
 const ELSEWHERE: Record<string, string> = {
   'ui/Button.ts': 'the button itself: laid out in every sheet above',
