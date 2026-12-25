@@ -2,7 +2,7 @@
  * What a bot is allowed to know (the same as a player): explored terrain, enemies of pods the squad
  * has revealed, and nothing about sleeping pods it has not found. Also the exploration target logic.
  */
-import { isExplored, isWalkable, neighbors8, stepNeighbors } from '../../src/shared/battle';
+import { isExplored, isWalkable, neighbors8 } from '../../src/shared/battle';
 import type { BattleState, BattleUnit, Pos } from '../../src/shared/battle';
 
 /** Living enemies the squad knows about (their pod was revealed). */
@@ -23,12 +23,32 @@ function passable(state: BattleState, p: Pos): boolean {
   return !isExplored(state, p.x, p.y) || isWalkable(state.grid, p);
 }
 
-/** BFS distance field from a set of goal tiles over known-or-unknown passable tiles. */
+/**
+ * BFS distance field from a set of goal tiles over known-or-unknown passable tiles, stepping as `stepNeighbors` does
+ * (no corner cutting, same order). Written out over a passability table: the bots spend most of a battle here.
+ */
+const fields = new WeakMap<BattleState, Map<string, number[][]>>();
+
 export function fieldFrom(state: BattleState, goals: Pos[]): number[][] {
+  let kept = fields.get(state);
+  if (!kept) fields.set(state, (kept = new Map()));
+  const key = goals.map((g) => g.y * state.grid.width + g.x).join();
+  let field = kept.get(key);
+  if (!field) kept.set(key, (field = spread(state, goals)));
+  return field;
+}
+
+function spread(state: BattleState, goals: Pos[]): number[][] {
   const { width, height } = state.grid;
   const field: number[][] = Array.from({ length: height }, () =>
     new Array<number>(width).fill(Infinity),
   );
+  const open = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) if (passable(state, { x, y })) open[y * width + x] = 1;
+  }
+  const passes = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < width && y < height && open[y * width + x] === 1;
   const queue: Pos[] = [];
   for (const g of goals) {
     (field[g.y] as number[])[g.x] = 0;
@@ -37,10 +57,17 @@ export function fieldFrom(state: BattleState, goals: Pos[]): number[][] {
   for (let i = 0; i < queue.length; i++) {
     const cur = queue[i] as Pos;
     const d = (field[cur.y] as number[])[cur.x] as number;
-    for (const n of stepNeighbors(state.grid, cur, (q) => passable(state, q))) {
-      if ((field[n.y] as number[])[n.x] !== Infinity) continue;
-      (field[n.y] as number[])[n.x] = d + 1;
-      queue.push(n);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const x = cur.x + dx;
+        const y = cur.y + dy;
+        if (!passes(x, y)) continue;
+        if (dx !== 0 && dy !== 0 && (!passes(x, cur.y) || !passes(cur.x, y))) continue;
+        if ((field[y] as number[])[x] !== Infinity) continue;
+        (field[y] as number[])[x] = d + 1;
+        queue.push({ x, y });
+      }
     }
   }
   return field;
