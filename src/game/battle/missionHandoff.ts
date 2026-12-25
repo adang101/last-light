@@ -7,7 +7,7 @@
  */
 import { colonistName } from '../../shared/colony/colonists';
 import type { BattleResult, ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
-import { defenseBattleSpec } from '../../shared/aegis';
+import { battleSetupOf } from '../../shared/missions/setup';
 import { missionBattleSpec, type BattleSpec } from '../../shared/missions';
 import type { MissionBattleContext } from './battleSave';
 
@@ -51,6 +51,12 @@ export function squadNames(
  * resumed has lost its `awaiting_battle` status, so the rules' own spec is asked for as if it still waited).
  */
 export function specOf(state: ColonyState, missionId: string): BattleSpec | null {
+  // An opened battle is the one kept at its opening: the server replays the log on that one.
+  const kept = (
+    state.missions.find((x) => x.id === missionId) ??
+    state.aegis.attacks.find((x) => x.id === missionId)
+  )?.battle;
+  if (kept) return kept;
   const attack = state.aegis.attacks.find((x) => x.id === missionId);
   if (attack) return defenseSpecOf(state, missionId);
   const m = state.missions.find((x) => x.id === missionId);
@@ -86,25 +92,7 @@ export function defenseSpecOf(state: ColonyState, attackId: string): BattleSpec 
             ),
           },
         };
-  const d = defenseBattleSpec(waiting, attackId);
-  if (!d) return null;
-  return {
-    missionId: d.missionId,
-    kind: 'defense',
-    battleSeed: d.battleSeed,
-    biome: d.biome,
-    missionType: d.missionType,
-    mapSize: d.mapSize,
-    pods: d.pods,
-    intel: 'partial',
-    marks: { objective: false, podCount: true, podDetail: false },
-    squad: d.squad,
-    alertTier: d.alertTier,
-    supportId: null,
-    defense: { turrets: d.turrets, walls: d.walls },
-    bonuses: d.bonuses,
-    ...(d.cinders ? { cinders: d.cinders } : {}),
-  };
+  return battleSetupOf(waiting, attackId);
 }
 
 /**
@@ -124,19 +112,21 @@ export function prepareMission(
   if (!m) return { ok: false, error: 'colony.error.mission_unknown' };
   const spec = specOf(state, missionId);
   if (!spec) return { ok: false, error: 'colony.error.mission_not_awaiting' };
+  let kept = spec;
   if (m.status === 'awaiting_battle') {
     const err = host.dispatch({ type: 'openBattle', missionId });
     if (err) return { ok: false, error: err };
+    kept = specOf(host.state(), missionId) ?? spec;
   }
   return {
     ok: true,
     context: {
       slot: host.slot,
       missionId,
-      spec,
+      spec: kept,
       names: squadNames(
         state,
-        spec.squad.map((s) => s.id),
+        kept.squad.map((s) => s.id),
         translate,
       ),
     },

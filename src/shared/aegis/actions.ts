@@ -19,6 +19,7 @@ import { applyDefenseResult, autoDefend, defenseMinMinutes, leaveHex } from './c
 import { ownerOf } from '../eden/rules';
 import { parseHexKey } from '../eden/hex';
 import { strikeAt } from './garrison';
+import { battleSetupOf } from '../missions/setup';
 
 export type AegisAction = Extract<ColonyAction, { type: 'station' | 'relieve' | 'respond' }>;
 
@@ -136,8 +137,10 @@ export function openDefense(s: ColonyState, id: unknown): AegisOutcome {
   const atk = attackNamed(s, id);
   if (!atk) return fail('colony.error.mission_unknown');
   if (atk.status !== 'awaiting_battle') return fail('colony.error.mission_not_awaiting');
+  const setup = battleSetupOf(s, atk.id);
   atk.status = 'in_battle';
   atk.openedAt = s.minute;
+  if (setup) atk.battle = setup;
   return ok();
 }
 
@@ -167,6 +170,7 @@ export function reportDefense(s: ColonyState, id: unknown, result: BattleResult)
       dead: e.dead,
       kills: e.kills,
     })),
+    ...(result.unproven ? { unproven: true as const } : {}),
   };
   if (s.minute < atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
     atk.pendingResult = clean;

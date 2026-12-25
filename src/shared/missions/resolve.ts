@@ -80,6 +80,8 @@ export interface Resolution {
   survivors?: number;
   /** Hand-played Timed mission: the bonus clock was beaten. */
   beatClock?: boolean;
+  /** A hand-played result the server could not check. */
+  unproven?: true;
 }
 
 const outcomeFactor = (o: MissionOutcome, partial: number, failure: number): number =>
@@ -169,6 +171,7 @@ export function applyBattleResult(
       roll: null,
       chance: null,
       auto: false,
+      ...(result.unproven ? { unproven: true as const } : {}),
       injured,
       dead,
       kills,
@@ -323,6 +326,12 @@ export function resolveMission(
     ...(captives > 0 ? { captives: { out, of: captives } } : {}),
     ...(extracted ? { extracted: true } : {}),
   };
+  // A hand-played result the server could not check pays no Cryo-stock (see `verify.ts`).
+  if (r.unproven) {
+    const { cryo: _, ...rest } = m.result.loot;
+    m.result.loot = rest;
+  }
+  delete m.battle;
   // A call takes no land and destroys nothing: only what a squad sees on a scout stays on the map.
   if (!call || (getArchetype(call.archetype).kind === 'scout' && outcome !== 'failure')) {
     applyWorld(s, m, outcome, now, events);

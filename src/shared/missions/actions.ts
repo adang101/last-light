@@ -54,6 +54,7 @@ import { dropRefusal, isCinder } from '../ground/rules';
 import { supportTravelFactor, supportUnitError, takeSupportUnit } from '../ground/units';
 import { DROP_MINUTES } from '../../data/ground/balance';
 import { callById, callLaunchError, callOf, takeCall, walkHomeMinutes } from '../calls/mission';
+import { battleSetupOf } from './setup';
 
 export type MissionAction = Extract<
   ColonyAction,
@@ -448,6 +449,8 @@ function openBattle(
     typeof a.missionId === 'string' ? s.missions.find((x) => x.id === a.missionId) : undefined;
   if (!m) return fail('colony.error.mission_unknown');
   if (m.status !== 'awaiting_battle') return fail('colony.error.mission_not_awaiting');
+  const setup = battleSetupOf(s, m.id);
+  if (setup) m.battle = setup;
   m.status = 'in_battle';
   m.openedAt = s.minute;
   return ok();
@@ -494,6 +497,7 @@ function cleanResult(r: BattleResult): BattleResult {
     })),
     ...(r.survivors !== undefined ? { survivors: r.survivors } : {}),
     ...(r.beatClock !== undefined ? { beatClock: r.beatClock } : {}),
+    ...(r.unproven ? { unproven: true as const } : {}),
   };
 }
 

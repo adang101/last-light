@@ -226,3 +226,12 @@ export const CAPTURE_FEATURES: readonly FeatureId[] = [
 export const ASSAULT_FEATURES: readonly FeatureId[] = ['stronghold'];
 /** Sabotage destroys a Foundry or a pylon (a Castellan from Act III); an Assault clears a stronghold. */
 export const SABOTAGE_FEATURES: readonly FeatureId[] = ['foundry', 'pylon'];
+
+/**
+ * The longest action log the server replays for a hand-played result (a long battle is about 600 actions, 30 KB), and
+ * the most actions it replays in one request: an edge function has about 2 s of CPU, and a replay costs under 1 ms an
+ * action.
+ */
+export const MAX_LOG_ACTIONS = 1_500;
+export const MAX_LOG_BYTES = 100_000;
+export const MAX_REPLAY_ACTIONS = 1_800;

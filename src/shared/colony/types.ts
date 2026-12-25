@@ -1,3 +1,5 @@
+import type { Action } from '../battle/types';
+import type { BattleSpec } from '../missions/battle';
 import type { ClassId, RankId } from '../types';
 import type { SpeedLedger, StoreState } from '../store/types';
 import type { StoreAction } from '../store/actions';
@@ -295,6 +297,8 @@ export interface Mission {
   homeMinutes?: number;
   /** Minutes speed-ups have removed from the way home (M4i). */
   homeSped?: number;
+  /** The battle's setup as it was opened, for the server's replay of a hand-played result. */
+  battle?: BattleSpec;
 }
 
 /** A mid-mission event as the mission carries it (M4e). */
@@ -356,6 +360,11 @@ export interface BattleSoldierResult {
 export interface BattleResult {
   /** Must equal the mission's `battleSeed`: a result belongs to one battle. */
   battleSeed: number;
+  /** The battle's action log and end fingerprint, for the server's replay. Never stored in the colony. */
+  log?: Action[];
+  digest?: string;
+  /** Set by the server on a result it could not check: it pays no Cryo-stock. */
+  unproven?: true;
   outcome: 'success' | 'partial' | 'failure';
   soldiers: BattleSoldierResult[];
   /** Survivors who reached the evac zone (0 to 4): a Kindling recovery's crew, or the captives of a held crew's pen. */
@@ -640,6 +649,8 @@ export interface Attack {
   force?: number;
   /** A call let go (M4k): the held hex the patrol set out for. */
   target?: string;
+  /** As a mission's `battle`. */
+  battle?: BattleSpec;
 }
 
 export interface AegisState {

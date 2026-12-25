@@ -241,12 +241,12 @@ var HEX_DIRECTIONS = [
 ];
 var hex = (q, r) => ({ q: q + 0, r: r + 0 });
 var hexKey = (q, r) => `${q + 0},${r + 0}`;
-function parseHexKey(key) {
-  if (typeof key !== "string") return null;
-  const m = /^(-?\d+),(-?\d+)$/.exec(key);
+function parseHexKey(key5) {
+  if (typeof key5 !== "string") return null;
+  const m = /^(-?\d+),(-?\d+)$/.exec(key5);
   if (!m) return null;
   const a2 = hex(Number(m[1]), Number(m[2]));
-  return hexKey(a2.q, a2.r) === key ? a2 : null;
+  return hexKey(a2.q, a2.r) === key5 ? a2 : null;
 }
 function hexDistance(a2, b) {
   const dq = a2.q - b.q;
@@ -319,23 +319,23 @@ function generateEden(seed, minute) {
   const riverKeys = /* @__PURE__ */ new Set();
   const flatKeys = /* @__PURE__ */ new Set([hexKey(0, 0)]);
   for (let k = -MAP_RADIUS; k <= MAP_RADIUS; k++) {
-    const key = hexKey(dir.q * k, dir.r * k);
-    riverKeys.add(key);
-    if (Math.abs(k) <= RIVER_FLATS_PER_SIDE) flatKeys.add(key);
+    const key5 = hexKey(dir.q * k, dir.r * k);
+    riverKeys.add(key5);
+    if (Math.abs(k) <= RIVER_FLATS_PER_SIDE) flatKeys.add(key5);
   }
   const mix = [];
   for (const [terrain, count] of TERRAIN_MIX) for (let i = 0; i < count; i++) mix.push(terrain);
   const shuffled = rng.shuffle(mix);
   let next = 0;
   const hexes = cells.map((c2) => {
-    const key = hexKey(c2.q, c2.r);
-    const terrain = flatKeys.has(key) ? "flats" : shuffled[next++];
+    const key5 = hexKey(c2.q, c2.r);
+    const terrain = flatKeys.has(key5) ? "flats" : shuffled[next++];
     return {
       q: c2.q,
       r: c2.r,
       region: START_REGION,
       terrain,
-      river: riverKeys.has(key),
+      river: riverKeys.has(key5),
       revealed: hexDistance(c2, LANDING) <= START_REVEAL_RADIUS
     };
   });
@@ -437,6 +437,11 @@ var DEFENSE_MIN_MAX = 20;
 var DEFENSE_XP = 50;
 var CONTESTED_MINUTES = 180;
 var CONTESTED_HOLD_FACTOR = 1;
+var TIER_WARDEN_SHIELD = 2;
+var TIER_WARDEN_SHIELD_FROM = 2;
+var TIER_LANCER_CLOAK_FROM = 3;
+var TIER_HP_FROM = 5;
+var TIER_HP_MULT = 1.2;
 
 // src/shared/aegis/schedule.ts
 var cadenceOf = (tier) => CADENCE_MINUTES[Math.min(CADENCE_MINUTES.length, Math.max(1, tier)) - 1];
@@ -1412,9 +1417,9 @@ function rollTraits(rng) {
   }
   return rng.shuffle(out);
 }
-function ensure(rng, skillsList, skill, min, need, lo, hi) {
+function ensure(rng, skillsList, skill, min, need2, lo, hi) {
   const have = () => skillsList.filter((s) => s[skill] >= min).length;
-  while (have() < need) {
+  while (have() < need2) {
     const lacking = skillsList.filter((s) => s[skill] < min);
     rng.pick(lacking)[skill] = Math.min(SKILL_MAX, rng.int(lo, hi));
   }
@@ -1967,11 +1972,11 @@ function edenBedHolders(s) {
 }
 var settlementKey = (s) => hexKey(s.q, s.r);
 function ownerOf(eden, q, r) {
-  const key = hexKey(q, r);
-  return eden.settlements.find((s) => s.held.includes(key));
+  const key5 = hexKey(q, r);
+  return eden.settlements.find((s) => s.held.includes(key5));
 }
-function isCentre(eden, key) {
-  return eden.settlements.some((s) => settlementKey(s) === key);
+function isCentre(eden, key5) {
+  return eden.settlements.some((s) => settlementKey(s) === key5);
 }
 function heldKeys(eden) {
   const out = /* @__PURE__ */ new Set();
@@ -2067,14 +2072,14 @@ function crewedHexes(index, settlement, pop, rationsShort) {
   const crewed = /* @__PURE__ */ new Set();
   let free = pop;
   for (const kind of crewPriority(settlement, rationsShort)) {
-    const need = getImprovementDef(kind).crew ?? 0;
-    if (need <= 0) continue;
-    for (const key of settlement.held) {
-      const h = index.get(key);
+    const need2 = getImprovementDef(kind).crew ?? 0;
+    if (need2 <= 0) continue;
+    for (const key5 of settlement.held) {
+      const h = index.get(key5);
       if (h?.improvement !== kind || h.contested !== void 0) continue;
-      if (free < need) break;
-      free -= need;
-      crewed.add(key);
+      if (free < need2) break;
+      free -= need2;
+      crewed.add(key5);
     }
   }
   return crewed;
@@ -2099,8 +2104,8 @@ function settlementYield(index, settlement, pop, crewed, rationsMult2 = 1) {
     total.alloys += y.alloys;
     total.data += y.data;
   }
-  for (const key of crewed) {
-    const h = index.get(key);
+  for (const key5 of crewed) {
+    const h = index.get(key5);
     if (!h || h.contested !== void 0) continue;
     const y = hexYield(h);
     total.rations += y.rations;
@@ -2130,8 +2135,8 @@ function revealAll(eden, index) {
   };
   for (const s of eden.settlements) {
     reveal2(s, SETTLEMENT_SIGHT);
-    for (const key of s.held) {
-      const a2 = parseHexKey(key);
+    for (const key5 of s.held) {
+      const a2 = parseHexKey(key5);
       if (a2) reveal2(a2, HELD_SIGHT);
     }
   }
@@ -2141,12 +2146,12 @@ function revealAll(eden, index) {
     }
   }
 }
-function hexAt(index, key) {
-  const a2 = parseHexKey(key);
+function hexAt(index, key5) {
+  const a2 = parseHexKey(key5);
   return a2 ? index.get(hexKey(a2.q, a2.r)) : void 0;
 }
-function improveTerms(state, key, def2) {
-  const at = parseHexKey(key);
+function improveTerms(state, key5, def2) {
+  const at = parseHexKey(key5);
   const held = at !== null && ownerOf(state.eden, at.q, at.r) !== void 0;
   const f = held ? { cost: 1, time: 1 } : frontier(state);
   return { cost: Math.ceil(def2.cost * f.cost), minutes: Math.ceil(def2.minutes * f.time) };
@@ -2195,7 +2200,7 @@ function stepKindlings(s, now, events, index) {
   const state = s.kindlings;
   if (state.wing.length === 0) return;
   hearDueKindlings(s, now, events);
-  locateRevealed(state, (key) => index.get(key)?.revealed === true, now, events);
+  locateRevealed(state, (key5) => index.get(key5)?.revealed === true, now, events);
 }
 function hearKindlings(s, place, now, events = []) {
   let n = 0;
@@ -2402,7 +2407,7 @@ function generateKindlings(seed, eden, minute) {
   };
   placeKindlings(state, seed, eden, avoid);
   const revealed = new Set(eden.hexes.filter((h) => h.revealed).map((h) => hexKey(h.q, h.r)));
-  locateRevealed(state, (key) => revealed.has(key), minute);
+  locateRevealed(state, (key5) => revealed.has(key5), minute);
   return state;
 }
 var keyOf = (a2) => hexKey(a2.q, a2.r);
@@ -2516,10 +2521,10 @@ function linkedGroups(eden, index = edenIndex(eden), built = false) {
   if (all.length < 2) return all.map((s) => [s]);
   const held = heldKeys(eden);
   const centres = new Map(all.map((s) => [settlementKey(s), s]));
-  const passable = (key) => {
-    const h = index.get(key);
+  const passable = (key5) => {
+    const h = index.get(key5);
     if (!h || !built && h.contested !== void 0) return false;
-    return centres.has(key) || hasRoad(h) && held.has(key);
+    return centres.has(key5) || hasRoad(h) && held.has(key5);
   };
   const seen = /* @__PURE__ */ new Set();
   const groups = [];
@@ -2532,11 +2537,11 @@ function linkedGroups(eden, index = edenIndex(eden), built = false) {
     while (queue.length > 0) {
       const at = parseHexKey(queue.pop());
       for (const n of neighbours(at)) {
-        const key = hexKey(n.q, n.r);
-        if (visited.has(key) || !passable(key)) continue;
-        visited.add(key);
-        queue.push(key);
-        const s = centres.get(key);
+        const key5 = hexKey(n.q, n.r);
+        if (visited.has(key5) || !passable(key5)) continue;
+        visited.add(key5);
+        queue.push(key5);
+        const s = centres.get(key5);
         if (s) found2.add(s);
       }
     }
@@ -2634,9 +2639,9 @@ function buildRegion(seed, recipe, centre) {
 }
 function buildRim(seed, centre) {
   const rng = new Rng(seedFromString(`${seed ^ EDEN_SEED_SALT}:region:rim`));
-  const facing = range(centre, REGION_RADIUS);
-  const inner = facing.filter((c2) => hexDistance(c2, ORIGIN) === MAP_RADIUS + 1);
-  const outer = facing.filter((c2) => hexDistance(c2, ORIGIN) === MAP_RADIUS + 2).map((c2) => ({ c: c2, touching: inner.filter((i) => hexDistance(i, c2) === 1).length })).sort((a2, b) => b.touching - a2.touching || a2.c.q - b.c.q || a2.c.r - b.c.r).slice(0, RIM_HEXES - inner.length).map((x) => x.c);
+  const facing2 = range(centre, REGION_RADIUS);
+  const inner = facing2.filter((c2) => hexDistance(c2, ORIGIN) === MAP_RADIUS + 1);
+  const outer = facing2.filter((c2) => hexDistance(c2, ORIGIN) === MAP_RADIUS + 2).map((c2) => ({ c: c2, touching: inner.filter((i) => hexDistance(i, c2) === 1).length })).sort((a2, b) => b.touching - a2.touching || a2.c.q - b.c.q || a2.c.r - b.c.r).slice(0, RIM_HEXES - inner.length).map((x) => x.c);
   const cells = [...inner, ...outer].sort((a2, b) => a2.q - b.q || a2.r - b.r);
   const mix = terrainMix(rng, RIM_TERRAIN);
   const hexes = cells.map((c2, i) => ({
@@ -2657,10 +2662,10 @@ function roadGround(hexes, eden) {
   const held = heldKeys({ settlements });
   const centres = new Set(settlements.map(settlementKey));
   return (h) => {
-    const key = hexKey(h.q, h.r);
-    if (centres.has(key) || held.has(key) && hasRoad(h)) return true;
+    const key5 = hexKey(h.q, h.r);
+    if (centres.has(key5) || held.has(key5) && hasRoad(h)) return true;
     if (inAegisZone(hexes, h)) return false;
-    if (held.has(key)) return h.feature === void 0 || h.improvement !== void 0;
+    if (held.has(key5)) return h.feature === void 0 || h.improvement !== void 0;
     return h.feature === void 0 && h.terrain !== "ash";
   };
 }
@@ -2672,10 +2677,10 @@ function wayTo(hexes, region, road, clearable) {
     const next = [];
     for (let i = 0; i < round.length; i++) {
       const { to, cleared } = round[i];
-      const key = hexKey(to.q, to.r);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (at.get(key)?.region === region) return cleared;
+      const key5 = hexKey(to.q, to.r);
+      if (seen.has(key5)) continue;
+      seen.add(key5);
+      if (at.get(key5)?.region === region) return cleared;
       for (const n of neighbours(to)) {
         const h = at.get(hexKey(n.q, n.r));
         if (!h || seen.has(hexKey(n.q, n.r))) continue;
@@ -2733,8 +2738,8 @@ function openWays(eden, kindlings) {
   );
   for (const region of ROAD_REGIONS) {
     const way = wayTo(eden.hexes, region, roadGround(eden.hexes, eden), (h) => {
-      const key = hexKey(h.q, h.r);
-      return h.terrain === "ash" && h.feature === void 0 && h.restoring === void 0 && !held.has(key) && !kept.has(key) && !inAegisZone(eden.hexes, h);
+      const key5 = hexKey(h.q, h.r);
+      return h.terrain === "ash" && h.feature === void 0 && h.restoring === void 0 && !held.has(key5) && !kept.has(key5) && !inAegisZone(eden.hexes, h);
     });
     for (const h of way ?? []) h.terrain = "canyon";
   }
@@ -3030,11 +3035,11 @@ function footprintBreakdown(s) {
   let nodePoints = 0;
   for (const st of s.eden.settlements) {
     settlements++;
-    for (const key of st.held) {
-      const at = parseHexKey(key);
+    for (const key5 of st.held) {
+      const at = parseHexKey(key5);
       if (!at) continue;
       if (hexDistance(st, at) <= FOOTPRINT_RING_RADIUS) continue;
-      const feature = index.get(key)?.feature;
+      const feature = index.get(key5)?.feature;
       if (feature !== void 0) {
         const points = FOOTPRINT_NODE[feature] ?? 0;
         if (points > 0) {
@@ -3343,8 +3348,8 @@ var GEAR = [
 ];
 var getGear = (id) => GEAR.find((g) => g.id === id);
 var gearKey = (id, mark) => `${id}@${mark}`;
-function parseGearKey(key) {
-  const [id, m] = key.split("@");
+function parseGearKey(key5) {
+  const [id, m] = key5.split("@");
   const mark = Number(m);
   if (!id || !Number.isInteger(mark) || mark < 1 || mark > 3) return null;
   const def2 = getGear(id);
@@ -3377,9 +3382,70 @@ var MARK_RESEARCH = {
   weapon: ["ballistics_i", "ballistics_ii"],
   armor: ["body_armor_i", "body_armor_ii"]
 };
+var WEAPON_MARK_DAMAGE = [0, 0, 0];
+var WEAPON_MARK_AIM = [0, 2, 4];
+var ARMOR_MARK_ARMOR = [0, 0, 1];
+var ARMOR_MARK_HP = [0, 0, 0];
+var ATTACHMENT_EFFECT = {
+  scope: { aim: 3 },
+  extended_mag: { ammo: 1 },
+  stock: { crit: 4 },
+  laser_sight: { aim: 1, crit: 3 },
+  suppressor: { damage: -1 }
+};
+var UTILITY_EFFECT = {
+  ammo_pouch: { ammo: 1 },
+  plating: { armor: 1 },
+  trauma_kit: {},
+  comms_unit: { commsWill: 5 }
+};
 var ATTACHMENT_SLOTS = [1, 2, 3];
 
 // src/shared/battle/constants.ts
+var AP_PER_TURN = 2;
+var VISION_RANGE = 8;
+var ENEMY_VISION_RANGE = 8;
+var POD_NOISE_RADIUS = 6;
+var AI_SEARCH_RADIUS = 14;
+var COST_ORTHOGONAL = 2;
+var COST_DIAGONAL = 3;
+var DASH_MULTIPLIER = 2;
+var MOBILITY_BASE = 5;
+var SMG_MOBILITY_BONUS = 1;
+var HIT_MIN = 5;
+var HIT_MAX = 95;
+var COVER_HALF = 20;
+var COVER_FULL = 40;
+var HUNKER_COVER_MULTIPLIER = 2;
+var HIGH_GROUND_BONUS = 10;
+var FLANK_CRIT_BONUS = 25;
+var GRIT_THRESHOLD = 60;
+var GRIT_BONUS = 10;
+var GRAZE_BAND = 10;
+var GRAZE_DAMAGE_MULT = 0.5;
+var OVERWATCH_AIM_PENALTY = -15;
+var RANGE_BANDS = {
+  short: { min: 1, max: 4 },
+  medium: { min: 2, max: 7 },
+  medium_long: { min: 3, max: 9 },
+  long: { min: 4, max: 12 },
+  very_long: { min: 5, max: 14 },
+  melee: { min: 1, max: 1 }
+};
+var RANGE_CLOSE_PENALTY = 4;
+var RANGE_FAR_PENALTY = 5;
+var CRIT_MULTIPLIER = 1.5;
+var MIN_DAMAGE = 1;
+var KINETIC_SHIELD_MULT = 0.5;
+var ENERGY_SHIELD_MULT = 2;
+var ENERGY_HEALTH_MULT = 0.75;
+var EXPLOSIVE_ARMOR_STRIP = 1;
+var SHIELD_RECHARGE = 3;
+var SHIELD_BROKEN_TURNS = 2;
+var MOTE_BURST_DAMAGE = 1;
+var HAZARD_DAMAGE = 1;
+var SOLDIER_BASE_HP = 4;
+var SOLDIER_BASE_DEFENSE = 0;
 var CLASS_STATS = {
   rifleman: { aim: 82, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
   marksman: { aim: 92, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: "dmr11", medkits: 0 },
@@ -3434,7 +3500,110 @@ var M4B_ENEMY_STATS = {
   }
 };
 Object.assign(ENEMY_STATS, M4B_ENEMY_STATS);
+var KEL_VAS_MOTES = 6;
+var CLOAK_SIGHT_RANGE = 3;
+var BLEED_OUT_TURNS = 3;
+var STABILIZE_HP = 2;
+var MEDKIT_HEAL = 4;
+var MEDKIT_RANGE = 3;
+var PANIC_RADIUS = 6;
+var AI = {
+  /** Points per missing soldier HP when choosing a target. */
+  weakPerMissingHp: 6,
+  /** Bonus when the shot could kill (or down) the target. */
+  killBonus: 25,
+  flankedBonus: 30,
+  /** Target stands with no cover against the shooter's tile. */
+  exposedBonus: 30,
+  /** Target was already hit this enemy phase: finish the job (focus fire). */
+  focusBonus: 35,
+  /** Warden positional terms. */
+  wardenFullCover: 30,
+  wardenHalfCover: 15,
+  wardenFlank: 30,
+  wardenPartnerPerTile: 3,
+  /** Self-preservation for every enemy: cover at the firing tile (Wardens use the larger terms above). */
+  selfFullCover: 12,
+  selfHalfCover: 6,
+  /** Points per point of expected soldier damage aimed at a tile (incoming fire). */
+  exposurePerDamage: 9,
+  /** Points per overwatching soldier that would see the move, scaled by its hit chance (0..1). */
+  overwatchPenalty: 55,
+  /** Motes are expendable swarmers and fear overwatch less. */
+  moteOverwatchScale: 0.4,
+  /** Turn after which the overwatch fear starts to fade, so a stand-off cannot last forever. */
+  overwatchFadeTurn: 5,
+  /** Advance scoring (no shot available). */
+  advancePerTile: 6,
+  advanceFullCover: 14,
+  advanceHalfCover: 7,
+  /** Advance: bonus for a tile that flanks a soldier it cannot yet shoot. */
+  advanceFlank: 16,
+  /** Scamper (free move on waking): points for full / half cover against the soldiers, per tile of ground given up, per damage of incoming fire. */
+  scamperFullCover: 16,
+  scamperHalfCover: 8,
+  scamperGroundPenalty: 1.2,
+  scamperExposure: 4
+};
+var WALL_ARC_RADIUS = 4;
 var WALL_HALF_ARC = Math.PI / 3;
+var SCOUT_VISION_RANGE = 11;
+var SUPPRESS_AIM = -25;
+var STEADY_AIM_BONUS = 15;
+var STEADY_AIM_CRIT = 10;
+var DEADEYE_AIM = -15;
+var DEADEYE_DAMAGE_MULT = 1.5;
+var SPOTTERS_EYE_AIM = -10;
+var SPOTTER_AIM = 10;
+var SPOTTER_RANGE = 6;
+var KILL_ZONE_SHOTS = 3;
+var COORDINATED_AIM = 15;
+var COORDINATED_CRIT = 10;
+var RALLY_AIM = 10;
+var FALL_BACK_DEFENSE = 20;
+var FALL_BACK_MOBILITY = 2;
+var CONE_LENGTH = 3;
+var CONE_COS = 0.7;
+var DOME_RADIUS = 1;
+var DOME_TURNS = 1;
+var DOME_RANGE = 6;
+var FIELD_TURRET_HP = 6;
+var FABRICATOR_TURRETS = 2;
+var FIELD_TURRET_RANGE = 3;
+var REPAIR_RANGE = 1;
+var SCAN_RANGE = 6;
+var SHIELD_BREAK_TURNS = 2;
+var SHREDDER_STRIP = 1;
+var HOLD_LINE_ARMOR = 1;
+var FLANKER_CRIT = 20;
+var TRIAGE_HEAL = 1;
+var SURGEON_HEAL = 6;
+var FIELD_CARE_RANGE = 4;
+var FIELD_CARE_TURNS = 1;
+var BULWARK_BACK_MULT = 2;
+var BULWARK_ENRAGED_AP = 1;
+var AURA_BONUS = {
+  steady: { aim: 5, range: 4 },
+  anchor: { defense: 10, range: 2 },
+  tinker: { aim: 10, range: 4, only: "turret" },
+  pathfinding: { mobility: 1, range: 4 }
+};
+var LANCER_FRONT_ARMOR = 2;
+var FRONT_COS = 0.64;
+var BREAKER_SPLASH = 2;
+var PLOUGH_LEGS_TO_OPEN = 2;
+var PLOUGH_AREA = 1;
+var PLOUGH_REACH = 11;
+var PLOUGH_CLOSE = 7;
+var PLOUGH_STEPS = 3;
+var BREAKER_LEGS_AT = 0.5;
+var CASTELLAN_AURA_AIM = 15;
+var CASTELLAN_AURA_RANGE = 6;
+var CALLERS = {
+  skiff: { every: 3, waves: 3, count: 3 },
+  hierarch: { every: 3, waves: 3, count: 2 }
+};
+var HACK_TURNS2 = 2;
 
 // src/data/missions/balance.ts
 var RANK_LEVEL = {
@@ -3582,6 +3751,9 @@ var CAPTURE_FEATURES = [
 ];
 var ASSAULT_FEATURES = ["stronghold"];
 var SABOTAGE_FEATURES = ["foundry", "pylon"];
+var MAX_LOG_ACTIONS = 1500;
+var MAX_LOG_BYTES = 1e5;
+var MAX_REPLAY_ACTIONS = 1800;
 
 // src/shared/soldiers/readiness.ts
 function roomTier(s, type) {
@@ -3651,9 +3823,12 @@ var MEDEVAC_HEAL_FACTOR = 0.5;
 var CINDER_COURSE_MINUTES = 12 * 60;
 var DROPS_PER_DAY = [1, 2, 3];
 var DROP_MINUTES = 15;
+var DROP_AMMO_PENALTY = 1;
+var DROP_LANDING_AP = 1;
 var HANGAR_CAPACITY = [2, 4, 6];
 var SUPPORT_REPAIR_MINUTES = 90;
 var TIMED_BONUS_TURNS = 12;
+var ORBITAL_STRIKE_DAMAGE = 6;
 var MEDEVAC_ALLOYS = 40;
 var MULE_TRAVEL_FACTOR = 0.8;
 var SUPPORT_GEAR = {
@@ -3662,6 +3837,15 @@ var SUPPORT_GEAR = {
   mule: "mule",
   bulldog: "bulldog"
 };
+var DRONE_RANGE = 12;
+var MULE_HP = 20;
+var MULE_ARMOR = 1;
+var MULE_DAMAGE = [3, 5];
+var BULLDOG_HP = 35;
+var BULLDOG_ARMOR = 3;
+var BULLDOG_DAMAGE = [4, 6];
+var TURRET_KIT_TURRETS = 2;
+var TURRET_KIT_DAMAGE = [3, 4];
 var DEFENSE_DROP_MAX = 5;
 
 // src/shared/signal/sweeps.ts
@@ -3723,9 +3907,9 @@ var COMMS_EVENT_LEAD_MINUTES = 5;
 // src/shared/ground/effects.ts
 var groundWarOn = (s) => actOfState(s) >= 2;
 var rollKey = (s, kind, hex2) => `${hex2}:${kind}:${s.ground.runs?.[runKey(kind, hex2)] ?? 0}`;
-function rollModifiers(seed, key, kind) {
+function rollModifiers(seed, key5, kind) {
   const pool = MODIFIERS_FOR[kind];
-  const rng = new Rng(seedFromString(`${seed}:mods:${key}`));
+  const rng = new Rng(seedFromString(`${seed}:mods:${key5}`));
   const first = rng.pick(pool);
   const out = [first];
   const wantsSecond = rng.chance(SECOND_MODIFIER_PERCENT);
@@ -3780,8 +3964,8 @@ function factorsOf(m, hand) {
 function regionOfHex(s, hex2) {
   const at = parseHexKey(hex2);
   if (!at) return void 0;
-  const key = hexKey(at.q, at.r);
-  return s.eden.hexes.find((h) => hexKey(h.q, h.r) === key)?.region;
+  const key5 = hexKey(at.q, at.r);
+  return s.eden.hexes.find((h) => hexKey(h.q, h.r) === key5)?.region;
 }
 function aegisHolds(s, region) {
   return s.vault.vigils.some((v) => v.active && v.region === region) || s.eden.hexes.some((h) => h.region === region && h.feature === "foundry");
@@ -3916,9 +4100,9 @@ function supportUnitError(s, supportId) {
   return null;
 }
 function takeSupportUnit(s, supportId) {
-  const key = gearKey(SUPPORT_GEAR[supportId], 1);
-  s.military.armory[key] = (s.military.armory[key] ?? 0) - 1;
-  if (s.military.armory[key] <= 0) delete s.military.armory[key];
+  const key5 = gearKey(SUPPORT_GEAR[supportId], 1);
+  s.military.armory[key5] = (s.military.armory[key5] ?? 0) - 1;
+  if (s.military.armory[key5] <= 0) delete s.military.armory[key5];
 }
 function returnSupportUnit(s, m, failed, now) {
   if (m.supportId === null) return;
@@ -3926,8 +4110,8 @@ function returnSupportUnit(s, m, failed, now) {
   if (gear === void 0) return;
   if (failed) s.ground.repair.push({ item: gear, readyAt: now + SUPPORT_REPAIR_MINUTES });
   else {
-    const key = gearKey(gear, 1);
-    s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+    const key5 = gearKey(gear, 1);
+    s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
   }
 }
 var supportTravelFactor = (supportId) => supportId === "mule" ? MULE_TRAVEL_FACTOR : 1;
@@ -4050,6 +4234,9 @@ var ABILITIES = [
   ab("fall_back", "command", "command", "active", { ap: 1, perBattle: 1, target: "squad" })
 ];
 var ABILITY_IDS = ABILITIES.map((a2) => a2.id);
+function getAbility(id) {
+  return ABILITIES.find((a2) => a2.id === id);
+}
 var SLOT_RANK_LEVEL = {
   recruit: 1,
   private: 2,
@@ -4156,8 +4343,8 @@ function craftRefusal(s, item, mark) {
   if (def2.later || isFree(def2, mark)) return "colony.error.gear_unknown";
   if (queuesOf(s, def2.room) === 0) return "colony.error.gear_no_room";
   if (mark >= 2) {
-    const need = mark === 2 ? MK2_ARMORY_TIER : MK3_ARMORY_TIER;
-    if (roomTier(s, "armory") < need) return "colony.error.gear_no_room";
+    const need2 = mark === 2 ? MK2_ARMORY_TIER : MK3_ARMORY_TIER;
+    if (roomTier(s, "armory") < need2) return "colony.error.gear_no_room";
     const research = def2.kind === "weapon" || def2.kind === "armor" ? MARK_RESEARCH[def2.kind] : null;
     if (research && !hasNode(s, research[mark - 2])) return "colony.error.gear_locked";
   }
@@ -4167,9 +4354,9 @@ function craftRefusal(s, item, mark) {
   }
   const mine = s.military.queue.filter((j) => j.room === def2.room).length;
   if (mine >= queuesOf(s, def2.room) + CRAFT_WAITING) return "colony.error.gear_queue_full";
-  const key = gearKey(item, mark);
-  const queued = s.military.queue.filter((j) => gearKey(j.item, j.mark) === key).length;
-  if ((s.military.armory[key] ?? 0) + queued >= ARMORY_STACK_MAX) return "colony.error.gear_stack";
+  const key5 = gearKey(item, mark);
+  const queued = s.military.queue.filter((j) => gearKey(j.item, j.mark) === key5).length;
+  if ((s.military.armory[key5] ?? 0) + queued >= ARMORY_STACK_MAX) return "colony.error.gear_stack";
   if (s.resources.alloys < cost.alloys || s.resources.salvage < cost.salvage) {
     return "colony.error.cannot_afford";
   }
@@ -4216,8 +4403,8 @@ function stepCrafting(s, now, events) {
       used[j.room] = used[j.room] + 1;
       j.remaining -= 1;
       if (j.remaining <= 0) {
-        const key = gearKey(j.item, j.mark);
-        s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+        const key5 = gearKey(j.item, j.mark);
+        s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
         events.push({ type: "craft_done", minute: now, item: j.item, mark: j.mark });
         finished = true;
         continue;
@@ -4242,16 +4429,16 @@ function cancelCraft(s, jobId) {
 }
 var baseWeaponId = (classId) => CLASS_STATS[classId]?.defaultWeaponId ?? "cr7";
 var takeFromArmory = (s, id, mark) => {
-  const key = gearKey(id, mark);
-  const n = s.military.armory[key] ?? 0;
+  const key5 = gearKey(id, mark);
+  const n = s.military.armory[key5] ?? 0;
   if (n <= 0) return false;
-  if (n === 1) delete s.military.armory[key];
-  else s.military.armory[key] = n - 1;
+  if (n === 1) delete s.military.armory[key5];
+  else s.military.armory[key5] = n - 1;
   return true;
 };
 var giveToArmory = (s, id, mark) => {
-  const key = gearKey(id, mark);
-  s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+  const key5 = gearKey(id, mark);
+  s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
 };
 function equipRefusal(s, rec, slot, item, mark) {
   const def2 = getGear(item);
@@ -4344,8 +4531,8 @@ function returnGear(s, rec) {
   while (unequip(s, rec, "attachment")) {
   }
 }
-var stockEntries = (s) => Object.entries(s.military.armory).flatMap(([key, count]) => {
-  const k = parseGearKey(key);
+var stockEntries = (s) => Object.entries(s.military.armory).flatMap(([key5, count]) => {
+  const k = parseGearKey(key5);
   return k && count > 0 ? [{ ...k, count }] : [];
 });
 function convertSalvage(s, amount) {
@@ -4743,7 +4930,7 @@ function descentScan(s, k, now, events) {
     const h = index.get(hexKey(c2.q, c2.r));
     if (h) h.revealed = true;
   }
-  locateRevealed(s.kindlings, (key) => index.get(key)?.revealed === true, now, events);
+  locateRevealed(s.kindlings, (key5) => index.get(key5)?.revealed === true, now, events);
 }
 function bringHome(s, k, how, now, events) {
   const waited = k.locatedAt !== null && now - k.locatedAt > WOUNDED_AFTER_MINUTES;
@@ -5392,8 +5579,8 @@ function revealSites(s, chapter2) {
   const index = edenIndex(s.eden);
   for (const def2 of s.campaign.act >= 2 ? ACT_TWO_SITES : SITES) {
     if (def2.chapter !== chapter2) continue;
-    const key = s.campaign.sites[def2.id];
-    const h = key === void 0 ? void 0 : index.get(key);
+    const key5 = s.campaign.sites[def2.id];
+    const h = key5 === void 0 ? void 0 : index.get(key5);
     if (h) h.revealed = true;
   }
 }
@@ -5424,22 +5611,22 @@ function pickActTwoSites(s) {
   const landing = parseHexKey(s.eden.landing) ?? { q: 0, r: 0 };
   const used = /* @__PURE__ */ new Set();
   const out = {};
-  const key = (h) => hexKey(h.q, h.r);
+  const key5 = (h) => hexKey(h.q, h.r);
   const inRegion = (region) => s.eden.hexes.filter((h) => h.region === region);
   const held = heldKeys(s.eden);
   const plain2 = (region, far) => {
-    const free = inRegion(region).filter((h) => !used.has(key(h)) && !held.has(key(h)));
+    const free = inRegion(region).filter((h) => !used.has(key5(h)) && !held.has(key5(h)));
     const open = free.filter((h) => h.feature === void 0 && h.terrain !== "ash" && !h.river);
-    const pool = open.length > 0 ? open : free.length > 0 ? free : inRegion(region).filter((h) => !used.has(key(h)));
+    const pool = open.length > 0 ? open : free.length > 0 ? free : inRegion(region).filter((h) => !used.has(key5(h)));
     const sorted = [...pool].sort(
       (a2, b) => (far ? -1 : 1) * (hexDistance(a2, landing) - hexDistance(b, landing)) || a2.q - b.q || a2.r - b.r
     );
     const top = sorted.slice(0, 5);
-    return top.length > 0 ? key(rng.pick(top)) : void 0;
+    return top.length > 0 ? key5(rng.pick(top)) : void 0;
   };
   const feature = (region, f) => {
-    const h = inRegion(region).find((x) => x.feature === f && !used.has(key(x)));
-    return h ? key(h) : void 0;
+    const h = inRegion(region).find((x) => x.feature === f && !used.has(key5(x)));
+    return h ? key5(h) : void 0;
   };
   const put = (id, hex2) => {
     if (hex2 === void 0) return;
@@ -5630,17 +5817,17 @@ var MIGRATIONS = {
       const centre = { q: num(s.q), r: num(s.r) };
       const held = [];
       const own = hexKey(centre.q, centre.r);
-      const take = (key) => {
-        if (taken.has(key) || key !== own && sites.has(key) || known.size > 0 && !known.has(key))
+      const take = (key5) => {
+        if (taken.has(key5) || key5 !== own && sites.has(key5) || known.size > 0 && !known.has(key5))
           return;
-        taken.add(key);
-        held.push(key);
+        taken.add(key5);
+        held.push(key5);
       };
       take(hexKey(centre.q, centre.r));
       for (const c2 of range(centre, radiusOf(s))) {
         if (owner(c2.q, c2.r) === i) take(hexKey(c2.q, c2.r));
       }
-      for (const key of Array.isArray(s.worked) ? s.worked : []) take(key);
+      for (const key5 of Array.isArray(s.worked) ? s.worked : []) take(key5);
       const rest = { ...s };
       delete rest.radius;
       delete rest.worked;
@@ -5729,9 +5916,9 @@ var MIGRATIONS = {
     const seed = typeof save.seed === "number" ? save.seed : 0;
     const minute = typeof save.minute === "number" ? save.minute : 0;
     const wing = generateKindlings(seed, eden, minute);
-    const flags = Array.isArray(campaign.flags) ? campaign.flags : [];
+    const flags2 = Array.isArray(campaign.flags) ? campaign.flags : [];
     const hale = wing.wing.find((k) => k.story === "hale");
-    if (hale && flags.includes("hale_joined")) {
+    if (hale && flags2.includes("hale_joined")) {
       const colonists = Array.isArray(save.colonists) ? [...save.colonists] : [];
       markHome(wing, hale, minute);
       officersAboard({ colonists }, hale, 0, minute);
@@ -6229,10 +6416,10 @@ function garrisonAtTier(pods, tier, feature) {
   }
   return out;
 }
-function garrisonPods(kind, feature, distance, tier = 1) {
+function garrisonPods(kind, feature, distance2, tier = 1) {
   if (kind === "scout") return SCOUT_PATROL.map((p) => [...p]);
   if (kind === "gather" || feature === void 0) {
-    const n = GATHER_BASE_PODS + Math.max(1, distance);
+    const n = GATHER_BASE_PODS + Math.max(1, distance2);
     return garrisonAtTier(
       Array.from({ length: n }, () => [...GATHER_POD]),
       tier
@@ -6528,7 +6715,7 @@ function nothingMining(s) {
   if (s.rooms.some((r) => r.type === "mine_shaft")) return false;
   const index = edenIndex(s.eden);
   return !s.eden.settlements.some(
-    (st) => st.job?.improvement === "mine" || [...crewOf(s, st)].some((key) => index.get(key)?.improvement === "mine")
+    (st) => st.job?.improvement === "mine" || [...crewOf(s, st)].some((key5) => index.get(key5)?.improvement === "mine")
   );
 }
 var belowAMine = (alloys) => alloys < getImprovementDef("mine").cost;
@@ -6714,13 +6901,13 @@ function stepSalvage(s, now, events, crewed) {
   const held = /* @__PURE__ */ new Set();
   for (const st of s.eden.settlements) for (const k of st.held) held.add(k);
   for (const h of s.eden.hexes) {
-    const key = hexKey(h.q, h.r);
-    if (h.improvement === "dig_site" && crewed.has(key) && h.contested === void 0) {
-      if (digSiteFinds(s.seed, key, now)) {
-        addSalvage(s, DIG_SITE_SALVAGE, events, { source: "dig_site", minute: now, hex: key });
+    const key5 = hexKey(h.q, h.r);
+    if (h.improvement === "dig_site" && crewed.has(key5) && h.contested === void 0) {
+      if (digSiteFinds(s.seed, key5, now)) {
+        addSalvage(s, DIG_SITE_SALVAGE, events, { source: "dig_site", minute: now, hex: key5 });
       }
-    } else if (h.feature === "vault" && held.has(key) && h.contested === void 0) {
-      addSalvage(s, VAULT_SALVAGE_PER_HOUR, events, { source: "vault", minute: now, hex: key });
+    } else if (h.feature === "vault" && held.has(key5) && h.contested === void 0) {
+      addSalvage(s, VAULT_SALVAGE_PER_HOUR, events, { source: "vault", minute: now, hex: key5 });
     }
   }
 }
@@ -6887,9 +7074,9 @@ function feed(group, now, events) {
   const data = pool("data");
   let people = 0;
   for (const m of group) people += m.pop;
-  const need = people * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES / HOUR2;
-  const short = rations < need;
-  rations = short ? 0 : rations - need;
+  const need2 = people * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES / HOUR2;
+  const short = rations < need2;
+  rations = short ? 0 : rations - need2;
   for (const { settlement, pop } of group) {
     const stock2 = settlement.stockpile;
     stock2.rations = rations / group.length;
@@ -6988,9 +7175,9 @@ function stepEden(s, now, events, index) {
 }
 
 // src/shared/eden/restore.ts
-function restoreRefusal(s, key) {
+function restoreRefusal(s, key5) {
   if (!hasNode(s, "ash_restoration")) return "colony.error.restore_locked";
-  const h = hexAt(edenIndex(s.eden), key);
+  const h = hexAt(edenIndex(s.eden), key5);
   if (!h) return "colony.error.eden_bad_hex";
   if (!h.revealed) return "colony.error.eden_not_revealed";
   if (h.restoring !== void 0) return "colony.error.restore_busy";
@@ -7026,26 +7213,26 @@ function found(s, a2) {
   const eden = s.eden;
   if (!Number.isInteger(a2.q) || !Number.isInteger(a2.r)) return fail2("colony.error.eden_bad_hex");
   const index = edenIndex(eden);
-  const key = hexKey(a2.q, a2.r);
-  const h = index.get(key);
+  const key5 = hexKey(a2.q, a2.r);
+  const h = index.get(key5);
   if (!h) return fail2("colony.error.eden_bad_hex");
   if (eden.settlements.length >= settlementCap(s)) {
     return fail2("colony.error.eden_max_settlements");
   }
   const first = eden.settlements.length === 0;
   if (first) {
-    if (key !== eden.landing) return fail2("colony.error.eden_first_landing");
+    if (key5 !== eden.landing) return fail2("colony.error.eden_first_landing");
   } else {
     if (!h.revealed) return fail2("colony.error.eden_not_revealed");
-    const busy = eden.settlements.some((x) => x.job?.hex === key);
+    const busy = eden.settlements.some((x) => x.job?.hex === key5);
     if (h.feature !== void 0 || h.terrain === "ash" || h.improvement !== void 0 || busy) {
       return fail2("colony.error.eden_hex_blocked");
     }
-    if (aegisZoneKeys(eden.hexes).has(key)) return fail2("colony.error.eden_aegis_zone");
+    if (aegisZoneKeys(eden.hexes).has(key5)) return fail2("colony.error.eden_aegis_zone");
     if (eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE)) {
       return fail2("colony.error.eden_too_close");
     }
-    if (heldKeys(eden).has(key)) return fail2("colony.error.eden_hex_held");
+    if (heldKeys(eden).has(key5)) return fail2("colony.error.eden_hex_held");
     const cost = foundCost(s);
     if (s.resources.alloys < cost) return fail2("colony.error.cannot_afford");
     s.resources.alloys -= cost;
@@ -7054,8 +7241,8 @@ function found(s, a2) {
 }
 function settleable(s, h) {
   const eden = s.eden;
-  const key = hexKey(h.q, h.r);
-  return eden.settlements.length < settlementCap(s) && h.feature === void 0 && h.terrain !== "ash" && h.improvement === void 0 && !eden.settlements.some((x) => x.job?.hex === key) && !aegisZoneKeys(eden.hexes).has(key) && !eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE) && !heldKeys(eden).has(key);
+  const key5 = hexKey(h.q, h.r);
+  return eden.settlements.length < settlementCap(s) && h.feature === void 0 && h.terrain !== "ash" && h.improvement === void 0 && !eden.settlements.some((x) => x.job?.hex === key5) && !aegisZoneKeys(eden.hexes).has(key5) && !eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE) && !heldKeys(eden).has(key5);
 }
 function settle(s, index, a2) {
   const eden = s.eden;
@@ -7100,13 +7287,13 @@ function improve(s, a2) {
   const index = edenIndex(s.eden);
   const h = hexAt(index, a2.hex);
   if (!h) return fail2("colony.error.eden_bad_hex");
-  const key = hexKey(h.q, h.r);
+  const key5 = hexKey(h.q, h.r);
   if (!h.revealed) return fail2("colony.error.eden_not_revealed");
-  if (isCentre(s.eden, key)) return fail2("colony.error.eden_hex_blocked");
+  if (isCentre(s.eden, key5)) return fail2("colony.error.eden_hex_blocked");
   const beside = def2.id === "road" && h.improvement !== void 0 && h.improvement !== "road" && !h.road;
   if (h.improvement !== void 0 && !beside) return fail2("colony.error.eden_improved");
   if (h.restoring !== void 0) return fail2("colony.error.eden_hex_blocked");
-  if (s.eden.settlements.some((x) => x.job?.hex === key))
+  if (s.eden.settlements.some((x) => x.job?.hex === key5))
     return fail2("colony.error.eden_hex_blocked");
   const owner = ownerOf(s.eden, h.q, h.r);
   if (owner) {
@@ -7115,7 +7302,7 @@ function improve(s, a2) {
     if (!isEdgeOf(s.eden, settlement, h.q, h.r)) return fail2("colony.error.eden_outside_border");
     if (h.terrain === "ash") return fail2("colony.error.eden_hex_blocked");
   }
-  if (aegisZoneKeys(s.eden.hexes).has(key)) return fail2("colony.error.eden_aegis_zone");
+  if (aegisZoneKeys(s.eden.hexes).has(key5)) return fail2("colony.error.eden_aegis_zone");
   if (def2.feature === "ruin" && h.feature === "ruin" && owner?.id !== settlement.id) {
     return fail2("colony.error.eden_ruin_not_held");
   }
@@ -7130,21 +7317,21 @@ function improve(s, a2) {
     const held = heldKeys(s.eden);
     const onBorder = neighbours(h).some((n) => {
       const k = hexKey(n.q, n.r);
-      return index.has(k) && !held.has(k) && k !== key;
+      return index.has(k) && !held.has(k) && k !== key5;
     });
     if (!onBorder) return fail2("colony.error.eden_not_border");
   }
   if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
     return fail2("colony.error.eden_no_pop");
   if (settlement.job) return fail2("colony.error.eden_job_busy");
-  const { cost, minutes } = improveTerms(s, key, def2);
+  const { cost, minutes } = improveTerms(s, key5, def2);
   if (s.resources.alloys < cost) return fail2("colony.error.cannot_afford");
   if (def2.salvage !== void 0 && s.resources.salvage < def2.salvage) {
     return fail2("colony.error.cannot_afford");
   }
   s.resources.alloys -= cost;
   if (def2.salvage !== void 0) s.resources.salvage -= def2.salvage;
-  settlement.job = { hex: key, improvement: def2.id, remaining: minutes };
+  settlement.job = { hex: key5, improvement: def2.id, remaining: minutes };
   if (s.store?.on) settlement.job.total = minutes;
   return ok2;
 }
@@ -7292,7 +7479,7 @@ function squadStrength(soldiers, supportId, minute) {
 }
 function rankForXp(xp) {
   let rank = "recruit";
-  for (const [id, need] of RANK_XP) if (xp >= need) rank = id;
+  for (const [id, need2] of RANK_XP) if (xp >= need2) rank = id;
   return rank;
 }
 function promotedRank(current, xp) {
@@ -7311,8 +7498,8 @@ function defendersAt(s, settlementId, minute, taken = /* @__PURE__ */ new Set())
     (a2, b) => Number(isWounded(rec(a2), minute)) - Number(isWounded(rec(b), minute)) || soldierStrength(rec(b), minute) - soldierStrength(rec(a2), minute) || a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0)
   ).slice(0, MAX_SQUAD);
 }
-function stationShare(settlement, key) {
-  const at = parseHexKey(key);
+function stationShare(settlement, key5) {
+  const at = parseHexKey(key5);
   if (!at) return 0;
   const d = hexDistance(settlement, at);
   if (d <= STATION_FULL_RADIUS) return 1;
@@ -7325,30 +7512,30 @@ function strikeAt(s, settlementId) {
     return !!at && ownerOf(s.eden, at.q, at.r)?.id === settlementId;
   });
 }
-function hexGarrison(s, key, minute = s.minute, crewed, defenders) {
-  const at = parseHexKey(key);
+function hexGarrison(s, key5, minute = s.minute, crewed, defenders) {
+  const at = parseHexKey(key5);
   const owner = at ? ownerOf(s.eden, at.q, at.r) : void 0;
   if (!owner) return { militia: 0, soldiers: 0, wall: 0, turret: 0, story: 0, total: 0 };
   const pop = settlementPops(s.colonists).get(owner.id) ?? 0;
   const militia = MILITIA_BASE + MILITIA_PER_COLONIST * pop;
-  const share = stationShare(owner, key);
+  const share = stationShare(owner, key5);
   let soldiers = 0;
   for (const c2 of defenders ?? defendersAt(s, owner.id, minute)) {
     soldiers += soldierStrength(c2.soldier, minute) * share;
   }
   let wall = 0;
   let turret = 0;
-  const h = edenIndex(s.eden).get(key);
+  const h = edenIndex(s.eden).get(key5);
   if (h?.improvement !== void 0) {
     const def2 = getImprovementDef(h.improvement);
     if (def2.garrison !== void 0) {
       const g = Math.round(def2.garrison * fortressFactor(s));
       if (def2.crew === void 0) wall = g;
-      else if ((crewed ?? crewOf(s, owner)).has(key)) turret = g;
+      else if ((crewed ?? crewOf(s, owner)).has(key5)) turret = g;
     }
   }
   const hold = s.campaign.hold;
-  const story2 = hold?.status === "running" && hold.hex === key ? hold.bonus : 0;
+  const story2 = hold?.status === "running" && hold.hex === key5 ? hold.bonus : 0;
   return {
     militia,
     soldiers: Math.round(soldiers),
@@ -7358,8 +7545,8 @@ function hexGarrison(s, key, minute = s.minute, crewed, defenders) {
     total: Math.round(militia + soldiers + wall + turret + story2)
   };
 }
-function localPressure(s, key) {
-  const at = parseHexKey(key);
+function localPressure(s, key5) {
+  const at = parseHexKey(key5);
   if (!at) return 1;
   let pressure = 1;
   for (const h of s.eden.hexes) {
@@ -7376,16 +7563,16 @@ function weakestHexes(s, skip = /* @__PURE__ */ new Set()) {
   for (const st of s.eden.settlements) {
     const crewed = crewOf(s, st);
     const defenders = defendersAt(s, st.id, s.minute);
-    for (const key of st.held) {
-      if (skip.has(key) || index.get(key)?.contested !== void 0) continue;
-      const garrison = hexGarrison(s, key, s.minute, crewed, defenders).total;
-      const pressure = localPressure(s, key);
+    for (const key5 of st.held) {
+      if (skip.has(key5) || index.get(key5)?.contested !== void 0) continue;
+      const garrison = hexGarrison(s, key5, s.minute, crewed, defenders).total;
+      const pressure = localPressure(s, key5);
       out.push({
-        hex: key,
+        hex: key5,
         garrison,
         pressure,
         score: garrison / pressure,
-        centre: centres.has(key)
+        centre: centres.has(key5)
       });
     }
   }
@@ -7507,13 +7694,13 @@ function wayRound(index, from, to) {
     if (hexKey(next.at.q, next.at.r) === goal) break;
     next.done = true;
     for (const at of neighbours(next.at)) {
-      const key = hexKey(at.q, at.r);
-      const h = index.get(key);
+      const key5 = hexKey(at.q, at.r);
+      const h = index.get(key5);
       if (!h) continue;
       const cost = hexTravelMinutes(h);
       const minutes = next.minutes + cost;
-      const seen = nodes.get(key);
-      if (!seen) nodes.set(key, { at, minutes, cost, prev: next, done: false });
+      const seen = nodes.get(key5);
+      if (!seen) nodes.set(key5, { at, minutes, cost, prev: next, done: false });
       else if (!seen.done && minutes < seen.minutes)
         Object.assign(seen, { minutes, cost, prev: next });
     }
@@ -7642,13 +7829,13 @@ function cheapestWay(index, from, to, cost) {
     if (hexKey(next.at.q, next.at.r) === goal) break;
     next.done = true;
     for (const at of neighbours(next.at)) {
-      const key = hexKey(at.q, at.r);
-      const h = index.get(key);
+      const key5 = hexKey(at.q, at.r);
+      const h = index.get(key5);
       if (!h) continue;
-      const step = cost(h, key);
+      const step = cost(h, key5);
       const total = step.map((n, i) => n + (next.total?.[i] ?? 0));
-      const seen = nodes.get(key);
-      if (!seen) nodes.set(key, { at, total, prev: next, done: false });
+      const seen = nodes.get(key5);
+      if (!seen) nodes.set(key5, { at, total, prev: next, done: false });
       else if (!seen.done && seen.total && less(total, seen.total))
         Object.assign(seen, { total, prev: next });
     }
@@ -7664,28 +7851,28 @@ function planConvoy(s, route) {
   const index = edenIndex(s.eden);
   const zone = aegisZoneKeys(s.eden.hexes);
   const goal = hexKey(to.q, to.r);
-  const unsafe = (h, key) => key !== goal && (!h.revealed || zone.has(key)) ? 1 : 0;
-  const highway = cheapestWay(index, from, to, (h, key) => [unsafe(h, key), hexTravelMinutes(h), 1]) ?? groundRoute(index, from, to).path;
+  const unsafe = (h, key5) => key5 !== goal && (!h.revealed || zone.has(key5)) ? 1 : 0;
+  const highway = cheapestWay(index, from, to, (h, key5) => [unsafe(h, key5), hexTravelMinutes(h), 1]) ?? groundRoute(index, from, to).path;
   let way = highway;
   if (route === "river") {
     const taken = new Set(highway.map((h) => hexKey(h.q, h.r)));
-    way = cheapestWay(index, from, to, (h, key) => [
-      unsafe(h, key),
-      key !== goal && taken.has(key) ? 1 : 0,
+    way = cheapestWay(index, from, to, (h, key5) => [
+      unsafe(h, key5),
+      key5 !== goal && taken.has(key5) ? 1 : 0,
       hexTravelMinutes(h) * (h.river ? 1 : 2),
       1
     ]) ?? highway;
   }
-  const walk = (path) => path.slice(1).map((at) => {
+  const walk2 = (path) => path.slice(1).map((at) => {
     const h = index.get(hexKey(at.q, at.r));
     return h ? hexTravelMinutes(h) : TERRAIN_TRAVEL_MINUTES.flats;
   });
   const sum2 = (ns) => ns.reduce((n, c2) => n + c2, 0);
   const total = Math.max(
     def2.ambushes + 1,
-    Math.ceil(sum2(walk(highway)) * CONVOY_TIME_FACTOR * def2.time)
+    Math.ceil(sum2(walk2(highway)) * CONVOY_TIME_FACTOR * def2.time)
   );
-  const raw = walk(way);
+  const raw = walk2(way);
   const whole = sum2(raw) || 1;
   let done2 = 0;
   let spent = 0;
@@ -7720,7 +7907,7 @@ function escortRefusal(s, ids) {
     return "colony.error.mission_bad_squad";
   }
   if (new Set(ids).size !== ids.length) return "colony.error.mission_bad_squad";
-  const squad = [];
+  const squad2 = [];
   for (const id of ids) {
     const c2 = typeof id === "string" ? s.colonists.find((x) => x.id === id) : void 0;
     if (!c2) return "colony.error.unknown_colonist";
@@ -7728,10 +7915,10 @@ function escortRefusal(s, ids) {
     if (!isAboard(s, c2)) return "colony.error.mission_busy";
     const why = notReady(c2.soldier, s.minute);
     if (why) return why;
-    squad.push(c2);
+    squad2.push(c2);
   }
   const leads = (c2) => RANK_LEVEL[c2.soldier.rank] >= LEADER_RANK_LEVEL;
-  if (!squad.some(leads) && s.colonists.some((c2) => c2.soldier?.active === true && leads(c2))) {
+  if (!squad2.some(leads) && s.colonists.some((c2) => c2.soldier?.active === true && leads(c2))) {
     return "colony.error.mission_no_leader";
   }
   return null;
@@ -7955,12 +8142,12 @@ function casualtyRisk(outcome, squadHasMedic, armorMark) {
   const halved = base.death * (squadHasMedic ? MEDIC_DEATH_FACTOR : 1);
   return { injury: base.injury, death: Math.max(0, halved - armorMark * ARMOR_DEATH_POINTS) };
 }
-function rollMission(odds, squad, squadHasMedic, rng, deaths) {
+function rollMission(odds, squad2, squadHasMedic, rng, deaths) {
   const roll = rng.int(1, 100);
   const outcome = classifyRoll(roll, odds.chance);
   const injured = [];
   const dead = [];
-  for (const f of squad) {
+  for (const f of squad2) {
     const risk = casualtyRisk(outcome, squadHasMedic, f.armorMark);
     const u = rng.next() * 100;
     if (u < risk.death) (deaths ? dead : injured).push(f.id);
@@ -8283,8 +8470,8 @@ function scaledPods(pods, share) {
 
 // src/shared/aegis/counterattack.ts
 var DAY4 = 1440;
-var hexPair = (key) => {
-  const at = parseHexKey(key);
+var hexPair = (key5) => {
+  const at = parseHexKey(key5);
   return at ? [at.q, at.r] : [0, 0];
 };
 function attackPods(tier, share = 1) {
@@ -8432,15 +8619,15 @@ function autoResolve(s, a2, now, events, doctrine) {
     bonus: autoPoints(s)
     // Okafor-Reyes's trust (High)
   });
-  const squad = fighters(s, a2).map((c2) => ({
+  const squad2 = fighters(s, a2).map((c2) => ({
     id: c2.id,
     armorMark: c2.soldier.armorMark,
     classId: c2.soldier.classId
   }));
   const roll = rollMission(
     odds,
-    squad,
-    squad.some((f) => f.classId === "medic"),
+    squad2,
+    squad2.some((f) => f.classId === "medic"),
     new Rng(a2.battleSeed),
     AUTO_RESOLVE_DEATHS
   );
@@ -8449,7 +8636,7 @@ function autoResolve(s, a2, now, events, doctrine) {
   const xp = odds.chance >= CHANCE_MAX ? 0 : Math.floor(DEFENSE_XP * AUTO_XP_FACTOR * ratio);
   applyToSoldiers(
     s,
-    squad.map((f) => f.id),
+    squad2.map((f) => f.id),
     roll.injured,
     () => xp,
     now
@@ -8562,8 +8749,8 @@ function loseSettlement(s, id, now, events) {
   const homeIds = new Set(home.map((c2) => c2.id));
   shuttle.up = shuttle.up.filter((cid) => !homeIds.has(cid));
   for (const m of s.missions) if (m.originId === id) m.originId = null;
-  for (const key of st.held) {
-    const h = index.get(key);
+  for (const key5 of st.held) {
+    const h = index.get(key5);
     if (!h) continue;
     delete h.improvement;
     delete h.road;
@@ -8588,36 +8775,36 @@ function stepContested(s, now, events) {
     if (!c2) continue;
     c2.left--;
     if (c2.left > 0) continue;
-    const key = hexKey(h.q, h.r);
+    const key5 = hexKey(h.q, h.r);
     const owner = ownerOf(s.eden, h.q, h.r);
     if (!owner) {
       delete h.contested;
       continue;
     }
-    const strength = hexGarrison(s, key, now).total;
+    const strength = hexGarrison(s, key5, now).total;
     if (strength >= c2.force * CONTESTED_HOLD_FACTOR) {
       delete h.contested;
       events.push({
         type: "hex_contest_ended",
         minute: now,
-        hex: key,
+        hex: key5,
         settlementId: owner.id,
         held: true
       });
       continue;
     }
     const improvement = h.improvement;
-    if (settlementKey(owner) === key && s.campaign.hold?.status === "running") {
+    if (settlementKey(owner) === key5 && s.campaign.hold?.status === "running") {
       delete h.contested;
       failHold(s, now, events);
       continue;
     }
-    if (settlementKey(owner) === key) {
+    if (settlementKey(owner) === key5) {
       delete h.contested;
       events.push({
         type: "hex_contest_ended",
         minute: now,
-        hex: key,
+        hex: key5,
         settlementId: owner.id,
         held: false
       });
@@ -8627,12 +8814,12 @@ function stepContested(s, now, events) {
     delete h.improvement;
     delete h.road;
     delete h.contested;
-    owner.held = owner.held.filter((k) => k !== key);
-    if (owner.job?.hex === key) delete owner.job;
+    owner.held = owner.held.filter((k) => k !== key5);
+    if (owner.job?.hex === key5) delete owner.job;
     events.push({
       type: "hex_contest_ended",
       minute: now,
-      hex: key,
+      hex: key5,
       settlementId: owner.id,
       held: false,
       ...improvement !== void 0 ? { improvement } : {}
@@ -8788,8 +8975,8 @@ function pickSites(seed, eden) {
   const out = {};
   for (const def2 of SITES) {
     const pool = (ring2) => eden.hexes.filter((h2) => {
-      const key2 = hexKey(h2.q, h2.r);
-      return !used.has(key2) && h2.feature === void 0 && !(h2.river && h2.terrain === "flats") && h2.terrain !== "ash" && hexDistance(h2, landing) === ring2;
+      const key6 = hexKey(h2.q, h2.r);
+      return !used.has(key6) && h2.feature === void 0 && !(h2.river && h2.terrain === "flats") && h2.terrain !== "ash" && hexDistance(h2, landing) === ring2;
     });
     let candidates = pool(def2.ring);
     for (let step = 1; candidates.length === 0 && step <= 3; step++) {
@@ -8797,14 +8984,14 @@ function pickSites(seed, eden) {
     }
     if (candidates.length === 0) continue;
     const h = candidates[rng.int(0, candidates.length - 1)];
-    const key = hexKey(h.q, h.r);
-    used.add(key);
-    out[def2.id] = key;
+    const key5 = hexKey(h.q, h.r);
+    used.add(key5);
+    out[def2.id] = key5;
   }
   return out;
 }
-function siteAtHex(c2, key) {
-  for (const [id, hexAtSite] of Object.entries(c2.sites)) if (hexAtSite === key) return getSite(id);
+function siteAtHex(c2, key5) {
+  for (const [id, hexAtSite] of Object.entries(c2.sites)) if (hexAtSite === key5) return getSite(id);
   return void 0;
 }
 var siteKind = (c2, def2) => def2.lateKind !== void 0 && c2.flags.includes("wreck_skiff") ? def2.lateKind : def2.kind;
@@ -8825,13 +9012,13 @@ function siteOpen(c2, def2) {
   if (def2.chapter <= 4) return c2.phase === "chapter" && c2.chapter >= def2.chapter;
   return c2.phase === "boss";
 }
-function launchSite(s, kind, key) {
-  const def2 = siteAtHex(s.campaign, key);
+function launchSite(s, kind, key5) {
+  const def2 = siteAtHex(s.campaign, key5);
   return def2 && siteKind(s.campaign, def2) === kind && siteOpen(s.campaign, def2) ? def2 : void 0;
 }
-function storyGarrison(c2, kind, key) {
+function storyGarrison(c2, kind, key5) {
   if (c2.mode !== "story") return void 0;
-  const def2 = siteAtHex(c2, key);
+  const def2 = siteAtHex(c2, key5);
   if (!def2 || siteKind(c2, def2) !== kind || c2.won.includes(def2.id)) return void 0;
   if (def2.act === 2 && !siteOpen(c2, def2)) return void 0;
   return sitePods(c2, def2);
@@ -8875,8 +9062,8 @@ function freeHex(s) {
     s.eden.landing
   ]);
   return (h) => {
-    const key = hexKey(h.q, h.r);
-    return h.feature === void 0 && h.improvement === void 0 && h.road === void 0 && h.contested === void 0 && h.restoring === void 0 && !held.has(key) && !isCentre(s.eden, key) && !taken.has(key);
+    const key5 = hexKey(h.q, h.r);
+    return h.feature === void 0 && h.improvement === void 0 && h.road === void 0 && h.contested === void 0 && h.restoring === void 0 && !held.has(key5) && !isCentre(s.eden, key5) && !taken.has(key5);
   };
 }
 function bases(s) {
@@ -9229,8 +9416,8 @@ function reward(s, c2, share, saved, now) {
     calls.effects.push({ kind: "signature", amount: -pay2.signature * share, until: now + 2 * DAY5 });
   }
   if (pay2.gear !== void 0 && share === 1) {
-    const key = gearKey(pay2.gear, 1);
-    s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+    const key5 = gearKey(pay2.gear, 1);
+    s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
   }
   if (pay2.stopsStrike && share < 1) relief(s, c2, CALL_PARTIAL_PAY, now);
   return people;
@@ -9354,10 +9541,10 @@ function callOddsChance(c2) {
 }
 
 // src/shared/missions/intel.ts
-function intelOf(s, key, minute) {
-  const at = s.intel[key];
+function intelOf(s, key5, minute) {
+  const at = s.intel[key5];
   if (at !== void 0) return minute - at < INTEL_FULL_MINUTES ? "full" : "partial";
-  const a2 = parseHexKey(key);
+  const a2 = parseHexKey(key5);
   if (!a2) return "none";
   for (const h of s.eden.hexes) {
     if (h.improvement === void 0 || !getImprovementDef(h.improvement).reveals) continue;
@@ -9384,13 +9571,13 @@ function garrisonOf(s, kind, hexKey2) {
   if (kind === "recovery" || kind === "pickup") {
     return scavengerPods(kind, alertTier(s), target !== null && inAegisZone(s.eden.hexes, target));
   }
-  let distance = 1;
+  let distance2 = 1;
   if (target) {
     const bases2 = s.eden.settlements.length > 0 ? s.eden.settlements : [];
     const from = bases2.length > 0 ? bases2 : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
-    distance = Math.min(...from.map((b) => hexDistance(b, target)));
+    distance2 = Math.min(...from.map((b) => hexDistance(b, target)));
   }
-  const pods = garrisonPods(kind, h?.feature, distance, alertTier(s));
+  const pods = garrisonPods(kind, h?.feature, distance2, alertTier(s));
   const share = h ? callGarrisonShare(s, h.region) : 0;
   return share > 0 ? scaledPods(pods, 1 + share) : pods;
 }
@@ -9420,9 +9607,9 @@ function oddsFor(s, m, intel, minute, reveal2 = false) {
   const call2 = callOf(s, m);
   const eased = call2?.twist === "hard_light" && records.some((r) => r.classId === "engineer") ? HARD_LIGHT_ENGINEER : 0;
   const garrison = (call2 ? callStrength(call2, s.campaign.act, reveal2) : garrisonValue(garrisonOf(s, m.kind, m.hex))) * (1 + f.garrison - eased);
-  const site3 = !call2 && storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : void 0;
+  const site4 = !call2 && storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : void 0;
   const odds = missionOdds({
-    ...site3 ? { maxChance: site3.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {},
+    ...site4 ? { maxChance: site4.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {},
     ...call2 ? { maxChance: CALL_CHANCE_MAX } : {},
     strength,
     garrison,
@@ -9457,10 +9644,10 @@ function fieldOdds(s, m, minute) {
 }
 
 // src/shared/ground/midMission.ts
-function rollEvent(s, m, duration, key = m.id) {
+function rollEvent(s, m, duration, key5 = m.id) {
   if (!groundWarOn(s) || m.story !== void 0 || m.mode !== "auto" || duration < 2)
     return void 0;
-  const rng = new Rng(seedFromString(`${s.seed}:event:${key}`));
+  const rng = new Rng(seedFromString(`${s.seed}:event:${key5}`));
   const forced = m.modifiers?.includes("ambush_site") === true;
   const drawn = rng.chance(100 / EVENT_ONE_IN);
   const kind = forced ? "ambush" : rng.pick(MID_EVENTS).id;
@@ -9598,7 +9785,7 @@ function missionBattleSpec(state, missionId) {
   const call2 = callOf(state, m);
   const archetype = call2 ? getArchetype(call2.archetype) : void 0;
   const biome = call2?.biome ?? biomeOf(h);
-  const captives = captivesAt(state, m);
+  const captives2 = captivesAt(state, m);
   const rescue = m.story ? getSite(m.story)?.rescue ?? 0 : 0;
   const field = fieldIds(m);
   const cinders = m.support?.reinforce ?? [];
@@ -9607,7 +9794,7 @@ function missionBattleSpec(state, missionId) {
     kind: m.kind,
     battleSeed: m.battleSeed,
     biome,
-    missionType: archetype?.battle ?? (m.kind === "assault" && captives > 0 || rescue > 0 ? "rescue" : BATTLE_MISSION[m.kind]),
+    missionType: archetype?.battle ?? (m.kind === "assault" && captives2 > 0 || rescue > 0 ? "rescue" : BATTLE_MISSION[m.kind]),
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
     pods: call2 ? callPods(call2, false) : battlePods(state, m),
     alertTier: alertTier(state),
@@ -9630,7 +9817,7 @@ function missionBattleSpec(state, missionId) {
     ...m.support?.orbital ? { strike: true } : {},
     ...m.modifiers?.includes("timed") ? { bonusTurns: TIMED_BONUS_TURNS } : {},
     ...m.kind === "recovery" && !call2 ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : void 0) } : {},
-    ...captives > 0 ? { survivors: captives } : {},
+    ...captives2 > 0 ? { survivors: captives2 } : {},
     ...rescue > 0 ? { survivors: rescue } : {},
     ...archetype?.survivors !== void 0 ? { survivors: archetype.survivors } : {},
     ...call2 ? { call: callBattle(state, m) } : {},
@@ -9691,6 +9878,7 @@ function applyBattleResult(s, m, result, now, events) {
       roll: null,
       chance: null,
       auto: false,
+      ...result.unproven ? { unproven: true } : {},
       injured,
       dead,
       kills,
@@ -9740,9 +9928,9 @@ function silenceVigils(s, region, now, events) {
 }
 function resolveMission(s, m, r, now, events) {
   const extracted = m.support?.extracted === true;
-  const captives = r.auto ? 0 : captivesAt(s, m);
-  const out = captives > 0 ? Math.min(captives, Math.max(0, r.survivors ?? 0)) : 0;
-  const leftBehind = captives > 0 && out < captives;
+  const captives2 = r.auto ? 0 : captivesAt(s, m);
+  const out = captives2 > 0 ? Math.min(captives2, Math.max(0, r.survivors ?? 0)) : 0;
+  const leftBehind = captives2 > 0 && out < captives2;
   let outcome = leftBehind && isSuccess(r.outcome) ? "partial" : r.outcome;
   const spared = r.dead.filter((id) => spareHale(s, id, now, events));
   const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
@@ -9789,9 +9977,14 @@ function resolveMission(s, m, r, now, events) {
     ],
     dead: [...dead],
     ...r.survivors !== void 0 && (m.kind === "recovery" || call2) ? { survivors: r.survivors } : {},
-    ...captives > 0 ? { captives: { out, of: captives } } : {},
+    ...captives2 > 0 ? { captives: { out, of: captives2 } } : {},
     ...extracted ? { extracted: true } : {}
   };
+  if (r.unproven) {
+    const { cryo: _, ...rest } = m.result.loot;
+    m.result.loot = rest;
+  }
+  delete m.battle;
   if (!call2 || getArchetype(call2.archetype).kind === "scout" && outcome !== "failure") {
     applyWorld(s, m, outcome, now, events);
   }
@@ -9904,7 +10097,7 @@ function finishMission(s, m, now, events) {
 function autoResolve2(s, m, now, events, cautious) {
   if (cautious) m.doctrine = "cautious";
   const odds = oddsFor(s, m, m.intel, now, true);
-  const squad = fieldIds(m).flatMap((id) => {
+  const squad2 = fieldIds(m).flatMap((id) => {
     if (id === m.guestId) {
       return [{ id, armorMark: CALL_GUEST_MARK, classId: "rifleman" }];
     }
@@ -9913,8 +10106,8 @@ function autoResolve2(s, m, now, events, cautious) {
   });
   const roll = rollMission(
     odds,
-    squad,
-    squad.some((f) => f.classId === "medic"),
+    squad2,
+    squad2.some((f) => f.classId === "medic"),
     new Rng(m.battleSeed),
     AUTO_RESOLVE_DEATHS && m.support?.medevac !== true
     // a Medevac: a failure loses no one to death
@@ -10149,8 +10342,8 @@ function crewedCount(s) {
   let n = 0;
   for (const st of s.eden.settlements) {
     const crewed = crewOf(s, st);
-    for (const key of crewed) {
-      const imp = index.get(key)?.improvement;
+    for (const key5 of crewed) {
+      const imp = index.get(key5)?.improvement;
       if (imp === "farm" || imp === "mine" || imp === "dig_site") n++;
     }
   }
@@ -10159,9 +10352,9 @@ function crewedCount(s) {
 function hasNewMine(s) {
   const index = edenIndex(s.eden);
   return s.eden.settlements.some(
-    (st) => st.held.some((key) => {
-      const at = parseHexKey(key);
-      return at !== null && index.get(key)?.improvement === "mine" && hexDistance(st, at) > HELD_RING_RADIUS;
+    (st) => st.held.some((key5) => {
+      const at = parseHexKey(key5);
+      return at !== null && index.get(key5)?.improvement === "mine" && hexDistance(st, at) > HELD_RING_RADIUS;
     })
   );
 }
@@ -10176,13 +10369,13 @@ function boardKey(eden) {
 function byBoard(ask) {
   const memo2 = /* @__PURE__ */ new WeakMap();
   return (eden) => {
-    const key = boardKey(eden);
+    const key5 = boardKey(eden);
     const have = memo2.get(eden);
-    if (have && have.key.length === key.length && key.every((v, i) => v === have.key[i])) {
+    if (have && have.key.length === key5.length && key5.every((v, i) => v === have.key[i])) {
       return have.value;
     }
     const value = ask(eden);
-    memo2.set(eden, { key, value });
+    memo2.set(eden, { key: key5, value });
     return value;
   };
 }
@@ -10200,13 +10393,13 @@ var ashReach = byBoard((eden) => {
     const at = parseHexKey(queue[i]);
     if (!at) continue;
     for (const n of neighbours(at)) {
-      const key = hexKey(n.q, n.r);
-      const h = index.get(key);
-      if (!h || h.feature !== void 0 || zone.has(key)) continue;
+      const key5 = hexKey(n.q, n.r);
+      const h = index.get(key5);
+      if (!h || h.feature !== void 0 || zone.has(key5)) continue;
       if (h.terrain === "ash") return true;
-      if (!seen.has(key)) {
-        seen.add(key);
-        queue.push(key);
+      if (!seen.has(key5)) {
+        seen.add(key5);
+        queue.push(key5);
       }
     }
   }
@@ -10232,13 +10425,13 @@ function goalProgress(s, goal) {
     }
     case "staffed": {
       const { slots, filled } = crewPlaces(s);
-      const need = Math.ceil(slots * STAFFED_SHARE);
-      return { have: filled, need, done: slots > 0 && filled >= need };
+      const need2 = Math.ceil(slots * STAFFED_SHARE);
+      return { have: filled, need: need2, done: slots > 0 && filled >= need2 };
     }
     case "crewed": {
       const have = crewedCount(s);
-      const need = goal.need ?? CREWED_NEEDED;
-      return { have: Math.min(have, need), need, done: have >= need };
+      const need2 = goal.need ?? CREWED_NEEDED;
+      return { have: Math.min(have, need2), need: need2, done: have >= need2 };
     }
     case "new_mine": {
       const have = hasNewMine(s) ? 1 : 0;
@@ -10354,8 +10547,8 @@ function winHold(s, now, events) {
   c2.done = [];
   addFlag(c2, "hold_won");
   revealSites(s, 5);
-  const key = c2.sites.canyon_mouth;
-  const h = key === void 0 ? void 0 : edenIndex(s.eden).get(key);
+  const key5 = c2.sites.canyon_mouth;
+  const h = key5 === void 0 ? void 0 : edenIndex(s.eden).get(key5);
   if (h) h.revealed = true;
   story(events, now, "hold_won");
   story(events, now, "boss_open");
@@ -10476,8 +10669,8 @@ function stepLateEvents(s, now, events) {
   if (s.campaign.events.pending) stepEvents(s, now, events);
   else startCourier(s, now, events);
 }
-function eventNeedMet(s, need) {
-  switch (need) {
+function eventNeedMet(s, need2) {
+  switch (need2) {
     case "dampener": {
       const held = heldKeys(s.eden);
       return s.eden.hexes.some((h) => h.feature === "dampener" && held.has(hexKey(h.q, h.r)));
@@ -10508,7 +10701,7 @@ function stepEvents(s, now, events) {
   const pool = c2.act >= 2 ? ACT_TWO_EVENTS : EVENTS;
   if (startCourier(s, now, events)) return;
   const eligible = pool.filter(
-    (e2) => !ev.seen.includes(e2.id) && e2.minChapter <= Math.max(1, c2.chapter) && (e2.requires === void 0 || hasFlag(c2, e2.requires)) && (e2.needsRoom === void 0 || s.rooms.some((r) => r.type === e2.needsRoom && !r.construction && !isWrecked(r))) && (e2.needs ?? []).every((need) => eventNeedMet(s, need))
+    (e2) => !ev.seen.includes(e2.id) && e2.minChapter <= Math.max(1, c2.chapter) && (e2.requires === void 0 || hasFlag(c2, e2.requires)) && (e2.needsRoom === void 0 || s.rooms.some((r) => r.type === e2.needsRoom && !r.construction && !isWrecked(r))) && (e2.needs ?? []).every((need2) => eventNeedMet(s, need2))
   );
   const gap = new Rng(seedFromString(`${s.seed}:eventgap:${ev.seen.length}:${now}`));
   ev.nextAt = now + gap.int(EVENT_GAP_MINUTES[0], EVENT_GAP_MINUTES[1]);
@@ -10623,10 +10816,10 @@ function nodeLock(s, def2) {
   if (chapter2 !== void 0 && (s.campaign.act < 2 || s.campaign.chapter < chapter2)) {
     return { reason: "chapter", key: "research.lock.chapter", n: chapter2 };
   }
-  const need = def2.needs?.unlock;
-  const aboard = need === "precursor_vault" && s.rooms.some((r) => r.type === need && !r.construction);
-  if (need !== void 0 && !aboard && !isUnlocked(s, need) && !s.vault.unlocks.includes(need)) {
-    return { reason: "unlock", key: `research.lock.unlock.${need}` };
+  const need2 = def2.needs?.unlock;
+  const aboard = need2 === "precursor_vault" && s.rooms.some((r) => r.type === need2 && !r.construction);
+  if (need2 !== void 0 && !aboard && !isUnlocked(s, need2) && !s.vault.unlocks.includes(need2)) {
+    return { reason: "unlock", key: `research.lock.unlock.${need2}` };
   }
   return null;
 }
@@ -10884,8 +11077,8 @@ function signatureBreakdown(s) {
   const radius = pylonRadius(s);
   const src = /* @__PURE__ */ new Map();
   const damp = /* @__PURE__ */ new Map();
-  const bump = (m, key, n) => {
-    m.set(key, (m.get(key) ?? 0) + n);
+  const bump = (m, key5, n) => {
+    m.set(key5, (m.get(key5) ?? 0) + n);
   };
   const tally = /* @__PURE__ */ new Map();
   const note = (id, n) => {
@@ -10903,22 +11096,22 @@ function signatureBreakdown(s) {
     }
   }
   for (const h of s.eden.hexes) {
-    const key = hexKey(h.q, h.r);
+    const key5 = hexKey(h.q, h.r);
     const imp = h.improvement;
     if (imp !== void 0) {
       const n = IMPROVEMENT_SIGNATURE[imp];
       if (n !== void 0) {
-        bump(src, key, n);
+        bump(src, key5, n);
         note(imp, n);
       } else if (imp === "dampener_pylon") {
         for (const at of range(h, radius)) bump(damp, hexKey(at.q, at.r), PYLON_DAMPENING);
         note("pylon", -PYLON_DAMPENING);
       }
     }
-    if (h.feature !== void 0 && held.has(key)) {
+    if (h.feature !== void 0 && held.has(key5)) {
       const n = NODE_SIGNATURE[h.feature];
       if (n !== void 0) {
-        bump(src, key, n);
+        bump(src, key5, n);
         note(`node_${h.feature}`, n);
       } else if (h.feature === "dampener") {
         for (const at of range(h, NODE_RADIUS)) {
@@ -10940,15 +11133,15 @@ function signatureBreakdown(s) {
   const hexes = [];
   const covered = [];
   let eden = 0;
-  for (const key of keys2) {
-    const at = parseHexKey(key);
+  for (const key5 of keys2) {
+    const at = parseHexKey(key5);
     if (!at) continue;
-    if (damp.has(key)) covered.push({ key, q: at.q, r: at.r, amount: damp.get(key) });
-    const sources = src.get(key) ?? 0;
-    const dampening = damp.get(key) ?? 0;
+    if (damp.has(key5)) covered.push({ key: key5, q: at.q, r: at.r, amount: damp.get(key5) });
+    const sources = src.get(key5) ?? 0;
+    const dampening = damp.get(key5) ?? 0;
     const net = Math.max(0, sources - dampening);
     eden += net;
-    if (sources > 0) hexes.push({ key, q: at.q, r: at.r, sources, dampening, net });
+    if (sources > 0) hexes.push({ key: key5, q: at.q, r: at.r, sources, dampening, net });
   }
   add("convoy", column, column > 0 ? 1 : 0);
   const calls = callSignature(s);
@@ -11001,10 +11194,10 @@ function inputsOf(s, out) {
 var memo = /* @__PURE__ */ new WeakMap();
 function signatureMemo(s) {
   const have = memo.get(s);
-  const key = have ? have.key : [];
+  const key5 = have ? have.key : [];
   const next = [];
   inputsOf(s, next);
-  if (have && next.length === key.length && next.every((v, i) => v === key[i])) return have.total;
+  if (have && next.length === key5.length && next.every((v, i) => v === key5[i])) return have.total;
   const total = signatureOf(s);
   memo.set(s, { key: next, total });
   return total;
@@ -11068,8 +11261,8 @@ function stepGround(s, now, events) {
     const rest = [];
     for (const r of g.repair) {
       if (r.readyAt <= now) {
-        const key = gearKey(r.item, 1);
-        s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+        const key5 = gearKey(r.item, 1);
+        s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
         events.push({ type: "support_repaired", minute: now, item: r.item });
       } else rest.push(r);
     }
@@ -11241,14 +11434,14 @@ function performSoldier(s, a2) {
 var HOUR5 = 60;
 function stepSoldiers(s, now, events) {
   stepCrafting(s, now, events);
-  for (const key of ["shuttle_bay", "cryo_bay"]) {
-    const h = s.military.hull[key];
+  for (const key5 of ["shuttle_bay", "cryo_bay"]) {
+    const h = s.military.hull[key5];
     if (!h.upgrading) continue;
     h.upgrading.remaining -= 1;
     if (h.upgrading.remaining <= 0) {
       delete h.upgrading;
       h.tier = h.tier + 1;
-      events.push({ type: "hull_upgraded", minute: now, room: key, tier: h.tier });
+      events.push({ type: "hull_upgraded", minute: now, room: key5, tier: h.tier });
     }
   }
   if (now % HOUR5 === 0) {
@@ -11456,10 +11649,10 @@ function stepIncidents(s, now, events) {
       delete inc.redline;
     }
     const residents = inc.source !== "prologue" || inc.contained === true;
-    const key = `${inc.roomId}:${INCIDENTS[inc.kind].skill}:${residents}`;
-    const pool = pools.get(key) ?? answerPerMinute(s, inc);
+    const key5 = `${inc.roomId}:${INCIDENTS[inc.kind].skill}:${residents}`;
+    const pool = pools.get(key5) ?? answerPerMinute(s, inc);
     const take = Math.min(inc.strength, pool);
-    pools.set(key, pool - take);
+    pools.set(key5, pool - take);
     inc.strength -= take;
     const boarders = isBoarders(inc.kind);
     if (boarders && take > 0) inc.fought = now;
@@ -11703,14 +11896,14 @@ function simulate(state, toMinute) {
     } else {
       const shut = new Set(power.shutdown);
       for (const rt of rts) rt.room.powered = !shut.has(rt.room.id);
-      const key = [...power.shutdown].sort().join(",");
-      if (key !== shutKey) {
+      const key5 = [...power.shutdown].sort().join(",");
+      if (key5 !== shutKey) {
         if (power.shutdown.length > 0) {
           events.push({ type: "power_shortage", minute: now, roomIds: [...power.shutdown] });
         } else {
           events.push({ type: "power_restored", minute: now });
         }
-        shutKey = key;
+        shutKey = key5;
       }
     }
     for (const rt of rts) {
@@ -11832,6 +12025,71 @@ function simulate(state, toMinute) {
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
   s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s));
   return { state: s, events };
+}
+
+// src/shared/aegis/battle.ts
+function defenseBattleSpec(state, attackId) {
+  const a2 = state.aegis.attacks.find((x) => x.id === attackId);
+  if (!a2 || a2.status !== "awaiting_battle" || a2.hex === null) return null;
+  const index = edenIndex(state.eden);
+  const h = index.get(a2.hex);
+  const at = parseHexKey(a2.hex);
+  const owner = at ? ownerOf(state.eden, at.q, at.r) : void 0;
+  const crewed = owner ? crewOf(state, owner) : /* @__PURE__ */ new Set();
+  const biome = biomeOf(h);
+  return {
+    missionId: a2.id,
+    kind: "defense",
+    battleSeed: a2.battleSeed,
+    biome,
+    missionType: "eliminate",
+    mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
+    pods: attackPods(a2.tier, a2.force),
+    squad: battleSquad(state, a2.soldierIds),
+    alertTier: a2.tier,
+    bonuses: battleBonuses(state, a2.soldierIds),
+    turrets: h?.improvement === "turret_nest" && crewed.has(a2.hex) ? 1 : 0,
+    walls: h?.improvement === "wall" ? 1 : 0,
+    ...a2.dropIds && a2.dropIds.length > 0 ? { cinders: [...a2.dropIds] } : {}
+  };
+}
+function defenseOdds(state, a2) {
+  if (a2.hex === null) return null;
+  const strength = a2.garrison !== void 0 && a2.garrison > 0 ? a2.garrison : hexGarrison(state, a2.hex, state.minute).total;
+  const force = attackStrength(state, a2);
+  const odds = missionOdds({
+    strength,
+    garrison: force,
+    intel: DEFENSE_INTEL,
+    doctrine: "standard",
+    alertTier: a2.tier,
+    bonus: autoPoints(state)
+  });
+  return { ...odds, strength, force };
+}
+
+// src/shared/missions/setup.ts
+function battleSetupOf(s, id) {
+  if (!s.aegis.attacks.some((a2) => a2.id === id)) return missionBattleSpec(s, id);
+  const d = defenseBattleSpec(s, id);
+  if (!d) return null;
+  return {
+    missionId: d.missionId,
+    kind: "defense",
+    battleSeed: d.battleSeed,
+    biome: d.biome,
+    missionType: d.missionType,
+    mapSize: d.mapSize,
+    pods: d.pods,
+    intel: "partial",
+    marks: { objective: false, podCount: true, podDetail: false },
+    squad: d.squad,
+    alertTier: d.alertTier,
+    supportId: null,
+    defense: { turrets: d.turrets, walls: d.walls },
+    bonuses: d.bonuses,
+    ...d.cinders ? { cinders: d.cinders } : {}
+  };
 }
 
 // src/shared/missions/actions.ts
@@ -11990,8 +12248,8 @@ function launch(s, a2) {
   const target = typeof a2.hex === "string" ? parseHexKey(a2.hex) : null;
   if (!target) return fail5("colony.error.mission_bad_hex");
   if (!isUnlocked(s, "missions")) return fail5("colony.error.story_locked");
-  const site3 = call2 ? void 0 : launchSite(s, a2.kind, a2.hex);
-  const bad = site3 || call2 ? null : targetError(s, a2.kind, a2.hex);
+  const site4 = call2 ? void 0 : launchSite(s, a2.kind, a2.hex);
+  const bad = site4 || call2 ? null : targetError(s, a2.kind, a2.hex);
   if (bad) return fail5(bad);
   if (s.missions.some((m) => m.hex === a2.hex && m.callId === void 0 === !call2)) {
     return fail5("colony.error.mission_hex_busy");
@@ -12003,41 +12261,41 @@ function launch(s, a2) {
     const why = supportUnitError(s, a2.supportId);
     if (why) return fail5(why);
   }
-  if (site3?.drop === true && a2.drop !== true) return fail5("colony.error.story_needs_drop");
-  const squad = squadOf(s, a2.soldierIds);
-  if (typeof squad === "string") return fail5(squad);
-  if (site3?.id === "cinderfall") {
+  if (site4?.drop === true && a2.drop !== true) return fail5("colony.error.story_needs_drop");
+  const squad2 = squadOf(s, a2.soldierIds);
+  if (typeof squad2 === "string") return fail5(squad2);
+  if (site4?.id === "cinderfall") {
     const hale = s.colonists.find((c2) => c2.named === "hale");
     if (hale?.soldier?.active && isAboard(s, hale) && (hale.injuredUntil ?? 0) <= s.minute && hale.soldier.woundedUntil <= s.minute) {
       const why = notReady(hale.soldier, s.minute);
       if (why) return fail5(HALE_WAITS[why]);
-      if (!squad.includes(hale)) return fail5("colony.error.story_hale_leads");
+      if (!squad2.includes(hale)) return fail5("colony.error.story_hale_leads");
     }
   }
-  for (const c2 of squad) {
+  for (const c2 of squad2) {
     const why = notReady(c2.soldier, s.minute);
     if (why) return fail5(why);
   }
-  const nobodyCanLead = site3 !== void 0 && !hasLeader(s.colonists.flatMap((c2) => c2.soldier?.active ? [c2.soldier] : []));
-  if (needsLeader(s) && !nobodyCanLead && !hasLeader(squad.map((c2) => c2.soldier))) {
+  const nobodyCanLead = site4 !== void 0 && !hasLeader(s.colonists.flatMap((c2) => c2.soldier?.active ? [c2.soldier] : []));
+  if (needsLeader(s) && !nobodyCanLead && !hasLeader(squad2.map((c2) => c2.soldier))) {
     return fail5("colony.error.mission_no_leader");
   }
   if (a2.kind === "capture") {
-    if (!squad.some((c2) => c2.soldier?.classId === "engineer")) {
+    if (!squad2.some((c2) => c2.soldier?.classId === "engineer")) {
       return fail5("colony.error.mission_no_engineer");
     }
     if (s.eden.settlements.length === 0) return fail5("colony.error.mission_no_base");
   }
   const drop = a2.drop === true;
   if (drop) {
-    if (!groundWarOn(s) || !squad.every(isCinder)) return fail5("colony.error.cinder_not_cinder");
+    if (!groundWarOn(s) || !squad2.every(isCinder)) return fail5("colony.error.cinder_not_cinder");
     const why = dropRefusal(s, a2.hex, s.minute);
     if (why) return fail5(why);
   }
   const dep = departureFor(s, target, s.minute);
   const id = `m${s.nextId++}`;
-  const key = call2 ? `call:${call2.n}` : groundWarOn(s) ? rollKey(s, a2.kind, a2.hex) : id;
-  const modifiers = call2 ? call2.modifier ? [call2.modifier] : [] : groundWarOn(s) && !site3 ? rollModifiers(s.seed, key, a2.kind) : [];
+  const key5 = call2 ? `call:${call2.n}` : groundWarOn(s) ? rollKey(s, a2.kind, a2.hex) : id;
+  const modifiers = call2 ? call2.modifier ? [call2.modifier] : [] : groundWarOn(s) && !site4 ? rollModifiers(s.seed, key5, a2.kind) : [];
   const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a2.supportId);
   const ground = drop ? 0 : Math.ceil(dep.ground * pace);
   const descent = drop ? DROP_MINUTES : dep.descent;
@@ -12052,7 +12310,7 @@ function launch(s, a2) {
     mode: a2.mode,
     doctrine,
     ...signalOn(s) ? { signalLaunch: true } : {},
-    soldierIds: squad.map((c2) => c2.id),
+    soldierIds: squad2.map((c2) => c2.id),
     supportId: a2.supportId ?? null,
     originId: home ? home.id : dep.originId,
     origin: home ? { q: home.at.q, r: home.at.r } : { q: dep.origin.q, r: dep.origin.r },
@@ -12066,22 +12324,22 @@ function launch(s, a2) {
     status: "outbound",
     intel: "none",
     // The roll does not depend on the launch minute, so waiting cannot reroll it.
-    battleSeed: seedFromString(`${s.seed}:${key}`),
+    battleSeed: seedFromString(`${s.seed}:${key5}`),
     contactAt: null,
     garrisonSize: 0,
     openedAt: null,
-    ...site3 ? { story: site3.id } : {},
+    ...site4 ? { story: site4.id } : {},
     ...a2.kind === "recovery" && !call2 ? { kindlingId: recoveryTarget(s, a2.hex)?.id } : {},
     ...call2 ? { callId: call2.id, callKind: call2.archetype } : {},
     ...quiet ? { silentCall: true } : {},
     ...modifiers.length > 0 ? { modifiers } : {},
     ...drop ? { drop: true } : {}
   };
-  const event2 = rollEvent(s, mission, duration, key);
+  const event2 = rollEvent(s, mission, duration, key5);
   if (event2) mission.event = event2;
   if (a2.supportId !== void 0 && a2.supportId !== null) takeSupportUnit(s, a2.supportId);
   if (drop) s.ground.drops.push(s.minute);
-  for (const c2 of squad) {
+  for (const c2 of squad2) {
     c2.soldier.missionId = id;
     c2.roomId = null;
   }
@@ -12120,10 +12378,10 @@ function battleResultError(m, r) {
 }
 function survivorsError(s, m, r) {
   const k = m.kindlingId === void 0 ? void 0 : kindlingById(s, m.kindlingId);
-  const captives = captivesAt(s, m);
-  if (m.kind !== "recovery" && captives === 0 && !m.callId) return null;
+  const captives2 = captivesAt(s, m);
+  if (m.kind !== "recovery" && captives2 === 0 && !m.callId) return null;
   const call2 = callOf(s, m);
-  const onMap = call2 ? getArchetype(call2.archetype).survivors ?? 0 : m.kind === "recovery" ? mapSurvivors(k) : captives;
+  const onMap = call2 ? getArchetype(call2.archetype).survivors ?? 0 : m.kind === "recovery" ? mapSurvivors(k) : captives2;
   const { survivors: n, outcome } = r;
   if (onMap === 0 && n === void 0) return null;
   if (m.kind !== "recovery" && outcome === "failure" && n === void 0) return null;
@@ -12133,6 +12391,8 @@ function openBattle(s, a2) {
   const m = typeof a2.missionId === "string" ? s.missions.find((x) => x.id === a2.missionId) : void 0;
   if (!m) return fail5("colony.error.mission_unknown");
   if (m.status !== "awaiting_battle") return fail5("colony.error.mission_not_awaiting");
+  const setup = battleSetupOf(s, m.id);
+  if (setup) m.battle = setup;
   m.status = "in_battle";
   m.openedAt = s.minute;
   return ok4();
@@ -12168,7 +12428,8 @@ function cleanResult(r) {
       kills: e2.kills
     })),
     ...r.survivors !== void 0 ? { survivors: r.survivors } : {},
-    ...r.beatClock !== void 0 ? { beatClock: r.beatClock } : {}
+    ...r.beatClock !== void 0 ? { beatClock: r.beatClock } : {},
+    ...r.unproven ? { unproven: true } : {}
   };
 }
 function isMissionAction(a2) {
@@ -12286,8 +12547,10 @@ function openDefense(s, id) {
   const atk = attackNamed(s, id);
   if (!atk) return fail6("colony.error.mission_unknown");
   if (atk.status !== "awaiting_battle") return fail6("colony.error.mission_not_awaiting");
+  const setup = battleSetupOf(s, atk.id);
   atk.status = "in_battle";
   atk.openedAt = s.minute;
+  if (setup) atk.battle = setup;
   return ok5();
 }
 function reportDefense(s, id, result) {
@@ -12312,7 +12575,8 @@ function reportDefense(s, id, result) {
       wounded: e2.wounded,
       dead: e2.dead,
       kills: e2.kills
-    }))
+    })),
+    ...result.unproven ? { unproven: true } : {}
   };
   if (s.minute < atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
     atk.pendingResult = clean;
@@ -12396,16 +12660,16 @@ function holdSacrifice(s, a2, now) {
     c2.injuredUntil = Math.max(c2.injuredUntil ?? 0, now + REARGUARD_MINUTES);
     c2.roomId = null;
   } else if (a2.kind === "kill_zone") {
-    const key = a2.target ?? "";
-    const hex2 = edenIndex(s.eden).get(key);
-    const owner = s.eden.settlements.find((st) => st.held.includes(key));
-    if (!hex2 || !owner || isCentre(s.eden, key) || hex2.improvement === void 0 || !killableImprovement(hex2.improvement)) {
+    const key5 = a2.target ?? "";
+    const hex2 = edenIndex(s.eden).get(key5);
+    const owner = s.eden.settlements.find((st) => st.held.includes(key5));
+    if (!hex2 || !owner || isCentre(s.eden, key5) || hex2.improvement === void 0 || !killableImprovement(hex2.improvement)) {
       return fail7("colony.error.story_bad_sacrifice");
     }
     delete hex2.improvement;
     delete hex2.road;
-    if (owner.job?.hex === key) delete owner.job;
-    target = key;
+    if (owner.job?.hex === key5) delete owner.job;
+    target = key5;
   } else {
     const reactor = s.rooms.find(
       (r) => r.type === "reactor" && !r.construction && !r.down && !isWrecked(r)
@@ -12867,8 +13131,8 @@ function liveFireSquad(s) {
   const ready = (c2) => isAboard(s, c2) && !c2.building && (c2.injuredUntil ?? 0) <= s.minute;
   return s.colonists.filter(ready).sort((a2, b) => b.skills.combat - a2.skills.combat || numeric3(a2.id) - numeric3(b.id)).slice(0, LIVE_FIRE_CLASSES.length).map((c2) => c2.id);
 }
-function liveFireSetup(s, squad) {
-  const members = squad.map((id, i) => ({
+function liveFireSetup(s, squad2) {
+  const members = squad2.map((id, i) => ({
     id,
     callsign: id,
     classId: LIVE_FIRE_CLASSES[i] ?? "rifleman"
@@ -13122,8 +13386,8 @@ function reportRange(s, a2, real) {
   const op = s.campaign.opening;
   if (!op || op.step !== "live_fire") return fail9("colony.error.prologue_wrong_step");
   const r = a2.result;
-  const squad = op.squad ?? [];
-  if (a2.missionId !== "live_fire" || !r || r.battleSeed !== liveFireSeed(s) || !Array.isArray(r.soldiers) || r.soldiers.some((x) => !squad.includes(x.id))) {
+  const squad2 = op.squad ?? [];
+  if (a2.missionId !== "live_fire" || !r || r.battleSeed !== liveFireSeed(s) || !Array.isArray(r.soldiers) || r.soldiers.some((x) => !squad2.includes(x.id))) {
     return fail9("colony.error.prologue_bad_result");
   }
   const out = liveFireOutcome(r);
@@ -13219,9 +13483,9 @@ function allowance(full, sped, left) {
   const floor = Math.floor(full * (SPEED_FLOOR_DIVISOR - 1) / SPEED_FLOOR_DIVISOR);
   return Math.max(0, Math.min(floor - sped, left - 1));
 }
-function countdown(key, kind, work, full, sped, pace, write) {
+function countdown(key5, kind, work, full, sped, pace, write) {
   return {
-    key,
+    key: key5,
     kind,
     left: Math.ceil(work / pace),
     removable: Math.floor(allowance(full, sped, work) / pace),
@@ -13231,13 +13495,13 @@ function countdown(key, kind, work, full, sped, pace, write) {
     }
   };
 }
-function deadline(key, kind, now, until, full, ledger, write) {
+function deadline(key5, kind, now, until, full, ledger, write) {
   const left = until - now;
   const same = ledger !== void 0 && until <= ledger.until;
   const length = same ? ledger.full : full ?? left;
   const removed = same ? ledger.removed : 0;
   return {
-    key,
+    key: key5,
     kind,
     // A Medbay leaves fractions of a minute: what is shown and what is removed stay whole.
     left: Math.ceil(left),
@@ -13423,7 +13687,13 @@ function speedTimers(s) {
             hull.rollAt ??= flyAt;
             if (!hull.rollThreat) {
               const which = i === 0 ? 1 : 2;
-              const { base, vigil, dark } = interceptionOdds(s, now, false, "standard", which).parts;
+              const { base, vigil, dark } = interceptionOdds(
+                s,
+                now,
+                false,
+                "standard",
+                which
+              ).parts;
               hull.rollThreat = { base, vigil, dark };
             }
             hull.flyAt = to;
@@ -13473,7 +13743,7 @@ function speedTimers(s) {
   }
   return out;
 }
-var speedTimer = (s, key) => speedTimers(s).find((t) => t.key === key);
+var speedTimer = (s, key5) => speedTimers(s).find((t) => t.key === key5);
 
 // src/shared/store/actions.ts
 var STORE_ACTION_TYPES = ["speedUp"];
@@ -13483,16 +13753,16 @@ function speedQuote(removable, cryo) {
   return { minutes, cost: Math.ceil(minutes / SPEED_MINUTES_PER_CRYO) };
 }
 function performStore(s, a2) {
-  const fail15 = (error) => ({ ok: false, error });
-  if (!s.store?.on) return fail15("colony.error.store_off");
+  const fail17 = (error) => ({ ok: false, error });
+  if (!s.store?.on) return fail17("colony.error.store_off");
   if (!Number.isInteger(a2.cryo) || a2.cryo < 1 || a2.cryo > SPEED_MAX_CRYO) {
-    return fail15("colony.error.speed_bad");
+    return fail17("colony.error.speed_bad");
   }
   const timer = speedTimer(s, a2.timer);
-  if (!timer) return fail15("colony.error.speed_no_timer");
+  if (!timer) return fail17("colony.error.speed_no_timer");
   const { minutes, cost } = speedQuote(timer.removable, a2.cryo);
-  if (minutes < 1) return fail15("colony.error.speed_floor");
-  if (s.resources.cryo < cost) return fail15("colony.error.cannot_afford");
+  if (minutes < 1) return fail17("colony.error.speed_floor");
+  if (s.resources.cryo < cost) return fail17("colony.error.cannot_afford");
   s.resources.cryo -= cost;
   timer.remove(minutes);
   return { ok: true, events: [] };
@@ -14161,14 +14431,14 @@ function linkView(s, settlementId) {
     people
   };
 }
-function restoreView(s, key) {
-  const h = hexAt(edenIndex(s.eden), key);
+function restoreView(s, key5) {
+  const h = hexAt(edenIndex(s.eden), key5);
   if (!h || h.terrain !== "ash" && h.restoring === void 0) return null;
   return {
     cost: RESTORE_COST_ALLOYS,
     minutes: RESTORE_MINUTES,
     remaining: h.restoring ?? null,
-    refusal: restoreRefusal(s, key)
+    refusal: restoreRefusal(s, key5)
   };
 }
 
@@ -14307,6 +14577,8538 @@ async function handleAdView(env, request, serverMs) {
   return refuse(429, "colony.error.ad_cap");
 }
 
+// src/shared/battle/grid.ts
+var CHAR_TO_TILE = {
+  ".": "open",
+  h: "half",
+  F: "full",
+  "^": "high",
+  "~": "hazard",
+  D: "destructible"
+};
+function parseMap(def2) {
+  if (def2.rows.length !== def2.height) throw new Error(`map ${def2.id}: bad height`);
+  const tiles = def2.rows.map((row, y) => {
+    if (row.length !== def2.width) throw new Error(`map ${def2.id}: bad width on row ${y}`);
+    return [...row].map((ch) => {
+      const tile = CHAR_TO_TILE[ch];
+      if (!tile) throw new Error(`map ${def2.id}: unknown tile "${ch}" on row ${y}`);
+      return tile;
+    });
+  });
+  return { width: def2.width, height: def2.height, tiles };
+}
+function inBounds(grid, p) {
+  return p.x >= 0 && p.y >= 0 && p.x < grid.width && p.y < grid.height;
+}
+function tileAt(grid, p) {
+  return inBounds(grid, p) ? grid.tiles[p.y]?.[p.x] ?? null : null;
+}
+function samePos(a2, b) {
+  return a2.x === b.x && a2.y === b.y;
+}
+function isBlockingTile(tile) {
+  return tile === null || tile === "half" || tile === "full" || tile === "destructible";
+}
+function coverOf(tile) {
+  if (tile === "half") return "half";
+  if (tile === "full" || tile === "destructible") return "full";
+  return "none";
+}
+function isWalkable(grid, p) {
+  return !isBlockingTile(tileAt(grid, p));
+}
+function distSq(a2, b) {
+  const dx = a2.x - b.x;
+  const dy = a2.y - b.y;
+  return dx * dx + dy * dy;
+}
+function distance(a2, b) {
+  return Math.sqrt(distSq(a2, b));
+}
+function chebyshev(a2, b) {
+  return Math.max(Math.abs(a2.x - b.x), Math.abs(a2.y - b.y));
+}
+var DIRS = {
+  n: { x: 0, y: -1 },
+  e: { x: 1, y: 0 },
+  s: { x: 0, y: 1 },
+  w: { x: -1, y: 0 }
+};
+var DIRECTIONS = ["n", "e", "s", "w"];
+function getCoverEdges(grid, pos) {
+  const out = { n: "none", e: "none", s: "none", w: "none" };
+  for (const d of DIRECTIONS) {
+    out[d] = coverOf(tileAt(grid, { x: pos.x + DIRS[d].x, y: pos.y + DIRS[d].y }));
+  }
+  return out;
+}
+function getCoverAgainst(grid, target, attacker) {
+  const dx = attacker.x - target.x;
+  const dy = attacker.y - target.y;
+  let level = "none";
+  let anyCover = false;
+  const sources = [];
+  for (const d of DIRECTIONS) {
+    const n = DIRS[d];
+    const p = { x: target.x + n.x, y: target.y + n.y };
+    const c2 = coverOf(tileAt(grid, p));
+    if (c2 === "none") continue;
+    anyCover = true;
+    const along = dx * n.x + dy * n.y;
+    const perp = Math.abs(dx * n.y - dy * n.x);
+    if (along > 0 && along >= perp) {
+      sources.push(p);
+      if (c2 === "full") level = "full";
+      else if (level === "none") level = "half";
+    }
+  }
+  return { level, sources, anyCover };
+}
+function lineTiles(a2, b) {
+  const out = [];
+  let x = a2.x;
+  let y = a2.y;
+  const dx = Math.abs(b.x - a2.x);
+  const dy = Math.abs(b.y - a2.y);
+  const sx = a2.x < b.x ? 1 : -1;
+  const sy = a2.y < b.y ? 1 : -1;
+  let err = dx - dy;
+  for (; ; ) {
+    out.push({ x, y });
+    if (x === b.x && y === b.y) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      x += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y += sy;
+    }
+  }
+  return out;
+}
+function clearLine(grid, a2, b) {
+  const dx = Math.abs(b.x - a2.x);
+  const dy = Math.abs(b.y - a2.y);
+  const len = Math.max(dx, dy) + 1;
+  if (len <= 4) return true;
+  const sx = a2.x < b.x ? 1 : -1;
+  const sy = a2.y < b.y ? 1 : -1;
+  let x = a2.x;
+  let y = a2.y;
+  let err = dx - dy;
+  for (let i = 0; i < len - 2; i++) {
+    if (i >= 2) {
+      const row = grid.tiles[y];
+      const tile = row ? row[x] : void 0;
+      if (tile === "full" || tile === "destructible") return false;
+    }
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      x += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y += sy;
+    }
+  }
+  return true;
+}
+function hasLineOfSight(grid, a2, b) {
+  return clearLine(grid, a2, b) || clearLine(grid, b, a2);
+}
+function withinVision(a2, b, range2 = VISION_RANGE) {
+  return distSq(a2, b) <= range2 * range2;
+}
+function neighbors8(grid, p) {
+  const out = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const q = { x: p.x + dx, y: p.y + dy };
+      if (inBounds(grid, q)) out.push(q);
+    }
+  }
+  return out;
+}
+function stepNeighbors(grid, p, passable = (q) => isWalkable(grid, q)) {
+  const out = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const q = { x: p.x + dx, y: p.y + dy };
+      if (!inBounds(grid, q) || !passable(q)) continue;
+      if (dx !== 0 && dy !== 0 && (!passable({ x: p.x + dx, y: p.y }) || !passable({ x: p.x, y: p.y + dy })))
+        continue;
+      out.push(q);
+    }
+  }
+  return out;
+}
+
+// src/data/enemies.ts
+var vael = (id, tier, firstSeenAct, [hp, shield, armor2], damage) => ({
+  id,
+  faction: "vael",
+  nameKey: `enemy.${id}.name`,
+  tier,
+  firstSeenAct,
+  hp,
+  shield,
+  armor: armor2,
+  attack: { nameKey: `enemy.${id}.attack`, damage },
+  behaviorKey: `enemy.${id}.behavior`,
+  counterKey: `enemy.${id}.counter`
+});
+var pale = (id, [hp, shield, armor2], damage) => ({
+  id,
+  faction: "pale",
+  nameKey: `enemy.${id}.name`,
+  firstSeenAct: 5,
+  hp,
+  shield,
+  armor: armor2,
+  attack: { nameKey: `enemy.${id}.attack`, damage },
+  behaviorKey: `enemy.${id}.behavior`,
+  counterKey: `enemy.${id}.counter`
+});
+var ENEMIES = [
+  vael("mote", 1, 1, [3, 0, 0], [1, 2]),
+  vael("skitter", 1, 1, [4, 2, 0], [2, 3]),
+  vael("warden", 2, 1, [8, 6, 0], [3, 5]),
+  vael("sentry", 2, 1, [5, 0, 1], [4, 6]),
+  vael("stalker", 2, 2, [7, 4, 0], [5, 7]),
+  vael("colossus", 3, 2, [20, 0, 3], [5, 8]),
+  vael("walker", 3, 2, [40, 10, 4], [4, 6]),
+  vael("skiff", 3, 2, [30, 10, 2], [3, 4]),
+  vael("hierarch", 4, 3, [18, 8, 1], [6, 9]),
+  pale("hush", [5, 0, 0], [2, 3]),
+  pale("gleaner", [9, 4, 1], [4, 6]),
+  pale("winnower", [15, 0, 2], null),
+  pale("thresher", [16, 8, 2], [5, 7])
+];
+var BOSS_UNITS = [
+  {
+    id: "kel_vas",
+    faction: "vael",
+    nameKey: "boss.kel_vas.name",
+    tier: 4,
+    firstSeenAct: 1,
+    hp: 30,
+    shield: 12,
+    armor: 1,
+    attack: { nameKey: "enemy.warden.attack", damage: [4, 6] },
+    behaviorKey: "boss.kel_vas.mechanic",
+    counterKey: "boss.kel_vas.mechanic"
+  }
+];
+var PLOUGH_UNITS = [
+  {
+    id: "plough_core",
+    faction: "vael",
+    nameKey: "battle.unit.plough_core",
+    tier: 4,
+    firstSeenAct: 2,
+    hp: 40,
+    shield: 10,
+    armor: 3,
+    attack: { nameKey: "enemy.walker.attack", damage: [4, 6] },
+    behaviorKey: "boss.plough.mechanic",
+    counterKey: "boss.plough.mechanic"
+  },
+  {
+    id: "plough_leg",
+    faction: "vael",
+    nameKey: "battle.unit.plough_leg",
+    tier: 3,
+    firstSeenAct: 2,
+    hp: 12,
+    shield: 0,
+    armor: 2,
+    attack: { nameKey: "enemy.walker.attack", damage: [1, 1] },
+    behaviorKey: "boss.plough.mechanic",
+    counterKey: "boss.plough.mechanic"
+  }
+];
+var BOSSES = [
+  { id: "kel_vas", act: 1 },
+  { id: "plough", act: 2 },
+  { id: "triad", act: 3 },
+  { id: "vigil_of_ash", act: 4 },
+  { id: "herald", act: 5 }
+].map((b) => ({
+  id: b.id,
+  act: b.act,
+  nameKey: `boss.${b.id}.name`,
+  mechanicKey: `boss.${b.id}.mechanic`
+}));
+
+// src/data/maps/m1_skirmish.ts
+var M1_SKIRMISH = defineMap({
+  id: "m1_skirmish",
+  nameKey: "map.m1_skirmish.name",
+  mood: "day",
+  rows: [
+    "............hh.....hF..................................h",
+    "........F.....Fh...hh.......................Fh.....h...h",
+    ".h.h...hF..............................F........hh.F....",
+    "..FFF.......FFFhFFFF....FFFhFFFhFFF.......~~............",
+    "h..h.h.h....F..F...F....F...h..F..F........~.h..........",
+    "............Fh.F..h.....F.hM.M.Fh.F...~~...hh^^^..h....h",
+    ".h..~~.h.h..h......h....h...M.....h......F...^^^...hhF.h",
+    "....~~~.....F..FF.FF....F.h....F..F..........^^K........",
+    "...~.h......F.hF...F....F.....hF..F......h....W...~~...h",
+    ".......hh...F..F.h.F....FFFFF.FFFFF.....^^.........~....",
+    ".FF......h..F.FhFFFF....h.........h...F.^^..............",
+    "hh......................F....F....F..........h..hF..^^^.",
+    ".....F......h.......h...F..h....h.F.Fh.....F....h...^^^.",
+    "h....F...FFFh...........F.h..F....F.....h.h...~~....^^^h",
+    "..Fh.....MF.............F....F...hF..^^.h......~.h....Fh",
+    "........M.M.......F.....FF.hFFFh.FF..^^.F.....F........h",
+    "......h...........h.Fh.......................h.hhh..F...",
+    "..hh...........................................hh....hh.",
+    "............hh..........h.h..........h..........h.......",
+    ".....h.hh...........hh....h.....................h.......",
+    "......hh.........h.......hh................h.....hh.....",
+    "......hh.h........................hh...h...h...........h",
+    "........................................................",
+    "..FFFhFF.hFFFhFFFF......FF.hFFFhFFF......FFFFFFFFFFFFFFF",
+    "h.F......F.......F......F....F....F......F^^^^^^^^^^^^^F",
+    "..F.h....F.h....hF......Fh...F.h..F......F^^^^^^^^^^h^^F",
+    "..h....h.....M.M.h......h...h....hh...hh.F^^^F^^^h^^^^^F",
+    "..F......F....M..F.hhh..F....F....F......F^h^^^^^^^^^F^F",
+    "h.F......FFFFF.FFF...h..F....FF.FFF......F^^^^FF^^^h^^^F",
+    "..FFFF.FFF.......F......FF.FFF....F......F^^h^^^^^K^^^^F",
+    "h.h......F.h.F.h.h......h....FhM.Mh......^^^^^^h^W^^F^^F",
+    "..F................hh.h......F..M.F....h.^^^^h^^h^^^^^^F",
+    "h.F.h..h.F.h.F...F......F....FFF.FF..hhh.^^^^^^^^^^^^h^F",
+    "..F......F...F..hF......F.h..F....F......Fh^^^^^^^FF^^^F",
+    "..FFFh.FFhFFFhFFFF......h...h..h..h......F^^^^h^^F^^^^^F",
+    ".....................hh.F....F....F.hhh.FF^^F^^^^^^^^^^F",
+    "h..h...Fh..h..FFF.h.....FFFhFFFh.FF.h..h.F^h^^^^F^^^^h^F",
+    "......h.......h.h.....................h..F^^^^^h^^h^^^^F",
+    ".FFFFFFFF....FFFFFFh.................h...F^^^^^^^^^^^^^F",
+    "hFFFFFFFF....FFFFFF..h....FFFFFF.........FFF^^FFFFF^^FFF",
+    ".FFFFFFFF....FFFFFF.......FFFFFF.....h..................",
+    ".h.........h.........h....FFFFFF.h......h...............",
+    ".......................................h.......h......h.",
+    "...........h.............h...h.....h.....h..h...........",
+    "h..hh.........h.h................h................h.~...",
+    "........................................................",
+    "FFFFFFFFFF..FFF.Fh.FF.......FF.FFhFFhFFh.F..............",
+    "...h........hFh.......h.....F.....F...F..F......FFFFFFF.",
+    "..__h____....F...F..FFFFFF..h.h.....h.Fh.h.......h...h..",
+    ".._____h_....F..F...FFFFFF..F.....F......h......FFFFFFF.",
+    ".._SSSS__....F..~~.hFFFFFF...FF.FFF...F..F..............",
+    "..h_____h.....Fh....FFFFFF..h.........F.hh...M....F...FF",
+    "............................Fh..h.F.h.F..F....M....F....",
+    ".............FF....h..~.....FFhFFhFFhFFhFF...M..........",
+    ".h..........hF....hFF..~.........................h......",
+    ".............F....................................F..h.."
+  ],
+  buildings: [
+    { x: 2, y: 23, w: 16, h: 12 },
+    { x: 24, y: 23, w: 11, h: 14 },
+    { x: 24, y: 3, w: 11, h: 13 },
+    { x: 12, y: 3, w: 8, h: 8 },
+    { x: 28, y: 46, w: 14, h: 8 }
+  ],
+  surfaces: [
+    "pppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "pppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====pppppppppppppppp",
+    "ppppppppppppppppppp====ppppppppppppp====pppppppppppppppp",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd"
+  ],
+  patrols: [
+    {
+      at: { x: 45, y: 51 },
+      waypoints: [
+        { x: 46, y: 53 },
+        { x: 44, y: 45 },
+        { x: 26, y: 45 },
+        { x: 25, y: 53 },
+        { x: 34, y: 55 }
+      ]
+    }
+  ]
+});
+
+// src/data/maps/m1_skirmish_small.ts
+var M1_SKIRMISH_SMALL = {
+  id: "m1_skirmish_small",
+  nameKey: "map.m1_skirmish_small.name",
+  width: 10,
+  height: 10,
+  rows: [
+    "..~.......",
+    "....h..F..",
+    ".h....^...",
+    "...F....h.",
+    ".....h....",
+    ".h..D..F..",
+    "....F....~",
+    "..h...h...",
+    "..........",
+    ".........."
+  ],
+  soldierSpawns: [
+    { x: 3, y: 9 },
+    { x: 4, y: 9 },
+    { x: 5, y: 9 },
+    { x: 6, y: 9 }
+  ],
+  pods: [
+    {
+      id: "motes",
+      units: [
+        { defId: "mote", pos: { x: 1, y: 0 } },
+        { defId: "mote", pos: { x: 1, y: 1 } },
+        { defId: "mote", pos: { x: 2, y: 1 } }
+      ]
+    },
+    {
+      id: "skitter_warden",
+      units: [
+        { defId: "warden", pos: { x: 6, y: 0 }, leader: true },
+        { defId: "skitter", pos: { x: 5, y: 0 } }
+      ]
+    },
+    {
+      id: "warden_pair",
+      units: [
+        { defId: "warden", pos: { x: 8, y: 0 } },
+        { defId: "warden", pos: { x: 9, y: 1 } }
+      ]
+    }
+  ]
+};
+
+// src/data/maps/index.ts
+var MAPS = [M1_SKIRMISH, M1_SKIRMISH_SMALL];
+
+// src/shared/battle/units.ts
+function weaponOf(id) {
+  const w2 = WEAPONS.find((x) => x.id === id);
+  if (!w2) throw new Error(`unknown weapon ${id}`);
+  return {
+    id: w2.id,
+    nameKey: w2.nameKey,
+    damage: [w2.damage[0], w2.damage[1]],
+    range: w2.range,
+    type: w2.type
+  };
+}
+function createSoldier(member, pos) {
+  const stats = CLASS_STATS[member.classId];
+  const cls2 = CLASSES.find((c2) => c2.id === member.classId);
+  if (!stats || !cls2) throw new Error(`class ${member.classId} is not available in M1`);
+  const armor2 = ARMOR.find((a2) => a2.id === cls2.armorId);
+  if (!armor2) throw new Error(`unknown armor ${cls2.armorId}`);
+  const weaponId = member.weaponId ?? stats.defaultWeaponId;
+  const def2 = WEAPONS.find((w2) => w2.id === weaponId);
+  if (!def2) throw new Error(`unknown weapon ${weaponId}`);
+  const wMark = Math.min(3, Math.max(1, Math.floor(member.weaponMark ?? 1))) - 1;
+  const aMark = Math.min(3, Math.max(1, Math.floor(member.armorMark ?? 1))) - 1;
+  const hp = SOLDIER_BASE_HP + armor2.hp + ARMOR_MARK_HP[aMark];
+  let aim = stats.aim + WEAPON_MARK_AIM[wMark];
+  let crit = stats.crit;
+  let ammo = def2.ammo;
+  let damageMod = WEAPON_MARK_DAMAGE[wMark];
+  let armorMod = ARMOR_MARK_ARMOR[aMark];
+  for (const a2 of member.attachments ?? []) {
+    const e2 = ATTACHMENT_EFFECT[a2];
+    aim += e2?.aim ?? 0;
+    crit += e2?.crit ?? 0;
+    damageMod += e2?.damage ?? 0;
+    if (ammo !== null) ammo += e2?.ammo ?? 0;
+  }
+  const util = member.utility ? UTILITY_EFFECT[member.utility] : void 0;
+  armorMod += util?.armor ?? 0;
+  if (ammo !== null) ammo += util?.ammo ?? 0;
+  const abilities = member.rank !== void 0 ? abilitiesOf(member.classId, member.rank, member.picks ?? {}) : [];
+  const medkits = stats.medkits + (abilities.includes("steady_hands") ? 1 : 0);
+  if (ammo !== null && abilities.includes("hammer_drill")) ammo += 1;
+  const mobility = MOBILITY_BASE + armor2.mobility + stats.mobilityMod + (weaponId === "smg12" ? SMG_MOBILITY_BONUS : 0);
+  return {
+    id: member.id,
+    team: "player",
+    defId: member.classId,
+    classId: member.classId,
+    nameKey: cls2.nameKey,
+    callsign: member.callsign,
+    pos: { ...pos },
+    status: "active",
+    hp,
+    maxHp: hp,
+    shield: 0,
+    maxShield: 0,
+    armor: armor2.armor + armorMod,
+    aim,
+    defense: SOLDIER_BASE_DEFENSE,
+    mobility,
+    will: stats.will + (util?.commsWill ?? 0),
+    crit,
+    weapon: withDamage(weaponOf(weaponId), damageMod),
+    ammo,
+    maxAmmo: ammo,
+    ap: AP_PER_TURN,
+    hunkered: false,
+    overwatch: false,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits,
+    podId: null,
+    fleeing: false,
+    ...member.rank !== void 0 ? { rank: member.rank } : {},
+    ...abilities.length > 0 ? { abilities } : {}
+  };
+}
+function withDamage(w2, mod2) {
+  if (mod2 === 0) return w2;
+  return { ...w2, damage: [Math.max(1, w2.damage[0] + mod2), Math.max(1, w2.damage[1] + mod2)] };
+}
+var TURRET_DEF_ID = "turret";
+var TURRET_HP = 6;
+function createTurret(id, pos) {
+  const stats = CLASS_STATS.rifleman;
+  if (!stats) throw new Error("turret needs the rifleman stats");
+  const weapon2 = weaponOf(stats.defaultWeaponId);
+  return {
+    id,
+    team: "player",
+    defId: TURRET_DEF_ID,
+    classId: null,
+    nameKey: "battle.unit.turret",
+    callsign: null,
+    pos: { ...pos },
+    status: "active",
+    hp: TURRET_HP,
+    maxHp: TURRET_HP,
+    shield: 0,
+    maxShield: 0,
+    armor: 0,
+    aim: stats.aim,
+    defense: SOLDIER_BASE_DEFENSE,
+    mobility: 0,
+    will: 100,
+    crit: stats.crit,
+    weapon: weapon2,
+    ammo: null,
+    maxAmmo: null,
+    ap: 0,
+    hunkered: false,
+    overwatch: true,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits: 0,
+    podId: null,
+    fleeing: false
+  };
+}
+var isTurret = (u) => u.team === "player" && u.defId === TURRET_DEF_ID;
+function createEnemy(id, defId, pos, podId) {
+  const def2 = ENEMIES.find((e2) => e2.id === defId) ?? BOSS_UNITS.find((e2) => e2.id === defId) ?? PLOUGH_UNITS.find((e2) => e2.id === defId);
+  const stats = ENEMY_STATS[defId];
+  if (!def2 || !stats || def2.hp === null || !def2.attack.damage) {
+    throw new Error(`enemy ${defId} is not available in M1`);
+  }
+  return {
+    id,
+    team: "enemy",
+    defId,
+    classId: null,
+    nameKey: def2.nameKey,
+    callsign: null,
+    pos: { ...pos },
+    status: "active",
+    hp: def2.hp,
+    maxHp: def2.hp,
+    shield: def2.shield ?? 0,
+    maxShield: def2.shield ?? 0,
+    armor: def2.armor ?? 0,
+    aim: stats.aim,
+    defense: stats.defense,
+    mobility: stats.mobility,
+    will: 100,
+    crit: stats.crit,
+    weapon: {
+      id: `${defId}_attack`,
+      nameKey: def2.attack.nameKey,
+      damage: [def2.attack.damage[0], def2.attack.damage[1]],
+      range: stats.range,
+      type: stats.damageType
+    },
+    ammo: null,
+    maxAmmo: null,
+    ap: AP_PER_TURN,
+    hunkered: false,
+    overwatch: false,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits: 0,
+    podId,
+    ...defId === "kel_vas" ? { boss: true } : {},
+    ...defId === "stalker" ? { cloaked: true } : {},
+    fleeing: false
+  };
+}
+function getUnit(state, id) {
+  return state.units.find((u) => u.id === id);
+}
+function isOnBoard(u) {
+  return u.status === "active" || u.status === "downed";
+}
+function activeSoldiers(state) {
+  return state.units.filter((u) => u.team === "player" && u.status === "active");
+}
+function activeRoster(state) {
+  return activeSoldiers(state).filter((u) => !isTurret(u));
+}
+function livingEnemies(state) {
+  return state.units.filter((u) => u.team === "enemy" && u.status !== "dead");
+}
+function unitAt(state, p) {
+  return state.units.find((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+}
+
+// src/shared/battle/plough.ts
+var PLOUGH_CORE = "plough_core";
+var PLOUGH_LEG = "plough_leg";
+var isPlough = (u) => u.defId === PLOUGH_CORE || u.defId === PLOUGH_LEG;
+var legsDown = (state) => state.units.filter((u) => u.defId === PLOUGH_LEG && u.status === "dead").length;
+var isShielded = (state, u) => u.defId === PLOUGH_CORE && legsDown(state) < PLOUGH_LEGS_TO_OPEN;
+var isCover = (t) => t === "half" || t === "full" || t === "destructible";
+function areaTiles(state, at) {
+  const out = [];
+  for (let dy = -PLOUGH_AREA; dy <= PLOUGH_AREA; dy++) {
+    for (let dx = -PLOUGH_AREA; dx <= PLOUGH_AREA; dx++) {
+      const p = { x: at.x + dx, y: at.y + dy };
+      if (inBounds(state.grid, p)) out.push(p);
+    }
+  }
+  return out;
+}
+var caughtIn = (state, at) => state.units.filter(
+  (u) => u.team === "player" && u.status === "active" && chebyshev(u.pos, at) <= PLOUGH_AREA
+);
+function pickMark(state, core) {
+  let best = null;
+  for (const u of activeSoldiers(state)) {
+    if (isTurret(u) || chebyshev(core.pos, u.pos) > PLOUGH_REACH) continue;
+    const cover = areaTiles(state, u.pos).filter((p) => isCover(tileAt(state.grid, p))).length;
+    const score = caughtIn(state, u.pos).length * 10 + cover;
+    if (!best || score > best.score) best = { u, score };
+  }
+  return best?.u ?? null;
+}
+function plough(state, at) {
+  const erased = [];
+  for (const p of areaTiles(state, at)) {
+    const was = tileAt(state.grid, p);
+    if (!isCover(was)) continue;
+    (state.ruins ??= []).push({ pos: { ...p }, tile: was });
+    state.grid.tiles[p.y][p.x] = "open";
+    erased.push(p);
+  }
+  return erased;
+}
+function stride(state, core) {
+  const soldiers = activeSoldiers(state).filter((u) => !isTurret(u));
+  const parts = state.units.filter((u) => isPlough(u) && u.status !== "dead");
+  const from = new Map(parts.map((u) => [u.id, { ...u.pos }]));
+  const erased = [];
+  for (let step = 0; step < PLOUGH_STEPS; step++) {
+    const near = [...soldiers].sort(
+      (a2, b) => chebyshev(core.pos, a2.pos) - chebyshev(core.pos, b.pos) || (a2.id < b.id ? -1 : 1)
+    )[0];
+    if (!near || chebyshev(core.pos, near.pos) <= PLOUGH_CLOSE) break;
+    const dx = Math.sign(near.pos.x - core.pos.x);
+    const dy = Math.sign(near.pos.y - core.pos.y);
+    const free = (p) => inBounds(state.grid, p) && !state.units.some(
+      (u) => !isPlough(u) && u.status !== "dead" && u.pos.x === p.x && u.pos.y === p.y
+    );
+    const way = [
+      [dx, dy],
+      [dx, 0],
+      [0, dy]
+    ].find(
+      ([x, y]) => (x !== 0 || y !== 0) && parts.every((u) => free({ x: u.pos.x + x, y: u.pos.y + y }))
+    );
+    if (!way) break;
+    for (const u of parts) {
+      u.pos = { x: u.pos.x + way[0], y: u.pos.y + way[1] };
+      const was = tileAt(state.grid, u.pos);
+      if (!isCover(was)) continue;
+      (state.ruins ??= []).push({ pos: { ...u.pos }, tile: was });
+      state.grid.tiles[u.pos.y][u.pos.x] = "open";
+      erased.push({ ...u.pos });
+    }
+  }
+  const moves = parts.flatMap((u) => {
+    const was = from.get(u.id);
+    return was.x === u.pos.x && was.y === u.pos.y ? [] : [{ unit: u, from: was, to: { ...u.pos } }];
+  });
+  return { moves, erased };
+}
+
+// src/shared/battle/combat.ts
+function roundHalfUp(x) {
+  return Math.floor(x + 0.5);
+}
+function clamp(v, lo, hi) {
+  return Math.min(hi, Math.max(lo, v));
+}
+function rangeModifier(range2, dist) {
+  const band = RANGE_BANDS[range2];
+  if (dist < band.min) return -Math.ceil(band.min - dist) * RANGE_CLOSE_PENALTY;
+  if (dist > band.max) return -Math.ceil(dist - band.max) * RANGE_FAR_PENALTY;
+  return 0;
+}
+function canSeeFrom(state, from, target, range2 = VISION_RANGE) {
+  return withinVision(from, target, range2) && hasLineOfSight(state.grid, from, target);
+}
+function computeShot(state, attacker, target, attackerPos = attacker.pos, overwatch = false) {
+  const explosive = attacker.weapon.type === "explosive";
+  const dist = distance(attackerPos, target.pos);
+  const cover = explosive ? { level: "none", sources: [], anyCover: false } : getCoverAgainst(state.grid, target.pos, attackerPos);
+  const hunkered = target.hunkered && cover.level !== "none";
+  const highGround = tileAt(state.grid, attackerPos) === "high" && tileAt(state.grid, target.pos) !== "high";
+  const flanked = !explosive && cover.anyCover && cover.level === "none";
+  const breakdown = [{ key: "battle.mod.aim", value: attacker.aim }];
+  const rangeMod = rangeModifier(attacker.weapon.range, dist);
+  if (rangeMod !== 0) breakdown.push({ key: "battle.mod.range", value: rangeMod });
+  const defense = target.defense + defenseBonus(state, target);
+  if (defense !== 0) breakdown.push({ key: "battle.mod.defense", value: -defense });
+  if (cover.level !== "none") {
+    const base = cover.level === "full" ? COVER_FULL : COVER_HALF;
+    const value = hunkered ? base * HUNKER_COVER_MULTIPLIER : base;
+    const key5 = `battle.mod.cover_${cover.level}${hunkered ? "_hunkered" : ""}`;
+    breakdown.push({ key: key5, value: -value });
+  }
+  if (highGround) breakdown.push({ key: "battle.mod.high_ground", value: HIGH_GROUND_BONUS });
+  if (attacker.grit) breakdown.push({ key: "battle.mod.grit", value: GRIT_BONUS });
+  if (overwatch) breakdown.push({ key: "battle.mod.overwatch", value: OVERWATCH_AIM_PENALTY });
+  const mods = attackModifiers(state, attacker, target, attackerPos, flanked);
+  breakdown.push(...mods.aim);
+  let rawHit = breakdown.reduce((s, m) => s + m.value, 0);
+  const domed = target.team === "player" && inDome(state, target);
+  if (domed) {
+    breakdown.push({ key: "battle.mod.dome", value: -rawHit });
+    rawHit = 0;
+  }
+  const critBreakdown = [{ key: "battle.mod.crit_base", value: attacker.crit }];
+  if (flanked) critBreakdown.push({ key: "battle.mod.flanked", value: FLANK_CRIT_BONUS });
+  critBreakdown.push(...mods.crit);
+  let rawCrit = critBreakdown.reduce((s, m) => s + m.value, 0);
+  if (overwatch) {
+    critBreakdown.push({ key: "battle.mod.overwatch_no_crit", value: -rawCrit });
+    rawCrit = 0;
+  }
+  const hit = domed ? 0 : clamp(rawHit, HIT_MIN, HIT_MAX);
+  return {
+    hit,
+    graze: domed ? 0 : Math.min(GRAZE_BAND, 100 - hit),
+    crit: domed ? 0 : clamp(rawCrit, 0, 100),
+    rawHit,
+    breakdown,
+    critBreakdown,
+    cover: cover.level,
+    hunkered,
+    flanked,
+    highGround,
+    distance: dist,
+    visible: canTarget(state, attacker, target, attackerPos) && (attacker.weapon.range !== "melee" || dist <= 1),
+    damageMin: roundHalfUp(
+      attacker.weapon.damage[0] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1)
+    ),
+    damageMax: roundHalfUp(
+      attacker.weapon.damage[1] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1)
+    )
+  };
+}
+function calculateDamage(input) {
+  const base = input.crit ? roundHalfUp(input.roll * CRIT_MULTIPLIER) : input.graze ? Math.max(MIN_DAMAGE, Math.floor(input.roll * GRAZE_DAMAGE_MULT)) : input.roll;
+  const armorStripped = input.type === "explosive" ? Math.min(EXPLOSIVE_ARMOR_STRIP, input.armor) : 0;
+  const armor2 = input.armor - armorStripped;
+  const afterArmor = Math.max(MIN_DAMAGE, base - armor2);
+  const shieldMult = input.type === "kinetic" ? KINETIC_SHIELD_MULT : input.type === "energy" ? ENERGY_SHIELD_MULT : 1;
+  const healthMult = input.type === "energy" ? ENERGY_HEALTH_MULT : 1;
+  let raw = afterArmor;
+  let shieldDamage = 0;
+  let shieldBroken = false;
+  if (input.shield > 0) {
+    const rawToBreak = Math.ceil(input.shield / shieldMult);
+    if (raw < rawToBreak) {
+      shieldDamage = Math.min(input.shield, Math.max(1, roundHalfUp(raw * shieldMult)));
+      raw = 0;
+      if (shieldDamage >= input.shield) shieldBroken = true;
+    } else {
+      shieldDamage = input.shield;
+      shieldBroken = true;
+      raw -= rawToBreak;
+    }
+  }
+  const healthDamage = raw > 0 ? Math.max(MIN_DAMAGE, roundHalfUp(raw * healthMult)) : 0;
+  return { afterArmor, shieldDamage, healthDamage, armorStripped, shieldBroken };
+}
+function averageDamage(u) {
+  return (u.weapon.damage[0] + u.weapon.damage[1]) / 2;
+}
+
+// src/shared/battle/modifiers.ts
+var hasAbility2 = (u, id) => u.abilities !== void 0 && u.abilities.includes(id);
+var sightOf = (u) => u.classId === "scout" ? SCOUT_VISION_RANGE : VISION_RANGE;
+var mobilityOf = (u) => {
+  const m = u.mobility + (u.temp?.mobility ?? 0);
+  return Math.max(0, u.legsDown ? Math.floor(m / 2) : m);
+};
+var allies = (state, u) => state.units.filter((o) => o.team === u.team && o.status === "active");
+function auraBonus(state, u) {
+  const sum2 = { aim: 0, crit: 0, defense: 0, mobility: 0 };
+  for (const a2 of allies(state, u)) {
+    for (const id of a2.abilities ?? []) {
+      const def2 = AURA_BONUS[id];
+      if (!def2 || chebyshev(a2.pos, u.pos) > def2.range) continue;
+      if (def2.only && u.defId !== def2.only) continue;
+      sum2.aim += def2.aim ?? 0;
+      sum2.crit += def2.crit ?? 0;
+      sum2.defense += def2.defense ?? 0;
+      sum2.mobility += def2.mobility ?? 0;
+    }
+  }
+  return sum2;
+}
+function canTarget(state, shooter, target, from = shooter.pos) {
+  if (isShielded(state, target)) return false;
+  if (canSeeFrom(state, from, target.pos, sightOf(shooter))) return true;
+  return hasAbility2(shooter, "spotters_eye") && shooter.weapon.range !== "melee" && chebyshev(from, target.pos) <= RANGE_BANDS[shooter.weapon.range].max && seenByAlly(state, shooter, target);
+}
+var dot = (a2, b) => a2.x * b.x + a2.y * b.y;
+function isFront(state, u, from) {
+  let nearest = null;
+  for (const o of state.units) {
+    if (o.team === u.team || o.status !== "active") continue;
+    if (!nearest || chebyshev(o.pos, u.pos) < chebyshev(nearest.pos, u.pos)) nearest = o;
+  }
+  if (!nearest) return true;
+  const f = { x: nearest.pos.x - u.pos.x, y: nearest.pos.y - u.pos.y };
+  const a2 = { x: from.x - u.pos.x, y: from.y - u.pos.y };
+  const lf = Math.hypot(f.x, f.y);
+  const la = Math.hypot(a2.x, a2.y);
+  if (lf === 0 || la === 0) return true;
+  return dot(f, a2) / (lf * la) >= FRONT_COS;
+}
+var isBulwarkBack = (state, target, from) => target.defId === "colossus" && !isFront(state, target, from);
+var backMultiplier = (state, target, from) => isBulwarkBack(state, target, from) ? BULWARK_BACK_MULT : 1;
+function effectiveArmor(state, attacker, target, from = attacker.pos) {
+  let armor2 = target.armor;
+  if (target.defId === "sentry" && attacker.weapon.type === "kinetic") {
+    if (isFront(state, target, from)) armor2 += LANCER_FRONT_ARMOR;
+  }
+  if (target.hunkered && hasAbility2(target, "hold_the_line")) armor2 += HOLD_LINE_ARMOR;
+  return Math.max(0, armor2);
+}
+function defenseBonus(state, u) {
+  let d = u.temp?.defense ?? 0;
+  if (u.team === "player") d += auraBonus(state, u).defense;
+  return d;
+}
+function inDome(state, u) {
+  return (state.domes ?? []).some((d) => chebyshev(d.pos, u.pos) <= d.radius);
+}
+function seenByAlly(state, shooter, target) {
+  return state.units.some(
+    (o) => o.team === shooter.team && o.id !== shooter.id && o.status === "active" && o.defId !== "turret" && canSeeFrom(state, o.pos, target.pos, sightOf(o))
+  );
+}
+function attackModifiers(state, attacker, target, from, flanked) {
+  const aim = [];
+  const crit = [];
+  const addAim = (key5, value) => {
+    if (value !== 0) aim.push({ key: key5, value });
+  };
+  const addCrit = (key5, value) => {
+    if (value !== 0) crit.push({ key: key5, value });
+  };
+  if (attacker.team === "player") {
+    const aura = auraBonus(state, attacker);
+    addAim("battle.mod.aura", aura.aim);
+    addCrit("battle.mod.aura", aura.crit);
+    addAim("battle.mod.ability", attacker.temp?.aim ?? 0);
+    addCrit("battle.mod.ability", attacker.temp?.crit ?? 0);
+    if (attacker.steady) {
+      addAim("battle.mod.steady_aim", STEADY_AIM_BONUS);
+      addCrit("battle.mod.steady_aim", STEADY_AIM_CRIT);
+    }
+    if (attacker.deadeye) addAim("battle.mod.deadeye", DEADEYE_AIM);
+    if (hasAbility2(attacker, "flanker") && flanked) addCrit("battle.mod.flanker", FLANKER_CRIT);
+    if (hasAbility2(attacker, "spotters_eye") && !canSeeFrom(state, from, target.pos, sightOf(attacker))) {
+      addAim("battle.mod.spotters_eye", SPOTTERS_EYE_AIM);
+    }
+    let spot = 0;
+    for (const m of allies(state, attacker)) {
+      if (m.id === attacker.id || !hasAbility2(m, "spotter")) continue;
+      if (chebyshev(m.pos, from) > SPOTTER_RANGE) continue;
+      if (canSeeFrom(state, m.pos, target.pos, sightOf(m))) spot += SPOTTER_AIM;
+    }
+    addAim("battle.mod.spotter", spot);
+  } else {
+    if (attacker.suppressed) addAim("battle.mod.suppressed", SUPPRESS_AIM);
+    if (attacker.defId !== "hierarch") {
+      const near = state.units.some(
+        (o) => o.team === "enemy" && o.defId === "hierarch" && o.status === "active" && chebyshev(o.pos, attacker.pos) <= CASTELLAN_AURA_RANGE
+      );
+      if (near) addAim("battle.mod.castellan", CASTELLAN_AURA_AIM);
+    }
+  }
+  return { aim, crit };
+}
+
+// src/shared/battle/movement.ts
+var key = (state, p) => p.y * state.grid.width + p.x;
+function search(state, unit, budget) {
+  const { grid } = state;
+  const W = grid.width;
+  const size = W * grid.height;
+  const blocked = new Uint8Array(size);
+  for (const u of state.units) {
+    if (isOnBoard(u) && u.id !== unit.id) blocked[u.pos.y * W + u.pos.x] = 1;
+  }
+  const walk2 = (x, y) => {
+    const row = grid.tiles[y];
+    const tile = row ? row[x] : void 0;
+    return tile !== void 0 && !isBlockingTile(tile);
+  };
+  const costs = new Int32Array(size).fill(-1);
+  const prevs = new Int32Array(size).fill(-1);
+  const startKey = unit.pos.y * W + unit.pos.x;
+  costs[startKey] = 0;
+  const SHIFT = 1 << 14;
+  const heap = [startKey];
+  const push = (v) => {
+    let i = heap.length;
+    heap.push(v);
+    while (i > 0) {
+      const p = i - 1 >> 1;
+      if (heap[p] <= v) break;
+      heap[i] = heap[p];
+      i = p;
+    }
+    heap[i] = v;
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length > 0) {
+      let i = 0;
+      const n = heap.length;
+      for (; ; ) {
+        let c2 = 2 * i + 1;
+        if (c2 >= n) break;
+        if (c2 + 1 < n && heap[c2 + 1] < heap[c2]) c2++;
+        if (heap[c2] >= last) break;
+        heap[i] = heap[c2];
+        i = c2;
+      }
+      heap[i] = last;
+    }
+    return top;
+  };
+  const settled = new Uint8Array(size);
+  const out = /* @__PURE__ */ new Map();
+  while (heap.length > 0) {
+    const top = pop();
+    const cur = top % SHIFT;
+    const curCost = (top - cur) / SHIFT;
+    if (settled[cur] || costs[cur] !== curCost) continue;
+    settled[cur] = 1;
+    out.set(cur, { cost: curCost, prev: prevs[cur] });
+    const cx = cur % W;
+    const cy = (cur - cx) / W;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= grid.height || !walk2(nx, ny)) continue;
+        const nk = ny * W + nx;
+        if (blocked[nk] || settled[nk]) continue;
+        const diagonal = dx !== 0 && dy !== 0;
+        if (diagonal && (!walk2(cx + dx, cy) || !walk2(cx, cy + dy))) continue;
+        const cost = curCost + (diagonal ? COST_DIAGONAL : COST_ORTHOGONAL);
+        if (cost > budget) continue;
+        const known = costs[nk];
+        if (known === -1 || cost < known) {
+          costs[nk] = cost;
+          prevs[nk] = cur;
+          push(cost * SHIFT + nk);
+        }
+      }
+    }
+  }
+  return out;
+}
+function moveBudget(unit, ap) {
+  if (ap < 1) return 0;
+  return ap >= 2 ? mobilityOf(unit) * DASH_MULTIPLIER : mobilityOf(unit);
+}
+function getReachableTiles(state, unitId, ap) {
+  const unit = state.units.find((u) => u.id === unitId);
+  if (!unit || !isOnBoard(unit)) return [];
+  const budget = moveBudget(unit, ap) * COST_ORTHOGONAL;
+  const found2 = search(state, unit, budget);
+  const normal = mobilityOf(unit) * COST_ORTHOGONAL;
+  const out = [];
+  for (const [k, node2] of found2) {
+    if (node2.prev === -1) continue;
+    out.push({
+      x: k % state.grid.width,
+      y: Math.floor(k / state.grid.width),
+      cost: node2.cost / COST_ORTHOGONAL,
+      apCost: node2.cost <= normal ? 1 : 2
+    });
+  }
+  return out.sort((a2, b) => a2.y - b.y || a2.x - b.x);
+}
+function findPath(state, unitId, to, ap) {
+  const unit = state.units.find((u) => u.id === unitId);
+  if (!unit || !isOnBoard(unit)) return null;
+  const found2 = search(state, unit, moveBudget(unit, ap) * COST_ORTHOGONAL);
+  const goal = key(state, to);
+  if (!inBounds(state.grid, to) || !found2.has(goal) || samePos(unit.pos, to)) return null;
+  const path = [];
+  for (let k = goal; k !== -1; k = found2.get(k).prev) {
+    path.push({ x: k % state.grid.width, y: Math.floor(k / state.grid.width) });
+  }
+  path.pop();
+  return path.reverse();
+}
+
+// src/shared/battle/explore.ts
+function createExplored(width, height) {
+  return new Array(Math.ceil(width * height / 32)).fill(0);
+}
+function isExplored(state, x, y) {
+  const { width, height } = state.grid;
+  if (x < 0 || y < 0 || x >= width || y >= height) return false;
+  const i = y * width + x;
+  return ((state.explored[i >> 5] ?? 0) & 1 << (i & 31)) !== 0;
+}
+function setExplored(state, x, y) {
+  const i = y * state.grid.width + x;
+  const w2 = i >> 5;
+  const bit = 1 << (i & 31);
+  const cur = state.explored[w2] ?? 0;
+  if ((cur & bit) !== 0) return false;
+  state.explored[w2] = cur | bit;
+  return true;
+}
+function markExploredFrom(state, pos, range2 = VISION_RANGE) {
+  const { grid } = state;
+  let fresh = 0;
+  const x0 = Math.max(0, pos.x - range2);
+  const x1 = Math.min(grid.width - 1, pos.x + range2);
+  const y0 = Math.max(0, pos.y - range2);
+  const y1 = Math.min(grid.height - 1, pos.y + range2);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (isExplored(state, x, y)) continue;
+      if (canSeeFrom(state, pos, { x, y }, range2) && setExplored(state, x, y)) fresh++;
+    }
+  }
+  return fresh;
+}
+function refreshExplored(state) {
+  let fresh = 0;
+  for (const s of activeSoldiers(state)) fresh += markExploredFrom(state, s.pos, sightOf(s));
+  return fresh;
+}
+
+// src/shared/battle/visibility.ts
+function isConcealed(state, u) {
+  if (!u.cloaked || u.revealed) return false;
+  return !activeSoldiers(state).some(
+    (s) => Math.max(Math.abs(s.pos.x - u.pos.x), Math.abs(s.pos.y - u.pos.y)) <= CLOAK_SIGHT_RANGE
+  );
+}
+
+// src/shared/battle/abilities.ts
+var fail15 = (key5, vars) => ({
+  ok: false,
+  error: vars ? { key: key5, vars } : { key: key5 }
+});
+var OK = { ok: true };
+var DEFAULT_RANGE = 8;
+var cooldownOf = (u, id) => u.cd?.[id] ?? 0;
+var usesOf = (u, id) => u.uses?.[id] ?? 0;
+var SHOOTS = /* @__PURE__ */ new Set(["hail_of_bullets", "ghost_strike"]);
+var TURRET_IDS = ["field_turret", "fabricate_turrets"];
+var turretsBuilt = (u) => TURRET_IDS.reduce((n, id) => n + usesOf(u, id), 0);
+var turretLimit = (u) => hasAbility2(u, "fabricate_turrets") ? FABRICATOR_TURRETS : 1;
+function usesLeft(u, def2) {
+  if (TURRET_IDS.includes(def2.id)) return Math.max(0, turretLimit(u) - turretsBuilt(u));
+  return def2.perBattle === void 0 ? null : Math.max(0, def2.perBattle - usesOf(u, def2.id));
+}
+function inCone(from, aim, tile) {
+  const d = chebyshev(from, tile);
+  if (d === 0 || d > CONE_LENGTH) return false;
+  const ax = aim.x - from.x;
+  const ay = aim.y - from.y;
+  const tx = tile.x - from.x;
+  const ty = tile.y - from.y;
+  const la = Math.hypot(ax, ay);
+  const lt = Math.hypot(tx, ty);
+  return la > 0 && (ax * tx + ay * ty) / (la * lt) >= CONE_COS;
+}
+function abilityCheck(state, unit, action) {
+  const def2 = getAbility(action.abilityId);
+  if (!def2 || def2.kind !== "active" || !hasAbility2(unit, def2.id)) {
+    return fail15("battle.error.no_ability");
+  }
+  if (cooldownOf(unit, def2.id) > 0) return fail15("battle.error.cooldown");
+  if (usesLeft(unit, def2) === 0) return fail15("battle.error.no_uses");
+  if (def2.ammo !== void 0 && unit.ammo !== null && unit.ammo < def2.ammo) {
+    return fail15("battle.error.no_ammo");
+  }
+  if (def2.id === "run_and_gun" && (unit.ap < 2 || unit.runGun)) return fail15("battle.error.no_ap");
+  const range2 = def2.range ?? DEFAULT_RANGE;
+  const target = action.targetId !== void 0 ? getUnit(state, action.targetId) : void 0;
+  switch (def2.target) {
+    case "enemy":
+    case "cone": {
+      if (!target || target.team !== "enemy" || target.status !== "active") {
+        return fail15("battle.error.bad_target");
+      }
+      if (isConcealed(state, target)) return fail15("battle.error.no_los");
+      if (!canTarget(state, unit, target)) return fail15("battle.error.no_los");
+      if (def2.id === "shield_break" && chebyshev(unit.pos, target.pos) > range2) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "suppressing_cone" && chebyshev(unit.pos, target.pos) > CONE_LENGTH) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "shield_break" && target.maxShield === 0)
+        return fail15("battle.error.bad_target");
+      if (unit.weapon.range === "melee" && chebyshev(unit.pos, target.pos) > 1) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "ghost_strike" && seenByEnemy(state, unit.pos)) {
+        return fail15("battle.error.seen");
+      }
+      return OK;
+    }
+    case "ally": {
+      if (!target || target.team !== "player" || !isOnBoard(target) || isTurret(target)) {
+        return fail15("battle.error.bad_target");
+      }
+      if ((def2.id === "stim" || def2.id === "rally") && target.id === unit.id) {
+        return fail15("battle.error.bad_target");
+      }
+      if (def2.id === "stim" && unit.stimmed?.includes(target.id)) {
+        return fail15("battle.error.already_stimmed");
+      }
+      if (def2.id === "remote_revive") {
+        if (target.status !== "downed") return fail15("battle.error.bad_target");
+      } else if (target.status !== "active") {
+        return fail15("battle.error.bad_target");
+      }
+      if (def2.id !== "rally" && chebyshev(unit.pos, target.pos) > range2) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "remote_revive" && !canSeeFrom(state, unit.pos, target.pos, range2)) {
+        return fail15("battle.error.no_los");
+      }
+      return OK;
+    }
+    case "tile": {
+      const to = action.to;
+      if (!to) return fail15("battle.error.bad_target");
+      const tile = tileAt(state.grid, to);
+      if (tile === null) return fail15("battle.error.bad_target");
+      if (def2.id === "repair_cover") {
+        if (tile !== "open" || unitAt(state, to)) return fail15("battle.error.bad_target");
+        if (!state.ruins?.some((r) => r.pos.x === to.x && r.pos.y === to.y)) {
+          return fail15("battle.error.no_ruin");
+        }
+        return chebyshev(unit.pos, to) <= REPAIR_RANGE ? OK : fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "shield_dome") {
+        if (chebyshev(unit.pos, to) > DOME_RANGE) return fail15("battle.error.out_of_range");
+        return canSeeFrom(state, unit.pos, to, DOME_RANGE) ? OK : fail15("battle.error.no_los");
+      }
+      if (def2.id === "shadowstep") {
+        return getReachableTiles(state, unit.id, 1).some((t) => t.x === to.x && t.y === to.y) ? OK : fail15("battle.error.unreachable");
+      }
+      if (!isWalkable(state.grid, to) || unitAt(state, to)) return fail15("battle.error.bad_target");
+      if (chebyshev(unit.pos, to) > FIELD_TURRET_RANGE) return fail15("battle.error.out_of_range");
+      if (!canSeeFrom(state, unit.pos, to, FIELD_TURRET_RANGE)) return fail15("battle.error.no_los");
+      return OK;
+    }
+    default:
+      return OK;
+  }
+}
+function seenByEnemy(state, pos) {
+  return state.units.some(
+    (e2) => e2.team === "enemy" && e2.status === "active" && canSeeFrom(state, e2.pos, pos, ENEMY_VISION_RANGE)
+  );
+}
+var addTemp = (u, k, v) => {
+  u.temp = { ...u.temp, [k]: (u.temp?.[k] ?? 0) + v };
+};
+var squad = (state, u) => state.units.filter((o) => o.team === u.team && o.status === "active" && !isTurret(o));
+function spawnTurret(state, unit, to, hooks) {
+  const id = hooks.newId("t");
+  const t = createTurret(id, to);
+  t.hp = FIELD_TURRET_HP;
+  t.maxHp = FIELD_TURRET_HP;
+  state.units.push(t);
+  hooks.emit({ type: "turret_built", unitId: unit.id, turretId: id, pos: { ...to } });
+}
+var reviveHp = (healer, target) => hasAbility2(healer, "field_surgeon") ? Math.ceil(target.maxHp / 2) : 1;
+function performAbility(state, unit, action, hooks) {
+  const def2 = getAbility(action.abilityId);
+  const target = action.targetId !== void 0 ? getUnit(state, action.targetId) : void 0;
+  unit.ap -= def2.ap;
+  if (def2.cooldown > 0) unit.cd = { ...unit.cd, [def2.id]: def2.cooldown };
+  unit.uses = { ...unit.uses, [def2.id]: usesOf(unit, def2.id) + 1 };
+  if (def2.ammo !== void 0 && unit.ammo !== null && def2.id !== "kill_zone") {
+    unit.ammo = Math.max(0, unit.ammo - (SHOOTS.has(def2.id) ? def2.ammo - 1 : def2.ammo));
+  }
+  hooks.emit({
+    type: "ability_used",
+    unitId: unit.id,
+    abilityId: def2.id,
+    ...action.targetId !== void 0 ? { targetId: action.targetId } : {},
+    ...action.to ? { to: { ...action.to } } : {}
+  });
+  switch (def2.id) {
+    case "suppress":
+      target.suppressed = true;
+      hooks.emit({ type: "suppressed", unitId: unit.id, targetId: target.id });
+      break;
+    case "suppressing_cone":
+      for (const e2 of state.units) {
+        if (e2.team !== "enemy" || e2.status !== "active") continue;
+        if (!inCone(unit.pos, target.pos, e2.pos)) continue;
+        e2.suppressed = true;
+        hooks.emit({ type: "suppressed", unitId: unit.id, targetId: e2.id });
+      }
+      break;
+    case "run_and_gun":
+      unit.runGun = true;
+      break;
+    case "hail_of_bullets":
+      hooks.shoot(unit, target, { sureHit: true });
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
+      break;
+    case "steady_aim":
+      unit.steady = true;
+      break;
+    case "deadeye":
+      unit.deadeye = true;
+      break;
+    case "kill_zone":
+      unit.overwatch = true;
+      unit.killZone = true;
+      unit.kzLeft = KILL_ZONE_SHOTS;
+      unit.kzHit = [];
+      unit.ap = 0;
+      hooks.emit({ type: "overwatch_set", unitId: unit.id });
+      break;
+    case "covering_advance":
+      for (const o of squad(state, unit)) {
+        if (chebyshev(o.pos, unit.pos) > (def2.range ?? 4)) continue;
+        addTemp(o, "mobility", 1);
+        addTemp(o, "defense", 10);
+      }
+      break;
+    case "shield_dome": {
+      const to = action.to;
+      state.domes = [
+        ...state.domes ?? [],
+        { pos: { ...to }, radius: DOME_RADIUS, turns: DOME_TURNS }
+      ];
+      hooks.emit({ type: "dome_raised", unitId: unit.id, pos: { ...to }, radius: DOME_RADIUS });
+      break;
+    }
+    case "field_turret":
+    case "fabricate_turrets":
+      spawnTurret(state, unit, action.to, hooks);
+      break;
+    case "repair_cover": {
+      const to = action.to;
+      const ruin = (state.ruins ?? []).find((r) => r.pos.x === to.x && r.pos.y === to.y);
+      state.grid.tiles[to.y][to.x] = ruin?.tile ?? "half";
+      state.ruins = (state.ruins ?? []).filter((r) => r !== ruin);
+      if (state.ruins.length === 0) delete state.ruins;
+      hooks.emit({ type: "cover_built", unitId: unit.id, pos: { ...to } });
+      break;
+    }
+    case "shield_break": {
+      const t = target;
+      t.shield = 0;
+      t.shieldBroken = SHIELD_BREAK_TURNS;
+      hooks.emit({ type: "shield_broken", unitId: t.id });
+      break;
+    }
+    case "remote_revive":
+      hooks.standUp(unit, target, reviveHp(unit, target));
+      break;
+    case "stim": {
+      const t = target;
+      t.ap += 1;
+      unit.stimmed = [...unit.stimmed ?? [], t.id];
+      break;
+    }
+    case "scan":
+      for (const e2 of state.units) {
+        if (e2.team === "enemy" && e2.status === "active" && chebyshev(e2.pos, unit.pos) <= SCAN_RANGE) {
+          e2.revealed = true;
+        }
+      }
+      break;
+    case "shadowstep":
+      hooks.move(unit, action.to);
+      break;
+    case "ghost_strike":
+      hooks.shoot(unit, target, { sureHit: true, sureCrit: true });
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
+      break;
+    case "rally": {
+      const t = target;
+      t.panicked = false;
+      t.ap += 1;
+      addTemp(t, "aim", RALLY_AIM);
+      break;
+    }
+    case "coordinated_fire":
+      for (const o of squad(state, unit)) {
+        addTemp(o, "aim", COORDINATED_AIM);
+        addTemp(o, "crit", COORDINATED_CRIT);
+      }
+      break;
+    case "fall_back":
+      for (const o of squad(state, unit)) {
+        addTemp(o, "defense", FALL_BACK_DEFENSE);
+        addTemp(o, "mobility", FALL_BACK_MOBILITY);
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+// src/shared/battle/ai.ts
+function distanceField(state, from) {
+  const { grid } = state;
+  const field = grid.tiles.map((row) => row.map(() => Infinity));
+  const queue = [from];
+  field[from.y][from.x] = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    const d = field[cur.y][cur.x];
+    for (const n of stepNeighbors(grid, cur)) {
+      if (field[n.y][n.x] !== Infinity) continue;
+      field[n.y][n.x] = d + 1;
+      queue.push(n);
+    }
+  }
+  return field;
+}
+function coverBonus(state, pos, full, half) {
+  const edges = Object.values(getCoverEdges(state.grid, pos));
+  if (edges.includes("full")) return full;
+  if (edges.includes("half")) return half;
+  return 0;
+}
+function partnerDistance(state, unit, pos) {
+  let best = 0;
+  let found2 = false;
+  for (const other of livingEnemies(state)) {
+    if (other.id === unit.id || other.defId !== "warden" || other.podId !== unit.podId) continue;
+    const d = chebyshev(pos, other.pos);
+    if (!found2 || d < best) best = d;
+    found2 = true;
+  }
+  return best;
+}
+function targetPriority(unit, target, flanked, cover) {
+  let p = (target.maxHp - target.hp) * AI.weakPerMissingHp;
+  if (target.hp <= averageDamage(unit)) p += AI.killBonus;
+  if (flanked) p += AI.flankedBonus;
+  if (cover === "none") p += AI.exposedBonus;
+  if (target.hitThisRound) p += AI.focusBonus;
+  return p;
+}
+function incomingFire(state, unit, tile, soldiers) {
+  const proxy = { ...unit, pos: tile };
+  let total = 0;
+  for (const s of soldiers) {
+    const p = computeShot(state, s, proxy);
+    if (!p.visible) continue;
+    total += (p.hit + p.graze * GRAZE_DAMAGE_MULT) / 100 * averageDamage(s) * (1 + 0.5 * p.crit / 100);
+  }
+  return total;
+}
+function overwatchRisk(state, unit, tile, soldiers) {
+  if (tile.x === unit.pos.x && tile.y === unit.pos.y) return 0;
+  const path = lineTiles(unit.pos, tile).slice(1);
+  const fade = Math.max(0.25, 1 - Math.max(0, state.turn - AI.overwatchFadeTurn) * 0.15);
+  const scale = (unit.defId === "mote" ? AI.moteOverwatchScale : 1) * fade;
+  let risk = 0;
+  for (const s of soldiers) {
+    if (!s.overwatch || s.panicked || s.ammo !== null && s.ammo <= 0) continue;
+    const seen = path.find((p) => canSeeFrom(state, s.pos, p));
+    if (!seen) continue;
+    const hit = computeShot(state, s, { ...unit, pos: seen }, s.pos, true).hit / 100;
+    risk += AI.overwatchPenalty * hit * scale;
+  }
+  return risk;
+}
+function selfCover(state, unit, tile, target) {
+  const cover = getCoverAgainst(state.grid, tile, target).level;
+  if (unit.defId === "warden")
+    return cover === "full" ? AI.wardenFullCover : cover === "half" ? AI.wardenHalfCover : 0;
+  return cover === "full" ? AI.selfFullCover : cover === "half" ? AI.selfHalfCover : 0;
+}
+function bestShot(state, unit, tiles, soldiers, smart) {
+  let best = null;
+  for (const tile of tiles) {
+    const moved = tile.x !== unit.pos.x || tile.y !== unit.pos.y;
+    let positional = 0;
+    if (smart) {
+      positional -= AI.exposurePerDamage * incomingFire(state, unit, tile, soldiers);
+      positional -= overwatchRisk(state, unit, tile, soldiers);
+    }
+    for (const s of soldiers) {
+      const p = computeShot(state, unit, s, tile);
+      if (!p.visible) continue;
+      let score = p.hit + targetPriority(unit, s, p.flanked, p.cover) + positional;
+      if (smart) score += selfCover(state, unit, tile, s.pos);
+      if (unit.defId === "warden") {
+        if (p.flanked) score += AI.wardenFlank;
+        score -= AI.wardenPartnerPerTile * partnerDistance(state, unit, tile);
+      }
+      if (moved) score -= 2;
+      if (!best || score > best.score) best = { tile, targetId: s.id, score };
+    }
+  }
+  return best;
+}
+function distanceFromGoals(state, goals) {
+  const { grid } = state;
+  const field = grid.tiles.map((row) => row.map(() => Infinity));
+  const queue = [];
+  for (const g of goals) {
+    if (!isWalkable(grid, g) || field[g.y][g.x] !== Infinity) continue;
+    field[g.y][g.x] = 0;
+    queue.push(g);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    const d = field[cur.y][cur.x];
+    for (const n of stepNeighbors(grid, cur)) {
+      if (field[n.y][n.x] !== Infinity) continue;
+      field[n.y][n.x] = d + 1;
+      queue.push(n);
+    }
+  }
+  return field;
+}
+function flankGoals(state, soldiers) {
+  const goals = [];
+  const { grid } = state;
+  for (const s of soldiers) {
+    for (let dy = -6; dy <= 6; dy++) {
+      for (let dx = -6; dx <= 6; dx++) {
+        const t = { x: s.pos.x + dx, y: s.pos.y + dy };
+        if (!inBounds(grid, t) || !isWalkable(grid, t)) continue;
+        const d = Math.max(Math.abs(dx), Math.abs(dy));
+        if (d < 2 || d > 6) continue;
+        const c2 = getCoverAgainst(grid, s.pos, t);
+        if (c2.level === "none") goals.push(t);
+      }
+    }
+  }
+  return goals;
+}
+function pickFleeTile(state, unit, threats, ap) {
+  if (threats.length === 0) return null;
+  const safety = (p) => Math.min(...threats.map((t) => distSq(p, t.pos)));
+  let best = null;
+  let bestScore = safety(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, ap)) {
+    const s = safety(t);
+    if (s > bestScore) {
+      bestScore = s;
+      best = { to: { x: t.x, y: t.y }, dash: t.apCost === 2 };
+    }
+  }
+  return best;
+}
+function pickScamperTile(state, unit, soldiers) {
+  const allowed = leashFilter(state, unit);
+  const near = soldiers.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
+  if (near.length === 0) return null;
+  const nearestDist = (p) => Math.min(...near.map((s) => Math.hypot(s.pos.x - p.x, s.pos.y - p.y)));
+  const startDist = nearestDist(unit.pos);
+  const score = (p) => {
+    let cover = 0;
+    for (const s of near) {
+      if (!canSeeFrom(state, s.pos, p)) {
+        cover += AI.scamperHalfCover * 0.75;
+        continue;
+      }
+      const c2 = getCoverAgainst(state.grid, p, s.pos).level;
+      cover += c2 === "full" ? AI.scamperFullCover : c2 === "half" ? AI.scamperHalfCover : 0;
+    }
+    let v = cover / near.length;
+    if (unit.defId === "warden") v *= 1.4;
+    v -= AI.scamperGroundPenalty * Math.max(0, startDist - nearestDist(p));
+    v -= AI.scamperExposure * incomingFire(state, unit, p, near);
+    if (tileAt(state.grid, p) === "hazard") v -= 50;
+    return v;
+  };
+  let best = null;
+  let bestScore = score(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, 1)) {
+    if (!allowed(t)) continue;
+    const sc = score(t);
+    if (sc > bestScore + 0.01) {
+      bestScore = sc;
+      best = { x: t.x, y: t.y };
+    }
+  }
+  return best;
+}
+function approachDecision(state, unit, soldiers, allowed) {
+  let nearest = soldiers[0];
+  for (const s of soldiers) {
+    if (distSq(s.pos, unit.pos) < distSq(nearest.pos, unit.pos)) nearest = s;
+  }
+  const field = distanceField(state, nearest.pos);
+  const at = (p) => field[p.y][p.x];
+  let best = null;
+  let bestD = at(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, unit.ap)) {
+    if (!allowed(t)) continue;
+    const d = at(t);
+    if (d < bestD) {
+      bestD = d;
+      best = { to: { x: t.x, y: t.y }, dash: t.apCost === 2 };
+    }
+  }
+  return best ? { kind: "move", ...best } : { kind: "hold" };
+}
+function leashFilter(state, unit) {
+  const pod = state.pods.find((q) => q.id === unit.podId);
+  const g = pod?.guard;
+  if (!g || state.objectiveDone || unit.fleeing) return () => true;
+  const limit = (g.radius + 2) * (g.radius + 2);
+  const here = distSq(unit.pos, g.pos);
+  return (p) => {
+    const d = distSq(p, g.pos);
+    return d <= limit || d < here;
+  };
+}
+function decideEnemy(state, unit) {
+  const all = activeSoldiers(state);
+  if (all.length === 0 || unit.ap <= 0) return { kind: "hold" };
+  const soldiers = all.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
+  const allowed = leashFilter(state, unit);
+  if (soldiers.length === 0) {
+    return unit.fleeing ? { kind: "hold" } : approachDecision(state, unit, all, allowed);
+  }
+  if (unit.fleeing) {
+    const flee = pickFleeTile(state, unit, soldiers, unit.ap);
+    if (flee) return { kind: "move", ...flee };
+    const cornered = bestShot(state, unit, [unit.pos], soldiers, false);
+    return cornered ? { kind: "shoot", targetId: cornered.targetId } : { kind: "hold" };
+  }
+  const reach1 = getReachableTiles(state, unit.id, 1);
+  const shotTiles = [unit.pos];
+  if (unit.ap >= 2) shotTiles.push(...reach1.filter(allowed).map((t) => ({ x: t.x, y: t.y })));
+  const shot = bestShot(state, unit, shotTiles, soldiers, true);
+  if (shot) {
+    if (shot.tile.x === unit.pos.x && shot.tile.y === unit.pos.y)
+      return { kind: "shoot", targetId: shot.targetId };
+    return { kind: "move", to: shot.tile, dash: false };
+  }
+  const goals = flankGoals(state, soldiers);
+  const fields = soldiers.map((s) => distanceField(state, s.pos));
+  const goalField = goals.length > 0 ? distanceFromGoals(state, goals) : null;
+  const nearest = (p) => Math.min(...fields.map((f) => f[p.y][p.x]));
+  const isWarden = unit.defId === "warden";
+  const score = (p) => {
+    const toSoldier = nearest(p);
+    const toFlank = goalField ? goalField[p.y][p.x] : toSoldier;
+    let v = -AI.advancePerTile * Math.min(toSoldier, toFlank + 2);
+    if (toFlank === 0) v += AI.advanceFlank;
+    const cover = coverBonus(state, p, AI.advanceFullCover, AI.advanceHalfCover);
+    v += isWarden ? cover : cover / 2;
+    if (isWarden) v -= AI.wardenPartnerPerTile * partnerDistance(state, unit, p);
+    v -= AI.exposurePerDamage * incomingFire(state, unit, p, soldiers);
+    v -= overwatchRisk(state, unit, p, soldiers);
+    return v;
+  };
+  const candidates = getReachableTiles(state, unit.id, isWarden ? 1 : unit.ap).filter(allowed);
+  let best = null;
+  let bestScore = score(unit.pos);
+  for (const t of candidates) {
+    const sc = score(t);
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = { to: { x: t.x, y: t.y }, dash: t.apCost === 2 };
+    }
+  }
+  return best ? { kind: "move", ...best } : { kind: "hold" };
+}
+
+// src/shared/battle/objective.ts
+function getPoi(state, id) {
+  return state.pois?.find((p) => p.id === id);
+}
+function objectiveOf(state) {
+  return state.mission?.objective ?? { kind: "eliminate" };
+}
+function interactPoi(state) {
+  const o = objectiveOf(state);
+  return o.kind === "interact" ? getPoi(state, o.poiId) : void 0;
+}
+function evacZone(state) {
+  return state.pois?.find((p) => p.tag === "extraction");
+}
+function inArea(poi, p) {
+  return poi.area.some((a2) => samePos(a2, p)) || samePos(poi.pos, p);
+}
+function isAtPoi(poi, p) {
+  return inArea(poi, p) || chebyshev(poi.pos, p) <= 1;
+}
+function missionVictory(state) {
+  const o = objectiveOf(state);
+  if (o.kind === "eliminate") return livingEnemies(state).length === 0;
+  if (!state.objectiveDone) return false;
+  if (!o.thenExtract) return true;
+  const zone = evacZone(state);
+  if ((state.survivors ?? []).some((s) => zone ? s.status !== "out" : s.status === "waiting")) {
+    return false;
+  }
+  return livingEnemies(state).length === 0;
+}
+function needsHack(state) {
+  return state.mission?.type === "capture_node" && interactPoi(state) !== void 0;
+}
+
+// src/shared/battle/survivors.ts
+var SURVIVOR_NOTICE = 4;
+var SURVIVOR_SPEED = 3;
+function survivorsFrom(pois) {
+  return pois.filter((p) => p.tag === "survivor").map((p) => ({ id: p.id, pos: { ...p.pos }, status: "waiting" }));
+}
+function survivorsSaved(state) {
+  return (state.survivors ?? []).filter((s) => s.status === "out").length;
+}
+function pathTo(state, from, goal, blocked) {
+  const { grid } = state;
+  const W = grid.width;
+  const idx = (p) => p.y * W + p.x;
+  const prev = /* @__PURE__ */ new Map([[idx(from), -1]]);
+  let frontier2 = [from];
+  while (frontier2.length > 0) {
+    const next = [];
+    for (const p of frontier2) {
+      if (goal(p) && !samePos(p, from)) {
+        const out = [];
+        for (let k = idx(p); k !== idx(from); k = prev.get(k))
+          out.unshift({ x: k % W, y: Math.floor(k / W) });
+        return out;
+      }
+      for (const q of stepNeighbors(grid, p, (r) => isWalkable(grid, r))) {
+        const k = idx(q);
+        if (prev.has(k) || blocked.has(k) && !goal(q)) continue;
+        prev.set(k, idx(p));
+        next.push(q);
+      }
+    }
+    frontier2 = next;
+  }
+  return [];
+}
+function stepSurvivors(state) {
+  const events = [];
+  const list = state.survivors;
+  if (!list || list.length === 0) return events;
+  const zone = evacZone(state);
+  const soldiers = activeSoldiers(state);
+  const W = state.grid.width;
+  const taken = /* @__PURE__ */ new Set();
+  for (const u of state.units) if (isOnBoard(u)) taken.add(u.pos.y * W + u.pos.x);
+  for (const s of list) if (s.status !== "out") taken.add(s.pos.y * W + s.pos.x);
+  for (const s of list) {
+    if (s.status === "out") continue;
+    if (s.status === "waiting") {
+      if (!soldiers.some((u) => chebyshev(u.pos, s.pos) <= SURVIVOR_NOTICE)) continue;
+      s.status = "following";
+      events.push({ type: "survivor_following", survivorId: s.id });
+    }
+    if (zone && inArea(zone, s.pos)) {
+      s.status = "out";
+      events.push({ type: "survivor_out", survivorId: s.id });
+      continue;
+    }
+    if (soldiers.length === 0) continue;
+    taken.delete(s.pos.y * W + s.pos.x);
+    const covered = zone ? soldiers.some((u) => inArea(zone, u.pos)) : false;
+    let path;
+    if (covered && zone) {
+      path = pathTo(state, s.pos, (p) => inArea(zone, p), taken);
+    } else {
+      const beside = (p) => soldiers.some((u) => chebyshev(u.pos, p) <= 1);
+      path = beside(s.pos) ? [] : pathTo(state, s.pos, beside, taken);
+    }
+    const from = { ...s.pos };
+    let at = from;
+    for (const step of path.slice(0, SURVIVOR_SPEED)) {
+      at = step;
+      if (zone && inArea(zone, step)) break;
+    }
+    if (!samePos(at, from)) {
+      s.pos = { ...at };
+      events.push({ type: "survivor_moved", survivorId: s.id, from, to: { ...at } });
+    }
+    taken.add(s.pos.y * W + s.pos.x);
+    if (zone && inArea(zone, s.pos)) {
+      s.status = "out";
+      events.push({ type: "survivor_out", survivorId: s.id });
+    }
+  }
+  return events;
+}
+function extractSurvivors(state) {
+  const events = [];
+  const zone = evacZone(state);
+  if (!zone) return events;
+  for (const s of state.survivors ?? []) {
+    if (s.status === "out") continue;
+    const near = inArea(zone, s.pos) || [zone.pos, ...zone.area].some((a2) => chebyshev(a2, s.pos) <= 1);
+    if (!near) continue;
+    s.status = "out";
+    events.push({ type: "survivor_out", survivorId: s.id });
+  }
+  return events;
+}
+
+// src/shared/battle/engine.ts
+var DEFAULT_SQUAD = [
+  { id: "s1", callsign: "Rook", classId: "rifleman" },
+  { id: "s2", callsign: "Hawk", classId: "marksman" },
+  { id: "s3", callsign: "Bulwark", classId: "heavy" },
+  { id: "s4", callsign: "Doc", classId: "medic" }
+];
+function createBattle(setup) {
+  const { map } = setup;
+  const squad2 = setup.squad ?? DEFAULT_SQUAD;
+  if (squad2.length > map.soldierSpawns.length) throw new Error("squad larger than spawn zone");
+  const units = squad2.map((m, i) => createSoldier(m, map.soldierSpawns[i]));
+  (map.turrets ?? []).forEach((p, i) => units.push(createTurret(`t${i + 1}`, p)));
+  const pods = [];
+  let n = 1;
+  for (const podDef of map.pods) {
+    const awake = podDef.assault === true || podDef.units.some((u) => isPlough({ defId: u.defId }));
+    const pod = {
+      id: podDef.id,
+      active: awake,
+      unitIds: [],
+      leaderId: null,
+      revealed: awake
+    };
+    for (const pu of podDef.units) {
+      const id = `e${n++}`;
+      units.push(createEnemy(id, pu.defId, pu.pos, pod.id));
+      pod.unitIds.push(id);
+      if (pu.leader) pod.leaderId = id;
+    }
+    if (podDef.patrol && podDef.patrol.length > 0) {
+      pod.leaderId ??= pod.unitIds[0] ?? null;
+      pod.patrol = { waypoints: podDef.patrol.map((p) => ({ ...p })), next: 0 };
+    }
+    if (podDef.guard) {
+      const poi = map.pois?.find((p) => p.id === podDef.guard?.poiId);
+      if (poi) pod.guard = { poiId: poi.id, pos: { ...poi.pos }, radius: podDef.guard.radius };
+    }
+    pods.push(pod);
+  }
+  const grid = parseMap(map);
+  const pois = (map.pois ?? []).map((p) => ({
+    id: p.id,
+    tag: p.tag,
+    pos: { ...p.pos },
+    area: p.area.map((a2) => ({ ...a2 })),
+    labelKey: p.labelKey
+  }));
+  const lz = map.landingZone ?? map.soldierSpawns;
+  if (!pois.some((p) => p.tag === "extraction") && lz.length > 0) pois.push(landingZonePoi(lz));
+  const explored = createExplored(grid.width, grid.height);
+  const state = {
+    version: 3,
+    seed: setup.seed >>> 0,
+    rngState: setup.seed >>> 0,
+    mapId: map.id,
+    turn: 1,
+    phase: "player",
+    outcome: "ongoing",
+    grid,
+    units,
+    pods,
+    explored,
+    ...map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {},
+    ...pois.length > 0 ? { pois } : {},
+    ...pois.some((p) => p.tag === "survivor") ? { survivors: survivorsFrom(pois) } : {},
+    ...map.mission ? { mission: structuredClone(map.mission) } : {},
+    actionLog: []
+  };
+  for (const p of map.landingZone ?? []) markExploredFrom(state, p, 0);
+  refreshKnowledge(state);
+  return state;
+}
+function landingZonePoi(lz) {
+  const cx = lz.reduce((a2, p) => a2 + p.x, 0) / lz.length;
+  const cy = lz.reduce((a2, p) => a2 + p.y, 0) / lz.length;
+  const pos = [...lz].sort(
+    (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy)
+  )[0];
+  return {
+    id: "extraction1",
+    tag: "extraction",
+    pos: { ...pos },
+    area: lz.map((p) => ({ ...p })),
+    labelKey: "poi.extraction"
+  };
+}
+function refreshKnowledge(state) {
+  refreshExplored(state);
+  const soldiers = activeSoldiers(state);
+  for (const pod of state.pods) {
+    if (pod.revealed) continue;
+    pod.revealed = pod.unitIds.some((id) => {
+      const u = getUnit(state, id);
+      return u.status !== "dead" && soldiers.some(
+        (s) => canSeeFrom(state, s.pos, u.pos) || state.recon !== void 0 && distSq(s.pos, u.pos) <= state.recon * state.recon
+      );
+    });
+  }
+}
+var fail16 = (key5, vars) => ({
+  ok: false,
+  error: vars ? { key: key5, vars } : { key: key5 }
+});
+var OK2 = { ok: true };
+function actorCheck(state, unitId, needAp = 1) {
+  if (state.outcome !== "ongoing") return fail16("battle.error.battle_over");
+  if (state.phase !== "player") return fail16("battle.error.not_player_phase");
+  const unit = getUnit(state, unitId);
+  if (!unit) return fail16("battle.error.no_unit");
+  if (unit.team !== "player" || isTurret(unit)) return fail16("battle.error.not_your_unit");
+  if (unit.status !== "active") return fail16("battle.error.unit_down");
+  if (unit.panicked) return fail16("battle.error.panicked");
+  if (unit.ap < needAp) return fail16("battle.error.no_ap");
+  return { ...OK2, unit };
+}
+function medkitTargetCheck(state, unit, target) {
+  if (target.team !== "player" || !isOnBoard(target)) return fail16("battle.error.bad_target");
+  if (distSq(unit.pos, target.pos) > MEDKIT_RANGE * MEDKIT_RANGE)
+    return fail16("battle.error.out_of_range");
+  if (target.status === "active" && target.hp >= target.maxHp) return fail16("battle.error.full_hp");
+  if (!canSeeFrom(state, unit.pos, target.pos, MEDKIT_RANGE)) return fail16("battle.error.no_los");
+  return OK2;
+}
+function canPerform2(state, action) {
+  if (action.type === "endTurn") {
+    if (state.outcome !== "ongoing") return fail16("battle.error.battle_over");
+    return state.phase === "player" ? OK2 : fail16("battle.error.not_player_phase");
+  }
+  const need2 = action.type === "dash" ? 2 : action.type === "ability" ? getAbility(action.abilityId)?.ap ?? 1 : 1;
+  const a2 = actorCheck(state, action.unitId, need2);
+  if (!a2.ok || !a2.unit) return a2;
+  const unit = a2.unit;
+  if (unit.dashShot && action.type !== "shoot") {
+    return fail16("battle.error.dash_shot_only");
+  }
+  switch (action.type) {
+    case "move":
+    case "dash": {
+      const dash = action.type === "dash";
+      const tile = getReachableTiles(state, unit.id, dash ? 2 : 1).find(
+        (t) => t.x === action.to.x && t.y === action.to.y
+      );
+      return tile ? OK2 : fail16("battle.error.unreachable");
+    }
+    case "shoot": {
+      const target = getUnit(state, action.targetId);
+      if (!target || target.team !== "enemy" || !isOnBoard(target))
+        return fail16("battle.error.bad_target");
+      if (unit.ammo !== null && unit.ammo <= 0) return fail16("battle.error.no_ammo");
+      if (isShielded(state, target)) return fail16("battle.error.core_shielded");
+      if (!canTarget(state, unit, target) || isConcealed(state, target)) {
+        return fail16("battle.error.no_los");
+      }
+      if (unit.weapon.range === "melee" && chebyshev(unit.pos, target.pos) > 1) {
+        return fail16("battle.error.out_of_range");
+      }
+      return OK2;
+    }
+    case "ability":
+      return abilityCheck(state, unit, action);
+    case "overwatch":
+      return unit.ammo !== null && unit.ammo <= 0 ? fail16("battle.error.no_ammo") : OK2;
+    case "hunker":
+      return OK2;
+    case "reload":
+      return unit.ammo === null || unit.ammo >= (unit.maxAmmo ?? 0) ? fail16("battle.error.full_ammo") : OK2;
+    case "useItem": {
+      if (unit.medkits <= 0) return fail16("battle.error.no_item");
+      const target = getUnit(state, action.targetId);
+      return target ? medkitTargetCheck(state, unit, target) : fail16("battle.error.bad_target");
+    }
+    case "revive": {
+      const target = getUnit(state, action.targetId);
+      if (!target || target.team !== "player" || target.status !== "downed")
+        return fail16("battle.error.bad_target");
+      return chebyshev(unit.pos, target.pos) <= 1 ? OK2 : fail16("battle.error.out_of_range");
+    }
+    case "interact": {
+      const light = hardLightPoi(state);
+      if (light && action.poiId === light.id) {
+        return isAtPoi(light, unit.pos) ? OK2 : fail16("battle.error.not_at_poi");
+      }
+      const poi = interactPoi(state);
+      if (!poi || poi.id !== action.poiId) return fail16("battle.error.bad_target");
+      if (state.objectiveDone) return fail16("battle.error.objective_done");
+      if (needsHack(state) && !(unit.classId === "engineer" && hasAbility2(unit, "hack"))) {
+        return fail16("battle.error.needs_engineer");
+      }
+      return isAtPoi(poi, unit.pos) ? OK2 : fail16("battle.error.not_at_poi");
+    }
+    case "evac": {
+      const zone = evacZone(state);
+      return zone && inArea(zone, unit.pos) ? OK2 : fail16("battle.error.not_in_zone");
+    }
+  }
+}
+function emit(ctx, e2) {
+  ctx.events.push(e2);
+}
+function applyAction2(state, action) {
+  const check = canPerform2(state, action);
+  if (!check.ok) return { ok: false, state, events: [], error: check.error };
+  const next = structuredClone(state);
+  const rng = new Rng(0);
+  rng.setState(next.rngState);
+  const ctx = { state: next, rng, events: [] };
+  next.actionLog.push({ turn: next.turn, action: structuredClone(action) });
+  perform2(ctx, action);
+  refreshKnowledge(next);
+  next.rngState = rng.getState();
+  return { ok: true, state: next, events: ctx.events, error: null };
+}
+function perform2(ctx, action) {
+  const { state } = ctx;
+  if (action.type === "endTurn") {
+    runEndTurn(ctx);
+    return;
+  }
+  const unit = getUnit(state, action.unitId);
+  switch (action.type) {
+    case "move":
+    case "dash": {
+      const dash = action.type === "dash";
+      const path = findPath(state, unit.id, action.to, dash ? 2 : 1);
+      unit.ap -= dash ? 2 : 1;
+      delete unit.steady;
+      performMove(ctx, unit, path, dash);
+      if (dash && unit.runGun && unit.status === "active") {
+        delete unit.runGun;
+        unit.ap = 1;
+        unit.dashShot = true;
+      }
+      break;
+    }
+    case "shoot": {
+      const target = getUnit(state, action.targetId);
+      resolveShot(ctx, unit, target, false);
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
+      delete unit.dashShot;
+      break;
+    }
+    case "overwatch":
+      unit.overwatch = true;
+      unit.ap = 0;
+      emit(ctx, { type: "overwatch_set", unitId: unit.id });
+      break;
+    case "hunker":
+      unit.hunkered = true;
+      unit.ap = 0;
+      emit(ctx, { type: "hunkered", unitId: unit.id });
+      break;
+    case "reload":
+      unit.ammo = unit.maxAmmo;
+      unit.ap -= 1;
+      emit(ctx, { type: "reloaded", unitId: unit.id });
+      break;
+    case "useItem": {
+      const target = getUnit(state, action.targetId);
+      unit.ap -= 1;
+      unit.medkits -= 1;
+      if (target.status === "downed") {
+        standUp(ctx, unit, target, STABILIZE_HP);
+      } else {
+        const heal = hasAbility2(unit, "field_surgeon") ? SURGEON_HEAL : MEDKIT_HEAL + (hasAbility2(unit, "field_triage") ? TRIAGE_HEAL : 0);
+        const amount = Math.min(heal, target.maxHp - target.hp);
+        target.hp += amount;
+        emit(ctx, { type: "healed", unitId: unit.id, targetId: target.id, amount });
+      }
+      break;
+    }
+    case "revive": {
+      const target = getUnit(state, action.targetId);
+      unit.ap -= 1;
+      standUp(ctx, unit, target, reviveHp(unit, target));
+      break;
+    }
+    case "evac": {
+      const zone = evacZone(state);
+      unit.status = "evacuated";
+      unit.ap = 0;
+      unit.overwatch = false;
+      unit.hunkered = false;
+      emit(ctx, { type: "evacuated", unitId: unit.id, poiId: zone.id });
+      if (activeRoster(state).length === 0) ctx.events.push(...extractSurvivors(state));
+      break;
+    }
+    case "ability":
+      performAbility(state, unit, action, abilityHooks(ctx));
+      break;
+    case "interact": {
+      interact(ctx, unit, action.poiId);
+      break;
+    }
+  }
+  checkOutcome(ctx);
+}
+function abilityHooks(ctx) {
+  return {
+    emit: (e2) => emit(ctx, e2),
+    shoot: (attacker, target, opts) => resolveShot(ctx, attacker, target, false, opts),
+    move: (unit, to) => {
+      const path = findPath(ctx.state, unit.id, to, 1);
+      delete unit.steady;
+      performMove(ctx, unit, path, false, false, true);
+    },
+    standUp: (healer, target, hp) => standUp(ctx, healer, target, hp),
+    newId: (prefix) => {
+      let n = 1;
+      while (getUnit(ctx.state, `${prefix}${n}`)) n++;
+      return `${prefix}${n}`;
+    }
+  };
+}
+function interact(ctx, unit, poiId) {
+  const { state } = ctx;
+  emit(ctx, { type: "interacted", unitId: unit.id, poiId });
+  if (state.hardLight && poiId === state.hardLight.poiId) {
+    unit.ap -= 1;
+    breakHardLight(state);
+    return;
+  }
+  if (!needsHack(state)) {
+    unit.ap -= 1;
+    state.objectiveDone = true;
+    emit(ctx, { type: "objective_complete", poiId });
+    wakeAtObjective(ctx);
+    return;
+  }
+  const h = state.hack;
+  const goes = h && h.unitId === unit.id && h.poiId === poiId && h.turn === state.turn - 1;
+  const left = (goes ? h.left : state.mission?.hackTurns ?? HACK_TURNS2) - 1;
+  if (left <= 0) {
+    delete state.hack;
+    unit.ap -= 1;
+    state.objectiveDone = true;
+    emit(ctx, { type: "objective_complete", poiId });
+    wakeAtObjective(ctx);
+    return;
+  }
+  state.hack = { poiId, unitId: unit.id, left, turn: state.turn };
+  unit.ap = 0;
+}
+function hardLightPoi(state) {
+  const h = state.hardLight;
+  return h && !h.broken ? state.pois?.find((p) => p.id === h.poiId) : void 0;
+}
+function breakHardLight(state) {
+  const h = state.hardLight;
+  h.broken = true;
+  for (const u of state.units) {
+    if (u.team !== "enemy") continue;
+    const fed = Math.min(h.shield, u.maxShield);
+    u.maxShield -= fed;
+    u.shield = Math.min(u.shield, u.maxShield);
+  }
+}
+function wakeAtObjective(ctx) {
+  const o = objectiveOf(ctx.state);
+  if (o.kind !== "interact" || !o.wakesPods) return;
+  activatePods(
+    ctx,
+    ctx.state.pods.filter((p) => !p.active).map((p) => p.id),
+    "noise"
+  );
+}
+function interruptHack(state, unitId) {
+  if (state.hack?.unitId === unitId) delete state.hack;
+}
+function standUp(ctx, healer, target, hp) {
+  target.status = "active";
+  target.hp = hp;
+  target.bleedTurns = null;
+  target.ap = 0;
+  emit(ctx, { type: "revived", unitId: healer.id, targetId: target.id, hp });
+}
+function podsSightedFrom(state, pos) {
+  return state.pods.filter(
+    (pod) => !pod.active && pod.unitIds.some((id) => {
+      const u = getUnit(state, id);
+      return u.status !== "dead" && (canSeeFrom(state, pos, u.pos) || canSeeFrom(state, u.pos, pos, ENEMY_VISION_RANGE));
+    })
+  ).map((p) => p.id);
+}
+function podsHearing(state, pos) {
+  const r2 = POD_NOISE_RADIUS * POD_NOISE_RADIUS;
+  return state.pods.filter(
+    (pod) => !pod.active && pod.unitIds.some((id) => {
+      const u = getUnit(state, id);
+      return u.status !== "dead" && distSq(u.pos, pos) <= r2;
+    })
+  ).map((p) => p.id);
+}
+function activatePods(ctx, podIds, cause) {
+  const { state } = ctx;
+  for (const pod of state.pods) {
+    if (pod.active || !podIds.includes(pod.id)) continue;
+    pod.active = true;
+    pod.revealed = true;
+    emit(ctx, {
+      type: "pod_activated",
+      podId: pod.id,
+      unitIds: pod.unitIds.filter((id) => getUnit(state, id).status !== "dead"),
+      cause
+    });
+    for (const id of pod.unitIds) {
+      const u = getUnit(state, id);
+      if (u.status === "dead" || isPlough(u)) continue;
+      const soldiers = activeSoldiers(state);
+      const to = pickScamperTile(state, u, soldiers);
+      if (to) {
+        const path = findPath(state, u.id, to, 1);
+        if (path) performMove(ctx, u, path, false, true);
+      }
+      if (state.phase === "enemy") u.ap = 0;
+    }
+  }
+}
+function makeNoise(ctx, from) {
+  const heard = podsHearing(ctx.state, from);
+  if (heard.length > 0) activatePods(ctx, heard, "noise");
+}
+function performMove(ctx, unit, path, dash, scamper = false, quiet = false) {
+  const { state } = ctx;
+  if (unit.team === "player") interruptHack(state, unit.id);
+  let from = { ...unit.pos };
+  let segment = [];
+  const flush = () => {
+    if (segment.length === 0) return;
+    emit(ctx, {
+      type: "moved",
+      unitId: unit.id,
+      from,
+      path: segment,
+      dash,
+      ...scamper ? { scamper: true } : {}
+    });
+    from = { ...unit.pos };
+    segment = [];
+  };
+  const ownPod = unit.team === "enemy" ? state.pods.find((p) => p.id === unit.podId) : void 0;
+  const wasSleeping = !!ownPod && !ownPod.active;
+  let revealed = [];
+  for (const step of path) {
+    unit.pos = { ...step };
+    segment.push({ ...step });
+    if (unit.team === "player") {
+      markExploredFrom(state, unit.pos);
+      revealed = podsSightedFrom(state, unit.pos);
+      if (revealed.length > 0) break;
+      continue;
+    }
+    if (quiet) continue;
+    for (const s of state.units) {
+      if (unit.status === "dead") break;
+      if (s.team !== "player" || s.status !== "active" || !s.overwatch || s.panicked) continue;
+      if (s.ammo !== null && s.ammo <= 0) continue;
+      if (!canSeeFrom(state, s.pos, unit.pos) || isConcealed(state, unit)) continue;
+      if (s.killZone && s.kzHit?.includes(unit.id)) continue;
+      flush();
+      emit(ctx, { type: "overwatch_triggered", unitId: s.id, targetId: unit.id });
+      if (s.killZone) {
+        s.kzHit = [...s.kzHit ?? [], unit.id];
+        s.kzLeft = (s.kzLeft ?? 1) - 1;
+        if (s.kzLeft <= 0) s.overwatch = false;
+      } else s.overwatch = false;
+      resolveShot(ctx, s, unit, true);
+    }
+    if (unit.status === "dead" || wasSleeping && ownPod?.active) break;
+  }
+  flush();
+  if (unit.status !== "dead") {
+    if (unit.team === "player" && revealed.length > 0) activatePods(ctx, revealed, "sight");
+    if (tileAt(state.grid, unit.pos) === "hazard")
+      applyDirectDamage(ctx, unit, HAZARD_DAMAGE, "hazard");
+  }
+}
+function resolveShot(ctx, attacker, target, overwatch, opts = {}) {
+  const { state, rng } = ctx;
+  const preview = computeShot(
+    state,
+    attacker,
+    target,
+    attacker.pos,
+    overwatch && !attacker.killZone
+  );
+  const roll = rng.int(1, 100);
+  let result = opts.sureHit ? "hit" : roll <= preview.hit ? "hit" : roll <= preview.hit + preview.graze ? "graze" : "miss";
+  if (attacker.ammo !== null) attacker.ammo = Math.max(0, attacker.ammo - 1);
+  const deadeye = attacker.deadeye === true;
+  delete attacker.deadeye;
+  delete attacker.steady;
+  attacker.grit = false;
+  let damage = 0;
+  let shieldDamage = 0;
+  let healthDamage = 0;
+  let armorStripped = 0;
+  let shieldBroke = false;
+  if (result === "hit" && (rng.int(1, 100) <= preview.crit || opts.sureCrit)) result = "crit";
+  if (result !== "miss") {
+    let dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
+    if (deadeye) dmgRoll = roundHalfUp(dmgRoll * DEADEYE_DAMAGE_MULT);
+    dmgRoll *= backMultiplier(state, target, attacker.pos);
+    const res3 = calculateDamage({
+      roll: dmgRoll,
+      crit: result === "crit",
+      graze: result === "graze",
+      type: attacker.weapon.type,
+      armor: effectiveArmor(state, attacker, target),
+      shield: target.shield
+    });
+    shieldDamage = res3.shieldDamage;
+    healthDamage = res3.healthDamage;
+    armorStripped = res3.armorStripped;
+    damage = shieldDamage + healthDamage;
+    shieldBroke = res3.shieldBroken && target.shield > 0;
+    target.shield -= shieldDamage;
+    target.hp -= healthDamage;
+    target.armor -= armorStripped;
+    target.hitThisRound = true;
+    if (hasAbility2(attacker, "shredder") && target.armor > 0) {
+      target.armor = Math.max(0, target.armor - SHREDDER_STRIP);
+    }
+    interruptHack(state, target.id);
+  }
+  const landed = result === "hit" || result === "crit";
+  emit(ctx, {
+    type: "shot",
+    attackerId: attacker.id,
+    targetId: target.id,
+    hitChance: preview.hit,
+    critChance: preview.crit,
+    grazeChance: preview.graze,
+    roll,
+    result,
+    hit: landed,
+    crit: result === "crit",
+    graze: result === "graze",
+    damage,
+    shieldDamage,
+    healthDamage,
+    armorStripped,
+    overwatch,
+    ammoLeft: attacker.ammo
+  });
+  if (!landed && preview.hit >= GRIT_THRESHOLD) {
+    attacker.grit = true;
+    emit(ctx, { type: "grit_gained", unitId: attacker.id });
+  }
+  if (attacker.weapon.type === "explosive") {
+    const sources = getCoverAgainst(state.grid, target.pos, attacker.pos).sources;
+    for (const p of sources) {
+      const was = state.grid.tiles[p.y][p.x];
+      (state.ruins ??= []).push({ pos: { ...p }, tile: was });
+      state.grid.tiles[p.y][p.x] = "open";
+    }
+    if (sources.length > 0) emit(ctx, { type: "cover_destroyed", tiles: sources });
+  }
+  if (attacker.defId === "walker" && result !== "miss") splash(ctx, attacker, target);
+  if (shieldBroke) {
+    target.shieldBroken = SHIELD_BROKEN_TURNS;
+    emit(ctx, { type: "shield_broken", unitId: target.id });
+  }
+  if (target.defId === "walker" && !target.legsDown && target.hp <= target.maxHp * BREAKER_LEGS_AT && target.hp > 0) {
+    target.legsDown = true;
+    emit(ctx, { type: "legs_destroyed", unitId: target.id });
+  }
+  if (result !== "miss" && target.hp <= 0) {
+    loseUnit(ctx, target, "damage");
+    if (state.phase === "player" && attacker.team === "player" && target.team === "enemy" && !attacker.refunded && (hasAbility2(attacker, "reaper_rush") || hasAbility2(attacker, "breacher_drill") && attacker.weapon.id === "sg4")) {
+      attacker.refunded = true;
+      attacker.refundAp = 1;
+    }
+  } else if (target.boss && target.status !== "dead") bossPhase(ctx, target);
+  if (attacker.team === "player") makeNoise(ctx, attacker.pos);
+}
+function splash(ctx, attacker, target) {
+  const hit = ctx.state.units.filter(
+    (u) => u.team === "player" && u.status === "active" && u.id !== target.id && !isTurret(u) && chebyshev(u.pos, target.pos) <= 1
+  );
+  if (hit.length === 0) return;
+  emit(ctx, { type: "splash", unitId: attacker.id, targetIds: hit.map((u) => u.id) });
+  for (const u of hit) applyDirectDamage(ctx, u, BREAKER_SPLASH, "burst");
+}
+function ploughTurn(ctx, core) {
+  const { state, rng } = ctx;
+  const mark = pickMark(state, core);
+  if (mark) {
+    const at = { ...mark.pos };
+    const erased = plough(state, at);
+    if (erased.length > 0) emit(ctx, { type: "cover_destroyed", tiles: erased });
+    const hit = caughtIn(state, at);
+    emit(ctx, { type: "splash", unitId: core.id, targetIds: hit.map((u) => u.id) });
+    for (const u of hit) {
+      const res3 = calculateDamage({
+        roll: rng.int(core.weapon.damage[0], core.weapon.damage[1]),
+        crit: false,
+        graze: false,
+        // Armor takes its share and is left whole: a mortar that stripped it every turn would leave no way to stand.
+        type: "kinetic",
+        armor: u.armor,
+        shield: u.shield
+      });
+      u.shield -= res3.shieldDamage;
+      applyDirectDamage(ctx, u, res3.healthDamage, "burst");
+    }
+  }
+  const walked = stride(state, core);
+  if (walked.erased.length > 0) emit(ctx, { type: "cover_destroyed", tiles: walked.erased });
+  for (const m of walked.moves) {
+    emit(ctx, { type: "moved", unitId: m.unit.id, from: m.from, path: [m.to], dash: false });
+  }
+}
+function callMotes(ctx, unit) {
+  const cfg = CALLERS[unit.defId];
+  const { state } = ctx;
+  if (!cfg || (unit.calls ?? 0) >= cfg.waves || state.turn % cfg.every !== 0) return;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && samePos(u.pos, p));
+  const near = [];
+  for (let radius = 1; radius <= 4 && near.length < cfg.count; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const p = { x: unit.pos.x + dx, y: unit.pos.y + dy };
+        if (near.length < cfg.count && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+      }
+    }
+  }
+  if (near.length === 0) return;
+  unit.calls = (unit.calls ?? 0) + 1;
+  const pod = {
+    id: `call_${unit.id}_${unit.calls}`,
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true
+  };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  for (const pos of near) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, "mote", pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  state.pods.push(pod);
+  emit(ctx, { type: "enemy_called", unitId: unit.id, unitIds: [...pod.unitIds] });
+}
+function bossPhase(ctx, boss) {
+  const { state } = ctx;
+  if ((boss.phase ?? 1) >= 2 || boss.hp > boss.maxHp / 2) return;
+  boss.phase = 2;
+  boss.cloaked = true;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const near = [];
+  for (let radius = 1; radius <= 6 && near.length < KEL_VAS_MOTES; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const p = { x: boss.pos.x + dx, y: boss.pos.y + dy };
+        if (near.length < KEL_VAS_MOTES && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+      }
+    }
+  }
+  const pod = {
+    id: "kel_vas_motes",
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true
+  };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  for (const pos of near) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, "mote", pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  if (pod.unitIds.length > 0) state.pods.push(pod);
+  emit(ctx, { type: "boss_phase", unitId: boss.id, phase: 2, unitIds: [...pod.unitIds] });
+}
+function applyDirectDamage(ctx, unit, amount, cause) {
+  if (unit.status !== "active") return;
+  unit.hp -= amount;
+  unit.hitThisRound = true;
+  interruptHack(ctx.state, unit.id);
+  if (cause === "hazard") emit(ctx, { type: "hazard_damage", unitId: unit.id, amount });
+  if (unit.hp <= 0) loseUnit(ctx, unit, cause);
+}
+function loseUnit(ctx, unit, cause) {
+  unit.hp = 0;
+  interruptHack(ctx.state, unit.id);
+  unit.overwatch = false;
+  unit.hunkered = false;
+  unit.ap = 0;
+  if (unit.team === "player" && cause !== "bleed_out" && !isTurret(unit)) {
+    unit.status = "downed";
+    const care = ctx.state.units.some(
+      (m) => m.team === "player" && m.status === "active" && m.id !== unit.id && hasAbility2(m, "field_care") && chebyshev(m.pos, unit.pos) <= FIELD_CARE_RANGE
+    );
+    unit.bleedTurns = BLEED_OUT_TURNS + (care ? FIELD_CARE_TURNS : 0);
+    emit(ctx, { type: "unit_downed", unitId: unit.id });
+    panicCheck(ctx, unit);
+    return;
+  }
+  unit.status = "dead";
+  unit.bleedTurns = null;
+  emit(ctx, { type: "unit_died", unitId: unit.id, cause });
+  if (unit.team === "player") {
+    if (!isTurret(unit)) panicCheck(ctx, unit);
+    return;
+  }
+  const pod = ctx.state.pods.find((p) => p.id === unit.podId);
+  if (unit.defId === "mote") {
+    const adjacent = ctx.state.units.filter(
+      (u) => u.status === "active" && u.id !== unit.id && chebyshev(u.pos, unit.pos) <= 1
+    );
+    if (adjacent.length > 0) {
+      emit(ctx, { type: "burst", unitId: unit.id, targetIds: adjacent.map((u) => u.id) });
+      for (const u of adjacent) applyDirectDamage(ctx, u, MOTE_BURST_DAMAGE, "burst");
+    }
+  }
+  if (unit.defId === PLOUGH_CORE) {
+    for (const u of ctx.state.units) {
+      if (u.defId === PLOUGH_LEG && u.status !== "dead") loseUnit(ctx, u, cause);
+    }
+  }
+  if (unit.defId === "colossus") {
+    for (const u of ctx.state.units) {
+      if (u.team === "enemy" && u.defId === "colossus" && u.status === "active" && !u.enraged) {
+        u.enraged = true;
+        emit(ctx, { type: "enraged", unitId: u.id });
+      }
+    }
+  }
+  if (pod && pod.leaderId === unit.id) {
+    for (const id of pod.unitIds) {
+      const u = getUnit(ctx.state, id);
+      if (u.defId === "skitter" && u.status !== "dead" && !u.fleeing) {
+        u.fleeing = true;
+        emit(ctx, { type: "enemy_fleeing", unitId: u.id });
+      }
+    }
+  }
+}
+function panicCheck(ctx, fallen) {
+  for (const s of ctx.state.units) {
+    if (s.team !== "player" || s.status !== "active" || s.id === fallen.id || s.panicked) continue;
+    if (distSq(s.pos, fallen.pos) > PANIC_RADIUS * PANIC_RADIUS) continue;
+    const success = ctx.rng.int(1, 100) <= s.will;
+    emit(ctx, { type: "will_check", unitId: s.id, success });
+    if (!success) {
+      s.panicked = true;
+      s.overwatch = false;
+      s.ap = 0;
+      emit(ctx, { type: "panicked", unitId: s.id });
+    }
+  }
+}
+function checkOutcome(ctx) {
+  const { state } = ctx;
+  if (state.outcome !== "ongoing") return;
+  let outcome = null;
+  if (missionVictory(state)) outcome = "victory";
+  else if (activeRoster(state).length === 0) {
+    const out = state.units.some((u) => u.team === "player" && u.status === "evacuated");
+    outcome = !out ? "defeat" : state.objectiveDone ? "victory" : "aborted";
+  }
+  if (outcome === "victory" && !evacZone(state)) {
+    for (const s of state.survivors ?? []) {
+      if (s.status !== "following") continue;
+      s.status = "out";
+      emit(ctx, { type: "survivor_out", survivorId: s.id });
+    }
+  }
+  if (outcome) endBattle(ctx, outcome);
+}
+function endBattle(ctx, outcome) {
+  ctx.state.outcome = outcome;
+  ctx.state.phase = "ended";
+  emit(ctx, { type: "battle_ended", outcome });
+}
+function runEndTurn(ctx) {
+  const { state } = ctx;
+  for (const u of state.units) {
+    if (u.team !== "player" || u.status !== "downed" || u.bleedTurns === null) continue;
+    u.bleedTurns -= 1;
+    emit(ctx, { type: "bleed_tick", unitId: u.id, remaining: u.bleedTurns });
+    if (u.bleedTurns <= 0) loseUnit(ctx, u, "bleed_out");
+  }
+  checkOutcome(ctx);
+  if (state.outcome !== "ongoing") return;
+  state.phase = "enemy";
+  emit(ctx, { type: "turn_started", turn: state.turn, phase: "enemy" });
+  for (const u of state.units) {
+    if (u.team === "enemy") u.ap = AP_PER_TURN + (u.enraged ? BULWARK_ENRAGED_AP : 0);
+  }
+  runPatrols(ctx);
+  checkOutcome(ctx);
+  if (state.outcome !== "ongoing") return;
+  for (const enemy of state.units.filter((u) => u.team === "enemy")) {
+    if (enemy.status === "dead") continue;
+    const pod = state.pods.find((p) => p.id === enemy.podId);
+    if (!pod || !pod.active) continue;
+    runEnemyTurn(ctx, enemy);
+    checkOutcome(ctx);
+    if (state.outcome !== "ongoing") return;
+  }
+  state.phase = "environment";
+  emit(ctx, { type: "turn_started", turn: state.turn, phase: "environment" });
+  for (const u of state.units) {
+    if (u.status === "active" && tileAt(state.grid, u.pos) === "hazard") {
+      applyDirectDamage(ctx, u, HAZARD_DAMAGE, "hazard");
+    }
+  }
+  for (const u of state.units) {
+    if (u.status === "dead" || u.maxShield === 0) continue;
+    if (u.shieldBroken > 0) u.shieldBroken -= 1;
+    else if (!u.hitThisRound && u.shield < u.maxShield) {
+      const amount = Math.min(SHIELD_RECHARGE, u.maxShield - u.shield);
+      u.shield += amount;
+      emit(ctx, { type: "shield_recharged", unitId: u.id, amount });
+    }
+  }
+  for (const u of state.units) u.hitThisRound = false;
+  if (state.domes) {
+    for (const d of state.domes) d.turns -= 1;
+    state.domes = state.domes.filter((d) => d.turns > 0);
+    if (state.domes.length === 0) delete state.domes;
+  }
+  ctx.events.push(...stepSurvivors(state));
+  dropReinforcements(ctx);
+  dropWave(ctx);
+  checkOutcome(ctx);
+  if (state.outcome !== "ongoing") return;
+  const limit = state.mission?.turnLimit;
+  if (limit !== void 0 && state.turn >= limit) {
+    endBattle(ctx, "defeat");
+    return;
+  }
+  state.turn += 1;
+  startPlayerPhase(ctx);
+}
+function dropWave(ctx) {
+  const { state } = ctx;
+  const w2 = state.wave;
+  if (!w2 || w2.done || state.turn < w2.turn) return;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const free = w2.spawns.filter((p) => !taken(p));
+  const pod = { id: "wave", active: true, unitIds: [], leaderId: null, revealed: true };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  w2.units.slice(0, free.length).forEach((defId, i) => {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, defId, free[i], pod.id));
+    pod.unitIds.push(id);
+  });
+  if (pod.unitIds.length === 0) return;
+  w2.done = true;
+  state.pods.push(pod);
+  emit(ctx, {
+    type: "pod_activated",
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: "reinforce"
+  });
+}
+function dropReinforcements(ctx) {
+  const { state } = ctx;
+  const r = state.reinforce;
+  if (!r || r.waves >= r.def.maxWaves || state.turn < r.def.firstTurn) return;
+  if ((state.turn - r.def.firstTurn) % r.def.every !== 0) return;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const free = r.def.spawns.filter((p) => !taken(p) && tileAt(state.grid, p) !== null);
+  const wave = r.waves + 1;
+  const pod = {
+    id: `reinforce_${wave}`,
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true
+  };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  for (const pos of free.slice(0, r.def.count)) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, r.def.defId, pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  if (pod.unitIds.length === 0) return;
+  r.waves = wave;
+  state.pods.push(pod);
+  emit(ctx, {
+    type: "pod_activated",
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: "reinforce"
+  });
+}
+function startPlayerPhase(ctx) {
+  const { state } = ctx;
+  state.phase = "player";
+  emit(ctx, { type: "turn_started", turn: state.turn, phase: "player" });
+  for (const u of state.units) {
+    if (u.team !== "player" || !isOnBoard(u)) continue;
+    u.ap = u.status === "active" && !isTurret(u) ? AP_PER_TURN : 0;
+    u.hunkered = false;
+    u.overwatch = isTurret(u) && u.status === "active";
+  }
+  for (const u of state.units) {
+    delete u.temp;
+    delete u.killZone;
+    delete u.kzLeft;
+    delete u.kzHit;
+    delete u.steady;
+    delete u.deadeye;
+    delete u.runGun;
+    delete u.dashShot;
+    delete u.refunded;
+    delete u.refundAp;
+    if (u.cd) {
+      for (const k of Object.keys(u.cd)) {
+        const left = u.cd[k] - 1;
+        if (left > 0) u.cd[k] = left;
+        else delete u.cd[k];
+      }
+    }
+    if (u.team === "enemy") {
+      delete u.suppressed;
+      delete u.revealed;
+    }
+  }
+  for (const u of state.units) {
+    if (u.team !== "player" || u.status !== "active") continue;
+    const m = auraBonus(state, u).mobility;
+    if (m !== 0) u.temp = { ...u.temp, mobility: m };
+  }
+  for (const u of state.units) {
+    if (u.team !== "player" || u.status !== "active" || !u.panicked) continue;
+    emit(ctx, { type: "panic_acted", unitId: u.id });
+    const flee = pickFleeTile(state, u, livingEnemies(state), 2);
+    if (flee) {
+      const path = findPath(state, u.id, flee.to, 2);
+      performMove(ctx, u, path, flee.dash);
+    }
+    if (u.status === "active") u.hunkered = true;
+    u.panicked = false;
+    u.ap = 0;
+  }
+  checkOutcome(ctx);
+}
+function runPatrols(ctx) {
+  const { state } = ctx;
+  for (const pod of state.pods) {
+    if (pod.active || !pod.patrol) continue;
+    const members = pod.unitIds.map((id) => getUnit(state, id)).filter((u) => u.status !== "dead");
+    if (members.length === 0) continue;
+    const leader = members.find((u) => u.id === pod.leaderId) ?? members[0];
+    const { waypoints } = pod.patrol;
+    if (samePos(leader.pos, waypoints[pod.patrol.next]))
+      pod.patrol.next = (pod.patrol.next + 1) % waypoints.length;
+    walkToward(ctx, leader, waypoints[pod.patrol.next]);
+    if (pod.active) continue;
+    if (samePos(leader.pos, waypoints[pod.patrol.next]))
+      pod.patrol.next = (pod.patrol.next + 1) % waypoints.length;
+    for (const m of members) {
+      if (m.id === leader.id || m.status === "dead") continue;
+      walkToward(ctx, m, leader.pos);
+      if (pod.active) break;
+    }
+    if (pod.active) continue;
+    const seen = state.units.some(
+      (s) => s.team === "player" && s.status === "active" && members.some(
+        (m) => m.status !== "dead" && canSeeFrom(state, m.pos, s.pos, ENEMY_VISION_RANGE)
+      )
+    );
+    if (seen) activatePods(ctx, [pod.id], "seen");
+  }
+}
+function walkToward(ctx, unit, goal) {
+  const { state } = ctx;
+  const field = distanceField(state, goal);
+  const at = (p) => field[p.y][p.x];
+  let best = null;
+  let bestD = at(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, 1)) {
+    const d = at(t);
+    if (d < bestD) {
+      bestD = d;
+      best = { x: t.x, y: t.y };
+    }
+  }
+  if (!best) return;
+  const path = findPath(state, unit.id, best, 1);
+  if (path) performMove(ctx, unit, path, false);
+}
+function runEnemyTurn(ctx, unit) {
+  const { state } = ctx;
+  if (isPlough(unit)) {
+    if (unit.defId === PLOUGH_CORE) ploughTurn(ctx, unit);
+    unit.ap = 0;
+    return;
+  }
+  callMotes(ctx, unit);
+  while (unit.status !== "dead" && unit.ap > 0 && state.outcome === "ongoing") {
+    const d = decideEnemy(state, unit);
+    if (d.kind === "hold") break;
+    if (d.kind === "move") {
+      const cost = d.dash ? 2 : 1;
+      const path = findPath(state, unit.id, d.to, cost);
+      if (!path) break;
+      unit.ap -= cost;
+      performMove(ctx, unit, path, d.dash);
+      continue;
+    }
+    const target = getUnit(state, d.targetId);
+    resolveShot(ctx, unit, target, false);
+    unit.ap = 0;
+  }
+  unit.ap = 0;
+}
+
+// src/shared/battle/mapcheck.ts
+function validateMap(def2) {
+  const errors = [];
+  let grid;
+  try {
+    grid = parseMap(def2);
+  } catch (e2) {
+    return [e2.message];
+  }
+  const walkable = (p) => inBounds(grid, p) && isWalkable(grid, p);
+  const spawns = def2.soldierSpawns;
+  if (spawns.length < 4) errors.push("needs at least 4 soldier spawns");
+  for (const s of spawns) if (!walkable(s)) errors.push(`spawn ${s.x},${s.y} is not walkable`);
+  const lz = def2.landingZone ?? [];
+  for (const s of spawns)
+    if (!lz.some((p) => samePos(p, s)))
+      errors.push(`spawn ${s.x},${s.y} is outside the landing zone`);
+  for (const p of lz) if (!walkable(p)) errors.push(`landing tile ${p.x},${p.y} is not walkable`);
+  const start = spawns[0];
+  const reach = /* @__PURE__ */ new Set();
+  if (start && walkable(start)) {
+    const queue = [start];
+    reach.add(start.y * grid.width + start.x);
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i];
+      for (const n of neighbors8(grid, cur)) {
+        const diag = n.x !== cur.x && n.y !== cur.y;
+        if (!walkable(n) || reach.has(n.y * grid.width + n.x)) continue;
+        if (diag && (!walkable({ x: cur.x + (n.x - cur.x), y: cur.y }) || !walkable({ x: cur.x, y: n.y })))
+          continue;
+        reach.add(n.y * grid.width + n.x);
+        queue.push(n);
+      }
+    }
+  }
+  const reachable2 = (p) => reach.has(p.y * grid.width + p.x);
+  const seenPos = /* @__PURE__ */ new Set();
+  for (const pod of def2.pods) {
+    if (pod.units.length === 0) errors.push(`pod ${pod.id} is empty`);
+    for (const u of pod.units) {
+      const k = `${u.pos.x},${u.pos.y}`;
+      if (!walkable(u.pos)) errors.push(`pod ${pod.id}: unit at ${k} is not on walkable ground`);
+      else if (!reachable2(u.pos))
+        errors.push(`pod ${pod.id}: unit at ${k} cannot be reached from the landing zone`);
+      if (seenPos.has(k)) errors.push(`two units share ${k}`);
+      seenPos.add(k);
+    }
+    for (const w2 of pod.patrol ?? []) {
+      if (!walkable(w2) || !reachable2(w2))
+        errors.push(`pod ${pod.id}: waypoint ${w2.x},${w2.y} is not reachable`);
+    }
+  }
+  const probe = { grid, units: [] };
+  for (const pod of def2.pods) {
+    for (const u of pod.units) {
+      for (const p of lz) {
+        if (canSeeFrom(probe, p, u.pos, VISION_RANGE))
+          errors.push(
+            `pod ${pod.id}: unit at ${u.pos.x},${u.pos.y} is visible from landing tile ${p.x},${p.y}`
+          );
+      }
+    }
+  }
+  return errors;
+}
+
+// src/shared/battle/fortify.ts
+var key2 = (p) => `${p.x},${p.y}`;
+var TAU = Math.PI * 2;
+var turn = (a2, b) => {
+  let d = (a2 - b) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d <= -Math.PI) d += TAU;
+  return d;
+};
+function reserved(map) {
+  const out = /* @__PURE__ */ new Set();
+  for (const p of map.soldierSpawns) out.add(key2(p));
+  for (const p of map.landingZone ?? []) out.add(key2(p));
+  for (const pod of map.pods) for (const u of pod.units) out.add(key2(u.pos));
+  for (const poi of map.pois ?? []) {
+    out.add(key2(poi.pos));
+    for (const a2 of poi.area) out.add(key2(a2));
+  }
+  for (const p of map.turrets ?? []) out.add(key2(p));
+  return out;
+}
+function everyPodReachable(map) {
+  const grid = parseMap(map);
+  const start = map.soldierSpawns[0];
+  if (!start) return true;
+  const seen = /* @__PURE__ */ new Set([key2(start)]);
+  const queue = [start];
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const n = { x: cur.x + dx, y: cur.y + dy };
+        if (!isWalkable(grid, n) || seen.has(key2(n))) continue;
+        if (dx !== 0 && dy !== 0) {
+          if (!isWalkable(grid, { x: cur.x + dx, y: cur.y }) || !isWalkable(grid, { x: cur.x, y: cur.y + dy }))
+            continue;
+        }
+        seen.add(key2(n));
+        queue.push(n);
+      }
+    }
+  }
+  return map.pods.every((pod) => pod.units.every((u) => seen.has(key2(u.pos))));
+}
+function facing(map) {
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const n = Math.max(1, lz.length);
+  const cx = lz.reduce((a2, p) => a2 + p.x, 0) / n;
+  const cy = lz.reduce((a2, p) => a2 + p.y, 0) / n;
+  let radius = 0;
+  for (const p of lz) radius = Math.max(radius, Math.hypot(p.x - cx, p.y - cy));
+  let best = null;
+  let bestD = Infinity;
+  for (const pod of map.pods) {
+    for (const u of pod.units) {
+      const d = Math.hypot(u.pos.x - cx, u.pos.y - cy);
+      if (d < bestD) {
+        bestD = d;
+        best = u.pos;
+      }
+    }
+  }
+  const angle = best ? Math.atan2(best.y - cy, best.x - cx) : -Math.PI / 2;
+  return { cx, cy, angle, radius };
+}
+function placeTurrets(map, count) {
+  if (count <= 0) return [];
+  const grid = parseMap(map);
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const taken = reserved(map);
+  const f = facing(map);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const want = f.angle + (i === 0 ? 0 : (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2) * 0.55);
+    let best = null;
+    for (let y = 0; y < grid.height; y++) {
+      for (let x = 0; x < grid.width; x++) {
+        const p = { x, y };
+        if (taken.has(key2(p)) || !isWalkable(grid, p) || grid.tiles[y]?.[x] !== "open") continue;
+        const gap = Math.min(...lz.map((l) => Math.max(Math.abs(l.x - x), Math.abs(l.y - y))));
+        if (gap < 2 || gap > 3) continue;
+        const off = Math.abs(turn(Math.atan2(y - f.cy, x - f.cx), want));
+        const score = off * 10 + gap + (x + y * grid.width) * 1e-6;
+        if (!best || score < best.score) best = { p, score };
+      }
+    }
+    if (!best) break;
+    taken.add(key2(best.p));
+    out.push(best.p);
+  }
+  return out;
+}
+function placeWalls(map, walls, turrets) {
+  const rows = map.rows.map((r) => [...r]);
+  if (walls <= 0) return [...map.rows];
+  const grid = parseMap(map);
+  const taken = reserved({ ...map, turrets });
+  const f = facing(map);
+  const half = Math.min(Math.PI / 2, WALL_HALF_ARC * (1 + 0.4 * (walls - 1)));
+  const arc = [];
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      const d = Math.hypot(x - f.cx, y - f.cy);
+      if (d < WALL_ARC_RADIUS - 0.5 || d >= WALL_ARC_RADIUS + 0.5) continue;
+      const off = turn(Math.atan2(y - f.cy, x - f.cx), f.angle);
+      if (Math.abs(off) > half) continue;
+      const p = { x, y };
+      if (taken.has(key2(p)) || grid.tiles[y]?.[x] !== "open") continue;
+      arc.push({ p, off });
+    }
+  }
+  arc.sort((a2, b) => a2.off - b.off || a2.p.y - b.p.y || a2.p.x - b.p.x);
+  const gaps = new Set(
+    arc.length >= 9 ? [Math.floor(arc.length / 3), Math.floor(2 * arc.length / 3)] : arc.length >= 3 ? [Math.floor(arc.length / 2)] : []
+  );
+  arc.forEach((a2, i) => {
+    if (gaps.has(i)) return;
+    rows[a2.p.y][a2.p.x] = i % 2 === 0 ? "h" : "F";
+  });
+  return rows.map((r) => r.join(""));
+}
+function defenseFortify(map, spec) {
+  const turrets = placeTurrets(map, Math.max(0, Math.floor(spec.turrets)));
+  const pods = map.pods.map((pod) => {
+    const { patrol: _patrol, guard: _guard, ...rest } = pod;
+    void _patrol;
+    void _guard;
+    return { ...rest, assault: true };
+  });
+  const base = { ...map, pods, ...turrets.length > 0 ? { turrets } : {} };
+  if (spec.walls <= 0) return base;
+  const walled = { ...base, rows: placeWalls(base, Math.floor(spec.walls), turrets) };
+  return everyPodReachable(walled) ? walled : base;
+}
+
+// src/data/mapgen/biomes.ts
+function weights(w2) {
+  return {
+    building: 0,
+    yard: 0,
+    plaza: 0,
+    carpark: 0,
+    ruin: 0,
+    graveyard: 0,
+    park: 0,
+    vael: 0,
+    wilds: 0,
+    lz: 0,
+    ...w2
+  };
+}
+var OUTSKIRTS = {
+  id: "outskirts",
+  nameKey: "biome.outskirts.name",
+  plots: ["city_grid", "main_road"],
+  parcelWeights: {
+    building: 10,
+    yard: 3,
+    plaza: 1,
+    carpark: 2,
+    ruin: 2.5,
+    graveyard: 1,
+    park: 1.5,
+    vael: 1.2,
+    wilds: 0.6,
+    lz: 1
+  },
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "day"
+};
+var CANYON = {
+  id: "canyon",
+  nameKey: "biome.canyon.name",
+  plots: ["canyon_floor", "dry_wash"],
+  parcelWeights: weights({ wilds: 10, yard: 4, lz: 1 }),
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "dusk"
+};
+var FARMLAND = {
+  id: "farmland",
+  nameKey: "biome.farmland.name",
+  plots: ["country_road", "field_grid"],
+  parcelWeights: weights({ building: 3, yard: 3, park: 1.5, wilds: 5, lz: 1 }),
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "day"
+};
+var VAEL_SITE = {
+  id: "vael_site",
+  nameKey: "biome.vael_site.name",
+  plots: ["glass_rings", "glass_causeway"],
+  parcelWeights: weights({ vael: 10, yard: 3, lz: 1 }),
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "night",
+  // Vast open glass between the monolith rows is part of the site's identity: allow it to be mostly open.
+  openShareBand: [0.45, 0.92]
+};
+var BIOMES2 = [OUTSKIRTS, CANYON, FARMLAND, VAEL_SITE];
+
+// src/data/mapgen/parcels/dsl.ts
+var POI_MARKS = {
+  T: "terminal",
+  C: "cache",
+  R: "captive",
+  P: "pylon",
+  Y: "vehicle",
+  X: "extraction",
+  E: "defend",
+  L: "landmark",
+  W: "wreck"
+};
+var POD_MARKS = { "1": "interior", "2": "street", "3": "yard" };
+function parseSockets(rows) {
+  const h = rows.length;
+  const w2 = rows[0]?.length ?? 0;
+  const seen = Array.from({ length: h }, () => Array(w2).fill(false));
+  const sockets = [];
+  const clean = rows.map((r) => [...r]);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w2; x++) {
+      const ch = rows[y]?.[x];
+      const poi = POI_MARKS[ch];
+      const pod = POD_MARKS[ch];
+      if (!poi && !pod && ch !== "Z" && ch !== "s") continue;
+      if (seen[y]?.[x]) continue;
+      let x0 = x;
+      let y0 = y;
+      let x1 = x;
+      let y1 = y;
+      const stack = [[x, y]];
+      seen[y][x] = true;
+      while (stack.length > 0) {
+        const [cx, cy] = stack.pop();
+        x0 = Math.min(x0, cx);
+        y0 = Math.min(y0, cy);
+        x1 = Math.max(x1, cx);
+        y1 = Math.max(y1, cy);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= w2 || ny >= h || seen[ny]?.[nx]) continue;
+          if (rows[ny]?.[nx] !== ch) continue;
+          seen[ny][nx] = true;
+          stack.push([nx, ny]);
+        }
+      }
+      const rect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+      if (poi) sockets.push({ kind: "poi", ...rect, tags: [poi] });
+      else if (pod) sockets.push({ kind: "pod", ...rect, tags: [pod] });
+      else if (ch === "Z") sockets.push({ kind: "lz", ...rect, tags: [] });
+      else sockets.push({ kind: "scatter", ...rect, tags: [] });
+    }
+  }
+  const marks = /* @__PURE__ */ new Set([...Object.keys(POI_MARKS), ...Object.keys(POD_MARKS), "Z", "s"]);
+  for (const line of clean)
+    for (let i = 0; i < line.length; i++) if (marks.has(line[i])) line[i] = ".";
+  return { rows: clean.map((l) => l.join("")), sockets };
+}
+function parcel(spec) {
+  const { rows, sockets } = parseSockets(spec.rows);
+  const buildings = (spec.buildings ?? []).map(([x, y, w2, h]) => ({ x, y, w: w2, h }));
+  return {
+    id: spec.id,
+    kind: spec.kind,
+    biomes: spec.biomes ?? ["outskirts"],
+    rows,
+    ...spec.surfaces ? { surfaces: spec.surfaces } : {},
+    ...buildings.length > 0 ? { buildings } : {},
+    entrances: [...spec.entrances].filter((c2) => "nesw".includes(c2)),
+    sockets,
+    ...spec.weight !== void 0 ? { weight: spec.weight } : {},
+    ...spec.zones ? { zones: spec.zones } : {},
+    ...spec.strict ? { strict: true } : {},
+    ...spec.fixedOrientation ? { fixedOrientation: true } : {}
+  };
+}
+
+// src/data/mapgen/parcels/buildings.ts
+var B_SHOP = parcel({
+  id: "b_shop",
+  kind: "building",
+  entrances: "se",
+  buildings: [[0, 0, 8, 8]],
+  rows: [
+    "FFhFFhFF",
+    //
+    "F..F...F",
+    "F..F.T.F",
+    "F......F",
+    "FF.FFF.F",
+    "Fh.hh..F",
+    "F...1...",
+    "FFh..hFF"
+  ]
+});
+var B_RELAY = parcel({
+  id: "b_relay",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 8, 8]],
+  weight: 0.8,
+  rows: [
+    "FFFhhFFF",
+    //
+    "Fh....hF",
+    "F..T...F",
+    ".......F",
+    "F.hFFh.F",
+    "F...1..F",
+    "Fh....hF",
+    "FFF..FFF"
+  ]
+});
+var B_CLINIC = parcel({
+  id: "b_clinic",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 8]],
+  rows: [
+    "FFhFFFhFFFhFFFhF",
+    //
+    "F...F...F...F..F",
+    "F.R.F...F.h.F..F",
+    "F...F...F..TF..F",
+    "FF.FFF.FFF.FF.FF",
+    "F...hh.1hh.....F",
+    "................",
+    "FFh..hFFFFh..hFF"
+  ]
+});
+var B_WAREHOUSE_A = parcel({
+  id: "b_warehouse_a",
+  kind: "building",
+  entrances: "ws",
+  buildings: [[0, 0, 16, 16]],
+  rows: [
+    "FFFFhFFFFFFFhFFF",
+    //
+    "F........F.....F",
+    "F........F...T.F",
+    "F.hh.hh..F.....F",
+    "F..............F",
+    "F.hh.hh..F.h...F",
+    "F........FFF.FFF",
+    "F......L.......F",
+    "F.hhh..hh..hhh.F",
+    ".......1.......F",
+    "F..............F",
+    "F.hhh..hh..hhh.F",
+    "F..............F",
+    "F.C.........1..F",
+    "F..............F",
+    "FFhF..FFFhF..hFF"
+  ]
+});
+var B_WAREHOUSE_B = parcel({
+  id: "b_warehouse_b",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 8]],
+  rows: [
+    "FFFhFFFFFFFFhFFF",
+    //
+    "F....F.........F",
+    "F.T..F..hh..hh.F",
+    "F....F.........F",
+    "FF.FFF.........F",
+    "F.......h..h...F",
+    ".......1........",
+    "FFFh..FFFFFF..hF"
+  ]
+});
+var B_DEPOT = parcel({
+  id: "b_depot",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 16]],
+  rows: [
+    "FFFFFhFFFFFFhFFF",
+    //
+    "F..............F",
+    "F.hh....hh..FF.F",
+    "F.hh....hh..FF.F",
+    "F..............F",
+    ".......1........",
+    "F..hh......hh..F",
+    "F..............F",
+    "F..............F",
+    "FF.FFFFF.FFFF.FF",
+    "F....F.....F...F",
+    "F.T..F..1..F...F",
+    "F....F.....F...F",
+    "FF.FFFFF.FFFF.FF",
+    "F............C.F",
+    "FFhF..FFFFFF..hF"
+  ]
+});
+var B_APARTMENTS = parcel({
+  id: "b_apartments",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 8, 16]],
+  rows: [
+    "FFhFFhFF",
+    //
+    "F..F...F",
+    "Fh.F..hF",
+    "F......F",
+    "FF.FFFFF",
+    "F......F",
+    "....1..F",
+    "FFFFF.FF",
+    "F..F...F",
+    "Fh.F.T.F",
+    "F......F",
+    "FF.FFFFF",
+    "F..F...F",
+    "F..F.h.F",
+    "F......F",
+    "FFh..hFF"
+  ]
+});
+var B_OFFICE = parcel({
+  id: "b_office",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 8]],
+  rows: [
+    "FhhFFhhFFhhFFhhF",
+    //
+    "F....F.....F...F",
+    "F.hh.F.....F.T.F",
+    "F....F.....F...F",
+    "FF.FFFFF.FFFF.FF",
+    "F..hh....hh....F",
+    ".......1........",
+    "FFFhh.FFFF.hhFFF"
+  ]
+});
+var B_WORKSHOP = parcel({
+  id: "b_workshop",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 8, 16]],
+  rows: [
+    "FFhFFhFF",
+    //
+    "F......F",
+    "F.hh...F",
+    "F.hh...F",
+    "F......F",
+    ".......F",
+    "F......F",
+    "F...hh.F",
+    "F..1hh.F",
+    "F......F",
+    "FFF.FFFF",
+    "F...F..F",
+    "F.C.F.TF",
+    "F...F..F",
+    "F......F",
+    "FFh..hFF"
+  ]
+});
+var B_HALL = parcel({
+  id: "b_hall",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 16, 16]],
+  weight: 0.9,
+  rows: [
+    "FFFFhFFhhFFhFFFF",
+    //
+    "F...F......F...F",
+    "F.C.F..hh..F.T.F",
+    "F...F......F...F",
+    "FF.FF......FF.FF",
+    "F..............F",
+    "F.hhh......hhh.F",
+    "F.hhh......hhh.F",
+    "F..............F",
+    "F.hhh......hhh.F",
+    "F.hhh..1...hhh.F",
+    "F.hhh......hhh.F",
+    "F..............F",
+    ".......L.......F",
+    "F..............F",
+    "FFhFFF..FFFFhFFF"
+  ]
+});
+var B_HOUSE_YARD = parcel({
+  id: "b_house_yard",
+  kind: "building",
+  entrances: "nes",
+  buildings: [[0, 0, 8, 8]],
+  rows: [
+    "FFhFFhFF........",
+    //
+    "F..F...F.ss.....",
+    "F..F.T.F.ss..h..",
+    "F......F........",
+    "FF.FFF.F....3...",
+    "Fh.hh..F.h......",
+    "F...1...........",
+    "FFh..hFF....hh.."
+  ]
+});
+var SOLID_DOCK = parcel({
+  id: "solid_dock",
+  kind: "building",
+  entrances: "s",
+  weight: 0.7,
+  rows: [
+    "FFFFFFFF",
+    //
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FF2..hFF",
+    "FF....FF"
+  ]
+});
+var SOLID_ARCADE = parcel({
+  id: "solid_arcade",
+  kind: "building",
+  entrances: "s",
+  weight: 0.7,
+  rows: [
+    "FFFFFFFFFFFFFFFF",
+    //
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFF........FFFF",
+    "FFF..2h...h....F"
+  ]
+});
+var SOLID_ALLEY = parcel({
+  id: "solid_alley",
+  kind: "building",
+  entrances: "ns",
+  weight: 0.8,
+  rows: [
+    "FFFFFFF..FFFFFFF",
+    //
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFFh.FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF.2FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF.hFFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF"
+  ]
+});
+
+// src/data/mapgen/parcels/paint.ts
+var SOLID = "hFD";
+var Stamp = class {
+  constructor(w2, h, seed, surface = "d") {
+    this.w = w2;
+    this.h = h;
+    this.rng = new Rng(seed * 7919 + 13);
+    this.t = Array.from({ length: h }, () => Array(w2).fill("."));
+    this.s = Array.from({ length: h }, () => Array(w2).fill(surface));
+    this.keep = Array.from({ length: h }, () => Array(w2).fill(false));
+  }
+  w;
+  h;
+  t;
+  s;
+  rng;
+  keep;
+  footprints = [];
+  inside(x, y) {
+    return x >= 0 && y >= 0 && x < this.w && y < this.h;
+  }
+  get(x, y) {
+    return this.t[y]?.[x] ?? "F";
+  }
+  solid(x, y) {
+    return !this.inside(x, y) || SOLID.includes(this.get(x, y));
+  }
+  put(x, y, ch) {
+    if (this.inside(x, y)) this.t[y][x] = ch;
+    return this;
+  }
+  rect(x, y, w2, h, ch) {
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w2; i++) this.put(i, j, ch);
+    return this;
+  }
+  surf(x, y, w2, h, ch) {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w2; i++) if (this.inside(i, j)) this.s[j][i] = ch;
+    return this;
+  }
+  surfEllipse(cx, cy, rx, ry, ch) {
+    for (let j = 0; j < this.h; j++)
+      for (let i = 0; i < this.w; i++)
+        if (((i - cx) / rx) ** 2 + ((j - cy) / ry) ** 2 <= 1) this.s[j][i] = ch;
+    return this;
+  }
+  /** Surface of every tile currently holding `ch` (e.g. paint the surface under all crop rows). */
+  surfWhere(ch, surface) {
+    for (let j = 0; j < this.h; j++)
+      for (let i = 0; i < this.w; i++)
+        if (this.get(i, j) === ch) this.s[j][i] = surface;
+    return this;
+  }
+  line(x0, y0, x1, y1, ch) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= n; i++)
+      this.put(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), ch);
+    return this;
+  }
+  /** Rim of a rectangle. */
+  frame(x, y, w2, h, ch) {
+    for (let i = x; i < x + w2; i++) this.put(i, y, ch).put(i, y + h - 1, ch);
+    for (let j = y; j < y + h; j++) this.put(x, j, ch).put(x + w2 - 1, j, ch);
+    return this;
+  }
+  /** Filled ellipse, with a ragged edge when `rough` > 0 (only over tiles accepted by `over`). */
+  blob(cx, cy, rx, ry, ch, rough = 0.15, over = ".") {
+    for (let j = Math.floor(cy - ry - 1); j <= Math.ceil(cy + ry + 1); j++)
+      for (let i = Math.floor(cx - rx - 1); i <= Math.ceil(cx + rx + 1); i++) {
+        if (!this.inside(i, j) || !over.includes(this.get(i, j)) || this.keep[j]?.[i]) continue;
+        const d = ((i - cx) / rx) ** 2 + ((j - cy) / ry) ** 2;
+        if (d <= 1 - rough * this.rng.next()) this.put(i, j, ch);
+      }
+    return this;
+  }
+  /**
+   * Fill from one side with a ragged boundary: the solid mass is `depth` tiles deep (+/- jitter) on `side`,
+   * the rest stays open fringe. The boundary wanders by at most one tile per step.
+   */
+  cliff(side, depth, jitter = 1, ch = "F") {
+    const along = side === "n" || side === "s" ? this.w : this.h;
+    const across = side === "n" || side === "s" ? this.h : this.w;
+    let d = depth;
+    for (let a2 = 0; a2 < along; a2++) {
+      d = Math.max(1, Math.min(across - 2, d + this.rng.int(-jitter, jitter)));
+      if (Math.abs(d - depth) > jitter + 1) d = depth;
+      for (let k = 0; k < d; k++) {
+        const x = side === "w" ? k : side === "e" ? this.w - 1 - k : a2;
+        const y = side === "n" ? k : side === "s" ? this.h - 1 - k : a2;
+        this.put(x, y, ch);
+      }
+    }
+    return this;
+  }
+  /** Open the outermost ring of tiles on the given sides (neighbouring parcels then always connect). */
+  clearEdge(sides = "nesw") {
+    const x0 = sides.includes("w") ? 0 : 1;
+    const x1 = sides.includes("e") ? this.w - 1 : this.w - 2;
+    const y0 = sides.includes("n") ? 0 : 1;
+    const y1 = sides.includes("s") ? this.h - 1 : this.h - 2;
+    for (let i = x0; i <= x1; i++) {
+      if (sides.includes("n") && !this.inFootprint(i, 0)) this.put(i, 0, ".");
+      if (sides.includes("s") && !this.inFootprint(i, this.h - 1)) this.put(i, this.h - 1, ".");
+    }
+    for (let j = y0; j <= y1; j++) {
+      if (sides.includes("w") && !this.inFootprint(0, j)) this.put(0, j, ".");
+      if (sides.includes("e") && !this.inFootprint(this.w - 1, j)) this.put(this.w - 1, j, ".");
+    }
+    return this;
+  }
+  /**
+   * A hedge (or wall) round the stamp with one gap of `gap` tiles per side, at a random place off the corners.
+   * Draw it last: it replaces whatever stands on the rim, except building walls and markers.
+   */
+  hedgeRing(sides = "nesw", gap = 3, ch = "F") {
+    for (const side of ["n", "e", "s", "w"]) {
+      if (!sides.includes(side)) continue;
+      const len = side === "n" || side === "s" ? this.w : this.h;
+      const g0 = this.rng.int(1, len - gap - 1);
+      for (let i = 0; i < len; i++) {
+        if (i >= g0 && i < g0 + gap) continue;
+        const x = side === "w" ? 0 : side === "e" ? this.w - 1 : i;
+        const y = side === "n" ? 0 : side === "s" ? this.h - 1 : i;
+        if (!this.inFootprint(x, y) && ".".includes(this.get(x, y))) this.put(x, y, ch);
+      }
+    }
+    return this;
+  }
+  /** Reserve tiles so later random scatter/blobs leave them alone. */
+  reserve(x, y, w2, h) {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w2; i++) if (this.inside(i, j)) this.keep[j][i] = true;
+    return this;
+  }
+  /** Marker letter(s); the tiles become open ground (a marker is never solid). */
+  mark(x, y, ch, w2 = 1, h = 1) {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w2; i++) {
+        if (!this.inside(i, j)) throw new Error(`mark ${ch} at ${i},${j} is outside the stamp`);
+        this.put(i, j, ch);
+      }
+    return this.reserve(x - 1, y - 1, w2 + 2, h + 2);
+  }
+  /** A pod socket: clears a 5x5 patch of loose cover round (cx, cy) first (not building walls). */
+  pod(cx, cy, tag = "2") {
+    if (tag !== "1") {
+      for (let j = cy - 2; j <= cy + 2; j++)
+        for (let i = cx - 2; i <= cx + 2; i++)
+          if (this.inside(i, j) && !this.inFootprint(i, j)) this.put(i, j, ".");
+    }
+    return this.mark(cx - 1, cy - 1, tag, 3, 3).reserve(cx - 2, cy - 2, 5, 5);
+  }
+  reserved(x, y) {
+    return this.keep[y]?.[x] ?? false;
+  }
+  /** True when any of the eight neighbours of (x, y) is solid. */
+  solidAround(x, y) {
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) if ((i || j) && this.solid(x + i, y + j)) return true;
+    return false;
+  }
+  inFootprint(x, y) {
+    return this.footprints.some(
+      ([bx, by, bw, bh]) => x >= bx && y >= by && x < bx + bw && y < by + bh
+    );
+  }
+  /**
+   * Scatter `n` single-tile objects on open ground, each with `gap` clear tiles round it (so they never
+   * pinch a lane shut). `region` limits the area, `margin` keeps the parcel edge clear for neighbours.
+   */
+  scatter(ch, n, opts = {}) {
+    const [rx, ry, rw, rh] = opts.region ?? [0, 0, this.w, this.h];
+    const gap = opts.gap ?? 1;
+    const margin = opts.margin ?? 1;
+    let placed = 0;
+    for (let tries = 0; tries < n * 40 && placed < n; tries++) {
+      const x = this.rng.int(rx, rx + rw - 1);
+      const y = this.rng.int(ry, ry + rh - 1);
+      if (x < margin || y < margin || x >= this.w - margin || y >= this.h - margin) continue;
+      if (this.get(x, y) !== "." || this.keep[y]?.[x] || this.inFootprint(x, y)) continue;
+      let clear = true;
+      for (let j = -gap; j <= gap && clear; j++)
+        for (let i = -gap; i <= gap; i++) if ((i || j) && this.solid(x + i, y + j)) clear = false;
+      if (!clear) continue;
+      this.put(x, y, ch);
+      placed++;
+    }
+    return this;
+  }
+  /**
+   * A walk-in building: wall ring `F` (corners always), `h` windows, doorways `.`, floor surface inside.
+   * `doors` are tile positions on the ring. The footprint is recorded for the parcel.
+   */
+  building(x, y, w2, h, doors, opts = {}) {
+    this.rect(x, y, w2, h, ".").frame(x, y, w2, h, opts.wall ?? "F");
+    for (const [dx, dy] of doors) this.put(dx, dy, ".");
+    for (const [wx, wy] of opts.windows ?? []) this.put(wx, wy, "h");
+    this.surf(x, y, w2, h, opts.floor ?? "p");
+    this.footprints.push([x, y, w2, h]);
+    return this.reserve(x, y, w2, h);
+  }
+  /**
+   * Make the stamp one walkable area: a pocket holding a marker is joined to the main area by cutting the
+   * shortest corridor through the rock (never through a building wall); any other pocket is filled in.
+   */
+  seal() {
+    const MARKERS = "TCRPYXELZs123";
+    for (let round = 0; round < 12; round++) {
+      const comps = this.components();
+      if (comps.length <= 1) return this;
+      const main = comps.reduce(
+        (a2, c2) => c2.length > a2.length ? c2 : a2,
+        comps[0]
+      );
+      const stray = comps.find(
+        (c2) => c2 !== main && c2.some(([x, y]) => MARKERS.includes(this.get(x, y)))
+      );
+      if (!stray) {
+        for (const comp of comps) if (comp !== main) for (const [x, y] of comp) this.put(x, y, "F");
+        return this;
+      }
+      const inMain = new Set(main.map(([x, y]) => y * this.w + x));
+      const prev = /* @__PURE__ */ new Map();
+      const queue = stray.map(([x, y]) => y * this.w + x);
+      for (const q of queue) prev.set(q, -1);
+      let hit = -1;
+      for (let i = 0; i < queue.length && hit < 0; i++) {
+        const cur = queue[i];
+        const cx = cur % this.w;
+        const cy = (cur - cx) / this.w;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (!this.inside(nx, ny) || this.inFootprint(nx, ny)) continue;
+          const ni = ny * this.w + nx;
+          if (prev.has(ni)) continue;
+          prev.set(ni, cur);
+          if (inMain.has(ni)) {
+            hit = ni;
+            break;
+          }
+          queue.push(ni);
+        }
+      }
+      if (hit < 0) throw new Error("stamp has a marker pocket that cannot be connected");
+      for (let at = prev.get(hit); at >= 0; at = prev.get(at))
+        this.put(at % this.w, Math.floor(at / this.w), ".");
+    }
+    return this;
+  }
+  components() {
+    const seen = Array.from({ length: this.h }, () => Array(this.w).fill(false));
+    const comps = [];
+    for (let y = 0; y < this.h; y++)
+      for (let x = 0; x < this.w; x++) {
+        if (this.solid(x, y) || seen[y][x]) continue;
+        const comp = [[x, y]];
+        seen[y][x] = true;
+        for (let q = 0; q < comp.length; q++) {
+          const [cx, cy] = comp[q];
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1]
+          ]) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (this.solid(nx, ny) || seen[ny][nx]) continue;
+            seen[ny][nx] = true;
+            comp.push([nx, ny]);
+          }
+        }
+        comps.push(comp);
+      }
+    return comps;
+  }
+  /** Share of walkable tiles (for authoring checks). */
+  openShare() {
+    let open = 0;
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (!this.solid(x, y)) open++;
+    return open / (this.w * this.h);
+  }
+  build(spec) {
+    this.seal();
+    const rows = this.t.map((r) => r.join(""));
+    const open = (x, y) => !this.solid(x, y);
+    let entrances = "";
+    if (rows[0]?.split("").some((_, x) => open(x, 0))) entrances += "n";
+    if (rows.some((_, y) => open(this.w - 1, y))) entrances += "e";
+    if (rows[0]?.split("").some((_, x) => open(x, this.h - 1))) entrances += "s";
+    if (rows.some((_, y) => open(0, y))) entrances += "w";
+    return parcel({
+      id: spec.id,
+      kind: spec.kind,
+      rows,
+      surfaces: this.s.map((r) => r.join("")),
+      entrances,
+      biomes: [spec.biome],
+      zones: spec.zones,
+      ...spec.strict ? { strict: true } : {},
+      ...this.footprints.length > 0 ? { buildings: this.footprints } : {},
+      ...spec.weight !== void 0 ? { weight: spec.weight } : {}
+    });
+  }
+};
+
+// src/data/mapgen/parcels/canyon.ts
+var B = "canyon";
+var FLOOR = ["floor"];
+var FLOOR_WASH = ["floor", "wash"];
+function dust(st, n) {
+  for (let i = 0; i < n; i++)
+    st.surfEllipse(
+      st.rng.int(0, st.w - 1),
+      st.rng.int(0, st.h - 1),
+      st.rng.int(2, 4),
+      st.rng.int(2, 3),
+      "d"
+    );
+  return st;
+}
+function boulders(id, w2, h, seed, big, small2, opts = {}) {
+  const st = dust(new Stamp(w2, h, seed, "r"), opts.dust ?? 3);
+  for (const [x, y] of opts.pods ?? []) st.pod(x, y, "2");
+  for (let i = 0; i < big; i++) {
+    const rx = st.rng.int(1, 2);
+    const ry = st.rng.int(1, 2);
+    st.blob(st.rng.int(2, w2 - 3), st.rng.int(2, h - 3), rx + 0.6, ry + 0.4, "F", 0.25);
+  }
+  st.scatter("h", small2, { gap: 1 });
+  st.clearEdge();
+  opts.marks?.(st);
+  return st.build({
+    id,
+    kind: "wilds",
+    biome: B,
+    zones: opts.zones ?? FLOOR_WASH,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var CANYON_BOULDERS_A = boulders("canyon_boulders_a", 8, 8, 1, 2, 3);
+var CANYON_BOULDERS_B = boulders("canyon_boulders_b", 8, 8, 2, 3, 2, { dust: 2 });
+var CANYON_SCRUB = (() => {
+  const st = dust(new Stamp(8, 8, 3, "r"), 4);
+  st.surfEllipse(3, 4, 3, 2, "g").surfEllipse(6, 2, 1.5, 1.5, "g");
+  st.mark(1, 1, "s", 3, 2);
+  st.scatter("h", 3, { gap: 1 });
+  st.blob(5.5, 5.5, 1.3, 1.1, "F", 0.2);
+  st.clearEdge();
+  return st.build({ id: "canyon_scrub", kind: "wilds", biome: B, zones: FLOOR_WASH, weight: 0.8 });
+})();
+var CANYON_OUTCROP = (() => {
+  const st = dust(new Stamp(8, 8, 4, "r"), 2);
+  st.blob(3.5, 3.5, 2.3, 2, "F", 0.3);
+  st.mark(3, 3, "L");
+  st.scatter("h", 3, { gap: 1 });
+  st.clearEdge();
+  return st.build({ id: "canyon_outcrop", kind: "wilds", biome: B, zones: FLOOR_WASH });
+})();
+var CANYON_BOULDER_FIELD = boulders("canyon_boulder_field", 8, 16, 5, 4, 5, {
+  pods: [[4, 11]],
+  zones: FLOOR_WASH,
+  marks: (st) => st.mark(4, 3, "T").mark(1, 5, "E", 2, 2)
+});
+var CANYON_SCRUB_FLATS = (() => {
+  const st = dust(new Stamp(8, 16, 6, "r"), 5);
+  st.surfEllipse(4, 5, 3.5, 3, "g").surfEllipse(3, 12, 3, 2, "g");
+  st.blob(2.5, 3, 1.6, 1.6, "F", 0.25).blob(5.5, 10, 1.6, 1.8, "F", 0.25);
+  st.pod(4, 8, "2");
+  st.mark(5, 13, "C");
+  st.mark(1, 13, "X", 2, 2);
+  st.scatter("h", 6, { gap: 1 });
+  st.mark(1, 4, "s", 3, 2);
+  st.clearEdge();
+  return st.build({ id: "canyon_scrub_flats", kind: "wilds", biome: B, zones: FLOOR_WASH });
+})();
+var MINERS_CAMP_SMALL = (() => {
+  const st = new Stamp(8, 16, 7, "d");
+  st.surf(0, 0, 8, 16, "r").surfEllipse(4, 8, 4, 6, "d");
+  st.building(1, 2, 6, 5, [[3, 6]], { windows: [[4, 2]], floor: "d" });
+  st.put(2, 3, "h").put(5, 3, "h");
+  st.mark(3, 4, "T");
+  st.mark(4, 4, "1", 2, 1);
+  st.building(1, 10, 3, 4, [[2, 10]], { floor: "d" });
+  st.rect(5, 11, 2, 1, "h").put(6, 13, "h");
+  st.pod(5, 9, "2");
+  st.mark(6, 7, "s");
+  st.clearEdge();
+  return st.build({ id: "miners_camp_small", kind: "yard", biome: B, zones: FLOOR });
+})();
+var CANYON_BOULDER_FIELD_BIG = boulders("canyon_boulder_field_big", 16, 16, 8, 8, 9, {
+  pods: [
+    [4, 11],
+    [12, 4]
+  ],
+  zones: FLOOR,
+  dust: 5,
+  marks: (st) => st.mark(8, 9, "X", 2, 2).mark(8, 2, "L")
+});
+var WRECKED_LANDER = (() => {
+  const st = dust(new Stamp(16, 16, 9, "r"), 4);
+  st.building(
+    3,
+    3,
+    10,
+    7,
+    [
+      [7, 3],
+      [3, 6],
+      [12, 6],
+      [7, 9]
+    ],
+    {
+      windows: [
+        [5, 3],
+        [9, 3],
+        [5, 9],
+        [9, 9]
+      ],
+      floor: "d"
+    }
+  );
+  st.put(7, 5, "F").put(8, 5, "F").put(7, 7, "h").put(9, 7, "h");
+  st.mark(5, 6, "T");
+  st.mark(10, 6, "1", 2, 1);
+  st.rect(14, 5, 1, 4, "F");
+  st.mark(14, 6, "L");
+  st.rect(1, 12, 2, 1, "h").put(5, 12, "h").put(11, 13, "h").rect(13, 12, 2, 1, "h");
+  st.pod(3, 13, "2");
+  st.pod(11, 1, "2");
+  st.mark(8, 12, "C");
+  st.mark(0, 8, "s", 2, 2);
+  st.clearEdge();
+  return st.build({ id: "wrecked_lander", kind: "wilds", biome: B, zones: FLOOR, weight: 1.2 });
+})();
+var MINERS_CAMP = (() => {
+  const st = new Stamp(16, 16, 10, "d");
+  st.surf(0, 0, 16, 16, "r").surfEllipse(8, 8, 7, 7, "d");
+  st.building(
+    1,
+    1,
+    7,
+    5,
+    [
+      [4, 5],
+      [7, 3]
+    ],
+    {
+      windows: [
+        [3, 1],
+        [5, 1]
+      ],
+      floor: "d"
+    }
+  );
+  st.mark(2, 3, "T");
+  st.mark(5, 3, "1", 1, 2);
+  st.building(11, 1, 4, 4, [[12, 4]], { floor: "d" });
+  st.building(11, 10, 4, 4, [[11, 11]], { floor: "d" });
+  st.rect(2, 9, 4, 2, "F").rect(2, 12, 3, 1, "h");
+  st.mark(8, 7, "E", 3, 3);
+  st.rect(7, 6, 1, 1, "h").rect(11, 8, 1, 1, "h").put(7, 11, "h");
+  st.mark(13, 7, "C");
+  st.mark(8, 13, "X", 3, 2);
+  st.pod(4, 8, "3");
+  st.pod(9, 1, "2");
+  st.mark(0, 12, "s", 2, 3);
+  st.clearEdge("nesw");
+  return st.build({ id: "miners_camp", kind: "yard", biome: B, zones: FLOOR, weight: 1.1 });
+})();
+var CANYON_ROCK_GARDEN = (() => {
+  const st = dust(new Stamp(16, 16, 11, "r"), 5);
+  st.blob(7.5, 7.5, 2.2, 3, "F", 0.15);
+  st.mark(8, 6, "L");
+  st.blob(3, 3, 1.5, 1.5, "F", 0.2).blob(12.5, 12, 1.8, 1.4, "F", 0.2).blob(12, 3.5, 1.2, 1.6, "F", 0.2);
+  st.pod(3, 11, "2");
+  st.pod(12, 8, "2");
+  st.mark(5, 14, "T");
+  st.scatter("h", 9, { gap: 1 });
+  st.mark(1, 6, "s", 2, 2);
+  st.clearEdge();
+  return st.build({ id: "canyon_rock_garden", kind: "wilds", biome: B, zones: FLOOR });
+})();
+var DRY_WASH_STRIP = (() => {
+  const st = new Stamp(8, 16, 12, "r");
+  st.surf(1, 0, 6, 16, "d");
+  st.cliff("w", 1, 1).cliff("e", 1, 1);
+  st.blob(4, 5, 1.5, 1.4, "h", 0.3).blob(3.5, 11, 1.4, 1.6, "F", 0.3);
+  st.pod(4, 8, "2");
+  st.scatter("h", 4, { gap: 1 });
+  st.clearEdge("ns");
+  return st.build({
+    id: "dry_wash_strip",
+    kind: "wilds",
+    biome: B,
+    zones: ["wash"],
+    strict: true,
+    weight: 1.5
+  });
+})();
+var DRY_WASH_WIDE = (() => {
+  const st = new Stamp(16, 16, 13, "r");
+  st.surf(0, 4, 16, 8, "d");
+  st.cliff("n", 2, 1).cliff("s", 2, 1);
+  st.blob(4, 8, 2, 1.2, "F", 0.3).blob(11, 7, 1.6, 1.4, "F", 0.3).blob(8, 9.5, 1.2, 1, "h", 0.3);
+  st.pod(3, 6, "2");
+  st.pod(13, 9, "2");
+  st.mark(8, 6, "C");
+  st.mark(1, 11, "E", 2, 2);
+  st.scatter("h", 6, { gap: 1, region: [0, 4, 16, 8] });
+  st.clearEdge();
+  return st.build({ id: "dry_wash_wide", kind: "wilds", biome: B, zones: ["wash"], weight: 1.2 });
+})();
+function corridor(id, w2, h, seed, open, opts = {}) {
+  const st = dust(new Stamp(w2, h, seed, "r"), 3);
+  const wall = opts.wall ?? 2;
+  for (const side of ["n", "e", "s", "w"])
+    if (!open.includes(side)) st.cliff(side, wall, 1);
+  for (const [x, y] of opts.pods ?? []) st.pod(x, y, "2");
+  opts.marks?.(st);
+  st.scatter("h", Math.round(w2 * h / 20), { gap: 1 });
+  for (let i = 0; i < (opts.boulders ?? 1); i++)
+    st.blob(st.rng.int(3, w2 - 4), st.rng.int(3, h - 4), 1.4, 1.2, "F", 0.3);
+  st.clearEdge(open);
+  return st.build({
+    id,
+    kind: "wilds",
+    biome: B,
+    zones: FLOOR_WASH,
+    strict: true,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var CANYON_PASS = corridor("canyon_pass", 8, 8, 30, "ns", { weight: 1.6 });
+var CANYON_BEND = corridor("canyon_bend", 8, 8, 31, "ne", { weight: 1.6 });
+var CANYON_NOOK = corridor("canyon_nook", 8, 8, 32, "n", {
+  weight: 1.2,
+  boulders: 0,
+  marks: (st) => st.mark(3, 5, "C")
+});
+var CANYON_GORGE = corridor("canyon_gorge", 8, 16, 33, "ns", {
+  weight: 1.6,
+  boulders: 2,
+  pods: [[4, 8]]
+});
+var CANYON_GORGE_CAMP = corridor("canyon_gorge_camp", 8, 16, 34, "ns", {
+  weight: 1.2,
+  boulders: 1,
+  marks: (st) => st.mark(4, 12, "T").mark(2, 4, "E", 3, 2)
+});
+function mesa(id, w2, h, seed, opts) {
+  const st = new Stamp(w2, h, seed, "r");
+  const top = h - 4;
+  st.rect(0, 0, w2, h, "F");
+  st.rect(1, 1, w2 - 2, top, "^");
+  st.rect(1, h - 1, w2 - 2, 1, ".");
+  for (const rx of opts.ramps) st.rect(rx, top, 2, h - 1 - top, "^");
+  for (const [x, y] of opts.pods ?? [])
+    st.mark(x - 1, y - 1, "2", 3, 3).reserve(x - 2, y - 2, 5, 5);
+  opts.marks?.(st);
+  for (let i = 0; i < (opts.cover ?? 5); i++)
+    st.scatter(i % 3 === 0 ? "F" : "h", 1, { gap: 1, region: [1, 1, w2 - 2, top] });
+  st.surf(1, 3, w2 - 2, h - 4, "d").surf(1, 1, w2 - 2, 2, "r");
+  return st.build({
+    id,
+    kind: "wilds",
+    biome: B,
+    zones: ["mesa"],
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var MESA_KNOB = mesa("mesa_knob", 8, 8, 14, {
+  ramps: [3],
+  cover: 1,
+  weight: 0.8,
+  marks: (st) => st.mark(5, 2, "L")
+});
+var MESA_SHELF_LONG = mesa("mesa_shelf_long", 16, 8, 24, {
+  ramps: [6],
+  cover: 3,
+  weight: 0.9
+});
+var MESA_SHELF = mesa("mesa_shelf", 8, 16, 15, {
+  ramps: [3],
+  cover: 4,
+  pods: [[4, 5]],
+  marks: (st) => st.mark(4, 10, "L")
+});
+var MESA_SHELF_WIDE = mesa("mesa_shelf_wide", 16, 16, 16, {
+  ramps: [3, 11],
+  cover: 9,
+  pods: [[6, 5]],
+  marks: (st) => st.mark(12, 4, "C")
+});
+var MESA_BUTTE = mesa("mesa_butte", 16, 16, 17, {
+  ramps: [7],
+  cover: 6,
+  weight: 1.2,
+  pods: [
+    [4, 8],
+    [12, 5]
+  ],
+  marks: (st) => {
+    st.rect(7, 3, 2, 2, "F");
+    st.mark(8, 6, "T");
+    st.mark(8, 1, "L");
+  }
+});
+function cliffWall(id, w2, h, seed, depth, notch = false, weight) {
+  const st = new Stamp(w2, h, seed, "r");
+  st.cliff("n", depth, 1);
+  st.surf(0, depth, w2, h - depth, "d");
+  st.surf(0, 0, w2, depth, "r");
+  st.rect(0, h - 2, w2, 2, ".");
+  st.scatter("h", Math.round(w2 / 4), { region: [0, depth + 1, w2, h - depth - 2], gap: 1 });
+  if (notch) st.rect(w2 >> 1, depth - 2, 2, 3, ".");
+  return st.build({ id, kind: "wilds", biome: B, zones: ["cliff"], ...weight ? { weight } : {} });
+}
+var CLIFF_WALL_A = cliffWall("cliff_wall_a", 8, 8, 18, 5);
+var CLIFF_WALL_B = cliffWall("cliff_wall_b", 8, 8, 19, 5, true);
+var CLIFF_WALL_C = cliffWall("cliff_wall_c", 8, 16, 20, 11);
+var CLIFF_WALL_D = cliffWall("cliff_wall_d", 8, 16, 21, 10, true);
+var CLIFF_WALL_E = cliffWall("cliff_wall_e", 16, 8, 25, 5);
+var CLIFF_WALL_F = cliffWall("cliff_wall_f", 16, 8, 26, 5, true);
+var LZ_CANYON_POCKET = (() => {
+  const st = new Stamp(16, 16, 22, "r");
+  st.rect(0, 0, 16, 16, "F").rect(1, 1, 14, 14, ".").rect(1, 15, 14, 1, ".");
+  st.mark(3, 3, "Z", 8, 5);
+  st.surf(1, 1, 14, 15, "d");
+  st.rect(12, 2, 2, 1, "h").put(2, 10, "h").put(13, 12, "h").put(5, 11, "h");
+  st.blob(13, 6, 1.4, 1.6, "F", 0.2);
+  st.rect(1, 13, 3, 2, "F").rect(12, 13, 3, 2, "F");
+  return st.build({ id: "lz_canyon_pocket", kind: "lz", biome: B, zones: [] });
+})();
+var LZ_CANYON_LEDGE = (() => {
+  const st = new Stamp(8, 16, 23, "r");
+  st.rect(0, 0, 8, 16, "F").rect(1, 1, 6, 14, ".").rect(1, 15, 6, 1, ".");
+  st.mark(1, 3, "Z", 5, 4);
+  st.surf(1, 1, 6, 15, "d");
+  st.put(6, 9, "h").put(1, 10, "h").put(5, 12, "h").put(2, 13, "h");
+  st.rect(5, 7, 2, 1, "F");
+  return st.build({ id: "lz_canyon_ledge", kind: "lz", biome: B, zones: [] });
+})();
+var CANYON_PARCELS = [
+  CANYON_PASS,
+  CANYON_BEND,
+  CANYON_NOOK,
+  CANYON_GORGE,
+  CANYON_GORGE_CAMP,
+  CANYON_BOULDERS_A,
+  CANYON_BOULDERS_B,
+  CANYON_SCRUB,
+  CANYON_OUTCROP,
+  CANYON_BOULDER_FIELD,
+  CANYON_SCRUB_FLATS,
+  MINERS_CAMP_SMALL,
+  CANYON_BOULDER_FIELD_BIG,
+  WRECKED_LANDER,
+  MINERS_CAMP,
+  CANYON_ROCK_GARDEN,
+  DRY_WASH_STRIP,
+  DRY_WASH_WIDE,
+  MESA_KNOB,
+  MESA_SHELF,
+  MESA_SHELF_LONG,
+  MESA_SHELF_WIDE,
+  MESA_BUTTE,
+  CLIFF_WALL_A,
+  CLIFF_WALL_B,
+  CLIFF_WALL_C,
+  CLIFF_WALL_D,
+  CLIFF_WALL_E,
+  CLIFF_WALL_F,
+  LZ_CANYON_POCKET,
+  LZ_CANYON_LEDGE
+];
+
+// src/data/mapgen/parcels/crashsite.ts
+var ROWS = [
+  "................",
+  //
+  ".s..h......h....",
+  "..hh.FFFFh....s.",
+  "......FFFFFW....",
+  "......FFFFF.3...",
+  "..hh.FFFFh......",
+  ".h.........h.sC.",
+  "................"
+];
+function furrow(mark) {
+  return [
+    "................",
+    ".." + mark.repeat(4) + "..........",
+    "." + mark.repeat(8) + ".......",
+    mark.repeat(12) + "....",
+    mark.repeat(12) + "....",
+    "." + mark.repeat(8) + ".......",
+    ".." + mark.repeat(4) + "..........",
+    "................"
+  ];
+}
+function site3(biome, opts) {
+  const def2 = parcel({
+    id: `crash_site_${biome}`,
+    kind: opts.kind,
+    entrances: "nesw",
+    biomes: [biome],
+    ...opts.zones ? { zones: opts.zones } : {},
+    weight: opts.weight,
+    surfaces: furrow(opts.mark),
+    rows: ROWS
+  });
+  return { ...def2, onlyForPoi: "wreck" };
+}
+var CRASH_SITES = [
+  site3("outskirts", { kind: "yard", weight: 14, mark: "d" }),
+  site3("canyon", { kind: "wilds", zones: ["floor", "wash"], weight: 14, mark: "d" }),
+  site3("farmland", { kind: "wilds", zones: ["field", "farm"], weight: 5, mark: "d" }),
+  site3("vael_site", { kind: "yard", zones: ["field", "camp"], weight: 6, mark: "x" })
+];
+
+// src/data/mapgen/parcels/farmland.ts
+var B2 = "farmland";
+var FARM = ["farm"];
+var FIELD = ["field"];
+function hedge(st, x, y, len, vertical, gaps) {
+  for (let i = 0; i < len; i++) {
+    if (gaps.includes(i)) continue;
+    if (vertical) st.put(x, y + i, "F");
+    else st.put(x + i, y, "F");
+  }
+  return st;
+}
+function fence(st, x, y, len, vertical, gaps) {
+  for (let i = 0; i < len; i++) {
+    if (gaps.includes(i)) continue;
+    if (vertical) st.put(x, y + i, "h");
+    else st.put(x + i, y, "h");
+  }
+  return st;
+}
+function farm(id, w2, h, seed, draw2, opts = {}) {
+  const st = new Stamp(w2, h, seed, "g");
+  draw2(st);
+  return st.build({
+    id,
+    kind: opts.kind ?? "yard",
+    biome: B2,
+    zones: opts.zones ?? FARM,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var FARMHOUSE = farm(
+  "farmhouse",
+  16,
+  16,
+  101,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g").surf(1, 8, 14, 7, "p");
+    st.building(
+      2,
+      2,
+      11,
+      7,
+      [
+        [7, 8],
+        [12, 5]
+      ],
+      {
+        windows: [
+          [4, 2],
+          [7, 2],
+          [10, 2],
+          [2, 5]
+        ]
+      }
+    );
+    st.rect(7, 3, 1, 3, "F").rect(7, 7, 1, 1, "F").rect(10, 4, 1, 4, "F");
+    st.put(10, 5, ".").put(7, 6, ".");
+    st.mark(4, 5, "T");
+    st.mark(8, 4, "1", 2, 2);
+    st.rect(1, 12, 5, 1, "F");
+    hedge(st, 9, 13, 6, false, [2, 3]);
+    st.mark(13, 11, "C");
+    st.pod(14, 1, "3");
+    st.pod(7, 12, "3");
+    st.mark(0, 9, "s", 2, 2);
+    st.clearEdge();
+  },
+  { kind: "building", weight: 1.2 }
+);
+var BARN_YARD = farm(
+  "barn_yard",
+  16,
+  16,
+  102,
+  (st) => {
+    st.surf(0, 0, 16, 16, "d").surf(2, 3, 12, 9, "p");
+    st.building(
+      2,
+      3,
+      12,
+      9,
+      [
+        [7, 11],
+        [8, 11],
+        [7, 3],
+        [8, 3]
+      ],
+      {
+        windows: [
+          [4, 3],
+          [11, 3],
+          [4, 11],
+          [11, 11]
+        ]
+      }
+    );
+    st.rect(4, 5, 2, 1, "h").rect(10, 5, 2, 1, "h").rect(4, 8, 2, 1, "h").rect(10, 8, 2, 1, "h");
+    st.mark(12, 6, "C");
+    st.mark(6, 6, "1", 3, 2);
+    st.mark(5, 14, "T");
+    st.put(1, 13, "h").put(14, 14, "h").rect(11, 13, 2, 1, "h");
+    st.pod(11, 10, "3");
+    st.pod(2, 14, "3");
+    st.mark(1, 4, "s", 1, 4);
+    st.clearEdge();
+  },
+  { kind: "building", weight: 1.2 }
+);
+var SILO_YARD = farm(
+  "silo_yard",
+  16,
+  16,
+  103,
+  (st) => {
+    st.surf(0, 0, 16, 16, "d").surf(3, 3, 10, 10, "p");
+    st.rect(7, 5, 3, 3, "F").put(6, 6, "F").put(10, 6, "F");
+    st.mark(8, 8, "L");
+    st.rect(3, 4, 2, 2, "F").rect(12, 10, 3, 2, "F");
+    st.rect(2, 10, 3, 1, "h").put(11, 3, "h").put(5, 12, "h").rect(10, 13, 3, 1, "h").put(13, 6, "h");
+    st.pod(12, 1, "3");
+    st.pod(12, 14, "3");
+    st.mark(13, 7, "T");
+    st.mark(1, 8, "s", 2, 3);
+    st.clearEdge();
+  },
+  { weight: 1.2 }
+);
+var FARMYARD = farm(
+  "farmyard",
+  16,
+  16,
+  104,
+  (st) => {
+    st.surf(0, 0, 16, 16, "p");
+    st.building(10, 1, 5, 5, [[12, 5]], {});
+    st.rect(2, 4, 4, 2, "F");
+    st.rect(2, 11, 3, 2, "F").rect(11, 9, 3, 1, "h").rect(6, 2, 2, 1, "h");
+    st.mark(6, 7, "E", 4, 3);
+    st.mark(6, 13, "X", 3, 2);
+    st.rect(5, 6, 1, 1, "h").put(10, 8, "h").put(5, 11, "h").put(12, 12, "h");
+    st.mark(2, 8, "C");
+    st.pod(13, 12, "3");
+    st.pod(4, 1, "3");
+    st.mark(0, 13, "s", 2, 2);
+    st.clearEdge();
+  },
+  { weight: 1.2 }
+);
+var FARM_SHED = farm(
+  "farm_shed",
+  8,
+  16,
+  105,
+  (st) => {
+    st.surf(0, 0, 8, 16, "d").surf(1, 2, 6, 5, "p");
+    st.building(1, 2, 6, 5, [[3, 6]], { windows: [[4, 2]] });
+    st.put(2, 3, "h").put(5, 4, "h");
+    st.mark(3, 4, "T");
+    st.rect(1, 10, 3, 1, "h").rect(5, 12, 2, 1, "h");
+    st.mark(5, 9, "C");
+    st.pod(4, 12, "3");
+    st.mark(0, 8, "s", 2, 1);
+    st.clearEdge();
+  },
+  { kind: "building", weight: 1 }
+);
+var HAY_YARD = farm(
+  "hay_yard",
+  8,
+  8,
+  106,
+  (st) => {
+    st.surf(0, 0, 8, 8, "d");
+    st.rect(1, 1, 2, 1, "h").rect(4, 2, 2, 1, "h").rect(2, 5, 3, 1, "h").put(6, 5, "h").put(6, 1, "F");
+    st.rect(1, 3, 1, 1, "h");
+    st.clearEdge();
+  },
+  { weight: 1 }
+);
+var WELL_YARD = farm(
+  "well_yard",
+  8,
+  8,
+  107,
+  (st) => {
+    st.surf(0, 0, 8, 8, "p").surf(1, 1, 6, 6, "p");
+    st.rect(3, 3, 2, 2, "F");
+    st.put(1, 5, "h").put(6, 2, "h").put(5, 6, "h");
+    st.clearEdge();
+  },
+  { weight: 0.8 }
+);
+function crops(id, w2, h, seed, draw2, opts = {}) {
+  const st = new Stamp(w2, h, seed, "f");
+  draw2(st);
+  return st.build({
+    id,
+    kind: opts.kind ?? "wilds",
+    biome: B2,
+    zones: opts.zones ?? FIELD,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var CROP_FIELD_A = crops("crop_field_a", 16, 16, 111, (st) => {
+  st.surf(0, 6, 16, 3, "d");
+  hedge(st, 0, 5, 13, false, [2, 3, 4, 9]);
+  hedge(st, 12, 5, 11, true, [2, 3, 4, 8]);
+  st.pod(4, 9, "3");
+  st.pod(10, 5, "3");
+  st.mark(2, 1, "T");
+  st.scatter("h", 6, { gap: 1 });
+  st.mark(12, 1, "s", 3, 2);
+  st.clearEdge();
+  st.hedgeRing();
+});
+var CROP_FIELD_B = crops("crop_field_b", 16, 16, 112, (st) => {
+  hedge(st, 6, 0, 16, true, [1, 2, 3, 9, 10]);
+  hedge(st, 0, 10, 6, false, [1, 2]);
+  st.rect(10, 11, 2, 2, "h");
+  st.pod(3, 3, "3");
+  st.pod(12, 6, "3");
+  st.mark(3, 13, "C");
+  st.mark(11, 13, "X", 3, 2);
+  st.scatter("h", 6, { gap: 1 });
+  st.clearEdge();
+  st.hedgeRing();
+});
+var ORCHARD = crops(
+  "orchard",
+  16,
+  16,
+  113,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g");
+    for (let y = 2; y < 15; y += 3)
+      for (let x = 2; x < 15; x += 3) if ((x + y) % 2 === 0 || y === 8) st.put(x + y % 2, y, "F");
+    st.pod(6, 6, "3");
+    st.pod(12, 12, "3");
+    st.mark(13, 3, "C");
+    st.mark(1, 8, "s", 1, 3);
+    st.clearEdge();
+    st.hedgeRing();
+  },
+  { kind: "park", weight: 1.1 }
+);
+var PADDOCK = crops(
+  "paddock",
+  16,
+  16,
+  114,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g").surf(3, 3, 10, 10, "d");
+    fence(st, 3, 3, 10, false, [4, 5]);
+    fence(st, 3, 12, 10, false, [7, 8]);
+    fence(st, 3, 3, 10, true, [6, 7]);
+    fence(st, 12, 3, 10, true, [2, 3]);
+    st.rect(6, 6, 3, 1, "F");
+    st.mark(7, 8, "E", 3, 2);
+    st.pod(1, 1, "3");
+    st.pod(14, 14, "3");
+    st.mark(13, 8, "C");
+    st.mark(1, 6, "X", 2, 2);
+    st.clearEdge();
+    st.hedgeRing();
+  },
+  { kind: "yard", weight: 1 }
+);
+var CROP_STRIP = crops("crop_strip", 8, 16, 115, (st) => {
+  hedge(st, 0, 5, 8, false, [2, 3]);
+  st.pod(4, 8, "3");
+  st.scatter("h", 3, { gap: 1 });
+  st.mark(1, 1, "T");
+  st.clearEdge();
+  st.hedgeRing();
+});
+var HEDGEROW_STRIP = crops("hedgerow_strip", 8, 16, 116, (st) => {
+  st.surf(0, 0, 8, 16, "g");
+  hedge(st, 3, 0, 16, true, [3, 4, 9, 10]);
+  hedge(st, 4, 7, 4, false, [1]);
+  st.pod(6, 12, "3");
+  st.mark(1, 6, "L");
+  st.clearEdge();
+  st.hedgeRing();
+});
+var PADDOCK_STRIP = crops(
+  "paddock_strip",
+  8,
+  16,
+  117,
+  (st) => {
+    st.surf(0, 0, 8, 16, "g").surf(1, 2, 6, 12, "d");
+    fence(st, 1, 2, 6, false, [2, 3]);
+    fence(st, 1, 13, 6, false, [3, 4]);
+    fence(st, 1, 2, 12, true, [5, 6]);
+    fence(st, 6, 2, 12, true, [8, 9]);
+    st.mark(3, 6, "E", 2, 3);
+    st.put(3, 4, "F");
+    st.clearEdge();
+  },
+  { kind: "yard" }
+);
+var CROP_PLOT = crops("crop_plot", 8, 8, 118, (st) => {
+  st.put(3, 3, "h").put(6, 5, "h").put(1, 6, "h");
+  st.clearEdge();
+  st.hedgeRing();
+});
+var HEDGE_PLOT = crops("hedge_plot", 8, 8, 119, (st) => {
+  st.surf(0, 0, 8, 8, "g");
+  hedge(st, 1, 2, 6, false, [2, 3]);
+  hedge(st, 5, 3, 4, true, [1]);
+  st.clearEdge();
+  st.hedgeRing();
+});
+var HAYSTACK_PLOT = crops("haystack_plot", 8, 8, 120, (st) => {
+  st.surf(0, 0, 8, 8, "d");
+  st.rect(2, 2, 2, 2, "F").put(5, 5, "h").put(5, 2, "h").put(2, 6, "h");
+  st.clearEdge();
+});
+var PUMP_STATION = farm(
+  "pump_station",
+  8,
+  16,
+  121,
+  (st) => {
+    st.surf(0, 0, 8, 16, "g").surf(1, 3, 6, 6, "p");
+    st.building(1, 3, 6, 5, [[3, 7]], { windows: [[4, 3]] });
+    st.mark(3, 5, "T");
+    st.rect(1, 11, 2, 2, "F").put(5, 12, "h").put(6, 10, "h");
+    st.pod(4, 13, "3");
+    st.mark(6, 1, "L");
+    st.clearEdge();
+  },
+  { zones: ["bank"], kind: "building", weight: 2.5 }
+);
+var PUMP_HOUSE = farm(
+  "pump_house",
+  16,
+  16,
+  122,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g").surf(2, 2, 12, 8, "p");
+    st.building(
+      2,
+      2,
+      8,
+      6,
+      [
+        [5, 7],
+        [9, 4]
+      ],
+      {
+        windows: [
+          [4, 2],
+          [7, 2]
+        ]
+      }
+    );
+    st.rect(5, 3, 1, 2, "F");
+    st.mark(7, 4, "T");
+    st.mark(3, 4, "1", 2, 2);
+    st.rect(11, 3, 3, 3, "F");
+    st.mark(12, 7, "C");
+    st.rect(2, 11, 3, 1, "h").rect(8, 12, 3, 1, "h").put(13, 11, "h");
+    st.pod(4, 10, "3");
+    st.pod(12, 9, "3");
+    st.clearEdge();
+  },
+  { zones: ["bank"], kind: "building", weight: 2 }
+);
+var LZ_FIELD_CORNER = (() => {
+  const st = new Stamp(16, 16, 131, "g");
+  st.rect(0, 0, 16, 16, "F").rect(1, 1, 14, 14, ".").rect(1, 15, 14, 1, ".");
+  st.surf(1, 1, 14, 15, "d");
+  st.mark(3, 3, "Z", 8, 5);
+  st.rect(3, 12, 3, 1, "h").rect(10, 11, 3, 1, "h").put(13, 4, "h").put(2, 9, "h");
+  st.rect(1, 13, 2, 2, "F").rect(13, 13, 2, 2, "F");
+  return st.build({ id: "lz_field_corner", kind: "lz", biome: B2, zones: [] });
+})();
+var LZ_FARM_LANE = (() => {
+  const st = new Stamp(8, 16, 132, "g");
+  st.rect(0, 0, 8, 16, "F").rect(1, 1, 6, 14, ".").rect(1, 15, 6, 1, ".");
+  st.surf(1, 1, 6, 15, "d");
+  st.mark(1, 3, "Z", 5, 4);
+  st.put(6, 9, "h").put(1, 10, "h").put(4, 12, "h").put(2, 13, "h");
+  return st.build({ id: "lz_farm_lane", kind: "lz", biome: B2, zones: [] });
+})();
+var FARMLAND_PARCELS = [
+  FARMHOUSE,
+  BARN_YARD,
+  SILO_YARD,
+  FARMYARD,
+  FARM_SHED,
+  HAY_YARD,
+  WELL_YARD,
+  CROP_FIELD_A,
+  CROP_FIELD_B,
+  ORCHARD,
+  PADDOCK,
+  CROP_STRIP,
+  HEDGEROW_STRIP,
+  PADDOCK_STRIP,
+  CROP_PLOT,
+  HEDGE_PLOT,
+  HAYSTACK_PLOT,
+  PUMP_STATION,
+  PUMP_HOUSE,
+  LZ_FIELD_CORNER,
+  LZ_FARM_LANE
+];
+
+// src/data/mapgen/parcels/groundwar.ts
+var CORE_ROWS = [
+  "................",
+  //
+  ".33.h...C..h.33.",
+  "..hh..F..F..hh..",
+  ".33..F.PP.F.....",
+  ".....F.PP.F..33.",
+  "..hh..F..F..hh..",
+  ".33.h......h..L.",
+  "................"
+];
+var PEN_ROWS = [
+  "................",
+  //
+  ".33.h...C..h.33.",
+  "..hh.FFFFFF.hh..",
+  ".33..F.RR.F.....",
+  ".....F.RR.F..33.",
+  "..hh.FF..FF.hh..",
+  ".33.h......h..L.",
+  "................"
+];
+function scorch(mark) {
+  return [
+    "................",
+    "................",
+    "....." + mark.repeat(6) + ".....",
+    "...." + mark.repeat(8) + "....",
+    "...." + mark.repeat(8) + "....",
+    "....." + mark.repeat(6) + ".....",
+    "................",
+    "................"
+  ];
+}
+function stamp(id, rows, poi, biome, opts) {
+  const def2 = parcel({
+    id: `${id}_${biome}`,
+    kind: opts.kind,
+    entrances: "nesw",
+    biomes: [biome],
+    ...opts.zones ? { zones: opts.zones } : {},
+    weight: opts.weight,
+    surfaces: scorch(opts.mark),
+    rows
+  });
+  return { ...def2, onlyForPoi: poi };
+}
+var PLACES = [
+  ["outskirts", { kind: "yard", weight: 14, mark: "d" }],
+  ["canyon", { kind: "wilds", zones: ["floor", "wash"], weight: 14, mark: "d" }],
+  ["farmland", { kind: "wilds", zones: ["field", "farm"], weight: 6, mark: "d" }],
+  ["vael_site", { kind: "yard", zones: ["field", "camp"], weight: 6, mark: "x" }]
+];
+var SABOTAGE_CORES = PLACES.map(
+  ([b, o]) => stamp("aegis_core", CORE_ROWS, "pylon", b, o)
+);
+var RESCUE_PENS = PLACES.map(
+  ([b, o]) => stamp("holding_pen", PEN_ROWS, "captive", b, o)
+);
+
+// src/data/mapgen/parcels/open.ts
+var YARD_SCRAP = parcel({
+  id: "yard_scrap",
+  kind: "yard",
+  entrances: "nesw",
+  rows: [
+    "h.......",
+    //
+    "..ss..h.",
+    "..ss....",
+    "....3...",
+    ".h......",
+    "...hh...",
+    "......s.",
+    "........"
+  ]
+});
+var YARD_GARDEN = parcel({
+  id: "yard_garden",
+  kind: "yard",
+  entrances: "nes",
+  weight: 0.8,
+  rows: [
+    "hhh..hhh",
+    //
+    "h.......",
+    "h.hh..h.",
+    "h.......",
+    "h.hh..h.",
+    "h...3...",
+    "h.......",
+    "hhh..hhh"
+  ],
+  surfaces: [
+    "dddddddd",
+    //
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "dddddddd"
+  ]
+});
+var YARD_CONTAINERS = parcel({
+  id: "yard_containers",
+  kind: "yard",
+  entrances: "nesw",
+  rows: [
+    "....s...........",
+    //
+    ".FFFF...FFFF.FF.",
+    ".FFFF...FFFF.FF.",
+    ".....XXX..h.....",
+    "..3..XXX........",
+    ".FFFF.FFFF..h...",
+    ".FFFF.FFFF......",
+    "................"
+  ]
+});
+var YARD_SANDBAG = parcel({
+  id: "yard_sandbag",
+  kind: "yard",
+  entrances: "nesw",
+  weight: 0.8,
+  rows: [
+    "................",
+    //
+    "................",
+    "..hhhh....hhhh..",
+    "..h..........h..",
+    "..h...EEE....h..",
+    "..h...EEE....h..",
+    "..h...EEE....h..",
+    "..h..........h..",
+    "..hhhh....hhhh..",
+    "................",
+    "....3.......3...",
+    "...h..hh..h.....",
+    "......C.........",
+    "..s.........s...",
+    "................",
+    "................"
+  ]
+});
+var CARPARK_SMALL = parcel({
+  id: "carpark_small",
+  kind: "carpark",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    ".hh..hh..hh..hh.",
+    "......XXXX......",
+    "..3...XXXX......",
+    "......XXXX......",
+    ".hh..hh..hh..hh.",
+    "................",
+    "...s........s..."
+  ]
+});
+var CARPARK_BIG = parcel({
+  id: "carpark_big",
+  kind: "carpark",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    ".hh.hh.hh.hh.hh.",
+    "................",
+    ".hh.hh.hh.hh.hh.",
+    "................",
+    "..3.............",
+    "......XXXX......",
+    "......XXXX......",
+    "......XXXX....F.",
+    "................",
+    ".hh.hh.hh.hh.hh.",
+    "................",
+    ".hh.hh.FF.hh.hh.",
+    "................",
+    "..s.........s...",
+    "................"
+  ]
+});
+var PLAZA_FOUNTAIN = parcel({
+  id: "plaza_fountain",
+  kind: "plaza",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    "..hh........hh..",
+    "................",
+    ".............2..",
+    "................",
+    ".......L........",
+    "......hhhh......",
+    "......hFFh......",
+    "..2...hFFh......",
+    "......hhhh......",
+    "..........EEE...",
+    "..........EEE...",
+    "..........EEE...",
+    "................",
+    "..hh........hh..",
+    "................"
+  ]
+});
+var PLAZA_MARKET = parcel({
+  id: "plaza_market",
+  kind: "plaza",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    ".hhh..hhh..hhh..",
+    "................",
+    "...2............",
+    ".FF..........FF.",
+    ".FF..........FF.",
+    "................",
+    "......EEE.......",
+    "......EEE.......",
+    "......EEE.......",
+    "................",
+    ".FF..........FF.",
+    ".FF....L.....FF.",
+    "............2...",
+    ".hhh..hhh..hhh..",
+    "................"
+  ]
+});
+var RUIN_SMALL = parcel({
+  id: "ruin_small",
+  kind: "ruin",
+  entrances: "nesw",
+  rows: [
+    ".FFFh...",
+    //
+    ".F......",
+    ".F...hh.",
+    ".h......",
+    "....ss..",
+    ".hh.ss..",
+    "......F.",
+    "...3..F."
+  ]
+});
+var RUIN_WAREHOUSE = parcel({
+  id: "ruin_warehouse",
+  kind: "ruin",
+  entrances: "nesw",
+  rows: [
+    "FFFF..hFFF..hFFF",
+    //
+    "F..............F",
+    "F..hh....ss...hF",
+    "h......FF.ss....",
+    ".......F....hh..",
+    "F..3..........hF",
+    "F..hh....FF....F",
+    "FFF...hFFFF..FFF"
+  ]
+});
+var RUIN_COURT = parcel({
+  id: "ruin_court",
+  kind: "ruin",
+  entrances: "nesw",
+  weight: 0.9,
+  rows: [
+    "FFFFhFF...FFFhFF",
+    //
+    "F..............F",
+    "F..FFFF....hh..h",
+    "h..F.......s...F",
+    "...F....ss.....F",
+    "F..F.......3...F",
+    "F..............F",
+    "F....hh.....FF.F",
+    "h........C.....F",
+    "F..FF...........",
+    "F....EEE.......F",
+    "F....EEE.hhh..hF",
+    "F....EEE.......F",
+    "F..3..........FF",
+    "F..............F",
+    "FFF..hFFFF...FFF"
+  ]
+});
+var GRAVEYARD_BIG = parcel({
+  id: "graveyard_big",
+  kind: "graveyard",
+  entrances: "nesw",
+  buildings: [[0, 0, 8, 8]],
+  rows: [
+    "FFFhhFFF........",
+    //
+    "F...F..F...h.h..",
+    "F.C.F..F........",
+    "F...F..F...h.h..",
+    "F......F........",
+    "F......F...h.h..",
+    "F......F........",
+    "FFF..FFF...h.h..",
+    "................",
+    ".h.h.h.h..h.h.h.",
+    "................",
+    ".h.h.h.h..h.h.h.",
+    ".3...EEE....~~..",
+    ".h.h.EEE..h.h...",
+    ".....EEE........",
+    "..s......s......"
+  ]
+});
+var GRAVEYARD_STRIP = parcel({
+  id: "graveyard_strip",
+  kind: "graveyard",
+  entrances: "nesw",
+  rows: [
+    "FF..hhFF",
+    //
+    "........",
+    ".h.h.h..",
+    "........",
+    ".h.h.h..",
+    "..3.....",
+    ".h.h.h..",
+    "........",
+    ".h.h.h..",
+    "......~~",
+    ".h.h.h..",
+    "........",
+    ".h.h.h..",
+    "..s.....",
+    ".h.h.h..",
+    "........"
+  ]
+});
+var PARK_SMALL = parcel({
+  id: "park_small",
+  kind: "park",
+  entrances: "nesw",
+  rows: [
+    "..F.....",
+    //
+    ".....h..",
+    ".F.EEE.F",
+    "...EEE..",
+    ".h.EEE..",
+    "..ss.3..",
+    "..F...h.",
+    ".......F"
+  ]
+});
+var PARK_LONG = parcel({
+  id: "park_long",
+  kind: "park",
+  entrances: "nesw",
+  rows: [
+    "..F.......F.....",
+    //
+    ".......hh.......",
+    ".h..ss..XXX.F...",
+    ".....ss.XXX.3...",
+    ".F..........h...",
+    "...hh....ss.....",
+    ".......F...ss..F",
+    "..F............."
+  ]
+});
+
+// src/data/mapgen/parcels/special.ts
+var WATER_TOWER = parcel({
+  id: "water_tower",
+  kind: "yard",
+  entrances: "nesw",
+  weight: 0.7,
+  rows: [
+    "hhh..hhh",
+    //
+    "h.F..F.h",
+    "h..3...h",
+    "...L....",
+    "........",
+    "h......h",
+    "h.F..F.h",
+    "hhh..hhh"
+  ]
+});
+var CRASHED_SHIP = parcel({
+  id: "crashed_ship",
+  kind: "wilds",
+  entrances: "nesw",
+  buildings: [[3, 3, 10, 7]],
+  weight: 0.7,
+  rows: [
+    "................",
+    //
+    "..s..........h..",
+    ".....h..........",
+    "...FFhFFFFhFF...",
+    "...F........F...",
+    "...F..T.....F...",
+    "...F..hh.......L",
+    "...F...1..C..F..",
+    "...F........F...",
+    "...FFhF..FhFF...",
+    "................",
+    ".h...~~.........",
+    ".....~~..3..hh..",
+    "..s.............",
+    "...........s....",
+    "................"
+  ]
+});
+var VAEL_PYLON = parcel({
+  id: "vael_pylon",
+  kind: "vael",
+  entrances: "nesw",
+  weight: 0.6,
+  rows: [
+    "................",
+    //
+    "..F..........F..",
+    ".....h....h.....",
+    "................",
+    ".....^^^^^^.....",
+    ".....^^^^^^.....",
+    ".F...^^PP^^...F.",
+    ".....^^PP^^.....",
+    ".....^^^^^^.....",
+    ".....^^^^^^.....",
+    "................",
+    "..F..h....h..F..",
+    ".......3........",
+    "...s........s...",
+    "................",
+    "................"
+  ]
+});
+var LZ_BIG = parcel({
+  id: "lz_big",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFFFFFFFFFF",
+    //
+    "F..............F",
+    "F..............F",
+    "F..ZZZZZZZ....hF",
+    "F..ZZZZZZZ.....F",
+    "F..ZZZZZZZ......",
+    "F..ZZZZZZZ......",
+    "F..ZZZZZZZ....h.",
+    "F...............",
+    "F..............F",
+    "F..............F",
+    "F..............F",
+    "F..hhh....hhh...",
+    "F...............",
+    "F..............h",
+    "F..............."
+  ]
+});
+var LZ_WIDE = parcel({
+  id: "lz_wide",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFFFFFFFFFF",
+    //
+    "F..............F",
+    "F.ZZZZZZZ.....hF",
+    "F.ZZZZZZZ.......",
+    "F.ZZZZZZZ.......",
+    "F.ZZZZZZZ.....hF",
+    "F..............F",
+    "F..hh.hh...hh..."
+  ]
+});
+var LZ_SMALL = parcel({
+  id: "lz_small",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFF",
+    //
+    "F......F",
+    "F.ZZZZ..",
+    "F.ZZZZ..",
+    "F.ZZZZ.F",
+    "F......F",
+    "Fhh..hh.",
+    "F......."
+  ]
+});
+var LZ_TALL = parcel({
+  id: "lz_tall",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFF",
+    //
+    "F......F",
+    "F.ZZZZ.F",
+    "F.ZZZZ.F",
+    "F.ZZZZ..",
+    "F.ZZZZ..",
+    "F.ZZZZ.F",
+    "F......F",
+    "Fh....hF",
+    "F.......",
+    "F...hh..",
+    "F.......",
+    "F..h....",
+    "F.......",
+    "Fh....h.",
+    "F......."
+  ]
+});
+
+// src/shared/mapgen/blueprint.ts
+var DEFAULT_SURFACE = {
+  building: "p",
+  yard: "d",
+  plaza: "p",
+  carpark: "p",
+  ruin: "d",
+  graveyard: "g",
+  park: "g",
+  vael: "d",
+  wilds: "d",
+  lz: "p"
+};
+function createBlueprint(params, width, height, mood) {
+  return {
+    params,
+    width,
+    height,
+    terrain: Array.from({ length: height }, () => Array(width).fill(".")),
+    surfaces: Array.from({ length: height }, () => Array(width).fill(".")),
+    buildings: [],
+    zones: [],
+    parcels: [],
+    sockets: [],
+    landingZone: [],
+    soldierSpawns: [],
+    pois: [],
+    pods: [],
+    mood,
+    log: []
+  };
+}
+function inBp(bp, x, y) {
+  return x >= 0 && y >= 0 && x < bp.width && y < bp.height;
+}
+function isSolidChar(ch) {
+  return ch === "h" || ch === "F" || ch === "D" || ch === void 0;
+}
+var SIDE_CW = { n: "e", e: "s", s: "w", w: "n" };
+var SIDE_MIRROR = { n: "n", s: "s", e: "w", w: "e" };
+function rotateSide(side, rotation) {
+  let s = side;
+  for (let i = 0; i < (rotation % 4 + 4) % 4; i++) s = SIDE_CW[s];
+  return s;
+}
+function mirrorSide(side) {
+  return SIDE_MIRROR[side];
+}
+function mirrorRect(r, w2) {
+  return { ...r, x: w2 - r.x - r.w };
+}
+function rotateRect(r, h) {
+  return { x: h - r.y - r.h, y: r.x, w: r.h, h: r.w };
+}
+function rotateGrid(rows) {
+  const h = rows.length;
+  const w2 = rows[0]?.length ?? 0;
+  const out = [];
+  for (let y = 0; y < w2; y++) {
+    let line = "";
+    for (let x = 0; x < h; x++) line += rows[h - 1 - x]?.[y] ?? ".";
+    out.push(line);
+  }
+  return out;
+}
+function mirrorGrid(rows) {
+  return rows.map((r) => [...r].reverse().join(""));
+}
+function transformParcel(def2, rotation, mirrored) {
+  let rows = [...def2.rows];
+  let surfaces = def2.surfaces ? [...def2.surfaces] : void 0;
+  let w2 = rows[0]?.length ?? 0;
+  let h = rows.length;
+  let buildings = (def2.buildings ?? []).map((b) => ({ ...b }));
+  let sockets = def2.sockets.map((s) => ({ ...s, tags: [...s.tags] }));
+  let entrances = [...def2.entrances];
+  if (mirrored) {
+    rows = mirrorGrid(rows);
+    if (surfaces) surfaces = mirrorGrid(surfaces);
+    buildings = buildings.map((b) => mirrorRect(b, w2));
+    sockets = sockets.map((s) => ({ ...s, ...mirrorRect(s, w2) }));
+    entrances = entrances.map(mirrorSide);
+  }
+  for (let i = 0; i < rotation; i++) {
+    rows = rotateGrid(rows);
+    if (surfaces) surfaces = rotateGrid(surfaces);
+    buildings = buildings.map((b) => rotateRect(b, h));
+    sockets = sockets.map((s) => ({ ...s, ...rotateRect(s, h) }));
+    entrances = entrances.map((s) => SIDE_CW[s]);
+    [w2, h] = [h, w2];
+  }
+  return {
+    w: w2,
+    h,
+    rows,
+    ...surfaces ? { surfaces } : {},
+    buildings,
+    entrances,
+    sockets
+  };
+}
+function setTile(bp, x, y, ch) {
+  const row = bp.terrain[y];
+  if (row && x >= 0 && x < bp.width) row[x] = ch;
+}
+function setSurface(bp, x, y, ch) {
+  const row = bp.surfaces[y];
+  if (row && x >= 0 && x < bp.width) row[x] = ch;
+}
+function fillSurface(bp, r, ch) {
+  for (let y = r.y; y < r.y + r.h; y++)
+    for (let x = r.x; x < r.x + r.w; x++) setSurface(bp, x, y, ch);
+}
+function stampParcel(bp, def2, zone, x, y, rotation, mirrored) {
+  const v = transformParcel(def2, rotation, mirrored);
+  if (x < 0 || y < 0 || x + v.w > bp.width || y + v.h > bp.height)
+    throw new Error(`parcel ${def2.id} does not fit at ${x},${y}`);
+  const fallback = DEFAULT_SURFACE[def2.kind];
+  for (let j = 0; j < v.h; j++) {
+    for (let i = 0; i < v.w; i++) {
+      setTile(bp, x + i, y + j, v.rows[j]?.[i] ?? ".");
+      setSurface(bp, x + i, y + j, v.surfaces?.[j]?.[i] ?? fallback);
+    }
+  }
+  for (const b of v.buildings) bp.buildings.push({ x: x + b.x, y: y + b.y, w: b.w, h: b.h });
+  const sockets = v.sockets.map((s, i) => ({
+    ...s,
+    id: `${zone.id}:${s.kind}${i}`,
+    x: x + s.x,
+    y: y + s.y,
+    parcelId: def2.id
+  }));
+  bp.sockets.push(...sockets);
+  const placed = {
+    parcelId: def2.id,
+    zoneId: zone.id,
+    x,
+    y,
+    w: v.w,
+    h: v.h,
+    rotation,
+    mirrored,
+    sockets
+  };
+  bp.parcels.push(placed);
+  return placed;
+}
+function socketTiles(s) {
+  const out = [];
+  for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) out.push({ x, y });
+  return out;
+}
+function socketCentre(s) {
+  return { x: s.x + Math.floor((s.w - 1) / 2), y: s.y + Math.floor((s.h - 1) / 2) };
+}
+function walkDistances(bp, starts) {
+  const { width, height, terrain } = bp;
+  const dist = new Int16Array(width * height).fill(-1);
+  const open = (x, y) => inBp(bp, x, y) && !isSolidChar(terrain[y]?.[x]);
+  const queue = [];
+  for (const s of starts) {
+    if (!open(s.x, s.y)) continue;
+    const i = s.y * width + s.x;
+    if (dist[i] === -1) {
+      dist[i] = 0;
+      queue.push(i);
+    }
+  }
+  for (let q = 0; q < queue.length; q++) {
+    const cur = queue[q];
+    const cx = cur % width;
+    const cy = (cur - cx) / width;
+    const d = dist[cur];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!open(nx, ny)) continue;
+        if (dx !== 0 && dy !== 0 && (!open(cx + dx, cy) || !open(cx, cy + dy))) continue;
+        const ni = ny * width + nx;
+        if (dist[ni] !== -1) continue;
+        dist[ni] = d + 1;
+        queue.push(ni);
+      }
+    }
+  }
+  return dist;
+}
+
+// src/data/mapgen/parcels/vael.ts
+var B3 = "vael_site";
+function vael2(id, w2, h, seed, draw2, opts) {
+  const st = new Stamp(w2, h, seed, "x");
+  draw2(st);
+  return st.build({
+    id,
+    kind: opts.kind ?? "vael",
+    biome: B3,
+    zones: opts.zones,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+function around(def2, rot, id, zone) {
+  const v = transformParcel(def2, rot, false);
+  return {
+    ...def2,
+    id,
+    rows: v.rows,
+    ...v.surfaces ? { surfaces: v.surfaces } : {},
+    entrances: v.entrances,
+    sockets: v.sockets,
+    zones: [zone],
+    fixedOrientation: true
+  };
+}
+var SIDES = ["n", "e", "s", "w"];
+function fourWays(def2, prefix, ids = def2.id) {
+  return SIDES.map((s, i) => around(def2, i, `${ids}_${s}`, `${prefix}_${s}`));
+}
+var CORNERS = ["nw", "ne", "se", "sw"];
+function fourCorners(def2, prefix) {
+  return CORNERS.map((c2, i) => around(def2, i, `${def2.id}_${c2}`, `${prefix}_${c2}`));
+}
+function quad(st, x, y, w2, h, ch) {
+  const X = st.w - x - w2;
+  const Y = st.h - y - h;
+  st.rect(x, y, w2, h, ch).rect(X, y, w2, h, ch).rect(x, Y, w2, h, ch).rect(X, Y, w2, h, ch);
+}
+function plus(st, cx, cy) {
+  st.put(cx, cy, "h").put(cx - 1, cy, "h").put(cx + 1, cy, "h").put(cx, cy - 1, "h");
+  st.put(cx, cy + 1, "h");
+}
+function slant(st, x, y, dx = 1) {
+  st.put(x, y, "h").put(x + dx, y + 1, "h");
+}
+function pylonPair(st, x, y, gap, len, along = "y") {
+  if (along === "y") st.rect(x, y, 1, len, "F").rect(x + gap + 1, y, 1, len, "F");
+  else st.rect(x, y, len, 1, "F").rect(x, y + gap + 1, len, 1, "F");
+}
+var VAEL_NODE = vael2(
+  "vael_node",
+  16,
+  16,
+  231,
+  (st) => {
+    st.surf(6, 0, 4, 16, "p").surf(0, 6, 16, 4, "p").surfEllipse(7.5, 7.5, 6.5, 6.5, "p");
+    st.pod(4, 4, "2").pod(11, 11, "2");
+    st.rect(6, 6, 4, 4, "F").rect(7, 7, 2, 2, ".").rect(7, 9, 2, 1, ".");
+    st.mark(7, 7, "L", 2, 2).mark(7, 11, "T").mark(12, 8, "C");
+    quad(st, 1, 1, 2, 2, "F");
+    pylonPair(st, 5, 1, 4, 2);
+    st.rect(5, 13, 1, 2, "F").rect(10, 13, 1, 2, "F");
+    st.rect(1, 5, 2, 1, "F").rect(1, 10, 2, 1, "F").rect(13, 5, 2, 1, "F").rect(13, 10, 2, 1, "F");
+    st.blob(12.2, 3.6, 1.7, 1.7, "~", 0.05).blob(3.4, 11.8, 1.7, 1.7, "~", 0.05);
+    st.surfEllipse(12.2, 3.6, 3, 3, "d").surfEllipse(3.4, 11.8, 3, 3, "d");
+    st.surfEllipse(12.2, 3.6, 2.2, 2.2, "x").surfEllipse(3.4, 11.8, 2.2, 2.2, "x");
+    st.clearEdge();
+    st.rect(1, 6, 1, 1, ".");
+  },
+  { zones: ["core"] }
+);
+var VAEL_NODE_DAIS = vael2(
+  "vael_node_dais",
+  16,
+  16,
+  232,
+  (st) => {
+    st.surf(6, 0, 4, 16, "p").surf(0, 6, 16, 4, "p").surfEllipse(7.5, 7.5, 6.5, 6.5, "p");
+    st.pod(3, 3, "2").pod(12, 12, "2");
+    st.rect(5, 5, 6, 6, "^").rect(6, 6, 4, 4, "F").rect(7, 7, 2, 2, ".").rect(7, 9, 2, 1, ".");
+    st.mark(7, 7, "L", 2, 2).mark(7, 11, "T").mark(12, 7, "C");
+    plus(st, 12, 3);
+    plus(st, 3, 12);
+    st.rect(4, 2, 1, 2, "F").rect(11, 2, 1, 2, "F").rect(4, 12, 1, 2, "F").rect(11, 12, 1, 2, "F");
+    st.rect(2, 4, 2, 1, "F").rect(2, 11, 2, 1, "F").rect(12, 4, 2, 1, "F").rect(12, 11, 2, 1, "F");
+    st.clearEdge();
+  },
+  { zones: ["core"] }
+);
+function wallBand(id, variant) {
+  return vael2(
+    id,
+    16,
+    8,
+    300 + variant,
+    (st) => {
+      st.surf(6, 0, 4, 8, "p");
+      const wall = variant === 0 ? "FhhF....FhhF" : "FhhF....FhhF";
+      const start = 2;
+      st.put(0, 3, "F").put(1, 3, "h").put(14, 3, "h").put(15, 3, "F");
+      [...wall].forEach((c2, i) => {
+        if (c2 !== ".") st.put(start + i, 3, c2);
+      });
+      st.rect(5, 0, 1, 2, "F").rect(10, 0, 1, 2, "F");
+      if (variant === 0) {
+        plus(st, 2, 5);
+        plus(st, 13, 5);
+      } else {
+        st.put(3, 5, "h").put(2, 6, "h").put(1, 5, "h").put(12, 5, "h").put(13, 6, "h");
+        st.put(14, 5, "h");
+        st.rect(1, 1, 2, 1, "F").rect(13, 1, 2, 1, "F");
+      }
+      st.clearEdge();
+      st.put(5, 0, "F").put(5, 1, "F").put(10, 0, "F").put(10, 1, "F");
+      st.put(0, 3, "F").put(15, 3, "F");
+    },
+    { zones: ["in_band"], weight: 1 }
+  );
+}
+var WALL_BAND_A = wallBand("wall_band_a", 0);
+var WALL_BAND_B = wallBand("wall_band_b", 1);
+var WALL_CORNER = vael2(
+  "wall_corner",
+  8,
+  8,
+  310,
+  (st) => {
+    st.rect(2, 2, 2, 2, "F");
+    st.put(4, 3, "F");
+    st.put(3, 4, "F");
+    st.mark(5, 5, "L");
+    st.put(6, 5, "h").put(5, 6, "h");
+    st.clearEdge();
+    st.put(7, 3, "F").put(3, 7, "F");
+  },
+  { zones: ["in_corner"] }
+);
+var OUTER_GATE = vael2(
+  "outer_gate",
+  8,
+  8,
+  320,
+  (st) => {
+    st.surf(2, 0, 4, 8, "p");
+    pylonPair(st, 1, 1, 4, 3);
+    st.put(0, 6, "h").put(7, 6, "h").put(0, 5, "h").put(7, 5, "h");
+    st.rect(1, 6, 1, 1, "h").rect(6, 6, 1, 1, "h");
+    st.clearEdge();
+  },
+  { zones: ["axo"] }
+);
+var OUTER_GATE_B = vael2(
+  "outer_gate_b",
+  8,
+  8,
+  321,
+  (st) => {
+    st.surf(2, 0, 4, 8, "p");
+    st.rect(1, 0, 1, 2, "F").rect(6, 0, 1, 2, "F");
+    st.rect(1, 3, 1, 2, "F").rect(6, 3, 1, 2, "F");
+    st.put(0, 7, "h").put(7, 7, "h");
+    st.clearEdge();
+    st.put(1, 0, "F").put(6, 0, "F");
+  },
+  { zones: ["axo"] }
+);
+var OBELISK = vael2(
+  "obelisk",
+  8,
+  8,
+  321,
+  (st) => {
+    st.rect(3, 3, 2, 2, "F").put(2, 2, "h").put(5, 2, "h").put(2, 5, "h").put(5, 5, "h");
+    st.mark(3, 5, "L");
+    st.clearEdge();
+  },
+  { zones: ["outc"], weight: 1 }
+);
+var CORNER_CLEARING = vael2(
+  "corner_clearing",
+  8,
+  8,
+  322,
+  (st) => {
+    st.pod(4, 4, "2");
+    quad(st, 1, 1, 1, 2, "F");
+    st.clearEdge();
+  },
+  { zones: ["outc"], weight: 1.2 }
+);
+var COLONNADE = vael2(
+  "colonnade",
+  16,
+  8,
+  330,
+  (st) => {
+    for (const x of [1, 5, 9, 13]) st.rect(x, 1, 2, 1, "F");
+    for (const x of [3, 7, 11]) st.rect(x, 6, 2, 1, "F");
+    st.surf(0, 3, 16, 2, "p");
+    plus(st, 8, 4);
+    st.mark(2, 3, "C");
+    st.clearEdge();
+  },
+  { zones: ["field"] }
+);
+var AVENUE = vael2(
+  "avenue",
+  16,
+  8,
+  331,
+  (st) => {
+    st.surf(0, 3, 16, 2, "p").surf(6, 2, 4, 4, "p");
+    st.pod(8, 4, "2");
+    for (const x of [2, 5, 10, 13]) st.rect(x, 1, 1, 2, "F").rect(x, 5, 1, 2, "F");
+    st.clearEdge();
+  },
+  { zones: ["field"], weight: 1.2 }
+);
+var SHARD_GARDEN = vael2(
+  "shard_garden",
+  16,
+  8,
+  332,
+  (st) => {
+    plus(st, 3, 2);
+    plus(st, 12, 2);
+    plus(st, 8, 5);
+    slant(st, 6, 1);
+    slant(st, 10, 1, -1);
+    st.rect(1, 5, 1, 2, "F").rect(14, 5, 1, 2, "F");
+    st.mark(7, 3, "E", 2, 1);
+    st.clearEdge();
+  },
+  { zones: ["field"] }
+);
+var POOL_PLAZA = vael2(
+  "pool_plaza",
+  16,
+  8,
+  333,
+  (st) => {
+    st.surf(3, 1, 10, 6, "p");
+    st.blob(7.5, 3.5, 3.2, 1.6, "~", 0.05);
+    st.surfEllipse(7.5, 3.5, 4.6, 2.6, "d");
+    st.rect(2, 2, 1, 4, "F").rect(13, 2, 1, 4, "F");
+    st.put(5, 0, "h").put(6, 0, "h").put(9, 7, "h").put(10, 7, "h");
+    st.put(5, 7, "h").put(6, 7, "h").put(9, 0, "h").put(10, 0, "h");
+    st.mark(7, 6, "E", 2, 1);
+    st.clearEdge();
+  },
+  { zones: ["field"] }
+);
+var DAIS_FIELD = vael2(
+  "dais_field",
+  16,
+  8,
+  334,
+  (st) => {
+    st.rect(4, 2, 8, 4, "^").surf(4, 2, 8, 4, "p");
+    st.rect(4, 1, 1, 1, "F").rect(11, 1, 1, 1, "F").rect(4, 6, 1, 1, "F").rect(11, 6, 1, 1, "F");
+    for (const x of [6, 7, 8, 9]) st.put(x, 1, "h").put(x, 6, "h");
+    st.mark(7, 3, "T", 2, 1);
+    st.pod(2, 4, "2").pod(13, 4, "2");
+    st.clearEdge();
+  },
+  { zones: ["field"], weight: 1.1 }
+);
+var MONOLITH_CIRCLE = vael2(
+  "monolith_circle",
+  16,
+  16,
+  340,
+  (st) => {
+    st.surfEllipse(7.5, 7.5, 6.5, 6.5, "p");
+    st.pod(2, 2, "2").pod(13, 13, "2");
+    quad(st, 10, 1, 2, 2, "F");
+    quad(st, 13, 4, 2, 2, "F");
+    st.rect(6, 6, 4, 4, ".");
+    st.blob(7.5, 7.5, 1.9, 1.9, "~", 0.05);
+    st.mark(7, 4, "C");
+    st.mark(8, 12, "T");
+    st.clearEdge();
+  },
+  { zones: ["plaza"], weight: 1.2 }
+);
+var POOL_COURT = vael2(
+  "pool_court",
+  16,
+  16,
+  341,
+  (st) => {
+    st.surfEllipse(7.5, 7.5, 7, 7, "p");
+    st.blob(7.5, 7.5, 3.6, 3.6, "~", 0.08);
+    st.surfEllipse(7.5, 7.5, 5, 5, "d");
+    st.surfEllipse(7.5, 7.5, 3.4, 3.4, "x");
+    st.pod(3, 3, "2").pod(12, 12, "2");
+    for (const y of [2, 12]) pylonPair(st, 5, y, 4, 2);
+    for (const x of [2, 12]) pylonPair(st, x, 5, 4, 2, "x");
+    plus(st, 13, 3);
+    plus(st, 2, 13);
+    st.mark(7, 1, "E", 2, 1);
+    st.mark(12, 8, "T");
+    st.clearEdge();
+  },
+  { zones: ["plaza"], weight: 1.1 }
+);
+var DAIS_PLAZA = vael2(
+  "dais_plaza",
+  16,
+  16,
+  342,
+  (st) => {
+    st.surfEllipse(7.5, 7.5, 7, 7, "p");
+    st.pod(2, 2, "2").pod(13, 13, "2");
+    st.rect(4, 4, 8, 8, "^");
+    for (const [x, y] of [
+      [4, 4],
+      [11, 4],
+      [4, 11],
+      [11, 11]
+    ])
+      st.put(x, y, "F");
+    for (const x of [6, 7, 8, 9]) st.put(x, 4, "h").put(x, 11, "h");
+    st.mark(7, 7, "T", 2, 2);
+    st.mark(7, 9, "L");
+    plus(st, 13, 2);
+    plus(st, 2, 13);
+    st.clearEdge();
+  },
+  { zones: ["plaza"] }
+);
+function run(id, seed, raised, crossing) {
+  return vael2(
+    id,
+    16,
+    8,
+    seed,
+    (st) => {
+      st.surf(0, 2, 16, 4, "p");
+      if (raised) st.rect(0, 2, 16, 4, "^");
+      for (let x = 0; x < 16; x++) {
+        const post = x % 4 === 1;
+        st.put(x, 1, post ? "F" : "h").put(x, 6, post ? "F" : "h");
+      }
+      if (crossing) {
+        for (let x = 6; x <= 9; x++) st.put(x, 1, ".").put(x, 6, ".");
+        st.rect(5, 0, 1, 2, "F").rect(10, 0, 1, 2, "F").rect(5, 6, 1, 2, "F").rect(10, 6, 1, 2, "F");
+        st.surf(6, 0, 4, 8, "p");
+      }
+      if (raised) for (let y = 2; y < 6; y++) st.put(0, y, ".").put(15, y, ".");
+      st.clearEdge();
+      if (!crossing) {
+        st.put(0, 1, "F").put(0, 6, "F");
+      }
+    },
+    { zones: ["cw_run"] }
+  );
+}
+var CAUSEWAY_FLAT = run("causeway_flat", 350, false, false);
+var CAUSEWAY_GATE = run("causeway_gate", 351, false, true);
+var CAUSEWAY_RAISED = run("causeway_raised", 352, true, false);
+var CAUSEWAY_RAISED_GATE = run("causeway_raised_gate", 353, true, true);
+var CAUSEWAY_HUB = vael2(
+  "causeway_hub",
+  8,
+  8,
+  355,
+  (st) => {
+    st.surf(0, 2, 8, 4, "p").surf(2, 0, 4, 8, "p");
+    st.rect(2, 2, 4, 4, "^");
+    st.rect(2, 2, 1, 1, "F").rect(5, 2, 1, 1, "F").rect(2, 5, 1, 1, "F").rect(5, 5, 1, 1, "F");
+    st.mark(3, 3, "L", 2, 2);
+    st.rect(0, 0, 2, 2, "F").rect(6, 0, 2, 2, "F").rect(0, 6, 2, 2, "F").rect(6, 6, 2, 2, "F");
+    st.clearEdge();
+  },
+  { zones: ["cw_hub"] }
+);
+var CAUSEWAY_HEAD = vael2(
+  "causeway_head",
+  8,
+  8,
+  356,
+  (st) => {
+    st.surf(0, 2, 8, 4, "p");
+    st.rect(1, 1, 1, 1, "F").rect(1, 6, 1, 1, "F").rect(5, 1, 1, 1, "F").rect(5, 6, 1, 1, "F");
+    st.rect(2, 1, 2, 1, "h").rect(2, 6, 2, 1, "h").rect(6, 1, 1, 1, "h").rect(6, 6, 1, 1, "h");
+    st.rect(0, 0, 1, 2, "F").rect(0, 6, 1, 2, "F");
+    st.clearEdge();
+    st.put(0, 0, "F").put(0, 1, "F").put(0, 6, "F").put(0, 7, "F");
+  },
+  { zones: ["cw_head"] }
+);
+function camp(id, w2, h, seed, draw2, weight = 1) {
+  return vael2(
+    id,
+    w2,
+    h,
+    seed,
+    (st) => {
+      st.surf(0, 0, w2, h, "d");
+      draw2(st);
+      st.clearEdge();
+    },
+    { zones: ["camp"], kind: "yard", weight }
+  );
+}
+var SALVAGE_CAMP = camp(
+  "salvage_camp",
+  16,
+  16,
+  251,
+  (st) => {
+    st.building(
+      1,
+      1,
+      7,
+      5,
+      [
+        [4, 5],
+        [7, 3]
+      ],
+      { windows: [[3, 1]], floor: "d" }
+    );
+    st.put(4, 3, "F");
+    st.mark(2, 3, "T");
+    st.mark(5, 2, "1", 2, 1);
+    st.rect(11, 2, 3, 2, "F").rect(11, 5, 2, 1, "h");
+    st.rect(2, 10, 4, 2, "F").rect(2, 13, 2, 1, "h");
+    st.mark(8, 8, "E", 3, 3);
+    st.mark(13, 12, "X", 2, 2);
+    st.mark(7, 13, "C");
+    st.rect(6, 7, 1, 1, "h").put(11, 8, "h").put(5, 9, "h");
+    st.pod(12, 8, "3");
+    st.pod(4, 8, "3");
+  },
+  1.3
+);
+var SALVAGE_STRIP = camp(
+  "salvage_strip",
+  8,
+  16,
+  252,
+  (st) => {
+    st.building(1, 2, 6, 5, [[3, 6]], { windows: [[4, 2]], floor: "d" });
+    st.mark(3, 4, "T");
+    st.rect(1, 10, 3, 2, "F").put(5, 11, "h").put(5, 9, "h");
+    st.mark(5, 13, "X", 2, 2);
+    st.pod(4, 9, "3");
+  },
+  1.1
+);
+var SALVAGE_STACK = camp("salvage_stack", 8, 8, 253, (st) => {
+  st.rect(1, 1, 3, 2, "F").rect(5, 4, 2, 3, "F").put(2, 5, "h").put(6, 1, "h");
+  st.mark(2, 3, "C");
+});
+var LZ_SALVAGE = (() => {
+  const st = new Stamp(16, 16, 261, "d");
+  st.rect(0, 0, 16, 16, "F").rect(1, 1, 14, 14, ".").rect(1, 15, 14, 1, ".");
+  st.surf(1, 1, 14, 15, "d");
+  st.mark(3, 3, "Z", 8, 5);
+  st.rect(1, 13, 3, 2, "F").rect(12, 13, 3, 2, "F").rect(11, 2, 3, 2, "F");
+  st.put(2, 9, "h").put(13, 8, "h").put(7, 11, "h").put(5, 12, "h");
+  return st.build({ id: "lz_salvage", kind: "lz", biome: B3, zones: [] });
+})();
+var LZ_SALVAGE_WIDE = (() => {
+  const st = new Stamp(8, 16, 262, "d");
+  st.rect(0, 0, 8, 16, "F").rect(1, 1, 6, 14, ".").rect(1, 15, 6, 1, ".");
+  st.surf(1, 1, 6, 15, "d");
+  st.mark(1, 3, "Z", 5, 4);
+  st.put(6, 9, "h").put(1, 10, "h").put(5, 12, "h").put(2, 13, "h").rect(5, 7, 2, 1, "F");
+  return st.build({ id: "lz_salvage_wide", kind: "lz", biome: B3, zones: [] });
+})();
+var VAEL_PARCELS = [
+  VAEL_NODE,
+  VAEL_NODE_DAIS,
+  ...[WALL_BAND_A, WALL_BAND_B].flatMap((d) => fourWays(d, "in")),
+  ...fourCorners(WALL_CORNER, "inc"),
+  ...fourWays(OUTER_GATE, "axo"),
+  ...fourWays(OUTER_GATE_B, "axo"),
+  OBELISK,
+  CORNER_CLEARING,
+  COLONNADE,
+  AVENUE,
+  SHARD_GARDEN,
+  POOL_PLAZA,
+  DAIS_FIELD,
+  MONOLITH_CIRCLE,
+  POOL_COURT,
+  DAIS_PLAZA,
+  CAUSEWAY_FLAT,
+  CAUSEWAY_GATE,
+  CAUSEWAY_RAISED,
+  CAUSEWAY_RAISED_GATE,
+  CAUSEWAY_HUB,
+  CAUSEWAY_HEAD,
+  SALVAGE_CAMP,
+  SALVAGE_STRIP,
+  SALVAGE_STACK,
+  LZ_SALVAGE,
+  LZ_SALVAGE_WIDE
+];
+
+// src/data/mapgen/parcels/index.ts
+var PARCELS = [
+  B_SHOP,
+  B_RELAY,
+  B_CLINIC,
+  B_WAREHOUSE_A,
+  B_WAREHOUSE_B,
+  B_DEPOT,
+  B_APARTMENTS,
+  B_OFFICE,
+  B_WORKSHOP,
+  B_HALL,
+  B_HOUSE_YARD,
+  SOLID_DOCK,
+  SOLID_ARCADE,
+  SOLID_ALLEY,
+  YARD_SCRAP,
+  YARD_GARDEN,
+  YARD_CONTAINERS,
+  YARD_SANDBAG,
+  CARPARK_SMALL,
+  CARPARK_BIG,
+  PLAZA_FOUNTAIN,
+  PLAZA_MARKET,
+  RUIN_SMALL,
+  RUIN_WAREHOUSE,
+  RUIN_COURT,
+  GRAVEYARD_BIG,
+  GRAVEYARD_STRIP,
+  PARK_SMALL,
+  PARK_LONG,
+  WATER_TOWER,
+  CRASHED_SHIP,
+  VAEL_PYLON,
+  LZ_BIG,
+  LZ_WIDE,
+  LZ_SMALL,
+  LZ_TALL,
+  ...CANYON_PARCELS,
+  ...FARMLAND_PARCELS,
+  ...VAEL_PARCELS,
+  ...CRASH_SITES,
+  ...SABOTAGE_CORES,
+  ...RESCUE_PENS
+];
+
+// src/shared/mapgen/plot.ts
+var PlotCanvas = class {
+  constructor(bp, rng, symmetry = true) {
+    this.bp = bp;
+    this.rng = rng;
+    this.road_ = new Uint8Array(bp.width * bp.height);
+    const square = bp.width === bp.height;
+    this.transpose = symmetry && square && rng.chance(50);
+    this.flipX = symmetry && rng.chance(50);
+    this.flipY = symmetry && rng.chance(50);
+  }
+  bp;
+  rng;
+  road_;
+  zones_ = [];
+  transpose;
+  flipX;
+  flipY;
+  /** Canonical rect -> map rect. */
+  map(r) {
+    let { x, y, w: w2, h } = r;
+    if (this.transpose) [x, y, w2, h] = [y, x, h, w2];
+    if (this.flipX) x = this.bp.width - x - w2;
+    if (this.flipY) y = this.bp.height - y - h;
+    return { x, y, w: w2, h };
+  }
+  /** Lay a road / path strip (open ground with the road surface). */
+  road(r, surface = "=") {
+    const m = this.map(r);
+    fillSurface(this.bp, m, surface);
+    for (let y = m.y; y < m.y + m.h; y++)
+      for (let x = m.x; x < m.x + m.w; x++) this.road_[y * this.bp.width + x] = 1;
+  }
+  /** Set the terrain character of a rect (plots that cut passages out of solid rock, flood channels...). */
+  terrain(r, ch) {
+    const m = this.map(r);
+    for (let y = m.y; y < m.y + m.h; y++)
+      for (let x = m.x; x < m.x + m.w; x++) setTile(this.bp, x, y, ch);
+  }
+  /** Paint a non-road surface (fringe dust etc.) without making it count as road. */
+  surface(r, ch) {
+    fillSurface(this.bp, this.map(r), ch);
+  }
+  zone(id, r, tags = []) {
+    const m = this.map(r);
+    const z = { id, ...m, roadSides: [], tags: [...tags] };
+    this.zones_.push(z);
+    return z;
+  }
+  isRoad(x, y) {
+    return x >= 0 && y >= 0 && x < this.bp.width && y < this.bp.height ? this.road_[y * this.bp.width + x] === 1 : false;
+  }
+  /** Resolve road sides (and edge tags) once all roads are laid. */
+  finish() {
+    const { width, height } = this.bp;
+    return this.zones_.map((z) => {
+      const sides = [];
+      const frac = (cells) => cells.filter(([x, y]) => this.isRoad(x, y)).length / cells.length;
+      const row = (y) => Array.from({ length: z.w }, (_, i) => [z.x + i, y]);
+      const col = (x) => Array.from({ length: z.h }, (_, i) => [x, z.y + i]);
+      if (frac(row(z.y - 1)) >= 0.5) sides.push("n");
+      if (frac(col(z.x + z.w)) >= 0.5) sides.push("e");
+      if (frac(row(z.y + z.h)) >= 0.5) sides.push("s");
+      if (frac(col(z.x - 1)) >= 0.5) sides.push("w");
+      const tags = [...z.tags];
+      if (z.x === 0) tags.push("edge:w");
+      if (z.y === 0) tags.push("edge:n");
+      if (z.x + z.w === width) tags.push("edge:e");
+      if (z.y + z.h === height) tags.push("edge:s");
+      return { ...z, roadSides: sides, tags };
+    });
+  }
+};
+function tileBlock(rng, uw, uh, ok9) {
+  const shapes = [
+    [2, 2, 5],
+    [2, 1, 3],
+    [1, 2, 3],
+    [1, 1, 2]
+  ];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const used = Array.from({ length: uh }, () => Array(uw).fill(false));
+    const out2 = [];
+    let good = true;
+    for (let cy = 0; cy < uh && good; cy++) {
+      for (let cx = 0; cx < uw && good; cx++) {
+        if (used[cy]?.[cx]) continue;
+        const fits = shapes.filter(([w2, h]) => {
+          for (let j = 0; j < h; j++)
+            for (let i = 0; i < w2; i++)
+              if (cx + i >= uw || cy + j >= uh || used[cy + j]?.[cx + i]) return false;
+          return true;
+        });
+        const total = fits.reduce((s, f) => s + f[2], 0);
+        let roll = rng.int(1, total);
+        let pick = fits[0];
+        for (const f of fits) {
+          roll -= f[2];
+          if (roll <= 0) {
+            pick = f;
+            break;
+          }
+        }
+        for (let j = 0; j < pick[1]; j++)
+          for (let i = 0; i < pick[0]; i++) used[cy + j][cx + i] = true;
+        const r = { x: cx, y: cy, w: pick[0], h: pick[1] };
+        if (!ok9(r)) good = false;
+        out2.push(r);
+      }
+    }
+    if (good) return out2;
+  }
+  const out = [];
+  if (uh <= uw) {
+    for (let cx = 0; cx < uw; ) {
+      const w2 = Math.min(2, uw - cx);
+      out.push({ x: cx, y: 0, w: w2, h: uh });
+      cx += w2;
+    }
+  } else {
+    for (let cy = 0; cy < uh; ) {
+      const h = Math.min(2, uh - cy);
+      out.push({ x: 0, y: cy, w: uw, h });
+      cy += h;
+    }
+  }
+  return out;
+}
+function designateLz(zones, lzSides, rng) {
+  const onSide = (z) => lzSides.some((s) => z.tags.includes(`edge:${s}`));
+  let cands = zones.filter((z) => onSide(z) && z.w * z.h >= 128 && z.roadSides.length > 0);
+  const preferred = cands.filter((z) => z.tags.includes("lz-ok"));
+  if (preferred.length > 0) cands = preferred;
+  if (cands.length === 0)
+    cands = zones.filter((z) => onSide(z) && z.w * z.h >= 64 && z.roadSides.length > 0);
+  if (cands.length === 0) throw new Error("plot has no zone for the landing zone");
+  const pick = rng.pick(cands);
+  return zones.map((z) => z === pick ? { ...z, tags: [...z.tags, "lz"] } : z);
+}
+function runPlot(plot, params, seed, mood) {
+  const bp = createBlueprint(params, plot.width, plot.height, mood);
+  const zones = plot.layout(bp, seed);
+  const rng = new Rng(seed ^ 1374496523);
+  bp.zones = designateLz(zones, plot.lzSides, rng);
+  return bp;
+}
+function fillBlock(c2, id, rect, roads, tags = []) {
+  const uw = rect.w / 8;
+  const uh = rect.h / 8;
+  const touches2 = (r) => roads.n && r.y === 0 || roads.w && r.x === 0 || roads.e && r.x + r.w === uw || roads.s && r.y + r.h === uh;
+  const units = tileBlock(c2.rng, uw, uh, touches2);
+  return units.map(
+    (u, i) => c2.zone(`${id}${i}`, { x: rect.x + u.x * 8, y: rect.y + u.y * 8, w: u.w * 8, h: u.h * 8 }, tags)
+  );
+}
+
+// src/data/mapgen/plots/cells.ts
+var GRID = 7;
+function newGrid(fill) {
+  return Array.from({ length: GRID }, () => Array(GRID).fill(fill));
+}
+var inGrid = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
+var NEIGHBOURS4 = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1]
+];
+function touches(grid, x, y, classes) {
+  return NEIGHBOURS4.some(([dx, dy]) => classes.includes(grid[y + dy]?.[x + dx] ?? ""));
+}
+function tileClass(rng, grid, cls2, shapes, taken = Array.from({ length: GRID }, () => Array(GRID).fill(false))) {
+  const out = [];
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) {
+      if (grid[y]?.[x] !== cls2 || taken[y]?.[x]) continue;
+      const fits = shapes.filter(([w2, h]) => {
+        for (let j = 0; j < h; j++)
+          for (let i = 0; i < w2; i++)
+            if (!inGrid(x + i, y + j) || grid[y + j]?.[x + i] !== cls2 || taken[y + j]?.[x + i])
+              return false;
+        return true;
+      });
+      let pick = [1, 1, 1];
+      if (fits.length > 0) {
+        let roll = rng.next() * fits.reduce((s, f) => s + f[2], 0);
+        pick = fits[fits.length - 1];
+        for (const f of fits) {
+          roll -= f[2];
+          if (roll < 0) {
+            pick = f;
+            break;
+          }
+        }
+      }
+      for (let j = 0; j < pick[1]; j++)
+        for (let i = 0; i < pick[0]; i++) taken[y + j][x + i] = true;
+      out.push({ x: x * 8, y: y * 8, w: pick[0] * 8, h: pick[1] * 8 });
+    }
+  return out;
+}
+function linkZones(zones, opensTo) {
+  const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+  return zones.map((z) => {
+    const sides = [];
+    for (const [side, len] of [
+      ["n", z.w],
+      ["e", z.h],
+      ["s", z.w],
+      ["w", z.h]
+    ]) {
+      let faced = 0;
+      for (const o of zones) {
+        if (o === z || !opensTo(z, o)) continue;
+        if (side === "n" && o.y + o.h === z.y) faced += overlap(z.x, z.x + z.w, o.x, o.x + o.w);
+        if (side === "s" && o.y === z.y + z.h) faced += overlap(z.x, z.x + z.w, o.x, o.x + o.w);
+        if (side === "w" && o.x + o.w === z.x) faced += overlap(z.y, z.y + z.h, o.y, o.y + o.h);
+        if (side === "e" && o.x === z.x + z.w) faced += overlap(z.y, z.y + z.h, o.y, o.y + o.h);
+      }
+      if (faced * 2 >= len) sides.push(side);
+    }
+    return { ...z, roadSides: sides };
+  });
+}
+function zoneClass(z) {
+  return z.tags.find((t) => t.startsWith("zone:"))?.slice(5) ?? "";
+}
+function fillRock(c2) {
+  const all = { x: 0, y: 0, w: c2.bp.width, h: c2.bp.height };
+  c2.terrain(all, "F");
+  c2.surface(all, "r");
+}
+
+// src/data/mapgen/plots/canyon.ts
+var FLOOR_SHAPES = [
+  [2, 2, 6],
+  [2, 1, 3],
+  [1, 2, 3],
+  [1, 1, 1]
+];
+var MESA_SHAPES = [
+  [2, 2, 3],
+  [2, 1, 3],
+  [1, 2, 3],
+  [1, 1, 1]
+];
+var CLIFF_SHAPES = [
+  [2, 1, 3],
+  [1, 2, 3],
+  [1, 1, 2]
+];
+var PASSABLE = ["floor", "wash"];
+function zonesFromGrid(c2, rng, grid, lz) {
+  const taken = Array.from({ length: GRID }, () => Array(GRID).fill(false));
+  for (let j = 0; j < lz.h; j++)
+    for (let i = 0; i < lz.w; i++) {
+      taken[lz.y + j][lz.x + i] = true;
+      grid[lz.y + j][lz.x + i] = "lz";
+    }
+  c2.zone("lz", { x: lz.x * 8, y: lz.y * 8, w: lz.w * 8, h: lz.h * 8 }, ["zone:floor", "lz-ok"]);
+  const shapes = {
+    floor: FLOOR_SHAPES,
+    wash: FLOOR_SHAPES,
+    mesa: MESA_SHAPES,
+    cliff: CLIFF_SHAPES
+  };
+  for (const cls2 of ["floor", "wash", "mesa", "cliff"])
+    tileClass(rng, grid, cls2, shapes[cls2], taken).forEach(
+      (r, i) => c2.zone(`${cls2}${i}`, r, [`zone:${cls2}`])
+    );
+  const linked2 = linkZones(c2.finish(), (z, o) => {
+    const mine = zoneClass(z);
+    const toFloor = PASSABLE.includes(zoneClass(o)) && !o.tags.includes("lz-ok");
+    if (z.tags.includes("lz-ok")) return toFloor;
+    return PASSABLE.includes(mine) ? true : toFloor;
+  });
+  return linked2.filter((z) => PASSABLE.includes(zoneClass(z)) || z.roadSides.length > 0);
+}
+function addChambers(rng, g, count, cls2) {
+  const spots = [];
+  for (let y = 0; y < GRID - 1; y++) for (let x = 0; x < GRID - 1; x++) spots.push([x, y]);
+  for (const [x, y] of rng.shuffle(spots)) {
+    if (count <= 0) break;
+    const cells = [
+      [x, y],
+      [x + 1, y],
+      [x, y + 1],
+      [x + 1, y + 1]
+    ];
+    if (!cells.every(([cx, cy]) => g[cy]?.[cx] === "rock")) continue;
+    if (!cells.some(([cx, cy]) => touches(g, cx, cy, PASSABLE))) continue;
+    for (const [cx, cy] of cells) g[cy][cx] = cls2;
+    count--;
+  }
+}
+function addPockets(rng, g, count) {
+  const spots = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) spots.push([x, y]);
+  for (const [x, y] of rng.shuffle(spots)) {
+    if (count <= 0) break;
+    if (g[y]?.[x] === "rock" && touches(g, x, y, PASSABLE)) {
+      g[y][x] = "floor";
+      count--;
+    }
+  }
+}
+function addRelief(rng, g, mesaPct, cliffPct) {
+  const next = g.map((r) => [...r]);
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) {
+      if (g[y]?.[x] !== "rock" || !touches(g, x, y, PASSABLE)) continue;
+      const roll = rng.int(1, 100);
+      if (roll <= mesaPct) next[y][x] = "mesa";
+      else if (roll <= mesaPct + cliffPct) next[y][x] = "cliff";
+    }
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) g[y][x] = next[y]?.[x];
+}
+function addDepth(rng, g, pct) {
+  const next = g.map((r) => [...r]);
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++)
+      if (g[y]?.[x] === "rock" && touches(g, x, y, ["mesa"]) && rng.chance(pct))
+        next[y][x] = "mesa";
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) g[y][x] = next[y]?.[x];
+}
+var CANYON_FLOOR = {
+  id: "canyon_floor",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    fillRock(c2);
+    const g = newGrid("rock");
+    let row = rng.int(1, 5);
+    const startRow = row;
+    for (let col = 0; col < GRID; col++) {
+      g[row][col] = "floor";
+      if (col === GRID - 1) break;
+      if (col >= 2) {
+        const target = Math.max(
+          0,
+          Math.min(GRID - 1, row + rng.pick([-3, -2, -1, -1, 0, 1, 1, 2, 3]))
+        );
+        const [a2, b] = [Math.min(row, target), Math.max(row, target)];
+        for (let r = a2; r <= b; r++) g[r][col] = "floor";
+        row = target;
+      }
+    }
+    const hold = [
+      [0, startRow - 1],
+      [1, startRow - 1],
+      [0, startRow + 1],
+      [1, startRow + 1]
+    ];
+    for (const [x, y] of hold) if (inGrid(x, y)) g[y][x] = "hold";
+    addChambers(rng, g, 2, "floor");
+    addPockets(rng, g, 2);
+    for (const [x, y] of hold) if (inGrid(x, y)) g[y][x] = "rock";
+    addRelief(rng, g, 55, 35);
+    addDepth(rng, g, 60);
+    return zonesFromGrid(c2, rng, g, { x: 0, y: startRow, w: 2, h: 1 });
+  }
+};
+var DRY_WASH = {
+  id: "dry_wash",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    fillRock(c2);
+    const g = newGrid("rock");
+    let a2 = rng.int(2, 3);
+    const startA = a2;
+    for (let col = 0; col < GRID; col++) {
+      if (col >= 2 && rng.chance(35)) a2 = Math.max(1, Math.min(4, a2 + rng.pick([-1, 1])));
+      g[a2][col] = "wash";
+      g[a2 + 1][col] = "wash";
+    }
+    const ring2 = [];
+    for (let y = 0; y < GRID; y++)
+      for (let x = 0; x < GRID; x++)
+        if (g[y]?.[x] === "rock" && touches(g, x, y, ["wash"])) ring2.push([x, y]);
+    for (const [x, y] of ring2) {
+      const roll = rng.int(1, 100);
+      g[y][x] = roll <= 60 ? "mesa" : roll <= 82 && x >= 2 ? "floor" : "cliff";
+    }
+    addChambers(rng, g, 1, "floor");
+    const ring22 = [];
+    for (let y = 0; y < GRID; y++)
+      for (let x = 0; x < GRID; x++)
+        if (g[y]?.[x] === "rock" && touches(g, x, y, ["floor"])) ring22.push([x, y]);
+    for (const [x, y] of ring22) {
+      const roll = rng.int(1, 100);
+      if (roll <= 45) g[y][x] = "mesa";
+      else if (roll <= 80) g[y][x] = "cliff";
+    }
+    addDepth(rng, g, 80);
+    return zonesFromGrid(c2, rng, g, { x: 0, y: startA, w: 2, h: 2 });
+  }
+};
+
+// src/data/mapgen/plots/farmland.ts
+var flags = (n, s, w2, e2) => ({
+  n,
+  s,
+  w: w2,
+  e: e2
+});
+var COUNTRY_ROAD = {
+  id: "country_road",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.road({ x: 0, y: 0, w: 4, h: 56 }, "d");
+    c2.road({ x: 28, y: 0, w: 4, h: 36 });
+    c2.road({ x: 28, y: 36, w: 4, h: 20 }, "d");
+    c2.road({ x: 4, y: 16, w: 52, h: 4 });
+    c2.road({ x: 4, y: 36, w: 52, h: 4 }, "d");
+    const farmAndField = rng.chance(50);
+    fillBlock(c2, "fw", { x: 4, y: 0, w: 24, h: 16 }, flags(false, true, true, true), ["zone:farm"]);
+    fillBlock(
+      c2,
+      "fe",
+      { x: 32, y: 0, w: 24, h: 16 },
+      flags(false, true, true, false),
+      farmAndField ? ["zone:farm", "zone:field"] : ["zone:farm"]
+    );
+    fillBlock(c2, "mw", { x: 4, y: 20, w: 24, h: 16 }, flags(true, true, true, true), [
+      "zone:field"
+    ]);
+    fillBlock(c2, "me", { x: 32, y: 20, w: 24, h: 16 }, flags(true, true, true, false), [
+      "zone:field"
+    ]);
+    fillBlock(c2, "sw", { x: 4, y: 40, w: 24, h: 16 }, flags(true, false, true, true), [
+      "zone:field",
+      "lz-ok"
+    ]);
+    fillBlock(c2, "se", { x: 32, y: 40, w: 24, h: 16 }, flags(true, false, true, false), [
+      "zone:field",
+      "lz-ok"
+    ]);
+    return c2.finish();
+  }
+};
+var FIELD_GRID = {
+  id: "field_grid",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.road({ x: 0, y: 0, w: 4, h: 56 }, "d");
+    c2.road({ x: 28, y: 0, w: 4, h: 56 });
+    c2.road({ x: 4, y: 16, w: 52, h: 4 }, "d");
+    c2.road({ x: 4, y: 36, w: 52, h: 4 }, "g");
+    c2.terrain({ x: 0, y: 37, w: 56, h: 2 }, "~");
+    c2.surface({ x: 0, y: 37, w: 56, h: 2 }, "g");
+    const spare = rng.chance(50) ? rng.int(7, 21) : rng.int(35, 49);
+    for (const bx of [28, spare]) {
+      c2.terrain({ x: bx, y: 37, w: bx === 28 ? 4 : 3, h: 2 }, ".");
+      c2.surface({ x: bx, y: 36, w: bx === 28 ? 4 : 3, h: 4 }, "p");
+    }
+    const farmBlock = rng.int(0, 5);
+    let k = 0;
+    for (const [row, y] of [
+      [0, 0],
+      [1, 20],
+      [2, 40]
+    ]) {
+      for (const [col, x] of [
+        [0, 4],
+        [1, 32]
+      ]) {
+        const tags = k === farmBlock ? ["zone:farm", "zone:field"] : ["zone:field"];
+        if (row >= 1) tags.push("zone:bank");
+        if (row === 2) tags.push("lz-ok");
+        fillBlock(
+          c2,
+          `g${row}${col}`,
+          { x, y, w: 24, h: 16 },
+          flags(row > 0 || row === 0 ? row > 0 : false, row < 2, true, col === 0),
+          tags
+        );
+        k++;
+      }
+    }
+    return c2.finish();
+  }
+};
+
+// src/data/mapgen/plots/cityGrid.ts
+var PATTERNS = [
+  [2, 2, 2],
+  [2, 2, 2],
+  [1, 2, 3],
+  [1, 3, 2],
+  [2, 1, 3],
+  [2, 3, 1],
+  [3, 1, 2],
+  [3, 2, 1]
+];
+var ROAD_WIDTHS = [
+  [4, 4],
+  [4, 4],
+  [3, 5],
+  [5, 3]
+];
+var CITY_GRID = {
+  id: "city_grid",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    const colsPat = rng.pick(PATTERNS);
+    let rows = rng.pick(PATTERNS);
+    if (colsPat.includes(3) && rows.includes(3)) rows = [2, 2, 2];
+    const cw = ROAD_WIDTHS[rng.int(0, ROAD_WIDTHS.length - 1)];
+    const rw = ROAD_WIDTHS[rng.int(0, ROAD_WIDTHS.length - 1)];
+    const xs = [];
+    const ys = [];
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i < 3; i++) {
+      xs.push(x);
+      x += colsPat[i] * 8 + (cw[i] ?? 0);
+      ys.push(y);
+      y += rows[i] * 8 + (rw[i] ?? 0);
+    }
+    for (let i = 0; i < 2; i++) {
+      c2.road({ x: xs[i + 1] - cw[i], y: 0, w: cw[i], h: 56 });
+      c2.road({ x: 0, y: ys[i + 1] - rw[i], w: 56, h: rw[i] });
+    }
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i < 3; i++) {
+        const roads = { n: j > 0, s: j < 2, w: i > 0, e: i < 2 };
+        fillBlock(
+          c2,
+          `b${i}${j}_`,
+          {
+            x: xs[i],
+            y: ys[j],
+            w: colsPat[i] * 8,
+            h: rows[j] * 8
+          },
+          roads,
+          i === 1 && j === 1 ? ["centre"] : []
+        );
+      }
+    }
+    return c2.finish();
+  }
+};
+
+// src/data/mapgen/plots/mainRoad.ts
+var MAIN_ROAD = {
+  id: "main_road",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.road({ x: 0, y: 0, w: 4, h: 56 }, "d");
+    c2.road({ x: 28, y: 0, w: 4, h: 56 });
+    c2.road({ x: 4, y: 16, w: 52, h: 4 });
+    c2.road({ x: 4, y: 36, w: 52, h: 4 });
+    const flags2 = (n, s, w2, e2) => ({
+      n,
+      s,
+      w: w2,
+      e: e2
+    });
+    fillBlock(c2, "tw", { x: 4, y: 0, w: 24, h: 16 }, flags2(false, true, true, true), ["town"]);
+    fillBlock(c2, "te", { x: 32, y: 0, w: 24, h: 16 }, flags2(false, true, true, false), ["town"]);
+    c2.zone("plaza", { x: 12, y: 20, w: 16, h: 16 }, ["plaza", "centre"]);
+    fillBlock(c2, "cw", { x: 4, y: 20, w: 8, h: 16 }, flags2(true, true, true, false), ["town"]);
+    fillBlock(c2, "ce", { x: 32, y: 20, w: 24, h: 16 }, flags2(true, true, true, false), ["town"]);
+    fillBlock(c2, "yw", { x: 4, y: 40, w: 24, h: 16 }, flags2(true, false, true, true), [
+      "yard",
+      "lz-ok"
+    ]);
+    fillBlock(c2, "ye", { x: 32, y: 40, w: 24, h: 16 }, flags2(true, false, true, false), [
+      "yard",
+      "lz-ok"
+    ]);
+    return c2.finish();
+  }
+};
+
+// src/data/mapgen/plots/vael.ts
+function openAll(c2) {
+  const finished = c2.finish();
+  const linked2 = linkZones(finished, () => true);
+  return finished.map((z, i) => ({
+    ...z,
+    roadSides: [.../* @__PURE__ */ new Set([...z.roadSides, ...linked2[i].roadSides ?? []])]
+  }));
+}
+var GLASS_RINGS = {
+  id: "glass_rings",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng, false);
+    c2.surface({ x: 0, y: 0, w: 56, h: 56 }, "x");
+    c2.road({ x: 8, y: 8, w: 40, h: 4 }, "p");
+    c2.road({ x: 8, y: 44, w: 40, h: 4 }, "p");
+    c2.road({ x: 8, y: 12, w: 4, h: 32 }, "p");
+    c2.road({ x: 44, y: 12, w: 4, h: 32 }, "p");
+    c2.zone("core", { x: 20, y: 20, w: 16, h: 16 }, ["zone:core", "centre"]);
+    c2.zone("in_n", { x: 20, y: 12, w: 16, h: 8 }, ["zone:in_n"]);
+    c2.zone("in_s", { x: 20, y: 36, w: 16, h: 8 }, ["zone:in_s"]);
+    c2.zone("in_w", { x: 12, y: 20, w: 8, h: 16 }, ["zone:in_w"]);
+    c2.zone("in_e", { x: 36, y: 20, w: 8, h: 16 }, ["zone:in_e"]);
+    c2.zone("inc_nw", { x: 12, y: 12, w: 8, h: 8 }, ["zone:inc_nw"]);
+    c2.zone("inc_ne", { x: 36, y: 12, w: 8, h: 8 }, ["zone:inc_ne"]);
+    c2.zone("inc_se", { x: 36, y: 36, w: 8, h: 8 }, ["zone:inc_se"]);
+    c2.zone("inc_sw", { x: 12, y: 36, w: 8, h: 8 }, ["zone:inc_sw"]);
+    for (const [id, x, y] of [
+      ["nw", 0, 0],
+      ["ne", 48, 0],
+      ["se", 48, 48],
+      ["sw", 0, 48]
+    ])
+      c2.zone(`outc_${id}`, { x, y, w: 8, h: 8 }, ["zone:outc"]);
+    for (const [id, x, y] of [
+      ["n", 24, 0],
+      ["e", 48, 24],
+      ["s", 24, 48],
+      ["w", 0, 24]
+    ])
+      c2.zone(`axo_${id}`, { x, y, w: 8, h: 8 }, [`zone:axo_${id}`]);
+    const fields = [
+      [8, 0, 16, 8],
+      [32, 0, 16, 8],
+      [8, 48, 16, 8],
+      [32, 48, 16, 8],
+      [0, 8, 8, 16],
+      [0, 32, 8, 16],
+      [48, 8, 8, 16],
+      [48, 32, 8, 16]
+    ];
+    const order = rng.shuffle(fields.map((_, i) => i));
+    const lz = order[0];
+    const camps = /* @__PURE__ */ new Set([order[1], order[2]]);
+    fields.forEach(([x, y, w2, h], i) => {
+      const tags = camps.has(i) ? ["zone:camp"] : ["zone:field"];
+      c2.zone(`out${i}`, { x, y, w: w2, h }, i === lz ? ["zone:field", "lz-ok"] : tags);
+    });
+    return openAll(c2);
+  }
+};
+var GLASS_CAUSEWAY = {
+  id: "glass_causeway",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.surface({ x: 0, y: 0, w: 56, h: 56 }, "x");
+    c2.zone("head_w", { x: 0, y: 24, w: 8, h: 8 }, ["zone:cw_head"]);
+    c2.zone("run_w", { x: 8, y: 24, w: 16, h: 8 }, ["zone:cw_run"]);
+    c2.zone("hub", { x: 24, y: 24, w: 8, h: 8 }, ["zone:cw_hub"]);
+    c2.zone("run_e", { x: 32, y: 24, w: 16, h: 8 }, ["zone:cw_run"]);
+    c2.zone("head_e", { x: 48, y: 24, w: 8, h: 8 }, ["zone:cw_head"]);
+    const lzNorth = rng.chance(50);
+    for (const north of [true, false]) {
+      const tag = north ? "n" : "s";
+      const row = (k) => north ? k * 8 : 32 + k * 8;
+      const end = north === lzNorth ? "lz" : "camp";
+      c2.zone(`${tag}_w`, { x: 0, y: row(1), w: 8, h: 16 }, [
+        `zone:${end === "lz" ? "field" : "camp"}`,
+        ...end === "lz" ? ["lz-ok"] : []
+      ]);
+      c2.zone(`${tag}_wc`, { x: 0, y: row(0), w: 8, h: 8 }, ["zone:outc"]);
+      for (let col = 0; col < 3; col++) {
+        const x = 8 + col * 16;
+        const mode = rng.int(0, 2);
+        if (mode === 0)
+          for (let k = 0; k < 3; k++)
+            c2.zone(`${tag}_f${col}${k}`, { x, y: row(k), w: 16, h: 8 }, ["zone:field"]);
+        else {
+          const plazaRow = mode === 1 ? 1 : 0;
+          const stripeRow = mode === 1 ? 0 : 2;
+          c2.zone(`${tag}_p${col}`, { x, y: row(plazaRow), w: 16, h: 16 }, [
+            col === 2 && north !== lzNorth && rng.chance(60) ? "zone:camp" : "zone:plaza"
+          ]);
+          c2.zone(`${tag}_f${col}`, { x, y: row(stripeRow), w: 16, h: 8 }, ["zone:field"]);
+        }
+      }
+    }
+    return openAll(c2);
+  }
+};
+
+// src/data/mapgen/plots/index.ts
+var PLOTS = [
+  CITY_GRID,
+  MAIN_ROAD,
+  CANYON_FLOOR,
+  DRY_WASH,
+  COUNTRY_ROAD,
+  FIELD_GRID,
+  GLASS_RINGS,
+  GLASS_CAUSEWAY
+];
+
+// src/data/mapgen/index.ts
+var MAPGEN_REGISTRY = {
+  biomes: BIOMES2,
+  plots: PLOTS,
+  parcels: PARCELS,
+  maps: MAPS
+};
+
+// src/data/mapgen/missions.ts
+function need(pois, tag) {
+  const p = pois.find((q) => q.tag === tag);
+  if (!p) throw new Error(`mission layer left no '${tag}' POI`);
+  return p;
+}
+var ELIMINATE = {
+  id: "eliminate",
+  nameKey: "mission.eliminate.name",
+  objectiveKey: "battle.objective",
+  pois: [{ tag: "extraction", count: 1, atLz: true }],
+  pods: { budgetScale: 1, minPods: 5, maxPods: 8, patrolShare: 0.25 },
+  objective: () => ({ kind: "eliminate" })
+};
+var HACK_RELAY = {
+  id: "hack_relay",
+  nameKey: "mission.hack_relay.name",
+  objectiveKey: "mission.hack_relay.objective",
+  pois: [
+    { tag: "terminal", count: 1, minDistFromLz: 26, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  pods: { budgetScale: 1.4, minPods: 5, maxPods: 8, patrolShare: 0.5 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "terminal").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id
+  })
+};
+var CAPTURE_NODE = {
+  id: "capture_node",
+  nameKey: "mission.capture_node.name",
+  objectiveKey: "mission.capture_node.objective",
+  pois: [
+    { tag: "terminal", count: 1, minDistFromLz: 22, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.4 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "terminal").id,
+    thenExtract: false,
+    extractionPoiId: need(pois, "extraction").id
+  })
+};
+var MAX_SURVIVORS = 4;
+var KINDLING_RECOVERY = {
+  id: "kindling_recovery",
+  nameKey: "mission.kindling_recovery.name",
+  objectiveKey: "mission.kindling_recovery.objective",
+  pois: [
+    { tag: "wreck", count: 1, minDistFromLz: 24, guards: 1, guardRadius: 7 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  poisFor: (params) => {
+    const n = Math.max(0, Math.min(MAX_SURVIVORS, Math.round(params.survivors ?? 0)));
+    return [
+      { tag: "wreck", count: 1, minDistFromLz: 24, guards: 1, guardRadius: 7 },
+      ...n > 0 ? [{ tag: "survivor", count: n, near: "wreck" }] : [],
+      { tag: "extraction", count: 1, atLz: true }
+    ];
+  },
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.25 },
+  reinforce: { every: 4, maxWaves: 6, defId: "mote", count: 3 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "wreck").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id,
+    wakesPods: true
+  })
+};
+var captives = (n, fallback) => Math.max(0, Math.min(MAX_SURVIVORS, Math.round(n ?? fallback)));
+var SABOTAGE = {
+  id: "sabotage",
+  nameKey: "mission.sabotage.name",
+  objectiveKey: "mission.sabotage.objective",
+  pois: [
+    { tag: "pylon", count: 1, minDistFromLz: 24, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  poisFor: (params) => {
+    const n = captives(params.survivors, 0);
+    return [
+      { tag: "pylon", count: 1, minDistFromLz: 24, guards: 2, guardRadius: 9 },
+      ...n > 0 ? [{ tag: "survivor", count: n, near: "pylon" }] : [],
+      { tag: "extraction", count: 1, atLz: true }
+    ];
+  },
+  pods: { budgetScale: 1.3, minPods: 5, maxPods: 8, patrolShare: 0.4 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "pylon").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id,
+    wakesPods: true
+  })
+};
+var RESCUE = {
+  id: "rescue",
+  nameKey: "mission.rescue.name",
+  objectiveKey: "mission.rescue.objective",
+  pois: [
+    { tag: "captive", count: 1, minDistFromLz: 22, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  poisFor: (params) => [
+    { tag: "captive", count: 1, minDistFromLz: 22, guards: 2, guardRadius: 9 },
+    { tag: "survivor", count: Math.max(1, captives(params.survivors, 3)), near: "captive" },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.3 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "captive").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id
+  })
+};
+var MISSIONS = [
+  ELIMINATE,
+  HACK_RELAY,
+  CAPTURE_NODE,
+  KINDLING_RECOVERY,
+  SABOTAGE,
+  RESCUE
+];
+
+// src/data/mapgen/podTemplates.ts
+var POD_TEMPLATES = [
+  { id: "mote_swarm", units: ["mote", "mote", "mote"], cost: 3, minDifficulty: 1, weight: 3 },
+  {
+    id: "mote_swarm_large",
+    units: ["mote", "mote", "mote", "mote", "mote"],
+    cost: 5,
+    minDifficulty: 3,
+    weight: 1.5
+  },
+  { id: "skitter_pair", units: ["skitter", "skitter"], cost: 4, minDifficulty: 1, weight: 2 },
+  {
+    id: "skitter_mote_pack",
+    units: ["skitter", "skitter", "mote", "mote"],
+    cost: 6,
+    minDifficulty: 1,
+    weight: 1.5
+  },
+  {
+    id: "warden_skitter",
+    units: ["warden", "skitter"],
+    cost: 6,
+    minDifficulty: 1,
+    weight: 2
+  },
+  {
+    id: "warden_mote_trio",
+    units: ["warden", "mote", "mote", "mote"],
+    cost: 7,
+    minDifficulty: 1,
+    weight: 1.5
+  },
+  {
+    id: "warden_pair",
+    units: ["warden", "warden"],
+    cost: 8,
+    minDifficulty: 3,
+    weight: 1.5
+  },
+  {
+    id: "mixed",
+    units: ["warden", "skitter", "mote", "mote"],
+    cost: 9,
+    minDifficulty: 3,
+    weight: 1.5
+  },
+  {
+    id: "warden_pair_skitters",
+    units: ["warden", "warden", "skitter", "skitter"],
+    cost: 12,
+    minDifficulty: 4,
+    weight: 1
+  }
+];
+
+// src/shared/mapgen/dressing.ts
+var REGION = 8;
+var MIN_REGION_COVER = 2;
+var MIN_OUTDOOR_OPEN = 36;
+var PIECES = [
+  { weight: 58, cells: [[0, 0]], ch: "h" },
+  {
+    weight: 14,
+    cells: [
+      [0, 0],
+      [1, 0]
+    ],
+    ch: "h"
+  },
+  {
+    weight: 10,
+    cells: [
+      [0, 0],
+      [0, 1]
+    ],
+    ch: "h"
+  },
+  { weight: 12, cells: [[0, 0]], ch: "F" },
+  {
+    weight: 6,
+    cells: [
+      [0, 0],
+      [1, 0]
+    ],
+    ch: "F"
+  }
+];
+function pickPiece(rng) {
+  const total = PIECES.reduce((s, p) => s + p.weight, 0);
+  let roll = rng.int(1, total);
+  for (const p of PIECES) {
+    roll -= p.weight;
+    if (roll <= 0) return p;
+  }
+  return PIECES[0];
+}
+function poiTiles(pois) {
+  return pois.flatMap((p) => [p.pos, ...p.area]);
+}
+function buildingMasks(bp) {
+  const { width, height } = bp;
+  const inside = new Uint8Array(width * height);
+  const nearDoor = new Uint8Array(width * height);
+  for (const b of bp.buildings) {
+    for (let y = b.y; y < b.y + b.h; y++) {
+      for (let x = b.x; x < b.x + b.w; x++) {
+        inside[y * width + x] = 1;
+        const edge = x === b.x || y === b.y || x === b.x + b.w - 1 || y === b.y + b.h - 1;
+        if (edge && !isSolidChar(bp.terrain[y]?.[x])) {
+          for (let dy = -2; dy <= 2; dy++)
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx >= 0 && ny >= 0 && nx < width && ny < height) nearDoor[ny * width + nx] = 1;
+            }
+        }
+      }
+    }
+  }
+  return { inside, nearDoor };
+}
+function dress(bp, seed) {
+  const rng = new Rng(seed);
+  const { width, height, terrain } = bp;
+  const idx = (x, y) => y * width + x;
+  const { inside, nearDoor } = buildingMasks(bp);
+  const keep = new Uint8Array(width * height);
+  const mark = (x, y, r = 0) => {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < width && ny < height) keep[idx(nx, ny)] = 1;
+      }
+  };
+  for (const p of bp.landingZone) mark(p.x, p.y, 1);
+  for (const p of poiTiles(bp.pois)) mark(p.x, p.y, 1);
+  for (const pod of bp.pods) {
+    for (const u of pod.units) mark(u.pos.x, u.pos.y, 1);
+    for (const w2 of pod.patrol ?? []) mark(w2.x, w2.y);
+  }
+  for (const s of bp.sockets) {
+    if (s.kind === "scatter") continue;
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++) mark(x, y, s.kind === "poi" ? 1 : 0);
+  }
+  const solidAt = (x, y) => isSolidChar(terrain[y]?.[x]);
+  const place = (x, y, piece) => {
+    const cells = piece.cells.map(([dx, dy]) => [x + dx, y + dy]);
+    for (const [cx, cy] of cells) {
+      if (cx < 0 || cy < 0 || cx >= width || cy >= height) return false;
+      if (terrain[cy]?.[cx] !== "." || keep[idx(cx, cy)] || nearDoor[idx(cx, cy)]) return false;
+    }
+    for (const [cx, cy] of cells)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (cells.some(([qx, qy]) => qx === nx && qy === ny)) continue;
+          if (solidAt(nx, ny)) return false;
+        }
+    for (const [cx, cy] of cells) terrain[cy][cx] = piece.ch;
+    return true;
+  };
+  for (const s of bp.sockets) {
+    if (s.kind !== "scatter") continue;
+    const target = Math.max(1, Math.round(s.w * s.h * 0.4));
+    let placed = 0;
+    for (let tries = 0; tries < target * 10 && placed < target; tries++) {
+      const x = s.x + rng.int(0, s.w - 1);
+      const y = s.y + rng.int(0, s.h - 1);
+      if (place(x, y, pickPiece(rng))) placed++;
+    }
+  }
+  const road = (x, y) => bp.surfaces[y]?.[x] === "=";
+  const streetTiles = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      if (!road(x, y) || terrain[y]?.[x] !== ".") continue;
+      const horiz = road(x - 2, y) && road(x + 2, y);
+      const vert = road(x, y - 2) && road(x, y + 2);
+      if (!(horiz && vert)) streetTiles.push([x, y]);
+    }
+  const streetTarget = Math.round(streetTiles.length * 0.05);
+  let streetPlaced = 0;
+  for (const [x, y] of rng.shuffle(streetTiles)) {
+    if (streetPlaced >= streetTarget) break;
+    if (place(x, y, pickPiece(rng))) streetPlaced++;
+  }
+  for (let ry = 0; ry < height; ry += REGION) {
+    for (let rx = 0; rx < width; rx += REGION) {
+      const open = [];
+      let cover = 0;
+      let lz = false;
+      for (let y = ry; y < Math.min(height, ry + REGION); y++)
+        for (let x = rx; x < Math.min(width, rx + REGION); x++) {
+          const ch = terrain[y]?.[x];
+          if (ch === "h" || ch === "F" || ch === "D") cover++;
+          else if (!inside[idx(x, y)]) open.push([x, y]);
+          if (keep[idx(x, y)] && bp.landingZone.some((p) => p.x === x && p.y === y)) lz = true;
+        }
+      if (lz || open.length < MIN_OUTDOOR_OPEN) continue;
+      for (const [x, y] of rng.shuffle(open)) {
+        if (cover >= MIN_REGION_COVER + 1) break;
+        if (place(x, y, pickPiece(rng))) cover++;
+      }
+    }
+  }
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (bp.surfaces[y]?.[x] === ".") bp.surfaces[y][x] = "d";
+  sealPockets(bp);
+}
+function sealPockets(bp) {
+  const dist = walkDistances(bp, bp.soldierSpawns.slice(0, 1));
+  const { width, height } = bp;
+  const seen = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (seen[i] || dist[i] !== -1 || isSolidChar(bp.terrain[y]?.[x])) continue;
+      const comp = [i];
+      seen[i] = 1;
+      for (let q = 0; q < comp.length; q++) {
+        const cur = comp[q];
+        const cx = cur % width;
+        const cy = (cur - cx) / width;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const ni = ny * width + nx;
+          if (seen[ni] || isSolidChar(bp.terrain[ny]?.[nx])) continue;
+          seen[ni] = 1;
+          comp.push(ni);
+        }
+      }
+      if (comp.length <= 8)
+        for (const c2 of comp) bp.terrain[Math.floor(c2 / width)][c2 % width] = "F";
+    }
+  }
+}
+
+// src/shared/mapgen/stage-util.ts
+var StageError = class extends Error {
+  stage;
+  constructor(stage, message) {
+    super(`${stage} stage: ${message}`);
+    this.name = "StageError";
+    this.stage = stage;
+  }
+};
+var TILE = {
+  ".": "open",
+  h: "half",
+  F: "full",
+  "^": "high",
+  "~": "hazard",
+  D: "destructible"
+};
+function blueprintGrid(bp) {
+  return {
+    width: bp.width,
+    height: bp.height,
+    tiles: bp.terrain.map((row) => row.map((ch) => TILE[ch] ?? "open"))
+  };
+}
+function probeState(grid) {
+  return { grid, units: [] };
+}
+function walkDistances2(grid, from) {
+  const field = grid.tiles.map((row) => row.map(() => Infinity));
+  const queue = [];
+  for (const p of from) {
+    const row = field[p.y];
+    if (!row || row[p.x] !== Infinity) continue;
+    row[p.x] = 0;
+    queue.push({ x: p.x, y: p.y });
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    const d = field[cur.y][cur.x];
+    for (const n of stepNeighbors(grid, cur)) {
+      const row = field[n.y];
+      if (row[n.x] !== Infinity) continue;
+      row[n.x] = d + 1;
+      queue.push(n);
+    }
+  }
+  return field;
+}
+function lzSightMask(grid, lz) {
+  const mask = grid.tiles.map((row) => row.map(() => false));
+  const probe = probeState(grid);
+  for (const l of lz) {
+    for (let y = Math.max(0, l.y - VISION_RANGE); y <= Math.min(grid.height - 1, l.y + VISION_RANGE); y++) {
+      const row = mask[y];
+      for (let x = Math.max(0, l.x - VISION_RANGE); x <= Math.min(grid.width - 1, l.x + VISION_RANGE); x++) {
+        if (row[x]) continue;
+        const p = { x, y };
+        if (canSeeFrom(probe, l, p, VISION_RANGE) || canSeeFrom(probe, p, l, VISION_RANGE))
+          row[x] = true;
+      }
+    }
+  }
+  return mask;
+}
+var euclid = (a2, b) => Math.hypot(a2.x - b.x, a2.y - b.y);
+function isStandable(grid, p) {
+  const t = grid.tiles[p.y]?.[p.x];
+  return t === "open" || t === "high";
+}
+
+// src/shared/mapgen/mission.ts
+var POI_SPACING = 10;
+var DEFAULT_GUARD_RADIUS = 8;
+var NEAR_RADIUS = 4;
+var POI_CLEARANCE_FROM_LZ = 6;
+function missionStage(bp, seed, def2) {
+  const fail17 = (msg) => {
+    const full = `mission ${def2.id}: ${msg}`;
+    bp.log.push(full);
+    throw new StageError("mission", full);
+  };
+  const rng = new Rng(seed);
+  const grid = blueprintGrid(bp);
+  if (bp.landingZone.length === 0) fail17("the blueprint has no landing zone");
+  const dist = walkDistances2(grid, bp.landingZone);
+  const sight = lzSightMask(grid, bp.landingZone);
+  for (const s of bp.sockets) if (bp.pois.some((p) => p.id === s.usedBy)) delete s.usedBy;
+  const pois = [];
+  const taken = /* @__PURE__ */ new Set();
+  const guardSocketsNear = (pos, radius) => bp.sockets.filter((s) => {
+    if (s.kind !== "pod" || s.usedBy) return false;
+    const c2 = socketTiles2(s).find(
+      (p) => isStandable(grid, p) && Number.isFinite(dist[p.y]?.[p.x]) && !sight[p.y]?.[p.x]
+    );
+    return !!c2 && euclid(c2, pos) <= radius;
+  }).length;
+  function socketTiles2(s) {
+    const cx = s.x + (s.w - 1) / 2;
+    const cy = s.y + (s.h - 1) / 2;
+    const out = [];
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++)
+        if (x >= 0 && y >= 0 && x < bp.width && y < bp.height) out.push({ x, y });
+    return out.sort(
+      (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy) || a2.y - b.y || a2.x - b.x
+    );
+  }
+  function lzPoi(req, n) {
+    const lz = [...bp.landingZone];
+    const cx = lz.reduce((a2, p) => a2 + p.x, 0) / lz.length;
+    const cy = lz.reduce((a2, p) => a2 + p.y, 0) / lz.length;
+    const pos = [...lz].sort(
+      (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy)
+    )[0];
+    return {
+      id: `${req.tag}${n}`,
+      tag: req.tag,
+      pos: { ...pos },
+      area: lz.map((p) => ({ ...p })),
+      socketId: "lz",
+      labelKey: `poi.${req.tag}`
+    };
+  }
+  function nearPoi(req, n) {
+    const anchor = pois.find((p) => p.tag === req.near);
+    if (!anchor) return fail17(`no '${req.near}' POI to place '${req.tag}' beside`);
+    const used = new Set(pois.flatMap((p) => [p.pos, ...p.area]).map((p) => `${p.x},${p.y}`));
+    const around2 = [];
+    for (let y = anchor.pos.y - NEAR_RADIUS; y <= anchor.pos.y + NEAR_RADIUS; y++)
+      for (let x = anchor.pos.x - NEAR_RADIUS; x <= anchor.pos.x + NEAR_RADIUS; x++) {
+        const p = { x, y };
+        if (euclid(p, anchor.pos) > NEAR_RADIUS || used.has(`${x},${y}`)) continue;
+        if (isStandable(grid, p) && Number.isFinite(dist[y]?.[x])) around2.push(p);
+      }
+    around2.sort((a2, b) => a2.y - b.y || a2.x - b.x);
+    if (around2.length === 0) return fail17(`no open tile for '${req.tag}' beside '${req.near}'`);
+    const pos = rng.pick(around2);
+    return {
+      id: `${req.tag}${n}`,
+      tag: req.tag,
+      pos,
+      area: [{ ...pos }],
+      socketId: "near",
+      labelKey: `poi.${req.tag}`
+    };
+  }
+  for (const req of def2.poisFor?.(bp.params) ?? def2.pois) {
+    for (let n = 1; n <= req.count; n++) {
+      if (req.atLz) {
+        pois.push(lzPoi(req, n));
+        continue;
+      }
+      if (req.near) {
+        pois.push(nearPoi(req, n));
+        continue;
+      }
+      const radius = req.guardRadius ?? DEFAULT_GUARD_RADIUS;
+      const stats = { sockets: 0, standable: 0, band: 0, guarded: 0 };
+      const all = [];
+      for (const s of bp.sockets) {
+        if (s.kind !== "poi" || s.usedBy || taken.has(s.id) || !s.tags.includes(req.tag)) continue;
+        stats.sockets++;
+        const tiles = socketTiles2(s).filter(
+          (p) => isStandable(grid, p) && Number.isFinite(dist[p.y]?.[p.x])
+        );
+        const pos = tiles[0];
+        if (!pos) continue;
+        stats.standable++;
+        const d = dist[pos.y]?.[pos.x];
+        const lo = req.minDistFromLz ?? POI_CLEARANCE_FROM_LZ;
+        if (d < lo || d > (req.maxDistFromLz ?? Infinity)) continue;
+        stats.band++;
+        if (req.guards && guardSocketsNear(pos, radius) < req.guards) continue;
+        stats.guarded++;
+        const area = tiles.filter(
+          (p) => Math.max(Math.abs(p.x - pos.x), Math.abs(p.y - pos.y)) <= 2
+        );
+        all.push({ socket: s, pos, area, dist: d });
+      }
+      if (all.length === 0) {
+        const band = `${req.minDistFromLz ?? POI_CLEARANCE_FROM_LZ}..${req.maxDistFromLz ?? "any"}`;
+        fail17(
+          `no '${req.tag}' socket fits (#${n}: ${stats.sockets} sockets, ${stats.standable} reachable, ${stats.band} within ${band} tiles of the LZ, ${stats.guarded} with ${req.guards ?? 0} guard socket(s) within ${radius})`
+        );
+      }
+      let cands = all.filter((c2) => pois.every((p) => euclid(p.pos, c2.pos) >= POI_SPACING));
+      if (cands.length === 0) cands = all;
+      if (req.minDistFromLz !== void 0 && cands.length > 2) {
+        cands = [...cands].sort(
+          (a2, b) => b.dist - a2.dist || a2.socket.id.localeCompare(b.socket.id)
+        );
+        cands = cands.slice(0, Math.ceil(cands.length / 2));
+      } else {
+        cands = [...cands].sort((a2, b) => a2.socket.id.localeCompare(b.socket.id));
+      }
+      const pick = rng.pick(cands);
+      taken.add(pick.socket.id);
+      pois.push({
+        id: `${req.tag}${n}`,
+        tag: req.tag,
+        pos: pick.pos,
+        area: pick.area,
+        socketId: pick.socket.id,
+        ...req.guards ? { guards: req.guards, guardRadius: radius } : {},
+        labelKey: `poi.${req.tag}`
+      });
+    }
+  }
+  for (const p of pois) {
+    const s = bp.sockets.find((q) => q.id === p.socketId);
+    if (s) s.usedBy = p.id;
+  }
+  bp.pois = pois;
+  bp.mission = {
+    type: def2.id,
+    objective: def2.objective(pois),
+    objectiveKey: def2.objectiveKey,
+    ...def2.turnLimit !== void 0 ? { turnLimit: def2.turnLimit } : {},
+    ...def2.pods ? { pods: def2.pods } : {},
+    ...def2.reinforce ? { reinforce: { ...def2.reinforce } } : {}
+  };
+}
+var EDGE_BAND = 3;
+function reinforcementSpawns(bp, count) {
+  const grid = blueprintGrid(bp);
+  const dist = walkDistances2(grid, bp.landingZone);
+  const taken = /* @__PURE__ */ new Set();
+  for (const p of bp.landingZone) taken.add(`${p.x},${p.y}`);
+  for (const p of bp.soldierSpawns) taken.add(`${p.x},${p.y}`);
+  for (const poi of bp.pois) for (const p of [poi.pos, ...poi.area]) taken.add(`${p.x},${p.y}`);
+  for (const pod of bp.pods) for (const u of pod.units) taken.add(`${u.pos.x},${u.pos.y}`);
+  const cands = [];
+  for (let y = 0; y < bp.height; y++)
+    for (let x = 0; x < bp.width; x++) {
+      const onEdge = Math.min(x, y, bp.width - 1 - x, bp.height - 1 - y) < EDGE_BAND;
+      const p = { x, y };
+      const d = dist[y]?.[x];
+      if (!onEdge || d === void 0 || !Number.isFinite(d) || !isStandable(grid, p)) continue;
+      if (taken.has(`${x},${y}`)) continue;
+      cands.push({ p, d });
+    }
+  cands.sort((a2, b) => b.d - a2.d || a2.p.y - b.p.y || a2.p.x - b.p.x);
+  const out = [];
+  for (const c2 of cands) {
+    if (out.every((q) => euclid(q, c2.p) >= 2)) out.push(c2.p);
+    if (out.length >= count) break;
+  }
+  return out;
+}
+
+// src/shared/mapgen/parcels.ts
+var POI_SUPPLY_TARGETS = {
+  terminal: 3,
+  cache: 2,
+  extraction: 2,
+  defend: 2,
+  landmark: 2,
+  captive: 1
+};
+var LANDMARK_SPACING = 22;
+var NEIGHBOUR_GAP = 6;
+function parcelSize(def2) {
+  return { w: def2.rows[0]?.length ?? 0, h: def2.rows.length };
+}
+function orientedEntrances(def2, rotation, mirrored) {
+  return def2.entrances.map((s) => rotateSide(mirrored ? mirrorSide(s) : s, rotation));
+}
+function rectsNear(a2, b, gap) {
+  return a2.x < b.x + b.w + gap && b.x < a2.x + a2.w + gap && a2.y < b.y + b.h + gap && b.y < a2.y + a2.h + gap;
+}
+function providedTags(def2) {
+  return def2.sockets.filter((s) => s.kind === "poi").map((s) => s.tags[0]);
+}
+function fillParcels(bp, biome, library, seed, needs = {}) {
+  const rng = new Rng(seed);
+  const lib = library.filter(
+    (p) => p.biomes.includes(biome.id) && (!p.onlyForPoi || (needs[p.onlyForPoi] ?? 0) > 0)
+  );
+  const priority = (z) => z.tags.includes("plaza") ? 0 : z.tags.includes("lz") ? 1 : 2;
+  const order = [...rng.shuffle(bp.zones)].sort((a2, b) => priority(a2) - priority(b));
+  const placedZones = [];
+  const used = /* @__PURE__ */ new Map();
+  const supply = /* @__PURE__ */ new Map();
+  const landmarks = [];
+  for (const zone of order) {
+    const wantLz = zone.tags.includes("lz");
+    const wantPlaza = zone.tags.includes("plaza");
+    const centre = zone.tags.includes("centre");
+    const wantClasses = zone.tags.filter((t) => t.startsWith("zone:")).map((t) => t.slice(5));
+    const cands = [];
+    for (const def2 of lib) {
+      if (wantLz !== (def2.kind === "lz")) continue;
+      if (wantPlaza && def2.kind !== "plaza") continue;
+      if (!wantLz) {
+        const classes = def2.zones ?? [];
+        if (wantClasses.length > 0 ? !classes.some((c2) => wantClasses.includes(c2)) : classes.length > 0)
+          continue;
+      }
+      let w2 = (def2.weight ?? 1) * (biome.parcelWeights[def2.kind] ?? 0);
+      if (def2.kind === "plaza" && !wantPlaza) w2 *= centre ? 6 : 0.4;
+      if (zone.tags.includes("yard") && ["yard", "carpark", "park", "ruin", "graveyard", "wilds"].includes(def2.kind))
+        w2 *= 2.5;
+      if (zone.tags.includes("town") && def2.kind === "building") w2 *= 1.5;
+      if (w2 <= 0) continue;
+      let neighbourSame = false;
+      let neighbourKind = false;
+      for (const o of placedZones) {
+        if (!rectsNear(zone, o.zone, NEIGHBOUR_GAP)) continue;
+        if (o.def.id === def2.id) neighbourSame = true;
+        if (o.def.kind === def2.kind && def2.kind !== "building") neighbourKind = true;
+      }
+      if (neighbourSame) w2 *= 0.02;
+      if (neighbourKind) w2 *= 0.35;
+      const n = used.get(def2.id) ?? 0;
+      if (n >= 1) w2 *= 0.45;
+      if (n >= 2) w2 *= 0.15;
+      const tags = providedTags(def2);
+      if (tags.includes("landmark")) {
+        const zc = { cx: zone.x + zone.w / 2, cy: zone.y + zone.h / 2 };
+        const tooClose = landmarks.some(
+          (l) => Math.hypot(l.cx - zc.cx, l.cy - zc.cy) < LANDMARK_SPACING
+        );
+        if (tooClose) w2 *= 0.04;
+        else if (landmarks.length < 2) w2 *= 2.5;
+        if (centre && landmarks.length === 0) w2 *= 2;
+      }
+      for (const t of new Set(tags)) {
+        const target = Math.max(POI_SUPPLY_TARGETS[t] ?? 0, needs[t] ?? 0) || void 0;
+        const have = supply.get(t) ?? 0;
+        if (target !== void 0 && have < target) w2 *= have < Math.ceil(target / 2) ? 3.5 : 1.8;
+      }
+      const size = parcelSize(def2);
+      const orients = [];
+      for (const m of def2.fixedOrientation ? [false] : [false, true])
+        for (const r of def2.fixedOrientation ? [0] : [0, 1, 2, 3]) {
+          const fit2 = r % 2 === 0 ? size.w === zone.w && size.h === zone.h : size.h === zone.w && size.w === zone.h;
+          if (fit2) orients.push([r, m]);
+        }
+      for (const [r, m] of orients) {
+        const ent = orientedEntrances(def2, r, m);
+        const facing2 = ent.filter((s) => zone.roadSides.includes(s)).length;
+        if (zone.roadSides.length > 0 && ent.length > 0 && facing2 === 0) continue;
+        if (def2.strict && !zone.roadSides.every((s) => ent.includes(s))) continue;
+        const outward = ent.filter((s) => zone.tags.includes(`edge:${s}`)).length;
+        cands.push({
+          def: def2,
+          rotation: r,
+          mirrored: m,
+          weight: w2 * (1 + facing2) / (1 + 2 * outward) / (orients.length || 1)
+        });
+      }
+    }
+    if (cands.length === 0) throw new Error(`no parcel fits zone ${zone.id} (${zone.w}x${zone.h})`);
+    const total = cands.reduce((s, c2) => s + c2.weight, 0);
+    let roll = rng.next() * total;
+    let pick = cands[cands.length - 1];
+    for (const c2 of cands) {
+      roll -= c2.weight;
+      if (roll < 0) {
+        pick = c2;
+        break;
+      }
+    }
+    stampParcel(bp, pick.def, zone, zone.x, zone.y, pick.rotation, pick.mirrored);
+    placedZones.push({ zone, def: pick.def });
+    used.set(pick.def.id, (used.get(pick.def.id) ?? 0) + 1);
+    for (const t of providedTags(pick.def)) supply.set(t, (supply.get(t) ?? 0) + 1);
+    if (providedTags(pick.def).includes("landmark"))
+      landmarks.push({ cx: zone.x + zone.w / 2, cy: zone.y + zone.h / 2 });
+  }
+  bp.log.push(`parcels: ${bp.parcels.map((p) => p.parcelId).join(",")}`);
+}
+function placeLandingZone(bp) {
+  const sock = bp.sockets.find((s) => s.kind === "lz");
+  if (!sock) throw new Error("no lz socket placed");
+  const tiles = socketTiles(sock).filter((p) => !isSolidChar(bp.terrain[p.y]?.[p.x]));
+  const c2 = socketCentre(sock);
+  const byCentre = [...tiles].sort(
+    (a2, b) => (a2.x - c2.x) ** 2 + (a2.y - c2.y) ** 2 - ((b.x - c2.x) ** 2 + (b.y - c2.y) ** 2) || a2.y - b.y || a2.x - b.x
+  );
+  bp.landingZone = tiles;
+  bp.soldierSpawns = byCentre.slice(0, Math.min(8, byCentre.length));
+}
+
+// src/shared/mapgen/types.ts
+function subSeed(seed, stage, attempt = 0) {
+  let h = (seed ^ 2654435769) >>> 0;
+  const key5 = `${stage}#${attempt}`;
+  for (let i = 0; i < key5.length; i++) {
+    h = Math.imul(h ^ key5.charCodeAt(i), 2246822507) >>> 0;
+    h ^= h >>> 13;
+  }
+  return h >>> 0;
+}
+
+// src/shared/mapgen/validate.ts
+var MIN_LZ_TILES = 12;
+var MIN_SPAWNS = 6;
+var OPEN_SHARE_BAND = [0.45, 0.85];
+var REQUIRED_POI_SOCKETS = {
+  terminal: 2,
+  extraction: 1,
+  cache: 1,
+  defend: 1,
+  landmark: 2
+};
+var FAR_TERMINAL_DIST = 28;
+var MAX_PARCEL_COVER_SHARE = 0.4;
+var STREET_COVER_BAND = [0.02, 0.15];
+function validateBlueprint(bp, opts = {}) {
+  const band = opts.openShareBand ?? OPEN_SHARE_BAND;
+  const fail17 = [];
+  const { width, height, terrain } = bp;
+  const solid = (x, y) => isSolidChar(terrain[y]?.[x]);
+  if (terrain.length !== height || terrain.some((r) => r.length !== width))
+    fail17.push("terrain grid has the wrong size");
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (!".hF^~D".includes(terrain[y]?.[x] ?? "?")) fail17.push(`bad terrain char at ${x},${y}`);
+  for (const z of bp.zones)
+    if (!bp.parcels.some((p) => p.zoneId === z.id)) fail17.push(`zone ${z.id} has no parcel`);
+  for (let i = 0; i < bp.parcels.length; i++) {
+    const a2 = bp.parcels[i];
+    if (!a2) continue;
+    if (a2.x < 0 || a2.y < 0 || a2.x + a2.w > width || a2.y + a2.h > height)
+      fail17.push(`parcel ${a2.parcelId} leaves the map`);
+    for (let j = i + 1; j < bp.parcels.length; j++) {
+      const b = bp.parcels[j];
+      if (b && a2.x < b.x + b.w && b.x < a2.x + a2.w && a2.y < b.y + b.h && b.y < a2.y + a2.h)
+        fail17.push(`parcels ${a2.parcelId} and ${b.parcelId} overlap`);
+    }
+  }
+  for (let i = 0; i < bp.buildings.length; i++) {
+    const a2 = bp.buildings[i];
+    if (!a2) continue;
+    for (let j = i + 1; j < bp.buildings.length; j++) {
+      const b = bp.buildings[j];
+      if (b && a2.x < b.x + b.w && b.x < a2.x + a2.w && a2.y < b.y + b.h && b.y < a2.y + a2.h)
+        fail17.push(`buildings ${i} and ${j} overlap`);
+    }
+  }
+  if (bp.landingZone.length < MIN_LZ_TILES)
+    fail17.push(`landing zone has ${bp.landingZone.length} tiles, needs ${MIN_LZ_TILES}`);
+  if (bp.soldierSpawns.length < MIN_SPAWNS)
+    fail17.push(`only ${bp.soldierSpawns.length} soldier spawns, needs ${MIN_SPAWNS}`);
+  for (const s of bp.soldierSpawns) {
+    if (solid(s.x, s.y)) fail17.push(`spawn ${s.x},${s.y} is not walkable`);
+    if (!bp.landingZone.some((p) => p.x === s.x && p.y === s.y))
+      fail17.push(`spawn ${s.x},${s.y} is outside the landing zone`);
+  }
+  let walkable = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (!solid(x, y)) walkable++;
+  const share = walkable / (width * height);
+  if (share < band[0] || share > band[1])
+    fail17.push(`walkable share ${share.toFixed(2)} outside ${band.join("-")}`);
+  const dist = walkDistances(bp, bp.soldierSpawns.slice(0, 1));
+  const reach = (x, y) => dist[y * width + x] !== -1;
+  let unreachable = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) if (!solid(x, y) && !reach(x, y)) unreachable++;
+  if (unreachable > 0)
+    fail17.push(`${unreachable} walkable tiles cannot be reached from the landing zone`);
+  for (const s of bp.sockets) {
+    if (s.kind !== "poi" && s.kind !== "pod") continue;
+    const c2 = socketCentre(s);
+    if (solid(c2.x, c2.y) || !reach(c2.x, c2.y))
+      fail17.push(`socket ${s.id} (${s.tags[0]}) is unreachable`);
+  }
+  for (const p of bp.pois) {
+    if (!reach(p.pos.x, p.pos.y)) fail17.push(`poi ${p.id} is unreachable`);
+    for (const a2 of p.area)
+      if (solid(a2.x, a2.y) || !reach(a2.x, a2.y))
+        fail17.push(`poi ${p.id} area tile ${a2.x},${a2.y} is unreachable`);
+  }
+  for (const [tag, need2] of Object.entries(REQUIRED_POI_SOCKETS)) {
+    const have = bp.sockets.filter((s) => s.kind === "poi" && s.tags[0] === tag).length;
+    if (have < need2) fail17.push(`only ${have} ${tag} sockets, needs ${need2}`);
+  }
+  const terminals = bp.sockets.filter((s) => s.kind === "poi" && s.tags[0] === "terminal");
+  if (terminals.length > 0 && !terminals.some((s) => {
+    const c2 = socketCentre(s);
+    return (dist[c2.y * width + c2.x] ?? -1) >= FAR_TERMINAL_DIST;
+  }))
+    fail17.push(`no terminal socket is ${FAR_TERMINAL_DIST}+ steps from the landing zone`);
+  const inside = new Uint8Array(width * height);
+  for (const b of bp.buildings)
+    for (let y = b.y; y < b.y + b.h; y++)
+      for (let x = b.x; x < b.x + b.w; x++) inside[y * width + x] = 1;
+  for (let ry = 0; ry < height; ry += REGION) {
+    for (let rx = 0; rx < width; rx += REGION) {
+      let cover = 0;
+      let outdoorOpen = 0;
+      let lz = false;
+      for (let y = ry; y < Math.min(height, ry + REGION); y++)
+        for (let x = rx; x < Math.min(width, rx + REGION); x++) {
+          const ch = terrain[y]?.[x];
+          if (ch === "h" || ch === "F" || ch === "D") cover++;
+          else if (!inside[y * width + x]) outdoorOpen++;
+          if (bp.landingZone.some((p) => p.x === x && p.y === y)) lz = true;
+        }
+      const label = `region ${rx / REGION},${ry / REGION}`;
+      if (!lz && outdoorOpen >= MIN_OUTDOOR_OPEN && cover < MIN_REGION_COVER)
+        fail17.push(`${label} has too little cover (${cover})`);
+    }
+  }
+  for (const p of bp.parcels) {
+    if (p.parcelId.startsWith("lz_") || bp.buildings.some((b) => b.x >= p.x && b.y >= p.y && b.x < p.x + p.w && b.y < p.y + p.h))
+      continue;
+    let cover = 0;
+    let open = 0;
+    for (let y = p.y; y < p.y + p.h; y++)
+      for (let x = p.x; x < p.x + p.w; x++) {
+        const ch = terrain[y]?.[x];
+        if (!isSolidChar(ch)) open++;
+        else if (ch === "h") cover++;
+        else {
+          const around2 = [solid(x + 1, y), solid(x - 1, y), solid(x, y + 1), solid(x, y - 1)];
+          if (around2.filter(Boolean).length <= 2) cover++;
+        }
+      }
+    if (open >= 8 && cover / (cover + open) > MAX_PARCEL_COVER_SHARE)
+      fail17.push(`parcel ${p.parcelId} at ${p.x},${p.y} is over-covered (${cover}/${cover + open})`);
+  }
+  let streetTiles = 0;
+  let streetCover = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (bp.surfaces[y]?.[x] === "=") {
+        streetTiles++;
+        const ch = terrain[y]?.[x];
+        if (ch === "h" || ch === "F" || ch === "D") streetCover++;
+      }
+  if (streetTiles > 0) {
+    const share2 = streetCover / streetTiles;
+    if (share2 < STREET_COVER_BAND[0] || share2 > STREET_COVER_BAND[1])
+      fail17.push(`street cover share ${share2.toFixed(3)} outside ${STREET_COVER_BAND.join("-")}`);
+  }
+  return fail17;
+}
+
+// src/shared/mapgen/generate.ts
+var GENERATOR_VERSION = 3;
+var DEFAULT_ATTEMPTS = 8;
+function moodFor(params, biome) {
+  const mods = (params.modifiers ?? []).map((m) => m.toLowerCase());
+  if (mods.includes("night")) return "night";
+  if (mods.includes("dusk")) return "dusk";
+  return biome.defaultMood;
+}
+function poiNeeds(mission, params) {
+  const needs = {};
+  for (const req of mission.poisFor?.(params) ?? mission.pois)
+    if (!req.atLz && !req.near) needs[req.tag] = Math.max(needs[req.tag] ?? 0, req.count + 1);
+  return needs;
+}
+function findMission(deps, id) {
+  const m = deps.missions;
+  return Array.isArray(m) ? m.find((d) => d.id === id) : m[id];
+}
+function blueprintToMap(bp, id, nameKey) {
+  return {
+    id,
+    nameKey,
+    mood: bp.mood,
+    biome: bp.params.biome,
+    width: bp.width,
+    height: bp.height,
+    rows: bp.terrain.map((r) => r.join("")),
+    surfaces: bp.surfaces.map((r) => r.join("")),
+    buildings: bp.buildings.map((b) => ({ ...b })),
+    soldierSpawns: bp.soldierSpawns.map((p) => ({ ...p })),
+    landingZone: bp.landingZone.map((p) => ({ ...p })),
+    pods: bp.pods
+  };
+}
+function generateMapReport(params, deps) {
+  const biome = deps.registry.biomes.find((b) => b.id === params.biome);
+  if (!biome) throw new Error(`unknown biome "${params.biome}"`);
+  const mission = findMission(deps, params.missionType);
+  if (!mission) throw new Error(`unknown mission type "${params.missionType}"`);
+  const mood = moodFor(params, biome);
+  let plots = deps.registry.plots.filter((p) => biome.plots.includes(p.id));
+  if (deps.plotId) plots = plots.filter((p) => p.id === deps.plotId);
+  if (params.size) {
+    const sized = plots.filter(
+      (p) => p.width === params.size?.width && p.height === params.size?.height
+    );
+    if (sized.length > 0) plots = sized;
+  }
+  if (plots.length === 0) throw new Error(`biome "${biome.id}" has no usable plot`);
+  const attempts = deps.maxAttempts ?? DEFAULT_ATTEMPTS;
+  const failures = [];
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const stage = (name) => subSeed(params.seed, name, attempt);
+    const plot = new Rng(stage("plot")).pick(plots);
+    let bp;
+    let step = "plot";
+    try {
+      bp = runPlot(plot, params, stage("plot"), mood);
+      step = "parcels";
+      fillParcels(bp, biome, deps.registry.parcels, stage("parcels"), poiNeeds(mission, params));
+      step = "lz";
+      placeLandingZone(bp);
+      step = "mission";
+      deps.missionStage(bp, stage("mission"), mission);
+      if (!bp.mission) throw new Error("mission stage set no mission");
+      step = "pods";
+      deps.podStage(bp, stage("pods"), deps.podTemplates);
+      step = "dressing";
+      dress(bp, stage("dressing"));
+      step = "validation";
+      const problems = validateBlueprint(
+        bp,
+        biome.openShareBand ? { openShareBand: biome.openShareBand } : {}
+      );
+      if (problems.length === 0) {
+        const def2 = blueprintToMap(bp, `gen_${biome.id}_${params.seed}`, biome.nameKey);
+        problems.push(...validateMap(def2));
+        if (problems.length === 0) {
+          const wave = bp.mission?.reinforce;
+          const spawns = wave ? reinforcementSpawns(bp, wave.count + 3) : [];
+          if (wave && spawns.length < wave.count) {
+            failures.push([`[${plot.id}] reinforcements: only ${spawns.length} drop tiles`]);
+            continue;
+          }
+          const map = {
+            ...def2,
+            ...wave ? {
+              reinforcements: {
+                firstTurn: wave.every,
+                every: wave.every,
+                maxWaves: wave.maxWaves,
+                defId: wave.defId,
+                count: wave.count,
+                spawns
+              }
+            } : {},
+            pois: bp.pois,
+            mission: bp.mission,
+            gen: {
+              seed: params.seed,
+              attempts: attempt + 1,
+              fallback: false,
+              version: GENERATOR_VERSION
+            }
+          };
+          return { map, failures, blueprint: bp, plotId: plot.id };
+        }
+      }
+      failures.push(problems.map((p) => `[${plot.id}] ${p}`));
+    } catch (e2) {
+      failures.push([`[${plot.id}] ${step}: ${e2.message}`]);
+    }
+  }
+  return { map: fallbackMap(params, deps, biome, attempts), failures };
+}
+function fallbackMap(params, deps, biome, attempts) {
+  const base = deps.registry.maps.find((m) => m.id === biome.fallbackMapId);
+  if (!base) throw new Error(`fallback map "${biome.fallbackMapId}" is not registered`);
+  const elim = findMission(deps, "eliminate") ?? findMission(deps, params.missionType);
+  return {
+    ...base,
+    pois: [],
+    mission: {
+      type: "eliminate",
+      objective: { kind: "eliminate" },
+      objectiveKey: elim?.objectiveKey ?? "mission.eliminate.objective"
+    },
+    gen: { seed: params.seed, attempts, fallback: true, version: GENERATOR_VERSION }
+  };
+}
+
+// src/shared/mapgen/pods.ts
+var BASE_BUDGET = 28;
+var BUDGET_PER_DIFFICULTY = 6;
+var EARLY_BUDGET = [BASE_BUDGET - 6, BASE_BUDGET - 3];
+var REFERENCE_AREA = 56 * 56;
+var MIN_LZ_DIST = 14;
+var HARD_MIN_SPACING = 10;
+var IDEAL_SPACING = { min: 12, max: 20 };
+var GUARD_SPACING = 5;
+var REFINE_SWEEPS = 5;
+var MAX_UNITS = 5;
+var DEFAULT_MIN_PODS = 5;
+var DEFAULT_MAX_PODS = 8;
+var TARGET_POD_COST = { min: 5.5, max: 7.5 };
+var DEFAULT_PATROL_SHARE = 0.25;
+function podBudget(bp, scale = 1) {
+  const d = Math.max(1, bp.params.difficulty);
+  const area = Math.min(1.5, Math.max(0.5, bp.width * bp.height / REFERENCE_AREA));
+  const base = EARLY_BUDGET[d - 1] ?? BASE_BUDGET + BUDGET_PER_DIFFICULTY * (d - 1);
+  return Math.round(base * area * scale);
+}
+function podStage(bp, seed, templates) {
+  const fail17 = (msg) => {
+    bp.log.push(`pods: ${msg}`);
+    throw new StageError("pods", msg);
+  };
+  const rng = new Rng(seed);
+  const grid = blueprintGrid(bp);
+  const lzDist = walkDistances2(grid, bp.landingZone);
+  const sight = lzSightMask(grid, bp.landingZone);
+  const rules = bp.mission?.pods ?? {};
+  const guarded = bp.pois.filter((p) => (p.guards ?? 0) > 0);
+  const guardCount = guarded.reduce((n, p) => n + (p.guards ?? 0), 0);
+  const d = Math.max(1, bp.params.difficulty);
+  const pool = templates.filter(
+    (t) => t.minDifficulty <= d && (t.maxDifficulty === void 0 || d <= t.maxDifficulty)
+  );
+  if (pool.length === 0) fail17(`no pod template is allowed at difficulty ${d}`);
+  const maxPods = Math.max(rules.maxPods ?? DEFAULT_MAX_PODS, guardCount);
+  const minPods = Math.max(rules.minPods ?? DEFAULT_MIN_PODS, guardCount);
+  const budget = podBudget(bp, rules.budgetScale ?? 1);
+  const cheapest = [...pool].sort(
+    (a2, b) => a2.cost - b.cost || a2.id.localeCompare(b.id)
+  )[0];
+  const podCount = Math.min(
+    maxPods,
+    Math.max(
+      minPods,
+      Math.round(
+        budget / (TARGET_POD_COST.min + rng.next() * (TARGET_POD_COST.max - TARGET_POD_COST.min))
+      )
+    )
+  );
+  let picked = [];
+  let left = budget;
+  for (let slot = 0; slot < podCount; slot++) {
+    const slotsAfter = podCount - slot - 1;
+    const ceiling = left - cheapest.cost * slotsAfter;
+    const affordable = pool.filter((t) => t.cost <= ceiling);
+    if (affordable.length === 0) {
+      picked.push(cheapest);
+      left -= cheapest.cost;
+      continue;
+    }
+    const fair = left / (slotsAfter + 1);
+    const w2 = (t) => (t.weight ?? 1) * Math.exp(-Math.abs(t.cost - fair) / 2.5);
+    const total = affordable.reduce((a2, t) => a2 + w2(t), 0);
+    let r = rng.next() * total;
+    let choice2 = affordable[affordable.length - 1];
+    for (const t of affordable) {
+      r -= w2(t);
+      if (r < 0) {
+        choice2 = t;
+        break;
+      }
+    }
+    picked.push(choice2);
+    left -= choice2.cost;
+  }
+  const maxUnits = Math.min(MAX_UNITS, Math.max(...picked.map((t) => t.units.length)));
+  const reserved2 = /* @__PURE__ */ new Set();
+  const key5 = (p) => `${p.x},${p.y}`;
+  for (const p of bp.landingZone) reserved2.add(key5(p));
+  for (const p of bp.soldierSpawns) reserved2.add(key5(p));
+  for (const poi of bp.pois) {
+    reserved2.add(key5(poi.pos));
+    if (poi.tag !== "extraction") for (const a2 of poi.area) reserved2.add(key5(a2));
+  }
+  const lzDistEuclid = (p) => Math.min(...bp.landingZone.map((l) => euclid(l, p)));
+  const usable = (p) => isStandable(grid, p) && Number.isFinite(lzDist[p.y]?.[p.x]) && !sight[p.y]?.[p.x] && !reserved2.has(key5(p)) && lzDistEuclid(p) >= MIN_LZ_DIST;
+  const socketTiles2 = (s) => {
+    const cx = s.x + (s.w - 1) / 2;
+    const cy = s.y + (s.h - 1) / 2;
+    const out = [];
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++)
+        if (x >= 0 && y >= 0 && x < bp.width && y < bp.height) out.push({ x, y });
+    return out.sort(
+      (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy) || a2.y - b.y || a2.x - b.x
+    );
+  };
+  const gatherSlots = (from, n, ok9, taken2) => {
+    if (!ok9(from) || taken2.has(key5(from))) return [];
+    const depth = /* @__PURE__ */ new Map([[key5(from), 0]]);
+    const order2 = [];
+    const queue = [from];
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i];
+      const dc = depth.get(key5(cur));
+      if (dc >= 3) continue;
+      for (const nb of stepNeighbors(grid, cur)) {
+        if (depth.has(key5(nb))) continue;
+        depth.set(key5(nb), dc + 1);
+        queue.push(nb);
+        if (ok9(nb) && !taken2.has(key5(nb))) order2.push({ p: nb, d: dc + 1, r: rng.next() });
+      }
+    }
+    order2.sort((a2, b) => a2.d - b.d || a2.r - b.r);
+    return [from, ...order2.slice(0, n - 1).map((o) => o.p)];
+  };
+  const podSockets = bp.sockets.filter((s) => s.kind === "pod" && !s.usedBy);
+  const anchors = [];
+  for (const s of podSockets) {
+    const pos = socketTiles2(s).find(usable);
+    if (pos) anchors.push({ socket: s, pos, lzDist: lzDist[pos.y]?.[pos.x] });
+  }
+  anchors.sort((a2, b) => a2.socket.id.localeCompare(b.socket.id));
+  const chosen = [];
+  const taken = /* @__PURE__ */ new Set();
+  const tryCommit = (a2, ok9, guard) => {
+    const slots = gatherSlots(a2.pos, maxUnits, ok9, taken);
+    if (slots.length < maxUnits) return false;
+    for (const s of slots) taken.add(key5(s));
+    chosen.push({ anchor: a2, slots, ...guard ? { guard } : {} });
+    return true;
+  };
+  const spacingOk = (a2, minD) => chosen.every((c2) => euclid(c2.anchor.pos, a2.pos) >= minD);
+  for (const poi of guarded) {
+    const radius = poi.guardRadius ?? 8;
+    const inRadius = (p) => usable(p) && euclid(p, poi.pos) <= radius;
+    for (let g = 0; g < (poi.guards ?? 0); g++) {
+      const near = anchors.filter(
+        (a2) => !chosen.some((c2) => c2.anchor === a2) && euclid(a2.pos, poi.pos) <= radius && chosen.every(
+          (c2) => euclid(c2.anchor.pos, a2.pos) >= (c2.guard?.poiId === poi.id ? GUARD_SPACING : HARD_MIN_SPACING)
+        )
+      ).map((a2) => ({
+        a: a2,
+        score: -Math.abs(euclid(a2.pos, poi.pos) - radius * 0.55) + (a2.socket.tags.includes("objective") ? 2 : 0) + rng.next() * 2
+      })).sort((x, y) => y.score - x.score);
+      const hit = near.find(
+        (c2) => tryCommit(c2.a, inRadius, { poiId: poi.id, radius, pos: poi.pos })
+      );
+      if (!hit)
+        fail17(
+          `no pod socket can guard ${poi.id} (${near.length} candidates within ${radius} tiles)`
+        );
+    }
+  }
+  const free = (a2) => !chosen.some((c2) => c2.anchor === a2);
+  const wanted = picked.length;
+  while (chosen.length < wanted) {
+    const cands = anchors.filter((a2) => free(a2) && spacingOk(a2, HARD_MIN_SPACING));
+    if (cands.length === 0) break;
+    const scored = cands.map((a2) => {
+      let score;
+      if (chosen.length === 0) score = -Math.abs(a2.lzDist - 24);
+      else {
+        const nd = Math.min(...chosen.map((c2) => euclid(c2.anchor.pos, a2.pos)));
+        score = nd < IDEAL_SPACING.min ? -(IDEAL_SPACING.min - nd) * 3 : nd > IDEAL_SPACING.max ? -(nd - IDEAL_SPACING.max) * 1.5 : 0;
+        score += a2.lzDist * 0.05;
+      }
+      return { a: a2, score: score + rng.next() * 3 };
+    }).sort((x, y) => y.score - x.score);
+    const hit = scored.find((c2) => tryCommit(c2.a, usable));
+    if (!hit) break;
+  }
+  const spacingPenalty = () => {
+    let sum2 = 0;
+    for (const c2 of chosen) {
+      let nd = Infinity;
+      for (const o of chosen)
+        if (o !== c2 && !(c2.guard && o.guard && c2.guard.poiId === o.guard.poiId))
+          nd = Math.min(nd, euclid(c2.anchor.pos, o.anchor.pos));
+      if (nd === Infinity) continue;
+      sum2 += nd < IDEAL_SPACING.min ? (IDEAL_SPACING.min - nd) * 2 : Math.max(0, nd - IDEAL_SPACING.max);
+    }
+    return sum2;
+  };
+  for (let sweep = 0; sweep < REFINE_SWEEPS; sweep++) {
+    let moved = false;
+    for (const c2 of rng.shuffle(chosen.filter((x) => !x.guard))) {
+      const current = spacingPenalty();
+      const old = c2.anchor;
+      const oldSlots = c2.slots;
+      for (const s of oldSlots) taken.delete(key5(s));
+      const options = anchors.filter(
+        (a2) => a2 !== old && free(a2) && chosen.every((o) => o === c2 || euclid(o.anchor.pos, a2.pos) >= HARD_MIN_SPACING)
+      ).map((a2) => {
+        c2.anchor = a2;
+        const pen = spacingPenalty();
+        c2.anchor = old;
+        return { a: a2, pen };
+      }).filter((o) => o.pen < current - 0.01).sort((x, y) => x.pen - y.pen);
+      let done2 = false;
+      for (const o of options) {
+        const slots = gatherSlots(o.a.pos, maxUnits, usable, taken);
+        if (slots.length < maxUnits) continue;
+        c2.anchor = o.a;
+        c2.slots = slots;
+        for (const s of slots) taken.add(key5(s));
+        done2 = true;
+        moved = true;
+        break;
+      }
+      if (!done2) for (const s of oldSlots) taken.add(key5(s));
+    }
+    if (!moved) break;
+  }
+  if (chosen.length < Math.min(minPods, wanted))
+    fail17(
+      `only ${chosen.length} of ${minPods} pods fit (${anchors.length} usable pod sockets, ${podSockets.length} pod sockets)`
+    );
+  picked.sort((a2, b) => a2.cost - b.cost || a2.id.localeCompare(b.id));
+  if (picked.length > chosen.length) picked = picked.slice(picked.length - chosen.length);
+  const guards = chosen.filter((c2) => c2.guard);
+  const rest = chosen.filter((c2) => !c2.guard).sort(
+    (a2, b) => a2.anchor.lzDist - b.anchor.lzDist || a2.anchor.socket.id.localeCompare(b.anchor.socket.id)
+  );
+  const strongest = [...picked].reverse();
+  const assignment = /* @__PURE__ */ new Map();
+  guards.forEach((c2, i) => assignment.set(c2, strongest[i]));
+  const remaining = picked.slice(0, picked.length - guards.length);
+  rest.forEach((c2, i) => assignment.set(c2, remaining[i]));
+  const patrolShare = rules.patrolShare ?? DEFAULT_PATROL_SHARE;
+  const eligible = rest.slice(1);
+  const patrolling = new Set(
+    rng.shuffle(eligible).slice(0, Math.min(eligible.length, Math.round(patrolShare * chosen.length)))
+  );
+  const waypointPool = [];
+  for (const s of bp.sockets) {
+    if (s.kind !== "poi") continue;
+    const p = socketTiles2(s).find(usable);
+    if (p) waypointPool.push(p);
+  }
+  for (const a2 of anchors) if (free(a2)) waypointPool.push(a2.pos);
+  const patrolFor = (c2) => {
+    const start = c2.anchor.pos;
+    const field = walkDistances2(grid, [start]);
+    const reach = (p, lo, hi) => {
+      const w2 = field[p.y]?.[p.x];
+      return w2 >= lo && w2 <= hi;
+    };
+    const first = rng.shuffle(waypointPool.filter((p) => reach(p, 8, 26)));
+    const a2 = first[0];
+    if (!a2) return null;
+    const out = [start, a2];
+    const back = walkDistances2(grid, [a2]);
+    const second = rng.shuffle(
+      waypointPool.filter((p) => reach(p, 8, 26) && back[p.y]?.[p.x] >= 8)
+    )[0];
+    if (second && rng.chance(50)) out.push(second);
+    return out;
+  };
+  const order = [...chosen].sort(
+    (a2, b) => a2.anchor.lzDist - b.anchor.lzDist || a2.anchor.socket.id.localeCompare(b.anchor.socket.id)
+  );
+  const pods = [];
+  order.forEach((c2, i) => {
+    const tpl = assignment.get(c2);
+    const id = `pod${i + 1}`;
+    const patrol = patrolling.has(c2) ? patrolFor(c2) : null;
+    pods.push({
+      id,
+      units: tpl.units.map((defId, k) => ({
+        defId,
+        pos: { ...c2.slots[k] },
+        ...k === 0 ? { leader: true } : {}
+      })),
+      ...patrol ? { patrol: patrol.map((p) => ({ ...p })) } : {},
+      ...c2.guard ? { guard: { poiId: c2.guard.poiId, radius: c2.guard.radius } } : {}
+    });
+    c2.anchor.socket.usedBy = id;
+  });
+  bp.pods = pods;
+  bp.log.push(
+    `pods: ${pods.length} pods, budget ${budget}, ${pods.filter((p) => p.patrol).length} patrolling, ${guards.length} guarding`
+  );
+}
+
+// src/shared/battle/ground.ts
+var key3 = (p) => `${p.x},${p.y}`;
+function walkFrom(state, from) {
+  const seen = /* @__PURE__ */ new Set([key3(from)]);
+  const out = [from];
+  for (let i = 0; i < out.length; i++) {
+    for (const p of stepNeighbors(state.grid, out[i], (q) => isWalkable(state.grid, q))) {
+      if (seen.has(key3(p))) continue;
+      seen.add(key3(p));
+      out.push(p);
+    }
+  }
+  return out;
+}
+function gunner(id, pos, nameKey, hp, armor2, damage) {
+  const u = createTurret(id, pos);
+  u.nameKey = nameKey;
+  u.hp = hp;
+  u.maxHp = hp;
+  u.armor = armor2;
+  u.weapon = { ...u.weapon, damage };
+  return u;
+}
+function applySupportUnit(state, supportId) {
+  if (!supportId) return;
+  const soldiers = activeSoldiers(state);
+  const anchor = soldiers[0]?.pos;
+  if (!anchor) return;
+  const place = (n) => walkFrom(state, anchor).filter((p) => !unitAt(state, p)).slice(0, n);
+  if (supportId === "drone") {
+    state.recon = DRONE_RANGE;
+    refreshKnowledge(state);
+  } else if (supportId === "turret_kit") {
+    place(TURRET_KIT_TURRETS).forEach(
+      (p, i) => state.units.push(gunner(`k${i + 1}`, p, "battle.unit.turret", 6, 0, TURRET_KIT_DAMAGE))
+    );
+  } else if (supportId === "mule") {
+    for (const p of place(1))
+      state.units.push(gunner("v1", p, "battle.unit.mule", MULE_HP, MULE_ARMOR, MULE_DAMAGE));
+  } else if (supportId === "bulldog") {
+    for (const p of place(1))
+      state.units.push(
+        gunner("v1", p, "battle.unit.bulldog", BULLDOG_HP, BULLDOG_ARMOR, BULLDOG_DAMAGE)
+      );
+  }
+}
+function applyDrop(state) {
+  const soldiers = state.units.filter((u) => u.team === "player" && u.classId !== null);
+  const centre = { x: Math.floor(state.grid.width / 2), y: Math.floor(state.grid.height / 2) };
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  const clear = (p) => enemies.every((e2) => (e2.pos.x - p.x) ** 2 + (e2.pos.y - p.y) ** 2 > 25);
+  const start = soldiers[0]?.pos;
+  if (!start) return;
+  const open = walkFrom(state, start).filter((p) => {
+    const u = unitAt(state, p);
+    return !u || soldiers.includes(u);
+  });
+  const d = (p) => (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+  open.sort((a2, b) => d(a2) - d(b) || a2.y - b.y || a2.x - b.x);
+  const roomy = (p) => stepNeighbors(state.grid, p).length === 8;
+  const first = open.find((p) => clear(p) && roomy(p)) ?? open.find(clear) ?? open[0];
+  if (!first) return;
+  const free = new Set(open.map(key3));
+  const around2 = walkFrom(state, first).filter((p) => free.has(key3(p)));
+  const zone = around2.filter(clear);
+  const near = zone.length >= soldiers.length ? zone : around2;
+  soldiers.forEach((u, i) => {
+    const at = near[i];
+    if (at) u.pos = { ...at };
+    u.cinder = true;
+    u.ap += DROP_LANDING_AP;
+    if (u.ammo !== null && u.maxAmmo !== null) u.ammo = Math.max(1, u.ammo - DROP_AMMO_PENALTY);
+  });
+  if (state.pois) {
+    state.pois = state.pois.filter((p) => p.tag !== "extraction");
+    if (state.pois.length === 0) delete state.pois;
+  }
+  for (const u of soldiers) markExploredFrom(state, u.pos, 0);
+  refreshKnowledge(state);
+}
+var ROOM_ENEMY_DIST = 6;
+function makeRoom(state, landingZone = []) {
+  const soldiers = state.units.filter((u) => u.team === "player" && u.classId !== null);
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  const enemyDist = (p) => Math.min(
+    ...enemies.map((e2) => Math.max(Math.abs(e2.pos.x - p.x), Math.abs(e2.pos.y - p.y))),
+    Infinity
+  );
+  const nearest = Math.min(ROOM_ENEMY_DIST, ...soldiers.map((u) => enemyDist(u.pos)));
+  const boxed = () => soldiers.filter((u) => getReachableTiles(state, u.id, 1).length === 0);
+  const zone = new Set(landingZone.map(key3));
+  const moved = [];
+  let stuck = boxed();
+  while (stuck.length > 0) {
+    const u = stuck[0];
+    const from = u.pos;
+    const open = walkFrom(state, from).filter((p) => !unitAt(state, p) && enemyDist(p) >= nearest);
+    open.sort((a2, b) => Number(zone.has(key3(b))) - Number(zone.has(key3(a2))));
+    const to = open.find((p) => {
+      u.pos = { ...p };
+      return boxed().length < stuck.length && getReachableTiles(state, u.id, 1).length > 0;
+    });
+    if (!to) {
+      u.pos = from;
+      break;
+    }
+    moved.push(u);
+    stuck = boxed();
+  }
+  if (moved.length === 0) return;
+  for (const u of moved) markExploredFrom(state, u.pos, 0);
+  refreshKnowledge(state);
+}
+function applyOrbitalStrike(state) {
+  const unitsOf = (ids) => state.units.filter((u) => ids.includes(u.id));
+  const weight = (ids) => unitsOf(ids).reduce((n, u) => n + u.maxHp + u.maxShield, 0);
+  let target = state.pods[0];
+  for (const pod of state.pods) {
+    if (target && weight(pod.unitIds) > weight(target.unitIds)) target = pod;
+  }
+  for (const u of unitsOf(target?.unitIds ?? [])) {
+    if (isShielded(state, u)) continue;
+    const soaked = Math.min(u.shield, ORBITAL_STRIKE_DAMAGE);
+    u.shield -= soaked;
+    u.hp = Math.max(1, u.hp - (ORBITAL_STRIKE_DAMAGE - soaked));
+  }
+}
+
+// src/shared/battle/twists.ts
+var key4 = (p) => `${p.x},${p.y}`;
+function walk(state, from) {
+  const seen = /* @__PURE__ */ new Set([key4(from)]);
+  const out = [{ at: from, d: 0 }];
+  for (let i = 0; i < out.length; i++) {
+    const { at, d } = out[i];
+    for (const p of stepNeighbors(state.grid, at, (q) => isWalkable(state.grid, q))) {
+      if (seen.has(key4(p))) continue;
+      seen.add(key4(p));
+      out.push({ at: p, d: d + 1 });
+    }
+  }
+  return out;
+}
+var interactPos = (state) => interactPoi(state)?.pos;
+var soldiersOf = (state) => state.units.filter((u) => u.team === "player" && u.classId !== null);
+var enemyGap = (state, p) => Math.min(
+  Infinity,
+  ...state.units.filter((u) => u.team === "enemy").map((e2) => chebyshev(e2.pos, p))
+);
+var SCATTER_WALK = [12, 22];
+var SCATTER_CLEAR = 9;
+function applyScattered(state) {
+  const soldiers = soldiersOf(state);
+  const start = soldiers[0]?.pos;
+  if (!start || soldiers.length < 2) return;
+  const open = walk(state, start).filter((t) => !unitAt(state, t.at));
+  const roomy = (p) => stepNeighbors(state.grid, p).length === 8;
+  const far = open.filter(
+    (t) => t.d >= SCATTER_WALK[0] && t.d <= SCATTER_WALK[1] && enemyGap(state, t.at) >= SCATTER_CLEAR
+  );
+  const first = far.find((t) => roomy(t.at)) ?? far[0];
+  if (!first) return;
+  const free = new Set(
+    open.filter((t) => enemyGap(state, t.at) >= SCATTER_CLEAR).map((t) => key4(t.at))
+  );
+  const near = walk(state, first.at).filter((t) => free.has(key4(t.at)));
+  const second = soldiers.filter((_, i) => i % 2 === 1);
+  second.forEach((u, i) => {
+    const spot = near[i * 2]?.at ?? near[i]?.at;
+    if (spot && !unitAt(state, spot)) u.pos = { ...spot };
+  });
+  for (const u of second) markExploredFrom(state, u.pos, 0);
+  refreshKnowledge(state);
+}
+function applyWalkOut(state) {
+  const zone = state.pois?.find((p) => p.tag === "extraction");
+  const start = soldiersOf(state)[0]?.pos;
+  if (!zone || !start) return;
+  const { width, height } = state.grid;
+  const reach = walk(state, start);
+  const edge = reach.filter(
+    (t) => Math.min(t.at.x, t.at.y, width - 1 - t.at.x, height - 1 - t.at.y) <= 2
+  );
+  const goal = edge[edge.length - 1];
+  if (!goal) return;
+  const area = walk(state, goal.at).slice(0, 9).map((t) => ({ ...t.at }));
+  zone.pos = { ...goal.at };
+  zone.area = area;
+}
+var LIGHT_CLEAR = 6;
+var LIGHT_DETOUR = 4;
+function applyHardLight(state, shield) {
+  const start = soldiersOf(state)[0]?.pos;
+  if (!start) return;
+  const from = walk(state, start);
+  const reach = from.filter((t) => !unitAt(state, t.at) && t.d >= 12);
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  if (enemies.length === 0) return;
+  const mid = {
+    x: enemies.reduce((n, e2) => n + e2.pos.x, 0) / enemies.length,
+    y: enemies.reduce((n, e2) => n + e2.pos.y, 0) / enemies.length
+  };
+  const gap = (p) => (p.x - mid.x) ** 2 + (p.y - mid.y) ** 2;
+  const pylons = (state.pois ?? []).filter((p) => p.tag === "pylon");
+  const narrow = (list, keep) => {
+    const out = list.filter(keep);
+    return out.length > 0 ? out : list;
+  };
+  let pool = narrow(reach, (t) => enemyGap(state, t.at) >= 3);
+  pool = narrow(pool, (t) => pylons.every((p) => chebyshev(p.pos, t.at) >= LIGHT_CLEAR));
+  const goal = interactPos(state) ?? [...from].sort((a2, b) => gap(a2.at) - gap(b.at) || a2.at.y - b.at.y || a2.at.x - b.at.x)[0].at;
+  const back = new Map(walk(state, goal).map((t) => [key4(t.at), t.d]));
+  const whole = back.get(key4(start));
+  if (whole !== void 0) {
+    pool = narrow(pool, (t) => t.d + (back.get(key4(t.at)) ?? Infinity) <= whole + LIGHT_DETOUR);
+  }
+  const best = [...pool].sort(
+    (a2, b) => gap(a2.at) - gap(b.at) || a2.at.y - b.at.y || a2.at.x - b.at.x
+  )[0];
+  if (!best) return;
+  const poi = {
+    id: "hardlight1",
+    tag: "pylon",
+    pos: { ...best.at },
+    area: [{ ...best.at }],
+    labelKey: "call.poi.hard_light"
+  };
+  state.pois = [...state.pois ?? [], poi];
+  for (const u of enemies) {
+    u.shield += shield;
+    u.maxShield += shield;
+  }
+  state.hardLight = { poiId: poi.id, shield };
+}
+function applyWave(state, turn2, units) {
+  const start = soldiersOf(state)[0]?.pos;
+  if (!start || units.length === 0) return;
+  const { width, height } = state.grid;
+  const reach = walk(state, start);
+  const spawns = [];
+  for (let i = reach.length - 1; i >= 0 && spawns.length < units.length + 3; i--) {
+    const p = reach[i].at;
+    if (Math.min(p.x, p.y, width - 1 - p.x, height - 1 - p.y) > 2 || unitAt(state, p)) continue;
+    if (spawns.every((q) => chebyshev(p, q) >= 2)) spawns.push({ ...p });
+  }
+  if (spawns.length === 0) return;
+  state.wave = { turn: turn2, units: [...units], spawns, done: false };
+}
+function applyClock(state, turns) {
+  if (state.mission) state.mission.turnLimit = turns;
+}
+
+// src/shared/missions/handBattle.ts
+var GEN_DIFFICULTY = 5;
+var POD_RADIUS2 = 4;
+var MIN_LZ_DIST2 = 14;
+var mapCache = null;
+var mapKey = (spec, night) => JSON.stringify([spec, night]);
+function buildMissionMap(spec, night = false) {
+  const key5 = mapKey(spec, night);
+  if (mapCache?.key === key5) return mapCache.map;
+  const report = generateMapReport(
+    {
+      seed: spec.battleSeed,
+      biome: spec.biome,
+      missionType: spec.missionType,
+      difficulty: GEN_DIFFICULTY,
+      size: spec.mapSize,
+      ...spec.survivors !== void 0 ? { survivors: spec.survivors } : {},
+      ...spec.modifiers ? { modifiers: spec.modifiers } : {}
+    },
+    {
+      registry: MAPGEN_REGISTRY,
+      missions: MISSIONS,
+      podTemplates: POD_TEMPLATES,
+      missionStage,
+      podStage
+    }
+  );
+  const generated = report.map;
+  const open = placeGarrison(generated, spec.pods, spec.call?.courier !== void 0);
+  const ambush2 = spec.call?.ambush;
+  const garrison = ambush2 ? [...open, placeAmbush(generated, open, ambush2)] : open;
+  const placed = {
+    ...generated,
+    // Unique per mission and seed: the saved battle and the 3D bake cache are keyed by map id.
+    id: `${generated.id}_${spec.missionType}_${spec.missionId}`,
+    pods: garrison
+  };
+  const map = spec.kind === "defense" ? defenseFortify(placed, spec.defense ?? { turrets: 0, walls: 0 }) : placed;
+  const roomy = withSpawns(map, spec.squad.length);
+  const lit = night ? { ...roomy, id: `${roomy.id}_night`, mood: "night" } : roomy;
+  mapCache = { key: key5, map: lit };
+  return lit;
+}
+function withSpawns(map, count) {
+  const have = map.soldierSpawns;
+  const start = have[0];
+  if (count <= have.length || !start) return map;
+  const grid = parseMap(map);
+  const taken = new Set(have.map(posKey));
+  for (const p of map.turrets ?? []) taken.add(posKey(p));
+  for (const pod of map.pods) for (const u of pod.units) taken.add(posKey(u.pos));
+  const inZone = new Set((map.landingZone ?? []).map(posKey));
+  const reach = [start];
+  const seen = /* @__PURE__ */ new Set([posKey(start)]);
+  for (let i = 0; i < reach.length && reach.length < count * 8; i++) {
+    for (const p of stepNeighbors(grid, reach[i], (q) => isWalkable(grid, q))) {
+      if (seen.has(posKey(p))) continue;
+      seen.add(posKey(p));
+      reach.push(p);
+    }
+  }
+  const free = reach.filter((p) => !taken.has(posKey(p)));
+  const ordered = [
+    ...free.filter((p) => inZone.has(posKey(p))),
+    ...free.filter((p) => !inZone.has(posKey(p)))
+  ];
+  return { ...map, soldierSpawns: [...have, ...ordered.slice(0, count - have.length)] };
+}
+function placeGarrison(map, garrison, near = false) {
+  const grid = parseMap(map);
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const taken = /* @__PURE__ */ new Set();
+  for (const pod of map.pods) for (const u of pod.units) taken.add(posKey(u.pos));
+  for (const p of map.soldierSpawns) taken.add(posKey(p));
+  for (const p of lz) taken.add(posKey(p));
+  const value = (p) => p.reduce((n, id) => n + (UNIT_VALUE[id] ?? 0), 0);
+  const strongest = [...garrison].sort((a2, b) => value(b) - value(a2));
+  const guards = map.pods.filter((p) => p.guard);
+  const rest = map.pods.filter((p) => !p.guard);
+  const wantGuards = Math.min(guards.length, strongest.length);
+  const keptGuards = guards.slice(0, wantGuards);
+  const roomForRest = Math.max(0, Math.min(rest.length, strongest.length - wantGuards));
+  const keptRest = near ? rest.slice(0, roomForRest) : spread(rest, roomForRest);
+  const chosen = [...keptGuards, ...keptRest];
+  if (chosen.length === 0 && map.pods[0]) chosen.push(map.pods[0]);
+  const forGuards = strongest.slice(0, keptGuards.length);
+  const forRest = strongest.slice(keptGuards.length, keptGuards.length + keptRest.length).reverse();
+  const spill = strongest.slice(keptGuards.length + keptRest.length);
+  const assigned = [
+    ...keptGuards.map((def2, i) => ({ def: def2, units: [...forGuards[i] ?? []] })),
+    ...keptRest.map((def2, i) => ({ def: def2, units: [...forRest[i] ?? []] }))
+  ];
+  for (const pod of spill) {
+    const host = assigned[assigned.length - 1 - spill.indexOf(pod) % assigned.length];
+    if (host) host.units.push(...pod);
+  }
+  const out = assigned.map((a2, i) => {
+    const leader = a2.def.units[0]?.pos ?? map.soldierSpawns[0] ?? { x: 0, y: 0 };
+    const stand = a2.def.units.map((u) => ({ ...u.pos }));
+    for (const p of stand) taken.add(posKey(p));
+    while (stand.length < a2.units.length) {
+      const next = freeTileNear(grid, leader, taken, lz);
+      if (!next) break;
+      taken.add(posKey(next));
+      stand.push(next);
+    }
+    const units = a2.units.slice(0, stand.length).map((id, k) => ({
+      defId: id,
+      pos: { ...stand[k] },
+      ...k === 0 ? { leader: true } : {}
+    }));
+    return {
+      id: `pod${i + 1}`,
+      units,
+      ...a2.def.patrol ? { patrol: a2.def.patrol.map((p) => ({ ...p })) } : {},
+      ...a2.def.guard ? { guard: { ...a2.def.guard } } : {}
+    };
+  });
+  return out;
+}
+var AMBUSH_POD = "ambush";
+function placeAmbush(map, placed, ids) {
+  const grid = parseMap(map);
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const taken = new Set(map.soldierSpawns.map(posKey));
+  for (const p of lz) taken.add(posKey(p));
+  for (const pod of placed) for (const u of pod.units) taken.add(posKey(u.pos));
+  const leaders = placed.map((p) => p.units[0].pos);
+  const mid = {
+    x: leaders.reduce((n, p) => n + p.x, 0) / leaders.length,
+    y: leaders.reduce((n, p) => n + p.y, 0) / leaders.length
+  };
+  const gap = (p) => (p.x - mid.x) ** 2 + (p.y - mid.y) ** 2;
+  const unused = map.pods.flatMap((p) => p.units[0] && !taken.has(posKey(p.units[0].pos)) ? [p.units[0].pos] : []).sort((a2, b) => gap(a2) - gap(b) || a2.y - b.y || a2.x - b.x);
+  const at = unused[0] ?? freeTileNear(grid, leaders[leaders.length - 1], taken, lz);
+  const stand = [{ ...at }];
+  taken.add(posKey(at));
+  while (stand.length < ids.length) {
+    const next = freeTileNear(grid, at, taken, lz);
+    if (!next) break;
+    taken.add(posKey(next));
+    stand.push(next);
+  }
+  return {
+    id: AMBUSH_POD,
+    units: stand.map((p, k) => ({
+      defId: ids[k],
+      pos: { ...p },
+      ...k === 0 ? { leader: true } : {}
+    }))
+  };
+}
+var UNIT_VALUE = {
+  mote: 8,
+  skitter: 10,
+  sentry: 18,
+  warden: 20,
+  stalker: 22,
+  skiff: 35,
+  colossus: 22.5,
+  walker: 50,
+  hierarch: 60,
+  kel_vas: 100,
+  plough_core: 120,
+  plough_leg: 30
+};
+var posKey = (p) => `${p.x},${p.y}`;
+function spread(items, n) {
+  if (n >= items.length) return [...items];
+  if (n <= 0) return [];
+  if (n === 1) return [items[0]];
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(items[Math.round(i * (items.length - 1) / (n - 1))]);
+  return out;
+}
+function freeTileNear(grid, from, taken, lz) {
+  for (let r = 1; r <= POD_RADIUS2 + 3; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const p = { x: from.x + dx, y: from.y + dy };
+        if (!grid.tiles[p.y]?.[p.x] || !isWalkable(grid, p) || taken.has(posKey(p))) continue;
+        if (lz.some((l) => Math.max(Math.abs(l.x - p.x), Math.abs(l.y - p.y)) < MIN_LZ_DIST2))
+          continue;
+        return p;
+      }
+    }
+  }
+  return null;
+}
+function squadFromSpec(spec, names) {
+  return spec.squad.map((s) => {
+    return {
+      id: s.id,
+      callsign: names[s.id] ?? s.id,
+      classId: s.classId,
+      rank: RANKS.findIndex((r) => r.id === s.rank) + 1,
+      weaponMark: s.weaponMark,
+      armorMark: s.armorMark,
+      ...s.picks ? { picks: s.picks } : {},
+      ...s.weaponId ? { weaponId: s.weaponId } : {},
+      ...s.attachments ? { attachments: s.attachments } : {},
+      ...s.utility ? { utility: s.utility } : {}
+    };
+  });
+}
+function applyAlertTier(state, tier) {
+  for (const u of state.units) {
+    if (u.team !== "enemy" || u.boss) continue;
+    if (u.defId === "warden" && tier >= TIER_WARDEN_SHIELD_FROM) {
+      u.shield += TIER_WARDEN_SHIELD;
+      u.maxShield += TIER_WARDEN_SHIELD;
+    }
+    if (u.defId === "sentry" && tier >= TIER_LANCER_CLOAK_FROM) u.cloaked = true;
+    if (tier >= TIER_HP_FROM) {
+      u.maxHp = Math.ceil(u.maxHp * TIER_HP_MULT);
+      u.hp = u.maxHp;
+    }
+  }
+}
+function applyCall(state, spec) {
+  const c2 = spec.call;
+  if (!c2) return;
+  if (c2.objectiveKey && state.mission) state.mission.objectiveKey = c2.objectiveKey;
+  if (c2.twist === "scattered") applyScattered(state);
+  if (c2.twist === "no_dropship") applyWalkOut(state);
+  if (c2.hardLight !== void 0) applyHardLight(state, c2.hardLight);
+  if (c2.wave) applyWave(state, c2.wave.turn, c2.wave.units);
+  if (c2.turnLimit !== void 0) applyClock(state, c2.turnLimit);
+  if (c2.twist === "scattered") makeRoom(state, []);
+  const runner = c2.courier && state.units.find((u) => u.team === "enemy" && u.defId === c2.courier);
+  if (runner) state.courierId = runner.id;
+}
+function buildMissionBattle(spec, names) {
+  const map = buildMissionMap(spec);
+  const state = createBattle({ seed: spec.battleSeed, map, squad: squadFromSpec(spec, names) });
+  applyAlertTier(state, spec.alertTier ?? 1);
+  if (spec.drop) applyDrop(state);
+  const grounded = spec.supportId === "drone" && spec.modifiers?.includes("storm") === true;
+  if (!grounded) applySupportUnit(state, spec.supportId);
+  if (spec.strike) applyOrbitalStrike(state);
+  makeRoom(state, spec.drop ? [] : map.landingZone);
+  applyCall(state, spec);
+  for (const s of spec.squad) {
+    const unit = state.units.find((u) => u.id === s.id);
+    if (!unit) continue;
+    const cls2 = CLASSES.find((c2) => c2.id === s.classId);
+    if (cls2) unit.nameKey = cls2.nameKey;
+    if (spec.cinders?.includes(s.id)) unit.cinder = true;
+    if (s.wounded) unit.hp = Math.max(1, Math.ceil(unit.maxHp / 2));
+    unit.aim += spec.bonuses?.aim ?? 0;
+    unit.will += spec.bonuses?.will ?? 0;
+  }
+  if (state.mission && spec.bonuses?.hackTurns !== void 0) {
+    state.mission.hackTurns = spec.bonuses.hackTurns;
+  }
+  return state;
+}
+function creditKills(events, kills, enemyIds) {
+  let shooter = null;
+  const killer = /* @__PURE__ */ new Map();
+  let burstOf = null;
+  const give = (unitId, to) => {
+    killer.set(unitId, to);
+    kills[to] = (kills[to] ?? 0) + 1;
+  };
+  for (const e2 of events) {
+    if (e2.type === "shot") {
+      shooter = { attackerId: e2.attackerId, targetId: e2.targetId };
+    } else if (e2.type === "burst") {
+      burstOf = killer.get(e2.unitId) ?? null;
+    } else if (e2.type === "unit_died" && enemyIds.has(e2.unitId)) {
+      if (e2.cause === "damage" && shooter && shooter.targetId === e2.unitId) {
+        give(e2.unitId, shooter.attackerId);
+      } else if (e2.cause === "burst" && burstOf) {
+        give(e2.unitId, burstOf);
+      }
+    }
+  }
+}
+var battleDigest = (state) => String(
+  seedFromString(
+    JSON.stringify([
+      state.outcome,
+      state.turn,
+      state.rngState,
+      state.units.map((u) => [u.id, u.status, u.hp, u.pos.x, u.pos.y])
+    ])
+  )
+);
+function battleResultFrom(state, spec, kills) {
+  const won = state.outcome === "victory";
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  const down = enemies.filter((u) => u.status === "dead").length;
+  const outcome = won ? "success" : state.outcome === "aborted" && enemies.length > 0 && down * 2 >= enemies.length ? "partial" : "failure";
+  const soldiers = spec.squad.map((s) => {
+    const u = state.units.find((x) => x.id === s.id);
+    if (!u) return { id: s.id, hp: 0, maxHp: 1, wounded: false, dead: true, kills: 0 };
+    const dead = u.status === "dead" || u.status === "downed" && !won;
+    const hp = dead ? 0 : u.status === "downed" ? 1 : u.hp;
+    return {
+      id: s.id,
+      hp,
+      maxHp: u.maxHp,
+      wounded: !dead && (u.status === "downed" || hp * 2 <= u.maxHp || s.wounded && hp <= Math.ceil(u.maxHp / 2)),
+      dead,
+      kills: kills[s.id] ?? 0
+    };
+  });
+  const log = state.actionLog.map((l) => l.action);
+  const fits = log.length <= MAX_LOG_ACTIONS && JSON.stringify(log).length <= MAX_LOG_BYTES;
+  return {
+    // The server replays this and takes its own result (see `verify.ts`).
+    ...fits ? { log, digest: battleDigest(state) } : {},
+    battleSeed: spec.battleSeed,
+    outcome,
+    soldiers,
+    ...state.survivors ? { survivors: survivorsSaved(state) } : {},
+    ...spec.bonusTurns !== void 0 ? { beatClock: won && state.turn <= spec.bonusTurns } : {}
+  };
+}
+
+// src/shared/missions/verify.ts
+var canonical = (v) => JSON.stringify(
+  v,
+  (_, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a2], [b]) => a2 < b ? -1 : 1)) : x
+);
+function checkReport(s, id, report, budget = MAX_LOG_ACTIONS) {
+  const m = s.missions.find((x) => x.id === id) ?? s.aegis.attacks.find((x) => x.id === id);
+  if (!m || m.status !== "in_battle" || m.pendingResult) return null;
+  if (report.battleSeed !== m.battleSeed) return null;
+  const { log, digest, unproven: _, ...claim } = report;
+  const unproven = (flag) => ({
+    result: { ...claim, unproven: true },
+    flag
+  });
+  if (!Array.isArray(log) || typeof digest !== "string") return unproven("no_log");
+  if (log.length > Math.min(MAX_LOG_ACTIONS, budget) || JSON.stringify(log).length > MAX_LOG_BYTES) {
+    return unproven("log_too_big");
+  }
+  const setup = m.battle;
+  if (!setup) return unproven("no_setup");
+  try {
+    const initial = buildMissionBattle(setup, {});
+    const enemies = new Set(initial.units.filter((u) => u.team === "enemy").map((u) => u.id));
+    const kills = {};
+    let state = initial;
+    for (const action of log) {
+      const r = applyAction2(state, action);
+      if (!r.ok) return unproven("replay_mismatch");
+      state = r.state;
+      creditKills(r.events, kills, enemies);
+    }
+    if (state.outcome === "ongoing" || battleDigest(state) !== digest) {
+      return unproven("replay_mismatch");
+    }
+    const { log: _l, digest: _d, ...result } = battleResultFrom(state, setup, kills);
+    return canonical(result) === canonical(claim) ? { result } : { result, flag: "claim_overruled" };
+  } catch {
+    return unproven("replay_mismatch");
+  }
+}
+
 // src/shared/colony/sync.ts
 var MAX_BATCH = 200;
 var MS_PER_MINUTE = 6e4;
@@ -14397,7 +23199,7 @@ var MAX_ORDER = 8;
 var isString = (v) => typeof v === "string" && v.length > 0 && v.length <= 64;
 var isStringList = (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_IDS && v.every(isString);
 var isInt2 = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
-var isOwn = (table, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(table, key);
+var isOwn = (table, key5) => typeof key5 === "string" && Object.prototype.hasOwnProperty.call(table, key5);
 function validBattleResult(r) {
   if (!isObject2(r)) return false;
   if (!isInt2(r.battleSeed, 0, 4294967295)) return false;
@@ -14565,6 +23367,8 @@ function processSync(row, request, serverMs, seed, store) {
   let state = row ? migrateColony(row.state) : createColony(seed, serverMinute);
   let seq = row?.seq ?? 0;
   const rejected = [];
+  const battleFlags = [];
+  let replayed = 0;
   setStore(state, store, serverMinute);
   if (request.op === "actions") {
     for (const a2 of request.actions) {
@@ -14583,7 +23387,22 @@ function processSync(row, request, serverMs, seed, store) {
       const wanted = Number.isFinite(a2.minute) ? Math.floor(a2.minute) : hi;
       const minute = Math.min(Math.max(wanted, lo), hi);
       try {
-        const res3 = applyAction(state, a2.action, minute);
+        let action = a2.action;
+        if (action.type === "reportBattle" && action.missionId !== "live_fire") {
+          const length = Array.isArray(action.result.log) ? action.result.log.length : 0;
+          const checked = checkReport(
+            state,
+            action.missionId,
+            action.result,
+            MAX_REPLAY_ACTIONS - replayed
+          );
+          if (checked) {
+            replayed += length <= MAX_LOG_ACTIONS ? length : 0;
+            action = { ...action, result: checked.result };
+            if (checked.flag) battleFlags.push({ seq: a2.seq, flag: checked.flag });
+          }
+        }
+        const res3 = applyAction(state, action, minute);
         state = res3.state;
         if (!res3.ok) rejected.push({ seq: a2.seq, error: String(res3.error) });
       } catch {
@@ -14599,7 +23418,16 @@ function processSync(row, request, serverMs, seed, store) {
     seq,
     version: COLONY_VERSION
   };
-  return { row: out, response: { state, serverMs, seq, rejected } };
+  return {
+    row: out,
+    response: {
+      state,
+      serverMs,
+      seq,
+      rejected,
+      ...battleFlags.length > 0 ? { battleFlags } : {}
+    }
+  };
 }
 function reconcile(server, pending, minute) {
   let state = server;
@@ -14607,47 +23435,6 @@ function reconcile(server, pending, minute) {
     state = applyAction(state, p.action, Math.max(state.minute, p.minute)).state;
   }
   return simulate(state, minute).state;
-}
-
-// src/shared/aegis/battle.ts
-function defenseBattleSpec(state, attackId) {
-  const a2 = state.aegis.attacks.find((x) => x.id === attackId);
-  if (!a2 || a2.status !== "awaiting_battle" || a2.hex === null) return null;
-  const index = edenIndex(state.eden);
-  const h = index.get(a2.hex);
-  const at = parseHexKey(a2.hex);
-  const owner = at ? ownerOf(state.eden, at.q, at.r) : void 0;
-  const crewed = owner ? crewOf(state, owner) : /* @__PURE__ */ new Set();
-  const biome = biomeOf(h);
-  return {
-    missionId: a2.id,
-    kind: "defense",
-    battleSeed: a2.battleSeed,
-    biome,
-    missionType: "eliminate",
-    mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: attackPods(a2.tier, a2.force),
-    squad: battleSquad(state, a2.soldierIds),
-    alertTier: a2.tier,
-    bonuses: battleBonuses(state, a2.soldierIds),
-    turrets: h?.improvement === "turret_nest" && crewed.has(a2.hex) ? 1 : 0,
-    walls: h?.improvement === "wall" ? 1 : 0,
-    ...a2.dropIds && a2.dropIds.length > 0 ? { cinders: [...a2.dropIds] } : {}
-  };
-}
-function defenseOdds(state, a2) {
-  if (a2.hex === null) return null;
-  const strength = a2.garrison !== void 0 && a2.garrison > 0 ? a2.garrison : hexGarrison(state, a2.hex, state.minute).total;
-  const force = attackStrength(state, a2);
-  const odds = missionOdds({
-    strength,
-    garrison: force,
-    intel: DEFENSE_INTEL,
-    doctrine: "standard",
-    alertTier: a2.tier,
-    bonus: autoPoints(state)
-  });
-  return { ...odds, strength, force };
 }
 
 // src/shared/aegis/summary.ts

@@ -22,9 +22,13 @@ import { applyAction } from './actions';
 import { migrateColony } from './migrate';
 import { simulate } from './sim';
 import { createColony, serializeColony } from './state';
+import { MAX_LOG_ACTIONS, MAX_REPLAY_ACTIONS } from '../../data/missions/balance';
+import { checkReport } from '../missions/verify';
+import type { BattleFlag } from '../missions/verify';
 import type { ColonyAction, ColonyState } from './types';
 
 export const MAX_BATCH = 200;
+
 const MS_PER_MINUTE = 60_000;
 
 export interface SyncAction {
@@ -50,6 +54,8 @@ export interface SyncResponse {
   /** The last action number the server has applied or rejected. */
   seq: number;
   rejected: RejectedAction[];
+  /** Hand-played results the replay could not prove, or overruled. */
+  battleFlags?: { seq: number; flag: BattleFlag }[];
 }
 
 /** What the server stores per (user, slot). */
@@ -459,6 +465,8 @@ export function processSync(
   let state = row ? migrateColony(row.state) : createColony(seed, serverMinute);
   let seq = row?.seq ?? 0;
   const rejected: RejectedAction[] = [];
+  const battleFlags: NonNullable<SyncResponse['battleFlags']> = [];
+  let replayed = 0; // actions of battle logs replayed for this request
   setStore(state, store, serverMinute); // the server's switch, before any action is judged
 
   if (request.op === 'actions') {
@@ -480,7 +488,23 @@ export function processSync(
       const wanted = Number.isFinite(a.minute) ? Math.floor(a.minute) : hi;
       const minute = Math.min(Math.max(wanted, lo), hi);
       try {
-        const res = applyAction(state, a.action, minute);
+        let action = a.action;
+        // A hand-played result is what its action log replays to. At most a few replays a request.
+        if (action.type === 'reportBattle' && action.missionId !== 'live_fire') {
+          const length = Array.isArray(action.result.log) ? action.result.log.length : 0;
+          const checked = checkReport(
+            state,
+            action.missionId,
+            action.result,
+            MAX_REPLAY_ACTIONS - replayed,
+          );
+          if (checked) {
+            replayed += length <= MAX_LOG_ACTIONS ? length : 0;
+            action = { ...action, result: checked.result };
+            if (checked.flag) battleFlags.push({ seq: a.seq, flag: checked.flag });
+          }
+        }
+        const res = applyAction(state, action, minute);
         state = res.state;
         if (!res.ok) rejected.push({ seq: a.seq, error: String(res.error) });
       } catch {
@@ -496,7 +520,16 @@ export function processSync(
     seq,
     version: COLONY_VERSION,
   };
-  return { row: out, response: { state, serverMs, seq, rejected } };
+  return {
+    row: out,
+    response: {
+      state,
+      serverMs,
+      seq,
+      rejected,
+      ...(battleFlags.length > 0 ? { battleFlags } : {}),
+    },
+  };
 }
 
 /**

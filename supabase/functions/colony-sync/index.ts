@@ -103,6 +103,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     // Only now that the colony holding them is stored.
     if (store.grants) await markApplied(db, store.grants);
+    if (response.battleFlags) {
+      console.warn('unproven battle', userId, request.slot, JSON.stringify(response.battleFlags));
+    }
     return json(response);
   } catch (err) {
     if (err instanceof SyncError) return json({ error: err.message }, err.status);
