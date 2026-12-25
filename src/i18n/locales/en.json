@@ -871,6 +871,8 @@
   "ui.title.colony": "Colony",
   "ui.title.skirmish": "Skirmish",
   "ui.colony.back": "‹ Title",
+  "ui.colony.more": "More",
+  "ui.colony.less": "Less",
   "ui.colony.close": "Close",
   "ui.colony.people.morale_why": "Heading to {target}: {why}",
   "ui.colony.people.morale_strike": "On strike. Heading to {target}: {why}",

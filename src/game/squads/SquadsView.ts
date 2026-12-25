@@ -4,7 +4,7 @@
  * The pure parts (roster rows, enlist plan, sheet models) live in sibling modules and are tested without Phaser; this
  * class only draws them and routes taps.
  */
-import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
+import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { isCrew } from '../../shared/colony';
@@ -429,6 +429,8 @@ export class SquadsView {
       gap: ROW_GAP,
     });
     this.list = { x, y: win.y, w: listW, h: win.h };
+    // with more than fits, the foot of the list is the page button's
+    if (this.contentH() > win.h) this.list.h -= this.pager().room;
     this.lead = win.lead;
     this.page_ = win.page;
     this.headerItems = [this.slotsText, this.warnText, ...btns, this.timersBtn].map((o) => ({
@@ -452,20 +454,24 @@ export class SquadsView {
 
   private maxScroll(): number {
     const over = this.contentH() - this.list.h;
-    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
+    return over > 0 ? over : 0;
   }
 
   private tap: TapScroll | null = null;
 
-  /** The tap path for the drag that scrolls the roster (M4h). */
-  private placeTap(): void {
-    this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => {
+  private pager(): TapScroll {
+    return (this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => {
       this.scroll = v;
       this.rowSig = '';
       this.refresh();
-    });
+    }));
+  }
+
+  /** The tap path for the drag that scrolls the roster (M4h). */
+  private placeTap(): void {
+    const tap = this.pager();
     const shown = this.isShown && this.flow.kind === 'none';
-    this.tap.place(shown ? this.list : null, this.scroll, this.maxScroll(), this.page_);
+    tap.place(shown ? this.list : null, this.scroll, this.maxScroll(), this.page_);
   }
 
   // --- drawing ------------------------------------------------------------------------------------------

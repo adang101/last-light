@@ -5,7 +5,7 @@
  * The pure parts (tiles, sheets, meters, cards, layout) are in ./researchModel; this class only draws them and routes
  * taps. Content scrolls under the header and the sheet, which are opaque covers drawn above it.
  */
-import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
+import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { TreeId } from '../../data/research';
@@ -482,7 +482,7 @@ export class ResearchView {
       x: vp.x,
       y: areaTop,
       w: vp.w,
-      h: Math.max(60, vp.y + vp.h - areaTop - RESEARCH_EVENT_H),
+      h: Math.max(60, vp.y + vp.h - areaTop - RESEARCH_EVENT_H - this.pager().room),
     };
     this.topCover.setPosition(0, 0).setSize(f.w, areaTop);
     // below the scrolling area: the event line's strip and, on a phone, the sheet
@@ -500,19 +500,23 @@ export class ResearchView {
 
   private maxScroll(): number {
     const over = this.contentH - this.area.h;
-    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
+    return over > 0 ? over : 0;
   }
 
   private tap: TapScroll | null = null;
 
-  /** The tap path for the drag that scrolls (M4h). */
-  private placeTap(): void {
-    this.tap ??= new TapScroll(this.scene, DEPTH + 11, (v) => {
+  private pager(): TapScroll {
+    return (this.tap ??= new TapScroll(this.scene, DEPTH + 11, (v) => {
       this.scroll = v;
       this.draw();
-    });
+    }));
+  }
+
+  /** The tap path for the drag that scrolls (M4h). */
+  private placeTap(): void {
+    const tap = this.pager();
     const shown = this.isShown && this.selected === null;
-    this.tap.place(shown ? this.area : null, this.scroll, this.maxScroll());
+    tap.place(shown ? this.area : null, this.scroll, this.maxScroll());
   }
 
   // --- drawing ----------------------------------------------------------------------------------------------

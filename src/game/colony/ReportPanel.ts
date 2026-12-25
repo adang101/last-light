@@ -4,7 +4,7 @@
  * On phones it is a bottom sheet with the button in thumb reach; in the wide layout it is a centred card.
  * Tapping outside the card, the button or Escape closes it. All words come from `reportText.ts`.
  */
-import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
+import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
@@ -447,6 +447,9 @@ export class ReportPanel {
 
     this.listTop = cardY + (compact ? fixedH : headerH);
     this.listH = win.listH;
+    // with more than fits, the foot of the list is the page button's
+    const room = this.contentH > this.listH ? this.pager().room : 0;
+    this.listH -= room;
     const scrolled: Summary[] = [
       this.madeLabel,
       this.madeNone,
@@ -474,7 +477,7 @@ export class ReportPanel {
     this.topCover.setPosition(cardX + 1, cardY + 1).setSize(cardW - 2, this.listTop - cardY - 1);
     this.bottomCover
       .setPosition(cardX + 1, this.listTop + this.listH)
-      .setSize(cardW - 2, footerH - 1);
+      .setSize(cardW - 2, footerH - 1 + room);
     this.dismiss.setStyle({ primary: true, width: inner });
     this.dismiss.setPosition(cardX + cardW / 2, cardY + cardH - PAD - 26);
     this.frame.clear();
@@ -496,7 +499,7 @@ export class ReportPanel {
 
   private maxScroll(): number {
     const over = this.contentH - this.listH;
-    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
+    return over > 0 ? over : 0;
   }
 
   private scrollTo(y: number): void {
@@ -507,11 +510,14 @@ export class ReportPanel {
 
   private placeTap(): void {
     const area = { x: this.cardX, y: this.listTop, w: this.cardW, h: this.listH };
-    this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => this.scrollTo(v));
-    this.tap.place(this.opened ? area : null, this.scroll, this.maxScroll());
+    this.pager().place(this.opened ? area : null, this.scroll, this.maxScroll());
   }
 
   private tap: TapScroll | null = null;
+
+  private pager(): TapScroll {
+    return (this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => this.scrollTo(v)));
+  }
   private cardX = 0;
   private cardW = 0;
 

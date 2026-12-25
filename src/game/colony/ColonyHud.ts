@@ -7,6 +7,7 @@ import type { Rect } from './layout';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
+import { fitText } from '../ui/fit';
 import { motionTween, reducedMotion } from '../motion';
 import { SETTINGS_W, SettingsButton } from '../ui/SettingsButton';
 import type { PanelAction } from './interaction';
@@ -25,6 +26,7 @@ import {
   cssColor,
   lineAlpha,
   fontPx,
+  textScale,
 } from '../ui/theme';
 import { AEGIS_INK, edenKeys } from '../eden/art';
 import { STOCK_ICON } from './art';
@@ -96,6 +98,17 @@ const CHIP_DEFS: { id: string; w: number; cw?: number }[] = [
   { id: 'sync', w: 84 },
 ];
 const COMPACT_BELOW = 420;
+/**
+ * The short bar (M4h), for a narrow screen that is also low or set to large text: the stocks, power, the dials and
+ * any warning, with everything else a tap away behind More.
+ */
+const SHORT_BELOW_W = 600;
+const SHORT_BELOW_H = 700;
+const SHORT_HIDES = ['cryo', 'salvage'];
+/** Act II's Signal chip takes the colonists' place in the short bar. */
+const SHORT_HIDES_WITH_SIGNAL = [...SHORT_HIDES, 'pop'];
+const MORE_W = 44;
+const RESOURCE_CHIPS = ['rations', 'alloys', 'data'];
 /** The least a chip's name is shrunk to (12 px type, so 10 px). */
 const LABEL_MIN = 0.83;
 
@@ -118,6 +131,10 @@ export class TopBar {
   private signalBand = 0;
   private salvageIcon?: Phaser.GameObjects.Image;
   private compact = false;
+  private readonly more: Button;
+  /** The short bar was opened to show every chip. */
+  private expanded = false;
+  private last = { w: 0, h: 0 };
   private model?: TopBarModel;
   height = 0;
 
@@ -132,6 +149,8 @@ export class TopBar {
     private readonly onSignal: () => void = () => {},
     /** The Settings button (M4h). */
     onSettings: () => void = () => {},
+    /** The bar changed its own height (More was tapped). */
+    onResize: () => void = () => {},
   ) {
     this.bg = new HoloRect(scene, 'bar', true).setDepth(HUD_DEPTH);
     this.objects.push(this.bg);
@@ -223,6 +242,18 @@ export class TopBar {
     }
     this.settings = new SettingsButton(scene, HUD_DEPTH + 1, onSettings);
     this.objects.push(...this.settings.objects);
+    this.more = new Button(scene, 0, 0, {
+      labelKey: 'ui.colony.more',
+      fontSize: 13,
+      minWidth: MORE_W,
+      padX: 4,
+      onClick: () => {
+        this.expanded = !this.expanded;
+        this.layout(this.last.w, this.last.h);
+        onResize();
+      },
+    }).setDepth(HUD_DEPTH + 1);
+    this.objects.push(this.more);
     this.chip('sync').shown = false;
     this.chip('signal').shown = false;
     this.refreshText();
@@ -330,7 +361,7 @@ export class TopBar {
     if (g.texture !== this.scene.textures.get(key)) {
       g.setTexture(key).setDisplaySize(STOCK_ICON.bar, STOCK_ICON.bar);
     }
-    g.setVisible(c.shown);
+    g.setVisible(this.visible(c));
   }
 
   /** Show the tier glyph once its texture has loaded (Eden art streams in after the colony opens). */
@@ -373,7 +404,7 @@ export class TopBar {
     if (!c.shown) return;
     const x = c.x + 4;
     const w = c.w - 8;
-    const y = c.y + CHIP_H - 6;
+    const y = c.y + c.box.height - 6;
     g.fillStyle(0x05080d, 1).fillRect(x, y, w, 3);
     const colour = this.signalBand >= 3 ? COLORS.danger : COLORS.amber;
     g.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, this.signalFrac)) * w, 3);
@@ -407,14 +438,14 @@ export class TopBar {
   /** Screen centre of a resource's chip (null while it is hidden). */
   chipPoint(id: string): { x: number; y: number } | null {
     const c = this.chips.find((k) => k.id === id);
-    if (!c || !c.shown) return null;
+    if (!c || !this.visible(c)) return null;
     return { x: c.x + c.w / 2, y: c.y + CHIP_H / 2 };
   }
 
   /** A short flash and swell of a chip: something just arrived in it. */
   pulse(id: string): void {
     const c = this.chips.find((k) => k.id === id);
-    if (!c || !c.shown) return;
+    if (!c || !this.visible(c)) return;
     const glow = this.scene.add
       .rectangle(c.x + c.w / 2, c.y + CHIP_H / 2, c.w, CHIP_H, COLORS.amber, 0.55)
       .setDepth(HUD_DEPTH + 4);
@@ -429,17 +460,37 @@ export class TopBar {
     });
   }
 
+  /** Is this chip on screen: it has something to say, and the short bar has not put it behind More. */
+  private visible(c: Chip): boolean {
+    return c.shown && !this.folded.includes(c.id);
+  }
+
+  private folded: readonly string[] = [];
+
   /** Flow the back button and chips over `w`; returns the bar height. */
-  layout(w: number): number {
-    const backW = 74;
-    let x = PAD;
-    let y = PAD;
-    const rowH = CHIP_H;
+  layout(w: number, h = SHORT_BELOW_H): number {
+    this.last = { w, h };
+    const large = textScale() > 1;
+    const short = w < SHORT_BELOW_W && (h < SHORT_BELOW_H || large);
+    this.folded =
+      short && !this.expanded
+        ? this.chip('signal').shown
+          ? SHORT_HIDES_WITH_SIGNAL
+          : SHORT_HIDES
+        : [];
     const compact = w < COMPACT_BELOW;
     if (compact !== this.compact) {
       this.compact = compact;
       if (this.model) this.update(this.model);
     }
+    // large text: the chips stand as tall as their two lines, and the back button as wide as its word
+    const rowH = large
+      ? Math.max(CHIP_H, ...this.chips.map((c) => c.label.height + c.value.height + 6))
+      : CHIP_H;
+    this.backLabel.setScale(1);
+    const backW = large ? Math.max(56, this.backLabel.width + 14) : short ? 56 : 74;
+    let x = PAD;
+    let y = PAD;
     this.backBox.setSize(backW, rowH).setPosition(-backW / 2, -rowH / 2);
     this.backLabel.setPosition(0, 0);
     const hit = this.back.getData('hit') as Phaser.GameObjects.Rectangle;
@@ -448,12 +499,26 @@ export class TopBar {
     this.back.setPosition(x + backW / 2, y + rowH / 2);
     x += backW + GAP;
     for (const c of this.chips) {
-      c.box.setVisible(c.shown);
-      c.label.setVisible(c.shown);
-      c.value.setVisible(c.shown);
-      if (!c.shown) continue;
+      const on = this.visible(c);
+      c.box.setVisible(on);
+      c.label.setVisible(on);
+      c.value.setVisible(on);
+      if (!on) {
+        if (c.id === 'pop') this.popHit?.setVisible(false);
+        if (c.id === 'salvage') this.salvageIcon?.setVisible(false);
+        continue;
+      }
       const def = CHIP_DEFS.find((d) => d.id === c.id);
       c.w = compact ? (def?.cw ?? c.w) : (def?.w ?? c.w);
+      // the short bar's three stocks share their row
+      if (short && RESOURCE_CHIPS.includes(c.id)) {
+        c.w = Math.min(c.w, Math.floor((w - 2 * PAD - backW - 3 * GAP) / 3));
+      }
+      if (large) {
+        if (c.id === 'alert') c.label.setText(t('ui.aegis.chip.short', { tier: this.alertTier }));
+        const words = Math.max(c.label.setScale(1).width, c.value.width);
+        c.w = Math.min(w - 2 * PAD, Math.max(c.w, c.inset + words + 6));
+      }
       if (x + c.w > w - PAD) {
         x = PAD;
         y += rowH + GAP;
@@ -466,9 +531,9 @@ export class TopBar {
       // the Signal chip keeps its Detection bar along the foot, so its two lines sit a little higher
       const lift = c.id === 'signal' ? 2 : 0;
       c.label.setPosition(x + c.inset, y + 4 - lift);
-      c.value.setPosition(x + c.inset, y + 19 - lift);
+      c.value.setPosition(x + c.inset, y + (large ? 2 + c.label.height : 19) - lift);
       if (c.id === 'pop' && this.popHit) {
-        this.popHit.setPosition(x, y).setSize(c.w, MIN_TAP);
+        this.popHit.setVisible(true).setPosition(x, y).setSize(c.w, MIN_TAP);
         this.popHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
       }
       if (c.id === 'salvage') {
@@ -485,6 +550,16 @@ export class TopBar {
         this.alertGlyph?.setPosition(x + 4 + ALERT_GLYPH / 2, y + rowH / 2);
       }
       x += c.w + GAP;
+    }
+    this.more.setVisible(short);
+    if (short) {
+      this.more.setLabel(this.expanded ? 'ui.colony.less' : 'ui.colony.more').setMinHeight(rowH);
+      if (x + this.more.width > w - PAD) {
+        x = PAD;
+        y += rowH + GAP;
+      }
+      this.more.setPosition(x + this.more.width / 2, y + rowH / 2);
+      x += this.more.width + GAP;
     }
     // the Settings button closes the flow, at the right edge of the last row it fits on
     if (x + SETTINGS_W > w - PAD) y += rowH + GAP;
@@ -587,6 +662,7 @@ export class TabBar {
     for (const tab of this.tabs) {
       tab.box.setSize(tw, TAB_H - PAD).setPosition(x, y);
       const locked = !OPEN_TABS.includes(tab.id);
+      fitText(tab.label, tw - 4);
       tab.label.setPosition(x + tw / 2, y + (locked ? 16 : (TAB_H - PAD) / 2));
       tab.note.setPosition(x + tw / 2, y + 36);
       tab.hit.setPosition(x, y).setSize(tw, TAB_H - PAD);
@@ -1063,7 +1139,8 @@ export class DetailPanel {
     for (const p of this.placed) {
       const pinned = (p.t === 'slot' || p.t === 'art') && p.pinned;
       const ty = p.y - (pinned ? 0 : off);
-      const show = pinned || (ty >= this.pinnedBottom - 2 && ty + p.h <= h - 4);
+      const show =
+        pinned || (ty >= this.pinnedBottom - 2 && ty + p.h <= h - 4 - this.scroll.reserve);
       switch (p.t) {
         case 'slot':
           p.slot.left.setPosition(px + p.x, py + ty).setVisible(show);

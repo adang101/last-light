@@ -1994,6 +1994,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => this.openAlert(),
       () => this.openSignal(),
       () => this.openSettings(),
+      () => this.layout(),
     );
     this.colonistMore = new ColonistMore(this, () => this.moveSelectedColonist());
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
@@ -2145,7 +2146,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       else this.squads.refresh();
       // The per-second tick only lays the screen out again when the frame it is laid out in has changed.
       const { w, h } = viewSize(this);
-      const sig = `${w}|${h}|${this.topBar.layout(w)}|${this.panelMode()}`;
+      const sig = `${w}|${h}|${this.topBar.layout(w, h)}|${this.panelMode()}`;
       if (sig !== this.mapSig || stripChanged) this.layoutBars();
       return;
     }
@@ -2258,7 +2259,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Top bar, tab bar and event line geometry; then the viewport that is left for the world. */
   private layoutBars(): void {
     const { w, h } = viewSize(this);
-    const top = this.topBar.layout(w);
+    const top = this.topBar.layout(w, h);
     this.tabBar.layout(w, h);
     if (this.tab === 'map' || this.tab === 'squads' || this.tab === 'research') {
       this.mapSig = `${w}|${h}|${top}|${this.panelMode()}`;

@@ -12,7 +12,7 @@ import { releaseStoryArt, ensureStoryArt } from '../story/artSource';
 import { pixelCardScale } from '../story/art';
 import { colonyKeys } from '../colony/art';
 import { Button } from '../ui/Button';
-import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
+import { TapScroll } from '../ui/TapScroll';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx } from '../ui/theme';
 import { CALL_CARD } from './art';
@@ -287,14 +287,16 @@ export class CallsUi {
       if (side) cy += row + 8;
     }
     const over = cy + this.scroll - (y + h);
-    this.maxScroll = over > 0 ? over + TAP_SCROLL_ROOM : 0;
-    this.clip(area);
     this.tap ??= new TapScroll(this.scene, DEPTH + 4, (v) => {
       this.scroll = v;
       this.listSig = '';
       this.refresh();
     });
-    this.tap.place(area, this.scroll, this.maxScroll);
+    // with more than fits, the foot of the area is the page button's
+    const shown = over > 0 ? { ...area, h: h - this.tap.room } : area;
+    this.maxScroll = over > 0 ? over + this.tap.room : 0;
+    this.clip(shown);
+    this.tap.place(shown, this.scroll, this.maxScroll);
   }
 
   /** Scrolled or too long: nothing is drawn over the tabs or the bars above. */
