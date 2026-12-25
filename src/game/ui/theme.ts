@@ -44,6 +44,9 @@ export interface UiColors {
   danger: number;
   dangerCss: string;
   goodCss: string;
+  /** Backings of the cards that call for the player: a strike, a waiting mission. */
+  dangerPanel: number;
+  alertPanel: number;
 }
 
 /** Flat, restrained palette: slate panels, off-white text, cyan selection, amber warnings, red enemies. */
@@ -65,6 +68,8 @@ export const COLORS: UiColors = {
   danger: 0xd8473b,
   dangerCss: '#ef7063',
   goodCss: '#8fdc84',
+  dangerPanel: 0x2a0f0c,
+  alertPanel: 0x2a1d08,
 };
 
 /**
@@ -146,6 +151,8 @@ export function applyTheme(): void {
     danger: s.bad,
     dangerCss: cssColor(s.badCss),
     goodCss: cssColor(s.goodCss),
+    dangerPanel: highContrast ? c.panel : 0x2a0f0c,
+    alertPanel: highContrast ? c.panel : 0x2a1d08,
   } satisfies UiColors);
   Object.assign(PALETTE, {
     squad: s.squad,

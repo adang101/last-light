@@ -58,7 +58,7 @@ export async function loadEdenArt(
 ): Promise<EdenArtSource> {
   const held = loadedInto.get(scene.textures);
   if (held) {
-    // called as a scene starts, before its map exists, so no image still shows what this replaces
+    // painted over in place: the top bar's Alert chip may already show one of them
     if (held === pixelEdenArt && paletteOf.get(scene.textures) !== THEME.palette) {
       refreshEdenOverlays(scene, dpr);
       paletteOf.set(scene.textures, THEME.palette);

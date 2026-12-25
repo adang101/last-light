@@ -1332,6 +1332,7 @@
   "ui.odds.band.mid": "fair",
   "ui.odds.band.bad": "poor",
   "ui.aegis.chip.name": "{tier} {name}",
+  "ui.aegis.chip.short": "Alert {tier}",
   "ui.aegis.chip.flat": "{footprint}",
   "ui.aegis.chip.next": "{footprint}/{next}",
   "ui.aegis.sheet.title": "Aegis Alert: {tier}",

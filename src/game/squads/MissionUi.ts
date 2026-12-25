@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
@@ -75,7 +75,7 @@ export class MissionUi {
     private readonly host: MissionUiHost,
   ) {
     this.bannerBox = scene.add
-      .rectangle(0, 0, 10, BANNER_H, 0x2a1d08, 0.94)
+      .rectangle(0, 0, 10, BANNER_H, COLORS.alertPanel, lineAlpha(0.94))
       .setOrigin(0, 0)
       .setStrokeStyle(2, COLORS.amber, 0.95)
       .setDepth(HUD_DEPTH + 6)

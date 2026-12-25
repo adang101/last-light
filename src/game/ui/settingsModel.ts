@@ -1,6 +1,6 @@
 /**
  * The Settings sheet's rows (M4h), pure: one row for each option that does something today. Text size, legible font,
- * colour-blind palette and high contrast are stored (see `settings.ts`) and get their rows when they are drawn.
+ * colour-blind palette and high contrast are stored (see `settings.ts`) and have no row yet.
  * A tap moves a row to its next value and the change applies at once.
  */
 import { t } from '../../i18n';

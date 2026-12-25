@@ -170,6 +170,24 @@ describe('contrast', () => {
 });
 
 describe('the options reach the theme', () => {
+  it('the strike and mission cards read in every combination', () => {
+    const hex = (css: string) => Number.parseInt(css.slice(1), 16);
+    for (const palette of PALETTES)
+      for (const high of CONTRASTS) {
+        writeSetting('palette', palette);
+        writeSetting('highContrast', high);
+        const need = high ? TEXT_RATIO.high : TEXT_RATIO.normal;
+        for (const [card, words] of [
+          [COLORS.dangerPanel, COLORS.dangerCss],
+          [COLORS.alertPanel, COLORS.amberCss],
+        ] as const) {
+          const on = composite(card, high ? 1 : 0.94, BRIGHTEST);
+          for (const w of [words, COLORS.textDim, COLORS.text])
+            expect(contrast(hex(w), on), `${palette} ${high} ${w}`).toBeGreaterThanOrEqual(need);
+        }
+      }
+  });
+
   it('changes the colours at once and gives them back', () => {
     const before = { ...COLORS };
     const rev = THEME.rev;

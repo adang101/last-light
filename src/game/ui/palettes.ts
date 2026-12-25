@@ -298,13 +298,13 @@ export function panelScheme(v: PanelVariant, s: Semantics, highContrast: boolean
       case 'button':
         return { fill: css(0x101a22), edge: css(c.text), line: 2 };
       case 'active':
-        return { fill: css(c.panelActive), edge: css(c.text), line: 3, bar: css(c.holo), barW: 7 };
+        return { fill: css(c.panelActive), edge: css(c.text), line: 3, bar: css(c.holo), barW: 5 };
       case 'primary':
         return { fill: css(c.accent), edge: css(c.text), line: 2 };
       case 'alert':
-        return { fill: black, edge: css(s.mid), line: 2, bar: css(s.mid), barW: 6 };
+        return { fill: black, edge: css(s.mid), line: 2, bar: css(s.mid), barW: 5 };
       case 'danger':
-        return { fill: black, edge: css(s.bad), line: 2.5, bar: css(s.bad), barW: 8 };
+        return { fill: black, edge: css(s.bad), line: 2.5, bar: css(s.bad), barW: 5 };
     }
   }
   if (v === 'danger') return { ...base, edge: css(s.bad, 0.75), bar: css(s.bad) };

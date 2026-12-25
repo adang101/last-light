@@ -2367,13 +2367,22 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Screen reader and keyboard, as far as a Phaser canvas allows:** a hidden live region reads out reports, toasts, incident and counterattack warnings, sweeps and the start of each battle turn; an off-screen mirror of the open sheet gives each action a labelled button, so a screen reader and the keyboard (Tab, Enter, Esc) can work any sheet; the canvas has a focus ring for the selected room, hex or unit.
 - **Captions** for key sounds once audio lands (the sound cues do not exist yet).
 
-*M4h as built, part 1* (Settings, motion, holds, relaxed timers; text scaling, fonts, palettes, high contrast, the screen reader mirror, keyboard focus, the Codex and the notification list are still to come):
+*M4h as built, part 1* (Settings, motion, holds, relaxed timers; palettes, high contrast and the font are in the second note; text scaling, their Settings rows, the screen reader mirror, keyboard focus, the Codex and the notification list are still to come):
 
 - **Settings** are stored a key each in `src/game/settings.ts` (old keys unchanged). The sheet opens from the title and from a gear in the top bar, with rows only for what works: reduced motion, battle speed, decision timers and, in an Act II colony, the Signature overlay.
 - **Motion** is decided in `src/game/motion.ts`. No looping picture changes more often than every 167 ms in any mode, which is 3 flashes a second. Under reduced motion, whatever a tween moves jumps to its end, fades stay, and each room with an incident has a steady red outline.
 - **Tap paths:** End Turn is a tap, then a tap on Confirm (or a hold); Leave opens a confirm sheet; the selected colonist has a ⋯; scrolling lists have a page button.
 - **Relaxed timers** are the colony action `setRelaxedTimers` (normal 5 minutes, doubled 10, off). A choice made on a device is sent to each colony as it opens; a colony whose player never chose keeps its own.
 - **Not met yet:** dragging the camera has no full tap path on the war table or the cutaway, pinch zoom has no button in the cutaway, and the Calls list scrolls by drag only.
+
+*M4h as built, art and colour* (the options work from storage; their Settings rows come with text scaling):
+
+- **Palettes.** `src/game/ui/palettes.ts` holds the colours that carry a meaning, once as designed and once for each of deuteranopia, protanopia and tritanopia; `theme.ts` puts the chosen set into the shared colours. Within a group (odds bands, health, sides, Alert tiers, the table's borders, intel, lanes) every pair stays at least 20 CIEDE2000 apart as that player sees it (18 for the Alert's five tiers). The pixel art keeps its 256-colour palette: only the war table's borders, zones, Signature rings, intel frames and Alert medallions are recoloured, as they become textures, and only when a palette is on.
+- **Nothing by colour alone.** Odds in the Squads tab and mission sheets carry a word (good, fair, poor), the poor band and high Detection are hatched, the Alert chip shows its tier's number, strike lanes are crosses where routes are dashes, room lights are a disc, a triangle or a square, and Aegis units are diamonds on the minimap.
+- **High contrast** makes panels solid with thick bright edges and lifts words to 7:1 (4.5:1 otherwise). The map and sprites do not change.
+- **Legible font:** Atkinson Hyperlegible Next (SIL Open Font License, two Latin weights, 25 KB), fetched only when chosen. Data text runs about a quarter narrower than Plex Mono, headings about a fifth wider than Barlow Condensed.
+- **Lab:** `pixel-lab.html?only=access` shows every group as designed, as a colour-blind player sees it, and with the option on. `tests/accessibility/palettes.test.ts` measures the same.
+- **Not met yet:** a Call's card and the strike banner give their odds as a plain percentage, float texts in battle and the resource colours in reports keep fixed colours, and long headings wrap sooner in the legible font.
 
 **Cohesion in M4.**
 
