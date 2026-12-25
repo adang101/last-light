@@ -9981,8 +9981,9 @@ function resolveMission(s, m, r, now, events) {
     ...extracted ? { extracted: true } : {}
   };
   if (r.unproven) {
-    const { cryo: _, ...rest } = m.result.loot;
-    m.result.loot = rest;
+    const loot = { ...m.result.loot };
+    delete loot.cryo;
+    m.result.loot = loot;
   }
   delete m.battle;
   if (!call2 || getArchetype(call2.archetype).kind === "scout" && outcome !== "failure") {
@@ -23073,11 +23074,19 @@ var canonical = (v) => JSON.stringify(
   v,
   (_, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a2], [b]) => a2 < b ? -1 : 1)) : x
 );
+function bare(r) {
+  const out = { ...r };
+  delete out.log;
+  delete out.digest;
+  delete out.unproven;
+  return out;
+}
 function checkReport(s, id, report, budget = MAX_LOG_ACTIONS) {
   const m = s.missions.find((x) => x.id === id) ?? s.aegis.attacks.find((x) => x.id === id);
   if (!m || m.status !== "in_battle" || m.pendingResult) return null;
   if (report.battleSeed !== m.battleSeed) return null;
-  const { log, digest, unproven: _, ...claim } = report;
+  const claim = bare(report);
+  const { log, digest } = report;
   const unproven = (flag) => ({
     result: { ...claim, unproven: true },
     flag
@@ -23102,7 +23111,7 @@ function checkReport(s, id, report, budget = MAX_LOG_ACTIONS) {
     if (state.outcome === "ongoing" || battleDigest(state) !== digest) {
       return unproven("replay_mismatch");
     }
-    const { log: _l, digest: _d, ...result } = battleResultFrom(state, setup, kills);
+    const result = bare(battleResultFrom(state, setup, kills));
     return canonical(result) === canonical(claim) ? { result } : { result, flag: "claim_overruled" };
   } catch {
     return unproven("replay_mismatch");

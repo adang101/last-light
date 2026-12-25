@@ -33,6 +33,15 @@ const canonical = (v: unknown): string =>
       : x,
   );
 
+/** A result as the colony takes it: without its proof, and without a mark only the server may set. */
+function bare(r: BattleResult): BattleResult {
+  const out = { ...r };
+  delete out.log;
+  delete out.digest;
+  delete out.unproven;
+  return out;
+}
+
 /**
  * The result to apply for a report on `id`. Null when there is nothing to check (no such battle is open, the result is
  * for another battle, or one is already held): the rules answer those themselves.
@@ -46,7 +55,8 @@ export function checkReport(
   const m = s.missions.find((x) => x.id === id) ?? s.aegis.attacks.find((x) => x.id === id);
   if (!m || m.status !== 'in_battle' || m.pendingResult) return null;
   if (report.battleSeed !== m.battleSeed) return null;
-  const { log, digest, unproven: _, ...claim } = report;
+  const claim = bare(report);
+  const { log, digest } = report;
   const unproven = (flag: BattleFlag): CheckedReport => ({
     result: { ...claim, unproven: true },
     flag,
@@ -74,7 +84,7 @@ export function checkReport(
     if (state.outcome === 'ongoing' || battleDigest(state) !== digest) {
       return unproven('replay_mismatch');
     }
-    const { log: _l, digest: _d, ...result } = battleResultFrom(state, setup, kills);
+    const result = bare(battleResultFrom(state, setup, kills));
     return canonical(result) === canonical(claim)
       ? { result }
       : { result, flag: 'claim_overruled' };

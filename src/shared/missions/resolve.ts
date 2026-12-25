@@ -328,8 +328,9 @@ export function resolveMission(
   };
   // A hand-played result the server could not check pays no Cryo-stock (see `verify.ts`).
   if (r.unproven) {
-    const { cryo: _, ...rest } = m.result.loot;
-    m.result.loot = rest;
+    const loot = { ...m.result.loot };
+    delete loot.cryo;
+    m.result.loot = loot;
   }
   delete m.battle;
   // A call takes no land and destroys nothing: only what a squad sees on a scout stays on the map.
