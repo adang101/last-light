@@ -475,7 +475,11 @@ export class BattleHud {
 
     let bottomTop: number;
     const mapW = w;
-    this.compact = !this.wide && h - this.stackH(w, h) - 4 - topH < h * BOARD_SHARE;
+    this.noteH = this.noteStrip(w);
+    // five abilities to a row, not four, where the strip would otherwise fold the controls
+    this.tight = false;
+    this.tight = h - this.stackH(w, h) - 4 - topH - this.noteH < h * BOARD_SHARE;
+    this.compact = !this.wide && h - this.stackH(w, h) - 4 - topH - this.noteH < h * BOARD_SHARE;
     if (this.compact) bottomTop = this.layoutCompact(w, h);
     else if (this.wide) {
       const barH = 88;
@@ -519,12 +523,17 @@ export class BattleHud {
       this.placeActionRow(pad, h - pad - rowH, w - pad * 2);
       this.detailAnchor = { x: pad, bottom: bottomTop - 6, w: w - pad * 2 };
     }
+    // Unfolded, the landmark's line has a strip of its own under the top bar and the board starts below it.
+    const boardTop = topH + (this.compact ? 0 : this.noteH);
     // Camera buttons sit at the top-left of the map, out of the way of the detail card.
-    this.rotateBtn.setPosition(pad, topH + 8);
+    this.rotateBtn.setPosition(pad, boardTop + 8);
     // large text leaves the board less height: the three camera buttons share one row
     const oneRow = textScale() > 1;
-    this.zoomBtn.setPosition(oneRow ? pad + (76 + 6) * 2 : pad, oneRow ? topH + 8 : topH + 62);
-    this.mapBtn.setPosition(pad + 76 + 6, topH + 8);
+    this.zoomBtn.setPosition(
+      oneRow ? pad + (76 + 6) * 2 : pad,
+      oneRow ? boardTop + 8 : boardTop + 62,
+    );
+    this.mapBtn.setPosition(pad + 76 + 6, boardTop + 8);
     if (this.compact) {
       this.viewBtn.setPosition(pad, topH + 8);
       this.rotateBtn.setPosition(pad + 82, topH + 8);
@@ -561,17 +570,11 @@ export class BattleHud {
 
     // On wide screens an open log takes its own column so it never covers the board.
     const boardW = this.wide && this.logOpen ? this.logBg.x - 6 : mapW;
-    this.mapArea = { x: 0, y: topH, w: boardW, h: bottomTop - topH - 4 };
-    // The landmark's line: under the top bar, right of the camera buttons.
-    const right = boardW - pad;
-    const last = this.zoomBtn.y === this.mapBtn.y ? this.zoomBtn : this.mapBtn;
-    const left = last.x + last.width + pad;
-    this.landmarkText.setFontSize(textPx(w < 380 ? 11 : 12));
-    // with large text the camera row leaves it too little width: it goes under the buttons
-    const under = (textScale() > 1 || this.compact) && !this.wide;
+    this.mapArea = { x: 0, y: boardTop, w: boardW, h: bottomTop - boardTop - 4 };
+    // The landmark's line: in its strip, or (folded, behind Notes) over the board under the camera buttons.
     this.landmarkText
-      .setPosition(right, under ? topH + 60 : topH + 8)
-      .setWordWrapWidth(under ? boardW - 3 * pad : Math.max(120, right - left - 16));
+      .setPosition(boardW - pad, this.compact ? topH + 60 : topH + 4)
+      .setWordWrapWidth(this.compact ? boardW - 3 * pad : boardW - 2 * pad - 16);
     this.applyLogVisibility();
     if (this.model) this.update(this.model);
     return this.mapArea;
@@ -691,7 +694,7 @@ export class BattleHud {
    * a name would then not fit its button.
    */
   private abilityCols(w: number, h: number): number {
-    if (textScale() <= 1 || h >= 700) return 4;
+    if (!(this.tight && this.noteH > 0) && (textScale() <= 1 || h >= 700)) return 4;
     const room = (w - 16 - 6 * 4) / 5 - 6;
     const names = this.order.map((type) => this.abilityBtns.get(type)?.labelNeeds ?? 0);
     return Math.max(...names) <= room ? 5 : 4;
@@ -751,8 +754,19 @@ export class BattleHud {
   }
 
   private topH = TOP_H;
+  /** The height the landmark's line would take as a strip of its own, as last laid out. */
+  private noteH = 0;
+  private tight = false;
   /** The objective takes a line of its own, under the buttons. */
   private objectiveBelow = false;
+
+  /** The height a strip for the landmark's line takes; 0 with no line. */
+  private noteStrip(w: number): number {
+    if (!this.model?.landmark) return 0;
+    this.landmarkText.setText(this.model.landmark);
+    this.landmarkText.setFontSize(textPx(w < 380 ? 11 : 12)).setWordWrapWidth(w - 8 * 2 - 16);
+    return Math.ceil(this.landmarkText.height) + 8;
+  }
 
   private turnLine(): string {
     const m = this.model;
@@ -873,8 +887,9 @@ export class BattleHud {
     // a header that grew or shrank moves the board and the camera buttons with it
     if (this.topBarHeight(this.w) !== this.topH) return this.layout(this.w, this.h) as never;
     this.placeHeader();
-    const landmark = m.landmark ?? '';
-    this.landmarkText.setText(landmark);
+    // a line that came, went or grew moves the board too
+    if (this.noteStrip(this.w) !== this.noteH) return this.layout(this.w, this.h) as never;
+    this.landmarkText.setText(m.landmark ?? '');
     this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
     this.zoomBtn.setLabel(`battle.hud.zoom_${m.zoom}`);
     this.mapBtn

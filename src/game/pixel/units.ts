@@ -6,7 +6,7 @@
  * hips with a split in the shell, and the topple of the Marine's downed rule with the emissives dimmed, the
  * constructs' plates coming apart as they fall).
  *
- * Cells are whole multiples of 8 px and as small as the unit allows (64 x 64 for a Marine), so atlases
+ * Cells are whole multiples of 8 px and as small as the unit allows (80 x 80 for a Marine), so atlases
  * stay small; anything that would not fit (a Breaker on its three legs, a Skiff's wings) gets a bigger
  * cell. Facing names are the grid directions of soldier.ts (`FACINGS`); see atlas.ts for the screen
  * facing order the battle uses.
@@ -29,7 +29,7 @@ import {
   type Build,
 } from './constructs';
 import { comeApart, dimGlow, lowest, pivotModel, topple, xformModel, type Model } from './model';
-import { gleaner, hush, thresher, thresherWreck, turret, winnower, winnowerWreck } from './pale';
+import { gleaner, hush, thresher, thresherWreck, winnower, winnowerWreck } from './pale';
 import {
   HULL_SCALE,
   ploughCore,
@@ -39,13 +39,16 @@ import {
   ploughLegDamaged,
   ploughLegWreck,
 } from './plough';
-import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone } from './support';
+import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone, turret } from './support';
 import { EMBER, GHOST, OUTLINE, PEARL, SHADOW, SINEW, TEAL, VIOLET } from './palette';
-import { I3, mm, renderPrims, rotX, rotY } from './rig';
+import { I3, mm, renderPrims, rotX, rotY, type PlateShading } from './rig';
 import { AEGIS_SHADE, BONE_BANDS, PALE_SHADE, SHELL_BANDS, shadeOf, type ShadeSpec } from './shade';
 import {
+  DOWNED_LIFT,
+  MARINE_CELL,
+  MARINE_SCALE,
+  MARINE_SHADING,
   UNIT_ANCHOR,
-  UNIT_CELL,
   UNIT_SCALE,
   facingFrame,
   marineFrame,
@@ -59,18 +62,22 @@ export type UnitPose = (typeof UNIT_POSES)[number];
 /** Frames per facing of each pose (the same for every unit, so one frame table fits all). */
 export const POSE_FRAMES: Readonly<Record<UnitPose, number>> = {
   idle: 4,
-  walk: 4,
+  walk: 6,
   aim: 1,
-  shoot: 2,
+  shoot: 3,
   hit: 1,
   downed: 2,
 };
-/** Suggested playback, in ms a frame (shoot plays once, downed loops its blink). */
+/**
+ * Suggested playback, in ms a frame (shoot plays once, downed loops its blink). A walk cycle is two steps in
+ * POSE_FRAMES.walk * POSE_MS.walk = 360 ms: a quick step, since a move crosses a tile in 110 ms
+ * and a short one must still show a whole step.
+ */
 export const POSE_MS: Readonly<Record<UnitPose, number>> = {
   idle: 260,
-  walk: 120,
+  walk: 60,
   aim: 1000,
-  shoot: 70,
+  shoot: 60,
   hit: 180,
   downed: 600,
 };
@@ -140,6 +147,8 @@ export interface PixelUnitSpec {
   /** M4e: the Marine in Cinder drop armour (soldier.ts `cinderKit`). */
   cinder?: boolean;
   build?: Build;
+  /** The light on armour (rig.ts PlateShading), and a walk posed from its six frames, not from the old four keys. */
+  plate?: PlateShading;
   /** Drawn translucent (the cloaked Stalker): its outline uses the ghost ramp too. */
   ghost?: boolean;
   /**
@@ -161,18 +170,22 @@ export interface PixelUnitSpec {
   bands?: readonly number[];
 }
 
+/** The strip sits over the crown (a little higher over the Engineer's arm), whatever aerials, fins and guns stand up. */
+const MARINE_HEAD: Readonly<Partial<Record<SoldierClass, number>>> = { engineer: 56, medic: 53 };
+
 const marine = (cls: SoldierClass, cinder = false): PixelUnitSpec => ({
   kind: cinder ? (`cinder_${cls}` as PixelUnitKind) : cls,
   faction: 'squad',
-  cell: { w: UNIT_CELL, h: UNIT_CELL },
+  cell: { ...MARINE_CELL },
   anchor: { ...UNIT_ANCHOR },
-  scale: UNIT_SCALE,
-  height: [44, 52],
-  shadow: { rx: 11, ry: 5 },
-  hitPivot: 21,
-  downedLift: 8,
+  scale: MARINE_SCALE,
+  height: [50, cls === 'engineer' ? 72 : 63],
+  shadow: { rx: 13, ry: 6 },
+  hitPivot: 24,
+  downedLift: DOWNED_LIFT,
   marine: cls,
-  ...(cinder ? { cinder: true, height: [46, 56] as const } : {}),
+  marks: { head: MARINE_HEAD[cls] ?? 51, chest: 32 },
+  ...(cinder ? { cinder: true, height: [50, cls === 'engineer' ? 72 : 68] as const } : {}),
 });
 
 function unit(
@@ -253,9 +266,10 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   medic: marine('medic'),
   scout: marine('scout'),
   turret: unit('turret', 'squad', turret, {
+    plate: MARINE_SHADING,
     ...SMALL,
     scale: 1.25,
-    height: [24, 34],
+    height: [24, 38],
     shadow: { rx: 9, ry: 4 },
     hitPivot: 8,
     downedLift: 2,
@@ -384,7 +398,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   skiff: unit('skiff', 'aegis', skiff, {
     ...SHELL,
-    cell: { w: 112, h: 104 },
+    cell: { w: 112, h: 112 },
     anchor: { x: 56, y: 88 },
     scale: 1.1,
     height: [26, 44],
@@ -473,6 +487,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   cinder_medic: marine('medic', true),
   cinder_scout: marine('scout', true),
   recon_drone: unit('recon_drone', 'squad', reconDrone, {
+    plate: MARINE_SHADING,
     ...SMALL,
     scale: 1.1,
     height: [12, 22],
@@ -482,6 +497,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 2,
   }),
   kit_turret: unit('kit_turret', 'squad', kitTurret, {
+    plate: MARINE_SHADING,
     ...SMALL,
     // the outrigger feet reach toward the viewer: the ground point a little higher in the cell
     anchor: { x: 32, y: 50 },
@@ -493,10 +509,11 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 0,
   }),
   mule: unit('mule', 'squad', mule, {
+    plate: MARINE_SHADING,
     cell: { w: 80, h: 72 },
     anchor: { x: 40, y: 58 },
     scale: 1.1,
-    height: [26, 38],
+    height: [26, 46],
     shadow: { rx: 16, ry: 8 },
     hitPivot: 14,
     fall: 'settle',
@@ -504,6 +521,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 0,
   }),
   bulldog: unit('bulldog', 'squad', bulldog, {
+    plate: MARINE_SHADING,
     cell: { w: 96, h: 80 },
     anchor: { x: 48, y: 62 },
     scale: 1.05,
@@ -573,6 +591,7 @@ export function unitFrame(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
     ox: spec.anchor.x,
     oy: spec.anchor.y - (pose === 'downed' ? spec.downedLift : 0),
     scale: spec.scale,
+    ...(spec.plate ? { plate: spec.plate } : {}),
     decals: m.decals,
     ...(spec.bands ? { bands: spec.bands } : {}),
     ...(spec.shade ? { shade: shadeOf(m.prims, spec.shade) } : {}),

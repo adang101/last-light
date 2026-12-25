@@ -26,6 +26,7 @@ import {
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
+import type { SheetSubject } from '../store/model';
 import type { PanelAction } from '../colony/interaction';
 import { checkMinute } from '../eden/sheetModel';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
@@ -71,6 +72,8 @@ const BUST_COL = BUST_W + 6;
 
 /** What the Squads tab needs from the scene that hosts it. */
 export interface SquadsHost {
+  /** The speed-up buttons of a sheet's running timers (M4i); none with no store to show. */
+  storeButtons?(subject: SheetSubject): PanelAction[];
   readonly state: ColonyState;
   nowMinute(): number;
   dispatch(action: ColonyAction): ColonyErrorKey | null;
@@ -756,8 +759,13 @@ export class SquadsView {
       return;
     }
     const f = this.host.frame();
+    const timers =
+      this.flow.kind === 'soldier'
+        ? (this.host.storeButtons?.({ kind: 'colonist', colonistId: this.flow.id }) ?? [])
+        : [];
     const sig = JSON.stringify([
       model.rows,
+      timers.map((a) => a.id),
       model.actions.map((a) => ({ ...a, command: 0 })),
       f.w,
       f.h,
@@ -766,10 +774,7 @@ export class SquadsView {
     this.sheetActions = model.actions;
     if (sig === this.sheetSig && this.panel.visible) return;
     this.sheetSig = sig;
-    this.panel.setActions(
-      model.actions.map((a) => this.toPanelAction(a)),
-      false,
-    );
+    this.panel.setActions([...model.actions.map((a) => this.toPanelAction(a)), ...timers], false);
     this.panel.show(model.rows, {
       mode: f.wide ? 'side' : 'sheet',
       screenW: f.w,

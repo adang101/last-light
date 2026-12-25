@@ -66,6 +66,8 @@ export interface RowArt {
   /** A `card` picture's own nominal size (a call's illustration is wider than the story's cards). */
   w?: number;
   h?: number;
+  /** A `card` picture that heads its sheet (the store's): it starts under the Close button, the title below it. */
+  banner?: boolean;
   /** A speaker's portrait: drawn 64 x 72 at the left instead of the 32 px icon (story cards). */
   large?: boolean;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PIXEL_UNITS,
+  POSE_MS,
   bakeFrame,
   pixelKindOfUnit,
   withPixelVariants,
@@ -15,6 +16,8 @@ import {
   mortarMark,
   ploughLinks,
   strideOf,
+  PLOUGH_IDLE_PACE,
+  PLOUGH_PACE,
 } from '../../src/game/battle/ploughRig';
 import { selectPose, type PoseInput } from '../../src/game/battle/pixelPose';
 import { unitPixelKind } from '../../src/game/battle/battleFxModel';
@@ -55,8 +58,9 @@ describe('the Plough’s art', () => {
   });
 
   it('towers over a soldier and carries its hull above his head', () => {
-    const soldier = PIXEL_UNITS.rifleman.height[1];
     for (let f = 0; f < 8; f++) {
+      const him = bakeFrame('rifleman', 'idle', f, 0).bounds()!;
+      const soldier = him.y1 - him.y0 + 1;
       const { anchor } = PIXEL_UNITS.plough_core;
       const core = bakeFrame('plough_core', 'idle', f, 0);
       expect(anchor.y - core.bounds()!.y0).toBeGreaterThan(soldier * 2);
@@ -164,12 +168,15 @@ describe('the Plough on the board', () => {
       timeMs: 0,
       phaseMs: 0,
       animate: true,
-      pace: 2.4,
+      pace: PLOUGH_PACE,
+      idlePace: PLOUGH_IDLE_PACE,
     };
     expect(selectPose({ ...base, laying: true })).toEqual({ pose: 'aim', frame: 0 });
+    expect(selectPose({ ...base, timeMs: POSE_MS.idle * 2.4 - 1 }).frame).toBe(0);
+    expect(selectPose({ ...base, timeMs: POSE_MS.idle * 2.4 + 1 }).frame).toBe(1);
     expect(selectPose({ ...base, moving: true, timeMs: 130 }).frame).toBe(0);
     expect(selectPose({ ...base, moving: true, timeMs: 300 }).frame).toBe(1);
     expect(selectPose({ ...base, moving: true, timeMs: 300, animate: false }).frame).toBe(0);
-    expect(selectPose({ ...base, pace: 1, moving: true, timeMs: 130 }).frame).toBe(1);
+    expect(selectPose({ ...base, pace: 1, moving: true, timeMs: 100 }).frame).toBe(1);
   });
 });

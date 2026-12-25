@@ -86,7 +86,7 @@ export interface BattleUnit {
   /** Enemies only. */
   podId: string | null;
   fleeing: boolean;
-  /** Kel-Vas (M3e): the boss has an overshield only energy or explosives break, and a second phase at half health. */
+  /** Kel-Vas (M3e): the boss has an overshield that kinetic fire only wears at half strength, and a second phase at half health. */
   boss?: boolean;
   /** Phase 2 of the boss: hidden from soldiers farther than the cloak sight range. */
   cloaked?: boolean;

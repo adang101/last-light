@@ -1,29 +1,28 @@
 /**
- * M4e: the Hangar's support units in battle (bible: "Squad deployment and mission resolution", support units), sculpted
- * as primitives in model space (x forward, y to the unit's left, z up) like the constructs, and pixelled through the rig
- * for every facing and pose (units.ts bakes them into their own atlases):
- *   reconDrone  the recon drone: a squat UTSC quad-rotor hovering a head above the ground, its sensor ball lit cyan
- *               under the hull, the rotors blurring frame by frame; it goes down by settling on its belly.
- *   kitTurret   the turret kit set down: an olive ammo crate unfolded into a low gun mount on four splayed outrigger
- *               feet, twin short barrels behind a hazard-banded mantlet. Squatter than the Engineer's Field Turret
- *               (a tall tripod with a blue shield), so the two read apart at 1x.
+ * The support units and turrets the squad fields (bible: "Squad deployment and mission resolution", support units),
+ * sculpted with the Marines' own helpers and materials (soldierKit.ts) and their plate shading, and pixelled through the
+ * rig for every facing and pose (units.ts bakes them into their own atlases):
+ *   turret      the Engineer's Field Turret: a tall plated tripod, a boxy gun with a finned barrel behind a split blue
+ *               shield, an ammo drum on its left and a cyan sensor on top.
+ *   kitTurret   the turret kit set down: an olive ammo crate unfolded into a low gun mount on four splayed outriggers,
+ *               twin short barrels behind a wide hazard-striped mantlet. Squat where the Field Turret is tall.
+ *   reconDrone  the recon drone: a wedge-nosed quad-rotor hovering a head above the ground, four shrouded rotors, a big
+ *               sensor eye under the nose; it goes down by settling on its belly.
  *   mule        the Mule (20 HP, armour 1): a four-legged cargo walker the size of a pony, a khaki hull with kit
  *               strapped on its back, a sensor head on a short neck and a pintle gun on a ring mount. It holds its
  *               tile in battle; the walk frames exist for the screens that show it moving.
  *   bulldog     the Bulldog (35 HP, armour 3): a six-wheeled armoured carrier, slab sided with a sloped glacis, a
- *               squat turret and a long gun, a blue UTSC band round the hull. Heavier and longer than the Mule.
+ *               wedge turret and a long gun, a blue UTSC band round the hull. Heavier and longer than the Mule.
  * DOM-free and deterministic.
  */
-import { flashGrid, partIds, primMaker, capOf, slabOf, type Model } from './model';
 import type { Build } from './constructs';
+import type { Grid } from './buffer';
 import {
   ACCENT,
   ALERT,
   AMBER,
   ARMOR,
   CRATE,
-  FLASH,
-  GUN,
   HAZARD,
   KHAKI,
   OLIVE_PLATE,
@@ -31,306 +30,396 @@ import {
   SUIT,
   VISOR,
 } from './palette';
-import { Z_PER_PX, add, alongZ, rotX, rotY, rotZ, type Prim, type V3 } from './rig';
-
-const part = partIds(800);
-const mk = primMaker(part);
-const cap = (a: V3, b: V3, r: number, ramp: Prim['ramp'], name: string, x: Partial<Prim> = {}) =>
-  capOf(mk, a, b, r, ramp, name, x);
-const slab = (
-  a: V3,
-  b: V3,
-  w: number,
-  d: number,
-  ramp: Prim['ramp'],
-  name: string,
-  x: Partial<Prim> = {},
-) => slabOf(mk, a, b, w, d, ramp, name, x);
+import { I3, Z_PER_PX, add, mm, mul, norm, rotX, rotY, rotZ, sub, type V3 } from './rig';
+import {
+  G_FLASH,
+  G_FLASH_BIG,
+  LEATHER,
+  STEEL,
+  Sculpt,
+  at,
+  frame as frameAt,
+  inside,
+  part,
+  type Frame,
+} from './soldierKit';
+import type { Model } from './model';
 
 type Pose = Parameters<Build>[0];
+const W: Frame = frameAt([0, 0, 0]);
 const firing = (pose: Pose): boolean => pose === 'aim' || pose === 'shoot';
-const kickOf = (pose: Pose, frame: number, k: number): number =>
-  pose === 'shoot' ? (frame === 0 ? -k : -k * 0.4) : 0;
-const flashAt = (pose: Pose, frame: number, at: V3, big = false): Partial<Model> =>
-  pose === 'shoot' && frame === 0 ? { overlays: [{ at, grid: flashGrid(FLASH, big) }] } : {};
+/** The barrel's recoil over the three frames of a shot. */
+const kickOf = (pose: Pose, fr: number, k: number): number =>
+  pose === 'shoot' ? -k * ([1, 0.6, 0.2][fr] as number) : 0;
+/** A gun mount's slow sweep at rest. */
+const sweep = (pose: Pose, fr: number, a: number): number =>
+  firing(pose) ? 0 : ([0, a, 0, -a][fr % 4] as number);
+const finish = (s: Sculpt, pose: Pose, fr: number, muzzle: V3, grid: Grid = G_FLASH): Model => ({
+  prims: s.prims,
+  decals: s.decals,
+  ...(pose === 'shoot' && fr === 0 ? { overlays: [{ at: muzzle, grid }] } : {}),
+});
+const sensorTone = (pose: Pose, fr: number): number => (firing(pose) ? 4 : fr % 2 === 0 ? 3 : 2);
 
-// --- the recon drone --------------------------------------------------------------------------------------------
+// --- the Field Turret -------------------------------------------------------------------------------------------------
+export const turret: Build = (pose, fr) => {
+  const s = new Sculpt();
+  // The tripod: one leg back, two forward, each with its own shin plate and pad.
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI + (i * 2 * Math.PI) / 3;
+    const d: V3 = [Math.cos(a), Math.sin(a), 0];
+    const foot = add(mul(d, 9.8), [0, 0, 0.8]);
+    const top: V3 = add(mul(d, 1.6), [0, 0, 10]);
+    s.cap(W, top, foot, 0.9, STEEL, 'tu-leg', { bias: -1 });
+    s.plate(
+      add(mul(top, 0.8), mul(foot, 0.2)),
+      add(mul(top, 0.3), mul(foot, 0.7)),
+      1.1,
+      1.7,
+      ARMOR,
+      `tu-shin${i}`,
+      d,
+      { rim: true, bias: -1 },
+    );
+    s.box({ o: foot, r: rotZ(a) }, [0, 0, -0.1], [2, 1.7, 0.7], SUIT, 'tu-pad', { hi: 2 });
+  }
+  s.box(W, [0, 0, 10.4], [2.6, 2.6, 1.6], STEEL, 'tu-pivot', { round: 1, bias: -1 });
+  const G: Frame = { o: [0, 0, 15.4], r: rotZ(sweep(pose, fr, 0.16)) };
+  const K = inside(G, [kickOf(pose, fr, 1.6), 0, 0]);
+  s.box(K, [-0.6, 0, 0], [5, 3, 2.9], ARMOR, 'tu-body', { round: 0.9, rim: true });
+  s.box(K, [-4.6, 0, 0.2], [1.4, 2.2, 2], STEEL, 'tu-breech', { round: 0.5, bias: -1 });
+  s.cap(K, [4, 0, 0.4], [14, 0, 0.4], 1, STEEL, 'tu-barrel', { rim: true });
+  for (const x of [7.6, 9.8])
+    s.box(K, [x, 0, 0.4], [0.6, 1.7, 1.7], STEEL, 'tu-fin', { round: 0.5 });
+  s.box(K, [14.4, 0, 0.4], [1.2, 1.5, 1.5], STEEL, 'tu-muzzle', { round: 0.4, rim: true });
+  // The split shield: two blue plates raked back either side of the barrel, a bright lip on top.
+  for (const y of [-1, 1]) {
+    s.box(G, [4.4, y * 3.6, 0.9], [0.9, 2.5, 4], ACCENT, `tu-shield${y}`, {
+      rot: mm(rotZ(y * -0.08), rotY(-0.18)),
+      round: 0.6,
+      taper: [0, 0.1],
+      rim: true,
+      clean: true,
+    });
+  }
+  s.ell(G, [-0.6, 4.6, -0.6], [2.8, 1.5, 2.8], LEATHER, 'tu-drum', { rim: true });
+  s.box(G, [-0.8, 0, 3.7], [1.8, 1.7, 1.1], STEEL, 'tu-optic', { round: 0.5, rim: true });
+  s.box(G, [1.1, 0, 3.8], [0.5, 1.2, 0.8], VISOR, 'tu-sensor', {
+    round: 0.3,
+    glow: sensorTone(pose, fr),
+  });
+  return finish(s, pose, fr, at(K, [17.4, 0, 0.4]));
+};
+
+// --- the turret kit -------------------------------------------------------------------------------------------------------
+export const kitTurret: Build = (pose, fr) => {
+  const s = new Sculpt();
+  // The crate it came in, its lid folded down behind it.
+  s.box(W, [0, 0, 2.6], [6, 5.4, 2.4], CRATE, 'tk-crate', { round: 0.7, rim: true, bias: -1 });
+  s.box(W, [0, 0, 4.6], [6.4, 5.8, 0.7], OLIVE_PLATE, 'tk-rim', { round: 0.4, rim: true });
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    const d: V3 = [Math.cos(a), Math.sin(a) * 0.88, 0];
+    const foot = add(mul(d, 13), [0, 0, 0.8]);
+    s.plate(add(mul(d, 5.6), [0, 0, 4]), foot, 1.1, 1.8, OLIVE_PLATE, `tk-leg${i}`, [0, 0, 1], {
+      rim: true,
+      taper: [0, 0.14],
+    });
+    s.box({ o: foot, r: rotZ(a) }, [0.4, 0, -0.1], [2.2, 2, 0.7], SUIT, 'tk-foot', { hi: 2 });
+  }
+  s.cap(W, [0, 0, 5], [0, 0, 8], 2.4, STEEL, 'tk-pivot', { bias: -1 });
+  const G: Frame = { o: [0, 0, 10.6], r: rotZ(sweep(pose, fr, 0.2)) };
+  const K = inside(G, [kickOf(pose, fr, 1.4), 0, 0]);
+  s.box(G, [-1, 0, 0], [4.6, 3.6, 2.4], OLIVE_PLATE, 'tk-body', { round: 0.8, rim: true });
+  s.box(G, [3.8, 0, 0.5], [1, 5.8, 3], OLIVE_PLATE, 'tk-mantlet', {
+    rot: rotY(-0.24),
+    round: 0.6,
+    taper: [0, -0.14],
+    rim: true,
+    clean: true,
+  });
+  for (const y of [-4.2, 0, 4.2])
+    s.box(G, [5, y, -1.2], [0.4, 0.9, 0.7], HAZARD, 'tk-stripe', { round: 0.2, hi: 2 });
+  s.box(G, [-1.4, 4.4, -0.4], [2.2, 1.2, 2], POUCH, 'tk-ammo', { round: 0.5, rim: true });
+  s.box(G, [-1, 0, 3], [1.5, 1.5, 0.9], STEEL, 'tk-optic', { round: 0.4, rim: true });
+  s.box(G, [0.7, 0, 3.1], [0.4, 1.1, 0.7], VISOR, 'tk-sensor', {
+    round: 0.3,
+    glow: sensorTone(pose, fr),
+  });
+  for (const y of [-1.7, 1.7]) {
+    s.cap(K, [4, y, 0.4], [12, y, 0.4], 0.95, STEEL, `tk-barrel${y}`, { rim: true });
+    s.box(K, [12.4, y, 0.4], [1, 1.2, 1.3], STEEL, `tk-muzzle${y}`, { round: 0.3, rim: true });
+  }
+  return finish(s, pose, fr, at(K, [15, 0, 0.4]));
+};
+
+// --- the recon drone ------------------------------------------------------------------------------------------------------
 /** Hover height of the drone's hull (model units). */
 export const DRONE_HOVER = 22;
 
-export const reconDrone: Build = (pose, frame) => {
-  const bob = pose === 'idle' ? ([0, 1, 1, 0][frame % 4] as number) * Z_PER_PX : 0;
-  const z = DRONE_HOVER + bob;
-  const tilt = pose === 'walk' ? rotY(0.18) : pose === 'shoot' ? rotY(-0.08) : rotY(0);
-  const out: Prim[] = [
-    mk('ell', [0, 0, z], [7.4, 6, 3], ARMOR, 'dr-hull', { rot: tilt, rim: true }),
-    mk('box', [0.4, 0, z + 2], [3.6, 2.6, 1.2], ACCENT, 'dr-spine', { rot: tilt, round: 0.8 }),
-    mk('ell', [2.6, 0, z - 2.6], [1.9, 1.9, 1.9], SUIT, 'dr-ball', { rim: true }),
-    mk('box', [4.1, 0, z - 2.8], [0.6, 0.9, 0.9], VISOR, 'dr-eye', {
-      glow: firing(pose) ? 4 : frame % 2 ? 3 : 2,
-      round: 0.3,
-    }),
-    mk('box', [-5.8, 0, z + 0.4], [0.5, 0.6, 0.6], ALERT, 'dr-tail', { glow: frame % 2 ? 2 : 1 }),
-  ];
-  // Four arms out to the rotors; the discs blur between two tones, a blade glint on alternate frames.
+export const reconDrone: Build = (pose, fr) => {
+  const s = new Sculpt();
+  const bob = pose === 'idle' ? ([0, 1, 1, 0][fr % 4] as number) * Z_PER_PX : 0;
+  const lean = pose === 'walk' ? 0.2 : pose === 'shoot' ? -0.1 : 0;
+  const D: Frame = { o: [0, 0, DRONE_HOVER + bob], r: rotY(lean) };
+  // The hull: a wedge that narrows to the nose, a blue spine, the eye slung under the chin.
+  s.box(D, [0, 0, 0], [7, 4.2, 2.2], ARMOR, 'dr-hull', { round: 1.3, rim: true, clean: true });
+  s.box(D, [-1.4, 0, 2.2], [4.4, 1.5, 0.8], ACCENT, 'dr-spine', { round: 0.6, rim: true });
+  s.ell(D, [6.2, 0, -1.2], [3, 3.2, 2.9], STEEL, 'dr-ball', { rim: true, bias: -1 });
+  s.ell(D, [8.4, 0, -1.4], [1.3, 2.3, 1.9], VISOR, 'dr-eye', { glow: sensorTone(pose, fr) });
+  s.box(D, [-7, 0, 0.4], [0.6, 0.9, 0.7], ALERT, 'dr-tail', { glow: fr % 2 ? 2 : 1 });
+  s.cap(D, [-5.4, 1.8, 2], [-7.4, 2.2, 7], 0.45, SUIT, 'dr-aerial', { noCast: true });
+  // Four shrouded rotors: a plated ring, a dark well, a blade that turns.
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
-    const tip: V3 = [Math.cos(a) * 8.4, Math.sin(a) * 8.4, z + 1.4];
-    out.push(cap([Math.cos(a) * 3, Math.sin(a) * 3, z + 0.6], tip, 0.8, GUN, 'dr-arm'));
-    out.push(mk('box', add(tip, [0, 0, -0.8]), [1.2, 1.2, 1.2], SUIT, 'dr-motor', { round: 0.6 }));
-    out.push(
-      mk('ell', add(tip, [0, 0, 0.8]), [3.2, 3.2, 0.3], ARMOR, `dr-rotor${i}`, {
-        lo: (frame + i) % 2 ? 2 : 1,
-        hi: (frame + i) % 2 ? 3 : 2,
-      }),
-    );
-  }
-  return { prims: out, decals: [] };
-};
-
-// --- the turret kit -----------------------------------------------------------------------------------------------
-export const kitTurret: Build = (pose, frame) => {
-  const aiming = firing(pose);
-  const yaw = aiming ? 0 : ([0, 0.2, 0, -0.2][frame % 4] as number);
-  const kick = kickOf(pose, frame, 1);
-  const r = rotZ(yaw);
-  const G = (v: V3): V3 => {
-    const x = v[0] + kick;
-    return [r[0][0] * x + r[1][0] * v[1], r[0][1] * x + r[1][1] * v[1], v[2]];
-  };
-  const out: Prim[] = [
-    // The crate it came in, opened flat as a base.
-    mk('box', [0, 0, 2.2], [6.4, 5.6, 2.2], CRATE, 'tk-crate', { round: 0.8, rim: true }),
-    mk('box', [0, 0, 2.4], [6.6, 5.8, 0.6], HAZARD, 'tk-band', { round: 0.3, hi: 1 }),
-  ];
-  // Four outrigger feet splayed from the crate.
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i * Math.PI) / 2;
-    out.push(
-      slab(
-        [Math.cos(a) * 5, Math.sin(a) * 4.4, 3],
-        [Math.cos(a) * 12, Math.sin(a) * 10.4, 0.9],
-        0.9,
-        1.4,
-        OLIVE_PLATE,
-        'tk-leg',
-      ),
-      mk('box', [Math.cos(a) * 12.4, Math.sin(a) * 10.8, 0.6], [1.6, 1.6, 0.6], GUN, 'tk-foot', {
-        round: 0.5,
-      }),
-    );
-  }
-  out.push(
-    cap([0, 0, 4], [0, 0, 8.6], 1.8, GUN, 'tk-pivot'),
-    mk('box', G([0, 0, 10.2]), [4, 3.6, 2.2], OLIVE_PLATE, 'tk-body', {
-      rot: r,
-      round: 0.9,
-      rim: true,
-    }),
-    mk('box', G([4.2, 0, 10.8]), [0.9, 4.4, 2.8], OLIVE_PLATE, 'tk-mantlet', {
-      rot: r,
-      round: 0.5,
-      rim: true,
-    }),
-    mk('box', G([4.9, 0, 9.4]), [0.4, 4.5, 0.6], HAZARD, 'tk-stripe', {
-      rot: r,
+    const tip: V3 = [Math.cos(a) * 11, Math.sin(a) * 10.6, 0.6];
+    s.cap(D, [Math.cos(a) * 3, Math.sin(a) * 3, 0.2], tip, 0.9, STEEL, 'dr-arm', { bias: -1 });
+    s.ell(D, tip, [4.9, 4.9, 1.5], ARMOR, `dr-ring${i}`, { rim: true });
+    s.ell(D, add(tip, [0, 0, 0.9]), [3.9, 3.9, 0.9], SUIT, `dr-well${i}`, { hi: 1 });
+    s.box(D, add(tip, [0, 0, 1.8]), [3.6, 0.55, 0.3], ARMOR, `dr-blade${i}`, {
+      rot: rotZ(((fr * 3 + i) * Math.PI) / 4),
       round: 0.2,
-      hi: 2,
-    }),
-    mk('box', G([-2.6, 3.6, 9.6]), [1.6, 1, 1.6], POUCH, 'tk-ammo', { rot: r, round: 0.4 }),
-    mk('box', G([1, 0, 13]), [1, 1.2, 0.8], VISOR, 'tk-sensor', {
-      rot: r,
-      glow: aiming ? 4 : frame % 2 === 0 ? 3 : 2,
-      round: 0.3,
-    }),
-  );
-  for (const s of [-1, 1])
-    out.push(
-      mk('cap', G([9.2, s * 1.4, 10.8]), [0.75, 4.2, 0], GUN, 'tk-barrel', {
-        rot: alongZ([Math.cos(yaw), Math.sin(yaw), 0]),
-      }),
-    );
-  return { prims: out, decals: [], ...flashAt(pose, frame, G([14.6, 0, 10.8])) };
+      lo: 3,
+      noCast: true,
+    });
+  }
+  return finish(s, pose, fr, at(D, [11.4, 0, -1.4]));
 };
 
-// --- the Mule -----------------------------------------------------------------------------------------------------
-/** Leg swing of the walk cycle (front-left and back-right together). */
-const MULE_STRIDE = [2.6, 0, -2.6, 0];
+// --- the Mule -------------------------------------------------------------------------------------------------------------
+/** A foot of the trot over the six walk frames: forward of the hip, and off the ground. */
+const TROT_X = [4.2, 1.6, -1.2, -4.2, -2.6, 2.2];
+const TROT_Z = [0.4, 0, 0, 0.8, 3, 2];
 
-export const mule: Build = (pose, frame) => {
+export const mule: Build = (pose, fr) => {
+  const s = new Sculpt();
   const walking = pose === 'walk';
   const bob = walking
-    ? frame % 2 === 0
+    ? ([0.5, 1, 0][fr % 3] as number) * Z_PER_PX
+    : pose === 'idle' && (fr === 1 || fr === 2)
       ? Z_PER_PX
-      : 0
-    : pose === 'idle' && (frame === 1 || frame === 2)
-      ? Z_PER_PX * 0.5
       : 0;
-  const hz = 15 - bob;
-  const out: Prim[] = [];
-  // Four legs: hip joint, thigh, backward knee, shin, a broad pad.
+  const hz = 15.6 - bob;
+  // Four legs, the diagonal pairs together: a plated thigh, a backward knee, a shin plate, a broad pad.
   for (const [lx, ly, ph] of [
-    [6.8, 4.6, 0],
-    [6.8, -4.6, 2],
-    [-6.8, 4.6, 2],
-    [-6.8, -4.6, 0],
+    [7.2, 5, 0],
+    [7.2, -5, 3],
+    [-7.2, 5, 3],
+    [-7.2, -5, 0],
   ] as const) {
-    const sw = walking ? (MULE_STRIDE[(frame + ph) % 4] as number) : 0;
-    const lift = walking && (frame + ph) % 4 === 1 ? 1.6 : 0;
-    const hip: V3 = [lx, ly * 1.15, hz - 1];
-    const foot: V3 = [lx + sw, ly * 1.3, 0.9 + lift];
-    const knee: V3 = [(hip[0] + foot[0]) / 2 - 2.4, ly * 1.3, (hip[2] + foot[2]) / 2 + 0.6];
-    out.push(
-      mk('ell', hip, [2.2, 2.2, 2.2], GUN, 'mu-hip', { rim: true }),
-      slab(hip, knee, 1.5, 1.6, KHAKI, 'mu-thigh', { rim: true }),
-      slab(knee, foot, 1.1, 1.3, GUN, 'mu-shin'),
-      mk('box', add(foot, [0.4, 0, -0.3]), [2.2, 1.8, 0.7], SUIT, 'mu-pad', { round: 0.6 }),
+    const n = `${lx > 0 ? 'f' : 'b'}${ly > 0 ? 'l' : 'r'}`;
+    const phase = (fr + ph) % 6;
+    const sw = walking ? (TROT_X[phase] as number) : 0;
+    const lift = walking ? (TROT_Z[phase] as number) : 0;
+    const hip: V3 = [lx, ly * 1.2, hz];
+    const foot: V3 = [lx + sw + 0.6, ly * 1.42, 1.6 + lift];
+    const knee: V3 = [(hip[0] + foot[0]) / 2 - 3.2, ly * 1.42, (hip[2] + foot[2]) / 2 + 0.8];
+    const front = norm(sub(foot, add(hip, [-8, 0, 0])));
+    s.ell(W, hip, [2.8, 2.2, 2.8], STEEL, `mu-hip${n}`, { rim: true, bias: -1 });
+    s.cap(W, hip, knee, 1.2, SUIT, `mu-joint${n}`, { hi: 1 });
+    s.cap(W, knee, foot, 1.1, SUIT, `mu-joint${n}`, { hi: 1 });
+    s.plate(
+      add(mul(hip, 0.9), mul(knee, 0.1)),
+      add(mul(hip, 0.2), mul(knee, 0.8)),
+      1.9,
+      2,
+      KHAKI,
+      `mu-thigh${n}`,
+      front,
+      { rim: true, taper: [-0.1, -0.1] },
     );
+    s.plate(
+      add(mul(knee, 0.8), mul(foot, 0.2)),
+      add(mul(knee, 0.1), mul(foot, 0.9)),
+      1.6,
+      1.8,
+      KHAKI,
+      `mu-shin${n}`,
+      front,
+      { rim: true, bias: -1, taper: [0.14, 0.14] },
+    );
+    s.box(W, add(foot, [0.6, 0, -0.7]), [2.8, 2.2, 0.9], SUIT, `mu-pad${n}`, { round: 0.6, hi: 2 });
   }
-  out.push(
-    // The hull: a rounded khaki body with a darker belly pan.
-    mk('box', [0, 0, hz + 2], [10.4, 5.6, 3.6], KHAKI, 'mu-hull', { round: 2.4, rim: true }),
-    mk('box', [0, 0, hz - 1.4], [9.2, 4.6, 1.4], GUN, 'mu-belly', { round: 1 }),
-    mk('box', [10.2, 0, hz + 1.6], [0.6, 4.4, 1.4], HAZARD, 'mu-bumper', { round: 0.4, hi: 2 }),
-    // Kit strapped on the back: two crates and a rolled tarp.
-    mk('box', [-4.2, 0, hz + 7.4], [3.4, 4.6, 2.4], OLIVE_PLATE, 'mu-crate', {
-      round: 0.6,
-      rim: true,
-    }),
-    mk('box', [1.8, 1.6, hz + 6.8], [2.4, 2.4, 1.8], OLIVE_PLATE, 'mu-box', {
-      round: 0.6,
-      rim: true,
-    }),
-    mk('cap', [-4.2, 0, hz + 10.8], [1.5, 4, 0], POUCH, 'mu-tarp', { rot: rotX(Math.PI / 2) }),
-    mk('box', [-4.2, 0, hz + 7.4], [0.5, 4.8, 2.6], SUIT, 'mu-strap', { round: 0.2 }),
-    // The head: a sensor block on a short neck, two cyan eyes.
-    cap([9, 0, hz + 3.6], [12.4, 0, hz + 6], 1.4, GUN, 'mu-neck'),
-    mk('box', [13.6, 0, hz + 6.6], [2.4, 2.2, 1.6], KHAKI, 'mu-head', { round: 1, rim: true }),
-    mk('box', [15.9, 1, hz + 6.8], [0.4, 0.6, 0.5], VISOR, 'mu-eye', { glow: 3, round: 0.2 }),
-    mk('box', [15.9, -1, hz + 6.8], [0.4, 0.6, 0.5], VISOR, 'mu-eye', { glow: 3, round: 0.2 }),
-    mk('box', [-10.2, -3.4, hz + 3.4], [0.5, 0.6, 0.6], AMBER, 'mu-tail', {
-      glow: frame % 2 ? 2 : 1,
-    }),
-  );
-  // The pintle gun on a ring mount over the front crate, swinging a little at rest.
-  const aiming = firing(pose);
-  const yaw = aiming ? 0 : ([0, 0.14, 0, -0.14][frame % 4] as number);
-  const r = rotZ(yaw);
-  const kick = kickOf(pose, frame, 0.8);
-  const at = (v: V3): V3 => {
-    const x = v[0] + kick;
-    return [5 + r[0][0] * x + r[1][0] * v[1], r[0][1] * x + r[1][1] * v[1], hz + v[2]];
+  const H: Frame = {
+    o: [0, 0, hz],
+    r: rotZ(walking ? ([0.03, 0, 0, -0.03, 0, 0][fr] as number) : 0),
   };
-  out.push(
-    mk('ell', [5, 0, hz + 6], [2.4, 2.4, 0.9], GUN, 'mu-ring'),
-    mk('box', at([0.4, 0, 8.2]), [2.6, 1.6, 1.6], GUN, 'mu-gun', { rot: r, round: 0.6, rim: true }),
-    mk('cap', at([5.6, 0, 8.4]), [0.6, 3.6, 0], GUN, 'mu-barrel', {
-      rot: alongZ([Math.cos(yaw), Math.sin(yaw), 0]),
-    }),
-    mk('box', at([-0.8, 1.6, 7.6]), [1.2, 0.7, 1.1], POUCH, 'mu-ammo', { rot: r, round: 0.3 }),
-  );
-  return { prims: out, decals: [], ...flashAt(pose, frame, at([10, 0, 8.4])) };
-};
-
-// --- the Bulldog ----------------------------------------------------------------------------------------------------
-export const bulldog: Build = (pose, frame) => {
-  const rolling = pose === 'walk';
-  const idleBob = pose === 'idle' && (frame === 1 || frame === 2) ? Z_PER_PX * 0.5 : 0;
-  const hz = 7.6 + idleBob;
-  const out: Prim[] = [];
-  // Six road wheels under the skirts; the hub caps turn on the roll frames.
-  for (const wx of [-11, 0, 11])
-    for (const s of [-1, 1]) {
-      out.push(
-        mk('cap', [wx, s * 8.8, 3.6], [3.6, 1.4, 0], SUIT, 'bd-wheel', {
-          rot: rotX(Math.PI / 2),
-          rim: true,
-        }),
-        mk('box', [wx, s * 10.3, 3.6], [1.2, 0.3, 1.2], GUN, 'bd-hub', {
-          rot: rotY(rolling ? frame * 0.4 : 0),
-          round: 0.2,
-          lo: 3,
-          hi: 4,
-        }),
-      );
-    }
-  out.push(
-    // The hull: a slab-sided box, a sloped glacis, skirts over the wheels.
-    mk('box', [-1, 0, hz + 4], [15.6, 8.4, 5.2], ARMOR, 'bd-hull', { round: 1.6, rim: true }),
-    mk('box', [14.6, 0, hz + 2.4], [3.4, 8, 3.2], ARMOR, 'bd-glacis', {
-      rot: rotY(0.62),
-      round: 1.2,
-      rim: true,
-    }),
-    mk('box', [-1, 0, hz + 0.6], [15.4, 10.4, 2], ARMOR, 'bd-skirt', { round: 0.8, bias: -1 }),
-    mk('box', [-1, 0, hz + 5.6], [15.8, 8.6, 0.8], ACCENT, 'bd-band', { round: 0.4, lo: 2, hi: 3 }),
-    // Rear doors, a hazard bar, stowage and two headlamps.
-    mk('box', [-16.8, 0, hz + 4], [0.6, 5, 3.4], ARMOR, 'bd-door', { round: 0.4, bias: -1 }),
-    mk('box', [-16.6, 0, hz + 0.8], [0.8, 7, 0.6], HAZARD, 'bd-bar', { round: 0.3, hi: 2 }),
-    mk('box', [-9, 6.4, hz + 10.2], [3.6, 1.6, 1.4], POUCH, 'bd-stow', { round: 0.5, rim: true }),
-    mk('box', [16.4, 5.4, hz + 5.4], [0.5, 1.1, 0.8], AMBER, 'bd-lamp', { glow: 2, round: 0.3 }),
-    mk('box', [16.4, -5.4, hz + 5.4], [0.5, 1.1, 0.8], AMBER, 'bd-lamp', { glow: 2, round: 0.3 }),
-  );
-  // The turret: a low wedge, the long gun, a sensor mast with a red lamp.
-  const aiming = firing(pose);
-  const yaw = aiming ? 0 : ([0, 0.08, 0, -0.08][frame % 4] as number);
-  const r = rotZ(yaw);
-  const kick = kickOf(pose, frame, 1.4);
-  const at = (v: V3): V3 => {
-    const x = v[0] + (v[0] > 4 ? kick : 0);
-    return [1 + r[0][0] * x + r[1][0] * v[1], r[0][1] * x + r[1][1] * v[1], hz + v[2]];
-  };
-  out.push(
-    mk('box', at([0, 0, 11.6]), [6.6, 5.6, 2.6], ARMOR, 'bd-turret', {
-      rot: r,
-      round: 1.8,
-      rim: true,
-    }),
-    mk('box', at([5.6, 0, 11.4]), [1.6, 3, 1.8], GUN, 'bd-mantlet', { rot: r, round: 0.6 }),
-    mk('cap', at([15.6, 0, 11.6]), [1, 8.6, 0], GUN, 'bd-gun', {
-      rot: alongZ([Math.cos(yaw), Math.sin(yaw), 0]),
-      rim: true,
-    }),
-    mk('box', at([24.4, 0, 11.6]), [1.2, 1.4, 1.4], GUN, 'bd-brake', { rot: r, round: 0.4 }),
-    cap(at([-4, -3.6, 13.6]), at([-4.6, -3.8, 20]), 0.45, SUIT, 'bd-mast'),
-    mk('ell', at([-4.6, -3.8, 20.6]), [0.8, 0.8, 0.8], ALERT, 'bd-mastlamp', {
-      glow: frame % 2 ? 2 : 1,
-    }),
-    mk('box', at([1.2, 3.4, 14.4]), [1.2, 1, 0.8], VISOR, 'bd-sight', {
-      rot: r,
-      glow: aiming ? 4 : 3,
+  // The hull: a chamfered body over a dark belly, a hazard bumper.
+  s.box(H, [0, 0, 2.6], [11, 5.4, 3.6], KHAKI, 'mu-hull', {
+    round: 1.5,
+    rim: true,
+    taper: [-0.05, -0.12],
+  });
+  s.box(H, [0, 0, -1.2], [9.6, 4.4, 1.5], SUIT, 'mu-belly', { round: 0.8, hi: 2 });
+  for (const y of [-1, 1])
+    s.box(H, [-0.4, y * 5.5, 2.4], [4, 0.5, 1.8], OLIVE_PLATE, `mu-side${y}`, {
       round: 0.3,
-    }),
-  );
-  return { prims: out, decals: [], ...flashAt(pose, frame, at([26.8, 0, 11.6]), true) };
-};
-
-/** The Bulldog knocked out: the gun dropped, smoke over the open hatch (its downed body). */
-export const bulldogWreck: Build = (_pose, frame) => {
-  const m = bulldog('idle', 0);
-  const prims = m.prims.map((p) =>
-    p.part === part('bd-gun')
-      ? { ...p, rot: alongZ([0.96, 0, -0.28]), c: add(p.c, [0, 0, -2.4]) }
-      : p.glow !== undefined
-        ? { ...p, glow: 0 }
-        : p,
-  );
-  prims.push(
-    mk('ell', [-2, 0, 27 + frame], [3.4, 3.4, 2.6], SUIT, 'bd-smoke', { bias: 1 }),
-    mk('ell', [-3.4, 0.8, 32 + frame], [2.4, 2.4, 2], SUIT, 'bd-smoke2', { bias: 1 }),
-  );
-  return { prims, decals: [] };
+      rim: true,
+    });
+  s.box(H, [11, 0, 1], [0.7, 4, 1], HAZARD, 'mu-bumper', { round: 0.4, hi: 2 });
+  // Kit strapped on the back: a crate, a jerry can, a rolled tarp across the top.
+  s.box(H, [-5, 0, 8.6], [4, 5, 2.8], OLIVE_PLATE, 'mu-crate', { round: 0.6, rim: true });
+  for (const x of [-7, -3])
+    s.box(H, [x, 0, 8.6], [0.5, 5.3, 3], LEATHER, 'mu-strap', { round: 0.2 });
+  s.cap(H, [-5, -4.4, 12.6], [-5, 4.4, 12.6], 1.8, LEATHER, 'mu-tarp', { rim: true });
+  s.box(H, [0.8, 3.4, 7.6], [1.6, 1.4, 2], POUCH, 'mu-can', { round: 0.5, rim: true });
+  // The head: a sensor block on a short neck, a lit slot for eyes.
+  s.cap(H, [9.6, 0, 3], [13.4, 0, 5], 1.7, SUIT, 'mu-neck', { hi: 2 });
+  s.box(H, [14.8, 0, 5.8], [3, 3, 2.2], KHAKI, 'mu-head', { round: 0.9, rim: true });
+  s.box(H, [17.6, 0, 5.8], [0.5, 2.3, 1.1], SUIT, 'mu-face', { round: 0.3, hi: 0 });
+  s.box(H, [18, 0, 5.9], [0.4, 2.1, 0.8], VISOR, 'mu-eye', { round: 0.3, glow: 3 });
+  s.box(H, [-11.2, -3.2, 3.6], [0.5, 0.8, 0.7], AMBER, 'mu-tail', { glow: fr % 2 ? 2 : 1 });
+  s.cap(H, [-9.4, 4, 6], [-10.6, 4.4, 15], 0.45, SUIT, 'mu-aerial', { noCast: true });
+  // The pintle gun on a ring mount over the shoulders.
+  const G = inside(H, [4, 0, 12.4], rotZ(sweep(pose, fr, 0.14)));
+  const K = inside(G, [kickOf(pose, fr, 1.2), 0, 0]);
+  s.ell(H, [4, 0, 6.8], [3, 3, 1], STEEL, 'mu-ring', { rim: true, bias: -1 });
+  s.cap(H, [4, 0, 7], [4, 0, 11.4], 1.2, SUIT, 'mu-pintle', { hi: 2 });
+  s.box(K, [0, 0, 0.4], [3.4, 1.7, 1.8], STEEL, 'mu-gun', { round: 0.5, rim: true, bias: -1 });
+  s.cap(K, [3, 0, 0.6], [10, 0, 0.6], 0.85, STEEL, 'mu-barrel', { rim: true });
+  s.box(K, [10.6, 0, 0.6], [0.9, 1.1, 1.1], STEEL, 'mu-muzzle', { round: 0.3, rim: true });
+  s.box(G, [-0.6, 2.3, -0.2], [1.6, 0.9, 1.5], LEATHER, 'mu-ammo', { round: 0.4 });
+  return finish(s, pose, fr, at(K, [13, 0, 0.6]));
 };
 
 /** The Mule knocked down: its legs folded under it, the head drooped, the lamps out. */
 export const muleWreck: Build = () => {
   const m = mule('idle', 0);
+  const gone = ['thigh', 'shin', 'pad', 'joint'].flatMap((n) =>
+    ['fl', 'fr', 'bl', 'br'].map((l) => part(`mu-${n}${l}`)),
+  );
+  const head = ['mu-head', 'mu-face', 'mu-eye'].map((n) => part(n));
   const prims = m.prims
-    .filter((p) => !['mu-thigh', 'mu-shin', 'mu-pad'].some((n) => p.part === part(n)))
+    .filter((p) => !gone.includes(p.part))
     .map((p) => ({
       ...p,
-      c: add(p.c, [0, 0, -9]) as V3,
+      c: add(p.c, head.includes(p.part) ? [-0.6, 0, -12] : [0, 0, -9]),
       ...(p.glow !== undefined ? { glow: 0 } : {}),
     }));
-  return { prims, decals: [] };
+  const s = new Sculpt();
+  // The legs buckled out to the sides.
+  for (const [x, y] of [
+    [8, 9],
+    [6, -9],
+    [-8, 9],
+    [-9, -9],
+  ] as const)
+    s.plate([x, y * 0.6, 4], [x - 4, y * 1.2, 1.2], 1.6, 1.9, KHAKI, `mu-bent${x}`, [0, 0, 1], {
+      rim: true,
+      bias: -1,
+    });
+  return { prims: [...prims, ...s.prims], decals: [] };
+};
+
+// --- the Bulldog -----------------------------------------------------------------------------------------------------------
+export const bulldog: Build = (pose, fr) => {
+  const s = new Sculpt();
+  const rolling = pose === 'walk';
+  const jolt = rolling
+    ? ([0, 1, 0, 0, 1, 0][fr] as number)
+    : pose === 'idle' && (fr === 1 || fr === 2)
+      ? 1
+      : 0;
+  // Six big road wheels, half under the skirts; the hub bolts turn as it rolls.
+  for (const wx of [-11.4, 0, 11.4])
+    for (const y of [-1, 1]) {
+      s.ell(W, [wx, y * 9.4, 4.6], [5, 2.2, 5], SUIT, `bd-wheel${wx}${y}`, { rim: true, hi: 2 });
+      s.box(W, [wx, y * 11.2, 4.6], [1.7, 0.6, 1.7], STEEL, `bd-hub${wx}${y}`, {
+        rot: rotY(rolling ? fr * 0.26 : 0.3),
+        round: 0.4,
+        rim: true,
+        lo: 2,
+      });
+    }
+  const H: Frame = { o: [0, 0, 7.6 + jolt * Z_PER_PX * (rolling ? 0.6 : 0.5)], r: I3 };
+  // The hull: slab sides that lean in, a sloped glacis with a splash rail, skirts over the wheels.
+  s.box(H, [-1.6, 0, 5], [15.4, 8.6, 4.6], ARMOR, 'bd-hull', {
+    round: 1.2,
+    rim: true,
+    taper: [-0.05, -0.14],
+    clean: true,
+  });
+  s.box(H, [14.2, 0, 3], [4, 8, 2.6], ARMOR, 'bd-glacis', {
+    rot: rotY(0.62),
+    round: 0.9,
+    rim: true,
+    clean: true,
+  });
+  s.box(H, [12.4, 0, 6.6], [0.8, 6, 0.8], STEEL, 'bd-rail', { round: 0.4 });
+  for (const y of [-1, 1])
+    for (const [i, x] of [-11.4, -1.4, 8.6].entries())
+      s.box(H, [x, y * 10, 2.4], [4.6, 0.9, 2.2], ARMOR, `bd-skirt${i}${y}`, {
+        round: 0.5,
+        rim: true,
+        rot: rotX(y * 0.14),
+        bias: -1,
+      });
+  for (const y of [-1, 1])
+    s.box(H, [-2, y * 8.6, 6.2], [13, 0.6, 0.9], ACCENT, `bd-band${y}`, {
+      round: 0.3,
+      rot: rotX(y * 0.14),
+    });
+  // Rear doors, a hazard bar, stowage, a tow hook and two headlamps.
+  for (const y of [-2.7, 2.7])
+    s.box(H, [-17, y, 5], [0.6, 2.4, 3.2], ARMOR, `bd-door${y}`, {
+      round: 0.4,
+      bias: -1,
+      rim: true,
+    });
+  s.box(H, [-17, 0, 0.8], [0.9, 7, 0.8], HAZARD, 'bd-bar', { round: 0.3, hi: 2 });
+  s.box(H, [-12, 5.2, 10.8], [3.6, 2, 1.5], LEATHER, 'bd-stow', { round: 0.7, rim: true });
+  s.box(H, [-12.4, -4.8, 10.6], [2.4, 2, 1.2], OLIVE_PLATE, 'bd-crate', { round: 0.4, rim: true });
+  for (const y of [-6, 6])
+    s.box(H, [16.2, y, 4.2], [0.9, 1.4, 1], AMBER, 'bd-lamp', { glow: 2, round: 0.3 });
+  // The turret: a wedge with cheeks, the long gun with a fume bulge, a hatch, a sensor mast with a red lamp.
+  const G = inside(H, [0, 0, 12.4], rotZ(sweep(pose, fr, 0.08)));
+  const K = inside(G, [kickOf(pose, fr, 2.6), 0, 0]);
+  s.box(G, [-1, 0, 0], [7.4, 6.2, 2.7], ARMOR, 'bd-turret', {
+    round: 1.1,
+    rim: true,
+    taper: [-0.14, -0.2],
+    clean: true,
+  });
+  for (const y of [-1, 1])
+    s.box(G, [4.4, y * 3.6, -0.2], [3, 2.2, 2.3], ARMOR, `bd-cheek${y}`, {
+      rot: rotZ(y * -0.42),
+      round: 0.7,
+      rim: true,
+      bias: -1,
+    });
+  s.box(G, [6.4, 0, 0], [1.8, 2, 1.8], STEEL, 'bd-mantlet', { round: 0.7, bias: -1 });
+  s.cap(K, [7, 0, 0.2], [25, 0, 0.2], 1.25, STEEL, 'bd-gun', { rim: true });
+  s.cap(K, [14.6, 0, 0.2], [17.6, 0, 0.2], 1.8, STEEL, 'bd-bulge', { rim: true });
+  s.box(K, [26, 0, 0.2], [1.6, 1.9, 1.8], STEEL, 'bd-brake', { round: 0.4, rim: true });
+  s.ell(G, [-3.4, 2, 2.9], [2.6, 2.6, 0.9], ARMOR, 'bd-hatch', { rim: true });
+  s.box(G, [1.8, -2.6, 3.2], [1.4, 1.3, 1], STEEL, 'bd-optic', { round: 0.4, rim: true });
+  s.box(G, [3.3, -2.6, 3.3], [0.4, 0.9, 0.6], VISOR, 'bd-sight', {
+    round: 0.2,
+    glow: firing(pose) ? 4 : 3,
+  });
+  s.cap(G, [-5.4, -4, 2], [-6.2, -4.4, 9.6], 0.45, SUIT, 'bd-mast', { noCast: true });
+  s.ell(G, [-6.2, -4.4, 10], [0.9, 0.9, 0.9], ALERT, 'bd-mastlamp', {
+    glow: fr % 2 ? 2 : 1,
+    noCast: true,
+  });
+  return finish(s, pose, fr, at(K, [30, 0, 0.2]), G_FLASH_BIG);
+};
+
+/** The Bulldog knocked out: the gun dropped, the lamps out, smoke over the open hatch. */
+export const bulldogWreck: Build = (_pose, fr) => {
+  const m = bulldog('idle', 0);
+  const gun = ['bd-gun', 'bd-bulge', 'bd-brake'].map((n) => part(n));
+  const pivot: V3 = [6, 0, 20];
+  const drop = rotY(0.3);
+  const prims = m.prims.map((p) => {
+    if (gun.includes(p.part)) {
+      const F = frameAt(pivot, drop);
+      return { ...p, c: at(F, sub(p.c, pivot)), rot: mm(drop, p.rot ?? I3) };
+    }
+    return p.glow !== undefined ? { ...p, glow: 0 } : p;
+  });
+  const s = new Sculpt();
+  s.ell(W, [-4, 1.6, 27 + fr], [3.6, 3.6, 2.8], SUIT, 'bd-smoke', { hi: 2, noCast: true });
+  s.ell(W, [-5.6, 2.4, 32.4 + fr], [2.6, 2.6, 2.1], SUIT, 'bd-smoke2', { hi: 2, noCast: true });
+  return { prims: [...prims, ...s.prims], decals: [] };
 };

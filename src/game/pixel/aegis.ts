@@ -115,7 +115,7 @@ export function plate(
     round: Math.min(w, t) * 0.35,
     rim: true,
     under: true,
-    taper,
+    endScale: taper,
     ...x,
   });
 }

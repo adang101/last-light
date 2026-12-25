@@ -1,41 +1,22 @@
 /**
- * The Pale's landing force (Act V) and the squad's Field Turret in pixel art (P1).
+ * The Pale's landing force (Act V) in pixel art (P1): harvesters grown rather than built, plates of bone over wet dark
+ * sinew (palette BONE, SINEW) and the chartreuse of the drain (BILE) only where they feed or listen, so they share no
+ * hue with the Marines' blue-cyan or the Aegis's violet-teal. Limbs bend the wrong way and end in hooks, and where a
+ * face should be there is a hollow (bible: Enemy roster, the Pale).
  *
- * The Pale are cold, industrial harvesters grown rather than built: bone-white carapace over ash grey,
- * dried-blood sinew underneath, and a pale chartreuse drain glow (palette BONE, SINEW, BILE), so they
- * share no hue with the Marines' blue-cyan or the Aegis's violet-teal. Their silhouettes are long and
- * insect-like where the Aegis are upright and elegant (bible: Enemy roster, the Pale).
- *
- *   hush      Hush: a floating seed-pod drone trailing sinew tendrils, a siphon proboscis.
+ *   hush      Hush: a bell of bone wings turned toward the sound, feeding cords trailing under it.
  *   gleaner   Gleaner: a stooped, long-limbed hunter with an elongated skull and a huge hook arm.
- *   winnower  Winnower: a rooted extraction spike with glowing drain rings and splayed roots.
- *   thresher  Thresher: a hulking four-legged harvester with an extraction lens and mandibles.
- *
- * The Field Turret (engine def `turret`, built by the Engineer's Field Turret and Turret Nest) is
- * UTSC kit: a tripod, a boxy gun with a blue shield plate and a cyan sensor.
+ *   winnower  Winnower: a rooted spire of ribs round a throat of light.
+ *   thresher  Thresher: a slabbed carapace on six bent legs, its head only a mouth.
  */
 import { step, stepBob, type Step } from './aegis';
-import { flashGrid, partIds, primMaker, capOf, type Model } from './model';
+import { flashGrid, partIds, primMaker, type Model } from './model';
 import type { BodyPose, Build } from './constructs';
-import { ACCENT, ARMOR, BILE, BONE, FLASH, GUN, POUCH, SINEW, VISOR, type Ramp } from './palette';
-import {
-  Z_PER_PX,
-  add,
-  alongZ,
-  len,
-  mm,
-  mul,
-  mv,
-  rotY,
-  rotZ,
-  sub,
-  type Prim,
-  type V3,
-} from './rig';
+import { BILE, BONE, SINEW, type Ramp } from './palette';
+import { Z_PER_PX, add, alongZ, len, mul, mv, rotY, rotZ, sub, type Prim, type V3 } from './rig';
 
 const mk = primMaker(partIds(600));
-const cap = (a: V3, b: V3, r: number, ramp: Ramp, n: string, x: Partial<Prim> = {}): Prim =>
-  capOf(mk, a, b, r, ramp, n, x);
+
 // --- the kit ------------------------------------------------------------------------------------
 /** A grown plate of bone from `a` to `b`: half width `w`, half thickness `t` along `up`, `taper` left at `b`. */
 const bone = (
@@ -53,14 +34,14 @@ const bone = (
     round: Math.min(w, t) * 0.7,
     rim: true,
     under: true,
-    taper,
+    endScale: taper,
     ...x,
   });
 /** Wet dark sinew: a tapering cord. */
 const cord = (a: V3, b: V3, r: number, taper: number, n: string, x: Partial<Prim> = {}): Prim =>
   mk('cap', mul(add(a, b), 0.5), [r, len(sub(b, a)) / 2, 0], SINEW, n, {
     rot: alongZ(sub(b, a)),
-    taper,
+    endScale: taper,
     hi: 2,
     rim: true,
     ...x,
@@ -640,48 +621,3 @@ const reaper = (pose: BodyPose, frame: number, phase: number, dead: boolean): Mo
 export const thresher: Build = (pose, frame, phase = frame / 4) =>
   reaper(pose, frame, phase, false);
 export const thresherWreck: Build = () => reaper('idle', 0, 0, true);
-
-// --- Field Turret -------------------------------------------------------------------------------
-export const turret: Build = (pose, frame) => {
-  const out: Prim[] = [];
-  const aiming = pose === 'aim' || pose === 'shoot';
-  // The tripod and pivot.
-  for (let i = 0; i < 3; i++) {
-    const a = Math.PI + (i * 2 * Math.PI) / 3;
-    out.push(cap([0, 0, 9], [Math.cos(a) * 8.6, Math.sin(a) * 8.6, 0.9], 0.9, GUN, 'tu-leg'));
-  }
-  out.push(cap([0, 0, 7.6], [0, 0, 12.4], 1.7, GUN, 'tu-pivot'));
-  // The gun sweeps a little at rest (idle), holds level when aiming, recoils when it fires.
-  const yaw = aiming ? 0 : ([0, 0.16, 0, -0.16][frame % 4] as number);
-  const kick = pose === 'shoot' ? (frame === 0 ? -1.2 : -0.5) : 0;
-  const r = rotZ(yaw);
-  const G = (v: V3): V3 => {
-    const x = v[0] + kick;
-    return [r[0][0] * x + r[1][0] * v[1], r[0][1] * x + r[1][1] * v[1], v[2]];
-  };
-  out.push(
-    mk('box', G([1, 0, 15]), [4.4, 2.8, 2.8], ARMOR, 'tu-body', { rot: r, round: 0.9, rim: true }),
-    mk('cap', G([8.4, 0, 15.4]), [1, 3.6, 0], GUN, 'tu-barrel', {
-      rot: alongZ([Math.cos(yaw), Math.sin(yaw), 0]),
-    }),
-    mk('box', G([12.2, 0, 15.4]), [0.9, 1.1, 1.1], GUN, 'tu-muzzle', { rot: r, round: 0.3 }),
-    mk('box', G([4.8, 0, 16.6]), [0.8, 4.8, 3.6], ACCENT, 'tu-shield', {
-      rot: mm(r, rotY(-0.12)),
-      round: 0.6,
-      rim: true,
-    }),
-    mk('box', G([-2.4, -3.8, 14]), [1.8, 1.2, 1.8], POUCH, 'tu-ammo', { rot: r, round: 0.4 }),
-    mk('box', G([2.4, 0, 18.4]), [1.2, 1.4, 0.9], VISOR, 'tu-sensor', {
-      rot: r,
-      glow: aiming ? 4 : frame % 2 === 0 ? 3 : 2,
-      round: 0.3,
-    }),
-  );
-  return {
-    prims: out,
-    decals: [],
-    ...(pose === 'shoot' && frame === 0
-      ? { overlays: [{ at: G([15, 0, 15.4]), grid: flashGrid(FLASH) }] }
-      : {}),
-  };
-};

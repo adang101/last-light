@@ -37,7 +37,8 @@ export function shadeOf(
   const solid = prims
     .filter((p) => !p.cut && p.glow === undefined)
     .map((p) => {
-      const t = p.taper === undefined ? [1] : typeof p.taper === 'number' ? [p.taper] : p.taper;
+      const t =
+        p.endScale === undefined ? [1] : typeof p.endScale === 'number' ? [p.endScale] : p.endScale;
       const k = Math.max(1, ...t);
       const r =
         p.shape === 'cap'

@@ -33,6 +33,7 @@ import { AEGIS_INK, edenKeys } from '../eden/art';
 import { STOCK_ICON } from './art';
 import { resourceName } from './colonyText';
 import type { Row, TopBarModel } from './colonyText';
+import { STORE_ICON } from '../store/art';
 import {
   mute,
   objectRect,
@@ -134,6 +135,10 @@ export class TopBar {
   readonly bell: BellButton;
   private popHit?: Phaser.GameObjects.Rectangle;
   private alertHit?: Phaser.GameObjects.Rectangle;
+  /** The Cryo-stock chip opens the Store (M4i): made only once there is a store to open. */
+  private cryoHit?: Phaser.GameObjects.Rectangle;
+  private storeShown = false;
+  private onStore: () => void = () => {};
   private alertGlyph?: Phaser.GameObjects.Image;
   private alertTier = 0;
   private signalHit?: Phaser.GameObjects.Rectangle;
@@ -333,6 +338,50 @@ export class TopBar {
   /** (Re)set the back label from its string key (also after a locale change). */
   refreshText(): void {
     this.backLabel.setText(t('ui.colony.back'));
+  }
+
+  /** Put the chips behind More away again (the Store opens: it takes the screen). */
+  fold(): void {
+    this.expanded = false;
+  }
+
+  /** Is there a store to open? With none the Cryo-stock chip is a plain count (and no control is made). */
+  setStore(shown: boolean, open: () => void): void {
+    this.onStore = open;
+    if (shown && !this.cryoHit) {
+      const hit = this.scene.add
+        .rectangle(0, 0, 10, MIN_TAP, 0xffffff, 0.01)
+        .setOrigin(0, 0)
+        .setDepth(HUD_DEPTH + 4)
+        .setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => this.onStore());
+      speaks(hit, () => {
+        const chip = this.chip('cryo');
+        return {
+          id: hit,
+          label: spokenText(`${chip.label.text} ${chip.value.text}. ${t('ui.store.chip')}`),
+          enabled: true,
+          press: () => this.onStore(),
+          rect: () => objectRect(hit),
+        };
+      });
+      this.cryoHit = hit;
+      this.objects.push(hit);
+    }
+    const changed = shown !== this.storeShown;
+    this.storeShown = shown;
+    const chip = this.chip('cryo');
+    if (shown) chip.box.setVariant('button');
+    else if (changed) chip.box.setVariant('panel');
+    if (changed) this.placeCryoHit();
+  }
+
+  private placeCryoHit(): void {
+    const hit = this.cryoHit;
+    if (!hit) return;
+    const c = this.chip('cryo');
+    hit.setVisible(this.storeShown && this.visible(c)).setPosition(c.x, c.y);
+    hit.setSize(c.w, MIN_TAP).input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
   }
 
   update(m: TopBarModel): void {
@@ -610,6 +659,7 @@ export class TopBar {
       }
       x += c.w + GAP;
     }
+    this.placeCryoHit();
     this.more.setVisible(short);
     if (short) {
       this.more.setLabel(this.expanded ? 'ui.colony.less' : 'ui.colony.more').setMinHeight(rowH);
@@ -802,7 +852,13 @@ type Placed =
       h: number;
       /** In the title row: stays put while the rows below scroll. */
       pinned: boolean;
+      /** Drawn over a button (its picture). */
+      above?: boolean;
     };
+
+/** A second choice is narrower, but not so narrow that its picture crowds its word. */
+const buttonWidth = (a: PanelAction, column: number): number =>
+  a.small ? Math.round(column * (a.icon ? 0.8 : 0.6)) : column;
 
 /**
  * The detail panel: read-only rows, then the action buttons (`setActions`). When the content is taller than the
@@ -1041,6 +1097,7 @@ export class DetailPanel {
     // action buttons: one per line, or two per row on a sheet with more than two
     const acts = this.actions;
     const usedReasons = new Set<number>();
+    let artUsed = 0;
     const layoutActions = (): void => {
       this.actionsY = y;
       const cols = place.mode === 'sheet' && acts.length > 2 ? 2 : 1;
@@ -1067,7 +1124,7 @@ export class DetailPanel {
             entry.btn.setLabel(a.labelKey, a.vars).setStyle({
               primary: a.primary,
               danger: a.danger,
-              width: a.small ? Math.round(bw * 0.6) : bw,
+              width: buttonWidth(a, bw),
             });
           }
           entry.btn.setEnabled(a.enabled);
@@ -1088,6 +1145,24 @@ export class DetailPanel {
         for (const g of group) {
           const bx = PANEL_PAD + g.col * (bw + gap);
           placed.push({ t: 'button', btn: g.btn, x: bx + bw / 2, y, h: g.btn.height });
+          const icon = acts[i + g.col]!.icon;
+          const pair = icon ? this.artAt(artUsed, icon, false) : null;
+          if (pair) {
+            artUsed++;
+            const width = buttonWidth(acts[i + g.col]!, bw);
+            placed.push({
+              t: 'art',
+              img: pair[0],
+              lock: null,
+              dim: false,
+              pinned: false,
+              x: bx + (bw - width) / 2 + 6,
+              y: y + (g.btn.height - STORE_ICON / 2) / 2,
+              w: STORE_ICON / 2,
+              h: STORE_ICON / 2,
+              above: true,
+            });
+          }
           if (g.reason)
             placed.push({
               t: 'reason',
@@ -1112,8 +1187,12 @@ export class DetailPanel {
       });
     };
     let used = 0;
-    let artUsed = 0;
     let actionsDone = false;
+    // a sheet headed by a picture keeps the Close button's strip to itself
+    if (this.rows[0]?.art?.banner) {
+      y = PANEL_PAD + this.close.height + 4;
+      this.pinnedBottom = y;
+    }
     let headerRows = 0;
     while (
       headerRows < this.rows.length &&
@@ -1153,7 +1232,15 @@ export class DetailPanel {
       }
       const icon = row.art ? this.artAt(artUsed, row.art.key, row.art.lock === true) : null;
       const large = icon !== null && row.art?.large === true;
-      const indent = icon ? (large ? PORTRAIT_INDENT : ICON_INDENT) : 0;
+      // a picture with its own size (a pack of Cryo-stock) is drawn at it
+      const own = icon && !large && row.art?.w && row.art.h ? { w: row.art.w, h: row.art.h } : null;
+      const indent = !icon
+        ? 0
+        : large
+          ? PORTRAIT_INDENT
+          : own
+            ? own.w + ICON_INDENT - ICON_SIZE
+            : ICON_INDENT;
       const slot = this.slot(used);
       this.styleSlot(slot, row.kind);
       const titleW = row.kind === 'title' ? inner - closeW - 8 : inner;
@@ -1186,7 +1273,7 @@ export class DetailPanel {
       const h = Math.max(
         slot.left.displayHeight,
         row.kind === 'kv' ? slot.right.height : 0,
-        icon ? (large ? PORTRAIT_H : ICON_SIZE) : 0,
+        icon ? (large ? PORTRAIT_H : (own?.h ?? ICON_SIZE)) : 0,
       );
       if (icon && row.art) {
         artUsed++;
@@ -1197,9 +1284,9 @@ export class DetailPanel {
           dim: row.art.dim === true,
           x: PANEL_PAD,
           y: top,
-          w: large ? PORTRAIT_W : ICON_SIZE,
-          h: large ? PORTRAIT_H : ICON_SIZE,
-          pinned: row.kind === 'title',
+          w: large ? PORTRAIT_W : (own?.w ?? ICON_SIZE),
+          h: large ? PORTRAIT_H : (own?.h ?? ICON_SIZE),
+          pinned: row.kind === 'title' && rowIndex === 0,
         });
       }
       placed.push({
@@ -1209,7 +1296,7 @@ export class DetailPanel {
         y: top,
         h,
         right: w - PANEL_PAD,
-        pinned: row.kind === 'title',
+        pinned: row.kind === 'title' && rowIndex === 0,
       });
       y =
         top +
@@ -1222,7 +1309,7 @@ export class DetailPanel {
               ? 5
               : 2);
       // the Close button sits beside the title: the rows below start under it
-      if (row.kind === 'title') {
+      if (row.kind === 'title' && rowIndex === 0) {
         y = Math.max(y, PANEL_PAD + this.close.height + 4);
         this.pinnedBottom = y;
       }
@@ -1282,6 +1369,7 @@ export class DetailPanel {
           break;
         case 'art':
           p.img
+            .setDepth(HUD_DEPTH + (p.above ? 14 : 12))
             .setPosition(px + p.x + p.w / 2, py + ty + p.h / 2)
             .setDisplaySize(p.w, p.h)
             .setAlpha(p.dim ? 0.45 : 1)

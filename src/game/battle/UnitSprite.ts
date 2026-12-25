@@ -7,7 +7,7 @@ import { fxKeys } from './fxArt';
 import type { StatusId } from './fxArt';
 import { facingIndex, getArt, type ShieldArt } from '../art/provider';
 import { frameName, type PixelUnitKind } from '../pixel/atlas';
-import { HULL_BOX, PLOUGH_CORE, PLOUGH_PACE, isPlough } from './ploughRig';
+import { HULL_BOX, PLOUGH_CORE, PLOUGH_IDLE_PACE, PLOUGH_PACE, isPlough } from './ploughRig';
 import {
   MOVE_HOLD_MS,
   flashStart,
@@ -354,7 +354,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     return {
       status: this.wrecked ? 'downed' : this.status,
       laying: this.laying,
-      ...(this.machine ? { pace: PLOUGH_PACE } : {}),
+      ...(this.machine ? { pace: PLOUGH_PACE, idlePace: PLOUGH_IDLE_PACE } : {}),
       aiming: this.aiming,
       overwatch: this.overwatch,
       moving: now - this.movedAt < MOVE_HOLD_MS,

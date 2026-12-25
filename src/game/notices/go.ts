@@ -13,6 +13,8 @@ export interface Places {
   openResearch(): void;
   openCraft(room: 'fabricator' | 'foundry'): void;
   openBuild(): void;
+  /** The Shuttle Bay sheet, where a shot-down shuttle is rebuilt. */
+  openShuttleBay(): void;
 }
 
 export function goTo(places: Places, target: NoticeTarget): void {
@@ -37,5 +39,7 @@ export function goTo(places: Places, target: NoticeTarget): void {
       return places.openCraft(target.room);
     case 'build':
       return places.openBuild();
+    case 'shuttleBay':
+      return places.openShuttleBay();
   }
 }

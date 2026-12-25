@@ -42,6 +42,7 @@ import type { SignalOverlayPlan, SweepWindow } from '../signal/overlayPlan';
 import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
 import { settlementName } from '../colony/reportText';
+import type { SheetSubject } from '../store/model';
 import type { PanelAction } from '../colony/interaction';
 import { LANDFALL_NIGHT, storyKeys } from '../story/art';
 import {
@@ -178,6 +179,8 @@ const ZOOM_ICON = 20;
 
 /** What the war table needs from the scene that hosts it. */
 export interface EdenHost {
+  /** The speed-up buttons of a sheet's running timers (M4i); none with no store to show. */
+  storeButtons?(subject: SheetSubject): PanelAction[];
   /** The y under the banners, the chips and the colony's Zoom button: the foot's buttons stay below it (M4h). */
   clearTop?(): number;
   readonly state: ColonyState;
@@ -1121,11 +1124,14 @@ export class EdenView {
       return;
     }
     const f = this.host.frame();
+    const subject = this.timerSubject();
+    const timers = subject ? (this.host.storeButtons?.(subject) ?? []) : [];
     // a call's picture is made when its card shows it, and let go with the card
     this.holdCardArt(model.rows.find((r) => r.kind === 'card')?.art?.key ?? null);
     const sig = JSON.stringify([
       model.rows,
       model.actions.map((a) => ({ ...a, command: 0 })),
+      timers.map((a) => [a.id, a.vars]),
       f.w,
       f.h,
       f.wide,
@@ -1133,10 +1139,7 @@ export class EdenView {
     this.sheetActions = model.actions;
     if (sig === this.sheetSig && this.panel.visible) return;
     this.sheetSig = sig;
-    this.panel.setActions(
-      model.actions.map((a) => this.toPanelAction(a)),
-      false,
-    );
+    this.panel.setActions([...model.actions.map((a) => this.toPanelAction(a)), ...timers], false);
     this.panel.show(model.rows, {
       mode: f.wide ? 'side' : 'sheet',
       screenW: f.w,
@@ -1147,6 +1150,18 @@ export class EdenView {
       actionsFirst: true,
     });
     this.layout();
+  }
+
+  /** What the sheet on the table is about, as far as running timers go. */
+  private timerSubject(): SheetSubject | null {
+    const m = this.mode;
+    if (m.kind === 'mission') return { kind: 'mission', missionId: m.id };
+    if (m.kind === 'bay') return { kind: 'shuttleBay' };
+    if (m.kind !== 'hex') return null;
+    const home = this.host.state.eden.settlements.find(
+      (st) => st.job?.hex === this.selected || hexKey(st.q, st.r) === this.selected,
+    );
+    return home ? { kind: 'settlement', settlementId: home.id } : null;
   }
 
   private cardArt: string | null = null;

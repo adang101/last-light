@@ -15,8 +15,9 @@ export const coreExposed = (state: BattleState): boolean =>
 export const PLOUGH_STEP_MS = 420;
 /** Milliseconds the mortar lays before it fires. */
 export const PLOUGH_WINDUP_MS = 560;
-/** The machine's animation runs this much slower than a soldier's. */
-export const PLOUGH_PACE = 2.4;
+/** The machine's stride runs this much slower than a soldier's, and its idle this much. */
+export const PLOUGH_PACE = 3.2;
+export const PLOUGH_IDLE_PACE = 2.4;
 /** The hull hangs this many px above the core's feet: from `bottom` to `top`, `half` px either side. */
 export const HULL_BOX = { top: 152, bottom: 62, half: 50 } as const;
 /** A soldier is about this big on the board, for the see-through test. */

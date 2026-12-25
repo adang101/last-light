@@ -24,11 +24,13 @@ export interface AfterAction {
   tone: Tone;
   rows: Row[];
   /** A tap on the toast opens another sheet instead (the Alert sheet), when set; `signal` marks the Signal sheet, `event` a mid-mission decision card. */
-  opens?: 'alert' | 'signal' | 'event';
+  opens?: 'alert' | 'signal' | 'event' | 'store';
   /** Rows worded again each second while the sheet is open (the Alert sheet's countdowns). */
   live?: () => Row[];
   /** The sheet's buttons (the Signal sheet's), read again whenever the rows are. */
   actions?: () => PanelAction[];
+  /** The sheet closed or gave way to another (the store's art is released). */
+  onClose?: () => void;
 }
 
 const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>

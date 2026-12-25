@@ -636,7 +636,7 @@ export const stalker: Build = (pose, frame, phase = frame / 4) => {
         {
           rot: alongZ(sub(mid, hand), [1, 0, 0.3]),
           glow: tone,
-          taper: [1, 0.9],
+          endScale: [1, 0.9],
         },
       ),
       p(
@@ -648,7 +648,7 @@ export const stalker: Build = (pose, frame, phase = frame / 4) => {
         {
           rot: alongZ(sub(tip, mid), [1, 0, 0.3]),
           glow: Math.min(4, tone + 1),
-          taper: [0.8, 0.15],
+          endScale: [0.8, 0.15],
         },
       ),
     );
@@ -1172,7 +1172,7 @@ export const hierarch: Build = (pose, frame, phase = frame / 4) => {
   const H = (v: V3): V3 => [v[0] + (lean * (v[2] - 12)) / 40, v[1], v[2] + hover];
   // The robe: a dark core lit from below, long blades hung round it in two tiers.
   out.push(
-    p('cap', H([0, 0, 17]), [5.4, 9, 0], VIOLET, 'h-column', { hi: 2, taper: 0.7 }),
+    p('cap', H([0, 0, 17]), [5.4, 9, 0], VIOLET, 'h-column', { hi: 2, endScale: 0.7 }),
     p('ell', H([0, 0, 3]), [4.4, 4.4, 2.2], TEAL, 'h-under', { glow: Math.min(4, pulse + 1) }),
   );
   for (let i = 0; i < 8; i++) {

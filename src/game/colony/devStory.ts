@@ -13,6 +13,7 @@ export function stageBossBattle(
   const next = structuredClone(state);
   const m = next.missions[0];
   if (!m) return state;
+  delete m.battle; // the demo's battle is already open: let it be drawn up again, as the boss's
   const c = next.campaign;
   c.mode = 'story';
   if (boss === 'plough') {
