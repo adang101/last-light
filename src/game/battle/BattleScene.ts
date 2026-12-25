@@ -32,7 +32,7 @@ import {
 } from '../../shared/battle';
 import { createColonySync } from '../../services/colonySync';
 import { BACKEND_KEY } from '../scenes/BootScene';
-import { getBattleSpeed, getReduceMotion, setBattleSpeed, setQuality } from '../settings';
+import { getBattleSpeed, setBattleSpeed, setQuality } from '../settings';
 import {
   DPR,
   DPR_FORCED,
@@ -116,6 +116,7 @@ import type { Decal } from './battleFxModel';
 import { defenseMinMinutes } from '../../shared/aegis';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, zoomScale, type Rotation } from './iso';
+import { motionCounter, reducedMotion } from '../motion';
 
 /** How often a mission battle tells the server the player is here (well inside the 30-minute online window). */
 const HEARTBEAT_MS = 4 * 60_000;
@@ -280,14 +281,13 @@ export class BattleScene extends Phaser.Scene {
     if (this.range) this.initial = buildRangeBattle(this.range);
     this.camp = (this.initial ?? saved)?.survivors?.[0]?.pos ?? null;
     this.dropIntroAt =
-      mission?.context.spec.drop === true && !saved && !getReduceMotion() ? Infinity : null;
+      mission?.context.spec.drop === true && !saved && !reducedMotion() ? Infinity : null;
     this.state = saved ?? this.initial ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
     this.iso = new IsoRenderer(this);
-    this.iso.reduceMotion = getReduceMotion();
     this.iso.buildings = map.buildings ?? [];
-    this.ambience = new Ambience(this, getReduceMotion());
+    this.ambience = new Ambience(this);
     this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
     this.hud = new BattleHud(this, {
@@ -310,9 +310,9 @@ export class BattleScene extends Phaser.Scene {
     this.debriefPanel = new AfterActionPanel(this, () => this.leaveToColony());
     this.player = new EventPlayer(this, this.iso, {
       speed: () => this.speed,
-      reduceMotion: () => getReduceMotion(),
+      reduceMotion: () => reducedMotion(),
       log: (line) => this.pushLog(line),
-      banner: (text) => this.hud.banner(text, getReduceMotion()),
+      banner: (text) => this.hud.banner(text, reducedMotion()),
       contact: (podId) => this.callContact(podId),
       notice: (text) => this.hud.toast(text, 3200),
       alive: () => this.alive,
@@ -334,7 +334,7 @@ export class BattleScene extends Phaser.Scene {
     this.hud.setBarEnabled(
       this.state.units.some((u) => u.team === 'player' && (u.abilities?.length ?? 0) > 0),
     );
-    if (night && NightFx.available(this)) this.night = new NightFx(this, getReduceMotion());
+    if (night && NightFx.available(this)) this.night = new NightFx(this);
     const call = mission?.context.spec.call;
     if (call) this.iso.unitMarks = callMarks(this.state, call);
     this.iso.build(this.state, this.visible);
@@ -342,7 +342,7 @@ export class BattleScene extends Phaser.Scene {
     battleFxArt.load(this, DPR);
     this.fx = new AbilityFx(this, this.iso, {
       speed: () => this.speed,
-      reduceMotion: () => getReduceMotion(),
+      reduceMotion: () => reducedMotion(),
     });
     this.layout();
     this.bindInput();
@@ -373,7 +373,7 @@ export class BattleScene extends Phaser.Scene {
     if (big || viewSize(this).w < 600) this.iso.setZoom(2);
     this.mapShown = true;
     this.selectFirst();
-    this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
+    this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), reducedMotion());
     this.refresh();
     this.frameFirstSighting();
     this.startCall();
@@ -516,22 +516,12 @@ export class BattleScene extends Phaser.Scene {
     this.intro = new LandmarkIntro({
       home: this.iso.getView(),
       target: { x: at.x, y: at.y - HULL_BOX.bottom },
-      reduceMotion: getReduceMotion(),
+      reduceMotion: reducedMotion(),
       panTo: (p) => {
         this.iso.panTo(p);
         this.updateMinimap();
       },
-      animate: (ms, step, done) => {
-        const tween = this.tweens.addCounter({
-          from: 0,
-          to: 1,
-          duration: ms,
-          ease: 'Sine.easeInOut',
-          onUpdate: (tw) => step(tw.getValue() ?? 0),
-          onComplete: done,
-        });
-        return () => tween.stop();
-      },
+      animate: (ms, step, done) => motionCounter(this, ms, step, done, 'Sine.easeInOut'),
       wait: (ms, done) => {
         const timer = this.time.delayedCall(ms, done);
         return () => timer.remove();
@@ -1246,7 +1236,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (action.type === 'endTurn') {
       void this.autosave();
-      this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
+      this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), reducedMotion());
       this.fx?.newTurn();
       this.selectFirst();
     } else {

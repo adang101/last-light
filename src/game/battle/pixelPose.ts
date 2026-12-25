@@ -6,6 +6,7 @@
  * > walk (while the unit is moving) > idle (loop, each unit on its own phase). With reduce motion
  * every loop holds its first frame and the shot goes straight to aim.
  */
+import { MIN_CHANGE_MS } from '../motion';
 import { POSE_FRAMES, POSE_MS, frameName, type UnitPose } from '../pixel/atlas';
 
 /** How long the white hit flash lasts, in ms. */
@@ -71,6 +72,10 @@ export function selectFrameName(i: PoseInput, facing: number): string {
   const p = selectPose(i);
   return frameName(p.pose, facing, p.frame);
 }
+
+/** When the white flash of a hit at `now` starts: a quick second hit keeps the last one, within the flash limit. */
+export const flashStart = (last: number | null, now: number): number =>
+  last === null || now - last >= 2 * MIN_CHANGE_MS ? now : last;
 
 /** True while the white hit flash should tint the figure. */
 export const isHitFlash = (hitAgeMs: number | null): boolean =>

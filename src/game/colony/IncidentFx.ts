@@ -7,7 +7,7 @@
  */
 import { t } from '../../i18n';
 import Phaser from 'phaser';
-import { getReduceMotion } from '../settings';
+import { MIN_CHANGE_MS, blinkLit, loopFrame, reducedMotion, wave } from '../motion';
 import type { ColonyEvent, ColonyState, Room } from '../../shared/colony';
 import { isWrecked } from '../../shared/colony';
 import { DPR } from '../ui/display';
@@ -63,6 +63,7 @@ import {
   vigilFrame,
   vigilOverhead,
   warningMarkers,
+  incidentRoomIds,
 } from './incidentModel';
 import type { WarningMarker } from './incidentModel';
 
@@ -426,6 +427,7 @@ export class IncidentFx {
   /** Redraw what differs after the state changed. `minute` is the clock's minute (the markers' countdowns). */
   sync(state: ColonyState, minute: number): void {
     this.rooms = state.rooms;
+    this.incidentRooms = incidentRoomIds(state);
     this.syncSprites(state);
     this.syncMarkers(state, minute);
     this.syncBadges(state);
@@ -693,23 +695,25 @@ export class IncidentFx {
   // --- per frame ----------------------------------------------------------------------------------------------------
   update(time: number): void {
     this.lastTime = time;
-    const still = getReduceMotion();
+    const still = reducedMotion();
     for (const s of this.sprites.values()) {
       const n = s.item.keys.length;
       if (n <= 1 || s.item.ms === 0) continue;
-      const frame = still ? s.item.phase % n : (Math.floor(time / s.item.ms) + s.item.phase) % n;
+      const frame = loopFrame(time, s.item.ms, n, s.item.phase);
       if (frame === s.frame) continue;
       s.frame = frame;
       s.img.setTexture(s.item.keys[frame]!).setDisplaySize(s.item.w, s.item.h);
     }
-    const lit = still || Math.floor(time / WARN_BLINK_MS) % 2 === 0;
+    const lit = blinkLit(time, WARN_BLINK_MS);
     for (const m of this.markers.values()) {
       const key = colonyKeys.warning(lit ? 0 : WARN_FRAMES - 1);
       if (m.img.texture.key !== key) m.img.setTexture(key).setDisplaySize(WARN_W, WARN_H);
     }
     for (let i = this.lances.length - 1; i >= 0; i--) {
       const l = this.lances[i]!;
-      const frame = Math.floor((time - l.at) / LANCE_MS);
+      // a strike plays once; under reduced motion it stands as its scorch
+      const played = Math.floor((time - l.at) / LANCE_MS);
+      const frame = still ? Math.max(played, LANCE_FRAMES - 1) : played;
       if (frame >= LANCE_FRAMES + 3) {
         // the scorch holds a moment, then fades
         l.img.destroy();
@@ -731,7 +735,8 @@ export class IncidentFx {
         continue;
       }
       const n = b.keys.length;
-      const step = still ? 0 : Math.floor((time - b.at) / b.ms);
+      const frameMs = b.once ? b.ms : Math.max(MIN_CHANGE_MS, b.ms);
+      const step = still ? 0 : Math.floor((time - b.at) / frameMs);
       const key = b.keys[b.once ? Math.min(n - 1, step) : step % n]!;
       if (b.img.texture.key !== key) b.img.setTexture(key);
     }
@@ -739,17 +744,18 @@ export class IncidentFx {
     for (const [id, img] of this.hurt) {
       const at = this.host.actorAt(id);
       img.setVisible(at !== null);
-      if (at) img.setPosition(at.x, at.y - 76 + (still ? 0 : Math.sin(time / 380) * 2));
+      if (at) img.setPosition(at.x, at.y - 76 + wave(time, 380) * 2);
     }
-    this.drawFlash(time, still);
+    this.drawFlash(time);
+    if (still) this.outlineIncidents();
   }
 
   /** The prologue's struck rooms pulse red until the crew choose one. */
-  private drawFlash(time: number, still: boolean): void {
+  private drawFlash(time: number): void {
     const g = this.flash;
     g.clear();
     if (this.prologueRooms.length === 0) return;
-    const k = still ? 0.6 : 0.5 + 0.5 * Math.sin(time / 260);
+    const k = 0.5 + 0.5 * wave(time, 260, 0, 0.2);
     for (const id of this.prologueRooms) {
       const room = this.roomById(id);
       if (!room) continue;
@@ -759,6 +765,17 @@ export class IncidentFx {
     }
   }
 
+  /** Reduced motion (M4h): the frames hold still, so each room with an incident wears a steady red outline. */
+  private outlineIncidents(): void {
+    for (const id of this.incidentRooms) {
+      const room = this.roomById(id);
+      if (!room) continue;
+      const r = roomRect(room);
+      this.flash.lineStyle(5, COLORS.danger, 1).strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    }
+  }
+
+  private incidentRooms: string[] = [];
   private rooms: readonly Room[] = [];
   private roomById(id: string): Room | undefined {
     return this.rooms.find((r) => r.id === id);
@@ -771,6 +788,7 @@ export class IncidentFx {
       markers: [...this.markers.values()].map((m) => ({ roomId: m.roomId, text: m.text })),
       badges: [...this.badges.values()].map((b) => ({ roomId: b.roomId, n: b.n })),
       hurt: this.hurtIds,
+      outlined: reducedMotion() ? [...this.incidentRooms] : [],
       lances: this.lances.length,
       bursts: this.bursts.length,
       vigil: this.vigil.visible ? this.vigil.texture.key : null,

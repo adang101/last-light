@@ -15,7 +15,6 @@ import { DPR, pointerXY } from '../ui/display';
 import { COLORS } from '../ui/theme';
 import {
   getBoardNoticeSeen,
-  getReduceMotion,
   getSignalOverlay,
   setBoardNoticeSeen,
   setSignalOverlay,
@@ -131,6 +130,7 @@ import { recallCandidates, sendCandidates } from './settlementPanel';
 import { checkMinute } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 import { lastShuttleRun, stripModel } from './shuttleStrip';
+import { loopFrame, motionTween, reducedMotion, wave } from '../motion';
 
 /** What the sheet on the table shows: the selected hex, a mission in the field, or a mission briefing in the making. */
 type SheetMode =
@@ -732,14 +732,14 @@ export class EdenView {
   private zoomTo(target: MapView): void {
     this.zoomTween?.stop();
     this.zoomTween = null;
-    if (getReduceMotion()) {
+    if (reducedMotion()) {
       this.setView(target);
       return;
     }
     const from = { ...this.view };
     const at = { k: 0 };
     this.regions.hide(); // the names come back where the camera lands
-    this.zoomTween = this.scene.tweens.add({
+    this.zoomTween = motionTween(this.scene, {
       targets: at,
       k: 1,
       duration: ZOOM_MS,
@@ -887,18 +887,17 @@ export class EdenView {
 
   /** Per frame: the pulse rings widen, the Pylons' field closes in (frame 0 under reduced motion). */
   private updateSignal(time: number): void {
-    const still = getReduceMotion();
-    const pulse = still ? 0 : Math.floor(time / PULSE_MS_FRAME) % PULSE_FRAMES;
+    const pulse = loopFrame(time, PULSE_MS_FRAME, PULSE_FRAMES);
     for (const p of this.signalPulses) {
       const key = edenKeys.signalPulse(p.level, pulse);
       if (p.img.texture.key !== key && this.scene.textures.exists(key)) p.img.setTexture(key);
     }
-    const field = still ? 0 : Math.floor(time / FIELD_MS) % FIELD_FRAMES;
+    const field = loopFrame(time, FIELD_MS, FIELD_FRAMES);
     for (const img of this.signalFields) {
       const key = edenKeys.pylonField(field);
       if (img.texture.key !== key && this.scene.textures.exists(key)) img.setTexture(key);
     }
-    this.syncSweep(time, still);
+    this.syncSweep(time);
   }
 
   /**
@@ -906,20 +905,20 @@ export class EdenView {
    * (placed from the server clock, so it moves whether or not motion is reduced; only its frames are motion). During
    * Wren's warning the recon craft closes in from the west edge.
    */
-  private syncSweep(time: number, still: boolean): void {
+  private syncSweep(time: number): void {
     const plan = this.signalShown ? sweepPlan(this.sweepSpan, this.host.nowMs() / 60_000) : null;
     this.sweepImg.setVisible(plan?.kind === 'sweep');
     this.reconImg.setVisible(plan?.kind === 'warning');
     if (!plan) return;
     const b = this.bounds;
     if (plan.kind === 'sweep') {
-      const key = edenKeys.sweep(still ? 0 : Math.floor(time / SWEEP_MS) % SWEEP_FRAMES);
+      const key = edenKeys.sweep(loopFrame(time, SWEEP_MS, SWEEP_FRAMES));
       if (this.sweepImg.texture.key !== key && this.scene.textures.exists(key)) {
         this.sweepImg.setTexture(key);
       }
       this.sweepImg.setPosition(this.snap(b.x + plan.progress * b.w), this.snap(b.y + b.h * 0.3));
     } else {
-      const key = edenKeys.recon(still ? 0 : Math.floor(time / RECON_MS) % RECON_FRAMES);
+      const key = edenKeys.recon(loopFrame(time, RECON_MS, RECON_FRAMES));
       if (this.reconImg.texture.key !== key && this.scene.textures.exists(key)) {
         this.reconImg.setTexture(key);
       }
@@ -1897,7 +1896,7 @@ export class EdenView {
   }
 
   private syncMarkers(time: number): void {
-    const still = getReduceMotion();
+    const still = reducedMotion();
     const minute = this.host.nowMs() / 60_000;
     this.noteSpentCalls();
     this.markers = [
@@ -1931,14 +1930,12 @@ export class EdenView {
         ).add(img);
       } else if (img.texture.key !== m.key) img.setTexture(m.key);
       const bob =
-        (m.kind === 'dropship' || m.kind === 'pods') && !still
-          ? Math.sin((time / BOB_MS) * Math.PI * 2) * 2
-          : 0;
+        m.kind === 'dropship' || m.kind === 'pods' ? wave(time, BOB_MS / (2 * Math.PI)) * 2 : 0;
       const pulse =
-        (m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'launch') && !still
-          ? 0.8 + 0.2 * Math.sin((time / 700) * Math.PI * 2)
-          : m.kind === 'story' && !still
-            ? 0.8 + 0.2 * Math.sin((time / 900) * Math.PI * 2)
+        m.kind === 'beacon' || m.kind === 'warn' || m.kind === 'launch'
+          ? 0.8 + 0.2 * wave(time, 700 / (2 * Math.PI), 0, 1)
+          : m.kind === 'story'
+            ? 0.8 + 0.2 * wave(time, 900 / (2 * Math.PI), 0, 1)
             : 1;
       img.setPosition(this.snap(m.x), this.snap(m.y + bob)).setAlpha(m.alpha * pulse);
     }
@@ -1968,10 +1965,10 @@ export class EdenView {
       this.snap(at.y + off.y),
     );
     this.beaconLayer.add(img);
-    this.scene.tweens.add({
+    motionTween(this.scene, {
       targets: img,
       alpha: 0,
-      y: img.y - (getReduceMotion() ? 0 : 12),
+      y: img.y - (reducedMotion() ? 0 : 12),
       duration: 2500,
       ease: 'Sine.easeIn',
       onComplete: () => img.destroy(),
@@ -1995,7 +1992,7 @@ export class EdenView {
           ? edenKeys.cinderDrop(f)
           : edenKeys.foundryRuin;
     if (!this.scene.textures.exists(keyOf(0))) return;
-    const still = getReduceMotion();
+    const still = reducedMotion();
     const img = this.makeImage(keyOf(still ? frames - 1 : 0)).setPosition(
       this.snap(at.x),
       this.snap(at.y),
@@ -2012,7 +2009,7 @@ export class EdenView {
         },
       });
     }
-    this.scene.tweens.add({
+    motionTween(this.scene, {
       targets: img,
       alpha: 0,
       delay: what === 'ruin' ? 5000 : 220 * frames + 600,
@@ -2027,13 +2024,13 @@ export class EdenView {
     this.syncCovering(time);
     this.applySignalOverlay();
     this.updateSignal(time);
-    if (getReduceMotion()) return;
+    if (reducedMotion()) return;
     for (const p of this.pulses) {
-      const k = 0.5 + 0.5 * Math.sin((time / PULSE_MS) * Math.PI * 2 + p.phase);
+      const k = 0.5 + 0.5 * wave(time, PULSE_MS / (2 * Math.PI), p.phase);
       p.img.setAlpha(p.base * (0.55 + 0.45 * k));
       if (!this.pixel) p.img.setScale(1 + 0.06 * k);
     }
-    const bob = Math.sin((time / BOB_MS) * Math.PI * 2) * 2.5;
+    const bob = wave(time, BOB_MS / (2 * Math.PI)) * 2.5;
     const landing = this.host.state.eden.landing.split(',').map(Number) as [number, number];
     const at = hexToScreen(landing[0], landing[1]);
     this.shuttle.setPosition(
@@ -2050,7 +2047,7 @@ export class EdenView {
     const on = state.eden.shuttle.order === 'covering' && coveringReady(state, state.minute);
     this.covering.setVisible(on);
     if (!on) return;
-    const frame = getReduceMotion() ? 0 : Math.floor(time / COVERING_MS) % COVERING_FRAMES;
+    const frame = loopFrame(time, COVERING_MS, COVERING_FRAMES);
     const key = edenKeys.covering(frame);
     if (this.covering.texture.key !== key) this.covering.setTexture(key);
     this.covering.setPosition(this.shuttle.x, this.shuttle.y);

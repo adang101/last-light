@@ -10,7 +10,8 @@ import { loadBattle } from '../battle/battleSave';
 import { getBattleMap } from '../battle/battleMap';
 import { isBattleArtReady, prepareBattleArt } from '../battle/battleArt';
 import { DEMO_SLOT, seedMissionDemo } from '../battle/missionDemo';
-import { getReduceMotion, onSettingsChange } from '../settings';
+import { onSettingsChange } from '../settings';
+import { reducedMotion } from '../motion';
 import { PickList } from '../colony/PickList';
 import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
 import { Button } from '../ui/Button';
@@ -80,7 +81,7 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setResolution(dpr);
 
-    this.ambience = new Ambience(this, getReduceMotion(), 30);
+    this.ambience = new Ambience(this, 30);
     // Dark holographic scrim behind the UI so the key art's squad stays clear of text.
     this.scrim = this.add.graphics().setDepth(-1);
     this.title = text('#ecebe6');
@@ -222,7 +223,7 @@ export class TitleScene extends Phaser.Scene {
     this.scale.on('resize', this.layout, this);
     // P5 parallax: the key art's layers slide a few art px against each other as the pointer moves
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (!this.pixelArt || getReduceMotion()) return;
+      if (!this.pixelArt || reducedMotion()) return;
       const { w } = viewSize(this);
       const shift = Math.round(((p.x / Math.max(1, w)) * 2 - 1) * -PARALLAX_PX);
       if (shift !== this.pixelArt.shift) {
@@ -236,7 +237,11 @@ export class TitleScene extends Phaser.Scene {
       this.layout();
     });
     // the title's own effects follow a changed setting at once
-    const unheard = onSettingsChange(() => this.drawPixelArt());
+    const unheard = onSettingsChange(() => {
+      if (!reducedMotion() || !this.pixelArt) return;
+      this.pixelArt.shift = 0; // the parallax comes to rest
+      this.drawPixelArt();
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
       unheard();

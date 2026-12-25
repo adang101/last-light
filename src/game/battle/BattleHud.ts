@@ -9,6 +9,7 @@ import { HudButton } from './HudButton';
 import { AbilityBarView, SLOT, barWidth } from './AbilityBarView';
 import type { BarSlot } from './abilityBar';
 import { UNIT_COLORS } from './UnitSprite';
+import { motionTween } from '../motion';
 
 export type SpeedMode = 'x1' | 'x2' | 'skip';
 
@@ -814,7 +815,7 @@ export class BattleHud {
     // long lines wrap inside the screen instead of running off both edges
     this.bannerText.setText(text).setVisible(true).setAlpha(1);
     this.scene.tweens.killTweensOf(this.bannerText);
-    this.scene.tweens.add({
+    motionTween(this.scene, {
       targets: this.bannerText,
       alpha: 0,
       delay: reduceMotion ? 600 : 500,

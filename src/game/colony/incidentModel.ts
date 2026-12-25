@@ -453,6 +453,11 @@ export function incidentActions(host: IncidentHost, room: Room, minute: number):
   return out;
 }
 
+/** The rooms with an incident running (outlined in steady red under reduced motion, M4h). */
+export const incidentRoomIds = (state: Pick<ColonyState, 'vault'>): string[] => [
+  ...new Set(state.vault.incidents.flatMap((i) => (i.roomId === null ? [] : [i.roomId]))),
+];
+
 // --- warning markers -----------------------------------------------------------------------------------------------
 
 export interface WarningMarker {

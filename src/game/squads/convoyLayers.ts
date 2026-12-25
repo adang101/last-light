@@ -3,6 +3,7 @@
  * camp, the Plough), the Long Convoy's lanes and its column, all read from the colony state. The column moves with its
  * own minutes on the road, so it moves with reduced motion too; only its two rolling frames are motion.
  */
+import { loopFrame } from '../motion';
 import type { ColonyState } from '../../shared/colony';
 import { convoyView, storySites, wreckView } from '../../shared/colony';
 import { hexKey, parseHexKey } from '../../shared/eden/hex';
@@ -94,7 +95,7 @@ export function convoyMarkers(s: ColonyState, time = 0, still = false): MarkerSp
   const b = next ? hexToScreen(next.q, next.r) : a;
   const k = next ? left / v.costs[i]! : 0;
   const rolling = look === 'moving';
-  const frame = rolling && !still ? Math.floor(time / CONVOY_FRAME_MS) % CONVOY_FRAMES : 0;
+  const frame = rolling && !still ? loopFrame(time, CONVOY_FRAME_MS, CONVOY_FRAMES) : 0;
   return mark(
     hex,
     a.x + (b.x - a.x) * k,

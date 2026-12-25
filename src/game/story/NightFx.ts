@@ -5,6 +5,7 @@
  */
 import Phaser from 'phaser';
 import { LANDFALL_NIGHT, NIGHT_BEAM, NIGHT_FLARE, storyKeys } from './art';
+import { wave } from '../motion';
 
 const FLARES = [
   { x: 0.28, y: 0.4, phase: 0 },
@@ -18,10 +19,7 @@ export class NightFx {
   private readonly beams: Phaser.GameObjects.Image[] = [];
   private w = 0;
 
-  constructor(
-    scene: Phaser.Scene,
-    private readonly still: boolean,
-  ) {
+  constructor(scene: Phaser.Scene) {
     const depth = 900;
     this.grade = scene.add
       .image(0, 0, storyKeys.nightGrade)
@@ -72,13 +70,14 @@ export class NightFx {
   }
 
   update(time: number): void {
-    if (this.still || this.w === 0) return;
+    if (this.w === 0) return;
     this.flares.forEach((f, i) => {
       const d = FLARES[i]!;
-      f.setAlpha(0.42 + 0.2 * Math.sin(time / 260 + d.phase) * Math.sin(time / 910 + d.phase));
+      // still: the grade stays, the flares burn steady and the beams rest at their angle
+      f.setAlpha(0.42 + 0.2 * wave(time, 260, d.phase) * wave(time, 910, d.phase));
     });
     this.beams.forEach((b, i) => {
-      const sweep = Math.sin(time / 2600 + i * 2.4);
+      const sweep = wave(time, 2600, i * 2.4);
       b.setAngle((i === 0 ? 18 : -18) + sweep * 22);
     });
   }

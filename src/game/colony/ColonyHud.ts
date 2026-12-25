@@ -7,7 +7,7 @@ import type { Rect } from './layout';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
-import { getReduceMotion } from '../settings';
+import { motionTween, reducedMotion } from '../motion';
 import { SETTINGS_W, SettingsButton } from '../ui/SettingsButton';
 import type { PanelAction } from './interaction';
 import { ScrollDrag } from './scrollDrag';
@@ -376,15 +376,14 @@ export class TopBar {
   pulse(id: string): void {
     const c = this.chips.find((k) => k.id === id);
     if (!c || !c.shown) return;
-    const calm = getReduceMotion();
     const glow = this.scene.add
       .rectangle(c.x + c.w / 2, c.y + CHIP_H / 2, c.w, CHIP_H, COLORS.amber, 0.55)
       .setDepth(HUD_DEPTH + 4);
-    this.scene.tweens.add({
+    motionTween(this.scene, {
       targets: glow,
       alpha: 0,
-      scaleX: calm ? 1 : 1.18,
-      scaleY: calm ? 1 : 1.35,
+      scaleX: reducedMotion() ? 1 : 1.18, // the chip flashes once without swelling
+      scaleY: reducedMotion() ? 1 : 1.35,
       duration: 360,
       ease: 'Sine.easeOut',
       onComplete: () => glow.destroy(),

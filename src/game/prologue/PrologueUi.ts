@@ -43,6 +43,7 @@ import type {
   ProloguePhase,
   StripLayout,
 } from './prologueModel';
+import { loopFrame, motionTween, wave } from '../motion';
 
 export interface PrologueHost {
   readonly state: ColonyState;
@@ -157,7 +158,7 @@ export class PrologueUi {
     const phase = prologuePhase(s);
     const { w, h } = viewSize(this.scene);
     const model = this.host.busy() ? null : prologueCard(s, this.dismissed);
-    const frame = Math.floor(time / FRAME_MS) % 2;
+    const frame = loopFrame(time, FRAME_MS, 2);
     const sig = [
       phase,
       model?.id ?? '',
@@ -843,12 +844,12 @@ export class PrologueUi {
         const fromX = r.x + (foe.x - 4) * k;
         const toX = r.x + (ember.x + ember.w - 10) * k;
         t0.setX(fromX);
-        scene.tweens.add({ targets: t0, x: toX, duration: 420, ease: 'Quad.easeIn' });
+        motionTween(scene, { targets: t0, x: toX, duration: 420, ease: 'Quad.easeIn' });
         keep(t0, 460);
         const h = img(prologueKeys.hit(2), ember.x + ember.w - 18, mid(ember), 0, 0.5);
         if (h) {
           h.setAlpha(0);
-          scene.tweens.add({ targets: h, alpha: 1, delay: 360, duration: 60, yoyo: true });
+          motionTween(scene, { targets: h, alpha: 1, delay: 360, duration: 60, yoyo: true });
           keep(h, 560);
         }
       }
@@ -867,7 +868,7 @@ export class PrologueUi {
           0.5,
         );
         if (!fall) continue;
-        scene.tweens.add({
+        motionTween(scene, {
           targets: fall,
           y: fall.y + 38 * k,
           alpha: 0,
@@ -929,7 +930,7 @@ export class PrologueUi {
     const s = this.host.state;
     const phase = prologuePhase(s);
     if (this.card) return;
-    const pulse = 0.75 + 0.25 * Math.sin(time / 260);
+    const pulse = 0.75 + 0.25 * wave(time, 260, 0, 1);
     const bracket = (r: Rect, color: number, a: number): void => {
       const c = 10;
       g.lineStyle(3, color, a);

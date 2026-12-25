@@ -28,6 +28,7 @@ import {
 } from './ploughRig';
 import { arcPoint, ploughBearing } from './landmark';
 import { knownLandmarks } from '../../shared/battle/plough';
+import { motionTween } from '../motion';
 
 /** How long the mortar's traced arc stays up, and how long the camera takes to follow the shell. */
 const TRACE_HOLD_MS = 2000;
@@ -91,7 +92,7 @@ export class EventPlayer {
       return d > 0 ? this.wait(ms) : Promise.resolve();
     }
     return new Promise((resolve) => {
-      this.scene.tweens.add({ ...config, duration: d, onComplete: () => resolve() });
+      motionTween(this.scene, { ...config, duration: d, onComplete: () => resolve() });
     });
   }
 
@@ -259,7 +260,7 @@ export class EventPlayer {
     const snap = async (leg: UnitSprite): Promise<void> => {
       void r.burst({ x: leg.x, y: leg.y - 40 }, 0xffa23a, 40, 380);
       if (!still && this.dur(1) > 0)
-        this.scene.tweens.add({
+        motionTween(this.scene, {
           targets: leg,
           fxX: { from: 6, to: 0 },
           duration: this.dur(260),
@@ -769,7 +770,7 @@ export class EventPlayer {
 
     tg.playHit();
     if (!this.hooks.reduceMotion() && this.dur(1) > 0) {
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: tg,
         fxX: { from: 5, to: 0 },
         duration: this.dur(200),

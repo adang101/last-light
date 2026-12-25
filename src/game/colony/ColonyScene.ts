@@ -46,7 +46,7 @@ import type {
 } from '../../shared/colony';
 import { trayResource } from '../../shared/colony/core';
 import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
-import { getReduceMotion } from '../settings';
+import { easeShare, loopFrame, motionStep, motionTween, reducedMotion, wave } from '../motion';
 import { relaxedTimersAction, rememberRelaxedTimers } from './relaxedPreference';
 import { BACKEND_KEY } from '../scenes/BootScene';
 import {
@@ -1406,7 +1406,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Alternate the overlay's two frames about twice a second (still under reduced motion). */
   private updateLabFx(time: number): void {
     if (this.labFx.size === 0) return;
-    const frame = getReduceMotion() ? 0 : Math.floor(time / 500) % LAB_ACTIVE_FRAMES;
+    const frame = loopFrame(time, 500, LAB_ACTIVE_FRAMES);
     for (const [id, img] of this.labFx) {
       if (!img.visible) continue;
       const room = this.state.rooms.find((r) => r.id === id);
@@ -1461,14 +1461,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** Loop the working frames (the Core about every 180 ms, the Array every 220 ms); frame 0 under reduced motion. */
   private updateSignalFx(time: number): void {
     if (this.signalFx.size === 0) return;
-    const still = getReduceMotion();
     for (const { img, fx } of this.signalFx.values()) {
       if (!img.visible) continue;
-      const frame = still
-        ? 0
-        : fx.kind === 'core'
-          ? Math.floor(time / 180) % CORE_FRAMES
-          : Math.floor(time / 220) % COMMS_FRAMES;
+      const frame =
+        fx.kind === 'core' ? loopFrame(time, 180, CORE_FRAMES) : loopFrame(time, 220, COMMS_FRAMES);
       const key = this.signalFxKey(fx, frame);
       if (img.texture.key !== key && this.textures.exists(key)) img.setTexture(key);
     }
@@ -1548,7 +1544,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           if (moved && a.route.stage !== 'ride') this.startCommute(a, true);
           continue;
         }
-        if (moved && !getReduceMotion() && this.ready && this.commuteOk(a)) {
+        if (moved && !reducedMotion() && this.ready && this.commuteOk(a)) {
           this.startCommute(a, true);
           if (a.route) continue;
         }
@@ -1873,7 +1869,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** "+N" pops above the room and the tray icon flies to its chip, which pulses (about 600 ms). */
   private collectFx(events: readonly ColonyEvent[]): void {
-    if (getReduceMotion()) return;
+    if (reducedMotion()) return;
     let n = 0;
     for (const e of events) {
       if (e.type !== 'collected') continue;
@@ -1894,7 +1890,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         .setOrigin(0.5, 1)
         .setResolution(DPR * 1.5);
       this.layerFx.add(pop);
-      this.tweens.add({
+      motionTween(this, {
         targets: pop,
         y: wy - 56,
         alpha: 0,
@@ -1910,7 +1906,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         .image(from.x, from.y, colonyKeys.tray(e.resource))
         .setScale(this.view.zoom / DPR)
         .setDepth(HUD_DEPTH + 10);
-      this.tweens.add({
+      motionTween(this, {
         targets: icon,
         x: chip.x,
         y: chip.y,
@@ -3791,7 +3787,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateAmbient(time);
     this.updateLabFx(time);
     this.updateSignalFx(time);
-    this.groundFx?.update(time, getReduceMotion(), this.state);
+    this.groundFx?.update(time, reducedMotion(), this.state);
     this.incidentFx.update(time);
     this.refreshTips(false);
     this.eventLine.place(
@@ -3828,7 +3824,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
       return;
     }
-    const k = getReduceMotion() ? 1 : 1 - Math.exp(-dt / 70);
+    const k = easeShare(dt, 70);
     this.view = {
       zoom: v.zoom + (g.zoom - v.zoom) * k,
       scrollX: v.scrollX + (g.scrollX - v.scrollX) * k,
@@ -3843,13 +3839,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.ambientAt = time;
     const g = this.ambientG;
     g.clear();
-    const still = getReduceMotion();
     let idx = 0;
     for (const room of this.state.rooms) {
       if (room.construction || !room.powered) continue;
       const r = roomRect(room);
       if (room.type === 'reactor') {
-        const k = still ? 0.5 : 0.5 + 0.5 * Math.sin(time / 900 + idx);
+        const k = 0.5 + 0.5 * wave(time, 900, idx);
         g.fillStyle(0xe8b04a, 0.025 + 0.075 * k).fillRect(
           r.x + BAY_INSET,
           r.y + 4,
@@ -3857,8 +3852,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           CELL_H - 18,
         );
       } else if (room.type === 'hydroponics') {
-        const bucket = Math.floor(time / 130);
-        const dip = !still && hash2(bucket, idx, 77) > 0.96;
+        // a lamp dips for one step now and then, never faster than the flash limit
+        const dip = !reducedMotion() && hash2(motionStep(time, 130), idx, 77) > 0.96;
         const a = dip ? 0.01 : 0.1;
         g.fillStyle(0xdfeab0, a).fillRect(
           r.x + BAY_INSET + 4,
@@ -3872,15 +3867,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   private updateTrays(time: number): void {
-    const still = getReduceMotion();
     for (const v of this.roomViews.values()) {
       if (!v.tray.visible) continue;
-      v.tray.y = v.trayBase + (still ? 0 : Math.sin(time / 420 + v.trayBase) * 3);
+      v.tray.y = v.trayBase + wave(time, 420, v.trayBase) * 3;
     }
   }
 
   private updateActors(dt: number, time: number): void {
-    const still = getReduceMotion();
+    const still = reducedMotion();
     const ring = this.ring;
     ring.clear();
     this.updateLift(dt);

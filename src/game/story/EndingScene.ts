@@ -11,7 +11,7 @@ import { PULSE_RING, storyKeys } from './art';
 import { ENDING } from './art';
 import { actTwoEndingLayout, endingLayout } from './endingLayout';
 import { ensureStoryArt, loadStoryArt, releaseStoryArt } from './artSource';
-import { getReduceMotion } from '../settings';
+import { motionTween, reducedMotion } from '../motion';
 
 const RING_EVERY_MS = 1400;
 const RING_LIFE_MS = 4200;
@@ -142,14 +142,14 @@ export class EndingScene extends Phaser.Scene {
       primary: this.page === 0,
       onClick: () => (this.page === 0 ? this.turnPage() : this.leave()),
     });
-    if (!getReduceMotion()) {
+    if (!reducedMotion()) {
       for (const [o, delay] of [
         [title, 100],
         [words, 500],
         [next, 900],
       ] as const) {
         o.setAlpha(0);
-        this.tweens.add({ targets: o, alpha: 1, duration: 900, delay });
+        motionTween(this, { targets: o, alpha: 1, duration: 900, delay });
       }
     }
     this.ready = true;
@@ -215,9 +215,9 @@ export class EndingScene extends Phaser.Scene {
       minWidth: 140,
       onClick: () => this.leave(),
     }).setAlpha(0);
-    this.tweens.add({ targets: word, alpha: 1, duration: 1800, delay: 600 });
-    this.tweens.add({ targets: lines, alpha: 1, duration: 1600, delay: 2200 });
-    this.tweens.add({
+    motionTween(this, { targets: word, alpha: 1, duration: 1800, delay: 600 });
+    motionTween(this, { targets: lines, alpha: 1, duration: 1600, delay: 2200 });
+    motionTween(this, {
       targets: begin ? [tbc, begin, back] : [tbc, back],
       alpha: 1,
       duration: 1400,
@@ -236,7 +236,8 @@ export class EndingScene extends Phaser.Scene {
   }
 
   update(time: number): void {
-    if (!this.ready || this.data0.act === 2 || time < this.nextRing) return;
+    // the pulse rings are a loop: none while motion is reduced
+    if (!this.ready || this.data0.act === 2 || reducedMotion() || time < this.nextRing) return;
     this.nextRing = time + RING_EVERY_MS;
     const { w, h } = viewSize(this);
     const k = endingLayout(w, h).k;
@@ -247,7 +248,7 @@ export class EndingScene extends Phaser.Scene {
     const base = (PULSE_RING.w * k) / ring.width; // nominal size on screen at scale 1
     ring.setScale(0.2 * base, 0.2 * base * 0.45);
     this.rings.add(ring);
-    this.tweens.add({
+    motionTween(this, {
       targets: ring,
       scaleX: 3 * base,
       scaleY: 3 * base * 0.45,

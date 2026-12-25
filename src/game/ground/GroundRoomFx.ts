@@ -19,6 +19,7 @@ import { DROP_BAY, HANGAR } from '../pixel/ship/groundRooms';
 import { dropsInDay } from '../../shared/ground/rules';
 import { fxId, groundRoomFx } from './roomFx';
 import type { GroundRoomFx } from './roomFx';
+import { loopFrame } from '../motion';
 
 const LAUNCH_MS = 120;
 const FIRE_MS = 100;
@@ -147,12 +148,10 @@ export class GroundRoomFxLayer {
           }
         }
         if (fx.kind === 'tube' && fx.state !== 'launch') {
-          frame = still
-            ? 0
-            : Math.floor(timeMs / (fx.state === 'arming' ? 160 : 420)) % DROP_TUBE_FRAMES[fx.state];
+          frame = loopFrame(timeMs, fx.state === 'arming' ? 160 : 420, DROP_TUBE_FRAMES[fx.state]);
         }
       } else if (fx.kind === 'charge') {
-        frame = still ? 0 : Math.floor(timeMs / 200) % CHARGE_FRAMES;
+        frame = loopFrame(timeMs, 200, CHARGE_FRAMES);
       }
       const key = this.keyOf(fx, frame);
       if (e.img.texture.key !== key && this.scene.textures.exists(key)) e.img.setTexture(key);

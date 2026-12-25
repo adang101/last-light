@@ -8,11 +8,19 @@ import type { StatusId } from './fxArt';
 import { facingIndex, getArt, type ShieldArt } from '../art/provider';
 import { frameName, type PixelUnitKind } from '../pixel/atlas';
 import { HULL_BOX, PLOUGH_CORE, PLOUGH_PACE, isPlough } from './ploughRig';
-import { MOVE_HOLD_MS, idlePhase, isHitFlash, selectPose, type PoseInput } from './pixelPose';
+import {
+  MOVE_HOLD_MS,
+  flashStart,
+  idlePhase,
+  isHitFlash,
+  selectPose,
+  type PoseInput,
+} from './pixelPose';
 import { ensurePixelNow, pixelUnitArt, type PixelUnitArt } from './pixelUnits';
 import { DPR } from '../ui/display';
 import { FONT_MONO, PALETTE } from '../ui/theme';
 import { depthOf, gridToScreen, type GridDims, type Rotation } from './iso';
+import { wave } from '../motion';
 
 /** Palette from the art direction: Corps olive and gunmetal, Vael pearl purple, silver and teal seams. */
 export const UNIT_COLORS = {
@@ -324,8 +332,13 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   /** The unit was hit: show the hit frame and a white flash (the event player calls this). */
   playHit(): void {
-    this.hitAt = this.scene.time.now;
+    const now = this.scene.time.now;
+    this.hitAt = now;
+    // hits in quick succession pose again, but the white flash keeps to the flash limit (M4h)
+    this.flashAt = flashStart(this.flashAt, now);
   }
+
+  private flashAt: number | null = null;
 
   private poseInput(now: number): PoseInput {
     return {
@@ -364,7 +377,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     }
     if (this.silhouette)
       this.figure.setTint(SILHOUETTE_SHADE).setTintMode(Phaser.TintModes.MULTIPLY);
-    else if (isHitFlash(this.hitAt === null ? null : now - this.hitAt))
+    else if (isHitFlash(this.flashAt === null ? null : now - this.flashAt))
       this.figure.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else if (this.cloaked)
       this.figure.setTint(PALETTE.vaelTeal).setTintMode(Phaser.TintModes.MULTIPLY);
@@ -379,7 +392,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   tick(timeMs: number, reduceMotion: boolean): void {
     const anim = this.animate && !reduceMotion;
     if (this.bob && anim) {
-      const b = Math.sin(timeMs / 300 + this.gx * 3) * 2.2;
+      const b = wave(timeMs, 300, this.gx * 3) * 2.2;
       this.figure.y = Math.round(b);
       this.glow.y = -this.chestPx + b;
       if (this.shieldArt) this.bubble.y = b;
@@ -389,15 +402,15 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     }
     if (this.bubble.visible) {
       if (anim) {
-        const k = 0.5 + 0.5 * Math.sin(timeMs / 420 + this.gx * 2);
+        const k = 0.5 + 0.5 * wave(timeMs, 420, this.gx * 2);
         this.bubble.setAlpha(0.26 + k * 0.24);
-        if (!this.shieldArt) this.bubble.setAngle(Math.sin(timeMs / 1400) * 3);
+        if (!this.shieldArt) this.bubble.setAngle(wave(timeMs, 1400) * 3);
       } else {
         this.bubble.setAlpha(0.36).setAngle(0);
       }
     }
     if (this.team === 'enemy' && this.status === 'active') {
-      this.glow.setAlpha(anim ? 0.13 + 0.1 * Math.sin(timeMs / 360 + this.gy * 2) : 0.15);
+      this.glow.setAlpha(anim ? 0.13 + 0.1 * wave(timeMs, 360, this.gy * 2) : 0.15);
     }
   }
 

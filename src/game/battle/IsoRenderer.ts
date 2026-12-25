@@ -55,6 +55,7 @@ import { UnitSprite } from './UnitSprite';
 import { PLOUGH_CORE, PLOUGH_LEG, coreExposed, hullHides, ploughLinks } from './ploughRig';
 import { turnBuffs } from './battleFxModel';
 import type { StatusId } from './fxArt';
+import { motionStep, motionTween, reducedMotion, wave } from '../motion';
 
 /** Height of each tile's top face, in levels (1 level = one full wall). */
 export function tileHeight(type: TileType): number {
@@ -160,7 +161,9 @@ export class IsoRenderer {
   dims: GridDims = { w: 10, h: 10 };
   /** 1 overview (native size), 2 standard, 3 close: whole-number multiples of the 64 x 32 art tile. */
   zoomLevel: ZoomLevel = 1;
-  reduceMotion = false;
+  get reduceMotion(): boolean {
+    return reducedMotion();
+  }
 
   private grid: Grid | null = null;
   private visible: boolean[][] = [];
@@ -236,7 +239,7 @@ export class IsoRenderer {
           const w = sp.war;
           const stage =
             w.introAt === undefined
-              ? { s: w.s, frame: this.reduceMotion ? 0 : Math.floor(timeMs / 320) }
+              ? { s: w.s, frame: motionStep(timeMs, 320) }
               : this.reduceMotion
                 ? null
                 : podStage(timeMs - w.introAt);
@@ -248,7 +251,7 @@ export class IsoRenderer {
         } else if (sp.call) {
           frame = callSprite(sp.call.s, this.rotation, {
             spent: sp.call.spent,
-            frame: this.reduceMotion ? 0 : Math.floor(timeMs / 600),
+            frame: motionStep(timeMs, 600),
           });
         } else frame = crashSiteSprite(sp.sprite, this.rotation);
         const tkey = provider.propKey(frame);
@@ -305,7 +308,7 @@ export class IsoRenderer {
     low.clear();
     top.clear();
     if (this.poiMarkers.length === 0) return;
-    const k = this.reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeMs / 320);
+    const k = 0.5 + 0.5 * wave(timeMs, 320);
     for (const m of this.poiMarkers) {
       if (m.kind === 'pod') {
         // Intel on a pod nobody has seen: a red ring and a hollow diamond over its tile.
@@ -1393,7 +1396,7 @@ export class IsoRenderer {
     this.pulse.clear();
     if (pt) {
       const c = this.toWorld(pt.pos.x + 0.5, pt.pos.y + 0.5, pt.z);
-      const k = this.reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeMs / 260);
+      const k = 0.5 + 0.5 * wave(timeMs, 260);
       this.pulse
         .lineStyle(3, pt.color, 0.4 + 0.6 * k)
         .strokeEllipse(c.x, c.y, 40 + k * 8, 20 + k * 4);
@@ -1436,7 +1439,7 @@ export class IsoRenderer {
         });
         return;
       }
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: label,
         y: label.y - (opts.rise ?? 26),
         alpha: { from: 1, to: 0 },
@@ -1483,7 +1486,7 @@ export class IsoRenderer {
     this.world.add(g);
     void this.flash(from, color, 34, ms);
     return new Promise((resolve) => {
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: g,
         alpha: { from: 1, to: 0 },
         duration: ms,
@@ -1512,7 +1515,7 @@ export class IsoRenderer {
         });
         return;
       }
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: img,
         alpha: { from: 1, to: 0 },
         scale: img.scale * 1.6,
@@ -1541,7 +1544,7 @@ export class IsoRenderer {
         });
         return;
       }
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: g,
         scale: radius / 8,
         alpha: { from: 1, to: 0 },
