@@ -1391,6 +1391,7 @@ The campaign is a **hidden-truth story told through play**: each act answers one
 4. **Then they died out.** For ten thousand years the Aegis has kept Eden quiet, and that is why Eden is still alive. The Aegis is not hostile to life; it is hostile to noise.
 5. **Humanity is the loudest thing Eden has heard since the Pyre.**
 6. **UTSC High Command knew.** Probes had found the Vigils and the Glass Flats. The *Ember*'s sealed orders, carried by Commander Okafor-Reyes, are not to settle Eden. They are to find the Pyre, take it, and bring it home as a weapon. The colonists in cryo were cover, and a reserve. When Steadfast fell, High Command did not cancel the mission; it launched it early, and everything left of humanity behind Steadfast is now waiting for what the *Ember* brings back.
+7. **Kel-Vas's last act was an alarm** (owner, Dec 25, 2026). The Aegis exists to keep Eden silent, so why did a dying Sentinel Prime broadcast on every band for nine seconds? It was the one message worth the noise: humans are here, they are too loud to be put down one post at a time, and every machine is to go quiet and hide what it guards. Wren translates one word, "quiet", and tells the commander that it is one word. She does not say that the rest is an order to the whole network, or that it was about them. The player should first take it for a plea or a threat, and learn what it was in Act III.
 
 **Recurring cast**
 
