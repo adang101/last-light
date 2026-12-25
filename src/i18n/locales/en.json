@@ -3715,7 +3715,7 @@
   "ui.calls.news_open": "Eden is calling: {call}. {time} to answer.",
   "ui.calls.news_last": "Last hours: {call} closes in {time}.",
   "ui.eden.hex.no_food": "A new settlement starts with no Rations. Centres on canyon make none.",
-  "colony.tip.calls": "Eden is calling. A call closes after a time. Tap the chip to answer it or let it go. The card shows what each would cost.",
+  "colony.tip.calls": "Eden is calling. A call closes after a time. Tap the chip to answer it or let it go. The card shows what each costs.",
   "call.pod_beacon.objective_short": "Recorder and people",
   "call.precursor_cache.objective_short": "Hack the console",
   "call.listening_post.objective_short": "Charge the post",
