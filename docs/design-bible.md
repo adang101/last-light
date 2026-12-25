@@ -1331,20 +1331,26 @@ The Pale still never land before Act V, and no longer "never fire on the *Ember*
 
 The measure:
 
-> Okafor-Reyes set the yard report on the console without opening it. The _Ember_ was a week from her trials. A third of her hull plating was still stacked on the dock, and forty thousand people were already asleep in her holds.
+> Steadfast was the last fortress world humanity had, and five listening stations stood guard around it. The crews called them the Outers. They sat at the edge of the system, a full day's travel from the shipyards, and they had one task: to see the Pale coming in time for the fleet to meet them. Every ten minutes, each station sent a short signal home to say that it was still there.
+>
+> On the bridge of the _Ember_, those signals showed as five green markers in a ring around the planet. Okafor-Reyes had stopped noticing them months ago. She had an unfinished ship to worry about. The _Ember_ was a week from her first trials, a third of her hull plating was still stacked on the dock, and forty thousand colonists were already asleep in her holds.
 >
 > "Outer Four has missed its check-in," Wren said.
 >
-> "Instrument fault?"
+> Okafor-Reyes did not look up from the yard report. Stations missed check-ins. A relay failed, or somebody slept through a watch. "Instrument fault?"
 >
 > "That was my first assumption. Outer Three missed its own ninety seconds later."
 >
-> Okafor-Reyes looked up at the plot. Five green markers ringed Steadfast. As she watched, the third one went out. "How long until the reactor can carry the ship?"
+> She looked up then. Two of the markers had gone dark, and as she watched, a third went out. The stations were hours apart by the fastest ship in the fleet, and something had silenced three of them in under five minutes. Only the Pale had ever done that. When they had come to Calder, the outposts had gone quiet first, and the planet had been ash within the day.
 >
-> "Mr. Moreau's estimate was six days."
+> The _Ember_ could not fight in this state. She could not leave, either: her reactor had never been lit, and without it she was only a hull drawing power from the dock. "How long until the reactor can carry the ship?" she asked.
 >
-> "Tell him he has an hour."
+> "Mr. Moreau's estimate was six days, with the full safety checks."
+>
+> "We don't have six days. Tell him to skip the checks. I want it lit within the hour."
 
+- **The narrator orients the reader.** (Owner, Dec 25: narration "can frame the scene, provide context, and fill in the gaps in knowledge readers may have".) Assume a reader who knows nothing but what earlier cards told them. The first time a place, group, device, rank or term matters, say in plain words what it is and why it matters to the people in the scene, before or as it is used. Whatever a screen or instrument shows, say what it stands for. When a plan, deadline or mood changes, put the reason on the page: what the person saw, what they concluded, what will happen if they are wrong.
+- **The cold reader test.** For every scene ask: who are these people, where are they, what is that thing, why now, and why does it matter? Each answer is in this text or in one the player must already have read. Texts that can be met in any order (events, calls, codex) carry their own reminder in a clause.
 - **Narrated prose first.** Close third person, past tense, with one person's eyes and knowledge at a time. Dialogue sits inside narration, with speakers named. A scene opens by placing the reader: who, where, what they are doing, what has just changed.
 - **Full, connected sentences.** Each follows from the one before: seen, understood, decided, done. Short sentences are kept for the moment that needs one. No strings of fragments.
 - **Exact and physical.** Times, distances, headings, numbers of people, the state of a hull, the weight of a rifle. Procedure is told plainly by people who know it. The detail does the frightening.
@@ -1353,7 +1359,7 @@ The measure:
 - **Tension by consequence.** Say what will happen if it fails and how long is left, then let them work. Scale is given by a ship's length or a missing city, not by adjectives.
 - **Loss is reported simply**, by name and number, and people go on with the job.
 - **The commander is "you" in narration, used sparingly, and "Commander" in speech.** Okafor-Reyes is written by her surname, so that two commanders are never confused.
-- **Room to breathe.** Act and chapter openings, set pieces and endings are scenes of 80 to 180 words on up to three pages. Mission briefs and results are 30 to 70 words. Shipboard events are 30 to 60, their results 15 to 40. Barks in a fight stay short, and read as radio discipline.
+- **Room to breathe.** Act and chapter openings, set pieces and endings are scenes of 120 to 260 words on up to four pages. Mission briefs and results are 40 to 90 words. Shipboard events are 40 to 80, their results 20 to 50. Barks in a fight stay short, and read as radio discipline.
 - **Still cut:** tidy closing maxims, "not X but Y", lists of three, colons before a reveal, narrators explaining feelings, and speakers naming themselves in the third person.
 - **What to do stays clear.** Goals, costs, buttons, errors, reports and tooltips are plain instructions, kept apart from the prose.
 
