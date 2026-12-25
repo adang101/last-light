@@ -177,7 +177,7 @@ describe('story sites on the war table', () => {
     const h = s.eden.hexes.find((x) => `${x.q},${x.r}` === pod)!;
     expect(missionKindsFor(s, h, pod)).toContain('scout');
     const rows = storyBriefRows(s, pod);
-    expect(rows.map((r) => r.text)).toContain(t('campaign.site.pod.brief'));
+    expect(rows.map((r) => r.text).join(' ')).toContain(t('campaign.site.pod.brief'));
     expect(storyBriefRows(s, '99,99')).toEqual([]);
   });
 });

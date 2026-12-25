@@ -855,7 +855,7 @@ export class StoryUi {
     const mark = t('ui.story.page', { n: this.page + 1, of: this.pages });
     if (large) {
       // no room beside a large button: the mark joins the line over the title
-      kicker.setText(`${card.kicker} · ${mark}`);
+      kicker.setText(t('ui.story.kicker_page', { kicker: card.kicker, page: mark }));
     } else {
       const m = text(left, by, mark, 12, COLORS.textDim, col);
       m.setY(by - m.height / 2);
