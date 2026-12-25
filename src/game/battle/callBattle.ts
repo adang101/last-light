@@ -5,9 +5,9 @@
  */
 import { getArchetype } from '../../data/calls';
 import { t } from '../../i18n';
-import { parseMap } from '../../shared/battle';
-import type { BattleState, MapDef, Pos } from '../../shared/battle';
-import { callOutcome } from '../../shared/calls/mission';
+import { applyAction, evacZone, parseMap, survivorsSaved } from '../../shared/battle';
+import type { Action, BattleState, MapDef, Pos } from '../../shared/battle';
+import { callOutcome, nobodyOut } from '../../shared/calls/mission';
 import { isSuccess } from '../../shared/missions/autoresolve';
 import type { Call, ColonyState, MissionOutcome } from '../../shared/colony/types';
 import type { CallBattle } from '../../shared/missions/battle';
@@ -109,6 +109,31 @@ export function callMarks(state: BattleState, call: CallBattle): Map<string, Sta
   return out;
 }
 
+/** A people call's count: who is out of how many, or null on a map with nobody to walk out. */
+export function peopleOut(
+  state: BattleState,
+  call: Pick<CallBattle, 'archetype'>,
+): { out: number; of: number } | null {
+  const of = state.survivors?.length ?? 0;
+  if (of === 0 || getArchetype(call.archetype).survivors === undefined) return null;
+  return { out: survivorsSaved(state), of };
+}
+
+/**
+ * Would this action take the last soldier out with people still on the ground, following or waiting? The count of them,
+ * or 0. Tried on a copy, so those the squad takes with it from beside the zone do not count.
+ */
+export function leftByLeaving(
+  state: BattleState,
+  call: Pick<CallBattle, 'archetype'>,
+  action: Action,
+): number {
+  if (action.type !== 'evac' || !peopleOut(state, call)) return 0;
+  const r = applyAction(state, action);
+  if (!r.ok || r.state.units.some((u) => u.team === 'player' && u.status === 'active')) return 0;
+  return (r.state.survivors ?? []).filter((s) => s.status !== 'out').length;
+}
+
 /** What the objective line says for the twist and the clock, most pressing first. */
 export function callNotes(
   state: BattleState,
@@ -116,6 +141,10 @@ export function callNotes(
   guestName: string | null,
 ): string[] {
   const out: string[] = [];
+  const people = peopleOut(state, call);
+  if (people && people.out < people.of && evacZone(state)) {
+    out.push(t('battle.call.survivors', people));
+  }
   const wave = state.wave;
   if (wave && !wave.done) out.push(t('battle.call.wave', { turn: wave.turn }));
   if (state.hardLight && !state.hardLight.broken) out.push(t('battle.call.hard_light'));
@@ -153,15 +182,23 @@ export function callAfterLines(
     auto: boolean;
     dead: readonly string[];
     kills?: Record<string, number>;
+    survivors?: number;
   },
 ): string[] {
   const m = state.missions.find((x) => x.id === missionId);
   const c = m?.callId === undefined ? undefined : state.calls?.open.find((x) => x.id === m.callId);
   if (!m || !c) return [];
   const came = callOutcome(m, r.outcome, r);
-  const key = isSuccess(came) ? 'won' : came === 'partial' ? 'partial' : 'failed';
+  const empty = nobodyOut(c, r);
+  const key = empty
+    ? 'failed'
+    : isSuccess(came)
+      ? 'won'
+      : came === 'partial'
+        ? 'partial'
+        : 'failed';
   const call = t(getArchetype(c.archetype).nameKey);
-  const lines = [t(`ui.calls.after.${key}`, { call })];
+  const lines = [t(empty ? 'ui.calls.after.nobody' : `ui.calls.after.${key}`, { call })];
   if (key === 'failed') lines.push(t(getArchetype(c.archetype).costKey));
   const reveal = revealLine(c);
   if (reveal) lines.push(reveal);

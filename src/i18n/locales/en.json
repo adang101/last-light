@@ -3556,6 +3556,7 @@
   "ui.calls.odds_both": "{real}% · bait {trap}%",
   "ui.calls.brief_trap": "Chance · if it is bait",
   "ui.calls.walk_home": "No dropship: a long walk home, and twice the rest.",
+  "ui.calls.walk_them_out": "By hand, those you walk out are those who come.",
   "ui.calls.silent_only": "Go Silent: by hand, not one shot may land.",
   "ui.calls.confirm": "Let it go? {cost}",
   "ui.calls.action.send": "Send a squad",
@@ -3585,6 +3586,11 @@
   "battle.call.walk_out": "Walk out at the marked edge",
   "battle.call.scattered": "Two groups: link up",
   "battle.call.guest": "Bring {name} home",
+  "battle.call.survivors": "Survivors out {out} of {of}: wait for them at the way out",
+  "battle.call.leave.some": "{count, plural, one {# survivor is} other {# survivors are}} still out there. Leave without them?",
+  "battle.call.leave.all": "Nobody is out yet. Leave now and the call has failed.",
+  "battle.call.leave.keep": "Keep fighting",
+  "battle.call.leave.yes": "Leave them",
   "battle.call.bait": "It was bait: they were waiting for us.",
   "battle.call.real": "No trap: the call was real.",
   "battle.call.opening.second_wave": "Second wave: more of them arrive at the end of turn {turn}.",
@@ -3599,6 +3605,7 @@
   "ui.calls.after.won": "{call}: done. It pays when the squad is home.",
   "ui.calls.after.partial": "{call}: half done. It pays half when the squad is home.",
   "ui.calls.after.failed": "{call}: not done.",
+  "ui.calls.after.nobody": "{call}: nobody was brought out. It counts as failed.",
   "battle.call.edge_out": "Way out, {count, plural, one {# tile} other {# tiles}}",
   "battle.call.edge_group": "Others, {count, plural, one {# tile} other {# tiles}}"
 }

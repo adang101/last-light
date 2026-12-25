@@ -82,10 +82,13 @@ import {
   callAfterLines,
   callMarks,
   callNotes,
+  leftByLeaving,
+  peopleOut,
   callOpening,
   callPieces,
   revealLine,
 } from './callBattle';
+import { LeaveAsk } from './leaveAsk';
 import { callOf } from '../../shared/calls';
 import type { Call } from '../../shared/colony/types';
 import { queueReport } from './missionHandoff';
@@ -231,6 +234,7 @@ export class BattleScene extends Phaser.Scene {
     this.sighting = new FirstSighting();
     this.hexAfter = null;
     this.reportToKeep = null;
+    this.leaveAsk = null;
     this.saving = Promise.resolve();
     this.selectedId = null;
     this.inspectId = null;
@@ -688,6 +692,10 @@ export class BattleScene extends Phaser.Scene {
     if (this.intro?.skip() && e.code === 'Escape') return;
     if (this.debriefPanel.shown) {
       if (e.code === 'Escape' || e.code === 'Enter') this.leaveToColony();
+      return;
+    }
+    if (this.leaveAsk?.shown) {
+      if (e.code === 'Escape') this.leaveAsk.keep();
       return;
     }
     if (this.hud.resultShown) {
@@ -1208,7 +1216,27 @@ export class BattleScene extends Phaser.Scene {
     const action = this.pendingToAction();
     if (!action) return;
     this.pending = null;
+    if (this.askLeave(action)) return;
     await this.perform(action);
+  }
+
+  /** M4k: the last soldier out of a call's battle leaves people behind: asked first. */
+  private askLeave(action: Action): boolean {
+    const call = this.mission?.context.spec.call;
+    const left = call ? leftByLeaving(this.state, call, action) : 0;
+    if (!call || left === 0) return false;
+    const people = peopleOut(this.state, call)!;
+    this.leaveAsk ??= new LeaveAsk(this);
+    this.leaveAsk.show({
+      text: t(left === people.of ? 'battle.call.leave.all' : 'battle.call.leave.some', {
+        count: left,
+      }),
+      size: () => viewSize(this),
+      leave: () => void this.perform(action),
+      keep: () => this.refresh(),
+    });
+    this.refresh();
+    return true;
   }
 
   private async endTurn(): Promise<void> {
@@ -1379,6 +1407,7 @@ export class BattleScene extends Phaser.Scene {
         auto: false,
         dead: result.soldiers.filter((s) => s.dead).map((s) => s.id),
         kills: Object.fromEntries(result.soldiers.map((s) => [s.id, s.kills])),
+        ...(result.survivors !== undefined ? { survivors: result.survivors } : {}),
       }),
     );
     this.debriefPanel.show(model, w, h);
@@ -1386,6 +1415,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private hexAfter: string | null = null;
+  private leaveAsk: LeaveAsk | null = null;
   /** The finished battle's result, kept in the save until the colony has filed it. */
   private reportToKeep: SavedReport | null = null;
 

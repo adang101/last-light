@@ -56,7 +56,14 @@ import { returnSupportUnit } from '../ground/units';
 import { MEDEVAC_HEAL_FACTOR } from '../../data/ground/balance';
 import { dropReturnAt } from './travel';
 import { getArchetype } from '../../data/calls';
-import { callFatigue, callLoot, callOf, callOutcome, finishCall } from '../calls/mission';
+import {
+  callFatigue,
+  callLoot,
+  callOf,
+  callOutcome,
+  nobodyOut,
+  finishCall,
+} from '../calls/mission';
 
 /** What a resolution brings: the grade, how the soldiers fared, and how the mission was fought. */
 export interface Resolution {
@@ -282,25 +289,26 @@ export function resolveMission(
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: extracted
-      ? {}
-      : call
-        ? callLoot(call, outcome, r.auto, m.doctrine, factors)
-        : kindling
-          ? kindling.status === 'located' && !kindling.box
-            ? kindlingLoot(kindling, outcome)
-            : {} // the wreck was dealt with since the launch: nothing is left to strip
-          : held
-            ? {}
-            : lootFor(
-                m.kind,
-                outcome,
-                r.auto,
-                m.doctrine,
-                feature,
-                m.story !== undefined && getSite(m.story)?.boss === true,
-                { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo },
-              ),
+    loot:
+      extracted || (call && nobodyOut(call, r))
+        ? {}
+        : call
+          ? callLoot(call, outcome, r.auto, m.doctrine, factors)
+          : kindling
+            ? kindling.status === 'located' && !kindling.box
+              ? kindlingLoot(kindling, outcome)
+              : {} // the wreck was dealt with since the launch: nothing is left to strip
+            : held
+              ? {}
+              : lootFor(
+                  m.kind,
+                  outcome,
+                  r.auto,
+                  m.doctrine,
+                  feature,
+                  m.story !== undefined && getSite(m.story)?.boss === true,
+                  { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo },
+                ),
     held,
     xp,
     kills: { ...(r.kills ?? {}) },

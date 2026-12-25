@@ -1,0 +1,122 @@
+/** Calls that bring people out (M4k): what a hand-played battle pays by who walked out, and what it asks first. */
+import { describe, expect, it } from 'vitest';
+import { getArchetype } from '../../src/data/calls';
+import type { ArchetypeId, TwistId } from '../../src/data/calls';
+import { t } from '../../src/i18n';
+import { buildMissionBattle } from '../../src/game/battle/missionBattle';
+import { callAfterLines, callNotes, leftByLeaving } from '../../src/game/battle/callBattle';
+import type { ColonyEvent } from '../../src/shared/colony/types';
+import { fieldIds } from '../../src/shared/missions/field';
+import { contact } from './fight';
+import { launchCall, must, run, squad, withCall } from './helpers';
+
+const STRONG = { rank: 'captain', weapon: 3, armor: 3 } as const;
+
+/** Fight a people call by hand and report it: `out` survivors walked out, and whether the guest died. */
+function byHand(
+  archetype: ArchetypeId,
+  twist: TwistId,
+  survivors: number,
+  o: { guestDies?: boolean } = {},
+) {
+  const { s, call } = withCall('done', archetype, twist);
+  delete s.calls!.open[0]!.lead;
+  s.calls!.open[0]!.trap = false;
+  delete s.calls!.open[0]!.modifier;
+  const ids = squad(s, STRONG);
+  let out = must(s, launchCall(s, call, ids, { mode: 'manual' }));
+  out = run(out, out.missions[0]!.arriveAt).s;
+  const m = out.missions[0]!;
+  out = must(out, { type: 'openBattle', missionId: m.id });
+  const soldiers = fieldIds(m).map((id) => {
+    const dead = o.guestDies === true && id === m.guestId;
+    return { id, hp: dead ? 0 : 5, maxHp: 5, wounded: false, dead, kills: 0 };
+  });
+  const before = out.colonists.length;
+  out = must(
+    out,
+    {
+      type: 'reportBattle',
+      missionId: m.id,
+      result: { battleSeed: m.battleSeed, outcome: 'success', soldiers, survivors },
+    },
+    out.minute + 6,
+  );
+  const resolved = out.missions[0]!.result!;
+  const events: ColonyEvent[] = [];
+  while (out.missions.length > 0) {
+    const r = run(out, out.minute + 30);
+    out = r.s;
+    events.push(...r.events);
+  }
+  const closed = events.find((e) => e.type === 'call_closed');
+  if (closed?.type !== 'call_closed') throw new Error('not closed');
+  return { out, call, closed, resolved, came: out.colonists.length - before };
+}
+
+describe('a people call fought by hand', () => {
+  it('is failed when nobody was brought out: no people, no reward, the XP kept', () => {
+    for (const a of ['pod_beacon', 'cut_off_crew'] as const) {
+      const twist = 'borrowed_ground';
+      const none = byHand(a, twist, 0);
+      const all = byHand(a, twist, getArchetype(a).survivors!);
+      expect(none.closed.result).toBe('failed');
+      expect(none.closed.colonists).toBe(0);
+      expect(none.came).toBe(0);
+      expect(none.resolved.loot).toEqual({});
+      expect(none.out.calls!.gone).toBe(all.out.calls!.gone + 1);
+      expect(none.resolved.xp).toEqual(all.resolved.xp);
+      expect(all.closed.result).toBe('won');
+      expect(all.came).toBe(all.call.pay.colonists);
+    }
+  }, 60_000);
+
+  it('pays by the number walked out, and half of that with a guest lost', () => {
+    const some = byHand('pod_beacon', 'borrowed_ground', 2);
+    expect(some.closed.result).toBe('won');
+    expect(some.closed.colonists).toBe(Math.round(some.call.pay.colonists! * 0.5));
+    const lost = byHand('pod_beacon', 'guest', 4, { guestDies: true });
+    expect(lost.closed.result).toBe('partial');
+    expect(lost.closed.colonists).toBe(Math.round(lost.call.pay.colonists! * 0.5));
+  }, 60_000);
+
+  it('says nobody was brought out after the battle', () => {
+    const { s, call } = withCall('done', 'pod_beacon', 'borrowed_ground');
+    const sent = must(s, launchCall(s, call, squad(s, STRONG), { mode: 'manual' }));
+    const id = sent.missions[0]!.id;
+    const r = { outcome: 'success', auto: false, dead: [] } as const;
+    const nobody = callAfterLines(sent, id, { ...r, survivors: 0 });
+    const name = t(getArchetype('pod_beacon').nameKey);
+    expect(nobody[0]).toBe(t('ui.calls.after.nobody', { call: name }));
+    expect(nobody).toContain(t(getArchetype('pod_beacon').costKey));
+    expect(callAfterLines(sent, id, { ...r, survivors: 1 })[0]).toBe(
+      t('ui.calls.after.won', { call: name }),
+    );
+  });
+
+  it('keeps count on the line under the header, and asks before the last soldier leaves them', () => {
+    const spec = contact('pod_beacon', 'borrowed_ground');
+    const state = buildMissionBattle(spec, {});
+    const zone = state.pois!.find((p) => p.tag === 'extraction')!;
+    const squadUnits = state.units.filter((u) => u.team === 'player');
+    for (const u of squadUnits.slice(1)) u.status = 'evacuated';
+    const last = squadUnits[0]!;
+    last.pos = { ...zone.area[0]! };
+    last.ap = 2;
+    const evac = { type: 'evac', unitId: last.id } as const;
+    const call = spec.call!;
+    expect(callNotes(state, call, null)[0]).toBe(t('battle.call.survivors', { out: 0, of: 4 }));
+    // Three still waiting across the map and one following: all four are left.
+    state.survivors![0]!.status = 'following';
+    expect(leftByLeaving(state, call, evac)).toBe(4);
+    // One beside the zone goes out with the squad, so it does not count.
+    state.survivors![0]!.pos = { ...zone.area[0]! };
+    expect(leftByLeaving(state, call, evac)).toBe(3);
+    for (const sv of state.survivors!) sv.status = 'out';
+    expect(leftByLeaving(state, call, evac)).toBe(0);
+    // Not the last soldier: nothing to ask.
+    squadUnits[1]!.status = 'active';
+    state.survivors![1]!.status = 'waiting';
+    expect(leftByLeaving(state, call, evac)).toBe(0);
+  }, 60_000);
+});

@@ -233,7 +233,8 @@ function reward(
   if (pay.colonists !== undefined) {
     const of = getArchetype(c.archetype).survivors ?? 0;
     // Fought by hand, those who reached the way out are the ones who come.
-    const part = saved !== undefined && of > 0 ? saved / of : share;
+    // A job half done (a guest who fell) halves it either way.
+    const part = saved !== undefined && of > 0 ? (saved / of) * share : share;
     people = Math.round(pay.colonists * part);
     if (people > 0) welcome(s, c, people);
   }
