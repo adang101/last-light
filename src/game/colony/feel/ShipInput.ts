@@ -279,7 +279,9 @@ export class ShipInput {
       const v = flickVelocity(press.samples, timeOf(p));
       fling(this.host.camera(), v.vx, v.vy, reducedMotion());
     } else if (press.kind === 'carry') this.host.carryEnd(x, y);
-    if (!press.touch) this.hoverAt(x, y);
+    // after a drop no card until the mouse moves: it would hide the person landing
+    if (press.kind === 'carry') this.mouse = null;
+    else if (!press.touch) this.hoverAt(x, y);
     this.refreshCursor();
   }
 

@@ -34,8 +34,11 @@ import {
   stepFall,
   stepSwing,
   turnWidth,
-  workMotion,
-  workPose,
+  WORK_SPELL_MS,
+  pickMotion,
+  secondSpell,
+  turnBeat,
+  type Doing,
 } from '../../src/game/colony/feel/crewMotion';
 import { getRoomDef, slotsOf } from '../../src/data/colony/rooms';
 import { applyAction, isCrew, moraleFactor, workerContribution } from '../../src/shared/colony';
@@ -424,14 +427,52 @@ describe('people have weight', () => {
     expect(fallDone(f)).toBe(true);
   });
 
-  it('turns through a sliver, hops and comes down, and has two ways of working', () => {
+  it('turns through a sliver, hops and comes down', () => {
     expect(turnWidth(TURN_MS / 2)).toBeLessThan(0.3);
     expect(turnWidth(TURN_MS)).toBe(1);
     expect(cheerLift(CHEER_MS / 4)).toBeGreaterThan(5);
     expect(cheerLift(CHEER_MS)).toBe(0);
-    expect(workMotion(4, 0)).not.toBe(workMotion(4, 1));
-    const trace = (m: 'tend' | 'strike') =>
-      Array.from({ length: 30 }, (_, i) => workPose(m, i * 80).frame).join('');
-    expect(trace('tend')).not.toBe(trace('strike'));
+  });
+
+  const still: Doing = {
+    carried: false,
+    fall: null,
+    climb: null,
+    trip: null,
+    bearing: false,
+    stagger: -1,
+    cheer: -1,
+    hurt: false,
+    incident: null,
+    turn: -1,
+    strolling: false,
+    working: false,
+    second: null,
+  };
+  const shows = (over: Partial<Doing>) => pickMotion({ ...still, ...over })?.motion ?? null;
+
+  it('shows the motion for what they are doing', () => {
+    expect(shows({})).toBeNull();
+    expect(shows({ carried: true, incident: 'fire' })).toBe('dangle');
+    expect(shows({ fall: -1 })).toBe('fall');
+    expect(pickMotion({ ...still, fall: 120 })).toEqual({ motion: 'land', at: 120 });
+    expect(shows({ trip: 'walk', incident: 'fire' })).toBe('run');
+    expect(shows({ trip: 'walk', bearing: true })).toBe('carry');
+    expect(shows({ trip: 'ride' })).toBe('ride');
+    expect(shows({ climb: 10, trip: 'ride' })).toBe('climb');
+    expect(shows({ stagger: 0, incident: 'breach' })).toBe('stagger');
+    expect(shows({ cheer: 0, working: true })).toBe('cheer');
+    expect(shows({ turn: 0, strolling: true })).toBe('turn');
+    expect(shows({ hurt: true })).toBe('hurt');
+    expect(shows({ incident: 'fire' })).toBe('douse');
+    expect(shows({ incident: 'breach' })).toBe('patch');
+    expect(shows({ incident: 'boarding' })).toBe('drill');
+    expect(shows({ working: true, second: 'tend' })).toBe('tend');
+    expect([0, 60, 120, 180].map(turnBeat)).toEqual([0, 55, 55, 0]);
+  });
+
+  it('keeps neighbours out of step, and changes each over in time', () => {
+    for (const t of [0, 3000, 7000, 20_000]) expect(secondSpell(0, t)).not.toBe(secondSpell(1, t));
+    expect(secondSpell(0, WORK_SPELL_MS)).not.toBe(secondSpell(0, 0));
   });
 });

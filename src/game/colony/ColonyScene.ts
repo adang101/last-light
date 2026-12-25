@@ -251,7 +251,6 @@ import { nextUrgent, shortcutFor, type Shortcut, type Urgent } from './feel/shor
 import {
   CHEER_MS,
   CLIMB_MS,
-  RUN_FRAME_MS,
   RUN_SPEED,
   TURN_MS,
   WALK_FRAME_MS,
@@ -264,10 +263,23 @@ import {
   stepFall,
   turnWidth,
   turnedOver,
-  workMotion,
-  workPose,
+  pickMotion,
+  secondSpell,
   type Fall,
 } from './feel/crewMotion';
+import { CrewArt } from './feel/crewArt';
+import {
+  DANGLE_GRIP,
+  FOAM,
+  FOAM_AT,
+  MOTION_FOOT,
+  MOTION_H,
+  MOTION_W,
+  CREW_MOTIONS,
+  motionFrame,
+  secondWork,
+} from '../pixel/ship/crewMotions';
+import { colonistLook, type ColonistLook } from '../pixel/ship/colonist';
 import { collectAllModel } from './buildPlan';
 import { modalUp, mute } from '../access/model';
 import { setCursor, step, type BoardCursor, type CursorSpot } from '../access/cursor';
@@ -372,8 +384,17 @@ interface Actor {
   cheer: number;
   /** Stepping up into the lift car. */
   climb: { t: number; x: number; y: number } | null;
-  /** How many spells of work they have done (which motion comes next). */
-  spell: number;
+  /** Their own sheet, what the motions' textures are kept under. */
+  sheet: string;
+  /** Place among those in the same room, and how long they have worked (which way of working is due). */
+  slot: number;
+  worked: number;
+  /** Ms into the stagger of a fresh hit, or -1. */
+  stagger: number;
+  hurt: boolean;
+  /** Carrying this hurt colleague; `own` is the bearer's own plan, to go back to. */
+  bearing: string | null;
+  own: ActorPlan | null;
 }
 
 const FRAMES: Record<'idle' | 'walk' | 'work', string[]> = {
@@ -405,6 +426,10 @@ function lastNews(events: readonly ColonyEvent[]): ColonyEvent | undefined {
   }
   return undefined;
 }
+
+/** M4c: while boarders are aboard, the crew the Armory arms (and soldiers) carry rifles. */
+const armedNow = (state: ColonyState, id: string): boolean =>
+  state.vault.incidents.some((i) => i.kind === 'boarding') && armedIds(state).has(id);
 
 /** A mouse or trackpad is at hand: buttons show their keys. */
 const hasMouse = (): boolean =>
@@ -507,6 +532,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** The person in the hand: who, and where the pointer is. */
   private carry: { id: string; x: number; y: number; offered: boolean } | null = null;
   private carryView!: CarryView;
+  /** M4k: the crew's motion strips, the foam of each dousing hand, and the incidents already seen. */
+  private crewArt!: CrewArt;
+  private foams = new Map<string, Phaser.GameObjects.Image>();
+  private struckSeen = new Set<string>();
   private layerCarry!: Phaser.GameObjects.Container;
   private hoverG!: Phaser.GameObjects.Graphics;
   private hoverCard!: HoverCard;
@@ -638,6 +667,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.shipInput = null;
     this.carry = null;
     this.hovered = null;
+    this.foams = new Map();
+    this.struckSeen = new Set();
     this.taps = [];
     this.urgent = null;
     this.selection = null;
@@ -1089,6 +1120,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.alive = false;
     this.shipInput?.destroy();
     this.shipInput = null;
+    this.crewArt?.destroy();
     this.people?.destroy();
     this.story?.destroy();
     this.prologue?.destroy();
@@ -1198,6 +1230,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layerCarry = this.add.container(0, 0);
     this.world.add(this.layerCarry);
     this.carryView = new CarryView(this, this.layerCarry);
+    this.crewArt = new CrewArt(this);
+    // what was already burning when the ship opened struck nobody just now
+    this.struckSeen = new Set(this.state.vault.incidents.map((i) => i.id));
     const bg = this.add
       .image(0, 0, colonyKeys.backdrop)
       .setOrigin(0, 0)
@@ -1621,11 +1656,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private colonistKey(c: Colonist): string {
     if (!this.pixel) return colonyKeys.colonist(colonistVariant(c.id));
     const look = this.crewLook(c);
-    // M4c: while boarders are aboard, the crew the Armory arms (and soldiers) carry rifles
-    const armed =
-      this.state.vault.incidents.some((i) => i.kind === 'boarding') &&
-      armedIds(this.state).has(c.id);
-    return ensureColonistArt(this, look, look.outfit, armed);
+    return ensureColonistArt(this, look, look.outfit, armedNow(this.state, c.id));
   }
 
   private syncActors(): void {
@@ -1636,6 +1667,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (c.roomId === null && home) this.idleHomes.set(c.id, home);
     }
     const frame0 = FRAMES.idle[0]!;
+    const before = new Map([...this.actors].map(([id, a]) => [id, a.plan.roomId]));
     for (const c of this.state.colonists) {
       const plan = plans.get(c.id);
       if (!plan) continue; // not aboard: nothing to draw
@@ -1672,7 +1704,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           fall: null,
           cheer: -1,
           climb: null,
-          spell: 0,
+          sheet: img.texture.key,
+          slot: 0,
+          worked: Math.floor(u(11) * 3000),
+          stagger: -1,
+          hurt: false,
+          bearing: null,
+          own: null,
         };
         img.setPosition(x, y);
         this.layerActors.add(img);
@@ -1680,7 +1718,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       } else {
         if (this.pixel) {
           const key = this.colonistKey(c);
-          if (a.img.texture.key !== key) a.img.setTexture(key, a.frame);
+          if (a.sheet !== key) {
+            a.sheet = key;
+            this.showSheet(a);
+          }
+        }
+        // carrying somebody: the trip goes to their place; the bearer's own comes after
+        if (a.bearing) {
+          a.own = plan;
+          continue;
         }
         const moved = a.plan.layer !== plan.layer || a.plan.roomId !== plan.roomId;
         a.plan = plan;
@@ -1708,10 +1754,88 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     for (const [id, a] of this.actors) {
       if (plans.has(id)) continue;
+      // nobody stays hidden because their bearer left the ship
+      if (a.bearing) this.actors.get(a.bearing)?.img.setVisible(true);
       this.lift.cancel(id);
       a.img.destroy();
+      this.foams.get(id)?.destroy();
+      this.foams.delete(id);
       this.actors.delete(id);
     }
+    this.syncCrewNews(before);
+  }
+
+  /**
+   * After a sync: who is newly hurt (a colleague from the room carries them off), who stands where a fresh incident
+   * struck (they stagger) and each worker's place in their room.
+   */
+  private syncCrewNews(before: ReadonlyMap<string, string | null>): void {
+    const places = new Map<string | null, number>();
+    const still = reducedMotion() || !this.ready;
+    for (const c of this.state.colonists) {
+      const a = this.actors.get(c.id);
+      if (!a) continue;
+      const n = places.get(a.plan.roomId) ?? 0;
+      a.slot = n;
+      places.set(a.plan.roomId, n + 1);
+      const hurt = (c.injuredUntil ?? 0) > this.state.minute;
+      const from = before.get(c.id);
+      if (hurt && !a.hurt && !still && from && from !== a.plan.roomId) this.carryOff(a, from);
+      a.hurt = hurt;
+    }
+    const struck = new Set(this.state.vault.incidents.map((i) => i.id));
+    for (const i of this.state.vault.incidents) {
+      if (still || this.struckSeen.has(i.id)) continue;
+      for (const a of this.actors.values()) {
+        if (a.plan.roomId === i.roomId && !a.route && !a.fall) a.stagger = 0;
+      }
+    }
+    this.struckSeen = struck;
+  }
+
+  /** A colleague who was beside them takes them over their shoulder to where they will rest. */
+  private carryOff(hurt: Actor, roomId: string): void {
+    if (!this.pixel || this.carry?.id === hurt.id) return;
+    const bearer = [...this.actors.values()].find(
+      (b) =>
+        b !== hurt &&
+        !b.hurt &&
+        !b.route &&
+        !b.fall &&
+        !b.bearing &&
+        this.carry?.id !== b.id &&
+        this.roomAtWorld(b.layer, b.x)?.id === roomId,
+    );
+    if (!bearer) return;
+    // they set off from the hurt one's side
+    this.lift.cancel(hurt.id);
+    bearer.x = hurt.route ? bearer.x : hurt.x;
+    bearer.own = bearer.plan;
+    bearer.plan = hurt.plan;
+    bearer.bearing = hurt.id;
+    hurt.route = null;
+    hurt.img.setVisible(false);
+    this.startCommute(bearer, false);
+    if (!bearer.route) this.setDown(bearer);
+  }
+
+  /** The bearer arrives: the hurt one is there, and the bearer goes back. */
+  private setDown(a: Actor): void {
+    const hurt = this.actors.get(a.bearing!);
+    if (hurt) {
+      hurt.layer = a.plan.layer;
+      hurt.y = floorY(hurt.layer, hurt.plan.depth);
+      hurt.x = Math.min(hurt.plan.x1, Math.max(hurt.plan.x0, a.x));
+      hurt.tx = hurt.x;
+      hurt.phase = 'stand';
+      hurt.timer = 60_000;
+      hurt.img.setVisible(true).setPosition(hurt.x, hurt.y);
+    }
+    a.bearing = null;
+    a.layer = a.plan.layer;
+    a.plan = a.own ?? a.plan;
+    a.own = null;
+    this.startCommute(a, false);
   }
 
   /** Trips are only shown for a colonist who is standing in the colony (not being dragged). */
@@ -1770,6 +1894,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   private endRoute(a: Actor): void {
     a.route = null;
+    if (a.bearing) return this.setDown(a);
     a.layer = a.plan.layer;
     a.y = floorY(a.layer, a.plan.depth);
     a.x = Math.min(a.plan.x1, Math.max(a.plan.x0, a.x));
@@ -3905,13 +4030,23 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.cancelCarry();
     const a = this.actors.get(id);
     if (!a) return;
+    // picked up while carrying somebody: they are set down where the bearer stood
+    if (a.bearing) this.setDown(a);
     a.route = null;
     a.fall = null;
     a.climb = null;
     a.cheer = -1;
     this.lift.cancel(id);
     this.layerCarry.addAt(a.img, 1);
+    a.stagger = -1;
     a.img.setOrigin(0.5, 0.18).setAlpha(1);
+    this.dropFoam(id);
+    // the drop's pictures, asked for while the hand is still moving
+    if (this.pixel) {
+      for (const m of ['dangle', 'fall', 'land', 'run'] as const) {
+        this.crewArt.motion(a.sheet, () => this.lookOf(a), m, true);
+      }
+    }
     this.carry = { id, x, y, offered: false };
     this.carryView.start(x);
     this.drawCarry(16); // under the finger at once; the rooms light on the next frame
@@ -3946,16 +4081,75 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const angle = this.carryView.angle(cur.x, dt, still);
     a.x = w.x;
     a.y = w.y + COLONIST_H * 0.82;
-    const frame = FRAMES.walk[1 + 2 * loopFrame(this.time.now, 260, 2)]!;
-    a.frame = frame;
-    a.img.setFrame(frame).setPosition(w.x, w.y).setRotation(angle).setScale(a.sx, a.sy);
+    const key = this.pixel
+      ? this.crewArt.motion(a.sheet, () => this.lookOf(a), 'dangle', true)
+      : null;
+    if (key) {
+      const frame = motionFrame('dangle', this.time.now, still);
+      this.showMotion(a, key, frame, DANGLE_GRIP.x / MOTION_W, DANGLE_GRIP.y / MOTION_H);
+    } else {
+      this.showSheet(a, FRAMES.walk[1 + 2 * loopFrame(this.time.now, 260, 2)]!);
+      a.img.setOrigin(0.5, 0.18);
+    }
+    a.img.setFlipX(false).setPosition(w.x, w.y).setRotation(angle).setScale(a.sx, a.sy);
     const room = this.roomAtScreen(cur.x, cur.y);
     this.carryView.draw(room ? { id: room.id, rect: roomRect(room) } : null, this.view.zoom);
+  }
+
+  /** What a person looks like, for their motions (the sheet's own look). */
+  private lookOf(a: Actor): ColonistLook {
+    const c = this.state.colonists.find((x) => x.id === a.id)!;
+    const look = this.crewLook(c);
+    return colonistLook(c.id, look.outfit, look.named, armedNow(this.state, c.id));
+  }
+
+  /** Their own sheet again, feet on the floor. */
+  private showSheet(a: Actor, frame: string = a.frame): void {
+    if (a.img.texture.key !== a.sheet) a.img.setTexture(a.sheet, frame).setOrigin(0.5, 1);
+    else a.img.setFrame(frame);
+    a.frame = frame;
+  }
+
+  private showMotion(
+    a: Actor,
+    key: string,
+    frame: number,
+    ox = MOTION_FOOT.x / MOTION_W,
+    oy = MOTION_FOOT.y / MOTION_H,
+  ): void {
+    if (a.img.texture.key !== key) a.img.setTexture(key, String(frame));
+    else a.img.setFrame(String(frame));
+    a.img.setOrigin(ox, oy);
+  }
+
+  /** The foam from a dousing hand's nozzle. */
+  private showFoam(a: Actor, x: number, y: number, still: boolean): void {
+    const key = this.crewArt.foam();
+    if (!key) return;
+    let img = this.foams.get(a.id);
+    if (!img) {
+      img = this.add.image(0, 0, key, '0');
+      this.layerFx.add(img);
+      this.foams.set(a.id, img);
+    }
+    const frame = still ? FOAM.still : loopFrame(this.time.now + a.seed, FOAM.ms, FOAM.frames);
+    const left = a.face < 0;
+    img
+      .setFrame(String(frame))
+      .setFlipX(left)
+      .setOrigin(left ? 1 : 0, 0.5)
+      .setPosition(x + a.face * (FOAM_AT.x - MOTION_FOOT.x), y - MOTION_FOOT.y + FOAM_AT.y);
+  }
+
+  private dropFoam(id: string): void {
+    this.foams.get(id)?.destroy();
+    this.foams.delete(id);
   }
 
   /** Back onto the floor's layer, standing as usual. */
   private putDown(a: Actor): void {
     this.layerActors.add(a.img);
+    this.showSheet(a);
     a.img.setOrigin(0.5, 1).setRotation(0).setScale(a.sx, a.sy);
   }
 
@@ -4146,6 +4340,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     let best: Actor | null = null;
     let bestD = Infinity;
     for (const a of this.actors.values()) {
+      if (!a.img.visible) continue;
       const dx = Math.abs(w.x - a.x);
       if (dx > hw || w.y > a.y + 6 / z || w.y < a.y - hh) continue;
       if (dx < bestD) {
@@ -4665,8 +4860,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (const a of this.actors.values()) {
       if (this.carry?.id === a.id) continue; // in the hand
       const plan = a.plan;
+      // someone fighting a fire or holding a breach stays at it
+      const busy = a.stagger >= 0 || (a.phase === 'stand' && this.incidentAt(a) !== null);
       if (a.fall) this.stepLanding(a, dt);
       else if (a.route) this.stepRoute(a, dt);
+      else if (busy) a.phase = 'stand';
       else if (a.phase === 'walk') {
         const step = (a.speed * dt) / 1000;
         const dx = a.tx - a.x;
@@ -4675,7 +4873,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           a.phase = 'stand';
           a.timer = 2500 + Math.random() * 6000;
           a.working = plan.active && Math.random() < 0.75;
-          if (a.working) a.spell++;
         } else {
           a.x += Math.sign(dx) * step;
           a.dir = dx > 0 ? 1 : -1;
@@ -4689,7 +4886,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           } else {
             a.timer = 3000 + Math.random() * 5000;
             a.working = plan.active && (!plan.wander || Math.random() < 0.75);
-            if (a.working) a.spell++;
           }
         }
       }
@@ -4709,6 +4905,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
       this.drawCarry(dt);
     }
+    this.crewArt.update(this.carry !== null);
+  }
+
+  /** The kind of incident in the room somebody is standing in (not on the way somewhere). */
+  private incidentAt(a: Actor): string | null {
+    if (a.route || a.fall || this.state.vault.incidents.length === 0) return null;
+    const id = this.roomAtWorld(a.layer, a.x)?.id;
+    return this.state.vault.incidents.find((i) => i.roomId === id)?.kind ?? null;
   }
 
   /** A dropped person falls, takes it in the knees, then runs to their post. */
@@ -4722,28 +4926,25 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.startCommute(a, false);
   }
 
-  /** The picture for this frame: which frame, which way, and the small offsets of weight. */
+  /** The picture for this frame: which motion or frame, which way, and the small offsets of weight. */
   private poseActor(a: Actor, dt: number, time: number, still: boolean): void {
+    if (!a.img.visible) return this.dropFoam(a.id);
     const plan = a.plan;
     const running = a.route?.stage === 'walk';
-    let pose: 'idle' | 'walk' | 'work';
-    if (a.route) pose = running ? 'walk' : 'idle';
-    else if (a.phase === 'walk') pose = 'walk';
-    else pose = a.working && plan.active && !a.fall ? 'work' : 'idle';
-    let name: string;
-    let dip = 0;
-    if (still) name = FRAMES[pose][0]!;
-    else if (pose === 'work') {
-      const w = workPose(workMotion(a.seed, a.spell), time + a.seed);
-      name = FRAMES.work[w.frame % FRAMES.work.length]!;
-      dip = w.dip;
-    } else {
-      const period = pose === 'walk' ? (running ? RUN_FRAME_MS : WALK_FRAME_MS) : 800;
-      name = FRAMES[pose][Math.floor((time + a.seed) / period) % FRAMES[pose].length]!;
+    const strolling = !a.route && a.phase === 'walk';
+    const working = a.working && plan.active && !a.route && !a.fall && !strolling;
+    if (working) a.worked += dt;
+    if (a.stagger >= 0) {
+      a.stagger += dt;
+      if (a.stagger >= CREW_MOTIONS.stagger.frames * CREW_MOTIONS.stagger.ms) a.stagger = -1;
     }
-    if (name !== a.frame) {
-      a.frame = name;
-      a.img.setFrame(name);
+    if (a.cheer !== -1) {
+      a.cheer += dt;
+      if (a.cheer >= CHEER_MS) a.cheer = -1;
+    }
+    if (a.climb) {
+      a.climb.t += dt;
+      if (a.climb.t >= CLIMB_MS || still) a.climb = null;
     }
     // turning round takes a moment
     if (a.dir !== a.face && a.turn < 0) a.turn = still ? TURN_MS : 0;
@@ -4754,26 +4955,66 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       width = turnWidth(a.turn);
       if (a.turn >= TURN_MS) a.turn = -1;
     }
+    const second =
+      working && secondSpell(a.slot, a.worked)
+        ? secondWork(this.state.rooms.find((r) => r.id === plan.roomId)?.type)
+        : null;
+    const pick = this.pixel
+      ? pickMotion({
+          carried: false,
+          fall: a.fall ? a.fall.landed : null,
+          climb: a.climb ? a.climb.t : null,
+          trip: a.route?.stage ?? null,
+          bearing: a.bearing !== null,
+          stagger: a.stagger,
+          cheer: a.cheer,
+          hurt: a.hurt,
+          incident: this.incidentAt(a),
+          turn: a.turn,
+          strolling,
+          working,
+          second,
+        })
+      : null;
+    let key: string | null = null;
+    if (pick?.motion === 'carry') {
+      const hurt = this.actors.get(a.bearing!);
+      if (hurt) {
+        key = this.crewArt.carried(
+          a.sheet,
+          () => this.lookOf(a),
+          hurt.sheet,
+          () => this.lookOf(hurt),
+        );
+      }
+    } else if (pick) key = this.crewArt.motion(a.sheet, () => this.lookOf(a), pick.motion);
+    if (pick && key) {
+      this.showMotion(a, key, motionFrame(pick.motion, pick.at ?? time + a.seed, still));
+      // the strip draws the turn: no need to squeeze the sprite
+      width = 1;
+    } else {
+      // the plain sheet: also what shows while a motion is still being painted
+      const pose: 'idle' | 'walk' | 'work' =
+        running || strolling ? 'walk' : working ? 'work' : 'idle';
+      const period = pose === 'walk' ? WALK_FRAME_MS : pose === 'work' ? 340 : 800;
+      const i = still ? 0 : Math.floor((time + a.seed) / period) % FRAMES[pose].length;
+      this.showSheet(a, FRAMES[pose][i]!);
+    }
     if (a.img.flipX !== a.face < 0) a.img.setFlipX(a.face < 0);
     let x = a.x;
-    let y = a.y + dip;
-    if (a.cheer !== -1) {
-      a.cheer += dt;
-      y -= cheerLift(a.cheer);
-      if (a.cheer >= CHEER_MS) a.cheer = -1;
-    }
+    let y = a.y;
+    // the plain sheet hops where the cheer's strip is not ready
+    if (a.cheer >= 0 && !(key && pick?.motion === 'cheer')) y -= cheerLift(a.cheer);
     if (a.climb) {
-      a.climb.t += dt;
       const k = a.climb.t / CLIMB_MS;
-      if (k >= 1 || still) a.climb = null;
-      else {
-        x = a.climb.x + (x - a.climb.x) * k;
-        y = a.climb.y + (y - a.climb.y) * k - climbLift(k);
-      }
+      x = a.climb.x + (x - a.climb.x) * k;
+      y = a.climb.y + (y - a.climb.y) * k - climbLift(k);
     }
-    const squash = a.fall ? landSquash(a.fall.landed) : { sx: 1, sy: 1 };
+    const squash = a.fall && !key ? landSquash(a.fall.landed) : { sx: 1, sy: 1 };
     a.img.setScale(a.sx * width * squash.sx, a.sy * squash.sy);
     a.img.setPosition(this.pixel ? Math.round(x) : x, this.pixel ? Math.round(y) : y);
+    if (key && pick?.motion === 'douse') this.showFoam(a, a.img.x, a.img.y, still);
+    else this.dropFoam(a.id);
   }
 
   // --- dev hook ----------------------------------------------------------------------------------------
@@ -4788,6 +5029,20 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       get view() {
         return scene.view;
       },
+      /** M4k: who shows which picture, and what the painting of them has cost. */
+      crew: () => ({
+        painted: scene.crewArt.painted,
+        slowest: scene.crewArt.slowest,
+        foams: scene.foams.size,
+        actors: [...scene.actors.values()].map((a) => ({
+          id: a.id,
+          texture: a.img.texture.key,
+          sheet: a.sheet,
+          visible: a.img.visible,
+          x: a.x,
+          y: a.y,
+        })),
+      }),
       /** M4k: what the hand and the camera are doing. */
       feel: () => ({
         clear: scene.clearRect(),

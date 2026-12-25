@@ -10,16 +10,6 @@
 import type Phaser from 'phaser';
 import { toCanvas } from '../pixel/canvas';
 import type { PixelBuffer } from '../pixel/buffer';
-import type { ColonistLook } from '../pixel/ship/colonist';
-import {
-  CARRY,
-  CREW_MOTIONS,
-  MOTION_H,
-  MOTION_W,
-  carriedStrip,
-  crewStrip,
-  type CrewMotion,
-} from '../pixel/ship/crewMotions';
 import { shipbattleArt } from '../pixel/shipbattle';
 
 /** Phaser.Textures.FilterMode.NEAREST. */
@@ -77,25 +67,5 @@ export function dropBattleArt(scene: Phaser.Scene, keys: readonly string[]): voi
   for (const k of keys) if (scene.textures.exists(k)) scene.textures.remove(k);
 }
 
-function strip(scene: Phaser.Scene, key: string, frames: number, make: () => PixelBuffer): string {
-  if (scene.textures.exists(key)) return key;
-  const t = add(scene, key, make());
-  for (let f = 0; f < frames; f++) t?.add(String(f), 0, f * MOTION_W, 0, MOTION_W, MOTION_H);
-  return key;
-}
-/** One motion of one look as a strip texture `<crew>.<motion>`; `crew` is the key the caller keeps this look's textures under. */
-export const ensureCrewMotion = (
-  scene: Phaser.Scene,
-  crew: string,
-  look: ColonistLook,
-  motion: CrewMotion,
-): string =>
-  strip(scene, `${crew}.${motion}`, CREW_MOTIONS[motion].frames, () => crewStrip(look, motion));
-/** `look` carrying `who`: `<crew>.carry.<whom>`. */
-export const ensureCarried = (
-  scene: Phaser.Scene,
-  crew: string,
-  look: ColonistLook,
-  whom: string,
-  who: ColonistLook,
-): string => strip(scene, `${crew}.carry.${whom}`, CARRY.frames, () => carriedStrip(look, who));
+// the crew's loaders live where the ship can have them without the battle's art
+export { ensureCarried, ensureCrewMotion } from '../colony/feel/crewArt';

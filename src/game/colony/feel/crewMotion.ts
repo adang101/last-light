@@ -1,13 +1,14 @@
 /**
- * How people move (M4k, pure): the dangle and swing of a carried person, the drop and landing, walking against
- * running, turning round, the hop of a good collect and the two ways of working. Reduced motion is the caller's:
- * it simply never starts any of these.
+ * How people move (M4k, pure): the swing of a carried person, the drop and landing, walking against running, turning
+ * round, the hop of a good collect, and which of the drawn motions (`pixel/ship/crewMotions.ts`) shows. Reduced
+ * motion is the caller's: it starts none of the movements and shows the motions' still frames.
  */
+import type { CrewMotion } from '../../pixel/ship/crewMotions';
+
 /** Walking about a room, px/s, between these; running to a new post. */
 export const WALK_SPEED = { min: 24, spread: 16 } as const;
 export const RUN_SPEED = 210;
 export const WALK_FRAME_MS = 140;
-export const RUN_FRAME_MS = 95;
 
 // --- the carried swing: a damped pendulum driven by the hand -----------------------------------------------
 export interface Swing {
@@ -39,7 +40,7 @@ export function stepSwing(s: Swing, dx: number, dtMs: number): Swing {
 
 // --- the drop ----------------------------------------------------------------------------------------------
 export const GRAVITY = 2600;
-export const LAND_MS = 150;
+export const LAND_MS = 300;
 
 export interface Fall {
   y: number;
@@ -68,7 +69,7 @@ export function landSquash(ms: number): { sx: number; sy: number } {
 }
 
 // --- turning round ------------------------------------------------------------------------------------------
-export const TURN_MS = 140;
+export const TURN_MS = 220;
 
 /** Width of the sprite `ms` into a turn: it narrows to a sliver and opens facing the other way. */
 export function turnWidth(ms: number): number {
@@ -81,7 +82,7 @@ export const turnedOver = (ms: number): boolean => ms >= TURN_MS / 2;
 
 // --- hops: the good collect and the climb into the lift --------------------------------------------------
 export const CHEER_MS = 720;
-export const CLIMB_MS = 220;
+export const CLIMB_MS = 390;
 
 /** Height off the floor (world px) `ms` into a cheer: two hops, the second smaller. */
 export function cheerLift(ms: number): number {
@@ -96,24 +97,67 @@ export function climbLift(k: number): number {
   return k <= 0 || k >= 1 ? 0 : 14 * Math.sin(Math.PI * k);
 }
 
-// --- work ----------------------------------------------------------------------------------------------------
-export type WorkMotion = 'tend' | 'strike';
+// --- which motion ---------------------------------------------------------------------------------------------
+/** Two neighbours at one bench start on different ways of working, and each changes over after this long at it. */
+export const WORK_SPELL_MS = 5200;
 
-/** One spell at the fixture: which motion, decided from the person and the spell. */
-export const workMotion = (seed: number, spell: number): WorkMotion =>
-  (seed + spell) % 2 === 0 ? 'tend' : 'strike';
+/** True when the room's second way of working is due: `slot` is the worker's place in the room. */
+export function secondSpell(slot: number, workedMs: number): boolean {
+  return (slot + Math.floor(workedMs / WORK_SPELL_MS)) % 2 === 1;
+}
 
-/**
- * The picture at a moment of a work motion, from the two work frames: `tend` bends slowly over the fixture and
- * dips; `strike` winds up and hits three times, then pauses.
- */
-export function workPose(motion: WorkMotion, t: number): { frame: 0 | 1; dip: number } {
-  if (motion === 'tend') {
-    const frame = Math.floor(t / 520) % 2 === 0 ? 0 : 1;
-    return { frame, dip: frame === 1 ? 2 : 0 };
-  }
-  const beat = t % 1200;
-  if (beat >= 780) return { frame: 0, dip: 0 };
-  const hit = beat % 390 >= 195;
-  return { frame: hit ? 1 : 0, dip: hit ? 1 : 0 };
+export interface Doing {
+  carried: boolean;
+  /** Ms since landing, -1 in the air; null when not dropped. */
+  fall: number | null;
+  climb: number | null;
+  /** The trip's stage, when on one. */
+  trip: 'walk' | 'wait' | 'ride' | 'fade' | null;
+  /** Carrying a hurt colleague. */
+  bearing: boolean;
+  stagger: number;
+  cheer: number;
+  hurt: boolean;
+  /** The kind of incident where they stand. */
+  incident: string | null;
+  turn: number;
+  strolling: boolean;
+  working: boolean;
+  /** The second way of working is due, and which it is here. */
+  second: CrewMotion | null;
+}
+
+export interface Pick {
+  motion: CrewMotion | 'carry';
+  /** Ms into a motion that plays once; null for one that cycles (the caller's clock). */
+  at: number | null;
+}
+
+const once = (motion: CrewMotion, at: number): Pick => ({ motion, at });
+const loop = (motion: CrewMotion | 'carry'): Pick => ({ motion, at: null });
+
+/** The motion for what somebody is doing now; null for the plain sheet (standing, strolling, the first work). */
+export function pickMotion(d: Doing): Pick | null {
+  if (d.carried) return loop('dangle');
+  if (d.fall !== null) return d.fall < 0 ? loop('fall') : once('land', d.fall);
+  if (d.climb !== null) return loop('climb');
+  if (d.trip === 'ride') return loop('ride');
+  if (d.trip === 'walk') return loop(d.bearing ? 'carry' : 'run');
+  if (d.trip !== null) return d.bearing ? loop('carry') : null;
+  if (d.stagger >= 0) return once('stagger', d.stagger);
+  if (d.cheer >= 0) return loop('cheer');
+  if (d.turn >= 0 && d.strolling) return once('turn', turnBeat(d.turn));
+  if (d.strolling) return null;
+  if (d.hurt) return loop('hurt');
+  if (d.incident === 'fire') return loop('douse');
+  if (d.incident === 'boarding') return loop('drill');
+  if (d.incident !== null) return loop('patch');
+  if (d.working && d.second) return loop(d.second);
+  return null;
+}
+
+/** The turn's strip plays 0, 1, flips, then 1, 0: the time to ask `motionFrame` for. */
+export function turnBeat(ms: number): number {
+  const beat = Math.floor(ms / (TURN_MS / 4));
+  return beat === 1 || beat === 2 ? TURN_MS / 4 : 0;
 }
