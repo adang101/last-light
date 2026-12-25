@@ -233,8 +233,12 @@ export function edenJobs(): EdenJob[] {
     jobs.push(flat(edenKeys.target(k), `target:${k}`, 'decal', (g, s) => paintTarget(g, s, k)));
   for (const l of INTEL_OVERLAYS)
     jobs.push(flat(edenKeys.intel(l), `intel:${l}`, 'decal', (g, s) => paintIntel(g, s, l)));
-  for (let d = 0; d < HEX_DIRS; d++)
+  for (let d = 0; d < HEX_DIRS; d++) {
     jobs.push(flat(edenKeys.route(d), `route:${d}`, 'decal', (g, s) => paintRouteArm(g, s, d)));
+    jobs.push(
+      flat(edenKeys.strikeRoute(d), `strike:${d}`, 'decal', (g, s) => paintRouteArm(g, s, d, true)),
+    );
+  }
   for (const p of POD_MARKS)
     jobs.push(flat(edenKeys.pod(p), `pod:${p}`, 'glyph', (g, s) => paintPod(g, s, p)));
   // The Aegis answers (M3d).

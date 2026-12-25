@@ -259,6 +259,23 @@ export function routeArm(dir: number): PixelBuffer {
   return core;
 }
 
+/** A leg of an Aegis strike lane, centre to edge `dir`: a chain of small crosses (white, for tinting). */
+export function strikeArm(dir: number): PixelBuffer {
+  const n = edgeNormal(dir);
+  const b = new PixelBuffer(D.w, D.h);
+  // measured from the edge like the route's dashes, so neighbours keep one beat
+  for (let s = AP - 2.5; s > 0; s -= 7) {
+    const x = Math.floor(D.ax + n.x * s);
+    const y = Math.floor(D.ay + n.y * s * SQ);
+    for (let k = -1; k <= 1; k++) {
+      b.set(x + k, y + k, tn(IVORY, 5));
+      b.set(x + k, y - k, tn(IVORY, 5));
+    }
+  }
+  outline(b, OUTLINE);
+  return b;
+}
+
 // --- the Aegis answers and salvage -----------------------------------------------------------------------------
 const BROKEN_SHIELD: Rows = [
   '.rrrrrrr.', //

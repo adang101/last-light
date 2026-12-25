@@ -59,6 +59,7 @@ function contractKeys(): string[] {
   for (const k of MISSION_KINDS) keys.push(edenKeys.target(k));
   keys.push(edenKeys.intel('partial'), edenKeys.intel('full'));
   for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.route(d));
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.strikeRoute(d)); // M4h
   keys.push(edenKeys.pod('unknown'), edenKeys.pod('known'));
   // The Aegis answers (M3d).
   for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.wallSegment(d));

@@ -19,6 +19,7 @@ import { HEX_DIRECTIONS, hexKey } from '../../shared/eden/hex';
 import { restoreRefusal } from '../../shared/eden/restore';
 import { aegisZoneKeys } from '../../shared/eden/rules';
 import { hasNode } from '../../shared/research/effects';
+import { PALETTE } from '../ui/theme';
 import {
   AEGIS_INK,
   CONVOY_ROUTE_ART,
@@ -115,11 +116,19 @@ export interface TargetMark {
 
 /** Tints of the mission decals (the art draws them white): squad blue, paler on the way back, amber for attention. */
 export const MISSION_TINT = {
-  route: 0x5cc8ff,
-  routeBack: 0xa8dcff,
-  target: 0x5cc8ff,
-  attention: 0xffb23e,
-} as const;
+  get route(): number {
+    return PALETTE.squad;
+  },
+  get routeBack(): number {
+    return PALETTE.squadLight;
+  },
+  get target(): number {
+    return PALETTE.squad;
+  },
+  get attention(): number {
+    return PALETTE.amber;
+  },
+};
 
 export interface Layer {
   key: string;
@@ -285,7 +294,7 @@ export function planMap(input: MapInput): HexPlan[] {
       for (const r of CONVOY_ROUTE_ART)
         for (const d of lanes?.[r] ?? []) add(edenKeys.convoyRoute(r, d));
       const lane = input.lanes?.get(key);
-      if (lane) for (const d of lane.arms) add(edenKeys.route(d), 1, false, AEGIS_INK.strike);
+      if (lane) for (const d of lane.arms) add(edenKeys.strikeRoute(d), 1, false, AEGIS_INK.strike);
       const target = input.targets?.get(key);
       if (target) {
         add(

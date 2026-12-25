@@ -5,7 +5,8 @@
  */
 import type { EdenArtSource } from './art';
 import { placeholderEdenArt } from './placeholderArt';
-import { pixelEdenArt } from './pixelArt';
+import { THEME } from '../ui/theme';
+import { pixelEdenArt, refreshEdenOverlays } from './pixelArt';
 
 type Loader = () => Promise<{ eden3dArt?: EdenArtSource }>;
 
@@ -45,6 +46,8 @@ export async function chooseEdenArt(choice: EdenArtChoice): Promise<EdenArtSourc
  * draw a dead texture on every frame.
  */
 const loadedInto = new WeakMap<object, EdenArtSource>();
+/** The colour-blind palette each manager's overlays were registered in (M4h). */
+const paletteOf = new WeakMap<object, string>();
 
 /** Load a source's textures; on any failure (or a hang) load the placeholder instead. */
 export async function loadEdenArt(
@@ -54,8 +57,17 @@ export async function loadEdenArt(
   timeoutMs = EDEN_BAKE_TIMEOUT_MS,
 ): Promise<EdenArtSource> {
   const held = loadedInto.get(scene.textures);
-  if (held) return held;
+  if (held) {
+    // called as a scene starts, before its map exists, so no image still shows what this replaces
+    if (held === pixelEdenArt && paletteOf.get(scene.textures) !== THEME.palette) {
+      refreshEdenOverlays(scene, dpr);
+      paletteOf.set(scene.textures, THEME.palette);
+    }
+    return held;
+  }
+  const palette = THEME.palette;
   const done = await loadFresh(scene, dpr, source, timeoutMs);
+  paletteOf.set(scene.textures, palette);
   loadedInto.set(scene.textures, done);
   return done;
 }
