@@ -180,6 +180,10 @@ describe('the live region', () => {
     announce('A fire in the galley', 'assertive', REPEAT_MS + 1);
     vi.advanceTimersByTime(BATCH_MS);
     expect(heard).toHaveLength(3);
+    // what the player asked for is said again at once
+    announce('A fire in the galley', 'assertive', REPEAT_MS + 2, true);
+    vi.advanceTimersByTime(BATCH_MS);
+    expect(heard).toHaveLength(4);
   });
 });
 

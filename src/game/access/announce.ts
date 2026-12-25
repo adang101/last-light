@@ -59,11 +59,17 @@ function flush(): void {
   }
 }
 
-export function announce(line: string, urgency: Urgency = 'polite', now = Date.now()): void {
+/** `again`: the player asked for it (a cursor step, a pressed button), so a repeat is said too. */
+export function announce(
+  line: string,
+  urgency: Urgency = 'polite',
+  now = Date.now(),
+  again = false,
+): void {
   const text = line.replace(/\s+/g, ' ').trim();
   if (!text) return;
   const last = said.get(text);
-  if (last !== undefined && now - last < REPEAT_MS) return;
+  if (!again && last !== undefined && now - last < REPEAT_MS) return;
   said.set(text, now);
   if (said.size > 80) for (const [k, at] of said) if (now - at >= REPEAT_MS) said.delete(k);
   queue[urgency].push(text);

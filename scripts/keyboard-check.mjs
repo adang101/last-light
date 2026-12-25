@@ -154,7 +154,10 @@ const second = await battle();
 check(second.selected !== first.selected, `N chooses the next soldier (${second.selected})`);
 
 // move: step the cursor until a tile in reach, Enter to preview, Enter to go
-const ahead = ['ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown'];
+// (a skirmish's map is drawn at random: sweep round the soldier until a tile in reach turns up)
+const ahead = 'Up Up Right Up Left Down Down Down Left Left Up Up Up Right Right Right Down Down'
+  .split(' ')
+  .map((k) => `Arrow${k}`);
 let previewed = false;
 for (const key of ahead) {
   await page.keyboard.press(key);

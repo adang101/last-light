@@ -140,7 +140,7 @@ export class Mirror {
   private press(button: HTMLButtonElement): void {
     const a = this.actions.get(button);
     if (!a) return;
-    if (!a.enabled) announce(mirrorLabel(a), 'polite', Date.now() + 60_000);
+    if (!a.enabled) announce(mirrorLabel(a), 'polite', Date.now(), true);
     a.press();
     setTimeout(() => this.sync(), 0);
   }
@@ -218,7 +218,7 @@ export class Mirror {
       e.stopImmediatePropagation();
       this.cursor = cursor;
       this.drawRing(spot.rect);
-      announce(spot.label, 'polite', Date.now() + 60_000);
+      announce(spot.label, 'polite', Date.now(), true);
       return;
     }
     if (e.key === 'Enter' && !e.repeat && this.cursor?.press()) {
