@@ -3754,6 +3754,7 @@ var SABOTAGE_FEATURES = ["foundry", "pylon"];
 var MAX_LOG_ACTIONS = 1500;
 var MAX_LOG_BYTES = 1e5;
 var MAX_REPLAY_ACTIONS = 1800;
+var MAX_REPLAY_MS = 900;
 
 // src/shared/soldiers/readiness.ts
 function roomTier(s, type) {
@@ -23097,7 +23098,7 @@ function bare(r) {
   delete out.unproven;
   return out;
 }
-function checkReport(s, id, report, budget = MAX_LOG_ACTIONS) {
+function checkReport(s, id, report, budget = MAX_LOG_ACTIONS, outOfTime = () => false) {
   const m = s.missions.find((x) => x.id === id) ?? s.aegis.attacks.find((x) => x.id === id);
   if (!m || m.status !== "in_battle" || m.pendingResult) return null;
   if (report.battleSeed !== m.battleSeed) return null;
@@ -23113,12 +23114,14 @@ function checkReport(s, id, report, budget = MAX_LOG_ACTIONS) {
   }
   const setup = m.battle;
   if (!setup) return unproven("no_setup");
+  if (outOfTime()) return unproven("out_of_time");
   try {
     const initial = buildMissionBattle(setup, {});
     const enemies = new Set(initial.units.filter((u) => u.team === "enemy").map((u) => u.id));
     const kills = {};
     let state = initial;
     for (const action of log) {
+      if (outOfTime()) return unproven("out_of_time");
       const r = applyAction2(state, action);
       if (!r.ok) return unproven("replay_mismatch");
       state = r.state;
@@ -23387,13 +23390,15 @@ function parseSyncRequest(body) {
   return { slot, op: "actions", baseSeq, actions };
 }
 var minuteOf = (ms) => Math.floor(ms / MS_PER_MINUTE);
-function processSync(row, request, serverMs, seed, store) {
+function processSync(row, request, serverMs, seed, store, clock) {
   const serverMinute = minuteOf(serverMs);
   let state = row ? migrateColony(row.state) : createColony(seed, serverMinute);
   let seq = row?.seq ?? 0;
   const rejected = [];
   const battleFlags = [];
   let replayed = 0;
+  const startedMs = clock?.() ?? 0;
+  const outOfTime = () => clock !== void 0 && clock() - startedMs > MAX_REPLAY_MS;
   setStore(state, store, serverMinute);
   if (request.op === "actions") {
     for (const a2 of request.actions) {
@@ -23419,7 +23424,8 @@ function processSync(row, request, serverMs, seed, store) {
             state,
             action.missionId,
             action.result,
-            MAX_REPLAY_ACTIONS - replayed
+            MAX_REPLAY_ACTIONS - replayed,
+            outOfTime
           );
           if (checked) {
             replayed += length <= MAX_LOG_ACTIONS ? length : 0;

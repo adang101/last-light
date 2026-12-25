@@ -235,3 +235,8 @@ export const SABOTAGE_FEATURES: readonly FeatureId[] = ['foundry', 'pylon'];
 export const MAX_LOG_ACTIONS = 1_500;
 export const MAX_LOG_BYTES = 100_000;
 export const MAX_REPLAY_ACTIONS = 1_800;
+/**
+ * The time one request may spend replaying, whatever the actions cost. Past it the reports left are taken as unproven:
+ * a request killed for its CPU would be sent again for ever, and the player's save would never sync.
+ */
+export const MAX_REPLAY_MS = 900;

@@ -22,7 +22,7 @@ import { applyAction } from './actions';
 import { migrateColony } from './migrate';
 import { simulate } from './sim';
 import { createColony, serializeColony } from './state';
-import { MAX_LOG_ACTIONS, MAX_REPLAY_ACTIONS } from '../../data/missions/balance';
+import { MAX_LOG_ACTIONS, MAX_REPLAY_ACTIONS, MAX_REPLAY_MS } from '../../data/missions/balance';
 import { checkReport } from '../missions/verify';
 import type { BattleFlag } from '../missions/verify';
 import type { ColonyAction, ColonyState } from './types';
@@ -452,7 +452,8 @@ export const minuteOf = (ms: number): number => Math.floor(ms / MS_PER_MINUTE);
 
 /**
  * Handle one request. `row` is the stored colony (null for a first launch), `serverMs` the server's time,
- * `seed` the seed for a brand-new colony. Returns the row to store and the response to send.
+ * `seed` the seed for a brand-new colony, `clock` the time in ms while the request runs (it limits battle replays;
+ * without one there is no limit). Returns the row to store and the response to send.
  */
 export function processSync(
   row: ColonyRow | null,
@@ -460,6 +461,7 @@ export function processSync(
   serverMs: number,
   seed: number,
   store?: ServerStore,
+  clock?: () => number,
 ): { row: ColonyRow; response: SyncResponse } {
   const serverMinute = minuteOf(serverMs);
   let state = row ? migrateColony(row.state) : createColony(seed, serverMinute);
@@ -467,6 +469,8 @@ export function processSync(
   const rejected: RejectedAction[] = [];
   const battleFlags: NonNullable<SyncResponse['battleFlags']> = [];
   let replayed = 0; // actions of battle logs replayed for this request
+  const startedMs = clock?.() ?? 0;
+  const outOfTime = (): boolean => clock !== undefined && clock() - startedMs > MAX_REPLAY_MS;
   setStore(state, store, serverMinute); // the server's switch, before any action is judged
 
   if (request.op === 'actions') {
@@ -497,6 +501,7 @@ export function processSync(
             action.missionId,
             action.result,
             MAX_REPLAY_ACTIONS - replayed,
+            outOfTime,
           );
           if (checked) {
             replayed += length <= MAX_LOG_ACTIONS ? length : 0;

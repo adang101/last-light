@@ -298,7 +298,7 @@ describe('what the server does not take as proof', () => {
     }
     throw new Error('the bot won no battle');
   };
-  const send = (patch: Partial<BattleResult>) => {
+  const send = (patch: Partial<BattleResult>, clock?: () => number) => {
     const { s, id, result } = played();
     const res = processSync(
       { state: serializeColony(s), minute: s.minute, seq: 0, version: s.version },
@@ -316,6 +316,8 @@ describe('what the server does not take as proof', () => {
       },
       (s.minute + 30) * MS,
       1,
+      undefined,
+      clock,
     ).response as SyncResponse;
     return { flags: res.battleFlags?.map((f) => f.flag), filed: resultOn(res.state, id)!, res };
   };
@@ -358,6 +360,20 @@ describe('what the server does not take as proof', () => {
       expect(r.filed.outcome, flag).toBe('success');
       expect(r.filed.loot.cryo ?? 0, flag).toBe(0);
     }
+  }, 60_000);
+
+  it('gives up a replay that takes too long, and still takes the report', () => {
+    const { result } = played();
+    let reads = 0;
+    // Each look at the clock costs 100 ms, so the time runs out part way through the log.
+    const slow = send({}, () => 100 * reads++);
+    expect(slow.flags).toEqual(['out_of_time']);
+    expect(reads).toBeLessThan(result.log!.length);
+    expect(slow.res.rejected).toEqual([]);
+    expect(slow.res.seq).toBe(1);
+    expect(slow.filed.outcome).toBe('success');
+    expect(slow.filed.loot.cryo ?? 0).toBe(0);
+    expect(send({}, () => 0).flags).toBeUndefined();
   }, 60_000);
 
   it('does the same for a battle opened before its setup was kept', () => {

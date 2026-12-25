@@ -78,7 +78,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       },
       { on: storeEnabled(), buy: purchaseVerifier !== null, ads: adVerifier !== null },
     );
-    const { row, response } = processSync(stored ?? null, request, serverMs, seed, store);
+    const { row, response } = processSync(stored ?? null, request, serverMs, seed, store, () =>
+      Date.now(),
+    );
     const now = new Date(serverMs).toISOString();
 
     if (stored) {

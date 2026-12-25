@@ -14,6 +14,8 @@ export type BattleFlag =
   /** No log came with it (an older client). */
   | 'no_log'
   | 'log_too_big'
+  /** The request ran out of time to replay it. */
+  | 'out_of_time'
   /** The battle was opened before its setup was kept. */
   | 'no_setup'
   /** The log does not replay to the battle the client says it ended in. */
@@ -51,6 +53,8 @@ export function checkReport(
   id: string,
   report: BattleResult,
   budget: number = MAX_LOG_ACTIONS,
+  /** True once the request has spent its time for replays. Only the server has a clock. */
+  outOfTime: () => boolean = () => false,
 ): CheckedReport | null {
   const m = s.missions.find((x) => x.id === id) ?? s.aegis.attacks.find((x) => x.id === id);
   if (!m || m.status !== 'in_battle' || m.pendingResult) return null;
@@ -70,12 +74,14 @@ export function checkReport(
   }
   const setup = m.battle;
   if (!setup) return unproven('no_setup');
+  if (outOfTime()) return unproven('out_of_time');
   try {
     const initial = buildMissionBattle(setup, {});
     const enemies = new Set(initial.units.filter((u) => u.team === 'enemy').map((u) => u.id));
     const kills: Record<string, number> = {};
     let state = initial;
     for (const action of log) {
+      if (outOfTime()) return unproven('out_of_time');
       const r = applyAction(state, action);
       if (!r.ok) return unproven('replay_mismatch');
       state = r.state;
