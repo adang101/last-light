@@ -7,6 +7,9 @@ import { applyAction, KEL_VAS_MOTES } from '../../src/shared/battle';
 import type { BattleState } from '../../src/shared/battle';
 import { handField } from '../../src/shared/missions/handField';
 import { kelVasSpec, plain } from '../balance/measure';
+import { colony } from '../calls/helpers';
+import { hexKey } from '../../src/shared/eden/hex';
+import { battlePods, ELITE_UNIT } from '../../src/shared/missions/plan';
 import type { BattleSpec } from '../../src/shared/missions';
 
 describe('the field of a hand-played battle', () => {
@@ -34,6 +37,18 @@ describe('the field of a hand-played battle', () => {
     expect(half).toContain('kel_vas');
     expect(half.length).toBeGreaterThan(1);
   });
+
+  it('leaves an Elite presence its Castellan, however thin the field', () => {
+    const state = colony('act2');
+    const hex = state.eden.hexes.find((h) => h.revealed && h.feature === undefined)!;
+    const mission = { kind: 'gather' as const, hex: hexKey(hex.q, hex.r) };
+    const castellans = (share: number, modifiers: 'elite'[]) =>
+      battlePods(state, { ...mission, modifiers }, share)
+        .flat()
+        .filter((u) => u === ELITE_UNIT).length;
+    expect(castellans(0.01, [])).toBe(0);
+    expect(castellans(0.01, ['elite'])).toBe(1);
+  }, 60_000);
 
   const specOf = (intel: 0 | 1 | 2): BattleSpec => {
     let got: BattleSpec | undefined;

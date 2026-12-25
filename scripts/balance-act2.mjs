@@ -313,7 +313,7 @@ if (plainJobs.length) {
   say(
     '## Plain missions, by kind',
     '',
-    "The stage's squad of five (Act I: Privates in Mk I; Act II: Sergeants in Mk II) against a hex's own garrison (defense: a counterattack on the settlement the squad guards). By hand is the competent player (`tests/battle/fairBot.ts`), unscouted; scouted is the same with full intel; older rules is that player against the whole garrison; old player is the calls' bot under today's rules. A battle still going after 80 turns counts as not won. Story sites other than Kel-Vas were not measured by hand. Recovery and Rescue are met in the calls above.",
+    "The stage's squad of five (Act I: Privates in Mk I; Act II: Sergeants in Mk II) against a hex's own garrison (defense: a counterattack on the settlement the squad guards). By hand is the competent player (`tests/battle/fairBot.ts`), unscouted; scouted is the same with full intel; older rules is that player against the whole garrison; old player is the calls' bot under today's rules. A battle still going after 80 turns counts as not won. Story sites other than Kel-Vas were not measured by hand. Some Act II draws carry an Elite presence, whose Castellan is added after the field is cut. Recovery and Rescue are met in the calls above.",
     '',
   );
   const cell = (job, key) => {

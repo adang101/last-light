@@ -114,7 +114,7 @@ Kel-Vas: the squad, research and gear the Act I gate player brings on that seed 
 
 ## Plain missions, by kind
 
-The stage's squad of five (Act I: Privates in Mk I; Act II: Sergeants in Mk II) against a hex's own garrison (defense: a counterattack on the settlement the squad guards). By hand is the competent player (`tests/battle/fairBot.ts`), unscouted; scouted is the same with full intel; older rules is that player against the whole garrison; old player is the calls' bot under today's rules. A battle still going after 80 turns counts as not won. Story sites other than Kel-Vas were not measured by hand. Recovery and Rescue are met in the calls above.
+The stage's squad of five (Act I: Privates in Mk I; Act II: Sergeants in Mk II) against a hex's own garrison (defense: a counterattack on the settlement the squad guards). By hand is the competent player (`tests/battle/fairBot.ts`), unscouted; scouted is the same with full intel; older rules is that player against the whole garrison; old player is the calls' bot under today's rules. A battle still going after 80 turns counts as not won. Story sites other than Kel-Vas were not measured by hand. Some Act II Scout, Gather, Capture and Sabotage draws carry an Elite presence, whose Castellan is added after the field is cut: 20, 32, 12 and 7 of 48 (none of the Assaults or Act I draws). Recovery and Rescue are met in the calls above.
 
 |  | by hand | seeds | margin | band |  | Auto | scouted | older rules | old player |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -123,9 +123,9 @@ The stage's squad of five (Act I: Privates in Mk I; Act II: Sergeants in Mk II) 
 | act1 capture | 65% | 48 | ±13 | 55 to 80 (hand play) | in | 95% | 79% | 0% | 50% |
 | act1 assault | 31% | 48 | ±13 | 15 to 55 (hand play) | in | 13% | 73% | 2% | 25% |
 | act1 defense | 90% | 48 | ±8 | 55 to 80 (hand play) | **out** | 95% |  | 54% | 88% |
-| act2 scout | 77% | 48 | ±12 | 55 to 80 (hand play) | in | 95% | 88% | 40% | 79% |
-| act2 gather | 75% | 48 | ±12 | 55 to 80 (hand play) | in | 95% | 88% | 4% | 81% |
-| act2 capture | 73% | 48 | ±13 | 55 to 80 (hand play) | in | 95% | 77% | 2% | 54% |
+| act2 scout | 56% | 48 | ±14 | 55 to 80 (hand play) | in | 95% | 67% | 40% | 50% |
+| act2 gather | 27% | 48 | ±13 | 55 to 80 (hand play) | **out** | 95% | 31% | 4% | 35% |
+| act2 capture | 56% | 48 | ±14 | 55 to 80 (hand play) | in | 95% | 60% | 2% | 42% |
 | act2 assault | 58% | 48 | ±14 | 15 to 55 (hand play) | in | 33% | 94% | 0% | 46% |
-| act2 sabotage | 77% | 48 | ±12 | 55 to 80 (hand play) | in | 95% | 90% | 0% | 63% |
+| act2 sabotage | 71% | 48 | ±13 | 55 to 80 (hand play) | in | 95% | 79% | 0% | 62% |
 | act2 defense | 73% | 48 | ±13 | 55 to 80 (hand play) | in | 86% |  | 50% | 71% |

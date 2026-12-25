@@ -81,13 +81,13 @@ describe('calls by hand stay in their band, taken together', () => {
 });
 
 describe('the committed balance report', () => {
-  it('has no row out of its band but the two known: Act I gather and defense are too easy by hand', () => {
+  it('has no row out of its band but the three known: Act I gather and defense too easy, Act II gather too hard', () => {
     const report = readFileSync(new URL('../../docs/balance-report.md', import.meta.url), 'utf8');
     const out = report
       .split('\n')
       .filter((l) => l.startsWith('|') && l.includes('**out**'))
       .map((l) => l.split('|')[1]!.trim());
     expect(report).toContain('## Calls, by hand and on Auto');
-    expect(out).toEqual(['act1 gather', 'act1 defense']);
+    expect(out).toEqual(['act1 gather', 'act1 defense', 'act2 gather']);
   });
 });
