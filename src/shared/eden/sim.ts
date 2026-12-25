@@ -148,7 +148,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
 
   // Everyone aboard a shot-down shuttle is hurt; online, each also draws a 10% chance to die. Offline: injury only.
   if (shotDown) {
-    const rng = new Rng(seedFromString(`${runSeed(s.seed, now, which)}:crew`));
+    const rng = new Rng(seedFromString(`${runSeed(s.seed, dice, which)}:crew`));
     // Only a player who is really here (an action or heartbeat in the last 5 minutes) can lose someone.
     const online = isHereNow(s.aegis, now);
     // The pilot at the stick is aboard too (last, so the draws of everyone before them are as they were).

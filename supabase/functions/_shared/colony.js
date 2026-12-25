@@ -6785,7 +6785,7 @@ function flyShuttle(s, now, events, which) {
   const injured = [];
   const dead = /* @__PURE__ */ new Set();
   if (shotDown) {
-    const rng = new Rng(seedFromString(`${runSeed(s.seed, now, which)}:crew`));
+    const rng = new Rng(seedFromString(`${runSeed(s.seed, dice, which)}:crew`));
     const online = isHereNow(s.aegis, now);
     const pilot = which === 1 ? shuttlePilot(s, now)?.id : void 0;
     const aboard = [...plan.up, ...plan.down];

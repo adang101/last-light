@@ -304,27 +304,37 @@ describe('speed-ups', () => {
     expect(m.resources.cryo).toBe(400 - 8);
   });
 
-  it('keeps the dice of a repaired run: paying never rerolls the interception', () => {
+  it('keeps the dice of a repaired run: paying never rerolls the interception or who is lost', () => {
     const outcomes = new Set<string>();
-    for (let seed = 1; seed <= 40; seed++) {
+    let lost = 0;
+    for (let seed = 1; seed <= 200; seed++) {
       const s = storeColony(seed);
       s.eden.settlements = everyTimer(seed).eden.settlements; // a shuttle flies only to a settlement
       s.eden.shuttle.flyAt = START + 240;
-      const run = (state: ColonyState) => {
-        const r = simulate(state, START + 241);
-        const e = r.events.find((x) => x.type === 'shuttle_run');
-        expect(e?.type === 'shuttle_run').toBe(true);
-        return e as Extract<typeof e, { type: 'shuttle_run' }>;
+      s.aegis.nextAt = START + 100_000; // no counterattack to take the settlement first
+      s.aegis.nextExtraAt = 0;
+      s.eden.shuttle.down = s.colonists.slice(0, 8).map((c) => c.id);
+      for (const id of s.eden.shuttle.down) s.eden.shuttle.bound[id] = 's1';
+      const run = (state: ColonyState, flight: number) => {
+        state.aegis.lastSeen = flight; // the player is here, so a shot-down run can kill
+        const events = simulate(state, START + 241).events;
+        const flew = events.find((e) => e.type === 'shuttle_run');
+        expect(flew?.minute, `seed ${seed}`).toBe(flight);
+        const hit = events.find((e) => e.type === 'shuttle_intercepted');
+        return hit?.type === 'shuttle_intercepted'
+          ? { outcome: hit.outcome, cargo: hit.cargoLost, dead: hit.dead, hurt: hit.injured }
+          : { outcome: 'clear', cargo: 0, dead: [], hurt: [] };
       };
       const paid = ok(s, speed('shuttle:1'));
       expect(paid.eden.shuttle.flyAt).toBe(START + 195);
-      const slow = run(s);
-      const fast = run(paid);
-      expect(fast.minute).toBe(START + 195);
-      expect(fast.outcome).toBe(slow.outcome);
-      outcomes.add(slow.outcome ?? 'clear');
+      const slow = run(structuredClone(s), START + 240);
+      expect(run(paid, START + 195), `seed ${seed}`).toEqual(slow);
+      outcomes.add(slow.outcome);
+      lost += slow.dead.length;
     }
-    expect(outcomes.size).toBeGreaterThan(1); // or the check would prove nothing
+    // or the check would prove nothing
+    expect(outcomes.size).toBe(4);
+    expect(lost).toBeGreaterThan(0);
   });
 
   it('is split invariant and replays on the server as the client predicted it', () => {
