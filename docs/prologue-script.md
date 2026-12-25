@@ -130,7 +130,7 @@ _Hale is in the ship's cutaway like anyone else. This is the first time the play
 
 ### 1d. The news
 
-_Smoke thinning. People aboard have stopped where they stand and are looking up. Beyond the ring, where the outer stations were, there is nothing lit._
+_Smoke thinning. People aboard have stopped where they stand and are looking up. Beyond the ring there is nothing lit._
 
 **CAPTION:** Okafor-Reyes called Cradle Command, which ran the ring and spoke for the fleet.
 
@@ -143,7 +143,7 @@ _Smoke thinning. People aboard have stopped where they stand and are looking up.
 | Slip Control | _Ember_, Slip Control. Command isn't answering us either. Stand by, please. |
 | Wren | All five stations are silent. Outer Three was the last to be missed, at thirteen twenty-nine. None of them sent a distress call. |
 
-**PAGES. The Pale.** _Kicker: The Bridge. 1341. Picture: Steadfast, the sky going pale at one edge. Eyes: Okafor-Reyes._
+**PAGES. The Pale.** _Kicker: The Bridge. 1341. Picture: Steadfast, the stars going out along one edge. Eyes: Okafor-Reyes._
 
 > Wren had power for the telescope now, and she put its picture on the main screen. At first it showed only stars. Then a patch of them went out, and came back, and the patch beside it went out.
 >

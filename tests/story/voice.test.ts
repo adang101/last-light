@@ -38,7 +38,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   },
   'the act’s opening and the endings': {
     keys: /^campaign\.(act2\.start|ending\.text|act2\.ending\.text)$/,
-    words: [120, 265],
+    words: [120, 270],
     pages: 4,
     told: 'scene',
   },

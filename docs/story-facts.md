@@ -74,6 +74,7 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 - **The Ember** is in a high orbit, 10,000 km up, and goes round in six hours. She comes under the Vigil once every eight hours (1 ÷ (1/6 − 1/24)), which is `PASS_MINUTES`. At that moment 24,000 km lie between them. Lower down she would pass more often; higher up she would be nearer to it.
 - **Seeing the canyon.** She is above its horizon for three hours in every eight. For the rest she talks through buoys she left in orbit **(assumed)**. One of them, torn off when the Vigil attacked, is the tone in “A tone on the old band”.
 - **Low orbit** is safe only with the Vigil blind. That is why the first Cinder drop has to wait for the Uplink: from about 300 km a pod falls for a quarter of an hour (`DROP_MINUTES` 15), and the ship can see it. From 10,000 km it would take nearly an hour. The static is the pods striking the roof.
+- **Up and down the canyon.** The canyon falls towards its mouth. The Landfall Base is above the mouth, so the Aegis comes _up_ the canyon to it and goes back _down_.
 - **On the ground** a hex takes 8 to 14 minutes in the squads' carriers. At about 30 km/h that is some **5 km across (assumed)**, and Ashfall is a day's walk from end to end. The Aegis column walks: one night's march, eight hours at 5 km/h, is 40 km. The board differs in every campaign, so no text gives a distance between two places on it.
 - **The convoy** covers five hexes: about an hour by the highway and two by the river, so the carts are powered and the escort rides.
 
@@ -84,6 +85,7 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 - **The ash** is too even to have burned. It stops at a line. People ask whether the Pale made it, and Takeda says no for a good reason: they never leave a world half done. At the end of Act II she finds that they did. Nobody asks yet what stopped them.
 - **The machines** still work because Foundries go on making them. Their parts are new and their design is old.
 - **The dampener** swallows sound and radio, completely inside a small ring and more faintly over the basin and the country round it. It is why eight Kindlings' beacons were not heard for weeks.
+- **The first grain** is a wild one that was ripe when the settlers came. Nothing sown on Eden could have been harvested so soon. **The first grass in the ash** is turf laid on river mud, not seed.
 - **Grass in ash:** the ash has nothing living in it. River mud supplies what is missing. Restoring a hex takes a day in the game; the text says “for weeks” of Takeda's dish and gives no time for the ground.
 
 ## Loose numbers
