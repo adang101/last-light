@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textScale } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
@@ -377,7 +377,8 @@ export class MissionUi {
       screenH: f.h,
       top: f.top,
       bottom: TAB_H,
-      sheetFrac: SHEET_FRAC,
+      // large text: a decision card takes the screen under the header, so its choices are in view
+      sheetFrac: a.opens === 'event' && textScale() > 1 ? 1 : SHEET_FRAC,
     });
   }
 
