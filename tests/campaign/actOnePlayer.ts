@@ -314,10 +314,16 @@ function gather(p: Played, minute: number): void {
  * The hand-played finale: open the waiting battle and report it (a first-time player wins it four times in five; a loss
  * wounds the squad and they go again). Returns true when a battle was fought this session.
  */
-function handBattle(p: Played, minute: number, rng: Rng): boolean {
+function handBattle(
+  p: Played,
+  minute: number,
+  rng: Rng,
+  seen?: (s: ColonyState, missionId: string) => void,
+): boolean {
   let fought = false;
   for (const m of p.s.missions) {
     if (!m.story || m.status !== 'awaiting_battle') continue;
+    seen?.(p.s, m.id);
     if (!p.act({ type: 'openBattle', missionId: m.id }, minute)) continue;
     const win = rng.chance(HAND_WIN_PERCENT);
     const soldiers = m.soldierIds.map((id, i) => ({
@@ -535,6 +541,8 @@ export function runActOne(
     until?: (s: ColonyState) => boolean;
     /** Stop before acting in the first session that opens with this true (the state as the player finds it). */
     before?: (s: ColonyState) => boolean;
+    /** Shown the colony as each story battle is opened (the balance report fights it in the engine). */
+    onStoryBattle?: (s: ColonyState, missionId: string) => void;
   } = {},
 ): ActOneRun {
   const startMinute = opts.startMinute ?? 0;
@@ -577,7 +585,7 @@ export function runActOne(
         continue;
       advance(m.arriveAt + 1);
       p.modes = new Set<Mode>(['battle']);
-      if (handBattle(p, p.s.minute, rng)) {
+      if (handBattle(p, p.s.minute, rng, opts.onStoryBattle)) {
         pings++;
         sessions.push({
           index: sessions.length + 1,
