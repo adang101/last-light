@@ -340,6 +340,11 @@ export class TopBar {
     this.backLabel.setText(t('ui.colony.back'));
   }
 
+  /** Put the chips behind More away again (the Store opens: it takes the screen). */
+  fold(): void {
+    this.expanded = false;
+  }
+
   /** Is there a store to open? With none the Cryo-stock chip is a plain count (and no control is made). */
   setStore(shown: boolean, open: () => void): void {
     this.onStore = open;

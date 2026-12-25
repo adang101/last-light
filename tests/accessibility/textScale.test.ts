@@ -23,6 +23,7 @@ import { sheetFracFor } from '../../src/game/squads/MissionUi';
 import { launch, target } from '../missions/helpers';
 import { BATTLE_SHEETS, squadsView } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
+import { STORE_SHEETS } from './sheets5';
 import { CODEX_SHEETS } from './sheets4';
 
 vi.mock('phaser', () => import('./fakePhaser'));
@@ -56,7 +57,7 @@ vi.mock('../../src/game/ui/backdrop', () => ({
 }));
 
 const FONTS = ['standard', 'legible'] as const;
-const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS, ...CODEX_SHEETS };
+const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS, ...CODEX_SHEETS, ...STORE_SHEETS };
 
 describe('text at 150% on a 360 by 640 screen', () => {
   for (const [sheet, build] of Object.entries(ALL)) {

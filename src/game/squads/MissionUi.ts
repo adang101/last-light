@@ -52,7 +52,7 @@ const toneColour = (tone: Tone): number =>
  * choices are in view.
  */
 export const sheetFracFor = (opens: AfterAction['opens']): number =>
-  opens === 'event' && textScale() > 1 ? 1 : SHEET_FRAC;
+  opens === 'store' || (opens === 'event' && textScale() > 1) ? 1 : SHEET_FRAC;
 
 /** Height kept clear above the bottom bar for the Goals and story chips when the toast has no sheet to sit on. */
 const CHIP_CLEAR = 56;

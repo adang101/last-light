@@ -3105,6 +3105,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       state: () => scene.state,
       nowMinute: () => Math.max(scene.state.minute, scene.clock.nowMinute()),
       openInfo: (after) => {
+        scene.topBar.fold();
+        scene.layoutBars(); // the sheet is measured under the bar as it now stands
         scene.missionUi.openInfo(after);
         scene.layoutBars();
       },
