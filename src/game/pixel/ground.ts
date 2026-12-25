@@ -73,7 +73,14 @@ export const SURFACE_TEX = [
 export const WRECK_SURFACE_TEX = ['scorch'] as const;
 export const RANGE_SURFACE_TEX = ['range_floor', 'range_lane'] as const;
 /** K3: the hangar deck (the `hangar` set): plate, the launch rails' run, a painted walkway, the burnt patch. */
-export const HANGAR_SURFACE_TEX = ['deck_plate', 'deck_rail', 'deck_walk', 'deck_burnt'] as const;
+export const HANGAR_SURFACE_TEX = [
+  'deck_plate',
+  'deck_rail',
+  'deck_rail_v',
+  'deck_walk',
+  'deck_walk_v',
+  'deck_burnt',
+] as const;
 export type SurfaceTex =
   | (typeof SURFACE_TEX)[number]
   | (typeof WRECK_SURFACE_TEX)[number]
@@ -350,25 +357,29 @@ function paintSurface(tex: SurfaceTex, p: Px): number {
     }
     case 'deck_plate':
     case 'deck_rail':
+    case 'deck_rail_v':
     case 'deck_walk':
+    case 'deck_walk_v':
     case 'deck_burnt': {
-      // Deck plate a tile wide, bolted at the corners, scuffed; rails and paint run along v (toward the door).
+      // Deck plate a tile wide, bolted at the corners, scuffed; rails and paint run along v (toward the door), the
+      // `_v` pair along u for the odd camera rotations.
       const j = joints(p, 1);
       const burnt = tex === 'deck_burnt' ? pfbm(u, v, 1.5, 191) : 0;
       if (burnt > 0.44) {
         if (hash(mod(p.x, PATCH_W), mod(p.y, PATCH_H), 192) < 0.008) return R(EMBER, 2);
         return R(GUN, burnt > 0.56 ? 0 : 1);
       }
-      if (tex === 'deck_rail') {
-        const d = Math.abs(j.fu - 0.5);
-        if (d < 0.05) return R(ROCK, 4);
-        if (d < 0.09) return R(ROCK, 1);
-        if (d < 0.19) return mod(v * 4, 1) < 0.2 ? R(HULL, 1) : R(HULL, 3);
-        if (d > 0.4 && d < 0.44) return mod(v * 2, 1) < 0.5 ? R(HAZARD, 1) : R(GUN, 0);
+      const turned = tex === 'deck_rail_v' || tex === 'deck_walk_v';
+      const side = Math.abs((turned ? j.fv : j.fu) - 0.5);
+      const run = turned ? u : v;
+      if (tex === 'deck_rail' || tex === 'deck_rail_v') {
+        if (side < 0.05) return R(ROCK, 4);
+        if (side < 0.09) return R(ROCK, 1);
+        if (side < 0.19) return mod(run * 4, 1) < 0.2 ? R(HULL, 1) : R(HULL, 3);
+        if (side > 0.4 && side < 0.44) return mod(run * 2, 1) < 0.5 ? R(HAZARD, 1) : R(GUN, 0);
       }
-      if (tex === 'deck_walk') {
-        const d = Math.abs(j.fu - 0.5);
-        if (d > 0.36 && d < 0.4) return R(HAZARD, 1);
+      if (tex === 'deck_walk' || tex === 'deck_walk_v') {
+        if (side > 0.36 && side < 0.4) return R(HAZARD, 1);
       }
       if (j.du < 0.6 || j.dv < 0.6) return R(HULL, 0);
       if (Math.abs(j.fu - 0.14) < 0.022 && Math.abs(j.fv - 0.14) < 0.022) return R(HULL, 5);
