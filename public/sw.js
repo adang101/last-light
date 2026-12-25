@@ -1,14 +1,41 @@
-// Minimal offline cache: network first, fall back to the last good copy.
-const CACHE = 'last-light-v1';
+// Offline cache: network first, fall back to the last good copy. Every build has a cache of its own.
+// The build writes the next three lines (scripts/serviceWorkerStamp.ts).
+const BUILD = 'dev';
+const CORE = []; // what the game needs to start, fetched when a new build installs
+const FILES = []; // every file of this build
 
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => {
+const PREFIX = 'last-light-';
+const CACHE = PREFIX + BUILD;
+const full = (file) => new URL(file, self.location).href;
+
+self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
+      .open(CACHE)
+      .then((cache) => cache.addAll(CORE.map(full)))
+      .then(() => self.skipWaiting()),
   );
+});
+
+// Older builds' caches go. What they hold of this build's files is carried over first, so an update never leaves the
+// game unable to run offline; the rest is dropped with them.
+async function retire() {
+  const cache = await caches.open(CACHE);
+  const wanted = new Set(FILES.map(full));
+  const old = (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE);
+  for (const name of old) {
+    const from = await caches.open(name);
+    for (const req of await from.keys()) {
+      if (wanted.has(req.url) && !(await cache.match(req))) {
+        await cache.put(req, await from.match(req));
+      }
+    }
+    await caches.delete(name);
+  }
+}
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(retire().then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {
@@ -23,6 +50,11 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit ?? Response.error())),
+      .catch(() =>
+        caches
+          // Offline, the page is the page whatever its query says; a file is the same file whoever asked for it.
+          .match(req, { cacheName: CACHE, ignoreSearch: req.mode === 'navigate', ignoreVary: true })
+          .then((hit) => hit ?? Response.error()),
+      ),
   );
 });
