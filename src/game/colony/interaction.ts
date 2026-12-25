@@ -39,7 +39,7 @@ export interface PanelAction {
 /** What the panel-action builders and pickers may use from the scene (implemented by `ColonyScene`). */
 export interface ColonyUiHost {
   /** A setting that changes how everything is drawn was chosen: start the scene again, back in Settings (M4h). */
-  restartForSettings(): void;
+  restartForSettings?(): void;
   readonly state: ColonyState;
   readonly mode: Mode;
   /** Run an action through the shared rules; returns the error key on failure (already shown to the player). */

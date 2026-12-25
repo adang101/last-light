@@ -274,7 +274,7 @@ export class ShipUi {
       settingsSheetOptions(
         this.settingsContext(),
         () => this.rebuild(),
-        () => this.host.restartForSettings(),
+        () => this.host.restartForSettings?.(),
       ),
       this.placeFn(),
     );
@@ -292,7 +292,7 @@ export class ShipUi {
         settingsPickRows(
           this.settingsContext(),
           () => this.rebuild(),
-          () => this.host.restartForSettings(),
+          () => this.host.restartForSettings?.(),
         ),
       );
     this.sig = this.signature();
