@@ -24,7 +24,7 @@ import {
   SCREEN_W,
 } from '../pixel/shipbattle';
 import { partFrame } from '../pixel/shipbattle/enemyState';
-import { loopFrame, reducedMotion } from '../motion';
+import { loopFrame, reducedMotion, wave } from '../motion';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
@@ -99,7 +99,8 @@ export class EnemyView {
     d.parts.forEach((p, i) => {
       if (!p.behind) this.parts.push({ img: img(p.x, p.y), i });
     });
-    for (const r of d.rooms) this.targets.push(img(r.x - MARK_PAD, r.y - MARK_PAD).setVisible(false));
+    for (const r of d.rooms)
+      this.targets.push(img(r.x - MARK_PAD, r.y - MARK_PAD).setVisible(false));
     this.death = img(-DEATH_PAD, -DEATH_PAD).setVisible(false);
     for (let i = 0; i < 3; i++) {
       const s = scene.add
@@ -228,7 +229,7 @@ export class EnemyView {
     };
     this.bob = still ? { dx: 0, dy: 0 } : d.idle(s.time);
     this.shake = Math.max(0, this.shake - s.dt * 0.03);
-    const jx = this.shake > 0.2 ? Math.round(Math.sin(s.time / 17) * this.shake) : 0;
+    const jx = this.shake > 0.2 ? Math.round(wave(s.time, 60) * this.shake) : 0;
     this.ship.setPosition(
       this.ox + this.bob.dx * this.scale + jx,
       this.oy + this.bob.dy * this.scale,

@@ -153,6 +153,7 @@ describe('every hold has a tap alternative', () => {
 const DRAGS: Readonly<Record<string, string>> = {
   'colony/feel/ShipInput.ts':
     'carry: ⋯ or the sheet, then tap a room. pan: the arrows, or WASD. sweep: tap each tray',
+  'shipbattle/hud.ts': "Power: tap a system's picture to add a pip, or tap a pip; Z X C V",
   'colony/scrollDrag.ts': 'the page button (TapScroll)',
   'colony/PickList.ts': 'the page button (TapScroll)',
   'colony/ReportPanel.ts': 'the page button (TapScroll)',

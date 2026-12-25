@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { mute } from '../access/model';
 import { FX, SHOT_ART, shipbattleKeys, shotArt, type FxName } from '../pixel/shipbattle';
 import { WING, wingPlace, type WingField } from '../pixel/shipbattle/wing';
-import { reducedMotion } from '../motion';
+import { loopFrame, reducedMotion } from '../motion';
 import { DPR } from '../ui/display';
 import { FONT_DISPLAY, fontPx } from '../ui/theme';
 import { ensureBattleTexture } from './battleArt';
@@ -165,9 +165,17 @@ export class Effects {
     this.lingering = { from, to, scale, t: 700, name };
   }
 
-  private beam(img: Phaser.GameObjects.Image, name: FxName, from: Point, to: Point, scale: number, time: number, alpha: number): void {
+  private beam(
+    img: Phaser.GameObjects.Image,
+    name: FxName,
+    from: Point,
+    to: Point,
+    scale: number,
+    time: number,
+    alpha: number,
+  ): void {
     const d = FX[name];
-    this.frame(img, name, reducedMotion() ? d.still : Math.floor(time / d.ms) % d.frames);
+    this.frame(img, name, loopFrame(time, d.ms, d.frames, d.still));
     const len = Math.hypot(to.x - from.x, to.y - from.y);
     img
       .setPosition(from.x, from.y)
@@ -186,14 +194,20 @@ export class Effects {
         const d = FX['dawn.gather'];
         const img = this.shots[n++];
         if (img && s.p < 0.45) {
-          this.frame(img, 'dawn.gather', still ? d.still : Math.floor(time / d.ms) % d.frames);
-          img.setPosition(s.from.x, s.from.y).setScale(s.scale * (0.7 + s.p)).setRotation(0);
+          this.frame(img, 'dawn.gather', loopFrame(time, d.ms, d.frames, d.still));
+          img
+            .setPosition(s.from.x, s.from.y)
+            .setScale(s.scale * (0.7 + s.p))
+            .setRotation(0);
           img.setFlipX(false).setVisible(true).setAlpha(1);
         } else n--;
         const beam = this.beams[beams];
         if (beam && s.p >= 0.45) {
           const k = Math.min(1, (s.p - 0.45) / 0.4);
-          const tip = { x: s.from.x + (s.to.x - s.from.x) * k, y: s.from.y + (s.to.y - s.from.y) * k };
+          const tip = {
+            x: s.from.x + (s.to.x - s.from.x) * k,
+            y: s.from.y + (s.to.y - s.from.y) * k,
+          };
           this.beam(beam, 'dawn.beam', s.from, tip, s.scale * 1.4, time, 1);
           beams++;
         }
@@ -228,7 +242,15 @@ export class Effects {
       l.t -= dt;
       const beam = this.beams[beams];
       if (l.t > 0 && beam) {
-        this.beam(beam, l.name, l.from, l.to, l.scale * 1.4 * Math.min(1, l.t / 350), time, Math.min(1, l.t / 300));
+        this.beam(
+          beam,
+          l.name,
+          l.from,
+          l.to,
+          l.scale * 1.4 * Math.min(1, l.t / 350),
+          time,
+          Math.min(1, l.t / 300),
+        );
         beams++;
       } else if (l.t <= 0) this.lingering = null;
     }
@@ -260,7 +282,7 @@ export class Effects {
       c.y += (c.vy * dt) / 1000;
       c.vy += (120 * dt) / 1000;
       const d = FX[c.name];
-      this.frame(c.img, c.name, Math.floor(c.t / d.ms) % d.frames);
+      this.frame(c.img, c.name, loopFrame(c.t, d.ms, d.frames));
       c.img.setPosition(c.x, c.y).setAlpha(Math.min(1, (c.life - c.t) / 200));
     }
     for (const word of this.words) {
@@ -273,7 +295,10 @@ export class Effects {
       }
     }
     this.washed = Math.max(0, this.washed - dt / 450);
-    this.wash.setSize(w, h).setAlpha(this.washed * 0.4).setVisible(this.washed > 0);
+    this.wash
+      .setSize(w, h)
+      .setAlpha(this.washed * 0.4)
+      .setVisible(this.washed > 0);
   }
 
   /** The Kindlings: out of the gallery doors, on station, and on a run at the enemy now and then. */
@@ -292,7 +317,11 @@ export class Effects {
       const at = wingPlace(i, phase, phase === 'attack' ? beat : sinceLaunch, field, sinceLaunch - (phase === 'attack' ? beat : 0), still); // prettier-ignore
       const key = shipbattleKeys.kindling(i, at.pose, at.facing);
       if (img.texture.key !== key && ensureBattleTexture(this.scene, key)) img.setTexture(key);
-      img.setOrigin(32 / 58, 0.5).setScale(scale).setPosition(at.x, at.y).setVisible(at.shown);
+      img
+        .setOrigin(32 / 58, 0.5)
+        .setScale(scale)
+        .setPosition(at.x, at.y)
+        .setVisible(at.shown);
     }
   }
 

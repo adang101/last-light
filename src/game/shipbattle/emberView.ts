@@ -182,10 +182,9 @@ export class EmberView {
     this.tick(view, true);
   }
 
-  private add<T extends Phaser.GameObjects.Image | Phaser.GameObjects.Graphics | Phaser.GameObjects.Text>(
-    o: T,
-    depth: number,
-  ): T {
+  private add<
+    T extends Phaser.GameObjects.Image | Phaser.GameObjects.Graphics | Phaser.GameObjects.Text,
+  >(o: T, depth: number): T {
     o.setDepth(depth);
     this.layer.add(o);
     return o;
@@ -216,7 +215,11 @@ export class EmberView {
     const rect = cellBox(this.geo, r.layer, r.x, r.cells);
     const type = r.type as RoomTypeId;
     const tiers = roomArtTiers(getRoomDef(type));
-    const key = colonyKeys.room(type, Math.min(r.tier, tiers[tiers.length - 1] as number) as Tier, r.cells);
+    const key = colonyKeys.room(
+      type,
+      Math.min(r.tier, tiers[tiers.length - 1] as number) as Tier,
+      r.cells,
+    );
     ensureRoomArt(scene, key);
     const image = (k: string, x: number, y: number, depth: number) =>
       this.add(scene.add.image(x, y, k).setOrigin(0, 0).setVisible(false), depth);
@@ -231,7 +234,12 @@ export class EmberView {
       fires: Array.from({ length: r.cells }, (_, i) =>
         image(KEY.fire(0), rect.x + i * DECK.cell, rect.y - ROOM_PAD_TOP, DEPTH.over),
       ),
-      breach: image(KEY.breach(0), rect.x + (r.cells - 1) * DECK.cell, rect.y - ROOM_PAD_TOP, DEPTH.over),
+      breach: image(
+        KEY.breach(0),
+        rect.x + (r.cells - 1) * DECK.cell,
+        rect.y - ROOM_PAD_TOP,
+        DEPTH.over,
+      ),
       boarders: image(KEY.boarders(0), rect.x, rect.y - ROOM_PAD_TOP, DEPTH.crew),
       name: this.add(this.label(12, '#c9d4e4').setOrigin(0, 0), DEPTH.marks),
       alarm: this.add(this.label(15, '#ffffff').setOrigin(0.5, 0.5).setVisible(false), DEPTH.marks),
@@ -320,7 +328,10 @@ export class EmberView {
     const lit = !!dawn && dawn.powered && dawn.charge > 0.05;
     this.charge.setVisible(lit);
     if (lit && dawn) {
-      const step = Math.min(DAWN_CHARGE_STEPS - 1, Math.floor(dawn.charge * (DAWN_CHARGE_STEPS - 1)));
+      const step = Math.min(
+        DAWN_CHARGE_STEPS - 1,
+        Math.floor(dawn.charge * (DAWN_CHARGE_STEPS - 1)),
+      );
       const key = shipbattleKeys.charge(step, still ? 0 : loopFrame(s.time, 180, 2));
       if (ensureBattleTexture(this.scene, key)) this.charge.setTexture(key);
     }
@@ -380,7 +391,9 @@ export class EmberView {
               : room.breach > 0
                 ? 'shipbattle.ui.room.breach'
                 : null;
-      const name = state ? `${roomName({ type: room.type as RoomTypeId })} · ${t(state)}` : roomName({ type: room.type as RoomTypeId });
+      const name = state
+        ? `${roomName({ type: room.type as RoomTypeId })} · ${t(state)}`
+        : roomName({ type: room.type as RoomTypeId });
       if (v.name_ !== name) {
         v.name_ = name;
         v.name.setText(name).setColor(state ? '#ffd9a0' : '#c9d4e4');
@@ -444,7 +457,12 @@ export class EmberView {
       [b.x + b.w - 4, -1],
     ] as const) {
       g.lineBetween(x, top + 2, x + L * sx, top + 2).lineBetween(x, top + 2, x, top + L);
-      g.lineBetween(x, bottom - 2, x + L * sx, bottom - 2).lineBetween(x, bottom - 2, x, bottom - L);
+      g.lineBetween(x, bottom - 2, x + L * sx, bottom - 2).lineBetween(
+        x,
+        bottom - 2,
+        x,
+        bottom - L,
+      );
     }
     const cx = b.x + b.w / 2;
     const cy = b.y + 78;
@@ -544,7 +562,12 @@ export class EmberView {
       if (!drawn) {
         const pose = p.walking ? 'walk' : working ? 'work' : 'idle';
         const frames = pose === 'walk' ? 4 : 2;
-        const f = loopFrame(s.time, pose === 'walk' ? 130 : pose === 'work' ? 320 : 700, frames, slot);
+        const f = loopFrame(
+          s.time,
+          pose === 'walk' ? 130 : pose === 'work' ? 320 : 700,
+          frames,
+          slot,
+        );
         b.img.setTexture(b.sheet, `${pose}${s.live || p.walking ? f : 0}`);
         b.img.setOrigin(0.5, 1);
       }
@@ -563,13 +586,22 @@ export class EmberView {
       if (p.down || p.health < 0.4) {
         // hurt: a cross over them, whatever the colour
         g.fillStyle(0x05080d, 1).fillRect(x - 8, top - 17, 16, 16);
-        g.fillStyle(0xffffff, 1).fillRect(x - 2, top - 15, 4, 12).fillRect(x - 6, top - 11, 12, 4);
+        g.fillStyle(0xffffff, 1)
+          .fillRect(x - 2, top - 15, 4, 12)
+          .fillRect(x - 6, top - 11, 12, 4);
       }
     }
   }
 
   /** The carried person, hanging from the pointer (world px), swung by `angle`. */
-  hand(img: Phaser.GameObjects.Image, id: string, x: number, y: number, angle: number, time: number): void {
+  hand(
+    img: Phaser.GameObjects.Image,
+    id: string,
+    x: number,
+    y: number,
+    angle: number,
+    time: number,
+  ): void {
     const b = this.bodies.get(id);
     if (!b) return;
     const key = this.crewArt.motion(id, b.look, 'dangle', true);

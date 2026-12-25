@@ -7,8 +7,9 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { isModal, mute, speaks } from '../access/model';
 import type { Rect } from '../colony/layout';
-import { reducedMotion } from '../motion';
+import { wave } from '../motion';
 import { Button } from '../ui/Button';
+import { fitText } from '../ui/fit';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
@@ -159,7 +160,7 @@ export class Hud {
     this.layer.add(mute(zone));
   }
 
-  private text(
+  private words(
     id: string,
     size: number,
     color = '#e6e8ea',
@@ -227,7 +228,8 @@ export class Hud {
     let x = top.x + top.w - 4;
     for (const key of [...order].reverse()) {
       const b = this.button(key);
-      if (key === 'pause') b.setLabel('shipbattle.ui.go').setMinWidth(kind === 'desktop' ? 110 : 80);
+      if (key === 'pause')
+        b.setLabel('shipbattle.ui.go').setMinWidth(kind === 'desktop' ? 110 : 80);
       if (key === 'speed') b.setLabel('shipbattle.ui.speed', { speed: 1 });
       if (key === 'auto') b.setLabel('shipbattle.ui.auto_off');
       b.setPosition(x - b.width / 2, by);
@@ -240,7 +242,12 @@ export class Hud {
     const { weapons: area, kind } = this.lay;
     const n = weapons.length;
     weapons.forEach((w, i) => {
-      const box = { x: area.x + (area.w / n) * i + 2, y: area.y + 2, w: area.w / n - 4, h: area.h - 4 };
+      const box = {
+        x: area.x + (area.w / n) * i + 2,
+        y: area.y + 2,
+        w: area.w / n - 4,
+        h: area.h - 4,
+      };
       const zone = this.scene.add
         .zone(box.x, box.y, box.w, box.h)
         .setOrigin(0, 0)
@@ -252,9 +259,9 @@ export class Hud {
       const icon = this.scene.add.image(0, 0, '__DEFAULT');
       this.layer.add(icon);
       const small = kind !== 'desktop';
-      const name = this.text(`w.name.${w.id}`, small ? 11 : 17);
-      const state = this.text(`w.state.${w.id}`, small ? 10 : 14);
-      const num = this.text(`w.num.${w.id}`, small ? 11 : 16, '#93a0aa');
+      const name = this.words(`w.name.${w.id}`, small ? 11 : 17);
+      const state = this.words(`w.state.${w.id}`, small ? 10 : 14);
+      const num = this.words(`w.num.${w.id}`, small ? 11 : 16, '#93a0aa');
       const slot = { zone, box, icon, name, state, num };
       this.slots.push(slot);
       this.spots.set(`weapon:${w.id}`, () => box);
@@ -291,7 +298,7 @@ export class Hud {
       this.layer.add(zone);
       const icon = this.scene.add.image(0, 0, '__DEFAULT');
       this.layer.add(icon);
-      const name = this.text(`p.name.${id}`, kind === 'desktop' ? 13 : 11, '#c9d4e4');
+      const name = this.words(`p.name.${id}`, kind === 'desktop' ? 13 : 11, '#c9d4e4');
       const labelH = 14 * s;
       const col: Column = {
         zone,
@@ -396,21 +403,38 @@ export class Hud {
     const s = Math.min(textScale(), 1.4);
     const free = this.buttons.get('pause')!;
     const buttonsLeft = free.x - free.width / 2 - 8;
-    const barBlock = (id: string, bar: HudBar | null, x: number, y: number, w: number, color: number) => {
-      const name = this.text(`${id}.name`, kind === 'desktop' ? 17 : 13);
-      const value = this.text(`${id}.value`, kind === 'desktop' ? 17 : 13);
-      const note = this.text(`${id}.note`, kind === 'desktop' ? 13 : 11, '#93a0aa');
-      this.put(name, bar?.name ?? '').setPosition(x, y);
-      this.put(value, bar?.value ?? '').setOrigin(1, 0).setPosition(x + w, y);
-      this.put(note, bar?.note ?? '').setPosition(x, y + name.height + 9);
+    const barBlock = (
+      id: string,
+      bar: HudBar | null,
+      x: number,
+      y: number,
+      w: number,
+      color: number,
+    ) => {
+      const name = this.words(`${id}.name`, kind === 'desktop' ? 17 : 13);
+      const value = this.words(`${id}.value`, kind === 'desktop' ? 17 : 13);
+      const note = this.words(`${id}.note`, kind === 'desktop' ? 13 : 11, '#93a0aa');
+      this.put(name, bar?.name ?? '');
+      this.put(value, bar?.value ?? '').setOrigin(1, 0);
+      this.put(note, bar?.note ?? '');
+      // large text on a narrow screen: the numbers go under the bar, where the note would be
+      const tight = name.width + value.width + 6 > w;
+      fitText(name, w);
+      name.setPosition(x, y);
+      value.setPosition(x + w, tight ? y + name.height + 9 : y);
+      note.setPosition(x, y + name.height + 9);
+      note.setVisible(!!bar && !tight && kind !== 'landscape');
+      fitText(note, w);
       if (bar) this.bar(x, y + name.height + 1, w, 6, bar.share, color);
     };
     if (kind === 'portrait') {
       const half = (top.w - 18) / 2;
       barBlock('ember', model.ember, 6, 2, half, COLORS.accent);
       barBlock('enemy', model.enemy, 12 + half, 2, half, 0xaeb8cc);
-      const w = buttonsLeft - 6;
-      barBlock('drive', model.drive, 6, top.h - 36 * s, w, 0x7fd8ff);
+      // with large text the drive has a row of its own, between the hulls and the buttons
+      const stacked = textScale() > 1.15;
+      const w = stacked ? top.w - 12 : buttonsLeft - 6;
+      barBlock('drive', model.drive, 6, stacked ? 48 * s + 2 : top.h - 36 * s, w, 0x7fd8ff);
       // the narrow screen has no room under the drive's bar
       this.texts.get('drive.note')?.setVisible(false);
     } else {
@@ -418,7 +442,6 @@ export class Hud {
       barBlock('ember', model.ember, 10, 4, block, COLORS.accent);
       barBlock('drive', model.drive, 22 + block, 4, block, 0x7fd8ff);
       barBlock('enemy', model.enemy, 34 + block * 2, 4, block, 0xaeb8cc);
-      if (kind === 'landscape') for (const id of ['ember', 'drive', 'enemy']) this.texts.get(`${id}.note`)?.setVisible(false); // prettier-ignore
     }
     const pause = this.button('pause');
     const want = model.paused ? 'shipbattle.ui.go' : 'shipbattle.ui.pause';
@@ -460,10 +483,16 @@ export class Hud {
       slot.icon.setPosition(cx, box.y + iconH / 2 + 3);
       this.put(slot.num, `${m.number}`).setPosition(box.x + (big ? 8 : 3), box.y + 2);
       const ny = box.y + iconH + 3;
-      this.put(slot.name, big ? m.name : m.short).setOrigin(0.5, 0).setPosition(cx, ny);
+      this.put(slot.name, big ? m.name : m.short)
+        .setOrigin(0.5, 0)
+        .setPosition(cx, ny);
+      fitText(slot.name, box.w - 2);
       const y = ny + slot.name.height;
       this.bar(box.x + (big ? 12 : 4), y, box.w - (big ? 24 : 8), big ? 9 : 6, m.charge, color);
-      slot.state.setWordWrapWidth(box.w - 2).setAlign('center').setLineSpacing(-2);
+      slot.state
+        .setWordWrapWidth(box.w - 2)
+        .setAlign('center')
+        .setLineSpacing(-2);
       this.put(slot.state, m.state).setOrigin(0.5, 0).setColor(HEX[m.tone]).setPosition(cx, y + (big ? 11 : 7)); // prettier-ignore
     });
   }
@@ -471,7 +500,7 @@ export class Hud {
   private drawPower(model: HudModel): void {
     const { kind, power: area } = this.lay;
     this.panel(area);
-    const head = this.text('power.head', 14, '#c9d4e4');
+    const head = this.words('power.head', 14, '#c9d4e4');
     this.put(head, kind === 'desktop' ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setPosition(area.x + 8, area.y + 4); // prettier-ignore
     const g = this.g;
     this.columns.forEach((col, i) => {
@@ -481,7 +510,10 @@ export class Hud {
       const scale = box.w > 80 && kind === 'desktop' ? 1.5 : 1;
       this.icon(col.icon, m.icon, scale);
       col.icon.setPosition(box.x + box.w * 0.3, box.y + (box.h - 18) / 2);
-      this.put(col.name, m.name).setOrigin(0.5, 1).setPosition(box.x + box.w / 2, box.y + box.h - 2);
+      this.put(col.name, m.name)
+        .setOrigin(0.5, 1)
+        .setPosition(box.x + box.w / 2, box.y + box.h - 2);
+      fitText(col.name, box.w - 4);
       const pw = Math.min(28, box.w * 0.34);
       const x = box.x + box.w * 0.55;
       for (let k = 0; k < m.max; k++) {
@@ -496,17 +528,18 @@ export class Hud {
       // two pips make one layer of Flak
       if (m.id === 'flak') {
         g.fillStyle(0xffffff, 0.7);
-        for (let k = 2; k <= m.max; k += 2) g.fillRect(x + pw + 2, col.pipBase - k * col.pipH + 1, 4, 1);
+        for (let k = 2; k <= m.max; k += 2)
+          g.fillRect(x + pw + 2, col.pipBase - k * col.pipH + 1, 4, 1);
       }
     });
     if (kind !== 'desktop') {
-      const free = this.text('power.free', 11, '#9ff0b0', { backgroundColor: '#05080d' });
+      const free = this.words('power.free', 11, '#9ff0b0', { backgroundColor: '#05080d' });
       this.put(free, model.powerFree > 0 ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setOrigin(1, 1).setPosition(area.x + area.w - 2, area.y + 2); // prettier-ignore
     }
   }
 
   private drawEnemyWeapons(model: HudModel): void {
-    const head = this.text('e.head', 13, '#93a0aa');
+    const head = this.words('e.head', 13, '#93a0aa');
     this.put(head, this.lay.kind === 'desktop' ? t('shipbattle.ui.enemy_weapons') : '').setPosition(10, this.lay.enemy.y + 6); // prettier-ignore
     const { enemy, kind } = this.lay;
     const list = model.enemyWeapons;
@@ -517,8 +550,8 @@ export class Hud {
     const w = column ? Math.min(280 * s, enemy.x - 24) : (enemy.w - 8) / Math.max(1, list.length);
     for (let i = 0; i < 4; i++) {
       const m = list[i];
-      const title = this.text(`e.title.${i}`, kind === 'desktop' ? 14 : 11, '#c9d4e4');
-      const detail = this.text(`e.detail.${i}`, kind === 'desktop' ? 14 : 11, '#ffffff');
+      const title = this.words(`e.title.${i}`, kind === 'desktop' ? 14 : 11, '#c9d4e4');
+      const detail = this.words(`e.detail.${i}`, kind === 'desktop' ? 14 : 11, '#ffffff');
       if (!m) {
         title.setVisible(false);
         detail.setVisible(false);
@@ -537,7 +570,7 @@ export class Hud {
   private drawActions(model: HudModel): void {
     const { actions: area, kind } = this.lay;
     const sig = `${model.prompt}|${model.actions.map((a) => `${a.key}${a.labelKey}${JSON.stringify(a.vars ?? {})}${a.enabled ?? true}`).join()}`; // prettier-ignore
-    const prompt = this.text('prompt', kind === 'desktop' ? 17 : 14, '#ffe2a8');
+    const prompt = this.words('prompt', kind === 'desktop' ? 17 : 14, '#ffe2a8');
     const shown = model.prompt !== '' || model.actions.length > 0;
     if (sig !== this.actionSig) {
       this.actionSig = sig;
@@ -586,7 +619,7 @@ export class Hud {
 
   /** Why an order was refused, or what just happened: a few seconds over the enemy's foot. */
   toast(words: string, bad = true): void {
-    const o = this.text('toast', 17, '#ffffff', {
+    const o = this.words('toast', 17, '#ffffff', {
       backgroundColor: '#7a1a10',
       padding: { x: 10, y: 6 },
       align: 'center',
@@ -626,7 +659,12 @@ export class Hud {
   openCard(
     title: string,
     body: readonly string[],
-    buttons: readonly { labelKey: string; vars?: Record<string, string | number>; primary?: boolean; onClick: () => void }[],
+    buttons: readonly {
+      labelKey: string;
+      vars?: Record<string, string | number>;
+      primary?: boolean;
+      onClick: () => void;
+    }[],
   ): void {
     this.closeCard();
     const scene = this.scene;
@@ -643,10 +681,22 @@ export class Hud {
     c.add(box);
     const small = H < 520;
     const head = scene.add
-      .text(0, 0, title, { fontFamily: FONT_DISPLAY, fontSize: fontPx(small ? 19 : 26), fontStyle: 'bold', color: COLORS.text, wordWrap: { width: cw - 28 } }) // prettier-ignore
+      .text(0, 0, title, {
+        fontFamily: FONT_DISPLAY,
+        fontSize: fontPx(small ? 19 : 26),
+        fontStyle: 'bold',
+        color: COLORS.text,
+        wordWrap: { width: cw - 28 },
+      }) // prettier-ignore
       .setResolution(DPR);
     const words = scene.add
-      .text(0, 0, body.join('\n'), { fontFamily: FONT_DISPLAY, fontSize: fontPx(small ? 13 : 17), color: '#c9d4e4', wordWrap: { width: cw - 28 }, lineSpacing: small ? 0 : 4 }) // prettier-ignore
+      .text(0, 0, body.join('\n'), {
+        fontFamily: FONT_DISPLAY,
+        fontSize: fontPx(small ? 13 : 17),
+        color: '#c9d4e4',
+        wordWrap: { width: cw - 28 },
+        lineSpacing: small ? 0 : 4,
+      }) // prettier-ignore
       .setResolution(DPR);
     c.add([head, words]);
     const made = buttons.map((b) => {
@@ -666,7 +716,8 @@ export class Hud {
     const rows = Math.ceil(made.length / perRow);
     // long words are drawn smaller rather than off the card
     let room = H - 24 - head.height - rows * (bh + 6) - 30;
-    for (let size = small ? 12 : 15; words.height > room && size >= 10; size--) words.setFontSize(fontPx(size));
+    for (let size = small ? 12 : 15; words.height > room && size >= 10; size--)
+      words.setFontSize(fontPx(size));
     room = Math.min(room, words.height);
     const ch = 14 + head.height + 8 + words.height + 12 + rows * (bh + 6) + 6;
     const x = (W - cw) / 2;
@@ -682,7 +733,7 @@ export class Hud {
 
   /** A control lit for a lesson. */
   highlight(g: Phaser.GameObjects.Graphics, rect: Rect, time: number): void {
-    const grow = reducedMotion() ? 4 : 4 + Math.abs(Math.sin(time / 260)) * 5;
+    const grow = 4 + Math.abs(wave(time, 260)) * 5;
     g.lineStyle(4, 0xffe27a, 1).strokeRect(rect.x - grow, rect.y - grow, rect.w + grow * 2, rect.h + grow * 2); // prettier-ignore
     const cx = rect.x + rect.w / 2;
     const y = rect.y - grow - 4;

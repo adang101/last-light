@@ -91,6 +91,16 @@ describe('i18n', () => {
       // Act II's screens (M4g)
       passed: 1,
       ambushes: 1,
+      // the ship battle (M4k)
+      speed: 1,
+      seconds: 1,
+      layers: 1,
+      pips: 1,
+      craft: 1,
+      crew: 1,
+      role: 'Role',
+      hull: 1,
+      posts: 1,
       // the probe wreck (M4g)
       trust: 1,
       of: 1,

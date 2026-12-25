@@ -358,7 +358,8 @@ export class ShipBattleScene extends Phaser.Scene {
 
   /** Labels made after the screen was built belong to the camera of the layer they went into. */
   private adopt(layer: Phaser.GameObjects.Container): void {
-    for (const o of layer.list as Phaser.GameObjects.GameObject[]) o.cameraFilter &= ~this.emberCam.id;
+    for (const o of layer.list as Phaser.GameObjects.GameObject[])
+      o.cameraFilter &= ~this.emberCam.id;
   }
 
   /** The window changed: draw it all again from the record. */
@@ -705,8 +706,10 @@ export class ShipBattleScene extends Phaser.Scene {
       let tone: 'ready' | 'idle' | 'bad' | 'plain' = 'plain';
       if (w.ammo === 0) [state, tone] = [t('shipbattle.ui.weapon.empty'), 'bad'];
       else if (!w.powered) [state, tone] = [t('shipbattle.ui.weapon.no_power'), 'bad'];
-      else if (w.held) [state, tone] = [t('shipbattle.ui.weapon.held', { target: target ?? '-' }), 'idle']; // prettier-ignore
-      else if (!target) [state, tone] = [t('shipbattle.ui.weapon.no_target'), w.charge >= 1 ? 'ready' : 'idle']; // prettier-ignore
+      else if (w.held)
+        [state, tone] = [t('shipbattle.ui.weapon.held', { target: target ?? '-' }), 'idle']; // prettier-ignore
+      else if (!target)
+        [state, tone] = [t('shipbattle.ui.weapon.no_target'), w.charge >= 1 ? 'ready' : 'idle']; // prettier-ignore
       else state = t('shipbattle.ui.weapon.aimed', { target });
       const name = t(`shipbattle.weapon.${w.id}`);
       return {
@@ -742,15 +745,17 @@ export class ShipBattleScene extends Phaser.Scene {
           name: t('shipbattle.ui.drive'),
           value: t('shipbattle.ui.percent', { percent: Math.floor(jump.progress * 100) }),
           share: jump.progress,
-          note: e.breakingOff !== null
-            ? t('shipbattle.ui.breaking_off', { seconds: Math.ceil(e.breakingOff / 10) })
-            : t(`shipbattle.ui.bridge.${jump.bridge}`),
+          note:
+            e.breakingOff !== null
+              ? t('shipbattle.ui.breaking_off', { seconds: Math.ceil(e.breakingOff / 10) })
+              : t(`shipbattle.ui.bridge.${jump.bridge}`),
         }
       : null;
     const enemyWeapons = view.enemy.weapons.map((w) => {
       const coming = view.shots.filter((x) => x.side === 'enemy' && x.weapon === w.id);
       const first = coming.sort((a, b) => a.ticksLeft - b.ticksLeft)[0];
-      const next = 'nextTarget' in w && w.nextTarget ? this.roomTitle(w.nextTarget as string) : null;
+      const next =
+        'nextTarget' in w && w.nextTarget ? this.roomTitle(w.nextTarget as string) : null;
       const wrecked = view.enemy.rooms.some((r) => r.kind === w.from && r.wrecked);
       return {
         title: t(w.kind === 'missile' ? 'shipbattle.ui.enemy_missile' : 'shipbattle.ui.enemy_gun'),
@@ -939,7 +944,8 @@ export class ShipBattleScene extends Phaser.Scene {
 
   private targetAt(x: number, y: number): Target {
     const vp = this.lay.ember;
-    if (x < vp.x || y < vp.y || x > vp.x + vp.w || y > vp.y + vp.h) return { kind: 'empty', id: '' };
+    if (x < vp.x || y < vp.y || x > vp.x + vp.w || y > vp.y + vp.h)
+      return { kind: 'empty', id: '' };
     const p = this.toWorld(x, y);
     const touch = this.input.activePointer.wasTouch;
     const person = this.ember.personAt(p.x, p.y, touch ? 8 / this.cam.view.zoom : 0);
@@ -965,13 +971,19 @@ export class ShipBattleScene extends Phaser.Scene {
     this.carry.start(x);
     this.carry.offer(
       this.view.ember.rooms
-        .filter((r) => orderError(this.session.state, { type: 'move', personId: id, roomId: r.id }) === null) // prettier-ignore
+        .filter(
+          (r) =>
+            orderError(this.session.state, { type: 'move', personId: id, roomId: r.id }) === null,
+        ) // prettier-ignore
         .map((r) => ({
           roomId: r.id,
           rect: this.ember.roomRect(r.id)!,
           respond: r.fire > 0 || r.breach > 0 || r.boarders > 0,
           plan: null,
-          words: r.fire > 0 || r.breach > 0 || r.boarders > 0 ? t('shipbattle.ui.drop.hazard') : t(`shipbattle.ui.drop.${r.role}`),
+          words:
+            r.fire > 0 || r.breach > 0 || r.boarders > 0
+              ? t('shipbattle.ui.drop.hazard')
+              : t(`shipbattle.ui.drop.${r.role}`),
         })),
     );
   }
@@ -1047,7 +1059,8 @@ export class ShipBattleScene extends Phaser.Scene {
       this.order({ type: 'hold', weapon: w.id, held: !w.held });
     } else if (key === 'clear' && this.selWeapon) {
       this.order({ type: 'aim', weapon: this.selWeapon as WeaponId, room: null });
-    } else if (key === 'answer' && this.selRoom) this.order({ type: 'answer', roomId: this.selRoom });
+    } else if (key === 'answer' && this.selRoom)
+      this.order({ type: 'answer', roomId: this.selRoom });
     else if (key === 'vent' && this.selRoom) {
       const r = this.view.ember.rooms.find((x) => x.id === this.selRoom)!;
       this.order({ type: 'vent', roomId: r.id, open: !r.venting });
@@ -1147,7 +1160,8 @@ export class ShipBattleScene extends Phaser.Scene {
       else if (key === 'm') this.menu();
       else if (key === '?') this.keys();
       else if (key === 'n') this.nextPerson(e.shiftKey ? -1 : 1);
-      else if (key === 'f' || key === 'Home') flyTo(this.cam, this.openingView(this.steps.find((z) => z >= 0.5) ?? 1), this.lay.ember, reducedMotion()); // prettier-ignore
+      else if (key === 'f' || key === 'Home')
+        flyTo(this.cam, this.openingView(this.steps.find((z) => z >= 0.5) ?? 1), this.lay.ember, reducedMotion()); // prettier-ignore
       else if (key === 'q' || key === '-' || key === 'e' || key === '+' || key === '=') {
         const dir = key === 'q' || key === '-' ? -1 : 1;
         const list = dir > 0 ? this.steps.filter((z) => z > this.cam.view.zoom * 1.01) : this.steps.filter((z) => z < this.cam.view.zoom * 0.99).reverse(); // prettier-ignore
@@ -1311,7 +1325,11 @@ export class ShipBattleScene extends Phaser.Scene {
         }
       } else if (e.type === 'hazard_started') {
         cue(`hazard.${e.hazard}`);
-        this.fx.word(t(`shipbattle.ui.trouble.${e.hazard}`), this.roomPoint(e.roomId, 20), '#ffb0a0');
+        this.fx.word(
+          t(`shipbattle.ui.trouble.${e.hazard}`),
+          this.roomPoint(e.roomId, 20),
+          '#ffb0a0',
+        );
       } else if (e.type === 'hazard_ended') {
         cue('hazard.ended');
         this.fx.word(t(`shipbattle.ui.over.${e.hazard}`), this.roomPoint(e.roomId, 20), '#9ff0b0');
@@ -1330,9 +1348,11 @@ export class ShipBattleScene extends Phaser.Scene {
       else if (e.type === 'vent') {
         cue('vent');
         const room = this.roomTitle(e.roomId);
-        this.hud.toast(t(e.open ? 'shipbattle.ui.vent_on' : 'shipbattle.ui.vent_off', { room }), false);
-      }
-      else if (e.type === 'wing_launched') cue('wing.launch');
+        this.hud.toast(
+          t(e.open ? 'shipbattle.ui.vent_on' : 'shipbattle.ui.vent_off', { room }),
+          false,
+        );
+      } else if (e.type === 'wing_launched') cue('wing.launch');
       else if (e.type === 'craft_lost') {
         cue('wing.lost');
         this.hud.toast(t('shipbattle.ui.craft_lost', { craft: e.craft }));
@@ -1343,7 +1363,8 @@ export class ShipBattleScene extends Phaser.Scene {
         this.fx.burst('lance.charge', from, Math.max(1, this.enemy.scale) * 1.5, Math.PI);
       } else if (e.type === 'screen_surge') this.hud.toast(t('shipbattle.ui.screen_surge'), false);
       else if (e.type === 'retarget') this.hud.toast(t('shipbattle.ui.retarget'));
-      else if (e.type === 'breaking_off') this.hud.toast(t('shipbattle.ui.breaking_off_now'), false);
+      else if (e.type === 'breaking_off')
+        this.hud.toast(t('shipbattle.ui.breaking_off_now'), false);
       else if (e.type === 'ended') this.ended(e.result);
     }
   }
