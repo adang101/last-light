@@ -2357,12 +2357,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       under,
       Math.min(bw, 420),
     );
-    // M4k: the calls' chip, under the rest. It gives way to a strike banner.
+    // M4k: the calls' chip, under the rest, a strike banner included: a call can run out during a warning.
     const strip = this.convoyStrip.rect.h;
     this.callsUi.placeChip(
-      quiet && this.strikeUi.current.length === 0
-        ? callChipModel(this.state, Math.max(this.state.minute, this.clock.nowMinute()))
-        : null,
+      quiet ? callChipModel(this.state, Math.max(this.state.minute, this.clock.nowMinute())) : null,
       x,
       under + (strip > 0 ? strip + 6 : 0),
     );
