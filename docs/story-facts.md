@@ -78,6 +78,18 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 - **On the ground** a hex takes 8 to 14 minutes in the squads' carriers. At about 30 km/h that is some **5 km across (assumed)**, and Ashfall is a day's walk from end to end. The Aegis column walks: one night's march, eight hours at 5 km/h, is 40 km. The board differs in every campaign, so no text gives a distance between two places on it.
 - **The convoy** covers five hexes: about an hour by the highway and two by the river, so the carts are powered and the escort rides.
 
+## Kel-Vas's last broadcast (hidden until Act III)
+
+**What it was** (the owner's; [design bible](design-bible.md), hidden truth 7): an alarm. The humans are too loud to be put down one post at a time, so every machine is to go quiet and hide what it guards. Wren knows that the rest of it is an order, and that it is about us. She gives one word, says truthfully that it is one word, and stops.
+
+- **Who heard it, on Eden:** every machine there. The Vigils pass it round the planet in about a quarter of a second (up to one of them and down again is 2 × 36,000 km). It drowned the squad's radios because they stood beside it, and the _Ember_'s because it was on every band.
+- **How strong it was (assumed):** a thousand million watts for nine seconds, spread over ten gigahertz, which was all the machine had left. That is the output of a power station, and far more than anything the colony lets slip.
+- **How far it carries:** at the speed of light, and weaker with the square of the distance. Ten light-hours out (10.8 billion km) it is 7 × 10⁻¹⁹ watts on a square metre, or about seven thousandths of a jansky over that band: faint, but within reach of a large radio telescope, and so of a line of probes built for nothing but listening. It gets there ten hours later. One light-year out it is 770,000 times weaker again, and lost under the noise of the sky. No other star will ever hear it.
+- **It did not bring the sweep** at the start of Act II. Wren sees that line ten light-hours out, as it was ten hours before. Had it set off because of the alarm, the alarm would have had to get there and the sight of it to come back: twenty hours at the least, and a line of probes that coasts at a tenth of the speed of light has been years on its way. No text may say or hint that the alarm summoned it.
+- **The sweep may have heard it.** If Kel-Vas had been dead for more than ten hours when Wren looked, the alarm had already reached the line. Wren says only that she does not believe the Pale know we are here, which is true: a probe can carry the noise home but cannot tell what made it. A later act may use this.
+- **What the machines do afterwards:** they stop calling to each other in the open. They do not stop working. The Alert, the strikes, the Skiffs and the garrisons go on, because silence is about radio and not about fighting. Orders go by tight beam between things in sight of each other (the Uplink and its Vigil) or are carried by hand: from Act II on, couriers walk from garrison to garrison. No text after Kel-Vas may have the Aegis talking on an open band.
+- **The hints in Acts I and II:** one word out of nine seconds; Moreau asking twice; Wren answering exactly and stopping; the masts silent in the first lines of Act II. Nobody remarks on what they add up to.
+
 ## Ten thousand years
 
 - **What everybody may know:** ruins, glass and machines are dated to ten thousand years; the Precursors lived here and built the Aegis; the Pale were here once, because of the probe (from chapter 6).
@@ -94,7 +106,7 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 | --- | --- | --- |
 | Nineteen of forty pumps | First log | Two decks burnt, the rest never commissioned |
 | Nine hundred drones | The wing breaks | Three swarms of 300, one for each lance of the Vigil **(assumed)**. Sixteen gunships cannot stop them |
-| Nine seconds | Kel-Vas's pulse | One word would take less than one. Moreau is right to ask |
+| Nine seconds | Kel-Vas's alarm | One word would take less than one, so there is more in it. Moreau is right to ask |
 | Four minutes of air | The drill | A lance's hole is small; a room does not empty at once |
 | Twelve hours for the Skiff | Chapter 6 | It gathers drones from each garrison on its way |
 | Three days for a jacket beacon | “A faint beacon” | It lasted longer because the wearer kept the battery warm |
@@ -108,4 +120,3 @@ Left as they are, for the owner to decide:
 
 - Three days' worth of squads, farms and factories fit into an afternoon of play. The text does not mention how long a build takes.
 - A region is only seven hexes across, about 35 km. That is small for a canyon and very small for a desert. Texts say “the basin” and “the Flats” and give no size.
-- The Aegis exists to keep the planet quiet, and Kel-Vas's last act is to shout on every band. At light-hours it would be faint. Later acts should give it a reason.

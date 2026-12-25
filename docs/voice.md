@@ -100,7 +100,7 @@ Small things that come back. Build on them before inventing new ones. Those mark
 - **Okafor-Reyes's mug.\*** It breaks when the ship tears loose. Moreau mends it. (Prologue; first orbit; the first harvest.)
 - **Three names.\*** Dace, Imrie and Tomlin, on the chain with Hale's own tags: the OAST squad she lost. She paints three extra pods. She does not know what K-16 was carrying and neither does the player until Act III.
 - **The letter.\*** One of the unsent letters from Steadfast is Okafor-Reyes's. She has not read it out, whatever you chose. It is kept for her own story.
-- **Nine seconds.\*** Kel-Vas's pulse lasted nine seconds and Wren gave one word of it. Moreau timed it. He has asked her about it more than once.
+- **Nine seconds.\*** Kel-Vas's pulse lasted nine seconds and Wren gave one word of it. Moreau timed it. He has asked her about it more than once. What it was is for Act III, and is in [story-facts.md](story-facts.md).
 - **Wren and the orders.** The order came in two parts. She knew the word Aegis when nobody else did; the lander was not on the list she gave; its log is damaged, and some of it is; the courier case was addressed to this ship before the launch. Each is true, and each looks different after Act III. Neither she nor Okafor-Reyes ever says what the orders are.
 - **Takeda and the ash.** The grains are too even; then the grey patch on a settler's arm; then she knows. She must not know before the end of Act II.
 - **Takeda and Moreau** argue about whether to open things. They are friends, and eat together.
