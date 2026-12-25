@@ -1327,18 +1327,35 @@ The Pale still never land before Act V, and no longer "never fire on the *Ember*
 
 ### 4. The voice
 
-The story is told by people under pressure who know each other, in plain words. The owner approved this sample:
+**Second direction (Dec 25, 2026).** The first rewrite had the right idea, people in scenes, but the owner found it "still quite rough and jarring" and asked for it to read more like the military science fiction novels _Halo: The Fall of Reach_ and _Halo: Ghosts of Onyx_. That means their **manner of telling**, never their names, places, technology, events or sentences. What was wrong: bare lines of dialogue with no narration around them, clipped fragments, a quip from everybody, and jumps with nothing to carry the reader across.
 
-> The dockhands were still welding when the outer stations stopped answering. Okafor-Reyes tried the fleet channel twice. "Commander, get us off this dock." "We don't have half a hull." "Then we leave with half."
+The measure:
 
-- **Start in the scene.** Someone is doing something. No summaries, no announcing the theme.
-- **People talk to people.** Interrupt, dodge, joke, get it wrong. Leave the important thing half said.
-- **One concrete detail beats three adjectives.** A mug, a glove, a number, a smell.
-- **Cut:** neat closing maxims, "not X but Y", lists of three, "something is out there", colons that set up a reveal, fragments for drama, and narrators explaining feelings.
-- **Never have a speaker talk about themselves in the third person.** What stands beside Wren's portrait is what Wren says.
-- **Each voice is different.** *Wren*: exact, dry, answers the question asked and lets you notice the one that wasn't. *Okafor-Reyes*: short orders, no comfort, tired. *Takeda*: talks fast, corrects herself, forgets rank. *Moreau*: jokes when worried, names machines, swears mildly. *Hale*: few words, teases people she likes, never says she is hurt. *Kel-Vas and the Archive*: old machines translated badly by Wren, plain and strange.
-- **What to do stays clear.** Goals, costs, buttons, errors, reports and tooltips are plain instructions, not prose. A story text still says, somewhere, what happened and where.
-- Same length or shorter than what it replaces.
+> Okafor-Reyes set the yard report on the console without opening it. The _Ember_ was a week from her trials. A third of her hull plating was still stacked on the dock, and forty thousand people were already asleep in her holds.
+>
+> "Outer Four has missed its check-in," Wren said.
+>
+> "Instrument fault?"
+>
+> "That was my first assumption. Outer Three missed its own ninety seconds later."
+>
+> Okafor-Reyes looked up at the plot. Five green markers ringed Steadfast. As she watched, the third one went out. "How long until the reactor can carry the ship?"
+>
+> "Mr. Moreau's estimate was six days."
+>
+> "Tell him he has an hour."
+
+- **Narrated prose first.** Close third person, past tense, with one person's eyes and knowledge at a time. Dialogue sits inside narration, with speakers named. A scene opens by placing the reader: who, where, what they are doing, what has just changed.
+- **Full, connected sentences.** Each follows from the one before: seen, understood, decided, done. Short sentences are kept for the moment that needs one. No strings of fragments.
+- **Exact and physical.** Times, distances, headings, numbers of people, the state of a hull, the weight of a rifle. Procedure is told plainly by people who know it. The detail does the frightening.
+- **Professionals under pressure.** They report, ask, decide, and use ranks and surnames. Fear shows in what somebody does with their hands. They are brief because they are busy, not to be clever.
+- **Humour is rare and dry**, perhaps once in a chapter, and mostly Moreau's or Hale's. Nobody quips in a disaster.
+- **Tension by consequence.** Say what will happen if it fails and how long is left, then let them work. Scale is given by a ship's length or a missing city, not by adjectives.
+- **Loss is reported simply**, by name and number, and people go on with the job.
+- **The commander is "you" in narration, used sparingly, and "Commander" in speech.** Okafor-Reyes is written by her surname, so that two commanders are never confused.
+- **Room to breathe.** Act and chapter openings, set pieces and endings are scenes of 80 to 180 words on up to three pages. Mission briefs and results are 30 to 70 words. Shipboard events are 30 to 60, their results 15 to 40. Barks in a fight stay short, and read as radio discipline.
+- **Still cut:** tidy closing maxims, "not X but Y", lists of three, colons before a reveal, narrators explaining feelings, and speakers naming themselves in the third person.
+- **What to do stays clear.** Goals, costs, buttons, errors, reports and tooltips are plain instructions, kept apart from the prose.
 
 ### 5. Slices
 
