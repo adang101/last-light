@@ -247,11 +247,11 @@ export const MAX_REPLAY_MS = 900;
  * Calls have garrisons of their own and the Plough and the Long Convoy are set pieces: none of them is cut.
  */
 export const HAND_FIELD: Readonly<Record<MissionKind | 'defense' | 'boss', number>> = {
-  scout: 0.8,
-  gather: 0.5,
-  capture: 0.4,
-  assault: 0.25,
-  sabotage: 0.35,
+  scout: 0.72,
+  gather: 0.45,
+  capture: 0.36,
+  assault: 0.225,
+  sabotage: 0.315,
   recovery: 1,
   pickup: 1,
   defense: 0.75,

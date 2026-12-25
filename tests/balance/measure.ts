@@ -423,7 +423,9 @@ export function plain(
     const key = free[(seed * 7) % free.length]!;
     const feature = FEATURES[kind];
     if (feature) s.eden.hexes.find((h) => hexKey(h.q, h.r) === key)!.feature = feature;
-    s.intel[key] = intel;
+    // `intel` holds the minute a hex was scouted: none is no entry, full is just now.
+    if (intel === 0) delete s.intel[key];
+    else s.intel[key] = intel === 2 ? s.minute : s.minute - 3 * 1440;
     const m = { kind, hex: key, soldierIds: ids, supportId: null, doctrine: 'standard' as const };
     const out = applyAction(
       s,
