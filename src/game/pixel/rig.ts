@@ -123,13 +123,38 @@ export interface Prim {
   cut?: boolean;
   /** Top/left edge highlight: one tone lighter where the part meets empty space above or left. */
   rim?: boolean;
+  /**
+   * Boxes only: how much wider (+) or narrower (-) the top (local +z) is than the middle, as a fraction of the half
+   * extent, along local x and y. The bottom goes the other way.
+   */
+  taper?: readonly [number, number];
+  /** With `RenderOpts.plate`: never throws a cast shadow (thin or emissive things). */
+  noCast?: boolean;
+  /** With `RenderOpts.plate`: takes no cast shadow, so a big flat plate stays one clean shape. */
+  clean?: boolean;
   /** Minimum and maximum tone for lit shading (default 1 .. ramp length - 1). */
   lo?: number;
   hi?: number;
 }
 
+/** Signed distance to a tapered box: the cross-section scaled to the height, kept a safe under-estimate. */
+function sdTaper(p: Prim, q0: number, q1: number, q2: number): number {
+  const s = p.size;
+  const t = p.taper as readonly [number, number];
+  const h = Math.max(-1, Math.min(1, q2 / s[2]));
+  const kx = 1 + t[0] * h;
+  const ky = 1 + t[1] * h;
+  const r = p.round ?? 0;
+  const dx = Math.abs(q0) / kx - (s[0] - r);
+  const dy = Math.abs(q1) / ky - (s[1] - r);
+  const dz = Math.abs(q2) - (s[2] - r);
+  const o = Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0));
+  return (o + Math.min(Math.max(dx, dy, dz), 0) - r) * Math.min(1, kx, ky) * 0.92;
+}
+
 function sdLocal(p: Prim, q: V3): number {
   const s = p.size;
+  if (p.taper) return sdTaper(p, q[0], q[1], q[2]);
   if (p.shape === 'box') {
     const r = p.round ?? 0;
     const dx = Math.abs(q[0]) - (s[0] - r);
@@ -161,6 +186,7 @@ function sdAt(p: Prim, wx: number, wy: number, wz: number): number {
   const q1 = m[1][0] * v0 + m[1][1] * v1 + m[1][2] * v2;
   const q2 = m[2][0] * v0 + m[2][1] * v1 + m[2][2] * v2;
   const s = p.size;
+  if (p.taper) return sdTaper(p, q0, q1, q2);
   if (p.shape === 'box') {
     const r = p.round ?? 0;
     const dx = Math.abs(q0) - (s[0] - r);
@@ -190,6 +216,12 @@ function sdAt(p: Prim, wx: number, wy: number, wz: number): number {
 
 function radius(p: Prim): number {
   if (p.shape === 'cap') return p.size[0] + p.size[1];
+  if (p.taper)
+    return len([
+      p.size[0] * (1 + Math.abs(p.taper[0])),
+      p.size[1] * (1 + Math.abs(p.taper[1])),
+      p.size[2],
+    ]);
   return len(p.size);
 }
 
@@ -259,6 +291,24 @@ export interface RenderOpts {
   steps?: number;
   /** The camera (default: the battle's isometric one). */
   cam?: Cam;
+  /** Plate shading (off by default, so nothing that does not ask for it changes): see PlateShading. */
+  plate?: PlateShading;
+}
+
+/**
+ * The stronger light of armoured figures: the ramp's top tone is kept for small specular hits, parts throw short cast
+ * shadows on what is behind and below them, and a part well in front of another is cut out in outline ink.
+ */
+export interface PlateShading {
+  /** N.L thresholds of the lit tones (tone 1 below the first); the ramp's top tone is left to the specular. */
+  bands: readonly number[];
+  /** N.H above this is a specular hit (the top tone). */
+  spec: number;
+  /** Reach of a cast shadow, in model units, and the lit tone it holds a surface to. */
+  cast: number;
+  shade: number;
+  /** A seam is drawn in the outline colour where the nearer part stands this far in front (model units). */
+  ink: number;
 }
 
 export interface Clip {
@@ -329,6 +379,41 @@ export interface Decal {
 
 const DEFAULT_BANDS = [-0.15, 0.3, 0.68, 0.9];
 
+/**
+ * True when something of another part stands between a surface point and the light, within `reach`. A sphere trace over
+ * the parts near the ray; emissives and `noCast` parts let the light through.
+ */
+function inShadow(
+  prims: readonly Prim[],
+  own: number,
+  w: V3,
+  n: V3,
+  light: V3,
+  reach: number,
+): boolean {
+  const from = add(w, mul(n, 0.5));
+  const near: Prim[] = [];
+  for (const q of prims) {
+    if (q.part === own || q.cut || q.noCast || q.glow !== undefined) continue;
+    const v = sub(q.c, from);
+    const along = Math.max(0, Math.min(reach, dot(v, light)));
+    if (len(sub(v, mul(light, along))) < radius(q)) near.push(q);
+  }
+  if (!near.length) return false;
+  let t = 0.4;
+  for (let i = 0; i < 40 && t < reach; i++) {
+    let d = Infinity;
+    for (const q of near)
+      d = Math.min(
+        d,
+        sdAt(q, from[0] + light[0] * t, from[1] + light[1] * t, from[2] + light[2] * t),
+      );
+    if (d < 0.05) return true;
+    t += Math.max(d, 0.2);
+  }
+  return false;
+}
+
 interface Hit {
   prim: number;
   depth: number;
@@ -348,6 +433,8 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
   const CAM_UP = cam.up;
   const CAM_DIR = cam.dir;
   const LIGHT = cam.light;
+  const plate = o.plate;
+  const HALF = norm(sub(LIGHT, CAM_DIR));
   const boxes = prims.map((p) => {
     const s = project(p.c, cam);
     const r = radius(p) + 0.5;
@@ -450,8 +537,17 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
         );
         const l = dot(n, LIGHT);
         let lit = 1;
-        for (const b of bands) if (l > b) lit++;
-        lit += p.bias ?? 0;
+        if (plate) {
+          const top = p.ramp.length - 1;
+          for (const b of plate.bands) if (l > b) lit++;
+          lit = Math.min(lit, top - 1) + (p.bias ?? 0);
+          if (dot(n, HALF) > plate.spec) lit = top + (p.bias ?? 0);
+          if (!p.clean && lit > plate.shade && inShadow(prims, p.part, w, n, LIGHT, plate.cast))
+            lit = plate.shade;
+        } else {
+          for (const b of bands) if (l > b) lit++;
+          lit += p.bias ?? 0;
+        }
         tn = Math.max(p.lo ?? 1, Math.min(p.hi ?? p.ramp.length - 1, lit));
       }
       hits[py * o.w + px] = clip
@@ -460,6 +556,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
     }
 
   despeckle(hits, prims, o.w, o.h);
+  if (plate) settleOrphans(hits, prims, o.w, o.h);
 
   const out = new PixelBuffer(o.w, o.h);
   for (let y = 0; y < o.h; y++)
@@ -468,6 +565,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
       if (!h) continue;
       const p = prims[h.prim] as Prim;
       let tn = h.tone;
+      let ink = false;
       // Seam: a nearer, different part right next to this pixel -> this pixel is the line.
       if (p.glow === undefined) {
         for (const [dx, dy] of NEIGH) {
@@ -476,7 +574,8 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
           const qp = prims[q.prim] as Prim;
           if (qp.part !== p.part && q.depth < h.depth - 1.6 / k) {
             tn = 0;
-            break;
+            if (!plate) break;
+            if (q.depth < h.depth - plate.ink) ink = true;
           }
         }
       }
@@ -489,7 +588,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
         const open = clip && h.w ? onClip(clip, h.w) : false;
         if (!open && (edge(up) || edge(lf))) tn = Math.min(tn + 1, p.ramp.length - 1);
       }
-      out.set(x, y, p.ramp[Math.min(tn, p.ramp.length - 1)] as number);
+      out.set(x, y, ink ? OUTLINE : (p.ramp[Math.min(tn, p.ramp.length - 1)] as number));
     }
   for (const d of o.decals ?? []) {
     if (dot(norm(d.n), CAM_DIR) > -(d.minFacing ?? 0.2)) continue;
@@ -575,6 +674,24 @@ function despeckle(hits: (Hit | null)[], prims: readonly Prim[], w: number, h: n
         const t0 = (same[0] as Hit).tone;
         if (t0 !== c.tone && same.every((n) => n.tone === t0)) c.tone = t0;
       }
+}
+
+/** Plate shading: a lit pixel that shares its tone with no neighbour of its own part joins the tone most of them have. */
+function settleOrphans(hits: (Hit | null)[], prims: readonly Prim[], w: number, h: number): void {
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const c = hits[y * w + x];
+      if (!c || (prims[c.prim] as Prim).glow !== undefined) continue;
+      const part = (prims[c.prim] as Prim).part;
+      const tones: number[] = [];
+      for (const [dx, dy] of NEIGH) {
+        const n = hits[(y + dy) * w + x + dx];
+        if (n && (prims[n.prim] as Prim).part === part) tones.push(n.tone);
+      }
+      if (tones.length < 2 || tones.includes(c.tone)) continue;
+      const count = (t: number): number => tones.filter((v) => v === t).length;
+      c.tone = tones.reduce((b, t) => (count(t) > count(b) ? t : b));
+    }
 }
 
 /** True when a buffer pixel is opaque. */

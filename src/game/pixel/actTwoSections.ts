@@ -118,7 +118,7 @@ function plough(): LabSection[] {
     {
       sec: 'the Plough: walk, mortar laid, mortar fired, legs in other places',
       items: [
-        ...[0, 1, 2, 3].map((frame) =>
+        ...[0, 1, 3, 4].map((frame) =>
           item(`walk ${frame}`, { legs: LEGS, pose: 'walk', frame, facing: 7 }),
         ),
         item('laid', { legs: LEGS, pose: 'aim', facing: 7 }),

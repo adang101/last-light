@@ -1,61 +1,40 @@
 /**
- * The UTSC Marines in pixel art: a stocky power-armour build (big helmet, broad pauldrons, heavy boots)
- * described once as primitives in model space (x forward, y to the soldier's left, z up, 1 unit ~ 1 px)
- * and rendered through rig.ts for every facing and pose.
+ * The UTSC Marines in pixel art: armoured figures of heroic build (long legs with their own thigh, knee, shin and
+ * boot, a waist, broad layered pauldrons, a chest with a clear centre plate) over a near-black under-suit that shows
+ * at every joint, described once as primitives in model space (x forward, y to the soldier's left, z up, 1 unit ~ 1 px)
+ * and rendered through rig.ts for every facing and pose, with its plate shading: cast shadows under pauldrons, chin and
+ * weapon, a lit upper-left edge, small specular hits.
  *
- * The style test's rifleman is the reference kit; P1 adds the other five classes as kits on the same
- * body (bible: Base classes, Soldiers), each told apart at 1x by silhouette, weapon and colour:
- *   rifleman  gunmetal and UTSC blue, faceted helmet, bullpup rifle (the approved style test);
- *   scout     charcoal and gold, small tall helmet with a chevron visor, slim pack and whip antenna,
- *             magazine pouches, a suppressed carbine; a build down from the line troopers;
- *   heavy     gunmetal olive and red, a bucket helmet with a T-slit, huge pauldrons, an ammo pack
- *             feeding a belt-fed gun held at the hip;
- *   marksman  dark plates under a ranger-brown duster, a brimmed helmet with twin cyan goggles and a
- *             respirator, a bandolier, a long scoped rifle;
- *   medic     field white and green, a smooth dome with a big faceplate, green crosses (never red), a
- *             white medical pack, a compact SMG;
- *   engineer  khaki and orange, a utility helmet with a band visor, mono lens and headlamp, a tool
- *             arm over the shoulder and a docked drone on the pack, a pump shotgun.
+ * The six classes are kits on one body (soldierKit.ts; bible: Base classes, Soldiers), each told apart at 1x by its
+ * outline first, then its weapon, then its colour:
+ *   rifleman  gunmetal, blue pauldrons; a keeled helmet over a broad visor, twin power cells, a blocky battle rifle;
+ *   scout     charcoal and gold, the slightest; a swept fin, one shoulder plate, a scarf, a whip aerial, a carbine
+ *             that is mostly suppressor;
+ *   heavy     olive and red, the widest; slab pauldrons higher than the chin, a sunken bucket helmet with a T-slit, a
+ *             drum on the shoulder feeding a rotary gun carried at the hip;
+ *   marksman  dark plates under a long brown duster, a wide brim, a rolled blanket across the shoulders, a rifle held
+ *             upright that is longer than its owner's legs and back;
+ *   medic     field white and green; a big dome with a deep faceplate, a square white pack, a case in the free hand;
+ *   engineer  khaki and orange; a tipped-up brow visor and a work lens, a jointed tool arm over the shoulder, a drone
+ *             on the pack, a twin-tube shotgun.
  *
- * Poses (all 8 facings): `idle` (4 frames: breath and a visor glint), `walk` (4: contact, pass,
- * contact, pass), `aim` (weapon shouldered), `shoot` (2: recoil with a muzzle flash, then settle), `hit`
- * (1: knocked back from the hips) and `downed` (2: on its back, rolled toward the camera, visor and
- * a red distress beacon blinking, weapon dropped on the camera side). Hand-authored pixel decals are
- * pinned to the model and stamped after pixelling, only where that surface faces the viewer.
+ * Poses (all 8 facings): `idle` (4 frames: breath, a visor glint, the weapon settling), `walk` (6: contact, down, pass
+ * for each foot, the torso turning against the stride), `aim` (braced, bladed to the target), `shoot` (3: flash, the
+ * recoil travelling through the shoulder, settle), `hit` (1: staggered back a step) and `downed` (2: propped on an
+ * elbow, one knee up, a hand on the wound, the visor and a red beacon blinking, the weapon on the ground).
  */
-import { PixelBuffer, type Grid } from './buffer';
-import { flashGrid, type Model } from './model';
+import type { PixelBuffer } from './buffer';
+import { ik, lowest, xformModel, type Model } from './model';
+import { FLASH, SUIT } from './palette';
 import {
-  ACCENT,
-  ALERT,
-  AMBER,
-  ARMOR,
-  CHARCOAL,
-  DUSTER,
-  FLASH,
-  GOLD,
-  GREEN,
-  GUN,
-  IVORY,
-  KHAKI,
-  OLIVE_PLATE,
-  ORANGE,
-  POUCH,
-  RED,
-  RUST,
-  SUIT,
-  VISOR,
-  type Ramp,
-} from './palette';
-import {
+  CAM_DIR,
   I3,
   Z_PER_PX,
   add,
   alongX,
-  alongZ,
   dot,
-  len,
   mm,
+  mtv,
   mul,
   mv,
   norm,
@@ -64,12 +43,45 @@ import {
   rotY,
   rotZ,
   sub,
-  type Decal,
   type M3,
+  type PlateShading,
   type Prim,
-  type Shape,
   type V3,
 } from './rig';
+import {
+  G_CHEVRON,
+  G_CINDER,
+  G_CROSS,
+  G_FLASH,
+  G_FLASH_BIG,
+  G_TALLY,
+  LEATHER,
+  MARINE_KITS,
+  SCORCH,
+  STEEL,
+  Sculpt,
+  WEAPONS,
+  at,
+  beacon,
+  cinderKit,
+  frame,
+  helmet,
+  inside,
+  pack,
+  type Frame,
+  type MarineKit,
+  type SoldierClass,
+} from './soldierKit';
+
+export {
+  MARINE_KITS,
+  SCORCH,
+  SOLDIER_CLASSES,
+  cinderKit,
+  sootRamp,
+  type MarineKit,
+  type SoldierClass,
+} from './soldierKit';
 
 /** The 8 battle facings, as grid directions (iso.ts: +x runs down-right on screen, +y down-left). */
 export const FACINGS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
@@ -90,14 +102,31 @@ export type SoldierPose = 'idle' | 'aim' | 'downed';
 export const SOLDIER_POSES: readonly SoldierPose[] = ['idle', 'aim', 'downed'];
 export const SOLDIER_FRAMES: Readonly<Record<SoldierPose, number>> = { idle: 4, aim: 1, downed: 2 };
 
-/** Every battle pose of a Marine (P1). */
+/** Every battle pose of a Marine. */
 export type MarinePose = 'idle' | 'walk' | 'aim' | 'shoot' | 'hit' | 'downed';
+/** Frames of the walk cycle (two steps). */
+export const WALK_FRAMES = 6;
 
-/** Frame cell and the feet anchor inside it. */
+/** The small units' frame cell and scale (constructs and aliens are sculpted a little larger than drawn). */
 export const UNIT_CELL = 64;
-export const UNIT_ANCHOR = { x: 32, y: 55 } as const;
-/** Model units to pixels: the model is sculpted ~60 units tall, drawn ~48 px tall. */
 export const UNIT_SCALE = 0.9;
+/** A Marine's frame cell (room for the long guns in every facing) and the feet anchor inside it. */
+export const MARINE_CELL = { w: 80, h: 80 } as const;
+export const UNIT_ANCHOR = { x: 40, y: 66 } as const;
+export const MARINE_SCALE = 0.95;
+/** One screen pixel of height, in the Marine's model units (bobs are whole pixels, so the figure never shimmers). */
+const PX_UP = Z_PER_PX / MARINE_SCALE;
+/** The lying figure is drawn this many px above the anchor (below it: the propped torso stands up off the ground). */
+export const DOWNED_LIFT = -2;
+
+/** The light on armour (rig.ts PlateShading). */
+export const MARINE_SHADING: PlateShading = {
+  bands: [-0.2, 0.07, 0.6],
+  spec: 0.97,
+  cast: 8,
+  shade: 2,
+  ink: 4.5,
+};
 
 /** Model-to-world frame for a facing: columns are the soldier's forward, left and up. */
 export function facingFrame(f: Facing): M3 {
@@ -110,1151 +139,749 @@ export function facingFrame(f: Facing): M3 {
   ];
 }
 
-// --- building blocks ------------------------------------------------------------------------------
-let PART = 0;
-const parts: Record<string, number> = {};
-function part(name: string): number {
-  return (parts[name] ??= ++PART);
+// --- the pose -------------------------------------------------------------------------------------------------------
+interface Foot {
+  /** Ground point under the ankle; z lifts the foot. */
+  p: V3;
+  /** Toes up (+) or heel up (-), radians. */
+  pitch: number;
+  /** Toes out, radians (+ = to the left). */
+  yaw: number;
 }
 
-function prim(
-  shape: Shape,
-  c: V3,
-  size: V3,
-  ramp: Ramp,
-  partName: string,
-  extra: Partial<Prim> = {},
-): Prim {
-  return { shape, c, size, rot: I3, ramp, part: part(partName), ...extra };
-}
-
-/** A rounded box spanning `a` to `b` (its local z), `w` x `d` half thickness. */
-function slab(
-  a: V3,
-  b: V3,
-  w: number,
-  d: number,
-  ramp: Ramp,
-  name: string,
-  extra: Partial<Prim> = {},
-  up: V3 = [1, 0, 0],
-): Prim {
-  const c = mul(add(a, b), 0.5);
-  return prim('box', c, [w, d, len(sub(b, a)) / 2 + 0.5], ramp, name, {
-    rot: alongZ(sub(b, a), up),
-    round: Math.min(w, d) * 0.6,
-    ...extra,
-  });
-}
-
-/** A capsule between two points. */
-function cap(a: V3, b: V3, r: number, ramp: Ramp, name: string, extra: Partial<Prim> = {}): Prim {
-  return prim('cap', mul(add(a, b), 0.5), [r, len(sub(b, a)) / 2, 0], ramp, name, {
-    rot: alongZ(sub(b, a)),
-    ...extra,
-  });
-}
-
-/** Two-bone IK: elbow position for a shoulder, a hand target and a bend hint. */
-function elbow(sh: V3, hand: V3, l1: number, l2: number, hint: V3): V3 {
-  const d = sub(hand, sh);
-  const dist = Math.min(len(d), l1 + l2 - 0.01);
-  const dir = norm(d);
-  const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
-  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-  // Component of the hint perpendicular to the arm.
-  const perp = norm(sub(hint, mul(dir, hint[0] * dir[0] + hint[1] * dir[1] + hint[2] * dir[2])));
-  return add(add(sh, mul(dir, a)), mul(perp, h));
-}
-
-/** Transform a list of prims by a rotation and a translation. */
-function xform(ps: readonly Prim[], r: M3, t: V3): Prim[] {
-  return ps.map((p) => ({ ...p, c: add(mv(r, p.c), t), rot: mm(r, p.rot) }));
-}
-
-// --- hand-authored decals (stamped after pixelling, see rig.ts Decal) ------------------------------
-const D = {
-  hi: ARMOR[5] as number,
-  lo: ARMOR[1] as number,
-  dk: SUIT[0] as number,
-  amb: AMBER[1] as number,
-  cy: VISOR[3] as number,
-  red: ALERT[1] as number,
-};
-/** UTSC chevron on the left pauldron. */
-const G_CHEVRON: Grid = { rows: ['h.h', '.h.'], key: { h: D.hi } };
-/** Squad tally on the right pauldron. */
-const G_TALLY: Grid = { rows: ['a.a'], key: { a: D.amb } };
-/** Chest vents. */
-const G_CHEST: Grid = { rows: ['l.l.l', 'l.l.l'], key: { l: D.lo } };
-/** Belt buckle. */
-const G_BUCKLE: Grid = { rows: ['aa'], key: { a: D.amb } };
-/** Backpack: two vent banks and a status light. */
-const G_PACK: Grid = {
-  rows: ['dd.dd', '.....', 'dd.dd', '.....', 'dd.dd', 'c....'],
-  key: { d: D.dk, c: D.cy },
-};
-/** Shin and thigh panel lines. */
-const G_PANEL: Grid = { rows: ['l', 'l', 'l'], key: { l: D.lo } };
-/** Helmet comm light. */
-const G_COMM: Grid = { rows: ['c'], key: { c: D.cy } };
-/** The medic's green cross (shoulder and helmet), and the big one on the medical pack. */
-const G_CROSS: Grid = { rows: ['.g.', 'ggg', '.g.'], key: { g: GREEN[3] as number } };
-const G_CROSS_BIG: Grid = {
-  rows: ['..g..', '..g..', 'ggggg', '..g..', '..g..'],
-  key: { g: GREEN[3] as number },
-};
-/** The marksman's bandolier rounds. */
-const G_ROUNDS: Grid = { rows: ['a.a.a'], key: { a: AMBER[2] as number } };
-/** The heavy's ammo-box stencil. */
-const G_STENCIL: Grid = { rows: ['hh.h', 'h..h'], key: { h: POUCH[3] as number } };
-
-// --- the class kits ---------------------------------------------------------------------------------
-export const SOLDIER_CLASSES = [
-  'rifleman',
-  'marksman',
-  'heavy',
-  'engineer',
-  'medic',
-  'scout',
-] as const;
-export type SoldierClass = (typeof SOLDIER_CLASSES)[number];
-
-type Helmet = 'standard' | 'scout' | 'bucket' | 'brim' | 'dome' | 'utility';
-type Pack = 'standard' | 'slim' | 'ammo' | 'medic' | 'tool';
-type WeaponId = 'rifle' | 'carbine' | 'heavygun' | 'longrifle' | 'smg' | 'shotgun';
-
-export interface MarineKit {
-  plate: Ramp;
-  accent: Ramp;
-  /** Visor and weapon charge-strip glow. */
-  visor: Ramp;
-  helmet: Helmet;
-  pack: Pack;
-  weapon: WeaponId;
-  /** Width of hips, torso and shoulders (1 = the rifleman). */
-  bulk: number;
-  /** Pauldron size (1 = the rifleman). */
-  pauldron: number;
-  /** The marksman's long open coat and bandolier. */
-  duster?: boolean;
-  /**
-   * M4e: Cinder drop armour over the class kit: soot-darkened plate, an ablative heat shield on the back with two
-   * swept fins above the shoulders and twin retro nozzles under it, a charred brow plate on the helmet and scorch
-   * streaks. The class's helmet, pack, weapon and accent stay, so the silhouette and colour still say the class.
-   */
-  cinder?: boolean;
-}
-
-export const MARINE_KITS: Readonly<Record<SoldierClass, MarineKit>> = {
-  rifleman: {
-    plate: ARMOR,
-    accent: ACCENT,
-    visor: VISOR,
-    helmet: 'standard',
-    pack: 'standard',
-    weapon: 'rifle',
-    bulk: 1,
-    pauldron: 1,
-  },
-  scout: {
-    plate: CHARCOAL,
-    accent: GOLD,
-    visor: GOLD,
-    helmet: 'scout',
-    pack: 'slim',
-    weapon: 'carbine',
-    bulk: 0.88,
-    pauldron: 0.72,
-  },
-  heavy: {
-    plate: OLIVE_PLATE,
-    accent: RED,
-    visor: RED,
-    helmet: 'bucket',
-    pack: 'ammo',
-    weapon: 'heavygun',
-    bulk: 1.14,
-    pauldron: 1.22,
-  },
-  marksman: {
-    plate: ARMOR,
-    accent: DUSTER,
-    visor: VISOR,
-    helmet: 'brim',
-    pack: 'slim',
-    weapon: 'longrifle',
-    bulk: 0.94,
-    pauldron: 0.84,
-    duster: true,
-  },
-  medic: {
-    plate: IVORY,
-    accent: GREEN,
-    visor: GREEN,
-    helmet: 'dome',
-    pack: 'medic',
-    weapon: 'smg',
-    bulk: 0.95,
-    pauldron: 0.92,
-  },
-  engineer: {
-    plate: KHAKI,
-    accent: ORANGE,
-    visor: ORANGE,
-    helmet: 'utility',
-    pack: 'tool',
-    weapon: 'shotgun',
-    bulk: 1,
-    pauldron: 0.96,
-  },
-};
-
-// --- the weapons ------------------------------------------------------------------------------------
-interface WeaponSpec {
-  /** Sculpted at 1:1 in weapon space (x down the barrel, origin at the top of the pistol grip). */
-  parts(glow: Ramp): Prim[];
-  scale: number;
-  /** Support-hand point and muzzle, weapon space (unscaled). */
-  foregrip: V3;
-  muzzle: V3;
-  /** Held positions (model space, before the leg drop) and barrel directions. */
-  idleAt: V3;
-  idleDir: V3;
-  aimAt: V3;
-  aimDir: V3;
-  /** Aim-pose head nudge. */
-  aimHead: V3;
-  bigFlash?: boolean;
-}
-
-function rifleParts(glow: Ramp): Prim[] {
-  const g = 'rifle';
-  return [
-    prim('box', [-7.5, 0, -0.4], [3.4, 1.3, 2.2], GUN, g, { round: 0.8 }), // stock
-    prim('box', [2, 0, 0.6], [6.5, 1.8, 2.5], GUN, g, { round: 0.6, rim: true }), // receiver
-    prim('box', [12.5, 0, 1], [4.8, 1.6, 1.9], GUN, g, { round: 0.6, bias: -1 }), // handguard
-    prim('cap', [20.5, 0, 1.4], [0.95, 3.4, 0], GUN, g, { rot: alongZ([1, 0, 0]), bias: -1 }), // barrel
-    prim('box', [23.8, 0, 1.4], [1.1, 1.2, 1.2], GUN, g, { round: 0.3 }), // muzzle brake
-    prim('box', [4.6, 0, -3.9], [1.7, 1.3, 2.7], GUN, g, { round: 0.5, rot: rotY(-0.3) }), // magazine
-    prim('box', [-0.2, 0, -2.4], [1.2, 1.1, 1.8], GUN, g, { round: 0.5, rot: rotY(0.3) }), // grip
-    prim('box', [2.2, 0, 3.6], [2.8, 1, 1.1], GUN, g, { round: 0.4, bias: 1 }), // optic
-    prim('box', [11.8, -1.5, 1.1], [3.4, 0.5, 0.5], glow, 'rifleglow', { glow: 3 }), // charge strips
-    prim('box', [11.8, 1.5, 1.1], [3.4, 0.5, 0.5], glow, 'rifleglow', { glow: 3 }),
-    prim('box', [3.6, 0, 4.7], [0.8, 0.6, 0.3], glow, 'rifleglow', { glow: 2 }), // optic lens
-  ];
-}
-
-const X: V3 = [1, 0, 0];
-const IDLE_DIR = norm([0.6, 0.72, -0.36]);
-const AIM_DIR = norm([1, 0.02, -0.02]);
-
-const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
-  rifle: {
-    parts: rifleParts,
-    scale: 1.3,
-    foregrip: [11, 0, -1.2],
-    muzzle: [25.4, 0, 1.4],
-    idleAt: [6.4, -5.4, 31.4],
-    idleDir: IDLE_DIR,
-    aimAt: [1.4, -4.6, 37.6],
-    aimDir: AIM_DIR,
-    aimHead: [1, -0.6, -0.9],
-  },
-  carbine: {
-    parts: (glow) => [
-      prim('box', [-6.2, 0, -0.2], [2.8, 1.1, 1.9], GUN, 'rifle', { round: 0.7 }),
-      prim('box', [1.5, 0, 0.6], [5.5, 1.6, 2.3], GUN, 'rifle', { round: 0.6, rim: true }),
-      prim('box', [9.8, 0, 1], [3.4, 1.5, 1.7], GUN, 'rifle', { round: 0.6, bias: -1 }),
-      prim('cap', [16.4, 0, 1.2], [1.3, 3.4, 0], GUN, 'rifle', { rot: alongZ(X), rim: true }),
-      prim('box', [4, 0, -3.6], [1.5, 1.2, 2.5], GUN, 'rifle', { round: 0.5, rot: rotY(-0.2) }),
-      prim('box', [-0.2, 0, -2.4], [1.1, 1, 1.7], GUN, 'rifle', { round: 0.5, rot: rotY(0.3) }),
-      prim('box', [2, 0, 3.4], [2, 0.9, 1], GUN, 'rifle', { round: 0.4, bias: 1 }),
-      prim('box', [9.6, -1.4, 1], [2.6, 0.45, 0.45], glow, 'rifleglow', { glow: 3 }),
-      prim('box', [9.6, 1.4, 1], [2.6, 0.45, 0.45], glow, 'rifleglow', { glow: 3 }),
-    ],
-    scale: 1.25,
-    foregrip: [9.5, 0, -1],
-    muzzle: [20.6, 0, 1.2],
-    idleAt: [6.2, -5, 31.6],
-    idleDir: IDLE_DIR,
-    aimAt: [1.6, -4.4, 37.6],
-    aimDir: AIM_DIR,
-    aimHead: [1, -0.6, -0.9],
-  },
-  smg: {
-    parts: (glow) => [
-      prim('box', [1, 0, 0.6], [5, 1.7, 2.4], GUN, 'rifle', { round: 0.6, rim: true }),
-      prim('box', [-5, 0, 0.6], [1.6, 1.1, 1.6], GUN, 'rifle', { round: 0.5 }),
-      prim('box', [6.6, 0, 1], [2.2, 1.6, 1.8], GUN, 'rifle', { round: 0.5, bias: -1 }),
-      prim('cap', [9.6, 0, 1.2], [0.9, 1.6, 0], GUN, 'rifle', { rot: alongZ(X) }),
-      prim('box', [2.4, 0, -4.2], [1.3, 1.1, 3], GUN, 'rifle', { round: 0.4 }),
-      prim('box', [-1, 0, -2.4], [1.1, 1, 1.7], GUN, 'rifle', { round: 0.5, rot: rotY(0.3) }),
-      prim('box', [1.4, 0, 3.4], [1.6, 0.8, 0.9], GUN, 'rifle', { round: 0.3, bias: 1 }),
-      prim('box', [4, -1.6, 1], [2.4, 0.45, 0.45], glow, 'rifleglow', { glow: 3 }),
-      prim('box', [4, 1.6, 1], [2.4, 0.45, 0.45], glow, 'rifleglow', { glow: 3 }),
-    ],
-    scale: 1.25,
-    foregrip: [6.5, 0, -1.4],
-    muzzle: [11.8, 0, 1.2],
-    idleAt: [6.6, -5.2, 31.8],
-    idleDir: norm([0.55, 0.7, -0.45]),
-    aimAt: [3, -4.4, 38],
-    aimDir: AIM_DIR,
-    aimHead: [1, -0.6, -0.9],
-  },
-  shotgun: {
-    parts: () => [
-      prim('box', [-7.4, 0, -0.6], [3.4, 1.3, 2.2], GUN, 'rifle', { round: 0.8 }),
-      prim('box', [1.5, 0, 0.6], [4.6, 1.7, 2.4], GUN, 'rifle', { round: 0.6, rim: true }),
-      prim('cap', [13, 0, 1.6], [1.05, 7.4, 0], GUN, 'rifle', { rot: alongZ(X), rim: true }),
-      prim('cap', [11.5, 0, -0.7], [0.95, 5.6, 0], GUN, 'rifle', { rot: alongZ(X), bias: -1 }),
-      prim('box', [9.6, 0, -0.7], [2.8, 1.5, 1.4], ORANGE, 'pump', { round: 0.6, hi: 3 }),
-      prim('box', [-0.4, 0, -2.4], [1.2, 1.1, 1.8], GUN, 'rifle', { round: 0.5, rot: rotY(0.3) }),
-      prim('box', [2.4, -1.75, 0.4], [1.8, 0.45, 0.45], AMBER, 'rifleglow', { glow: 1 }),
-    ],
-    scale: 1.3,
-    foregrip: [9.6, 0, -1.6],
-    muzzle: [21, 0, 1.6],
-    idleAt: [6.4, -5.4, 31.2],
-    idleDir: IDLE_DIR,
-    aimAt: [1.4, -4.6, 37.4],
-    aimDir: AIM_DIR,
-    aimHead: [1, -0.6, -0.9],
-    bigFlash: true,
-  },
-  longrifle: {
-    parts: (glow) => [
-      prim('box', [-8.4, 0, -0.6], [4, 1.3, 2.4], GUN, 'rifle', { round: 0.9 }),
-      prim('box', [1.8, 0, 0.6], [5.6, 1.7, 2.2], GUN, 'rifle', { round: 0.6, rim: true }),
-      prim('box', [11.4, 0, 0.8], [4.2, 1.5, 1.7], GUN, 'rifle', { round: 0.6, bias: -1 }),
-      prim('cap', [20, 0, 1.1], [0.8, 4.8, 0], GUN, 'rifle', { rot: alongZ(X), bias: -1 }),
-      prim('box', [25.4, 0, 1.1], [1.3, 1.15, 1.15], GUN, 'rifle', { round: 0.3 }),
-      prim('cap', [2.8, 0, 4.6], [1.5, 4.2, 0], GUN, 'scope', { rot: alongZ(X), rim: true }),
-      prim('ell', [7.8, 0, 4.6], [0.5, 1.15, 1.15], glow, 'rifleglow', { glow: 3 }),
-      prim('box', [4.6, 0, -3], [1.4, 1.1, 1.6], GUN, 'rifle', { round: 0.4 }),
-      prim('box', [-0.2, 0, -2.4], [1.2, 1.1, 1.8], GUN, 'rifle', { round: 0.5, rot: rotY(0.3) }),
-    ],
-    scale: 1.25,
-    foregrip: [11, 0, -1],
-    muzzle: [26.8, 0, 1.1],
-    idleAt: [5.6, -5.6, 31.6],
-    idleDir: norm([0.5, 0.74, -0.45]),
-    aimAt: [1.2, -4.6, 37.4],
-    aimDir: AIM_DIR,
-    aimHead: [1.2, -0.8, -1.1],
-  },
-  heavygun: {
-    parts: (glow) => [
-      prim('box', [1, 0, 0.8], [5.6, 2.3, 3], GUN, 'rifle', { round: 0.7, rim: true }),
-      prim('box', [0.4, 0, 4.4], [2.8, 0.7, 0.8], GUN, 'rifle', { round: 0.3, bias: 1 }),
-      prim('box', [-6.2, 0, 0], [2.4, 1.6, 2.4], GUN, 'rifle', { round: 0.8 }),
-      prim('cap', [10.6, 0, 1.2], [1.95, 4.2, 0], GUN, 'rifle', { rot: alongZ(X), rim: true }),
-      prim('cap', [17, 0, 1.2], [1.05, 2.4, 0], GUN, 'rifle', { rot: alongZ(X), bias: -1 }),
-      prim('box', [19.8, 0, 1.2], [1.3, 1.4, 1.4], GUN, 'rifle', { round: 0.4 }),
-      prim('box', [2.4, 3, -2], [2.8, 1.4, 2.8], POUCH, 'ammobox', { round: 0.5, rim: true }),
-      prim('box', [-1.2, 0, -2.6], [1.3, 1.2, 1.9], GUN, 'rifle', { round: 0.5, rot: rotY(0.3) }),
-      prim('box', [8.4, 0, -2.4], [1.1, 1, 1.6], GUN, 'rifle', { round: 0.4 }),
-      prim('box', [10.6, -2.05, 1.6], [3, 0.5, 0.5], glow, 'rifleglow', { glow: 3 }),
-    ],
-    scale: 1.45,
-    foregrip: [8.4, 0, -3.4],
-    muzzle: [21.2, 0, 1.2],
-    idleAt: [5.6, -6.4, 29.4],
-    idleDir: norm([0.78, 0.55, -0.22]),
-    aimAt: [3.6, -6.8, 32.6],
-    aimDir: norm([1, 0.06, 0.02]),
-    aimHead: [0.6, -0.4, -0.6],
-    bigFlash: true,
-  },
-};
-
-function weaponPrims(kit: MarineKit): Prim[] {
-  const w = WEAPONS[kit.weapon];
-  const k = w.scale;
-  return w.parts(kit.visor).map((q) => ({
-    ...q,
-    c: mul(q.c, k),
-    size: q.shape === 'cap' ? [q.size[0] * k, q.size[1] * k, 0] : mul(q.size, k),
-    round: q.round === undefined ? undefined : q.round * k,
-  }));
-}
-
-// --- the body ------------------------------------------------------------------------------------
 interface BodyPose {
-  /** Feet positions (x, y) on the ground; z lifts the foot (walk). */
-  footR: V3;
-  footL: V3;
-  /** Knee bend forward offset. */
-  knee: number;
-  /** Upper-body drop (breathing), in units. */
-  breathe: number;
-  /** Weapon origin and frame in model space, or null when dropped. */
-  rifleAt: V3 | null;
-  rifleRot: M3;
-  /** Hands when not holding the weapon. */
+  pelvis: V3;
+  hips: M3;
+  torso: M3;
+  /** The head's turn (relative to the torso) and nudge (torso frame). */
+  headTurn: M3;
+  headAt: V3;
+  footR: Foot;
+  footL: Foot;
+  /** Which way the knees bend. */
+  kneeR: V3;
+  kneeL: V3;
+  /** The weapon in the hands (model space), or null when dropped. */
+  gun: Frame | null;
+  /** Where a hand that is not on the weapon goes (model space). */
   handR?: V3;
   handL?: V3;
-  /** Helmet nudge (forward, down) when aiming. */
-  head: V3;
   visor: number;
   glint: boolean;
-  /** Distress beacon tone (on the chest), or -1. */
+  /** Distress beacon tone, or -1. */
   beacon: number;
-  /** Upper body pitched back from the hips (hit), radians. */
-  lean?: number;
-  /** Muzzle flash on this frame. */
   flash?: boolean;
-  /** The duster's swing (walk), radians. */
-  swing?: number;
+  /** The duster's and scarf's swing, radians. */
+  swing: number;
+  tick: number;
 }
 
-function body(p: BodyPose, kit: MarineKit): Model {
-  const out: Prim[] = [];
-  const dec: Decal[] = [];
-  const b = p.breathe + LEG_DROP;
-  const up = (v: V3): V3 => [v[0], v[1], v[2] - b];
-  const decal = (at: V3, n: V3, grid: Grid, minFacing = 0.2): void => {
-    dec.push({ at, n, grid, minFacing });
-  };
-  const PL = kit.plate;
-  const AC = kit.accent;
-  const k = kit.bulk;
-  const isRef = kit.helmet === 'standard' && kit.pack === 'standard';
-  // The marksman's accent is the duster: shoulder plates and knee pads stay plate-coloured.
-  const trim = kit.duster ? PL : AC;
+/** Helmets are sculpted at the size of the skull they were drawn for and worn this much smaller. */
+const HEAD = 0.92;
+/** Standing pelvis height. */
+const PELVIS = 28.8;
+/** The waist (torso origin) above the pelvis. */
+const WAIST = 3.6;
 
-  // Legs (right = -y).
-  for (const side of [-1, 1] as const) {
-    const s = side < 0 ? 'R' : 'L';
-    const foot = side < 0 ? p.footR : p.footL;
-    const lift = foot[2];
-    const hip: V3 = [0, side * 4.8 * k, 24 - LEG_DROP];
-    const ankle: V3 = [foot[0], foot[1], 4.6 + lift];
-    const knee: V3 = [
-      (hip[0] + ankle[0]) / 2 + p.knee + 1.2 + lift * 0.5,
-      (hip[1] + ankle[1]) / 2 + side * 0.6,
-      12.6 + lift * 0.6,
-    ];
-    out.push(
-      prim('box', [foot[0] + 1.6, foot[1], 2.6 + lift], [5.6, 3.9, 2.6], PL, `boot${s}`, {
-        round: 1.2,
-        bias: -1,
-        rim: true,
-      }),
-      prim('box', [foot[0] + 5.6, foot[1], 1.4 + lift], [1.6, 3.7, 1.4], SUIT, `boot${s}`, {
-        round: 0.6,
-      }),
-      slab(knee, ankle, 4, 3.8, PL, `shin${s}`, { rim: true }),
-      prim('ell', add(knee, [2.4, 0, 0.6]), [2.6, 3.2, 3.3], trim, `knee${s}`, { rim: true }),
-      slab(hip, knee, 4.4, 4.2, PL, `thigh${s}`, { bias: -1 }),
-    );
-    decal(add(mul(add(knee, ankle), 0.5), [4, 0, -0.5]), [1, 0, 0], G_PANEL, 0.35);
-  }
-  const legPrims = out.length;
-  const legDecals = dec.length;
+const waist = (p: Pick<BodyPose, 'pelvis' | 'hips' | 'torso'>): Frame => ({
+  r: p.torso,
+  o: add(p.pelvis, mv(p.hips, [0, 0, WAIST])),
+});
 
-  // Hips, belt and pouches.
-  out.push(
-    prim('box', up([0, 0, 25.5]), [5.6, 8.4 * k, 3], SUIT, 'hips', { round: 2 }),
-    prim('box', up([0.2, 0, 24.6]), [5.9, 8.7 * k, 1], POUCH, 'belt', { round: 0.8, hi: 2 }),
-    prim('box', up([4.8, 4, 25.6]), [1.7, 2.1, 2.2], POUCH, 'pouch', { round: 0.6, rim: true }),
-    prim('box', up([4.8, -4, 25.6]), [1.7, 2.1, 2.2], POUCH, 'pouch', { round: 0.6, rim: true }),
-    prim('box', up([0.5, 8.8 * k, 25.2]), [2.8, 1.7, 2.4], POUCH, 'pouchS', {
-      round: 0.6,
-      rim: true,
-    }),
-    prim('box', up([-3.6, -8.2 * k, 25.6]), [2, 1.6, 2], POUCH, 'pouchS', {
-      round: 0.6,
-      rim: true,
-    }),
-    prim('box', up([0, 0, 30]), [4.8, 6.8 * k, 3.2], SUIT, 'abs', { round: 2 }),
-  );
-  decal(up([6.1, 0, 24.8]), [1, 0, 0], G_BUCKLE);
+const flat = (x: number, y: number, yaw = 0): Foot => ({ p: [x, y, 0], pitch: 0, yaw });
 
-  // Torso: chest plate, collar.
-  out.push(
-    prim('box', up([0.4, 0, 36.6]), [6.4, 9.4 * k, 5.6], PL, 'chest', { round: 2.6, rim: true }),
-    prim('box', up([4.8, 0, 36.4]), [2.4, 6.6 * k, 3.6], PL, 'chestplate', {
-      round: 1.4,
-      rim: true,
-    }),
-    prim('box', up([6.2, 0, 31.8]), [1.2, 2.8, 1], AC, 'chestmark', { round: 0.4 }),
-    prim('box', up([-0.6, 0, 42.4]), [4.6, 6.6 * k, 1.8], SUIT, 'collar', { round: 1.4 }),
-  );
-  decal(up([7.2, 0, 37.4]), [1, 0, 0.2], G_CHEST, 0.3);
-  backpack(out, dec, up, kit, p);
-  if (kit.cinder) cinderRig(out, dec, up, kit, p);
-
-  // Helmet.
-  const h = add(up([0.6, 0, 48.2]), p.head);
-  helmet(out, dec, h, kit, p);
-
-  // Pauldrons.
-  const pk = kit.pauldron;
-  for (const side of [-1, 1] as const) {
-    const s = side < 0 ? 'R' : 'L';
-    const c = up([-0.4, side * 11.4 * k * (isRef ? 1 : 0.5 + pk * 0.5), 41.6 + (pk - 1) * 2]);
-    out.push(
-      prim('box', c, [6.6 * pk, 4.6 * pk, 3.4 * pk], trim, `pauldron${s}`, {
-        rot: rotX(side * -0.42),
-        round: 2.6 * pk,
-        rim: true,
-      }),
-      prim(
-        'box',
-        add(c, [0, side * 1.2 * pk, -3.2 * pk]),
-        [5.8 * pk, 4.2 * pk, 2 * pk],
-        PL,
-        `pauldronRim${s}`,
-        {
-          rot: rotX(side * -0.42),
-          round: 1.4 * pk,
-        },
-      ),
-    );
-    const mark = kit.helmet === 'dome' ? G_CROSS : side > 0 ? G_CHEVRON : G_TALLY;
-    decal(add(c, [0.4, side * 4.4 * pk, 0.2]), [0, side, 0.45], mark, 0.25);
-  }
-  if (p.beacon >= 0)
-    out.push(prim('ell', up([7.4, 4, 40]), [1.3, 1.3, 1.3], ALERT, 'beacon', { glow: p.beacon }));
-
-  // Arms (IK to the weapon or to free hands).
+function poseOf(pose: MarinePose, fr: number, kit: MarineKit): BodyPose {
   const ws = WEAPONS[kit.weapon];
-  const rf = p.rifleAt;
-  const handR = rf ? rf : (p.handR as V3);
-  const handL = rf ? add(rf, mv(p.rifleRot, mul(ws.foregrip, ws.scale))) : (p.handL as V3);
-  for (const side of [-1, 1] as const) {
-    const s = side < 0 ? 'R' : 'L';
-    const sh = up([-0.4, side * 10.4 * k, 38.6]);
-    const hand = side < 0 ? handR : handL;
-    const el = elbow(sh, hand, 9.5, 10, [-0.4, side * 1, -0.5]);
-    out.push(
-      prim('cap', mul(add(sh, el), 0.5), [3, len(sub(el, sh)) / 2, 0], SUIT, `upper${s}`, {
-        rot: alongZ(sub(el, sh)),
-      }),
-      slab(
-        el,
-        hand,
-        3.5,
-        3.3,
-        p.rifleAt ? trim : PL,
-        `fore${s}`,
-        { bias: -1, hi: 3, rim: true },
-        [0, 0, 1],
-      ),
-      prim('box', hand, [2, 1.9, 2], SUIT, `hand${s}`, { round: 0.9 }),
+  const k = kit.bulk;
+  const roll = rotX(ws.roll ?? 0);
+  const held = (t: Frame, dir: V3, off: V3 = [0, 0, 0]): Frame => ({
+    o: at(t, add(ws.idleAt, off)),
+    r: mm(alongX(mv(t.r, norm(dir))), roll),
+  });
+  const base = {
+    headTurn: I3,
+    headAt: [0, 0, 0] as V3,
+    kneeR: [1, -0.25, 0] as V3,
+    kneeL: [1, 0.25, 0] as V3,
+    visor: 3,
+    glint: false,
+    beacon: -1,
+    swing: 0,
+    tick: fr,
+  };
+
+  if (pose === 'aim' || pose === 'shoot') {
+    // Braced: the left foot well forward, knees bent, the left shoulder turned to the target. Firing, the weapon
+    // kicks back and up, and the shoulder, the torso and the head give in turn.
+    const kick = pose === 'shoot' ? ([1.6, 3, 1.2][fr] as number) : 0;
+    const rise = pose === 'shoot' ? ([0.02, 0.12, 0.05][fr] as number) : 0;
+    const hip = kit.weapon === 'heavygun';
+    const pelvis: V3 = [-kick * 0.25, 0, PELVIS - 2.6];
+    const hips = rotZ(-0.3);
+    const torso = mm(rotZ(-0.42 - kick * 0.03), rotY(0.1 - kick * 0.045));
+    const o = add(ws.aimAt, [-kick, 0, rise * 6]);
+    return {
+      ...base,
+      pelvis,
+      hips,
+      torso,
+      headTurn: mm(rotZ(0.42 + kick * 0.03), hip ? I3 : rotX(0.12)),
+      headAt: add(ws.aimHead, [-kick * 0.35, 0, 0]),
+      footR: flat(-7.5, -7.4 * k, -0.5),
+      footL: flat(7, 5.6 * k, 0),
+      gun: { o, r: alongX(norm([1, hip ? 0.05 : 0.02, hip ? 0.02 + rise * 0.5 : rise])) },
+      visor: pose === 'shoot' && fr === 0 ? 4 : 3,
+      glint: true,
+      flash: pose === 'shoot' && fr === 0,
+      swing: kick * 0.04,
+    };
+  }
+
+  if (pose === 'downed') {
+    // Propped on the right elbow, the left knee drawn up, the left hand on the wound.
+    const pelvis: V3 = [-3, 0, 5.4];
+    const hips = rotY(-0.7);
+    const torso = mm(rotZ(-0.12), rotY(-1.02));
+    const t = waist({ pelvis, hips, torso });
+    const sag = fr === 0 ? 0 : 0.1;
+    return {
+      ...base,
+      pelvis,
+      hips,
+      torso,
+      headTurn: mm(rotY(0.55 + sag), rotZ(0.1)),
+      headAt: [0.8, 0, 0],
+      footR: { p: [22.5, -6.5, 1.4], pitch: 1, yaw: -0.3 },
+      footL: flat(10.5, 7, 0.15),
+      kneeR: [0.2, -0.2, 1],
+      kneeL: [0.35, 0.1, 1],
+      gun: null,
+      handR: [-9.5, -13.5, 2],
+      handL: at(t, [6.8, 1, 3]),
+      visor: fr === 0 ? 3 : 2,
+      beacon: fr === 0 ? 2 : 1,
+    };
+  }
+
+  if (pose === 'walk') {
+    // Six frames, three to a step: contact (heel down, both feet on the ground), down (the weight taken), pass (the
+    // body at its highest, the other foot coming through). The torso turns against the stride.
+    const foot = (phase: number, y: number, yaw: number): Foot => {
+      const x = [10.8, 4.8, -2.4, -9.6, -7.4, 4][phase] as number;
+      const z = [0.8, 0, 0, 1.8, 6.6, 4.4][phase] as number;
+      const pitch = [0.38, 0, 0, -0.55, -0.65, 0.08][phase] as number;
+      return { p: [x, y, z], pitch, yaw };
+    };
+    const f = fr % 6;
+    const dip = ([1, 2, 0, 1, 2, 0][f] as number) * PX_UP;
+    const turn = [0.28, 0.17, -0.09, -0.28, -0.17, 0.09][f] as number;
+    const pelvis: V3 = [0.8, ([-0.6, -1.2, -1, 0.6, 1.2, 1][f] as number) * 0.8, PELVIS - dip];
+    const hips = rotZ(-turn * 0.8);
+    const torso = mm(rotZ(turn), rotY(0.12));
+    const t = waist({ pelvis, hips, torso });
+    return {
+      ...base,
+      pelvis,
+      hips,
+      torso,
+      headTurn: rotZ(-turn * 0.8),
+      headAt: [0.4, 0, 0],
+      footR: foot(f, -4.6 * k, -0.08),
+      footL: foot((f + 3) % 6, 4.6 * k, 0.08),
+      gun: held(t, ws.idleDir, [0, 0, 0.6]),
+      swing: turn * 1.4,
+    };
+  }
+
+  if (pose === 'hit') {
+    // Staggered: thrown back and round by the blow, the right foot catching the weight behind, the weapon dropping.
+    const pelvis: V3 = [-3, -0.6, PELVIS - 1.8];
+    const hips = mm(rotZ(0.15), rotY(-0.12));
+    const torso = mm(rotZ(0.38), mm(rotY(-0.32), rotX(-0.1)));
+    const t = waist({ pelvis, hips, torso });
+    return {
+      ...base,
+      pelvis,
+      hips,
+      torso,
+      headTurn: mm(rotZ(0.15), rotY(-0.22)),
+      headAt: [-0.8, 0, 0],
+      footR: { p: [-9.5, -6.4 * k, 0.4], pitch: -0.25, yaw: -0.4 },
+      footL: { p: [6, 6 * k, 0.6], pitch: 0.3, yaw: 0.1 },
+      gun: held(t, [ws.idleDir[0], ws.idleDir[1], ws.idleDir[2] + 0.22], [0.6, 0, -1]),
+      visor: 4,
+      swing: -0.3,
+    };
+  }
+
+  // Idle: the weight on the right leg, the left a little forward and out. Breath lowers the torso a pixel on frames 2
+  // and 3; the weapon settles a touch later.
+  const breath = fr === 2 || fr === 3 ? PX_UP : 0;
+  const pelvis: V3 = [0, -0.5, PELVIS];
+  const hips = rotZ(-0.08);
+  const torso = mm(rotZ(0.04), rotY(0.04));
+  const t = waist({ pelvis, hips, torso });
+  t.o = add(t.o, [0, 0, -breath]);
+  const settle = fr === 3 ? -0.05 : 0;
+  return {
+    ...base,
+    pelvis,
+    hips,
+    torso,
+    headAt: [0, 0, 0],
+    footR: flat(-2.4, -7.2 * k, -0.3),
+    footL: flat(2.6, 7.4 * k, 0.3),
+    gun: held(t, [ws.idleDir[0], ws.idleDir[1], ws.idleDir[2] + settle]),
+    glint: fr === 1 || fr === 2,
+    swing: 0,
+  };
+}
+
+// --- the body --------------------------------------------------------------------------------------------------------
+/** The suit in the joints: near black, never lit past its middle tones. */
+const JOINT = { hi: 2 } as const;
+
+function leg(s: Sculpt, side: -1 | 1, p: BodyPose, kit: MarineKit, far: boolean): void {
+  const first = s.prims.length;
+  const n = side < 0 ? 'R' : 'L';
+  const foot = side < 0 ? p.footR : p.footL;
+  const hint = side < 0 ? p.kneeR : p.kneeL;
+  const PL = kit.plate;
+  const w = kit.limb;
+  const F: Frame = { o: foot.p, r: mm(rotZ(foot.yaw), rotY(-foot.pitch)) };
+  const hip = add(p.pelvis, mv(p.hips, [0, side * 4.5 * kit.bulk, -1.6]));
+  const ankle = at(F, [-0.6, 0, 5.4]);
+  const knee = ik(hip, ankle, 11.7, 11.5, hint);
+  const thigh = norm(sub(knee, hip));
+  const shin = norm(sub(ankle, knee));
+  const fwd = mv(rotZ(foot.yaw), hint);
+
+  // The suit: near black, bare at the hip, behind the knee and at the ankle.
+  const M = frame([0, 0, 0]);
+  s.cap(M, hip, knee, 2.6 * w, SUIT, `legsuit${n}`, { hi: 1 });
+  s.cap(M, knee, ankle, 2.4 * w, SUIT, `legsuit${n}`, { hi: 1 });
+  // The plates of the leg sit a tone under the rest of the armour, but for the lit front of the greave: the eye goes
+  // to the head, the shoulders and the weapon first.
+  const g = w * kit.greave;
+  // Thigh: a flat-faced plate on the front of the leg, narrowing to the knee.
+  const slim = kit.legs === 'slim';
+  s.plate(
+    add(add(hip, mul(thigh, slim ? 2.4 : 0.8)), mul(fwd, 0.7)),
+    add(add(knee, mul(thigh, -3.6)), mul(fwd, 0.7)),
+    3.4 * w,
+    3.7 * w,
+    PL,
+    `thigh${n}`,
+    fwd,
+    { taper: [-0.12, -0.14], rim: true, round: 1, bias: -1 },
+  );
+  // Knee: a small angular cap standing off the joint.
+  const pad = kit.legs === 'padded' ? 1.3 : 1;
+  s.box(
+    { o: knee, r: alongX(norm(add(fwd, mul(sub(thigh, shin), 0.5)))) },
+    [2.6, 0, 0],
+    [1.4 * w * pad, 2.3 * w * pad, 2.2 * w * pad],
+    kit.knee,
+    `knee${n}`,
+    { rim: true, round: 0.7, taper: [0, -0.2] },
+  );
+  // Greave: a broad chamfered slab that flares to the boot, with a raised flat face that takes the light.
+  const flare = kit.legs === 'wide' ? 0.26 : slim ? 0.1 : 0.2;
+  s.plate(
+    add(knee, mul(shin, 3)),
+    add(ankle, mul(shin, 0.4)),
+    3.6 * g,
+    3.9 * g,
+    PL,
+    `shin${n}`,
+    fwd,
+    { taper: [flare, flare], rim: true, round: 0.9, bias: -1 },
+  );
+  s.plate(
+    add(add(knee, mul(shin, 3.2)), mul(fwd, 2.9 * g)),
+    add(add(ankle, mul(shin, -0.6)), mul(fwd, 3.7 * g)),
+    0.7,
+    2.2 * g,
+    PL,
+    `shinface${n}`,
+    fwd,
+    { taper: [0.16, 0], rim: true, hi: 4, round: 0.4 },
+  );
+  // What each class adds below the waist.
+  const out: V3 = mv(rotZ(foot.yaw), [0, side, 0]);
+  const mid = mul(add(knee, ankle), 0.5);
+  const S: Frame = { o: mid, r: rotZ(foot.yaw) };
+  if (kit.legs === 'wide') {
+    // The Heavy: a second slab strapped to the outside, and a piston behind the knee.
+    s.plate(
+      add(add(knee, mul(shin, 1)), mul(out, 3.9 * g)),
+      add(add(ankle, mul(shin, -1)), mul(out, 4.7 * g)),
+      2.6 * g,
+      1.1,
+      PL,
+      `side${n}`,
+      fwd,
+      { taper: [0, 0.2], rim: true, round: 0.6, bias: -1 },
+    );
+    s.cap(
+      M,
+      add(add(hip, mul(thigh, 4)), mul(fwd, -3.4)),
+      add(mid, mul(fwd, -3.6)),
+      0.9,
+      STEEL,
+      `piston${n}`,
+    );
+  } else if (kit.legs === 'cuffed') {
+    // The Marksman: tall leather cuffs over the boots.
+    s.box(S, [0.2, 0, -1.6], [4.1 * w, 4 * w, 2.2], LEATHER, `cuff${n}`, {
+      round: 1,
+      rim: true,
+      hi: 3,
+      taper: [0.12, 0.12],
+    });
+  } else if (kit.legs === 'banded') {
+    // The Medic: a coloured band round the greave.
+    s.box(S, [0.4, 0, 0.6], [4 * w, 4 * w, 0.8], kit.accent, `band${n}`, { round: 0.6, hi: 3 });
+  } else if (kit.legs === 'padded' && side > 0) {
+    // The Engineer: a tool roll strapped to the left thigh.
+    const T: Frame = { o: add(mul(add(hip, knee), 0.5), mul(out, 3.8 * w)), r: rotZ(foot.yaw) };
+    s.box(T, [0, 0, 0.6], [2.4, 1.3, 3], LEATHER, 'toolroll', { round: 0.7, rim: true });
+    s.box(T, [0.6, side * 0.4, 4], [0.6, 0.6, 1.4], STEEL, 'tool', { round: 0.3, rim: true });
+  } else if (slim) {
+    // The Scout: straps round a bare calf.
+    s.box(S, [0, 0, 2.4], [3 * w, 3 * w, 0.7], kit.accent, `strap${n}`, { round: 0.5, hi: 2 });
+  }
+  // Boot: heavy and square, a black sole, an ankle block, a separate toe cap.
+  s.box(F, [1.2, 0, 0.8], [6 * g, 4 * g, 0.8], SUIT, `sole${n}`, { round: 0.7, hi: 1 });
+  s.box(F, [-1, 0, 2.8], [3.9 * g, 3.8 * g, 2], PL, `boot${n}`, { round: 0.9, bias: -1 });
+  s.box(F, [4.6, 0, 2.5], [2.8 * g, 4 * g, 1.8], PL, `toe${n}`, {
+    round: 1,
+    rim: true,
+    taper: [-0.2, -0.1],
+    hi: 4,
+  });
+  if (kit.cinder) {
+    // Drop plates: a slab strapped over the greave, its foot scorched.
+    s.plate(
+      add(add(knee, mul(shin, 3.4)), mul(fwd, 2.6)),
+      add(add(ankle, mul(shin, -0.6)), mul(fwd, 2.6)),
+      1.4,
+      3.2 * w,
+      SCORCH,
+      `cgreave${n}`,
+      fwd,
+      { taper: [0.1, 0], rim: true, round: 0.7 },
     );
   }
+  // The leg behind falls a tone darker, so the two never merge.
+  if (far)
+    for (let i = first; i < s.prims.length; i++) {
+      const q = s.prims[i] as Prim;
+      s.prims[i] = { ...q, bias: (q.bias ?? 0) - 1, hi: Math.min(q.hi ?? 9, q.ramp.length - 3) };
+    }
+}
+
+function hips(s: Sculpt, p: BodyPose, kit: MarineKit): void {
+  const H: Frame = { o: p.pelvis, r: p.hips };
+  const k = kit.bulk;
+  const PL = kit.plate;
+  s.box(H, [0, 0, -0.6], [4.2, 5.8 * k, 3.4], SUIT, 'hips', { round: 2.4, ...JOINT });
+  s.box(H, [3.6, 0, -1.6], [1.7, 2.6, 3], PL, 'cod', { round: 1, taper: [0, 0.35], rim: true });
+  for (const y of [-1, 1])
+    s.box(H, [0, y * 6.6 * k, -1.4], [3, 1.4, 3], PL, `tasset${y}`, {
+      round: 1,
+      rot: rotX(y * 0.22),
+      rim: true,
+    });
+  s.box(H, [0, 0, 2.3], [4.7, 6.5 * k, 1.2], LEATHER, 'belt', { round: 0.8, hi: 2 });
+  s.box(H, [4.7, 0, 2.3], [0.7, 1.4, 1.2], kit.accent, 'buckle', { round: 0.4, rim: true });
+  // Pouches ride on the belt, clear of the centre line.
+  s.box(H, [3.6, 5 * k, 1], [1.8, 1.7, 2.2], LEATHER, 'pouchL', { round: 0.7, rim: true });
+  s.box(H, [3.4, -5 * k, 1], [1.8, 1.7, 2.2], LEATHER, 'pouchR', { round: 0.7, rim: true });
+  s.box(H, [-4.6, -3.4 * k, 0.8], [1.5, 2.2, 2], LEATHER, 'pouchB', { round: 0.7, rim: true });
+}
+
+function torso(s: Sculpt, T: Frame, kit: MarineKit): void {
+  const k = kit.bulk;
+  const PL = kit.plate;
+  // The waist: bare suit, a dark gap between the chest and the belt.
+  s.box(T, [0, 0, 1], [3.6, 4.8 * k, 4.4], SUIT, 'abs', { round: 2.2, hi: 1 });
+  // The chest: a dark barrel under one big clean plate, wider at the shoulders, its top edge a lit bevel.
+  s.box(T, [-0.8, 0, 9.6], [4.8, 9 * k, 5.6], PL, 'chest', {
+    round: 2.2,
+    taper: [0.1, 0.16],
+    bias: -1,
+  });
+  s.box(T, [4, 0, 9.4], [2, 6.4 * k, 4], PL, 'breast', {
+    round: 1,
+    taper: [0, 0.2],
+    rim: true,
+    clean: true,
+  });
+  s.box(T, [3.4, 0, 14], [2, 6.8 * k, 1], PL, 'bevel', {
+    round: 0.6,
+    rot: rotY(0.5),
+    bias: 1,
+    hi: 4,
+    clean: true,
+  });
+  if (kit.mark) s.box(T, [6, 0, 9], [0.5, 1.4, 1.5], kit.accent, 'mark', { round: 0.3 });
+  // The neck: a dark collar in a raised gorget, so the chin always has shadow under it.
+  s.box(T, [-0.2, 0, 15.6], [3.6, 4.6, 1.8], SUIT, 'collar', { round: 1.4, hi: 1 });
+}
+
+function pauldrons(s: Sculpt, T: Frame, kit: MarineKit): void {
+  const q = kit.pauldron;
+  const k = kit.bulk;
+  const PL = kit.plate;
+  const AC = kit.shoulderRamp;
+  for (const side of [-1, 1] as const) {
+    const n = side < 0 ? 'R' : 'L';
+    const F = inside(T, [-0.6, side * (8 * k + 4.3 * q), 13], rotX(side * -0.3));
+    let mark: V3 = [1, side * 4.5 * q, 1];
+    switch (kit.shoulder) {
+      case 'round':
+        // Three layers: a domed shell, a flared lame under it in shadow, a bright rolled edge in the armour's colour.
+        s.ell(F, [-0.2, side * 0.1, 0.9], [5.6 * q, 4.8 * q, 4.4 * q], AC, `pauldron${n}`, {
+          rim: true,
+        });
+        s.box(F, [0, side * 0.9 * q, -1.9 * q], [5.7 * q, 4.7 * q, 2.3 * q], AC, `lame${n}`, {
+          round: 2 * q,
+          taper: [-0.08, -0.12],
+          bias: -1,
+        });
+        s.box(F, [0, side * 1.3 * q, -4.4 * q], [6 * q, 5 * q, 0.8 * q], PL, `lip${n}`, {
+          round: 0.7 * q,
+          rim: true,
+        });
+        break;
+      case 'slab':
+        // Slab armour: a tall box standing higher than the chin, a second plate layered under it.
+        s.box(F, [0, side * 0.6, 1.4], [5.2 * q, 3.9 * q, 4.2 * q], AC, `pauldron${n}`, {
+          round: 1.5,
+          rim: true,
+          taper: [0, 0],
+        });
+        s.box(F, [0.2, side * 1.2, 4.2 * q], [5.3 * q, 3.4 * q, 0.9], kit.accent, `band${n}`, {
+          round: 0.6,
+          rim: true,
+        });
+        s.box(F, [0, side * 1.4, -4.2 * q], [4.7 * q, 3.7 * q, 1.7 * q], PL, `lip${n}`, {
+          round: 1,
+          rim: true,
+        });
+        mark = [0, side * 5.4 * q, 0];
+        break;
+      case 'cap':
+        s.box(F, [0, side * 0.2, 0.6], [5.2 * q, 4.6 * q, 3.4 * q], AC, `pauldron${n}`, {
+          round: 2.4 * q,
+          rim: true,
+        });
+        s.box(F, [0, side * 1.2 * q, -3.2 * q], [4.6 * q, 3.9 * q, 1.9 * q], PL, `lip${n}`, {
+          round: 1.2 * q,
+          rim: true,
+        });
+        break;
+      case 'odd':
+        // The Scout: one gold shell on the leading shoulder, a bare suit cap on the other.
+        if (side > 0) {
+          s.ell(F, [0, 0.6, 0.4], [6.4 * q, 5.6 * q, 5.8 * q], AC, 'pauldronL', { rim: true });
+          s.box(F, [0, 1.4, -4 * q], [6 * q, 5 * q, 1.4 * q], PL, 'lipL', {
+            round: 1 * q,
+            rim: true,
+          });
+        } else {
+          s.ell(F, [0.4, 0.6, -0.8], [4.6 * q, 4 * q, 4.4 * q], PL, 'pauldronR', { rim: true });
+          continue;
+        }
+        break;
+    }
+    if (kit.shoulder !== 'slab')
+      s.decal(
+        F,
+        mark,
+        [0.1, side, 0.35],
+        kit.helmet === 'dome' ? G_CROSS : side > 0 ? G_CHEVRON : G_TALLY,
+        0.45,
+      );
+  }
+}
+
+function arm(s: Sculpt, side: -1 | 1, T: Frame, hand: V3, p: BodyPose, kit: MarineKit): void {
+  const n = side < 0 ? 'R' : 'L';
+  const w = kit.limb;
+  const PL = kit.plate;
+  const M = frame([0, 0, 0]);
+  const sh = at(T, [-0.4, side * (8.6 * kit.bulk + 1.8), 11.6]);
+  const hint = mv(T.r, side < 0 ? [-0.5, -0.8, -0.7] : [-0.4, 1.2, -0.3]);
+  const el = ik(sh, hand, 9.6, 10.4, p.gun ? hint : [-0.6, side * 0.7, 0.2]);
+  const fore = norm(sub(hand, el));
+  s.cap(M, sh, el, 2.5 * w, SUIT, `upper${n}`, JOINT);
+  s.ell({ o: el, r: I3 }, [0, 0, 0], [2.7 * w, 2.7 * w, 2.7 * w], PL, `elbow${n}`, {
+    rim: true,
+    bias: -1,
+  });
+  s.plate(
+    add(el, mul(fore, 1.8)),
+    add(hand, mul(fore, -2)),
+    2.7 * w,
+    2.7 * w,
+    PL,
+    `fore${n}`,
+    [0, 0, 1],
+    {
+      taper: [-0.08, -0.08],
+      rim: true,
+    },
+  );
+  // A dark glove with a plate on its back, closed round whatever it holds.
+  const H: Frame = { o: hand, r: alongX(fore) };
+  s.box(H, [0.2, 0, 0], [2.3, 2.1, 2.1], SUIT, `hand${n}`, { round: 1, hi: 3 });
+  s.box(H, [-0.2, 0, 1.4], [1.7, 1.8, 1], PL, `glove${n}`, { round: 0.7 });
+}
+
+/** The Marksman's duster: a back panel and two open front flaps to the shins, and a bandolier. */
+function duster(s: Sculpt, H: Frame, T: Frame, kit: MarineKit, swing: number): void {
+  const k = kit.bulk;
+  const AC = kit.accent;
+  // Everything hangs from the belt and flares; the flaps stand clear of the legs so the coat shows from the front.
+  s.box(H, [-5.6, 0, -8.4], [1.1, 7.6 * k, 11.4], AC, 'coatback', {
+    rot: rotY(0.2 + Math.abs(swing) * 0.4),
+    round: 0.8,
+    taper: [0, -0.26],
+    rim: true,
+  });
+  for (const side of [-1, 1] as const) {
+    s.box(H, [-1.8, side * 11.2 * k, -8.6], [4.8, 1, 11.4], AC, `coat${side}`, {
+      rot: mm(rotX(side * 0.4), rotY(side * swing * 0.7)),
+      round: 0.8,
+      taper: [-0.34, 0],
+      rim: true,
+    });
+    // The coat's front edges over the chest.
+    s.box(T, [3.8, side * 6.4 * k, 5], [2.2, 2, 8], AC, `lapel${side}`, {
+      rot: rotZ(side * 0.3),
+      round: 0.8,
+      rim: true,
+    });
+  }
+  s.cap(T, [5.6, 5.4, 13], [5.8, -5, 3.4], 1, LEATHER, 'bandolier', { hi: 4 });
+}
+
+/** The Scout's scarf: a wrap at the throat and a tail that trails in the walk. */
+function scarf(s: Sculpt, T: Frame, kit: MarineKit, swing: number): void {
+  s.ell(T, [0.6, 0, 15.2], [5.4, 5.8, 2.1], kit.accent, 'scarf', { rim: true, hi: 3 });
+  s.box(
+    T,
+    [-6.6 - Math.abs(swing) * 6, -4, 10 + Math.abs(swing) * 6],
+    [0.9, 1.9, 5],
+    kit.accent,
+    'scarftail',
+    {
+      rot: rotY(0.5 + Math.abs(swing) * 2),
+      round: 0.6,
+      taper: [0, -0.2],
+      rim: true,
+      hi: 3,
+    },
+  );
+}
+
+/** The Medic's field case on its strap at the left hip. */
+function medCase(s: Sculpt, H: Frame): void {
+  const F = inside(H, [-1.6, 9.6, -4.4], rotX(0.1));
+  const { plate, accent } = MARINE_KITS.medic;
+  s.box(F, [0, -0.4, 4], [1.4, 0.8, 1.6], SUIT, 'casegrip', { round: 0.3 });
+  s.box(F, [0, 0, -0.4], [4.8, 2, 3.5], plate, 'case', { round: 0.9, rim: true });
+  s.box(F, [0, 0, 0.6], [5, 2.2, 0.7], accent, 'caseband', { round: 0.3 });
+}
+
+/**
+ * M4e: the Cinder's drop armour over the class kit: charred ablative plates on the shoulders, chest and shins, a raised
+ * collar, a heat shield on the back with fins swept past the shoulders and twin retro nozzles.
+ */
+function cinderArmour(s: Sculpt, T: Frame, kit: MarineKit, p: BodyPose): void {
+  const k = kit.bulk;
+  const q = kit.pauldron;
+  const back = kit.pack === 'ammo' ? -15 : kit.pack === 'medic' ? -13.6 : -12.4;
+  s.box(T, [back, 0, 8.6], [1.4, 7 * k, 7.8], SCORCH, 'cshield', {
+    round: 1.1,
+    rot: rotY(-0.1),
+    taper: [0, 0.2],
+    rim: true,
+  });
+  for (const side of [-1, 1] as const) {
+    s.plate(
+      at(T, [back + 0.6, side * 6.4 * k, 13]),
+      at(T, [back - 4.4, side * 8.6 * k, 22]),
+      0.8,
+      2,
+      SCORCH,
+      `cfin${side}`,
+      mv(T.r, [1, 0, 0]),
+      { rim: true, taper: [-0.4, 0] },
+    );
+    s.cap(
+      T,
+      [back + 0.4, side * 3.4, 2],
+      [back - 0.6, side * 3.6, -2],
+      1.7,
+      STEEL,
+      `cnozzle${side}`,
+      { rim: true },
+    );
+    s.ell(T, [back - 0.7, side * 3.6, -3], [1.2, 1.2, 0.8], FLASH, `cburn${side}`, {
+      glow: p.flash ? 3 : 1,
+    });
+    // A second shell over each pauldron, burnt through to rust at the rim, an ember line under it.
+    const F = inside(T, [-0.6, side * (8 * k + 4.7 * q), 14.6], rotX(side * -0.38));
+    s.box(F, [0, side * 1.2, 1.8 * q], [6 * q, 4.6 * q, 1.9 * q], SCORCH, `cshell${side}`, {
+      round: 1.4 * q,
+      rim: true,
+    });
+    s.box(F, [0.2, side * 1.3, 0], [5.8 * q, 4.5 * q, 0.5], FLASH, `cember${side}`, {
+      glow: 0,
+      round: 0.3,
+    });
+  }
+  s.box(T, [-1.4, 0, 16.4], [5, 6.4, 1.8], SCORCH, 'ccollar', { round: 1.2, rim: true });
+  s.decal(T, [back - 1.5, 0, 10], [-1, 0, 0], G_CINDER);
+}
+
+function body(p: BodyPose, kit: MarineKit, view: V3, breath = 0): Model {
+  const s = new Sculpt();
+  // Which leg is behind: by the knees' and feet's depth along the view.
+  const lag = dot(sub(add(p.footL.p, [0, 4, 0]), add(p.footR.p, [0, -4, 0])), view);
+  leg(s, -1, p, kit, lag < -7);
+  leg(s, 1, p, kit, lag > 7);
+  hips(s, p, kit);
+  const T = waist(p);
+  T.o = add(T.o, [0, 0, -breath]);
+  torso(s, T, kit);
+  pack(s, T, kit, p.tick);
+  pauldrons(s, T, kit);
+  if (kit.cinder) cinderArmour(s, T, kit, p);
+  const sunk = kit.helmet === 'bucket' ? -1.6 : 0;
+  const Hd = inside(T, add([1, 0, 19.7 + sunk], p.headAt), p.headTurn);
+  const bare = s.prims.length;
+  helmet(s, Hd, kit, p);
+  if (kit.cinder)
+    s.box(Hd, [2.6, 0, 4.2], [3.4, 5.2, 1], SCORCH, 'cbrow', {
+      round: 0.7,
+      rim: true,
+      rot: rotY(0.4),
+    });
+  s.shrink(bare, Hd.o, HEAD);
+  // Lying down, the coat spreads along the ground under the legs instead of hanging through it.
+  const coat = p.gun ? p.hips : mm(p.hips, rotY(-0.8));
+  if (kit.duster) duster(s, { o: p.pelvis, r: coat }, T, kit, p.swing);
+  if (kit.scarf) scarf(s, T, kit, p.swing);
+
+  const ws = WEAPONS[kit.weapon];
+  const g = p.gun;
+  const handR = g ? at(g, [-0.2, 0, -2.2]) : (p.handR as V3);
+  const handL = g ? at(g, ws.foregrip) : (p.handL as V3);
+  arm(s, -1, T, handR, p, kit);
+  arm(s, 1, T, handL, p, kit);
+  if (kit.medCase) medCase(s, { o: p.pelvis, r: p.hips });
 
   let overlays: Model['overlays'];
-  if (rf) {
-    out.push(...xform(weaponPrims(kit), p.rifleRot, rf));
-    if (kit.pack === 'ammo') {
-      // The belt feed: brass links from the ammo pack to the gun's box.
-      const feed = add(rf, mv(p.rifleRot, mul([2.4, 3, -3.6], ws.scale)));
-      const from = up([-6.4, 7.6 * k, 31]);
-      const mid: V3 = add(mul(add(from, feed), 0.5), [0, 1.6, -3.4]);
-      out.push(cap(from, mid, 0.95, AMBER, 'belt-feed'), cap(mid, feed, 0.95, AMBER, 'belt-feed'));
+  if (g) {
+    ws.build(s, g, kit.visor);
+    if (kit.weapon === 'heavygun') {
+      // The feed: a steel chute from the drum on the shoulder down to the gun.
+      const from = at(T, [-7, 6.6, 18]);
+      const to = at(g, [1, 4.4, 0.6]);
+      const mid = add(mul(add(from, to), 0.5), mv(T.r, [6, 6, 1]));
+      const M = frame([0, 0, 0]);
+      s.cap(M, from, mid, 1.2, kit.accent, 'feed', { hi: 3 });
+      s.cap(M, mid, to, 1.2, kit.accent, 'feed', { hi: 3 });
     }
     if (p.flash)
       overlays = [
-        {
-          at: add(rf, mv(p.rifleRot, mul(add(ws.muzzle, [2.2, 0, 0]), ws.scale))),
-          grid: flashGrid(FLASH, ws.bigFlash),
-        },
+        { at: at(g, add(ws.muzzle, [2.6, 0, 0])), grid: ws.bigFlash ? G_FLASH_BIG : G_FLASH },
       ];
   }
-  if (kit.duster) duster(out, dec, up, k, p.swing ?? 0);
-
-  let m: Model = { prims: out, decals: dec, ...(overlays ? { overlays } : {}) };
-  if (p.lean) m = leanUpper(m, legPrims, legDecals, p.lean);
-  return m;
+  if (p.beacon >= 0) for (const y of [-6.4, 6.4]) beacon(s, T, [4, y, 17.4], p.beacon);
+  return { prims: s.prims, decals: s.decals, ...(overlays ? { overlays } : {}) };
 }
 
-/** Pitch everything above the legs back about the hips (a hit's knock-back). */
-function leanUpper(m: Model, nPrims: number, nDecals: number, lean: number): Model {
-  const piv: V3 = [0, 0, 24 - LEG_DROP];
-  const r = rotY(-lean);
-  const move = (v: V3): V3 => add(mv(r, sub(v, piv)), piv);
-  return {
-    prims: m.prims.map((q, i) => (i < nPrims ? q : { ...q, c: move(q.c), rot: mm(r, q.rot) })),
-    decals: m.decals.map((d, i) => (i < nDecals ? d : { ...d, at: move(d.at), n: mv(r, d.n) })),
-    ...(m.overlays ? { overlays: m.overlays.map((o) => ({ ...o, at: move(o.at) })) } : {}),
-  };
-}
-
-function backpack(out: Prim[], dec: Decal[], up: (v: V3) => V3, kit: MarineKit, p: BodyPose): void {
-  const PL = kit.plate;
-  const AC = kit.accent;
-  const decal = (at: V3, n: V3, grid: Grid, minFacing = 0.25): void => {
-    dec.push({ at, n, grid, minFacing });
-  };
-  if (kit.pack === 'standard') {
-    // With an antenna so the back reads as more than a box.
-    out.push(
-      prim('box', up([-7.8, 0, 37]), [3.6, 7.4, 6.6], PL, 'pack', { round: 1.6, rim: true }),
-      prim('box', up([-8.2, 0, 44]), [2.6, 6, 1], SUIT, 'packtop', { round: 0.6 }),
-      prim('box', up([-12, 5.4, 33]), [1.2, 1.6, 2.4], AC, 'packcell', { round: 0.4 }),
-      prim('box', up([-12, -5.4, 33]), [1.2, 1.6, 2.4], AC, 'packcell', { round: 0.4 }),
-      prim('cap', up([-9.4, -5.6, 48]), [0.55, 3.4, 0], SUIT, 'antenna', { hi: 2 }),
-    );
-    decal(up([-11.4, 0, 37.6]), [-1, 0, 0], G_PACK);
-    return;
-  }
-  if (kit.pack === 'slim') {
-    // A slim recon pack with a tall whip antenna, and a row of magazine pouches on the chest.
-    out.push(
-      prim('box', up([-7, 0, 37.4]), [2.8, 6, 5.4], PL, 'pack', { round: 1.4, rim: true }),
-      prim('box', up([-10, 0, 34]), [1, 3.4, 1.8], POUCH, 'packcell', { round: 0.4 }),
-      cap(up([-8.4, -4.6, 42]), up([-9.6, -5.4, 55]), 0.5, SUIT, 'antenna', { hi: 2 }),
-    );
-    if (!kit.duster)
-      for (const y of [-3.4, 0, 3.4])
-        out.push(
-          prim('box', up([7.2, y, 33.4]), [1.3, 1.45, 2], POUCH, 'pouch', {
-            round: 0.5,
-            rim: true,
-          }),
-        );
-    decal(up([-9.9, 0, 39]), [-1, 0, 0], G_PACK);
-    return;
-  }
-  if (kit.pack === 'ammo') {
-    // A big ammo pack with a drum underneath.
-    out.push(
-      prim('box', up([-9, 0, 37]), [4.8, 8.6, 7.6], PL, 'pack', { round: 1.8, rim: true }),
-      prim('box', up([-9.4, 0, 45.4]), [3, 7, 1], SUIT, 'packtop', { round: 0.6 }),
-      prim('cap', up([-9.6, 0, 28.6]), [3.4, 5.6, 0], GUN, 'drum', {
-        rot: alongZ([0, 1, 0]),
-        rim: true,
-      }),
-      prim('box', up([-14, 0, 38]), [0.8, 5.4, 1.2], AC, 'packcell', { round: 0.3 }),
-    );
-    decal(up([-13.9, 0, 34.6]), [-1, 0, 0], G_STENCIL);
-    return;
-  }
-  if (kit.pack === 'medic') {
-    // A white medical pack with a big green cross, and two green vials at the sides.
-    out.push(
-      prim('box', up([-8.2, 0, 37.4]), [3.8, 7.2, 6.4], IVORY, 'pack', { round: 2, rim: true }),
-      prim('cap', up([-8, 8, 35]), [1.4, 2.6, 0], GREEN, 'packcell', { hi: 3, rim: true }),
-      prim('cap', up([-8, -8, 35]), [1.4, 2.6, 0], GREEN, 'packcell', { hi: 3, rim: true }),
-    );
-    decal(up([-12.1, 0, 38]), [-1, 0, 0], G_CROSS_BIG);
-    return;
-  }
-  // tool: the Engineer's rig, a pack with a jointed tool arm over the right shoulder and a drone.
-  out.push(
-    prim('box', up([-8, 0, 37]), [3.8, 7.4, 6.4], PL, 'pack', { round: 1.6, rim: true }),
-    prim('box', up([-12, 0, 33]), [1, 4.8, 2.2], AC, 'packcell', { round: 0.4 }),
-  );
-  const mount = up([-8.6, -6.4, 44]);
-  const joint = up([-4.6, -11.4, 53]);
-  const tip = up([3.6 + (p.flash ? 1 : 0), -12, 50.4]);
-  out.push(
-    cap(mount, joint, 1.3, GUN, 'toolarm', { rim: true }),
-    cap(joint, tip, 1.1, GUN, 'toolarm', { rim: true }),
-    prim('ell', joint, [1.8, 1.8, 1.8], AC, 'toolarmjoint', { rim: true }),
-    prim('box', add(tip, [1.6, 0.9, -0.6]), [1.6, 0.45, 0.7], AC, 'claw', { round: 0.3 }),
-    prim('box', add(tip, [1.6, -0.9, -0.6]), [1.6, 0.45, 0.7], AC, 'claw', { round: 0.3 }),
-    prim('ell', up([-9.6, 4, 45.8]), [3.8, 3.8, 1.7], PL, 'drone', { rim: true }),
-    prim('ell', up([-9.6, 4, 44]), [2.6, 2.6, 1.1], SUIT, 'drone'),
-    prim('box', up([-6.2, 4, 45.8]), [0.6, 1.2, 0.6], AC, 'dronelight', { glow: 3 }),
-  );
-  decal(up([-11.9, 0, 38]), [-1, 0, 0], G_PACK);
-}
-
-// --- M4e: Cinder drop armour ---------------------------------------------------------------------------------
-/** Ablative heat-shield material: charred black-brown with rust-red where the burn bit deepest (existing tones). */
-export const SCORCH: Ramp = [
-  SUIT[0] as number,
-  SUIT[1] as number,
-  RUST[1] as number,
-  RUST[2] as number,
-  RUST[3] as number,
-];
-/** Scorch streaks on the chest and thighs: burnt edges with an ember fleck. */
-const G_SCORCH: Grid = {
-  rows: ['s.s', 'ses', '.s.'],
-  key: { s: SUIT[0] as number, e: FLASH[1] as number },
-};
-/** The Cinder flash on the heat shield: a downward ember chevron (the OAST mark). */
-const G_CINDER: Grid = {
-  rows: ['e...e', '.e.e.', '..e..'],
-  key: { e: FLASH[2] as number },
-};
-
-/** A plate ramp sooted a tone down (its brightest tone lost), so a Cinder's plates read scorched in its own hue. */
-export function sootRamp(r: Ramp): Ramp {
-  return [r[0] as number, ...r.slice(0, r.length - 1)];
-}
-
-/** The Cinder version of a class kit. */
-export function cinderKit(cls: SoldierClass): MarineKit {
-  const k = MARINE_KITS[cls];
-  return { ...k, plate: sootRamp(k.plate), cinder: true };
-}
-
-function cinderRig(
-  out: Prim[],
-  dec: Decal[],
-  up: (v: V3) => V3,
-  kit: MarineKit,
-  p: BodyPose,
-): void {
-  const k = kit.bulk;
-  const back = kit.pack === 'ammo' ? -14.6 : kit.pack === 'slim' ? -10.6 : -12.4;
-  // The ablative shell over the pack: a curved shield plate, fins swept up past the shoulders.
-  out.push(
-    prim('box', up([back, 0, 37.6]), [1.4, 7.8 * k, 7.6], SCORCH, 'cshield', {
-      round: 1.2,
-      rim: true,
-      rot: rotY(-0.12),
-    }),
-  );
-  for (const side of [-1, 1] as const) {
-    const s = side < 0 ? 'R' : 'L';
-    out.push(
-      slab(
-        up([back + 0.4, side * 6 * k, 41]),
-        up([back - 3.6, side * 7 * k, 49]),
-        1.6,
-        0.6,
-        SCORCH,
-        `cfin${s}`,
-        {
-          rim: true,
-        },
-      ),
-      cap(
-        up([back + 0.4, side * 3.6, 30.4]),
-        up([back - 0.4, side * 3.8, 27]),
-        1.4,
-        GUN,
-        `cnozzle${s}`,
-      ),
-      prim('ell', up([back - 0.4, side * 3.8, 26.2]), [1, 1, 0.6], FLASH, `cburn${s}`, {
-        glow: p.flash ? 4 : 2,
-      }),
-    );
-  }
-  dec.push({ at: up([back - 1.5, 0, 40]), n: [-1, 0, 0], grid: G_CINDER, minFacing: 0.25 });
-  // Scorch on the chest plate and the thighs (only the faces turned to the viewer show them).
-  dec.push({ at: up([6.6, 3.4 * k, 34]), n: [1, 0.3, 0], grid: G_SCORCH, minFacing: 0.3 });
-  dec.push({ at: up([4.4, -5, 18]), n: [1, -0.2, 0], grid: G_SCORCH, minFacing: 0.35 });
-}
-
-function helmet(out: Prim[], dec: Decal[], h: V3, kit: MarineKit, p: BodyPose): void {
-  if (kit.cinder)
-    // The charred brow plate: a heat guard over the visor line, whatever the helmet.
-    out.push(
-      prim('box', add(h, [3.6, 0, 4.4]), [2.6, 5.2, 0.9], SCORCH, 'cbrow', {
-        round: 0.6,
-        rim: true,
-        rot: rotY(0.35),
-      }),
-    );
-  const PL = kit.plate;
-  const AC = kit.accent;
-  const VI = kit.visor;
-  const comm = (y: number, s: string, r = 1): void => {
-    out.push(
-      prim('ell', add(h, [-0.6, y, -0.8]), [2.4 * r, 1.3 * r, 2.4 * r], PL, `comm${s}`, {
-        bias: -1,
-      }),
-    );
-  };
-  switch (kit.helmet) {
-    case 'standard':
-      out.push(
-        prim('ell', h, [7, 6.8, 6.8], PL, 'helmet', { rim: true }),
-        prim('box', add(h, [4.4, 0, -3.4]), [2.8, 5, 2.6], PL, 'jaw', { round: 1.6, bias: -1 }),
-        prim('box', add(h, [6, 0, 0.2]), [1.3, 5.2, 1.5], VI, 'visor', {
-          round: 0.6,
-          glow: p.visor,
-        }),
-        prim('box', add(h, [-0.6, 0, 5.2]), [5.6, 1.3, 1.4], AC, 'crest', {
-          round: 0.6,
-          rim: true,
-        }),
-        prim('ell', add(h, [-0.6, 6.4, -0.8]), [2.4, 1.3, 2.4], PL, 'commL', { bias: -1 }),
-        prim('ell', add(h, [-0.6, -6.4, -0.8]), [2.4, 1.3, 2.4], PL, 'commR', { bias: -1 }),
-      );
-      dec.push(
-        { at: add(h, [-0.6, 7.6, -0.8]), n: [0, 1, 0], grid: G_COMM, minFacing: 0.3 },
-        { at: add(h, [-0.6, -7.6, -0.8]), n: [0, -1, 0], grid: G_COMM, minFacing: 0.3 },
-      );
-      if (p.glint)
-        out.push(prim('box', add(h, [7, 3.2, 0.7]), [0.6, 1.2, 0.5], VI, 'visor', { glow: 4 }));
-      return;
-    case 'scout': {
-      // Small, tall and narrow, with an angular chevron visor and gold side stripes.
-      const hs = add(h, [0, 0, 0.6]);
-      out.push(
-        prim('ell', hs, [6.2, 5.6, 7], PL, 'helmet', { rim: true }),
-        prim('box', add(hs, [4, 0, -3.8]), [2.6, 4.2, 2.4], PL, 'jaw', { round: 1.4, bias: -1 }),
-      );
-      for (const side of [-1, 1] as const)
-        out.push(
-          prim('box', add(hs, [5.4, side * 2.1, 0.8]), [1.1, 2.5, 0.95], VI, 'visor', {
-            round: 0.3,
-            rot: rotX(side * 0.5),
-            glow: p.visor,
-          }),
-          prim('box', add(hs, [0.6, side * 5.3, 1.2]), [4.2, 0.6, 0.8], AC, 'crest', {
-            round: 0.3,
-          }),
-        );
-      comm(5.4, 'L', 0.8);
-      comm(-5.4, 'R', 0.8);
-      if (p.glint)
-        out.push(prim('box', add(hs, [6.2, 2.4, 1.6]), [0.5, 0.8, 0.4], VI, 'visor', { glow: 4 }));
-      return;
-    }
-    case 'bucket': {
-      // A broad boxy bucket with a T-slit visor, a red crown stripe and a flared neck guard.
-      out.push(
-        prim('box', add(h, [0.2, 0, -0.2]), [7.2, 7.4, 6.2], PL, 'helmet', {
-          round: 2.6,
-          rim: true,
-        }),
-        prim('box', add(h, [-2.4, 0, -5.6]), [4.6, 8, 1.4], PL, 'jaw', { round: 0.8, bias: -1 }),
-        prim('box', add(h, [7.1, 0, 1.4]), [0.9, 5, 0.95], VI, 'visor', {
-          round: 0.3,
-          glow: p.visor,
-        }),
-        prim('box', add(h, [7.1, 0, -1.7]), [0.9, 0.95, 2.3], VI, 'visor', {
-          round: 0.3,
-          glow: p.visor - 1,
-        }),
-        prim('box', add(h, [0, 0, 6.1]), [6, 1.7, 0.7], AC, 'crest', { round: 0.3, rim: true }),
-      );
-      return;
-    }
-    case 'brim': {
-      // A round combat helmet with a brim, twin goggle lenses and a respirator with a canister.
-      out.push(
-        prim('ell', add(h, [0, 0, 0.6]), [6.6, 6.4, 6.2], PL, 'helmet', { rim: true }),
-        prim('ell', add(h, [0.6, 0, 1.2]), [9.2, 8.8, 1.1], DUSTER, 'brim', { rim: true }),
-        prim('box', add(h, [4.6, 0, -3.6]), [2.4, 3.4, 2.2], SUIT, 'jaw', { round: 1.2 }),
-        prim('cap', add(h, [5.4, -3.6, -4.6]), [1.2, 1.2, 0], GUN, 'canister', {
-          rot: alongZ([0.4, -1, -0.4]),
-        }),
-      );
-      for (const side of [-1, 1] as const)
-        out.push(
-          prim('ell', add(h, [5.6, side * 2.5, -0.6]), [1.2, 1.6, 1.5], VI, 'visor', {
-            glow: p.visor,
-          }),
-        );
-      if (p.glint)
-        out.push(prim('ell', add(h, [6.2, 2.9, 0]), [0.6, 0.6, 0.6], VI, 'visor', { glow: 4 }));
-      return;
-    }
-    case 'dome': {
-      // A smooth dome with a big rounded faceplate in a raised rim; green crosses on both sides.
-      out.push(
-        prim('ell', h, [7, 6.8, 7.2], PL, 'helmet', { rim: true }),
-        prim('box', add(h, [4.6, 0, -1]), [2.2, 5.4, 3.8], PL, 'jaw', { round: 2, rim: true }),
-        prim('box', add(h, [6, 0, -0.4]), [1.3, 4.2, 2.3], VI, 'visor', {
-          round: 1,
-          glow: p.visor - 1,
-        }),
-      );
-      comm(6.4, 'L');
-      comm(-6.4, 'R');
-      dec.push(
-        { at: add(h, [-1, 7.4, 1.6]), n: [0, 1, 0], grid: G_CROSS, minFacing: 0.3 },
-        { at: add(h, [-1, -7.4, 1.6]), n: [0, -1, 0], grid: G_CROSS, minFacing: 0.3 },
-      );
-      if (p.glint)
-        out.push(prim('box', add(h, [7, 2.6, 0.9]), [0.6, 1, 0.5], VI, 'visor', { glow: 4 }));
-      return;
-    }
-    case 'utility': {
-      // A utility helmet with a brow ridge, a narrow band visor, a mono lens and a headlamp.
-      out.push(
-        prim('ell', h, [7, 6.8, 6.4], PL, 'helmet', { rim: true }),
-        prim('box', add(h, [4.4, 0, -3.4]), [2.8, 5, 2.4], PL, 'jaw', { round: 1.6, bias: -1 }),
-        prim('box', add(h, [4.6, 0, 3]), [2.2, 6, 1.1], PL, 'brow', { round: 0.6, rim: true }),
-        prim('box', add(h, [6.3, 0, 0.6]), [1, 5.2, 0.8], VI, 'visor', {
-          round: 0.3,
-          glow: p.visor,
-        }),
-        prim('ell', add(h, [6.2, -3.8, -0.8]), [1.4, 1.5, 1.5], VI, 'lens', { glow: 4 }),
-        prim('box', add(h, [5.6, 2.8, 4.4]), [1.2, 1.4, 1], AMBER, 'lamp', { glow: 2 }),
-      );
-      comm(6.4, 'L');
-      comm(-6.4, 'R');
-      return;
-    }
-  }
-}
-
-/** The marksman's duster: a back panel and two open front flaps to the knees, and a bandolier. */
-function duster(out: Prim[], dec: Decal[], up: (v: V3) => V3, k: number, swing: number): void {
-  const back = up([-5.8, 0, 22.6]);
-  out.push(
-    prim('box', back, [1.2, 8.4 * k, 12], DUSTER, 'duster', {
-      rot: rotY(-0.18 + swing * 0.5),
-      round: 0.8,
-      rim: true,
-    }),
-  );
-  for (const side of [-1, 1] as const)
-    out.push(
-      prim('box', up([0.2, side * 8.4 * k, 22.4]), [5.4, 1.1, 11.4], DUSTER, `flap${side}`, {
-        rot: mm(rotX(side * 0.16), rotY(side * swing)),
-        round: 0.7,
-        rim: true,
-      }),
-    );
-  out.push(
-    prim('box', up([-1.6, 0, 33.6]), [5.2, 8.9 * k, 1.1], DUSTER, 'halfbelt', { round: 0.5 }),
-    slab(
-      up([5.6, 6.4, 41]),
-      up([6.4, -6.6, 29]),
-      1.1,
-      0.8,
-      DUSTER,
-      'bandolier',
-      {
-        hi: 3,
-      },
-      [1, 0, 0],
-    ),
-  );
-  dec.push({ at: up([7.4, 0, 35.4]), n: [1, 0, 0], grid: G_ROUNDS, minFacing: 0.35 });
-}
-
-/** Shorter legs for the stocky build: everything above the hips sits this much lower. */
-const LEG_DROP = 3;
-
-function poseOf(pose: MarinePose, frame: number, kit: MarineKit): BodyPose {
-  const ws = WEAPONS[kit.weapon];
-  const aimRot = alongX(ws.aimDir);
-  const aimAt: V3 = [ws.aimAt[0], ws.aimAt[1], ws.aimAt[2] - LEG_DROP];
-  const breath = pose === 'idle' && (frame === 2 || frame === 3) ? Z_PER_PX : 0;
-  if (pose === 'aim' || pose === 'shoot') {
-    // Shooting: the weapon kicks back along the barrel, with a flash on the first frame.
-    const kick = pose === 'shoot' ? (frame === 0 ? 1.6 : 0.7) : 0;
-    return {
-      footR: [-3.5, -7, 0],
-      footL: [4.5, 6.4, 0],
-      knee: 0.5,
-      breathe: 0,
-      rifleAt: add(aimAt, mul(ws.aimDir, -kick)),
-      rifleRot: aimRot,
-      head: add(ws.aimHead, [-kick * 0.3, 0, 0]),
-      visor: 3,
-      glint: true,
-      beacon: -1,
-      flash: pose === 'shoot' && frame === 0,
-      lean: pose === 'shoot' ? kick * 0.03 : 0,
-    };
-  }
-  if (pose === 'downed')
-    return {
-      footR: [0, -5.4, 0],
-      footL: [1.5, 6, 0],
-      knee: 1,
-      breathe: 0,
-      rifleAt: null,
-      rifleRot: I3,
-      handR: [1, -10.5, 21],
-      handL: [1, 10.5, 21],
-      head: [0, 0, 0],
-      visor: frame === 0 ? 3 : 2,
-      glint: false,
-      beacon: frame === 0 ? 2 : 1,
-    };
-  const idleRot = alongX(ws.idleDir);
-  if (pose === 'walk') {
-    // Contact, pass, contact, pass: the body dips a pixel on each contact, the passing foot lifts.
-    const f = frame % 4;
-    const reach = 5.2;
-    const fr = [reach, 0.6, -reach, 0.2][f] as number;
-    const fl = [-reach, 0.2, reach, 0.6][f] as number;
-    const dip = f % 2 === 0 ? Z_PER_PX : 0;
-    return {
-      footR: [fr, -6.2, f === 3 ? 3 : 0],
-      footL: [fl, 6.2, f === 1 ? 3 : 0],
-      knee: f % 2 === 0 ? 0.6 : 1.2,
-      breathe: dip,
-      rifleAt: [ws.idleAt[0] + 0.6, ws.idleAt[1], ws.idleAt[2] - LEG_DROP - dip + 0.6],
-      rifleRot: idleRot,
-      head: [0.4, 0, 0],
-      visor: 3,
-      glint: false,
-      beacon: -1,
-      swing: [0.12, 0, -0.12, 0][f] as number,
-    };
-  }
-  if (pose === 'hit')
-    return {
-      footR: [-1.2, -6.6, 0],
-      footL: [1.6, 6.6, 0],
-      knee: 1,
-      breathe: 0,
-      rifleAt: [ws.idleAt[0] - 0.6, ws.idleAt[1], ws.idleAt[2] - LEG_DROP + 1.2],
-      rifleRot: alongX(norm([ws.idleDir[0], ws.idleDir[1], ws.idleDir[2] + 0.35])),
-      head: [-1, 0, 0.4],
-      visor: 4,
-      glint: false,
-      beacon: -1,
-      lean: 0.3,
-    };
-  return {
-    footR: [-0.5, -6.6, 0],
-    footL: [0.5, 6.6, 0],
-    knee: 0,
-    breathe: breath,
-    rifleAt: [ws.idleAt[0], ws.idleAt[1], ws.idleAt[2] - LEG_DROP - breath],
-    rifleRot: idleRot,
-    head: [0, 0, 0],
-    visor: 3,
-    glint: frame === 1 || frame === 2,
-    beacon: -1,
-  };
-}
-
-function xformModel(m: Model, r: M3, t: V3): Model {
-  return {
-    prims: xform(m.prims, r, t),
-    decals: m.decals.map((d) => ({ ...d, at: add(mv(r, d.at), t), n: mv(r, d.n) })),
-    ...(m.overlays ? { overlays: m.overlays.map((o) => ({ ...o, at: add(mv(r, o.at), t) })) } : {}),
-  };
-}
-
+// --- frames -----------------------------------------------------------------------------------------------------------
 /** World-space primitives and decals for one frame of a class (the rifleman by default). */
 export function marineModel(
   cls: SoldierClass,
   f: Facing,
   pose: MarinePose,
-  frame = 0,
+  fr = 0,
   cinder = false,
 ): Model {
   const kit = cinder ? cinderKit(cls) : MARINE_KITS[cls];
   const yaw = facingFrame(f);
-  let m = body(poseOf(pose, frame, kit), kit);
-  if (pose !== 'downed') return xformModel(m, yaw, [0, 0, 0]);
-  // On its back, rolled a little toward the camera so the visor shows; pouches and antenna dropped
-  // to keep the silhouette clean;
-  // slewed off the facing (22.5 or 67.5 degrees, whichever lies flattest across the screen) so a
-  // body never lies foreshortened down the camera axis.
+  const p = poseOf(pose, fr, kit);
+  if (pose !== 'downed')
+    return xformModel(
+      body(p, kit, mtv(yaw, CAM_DIR), pose === 'idle' && fr >= 2 ? PX_UP : 0),
+      yaw,
+      [0, 0, 0],
+    );
+
+  // Slewed off the facing (22.5 or 67.5 degrees, whichever lies flattest across the screen) so a body never lies
+  // foreshortened down the camera axis; the weapon on the ground on the side toward the viewer.
   const along = (a: number): V3 => mv(yaw, mv(rotZ(a), [1, 0, 0]));
   const across = (a: number): number => Math.abs(along(a)[0] - along(a)[1]);
-  const slewAngle = [Math.PI / 8, -Math.PI / 8, (3 * Math.PI) / 8, (-3 * Math.PI) / 8].reduce(
+  const slew = [Math.PI / 8, -Math.PI / 8, (3 * Math.PI) / 8, (-3 * Math.PI) / 8].reduce(
     (best, a) => (across(a) > across(best) + 1e-6 ? a : best),
   );
-  const slew = rotZ(slewAngle);
-  const axis = along(slewAngle);
+  const m = xformModel(
+    body(p, kit, mtv(mm(yaw, rotZ(slew)), CAM_DIR)),
+    mm(yaw, rotZ(slew)),
+    [0, 0, 0],
+  );
+  const axis = along(slew);
   let side: V3 = [-axis[1], axis[0], 0];
   if (side[0] + side[1] < 0) side = mul(side, -1);
-  const lie = (roll: number): M3 => mm(yaw, mm(slew, mm(rotX(roll), rotY(-Math.PI / 2))));
-  const chest = (roll: number): V3 => mv(lie(roll), [1, 0, 0]);
-  const roll = dot(chest(0.4), side) > dot(chest(-0.4), side) ? 0.4 : -0.4;
-  const drop = new Set(
-    [
-      'antenna',
-      'pouch',
-      'pouchS',
-      'commL',
-      'commR',
-      'kneeR',
-      'kneeL',
-      'chestmark',
-      'belt',
-      'toolarm',
-      'toolarmjoint',
-      'claw',
-      'drone',
-      'dronelight',
-      'brim',
-      'canister',
-      'lamp',
-      'bandolier',
-      'halfbelt',
-      'flap-1',
-      'flap1',
-      'drum',
-      'cfinL',
-      'cfinR',
-      'cnozzleL',
-      'cnozzleR',
-      'cburnL',
-      'cburnR',
-      'cbrow',
-    ].map(part),
-  );
-  // Fewer seams: body parts merge by material, so the lying figure reads as a few big masses.
-  const keep = new Set(['helmet', 'jaw', 'visor', 'beacon', 'pauldronR', 'pauldronL'].map(part));
-  m = {
-    prims: m.prims
-      .filter((q) => !drop.has(q.part))
-      .map((q) => (keep.has(q.part) ? q : { ...q, part: 900 + (q.ramp[0] as number) })),
-    decals: m.decals.filter((d) => d.grid === G_CHEST),
-  };
-  m = xformModel(m, lie(roll), [0, 0, 0]);
-  m = xformModel(m, I3, mul(axis, 27));
-  m = xformModel(m, I3, [0, 0, -lowest(m.prims) - 0.6]);
-  // The weapon lies beside the body on the camera side, on its flank so the glow strip shows.
+  const s = new Sculpt();
   const ws = WEAPONS[kit.weapon];
-  const at = add(mul(side, 13), mul(axis, -7 * ws.scale));
-  m.prims.push(
-    ...xform(weaponPrims(kit), mm(alongX(axis), rotX(Math.PI / 2)), add(at, [0, 0, 2.6])),
-  );
-  return m;
-}
-
-/** The style test's rifleman (kept as the reference API). */
-export function soldierModel(f: Facing, pose: SoldierPose, frame = 0): Model {
-  return marineModel('rifleman', f, pose, frame);
-}
-
-/** Lowest world z of a set of primitives (their bounding extents). */
-function lowest(ps: readonly Prim[]): number {
-  let z = Infinity;
-  for (const q of ps) {
-    const [ax, ay, az] = [q.rot[0][2], q.rot[1][2], q.rot[2][2]];
-    const ext =
-      q.shape === 'cap'
-        ? Math.abs(az) * q.size[1] + q.size[0]
-        : Math.abs(ax) * q.size[0] + Math.abs(ay) * q.size[1] + Math.abs(az) * q.size[2];
-    z = Math.min(z, q.c[2] - ext * (q.shape === 'ell' ? 0.8 : 1));
-  }
-  return z;
+  const o = add(add(mul(side, 16), mul(axis, -ws.muzzle[0] / 2 + 3)), [0, 0, 2.2]);
+  ws.build(s, { o, r: mm(alongX(axis), rotX(Math.PI / 2)) }, kit.visor);
+  const out: Model = { prims: [...m.prims, ...s.prims], decals: m.decals };
+  // The body lies centred on its tile, whichever way it fell.
+  const mid = (i: 0 | 1): number => {
+    const v = m.prims.map((q) => q.c[i]);
+    return (Math.min(...v) + Math.max(...v)) / 2;
+  };
+  return xformModel(out, I3, [-mid(0), -mid(1), -Math.min(0, lowest(out.prims))]);
 }
 
 /** World-space primitives for one frame (decals excluded). */
-export function soldierPrims(f: Facing, pose: SoldierPose, frame = 0): Prim[] {
-  return soldierModel(f, pose, frame).prims;
+export function soldierPrims(f: Facing, pose: SoldierPose, fr = 0): Prim[] {
+  return marineModel('rifleman', f, pose, fr).prims;
 }
 
-/** One rendered frame of a class (UNIT_CELL square, feet at UNIT_ANCHOR). */
+/** One rendered frame of a class (MARINE_CELL, feet at UNIT_ANCHOR). */
 export function marineFrame(
   cls: SoldierClass,
   f: Facing,
   pose: MarinePose,
-  frame = 0,
+  fr = 0,
   cinder = false,
 ): PixelBuffer {
-  const m = marineModel(cls, f, pose, frame, cinder);
+  const m = marineModel(cls, f, pose, fr, cinder);
   return renderPrims(m.prims, {
-    w: UNIT_CELL,
-    h: UNIT_CELL,
+    w: MARINE_CELL.w,
+    h: MARINE_CELL.h,
     ox: UNIT_ANCHOR.x,
-    oy: UNIT_ANCHOR.y - (pose === 'downed' ? 8 : 0),
-    scale: UNIT_SCALE,
+    oy: UNIT_ANCHOR.y - (pose === 'downed' ? DOWNED_LIFT : 0),
+    scale: MARINE_SCALE,
+    plate: MARINE_SHADING,
     decals: m.decals,
     ...(m.overlays ? { overlays: m.overlays } : {}),
   });
 }
 
 /** One rendered frame of the style test's rifleman. */
-export function soldierFrame(f: Facing, pose: SoldierPose, frame = 0): PixelBuffer {
-  return marineFrame('rifleman', f, pose, frame);
+export function soldierFrame(f: Facing, pose: SoldierPose, fr = 0): PixelBuffer {
+  return marineFrame('rifleman', f, pose, fr);
 }
 
 /** Rotate a direction with a facing's frame (exported for the lab's facing arrows). */

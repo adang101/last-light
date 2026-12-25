@@ -73,7 +73,10 @@ function units(): LabSection[] {
       sec: `${kind}: idle frames, walk, aim, shoot, hit, downed (SE)`,
       items: [
         ...[0, 1, 2, 3].map((fr) => ({ name: `idle ${fr}`, buf: bakeFrame(kind, 'idle', 7, fr) })),
-        ...[0, 1, 2, 3].map((fr) => ({ name: `walk ${fr}`, buf: bakeFrame(kind, 'walk', 7, fr) })),
+        ...[0, 1, 2, 3, 4, 5].map((fr) => ({
+          name: `walk ${fr}`,
+          buf: bakeFrame(kind, 'walk', 7, fr),
+        })),
         { name: 'aim', buf: bakeFrame(kind, 'aim', 7, 0) },
         { name: 'shoot 0', buf: bakeFrame(kind, 'shoot', 7, 0) },
         { name: 'shoot 1', buf: bakeFrame(kind, 'shoot', 7, 1) },
