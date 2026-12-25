@@ -22,6 +22,8 @@ export interface Semantics {
   vael: number;
   attention: number;
   heal: number;
+  /** The strike lane's tint: the enemy's colour, lighter in the variants, so it reads on the terrain. */
+  strike: number;
   /** The Aegis Alert, tiers 1 to 5. */
   tiers: readonly [number, number, number, number, number];
   /** The war table's overlays. */
@@ -37,7 +39,7 @@ export interface Semantics {
   badCss: number;
 }
 
-const INTEL = { intelPartial: 0x5f8fbf, intelFull: 0xc4ecff } as const;
+const INTEL = { intelPartial: 0x74a8de, intelFull: 0xe2f6ff } as const;
 
 /** A variant also names its high contrast text: lightening its own would bring the hues back together. */
 interface Variant extends Semantics {
@@ -53,6 +55,7 @@ const DEFAULT: Semantics = {
   hpLow: 0xff4a3d,
   squad: 0x5cc8ff,
   vael: 0xff5a4d,
+  strike: 0xff5a4d,
   attention: 0xffb23e,
   heal: 0x4ade80,
   tiers: [0x5fc9c0, 0x9fb7d8, 0xc08cff, 0xff8a4a, 0xff4a3a],
@@ -76,6 +79,7 @@ const VARIANTS: Readonly<Record<Exclude<PaletteId, 'off'>, Variant>> = {
     hpLow: 0xc7432f,
     squad: 0x5fc7fb,
     vael: 0xcf6157,
+    strike: 0xf2b3ab,
     attention: 0xffb006,
     heal: 0x4befb7,
     tiers: [0x24a897, 0xccdef9, 0xbe87ff, 0xfca168, 0xd92720],
@@ -102,6 +106,7 @@ const VARIANTS: Readonly<Record<Exclude<PaletteId, 'off'>, Variant>> = {
     hpLow: 0xe84e53,
     squad: 0x67c8fa,
     vael: 0xfd5b50,
+    strike: 0xffb0a8,
     attention: 0xfcad30,
     heal: 0x88ddbc,
     tiers: [0x6bd1bd, 0xb1c9ee, 0xc472fb, 0xfc8d3d, 0xdd5d5b],
@@ -128,6 +133,7 @@ const VARIANTS: Readonly<Record<Exclude<PaletteId, 'off'>, Variant>> = {
     hpLow: 0xd43f37,
     squad: 0x589ae1,
     vael: 0xfe524b,
+    strike: 0xff8f88,
     attention: 0xf8b649,
     heal: 0x96ffa8,
     tiers: [0x40dddc, 0xc0c5e2, 0xbe8cff, 0xf3a479, 0xfb4a39],

@@ -40,6 +40,7 @@ const GROUPS: Record<string, { min: number; of: (s: Semantics) => number[] }> = 
   sides: { min: 20, of: (s) => [s.squad, s.vael, s.attention, s.heal] },
   tiers: { min: 18, of: (s) => [...s.tiers] },
   table: { min: 20, of: (s) => [s.held, s.zone, s.signature, s.contested] },
+  lanes: { min: 20, of: (s) => [s.squad, s.strike] },
   intel: { min: 20, of: (s) => [s.intelPartial, s.intelFull] },
   words: { min: 20, of: (s) => [s.goodCss, s.midCss, s.badCss] },
 };
@@ -177,7 +178,7 @@ describe('the options reach the theme', () => {
     expect(PALETTE.hpGood).toBe(s.good);
     expect(COLORS.danger).toBe(s.bad);
     expect(AEGIS_INK.tiers).toEqual(s.tiers);
-    expect([MISSION_TINT.route, AEGIS_INK.strike]).toEqual([s.squad, s.vael]);
+    expect([MISSION_TINT.route, AEGIS_INK.strike]).toEqual([s.squad, s.strike]);
     expect(THEME.rev).toBeGreaterThan(rev);
     writeSetting('highContrast', true);
     expect(COLORS.text).toBe('#ffffff');

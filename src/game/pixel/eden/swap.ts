@@ -61,7 +61,7 @@ export function edenSwap(key: string, theme: { palette: PaletteId; sem: Semantic
     case 'zone':
       reramp(out, VIOLET, s.zone, 4);
       wash(out, 1, s.zone);
-      wash(out, 2, s.zone);
+      wash(out, 2, composite(0xffffff, 0.5, s.zone)); // the hatch
       break;
     case 'intel': {
       const c = a === 'full' ? s.intelFull : s.intelPartial;

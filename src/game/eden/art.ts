@@ -49,7 +49,7 @@ import type {
   TerrainId,
 } from '../../shared/colony/types';
 import { hexDistance } from '../../shared/eden/hex';
-import { PALETTE, THEME } from '../ui/theme';
+import { THEME } from '../ui/theme';
 
 // --- projection and layout --------------------------------------------------------------------------------
 /** Plan circumradius of a hex (centre to corner) in nominal px. */
@@ -242,7 +242,7 @@ export type AlertTierGlyph = (typeof ALERT_TIERS)[number];
 export const AEGIS_INK = {
   /** The strike lane from the Foundry to the target: tint `strikeRoute` arms with it. */
   get strike(): number {
-    return PALETTE.vael;
+    return THEME.sem.strike;
   },
   /** Alert tier accents, 1..5: cool teal (dormant) through violet to hot red (purge). */
   get tiers(): readonly number[] {

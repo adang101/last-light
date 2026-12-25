@@ -28,7 +28,13 @@ import {
 } from '../../src/game/squads/missionSheet';
 import { rowText } from '../../src/game/squads/rosterText';
 import { rosterModel, rowIndexAt } from '../../src/game/squads/rosterModel';
-import { chanceBand, chanceText, compassOf, placeLabel, spanText } from '../../src/game/squads/squadText';
+import {
+  chanceBand,
+  chanceText,
+  compassOf,
+  placeLabel,
+  spanText,
+} from '../../src/game/squads/squadText';
 import { soldierSheetModel } from '../../src/game/squads/soldierSheet';
 import { hexSheetModel } from '../../src/game/eden/hexSheet';
 import { eventText } from '../../src/game/colony/colonyText';

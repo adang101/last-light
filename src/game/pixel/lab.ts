@@ -197,3 +197,6 @@ if (only === 'calls')
   void Promise.all([import('./groundwarLab'), import('./callSections')]).then(([m, r]) =>
     m.runSections(out, q, r.callSections),
   );
+
+// M4h the accessibility options (accessLab.ts): ?only=access[&s=2][&sec=groups|contrast|fonts]
+if (only === 'access') void import('./accessLab').then((m) => m.runAccessLab(out, q));

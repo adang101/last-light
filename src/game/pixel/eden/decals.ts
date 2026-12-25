@@ -264,10 +264,10 @@ export function strikeArm(dir: number): PixelBuffer {
   const n = edgeNormal(dir);
   const b = new PixelBuffer(D.w, D.h);
   // measured from the edge like the route's dashes, so neighbours keep one beat
-  for (let s = AP - 2.5; s > 0; s -= 7) {
+  for (let s = AP - 4; s > 0; s -= 8) {
     const x = Math.floor(D.ax + n.x * s);
     const y = Math.floor(D.ay + n.y * s * SQ);
-    for (let k = -1; k <= 1; k++) {
+    for (let k = -2; k <= 2; k++) {
       b.set(x + k, y + k, tn(IVORY, 5));
       b.set(x + k, y - k, tn(IVORY, 5));
     }
