@@ -13,7 +13,16 @@ import type { ClassId } from '../../shared/types';
 import { PRESET_SLOTS } from '../../data/soldiers/balance';
 import { Button } from '../ui/Button';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE, fontPx, textPx } from '../ui/theme';
+import {
+  COLORS,
+  FONT_DISPLAY,
+  FONT_MONO,
+  MIN_TAP,
+  PALETTE,
+  fontPx,
+  textScale,
+  textPx,
+} from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
@@ -44,6 +53,9 @@ const PAGE_SHEET_FRAC = 0.7;
 const PAD = 12;
 const ROW_H = 92;
 const ROW_GAP = 6;
+/** A roster row's height: with large text, a name, two lines of detail, two of status and the health bar. */
+const rowH = (): number =>
+  textScale() > 1 ? Math.ceil(textPx(20) * 1.3 + textPx(12) * 1.35 * 4) + 24 : ROW_H;
 const LIST_MAX_W = 760;
 const TAP_SLOP = 8;
 /** Room the event line keeps at the bottom of the roster. */
@@ -425,7 +437,7 @@ export class SquadsView {
       fixedBottom,
       bottom: vp.y + vp.h - EVENT_H,
       headerH: top - fixedBottom,
-      rowH: ROW_H,
+      rowH: rowH(),
       gap: ROW_GAP,
     });
     this.list = { x, y: win.y, w: listW, h: win.h };
@@ -445,7 +457,7 @@ export class SquadsView {
   }
 
   private contentH(): number {
-    return this.lead + this.entries.length * (ROW_H + ROW_GAP);
+    return this.lead + this.entries.length * (rowH() + ROW_GAP);
   }
 
   private clampScroll(): void {
@@ -515,8 +527,8 @@ export class SquadsView {
     let used = 0;
     this.placeHeader();
     this.entries.forEach((entry, i) => {
-      const ry = y + this.lead + i * (ROW_H + ROW_GAP) - this.scroll;
-      if (ry + ROW_H > y + h + 0.5 || ry < y - 0.5) return; // rows are drawn whole, never half under the header
+      const ry = y + this.lead + i * (rowH() + ROW_GAP) - this.scroll;
+      if (ry + rowH() > y + h + 0.5 || ry < y - 0.5) return; // rows are drawn whole, never half under the header
       const pressed = this.press?.row === i && !this.press.moved;
       const selected =
         entry.kind === 'soldier' &&
@@ -525,8 +537,8 @@ export class SquadsView {
         this.flow.id === entry.id;
       const s = this.slot(used++);
       if (entry.kind === 'empty') {
-        g.fillStyle(COLORS.panel, 0.45).fillRect(x, ry, w, ROW_H);
-        g.lineStyle(1, 0x8a96a0, 0.3).strokeRect(x + 0.5, ry + 0.5, w - 1, ROW_H - 1);
+        g.fillStyle(COLORS.panel, 0.45).fillRect(x, ry, w, rowH());
+        g.lineStyle(1, 0x8a96a0, 0.3).strokeRect(x + 0.5, ry + 0.5, w - 1, rowH() - 1);
         s.name
           .setText(t('ui.squads.empty_slot'))
           .setColor(COLORS.textDim)
@@ -544,13 +556,13 @@ export class SquadsView {
         x,
         ry,
         w,
-        ROW_H,
+        rowH(),
       );
       g.lineStyle(
         selected ? 2 : 1,
         selected ? COLORS.holo : 0x8a96a0,
         selected ? 0.9 : 0.35,
-      ).strokeRect(x + 0.5, ry + 0.5, w - 1, ROW_H - 1);
+      ).strokeRect(x + 0.5, ry + 0.5, w - 1, rowH() - 1);
       // the soldier's pixel bust (in the class kit) stands at the left edge with the rank insignia on its corner,
       // the text beside them; the class mark stands in when there is no bust
       const bustKey = soldierPortraitKey(entry.id, entry.classId);
@@ -602,7 +614,7 @@ export class SquadsView {
       s.detail
         .setText(text.detail)
         .setWordWrapWidth(w - 24 - ix)
-        .setPosition(x + 12 + ix, ry + 31)
+        .setPosition(x + 12 + ix, textScale() > 1 ? s.name.y + s.name.height : ry + 31)
         .setVisible(true);
       s.status
         .setText(text.status)
@@ -611,7 +623,8 @@ export class SquadsView {
         .setPosition(x + 12 + ix, ry + 48)
         .setVisible(true);
       s.name.setMaxLines(1);
-      s.detail.setMaxLines(1);
+      s.detail.setMaxLines(textScale() > 1 ? 2 : 1);
+      if (textScale() > 1) s.status.setY(s.detail.y + s.detail.height);
       s.status.setMaxLines(2);
       // the HP bar along the bottom: green when ready, amber when wounded, blue while out
       const frac = Math.max(0, Math.min(1, entry.hp / entry.maxHp));
@@ -621,8 +634,8 @@ export class SquadsView {
           : entry.status === 'wounded'
             ? PALETTE.hpMid
             : PALETTE.squad;
-      g.fillStyle(0x05080d, 1).fillRect(x + 12, ry + ROW_H - 10, w - 24, 4);
-      g.fillStyle(colour, 1).fillRect(x + 12, ry + ROW_H - 10, (w - 24) * frac, 4);
+      g.fillStyle(0x05080d, 1).fillRect(x + 12, ry + rowH() - 10, w - 24, 4);
+      g.fillStyle(colour, 1).fillRect(x + 12, ry + rowH() - 10, (w - 24) * frac, 4);
     });
     this.placeTap();
     if (this.contentH() > h) {
@@ -901,7 +914,7 @@ export class SquadsView {
   /** The roster row under a screen point; -1 off the list (the title, the header and the margins hold none). */
   private rowAt(sx: number, sy: number): number {
     const rows = this.scroll - this.lead;
-    return rowIndexAt(this.list, rows, this.entries.length, ROW_H, ROW_GAP, sx, sy);
+    return rowIndexAt(this.list, rows, this.entries.length, rowH(), ROW_GAP, sx, sy);
   }
 
   private insidePanel(x: number, y: number): boolean {

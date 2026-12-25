@@ -360,7 +360,8 @@ export class TitleScene extends Phaser.Scene {
     this.languageLabel.setFontSize(textPx(12));
 
     const top = portrait ? h * 0.05 : h * (hasArt ? 0.14 : 0.06);
-    if (textScale() > 1) return this.layoutLarge(cx, h, Math.min(panelW, w) - 16);
+    if (textScale() > 1)
+      return this.layoutLarge(cx, h, Math.min(panelW, w) - 16, !(hasArt && portrait));
     this.title.setPosition(cx, top);
     this.tagline.setPosition(cx, this.title.y + this.title.height - 4);
     const hasContinue = this.continueButton.visible;
@@ -400,7 +401,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   /** Large text: everything one under another by its own height, so nothing meets on a short screen. */
-  private layoutLarge(cx: number, h: number, width: number): void {
+  private layoutLarge(cx: number, h: number, width: number, footer: boolean): void {
     // the wordmark gives up size before it takes a third line
     this.title.setWordWrapWidth(width - 60).setLetterSpacing(8);
     for (let size = 48; size >= 28; size -= 4) {
@@ -451,7 +452,7 @@ export class TitleScene extends Phaser.Scene {
     }
     this.footer.setPosition(cx, h - 4 - this.footer.height / 2);
     // the footer gives way when there is no room left for it
-    this.footer.setVisible(y <= h - 4 - this.footer.height);
+    this.footer.setVisible(footer && y <= h - 4 - this.footer.height);
   }
 
   /** P5: paint the pixel key art's layers for this viewport (whole device px per art px), then show it. */
