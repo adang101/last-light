@@ -1,20 +1,56 @@
+/**
+ * The UI's colours and fonts. `COLORS`, `PALETTE` and `THEME` are read where something is drawn: choosing an
+ * accessibility option (M4h: palette, high contrast, legible font) changes their values in place, so whatever is drawn
+ * after that uses them, and every scene is right from its next start. Do not copy a value into a module constant.
+ */
+import { onSettingsChange, readSetting, type PaletteId } from '../settings';
+import { chrome, semantics, type Semantics } from './palettes';
+
 /** Minimum touch target in CSS pixels (WCAG / platform guidance). */
 export const MIN_TAP = 44;
 
 const CJK_FALLBACK =
   '"Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", "PingFang SC", "Hiragino Sans", "Malgun Gothic"';
 
-/** Monospace HUD data text: IBM Plex Mono first, then system monospace, then CJK / Cyrillic-capable system fonts. */
-export const FONT_MONO = `"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", "Noto Sans Mono", ${CJK_FALLBACK}, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif`;
+/** Data text: IBM Plex Mono first, then system monospace, then CJK / Cyrillic-capable system fonts. */
+const PLEX = `"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", "Noto Sans Mono", ${CJK_FALLBACK}, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif`;
 
 /** Plain condensed sans-serif for headings, buttons and big numbers (Barlow Condensed). */
-export const FONT_DISPLAY = `"Barlow Condensed", "Arial Narrow", "Roboto Condensed", ${CJK_FALLBACK}, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif`;
+const BARLOW = `"Barlow Condensed", "Arial Narrow", "Roboto Condensed", ${CJK_FALLBACK}, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif`;
 
-/** Default UI font (kept under its M0 name). */
-export const FONT_FAMILY = FONT_MONO;
+/** The legible option's two faces (fonts.ts): one typeface, sized to stand in for each of the two above. */
+const LEGIBLE_MONO = `"Legible Text", ${PLEX}`;
+const LEGIBLE_DISPLAY = `"Legible Display", ${BARLOW}`;
+
+/** Monospace data text, headings and buttons, and the default font (kept under its M0 name): live bindings. */
+export let FONT_MONO = PLEX;
+export let FONT_DISPLAY = BARLOW;
+export let FONT_FAMILY = PLEX;
+
+export interface UiColors {
+  background: number;
+  panel: number;
+  panelActive: number;
+  accent: number;
+  text: string;
+  textDim: string;
+  textOnAccent: string;
+  holo: number;
+  holoDim: number;
+  holoCss: string;
+  steel: number;
+  amber: number;
+  amberCss: string;
+  danger: number;
+  dangerCss: string;
+  goodCss: string;
+  /** Backings of the cards that call for the player: a strike, a waiting mission. */
+  dangerPanel: number;
+  alertPanel: number;
+}
 
 /** Flat, restrained palette: slate panels, off-white text, cyan selection, amber warnings, red enemies. */
-export const COLORS = {
+export const COLORS: UiColors = {
   background: 0x0b0e12,
   panel: 0x12171d,
   panelActive: 0x1d2a35,
@@ -30,8 +66,11 @@ export const COLORS = {
   amber: 0xd89a3c,
   amberCss: '#e0a64a',
   danger: 0xd8473b,
-  dangerCss: '#ee6a5c',
-} as const;
+  dangerCss: '#ef7063',
+  goodCss: '#8fdc84',
+  dangerPanel: 0x2a0f0c,
+  alertPanel: 0x2a1d08,
+};
 
 /**
  * The shared accent palette: actors and UI take their colours from here, and the map's muted tones are
@@ -70,8 +109,76 @@ export const PALETTE = {
     medic: 0x3fe07c,
     engineer: 0xff7a1f,
   },
-} as const;
+};
+
+/** The semantic set in effect (palettes.ts), and what it was made from. */
+export const THEME: { sem: Semantics; highContrast: boolean; palette: PaletteId; rev: number } = {
+  sem: semantics('off', false),
+  highContrast: false,
+  /** While this is off, the pixel art keeps its own tones for the table's overlays. */
+  palette: 'off',
+  /** Counts the changes, for textures painted in theme colours. */
+  rev: 0,
+};
 
 export function cssColor(hex: number): string {
   return `#${hex.toString(16).padStart(6, '0')}`;
 }
+
+/** The opacity of a thin line or frame: whole in high contrast. */
+export const lineAlpha = (alpha: number): number => (THEME.highContrast ? 1 : alpha);
+
+/** Put the stored palette and contrast into effect. */
+export function applyTheme(): void {
+  const palette = readSetting('palette');
+  const highContrast = readSetting('highContrast');
+  const c = chrome(highContrast);
+  const s = semantics(palette, highContrast);
+  Object.assign(COLORS, {
+    background: c.background,
+    panel: c.panel,
+    panelActive: c.panelActive,
+    accent: c.accent,
+    text: cssColor(c.text),
+    textDim: cssColor(c.textDim),
+    textOnAccent: cssColor(c.textOnAccent),
+    holo: c.holo,
+    holoDim: c.holoDim,
+    holoCss: cssColor(c.holo),
+    steel: c.steel,
+    amber: s.mid,
+    amberCss: cssColor(s.midCss),
+    danger: s.bad,
+    dangerCss: cssColor(s.badCss),
+    goodCss: cssColor(s.goodCss),
+    dangerPanel: highContrast ? c.panel : 0x2a0f0c,
+    alertPanel: highContrast ? c.panel : 0x2a1d08,
+  } satisfies UiColors);
+  Object.assign(PALETTE, {
+    squad: s.squad,
+    vael: s.vael,
+    amber: s.attention,
+    heal: s.heal,
+    hpGood: s.good,
+    hpMid: s.hpMid,
+    hpLow: s.hpLow,
+  } satisfies Partial<typeof PALETTE>);
+  Object.assign(THEME, {
+    sem: s,
+    highContrast,
+    palette,
+    rev: THEME.rev + 1,
+  });
+}
+
+/** Switch the two UI fonts; `fonts.ts` calls it once the legible files are there. */
+export function useLegibleFonts(on: boolean): void {
+  FONT_MONO = on ? LEGIBLE_MONO : PLEX;
+  FONT_DISPLAY = on ? LEGIBLE_DISPLAY : BARLOW;
+  FONT_FAMILY = FONT_MONO;
+}
+
+applyTheme();
+onSettingsChange((key) => {
+  if (key === 'palette' || key === 'highContrast') applyTheme();
+});

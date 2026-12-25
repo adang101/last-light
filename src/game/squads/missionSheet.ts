@@ -18,7 +18,7 @@ import { colonistName } from '../../shared/colony/colonists';
 import { eventStripText, missionGroundActions, missionGroundRows } from '../ground/groundModel';
 import type { Row } from '../colony/colonyText';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
-import { chanceBand, lootText, placeLabel, spanText, kindName } from './squadText';
+import { chanceBand, chanceText, kindName, lootText, placeLabel, spanText } from './squadText';
 import { missionStatusKey } from './rosterText';
 import type { Tone } from './rosterText';
 
@@ -242,10 +242,11 @@ export function missionSheetModel(
             text: t('ui.squads.mission.odds_alone'),
             value: t('ui.squads.mission.odds_alone_value', {
               chance: odds.chance,
+              band: t(`ui.odds.band.${chanceBand(odds.chance)}`),
               doctrine: t('ui.squads.doctrine.cautious'),
             }),
           }
-        : { kind: 'kv', text: t('ui.squads.mission.odds'), value: `${odds.chance}%` },
+        : { kind: 'kv', text: t('ui.squads.mission.odds'), value: chanceText(odds.chance) },
     );
     rows.push({ kind: 'bar', text: '', frac: odds.chance / 100, tone: chanceBand(odds.chance) });
     rows.push({

@@ -156,7 +156,8 @@ import type { Spot, Step } from './commute';
 import { COLONY_SLOT } from './colonySave';
 import { setLastSlot } from './colonySlots';
 import { roomStatuses, signText } from './roomStatus';
-import type { Light, RoomStatus } from './roomStatus';
+import type { RoomStatus } from './roomStatus';
+import { drawStatusLight } from './statusLight';
 import {
   colonistRows,
   constructionProgress,
@@ -249,7 +250,6 @@ const COLLECT_FX_MS = 600;
 /** Below this zoom the sign plates drop their staffing pips. */
 const PIPS_MIN_ZOOM = 0.65;
 const AMBIENT_MS = 90;
-const LIGHT_COLOR: Record<Light, number> = { green: 0x6fd37a, amber: 0xe0a64a, red: 0xe05a4a };
 const RESOURCE_COLOR: Record<string, number> = {
   rations: 0x9bb35c,
   alloys: 0xb7c0c8,
@@ -1801,8 +1801,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       g.fillStyle(0xc79a3a, 0.8)
         .fillRect(px + 2, py + 2, 3, 3)
         .fillRect(px + SIGN_W - 5, py + 2, 3, 3);
-      g.fillStyle(LIGHT_COLOR[st.light], 1).fillCircle(px + 11, py + SIGN_H / 2, 4.5);
-      g.lineStyle(1, 0x05080d, 0.8).strokeCircle(px + 11, py + SIGN_H / 2, 4.5);
+      drawStatusLight(g, px + 11, py + SIGN_H / 2, st.light);
       if (this.signsMini) continue;
       const shown = Math.min(6, st.pips.total);
       for (let i = 0; i < shown; i++) {

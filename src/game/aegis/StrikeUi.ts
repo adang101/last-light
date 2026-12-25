@@ -10,7 +10,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import type { StrikeActionId, StrikeLine } from './strikeText';
 
@@ -71,7 +71,7 @@ export class StrikeUi {
   private makeCard(): Card {
     const scene = this.scene;
     const bg = scene.add
-      .rectangle(0, 0, 10, 40, 0x2a0f0c, 0.95)
+      .rectangle(0, 0, 10, 40, COLORS.dangerPanel, lineAlpha(0.95))
       .setOrigin(0, 0)
       .setStrokeStyle(2, COLORS.danger, 0.95)
       .setDepth(HUD_DEPTH + 6)

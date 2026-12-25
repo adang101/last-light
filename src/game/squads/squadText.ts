@@ -25,6 +25,10 @@ export function spanText(minutes: number): string {
 export const chanceBand = (chance: number): 'good' | 'mid' | 'bad' =>
   chance >= 70 ? 'good' : chance >= 40 ? 'mid' : 'bad';
 
+/** "72% (good)": a chance is never told by its bar's colour alone (M4h). */
+export const chanceText = (chance: number): string =>
+  t('ui.odds.value', { chance, band: t(`ui.odds.band.${chanceBand(chance)}`) });
+
 /** "90 Alloys, 54 Rations" for the amounts above zero (empty when none). */
 /** What a mission is called: a call's own name (M4k), else its kind's. */
 export const kindName = (m: { kind: MissionKind | 'defense'; callKind?: ArchetypeId }): string =>

@@ -49,6 +49,7 @@ import type {
   TerrainId,
 } from '../../shared/colony/types';
 import { hexDistance } from '../../shared/eden/hex';
+import { THEME } from '../ui/theme';
 
 // --- projection and layout --------------------------------------------------------------------------------
 /** Plan circumradius of a hex (centre to corner) in nominal px. */
@@ -237,13 +238,17 @@ export const UPGRADE_ICONS: readonly ShuttleUpgradeId[] = [
 /** The Aegis Alert's five tiers (Dormant, Watchful, Roused, Mobilized, Purge). */
 export const ALERT_TIERS = [1, 2, 3, 4, 5] as const;
 export type AlertTierGlyph = (typeof ALERT_TIERS)[number];
-/** Tints for the Aegis's marks (see `route` for the strike lane). Red hostile, never on the terrain. */
+/** Tints for the Aegis's marks (see `strikeRoute` for the strike lane). Red hostile, never on the terrain. */
 export const AEGIS_INK = {
-  /** The strike lane from the Foundry to the target: tint `route` arms with it. */
-  strike: 0xff5a4d,
+  /** The strike lane from the Foundry to the target: tint `strikeRoute` arms with it. */
+  get strike(): number {
+    return THEME.sem.strike;
+  },
   /** Alert tier accents, 1..5: cool teal (dormant) through violet to hot red (purge). */
-  tiers: [0x5fc9c0, 0x9fb7d8, 0xc08cff, 0xff8a4a, 0xff4a3a] as readonly number[],
-} as const;
+  get tiers(): readonly number[] {
+    return THEME.sem.tiers;
+  },
+};
 
 /**
  * Act I's story sites on the war table (M3e): the Ember's escape pod where the survivors came down, the
@@ -407,6 +412,11 @@ export const edenKeys = {
    * outbound, paler on the way back).
    */
   route: (dir: number) => `eden.route.${dir}`,
+  /**
+   * DECAL (M4h). A leg of an Aegis strike lane, like `route` but a chain of crosses, so the two never differ by colour
+   * alone. White, for the scene to tint (AEGIS_INK.strike).
+   */
+  strikeRoute: (dir: number) => `eden.strike.${dir}`,
   /**
    * MODEL. Battle pending: an amber ring and light column with a warning diamond, over a mission that is
    * `awaiting_battle` or `in_battle`. Pulse its alpha (0.6..1) in the scene; do not tint.
@@ -639,6 +649,7 @@ export function edenTextures(): EdenTexture[] {
   for (const k of MISSION_TARGETS) add(edenKeys.target(k), 'decal');
   for (const l of INTEL_OVERLAYS) add(edenKeys.intel(l), 'decal');
   for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.route(d), 'decal');
+  for (let d = 0; d < HEX_DIRS; d++) add(edenKeys.strikeRoute(d), 'decal');
   add(edenKeys.battleBeacon, 'model');
   for (const p of POD_MARKS) add(edenKeys.pod(p), 'glyph');
   // The Aegis answers (M3d).

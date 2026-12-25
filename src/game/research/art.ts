@@ -18,6 +18,7 @@ import type { Officer } from '../../data/campaign/trust';
 import type { TrustLevel } from '../../shared/campaign/trust';
 import type { NodeStatus } from '../../shared/research/rules';
 import type { PortraitExpression, StoryCast } from '../story/art';
+import { COLORS, PALETTE } from '../ui/theme';
 
 // --- trees ----------------------------------------------------------------------------------------------------
 /** Each tree's colour: its officer's (story CAST_COLOR), so a tree, its officer and their card agree. */
@@ -106,9 +107,13 @@ export const TRUST_NEEDLE = { w: 8, h: 8 } as const;
 export const TRUST_LEVELS: readonly TrustLevel[] = ['low', 'normal', 'high'];
 /** Each level's colour (fill, badge); the badges differ in shape too (down chevrons, a level bar, up chevrons). */
 export const TRUST_COLOR: Readonly<Record<TrustLevel, number>> = {
-  low: 0xee6a5c,
+  get low(): number {
+    return Number.parseInt(COLORS.dangerCss.slice(1), 16);
+  },
   normal: 0xa8bccb,
-  high: 0x7bd36b,
+  get high(): number {
+    return PALETTE.hpGood;
+  },
 };
 /**
  * A trust badge, 32 x 32: `low` (two chevrons down in a red disc), `normal` (Steady: a level bar in a steel disc),

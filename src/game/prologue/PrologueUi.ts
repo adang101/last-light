@@ -557,7 +557,16 @@ export class PrologueUi {
     if (head.intent && !v.last) {
       const mk = this.icon(list, 'intent', EDGE, headY, 24, BAND_DEPTH + 2);
       if (mk)
-        this.text(list, EDGE + 28, headY + 5, head.intent, 11, '#ee6a5c', w * 0.55, BAND_DEPTH + 2);
+        this.text(
+          list,
+          EDGE + 28,
+          headY + 5,
+          head.intent,
+          11,
+          COLORS.dangerCss,
+          w * 0.55,
+          BAND_DEPTH + 2,
+        );
     } else if (v.last) {
       this.text(
         list,
@@ -565,7 +574,7 @@ export class PrologueUi {
         headY + 5,
         t('ui.prologue.last.title'),
         12,
-        '#ee6a5c',
+        COLORS.dangerCss,
         w * 0.5,
         BAND_DEPTH + 2,
       );

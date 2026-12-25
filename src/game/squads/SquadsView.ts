@@ -69,7 +69,7 @@ export interface SquadsHost {
 
 const toneColor = (tone: Tone): string =>
   tone === 'ok'
-    ? '#8fdc84'
+    ? COLORS.goodCss
     : tone === 'warn'
       ? COLORS.amberCss
       : tone === 'bad'

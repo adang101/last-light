@@ -81,7 +81,7 @@ import { getTerrainDef } from '../../data/eden/terrain';
 import type { ClassId, RankId } from '../../shared/types';
 import type { Row } from '../colony/colonyText';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
-import { chanceBand, lootText, placeLabel, spanText } from './squadText';
+import { chanceBand, chanceText, lootText, placeLabel, spanText } from './squadText';
 
 export const DOCTRINE_ORDER: readonly Doctrine[] = ['cautious', 'standard', 'aggressive'];
 /** Act II's two doctrines (M4d), after the three: the Signal makes them worth choosing. */
@@ -709,7 +709,7 @@ export function briefingModel(
     rows.push({
       kind: 'kv',
       text: t(auto ? 'ui.squads.brief.chance' : 'ui.squads.brief.chance_alone'),
-      value: `${odds.chance}%`,
+      value: chanceText(odds.chance),
     });
     rows.push({ kind: 'bar', text: '', frac: odds.chance / 100, tone: chanceBand(odds.chance) });
     const p = odds.parts;

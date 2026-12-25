@@ -45,6 +45,9 @@ export function loadPixelKey(
   return true;
 }
 
+/** Whether `loadPixelKey` draws this key. */
+export const isPixelKey = (key: string): boolean => wanted() && pixelArtFor(key) !== null;
+
 /** Replace already registered keys with their pixel art (the colony's baked stock, tray and incident icons). */
 export function replaceWithPixel(
   scene: Phaser.Scene,

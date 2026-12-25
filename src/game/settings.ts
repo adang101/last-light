@@ -4,8 +4,8 @@
  * and written through `writeSetting`, which tells the listeners. An unknown or missing value reads as the default, so
  * old saves need no migration. Without storage (or when a write fails) a choice holds for the session.
  *
- * Text size, legible font, colour-blind palette and high contrast are stored and signalled but not yet drawn, so the
- * Settings sheet has no row for them.
+ * `ui/theme.ts` draws the palette and high contrast, `ui/fonts.ts` the legible font; what is already on screen changes
+ * when its scene starts again. Text size is stored but not yet drawn. None of the four has a Settings row yet.
  */
 export type BattleSpeed = 'x1' | 'x2' | 'skip';
 /** Mid-mission event windows: standard, doubled, or off (the leader always decides). */

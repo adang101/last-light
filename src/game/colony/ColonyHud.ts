@@ -14,8 +14,17 @@ import { ScrollDrag } from './scrollDrag';
 import { DPR } from '../ui/display';
 import { ensurePixelTexture } from '../pixel/icons/textures';
 import { pixelCardScale } from '../story/art';
+import { hatch } from '../ui/hatch';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import {
+  COLORS,
+  FONT_DISPLAY,
+  FONT_MONO,
+  MIN_TAP,
+  PALETTE,
+  cssColor,
+  lineAlpha,
+} from '../ui/theme';
 import { AEGIS_INK, edenKeys } from '../eden/art';
 import { STOCK_ICON } from './art';
 import { resourceName } from './colonyText';
@@ -86,6 +95,8 @@ const CHIP_DEFS: { id: string; w: number; cw?: number }[] = [
   { id: 'sync', w: 84 },
 ];
 const COMPACT_BELOW = 420;
+/** The least a chip's name is shrunk to (12 px type, so 10 px). */
+const LABEL_MIN = 0.83;
 
 export class TopBar {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
@@ -225,6 +236,26 @@ export class TopBar {
     c.label.setText(label).setColor(danger ? COLORS.dangerCss : COLORS.textDim);
     c.value.setText(value).setColor(danger ? COLORS.dangerCss : COLORS.text);
     c.box.setVariant(danger ? 'danger' : 'panel');
+    this.fitLabel(c);
+  }
+
+  /** Shrink a chip's name a little when its font runs wide; false when even LABEL_MIN of its size does not fit. */
+  private fitLabel(c: Chip): boolean {
+    const room = c.w - c.inset - 4;
+    const fit = c.label.setScale(1).width > room ? room / c.label.width : 1;
+    c.label.setScale(Math.max(LABEL_MIN, fit));
+    return fit >= LABEL_MIN;
+  }
+
+  /** The Alert chip's name: the tier's number and name, or "Alert 2" where the name would be too small to read. */
+  private nameAlert(): void {
+    const m = this.model?.alert;
+    if (!m) return;
+    const c = this.chip('alert');
+    c.label.setText(t('ui.aegis.chip.name', { tier: m.tier, name: m.name }));
+    if (this.fitLabel(c)) return;
+    c.label.setText(t('ui.aegis.chip.short', { tier: m.tier }));
+    this.fitLabel(c);
   }
 
   /** (Re)set the back label from its string key (also after a locale change). */
@@ -258,8 +289,14 @@ export class TopBar {
     );
     if (m.alert) {
       const tint = AEGIS_INK.tiers[m.alert.tier - 1] ?? AEGIS_INK.tiers[0]!;
-      this.set('alert', m.alert.name, m.alert.value, m.alert.hot);
-      if (!m.alert.hot) this.chip('alert').label.setColor(`#${tint.toString(16).padStart(6, '0')}`);
+      this.set(
+        'alert',
+        t('ui.aegis.chip.name', { tier: m.alert.tier, name: m.alert.name }),
+        m.alert.value,
+        m.alert.hot,
+      );
+      this.nameAlert();
+      if (!m.alert.hot) this.chip('alert').label.setColor(cssColor(tint));
       this.chip('alert').box.setVariant(m.alert.hot ? 'danger' : 'button');
       this.alertTier = m.alert.tier;
       this.syncGlyph();
@@ -339,6 +376,7 @@ export class TopBar {
     g.fillStyle(0x05080d, 1).fillRect(x, y, w, 3);
     const colour = this.signalBand >= 3 ? COLORS.danger : COLORS.amber;
     g.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, this.signalFrac)) * w, 3);
+    if (this.signalBand >= 3) hatch(g, x, y, Math.max(0, Math.min(1, this.signalFrac)) * w, 3);
   }
 
   /** Screen centre of the Settings button (dev hook and tests). */
@@ -420,6 +458,8 @@ export class TopBar {
         y += rowH + GAP;
       }
       c.box.setSize(c.w, rowH).setPosition(x, y);
+      if (c.id === 'alert') this.nameAlert();
+      else this.fitLabel(c);
       c.x = x;
       c.y = y;
       // the Signal chip keeps its Detection bar along the foot, so its two lines sit a little higher
@@ -1060,7 +1100,8 @@ export class DetailPanel {
     const colour = tone === 'good' ? PALETTE.hpGood : tone === 'bad' ? COLORS.danger : COLORS.amber;
     this.bars.fillStyle(0x05080d, 1).fillRect(x, y, w, 8);
     this.bars.fillStyle(colour, 1).fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, 8);
-    this.bars.lineStyle(1, 0x8a96a0, 0.6).strokeRect(x + 0.5, y + 0.5, w - 1, 7);
+    if (tone === 'bad') hatch(this.bars, x, y, Math.max(0, Math.min(1, frac)) * w, 8);
+    this.bars.lineStyle(1, COLORS.steel, lineAlpha(0.6)).strokeRect(x + 0.5, y + 0.5, w - 1, 7);
   }
 
   private slot(i: number): Slot {

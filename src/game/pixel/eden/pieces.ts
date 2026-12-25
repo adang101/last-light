@@ -33,6 +33,7 @@ import {
   routeArm,
   salvageSiteDecal,
   selectRing,
+  strikeArm,
   targetDecal,
   zoneEdge,
   zoneFill,
@@ -134,6 +135,8 @@ export function pieceArt(key: string): PixelBuffer | null {
       return intelDecal(a === 'full' ? 'full' : 'partial');
     case 'route':
       return routeArm(n);
+    case 'strike':
+      return strikeArm(n);
     case 'beacon':
       return a === 'story' ? storyBeacon() : battleBeacon();
     case 'pod':

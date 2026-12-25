@@ -5,12 +5,14 @@ import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import { HudButton } from './HudButton';
 import type { AfterActionModel, Tone } from './afterAction';
 
-const TONE: Record<Tone, string> = {
-  ok: '#9be38a',
-  warn: '#ffc66b',
-  bad: '#ff7d6f',
-  dim: COLORS.textDim,
-};
+const toneCss = (tone: Tone): string =>
+  tone === 'ok'
+    ? COLORS.goodCss
+    : tone === 'warn'
+      ? COLORS.amberCss
+      : tone === 'bad'
+        ? COLORS.dangerCss
+        : COLORS.textDim;
 
 /** The after-action report: a modal sheet over the finished battle (outcome, each soldier, loot, XP, rank-ups). */
 export class AfterActionPanel {
@@ -90,7 +92,7 @@ export class AfterActionPanel {
     this.dim.setSize(w, h);
     this.title
       .setText(m.title)
-      .setColor(TONE[m.tone])
+      .setColor(toneCss(m.tone))
       .setFontSize(narrow ? 32 : 40);
     this.subtitle.setText(m.subtitle.toUpperCase());
     while (this.heads.length < m.rows.length) {
@@ -115,7 +117,7 @@ export class AfterActionPanel {
     m.rows.forEach((row, i) => {
       const head = this.heads[i] as Phaser.GameObjects.Text;
       const detail = this.details[i] as Phaser.GameObjects.Text;
-      head.setText(row.head).setColor(TONE[row.tone]).setVisible(true).setPosition(pad, y);
+      head.setText(row.head).setColor(toneCss(row.tone)).setVisible(true).setPosition(pad, y);
       y += head.height;
       detail
         .setText(row.detail)

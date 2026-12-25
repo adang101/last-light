@@ -98,6 +98,7 @@ describe('i18n', () => {
       remaining: 1,
       damage: 1,
       chance: 1,
+      band: 'good',
       shield: 1,
       health: 1,
       unit: 'Unit',

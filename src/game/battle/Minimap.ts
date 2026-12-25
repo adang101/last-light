@@ -8,7 +8,7 @@ import {
 } from '../../shared/battle';
 import { knownLandmarks } from '../../shared/battle/plough';
 import { t } from '../../i18n';
-import { FONT_MONO, PALETTE } from '../ui/theme';
+import { COLORS, FONT_MONO, PALETTE } from '../ui/theme';
 import { DPR, pointerXY } from '../ui/display';
 import { rotatePoint, unrotatePoint, type GridDims, type Rotation, type Vec2 } from './iso';
 
@@ -191,7 +191,21 @@ export class Minimap {
       if (u.status === 'dead' || u.status === 'evacuated') continue;
       if (u.team === 'enemy' && !(visible[u.pos.y]?.[u.pos.x] ?? false)) continue;
       const c = this.toMini(u.pos.x + 0.5, u.pos.y + 0.5);
-      const col = u.team === 'player' ? (u.id === selectedId ? 0x6fd6ff : 0x6a8aa0) : 0xd8473b;
+      const col =
+        u.team === 'player' ? (u.id === selectedId ? PALETTE.squad : 0x6a8aa0) : COLORS.danger;
+      // the squad's soldiers are squares, their enemies diamonds, as on the health strips
+      if (u.team === 'enemy') {
+        const r = dot * 0.75;
+        const diamond = (k: number) =>
+          d
+            .fillTriangle(c.x - k, c.y, c.x, c.y - k, c.x + k, c.y)
+            .fillTriangle(c.x - k, c.y, c.x, c.y + k, c.x + k, c.y);
+        d.fillStyle(0x000000, 0.7);
+        diamond(r + 1.5);
+        d.fillStyle(col, 1);
+        diamond(r);
+        continue;
+      }
       d.fillStyle(0x000000, 0.7);
       d.fillRect(c.x - dot / 2 - 1, c.y - dot / 2 - 1, dot + 2, dot + 2);
       d.fillStyle(col, 1);

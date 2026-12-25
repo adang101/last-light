@@ -18,7 +18,7 @@ import type { PanelAction } from '../colony/interaction';
 import { Button } from '../ui/Button';
 import { ensureStoryArt } from '../story/artSource';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE, lineAlpha } from '../ui/theme';
 import {
   BADGE_SLOT,
   LINE_SLOT,
@@ -667,7 +667,12 @@ export class ResearchView {
       this.hits.push({ box: b, run: () => this.openFromQueue(m.id) });
       if (row.remove) {
         const rb = shift(row.remove);
-        g.lineStyle(1, 0x8a96a0, 0.6).strokeRect(rb.x + 0.5, rb.y + 0.5, rb.w - 1, rb.h - 1);
+        g.lineStyle(1, COLORS.steel, lineAlpha(0.6)).strokeRect(
+          rb.x + 0.5,
+          rb.y + 0.5,
+          rb.w - 1,
+          rb.h - 1,
+        );
         this.text(t('ui.research.queue.remove'), rb.x + rb.w / 2, rb.y + rb.h / 2 - 7, {
           font: FONT_DISPLAY,
           size: 12,
@@ -699,12 +704,11 @@ export class ResearchView {
       const on = tab.tree === this.tree;
       const tv = view.trees.find((x) => x.tree === tab.tree)!;
       g.fillStyle(on ? COLORS.panelActive : COLORS.panel, 1).fillRect(b.x, b.y, b.w, b.h);
-      g.lineStyle(on ? 2 : 1, on ? TREE_COLOR[tab.tree] : 0x8a96a0, on ? 1 : 0.4).strokeRect(
-        b.x + 0.5,
-        b.y + 0.5,
-        b.w - 1,
-        b.h - 1,
-      );
+      g.lineStyle(
+        on ? 2 : 1,
+        on ? TREE_COLOR[tab.tree] : COLORS.steel,
+        on ? 1 : lineAlpha(0.4),
+      ).strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
       this.img(researchKeys.mark(tab.tree), b.x + (b.w - 32) / 2, b.y + 3, 32, 32);
       this.text(
         t('ui.research.tree_count', { done: tv.done, total: tv.total }),
@@ -774,7 +778,12 @@ export class ResearchView {
         b.y + 3,
         { font: FONT_DISPLAY, size: 16, bold: true, color: COLORS.textDim },
       );
-      g.lineStyle(1, 0x8a96a0, 0.25).lineBetween(b.x, b.y + b.h - 1, b.x + b.w, b.y + b.h - 1);
+      g.lineStyle(1, COLORS.steel, lineAlpha(0.25)).lineBetween(
+        b.x,
+        b.y + b.h - 1,
+        b.x + b.w,
+        b.y + b.h - 1,
+      );
     }
     for (const pl of lay.tiles) {
       if (!this.onScreen(pl.cell)) continue;
