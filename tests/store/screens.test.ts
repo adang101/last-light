@@ -254,4 +254,45 @@ describe('the dev provider', () => {
     expect(store.debug.status).toBe('pending');
     setStoreClient(null);
   });
+
+  it('asks the provider once however often the sheet is opened while it waits', async () => {
+    const s = busy();
+    const { store, opened } = ui(s);
+    let asked = 0;
+    setStoreClient({
+      buy: async () => ({ status: 'pending' }),
+      watchAd: () => {
+        asked++;
+        return new Promise(() => {});
+      },
+    });
+    const press = () =>
+      (opened.at(-1) as { actions(): { id: string; enabled: boolean; onClick(): void }[] })
+        .actions()
+        .find((a) => a.id === 'ad')!;
+    store.openStore();
+    press().onClick();
+    store.openStore();
+    expect(store.debug.status).toBe('waiting');
+    expect(press().enabled).toBe(false);
+    press().onClick();
+    expect(asked).toBe(1);
+    setStoreClient(null);
+  });
+});
+
+describe('the store’s manners', () => {
+  it('has no prices, pressure or currency tricks in its words', () => {
+    const words = Object.entries(tables.en)
+      .filter(
+        ([key]) => key.startsWith('ui.store.') || /^colony\.error\.(ad|speed|store)_/.test(key),
+      )
+      .map(([, text]) => text);
+    expect(words.length).toBeGreaterThan(40);
+    for (const text of words) {
+      expect(text).not.toMatch(
+        /[$€£¥!]|best|value|limited|hurry|last chance|ends in|discount|bonus|popular|deal|gems|coins/i,
+      );
+    }
+  });
 });

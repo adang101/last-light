@@ -306,8 +306,10 @@ export class MissionUi {
   openAfter(): void {
     const next = this.toastAfter ?? this.after;
     if (!next) return;
+    const before = this.after;
     this.after = next;
     this.toastAfter = null;
+    if (before && before !== next) before.onClose?.();
     this.host.closeOthers();
     this.setToast(false);
     this.panel.setActions([], false);

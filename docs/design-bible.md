@@ -2394,6 +2394,16 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Header:** the Ember's cryo stores, with racks of the same canisters, a porthole on Eden and a crew member at the counter. A store room, not a shop.
 - **Lab:** `pixel-lab.html?only=store`, on the sheets' own colours at 1x and 2x and in high contrast. `tests/pixel/store.test.ts` measures the same.
 
+*M4i screens as built* (`src/game/store`). With the switch off no control, word or picture of the store is made; offline counts as off.
+
+- **The door** is the Cryo-stock chip, drawn as a button while the store is open. No row is added; where the short bar folds the chip away it is behind More, and the bar folds again as the Store opens.
+- **The Store** is one sheet: the header, the title, the balance, what Cryo-stock is for, the packs, the free ways and the ad with how many are left. With no packs it says nothing is for sale. No prices are shown anywhere.
+- **Speed up** is a small button on the timer's own sheet (a room, its crafting and Hangar repairs; a colonist or soldier; a hull bay and the war table's Shuttle Bay; a settlement; a research node; a mission on its way home). A dig has no sheet of its own: while one runs, the action cluster's Digging button opens its speed-up. The speed-up sheet shows time left, what it becomes, the cost, the floor and Confirm, which spends the most that helps and that the player holds. The ad choice is under it.
+- **Stricter than asked:** the Store and the speed-up buttons are hidden wherever ads are refused for the moment, not only the ads: the prologue, the first session, an opened battle, while any incident burns and while a story choice waits.
+- **Provider:** `StoreClient` (buy, watch an ad) has no implementation in the product; without one the buttons say why. Granted and pending come from the server's reply, and the Cryo-stock arrives with the next sync.
+- **Dev switch:** `?store=fake` (a pretend provider with test packs) or `?store=on` (nothing configured), in a dev build on the local backend only; `?backend=local` with it. The fake runs the server's own handlers.
+- **Not done:** prices and real packs (owner's question); not tried with a real screen reader; the header picture is drawn at half size on a 1x screen narrower than 384 px.
+
 **Accessibility (M4h).**
 
 - **Text size** from 80% to 150% in four steps, applied to every text style, with sheets that reflow (no clipped text at 150% on a 360 by 640 portrait screen). A legible font option.

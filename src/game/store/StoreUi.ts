@@ -40,6 +40,8 @@ export interface StoreHost {
 
 export class StoreUi {
   private status: FlowStatus = { kind: 'idle' };
+  /** A purchase or an ad is with the provider: it outlives the sheet it was asked from. */
+  private inFlight = false;
   /** What the open sheet is: the Store, or a timer's key. */
   private open: 'store' | { timer: string } | null = null;
 
@@ -107,7 +109,7 @@ export class StoreUi {
 
   private present(what: 'store' | { timer: string }): void {
     if (!this.shown()) return;
-    this.status = { kind: 'idle' };
+    this.status = this.inFlight ? { kind: 'waiting' } : { kind: 'idle' };
     this.open = what;
     const after: AfterAction = {
       missionId: '',
@@ -153,7 +155,8 @@ export class StoreUi {
   }
 
   private async ask(request: () => Promise<StoreResult>): Promise<void> {
-    if (this.status.kind === 'waiting') return;
+    if (this.inFlight) return;
+    this.inFlight = true;
     this.status = { kind: 'waiting' };
     this.host.refreshSheet();
     let result: StoreResult;
@@ -164,6 +167,7 @@ export class StoreUi {
       console.warn('[store] the request failed', err);
       result = { status: 'failed', error: 'colony.error.store_unverified' };
     }
+    this.inFlight = false;
     this.status =
       result.status === 'failed'
         ? { kind: 'failed', error: result.error }
