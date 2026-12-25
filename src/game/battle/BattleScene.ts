@@ -665,6 +665,11 @@ export class BattleScene extends Phaser.Scene {
         this.startPinch();
         return;
       }
+      // a tap on the board shuts an open tray and is spent on that
+      if (this.hud.closeTrays()) {
+        this.dragStart = null;
+        return;
+      }
       this.dragStart = pointerXY(p);
       this.dragging = false;
     });
@@ -696,6 +701,7 @@ export class BattleScene extends Phaser.Scene {
     }
     switch (e.code) {
       case 'Escape':
+        if (this.hud.closeTrays()) return;
         if (
           this.pending ||
           this.mode === 'shoot' ||

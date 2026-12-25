@@ -107,6 +107,7 @@ export class AbilityBarView {
   private x = 0;
   private y = 0;
   private gap = SLOT_GAP;
+  private on = true;
 
   constructor(scene: Phaser.Scene, root: Phaser.GameObjects.Container, hooks: BarHooks) {
     for (let i = 0; i < BAR_MAX; i++) {
@@ -127,7 +128,8 @@ export class AbilityBarView {
 
   /** Screen rectangle taken by the slots that are shown (zero width when none). */
   rect(): { x: number; y: number; w: number; h: number } {
-    return { x: this.x, y: this.y, w: barWidth(this.shown.length, this.gap), h: SLOT };
+    const n = this.on ? this.shown.length : 0;
+    return { x: this.x, y: this.y, w: barWidth(n, this.gap), h: SLOT };
   }
 
   /** Show these slots; `off` dims the whole bar (the enemy's phase, an action playing). */
@@ -135,9 +137,15 @@ export class AbilityBarView {
     this.shown = slots;
     this.slots.forEach((v, i) => {
       const s = slots[i];
-      v.setVisible(s !== undefined);
+      v.setVisible(this.on && s !== undefined);
       if (s) v.show(s, off || (!s.available && s.frame === 'ready'));
     });
+  }
+
+  /** Put the whole bar away, or bring it back (the folded HUD's tray). */
+  setShown(on: boolean): void {
+    this.on = on;
+    this.slots.forEach((v, i) => v.setVisible(on && this.shown[i] !== undefined));
   }
 
   /** Centre of slot `i` (dev hook and tests). */

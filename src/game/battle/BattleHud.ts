@@ -86,6 +86,8 @@ export interface Rect {
 }
 
 const LOG_LINE_H = 15;
+/** The least share of the screen's height the board keeps (M4h): under it, the controls fold away (`compact`). */
+export const BOARD_SHARE = 0.45;
 /** Height of the top bar; the camera buttons and the minimap sit below it. */
 const TOP_H = 56;
 
@@ -104,6 +106,19 @@ function fitLine(obj: Phaser.GameObjects.Text, full: string, maxW: number): void
     else hi = mid - 1;
   }
   obj.setText(clip(full, lo));
+}
+
+/** What a soldier's card says about their state. */
+function unitFlags(u: BattleUnit): string[] {
+  const flags: string[] = [];
+  if (u.status === 'downed') flags.push(t('battle.status.downed', { turns: u.bleedTurns ?? 0 }));
+  if (u.overwatch) flags.push(t('battle.status.overwatch'));
+  if (u.hunkered) flags.push(t('battle.status.hunkered'));
+  if (u.panicked) flags.push(t('battle.status.panicked'));
+  if (u.grit) flags.push(t('battle.status.grit'));
+  if (u.shieldBroken > 0) flags.push(t('battle.status.shield_broken'));
+  if (u.fleeing) flags.push(t('battle.status.fleeing'));
+  return flags;
 }
 
 /** All the on-screen controls of the battle. Text is always t(key). Positions come from layout(). */
@@ -164,6 +179,22 @@ export class BattleHud {
   private readonly resultStats: Phaser.GameObjects.Text;
   private readonly againBtn: HudButton;
   private readonly resultBackBtn: HudButton;
+
+  /**
+   * Folded controls (M4h), for a portrait screen where the standing ones would leave the board under `BOARD_SHARE`: the
+   * soldier on one card, the abilities in a tray that opens over the board and closes after a choice, the camera
+   * buttons behind View and the landmark's line behind Notes.
+   */
+  private compact = false;
+  private actionsOpen = false;
+  private viewOpen = false;
+  private notesOpen = false;
+  private readonly trayBg: HoloRect;
+  private readonly actionsBtn: HudButton;
+  private readonly viewBtn: HudButton;
+  private readonly notesBtn: HudButton;
+  /** The soldier card has a row for states (compact only). */
+  private flagRow = false;
 
   private readonly endTurn = new EndTurnControl();
   private readonly bar: AbilityBarView;
@@ -257,7 +288,11 @@ export class BattleHud {
         width: 90,
         height: 48,
         fontSize: 14,
-        onClick: () => cb.onAction(type),
+        onClick: () => {
+          this.actionsOpen = false;
+          this.applyFold();
+          cb.onAction(type);
+        },
       });
       btn.disabledClick = () => {
         const opt = this.model?.options?.find((o) => o.type === type);
@@ -291,6 +326,13 @@ export class BattleHud {
       fontSize: 16,
       onClick: cb.onCancel,
     });
+
+    this.trayBg = new HoloRect(scene, 'panel', true);
+    const fold = (labelKey: string, onClick: () => void) =>
+      new HudButton(scene, { labelKey, width: 76, height: 48, onClick });
+    this.actionsBtn = fold('battle.hud.actions', () => this.toggleFold('actions'));
+    this.viewBtn = fold('battle.hud.view', () => this.toggleFold('view'));
+    this.notesBtn = fold('battle.hud.notes', () => this.toggleFold('notes'));
 
     this.detailBg = new HoloRect(scene, 'alert', true);
     this.detailText = text(13);
@@ -346,6 +388,10 @@ export class BattleHud {
       this.flagText,
       this.apLabel,
       this.nextBtn,
+      this.viewBtn,
+      this.notesBtn,
+      this.actionsBtn,
+      this.trayBg,
       ...this.abilityBtns.values(),
       this.endBtn,
       this.confirmBtn,
@@ -365,7 +411,13 @@ export class BattleHud {
       this.againBtn,
       this.resultBackBtn,
     ]);
-    this.bar = new AbilityBarView(scene, this.root, { onTap: (i) => cb.onAbility(i) });
+    this.bar = new AbilityBarView(scene, this.root, {
+      onTap: (i) => {
+        this.actionsOpen = false;
+        this.applyFold();
+        cb.onAbility(i);
+      },
+    });
     this.root.setDepth(1000);
     this.showResult(null);
     this.logBg.on('wheel', (_p: unknown, _dx: number, dy: number) =>
@@ -415,7 +467,9 @@ export class BattleHud {
 
     let bottomTop: number;
     const mapW = w;
-    if (this.wide) {
+    this.compact = !this.wide && h - this.stackH(w, h) - 4 - topH < h * BOARD_SHARE;
+    if (this.compact) bottomTop = this.layoutCompact(w, h);
+    else if (this.wide) {
       const barH = 88;
       bottomTop = h - barH;
       const panelW = 372;
@@ -438,14 +492,10 @@ export class BattleHud {
       this.detailAnchor = { x: pad, bottom: bottomTop - 8, w: 360 };
     } else {
       const rowH = 56;
-      const panelH = textScale() > 1 ? this.largePanelH() : 64;
-      // with large text a button holds its name over its cost
-      const abilH = textScale() > 1 ? 58 : 48;
+      const { panelH, abilH, cols } = this.classic(w, h);
       const g = 6;
-      const cols = this.abilityCols(w, h);
-      const rows = Math.ceil(this.order.length / cols);
       const barH = this.barOn ? SLOT + g : 0;
-      const stack = panelH + g + barH + (abilH + g) * rows + g + rowH + pad;
+      const stack = this.stackH(w, h);
       bottomTop = h - stack;
       this.placePanel(pad, bottomTop, w - pad * 2, panelH);
       const fit = barFit(w);
@@ -467,6 +517,13 @@ export class BattleHud {
     const oneRow = textScale() > 1;
     this.zoomBtn.setPosition(oneRow ? pad + (76 + 6) * 2 : pad, oneRow ? topH + 8 : topH + 62);
     this.mapBtn.setPosition(pad + 76 + 6, topH + 8);
+    if (this.compact) {
+      this.viewBtn.setPosition(pad, topH + 8);
+      this.rotateBtn.setPosition(pad + 82, topH + 8);
+      this.mapBtn.setPosition(pad + 82 * 2, topH + 8);
+      this.zoomBtn.setPosition(pad + 82 * 3, topH + 8);
+      this.notesBtn.setPosition(w - pad - 76, topH + 8);
+    }
 
     // Log panel
     const logW = this.wide ? 272 : w - pad * 2;
@@ -503,13 +560,123 @@ export class BattleHud {
     const left = last.x + last.width + pad;
     this.landmarkText.setFontSize(textPx(w < 380 ? 11 : 12));
     // with large text the camera row leaves it too little width: it goes under the buttons
-    const under = textScale() > 1 && !this.wide;
+    const under = (textScale() > 1 || this.compact) && !this.wide;
     this.landmarkText
       .setPosition(right, under ? topH + 60 : topH + 8)
       .setWordWrapWidth(under ? boardW - 3 * pad : Math.max(120, right - left - 16));
     this.applyLogVisibility();
     if (this.model) this.update(this.model);
     return this.mapArea;
+  }
+
+  /** The measures of the standing controls on a portrait screen. */
+  private classic(w: number, h: number): { panelH: number; abilH: number; cols: number } {
+    const large = textScale() > 1;
+    // with large text a button holds its name over its cost
+    return {
+      panelH: large ? this.largePanelH() : 64,
+      abilH: large ? 58 : 48,
+      cols: this.abilityCols(w, h),
+    };
+  }
+
+  /** The height the standing controls take from the bottom of a portrait screen. */
+  private stackH(w: number, h: number): number {
+    const { panelH, abilH, cols } = this.classic(w, h);
+    const rows = Math.ceil(this.order.length / cols);
+    const barH = this.barOn ? SLOT + 6 : 0;
+    return panelH + 6 + barH + (abilH + 6) * rows + 6 + 56 + 8;
+  }
+
+  /** The folded controls: the soldier's card and one row of buttons; the tray stands over the board. */
+  private layoutCompact(w: number, h: number): number {
+    const pad = 8;
+    const g = 6;
+    const name = Math.ceil(textPx(16) * 1.35);
+    const row = Math.ceil(textPx(12) * 1.35);
+    const panelH = Math.max(64, name + row * (this.flagRow ? 3 : 2) + 8);
+    const rowH = 56;
+    const bottomTop = h - (panelH + g + rowH + pad);
+    this.placePanel(pad, bottomTop, w - pad * 2, panelH);
+    const abilH = textScale() > 1 ? 58 : 48;
+    const cols = 4;
+    const rows = Math.ceil(this.order.length / cols);
+    const barH = this.barOn ? SLOT + g : 0;
+    const trayH = g + barH + (abilH + g) * rows;
+    const trayY = bottomTop - 4 - trayH;
+    this.trayBg.setPosition(pad - 4, trayY).setSize(w - (pad - 4) * 2, trayH);
+    const fit = barFit(w);
+    this.bar.place(fit.x, trayY + g, fit.gap);
+    const bw = (w - pad * 2 - g * (cols - 1)) / cols;
+    this.order.forEach((type, i) => {
+      (this.abilityBtns.get(type) as HudButton)
+        .resize(bw, abilH)
+        .setPosition(
+          pad + (i % cols) * (bw + g),
+          trayY + g + barH + Math.floor(i / cols) * (abilH + g),
+        );
+    });
+    this.detailAnchor = { x: pad, bottom: bottomTop - 6, w: w - pad * 2 };
+    return bottomTop;
+  }
+
+  /** The row under the soldier's card: Actions beside End turn, or beside Cancel and Confirm. */
+  private placeFoldRow(): void {
+    const pad = 8;
+    const y = this.h - pad - 56;
+    const actionsW = 96;
+    this.actionsBtn.resize(actionsW, 56).setPosition(pad, y);
+    const x = pad + actionsW + 6;
+    const room = this.w - x - pad;
+    this.endBtn.resize(room, 56).setPosition(x, y);
+    const cancelW = 92;
+    this.cancelBtn.resize(cancelW, 56).setPosition(x, y);
+    this.confirmBtn.resize(room - cancelW - 6, 56).setPosition(x + cancelW + 6, y);
+  }
+
+  private toggleFold(which: 'actions' | 'view' | 'notes'): void {
+    if (which === 'actions') this.actionsOpen = !this.actionsOpen;
+    if (which === 'view') this.viewOpen = !this.viewOpen;
+    if (which === 'notes') this.notesOpen = !this.notesOpen;
+    if (this.model) this.update(this.model);
+  }
+
+  /** Shut whatever stands open over the board; true when something did. */
+  closeTrays(): boolean {
+    if (!this.compact || !(this.actionsOpen || this.viewOpen || this.notesOpen)) return false;
+    this.actionsOpen = this.viewOpen = this.notesOpen = false;
+    if (this.model) this.update(this.model);
+    return true;
+  }
+
+  get folded(): boolean {
+    return this.compact;
+  }
+
+  /** Show what the fold has open and hide the rest. */
+  private applyFold(): void {
+    const tray = !this.compact || this.actionsOpen;
+    for (const [type, btn] of this.abilityBtns)
+      btn.setVisible(tray && (this.order as readonly string[]).includes(type));
+    this.bar.setShown(tray);
+    this.trayBg.setVisible(this.compact && this.actionsOpen);
+    this.actionsBtn.setVisible(this.compact).setOn(this.actionsOpen);
+    this.viewBtn.setVisible(this.compact).setOn(this.viewOpen);
+    const camera = !this.compact || this.viewOpen;
+    for (const b of [this.rotateBtn, this.zoomBtn, this.mapBtn]) b.setVisible(camera);
+    const landmark = !!this.model?.landmark;
+    this.notesBtn
+      .setVisible(this.compact && landmark && !this.viewOpen)
+      .setOn(this.notesOpen);
+    this.landmarkText.setVisible(
+      landmark &&
+        (this.wide || !this.logOpen) &&
+        (!this.compact || (this.notesOpen && !this.viewOpen)),
+    );
+    if (this.compact && this.actionsOpen) {
+      this.detailBg.setVisible(false);
+      this.detailText.setVisible(false);
+    }
   }
 
   /** Open or close the log column; the caller re-runs layout() to refit the board. */
@@ -536,17 +703,15 @@ export class BattleHud {
 
   /** The camera buttons' rectangles (their positions are their top-left corners). */
   cameraRects(): Rect[] {
-    return [this.rotateBtn, this.zoomBtn, this.mapBtn].map((b) => ({
-      x: b.x,
-      y: b.y,
-      w: b.width,
-      h: b.height,
-    }));
+    return [this.viewBtn, this.notesBtn, this.rotateBtn, this.zoomBtn, this.mapBtn]
+      .filter((b) => b.visible)
+      .map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
   }
 
   /** Top-left of the free map corner under the camera buttons (where the minimap sits). */
   minimapAnchor(): { x: number; y: number } {
-    return { x: this.rotateBtn.x, y: this.zoomBtn.y + 48 + 6 };
+    const above = this.compact ? this.viewBtn : this.zoomBtn;
+    return { x: 8, y: above.y + 48 + 6 };
   }
 
   avoidRects(): Rect[] {
@@ -561,6 +726,13 @@ export class BattleHud {
     if (this.wide && this.barOn && this.bar.rect().w > 0) r.push(this.bar.rect());
     const line = this.landmarkRect();
     if (line) r.push(line);
+    if (this.trayBg.visible)
+      r.push({
+        x: this.trayBg.x,
+        y: this.trayBg.y,
+        w: this.trayBg.width,
+        h: this.trayBg.height,
+      });
     if (this.logOpen)
       r.push({ x: this.logBg.x, y: this.logBg.y, w: this.logBg.width, h: this.logBg.height });
     return r;
@@ -630,6 +802,11 @@ export class BattleHud {
   /** Where the unit card's rows stand: the designed places, or one under another with large text. */
   private panelRows(): { hp: number; shield: number; ap: number; flags: number } {
     const { y } = this.panelRect;
+    if (this.compact) {
+      const row = Math.ceil(textPx(12) * 1.35);
+      const hp = y + 3 + Math.ceil(textPx(16) * 1.35);
+      return { hp, shield: hp, ap: hp + row, flags: hp + row * 2 };
+    }
     if (textScale() <= 1) return { hp: y + 24, shield: y + 42, ap: y + 6, flags: y + 42 };
     const row = Math.ceil(textPx(12) * 1.35);
     const hp = y + 3 + Math.ceil(textPx(16) * 1.35);
@@ -648,7 +825,7 @@ export class BattleHud {
     this.nameText.setPosition(x + 8, y + 5);
     this.hpText.setPosition(x + 8, y + 24);
     this.shieldText.setPosition(x + 8, y + 42);
-    if (textScale() > 1) return; // large text: `flowPanel` places the words when it knows them
+    if (textScale() > 1 || this.compact) return; // large text: `flowPanel` places the words when it knows them
     const c2 = x + split + 24;
     this.apLabel.setPosition(c2, y + 6);
     this.statText.setPosition(c2, y + 24);
@@ -667,12 +844,17 @@ export class BattleHud {
   update(m: HudModel): void {
     this.model = m;
     const slots = this.barOn ? (m.bar ?? []) : [];
+    const flagRow = !!m.unit && unitFlags(m.unit).length > 0;
+    if (flagRow !== this.flagRow) {
+      this.flagRow = flagRow;
+      if (this.compact) return this.layout(this.w, this.h) as never;
+    }
     this.bar.update(slots, m.busy || m.phase !== 'player');
     // a header that grew or shrank moves the board and the camera buttons with it
     if (this.topBarHeight(this.w) !== this.topH) return this.layout(this.w, this.h) as never;
     this.placeHeader();
     const landmark = m.landmark ?? '';
-    this.landmarkText.setText(landmark).setVisible(!!landmark && (this.wide || !m.logOpen));
+    this.landmarkText.setText(landmark);
     this.speedBtn.setLabel(`battle.hud.speed_${m.speed}`);
     this.zoomBtn.setLabel(`battle.hud.zoom_${m.zoom}`);
     this.mapBtn
@@ -699,7 +881,7 @@ export class BattleHud {
           : t('battle.hud.unit_enemy', { name: t(u.nameKey) }),
       );
       // Ellipsize: the name must not run into the AP label's column (390 px wide screens).
-      const large = textScale() > 1;
+      const large = textScale() > 1 || this.compact;
       const rows = this.panelRows();
       const maxW = large ? this.panelRect.w - 60 - 24 : this.apLabel.x - this.nameText.x - 8;
       let label = this.nameText.text;
@@ -723,7 +905,7 @@ export class BattleHud {
         if (i < lit) this.panelGfx.fillStyle(col, 1).fillRect(px, rows.hp + 3, pw, 8);
         else this.panelGfx.fillStyle(0x2a323a, 1).fillRect(px, rows.hp + 3, pw, 8);
       }
-      if (u.maxShield > 0) {
+      if (u.maxShield > 0 && !this.compact) {
         this.panelGfx.fillStyle(0x2a323a, 1).fillRect(x + 8, rows.shield + 2, 90, 8);
         this.panelGfx
           .fillStyle(UNIT_COLORS.teal, 1)
@@ -742,6 +924,7 @@ export class BattleHud {
           .setPosition(x + 8, rows.shield);
       // AP pips: filled = left, hollow = spent.
       const c2 = large ? x + 8 : this.apLabel.x;
+      if (!large) this.statText.setScale(1);
       if (large) this.apLabel.setPosition(c2, rows.ap);
       this.apLabel.setText(soldier ? t('battle.hud.ap') : '');
       if (soldier) {
@@ -759,17 +942,10 @@ export class BattleHud {
       this.statText.setText(
         soldier && u.medkits > 0 ? `${ammo}  ${t('battle.hud.medkits', { n: u.medkits })}` : ammo,
       );
-      const flags: string[] = [];
-      if (u.status === 'downed')
-        flags.push(t('battle.status.downed', { turns: u.bleedTurns ?? 0 }));
-      if (u.overwatch) flags.push(t('battle.status.overwatch'));
-      if (u.hunkered) flags.push(t('battle.status.hunkered'));
-      if (u.panicked) flags.push(t('battle.status.panicked'));
-      if (u.grit) flags.push(t('battle.status.grit'));
-      if (u.shieldBroken > 0) flags.push(t('battle.status.shield_broken'));
-      if (u.fleeing) flags.push(t('battle.status.fleeing'));
+      const flags = unitFlags(u);
       this.flagText.setText(flags.join(' · '));
-      if (large) {
+      if (this.compact) this.flowFolded(u, soldier);
+      else if (large) {
         // ammo beside the action points, the states on the row under them
         this.statText.setPosition(soldier ? x + 8 + this.apLabel.width + 54 : x + 8, rows.ap);
         fitText(this.statText, this.panelRect.w - 72 - (this.statText.x - x));
@@ -792,7 +968,6 @@ export class BattleHud {
       btn.setSub(`${hot}${cost}`.trim());
       btn.setEnabled(!!opt && opt.available && !m.busy && m.phase === 'player');
       btn.setOn(m.activeAction === type);
-      btn.setVisible(true);
       if (!showAbilities) btn.setEnabled(false);
     }
 
@@ -803,10 +978,18 @@ export class BattleHud {
     this.confirmBtn.setVisible(m.hasPending);
     this.cancelBtn.setVisible(m.hasPending);
     this.confirmBtn.setEnabled(!m.busy);
+    if (this.compact) {
+      this.placeFoldRow();
+      const active = m.activeAction && this.abilityBtns.has(m.activeAction);
+      this.actionsBtn.setSub(active ? t(`battle.action.${m.activeAction}`) : '');
+      this.actionsBtn.setEnabled(showAbilities && !m.busy && m.phase === 'player');
+      if (!showAbilities || m.busy) this.actionsOpen = false;
+    }
 
     // Detail card (hints, previews)
     // large text on a short screen: the standing how-to-move hint would cover the board and the camera buttons
-    const standing = textScale() > 1 && this.h < 700 && m.detail === t('battle.hint.move');
+    const standing =
+      (this.compact || (textScale() > 1 && this.h < 700)) && m.detail === t('battle.hint.move');
     if (m.detail && !standing) {
       this.detailText.setText(m.detail).setWordWrapWidth(this.detailAnchor.w - 16);
       // a long hint in large text must not climb over the header
@@ -827,6 +1010,28 @@ export class BattleHud {
       this.detailBg.setVisible(false);
       this.detailText.setVisible(false);
     }
+    this.applyFold();
+  }
+
+  /** The soldier's card when folded: the name, the health and armour, then action points and ammo, then states. */
+  private flowFolded(u: BattleUnit, soldier: boolean): void {
+    const { x, y, w } = this.panelRect;
+    const row = Math.ceil(textPx(12) * 1.35);
+    const hp = y + 3 + Math.ceil(textPx(16) * 1.35);
+    this.shieldText.setText(
+      u.maxShield > 0
+        ? t('battle.hud.shield', { n: u.shield, max: u.maxShield })
+        : u.armor > 0
+          ? t('battle.hud.armor', { n: u.armor })
+          : '',
+    );
+    this.shieldText.setPosition(this.hpText.x + this.hpText.width + 10, hp);
+    fitText(this.shieldText, x + w - 72 - this.shieldText.x);
+    this.apLabel.setPosition(x + 8, hp + row);
+    this.statText.setPosition(soldier ? x + 8 + this.apLabel.width + 54 : x + 8, hp + row);
+    fitText(this.statText, x + w - 72 - this.statText.x);
+    this.flagText.setPosition(x + 8, hp + row * 2).setWordWrapWidth(null);
+    fitText(this.flagText, w - 80);
   }
 
   /** Frame update: drives the End Turn hold fill. */
@@ -1002,6 +1207,9 @@ export class BattleHud {
       zoom: rect(this.zoomBtn),
       map: rect(this.mapBtn),
       next: rect(this.nextBtn),
+      actions: rect(this.actionsBtn),
+      view: rect(this.viewBtn),
+      notes: rect(this.notesBtn),
       endTurn: rect(this.endBtn),
       confirm: rect(this.confirmBtn),
       cancel: rect(this.cancelBtn),
