@@ -574,7 +574,9 @@ describe('what a screen is told', () => {
     expect(views[0]).toEqual(views[1]);
     const brief = views[0]!.brief!;
     expect(brief.chanceIfTrap).toBeLessThanOrEqual(brief.chance);
-    expect(callStrength({ ...call, trap: true }, true)).toBeGreaterThan(card.garrison.strength);
+    expect(callStrength({ ...call, trap: true }, s.campaign.act, true)).toBeGreaterThan(
+      card.garrison.strength,
+    );
     // Intel as the hex has it.
     expect(card.garrison.pods).toBeNull();
     s.intel[call.hex] = s.minute;
@@ -615,7 +617,7 @@ describe('what a screen is told', () => {
     s.calls!.nextAt = null;
     const r = simulate(markSeen(cloneState(s), s.minute), call.closesAt + 1);
     const report = buildColonyReport(s, r.state, r.events);
-    const entry = report.entries.find((e) => e.kind === 'call')!;
+    const entry = report.entries.find((e) => e.kind === 'call' && e.what === 'let_go')!;
     expect(entry).toMatchObject({ what: 'let_go', away: true });
     const line = entryText(entry, { state: r.state } as never).text;
     expect(line).toContain(t('call.supply_column.name'));

@@ -1,7 +1,7 @@
 /**
  * The nine twists (bible: "Calls (M4k)"): one thing that makes a call different. Each changes the battle fought by hand
  * (see `src/shared/battle/twists.ts` and the call's garrison) and, where the formula has something to weigh, the
- * auto-resolve odds. Text: `call.twist.<id>.name` and `.desc`.
+ * auto-resolve odds (`garrison` is the twist's share of the call's guards' weight). Text: `call.twist.<id>.name` and `.desc`.
  */
 import type { ModifierId } from '../missions/modifiers';
 
@@ -43,15 +43,30 @@ const twist = (id: TwistId, d: Partial<TwistDef> = {}): TwistDef => ({
 
 export const TWISTS: readonly TwistDef[] = [
   twist('second_wave'),
-  twist('double_prize', { pay: 2, conflicts: ['contested'] }),
-  twist('scattered', { chance: -5 }),
+  twist('double_prize', { garrison: 0.05, pay: 2, conflicts: ['contested'] }),
+  twist('scattered', { garrison: -0.05, chance: -5 }),
   twist('borrowed_ground'),
-  twist('guest'),
-  twist('false_call'),
-  twist('already_looted', { pay: 0.6, conflicts: ['relic', 'contested'] }),
-  twist('hard_light', { garrison: 0.15 }),
-  twist('no_dropship'),
+  twist('guest', { garrison: -0.05 }),
+  // Bait is a fight already: no second claim on the ground on top of it.
+  twist('false_call', { garrison: 0.05, conflicts: ['contested'] }),
+  twist('already_looted', { garrison: -0.05, pay: 0.6, conflicts: ['relic', 'contested'] }),
+  twist('hard_light', { garrison: 0.05 }),
+  twist('no_dropship', { garrison: -0.05 }),
 ];
+
+/** Pairings that fight unlike their archetype and twist taken together: added to the guards' weight as a share. */
+export const CALL_PAIRING_WEIGHT: Readonly<Record<string, number>> = {
+  'supply_column:borrowed_ground': 0.1,
+  'downed_drone:borrowed_ground': 0.1,
+  'precursor_cache:already_looted': 0.1,
+  'listening_post:no_dropship': 0.05,
+  'garrison_relief:second_wave': 0.1,
+  'storm_salvage:false_call': 0.15,
+  'cut_off_crew:borrowed_ground': 0.1,
+  'precursor_cache:second_wave': -0.1,
+};
+/** A sprung trap (false call) on auto-resolve: added to the guards' weight as a share. */
+export const TRAP_WEIGHT = 0.2;
 
 export const getTwist = (id: TwistId): TwistDef => TWISTS.find((t) => t.id === id) as TwistDef;
 
@@ -64,15 +79,15 @@ export const WAVE_UNITS: readonly (readonly string[])[] = [
 ];
 /** Double the prize: the elite pod that comes with it, by Alert tier. */
 export const ELITE_PODS: readonly (readonly string[])[] = [
-  ['warden', 'skitter'],
-  ['warden', 'sentry'],
+  ['skitter', 'skitter'],
+  ['skitter', 'skitter'],
   ['stalker', 'warden'],
 ];
 /** False call: the odds Wren may give that the beacon is bait, and the pod lying in wait. */
 export const TRAP_ODDS: readonly number[] = [20, 30, 40];
 export const TRAP_PODS: readonly (readonly string[])[] = [
   ['mote', 'mote', 'skitter'],
-  ['skitter', 'warden', 'mote'],
+  ['skitter', 'skitter', 'mote'],
   ['warden', 'sentry', 'skitter'],
 ];
 /** A won trap pays this much more. */

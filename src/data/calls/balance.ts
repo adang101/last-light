@@ -8,7 +8,7 @@ const DAY = 24 * HOUR;
 
 /** Calls begin with this Act I chapter (and go on through every later chapter and act). */
 export const CALLS_FROM_CHAPTER = 3;
-/** Minutes after one call closes before the next one opens. */
+/** Minutes from one draw's opening to the next draw. With `CALL_MAX_OPEN` standing, the draw waits for a place. */
 export const CALL_GAP: readonly [number, number] = [18 * HOUR, 30 * HOUR];
 /** Minutes after calls first become possible before the first one, on top of the chapter's quiet. */
 export const CALL_FIRST_DELAY: readonly [number, number] = [0, 6 * HOUR];
@@ -35,6 +35,15 @@ export const CALL_CHAIN_MAX = 3;
 export const CALL_LEAD_PAY = 1.25;
 /** The chance (percent) a call in Act II rolls a modifier (never more than one). */
 export const CALL_MODIFIER_PERCENT = 50;
+/**
+ * What a call's guards weigh on auto-resolve, by act, before the archetype's and the twist's own weights: a call is not
+ * judged by the general garrison sum, which finds its light patrols a walkover. Set so the act's sensible squad (Act I:
+ * five Privates in Mk I, S 276; Act II: five Sergeants in Mk II, S 456) gets about 72 unscouted at Alert tier 2 on a call
+ * whose weights are 1, near what the same fights come to by hand.
+ */
+export const CALL_GUARD_WEIGHT: Readonly<Record<1 | 2, number>> = { 1: 217, 2: 359 };
+/** No squad does better than this on a call on auto. */
+export const CALL_CHANCE_MAX = 90;
 /** A partial success pays this share of the terms. */
 export const CALL_PARTIAL_PAY = 0.5;
 /** A call that closes while the player is away takes its consequence at this strength. */

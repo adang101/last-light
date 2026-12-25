@@ -449,7 +449,8 @@ class Player implements Hand {
     if (this.s.campaign.act !== 2) return;
     // The Plough can wait, so the new land keeps its garrison for it.
     if (storySites(this.s).some((x) => x.open && !x.boss)) this.muster(minute);
-    if (this.s.missions.length > 0) return;
+    // A squad out answering Eden (M4k) is not the story's: with a second squad allowed, the story still goes.
+    if (this.s.missions.some((m) => m.callId === undefined)) return;
     for (const site of storySites(this.s).filter((x) => x.open)) {
       const pool = this.ready(minute).filter((c) => !site.drop || isCinder(c));
       const ids = site.boss ? ploughSquad(this, minute) : this.squad(pool, site.kind === 'capture');
@@ -808,6 +809,8 @@ export interface ActTwoOptions {
   from?: ColonyState;
   /** Stop before acting in the first session that opens with this true. */
   before?: (s: ColonyState) => boolean;
+  /** Called at the end of an attended session, after the story has had its pick of the squads. */
+  after?: (s: ColonyState) => void;
   /** Skip the session when this says so (a player who stays away). */
   attend?: (index: number) => boolean;
 }
@@ -858,6 +861,7 @@ export function runActTwo(seed: number, opts: ActTwoOptions = {}): ActTwoRun {
       p.modes = new Set<Mode>();
       if (p.s.campaign.act === 2) openedAt.push(p.s.signal?.detection ?? 0);
       const end = p.session(minute);
+      opts.after?.(p.s);
       record(end);
     }
     if (day - firstDay > max) break;

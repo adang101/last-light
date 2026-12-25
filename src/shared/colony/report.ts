@@ -294,6 +294,11 @@ export function buildColonyReport(
   const stillStriking = new Map<ReportEntry, Set<string>>();
   let lastStrike: Extract<ReportEntry, { kind: 'strike' }> | null = null;
 
+  // Calls that came and went with nobody there: neither their coming nor their going is told.
+  const unseenCalls = new Set(
+    events.flatMap((e) => (e.type === 'call_closed' && e.unseen ? [e.callId] : [])),
+  );
+
   for (const e of events) {
     switch (e.type) {
       case 'tray_full': {
@@ -376,6 +381,7 @@ export function buildColonyReport(
         entries.push({ kind: 'restored', minute: e.minute, hex: e.hex });
         break;
       case 'call_opened':
+        if (unseenCalls.has(e.callId)) break;
         entries.push({
           kind: 'call',
           minute: e.minute,
@@ -390,6 +396,7 @@ export function buildColonyReport(
         });
         break;
       case 'call_closed':
+        if (e.unseen) break;
         entries.push({
           kind: 'call',
           minute: e.minute,

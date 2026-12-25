@@ -7979,7 +7979,11 @@ var ARCHETYPES = [
     kind: "recovery",
     survivors: 4,
     hex: {},
-    pods: [["mote", "mote", "skitter"]],
+    pods: [
+      ["mote", "mote", "skitter"],
+      ["mote", "skitter", "skitter"]
+    ],
+    weight: 0.95,
     pay: { colonists: [4, 10] },
     cost: { id: "gone" },
     twists: ["scattered", "guest", "false_call", "no_dropship", "borrowed_ground", "hard_light"],
@@ -7995,6 +7999,7 @@ var ARCHETYPES = [
       ["mote", "skitter", "warden"],
       ["mote", "mote", "warden"]
     ],
+    weight: 1,
     pay: { alloys: [200, 260], salvage: [25, 30] },
     cost: { id: "strike_boost", amount: 0.1 },
     twists: ["second_wave", "double_prize", "scattered", "borrowed_ground", "hard_light", "guest"]
@@ -8009,6 +8014,7 @@ var ARCHETYPES = [
       ["skitter", "mote", "warden"],
       ["mote", "mote", "skitter"]
     ],
+    weight: 1,
     pay: { data: [80, 100], intelHexes: 2 },
     cost: { id: "noise", detection: 3, footprint: 2, minutes: 2 * DAY2 },
     twists: [
@@ -8028,8 +8034,9 @@ var ARCHETYPES = [
     hex: {},
     pods: [
       ["skitter", "skitter", "mote"],
-      ["warden", "mote", "mote"]
+      ["warden", "mote"]
     ],
+    weight: 1.05,
     pay: { salvage: [30, 40] },
     cost: { id: "seals" },
     twists: ["double_prize", "hard_light", "second_wave", "already_looted", "borrowed_ground"],
@@ -8043,8 +8050,9 @@ var ARCHETYPES = [
     hex: {},
     pods: [
       ["skitter", "warden"],
-      ["mote", "mote", "skitter"]
+      ["mote", "mote", "skitter", "skitter"]
     ],
+    weight: 0.95,
     pay: { signature: 3 },
     cost: { id: "signature", amount: 2, minutes: 2 * DAY2 },
     twists: ["second_wave", "hard_light", "scattered", "no_dropship", "borrowed_ground"],
@@ -8062,6 +8070,7 @@ var ARCHETYPES = [
       ["warden", "skitter", "skitter"],
       ["mote", "mote", "skitter"]
     ],
+    weight: 0.95,
     pay: { colonists: [3, 5], rareTrait: true },
     cost: { id: "gone" },
     twists: ["second_wave", "scattered", "guest", "false_call", "no_dropship", "borrowed_ground"]
@@ -8076,6 +8085,7 @@ var ARCHETYPES = [
       ["warden", "skitter", "skitter"],
       ["mote", "mote", "warden"]
     ],
+    weight: 1,
     pay: { stopsStrike: true },
     cost: { id: "strike" },
     twists: ["second_wave", "hard_light", "borrowed_ground", "guest", "scattered"]
@@ -8087,9 +8097,10 @@ var ARCHETYPES = [
     kind: "assault",
     hex: {},
     pods: [
-      ["stalker", "warden"],
-      ["mote", "mote", "skitter"]
+      ["stalker", "skitter"],
+      ["mote", "skitter"]
     ],
+    weight: 1,
     pay: { intelRegion: true },
     cost: { id: "region_garrisons", amount: 0.1, minutes: 2 * DAY2 },
     twists: ["scattered", "borrowed_ground", "guest", "hard_light"],
@@ -8106,6 +8117,7 @@ var ARCHETYPES = [
       ["skitter", "skitter", "warden"],
       ["mote", "mote", "skitter"]
     ],
+    weight: 1,
     pay: { alloys: [100, 140], salvage: [20, 30], gearPercent: 33 },
     cost: { id: "buried" },
     twists: ["already_looted", "double_prize", "no_dropship", "false_call", "borrowed_ground"]
@@ -8119,9 +8131,10 @@ var ARCHETYPES = [
     silent: true,
     hex: {},
     pods: [
-      ["mote", "mote", "skitter"],
+      ["mote", "mote", "skitter", "warden"],
       ["mote", "skitter", "warden"]
     ],
+    weight: 1,
     pay: { detection: 5 },
     cost: { id: "nothing" },
     twists: ["borrowed_ground", "guest", "no_dropship", "scattered"],
@@ -8148,6 +8161,8 @@ var CALL_LEAD_DELAY = [4 * HOUR3, 40 * HOUR3];
 var CALL_CHAIN_MAX = 3;
 var CALL_LEAD_PAY = 1.25;
 var CALL_MODIFIER_PERCENT = 50;
+var CALL_GUARD_WEIGHT = { 1: 217, 2: 359 };
+var CALL_CHANCE_MAX = 90;
 var CALL_PARTIAL_PAY = 0.5;
 var CALL_AWAY_STRENGTH = 0.5;
 var CALL_WALK_FACTOR = 3;
@@ -8177,15 +8192,27 @@ var twist = (id, d = {}) => ({
 });
 var TWISTS = [
   twist("second_wave"),
-  twist("double_prize", { pay: 2, conflicts: ["contested"] }),
-  twist("scattered", { chance: -5 }),
+  twist("double_prize", { garrison: 0.05, pay: 2, conflicts: ["contested"] }),
+  twist("scattered", { garrison: -0.05, chance: -5 }),
   twist("borrowed_ground"),
-  twist("guest"),
-  twist("false_call"),
-  twist("already_looted", { pay: 0.6, conflicts: ["relic", "contested"] }),
-  twist("hard_light", { garrison: 0.15 }),
-  twist("no_dropship")
+  twist("guest", { garrison: -0.05 }),
+  // Bait is a fight already: no second claim on the ground on top of it.
+  twist("false_call", { garrison: 0.05, conflicts: ["contested"] }),
+  twist("already_looted", { garrison: -0.05, pay: 0.6, conflicts: ["relic", "contested"] }),
+  twist("hard_light", { garrison: 0.05 }),
+  twist("no_dropship", { garrison: -0.05 })
 ];
+var CALL_PAIRING_WEIGHT = {
+  "supply_column:borrowed_ground": 0.1,
+  "downed_drone:borrowed_ground": 0.1,
+  "precursor_cache:already_looted": 0.1,
+  "listening_post:no_dropship": 0.05,
+  "garrison_relief:second_wave": 0.1,
+  "storm_salvage:false_call": 0.15,
+  "cut_off_crew:borrowed_ground": 0.1,
+  "precursor_cache:second_wave": -0.1
+};
+var TRAP_WEIGHT = 0.2;
 var getTwist = (id) => TWISTS.find((t) => t.id === id);
 var WAVE_TURNS = [4, 5, 6];
 var WAVE_UNITS = [
@@ -8194,14 +8221,14 @@ var WAVE_UNITS = [
   ["skitter", "warden", "mote"]
 ];
 var ELITE_PODS = [
-  ["warden", "skitter"],
-  ["warden", "sentry"],
+  ["skitter", "skitter"],
+  ["skitter", "skitter"],
   ["stalker", "warden"]
 ];
 var TRAP_ODDS = [20, 30, 40];
 var TRAP_PODS = [
   ["mote", "mote", "skitter"],
-  ["skitter", "warden", "mote"],
+  ["skitter", "skitter", "mote"],
   ["warden", "sentry", "skitter"]
 ];
 var TRAP_PAY = 1.5;
@@ -8224,9 +8251,9 @@ function callWave(c2) {
   if (c2.twist !== "second_wave" || c2.wave === void 0) return null;
   return WAVE_UNITS[c2.wave] ?? null;
 }
-function callStrength(c2, trap) {
-  const wave = callWave(c2);
-  return garrisonValue(callPods(c2, trap)) + (wave ? garrisonValue([wave]) : 0);
+function callStrength(c2, act, trap) {
+  const sprung = trap && c2.twist === "false_call" && c2.trap === true;
+  return CALL_GUARD_WEIGHT[act >= 2 ? 2 : 1] * getArchetype(c2.archetype).weight * (1 + getTwist(c2.twist).garrison) * (1 + (CALL_PAIRING_WEIGHT[`${c2.archetype}:${c2.twist}`] ?? 0)) * (sprung ? 1 + TRAP_WEIGHT : 1);
 }
 function scaledPods(pods, share) {
   const out = pods.map((p) => [...p]);
@@ -8879,7 +8906,13 @@ function guestFor(s, n, now) {
 function archetypeOrder(s, n) {
   const rng = callRng(s.seed, n, "kind");
   const seen = s.calls?.seen ?? {};
-  return ARCHETYPES.map((a2) => ({ a: a2, seen: seen[a2.id] ?? 0, roll: rng.next() })).sort((x, y) => x.seen - y.seen || x.roll - y.roll).map((x) => x.a).filter((a2) => archetypeOpen(s, a2));
+  const promised = new Set((s.calls?.open ?? []).map((c2) => c2.lead));
+  return ARCHETYPES.map((a2) => ({
+    a: a2,
+    seen: seen[a2.id] ?? 0,
+    held: promised.has(a2.id) ? 1 : 0,
+    roll: rng.next()
+  })).sort((x, y) => x.seen - y.seen || x.held - y.held || x.roll - y.roll).map((x) => x.a).filter((a2) => archetypeOpen(s, a2));
 }
 function payOf(s, a2, twist2, n, hex2, chain) {
   const rng = callRng(s.seed, n, "pay");
@@ -8918,6 +8951,7 @@ function modifierOf(s, a2, twist2, n) {
 var BIOMES = [
   .../* @__PURE__ */ new Set([...Object.values(BIOME_BY_TERRAIN), AEGIS_SITE_BIOME])
 ];
+var launchable = (s, a2) => a2.kind !== "capture" || s.eden.settlements.length > 0;
 function choose(s, n, now, o) {
   const order = archetypeOrder(s, n);
   if (o.archetype) {
@@ -8926,6 +8960,7 @@ function choose(s, n, now, o) {
   }
   const last = s.calls?.last;
   for (const a2 of order) {
+    if (!launchable(s, a2)) continue;
     const hex2 = pickHex(s, a2, n, o.apart ?? null);
     if (hex2 === null) continue;
     for (const twist2 of callRng(s.seed, n, `twist:${a2.id}`).shuffle(a2.twists)) {
@@ -8982,7 +9017,10 @@ function openCall(s, now, o = {}) {
   }
   const lead = callRng(s.seed, n, "lead");
   if (chain < CALL_CHAIN_MAX && (a2.silent || lead.chance(CALL_LEAD_PERCENT))) {
-    const others = ARCHETYPES.filter((x) => x.id !== a2.id && archetypeOpen(s, x));
+    const promised = new Set(calls.open.map((x) => x.lead));
+    const open = ARCHETYPES.filter((x) => x.id !== a2.id && archetypeOpen(s, x));
+    const unspoken = open.filter((x) => !promised.has(x.id));
+    const others = unspoken.length > 0 ? unspoken : open;
     const least = Math.min(...others.map((x) => calls.seen[x.id] ?? 0));
     const kinds = others.filter((x) => (calls.seen[x.id] ?? 0) === least);
     if (kinds.length > 0) call2.lead = lead.pick(kinds).id;
@@ -9019,7 +9057,7 @@ function draw(s, now, events) {
   const paired = callRng(s.seed, n, "pair").chance(CALL_PAIR_PERCENT);
   const first = openCall(s, now);
   if (!first) return false;
-  const second = paired ? openCall(s, now, { apart: first.hex }) : null;
+  const second = paired && s.calls.open.length < CALL_MAX_OPEN ? openCall(s, now, { apart: first.hex }) : null;
   if (second) {
     first.pair = second.id;
     second.pair = first.id;
@@ -9043,9 +9081,10 @@ function stepCalls(s, now, events) {
   }
   if (!callsPossible(s)) return;
   const calls = s.calls ??= newCalls();
+  if (s.colonists.filter((c2) => c2.soldier?.active).length < MIN_SQUAD) return;
   if (calls.lead) {
     const lead = calls.lead;
-    if (now < lead.at || calls.open.length >= CALL_MAX_OPEN) return;
+    if (now < Math.max(lead.at, calls.nextAt ?? 0) || calls.open.length >= CALL_MAX_OPEN) return;
     if (callsBlocked(s, now) || untouched(s, now)) return;
     const c2 = openCall(s, now, { archetype: lead.archetype, chain: lead.chain });
     if (!c2) {
@@ -9053,18 +9092,24 @@ function stepCalls(s, now, events) {
       return;
     }
     calls.lead = null;
+    calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
     announce(c2, true, events);
     return;
   }
-  if (calls.open.length > 0) return;
   if (calls.nextAt === null) {
-    const [lo, hi] = calls.count === 0 ? CALL_FIRST_DELAY : CALL_GAP;
-    calls.nextAt = now + callRng(s.seed, calls.count, "gap").int(lo, hi);
+    if (calls.count === 0) calls.nextAt = now + gapFrom(s, calls, CALL_FIRST_DELAY);
+    else calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
     return;
   }
-  if (now < calls.nextAt || callsBlocked(s, now) || untouched(s, now)) return;
-  calls.nextAt = draw(s, now, events) ? null : now + 60;
+  if (now < calls.nextAt || calls.open.length >= CALL_MAX_OPEN) return;
+  if (callsBlocked(s, now) || untouched(s, now)) return;
+  if (!draw(s, now, events)) {
+    calls.nextAt = now + 60;
+    return;
+  }
+  calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
 }
+var gapFrom = (s, calls, [lo, hi]) => callRng(s.seed, calls.count, "gap").int(lo, hi);
 function relief(s, c2, force, now) {
   const held = heldKeys(s.eden);
   const target = c2.target !== void 0 && held.has(c2.target) ? c2.target : weakestHexes(s)[0]?.hex;
@@ -9186,15 +9231,17 @@ function closeCall(s, c2, result, away, now, events, saved) {
   calls.open = calls.open.filter((x) => x.id !== c2.id);
   let people = 0;
   let lead = false;
+  const unseen = result === "let_go" && s.aegis.lastSeen < c2.openedAt;
   if (result === "won" || result === "partial") {
     people = reward(s, c2, result === "won" ? 1 : CALL_PARTIAL_PAY, saved, now);
     if (result === "won" && c2.lead !== void 0 && !calls.lead) {
       const wait = callRng(s.seed, c2.n, "lead-at").int(CALL_LEAD_DELAY[0], CALL_LEAD_DELAY[1]);
       calls.lead = { archetype: c2.lead, at: now + wait, chain: c2.chain + 1 };
-      calls.nextAt = null;
       lead = true;
     }
-  } else consequence(s, c2, away ? CALL_AWAY_STRENGTH : 1, now, events);
+  } else if (!unseen) {
+    consequence(s, c2, away ? CALL_AWAY_STRENGTH : 1, now, events);
+  }
   events.push({
     type: "call_closed",
     minute: now,
@@ -9204,7 +9251,8 @@ function closeCall(s, c2, result, away, now, events, saved) {
     result,
     away,
     colonists: people,
-    lead
+    lead,
+    ...unseen ? { unseen: true } : {}
   });
 }
 
@@ -9287,10 +9335,9 @@ function finishCall(s, m, now, events) {
   const result = m.support?.extracted ? "failed" : isSuccess(outcome) ? "won" : outcome === "partial" ? "partial" : "failed";
   closeCall(s, c2, result, away, now, events, m.result?.survivors);
 }
-function callOddsFactors(c2) {
-  const t = getTwist(c2.twist);
+function callOddsChance(c2) {
   const clock = getArchetype(c2.archetype).clock;
-  return { garrison: t.garrison, chance: t.chance + (clock?.chance ?? 0) };
+  return getTwist(c2.twist).chance + (clock?.chance ?? 0);
 }
 
 // src/shared/missions/intel.ts
@@ -9358,21 +9405,19 @@ function oddsFor(s, m, intel, minute, reveal2 = false) {
   const strength = squadStrength(records, m.supportId, minute);
   const f = factorsOf(m);
   const call2 = callOf(s, m);
-  const extra = call2 ? callOddsFactors(call2) : { garrison: 0, chance: 0 };
-  if (call2?.twist === "hard_light" && records.some((r) => r.classId === "engineer")) {
-    extra.garrison -= HARD_LIGHT_ENGINEER;
-  }
-  const garrison = (call2 ? callStrength(call2, reveal2) : garrisonValue(garrisonOf(s, m.kind, m.hex))) * (1 + f.garrison + extra.garrison);
+  const eased = call2?.twist === "hard_light" && records.some((r) => r.classId === "engineer") ? HARD_LIGHT_ENGINEER : 0;
+  const garrison = (call2 ? callStrength(call2, s.campaign.act, reveal2) : garrisonValue(garrisonOf(s, m.kind, m.hex))) * (1 + f.garrison - eased);
   const site3 = !call2 && storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : void 0;
   const odds = missionOdds({
     ...site3 ? { maxChance: site3.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {},
+    ...call2 ? { maxChance: CALL_CHANCE_MAX } : {},
     strength,
     garrison,
     intel,
     doctrine: m.doctrine,
     alertTier: alertTier(s),
     // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
-    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0) + f.chance + extra.chance
+    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0) + f.chance + (call2 ? callOddsChance(call2) : 0)
   });
   return { ...odds, strength, garrison };
 }
@@ -14197,6 +14242,9 @@ function buildColonyReport(before, after, events) {
   const openStrike = /* @__PURE__ */ new Map();
   const stillStriking = /* @__PURE__ */ new Map();
   let lastStrike = null;
+  const unseenCalls = new Set(
+    events.flatMap((e2) => e2.type === "call_closed" && e2.unseen ? [e2.callId] : [])
+  );
   for (const e2 of events) {
     switch (e2.type) {
       case "tray_full": {
@@ -14279,6 +14327,7 @@ function buildColonyReport(before, after, events) {
         entries.push({ kind: "restored", minute: e2.minute, hex: e2.hex });
         break;
       case "call_opened":
+        if (unseenCalls.has(e2.callId)) break;
         entries.push({
           kind: "call",
           minute: e2.minute,
@@ -14293,6 +14342,7 @@ function buildColonyReport(before, after, events) {
         });
         break;
       case "call_closed":
+        if (e2.unseen) break;
         entries.push({
           kind: "call",
           minute: e2.minute,

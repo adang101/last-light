@@ -1566,6 +1566,8 @@ export type ColonyEvent =
       colonists: number;
       /** It left a lead. */
       lead: boolean;
+      /** It opened and closed with nobody there: it cost nothing, and the report passes over it. */
+      unseen?: true;
     }
   /** The story moved (M3e part 2): `what` names it, `id` is the chapter, site, event, wake or sacrifice it is about. */
   | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number }

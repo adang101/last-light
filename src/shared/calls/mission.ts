@@ -167,9 +167,8 @@ export function finishCall(s: ColonyState, m: Mission, now: number, events: Colo
   closeCall(s, c, result, away, now, events, m.result?.survivors);
 }
 
-/** What a call's twist adds to the garrison's share and the chance on auto. */
-export function callOddsFactors(c: Call): { garrison: number; chance: number } {
-  const t = getTwist(c.twist);
+/** What a call's twist and clock add to the chance on auto (its guards' weight is in `callStrength`). */
+export function callOddsChance(c: Call): number {
   const clock = getArchetype(c.archetype).clock;
-  return { garrison: t.garrison, chance: t.chance + (clock?.chance ?? 0) };
+  return getTwist(c.twist).chance + (clock?.chance ?? 0);
 }
