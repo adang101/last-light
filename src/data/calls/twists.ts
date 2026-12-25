@@ -63,6 +63,7 @@ export const CALL_PAIRING_WEIGHT: Readonly<Record<string, number>> = {
   'garrison_relief:second_wave': 0.1,
   'storm_salvage:false_call': 0.15,
   'cut_off_crew:borrowed_ground': 0.1,
+  'cut_off_crew:second_wave': 0.08,
   'precursor_cache:second_wave': -0.1,
 };
 /** A sprung trap (false call) on auto-resolve: added to the guards' weight as a share. */
