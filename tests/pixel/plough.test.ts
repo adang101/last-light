@@ -164,12 +164,12 @@ describe('the Plough on the board', () => {
       timeMs: 0,
       phaseMs: 0,
       animate: true,
-      pace: 2.4,
+      pace: 3.2,
     };
     expect(selectPose({ ...base, laying: true })).toEqual({ pose: 'aim', frame: 0 });
     expect(selectPose({ ...base, moving: true, timeMs: 130 }).frame).toBe(0);
     expect(selectPose({ ...base, moving: true, timeMs: 300 }).frame).toBe(1);
     expect(selectPose({ ...base, moving: true, timeMs: 300, animate: false }).frame).toBe(0);
-    expect(selectPose({ ...base, pace: 1, moving: true, timeMs: 130 }).frame).toBe(1);
+    expect(selectPose({ ...base, pace: 1, moving: true, timeMs: 100 }).frame).toBe(1);
   });
 });

@@ -170,13 +170,13 @@ const marine = (cls: SoldierClass, cinder = false): PixelUnitSpec => ({
   cell: { ...MARINE_CELL },
   anchor: { ...UNIT_ANCHOR },
   scale: MARINE_SCALE,
-  height: [50, 72],
+  height: [50, cls === 'engineer' ? 72 : 63],
   shadow: { rx: 13, ry: 6 },
   hitPivot: 24,
   downedLift: DOWNED_LIFT,
   marine: cls,
   marks: { head: MARINE_HEAD[cls] ?? 51, chest: 32 },
-  ...(cinder ? { cinder: true, height: [50, 72] as const } : {}),
+  ...(cinder ? { cinder: true, height: [50, cls === 'engineer' ? 72 : 68] as const } : {}),
 });
 
 function unit(
@@ -415,7 +415,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     cell: { w: 80, h: 72 },
     anchor: { x: 40, y: 58 },
     scale: 1.1,
-    height: [26, 38],
+    height: [26, 46],
     shadow: { rx: 16, ry: 8 },
     hitPivot: 14,
     fall: 'settle',
