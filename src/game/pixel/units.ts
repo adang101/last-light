@@ -68,11 +68,12 @@ export const POSE_FRAMES: Readonly<Record<UnitPose, number>> = {
 };
 /**
  * Suggested playback, in ms a frame (shoot plays once, downed loops its blink). A walk cycle is two steps in
- * POSE_FRAMES.walk * POSE_MS.walk = 480 ms, whatever the frame count, so the stride stays in step with the move.
+ * POSE_FRAMES.walk * POSE_MS.walk = 360 ms: a quick step, since a move crosses a tile in 110 ms
+ * and a short one must still show a whole step.
  */
 export const POSE_MS: Readonly<Record<UnitPose, number>> = {
   idle: 260,
-  walk: 80,
+  walk: 60,
   aim: 1000,
   shoot: 60,
   hit: 180,

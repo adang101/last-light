@@ -363,7 +363,9 @@ function body(sk: Sketch, f: FaceSpec): void {
       sk.line(CX + s * 17, 62, CX + s * 28, 62, ';');
     }
   } else {
-    // armour: suit collar, a chest plate, and pauldrons in the class accent
+    // armour: suit collar, a chest plate, and pauldrons in the class accent (as the battle figure wears them: the
+    // Heavy's are plate under a red band, the Scout has one)
+    const cls = f.outfit.kind === 'armor' ? f.outfit.cls : undefined;
     open(52, 5, 0.0, ':');
     for (let y = 57; y < PORTRAIT_PX.h; y++) {
       const w = Math.min(13, 9 + Math.floor((y - 57) * 0.6));
@@ -375,7 +377,8 @@ function body(sk: Sketch, f: FaceSpec): void {
         for (let x = 0; x < 67; x++) {
           const dx = x + 0.5 - (CX + s * 22);
           const dy = y + 0.5 - 60;
-          if ((dx / 8) ** 2 + (dy / 5.5) ** 2 <= 1 && dy < 4) sk.set(x, y, ';');
+          if ((dx / 8) ** 2 + (dy / 5.5) ** 2 <= 1 && dy < 4)
+            sk.set(x, y, (cls === 'heavy' && dy > -3) || (cls === 'scout' && s < 0) ? '=' : ';');
         }
     // a cord of the suit at the throat
     sk.rect(CX - 1, 52, 2, 5, ':');
@@ -640,7 +643,9 @@ function helmet(sk: Sketch, cls: string): void {
     sk.disc(CX - 4.5, vy + 2, 1.6, '$').disc(CX + 4.5, vy + 2, 1.6, '$');
     sk.rect(CX - 3, vy + 7, 6, 4, '&');
     // the brim
-    for (let x = CX - RX - 4; x < CX + RX + 4; x++) sk.set(x, CY - 9, ';');
+    for (let y = 0; y < 3; y++)
+      for (let x = CX - RX - 3 - y * 2; x < CX + RX + 3 + y * 2; x++)
+        sk.set(x, CY - 10 + y, y === 2 ? '#' : y ? '=' : ';');
   } else if (cls === 'medic') {
     sk.rect(CX - 8, vy - 1, 16, 8, '$');
     sk.rect(CX - 1, CY - 12, 2, 5, ';').rect(CX - 2.5 + 0.5, CY - 11, 5, 2, ';');

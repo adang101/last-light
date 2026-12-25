@@ -34,7 +34,7 @@ describe('pixel pose selection', () => {
     expect(f(0, POSE_MS.idle)).toBe(1);
   });
   it('a walk cycle keeps its length whatever the frame count, so steps match the move', () => {
-    expect(POSE_FRAMES.walk * POSE_MS.walk).toBe(480);
+    expect(POSE_FRAMES.walk * POSE_MS.walk).toBe(360);
   });
   it('walk plays while moving, aim while firing or on overwatch', () => {
     expect(selectPose(at({ moving: true, timeMs: 2 * POSE_MS.walk }))).toEqual({

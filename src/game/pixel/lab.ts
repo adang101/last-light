@@ -56,7 +56,7 @@ function colours(bs: PixelBuffer[]): number {
 
 function sheet(scale: number): void {
   const s = section(
-    `UTSC Marine, rifleman  ${scale}x  (64x64 cells, feet at 32,55)`,
+    `UTSC Marine, rifleman  ${scale}x  (80x80 cells, feet at 40,66)`,
     `sheet${scale}`,
   );
   const head = row(s, '', 64);
