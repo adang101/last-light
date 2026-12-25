@@ -39,7 +39,7 @@ export interface FxDef {
   ax: number;
   ay: number;
   /** Plays round and round; else once and gone. */
-  loop: boolean;
+  cycles: boolean;
   /** The frame that stands still with reduced motion. */
   still: number;
   /** Repeated along x (a beam or a tracer). */
@@ -313,7 +313,7 @@ export const FX = {
     h: 9,
     ax: 28,
     ay: 4,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       tail(b, 1 + f, 25, 4, 2, FIRE, f);
@@ -339,7 +339,7 @@ export const FX = {
     h: 22,
     ax: 0,
     ay: 11,
-    loop: false,
+    cycles: false,
     still: 1,
     paint: (b, f) => mouth(b, f, 4, FIRE, 3),
   },
@@ -350,7 +350,7 @@ export const FX = {
     h: 15,
     ax: 36,
     ay: 7,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       const L = [15, 11, 17][f] as number;
@@ -393,7 +393,7 @@ export const FX = {
     h: 18,
     ax: 9,
     ay: 9,
-    loop: false,
+    cycles: false,
     still: 1,
     paint: (b, f) => {
       const r = [3, 5, 6.5, 6, 4][f] as number;
@@ -413,7 +413,7 @@ export const FX = {
     h: 96,
     ax: 40,
     ay: 48,
-    loop: true,
+    cycles: true,
     still: 3,
     paint: (b, f) => {
       for (let i = 0; i < 40; i++) {
@@ -438,7 +438,7 @@ export const FX = {
     h: 96,
     ax: 48,
     ay: 48,
-    loop: false,
+    cycles: false,
     still: 2,
     paint: (b, f) => {
       const r = [10, 24, 34, 32, 20, 8][f] as number;
@@ -467,7 +467,7 @@ export const FX = {
     h: 48,
     ax: 0,
     ay: 24,
-    loop: false,
+    cycles: false,
     still: 2,
     tile: true,
     paint: dawnBeam,
@@ -479,7 +479,7 @@ export const FX = {
     h: 120,
     ax: 60,
     ay: 60,
-    loop: false,
+    cycles: false,
     still: 2,
     paint: (b, f) => {
       const r = [14, 34, 48, 52, 50, 44, 34, 0][f] as number;
@@ -516,7 +516,7 @@ export const FX = {
     h: 26,
     ax: 0,
     ay: 13,
-    loop: false,
+    cycles: false,
     still: 1,
     tile: true,
     paint: (b, f) => {
@@ -554,7 +554,7 @@ export const FX = {
     h: 13,
     ax: 22,
     ay: 6,
-    loop: false,
+    cycles: false,
     still: 3,
     paint: (b, f) => palePhase(b, f, 40, 3),
   },
@@ -565,7 +565,7 @@ export const FX = {
     h: 21,
     ax: 33,
     ay: 10,
-    loop: false,
+    cycles: false,
     still: 3,
     paint: (b, f) => palePhase(b, f, 62, 4.6),
   },
@@ -576,7 +576,7 @@ export const FX = {
     h: 11,
     ax: 27,
     ay: 5,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       tail(b, 2 + f, 24, 5, 3, LIGHT, f);
@@ -590,7 +590,7 @@ export const FX = {
     h: 17,
     ax: 36,
     ay: 8,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       tail(b, 6 - f * 2 + 2, 18, 8, 3, LIGHT, f);
@@ -622,7 +622,7 @@ export const FX = {
     h: 25,
     ax: 26,
     ay: 12,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       tail(b, 1 + f * 2, 11, 12, 4, LIGHT, f);
@@ -655,7 +655,7 @@ export const FX = {
     h: 44,
     ax: 32,
     ay: 22,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       const p = (f / 4) * Math.PI * 2;
@@ -693,7 +693,7 @@ export const FX = {
     h: 56,
     ax: 14,
     ay: 28,
-    loop: true,
+    cycles: true,
     still: 4,
     paint: (b, f) => {
       for (let i = 0; i < 26; i++) {
@@ -714,7 +714,7 @@ export const FX = {
     h: 7,
     ax: 0,
     ay: 3,
-    loop: true,
+    cycles: true,
     still: 0,
     tile: true,
     paint: (b, f) => {
@@ -731,7 +731,7 @@ export const FX = {
     h: 34,
     ax: 0,
     ay: 17,
-    loop: false,
+    cycles: false,
     still: 1,
     tile: true,
     paint: (b, f) => {
@@ -759,7 +759,7 @@ export const FX = {
     h: 56,
     ax: 28,
     ay: 28,
-    loop: false,
+    cycles: false,
     still: 1,
     paint: (b, f) => {
       // five charges going off round the shot, one after another
@@ -787,7 +787,7 @@ export const FX = {
     h: 5,
     ax: 0,
     ay: 2,
-    loop: true,
+    cycles: true,
     still: 0,
     tile: true,
     paint: (b, f) => {
@@ -804,7 +804,7 @@ export const FX = {
     h: 88,
     ax: 44,
     ay: 44,
-    loop: false,
+    cycles: false,
     still: 1,
     paint: (b, f) => strike(b, f, 6, FIRE, 300),
   },
@@ -816,7 +816,7 @@ export const FX = {
     h: 88,
     ax: 44,
     ay: 44,
-    loop: false,
+    cycles: false,
     still: 2,
     paint: (b, f) => strike(b, f, 7, FIRE, 310),
   },
@@ -827,7 +827,7 @@ export const FX = {
     h: 88,
     ax: 44,
     ay: 44,
-    loop: false,
+    cycles: false,
     still: 2,
     paint: (b, f) => strike(b, f, 7, LIGHT, 320),
   },
@@ -839,7 +839,7 @@ export const FX = {
     h: 88,
     ax: 44,
     ay: 44,
-    loop: false,
+    cycles: false,
     still: 2,
     paint: (b, f) => {
       const n = 13;
@@ -880,7 +880,7 @@ export const FX = {
     h: 52,
     ax: 32,
     ay: 20,
-    loop: false,
+    cycles: false,
     still: 1,
     paint: (b, f) => {
       if (f === 0) burst(b, 32, 20, 5, 0, FIRE, 340, 0.3);
@@ -904,7 +904,7 @@ export const FX = {
     h: 16,
     ax: 8,
     ay: 8,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => chip(b, f, ROCK, 0.4),
   },
@@ -915,7 +915,7 @@ export const FX = {
     h: 16,
     ax: 8,
     ay: 8,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => chip(b, f, PEARL, 1.1),
   },
@@ -926,7 +926,7 @@ export const FX = {
     h: 16,
     ax: 8,
     ay: 8,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => chip(b, f, BONE, 2),
   },
@@ -937,7 +937,7 @@ export const FX = {
     h: 72,
     ax: 28,
     ay: 66,
-    loop: true,
+    cycles: true,
     still: 2,
     paint: (b, f) =>
       smoke(b, 28, 62, { rise: 52, r: 8, n: 6, frame: f, frames: 8, seed: 350, drift: -8 }),
@@ -953,7 +953,7 @@ export const FX = {
     h: CELL.h,
     ax: 0,
     ay: 0,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       const cx = 92;
@@ -1001,7 +1001,7 @@ export const FX = {
     h: 44,
     ax: 4,
     ay: 22,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       for (let i = 0; i < 60; i++) {
@@ -1026,7 +1026,7 @@ export const FX = {
     h: 60,
     ax: 70,
     ay: 30,
-    loop: true,
+    cycles: true,
     still: 0,
     paint: (b, f) => {
       const L = [50, 58, 46][f] as number;
@@ -1065,7 +1065,7 @@ function roomFireDef(level: 1 | 2 | 3): FxDef {
     h: CELL.h,
     ax: 0,
     ay: 0,
-    loop: true,
+    cycles: true,
     still: 2,
     paint: (b, f) => {
       const x0 = level === 1 ? 70 : 20;
@@ -1113,7 +1113,7 @@ function spoolDef(stage: 1 | 2 | 3 | 4): FxDef {
     h: 72,
     ax: 40,
     ay: 36,
-    loop: true,
+    cycles: true,
     still: 1,
     paint: (b, f) => {
       for (let i = 0; i < stage; i++) {
@@ -1157,7 +1157,7 @@ export function fxAt(name: FxName, ms: number, reduced = false): number | null {
   const d: FxDef = FX[name];
   if (ms < 0) return null;
   const i = d.ms > 0 ? Math.floor(ms / d.ms) : 0;
-  if (!d.loop && i >= d.frames) return null;
+  if (!d.cycles && i >= d.frames) return null;
   return reduced ? d.still : i % d.frames;
 }
 

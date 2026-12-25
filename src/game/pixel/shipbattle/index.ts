@@ -7,7 +7,7 @@
  *            (each at its spot less LIP), parts in front; marks and fires at the spot less MARK_PAD; the death alone,
  *            at the ship's corner less DEATH_PAD
  *   Ember    `emberBattleLayout({cells, layers})`: where the cutaway goes, muzzles, bells, gallery doors
- *   effects  `FX[name]`: size, anchor, frames, ms a frame, loop, still; `fxAt(name, ms, reduced)`
+ *   effects  `FX[name]`: size, anchor, frames, ms a frame, whether it cycles, still; `fxAt(name, ms, reduced)`
  *   timelines (pure): `wingPlace`, `jumpAt`, `slipLamps`, `shotArt`
  *
  * Whole px and whole scales only. The Ember's shots travel right; draw the enemy's flipped. Reduced motion: each table's

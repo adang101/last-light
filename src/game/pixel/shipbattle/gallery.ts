@@ -504,14 +504,14 @@ const SECTIONS: Record<string, () => Mover[]> = {
   fx: () =>
     FX_NAMES.map((n) => {
       const d = FX[n];
-      const len = d.frames * d.ms + (d.loop ? 0 : 500);
+      const len = d.frames * d.ms + (d.cycles ? 0 : 500);
       const tiles = 'tile' in d && d.tile ? 5 : 1;
       return {
         name: `${n} ${d.w}x${d.h} ${d.frames}f ${d.ms}ms`,
         w: d.w * tiles,
         h: d.h,
         draw: (g, ms, still) => {
-          const f = still ? d.still : fxAt(n, d.loop ? ms : ms % len);
+          const f = still ? d.still : fxAt(n, d.cycles ? ms : ms % len);
           for (let i = 0; i < tiles; i++) if (f !== null) at(g, K.fx(n, f), i * d.w, 0);
         },
       };
@@ -621,7 +621,7 @@ const SECTIONS: Record<string, () => Mover[]> = {
   crew: () => [
     ...CREW_MOTION_NAMES.map((m, i): Mover => {
       const look = colonistLook(`c${i + 1}`, outfitFor(ROOM_IDS[i % ROOM_IDS.length], i % 7 === 6));
-      const len = CREW_MOTIONS[m].frames * CREW_MOTIONS[m].ms + (CREW_MOTIONS[m].loop ? 0 : 500);
+      const len = CREW_MOTIONS[m].frames * CREW_MOTIONS[m].ms + (CREW_MOTIONS[m].cycles ? 0 : 500);
       return strip(
         `${m} ${CREW_MOTIONS[m].frames}f ${CREW_MOTIONS[m].ms}ms`,
         (f) => own(`g.m.${m}.${f}`, () => crewFrame(look, m, f)),

@@ -160,8 +160,8 @@ describe('K3 the ship battle art', () => {
       expect([drawn(K.fx(n, 0)).w, drawn(K.fx(n, 0)).h], n).toEqual([d.w, d.h]);
       expect(drawn(K.fx(n, d.still)).bounds(), n).not.toBeNull();
       expect(fxAt(n, 0, true)).toBe(d.still);
-      if (d.ms > 0) expect(fxAt(n, d.ms * d.frames), n).toBe(d.loop ? 0 : null);
-      if (d.ms > 0 && !d.loop) expect(fxAt(n, d.ms * d.frames, true), n).toBeNull();
+      if (d.ms > 0) expect(fxAt(n, d.ms * d.frames), n).toBe(d.cycles ? 0 : null);
+      if (d.ms > 0 && !d.cycles) expect(fxAt(n, d.ms * d.frames, true), n).toBeNull();
     }
   });
 
@@ -297,7 +297,7 @@ describe('K3 crew motions', () => {
       const d = CREW_MOTIONS[m];
       expect(motionFrame(m, 987, true)).toBe(d.still);
       expect(d.still).toBeLessThan(d.frames);
-      if (d.ms > 0) expect(motionFrame(m, d.ms * d.frames)).toBe(d.loop ? 0 : d.frames - 1);
+      if (d.ms > 0) expect(motionFrame(m, d.ms * d.frames)).toBe(d.cycles ? 0 : d.frames - 1);
     }
     expect(motionFrame('carry', CARRY.ms * CARRY.frames)).toBe(0);
   });

@@ -59,58 +59,58 @@ export const DANGLE_GRIP = { x: 41, y: 17 } as const;
 export interface MotionDef {
   frames: number;
   ms: number;
-  loop: boolean;
+  cycles: boolean;
   /** The frame shown with reduced motion. */
   still: number;
 }
 
 export const CREW_MOTIONS = {
   /** Held by both hands from above, legs swinging. */
-  dangle: { frames: 4, ms: 150, loop: true, still: 0 },
+  dangle: { frames: 4, ms: 150, cycles: true, still: 0 },
   /** Let go: arms up, knees coming under. */
-  fall: { frames: 2, ms: 90, loop: true, still: 0 },
+  fall: { frames: 2, ms: 90, cycles: true, still: 0 },
   /** Down on the deck: deep, half up, dusting off. */
-  land: { frames: 3, ms: 100, loop: false, still: 2 },
-  run: { frames: 6, ms: 80, loop: true, still: 0 },
+  land: { frames: 3, ms: 100, cycles: false, still: 2 },
+  run: { frames: 6, ms: 80, cycles: true, still: 0 },
   /** Play 0, 1, flip the sprite, then 1, 0. */
-  turn: { frames: 2, ms: 55, loop: false, still: 1 },
+  turn: { frames: 2, ms: 55, cycles: false, still: 1 },
   /** Up a ladder, their back to us (the lift shaft). */
-  climb: { frames: 4, ms: 130, loop: true, still: 0 },
+  climb: { frames: 4, ms: 130, cycles: true, still: 0 },
   /** Standing in the lift, a hand on the rail. */
-  ride: { frames: 2, ms: 600, loop: true, still: 0 },
+  ride: { frames: 2, ms: 600, cycles: true, still: 0 },
   /** Fighting a fire: the foam comes out at FOAM_AT (`motionFx.foam`). */
-  douse: { frames: 4, ms: 110, loop: true, still: 0 },
+  douse: { frames: 4, ms: 110, cycles: true, still: 0 },
   /** At a hull breach: a plate held up with one hand, welded with the other. */
-  patch: { frames: 4, ms: 100, loop: true, still: 1 },
+  patch: { frames: 4, ms: 100, cycles: true, still: 1 },
   /** Just hit: a stagger. */
-  stagger: { frames: 3, ms: 110, loop: false, still: 1 },
+  stagger: { frames: 3, ms: 110, cycles: false, still: 1 },
   /** Sitting against nothing much, one hand on the arm that hurts. */
-  hurt: { frames: 2, ms: 700, loop: true, still: 0 },
+  hurt: { frames: 2, ms: 700, cycles: true, still: 0 },
   /** Out cold on the deck. */
-  down: { frames: 1, ms: 0, loop: false, still: 0 },
+  down: { frames: 1, ms: 0, cycles: false, still: 0 },
   /** A small one: a fist, both feet just off the deck. */
-  cheer: { frames: 4, ms: 130, loop: true, still: 1 },
+  cheer: { frames: 4, ms: 130, cycles: true, still: 1 },
   // --- second ways of working ------------------------------------------------------------------------------------------
-  radio: { frames: 4, ms: 320, loop: true, still: 0 },
-  tend: { frames: 4, ms: 260, loop: true, still: 0 },
-  wrench: { frames: 4, ms: 170, loop: true, still: 0 },
-  stir: { frames: 4, ms: 170, loop: true, still: 0 },
-  hammer: { frames: 4, ms: 130, loop: true, still: 1 },
-  lift: { frames: 4, ms: 240, loop: true, still: 1 },
-  inspect: { frames: 4, ms: 380, loop: true, still: 0 },
-  chart: { frames: 4, ms: 300, loop: true, still: 0 },
-  drill: { frames: 4, ms: 150, loop: true, still: 0 },
-  clean: { frames: 4, ms: 190, loop: true, still: 0 },
-  read: { frames: 4, ms: 520, loop: true, still: 0 },
-  pry: { frames: 4, ms: 200, loop: true, still: 0 },
-  signal: { frames: 4, ms: 220, loop: true, still: 0 },
-  bow: { frames: 2, ms: 1200, loop: true, still: 0 },
+  radio: { frames: 4, ms: 320, cycles: true, still: 0 },
+  tend: { frames: 4, ms: 260, cycles: true, still: 0 },
+  wrench: { frames: 4, ms: 170, cycles: true, still: 0 },
+  stir: { frames: 4, ms: 170, cycles: true, still: 0 },
+  hammer: { frames: 4, ms: 130, cycles: true, still: 1 },
+  lift: { frames: 4, ms: 240, cycles: true, still: 1 },
+  inspect: { frames: 4, ms: 380, cycles: true, still: 0 },
+  chart: { frames: 4, ms: 300, cycles: true, still: 0 },
+  drill: { frames: 4, ms: 150, cycles: true, still: 0 },
+  clean: { frames: 4, ms: 190, cycles: true, still: 0 },
+  read: { frames: 4, ms: 520, cycles: true, still: 0 },
+  pry: { frames: 4, ms: 200, cycles: true, still: 0 },
+  signal: { frames: 4, ms: 220, cycles: true, still: 0 },
+  bow: { frames: 2, ms: 1200, cycles: true, still: 0 },
 } as const satisfies Record<string, MotionDef>;
 export type CrewMotion = keyof typeof CREW_MOTIONS;
 export const CREW_MOTION_NAMES = Object.keys(CREW_MOTIONS) as CrewMotion[];
 
 /** Somebody carrying somebody: two looks in one strip (`carriedFrame`). */
-export const CARRY: MotionDef = { frames: 4, ms: 140, loop: true, still: 0 };
+export const CARRY: MotionDef = { frames: 4, ms: 140, cycles: true, still: 0 };
 
 /** What the ship should have painted before anybody is touched. */
 export const CREW_READY: readonly CrewMotion[] = ['dangle', 'fall', 'land', 'turn', 'run'];
@@ -878,7 +878,7 @@ export function motionFrame(m: CrewMotion | 'carry', ms: number, reduced = false
   const d: MotionDef = m === 'carry' ? CARRY : CREW_MOTIONS[m];
   if (reduced || d.ms === 0) return d.still;
   const i = Math.max(0, Math.floor(ms / d.ms));
-  return d.loop ? i % d.frames : Math.min(d.frames - 1, i);
+  return d.cycles ? i % d.frames : Math.min(d.frames - 1, i);
 }
 
 // --- what comes out of the extinguisher -------------------------------------------------------------------------------------
