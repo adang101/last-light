@@ -29,6 +29,13 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
+      # "Run workflow" offers any branch, and preselects the repository's default one, which is not main.
+      - name: Refuse any ref but main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::This deploys to the live project and runs from main only, not from $GITHUB_REF. Choose 'main' under 'Use workflow from'."
+            exit 1
+          fi
       - name: Check for the access token
         id: gate
         run: |
@@ -53,7 +60,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.gate.outputs.go == 'true'
         with:
-          version: latest
+          # pinned: a new major version drops flags used below (--project-ref goes in 4)
+          version: 3.7.0
       - name: Apply migrations
         if: steps.gate.outputs.go == 'true'
         # Migrations are idempotent, so every file runs on every deploy (no database password needed).
