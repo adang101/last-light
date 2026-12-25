@@ -194,6 +194,7 @@ import { EdenView } from '../eden/EdenView';
 import type { EdenHost } from '../eden/EdenView';
 import { chooseEdenArt, loadEdenArt } from '../eden/artSource';
 import { TipCard } from './TipCard';
+import { applyFontChoice } from '../ui/fonts';
 import { TipEngine } from './tips';
 import type { TipId } from './tips';
 import { ReportPanel } from './ReportPanel';
@@ -510,13 +511,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Came from Act I's ending or the title to open Act II (M4g). */
   private beginActTwo = false;
+  /** Set by a restart out of Settings (M4h): the tab and the list's place to come back to. */
+  private reopenSettings: { tab: TabId; at: number } | null = null;
 
   init(data?: {
     slot?: number;
     openMapHex?: string | null;
     autoBattle?: string | null;
     beginActTwo?: boolean;
+    settings?: { tab: TabId; at: number };
   }): void {
+    this.reopenSettings = data?.settings ?? null;
     this.beginActTwo = data?.beginActTwo === true;
     this.openMapHex = data?.openMapHex ?? null;
     this.autoBattle = data?.autoBattle ?? null;
@@ -698,6 +703,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (import.meta.env.DEV) this.installDebugHook();
     this.time.delayedCall(EDEN_PRELOAD_MS, () => void this.loadEden());
     this.showAwayReport();
+    if (this.reopenSettings) {
+      this.setTab(this.reopenSettings.tab);
+      this.openSettings();
+      this.shipUi.list.scrolled = this.reopenSettings.at;
+    }
     if (this.beginActTwo && campaignView(this.state).canBeginActTwo) {
       this.dispatch({ type: 'beginActTwo' });
     }
@@ -2933,6 +2943,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.closeOtherSheets();
     this.shipUi.openSettings();
     this.layoutBars();
+  }
+
+  /** A choice that changes how things are drawn: save, then start again with Settings where it was. */
+  restartForSettings(): void {
+    const settings = { tab: this.tab, at: this.shipUi.list.scrolled };
+    void this.flush(true)
+      .then(applyFontChoice)
+      .then(() => {
+        if (this.alive) this.scene.start('Colony', { slot: this.slot, settings });
+      });
   }
 
   /** The Memorial Wall's list of the fallen (a standing Chapel's button, or a tap on the wall). */

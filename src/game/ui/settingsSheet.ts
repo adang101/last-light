@@ -3,7 +3,12 @@ import { t } from '../../i18n';
 import type { PickOptions, PickRow } from '../colony/PickList';
 import { settingsRows, type SettingsContext } from './settingsModel';
 
-export const settingsPickRows = (ctx: SettingsContext, changed: () => void): PickRow[] =>
+/** `changed` redraws the rows in place; `restart` starts the scene again, for what changes how it is drawn. */
+export const settingsPickRows = (
+  ctx: SettingsContext,
+  changed: () => void,
+  restart: () => void,
+): PickRow[] =>
   settingsRows(ctx).map((r) => ({
     id: r.id,
     label: r.label,
@@ -12,11 +17,16 @@ export const settingsPickRows = (ctx: SettingsContext, changed: () => void): Pic
     keepOpen: true,
     onPick: () => {
       r.next();
-      changed();
+      if (r.restart) restart();
+      else changed();
     },
   }));
 
-export const settingsSheetOptions = (ctx: SettingsContext, changed: () => void): PickOptions => ({
+export const settingsSheetOptions = (
+  ctx: SettingsContext,
+  changed: () => void,
+  restart: () => void,
+): PickOptions => ({
   title: t('ui.settings.title'),
-  rows: settingsPickRows(ctx, changed),
+  rows: settingsPickRows(ctx, changed, restart),
 });

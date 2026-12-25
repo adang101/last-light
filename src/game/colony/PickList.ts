@@ -175,6 +175,15 @@ export class PickList {
     this.setShown(false);
   }
 
+  /** How far the rows are scrolled; setting it moves them (a sheet reopened where the player was). */
+  get scrolled(): number {
+    return this.scroll;
+  }
+
+  set scrolled(v: number) {
+    this.scrollTo(v);
+  }
+
   get isOpen(): boolean {
     return this.opened;
   }

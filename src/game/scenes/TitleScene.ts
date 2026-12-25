@@ -14,6 +14,7 @@ import { onSettingsChange } from '../settings';
 import { reducedMotion } from '../motion';
 import { PickList } from '../colony/PickList';
 import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
+import { applyFontChoice } from '../ui/fonts';
 import { Button } from '../ui/Button';
 import { beginActTwoStart, latestEnding } from '../story/storyMemory';
 import { BACKEND_KEY } from './BootScene';
@@ -72,7 +73,7 @@ export class TitleScene extends Phaser.Scene {
     super('Title');
   }
 
-  create(): void {
+  create(data?: { settingsAt?: number }): void {
     setupCamera(this);
     const dpr = DPR;
     const text = (color: string) =>
@@ -210,6 +211,10 @@ export class TitleScene extends Phaser.Scene {
     }
     this.renderText();
     this.layout();
+    if (data?.settingsAt !== undefined) {
+      this.openSettings();
+      this.settingsList.scrolled = data.settingsAt;
+    }
 
     if (backend) {
       void loadBattle(backend).then((saved) => {
@@ -257,8 +262,12 @@ export class TitleScene extends Phaser.Scene {
 
   private openSettings(): void {
     this.picker?.close();
-    const rebuild = (): void => this.settingsList.setRows(settingsPickRows({}, rebuild));
-    this.settingsList.open(settingsSheetOptions({}, rebuild), this.settingsPlace());
+    const restart = (): void =>
+      void applyFontChoice().then(() => {
+        if (this.sys.isActive()) this.scene.restart({ settingsAt: this.settingsList.scrolled });
+      });
+    const rebuild = (): void => this.settingsList.setRows(settingsPickRows({}, rebuild, restart));
+    this.settingsList.open(settingsSheetOptions({}, rebuild, restart), this.settingsPlace());
   }
 
   /** The skirmish's art is the default map's: after a mission battle it is baked again first. */

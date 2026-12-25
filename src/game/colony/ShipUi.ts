@@ -271,7 +271,11 @@ export class ShipUi {
   openSettings(): void {
     this.view = 'settings';
     this.list.open(
-      settingsSheetOptions(this.settingsContext(), () => this.rebuild()),
+      settingsSheetOptions(
+        this.settingsContext(),
+        () => this.rebuild(),
+        () => this.host.restartForSettings(),
+      ),
       this.placeFn(),
     );
     this.sig = this.signature();
@@ -284,7 +288,13 @@ export class ShipUi {
     else if (this.view === 'memorial') this.list.setRows(this.memorialPickRows());
     else if (this.view === 'arm') this.list.setRows(this.armPickRows());
     else if (this.view === 'settings')
-      this.list.setRows(settingsPickRows(this.settingsContext(), () => this.rebuild()));
+      this.list.setRows(
+        settingsPickRows(
+          this.settingsContext(),
+          () => this.rebuild(),
+          () => this.host.restartForSettings(),
+        ),
+      );
     this.sig = this.signature();
   }
 
