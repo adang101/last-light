@@ -1,11 +1,16 @@
 /** The part of a garrison a squad under command meets (bible: "Battles by hand"). */
 import { describe, expect, it } from 'vitest';
 import { buildMissionBattle } from '../../src/game/battle/missionBattle';
-import { HAND_FIELD, KEL_VAS_HAND } from '../../src/data/missions/balance';
+import {
+  HAND_FIELD,
+  HAND_FIELD_ACT_ONE,
+  HAND_FIELD_ELITE,
+  KEL_VAS_HAND,
+} from '../../src/data/missions/balance';
 import { garrisonPods, garrisonValue } from '../../src/data/missions/garrison';
 import { applyAction, KEL_VAS_MOTES } from '../../src/shared/battle';
 import type { BattleState } from '../../src/shared/battle';
-import { handField } from '../../src/shared/missions/handField';
+import { fieldShare, handField } from '../../src/shared/missions/handField';
 import { kelVasSpec, plain } from '../balance/measure';
 import { colony } from '../calls/helpers';
 import { hexKey } from '../../src/shared/eden/hex';
@@ -48,6 +53,40 @@ describe('the field of a hand-played battle', () => {
         .filter((u) => u === ELITE_UNIT).length;
     expect(castellans(0.01, [])).toBe(0);
     expect(castellans(0.01, ['elite'])).toBe(1);
+  }, 60_000);
+
+  it('gives Act I its own share where one share cannot serve both acts', () => {
+    expect(fieldShare('gather', true)).toBe(HAND_FIELD_ACT_ONE.gather);
+    expect(fieldShare('gather', false)).toBe(HAND_FIELD.gather);
+    expect(fieldShare('capture', true)).toBe(HAND_FIELD.capture);
+    // Act I's counterattack comes whole; a later one does not.
+    const whole = (stage: 'act1' | 'act2') => {
+      let got: BattleSpec | undefined;
+      plain(stage, 'defense', 1, 0, (s) => ((got = s), true));
+      return got!.pods.flat().length;
+    };
+    expect(fieldShare('defense', true)).toBe(1);
+    expect(whole('act1')).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('cuts the rest further for an Elite presence, and its Castellan hits less hard by hand', () => {
+    const of = (elite: boolean): BattleSpec => {
+      let got: BattleSpec | undefined;
+      plain('act2', 'gather', 1, 0, (s) => ((got = s), true), 0, elite);
+      return got!;
+    };
+    const [plainOne, elite] = [of(false), of(true)];
+    const rest = (s: BattleSpec) =>
+      garrisonValue(s.pods.map((p) => p.filter((u) => u !== ELITE_UNIT)));
+    expect(rest(elite)).toBeLessThan(rest(plainOne));
+    expect(plainOne.elite).toBeUndefined();
+    expect(elite.elite).toEqual({ damage: HAND_FIELD_ELITE.damage });
+    const hits = (s: BattleSpec) =>
+      buildMissionBattle(s, {}).units.find((u) => u.defId === ELITE_UNIT)!.weapon.damage;
+    expect(hits(elite)).toEqual([...HAND_FIELD_ELITE.damage]);
+    const older = { ...elite };
+    delete older.elite;
+    expect(hits(older)).toEqual([6, 9]);
   }, 60_000);
 
   const specOf = (intel: 0 | 1 | 2): BattleSpec => {

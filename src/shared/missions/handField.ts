@@ -1,3 +1,4 @@
+import { HAND_FIELD, HAND_FIELD_ACT_ONE } from '../../data/missions/balance';
 import type { Pod } from '../../data/missions/garrison';
 import { ENEMY_VALUE } from '../../data/missions/garrison';
 
@@ -35,3 +36,7 @@ export function handField(pods: readonly Pod[], share: number): Pod[] {
   }
   return out.filter((p) => p.length > 0);
 }
+
+/** The share of a garrison on the field, before scouting: by the kind of fight and the act. */
+export const fieldShare = (kind: keyof typeof HAND_FIELD, actOne: boolean): number =>
+  (actOne ? HAND_FIELD_ACT_ONE[kind] : undefined) ?? HAND_FIELD[kind];

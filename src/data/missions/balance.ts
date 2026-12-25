@@ -258,6 +258,22 @@ export const HAND_FIELD: Readonly<Record<MissionKind | 'defense' | 'boss', numbe
   /** Kel-Vas's site: the share of the escort. The boss is never taken off the field. */
   boss: 0.35,
 };
+/** Act I's squads are greener against smaller garrisons: where one share cannot serve both acts, Act I has its own. */
+export const HAND_FIELD_ACT_ONE: Partial<typeof HAND_FIELD> = {
+  gather: 0.55,
+  // Act I's counterattack is small: any cut leaves it won nine times in ten.
+  defense: 1,
+};
+/**
+ * An Elite presence's Castellan is always met. This much of its value comes out of the share of the rest (which is never
+ * cut below `floor` of the plain share), and by hand it hits no harder than a Sentinel (its own 6 to 9 is more than a
+ * squad of five survives): the fight stays a harder one than a plain draw, not another fight altogether.
+ */
+export const HAND_FIELD_ELITE: {
+  counted: number;
+  floor: number;
+  damage: readonly [number, number];
+} = { counted: 1, floor: 0.4, damage: [3, 5] };
 /** Scouting helps a hand-played mission: what is left of the share at this intel. */
 export const HAND_FIELD_INTEL: Readonly<Record<IntelLevel, number>> = {
   none: 1,

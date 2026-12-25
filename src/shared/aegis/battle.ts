@@ -3,8 +3,9 @@
  * briefing). A defense is fought on the hex's own ground with the settlement's stationed soldiers.
  */
 import { DEFENSE_INTEL } from '../../data/aegis/balance';
-import { BATTLE_MAP_SIZE, HAND_FIELD } from '../../data/missions/balance';
-import { handField } from '../missions/handField';
+import { BATTLE_MAP_SIZE } from '../../data/missions/balance';
+import { fieldShare, handField } from '../missions/handField';
+import { groundWarOn } from '../ground/effects';
 import { biomeOf } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
 import type { Attack, ColonyState } from '../colony/types';
@@ -63,7 +64,7 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
     // The Long Convoy's ambushes are set pieces; a strike's squad meets the part of it that comes against them.
     pods: a.story
       ? attackPods(a.tier, a.force)
-      : handField(attackPods(a.tier, a.force), HAND_FIELD.defense),
+      : handField(attackPods(a.tier, a.force), fieldShare('defense', !groundWarOn(state))),
     squad: battleSquad(state, a.soldierIds),
     alertTier: a.tier,
     bonuses: battleBonuses(state, a.soldierIds),

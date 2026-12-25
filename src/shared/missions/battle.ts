@@ -2,7 +2,7 @@ import { getSite } from '../../data/campaign/chapters';
 import { BATTLE_MISSION, biomeOf } from '../../data/missions/garrison';
 import {
   BATTLE_MAP_SIZE,
-  HAND_FIELD,
+  HAND_FIELD_ELITE,
   HAND_FIELD_INTEL,
   KEL_VAS_HAND,
 } from '../../data/missions/balance';
@@ -15,6 +15,7 @@ import type { ColonyState, IntelLevel, Mission, MissionKind } from '../colony/ty
 import { edenIndex, hexAt } from '../eden/rules';
 import { battleBonuses } from '../research/bonuses';
 import type { BattleBonuses } from '../research/bonuses';
+import { fieldShare } from './handField';
 import { battlePods } from './plan';
 import { alertTier } from './alert';
 import { kindlingById, mapSurvivors, takenSurvivorsAt } from '../kindlings/states';
@@ -76,6 +77,8 @@ export interface BattleSpec {
   story?: { site: string; boss: boolean };
   /** A boss fought by hand: its damage and the Motes it calls (absent: the unit's own, as older setups have it). */
   boss?: { damage: readonly [number, number]; motes: number };
+  /** An Elite presence fought by hand: what its Castellan hits for (absent: its own, as older setups have it). */
+  elite?: { damage: readonly [number, number] };
   /** A call (M4k) and what its twist does to the battle (see `shared/battle/twists`). */
   call?: CallBattle;
 }
@@ -182,7 +185,9 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
   const cinders = m.support?.reinforce ?? [];
   // The part of the garrison a squad under command meets (never a call's, nor the Plough's).
   const site = m.story ? getSite(m.story) : undefined;
-  const share = HAND_FIELD[site?.boss === true ? 'boss' : m.kind] * HAND_FIELD_INTEL[m.intel];
+  const share =
+    fieldShare(site?.boss === true ? 'boss' : m.kind, !groundWarOn(state)) *
+    HAND_FIELD_INTEL[m.intel];
   return {
     missionId: m.id,
     kind: m.kind,
@@ -225,6 +230,9 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
     ...(call ? { call: callBattle(state, m)! } : {}),
     ...(m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}),
     ...(site?.boss === true && m.story !== 'plough' ? { boss: { ...KEL_VAS_HAND } } : {}),
+    ...(!call && m.modifiers?.includes('elite')
+      ? { elite: { damage: HAND_FIELD_ELITE.damage } }
+      : {}),
     ...(m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {}),
     ...(m.drop ? { drop: true } : {}),
   };

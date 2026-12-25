@@ -20,7 +20,12 @@ import type {
   FeatureId,
   MissionKind,
 } from '../../src/shared/colony/types';
-import { HAND_FIELD, KEL_VAS_HAND } from '../../src/data/missions/balance';
+import {
+  HAND_FIELD,
+  HAND_FIELD_ACT_ONE,
+  HAND_FIELD_ELITE,
+  KEL_VAS_HAND,
+} from '../../src/data/missions/balance';
 import { hexKey } from '../../src/shared/eden/hex';
 import { briefingOdds } from '../../src/shared/missions/plan';
 import type { BattleSpec } from '../../src/shared/missions';
@@ -392,6 +397,8 @@ export function plain(
   offset = 0,
   play: Play = byFairPlayer,
   intel: 0 | 1 | 2 = 0,
+  /** Force an Elite presence on (true) or off (false) on the very same draws; absent, the draws as the game makes them. */
+  elite?: boolean,
 ): Rate {
   const base = colony(stage);
   const free = base.eden.hexes
@@ -440,6 +447,10 @@ export function plain(
     ).state;
     const mission = landed.missions.at(-1);
     if (mission?.status !== 'awaiting_battle') continue;
+    if (elite !== undefined) {
+      const rest = (mission.modifiers ?? []).filter((x) => x !== 'elite');
+      mission.modifiers = elite ? [...rest, 'elite'] : rest;
+    }
     addAuto(r, chance);
     add(r, play(specFor(landed, mission.id), seed * 131));
   }
@@ -453,14 +464,21 @@ export function asBefore<T>(run: () => T): T {
   const shares = HAND_FIELD as Record<string, number>;
   const kept = { ...shares };
   const boss = { ...KEL_VAS_HAND };
+  const elite = { ...HAND_FIELD_ELITE };
   for (const k of Object.keys(shares)) shares[k] = 1;
+  const early = HAND_FIELD_ACT_ONE as Record<string, number>;
+  const keptEarly = { ...early };
+  for (const k of Object.keys(early)) delete early[k];
   Object.assign(KEL_VAS_HAND, { damage: [4, 6], motes: 6 });
+  Object.assign(HAND_FIELD_ELITE, { damage: [6, 9] });
   kelSpecs.clear();
   try {
     return run();
   } finally {
     Object.assign(shares, kept);
+    Object.assign(early, keptEarly);
     Object.assign(KEL_VAS_HAND, boss);
+    Object.assign(HAND_FIELD_ELITE, elite);
     kelSpecs.clear();
   }
 }
@@ -487,6 +505,10 @@ export function job(id: string, n: number, offset: number): unknown {
   if (kind === 'plainold') return plain(a as Stage, b as PlainKind, n, offset, byHand);
   if (kind === 'plainfull') return asBefore(() => plain(a as Stage, b as PlainKind, n, offset));
   if (kind === 'plainscout') return plain(a as Stage, b as PlainKind, n, offset, byFairPlayer, 2);
+  if (kind === 'plainelite')
+    return plain(a as Stage, b as PlainKind, n, offset, byFairPlayer, 0, true);
+  if (kind === 'plaincommon')
+    return plain(a as Stage, b as PlainKind, n, offset, byFairPlayer, 0, false);
   if (kind === 'callfair')
     return callPairing(a as ArchetypeId, b as TwistId, n, offset, byFairPlayer);
   if (kind === 'convoy') return convoy(Number(a), n, offset);
