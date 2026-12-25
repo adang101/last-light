@@ -11,6 +11,7 @@
  *   Assault -> eliminate (clear the stronghold's pods), Scout and Gather -> eliminate (the closest type),
  *   Recovery -> kindling_recovery (the crash site: pull the black box, bring the survivors out).
  */
+import { nobodyOut } from '../../shared/calls/mission';
 import type { ArchetypeId } from '../../data/calls';
 import { getSite } from '../../data/campaign/chapters';
 import { isSuccess } from '../../shared/missions/autoresolve';
@@ -659,6 +660,8 @@ export interface Debrief {
   captives?: { out: number; of: number };
   /** A story mission won: what that meant (the site's win line). */
   winKey?: string;
+  /** A rescue call with nobody brought out: the call failed, whatever the battle came to. */
+  callFailed?: boolean;
 }
 
 /**
@@ -711,10 +714,17 @@ export function debriefOf(
     };
   });
   const enemies = state.units.filter((u) => u.team === 'enemy');
+  const callFailed =
+    m.callKind !== undefined && nobodyOut({ archetype: m.callKind }, { ...after, auto: false });
   const winKey = m.story && isSuccess(after.outcome) ? getSite(m.story)?.winKey : undefined;
   return {
     ...(winKey ? { winKey } : {}),
-    outcome: after.captives && after.outcome === 'partial' ? 'partial' : result.outcome,
+    outcome: callFailed
+      ? 'failure'
+      : after.captives && after.outcome === 'partial'
+        ? 'partial'
+        : result.outcome,
+    ...(callFailed ? { callFailed } : {}),
     ...(after.captives ? { captives: { ...after.captives } } : {}),
     loot: after.loot,
     held: after.held,

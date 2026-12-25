@@ -441,6 +441,7 @@
   "battle.result.again": "Play again",
   "battle.result.back": "Back",
   "battle.after.victory": "Victory",
+  "battle.after.call_failed": "Call failed",
   "battle.after.partial": "Pulled out",
   "battle.after.defeat": "Defeat",
   "battle.after.hp": "HP {hp}/{max}",

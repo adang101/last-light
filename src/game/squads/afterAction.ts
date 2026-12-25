@@ -3,6 +3,7 @@
  * a snapshot taken at the moment of resolution: the fallen leave the colony then, so their names come from the state
  * before. The loot and XP are delivered, and ranks given, when the squad is home (the sheet says so).
  */
+import { nobodyOut } from '../../shared/calls/mission';
 import { t } from '../../i18n';
 import { getSite } from '../../data/campaign/chapters';
 import type { ColonyEvent, ColonyState, Mission } from '../../shared/colony';
@@ -53,16 +54,27 @@ export function afterAction(
   const names = (id: string) => nameOf(id, state, before);
   const kind = kindName(m);
   const place = placeLabel(state, m.hex);
+  // a rescue call with nobody brought out failed, however the fighting went
+  const callFailed = m.callKind !== undefined && nobodyOut({ archetype: m.callKind }, m.result);
   return {
     missionId: m.id,
     toast: t('ui.squads.after.toast', {
       kind,
       place,
-      outcome: t(`mission.outcome.${m.result.extracted ? 'extracted' : m.result.outcome}`),
+      outcome: t(
+        `mission.outcome.${m.result.extracted ? 'extracted' : callFailed ? 'failure' : m.result.outcome}`,
+      ),
     }),
-    tone: m.result.extracted ? 'warn' : toneOf(m.result.outcome, m.result.dead.length),
+    tone: m.result.extracted
+      ? 'warn'
+      : callFailed
+        ? 'bad'
+        : toneOf(m.result.outcome, m.result.dead.length),
     rows: [
       { kind: 'title', text: t('ui.squads.after.title', { kind, place }) },
+      ...(callFailed && !m.result.extracted
+        ? [{ kind: 'warn', text: t('battle.after.call_failed') } satisfies Row]
+        : []),
       {
         kind: 'sub',
         text: t(
