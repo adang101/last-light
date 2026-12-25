@@ -8,6 +8,8 @@
  *    effects). Never scale a tick: 2x is twice as many ticks. Pausing is simply not stepping.
  * 3. Draw only from `shipBattleView(state)`. Positions change once a tick: interpolate between two views if wanted.
  *    Shots carry their progress; `warned` marks the rooms about to be hit.
+ *    `ember.jump` carries the drive's rate and the seconds left at it: show both, so that the Bridge, the Engines and
+ *    the Reactor are seen to matter.
  * 4. Orders go through `giveOrder(state, order)`, paused or not. When it returns `ok`, push `[state.tick, order]` onto
  *    the log and play its events; when it returns an error, show that key. `orderError` greys out a button.
  * 5. "Pause on a hit or a fire": stop stepping after a tick whose events hold `shot_hit` (side 'enemy') or

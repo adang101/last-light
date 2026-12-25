@@ -157,6 +157,18 @@ describe('ship battle: the rooms', () => {
 });
 
 describe('ship battle: hazards', () => {
+  it('crew in the room beat boarders, and nobody is hurt once they are gone', () => {
+    const s = quiet(battle());
+    const r = room(s, 'mine_shaft');
+    r.boarders = 800;
+    steps(s, 100);
+    expect(r.boarders).toBe(0);
+    const hurt = s.crew.filter((p) => p.roomId === r.id).map((p) => p.health);
+    expect(Math.min(...hurt)).toBeLessThan(1000);
+    steps(s, 20);
+    expect(s.crew.filter((p) => p.roomId === r.id).map((p) => p.health)).toEqual(hurt);
+  });
+
   it('a Salvage Bay with nobody in it still mends the hull, slowly', () => {
     const s = quiet(battle());
     empty(s, 'mine_shaft');
