@@ -856,6 +856,10 @@ type Placed =
       above?: boolean;
     };
 
+/** A second choice is narrower, but not so narrow that its picture crowds its word. */
+const buttonWidth = (a: PanelAction, column: number): number =>
+  a.small ? Math.round(column * (a.icon ? 0.8 : 0.6)) : column;
+
 /**
  * The detail panel: read-only rows, then the action buttons (`setActions`). When the content is taller than the
  * panel (a sheet is capped at 60% of the screen) the title stays put and the rest scrolls by dragging.
@@ -1120,7 +1124,7 @@ export class DetailPanel {
             entry.btn.setLabel(a.labelKey, a.vars).setStyle({
               primary: a.primary,
               danger: a.danger,
-              width: a.small ? Math.round(bw * 0.6) : bw,
+              width: buttonWidth(a, bw),
             });
           }
           entry.btn.setEnabled(a.enabled);
@@ -1145,7 +1149,7 @@ export class DetailPanel {
           const pair = icon ? this.artAt(artUsed, icon, false) : null;
           if (pair) {
             artUsed++;
-            const width = acts[i + g.col]!.small ? Math.round(bw * 0.6) : bw;
+            const width = buttonWidth(acts[i + g.col]!, bw);
             placed.push({
               t: 'art',
               img: pair[0],
