@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textPx } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import { t } from '../../i18n';
 import { MIN_TAP } from '../ui/theme';
@@ -45,7 +45,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -160,7 +160,7 @@ export class ShuttleStrip {
     const m = this.model;
     if (!m) return;
     this.countdown
-      .setFontSize(this.compact ? 15 : 22)
+      .setFontSize(textPx(this.compact ? 15 : 22))
       .setText(this.compact ? m.line : m.countdown)
       .setColor(m.due ? COLORS.amberCss : COLORS.text);
   }

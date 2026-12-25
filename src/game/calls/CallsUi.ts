@@ -14,7 +14,7 @@ import { colonyKeys } from '../colony/art';
 import { Button } from '../ui/Button';
 import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx } from '../ui/theme';
 import { CALL_CARD } from './art';
 import { callListModel } from './model';
 import type { CallBlock, CallChipModel, CallGroup } from './model';
@@ -77,7 +77,7 @@ export class CallsUi {
       this.chipIcon = scene.add.image(0, 0, key).setDepth(HUD_DEPTH + 5);
     }
     this.chipText = scene.add
-      .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontSize: '14px', color: COLORS.amberCss })
+      .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontSize: fontPx(14), color: COLORS.amberCss })
       .setResolution(DPR)
       .setDepth(HUD_DEPTH + 5);
     this.hideChip();
@@ -213,7 +213,7 @@ export class CallsUi {
       this.scene.add
         .text(x, y, words, {
           fontFamily: display ? FONT_DISPLAY : FONT_MONO,
-          fontSize: `${size}px`,
+          fontSize: fontPx(size),
           fontStyle: display ? 'bold' : 'normal',
           color,
           wordWrap: { width: wrap },

@@ -5,7 +5,7 @@
  */
 import Phaser from 'phaser';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
 import { ABILITY_FRAME, ABILITY_ICON_SLOT, COOLDOWN_PLATE, USES_PIPS } from '../soldiers/art';
 import { BAR_MAX, barFit, SLOT_GAP } from './abilityBar';
 import type { BarSlot } from './abilityBar';
@@ -37,7 +37,7 @@ class SlotView extends Phaser.GameObjects.Container {
       .text(COOLDOWN_PLATE.x + COOLDOWN_PLATE.w / 2, COOLDOWN_PLATE.y + COOLDOWN_PLATE.h / 2, '', {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
-        fontSize: '14px',
+        fontSize: fontPx(14),
         color: COLORS.text,
       })
       .setOrigin(0.5)
@@ -48,7 +48,7 @@ class SlotView extends Phaser.GameObjects.Container {
       .text(5, 3, '', {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
-        fontSize: '11px',
+        fontSize: fontPx(11),
         color: COLORS.text,
       })
       .setResolution(DPR);

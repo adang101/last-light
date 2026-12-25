@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 import { colonyKeys } from './art';
 import { HUD_DEPTH } from './ColonyHud';
 import { resourceName } from './colonyText';
@@ -60,7 +60,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })

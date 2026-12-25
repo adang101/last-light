@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ShotPreview } from '../../shared/battle';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, THEME } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, THEME, fontPx } from '../ui/theme';
 import type { IsoRenderer } from './IsoRenderer';
 
 const W = 196;
@@ -26,18 +26,18 @@ export class TargetReadout {
     const res = Math.max(2, DPR * 1.5);
     this.bg = scene.add.graphics();
     this.label = scene.add
-      .text(14, 6, '', { fontFamily: FONT_MONO, fontSize: '11px', color: COLORS.textDim })
+      .text(14, 6, '', { fontFamily: FONT_MONO, fontSize: fontPx(11), color: COLORS.textDim })
       .setResolution(res);
     this.pct = scene.add
       .text(14, 12, '', {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
-        fontSize: '40px',
+        fontSize: fontPx(40),
         color: COLORS.text,
       })
       .setResolution(res);
     this.sub = scene.add
-      .text(14, 50, '', { fontFamily: FONT_MONO, fontSize: '11px', color: COLORS.textDim })
+      .text(14, 50, '', { fontFamily: FONT_MONO, fontSize: fontPx(11), color: COLORS.textDim })
       .setResolution(res);
     this.root = scene.add
       .container(0, 0, [this.bg, this.label, this.pct, this.sub])

@@ -9,7 +9,7 @@ import type { MessageVars } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_MONO, fontPx } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 import { collectAllModel, digModel } from './buildPlan';
 import { resourceName } from './colonyText';
@@ -136,7 +136,7 @@ export class ModeBanner {
   constructor(scene: Phaser.Scene, onCancel: () => void) {
     this.box = new HoloRect(scene, 'alert', true).setDepth(HUD_DEPTH + 6);
     this.label = scene.add
-      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '13px', color: COLORS.text })
+      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(13), color: COLORS.text })
       .setResolution(DPR)
       .setDepth(HUD_DEPTH + 7);
     this.cancel = new Button(scene, 0, 0, {

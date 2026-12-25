@@ -13,7 +13,7 @@ import type { ClassId } from '../../shared/types';
 import { PRESET_SLOTS } from '../../data/soldiers/balance';
 import { Button } from '../ui/Button';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE, fontPx, textPx } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import { PickList } from '../colony/PickList';
 import type { PickRow } from '../colony/PickList';
@@ -86,7 +86,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -589,8 +589,8 @@ export class SquadsView {
         .setVisible(true);
       // a long tag (the Cinder badge) must not run into a long name: the name shrinks, then gives way
       const room = x + w - 12 - s.tag.width - 8 - s.name.x;
-      s.name.setFontSize(20);
-      if (s.name.width > room) s.name.setFontSize(15);
+      s.name.setFontSize(textPx(20));
+      if (s.name.width > room) s.name.setFontSize(textPx(15));
       if (s.name.width > room) s.name.setCrop(0, 0, Math.max(20, room) * DPR, 40);
       else s.name.setCrop();
       s.detail

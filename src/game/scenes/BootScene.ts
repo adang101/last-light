@@ -6,7 +6,7 @@ import { prepareBattleArt } from '../battle/battleArt';
 import { generateFx } from '../art/textures';
 import { DPR, setupCamera, viewSize } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_FAMILY } from '../ui/theme';
+import { COLORS, FONT_FAMILY, fontPx } from '../ui/theme';
 
 export const BACKEND_KEY = 'backend';
 export const SESSION_KEY = 'session';
@@ -21,7 +21,7 @@ export class BootScene extends Phaser.Scene {
     const label = this.add
       .text(0, 0, t('ui.boot.loading'), {
         fontFamily: FONT_FAMILY,
-        fontSize: '16px',
+        fontSize: fontPx(16),
         color: COLORS.textDim,
       })
       .setOrigin(0.5)

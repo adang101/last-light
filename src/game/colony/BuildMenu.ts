@@ -9,7 +9,7 @@ import type { ColonyState, RoomDef, RoomTypeId } from '../../shared/colony';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 import { buildMenuItems, BUILDABLE } from './buildPlan';
 import type { BuildMenuItem } from './buildPlan';
@@ -94,7 +94,7 @@ export class BuildMenu {
     this.title = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '24px',
+        fontSize: fontPx(24),
         fontStyle: 'bold',
         color: COLORS.text,
       })
@@ -126,7 +126,7 @@ export class BuildMenu {
       scene.add
         .text(0, 0, '', {
           fontFamily: font,
-          fontSize: `${size}px`,
+          fontSize: fontPx(size),
           color,
           ...(bold ? { fontStyle: 'bold' } : {}),
         })

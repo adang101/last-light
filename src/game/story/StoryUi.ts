@@ -13,7 +13,7 @@ import type { PanelAction } from '../colony/interaction';
 import type { Rect } from '../colony/layout';
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 import {
   CAST_COLOR,
   CHAPTER_CARD,
@@ -607,7 +607,7 @@ export class StoryUi {
         scene.add
           .text(x, y, s, {
             fontFamily: font,
-            fontSize: `${size}px`,
+            fontSize: fontPx(size),
             color,
             wordWrap: { width },
           })

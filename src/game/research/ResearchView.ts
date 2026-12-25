@@ -18,7 +18,16 @@ import type { PanelAction } from '../colony/interaction';
 import { Button } from '../ui/Button';
 import { ensureStoryArt } from '../story/artSource';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE, lineAlpha } from '../ui/theme';
+import {
+  COLORS,
+  FONT_DISPLAY,
+  FONT_MONO,
+  MIN_TAP,
+  PALETTE,
+  lineAlpha,
+  fontPx,
+  textPx,
+} from '../ui/theme';
 import {
   BADGE_SLOT,
   LINE_SLOT,
@@ -141,14 +150,14 @@ export class ResearchView {
     this.title = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '28px',
+        fontSize: fontPx(28),
         fontStyle: 'bold',
         color: COLORS.text,
       })
       .setResolution(DPR)
       .setDepth(DEPTH + 11);
     this.sub = scene.add
-      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px', color: COLORS.textDim })
+      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12), color: COLORS.textDim })
       .setResolution(DPR)
       .setDepth(DEPTH + 11);
     this.pageBtns = {
@@ -547,7 +556,7 @@ export class ResearchView {
     }
     const tx = this.texts[this.textUsed++]!;
     tx.setFontFamily(st.font ?? FONT_MONO)
-      .setFontSize(st.size)
+      .setFontSize(textPx(st.size))
       .setFontStyle(st.bold ? 'bold' : '')
       .setColor(st.color ?? COLORS.text)
       .setAlign(st.align ?? 'left')

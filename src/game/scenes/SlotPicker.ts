@@ -13,7 +13,7 @@ import { cachedSummary, clearSlotCache, getLastSlot, setLastSlot } from '../colo
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 
 const DEPTH = 200;
 const PAD = 14;
@@ -63,7 +63,7 @@ export class SlotPicker {
     const scene = (this.scene = o.scene);
     const text = (size: number, color: string, font = FONT_MONO) =>
       scene.add
-        .text(0, 0, '', { fontFamily: font, fontSize: `${size}px`, color })
+        .text(0, 0, '', { fontFamily: font, fontSize: fontPx(size), color })
         .setResolution(DPR);
     this.dim = scene.add.rectangle(0, 0, 10, 10, 0x05070a, 0.8).setOrigin(0, 0);
     this.dim.setInteractive(); // swallow taps behind the panel

@@ -28,7 +28,7 @@ import { coverFit } from '../ui/backdrop';
 import { Ambience } from '../battle/Ambience';
 import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { DPR, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, textPx } from '../ui/theme';
 
 /** Art px the parallax layers may slide (the nearest layer; farther ones less). */
 const PARALLAX_PX = 3;
@@ -344,16 +344,20 @@ export class TitleScene extends Phaser.Scene {
     const wrap = Math.min(panelW * 0.92, 680);
     this.drawScrim(w, h, portrait, hasArt, panelW);
 
-    this.title.setFontSize(Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.17 : 0.14), 44, 120)));
+    this.title.setFontSize(
+      textPx(Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.17 : 0.14), 44, 120))),
+    );
     this.title.setWordWrapWidth(wrap);
     this.tagline.setFontSize(
-      Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.03 : 0.036), 13, 22)),
+      textPx(Math.round(Phaser.Math.Clamp(unit * (portrait ? 0.03 : 0.036), 13, 22))),
     );
     this.tagline.setWordWrapWidth(wrap);
-    this.status.setFontSize(16).setWordWrapWidth(wrap);
+    this.status.setFontSize(textPx(16)).setWordWrapWidth(wrap);
     // the footer sits under the panel, so it wraps to the panel (it ran off the left edge on wide screens)
-    this.footer.setFontSize(12).setWordWrapWidth(hasArt && !portrait ? panelW * 0.92 : w * 0.94);
-    this.languageLabel.setFontSize(12);
+    this.footer
+      .setFontSize(textPx(12))
+      .setWordWrapWidth(hasArt && !portrait ? panelW * 0.92 : w * 0.94);
+    this.languageLabel.setFontSize(textPx(12));
 
     const top = portrait ? h * 0.05 : h * (hasArt ? 0.14 : 0.06);
     this.title.setPosition(cx, top);

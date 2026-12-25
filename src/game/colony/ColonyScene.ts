@@ -93,7 +93,7 @@ import {
 import { setBackdropCanvas } from '../ui/backdrop';
 import { HoloRect } from '../ui/holo';
 import { DPR, pointerXY, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx } from '../ui/theme';
 import {
   BAY_INSET,
   CELL_H,
@@ -602,7 +602,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.loadingLabel = this.add
       .text(w / 2, h / 2, t('ui.boot.loading'), {
         fontFamily: FONT_DISPLAY,
-        fontSize: '20px',
+        fontSize: fontPx(20),
         color: COLORS.textDim,
       })
       .setOrigin(0.5)
@@ -1172,7 +1172,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.digLabel = this.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '22px',
+        fontSize: fontPx(22),
         fontStyle: 'bold',
         color: COLORS.amberCss,
       })
@@ -1252,7 +1252,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           sign: this.add
             .text(0, 0, '', {
               fontFamily: FONT_MONO,
-              fontSize: '13px',
+              fontSize: fontPx(13),
               fontStyle: 'bold',
               color: '#e8e2c8',
             })
@@ -1896,7 +1896,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const pop = this.add
         .text(wx, wy - 6, t('ui.colony.view.collect_pop', { amount: e.amount }), {
           fontFamily: FONT_DISPLAY,
-          fontSize: '26px',
+          fontSize: fontPx(26),
           fontStyle: 'bold',
           color: COLORS.amberCss,
           stroke: '#05080d',
@@ -3024,7 +3024,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.edenLoadingLabel ??= this.add
           .text(w / 2, h / 2, t('ui.eden.loading'), {
             fontFamily: FONT_DISPLAY,
-            fontSize: '20px',
+            fontSize: fontPx(20),
             color: COLORS.textDim,
           })
           .setOrigin(0.5)
@@ -3841,7 +3841,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         note = this.add
           .text(0, 0, '', {
             fontFamily: FONT_DISPLAY,
-            fontSize: '16px',
+            fontSize: fontPx(16),
             fontStyle: 'bold',
             color: COLORS.amberCss,
           })

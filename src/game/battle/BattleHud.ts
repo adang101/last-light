@@ -6,7 +6,7 @@ import type { ActionOption, ActionType, BattlePhase, BattleUnit } from '../../sh
 import { isTouchPrimary } from '../settings';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, fontPx, textPx } from '../ui/theme';
 import { HudButton } from './HudButton';
 import { AbilityBarView, SLOT, barWidth, barFit } from './AbilityBarView';
 import type { BarSlot } from './abilityBar';
@@ -181,7 +181,7 @@ export class BattleHud {
         .text(0, 0, '', {
           fontFamily: bold ? FONT_DISPLAY : FONT_MONO,
           fontStyle: bold ? 'bold' : 'normal',
-          fontSize: `${bold ? Math.round(size * 1.15) : size}px`,
+          fontSize: fontPx(bold ? Math.round(size * 1.15) : size),
           letterSpacing: bold ? 1 : 0,
           color,
         })
@@ -496,7 +496,7 @@ export class BattleHud {
     // The landmark's line: under the top bar, right of the camera buttons.
     const right = boardW - pad;
     const left = this.mapBtn.x + this.mapBtn.width + pad;
-    this.landmarkText.setFontSize(w < 380 ? 11 : 12);
+    this.landmarkText.setFontSize(textPx(w < 380 ? 11 : 12));
     this.landmarkText
       .setPosition(right, topH + 8)
       .setWordWrapWidth(Math.max(120, right - left - 16));

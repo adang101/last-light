@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_MONO, FONT_DISPLAY, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_MONO, FONT_DISPLAY, MIN_TAP, fontPx } from '../ui/theme';
 
 export interface HudButtonOptions {
   labelKey: string;
@@ -48,7 +48,7 @@ export class HudButton extends Phaser.GameObjects.Container {
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
-        fontSize: `${Math.round((opts.fontSize ?? 15) * 1.05)}px`,
+        fontSize: fontPx(Math.round((opts.fontSize ?? 15) * 1.05)),
         letterSpacing: 0.5,
         color: opts.primary ? COLORS.textOnAccent : COLORS.text,
         align: 'center',
@@ -58,7 +58,7 @@ export class HudButton extends Phaser.GameObjects.Container {
     this.subLabel = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_MONO,
-        fontSize: '11px',
+        fontSize: fontPx(11),
         color: opts.primary ? COLORS.textOnAccent : COLORS.textDim,
         align: 'center',
       })

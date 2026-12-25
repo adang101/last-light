@@ -18,7 +18,7 @@ import { HoloRect } from '../ui/holo';
 import type { HoloVariant } from '../ui/holo';
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 import { prologueKeys } from '../pixel/prologue';
 import { CAST_COLOR, PORTRAIT, storyKeys } from '../story/art';
 import { speakerName } from '../story/storyModel';
@@ -262,7 +262,7 @@ export class PrologueUi {
       this.scene.add
         .text(x, y, str, {
           fontFamily: font,
-          fontSize: `${size}px`,
+          fontSize: fontPx(size),
           ...(bold ? { fontStyle: 'bold' } : {}),
           color,
           wordWrap: { width },

@@ -11,7 +11,7 @@ import type { MessageVars } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, lineAlpha } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, lineAlpha, fontPx, textPx } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 
 const DEPTH = HUD_DEPTH + 30;
@@ -97,7 +97,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -360,9 +360,9 @@ export class PickList {
       right -= this.action.width + GAP;
     }
     // a long title shrinks to fit its row beside the buttons instead of wrapping over the list
-    this.title.setFontSize(24).setWordWrapWidth(Math.max(60, right - (sx + PAD)));
+    this.title.setFontSize(textPx(24)).setWordWrapWidth(Math.max(60, right - (sx + PAD)));
     for (let size = 22; this.title.height > MIN_TAP && size >= 14; size -= 2) {
-      this.title.setFontSize(size);
+      this.title.setFontSize(textPx(size));
     }
     this.title.setPosition(sx + PAD, sy + PAD + (MIN_TAP - this.title.height) / 2);
     if (hasTabs) {

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textPx } from '../ui/theme';
 import { HudButton } from './HudButton';
 import type { AfterActionModel, Tone } from './afterAction';
 
@@ -37,7 +37,7 @@ export class AfterActionPanel {
         .text(0, 0, '', {
           fontFamily: display ? FONT_DISPLAY : FONT_MONO,
           fontStyle: display ? 'bold' : 'normal',
-          fontSize: `${size}px`,
+          fontSize: fontPx(size),
           color,
         })
         .setResolution(DPR);
@@ -93,14 +93,14 @@ export class AfterActionPanel {
     this.title
       .setText(m.title)
       .setColor(toneCss(m.tone))
-      .setFontSize(narrow ? 32 : 40);
+      .setFontSize(textPx(narrow ? 32 : 40));
     this.subtitle.setText(m.subtitle.toUpperCase());
     while (this.heads.length < m.rows.length) {
       const head = this.scene.add
-        .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontStyle: 'bold', fontSize: '18px' })
+        .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontStyle: 'bold', fontSize: fontPx(18) })
         .setResolution(DPR);
       const detail = this.scene.add
-        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px' })
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12) })
         .setResolution(DPR);
       this.heads.push(head);
       this.details.push(detail);

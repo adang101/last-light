@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 import { PULSE_RING, storyKeys } from './art';
 import { ENDING } from './art';
 import { actTwoEndingLayout, endingLayout } from './endingLayout';
@@ -110,7 +110,7 @@ export class EndingScene extends Phaser.Scene {
         {
           fontFamily: FONT_DISPLAY,
           fontStyle: 'bold',
-          fontSize: '30px',
+          fontSize: fontPx(30),
           color: '#e9f4f4',
           align: 'center',
           wordWrap: { width: L.text.w },
@@ -125,7 +125,7 @@ export class EndingScene extends Phaser.Scene {
         t(this.page === 0 ? 'campaign.act2.ending.text' : 'campaign.act2.ending.tbc.text'),
         {
           fontFamily: FONT_MONO,
-          fontSize: '13px',
+          fontSize: fontPx(13),
           color: COLORS.text,
           align: 'center',
           wordWrap: { width: L.text.w },
@@ -171,7 +171,7 @@ export class EndingScene extends Phaser.Scene {
       .text(L.text.x + L.text.w / 2, L.text.y, t('campaign.ending.word'), {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
-        fontSize: `${Math.round(44 * Math.min(1.3, L.k))}px`,
+        fontSize: fontPx(Math.round(44 * Math.min(1.3, L.k))),
         color: '#e9f4f4',
         letterSpacing: 8,
       })
@@ -181,7 +181,7 @@ export class EndingScene extends Phaser.Scene {
     const lines = this.add
       .text(L.text.x + L.text.w / 2, word.y + word.height + 14, t('campaign.ending.text'), {
         fontFamily: FONT_MONO,
-        fontSize: '13px',
+        fontSize: fontPx(13),
         color: COLORS.text,
         align: 'center',
         wordWrap: { width: L.text.w },
@@ -202,7 +202,7 @@ export class EndingScene extends Phaser.Scene {
     const tbc = this.add
       .text(w / 2, h - (begin ? 156 : 96), t('campaign.ending.tbc'), {
         fontFamily: FONT_DISPLAY,
-        fontSize: '18px',
+        fontSize: fontPx(18),
         color: COLORS.textDim,
         letterSpacing: 4,
       })

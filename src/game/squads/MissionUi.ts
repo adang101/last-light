@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
@@ -90,7 +90,7 @@ export class MissionUi {
     this.bannerText = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '15px',
+        fontSize: fontPx(15),
         fontStyle: 'bold',
         color: COLORS.amberCss,
       })
@@ -108,7 +108,7 @@ export class MissionUi {
     this.openText = scene.add
       .text(0, 0, t('ui.squads.banner.open'), {
         fontFamily: FONT_DISPLAY,
-        fontSize: '13px',
+        fontSize: fontPx(13),
         color: COLORS.amberCss,
       })
       .setResolution(DPR)
@@ -124,7 +124,7 @@ export class MissionUi {
       else this.openAfter();
     });
     this.toastText = scene.add
-      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px', color: COLORS.text })
+      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12), color: COLORS.text })
       .setResolution(DPR)
       .setDepth(HUD_DEPTH + 21);
     this.panel = new DetailPanel(scene, () => this.closeAfter());

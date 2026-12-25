@@ -24,6 +24,7 @@ import {
   PALETTE,
   cssColor,
   lineAlpha,
+  fontPx,
 } from '../ui/theme';
 import { AEGIS_INK, edenKeys } from '../eden/art';
 import { STOCK_ICON } from './art';
@@ -55,7 +56,7 @@ const text = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -1123,7 +1124,7 @@ export class DetailPanel {
       case 'title':
         L.setStyle({
           fontFamily: FONT_DISPLAY,
-          fontSize: '24px',
+          fontSize: fontPx(24),
           fontStyle: 'bold',
           color: COLORS.text,
         });
@@ -1131,7 +1132,7 @@ export class DetailPanel {
       case 'sub':
         L.setStyle({
           fontFamily: FONT_MONO,
-          fontSize: '12px',
+          fontSize: fontPx(12),
           fontStyle: 'normal',
           color: COLORS.textDim,
         });
@@ -1139,7 +1140,7 @@ export class DetailPanel {
       case 'head':
         L.setStyle({
           fontFamily: FONT_DISPLAY,
-          fontSize: '15px',
+          fontSize: fontPx(15),
           fontStyle: 'bold',
           color: COLORS.amberCss,
         });
@@ -1148,7 +1149,7 @@ export class DetailPanel {
       case 'dim':
         L.setStyle({
           fontFamily: FONT_MONO,
-          fontSize: '11px',
+          fontSize: fontPx(11),
           fontStyle: 'normal',
           color: COLORS.textDim,
         });
@@ -1156,7 +1157,7 @@ export class DetailPanel {
       case 'warn':
         L.setStyle({
           fontFamily: FONT_DISPLAY,
-          fontSize: '15px',
+          fontSize: fontPx(15),
           fontStyle: 'bold',
           color: COLORS.dangerCss,
         });
@@ -1164,7 +1165,7 @@ export class DetailPanel {
       default:
         L.setStyle({
           fontFamily: FONT_DISPLAY,
-          fontSize: '15px',
+          fontSize: fontPx(15),
           fontStyle: 'normal',
           color: COLORS.text,
         });
