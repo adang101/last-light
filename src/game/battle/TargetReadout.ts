@@ -83,13 +83,15 @@ export class TargetReadout {
     this.root.setVisible(true);
   }
 
-  /** The card is as large as its lines: the designed size, or more with large text. */
+  /** The card is as large as its lines: the designed size, or more for a long line or large text. */
   private fitCard(): void {
-    if (textScale() <= 1) return;
-    this.pct.setY(6 + this.label.height);
-    this.sub.setY(this.pct.y + this.pct.height);
+    const large = textScale() > 1;
+    if (large) {
+      this.pct.setY(6 + this.label.height);
+      this.sub.setY(this.pct.y + this.pct.height);
+    }
     this.cardW = Math.max(W, this.label.width + 28, this.pct.width + 28, this.sub.width + 28);
-    this.cardH = Math.max(H, this.sub.y + this.sub.height + 6);
+    this.cardH = large ? Math.max(H, this.sub.y + this.sub.height + 6) : H;
     this.drawBg();
   }
 

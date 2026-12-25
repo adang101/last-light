@@ -9,7 +9,7 @@ import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 import { PULSE_RING, storyKeys } from './art';
 import { ENDING } from './art';
-import { actTwoEndingLayout, endingLayout } from './endingLayout';
+import { actTwoEndingLayout, endingLayout, actOneClosingKey } from './endingLayout';
 import { ensureStoryArt, loadStoryArt, releaseStoryArt } from './artSource';
 import { motionTween, reducedMotion } from '../motion';
 
@@ -200,7 +200,7 @@ export class EndingScene extends Phaser.Scene {
         }).setAlpha(0)
       : null;
     const tbc = this.add
-      .text(w / 2, h - (begin ? 156 : 96), t('campaign.ending.tbc'), {
+      .text(w / 2, h - (begin ? 156 : 96), t(actOneClosingKey(begin !== null)), {
         fontFamily: FONT_DISPLAY,
         fontSize: fontPx(18),
         color: COLORS.textDim,

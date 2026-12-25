@@ -16,7 +16,14 @@ describe('the staged Kel-Vas battle', () => {
     });
     const staged = stageBossBattle(demo.state);
     // as the colony screen asks for it
-    const host = { state: () => staged, slot: 0, dispatch: () => null };
+    const host = {
+      state: () => staged,
+      slot: 0,
+      dispatch: () => null,
+      minute: () => staged.minute,
+      seq: () => 0,
+      acked: () => 0,
+    };
     const prepared = prepareMission(host, demo.missionId, (key) => key);
     const spec = prepared.ok ? prepared.context.spec : null;
     expect(spec).toMatchObject({

@@ -1,6 +1,10 @@
 /** Where the ending's picture and its marks land on a screen (pure). */
 import { CARD_ART_PX, ENDING, ENDING_CORE, ENDING_TEXT } from './art';
 
+/** The line over Act I's ending buttons: "to be continued" only where there is nothing to continue with yet. */
+export const actOneClosingKey = (canBegin: boolean): string =>
+  canBegin ? 'campaign.ending.on' : 'campaign.ending.tbc';
+
 /**
  * Act II's two pages (M4g): pixel art at whole device px per art px. A tall screen is covered, as above; a wide one
  * shows the whole picture in the middle, so the words in its sky stay on screen.
