@@ -88,6 +88,7 @@ import {
 import type { MapView, Rect } from './mapView';
 import { buildOptions, hexOfKey, hexSheetModel, missionKindsFor } from './hexSheet';
 import {
+  actionsSecond,
   briefingFirst,
   briefingModel,
   openingDraft,
@@ -1014,19 +1015,23 @@ export class EdenView {
         letGoArmed: m.armed,
         compact: this.host.frame().h < SHORT_SCREEN,
       });
-      if (card) return card;
+      if (card) return this.largeText() ? actionsSecond(card) : card;
       this.mode = { kind: 'hex' }; // the call has closed
     } else if (m.kind === 'briefing') {
       const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
       if (brief) {
-        const large = textScale() > 1 && !this.host.frame().wide;
-        return large ? briefingFirst(state, m.draft, brief.sheet) : brief.sheet;
+        return this.largeText() ? briefingFirst(state, m.draft, brief.sheet) : brief.sheet;
       }
       this.mode = { kind: 'hex' };
     }
     if (m.kind === 'bay') return shuttleBayModel(state, minute);
     if (m.kind === 'grown') return grownSheetModel(state);
     return this.selected ? hexSheetModel(state, this.selected, minute, this.host.nowMs()) : null;
+  }
+
+  /** Large text on a phone: sheets put their buttons nearer the top (M4h). */
+  private largeText(): boolean {
+    return textScale() > 1 && !this.host.frame().wide;
   }
 
   /** Open the sheet of a mission in the field (a tap on its squad or beacon, or its banner). */

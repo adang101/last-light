@@ -2652,8 +2652,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private chipFrame(): Rect {
     const vp = this.viewport;
     const c = this.cluster.rect;
-    if (this.panelMode() !== 'side' || c.h === 0) return vp;
-    return { ...vp, h: Math.max(60, c.y - vp.y) };
+    // large text: the buttons span the phone, so the chips stand above them and under the banners
+    const large = textScale() > 1 && this.panelMode() === 'sheet';
+    if ((this.panelMode() !== 'side' && !large) || c.h === 0) return vp;
+    const top = large ? Math.min(c.y, vp.y + this.bannerOffset()) : vp.y;
+    return { ...vp, y: top, h: Math.max(large ? 0 : 60, c.y - top) };
   }
 
   /** What the story screens need from this scene. */

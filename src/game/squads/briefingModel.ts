@@ -1077,3 +1077,17 @@ export function briefingFirst(state: ColonyState, draft: Draft, sheet: SheetMode
   );
   return { ...sheet, rows: [title, rest[summary]!, squad, ...after], sheetFrac: 1 };
 }
+
+/**
+ * A call's card for large text on a phone: the title and the odds, then the buttons, then the rest, over the whole
+ * screen under the header.
+ */
+export function actionsSecond(sheet: SheetModel): SheetModel {
+  const [title, ...rest] = sheet.rows;
+  const odds = rest.findIndex((r) => r.kind === 'kv');
+  if (!title || odds < 0) return { ...sheet, sheetFrac: 1 };
+  const after = rest
+    .filter((_, i) => i !== odds)
+    .map((r): Row => ({ ...r, top: false, ...(r.kind === 'sub' ? { kind: 'dim' } : {}) }));
+  return { ...sheet, rows: [title, { ...rest[odds]!, top: true }, ...after], sheetFrac: 1 };
+}
