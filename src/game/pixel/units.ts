@@ -42,8 +42,10 @@ import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone } from '.
 import { GHOST, OUTLINE, SHADOW } from './palette';
 import { I3, mm, renderPrims, rotX, rotY } from './rig';
 import {
+  DOWNED_LIFT,
+  MARINE_CELL,
+  MARINE_SCALE,
   UNIT_ANCHOR,
-  UNIT_CELL,
   UNIT_SCALE,
   facingFrame,
   marineFrame,
@@ -155,18 +157,22 @@ export interface PixelUnitSpec {
   marks?: { head: number; chest: number };
 }
 
+/** The strip sits over the crown (a little higher over the Engineer's arm), whatever aerials, fins and guns stand up. */
+const MARINE_HEAD: Readonly<Partial<Record<SoldierClass, number>>> = { engineer: 56, medic: 53 };
+
 const marine = (cls: SoldierClass, cinder = false): PixelUnitSpec => ({
   kind: cinder ? (`cinder_${cls}` as PixelUnitKind) : cls,
   faction: 'squad',
-  cell: { w: UNIT_CELL, h: UNIT_CELL },
+  cell: { ...MARINE_CELL },
   anchor: { ...UNIT_ANCHOR },
-  scale: UNIT_SCALE,
-  height: [44, 52],
-  shadow: { rx: 11, ry: 5 },
-  hitPivot: 21,
-  downedLift: 8,
+  scale: MARINE_SCALE,
+  height: [50, 72],
+  shadow: { rx: 13, ry: 6 },
+  hitPivot: 24,
+  downedLift: DOWNED_LIFT,
   marine: cls,
-  ...(cinder ? { cinder: true, height: [46, 56] as const } : {}),
+  marks: { head: MARINE_HEAD[cls] ?? 51, chest: 32 },
+  ...(cinder ? { cinder: true, height: [50, 72] as const } : {}),
 });
 
 function unit(
@@ -464,14 +470,7 @@ export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
 
 /** One frame of a unit, `spec.cell` sized with the feet on `spec.anchor`. */
 export function unitFrame(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame = 0): PixelBuffer {
-  if (spec.marine)
-    return marineFrame(
-      spec.marine,
-      f,
-      pose,
-      pose === 'walk' ? walkKey(frame) : frame,
-      spec.cinder === true,
-    );
+  if (spec.marine) return marineFrame(spec.marine, f, pose, frame, spec.cinder === true);
   const m = unitModel(spec, f, pose, frame);
   const b = renderPrims(m.prims, {
     w: spec.cell.w,

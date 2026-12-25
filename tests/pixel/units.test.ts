@@ -102,7 +102,7 @@ describe('P1 pixel battle units', () => {
         }
         for (const c of b.colours()) cols.add(c);
       }
-      expect(cols.size, k).toBeLessThanOrEqual(spec.faction === 'squad' ? 40 : 30);
+      expect(cols.size, k).toBeLessThanOrEqual(spec.faction === 'squad' ? 46 : 30);
     }
   }, 60_000);
 
