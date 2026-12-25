@@ -4,6 +4,7 @@
  * On phones it is a bottom sheet with the button in thumb reach; in the wide layout it is a centred card.
  * Tapping outside the card, the button or Escape closes it. All words come from `reportText.ts`.
  */
+import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
@@ -206,6 +207,7 @@ export class ReportPanel {
     this.opened = false;
     this.press = null;
     this.setShown(false);
+    this.tap?.hide();
     const cb = this.onClose;
     this.onClose = null;
     cb?.();
@@ -440,6 +442,8 @@ export class ReportPanel {
     this.frame
       .lineStyle(2, COLORS.accent, 1)
       .lineBetween(cardX + 1, cardY + 1, cardX + cardW - 1, cardY + 1);
+    this.cardX = cardX;
+    this.cardW = cardW;
     this.quiet
       .setText(model.lines.length === 0 ? t('colony.report.quiet') : '')
       .setWordWrapWidth(inner)
@@ -449,13 +453,25 @@ export class ReportPanel {
   }
 
   private maxScroll(): number {
-    return Math.max(0, this.contentH - this.listH);
+    const over = this.contentH - this.listH;
+    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
   }
 
   private scrollTo(y: number): void {
     this.scroll = Math.min(this.maxScroll(), Math.max(0, y));
     this.draw();
+    this.placeTap();
   }
+
+  private placeTap(): void {
+    const area = { x: this.cardX, y: this.listTop, w: this.cardW, h: this.listH };
+    this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => this.scrollTo(v));
+    this.tap.place(this.opened ? area : null, this.scroll, this.maxScroll());
+  }
+
+  private tap: TapScroll | null = null;
+  private cardX = 0;
+  private cardW = 0;
 
   private slot(i: number): Slot {
     while (this.slots.length <= i) {

@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { TAP_SCROLL_ROOM, TapScroll, type ScrollArea } from '../ui/TapScroll';
 import { pointerXY } from '../ui/display';
 
 const DRAG_THRESHOLD = 8;
@@ -13,12 +14,16 @@ export class ScrollDrag {
   max = 0;
   moved = false;
   private drag: { y: number; offset: number } | null = null;
+  private readonly tap: TapScroll | null;
 
   constructor(
     scene: Phaser.Scene,
     private readonly inside: (x: number, y: number) => boolean,
     private readonly onScroll: () => void,
+    /** Where the tap path's button goes, and how deep (M4h). */
+    private readonly pager?: { area: () => ScrollArea; depth: number },
   ) {
+    this.tap = pager ? new TapScroll(scene, pager.depth, (v) => this.set(v)) : null;
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.moved = false;
       const q = pointerXY(p);
@@ -43,8 +48,18 @@ export class ScrollDrag {
 
   /** Set the largest offset (content height minus the visible height); keeps the offset in range. */
   setMax(max: number): void {
-    this.max = Math.max(0, max);
+    this.max = max > 0 ? max + (this.tap ? TAP_SCROLL_ROOM : 0) : 0;
     this.offset = Math.min(this.max, Math.max(0, this.offset));
+    this.placePager();
+  }
+
+  /** The area is not shown. */
+  hidePager(): void {
+    this.tap?.hide();
+  }
+
+  private placePager(): void {
+    if (this.pager) this.tap?.place(this.pager.area(), this.offset, this.max);
   }
 
   reset(): void {
@@ -57,5 +72,6 @@ export class ScrollDrag {
     if (next === this.offset) return;
     this.offset = next;
     this.onScroll();
+    this.placePager();
   }
 }

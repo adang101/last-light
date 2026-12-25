@@ -640,7 +640,9 @@ export class BattleScene extends Phaser.Scene {
       this.keys = kb.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
       kb.on('keydown', (e: KeyboardEvent) => this.onKey(e));
       kb.on('keyup', (e: KeyboardEvent) => {
-        if (e.code === 'Space') this.hud.holdCancel();
+        if (e.code !== 'Space') return;
+        this.hud.holdCancel();
+        this.hud.tapEndTurn();
       });
     }
     this.input.addPointer(1); // second touch pointer for pinch-to-zoom
@@ -706,7 +708,7 @@ export class BattleScene extends Phaser.Scene {
         this.selectNext();
         return;
       case 'Space':
-        this.hud.holdStart();
+        if (!e.repeat) this.hud.holdStart();
         return;
       case 'Enter':
       case 'NumpadEnter':
@@ -874,6 +876,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** A tap or click on the board at canvas coordinates. */
   private tap(x: number, y: number): void {
+    this.hud.disarmEndTurn();
     // Placing a tile-aimed ability: the tile under the finger counts, not the soldier standing near it.
     if (
       this.mode === 'ability' &&

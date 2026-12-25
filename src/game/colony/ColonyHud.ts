@@ -661,6 +661,7 @@ export class DetailPanel {
         return this.visible && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
       },
       () => this.applyPlaced(),
+      { area: () => this.rect, depth: HUD_DEPTH + 14 },
     );
     this.setVisible(false);
   }
@@ -680,6 +681,7 @@ export class DetailPanel {
       this.bars.clear();
       this.placed = [];
       this.rect = { x: 0, y: 0, w: 0, h: 0 };
+      this.scroll.hidePager();
     }
   }
 

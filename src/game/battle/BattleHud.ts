@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { TapScroll } from '../ui/TapScroll';
+import { EndTurnControl, HOLD_MS } from './endTurnControl';
 import { t } from '../../i18n';
 import type { ActionOption, ActionType, BattlePhase, BattleUnit } from '../../shared/battle';
 import { isTouchPrimary } from '../settings';
@@ -30,7 +32,7 @@ export const ABILITY_ORDER: readonly Exclude<ActionType, 'endTurn'>[] = [
 const ELLIPSIS = String.fromCharCode(0x2026);
 export const INTERACT_ABILITY = 'interact' as const;
 
-export const HOLD_MS = 500;
+export { HOLD_MS };
 
 export interface HudCallbacks {
   onBack(): void;
@@ -162,7 +164,7 @@ export class BattleHud {
   private readonly againBtn: HudButton;
   private readonly resultBackBtn: HudButton;
 
-  private holdStartAt: number | null = null;
+  private readonly endTurn = new EndTurnControl();
   private readonly bar: AbilityBarView;
   /** The battle has soldiers with special abilities: the bar's row is reserved. */
   private barOn = false;
@@ -271,6 +273,7 @@ export class BattleHud {
       primary: true,
       onHoldStart: () => this.holdStart(),
       onHoldEnd: () => this.holdCancel(),
+      onClick: () => this.tapEndTurn(),
     });
     this.confirmBtn = new HudButton(scene, {
       labelKey: 'battle.hud.confirm',
@@ -715,6 +718,7 @@ export class BattleHud {
     // Action row: End turn, or Cancel + Confirm while something is pending.
     this.endBtn.setVisible(!m.hasPending);
     this.endBtn.setEnabled(!m.busy && m.phase === 'player');
+    if (!this.canEndTurn()) this.disarmEndTurn();
     this.confirmBtn.setVisible(m.hasPending);
     this.cancelBtn.setVisible(m.hasPending);
     this.confirmBtn.setEnabled(!m.busy);
@@ -738,29 +742,55 @@ export class BattleHud {
 
   /** Frame update: drives the End Turn hold fill. */
   tick(nowMs: number): void {
-    if (this.holdStartAt === null) {
-      this.endBtn.setProgress(0);
-      return;
-    }
-    const p = (nowMs - this.holdStartAt) / HOLD_MS;
-    this.endBtn.setProgress(p);
-    if (p >= 1) {
-      this.holdStartAt = null;
-      this.endBtn.setProgress(0);
+    const { progress, end } = this.endTurn.tick(nowMs);
+    this.endBtn.setProgress(progress);
+    if (end) {
+      this.showArmed();
       this.cb.onEndTurn();
     }
   }
 
+  private canEndTurn(): boolean {
+    const m = this.model;
+    return !m || (!m.busy && m.phase === 'player' && !m.hasPending);
+  }
+
   holdStart(): void {
-    if (this.holdStartAt !== null) return;
-    if (this.model && (this.model.busy || this.model.phase !== 'player' || this.model.hasPending))
-      return;
-    this.holdStartAt = this.scene.time.now;
+    if (this.canEndTurn()) this.endTurn.press(this.scene.time.now);
   }
 
   holdCancel(): void {
-    this.holdStartAt = null;
+    this.endTurn.release();
     this.endBtn.setProgress(0);
+  }
+
+  /** A tap (or a short press of Space): the first arms Confirm, the second ends the turn. */
+  tapEndTurn(): void {
+    if (!this.canEndTurn()) return;
+    const end = this.endTurn.tap();
+    this.showArmed();
+    if (end) this.cb.onEndTurn();
+  }
+
+  /** Something else was done: an armed Confirm goes back to End Turn. */
+  disarmEndTurn(): void {
+    if (!this.endTurn.armed) return;
+    this.endTurn.disarm();
+    this.showArmed();
+  }
+
+  private showArmed(): void {
+    const armed = this.endTurn.armed;
+    this.endBtn.setLabel(armed ? 'battle.hud.end_turn_confirm' : 'battle.hud.end_turn');
+    this.endBtn.setSub(
+      t(
+        armed
+          ? 'battle.hud.confirm_hint'
+          : this.touch
+            ? 'battle.hud.hold_hint'
+            : 'battle.hud.hold_hint_key',
+      ),
+    );
   }
 
   // ---------------------------------------------------------------- log / toast / banner / result
@@ -787,8 +817,24 @@ export class BattleHud {
     this.renderLog();
   }
 
+  private logTap: TapScroll | null = null;
+
+  /** The tap path for the drag that scrolls the log (M4h): to older lines, then back to the newest. */
+  private placeLogTap(): void {
+    this.logTap ??= new TapScroll(this.scene, this.logBg.depth + 5, (v) => {
+      this.logScroll = Math.round(v);
+      this.renderLog();
+    });
+    const bg = this.logBg;
+    const page = Math.max(1, Math.floor((bg.height - 30) / LOG_LINE_H) - 1);
+    const max = Math.max(0, this.logLines.length - page - 1);
+    const area = { x: bg.x, y: bg.y, w: bg.width, h: bg.height };
+    this.logTap.place(this.logOpen ? area : null, this.logScroll, max, page);
+  }
+
   private renderLog(): void {
     this.logTitle.setText(t('battle.hud.log_title'));
+    this.placeLogTap();
     if (!this.logOpen) return;
     const innerH = this.logBg.height - 30;
     const end = this.logLines.length - this.logScroll;
@@ -803,6 +849,7 @@ export class BattleHud {
   private applyLogVisibility(): void {
     for (const o of [this.logBg, this.logTitle, this.logText]) o.setVisible(this.logOpen);
     if (this.logOpen) this.renderLog();
+    else this.logTap?.hide();
   }
 
   toast(text: string, ms = 2400): void {

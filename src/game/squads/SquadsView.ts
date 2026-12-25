@@ -4,6 +4,7 @@
  * The pure parts (roster rows, enlist plan, sheet models) live in sibling modules and are tested without Phaser; this
  * class only draws them and routes taps.
  */
+import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { isCrew } from '../../shared/colony';
@@ -276,6 +277,7 @@ export class SquadsView {
   hide(): void {
     this.press = null;
     this.setVisible(false);
+    this.tap?.hide();
   }
 
   // --- model --------------------------------------------------------------------------------------------
@@ -405,7 +407,25 @@ export class SquadsView {
   }
 
   private clampScroll(): void {
-    this.scroll = Math.min(Math.max(0, this.contentH() - this.list.h), Math.max(0, this.scroll));
+    this.scroll = Math.min(this.maxScroll(), Math.max(0, this.scroll));
+  }
+
+  private maxScroll(): number {
+    const over = this.contentH() - this.list.h;
+    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
+  }
+
+  private tap: TapScroll | null = null;
+
+  /** The tap path for the drag that scrolls the roster (M4h). */
+  private placeTap(): void {
+    this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => {
+      this.scroll = v;
+      this.rowSig = '';
+      this.refresh();
+    });
+    const shown = this.isShown && this.flow.kind === 'none';
+    this.tap.place(shown ? this.list : null, this.scroll, this.maxScroll());
   }
 
   // --- drawing ------------------------------------------------------------------------------------------
@@ -557,6 +577,7 @@ export class SquadsView {
       g.fillStyle(0x05080d, 1).fillRect(x + 12, ry + ROW_H - 10, w - 24, 4);
       g.fillStyle(colour, 1).fillRect(x + 12, ry + ROW_H - 10, (w - 24) * frac, 4);
     });
+    this.placeTap();
     if (this.contentH() > h) {
       // a thin scroll cue on the right edge
       const frac = h / this.contentH();

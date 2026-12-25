@@ -5,6 +5,7 @@
  * The pure parts (tiles, sheets, meters, cards, layout) are in ./researchModel; this class only draws them and routes
  * taps. Content scrolls under the header and the sheet, which are opaque covers drawn above it.
  */
+import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { TreeId } from '../../data/research';
@@ -225,6 +226,7 @@ export class ResearchView {
   hide(): void {
     this.press = null;
     this.setVisible(false);
+    this.tap?.hide();
   }
 
   /** Dev hook and Lab: open the tab on a node (its tree, scrolled into view, its sheet open). */
@@ -484,7 +486,24 @@ export class ResearchView {
   }
 
   private clampScroll(): void {
-    this.scroll = Math.min(Math.max(0, this.contentH - this.area.h), Math.max(0, this.scroll));
+    this.scroll = Math.min(this.maxScroll(), Math.max(0, this.scroll));
+  }
+
+  private maxScroll(): number {
+    const over = this.contentH - this.area.h;
+    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
+  }
+
+  private tap: TapScroll | null = null;
+
+  /** The tap path for the drag that scrolls (M4h). */
+  private placeTap(): void {
+    this.tap ??= new TapScroll(this.scene, DEPTH + 11, (v) => {
+      this.scroll = v;
+      this.draw();
+    });
+    const shown = this.isShown && this.selected === null;
+    this.tap.place(shown ? this.area : null, this.scroll, this.maxScroll());
   }
 
   // --- drawing ----------------------------------------------------------------------------------------------
@@ -573,6 +592,7 @@ export class ResearchView {
     if (this.page === 'trees') this.drawTrees(view, ox, oy);
     else this.drawOfficers(ox, oy);
     this.clampScroll();
+    this.placeTap();
     // a thin scroll cue at the right edge
     if (this.contentH > this.area.h) {
       const frac = this.area.h / this.contentH;

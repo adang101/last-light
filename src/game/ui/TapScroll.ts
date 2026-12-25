@@ -1,0 +1,58 @@
+/**
+ * The tap path for every drag that scrolls (M4h): a button at the foot of a scrolling area that moves it on by a
+ * page, and back to the start from the end. It shows only when there is more than fits.
+ */
+import type Phaser from 'phaser';
+import { Button } from './Button';
+import { nextPage } from './tapPage';
+import { MIN_TAP } from './theme';
+
+/** Scrolled content runs this much further, so its last line can clear the button. */
+export const TAP_SCROLL_ROOM = MIN_TAP + 4;
+
+export interface ScrollArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export class TapScroll {
+  private readonly button: Button;
+  private state = { offset: 0, max: 0, page: 1 };
+
+  constructor(scene: Phaser.Scene, depth: number, onScroll: (offset: number) => void) {
+    this.button = new Button(scene, 0, 0, {
+      labelKey: 'ui.access.page_down',
+      fontSize: 13,
+      minWidth: MIN_TAP,
+      minHeight: MIN_TAP,
+      padX: 4,
+      onClick: () => {
+        const { offset, max, page } = this.state;
+        onScroll(nextPage(offset, max, page));
+      },
+    }).setDepth(depth);
+    this.button.setVisible(false);
+  }
+
+  /** Follow the area: `null`, or nothing to scroll, hides the button. */
+  place(area: ScrollArea | null, offset: number, max: number, page = (area?.h ?? 0) * 0.7): void {
+    this.state = { offset, max, page };
+    const show = area !== null && max > 0;
+    this.button.setVisible(show);
+    if (!show) return;
+    const end = offset >= max - 0.5;
+    this.button.setLabel(end ? 'ui.access.page_up' : 'ui.access.page_down');
+    this.button.setPosition(area.x + area.w - MIN_TAP / 2 - 4, area.y + area.h - MIN_TAP / 2 - 2);
+  }
+
+  hide(): void {
+    this.button.setVisible(false);
+  }
+
+  /** Where it is, while shown (dev hook and tests). */
+  point(): { x: number; y: number } | null {
+    return this.button.visible ? { x: this.button.x, y: this.button.y } : null;
+  }
+}

@@ -16,7 +16,7 @@ import { signalOn } from '../../shared/signal/state';
 import { settingsRows, type SettingsContext } from '../ui/settingsModel';
 import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
 
-type View = 'status' | 'memorial' | 'arm' | 'settings' | null;
+type View = 'status' | 'memorial' | 'arm' | 'settings' | 'leave' | null;
 
 export class ShipUi {
   readonly list: PickList;
@@ -219,6 +219,43 @@ export class ShipUi {
     if (this.host.dispatch({ type: 'armCrew', colonistIds: ids }) === null) this.rebuild();
   }
 
+  // --- leaving a hex to the Aegis (M4h) ---------------------------------------------------------------------
+  /** The strike the confirm sheet asks about, and whether it can still be left. */
+  private leaving: (() => boolean) | null = null;
+
+  openLeave(text: string, open: () => boolean, leave: () => void): void {
+    this.view = 'leave';
+    this.leaving = open;
+    this.list.open(
+      {
+        title: t('ui.strike.leave.title'),
+        rows: [
+          {
+            id: 'leave',
+            label: t('ui.strike.action.leave_confirm'),
+            detail: t('ui.strike.leave.detail'),
+            tagWarn: true,
+            onPick: () => {
+              this.view = null;
+              leave();
+            },
+          },
+          {
+            id: 'stay',
+            label: t('ui.strike.leave.stay'),
+            detail: t('ui.strike.leave.stay_detail'),
+            onPick: () => {
+              this.view = null;
+            },
+          },
+        ],
+      },
+      this.placeFn(),
+    );
+    this.list.setNotice(text);
+    this.sig = this.signature();
+  }
+
   // --- Settings (M4h) --------------------------------------------------------------------------------------
   private settingsContext(): SettingsContext {
     const state = this.host.state;
@@ -270,7 +307,8 @@ export class ShipUi {
 
   /** Per second: the sheet's words (countdowns, readiness) follow the colony while it is open. */
   refresh(): void {
-    if (!this.isOpen || this.view === 'arm') return;
+    if (this.view === 'leave' && this.isOpen && !this.leaving?.()) this.close(); // answered or landed
+    if (!this.isOpen || this.view === 'arm' || this.view === 'leave') return;
     const sig = this.signature();
     if (sig !== this.sig) this.rebuild();
   }

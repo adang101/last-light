@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { ColonistMore } from './ColonistMore';
+import type { StrikeLine } from '../aegis/strikeText';
 import { dropDeadFx, salvageFxBatch } from './salvageFx';
 import { t } from '../../i18n';
 import { onLocaleChange } from '../../i18n';
@@ -410,6 +412,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** M4b: the craft, trainee and armory lists a room sheet opens. */
   private soldierUi!: SoldierPickers;
   private shipUi!: ShipUi;
+  private colonistMore!: ColonistMore;
   /** M2e: the "While you were away" sheet. */
   private report!: ReportPanel;
   /** M2f: first-time tips (engine remembers what was shown on this device; the card draws one). */
@@ -1980,6 +1983,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       () => this.openSignal(),
       () => this.openSettings(),
     );
+    this.colonistMore = new ColonistMore(this, () => this.moveSelectedColonist());
     this.tabBar = new TabBar(this, (id) => this.setTab(id));
     this.panel = new DetailPanel(this, () => this.select(null));
     this.eventLine = new EventLine(this);
@@ -2048,7 +2052,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       show: (hex) => this.showHex(hex),
       dropDefend: (id) => this.openDropDefense(id),
       expand: () => this.closeOtherSheets(),
-      changed: () => this.layoutBars(),
+      confirmLeave: (line) => this.confirmLeave(line),
     });
     this.convoyStrip = new ConvoyStrip(this, () => this.story.openConvoy());
     this.callsUi = new CallsUi(this, {
@@ -2894,6 +2898,20 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.layoutBars();
   }
 
+  /** Leaving a hex cedes it, so it is asked on a sheet of its own (M4h). */
+  private confirmLeave(line: StrikeLine): void {
+    this.closeOtherSheets();
+    this.shipUi.openLeave(
+      line.text,
+      () =>
+        this.strikeUi.current.some(
+          (l) => l.attackId === line.attackId && l.actions.some((a) => a.id === 'leave'),
+        ),
+      () => this.respondStrike(line.attackId, 'leave'),
+    );
+    this.layoutBars();
+  }
+
   /** The Settings sheet (M4h), over whichever tab is open. */
   openSettings(): void {
     if (!this.ready) return;
@@ -3337,6 +3355,28 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (a) {
       a.img.setAlpha(1).setPosition(a.x, a.y);
     }
+  }
+
+  private moveSelectedColonist(): void {
+    if (this.selection?.kind === 'colonist') {
+      this.setMode({ kind: 'assign', colonistId: this.selection.id });
+    }
+  }
+
+  /** The "⋯" rides over the selected colonist (M4h). */
+  private placeColonistMore(): void {
+    const sel = this.selection;
+    const a = sel?.kind === 'colonist' ? this.actors.get(sel.id) : undefined;
+    const busy = this.tab !== 'colony' || this.mode.kind !== 'browse' || this.otherListOpen();
+    const c = a ? this.state.colonists.find((x) => x.id === sel!.id) : undefined;
+    if (!a || !c || c.building || busy) return this.colonistMore.place(null);
+    const at = worldToScreen(this.view, this.viewport, a.x, a.y - COLONIST_H);
+    const up = { x: at.x, y: at.y - 26 };
+    this.colonistMore.place(this.inViewport(up.x, up.y) ? up : null);
+  }
+
+  private otherListOpen(): boolean {
+    return this.people.isOpen || this.shipUi.isOpen || this.buildMenu.open;
   }
 
   /** Draw the carried colonist under the pointer and outline the room they would join. */
@@ -3784,6 +3824,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.easeView(dt);
     this.updateActors(dt, time);
     this.updateTrays(time);
+    this.placeColonistMore();
     this.updateAmbient(time);
     this.updateLabFx(time);
     this.updateSignalFx(time);
@@ -4033,6 +4074,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       openEnding: () => scene.scene.start('Ending', { from: 'Colony', slot: scene.slot }),
       openShip: (tab?: string) => scene.openShip(tab),
       openSettings: () => scene.openSettings(),
+      colonistMore: () => scene.colonistMore.point(),
       settingsPoint: () => scene.topBar.settingsPoint(),
       openMemorial: () => scene.openMemorial(),
       openArmList: () => scene.openArmList(),

@@ -5,6 +5,7 @@
  * Rows are drawn from a small pool and scrolled by vertical drag or the wheel; a tap on a row runs its
  * callback and closes the list. All words arrive as already-translated strings or string keys.
  */
+import { TAP_SCROLL_ROOM, TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import type { MessageVars } from '../../i18n';
 import { Button } from '../ui/Button';
@@ -126,6 +127,7 @@ export class PickList {
   private sheet = { x: 0, y: 0, w: 0, h: 0 };
   private press: { y: number; scroll: number; moved: boolean; row: number } | null = null;
   private opened = false;
+  private readonly tap: TapScroll;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.scrim = scene.add
@@ -161,6 +163,7 @@ export class PickList {
       onClick: () => this.close_(),
     }).setDepth(DEPTH + 8);
 
+    this.tap = new TapScroll(scene, DEPTH + 9, (v) => this.scrollTo(v));
     this.listHit.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
     scene.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
     scene.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p));
@@ -254,6 +257,7 @@ export class PickList {
     if (!this.opened) return;
     this.opened = false;
     this.press = null;
+    this.tap.hide();
     this.setShown(false);
     this.destroyHeader();
     this.opts = null;
@@ -374,7 +378,8 @@ export class PickList {
   // --- scrolling and drawing ---------------------------------------------------------------------------
   private maxScroll(): number {
     const n = this.opts?.rows.length ?? 0;
-    return Math.max(0, n * this.rowH - this.listH);
+    const over = n * this.rowH - this.listH;
+    return over > 0 ? over + TAP_SCROLL_ROOM : 0;
   }
 
   private scrollTo(y: number): void {
@@ -410,8 +415,14 @@ export class PickList {
       s.tag.setVisible(false);
       s.icon.setVisible(false);
     }
-    if (!opts || !this.opened) return;
+    if (!opts || !this.opened) return this.tap.hide();
     const { x, w } = this.sheet;
+    this.tap.place(
+      { x, y: this.listTop, w, h: this.listH },
+      this.scroll,
+      this.maxScroll(),
+      this.listH - this.rowH,
+    );
     const first = Math.floor(this.scroll / this.rowH);
     const count = Math.ceil(this.listH / this.rowH) + 1;
     let used = 0;

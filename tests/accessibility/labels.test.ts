@@ -1,0 +1,157 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { tables } from '../../src/i18n';
+import { EndTurnControl, HOLD_MS } from '../../src/game/battle/endTurnControl';
+import { nextPage } from '../../src/game/ui/tapPage';
+import { settingsRows } from '../../src/game/ui/settingsModel';
+import { writeSetting } from '../../src/game/settings';
+
+const root = join(__dirname, '../../src/game');
+const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
+  .map((f) => f.replaceAll('\\', '/'))
+  .filter((f) => f.endsWith('.ts'));
+const source = (f: string): string => readFileSync(join(root, f), 'utf8');
+const en: Record<string, string> = tables.en;
+const keys = Object.keys(en);
+
+afterEach(() => writeSetting('relaxedTimers', 'standard'));
+
+describe('every action has a label key', () => {
+  it('has a string for every key an action is labelled with', () => {
+    const missing: string[] = [];
+    for (const f of files) {
+      for (const [line] of source(f).matchAll(/(labelKey|nameKey)\s*[:=][^\n]*/g)) {
+        for (const [, key] of line.matchAll(/'([a-z0-9_]+(?:\.[A-Za-z0-9_]+)+)'/g)) {
+          if (!(key! in en)) missing.push(`${f}: ${key}`);
+        }
+        for (const [, prefix] of line.matchAll(/`([a-z0-9_]+\.[A-Za-z0-9_.]*)\$\{/g)) {
+          if (!keys.some((k) => k.startsWith(prefix!))) missing.push(`${f}: ${prefix}*`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('labels every battle ability and every settings row', () => {
+    const order = /ABILITY_ORDER[^=]*=\s*\[([^\]]*)\]/.exec(source('battle/BattleHud.ts'))![1]!;
+    const abilities = [...order.matchAll(/'(\w+)'/g)].map((m) => m[1]!);
+    expect(abilities.length).toBeGreaterThan(5);
+    for (const type of [...abilities, 'interact']) expect(en[`battle.action.${type}`]).toBeTruthy();
+    const rows = settingsRows({ signal: true });
+    expect(rows.map((r) => r.id)).toEqual(['motion', 'speed', 'timers', 'overlay']);
+    for (const r of rows)
+      expect([r.label, r.detail, r.value].every((s) => s && !s.includes('ui.'))).toBe(true);
+    // the four options that do nothing yet have no row
+    expect(settingsRows().map((r) => r.id)).toEqual(['motion', 'speed', 'timers']);
+  });
+
+  it('changes a setting at a tap', () => {
+    const value = () => settingsRows().find((r) => r.id === 'timers')!.value;
+    const seen = [value()];
+    for (let i = 0; i < 3; i++) {
+      settingsRows()
+        .find((r) => r.id === 'timers')!
+        .next();
+      seen.push(value());
+    }
+    expect(seen).toEqual(['Normal', 'Doubled', 'Off', 'Normal']);
+  });
+});
+
+describe('every hold has a tap alternative', () => {
+  it('ends the turn on two taps, with no window between them', () => {
+    const c = new EndTurnControl();
+    const tap = (at: number) => {
+      c.press(at);
+      c.release();
+      return c.tap();
+    };
+    expect(tap(0)).toBe(false);
+    expect(c.armed).toBe(true);
+    expect(c.tick(3_600_000).end).toBe(false);
+    expect(tap(3_600_000)).toBe(true);
+    expect(c.armed).toBe(false);
+  });
+
+  it('still ends it on a hold, whose release is no tap', () => {
+    const c = new EndTurnControl();
+    c.press(0);
+    expect(c.tick(HOLD_MS - 1).end).toBe(false);
+    expect(c.tick(HOLD_MS).end).toBe(true);
+    c.release();
+    expect(c.tap()).toBe(false);
+    expect(c.armed).toBe(false);
+  });
+
+  it('forgets an armed Confirm when something else is done', () => {
+    const c = new EndTurnControl();
+    c.tap();
+    c.disarm();
+    expect(c.tap()).toBe(false);
+  });
+
+  it('gives every hold button a click as well', () => {
+    for (const f of files.filter((x) => x !== 'battle/HudButton.ts')) {
+      const holds = source(f).match(/onHoldStart:[\s\S]*?\n\s*\}\)/g) ?? [];
+      for (const block of holds) expect({ f, block }).toMatchObject({ block: /onClick:/ });
+    }
+  });
+
+  it('asks for Leave on a sheet, not inside a few seconds', () => {
+    const ui = source('aegis/StrikeUi.ts');
+    expect(ui).toContain("if (id === 'leave') this.host.confirmLeave(line);");
+    expect(ui).not.toMatch(/delayedCall|CONFIRM_MS/);
+    expect(source('colony/ShipUi.ts')).toContain('openLeave(');
+  });
+});
+
+/**
+ * Every place that follows a moving finger, and its tap path. A new one fails here until it has one.
+ */
+const DRAGS: Readonly<Record<string, string>> = {
+  'colony/ColonyScene.ts': 'carry: ⋯ or the sheet, then tap a room. pan: tap a room to centre it',
+  'colony/scrollDrag.ts': 'the page button (TapScroll)',
+  'colony/PickList.ts': 'the page button (TapScroll)',
+  'colony/ReportPanel.ts': 'the page button (TapScroll)',
+  'research/ResearchView.ts': 'the page button (TapScroll)',
+  'squads/SquadsView.ts': 'the page button (TapScroll)',
+  'battle/BattleHud.ts': 'the log: the page button (TapScroll)',
+  'battle/BattleScene.ts': 'camera: tap the minimap, Next unit, the zoom button',
+  'battle/Minimap.ts': 'a tap on the minimap moves the camera too',
+  'eden/EdenView.ts': 'camera: the zoom button and tapping a hex',
+  'scenes/TitleScene.ts': 'parallax only: nothing to do',
+  'calls/CallsUi.ts': 'owned by another change; reported, not covered here',
+};
+
+describe('every long-press and drag has a tap path', () => {
+  it('knows each place that follows a finger', () => {
+    const found = files.filter((f) => source(f).includes("'pointermove'")).sort();
+    expect(found).toEqual(Object.keys(DRAGS).sort());
+  });
+
+  it('gives each scrolling list the page button', () => {
+    for (const [f, path] of Object.entries(DRAGS)) {
+      if (path.includes('TapScroll') && f !== 'colony/scrollDrag.ts')
+        expect({ f, has: source(f).includes('new TapScroll(') }).toEqual({ f, has: true });
+    }
+    for (const f of files) {
+      for (const [made] of source(f).matchAll(/new ScrollDrag\([\s\S]*?\n\s*\);/g))
+        expect({ f, paged: made.includes('area:') }).toEqual({ f, paged: true });
+    }
+  });
+
+  it('pages down and comes back to the start', () => {
+    expect(nextPage(0, 500, 200)).toBe(200);
+    expect(nextPage(400, 500, 200)).toBe(500);
+    expect(nextPage(500, 500, 200)).toBe(0);
+  });
+
+  it('shows ⋯ over the colonist a long-press would pick up', () => {
+    expect(en['ui.access.more']).toBe('⋯');
+    expect(source('colony/ColonyScene.ts')).toContain('new ColonistMore(');
+    // the one long-press in the game
+    const presses = files.filter((f) => /CARRY_MS|longpress|longPress\(/.test(source(f)));
+    expect(presses).toEqual(['colony/ColonyScene.ts']);
+  });
+});

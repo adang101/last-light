@@ -115,6 +115,7 @@ export class BuildMenu {
         return this.open && x >= r.x && x <= r.x + r.w && y >= r.y + HEADER_H && y <= r.y + r.h;
       },
       () => this.applyScroll(),
+      { area: () => this.rect, depth: HUD_DEPTH + 40 },
     );
     this.setVisible(false);
   }
@@ -182,7 +183,10 @@ export class BuildMenu {
     for (const c of this.cards) {
       for (const o of this.cardObjects(c)) (o as unknown as Phaser.GameObjects.Image).setVisible(v);
     }
-    if (!v) this.rect = { x: 0, y: 0, w: 0, h: 0 };
+    if (!v) {
+      this.rect = { x: 0, y: 0, w: 0, h: 0 };
+      this.scroll.hidePager();
+    }
   }
 
   private pick(type: RoomTypeId): void {
@@ -246,6 +250,7 @@ export class BuildMenu {
     const contentH = HEADER_H + this.items.length * (CARD_H + CARD_GAP) + PAD;
     const h = Math.min(contentH, wide ? maxH : Math.round(place.screenH * 0.72), maxH);
     const py = place.screenH - place.bottom - h;
+    this.rect = { x, y: py, w, h };
     this.scroll.setMax(contentH - h);
     this.solid.setPosition(x, py).setSize(w, h);
     this.box.setSize(w, h).setPosition(x, py);

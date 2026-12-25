@@ -3,8 +3,8 @@
  * mission banner. An inbound strike has Defend, Auto and Leave under its words, with the odds; a landed force or an
  * open battle has Fight (Continue) and Show. The words and the buttons come from `strikeText.ts`; this only places
  * them. At most two cards show (one on a narrow screen); the rest wait behind a "+1 more". While a sheet is open a
- * card shrinks to a one-line chip, so a sheet never covers live buttons. Leave takes two taps ("Confirm leave" for
- * three seconds), since it cedes the hex.
+ * card shrinks to a one-line chip, so a sheet never covers live buttons. Leave opens a confirm sheet, since it
+ * cedes the hex.
  */
 import Phaser from 'phaser';
 import { t } from '../../i18n';
@@ -18,9 +18,6 @@ const MAX_CARDS = 2;
 const PAD = 10;
 const GAP = 6;
 const BTN_GAP = 6;
-/** Leave must be tapped twice within this long. */
-export const LEAVE_CONFIRM_MS = 3000;
-
 export interface StrikePlace {
   /** A narrow screen: one card only, the rest behind "+N more". */
   narrow?: boolean;
@@ -39,8 +36,8 @@ export interface StrikeUiHost {
   dropDefend(attackId: string): void;
   /** The chip was tapped: close the sheets so the cards come back. */
   expand(): void;
-  /** Something about the cards changed on its own (a Leave armed or expired): lay them out again. */
-  changed(): void;
+  /** Leave was tapped: ask on a sheet, which answers with `respond` (M4h: no timed second tap). */
+  confirmLeave(line: StrikeLine): void;
 }
 
 interface Card {
@@ -60,8 +57,6 @@ const toneCss = (tone: StrikeLine['tone']): string =>
 export class StrikeUi {
   private readonly cards: Card[] = [];
   private lines: StrikeLine[] = [];
-  /** The strike whose Leave was tapped once: a second tap before `until` confirms. */
-  private armed: { id: string; until: number } | null = null;
   /** Screen rectangle the cards take (zero height while hidden). */
   rect = { x: 0, y: 0, w: 0, h: 0 };
 
@@ -114,22 +109,8 @@ export class StrikeUi {
   }
 
   private run(line: StrikeLine, id: StrikeActionId): void {
-    if (id === 'leave') {
-      const now = this.scene.time.now;
-      if (this.armed?.id !== line.attackId || now >= this.armed.until) {
-        this.armed = { id: line.attackId, until: now + LEAVE_CONFIRM_MS };
-        this.host.changed();
-        this.scene.time.delayedCall(LEAVE_CONFIRM_MS, () => {
-          if (this.armed && this.scene.time.now >= this.armed.until) {
-            this.armed = null;
-            this.host.changed();
-          }
-        });
-        return;
-      }
-      this.armed = null;
-    }
-    if (id === 'fight') this.host.fight(line.attackId);
+    if (id === 'leave') this.host.confirmLeave(line);
+    else if (id === 'fight') this.host.fight(line.attackId);
     else if (id === 'show') this.host.show(line.hex);
     else if (id === 'drop') this.host.dropDefend(line.attackId);
     else this.host.respond(line.attackId, id);
@@ -253,8 +234,7 @@ export class StrikeUi {
       const bw = Math.floor((w - PAD * 2 - BTN_GAP * (n - 1)) / n);
       line.actions.forEach((a, k) => {
         const b = this.button(card, k);
-        const arming = a.id === 'leave' && this.armed?.id === line.attackId;
-        b.setLabel(arming ? 'ui.strike.action.leave_confirm' : a.labelKey)
+        b.setLabel(a.labelKey)
           .setStyle({
             ...(a.primary !== undefined ? { primary: a.primary } : {}),
             ...(a.danger !== undefined ? { danger: a.danger } : {}),
