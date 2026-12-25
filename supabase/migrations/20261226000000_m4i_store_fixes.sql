@@ -33,3 +33,8 @@ create table if not exists public.unmatched_receipts (
 );
 alter table public.unmatched_receipts enable row level security;
 revoke all on public.unmatched_receipts from anon, authenticated;
+
+-- The server's role is what writes the store's tables: say so, rather than rely on the project's default grants.
+grant select, insert, update, delete on public.purchase_receipts to service_role;
+grant select, insert, update, delete on public.ad_views to service_role;
+grant select, insert, update, delete on public.unmatched_receipts to service_role;
