@@ -1,7 +1,7 @@
 /**
  * P1 sections of the pixel lab (pixel-lab.html), loaded on demand by lab.ts:
  *   ?only=roster                every battle unit, facing the camera, idle at 3x and 1x
- *   ?only=unit&kind=<k>[&s=2]   a unit's full atlas sheet, labelled (8 screen facings x 14 pose rows)
+ *   ?only=unit&kind=<k>[&s=2]   a unit's full atlas sheet, labelled (8 screen facings x 17 pose rows)
  *   ?only=classes               the six Marine classes side by side: idle, aim and a walk frame
  *   ?only=enemies               the Aegis and the Pale: idle, aim, shoot, hit and destroyed
  *   ?only=mock                  a squad against mixed enemies on an Eden patch, at 3x

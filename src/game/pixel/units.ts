@@ -5,7 +5,7 @@
  * pose and the downed / destroyed pose are generic for every non-Marine body (a knock-back from the
  * hips, and the topple of the Marine's downed rule with the emissives dimmed).
  *
- * Cells are whole multiples of 8 px and as small as the unit allows (64 x 64 for a Marine), so atlases
+ * Cells are whole multiples of 8 px and as small as the unit allows (80 x 80 for a Marine), so atlases
  * stay small; anything that would not fit (a Breaker on its three legs, a Skiff's wings) gets a bigger
  * cell. Facing names are the grid directions of soldier.ts (`FACINGS`); see atlas.ts for the screen
  * facing order the battle uses.
