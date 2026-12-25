@@ -9607,6 +9607,34 @@ function timeoutResolveAt(m) {
   );
 }
 
+// src/shared/missions/handField.ts
+var KEPT = /* @__PURE__ */ new Set(["kel_vas", "plough_core", "plough_leg"]);
+function handField(pods, share) {
+  const out = pods.map((p) => [...p]);
+  const value = (p) => p.reduce((n, id) => n + (ENEMY_VALUE[id] ?? 0), 0);
+  let total = out.reduce((n, p) => n + value(p.filter((id) => !KEPT.has(id))), 0);
+  const target = total * share;
+  let units = out.reduce((n, p) => n + p.length, 0);
+  while (total > target && units > 1) {
+    let pod;
+    for (const p of out) {
+      if (!p.some((id) => !KEPT.has(id))) continue;
+      if (!pod || value(p) > value(pod) || value(p) === value(pod) && p.length > pod.length)
+        pod = p;
+    }
+    if (!pod) break;
+    let at = -1;
+    pod.forEach((id, i) => {
+      if (!KEPT.has(id) && (at < 0 || (ENEMY_VALUE[id] ?? 0) > (ENEMY_VALUE[pod[at]] ?? 0)))
+        at = i;
+    });
+    total -= ENEMY_VALUE[pod[at]] ?? 0;
+    pod.splice(at, 1);
+    units--;
+  }
+  return out.filter((p) => p.length > 0);
+}
+
 // src/shared/missions/plan.ts
 function garrisonOf(s, kind, hexKey2) {
   const story2 = storyGarrison(s.campaign, kind, hexKey2);
@@ -9632,10 +9660,11 @@ function battleUnits(s, m) {
   const wave = call2 ? callWave(call2)?.length ?? 0 : 0;
   return battlePods(s, m).reduce((n, pod) => n + pod.length, wave);
 }
-function battlePods(s, m) {
+function battlePods(s, m, share = 1) {
   const call2 = callOf(s, m);
   if (call2) return callPods(call2, true);
-  const pods = garrisonOf(s, m.kind, m.hex);
+  const garrison = garrisonOf(s, m.kind, m.hex);
+  const pods = share < 1 ? handField(garrison, share) : garrison;
   if (m.modifiers?.includes("elite") !== true || pods.length === 0) return pods;
   const value = (p) => garrisonValue([p]);
   const host = pods.reduce((best, p, i) => value(p) > value(pods[best]) ? i : best, 0);
@@ -9759,34 +9788,6 @@ function answerError(m, choice2) {
   return null;
 }
 
-// src/shared/missions/handField.ts
-var KEPT = /* @__PURE__ */ new Set(["kel_vas", "plough_core", "plough_leg"]);
-function handField(pods, share) {
-  const out = pods.map((p) => [...p]);
-  const value = (p) => p.reduce((n, id) => n + (ENEMY_VALUE[id] ?? 0), 0);
-  let total = out.reduce((n, p) => n + value(p.filter((id) => !KEPT.has(id))), 0);
-  const target = total * share;
-  let units = out.reduce((n, p) => n + p.length, 0);
-  while (total > target && units > 1) {
-    let pod;
-    for (const p of out) {
-      if (!p.some((id) => !KEPT.has(id))) continue;
-      if (!pod || value(p) > value(pod) || value(p) === value(pod) && p.length > pod.length)
-        pod = p;
-    }
-    if (!pod) break;
-    let at = -1;
-    pod.forEach((id, i) => {
-      if (!KEPT.has(id) && (at < 0 || (ENEMY_VALUE[id] ?? 0) > (ENEMY_VALUE[pod[at]] ?? 0)))
-        at = i;
-    });
-    total -= ENEMY_VALUE[pod[at]] ?? 0;
-    pod.splice(at, 1);
-    units--;
-  }
-  return out.filter((p) => p.length > 0);
-}
-
 // src/shared/missions/field.ts
 var fieldIds = (m) => [
   .../* @__PURE__ */ new Set([
@@ -9871,7 +9872,7 @@ function missionBattleSpec(state, missionId) {
     biome,
     missionType: archetype?.battle ?? (m.kind === "assault" && captives2 > 0 || rescue > 0 ? "rescue" : BATTLE_MISSION[m.kind]),
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: call2 ? callPods(call2, false) : m.story === "plough" ? battlePods(state, m) : handField(battlePods(state, m), share),
+    pods: call2 ? callPods(call2, false) : m.story === "plough" ? battlePods(state, m) : battlePods(state, m, share),
     alertTier: alertTier(state),
     intel: m.intel,
     marks: {

@@ -20,6 +20,7 @@ import type { Odds } from './autoresolve';
 import { intelOf } from './intel';
 import { squadStrength } from './squad';
 import { timeoutResolveAt } from './timeout';
+import { handField } from './handField';
 
 /** The garrison of a target hex for a mission kind (Gather scales with the distance from the nearest base). */
 export function garrisonOf(
@@ -61,14 +62,19 @@ export function battleUnits(
   return battlePods(s, m).reduce((n, pod) => n + pod.length, wave);
 }
 
-/** The pods a mission's battle fields: the garrison, with a Castellan in the strongest pod under an Elite presence. */
+/**
+ * The pods a mission's battle fields: the garrison (by hand, the `share` of it on the field: see `handField`), with a
+ * Castellan in the strongest pod under an Elite presence, whatever the share.
+ */
 export function battlePods(
   s: Parameters<typeof garrisonOf>[0],
   m: Pick<Mission, 'kind' | 'hex' | 'modifiers' | 'callId'>,
+  share = 1,
 ): Pod[] {
   const call = callOf(s, m);
   if (call) return callPods(call, true);
-  const pods = garrisonOf(s, m.kind, m.hex);
+  const garrison = garrisonOf(s, m.kind, m.hex);
+  const pods = share < 1 ? handField(garrison, share) : garrison;
   if (m.modifiers?.includes('elite') !== true || pods.length === 0) return pods;
   const value = (p: Pod) => garrisonValue([p]);
   const host = pods.reduce((best, p, i) => (value(p) > value(pods[best]!) ? i : best), 0);

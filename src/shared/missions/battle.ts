@@ -6,7 +6,6 @@ import {
   HAND_FIELD_INTEL,
   KEL_VAS_HAND,
 } from '../../data/missions/balance';
-import { handField } from './handField';
 import { TIMED_BONUS_TURNS } from '../../data/ground/balance';
 import { groundWarOn } from '../ground/effects';
 import { fieldIds } from './field';
@@ -197,7 +196,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
       ? callPods(call, false)
       : m.story === 'plough'
         ? battlePods(state, m)
-        : handField(battlePods(state, m), share),
+        : battlePods(state, m, share),
     alertTier: alertTier(state),
     intel: m.intel,
     marks: {
