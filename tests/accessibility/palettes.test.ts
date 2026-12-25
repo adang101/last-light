@@ -287,6 +287,19 @@ describe('nothing by colour alone', () => {
           .px.map((c) => (c ? 1 : 0))
           .join('');
       expect(shape(edenKeys.strikeRoute(d))).not.toBe(shape(edenKeys.route(d)));
+      // crosses: somewhere five px run down each diagonal, with nothing directly beside the middle
+      const b = pieceArt(edenKeys.strikeRoute(d))!;
+      const lit = (x: number, y: number): boolean => rgba(b.px[y * b.w + x]!)[0] > 120;
+      let crosses = 0;
+      for (let y = 2; y < b.h - 2; y++)
+        for (let x = 2; x < b.w - 2; x++)
+          if (
+            [-2, -1, 0, 1, 2].every((k) => lit(x + k, y + k) && lit(x + k, y - k)) &&
+            !lit(x + 1, y) &&
+            !lit(x, y + 1)
+          )
+            crosses++;
+      expect(crosses).toBeGreaterThan(1);
     }
   });
 });
