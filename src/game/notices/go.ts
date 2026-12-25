@@ -3,6 +3,8 @@ import type { NoticeTarget } from './model';
 
 export interface Places {
   showHex(hex: string): void;
+  /** The strike cards, with their answers. */
+  showStrikes(): void;
   openMission(missionId: string): void;
   openMissionEvent(missionId: string): void;
   openCall(id: string): void;
@@ -15,6 +17,8 @@ export interface Places {
 
 export function goTo(places: Places, target: NoticeTarget): void {
   switch (target.kind) {
+    case 'strike':
+      return places.showStrikes();
     case 'hex':
       return places.showHex(target.hex);
     case 'mission':

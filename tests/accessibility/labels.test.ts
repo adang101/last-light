@@ -6,6 +6,8 @@ import { EndTurnControl, HOLD_MS } from '../../src/game/battle/endTurnControl';
 import { nextPage } from '../../src/game/ui/tapPage';
 import { cycleZoom } from '../../src/game/eden/mapView';
 import { settingsRows } from '../../src/game/ui/settingsModel';
+import { CODEX_SECTIONS } from '../../src/game/codex/model';
+import { TIPS } from '../../src/game/colony/tips';
 import { readSetting, writeSetting } from '../../src/game/settings';
 
 const root = join(__dirname, '../../src/game');
@@ -74,6 +76,22 @@ describe('every action has a label key', () => {
       seen.push(value());
     }
     expect(seen).toEqual(['Normal', 'Doubled', 'Off', 'Normal']);
+  });
+});
+
+describe('the bell and the Codex', () => {
+  it('have words for every tab, section and tutorial, and a name for the bell', () => {
+    const bell = /nameKey = '([^']+)'/.exec(source('ui/BellButton.ts'))![1]!;
+    const wanted = [
+      bell,
+      'ui.notices.tab.waiting',
+      'ui.notices.tab.recent',
+      'ui.codex.title',
+      'ui.codex.replay',
+      ...CODEX_SECTIONS.map((id) => `ui.codex.section.${id}`),
+      ...TIPS.map((tip) => `codex.tip.${tip.id}`),
+    ];
+    expect(wanted.filter((key) => !en[key]?.trim())).toEqual([]);
   });
 });
 

@@ -21,6 +21,7 @@ import { kindName, placeLabel, spanText } from '../squads/squadText';
 
 export type NoticeTarget =
   | { kind: 'hex'; hex: string }
+  | { kind: 'strike'; hex: string }
   | { kind: 'mission'; missionId: string }
   | { kind: 'midEvent'; missionId: string }
   | { kind: 'call'; callId: string }
@@ -72,7 +73,7 @@ export function waitingList(state: ColonyState, nowMs: number): Notice[] {
   for (const line of strikeLines(state, nowMs))
     out.push(
       notice('strike', line.attackId, true, t('ui.notices.strike'), line.text, {
-        kind: 'hex',
+        kind: 'strike',
         hex: line.hex,
       }),
     );

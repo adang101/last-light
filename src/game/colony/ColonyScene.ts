@@ -3001,6 +3001,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const scene = this;
     const places: Places = {
       showHex: (hex) => scene.showHex(hex),
+      showStrikes: () => {
+        // the cards stand over the cutaway and the war table while nothing else is open
+        scene.closeOtherSheets();
+        if (scene.tab !== 'colony' && scene.tab !== 'map') scene.setTab('colony');
+      },
       openMission: (id) => scene.openMission(id),
       openMissionEvent: (id) => scene.openMissionEvent(id),
       openCall: (id) => scene.openCall(id),

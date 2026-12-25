@@ -11,6 +11,8 @@ const INK = 0xc4cacf;
 const ALERT = 0xf0a93c;
 
 export class BellButton extends Button {
+  /** What the button does, in words (its own text is only the count). */
+  readonly nameKey = 'ui.notices.open';
   private readonly glyph: Phaser.GameObjects.Graphics;
   private total = -1;
 

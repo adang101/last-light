@@ -19,6 +19,7 @@ function expectTargets(s: ColonyState): void {
     const t = n.target;
     expect(n.title, n.id).not.toContain('.');
     switch (t.kind) {
+      case 'strike':
       case 'hex':
         expect(
           s.eden.hexes.some((h) => `${h.q},${h.r}` === t.hex),
