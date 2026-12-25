@@ -576,6 +576,9 @@ class Player implements Hand {
     ).length;
     const n = Math.min(want, housingOf(this.s, to)) - landed - queued;
     if (n <= 0) return;
+    // A Contested centre makes nothing and its road is cut: nobody goes down to empty stores there.
+    const centre = edenIndex(this.s.eden).get(hexKey(to.q, to.r));
+    if (centre?.contested !== undefined && to.stockpile.rations < 1) return;
     const ids = this.s.colonists
       .filter(
         (c) =>
