@@ -3205,6 +3205,23 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** The arrow keys (M4h): from room to room on the cutaway, from hex to hex on the war table. WASD still pans. */
   private keyCursor(): BoardCursor {
     let at: string | null = null;
+    /** The build or move spot under the cursor, while one of those is being placed. */
+    let cell: { layer: number; x: number } | null = null;
+    const boxSpot = (box: Rect, label: string): CursorSpot => {
+      const from = worldToScreen(this.view, this.viewport, box.x, box.y);
+      const z = this.view.zoom;
+      return { label, rect: { ...from, w: box.w * z, h: box.h * z } };
+    };
+    const placing = (): boolean => this.mode.kind === 'place' || this.mode.kind === 'move';
+    const cellSpot = (): CursorSpot | null => {
+      if (!cell || !placing()) return null;
+      const first = cellRect(cell.layer, cell.x);
+      const w = first.w * this.modeSpots().width;
+      return boxSpot(
+        { ...first, w },
+        t('ui.access.spot', { deck: cell.layer + 1, column: cell.x + 1 }),
+      );
+    };
     const rooms = (): { id: string; kind: 'room' | 'bay'; box: Rect; name: string }[] => [
       ...this.state.rooms.map((r) => ({
         id: r.id,
@@ -3222,15 +3239,38 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const roomSpot = (): CursorSpot | null => {
       const item = rooms().find((r) => r.id === at);
       if (!item) return null;
-      const from = worldToScreen(this.view, this.viewport, item.box.x, item.box.y);
-      const z = this.view.zoom;
-      return { label: item.name, rect: { ...from, w: item.box.w * z, h: item.box.h * z } };
+      return boxSpot(item.box, item.name);
     };
     return {
       move: (dx, dy) => {
-        if (this.starting || this.otherSheetKey() !== '' || this.story.isOpen) return null;
+        // a list or a card over the view takes the keys; a room's or a hex's own sheet does not
+        const covered =
+          this.report.isOpen ||
+          this.people.isOpen ||
+          this.soldierUi?.isOpen ||
+          this.shipUi?.isOpen ||
+          this.buildMenu.open ||
+          this.callsUi?.isOpen ||
+          this.eden?.isPickerOpen;
+        if (this.starting || covered || this.story.isOpen) return null;
         if (this.tab === 'map') return this.eden?.cursorMove(dx, dy) ?? null;
-        if (this.tab !== 'colony' || this.mode.kind !== 'browse') return null;
+        if (this.tab !== 'colony') return null;
+        if (placing()) {
+          const spots = this.modeSpots().spots;
+          const centre = (s: { layer: number; x: number }) => {
+            const r = cellRect(s.layer, s.x);
+            return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+          };
+          const from = spots.find((s) => s.layer === cell?.layer && s.x === cell.x) ?? null;
+          const first = spots[0] ? centre(spots[0]) : { x: 0, y: 0 };
+          cell = step(spots, from, centre, dx, dy, first) ?? from;
+          const here = cellSpot();
+          if (cell) {
+            const c = centre(cell);
+            this.goal = clampView(centerOn(this.view, this.viewport, c.x, c.y), this.viewport);
+          }
+          return here;
+        }
         const list = rooms();
         const centre = (r: (typeof list)[number]) => ({
           x: r.box.x + r.box.w / 2,
@@ -3242,12 +3282,33 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         const next = step(list, from, centre, dx, dy, home) ?? from;
         if (!next) return null;
         at = next.id;
+        // choosing who goes where: the cursor only points, and Enter drops them there
+        if (this.mode.kind === 'assign') return roomSpot();
         this.select({ kind: next.kind, id: next.id } as Selection);
         return roomSpot();
       },
-      press: () => false,
-      spot: () => (this.tab === 'map' ? (this.eden?.cursorSpot() ?? null) : roomSpot()),
-      clear: () => (at = null),
+      press: () => {
+        if (placing() && cell) {
+          this.placeAt(cell);
+          cell = null;
+          return true;
+        }
+        const m = this.mode;
+        const room = this.state.rooms.find((r) => r.id === at);
+        if (m.kind !== 'assign' || !room) return false;
+        this.setMode({ kind: 'browse' });
+        this.dropCrew(m.colonistId, room);
+        this.select({ kind: 'colonist', id: m.colonistId });
+        return true;
+      },
+      spot: () => {
+        if (this.tab === 'map') return this.eden?.cursorSpot() ?? null;
+        return placing() ? cellSpot() : roomSpot();
+      },
+      clear: () => {
+        at = null;
+        cell = null;
+      },
     };
   }
 
@@ -3889,6 +3950,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.cancelMode();
       return;
     }
+    this.placeAt(spot);
+  }
+
+  /** Build the chosen room, or move the held one, at a valid spot. */
+  private placeAt(spot: { layer: number; x: number }): void {
+    const m = this.mode;
     if (m.kind === 'place') {
       const builderId = pickBuilder(this.state);
       this.setMode({ kind: 'browse' });
@@ -3906,7 +3973,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         (r) => r.layer === spot.layer && r.x === spot.x && r.type === m.roomType && r.construction,
       );
       if (room) this.select({ kind: 'room', id: room.id });
-    } else {
+    } else if (m.kind === 'move') {
       this.setMode({ kind: 'browse' });
       this.dispatch({ type: 'move', roomId: m.roomId, layer: spot.layer, x: spot.x });
       this.select({ kind: 'room', id: m.roomId });

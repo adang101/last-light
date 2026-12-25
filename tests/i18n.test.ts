@@ -82,6 +82,8 @@ describe('i18n', () => {
       reason: 'Reason',
       x: 1,
       y: 1,
+      deck: 1,
+      column: 1,
       count: 1,
       survivors: 1,
       officers: 1,
