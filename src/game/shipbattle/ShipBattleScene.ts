@@ -128,6 +128,10 @@ export class ShipBattleScene extends Phaser.Scene {
   private savedTick = -1;
   private savedLog = -1;
   private endAt = -1;
+  private hudSig = '';
+  private aimedFor: ShipBattleView | null = null;
+  private aimed: number[][] = [];
+  private closeMenu: (() => void) | null = null;
   private readonly shotInfo = new Map<number, { weapon: string; kind: ShotDraw['kind']; side: ShotDraw['side']; target: string; at: Point }>(); // prettier-ignore
   /** Milliseconds, smoothed and worst, for checks. */
   readonly stats = { frames: 0, rules: 0, draw: 0, total: 0, render: 0, worst: 0 };
@@ -143,6 +147,8 @@ export class ShipBattleScene extends Phaser.Scene {
     this.selWeapon = this.selPerson = this.selRoom = null;
     this.cursorAt = null;
     this.endAt = -1;
+    this.hudSig = '';
+    this.closeMenu = null;
     this.anim = 0;
     this.holdFor = 0;
     this.savedTick = this.savedLog = -1;
@@ -548,14 +554,24 @@ export class ShipBattleScene extends Phaser.Scene {
       carried: this.carriedId,
       live: moving,
     });
-    const aimed = view.enemy.rooms.map((r) =>
-      view.ember.weapons.flatMap((w, i) => (w.target === r.index ? [i + 1] : [])),
-    );
+    if (this.aimedFor !== view) {
+      this.aimedFor = view;
+      this.aimed = view.enemy.rooms.map((r) =>
+        view.ember.weapons.flatMap((w, i) => (w.target === r.index ? [i + 1] : [])),
+      );
+    }
+    const aimed = this.aimed;
     const hover = this.cursorAt?.side === 'enemy' ? Number(this.cursorAt.id) : this.selWeapon ? this.enemyAt(this.pointerAt) : null; // prettier-ignore
     this.enemy.draw({ time: this.anim, dt: adt, aimed, aiming: this.selWeapon !== null, hover });
     this.drawShots(adt);
     this.drawAim(hover);
-    this.hud.update(this.model(), this.anim);
+    // the panels are drawn again only when what they say can have changed: a tick, an order or a selection
+    const s = this.session;
+    const sig = `${s.state.tick} ${s.log.length} ${this.selWeapon} ${this.selPerson} ${this.selRoom} ${s.paused} ${s.speed} ${s.auto}`; // prettier-ignore
+    if (sig !== this.hudSig) {
+      this.hudSig = sig;
+      this.hud.update(this.model());
+    }
     this.hud.step(dt);
     this.drawArrows();
     this.drawTeach();
@@ -1112,9 +1128,11 @@ export class ShipBattleScene extends Phaser.Scene {
     const was = s.paused;
     s.paused = true;
     const close = () => {
+      this.closeMenu = null;
       this.hud.closeCard();
       s.paused = was;
     };
+    this.closeMenu = close;
     const can = this.view.ember.canBreakOff;
     this.hud.openCard(
       t('shipbattle.ui.menu_title'),
@@ -1167,9 +1185,8 @@ export class ShipBattleScene extends Phaser.Scene {
         return;
       }
       if (this.hud.cardOpen) {
-        if (key === 'Escape' && this.view.result === null) {
-          this.hud.closeCard();
-        }
+        if (key === 'Escape' && this.view.result === null)
+          (this.closeMenu ?? (() => this.hud.closeCard()))();
         return;
       }
       if (['w', 'a', 's', 'd'].includes(key)) this.held.add(key);

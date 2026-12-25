@@ -25,10 +25,10 @@ import {
 import { hullStage, shipbattleKeys } from '../pixel/shipbattle';
 import { DECK } from '../pixel/shipbattle/emberHull';
 import { DAWN_CHARGE, DAWN_CHARGE_STEPS } from '../pixel/shipbattle/emberHull';
-import { SCREEN_FRAMES, SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
+import { SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
 import { reducedMotion, loopFrame, wave } from '../motion';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, fontPx, textPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
 import type { RoomTypeId, Tier } from '../../shared/colony/types';
 import { cellBox, slotOffset, spotX, spotY, type EmberGeometry } from './geometry';
@@ -51,7 +51,7 @@ interface RoomSprites {
   name: Phaser.GameObjects.Text;
   alarm: Phaser.GameObjects.Text;
   name_: string;
-  alarmText: string;
+  alarmFor: number;
   flash: number;
 }
 
@@ -104,6 +104,8 @@ export class EmberView {
   private readonly charge: Phaser.GameObjects.Image;
   private readonly screens: Phaser.GameObjects.Image[] = [];
   private stage = -1;
+  private readonly bound = new Map<string, number>();
+  private readonly seen = new Map<string, number>();
   private view!: ShipBattleView;
   /** Where each layer of Flak is hung, for the shots that stop there. */
   readonly screenHeight: number;
@@ -244,7 +246,7 @@ export class EmberView {
       name: this.add(this.label(12, '#c9d4e4').setOrigin(0, 0), DEPTH.marks),
       alarm: this.add(this.label(15, '#ffffff').setOrigin(0.5, 0.5).setVisible(false), DEPTH.marks),
       name_: '',
-      alarmText: '',
+      alarmFor: -1,
       flash: 0,
     });
   }
@@ -349,7 +351,6 @@ export class EmberView {
       if (ensureBattleTexture(this.scene, key)) img.setTexture(key);
       img.setPosition(g.inner.x + g.inner.w + 76 + i * SCREEN_GAP, g.centre.y);
     });
-    void SCREEN_FRAMES;
   }
 
   private drawRooms(s: EmberDrawState): void {
@@ -391,12 +392,13 @@ export class EmberView {
               : room.breach > 0
                 ? 'shipbattle.ui.room.breach'
                 : null;
-      const name = state
-        ? `${roomName({ type: room.type as RoomTypeId })} · ${t(state)}`
-        : roomName({ type: room.type as RoomTypeId });
-      if (v.name_ !== name) {
-        v.name_ = name;
-        v.name.setText(name).setColor(state ? '#ffd9a0' : '#c9d4e4');
+      // words are put together only when the state they say changes
+      if (v.name_ !== (state ?? '-')) {
+        v.name_ = state ?? '-';
+        const own = roomName({ type: room.type as RoomTypeId });
+        v.name
+          .setText(state ? `${own} · ${t(state)}` : own)
+          .setColor(state ? '#ffd9a0' : '#c9d4e4');
       }
       v.name.setScale(label).setPosition(b.x + 6, b.y - 8);
       if (room.integrity < 1) {
@@ -421,16 +423,18 @@ export class EmberView {
       }
       const warned = room.warned !== null || room.lance;
       if (warned) this.drawWarning(g, b, pulse);
-      let text = '';
-      if (room.lance) text = t('shipbattle.ui.room.lance');
-      else if (room.warned !== null)
-        text = t('shipbattle.ui.room.incoming', { seconds: (room.warned / 10).toFixed(1) });
-      if (text !== v.alarmText) {
-        v.alarmText = text;
-        v.alarm.setText(text).setVisible(!!text);
+      const alarm = room.lance ? -2 : (room.warned ?? -1);
+      if (v.alarmFor !== alarm) {
+        v.alarmFor = alarm;
+        const words = room.lance
+          ? t('shipbattle.ui.room.lance')
+          : room.warned !== null
+            ? t('shipbattle.ui.room.incoming', { seconds: (room.warned / 10).toFixed(1) })
+            : '';
+        v.alarm.setText(words).setVisible(!!words);
         v.alarm.setBackgroundColor('#8c1d12');
       }
-      if (text) v.alarm.setScale(label).setPosition(b.x + b.w / 2, b.y + 38);
+      if (alarm !== -1) v.alarm.setScale(label).setPosition(b.x + b.w / 2, b.y + 38);
       if (s.selectedRoom === room.id) {
         g.lineStyle(4, 0xffffff, 0.95).strokeRect(b.x + 2, b.y - 8, b.w - 4, b.h + 6);
       }
@@ -477,9 +481,11 @@ export class EmberView {
     const still = reducedMotion();
     // a stopped clock shows everybody in their place at once: nobody stands behind anybody
     const ease = still || s.dt === 0 ? 1 : 1 - Math.exp(-s.dt / 110);
-    const bound = new Map<string, number>();
+    const bound = this.bound;
+    bound.clear();
     for (const p of view.ember.crew) bound.set(p.roomId, (bound.get(p.roomId) ?? 0) + 1);
-    const seen = new Map<string, number>();
+    const seen = this.seen;
+    seen.clear();
     for (const p of view.ember.crew) {
       const b = this.bodies.get(p.id);
       const room = this.rooms.get(p.roomId);
@@ -614,9 +620,5 @@ export class EmberView {
       img.setOrigin(0.5, 0.25);
     }
     img.setVisible(true).setPosition(x, y).setRotation(angle);
-  }
-
-  nameSize(): number {
-    return textPx(12);
   }
 }

@@ -284,9 +284,13 @@ export class EnemyView {
     this.view.enemy.rooms.forEach((room, i) => {
       const r = d_(this.design.rooms, i);
       const label = this.labels[i]!;
-      const name = t(`shipbattle.enemy_room.${room.kind}`);
-      const text = room.wrecked ? t('shipbattle.ui.enemy_wrecked', { room: name }) : name;
-      if (label.text !== text) label.setText(text).setColor(room.wrecked ? '#7d8798' : '#dbe3ee');
+      const state = room.wrecked ? 'out' : 'in';
+      if (label.getData('s') !== state) {
+        label.setData('s', state);
+        const name = t(`shipbattle.enemy_room.${room.kind}`);
+        label.setText(room.wrecked ? t('shipbattle.ui.enemy_wrecked', { room: name }) : name);
+        label.setColor(room.wrecked ? '#7d8798' : '#dbe3ee');
+      }
       const spot = this.labelSpot(i, label.width, label.height + 8);
       const cx = spot.x;
       label.setVisible(true).setPosition(cx, spot.y);

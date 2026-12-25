@@ -380,7 +380,7 @@ export class Hud {
     this.g.lineStyle(1, 0x31405e, 1).strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
   }
 
-  update(model: HudModel, time: number): void {
+  update(model: HudModel): void {
     this.model = model;
     const g = this.g.clear();
     this.drawTop(model);
@@ -393,7 +393,6 @@ export class Hud {
       // a frame and a word: stopped, and it shows
       g.lineStyle(3, COLORS.accent, 0.9).strokeRect(2, this.lay.top.h + 2, this.lay.top.w - 4, ember.y + ember.h - this.lay.top.h - 4); // prettier-ignore
     }
-    void time;
   }
 
   private drawTop(model: HudModel): void {

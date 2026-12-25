@@ -58,7 +58,7 @@ function hud(scene: FakeScene): Hud {
     IDS.map((id) => ({ id })),
     SYSTEMS,
   );
-  made.update(model(), 0);
+  made.update(model());
   return made;
 }
 
