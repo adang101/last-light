@@ -116,8 +116,8 @@ export const UNIT_ANCHOR = { x: 40, y: 66 } as const;
 export const MARINE_SCALE = 0.95;
 /** One screen pixel of height, in the Marine's model units (bobs are whole pixels, so the figure never shimmers). */
 const PX_UP = Z_PER_PX / MARINE_SCALE;
-/** The lying figure is drawn this many px above the anchor. */
-export const DOWNED_LIFT = 4;
+/** The lying figure is drawn this many px above the anchor (below it: the propped torso stands up off the ground). */
+export const DOWNED_LIFT = -2;
 
 /** The light on armour (rig.ts PlateShading). */
 export const MARINE_SHADING: PlateShading = {
@@ -772,7 +772,9 @@ function body(p: BodyPose, kit: MarineKit, view: V3, breath = 0): Model {
       rot: rotY(0.4),
     });
   s.shrink(bare, Hd.o, HEAD);
-  if (kit.duster) duster(s, { o: p.pelvis, r: p.hips }, T, kit, p.swing);
+  // Lying down, the coat spreads along the ground under the legs instead of hanging through it.
+  const coat = p.gun ? p.hips : mm(p.hips, rotY(-0.8));
+  if (kit.duster) duster(s, { o: p.pelvis, r: coat }, T, kit, p.swing);
   if (kit.scarf) scarf(s, T, kit, p.swing);
 
   const ws = WEAPONS[kit.weapon];
@@ -843,7 +845,12 @@ export function marineModel(
   const o = add(add(mul(side, 16), mul(axis, -ws.muzzle[0] / 2 + 3)), [0, 0, 2.2]);
   ws.build(s, { o, r: mm(alongX(axis), rotX(Math.PI / 2)) }, kit.visor);
   const out: Model = { prims: [...m.prims, ...s.prims], decals: m.decals };
-  return xformModel(out, I3, [0, 0, -Math.min(0, lowest(out.prims))]);
+  // The body lies centred on its tile, whichever way it fell.
+  const mid = (i: 0 | 1): number => {
+    const v = m.prims.map((q) => q.c[i]);
+    return (Math.min(...v) + Math.max(...v)) / 2;
+  };
+  return xformModel(out, I3, [-mid(0), -mid(1), -Math.min(0, lowest(out.prims))]);
 }
 
 /** World-space primitives for one frame (decals excluded). */
