@@ -3,7 +3,7 @@
  * written by scripts/build-pixel.mjs) plus a JSON table (<kind>.json). DOM-free, so the build script,
  * the tests and the browser's dev fallback (bake on demand when a file is missing) share it.
  *
- * Sheet layout: the 8 x 14 frame grid of atlas.ts, then one extra strip under it holding the unit's
+ * Sheet layout: the 8 x 17 frame grid of atlas.ts, then one extra strip under it holding the unit's
  * contact shadow (the `shadow` frame; frames carry no shadow of their own, see unitShadow).
  */
 import { PixelBuffer } from './buffer';

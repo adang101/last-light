@@ -57,18 +57,21 @@ export type UnitPose = (typeof UNIT_POSES)[number];
 /** Frames per facing of each pose (the same for every unit, so one frame table fits all). */
 export const POSE_FRAMES: Readonly<Record<UnitPose, number>> = {
   idle: 4,
-  walk: 4,
+  walk: 6,
   aim: 1,
-  shoot: 2,
+  shoot: 3,
   hit: 1,
   downed: 2,
 };
-/** Suggested playback, in ms a frame (shoot plays once, downed loops its blink). */
+/**
+ * Suggested playback, in ms a frame (shoot plays once, downed loops its blink). A walk cycle is two steps in
+ * POSE_FRAMES.walk * POSE_MS.walk = 480 ms, whatever the frame count, so the stride stays in step with the move.
+ */
 export const POSE_MS: Readonly<Record<UnitPose, number>> = {
   idle: 260,
-  walk: 120,
+  walk: 80,
   aim: 1000,
-  shoot: 70,
+  shoot: 60,
   hit: 180,
   downed: 600,
 };
@@ -431,6 +434,13 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
 };
 
+/**
+ * A walk frame as the nearest of four keys (contact, pass, contact, pass), for a builder posed by key. A builder that
+ * poses from the walk's phase takes the frame as it is.
+ */
+export const walkKey = (frame: number): number =>
+  Math.floor((((frame % POSE_FRAMES.walk) + 0.5) * 4) / POSE_FRAMES.walk) % 4;
+
 /** World-space model of a non-Marine frame (the generic hit and destroyed poses included). */
 export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame = 0): Model {
   const build = spec.build as Build;
@@ -449,12 +459,19 @@ export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
     const knocked = pivotModel(m, rotY(-0.24), [0, 0, spec.hitPivot]);
     return xformModel(knocked, yaw, [0, 0, 0]);
   }
-  return xformModel(build(pose, frame), yaw, [0, 0, 0]);
+  return xformModel(build(pose, pose === 'walk' ? walkKey(frame) : frame), yaw, [0, 0, 0]);
 }
 
 /** One frame of a unit, `spec.cell` sized with the feet on `spec.anchor`. */
 export function unitFrame(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame = 0): PixelBuffer {
-  if (spec.marine) return marineFrame(spec.marine, f, pose, frame, spec.cinder === true);
+  if (spec.marine)
+    return marineFrame(
+      spec.marine,
+      f,
+      pose,
+      pose === 'walk' ? walkKey(frame) : frame,
+      spec.cinder === true,
+    );
   const m = unitModel(spec, f, pose, frame);
   const b = renderPrims(m.prims, {
     w: spec.cell.w,

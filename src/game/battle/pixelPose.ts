@@ -2,7 +2,7 @@
  * Which pixel-atlas frame a battle unit shows (pure: no Phaser, so tests run it in node).
  *
  * Priority, highest first: downed (blink loop) > hit (one frame, a white flash on its first beat) >
- * shoot (two frames, the first with the muzzle flash, then back to aim) > aim (shooting or overwatch)
+ * shoot (three frames: muzzle flash, recoil, settle, then back to aim) > aim (shooting or overwatch)
  * > walk (while the unit is moving) > idle (loop, each unit on its own phase). With reduce motion
  * every loop holds its first frame and the shot goes straight to aim.
  */

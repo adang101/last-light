@@ -19,7 +19,7 @@
  *   //      frameName(pose, facingIndex(vx, vy, rot), animFrame)   // facingIndex: 0 = toward camera
  *   //    originX = a.anchor.x / a.cell.w, originY = a.anchor.y / a.cell.h, scale = 1, baked = false
  *   //    (draw `unitShadow(spec)` under the sprite; frames carry no shadow).
- *   // 4. Animate with POSE_MS: idle and downed loop, walk loops while moving, shoot plays its two
+ *   // 4. Animate with POSE_MS: idle and downed loop, walk loops while moving, shoot plays its three
  *   //    frames once then holds aim, hit holds one frame. The hit flash is a runtime white tint.
  *   // 5. Integer scales only: the battle camera zoom must be a whole number (1x, 2x, 3x) with NEAREST
  *   //    filtering and positions rounded to whole screen pixels, or the pixels shimmer.
@@ -27,7 +27,7 @@
  * LAYOUT
  *   Columns are the 8 SCREEN facings in the battle's own order (provider.ts facingIndex): 0 = toward
  *   the camera (screen south), then clockwise on screen: SW, W, NW, N (away), NE, E, SE. Rows are the
- *   pose frames in UNIT_POSES order: idle 0-3, walk 0-3, aim 0, shoot 0-1, hit 0, downed 0-1 (14 rows).
+ *   pose frames in UNIT_POSES order: idle 0-3, walk 0-5, aim 0, shoot 0-2, hit 0, downed 0-1 (17 rows).
  *   Every frame is `cell` sized with the feet on `anchor`; downed frames draw the lying body centred
  *   `downedLift` px above it. Frame names are `${pose}${frame}_${facing}`, e.g. `walk2_5`.
  *
@@ -74,7 +74,7 @@ export {
 } from './units';
 
 /** Bump when any unit's look changes, to invalidate persisted atlases. */
-export const PIXEL_ATLAS_VERSION = 3;
+export const PIXEL_ATLAS_VERSION = 4;
 
 /**
  * The grid direction (soldier.ts facing name) a unit looks along in each screen facing column:
