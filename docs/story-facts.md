@@ -20,7 +20,7 @@ Constants used: 1 g = 9.81 m/s². Light travels 299,792 km in a second.
 - **A harvest takes about a day.** At Calder the outposts went silent, the fleet was overhead within the hour, and the planet was ash within the day. They finish what they start: nobody has ever seen a world half harvested.
 - **A sweep** is a long line of small listening probes, coasting through a system at about a tenth of the speed of light **(assumed)**. It cannot turn or stop. It takes two hours to go by (`SWEEP_MINUTES` 120), and in that time travels 216 million km, one and a half times the distance from a sun to a temperate planet.
 - **What a sweep hears.** Whatever has had time to reach it. A probe ten light-hours out hears what we did ten hours ago, and Wren sees it as it was ten hours ago. A sweep that passes over Harrow itself hears us as we are, which is why noise counts double then (`SWEEP_SPIKE_FACTOR` 2). Any probe that notices something carries the news home; Detection is how near they are to having enough.
-- **Why the machines hear it first.** The Aegis has masts all over the system and ten thousand years of practice. Wren has one ship. On the night of the sweep she gives four minutes' warning: the line was then 0.4 light-minutes away.
+- **Why the machines hear it first.** The Aegis has masts all over the system and ten thousand years of practice. Wren has one ship. She usually sees a sweep an hour ahead (`SWEEP_WARNING_MINUTES` 60). The one that ends Act II comes from the side of the sun, whose own radio noise covers the gap she looks for, so she gives four minutes: the line was then 0.4 light-minutes away.
 
 ## Steadfast on the day it fell
 

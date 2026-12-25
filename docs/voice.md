@@ -122,7 +122,7 @@ The opening is not in the game yet, so Act I explains again, in a clause, what a
 | Moreau, chief engineer | 1a, first caption | Chapter 1's card; “Moreau's still” |
 | Hale, sergeant of Marines | 1c, the fire | “The wreck of K-03”; Hale's card |
 | Takeda, chief of life sciences | Harrow | “Ash samples”; chapter 4's card |
-| The plot, the Outers, Calder | Outer Four | Act II's opening shows the plot again |
+| The plot, the Outers, Calder | Outer Four | Act II opens on the same map table, not called the plot |
 | High Command | The Pale | “A tone on the old band”; Codex, Okafor-Reyes |
 | The jump | The Pale; The jump | Not needed later |
 | The Vigil | Step 3, lesson 1 | Chapter 1's card, page 1; chapter 2's card; “The canyon Uplink” |
