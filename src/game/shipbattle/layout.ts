@@ -27,7 +27,8 @@ const r = (x: number, y: number, w: number, h: number): Rect => ({
 
 export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
   const s = Math.min(scale, 1.4);
-  if (w >= 900 && h >= 560) {
+  // large text needs more room before the wide layout works
+  if (w >= 900 * s && h >= 560 * s) {
     // weapons and Power along the foot, so the Ember has the whole width and her people can be read
     const top = r(0, 0, w, 56 * s);
     const low = Math.min(150 * s, h * 0.24);
@@ -42,6 +43,17 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
     return { kind: 'desktop', top, enemy, ember, weapons, power, actions };
   }
   if (h >= w) {
+    if (s > 1.15 && h < 900) {
+      // large text on a short phone: the bars give up height so that the Ember keeps some
+      const top = r(0, 0, w, 128);
+      const power = r(0, h - 80, w, 80);
+      const weapons = r(0, power.y - 100, w, 100);
+      const enemy = r(0, top.h, w, Math.round(h * 0.18));
+      const ey = enemy.y + enemy.h + 36;
+      const ember = r(0, ey, w, weapons.y - ey);
+      const actions = r(6, weapons.y - 64, w - 12, 60);
+      return { kind: 'portrait', top, enemy, ember, weapons, power, actions };
+    }
     const top = r(0, 0, w, (scale > 1.15 ? 112 : 94) * s);
     const power = r(0, h - 78 * s, w, 78 * s);
     const weapons = r(0, power.y - 92 * s, w, 92 * s);

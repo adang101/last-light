@@ -66,7 +66,15 @@ export interface ShipBattleData {
   /** Cast faces by person id (the setup names no one). */
   named?: Readonly<Record<string, string>>;
   onDone(handover: BattleHandover): void;
+  /**
+   * Called once the screen stands, for a story to teach over it: `scene.teach` holds hints, lines, barks and cards, and
+   * `scene.events.on(BATTLE_EVENTS, (events, view) => ...)` tells what happens.
+   */
+  onReady?(scene: ShipBattleScene): void;
 }
+
+/** Sent on the scene's events with what happened and the view it happened in. */
+export const BATTLE_EVENTS = 'shipbattle.events';
 
 const AUTOPAUSE_KEY = 'lastlight.shipbattle.autopause';
 const SAVE_EVERY = 10;
@@ -321,7 +329,12 @@ export class ShipBattleScene extends Phaser.Scene {
       spot: () => this.cursorSpot(),
       clear: () => (this.cursorAt = null),
     });
-    const resize = () => this.restart();
+    // once the window has stopped changing: a drag of its edge does not build the screen over and over
+    let settle = 0;
+    const resize = () => {
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => this.restart(), 250);
+    };
     this.scale.on('resize', resize);
     const hide = () => this.save();
     window.addEventListener('pagehide', hide);
@@ -336,6 +349,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this.save();
       this.built = false;
       this.scale.off('resize', resize);
+      window.clearTimeout(settle);
       window.removeEventListener('pagehide', hide);
       document.removeEventListener('visibilitychange', hide);
       this.game.events.off('prerender', pre);
@@ -351,6 +365,7 @@ export class ShipBattleScene extends Phaser.Scene {
     cue('battle.start');
     if (this.data.get('resumed')) this.hud.toast(t('shipbattle.ui.resumed'), false);
     if (import.meta.env.DEV) (window as unknown as { __battle: ShipBattleScene }).__battle = this;
+    this.opts.onReady?.(this);
   }
 
   private onAdded(o: Phaser.GameObjects.GameObject): void {
@@ -596,7 +611,7 @@ export class ShipBattleScene extends Phaser.Scene {
       rx: this.lay.kind === 'desktop' ? 190 : 110,
       ry: this.lay.kind === 'desktop' ? 70 : 26,
       enemy: c,
-    }, this.lay.kind === 'desktop' ? 0.75 : 0.5); // prettier-ignore
+    }, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
   }
 
   private drawAim(hover: number | null): void {
@@ -1274,6 +1289,7 @@ export class ShipBattleScene extends Phaser.Scene {
 
   /** Show and sound what happened. */
   private play(events: readonly BattleEvent[]): void {
+    if (events.length > 0) this.events.emit(BATTLE_EVENTS, events, this.view);
     for (const x of this.view.shots) {
       if (!this.shotInfo.has(x.id))
         this.shotInfo.set(x.id, { weapon: x.weapon, kind: x.kind, side: x.side, target: x.target, at: this.path(x).to }); // prettier-ignore
@@ -1322,7 +1338,8 @@ export class ShipBattleScene extends Phaser.Scene {
           cue('hit.enemy');
           const room = Number(e.target);
           const at = this.enemy.roomCentre(room);
-          const s = Math.max(1, this.enemy.scale);
+          // sized to the ship it lands on
+          const s = Math.max(0.6, this.enemy.scale);
           this.enemy.knock(room, hard);
           if (info?.kind === 'dawnbreaker') {
             const from = this.muzzle('dawnbreaker');
@@ -1354,7 +1371,7 @@ export class ShipBattleScene extends Phaser.Scene {
         this.fx.word(t('shipbattle.ui.room.wrecked'), this.roomPoint(e.roomId), '#ff9a8a');
       } else if (e.type === 'enemy_room_wrecked') {
         const at = this.enemy.roomCentre(e.room);
-        this.fx.burst('dawn.after', at, Math.max(1, this.enemy.scale));
+        this.fx.burst('dawn.after', at, Math.max(0.5, this.enemy.scale * 0.8));
         this.fx.word(t('shipbattle.ui.enemy_wrecked', { room: t(`shipbattle.enemy_room.${this.view.enemy.rooms[e.room]!.kind}`) }), at, '#9ff0b0'); // prettier-ignore
       } else if (e.type === 'crew_down') {
         cue('crew.down');

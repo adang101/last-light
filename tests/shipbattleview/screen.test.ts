@@ -26,7 +26,7 @@ describe('the battle screen layout', () => {
   ] as const;
   it('keeps the weapons and Power clear of the Ember and each other, on screen', () => {
     for (const [w, h] of sizes)
-      for (const scale of [1, 1.3]) {
+      for (const scale of [1, 1.3, 1.5]) {
         const l = battleLayout(w, h, scale);
         for (const r of [l.top, l.enemy, l.ember, l.weapons, l.power]) {
           expect(r.x).toBeGreaterThanOrEqual(0);
@@ -40,6 +40,8 @@ describe('the battle screen layout', () => {
         expect(apart(l.ember, l.weapons), `${w}x${h}`).toBe(true);
         expect(apart(l.ember, l.power), `${w}x${h}`).toBe(true);
         expect(apart(l.top, l.ember), `${w}x${h}`).toBe(true);
+        // the player's own ship is never squeezed to a sliver
+        expect(l.ember.h, `${w}x${h} at ${scale}`).toBeGreaterThanOrEqual(h * 0.25);
       }
   });
 });

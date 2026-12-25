@@ -4116,5 +4116,6 @@
   "shipbattle.ui.enemy_unseen": "target unseen",
   "shipbattle.ui.bridge.escape": "At 100% she escapes",
   "shipbattle.ui.prompt.start_escape": "Paused. Hold on until the jump drive reaches 100%. Pick a gun, then an enemy room. Space or Go starts.",
-  "shipbattle.ui.prompt.idle": "{weapon} is ready. Pick it, then an enemy room."
+  "shipbattle.ui.prompt.idle": "{weapon} is ready. Pick it, then an enemy room.",
+  "shipbattle.ui.enemy_short": "Enemy"
 }

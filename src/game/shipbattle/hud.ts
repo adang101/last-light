@@ -418,12 +418,19 @@ export class Hud {
       this.put(value, bar?.value ?? '').setOrigin(1, 0);
       this.put(note, bar?.note ?? '');
       // large text on a narrow screen: the numbers go under the bar, where the note would be
-      const tight = name.width + value.width + 6 > w;
+      let tight = name.width + value.width + 6 > w;
+      // where there is no row to spare, a long ship's name gives way to "Enemy"
+      if (tight && id === 'enemy' && kind === 'portrait' && this.lay.top.h === 128) {
+        this.put(name, t('shipbattle.ui.enemy_short'));
+        tight = name.width + value.width + 6 > w;
+      }
       fitText(name, w);
       name.setPosition(x, y);
       value.setPosition(x + w, tight ? y + name.height + 9 : y);
       note.setPosition(x, y + name.height + 9);
-      note.setVisible(!!bar && !tight && kind !== 'landscape');
+      note.setVisible(
+        !!bar && !tight && kind !== 'landscape' && !(kind === 'portrait' && this.lay.top.h === 128),
+      );
       fitText(note, w);
       if (bar) this.bar(x, y + name.height + 1, w, 6, bar.share, color);
     };
@@ -434,7 +441,8 @@ export class Hud {
       // with large text the drive has a row of its own, between the hulls and the buttons
       const stacked = textScale() > 1.15;
       const w = stacked ? top.w - 12 : buttonsLeft - 6;
-      barBlock('drive', model.drive, 6, stacked ? 48 * s + 2 : top.h - 36 * s, w, 0x7fd8ff);
+      const at = top.h === 128 ? 36 : stacked ? 48 * s + 2 : top.h - 36 * s;
+      barBlock('drive', model.drive, 6, at, w, 0x7fd8ff);
       // the narrow screen has no room under the drive's bar
       this.texts.get('drive.note')?.setVisible(false);
     } else {
@@ -534,7 +542,7 @@ export class Hud {
     });
     if (kind !== 'desktop') {
       const free = this.words('power.free', 11, '#9ff0b0', { backgroundColor: '#05080d' });
-      this.put(free, model.powerFree > 0 ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setOrigin(1, 1).setPosition(area.x + area.w - 2, area.y + 2); // prettier-ignore
+      this.put(free, model.powerFree > 0 ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setOrigin(1, 0).setPosition(area.x + area.w - 2, area.y + 1); // prettier-ignore
     }
   }
 
