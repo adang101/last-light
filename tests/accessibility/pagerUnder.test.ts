@@ -26,7 +26,9 @@ vi.mock('../../src/game/ui/backdrop', () => ({
 
 const pagers = (all: Obj[]): Obj[] =>
   all.filter((o) =>
-    (o as unknown as { list?: Obj[] }).list?.some((c) => c instanceof Text && /^[▼▲]$/.test(c.text)),
+    (o as unknown as { list?: Obj[] }).list?.some(
+      (c) => c instanceof Text && /^[▼▲]$/.test(c.text),
+    ),
   );
 
 describe('the page button under a sheet', () => {

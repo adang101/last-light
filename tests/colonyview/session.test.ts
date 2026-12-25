@@ -469,7 +469,7 @@ describe('an answer from a newer game', () => {
     await expect(make().open()).rejects.toThrow(NewerGameError);
   });
 
-  it("is what the local backend says of a newer save, which it leaves as it was", async () => {
+  it('is what the local backend says of a newer save, which it leaves as it was', async () => {
     const storage = memoryStorage();
     const backend = new LocalBackend(storage);
     const state = JSON.stringify({ version: COLONY_VERSION + 1 });
