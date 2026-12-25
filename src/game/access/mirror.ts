@@ -97,7 +97,11 @@ export class Mirror {
       return button;
     });
     this.actions = next;
-    if (sig !== this.sig) {
+    // also when a canvas button was built again with the same words: its button here is new and not yet on the page
+    const stale =
+      this.list.children.length !== order.length ||
+      order.some((button, i) => this.list.children[i] !== button);
+    if (sig !== this.sig || stale) {
       this.sig = sig;
       this.write(reading, order);
     }
@@ -121,6 +125,7 @@ export class Mirror {
     );
     // Buttons already where they belong are not moved: moving a focused one would drop the focus.
     const keep = new Set(order);
+    const held = this.focused();
     for (const [key, button] of this.buttons) {
       if (keep.has(button)) continue;
       button.remove();
@@ -135,6 +140,9 @@ export class Mirror {
       if (this.list.children[i] !== button)
         this.list.insertBefore(button, this.list.children[i] ?? null);
     });
+    // the focused one gave way to another of the same words: the focus goes with the words
+    if (held && !keep.has(held))
+      order.find((b) => b.textContent === held.textContent)?.focus({ preventScroll: true });
   }
 
   private press(button: HTMLButtonElement): void {
