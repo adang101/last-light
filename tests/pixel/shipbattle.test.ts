@@ -21,6 +21,7 @@ import {
   CREW_MOTIONS,
   CREW_MOTION_NAMES,
   DANGLE_GRIP,
+  MOTION_FOOT,
   MOTION_H,
   MOTION_W,
   SECOND_WORK,
@@ -241,19 +242,19 @@ describe('K3 the ship battle art', () => {
     expect(slipLamps(13, n, 0, true)).toBe(2);
   });
 
-  it('leaves the cutaway whole: the hull is open where the rooms are', () => {
+  it('leaves the cutaway whole however hurt: the hull is open where the rooms are', () => {
     for (const g of [
       { cells: 4, layers: 2 },
       { cells: 6, layers: 3 },
     ]) {
       const L = emberBattleLayout(g);
-      const b = drawn(K.ember(g, 0));
+      const b = drawn(K.ember(g, 3));
       expect([b.w, b.h]).toEqual([L.w, L.h]);
       let covered = 0;
       for (let y = L.inner.y; y < L.inner.y + L.inner.h; y++)
         for (let x = L.inner.x; x < L.inner.x + L.inner.w; x++)
           if (b.get(x, y) !== TRANSPARENT) covered++;
-      expect(covered / (L.inner.w * L.inner.h)).toBeLessThan(0.02);
+      expect(covered).toBe(0);
     }
     expect(SCREEN_IDLE).toBe(4);
   });
@@ -284,6 +285,12 @@ describe('K3 crew motions', () => {
         expect(seen.size, m).toBeGreaterThanOrEqual(Math.max(1, frames.length - 1));
       }
   }, 60_000);
+
+  it('stand on MOTION_FOOT', () => {
+    const box = crewFrame(colonistLook('f', 'casual'), 'read', 0).bounds()!;
+    expect(Math.abs(box.y1 - MOTION_FOOT.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs((box.x0 + box.x1) / 2 - MOTION_FOOT.x)).toBeLessThanOrEqual(3);
+  });
 
   it('hold still on one frame with reduced motion, and play once when they should', () => {
     for (const m of CREW_MOTION_NAMES) {
@@ -416,13 +423,10 @@ describe('K3 the hangar deck', () => {
       const lit: [number, number][] = [];
       for (let y = 0; y < buf.h; y++)
         for (let x = 0; x < buf.w; x++) if (buf.get(x, y) === ROCK[4]) lit.push([x, y]);
-      const span = (k: 0 | 1): number =>
-        Math.max(...lit.map((p) => p[k])) - Math.min(...lit.map((p) => p[k]));
       expect(lit.length, `rot ${rot}`).toBeGreaterThan(60);
-      // turned the wrong way there would be three short rails side by side, spread the other way
-      const slope = lit.reduce((n, [x, y]) => n + (x - lit[0]![0]) * (y - lit[0]![1]), 0);
-      expect(Math.sign(slope), `rot ${rot}`).toBe(rot % 2 ? 1 : -1);
-      expect(span(0) / span(1), `rot ${rot}`).toBeGreaterThan(1.7);
+      // turned the wrong way there would be three short rails side by side
+      const off = lit.map(([x, y]) => y - ((rot % 2 ? 1 : -1) * x) / 2);
+      expect(Math.max(...off) - Math.min(...off), `rot ${rot}`).toBeLessThan(8);
     }
   }, 60_000);
 });
