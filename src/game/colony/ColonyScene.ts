@@ -593,6 +593,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.mapSig = '';
     this.mapMissionPending = null;
     this.mapHexPending = null;
+    this.mapBayPending = false;
     this.mapBriefPending = null;
     this.mapAssaultPending = null;
     this.savedBattles = new Map();
@@ -2485,6 +2486,23 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.selectPendingHex();
   }
 
+  /** Go to the Map tab with the Shuttle Bay sheet open. */
+  openShuttleBay(): void {
+    if (!this.ready) return;
+    this.mapBayPending = true;
+    this.setTab('map');
+    this.selectPendingBay();
+  }
+
+  private mapBayPending = false;
+
+  private selectPendingBay(): void {
+    if (!this.mapBayPending || !this.eden || this.tab !== 'map') return;
+    this.mapBayPending = false;
+    this.eden.openBay();
+    this.layoutBars();
+  }
+
   /** Go to the Map tab with the drop sheet of a counterattack's warning open (M4e). */
   openDropDefense(attackId: string): void {
     if (!this.ready) return;
@@ -2982,6 +3000,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.selectPendingDrop();
       this.selectPendingCall();
       this.selectPendingMission();
+      this.selectPendingBay();
     } catch (err) {
       console.warn('[eden] the war table could not start', err);
     } finally {
@@ -3056,6 +3075,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       openResearch: () => scene.setTab('research'),
       openCraft: (room) => scene.openSoldierUi('craft', room),
       openBuild: () => scene.storyHost().openBuild(),
+      openShuttleBay: () => scene.openShuttleBay(),
     };
     return {
       scene,

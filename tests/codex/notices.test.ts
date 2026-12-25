@@ -4,6 +4,7 @@ import { createColony, serializeColony } from '../../src/shared/colony';
 import type { ColonyState, Mission } from '../../src/shared/colony';
 import { buildMissionDemo } from '../../src/game/battle/missionDemo';
 import { withCalls } from '../../src/game/colony/devCalls';
+import { goTo } from '../../src/game/notices/go';
 import { answerCount, waitingList, type Notice } from '../../src/game/notices/model';
 import { HISTORY_LIMIT, NoticeHistory, historyKey } from '../../src/game/notices/history';
 import { lookupFrom, reportModel } from '../../src/game/colony/reportText';
@@ -202,6 +203,18 @@ describe('the waiting list', () => {
     expectTargets(s);
     s.research.queue = [{ id: 'anything' }];
     expect(of(s, 'research')).toEqual([]);
+  });
+
+  it('sends a grounded shuttle to the bay, where it is rebuilt', () => {
+    const s = quiet();
+    s.eden.shuttle.destroyed = true;
+    const [entry] = of(s, 'shuttle');
+    const opened: string[] = [];
+    goTo(
+      { openShuttleBay: () => opened.push('bay'), showHex: () => opened.push('hex') } as never,
+      entry!.target,
+    );
+    expect(opened).toEqual(['bay']);
   });
 
   it('is empty in the prologue and leaves the colony alone', () => {
