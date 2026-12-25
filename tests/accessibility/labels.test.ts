@@ -147,7 +147,7 @@ describe('every long-press and drag has a tap path', () => {
     expect(nextPage(500, 500, 200)).toBe(0);
   });
 
-  it('shows ⋯ over the colonist a long-press would pick up', () => {
+  it('has a ⋯ for the colonist a long-press would pick up', () => {
     expect(en['ui.access.more']).toBe('⋯');
     expect(source('colony/ColonyScene.ts')).toContain('new ColonistMore(');
     // the one long-press in the game

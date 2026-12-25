@@ -1,6 +1,6 @@
 /**
  * The visible "⋯" for the long-press on a colonist (M4h). A long-press picks a colonist up to drop on a room; this
- * button, over the selected colonist, does the same by taps: it asks which room, and the next tap answers.
+ * button, on the selected colonist's sheet, does the same by taps: it asks which room, and the next tap answers.
  */
 import type Phaser from 'phaser';
 import { Button } from '../ui/Button';
@@ -19,7 +19,7 @@ export class ColonistMore {
       minHeight: 44,
       padX: 6,
       onClick,
-    }).setDepth(HUD_DEPTH - 1);
+    }).setDepth(HUD_DEPTH + 14);
     this.button.setVisible(false);
   }
 

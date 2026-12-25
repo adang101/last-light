@@ -3363,16 +3363,19 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
   }
 
-  /** The "⋯" rides over the selected colonist (M4h). */
+  /** The "⋯" sits on the selected colonist's sheet (M4h): just above it, where no banner reaches. */
   private placeColonistMore(): void {
     const sel = this.selection;
-    const a = sel?.kind === 'colonist' ? this.actors.get(sel.id) : undefined;
+    const c =
+      sel?.kind === 'colonist' ? this.state.colonists.find((x) => x.id === sel.id) : undefined;
     const busy = this.tab !== 'colony' || this.mode.kind !== 'browse' || this.otherListOpen();
-    const c = a ? this.state.colonists.find((x) => x.id === sel!.id) : undefined;
-    if (!a || !c || c.building || busy) return this.colonistMore.place(null);
-    const at = worldToScreen(this.view, this.viewport, a.x, a.y - COLONIST_H);
-    const up = { x: at.x, y: at.y - 26 };
-    this.colonistMore.place(this.inViewport(up.x, up.y) ? up : null);
+    const r = this.panel.rect;
+    if (!c || c.building || busy || r.h === 0) return this.colonistMore.place(null);
+    // a side column reaches the top bar: there it goes inside the header, left of Close
+    const above = r.y - 28 > this.topBar.height + 22;
+    this.colonistMore.place(
+      above ? { x: r.x + r.w - 30, y: r.y - 28 } : { x: r.x + r.w - 128, y: r.y + 34 },
+    );
   }
 
   private otherListOpen(): boolean {
