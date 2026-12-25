@@ -9791,6 +9791,7 @@ function resolveMission(s, m, r, now, events) {
     minute: now,
     missionId: m.id,
     kind: m.kind,
+    ...m.callKind ? { callKind: m.callKind } : {},
     hex: m.hex,
     outcome,
     auto: r.auto,
@@ -9869,6 +9870,7 @@ function finishMission(s, m, now, events) {
     minute: now,
     missionId: m.id,
     kind: m.kind,
+    ...m.callKind ? { callKind: m.callKind } : {},
     hex: m.hex,
     outcome: result?.outcome ?? null,
     auto: result?.auto ?? false,
@@ -12054,7 +12056,7 @@ function launch(s, a2) {
     openedAt: null,
     ...site3 ? { story: site3.id } : {},
     ...a2.kind === "recovery" && !call2 ? { kindlingId: recoveryTarget(s, a2.hex)?.id } : {},
-    ...call2 ? { callId: call2.id } : {},
+    ...call2 ? { callId: call2.id, callKind: call2.archetype } : {},
     ...quiet ? { silentCall: true } : {},
     ...modifiers.length > 0 ? { modifiers } : {},
     ...drop ? { drop: true } : {}
@@ -12070,7 +12072,14 @@ function launch(s, a2) {
   s.missions.push(mission);
   if (call2) takeCall(s, call2, mission);
   return ok4([
-    { type: "mission_launched", minute: s.minute, missionId: id, kind: a2.kind, hex: a2.hex }
+    {
+      type: "mission_launched",
+      minute: s.minute,
+      missionId: id,
+      kind: a2.kind,
+      hex: a2.hex,
+      ...call2 ? { callKind: call2.archetype } : {}
+    }
   ]);
 }
 function battleResultError(m, r) {
@@ -14392,6 +14401,7 @@ function buildColonyReport(before, after, events) {
           minute: e2.minute,
           missionId: e2.missionId,
           missionKind: e2.kind,
+          ...e2.callKind ? { callKind: e2.callKind } : {},
           hex: e2.hex,
           outcome: e2.outcome,
           auto: e2.auto,
@@ -14417,6 +14427,7 @@ function buildColonyReport(before, after, events) {
             minute: e2.minute,
             missionId: e2.missionId,
             missionKind: e2.kind,
+            ...e2.callKind ? { callKind: e2.callKind } : {},
             hex: e2.hex,
             outcome: e2.outcome,
             auto: e2.auto,
