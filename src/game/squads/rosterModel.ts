@@ -195,3 +195,28 @@ export function rowIndexAt(
   if (i < 0 || i >= count) return -1;
   return at % (rowH + gap) > rowH ? -1 : i;
 }
+
+/** The least the roster's window may be, in whole rows: below it the header above it scrolls with the rows. */
+export const ROSTER_MIN_ROWS = 2;
+
+/**
+ * The roster's window on a short screen. `headerH` is what stands between the title and the rows (slots line, warning,
+ * presets, timers); where it would leave less than `ROSTER_MIN_ROWS` rows, the window starts under the title and the
+ * header is the first thing in it (`lead` px before the first row). A row is drawn only whole, so `page` is what a tap
+ * can move without skipping one.
+ */
+export function rosterWindow(a: {
+  /** Bottom of the title block. */
+  fixedBottom: number;
+  /** Where the roster must stop (above the event line). */
+  bottom: number;
+  headerH: number;
+  rowH: number;
+  gap: number;
+}): { y: number; h: number; lead: number; page: number } {
+  const min = a.rowH * ROSTER_MIN_ROWS + a.gap * (ROSTER_MIN_ROWS - 1);
+  const compact = a.bottom - a.fixedBottom - a.headerH < min;
+  const y = compact ? a.fixedBottom : a.fixedBottom + a.headerH;
+  const h = Math.max(0, a.bottom - y);
+  return { y, h, lead: compact ? a.headerH : 0, page: Math.max(1, h - a.rowH - a.gap) };
+}

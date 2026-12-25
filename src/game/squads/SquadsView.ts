@@ -21,7 +21,7 @@ import type { PanelAction } from '../colony/interaction';
 import { checkMinute } from '../eden/sheetModel';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
 import { CLASS_ORDER, enlistCandidates } from './enlistPlan';
-import { rosterModel, rowIndexAt } from './rosterModel';
+import { rosterModel, rosterWindow, rowIndexAt } from './rosterModel';
 import type { RosterEntry, SoldierRow } from './rosterModel';
 import { rowText } from './rosterText';
 import type { Tone } from './rosterText';
@@ -92,6 +92,9 @@ const makeText = (
     })
     .setResolution(DPR);
 
+/** What stands between the title and the roster, and scrolls with it on a short screen. */
+type Header = Phaser.GameObjects.Text | Button;
+
 interface RowSlot {
   name: Phaser.GameObjects.Text;
   tag: Phaser.GameObjects.Text;
@@ -136,6 +139,11 @@ export class SquadsView {
   private scroll = 0;
   private press: { y: number; scroll: number; moved: boolean; row: number } | null = null;
   private list = { x: 0, y: 0, w: 0, h: 0 };
+  /** The header's place in the list's content (short screens): `lead` px before the first row, and each item's own. */
+  private lead = 0;
+  private page_ = 1;
+  private headerItems: { o: Header; y: number; h: number }[] = [];
+  private timersOn = false;
   private sheetSig = '';
   private sheetActions: SheetAction[] = [];
   private rowSig = '';
@@ -328,12 +336,29 @@ export class SquadsView {
       this.presetBtns[i]?.setLabel(l.key, l.vars);
     });
     const ground = groundWarOn(this.host.state);
+    this.timersOn = ground;
     this.timersBtn.setVisible(ground && this.shownFlag);
     if (ground)
       this.timersBtn.setLabel('ui.ground.action.timers', {
         mode: t(`ui.ground.timers.${timersMode(this.host.state)}`),
       });
     this.styleButtons();
+    this.placeHeader();
+  }
+
+  /** Put the header where the scroll has it. What has gone up under the title is hidden, as a row is. */
+  private placeHeader(): void {
+    if (!this.shownFlag) return;
+    const scrolls = this.lead > 0;
+    for (const { o, y, h } of this.headerItems) {
+      const at = scrolls ? y - this.scroll : y;
+      o.y = at;
+      // a button's place is its middle, a text's its top
+      const top = o instanceof Button ? at - h / 2 : at;
+      const inside =
+        !scrolls || (top >= this.list.y - 0.5 && top + h <= this.list.y + this.list.h + 0.5);
+      o.setVisible(inside && (o !== this.timersBtn || this.timersOn));
+    }
   }
 
   /** The preset buttons' look (ready: amber, no leader: red) at the row's shared width. */
@@ -389,13 +414,28 @@ export class SquadsView {
     const bh = Math.max(MIN_TAP, ...btns.map((b) => b.height));
     btns.forEach((b, i) => b.setPosition(x + bw / 2 + i * (bw + gap), sy + bh / 2));
     let top = sy + bh + 6;
-    if (this.timersBtn.visible) {
+    if (this.timersOn) {
       this.timersBtn.refresh();
       this.timersBtn.setPosition(x + this.timersBtn.width / 2, top + this.timersBtn.height / 2);
       top += this.timersBtn.height + 6;
     }
     // the bottom strip is the event line's: the roster never runs under it
-    this.list = { x, y: top, w: listW, h: Math.max(40, vp.y + vp.h - top - EVENT_H) };
+    const fixedBottom = vp.y + headH + reasonH + 2;
+    const win = rosterWindow({
+      fixedBottom,
+      bottom: vp.y + vp.h - EVENT_H,
+      headerH: top - fixedBottom,
+      rowH: ROW_H,
+      gap: ROW_GAP,
+    });
+    this.list = { x, y: win.y, w: listW, h: win.h };
+    this.lead = win.lead;
+    this.page_ = win.page;
+    this.headerItems = [this.slotsText, this.warnText, ...btns, this.timersBtn].map((o) => ({
+      o,
+      y: o.y,
+      h: o.height,
+    }));
     this.clampScroll();
     this.rowSig = '';
     this.drawRows();
@@ -403,7 +443,7 @@ export class SquadsView {
   }
 
   private contentH(): number {
-    return this.entries.length * (ROW_H + ROW_GAP);
+    return this.lead + this.entries.length * (ROW_H + ROW_GAP);
   }
 
   private clampScroll(): void {
@@ -425,7 +465,7 @@ export class SquadsView {
       this.refresh();
     });
     const shown = this.isShown && this.flow.kind === 'none';
-    this.tap.place(shown ? this.list : null, this.scroll, this.maxScroll());
+    this.tap.place(shown ? this.list : null, this.scroll, this.maxScroll(), this.page_);
   }
 
   // --- drawing ------------------------------------------------------------------------------------------
@@ -467,8 +507,9 @@ export class SquadsView {
     if (!this.shownFlag) return;
     const { x, y, w, h } = this.list;
     let used = 0;
+    this.placeHeader();
     this.entries.forEach((entry, i) => {
-      const ry = y + i * (ROW_H + ROW_GAP) - this.scroll;
+      const ry = y + this.lead + i * (ROW_H + ROW_GAP) - this.scroll;
       if (ry + ROW_H > y + h + 0.5 || ry < y - 0.5) return; // rows are drawn whole, never half under the header
       const pressed = this.press?.row === i && !this.press.moved;
       const selected =
@@ -853,7 +894,8 @@ export class SquadsView {
   // --- input --------------------------------------------------------------------------------------------
   /** The roster row under a screen point; -1 off the list (the title, the header and the margins hold none). */
   private rowAt(sx: number, sy: number): number {
-    return rowIndexAt(this.list, this.scroll, this.entries.length, ROW_H, ROW_GAP, sx, sy);
+    const rows = this.scroll - this.lead;
+    return rowIndexAt(this.list, rows, this.entries.length, ROW_H, ROW_GAP, sx, sy);
   }
 
   private insidePanel(x: number, y: number): boolean {
