@@ -27,6 +27,7 @@ import {
   lineAlpha,
   fontPx,
   textPx,
+  textScale,
 } from '../ui/theme';
 import {
   BADGE_SLOT,
@@ -87,6 +88,8 @@ interface TextStyle {
   lines?: number;
   originX?: number;
   align?: 'left' | 'center' | 'right';
+  /** Drawn on the pixel art, and said elsewhere: it keeps its designed size. */
+  art?: boolean;
 }
 
 export class ResearchView {
@@ -472,9 +475,12 @@ export class ResearchView {
     for (const b of Object.values(this.pageBtns)) b.refresh();
     const bw = this.pageBtns.officers.width;
     const tw = this.pageBtns.trees.width;
-    this.pageBtns.officers.setPosition(this.col.x + cw - bw / 2, vp.y + 6 + btnH / 2);
-    this.pageBtns.trees.setPosition(this.col.x + cw - bw - 6 - tw / 2, vp.y + 6 + btnH / 2);
-    const headH = 6 + btnH + 2;
+    // beside the title, or under it when the three do not fit (large text)
+    const stacked = this.title.width + bw + tw + 18 > cw;
+    const btnY = stacked ? vp.y + 10 + this.title.height : vp.y + 6;
+    this.pageBtns.officers.setPosition(this.col.x + cw - bw / 2, btnY + btnH / 2);
+    this.pageBtns.trees.setPosition(this.col.x + cw - bw - 6 - tw / 2, btnY + btnH / 2);
+    const headH = btnY - vp.y + btnH + 2;
     this.sub.setPosition(this.col.x, vp.y + headH);
     this.sub.setWordWrapWidth(cw);
     const areaTop = vp.y + headH + this.sub.height + 6;
@@ -560,7 +566,7 @@ export class ResearchView {
     }
     const tx = this.texts[this.textUsed++]!;
     tx.setFontFamily(st.font ?? FONT_MONO)
-      .setFontSize(textPx(st.size))
+      .setFontSize(st.art ? st.size : textPx(st.size))
       .setFontStyle(st.bold ? 'bold' : '')
       .setColor(st.color ?? COLORS.text)
       .setAlign(st.align ?? 'left')
@@ -618,7 +624,8 @@ export class ResearchView {
 
   private drawTrees(view: ResearchViewModel, ox: number, oy: number): void {
     const g = this.g;
-    const lay = treesLayout(view, this.tree, this.col.w);
+    const k_ = textScale();
+    const lay = treesLayout(view, this.tree, this.col.w, k_);
     this.contentH = lay.contentH;
     const q = queueModel(view);
     const shift = (b: Box): Box => ({ x: b.x + ox, y: b.y + oy, w: b.w, h: b.h });
@@ -660,14 +667,14 @@ export class ResearchView {
         });
       }
       const wrapW = b.w - 60 - (row.remove ? 52 : 8);
-      this.text(t(m.nameKey), b.x + 58, b.y + 6, {
+      this.text(t(m.nameKey), b.x + 58, b.y + 6 * k_, {
         font: FONT_DISPLAY,
         size: 17,
         bold: true,
         wrap: wrapW,
-        lines: 1,
+        lines: k_ > 1 ? 0 : 1,
       });
-      this.text(t(m.detailKey, m.detailVars), b.x + 58, b.y + 29, {
+      this.text(t(m.detailKey, m.detailVars), b.x + 58, b.y + 29 * k_, {
         size: 11,
         color: COLORS.textDim,
         wrap: wrapW,
@@ -686,7 +693,7 @@ export class ResearchView {
           rb.w - 1,
           rb.h - 1,
         );
-        this.text(t('ui.research.queue.remove'), rb.x + rb.w / 2, rb.y + rb.h / 2 - 7, {
+        this.text(t('ui.research.queue.remove'), rb.x + rb.w / 2, rb.y + rb.h / 2 - 7 * k_, {
           font: FONT_DISPLAY,
           size: 12,
           originX: 0.5,
@@ -704,7 +711,7 @@ export class ResearchView {
     });
     if (lay.queueIdle && this.onScreen(lay.queueIdle)) {
       const b = shift(lay.queueIdle);
-      this.text(t('ui.research.queue.idle'), b.x, b.y + 6, {
+      this.text(t('ui.research.queue.idle'), b.x, b.y + 6 * k_, {
         size: 12,
         color: COLORS.textDim,
         wrap: b.w,
@@ -726,7 +733,7 @@ export class ResearchView {
       this.text(
         t('ui.research.tree_count', { done: tv.done, total: tv.total }),
         b.x + b.w / 2,
-        b.y + 36,
+        b.y + 36 * (k_ > 1 ? 1.1 : 1),
         {
           size: 11,
           color: on ? COLORS.text : COLORS.textDim,
@@ -743,24 +750,24 @@ export class ResearchView {
       g.fillStyle(COLORS.panel, 0.7).fillRect(b.x, b.y, b.w, b.h);
       g.fillStyle(color, 1).fillRect(b.x, b.y, 3, b.h);
       this.img(researchKeys.emblem(this.tree), b.x + 8, b.y + 6, 48, 48);
-      this.text(t(`research.tree.${this.tree}.name`), b.x + 64, b.y + 4, {
+      this.text(t(`research.tree.${this.tree}.name`), b.x + 64, b.y + 4 * k_, {
         font: FONT_DISPLAY,
         size: 20,
         bold: true,
         color: hex(color),
         wrap: b.w - 72,
-        lines: 1,
+        lines: k_ > 1 ? 0 : 1,
       });
       const row = officerRows(this.host.state).find((r) => r.officer === tv.officer)!;
       this.text(
         t('ui.research.officer_line', { officer: t(row.nameKey), value: row.value }),
         b.x + 64,
-        b.y + 28,
-        { size: 11, color: COLORS.textDim, wrap: b.w - 72, lines: 1 },
+        b.y + 28 * k_,
+        { size: 11, color: COLORS.textDim, wrap: b.w - 72, lines: k_ > 1 ? 0 : 1 },
       );
-      this.drawMeter(row.meter, b.x + 64, b.y + 44, 1);
-      this.img(row.badgeKey, b.x + 64 + 96 + 10, b.y + 42, 16, 16);
-      this.text(t(row.levelKey), b.x + 64 + 96 + 32, b.y + 44, {
+      this.drawMeter(row.meter, b.x + 64, b.y + 44 * k_, 1);
+      this.img(row.badgeKey, b.x + 64 + 96 + 10, b.y + 42 * k_, 16, 16);
+      this.text(t(row.levelKey), b.x + 64 + 96 + 32, b.y + 44 * k_, {
         size: 11,
         color: hex(row.meter.color),
       });
@@ -770,7 +777,7 @@ export class ResearchView {
           ? t('ui.research.trust.slow')
           : '';
       if (note) {
-        this.text(note, b.x + 8, b.y + 62, {
+        this.text(note, b.x + 8, b.y + 62 * k_, {
           size: 10,
           color: COLORS.textDim,
           wrap: b.w - 16,
@@ -837,7 +844,7 @@ export class ResearchView {
         font: FONT_DISPLAY,
         size: 12,
         wrap: cell.w - 2,
-        lines: 2,
+        lines: k_ > 1 ? 0 : 2,
         originX: 0.5,
         align: 'center',
         color: m.state === 'locked' || m.state === 'excluded' ? COLORS.textDim : COLORS.text,
@@ -904,7 +911,9 @@ export class ResearchView {
     const lay = officersLayout(
       this.col.w,
       rows.map((r) => officerNote(r) !== ''),
+      textScale(),
     );
+    const k_ = textScale();
     this.contentH = lay.contentH;
     const shift = (b: Box): Box => ({ x: b.x + ox, y: b.y + oy, w: b.w, h: b.h });
     if (this.onScreen(lay.head)) {
@@ -931,17 +940,17 @@ export class ResearchView {
       g.fillStyle(COLORS.panel, 1).fillRect(b.x, b.y, b.w, b.h);
       g.fillStyle(r.treeColor ?? PALETTE.hpMid, 1).fillRect(b.x, b.y, 3, b.h);
       this.img(r.badgeKey, b.x + 8, b.y + 8, 32, 32);
-      this.text(t(r.nameKey), b.x + 48, b.y + 6, {
+      this.text(t(r.nameKey), b.x + 48, b.y + 6 * k_, {
         font: FONT_DISPLAY,
         size: 18,
         bold: true,
         wrap: b.w - 56 - 70,
-        lines: 1,
+        lines: k_ > 1 ? 0 : 1,
       });
       this.text(
         `${t(r.levelKey)} · ${t('ui.research.trust.value', { value: r.value })}`,
         b.x + 48,
-        b.y + 28,
+        b.y + 28 * k_,
         {
           size: 11,
           color: hex(r.meter.color),
@@ -950,7 +959,7 @@ export class ResearchView {
       this.drawMeter(r.meter, b.x + b.w - 96 * 1.2 - 8, b.y + 8, 1.2);
       const note = officerNote(r);
       if (note) {
-        this.text(note, b.x + 8, b.y + 50, {
+        this.text(note, b.x + 8, b.y + 50 * k_, {
           size: 10,
           color: COLORS.textDim,
           wrap: b.w - 16,
@@ -986,6 +995,7 @@ export class ResearchView {
       this.img(c.badgeKey, bd.x, bd.y, 24 * k, 24 * k, 1.1);
       this.text(`${t(c.levelKey)} · ${c.value}`, bd.x + 30 * k, bd.y + 5 * k, {
         size: 12,
+        art: true,
         color: hex(c.meter.color),
         bold: true,
       });
@@ -993,6 +1003,7 @@ export class ResearchView {
       this.text(t(c.nameKey), nm.x, nm.y + 2, {
         font: FONT_DISPLAY,
         size: 17,
+        art: true,
         bold: true,
         color: hex(c.color),
         wrap: nm.w,

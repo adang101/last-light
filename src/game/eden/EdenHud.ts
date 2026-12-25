@@ -216,12 +216,16 @@ export class ShuttleStrip {
     this.setVisible(true);
     const inner = Math.max(80, w - PAD * 2);
     if (this.compact) return this.placeCompact(x, y, w);
-    this.countdown.setPosition(x + PAD, y + 5);
+    this.countdown.setWordWrapWidth(inner).setPosition(x + PAD, y + 5);
+    // beside the countdown, or on its own line when the two do not fit (large text)
+    const under = this.countdown.width + this.manifest.width + 8 > inner;
     this.manifest.setPosition(
       x + w - PAD,
-      y + 5 + (this.countdown.height - this.manifest.height) / 2,
+      under
+        ? y + 5 + this.countdown.height
+        : y + 5 + (this.countdown.height - this.manifest.height) / 2,
     );
-    let cy = y + 5 + this.countdown.height + GAP;
+    let cy = y + 5 + this.countdown.height + (under ? this.manifest.height : 0) + GAP;
     this.cargo.setWordWrapWidth(inner).setPosition(x + PAD, cy);
     cy += this.cargo.height + GAP;
     const hasStatus = this.model?.brief === null && (this.model.status ?? '') !== '';

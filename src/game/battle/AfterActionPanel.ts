@@ -117,7 +117,12 @@ export class AfterActionPanel {
     m.rows.forEach((row, i) => {
       const head = this.heads[i] as Phaser.GameObjects.Text;
       const detail = this.details[i] as Phaser.GameObjects.Text;
-      head.setText(row.head).setColor(toneCss(row.tone)).setVisible(true).setPosition(pad, y);
+      head
+        .setWordWrapWidth(inner)
+        .setText(row.head)
+        .setColor(toneCss(row.tone))
+        .setVisible(true)
+        .setPosition(pad, y);
       y += head.height;
       detail
         .setText(row.detail)

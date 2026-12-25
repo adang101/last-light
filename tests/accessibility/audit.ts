@@ -44,8 +44,15 @@ export function audit(scene: FakeScene, w: number, h: number): string[] {
   const screen = { x: 0, y: 0, w, h };
   const out: string[] = [];
   const shown = scene.all.filter((o) => o.shown);
-  const buttons = shown.filter(isButton);
-  const texts = shown.filter((o): o is Text => o instanceof Text && o.text !== '');
+  const covers = shown.filter((o) => o.opaque);
+  // what has scrolled under a solid cover is not on screen
+  const covered = (o: Obj): boolean =>
+    covers.some((c) => c.depth > o.depth && overlap(c.bounds(), box(o)));
+  const buttons = shown.filter((o) => isButton(o) && !covered(o));
+  const texts = shown.filter(
+    (o): o is Text =>
+      o instanceof Text && o.text !== '' && (ownerButton(o) !== null || !covered(o)),
+  );
   for (const o of [...buttons, ...texts]) {
     if (!inside(box(o), screen)) out.push(`off screen: ${name(o)}`);
   }

@@ -13,7 +13,7 @@ import { cachedSummary, clearSlotCache, getLastSlot, setLastSlot } from '../colo
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
 
 const DEPTH = 200;
 const PAD = 14;
@@ -48,6 +48,7 @@ export class SlotPicker {
   private readonly heading: Phaser.GameObjects.Text;
   private readonly note: Phaser.GameObjects.Text;
   private readonly back: Button;
+  private readonly more: Button;
   private readonly rows: Row[] = [];
   private slots: (SlotSummary | null)[] = [null, null, null];
   private serverMs = 0;
@@ -71,13 +72,25 @@ export class SlotPicker {
     this.heading = text(26, COLORS.text, FONT_DISPLAY).setFontStyle('bold').setOrigin(0.5, 0);
     this.heading.setLetterSpacing(2);
     this.note = text(13, COLORS.amberCss).setOrigin(0.5, 0);
+    this.more = new Button(scene, 0, 0, {
+      labelKey: 'ui.access.page_down',
+      fontSize: 13,
+      minWidth: 44,
+      padX: 4,
+      onClick: () => {
+        const { h } = viewSize(this.scene);
+        const tall = this.tallRows(Math.min(viewSize(this.scene).w - 20, 600) - PAD * 2);
+        this.first = (this.first + this.pageFrom(tall, h - 200)) % SLOT_COUNT;
+        this.render();
+      },
+    });
     this.back = new Button(scene, 0, 0, {
       labelKey: 'ui.slots.back',
       fontSize: 18,
       minWidth: 160,
       onClick: () => this.close(),
     });
-    this.all.push(this.dim, this.panel, this.heading, this.note, this.back);
+    this.all.push(this.dim, this.panel, this.heading, this.note, this.back, this.more);
     for (let i = 0; i < SLOT_COUNT; i++) {
       const row: Row = {
         box: new HoloRect(scene, 'button'),
@@ -233,12 +246,48 @@ export class SlotPicker {
       .join('\n');
   }
 
+  /** The first slot on the page. */
+  private first = 0;
+
+  private tallRows(rowW: number): number[] {
+    return this.rows.map((row, i) => {
+      const s = this.slots[i];
+      row.name.setText(t('ui.slots.colony', { n: i + 1 }));
+      row.detail
+        .setWordWrapWidth(rowW - 28)
+        .setLineSpacing(4)
+        .setText(this.loading ? '' : s ? this.describe(s) : t('ui.slots.empty'));
+      return 10 + row.name.height + 4 + row.detail.height + 8 + Math.max(44, row.go.height) + 8;
+    });
+  }
+
+  /** How many rows fit from `first`, at least one. */
+  private pageFrom(tall: number[], room: number): number {
+    if (this.first >= SLOT_COUNT) this.first = 0;
+    let used = 0;
+    let n = 0;
+    for (let i = this.first; i < SLOT_COUNT; i++) {
+      used += tall[i]! + 10;
+      if (n > 0 && used > room) break;
+      n++;
+    }
+    return n;
+  }
+
   private render(): void {
     if (!this.isOpen) return;
     const { w, h } = viewSize(this.scene);
     const pw = Math.min(w - 20, 600);
     const rowH = w < 480 ? 176 : 150;
-    const ph = PAD * 2 + 44 + 22 + SLOT_COUNT * (rowH + 10) + 54;
+    const large = textScale() > 1;
+    // large text: the rows are as tall as their words, and as many show as fit, a page button bringing the rest
+    const headH = large ? PAD + this.heading.height + 40 : PAD + 66;
+    const tall = large ? this.tallRows(pw - PAD * 2) : [rowH, rowH, rowH];
+    const footH = large ? this.back.height + PAD * 2 : 54 + PAD;
+    const fits = large ? this.pageFrom(tall, h - headH - footH - 16) : SLOT_COUNT;
+    const shown = (i: number): boolean => i >= this.first && i < this.first + fits;
+    const rowsH = tall.reduce((sum, r, i) => (shown(i) ? sum + r + 10 : sum), 0);
+    const ph = headH + rowsH + footH;
     const top = Math.max(8, (h - ph) / 2);
     const left = (w - pw) / 2;
     this.dim.setSize(w, h);
@@ -256,11 +305,14 @@ export class SlotPicker {
       .setColor(this.failed ? COLORS.dangerCss : this.offline ? COLORS.amberCss : COLORS.textDim)
       .setWordWrapWidth(pw - PAD * 2)
       .setAlign('center')
-      .setPosition(w / 2, top + PAD + 40);
+      .setPosition(w / 2, top + PAD + (large ? this.heading.height + 6 : 40));
     const rowW = pw - PAD * 2;
+    let next = top + headH;
     this.rows.forEach((row, i) => {
       const s = this.slots[i];
-      const y = top + PAD + 44 + 24 + i * (rowH + 10);
+      const y = large ? next : top + PAD + 68 + i * (tall[i]! + 10);
+      const rowH = tall[i]!;
+      if (shown(i)) next += rowH + 10;
       const x = left + PAD;
       const asking = this.confirming === i && !!s;
       row.box.setPosition(x, y).setSize(rowW, rowH);
@@ -278,8 +330,8 @@ export class SlotPicker {
                 : t('ui.slots.empty'),
         )
         .setColor(asking ? COLORS.dangerCss : COLORS.textDim)
-        .setPosition(x + 14, y + 38);
-      const by = y + rowH - 32;
+        .setPosition(x + 14, y + (large ? 14 + row.name.height : 38));
+      const by = large ? y + rowH - row.go.height / 2 - 6 : y + rowH - 32;
       row.go
         .setLabel(s ? 'ui.slots.continue' : 'ui.slots.new')
         .setPosition(x + rowW - 14 - row.go.width / 2, by);
@@ -293,7 +345,18 @@ export class SlotPicker {
       row.del.setVisible(!asking && !!s && !this.loading);
       row.yes.setVisible(asking);
       row.no.setVisible(asking);
+      if (!shown(i)) {
+        for (const o of [row.box, row.name, row.detail, row.go, row.del, row.yes, row.no])
+          o.setVisible(false);
+      } else {
+        row.box.setVisible(true);
+        row.name.setVisible(true);
+        row.detail.setVisible(true);
+      }
     });
-    this.back.refresh().setPosition(w / 2, top + ph - PAD - 24);
+    this.back.refresh();
+    this.back.setPosition(w / 2, top + ph - PAD - (large ? this.back.height / 2 : 24));
+    this.more.setVisible(fits < SLOT_COUNT && this.isOpen);
+    this.more.setPosition(left + pw - PAD - this.more.width / 2, this.back.y);
   }
 }

@@ -35,6 +35,8 @@ export class Obj {
   depth = 0;
   alpha = 1;
   interactive = false;
+  /** A solid rectangle: what lies under it cannot be seen. */
+  opaque = false;
   parentContainer: Container | null = null;
   input: { hitArea: { setTo: Fn } } | null = null;
   texture: { key: string } = { key: '__MISSING' };
@@ -464,7 +466,11 @@ export function fakeScene(w: number, h: number): FakeScene {
       text: (x: number, y: number, t: unknown, s?: TextStyle) => keep(new Text(x, y, t, s)),
       circle: (x: number, y: number, r = 0) => keep(origin(new Obj(), x, y, r * 2, r * 2)),
       tileSprite: (x: number, y: number) => keep(origin(new Obj(), x, y)),
-      rectangle: (x: number, y: number, rw = 0, rh = 0) => keep(origin(new Obj(), x, y, rw, rh)),
+      rectangle: (x: number, y: number, rw = 0, rh = 0, _c?: number, a = 1) => {
+        const r = keep(origin(new Obj(), x, y, rw, rh));
+        r.opaque = a >= 0.99;
+        return r;
+      },
       zone: (x: number, y: number, rw = 0, rh = 0) => keep(origin(new Obj(), x, y, rw, rh)),
       image: (x: number, y: number) => keep(origin(new Obj(), x, y)),
       sprite: (x: number, y: number) => keep(origin(new Obj(), x, y)),
@@ -473,7 +479,8 @@ export function fakeScene(w: number, h: number): FakeScene {
     },
     make: { graphics: () => new Graphics() },
     textures: {
-      exists: (k: string) => k.startsWith('holo'),
+      // every texture is there: nothing is ever painted
+      exists: () => true,
       get: (k: string) => ({ key: k }),
       remove: () => {},
       addCanvas: () => null,
