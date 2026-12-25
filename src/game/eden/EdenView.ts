@@ -12,7 +12,7 @@ import { hexKey } from '../../shared/eden/hex';
 import { crewOf } from '../../shared/eden/rules';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS } from '../ui/theme';
+import { COLORS, textScale } from '../ui/theme';
 import {
   getBoardNoticeSeen,
   getSignalOverlay,
@@ -88,6 +88,7 @@ import {
 import type { MapView, Rect } from './mapView';
 import { buildOptions, hexOfKey, hexSheetModel, missionKindsFor } from './hexSheet';
 import {
+  briefingFirst,
   briefingModel,
   openingDraft,
   nextDoctrine,
@@ -174,6 +175,8 @@ const ZOOM_ICON = 20;
 
 /** What the war table needs from the scene that hosts it. */
 export interface EdenHost {
+  /** The y under the banners, the chips and the colony's Zoom button: the foot's buttons stay below it (M4h). */
+  clearTop?(): number;
   readonly state: ColonyState;
   /** Whole server minutes now (the session clock). */
   nowMinute(): number;
@@ -706,8 +709,10 @@ export class EdenView {
     const bx = vp.x + vp.w - this.zoomButton.width / 2 - 8;
     const by = foot - this.zoomButton.height / 2;
     this.zoomButton.setPosition(bx, by);
+    const room = clear && this.footFits(foot - this.zoomButton.height);
+    this.zoomButton.setVisible(room);
     const icon = colonyKeys.regionIcon(this.continent ? 'zoom.region' : 'zoom.continent');
-    if (this.scene.textures.exists(icon)) {
+    if (room && this.scene.textures.exists(icon)) {
       this.zoomIcon
         .setTexture(icon)
         .setDisplaySize(ZOOM_ICON, ZOOM_ICON)
@@ -819,12 +824,28 @@ export class EdenView {
     this.syncSignal();
   }
 
+  /** The foot's buttons again, once what hangs from the header has been placed. */
+  refreshFoot(): void {
+    if (!this.shownFlag) return;
+    this.placeRegions();
+    this.placeSignalToggle();
+  }
+
+  /** Whether a button at the table's foot with its top at `top` stands clear of what hangs from the header. */
+  private footFits(top: number): boolean {
+    return top >= (this.host.clearTop?.() ?? 0);
+  }
+
   /** The toggle sits at the viewport's bottom right, in Act II and later only. */
   private placeSignalToggle(): void {
-    const on = this.shownFlag && this.signalPlan !== null;
+    const vp = this.viewport;
+    // (with a sheet up and large text there may be no room for it: Settings has the same switch)
+    const on =
+      this.shownFlag &&
+      this.signalPlan !== null &&
+      this.footFits(vp.y + vp.h - 8 - this.signalToggle.height);
     this.signalToggle.setVisible(on);
     if (!on) return;
-    const vp = this.viewport;
     this.signalToggle.setPosition(
       vp.x + vp.w - this.signalToggle.width / 2 - 8,
       vp.y + vp.h - this.signalToggle.height / 2 - 8,
@@ -997,7 +1018,10 @@ export class EdenView {
       this.mode = { kind: 'hex' }; // the call has closed
     } else if (m.kind === 'briefing') {
       const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
-      if (brief) return brief.sheet;
+      if (brief) {
+        const large = textScale() > 1 && !this.host.frame().wide;
+        return large ? briefingFirst(state, m.draft, brief.sheet) : brief.sheet;
+      }
       this.mode = { kind: 'hex' };
     }
     if (m.kind === 'bay') return shuttleBayModel(state, minute);

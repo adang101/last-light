@@ -234,8 +234,8 @@ export function orderOptions(state: ColonyState, minute: number, carries: boolea
       detail: noGain
         ? t('ui.eden.order.no_gain')
         : def.cost > 0
-          ? t('ui.eden.order.detail', { chance, cost: def.cost })
-          : t('ui.eden.order.free', { chance }),
+          ? t('ui.eden.order.detail', { odds: riskText(chance), cost: def.cost })
+          : t('ui.eden.order.free', { odds: riskText(chance) }),
       selected: chosen === id,
       enabled: !noGain && state.resources.alloys >= def.cost,
       icon: edenKeys.runOrder(id),
@@ -265,7 +265,7 @@ function coveringOption(
     {
       id: 'covering',
       name: t('ui.eden.order.covering'),
-      detail: t('ui.eden.order.free', { chance }),
+      detail: t('ui.eden.order.free', { odds: riskText(chance) }),
       selected: chosen,
       enabled: view.ready,
       icon: edenKeys.runOrder('covering'),

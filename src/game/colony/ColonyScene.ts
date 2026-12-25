@@ -2200,6 +2200,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const off = this.bannerOffset();
       const vp = this.viewport;
       this.tipCard.show(tip.key, { ...vp, y: vp.y + off, h: Math.max(0, vp.h - off) });
+      // large text on a phone: a tip that would lie on the action buttons waits for the banners to go
+      const cluster = this.cluster.rect;
+      const card = this.tipCard.rect;
+      if (
+        textScale() > 1 &&
+        this.panelMode() === 'sheet' &&
+        cluster.h > 0 &&
+        card.y + card.h > cluster.y
+      )
+        this.tipCard.hide();
     }
   }
 
@@ -2632,6 +2642,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     );
   }
 
+  private mapChipFrame(): Rect | null {
+    const vp = this.eden?.viewport;
+    if (!vp || textScale() <= 1) return vp ?? null;
+    const top = Math.min(vp.y + vp.h, Math.max(vp.y, this.clearTop()));
+    return { ...vp, y: top, h: vp.y + vp.h - top };
+  }
+
   private chipFrame(): Rect {
     const vp = this.viewport;
     const c = this.cluster.rect;
@@ -2653,7 +2670,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         scene.tab === 'colony'
           ? scene.chipFrame()
           : scene.tab === 'map'
-            ? (scene.eden?.viewport ?? null)
+            ? scene.mapChipFrame()
             : null,
       place: () => {
         const { w, h } = viewSize(scene);
@@ -2882,6 +2899,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the host object reads the live scene
     const scene = this;
     return {
+      clearTop: () => scene.clearTop(),
       get state() {
         return scene.state;
       },
@@ -3099,7 +3117,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.edenLoadingLabel.setPosition(w / 2, (top + h - TAB_H) / 2);
     this.eden?.layout();
     this.placeMissionStrip();
+    this.eden?.refreshFoot();
     this.placeEventLine(this.time.now);
+  }
+
+  /** The y under the war table's banners, chips and Zoom button (M4h): what stands at its foot stays below. */
+  private clearTop(): number {
+    const zoom = this.zoomBtn?.visible ? this.zoomBtn.y + this.zoomBtn.height / 2 + 4 : 0;
+    return Math.max(zoom, (this.eden?.viewport.y ?? 0) + this.bannerOffset());
   }
 
   /** Room the mission banner takes at the top of the screen (zero when it is hidden). */

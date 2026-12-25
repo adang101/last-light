@@ -1053,3 +1053,27 @@ export function toggleSoldier(d: Draft, id: string): { draft: Draft; changed: bo
   if (d.soldierIds.length >= MAX_SQUAD) return { draft: d, changed: false };
   return { draft: { ...d, soldierIds: [...d.soldierIds, id] }, changed: true };
 }
+
+/**
+ * A briefing for large text on a phone (M4h): the odds and who goes stand under the title, so the buttons (Launch
+ * first) are on the first screen; the place, the times and every part of the odds follow them.
+ */
+export function briefingFirst(state: ColonyState, draft: Draft, sheet: SheetModel): SheetModel {
+  const [title, site, ...rest] = sheet.rows;
+  if (!title || !site) return sheet;
+  const summary = rest.findIndex((r) => r.kind === 'sub');
+  if (summary < 0) return sheet;
+  const names = draft.soldierIds.flatMap((id) => {
+    const c = state.colonists.find((x) => x.id === id);
+    return c ? [colonistName(c, t)] : [];
+  });
+  const squad: Row = {
+    kind: 'sub',
+    text: names.length > 0 ? names.join(', ') : t('ui.squads.brief.no_squad'),
+  };
+  const after = [site, ...rest.filter((_, i) => i !== summary)].map(
+    // a `sub` row first in line would be read as part of the title and stand over the buttons
+    (r): Row => (r.kind === 'sub' ? { ...r, kind: 'dim' } : r),
+  );
+  return { ...sheet, rows: [title, rest[summary]!, squad, ...after], sheetFrac: 1 };
+}
