@@ -28,7 +28,7 @@ export const FAIR_HABITS: Habits = { noBlindDash: true, closeUp: 1 };
  * buffing before every shot and building turrets on sight, lose the calls' player about 14 points.)
  */
 const USED = new Set(
-  (process.env.ABIL ?? 'remote_revive,rally,shield_break,hail_of_bullets,shield_dome').split(','),
+  (process.env.ABIL ?? 'remote_revive,rally,shield_break,hail_of_bullets,shield_dome,scan').split(','),
 );
 
 type Player = (state: BattleState) => Action | null;

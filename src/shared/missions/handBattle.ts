@@ -390,6 +390,12 @@ export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleS
     unit.aim += spec.bonuses?.aim ?? 0;
     unit.will += spec.bonuses?.will ?? 0;
   }
+  if (spec.boss) {
+    for (const u of state.units) {
+      if (u.boss) u.weapon = { ...u.weapon, damage: [...spec.boss.damage] };
+    }
+    state.bossMotes = spec.boss.motes;
+  }
   // Node Hacking (M4a research): a hack takes 1 turn instead of 2.
   if (state.mission && spec.bonuses?.hackTurns !== undefined) {
     state.mission.hackTurns = spec.bonuses.hackTurns;

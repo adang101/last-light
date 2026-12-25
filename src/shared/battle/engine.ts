@@ -1008,13 +1008,14 @@ function bossPhase(ctx: Ctx, boss: BattleUnit): void {
   boss.cloaked = true;
   const taken = (p: Pos) =>
     state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const count = state.bossMotes ?? KEL_VAS_MOTES;
   const near: Pos[] = [];
-  for (let radius = 1; radius <= 6 && near.length < KEL_VAS_MOTES; radius++) {
+  for (let radius = 1; radius <= 6 && near.length < count; radius++) {
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
         const p = { x: boss.pos.x + dx, y: boss.pos.y + dy };
-        if (near.length < KEL_VAS_MOTES && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+        if (near.length < count && isWalkable(state.grid, p) && !taken(p)) near.push(p);
       }
     }
   }

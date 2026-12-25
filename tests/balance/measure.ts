@@ -92,12 +92,6 @@ export const byFairPlayer: Play = (spec, seed) =>
     ).state,
   );
 
-/** The spec as it would be with the target scouted (the map's marks; the garrison is the same). */
-export const scouted = (spec: BattleSpec, intel: 1 | 2): BattleSpec => ({
-  ...spec,
-  intel: intel === 2 ? 'full' : 'partial',
-  marks: { objective: true, podCount: true, podDetail: intel === 2 },
-});
 
 // ------------------------------------------------------------------------------------------------ campaigns
 
@@ -432,7 +426,7 @@ export function plain(
     const key = free[(seed * 7) % free.length]!;
     const feature = FEATURES[kind];
     if (feature) s.eden.hexes.find((h) => hexKey(h.q, h.r) === key)!.feature = feature;
-    s.intel[key] = 0;
+    s.intel[key] = intel;
     const m = { kind, hex: key, soldierIds: ids, supportId: null, doctrine: 'standard' as const };
     const out = applyAction(
       s,
@@ -448,8 +442,7 @@ export function plain(
     const mission = landed.missions.at(-1);
     if (mission?.status !== 'awaiting_battle') continue;
     addAuto(r, chance);
-    const spec = specFor(landed, mission.id);
-    add(r, play(intel === 0 ? spec : scouted(spec, intel), seed * 131));
+    add(r, play(specFor(landed, mission.id), seed * 131));
   }
   return r;
 }

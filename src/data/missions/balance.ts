@@ -240,3 +240,36 @@ export const MAX_REPLAY_ACTIONS = 1_800;
  * a request killed for its CPU would be sent again for ever, and the player's save would never sync.
  */
 export const MAX_REPLAY_MS = 900;
+
+/**
+ * Hand-played battles (bible: "The field a squad meets"): the share of the garrison's strength that is on the map when
+ * the player takes command; the rest is away. Auto-resolve's formula counts the whole garrison and is not changed by it.
+ * Calls have garrisons of their own and the Plough and the Long Convoy are set pieces: none of them is cut.
+ */
+export const HAND_FIELD: Readonly<Record<MissionKind | 'defense' | 'boss', number>> = {
+  scout: 0.8,
+  gather: 0.5,
+  capture: 0.4,
+  assault: 0.25,
+  sabotage: 0.35,
+  recovery: 1,
+  pickup: 1,
+  defense: 0.75,
+  /** Kel-Vas's site: the share of the escort. The boss is never taken off the field. */
+  boss: 0.35,
+};
+/** Scouting helps a hand-played mission: what is left of the share at this intel. */
+export const HAND_FIELD_INTEL: Readonly<Record<IntelLevel, number>> = {
+  none: 1,
+  partial: 0.9,
+  full: 0.8,
+};
+
+/**
+ * Kel-Vas as a squad under command fights him (the codex's and the engine's own numbers are 4 to 6 damage and 6 Motes).
+ * Auto-resolve weighs him by his value alone, so neither figure is in its odds.
+ */
+export const KEL_VAS_HAND: { damage: readonly [number, number]; motes: number } = {
+  damage: [2, 4],
+  motes: 4,
+};

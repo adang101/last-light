@@ -243,6 +243,8 @@ export interface BattleState {
   objectiveDone?: boolean;
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
   actionLog: LoggedAction[];
+  /** The Motes a boss calls at half health (absent: `KEL_VAS_MOTES`). */
+  bossMotes?: number;
 }
 
 // ---------- Map data ----------
