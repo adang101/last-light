@@ -177,6 +177,13 @@ describe('speed-ups', () => {
     );
   });
 
+  it('offers no speed-up in the prologue', () => {
+    const s = everyTimer();
+    expect(speedUpViews(s).length).toBeGreaterThan(0);
+    s.campaign.opening = { step: 'rooms' } as ColonyState['campaign']['opening'];
+    expect(speedUpViews(s)).toEqual([]);
+  });
+
   it('never lists a way out, time on target, fatigue, training, a course, a walk out or a restoration', () => {
     const s = storeColony();
     const c = s.colonists[0]!;

@@ -19,7 +19,8 @@ export interface SpeedUpView extends Timer {
 
 /** Every timer a speed-up button may sit on. Empty while the store is off. */
 export function speedUpViews(s: ColonyState): SpeedUpView[] {
-  if (!s.store?.on) return [];
+  // The prologue's trials run on no clock: there is nothing to pay for.
+  if (!s.store?.on || s.campaign.opening) return [];
   return speedTimers(s).map(({ key, kind, left, removable }) => {
     const view: SpeedUpView = {
       key,
