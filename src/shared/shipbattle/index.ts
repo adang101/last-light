@@ -14,6 +14,7 @@
  *    `hazard_started`.
  * 6. When `state.result` is not null: `shipBattleOutcome(state)`, then `applyShipBattleOutcome(colony, outcome)`. The
  *    server takes (setup from its own colony, seed, log) to `replayShipBattle` and applies only that result.
+ *    A log may hold `MAX_ORDERS` orders: stop taking them at that many, or the replay is refused.
  * 7. Auto: `autoShipBattle(setup, seed)` fights it with the plain captain and returns the state and its log.
  */
 export * from './types';
