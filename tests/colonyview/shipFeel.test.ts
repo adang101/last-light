@@ -23,6 +23,7 @@ import {
 import { WheelReader, dragKind, isDrag } from '../../src/game/colony/feel/pointer';
 import { nextUrgent, shortcutFor, type KeyContext } from '../../src/game/colony/feel/shortcuts';
 import { dropPlan, weakestWorker } from '../../src/game/colony/feel/assign';
+import { offerText } from '../../src/game/colony/feel/offer';
 import {
   CHEER_MS,
   SWING_MAX,
@@ -407,6 +408,23 @@ describe('dropping a person on a room', () => {
     const next = weakestWorker(s, room)!;
     expect(next.id === weak.id).toBe(posts === 1);
     weak.locked = false;
+  });
+});
+
+describe('the words over a lit room', () => {
+  const offer = (over: { gain: number | null; swapId: string | null; resource: string | null }) =>
+    offerText({
+      roomId: 'r',
+      rect: { x: 0, y: 0, w: 1, h: 1 },
+      respond: false,
+      plan: { roomId: 'r', actions: [{ type: 'dig' }], ...over },
+    });
+
+  it('promises another pair of hands only where there is one', () => {
+    expect(offer({ gain: null, resource: null, swapId: null })).toBe('+1 crew');
+    expect(offer({ gain: null, resource: null, swapId: 'c1' })).toBe('Swap places');
+    expect(offer({ gain: 12, resource: 'rations', swapId: null })).toBe('+12 Rations/h');
+    expect(offer({ gain: -4, resource: 'alloys', swapId: 'c1' })).toBe('Swap: -4 Alloys/h');
   });
 });
 

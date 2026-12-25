@@ -1340,7 +1340,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.incidentFx = new IncidentFx(this, this.layerIncUnder, this.layerIncOver, this.layerSky, {
       actorAt: (id) => {
         const a = this.actors.get(id);
-        return a ? { x: a.x, y: a.y } : null;
+        // somebody being carried is not where they last stood: no badge hangs there
+        return a?.img.visible ? { x: a.x, y: a.y } : null;
       },
     });
   }

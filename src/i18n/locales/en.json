@@ -3948,6 +3948,7 @@
   "ui.drop.swap": "Swap: {what}",
   "ui.drop.respond": "Send to help",
   "ui.drop.here": "Works here",
+  "ui.drop.swap_only": "Swap places",
   "ui.drop.swapped": "{name} took {other}'s place in {room}.",
   "ui.keys.title": "Keys",
   "ui.keys.pan": "Move the view",

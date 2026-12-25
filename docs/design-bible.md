@@ -1278,6 +1278,8 @@ What was measured on a 1440 x 900 desktop: the ship opens showing about three ro
 
 **Feel budget:** input to visible response within one frame; 60 frames a second on a mid-range phone; no layout shift when a panel opens.
 
+*Part 1 as built (K1).* The hand, the camera and the keys are in `src/game/colony/feel`; `scripts/ship-feel-check.mjs` plays them. Decisions where the text above is silent: a drag that begins on a tray icon sweeps trays (any other drag that is not on a person pans); a tap on a person always selects them, even in a room with a full tray; a swap trades places (the one who makes way takes the newcomer's old post) and spares a locked worker while another can make way; a zoom gesture that moves a little goes on to the next crisp step, so no wheel notch is ignored; a panel may be scrolled out from under, and nothing moves by itself when it opens. The opening view is the largest readable crisp step, so the whole ship shows only from about 1872 px wide (8 of 10 columns at 1440 on a 1x screen). The war table has the wheel, trackpad, glide and right button, with hard edges. Crew motion strips are painted in a worker when first needed.
+
 ### 2. Ship battles
 
 A ship battle is a **real-time fight that can be paused at any moment** and commanded while paused. The *Ember*'s own cutaway is the player's half of the screen: the rooms the player built and the people who staff them are what fights. The enemy ship is a cutaway of its own beside it (above it on a phone).

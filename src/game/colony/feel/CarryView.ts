@@ -3,39 +3,14 @@
  * what they would add there, and the one under them lights brightest.
  */
 import Phaser from 'phaser';
-import { t } from '../../../i18n';
 import { mute } from '../../access/model';
 import { DPR } from '../../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx } from '../../ui/theme';
-import { resourceName } from '../colonyText';
 import type { Rect } from '../layout';
 import { hanging, stepSwing, type Swing } from './crewMotion';
-import type { DropPlan } from './assign';
+import { offerText, type Offer } from './offer';
 
-export interface Offer {
-  roomId: string;
-  rect: Rect;
-  /** An incident: they would answer it. */
-  respond: boolean;
-  plan: DropPlan | null;
-}
-
-/** The words over a lit room. */
-export function offerText(o: Offer): string {
-  if (o.respond) return t('ui.drop.respond');
-  const p = o.plan!;
-  if (p.actions.length === 0) return t('ui.drop.here');
-  let what: string;
-  if (p.gain === null || !p.resource) what = t('ui.drop.crew');
-  else {
-    const amount = Math.round(p.gain * 10) / 10;
-    what = t(amount < 0 ? 'ui.drop.loss' : 'ui.drop.gain', {
-      amount,
-      resource: resourceName(p.resource as Parameters<typeof resourceName>[0]),
-    });
-  }
-  return p.swapId ? t('ui.drop.swap', { what }) : what;
-}
+export { offerText, type Offer };
 
 export class CarryView {
   readonly g: Phaser.GameObjects.Graphics;
