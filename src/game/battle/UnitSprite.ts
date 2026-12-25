@@ -28,12 +28,22 @@ export const UNIT_COLORS = {
   vael: { main: 0x8f6fd0, dark: 0xc9cfe0, light: 0xf0ecff, ring: 0x2fe0cc },
   medicBand: PALETTE.classAccent.medic,
   teal: PALETTE.vaelTeal,
-  hpGood: PALETTE.hpGood,
-  hpMid: PALETTE.hpMid,
-  hpLow: PALETTE.hpLow,
+  get hpGood() {
+    return PALETTE.hpGood;
+  },
+  get hpMid() {
+    return PALETTE.hpMid;
+  },
+  get hpLow() {
+    return PALETTE.hpLow;
+  },
   /** Strip colours: squad blue (flag cap) vs Vael red (diamond cap), plus a pale-teal shield. */
-  stripSquad: PALETTE.squad,
-  stripVael: PALETTE.vael,
+  get stripSquad() {
+    return PALETTE.squad;
+  },
+  get stripVael() {
+    return PALETTE.vael;
+  },
   stripShield: PALETTE.shieldPale,
 } as const;
 

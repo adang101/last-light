@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ShotPreview } from '../../shared/battle';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, THEME } from '../ui/theme';
 import type { IsoRenderer } from './IsoRenderer';
 
 const W = 196;
@@ -33,7 +33,7 @@ export class TargetReadout {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
         fontSize: '40px',
-        color: '#f2f3f4',
+        color: COLORS.text,
       })
       .setResolution(res);
     this.sub = scene.add
@@ -49,10 +49,10 @@ export class TargetReadout {
   private drawBg(): void {
     const g = this.bg;
     g.clear();
-    g.fillStyle(0x0e1217, 0.92).fillRect(0, 0, W, H);
-    g.lineStyle(1, 0x96a2ac, 0.6).strokeRect(0.5, 0.5, W - 1, H - 1);
+    g.fillStyle(COLORS.panel, THEME.highContrast ? 1 : 0.92).fillRect(0, 0, W, H);
+    g.lineStyle(1, COLORS.steel, THEME.highContrast ? 1 : 0.7).strokeRect(0.5, 0.5, W - 1, H - 1);
     // Red accent strip on the left edge (shape cue as well as colour).
-    g.fillStyle(0xd8473b, 1).fillRect(0, 0, 5, H);
+    g.fillStyle(COLORS.danger, 1).fillRect(0, 0, 5, H);
   }
 
   setBounds(x: number, y: number, w: number, h: number): void {

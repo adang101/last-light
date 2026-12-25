@@ -43,7 +43,7 @@ export class HudButton extends Phaser.GameObjects.Container {
     const dpr = DPR;
     this.box = new HoloRect(scene, 'button');
     this.bg = scene.add.rectangle(0, 0, 10, 10, 0xffffff, 0.01).setOrigin(0, 0);
-    this.fill = scene.add.rectangle(0, 0, 0, 10, 0x4fb4e0, 0.35).setOrigin(0, 0);
+    this.fill = scene.add.rectangle(0, 0, 0, 10, COLORS.holo, 0.35).setOrigin(0, 0);
     this.label = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,

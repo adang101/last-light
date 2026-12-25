@@ -1,0 +1,28 @@
+/*
+ * Atkinson Hyperlegible Next (SIL Open Font License 1.1, see atkinson-hyperlegible-next-LICENSE.txt; latin subset
+ * from @fontsource 5.3.1), the legible font option. Two faces of one typeface: "Legible Text" stands in for IBM Plex
+ * Mono at its own size (a little narrower, the same line height); "Legible Display" stands in for Barlow Condensed,
+ * scaled to 92% so its line height matches and it runs about a fifth wider rather than a third.
+ */
+@font-face {
+  font-family: 'Legible Text';
+  font-weight: 400;
+  src: url('./atkinson-hyperlegible-next-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Legible Text';
+  font-weight: 700;
+  src: url('./atkinson-hyperlegible-next-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Legible Display';
+  font-weight: 400;
+  size-adjust: 92%;
+  src: url('./atkinson-hyperlegible-next-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Legible Display';
+  font-weight: 700;
+  size-adjust: 92%;
+  src: url('./atkinson-hyperlegible-next-latin-700-normal.woff2') format('woff2');
+}

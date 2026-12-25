@@ -11,7 +11,7 @@ import type { MessageVars } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, lineAlpha } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 
 const DEPTH = HUD_DEPTH + 30;
@@ -439,7 +439,7 @@ export class PickList {
         w - PAD * 2,
         this.rowH - 4,
       );
-      g.lineStyle(1, 0x8a96a0, 0.35).strokeRect(
+      g.lineStyle(1, COLORS.steel, lineAlpha(0.35)).strokeRect(
         x + PAD + 0.5,
         y + 2.5,
         w - PAD * 2 - 1,

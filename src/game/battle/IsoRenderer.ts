@@ -139,13 +139,6 @@ const DEPTH_OVERLAY_LOW = -500;
 const DEPTH_OVERLAY = 9000;
 const DEPTH_FX = 20000;
 
-const BLUE = PALETTE.squad;
-const BLUE_LIGHT = PALETTE.squadLight;
-const AMBER = PALETTE.amber;
-const YELLOW = PALETTE.dash;
-const RED = PALETTE.vael;
-const GREEN = PALETTE.heal;
-
 const lerp = (a: Vec2, b: Vec2, f: number): Vec2 => ({
   x: a.x + (b.x - a.x) * f,
   y: a.y + (b.y - a.y) * f,
@@ -315,8 +308,8 @@ export class IsoRenderer {
         const z = this.tileTopZ(m.pos);
         const c = this.toWorld(m.pos.x + 0.5, m.pos.y + 0.5, z);
         const ring = 30 + k * 6;
-        low.lineStyle(3, RED, 0.25).strokeEllipse(c.x, c.y, ring + 6, (ring + 6) / 2);
-        low.lineStyle(2, RED, 0.95).strokeEllipse(c.x, c.y, ring, ring / 2);
+        low.lineStyle(3, PALETTE.vael, 0.25).strokeEllipse(c.x, c.y, ring + 6, (ring + 6) / 2);
+        low.lineStyle(2, PALETTE.vael, 0.95).strokeEllipse(c.x, c.y, ring, ring / 2);
         const h = 34;
         const dm = [
           { x: c.x, y: c.y - h - 8 },
@@ -324,12 +317,13 @@ export class IsoRenderer {
           { x: c.x, y: c.y - h + 8 },
           { x: c.x - 6, y: c.y - h },
         ];
-        top.lineStyle(2, RED, 0.95).lineBetween(c.x, c.y, c.x, c.y - h + 8);
-        top.lineStyle(2, RED, 1);
+        top.lineStyle(2, PALETTE.vael, 0.95).lineBetween(c.x, c.y, c.x, c.y - h + 8);
+        top.lineStyle(2, PALETTE.vael, 1);
         this.strokePoly(top, dm);
         continue;
       }
-      const color = m.state === 'done' ? GREEN : m.kind === 'extraction' ? GREEN : AMBER;
+      const color =
+        m.state === 'done' ? PALETTE.heal : m.kind === 'extraction' ? PALETTE.heal : PALETTE.amber;
       const alpha = m.state === 'idle' ? 0.35 : 1;
       if (m.kind === 'extraction') {
         const set = new Set(m.area.map((a) => key(a.x, a.y)));
@@ -1077,11 +1071,11 @@ export class IsoRenderer {
     const either = new Set([...move, ...dash]);
     for (const r of m.reachable) {
       const d = diamondAt(r, 0.04);
-      if (r.apCost === 1) this.fillPoly(low, d, BLUE, 0.2);
+      if (r.apCost === 1) this.fillPoly(low, d, PALETTE.squad, 0.2);
       else {
-        this.fillPoly(low, d, YELLOW, 0.11);
+        this.fillPoly(low, d, PALETTE.dash, 0.11);
         // Fine hatch so dash tiles differ from move tiles by more than colour.
-        low.lineStyle(1, YELLOW, 0.3);
+        low.lineStyle(1, PALETTE.dash, 0.3);
         for (const f of [0.34, 0.67]) {
           const a = lerp(d[0] as Vec2, d[3] as Vec2, f);
           const b = lerp(d[1] as Vec2, d[2] as Vec2, f);
@@ -1089,18 +1083,18 @@ export class IsoRenderer {
         }
       }
     }
-    if (dash.size > 0) this.regionOutline(low, either, YELLOW, false);
-    if (move.size > 0) this.regionOutline(low, move, BLUE, false);
+    if (dash.size > 0) this.regionOutline(low, either, PALETTE.dash, false);
+    if (move.size > 0) this.regionOutline(low, move, PALETTE.squad, false);
 
     if (m.abilityTiles && m.abilityTiles.length > 0) {
       const set = new Set(m.abilityTiles.map((p) => key(p.x, p.y)));
-      for (const p of m.abilityTiles) this.fillPoly(low, diamondAt(p, 0.06), AMBER, 0.16);
-      this.regionOutline(low, set, AMBER, false);
+      for (const p of m.abilityTiles) this.fillPoly(low, diamondAt(p, 0.06), PALETTE.amber, 0.16);
+      this.regionOutline(low, set, PALETTE.amber, false);
     }
     if (m.abilityPicked) {
       const d = diamondAt(m.abilityPicked, 0.02);
-      this.fillPoly(g, d, AMBER, 0.3);
-      g.lineStyle(3, AMBER, 1);
+      this.fillPoly(g, d, PALETTE.amber, 0.3);
+      g.lineStyle(3, PALETTE.amber, 1);
       this.strokePoly(g, d);
       this.marker(g, d);
     }
@@ -1118,11 +1112,11 @@ export class IsoRenderer {
     }
     if (m.selected) {
       const d = diamondAt(m.selected, 0.0);
-      g.lineStyle(5, AMBER, 0.22);
+      g.lineStyle(5, PALETTE.amber, 0.22);
       this.strokePoly(g, d);
-      g.lineStyle(2, AMBER, 1);
+      g.lineStyle(2, PALETTE.amber, 1);
       this.strokePoly(g, d);
-      this.corners(g, d, AMBER);
+      this.corners(g, d, PALETTE.amber);
     }
     for (const t of m.targets) this.drawTarget(g, t);
     for (const p of m.coverTiles) this.drawCover(g, p);
@@ -1164,12 +1158,12 @@ export class IsoRenderer {
     };
     stroke(6, 0.12, color);
     stroke(2.8, 0.34, color);
-    stroke(1.2, 1, color === BLUE ? BLUE_LIGHT : 0xfff0a8);
+    stroke(1.2, 1, color === PALETTE.squad ? PALETTE.squadLight : 0xfff0a8);
   }
 
   private drawPath(g: Phaser.GameObjects.Graphics, path: Pos[]): void {
     const pts = path.map((p) => this.toWorld(p.x + 0.5, p.y + 0.5, this.tileTopZ(p)));
-    g.lineStyle(9, BLUE, 0.2);
+    g.lineStyle(9, PALETTE.squad, 0.2);
     g.beginPath();
     pts.forEach((q, i) => (i === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
     g.strokePath();
@@ -1201,7 +1195,7 @@ export class IsoRenderer {
     }
     const e = pts[pts.length - 1] as Vec2;
     g.fillStyle(0xffffff, 1).fillCircle(e.x, e.y, 4);
-    g.lineStyle(2, BLUE, 1).strokeCircle(e.x, e.y, 7.5);
+    g.lineStyle(2, PALETTE.squad, 1).strokeCircle(e.x, e.y, 7.5);
   }
 
   /** Destination marker: tick marks pushed out from each corner of the tile diamond. */
@@ -1227,7 +1221,7 @@ export class IsoRenderer {
     // the Plough: the brackets hold a leg's shin or the hull, not the whole machine
     const box = sprite?.machine ? sprite.hitBox : null;
     const top = box ? box.top : sprite ? sprite.headTop + 5 : 50;
-    const color = t.kind === 'attack' ? RED : GREEN;
+    const color = t.kind === 'attack' ? PALETTE.vael : PALETTE.heal;
     const w = t.picked ? 3 : 2;
     // Ground ring.
     g.lineStyle(w + 3, color, 0.18).strokeEllipse(c.x, c.y, 46, 23);
