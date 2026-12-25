@@ -163,6 +163,11 @@ export function callNotes(
   if (call.twist === 'no_dropship') out.push(t('battle.call.walk_out'));
   if (call.twist === 'scattered' && state.turn <= 2) out.push(t('battle.call.scattered'));
   if (guestName) out.push(t('battle.call.guest', { name: guestName }));
+  if (call.twist === 'borrowed_ground') out.push(t('battle.call.borrowed'));
+  // Said only once it is known: the squad has met the Aegis there.
+  if (call.twist === 'false_call' && state.pods.some((p) => p.active)) {
+    out.push(t(call.ambush ? 'battle.call.bait' : 'battle.call.real'));
+  }
   return out;
 }
 

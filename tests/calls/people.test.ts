@@ -1,6 +1,6 @@
 /** Calls that bring people out (M4k): what a hand-played battle pays by who walked out, and what it asks first. */
 import { describe, expect, it } from 'vitest';
-import { getArchetype } from '../../src/data/calls';
+import { ARCHETYPES, getArchetype } from '../../src/data/calls';
 import type { ArchetypeId, TwistId } from '../../src/data/calls';
 import { t } from '../../src/i18n';
 import { chebyshev } from '../../src/shared/battle/grid';
@@ -214,5 +214,30 @@ describe('the courier hunt', () => {
         expect(chebyshev(start, lead.pos), `seed ${from} ${p.id}`).toBeLessThanOrEqual(40);
       }
     }
+  }, 60_000);
+});
+
+describe('the standing lines', () => {
+  it('keep every short objective within a phone’s header', () => {
+    for (const a of ARCHETYPES) {
+      if (!a.objectiveKey) continue;
+      expect(t(`${a.objectiveKey}_short`).length, a.id).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it('say borrowed ground from the start, and what a false call was only once known', () => {
+    const borrowed = contact('pod_beacon', 'borrowed_ground');
+    expect(callNotes(buildMissionBattle(borrowed, {}), borrowed.call!, null)).toContain(
+      t('battle.call.borrowed'),
+    );
+    // `contact` fights a false call as bait.
+    const spec = contact('pod_beacon', 'false_call');
+    const state = buildMissionBattle(spec, {});
+    expect(callNotes(state, spec.call!, null)).not.toContain(t('battle.call.bait'));
+    state.pods[0]!.active = true;
+    expect(callNotes(state, spec.call!, null)).toContain(t('battle.call.bait'));
+    const real = { ...spec.call! };
+    delete real.ambush;
+    expect(callNotes(state, real, null)).toContain(t('battle.call.real'));
   }, 60_000);
 });
