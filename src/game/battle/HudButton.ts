@@ -3,7 +3,7 @@ import { t, type MessageVars } from '../../i18n';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { fitText } from '../ui/fit';
-import { COLORS, FONT_MONO, FONT_DISPLAY, MIN_TAP, fontPx } from '../ui/theme';
+import { COLORS, FONT_MONO, FONT_DISPLAY, MIN_TAP, fontPx, textScale } from '../ui/theme';
 
 export interface HudButtonOptions {
   labelKey: string;
@@ -105,6 +105,11 @@ export class HudButton extends Phaser.GameObjects.Container {
     this.fill.setSize(0, height);
     this.redrawSlash();
     return this;
+  }
+
+  /** The width the label needs at the smallest it may be drawn: what a row of buttons is planned by. */
+  get labelNeeds(): number {
+    return this.label.width * Math.min(1, 1 / textScale());
   }
 
   /** A long word shrinks to fit (never below its size at 100% text), and only then wraps. */

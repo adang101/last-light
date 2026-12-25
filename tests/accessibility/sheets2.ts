@@ -117,7 +117,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
         title: 'Victory',
         tone: 'ok',
         subtitle: 'Recon at the Relay',
-        rows: [1, 2, 3].map(() => ({
+        rows: [1, 2, 3, 4, 5].map(() => ({
           head: 'Okonkwo-Vance  Marksman',
           detail: 'HP 8/9, wounded, 2 kills, 40 XP, promoted to Corporal',
           tone: 'ok' as const,
@@ -128,7 +128,7 @@ export const BATTLE_SHEETS: Record<string, Build> = {
       W,
       H,
     );
-    return { shows: ['Victory', 'Okonkwo', 'Return'] };
+    return { shows: ['Victory', 'Okonkwo', 'Read on'] };
   },
   'battle/leaveAsk.ts': (scene) => {
     new LeaveAsk(s(scene)).show({

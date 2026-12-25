@@ -442,14 +442,14 @@ export class BattleHud {
       // with large text a button holds its name over its cost
       const abilH = textScale() > 1 ? 58 : 48;
       const g = 6;
-      const rows = Math.ceil(this.order.length / 4);
+      const cols = this.abilityCols(w, h);
+      const rows = Math.ceil(this.order.length / cols);
       const barH = this.barOn ? SLOT + g : 0;
       const stack = panelH + g + barH + (abilH + g) * rows + g + rowH + pad;
       bottomTop = h - stack;
       this.placePanel(pad, bottomTop, w - pad * 2, panelH);
       const fit = barFit(w);
       this.bar.place(fit.x, bottomTop + panelH + g, fit.gap);
-      const cols = 4;
       const bw = (w - pad * 2 - g * (cols - 1)) / cols;
       this.order.forEach((type, i) => {
         const col = i % cols;
@@ -502,15 +502,28 @@ export class BattleHud {
     const last = this.zoomBtn.y === this.mapBtn.y ? this.zoomBtn : this.mapBtn;
     const left = last.x + last.width + pad;
     this.landmarkText.setFontSize(textPx(w < 380 ? 11 : 12));
+    // with large text the camera row leaves it too little width: it goes under the buttons
+    const under = textScale() > 1 && !this.wide;
     this.landmarkText
-      .setPosition(right, topH + 8)
-      .setWordWrapWidth(Math.max(120, right - left - 16));
+      .setPosition(right, under ? topH + 60 : topH + 8)
+      .setWordWrapWidth(under ? boardW - 3 * pad : Math.max(120, right - left - 16));
     this.applyLogVisibility();
     if (this.model) this.update(this.model);
     return this.mapArea;
   }
 
   /** Open or close the log column; the caller re-runs layout() to refit the board. */
+  /**
+   * Four abilities to a row, or five with large text on a short screen, so the board keeps a strip of its own; not where
+   * a name would then not fit its button.
+   */
+  private abilityCols(w: number, h: number): number {
+    if (textScale() <= 1 || h >= 700) return 4;
+    const room = (w - 16 - 6 * 4) / 5 - 6;
+    const names = this.order.map((type) => this.abilityBtns.get(type)?.labelNeeds ?? 0);
+    return Math.max(...names) <= room ? 5 : 4;
+  }
+
   setLogOpen(open: boolean): void {
     this.logOpen = open;
   }
@@ -792,7 +805,9 @@ export class BattleHud {
     this.confirmBtn.setEnabled(!m.busy);
 
     // Detail card (hints, previews)
-    if (m.detail) {
+    // large text on a short screen: the standing how-to-move hint would cover the board and the camera buttons
+    const standing = textScale() > 1 && this.h < 700 && m.detail === t('battle.hint.move');
+    if (m.detail && !standing) {
       this.detailText.setText(m.detail).setWordWrapWidth(this.detailAnchor.w - 16);
       // a long hint in large text must not climb over the header
       const room = this.detailAnchor.bottom - this.topH - 14;
