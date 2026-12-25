@@ -53,7 +53,7 @@ export class ActionCluster {
   }
 
   /** Refresh labels and enabled states from the colony. */
-  update(state: ColonyState): void {
+  update(state: ColonyState, store = false): void {
     const c = collectAllModel(state);
     this.collectEnabled = c.enabled;
     this.collectAll
@@ -78,7 +78,9 @@ export class ActionCluster {
         minutes: d.minutes,
       });
     }
-    this.dig.setEnabled(d.enabled);
+    // with a store, the button of a running dig opens the dig's speed-up
+    if (store && d.progress !== undefined) this.digEnabled = true;
+    this.dig.setEnabled(this.digEnabled);
   }
 
   setVisible(v: boolean): void {

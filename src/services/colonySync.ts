@@ -6,6 +6,7 @@
  */
 import { COLONY_VERSION } from '../data/colony/balance';
 import { listSlots, processSync, serializeColony } from '../shared/colony';
+import type { ServerStore } from '../shared/store';
 import type {
   ColonyRow,
   ColonyState,
@@ -29,6 +30,13 @@ export interface ColonySync {
 }
 
 export const FUNCTION_NAME = 'colony-sync';
+
+/** The server's side of the store, for the local backend's dev switch (M4i). */
+export interface StoreServer {
+  server(): ServerStore;
+  /** The colony holding the grants has been written. */
+  stored(): void;
+}
 
 export class SupabaseColonySync implements ColonySync {
   readonly kind = 'supabase';
@@ -71,6 +79,7 @@ export class LocalColonySync implements ColonySync {
     private readonly now: () => number = Date.now,
     /** Dev only: builds the first colony of an empty slot (the `?story=act2` URL). */
     private readonly starter?: (seed: number, nowMs: number) => Promise<ColonyState>,
+    private readonly store?: StoreServer,
   ) {}
 
   private async read(slot: number): Promise<{
@@ -120,7 +129,7 @@ export class LocalColonySync implements ColonySync {
     }
     let result: ReturnType<typeof processSync>;
     try {
-      result = processSync(row, request, this.now(), seed);
+      result = processSync(row, request, this.now(), seed, this.store?.server());
     } catch (err) {
       // An unreadable save: start a new colony (the old behaviour) rather than get stuck.
       console.warn('[colony] could not read the colony save, starting a new one', err);
@@ -132,6 +141,7 @@ export class LocalColonySync implements ColonySync {
       colonyMinute: result.row.minute,
       colonySeq: result.row.seq,
     });
+    this.store?.stored();
     return result.response;
   }
 }
@@ -139,8 +149,9 @@ export class LocalColonySync implements ColonySync {
 export function createColonySync(
   backend: Backend,
   starter?: (seed: number, nowMs: number) => Promise<ColonyState>,
+  store?: StoreServer,
 ): ColonySync {
   return backend instanceof SupabaseBackend
     ? new SupabaseColonySync(backend)
-    : new LocalColonySync(backend, Date.now, starter);
+    : new LocalColonySync(backend, Date.now, starter, store);
 }

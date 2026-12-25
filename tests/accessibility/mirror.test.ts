@@ -22,6 +22,7 @@ import { fakeScene, Text, type FakeScene, type Obj } from './fakePhaser';
 import { H, SHEETS, W } from './sheets';
 import { BATTLE_SHEETS } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
+import { STORE_SHEETS } from './sheets5';
 
 vi.mock('phaser', () => import('./fakePhaser'));
 
@@ -51,7 +52,7 @@ vi.mock('../../src/game/ui/backdrop', () => ({
   clearBackdrop: () => {},
 }));
 
-const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS };
+const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS, ...STORE_SHEETS };
 
 const roots = (scene: FakeScene): Obj[] => scene.all.filter((o) => !o.parentContainer);
 

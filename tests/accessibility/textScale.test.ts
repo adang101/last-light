@@ -23,6 +23,7 @@ import { sheetFracFor } from '../../src/game/squads/MissionUi';
 import { launch, target } from '../missions/helpers';
 import { BATTLE_SHEETS, squadsView } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
+import { STORE_SHEETS } from './sheets5';
 import { CODEX_SHEETS } from './sheets4';
 
 vi.mock('phaser', () => import('./fakePhaser'));
@@ -56,7 +57,7 @@ vi.mock('../../src/game/ui/backdrop', () => ({
 }));
 
 const FONTS = ['standard', 'legible'] as const;
-const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS, ...CODEX_SHEETS };
+const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS, ...CODEX_SHEETS, ...STORE_SHEETS };
 
 describe('text at 150% on a 360 by 640 screen', () => {
   for (const [sheet, build] of Object.entries(ALL)) {
@@ -190,11 +191,12 @@ describe('the battle board', () => {
     w: number,
     h: number,
     landmark: string | null = null,
+    interact = true,
   ): { scene: FakeScene; hud: BattleHud } {
     const scene = fakeScene(w, h);
     const calls = new Proxy({}, { get: () => () => {} }) as never;
     const hud = new BattleHud(scene as unknown as Phaser.Scene, calls);
-    hud.setInteractEnabled(true);
+    hud.setInteractEnabled(interact);
     hud.setBarEnabled(true);
     hud.layout(w, h);
     hud.update({
@@ -245,6 +247,21 @@ describe('the battle board', () => {
     expect(hud.landmarkRect()).toBeNull();
     hud['toggleFold']('notes');
     expect(hud.landmarkRect()).not.toBeNull();
+  });
+
+  it('gives a landmark’s line a strip that leaves the board clear', () => {
+    writeSetting('textSize', 1);
+    useLegibleFonts(false);
+    const { hud } = battle(
+      390,
+      844,
+      'The Plough is 14 tiles north-east. Two legs of four are down.',
+    );
+    expect(hud.folded).toBe(false);
+    const line = hud.landmarkRect()!;
+    expect(line.y + line.h).toBeLessThanOrEqual(hud.boardArea.y);
+    for (const r of hud.cameraRects()) expect(r.y).toBeGreaterThanOrEqual(line.y + line.h);
+    expect(hud.boardArea.h / 844).toBeGreaterThanOrEqual(0.45);
   });
 
   it('keeps the standing controls on 390x844 at 100%', () => {

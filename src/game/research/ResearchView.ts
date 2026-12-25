@@ -14,6 +14,7 @@ import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/col
 import { researchView } from '../../shared/research';
 import type { NodeView, ResearchView as ResearchViewModel } from '../../shared/research';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
+import type { SheetSubject } from '../store/model';
 import type { PanelAction } from '../colony/interaction';
 import { Button } from '../ui/Button';
 import { fitText } from '../ui/fit';
@@ -70,6 +71,8 @@ const SHEET_FRAC = 0.42;
 
 /** What the tab needs from the scene that hosts it. */
 export interface ResearchHost {
+  /** The speed-up buttons of a sheet's running timers (M4i); none with no store to show. */
+  storeButtons?(subject: SheetSubject): PanelAction[];
   readonly state: ColonyState;
   dispatch(action: ColonyAction): ColonyErrorKey | null;
   note(line: string): void;
@@ -337,7 +340,17 @@ export class ResearchView {
       return;
     }
     const f = this.host.frame();
-    const sig = JSON.stringify([model.rows, model.actions, f.w, f.h, f.wide]);
+    const timers = this.selected
+      ? (this.host.storeButtons?.({ kind: 'research', nodeId: this.selected }) ?? [])
+      : [];
+    const sig = JSON.stringify([
+      model.rows,
+      model.actions,
+      timers.map((a) => a.id),
+      f.w,
+      f.h,
+      f.wide,
+    ]);
     this.sheet = model;
     if (sig === this.sheetSig && this.panel.visible) return;
     this.sheetSig = sig;
@@ -345,17 +358,20 @@ export class ResearchView {
     if (model.rows.length !== this.sheetRows) this.panel.resetScroll();
     this.sheetRows = model.rows.length;
     this.panel.setActions(
-      model.actions.map((a): PanelAction => ({
-        id: a.id,
-        labelKey: a.labelKey,
-        vars: a.vars,
-        enabled: a.enabled,
-        reasonKey: a.reasonKey,
-        reasonVars: a.reasonVars,
-        primary: a.primary,
-        danger: a.danger,
-        onClick: () => this.runSheet(),
-      })),
+      [
+        ...model.actions.map((a): PanelAction => ({
+          id: a.id,
+          labelKey: a.labelKey,
+          vars: a.vars,
+          enabled: a.enabled,
+          reasonKey: a.reasonKey,
+          reasonVars: a.reasonVars,
+          primary: a.primary,
+          danger: a.danger,
+          onClick: () => this.runSheet(),
+        })),
+        ...timers,
+      ],
       false,
     );
     this.panel.show(model.rows, {

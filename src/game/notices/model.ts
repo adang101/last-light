@@ -29,7 +29,8 @@ export type NoticeTarget =
   | { kind: 'story'; view: 'event' | 'wake' | 'hold' | 'wreck' | 'convoy' | 'wren' }
   | { kind: 'research' }
   | { kind: 'craft'; room: 'fabricator' | 'foundry' }
-  | { kind: 'build' };
+  | { kind: 'build' }
+  | { kind: 'shuttleBay' };
 
 export type NoticeKind =
   | 'strike'
@@ -184,7 +185,7 @@ function idle(state: ColonyState, minute: number): Notice[] {
         state.resources.alloys >= REBUILD_ALLOYS && state.campaign.mode === 'story',
         t('ui.story.chip.grounded'),
         t('ui.notices.shuttle_detail', { alloys: REBUILD_ALLOYS }),
-        { kind: 'hex', hex: state.eden.landing },
+        { kind: 'shuttleBay' },
       ),
     );
   for (const room of state.rooms) {
