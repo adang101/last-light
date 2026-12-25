@@ -510,3 +510,23 @@ describe('a save the local backend cannot read', () => {
     warn.mockRestore();
   });
 });
+
+describe('an offline start with nothing to send', () => {
+  it('reconnects once the backoff is over, not at the next heartbeat', async () => {
+    const { make, srv, advance } = setup();
+    await make().open();
+    srv.down = true;
+    const session = make();
+    const state = await session.open();
+    expect([session.offline, session.pending]).toEqual([true, 0]);
+    const calls = srv.calls.length;
+    expect((await session.flush(() => state)).attempted).toBe(false); // still backing off
+    srv.down = false;
+    advance(BACKOFF_BASE_MS);
+    expect(await session.flush(() => state)).toMatchObject({ attempted: true, offline: false });
+    expect(srv.calls).toHaveLength(calls + 1);
+    // and back online it is the heartbeat again
+    advance(BACKOFF_BASE_MS);
+    expect((await session.flush(() => state)).attempted).toBe(false);
+  });
+});

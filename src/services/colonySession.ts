@@ -226,7 +226,9 @@ export class ColonySession {
     if (this.newer) return { ...idle, newer: true };
     if (this.inFlight) return idle;
     const now = this.mono();
-    const due = this.outbox.length > 0 || force || now - this.lastSync >= HEARTBEAT_MS;
+    // offline there is always something to do: find the server again (no sooner than the backoff allows)
+    const due =
+      this.offline || this.outbox.length > 0 || force || now - this.lastSync >= HEARTBEAT_MS;
     if (!due || (!force && now < this.backoffUntil)) return idle;
     this.inFlight = true;
     const rejected: RejectedEntry[] = [];
