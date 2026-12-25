@@ -43,10 +43,12 @@ import {
   alongZ,
   len,
   makeCam,
+  mm,
   mul,
   mv,
   norm,
   renderPrims,
+  rotY,
   rotZ,
   sub,
   type Decal,
@@ -177,15 +179,22 @@ function cap(a: V3, b: V3, r: number, ramp: Ramp, name: string, extra: Partial<P
   });
 }
 
-interface Pose {
+/** Where the feet and hands are, and how far the hips are down. The rest is for the crew's motions (crewMotions.ts). */
+export interface ColonistStance {
   footR: V3;
   footL: V3;
   handR: V3;
   handL: V3;
   bob: number;
+  /** The upper body bent forward over the hips, radians. The hands stay where they are put. */
+  lean?: number;
+  /** Knees bent by the length of the leg, toward this direction, instead of straight down the middle. */
+  knees?: V3;
+  /** The feet pitched toe down, radians (hanging, running). */
+  toes?: number;
 }
 
-function poseOf(pose: ColonistPose, frame: number): Pose {
+function poseOf(pose: ColonistPose, frame: number): ColonistStance {
   if (pose === 'walk') {
     const s = [1, 0, -1, 0][frame % 4] as number;
     const lift = [0, 1.6, 0, 1.6][frame % 4] as number;
@@ -268,6 +277,16 @@ export function colonistPrims(
   frame: number,
 ): { prims: Prim[]; decals: Decal[] } {
   const p = l.armed ? armedPose(poseOf(pose, frame), pose, frame) : poseOf(pose, frame);
+  const out = colonistBody(l, p);
+  if (l.armed) armedKit(out.prims, l, pose, frame, p.bob);
+  return out;
+}
+
+/** The figure in any stance, without what they carry. */
+export function colonistBody(
+  l: ColonistLook,
+  p: ColonistStance,
+): { prims: Prim[]; decals: Decal[] } {
   const k = kitOf(l);
   const w = l.build;
   const out: Prim[] = [];
@@ -279,17 +298,27 @@ export function colonistPrims(
     const foot = side < 0 ? p.footR : p.footL;
     const hip: V3 = z([0, side * 3.2 * w, 23]);
     const ankle: V3 = [foot[0], foot[1], 3.6 + foot[2]];
-    const knee: V3 = [(hip[0] + ankle[0]) / 2 + 1.2, (hip[1] + ankle[1]) / 2, 12.4 + foot[2] * 0.5];
+    const knee: V3 = p.knees
+      ? elbow(hip, ankle, 9.9, 9.9, p.knees)
+      : [(hip[0] + ankle[0]) / 2 + 1.2, (hip[1] + ankle[1]) / 2, 12.4 + foot[2] * 0.5];
+    const t = p.toes ?? 0;
     out.push(
-      prim('box', [foot[0] + 1.4, foot[1], 1.8 + foot[2]], [3.6, 2.2, 1.8], k.boots, `boot${s}`, {
-        round: 0.9,
-        rim: true,
-      }),
+      prim(
+        'box',
+        t
+          ? [foot[0] + 1.4 * Math.cos(t), foot[1], 1.8 + foot[2] - 1.4 * Math.sin(t)]
+          : [foot[0] + 1.4, foot[1], 1.8 + foot[2]],
+        [3.6, 2.2, 1.8],
+        k.boots,
+        `boot${s}`,
+        { round: 0.9, rim: true, ...(t ? { rot: rotY(t) } : {}) },
+      ),
       cap(knee, ankle, 2.2, k.legs, `shin${s}`),
       cap(hip, knee, 2.7, k.legs, `thigh${s}`, { bias: -1 }),
     );
   }
   // hips, torso, collar
+  const upper = out.length;
   out.push(
     prim('box', z([0, 0, 23.5]), [3.2, 5.8 * w, 2.6], k.legs, 'hips', { round: 1.4 }),
     prim('box', z([0.2, 0, 30.5]), [3.6, 6.2 * w, 6.4], k.top, 'torso', { round: 2.4, rim: true }),
@@ -346,10 +375,24 @@ export function colonistPrims(
   });
   if (l.beard)
     out.push(prim('ell', add(head, [2.4, 0, -3.2]), [2.6, 3.4, 2], l.hairRamp, 'beard', {}));
+  // a bent back turns everything above the hips about them
+  const hinge: V3 = z([0, 0, 23]);
+  const back = p.lean ? rotY(p.lean) : null;
+  const bent = (v: V3): V3 => (back ? add(hinge, mv(back, sub(v, hinge))) : v);
+  if (back) {
+    for (let i = upper; i < out.length; i++) {
+      const q = out[i] as Prim;
+      out[i] = { ...q, c: bent(q.c), rot: mm(back, q.rot) };
+    }
+    for (const d of dec) {
+      d.at = bent(d.at);
+      d.n = mv(back, d.n);
+    }
+  }
   // arms
   for (const side of [-1, 1] as const) {
     const s = side < 0 ? 'R' : 'L';
-    const sh: V3 = z([0, side * 6.2 * w, 35.4]);
+    const sh: V3 = bent(z([0, side * 6.2 * w, 35.4]));
     const hand = z(side < 0 ? p.handR : p.handL);
     const el = elbow(sh, hand, 7.6, 7.6, [-1, side * 0.6, -0.4]);
     out.push(
@@ -358,7 +401,6 @@ export function colonistPrims(
       prim('ell', hand, [1.6, 1.4, 1.7], l.skin, `hand${s}`, {}),
     );
   }
-  if (l.armed) armedKit(out, l, pose, frame, p.bob);
   return { prims: out, decals: dec };
 }
 
@@ -373,7 +415,7 @@ function rifleLine(pose: ColonistPose, frame: number): { stock: V3; muzzle: V3 }
   return { stock: [2.2, -5.2, 32], muzzle: [18.5, -3.4, 27] };
 }
 
-function armedPose(p: Pose, pose: ColonistPose, frame: number): Pose {
+function armedPose(p: ColonistStance, pose: ColonistPose, frame: number): ColonistStance {
   const { stock, muzzle } = rifleLine(pose, frame);
   const at = (t: number): V3 => [
     stock[0] + (muzzle[0] - stock[0]) * t,
@@ -490,18 +532,28 @@ const YAW = rotZ((55 * Math.PI) / 180);
 
 /** One frame (48 x 72, feet at the bottom centre, facing right). */
 export function colonistFrame(l: ColonistLook, pose: ColonistPose, frame: number): PixelBuffer {
-  const m = colonistPrims(l, pose, frame);
+  return shootColonist(colonistPrims(l, pose, frame), COLONIST_W, COLONIST_H);
+}
+
+/** Any model through the colony's camera: feet `foot` px above the bottom, in the middle; `yaw` turns them. */
+export function shootColonist(
+  m: { prims: Prim[]; decals: Decal[] },
+  w: number,
+  h: number,
+  yaw = YAW,
+  foot = 2,
+): PixelBuffer {
   const prims = m.prims.map((q) => ({
     ...q,
-    c: mv(YAW, q.c),
-    rot: [mv(YAW, q.rot[0]), mv(YAW, q.rot[1]), mv(YAW, q.rot[2])] as Prim['rot'],
+    c: mv(yaw, q.c),
+    rot: [mv(yaw, q.rot[0]), mv(yaw, q.rot[1]), mv(yaw, q.rot[2])] as Prim['rot'],
   }));
-  const decals = m.decals.map((d) => ({ ...d, at: mv(YAW, d.at), n: mv(YAW, d.n) }));
+  const decals = m.decals.map((d) => ({ ...d, at: mv(yaw, d.at), n: mv(yaw, d.n) }));
   return renderPrims(prims, {
-    w: COLONIST_W,
-    h: COLONIST_H,
-    ox: COLONIST_W / 2,
-    oy: COLONIST_H - 2,
+    w,
+    h,
+    ox: w / 2,
+    oy: h - foot,
     scale: 0.98,
     cam: CAM,
     decals,

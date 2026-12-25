@@ -64,6 +64,7 @@ import {
 } from './rig';
 import { TILE_SIDE, hash, propDecals, propPrims } from './tiles';
 import { CALL_PROP_KINDS, callPropModel, type CallPropKind } from './boardCall';
+import { HANGAR_PROP_KINDS, hangarPropModel, type HangarPropKind } from './boardHangar';
 import { warPropModel, type WarPropKind } from './boardWar';
 import type { Grid } from './buffer';
 
@@ -123,12 +124,17 @@ export const RANGE_PROP_KINDS = ['range_barrier', 'range_wall', 'range_target'] 
 export { WAR_PROP_KINDS } from './boardWar';
 /** M4k: the calls' pieces (the `calls` set, boardCall.ts). */
 export { CALL_PROP_KINDS };
+/** K3: the hangar deck's pieces (the `hangar` set, boardHangar.ts). */
+export { HANGAR_PROP_KINDS };
+const isHangarProp = (k: PropKind): k is HangarPropKind =>
+  (HANGAR_PROP_KINDS as readonly string[]).includes(k);
 const isCallProp = (k: PropKind): k is CallPropKind =>
   (CALL_PROP_KINDS as readonly string[]).includes(k);
 export type PropKind =
   | (typeof PROP_KINDS)[number]
   | WarPropKind
   | CallPropKind
+  | HangarPropKind
   | (typeof WRECK_PROP_KINDS)[number]
   | (typeof RANGE_PROP_KINDS)[number];
 
@@ -654,6 +660,7 @@ function propModel(kind: PropKind): { prims: Prim[]; decals: Decal[] } {
     case 'range_target':
       return rangeTarget();
     default:
+      if (isHangarProp(kind)) return hangarPropModel(kind);
       return isCallProp(kind) ? callPropModel(kind) : warPropModel(kind);
   }
 }
