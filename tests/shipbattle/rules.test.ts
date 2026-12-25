@@ -198,7 +198,7 @@ describe('ship battle: rules', () => {
 
   it('knocking out an enemy room knocks out what it does', () => {
     const s = battle();
-    for (const r of s.enemy.rooms) r.integrity = 0;
+    for (const r of s.enemy.rooms) Object.assign(r, { integrity: 0, wrecked: true });
     s.enemy.repairRoom = -1;
     for (const w of s.enemy.weapons) w.charge = 0;
     stepShipBattle(s);

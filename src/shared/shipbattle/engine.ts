@@ -16,6 +16,7 @@ import {
   BREAK_OFF_TICKS,
   CARRY_WALK_PER_TICK,
   CHARGE_PER_TICK,
+  DRIVE_LOST_PERCENT,
   DOWN_HEAL,
   EMBER_WEAPONS,
   FIRE_ANSWER,
@@ -28,9 +29,6 @@ import {
   FULL,
   GUN_CREW_PERCENT,
   HANDS,
-  JUMP_BRIDGE_CREWED,
-  JUMP_BRIDGE_EMPTY,
-  JUMP_PER_ENGINE_PIP,
   LIFT_PER_TICK,
   LIFT_X,
   MAX_TICKS,
@@ -68,6 +66,7 @@ import {
   evasion,
   flakMax,
   holdsOf,
+  jumpRate,
   livePower,
   postWorth,
   roomById,
@@ -116,6 +115,34 @@ function pickTarget(s: ShipBattleState): string {
   return (s.rooms[0] as RoomState).id;
 }
 
+/** A story fight opens its own way: a short watch on the Bridge, a strained Reactor, the great gun part charged. */
+function open(s: ShipBattleState): void {
+  const opening = enemyDef(s).opening;
+  if (!opening) return;
+  const quarters =
+    s.rooms.find((r) => r.type === 'quarters') ?? s.rooms.find((r) => r.role === 'shelter');
+  if (opening.bridgeHands !== undefined && quarters) {
+    let kept = 0;
+    for (const p of s.crew) {
+      if (roomById(s, p.roomId)?.role !== 'bridge' || kept++ < opening.bridgeHands) continue;
+      p.roomId = quarters.id;
+      Object.assign(p, roomSpot(quarters));
+    }
+  }
+  for (const w of s.enemy.weapons) {
+    const d = enemyDef(s).weapons.find((x) => x.id === w.id);
+    if (d && opening.enemyCharged !== undefined)
+      w.charge = Math.round((d.charge * CHARGE_PER_TICK * opening.enemyCharged) / 100);
+  }
+  if (opening.reactor !== undefined) {
+    for (const r of roomsOfRole(s, 'reactor')) r.integrity = Math.min(r.integrity, opening.reactor);
+  }
+  const gun = EMBER_WEAPONS.find((w) => w.kind === 'dawnbreaker');
+  const state = s.weapons.find((w) => w.id === gun?.id);
+  if (gun && state && opening.dawnCharged !== undefined)
+    state.charge = Math.round((gun.charge * opening.dawnCharged) / 100);
+}
+
 export function createShipBattle(setup: ShipBattleSetup, seed: number): ShipBattleState {
   const spots = new Map(setup.rooms.map((r) => [r.id, roomSpot(r)]));
   const s: ShipBattleState = {
@@ -160,6 +187,7 @@ export function createShipBattle(setup: ShipBattleSetup, seed: number): ShipBatt
     wingAboard: setup.wing,
     wing: 0,
     wingAt: null,
+    wingWear: 0,
     dawnShots: 0,
     lancesAt: null,
     lanceRooms: [],
@@ -181,13 +209,14 @@ export function createShipBattle(setup: ShipBattleSetup, seed: number): ShipBatt
   };
   const def = enemyDef(s);
   s.enemy.hull = def.hull;
-  s.enemy.rooms = def.rooms.map((kind) => ({ kind, integrity: FULL }));
+  s.enemy.rooms = def.rooms.map((kind) => ({ kind, integrity: FULL, wrecked: false }));
   s.enemy.screen = enemyScreenMax(s);
   s.enemy.weapons = def.weapons.map((w) => ({ id: w.id, charge: 0, target: pickTarget(s) }));
   s.enemy.boardersAt = def.behaviours.boarders?.first ?? null;
+  open(s);
   // The ship comes to quarters with its pips already set.
   let free = availablePips(s);
-  for (const [system, upTo] of START_POWER) {
+  for (const [system, upTo] of def.opening?.power ?? START_POWER) {
     const add = Math.max(0, Math.min(free, Math.min(upTo, SYSTEM_MAX[system]) - s.power[system]));
     s.power[system] += add;
     free -= add;
@@ -286,11 +315,12 @@ function enemyFire(s: ShipBattleState): void {
   const def = enemyDef(s);
   const core = enemyWorks(s, 'core') === 0 ? 50 : enemyWorks(s, 'core') < 1 ? 75 : 100;
   const wing = 100 - Math.round((WING_SLOW_PERCENT * s.wing) / WING_SIZE);
+  const drive = enemyWorks(s, 'drive') === 0 ? DRIVE_LOST_PERCENT : 100;
   for (const w of s.enemy.weapons) {
     const d = def.weapons.find((x) => x.id === w.id);
     if (!d) continue;
     const works = enemyWorks(s, d.from);
-    w.charge += Math.round((CHARGE_PER_TICK * works * core * wing) / 10000);
+    w.charge += Math.round((CHARGE_PER_TICK * works * core * wing * drive) / 1_000_000);
     if (w.charge < d.charge * CHARGE_PER_TICK) continue;
     w.charge = 0;
     fire(s, 'enemy', d.kind, w.id, w.target, d.flight);
@@ -360,8 +390,11 @@ function inRoom(s: ShipBattleState, r: RoomState): PersonState[] {
 function damageEnemyRoom(s: ShipBattleState, index: number, amount: number): void {
   const room = s.enemy.rooms[index];
   if (!room || room.integrity <= 0) return;
-  room.integrity = Math.max(0, room.integrity - amount);
-  if (room.integrity === 0) s.events.push({ type: 'enemy_room_wrecked', room: index });
+  const taken = Math.round((amount * enemyDef(s).roomDamage) / 100);
+  room.integrity = Math.max(0, room.integrity - taken);
+  if (room.integrity > 0 || room.wrecked) return;
+  room.wrecked = true;
+  s.events.push({ type: 'enemy_room_wrecked', room: index });
 }
 
 function shootDown(s: ShipBattleState): boolean {
@@ -571,8 +604,12 @@ function enemyRepair(s: ShipBattleState): void {
     s.enemy.repairArrives = s.tick + def.repairTravel;
     return;
   }
-  if (s.tick >= s.enemy.repairArrives)
-    current.integrity = Math.min(FULL, current.integrity + def.repair);
+  if (s.tick < s.enemy.repairArrives) return;
+  current.integrity = Math.min(FULL, current.integrity + def.repair);
+  if (current.wrecked && current.integrity >= WRECK_MENDED_AT) {
+    current.wrecked = false;
+    s.events.push({ type: 'enemy_room_mended', room: s.enemy.repairRoom });
+  }
 }
 
 function behave(s: ShipBattleState): void {
@@ -601,21 +638,31 @@ function wingAndScript(s: ShipBattleState): void {
   const script = def.script;
   if (script && s.wingAt === null && s.wingAboard > 0 && s.tick >= script.launchAt)
     launchShipWing(s);
-  const every = script?.wingLossEvery ?? def.wingLossEvery;
   const floor = script?.breakAtCraft ?? 0;
-  if (s.wingAt !== null && every > 0 && s.tick > s.wingAt && (s.tick - s.wingAt) % every === 0) {
-    if (s.wing > floor) {
+  if (s.wingAt !== null && s.wing > floor) {
+    let lost = false;
+    if (script) {
+      s.wingWear += script.wear + Math.round(script.wearBays * enemyWorks(s, 'bays'));
+      lost = s.wingWear >= script.craftWear;
+      if (lost) s.wingWear -= script.craftWear;
+    } else if (def.wingLossEvery > 0 && s.tick > s.wingAt) {
+      lost = (s.tick - s.wingAt) % def.wingLossEvery === 0;
+    }
+    if (lost) {
       s.wing--;
       s.events.push({ type: 'craft_lost', craft: s.wing });
     }
   }
   if (!script) return;
   // The fixed end. A ship with no wing to lose comes to it in the same time.
-  const launched = s.wingAt !== null;
-  const left = launched
-    ? s.wing
-    : Math.max(floor, WING_SIZE - Math.floor(Math.max(0, s.tick - script.launchAt) / every));
-  if (s.dawnShots === 0 && s.tick >= script.launchAt && left <= script.fireAtCraft) {
+  const late = s.tick >= script.breakBy;
+  const unwinged =
+    WING_SIZE -
+    Math.floor(
+      (Math.max(0, s.tick - script.launchAt) * (script.wear + script.wearBays)) / script.craftWear,
+    );
+  const left = late ? floor : s.wingAt !== null ? s.wing : Math.max(floor, unwinged);
+  if (s.dawnShots === 0 && left <= script.fireAtCraft) {
     const core = s.enemy.rooms.findIndex((r) => r.kind === 'core');
     s.dawnShots++;
     const gun = EMBER_WEAPONS.find((w) => w.kind === 'dawnbreaker');
@@ -645,20 +692,15 @@ function finish(s: ShipBattleState): void {
   if (s.lancesAt !== null && s.tick >= s.lancesAt) return end(s, 'ambush');
   if (!def.script) {
     const bridge = bridgeState(s);
-    if (bridge !== 'wrecked') {
-      s.jump = Math.min(
-        def.jump,
-        s.jump +
-          (bridge === 'crewed' ? JUMP_BRIDGE_CREWED : JUMP_BRIDGE_EMPTY) +
-          JUMP_PER_ENGINE_PIP * livePower(s).engines,
-      );
-    }
+    s.jump = Math.min(def.jump, s.jump + jumpRate(s));
     if (s.jump >= def.jump) return end(s, 'escaped');
     if (s.breakOffAt !== null && s.tick >= s.breakOffAt) {
       if (bridge !== 'wrecked') return end(s, 'broke_off');
     }
   }
-  if (s.tick >= MAX_TICKS) return end(s, def.script ? 'ambush' : 'broke_off');
+  // Time is up: the story's ends come anyway, and any other ship pulls away.
+  if (s.tick >= MAX_TICKS)
+    return end(s, def.script ? 'ambush' : def.survive ? 'escaped' : 'broke_off');
 }
 
 export const startBreakOff = (s: ShipBattleState): void => {

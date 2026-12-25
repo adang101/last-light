@@ -7,11 +7,13 @@ import type { PowerSystem, RoomRole, WeaponId } from '../../shared/shipbattle/ty
 
 export const TICK_MS = 100;
 /** A battle that is somehow still going ends here (the Ember pulls away). */
-export const MAX_TICKS = 4800;
+export const MAX_TICKS = 3000;
 /** Orders a battle's log may hold, and the longest id an order may name. */
 export const MAX_ORDERS = 2000;
 export const MAX_ID_LENGTH = 32;
-/** People and rooms a battle takes: the rest of a large crew stay below. */
+/** Idle crew who stand by as a damage party; the rest of the idle stay below. Those with posts all take part. */
+export const SPARE_HANDS = 4;
+/** People and rooms a battle takes at most. */
 export const MAX_CREW = 40;
 export const MAX_ROOMS = 40;
 
@@ -52,10 +54,8 @@ export const SKILL_NORM = 5;
 export const WORTH_MIN = 0.4;
 export const WORTH_MAX = 2;
 
-/** The Ember's hull: a base and a point per room, up to a limit. */
-export const HULL_BASE = 22;
-export const HULL_PER_ROOM = 1;
-export const HULL_MAX_ROOMS = 8;
+/** The Ember's hull, the same whatever is aboard: what her rooms give is what they do. */
+export const HULL = 34;
 
 /** Power pips: the ship's own cells, then each working Reactor by tier, size and staffing. */
 export const PIPS_BASE = 2;
@@ -92,17 +92,22 @@ export const EVASION_PER_ENGINE_PIP = 8;
 export const EVASION_PER_BRIDGE_WORTH = 7;
 export const EVASION_MAX = 55;
 
-/** The jump drive: points to spool, and points a tick from the Bridge and the Engines. */
-export const JUMP_BRIDGE_CREWED = 10;
-export const JUMP_BRIDGE_EMPTY = 5;
-export const JUMP_PER_ENGINE_PIP = 1;
+/**
+ * The jump drive's points a tick: the Bridge with nobody in it, each of up to two people there, each Engines pip; the
+ * sum is then cut by the Reactor's damage (a wreck leaves `JUMP_REACTOR_FLOOR` percent).
+ */
+export const JUMP_BRIDGE_EMPTY = 2;
+export const JUMP_PER_HAND = 3;
+export const JUMP_HANDS = 2;
+export const JUMP_PER_ENGINE_PIP = 3;
+export const JUMP_REACTOR_FLOOR = 50;
 /** Breaking off: ticks from the order to away. */
 export const BREAK_OFF_TICKS = 80;
 
 /** Charge points a tick before bonuses. */
 export const CHARGE_PER_TICK = 10;
 /** Barracks gun crews: percent faster per point of crew worth, and per tier above 1. */
-export const GUN_CREW_PERCENT = 18;
+export const GUN_CREW_PERCENT = 10;
 export const BARRACKS_TIER_PERCENT = 10;
 
 export interface EmberWeapon {
@@ -126,7 +131,7 @@ export const EMBER_WEAPONS: readonly EmberWeapon[] = [
   { id: 'gun_star', kind: 'deck', mount: 2, charge: 900, flight: 30, hull: 1, room: 220, line: 0, ammo: null },
   { id: 'missiles', kind: 'missile', mount: 3, charge: 1600, flight: 45, hull: 3, room: 380, line: 0, ammo: 8 },
   // Charged by its own pips: CHARGE_PER_TICK for each.
-  { id: 'dawnbreaker', kind: 'dawnbreaker', mount: 0, charge: 18000, flight: 15, hull: 6, room: 700, line: 400, ammo: null },
+  { id: 'dawnbreaker', kind: 'dawnbreaker', mount: 0, charge: 18000, flight: 15, hull: 6, room: 1000, line: 500, ammo: null },
 ]; // prettier-ignore
 
 /** Point Defense: percent for each shot at an incoming missile or pod, by tier; a crew's worth buys more shots. */
@@ -135,8 +140,8 @@ export const PD_SHOTS_PER_WORTH = 1;
 
 /** Damage control: points a tick per crew worth (by tier), what the bay does with nobody in it, and a hull's points. */
 export const SALVAGE_RATE: readonly [number, number, number] = [10, 14, 18];
-export const SALVAGE_IDLE_WORTH = 0.5;
-export const SALVAGE_POINTS_PER_HULL = 5000;
+export const SALVAGE_IDLE_WORTH = 1;
+export const SALVAGE_POINTS_PER_HULL = 14400;
 
 /** Healing, tenths of health a tick: in a Medbay (plus per crew worth), and lying anywhere else. */
 export const MEDBAY_HEAL: readonly [number, number, number] = [3, 4, 5];
@@ -175,7 +180,7 @@ export const VENT_FIRE = 30;
 export const VENT_BOARDERS = 5;
 export const VENT_HARM = 8;
 /** Mending: integrity a tick per crew worth in a room with nothing to fight. */
-export const REPAIR_RATE = 1;
+export const REPAIR_RATE = 0.5;
 
 /** Only this many hands count at one job in a room: the best of them. */
 export const HANDS = 3;
@@ -184,4 +189,6 @@ export const ANSWER_SEND = 3;
 
 /** The Kindling wing: at full strength it slows the enemy's charging by this percent. */
 export const WING_SIZE = 16;
-export const WING_SLOW_PERCENT = 40;
+export const WING_SLOW_PERCENT = 50;
+/** An enemy whose drive is wrecked falls behind: everything it has charges at this percent. */
+export const DRIVE_LOST_PERCENT = 60;
