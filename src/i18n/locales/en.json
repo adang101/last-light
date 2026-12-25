@@ -298,6 +298,8 @@
   "battle.hud.view": "View",
   "battle.hud.notes": "Notes",
   "ui.access.mirror": "Game screen",
+  "ui.access.named": "{name}, {label}",
+  "ui.access.done_to": "{label}: {name}",
   "ui.access.spot": "Deck {deck}, column {column}",
   "ui.settings.keys": "Keyboard",
   "ui.settings.keys_detail": "The keys that play the game.",

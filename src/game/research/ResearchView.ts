@@ -704,7 +704,7 @@ export class ResearchView {
       this.hits.push({
         box: b,
         run: () => this.openFromQueue(m.id),
-        label: `${t(m.nameKey)}, ${t(m.detailKey, m.detailVars)}`,
+        label: t('ui.access.named', { name: t(m.nameKey), label: t(m.detailKey, m.detailVars) }),
       });
       if (row.remove) {
         const rb = shift(row.remove);
@@ -722,7 +722,10 @@ export class ResearchView {
         });
         this.hits.unshift({
           box: rb,
-          label: `${t('ui.research.queue.remove')}: ${t(m.nameKey)}`,
+          label: t('ui.access.done_to', {
+            label: t('ui.research.queue.remove'),
+            name: t(m.nameKey),
+          }),
           run: () => {
             this.host.dispatch({ type: 'unqueueResearch', nodeId: m.id });
             this.sig = '';
@@ -884,7 +887,7 @@ export class ResearchView {
       this.hits.push({
         box: cell,
         run: () => this.select(this.selected === pl.id ? null : pl.id),
-        label: `${t(m.nameKey)}, ${t(`ui.access.node_${m.state}`)}`,
+        label: t('ui.access.named', { name: t(m.nameKey), label: t(`ui.access.node_${m.state}`) }),
       });
     }
   }

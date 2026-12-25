@@ -2207,11 +2207,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const vp = this.viewport;
       this.tipCard.show(tip.key, { ...vp, y: vp.y + off, h: Math.max(0, vp.h - off) });
       // large text on a phone: a tip that would lie on the action buttons waits for the banners to go
-      const cluster = this.cluster.rect;
+      const cluster = this.cluster?.rect;
       const card = this.tipCard.rect;
       if (
         textScale() > 1 &&
         this.panelMode() === 'sheet' &&
+        cluster &&
         cluster.h > 0 &&
         card.y + card.h > cluster.y
       )
