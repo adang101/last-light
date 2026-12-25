@@ -122,9 +122,10 @@ const DRAGS: Readonly<Record<string, string>> = {
   'research/ResearchView.ts': 'the page button (TapScroll)',
   'squads/SquadsView.ts': 'the page button (TapScroll)',
   'battle/BattleHud.ts': 'the log: the page button (TapScroll)',
-  'battle/BattleScene.ts': 'camera: tap the minimap, Next unit, the zoom button',
+  'battle/BattleScene.ts':
+    'camera: tap the minimap, Next unit, the zoom button. no hold or long-press',
   'battle/Minimap.ts': 'a tap on the minimap moves the camera too',
-  'eden/EdenView.ts': 'camera: the zoom button and tapping a hex',
+  'eden/EdenView.ts': 'camera: no full tap path (the Act II zoom button only)',
   'scenes/TitleScene.ts': 'parallax only: nothing to do',
   'calls/CallsUi.ts': 'owned by another change; reported, not covered here',
 };

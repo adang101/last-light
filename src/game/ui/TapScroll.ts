@@ -36,10 +36,10 @@ export class TapScroll {
     this.button.setVisible(false);
   }
 
-  /** Follow the area: `null`, or nothing to scroll, hides the button. */
+  /** Follow the area: `null`, nothing to scroll, or no window to scroll it in, hides the button. */
   place(area: ScrollArea | null, offset: number, max: number, page = (area?.h ?? 0) * 0.7): void {
     this.state = { offset, max, page };
-    const show = area !== null && max > 0;
+    const show = area !== null && area.h >= MIN_TAP && max > 0;
     this.button.setVisible(show);
     if (!show) return;
     const end = offset >= max - 0.5;
