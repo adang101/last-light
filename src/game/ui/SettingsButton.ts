@@ -1,5 +1,7 @@
 /** The Settings button in the colony's top bar (M4h): a small gear, a full tap target, with its name for a label. */
 import type Phaser from 'phaser';
+import { t } from '../../i18n';
+import { objectRect, speaks } from '../access/model';
 import { HoloRect } from './holo';
 import { MIN_TAP } from './theme';
 
@@ -23,6 +25,13 @@ export class SettingsButton {
       .setDepth(depth + 2)
       .setInteractive({ useHandCursor: true });
     this.hit.on('pointerup', onClick);
+    speaks(this.hit, () => ({
+      id: this,
+      label: t(this.labelKey),
+      enabled: true,
+      press: onClick,
+      rect: () => objectRect(this.hit),
+    }));
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
       this.gear.lineStyle(4, INK, 1);

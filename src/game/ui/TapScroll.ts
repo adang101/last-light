@@ -3,6 +3,7 @@
  * page, and back to the start from the end. It shows only when there is more than fits.
  */
 import type Phaser from 'phaser';
+import { t } from '../../i18n';
 import { Button } from './Button';
 import { nextPage } from './tapPage';
 import { MIN_TAP, textScale } from './theme';
@@ -26,6 +27,8 @@ export class TapScroll {
   constructor(scene: Phaser.Scene, depth: number, onScroll: (offset: number) => void) {
     this.button = new Button(scene, 0, 0, {
       labelKey: 'ui.access.page_down',
+      spoken: () =>
+        t(this.state.offset >= this.state.max - 0.5 ? 'ui.access.to_top' : 'ui.access.next_page'),
       fontSize: 13,
       minWidth: MIN_TAP,
       minHeight: MIN_TAP,

@@ -50,6 +50,7 @@ import {
 import type { CardModel, ChipModel, StoryAction, StorySheet } from './storyModel';
 import type { StoryMemory } from './storyMemory';
 import type { WakeChoice, HoldSacrifice } from '../../shared/colony';
+import { isModal, mute } from '../access/model';
 
 export interface StoryHost {
   readonly state: ColonyState;
@@ -463,9 +464,14 @@ export class StoryUi {
     const x = frame.x + EDGE;
     if (w) {
       this.wren.setPosition(x + this.wren.width / 2, y);
+      // a frame too low for a chip (large text with a sheet up) shows none: the Colony tab has it
+      this.wren.setVisible(y - this.wren.height / 2 >= frame.y);
       y -= this.wren.height + 6;
     }
-    if (e) this.event.setPosition(x + this.event.width / 2, y);
+    if (e) {
+      this.event.setPosition(x + this.event.width / 2, y);
+      this.event.setVisible(y - this.event.height / 2 >= frame.y);
+    }
   }
 
   /** Screen rectangles of the chips on show (nothing else is laid over them). */
@@ -622,6 +628,7 @@ export class StoryUi {
         .setInteractive(),
     );
     veil.setScrollFactor(0);
+    isModal(mute(veil));
     const text = (
       x: number,
       y: number,

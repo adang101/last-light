@@ -3,6 +3,7 @@
  * with a bell drawn over them.
  */
 import type Phaser from 'phaser';
+import { t } from '../../i18n';
 import { Button } from './Button';
 import { MIN_TAP } from './theme';
 
@@ -14,9 +15,11 @@ export class BellButton extends Button {
   /** What the button does, in words (its own text is only the count). */
   readonly nameKey = 'ui.notices.open';
   private readonly glyph: Phaser.GameObjects.Graphics;
+  private readonly said: { n: number };
   private total = -1;
 
   constructor(scene: Phaser.Scene, depth: number, onClick: () => void) {
+    const said = { n: 0 };
     super(scene, 0, 0, {
       labelKey: 'ui.notices.bell',
       vars: { n: 0 },
@@ -24,7 +27,9 @@ export class BellButton extends Button {
       minWidth: BELL_W,
       padX: 2,
       onClick,
+      spoken: () => t('ui.notices.spoken', said),
     });
+    this.said = said;
     this.setDepth(depth);
     this.glyph = scene.add.graphics();
     this.add(this.glyph);
@@ -34,6 +39,7 @@ export class BellButton extends Button {
   setCount(n: number): void {
     if (n === this.total) return;
     this.total = n;
+    this.said.n = n;
     this.setLabel('ui.notices.bell', { n });
     // the count stands under the bell; with nothing to count the bell takes the middle
     const words = this.list[1] as Phaser.GameObjects.Text;

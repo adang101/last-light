@@ -16,6 +16,7 @@ import { resourceName } from './colonyText';
 import { REPORT_LIST_MIN, reportWindow, timeColumnWidth } from './reportLayout';
 import { shuttleLines } from './reportText';
 import type { ReportModel } from './reportText';
+import { isModal, mute, speaksSheet, spokenText, type SpokenSheet } from '../access/model';
 
 const DEPTH = HUD_DEPTH + 60;
 const PAD = 14;
@@ -117,6 +118,9 @@ export class ReportPanel {
       .setOrigin(0, 0)
       .setDepth(DEPTH)
       .setInteractive();
+    mute(this.scrim);
+    isModal(this.scrim);
+    speaksSheet(this.scrim, () => this.speech());
     // Only a tap that began outside closes: a drag of the timeline may well end out here.
     this.scrim.on('pointerdown', () => (this.scrimPress = true));
     this.scrim.on('pointerup', () => {
@@ -127,12 +131,14 @@ export class ReportPanel {
       .setOrigin(0, 0)
       .setDepth(DEPTH + 1)
       .setInteractive();
+    mute(this.card);
     this.frame = scene.add.graphics().setDepth(DEPTH + 9);
     this.listHit = scene.add
       .rectangle(0, 0, 10, 10, 0xffffff, 0.001)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 3)
       .setInteractive();
+    mute(this.listHit);
     this.rowGfx = scene.add.graphics().setDepth(DEPTH + 4);
     this.topCover = scene.add
       .rectangle(0, 0, 10, 10, COLORS.panel, 1)
@@ -201,6 +207,18 @@ export class ReportPanel {
   /** Dev hook and tests: what the open report shows. */
   snapshot(): ReportModel | null {
     return this.opened ? this.model : null;
+  }
+
+  /** The report as a screen reader has it: the whole timeline, not only the lines in view. */
+  private speech(): SpokenSheet | null {
+    const m = this.model;
+    if (!this.opened || !m) return null;
+    return {
+      heading: t('ui.access.report', { time: m.away }),
+      rows: m.lines.map((line) => spokenText(line.text)),
+      actions: [],
+      owns: [],
+    };
   }
 
   open(model: ReportModel, place: ReportPlace, onClose?: () => void): void {

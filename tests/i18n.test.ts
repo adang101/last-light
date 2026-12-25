@@ -78,6 +78,12 @@ describe('i18n', () => {
 
   it('every english message compiles as ICU', () => {
     const VARS = {
+      // the screen reader mirror (M4h)
+      reason: 'Reason',
+      x: 1,
+      y: 1,
+      deck: 1,
+      column: 1,
       count: 1,
       survivors: 1,
       officers: 1,

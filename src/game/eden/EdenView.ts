@@ -12,7 +12,7 @@ import { hexKey } from '../../shared/eden/hex';
 import { crewOf } from '../../shared/eden/rules';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS } from '../ui/theme';
+import { COLORS, textScale } from '../ui/theme';
 import {
   getBoardNoticeSeen,
   getSignalOverlay,
@@ -88,6 +88,8 @@ import {
 import type { MapView, Rect } from './mapView';
 import { buildOptions, hexOfKey, hexSheetModel, missionKindsFor } from './hexSheet';
 import {
+  actionsSecond,
+  briefingFirst,
   briefingModel,
   openingDraft,
   nextDoctrine,
@@ -132,6 +134,8 @@ import { checkMinute } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 import { lastShuttleRun, stripModel } from './shuttleStrip';
 import { loopFrame, motionTween, reducedMotion, wave } from '../motion';
+import { mute } from '../access/model';
+import { step, type CursorSpot } from '../access/cursor';
 
 /** What the sheet on the table shows: the selected hex, a mission in the field, or a mission briefing in the making. */
 type SheetMode =
@@ -174,6 +178,8 @@ const ZOOM_ICON = 20;
 
 /** What the war table needs from the scene that hosts it. */
 export interface EdenHost {
+  /** The y under the banners, the chips and the colony's Zoom button: the foot's buttons stay below it (M4h). */
+  clearTop?(): number;
   readonly state: ColonyState;
   /** Whole server minutes now (the session clock). */
   nowMinute(): number;
@@ -347,6 +353,7 @@ export class EdenView {
       .setDepth(HUD_DEPTH + 2)
       .setVisible(false);
     this.zone = scene.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-4500).setInteractive();
+    mute(this.zone);
     this.strip = new ShuttleStrip(scene, {
       order: (order) => void this.host.dispatch({ type: 'runOrder', order }),
       bay: () => this.openBay(),
@@ -706,8 +713,10 @@ export class EdenView {
     const bx = vp.x + vp.w - this.zoomButton.width / 2 - 8;
     const by = foot - this.zoomButton.height / 2;
     this.zoomButton.setPosition(bx, by);
+    const room = clear && this.footFits(foot - this.zoomButton.height);
+    this.zoomButton.setVisible(room);
     const icon = colonyKeys.regionIcon(this.continent ? 'zoom.region' : 'zoom.continent');
-    if (this.scene.textures.exists(icon)) {
+    if (room && this.scene.textures.exists(icon)) {
       this.zoomIcon
         .setTexture(icon)
         .setDisplaySize(ZOOM_ICON, ZOOM_ICON)
@@ -819,12 +828,28 @@ export class EdenView {
     this.syncSignal();
   }
 
+  /** The foot's buttons again, once what hangs from the header has been placed. */
+  refreshFoot(): void {
+    if (!this.shownFlag) return;
+    this.placeRegions();
+    this.placeSignalToggle();
+  }
+
+  /** Whether a button at the table's foot with its top at `top` stands clear of what hangs from the header. */
+  private footFits(top: number): boolean {
+    return top >= (this.host.clearTop?.() ?? 0);
+  }
+
   /** The toggle sits at the viewport's bottom right, in Act II and later only. */
   private placeSignalToggle(): void {
-    const on = this.shownFlag && this.signalPlan !== null;
+    const vp = this.viewport;
+    // (with a sheet up and large text there may be no room for it: Settings has the same switch)
+    const on =
+      this.shownFlag &&
+      this.signalPlan !== null &&
+      this.footFits(vp.y + vp.h - 8 - this.signalToggle.height);
     this.signalToggle.setVisible(on);
     if (!on) return;
-    const vp = this.viewport;
     this.signalToggle.setPosition(
       vp.x + vp.w - this.signalToggle.width / 2 - 8,
       vp.y + vp.h - this.signalToggle.height / 2 - 8,
@@ -993,16 +1018,23 @@ export class EdenView {
         letGoArmed: m.armed,
         compact: this.host.frame().h < SHORT_SCREEN,
       });
-      if (card) return card;
+      if (card) return this.largeText() ? actionsSecond(card) : card;
       this.mode = { kind: 'hex' }; // the call has closed
     } else if (m.kind === 'briefing') {
       const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
-      if (brief) return brief.sheet;
+      if (brief) {
+        return this.largeText() ? briefingFirst(brief.sheet) : brief.sheet;
+      }
       this.mode = { kind: 'hex' };
     }
     if (m.kind === 'bay') return shuttleBayModel(state, minute);
     if (m.kind === 'grown') return grownSheetModel(state);
     return this.selected ? hexSheetModel(state, this.selected, minute, this.host.nowMs()) : null;
+  }
+
+  /** Large text on a phone: sheets put their buttons nearer the top (M4h). */
+  private largeText(): boolean {
+    return textScale() > 1 && !this.host.frame().wide;
   }
 
   /** Open the sheet of a mission in the field (a tap on its squad or beacon, or its banner). */
@@ -2067,6 +2099,34 @@ export class EdenView {
     const key = edenKeys.covering(frame);
     if (this.covering.texture.key !== key) this.covering.setTexture(key);
     this.covering.setPosition(this.shuttle.x, this.shuttle.y);
+  }
+
+  // --- the keyboard (M4h) -------------------------------------------------------------------------------
+  /** Step the selection to the next hex that way, and keep it in view. */
+  cursorMove(dx: number, dy: number): CursorSpot | null {
+    const at = (key: string) => {
+      const [q, r] = key.split(',').map(Number) as [number, number];
+      return hexToScreen(q, r);
+    };
+    const next =
+      step([...this.known], this.selected, at, dx, dy, hexToScreen(0, 0)) ?? this.selected;
+    if (next === null) return null;
+    this.select(next);
+    return this.cursorSpot();
+  }
+
+  cursorSpot(): CursorSpot | null {
+    const key = this.selected;
+    const p = key === null ? null : this.hexPoint(key);
+    if (key === null || !p) return null;
+    const title = hexSheetModel(
+      this.host.state,
+      key,
+      checkMinute(this.host.state, this.host.nowMinute()),
+      this.host.nowMs(),
+    )?.rows.find((r) => r.kind === 'title');
+    const s = 24 * this.view.zoom;
+    return { label: title?.text ?? key, rect: { x: p.x - s, y: p.y - s, w: s * 2, h: s * 2 } };
   }
 
   // --- dev hook -----------------------------------------------------------------------------------------

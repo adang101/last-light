@@ -11,6 +11,7 @@ import { t } from '../../i18n';
 import { COLORS, FONT_MONO, PALETTE, fontPx } from '../ui/theme';
 import { DPR, pointerXY } from '../ui/display';
 import { rotatePoint, unrotatePoint, type GridDims, type Rotation, type Vec2 } from './iso';
+import { mute } from '../access/model';
 
 const TILE_COLOR: Record<TileType, number> = {
   open: 0x6b5a4a,
@@ -76,6 +77,7 @@ export class Minimap {
       .setOrigin(0, 0)
       .setDepth(DEPTH + 2)
       .setInteractive();
+    mute(this.zone);
     const jump = (p: Phaser.Input.Pointer) => {
       const q = pointerXY(p);
       const g = this.toGrid(q.x, q.y);

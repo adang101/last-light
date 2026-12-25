@@ -29,6 +29,7 @@ import { Ambience } from '../battle/Ambience';
 import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, textPx, textScale } from '../ui/theme';
+import { isTouchPrimary } from '../settings';
 
 /** Art px the parallax layers may slide (the nearest layer; farther ones less). */
 const PARALLAX_PX = 3;
@@ -266,8 +267,13 @@ export class TitleScene extends Phaser.Scene {
       void applyFontChoice().then(() => {
         if (this.sys.isActive()) this.scene.restart({ settingsAt: this.settingsList.scrolled });
       });
-    const rebuild = (): void => this.settingsList.setRows(settingsPickRows({}, rebuild, restart));
-    this.settingsList.open(settingsSheetOptions({}, rebuild, restart), this.settingsPlace());
+    const keyboard = !isTouchPrimary();
+    const rebuild = (): void =>
+      this.settingsList.setRows(settingsPickRows({ keyboard }, rebuild, restart));
+    this.settingsList.open(
+      settingsSheetOptions({ keyboard }, rebuild, restart),
+      this.settingsPlace(),
+    );
   }
 
   /** The skirmish's art is the default map's: after a mission battle it is baked again first. */

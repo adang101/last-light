@@ -15,6 +15,7 @@ import { colonyKeys } from './art';
 import { signalOn } from '../../shared/signal/state';
 import { settingsRows, type SettingsContext } from '../ui/settingsModel';
 import { settingsPickRows, settingsSheetOptions } from '../ui/settingsSheet';
+import { isTouchPrimary } from '../settings';
 
 type View = 'status' | 'memorial' | 'arm' | 'settings' | 'leave' | 'page' | null;
 
@@ -294,6 +295,7 @@ export class ShipUi {
   private settingsContext(): SettingsContext {
     const state = this.host.state;
     return {
+      keyboard: !isTouchPrimary(),
       signal: signalOn(state),
       timers: {
         mode: state.ground.relaxed ?? 'standard',

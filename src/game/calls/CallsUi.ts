@@ -19,6 +19,7 @@ import { CALL_CARD } from './art';
 import { callListModel } from './model';
 import type { CallBlock, CallChipModel, CallGroup } from './model';
 import type { ColonyState } from '../../shared/colony';
+import { isModal, mute, objectRect, speaks, spokenText } from '../access/model';
 
 /** Two blocks of a pair stand side by side from this width. */
 export const PAIR_SIDE_WIDTH = 600;
@@ -72,6 +73,18 @@ export class CallsUi {
       .setDepth(HUD_DEPTH + 4)
       .setInteractive({ useHandCursor: true });
     this.chipBox.on('pointerup', () => this.openList());
+    speaks(this.chipBox, () => ({
+      label: spokenText(this.chipText.text),
+      enabled: true,
+      press: () => this.openList(),
+      rect: () => objectRect(this.chipBox),
+    }));
+    speaks(this.chipBox, () => ({
+      label: spokenText(this.chipText.text),
+      enabled: true,
+      press: () => this.openList(),
+      rect: () => objectRect(this.chipBox),
+    }));
     const key = colonyKeys.regionIcon('calls');
     if (ensurePixelTexture(scene, key, 32, DPR)) {
       this.chipIcon = scene.add.image(0, 0, key).setDepth(HUD_DEPTH + 5);
@@ -236,13 +249,14 @@ export class CallsUi {
 
   private build(groups: CallGroup[], area: { x: number; y: number; w: number; h: number }): void {
     const { x, y, w, h } = area;
-    this.add(
+    const cover = this.add(
       this.scene.add
         .rectangle(x, y, w, h, COLORS.background, 1)
         .setOrigin(0, 0)
         .setDepth(DEPTH)
         .setInteractive(),
     );
+    isModal(mute(cover));
     const top = y + PAD - this.scroll;
     const width = Math.min(w - PAD * 2, 900);
     const left = x + (w - width) / 2;
@@ -374,11 +388,20 @@ export class CallsUi {
         .setDepth(DEPTH + 1)
         .setInteractive({ useHandCursor: true }),
     );
-    box.on('pointerup', () => {
-      if (this.drag?.moved) return;
+    const answer = (): void => {
       this.close();
       this.host.open(b.id);
+    };
+    box.on('pointerup', () => {
+      if (!this.drag?.moved) answer();
     });
+    speaks(box, () => ({
+      id: b.id,
+      label: spokenText([b.name, b.time, ...b.lines.map((l) => l.text)].join('. ')),
+      enabled: true,
+      press: answer,
+      rect: () => objectRect(box),
+    }));
     this.blockRects.push({ id: b.id, x, y, w, h: bh });
     return bh;
   }

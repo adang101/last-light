@@ -13,6 +13,8 @@ import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textPx } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import type { StrikeActionId, StrikeLine } from './strikeText';
+import { mute, objectRect, speaks } from '../access/model';
+import { announce } from '../access/announce';
 
 const MAX_CARDS = 2;
 const PAD = 10;
@@ -97,14 +99,28 @@ export class StrikeUi {
       wrapW: 0,
       chip: false,
     };
-    bg.on('pointerup', () => {
+    const open = (): void => {
       if (card.chip) {
         this.host.expand();
         return;
       }
       const tap = card.line?.tap;
       if (card.line && tap) this.run(card.line, tap);
-    });
+    };
+    bg.on('pointerup', open);
+    // the card is an action while a tap on it does something; its words are read beside it
+    speaks(bg, () =>
+      card.chip || card.line?.tap
+        ? {
+            id: bg,
+            label: t('ui.access.open_strike'),
+            enabled: true,
+            press: open,
+            rect: () => objectRect(bg),
+          }
+        : null,
+    );
+    mute(bg);
     return card;
   }
 
@@ -156,6 +172,11 @@ export class StrikeUi {
         )
         .join('\n');
     const changed = sig(lines) !== sig(this.lines);
+    // a warning is said when it arrives and when it moves on, not as its clock counts down
+    for (const l of lines) {
+      if (!this.lines.some((o) => o.attackId === l.attackId && o.status === l.status))
+        announce(l.text, 'assertive');
+    }
     this.lines = lines;
     if (lines.length === 0) this.hideAll();
     return changed;

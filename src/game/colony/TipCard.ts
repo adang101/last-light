@@ -11,6 +11,7 @@ import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_MONO, fontPx } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
 import type { Rect } from './layout';
+import { mute } from '../access/model';
 
 const EDGE = 8;
 const PAD = 12;
@@ -36,6 +37,7 @@ export class TipCard {
       .setOrigin(0, 0)
       .setDepth(HUD_DEPTH + 6)
       .setInteractive();
+    mute(this.catcher);
     this.label = scene.add
       .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(13), color: COLORS.text })
       .setResolution(DPR)

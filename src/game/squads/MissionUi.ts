@@ -9,11 +9,13 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textScale } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
 import type { Tone } from './rosterText';
+import { objectRect, speaks, spokenText } from '../access/model';
+import { announce as say } from '../access/announce';
 
 const BANNER_H = 36;
 const OPEN_W = 96;
@@ -44,6 +46,13 @@ const toneColour = (tone: Tone): number =>
       : tone === 'ok'
         ? COLORS.holo
         : COLORS.steel;
+
+/**
+ * How much of a phone the sheet may take. A decision card with large text takes the screen under the header, so its
+ * choices are in view.
+ */
+export const sheetFracFor = (opens: AfterAction['opens']): number =>
+  opens === 'event' && textScale() > 1 ? 1 : SHEET_FRAC;
 
 /** Height kept clear above the bottom bar for the Goals and story chips when the toast has no sheet to sit on. */
 const CHIP_CLEAR = 56;
@@ -89,6 +98,7 @@ export class MissionUi {
       else if (line.fight) this.host.fight(line.missionId);
       else this.host.openMission(line.missionId);
     });
+    this.speakBox(this.bannerBox, () => this.bannerText.text);
     this.bannerText = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
@@ -107,6 +117,7 @@ export class MissionUi {
     this.openBox.on('pointerup', () => {
       if (this.line) this.host.openMission(this.line.missionId);
     });
+    this.speakBox(this.openBox, () => this.openText.text);
     this.openText = scene.add
       .text(0, 0, t('ui.squads.banner.open'), {
         fontFamily: FONT_DISPLAY,
@@ -125,6 +136,7 @@ export class MissionUi {
       if (this.toastAfter?.opens === 'alert') this.host.openAlert();
       else this.openAfter();
     });
+    this.speakBox(this.toastBox, () => this.toastText.text);
     this.toastText = scene.add
       .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12), color: COLORS.text })
       .setResolution(DPR)
@@ -135,6 +147,17 @@ export class MissionUi {
   }
 
   // --- banner ---------------------------------------------------------------------------------------------
+  /** A box that opens something: called what is written on it, and pressed as a tap would. */
+  private speakBox(box: Phaser.GameObjects.Rectangle, words: () => string): void {
+    speaks(box, () => ({
+      id: box,
+      label: spokenText(words()),
+      enabled: true,
+      press: () => void box.emit('pointerup'),
+      rect: () => objectRect(box),
+    }));
+  }
+
   private setBanner(v: boolean): void {
     this.bannerBox.setVisible(v);
     this.bannerText.setVisible(v);
@@ -153,6 +176,8 @@ export class MissionUi {
 
   /** Set (or clear) the banner's line. Returns true when its words changed. */
   setLine(line: StripLine | null): boolean {
+    // a squad that needs the player: said once (the count in it moving does not say it again)
+    if (line && line.missionId !== this.line?.missionId) say(line.text, 'assertive');
     const changed =
       (line?.text ?? '') !== (this.line?.text ?? '') ||
       line?.missionId !== this.line?.missionId ||
@@ -221,6 +246,7 @@ export class MissionUi {
     this.toastSig = '';
     this.toastBox.setStrokeStyle(2, toneColour(after.tone), 0.95);
     this.setToast(true);
+    say(this.toastText.text);
     this.placeToast();
   }
 
@@ -361,7 +387,7 @@ export class MissionUi {
       screenH: f.h,
       top: f.top,
       bottom: TAB_H,
-      sheetFrac: SHEET_FRAC,
+      sheetFrac: sheetFracFor(a.opens),
     });
   }
 

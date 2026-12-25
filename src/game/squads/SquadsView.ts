@@ -46,6 +46,7 @@ import { soldierPortraitKey } from '../pixel/icons';
 import { ensurePixelTexture } from '../pixel/icons/textures';
 import { LOADOUT_SLOTS } from '../soldiers/loadoutModel';
 import type { Slot } from '../../shared/soldiers/gear';
+import { mute, speaksSheet, spokenText, type SpokenSheet } from '../access/model';
 
 const SHEET_FRAC = 0.42;
 /** The class tree and the loadout are longer: their sheet takes more of the screen. */
@@ -153,6 +154,9 @@ export class SquadsView {
   private list = { x: 0, y: 0, w: 0, h: 0 };
   /** The header's place in the list's content (short screens): `lead` px before the first row, and each item's own. */
   private lead = 0;
+  /** Large text: the slots line, presets and timers stand after the rows. */
+  private tailed = false;
+  private tailH = 0;
   private headerItems: { o: Header; y: number; h: number }[] = [];
   private timersOn = false;
   private sheetSig = '';
@@ -176,6 +180,8 @@ export class SquadsView {
       .setOrigin(0, 0)
       .setDepth(DEPTH - 1)
       .setInteractive();
+    mute(this.zone);
+    speaksSheet(this.zone, () => this.speech());
     this.gfx = scene.add.graphics().setDepth(DEPTH);
     this.title = makeText(scene, FONT_DISPLAY, 28, COLORS.text, true).setDepth(DEPTH + 1);
     this.sub = makeText(scene, FONT_MONO, 12, COLORS.textDim).setDepth(DEPTH + 1);
@@ -360,9 +366,11 @@ export class SquadsView {
   /** Put the header where the scroll has it. What has gone up under the title is hidden, as a row is. */
   private placeHeader(): void {
     if (!this.shownFlag) return;
-    const scrolls = this.lead > 0;
+    const scrolls = this.lead > 0 || this.tailed;
+    // after the rows (large text), the header's things hang from the last of them
+    const base = this.tailed ? this.list.y + this.rowsH() : 0;
     for (const { o, y, h } of this.headerItems) {
-      const at = scrolls ? y - this.scroll : y;
+      const at = scrolls ? base + y - this.scroll : y;
       o.y = at;
       // a button's place is its middle, a text's its top
       const top = o instanceof Button ? at - h / 2 : at;
@@ -432,13 +440,18 @@ export class SquadsView {
     }
     // the bottom strip is the event line's: the roster never runs under it
     const fixedBottom = vp.y + headH + reasonH + 2;
-    const win = rosterWindow({
-      fixedBottom,
-      bottom: vp.y + vp.h - EVENT_H,
-      headerH: top - fixedBottom,
-      rowH: rowH(),
-      gap: ROW_GAP,
-    });
+    // large text on a phone: the roster comes first, so a soldier is on the first screen; the slots and presets follow
+    this.tailed = !f.wide && textScale() > 1;
+    this.tailH = this.tailed ? top - fixedBottom : 0;
+    const win = this.tailed
+      ? { y: fixedBottom, h: vp.y + vp.h - EVENT_H - fixedBottom, lead: 0 }
+      : rosterWindow({
+          fixedBottom,
+          bottom: vp.y + vp.h - EVENT_H,
+          headerH: top - fixedBottom,
+          rowH: rowH(),
+          gap: ROW_GAP,
+        });
     this.list = { x, y: win.y, w: listW, h: win.h };
     this.lead = win.lead;
     // with more than fits, the foot of the list is the page button's
@@ -447,7 +460,7 @@ export class SquadsView {
     }
     this.headerItems = [this.slotsText, this.warnText, ...btns, this.timersBtn].map((o) => ({
       o,
-      y: o.y,
+      y: this.tailed ? o.y - fixedBottom : o.y,
       h: o.height,
     }));
     this.clampScroll();
@@ -456,8 +469,12 @@ export class SquadsView {
     this.picker.relayout();
   }
 
+  private rowsH(): number {
+    return this.entries.length * (rowH() + ROW_GAP);
+  }
+
   private contentH(): number {
-    return this.lead + this.entries.length * (rowH() + ROW_GAP);
+    return this.lead + this.rowsH() + this.tailH;
   }
 
   private clampScroll(): void {
@@ -480,6 +497,8 @@ export class SquadsView {
     const end = this.scroll + this.list.h;
     const k = Math.max(0, Math.ceil((end - this.lead - rowH() + 0.5) / pitch));
     const to = this.lead + k * pitch - this.scroll;
+    // past the last row the slots and presets are shorter than a row: part pages, so none is stepped over
+    if (this.tailed && end > this.rowsH()) return this.list.h * 0.7;
     return to > this.list.h ? this.list.h * 0.7 : Math.max(1, to);
   }
 
@@ -927,6 +946,34 @@ export class SquadsView {
   }
 
   // --- input --------------------------------------------------------------------------------------------
+  /** The roster as a screen reader has it: every soldier, in view or not. */
+  private speech(): SpokenSheet {
+    return {
+      heading: t('ui.colony.tab.squads'),
+      rows: [],
+      actions: this.entries.map((e, i) => {
+        let label = t('ui.squads.empty_slot');
+        if (e.kind === 'soldier') {
+          const r = rowText(e);
+          label = spokenText([r.name, r.tag, r.detail, r.status].filter(Boolean).join(', '));
+        }
+        return {
+          id: e.kind === 'soldier' ? e.id : `empty:${i}`,
+          label,
+          enabled: true,
+          press: () => this.tapRow(i),
+          rect: () => {
+            const top = this.list.y + this.lead + i * (rowH() + ROW_GAP) - this.scroll;
+            const inside =
+              top >= this.list.y - 0.5 && top + rowH() <= this.list.y + this.list.h + 0.5;
+            return inside ? { x: this.list.x, y: top, w: this.list.w, h: rowH() } : null;
+          },
+        };
+      }),
+      owns: this.slots.flatMap((s) => [s.name, s.tag, s.detail, s.status]),
+    };
+  }
+
   /** The roster row under a screen point; -1 off the list (the title, the header and the margins hold none). */
   private rowAt(sx: number, sy: number): number {
     const rows = this.scroll - this.lead;

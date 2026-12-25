@@ -1053,3 +1053,33 @@ export function toggleSoldier(d: Draft, id: string): { draft: Draft; changed: bo
   if (d.soldierIds.length >= MAX_SQUAD) return { draft: d, changed: false };
   return { draft: { ...d, soldierIds: [...d.soldierIds, id] }, changed: true };
 }
+
+/**
+ * A briefing for large text on a phone (M4h): the odds stand right under the title, so the buttons (Launch first, the
+ * squad's beside it) are on the first screen; the place, the times, every part of the odds and the names follow them.
+ */
+export function briefingFirst(sheet: SheetModel): SheetModel {
+  const [title, site, ...rest] = sheet.rows;
+  if (!title || !site) return sheet;
+  const summary = rest.findIndex((r) => r.kind === 'sub');
+  if (summary < 0) return sheet;
+  const after = [site, ...rest.filter((_, i) => i !== summary)].map(
+    // a `sub` row first in line would be read as part of the title and stand over the buttons
+    (r): Row => (r.kind === 'sub' ? { ...r, kind: 'dim' } : r),
+  );
+  return { ...sheet, rows: [title, rest[summary]!, ...after], sheetFrac: 1 };
+}
+
+/**
+ * A call's card for large text on a phone: the title and the odds, then the buttons, then the rest, over the whole
+ * screen under the header.
+ */
+export function actionsSecond(sheet: SheetModel): SheetModel {
+  const [title, ...rest] = sheet.rows;
+  const odds = rest.findIndex((r) => r.kind === 'kv');
+  if (!title || odds < 0) return { ...sheet, sheetFrac: 1 };
+  const after = rest
+    .filter((_, i) => i !== odds)
+    .map((r): Row => ({ ...r, top: false, ...(r.kind === 'sub' ? { kind: 'dim' } : {}) }));
+  return { ...sheet, rows: [title, { ...rest[odds]!, top: true }, ...after], sheetFrac: 1 };
+}

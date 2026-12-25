@@ -1,3 +1,4 @@
+import { Mirror } from './access/mirror';
 import Phaser from 'phaser';
 import { getLocale, isLocale, onLocaleChange, setLocale, t } from '../i18n';
 import { BattleScene } from './battle/BattleScene';
@@ -65,6 +66,9 @@ async function start(): Promise<void> {
   };
   // dev only: scripted browser checks find the on-screen buttons through this
   if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
+  // the screen reader mirror and the keyboard (M4h)
+  const mirror = new Mirror(game);
+  if (import.meta.env.DEV) (window as unknown as { __mirror: Mirror }).__mirror = mirror;
   window.addEventListener('resize', fit);
   window.addEventListener('orientationchange', () => setTimeout(fit, 200));
 }

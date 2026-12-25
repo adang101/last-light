@@ -26,6 +26,30 @@
         touch-action: none;
         overscroll-behavior: none;
       }
+      /* The screen reader mirror and live regions (M4h): read, never seen, never touched. */
+      .a11y-hidden {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .a11y-ring {
+        position: fixed;
+        box-sizing: border-box;
+        border: 3px solid #ffffff;
+        border-radius: 4px;
+        outline: 2px solid #000000;
+        pointer-events: none;
+        z-index: 10;
+      }
+      .a11y-ring[hidden] {
+        display: none;
+      }
       canvas {
         display: block;
       }

@@ -4,6 +4,7 @@ import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textPx } from '../ui/theme';
 import { HudButton } from './HudButton';
 import type { AfterActionModel, Tone } from './afterAction';
+import { isModal, mute } from '../access/model';
 
 const toneCss = (tone: Tone): string =>
   tone === 'ok'
@@ -42,6 +43,7 @@ export class AfterActionPanel {
         })
         .setResolution(DPR);
     this.dim = scene.add.rectangle(0, 0, 10, 10, 0x000000, 0.7).setOrigin(0, 0).setInteractive();
+    isModal(mute(this.dim));
     this.box = new HoloRect(scene, 'alert', true);
     this.title = text(40, '#ffb23e', true).setOrigin(0.5, 0);
     this.subtitle = text(14, COLORS.textDim).setOrigin(0.5, 0);

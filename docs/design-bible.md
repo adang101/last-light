@@ -2442,6 +2442,15 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - **Replays** show a card again and write nothing. The prologue's cards and the endings are not in the Codex (the title replays the endings).
 - **Not met yet:** a strike notice goes to the strike cards, which show the most urgent first; a finished build or research leaves no entry of its own, only the idle one.
 
+*M4h as built, part 3* (battles with large text, the screen reader mirror, the keyboard):
+
+- **The board keeps 45%.** On a portrait screen where the standing controls would leave less (360 by 640 at any text size, 390 by 844 from 125%), the battle folds them: one card for the soldier, the actions and abilities in a tray behind **Actions** that shuts after a choice, the camera buttons behind **View**, a twist's or the Plough's line behind **Notes**, and no standing move hint. Measured at 59 to 69% of the screen; one extra tap for an action, none for a move or a shot by tapping the target. 390 by 844 at 100% is unchanged (so a landmark's line there still lies over the top of the board).
+- **Large text elsewhere:** a briefing and a call's card put the odds and their buttons first and take the screen under the header; a mid-mission card takes it too; Squads lists the soldiers before the slots and presets; on the war table and cutaway a button that would lie on a banner, a chip or the action buttons is left out (the Signature switch is also in Settings, pinch zooms, the Colony tab has the story chips).
+- **Mirror** (`src/game/access`): read off the display list four times a second and written only on change. Every button speaks for itself, hand-drawn tap targets are marked, scrolling sheets give all their rows and actions, and words belonging to none are read as rows. Live regions say toasts, banners, the event line, strikes, mission banners, every incident, sweep and call, the combat log, previews and the chosen soldier; a repeat within 6 s is dropped.
+- **Keyboard:** Tab and Shift+Tab walk the mirror's buttons with a ring on the canvas; arrows step between buttons, or with none focused between rooms, build spots, hexes or tiles; Enter and Space press; Esc closes or goes back. **The next soldier in battle moved from Tab to N.** Settings lists the keys on a device with a keyboard.
+- **Checks:** `tests/accessibility` (fonts measured from the shipped files by `scripts/measure-fonts.mjs`), and in a real browser `scripts/keyboard-check.mjs` (found a colony, crew a room, build, one battle turn, keys only) and `scripts/large-text-check.mjs` (no overlapping controls on the cutaway and war table).
+- **Not met yet:** not tried with a real screen reader. Colonists and squads on the board cannot be picked by keyboard (rooms' Add worker, the Squads tab and the banners cover the same actions). Research tiles scrolled out of view reach the mirror only through the page button. Camera drag still has no full tap path on the war table or cutaway.
+
 **Cohesion in M4.**
 
 - **One dial per act.** Act I shows the Aegis Alert alone, and Act II adds Signature and Detection. Nothing in Act I is counted toward the Signal; a test checks it.

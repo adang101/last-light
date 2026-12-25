@@ -33,6 +33,15 @@ import { AEGIS_INK, edenKeys } from '../eden/art';
 import { STOCK_ICON } from './art';
 import { resourceName } from './colonyText';
 import type { Row, TopBarModel } from './colonyText';
+import {
+  mute,
+  objectRect,
+  speaks,
+  speaksSheet,
+  spokenText,
+  type SpokenSheet,
+} from '../access/model';
+import { announce } from '../access/announce';
 
 export const HUD_DEPTH = 100;
 const GAP = 4;
@@ -166,6 +175,12 @@ export class TopBar {
       .rectangle(0, 0, 10, 10, 0xffffff, 0.01)
       .setInteractive({ useHandCursor: true });
     hit.on('pointerup', onBack);
+    speaks(hit, () => ({
+      label: spokenText(this.backLabel.text),
+      enabled: true,
+      press: onBack,
+      rect: () => objectRect(hit),
+    }));
     this.back = scene.add
       .container(0, 0, [this.backBox, this.backLabel, hit])
       .setDepth(HUD_DEPTH + 1);
@@ -201,6 +216,7 @@ export class TopBar {
           .setDepth(HUD_DEPTH + 3)
           .setInteractive({ useHandCursor: true });
         popHit.on('pointerup', () => this.onPop());
+        this.speakChip(popHit, 'pop', () => this.onPop());
         this.popHit = popHit;
         this.objects.push(popHit);
       }
@@ -219,6 +235,7 @@ export class TopBar {
           .setDepth(HUD_DEPTH + 4)
           .setInteractive({ useHandCursor: true });
         hit.on('pointerup', () => this.onAlert());
+        this.speakChip(hit, 'alert', () => this.onAlert());
         this.alertHit = hit;
         const glyph = scene.add
           .image(0, 0, '__MISSING')
@@ -235,6 +252,7 @@ export class TopBar {
           .setDepth(HUD_DEPTH + 4)
           .setInteractive({ useHandCursor: true });
         hit.on('pointerup', () => this.onSignal());
+        this.speakChip(hit, 'signal', () => this.onSignal());
         this.signalHit = hit;
         const glyph = scene.add
           .image(0, 0, '__MISSING')
@@ -265,6 +283,20 @@ export class TopBar {
     this.chip('sync').shown = false;
     this.chip('signal').shown = false;
     this.refreshText();
+  }
+
+  /** A chip of the bar that opens something: called what it shows. */
+  private speakChip(hit: Phaser.GameObjects.Rectangle, id: string, press: () => void): void {
+    speaks(hit, () => {
+      const chip = this.chip(id as Parameters<TopBar['chip']>[0]);
+      return {
+        id: hit,
+        label: spokenText(`${chip.label.text} ${chip.value.text}`),
+        enabled: true,
+        press,
+        rect: () => objectRect(hit),
+      };
+    });
   }
 
   private chip(id: string): Chip {
@@ -659,6 +691,18 @@ export class TabBar {
       hit.on('pointerup', () => {
         if (OPEN_TABS.includes(id)) this.onSelect(id);
       });
+      speaks(hit, () => ({
+        id: hit,
+        label:
+          this.active === id
+            ? t('ui.access.selected', { label: spokenText(label.text) })
+            : spokenText([label.text, note.text].filter(Boolean).join(', ')),
+        enabled: OPEN_TABS.includes(id),
+        press: () => {
+          if (OPEN_TABS.includes(id)) this.onSelect(id);
+        },
+        rect: () => objectRect(hit),
+      }));
       this.tabs.push({ id, box, label, note, hit });
       this.objects.push(box, label, note, hit);
     }
@@ -796,6 +840,8 @@ export class DetailPanel {
       .rectangle(0, 0, 10, 10, COLORS.background, 1)
       .setOrigin(0, 0)
       .setDepth(HUD_DEPTH + 10);
+    speaksSheet(this.solid, () => this.speech());
+    mute(this.solid);
     this.box = new HoloRect(scene, 'panel', true).setDepth(HUD_DEPTH + 11);
     this.bars = scene.add.graphics().setDepth(HUD_DEPTH + 12);
     this.close = new Button(scene, 0, 0, {
@@ -934,6 +980,46 @@ export class DetailPanel {
       this.reasons.push(r);
     }
     return this.reasons[i]!;
+  }
+
+  /** The sheet as a screen reader has it: every row and button, in view or scrolled off. */
+  private speech(): SpokenSheet | null {
+    if (!this.visible) return null;
+    const words = (r: Row) => spokenText([r.text, r.value].filter(Boolean).join(': '));
+    return {
+      heading: this.rows.filter((r) => r.kind === 'title').map(words)[0] ?? '',
+      rows: this.rows.filter((r) => r.kind !== 'title' && r.kind !== 'bar').map(words),
+      actions: this.actions.map((a, i) => ({
+        id: a.id,
+        label: spokenText(t(a.labelKey, a.vars)),
+        enabled: a.enabled,
+        ...(a.enabled
+          ? a.noteKey
+            ? { label: spokenText(`${t(a.labelKey, a.vars)}. ${t(a.noteKey)}`) }
+            : {}
+          : a.reasonKey
+            ? { reason: t(a.reasonKey, a.reasonVars) }
+            : {}),
+        press: () => {
+          if (a.enabled) a.onClick();
+        },
+        rect: () => {
+          const btn = this.buttons[i]?.btn;
+          if (!btn?.visible) return null;
+          return {
+            x: btn.x - btn.width / 2,
+            y: btn.y - btn.height / 2,
+            w: btn.width,
+            h: btn.height,
+          };
+        },
+      })),
+      owns: [
+        ...this.buttons.map((b) => b.btn),
+        ...this.slots.flatMap((s) => [s.left, s.right]),
+        ...this.reasons,
+      ],
+    };
   }
 
   /** Re-render with the last placement (rows changed or the screen resized). */
@@ -1324,6 +1410,7 @@ export class EventLine {
   }
 
   show(line: string, now: number): void {
+    announce(line);
     this.label.setText(line);
     this.shownAt = now;
   }
