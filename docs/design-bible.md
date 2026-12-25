@@ -1331,25 +1331,30 @@ The Pale still never land before Act V, and no longer "never fire on the *Ember*
 
 The measure:
 
-> Steadfast was the last fortress world humanity had, and five listening stations stood guard around it. The crews called them the Outers. They sat at the edge of the system, a full day's travel from the shipyards, and they had one task: to see the Pale coming in time for the fleet to meet them. Every ten minutes, each station sent a short signal home to say that it was still there.
+> Steadfast was the last fortress world humanity had, and five listening stations stood guard around it. The crews called them the Outers. They formed a ring eighteen million kilometres out, a full day's flight from the shipyards, and they had one task: to see the Pale coming in time for the fleet to meet them. They reported in turn, one station every two minutes, to say that they were still there.
 >
-> On the bridge of the _Ember_, those signals showed as five green markers in a ring around the planet. Okafor-Reyes had stopped noticing them months ago. She had an unfinished ship to worry about. The _Ember_ was a week from her first trials, a third of her hull plating was still stacked on the dock, and forty thousand colonists were already asleep in her holds.
+> On the bridge of the _Ember_, those reports showed as five green markers in a ring around the planet. Okafor-Reyes had stopped noticing them months ago. She had an unfinished ship to worry about. The _Ember_ was a week from her first trials, a third of her hull plating was still stacked on the dock, and forty thousand colonists were already asleep in her holds.
 >
 > "Outer Four has missed its check-in," Wren said.
 >
-> Okafor-Reyes did not look up from the yard report. Stations missed check-ins. A relay failed, or somebody slept through a watch. "Instrument fault?"
+> Okafor-Reyes did not look up from the yard report. Stations missed check-ins. A transmitter failed, or somebody slept through a watch. "Instrument fault?"
 >
-> "That was my first assumption. Outer Three missed its own ninety seconds later."
+> "That was my first assumption. Outer Five was due two minutes later, and it has missed its own."
 >
-> She looked up then. Two of the markers had gone dark, and as she watched, a third went out. The stations were hours apart by the fastest ship in the fleet, and something had silenced three of them in under five minutes. Only the Pale had ever done that. When they had come to Calder, the outposts had gone quiet first, and the planet had been ash within the day.
+> She looked up then. Two of the markers had gone dark. She watched the clock run to the next report, and Outer One went dark as well.
+>
+> Neighbouring stations were more than a day's flight apart. No ship could have gone from one to the next in two minutes, so there had to be an attacker beside each of them, and not one station had reported seeing anything. The Pale ran without lights, engines or signals. They must have been drifting in for weeks. If they could come that close to a listening station unseen, they could have drifted past it too.
+>
+> She had read the report from Calder, the last colony to fall. The Pale had blinded it first, when the rest of their fleet was already in place. They had been over the planet within the hour.
 >
 > The _Ember_ could not fight in this state. She could not leave, either: her reactor had never been lit, and without it she was only a hull drawing power from the dock. "How long until the reactor can carry the ship?" she asked.
 >
 > "Mr. Moreau's estimate was six days, with the full safety checks."
 >
-> "We don't have six days. Tell him to skip the checks. I want it lit within the hour."
+> "We may not have an hour. Tell him to skip the checks and light it."
 
 - **The narrator orients the reader.** (Owner, Dec 25: narration "can frame the scene, provide context, and fill in the gaps in knowledge readers may have".) Assume a reader who knows nothing but what earlier cards told them. The first time a place, group, device, rank or term matters, say in plain words what it is and why it matters to the people in the scene, before or as it is used. Whatever a screen or instrument shows, say what it stands for. When a plan, deadline or mood changes, put the reason on the page: what the person saw, what they concluded, what will happen if they are wrong.
+- **It has to be true in its own world.** (Owner, Dec 25: "The claims and story should make sense from a logical, mathematical and physics POV.") Every distance, time, speed, number, cause and inference is checked, and the sums are written down in `docs/story-facts.md`, which is canon for all text and dialogue. For each claim ask: could that happen in that time, at that distance? How would they know it, and how long would the signal take? Why did nobody see it or stop it? Do the people, ships and supplies add up? Is the cause big enough for the effect? If the answer needs invented technology, that technology has one stated rule and always obeys it. Fix a hole by changing the event before adding an excuse, and let characters reason correctly from what they can see. Where a game rule is simplified (a build that takes seconds), the text does not draw attention to it or claim a figure the player can see is false.
 - **The cold reader test.** For every scene ask: who are these people, where are they, what is that thing, why now, and why does it matter? Each answer is in this text or in one the player must already have read. Texts that can be met in any order (events, calls, codex) carry their own reminder in a clause.
 - **Narrated prose first.** Close third person, past tense, with one person's eyes and knowledge at a time. Dialogue sits inside narration, with speakers named. A scene opens by placing the reader: who, where, what they are doing, what has just changed.
 - **Full, connected sentences.** Each follows from the one before: seen, understood, decided, done. Short sentences are kept for the moment that needs one. No strings of fragments.
