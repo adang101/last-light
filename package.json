@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "balance": "BALANCE_REPORT=1 vitest run tests/battle/balance.report.test.ts --reporter=dot",
+    "balance:act2": "node scripts/balance-act2.mjs",
     "build:functions": "node scripts/build-functions.mjs",
     "build:pixel": "node scripts/build-pixel.mjs",
     "balance:colony": "node scripts/balance-report.mjs"

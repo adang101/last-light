@@ -4,6 +4,8 @@ import type { Action } from '../../src/shared/battle';
 import { nextTacticalAction } from '../battle/tacticalBot';
 import { act, eventsOfType, scenario, unit } from '../battle/helpers';
 import { applyAction } from '../../src/shared/battle';
+import en from '../../src/i18n/locales/en.json';
+import { KINETIC_SHIELD_MULT } from '../../src/shared/battle/constants';
 
 /** Kel-Vas, Sentinel Prime (Act I boss): an overshield (kinetic does half to it), then a cloak and 6 Motes. */
 describe('Kel-Vas in the battle engine', () => {
@@ -13,6 +15,13 @@ describe('Kel-Vas in the battle engine', () => {
       enemies: [{ defId: 'kel_vas', pos: { x: 5, y: 3 } }],
       seed,
     });
+
+  it('tells the player what bullets do to the overshield, as the rule has it', () => {
+    // Bullets do wear it: the text must not say only energy or explosives break it.
+    expect(KINETIC_SHIELD_MULT).toBe(0.5);
+    expect(en['boss.kel_vas.mechanic']).toMatch(/bullets wear at half strength/);
+    expect(en['boss.kel_vas.mechanic']).not.toMatch(/\bonly\b/);
+  });
 
   it('stands as a boss with an overshield, armour and health', () => {
     const s = fight('cr7');
