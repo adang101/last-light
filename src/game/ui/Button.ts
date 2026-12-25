@@ -80,6 +80,13 @@ export class Button extends Phaser.GameObjects.Container {
     return this.refresh();
   }
 
+  /** Fix the width, wrapping the label inside it (undefined: as wide as the words again). */
+  setWrap(width: number | undefined): this {
+    if (width === this.opts.width) return this;
+    this.opts.width = width;
+    return this.refresh();
+  }
+
   /** Change the minimum width (for buttons that share a row) and re-fit. */
   setMinWidth(w: number): this {
     this.opts.minWidth = w;

@@ -207,6 +207,10 @@ export class Obj {
     }
     return { x, y, w: this.displayWidth, h: this.displayHeight };
   }
+  getBounds() {
+    const r = this.bounds();
+    return { ...r, top: r.y, bottom: r.y + r.h, left: r.x, right: r.x + r.w };
+  }
   get shown(): boolean {
     return this.visible && this.alpha > 0 && (this.parentContainer?.shown ?? true);
   }
@@ -337,6 +341,11 @@ export class Text extends Obj {
   }
   override set height(_v: number) {}
 
+  setStyle(style: TextStyle): this {
+    if (style.fontFamily) this.family = style.fontFamily;
+    if (style.fontSize !== undefined) this.size = parseFloat(String(style.fontSize));
+    return this;
+  }
   setText(t: unknown): this {
     this.text = Array.isArray(t) ? t.join('\n') : String(t ?? '');
     return this;
@@ -453,6 +462,8 @@ export function fakeScene(w: number, h: number): FakeScene {
     add: {
       existing: (o: Obj) => keep(o),
       text: (x: number, y: number, t: unknown, s?: TextStyle) => keep(new Text(x, y, t, s)),
+      circle: (x: number, y: number, r = 0) => keep(origin(new Obj(), x, y, r * 2, r * 2)),
+      tileSprite: (x: number, y: number) => keep(origin(new Obj(), x, y)),
       rectangle: (x: number, y: number, rw = 0, rh = 0) => keep(origin(new Obj(), x, y, rw, rh)),
       zone: (x: number, y: number, rw = 0, rh = 0) => keep(origin(new Obj(), x, y, rw, rh)),
       image: (x: number, y: number) => keep(origin(new Obj(), x, y)),
@@ -478,7 +489,12 @@ export function fakeScene(w: number, h: number): FakeScene {
   return scene;
 }
 
+export class Scene {
+  constructor(_key?: unknown) {}
+}
+
 export default {
+  Scene,
   GameObjects: { Container, Text, Graphics },
   Math: {
     Clamp: (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),

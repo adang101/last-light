@@ -254,7 +254,10 @@ export class BuildMenu {
     const cw = w - PAD * 2;
     const large = textScale() > 1;
     // the words first: with large text a card is as tall as they are, and its stepper stands under them
-    const heads = large ? Math.max(HEADER_H, this.close.height + 8) : HEADER_H;
+    this.title.setText(t('ui.colony.build.title')).setWordWrapWidth(w - this.close.width - PAD * 3);
+    const heads = large
+      ? Math.max(HEADER_H, this.close.height + 8, this.title.height + 24)
+      : HEADER_H;
     this.head = heads;
     this.tops = [0];
     this.items.forEach((item, i) => {
@@ -291,10 +294,7 @@ export class BuildMenu {
     this.scroll.setMax(contentH - h);
     this.solid.setPosition(x, py).setSize(w, h);
     this.box.setSize(w, h).setPosition(x, py);
-    this.title
-      .setText(t('ui.colony.build.title'))
-      .setWordWrapWidth(w - this.close.width - PAD * 3)
-      .setPosition(x + PAD + 4, py + 12);
+    this.title.setPosition(x + PAD + 4, py + 12);
     this.close.setPosition(x + w - PAD - this.close.width / 2, py + heads / 2);
     this.rect = { x, y: py, w, h };
     this.items.forEach((item, i) => {
@@ -311,6 +311,11 @@ export class BuildMenu {
         (o as unknown as Phaser.GameObjects.Image).setAlpha(dim);
       }
     });
+    // a room the campaign has not opened has no card: its parts do not stay behind
+    for (const c of this.cards.slice(this.items.length)) {
+      for (const o of this.cardObjects(c))
+        (o as unknown as Phaser.GameObjects.Image).setVisible(false);
+    }
     this.applyScroll();
   }
 
@@ -339,17 +344,19 @@ export class BuildMenu {
       c.cost.setPosition(cx + 12, cy + 8 + c.name.height + 2);
       c.info.setPosition(cx + 12, cy + 8 + c.name.height + 2 + c.cost.height + 3);
       c.reason.setPosition(cx + 12, c.info.y + c.info.height + 2);
-      const stepW = stepper ? STEP_W * 2 + COUNT_W : COUNT_W;
+      const stepW_ = Math.max(STEP_W, c.less.width);
+      const countW = Math.max(COUNT_W, c.count.width + 8);
+      const stepW = stepper ? stepW_ * 2 + countW : countW;
       const sx = cx + cw - PAD - stepW;
       // large text: the stepper sits at the card's foot, under the words
       const sy =
         textScale() > 1 ? cy + cardH - Math.max(MIN_TAP, c.less.height) / 2 - 4 : cy + cardH / 2;
       if (stepper) {
-        c.less.setPosition(sx + STEP_W / 2, sy);
-        c.count.setPosition(sx + STEP_W + COUNT_W / 2, sy);
-        c.more.setPosition(sx + STEP_W + COUNT_W + STEP_W / 2, sy);
+        c.less.setPosition(sx + stepW_ / 2, sy);
+        c.count.setPosition(sx + stepW_ + countW / 2, sy);
+        c.more.setPosition(sx + stepW_ + countW + stepW_ / 2, sy);
       } else {
-        c.count.setPosition(sx + COUNT_W / 2, sy);
+        c.count.setPosition(sx + countW / 2, sy);
       }
     });
   }

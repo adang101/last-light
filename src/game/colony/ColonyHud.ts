@@ -485,7 +485,7 @@ export class TopBar {
     }
     // large text: the chips stand as tall as their two lines, and the back button as wide as its word
     const rowH = large
-      ? Math.max(CHIP_H, ...this.chips.map((c) => c.label.height + c.value.height + 6))
+      ? Math.max(CHIP_H, ...this.chips.map((c) => c.label.height + c.value.height + 8))
       : CHIP_H;
     this.backLabel.setScale(1);
     const backW = large ? Math.max(56, this.backLabel.width + 14) : short ? 56 : 74;
@@ -531,7 +531,7 @@ export class TopBar {
       // the Signal chip keeps its Detection bar along the foot, so its two lines sit a little higher
       const lift = c.id === 'signal' ? 2 : 0;
       c.label.setPosition(x + c.inset, y + 4 - lift);
-      c.value.setPosition(x + c.inset, y + (large ? 2 + c.label.height : 19) - lift);
+      c.value.setPosition(x + c.inset, y + (large ? 4 + c.label.height : 19) - lift);
       if (c.id === 'pop' && this.popHit) {
         this.popHit.setVisible(true).setPosition(x, y).setSize(c.w, MIN_TAP);
         this.popHit.input?.hitArea.setTo(0, 0, c.w, MIN_TAP);
@@ -1060,8 +1060,11 @@ export class DetailPanel {
         row.kind === 'kv' ? Math.max(60, inner - indent - rightW - 10) : titleW - indent,
       );
       slot.left.setText(row.text);
+      // a long word in the title must not run under the Close button
+      if (row.kind === 'title') fitText(slot.left, titleW - indent);
+      else slot.left.setScale(1);
       const h = Math.max(
-        slot.left.height,
+        slot.left.displayHeight,
         row.kind === 'kv' ? slot.right.height : 0,
         icon ? (large ? PORTRAIT_H : ICON_SIZE) : 0,
       );
