@@ -396,6 +396,7 @@ export class MissionUi {
       top: f.top,
       bottom: TAB_H,
       sheetFrac: sheetFracFor(a.opens),
+      ...(a.actionsFirst ? { actionsFirst: true } : {}),
     });
   }
 

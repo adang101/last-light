@@ -3876,6 +3876,7 @@
   "ui.store.speed.have": "You have",
   "ui.store.speed.floor": "A timer can be cut to a quarter of its full length and no further, and at least a minute is left to finish it.",
   "ui.store.speed.confirm": "Confirm: {cost} Cryo-stock",
+  "ui.store.speed.step": "{minutes} min off: 1 Cryo-stock",
   "ui.store.speed.watch": "Watch an ad: {minutes} min off",
   "ui.store.speed.watch_none": "Watch an ad",
   "ui.store.speed.gone": "That timer has finished.",

@@ -24,7 +24,14 @@ function show(scene: FakeScene, sheet: StoreSheet): void {
     sheet.actions.map((a) => ({ ...a, onClick: () => {} })),
     false,
   );
-  panel.show(sheet.rows, { mode: 'sheet', screenW: W, screenH: H, top: 150, bottom: TAB_H });
+  panel.show(sheet.rows, {
+    mode: 'sheet',
+    screenW: W,
+    screenH: H,
+    top: 150,
+    bottom: TAB_H,
+    ...(sheet.actionsFirst ? { actionsFirst: true } : {}),
+  });
 }
 
 export const STORE_SHEETS: Record<string, Build> = {

@@ -154,6 +154,8 @@ export interface StoreButton {
 export interface StoreSheet {
   rows: Row[];
   actions: StoreButton[];
+  /** The buttons stand above the figures, so the main one is in view on a small screen. */
+  actionsFirst?: boolean;
 }
 
 /** Where a purchase or an ad view has got to. */
@@ -296,24 +298,27 @@ export function speedSheet(
     title,
     { kind: 'sub', text: timerName(state, timer) },
     ...statusRows(status),
-    { kind: 'kv', text: t('ui.store.speed.left'), value: spanText(timer.left) },
+    { kind: 'kv', text: t('ui.store.speed.left'), value: spanText(timer.left), top: true },
   ];
   if (offer.cost > 0) {
     rows.push({
       kind: 'kv',
       text: t('ui.store.speed.becomes'),
       value: spanText(timer.left - offer.minutes),
+      top: true,
     });
     rows.push({
       kind: 'kv',
       text: t('ui.store.speed.cost'),
       value: t('ui.store.amount', { n: offer.cost }),
+      top: true,
     });
   }
   rows.push({
     kind: 'kv',
     text: t('ui.store.speed.have'),
     value: t('ui.store.amount', { n: have }),
+    top: true,
   });
   rows.push({ kind: 'dim', text: t('ui.store.speed.floor') });
 
@@ -336,6 +341,16 @@ export function speedSheet(
       command: { kind: 'dispatch', action: { type: 'speedUp', timer: key, cryo: offer.cost } },
     },
   ];
+  // a smaller step beside the full one: what a single Cryo-stock buys, where that is less than Confirm spends
+  if (!blocked.reasonKey && offer.cost > 1) {
+    actions.push({
+      id: 'step',
+      labelKey: 'ui.store.speed.step',
+      vars: { minutes: speedQuote(timer.removable, 1).minutes },
+      enabled: true,
+      command: { kind: 'dispatch', action: { type: 'speedUp', timer: key, cryo: 1 } },
+    });
+  }
   const ad = adOffer(state, key, minute);
   const why =
     ad.speed!.refusal ??
@@ -352,5 +367,5 @@ export function speedSheet(
     command: { kind: 'ad', timer: key },
   });
   rows.push({ kind: 'dim', text: t('ui.store.ads_left', { n: ad.left, max: AD_DAILY_CAP }) });
-  return { rows, actions };
+  return { rows, actions, actionsFirst: true };
 }

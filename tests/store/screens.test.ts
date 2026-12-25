@@ -2,7 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionCluster } from '../../src/game/colony/ColonyControls';
-import { TopBar } from '../../src/game/colony/ColonyHud';
+import { DetailPanel, TAB_H, TopBar } from '../../src/game/colony/ColonyHud';
+import { collect } from '../../src/game/access/model';
+import { writeSetting } from '../../src/game/settings';
+import { useLegibleFonts } from '../../src/game/ui/theme';
+import { audit } from '../accessibility/audit';
+import { sheetFracFor } from '../../src/game/squads/MissionUi';
 import { topBarModel } from '../../src/game/colony/colonyText';
 import { setStoreClient } from '../../src/game/store/client';
 import { devStoreMode } from '../../src/game/store/devStore';
@@ -186,6 +191,76 @@ describe('speed-up buttons', () => {
       expect(after.ok, key).toBe(true);
       expect(held - after.state.resources.cryo, key).toBe(confirm.vars!.cost);
     }
+  });
+});
+
+describe('the smaller step of a speed-up', () => {
+  const sheetOf = (held: number, key = 'room:rb') => {
+    const s = busy();
+    s.resources.cryo = held;
+    return { s, sheet: speedSheet(s, s.minute, key, null, { kind: 'idle' })! };
+  };
+
+  it('spends one Cryo-stock, for what one buys, beside Confirm', () => {
+    for (const { key } of speedTimers(busy())) {
+      const { s, sheet } = sheetOf(400, key);
+      const [confirm, step] = sheet.actions;
+      expect(confirm!.id).toBe('confirm');
+      if ((confirm!.vars!.cost as number) <= 1) {
+        expect(
+          sheet.actions.map((a) => a.id),
+          key,
+        ).not.toContain('step');
+        continue;
+      }
+      expect(step, key).toMatchObject({ id: 'step', enabled: true });
+      expect(step!.primary).toBeUndefined();
+      if (step!.command.kind !== 'dispatch') throw new Error('not a dispatch');
+      const at = speedTimers(s).findIndex((x) => x.key === key);
+      const before = speedTimers(s)[at]!.left;
+      const after = applyAction(s, step!.command.action, s.minute);
+      expect(after.ok, key).toBe(true);
+      expect(400 - after.state.resources.cryo, key).toBe(1);
+      // (a unit's repair is named by when it is due, so its key moves)
+      const left = speedTimers(after.state)[at]!.left;
+      // what the button says, or a minute more where a fast builder's minutes round
+      expect(Math.abs(before - left - (step!.vars!.minutes as number)), key).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('is not offered where Confirm already spends one, or nothing can be spent', () => {
+    for (const held of [1, 0]) {
+      expect(sheetOf(held).sheet.actions.map((a) => a.id)).not.toContain('step');
+    }
+  });
+
+  it('leaves the main button in view on a small phone in large text', () => {
+    writeSetting('textSize', 1.5);
+    useLegibleFonts(false);
+    for (const { key } of speedTimers(busy())) {
+      const { sheet } = sheetOf(400, key);
+      const scene = fakeScene(360, 640);
+      const panel = new DetailPanel(scene as unknown as Phaser.Scene, () => {});
+      panel.setActions(
+        sheet.actions.map((a) => ({ ...a, onClick: () => {} })),
+        false,
+      );
+      panel.show(sheet.rows, {
+        mode: 'sheet',
+        screenW: 360,
+        screenH: 640,
+        top: 150,
+        bottom: TAB_H,
+        sheetFrac: sheetFracFor('store'), // as the game shows it
+        ...(sheet.actionsFirst ? { actionsFirst: true } : {}),
+      });
+      const main = collect(scene.all.filter((o) => !o.parentContainer)).actions.find((a) =>
+        a.label.startsWith('Confirm'),
+      );
+      expect(main?.rect(), key).not.toBeNull();
+      expect(audit(scene, 360, 640), key).toEqual([]);
+    }
+    writeSetting('textSize', 1);
   });
 });
 

@@ -124,7 +124,12 @@ export class StoreUi {
         releaseStoreArt(this.host.scene);
       },
     };
-    this.host.openInfo({ ...after, rows: this.sheet()?.rows ?? [] });
+    const first = this.sheet();
+    this.host.openInfo({
+      ...after,
+      rows: first?.rows ?? [],
+      ...(first?.actionsFirst ? { actionsFirst: true } : {}),
+    });
   }
 
   private toAction(a: StoreButton): PanelAction {

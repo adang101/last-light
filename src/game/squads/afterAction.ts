@@ -29,6 +29,8 @@ export interface AfterAction {
   live?: () => Row[];
   /** The sheet's buttons (the Signal sheet's), read again whenever the rows are. */
   actions?: () => PanelAction[];
+  /** The buttons stand above the rows. */
+  actionsFirst?: boolean;
   /** The sheet closed or gave way to another (the store's art is released). */
   onClose?: () => void;
 }
