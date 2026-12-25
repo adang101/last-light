@@ -5,9 +5,11 @@
 import {
   applyAction,
   canPerform,
+  getAvailableActions,
   getReachableTiles,
   getVisibleEnemies,
   isExplored,
+  objectivePhase,
 } from '../../src/shared/battle';
 import type { Action, BattleState } from '../../src/shared/battle';
 import { fieldFrom } from '../battle/knowledge';
@@ -37,7 +39,44 @@ export function nextCallAction(state: BattleState): Action | null {
       }
     }
   }
-  return inner(state);
+  return escort(state) ?? inner(state);
+}
+
+/**
+ * A player who cares about the people: fetches any still waiting once the objective is done (or as soon as their camp
+ * is in the explored ground and nothing is in sight), and holds the way out until everybody has walked into it.
+ */
+function escort(state: BattleState): Action | null {
+  const left = (state.survivors ?? []).filter((s) => s.status !== 'out');
+  if (left.length === 0) return null;
+  const soldiers = state.units.filter(
+    (u) => u.team === 'player' && u.status === 'active' && u.ap > 0,
+  );
+  const fighting = soldiers.some((u) =>
+    getAvailableActions(state, u.id).some((o) => o.type === 'shoot' && o.available),
+  );
+  if (fighting) return null;
+  const done = objectivePhase(state) !== 'interact';
+  const waiting = left.find(
+    (s) => s.status === 'waiting' && (done || isExplored(state, s.pos.x, s.pos.y)),
+  );
+  if (waiting && getVisibleEnemies(state).length === 0 && soldiers.length > 0) {
+    const field = fieldFrom(state, [waiting.pos]);
+    const at = (p: { x: number; y: number }) => field[p.y]?.[p.x] ?? Infinity;
+    const u = [...soldiers].sort((a, b) => at(a.pos) - at(b.pos))[0]!;
+    const step = getReachableTiles(state, u.id, 1).sort((a, b) => at(a) - at(b))[0];
+    if (step && at(step) < at(u.pos)) {
+      return { type: 'move', unitId: u.id, to: { x: step.x, y: step.y } };
+    }
+  }
+  // Nobody leaves while somebody is still on the way: whoever would, covers the zone instead.
+  const next = inner(state);
+  if (next?.type !== 'evac') return null;
+  const unit = next.unitId;
+  for (const type of ['overwatch', 'hunker'] as const) {
+    if (canPerform(state, { type, unitId: unit }).ok) return { type, unitId: unit };
+  }
+  return { type: 'endTurn' };
 }
 
 export interface Fight {

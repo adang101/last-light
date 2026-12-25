@@ -6,6 +6,8 @@
  * and prints the counts; it is split over two files so they run side by side.
  */
 import { describe, expect, it } from 'vitest';
+import { survivorsSaved } from '../../src/shared/battle';
+import type { BattleState } from '../../src/shared/battle';
 import type { ArchetypeId, TwistId } from '../../src/data/calls';
 import { contact, fightCall } from './fight';
 import { PAIRINGS } from './helpers';
@@ -28,6 +30,10 @@ const SAMPLE: readonly [ArchetypeId, TwistId, number][] = [
   ['quiet_ground', 'guest', 101],
 ];
 
+/** A victory, and on a map with people, at least one of them brought out: with none the call has failed. */
+export const won = (state: BattleState): boolean =>
+  state.outcome === 'victory' && (!state.survivors?.length || survivorsSaved(state) > 0);
+
 export function winnable(part: number): void {
   const list: readonly [ArchetypeId, TwistId, number?][] = FULL ? PAIRINGS : SAMPLE;
   const mine = list.filter((_, i) => i % 2 === part);
@@ -45,7 +51,7 @@ export function winnable(part: number): void {
         for (const seed of seeds) {
           const f = fightCall(spec, seed);
           fought++;
-          if (f.state.outcome !== 'victory') continue;
+          if (!won(f.state)) continue;
           wins++;
           if (!quickest || f.turns < quickest.turns) quickest = { seed, turns: f.turns };
           if (!FULL) break;

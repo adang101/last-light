@@ -386,8 +386,10 @@ export class IsoRenderer {
           padding: { x: 4, y: 2 },
         })
         .setOrigin(0.5, 1)
+        .setDepth(DEPTH_OVERLAY + 1)
         .setResolution(DPR);
       this.world.add(this.lightLabel);
+      this.world.sort('depth'); // over walls and fences
     }
     // The same size on the screen at every zoom.
     this.lightLabel
