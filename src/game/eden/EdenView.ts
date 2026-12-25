@@ -12,6 +12,16 @@ import { hexKey } from '../../shared/eden/hex';
 import { crewOf } from '../../shared/eden/rules';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { DPR, pointerXY } from '../ui/display';
+import {
+  GLIDE_STOP,
+  GLIDE_TAU_MS,
+  ZOOM_IDLE_MS,
+  flickVelocity,
+  settleStep,
+  type Sample,
+} from '../colony/feel/camera';
+import { WheelReader } from '../colony/feel/pointer';
+import { timeOf } from '../colony/feel/ShipInput';
 import { COLORS, textScale } from '../ui/theme';
 import {
   getBoardNoticeSeen,
@@ -82,7 +92,6 @@ import {
   cycleZoom,
   stepZoom,
   tableToScreen,
-  wheelFactor,
   zoomAt,
   zoomLimits,
 } from './mapView';
@@ -134,7 +143,7 @@ import { recallCandidates, sendCandidates, sendWarning } from './settlementPanel
 import { checkMinute } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 import { lastShuttleRun, stripModel } from './shuttleStrip';
-import { loopFrame, motionTween, reducedMotion, wave } from '../motion';
+import { easeShare, loopFrame, motionTween, reducedMotion, wave } from '../motion';
 import { mute } from '../access/model';
 import { step, type CursorSpot } from '../access/cursor';
 
@@ -283,6 +292,18 @@ export class EdenView {
   private fitted = false;
   private dragStart: { x: number; y: number } | null = null;
   private dragging = false;
+  /** M4k: the ship's wheel, trackpad and glide, on the war table too. */
+  private readonly wheel = new WheelReader();
+  private samples: Sample[] = [];
+  private glide = { vx: 0, vy: 0 };
+  private wheelZoom: {
+    target: number;
+    start: number;
+    sx: number;
+    sy: number;
+    idle: number;
+  } | null = null;
+  private lastFrame = 0;
   private pinch: {
     dist: number;
     zoom: number;
@@ -1769,16 +1790,93 @@ export class EdenView {
       const pos = pointerXY(p);
       this.dragStart = { x: pos.x, y: pos.y };
       this.dragging = false;
+      this.halt();
+      this.samples = [{ t: timeOf(p), x: pos.x, y: pos.y }];
     });
     input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
     input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p));
-    input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+    input.on('wheel', (p: Phaser.Input.Pointer) => {
       if (!this.shownFlag || this.picker.isOpen) return;
       const pos = pointerXY(p);
       const vp = this.viewport;
       if (pos.x < vp.x || pos.x > vp.x + vp.w || pos.y < vp.y || pos.y > vp.y + vp.h) return;
-      this.zoomBy(wheelFactor(dy), pos.x, pos.y);
+      const e = p.event as WheelEvent;
+      const meaning = this.wheel.read({
+        dx: e.deltaX,
+        dy: e.deltaY,
+        mode: e.deltaMode,
+        ctrl: e.ctrlKey,
+        shift: e.shiftKey,
+        t: performance.now(),
+      });
+      if (meaning.kind === 'pan') return this.pan(-meaning.dx, -meaning.dy);
+      // continuous towards the pointer; it settles on a crisp step when the wheel rests
+      const start = this.wheelZoom?.start ?? this.view.zoom;
+      const from = this.wheelZoom?.target ?? this.view.zoom;
+      const target = Math.min(this.limits.max, Math.max(this.limits.min, from * meaning.factor));
+      this.stopZoom();
+      this.wheelZoom = { target, start, sx: pos.x, sy: pos.y, idle: 0 };
     });
+  }
+
+  private halt(): void {
+    this.glide = { vx: 0, vy: 0 };
+    this.wheelZoom = null;
+  }
+
+  /** The crisp zooms between the limits (none without pixel art: any zoom is crisp enough). */
+  private crispSteps(): number[] {
+    const step = this.zoomStep;
+    const out: number[] = [];
+    for (
+      let z = Math.ceil(this.limits.min / step - 1e-6) * step;
+      z <= this.limits.max + 1e-6;
+      z += step
+    )
+      out.push(z);
+    return out;
+  }
+
+  /** A frame of the glide and of the wheel's zoom. */
+  private moveCamera(time: number): void {
+    const dt = Math.min(100, Math.max(0, time - this.lastFrame));
+    this.lastFrame = time;
+    const z = this.wheelZoom;
+    if (z) {
+      z.idle += dt;
+      let settled = false;
+      if (z.idle >= ZOOM_IDLE_MS) {
+        if (this.pixel) {
+          const steps = this.crispSteps();
+          if (steps.length > 0) z.target = settleStep(z.target, z.start, steps);
+        }
+        settled = true;
+      }
+      const k = easeShare(dt, 60);
+      let zoom = this.view.zoom * Math.pow(z.target / this.view.zoom, k);
+      if (Math.abs(zoom - z.target) < z.target * 0.002) zoom = z.target;
+      this.setView(zoomAt(this.view, this.viewport, zoom, z.sx, z.sy));
+      if (settled && zoom === z.target) this.wheelZoom = null;
+    }
+    const g = this.glide;
+    if (g.vx === 0 && g.vy === 0) return;
+    const decay = Math.exp(-dt / GLIDE_TAU_MS);
+    const share = ((1 - decay) * GLIDE_TAU_MS) / 1000;
+    this.setView(panBy(this.view, g.vx * share, g.vy * share));
+    g.vx *= decay;
+    g.vy *= decay;
+    if (Math.hypot(g.vx, g.vy) < GLIDE_STOP) this.glide = { vx: 0, vy: 0 };
+  }
+
+  /** The Q, E and F keys (M4k). */
+  stepZoom(dir: 1 | -1): void {
+    const vp = this.viewport;
+    this.zoomBy(dir > 0 ? 1.25 : 0.8, vp.x + vp.w / 2, vp.y + vp.h / 2);
+  }
+
+  frameAll(): void {
+    this.halt();
+    this.zoomTo(this.viewOfRegion(homeRegion(this.host.state)));
   }
 
   /** Zoom by a factor around a screen point (clamped). */
@@ -1810,6 +1908,12 @@ export class EdenView {
 
   private onMove(p: Phaser.Input.Pointer): void {
     if (!this.shownFlag) return;
+    if (!p.wasTouch) {
+      const canvas = this.scene.game.canvas;
+      const over = this.scene.input.hitTestPointer(p)[0];
+      if (over === this.zone)
+        canvas.style.cursor = this.dragging ? 'grabbing' : p.isDown ? '' : 'grab';
+    }
     if (this.pinch) {
       this.stopZoom();
       const f = this.fingers();
@@ -1836,6 +1940,8 @@ export class EdenView {
       }
       if (this.dragging) {
         this.pan((p.x - p.prevPosition.x) / DPR, (p.y - p.prevPosition.y) / DPR);
+        this.samples.push({ t: timeOf(p), x: pos.x, y: pos.y });
+        if (this.samples.length > 12) this.samples.shift();
       }
       return;
     }
@@ -1861,7 +1967,13 @@ export class EdenView {
     const wasDrag = this.dragging;
     this.dragStart = null;
     this.dragging = false;
+    if (started && wasDrag && !reducedMotion()) {
+      this.glide = flickVelocity(this.samples, timeOf(p));
+    }
     if (!started || wasDrag) return;
+    // the right button closes; the middle one only drags
+    if (p.button === 2) return void this.escape();
+    if (p.button > 0) return;
     const pos = pointerXY(p);
     this.tap(pos.x, pos.y);
   }
@@ -2082,6 +2194,7 @@ export class EdenView {
   }
 
   update(time: number): void {
+    this.moveCamera(time);
     if (!this.shownFlag) return;
     this.syncMarkers(time);
     this.syncCovering(time);

@@ -110,6 +110,16 @@ interface Found {
   node: unknown;
 }
 
+/** Is a cover (a card, a list, a full-screen sheet) showing among these top-level objects? */
+export function modalUp(roots: readonly unknown[]): boolean {
+  const walk = (node: Node): boolean => {
+    if (node.visible === false || node.alpha === 0) return false;
+    if (node.getData?.(MODAL)) return true;
+    return Array.isArray(node.list) && (node.list as Node[]).some(walk);
+  };
+  return (roots as Node[]).some(walk);
+}
+
 /** Everything that can be read and pressed among these top-level objects. */
 export function collect(roots: readonly unknown[]): Reading {
   const sheets: { depth: number; sheet: SpokenSheet }[] = [];
