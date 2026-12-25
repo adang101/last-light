@@ -7,8 +7,11 @@ import type { ColonyEvent, ColonyState, Incident, Room } from '../colony/types';
 
 const numeric = (id: string): number => Number(id.slice(1));
 
+/** What the decks' graph needs of a room (a ship battle's rooms have it too). */
+export type Footprint = Pick<Room, 'id' | 'type' | 'layer' | 'x' | 'cells'>;
+
 /** Rooms that can be reached from a room: the neighbours on its deck, and the rooms above and below that overlap it. */
-function linked(s: Pick<ColonyState, 'rooms'>, room: Room): Room[] {
+export function linked<R extends Footprint>(s: { rooms: readonly R[] }, room: Footprint): R[] {
   return s.rooms.filter((r) => {
     if (r.id === room.id) return false;
     const overlap = r.x < room.x + room.cells && room.x < r.x + r.cells;
@@ -18,14 +21,14 @@ function linked(s: Pick<ColonyState, 'rooms'>, room: Room): Room[] {
 }
 
 /** Steps from each room to the Bridge through the ship's decks (the Bridge is 0). Rooms with no way there are absent. */
-export function distanceToBridge(s: Pick<ColonyState, 'rooms'>): Map<string, number> {
+export function distanceToBridge(s: { rooms: readonly Footprint[] }): Map<string, number> {
   const dist = new Map<string, number>();
   const bridge = s.rooms.find((r) => r.type === 'command_bunker');
   if (!bridge) return dist;
   dist.set(bridge.id, 0);
-  let frontier = [bridge];
+  let frontier: Footprint[] = [bridge];
   while (frontier.length > 0) {
-    const next: Room[] = [];
+    const next: Footprint[] = [];
     for (const r of frontier) {
       for (const n of linked(s, r)) {
         if (dist.has(n.id)) continue;
@@ -39,11 +42,14 @@ export function distanceToBridge(s: Pick<ColonyState, 'rooms'>): Map<string, num
 }
 
 /** The room boarders in `room` cut into next: the linked room nearest the Bridge (ties by id), or none when they are at it. */
-export function nextTowardBridge(s: Pick<ColonyState, 'rooms'>, room: Room): Room | undefined {
+export function nextTowardBridge<R extends Footprint>(
+  s: { rooms: readonly R[] },
+  room: Footprint,
+): R | undefined {
   const dist = distanceToBridge(s);
   const here = dist.get(room.id);
   if (here === undefined || here === 0) return undefined;
-  return linked(s, room)
+  return linked<R>(s, room)
     .filter((r) => (dist.get(r.id) ?? Infinity) < here)
     .sort(
       (a, b) =>

@@ -1,0 +1,432 @@
+import { describe, expect, it } from 'vitest';
+import { ROOMS, takesCrew } from '../../src/data/colony/rooms';
+import { ANVIL_RANGE, HANGAR_DECK } from '../../src/data/maps';
+import { HANGAR_SITES } from '../../src/data/maps/hangar_deck';
+import { propPiece } from '../../src/game/pixel/boardProps';
+import { PixelBoard } from '../../src/game/pixel/board';
+import { hangarTheme } from '../../src/game/pixel/boardThemes';
+import type { PixelBuffer } from '../../src/game/pixel/buffer';
+import { BATTLE_ICONS, battleIcon } from '../../src/game/pixel/icons/battleIcons';
+import { pixelHash } from '../../src/game/pixel/icons/ink';
+import { PALETTE, ROCK, TRANSPARENT } from '../../src/game/pixel/palette';
+import {
+  COLONIST_H,
+  COLONIST_W,
+  OUTFITS,
+  colonistLook,
+  colonistSheet,
+} from '../../src/game/pixel/ship/colonist';
+import {
+  CARRY,
+  CREW_MOTIONS,
+  CREW_MOTION_NAMES,
+  DANGLE_GRIP,
+  MOTION_FOOT,
+  MOTION_H,
+  MOTION_W,
+  SECOND_WORK,
+  carriedFrame,
+  crewFrame,
+  motionFrame,
+} from '../../src/game/pixel/ship/crewMotions';
+import {
+  CARD_IDS,
+  ENEMY_ART_IDS,
+  FALL_MS,
+  FX,
+  FX_NAMES,
+  HULL_STAGES,
+  JUMP_MS,
+  JUMP_STILL_MS,
+  LAMP_STEP_MS,
+  LAUNCH_GAP_MS,
+  LAUNCH_MS,
+  ROOM_LOOKS,
+  SCREEN_IDLE,
+  SHOT_ART,
+  WING,
+  battleKeys,
+  emberBattleLayout,
+  enemyDeathKeys,
+  enemyDesign,
+  fxAt,
+  iconKeys,
+  jumpAt,
+  jumpKeys,
+  kindlingSprite,
+  shipbattleArt,
+  shipbattleKeys as K,
+  slipKeys,
+  slipLamps,
+  wingPlace,
+  type WingPhase,
+} from '../../src/game/pixel/shipbattle';
+import { bakeTileSet, setsForTheme } from '../../src/game/pixel/tileAtlas';
+import { parseMap, validateMap, type TileType } from '../../src/shared/battle';
+
+const inPalette = (b: PixelBuffer): boolean => b.px.every((c) => c < PALETTE.length);
+/** The pictures that may be empty: a fire's thin frame, the ends of things that go out. */
+const drawn = (key: string): PixelBuffer => {
+  const b = shipbattleArt(key);
+  if (!b) throw new Error(`no art for ${key}`);
+  return b;
+};
+const NEED = { cells: 4, layers: 2, half: true, flak: 3, screen: 2, layerHeight: 300 } as const;
+
+describe('K3 the ship battle art', () => {
+  it('paints every key of a battle with each enemy, in the palette and the same twice', () => {
+    for (const enemy of ENEMY_ART_IDS) {
+      const keys = [...battleKeys({ enemy, ...NEED }), ...enemyDeathKeys(enemy)];
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const [i, key] of keys.entries()) {
+        const b = drawn(key);
+        expect(inPalette(b), key).toBe(true);
+        if (i % 23 === 0) expect(pixelHash(drawn(key)), key).toBe(pixelHash(b));
+      }
+    }
+  }, 60_000);
+
+  it('paints the slip, the jump, the worlds, the cards and the icons', () => {
+    const keys = [
+      ...slipKeys(),
+      ...jumpKeys(),
+      ...iconKeys(),
+      ...CARD_IDS.map((c) => K.card(c)),
+      ...[0, 1, 2, 3, 4].map((s) => K.steadfast(s, 14 - s, s)),
+      ...[0, 1, 2].map((s) => K.eden(s, s === 2 ? 31 : 0)),
+    ];
+    for (const key of keys) {
+      const b = drawn(key);
+      expect(inPalette(b), key).toBe(true);
+      expect(b.bounds(), key).not.toBeNull();
+    }
+  }, 60_000);
+
+  it('knows no other keys', () => {
+    for (const key of [
+      'shipbattle',
+      'shipbattle.nothing.1',
+      K.hull('pale_cutter', HULL_STAGES),
+      K.room('aegis_vigil', 5, 'whole'),
+      K.fx('hit.shell', FX['hit.shell'].frames),
+      'shipbattle.fx.toString:0',
+      K.kindling(WING, 'level0'),
+      'shipbattle.enemy.moon.hull.0',
+      'shipbattle.icon.room.core.20',
+    ])
+      expect(shipbattleArt(key), key).toBeNull();
+  });
+
+  it("orders an enemy's rooms as the rules do, apart from each other, each look and stage its own picture", () => {
+    for (const id of ENEMY_ART_IDS) {
+      const d = enemyDesign(id);
+      expect(d.rooms.map((r) => r.kind)).toEqual(['screen', 'guns', 'core', 'drive', 'bays']);
+      for (const [i, r] of d.rooms.entries()) {
+        expect(
+          r.x >= 0 && r.y >= 0 && r.x + r.w <= d.w && r.y + r.h <= d.h,
+          `${id} ${r.kind}`,
+        ).toBe(true);
+        expect(new Set(ROOM_LOOKS.map((l) => pixelHash(drawn(K.room(id, i, l))))).size).toBe(
+          ROOM_LOOKS.length,
+        );
+        for (const o of d.rooms.slice(i + 1))
+          expect(
+            r.x + r.w <= o.x || o.x + o.w <= r.x || r.y + r.h <= o.y || o.y + o.h <= r.y,
+            `${id} ${r.kind} ${o.kind}`,
+          ).toBe(true);
+      }
+      expect(new Set([0, 1, 2, 3].map((s) => pixelHash(drawn(K.hull(id, s))))).size).toBe(
+        HULL_STAGES,
+      );
+    }
+  }, 60_000);
+
+  it('tells the rooms apart without colour: no two openings of a ship have the same outline', () => {
+    const solid = (b: PixelBuffer): string =>
+      Array.from(b.px, (c) => (c === TRANSPARENT ? '.' : '#')).join('') + b.w;
+    for (const id of ENEMY_ART_IDS)
+      expect(
+        new Set(enemyDesign(id).rooms.map((_, i) => solid(drawn(K.room(id, i, 'whole'))))).size,
+      ).toBe(5);
+    for (const size of [16, 24] as const)
+      expect(new Set(BATTLE_ICONS.map((i) => solid(battleIcon(i, size)))).size).toBe(
+        BATTLE_ICONS.length,
+      );
+  });
+
+  it('gives every effect its size, a standing frame for reduced motion, and an end', () => {
+    for (const n of FX_NAMES) {
+      const d = FX[n];
+      expect([drawn(K.fx(n, 0)).w, drawn(K.fx(n, 0)).h], n).toEqual([d.w, d.h]);
+      expect(drawn(K.fx(n, d.still)).bounds(), n).not.toBeNull();
+      expect(fxAt(n, 0, true)).toBe(d.still);
+      if (d.ms > 0) expect(fxAt(n, d.ms * d.frames), n).toBe(d.cycles ? 0 : null);
+      if (d.ms > 0 && !d.cycles) expect(fxAt(n, d.ms * d.frames, true), n).toBeNull();
+    }
+  });
+
+  it('has a picture for every weapon it names, in flight and landing', () => {
+    for (const [w, a] of Object.entries(SHOT_ART)) {
+      expect((a.fly !== undefined) !== (a.beam !== undefined), w).toBe(true);
+      expect(shipbattleArt(K.fx((a.fly ?? a.beam)!, 0)), w).not.toBeNull();
+      expect(shipbattleArt(K.fx(a.hit, 0)), w).not.toBeNull();
+    }
+  });
+
+  it('paints sixteen numbers that differ, facing either way', () => {
+    for (const face of [1, -1] as const)
+      expect(
+        new Set(
+          Array.from({ length: WING }, (_, i) => pixelHash(kindlingSprite(i, 'level0', face))),
+        ).size,
+      ).toBe(WING);
+  });
+
+  it('flies the wing without a jump between its phases', () => {
+    const L = emberBattleLayout({ cells: 4, layers: 2 });
+    const f = { doors: L.doors, cx: 1150, cy: 400, rx: 150, ry: 70, enemy: { x: 1300, y: 200 } };
+    const launch = LAUNCH_MS + WING * LAUNCH_GAP_MS;
+    const step = 16;
+    for (let i = 0; i < WING; i++) {
+      const last = wingPlace(i, 'launch', launch, f);
+      expect(last).toEqual(wingPlace(i, 'screen', launch, f));
+      expect(wingPlace(i, 'launch', 0, f).shown).toBe(false);
+      for (const phase of ['launch', 'screen', 'attack', 'break', 'home'] as WingPhase[]) {
+        let p = wingPlace(i, phase, 0, f);
+        for (let ms = step; ms < 5000; ms += step) {
+          const q = wingPlace(i, phase, ms, f);
+          if (p.shown && q.shown)
+            expect(Math.hypot(q.x - p.x, q.y - p.y), `${phase} ${i} ${ms}`).toBeLessThan(30);
+          expect(Number.isInteger(q.x) && Number.isInteger(q.y)).toBe(true);
+          p = q;
+        }
+      }
+      expect(wingPlace(i, 'fall', FALL_MS, f).shown).toBe(false);
+      // reduced motion: they hang still
+      expect(wingPlace(i, 'screen', 100, f, 0, true)).toEqual(
+        wingPlace(i, 'screen', 3100, f, 0, true),
+      );
+    }
+  });
+
+  it('jumps once: the ship leaves, never comes back, and no white with reduced motion', () => {
+    let gone = false;
+    let white = 0;
+    for (let ms = 0; ms <= JUMP_MS; ms += 10) {
+      const j = jumpAt(ms);
+      if (gone) expect(j.ship).toBe(false);
+      gone ||= !j.ship;
+      if (j.white) white += 10;
+      expect(jumpAt(ms, true).white).toBe(false);
+      expect(jumpAt(ms, true).dx).toBe(0);
+    }
+    expect(gone).toBe(true);
+    expect(white).toBeLessThanOrEqual(100);
+    expect(jumpAt(JUMP_MS).phase).toBe('done');
+    expect(jumpAt(JUMP_STILL_MS, true).phase).toBe('done');
+  });
+
+  it("puts the slip's lamps out in a row, one after another", () => {
+    const n = 14;
+    const out = (ms: number): number =>
+      Array.from({ length: n }, (_, i) => slipLamps(i, n, ms)).filter((l) => l === 2).length;
+    expect(out(-1)).toBe(0);
+    let was = 0;
+    for (let ms = 0; ms <= n * LAMP_STEP_MS; ms += 10) {
+      const now = out(ms);
+      expect(now - was).toBeGreaterThanOrEqual(0);
+      expect(now - was).toBeLessThanOrEqual(1);
+      was = now;
+    }
+    expect(was).toBe(n);
+    expect(slipLamps(13, n, 0, true)).toBe(2);
+  });
+
+  it('leaves the cutaway whole however hurt: the hull is open where the rooms are', () => {
+    for (const g of [
+      { cells: 4, layers: 2 },
+      { cells: 6, layers: 3 },
+    ]) {
+      const L = emberBattleLayout(g);
+      const b = drawn(K.ember(g, 3));
+      expect([b.w, b.h]).toEqual([L.w, L.h]);
+      let covered = 0;
+      for (let y = L.inner.y; y < L.inner.y + L.inner.h; y++)
+        for (let x = L.inner.x; x < L.inner.x + L.inner.w; x++)
+          if (b.get(x, y) !== TRANSPARENT) covered++;
+      expect(covered).toBe(0);
+    }
+    expect(SCREEN_IDLE).toBe(4);
+  });
+});
+
+describe('K3 crew motions', () => {
+  it('fit their cell for every outfit, armed or not, and differ frame from frame', () => {
+    const looks = OUTFITS.flatMap((o, i) => [
+      colonistLook(`k${i}`, o),
+      ...(i % 3 === 0 ? [colonistLook(`n${i}`, o, undefined, true)] : []),
+    ]);
+    for (const [n, look] of looks.entries())
+      for (const m of CREW_MOTION_NAMES) {
+        const d = CREW_MOTIONS[m];
+        // every motion for every look, one frame each; all its frames for a look in turn
+        const all = CREW_MOTION_NAMES.indexOf(m) % looks.length === n;
+        const frames = all ? Array.from({ length: d.frames }, (_, f) => f) : [d.still];
+        const seen = new Set<number>();
+        for (const f of frames) {
+          const b = crewFrame(look, m, f);
+          expect([b.w, b.h]).toEqual([MOTION_W, MOTION_H]);
+          expect(inPalette(b)).toBe(true);
+          const box = b.bounds()!;
+          expect(box.x0 > 0 && box.y0 > 0 && box.x1 < MOTION_W - 1, `${m} ${f}`).toBe(true);
+          seen.add(pixelHash(b));
+        }
+        // a swing may pass through the same place on its way back, never more
+        expect(seen.size, m).toBeGreaterThanOrEqual(Math.max(1, frames.length - 1));
+      }
+  }, 60_000);
+
+  it('stand on MOTION_FOOT', () => {
+    const box = crewFrame(colonistLook('f', 'casual'), 'read', 0).bounds()!;
+    expect(Math.abs(box.y1 - MOTION_FOOT.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs((box.x0 + box.x1) / 2 - MOTION_FOOT.x)).toBeLessThanOrEqual(3);
+  });
+
+  it('hold still on one frame with reduced motion, and play once when they should', () => {
+    for (const m of CREW_MOTION_NAMES) {
+      const d = CREW_MOTIONS[m];
+      expect(motionFrame(m, 987, true)).toBe(d.still);
+      expect(d.still).toBeLessThan(d.frames);
+      if (d.ms > 0) expect(motionFrame(m, d.ms * d.frames)).toBe(d.cycles ? 0 : d.frames - 1);
+    }
+    expect(motionFrame('carry', CARRY.ms * CARRY.frames)).toBe(0);
+  });
+
+  it('is held by the hands: there is a figure at the grip, and nothing above it but fingers', () => {
+    for (const o of OUTFITS) {
+      const b = crewFrame(colonistLook('g', o), 'dangle', 0);
+      const near = (r: number): boolean => {
+        for (let y = -r; y <= r; y++)
+          for (let x = -r - 3; x <= r + 3; x++)
+            if (b.get(DANGLE_GRIP.x + x, DANGLE_GRIP.y + y) !== TRANSPARENT) return true;
+        return false;
+      };
+      expect(near(3), o).toBe(true);
+      expect(b.bounds()!.y0, o).toBeGreaterThan(DANGLE_GRIP.y - 8);
+    }
+  });
+
+  it('has a second work motion for every kind of room with a crew', () => {
+    for (const { id: r } of ROOMS.filter(takesCrew))
+      expect(CREW_MOTIONS[SECOND_WORK[r]!], r).toBeDefined();
+  });
+
+  it('carries whoever is hurt, in their own clothes', () => {
+    const a = colonistLook('a', 'hardhat');
+    expect(pixelHash(carriedFrame(a, colonistLook('b', 'labcoat'), 0))).not.toBe(
+      pixelHash(carriedFrame(a, colonistLook('b', 'casual'), 0)),
+    );
+  });
+
+  it("leaves the ship's own colonists as they were", () => {
+    const sheet = colonistSheet(colonistLook('c1', 'officer'));
+    expect([sheet.w % COLONIST_W, sheet.h % COLONIST_H]).toEqual([0, 0]);
+    expect(pixelHash(sheet)).toBe(2166217448);
+  });
+});
+
+describe('K3 the hangar deck', () => {
+  const tiles = parseMap(HANGAR_DECK).tiles;
+  const at = (x: number, y: number): TileType | undefined => tiles[y]?.[x];
+
+  it("is a legal map of the Anvil range's size", () => {
+    expect(validateMap(HANGAR_DECK)).toEqual([]);
+    expect([HANGAR_DECK.width, HANGAR_DECK.height]).toEqual([
+      ANVIL_RANGE.width,
+      ANVIL_RANGE.height,
+    ]);
+  });
+
+  it('stands its hole, boats and loader on the tiles the rules know', () => {
+    const S = HANGAR_SITES;
+    for (let x = S.hole.x0; x <= S.hole.x1; x++) expect(at(x, S.hole.y)).not.toBe('full');
+    for (const x of [S.hole.x0 - 1, S.hole.x1 + 1]) expect(at(x, S.hole.y)).toBe('full');
+    expect(at(S.loader.x, S.loader.y)).toBe('full');
+    expect(at(S.loader.x - 1, S.loader.y)).toBe('half');
+    for (const b of S.boats)
+      for (let i = 0; i < 3; i++)
+        expect(at(b.along === 'x' ? b.x + i : b.x, b.along === 'x' ? b.y : b.y + i)).toBe('full');
+  });
+
+  it('meets the enemy in the order the script teaches: nobody near the start, one alone first', () => {
+    const start = HANGAR_DECK.soldierSpawns;
+    const far = (p: { x: number; y: number }): number =>
+      Math.min(...start.map((s) => Math.max(Math.abs(s.x - p.x), Math.abs(s.y - p.y))));
+    const pods = HANGAR_DECK.pods
+      .map((p) => ({ n: p.units.length, d: Math.min(...p.units.map((u) => far(u.pos))) }))
+      .sort((a, b) => a.d - b.d);
+    expect(pods[0]!.d).toBeGreaterThanOrEqual(10);
+    expect(pods.map((p) => p.n)).toEqual([1, 2, 3]);
+    expect(new Set(HANGAR_DECK.pods.flatMap((p) => p.units.map((u) => u.defId)))).toEqual(
+      new Set(['mote', 'skitter']),
+    );
+  });
+
+  it('draws every cover tile as something of the hangar, at every turn', () => {
+    const theme = hangarTheme();
+    const kinds = new Set<string>();
+    for (const rot of [0, 1, 2, 3] as const)
+      tiles.forEach((row, y) =>
+        row.forEach((t, x) => {
+          const p = theme.piece?.(t, x, y, rot);
+          if (t === 'full' || t === 'half' || t === 'destructible') {
+            const m = /^p:(.*):([0-3])$/.exec(p?.frame ?? '');
+            expect(m, `${t} at ${x},${y}`).not.toBeNull();
+            kinds.add(m![1]!);
+          } else expect(p ?? null).toBeNull();
+        }),
+      );
+    for (const k of [
+      'boat_tail',
+      'boat_mid1',
+      'boat_mid2',
+      'boat_nose',
+      'loader',
+      'loader_fork',
+      'hangar_cut_l',
+      'hangar_cut_r',
+      'hangar_gas',
+    ])
+      expect(kinds.has(k), k).toBe(true);
+    for (const k of kinds)
+      expect(propPiece(k as Parameters<typeof propPiece>[0], 0).buf.bounds(), k).not.toBeNull();
+  });
+
+  it('turns the launch rails with the camera, and finds every piece in the baked sets', () => {
+    const atlases = setsForTheme('outskirts', 'hangar').map((t) => bakeTileSet(t));
+    const board = new PixelBoard(atlases, tiles, 'outskirts', null, null, hangarTheme());
+    const dims = { w: HANGAR_DECK.width, h: HANGAR_DECK.height };
+    const rail = { x: HANGAR_SITES.rails[0], y: 10 };
+    for (const rot of [0, 1, 2, 3] as const) {
+      tiles.forEach((row, y) =>
+        row.forEach((t, x) => {
+          const p = board.pieceFor(t, x, y, rot);
+          if (p) expect(board.has(p.frame), p.frame).toBe(true);
+        }),
+      );
+      // chunk images are in world px, the board's middle at (0, 0)
+      const n = dims.w + dims.h;
+      const rect = { x: -n * 16, y: -n * 8, w: n * 32, h: n * 16 };
+      const c = { cx: 0, cy: 0, x0: rail.x, y0: rail.y, x1: rail.x + 1, y1: rail.y + 3 };
+      const { buf } = board.composeChunk(tiles, rot, dims, c, rect);
+      // three rail tiles in a line: the bright rail is a two-to-one line down their middle
+      const lit: [number, number][] = [];
+      for (let y = 0; y < buf.h; y++)
+        for (let x = 0; x < buf.w; x++) if (buf.get(x, y) === ROCK[4]) lit.push([x, y]);
+      expect(lit.length, `rot ${rot}`).toBeGreaterThan(60);
+      // turned the wrong way there would be three short rails side by side
+      const off = lit.map(([x, y]) => y - ((rot % 2 ? 1 : -1) * x) / 2);
+      expect(Math.max(...off) - Math.min(...off), `rot ${rot}`).toBeLessThan(8);
+    }
+  }, 60_000);
+});
