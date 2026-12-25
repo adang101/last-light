@@ -1912,7 +1912,7 @@
   "ui.story.ok": "OK",
   "ui.story.next": "Next",
   "ui.story.skip": "Skip",
-  "ui.story.kicker_page": "{kicker} · {page}",
+  "ui.story.kicker_page": "{text} · {name}",
   "ui.story.page": "{n} of {of}",
   "ui.story.place.bridge": "The Bridge",
   "ui.story.place.shuttle_bay": "The shuttle bay",
