@@ -267,7 +267,8 @@ describe('a won mission after a battle', () => {
       detail: 'HP 6/8',
       tone: 'ok' as const,
     }));
-    panel.show({ title: 'Won', subtitle: 'x', tone: 'ok', rows, story, summary: ['Loot'] }, w, h);
+    const told = { title: 'Won', subtitle: 'x', tone: 'ok' as const, rows, story };
+    panel.show({ ...told, summary: ['Loot'], note: 'A note.', button: 'Return' }, w, h);
     const inside = panel as unknown as { from: number; next: number | null };
     const read: string[] = [];
     for (let guard = 0; guard < 9; guard++) {
