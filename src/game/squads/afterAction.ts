@@ -83,6 +83,7 @@ export function afterAction(
             outcome: m.result.outcome,
             auto: m.result.auto,
             dead: m.result.dead,
+            ...(m.result.survivors !== undefined ? { survivors: m.result.survivors } : {}),
           }).map((text): Row => ({ kind: 'text', text }))),
       ...winRows(m),
     ],

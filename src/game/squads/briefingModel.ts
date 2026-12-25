@@ -1011,6 +1011,9 @@ function callBriefRows(
   if (card.twist.id === 'no_dropship') {
     rows.push({ kind: 'warn', text: t('ui.calls.walk_home') });
   }
+  if (getArchetype(card.archetype).survivors !== undefined) {
+    rows.push({ kind: 'text', text: t('ui.calls.walk_them_out') });
+  }
   return rows.map((r) => ({ ...r, top: true }));
 }
 

@@ -75,6 +75,7 @@ export function withCalls(state: ColonyState, wanted: readonly Pairing[]): Colon
   // Nothing else is drawn on top of what was asked for.
   calls.nextAt = s.minute + 7 * 1440;
   calls.lead = null;
+  delete calls.queued;
   return s;
 }
 

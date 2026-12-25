@@ -617,6 +617,7 @@ var cloneCalls = (c2) => ({
     ...x.spent ? { spent: [...x.spent] } : {}
   })),
   lead: c2.lead ? { ...c2.lead } : null,
+  ...c2.queued ? { queued: c2.queued.map((x) => ({ ...x })) } : {},
   last: c2.last ? { ...c2.last } : null,
   seen: { ...c2.seen },
   effects: c2.effects.map((e2) => ({ ...e2 }))
@@ -8050,7 +8051,7 @@ var ARCHETYPES = [
     hex: {},
     pods: [
       ["skitter", "warden"],
-      ["mote", "mote", "skitter", "skitter"]
+      ["mote", "warden", "skitter", "skitter"]
     ],
     weight: 0.95,
     pay: { signature: 3 },
@@ -8096,10 +8097,8 @@ var ARCHETYPES = [
     chapter: 5,
     kind: "assault",
     hex: {},
-    pods: [
-      ["stalker", "skitter"],
-      ["mote", "skitter"]
-    ],
+    pods: [["skitter"], ["mote", "skitter"]],
+    courier: "stalker",
     weight: 1,
     pay: { intelRegion: true },
     cost: { id: "region_garrisons", amount: 0.1, minutes: 2 * DAY2 },
@@ -8210,6 +8209,7 @@ var CALL_PAIRING_WEIGHT = {
   "garrison_relief:second_wave": 0.1,
   "storm_salvage:false_call": 0.15,
   "cut_off_crew:borrowed_ground": 0.1,
+  "cut_off_crew:second_wave": 0.08,
   "precursor_cache:second_wave": -0.1
 };
 var TRAP_WEIGHT = 0.2;
@@ -8238,7 +8238,9 @@ var HARD_LIGHT_ENGINEER = 0.07;
 // src/shared/calls/garrison.ts
 var byTier = (list, tier) => list[Math.min(list.length, Math.max(1, tier)) - 1];
 function callPods(c2, trap) {
-  let pods = garrisonAtTier(getArchetype(c2.archetype).pods, c2.tier);
+  const def2 = getArchetype(c2.archetype);
+  let pods = garrisonAtTier(def2.pods, c2.tier);
+  if (def2.courier) pods = pods.map((p, i) => i === 0 ? [def2.courier, ...p] : p);
   if (c2.twist === "already_looted")
     pods = pods.map((p) => p.length > 1 ? p.slice(0, -1) : [...p]);
   if (c2.twist === "double_prize") pods = [...pods, [...byTier(ELITE_PODS, c2.tier)]];
@@ -9091,7 +9093,8 @@ function stepCalls(s, now, events) {
       lead.at = now + 60;
       return;
     }
-    calls.lead = null;
+    calls.lead = calls.queued?.shift() ?? null;
+    if (calls.queued?.length === 0) delete calls.queued;
     calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
     announce(c2, true, events);
     return;
@@ -9198,7 +9201,7 @@ function reward(s, c2, share, saved, now) {
   let people = 0;
   if (pay2.colonists !== void 0) {
     const of = getArchetype(c2.archetype).survivors ?? 0;
-    const part = saved !== void 0 && of > 0 ? saved / of : share;
+    const part = saved !== void 0 && of > 0 ? saved / of * share : share;
     people = Math.round(pay2.colonists * part);
     if (people > 0) welcome(s, c2, people);
   }
@@ -9234,9 +9237,11 @@ function closeCall(s, c2, result, away, now, events, saved) {
   const unseen = result === "let_go" && s.aegis.lastSeen < c2.openedAt;
   if (result === "won" || result === "partial") {
     people = reward(s, c2, result === "won" ? 1 : CALL_PARTIAL_PAY, saved, now);
-    if (result === "won" && c2.lead !== void 0 && !calls.lead) {
+    if (result === "won" && c2.lead !== void 0) {
       const wait = callRng(s.seed, c2.n, "lead-at").int(CALL_LEAD_DELAY[0], CALL_LEAD_DELAY[1]);
-      calls.lead = { archetype: c2.lead, at: now + wait, chain: c2.chain + 1 };
+      const next = { archetype: c2.lead, at: now + wait, chain: c2.chain + 1 };
+      if (calls.lead) (calls.queued ??= []).push(next);
+      else calls.lead = next;
       lead = true;
     }
   } else if (!unseen) {
@@ -9296,6 +9301,7 @@ function takeCall(s, c2, m) {
 }
 var walkHomeMinutes = (groundOut) => groundOut * CALL_WALK_FACTOR + CALL_WALK_MINUTES;
 var callFatigue = (s, m) => callOf(s, m)?.twist === "no_dropship" ? CALL_WALK_FATIGUE : 1;
+var nobodyOut = (c2, r) => getArchetype(c2.archetype).survivors !== void 0 && !r.auto && (r.survivors ?? 0) === 0;
 function callOutcome(m, outcome, r) {
   if (!isSuccess(outcome)) return outcome;
   const guestLost = m.guestId !== void 0 && r.dead.includes(m.guestId);
@@ -9332,7 +9338,8 @@ function finishCall(s, m, now, events) {
     return;
   }
   const outcome = m.result?.outcome ?? "failure";
-  const result = m.support?.extracted ? "failed" : isSuccess(outcome) ? "won" : outcome === "partial" ? "partial" : "failed";
+  const empty = m.result !== null && m.result !== void 0 && nobodyOut(c2, m.result);
+  const result = m.support?.extracted || empty ? "failed" : isSuccess(outcome) ? "won" : outcome === "partial" ? "partial" : "failed";
   closeCall(s, c2, result, away, now, events, m.result?.survivors);
 }
 function callOddsChance(c2) {
@@ -9560,9 +9567,11 @@ function callBattle(state, m) {
     twist: c2.twist,
     ...a2.objectiveKey ? { objectiveKey: a2.objectiveKey } : {},
     ...a2.clock ? { turnLimit: a2.clock.turns } : {},
+    ...a2.courier ? { courier: a2.courier } : {},
     ...wave && c2.waveTurn !== void 0 ? { wave: { turn: c2.waveTurn, units: wave } } : {},
     ...c2.twist === "hard_light" ? { hardLight: HARD_LIGHT_SHIELD } : {},
-    ...m.guestId !== void 0 ? { guest: m.guestId } : {}
+    ...m.guestId !== void 0 ? { guest: m.guestId } : {},
+    ...c2.twist === "false_call" && c2.trap === true ? { ambush: callPods(c2, true).at(-1) } : {}
   };
 }
 function guestSoldier(state, id) {
@@ -9594,7 +9603,7 @@ function missionBattleSpec(state, missionId) {
     biome,
     missionType: archetype?.battle ?? (m.kind === "assault" && captives > 0 || rescue > 0 ? "rescue" : BATTLE_MISSION[m.kind]),
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: battlePods(state, m),
+    pods: call2 ? callPods(call2, false) : battlePods(state, m),
     alertTier: alertTier(state),
     intel: m.intel,
     marks: {
@@ -9756,7 +9765,7 @@ function resolveMission(s, m, r, now, events) {
     roll: r.roll,
     chance: r.chance,
     auto: r.auto,
-    loot: extracted ? {} : call2 ? callLoot(call2, outcome, r.auto, m.doctrine, factors) : kindling ? kindling.status === "located" && !kindling.box ? kindlingLoot(kindling, outcome) : {} : held ? {} : lootFor(
+    loot: extracted || call2 && nobodyOut(call2, r) ? {} : call2 ? callLoot(call2, outcome, r.auto, m.doctrine, factors) : kindling ? kindling.status === "located" && !kindling.box ? kindlingLoot(kindling, outcome) : {} : held ? {} : lootFor(
       m.kind,
       outcome,
       r.auto,

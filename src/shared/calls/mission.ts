@@ -100,6 +100,16 @@ export const walkHomeMinutes = (groundOut: number): number =>
 export const callFatigue = (s: Pick<ColonyState, 'calls'>, m: Pick<Mission, 'callId'>): number =>
   callOf(s, m)?.twist === 'no_dropship' ? CALL_WALK_FATIGUE : 1;
 
+/**
+ * A people call fought by hand that brought nobody out: whatever the battle came to, the call is failed. No people and
+ * no other reward of the call; the soldiers keep their XP.
+ */
+export const nobodyOut = (
+  c: Pick<Call, 'archetype'>,
+  r: { auto: boolean; survivors?: number },
+): boolean =>
+  getArchetype(c.archetype).survivors !== undefined && !r.auto && (r.survivors ?? 0) === 0;
+
 /** A call's outcome as the call judges it: a Silent call's patrol that woke, or a guest who fell, is half a job. */
 export function callOutcome(
   m: Pick<Mission, 'guestId' | 'noticed' | 'silentCall'>,
@@ -157,13 +167,15 @@ export function finishCall(s: ColonyState, m: Mission, now: number, events: Colo
     return;
   }
   const outcome = m.result?.outcome ?? 'failure';
-  const result = m.support?.extracted
-    ? 'failed'
-    : isSuccess(outcome)
-      ? 'won'
-      : outcome === 'partial'
-        ? 'partial'
-        : 'failed';
+  const empty = m.result !== null && m.result !== undefined && nobodyOut(c, m.result);
+  const result =
+    m.support?.extracted || empty
+      ? 'failed'
+      : isSuccess(outcome)
+        ? 'won'
+        : outcome === 'partial'
+          ? 'partial'
+          : 'failed';
   closeCall(s, c, result, away, now, events, m.result?.survivors);
 }
 

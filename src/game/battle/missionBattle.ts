@@ -97,6 +97,7 @@ const mapKey = (spec: BattleSpec, night: boolean): string =>
     spec.pods.map((p) => p.join('.')).join('|'),
     spec.defense ? `${spec.defense.turrets}/${spec.defense.walls}` : '',
     night ? 'night' : '',
+    spec.call?.ambush?.join('.') ?? '',
     (spec.modifiers ?? []).join('.'),
     spec.squad.length,
   ].join(':');
@@ -132,7 +133,10 @@ export function buildMissionMap(spec: BattleSpec, night = false): MapDef {
     },
   );
   const generated = report.map;
-  const garrison = placeGarrison(generated, spec.pods);
+  // A courier and its escort are met early: they stand on the pod positions nearest the landing.
+  const open = placeGarrison(generated, spec.pods, spec.call?.courier !== undefined);
+  const ambush = spec.call?.ambush;
+  const garrison = ambush ? [...open, placeAmbush(generated, open, ambush)] : open;
   const placed: MapDef = {
     ...generated,
     // Unique per mission and seed: the saved battle and the 3D bake cache are keyed by map id.
@@ -189,7 +193,11 @@ export function withSpawns(map: MapDef, count: number): MapDef {
  * way the pod stage does. Fewer garrison pods than positions: guards stay, the others are spread evenly across the
  * remaining positions. More pods than positions: the extra pods' units join the nearest pods.
  */
-export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): MapPodDef[] {
+export function placeGarrison(
+  map: MapDef,
+  garrison: readonly GarrisonPod[],
+  near = false,
+): MapPodDef[] {
   const grid = parseMap(map);
   const lz = map.landingZone ?? map.soldierSpawns;
   const taken = new Set<string>();
@@ -204,7 +212,8 @@ export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): Ma
   const wantGuards = Math.min(guards.length, strongest.length);
   const keptGuards = guards.slice(0, wantGuards);
   const roomForRest = Math.max(0, Math.min(rest.length, strongest.length - wantGuards));
-  const keptRest = spread(rest, roomForRest);
+  // (The generator lists pods nearest the landing zone first.)
+  const keptRest = near ? rest.slice(0, roomForRest) : spread(rest, roomForRest);
   const chosen = [...keptGuards, ...keptRest];
   if (chosen.length === 0 && map.pods[0]) chosen.push(map.pods[0]);
 
@@ -245,6 +254,51 @@ export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): Ma
     };
   });
   return out;
+}
+
+/** A false call's bait: the pod lying in wait. No intel knows of it. */
+export const AMBUSH_POD = 'ambush';
+
+/**
+ * The bait's pod, after the garrison is placed (so nothing of the garrison moves for it): on the generator's unused pod
+ * position nearest the pods that hold the map, else on open ground beside the last of them.
+ */
+export function placeAmbush(
+  map: MapDef,
+  placed: readonly MapPodDef[],
+  ids: GarrisonPod,
+): MapPodDef {
+  const grid = parseMap(map);
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const taken = new Set<string>(map.soldierSpawns.map(posKey));
+  for (const p of lz) taken.add(posKey(p));
+  for (const pod of placed) for (const u of pod.units) taken.add(posKey(u.pos));
+  const leaders = placed.map((p) => p.units[0]!.pos);
+  const mid = {
+    x: leaders.reduce((n, p) => n + p.x, 0) / leaders.length,
+    y: leaders.reduce((n, p) => n + p.y, 0) / leaders.length,
+  };
+  const gap = (p: Pos): number => (p.x - mid.x) ** 2 + (p.y - mid.y) ** 2;
+  const unused = map.pods
+    .flatMap((p) => (p.units[0] && !taken.has(posKey(p.units[0].pos)) ? [p.units[0].pos] : []))
+    .sort((a, b) => gap(a) - gap(b) || a.y - b.y || a.x - b.x);
+  const at = unused[0] ?? freeTileNear(grid, leaders[leaders.length - 1]!, taken, lz)!;
+  const stand: Pos[] = [{ ...at }];
+  taken.add(posKey(at));
+  while (stand.length < ids.length) {
+    const next = freeTileNear(grid, at, taken, lz);
+    if (!next) break;
+    taken.add(posKey(next));
+    stand.push(next);
+  }
+  return {
+    id: AMBUSH_POD,
+    units: stand.map((p, k) => ({
+      defId: ids[k]!,
+      pos: { ...p },
+      ...(k === 0 ? { leader: true } : {}),
+    })),
+  };
 }
 
 const UNIT_VALUE: Readonly<Record<string, number>> = {
@@ -349,6 +403,8 @@ function applyCall(state: BattleState, spec: BattleSpec): void {
   if (c.wave) applyWave(state, c.wave.turn, c.wave.units);
   if (c.turnLimit !== undefined) applyClock(state, c.turnLimit);
   if (c.twist === 'scattered') makeRoom(state, []);
+  const runner = c.courier && state.units.find((u) => u.team === 'enemy' && u.defId === c.courier);
+  if (runner) state.courierId = runner.id;
 }
 
 /**
@@ -416,8 +472,10 @@ export function intelMarksOf(spec: BattleSpec, state: BattleState): IntelMarks {
           ?.pos ?? null)
       : null;
   const pods: PodMark[] = [];
+  // The bait's pod is in no report: the count and the marks are the same whether or not the beacon is bait.
+  const known = state.pods.filter((p) => p.id !== AMBUSH_POD);
   if (spec.marks.podDetail) {
-    for (const pod of state.pods) {
+    for (const pod of known) {
       const leader = state.units.find((u) => u.id === (pod.leaderId ?? pod.unitIds[0]));
       if (!leader) continue;
       pods.push({
@@ -431,7 +489,7 @@ export function intelMarksOf(spec: BattleSpec, state: BattleState): IntelMarks {
   return {
     level: spec.intel,
     objective: objective ? { ...objective } : null,
-    podCount: spec.marks.podCount ? state.pods.length : null,
+    podCount: spec.marks.podCount ? known.length : null,
     pods,
   };
 }

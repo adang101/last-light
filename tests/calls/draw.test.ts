@@ -16,6 +16,7 @@ import { hasKey, t } from '../../src/i18n';
 import { markSeen } from '../../src/shared/aegis/online';
 import { callsBlocked, callsPossible, openCall } from '../../src/shared/calls/draw';
 import { newCalls } from '../../src/shared/calls/state';
+import { closeCall } from '../../src/shared/calls/step';
 import { createColony, deserializeColony, serializeColony } from '../../src/shared/colony/state';
 import { simulate } from '../../src/shared/colony/sim';
 import type { Call, ColonyEvent, ColonyState } from '../../src/shared/colony/types';
@@ -354,6 +355,38 @@ describe('leads', () => {
     expect(opened.map((e) => [e.archetype, e.lead])).toEqual([['supply_column', true]]);
     expect(due.s.calls!.nextAt! - (s.minute + 600)).toBeGreaterThanOrEqual(CALL_GAP[0]);
   });
+
+  it('wait their turn when one is already waiting, and an older save with one lead loads', () => {
+    const s = colony('done');
+    s.calls = newCalls();
+    for (const kind of ['downed_drone', 'pod_beacon'] as const) {
+      const call = openCall(s, s.minute, { archetype: kind })!;
+      call.lead = 'supply_column';
+      closeCall(s, call, 'won', false, s.minute, []);
+      if (kind === 'downed_drone') {
+        // The save as it was before leads queued: one `lead`, no queue.
+        expect(s.calls.queued).toBeUndefined();
+        const old = deserializeColony(serializeColony(s));
+        expect(old.calls!.lead).toEqual(s.calls.lead);
+        s.calls.lead!.archetype = 'courier_hunt';
+      }
+    }
+    expect(s.calls.lead?.archetype).toBe('courier_hunt');
+    expect(s.calls.queued?.map((x) => x.archetype)).toEqual(['supply_column']);
+    expect(deserializeColony(serializeColony(s)).calls).toEqual(s.calls);
+    // Both come, one draw after the other.
+    s.calls.nextAt = s.minute;
+    const led: string[] = [];
+    let at = s;
+    for (let day = 1; day <= 6 && led.length < 2; day++) {
+      const r = run(at, s.minute + day * DAY);
+      at = r.s;
+      for (const e of r.events) if (e.type === 'call_opened' && e.lead) led.push(e.archetype);
+    }
+    expect(led).toEqual(['courier_hunt', 'supply_column']);
+    expect(at.calls!.lead).toBeNull();
+    expect(at.calls!.queued).toBeUndefined();
+  }, 60_000);
 
   it('keep an ordinary draw off the kind a standing call already names', () => {
     let checked = 0;

@@ -103,7 +103,9 @@ export function stepCalls(s: ColonyState, now: number, events: ColonyEvent[]): v
       lead.at = now + 60;
       return;
     }
-    calls.lead = null;
+    // The next lead waiting, if any, takes its place.
+    calls.lead = calls.queued?.shift() ?? null;
+    if (calls.queued?.length === 0) delete calls.queued;
     calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
     announce(c, true, events);
     return;
@@ -233,7 +235,8 @@ function reward(
   if (pay.colonists !== undefined) {
     const of = getArchetype(c.archetype).survivors ?? 0;
     // Fought by hand, those who reached the way out are the ones who come.
-    const part = saved !== undefined && of > 0 ? saved / of : share;
+    // A job half done (a guest who fell) halves it either way.
+    const part = saved !== undefined && of > 0 ? (saved / of) * share : share;
     people = Math.round(pay.colonists * part);
     if (people > 0) welcome(s, c, people);
   }
@@ -283,9 +286,11 @@ export function closeCall(
   const unseen = result === 'let_go' && s.aegis.lastSeen < c.openedAt;
   if (result === 'won' || result === 'partial') {
     people = reward(s, c, result === 'won' ? 1 : CALL_PARTIAL_PAY, saved, now);
-    if (result === 'won' && c.lead !== undefined && !calls.lead) {
+    if (result === 'won' && c.lead !== undefined) {
       const wait = callRng(s.seed, c.n, 'lead-at').int(CALL_LEAD_DELAY[0], CALL_LEAD_DELAY[1]);
-      calls.lead = { archetype: c.lead, at: now + wait, chain: c.chain + 1 };
+      const next = { archetype: c.lead, at: now + wait, chain: c.chain + 1 };
+      if (calls.lead) (calls.queued ??= []).push(next);
+      else calls.lead = next;
       lead = true;
     }
   } else if (!unseen) {
