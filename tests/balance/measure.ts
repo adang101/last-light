@@ -35,7 +35,7 @@ import { runActTwo, startOf } from '../campaign/actTwoPlayer';
 import { at } from '../campaign/actTwoStates';
 import { nextPloughAction } from '../campaign/ploughBot';
 import { applyAction as applyBattle } from '../../src/shared/battle';
-import { strike } from '../aegisview/helpers';
+import { post, strike } from '../aegisview/helpers';
 
 export interface Rate {
   won: number;
@@ -362,20 +362,20 @@ export function plain(stage: Stage, kind: PlainKind, n: number, offset = 0): Rat
     const ids = squad(s, STAGE_GEAR[stage]);
     const seed = offset + i + 1;
     if (kind === 'defense') {
-      const held = s.eden.settlements.flatMap((x) => x.held);
-      const hex = held[seed % held.length]!;
-      const a = strike(s, hex, {
+      // The squad stands guard at the settlement, so they are the garrison the strike meets.
+      const home = s.eden.settlements[0]!;
+      const posted = post(s, home.id, ids);
+      const a = strike(posted, home.held[seed % home.held.length]!, {
         status: 'awaiting_battle',
         tier: stage === 'act1' ? 2 : 3,
-        contactAt: s.minute,
-        soldierIds: ids,
+        contactAt: posted.minute,
         garrisonSize: 8,
         battleSeed: seed * 131,
         choice: 'defend',
       });
-      delete (a as { garrison?: number }).garrison;
-      addAuto(r, defenseOdds(s, a)!.chance);
-      add(r, hand(specFor(s, a.id), seed * 131).outcome === 'victory');
+      if (a.soldierIds.length === 0) throw new Error('nobody on guard');
+      addAuto(r, defenseOdds(posted, a)!.chance);
+      add(r, hand(specFor(posted, a.id), seed * 131).outcome === 'victory');
       continue;
     }
     const key = free[(seed * 7) % free.length]!;

@@ -95,7 +95,7 @@ By pairing (52, 16 fights each): median 75%, 19 to 100%; 23 in 55 to 80, 9 under
 
 ## Bosses and the convoy
 
-Kel-Vas: the squad, research and gear the Act I gate player brings on that seed, fought by the calls' battle player (it does not single the boss out). Auto is the briefing's figure, capped at 50. Convoy: the first ambush of that seed's column, the same battle player; Auto is the strike's odds. Plough: its own battle player (`tests/campaign/ploughBot.ts`), which knows where the core stands and shoots only what the squad sees, with High trust's Will. Auto on the Plough is capped at 50.
+Kel-Vas: the squad, research and gear the Act I gate player brings on that seed (one Sergeant, three Corporals and a Private or Recruit, mostly in Mk I gear), fought by the calls' battle player (it does not single the boss out). The bible gives Kel-Vas no band; the one shown is the engine test's floor, set on a small map with the boss alone. In a probe (M4h), singling the boss out, using abilities or bringing five Sergeants in Mk II did not move the figure off zero, so it says more about this battle player than about a person, but nobody has shown the fight can be won by hand: it needs a human playtest. Auto is the briefing's figure, capped at 50. Convoy: the first ambush of that seed's column, the same battle player; Auto is the strike's odds. Plough: its own battle player (`tests/campaign/ploughBot.ts`), which knows where the core stands and shoots only what the squad sees, with High trust's Will. Auto on the Plough is capped at 50.
 
 |  | by hand | seeds | margin | band |  | Auto |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -109,7 +109,7 @@ Kel-Vas: the squad, research and gear the Act I gate player brings on that seed,
 
 ## Plain missions, by kind
 
-The calls' battle player with the stage's squad of five, unscouted, against a hex's own garrison (defense: a counterattack on a held hex, no walls or turrets). The bible gives no band by kind; the figures are for watching. Recovery and Rescue are met in the calls above.
+The calls' battle player with the stage's squad of five, unscouted, against a hex's own garrison (defense: a counterattack on the settlement the squad guards, with whatever works the hex has). The bible gives no band by kind; the figures are for watching. A hex's garrison is four pods of about three, far heavier than a call's two, and this battle player does not survive it. Story sites other than the bosses were not measured by hand. Recovery and Rescue are met in the calls above.
 
 |  | by hand | seeds | margin | band |  | Auto |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -118,11 +118,10 @@ The calls' battle player with the stage's squad of five, unscouted, against a he
 | act1 assault | 4% | 48 | ±6 | none given |  | 14% |
 | act1 capture | 0% | 48 | ±6 | none given |  | 95% |
 | act2 scout | 42% | 48 | ±14 | none given |  | 95% |
-| act1 defense | 19% | 48 | ±11 | none given |  | 14% |
+| act1 defense | 15% | 48 | ±10 | none given |  | 95% |
 | act2 gather | 0% | 48 | ±6 | none given |  | 95% |
 | act2 assault | 0% | 48 | ±6 | none given |  | 40% |
 | act2 capture | 0% | 48 | ±6 | none given |  | 95% |
 | act2 sabotage | 0% | 48 | ±6 | none given |  | 95% |
-| act2 defense | 40% | 48 | ±14 | none given |  | 14% |
+| act2 defense | 48% | 48 | ±14 | none given |  | 86% |
 
-_Took 25.7 minutes on 2 processes._
