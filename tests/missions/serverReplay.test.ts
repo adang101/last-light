@@ -15,7 +15,10 @@ import {
   killsFromLog,
 } from '../../src/game/battle/missionBattle';
 import { prepareMission, type MissionHost } from '../../src/game/battle/missionHandoff';
+import { markSeen } from '../../src/shared/aegis/online';
 import { applyAction, serializeColony, simulate } from '../../src/shared/colony';
+import { cloneState } from '../../src/shared/colony/state';
+import { at } from '../campaign/actTwoStates';
 import type { BattleResult, ColonyState, SyncAction, SyncResponse } from '../../src/shared/colony';
 import {
   applyAction as applyBattle,
@@ -152,6 +155,39 @@ function defense(): { s: ColonyState; id: string } {
   return { s, id: a.id };
 }
 
+/** The Long Convoy's first ambush, defended: waiting at contact. */
+function convoyAmbush(): { s: ColonyState; id: string } {
+  let s = at('convoy');
+  s.aegis.attacks = [];
+  s.aegis.nextAt = s.minute + 40 * 1440;
+  s.aegis.nextExtraAt = s.minute + 40 * 1440;
+  s.signal!.sweep = null;
+  s.signal!.sweepDay = Math.floor(s.minute / 1440) + 40;
+  s.missions = [];
+  const ids = s.colonists.filter((c) => c.soldier?.active).slice(0, 5);
+  for (const c of ids) {
+    Object.assign(c.soldier!, {
+      woundedUntil: 0,
+      fatigueUntil: 0,
+      stationedAt: null,
+      missionId: null,
+    });
+    delete c.soldier!.homeAt;
+    delete c.injuredUntil;
+  }
+  s = must(s, { type: 'startConvoy', route: 'river', soldierIds: ids.map((c) => c.id) });
+  const attack = () => s.aegis.attacks.find((a) => a.story === 'convoy');
+  for (let i = 0; i < 900 && attack()?.status !== 'awaiting_battle'; i++) {
+    // the player at the screen
+    s = simulate(markSeen(cloneState(s), s.minute + 1), s.minute + 1).state;
+    const a = attack();
+    if (a?.status === 'warning' && a.choice !== 'defend') {
+      s = must(s, { type: 'respond', attackId: a.id, response: 'defend' });
+    }
+  }
+  return { s, id: attack()!.id };
+}
+
 describe('the server replays every kind of hand-played battle to the same result', () => {
   const done = new Set<string>();
   (['scout', 'gather', 'capture', 'assault'] as const).forEach((kind, i) => {
@@ -225,6 +261,11 @@ describe('the server replays every kind of hand-played battle to the same result
     const wanted = new Set(PAIRINGS.flat());
     expect([...wanted].filter((x) => !done.has(x))).toEqual([]);
   });
+
+  it('the Long Convoy, ambushed on the road', () => {
+    const { s, id } = convoyAmbush();
+    expect(proven(s, id, 'convoy')).toBe(true);
+  }, 60_000);
 
   it('a counterattack, with relaxed timers', () => {
     const { s, id } = defense();
