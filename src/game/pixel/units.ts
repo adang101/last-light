@@ -28,7 +28,7 @@ import {
   type Build,
 } from './constructs';
 import { dimGlow, lowest, pivotModel, topple, xformModel, type Model } from './model';
-import { gleaner, hush, thresher, turret, winnower } from './pale';
+import { gleaner, hush, thresher, winnower } from './pale';
 import {
   HULL_SCALE,
   ploughCore,
@@ -38,13 +38,14 @@ import {
   ploughLegDamaged,
   ploughLegWreck,
 } from './plough';
-import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone } from './support';
+import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone, turret } from './support';
 import { GHOST, OUTLINE, SHADOW } from './palette';
-import { I3, mm, renderPrims, rotX, rotY } from './rig';
+import { I3, mm, renderPrims, rotX, rotY, type PlateShading } from './rig';
 import {
   DOWNED_LIFT,
   MARINE_CELL,
   MARINE_SCALE,
+  MARINE_SHADING,
   UNIT_ANCHOR,
   UNIT_SCALE,
   facingFrame,
@@ -143,6 +144,8 @@ export interface PixelUnitSpec {
   /** M4e: the Marine in Cinder drop armour (soldier.ts `cinderKit`). */
   cinder?: boolean;
   build?: Build;
+  /** The light on armour (rig.ts PlateShading), and a walk posed from its six frames, not from the old four keys. */
+  plate?: PlateShading;
   /** Drawn translucent (the cloaked Stalker): its outline uses the ghost ramp too. */
   ghost?: boolean;
   /**
@@ -218,9 +221,10 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   medic: marine('medic'),
   scout: marine('scout'),
   turret: unit('turret', 'squad', turret, {
+    plate: MARINE_SHADING,
     ...SMALL,
     scale: 1.25,
-    height: [24, 34],
+    height: [24, 38],
     shadow: { rx: 9, ry: 4 },
     hitPivot: 8,
     downedLift: 2,
@@ -384,6 +388,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   cinder_medic: marine('medic', true),
   cinder_scout: marine('scout', true),
   recon_drone: unit('recon_drone', 'squad', reconDrone, {
+    plate: MARINE_SHADING,
     ...SMALL,
     scale: 1.1,
     height: [12, 22],
@@ -393,6 +398,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 2,
   }),
   kit_turret: unit('kit_turret', 'squad', kitTurret, {
+    plate: MARINE_SHADING,
     ...SMALL,
     // the outrigger feet reach toward the viewer: the ground point a little higher in the cell
     anchor: { x: 32, y: 50 },
@@ -404,6 +410,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 0,
   }),
   mule: unit('mule', 'squad', mule, {
+    plate: MARINE_SHADING,
     cell: { w: 80, h: 72 },
     anchor: { x: 40, y: 58 },
     scale: 1.1,
@@ -415,6 +422,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 0,
   }),
   bulldog: unit('bulldog', 'squad', bulldog, {
+    plate: MARINE_SHADING,
     cell: { w: 96, h: 80 },
     anchor: { x: 48, y: 62 },
     scale: 1.05,
@@ -465,7 +473,11 @@ export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
     const knocked = pivotModel(m, rotY(-0.24), [0, 0, spec.hitPivot]);
     return xformModel(knocked, yaw, [0, 0, 0]);
   }
-  return xformModel(build(pose, pose === 'walk' ? walkKey(frame) : frame), yaw, [0, 0, 0]);
+  return xformModel(
+    build(pose, pose === 'walk' && !spec.plate ? walkKey(frame) : frame),
+    yaw,
+    [0, 0, 0],
+  );
 }
 
 /** One frame of a unit, `spec.cell` sized with the feet on `spec.anchor`. */
@@ -478,6 +490,7 @@ export function unitFrame(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
     ox: spec.anchor.x,
     oy: spec.anchor.y - (pose === 'downed' ? spec.downedLift : 0),
     scale: spec.scale,
+    ...(spec.plate ? { plate: spec.plate } : {}),
     decals: m.decals,
     ...(m.overlays ? { overlays: m.overlays } : {}),
   });
