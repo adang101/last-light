@@ -25,13 +25,21 @@ _The Ember in cutaway, side on, in the Cradle. A third of the hull plates are mi
 
 **PAGES. The Last Burn.** _Kicker: Slip nine, the Cradle, Steadfast. 1310. Eyes: Okafor-Reyes._
 
-> The _Ember in the Dark_ lay in slip nine with a third of her hull plating still stacked on the dock beside her. She was a week from her trials. Forty thousand people were already asleep in her holds, because the loading schedule had been written before the yard fell behind and nobody had found the time to change it.
+> Steadfast was the last fortress world that humanity had. Above it hung the Cradle, a ring of orbital docks where the warships of the United Terra Space Corps were built and mended. The newest of them, the _Ember in the Dark_, lay in slip nine with a third of her hull plating still stacked on the dock beside her. She was a week from her trials.
 >
 > \---
 >
-> Commander Okafor-Reyes had been executive officer of the ship for five months, and she had learned to walk her decks without tripping on the welding cable. She was waiting at the top of the gangway when you came aboard, with the yard report under one arm.
+> She was being built to carry people away. An enemy called the Pale was taking humanity's worlds one after another. Their ships came without lights and without a word, drew out of a planet everything that could live on it, and left grey ash behind. So far as the crew had been told, they had never found a distant world called Harrow IV, and the _Ember_ was to start a colony there.
 >
-> “Good afternoon, Commander. The pumps are running and the lamps are lit in Hydroponics, but I have nobody on the trays. If you'll take the watch, I'd start there.”
+> \---
+>
+> Forty thousand colonists were already asleep in her holds, in cold storage. They had been loaded before the yard fell behind, and moving them twice was a risk. A small crew was awake to watch over them. That morning you had been given command of her.
+>
+> \---
+>
+> Commander Okafor-Reyes, the executive officer, had been aboard for five months. She was waiting at the top of the gangway with the yard report under one arm.
+>
+> “Good afternoon, Commander. The pumps are running and the lamps are lit in Hydroponics, but I have nobody on the trays, and everything we eat comes out of them. If you'll take the watch, I'd start there.”
 
 _Button: **Take the watch**_
 
@@ -42,8 +50,9 @@ _Button: **Take the watch**_
 
 | When | Kind | Words |
 | --- | --- | --- |
-| Start | RADIO, Rask | Mind the ladder on two, Commander. It's bolted at the top and nowhere else. |
-| First person dropped | CAPTION | On the deck above, Moreau was borrowing a wrench. Rask, who had run slip nine for eleven years, told him to bring it back this time. |
+| Start | CAPTION | On the deck above, Dax Moreau, the chief engineer, was borrowing a wrench. Rask, who had run slip nine for eleven years, told him to bring it back this time. |
+| First person dropped | RADIO, Rask | Mind the ladder on two, Commander. It's bolted at the top and nowhere else. |
+| Room half full | CAPTION | The doors, the pumps and the lamps were all worked by Wren, the ship's AI. She had no face, and a speaker in every room. |
 | Room full | RADIO, Wren | Hydroponics is staffed and the pumps are balanced. Thank you, Commander. |
 | 25 s with nothing done | RADIO, Wren | Hold a finger on one of the crew and draw them across to Hydroponics. They will walk the rest of the way. _(Mouse: “Drag one of the crew across to Hydroponics.”)_ |
 
@@ -51,23 +60,31 @@ _Button: **Take the watch**_
 
 **PAGES. Outer Four.** _Kicker: The Bridge. 1322. Eyes: Okafor-Reyes._
 
-> Okafor-Reyes set the yard report on the console without opening it.
+> The plot was a lit table in the middle of the Bridge, on which the ship drew the space around her. Five green markers stood on it in a ring round Steadfast. They were listening stations, a full day's travel out, and the crews called them the Outers. They were there to see the Pale coming in time for the fleet to meet them, and every ten minutes each one sent a short signal home.
 >
-> “Outer Four has missed its check-in,” Wren said.
+> \---
 >
-> “Instrument fault?”
+> Okafor-Reyes had stopped noticing them months ago. She was reading the yard report.
+>
+> “Outer Four has missed its check-in,” said Wren, the ship's AI, from the speaker over the console.
+>
+> Stations missed check-ins. A relay failed, or somebody slept through a watch. “Instrument fault?”
 >
 > “That was my first assumption. Outer Three missed its own ninety seconds later.”
 >
 > \---
 >
-> Okafor-Reyes looked up at the plot. Five green markers ringed Steadfast, or there should have been five. As she watched, the third one went out.
+> She looked up then. Two of the markers had gone dark, and while she watched, a third went out. The stations were hours apart by the fastest ship in the fleet, and something had silenced three of them in under five minutes. Only the Pale had ever done that. At every world they had taken, the outposts had gone quiet first.
 >
-> The outer stations fed the Cradle its power, and the Cradle fed the ship. “How long until our own reactor can carry us?”
+> \---
 >
-> “Mr. Moreau's estimate was six days.”
+> The _Ember_ could not fight, and she could not leave. Her reactor had never been lit. She drew her power from the dock, and once the alarm was given the Cradle would want it for its guns. After that the sleepers had batteries for an hour.
 >
-> “Tell him he has an hour.”
+> “How long until our own reactor can carry us?”
+>
+> “Mr. Moreau's estimate was six days, with the full safety checks.”
+>
+> “The sleepers have an hour. Tell him to leave out the checks and light it.”
 
 _Button: **Carry on**_
 
@@ -75,9 +92,9 @@ _The lamps in the slip go out in a row, from the far end towards the ship. The E
 
 | When | Kind | Words |
 | --- | --- | --- |
-| Lamps out | RADIO, Moreau | Bridge, Engineering. We've lost dock power, and it isn't coming back from this end. |
+| Lamps out | RADIO, Moreau | Bridge, Engineering. We've lost dock power. The Cradle's taken it for the guns. |
 | +3 s | RADIO, Okafor-Reyes | Then light our own reactor, Mr. Moreau. |
-| +3 s | CAPTION | Yard rules forbade lighting a reactor inside a slip. Rask read the rule out over the open channel, so that it was on record, and sent six of his own people to help carry the shielding. |
+| +3 s | CAPTION | A reactor lit inside a slip could burn the whole dock, and yard rules forbade it. Rask read the rule out over the open channel, for the record, and sent six of his people to help. |
 
 **HINT (goal):** Build a Reactor
 **HINT:** Tap Build, pick Reactor and place it on a lit spot. It is ready at once.
@@ -113,6 +130,8 @@ _Hale is in the ship's cutaway like anyone else. This is the first time the play
 
 _Smoke thinning. People aboard have stopped where they stand and are looking up. Beyond the ring, where the outer stations were, there is nothing lit._
 
+**CAPTION:** Okafor-Reyes called Cradle Command, which ran the ring and spoke for the fleet.
+
 **RADIO sequence (no card, no music; about 20 s; a tap skips to the next):**
 
 | Who | Words |
@@ -124,19 +143,27 @@ _Smoke thinning. People aboard have stopped where they stand and are looking up.
 
 **PAGES. The Pale.** _Kicker: The Bridge. 1341. Picture: Steadfast, the sky going pale at one edge. Eyes: Okafor-Reyes._
 
-> Wren put the long-range picture on the main screen. It showed the stars beyond the ring, and for a few seconds that was all it seemed to show. Then a patch of them went out, and came back, and the patch beside it went out.
+> Wren had power for the telescope now, and she put its picture on the main screen. For a few seconds it seemed to show only stars. Then a patch of them went out, and came back, and the patch beside it went out.
 >
-> Whatever was crossing in front of them carried no lights and gave off no heat. Wren measured it by its edges. It was twelve times the length of the _Ember_, and there were others behind it.
->
-> \---
->
-> Everyone on that Bridge had been shown the recordings from the harvested worlds. Okafor-Reyes said it aloud anyway, for the log. “It's the Pale.”
->
-> Sixty-one warships were clearing the Cradle's other slips and turning outward. At 1344 the _Ember_ was sent an order of her own. Okafor-Reyes read it to the end before she read any of it out.
+> Something was crossing in front of them, without lights or heat. Wren measured it by its edges. It was twelve times the length of the _Ember_, and there were others behind it.
 >
 > \---
 >
-> “We are to jump to Harrow at once, in our present condition. We don't engage, and we don't wait for the yard crew.” She looked at you. “The fleet will hold them off the Cradle for as long as it can. I need us clear of this dock in ten minutes, Commander.”
+> Everyone there had seen the recordings from the lost worlds. Okafor-Reyes said it aloud anyway, for the log. “It's the Pale.”
+>
+> “They have come half the way from the stations in twenty minutes,” said Wren. “They will be at the Cradle by ten past two.”
+>
+> \---
+>
+> Sixty-one warships were already turning outward to meet them. At 1344 High Command, which ran the war from the planet below, sent the _Ember_ an order of her own. Okafor-Reyes read it to the end before she read any of it out.
+>
+> “We are to jump to Harrow at once, in our present condition,” she said. “We don't engage, and we don't wait for the yard crew.”
+>
+> \---
+>
+> The _Ember_ had forty thousand people in her holds and half of her guns. Nobody asked why she should be the one ship told to go.
+>
+> “The fleet will hold them for as long as it can,” Okafor-Reyes said. “The jump drive needs half an hour to charge, and we can't use it inside a dock. I want us clear in ten minutes, Commander.”
 >
 > Behind her the status board showed two whole decks in red, open to the slip.
 
@@ -160,15 +187,15 @@ _The Ember's cutaway below, stars and slip above. Work lights swing. The clamps 
 
 **PAGES. Clamp six.** _Kicker: Engineering, port side. 1350. Eyes: Moreau._
 
-> There were eight clamps along the port side and seven of them had let go. Moreau stood at the open lock with Rask's wrench in his hand and looked across four metres of vacuum at the last one. It could only be released from the dock.
->
-> “I've got a torch here,” Rask said on the yard channel. “It'll take me two minutes. Tell your bridge to be ready.”
+> Eight steel clamps held the _Ember_ to the dock along her port side. They should have opened at a word from the yard, but the yard had no power now, and Moreau's people had been round with hand cranks. Seven had let go. Moreau stood in the open airlock with Rask's wrench in his hand and looked across four metres of vacuum at the last one. Its crank was on the far side.
 >
 > \---
 >
+> “I've got a torch here,” Rask said on the yard channel. “It'll take me two minutes. Tell your bridge to be ready.”
+>
 > “Cut it and jump across,” Moreau told him. “I'll keep the lock open.”
 >
-> “It wants cutting from behind.” On the far side of the gap a suited figure was already climbing down out of sight. A white light started up there. “Close your door, Dax. And look after that wrench.”
+> “It wants cutting from behind.” On the dock a suited figure was already climbing down out of sight, to where there would be no way across once the ship had moved. A white light started up there. “Close your door, Dax. And look after that wrench.”
 
 _Button: **Cast off**_
 
@@ -179,6 +206,8 @@ _The clamp parts. The ship tears free and everybody aboard staggers. In the Brid
 | Ship free | RADIO, Slip Control | _Ember_, Slip Control. You are clear of nine. You're number one for departure, and there is nobody behind you. |
 | +3 s | CAPTION | Okafor-Reyes's mug went off the edge of the console and broke in two on the deck. She moved the halves aside with her foot and did not look down again. |
 | The cutter turns | RADIO, Wren | One contact has left the formation and is turning towards us. It's small. I make it twice our length. |
+
+**CAPTION**, as it comes on: The jump drive had twenty minutes left to charge. Until it was ready the _Ember_ could only take what the cutter gave her, and stay in one piece.
 
 _One Pale cutter comes on. It makes no sound and has no lights. Its shots cannot be seen until they are close._
 
@@ -218,15 +247,15 @@ _The jump: a hard white line, then nothing, with no sound at all for two seconds
 
 **PAGES. The jump.** _Kicker: Between stars. 1412. Picture: the dark, the ship's own lamps. Eyes: Okafor-Reyes._
 
-> The stars went out of the forward screens, and the noise stopped with them. For a while there was only the sound of the pumps. Okafor-Reyes asked for damage reports, and they came in one deck at a time in very steady voices.
+> A jump drive took a ship from one star to the next through a dark with nothing in it. The stars went out of the forward screens, and the noise of the fight stopped with them. For a while there was only the sound of the pumps. Okafor-Reyes asked for damage reports, and they came in one deck at a time in very steady voices.
 >
 > “Nothing has followed us,” Wren said when the last was in.
 >
 > \---
 >
-> “I kept the slip channel open as long as I could, Commander. She was still talking when we jumped. She wanted to know whether we had got clear.”
+> “I kept the channel to Slip Control open as long as I could, Commander. She was still talking when we jumped. She wanted to know whether we had got clear.”
 >
-> Okafor-Reyes picked up the two halves of the mug and stood holding them. “Did you tell her?”
+> Okafor-Reyes picked up the two halves of her mug and stood holding them. “Did you tell her?”
 >
 > “I did. I don't believe we were still in range.”
 
@@ -238,15 +267,19 @@ _Button: **Carry on**_
 
 **PAGES. Harrow.** _Kicker: Harrow IV, high approach. Picture: Eden, blue and green and enormous, with a grey scar down one side. Eyes: Takeda._
 
-> Dr. Imani Takeda had studied Harrow IV for six years from probe images, most of them blurred. When the _Ember_ came out of the jump it filled the forward screens from edge to edge, blue and white and very green, with weather moving over it.
+> Dr. Imani Takeda, who was chief of life sciences, had studied Harrow IV for six years, from the pictures that a few old probes had sent home. Most of them were blurred. When the _Ember_ came out of the jump, it filled the forward screens from edge to edge, blue and white and very green, with weather moving over it.
 >
 > She had meant to take readings. Instead she counted the rivers, and somewhere after thirty she found that half the Bridge was counting with her.
 >
 > \---
 >
-> Down one side of the world ran a long grey scar where nothing grew. She was reaching for the magnifier when a ring of light opened between the ship and the planet.
+> People had begun to call it Eden before the ship was even finished. Down one side of it ran a long grey scar where nothing grew, and Takeda was reaching for the magnifier to look at that when a ring of light opened between the ship and the planet. It was as wide as a town, and it was turning to face them.
 >
-> “That's a machine,” Moreau said. “Who's been building machines out here?”
+> \---
+>
+> There had never been a colony here, or a ship. Nobody was supposed to have built anything.
+>
+> “That's a machine,” said Moreau. “Who's been making machines out here?”
 >
 > “Battle stations,” said Okafor-Reyes. She had given the order before he finished asking.
 
@@ -260,10 +293,10 @@ _Okafor-Reyes is not surprised. Takeda sees only that she was quick. Leave it at
 
 | Trigger | HINT | RADIO |
 | --- | --- | --- |
-| Lab staffed, or 10 s in | Tap an enemy room to see what it does. | Wren: It is called an Aegis Vigil. I have the name, Commander, and very little else. |
+| Lab staffed, or 10 s in | Tap an enemy room to see what it does. | Wren: It is an Aegis Vigil, a gun platform set to guard the planet. I have the name, Commander, and very little else. |
 | Vigil's lance charging | Knock out a room and what it does stops. Aim at the lance. | Okafor-Reyes: That bright section is its lance. Put it out of action before it fires. |
 | Swarm launched | The Kindlings keep the enemy's guns busy. Tap Launch. | Okafor-Reyes: It's launching small craft. Send the Kindlings, all sixteen. |
-| Dawnbreaker lit | The Dawnbreaker goes through everything in a line. It needs a long charge, so feed it Power. | Moreau: The Dawnbreaker's drawing current. She's never been fired, so keep people out of the prow. |
+| Dawnbreaker lit | The Dawnbreaker goes through everything in a line. It needs a long charge, so feed it Power. | Moreau: That's the big gun, the Dawnbreaker, the whole length of the keel. She's never been fired, so keep people out of the prow. |
 
 > _How Wren has the name: it is in the sealed orders. Moreau or Takeda may ask in a later act. Here nobody has time._
 
@@ -271,9 +304,11 @@ _Okafor-Reyes is not surprised. Takeda sees only that she was quick. Leave it at
 
 _The hangar galleries, both flanks. Sixteen small ships in their cradles, numbers painted large on the nose._
 
-**CAPTION 1:** K-03 was short of a door gunner. Hale had come down to the hangar to post her Marines, and when she heard that she handed her clipboard to a corporal and climbed in.
+**CAPTION 1:** The _Ember_ carried sixteen small gunships to fight around her, called Kindlings and known by their numbers. Their crews, three hundred to a ship, had been woken from the holds during the jump.
 
-**CAPTION 2:** “You're infantry,” Moreau said from the deck. “Then I'll sit still and shoot,” said Hale. He told her there was a bottle in it if she brought the ship back in one piece.
+**CAPTION 2:** K-03 was short of a door gunner. Hale had come down to the hangar to post her Marines, and when she heard that she handed her clipboard to a corporal and climbed in.
+
+**CAPTION 3:** “You're infantry,” Moreau said from the deck. “Then I'll sit still and shoot,” said Hale. He told her there was a bottle in it if she brought the ship back in one piece.
 
 **RADIO, Hale:** K-03, clear and running.
 
@@ -302,7 +337,7 @@ _Each number falls towards the planet as a spark and stays on the plot, dimmed, 
 
 **PAGES. The hangar.** _Kicker: Hangar deck, port gallery. Picture: K-01 and K-02 burnt across the deck; a circle of light being cut in the outer door. Eyes: the corporal, Marine 1._
 
-> K-01 and K-02 had come in too fast to use their cradles and lay where they had stopped, still smoking, with medics working between them. Three Marines were helping to lift a stretcher when the outer door began to glow.
+> Sixteen Kindlings had gone out and two had come back. K-01 and K-02 had been too badly hit to use their cradles and lay across the hangar deck where they had stopped, still smoking, with medics working between them. Three Marines were helping to lift a stretcher when the outer door began to glow.
 >
 > The glow became a line. It moved round in a circle about as wide as a truck.
 >
@@ -310,7 +345,7 @@ _Each number falls towards the planet as a spark and stays on the plot, dimmed, 
 >
 > “Bridge, hangar,” said {marine1}. “Something's cutting through the outer door. I've got three rifles, and wounded who can't be moved.”
 >
-> “Hold them at the door,” Okafor-Reyes answered. “The commander will direct you.”
+> Past the hangar there was nothing to stop a boarding party before the holds, and the sleepers. “Hold them at the door,” Okafor-Reyes answered. “The commander will direct you.”
 >
 > {marine1} still had Sergeant Hale's clipboard under one arm. {marine1} put it down on a crate, out of the way, and picked up a rifle.
 
@@ -353,9 +388,11 @@ _Back in the cutaway. Through the hull breach on the top deck you can see the Vi
 
 **PAGES. Three lances.** _Kicker: The Bridge. Eyes: Okafor-Reyes._
 
-> The Vigil had finished turning. Three points along its ring were brighter than the rest, and Wren drew a line from each of them to the ship.
+> The way down to a safe orbit led past the Vigil, and the Vigil had finished turning. Three points along its ring were brighter than the rest. Those were its lances, beams that had already shown they could burn through a deck, and Wren drew a line from each of them to the ship.
 >
-> “It is aiming at Hydroponics, the Reactor and Quarters, all three together,” she said. “We have about a minute. The damage parties can seal one of those rooms before it fires. They can't reach two.”
+> \---
+>
+> “It is aiming at Hydroponics, the Reactor and Quarters, all three together,” she said. That was the ship's food, her power, and the only place where people could sleep. “We have about a minute. The damage parties can seal one of those rooms before it fires. They can't reach two.”
 >
 > Nobody on the Bridge spoke. Okafor-Reyes had her hand on the intercom, and she was looking at you.
 
@@ -383,15 +420,17 @@ _The clock starts here. The ship climbs, listing. Eden fills the lower half of t
 
 **PAGES. First orbit.** _Kicker: High orbit over Eden. Eyes: Moreau. Before chapter one's card; skippable._
 
-> They climbed until the Vigil's ring closed behind them and went dim. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
->
-> Five lights were blinking in one long canyon on the plot. “Those are ours,” Wren was saying. “One of them is K-03.”
+> They climbed until the Vigil was too far below to reach them, and its ring went dim. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
 >
 > \---
 >
+> On the plot, five lights were blinking in one long canyon. They were distress beacons. “Those are five of our Kindlings,” Wren was saying. “One of them is K-03. The other nine I can't hear.”
+>
 > Takeda had come up behind him with soot to the elbows. “People are asking when we go back for the others,” she said. “At home, I mean. What should I tell them?”
 >
-> Okafor-Reyes took a moment over it. “Tell them we have fourteen ships' crews down there, Doctor, and that we'll start with those.”
+> \---
+>
+> Okafor-Reyes took a moment over it. There was nothing to go back in, and by now there might be nothing to go back to. “Tell them we have fourteen ships' crews down there, Doctor,” she said, “and that we'll start with those.”
 >
 > The two halves of a mug were lying on her console. When Moreau went below again they were in his pocket, beside a wrench with RASK stamped in the handle.
 
