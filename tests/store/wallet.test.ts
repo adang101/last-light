@@ -412,7 +412,9 @@ describe('speed-ups', () => {
 });
 
 describe('the review findings', () => {
-  const load = (s: ColonyState): { state: string; minute: number; seq: number; version: number } => ({
+  const load = (
+    s: ColonyState,
+  ): { state: string; minute: number; seq: number; version: number } => ({
     state: serializeColony(s),
     minute: s.minute,
     seq: 0,
@@ -472,7 +474,12 @@ describe('the review findings', () => {
       s.colonists[5]!.settlementId = st.id;
       s.colonists[5]!.roomId = null;
       const at = neighbours(st).find((n) =>
-        ok_(s, { type: 'improve', settlementId: st.id, hex: hexKey(n.q, n.r), improvement: 'road' }),
+        ok_(s, {
+          type: 'improve',
+          settlementId: st.id,
+          hex: hexKey(n.q, n.r),
+          improvement: 'road',
+        }),
       );
       expect(at).toBeDefined();
     }
@@ -485,7 +492,9 @@ describe('the review findings', () => {
     a!.soldier!.homeAt = s.minute + 100;
     b!.soldier!.homeAt = s.minute + 400;
     const sped = ok(s, speed(`drop:${b!.id}`, 20)); // 300 minutes: to the quarter floor
-    const merged = speedTimers(sped).filter((t) => t.kind === 'squad_home' && t.key.startsWith('drop:'));
+    const merged = speedTimers(sped).filter(
+      (t) => t.kind === 'squad_home' && t.key.startsWith('drop:'),
+    );
     expect(merged).toHaveLength(1);
     expect([merged[0]!.left, merged[0]!.removable]).toEqual([100, 0]);
   });
@@ -501,9 +510,19 @@ describe('the review findings', () => {
   });
 
   it('records a Cinder walk only while the store is open', () => {
-    expect(readFileSync('src/shared/missions/resolve.ts', 'utf8')).toContain(
-      'if (m.drop === true && s.store?.on) m.homeMinutes',
-    );
+    for (const on of [true, false]) {
+      const s = everyTimer();
+      if (!on) setStore(s, { on: false }, s.minute);
+      Object.assign(s.missions[0]!, {
+        status: 'working',
+        drop: true,
+        completeAt: s.minute + 1,
+        returnAt: null,
+      });
+      const after = simulate(s, s.minute + 1).state.missions[0]!;
+      expect(after.status).toBe('returning');
+      expect(after.homeMinutes !== undefined).toBe(on);
+    }
   });
 
   it('keeps the odds of a paid repair as they stood, through the flight', () => {
@@ -522,6 +541,13 @@ describe('the review findings', () => {
     const flown = simulate(sped, flyAt + 1).state;
     expect(flown.eden.shuttle.second!.rollThreat).toBeUndefined();
     expect(flown.eden.shuttle.second!.rollAt).toBeUndefined();
+  });
+
+  it('leaves no store field behind when the switch goes off', () => {
+    const s = everyTimer();
+    setStore(s, { on: true, ads: true, buy: true, adsUsed: 2 }, s.minute);
+    setStore(s, { on: false }, s.minute);
+    expect(s.store).toBeUndefined();
   });
 
   it('shuts spending on a colony whose switch can no longer be heard', () => {

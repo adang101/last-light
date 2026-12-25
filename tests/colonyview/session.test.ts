@@ -392,3 +392,25 @@ describe('ColonySession.lastSeen and the colony report', () => {
     expect(shouldReport(report)).toBe(true);
   });
 });
+
+describe('offline, spending is shut (the server would refuse a stale speed-up)', () => {
+  it('drops the cached store switch on an offline start and when a flush fails', async () => {
+    const t = setup();
+    const open: ColonySync = {
+      ...t.sync,
+      async request(req) {
+        const res = await t.sync.request(req);
+        return { ...res, state: { ...res.state, store: { on: true } } };
+      },
+    };
+    const make = () =>
+      new ColonySession({ sync: open, slot: 0, storage: t.storage, mono: () => 1_000 });
+    const session = make();
+    const state = await session.open();
+    expect(state.store?.on).toBe(true);
+    t.srv.down = true;
+    await session.flush(() => state, true);
+    expect(state.store).toBeUndefined();
+    expect((await make().open()).store).toBeUndefined();
+  });
+});
