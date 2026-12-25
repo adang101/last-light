@@ -2064,7 +2064,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       fight: (id) => void this.fightMission(id),
       show: (hex) => this.showHex(hex),
       dropDefend: (id) => this.openDropDefense(id),
-      expand: () => this.closeOtherSheets(),
+      expand: () => {
+        this.closeOtherSheets();
+        // large text keeps only the chip over these two tabs: the card and its answers are on the Colony tab
+        if (this.shortTab()) this.setTab('colony');
+      },
       confirmLeave: (line) => this.confirmLeave(line),
     });
     this.convoyStrip = new ConvoyStrip(this, () => this.story.openConvoy());
@@ -2346,7 +2350,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const shown = true;
     const narrow = this.panelMode() === 'sheet';
     // While a sheet is open the cards shrink to a chip, so the sheet never covers a live button.
-    const chip = narrow && this.anySheetOpen();
+    const chip = narrow && (this.anySheetOpen() || this.shortTab());
     if (this.tab === 'map') {
       const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w };
       x = vp.x + 8;
@@ -2616,6 +2620,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       textScale() > 1 &&
       this.panelMode() === 'sheet' &&
       (this.strikeUi?.rect.h ?? 0) > 0
+    );
+  }
+
+  /** Squads or Research with large text on a phone: no room there for a strike card under the header. */
+  private shortTab(): boolean {
+    return (
+      (this.tab === 'squads' || this.tab === 'research') &&
+      textScale() > 1 &&
+      this.panelMode() === 'sheet'
     );
   }
 
