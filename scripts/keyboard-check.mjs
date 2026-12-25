@@ -1,6 +1,7 @@
 // Plays the game by keyboard alone in a real browser (M4h): found a colony, build a room, then one battle turn.
 // Run against a dev server: `npx vite --port 5790` and `node scripts/keyboard-check.mjs http://localhost:5790/`.
 // Needs Playwright (`PLAYWRIGHT=/path/to/playwright` when it is not installed here). No pointer is ever used.
+/* global window, document -- the functions handed to the page run in the browser */
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');

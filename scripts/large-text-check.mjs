@@ -1,6 +1,7 @@
 // Large text in a real browser (M4h): on the colony view and the war table, with a strike warning up, no two controls
 // may lie across each other. Run against a dev server:
 //   PLAYWRIGHT=/path/to/playwright node scripts/large-text-check.mjs http://localhost:5790/ [screenshot dir]
+/* global window, document -- the functions handed to the page run in the browser */
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
