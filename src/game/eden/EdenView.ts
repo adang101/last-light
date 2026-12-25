@@ -1020,7 +1020,7 @@ export class EdenView {
     } else if (m.kind === 'briefing') {
       const brief = briefingModel(state, m.missionKind, m.hex, m.draft, minute);
       if (brief) {
-        return this.largeText() ? briefingFirst(state, m.draft, brief.sheet) : brief.sheet;
+        return this.largeText() ? briefingFirst(brief.sheet) : brief.sheet;
       }
       this.mode = { kind: 'hex' };
     }

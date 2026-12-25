@@ -1,16 +1,13 @@
+import fontWidths from './fontWidths.json';
+
 /**
  * Just enough of Phaser for the UI classes to lay themselves out under node: objects keep their position, size and
- * visibility, and a text measures itself from its font size with average glyph widths (a little generous), wrapping
- * on spaces as Phaser does. Nothing is drawn.
+ * visibility, and a text measures itself from its font size with the real faces' advance widths, wrapping on spaces
+ * as Phaser does. Nothing is drawn.
  */
 
-/** Average advance of a glyph, as a share of the font size, by the first family in the stack. */
-const ADVANCE: Record<string, number> = {
-  'IBM Plex Mono': 0.6,
-  'Barlow Condensed': 0.45,
-  'Legible Text': 0.52,
-  'Legible Display': 0.55,
-};
+/** Each face's advance widths, read from the shipped files (scripts/measure-fonts.mjs), by the first family. */
+const ADVANCE: Record<string, Record<string, number>> = fontWidths;
 export const LINE_H = 1.3;
 
 export interface Rect {
@@ -308,21 +305,22 @@ export class Text extends Obj {
     this.setText(text);
   }
 
-  private glyph(): number {
-    const first = /"([^"]+)"/.exec(this.family)?.[1] ?? '';
-    return (ADVANCE[first] ?? 0.6) * this.size + this.spacing;
+  private measure(words: string): number {
+    const face = ADVANCE[/"([^"]+)"/.exec(this.family)?.[1] ?? ''] ?? {};
+    let w = 0;
+    for (const ch of words) w += (face[ch] ?? 0.6) * this.size + this.spacing;
+    return w;
   }
 
   /** The lines as drawn. */
   lines(): string[] {
-    const per = this.glyph();
     const max = this.wrap > 0 ? this.wrap : Infinity;
     const out: string[] = [];
     for (const para of this.text.split('\n')) {
       let line = '';
       for (const word of para.split(' ')) {
         const next = line ? `${line} ${word}` : word;
-        if (line && next.length * per > max) {
+        if (line && this.measure(next) > max) {
           out.push(line);
           line = word;
         } else line = next;
@@ -341,8 +339,8 @@ export class Text extends Obj {
   }
   override get width(): number {
     if (!this.text) return 0;
-    const longest = Math.max(...this.drawn().map((l) => l.length));
-    return Math.ceil(longest * this.glyph()) + this.pad.x * 2 + this.stroke;
+    const longest = Math.max(...this.drawn().map((l) => this.measure(l)));
+    return Math.ceil(longest) + this.pad.x * 2 + this.stroke;
   }
   override set width(_v: number) {}
   override get height(): number {
