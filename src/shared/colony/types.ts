@@ -742,6 +742,8 @@ export interface CallsState {
   nextAt: number | null;
   /** A won call's lead, waiting for its minute. */
   lead: { archetype: ArchetypeId; at: number; chain: number } | null;
+  /** Leads won while one was already waiting, oldest first (absent: none). */
+  queued?: { archetype: ArchetypeId; at: number; chain: number }[];
   /** The last call drawn: the same archetype with the same twist never comes twice running. */
   last: { archetype: ArchetypeId; twist: TwistId } | null;
   /** How often each archetype has come: the rarer ones are drawn first. */

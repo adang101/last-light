@@ -21,6 +21,7 @@ export const cloneCalls = (c: CallsState): CallsState => ({
     ...(x.spent ? { spent: [...x.spent] } : {}),
   })),
   lead: c.lead ? { ...c.lead } : null,
+  ...(c.queued ? { queued: c.queued.map((x) => ({ ...x })) } : {}),
   last: c.last ? { ...c.last } : null,
   seen: { ...c.seen },
   effects: c.effects.map((e) => ({ ...e })),
