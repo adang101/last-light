@@ -13,6 +13,7 @@ import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
 import { colonyKeys } from './art';
 import { HUD_DEPTH } from './ColonyHud';
 import { resourceName } from './colonyText';
+import { REPORT_LIST_MIN, reportWindow, timeColumnWidth } from './reportLayout';
 import { shuttleLines } from './reportText';
 import type { ReportModel } from './reportText';
 
@@ -21,7 +22,6 @@ const PAD = 14;
 const GAP = 8;
 const TAP_SLOP = 8;
 const WIDE_CARD_W = 560;
-const TIME_COL_W = 96;
 const ICON_H = 20;
 const ROW_MIN_H = 46;
 const ROW_PAD = 8;
@@ -41,6 +41,8 @@ export interface ReportPlace {
   bottom: number;
   wide: boolean;
 }
+
+type Summary = Phaser.GameObjects.Text | Phaser.GameObjects.Image;
 
 interface Slot {
   time: Phaser.GameObjects.Text;
@@ -101,6 +103,11 @@ export class ReportPanel {
   private rowY: number[] = [];
   private rowH: number[] = [];
   private contentH = 0;
+  private timeColW = 0;
+  /** The summary that scrolls with the timeline on a short screen, at its unscrolled place. */
+  private summary: { o: Summary; y: number; shown: boolean }[] = [];
+  private summaryH = 0;
+  private scrimPress = false;
   private card_ = { x: 0, y: 0, w: 0, h: 0 };
   private press: { y: number; scroll: number; moved: boolean } | null = null;
 
@@ -110,7 +117,11 @@ export class ReportPanel {
       .setOrigin(0, 0)
       .setDepth(DEPTH)
       .setInteractive();
-    this.scrim.on('pointerup', () => this.close());
+    // Only a tap that began outside closes: a drag of the timeline may well end out here.
+    this.scrim.on('pointerdown', () => (this.scrimPress = true));
+    this.scrim.on('pointerup', () => {
+      if (this.scrimPress) this.close();
+    });
     this.card = scene.add
       .rectangle(0, 0, 10, 10, COLORS.panel, 1)
       .setOrigin(0, 0)
@@ -174,6 +185,7 @@ export class ReportPanel {
       if (pr.moved) this.scrollTo(pr.scroll - dy);
     });
     scene.input.on('pointerup', () => {
+      this.scrimPress = false;
       this.press = null;
     });
     scene.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
@@ -196,6 +208,7 @@ export class ReportPanel {
     this.onClose = onClose ?? null;
     this.scroll = 0;
     this.press = null;
+    this.scrimPress = false;
     this.opened = true;
     this.buildChips(model);
     this.setShown(true);
@@ -310,6 +323,7 @@ export class ReportPanel {
       .setVisible(model.capped !== null);
     if (model.capped) y += this.capped.height + 2;
     y += GAP;
+    const fixedH = y;
 
     this.madeLabel.setText(t('colony.report.produced')).setPosition(PAD, y);
     y += this.madeLabel.height + 4;
@@ -375,7 +389,13 @@ export class ReportPanel {
     const headerH = y;
 
     // Timeline rows: measure each one, so long lines wrap instead of clipping.
-    const textW = inner - TIME_COL_W - 4;
+    let widest = 0;
+    const { time, after } = this.slot(0);
+    for (const line of model.lines) {
+      widest = Math.max(widest, time.setText(line.time).width, after.setText(line.after).width);
+    }
+    this.timeColW = timeColumnWidth(widest);
+    const textW = inner - this.timeColW - 4;
     this.probe.setWordWrapWidth(textW);
     this.rowY = [];
     this.rowH = [];
@@ -388,11 +408,16 @@ export class ReportPanel {
       ry += rh;
     }
     const quietH = model.lines.length === 0 ? 40 : 0;
-    this.contentH = ry + quietH;
 
     const footerH = 52 + PAD * 2;
-    const want = headerH + Math.max(this.contentH, 0) + footerH;
-    const cardH = Math.min(maxH, want);
+    const rows = { fixedH, summaryH: headerH - fixedH, rowsH: ry + quietH, footerH };
+    let win = reportWindow({ maxH, ...rows });
+    // Too short even so: the card goes up over the top bar (it is a modal).
+    const tall = win.listH < Math.min(REPORT_LIST_MIN, win.contentH);
+    if (tall) win = reportWindow({ maxH: h - bottom, ...rows });
+    const { cardH, compact } = win;
+    this.contentH = win.contentH;
+    this.summaryH = compact ? rows.summaryH : 0;
     const cardX = Math.round((w - cardW) / 2);
     const cardY = wide ? Math.round(top + (areaH - cardH) / 2) : h - bottom - cardH;
     this.card_ = { x: cardX, y: cardY, w: cardW, h: cardH };
@@ -420,8 +445,25 @@ export class ReportPanel {
       c.amount.setPosition(cardX + p.x + c.icon.displayWidth + 5, cardY + p.y + 3);
     });
 
-    this.listTop = cardY + headerH;
-    this.listH = Math.max(0, cardH - headerH - footerH);
+    this.listTop = cardY + (compact ? fixedH : headerH);
+    this.listH = win.listH;
+    const scrolled: Summary[] = [
+      this.madeLabel,
+      this.madeNone,
+      this.eatenLabel,
+      this.eatenValue,
+      this.moraleLabel,
+      this.moraleValue,
+      this.detectionLabel,
+      this.detectionValue,
+      this.shuttleHead,
+      this.shuttleText,
+      this.head,
+      ...this.chips.flatMap((c) => [c.icon, c.amount]),
+    ];
+    // Scrolled things go under the covers; fixed ones over them.
+    for (const o of scrolled) o.setDepth(DEPTH + (compact ? 5 : 7));
+    this.summary = compact ? scrolled.map((o) => ({ o, y: o.y, shown: o.visible })) : [];
     this.scrim.setPosition(0, 0).setSize(w, h);
     this.scrim.input?.hitArea.setTo(0, 0, w, h);
     this.card.setPosition(cardX, cardY).setSize(cardW, cardH);
@@ -429,7 +471,7 @@ export class ReportPanel {
     this.listHit.setPosition(cardX, this.listTop).setSize(cardW, this.listH);
     this.listHit.input?.hitArea.setTo(0, 0, cardW, this.listH);
     // Covers hide rows that scroll under the header or the footer (inset so the frame stays clean).
-    this.topCover.setPosition(cardX + 1, cardY + 1).setSize(cardW - 2, headerH - 1);
+    this.topCover.setPosition(cardX + 1, cardY + 1).setSize(cardW - 2, this.listTop - cardY - 1);
     this.bottomCover
       .setPosition(cardX + 1, this.listTop + this.listH)
       .setSize(cardW - 2, footerH - 1);
@@ -447,7 +489,7 @@ export class ReportPanel {
     this.quiet
       .setText(model.lines.length === 0 ? t('colony.report.quiet') : '')
       .setWordWrapWidth(inner)
-      .setPosition(cardX + PAD, this.listTop + 6)
+      .setPosition(cardX + PAD, this.listTop + this.summaryH + 6)
       .setVisible(model.lines.length === 0);
     this.scrollTo(this.scroll);
   }
@@ -494,13 +536,23 @@ export class ReportPanel {
       s.text.setVisible(false);
     }
     if (!model || !this.opened) return;
+    const listEnd = this.listTop + this.listH;
+    for (const s of this.summary) {
+      const y = s.y - this.scroll;
+      s.o.y = y;
+      // An image's origin is its middle line; nothing is left outside the card for the covers to miss.
+      const h = s.o.displayHeight;
+      const top = y - h * s.o.originY;
+      s.o.setVisible(s.shown && top >= this.card_.y && top < listEnd && top + h > this.listTop);
+    }
+    if (model.lines.length === 0) this.quiet.y = this.listTop + this.summaryH + 6 - this.scroll;
     const { x, w } = this.card_;
     const inner = w - PAD * 2;
     let used = 0;
     for (let i = 0; i < model.lines.length; i++) {
-      const top = this.listTop + (this.rowY[i] as number) - this.scroll;
+      const top = this.listTop + this.summaryH + (this.rowY[i] as number) - this.scroll;
       const rh = this.rowH[i] as number;
-      if (top + rh <= this.listTop || top >= this.listTop + this.listH) continue;
+      if (top + rh <= this.listTop || top >= listEnd) continue;
       const line = model.lines[i]!;
       g.fillStyle(COLORS.background, 1).fillRect(x + PAD, top + 2, inner, rh - 4);
       g.fillStyle(line.warn ? COLORS.accent : COLORS.holoDim, 1).fillRect(
@@ -521,8 +573,8 @@ export class ReportPanel {
       s.text
         .setText(line.text)
         .setColor(line.warn ? COLORS.amberCss : COLORS.text)
-        .setWordWrapWidth(inner - TIME_COL_W - 4)
-        .setPosition(x + PAD + TIME_COL_W + 4, top + ROW_PAD)
+        .setWordWrapWidth(inner - this.timeColW - 4)
+        .setPosition(x + PAD + this.timeColW + 4, top + ROW_PAD)
         .setVisible(true);
     }
     // A thin scroll thumb when the list is longer than its window.

@@ -308,7 +308,7 @@ describe('a Silent-only call', () => {
   it('stays Silent through the Mode button and launches by hand and on Auto', () => {
     const s = board('quiet_ground');
     const call = first(s);
-    const ids = callCandidates(s, call.id, s.minute)
+    const ids = callCandidates(s, s.minute, call.id)
       .slice(0, 4)
       .map((c) => c.id);
     const auto = { ...openingCallDraft(s, call.id, s.minute)!, soldierIds: ids };
@@ -318,7 +318,7 @@ describe('a Silent-only call', () => {
     for (const d of [manual, back]) {
       expect(d.doctrine).toBe('silent');
       const m = briefingModel(s, 'scout', call.hex, d, s.minute);
-      expect(m.launch).toEqual({ enabled: true });
+      expect(m?.launch).toEqual({ enabled: true });
       const action = launchAction('scout', call.hex, d);
       expect(applyAction(structuredClone(s), action, s.minute).ok).toBe(true);
     }
