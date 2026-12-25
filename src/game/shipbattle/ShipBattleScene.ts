@@ -754,7 +754,9 @@ export class ShipBattleScene extends Phaser.Scene {
           note:
             e.breakingOff !== null
               ? t('shipbattle.ui.breaking_off', { seconds: Math.ceil(e.breakingOff / 10) })
-              : t(`shipbattle.ui.bridge.${jump.bridge}`),
+              : ENEMIES[view.enemy.id].survive && jump.bridge === 'crewed'
+                ? t('shipbattle.ui.bridge.escape')
+                : t(`shipbattle.ui.bridge.${jump.bridge}`),
         }
       : null;
     const enemyWeapons = view.enemy.weapons.map((w) => {
@@ -849,8 +851,13 @@ export class ShipBattleScene extends Phaser.Scene {
         ],
       };
     }
-    if (this.session.paused && this.session.state.tick === 0)
-      return { prompt: t('shipbattle.ui.prompt.start'), actions: [] };
+    if (this.session.paused && this.session.state.tick === 0) {
+      const goal = ENEMIES[this.view.enemy.id].survive ? 'shipbattle.ui.prompt.start_escape' : 'shipbattle.ui.prompt.start'; // prettier-ignore
+      return { prompt: t(goal), actions: [] };
+    }
+    const idle = e.weapons.find((w) => w.powered && w.charge >= 1 && w.target === null && !w.held && w.ammo !== 0); // prettier-ignore
+    if (idle && !this.session.auto)
+      return { prompt: t('shipbattle.ui.prompt.idle', { weapon: t(`shipbattle.weapon.${idle.id}`) }), actions: [] }; // prettier-ignore
     if (this.session.paused) return { prompt: t('shipbattle.ui.prompt.paused'), actions: [] };
     return none;
   }

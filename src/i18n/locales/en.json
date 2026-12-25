@@ -4111,5 +4111,10 @@
   "shipbattle.ui.drop.shelter": "Shelter",
   "shipbattle.ui.drop.hazard": "Fight it",
   "shipbattle.ui.vent_on": "{room}: venting. It does nothing until the vent is closed.",
-  "shipbattle.ui.vent_off": "{room}: vent closed."
+  "shipbattle.ui.vent_off": "{room}: vent closed.",
+  "shipbattle.ui.weapon.needs_guns": "Needs {n} Guns",
+  "shipbattle.ui.enemy_unseen": "target unseen",
+  "shipbattle.ui.bridge.escape": "At 100% she escapes",
+  "shipbattle.ui.prompt.start_escape": "Paused. Hold on until the jump drive reaches 100%. Pick a gun, then an enemy room. Space or Go starts.",
+  "shipbattle.ui.prompt.idle": "{weapon} is ready. Pick it, then an enemy room."
 }
