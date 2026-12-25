@@ -226,6 +226,8 @@ export interface MarineKit {
   pauldron: number;
   shoulder: 'round' | 'slab' | 'cap' | 'odd';
   shoulderRamp: Ramp;
+  /** Dark plates that need help on dark ground: their lit edge is two tones up, not one (three when sooted). */
+  brightEdge?: boolean;
   /** A small accent plate on the breast. */
   mark?: boolean;
   /** Width of the greaves and boots over the limb's own, and what the class adds to them (soldier.ts `leg`). */
@@ -274,6 +276,7 @@ export const MARINE_KITS: Readonly<Record<SoldierClass, MarineKit>> = {
     limb: 0.84,
     pauldron: 0.7,
     shoulder: 'odd',
+    brightEdge: true,
     shoulderRamp: GOLD,
     mark: true,
     knee: CHARCOAL,
@@ -292,7 +295,8 @@ export const MARINE_KITS: Readonly<Record<SoldierClass, MarineKit>> = {
     limb: 1.2,
     pauldron: 1.24,
     shoulder: 'slab',
-    shoulderRamp: OLIVE_PLATE,
+    shoulderRamp: RED,
+    brightEdge: true,
     knee: OLIVE_PLATE,
   },
   marksman: {
@@ -351,10 +355,13 @@ export const MARINE_KITS: Readonly<Record<SoldierClass, MarineKit>> = {
 /** The Cinder version of a class kit: the same soldier, sooted, in heavier drop plates. */
 export function cinderKit(cls: SoldierClass): MarineKit {
   const k = MARINE_KITS[cls];
+  // A bright edge keeps the clean plate's top tone, for the edge and the odd glint only.
+  const top = k.brightEdge ? k.plate.slice(-1) : [];
+  const plate = [...sootRamp(k.plate), ...top];
   return {
     ...k,
-    plate: sootRamp(k.plate),
-    shoulderRamp: k.shoulderRamp === k.plate ? sootRamp(k.plate) : k.shoulderRamp,
+    plate,
+    shoulderRamp: k.shoulderRamp === k.plate ? plate : k.shoulderRamp,
     cinder: true,
   };
 }

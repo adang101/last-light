@@ -121,8 +121,8 @@ export interface Prim {
   bias?: number;
   /** Subtractive: carves its volume out of the other primitives (never drawn itself). */
   cut?: boolean;
-  /** Top/left edge highlight: one tone lighter where the part meets empty space above or left. */
-  rim?: boolean;
+  /** Top/left edge highlight: a tone lighter (or that many) where the part meets empty space above or left. */
+  rim?: boolean | number;
   /**
    * Boxes only: how much wider (+) or narrower (-) the top (local +z) is than the middle, as a fraction of the half
    * extent, along local x and y. The bottom goes the other way.
@@ -586,7 +586,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
         const edge = (q: Hit | null | undefined): boolean =>
           !q || ((prims[q.prim] as Prim).part !== p.part && q.depth > h.depth + 1.6 / k);
         const open = clip && h.w ? onClip(clip, h.w) : false;
-        if (!open && (edge(up) || edge(lf))) tn = Math.min(tn + 1, p.ramp.length - 1);
+        if (!open && (edge(up) || edge(lf))) tn = Math.min(tn + Number(p.rim), p.ramp.length - 1);
       }
       out.set(x, y, ink ? OUTLINE : (p.ramp[Math.min(tn, p.ramp.length - 1)] as number));
     }

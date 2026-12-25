@@ -562,7 +562,7 @@ function pauldrons(s: Sculpt, T: Frame, kit: MarineKit): void {
           rim: true,
           taper: [0, 0],
         });
-        s.box(F, [0.2, side * 1.2, 4.2 * q], [5.3 * q, 3.4 * q, 0.9], kit.accent, `band${n}`, {
+        s.box(F, [0.2, side * 1.2, 4.2 * q], [5.3 * q, 3.4 * q, 0.9], PL, `band${n}`, {
           round: 0.6,
           rim: true,
         });
@@ -802,6 +802,10 @@ function body(p: BodyPose, kit: MarineKit, view: V3, breath = 0): Model {
         { at: at(g, add(ws.muzzle, [2.6, 0, 0])), grid: ws.bigFlash ? G_FLASH_BIG : G_FLASH },
       ];
   }
+  if (kit.brightEdge)
+    s.prims.forEach((q, i) => {
+      if (q.rim && q.ramp === kit.plate) s.prims[i] = { ...q, rim: kit.cinder ? 3 : 2 };
+    });
   if (p.beacon >= 0) for (const y of [-6.4, 6.4]) beacon(s, T, [4, y, 17.4], p.beacon);
   return { prims: s.prims, decals: s.decals, ...(overlays ? { overlays } : {}) };
 }

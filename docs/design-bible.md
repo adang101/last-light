@@ -1693,7 +1693,7 @@ A typical Act I colony (the Landfall Base, 4 improvements beyond its ring, one c
 | --- | --- | --- |
 | Rifleman | gunmetal / UTSC blue / cyan | crested helmet over a tall wraparound visor, domed blue pauldrons in three layers, a power pack with two upright cells, blocky battle rifle across the chest |
 | Marksman | gunmetal / ranger-brown duster / cyan | wide-brimmed helmet, twin goggles and a respirator canister, open duster that flares past the legs with a bandolier, leather boot cuffs, a long scoped rifle held up past the shoulder |
-| Heavy | gunmetal olive / red / red | flat-topped bucket helmet with a T-slit sunk between olive slab pauldrons under a red band, double-plated greaves, a footlocker of a pack with a drum feeding a rotary gun held at the hip |
+| Heavy | gunmetal olive / red / red | flat-topped bucket helmet with a T-slit sunk between big signal-red slab pauldrons (the class colour; the rest is olive with a light lit edge), double-plated greaves, a footlocker of a pack with a drum feeding a rotary gun held at the hip |
 | Engineer | khaki / orange / orange | utility helmet with a band visor, work lens and headlamp, a jointed tool arm reaching over the shoulder, a drone docked on the pack, a tool roll on the thigh, pump shotgun |
 | Medic | field white / green / green | smooth dome with a big faceplate, green crosses on the shoulders and helmet and a big one on the wide white medical pack (never red), two gas bottles standing past the shoulders, a field case at the hip, a black SMG |
 | Scout | charcoal / gold / gold | small helmet swept back to a fin with a chevron visor, slim build, one gold pauldron, a scarf, a whip antenna taller than its owner, chest magazine pouches, a carbine that is half suppressor |

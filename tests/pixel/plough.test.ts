@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PIXEL_UNITS,
+  POSE_MS,
   bakeFrame,
   pixelKindOfUnit,
   withPixelVariants,
@@ -15,6 +16,8 @@ import {
   mortarMark,
   ploughLinks,
   strideOf,
+  PLOUGH_IDLE_PACE,
+  PLOUGH_PACE,
 } from '../../src/game/battle/ploughRig';
 import { selectPose, type PoseInput } from '../../src/game/battle/pixelPose';
 import { unitPixelKind } from '../../src/game/battle/battleFxModel';
@@ -165,9 +168,12 @@ describe('the Plough on the board', () => {
       timeMs: 0,
       phaseMs: 0,
       animate: true,
-      pace: 3.2,
+      pace: PLOUGH_PACE,
+      idlePace: PLOUGH_IDLE_PACE,
     };
     expect(selectPose({ ...base, laying: true })).toEqual({ pose: 'aim', frame: 0 });
+    expect(selectPose({ ...base, timeMs: POSE_MS.idle * 2.4 - 1 }).frame).toBe(0);
+    expect(selectPose({ ...base, timeMs: POSE_MS.idle * 2.4 + 1 }).frame).toBe(1);
     expect(selectPose({ ...base, moving: true, timeMs: 130 }).frame).toBe(0);
     expect(selectPose({ ...base, moving: true, timeMs: 300 }).frame).toBe(1);
     expect(selectPose({ ...base, moving: true, timeMs: 300, animate: false }).frame).toBe(0);

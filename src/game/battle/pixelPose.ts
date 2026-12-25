@@ -29,6 +29,8 @@ export interface PoseInput {
   phaseMs: number;
   /** Idle and walk run this many times slower (the Plough's slow stride); 1 when absent. */
   pace?: number;
+  /** The idle's own pace, when it is not the walk's. */
+  idlePace?: number;
   /** Laying a heavy weapon: hold the aim pose without a shot. */
   laying?: boolean;
   /** False under reduce motion. */
@@ -63,7 +65,9 @@ export function selectPose(i: PoseInput): PoseFrame {
     };
   return {
     pose: 'idle',
-    frame: i.animate ? loop('idle', (i.timeMs + (pace > 1 ? 0 : i.phaseMs)) / pace) : 0,
+    frame: i.animate
+      ? loop('idle', (i.timeMs + (pace > 1 ? 0 : i.phaseMs)) / (i.idlePace ?? pace))
+      : 0,
   };
 }
 

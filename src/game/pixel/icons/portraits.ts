@@ -364,7 +364,7 @@ function body(sk: Sketch, f: FaceSpec): void {
     }
   } else {
     // armour: suit collar, a chest plate, and pauldrons in the class accent (as the battle figure wears them: the
-    // Heavy's are plate under a red band, the Scout has one)
+    // Heavy's red over a second plate, the Scout has one)
     const cls = f.outfit.kind === 'armor' ? f.outfit.cls : undefined;
     open(52, 5, 0.0, ':');
     for (let y = 57; y < PORTRAIT_PX.h; y++) {
@@ -378,7 +378,7 @@ function body(sk: Sketch, f: FaceSpec): void {
           const dx = x + 0.5 - (CX + s * 22);
           const dy = y + 0.5 - 60;
           if ((dx / 8) ** 2 + (dy / 5.5) ** 2 <= 1 && dy < 4)
-            sk.set(x, y, (cls === 'heavy' && dy > -3) || (cls === 'scout' && s < 0) ? '=' : ';');
+            sk.set(x, y, (cls === 'heavy' && dy > 1.5) || (cls === 'scout' && s < 0) ? '=' : ';');
         }
     // a cord of the suit at the throat
     sk.rect(CX - 1, 52, 2, 5, ':');
