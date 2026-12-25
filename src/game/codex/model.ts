@@ -11,6 +11,7 @@ import type { ColonyState } from '../../shared/colony';
 import { WREN_SIGNAL_FLAG } from '../../shared/signal/actions';
 import type { EnemyDef } from '../../shared/types';
 import { TIPS, type TipId } from '../colony/tips';
+import { onOneSheet } from '../story/pages';
 import { speakerName, EVENT_SPEAKER, type CardModel } from '../story/storyModel';
 import { STORY_CAST, storyKeys, type StoryCast } from '../story/art';
 import { reached, seenCards } from './cards';
@@ -219,7 +220,7 @@ function tutorials(state: ColonyState, ctx: CodexContext): CodexSection {
         : card.id === 'act2:plough'
           ? t('ui.codex.card.boss', { name: card.title })
           : card.title,
-      card.lines,
+      card.lines.map(onOneSheet),
       { replay: card, detail: card.kicker },
     ),
   );

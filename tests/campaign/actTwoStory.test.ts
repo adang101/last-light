@@ -9,6 +9,7 @@ import { simulate } from '../../src/shared/colony/sim';
 import { cloneState } from '../../src/shared/colony/state';
 import type { ColonyState } from '../../src/shared/colony/types';
 import { heldKeys } from '../../src/shared/eden/rules';
+import { convoySheet } from '../../src/game/story/actTwoModel';
 import en from '../../src/i18n/locales/en.json';
 import { at } from './actTwoStates';
 
@@ -210,8 +211,12 @@ describe('what the story says', () => {
   }, 60_000);
 
   it('tells the player that Cinders drop into an ambush despite the Vigil', () => {
-    expect(en['campaign.convoy.text']).toMatch(/Cinders can drop/);
-    expect(convoyView(at('convoy'))).not.toBeNull();
+    expect(en['campaign.convoy.rules']).toMatch(/Cinders can drop/);
+    const s = at('convoy');
+    expect(convoyView(s)).not.toBeNull();
+    const shown = convoySheet(s, s.minute, { kind: 'menu' })!.rows.map((r) => r.text);
+    expect(shown).toContain(en['campaign.convoy.rules']);
+    expect(shown).toContain(en['campaign.convoy.text']);
   }, 60_000);
 });
 

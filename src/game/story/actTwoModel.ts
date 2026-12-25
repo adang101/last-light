@@ -33,6 +33,8 @@ import type { Row } from '../colony/colonyText';
 import { readyCinders } from '../ground/groundModel';
 import { spanText } from '../squads/squadText';
 import { portraitKey, storyKeys, type ActTwoCard, type StoryCast } from './art';
+import { onOneSheet } from './pages';
+import { actTwoScene } from './scenes';
 import type { CardModel, ChipModel, StoryAction, StorySheet } from './storyModel';
 
 export const isActTwo = (s: ColonyState): boolean =>
@@ -72,7 +74,6 @@ export const resultSeenId = (missionId: string): string => `result:${missionId}`
 function card(
   id: string,
   pic: ActTwoCard,
-  speaker: StoryCast,
   kickerKey: string,
   title: string,
   lines: string[],
@@ -82,7 +83,7 @@ function card(
     id: `act2:${id}`,
     art: storyKeys.actTwoCard(pic),
     kind: 'chapter',
-    speaker,
+    ...actTwoScene(id),
     act: 2,
     kicker: t(kickerKey),
     title,
@@ -107,20 +108,19 @@ export function nextActTwoCard(
   if (view.mode !== 'story' || view.act < 2 || view.phase === 'complete') return null;
   const unseen = (id: string): boolean => !seen(`act2:${id}`);
   if (unseen('opening')) {
-    return card('opening', 'opening', 'wren', 'ui.act2.card.act', t('campaign.act2.title'), [
+    return card('opening', 'opening', 'ui.act2.card.act', t('campaign.act2.title'), [
       t('campaign.act2.start'),
     ]);
   }
   if (c.flags.includes('first_drop') && unseen('drop')) {
-    return card('drop', 'drop', 'hale', 'ui.act2.card.drop', t('ui.act2.card.drop_title'), [
-      t('campaign.site.cinderfall.win'),
+    return card('drop', 'drop', 'ui.act2.card.drop', t('ui.act2.card.drop_title'), [
+      t('ui.act2.card.drop_text'),
     ]);
   }
   if (c.act2?.boarding === 'active' && unseen('boarding')) {
     return card(
       'boarding',
       'boarding',
-      'okafor_reyes',
       'ui.act2.card.boarding',
       t('ui.act2.card.boarding_title'),
       [t('ui.act2.card.boarding_text')],
@@ -133,7 +133,6 @@ export function nextActTwoCard(
     return card(
       `chapter:${n}`,
       `chapter${Math.max(5, Math.min(8, n))}` as ActTwoCard,
-      'wren',
       'ui.act2.card.act',
       view.nameKey ? t(view.nameKey) : '',
       [...(outro ? [outro] : []), view.introKey ? t(view.introKey) : ''].filter(Boolean),
@@ -147,7 +146,6 @@ export function nextActTwoCard(
     return card(
       'wreck',
       'wreck',
-      'moreau',
       'ui.act2.card.wreck',
       t('campaign.wreck.title'),
       [t('campaign.wreck.text')],
@@ -155,7 +153,7 @@ export function nextActTwoCard(
     );
   }
   if (sweeping(state, state.minute) && unseen('sweep')) {
-    return card('sweep', 'sweep', 'wren', 'ui.act2.card.sweep', t('ui.act2.card.sweep_title'), [
+    return card('sweep', 'sweep', 'ui.act2.card.sweep', t('ui.act2.card.sweep_title'), [
       t('ui.act2.card.sweep_text'),
     ]);
   }
@@ -163,21 +161,15 @@ export function nextActTwoCard(
     return card(
       'chapter:9',
       'chapter9',
-      'okafor_reyes',
       'ui.story.card.finale',
       t('campaign.chapter.act2.9.name'),
       [t('campaign.chapter.act2.8.outro'), t('campaign.chapter.act2.9.intro.convoy')],
     );
   }
   if (view.phase === 'plough' && unseen('plough')) {
-    return card(
-      'plough',
-      'plough',
-      'wren',
-      'ui.story.card.finale',
-      t('campaign.site.plough.name'),
-      [t('campaign.chapter.act2.9.intro.plough')],
-    );
+    return card('plough', 'plough', 'ui.story.card.finale', t('campaign.site.plough.name'), [
+      t('campaign.chapter.act2.9.intro.plough'),
+    ]);
   }
   return null;
 }
@@ -408,7 +400,7 @@ export function actTwoWren(
       rows.push({ kind: 'text', text: convoyStatus(state, minute) });
       rows.push({
         kind: 'dim',
-        text: t(v.status === 'ready' ? 'ui.act2.convoy.next' : 'campaign.convoy.text'),
+        text: t(v.status === 'ready' ? 'ui.act2.convoy.next' : 'campaign.convoy.rules'),
       });
       actions.push(
         go(
@@ -501,7 +493,7 @@ export function wreckSheet(state: ColonyState, pick: WreckChoice | null): StoryS
   const rows: Row[] = [{ kind: 'title', text: t('campaign.wreck.title'), art: art('moreau') }];
   const actions: StoryAction[] = [];
   if (pick === null) {
-    rows.push({ kind: 'text', text: t('campaign.wreck.text') });
+    rows.push({ kind: 'text', text: onOneSheet(t('campaign.wreck.text')) });
     for (const id of ['strip', 'bury'] as const) {
       rows.push({ kind: 'head', text: t(`campaign.wreck.${id}`) });
       rows.push({ kind: 'text', text: t(`campaign.wreck.${id}.desc`, vars) });
@@ -687,6 +679,7 @@ export function convoySheet(
     return { rows, actions, actionsFirst: true };
   }
   if (v.status === 'ready') {
+    rows.push({ kind: 'text', text: t('campaign.convoy.text') });
     const first = !state.campaign.flags.includes('convoy_route_chosen');
     for (const r of v.routes) {
       const def = CONVOY_ROUTES[r.route];
@@ -712,7 +705,7 @@ export function convoySheet(
         });
       }
     }
-    rows.push({ kind: 'text', text: t('campaign.convoy.text') });
+    rows.push({ kind: 'dim', text: t('campaign.convoy.rules') });
     for (const r of v.routes) {
       actions.push({
         id: `route_${r.route}`,

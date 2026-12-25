@@ -6,13 +6,14 @@ import { t } from '../../i18n';
 import type { ColonyState } from '../../shared/colony';
 import type { CardModel } from '../story/storyModel';
 import { chapterCardKey, speakerName } from '../story/storyModel';
+import { actOneScene, actTwoScene, scene as sceneAt, type Scene } from '../story/scenes';
 import { storyKeys } from '../story/art';
-import type { ActTwoCard, StoryCast } from '../story/art';
+import type { ActTwoCard } from '../story/art';
 
 const card = (
   id: string,
   art: string,
-  speaker: StoryCast,
+  scene: Scene,
   kicker: string,
   title: string,
   lines: string[],
@@ -21,7 +22,7 @@ const card = (
   id,
   art,
   kind: 'chapter',
-  speaker,
+  ...scene,
   kicker,
   title,
   lines: lines.filter(Boolean),
@@ -68,7 +69,7 @@ export function seenCards(state: ColonyState): CardModel[] {
       card(
         `chapter:${n}`,
         chapterCardKey(n),
-        'wren',
+        actOneScene(n),
         t('ui.story.card.chapter', { n }),
         t(`campaign.chapter.${n}.name`),
         [outro, t(`campaign.chapter.${n}.intro`)],
@@ -80,10 +81,10 @@ export function seenCards(state: ColonyState): CardModel[] {
       card(
         'hale',
         storyKeys.portrait('hale', 'stern'),
-        'hale',
+        sceneAt('hale', 'shuttle_bay'),
         t('ui.story.card.joins'),
         speakerName('hale'),
-        [t('campaign.site.pod.win')],
+        [t('campaign.hale.arrival')],
         { kind: 'portrait' },
       ),
     );
@@ -92,7 +93,7 @@ export function seenCards(state: ColonyState): CardModel[] {
       card(
         'chapter:5',
         chapterCardKey(5),
-        'okafor_reyes',
+        actOneScene(5),
         t('ui.story.card.finale'),
         t('campaign.chapter.5.name'),
         [t('campaign.chapter.4.outro'), t('campaign.chapter.5.intro.hold')],
@@ -103,24 +104,19 @@ export function seenCards(state: ColonyState): CardModel[] {
       card(
         'boss',
         chapterCardKey(5),
-        'wren',
+        actOneScene(5),
         t('ui.story.card.finale'),
         t('campaign.site.canyon_mouth.name'),
-        [t('campaign.hold.won'), t('campaign.chapter.5.intro.boss')],
+        [t('campaign.hold.won.card'), t('campaign.chapter.5.intro.boss')],
       ),
     );
   if (!at.second) return out;
-  const two = (
-    id: string,
-    pic: ActTwoCard,
-    speaker: StoryCast,
-    kickerKey: string,
-    title: string,
-    lines: string[],
-  ) =>
-    card(`act2:${id}`, storyKeys.actTwoCard(pic), speaker, t(kickerKey), title, lines, { act: 2 });
+  const two = (id: string, pic: ActTwoCard, kickerKey: string, title: string, lines: string[]) =>
+    card(`act2:${id}`, storyKeys.actTwoCard(pic), actTwoScene(id), t(kickerKey), title, lines, {
+      act: 2,
+    });
   out.push(
-    two('opening', 'opening', 'wren', 'ui.act2.card.act', t('campaign.act2.title'), [
+    two('opening', 'opening', 'ui.act2.card.act', t('campaign.act2.title'), [
       t('campaign.act2.start'),
     ]),
   );
@@ -130,7 +126,6 @@ export function seenCards(state: ColonyState): CardModel[] {
       ...two(
         `chapter:${n}`,
         `chapter${n}` as ActTwoCard,
-        'wren',
         'ui.act2.card.act',
         t(`campaign.chapter.act2.${n}.name`),
         [
@@ -143,41 +138,32 @@ export function seenCards(state: ColonyState): CardModel[] {
   }
   if (c.flags.includes('first_drop'))
     out.push(
-      two('drop', 'drop', 'hale', 'ui.act2.card.drop', t('ui.act2.card.drop_title'), [
-        t('campaign.site.cinderfall.win'),
+      two('drop', 'drop', 'ui.act2.card.drop', t('ui.act2.card.drop_title'), [
+        t('ui.act2.card.drop_text'),
       ]),
     );
   if (c.act2?.boarding === 'active' || c.act2?.boarding === 'repelled')
     out.push(
-      two(
-        'boarding',
-        'boarding',
-        'okafor_reyes',
-        'ui.act2.card.boarding',
-        t('ui.act2.card.boarding_title'),
-        [t('ui.act2.card.boarding_text')],
-      ),
+      two('boarding', 'boarding', 'ui.act2.card.boarding', t('ui.act2.card.boarding_title'), [
+        t('ui.act2.card.boarding_text'),
+      ]),
     );
   if (c.choices.wreck !== undefined)
     out.push(
-      two('wreck', 'wreck', 'moreau', 'ui.act2.card.wreck', t('campaign.wreck.title'), [
+      two('wreck', 'wreck', 'ui.act2.card.wreck', t('campaign.wreck.title'), [
         t('campaign.wreck.text'),
       ]),
     );
   if (at.convoy)
     out.push(
-      two(
-        'chapter:9',
-        'chapter9',
-        'okafor_reyes',
-        'ui.story.card.finale',
-        t('campaign.chapter.act2.9.name'),
-        [t('campaign.chapter.act2.8.outro'), t('campaign.chapter.act2.9.intro.convoy')],
-      ),
+      two('chapter:9', 'chapter9', 'ui.story.card.finale', t('campaign.chapter.act2.9.name'), [
+        t('campaign.chapter.act2.8.outro'),
+        t('campaign.chapter.act2.9.intro.convoy'),
+      ]),
     );
   if (at.plough)
     out.push(
-      two('plough', 'plough', 'wren', 'ui.story.card.finale', t('campaign.site.plough.name'), [
+      two('plough', 'plough', 'ui.story.card.finale', t('campaign.site.plough.name'), [
         t('campaign.chapter.act2.9.intro.plough'),
       ]),
     );
