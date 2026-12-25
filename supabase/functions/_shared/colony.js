@@ -3829,16 +3829,30 @@ function missionSpike(kind, doctrine) {
   if (doctrine === "silent") return 0;
   return doctrine === "overwhelming" ? base * OVERWHELMING_FACTOR : base;
 }
+function noticeRoll(s, m, now, events) {
+  if (m.doctrine !== "silent" || (MISSION_SPIKE[m.kind] ?? 0) === 0 && m.silentCall !== true) {
+    return false;
+  }
+  const pct = silentNoticeChance(s, m.soldierIds, factorsOf(m).stealth);
+  if (!new Rng(seedFromString(`${s.seed}:noticed:${m.battleSeed}`)).chance(pct)) return false;
+  m.doctrine = "standard";
+  m.noticed = true;
+  events.push({ type: "signal_noticed", minute: now, missionId: m.id });
+  return true;
+}
+function missionUnattended(s, m, now, events) {
+  if (!signalOn(s) || m.signalLaunch !== true || m.silentCall !== true || m.mode !== "manual") {
+    return;
+  }
+  if (!noticeRoll(s, m, now, events)) return;
+  const amount = missionSpike(m.kind, m.doctrine);
+  if (amount > 0) {
+    addSpike(s, m.kind, amount, now, events, regionOfHex(s, m.hex));
+  }
+}
 function missionLanded(s, m, now, events) {
   if (!signalOn(s) || m.signalLaunch !== true) return;
-  if (m.doctrine === "silent" && ((MISSION_SPIKE[m.kind] ?? 0) > 0 || m.silentCall === true)) {
-    const pct = silentNoticeChance(s, m.soldierIds, factorsOf(m).stealth);
-    if (new Rng(seedFromString(`${s.seed}:noticed:${m.battleSeed}`)).chance(pct)) {
-      m.doctrine = "standard";
-      m.noticed = true;
-      events.push({ type: "signal_noticed", minute: now, missionId: m.id });
-    }
-  }
+  if (!(m.silentCall === true && m.mode === "manual")) noticeRoll(s, m, now, events);
   const amount = missionSpike(m.kind, m.doctrine);
   if (amount > 0) {
     addSpike(s, m.kind, amount, now, events, regionOfHex(s, m.hex));
@@ -9956,6 +9970,7 @@ function stepMissions(s, now, events) {
     } else if (m.status === "awaiting_battle") {
       if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
         m.status = "working";
+        missionUnattended(s, m, now, events);
         m.doctrine = "cautious";
         m.completeAt = timeoutResolveAt(m);
       }
@@ -9964,6 +9979,7 @@ function stepMissions(s, now, events) {
       if (m.pendingResult && now >= m.openedAt + MIN_BATTLE_MINUTES) {
         applyBattleResult(s, m, m.pendingResult, now, events);
       } else if (now >= m.openedAt + BATTLE_MAX_MINUTES) {
+        missionUnattended(s, m, now, events);
         autoResolve2(s, m, now, events, true);
       }
     } else if (m.returnAt !== null && now >= m.returnAt) {
