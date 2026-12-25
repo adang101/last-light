@@ -372,9 +372,10 @@ export class PickList {
         const tagH = row.tag ? s.tag.setWordWrapWidth(width).setText(row.tag).height : 0;
         s.label.setMaxLines(0).setWordWrapWidth(width).setText(row.label);
         // the tag has its own line under the name: beside it there is no room
-        detailY = 7 + s.label.height + tagH;
+        // a row of a page has no name over its words
+        detailY = 7 + (row.label ? s.label.height : 0) + tagH;
         s.detail.setMaxLines(0).setWordWrapWidth(width).setText(row.detail);
-        h = Math.max(h, detailY + s.detail.height + 8);
+        h = Math.max(this.opts?.reading ? MIN_TAP : h, detailY + s.detail.height + 8);
       }
       if (row.artSize) h = Math.max(h, row.artSize.h + 16);
       this.detailY.push(detailY);

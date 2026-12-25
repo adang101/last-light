@@ -222,7 +222,7 @@ function tutorials(state: ColonyState, ctx: CodexContext): CodexSection {
   );
   return {
     ...section('tutorials', [...tips, ...cards]),
-    ...(tips.length < due.length ? { count: counted(tips.length, due.length) } : {}),
+    ...(tips.length < due.length ? { count: t('ui.codex.tips_found', { have: tips.length, total: due.length }) } : {}),
   };
 }
 

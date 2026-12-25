@@ -106,7 +106,7 @@ export function codexEntry(host: CodexHost, section: CodexSectionId, id: string)
     if (unit && ensureUnitPicture(host.scene, unit, DPR))
       out.push({
         id: 'picture',
-        label: e.title,
+        label: '',
         detail: '',
         art: unitPictureKey(unit),
         artSize: unitPictureSize(unit),
@@ -115,7 +115,7 @@ export function codexEntry(host: CodexHost, section: CodexSectionId, id: string)
     else if (e.art && ensureStoryArt(host.scene, e.art, DPR))
       out.push({
         id: 'picture',
-        label: e.title,
+        label: '',
         detail: '',
         art: e.art,
         artSize: { w: PORTRAIT.w / 2, h: PORTRAIT.h / 2 },

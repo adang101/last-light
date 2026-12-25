@@ -3716,6 +3716,7 @@
   "ui.codex.new": "New",
   "ui.codex.new_count": "{n} new",
   "ui.codex.found": "{have} of {total} found",
+  "ui.codex.tips_found": "Tips: {have} of {total} found",
   "ui.codex.none": "Nothing yet.",
   "ui.codex.replay": "Play it again",
   "ui.codex.replay_detail": "Shows the card. Nothing in the colony changes.",
