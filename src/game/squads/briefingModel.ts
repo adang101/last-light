@@ -17,6 +17,7 @@ import {
   MISSION_MINUTES,
   MISSION_XP,
   STORY_BOSS_CHANCE_MAX,
+  HAND_FIELD,
 } from '../../data/missions/balance';
 import { MISSION_SPIKE, OVERWHELMING_FACTOR } from '../../data/signal/balance';
 import { t } from '../../i18n';
@@ -873,6 +874,10 @@ export function briefingModel(
   });
   if (draft.drop) rows.push(...dropRows(state, hex, minute));
   rows.push(...briefingGroundRows(state, kind, hex, modifiers, draft.supportId, auto, minute));
+  // A call's garrison is its own, the Plough's is all there; any other is partly away from a hand-played fight.
+  if (!card && HAND_FIELD[kind] < 1 && openSiteAt(state, hex)?.id !== 'plough') {
+    rows.push({ kind: 'dim', text: t('ui.squads.brief.by_hand_part') });
+  }
   rows.push({ kind: 'head', text: t('ui.squads.brief.garrison') });
   rows.push(
     ...(card
