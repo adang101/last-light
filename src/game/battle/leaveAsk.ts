@@ -13,7 +13,10 @@ export class LeaveAsk {
   private onKeep: (() => void) | null = null;
   private place: (() => void) | null = null;
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly scene: Phaser.Scene) {
+    // A scene that closes with the question open takes its resize listener with it.
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.hide());
+  }
 
   get shown(): boolean {
     return this.root !== null;
