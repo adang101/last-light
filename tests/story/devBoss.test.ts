@@ -24,7 +24,7 @@ describe('the staged Kel-Vas battle', () => {
       missionType: 'eliminate',
       story: { site: 'canyon_mouth', boss: true },
     });
-    const units = buildMissionBattle(spec!).units.map((u) => u.typeId);
+    const units = buildMissionBattle(spec!, {}).units.map((u) => u.typeId);
     expect(units).toContain('kel_vas');
   }, 60_000);
 });
