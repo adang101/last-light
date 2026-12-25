@@ -602,7 +602,9 @@ export class Hud {
         const w = kind === 'desktop' ? Math.max(x, prompt.width + 16) : area.w;
         this.actionBack.setPosition(area.x - 4, y).setSize(w + 4, area.y + area.h + 4 - y);
         this.actionBack.input?.hitArea.setTo(0, 0, w + 4, area.y + area.h + 4 - y);
-        this.actionBack.setInteractive();
+        // a line of words alone takes no press: the ship under it still answers
+        if (this.actionKeys.length > 0) this.actionBack.setInteractive();
+        else this.actionBack.disableInteractive();
       } else this.actionBack.disableInteractive();
     }
     if (shown) {

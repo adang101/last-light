@@ -475,7 +475,8 @@ export class EmberView {
     const view = this.view;
     const g = this.crewMarks.clear();
     const still = reducedMotion();
-    const ease = still ? 1 : 1 - Math.exp(-s.dt / 110);
+    // a stopped clock shows everybody in their place at once: nobody stands behind anybody
+    const ease = still || s.dt === 0 ? 1 : 1 - Math.exp(-s.dt / 110);
     const bound = new Map<string, number>();
     for (const p of view.ember.crew) bound.set(p.roomId, (bound.get(p.roomId) ?? 0) + 1);
     const seen = new Map<string, number>();
