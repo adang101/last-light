@@ -991,10 +991,14 @@ export const nextDoctrine = (
 
 export const nextMode = (m: MissionMode): MissionMode => (m === 'auto' ? 'manual' : 'auto');
 
-/** The draft with its mode switched; Silent or Overwhelming force falls back to Standard where the new mode cannot use it. */
-export function switchMode(d: Draft, kind: MissionKind): Draft {
+/**
+ * The draft with its mode switched; Silent or Overwhelming force falls back to Standard where the new mode cannot use it.
+ * A Silent-only call (`silentOnly`) keeps Silent in both modes, as the colony's rules ask.
+ */
+export function switchMode(d: Draft, kind: MissionKind, silentOnly = false): Draft {
   const mode = nextMode(d.mode);
-  const lost = SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, mode);
+  const lost =
+    !silentOnly && SIGNAL_DOCTRINES.includes(d.doctrine) && !signalDoctrineFits(kind, mode);
   return { ...d, mode, doctrine: lost ? 'standard' : d.doctrine };
 }
 

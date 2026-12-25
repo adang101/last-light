@@ -8,6 +8,7 @@ import {
   callCandidates,
   launchAction,
   openingCallDraft,
+  switchMode,
 } from '../../src/game/squads/briefingModel';
 import { CALL_ASIDE, callMarkers } from '../../src/game/calls/markers';
 import { callCardModel, callChipModel, callListModel, callNews } from '../../src/game/calls/model';
@@ -300,5 +301,26 @@ describe("Wren's tip", () => {
     const ctx = { busy: false, elapsedMs: 0, hasSelected: false, builtSomething: false };
     expect(tip.when(colony('act2'), ctx)).toBe(false);
     expect(tip.when(board('pod_beacon:guest'), ctx)).toBe(true);
+  });
+});
+
+describe('a Silent-only call', () => {
+  it('stays Silent through the Mode button and launches by hand and on Auto', () => {
+    const s = board('quiet_ground');
+    const call = first(s);
+    const ids = callCandidates(s, call.id, s.minute)
+      .slice(0, 4)
+      .map((c) => c.id);
+    const auto = { ...openingCallDraft(s, call.id, s.minute)!, soldierIds: ids };
+    const manual = switchMode(auto, 'scout', true);
+    const back = switchMode(manual, 'scout', true);
+    expect([manual.mode, back.mode]).toEqual(['manual', 'auto']);
+    for (const d of [manual, back]) {
+      expect(d.doctrine).toBe('silent');
+      const m = briefingModel(s, 'scout', call.hex, d, s.minute);
+      expect(m.launch).toEqual({ enabled: true });
+      const action = launchAction('scout', call.hex, d);
+      expect(applyAction(structuredClone(s), action, s.minute).ok).toBe(true);
+    }
   });
 });

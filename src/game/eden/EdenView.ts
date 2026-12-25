@@ -1335,7 +1335,10 @@ export class EdenView {
       };
       this.afterModeChange();
     } else if (id === 'brief_mode') {
-      this.mode = { ...m, draft: switchMode(m.draft, m.missionKind) };
+      const silentOnly =
+        m.draft.callId !== undefined &&
+        callCard(this.host.state, m.draft.callId)?.silentOnly === true;
+      this.mode = { ...m, draft: switchMode(m.draft, m.missionKind, silentOnly) };
       this.afterModeChange();
     } else if (id === 'brief_squad') {
       this.openSquadPicker();
