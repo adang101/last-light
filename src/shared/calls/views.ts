@@ -30,7 +30,7 @@ import { intelOf } from '../missions/intel';
 import { briefingOdds, oddsFor } from '../missions/plan';
 import { actOfState } from '../signal/state';
 import { hasLeader, needsLeader, notReady, squadSlots } from '../soldiers/readiness';
-import { callPods, callStrength, callWave } from './garrison';
+import { callPods, callStrength } from './garrison';
 import { callById, guestState } from './mission';
 
 export interface CallCard {
@@ -61,7 +61,7 @@ export interface CallCard {
     /** G as auto-resolve weighs it, without whatever a false call hides. */
     strength: number;
     intel: IntelLevel;
-    /** From partial intel: the pods, and a second wave as one more. */
+    /** From partial intel: the pods on the map at the start (no second wave, no bait). */
     podCount: number | null;
     /** With full intel: every pod's units. */
     pods: Pod[] | null;
@@ -136,7 +136,6 @@ function card(s: ColonyState, c: Call, minute: number): CallCard {
   const t = getTwist(c.twist);
   const intel = intelOf(s, c.hex, minute);
   const guest = c.guestId === undefined ? undefined : s.colonists.find((x) => x.id === c.guestId);
-  const wave = callWave(c);
   // Bait is never counted here, whatever the truth of it.
   const pods = callPods(c, false);
   const act1Noise = a.cost.id === 'noise' && actOfState(s) < 2;
@@ -167,8 +166,9 @@ function card(s: ColonyState, c: Call, minute: number): CallCard {
     garrison: {
       strength: Math.round(callStrength(c, s.campaign.act, false)),
       intel,
-      podCount: intel === 'none' ? null : pods.length + (wave ? 1 : 0),
-      pods: intel === 'full' ? [...pods, ...(wave ? [[...wave]] : [])] : null,
+      // A second wave is in neither: the twist's own line says it comes, as on the map at the start.
+      podCount: intel === 'none' ? null : pods.length,
+      pods: intel === 'full' ? pods : null,
     },
     pay: { ...c.pay },
     payKey: a.payKey,

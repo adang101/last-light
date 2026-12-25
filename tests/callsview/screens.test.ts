@@ -95,10 +95,10 @@ describe('the card', () => {
     const a = callCardModel(s, first(s).id, s.minute)!;
     const b = callCardModel(other, first(other).id, other.minute)!;
     expect(text(a)).toEqual(text(b));
-    expect(text(a)).toMatch(/\d+% · bait \d+%/);
+    expect(text(a)).toMatch(/\d+%, or \d+% if it is bait/);
     const draft = openingCallDraft(s, first(s).id, s.minute)!;
     const brief = briefingModel(s, 'recovery', first(s).hex, draft, s.minute)!;
-    expect(text(brief.sheet)).toMatch(/\d+% · bait \d+%/);
+    expect(text(brief.sheet)).toMatch(/\d+%, or \d+% if it is bait/);
     expect(brief.loot).toEqual(
       briefingModel(other, 'recovery', first(other).hex, draft, other.minute)!.loot,
     );

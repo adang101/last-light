@@ -15,7 +15,7 @@ import { alertTier } from './alert';
 import { kindlingById, mapSurvivors, takenSurvivorsAt } from '../kindlings/states';
 import { CALL_GUEST_MARK, getArchetype, HARD_LIGHT_SHIELD } from '../../data/calls';
 import type { ArchetypeId, TwistId } from '../../data/calls';
-import { callWave } from '../calls/garrison';
+import { callPods, callWave } from '../calls/garrison';
 import { callOf } from '../calls/mission';
 
 /** What the hand-played battle is built from (part 2 wires the M1 battle to this). */
@@ -85,6 +85,11 @@ export interface CallBattle {
   hardLight?: number;
   /** The colonist in the squad as a guest. */
   guest?: string;
+  /**
+   * A false call that is bait: the pod lying in wait. Kept out of `pods`, so the map, the pod count and the intel marks
+   * are the same either way.
+   */
+  ambush?: Pod;
 }
 
 /** The squad of a battle: each soldier with their gear, picks and wounds (missions and defenses alike). */
@@ -135,6 +140,7 @@ function callBattle(state: ColonyState, m: Mission): CallBattle | undefined {
     ...(wave && c.waveTurn !== undefined ? { wave: { turn: c.waveTurn, units: wave } } : {}),
     ...(c.twist === 'hard_light' ? { hardLight: HARD_LIGHT_SHIELD } : {}),
     ...(m.guestId !== undefined ? { guest: m.guestId } : {}),
+    ...(c.twist === 'false_call' && c.trap === true ? { ambush: callPods(c, true).at(-1)! } : {}),
   };
 }
 
@@ -173,7 +179,7 @@ export function missionBattleSpec(state: ColonyState, missionId: string): Battle
       archetype?.battle ??
       ((m.kind === 'assault' && captives > 0) || rescue > 0 ? 'rescue' : BATTLE_MISSION[m.kind]),
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: battlePods(state, m),
+    pods: call ? callPods(call, false) : battlePods(state, m),
     alertTier: alertTier(state),
     intel: m.intel,
     marks: {

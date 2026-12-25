@@ -3,13 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { getArchetype } from '../../src/data/calls';
 import type { ArchetypeId, TwistId } from '../../src/data/calls';
 import { t } from '../../src/i18n';
-import { buildMissionBattle } from '../../src/game/battle/missionBattle';
+import { buildMissionBattle, intelMarksOf } from '../../src/game/battle/missionBattle';
+import { callCards } from '../../src/shared/calls/views';
+import { cloneState } from '../../src/shared/colony/state';
+import { missionBattleSpec } from '../../src/shared/missions';
 import { callAfterLines, callNotes, leftByLeaving } from '../../src/game/battle/callBattle';
 import type { ColonyEvent } from '../../src/shared/colony/types';
 import { fieldIds } from '../../src/shared/missions/field';
 import { contact } from './fight';
 import { launchCall, must, run, squad, withCall } from './helpers';
 
+const ALL = { objective: true, podCount: true, podDetail: true };
 const STRONG = { rank: 'captain', weapon: 3, armor: 3 } as const;
 
 /** Fight a people call by hand and report it: `out` survivors walked out, and whether the guest died. */
@@ -118,5 +122,40 @@ describe('a people call fought by hand', () => {
     squadUnits[1]!.status = 'active';
     state.survivors![1]!.status = 'waiting';
     expect(leftByLeaving(state, call, evac)).toBe(0);
+  }, 60_000);
+});
+
+describe('a false call that is bait', () => {
+  it('shows the same card, pod count and intel marks as a real one', () => {
+    for (const a of ['pod_beacon', 'storm_salvage', 'cut_off_crew', 'downed_drone'] as const) {
+      const { s, call } = withCall('done', a, 'false_call');
+      const ids = squad(s, STRONG);
+      s.intel[call.hex] = s.minute;
+      const seen = [false, true].map((trap) => {
+        const x = cloneState(s);
+        x.calls!.open[0]!.trap = trap;
+        const card = callCards(x)[0]!;
+        const sent = must(x, launchCall(x, call, ids, { mode: 'manual' }));
+        const at = run(sent, sent.missions[0]!.arriveAt).s;
+        const spec = missionBattleSpec(at, at.missions[0]!.id)!;
+        const state = buildMissionBattle(spec, {});
+        return { card, state, marks: intelMarksOf({ ...spec, intel: 'full', marks: ALL }, state) };
+      });
+      const [real, bait] = seen as [(typeof seen)[0], (typeof seen)[0]];
+      expect(bait.card.garrison, a).toEqual(real.card.garrison);
+      expect(bait.marks, a).toEqual(real.marks);
+      // The trap is there all the same.
+      expect(bait.state.pods.length, a).toBe(real.state.pods.length + 1);
+      expect(bait.state.units.length, a).toBeGreaterThan(real.state.units.length);
+    }
+  }, 60_000);
+
+  it('counts no second wave, on the card as on the map', () => {
+    const { s, call } = withCall('done', 'supply_column', 'second_wave');
+    s.intel[call.hex] = s.minute;
+    const sent = must(s, launchCall(s, call, squad(s, STRONG), { mode: 'manual' }));
+    const at = run(sent, sent.missions[0]!.arriveAt).s;
+    const spec = missionBattleSpec(at, at.missions[0]!.id)!;
+    expect(callCards(s)[0]!.garrison.podCount).toBe(buildMissionBattle(spec, {}).pods.length);
   }, 60_000);
 });
