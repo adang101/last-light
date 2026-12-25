@@ -2,7 +2,7 @@
 import type { PixelBuffer } from '../buffer';
 import { EMBER, FLASH, HULL } from '../palette';
 import { hash } from '../tiles';
-import { tn } from './sculpt';
+import { tn, vnoise } from './sculpt';
 
 export interface FlameSpec {
   x0: number;
@@ -83,21 +83,28 @@ export function smoke(
   },
 ): void {
   const seed = o.seed ?? 0;
+  // the puffs are one surface: every px belongs to the puff that stands highest there, and is lit by that puff's slope
+  const top = new Float32Array(b.w * b.h);
+  const tone = new Uint8Array(b.w * b.h);
   for (let i = 0; i < o.n; i++) {
     const t = (i / o.n + o.frame / o.frames / o.n + hash(i, seed, 11) * 0.02) % 1;
     const x = cx + (hash(i, seed, 12) - 0.5) * o.r * 1.6 + (o.drift ?? 0) * t;
     const y = y0 - o.rise * t;
     const r = o.r * (0.55 + 0.7 * t) * (t > 0.8 ? 1.9 - t * 1.15 : 1);
-    for (let j = Math.floor(-r); j <= r; j++)
-      for (let k = Math.floor(-r); k <= r; k++) {
-        const d = Math.hypot(k, j) + (hash((x + k) >> 1, (y + j) >> 1, seed + 13) - 0.5) * r * 0.35;
-        if (d > r) continue;
-        const lit = -k * 0.6 - j * 0.8;
-        b.set(
-          Math.round(x + k),
-          Math.round(y + j),
-          tn(HULL, lit > r * 0.35 ? 4 : lit > -r * 0.2 ? 3 : 2),
-        );
+    for (let j = Math.max(0, Math.ceil(y - r)); j <= Math.min(b.h - 1, y + r); j++)
+      for (let k = Math.max(0, Math.ceil(x - r)); k <= Math.min(b.w - 1, x + r); k++) {
+        const dx = (k - x) / r;
+        const dy = (j - y) / r;
+        const n = vnoise(k + i * 17, j + i * 29 + o.frame, Math.max(3, r * 0.45), seed + 14) - 0.5;
+        const d = dx * dx + dy * dy + n * 0.55;
+        if (d > 1) continue;
+        const z = Math.sqrt(1 - d) * r + n * r * 0.5 + 0.01;
+        const at = j * b.w + k;
+        if (z <= (top[at] as number)) continue;
+        top[at] = z;
+        const lit = -dx * 0.5 - dy * 0.75 + (z / r) * 0.35 + n * 0.9;
+        tone[at] = tn(HULL, lit > 0.36 ? 5 : lit > -0.1 ? 4 : 3);
       }
   }
+  for (let at = 0; at < tone.length; at++) if (tone[at]) b.px[at] = tone[at] as number;
 }
